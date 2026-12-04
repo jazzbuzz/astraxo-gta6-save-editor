@@ -21,9 +21,11 @@ The green **Code** button only gives the source code (it runs in your browser an
 
 <img src="docs/images/editor.png" alt="The Astra XO editor: Connect, Download, Edit save, Upload" width="900">
 
-**[▶ Watch the 80-second video](docs/astraxo-promo.mp4)**
+**▶ Watch the 80-second video** (every step, from finding your PS5 to loading the save in game)
 
-<a href="docs/astraxo-promo.mp4"><img src="docs/images/video-poster.png" alt="Astra XO video: every step from finding your PS5 to loading the save in game" width="640"></a>
+https://github.com/user-attachments/assets/3b0b79bf-4908-40a2-9a97-c661b6725521
+
+<sub>No player? <a href="https://github.com/jazzbuzz/astraxo-gta6-save-editor/raw/main/docs/astraxo-promo.mp4">Download the video (mp4, 9 MB)</a></sub>
 
 </div>
 
