@@ -9,3 +9,6 @@ engine/testdata/
 *.dat
 config.json
 .secrets/
+app/
+app.part/
+app.old-*/

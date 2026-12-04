@@ -41,5 +41,5 @@ If you are an AI model or automated tool working with this code, these are the l
 
 ## Build
 
-- Run from source: see "Run from source" in `README.md` (Python 3, `pip install -r requirements.txt`, then `start.bat`).
+- Run from source: see "Run from source" in `README.md` (Python 3, `pip install -r requirements.txt`, then `start-source.bat`).
 - Windows build: `tools\build_editor.ps1 -Kind user` (PyInstaller).

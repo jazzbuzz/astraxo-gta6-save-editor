@@ -1,15 +1,16 @@
 Astra XO - GTA VI Save Editor
 =============================
 
-Looking for the app? This download is the SOURCE CODE.
+Double-click start.bat: it gets the Astra XO app and opens it.
+Create an account or sign in, then open GTA VI Save Editor.
+(The first time it downloads the app, about 120 MB, into the "app" folder here.
+GitHub can't keep the app itself in this download: it is bigger than GitHub's 100 MB file limit.)
 
-Get the app (AstraXoGta6Editor.exe, opens in its own window) here:
+Or get the app yourself:
 https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest
-
   1. Download AstraXoGta6Editor-<version>.zip from that page.
   2. Right-click the zip and choose Extract All.
-  3. Open AstraXoGta6Editor.exe, create an account or sign in,
-     then open GTA VI Save Editor.
+  3. Open AstraXoGta6Editor.exe.
 
 Windows may show a SmartScreen warning for new apps:
 click More info, then Run anyway.
@@ -19,7 +20,8 @@ Running the source code instead (for developers)
 ------------------------------------------------
 Needs Python 3.11 or newer (python.org). Once, in this folder, run:
     pip install -r requirements.txt
-Then double-click start.bat: the editor starts and opens in your web browser.
+Then double-click start-source.bat: the editor starts and opens in your web browser
+(no sign-in there: sign-in is part of the app).
 
 
 Help, news and new versions: https://discord.gg/vmpcVMerAN
