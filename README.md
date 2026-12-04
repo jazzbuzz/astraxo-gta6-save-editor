@@ -137,6 +137,8 @@ The source code here is under [GPL-3.0](LICENSE). That means:
 - **The Astra XO name and logo are not licensed.** Under section 7(e) of the GPL-3.0, this license
   gives no right to use the Astra XO name, logo or branding. A changed copy must not be called
   Astra XO or look like the official app.
+- **Not for sale.** Nobody may sell or hand out a copy as "Astra XO" or as the official app. Get Astra XO only
+  from the official [Discord](https://discord.gg/vmpcVMerAN). More in [SOURCE-NOTES.md](SOURCE-NOTES.md).
 - **Not in this repository, all rights reserved:** the Astra XO app and loader, its logo and artwork,
   the website and server, and the vehicle and weapon pictures (used with permission, in the official
   app only).
