@@ -131,9 +131,31 @@ Full list, terms and what is used where: [NOTICE.md](NOTICE.md).
 - [Save Garage](https://github.com/NotHGM/save-garage) by NotHGM (GPL-3.0): the tracker and criminal profile save fields.
 - [OnlyMoisties/gta6-native-db](https://github.com/OnlyMoisties/gta6-native-db), [DurtyFree/gta-vi-data-dumps](https://github.com/DurtyFree/gta-vi-data-dumps), Malygos and the SaveRift contributors, [HTOS-web](https://github.com/Joshhooger/HTOS-web), and six.mics.dev.
 
-## License
+## Community
 
-[GPL-3.0](LICENSE). The **Astra XO** name and logo are not covered by the GPL.
+News, updates and new features are posted first on **[Discord](https://discord.gg/vmpcVMerAN)**. Join to get
+help, suggest features and hear when a new version is out.
 
-Unofficial tool. Not affiliated with or endorsed by Rockstar Games, Take-Two Interactive or Sony.
-Grand Theft Auto and its names belong to Rockstar Games. Editing saves carries risk: keep your backup.
+## License, credit and rights
+
+The source code here is under [GPL-3.0](LICENSE), because the editor is built on GPL-3.0 projects
+(see Credits). That means:
+
+- **Credit is required.** If you use, change or share any part of this code, keep the copyright and
+  credit notices, and credit **Astra XO by JazzBuzz** with a link to this repository. This is an
+  additional term under section 7(b) of the GPL-3.0.
+- **Your changes stay open.** A program made from this code must also be shared under GPL-3.0, with
+  its full source.
+- **The Astra XO name and logo are not licensed.** Under section 7(e) of the GPL-3.0, this license
+  gives no right to use the Astra XO name, logo or branding. A changed copy must not be called
+  Astra XO or look like the official app.
+- **Not in this repository, all rights reserved:** the Astra XO app and loader, its logo and artwork,
+  the website and server, and the vehicle and weapon pictures (used with permission, in the official
+  app only).
+
+**Rockstar Games.** Grand Theft Auto, GTA VI, and all related names, characters and content are
+trademarks and copyright of Rockstar Games and Take-Two Interactive. All rights reserved. This is an
+unofficial fan tool. It is not made, approved or endorsed by Rockstar Games, Take-Two Interactive or
+Sony Interactive Entertainment.
+
+Editing saves carries risk. Keep your backup.

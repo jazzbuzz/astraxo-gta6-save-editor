@@ -9,10 +9,19 @@ endorsed by them, nor by Sony.
 ## This editor
 
 - Free software under the GNU General Public License, version 3 (GPL-3.0). The licence text is in `LICENSE`.
-- Source code: <source: ask the owner>
+- Source code: https://github.com/jazzbuzz/astraxo-gta6-save-editor
 - The pictures in `engine/neon/pictures/` are not under the GPL and are not part of that source code. They are used
   with permission, in this editor only (see "Pictures" below). Nobody may reuse them elsewhere without asking their
   owners.
+
+## Additional terms (GPL-3.0 section 7)
+
+For the parts of this editor written by Astra XO (JazzBuzz):
+
+- 7(b): anyone who conveys this work or a work based on it must keep the author attribution "Astra XO by JazzBuzz",
+  with a link to https://github.com/jazzbuzz/astraxo-gta6-save-editor, in its notices and in its About or credits screen.
+- 7(e): no right is granted to use the Astra XO name, logo or branding. A modified version must not be called Astra XO
+  or be presented as the official app.
 
 ## Credits at a glance
 
