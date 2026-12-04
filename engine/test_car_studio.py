@@ -1,0 +1,316 @@
+r"""Car Studio (owner's ask 2026-12-02): a phone-list car with its own rim, paint job and plate. A plain script, PASS/FAIL
+counts, exit 0 only when every check passes. No network, no PS5: real decrypted saves from Documents\GTA VI Saves are only
+read (edits stay in memory); the picture route runs on 127.0.0.1.
+
+  A data      engine\rims\rims.json: 569 rims, each hash = joaat(its model name), each thumbnail a WEBP with its sha256; the
+              20 families; paint jobs for 309 models; the source and its label
+  B picks     pick_entry: a plain id is the catalog entry; a rim replaces the rim part(s); a paint job replaces the model's
+              ones (or takes them out); a plate is kept as typed; anything else (unknown rim, another car's paint job, a
+              bad plate, an unknown or repeated key, a rim on a car with no rim part) is refused
+  C write     on a save copy: the record holds exactly the customised part list and the plate; a plate the save already
+              uses is refused (plate_taken)
+  H owned    a car already on the list changed in place (tune_entry, tune_cars, money.patch 'tune'): its rim, paint job,
+              parts and plate, every other record and the inventory unchanged; bad tunes, a taken plate, closed trials
+              and an off phone list refused
+  D route     GET /pic/r/<rim>.webp serves the checked bytes as image/webp; an unknown rim 404; POST /api/studio lists
+              the 569 rims; a rim's credit opens the source's wheels page
+"""
+import hashlib, json, os, sys, threading, urllib.error, urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.stdout.reconfigure(errors='replace')
+import money, neon_vehicles as nv, neon_learn as nl  # noqa: E402
+
+PASSED, FAILED = [], []
+J = lambda n: money.joaat(n) & 0xffffffff
+
+
+def check(ok, name, detail=''):
+    (PASSED if ok else FAILED).append(name)
+    if not ok:
+        print('    FAIL', name, ('-- ' + str(detail)[:300]) if detail != '' else '', flush=True)
+
+
+def main():
+    print('-- A data', flush=True)
+    d = json.load(open(HERE / 'rims' / 'rims.json', encoding='utf-8'))
+    rims = d['rims']
+    check(len(rims) == 569 and len({r['hash'] for r in rims}) == 569, 'A 569 rims, all different')
+    check(all(r['hash'] == J(r['m']) and r['m'].startswith('rim_') for r in rims), 'A each hash = joaat(its rim model name)')
+    good = 0
+    for r in rims:
+        b = (HERE / 'rims' / 'thumbs' / (r['m'] + '.webp')).read_bytes()
+        good += b[:4] == b'RIFF' and b[8:12] == b'WEBP' and hashlib.sha256(b).hexdigest() == r['sha256']
+    check(good == 569, 'A every thumbnail is a WEBP with its sha256', good)
+    check(len(d['families']) == 20 and all(r['family'] in d['families'] for r in rims), 'A 20 families, each rim in one')
+    check(len(d['liveries']) == 309, 'A paint jobs for 309 models', len(d['liveries']))
+    check(d['source'].get('label') == 'via six.mics.dev (Mic Scripts)' and 'permission' in d['source'], 'A the source, label and permission')
+
+    print('-- B picks', flush=True)
+    rd = nv.rims_data()
+    off = nv.catalog_data()['offer']
+    car = next(i for i, m in off.items() if '_u_' not in i and nv.studio_info(m)['rim'] and nv.studio_info(m)['paints'])
+    m = off[car]; info = nv.studio_info(m)
+    other = next(r for r in rims if r['m'] != info['rim'])
+    hx = '%08x' % other['hash']
+    check(nv.pick_entry(car) is m, 'B a plain id is the catalog entry itself')
+    e = nv.pick_entry('%s|r=%s' % (car, hx))
+    check(e is not None and other['hash'] in e['build']['parts'] and not any(p in rd['rims'] and p != other['hash'] for p in e['build']['parts'])
+          and len(e['build']['parts']) == len(m['build']['parts']) and e['build']['sure'] is False and m['build']['parts'] != e['build']['parts'],
+          'B a rim replaces the rim part(s), nothing else changes in number')
+    pj = info['paints'][-1]
+    e = nv.pick_entry('%s|l=%s' % (car, pj))
+    allowed = rd['liveries'][m['id']]
+    check(e is not None and int(pj, 16) in e['build']['parts'] and sum(p in allowed for p in e['build']['parts']) == 1,
+          'B a paint job replaces the model\'s paint jobs (exactly one left)')
+    e = nv.pick_entry('%s|l=00000000' % car)
+    check(e is not None and not any(p in allowed for p in e['build']['parts']), 'B 00000000 takes the paint jobs out')
+    e = nv.pick_entry('%s|r=%s|l=%s|p=MY CAR1' % (car, hx, pj))
+    check(e is not None and e['custom'] == {'rim': other['m'], 'paint': int(pj, 16), 'plate': 'MY CAR1'}, 'B all three together', e and e.get('custom'))
+    foreign = next(h for k, v in rd['liveries'].items() if k != m['id'] for h in v if h not in allowed)
+    no_rim = next((i for i, x in off.items() if not nv.studio_info(x)['rim']), None)
+    bad = ['%s|r=deadbeef' % car, '%s|r=%s' % (car, hx.upper()[:7]), '%s|l=%08x' % (car, foreign), '%s|p=ab' % car,
+           '%s|p=TOOLONGPL' % car, '%s|p= LEAD' % car, '%s|p=TRAIL ' % car, '%s|x=1' % car, '%s|r=%s|r=%s' % (car, hx, hx),
+           '%s|r' % car, 'nope|r=%s' % hx]
+    if no_rim:
+        bad.append('%s|r=%s' % (no_rim, hx))
+    check(all(nv.pick_entry(x) is None for x in bad), 'B every bad choice is refused (%d kinds)' % len(bad),
+          [x for x in bad if nv.pick_entry(x) is not None])
+
+    print('-- C write', flush=True)
+    src = None
+    for f in sorted((Path.home() / 'Documents' / 'GTA VI Saves').rglob('SARC*')):
+        b = f.read_bytes()
+        try:
+            cat = nv.catalog(b)
+        except Exception:
+            continue
+        free = [x['id'] for x in cat['items'] if x['id'] == car and not x['owned']]
+        if free:
+            try:
+                nv.add_phone_cars(b, [car])
+                src = b
+                break
+            except money.SaveError:
+                continue
+    if src is None:
+        print('    SKIP: no save with room for %s' % car)
+    else:
+        pick = '%s|r=%s|l=%s|p=STUDIO 1' % (car, hx, pj)
+        new, log = nv.add_phone_cars(src, [pick])
+        old = {r['key'] for r in nl.records(src)}
+        rec = [r for r in nl.records(new) if r['key'] not in old]
+        want = [p for p in nv.pick_entry(pick)['build']['parts'] if p != nv.OMITTED_PART]
+        check(len(rec) == 1 and rec[0]['parts'] == want and rec[0]['plate'] == 'STUDIO 1', 'C the record: the custom parts and the plate',
+              rec and (rec[0]['plate'], len(rec[0]['parts'])))
+        # a plate shorter than 8 (padded with spaces in the record, read back without them) writes too (2026-12-03 fix)
+        for short in ('AX1', 'MY CAR'):
+            try:
+                n2, _ = nv.add_phone_cars(src, ['%s|r=%s|p=%s' % (car, hx, short)])
+                r2 = [r for r in nl.records(n2) if r['key'] not in old]
+                check(len(r2) == 1 and r2[0]['plate'] == short, 'C a short plate writes and reads back: %r' % short, r2 and r2[0]['plate'])
+            except money.SaveError as e:
+                check(False, 'C a short plate writes and reads back: %r' % short, e)
+        taken = next((r['plate'] for r in nl.records(src) if r.get('plate') and nv.PLATE_TEXT.fullmatch(r['plate'].strip())), None)
+        if taken:
+            try:
+                nv.add_phone_cars(src, ['%s|p=%s' % (car, taken.strip())])
+                check(False, 'C a plate the save uses is refused')
+            except money.SaveError as e:
+                check(str(e) == 'plate_taken', 'C a plate the save uses is refused (plate_taken)', e)
+
+    print('-- H owned cars', flush=True)
+    owned_cars()
+
+    print('-- D route', flush=True)
+    import app
+    srv = ThreadingHTTPServer(('127.0.0.1', 0), app.H)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    # E mods (2026-12-03): mod parts proven by name in real saves, one per slot
+    mods = json.load(open(HERE / 'rims' / 'mods.json', encoding='utf-8'))['mods']
+    check(len(mods) == 167 and all(J(n[0]) == int(h, 16) and n[0].startswith(mid) and not n[0].endswith('_hi')
+                                   for mid, sl in mods.items() for o in sl.values() for h, n in o.items()),
+          'E mods.json: 167 cars; every part name (no _hi) hashes to its id and names its car')
+    check(all(len(o) >= 1 for sl in mods.values() for o in sl.values()), 'E every slot offers at least one part')
+    seen = {J('thrax_bonnet_01'), J('thrax_bonnet_02'), J('toros_spoiler_02'), J('italirsx_splitter_02')}
+    check(seen <= {int(h, 16) for sl in mods.values() for o in sl.values() for h in o}, 'E parts proven in saves are in it')
+    mid = next(i for i in mods if i in off and any(len(o) >= 2 for o in mods[i].values()))
+    slot, opts = next((s, o) for s, o in mods[mid].items() if len(o) >= 2)
+    hs = list(opts)
+    e = nv.pick_entry('%s|m=%s' % (mid, hs[0]))
+    members = {int(h, 16) for h in hs}
+    check(e is not None and int(hs[0], 16) in e['build']['parts'] and sum(p in members for p in e['build']['parts']) == 1,
+          'E a mod part replaces its slot (exactly one of the slot left)')
+    check(nv.pick_entry('%s|m=%s,%s' % (mid, hs[0], hs[1])) is None and nv.pick_entry('%s|m=deadbeef' % mid) is None
+          and nv.pick_entry('%s|m=' % mid) is None, 'E two parts of one slot, an unknown part or nothing: refused')
+    other = next((i for i in off if i not in mods and '_u_' not in i and '|' not in i), None)
+    check(other is None or nv.pick_entry('%s|m=%s' % (other, hs[0])) is None, 'E another car\'s mod part: refused')
+
+    def get(path, data=None):
+        r = urllib.request.Request('http://127.0.0.1:%d%s' % (port, path), data=data, headers={'Content-Type': 'application/json'})
+        try:
+            with op.open(r, timeout=20) as f:
+                return f.status, f.headers.get('Content-Type'), f.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers.get('Content-Type'), e.read()
+    try:
+        c, t, b = get('/pic/r/%s.webp' % rims[0]['m'])
+        check(c == 200 and t == 'image/webp' and hashlib.sha256(b).hexdigest() == rims[0]['sha256'], 'D a rim picture: its checked bytes', (c, t))
+        check(get('/pic/r/rim_nope_999.webp')[0] == 404 and get('/pic/r/../app.py')[0] in (403, 404), 'D an unknown rim or path: 404')
+        c, t, b = get('/api/studio', b'{}')
+        s = json.loads(b or b'{}')
+        check(c == 200 and s.get('ok') and len(s.get('rims') or []) == 569 and s.get('label') == 'via six.mics.dev (Mic Scripts)',
+              'D /api/studio: 569 rims and the label', (c, len(s.get('rims') or [])))
+        check(app.credit_url('r', rims[0]['m']) == 'https://six.mics.dev/vehicles/wheels' and app.credit_url('r', 'rim_nope') is None,
+              'D a rim\'s credit opens the source\'s wheels page')
+        # F pictures (2026-12-03): a car's picture and a car with one tuning part, served only as listed (sha256)
+        cars = nv.cars_data()['cars']
+        c, t, b = get('/pic/c/buffalo.webp')
+        check('buffalo' in cars and c == 200 and t == 'image/webp' and hashlib.sha256(b).hexdigest() == cars['buffalo'],
+              'F a car picture: its checked bytes', (c, t))
+        check(get('/pic/c/nope.webp')[0] == 404 and get('/pic/c/../app.py')[0] in (403, 404), 'F an unknown car picture or path: 404')
+        # G the body-paint layer and the measured rim boxes (map shots, 2026-12-03)
+        cd = nv.cars_data()
+        c, t, b = get('/pic/c/buffalo_body.webp')
+        check('buffalo' in cd['body'] and c == 200 and t == 'image/webp' and hashlib.sha256(b).hexdigest() == cd['body']['buffalo'],
+              'G a body layer: its checked bytes', (c, t))
+        nob = next((k for k in sorted(cd['cars']) if k not in cd['body']), None)
+        check(get('/pic/c/nope_body.webp')[0] == 404 and (nob is None or get('/pic/c/%s_body.webp' % nob)[0] == 404),
+              'G no body layer listed: 404', nob)
+        check(all(nv._box(v) for v in list(cd['rf'].values()) + list(cd['rr'].values())) and not nv._box([50, 50, 40, 60])
+              and not nv._box([0, 0, 101, 5]) and not nv._box('x'), 'G rim boxes: real boxes in % only')
+        bm = next(x for x in json.load(open(HERE / 'neon' / 'vehicles.json', encoding='utf-8'))['models'] if x['id'] == 'buffalo')
+        bc = (nv.studio_info(bm) or {}).get('car') or {}
+        check(bc.get('body') is True and bc.get('rf') == cd['rf'].get('buffalo') and bc.get('rr') == cd['rr'].get('buffalo'),
+              'G studio_info gives the car its body layer and rim boxes', bc)
+        check(bc.get('pv') == cd['cars']['buffalo'][:12] and bc.get('bv') == cd['body']['buffalo'][:12],
+              'G each picture has its own fingerprint for its address (never a cached old picture)', (bc.get('pv'), bc.get('bv')))
+        mp =nv.modpics_data()['pics']
+        check(len(mp) >= 1 and set(mp) <= {n[0] for sl in mods.values() for o in sl.values() for n in o.values()},
+              'F modpics.json: only parts mods.json offers', len(mp))
+        part = sorted(mp)[0]
+        c, t, b = get('/pic/m/%s.webp' % part)
+        check(c == 200 and t == 'image/webp' and hashlib.sha256(b).hexdigest() == mp[part], 'F a part picture: its checked bytes', (part, c))
+        check(get('/pic/m/nope_spoiler_01.webp')[0] == 404, 'F an unknown part picture: 404')
+        car = next(k for k in sorted(cars, key=len, reverse=True) if part.startswith(k + '_'))
+        check(app.credit_url('m', part) == 'https://six.mics.dev/vehicles?item=' + car and app.credit_url('m', 'nope_x_01') is None,
+              'F a part picture\'s credit opens its car on the source')
+        m = next(x for x in json.load(open(HERE / 'neon' / 'vehicles.json', encoding='utf-8'))['models'] if x['id'] == car)
+        info = nv.studio_info(m)
+        check(any(part in d['pics'] for d in info['mods'].values()) and all(set(d['pics']) <= {o[1] for o in d['opts']} for d in info['mods'].values()),
+              'F studio_info marks which parts have a picture (only its own options)')
+        sp = nv.modpics_data()['spots']
+        check(set(sp) <= set(mp) and len(sp) >= .95 * len(mp)
+              and all(0 <= b[0] < b[2] <= 100 and 0 <= b[1] < b[3] <= 100 and (b[2] - b[0]) * (b[3] - b[1]) <= 6500 for b in sp.values()),
+              'F part spots: for 95%% or more of the part pictures, inside the picture, never most of it (%d of %d)' % (len(sp), len(mp)))
+        check(all(set(d['spots']) <= set(d['pics']) for d in info['mods'].values()) and any(d['spots'] for d in info['mods'].values()),
+              'F studio_info gives each slot the spots of its own pictures')
+    finally:
+        srv.shutdown()
+
+
+def owned_cars():
+    check(nv.tune_entry('0000a1b2|r=12345678|p=AB 1') == (0xa1b2, {'r': '12345678', 'p': 'AB 1'}), 'H a tune: key and options')
+    check(all(nv.tune_entry(t) is None for t in ('0000a1b2', 'xyz|r=12345678', '0000a1b2|q=1', '0000a1b2|r=1|r=2', 5)),
+          'H bad tunes do not parse (no option, bad key, unknown or repeated option, not text)')
+    rd = nv.rims_data()
+    found = None
+    for f in sorted((Path.home() / 'Documents' / 'GTA VI Saves').rglob('memory.dat')):
+        b = f.read_bytes()
+        try:
+            _, secs, _, _, _, ii, iv = nv._sections(b)
+            st = nv._state(secs[ii], secs[iv])
+        except Exception:
+            continue
+        if st['why'] == 'layout':
+            continue
+        for m in nv.catalog_data()['offer'].values():
+            if m.get('base'):
+                continue
+            info = nv.studio_info(m)
+            for c in nv.own_copies(st, m):
+                if c['rim'] and info['paints'] and any(d['opts'] for d in info['mods'].values()) and len(st['recs']) > 1:
+                    found = (b, st, m, info, c)
+                    break
+            if found:
+                break
+        if found:
+            break
+    if not found:
+        print('    SKIP: no save with an owned car that has a rim, paint jobs and parts')
+        return
+    b, st, m, info, c = found
+    rim = next(h for h, x in sorted(rd['rims'].items()) if x['m'] != c['rim'])
+    lv = next(p for p in info['paints'] if p != c['paint'])
+    slot, d = next((s, d) for s, d in info['mods'].items() if d['opts'])
+    part = next(o[0] for o in d['opts'] if o[0] != c['mods'].get(slot))
+    t = '%s|r=%08x|l=%s|m=%s|p=MY CAR' % (c['k'], rim, lv, part)
+    new, log = nv.tune_cars(b, [t])
+    _, s2, _, _, _, i2, v2 = nv._sections(new)
+    st2 = nv._state(s2[i2], s2[v2])
+    c2 = next(x for x in nv.own_copies(st2, m) if x['k'] == c['k'])
+    check(c2['rim'] == rd['rims'][rim]['m'] and c2['paint'] == lv and c2['mods'].get(slot) == part and c2['plate'] == 'MY CAR',
+          'H the owned car now has the new rim, paint job, part and plate', (c2, t))
+    k = int(c['k'], 16)
+    old_p, new_p = nv._parts_of(st['by_key'][k]['blob']), nv._parts_of(st2['by_key'][k]['blob'])
+    members = set(rd['rims']) | rd['liveries'].get(m['id'], set()) | set(rd['mods'][m['id']][slot])
+    check([p for p in old_p if p not in members] == [p for p in new_p if p not in members],
+          'H every other part of the car stays, in its order')
+    check([r['key'] for r in st2['recs']] == [r['key'] for r in st['recs']]
+          and all(a['blob'] == b2['blob'] for a, b2 in zip(st['recs'], st2['recs']) if a['key'] != k),
+          'H every other record is byte for byte the same')
+    check(s2[i2] == nv._sections(b)[1][nv._sections(b)[5]] and st2['rows'] == st['rows'],
+          'H the inventory is unchanged (no row, no Items)')
+    check(log['what'] == 'tunecars' and log['tuned'] == 1 and log['cars'][0]['key'] == c['k'], 'H the log names the car', log)
+
+    def refused(code, tunes, why):
+        try:
+            nv.tune_cars(b, tunes)
+            check(False, why)
+        except money.SaveError as e:
+            check(str(e) == code, why + ' (%s)' % code, e)
+    refused('not_in_catalog', ['ffffffff|p=AB'], 'H an unknown car is refused')
+    refused('not_in_catalog', [c['k'] + '|p=AB', c['k'] + '|p=CD'], 'H the same car twice is refused')
+    refused('not_in_catalog', [c['k'] + '|r=00000001'], 'H a rim that is not a rim is refused')
+    other = next((p for mid, s in rd['liveries'].items() if mid != m['id'] for p in s if p not in rd['liveries'].get(m['id'], set())), None)
+    refused('not_in_catalog', [c['k'] + '|l=%08x' % other], 'H another car\'s paint job is refused')
+    refused('not_in_catalog', [c['k'] + '|p=lower'], 'H a bad plate is refused')
+    taken = next((r['plate'].strip() for r in st['recs'] if r['key'] != k and r['plate'] and nv.PLATE_TEXT.fullmatch(r['plate'].strip())), None)
+    if taken:
+        refused('plate_taken', [c['k'] + '|p=' + taken], 'H another car\'s plate is refused')
+    _, secs, _, _, _, ii, iv = nv._sections(b)
+    for pol, code in (({'phone': True, 'phone_trials': False}, 'trial_not_allowed'), ({'phone': False, 'phone_trials': True}, 'phone_not_enabled')):
+        try:
+            nv.patch_tune(secs[ii], secs[iv], [t], pol)
+            check(False, 'H patch_tune refuses: ' + code)
+        except money.SaveError as e:
+            check(str(e) == code, 'H patch_tune refuses: ' + code, e)
+    # through money.patch: a 'tune' on the phone list's row, whose count stays
+    pol = {'phone': True, 'phone_rule': 'cars', 'phone_trials': True, 'items_max': None, 'items_max_new': None, 'allow_trial': True}
+    row = next((x for x in money.scan(b, pol)['items'] if x['kind'] == 'phonecars'), None)
+    if row is None:
+        check(False, 'H money.scan has the phone list row')
+        return
+    ch = {'src': row.get('src'), 'inv': row['inv'], 'idx': row['idx'], 'value': row['value'], 'newValue': row['value'], 'pick': [], 'tune': [t]}
+    out, plog = money.patch(b, [ch], pol)
+    check(out == new and any(x.get('what') == 'tunecars' for x in plog), 'H money.patch writes the tune (the same bytes as tune_cars)', plog)
+    try:
+        money.patch(b, [dict(ch, tune=[])], pol)
+        check(False, 'H money.patch: a phone change with neither picks nor tunes is stale')
+    except money.SaveError as e:
+        check(str(e) == 'stale_item', 'H money.patch: a phone change with neither picks nor tunes is stale', e)
+    cat = nv.catalog(b)
+    e = next(x for x in cat['items'] if x['id'] == m['id'])
+    check(e['owned'] and any(x['k'] == c['k'] for x in e['own']), 'H the catalog lists the owned copy for the Car Studio')
+
+
+if __name__ == '__main__':
+    main()
+    print('car studio: %d passed, %d failed' % (len(PASSED), len(FAILED)))
+    sys.exit(1 if FAILED else 0)

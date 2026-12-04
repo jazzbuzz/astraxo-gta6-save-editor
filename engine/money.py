@@ -1,0 +1,2280 @@
+"""GTA VI 解密后 JSAV 存档的金额读取与修改。
+
+存档里钱的结构（2026-11 在 PS5 真机上逐项验证）：
+
+  库存 Inventories[n]（n = 0 / 1，两位主角）主列表是 6 个并列数组：
+    Guids / ParentGuidIndices / ItemIds / SlotIds / Quantities / EquippedFlags
+  ParentGuidIndices 是 ParentGuids 数组的下标，ParentGuids[下标] 是父物品的 Guid。
+  每一行还要在 Items 数组里登记一项 (行号 << 4) | 1，没登记的行游戏直接忽略。
+
+  钱是物品 currency_cash，数量就是金额。它放在「钱箱」物品里，钱箱挂在账户下面：
+
+    bank_checking ─ 钱箱 ─ currency_cash      活期
+    bank_savings  ─ 钱箱 ─ currency_cash      家庭储蓄，每完成一个储蓄目标游戏多给一个钱箱
+    钱包          ─ 钱箱 ─ currency_cash      现金（格子 slotid_currency_cash_20000）
+
+  游戏里的「限额」就是钱箱的容量：金额超过容量，读档时被压回容量。
+  要超过限额，得在账户下面加钱箱。物品和格子的编号是名字的 Jenkins one-at-a-time 哈希（joaat）。
+
+  另有三处镜像要跟着改，否则数字对不上：统计区（编号 262 活期、274 现金+活期、275 家庭储蓄）、
+  活期流水最后一条、储蓄流水最后一条。
+"""
+import json, os, random, re, struct, sys, zlib
+
+
+def joaat(name):
+    h = 0
+    for c in name.encode():
+        h = (h + c) & 0xffffffff; h = (h + (h << 10)) & 0xffffffff; h ^= h >> 6
+    h = (h + (h << 3)) & 0xffffffff; h ^= h >> 11
+    return (h + (h << 15)) & 0xffffffff
+
+
+MONEY_CAT = joaat('currency_cash')                      # 2084597891
+BOX_SLOT = joaat('slotid_currency_cash_container')      # 钱箱在账户下面占的格子
+CASH_SLOT = joaat('slotid_currency_cash_20000')         # 4163145158
+CASH_MAX = 20000
+# 三个大钱箱 (钱箱物品, 钱的格子, 容量)。编号由前两档储蓄钱箱的命名规律推出，游戏自带的解锁目录里有这三项。
+# 挂在储蓄账户和活期账户下面都有效（真机：储蓄 2,000,000，活期 1,985,000）。
+BIG_BOXES = ((0xa61b8949, joaat('slotid_currency_cash_400000'), 400000),
+             (0x6ab81283, joaat('slotid_currency_cash_500000'), 500000),
+             (0x88e64edf, joaat('slotid_currency_cash_1000000'), 1000000))
+ACCOUNTS = {
+    # 活期第 2 档钱箱的格子名没破解出来，只知道编号和容量。账户下还有一个空钱箱 0x26457c8e（推测 15,000），不动它。
+    'bank': (joaat('bank_checking'), ((0x33894998, 2177639769, 85000),) + BIG_BOXES),
+    'savings': (joaat('bank_savings'), ((0xcfefdcf1, joaat('slotid_currency_cash_5000'), 5000),
+                                        (0xb84a2da6, joaat('slotid_currency_cash_95000'), 95000)) + BIG_BOXES),
+}
+# Experimental: above the normal limit, extra copies of the 1,000,000 box are added under the account.
+# Not yet verified on a PS5 that the game honours more than one box of the same kind.
+EXTRA_BOX = BIG_BOXES[2]
+ACCOUNT_MAX = 999999999
+# Character stat bars: section 0x22a87829 keeps one 37-int array per character (Lucia's set, then Jason's). Indexes 0-3
+# are the capacities healthmax, staminamax, meleestaminamax and specialabilitymax (Focus, the game's name for the special
+# ability), mirrored at 30-33. The stats section keeps two more copies per character, points.<name> and rank.<name>; in
+# every game-written save they are equal and never below the bar (the bar can sit below them), so raising a bar raises
+# them too (checked on the 85 distinct saves on this PC, 2026-11-29; names are joaat matches of Save Garage's stat names).
+SEC_SKILL, K_SKILL_LIST, K_SKILL_VALS, SKILL_MIRROR, SKILL_MAX = 0x22a87829, '$0xdad204f6', '$0x749dbb9e', 30, 100
+SKILL_NAMES = ('Health', 'Stamina', 'Melee stamina', 'Focus')
+SKILL_QUALS = ('healthmax', 'staminamax', 'meleestaminamax', 'specialabilitymax')
+# Ammo: main-list rows at slotid_ammo under the character root; the quantity is the round count. These are the 21 types the
+# user's finished save holds (2026-11-28) with the amount it holds of each, the full load that Max fills to. Names are
+# joaat matches; 0x6d3194f3 has no known name.
+AMMO_FULL = [(joaat('ammo_' + n), label, full) for n, label, full in (
+    ('pistol', 'Pistol', 100), ('revolver', 'Revolver', 100), ('shotgun', 'Shotgun', 100), ('smg', 'SMG', 300),
+    ('rifle', 'Rifle', 300), ('mg', 'Machine gun', 200), ('sniper', 'Sniper', 80), ('sporting', 'Sporting rifle', 200),
+    ('marksman', 'Marksman', 120), ('minigun', 'Minigun', 300), ('launched_spear', 'Spear gun', 10), ('launched_rpg', 'RPG', 5),
+    ('launched_grenade', 'Grenade launcher', 12), ('thrown_grenade', 'Grenades', 5), ('thrown_bomb', 'Sticky bombs', 5),
+    ('thrown_flashbang', 'Flashbangs', 3), ('molotov', 'Molotovs', 5), ('special_flare', 'Flares', 3),
+    ('special_stun', 'Stun rounds', 12), ('fuel', 'Fuel', 999))] + [(0x6d3194f3, 'Special ammo', 8)]
+AMMO = {h: label for h, label, _ in AMMO_FULL}
+AMMO_CAP = {h: full for h, _, full in AMMO_FULL}
+STAT_CASH = (552, 3273)
+STAT_CHECKING, STAT_CASH_PLUS_CHECKING, STAT_SAVINGS = 262, 274, 275
+SEC_INV, SEC_STAT, SEC_LEDGER = 0xd3f59a5e, 0x0635cbd9, 0x6296c122
+K_MAIN, K_GUID, K_PARENT, K_ITEM, K_SLOT, K_QTY, K_FLAG = '$0xfc8f2620', '$0xb4bfeab1', '$0xc5730137', '$0xbe8e255c', '$0x12ae4287', '$0xe3fead7a', '$0x63b44f39'
+K_ITEMS, K_PARENTS = '$0xabb1e011', '$0xd558e4da'
+K_SUBLISTS = ('$0x6ebbccb1', '$0xc500ddf4', '$0x9098d12e', '$0x1085013f')
+LEDGER_CHECKING, LEDGER_SAVINGS = '$0x1e1e8a08', '$0xf4a14422'
+K_ENTRY, K_OWNER, K_DELTA, K_BALANCE = '$0x9d8e7980', '$0x6d0bd92f', '$0xa662d8be', '$0x818f6f6d'
+
+
+class SaveError(Exception):
+    pass
+
+
+# The JSON document ends right after the last section with ']\r\n}' (it closes the section list and the document), then
+# only zero bytes follow: all 170 distinct saves on this PC, game-written or ours (2026-12-01; engine/test_tail_check.py
+# checks it). A save cut short, or damaged there, has other bytes or none: _rebuild would put them back, then the game's
+# zero bytes, and an edit or a Save Swap would write a file the game cannot read. _load refuses it as layout_changed
+# (0.3.2): read_slot shows the slot locked, an edit or a Save Swap ends as save_layout_changed and nothing is written.
+TAIL = b']\r\n}'
+
+
+def _load(b):
+    if b[:4] != b'JSAV':
+        raise SaveError('not_jsav')
+    n = sum(struct.unpack_from('<II', b, 8))
+    ents = [list(struct.unpack_from('<IIIII', b, 16 + 20 * i)) for i in range(n)]
+    secs = [b[e[3]:e[3] + e[4]] for e in ents]
+    gaps = [b[ents[i][3] + ents[i][4]:ents[i + 1][3]] for i in range(n - 1)]
+    end = ents[-1][3] + ents[-1][4]
+    if b[end:end + 4] != TAIL:      # cut short (a section, or the whole tail, missing) or damaged after the last section
+        raise SaveError('layout_changed')
+    return ents, secs, gaps, b[:ents[0][3]], b[end:end + 4]
+
+
+# Zero bytes after the JSON, as the game writes them: the JSON document ends at `end` (just past its closing '}'), then
+# come at least 2 zero bytes and more up to the next multiple of 16, so 2..17 of them and the file is
+# 16 * ceil((end + 2) / 16) bytes. Measured 2026-12-01 on the 116 distinct game-written saves on this PC (memory.dat and
+# SARC slots, all 16 values of end % 16, no exception; engine/test_padding.py checks it). The game never writes 0 or 1
+# zero bytes (the old 16-byte padding wrote 0 at end % 16 = 0 and 1 at 15) and never more than 17, so the size follows
+# from the JSON alone: a save whose JSON got shorter gets shorter too, as when the game writes it (it used to be padded
+# back to its original length).
+def _padding(end):
+    return 2 + (-(end + 2)) % 16
+
+
+def _rebuild(head, ents, secs, gaps, tail):
+    out = bytearray(head)
+    for i, s in enumerate(secs):
+        json.loads(s)
+        ents[i][3], ents[i][4] = len(out), len(s); out += s
+        if i < len(secs) - 1:
+            out += gaps[i]
+    out += tail
+    for i, e in enumerate(ents):
+        struct.pack_into('<IIIII', out, 16 + 20 * i, *e)
+    out += b'\0' * _padding(len(out))
+    return bytes(out)
+
+
+def _sec(ents, h):
+    for i, e in enumerate(ents):
+        if e[0] == h:
+            return i
+    raise SaveError('layout_changed')
+
+
+# ---- 按字节改，不重排 JSON：游戏对格式敏感，原文保持不动最稳 ----
+
+def _main(txt, nth):
+    """第 nth 个库存主列表的起始位置。"""
+    p = txt.index(b'"$0x789bdd41":')
+    for _ in range(nth + 1):
+        p = txt.index(b'"%s":' % K_MAIN.encode(), p + 1)
+    return p
+
+
+def _array_end(txt, nth, key):
+    """第 nth 个库存里（主列表起）第一个 key 数组的 ']' 位置。"""
+    return txt.index(b']', txt.index(b'"%s":' % key.encode(), _main(txt, nth)))
+
+
+def _append(txt, nth, key, value):
+    e = _array_end(txt, nth, key)
+    return txt[:e] + b',' + value + txt[e:]
+
+
+def _set(txt, span, idx, old, new):
+    it = txt[span[0]:span[1]].split(b',')
+    if it[idx] != str(old).encode():
+        raise SaveError('verify_failed')
+    it[idx] = str(new).encode()
+    return txt[:span[0]] + b','.join(it) + txt[span[1]:]
+
+
+def _qty_span(txt, nth):
+    e = _array_end(txt, nth, K_QTY)
+    return txt.rindex(b'[', 0, e) + 1, e
+
+
+def _stat_span(txt):
+    p = txt.index(b'"$0x97232209":'); p = txt.index(b'"$0x450ce2f0":', p)
+    s = txt.index(b'[', p) + 1
+    return s, txt.index(b']', s)
+
+
+def _ledger_set(txt, list_key, entry_id, delta, balance, new_delta, new_balance):
+    s = txt.index(b'"%s":[' % list_key.encode()); e = txt.index(b']', s)
+    k = txt.rfind(b'"%s":%d,' % (K_ENTRY.encode(), entry_id), s, e)
+    old = b'"%s":%d,"%s":%d}' % (K_DELTA.encode(), delta, K_BALANCE.encode(), balance)
+    k = txt.find(old, k, e) if k >= 0 else -1
+    if k < 0:
+        raise SaveError('ledger_not_found')
+    return txt[:k] + b'"%s":%d,"%s":%d}' % (K_DELTA.encode(), new_delta, K_BALANCE.encode(), new_balance) + txt[k + len(old):]
+
+
+# ---- 读 ----
+
+def _data(x):
+    return (x.get('$data') or []) if isinstance(x, dict) else (x or [])
+
+
+def _inventory(sec_txt, nth):
+    inv = json.loads(sec_txt)['$0x7a47cb05']['$0xd3f59a5e']['$0x789bdd41'][nth]
+    f = inv.get(K_MAIN) or {}
+    v = {'guid': _data(f.get(K_GUID)), 'parent': _data(f.get(K_PARENT)), 'item': _data(f.get(K_ITEM)), 'slot': _data(f.get(K_SLOT)),
+         'qty': _data(f.get(K_QTY)), 'parents': _data(inv.get(K_PARENTS))}
+    v['used'] = set(v['guid']) | set(v['parents'])
+    for k in K_SUBLISTS:
+        v['used'] |= set(_data((inv.get(k) or {}).get(K_GUID)))
+    return v
+
+
+def _children(v, row):
+    """挂在第 row 行物品下面的行号。"""
+    g = v['guid'][row]
+    if g not in v['parents']:
+        return []
+    p = v['parents'].index(g)
+    return [r for r in range(len(v['guid'])) if v['parent'][r] == p and r != row]
+
+
+def _account(v, kind):
+    """账户下的钱箱：[{box 物品, box_row, money_row 或 None, qty, cap 或 None}]，没有这个账户返回 None。"""
+    root_item, table = ACCOUNTS[kind]
+    if root_item not in v['item']:
+        return None
+    caps = {box: cap for box, _, cap in table}
+    out = []
+    for r in _children(v, v['item'].index(root_item)):
+        if v['slot'][r] != BOX_SLOT:
+            continue
+        m = next((c for c in _children(v, r) if v['item'][c] == MONEY_CAT), None)
+        out.append({'box': v['item'][r], 'box_row': r, 'money_row': m, 'qty': v['qty'][m] if m is not None else 0, 'cap': caps.get(v['item'][r])})
+    return out
+
+
+def scan(b, policy=None):
+    ents, secs, _, _, _ = _load(b)
+    inv_txt = secs[_sec(ents, SEC_INV)]
+    n_inv = len(json.loads(inv_txt)['$0x7a47cb05']['$0xd3f59a5e']['$0x789bdd41'])
+    items = []
+    for n in range(n_inv):
+        v = _inventory(inv_txt, n)
+        if not v['qty']:
+            continue
+        seen = set()
+        for kind in ('bank', 'savings'):
+            boxes = _account(v, kind)
+            rows = [x['money_row'] for x in boxes or [] if x['money_row'] is not None]
+            if not rows:
+                continue
+            seen |= set(rows)
+            items.append({'inv': n, 'idx': rows[0], 'type': v['slot'][rows[0]], 'kind': kind, 'value': sum(x['qty'] for x in boxes),
+                          'max': ACCOUNT_MAX})
+        for k, q in enumerate(v['qty']):
+            if v['item'][k] in AMMO:
+                items.append({'inv': n, 'idx': k, 'type': v['slot'][k], 'kind': 'ammo', 'name': AMMO[v['item'][k]], 'value': q,
+                              'max': max(AMMO_CAP[v['item'][k]], q)})
+            if v['item'][k] == MONEY_CAT and k not in seen:
+                cash = v['slot'][k] == CASH_SLOT
+                items.append(dict({'inv': n, 'idx': k, 'type': v['slot'][k], 'kind': 'cash' if cash else 'other', 'value': q}, **({'max': CASH_MAX} if cash else {})))
+    try:
+        chars = json.loads(secs[_sec(ents, SEC_SKILL)])['$0x7a47cb05']['$0x22a87829'][K_SKILL_LIST]
+        for c, ch in enumerate(chars):
+            vals = ch[K_SKILL_VALS]['$data']
+            for k in range(4):
+                items.append({'src': 'skill', 'inv': c, 'idx': k, 'kind': 'skill', 'name': SKILL_NAMES[k], 'value': vals[k], 'max': SKILL_MAX})
+    except (SaveError, KeyError, IndexError, TypeError):
+        pass
+    items += character_items(ents, secs)
+    items += collectible_items(ents, secs)
+    items += carfix_items(ents, secs)
+    items += garagemove_items(ents, secs)
+    items += phonefix_items(ents, secs, policy)
+    items += _phone_items(ents, secs, policy)
+    if _kind_on(policy, 'gangops'):
+        items += gang_items(ents, secs)
+    extra = {}
+    try:
+        items += unlock_items(_invs(inv_txt), extra)
+        items += record_items(ents, secs)
+    except (KeyError, IndexError, TypeError, ValueError):
+        pass
+    items += _outfit_items(ents, secs)
+    try:
+        regions, want = _fog(secs[_sec(ents, SEC_FOG)]), unlocks().get('fog') or []
+        if regions is not None and want:
+            have = {r for r, _ in regions}
+            items.append({'src': 'fog', 'inv': 0, 'idx': 0, 'kind': 'fog', 'name': 'Full map revealed',
+                          'value': sum(1 for r, _ in want if r in have), 'max': len(want)})
+    except SaveError:
+        pass
+    items += tracker_items(b)
+    items += profile_items(b)
+    items.sort(key=lambda x: (x.get('src', 'inv'), x['inv'], x['idx']))
+    st = json.loads(secs[_sec(ents, SEC_STAT)])['$0x7a47cb05']['$0x0635cbd9']['$0x97232209']
+    stats = st['$0x450ce2f0']['$data']
+    info = {'items': items, 'stats': stats, 'statIds': st['$0x92f37a48']['$data'], 'statChars': st['$0x46be9d78']['$data'],
+            'statCash': [stats[i] for i in STAT_CASH], 'ledger': None, 'savings': None, 'ledgers': {}, 'garageFree': extra.get('garageFree')}
+    try:
+        book = json.loads(secs[_sec(ents, SEC_LEDGER)])['$0x24d043f2']['$0x6296c122']['$0x45a134ec']
+        for l in book[LEDGER_CHECKING]:                     # 两位主角的活期流水混在一起，各取最后一条
+            info['ledgers'][l[K_OWNER] - 0xc0000002] = {'entry': l[K_ENTRY], 'amount': l[K_DELTA], 'balance': l[K_BALANCE]}
+        info['ledger'] = info['ledgers'].get(0)
+        l = book[LEDGER_SAVINGS][-1]
+        info['savings'] = {'entry': l[K_ENTRY], 'amount': l[K_DELTA], 'balance': l[K_BALANCE]}
+    except Exception:
+        pass
+    return info
+
+
+# ---- Unlocks: wardrobe items, weapons, ammo types and garage cars, copied from a save the game wrote (engine/unlocks.json,
+# built by tools/build_unlock_catalog.py from the user's "super cars" save, 2026-11-28). Inventory lists: 1 main, 2 cars,
+# 3 weapons, 4 wardrobe, 5 character; every row is registered in Items as (row << 4) | list. A wardrobe item is a list-4 row
+# under the character's wardrobe root. A weapon is a list-3 row under the weapon container with its kit and mods as main-list
+# rows under it; no other section refers to weapon, wardrobe or car rows by guid (checked on the super save). A car is a
+# record in section 0x7e56d644 (its bytes carry joaat(model) at byte 20; $0x5405a4f4 is the CRC32 of the bytes) plus a
+# list-2 row in Lucia's inventory that names the record ($0xd65b1f97, signed) and parks it in a garage_0N row (N spots,
+# slotid_vehicle_0..N-1), with its trunk and mods as main-list rows under it. Row guids are random 64-bit numbers, as the
+# game writes them. Items counts: the super save holds 5,832 in Lucia's inventory and loads, so Save Garage's 4,095 limit
+# is not the game's. ----
+K_CAR_LIST, K_WEAP_LIST, K_WARD_LIST = K_SUBLISTS[0], K_SUBLISTS[1], K_SUBLISTS[2]
+K_LINK, K_SEED, K_WARD_EXTRA = '$0xd65b1f97', '$0x851442d9', '$0x9dac6294'
+LISTS = (K_MAIN,) + K_SUBLISTS                      # list ids 1..5
+SEC_VEH = 0x7e56d644
+WARDROBE_ROOT, WARDROBE_SLOT = joaat('wardrobe'), joaat('slotid_wardrobe')
+WEAPON_CONTAINER, WEAPON_CONTAINER_SLOT = joaat('weapon_container'), joaat('slotid_weapon_container')
+OWNED_WEAPON_SLOT, UNOWNED_WEAPON_SLOT, K_WEAP_LOC = joaat('slotid_owned_weapons_0'), joaat('slotid_unowned_weapons_0'), '$0xce559722'
+INVENTORY_ID = (0xc0000002, 0xc0000003)             # Lucia's and Jason's InventoryId
+# A grenade or sticky bomb row always comes with its ammo row in game saves (Save Garage's evidence); the rest is unknown.
+THROWN_AMMO = {joaat('weaponspec_thrown_grenade_default'): joaat('ammo_thrown_grenade'),
+               joaat('weaponspec_thrown_bomb_default'): joaat('ammo_thrown_bomb')}
+CHARACTER_ROOT, AMMO_SLOT = joaat('character'), joaat('slotid_ammo')
+GARAGES = {joaat('garage_0%d' % n): n for n in range(1, 10)}
+IMPOUND = {joaat('garage_container_impound'), joaat('garage_container_impound_ambient')}
+INV_KEYS = ('$0x3e226822',) + LISTS + (K_ITEMS, K_PARENTS, '$0x767f4a33', '$0x62edb0ef')
+_UNLOCKS = {}
+_RNG = random.SystemRandom()
+
+
+def unlocks():
+    if not _UNLOCKS:
+        base = getattr(sys, '_MEIPASS', None)
+        path = os.path.join(base, 'engine', 'unlocks.json') if base else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'unlocks.json')
+        try:
+            with open(path, encoding='utf-8') as f:
+                _UNLOCKS.update(json.load(f))
+        except (OSError, ValueError):
+            _UNLOCKS.update(wardrobe={}, weapons={}, ammo={}, cars=[])
+    return _UNLOCKS
+
+
+def _invs(sec_txt):
+    return json.loads(sec_txt)['$0x7a47cb05']['$0xd3f59a5e']['$0x789bdd41']
+
+
+def _rows(inv, key):
+    cols = {k: _data(v) for k, v in (inv.get(key) or {}).items() if isinstance(v, (dict, list))}
+    return [{k: c[i] for k, c in cols.items()} for i in range(len(cols.get(K_GUID, [])))]
+
+
+def _wardrobe_root(inv):
+    return next((r[K_GUID] for r in _rows(inv, K_MAIN) if r[K_ITEM] == WARDROBE_ROOT and r[K_SLOT] == WARDROBE_SLOT), None)
+
+
+def _wardrobe_owned(inv, root):
+    parents = _data(inv.get(K_PARENTS))
+    return {r[K_ITEM] for r in _rows(inv, K_WARD_LIST) if r[K_PARENT] < len(parents) and parents[r[K_PARENT]] == root}
+
+
+def _garage_spots(inv):
+    """Free car spots, as (garage row guid, n), for every garage_0N row that is not part of an impound and belongs to a
+    property, in save order."""
+    parents = _data(inv.get(K_PARENTS))
+    main = _rows(inv, K_MAIN)
+    item_of = {r[K_GUID]: r[K_ITEM] for r in main}
+    taken = {(parents[r[K_PARENT]], r[K_SLOT]) for r in _rows(inv, K_CAR_LIST) if r[K_PARENT] < len(parents)}
+    props = _garage_properties(inv)
+    out = []
+    for r in main:
+        n = GARAGES.get(r[K_ITEM])
+        if not n or r[K_PARENT] >= len(parents) or item_of.get(parents[r[K_PARENT]]) in IMPOUND or props.get(r[K_GUID]) is None:
+            continue
+        out += [(r[K_GUID], k) for k in range(n) if (r[K_GUID], joaat('slotid_vehicle_%d' % k)) not in taken]
+    return out
+
+
+# Where a car is parked: a car row carries Properties = the item of the property its garage belongs to and ParkingSpots =
+# its own slot (joaat slotid_vehicle_<n>), both as signed 32-bit numbers: the game writes them that way for 78 of 79
+# garage-parked cars checked (2026-11-29). The cars added before that fix kept the donor save's values, so they pointed at
+# a garage the player may not own and the Scooter Bros app could not deliver them ("unable to spawn").
+K_CAR_PROP, K_CAR_SPOT, SLOT_PROPERTY = '$0xb4ca9f4d', '$0xc63eb2eb', joaat('slotid_property')
+
+
+def _s32(h):
+    h &= 0xffffffff
+    return h - (1 << 32) if h >= 1 << 31 else h
+
+
+def _garage_properties(inv):
+    """{garage_0N row guid: item of the property row it belongs to (None when it belongs to none)}."""
+    parents = _data(inv.get(K_PARENTS))
+    node = {r[K_GUID]: (r[K_ITEM], r[K_SLOT], parents[r[K_PARENT]] if 0 <= r[K_PARENT] < len(parents) else None)
+            for r in _rows(inv, K_MAIN)}
+    out = {}
+    for g, (item, _, up) in node.items():
+        if item not in GARAGES:
+            continue
+        prop, seen = None, set()
+        while up in node and up not in seen:
+            seen.add(up)
+            if node[up][1] == SLOT_PROPERTY:
+                prop = node[up][0]
+                break
+            up = node[up][2]
+        out[g] = prop
+    return out
+
+
+def _cars_misplaced(inv):
+    """[(car row, (Properties, ParkingSpots) now, (Properties, ParkingSpots) where it is parked)] for every catalog car in a
+    garage whose two values are still the donor's and do not match its own garage: cars added before the fix."""
+    cat = {joaat('vehiclespec_%s_base_spec_item' % c['model']): (c['row'].get(K_CAR_PROP), c['row'].get(K_CAR_SPOT))
+           for c in unlocks().get('cars') or []}
+    parents = _data(inv.get(K_PARENTS))
+    props = _garage_properties(inv)
+    out = []
+    for n, r in enumerate(_rows(inv, K_CAR_LIST)):
+        if r.get(K_ITEM) not in cat or K_CAR_PROP not in r or K_CAR_SPOT not in r or not 0 <= r[K_PARENT] < len(parents):
+            continue
+        prop = props.get(parents[r[K_PARENT]])
+        if prop is None:
+            continue
+        now, right = (r[K_CAR_PROP], r[K_CAR_SPOT]), (_s32(prop), _s32(r[K_SLOT]))
+        if now == cat[r[K_ITEM]] and now != right:
+            out.append((n, now, right))
+    return out
+
+
+def garagemove_items(ents, secs):
+    """2026-12-04 Garage planner: one row (value 0) when the save has a car parked in one of the player's garages; a change
+    to 1 carries the moves (neon_vehicles.move_garage_cars). A trial until tested on a PS5."""
+    try:
+        import neon_vehicles
+        st = neon_vehicles._state(secs[_sec(ents, SEC_INV)], secs[_sec(ents, neon_vehicles.SEC_VEH)])
+        gm = neon_vehicles.garage_map(st)
+    except (ImportError, SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return []
+    if not any(x['cars'] for x in gm):
+        return []
+    return [{'src': 'garagemove', 'inv': 0, 'idx': 0, 'kind': 'garagemove', 'name': 'Cars moved between garages',
+             'value': 0, 'max': 1, 'garages': len(gm)}]
+
+
+def carfix_items(ents, secs):
+    """One edit row when cars added before the fix are in this save (value 0 = not repaired yet), else none."""
+    try:
+        bad = _cars_misplaced(_invs(secs[_sec(ents, SEC_INV)])[0])
+    except (SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return []
+    if not bad:
+        return []
+    return [{'src': 'carfix', 'inv': 0, 'idx': 0, 'kind': 'carfix', 'name': 'Added cars: garage and spot repaired',
+             'value': 0, 'max': 1, 'cars': len(bad)}]
+
+
+def phonefix_items(ents, secs, policy=None):
+    """2026-12-03: one edit row when cars an editor put under the pool are in this save (Scooter Bros does not show them;
+    neon_vehicles.move_to_personal moves them into personal storage), only with the phone list on."""
+    if not _phone_on(policy):
+        return []
+    try:
+        import neon_vehicles
+        n = neon_vehicles.pool_fix_count(secs[_sec(ents, SEC_INV)], secs[_sec(ents, neon_vehicles.SEC_VEH)])
+    except (ImportError, SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return []
+    if not n:
+        return []
+    return [{'src': 'phonefix', 'inv': 0, 'idx': 0, 'kind': 'phonefix', 'name': 'Added cars: moved into Scooter Bros',
+             'value': 0, 'max': 1, 'cars': n}]
+
+
+def _phone_on(policy):
+    """0.4.0: the build's policy turns the phone list on (neon_vehicles.build_policy; None, the default, keeps it off)."""
+    return isinstance(policy, dict) and policy.get('phone') is True
+
+
+def _phone_items(ents, secs, policy=None):
+    """0.4.0 phone-list vehicles (engine/neon_vehicles.py): its one 'phonecars' row, only when the policy turns the phone
+    list on; none without that module."""
+    if not _phone_on(policy):
+        return []
+    try:
+        import neon_vehicles
+    except ImportError:
+        return []
+    return neon_vehicles.phone_items(ents, secs, policy)
+
+
+# 0.4.0 kinds (engine/neon_vehicles.py, neon_weapons.py, neon_outfits.py): picked on the page's catalog lists, each change
+# carries its picks. money.patch writes one only when the policy (app.policy_now, as app.money_policy passes it) turns
+# its kind on; no policy (tools, the 0.3.x callers) leaves every one of them off (fail closed).
+NEW_KINDS = ('phonecars', 'gunkits', 'presets', 'outfitwear', 'garments', 'gangops')
+OUTFIT_KINDS = ('presets', 'outfitwear', 'garments')          # neon_outfits.KINDS
+
+
+def _kind_on(policy, kind):
+    """The policy releases 0.4.0 kind `kind` (phonecars: neon_vehicles' own switch 'phone')."""
+    if kind == 'phonecars':
+        return _phone_on(policy)
+    return isinstance(policy, dict) and policy.get(kind) is True
+
+
+def _outfit_items(ents, secs):
+    """0.4.0 saved outfits and the garments.json clothes (engine/neon_outfits.py hook 1): its 'presets', 'outfitwear' and
+    'garments' rows; none without that module or its catalog. unlock_rows never raises."""
+    try:
+        import neon_outfits
+    except ImportError:
+        return []
+    return neon_outfits.unlock_rows(ents, secs)
+
+
+def _repair_cars(txt):
+    """Give every misplaced added car the Properties and ParkingSpots of the garage spot it is in -> (text, cars fixed)."""
+    old = _invs(txt)[0]
+    bad = _cars_misplaced(old)
+    if not bad:
+        return txt, 0
+    s, e = _list_bounds(txt, 0, K_CAR_LIST)
+    for col, pos in ((K_CAR_PROP, 0), (K_CAR_SPOT, 1)):
+        k = txt.find(b'"%s":' % col.encode(), s, e)
+        a = txt.find(b'[', k, e) if k >= 0 else -1
+        q = txt.find(b']', a, e) if a >= 0 else -1
+        if q < 0:
+            raise SaveError('layout_changed')
+        toks = txt[a + 1:q].split(b',')
+        for n, now, right in bad:
+            if toks[n] != b'%d' % now[pos]:
+                raise SaveError('verify_failed')
+            toks[n] = b'%d' % right[pos]
+        new = txt[:a + 1] + b','.join(toks) + txt[q:]
+        e += len(new) - len(txt)
+        txt = new
+    want = _invs(txt)[0]
+    for n, now, right in bad:                    # read back: only those cells changed
+        old_c = old[K_CAR_LIST]
+        for col, pos in ((K_CAR_PROP, 0), (K_CAR_SPOT, 1)):
+            vals = _data(old_c[col])
+            vals[n] = right[pos]
+    if old != want:
+        raise SaveError('verify_failed')
+    return txt, len(bad)
+
+
+def _weapon_container(inv):
+    return next((r[K_GUID] for r in _rows(inv, K_MAIN) if r[K_ITEM] == WEAPON_CONTAINER and r[K_SLOT] == WEAPON_CONTAINER_SLOT), None)
+
+
+def _weapons_owned(inv):
+    """Every weapon the character has a row of, in any slot (a second copy of a gun is never added)."""
+    return {r[K_ITEM] for r in _rows(inv, K_WEAP_LIST)}
+
+
+def _weapon_catalog(nth):
+    """One catalog weapon per item for character nth: its owned-weapons row when the super save has one (that save keeps
+    some guns twice, the second copy in another slot that points at storage 0xc0000102/3), else the row it has."""
+    pick = {}
+    for w in unlocks().get('weapons', {}).get(str(nth)) or []:
+        cur = pick.get(w['item'])
+        if cur is None or (cur['row'][K_SLOT] != OWNED_WEAPON_SLOT and w['row'][K_SLOT] == OWNED_WEAPON_SLOT):
+            pick[w['item']] = w
+    return list(pick.values())
+
+
+def _character_root(inv, nth):
+    slot = joaat('slotid_character_%d' % nth)
+    return next((r[K_GUID] for r in _rows(inv, K_SUBLISTS[3]) if r[K_ITEM] == CHARACTER_ROOT and r[K_SLOT] == slot), None)
+
+
+def _ammo_owned(inv, root):
+    parents = _data(inv.get(K_PARENTS))
+    return {r[K_ITEM] for r in _rows(inv, K_MAIN) if r[K_SLOT] == AMMO_SLOT and r[K_PARENT] < len(parents) and parents[r[K_PARENT]] == root}
+
+
+def unlock_items(invs, info):
+    """Edit rows: per character one wardrobe row (owned / all catalog items), one row per catalog weapon (1 = has it; idx =
+    its place in _weapon_catalog) and one ammo-types row (types held / all 21); one row per catalog car (1 = Lucia already
+    has that model); info['garageFree'] = free garage spots."""
+    cat, items = unlocks(), []
+    for n, who in ((0, 'Lucia'), (1, 'Jason')):
+        want = cat['wardrobe'].get(str(n)) or []
+        root = _wardrobe_root(invs[n]) if n < len(invs) else None
+        if want and root is not None:
+            have = _wardrobe_owned(invs[n], root)
+            items.append({'src': 'wardrobe', 'inv': n, 'idx': 0, 'kind': 'wardrobe', 'name': '%s’s clothing' % who,
+                          'value': sum(1 for item, _ in want if item in have), 'max': len(want)})
+    for n, who in ((0, 'Lucia'), (1, 'Jason')):
+        want = _weapon_catalog(n)
+        container = _weapon_container(invs[n]) if n < len(invs) else None
+        if want and container is not None:
+            have = _weapons_owned(invs[n])
+            for k, w in enumerate(want):
+                items.append({'src': 'gun', 'inv': n, 'idx': k, 'kind': 'gun', 'name': w.get('label', 'Weapon'),
+                              'cls': w.get('cls', 'Other'), 'parts': w.get('parts', 0), 'value': int(w['item'] in have), 'max': 1})
+        want = cat.get('ammo', {}).get(str(n)) or []
+        root = _character_root(invs[n], n) if n < len(invs) else None
+        if want and root is not None:
+            have = _ammo_owned(invs[n], root)
+            items.append({'src': 'ammotypes', 'inv': n, 'idx': 0, 'kind': 'ammotypes', 'name': '%s’s ammo types' % who,
+                          'value': sum(1 for a in want if a[0] in have), 'max': len(want)})
+    for n in (0, 1):
+        want = cat.get('outfits', {}).get(str(n)) or []
+        root = _wardrobe_root(invs[n]) if n < len(invs) else None
+        if want and root is not None:
+            have = _outfits_owned(invs[n], root)
+            for k, o in enumerate(want):
+                items.append({'src': 'outfit', 'inv': n, 'idx': k, 'kind': 'outfit', 'name': 'Outfit %d' % (k + 1),
+                              'item': '%08x' % (o['item'] & 0xffffffff), 'value': int(o['item'] in have), 'max': 1})
+    items += _gunkit_items(invs)
+    if cat['cars'] and invs and _rows(invs[0], K_CAR_LIST):
+        have = set(_data(invs[0][K_CAR_LIST].get(K_ITEM)))
+        info['garageFree'] = len(_garage_spots(invs[0]))
+        for k, c in enumerate(cat['cars']):
+            if c['model'] in GARAGE_HIDDEN:
+                continue                         # 0.4.0: not offered as a Garage copy (owner, 2026-12-01)
+            item = c.get('item') or joaat('vehiclespec_%s_base_spec_item' % c['model'])      # 'item': cars whose model name is unknown
+            items.append({'src': 'car', 'inv': 0, 'idx': k, 'kind': 'car', 'name': c['name'], 'model': c['model'],
+                          'cls': c.get('cls') or 'Cars', 'value': int(_s32(item) in have or item in have), 'max': 1,
+                          'rec': bool(c.get('record'))})     # 0.4.0: a copy with a record counts toward the phone list's cars
+    return items
+
+
+# 0.4.0 (owner, 2026-12-01): Garage copies stay, but not their 8 aircraft (the phone list offers aircraft, as trials) and
+# not the Blade 500 boat. unlocks.json 'cars' model names; the 'Unnamed car' entries named by their Neon Tide model.
+GARAGE_HIDDEN = frozenset(('buzzard', 'cargobob', 'polmav',
+                           'car_76a6c58c',       # jet2
+                           'car_8c75e61f',       # duster2
+                           'car_609e6002',       # mallard
+                           'car_97f01789',       # lazer
+                           'car_c4132b34',       # valkyrie
+                           'car_e2d35a72'))      # blade500, a boat
+
+
+def _gunkit_items(invs):
+    """0.4.0 weapon parts & finishes (engine/neon_weapons.py): one 'gunkits' row per character, when the catalog, the
+    game's kits (engine/gun_kits.json) and the weapon_container are there; none otherwise (fail closed). A broken part
+    of that data leaves out these rows only, never the other unlock rows."""
+    try:
+        import neon_weapons
+    except ImportError:
+        return []
+    out = []
+    for n in (0, 1):
+        try:
+            row = neon_weapons.gunkit_row(invs[n], n) if n < len(invs) else None     # None without gun_kits.json
+        except (SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+            row = None
+        if row:
+            out.append(row)
+    return out
+
+
+def _fresh(used, lo, hi):
+    while True:
+        v = _RNG.randint(lo, hi)
+        if v not in used:
+            used.add(v)
+            return v
+
+
+def _used_guids(invs):
+    used = set()
+    for inv in invs:
+        for key in LISTS:
+            used |= set(_data((inv.get(key) or {}).get(K_GUID)))
+        used |= set(_data(inv.get(K_PARENTS)))
+    return used
+
+
+def _list_bounds(txt, nth, key):
+    """Where list `key` of inventory nth sits in the section text: from its key to the next key of that inventory."""
+    m = _main(txt, nth)
+    s = m if key == K_MAIN else txt.index(b'"%s":' % key.encode(), m)
+    later = [txt.find(b'"%s":' % k.encode(), s + 1) for k in INV_KEYS[INV_KEYS.index(key) + 1:]]
+    later = [x for x in later if x > 0]
+    if not later or s > txt.index(b'"%s":' % K_ITEMS.encode(), m):
+        raise SaveError('layout_changed')
+    return s, min(later)
+
+
+def _append_rows(txt, nth, key, cols):
+    """Append rows to list `key` of inventory nth; cols holds the text of every value, for exactly the list's columns."""
+    have = [k for k, v in (_invs(txt)[nth].get(key) or {}).items() if isinstance(v, (dict, list))]
+    if set(have) != set(cols) or len({len(v) for v in cols.values()}) != 1:
+        raise SaveError('layout_changed')
+    for col, vals in cols.items():
+        s, e = _list_bounds(txt, nth, key)
+        k = txt.find(b'"%s":' % col.encode(), s, e)
+        q = txt.find(b']', k, e) if k >= 0 else -1
+        if q < 0:
+            raise SaveError('layout_changed')
+        sep = b',' if txt[txt.rindex(b'[', k, q) + 1:q].strip() else b''
+        txt = txt[:q] + sep + b','.join(vals) + txt[q:]
+    return txt
+
+
+def _text(v):
+    return b'true' if v is True else b'false' if v is False else b'%d' % v
+
+
+# Wardrobe categories from the game's own slot names (joaat of slotid_wardrobe_*); a slot not named here is "Other".
+WARD_CATEGORIES = (('Tops', ('upper_layer_02',)), ('Outer layer', ('upper_layer_03',)), ('Base layer', ('upper_layer_01',)),
+                   ('Bottoms', ('lower_layer_02', 'lower_layer_01')), ('Shoes', ('footwear_02', 'footwear_01')),
+                   ('Hats & headwear', ('headwear_02', 'headwear_03', 'headwear_04')), ('Eyewear', ('eyewear',)),
+                   ('Accessories', ('necklace', 'piercing', 'gloves', 'bag_02', 'phone')))
+WARD_SLOT_CAT = {joaat('slotid_wardrobe_' + s) & 0xffffffff: c for c, ss in WARD_CATEGORIES for s in ss}
+WARD_LABEL = {'Tops': 'Top', 'Outer layer': 'Outer layer', 'Base layer': 'Base layer', 'Bottoms': 'Bottoms', 'Shoes': 'Shoes',
+              'Hats & headwear': 'Headwear', 'Eyewear': 'Eyewear', 'Accessories': 'Accessory', 'Other': 'Piece'}
+
+
+OUTFIT_SLOT = 0x1e13e02c        # joaat('slotid_tattoo'): tattoos (one item each), under the wardrobe root. The page calls them
+                                # Tattoos from 0.4.0 on; the kind stays 'outfit', so old History entries keep their meaning.
+                                # The game's saved outfits are neon_outfits.py (kind 'presets').
+
+
+def _outfits_owned(inv, root):
+    """The whole-outfit items character inventory `inv` has under its wardrobe root."""
+    if root is None:
+        return set()
+    parents = _data(inv.get(K_PARENTS))
+    lst = inv.get(K_MAIN) or {}
+    its, sls, pas = _data(lst.get(K_ITEM)), _data(lst.get(K_SLOT)), _data(lst.get(K_PARENT))
+    return {it for it, sl, pa in zip(its, sls, pas) if (sl & 0xffffffff) == OUTFIT_SLOT and pa < len(parents) and parents[pa] == root}
+
+
+def _add_outfits(txt, nth, picks, used):
+    """Give character nth the catalog's whole outfits at places `picks` that it does not have, unworn, under its wardrobe."""
+    inv = _invs(txt)[nth]
+    root = _wardrobe_root(inv)
+    if root is None:
+        raise SaveError('layout_changed')
+    have = _outfits_owned(inv, root)
+    cat = unlocks().get('outfits', {}).get(str(nth)) or []
+    missing = [cat[k] for k in sorted(set(picks)) if 0 <= k < len(cat) and cat[k]['item'] not in have]
+    if not missing:
+        return txt, 0
+    main_cols = [k for k, v in inv[K_MAIN].items() if isinstance(v, (dict, list))]
+    first = len(_data(inv[K_MAIN].get(K_GUID)))
+    txt, pidx = _parent_index(txt, nth, root)
+    cols = {k: [] for k in main_cols}
+    for o in missing:
+        row = dict(o['row'])
+        row.update({K_GUID: _fresh(used, 1, 2 ** 63 - 1), K_PARENT: pidx, K_FLAG: False})
+        if set(row) != set(cols):
+            raise SaveError('layout_changed')
+        for k, v in row.items():
+            cols[k].append(_text(v))
+    txt = _append_rows(txt, nth, K_MAIN, cols)
+    txt = _append(txt, nth, K_ITEMS, b','.join(b'%d' % (((first + i) << 4) | (LISTS.index(K_MAIN) + 1)) for i in range(len(missing))))
+    return txt, len(missing)
+
+
+# Trophy and challenge records ("platinum records"): section 0x3000010d holds a fixed list of 11 sets with the same ids in
+# every save: achievements (54), action awards (16), cheat unlocks (62) and 8 challenge sets of 10, each record with a
+# done flag. Giving a set = putting the set of a 100% save (catalog 'records', exact text) in place of the same set;
+# nothing else changes. Trophies are granted by the console, not the save: they may or may not pop.
+SEC_RECORDS = 0x3000010d
+K_SAVED_LIST = b'"$0x0d01aa6b":['
+
+
+def _record_spans(txt):
+    """[(start, end)] of every set of the records list in section text `txt` (bytes)."""
+    i = txt.find(K_SAVED_LIST)
+    if i < 0:
+        raise SaveError('layout_changed')
+    i += len(K_SAVED_LIST)
+    s, spans = txt.decode('latin-1'), []
+    while s[i] != ']':
+        if s[i] == ',':
+            i += 1
+        _, end = _DEC.raw_decode(s, i)
+        spans.append((i, end)); i = end
+    return spans
+
+
+def record_items(ents, secs):
+    """One row per catalog record set: done/total in this save (total only when it is exactly the 100% save's set)."""
+    cat = unlocks().get('records') or []
+    if not cat or SEC_RECORDS not in [e[0] for e in ents]:
+        return []
+    txt = secs[_sec(ents, SEC_RECORDS)]
+    try:
+        spans = _record_spans(txt)
+    except (SaveError, ValueError, IndexError):
+        return []
+    items = []
+    for k, o in enumerate(cat):
+        if o['idx'] >= len(spans):
+            continue
+        a, b = spans[o['idx']]
+        cur = txt[a:b].decode('latin-1'); j = json.loads(cur)
+        if j['$0xe3232852']['$data'] != o['id']:
+            continue                               # not the same list as the catalog's: never offered
+        recs = j['$0x272d68ad']
+        done = sum(1 for r in recs if r.get('$0x5b6d61b8'))
+        best = o.get('on', len(recs))                # the most the catalog's copy has done (Action awards: 11 of 16)
+        value = best if cur == o['entry'] or done >= best else done   # never offers a set that would go down
+        items.append({'src': 'trophyset', 'inv': 0, 'idx': k, 'kind': 'trophyset', 'name': o['name'], 'value': value, 'max': best,
+                      'total': len(recs), 'done': done})
+    return items
+
+
+def _put_records(txt, picks):
+    """Put the catalog entries `picks` (catalog indexes) in place of the same entries; checked: ids, and valid JSON."""
+    cat = unlocks().get('records') or []
+    spans = _record_spans(txt)
+    done = []
+    for k in sorted(set(picks), key=lambda k: -cat[k]['idx']):
+        o = cat[k]; a, b = spans[o['idx']]
+        if json.loads(txt[a:b])['$0xe3232852']['$data'] != o['id']:
+            raise SaveError('layout_changed')
+        txt = txt[:a] + o['entry'].encode('ascii') + txt[b:]
+        done.append(o['name'])
+    new = json.loads(txt)['$0x7a47cb05']['$0x3000010d']['$0x0d01aa6b']
+    if len(new) != len(spans) or any(json.dumps(new[cat[k]['idx']], separators=(',', ':')) != json.dumps(json.loads(cat[k]['entry']), separators=(',', ':')) for k in picks):
+        raise SaveError('verify_failed')
+    return txt, done
+
+
+def wardrobe_list(b, nth):
+    """Every catalog wardrobe piece for character nth of save b: [{i (catalog index), cat, label, owned}], for the
+    Unlocks panel. Pieces have no names in the save, so each is its category plus a number within that category."""
+    ents, secs, *_ = _load(b)
+    inv = _invs(secs[_sec(ents, SEC_INV)])[nth]
+    root = _wardrobe_root(inv)
+    have = _wardrobe_owned(inv, root) if root is not None else set()
+    out, counts = [], {}
+    for k, (item, slot) in enumerate(unlocks()['wardrobe'].get(str(nth), [])):
+        c = WARD_SLOT_CAT.get(slot & 0xffffffff, 'Other')
+        counts[c] = counts.get(c, 0) + 1
+        out.append({'i': k, 'cat': c, 'label': '%s %04d' % (WARD_LABEL[c], counts[c]), 'owned': item in have})
+    return out
+
+
+def _add_wardrobe(txt, nth, count, used):
+    """Give character nth the catalog's wardrobe items it does not own (`count` of them, or all), as unworn items."""
+    inv = _invs(txt)[nth]
+    root = _wardrobe_root(inv)
+    if root is None:
+        raise SaveError('layout_changed')
+    have = _wardrobe_owned(inv, root)
+    cat = unlocks()['wardrobe'].get(str(nth), [])
+    if isinstance(count, frozenset):              # picked pieces: catalog indexes chosen in the Unlocks panel
+        missing = [(item, slot) for k, (item, slot) in enumerate(cat) if k in count and item not in have]
+    else:
+        missing = [(item, slot) for item, slot in cat if item not in have]
+        missing = missing if count is None else missing[:count]
+    if not missing:
+        return txt, 0
+    first, n = len(_data(inv[K_WARD_LIST].get(K_GUID))), len(missing)
+    txt, pidx = _parent_index(txt, nth, root)
+    txt = _append_rows(txt, nth, K_WARD_LIST, {
+        K_GUID: [b'%d' % _fresh(used, 1, 2 ** 63 - 1) for _ in missing], K_PARENT: [b'%d' % pidx] * n,
+        K_ITEM: [b'%d' % item for item, _ in missing], K_SLOT: [b'%d' % slot for _, slot in missing],
+        K_QTY: [b'1'] * n, K_FLAG: [b'false'] * n, K_WARD_EXTRA: [b'0'] * n})
+    txt = _append(txt, nth, K_ITEMS, b','.join(b'%d' % (((first + i) << 4) | 4) for i in range(n)))
+    return txt, n
+
+
+def _add_ammo_types(txt, nth, count, used, only=None):
+    """Give character nth the catalog's ammo types it has no row of (`count` of them, or all; `only`: just these items),
+    each at the full load, as main-list rows under the character root."""
+    inv = _invs(txt)[nth]
+    root = _character_root(inv, nth)
+    if root is None:
+        raise SaveError('layout_changed')
+    have = _ammo_owned(inv, root)
+    missing = [a for a in unlocks().get('ammo', {}).get(str(nth)) or [] if a[0] not in have and (only is None or a[0] in only)]
+    missing = missing if count is None else missing[:count]
+    if not missing:
+        return txt, 0
+    first, n = len(_data(inv[K_MAIN].get(K_GUID))), len(missing)
+    txt, pidx = _parent_index(txt, nth, root)
+    txt = _append_rows(txt, nth, K_MAIN, {
+        K_GUID: [b'%d' % _fresh(used, 1, 2 ** 63 - 1) for _ in missing], K_PARENT: [b'%d' % pidx] * n,
+        K_ITEM: [b'%d' % a[0] for a in missing], K_SLOT: [b'%d' % a[1] for a in missing],
+        K_QTY: [b'%d' % a[2] for a in missing], K_FLAG: [_text(a[3]) for a in missing]})
+    txt = _append(txt, nth, K_ITEMS, b','.join(b'%d' % (((first + i) << 4) | 1) for i in range(n)))
+    return txt, n
+
+
+def _add_weapons(txt, nth, picks, used, gunrows=False):
+    """Give character nth the catalog weapons at places `picks` of _weapon_catalog that it has no row of, with their kits
+    and mods, and the ammo row a new grenade or sticky bomb comes with. gunrows (0.4.0, the policy's release.gunrows,
+    after the owner's PS5 test P7): owned-slot copies take Neon Tide's template cells instead of the donor's and get their
+    OwnedWeaponsHistory entry (engine/neon_weapons.py); off, the result is 0.3.3's byte for byte."""
+    inv = _invs(txt)[nth]
+    container = _weapon_container(inv)
+    if container is None:
+        raise SaveError('layout_changed')
+    have = _weapons_owned(inv)
+    cat = _weapon_catalog(nth)
+    missing = [cat[k] for k in sorted(set(picks)) if 0 <= k < len(cat) and cat[k]['item'] not in have]
+    if not missing:
+        return txt, 0
+    weap_cols = [k for k, v in inv[K_WEAP_LIST].items() if isinstance(v, (dict, list))]
+    main_cols = [k for k, v in inv[K_MAIN].items() if isinstance(v, (dict, list))]
+    parents, new_par = _data(inv.get(K_PARENTS)), []
+    rows = {K_MAIN: len(_data(inv[K_MAIN].get(K_GUID))), K_WEAP_LIST: len(_data(inv[K_WEAP_LIST].get(K_GUID)))}
+    cols = {K_MAIN: {k: [] for k in main_cols}, K_WEAP_LIST: {k: [] for k in weap_cols}}
+    items = []
+
+    def pidx(g):
+        if g in parents:
+            return parents.index(g)
+        if g not in new_par:
+            new_par.append(g)
+        return len(parents) + new_par.index(g)
+
+    def put(key, row):
+        if set(row) != set(cols[key]):
+            raise SaveError('layout_changed')
+        for k, v in row.items():
+            cols[key][k].append(_text(v))
+        items.append((rows[key] << 4) | (LISTS.index(key) + 1))
+        rows[key] += 1
+
+    def children(subs, parent):
+        for item, slot, qty, flag, sub in subs:
+            g = _fresh(used, 1, 2 ** 63 - 1)
+            put(K_MAIN, {K_GUID: g, K_PARENT: pidx(parent), K_ITEM: item, K_SLOT: slot, K_QTY: qty, K_FLAG: flag})
+            children(sub, g)
+
+    for w in missing:
+        g = _fresh(used, 1, 2 ** 63 - 1)
+        row = dict(w['row'])
+        row[K_GUID] = g
+        row[K_PARENT] = pidx(container)
+        if row[K_SLOT] == UNOWNED_WEAPON_SLOT and nth < len(INVENTORY_ID):
+            row[K_WEAP_LOC] = INVENTORY_ID[nth]         # a thrown weapon lies in its own character's inventory
+        elif gunrows and row[K_SLOT] == OWNED_WEAPON_SLOT and nth < len(INVENTORY_ID):   # 0.4.0: Neon Tide's template
+            import neon_weapons
+            row.update(neon_weapons.template_cells(nth))     # all 10 cells, $0x0882cd47 true included
+        put(K_WEAP_LIST, row)
+        children(w['children'], g)
+    txt = _append_rows(txt, nth, K_WEAP_LIST, cols[K_WEAP_LIST])
+    if cols[K_MAIN][K_GUID]:
+        txt = _append_rows(txt, nth, K_MAIN, cols[K_MAIN])
+    txt = _append(txt, nth, K_ITEMS, b','.join(b'%d' % x for x in items))
+    if new_par:
+        txt = _append(txt, nth, K_PARENTS, b','.join(b'%d' % x for x in new_par))
+    need = {THROWN_AMMO[w['item']] for w in missing if w['item'] in THROWN_AMMO}
+    if need:
+        txt, _ = _add_ammo_types(txt, nth, None, used, only=need)
+    if gunrows:                                  # 0.4.0: history only for guns copied into the owned-weapons slot
+        import neon_weapons
+        try:
+            txt, _ = neon_weapons.history_insert(txt, nth, [w['item'] for w in missing if w['row'][K_SLOT] == OWNED_WEAPON_SLOT])
+        except neon_weapons.WeaponError:
+            pass                                 # a save the strict guard refuses keeps today's result (no entry)
+    return txt, len(missing)
+
+
+def _add_cars(txt, vtxt, models, used, want=None):
+    """Park a copy of each catalog car in a free spot of Lucia's garages: its record, its row and the rows under it.
+    want (2026-12-04 Garage planner): per model its chosen free spot {'to': garage row guid (text), 'k'} or None; the
+    others take the free spots left, in save order (spot_taken for a chosen spot that is not free, or chosen twice)."""
+    cat = {c['model']: c for c in unlocks()['cars']}
+    inv = _invs(txt)[0]
+    spots = _garage_spots(inv)
+    if len(models) > len(spots):
+        raise SaveError('garage_full')
+    if want and any(w is not None for w in want):
+        if len(want) != len(models):
+            raise SaveError('stale_item')
+        free, chosen = list(spots), []
+        for w in want:
+            if w is None:
+                chosen.append(None); continue
+            try:
+                key = (int(w['to']), w['k'])
+            except (ValueError, KeyError, TypeError):
+                raise SaveError('stale_item')
+            if key not in free:
+                raise SaveError('spot_taken')
+            free.remove(key); chosen.append(key)
+        rest = iter(free)
+        spots = [c if c is not None else next(rest, None) for c in chosen]
+        if None in spots:
+            raise SaveError('garage_full')
+    car_cols = [k for k, v in inv[K_CAR_LIST].items() if isinstance(v, (dict, list))]
+    main_cols = [k for k, v in inv[K_MAIN].items() if isinstance(v, (dict, list))]
+    parents, new_par = _data(inv.get(K_PARENTS)), []
+    rows = {K_MAIN: len(_data(inv[K_MAIN].get(K_GUID))), K_CAR_LIST: len(_data(inv[K_CAR_LIST].get(K_GUID)))}
+    cols = {K_MAIN: {k: [] for k in main_cols}, K_CAR_LIST: {k: [] for k in car_cols}}
+    items, recs = [], []
+    rec_used = {r['$0x1b60404d'] & 0xffffffff for r in json.loads(vtxt)['$0x7a47cb05']['$0x7e56d644']['$0x74b31be3']}
+    seeds = set(_data(inv[K_CAR_LIST].get(K_SEED)))
+
+    def pidx(g):
+        if g in parents:
+            return parents.index(g)
+        if g not in new_par:
+            new_par.append(g)
+        return len(parents) + new_par.index(g)
+
+    def put(key, row):
+        if set(row) != set(cols[key]):
+            raise SaveError('layout_changed')
+        for k, v in row.items():
+            cols[key][k].append(_text(v))
+        items.append((rows[key] << 4) | (LISTS.index(key) + 1))
+        rows[key] += 1
+
+    def children(subs, parent):
+        for item, slot, qty, flag, sub in subs:
+            g = _fresh(used, 1, 2 ** 63 - 1)
+            put(K_MAIN, {K_GUID: g, K_PARENT: pidx(parent), K_ITEM: item, K_SLOT: slot, K_QTY: qty, K_FLAG: flag})
+            children(sub, g)
+
+    props = _garage_properties(inv)
+    for model, (garage, k) in zip(models, spots):
+        c = cat[model]
+        stock = not c.get('record')           # a stock car: the game keeps it with no vehicle record (link 0), so the copy does too
+        rid, g = (0 if stock else _fresh(rec_used, 1, 2 ** 32 - 1)), _fresh(used, 1, 2 ** 63 - 1)
+        row = dict(c['row'])
+        row.update({K_GUID: g, K_PARENT: pidx(garage), K_SLOT: joaat('slotid_vehicle_%d' % k),
+                    K_LINK: rid - (1 << 32) if rid >= 1 << 31 else rid, K_SEED: _fresh(seeds, -2 ** 31, 2 ** 31 - 1)})
+        if K_CAR_PROP in row and K_CAR_SPOT in row:      # parked where it really is (see _garage_properties)
+            row[K_CAR_PROP], row[K_CAR_SPOT] = _s32(props[garage]), _s32(joaat('slotid_vehicle_%d' % k))
+        put(K_CAR_LIST, row)
+        children(c['children'], g)
+        if stock:
+            continue
+        blob = bytes.fromhex(c['record'])
+        recs.append(b'{"$0x1b60404d":%d,"$0x68c27e33":1,"$0x5405a4f4":%d,"$0x08ccb621":{"$content":"char_array","$data":[%s]}}'
+                    % (rid, zlib.crc32(blob) & 0xffffffff, b','.join(b'%d' % x for x in blob)))
+    txt = _append_rows(txt, 0, K_CAR_LIST, cols[K_CAR_LIST])
+    if cols[K_MAIN][K_GUID]:
+        txt = _append_rows(txt, 0, K_MAIN, cols[K_MAIN])
+    txt = _append(txt, 0, K_ITEMS, b','.join(b'%d' % x for x in items))
+    if new_par:
+        txt = _append(txt, 0, K_PARENTS, b','.join(b'%d' % x for x in new_par))
+    if recs:
+        e = vtxt.rindex(b']')
+        if vtxt[e + 1:].strip() != b'}}}':
+            raise SaveError('layout_changed')
+        vtxt = vtxt[:e] + (b',' if vtxt[:e].rstrip()[-1:] != b'[' else b'') + b','.join(recs) + vtxt[e:]
+    return txt, vtxt, list(models)
+
+
+def _verify_unlocks(old_inv, new_inv, old_veh=None, new_veh=None, cars=0):
+    """The edit must be the old save plus new rows: every old value in place, every list's columns the same length, each
+    new row registered once in Items with a valid parent, and (for cars) the old records plus valid new ones."""
+    old, new = _invs(old_inv), _invs(new_inv)
+    if len(old) != len(new):
+        raise SaveError('verify_failed')
+    for o, n in zip(old, new):
+        if list(o) != list(n):
+            raise SaveError('verify_failed')
+        parents, added = _data(n.get(K_PARENTS)), []
+        for key in n:
+            if key in LISTS:
+                oc, nc = o.get(key) or {}, n.get(key) or {}
+                lens = {len(_data(v)) for v in nc.values() if isinstance(v, (dict, list))}
+                if list(oc) != list(nc) or len(lens) > 1:
+                    raise SaveError('verify_failed')
+                for col, v in nc.items():
+                    a, b = _data(oc.get(col)), _data(v)
+                    if b[:len(a)] != a:
+                        raise SaveError('verify_failed')
+                was, now = len(_data(oc.get(K_GUID))), len(_data(nc.get(K_GUID)))
+                added += [(r << 4) | (LISTS.index(key) + 1) for r in range(was, now)]
+                if any(p >= len(parents) for p in _data(nc.get(K_PARENT))[was:]):
+                    raise SaveError('verify_failed')
+            elif key in (K_ITEMS, K_PARENTS):
+                a, b = _data(o[key]), _data(n[key])
+                if b[:len(a)] != a:
+                    raise SaveError('verify_failed')
+            elif key == '$0x62edb0ef' and o[key] != n[key]:      # OwnedWeaponsHistory (0.4.0 gunrows): only added, in
+                import neon_weapons                              # order, owned-slot guns only
+                if neon_weapons.history_problems(o, n):
+                    raise SaveError('verify_failed')
+            elif o[key] != n[key]:
+                raise SaveError('verify_failed')
+        tail = _data(n.get(K_ITEMS))[len(_data(o.get(K_ITEMS))):]
+        if sorted(tail) != sorted(added):
+            raise SaveError('verify_failed')
+    if old_veh is not None:
+        a = json.loads(old_veh)['$0x7a47cb05']['$0x7e56d644']['$0x74b31be3']
+        b = json.loads(new_veh)['$0x7a47cb05']['$0x7e56d644']['$0x74b31be3']
+        if b[:len(a)] != a or len(b) != len(a) + cars:
+            raise SaveError('verify_failed')
+        for r in b[len(a):]:
+            if zlib.crc32(bytes(r['$0x08ccb621']['$data'])) & 0xffffffff != r['$0x5405a4f4']:
+                raise SaveError('verify_failed')
+
+
+# Map: section 0x6ac593ca (FogOfWar, version 9) lists every revealed region as {id, type} (1 = cell, 2 = named area);
+# a region's type never changes, no stat counts them, and the game writes the list in no particular order, so revealing
+# the map is appending the catalog's regions the save lacks (888 of the 889, all the super save has).
+SEC_FOG = 0x6ac593ca
+K_FOG_VER, K_FOG_LIST, K_FOG_ID, K_FOG_TYPE = '$0x3521b964', '$0x31bfd061', '$0xbf2c8a79', '$0x9e96c714'
+
+
+def _fog(txt):
+    """The revealed regions as [(id, type)], or None when the section is not the known shape."""
+    try:
+        j = json.loads(txt)['$0x7a47cb05']['$0x6ac593ca']
+        if list(j) != [K_FOG_VER, K_FOG_LIST] or j[K_FOG_VER] != 9:
+            return None
+        return [(e[K_FOG_ID], e[K_FOG_TYPE]) for e in j[K_FOG_LIST]]
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _reveal_map(txt, count):
+    """Append the catalog's regions the save lacks (`count` of them, or all); every listed region stays as it is."""
+    regions, want = _fog(txt), unlocks().get('fog') or []
+    if regions is None:
+        raise SaveError('layout_changed')
+    have = dict(regions)
+    if any(have[r] != t for r, t in want if r in have):
+        raise SaveError('layout_changed')
+    missing = [(r, t) for r, t in want if r not in have]
+    missing = missing if count is None else missing[:count]
+    if not missing:
+        return txt, 0
+    e = txt.rindex(b']')
+    if txt[e + 1:].strip() != b'}}}':
+        raise SaveError('layout_changed')
+    new = txt[:e] + (b',' if txt[:e].rstrip()[-1:] != b'[' else b'') + b','.join(
+        b'{"%s":%d,"%s":%d}' % (K_FOG_ID.encode(), r, K_FOG_TYPE.encode(), t) for r, t in missing) + txt[e:]
+    after = _fog(new)
+    if after is None or after[:len(regions)] != regions or after[len(regions):] != missing or len(dict(after)) != len(after):
+        raise SaveError('verify_failed')
+    return new, len(missing)
+
+
+# ---- Character features (2026-11-29): 240 health, full body armour, a full Focus meter, the Hot Together relationship, a
+# cleared death & arrest record, scars & grime removed. Each writes a state the game itself writes: checked on the 85
+# distinct game-written saves on this PC (consoles/*/sessions/*/dec, 2026-11-25..29). Key and stat names are joaat
+# matches, many first read from Save Garage's name tables (Save Garage, Copyright (C) 2026 NotHGM, GPL-3.0 with the
+# additional terms in its NOTICE, https://github.com/NotHGM/save-garage; names used as data, none of its code).
+#   Health: PlayerPed 0xe528fe31 fHealth is the health of the character the save was made as ($0x4e97df33 = joaat of that
+#     character's ped, player_lucia / player_jason). fMaxHealth is 100 in every save; the game writes fHealth up to 240.
+#   Body armour: PlayerAppearance 0x9653b39d PlayerSavedOutfits, one entry per character ($key = joaat of the ped), holds
+#     6 ArmourParts; part 1 is the vest (fMaxArmour 150 in all 50 armoured states, every other part 0/0, every part flag
+#     false). bCachedArmourValues is true in an armoured state exactly when the character owns its vest garment.
+#   Focus meter: slot 24 of the character's 37 attributes is 50 or 100 in every save (100 in 19 states); Save Garage
+#     reads it as the special ability meter, which the game calls Focus.
+#   Relationship: relationship 0-100 with relationshipLevel 0-3, where 3 is Hot Together (the game's levels: Running on
+#     Empty, Partners in Crime, Crazy in Love, Hot Together). Game-written pairs: level 1 at 25-54, 2 at 66-85, 3 at
+#     90-100. relationshipScriptCap (69 early in the story, then 100) is the most the story allows at that point; a
+#     locked or disabled relationship belongs to the story and is left alone.
+#   Death & arrest record: the stats menu's TOTAL DEATHS and DEATHS BY ... (stat deaths, every qualifier and owner),
+#     TOTAL ARRESTS (busted), diedinmission, LOST ON DEATH and LOST ON ARREST (lifetimemoneylost.wasted / .busted; the
+#     unqualified lifetimemoneylost is the sum of its qualifiers in every save, so it drops by the same amount). All 0 is
+#     how a game starts: 15 saves have no death yet, and deaths = Lucia's + Jason's in every save.
+#   Scars & grime: each character's RPGData SweatScale, WetnessWhole/Rain/Hair, DirtinessSkin and Dirtiness to 0, its
+#     ProjDecalDataList (wounds and blood: decals that age) emptied, and its decals in PersChars 0x56e4cf96
+#     PackedDecalArray (persCharName = its ped) removed. All of these come and go between saves; clean is common.
+# Every edit replaces values in place (or drops whole array elements), then reads the section back and checks that it
+# equals the old one with only the intended values changed. A feature only raises a value (or cleans), never the reverse.
+CODE = '$0x7a47cb05'
+SEC_PED, SEC_LOOKS, SEC_PERS = 0xe528fe31, 0x9653b39d, 0x56e4cf96
+K_HEALTH, K_PED = '$0x0834e1d0', '$0x4e97df33'
+HEALTH_FULL = 240
+PEDS, WHO = (joaat('player_lucia'), joaat('player_jason')), ('Lucia', 'Jason')     # character 0 / 1, as the inventories
+K_OUTFITS, K_PARTS, K_ARMOUR, K_ARMOUR_MAX, K_PART_FLAG, K_ARMOUR_CACHED = ('$0x32fe6867', '$0x5e8a4ee1', '$0x45b925e3',
+                                                                           '$0x9f8e2fa0', '$0x8034969a', '$0x65be54f8')
+VEST_PART, VEST_FULL, N_PARTS = 1, 150, 6
+VEST = (joaat('garment_s01_armortorsomilitary_fr1_000_001'), joaat('garment_s01_armortorsomilitary_mr1_000_001'))
+K_INV_ID, K_SET_NAME, SET_NAMES = '$0x3e226822', '$0xacec22be', (joaat('lucia'), joaat('jason'))
+FOCUS_SLOT, FOCUS_FULL = 24, 100
+K_REL, K_REL_LEVEL, K_REL_CAP, K_REL_LOCKED, K_REL_OFF = '$0xab1347a3', '$0x650b110b', '$0x41319109', '$0x5a51aa09', '$0xa166f47a'
+REL_LEVELS, REL_FULL = ((90, 3), (66, 2), (25, 1)), 100      # the lowest value the game writes with each level
+K_RPG, K_DECALS, K_PACKED, K_PERS_NAME = '$0x86a96822', '$0x80f2b967', '$0xcb9a5ac1', '$0xbdd63bb7'
+GRIME = ('$0x0a320cad', '$0x2fd8f0da', '$0xc769678b', '$0xb7389809', '$0x7f35453e', '$0x00621e80')
+G_INT32, G_INT64 = '$0x085ee24c', '$0x97232209'
+K_ST_BASE, K_ST_QUAL, K_ST_OWNER, K_ST_VAL = '$0x92f37a48', '$0x4d20ff5b', '$0x46be9d78', '$0x450ce2f0'
+T_BASE, T_QUAL, T_OWNER = '$0x50983a95', '$0x592f1d24', '$0xe93457ea'
+OWNERS, STORY = (joaat('charlucia'), joaat('charjason')), joaat('story000')
+DEATHS, BUSTED = joaat('deaths'), joaat('busted')
+RECORD_BASES = (DEATHS, BUSTED, joaat('diedinmission'))                  # int32 rows, every qualifier and owner
+LOST, LOST_QUALS = joaat('lifetimemoneylost'), (joaat('wasted'), joaat('busted'))   # int64
+POINTS, RANK = joaat('points'), joaat('rank')
+CHAR_KINDS = ('health', 'armour', 'focus', 'relationship', 'record', 'clean', 'collect', 'carfix', 'gangops', 'phonefix')
+# Gang operations (Test-mode trial, 2026-12-02): the stats menu's GANG OPERATIONS CLEARED x / 39 is the int32 stat
+# 0x66c83505 . 0x336165a1, story owner. It is 39 in all 7 distinct 100% saves on this PC and 0-24 in the 95 others.
+# Only this counter is raised to 39: the operations themselves stay as they are in the world (the owner's choice).
+GANG_KEY, GANG_ALL = (G_INT32, 0x66c83505, 0x336165a1, 0x5b5eeffe), 39
+_DEC = json.JSONDecoder()
+_FLOAT = re.compile(r'-?[0-9]+\.[0-9]+')
+_INT = re.compile(r'-?(?:0|[1-9][0-9]*)')
+
+
+def _sk(h):
+    return '$0x%08x' % h
+
+
+def _members(s, i):
+    """[(key, start, end)] of the members of the JSON object that opens at s[i]. s is a section's text decoded as latin-1,
+    so its indexes are byte offsets in the section."""
+    try:
+        if s[i] != '{':
+            raise SaveError('layout_changed')
+        out, i = [], i + 1
+        if s[i] != '}':
+            while True:
+                k, i = _DEC.raw_decode(s, i)
+                if not isinstance(k, str) or s[i] != ':':
+                    raise SaveError('layout_changed')
+                _, e = _DEC.raw_decode(s, i + 1)
+                out.append((k, i + 1, e))
+                if s[e] == '}':
+                    break
+                if s[e] != ',':
+                    raise SaveError('layout_changed')
+                i = e + 1
+    except (ValueError, IndexError):
+        raise SaveError('layout_changed')
+    if len({k for k, _, _ in out}) != len(out):
+        raise SaveError('layout_changed')
+    return out
+
+
+def _elements(s, i):
+    """[(start, end)] of the elements of the JSON array that opens at s[i]."""
+    try:
+        if s[i] != '[':
+            raise SaveError('layout_changed')
+        out, i = [], i + 1
+        if s[i] == ']':
+            return out
+        while True:
+            _, e = _DEC.raw_decode(s, i)
+            out.append((i, e))
+            if s[e] == ']':
+                return out
+            if s[e] != ',':
+                raise SaveError('layout_changed')
+            i = e + 1
+    except (ValueError, IndexError):
+        raise SaveError('layout_changed')
+
+
+def _at(s, *path):
+    """(start, end) of the value at `path` (object keys and array indexes) from the root of section text s."""
+    a, b = 0, len(s)
+    for k in path:
+        if isinstance(k, int):
+            el = _elements(s, a)
+            if not 0 <= k < len(el):
+                raise SaveError('layout_changed')
+            a, b = el[k]
+        else:
+            m = {x: (p, q) for x, p, q in _members(s, a)}
+            if k not in m:
+                raise SaveError('layout_changed')
+            a, b = m[k]
+    return a, b
+
+
+def _splice(txt, edits):
+    """Replace the (start, end, new bytes) spans of txt, the last one first so the others stay where they are."""
+    last = len(txt) + 1
+    for a, b, new in sorted(edits, reverse=True):
+        if b > last:
+            raise SaveError('verify_failed')
+        txt, last = txt[:a] + new + txt[b:], a
+    return txt
+
+
+def _check(old, new, change):
+    """new must read back as old with `change` (a function that edits the parsed old section) applied, nothing else."""
+    try:
+        want, got = json.loads(old), json.loads(new)
+    except ValueError:
+        raise SaveError('verify_failed')
+    change(want)
+    if want != got:
+        raise SaveError('verify_failed')
+
+
+def _health(txt):
+    """((start, end) of fHealth, its value, character 0 / 1 or None), or None when the section is not the known shape."""
+    s = txt.decode('latin-1')
+    a, b = _at(s, CODE, _sk(SEC_PED), K_HEALTH)
+    ped = json.loads(txt)[CODE][_sk(SEC_PED)].get(K_PED)
+    if not _FLOAT.fullmatch(s[a:b]) or json.loads(txt)[CODE][_sk(SEC_PED)].get('$0x4802abf7') != 100:
+        return None
+    who = PEDS.index(ped & 0xffffffff) if isinstance(ped, int) and ped & 0xffffffff in PEDS else None
+    return (a, b), float(s[a:b]), who
+
+
+def _vest_owned(inv_txt):
+    """{character: whether a wardrobe row of its vest garment is in its inventory (InventoryId 0xC0000002 / 3)}."""
+    out = {}
+    for inv in _invs(inv_txt):
+        iid = inv.get(K_INV_ID)
+        n = INVENTORY_ID.index(iid & 0xffffffff) if isinstance(iid, int) and iid & 0xffffffff in INVENTORY_ID else None
+        if n is not None:
+            out[n] = VEST[n] in {x & 0xffffffff for x in _data((inv.get(K_WARD_LIST) or {}).get(K_ITEM)) if isinstance(x, int)}
+    return out
+
+
+def _armour(txt):
+    """{character: its vest state} for every character whose saved outfit is the known shape: six armour parts, all 0/0
+    but the vest part, which is 0/0 (bare) or x/150; with the spans of the vest part's values and bCachedArmourValues."""
+    s, out = txt.decode('latin-1'), {}
+    outfits = json.loads(txt)[CODE][_sk(SEC_LOOKS)][K_OUTFITS]
+    a, _ = _at(s, CODE, _sk(SEC_LOOKS), K_OUTFITS)
+    keys = [o.get('$key') for o in outfits]
+    for pos, (ea, _) in enumerate(_elements(s, a)):
+        o = outfits[pos]
+        try:
+            n = PEDS.index(int(o['$key'], 16))
+        except (KeyError, TypeError, ValueError):
+            continue
+        parts = o.get(K_PARTS)
+        if keys.count(o['$key']) != 1 or not isinstance(parts, list) or len(parts) != N_PARTS or o.get(K_ARMOUR_CACHED) not in (True, False):
+            continue
+        if any(set(p) != {K_ARMOUR, K_ARMOUR_MAX, K_PART_FLAG} or p[K_PART_FLAG] is not False for p in parts):
+            continue
+        if any((p[K_ARMOUR], p[K_ARMOUR_MAX]) != (0, 0) for k, p in enumerate(parts) if k != VEST_PART):
+            continue
+        cur, top = parts[VEST_PART][K_ARMOUR], parts[VEST_PART][K_ARMOUR_MAX]
+        if not ((cur, top) == (0, 0) or (top == VEST_FULL and 0 <= cur <= VEST_FULL)):
+            continue
+        m = {k: (p, q) for k, p, q in _members(s, ea)}
+        pa, _ = m[K_PARTS]
+        va, _ = _elements(s, pa)[VEST_PART]
+        vm = {k: (p, q) for k, p, q in _members(s, va)}
+        if not (_FLOAT.fullmatch(s[slice(*vm[K_ARMOUR])]) and _FLOAT.fullmatch(s[slice(*vm[K_ARMOUR_MAX])])):
+            continue
+        out[n] = {'pos': pos, 'armour': cur, 'max': top, 'cached': o[K_ARMOUR_CACHED], 'span': vm[K_ARMOUR],
+                  'max_span': vm[K_ARMOUR_MAX], 'cached_span': m[K_ARMOUR_CACHED]}
+    return out
+
+
+def _attr_sets(txt):
+    """{character: position of its attribute set} when there is exactly one 37-int set named lucia and one named jason."""
+    sets = json.loads(txt)[CODE][_sk(SEC_SKILL)][K_SKILL_LIST]
+    names = []
+    for x in sets:
+        nm = (x.get(K_SET_NAME) or {}).get('$data') if isinstance(x.get(K_SET_NAME), dict) else None
+        names.append(int(nm, 16) if isinstance(nm, str) and nm.startswith('0x') else None)
+    out = {}
+    for n, h in enumerate(SET_NAMES):
+        if names.count(h) == 1:
+            pos = names.index(h)
+            vals = _data(sets[pos].get(K_SKILL_VALS))
+            if len(vals) == 37 and all(isinstance(v, int) and not isinstance(v, bool) for v in vals):
+                out[n] = pos
+    return out
+
+
+def _relationship(txt):
+    """{value, level, cap, locked, disabled} plus the spans of value and level, or None when not the known shape."""
+    s = txt.decode('latin-1')
+    a, _ = _at(s, CODE, _sk(SEC_SKILL))
+    m = {k: (p, q) for k, p, q in _members(s, a)}
+    if any(k not in m for k in (K_REL, K_REL_LEVEL, K_REL_CAP, K_REL_LOCKED, K_REL_OFF)):
+        return None
+    if not all(_INT.fullmatch(s[slice(*m[k])]) for k in (K_REL, K_REL_LEVEL, K_REL_CAP)):
+        return None
+    if any(s[slice(*m[k])] not in ('true', 'false') for k in (K_REL_LOCKED, K_REL_OFF)):
+        return None
+    r = {'value': int(s[slice(*m[K_REL])]), 'level': int(s[slice(*m[K_REL_LEVEL])]), 'cap': int(s[slice(*m[K_REL_CAP])]),
+         'locked': s[slice(*m[K_REL_LOCKED])] == 'true', 'disabled': s[slice(*m[K_REL_OFF])] == 'true',
+         'span': m[K_REL], 'level_span': m[K_REL_LEVEL]}
+    if not (0 <= r['value'] <= REL_FULL and 0 <= r['level'] <= 3 and 0 <= r['cap'] <= REL_FULL):
+        return None
+    return r
+
+
+def _rel_level(value):
+    return next((lv for lo, lv in REL_LEVELS if value >= lo), 0)
+
+
+def _stat_table(txt):
+    """{(group, base, qualifier or 0, owner): (row, value)} for the int32 and int64 stats groups (32-bit name hashes)."""
+    try:
+        root = json.loads(txt)[CODE][_sk(SEC_STAT)]
+        tb, tq, to = ([h & 0xffffffff for h in _data(root.get(k))] for k in (T_BASE, T_QUAL, T_OWNER))
+        out = {}
+        for g in (G_INT32, G_INT64):
+            cols = [_data((root.get(g) or {}).get(k)) for k in (K_ST_BASE, K_ST_QUAL, K_ST_OWNER, K_ST_VAL)]
+            if len({len(c) for c in cols}) != 1:
+                raise SaveError('layout_changed')
+            for r, (b, q, o, v) in enumerate(zip(*cols)):
+                k = (g, tb[b], tq[q], to[o])
+                if k in out or isinstance(v, bool) or not isinstance(v, int):
+                    raise SaveError('layout_changed')
+                out[k] = (r, v)
+        return out
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+        raise SaveError('layout_changed')
+
+
+def _stat_write(txt, group, rows):
+    """Replace values of stats group `group`: rows = {row: (old, new)}, every old value checked."""
+    key = b'"%s":' % group.encode()
+    g = txt.find(key)
+    if g < 0 or txt.find(key, g + 1) >= 0:
+        raise SaveError('layout_changed')
+    s = txt.decode('latin-1')
+    m = {k: (p, q) for k, p, q in _members(s, g + len(key))}
+    if K_ST_VAL not in m:
+        raise SaveError('layout_changed')
+    a, b = m[K_ST_VAL]
+    if s[a] == '{':
+        a, b = {k: (p, q) for k, p, q in _members(s, a)}.get('$data', (a, a))
+    if s[a:a + 1] != '[' or s[b - 1:b] != ']':
+        raise SaveError('layout_changed')
+    toks = txt[a + 1:b - 1].split(b',')
+    for r, (old, new) in rows.items():
+        if not 0 <= r < len(toks) or toks[r] != b'%d' % old:
+            raise SaveError('verify_failed')
+        toks[r] = b'%d' % new
+    return txt[:a + 1] + b','.join(toks) + txt[b - 1:]
+
+
+def _record(st):
+    """{(group, row): (old, new)} that clear the death & arrest record, and (deaths, arrests) as the stats menu shows them."""
+    edits, lost = {}, {}
+    for (g, b, q, o), (r, v) in st.items():
+        if v and ((g == G_INT32 and b in RECORD_BASES) or (g == G_INT64 and b == LOST and q in LOST_QUALS)):
+            edits[(g, r)] = (v, 0)
+            if g == G_INT64:
+                lost[o] = lost.get(o, 0) + v
+    for o, v in lost.items():
+        if (G_INT64, LOST, 0, o) not in st:
+            raise SaveError('layout_changed')
+        r, t = st[(G_INT64, LOST, 0, o)]
+        edits[(G_INT64, r)] = (t, max(0, t - v))
+    return edits, st.get((G_INT32, DEATHS, 0, STORY), (0, 0))[1], st.get((G_INT32, BUSTED, 0, STORY), (0, 0))[1]
+
+
+def _grime(looks_txt, pers_txt):
+    """What removing scars & grime changes: ([(start, end, new)] for PlayerAppearance, the elements of PersChars'
+    PackedDecalArray to keep or None when nothing goes, and the marks (decals) and dirt counted)."""
+    s, edits, marks, dirt = looks_txt.decode('latin-1'), [], 0, 0
+    outfits = json.loads(looks_txt)[CODE][_sk(SEC_LOOKS)][K_OUTFITS]
+    a, _ = _at(s, CODE, _sk(SEC_LOOKS), K_OUTFITS)
+    for pos, (ea, _) in enumerate(_elements(s, a)):
+        try:
+            if int(outfits[pos]['$key'], 16) not in PEDS:
+                continue
+        except (KeyError, TypeError, ValueError):
+            continue
+        m = {k: (p, q) for k, p, q in _members(s, ea)}
+        if K_RPG not in m or K_DECALS not in m:
+            raise SaveError('layout_changed')
+        rm = {k: (p, q) for k, p, q in _members(s, m[K_RPG][0])}
+        for k in GRIME:
+            if k not in rm:
+                raise SaveError('layout_changed')
+            tok = s[slice(*rm[k])]
+            if not (_FLOAT.fullmatch(tok) or _INT.fullmatch(tok)):
+                raise SaveError('layout_changed')
+            if float(tok):
+                if k in GRIME[-2:]:                      # DirtinessSkin, Dirtiness: the dirt the page shows
+                    dirt = max(dirt, int(float(tok)))
+                edits.append(rm[k] + (b'0.000000' if '.' in tok else b'0',))
+        n = len(_elements(s, m[K_DECALS][0]))
+        if n:
+            marks += n
+            edits.append(m[K_DECALS] + (b'[]',))
+    p = pers_txt.decode('latin-1')
+    pa, _ = _at(p, CODE, _sk(SEC_PERS), K_PACKED)
+    keep, gone = [], 0
+    for e in _elements(p, pa):
+        d = json.loads(p[e[0]:e[1]])
+        if isinstance(d, dict) and isinstance(d.get(K_PERS_NAME), int) and d[K_PERS_NAME] & 0xffffffff in PEDS:
+            gone += 1
+        else:
+            keep.append(e)
+    marks += gone
+    return edits, (keep if gone else None), marks, dirt
+
+
+def character_items(ents, secs):
+    """Edit rows for the character features; a feature whose data is not the known shape is left out."""
+    items = []
+    try:
+        h = _health(secs[_sec(ents, SEC_PED)])
+        if h:
+            v, who = int(round(h[1])), h[2]
+            items.append({'src': 'health', 'inv': who or 0, 'idx': 0, 'kind': 'health',
+                          'name': '%s’s health' % WHO[who] if who is not None else 'Health', 'value': v, 'max': max(HEALTH_FULL, v)})
+    except (SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+        pass
+    try:
+        for n, c in sorted(_armour(secs[_sec(ents, SEC_LOOKS)]).items()):
+            v = int(round(c['armour']))
+            items.append({'src': 'armour', 'inv': n, 'idx': 0, 'kind': 'armour', 'name': '%s’s body armor' % WHO[n], 'value': v,
+                          'max': max(VEST_FULL, v)})
+    except (SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+        pass
+    try:
+        txt = secs[_sec(ents, SEC_SKILL)]
+        sets = json.loads(txt)[CODE][_sk(SEC_SKILL)][K_SKILL_LIST]
+        for n, pos in sorted(_attr_sets(txt).items()):
+            v = sets[pos][K_SKILL_VALS]['$data'][FOCUS_SLOT]
+            if 0 <= v <= FOCUS_FULL:
+                items.append({'src': 'focus', 'inv': n, 'idx': 0, 'kind': 'focus', 'name': '%s’s Focus meter' % WHO[n], 'value': v,
+                              'max': FOCUS_FULL})
+        r = _relationship(txt)
+        if r and not r['locked'] and not r['disabled']:
+            items.append({'src': 'relationship', 'inv': 0, 'idx': 0, 'kind': 'relationship', 'name': 'Jason & Lucia relationship',
+                          'value': r['value'], 'max': max(r['value'], r['cap']), 'level': r['level']})
+    except (SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+        pass
+    try:
+        edits, deaths, arrests = _record(_stat_table(secs[_sec(ents, SEC_STAT)]))
+        items.append({'src': 'record', 'inv': 0, 'idx': 0, 'kind': 'record', 'name': 'Death & arrest record cleared',
+                      'value': 0 if edits else 1, 'max': 1, 'deaths': deaths, 'arrests': arrests})
+    except (SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+        pass
+    try:
+        edits, keep, marks, dirt = _grime(secs[_sec(ents, SEC_LOOKS)], secs[_sec(ents, SEC_PERS)])
+        items.append({'src': 'clean', 'inv': 0, 'idx': 0, 'kind': 'clean', 'name': 'Scars & grime removed',
+                      'value': 0 if edits or keep is not None else 1, 'max': 1, 'marks': marks, 'dirt': dirt})
+    except (SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+        pass
+    return items
+
+
+def _apply_character(ents, secs, edits, log, wardrobe=False):
+    """Write the character features' changes [(scan item, new value)] and the stats copies of raised stat bars into secs;
+    every section is read back and compared with its old text. Runs after the unlocks, so a vest the wardrobe just
+    added counts as owned (wardrobe=True: the wardrobe unlock ran, so an armoured character's flag may need to follow)."""
+    by = {}
+    for it, nv in edits:
+        by.setdefault(it['kind'], []).append((it, nv))
+    if by.get('skill') or by.get('record') or by.get('gangops'):
+        i = _sec(ents, SEC_STAT)
+        txt, rows = secs[i], {}
+        st = _stat_table(txt)
+        sets = {pos: n for n, pos in _attr_sets(secs[_sec(ents, SEC_SKILL)]).items()}
+        for it, nv in by.get('skill', []):         # the bar's points / rank copies: raised with it, never lowered
+            if it['inv'] not in sets:
+                continue
+            for base in (POINTS, RANK):
+                k = (G_INT32, base, joaat(SKILL_QUALS[it['idx']]), OWNERS[sets[it['inv']]])
+                if k in st and st[k][1] < nv:
+                    rows[(G_INT32, st[k][0])] = (st[k][1], nv)
+        if rows:
+            log.append({'what': 'skill_stats', 'rows': len(rows)})
+        if by.get('record'):
+            rec, deaths, arrests = _record(st)
+            if set(rec) & set(rows):
+                raise SaveError('verify_failed')
+            rows.update(rec)
+            log.append({'what': 'record', 'deaths': deaths, 'arrests': arrests, 'rows': len(rec)})
+        for it, nv in by.get('gangops', []):     # the counter only, to 39 (never lowered)
+            if GANG_KEY not in st or st[GANG_KEY][1] != it['value'] or nv != GANG_ALL or (G_INT32, st[GANG_KEY][0]) in rows:
+                raise SaveError('stale_item')
+            rows[(G_INT32, st[GANG_KEY][0])] = (it['value'], GANG_ALL)
+            log.append({'what': 'gangops', 'from': it['value'], 'to': GANG_ALL})
+        if rows:
+            new = txt
+            for g in (G_INT32, G_INT64):
+                part = {r: v for (gg, r), v in rows.items() if gg == g}
+                if part:
+                    new = _stat_write(new, g, part)
+
+            def change(j):
+                root = j[CODE][_sk(SEC_STAT)]
+                for (g, r), (old, nv) in rows.items():
+                    vals = _data(root[g][K_ST_VAL])
+                    if vals[r] != old:
+                        raise SaveError('verify_failed')
+                    vals[r] = nv
+            _check(txt, new, change)
+            secs[i] = new
+    if by.get('health'):
+        i = _sec(ents, SEC_PED)
+        it, nv = by['health'][0]
+        h = _health(secs[i])
+        if not h or int(round(h[1])) != it['value']:
+            raise SaveError('stale_item')
+        (a, b), _, _ = h
+        new = _splice(secs[i], [(a, b, b'%.6f' % nv)])
+        _check(secs[i], new, lambda j: j[CODE][_sk(SEC_PED)].__setitem__(K_HEALTH, float(nv)))
+        secs[i] = new
+        log.append({'what': 'health', 'from': it['value'], 'to': nv})
+    if not by.get('armour') and wardrobe:        # only the vest-flag sync: never let it stop a wardrobe edit
+        try:
+            if not any(c['max'] == VEST_FULL and not c['cached'] for c in _armour(secs[_sec(ents, SEC_LOOKS)]).values()):
+                wardrobe = False
+        except (SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+            wardrobe = False
+    if by.get('armour') or wardrobe:
+        i = _sec(ents, SEC_LOOKS)
+        state, owns, spl, done = _armour(secs[i]), _vest_owned(secs[_sec(ents, SEC_INV)]), [], []
+        for it, nv in by.get('armour', []):
+            c = state.pop(it['inv'], None)
+            if not c or int(round(c['armour'])) != it['value']:
+                raise SaveError('stale_item')
+            spl.append(c['span'] + (b'%.6f' % nv,))
+            cache = c['cached']
+            if c['max'] == 0:                    # bare: the vest part gets its maximum
+                spl.append(c['max_span'] + (b'%.6f' % VEST_FULL,))
+            if owns.get(it['inv']) and not cache:    # armoured and owning the vest garment: the game has the flag on
+                spl.append(c['cached_span'] + (b'true',))
+                cache = True
+            done.append((c['pos'], float(nv), cache))
+            log.append({'what': 'armour', 'inv': it['inv'], 'from': it['value'], 'to': nv})
+        for n, c in state.items():               # armour left as it is, but the wardrobe unlock just added the vest garment
+            if wardrobe and c['max'] == VEST_FULL and owns.get(n) and not c['cached']:
+                spl.append(c['cached_span'] + (b'true',))
+                done.append((c['pos'], c['armour'], True))
+                log.append({'what': 'armour_cache', 'inv': n})
+        new = _splice(secs[i], spl)
+
+        def change(j):
+            outfits = j[CODE][_sk(SEC_LOOKS)][K_OUTFITS]
+            for pos, armour, cache in done:
+                outfits[pos][K_PARTS][VEST_PART][K_ARMOUR] = armour
+                outfits[pos][K_PARTS][VEST_PART][K_ARMOUR_MAX] = float(VEST_FULL)
+                outfits[pos][K_ARMOUR_CACHED] = cache
+        _check(secs[i], new, change)
+        secs[i] = new
+    if by.get('focus') or by.get('relationship'):
+        i = _sec(ents, SEC_SKILL)
+        txt = secs[i]
+        s, spl, done, sets = txt.decode('latin-1'), [], [], _attr_sets(txt)
+        for it, nv in by.get('focus', []):
+            if it['inv'] not in sets:
+                raise SaveError('layout_changed')
+            pos = sets[it['inv']]
+            a, _ = _at(s, CODE, _sk(SEC_SKILL), K_SKILL_LIST, pos, K_SKILL_VALS, '$data')
+            ea, eb = _elements(s, a)[FOCUS_SLOT]
+            if s[ea:eb] != str(it['value']):
+                raise SaveError('stale_item')
+            spl.append((ea, eb, b'%d' % nv))
+            done.append(('focus', pos, nv))
+            log.append({'what': 'focus', 'inv': it['inv'], 'from': it['value'], 'to': nv})
+        for it, nv in by.get('relationship', []):
+            r = _relationship(txt)
+            if not r or r['value'] != it['value'] or r['locked'] or r['disabled'] or nv > r['cap']:
+                raise SaveError('stale_item')
+            level = max(r['level'], _rel_level(nv))
+            spl.append(r['span'] + (b'%d' % nv,))
+            if level != r['level']:
+                spl.append(r['level_span'] + (b'%d' % level,))
+            done.append(('relationship', level, nv))
+            log.append({'what': 'relationship', 'from': it['value'], 'to': nv, 'level': level})
+        new = _splice(txt, spl)
+
+        def change(j):
+            root = j[CODE][_sk(SEC_SKILL)]
+            for what, x, nv in done:
+                if what == 'focus':
+                    root[K_SKILL_LIST][x][K_SKILL_VALS]['$data'][FOCUS_SLOT] = nv
+                else:
+                    root[K_REL], root[K_REL_LEVEL] = nv, x
+        _check(txt, new, change)
+        secs[i] = new
+    if by.get('clean'):
+        il, ip = _sec(ents, SEC_LOOKS), _sec(ents, SEC_PERS)
+        edits_l, keep, marks, dirt = _grime(secs[il], secs[ip])
+        new_l = _splice(secs[il], edits_l)
+
+        def change_l(j):
+            for o in j[CODE][_sk(SEC_LOOKS)][K_OUTFITS]:
+                try:
+                    if int(o['$key'], 16) not in PEDS:
+                        continue
+                except (KeyError, TypeError, ValueError):
+                    continue
+                for k in GRIME:
+                    o[K_RPG][k] = 0
+                o[K_DECALS] = []
+        _check(secs[il], new_l, change_l)
+        new_p = secs[ip]
+        if keep is not None:
+            p = new_p.decode('latin-1')
+            pa, pb = _at(p, CODE, _sk(SEC_PERS), K_PACKED)
+            new_p = new_p[:pa] + b'[' + b','.join(new_p[a:b] for a, b in keep) + b']' + new_p[pb:]
+
+            def change_p(j):
+                root = j[CODE][_sk(SEC_PERS)]
+                root[K_PACKED] = [d for d in root[K_PACKED] if not (isinstance(d.get(K_PERS_NAME), int) and d[K_PERS_NAME] & 0xffffffff in PEDS)]
+            _check(secs[ip], new_p, change_p)
+        secs[il], secs[ip] = new_l, new_p
+        log.append({'what': 'clean', 'marks': marks, 'dirt': dirt})
+    if by.get('collect'):
+        it, nv = by['collect'][0]
+        _apply_collectibles(ents, secs, it, nv, log)
+    if by.get('phonefix'):                       # cars an editor put under the pool: into personal storage (Scooter Bros)
+        import neon_vehicles
+        i, iv = _sec(ents, SEC_INV), _sec(ents, neon_vehicles.SEC_VEH)
+        secs[i], n = neon_vehicles.move_to_personal(secs[i], secs[iv])
+        log.append({'what': 'phonecars_moved', 'cars': n})
+    if by.get('carfix'):                         # cars added before the parking fix: point them at their own garage spot
+        i = _sec(ents, SEC_INV)
+        secs[i], n = _repair_cars(secs[i])
+        log.append({'what': 'cars_repaired', 'cars': n})
+
+
+# ---- Collectibles (2026-11-29). Section 0xe4fcc5fa keeps UniqueCollectibles (722 entries: keys, timestampsSec, stateFlags)
+# and InfiniteCollectibles (887: the same plus foundCounts and $0x9607f9af), the same keys in the same order in all 85
+# distinct saves on this PC; an unfound entry is all 0. 722 + 887 = the competitor's "1,609 collectibles". Key 0xbb37d528
+# is listed twice and no save has it found, not even the ones where everything else is, so 1,607 can be found.
+# A found entry is written the way the game writes one when the player finds it: timestamp = the save's real time
+# (ScriptInitialSpawn ... $0xebeb1c7f, Unix seconds), state 5, foundCount 1. The keys the game writes differently get
+# their own shape, as learned from the 75 naturally played saves here: timestamp 1 (12 keys, magazines among them; the
+# other magazines follow them), state 7 (12 keys), foundCount 3 (3 keys), state 7 with $0x9607f9af 1 (2 keys).
+# Evidence it loads: the user's own account kept all 1,607 found (set by an earlier tool) through many game re-saves,
+# sessions 20261125-111950 to 20261127-231006. The checklist percentages for these collections are cached stats
+# (totalprogressmade.<line>, owner story000) that the game rebuilds when it saves (Save Garage's research); when every
+# collectible is found, the nine lines that account holds at 100 are raised to 100 and the overall figure with them
+# (weight 1 each, Save Garage's checklist research). Collected-item counters (numcollected.*) stay as they are, as there.
+SEC_COLL, SEC_SPAWN = 0xe4fcc5fa, 0xec2a7ce9
+K_UNIQUE, K_INFINITE = '$0xbc515b02', '$0xa474d047'
+K_CKEYS, K_CTIME, K_CFLAGS, K_CCOUNT, K_CX = '$0x2c99b768', '$0xa7cc5745', '$0xcab27d5f', '$0x69e24cfe', '$0x9607f9af'
+SPAWN_TIME = ('$0x24d043f2', '$0xec2a7ce9', '$0x45a134ec', '$0xdee94c27', '$0xebeb1c7f')
+COLL_SKIP = {0xbb37d528}
+COLL_TS1 = {0x01832c64, 0x252dbd4a, 0x3e112002, 0x4b05caad, 0x71722012, 0x970debe3, 0x9bc2e95d, 0xbddb04f2, 0xd2ab4b7d,
+            0xdcda07aa, 0xf117fc1a, 0xf23c4e7e} | {joaat('collectiblemagazine' + t) for t in (
+                'cars', 'conspiracy', 'fishing', 'fitness', 'guns', 'prepper', 'superrich', 'wealth')}
+COLL_FLAG7 = {0x2b67b3f1, 0x52b83662, 0x5e98f6be, 0x6582624d, 0x74265e93, 0xa2f04a0d, 0xa539f30a, 0xab4a4eeb, 0xad2576d1,
+              0xd6057100, 0xdf7ca845, 0xee45df9f}
+COLL_COUNT3, COLL_SOLD = {0x398596a0, 0x4753323b, 0x62d8e946}, {0x16d5af68, 0x7020e158}
+G_FLOAT, TOTAL_PROGRESS = '$0x0d49085d', joaat('totalprogressmade')
+COLL_LINES = (0x3c1ff692, 0x66d7b9dd, 0x69ed6abb, joaat('basketballhoopalllocations'), joaat('booksandmagazines'),
+              joaat('soldkentontreasures'), joaat('soldsportscards'), joaat('styles'), joaat('wainklocations'))
+
+
+def _f32(x):
+    return struct.unpack('<f', struct.pack('<f', x))[0]
+
+
+def _collectibles(txt):
+    """{'U' / 'I': {column key: list}} of the two tables, or SaveError when they are not the known shape."""
+    try:
+        root = json.loads(txt)[CODE][_sk(SEC_COLL)]
+        out = {}
+        for name, key, cols in (('U', K_UNIQUE, (K_CKEYS, K_CTIME, K_CFLAGS)), ('I', K_INFINITE, (K_CKEYS, K_CTIME, K_CFLAGS, K_CCOUNT, K_CX))):
+            t = root[key]
+            if set(t) != set(cols):
+                raise SaveError('layout_changed')
+            out[name] = {k: list(_data(t[k])) for k in cols}
+            if len({len(v) for v in out[name].values()}) != 1 or not all(isinstance(x, int) and not isinstance(x, bool)
+                                                                       for v in out[name].values() for x in v):
+                raise SaveError('layout_changed')
+        return out
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise SaveError('layout_changed')
+
+
+def _coll_open(tabs):
+    """[(table, position)] of every findable entry that is not found yet, in table order (unique first)."""
+    return [(name, n) for name in ('U', 'I') for n, k in enumerate(tabs[name][K_CKEYS])
+            if k & 0xffffffff not in COLL_SKIP and not tabs[name][K_CFLAGS][n]]
+
+
+def _coll_count(tabs):
+    """(found, findable) over both tables."""
+    findable = [(name, n) for name in ('U', 'I') for n, k in enumerate(tabs[name][K_CKEYS]) if k & 0xffffffff not in COLL_SKIP]
+    return sum(1 for name, n in findable if tabs[name][K_CFLAGS][n]), len(findable)
+
+
+def gang_items(ents, secs):
+    """The Gang operations row (Test-mode trial): the counter GANG_KEY, 0..39, or nothing when the save lacks it."""
+    try:
+        st = _stat_table(secs[_sec(ents, SEC_STAT)])
+    except (SaveError, TypeError):
+        return []
+    if GANG_KEY not in st or not 0 <= st[GANG_KEY][1] <= GANG_ALL:
+        return []
+    return [{'src': 'gangops', 'inv': 0, 'idx': 0, 'kind': 'gangops', 'name': 'Gang operations cleared',
+             'value': st[GANG_KEY][1], 'max': GANG_ALL}]
+
+
+def tracker_items(b):
+    """2026-12-05 Trial: "Advanced trackers removable" (engine/neon_tracker.py): value 0 when the save can get it, 1 when
+    the game (Randy's "¡Dale Mamba!") or an earlier edit already did; no row before Randy is met or when the layout differs."""
+    import neon_tracker
+    st = neon_tracker.read(b)['state']
+    if st not in ('available', 'unlocked', 'done'):
+        return []
+    return [{'src': 'tracker', 'inv': 0, 'idx': 0, 'kind': 'tracker', 'name': 'Advanced trackers removable',
+             'value': 0 if st == 'available' else 1, 'max': 1, 'state': st}]
+
+
+def profile_items(b):
+    """2026-12-05 Trial: "Criminal profile: Professional" (engine/neon_profile.py), one row per character not locked as
+    Irredeemable: value 0, or 1 when the profile is at neon_profile.TARGET already."""
+    import neon_profile
+    return [{'src': 'profile', 'inv': r['inv'], 'idx': 0, 'kind': 'profile', 'name': 'Criminal profile: Professional',
+             'value': 1 if r['done'] else 0, 'max': 1, 'profile': round(r['value'], 2)}
+            for r in neon_profile.read(b) if not r['locked']]
+
+
+def collectible_items(ents, secs):
+    try:
+        found, findable = _coll_count(_collectibles(secs[_sec(ents, SEC_COLL)]))
+        return [{'src': 'collect', 'inv': 0, 'idx': 0, 'kind': 'collect', 'name': 'Collectibles', 'value': found, 'max': findable}]
+    except (SaveError, KeyError, IndexError, TypeError, ValueError):
+        return []
+
+
+def _apply_collectibles(ents, secs, it, nv, log):
+    """Mark `nv - value` more collectibles found (every one when nv is the max), as the game writes a find; when all are
+    found, raise their checklist percentages to 100 and the overall figure with them. Read back and checked."""
+    i = _sec(ents, SEC_COLL)
+    txt = secs[i]
+    tabs = _collectibles(txt)
+    found, findable = _coll_count(tabs)
+    if found != it['value']:
+        raise SaveError('stale_item')
+    todo = _coll_open(tabs)
+    todo = todo if nv >= findable else todo[:nv - found]
+    if not todo:
+        return
+    j = json.loads(secs[_sec(ents, SEC_SPAWN)])
+    for k in SPAWN_TIME:
+        j = j[k]
+    if not isinstance(j, int) or j <= 1:
+        raise SaveError('layout_changed')
+    now, s, spl = j, txt.decode('latin-1'), []
+    want = {name: {k: list(v) for k, v in tabs[name].items()} for name in tabs}
+    for name, n in todo:
+        key = tabs[name][K_CKEYS][n] & 0xffffffff
+        w = want[name]
+        w[K_CTIME][n] = 1 if key in COLL_TS1 else now
+        w[K_CFLAGS][n] = 7 if key in COLL_FLAG7 or key in COLL_SOLD else 5
+        if name == 'I':
+            w[K_CCOUNT][n] = 3 if key in COLL_COUNT3 else 1
+            w[K_CX][n] = 1 if key in COLL_SOLD else 0
+    for name, key in (('U', K_UNIQUE), ('I', K_INFINITE)):
+        for col, vals in want[name].items():
+            if vals == tabs[name][col]:
+                continue
+            a, b = _at(s, CODE, _sk(SEC_COLL), key, col, '$data')
+            if s[a] != '[' or s[b - 1] != ']':
+                raise SaveError('layout_changed')
+            toks = txt[a + 1:b - 1].split(b',')
+            if [int(x) for x in toks] != tabs[name][col]:
+                raise SaveError('verify_failed')
+            spl.append((a + 1, b - 1, b','.join(b'%d' % v for v in vals)))
+    new = _splice(txt, spl)
+
+    def change(jj):
+        root = jj[CODE][_sk(SEC_COLL)]
+        for name, key in (('U', K_UNIQUE), ('I', K_INFINITE)):
+            for col, vals in want[name].items():
+                root[key][col]['$data'] = vals
+    _check(txt, new, change)
+    secs[i] = new
+    log.append({'what': 'collectibles', 'added': len(todo)})
+    if found + len(todo) < findable:
+        return
+    # every collectible found: the checklist lines for them to 100, the overall figure up by 1% of each line's rise
+    si = _sec(ents, SEC_STAT)
+    stx = secs[si]
+    try:
+        root = json.loads(stx)[CODE][_sk(SEC_STAT)]
+        tb, tq, to = ([h & 0xffffffff for h in _data(root.get(k))] for k in (T_BASE, T_QUAL, T_OWNER))
+        cols = [_data(root[G_FLOAT].get(k)) for k in (K_ST_BASE, K_ST_QUAL, K_ST_OWNER, K_ST_VAL)]
+        rows = {(tb[b], tq[q], to[o]): r for r, (b, q, o) in enumerate(zip(*cols[:3]))}
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return                                   # no known checklist cache: the game rebuilds it when it saves
+    vals, raise_rows = cols[3], {}
+    for q in COLL_LINES:
+        r = rows.get((TOTAL_PROGRESS, q, STORY))
+        if r is not None and isinstance(vals[r], float) and vals[r] < 100.0:
+            raise_rows[r] = 100.0
+    overall = rows.get((TOTAL_PROGRESS, 0, STORY))
+    if not raise_rows or overall is None or not isinstance(vals[overall], float):
+        return
+    total = _f32(vals[overall])
+    for r in sorted(raise_rows):
+        total = _f32(total + _f32(_f32(0.01) * _f32(100.0 - vals[r])))
+    raise_rows[overall] = min(total, 100.0)
+    key = b'"%s":' % G_FLOAT.encode()
+    g = stx.find(key)
+    if g < 0 or stx.find(key, g + 1) >= 0:
+        raise SaveError('layout_changed')
+    ss = stx.decode('latin-1')
+    m = {k: (p, q) for k, p, q in _members(ss, g + len(key))}
+    a, b = m[K_ST_VAL]
+    if ss[a] == '{':
+        a, b = {k: (p, q) for k, p, q in _members(ss, a)}['$data']
+    toks = stx[a + 1:b - 1].split(b',')
+    for r, v in raise_rows.items():
+        if not _FLOAT.fullmatch(toks[r].decode('latin-1')) or float(toks[r]) != vals[r]:
+            raise SaveError('verify_failed')
+        toks[r] = b'%.6f' % v
+    new_st = stx[:a + 1] + b','.join(toks) + stx[b - 1:]
+
+    def change_st(jj):
+        v = _data(jj[CODE][_sk(SEC_STAT)][G_FLOAT][K_ST_VAL])
+        for r, x in raise_rows.items():
+            v[r] = float(b'%.6f' % x)
+    _check(stx, new_st, change_st)
+    secs[si] = new_st
+    log.append({'what': 'checklist', 'lines': len(raise_rows) - 1, 'overall': round(raise_rows[overall], 6)})
+
+
+def same_item(item, change):
+    return item.get('src', 'inv') == change.get('src', 'inv') and item['inv'] == change['inv'] and item['idx'] == change['idx']
+
+
+# ---- 改 ----
+
+def _fresh_guid(v):
+    g = max(v['guid']) + 1
+    while g in v['used']:
+        g += 1
+    v['used'].add(g)
+    return g
+
+
+def _add_row(txt, nth, v, parent_idx, item, slot, qty):
+    """主列表加一行并登记到 Items，返回 (新文本, 行号, Guid)。"""
+    g = _fresh_guid(v); row = len(v['guid'])
+    for key, val in ((K_GUID, g), (K_PARENT, parent_idx), (K_ITEM, item), (K_SLOT, slot), (K_QTY, qty)):
+        txt = _append(txt, nth, key, b'%d' % val)
+    txt = _append(txt, nth, K_FLAG, b'false')
+    txt = _append(txt, nth, K_ITEMS, b'%d' % ((row << 4) | 1))
+    return txt, row, g
+
+
+def _parent_index(txt, nth, guid):
+    """Guid 在 ParentGuids 里的下标，没有就加在末尾。"""
+    v = _inventory(txt, nth)
+    if guid in v['parents']:
+        return txt, v['parents'].index(guid)
+    return _append(txt, nth, K_PARENTS, b'%d' % guid), len(v['parents'])
+
+
+def _set_account(txt, nth, kind, target):
+    """把账户合计改成 target：先装满已有的钱箱，不够再按容量从小到大加钱箱。"""
+    root_item, table = ACCOUNTS[kind]
+    boxes = _account(_inventory(txt, nth), kind)
+    left = target - sum(x['qty'] for x in boxes if x['cap'] is None)
+    if left < 0:
+        # 2026-12-04, the owner: typed money is exact, also when it goes down. Boxes whose limit is unknown are only
+        # lowered here (never raised), the last one first, by just enough to reach the target.
+        for x in reversed([x for x in boxes if x['cap'] is None and x['money_row'] is not None]):
+            cut = min(x['qty'], -left)
+            if cut:
+                txt = _set(txt, _qty_span(txt, nth), x['money_row'], x['qty'], x['qty'] - cut)
+                left += cut
+            if left >= 0:
+                break
+    if left < 0:
+        raise SaveError('out_of_range')
+    for box, slot, cap in table:
+        amount = min(cap, left); left -= amount
+        v = _inventory(txt, nth)
+        cur = next((x for x in _account(v, kind) if x['box'] == box), None)
+        if cur and cur['money_row'] is not None:
+            if cur['qty'] != amount:
+                txt = _set(txt, _qty_span(txt, nth), cur['money_row'], cur['qty'], amount)
+            continue
+        if not amount:
+            continue
+        if cur:
+            box_guid = v['guid'][cur['box_row']]
+        else:
+            txt, root_idx = _parent_index(txt, nth, v['guid'][v['item'].index(root_item)])
+            txt, _, box_guid = _add_row(txt, nth, _inventory(txt, nth), root_idx, box, BOX_SLOT, 1)
+        txt, box_idx = _parent_index(txt, nth, box_guid)
+        txt, _, _ = _add_row(txt, nth, _inventory(txt, nth), box_idx, MONEY_CAT, slot, amount)
+    return _set_extra_boxes(txt, nth, kind, left)
+
+
+def _set_extra_boxes(txt, nth, kind, left):
+    """Put what is above the normal limit into extra 1,000,000 boxes: refill existing extras first, then add new ones in one pass."""
+    box, slot, cap = EXTRA_BOX
+    v = _inventory(txt, nth)
+    extras = [x for x in _account(v, kind) if x['box'] == box][1:]      # the first one belongs to the normal table
+    for x in extras:
+        amount = min(cap, left); left -= amount
+        if x['money_row'] is not None and x['qty'] != amount:
+            txt = _set(txt, _qty_span(txt, nth), x['money_row'], x['qty'], amount)
+        elif x['money_row'] is None and amount:
+            raise SaveError('layout_changed')
+    if not left:
+        return txt
+    txt, root_idx = _parent_index(txt, nth, v['guid'][v['item'].index(ACCOUNTS[kind][0])])
+    v = _inventory(txt, nth)
+    row, pidx, guid = len(v['guid']), len(v['parents']), max(v['used']) + 1
+    cols = {K_GUID: [], K_PARENT: [], K_ITEM: [], K_SLOT: [], K_QTY: [], K_FLAG: [], K_ITEMS: [], K_PARENTS: []}
+
+    def add(parent, item, slot_id, qty):
+        nonlocal row, guid
+        for key, val in ((K_GUID, guid), (K_PARENT, parent), (K_ITEM, item), (K_SLOT, slot_id), (K_QTY, qty)):
+            cols[key].append(b'%d' % val)
+        cols[K_FLAG].append(b'false'); cols[K_ITEMS].append(b'%d' % ((row << 4) | 1))
+        row += 1; guid += 1
+        return guid - 1
+
+    while left:
+        amount = min(cap, left); left -= amount
+        cols[K_PARENTS].append(b'%d' % add(root_idx, box, BOX_SLOT, 1))
+        add(pidx, MONEY_CAT, slot, amount); pidx += 1
+    for key, vals in cols.items():
+        txt = _append(txt, nth, key, b','.join(vals))
+    return txt
+
+
+def patch(b, changes, policy=None):
+    """changes: [{inv, idx, value(旧值), newValue}] -> (新文件 bytes, 说明列表)。超过上限的数按上限写。
+    policy: the build's 0.4.0 phone-list switches (neon_vehicles.build_policy); None keeps the phone list off."""
+    # 0.4.0 merge: the editor passes app.money_policy(): neon_vehicles' phone keys, neon_weapons' items_max_new and
+    # allow_trial, neon_outfits' preset_kinds and body_sets, and the release of each new kind and of gunrows. None keeps
+    # every 0.4.0 kind off (phone_not_enabled / not_released) and the old kinds exactly as in 0.3.3.
+    ents, secs, gaps, head, tail = _load(b)
+    info = scan(b, policy); log = []; add_wardrobe, add_guns, add_ammo, add_cars, add_outfits, add_records = [], {}, [], [], {}, []
+    add_phone = []
+    want_profile = []                            # 2026-12-05 Trial: Criminal profile: Professional (neon_profile.apply)
+    want_tracker = False                         # 2026-12-05 Trial: Advanced trackers removable (neon_tracker.apply)
+    add_tune = []                                # Car Studio changes to cars already owned (neon_vehicles.tune_entry)
+    swap_out = []                                # 2026-12-03 Replace: cars taken out first (row guids, neon_vehicles.swap_out)
+    garage_moves = []                            # 2026-12-04 Garage planner: [{g, to, k}] (neon_vehicles.move_garage_cars)
+    add_spot = []                                # 2026-12-04 Garage planner: per Garage copy added, its chosen spot or None
+    swap_phone = []                              # ... for a phone pick: out first only when the list has no room
+    i_inv, i_stat = _sec(ents, SEC_INV), _sec(ents, SEC_STAT)
+    char_edits = []                              # character features and stat-bar copies, written after the unlocks
+    gun_kits, neon_changes = {}, []              # 0.4.0: {inv: gun picks} (neon_weapons); presets, outfitwear, garments
+    gunrows = isinstance(policy, dict) and policy.get('gunrows') is True     # 0.4.0 Tier 1 rows and ammo as Neon Tide's
+
+    def stat(si, old, new):
+        secs[i_stat] = _set(secs[i_stat], _stat_span(secs[i_stat]), si, old, new)
+
+    for ch in changes:
+        if (ch.get('src') == 'phone' or ch.get('kind') == 'phonecars') and not _phone_on(policy):
+            raise SaveError('phone_not_enabled')     # 0.4.0: phone cars only in a build whose policy turns them on
+        it = next((x for x in info['items'] if same_item(x, ch)), None)
+        if not it or it['value'] != ch['value']:
+            raise SaveError('stale_item')
+        swap = ch.get('swap') or []              # Replace: a phone pick or a Garage copy that takes another car's place
+        if not isinstance(swap, list) or not all(isinstance(x, str) for x in swap)                 or (swap and it['kind'] not in ('phonecars', 'car', 'garagemove')):
+            raise SaveError('stale_item')
+        (swap_phone if it['kind'] == 'phonecars' else swap_out).extend(swap)
+        if it['kind'] == 'garagemove':             # 2026-12-04 Garage planner: cars to other garage spots, written first
+            if ch['newValue'] != 1 or not isinstance(ch.get('moves', []), list) or not (ch.get('moves') or swap):
+                raise SaveError('stale_item')        # moves, and/or cars taken out (swap: removed with nothing in their place)
+            garage_moves.extend(ch.get('moves') or [])
+            continue
+        if it['kind'] == 'phonecars' and swap:    # each car out has its new car in (pick), tunes may come along
+            pick, tune = ch.get('pick') or [], ch.get('tune') or []
+            if not isinstance(pick, list) or not isinstance(tune, list) or not all(isinstance(x, str) for x in pick + tune)                     or len(pick) < len(swap) or ch['newValue'] != it['value'] + len(pick) - len(swap):
+                raise SaveError('stale_item')
+            add_phone += pick
+            add_tune += tune
+            continue
+        if it['kind'] == 'phonecars' and ch.get('tune'):     # 2026-12-03: tunes (owned cars changed in place, the count
+            pick, tune = ch.get('pick') or [], ch['tune']    # stays), with or without new picks
+            if not isinstance(pick, list) or not isinstance(tune, list) or not all(isinstance(x, str) for x in pick + tune)                     or ch['newValue'] != it['value'] + len(pick):
+                raise SaveError('stale_item')
+            add_phone += pick
+            add_tune += tune
+            continue
+        if it['kind'] == 'phonecars':            # 0.4.0: exactly the picked catalog vehicles (model ids), before the cap
+            pick = ch.get('pick') or []
+            if not pick or not all(isinstance(x, str) for x in pick) or ch['newValue'] != it['value'] + len(pick):
+                raise SaveError('stale_item')
+            add_phone += pick
+            continue
+        if it['kind'] in NEW_KINDS and not _kind_on(policy, it['kind']):
+            raise SaveError('not_released')     # 0.4.0: a kind the build's policy has not released
+        if it['kind'] == 'gunkits':              # 0.4.0, read before the newValue cap: newValue = value + len(pick)
+            pick = ch.get('pick') or []
+            if not isinstance(pick, list) or ch['newValue'] != it['value'] + len(pick):
+                raise SaveError('stale_item')
+            if pick:
+                gun_kits.setdefault(it['inv'], []).extend(pick)
+            continue
+        if it['kind'] in OUTFIT_KINDS:           # 0.4.0 presets, outfitwear, garments: never capped (neon_outfits hook 2)
+            neon_changes.append(ch)
+            continue
+        nv = int(round(ch['newValue']))
+        if not 0 <= nv <= 2147483647:
+            raise SaveError('out_of_range')
+        nv = min(nv, it.get('max', nv)); old = it['value']
+        if it['kind'] == 'ammo' and gunrows:
+            nv = max(1, nv)                      # the game drops an ammo row of 0 (Neon Tide save.rs with_edits "Ammunition")
+        if nv == old:
+            continue
+        if it['kind'] == 'wardrobe':             # only adds; never takes clothes away
+            if ch.get('pick'):                   # the pieces picked in the Unlocks panel (catalog indexes), exactly those
+                add_wardrobe.append((it['inv'], frozenset(int(i) for i in ch['pick'])))
+            elif nv > old:
+                add_wardrobe.append((it['inv'], None if nv >= it['max'] else nv - old))
+            continue
+        if it['kind'] == 'trophyset':            # a trophy/challenge record set: only completes it, never takes progress away
+            if nv > old:
+                add_records.append(it['idx'])
+            continue
+        if it['kind'] == 'outfit':               # only adds; never takes an outfit away
+            if nv > old:
+                add_outfits.setdefault(it['inv'], []).append(it['idx'])
+            continue
+        if it['kind'] == 'gun':                  # only adds; never takes a weapon away
+            if nv > old:
+                add_guns.setdefault(it['inv'], []).append(it['idx'])
+            continue
+        if it['kind'] == 'ammotypes':
+            if nv > old:
+                add_ammo.append((it['inv'], None if nv >= it['max'] else nv - old))
+            continue
+        if it['kind'] == 'car':
+            if swap and (nv <= old or len(swap) != 1):
+                raise SaveError('stale_item')        # a Garage copy replaces one car at most
+            if nv > old:
+                add_cars.append(it['model'])
+                spot = ch.get('spot')            # 2026-12-04 Garage planner: the exact free spot it goes to (optional)
+                if spot is not None and not (isinstance(spot, dict) and isinstance(spot.get('to'), str) and type(spot.get('k')) is int):
+                    raise SaveError('stale_item')
+                add_spot.append(spot)
+            continue
+        if it['kind'] == 'profile':              # 2026-12-05 Trial: written last, on the finished save (neon_profile)
+            if ch['newValue'] not in (0, 1):
+                raise SaveError('stale_item')
+            if ch['newValue'] > it['value']:
+                want_profile.append(it['inv'])
+            continue
+        if it['kind'] == 'tracker':              # 2026-12-05 Trial: written last, on the finished save (neon_tracker)
+            if ch['newValue'] not in (0, 1):
+                raise SaveError('stale_item')
+            want_tracker = want_tracker or ch['newValue'] > it['value']
+            continue
+        if it['kind'] == 'fog':                  # only reveals; never covers the map again
+            if nv > old:
+                i_fog = _sec(ents, SEC_FOG)
+                secs[i_fog], n = _reveal_map(secs[i_fog], None if nv >= it['max'] else nv - old)
+                log.append({'what': 'fog', 'added': n})
+            continue
+        if it['kind'] == 'skill':
+            i_sk = _sec(ents, SEC_SKILL)
+            txt = secs[i_sk]; p = 0
+            for _ in range(it['inv'] + 1):
+                p = txt.index(b'"%s":' % K_SKILL_VALS.encode(), p + 1)
+            span = (txt.index(b'[', p) + 1, txt.index(b']', p))
+            vals = json.loads(b'[' + txt[span[0]:span[1]] + b']')
+            txt = _set(txt, span, it['idx'], old, nv)
+            if vals[it['idx'] + SKILL_MIRROR] == old:
+                txt = _set(txt, span, it['idx'] + SKILL_MIRROR, old, nv)
+            secs[i_sk] = txt; log.append({'what': 'skill', 'from': old, 'to': nv})
+            if nv > old:
+                char_edits.append((it, nv))      # its points / rank copies in the stats section
+            continue
+        if it['kind'] in CHAR_KINDS:             # health, armour, Focus meter, relationship, record, scars: raise or clean only
+            if nv > old:
+                char_edits.append((it, nv))
+            continue
+        if it['kind'] in ACCOUNTS:
+            secs[i_inv] = _set_account(secs[i_inv], it['inv'], it['kind'], nv)
+        else:
+            secs[i_inv] = _set(secs[i_inv], _qty_span(secs[i_inv], it['inv']), it['idx'], old, nv)
+        log.append({'what': 'inventory', 'kind': it['kind'], 'from': old, 'to': nv})
+        ids, chars, vals = info['statIds'], info['statChars'], info['stats']
+        if it['kind'] == 'bank':
+            for si, sid in enumerate(ids):                  # 统计区的角色 1 / 2 对应库存 0 / 1
+                if chars[si] != it['inv'] + 1:
+                    continue
+                if sid == STAT_CHECKING and vals[si] == old:
+                    stat(si, old, nv); log.append({'what': 'stat_bank'})
+                elif sid == STAT_CASH_PLUS_CHECKING and vals[si] >= old:
+                    stat(si, vals[si], vals[si] - old + nv); log.append({'what': 'stat_bank'})
+            led = info['ledgers'].get(it['inv'])
+            if led:     # 流水最后一条的余额应当等于活期；以前只改库存留下的不一致也在这里一并改正
+                i_led = _sec(ents, SEC_LEDGER)
+                secs[i_led] = _ledger_set(secs[i_led], LEDGER_CHECKING, led['entry'], led['amount'], led['balance'], led['amount'] + nv - led['balance'], nv)
+                log.append({'what': 'ledger'})
+            else:
+                log.append({'what': 'ledger_skipped'})
+        elif it['kind'] == 'savings':
+            for si, sid in enumerate(ids):
+                if sid == STAT_SAVINGS and vals[si] == old:
+                    stat(si, old, nv); log.append({'what': 'stat_savings'})
+            sav = info['savings']
+            if sav:
+                i_led = _sec(ents, SEC_LEDGER)
+                secs[i_led] = _ledger_set(secs[i_led], LEDGER_SAVINGS, sav['entry'], sav['amount'], sav['balance'], sav['amount'] + nv - sav['balance'], nv)
+                log.append({'what': 'savings_ledger'})
+        elif it['kind'] == 'cash':
+            for j, si in enumerate(STAT_CASH):
+                if info['statCash'][j] == old:
+                    stat(si, old, nv); log.append({'what': 'stat_cash'})
+    if gun_kits and add_guns:                    # a gun a gunkits pick builds is not also copied from the donor (Tier 1)
+        import neon_weapons
+        for nth, picks in gun_kits.items():
+            built = {w['hash'] for w in (neon_weapons.weapon(p.get('w') if isinstance(p, dict) else p) for p in picks) if w}
+            cat = _weapon_catalog(nth)
+            add_guns[nth] = [k for k in add_guns.get(nth, []) if not (0 <= k < len(cat) and cat[k]['item'] in built)]
+    gone = set()
+    if swap_out or swap_phone:                   # Replace: a car out, the picked one in (neon_vehicles.swap_out)
+        import neon_vehicles
+        if len(set(swap_out + swap_phone)) != len(swap_out + swap_phone):
+            raise SaveError('stale_item')
+        i_vs = _sec(ents, SEC_VEH)
+        gone = {r[K_GUID] for r in _rows(_invs(secs[i_inv])[0], K_CAR_LIST) if str(r[K_GUID]) in swap_out + swap_phone}
+        # a Garage copy needs the freed spot: out first. A phone pick goes in first while the list has room, so it can be
+        # put beside the car it replaces when that is the only car out of a garage; out first only on a full list
+        if swap_phone and neon_vehicles.phone_room(secs[i_inv], secs[i_vs], policy) < len(add_phone) + len(add_cars):
+            swap_out, swap_phone = swap_out + swap_phone, []
+        if swap_out:
+            secs[i_inv], secs[i_vs], slog = neon_vehicles.swap_out(secs[i_inv], secs[i_vs], swap_out, policy)
+            log.append(slog)
+    if garage_moves:                             # Garage planner: after the cars taken out (their spots are free), before any car comes in
+        import neon_vehicles
+        if {str(m.get('g')) for m in garage_moves if isinstance(m, dict)} & set(swap_out + swap_phone):
+            raise SaveError('stale_item')         # a car that is replaced is not also moved
+        secs[i_inv], n = neon_vehicles.move_garage_cars(secs[i_inv], secs[_sec(ents, neon_vehicles.SEC_VEH)], garage_moves)
+        log.append({'what': 'garage_cars_moved', 'cars': n})
+    if add_tune:                                 # before any car is added: a new car's random plate sees the tuned plates
+        import neon_vehicles
+        i_vt = _sec(ents, SEC_VEH)
+        secs[i_vt], tlog = neon_vehicles.patch_tune(secs[i_inv], secs[i_vt], add_tune, policy)
+        log.append(tlog)
+    if add_wardrobe or add_guns or add_ammo or add_cars or add_outfits or add_phone:
+        before, used = secs[i_inv], _used_guids(_invs(secs[i_inv])) | gone   # a replaced car's guid is never reused
+        for nth, count in add_wardrobe:
+            secs[i_inv], n = _add_wardrobe(secs[i_inv], nth, count, used)
+            log.append({'what': 'wardrobe', 'inv': nth, 'added': n})
+        for nth, picks in sorted(add_outfits.items()):
+            secs[i_inv], n = _add_outfits(secs[i_inv], nth, picks, used)
+            log.append({'what': 'outfits', 'inv': nth, 'added': n})
+        for nth, picks in sorted(add_guns.items()):
+            secs[i_inv], n = _add_weapons(secs[i_inv], nth, picks, used, gunrows)
+            log.append({'what': 'weapons', 'inv': nth, 'added': n})
+        for nth, count in add_ammo:
+            secs[i_inv], n = _add_ammo_types(secs[i_inv], nth, count, used)
+            log.append({'what': 'ammo_types', 'inv': nth, 'added': n})
+        i_veh = _sec(ents, SEC_VEH) if add_cars or add_phone else None
+        veh_before = secs[i_veh] if i_veh is not None else None
+        if add_cars:
+            try:
+                import neon_vehicles             # 0.4.0: one owned test for Garage copies and the phone list
+            except ImportError:
+                neon_vehicles = None
+            if neon_vehicles:
+                neon_vehicles.check_garage_picks(secs[i_inv], secs[i_veh], add_cars, add_phone)
+            secs[i_inv], secs[i_veh], placed = _add_cars(secs[i_inv], secs[i_veh], add_cars, used, add_spot)
+            log.append({'what': 'cars', 'added': placed})
+        recorded = sum(1 for m in add_cars if {c['model']: c for c in unlocks()['cars']}[m].get('record'))   # stock cars add no record
+        if add_phone:                            # after the garage copies: they count toward the 40 and as owned
+            import neon_vehicles                 # the policy's rule, trials and Items ceiling (fail closed)
+            secs[i_inv], secs[i_veh], plog = neon_vehicles.patch_phone(secs[i_inv], secs[i_veh], add_phone, used, policy)
+            log.append(plog)
+            recorded += plog['records']
+        _verify_unlocks(before, secs[i_inv], veh_before, secs[i_veh] if i_veh is not None else None, recorded)
+    if swap_phone:                               # Replace on a phone list with room: the new car is in, now the old one goes
+        i_vs = _sec(ents, SEC_VEH)
+        secs[i_inv], secs[i_vs], slog = neon_vehicles.swap_out(secs[i_inv], secs[i_vs], swap_phone, policy)
+        log.append(slog)
+    if gun_kits:                                 # 0.4.0, the last inventory write: its Items ceiling sees the final count
+        import neon_weapons
+        secs[i_inv], entries = neon_weapons.patch_gunkits(secs[i_inv], gun_kits, policy)
+        log.extend(entries)                      # {'what':'gunkits', ..., 'trials', 'receipt'}
+    if add_records:
+        i_rec = _sec(ents, SEC_RECORDS)
+        secs[i_rec], names = _put_records(secs[i_rec], add_records)
+        log.append({'what': 'records', 'added': names})
+    if neon_changes:                             # 0.4.0 (neon_outfits hook 2): before _apply_character, which reads the
+        import neon_outfits                      # appearance section again; all or nothing
+        pol = policy if isinstance(policy, dict) else {}
+        neon_outfits.apply_changes(ents, secs, neon_changes, log, body_sets=pol.get('body_sets') is True,
+                                   kinds=pol.get('preset_kinds'), items_max=pol.get('items_max_new'))
+    if char_edits or add_wardrobe:
+        _apply_character(ents, secs, char_edits, log, wardrobe=bool(add_wardrobe))
+    out = _rebuild(head, ents, secs, gaps, tail)
+    if want_tracker:                             # 2026-12-05 Trial: on the finished save; checks itself, all or nothing
+        import neon_tracker
+        try:
+            out, tlog = neon_tracker.apply(out)
+        except neon_tracker.TrackerError as e:
+            raise SaveError('tracker_%s' % e)
+        log.append({'what': 'tracker', 'changes': tlog, 'trial': True})
+    if want_profile:                             # 2026-12-05 Trial: on the finished save; checks itself, all or nothing
+        import neon_profile
+        try:
+            out, plog = neon_profile.apply(out, want_profile)
+        except neon_profile.ProfileError as e:
+            raise SaveError('profile_%s' % e)
+        log.extend(plog)
+    return out, log

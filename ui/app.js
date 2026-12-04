@@ -1,0 +1,3001 @@
+'use strict';
+(() => {
+  const MOCK = new URLSearchParams(location.search).get('mock') === '1';
+  // Phone (owner's ask 2026-12-02): the page opened on a phone through "Use on phone" (the PC's address, not 127.0.0.1),
+  // or ?phone=1 in the demo. It gets the phone layout; the PC page and the Astra XO frame never do.
+  const PHONE = new URLSearchParams(location.search).get('phone') === '1'
+    || /^(10\.\d+|172\.(1[6-9]|2\d|3[01])|192\.168)\.\d+\.\d+$/.test(location.hostname || '');   // the phone link is always this PC's home-network IP
+  if (PHONE) document.documentElement.classList?.add('phone');
+  let menuOpen = false;               // phone: the side menu (the PC sidebar) slid in
+  let fsUi = {open:false,path:'',data:null,loading:false,error:''};   // phone: the PC-folder browser sheet
+  let phoneAt = 0;                    // PC: when Use on phone last read its status (the state poll re-reads it every 3 s)
+  const root = document.getElementById('app');
+  const LANGUAGE_KEY = 'gta6-save-editor.language';
+  let lang = 'en';
+  try { const saved = localStorage.getItem(LANGUAGE_KEY); if (Object.hasOwn(window.UI_COPY,saved)) lang = saved; } catch { /* Storage may be disabled. */ }
+  let exited = false, quitting = false, quitError = '', failures = 0;
+  let state = null, consoles = [], searched = false, pending = false, offline = false, astraxoLocked = false;
+  let pickConsole = false, openDd = '', ddAnim = '', chosenOwner = '', view = '', aux = {}, toasts = [], shownPct = null, pctTarget = null, pctAnim = 0, audio = null, selected = '', draft = {}, draftVersion = '', pack = {tier:'',money:0,on:new Set()}, armory = {who:0,cls:'All'}, swap = {pick:'',user:'',folder:'',want:''}, keyUi = {value:'',error:'',keyError:'',readyOn:'',demoAt:0}, carUi = {cls:'All',q:''}, celebrated = '', celebratedAt = 0, outfitUi = {who:0,edit:''}, unlockTab = 'vehicles', wardUi = {who:0,cat:'All',q:'',page:1,data:{},loading:'',error:'',sel:{0:new Set(),1:new Set()},synced:{0:false,1:false},group:'all',open:new Set(),rows:{}}, deleted = false, localError = null, dismissedError = '';
+  let scenario = 'edit', powerStart = 0, powerJob = null, mutation = 0, readSerial = 0;
+  let editAgain = false;   // back on the edit page while prepared changes wait for upload
+  let accountRetry = null;   // {job, body}: the account switch this page posted (/api/account), so Retry of that job sends the same account
+  let lastScreen = '', enterAt = 0;   // the card entrance plays when the screen changes; a redraw during it continues it
+  let swapOpen = false, chapter = '', foldUi = new Map();   // foldUi: balance groups the user opened or closed (2026-12-04)   // presentation only: Save Swap stays as the user left it; the Edit chapter in view
+  let keyShown = false;                 // this redraw already placed the GarlicSaves key card (inside the no_key error card)
+  // 0.4.0 catalog tabs: the phone list's way, class chip, search, page and Hide trials; the weapon kind chip and the open
+  // Parts & finish panel; the saved outfits' character (the baskets themselves: basket, below)
+  let vehUi = {way:'phone',cls:'all',sub:'',q:'',mq:'',page:1,hideTrials:false}, gunUi = {kind:'all',kit:null}, presetUi = {who:0}, policyKey = '';
+  const copy = () => window.UI_COPY[lang];
+  const t = key => copy()[key];
+  const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const money = value => Number(value).toLocaleString('en-US');
+  const running = () => state?.job?.status === 'running';
+  const blocked = () => exited || quitting || pending || offline || running() || state?.network?.ok !== true;
+  const subnetMismatch = () => state?.console?.sameSubnet === false;
+  // Astra XO save limits (user build). The engine prices an upload by the bytes it sends (0.3.2): free when every save file is
+  // the PS5's own file of this download, anything else holds 1 save first. The page cannot see those bytes, so the saves line
+  // states that rule, and an upload counts as paid here only on the engine's own signs: a slot edited here (its file is no
+  // longer the PS5's own), or a free upload that stopped with upload_changed (a file changed after Upload was pressed). It
+  // counts as free only right after Restore original, with nothing edited since. The engine still decides (saves_* errors).
+  const limits = () => state?.limits || null;
+  const paidUpload = () => (state?.slots || []).some(s=>s.modified) || (state?.job?.kind === 'upload' && state.job.status === 'error' && state.job.error?.code === 'upload_changed');
+  const justRestored = () => state?.job?.kind === 'restore' && state.job.status === 'done' && !paidUpload();
+  const savesBlocked = () => { const l = limits(); return !!l && paidUpload() && (l.mode === 'off' || (l.mode === 'limited' && !(Number(l.left) > 0))); };
+  const uploadBlocked = () => blocked() || !deleted || subnetMismatch() || savesBlocked();
+  const errorKey = () => `${state?.job?.id}:${state?.job?.error?.code}`;
+  const activeError = () => localError || (state?.job?.status === 'error' && dismissedError !== errorKey() ? state.job.error : null);
+  const protectedTransfer = () => running() && ['console_connected','transferring'].includes(state.job.stage);
+  function stepOf(s) {
+    if (s.job?.status === 'running') return ({pair:0,download:1,refresh_users:1,patch:2,swap_folder:2,restore:3,upload:3})[s.job.kind] ?? 0;
+    if (s.job?.stage === 'uploaded' && s.job.status === 'done') return 3;
+    if (!s.console || !s.paired) return 0;
+    if (!s.hasSession) return 1;
+    return s.readyToUpload ? 3 : 2;
+  }
+  function newestFirst(slots) {
+    const key = r => { const h = String(r ?? '').padEnd(16,'0'), le = s => s.match(/../g).reverse().join(''); return le(h.slice(12,16))+le(h.slice(8,12))+le(h.slice(0,8)); };
+    return [...slots].sort((a,b)=>key(b.revision).localeCompare(key(a.revision)));   // same order as the game's Load menu
+  }
+  function latest(slots) {
+    // The revision is a time-based GUID stored little-endian: order by time_hi, time_mid, time_low, not by its text.
+    const key = r => { const h = String(r ?? '').padEnd(16,'0'), le = s => s.match(/../g).reverse().join(''); return le(h.slice(12,16))+le(h.slice(8,12))+le(h.slice(0,8)); };
+    return [...slots].sort((a,b)=>key(b.revision).localeCompare(key(a.revision)))[0];
+  }
+  // Library editor (owner build): Tools → Edit a library save opens a save from the Save Swap list as the slot 'LIBRARY';
+  // the normal edit panel edits it and Prepare writes a NEW save into Documents\GTA VI Saves, which Save Swap then lists.
+  const LIB = 'LIBRARY';
+  let histConfirm = false;            // History: the "Clear history?" question is open
+  let libSaveMode = '';               // library editor: 'new' for "Save as new copy", else Save overwrites
+  let libPick = '', libWant = '', libUser = '', libAll = false, libHidden = false;   // library list: pick, folder just added, user shown, older copies, hidden view     // the save picked in the library list; the folder just added (its saves get picked)
+  const libMode = () => view === 'libedit' && !!state?.libedit;
+  function currentSlot() { return libMode() ? state.libedit : state?.slots?.find(s=>s.file === selected); }
+  function waitLeft(until) { const s = Math.max(0, Math.round((Number(until) || 0) - Date.now() / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2,'0')}`; }
+  function itemKey(item) { return `${item.src || 'inv'}:${item.inv}:${item.idx}`; }
+  function syncDraft() {
+    const slots = state?.slots || [];
+    if (libMode()) selected = LIB;
+    else if (!slots.some(s=>s.file === selected && !s.locked)) selected = (slots.find(s=>s.file === 'sdimg_sce_sdmemory' && !s.locked) || latest(slots.filter(s=>!s.locked)))?.file || '';   // the autosave (what Continue loads), else the newest editable save
+    const slot = currentSlot();
+    const version = JSON.stringify([state?.console?.host, state?.user?.id, selected,slot?.revision,slot?.items]);
+    if (version !== draftVersion) {
+      draft = Object.fromEntries((slot?.items || []).map(i=>[itemKey(i),money(i.value)]));
+      draftVersion = version;
+      pack = {tier:'',money:0,on:new Set()};
+      resetBasket(); cat.data = {}; cat.error = {}; wardUi.synced = {0:false,1:false};   // 0.4.0: picks of another save (or of this one before a change) go
+    }
+    const pk = JSON.stringify(pol() || null);   // 0.4.0: Test mode switched on or off: the picks were made under the other rules
+    if (pk !== policyKey) { policyKey = pk; resetBasket(); syncPicks(); }
+  }
+  function parseAmount(value) {
+    const raw = String(value).replace(/,/g,'');
+    return /^\d+$/.test(raw) && Number(raw) <= 2147483647 ? Number(raw) : null;   // per-item caps are applied in getChanges and by the engine
+  }
+  function getChanges() {
+    return (currentSlot()?.items || []).map(i=>{ const v = parseAmount(draft[itemKey(i)]); return {...i,newValue:v === null ? null : Math.min(v, i.max ?? v)}; });
+  }
+  // a change to a car already owned (Car Studio tune) is a change too: it rides on the phone list's row, whose count stays
+  const tuneRow = () => tunePicks().length || replOut('phone').length ? rowOf('phonecars', 0) : null;
+  function canPatch() { const changes = getChanges(); return changes.length > 0 && changes.every(i=>i.newValue !== null) && (changes.some(i=>i.newValue !== i.value) || !!tuneRow()) && !catBlock(); }
+  function button(label, action, style = '', disabled = false, extra = '') {
+    return `<button type="button" class="btn ${style}" data-action="${action}" ${disabled ? 'disabled' : ''} ${extra}>${esc(label)}</button>`;
+  }
+  // Line icons (24px grid, stroke = currentColor).
+  const ICONS = {
+    plug:'<path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7zM12 16v5"/>',
+    download:'<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+    edit:'<path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/>',
+    menu:'<path d="M4 7h16M4 12h16M4 17h11"/>',
+    phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+    up:'<path d="M12 19V5M6 11l6-6 6 6"/>',
+    upload:'<path d="M12 21V9M7 14l5-5 5 5M5 3h14"/>',
+    console:'<rect x="7" y="3" width="4" height="18" rx="1.5"/><rect x="13" y="3" width="4" height="18" rx="1.5"/>',
+    check:'<path d="M5 12l5 5L20 7"/>',
+    chevron:'<path d="M6 9l6 6 6-6"/>',
+    key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
+    bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/>',
+    money:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="3"/>',
+    bank:'<path d="M3 10l9-6 9 6M5 10v8M19 10v8M9.5 10v8M14.5 10v8M3 20h18"/>',
+    star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+    ammo:'<path d="M8 21V9l2-5 2 5v12zM14 21V11l1.5-4 1.5 4v10z"/>',
+    car:'<path d="M4 16h16l-1.6-6H5.6zM7 16v3M17 16v3M6 10l1.6-4h8.8L18 10"/>',
+  shirt:'<path d="M9 3 4 6l2 4 2-1v11h8V9l2 1 2-4-5-3a3 3 0 0 1-6 0z"/>',
+  map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    save:'<path d="M5 3h11l3 3v15H5zM8 3v6h8M8 21v-7h8v7"/>',
+    user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/>',
+    clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    pulse:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+    x:'<path d="M6 6l12 12M18 6L6 18"/>',
+    alert:'<path d="M12 9v4M12 16.5v.5"/><path d="M10.3 3.9L2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+    info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+    back:'<path d="M15 6l-6 6 6 6"/>',
+    refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+    undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    power:'<path d="M12 3v9M6.4 6.4a8 8 0 1 0 11.2 0"/>',
+    weapon:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+    heart:'<path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>',
+    shield:'<path d="M12 3l7 3v5.5c0 4.4-3 8.1-7 9.5-4-1.4-7-5.1-7-9.5V6z"/>',
+    plus:'<path d="M12 5v14M5 12h14"/>',
+    grid:'<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+    swap:'<path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/>',
+    sparkle:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/>',
+    // 0.4.0: the class icons drawn where a picture is missing or still loading, a lock (trials), a hanger (saved outfits)
+    lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    bike:'<circle cx="5.5" cy="16" r="3.5"/><circle cx="18.5" cy="16" r="3.5"/><path d="M5.5 16h5l3.5-6h3l1.5 6M9 10h5M14 10l-1-3h2.5"/>',
+    bicycle:'<circle cx="5.5" cy="16" r="3.5"/><circle cx="18.5" cy="16" r="3.5"/><path d="M5.5 16L9 9h6l3.5 7M9 9l3 7h3.5M8 6h3M15 9l-1-3h2"/>',
+    plane:'<path d="M10.5 3.5c.8-1 2.2-1 3 0L14 9l7 4v2l-7-2-.5 4.5 2.5 2V21l-4-1-4 1v-1.5l2.5-2L10 13l-7 2v-2l7-4z"/>',
+    heli:'<path d="M3 5h18M12 5v3M4 11h9a5 5 0 0 1 5 5 2 2 0 0 1-2 2H9a5 5 0 0 1-5-5zM18 14h3M8 18l-1 3M14 18l1 3M5 21h12"/>',
+    boat:'<path d="M3 16l2.5 4h13L21 16zM12 3v13M12 4l6.5 9H12"/>',
+    siren:'<path d="M7 18v-5a5 5 0 0 1 10 0v5M5 18h14v3H5zM12 2.5V5M4.2 6.2l1.6 1.6M19.8 6.2l-1.6 1.6"/>',
+    tank:'<path d="M3 15h18M4 15l2 4h12l2-4M7 15v-3h9l2 3M11 12V9.5h5M16 10.5h5"/>',
+    truck:'<path d="M2 6h12v10H2zM14 9h4.5L22 12.5V16h-8"/><circle cx="6" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/>',
+    hanger:'<path d="M12 8.5V8c0-1 2-1.5 2-3a2 2 0 1 0-4 0M12 8.5L3 15a1.5 1.5 0 0 0 1 2.5h16a1.5 1.5 0 0 0 1-2.5z"/>',
+    eyeoff:'<path d="M3 3l18 18M10.6 6.2A9.7 9.7 0 0 1 12 6c5 0 8.5 4 9.5 6-.5 1-1.5 2.5-3 3.7M6.6 6.7C4.6 8 3.3 10 2.5 12c1 2 4.5 6 9.5 6 1.7 0 3.2-.4 4.5-1.1M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+    flask:'<path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 14h9"/>'
+  };
+  const icon = (name, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+  // Custom dropdown: one open at a time (openDd), kept open across re-renders; options carry data-value.
+  function dropdown(id, label, options, value, action, disabled = false) {
+    const open = openDd === id && !disabled, sel = options.find(o=>o.value === value) || options[0] || {title:'—'};
+    const badge = o => o.badge ? `<span class="tag ${o.badgeClass || ''}">${esc(o.badge)}</span>` : '';
+    const body = o => `<span class="dd-value"><span class="dd-title ${o.titleClass || ''}">${esc(o.title)}</span>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span>`;
+    return `<div class="dd ${open ? 'open' : ''}"><span class="dd-label">${esc(label)}</span><button type="button" class="dd-toggle" id="dd-${id}" data-action="ddToggle" data-dd="${id}" data-value="${esc(sel.value ?? '')}" aria-haspopup="listbox" aria-expanded="${open}" ${disabled ? 'disabled' : ''}>${body(sel)}${badge(sel)}${icon('chevron','dd-chevron')}</button>${open ? `<ul class="dd-menu ${ddAnim === id ? 'anim' : ''}" role="listbox" aria-label="${esc(label)}">${options.map((o,i)=>`<li role="option" aria-selected="${o.value === value}"><button type="button" class="dd-option" id="dd-${id}-${i}" data-action="${action}" data-value="${esc(o.value)}" ${o.disabled ? 'disabled' : ''}>${body(o)}${badge(o)}${o.value === value ? icon('check','dd-check') : ''}</button></li>`).join('')}</ul>` : ''}</div>`;
+  }
+  // 2026-12-04, the owner: a save can get its own name and a star, in this tool only (the game never sees them).
+  // Kept in this browser/PC (localStorage), per PSN user and save file.
+  const LABELS_KEY = 'axo.saveLabels';
+  let saveLabels = {}, renameOpen = false;
+  try { saveLabels = JSON.parse(localStorage.getItem(LABELS_KEY) || '{}') || {}; } catch { saveLabels = {}; }
+  const labelId = file => `${state?.user?.id || 'local'}|${file}`;
+  const saveLabel = file => saveLabels[labelId(file)] || {};
+  function setSaveLabel(file, patch) {
+    const id = labelId(file), v = {...saveLabels[id], ...patch};
+    if (!v.name) delete v.name;
+    if (!v.fav) delete v.fav;
+    if (Object.keys(v).length) saveLabels[id] = v; else delete saveLabels[id];
+    try { localStorage.setItem(LABELS_KEY, JSON.stringify(saveLabels)); } catch { /* kept for this page only */ }
+  }
+  function saveTools(slot) {
+    if (!slot || slot.file === LIB) return '';
+    const L = saveLabel(slot.file), star = `<button type="button" class="save-fav${L.fav ? ' on' : ''}" data-action="saveFav" aria-pressed="${!!L.fav}" title="${L.fav ? 'Remove from favorites' : 'Add to favorites'}">${L.fav ? '★' : '☆'}<span>${L.fav ? 'Favorite' : 'Favorite'}</span></button>`;
+    if (renameOpen) return `<div class="save-tools">${star}<input class="text-input save-rename" id="save-rename" maxlength="40" placeholder="${esc(slot.subtitle || slotLabel(slot.file))}" value="${esc(L.name || '')}" autocomplete="off" spellcheck="false">${button('Save name','saveRenameDone','primary small-btn')}${button('Cancel','saveRenameCancel','ghost small-btn')}<span class="muted small">Only in this tool. The game still shows its own name.</span></div>`;
+    return `<div class="save-tools">${star}<button type="button" class="save-ren" data-action="saveRename">✎<span>${L.name ? 'Rename' : 'Give it a name'}</span></button>${L.name ? `<span class="muted small">In the game: “${esc(slot.subtitle || slotLabel(slot.file))}”</span>` : ''}</div>`;
+  }
+  function itemName(item) {
+    if (item.kind === 'trophyset') return `Trophies & challenges: ${item.name}`;
+    if (item.kind === 'outfit') return `${WHO[item.inv] || ''}: ${outfitName(item)}`;
+    if (NEW_KIND_LABEL[item.kind]) return `${t(NEW_KIND_LABEL[item.kind])} · ${WHO[item.inv] || ''}`;
+    return ['wardrobe','fog','gun','ammotypes','health','armour','focus','relationship','record','clean','collect','carfix','phonefix','garagemove','gangops','tracker','profile'].includes(item.kind) ? item.name : item.kind === 'car' ? `Car: ${item.name}` : item.kind === 'ammo' ? `Ammo: ${item.name}` : item.kind === 'skill' ? `Skill: ${item.name} (max 100)` : t(item.kind in {bank:1,cash:1,savings:1} ? item.kind : 'other');
+  }
+  // 0.4.0 kinds (and 'outfit', now Tattoo): their labels are translated; the 0.3.x ones stay as they were
+  const NEW_KIND_LABEL = {phonecars:'kindPhone',gunkits:'kindKits',presets:'kindPresets',outfitwear:'kindWear',garments:'kindGarments',outfit:'kindTattoo'};
+  function kindLabel(kind) { if (NEW_KIND_LABEL[kind]) return t(NEW_KIND_LABEL[kind]); return ({skill:'Skill',ammo:'Ammo',ammotypes:'Ammo types',wardrobe:'Clothing',gun:'Weapon',car:'Car',fog:'Map',tracker:'Trackers',profile:'Criminal profile',health:'Health',armour:'Body armor',focus:'Focus meter',relationship:'Relationship',record:'Clean record',gangops:'Gang operations',clean:'Scars & grime',collect:'Collectibles',carfix:'Car repair',swap:'Save swap',outfit:'Outfit',trophyset:'Trophies & challenges'})[kind] || t(kind in {bank:1,cash:1,savings:1} ? kind : 'other'); }
+  function rowMaxValue(item) { return item.kind === 'other' ? null : item.max ?? ({ammo:9999,skill:100,bank:999999999,savings:999999999,cash:20000})[item.kind] ?? null; }
+  // Toasts: short confirmations; they expire on the existing one-second tick (no extra timers).
+  function toast(text, kind = 'ok') { toasts.push({text,kind,until:Date.now() + 3200,fresh:true}); toasts = toasts.slice(-4); paintToasts(); }
+  function toastsHtml() { const html = toasts.map(x=>`<div class="toast ${x.kind} ${x.fresh ? 'in' : ''}" role="status">${icon(x.kind === 'error' ? 'x' : 'check')}<span>${esc(x.text)}</span></div>`).join(''); toasts.forEach(x=>{ x.fresh = false; }); return html; }
+  function paintToasts() { const box = document.getElementById('toasts'); if (box) box.innerHTML = toastsHtml(); }
+  function skeleton(n) { return `<div class="skeleton-list">${Array.from({length:n},()=>'<div class="skeleton"></div>').join('')}</div>`; }
+  function emptyState(ic,title,text) { return `<div class="empty-state">${icon(ic)}<strong>${esc(title)}</strong><p>${esc(text)}</p></div>`; }
+  function toolsNav() {
+    const item = (id,ic,label) => `<button type="button" class="nav-item ${view === id ? 'active' : ''}" id="nav-${id}" data-action="openView" data-view="${id}" ${exited || quitting ? 'disabled' : ''}>${icon(ic)}<span>${esc(label)}</span></button>`;
+    // Edit a library save (owner build): first in Tools, in the Vice City rainbow (styles.css .nav-lib)
+    const lib = state?.libeditAvailable === true ? item('libedit','edit','Edit a library save').replace('class="nav-item ','class="nav-item nav-lib ') : '';
+    return `<div class="side-group"><div class="side-title">Tools</div><div class="nav-list">${lib}${state?.phone?.available === true && !PHONE ? item('phone','phone','Use on phone').replace('</span></button>','</span><span class="nav-new">New</span></button>') : ''}${item('history','clock','History')}${item('health','pulse','Health check')}${state?.policy?.testMode?.available === true ? item('testmode','flask',t('testModeTitle')) : ''}${item('about','info',t('aboutTitle'))}</div></div>`;
+  }
+  // Save Swap from a folder: the engine shows the system's folder dialog (the page cannot see this PC's folders), then a job
+  // unlocks what it finds and adds it to the list under "Folder: <name>", which is then picked for the user.
+  function folderLabel(path) { const n = String(path).trim().replace(/^["']|["']$/g,'').replace(/[\\/]+$/,'').split(/[\\/]/).pop() || ''; return 'Folder: ' + n.replace(/\.zip$/i,''); }
+  function addFolder() {
+    const path = swap.folder.trim();
+    if (!path || blocked()) return;
+    swap.want = folderLabel(path);
+    if (MOCK) { toast('Demo: the saves of that folder would be unlocked and added to Save Swap'); return; }
+    void perform('swap_folder',{path});
+  }
+  // GarlicSaves key (0.3.2): GarlicSaves (free) unlocks PS5 saves and every PC needs its own key, once. The engine sends
+  // state.garlic = {hasKey, login:{status: null | 'pending' | 'done' | 'error', code, url, error}} and fails any GarlicSaves
+  // call made without a key with the error code 'no_key'. Without a key the key card sits on top of every screen (inside
+  // the error card for 'no_key'), and Download and Pair wait for it. A: log in through the browser (the card shows the code
+  // to approve and turns green by itself when the poll sees hasKey); B: open the dashboard and paste a key already there.
+  const needKey = () => state?.garlic?.hasKey === false;
+  const KEY_WAITS = ['pair','download','refresh_users'];      // the steps that wait for the key (their buttons say why)
+  function keyMode() {
+    const g = state?.garlic, l = g?.login || {};
+    if (!g || exited || offline) return '';
+    if (l.status === 'pending') return 'wait';
+    // a login that did not finish: the engine's own (l.error) or a request the engine refused (keyUi.error), also on a PC that
+    // has a key (GarlicSaves rejected it: the key_rejected recovery, the Health check row): the card says so, with both routes
+    if (l.status === 'error' || keyUi.error) return 'error';
+    if (!g.hasKey) return 'need';
+    return l.status === 'done' && keyUi.readyOn !== 'gone' ? 'ready' : '';   // green on the screen where the key arrived
+  }
+  function keyCard(recover = false) {
+    const mode = keyMode();
+    if (!mode) return '';
+    keyShown = true;
+    if (mode === 'ready') return `<section class="key-card ready" role="status"><span class="key-plate" aria-hidden="true">${icon('check')}</span><div><strong>${esc(t('keyReady'))}</strong><p>${esc(t('keyReadyDesc'))}</p></div></section>`;
+    const l = state.garlic.login || {}, off = pending || offline || exited, detail = keyUi.error || (l.status === 'error' ? l.error : '');
+    const login = recover ? button(t('keyLogin'),'recover','primary',off || running(),'data-recovery="garlic_login"') : button(t('keyLogin'),'garlicLogin','primary',off || running());
+    // the engine opens the code page in the browser itself, and opens it again when asked (POST /api/garlic_login while the
+    // login waits): a link could not, as Astra XO's frame for this page has no allow-popups (the demo only says so)
+    const reopen = MOCK || /^https:\/\/garlicsaves\.com\//.test(String(l.url || '')) ? button(t('keyReopen'),'keyReopen','link-btn',off) : '';
+    const top = (letter, title, tag = '') => `<div class="key-opt-top"><span class="key-letter" aria-hidden="true">${letter}</span><strong>${esc(title)}</strong>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}</div>`;
+    const a = mode === 'wait'
+      ? `<div class="key-opt a wait">${top('A',t('keyWaitTitle'))}<p class="key-code mono">${esc(l.code || '')}</p><p class="key-wait" role="status"><span class="dot"></span>${esc(t('keyWaiting'))}</p><p>${esc(t('keyWaitHint'))} ${reopen}</p></div>`
+      : `<div class="key-opt a">${top('A',t('keyLoginTitle'),t('keyRecommended'))}<p>${esc(t('keyLoginDesc'))}</p><ol class="key-steps">${t('keyLoginSteps').map((s,i)=>`<li><span class="key-num" aria-hidden="true">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol>${mode === 'error' ? `<p class="inline-error" role="alert">${esc(t('keyLoginFailed'))}${detail && !MOCK ? ` <small class="mono">${esc(detail)}</small>` : ''}</p>` : ''}${login}</div>`;
+    const b = `<div class="key-opt b">${top('B',t('keyHaveTitle'))}<p>${esc(t('keyHaveDesc'))}</p>${button(t('keyDashboard'),'garlicSite','small-btn ghost',off)}<form class="key-form" id="garlic-key-form"><label class="screen-reader" for="garlic-key">${esc(t('keyLabel'))}</label><input class="text-input" id="garlic-key" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(t('keyPaste'))}" value="${esc(keyUi.value)}" ${off || running() ? 'disabled' : ''}><button class="btn" type="submit" ${off || running() ? 'disabled' : ''}>${esc(t('keySave'))}</button></form><p class="inline-error" id="garlic-key-error" role="alert">${esc(keyUi.keyError)}</p><small>${esc(t('keyKept'))}</small></div>`;
+    return `<section class="key-card ${mode}" aria-labelledby="key-title"><div class="key-head"><span class="key-plate" aria-hidden="true">${icon('key')}</span><div><h2 id="key-title">${esc(t('keyTitle'))}</h2><p>${esc(t('keyIntro'))}</p></div></div><div class="key-options">${a}${b}</div></section>`;
+  }
+  // the visible reason beside a Download or Start pairing that waits for the key (the button points at it)
+  const keyFirst = () => `<span class="need-key" id="key-first">${icon('key')}${esc(t('keyFirst'))}</span>`;
+  async function startLogin() {
+    if (pending || offline || exited || quitting || running()) return;
+    localError = null; dismissedError = errorKey(); keyUi.error = '';   // a 'no_key' error page steps aside for the card
+    if (MOCK) { state.garlic = {...state.garlic,login:{status:'pending',code:'WDJB-MJHT',url:'',error:null}}; keyUi.demoAt = Date.now(); render(); return; }
+    pending = true; mutation++; render();
+    try { const next = await request('garlic_login'); if (next && typeof next.paired === 'boolean') acceptState(next); }
+    catch (error) { keyUi.error = error.detail || error.code || 'login_failed'; }
+    finally { pending = false; render(); }
+  }
+  async function reopenLogin() {         // A, waiting: the engine opens the code's page in the browser again
+    if (MOCK) { toast('Demo: the GarlicSaves page with the code would open again'); return; }
+    if (pending || offline || exited || quitting) return;
+    try { const next = await request('garlic_login'); toast(t('keySiteOpened')); if (next && typeof next.paired === 'boolean') acceptState(next); }
+    catch (error) { toast(error.detail || error.code || t('keyNoBrowser'), 'error'); }
+  }
+  function demoKey() {     // demo only: an approved code turns the card green by itself, as the real state poll does
+    if (!MOCK || !keyUi.demoAt || Date.now() - keyUi.demoAt < 5000) return;
+    keyUi.demoAt = 0;
+    if (state?.garlic?.login?.status !== 'pending') return;
+    state.garlic = {hasKey:true,login:{status:'done',code:null,url:null,error:null}}; render();
+  }
+  async function openGarlicSite() {      // B: the user's GarlicSaves dashboard (sign-in first), to copy the key there
+    if (MOCK) { toast('Demo: garlicsaves.com/dashboard would open in the browser'); return; }
+    try { await request('garlic_site'); toast(t('keySiteOpened')); }
+    catch (error) { toast(error.detail || error.code || t('keyNoBrowser'), 'error'); }
+  }
+  async function saveKey() {
+    const key = (document.getElementById('garlic-key')?.value || keyUi.value || '').trim();
+    if (!key || pending || offline || exited || running()) return;
+    keyUi.keyError = '';
+    if (MOCK) { keyUi.value = ''; keyUi.demoAt = 0; state.garlic = {hasKey:true,login:{status:'done',code:null,url:null,error:null}}; render(); return; }
+    pending = true; render();
+    try { const next = await request('garlic_key',{key}); keyUi.value = ''; keyUi.error = ''; keyUi.readyOn = ''; if (next && typeof next.paired === 'boolean') acceptState(next); }   // the card turns green here, also after a failed login
+    catch (error) { keyUi.keyError = t('keyNotSaved') + (error.detail || error.code ? ': ' + (error.detail || error.code) : ''); }
+    finally { pending = false; render(); }
+  }
+  root.addEventListener('focusout', event => {      // leaving the name box saves it (Escape cancels first)
+    if (event.target.id === 'outfit-name' && outfitUi.edit === event.target.dataset.item) void saveOutfitName(event.target.dataset.item, event.target.value.trim());
+  });
+  function browseButtons() {
+    if (!PHONE) return button('Browse…','swapBrowse','small-btn ghost',blocked());
+    return `${button('Browse PC folders','fsOpen','small-btn ghost',blocked())}${button('From this phone','phonePick','small-btn ghost',blocked())}<input type="file" id="phone-file" class="sr-only" accept=".zip,.dat,application/zip,application/octet-stream,*/*" tabindex="-1" aria-hidden="true">`;
+  }
+  // Phone: the PC's folders, read by the engine (/api/fs_list: names only); a folder or file picked goes to Save Swap's own
+  // folder job, exactly as a path typed on the PC.
+  async function fsGo(path) {
+    fsUi = {...fsUi,open:true,loading:true,error:''}; render();
+    try {
+      const data = MOCK ? window.SaveDemo.fsList(path) : await request('fs_list',{path});
+      fsUi = {...fsUi,path:data.path || '',data,loading:false};
+    } catch (error) { fsUi = {...fsUi,loading:false,error:error.detail || error.code || String(error)}; }
+    render();
+    root.querySelector('.fs-list')?.scrollTo?.(0,0);
+  }
+  function fsUse(path) {
+    if (!path || blocked()) return;
+    fsUi.open = false; swap.folder = path; render(); addFolder();
+  }
+  function fsSheet() {
+    if (!fsUi.open) return '';
+    const d = fsUi.data || {}, places = d.places || [], dirs = d.dirs || [], files = d.files || [];
+    const size = n => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const day = s => new Date(s * 1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+    const row = (action, path, ic, name, sub, cls = '') => `<button type="button" class="fs-row ${cls}" data-action="${action}" data-path="${esc(path)}">${icon(ic)}<span class="fs-text"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${action === 'fsGo' ? icon('chevron','fs-go') : `<span class="fs-use">Use</span>`}</button>`;
+    const list = fsUi.loading && !d.path && !places.length ? skeleton(4)
+      : fsUi.error ? `<div class="banner" role="alert"><span>${esc(fsUi.error)}</span></div>`
+      : places.length ? `<div class="fs-group">Start here</div>${places.map(p=>row('fsGo',p.path,'folder',p.name,p.path)).join('')}`
+      : `${files.length ? `<div class="fs-group">Saves and ZIPs here</div>${files.map(f=>row('fsUse',f.path,f.kind === 'zip' ? 'save' : 'save',f.name,`${size(f.size)} · ${day(f.time)}`,'file')).join('')}` : ''}${dirs.length ? `<div class="fs-group">Folders</div>${dirs.map(x=>row('fsGo',x.path,'folder',x.name,'')).join('')}` : ''}${!files.length && !dirs.length ? `<p class="muted small fs-empty">Nothing here. Go up, or pick another folder.</p>` : ''}`;
+    const up = d.path ? button('','fsGo','fs-up ghost',false,`data-path="${esc(d.parent || '')}" aria-label="Up one folder"`).replace('</button>',`${icon('up')}</button>`) : '';
+    const use = d.path ? `<div class="fs-foot"><small class="mono">${esc(d.path)}</small>${button('Use this folder','fsUse','primary',blocked(),`data-path="${esc(d.path)}"`)}</div>` : '';
+    const fresh = Date.now() - (fsUi.enter || 0) < 300 ? ' enter' : '';   // the slide plays once, not on every redraw
+    return `<div class="fs-scrim${fresh}" data-action="fsClose"></div><section class="fs-sheet${fresh}" role="dialog" aria-modal="true" aria-label="Folders on your PC"><header class="fs-head">${up}<div class="fs-title"><small>On your PC</small><b>${esc(d.path ? (d.name || d.path) : 'Pick a folder')}</b></div>${button('','fsClose','fs-x ghost',false,'aria-label="Close"').replace('</button>',`${icon('x')}</button>`)}</header><div class="fs-list">${list}</div>${use}</section>`;
+  }
+  // Phone: a save file or ZIP from the phone itself goes to the PC (kept as data in the editor's phone inbox) and Save Swap's
+  // folder job reads it, as any folder on the PC.
+  async function phoneUpload(file) {
+    if (!file || blocked()) return;
+    if (MOCK) { toast(`Demo: ${file.name} would be sent to the PC and added to Save Swap`); return; }
+    pending = true; mutation++; render(); toast(`Sending ${file.name} to the PC…`);
+    try {
+      const r = await fetch('/api/phone_upload',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-File-Name':encodeURIComponent(file.name)},body:file,signal:AbortSignal.timeout(600000)});
+      const result = await r.json().catch(()=>({}));
+      if (!r.ok) throw {code:result.error || 'request_failed',detail:result.detail || `HTTP ${r.status}`};
+      await readState();
+    } catch (error) { toast(error.detail || error.code || 'The file could not be sent', 'error'); }
+    finally { pending = false; render(); }
+  }
+  async function browseFolder() {
+    if (MOCK) { swap.folder = 'C:\\Users\\Player\\Desktop\\PPSA01547'; render(); return; }
+    try { const r = await request('pick_folder'); if (r.path) { swap.folder = r.path; render(); addFolder(); } }
+    catch (error) { toast(error.detail || error.code || 'The folder dialog could not open', 'error'); }
+  }
+  async function loadAux(kind) {
+    if (!['history','health','swap'].includes(kind)) return;
+    aux[kind] = {...(aux[kind] || {}),loading:true,error:''}; render();
+    try {
+      const data = MOCK ? window.SaveDemo[kind === 'swap' ? 'swapSources' : kind]() : await request(kind === 'health' ? 'diagnose' : kind === 'swap' ? 'swap_sources' : 'history');
+      aux[kind] = {loading:false,error:'',t:Date.now(),data};
+    } catch (error) { aux[kind] = {loading:false,error:error.detail || error.code || String(error),data:aux[kind]?.data}; }
+    render();
+  }
+  // Use on phone (PC page, owner build): Start opens the phone's door in the engine (its own port on this PC's home-network
+  // address, a fresh key); the QR code is the link with that key. The page re-reads the status every 3 s while open.
+  async function loadPhone(action = 'phone_info') {
+    if (view !== 'phone') return;
+    phoneAt = Date.now();
+    aux.phone = {...(aux.phone || {}),loading:true,error:''}; if (action !== 'phone_info') render();
+    try {
+      const data = MOCK ? window.SaveDemo.phone(action === 'phone_stop' ? false : action === 'phone_start' ? true : aux.phone?.data?.on === true) : await request(action);
+      aux.phone = {loading:false,error:'',data};
+    } catch (error) { aux.phone = {loading:false,error:error.detail || error.code || String(error),data:aux.phone?.data}; }
+    render();
+  }
+  function qrSvg(rows) {
+    const n = rows.length, q = 4, s = n + q * 2;
+    let d = '';
+    rows.forEach((r,y)=>{ for (let x = 0; x < n; x++) if (r[x] === '1') d += `M${x + q} ${y + q}h1v1h-1z`; });
+    return `<svg class="qr-svg" viewBox="0 0 ${s} ${s}" shape-rendering="crispEdges" role="img" aria-label="QR code: the link for your phone"><rect width="${s}" height="${s}" rx="2" fill="#fff"/><path d="${d}" fill="#120a2a"/></svg>`;
+  }
+  function phoneView() {
+    const a = aux.phone || {}, p = a.data || {}, on = p.on === true, busy = !!a.loading && !p.on;
+    const ago = s => { const m = Math.max(0, Math.round((Date.now() / 1000 - s) / 60)); return m < 1 ? 'just now' : m === 1 ? '1 minute ago' : `${m} minutes ago`; };
+    const head = `<header class="card-head"><h1 id="screen-title" tabindex="-1">Use on phone</h1><p>Edit from your phone: the same editor, sized for the phone. This PC stays on and does the PS5 work.</p></header>`;
+    const back = `<div class="actions toolbar">${button(t('toolBack'),'closeView','ghost back-btn')}</div>`;
+    const err = a.error ? `<div class="banner" role="alert"><span>${esc(a.error)}</span></div>` : '';
+    if (!on) {
+      return head + `<div class="card-body">${back}${err}<div class="phone-intro">${icon('phone')}<ol class="phone-steps"><li><b>Same Wi-Fi.</b> Your phone and this PC on the same router.</li><li><b>Start, then scan.</b> A QR code appears here: scan it with the phone camera and open the link.</li><li><b>First time only.</b> Windows may ask to let the GTA VI Save Editor use private networks: press <b>Allow</b>.</li></ol></div><div class="actions">${button(busy ? 'Starting…' : 'Start phone access','phoneStart','primary',busy || pending)}</div><p class="muted small phone-safe">${icon('lock')}Only a phone that scanned this code gets in, and only on your home network. Stop ends it; closing the editor ends it too.</p></div>`;
+    }
+    const seen = p.seen ? `<span class="chip ok"><span class="dot"></span>Phone connected · ${esc(ago(p.seen))}</span>` : `<span class="chip"><span class="dot"></span>Waiting for your phone</span>`;
+    return head + `<div class="card-body">${back}${err}<div class="phone-live"><div class="qr-box">${qrSvg(p.qr || [])}</div><div class="phone-side">${seen}<ol class="phone-steps"><li>Phone on the <b>same Wi-Fi</b> as this PC.</li><li>Open the <b>camera</b>, point it at the code, tap the link.</li><li>The editor opens on the phone. Keep this PC on.</li></ol><div class="phone-addr"><small>This PC on your network</small><span class="mono">${esc(p.address || '')}</span></div><div class="actions">${button('New code','phoneNew','small-btn ghost',pending)}${button('Stop phone access','phoneStop','small-btn danger',pending)}</div></div></div><p class="muted small phone-safe">${icon('lock')}Do not share this code: anyone on your Wi-Fi who scans it can use the editor until you press Stop. New code locks out every phone that used the old one.</p></div>`;
+  }
+  function historyView() {
+    const a = aux.history || {}, items = a.data?.items || [];
+    const accounts = new Set(items.map(r=>r.owner || r.account)).size, last = items[0];
+    const tiles = `<div class="stat-tiles"><div class="stat"><small>Uploads</small><strong>${items.length}</strong></div><div class="stat"><small>Accounts</small><strong>${accounts}</strong></div><div class="stat"><small>Last upload</small><strong class="stat-text">${last ? esc(new Date(last.t * 1000).toLocaleString()) : '—'}</strong></div></div>`;
+    const rows = items.map(r=>{
+      const changes = (r.slots || []).flatMap(sl=>(sl.changes || []).map(c=>({...c,save:sl.subtitle})));
+      // The user build under Astra XO (0.3.2) also writes paid (the upload used a save) and notOwn (files that were not the
+      // PS5's own, with no edit made here). Lines without them (owner build, outside Astra XO, 0.3.1) show as before.
+      const outside = (Array.isArray(r.notOwn) ? r.notOwn : []).map(String).filter(Boolean), outsideOnly = outside.length > 0 && !changes.length;
+      const tag = r.paid === true ? `<span class="tag paid">${esc(t('histSaveUsed'))}</span>` : r.restored ? '<span class="tag warn">Originals restored</span>' : outsideOnly ? '' : `<span class="tag">${changes.length} ${changes.length === 1 ? 'change' : 'changes'}</span>`;
+      return `<article class="hist-item"><div class="hist-top"><div class="hist-who">${icon('user')}<div><strong>${esc(r.account || 'Unknown account')}</strong><small>${esc(r.console || '')} · ${esc(new Date(r.t * 1000).toLocaleString())}</small></div></div>${tag}</div>${changes.length ? `<ul class="hist-changes">${changes.slice(0,8).map(c=>`<li><span>${esc(kindLabel(c.kind))}${c.save ? ` <small>· ${esc(c.save)}</small>` : ''}</span><span class="mono">${money(c.from)} → <b>${money(c.to)}</b></span></li>`).join('')}${changes.length > 8 ? `<li class="muted">+${changes.length - 8} more</li>` : ''}</ul>` : ''}${outsideOnly ? `<p class="hist-outside">${icon('alert')}<span>${esc(t('histOutside'))} <span class="mono">${esc(outside.join(', '))}</span></span></p>` : ''}</article>`;
+    }).join('');
+    const body = a.loading && !items.length ? skeleton(3) : a.error && !items.length ? `<div class="banner" role="alert"><span>${esc(a.error)}</span></div>` : items.length ? tiles + `<div class="hist-list">${rows}</div>` : emptyState('clock','No uploads yet','Finished uploads appear here, newest first, with the account and what changed.');
+    return `<header class="card-head"><h1 id="screen-title" tabindex="-1">History</h1><p>Every upload this app finished: when, which PS5 and account, and what changed.</p></header><div class="card-body"><div class="actions toolbar">${button('← Back','closeView','ghost back-btn')}${button('Refresh','openView','',!!a.loading,'data-view="history"')}${items.length && !histConfirm ? button('Clear history','histClear','ghost',!!a.loading || running()) : ''}</div>${histConfirm ? `<div class="banner" role="alertdialog" aria-label="Clear history"><span><strong>Clear all ${items.length} ${items.length === 1 ? 'upload' : 'uploads'} from History?</strong> Your saves and the PS5 are not touched; only this list is emptied (a copy is kept in the editor’s data folder).</span>${button('Cancel','histCancel','small-btn ghost')}${button('Yes, clear','histClearYes','small-btn primary',!!a.loading)}</div>` : ''}${body}</div>`;
+  }
+  const HEALTH_ICON = {ok:'check',warn:'alert',fail:'x',info:'info'};
+  function healthView() {
+    const a = aux.health || {}, checks = a.data?.checks || [], bad = checks.filter(c=>c.status === 'fail').length, warn = checks.filter(c=>c.status === 'warn').length;
+    const summary = bad ? `${bad} ${bad === 1 ? 'problem' : 'problems'} to fix` : warn ? `${warn} ${warn === 1 ? 'thing' : 'things'} to look at` : 'Everything looks good';
+    const fixButton = c => c.status === 'fail' && c.id === 'key' ? button('Log in to GarlicSaves','garlicLogin','small-btn primary',pending) : c.status !== 'ok' && c.id === 'console' ? button('Change PS5','changeConsole','small-btn',pending || running()) : c.status === 'fail' && c.id === 'paired' ? button('Go to pairing','closeView','small-btn') : '';
+    const RANK = {fail:0,warn:1,info:2,ok:3};
+    const list = `<div class="health-list">${[...checks].sort((a,b)=>(RANK[a.status] ?? 4) - (RANK[b.status] ?? 4)).map(c=>`<div class="health-item ${esc(c.status)}"><span class="health-icon">${icon(HEALTH_ICON[c.status] || 'info')}</span><div class="health-text"><strong>${esc(c.title)}</strong><small>${esc(c.detail)}</small>${c.fix ? `<p class="health-fix">${esc(c.fix)}</p>` : ''}</div>${fixButton(c)}</div>`).join('')}</div>`;
+    const top = checks.length ? `<div class="health-summary ${bad ? 'fail' : warn ? 'warn' : 'ok'}">${icon(bad ? 'x' : warn ? 'alert' : 'check')}<strong>${esc(a.loading ? 'Checking…' : summary)}</strong>${a.t ? `<small>checked ${esc(new Date(a.t).toLocaleTimeString())}</small>` : ''}</div>` : '';
+    const body = a.loading && !checks.length ? skeleton(6) : a.error && !checks.length ? `<div class="banner" role="alert"><span>${esc(a.error)}</span></div>` : top + list;
+    return `<header class="card-head"><h1 id="screen-title" tabindex="-1">Health check</h1><p>Checks internet, GarlicSaves, your PS5, pairing, network, other transfer apps and disk space, and says how to fix anything red.</p></header><div class="card-body"><div class="actions toolbar">${button('← Back','closeView','ghost back-btn')}${button(a.loading ? 'Checking…' : 'Run check again','rerunHealth','primary',!!a.loading)}</div>${body}</div>`;
+  }
+  // Tools > About & credits (0.4.0): the version, the licence and where the source is, what this editor is based on, and
+  // where its names, builds and pictures come from. Plain text only: the page holds no link (Astra XO's frame opens no
+  // pop-ups); each picture's own label opens its source page through the engine.
+  const GPL_SOURCE = '';   // owner: where users get this editor's source code, as plain text (empty: "ask the owner")
+  function aboutView() {
+    const sec = (title, lines) => `<section class="about-sec"><h2>${esc(title)}</h2>${lines.filter(Boolean).map(l=>`<p>${l}</p>`).join('')}</section>`;
+    const labels = ['via GTA Wiki','via XenoKing','(c) GTABase.com'].map(l=>`<span class="pic-label">${esc(l)}</span>`).join('');
+    return `<header class="card-head"><h1 id="screen-title" tabindex="-1">${esc(t('aboutTitle'))}</h1><p>${esc(t('aboutIntro'))}</p></header><div class="card-body"><div class="actions toolbar">${button(t('toolBack'),'closeView','ghost back-btn')}</div><div class="about">`
+      + sec(t('aboutEditor'), [esc(tv('aboutVersion',{v:state?.version || '—'})), esc(t('aboutGpl')), esc(GPL_SOURCE ? tv('aboutSource',{where:GPL_SOURCE}) : t('aboutSourceAsk')), esc(t('aboutGarlic'))])
+      + sec(t('aboutNeonTitle'), [esc(t('aboutNeon')), '<span class="mono">github.com/NeonTideVI/neon-tide</span>'])
+      + sec(t('aboutNamesTitle'), [esc(t('aboutNames')), esc(t('aboutClasses')), esc(t('aboutBuilds'))])
+      + sec('Unique cars and Car Studio', [esc('The game’s one-off cars (names, preset ids and paint jobs), the tuning parts, and every Car Studio picture (cars, rims, and each car with a tuning part) come from GTA VI Explorer by Mic Scripts, used with their permission.'), '<span class="mono">via six.mics.dev (Mic Scripts)</span>'])
+      + sec('Save research', [esc('Which save values Randy’s “¡Dale Mamba!” sets (“Advanced trackers removable”) and where the Criminal Profile is stored were first found by Save Garage. Our own code; checked on 263 saves.'), '<span class="mono">Save Garage by NotHGM · github.com/NotHGM/save-garage · GPL-3.0</span>'])
+      + sec('Lucia and Jason paintings', [esc('The Lucia and Jason paintings in the Character bar are by dyln, used and animated with the artist’s permission.'), '<span class="mono">by dyln (@houseofdyln) · houseofdyln.com</span>'])
+      + sec(t('aboutPicturesTitle'), [esc(t('aboutPictures')), `<span class="pic-labels">${labels}</span>`, esc(t('aboutPicturesNot'))])
+      + sec(t('aboutRockstarTitle'), [esc(t('aboutRockstar'))])
+      + `</div></div>`;
+  }
+  // Tools > Test mode (owner build only: state.policy.testMode.available). It is kept per PS5 account by the engine, so it
+  // never reaches another PS5 user the owner edits for. One button with aria-pressed (never a switch role).
+  function testModeView() {
+    const tm = pol()?.testMode || {}, on = tm.on === true, user = state?.user;
+    const who = user ? `<div class="test-user">${icon('user')}<div><strong>${esc(user.name || '—')}</strong><small>${esc(t('testModeUser'))}</small></div></div>` : `<p class="inline-error">${esc(copy().errors.no_test_account)}</p>`;
+    const off = pending || exited || quitting || running() || tm.available !== true || (!on && !tm.account);
+    const btn = `<button type="button" class="btn ${on ? 'primary' : ''} test-toggle" id="test-toggle" data-action="testMode" aria-pressed="${on}" ${off ? 'disabled' : ''}>${icon('flask')}<span>${esc(t('testModeButton'))}</span></button>`;
+    return `<header class="card-head"><h1 id="screen-title" tabindex="-1">${esc(t('testModeTitle'))}</h1><p>${esc(t('testModeIntro'))}</p></header><div class="card-body"><div class="actions toolbar">${button(t('toolBack'),'closeView','ghost back-btn')}</div>${who}<div class="test-switch">${btn}<p class="${on ? 'test-on' : 'muted'}" role="status">${esc(t(on ? 'testModeOn' : 'testModeOff'))}</p></div><ul class="test-list">${['testModeWhat1','testModeWhat2','testModeWhat3'].map(k=>`<li>${esc(t(k))}</li>`).join('')}</ul></div>`;
+  }
+  async function setTestMode(on) {
+    if (pending || exited || quitting || running() || pol()?.testMode?.available !== true) return;
+    if (on && !pol().testMode.account) { toast(copy().errors.no_test_account,'error'); return; }
+    if (MOCK) { state.policy = window.SaveDemo.testPolicy(state.policy, on); render(); toast(t(on ? 'testModeOn' : 'testModeOff')); return; }
+    pending = true; mutation++; render();
+    try { const next = await request('test_mode',{on}); if (next && typeof next.paired === 'boolean') acceptState(next); toast(t(on ? 'testModeOn' : 'testModeOff')); }
+    catch (error) { toast(copy().errors[error.code] || error.detail || error.code || t('catFailed'),'error'); }
+    finally { pending = false; render(); }
+  }
+  // Live timeline for running tasks; optional steps show only once they happen.
+  const FLOWS = {download:['connecting','need_power','reading_list','choose_account','downloading','decrypting','ready'],account:['decrypting','ready'],
+    upload:['preparing','waiting_console','console_connected','transferring','uploaded'],patch:['patching','encrypting','importing','ready_to_upload'],
+    pair:['pair_waiting_console','pair_reading','paired'],restore:['importing','ready_to_upload'],
+    refresh_users:['connecting','need_power','reading_list','ready'],swap_folder:['reading_list','decrypting','ready']};
+  const STAGE_EN = {connecting:'Connecting to the PS5',need_power:'Waiting for the power button',reading_list:'Reading the save list',choose_account:'Choosing the console user',downloading:'Downloading saves',decrypting:'Decrypting saves',ready:'Ready to edit',preparing:'Preparing the upload',waiting_console:'Waiting for the PS5 transfer',console_connected:'PS5 connected',transferring:'Sending saves',uploaded:'Upload complete',patching:'Applying changes',encrypting:'Encrypting',importing:'Packing for upload',ready_to_upload:'Ready to upload',pair_waiting_console:'Waiting for pairing on the PS5',pair_reading:'Reading pairing',paired:'Paired'};
+  function elapsedText(j) { const sec = Math.max(0,Math.floor(Date.now() / 1000 - (j.started || Date.now() / 1000))); const p2 = n => String(n).padStart(2,'0'); return sec >= 3600 ? `${Math.floor(sec / 3600)}:${p2(Math.floor(sec / 60) % 60)}:${p2(sec % 60)}` : `${Math.floor(sec / 60)}:${p2(sec % 60)}`; }
+  function timeline(j) {
+    const flow = FLOWS[j.kind]; if (!flow) return '';
+    const seen = new Set((j.log || []).map(l=>/^stage: (\w+)/.exec(l.m)?.[1]).filter(Boolean));
+    const steps = flow.filter(st=>!['need_power','choose_account'].includes(st) || st === j.stage || seen.has(st));
+    const at = steps.indexOf(j.stage);
+    return `<div class="timeline-card"><div class="timeline-head"><strong>Progress</strong><span class="chip">${icon('clock')}<span id="elapsed" class="mono">${elapsedText(j)}</span></span></div><ol class="timeline">${steps.map((st,i)=>`<li class="tl ${at < 0 ? (i === 0 ? 'active' : '') : i < at ? 'done' : i === at ? 'active' : ''}"><span class="tl-dot">${i < at ? icon('check') : ''}</span><span>${esc(copy().stages[st] || STAGE_EN[st] || st)}</span></li>`).join('')}</ol></div>`;
+  }
+  // "What to do next": one clear instruction for every state, including while a task runs.
+  function coach() {
+    if (!state || exited || offline) return '';
+    const j = state.job || {}, st = j.stage, PS5 = 'On the PS5: Settings → System → System Software → Data Transfer';
+    let c = null;
+    if (activeError()) c = ['alert','Something needs attention','Read the message below and use its button. The Health check page shows what is wrong.'];
+    else if (running()) c = ({
+      pair_waiting_console:['console','Pair on the PS5 now',`${PS5} → GarlicTransfer Pairing (within 5 minutes).`],
+      pair_reading:['console','Pairing…','Keep the PS5 on that screen.'],
+      connecting:['console','Connecting to the PS5','Keep the PS5 on the home screen.'],
+      need_power:['power','Press the PS5 power button','On the console itself, not the controller: hold it about 1 second, then let go.'],
+      reading_list:['clock','The PS5 is preparing the save list','“Preparing to transfer” on the TV is normal and can take a minute.'],
+      choose_account:['user','Choose the console user','Pick whose GTA VI saves to download, then press the download button.'],
+      downloading:['download','Downloading the saves','Don’t use the PS5. It restarts by itself when this finishes.'],
+      decrypting:['key','Unlocking the saves','GarlicSaves, a free service, is decrypting them.'],
+      patching:['edit','Applying your changes','A few seconds.'],
+      encrypting:['key','Locking the saves again','GarlicSaves is re-encrypting them.'],
+      importing:['save','Packing for upload','A few seconds.'],
+      preparing:['upload','Getting the upload ready','A few seconds.'],
+      waiting_console:['console','Start the transfer on the PS5',`${PS5} → choose this PC (“GTA6 Save Editor”).`],
+      console_connected:['console','PS5 connected','Don’t turn off the PS5 or close this app.'],
+      transferring:['upload','Sending the saves','Don’t turn off the PS5. It restarts by itself when done.']
+    })[st] || ['clock','Working…','Please wait.'];
+    else if (!view && keyMode() === 'wait') c = ['key',t('keyWaitTitle'),t('keyWaitHint')];
+    else if (!view && needKey()) c = ['key',t('keyFirst'),t('keyCoach')];
+    else if (view === 'accounts') c = ['user','Pick the user account','Open one from your last download, or download again for a new user.'];
+    else if (view) c = null;
+    else if (!state.console) c = ['console','Find your PS5','Turn it on (same router as this PC), then press Search.'];
+    else if (!state.paired) c = ['console','Pair once with this PS5',`Press Start pairing, then ${PS5} → GarlicTransfer Pairing.`];
+    else if (st === 'uploaded' && j.status === 'done') c = ['check','Done — load the save in GTA VI','The PS5 restarts once; then load the top save. For the next user press Edit again.'];
+    else if (!state.hasSession) c = ['download','Download the save','Have the user save in GTA VI and return to the PS5 home screen, then press Download.'];
+    else if (state.readyToUpload && editAgain) c = ['edit','Change, then prepare again','Your prepared changes are kept until you prepare new ones. Or press Go to upload.'];
+    else if (state.readyToUpload) c = ['upload','Delete, then upload','On the PS5 delete this account’s GTA VI saves, tick the box below, then press Upload.'];
+    else c = changeCount() ? ['edit','Review, then prepare','Check the list of changes, then press Prepare changes.'] : ['bolt','Pick what to change','Choose a package or type amounts, then press Prepare changes.'];
+    if (!c) return '';
+    return `<div class="coach" role="status"><span class="coach-icon">${icon(c[0])}</span><div class="coach-text"><small>Next</small><strong>${esc(c[1])}</strong>${c[2] ? `<p>${esc(c[2])}</p>` : ''}</div></div>`;
+  }
+  // Live percentage: real numbers from the engine (bytes downloaded, saves decrypted, files sent), eased on screen.
+  function pctOf(p) {
+    if (!p) return null;
+    if (Number.isFinite(p.percent)) return Math.max(0,Math.min(100,p.percent));
+    if (Number.isFinite(p.total) && p.total > 0) return Math.max(0,Math.min(100,(Number(p.done ?? p.files) || 0) / p.total * 100));
+    return null;
+  }
+  const mb = n => (Number(n) / 1048576).toFixed(Number(n) >= 104857600 ? 0 : 1) + ' MB';
+  function animatePct() {
+    const num = document.getElementById('pct-num');
+    if (!num || pctTarget === null) { if (!num) shownPct = null; return; }
+    const ring = document.getElementById('pct-ring'), bar = document.getElementById('pct-bar'), to = pctTarget, from = shownPct ?? to;
+    const paint = v => { num.textContent = Math.round(v) + '%'; if (ring) ring.setAttribute('stroke-dashoffset',(100 - v).toFixed(2)); if (bar) bar.setAttribute('style',`width:${v.toFixed(2)}%`); };
+    const raf = window.requestAnimationFrame;
+    if (!raf || Math.abs(to - from) < 0.2) { shownPct = to; paint(to); return; }
+    const id = ++pctAnim, t0 = Date.now();
+    const step = () => { if (id !== pctAnim) return; const k = Math.min(1,(Date.now() - t0) / 700), v = from + (to - from) * (1 - Math.pow(1 - k,3)); shownPct = v; paint(v); if (k < 1) raf(step); };
+    raf(step);
+  }
+  // Animated PS5 (front view). The phase offset keeps animations smooth across redraws.
+  let ps5Seq = 0;   // ids for each drawing's mask and gradient
+  function ps5Art(mode, extraClass = '', label = '') {
+    const ph = `style="--t:-${((Date.now() % 4000) / 1000).toFixed(2)}s"`;
+    // the real console (ps5-real.webp, cut out of a PS5 photo), floating; a light sweeps over it inside its own outline
+    const id = 'p5r' + (++ps5Seq);
+    const pic = cls => `<image ${cls ? `class="${cls}" ` : ''}href="ps5-real.webp" x="74.4" y="16" width="91.2" height="192" preserveAspectRatio="xMidYMid meet"/>`;
+    // the aura and the floor shadow are gradients, not blur filters: the drawing repaints on every frame of its loops
+    const body = `<defs><radialGradient id="${id}a"><stop class="aura-stop" offset="0"/><stop class="aura-stop" offset=".55"/><stop class="aura-stop edge" offset="1"/></radialGradient><radialGradient id="${id}f"><stop offset="0" stop-color="#000" stop-opacity=".72"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs><ellipse class="ps5-aura" cx="121" cy="112" rx="84" ry="114" fill="url(#${id}a)"/><ellipse class="ps5-floor" cx="121" cy="210" rx="46" ry="6.5" fill="url(#${id}f)"/>`;
+    const unit = `<defs><mask id="${id}m" maskUnits="userSpaceOnUse" x="0" y="0" width="340" height="230" style="mask-type:alpha">${pic('')}</mask><linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>${pic('ps5-photo')}<g mask="url(#${id}m)"><rect class="ps5-sheen" x="22" y="-10" width="38" height="250" fill="url(#${id}g)"/></g><g class="ps5-light"><path class="ps5-glow" d="M131.5 46 L138.5 186"/><path d="M131.5 46 L138.5 186"/></g>`;
+    const power = mode === 'power' ? '<circle class="pwr-wave w1" cx="122" cy="170" r="13"/><circle class="pwr-wave w2" cx="122" cy="170" r="13"/><circle class="pwr-ring" cx="122" cy="170" r="11"/><rect class="pwr-btn" x="120" y="163" width="4" height="14" rx="2"/><path class="press" d="M186 150 L172 164 M172 164 L172 152 M172 164 L184 164"/><text class="pwr-label" x="196" y="148">press</text>' : '';
+    const flow = mode === 'transfer' ? '<rect class="pc" x="236" y="128" width="78" height="52" rx="6"/><path class="pc-base" d="M226 190 L324 190"/><path class="flow" d="M146 150 C186 150 200 156 236 156"/><circle class="flow-dot" cx="0" cy="0" r="3.5"/>' : '';
+    const restart = mode === 'restart' ? '<path class="restart-arc" d="M268 78 a28 28 0 1 1 -24 14"/><path class="restart-head" d="M240 80 L244 94 L256 86"/>' : '';
+    return `<svg class="ps5-art ${mode} ${extraClass}" viewBox="0 0 340 230" ${ph} ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}>${body}<g class="ps5-unit">${unit}${power}</g>${flow}${restart}</svg>`;
+  }
+  const STAGE_ART = {connecting:'idle',need_power:'power',reading_list:'idle',choose_account:'idle',downloading:'transfer',pair_waiting_console:'idle',pair_reading:'idle',waiting_console:'idle',console_connected:'transfer',transferring:'transfer'};
+  function unlockAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch { audio = null; } }
+  function chime() {
+    if (!audio) return;
+    try {
+      const now = audio.currentTime;
+      for (const [f,d] of [[880,0],[1318.5,.13]]) {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001,now + d); g.gain.exponentialRampToValueAtTime(0.11,now + d + .02); g.gain.exponentialRampToValueAtTime(0.0001,now + d + .5);
+        o.connect(g); g.connect(audio.destination); o.start(now + d); o.stop(now + d + .55);
+      }
+    } catch { /* sound is optional */ }
+  }
+  function heading(title,desc,step) {
+    return `<header class="card-head"><div class="eyebrow">${esc(t('step'))} 0${step+1} / 04</div><h1 id="screen-title" tabindex="-1">${esc(title)}</h1><p>${esc(desc)}</p></header>`;
+  }
+  // PS5 menu routes as waypoint chips; the arrows stay real text, so screen readers still hear the route.
+  const crumbs = s => String(s).split(/\s*→\s*/).map(p=>`<span class="crumb">${esc(p)}</span>`).join('<span class="crumb-sep">→</span>');
+  function logs() {
+    const rows = state?.job?.log || [];
+    return `<details class="logs" id="logs"><summary>${esc(t('logs'))}</summary><pre>${rows.length ? rows.map(r=>esc(`${new Date(r.t*1000).toLocaleTimeString(window.UI_LANGUAGES[lang].locale)}  ${MOCK ? t('demo') + ': ' + (copy().stages[state.job.stage] || copy().errors[state.job.error?.code] || t('wait')) : r.m}`)).join('\n') : esc(t('noLogs'))}</pre></details>`;
+  }
+  // What's new (PC page): one small animated notice for Use on phone, until it is followed (Try it) or closed; the engine
+  // remembers it (state.news.phone true), so it never comes back on this PC.
+  function newsBar() {
+    if (PHONE || exited || offline || state?.phone?.available !== true || state?.news?.phone !== false || view === 'phone') return '';
+    return `<div class="news-pill" role="status"><span class="np-ico" aria-hidden="true">${icon('phone')}<i class="np-spark s1"></i><i class="np-spark s2"></i><i class="np-spark s3"></i></span><span class="np-text"><b>New</b>Use the editor on your phone: scan a QR code and edit from the couch.</span>${button('Try it','newsTry','small-btn primary')}<button type="button" class="np-x" data-action="newsClose" aria-label="Close">${icon('x')}</button></div>`;
+  }
+  // What's new after an update: a popup with short notes, grouped by version, until closed (the engine remembers it).
+  let wnClosed = false;
+  function whatsNewView() {
+    const w = state?.whatsNew || (MOCK && new URLSearchParams(location.search).has('wn') ? {version:'0.4.4',notes:[{v:'0.4.4',items:[{tag:'Fixed',text:'After a PS5 system update, the editor tells you so and gives a "Change PS5" button to pair again.'},{tag:'New',text:'A What’s new window after each update.'}]},{v:'0.4.2',items:[{tag:'New',text:'Garage planner (Trial).'}]}]} : null);   // demo: ?mock=1&wn=1
+    if (!w || wnClosed || PHONE || exited || offline || running() || !Array.isArray(w.notes) || !w.notes.length) return '';
+    const tagCls = tg => tg === 'New' ? 'new' : tg === 'Fixed' ? 'fix' : 'imp';
+    const groups = w.notes.map(n=>`<div class="wn-ver"><div class="wn-vtag">v${esc(n.v)}</div><ul>${(n.items || []).map(i=>`<li><span class="wn-tag ${tagCls(i.tag)}">${esc(i.tag)}</span><span>${esc(i.text)}</span></li>`).join('')}</ul></div>`).join('');
+    return `<div class="wn-scrim" data-action="wnClose"></div><section class="wn-card" role="dialog" aria-modal="true" aria-labelledby="wn-title"><button type="button" class="wn-x" data-action="wnClose" aria-label="Close">${icon('x')}</button><div class="wn-glow" aria-hidden="true"></div><div class="wn-eyebrow">✦ Updated to v${esc(w.version)}</div><h2 id="wn-title">What's new</h2><div class="wn-body">${groups}</div><div class="actions">${button('Got it','wnClose','primary')}</div></section>`;
+  }
+  async function whatsNewSeen() {
+    wnClosed = true; render();
+    if (MOCK) return;
+    try { await request('news_seen',{id:'whatsnew'}); } catch { /* shown again next start: harmless */ }
+  }
+  async function newsSeen() {
+    state.news = {...(state.news || {}),phone:true}; render();
+    if (MOCK) return;
+    try { const next = await request('news_seen',{id:'phone'}); if (next && typeof next.paired === 'boolean') acceptState(next); } catch { /* shown again next time: harmless */ }
+  }
+  // the AstraXO mark (the sidebar's brand and the phone bar): the page's one image besides picBox
+  const brandMark = cls => `<svg class="${cls}" viewBox="0 0 128 128" aria-hidden="true"><image href="astraxo-mark.png" width="128" height="128"/></svg>`;
+  // Phone: a slim bar on top (menu, AstraXO, the PS5 user) and the step in one line; the sidebar becomes the slide-in menu.
+  function phoneBar(step) {
+    const u = state?.user, names = t('steps') || [], name = names[step] || '';
+    const dots = names.map((n,i)=>`<i class="${i === step ? 'on' : i < step ? 'done' : ''}"></i>`).join('');
+    const who = u ? `<button type="button" class="pb-user" data-action="openView" data-view="accounts" ${blocked() ? 'disabled' : ''}><span class="acct-avatar" aria-hidden="true">${esc(String(u.name || '?').slice(0,1).toUpperCase())}</span><span class="pb-name">${esc(u.name)}</span></button>` : '';
+    return `<header class="phone-bar"><button type="button" class="pb-menu" data-action="phoneMenu" aria-label="Menu" aria-expanded="${menuOpen}">${icon('menu')}</button><div class="pb-brand">${brandMark('pb-logo')}<span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div>${who}</header>${state && !view ? `<div class="pb-steps"><span class="pb-step"><b>0${step + 1}</b>${esc(name)}</span><span class="pb-dots" aria-hidden="true">${dots}</span></div>` : ''}`;
+  }
+  function stepsNav(step) {
+    const icons = ['plug','download','edit','upload'];
+    return `<nav class="side-group" aria-label="${esc(t('workflow'))}"><div class="side-title">${esc(t('workflow'))}</div><ol class="steps">${t('steps').map((name,i)=>`<li class="step ${i === step ? 'active' : i < step ? 'done' : ''}${canGo(i,step) ? ' go' : ''}" ${i === step ? 'aria-current="step"' : ''} ${canGo(i,step) ? `data-action="goStep" data-step="${i}" role="button" tabindex="0" title="${esc(GO_TITLE[i])}"` : ''}>${icon(i < step ? 'check' : icons[i])}<span class="step-name">${esc(name)}</span><span class="step-num">0${i+1}</span></li>`).join('')}</ol></nav>`;
+  }
+  function consoleCard() {
+    const c = state?.console;
+    if (!c) return `<div class="side-group"><div class="side-title">${esc(t('device'))}</div><div class="side-card"><span class="muted small">No PS5 selected yet</span></div></div>`;
+    return `<div class="side-group"><div class="side-title">${esc(t('device'))}</div><div class="side-card"><div class="console-row">${icon('console')}<div><strong>${esc(c.name)}</strong><small class="mono">${esc(c.host)}</small></div></div><span class="chip ${state.paired ? 'ok' : ''}"><span class="dot"></span>${esc(state.paired ? t('paired') : t('unpaired'))}</span>${button('Change PS5','changeConsole','small-btn ghost',pending || running())}</div></div>`;
+  }
+  function garlicCard() {
+    // the key's state only: getting a key happens in the key card on the page (keyCard)
+    const g = state?.garlic;
+    if (!g) return '';
+    const chip = g.login?.status === 'pending' ? `<span class="chip warn"><span class="dot"></span>${esc(t('keyWaiting'))}</span>`
+      : g.hasKey ? `<span class="chip ok">${icon('key')}${esc(t('keyReady'))}</span>` : `<span class="chip warn">${icon('key')}${esc(t('keyMissing'))}</span>`;
+    return `<div class="side-group"><div class="side-title">GarlicSaves</div><div class="side-card">${chip}</div></div>`;
+  }
+  // User account: who is being edited, and one button to switch (works on every step, also after Prepare).
+  function accountCard() {
+    if (!state?.console || !state.paired) return '';
+    const u = state.user, cur = (state.accounts || []).find(a=>a.owner === u?.id && !a.noSave);
+    const off = pending || running() || exited || offline;
+    const body = u ? `<div class="console-row"><span class="acct-avatar" aria-hidden="true">${esc(String(u.name || '?').slice(0,1).toUpperCase())}</span><div><strong>${esc(u.name)}</strong><small>${esc(cur?.saved ? 'GTA VI saved '+new Date(cur.saved*1000).toLocaleDateString() : 'GTA VI save')}</small></div></div>${state.readyToUpload ? '<span class="chip warn"><span class="dot"></span>Not uploaded yet</span>' : ''}` : '<span class="muted small">No account open yet</span>';
+    return `<div class="side-group"><div class="side-title">User account</div><div class="side-card">${body}${button(u ? 'Switch account' : 'Choose account','openView','small-btn',off,'data-view="accounts" id="switch-account"')}</div></div>`;
+  }
+  function accountsView() {
+    const accs = state.accounts || [], cur = state.user?.id, ps5 = state.console?.name || 'the PS5', off = blocked();
+    const prepared = state.readyToUpload && state.user ? `<div class="banner" role="note"><span><strong>${esc(state.user.name)}’s changes are not uploaded yet.</strong>Opening another account drops them. Nothing was sent to the PS5, and you can prepare them again any time.</span></div>` : '';
+    const card = a => {
+      const isCur = a.owner === cur && !a.noSave;
+      const sub = a.noSave ? (a.new ? 'New user' : 'On this PS5')+' · no GTA VI save yet' : a.downloaded === false ? 'Not on this PC yet · downloads only this account' : a.saved ? 'GTA VI saved '+new Date(a.saved*1000).toLocaleString() : 'GTA VI save';
+      const tag = isCur ? '<span class="tag ok">Open now</span>' : a.noSave ? '<span class="tag warn">No save</span>' : a.new ? '<span class="tag">New user</span>' : '';
+      const main = `<button type="button" class="acct-main" data-action="switchTo" data-entry="${esc(a.entryId ?? '')}" ${a.noSave || isCur || off ? 'disabled' : ''}><span class="acct-avatar" aria-hidden="true">${esc(String(a.name || '?').slice(0,1).toUpperCase())}</span><span class="acct-text"><strong>${esc(a.name)}</strong><small>${esc(sub)}</small></span>${tag}${isCur || a.noSave ? '' : `<span class="acct-go" aria-hidden="true">${a.downloaded === false ? 'Download →' : 'Open →'}</span>`}</button>`;
+      const remove = isCur ? '' : `<button type="button" class="acct-x" data-action="forgetUser" data-owner="${esc(a.owner)}" data-name="${esc(a.name)}" title="Remove from this list (deleted on the PS5)" aria-label="Remove ${esc(a.name)} from this list" ${pending || offline || exited || running() ? 'disabled' : ''}>${icon('x')}</button>`;
+      return `<div class="acct ${isCur ? 'current' : ''} ${a.noSave ? 'nosave' : ''}">${main}${remove}</div>`;
+    };
+    const tools = `<div class="acct-tools"><p><strong>Deleted or added users on the PS5?</strong><small>Refresh from PS5 reads its user list again: when asked, hold the PS5 power button about 1 second, then let go; the PS5 restarts after. Or press ✕ to take a deleted user off this list.</small></p>${button('↻ Refresh from PS5','refresh_users','small-btn',off || !state.paired || needKey())}</div>`;
+    const list = accs.length ? `<div class="acct-list">${accs.map(card).join('')}</div><p class="muted small">${accs.length} ${accs.length === 1 ? 'account' : 'accounts'} on ${esc(ps5)} (from your last download or refresh).</p>` : emptyState('user','No accounts yet',`Download or refresh from ${ps5} to see its users.`);
+    const fresh = `<div class="instruction acct-new acct-hero"><i class="acct-ring" aria-hidden="true"></i><strong>${icon('download')}New user, or not in the list?</strong><span>On the PS5: sign in as the new user, open GTA VI and save once, then go back to the PS5 home screen. Press Download from PS5 and choose their account.</span><div class="actions">${button('Download from PS5','download','primary',off || needKey())}</div></div>`;
+    return `<header class="card-head"><div class="eyebrow">${esc(t('step'))} 02 / 04 · User account</div><h1 id="screen-title" tabindex="-1">Switch account</h1><p>Pick whose GTA VI save to edit on ${esc(ps5)}.</p></header><div class="card-body"><div class="actions toolbar">${button('← Back','closeView','ghost back-btn')}</div>${prepared}${fresh}${list}${tools}</div>`;   // 2026-12-05, the owner: the new-user download box comes first
+  }
+  function preparedNote() {
+    return editAgain && state.readyToUpload ? `<div class="banner info prepared-note" role="status"><span><strong>Changes for ${esc(state.user?.name || 'this account')} are prepared.</strong>Change amounts and press Prepare changes again, or upload what is prepared.</span>${button('Go to upload →','toUpload','small-btn',blocked())}</div>` : '';
+  }
+  function uploadWho() {
+    const u = state.user;
+    const sw = (state.slots || []).find(s=>s.modified && s.swappedFrom);
+    const swapLine = sw ? `<p class="muted small swap-upload">${icon('refresh')}<span>This upload replaces ${esc(u?.name || 'this user')}’s “${esc(sw.subtitle || slotLabel(sw.file))}” with <b>${esc(sw.swappedFrom.user || 'another user')}</b>’s “${esc(sw.swappedFrom.subtitle || slotLabel(sw.swappedFrom.file))}”. Restore puts the old save back. In the game’s Load menu it shows as “${esc(sw.swappedFrom.subtitle || sw.subtitle || slotLabel(sw.file))}”.</span></p>` : '';
+    return u ? `<div class="who-line">${icon('user')}<span>Uploading <strong>${esc(u.name)}</strong>’s save to ${esc(state.console?.name || 'the PS5')}</span>${button('Switch account','openView','small-btn ghost',blocked(),'data-view="accounts"')}</div>${swapLine}` : '';
+  }
+  // The step shown as current: Switch account belongs to Download, Back to edit to Edit save.
+  function shownStep() {
+    const s = stepOf(state);
+    if (running() || activeError()) return s;
+    if (view === 'accounts') return 1;
+    if (editAgain && state.readyToUpload) return 2;
+    return s;
+  }
+  // Steps you can jump to: Download (switch account / download again), Edit save, Upload.
+  const GO_TITLE = ['', 'Switch account or download again', 'Back to editing', 'Go to upload'];
+  function canGo(i, step) {
+    if (i === step || !state || exited || offline || pending || running()) return false;
+    if (i === 1) return !!(state.console && state.paired);
+    if (i === 2) return !!state.hasSession;
+    if (i === 3) return !!state.readyToUpload;
+    return false;
+  }
+  function goStep(i) {
+    if (!canGo(i, shownStep())) return;
+    openDd = ''; pickConsole = false;
+    if (i === 1) view = 'accounts';
+    else { view = ''; editAgain = i === 2 && !!state.readyToUpload; }
+    render();
+    document.getElementById('screen-title')?.focus({preventScroll:true});
+  }
+  function progressHead(step) {
+    const names = t('steps'), ok = state?.network?.ok === true;
+    return `<section class="stepper"><div class="stepper-top" aria-hidden="true"><div><div class="stepper-eyebrow">${esc(t('step'))} ${step+1} / 4</div><div class="stepper-name">${esc(names[step])}</div></div><span class="chip ${ok ? 'ok' : ''}"><span class="dot"></span>${ok ? 'Online' : 'Offline'}</span></div><div class="segments" aria-hidden="true">${names.map((n,i)=>`<span class="seg ${i < step ? 'done' : i === step ? 'active' : ''}"></span>`).join('')}</div>${coach()}</section>`;
+  }
+  function subnetWarning(step) {
+    return subnetMismatch() && [0,1,3].includes(step) ? `<div class="banner subnet-warning" id="subnet-warning" role="alert"><span aria-hidden="true">⚠</span><p>${esc(t('subnetWarning'))}</p></div>` : '';
+  }
+  function connectView() {
+    return heading(t('connectTitle'),t('connectDesc'),0)+`<div class="card-body"><div class="empty-visual radar">${ps5Art('idle')}</div><p class="muted small">${esc(searched && !consoles.length ? t('noConsoles') : t('searchHint'))}</p>${consoles.map((c,i)=>`<button type="button" class="btn device-option" data-action="console" data-index="${i}" ${pending || offline || running() ? 'disabled' : ''}><span>${esc(c.name)}<small class="mono">${esc(c.host)}</small></span><span>${esc(t('selectConsole'))} →</span></button>`).join('')}<div class="actions">${button(searched ? t('searchAgain') : t('search'),'discover','primary',pending || offline || running())}</div><details class="manual" id="manual"><summary>${esc(t('manual'))}</summary><form id="ip-form"><label class="screen-reader" for="ip">${esc(t('ip'))}</label><input class="text-input mono" id="ip" name="ip" placeholder="192.168.1.20" inputmode="decimal" autocomplete="off" required ${pending || offline || running() ? 'disabled' : ''}><button class="btn" type="submit" ${pending || offline || running() ? 'disabled' : ''}>${esc(t('selectConsole'))}</button></form><p id="ip-error" class="inline-error" role="alert"></p></details></div>`;
+  }
+  // Pair and Download wait for the GarlicSaves key: the button is off and the reason stands beside it (the key card is above).
+  function pairView() {
+    const noKey = needKey();
+    return heading(t('pairTitle'),t('pairDesc'),0)+`<div class="card-body"><div class="empty-visual">${ps5Art('idle')}</div><div class="instruction"><strong>${esc(t('consoleSteps'))}</strong><span class="route">${crumbs(t('pairPath'))}</span></div><div class="note">${esc(t('pairNormal'))}</div><div class="actions">${button(t('pair'),'pair','primary',blocked() || noKey,noKey ? 'aria-describedby="key-first"' : '')}${noKey ? keyFirst() : ''}</div></div>`;
+  }
+  function downloadView() {
+    const noKey = needKey();
+    return heading(t('downloadTitle'),t('downloadDesc'),1)+`<div class="card-body"><div class="empty-visual">${ps5Art('idle')}</div><div class="instruction">${esc(t('downloadInfo'))}<span class="route">${esc(t('restartInfo'))}</span></div><div class="actions"><span class="muted small">${esc(state.job?.stage === 'paired' ? copy().stages.paired : '')}</span>${button(t('download'),'download','primary',blocked() || noKey,noKey ? 'aria-describedby="key-first"' : '')}${noKey ? keyFirst() : ''}</div></div>`;
+  }
+  const KIND_ICON = {bank:'bank',savings:'bank',cash:'money',ammo:'ammo',ammotypes:'ammo',skill:'star',wardrobe:'shirt',gun:'weapon',car:'car',fog:'map',tracker:'car',profile:'star',other:'save',health:'heart',armour:'shield',focus:'bolt',relationship:'heart',record:'check',gangops:'check',clean:'sparkle',collect:'star',carfix:'car',phonecars:'car',gunkits:'weapon',presets:'shirt',outfitwear:'shirt',garments:'shirt'};
+  // 2026-12-05, the owner: each closed group bar carries a moving banner that shows what the group is (like Discord's
+  // animated banners). Decoration only (aria-hidden, CSS transforms, stops with reduced motion).
+  // the two dyln paintings (Character bar) are the only pictures besides picBox and the brand mark; ptImg draws nothing else
+  const PT_FILES = new Set(['dyln-lucia.webp','dyln-jason.webp']);
+  const ptImg = f => PT_FILES.has(f) ? `<svg class="fa-pimg" viewBox="0 0 64 64"><image href="${f}" width="64" height="64" preserveAspectRatio="xMidYMid slice"/></svg>` : '';
+  function foldArt(g) {
+    const R = (i, a, b) => (a + ((i * 7919 + g.length * 104729) % 997) / 997 * (b - a)).toFixed(2);   // steady "random"
+    const many = (n, f) => Array.from({length:n}, (_, i) => f(i)).join('');
+    const svgIco = n => `<svg viewBox="0 0 24 24">${ICONS[n] || ''}</svg>`;
+    let inner = '';
+    if (g === 'money') inner = many(9, i=>`<i class="fa-coin" style="--x:${R(i,4,96)}%;--d:${R(i+3,3.2,5.6)}s;--w:-${R(i+9,0,5)}s;--s:${R(i+5,.7,1.15)}"><b>$</b></i>`)
+      + many(3, i=>`<i class="fa-bill" style="--y:${18 + i * 26}%;--d:${R(i+1,6,9)}s;--w:-${R(i+4,0,8)}s"></i>`) + '<i class="fa-shine"></i>';
+    else if (g === 'skills') inner = [['bolt','Stamina',.92],['sparkle','Focus',.78],['shield','Armor',1],['heart','Health',.86]].map(([n,l,v],i)=>`<span class="fa-stat" style="--v:${v};--w:-${(i * .6).toFixed(1)}s"><span class="fa-sico">${svgIco(n)}</span><span class="fa-slab">${l}</span><span class="fa-smeter"><b></b></span></span>`).join('')
+      + many(8, i=>`<i class="fa-star" style="--x:${R(i,3,97)}%;--d:${R(i+2,2.4,4.4)}s;--w:-${R(i+7,0,4)}s;--s:${R(i+1,.6,1.1)}">★</i>`);
+    // Lucia and Jason, painted by dyln (@houseofdyln), used with permission (credit in About & credits), at a neon sunset
+    else if (g === 'character') inner = '<i class="fa-sun"></i><i class="fa-sea"></i>'
+      + many(2, k=>`<span class="fa-palms" style="--w:-${k * 9}s">${many(4, i=>`<svg class="fa-palm" style="--x:${i * 25 + R(i+k,0,10)}%" viewBox="0 0 40 60"><path d="M21 60c-1-16 0-30 3-42"/><path d="M24 18c-8-6-16-5-22 1 7-3 14-2 21 2M24 18c7-7 15-7 20-2-6-2-13-1-19 3M24 18c-2-8-8-13-15-14 6 3 10 8 13 14M24 18c4-7 10-10 16-9-6 2-10 5-14 10"/></svg>`)}</span>`)
+      + `<span class="fa-pt fa-lucia">${ptImg('dyln-lucia.webp')}</span><span class="fa-pt fa-jason">${ptImg('dyln-jason.webp')}</span>`   // paintings by dyln (@houseofdyln), with permission
+      + '<svg class="fa-ecg" viewBox="0 0 600 40" preserveAspectRatio="none"><path d="M0 26H200l8-10 9 18 9-24 8 16H600"/></svg>';
+    // cartoon ammo: a crate pops chunky bullets up, "+30" style counts float, a clip meter fills up
+    else if (g === 'ammo') inner = '<span class="fa-crate"><i class="fa-lid"></i><b>AMMO</b></span>'
+      + many(9, i=>`<i class="fa-cb" style="--x:${R(i,22,80)}%;--d:${R(i+2,1.6,2.6)}s;--w:-${R(i+5,0,2.6)}s;--r:${R(i+3,-30,30)}deg"></i>`)
+      + ['+30','+60','+90','MAX'].map((t,i)=>`<i class="fa-plus" style="--x:${30 + i * 14}%;--w:-${(i * .7).toFixed(1)}s">${t}</i>`).join('')
+      + `<span class="fa-clip">${many(10, i=>`<i style="--i:${i}"></i>`)}</span>`;
+    // a neon clothes rail: hoodie, flower shirt, tank top, jacket, then cap, shades, sneakers; the rail slides, each piece swings
+    else if (g === 'wardrobe') { const W = {
+        hoodie:'<path d="M14 6c2-3 10-3 12 0l8 5-3 8-4-2v19H13V17l-4 2-3-8z"/><path class="fa-dk" d="M16 6c1 4 7 4 8 0"/>',
+        flower:'<path d="M15 5l5 3 5-3 9 6-3 7-4-2v20H13V16l-4 2-3-7z"/><circle class="fa-dot" cx="16" cy="18" r="2"/><circle class="fa-dot" cx="24" cy="24" r="2"/><circle class="fa-dot" cx="18" cy="30" r="2"/><circle class="fa-dot" cx="25" cy="14" r="1.6"/>',
+        tank:'<path d="M14 5h3c0 5 6 5 6 0h3c0 6 3 8 3 12v19H11V17c0-4 3-6 3-12z"/>',
+        jacket:'<path d="M14 5l6 4 6-4 9 6-3 8-3-1v18H11V18l-3 1-3-8z"/><path class="fa-dk" d="M20 9v27M14 5l6 10 6-10"/>',
+        cap:'<path d="M8 26c0-9 5-14 12-14s12 5 12 14z"/><path d="M30 26c4 0 7 1 8 3H20"/>',
+        shades:'<path d="M5 20h30M7 20c0 6 2 8 6 8s6-3 6-8M21 20c0 5 2 8 6 8s6-2 6-8"/>',
+        shoe:'<path d="M6 28c0-5 1-9 4-11 3 3 7 4 11 4l9 3c4 1 5 3 5 6H6z"/><path class="fa-dk" d="M6 30h29"/>' };
+      const piece = (n,i) => `<span class="fa-hang${['cap','shades','shoe'].includes(n) ? ' fa-acc' : ''}" style="--w:-${(i * .41).toFixed(2)}s"><svg viewBox="0 0 40 40"><path class="fa-hook" d="M20 0v3a2 2 0 1 1-2 2M10 9l10-5 10 5"/>${W[n]}</svg></span>`;
+      const set = ['hoodie','cap','flower','shades','tank','shoe','jacket','flower'];
+      inner = '<i class="fa-rail"></i><span class="fa-rack">' + [0,1].map(()=>set.map(piece).join('')).join('') + '</span><i class="fa-glint"></i>'; }
+    // a neon sunshine-state style peninsula (our own drawing), a route being driven, mission blips and a radar sweep
+    else if (g === 'map') inner = '<i class="fa-grid"></i><svg class="fa-land" viewBox="0 0 600 44" preserveAspectRatio="xMaxYMid meet"><path class="fa-coast" d="M330 4h170c10 0 14 4 12 9-3 6-10 8-12 14 3 6 10 10 8 14l-12 3c-8-3-12-10-20-12-6-1-10 3-16 1-8-3-10-10-18-11-10-1-16 5-26 4-10-1-14-8-24-9-10-1-18 4-26 0-6-3-6-8-2-11 6-4 0-10 4-14z"/><path class="fa-keys" d="M500 41c6 1 12-1 18-3 6-2 12-1 18-3"/><path class="fa-drive" d="M352 12C380 20 400 8 430 16S470 30 496 22"/><circle class="fa-pin" cx="496" cy="22" r="3"/><circle class="fa-pin p2" cx="398" cy="14" r="2.4"/><circle class="fa-pin p3" cx="452" cy="26" r="2.4"/></svg><i class="fa-radar"><b></b></i>'
+      + many(4, i=>`<i class="fa-blip" style="--x:${R(i,6,40)}%;--y:${R(i+4,15,80)}%;--w:-${R(i+2,0,2.5)}s"></i>`);
+    else inner = many(7, i=>`<i class="fa-orb" style="--x:${R(i,4,96)}%;--d:${R(i+2,4,7)}s;--w:-${R(i+5,0,6)}s"></i>`);
+    return `<span class="fold-art fa-${g}" aria-hidden="true">${inner}</span>`;
+  }
+  const GROUPS = [['money','Money','money'],['skills','Skills','star'],['character','Character','heart'],['ammo','Ammo','ammo'],['wardrobe','Wardrobe','shirt'],['map','Map','map'],['more','More','save']];
+  const groupOf = item => ({bank:'money',savings:'money',cash:'money',skill:'skills',ammo:'ammo',ammotypes:'ammo',wardrobe:'wardrobe',fog:'map',health:'character',armour:'character',focus:'character',relationship:'character',collect:'map'})[item.kind] || 'more';
+  // cars and weapons are ticked in their own cards; the death & arrest record and scars & grime are switched in Packages
+  // 0.4.0: the phone list, weapon kits, saved outfits, the outfit worn and the new clothes are picked on their catalog tabs
+  const HIDDEN_KINDS = new Set(['car','gun','outfit','trophyset','record','gangops','tracker','profile','clean','carfix','phonefix','garagemove','phonecars','gunkits','presets','outfitwear','garments']);
+  const GUN_CLASSES = ['Pistols','Revolvers','SMGs','Shotguns','Assault rifles','Tactical rifles','Sniper rifles','Heavy','Launchers','Throwables','Melee','Tools','Other'];
+  const WHO = ['Lucia','Jason'];
+  // Jason & Lucia's relationship levels (relationshipLevel 0-3) and the lowest value the game writes with each one.
+  const REL_LEVELS = ['Running on Empty','Partners in Crime','Crazy in Love','Hot Together'];
+  const relLevel = v => v >= 90 ? 3 : v >= 66 ? 2 : v >= 25 ? 1 : 0;
+  // Packages: a tier turns a set of features on; any feature can then be turned on or off by itself. A feature only
+  // raises values (never lowers one) and turning it off puts its rows back to what the save has.
+  // Money (2026-12-04, the owner: "money exactly as it mentions"): a tier's money is the TOTAL of BuckMe Checking + Savings
+  // after the edit ($25M, $100M, $500M, $1B). It is only raised (never lowered) and wallet cash is not touched.
+  const FEATURES = [
+    {id:'money',name:'Money',icon:'money',kinds:['bank','savings']},
+    {id:'weapons',name:'All weapons & attachments',icon:'weapon',kinds:['gun']},
+    {id:'ammo',name:'Max ammo (all types)',icon:'ammo',kinds:['ammo','ammotypes']},
+    {id:'wardrobe',name:'All clothing',icon:'shirt',kinds:['wardrobe']},
+    {id:'cars',name:'Cars (hyper & luxury)',icon:'car',kinds:['car']},
+    {id:'skills',name:'Max skills',icon:'star',kinds:['skill']},
+    {id:'health',name:'240 health & full body armor',icon:'shield',kinds:['health','armour']},
+    {id:'focus',name:'Focus meter full',icon:'bolt',kinds:['focus']},
+    {id:'map',name:'Full map revealed',icon:'map',kinds:['fog']},
+    {id:'relationship',name:'Hot Together relationship',icon:'heart',kinds:['relationship']},
+    {id:'record',name:'Clean record (no deaths or arrests)',icon:'check',kinds:['record']},
+    {id:'clean',name:'Scars & grime removed',icon:'sparkle',kinds:['clean']},
+    {id:'collect',name:'All collectibles',icon:'star',kinds:['collect']},
+    {id:'trophies',name:'All trophies & challenges (platinum)',icon:'star',kinds:['trophyset']},
+    // Test-mode trial (engine tested.json 'gangops'): the row only exists in a released or Test-mode policy, so the feature shows only then
+    {id:'gangops',name:'Gang operations 39/39',icon:'check',kinds:['gangops'],trial:true},
+    // 2026-12-05 trial (engine neon_tracker): what Randy's "¡Dale Mamba!" unlocks; not in Tier 4 (Randy may not offer it after)
+    {id:'tracker',name:'Advanced trackers removable',icon:'car',kinds:['tracker'],trial:true},
+    // 2026-12-05 trial (engine neon_profile): Lucia's and Jason's Criminal Profile; which number shows Professional is being tested
+    {id:'profile',name:'Criminal profile: Professional',icon:'star',kinds:['profile'],trial:true},
+  ];
+  const TIER1 = ['money','weapons','ammo','wardrobe','cars'], TIER2 = [...TIER1,'skills','health','focus'];
+  const TIERS = [
+    {id:'t1',name:'Tier 1',sub:'Starter',money:25000000,desc:'$25M money, all weapons, ammo, clothing & cars',features:TIER1},
+    {id:'t2',name:'Tier 2',sub:'Pro',money:100000000,desc:'$100M money + Tier 1 + max stats: skills, 240 health, armor & Focus',features:TIER2},
+    {id:'t3',name:'Tier 3',sub:'Elite',money:500000000,desc:'$500M money + Tier 2 + map, all collectibles, all trophies & challenges, Hot Together, clean record & no scars',features:[...TIER2,'map','collect','trophies','relationship','record','clean']},
+    {id:'t4',name:'Tier 4',sub:'Ultimate',money:1000000000,desc:'$1B money + everything',features:FEATURES.filter(f=>f.id !== 'tracker' && f.id !== 'profile').map(f=>f.id)},
+  ];
+  const shortMoney = n => n >= 1e9 ? `$${n / 1e9}B` : `$${n / 1e6}M`;
+  function featureItems(f) { return (currentSlot()?.items || []).filter(i=>f.kinds.includes(i.kind)); }
+  const moneyTotal = rows => rows.reduce((a,i)=>a + (Number(i.value) || 0), 0);
+  // the amount the money feature brings checking + savings to: the tier's money, or the most these rows can hold
+  const moneyTarget = rows => Math.min(pack.money || TIERS[0].money, rows.reduce((a,i)=>a + Math.max(Number(i.value) || 0, rowMaxValue(i) ?? 0), 0));
+  // the new value of each account so checking + savings add up to exactly `total`: the lowest accounts are filled first
+  // (keeps the two near each other, so fewer money boxes), no account is lowered or goes over its limit
+  function moneyFill(rows, total) {
+    const v = rows.map(i=>Number(i.value) || 0), cap = rows.map((i,k)=>Math.max(v[k], rowMaxValue(i) ?? v[k]));
+    if (v.reduce((a,b)=>a + b, 0) >= total) return v;
+    const at = L => rows.reduce((a,_,k)=>a + Math.max(v[k], Math.min(L, cap[k])), 0);
+    let lo = 0, hi = Math.max(...cap);                       // the lowest level L with at(L) >= total
+    while (lo < hi) { const mid = Math.floor((lo + hi) / 2); if (at(mid) >= total) hi = mid; else lo = mid + 1; }
+    const out = v.map((x,k)=>Math.max(x, Math.min(lo - 1, cap[k])));
+    let rest = total - out.reduce((a,b)=>a + b, 0);
+    for (let k = 0; k < out.length && rest > 0; k++) if (out[k] < cap[k] && out[k] === lo - 1) { out[k]++; rest--; }
+    return out;
+  }
+  function featureOpen(f) {   // can this feature still raise anything in this save?
+    if (f.id === 'cars') return ((Number(currentSlot()?.garageFree) || 0) > 0 && featureItems(f).some(c=>!c.value)) || !!carFix();
+    if (f.id === 'money') { const r = featureItems(f); return r.length > 0 && moneyTotal(r) < moneyTarget(r); }
+    return featureItems(f).some(i=>i.value < (rowMaxValue(i) ?? i.value));
+  }
+  function setFeature(id, on) {
+    const f = FEATURES.find(x=>x.id === id), slot = currentSlot();
+    if (!f || !slot) return;
+    if (on) pack.on.add(id); else pack.on.delete(id);
+    if (id === 'cars') {
+      const fix = carFix();                      // cars an older version added get their garage info repaired too
+      if (fix) draft[itemKey(fix)] = on ? '1' : money(fix.value);
+      for (const c of carItems()) draft[itemKey(c)] = money(c.value);
+      let left = Number(slot.garageFree) || 0;
+      const phoneBy = phoneByGarage();          // one of each model: a car picked on the phone list is not copied again
+      if (on) for (const c of carItems()) if (!c.value && left > 0 && !phoneBy.has(c.idx)) { draft[itemKey(c)] = '1'; left--; }
+      return;
+    }
+    const rows = featureItems(f);
+    if (id === 'money') {                     // checking + savings together become exactly the tier's money
+      const nv = on ? moneyFill(rows, moneyTarget(rows)) : rows.map(i=>i.value);
+      rows.forEach((i,k)=>{ draft[itemKey(i)] = money(nv[k]); });
+      return;
+    }
+    for (const i of rows) {
+      const v = on ? rowMaxValue(i) ?? i.value : i.value;
+      draft[itemKey(i)] = money(Math.max(i.value, v));
+    }
+  }
+  // One click, everything: Tier 4 Ultimate, every whole outfit for both characters and every trophy/challenge record set.
+  // It only fills in the page (nothing is written yet): Review shows it all and Prepare changes applies it.
+  function maxEverything() {
+    pickTier('t4');
+    for (const i of outfitItems()) if (!i.value) draft[itemKey(i)] = '1';
+    for (const r of recordItems()) if (r.value < r.max) draft[itemKey(r)] = money(r.max);
+    render();
+    toast('Everything is filled in: review it, then press ' + t('generate'));
+  }
+  function pickTier(id) {
+    const tier = TIERS.find(x=>x.id === id);
+    if (!tier) return;
+    pack.tier = id; pack.money = tier.money;
+    for (const f of FEATURES) setFeature(f.id, tier.features.includes(f.id) && featureItems(f).length > 0 && featureOpen(f));   // a feature already full in this save is not ticked
+  }
+  // ---- Preloads (2026-12-04, the owner): a user's own package, saved on this PC and loaded again in one click ----------
+  // A preload keeps: the money (BuckMe Checking + Savings total and each wallet's cash, exactly as typed), the Packages
+  // features, the garage cars (by model), the phone-list cars and the weapons picked (with their finishes). Loading one
+  // starts from the save as it is, like Undo all, then puts all of that back; what a save cannot take is skipped.
+  const PRELOADS_KEY = 'axo.preloads', TIERS_KEY = 'axo.hideTiers';
+  let preloads = [], hideTiers = false, preloadUi = {naming:false, del:''};
+  try { preloads = JSON.parse(localStorage.getItem(PRELOADS_KEY) || '[]'); if (!Array.isArray(preloads)) preloads = []; } catch { preloads = []; }
+  try { hideTiers = localStorage.getItem(TIERS_KEY) === '1'; } catch { hideTiers = false; }
+  const keepPreloads = () => { try { localStorage.setItem(PRELOADS_KEY, JSON.stringify(preloads)); } catch { /* this page only */ } };
+  const moneyRows = () => (currentSlot()?.items || []).filter(i=>i.kind === 'bank' || i.kind === 'savings');
+  const cashRow = n => (currentSlot()?.items || []).find(i=>i.kind === 'cash' && i.inv === n);
+  // checking + savings set to exactly `total` (also lower): split evenly, each within its limit
+  function moneyExact(rows, total) {
+    const caps = rows.map(i=>rowMaxValue(i) ?? 999999999), out = rows.map(()=>0);
+    let left = Math.max(0, Math.min(total, caps.reduce((a,b)=>a + b, 0)));
+    for (let k = 0; k < rows.length; k++) { const share = Math.min(caps[k], Math.ceil(left / (rows.length - k))); out[k] = share; left -= share; }
+    return out;
+  }
+  function preloadNow() {
+    const amt = i => parseAmount(draft[itemKey(i)]) ?? i.value, mr = moneyRows();
+    const guns = [0, 1].flatMap(n=>[...basket.guns[n]].map(([id,k])=>[n, id, {add:!!k.add, finish:k.finish || '', parts:{...k.parts}, wear:!!k.wear, ...(k.finishes?.length ? {finishes:[...k.finishes]} : {})}]));
+    return {money:mr.length ? mr.reduce((a,i)=>a + amt(i), 0) : null, cash:[0, 1].map(n=>cashRow(n) ? amt(cashRow(n)) : null),
+      features:[...pack.on].filter(id=>id !== 'money'), garage:carItems().filter(c=>!c.value && draft[itemKey(c)] === '1').map(c=>c.model || c.name),
+      veh:[...basket.veh], guns};
+  }
+  const preloadSum = p => [p.money != null ? `$${shortNum(p.money)} money` : '', p.features?.length ? `${p.features.length} features` : '', (p.garage?.length || 0) + (p.veh?.length || 0) ? `${(p.garage?.length || 0) + (p.veh?.length || 0)} cars` : '', p.guns?.length ? `${p.guns.length} weapons` : ''].filter(Boolean).join(' · ') || 'Nothing picked';
+  const shortNum = n => n >= 1e9 ? `${+(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${+(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)}K` : String(n);
+  function savePreload(name) {
+    const p = {id:Date.now().toString(36), name:String(name || '').trim().slice(0, 32) || `Preload ${preloads.length + 1}`, ...preloadNow()};
+    preloads.push(p); keepPreloads(); pack.tier = 'pre:' + p.id; return p;
+  }
+  async function usePreload(id) {
+    const p = preloads.find(x=>x.id === id), slot = currentSlot();
+    if (!p || !slot || blocked()) return;
+    pack = {tier:'pre:' + p.id, money:0, on:new Set()};
+    for (const i of slot.items) draft[itemKey(i)] = money(i.value);
+    resetBasket();
+    for (const f of FEATURES) if (f.id !== 'money') setFeature(f.id, (p.features || []).includes(f.id) && featureItems(f).length > 0 && featureOpen(f));
+    const mr = moneyRows();
+    if (p.money != null && mr.length) moneyExact(mr, p.money).forEach((v,k)=>{ draft[itemKey(mr[k])] = money(v); });
+    for (const n of [0, 1]) { const c = cashRow(n), v = p.cash?.[n]; if (c && v != null) draft[itemKey(c)] = money(Math.min(v, rowMaxValue(c) ?? v)); }
+    let left = (Number(slot.garageFree) || 0) - carItems().filter(c=>!c.value && draft[itemKey(c)] === '1').length;
+    for (const m of p.garage || []) { const c = carItems().find(x=>!x.value && (x.model || x.name) === m && draft[itemKey(x)] !== '1'); if (c && left > 0) { draft[itemKey(c)] = '1'; left--; } }
+    render();
+    const need = [];
+    if ((p.veh || []).length && phoneOpen()) need.push(loadCatalog('vehicles'));
+    for (const n of new Set((p.guns || []).map(g=>g[0]))) need.push(loadCatalog('weapons', n));
+    await Promise.all(need);
+    let skipped = 0;
+    for (const id of p.veh || []) { const c = (vehCat()?.items || []).find(x=>x.id === id); if (c && !c.owned && !c.locked && phoneNow().left > 0) basket.veh.add(id); else skipped++; }
+    for (const [n, id, k] of p.guns || []) { const g = gunOf(n, id); if (!g) { skipped++; continue; } const q = gunPick(n, id); Object.assign(q, {add:!g.owned, finish:'', parts:{}, wear:false}, k || {}, {add:!g.owned}); if (!g.owned && !canKit(n, g) && !gunRowOf(g)) { basket.guns[n].delete(id); skipped++; } else gunSettle(n, g); }
+    syncPicks(); render();
+    toast(`Preload “${p.name}” filled in${skipped ? ` (${skipped} not possible in this save)` : ''}: review, then prepare`);
+  }
+  function preloadsBlock() {
+    const cards = preloads.map(p=>{ const on = pack.tier === 'pre:' + p.id, del = preloadUi.del === p.id;
+      return `<div class="preload-card${on ? ' active' : ''}"><button type="button" class="preload-use" data-action="preloadUse" data-id="${esc(p.id)}" aria-pressed="${on}" ${blocked() ? 'disabled' : ''}><span class="tier-badge">${esc(p.money != null ? '$' + shortNum(p.money) : '★')}</span><span class="tier-name">${esc(p.name)}</span><span class="tier-desc">${esc(preloadSum(p))}</span></button><button type="button" class="preload-del${del ? ' sure' : ''}" data-action="preloadDel" data-id="${esc(p.id)}" title="Delete this preload">${del ? 'Delete?' : '✕'}</button></div>`; }).join('');
+    const now = preloadNow(), any = now.features.length || now.garage.length || now.veh.length || now.guns.length || moneyRows().some(i=>(parseAmount(draft[itemKey(i)]) ?? i.value) !== i.value) || [0, 1].some(n=>cashRow(n) && (parseAmount(draft[itemKey(cashRow(n))]) ?? cashRow(n).value) !== cashRow(n).value);
+    const form = preloadUi.naming ? `<div class="preload-form"><input class="text-input" id="preload-name" maxlength="32" placeholder="Name it, e.g. My 10M starter" autocomplete="off" spellcheck="false">${button('Save preload','preloadSave','primary small-btn')}${button('Cancel','preloadCancel','ghost small-btn')}<span class="muted small">Saves: ${esc(preloadSum(now))}</span></div>` : '';
+    return `<div class="preloads"><div class="preload-head">${icon('star')}<b>My preloads</b><small>Your own packages: type the money, pick features, cars and weapons, then save them here. Saved on this PC.</small><span class="preload-btns">${button('＋ Save my picks as a preload','preloadNew','row-btn',blocked() || !any || preloadUi.naming)}${button(hideTiers ? 'Show tiers' : 'Hide tiers','tiersToggle','ghost small-btn')}</span></div>${form}${cards ? `<div class="tier-cards preload-cards">${cards}</div>` : `<p class="muted small preload-empty">No preloads yet. Pick what you want below (money, features, cars, weapons), then press “Save my picks as a preload”.</p>`}</div>`;
+  }
+  function featureNote(f) {
+    const rows = featureItems(f), per = rows.filter(i=>i.src).map(i=>`${['Lucia','Jason'][i.inv] || 'Character ' + (i.inv + 1)} ${money(i.value)}/${money(i.max)}`).join(' · ');
+    if (f.id === 'money') { const want = moneyTarget(rows); return `Checking + savings $${money(moneyTotal(rows))} now → $${money(want)}${want < (pack.money || TIERS[0].money) ? ' (the most this save holds)' : ''}`; }
+    if (f.id === 'cars' && carFix() && !((Number(currentSlot()?.garageFree) || 0) > 0 && rows.some(c=>!c.value))) return `Repairs ${money(carFix().cars || 0)} added ${carFix().cars === 1 ? 'car' : 'cars'} Scooter Bros can’t deliver`;
+    if (f.id === 'cars') { const free = Number(currentSlot()?.garageFree) || 0, left = rows.filter(c=>!c.value).length; return free ? `Fills ${Math.min(free, left)} of ${free} free garage ${free === 1 ? 'spot' : 'spots'}` : 'No free garage spot in this save'; }
+    if (f.id === 'skills') return 'Every stat bar to 100';
+    if (f.id === 'ammo') return per ? `Types held: ${per} · every type to its full load` : 'Every type to its full load';
+    if (f.id === 'map') { const r = rows[0]; return r ? `${money(r.value)} of ${money(r.max)} regions revealed now` : ''; }
+    if (f.id === 'weapons') return [0, 1].map(n=>{ const g = rows.filter(i=>i.inv === n); return g.length ? `${WHO[n]} owns ${g.filter(i=>i.value).length}/${g.length}` : ''; }).filter(Boolean).join(' · ');
+    if (f.id === 'health') { const h = rows.find(i=>i.kind === 'health'), a = rows.filter(i=>i.kind === 'armour');
+      return [h ? `${h.name} ${money(h.value)} → ${money(h.max)}` : '', a.length ? `armor ${a.map(i=>`${WHO[i.inv] || 'Character ' + (i.inv + 1)} ${money(i.value)}`).join(', ')} → 150` : ''].filter(Boolean).join(' · '); }
+    if (f.id === 'focus') return `Meter now ${rows.map(i=>`${WHO[i.inv] || 'Character ' + (i.inv + 1)} ${money(i.value)}`).join(', ')} → 100`;
+    if (f.id === 'relationship') { const r = rows[0]; return `${REL_LEVELS[r.level] || 'Level ' + r.level} (${money(r.value)}) → ${REL_LEVELS[Math.max(r.level, relLevel(r.max))]} (${money(r.max)})${r.max < 90 ? ', the most the story allows yet' : ''}`; }
+    if (f.id === 'profile') return rows.map(r=>`${WHO[r.inv] || 'Character ' + (r.inv + 1)} ${r.value ? 'already set' : Number(r.profile).toFixed(1) + ' → 100'}`).join(' · ') + ' (Jason & Lucia menu)';
+    if (f.id === 'tracker') { const r = rows[0]; return r && r.value ? (r.state === 'done' ? 'Already unlocked by Randy’s “¡Dale Mamba!”' : 'Already unlocked') : 'Mod shops and Pay ’n’ Spray take cars with a red tracker, before Randy’s “¡Dale Mamba!”. Randy may not offer that mission after.'; }
+    if (f.id === 'gangops') { const r = rows[0]; return `${money(r.value)} of ${money(r.max)} cleared now → ${money(r.max)}/${money(r.max)} in the stats menu (counter only)`; }
+    if (f.id === 'record') { const r = rows[0]; return `${money(r.deaths || 0)} deaths, ${money(r.arrests || 0)} arrests now → all 0`; }
+    if (f.id === 'clean') { const r = rows[0]; return `Both characters: ${money(r.marks || 0)} marks${r.dirt ? `, dirt ${money(r.dirt)}` : ''} now → clean`; }
+    if (f.id === 'trophies') { const done = rows.reduce((a,r)=>a + (r.done ?? r.value),0), all = rows.reduce((a,r)=>a + (r.total || r.max),0); return `${money(done)} of ${money(all)} records now · achievements, cheats, action awards & every challenge to complete`; }
+    if (f.id === 'collect') { const r = rows[0]; return `${money(r.value)} of ${money(r.max)} found now · checklist lines to 100%`; }
+    return per;
+  }
+  function packageCard() {
+    const tiers = TIERS.map(x=>`<button type="button" class="tier-card ${pack.tier === x.id ? 'active' : ''}" data-action="pickTier" data-tier="${x.id}" aria-pressed="${pack.tier === x.id}" ${blocked() ? 'disabled' : ''}><span class="tier-badge">${esc(shortMoney(x.money))}</span><span class="tier-name">${esc(x.name)} <small>${esc(x.sub)}</small></span><span class="tier-desc">${esc(x.desc)}</span></button>`).join('');
+    const card = f=>{ const on = pack.on.has(f.id), open = featureOpen(f), none = !featureItems(f).length;
+      return `<button type="button" class="feature ${on ? 'on' : ''} ${open ? '' : 'full'}${f.trial ? ' trial-feat' : ''}" data-action="toggleFeature" data-feature="${f.id}" aria-pressed="${on}" ${blocked() || (!open && !on) ? 'disabled' : ''}><span class="feature-check" aria-hidden="true">${on ? icon('check') : ''}</span>${icon(f.icon)}<span class="feature-text"><strong>${esc(f.name)}${f.trial ? ' <em class="trial-chip">Trial</em>' : ''}</strong><small>${esc(open ? featureNote(f) : none ? 'This save has no BuckMe Checking or Savings yet, so no money can be added' : 'Already full in this save')}</small></span></button>`; };
+    const shown = FEATURES.filter(f=>featureItems(f).length || f.id === 'money');
+    const trials = shown.filter(f=>f.trial);
+    // 2026-12-05 (owner: "make them look nice and organized ... people can see them"): new trial features in their own group
+    const trialZone = trials.length ? `<div class="trial-zone"><div class="trial-zone-head"><span class="tz-spark" aria-hidden="true">${icon('sparkle')}</span><div><b>New features <em class="trial-chip">Trial</em></b><small>Fresh in this version and not fully tested on a PS5 yet. Each one is optional: turn on only what you want.</small></div><span class="tz-count">${trials.length}</span></div><div class="feature-list trial-list">${trials.map(card).join('')}</div></div>` : '';
+    const feats = shown.filter(f=>!f.trial).map(card).join('');
+    return `<section class="package" id="ed-packages" tabindex="-1"><div class="tier-head">${icon('bolt')}<h2>Packages</h2><small>Pick a tier or one of your preloads, then turn any feature on or off. A tier's money is the total of BuckMe Checking + Savings (never lowered); you can still type any amount in the rows.</small></div>${hideTiers ? '' : `<div class="tier-cards">${tiers}</div>`}${preloadsBlock()}<div class="feature-list">${feats}</div>${trialZone}</section>`;
+  }
+  function exportNote() {
+    // Every download also leaves dated, decrypted copies in Documents (for other save tools such as XenoSaves).
+    const d = state?.exportDir;
+    if (!d || PHONE) return '';
+    const shown = d.includes('GTA VI Saves') ? 'Documents › GTA VI Saves › ' + d.split(/[\\/]/).pop() : d;
+    // 2026-12-05, the owner: say it is for advanced users only, so everyone else can ignore it
+    return `<div class="export-note">${icon('folder')}<span><span class="adv-tag">Advanced users only</span> Decrypted copies of these saves: <b>${esc(shown)}</b><small class="adv-hint">For other save tools. Don’t know what this is? You can ignore it.</small></span>${button('Open folder','open_export','row-btn',blocked())}</div>`;
+  }
+  function slotLabel(file) { const m = String(file || '').match(/SARC0*(\d+)/i); return m ? `Manual save ${m[1]}` : 'Autosave'; }
+  function pctText(p) { return `${Number(p).toFixed(1).replace(/\.0$/, '')}%`; }
+  // Save Swap (2026-12-03): the cars in the picked save, with their pictures, before it goes in (POST /api/swap_cars, read only)
+  const swapCars = new Map();
+  async function loadSwapCars(id) {
+    if (!id || swapCars.has(id) && !swapCars.get(id).error) return;
+    swapCars.set(id, {loading:true}); render();
+    try { const d = MOCK ? window.SaveDemo.swapCars(id) : await request('swap_cars',{id}); swapCars.set(id, {cars:Array.isArray(d?.cars) ? d.cars : null, summary:(d && typeof d.summary === 'object') ? d.summary : null}); }
+    catch (e) { swapCars.set(id, {error:e?.detail || e?.code || String(e)}); }
+    render();
+  }
+  // 2026-12-05, the owner: no car pictures here; what the chosen save holds, as numbers, in clear groups
+  function swapCarsView(id) {
+    const x = swapCars.get(id);
+    if (!x) return '';
+    if (x.loading) return `<div class="swap-sum">${skeleton(1)}</div>`;
+    if (x.error) return `<p class="inline-error small">${esc(x.error)}</p>`;
+    const m = x.summary;
+    if (!m) return `<p class="muted small swap-sum">What this save holds could not be read. The swap itself still works.</p>`;
+    const n = v => v == null ? '—' : money(v);
+    const stat = (label, v, max, cls = '') => v == null ? '' : `<div class="ss-stat${max != null && v >= max ? ' full' : ''}${cls ? ' ' + cls : ''}"><b>${n(v)}</b>${max != null ? `<small>/ ${n(max)}</small>` : ''}<span>${esc(label)}</span></div>`;
+    const vm = (label, o) => o ? stat(label, o.v, o.max) : '';
+    const box = (ic, title, body, cls = '') => body ? `<section class="ss-box ${cls}"><h4>${icon(ic)}<span>${esc(title)}</span></h4><div class="ss-grid">${body}</div></section>` : '';
+    const g = m.garage || {}, mo = m.money || {}, pr = m.progress || {};
+    const ch = (k, c) => !c ? '' : box('user', WHO[k], vm('weapons', c.weapons) + vm('variants in save', c.variants) + vm('clothing items', c.clothes) + vm('saved outfits', c.outfits) + (c.skills ? stat('skills full', c.skills.full, c.skills.of) : ''), k ? 'jason' : 'lucia');
+    return `<div class="swap-sum"><h3 class="ss-title">${icon('save')}<span>What this save holds</span></h3><div class="ss-boxes">`
+      + box('money', 'Money', stat('bank', mo.bank, null, 'cash') + stat('cash', mo.cash, null, 'cash') + stat('savings', mo.savings, null, 'cash'), 'money')
+      + box('car', 'Cars & garages', stat('cars', g.cars) + stat('garages', g.garages) + stat('garage spots used', g.spots != null ? g.spots - (g.free || 0) : null, g.spots), 'garage')
+      + ch(0, (m.chars || [])[0]) + ch(1, (m.chars || [])[1])
+      + box('map', 'Progress', vm('map revealed', pr.map) + vm('collectibles', pr.collectibles) + vm('records & awards', pr.records), 'progress')
+      + `</div></div>`;
+  }
+  const swapCarsAll = new Set();
+  function swapCard(slot) {
+    // Save Swap: the whole game of another save (any PS5 user, from a download on this PC) goes into this user's save, which
+    // keeps its own account ID, title and region. Edits and packages then build on it; Restore puts the old save back.
+    // 2026-12-04, the owner: simpler. One button opens it (no fold to find), the sources are tabs (each PS5 user or folder,
+    // plus All saves), a folder is added with Browse only, and the From → Into line says exactly what is swapped.
+    const sw = aux.swap || {}, items = sw.data?.items || [], who = state.user?.name || 'this user', target = slot.subtitle || slotLabel(slot.file);
+    const name = i => i.user || 'Unknown user', users = [...new Set(items.map(name))];
+    const all = swap.user === '*', user = all ? '*' : users.includes(swap.user) ? swap.user : users[0] || '';
+    const day = s => new Date(s * 1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+    const mine = items.filter(i=>all || name(i) === user).sort((a,b)=>(b.progress ?? -1) - (a.progress ?? -1) || (b.gameSaved || b.saved) - (a.gameSaved || a.saved));
+    const chosen = items.find(i=>i.id === swap.pick), done = slot.swappedFrom;
+    const isDone = done && chosen && done.user === chosen.user && done.subtitle === chosen.subtitle && done.file === chosen.file;
+    const isFolder = u => /^Folder: /.test(u);
+    // 2026-12-05, the owner: only the source in use shows; every other user and folder waits behind "Show all"
+    const shown = swap.showAll ? users : users.filter(u=>u === user);
+    const chips = shown.map(u=>`<button type="button" class="swap-chip ${u === user ? 'on' : ''}" data-action="swapUser" data-user="${esc(u)}" aria-pressed="${u === user}">${icon(isFolder(u) ? 'folder' : 'user')}<span>${esc(u)}</span> <small>${items.filter(i=>name(i) === u).length}</small></button>`).join('')
+      + (users.length > 1 && swap.showAll ? `<button type="button" class="swap-tab-all ${all ? 'on' : ''}" data-action="swapUser" data-user="*" aria-pressed="${all}">${icon('save')}<span>All saves</span> <small>${items.length}</small></button>` : '')
+      + (users.length > 1 ? `<button type="button" class="swap-more" data-action="swapShowAll" aria-expanded="${!!swap.showAll}">${icon(swap.showAll ? 'eyeoff' : 'grid')}<span>${swap.showAll ? 'Hide other users & folders' : `Show all users & folders (${users.length - (all ? 0 : 1)})`}</span></button>` : '');
+    const srcLabel = all ? 'all saves on this PC' : isFolder(user) ? `the folder “${user.replace(/^Folder: /, '')}”` : `PS5 user ${user}`;
+    const fresh = !all && isFolder(user) && user === swap.want;
+    const guide = items.length && user ? `<div class="swap-guide${fresh ? ' fresh' : ''}">${icon(fresh ? 'sparkle' : isFolder(user) ? 'folder' : 'user')}<span>${fresh ? `<b>These are the saves we just opened from ${esc(srcLabel)}.</b> Pick ONE of them below: it is the save that gets copied.` : `<b>Showing ${mine.length} ${mine.length === 1 ? 'save' : 'saves'} from ${esc(srcLabel)}.</b> Pick ONE below to copy it.`}</span></div>` : '';
+    const pick = (i,k) => `<label class="car-pick swap-pick ${swap.pick === i.id ? 'on' : ''}"><input type="radio" name="swap-src" data-swap="${esc(i.id)}" aria-label="${esc('Copy from ' + name(i) + ': ' + (i.subtitle || slotLabel(i.file)))}" ${swap.pick === i.id ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span class="gun-text"><span class="gun-name">${esc(i.subtitle || slotLabel(i.file))}</span><small>${all ? `${esc(name(i))} · ` : ''}${esc(slotLabel(i.file))} · saved in game ${esc(day(i.gameSaved || i.saved))}${k === 0 && mine.length > 1 && i.progress != null ? ' · most complete' : ''}</small></span>${i.region ? `<span class="region-badge" title="${esc(i.title || '')}">${esc(i.region)}</span>` : ''}${i.progress != null ? `<span class="tag ${i.progress >= 99.5 ? 'ok' : ''}">${pctText(i.progress)}</span>` : ''}</label>`;
+    const addFolderBtn = PHONE ? browseButtons() : button('＋ Add a folder…','swapBrowse','row-btn swap-add',blocked());
+    const list = sw.loading ? skeleton(2) : sw.error ? `<p class="inline-error">${esc(sw.error)}</p>` : !sw.data ? ''
+      : `<div class="swap-step"><span class="swap-num">1</span><b>Copy from</b><small>The % is the game’s own completion.</small></div><div class="swap-tabs" role="group" aria-label="Where the save comes from">${chips}${addFolderBtn}</div>${guide}`
+        + (!items.length ? '<p class="muted small">No saves on this PC yet. Download the PS5 user whose save you want to copy, or press “Add a folder…”.</p>' : `<div class="car-grid swap-grid">${mine.map(pick).join('')}</div>${chosen ? swapCarsView(chosen.id) : ''}`)
+        + `<div class="swap-step"><span class="swap-num">2</span><b>Into</b><span>${esc(who)}’s “${esc(target)}” · ${esc(slotLabel(slot.file))}${slot.region ? ` · <span class="region-badge">${esc(slot.region)}</span>` : ''}</span><small>To use another of ${esc(who)}’s saves, choose it at the top.</small></div>`;
+    // 2026-12-04, the owner: the two saves are linked by a moving beam, so it is clear what goes where, and one sentence
+    // says it straight: which save is copied, into which one, and what that replaces.
+    const srcName = chosen ? name(chosen) : '', srcFolder = chosen && isFolder(srcName);
+    const end = (cls, label, ic, title, sub, empty, art = '') => `<div class="swap-end ${cls}${empty ? ' empty' : ''}${art ? ' has-art' : ''}"><span class="swap-end-ico">${art || icon(ic)}</span><span class="swap-end-text"><small>${esc(label)}</small><b>${esc(title)}</b><span>${sub}</span></span></div>`;
+    const fromEnd = chosen ? end('from', srcFolder ? 'From this folder' : 'From this PS5 user', srcFolder ? 'folder' : 'user', chosen.subtitle || slotLabel(chosen.file), `${esc(srcName.replace(/^Folder: /, ''))} · ${esc(slotLabel(chosen.file))}${chosen.progress != null ? ` · <b class="swap-pct">${pctText(chosen.progress)}</b>` : ''}`, false)
+      : end('from', 'From', 'save', 'Pick a save above', 'A user’s save or one from a folder', true);
+    const intoEnd = end('into', 'Into this PS5 user', 'user', target, `<b class="swap-ps5user">${icon('user')}${esc(who)}</b> · ${esc(slotLabel(slot.file))}${slot.region ? ` · ${esc(slot.region)}` : ''}`, false, ps5Art('idle', 'swap-ps5'));   // 2026-12-05, the owner: say PS5 user, show our PS5
+    const beam = `<div class="swap-beam${chosen ? ' live' : ''}" aria-hidden="true"><span class="beam-line"></span><span class="beam-dot"></span><span class="beam-dot d2"></span><span class="beam-dot d3"></span><span class="beam-head">${icon('chevron')}</span><span class="beam-tag">${chosen ? (isDone ? 'Swapped' : 'Will be copied into') : 'Waiting for a save'}</span></div>`;
+    const say = chosen ? (isDone ? `<p class="swap-say done">${icon('check')}<span>Done: <b>${esc(who)}</b>’s “${esc(target)}” now holds the game from <b>“${esc(chosen.subtitle || slotLabel(chosen.file))}”</b>.</span></p>`
+      : `<p class="swap-say">${icon('alert')}<span><b>“${esc(chosen.subtitle || slotLabel(chosen.file))}”</b> from <b>${esc(srcName.replace(/^Folder: /, srcFolder ? 'folder ' : ''))}</b> will replace <b>${esc(who)}</b>’s <b>“${esc(target)}”</b>. Its story, money, cars and everything else are copied over; ${esc(who)}’s PS5 account stays the owner${chosen.title && slot.title && chosen.title !== slot.title ? ` and the region is converted ${esc(chosen.region || chosen.title)} → ${esc(slot.region || slot.title)}` : ''}. Restore on the Upload page puts the old save back.</span></p>`) : '';
+    const linkBox = sw.data && items.length ? `<div class="swap-link${chosen ? ' on' : ''}">${fromEnd}${beam}${intoEnd}</div>${say}` : '';
+    const go = chosen && !isDone && sw.data ? `<div class="actions swap-go">${button('Swap into ' + who + ' →','swap','primary swap-btn',blocked())}</div>` : '';
+    const note = done ? `<div class="swap-done">${icon('check')}<span><b>${esc(who)}</b>’s “${esc(target)}” now holds <b>${esc(done.user || 'another')}</b>’s “${esc(done.subtitle || slotLabel(done.file))}”${done.progress != null ? ` (${pctText(done.progress)})` : ''}. Add packages or edits below and press ${esc(t('generate'))}, or go straight to Upload.</span></div>` : '';
+    const opened = !!(sw.data || sw.loading || sw.error);
+    const hero = `<div class="swap-hero">${icon('refresh')}<div class="swap-hero-text"><h2>Save Swap <span class="tag">Optional</span></h2><p>Put another save’s whole game (story, money, cars) into <b>${esc(who)}</b>’s “${esc(target)}”. ${esc(who)}’s PS5 account stays the owner; Restore on the Upload page puts the old save back. Only copy saves from your own accounts.</p></div><div class="swap-hero-btns">${opened ? `${button('Refresh','swapLoad','ghost small-btn',blocked() || !!sw.loading)}${button('Close','swapClose','ghost small-btn')}` : button('Choose a save to swap in','swapLoad','primary',blocked() || !!sw.loading)}</div></div>`;
+    return `<section class="group swap-card${opened ? ' open' : ''}" id="swap-box">${hero}${opened ? `<div class="swap-body">${list}${linkBox}${go}</div>` : ''}${note}</section>`;
+  }
+  // -------------------------------------------------------------------------------------------------------------------------
+  // 0.4.0 catalog (notes\contract-0.4.0.md): vehicles for the phone list beside the Garage copies, weapons with pictures,
+  // parts and finishes, clothes by name, saved outfits, and the Tattoos tab (0.3.x 'Outfits': they add slotid_tattoo items).
+  // The lists come from POST /api/catalog (and /api/wardrobe_list) and are read on a tab click, when the Unlocks chapter
+  // scrolls into view, or by "Show the vehicles" / "Try again"; never from render(). The engine sends the rows of the new
+  // kinds (phonecars, gunkits, presets, outfitwear, garments) only for kinds released to this PS5 user (engine\tested.json,
+  // or the owner's Test mode), so a kind that is not released shows nothing here. picBox is the one place that draws a
+  // picture, and it always draws the picture's credit label (a button: the engine opens the source page in the browser).
+  // Ideas from Neon Tide 0.5.18 (GPL-3.0-or-later), neon-save-editor/src (no code copied): ui.rs CATALOG_GROUPS, fn catalog
+  // and fn weapon_picture (group chips, search over name, maker and class, trial badges, the picture's source label),
+  // save.rs VEHICLE_LIMIT and owns_model (40 at most, one of each model), wardrobe_ui.rs '+ Outfit'.
+  const tv = (key, vars = {}) => String(t(key) ?? key).replace(/\{(\w+)\}/g,(m,k)=>Object.hasOwn(vars,k) ? String(vars[k]) : m);
+  const th = (key, vars = {}) => esc(String(t(key) ?? key)).replace(/\{(\w+)\}/g,(m,k)=>Object.hasOwn(vars,k) ? String(vars[k]) : m);
+  const word = (table, key) => copy()[table]?.[key] || copy()[table]?.other || String(key || '');
+  const pol = () => libMode() && state.libedit.policy && typeof state.libedit.policy === 'object' ? state.libedit.policy   // library: no Test mode
+    : state?.policy && typeof state.policy === 'object' ? state.policy : null;
+  const catOk = () => state?.catalog?.ok === true;
+  const trialsOpen = () => pol()?.trials === true;
+  const testOn = () => pol()?.testMode?.on === true;
+  const catVersion = () => { const v = String(state?.catalog?.version || ''); return /^[0-9a-f]{8}$/.test(v) ? v : ''; };
+  const rowOf = (kind, n = 0) => (currentSlot()?.items || []).find(i=>i.kind === kind && i.inv === n) || null;
+  // Search: the letters and digits of every script count; accents are dropped (NFD, then U+0300-036F), the rest is put
+  // together again (NFC: Japanese voiced marks stay), and every other run becomes one space. Words are ANDed. A query with
+  // no letter or digit left matches nothing. Keys hold the English and the current language's class words.
+  const normText = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g,'').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu,' ').trim();
+  const matches = (key, q) => { const words = normText(q).split(' ').filter(Boolean); return words.length ? words.every(w=>key.includes(w)) : !String(q ?? '').trim(); };
+  const keyCache = new WeakMap();
+  function searchKey(item, parts) { const c = keyCache.get(item); if (c && c.lang === lang) return c.key; const key = ' ' + normText(parts().filter(Boolean).join(' ')) + ' '; keyCache.set(item,{lang,key}); return key; }
+  const bothWords = (table, key) => [window.UI_COPY.en[table]?.[key], copy()[table]?.[key]];
+  // The lists read for this save, by save, policy and kind (the engine's answer as it is).
+  const cat = {data:{},loading:{},error:{}};
+  const catKey = (kind, inv) => [draftVersion, catVersion(), JSON.stringify(pol()), kind, kind === 'vehicles' ? 0 : inv].join('|');
+  const catGet = (kind, inv = 0) => cat.data[catKey(kind, inv)] || null;
+  async function loadCatalog(kind, inv = 0, force = false) {
+    if (!catOk() || !currentSlot() || exited) return;
+    if (kind === 'outfits' && !rowOf('presets', inv)) return;          // not released: the engine answers 409 not_released
+    const key = catKey(kind, inv);
+    if (cat.loading[key] || (!force && (cat.data[key] || cat.error[key]))) return;
+    cat.loading[key] = true; delete cat.error[key]; render();
+    try {
+      const data = MOCK ? window.SaveDemo.catalog(kind, inv, scenario, state.policy) : await request('catalog',{slot:selected,kind,inv:kind === 'vehicles' ? 0 : inv});
+      if (!data || typeof data !== 'object' || data.kind !== kind) throw {code:'catalog_missing'};   // ok false is an answer too: its why is shown
+      cat.data[key] = data;
+    } catch (error) { cat.error[key] = String(error?.code || 'request_failed'); }
+    delete cat.loading[key];
+    render();
+  }
+  function loadOpenTab() {               // the tab that is open, when the Unlocks chapter comes into view
+    if (unlockTab === 'vehicles') void loadCatalog('vehicles');
+    else if (unlockTab === 'weapons') void loadCatalog('weapons', armory.who);
+    else if (unlockTab === 'presets') void loadCatalog('outfits', presetUi.who);
+    else if (unlockTab === 'wardrobe' && wardItem(wardUi.who)) void loadWardrobe(wardUi.who);
+  }
+  // A list still being read, or one that could not be read (Try again reads it once more).
+  function listGate(kind, inv, body, show = '') {
+    const key = catKey(kind, inv);
+    if (cat.loading[key]) return `<p class="muted small cat-state" role="status">${esc(t('catLoading'))}</p>`;
+    if (cat.error[key]) return `<p class="inline-error cat-state" role="alert">${esc(copy().errors[cat.error[key]] || t('catFailed'))} ${button(t('catRetry'),'catRetry','row-btn',false,`data-kind="${kind}" data-inv="${inv}"`)}</p>`;
+    if (!catGet(kind, inv)) return show ? `<div class="unlock-more">${button(show,'catShow','row-btn primary',false,`data-kind="${kind}" data-inv="${inv}"`)}</div>` : '';
+    return body(catGet(kind, inv));
+  }
+  // The baskets of the new kinds (the 0.3.x kinds keep theirs in draft): phone list ids, weapon kit picks per character
+  // ({add, finish, parts, wear}; a plain Add of a weapon with a 'gun' row stays today's 'gun' tick), saved outfits, the
+  // outfit to wear, and "wear the main outfit again". Clothing keeps wardUi.sel (wardrobe_list indexes) as before.
+  const basket = {veh:new Set(),guns:[new Map(),new Map()],presets:[new Set(),new Set()],wear:[null,null],wearMain:[false,false]};
+  function resetBasket() {
+    basket.veh.clear(); repl.clear(); rpUi.open = false; gmoves.clear(); gpGone.clear(); gpNew.clear(); gpSel = ''; gpDrag = ''; gpAsk = ''; if (typeof gpAdd === 'object') gpAdd.open = false;
+    for (const k of [...studio.keys()]) if (k.startsWith('own:')) studio.delete(k);   // tunes belong to this save's cars
+    for (const n of [0, 1]) { basket.guns[n].clear(); basket.presets[n].clear(); basket.wear[n] = null; basket.wearMain[n] = false; wardUi.sel[n].clear(); }
+    gunUi.kit = null;
+  }
+  // The engine rows follow the baskets: newValue = value + picks (outfitwear 1 -> 0), so Review and Prepare see them.
+  function syncPicks() {
+    const set = (row, v) => { if (row) draft[itemKey(row)] = money(v); };
+    replTidy();
+    set(rowOf('phonecars', 0), (rowOf('phonecars', 0)?.value || 0) + basket.veh.size - replOut('phone').length);
+    gpTidy(); set(rowOf('garagemove', 0), gmoves.size || gpGone.size ? 1 : 0);
+    for (const n of [0, 1]) {
+      const gk = rowOf('gunkits', n), pr = rowOf('presets', n), ow = rowOf('outfitwear', n), ga = rowOf('garments', n);
+      if (gk) set(gk, gk.value + basket.guns[n].size);
+      if (pr) set(pr, pr.value + basket.presets[n].size);
+      if (ow) set(ow, basket.wearMain[n] ? 0 : ow.value);
+      if (ga) set(ga, ga.value + wardExtras(n).length);
+      wardSync(n);
+    }
+  }
+  const CLASS_ICON = {motorcycle:'bike',bicycle:'bicycle',plane:'plane',helicopter:'heli',boat:'boat',emergency:'siren',military:'tank',work:'truck'};
+  // The ONLY place that writes an <image> of a vehicle or weapon, and it always writes its credit label beside it: the
+  // data's label as it is, in every language ("via GTA Wiki", "via XenoKing", "(c) GTABase.com"). The picture is the
+  // item's own file stem (item.pic, as the engine sends it); no credit, no picture: the item gets its drawn class icon and
+  // "No picture yet". The label is a button outside the tile's label (a button may not sit inside a label).
+  function picBox(kind, item, forId = '', badges = '', big = false, stage = null) {
+    const v = catVersion(), stem = String(item?.pic || '');
+    // a Car Studio car picture carries its own fingerprint (item.pv), so a changed picture is never shown from the cache
+    const pv = /^[0-9a-f]{12}$/.test(item?.pv || '') ? `&p=${item.pv}` : '';
+    const href = stem && item.credit && v && /^[a-z0-9_]{1,48}$/.test(stem) ? `pic/${kind}/${stem}.webp?v=${v}${pv}` : '';
+    const glyph = kind === 'v' || kind === 'c' || kind === 'm' ? ICONS[CLASS_ICON[item?.cls] || 'car'] : ICONS.weapon;
+    const fit = kind === 'v' ? 'xMidYMid slice' : 'xMidYMid meet';   // cars fill the 16:9 box; weapons show whole
+    // Car Studio stage: a square picture, its body tinted by a preview colour (multiply keeps tyres, glass and shading),
+    // zoomed with a CSS transform around a point (the front wheel)
+    const sq = !!stage, W = sq ? 400 : 160, H = sq ? 400 : 90, tint = sq && /^#[0-9a-f]{6}$/i.test(stage.tint || '') ? stage.tint : '';
+    const defs = tint ? `<defs><filter id="st-tint" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" type="saturate" values="0" result="g"/><feFlood flood-color="${tint}"/><feBlend in2="g" mode="multiply"/><feComposite in2="SourceGraphic" operator="in"/></filter></defs>` : '';
+    // the stage shows the picture's middle 400x320 (5:4; the cars leave empty space above and below), so the zoom point
+    // (a percent of the whole picture) is moved into that frame
+    const zy = sq ? Math.min(100, Math.max(0, ((Number(stage.y) || 50) * 4 - 40) / 3.2)) : 0;
+    // zoom: scale by zs and move the point to the middle of the frame, never past the picture's edges
+    const zs = sq ? Math.max(1, Number(stage.s) || 1) : 1, mv = (p) => Math.min(0, Math.max(100 - 100 * zs, 50 - p * zs)).toFixed(1);
+    const zoom = sq ? ` class="st-zoom" style="--zt:translate(${mv(Number(stage.x) || 50)}%,${mv(zy)}%) scale(${zs})"` : '';
+    // wheels (picture units, 400 = the whole picture): kept out of the colour, and the picked rim drawn on the front one
+    const wl = sq && Array.isArray(stage.wheels) ? stage.wheels.filter(w=>w.every(Number.isFinite)) : [];
+    // the body-paint layer (measured on six.mics.dev's viewer: only the painted body), so the colour never touches
+    // tyres, rims, glass or lights; without one, the wheels are masked out with ellipses
+    const bodyStem = sq && /^[a-z0-9_]{1,48}$/.test(stage.body || '') && v ? stage.body : '';
+    const bodyV = /^[0-9a-f]{12}$/.test(stage?.bodyV || '') ? `&p=${stage.bodyV}` : '';
+    const mask = tint && !bodyStem && wl.length ? `<mask id="st-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="400"><rect width="400" height="400" fill="#fff"/>${wl.map(([x,y,rx,ry])=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#000"/>`).join('')}</mask>` : '';
+    const rimStem = sq && /^rim_[a-z0-9_]{1,48}$/.test(stage.rim || '') && v ? stage.rim : '';
+    // the rim thumbnails are 320x320 with the rim (its face to the right, as on the car) in about x 14-306, y 54-265
+    // measured rim boxes ([l, t, r, b] in picture units): the rim art, mirrored (its face looks left on the car, the
+    // thumbnail's right), its face (x 75-306, y 20-299 of 320) fitted to the box and clipped to the rim's ellipse
+    const rimImg = `<image href="pic/r/${rimStem}.webp?v=${v}" width="320" height="320"`;   // the one rim <image>, used below
+    const rb = sq && Array.isArray(stage.rimBoxes) ? stage.rimBoxes.filter(b=>Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1]) : [];
+    const fitRim = (b, i) => { const sx = (b[2] - b[0]) / 231, sy = (b[3] - b[1]) / 279, cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, rx = (b[2] - b[0]) * .51, ry = (b[3] - b[1]) * .51;
+      return `<g class="st-rim-on"><clipPath id="st-rc${i}"><ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}"/></clipPath><ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="#0b0b0f"/><g clip-path="url(#st-rc${i})">${rimImg} transform="matrix(${(-sx).toFixed(4)} 0 0 ${sy.toFixed(4)} ${(b[0] + 306 * sx).toFixed(1)} ${(b[1] - 20 * sy).toFixed(1)})"/></g></g>`; };
+    // only on a measured wheel: a guessed spot put rims beside the car (2026-12-03 audit, the Dominator), so a car without
+    // a measured rim box shows the picked rim by name only (the tag), as bikes do, until its map shot is taken
+    const rimArt = rimStem && rb.length ? rb.map(fitRim).join('') : '';
+    const img = href ? `<image${sq ? ' id="st-img"' : ''} href="${esc(href)}" width="${W}" height="${H}" preserveAspectRatio="${sq ? 'xMidYMid meet' : fit}"${tint && !mask && !bodyStem ? ' filter="url(#st-tint)"' : ''}/>` : '';
+    const tinted = href && tint && bodyStem ? `<image class="st-body" href="pic/c/${bodyStem}_body.webp?v=${v}${bodyV}" width="400" height="400" filter="url(#st-tint)"/>`
+      : href && tint && mask ? `<use href="#st-img" filter="url(#st-tint)" mask="url(#st-mask)"/>` : '';
+    const svg = `<svg viewBox="${sq ? '0 40 400 320' : `0 0 ${W} ${H}`}" aria-hidden="true" focusable="false"${zoom}>${defs.replace('</defs>', mask + '</defs>')}<g class="ph" transform="${sq ? 'translate(152 152) scale(4)' : 'translate(56 21) scale(2)'}">${glyph}</g>${img}${tinted}${rimArt}</svg>`;
+    const marks = badges ? `<span class="pic-badges">${badges}</span>` : '';
+    const hit = forId ? `<label class="pic-hit" for="${esc(forId)}">${svg}${marks}</label>` : `<div class="pic-hit">${svg}${marks}</div>`;
+    // 2026-12-03, the owner: no source label on the pictures; every source is named in About & credits instead
+    const credit = href ? '' : `<span class="pic-none">${esc(t('picNone'))}</span>`;
+    return `<div class="pic-box${big ? ' big' : ''}${sq ? ' stage' : ''}">${hit}${credit}</div>`;
+  }
+  // A credit click asks the engine to open the picture's page (its own data; never a URL from the page). A second click on
+  // the same picture within 1.5 s does nothing (Date.now(), no timer). The demo only says what would open.
+  let lastCredit = {id:'',at:0};
+  async function openCredit(kind, id, label) {
+    const k = kind + ':' + id, now = Date.now();
+    if (!/^[vwcrm]$/.test(kind) || !/^[a-z0-9_]{1,48}$/.test(id) || (lastCredit.id === k && now - lastCredit.at < 1500)) return;
+    lastCredit = {id:k,at:now};
+    if (MOCK) { toast(tv('picCreditDemo',{credit:label})); return; }
+    try { await request('open_credit',{kind,id}); toast(t('picCreditOpened')); }
+    catch (error) { toast(copy().errors[error.code] || t('picCreditFailed'),'error'); }
+  }
+  const TRIAL_TITLE = {aircraft:'trialAircraft',police:'trialPolice',shared:'trialShared',untried:'trialUntried',kit:'trialKit',part:'trialPart',finish:'trialFinish',outfit:'trialOutfit',garment:'trialGarment'};
+  const trialTag = (why, locked = false) => `<span class="tag trial" title="${esc(locked ? t('trialLocked') : t(TRIAL_TITLE[why] || 'trialUntried'))}">${esc(t('trialTag'))}</span>`;
+  const trialNote = n => `<p class="cat-trial">${icon('alert')}<span>${esc(tv('trialPicked',{n}))}</span></p>`;
+  const lockedMain = (name, sub) => `<div class="pic-main locked" title="${esc(t('trialLocked'))}">${icon('lock')}<span class="pic-text"><span class="pic-name">${esc(name)}</span><small>${esc(sub)}</small></span></div>`;
+  const whoSeg = (action, cur, list, count) => `<div class="segmented" role="group" aria-label="${esc(t('whoLabel'))}">${list.map(n=>`<button type="button" class="seg ${cur === n ? 'on' : ''}" data-action="${action}" data-who="${n}" aria-pressed="${cur === n}">${esc(WHO[n])} <small>${count(n)}</small></button>`).join('')}</div>`;
+
+  // ---- Vehicles: Phone list (new) and Garage copies (0.3.x Cars) -----------------------------------------------------------
+  function carItems() { return (currentSlot()?.items || []).filter(i=>i.kind === 'car'); }
+  const vehCat = () => catGet('vehicles');
+  const garageInfo = c => (vehCat()?.garage || []).find(g=>g.i === c.idx) || null;   // Neon Tide's name and photo by the Garage copies index
+  const carName = c => garageInfo(c)?.name || c.name;
+  const garageTicked = idx => carItems().some(c=>c.idx === idx && !c.value && draft[itemKey(c)] === '1');
+  function phoneByGarage() {             // Garage copies index -> a phone list car of the same model picked in this basket
+    const m = new Map();
+    for (const it of vehCat()?.items || []) if (it.garage !== null && it.garage !== undefined && basket.veh.has(it.id)) m.set(it.garage, it);
+    return m;
+  }
+  const GARAGE_GROUPS = [['Cars','gcCars'],['Emergency & military','gcEmergency'],['Helicopters','gcHeli'],['Unnamed','gcUnnamed']];
+  const gcGroup = c => t((GARAGE_GROUPS.find(g=>g[0] === (c.cls || 'Cars')) || GARAGE_GROUPS[0])[1]);
+  function carsShown(cars = carItems()) {
+    const q = carUi.q.trim();
+    return cars.filter(c=>(carUi.cls === 'All' || (c.cls || 'Cars') === carUi.cls) && (!q || matches(searchKey(c,()=>[carName(c),c.name,c.model,gcGroup(c)]), q)));
+  }
+  // 2026-12-03: cars an editor put in the hidden pool list (a save with no personal car): Scooter Bros does not show them
+  function phoneFix() { return (currentSlot()?.items || []).find(i=>i.kind === 'phonefix' && !i.value) || null; }
+  function phoneFixNote() {
+    const fix = phoneFix();
+    if (!fix) return '';
+    const on = draft[itemKey(fix)] === '1', n = Number(fix.cars) || 0;
+    return `<div class="note car-fix">${icon('alert')}<span><b>${money(n)} ${n === 1 ? 'car' : 'cars'} you added ${n === 1 ? 'is' : 'are'} not in the Scooter Bros app.</b> This save had no personal car, so ${n === 1 ? 'it' : 'they'} went to a hidden list. Move moves ${n === 1 ? 'it' : 'them'} into Lucia’s own car list (the one Scooter Bros shows). <span class="trial">${esc(t('trialTag'))}</span></span>${button(on ? 'Will move ✓' : 'Move to Scooter Bros', 'phoneRepair', 'row-btn', blocked(), `aria-pressed="${on}"`)}</div>`;
+  }
+  function carFix() { return (currentSlot()?.items || []).find(i=>i.kind === 'carfix' && !i.value) || null; }
+  function carFixNote() {
+    // Cars added by an older editor version kept the finished save's garage and spot, so Scooter Bros could not deliver them.
+    const fix = carFix();
+    if (!fix) return '';
+    const on = draft[itemKey(fix)] === '1', n = Number(fix.cars) || 0;
+    return `<div class="note car-fix">${icon('alert')}<span>${esc(tv('gcFix',{n}))}</span>${button(on ? t('gcWillRepair') : t('gcRepair'), 'carsRepair', 'row-btn', blocked(), `aria-pressed="${on}"`)}</div>`;
+  }
+  function carsCard(slot, inTab = false) {
+    // Each ticked car is copied, with its mods, into a free spot of Lucia's garages; never more than the free spots. The
+    // engine leaves out the Garage copies of the 8 aircraft and the Blade 500 boat (owner's choice 9).
+    const cars = slot.items.filter(i=>i.kind === 'car');
+    if (!cars.length) return carFixNote();
+    const free = (Number(slot.garageFree) || 0) + replOut('garage').length + gpGone.size, ticked = cars.filter(c=>!c.value && draft[itemKey(c)] === '1').length, left = free - ticked;
+    const pics = !!vehCat(), phoneBy = phoneByGarage();
+    const pick = c => { const key = itemKey(c), on = !c.value && draft[key] === '1', owned = !!c.value, other = !owned && !on && phoneBy.has(c.idx);
+      const dis = owned || blocked() || other || (!on && left <= 0), name = carName(c), label = tv(owned ? 'gcHave' : 'gcAdd',{name});
+      const tag = owned ? `<span class="tag ok">${esc(t('gcInGarage'))}</span>` : other ? `<span class="tag">${esc(tv('vehOtherWay',{way:t('vehPhone')}))}</span>` : '';
+      const box = id => `<input type="checkbox" ${id ? `id="${id}" ` : ''}data-car="${esc(key)}" aria-label="${esc(label)}" ${owned || on ? 'checked' : ''} ${dis ? 'disabled' : ''}>`;
+      if (!pics) return `<label class="car-pick ${on ? 'on' : ''} ${owned ? 'owned' : ''}">${box('')}<span class="car-name">${esc(name)}</span>${tag}</label>`;
+      const id = 'gc-' + c.idx, rp = replFor('garage', key);
+      const rb = rp ? `${rpStrip(rp)}<button type="button" class="rp-btn on" data-action="rpUndo" data-g="${esc(rp)}">${icon('swap')}<span>Undo replace</span></button>`
+        : !owned && !on && !other && left <= 0 && replOn() && replSpots().length ? `<button type="button" class="rp-btn" data-action="rpOpen" data-way="garage" data-key="${esc(key)}">${icon('swap')}<span>Replace a car</span></button>` : '';
+      return `<div class="pic-tile${on ? ' on' : ''}${owned ? ' owned' : ''}${dis && !owned && !on && !rb ? ' off' : ''}"${other ? ` title="${esc(tv('vehOtherWay',{way:t('vehPhone')}))}"` : ''}>${picBox('v', garageInfo(c) || {}, id, tag + (rp ? `<span class="tag trial">${esc(t('trialTag'))}</span>` : ''))}<label class="pic-main">${box(id)}<span class="pic-text"><span class="pic-name">${esc(name)}</span><small>${esc(gcGroup(c))}</small></span></label>${rb}</div>`; };
+    const note = free ? tv('gcFree',{n:left,free}) : t('gcNoFree');
+    const groups = ['All', ...GARAGE_GROUPS.map(g=>g[0]).filter(g=>cars.some(c=>(c.cls || 'Cars') === g))];
+    if (!groups.includes(carUi.cls)) carUi.cls = 'All';
+    const shown = carsShown(cars);
+    const chips = groups.map(g=>`<button type="button" class="car-chip ${carUi.cls === g ? 'on' : ''}" data-action="carsGroup" data-cls="${esc(g)}" aria-pressed="${carUi.cls === g}">${esc(g === 'All' ? t('catAll') : t(GARAGE_GROUPS.find(x=>x[0] === g)[1]))} <small>${g === 'All' ? cars.length : cars.filter(c=>(c.cls || 'Cars') === g).length}</small></button>`).join('');
+    const find = `<div class="car-tools"><div class="car-chips" role="group" aria-label="${esc(t('gcGroupLabel'))}">${chips}</div><input class="text-input car-search" id="car-search" type="search" placeholder="${esc(t('gcSearch'))}" autocomplete="off" spellcheck="false" value="${esc(carUi.q)}" aria-label="${esc(t('gcSearch'))}"></div>`;
+    const tools = `${button(shown.length === cars.length ? t('gcSelectAll') : t('gcSelectShown'),'carsAll','row-btn',blocked() || left <= 0 || !shown.some(c=>!c.value && draft[itemKey(c)] !== '1'))}${button(t('catClear'),'carsNone','row-btn',blocked() || !ticked)}`;
+    const head = inTab ? `<div class="unlock-row"><h3 class="unlock-sub">${icon('car')}${esc(t('vehGarage'))} <small>${cars.length}</small></h3><span class="group-tools">${tools}</span></div>`
+      : `<div class="group-head">${icon('car')}<h2>${esc(t('vehGarage'))}</h2><span class="count">${cars.length}</span><span class="group-tools">${tools}</span></div>`;
+    return `<section class="group cars-card">${head}<p class="muted small car-note">${esc(t('vehGarageIntro'))} ${esc(note)}</p>${carFixNote()}${find}<div class="${pics ? 'pic-grid' : 'car-grid'}">${shown.length ? shown.map(pick).join('') : `<p class="muted small">${esc(t('catNone'))}</p>`}</div></section>`;
+  }
+  // The phone list's room, from the engine's phone object as it is (neon_vehicles.phone_state under the policy): the room
+  // the engine gives (0 with a why; already cut by the Items ceiling), less the Garage copies ticked in this basket (the
+  // engine adds those first: each adds a row, and a car when it has a record), never more than the list or the Items leave.
+  function garageUse() { const cars = carItems().filter(c=>!c.value && draft[itemKey(c)] === '1'); return {rows:cars.length,cars:cars.filter(c=>c.rec !== false).length}; }
+  function phoneNow() {
+    const P = vehCat()?.phone || {}, pp = pol()?.phone || {}, n = basket.veh.size, g = garageUse();
+    const rule = P.rule === 'cars' ? 'cars' : 'rows';
+    const limit = Number.isFinite(P.limit) ? P.limit : Number.isFinite(pp.maxCars) ? pp.maxCars : 40;
+    const maxRows = pp.maxRows === null ? null : Number.isFinite(pp.maxRows) ? pp.maxRows : rule === 'rows' ? limit : null;
+    const rows = Number(P.rows) || 0, cars = Number(P.cars) || 0, gUse = rule === 'cars' ? g.cars : g.rows;
+    const sw = replOut('phone').length, used = (rule === 'cars' ? cars : rows) + gUse - sw;   // Replace: each car out frees its place
+    const ceiling = Number.isFinite(P.itemsMax) && Number.isFinite(P.itemsNow);
+    const most = Number.isFinite(P.itemsMax) ? P.itemsMax : P.itemsTested, known = Number.isFinite(most) && Number.isFinite(P.itemsNow);
+    const itemsRoom = ceiling ? Math.max(0, P.itemsMax - P.itemsNow) : Infinity, listRoom = Math.max(0, limit - used);
+    const stop = P.why && P.why !== 'items' && !(P.why === 'full' && sw) ? P.why : P.why === 'items' || itemsRoom <= 0 ? 'items' : null;
+    const room = stop ? 0 : Math.max(0, Math.min(Number.isFinite(P.room) ? P.room - gUse + sw : listRoom, listRoom, itemsRoom)), left = room - n;
+    const byItems = !stop && itemsRoom < listRoom && room === itemsRoom;
+    let why = stop;
+    if (!why && left < 0) why = 'picks';
+    else if (!why && left === 0) why = byItems ? 'itemsFull' : room < listRoom ? 'more' : 'full';
+    if (why === 'full' && used + n > limit) why = 'over';
+    return {n, room, left, why, rule, limit, maxRows, used, after:used + n, carsAfter:cars + g.cars + n - sw, rowsAfter:rows + g.rows + n - sw, swaps:sw, garage:g.rows,
+      pending:Number(P.pending) || 0, known, most, itemsNow:P.itemsNow, itemsMax:P.itemsMax, byItems, pool:!!P.placementTrial};
+  }
+  // every why the engine sends has its own words; one it may send later still says that nothing can be added
+  const WHY_TEXT = {layout:'vehNoLayout',no_street:'vehNoStreet',items:'vehNoItems',pool_untested:'vehNoPool',itemsFull:'vehItemsFull',full:'vehFull',over:'vehOver',more:'vehNoMore',picks:'vehTooMany'};
+  function phoneText(st) {
+    if (st.why === 'catalog') return copy().errors.catalog_missing;
+    if (st.why) return tv(WHY_TEXT[st.why] || 'vehNoAdd',{n:money(st.why === 'picks' ? -st.left : st.after),max:money(st.limit),items:money(st.most),why:st.why});
+    return tv('vehRoom',{n:money(st.left)});
+  }
+  const isTrial = c => !!c.trial && !c.owned;     // one rule for the badge, the count, Hide trials and the trial picks
+  const carTrial = c => isTrial(c) || !!vehCat()?.phone?.placementTrial;
+  const clsWord = k => word('vehClass', k);
+  function carsShownPhone() {
+    const q = vehUi.q.trim();
+    return (vehCat()?.items || []).filter(c=>(vehUi.cls === 'all' || c.cls === vehUi.cls) && (vehUi.cls !== 'unique' || !vehUi.sub || c.unique?.type === vehUi.sub) && (!vehUi.hideTrials || !isTrial(c)) && (!q || matches(searchKey(c,()=>[c.name,c.maker,c.id,c.clsData,c.group,...bothWords('vehClass',c.cls)]), q)));
+  }
+  // chips: built from the classes the data holds, empty ones hidden, separators between road cars, bikes, aircraft and the rest
+  const CLASS_GROUPS = [['super','sports','sportsclassic','muscle','coupe','sedan','compact','suv','offroad','pickup','van'],['motorcycle','bicycle'],['plane','helicopter'],['boat'],['emergency','military','work'],['other']];
+  function vehChips() {
+    const n = {}, items = vehCat()?.items || [];
+    for (const c of items) n[c.cls] = (n[c.cls] || 0) + 1;
+    const chip = (key, label, count) => `<button type="button" class="car-chip ${vehUi.cls === key ? 'on' : ''}" data-action="vehClass" data-cls="${esc(key)}" aria-pressed="${vehUi.cls === key}">${esc(label)} <small>${count}</small></button>`;
+    const known = new Set(CLASS_GROUPS.flat()), groups = [...CLASS_GROUPS.map(g=>g.filter(k=>n[k])), Object.keys(n).filter(k=>!known.has(k))].filter(g=>g.length);
+    let sub = '';
+    if (vehUi.cls === 'unique') {          // the unique cars by type: Super, Muscle, Off-road, bikes ... (their model's class)
+      const u = {}; for (const c of items) if (c.unique) u[c.unique.type] = (u[c.unique.type] || 0) + 1;
+      const order = CLASS_GROUPS.flat().filter(k=>u[k]).concat(Object.keys(u).filter(k=>!CLASS_GROUPS.flat().includes(k)));
+      sub = `<div class="sub-chips" role="group" aria-label="Unique cars by type"><span class="sub-label">${icon('sparkle')}Type</span>${order.map(k=>`<button type="button" class="car-chip sub ${vehUi.sub === k ? 'on' : ''}" data-action="vehSub" data-sub="${esc(k)}" aria-pressed="${vehUi.sub === k}">${esc(clsWord(k))} <small>${u[k]}</small></button>`).join('')}</div>`;
+    }
+    return chip('all', t('catAll'), items.length) + groups.map((g,i)=>(i ? '<span class="cat-sep" aria-hidden="true"></span>' : '') + g.map(k=>chip(k, clsWord(k), n[k])).join('')).join('') + sub;
+  }
+  const PAGE = 48;
+  // ---------------- Car Studio (owner's ask 2026-12-02) ----------------
+  // Customize on a phone-list car opens the studio: rims (569, by family, pictures via six.mics.dev, Mic Scripts), the
+  // car's paint jobs, and its plate. The engine checks every choice (neon_vehicles.pick_entry): only rims it knows, only
+  // that car's paint jobs, plates of capitals, digits and spaces (up to 8) the save does not use yet.
+  const studio = new Map();             // car id -> {r: rim hash hex, l: paint job hex ('00000000': none), p: plate}
+  let studioUi = {id:'',tab:'rims',fam:'all',q:'',page:1,enter:0,col:'',modSlot:'',own:''};
+  // Replace (2026-12-03, the owner: "if garage is full or scooter app is full ... replace car with the car we choose from
+  // save"): a car of the save (its row guid) -> what takes its place: a phone-list pick {way:'phone', id} or a Garage copy
+  // {way:'garage', key}. The new car is in the basket as any pick; the engine takes the old car out (money.patch 'swap').
+  const repl = new Map();
+  // 2026-12-04 Garage planner: a garage car (row guid) -> the spot it moves to {to: garage row guid, k}; money.patch 'garagemove'
+  const gmoves = new Map(), gpGone = new Set(), gpNew = new Map();   // moves; cars removed; Garage copies -> chosen spot
+  let gpSel = '', gpDrag = '', gpAsk = '', gpLand = new Set();
+  let rpUi = {open:false,way:'phone',out:'',inId:'',inKey:'',q:'',page:1,enter:0};
+  // Car Studio for a car already owned (owner 2026-12-03): studioUi.own is its record key; its changes live in the same
+  // map under 'own:<key>' and go to the engine as tunes ('<key>|r=..|l=..|m=..|p=..', neon_vehicles.tune_entry)
+  const stId = () => studioUi.own ? 'own:' + studioUi.own : studioUi.id;
+  const ownCopy = (c, k) => (c?.own || []).find(x=>x.k === k) || null;
+  let stKeyWas = '';   // which Car Studio car and tab the last redraw showed (its scroll is kept only for the same one)
+  // Colour preview: shown on the picture only. The game's body colours are parts with no known ids yet, so they are not saved.
+  const STUDIO_COLS = [['Gloss Black','#2a2a2e'],['Gloss White','#ffffff'],['Silver','#c9ccd2'],['Gloss Red','#d4202c'],['Candy Apple','#9e0f22'],
+    ['Gloss Orange','#ff7a1a'],['Gloss Yellow','#ffd21a'],['Gloss Lime','#9be22d'],['Gloss Green','#1f9d4a'],['Gloss Blue','#1f5fd6'],
+    ['Anodized Purple','#7a3bd1'],['Gloss Pink','#ff5fb0'],['24K Gold','#e0b546'],['Matte Olive','#6b7048']];
+  // Where a tuning slot's part sits on a car seen from the front left, as a share of the car's outline box (cars.json "b"):
+  // the nose is low on the left, the back high on the right. Parts have no pictures, so the page zooms there and names it.
+  const MOD_SPOT = [[/spoiler|drag chute|wheelie/i,[.86,.14]],[/diffuser|exhaust/i,[.93,.45]],[/roof|scoop/i,[.6,.1]],
+    [/snorkel/i,[.36,.4]],[/hood|induction|intake|front lights/i,[.32,.42]],[/skirt/i,[.6,.8]],
+    [/splitter|bull bar|tow hook/i,[.18,.86]],[/seat/i,[.5,.3]]];
+  const PLATE_SPOT = [.15,.78];
+  function studioStage(c, s) {
+    const car = c.studio?.car;
+    if (!car) return picBox('v', c, '', '', true);
+    const box = Array.isArray(car.b) && car.b.length === 4 ? car.b.map(Number) : [10,20,90,80];
+    const at = f => [box[0] + f[0] * (box[2] - box[0]), box[1] + f[1] * (box[3] - box[1])];
+    const rimsTab = studioUi.tab === 'rims' && !!c.studio?.rim;
+    const slot = studioUi.tab === 'mods' && studioUi.modSlot && c.studio?.mods?.[studioUi.modSlot] ? studioUi.modSlot : '';
+    const spot = slot ? (MOD_SPOT.find(([re])=>re.test(slot)) || [])[1] : null;
+    const plateTab = studioUi.tab === 'plate';
+    const [zx, zy, zs] = rimsTab && Array.isArray(car.rf) ? [car.w[0], car.w[1], 2.2] : spot ? [...at(spot), 1.9] : plateTab ? [...at(PLATE_SPOT), 2.2] : [50, 50, 1];
+    const tint = studioUi.col || (c.unique?.colour && /^#[0-9a-f]{6}$/i.test(c.unique.colour) ? c.unique.colour : '');
+    const D = (Number(car.d) || 12) * 4, w1 = [car.w[0] * 4, car.w[1] * 4], w2 = Array.isArray(car.w2) ? [car.w2[0] * 4, car.w2[1] * 4] : null;
+    const wheels = [[...w1, D * .4, D * .52], ...(w2 ? [[...w2, D * .3, D * .5]] : [])];   // the tyres only (no ring of body)
+    const rim = s.r && (studioData?.rims || []).find(r=>r.h === s.r);
+    const pic = picBox('c', {pic:car.pic, pv:car.pv, credit:studioData?.label || 'via six.mics.dev (Mic Scripts)', cls:c.cls}, '', '', true,
+      // bikes: their wheels face another way on the picture, so the picked rim is not drawn on them (named in the tag only)
+      {tint, x:zx, y:zy, s:zs, wheels, rim:/^(motorcycle|bicycle)$/.test(c.cls || '') ? '' : rim?.m || '', body:car.body ? car.pic : '', bodyV:car.bv,
+       rimBoxes:[car.rf, car.rr].filter(Array.isArray).map(b=>b.map(n=>Number(n) * 4))});
+    let bubble = rim && rimsTab ? `<div class="st-bubble st-tag"><small>Rims</small><b>${esc(rim.l)}</b></div>` : '';
+    let partPic = '';
+    if (slot) {
+      const d = c.studio.mods[slot], h = s.m?.[slot] || '', o = h && (d.opts || []).find(x=>x[0] === h);
+      const name = o ? (o[2] || modLabel(slot, o[1])) : 'As it comes';
+      if (o && (d.pics || []).includes(o[1])) {
+        // the part's picture (the viewer's camera aimed at this slot), zoomed onto the part: its own spot, else where
+        // the slot's other parts sit (tools\studio\mod_spots.py), else the whole picture
+        const sp = d.spots || {}, box = [sp[o[1]], ...Object.values(sp)].find(b=>Array.isArray(b) && b.length === 4 && b.every(Number.isFinite));
+        const [px, py, ps] = box ? [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2, Math.min(2.6, Math.max(1.4, 40 / Math.max(box[2] - box[0], box[3] - box[1], 1)))] : [50, 50, 1];
+        partPic = picBox('m', {pic:o[1], credit:studioData?.label || 'via six.mics.dev (Mic Scripts)', cls:c.cls}, '', '', true, {tint:'', x:px, y:py, s:ps});
+        bubble = `<div class="st-bubble st-tag"><small>${esc(modWord(slot))}</small><b>${esc(name)}</b></div>`;
+      } else bubble = `<div class="st-bubble st-tag"><small>${esc(modWord(slot))}</small><b>${esc(name)}</b><small class="muted">Not drawn on the picture: the game puts it here.</small></div>`;
+    }
+    if (plateTab) bubble = `<div class="st-bubble st-tag"><small>Plate</small><b class="st-tag-plate">${esc(s.p || 'Random')}</b></div>`;
+    const sw = STUDIO_COLS.map(([n,h])=>`<button type="button" class="st-col ${studioUi.col === h ? 'on' : ''}" data-action="studioCol" data-col="${h}" title="${esc(n)}" aria-label="${esc(n)}" aria-pressed="${studioUi.col === h}" style="--c:${h}"></button>`).join('');
+    const cols = `<div class="st-cols"><div class="st-cols-row"><button type="button" class="st-col none ${!studioUi.col ? 'on' : ''}" data-action="studioCol" data-col="" title="As it comes" aria-label="As it comes" aria-pressed="${!studioUi.col}"></button>${sw}</div><small class="muted">Colour preview: only on this picture for now (body colours can't be saved yet).</small></div>`;
+    return `<div class="st-stage${zs > 1 && !partPic ? ' zoomed' : ''}${partPic ? ' part' : ''}">${partPic || pic}${bubble}</div>${cols}`;
+  }
+  let studioData = null, studioBusy = false;
+  const STUDIO_PAGE = 48;
+  function studioPick(id, as = id) {
+    const s = studio.get(id), o = [];
+    if (s?.r) o.push('r=' + s.r);
+    if (s?.l) o.push('l=' + s.l);
+    if (s?.m && Object.keys(s.m).length) o.push('m=' + Object.values(s.m).join(','));
+    if (s?.p) o.push('p=' + s.p);
+    return o.length ? [as, ...o].join('|') : as;
+  }
+  // the tunes of the cars already owned in this save (only keys the catalog still lists as tunable copies)
+  function tunePicks() {
+    const keys = new Set((vehCat()?.items || []).flatMap(c=>(c.own || []).map(x=>x.k)));
+    return [...studio.keys()].filter(k=>k.startsWith('own:') && keys.has(k.slice(4))).map(k=>studioPick(k, k.slice(4))).filter(x=>x.includes('|'));
+  }
+  // the car on the Studio: for an owned copy, the model's entry with that copy's own rim, paint job and parts as "now"
+  const studioCar = () => {
+    const c = (vehCat()?.items || []).find(x=>x.id === studioUi.id) || null, o = studioUi.own && ownCopy(c, studioUi.own);
+    if (!c || !o || !c.studio) return c;
+    const mods = Object.fromEntries(Object.entries(c.studio.mods || {}).map(([slot, d])=>[slot, {...d, now:o.mods?.[slot] || null}]));
+    return {...c, studio:{...c.studio, rim:o.rim || null, paintNow:o.paint || null, mods}};
+  };
+  async function studioLoad() {
+    if (studioData?.ok || studioBusy) return;
+    studioBusy = true; render();
+    try { studioData = MOCK ? window.SaveDemo.studio() : await request('studio'); }
+    catch (error) { studioData = {ok:false,error:error.detail || error.code || String(error)}; }
+    studioBusy = false; render();
+  }
+  function studioOpen(id, own = '') { studioUi = {id,tab:'rims',fam:'all',q:'',page:1,enter:Date.now(),col:'',modSlot:'',own}; const c = studioCar(); if (c && !c.studio?.rim) studioUi.tab = (c.studio?.paints || []).length ? 'paint' : 'plate'; render(); void studioLoad(); }
+  function studioSet(k, v) {
+    const id = stId(); if (!studioUi.id) return;      // a pick only changes the plan on screen; sending stays blocked
+    const s = {...(studio.get(id) || {})};
+    if (v) s[k] = v; else delete s[k];
+    if (Object.keys(s).length) studio.set(id, s); else studio.delete(id);
+    render();
+  }
+  function studioTick(c) {                 // Done: the car goes on the list as the checkbox would put it there
+    if (!c || blocked() || basket.veh.has(c.id)) return;
+    if (phoneOpen() && !c.owned && !c.locked && !(isTrial(c) && !trialsOpen()) && phoneNow().left > 0
+        && !(c.garage !== null && c.garage !== undefined && garageTicked(c.garage))) { basket.veh.add(c.id); syncPicks(); }
+  }
+  function studioSummary(c, key = c.id) {
+    const s = studio.get(key) || {}, rim = s.r && (studioData?.rims || []).find(r=>r.h === s.r);
+    const bits = [];
+    if (s.r) bits.push(`Rims: ${rim ? rim.l : s.r}`);
+    if (s.l) bits.push(s.l === '00000000' ? 'No paint job' : `Paint job ${(c.studio?.paints || []).indexOf(s.l) + 1}`);
+    for (const [slot, h] of Object.entries(s.m || {})) { const o = (c.studio?.mods?.[slot]?.opts || []).find(x=>x[0] === h); bits.push(`${modWord(slot)}: ${o ? (o[2] || modLabel(slot, o[1])) : h}`); }
+    if (s.p) bits.push(`Plate ${s.p}`);
+    return bits;
+  }
+  const modWord = slot => String(slot).replace(/_/g,' ').replace(/\b\w/g,x=>x.toUpperCase());
+  function modLabel(slot, name) { const n = String(name).match(/(\d+)$/); return n ? `${modWord(slot)} ${Number(n[1])}` : modWord(name);
+  }
+  function studioView() {
+    const c = studioCar();
+    if (!studioUi.id || !c) return '';
+    const s = studio.get(stId()) || {}, info = c.studio || {}, d = studioData || {}, fresh = Date.now() - (studioUi.enter || 0) < 400 ? ' enter' : '';
+    const tabs = [['rims','Rims',!!info.rim],['paint','Paint jobs',(info.paints || []).length > 0],['mods','Mods',Object.keys(info.mods || {}).length > 0],['plate','Plate',true]]
+      .map(([k,l,ok])=>`<button type="button" class="st-tab ${studioUi.tab === k ? 'on' : ''}" data-action="studioTab" data-tab="${k}" ${ok ? '' : 'disabled'} aria-pressed="${studioUi.tab === k}">${esc(l)}${k === 'rims' && s.r || k === 'paint' && s.l || k === 'mods' && s.m || k === 'plate' && s.p ? '<i class="st-dot"></i>' : ''}</button>`).join('');
+    let body = '';
+    if (studioUi.tab === 'rims') {
+      if (!info.rim) body = `<p class="muted st-empty">This car has no rim part in its build, so its rims can't be changed.</p>`;
+      else if (!d.ok) body = studioBusy || !studioData ? skeleton(4) : `<div class="banner" role="alert"><span>${esc(d.error || 'The rims could not be read.')}</span></div>`;
+      else {
+        const fams = ['all', ...d.families.filter(f=>d.rims.some(r=>r.f === f))];
+        const q = normText(studioUi.q);
+        const list = d.rims.filter(r=>(studioUi.fam === 'all' || r.f === studioUi.fam) && (!q || normText(`${r.l} ${r.f} ${r.m}`).includes(q)));
+        const page = list.slice(0, studioUi.page * STUDIO_PAGE);
+        const chips = fams.map(f=>`<button type="button" class="st-chip ${studioUi.fam === f ? 'on' : ''}" data-action="studioFam" data-fam="${esc(f)}">${esc(f === 'all' ? 'All' : f)} <small>${f === 'all' ? d.rims.length : d.rims.filter(r=>r.f === f).length}</small></button>`).join('');
+        const stock = `<button type="button" class="st-rim stock ${!s.r ? 'on' : ''}" data-action="studioRim" data-h=""><span class="st-stock">${icon('refresh')}</span><b>Stock rims</b><small>${esc(info.rim)}</small></button>`;
+        const tiles = page.map(r=>`<div class="st-rim ${s.r === r.h ? 'on' : ''}" data-action="studioRim" data-h="${esc(r.h)}">${picBox('r',{pic:r.m,credit:d.label},'')}<button type="button" class="st-pick" data-action="studioRim" data-h="${esc(r.h)}" aria-pressed="${s.r === r.h}"><b>${esc(r.l)}</b><small>${esc(r.f)}</small></button></div>`).join('');
+        const more = list.length > page.length ? `<div class="unlock-more">${button(`Show more (${list.length - page.length})`,'studioMore','row-btn')}</div>` : '';
+        body = `<div class="st-tools"><input class="text-input" id="studio-q" placeholder="Search rims: name or family" value="${esc(studioUi.q)}" autocomplete="off" spellcheck="false"></div><div class="st-chips">${chips}</div><div class="st-grid">${stock}${tiles}</div>${more}`;
+      }
+    } else if (studioUi.tab === 'paint') {
+      const ps = info.paints || [];
+      const card = (h, label, sub, cls = '') => `<button type="button" class="st-paint ${cls} ${(s.l || '') === h ? 'on' : ''}" data-action="studioPaint" data-h="${esc(h)}"><span class="st-swatch" style="--n:${(ps.indexOf(h) + 2) * 47}"></span><b>${esc(label)}</b><small>${esc(sub)}</small></button>`;
+      body = ps.length ? `<p class="muted small st-note">This car's own paint jobs, as the game has them. A paint job is one part of the car, so it replaces the car's current one.</p><div class="st-grid paints">${card('','As it comes',info.paintNow ? 'its own paint job' : 'no paint job','stock')}${card('00000000','No paint job','plain paint','none')}${ps.map((h,k)=>card(h,`Paint job ${k + 1}`,h === info.paintNow ? 'the one it comes with' : h)).join('')}</div>`
+        : `<p class="muted st-empty">This car has no paint jobs in the game data.</p>`;
+    } else if (studioUi.tab === 'mods') {
+      const slots = Object.entries(info.mods || {});
+      body = slots.length ? `<p class="muted small st-note">The game's own tuning parts for this car, one per slot. A trial until you test it on your PS5.</p>${slots.map(([slot, d])=>{
+        const cur = s.m?.[slot] || '';
+        const pics = new Set(d.pics || []), pn = h => (d.opts.find(x=>x[0] === h) || [])[1] || '';
+        const opt = (h, label, sub) => { const b = `<button type="button" class="st-mod ${cur === h ? 'on' : ''}" data-action="studioMod" data-slot="${esc(slot)}" data-h="${esc(h)}" aria-pressed="${cur === h}"><b>${esc(label)}</b><small>${esc(sub)}</small></button>`;
+          return h && pics.has(pn(h)) ? `<div class="st-mod-tile ${cur === h ? 'on' : ''}" data-action="studioMod" data-slot="${esc(slot)}" data-h="${esc(h)}">${picBox('m', {pic:pn(h), credit:studioData?.label || 'via six.mics.dev (Mic Scripts)', cls:c.cls}, '', '')}${b}</div>` : b; };
+        return `<section class="st-slot"><h3>${esc(modWord(slot))}</h3><div class="st-mods">${opt('', 'As it comes', d.now ? ((d.opts.find(x=>x[0] === d.now) || [])[2] || 'stock part') : 'none fitted')}${d.opts.map(([h,n,l])=>opt(h, l || modLabel(slot, n), h === d.now ? 'the one it comes with' : n)).join('')}</div></section>`; }).join('')}`
+        : `<p class="muted st-empty">No mod parts known for this car yet. They come from real saves: download more PS5 users and they appear here.</p>`;
+    } else {
+      const v = s.p || '';
+      body = `<p class="muted small st-note">Up to 8 capitals, digits and spaces, like the game's plates. ${studioUi.own ? `Leave it empty to keep its plate (${esc(ownCopy(c, studioUi.own)?.plate || 'none')}).` : 'Leave it empty for a random plate.'} Two cars in one save can't share a plate.</p><div class="st-plate-wrap"><div class="st-plate" aria-hidden="true"><small>LEONIDA</small><b id="st-plate-show">${esc(v || 'AXO 2026')}</b><small>sunshine state</small></div><input class="text-input mono st-plate-in" id="studio-plate" maxlength="8" placeholder="Your plate" value="${esc(v)}" autocomplete="off" spellcheck="false"></div>`;
+    }
+    const sum = studioSummary(c, stId());
+    const inList = basket.veh.has(c.id) || !!studioUi.own;      // an owned car: Done keeps its changes (no new car)
+    // owned: which of your cars of this model (by plate) the changes go to
+    const copies = studioUi.own ? (c.own || []) : [];
+    const mine = copies.length ? `<div class="st-own"><b>Your car</b>${copies.length > 1 ? `<div class="st-chips">${copies.map(x=>`<button type="button" class="car-chip ${x.k === studioUi.own ? 'on' : ''}${studio.has('own:' + x.k) ? ' changed' : ''}" data-action="studioOwn" data-k="${esc(x.k)}" aria-pressed="${x.k === studioUi.own}">${esc(x.plate || 'no plate')}</button>`).join('')}</div>` : `<p class="muted small">Plate ${esc(ownCopy(c, studioUi.own)?.plate || '—')}</p>`}<p class="muted small">Changes this car in your save. A trial until you test it on your PS5.</p></div>` : '';
+    return `<div class="st-scrim${fresh}" data-action="studioClose"></div><section class="studio${fresh}" role="dialog" aria-modal="true" aria-label="Car Studio: ${esc(c.name)}"><aside class="st-side"><div class="st-eyebrow">${icon('sparkle')} Car Studio</div><h2>${esc(c.name)}</h2><p class="muted small">${esc([clsWord(c.cls), c.maker].filter(Boolean).join(' · '))}</p>${mine}${studioStage(c, s)}${c.unique ? `<div class="st-unique">${c.unique.colour ? `<span class="st-sw" style="background:${esc(c.unique.colour)}" title="Main colour ${esc(c.unique.colour)}"></span>` : ''}<div><b>One-of-a-kind car</b>${c.unique.about ? `<p>${esc(c.unique.about)}</p>` : '<p class="muted">A unique version from the game, with its own preset.</p>'}</div></div>` : ''}<div class="st-build"><b>Your build</b>${sum.length ? `<ul>${sum.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted small">Stock: nothing changed yet.</p>'}</div><div class="st-actions">${button('Reset','studioReset','ghost',!sum.length || blocked())}${button('🎲 Surprise me','studioRandom','ghost st-rand',blocked() || !(info.rim && studioData?.ok) && !(info.paints || []).length)}${button(inList ? 'Done' : 'Add to my list','studioDone','primary',blocked())}</div><p class="muted small st-trial">${icon('flask')} A trial until you test it on your PS5.</p></aside><div class="st-main"><header class="st-head"><div class="st-tabs" role="tablist">${tabs}</div>${button('','studioClose','st-x ghost',false,'aria-label="Close"').replace('</button>',`${icon('x')}</button>`)}</header><div class="st-body">${body}</div></div></section>`;
+  }
+  function carTile(c, st) {
+    const on = basket.veh.has(c.id), owned = !!c.owned, locked = !owned && !on && !!c.locked;
+    const other = !owned && !on && c.garage !== null && c.garage !== undefined && garageTicked(c.garage);
+    const full = !on && !owned && !locked && !other && st.left <= 0, dis = owned || other || full || blocked();
+    const tip = owned ? tv('vehHave',{name:c.name}) : locked ? t('trialLocked') : other ? tv('vehOtherWay',{way:t('vehGarage')}) : full ? phoneText(st) : '';
+    const badges = (owned ? `<span class="tag ok">${esc(t('catOwned'))}</span>` : '') + (isTrial(c) ? trialTag(c.trial, locked) : '') + (other ? `<span class="tag">${esc(tv('vehOtherWay',{way:t('vehGarage')}))}</span>` : '');
+    const sub = [clsWord(c.cls), c.maker].filter(Boolean).join(' · '), id = 'nv-' + c.id;
+    const main = locked ? lockedMain(c.name, sub) : `<label class="pic-main"><input type="checkbox" id="${esc(id)}" data-nv="${esc(c.id)}" aria-label="${esc(tv(owned ? 'vehHave' : 'vehAdd',{name:c.name}))}" ${owned || on ? 'checked' : ''} ${dis ? 'disabled' : ''}><span class="pic-text"><span class="pic-name">${esc(c.name)}</span><small>${esc(sub)}</small></span></label>`;
+    const tuned = (c.own || []).some(x=>studio.has('own:' + x.k));
+    const cust = !owned && !locked && c.studio ? `<button type="button" class="studio-btn${studio.has(c.id) ? ' on' : ''}" data-action="studioOpen" data-id="${esc(c.id)}" ${blocked() ? 'disabled' : ''}>${icon('sparkle')}<span>${studio.has(c.id) ? 'Customized · edit' : 'Customize'}</span></button>`
+      : owned && c.studio && (c.own || []).length ? `<button type="button" class="studio-btn${tuned ? ' on' : ''}" data-action="studioOpen" data-id="${esc(c.id)}" data-own="${esc(((c.own || []).find(x=>studio.has('own:' + x.k)) || c.own[0]).k)}" ${blocked() ? 'disabled' : ''}>${icon('sparkle')}<span>${tuned ? 'Changed · edit' : 'Customize yours'}</span></button>` : '';
+    const rp = replFor('phone', c.id);
+    const rb = rp ? `${rpStrip(rp)}<button type="button" class="rp-btn on" data-action="rpUndo" data-g="${esc(rp)}">${icon('swap')}<span>Undo replace</span></button>`
+      : full && replOn() && myCars().some(x=>x.swap) ? `<button type="button" class="rp-btn" data-action="rpOpen" data-way="phone" data-id="${esc(c.id)}">${icon('swap')}<span>Replace a car</span></button>` : '';
+    return `<div class="pic-tile${on ? ' on' : ''}${owned ? ' owned' : ''}${(dis || locked) && !owned && !on && !rb ? ' off' : ''}${studio.has(c.id) || tuned ? ' custom' : ''}"${tip ? ` title="${esc(tip)}"` : ''}>${picBox('v', c, locked ? '' : id, badges)}${main}${cust}${rb}</div>`;
+  }
+  function vehGrid() {
+    const shown = carsShownPhone(), page = shown.slice(0, vehUi.page * PAGE), st = phoneNow();
+    const more = shown.length > page.length ? `<div class="unlock-more">${button(tv('catMore',{n:shown.length - page.length}),'vehMore','row-btn')}</div>` : '';
+    return `<div class="pic-grid" id="veh-grid">${page.length ? page.map(c=>carTile(c, st)).join('') : `<p class="muted small">${esc(t('catNone'))}</p>`}</div>${more}`;
+  }
+  const vehMatches = () => th('catMatches',{n:`<b>${money(carsShownPhone().length)}</b>`,total:money((vehCat()?.items || []).length)});
+  function vehBar() {
+    const st = phoneNow(), full = st.left <= 0;
+    const trials = [...basket.veh].filter(id=>{ const c = (vehCat()?.items || []).find(x=>x.id === id); return c && carTrial(c); }).length;
+    const meter = (n, max, label) => `<div class="cat-meter"><span class="cat-num"><b>${money(n)}</b><small> / ${money(max)}</small></span><i class="meter${n >= max ? ' full' : ''}" aria-hidden="true" style="--v:${Math.min(1, max > 0 ? n / max : 1).toFixed(3)}"></i><small>${esc(label)}</small></div>`;
+    const meters = `<div class="cat-meters">${meter(st.carsAfter, st.limit, t('vehMeterCars'))}${st.maxRows !== null ? meter(st.rowsAfter, st.maxRows, t('vehMeterRows')) : ''}</div>`;
+    const sub = [tv('vehListedNow',{n:money(st.used - st.garage)}), st.n ? tv('tabPicked',{n:st.n}) : ''].filter(Boolean).join(' · ');
+    const garage = st.garage ? `<p class="cat-sub cat-garage">${esc(tv('vehGarageTicked',{n:st.garage}))}</p>` : '';
+    const rows = st.rule === 'rows' && st.pending > 0 ? `<p class="cat-sub cat-rows">${esc(tv('vehRowsNote',{n:money(st.pending),max:money(st.limit)}))}</p>` : '';
+    const add = itemsAdd(0), items = st.known ? `<p class="cat-sub cat-items">${esc(tv('itemsLine',{who:WHO[0],now:money(st.itemsNow),add:money(add),max:money(st.most)}))}</p>` : '';
+    const warn = st.known && add && st.itemsNow + add > st.most ? `<p class="cat-warn">${icon('alert')}<span>${esc(tv('itemsOver',{max:money(st.most)}))}</span></p>` : '';
+    const pool = st.pool && !st.why ? `<p class="cat-trial cat-pool">${icon('alert')}<span>${esc(t('vehPoolTrial'))}</span></p>` : '';
+    return `<div class="cat-bar${full ? ' full' : ''}" id="veh-bar">${meters}<div class="cat-text"><p class="cat-room" role="status">${esc(phoneText(st))}</p><p class="cat-sub">${esc(sub)}</p>${garage}${rows}${items}${warn}${pool}${trials ? trialNote(trials) : ''}</div><div class="cat-actions">${button(t('catClear'),'vehClear','row-btn',!st.n || blocked())}</div></div>`;
+  }
+  function phonePane() {
+    return listGate('vehicles', 0, C => {
+      if (C.phone?.why === 'catalog' || !(C.items || []).length) return `<p class="inline-error cat-state">${esc(C.phone?.released === false ? t('vehNotReleased') : copy().errors.catalog_missing)}</p>`;
+      const trials = C.items.filter(isTrial).length;
+      const hide = `<button type="button" class="car-chip trial-chip ${vehUi.hideTrials ? 'on' : ''}" data-action="hideTrials" aria-pressed="${vehUi.hideTrials}">${icon('eyeoff')}${esc(t('trialHide'))} <small>${trials}</small></button>`;
+      return `${phoneFixNote()}<p class="muted small car-note">${esc(t('vehIntro'))}</p>${vehBar()}<div class="cat-tools"><div class="cat-chips" id="veh-chips" role="group" aria-label="${esc(t('vehClassLabel'))}">${vehChips()}</div></div><div class="cat-tools"><input class="text-input cat-search" id="veh-search" type="search" placeholder="${esc(t('vehSearch'))}" aria-label="${esc(t('vehSearch'))}" autocomplete="off" spellcheck="false" value="${esc(vehUi.q)}">${hide}<span class="cat-matches" id="veh-matches">${vehMatches()}</span></div><div id="veh-grid-box">${vehGrid()}</div><p class="muted small cat-foot">${esc(t('vehBoats'))}</p>`;
+    }, t('catShow'));
+  }
+  function paintVehicles() {             // typing repaints the grid, the chips and the count only: the search box keeps its focus
+    const box = document.getElementById('veh-grid-box'), chips = document.getElementById('veh-chips'), m = document.getElementById('veh-matches');
+    if (!box || !chips || !m) return render();
+    box.innerHTML = vehGrid(); chips.innerHTML = vehChips(); m.innerHTML = vehMatches();
+  }
+  const phoneOpen = () => !!rowOf('phonecars', 0) && catOk();
+  function vehiclesTab(slot) {
+    const garage = carsCard(slot, true), phone = phoneOpen();
+    if (!phone) return garage;
+    if (!garage) vehUi.way = 'phone';
+    const n = (vehCat()?.items || []).length, cars = carItems().length;
+    const way = (id, ic, label, count) => `<button type="button" class="seg ${vehUi.way === id ? 'on' : ''}" data-action="vehWay" data-way="${id}" aria-pressed="${vehUi.way === id}">${icon(ic)}${esc(label)}${count ? ` <small>${count}</small>` : ''}</button>`;
+    const mine = myCars().length;
+    const plan = gpOn() ? gpBase().length : 0;
+    if ((vehUi.way === 'mine' || vehUi.way === 'plan') && !vehCat()) vehUi.way = 'phone';
+    if (vehUi.way === 'plan' && !plan) vehUi.way = 'phone';
+    const seg = garage || mine ? `<div class="unlock-row"><div class="segmented" role="group" aria-label="${esc(t('vehWayLabel'))}">${way('phone','car',t('vehPhone'),n ? money(n) : '')}${garage ? way('garage','folder',t('vehGarage'),cars) : ''}${mine ? way('mine','key','Your cars',money(mine)) : ''}${plan ? way('plan','grid','Garage planner',money(plan)) : ''}</div></div>` : '';
+    return `${seg}<div class="veh-way" id="veh-phone" ${vehUi.way === 'phone' ? '' : 'hidden'}>${phonePane()}</div>${garage ? `<div class="veh-way" id="veh-garage" ${vehUi.way === 'garage' ? '' : 'hidden'}>${garage}</div>` : ''}${mine ? `<div class="veh-way" id="veh-mine" ${vehUi.way === 'mine' ? '' : 'hidden'}>${minePane()}</div>` : ''}${plan ? `<div class="veh-way" id="veh-plan" ${vehUi.way === 'plan' ? '' : 'hidden'}>${gpPane()}</div>` : ''}`;
+  }
+
+  // ---- Your cars and Replace (2026-12-03) ----------------------------------------------------------------------------------
+  // Every car on the player's list (neon_vehicles.my_cars): its picture, plate and place; Customize (the Car Studio on that
+  // very car) and Replace (it goes out, a car picked here comes in). Replace is a trial, only where the engine says so.
+  const myCars = () => vehCat()?.mine || [];
+  const replOn = () => vehCat()?.replace === true && !blocked();
+  const replOut = way => [...repl].filter(([,x])=>x.way === way).map(([g])=>g);
+  const replFor = (way, v) => { const e = [...repl].find(([,x])=>x.way === way && (x.id === v || x.key === v)); return e ? e[0] : ''; };
+  const mineOf = g => myCars().find(c=>c.g === g) || null;
+  const mineName = g => mineOf(g)?.name || 'a car';
+  const replSpots = () => myCars().filter(c=>c.swap && c.spot && !repl.has(c.g));
+  function garageSwap(i) {               // a Garage copy: the car it replaces (and that car's spot), or the spot picked in the planner
+    if (i.kind !== 'car' || !(i.newValue > i.value)) return {};
+    const g = replFor('garage', itemKey(i)), h = g && vehCat() ? gpHome(g) : null, s = gpNew.get(itemKey(i));
+    return g ? {swap:[g], ...(h ? {spot:{to:h.to, k:h.k}} : {})} : s ? {spot:{to:s.to, k:s.k}} : {};
+  }
+  // a replace whose new car left the basket, or whose old car is no longer in the save, goes
+  function replTidy() {
+    if (!vehCat()) return;
+    for (const [g, x] of [...repl]) if (!mineOf(g) || (x.way === 'phone' ? !basket.veh.has(x.id) : draft[x.key] !== '1')) repl.delete(g);
+  }
+  const PLACES = [['garage','In a garage'],['street','Out on the street'],['exclusive','Kept for you'],['impound','Impound'],['other','Somewhere else']];
+  const placeOf = c => c.where === 'personal' || c.where === 'pool' ? 'street' : PLACES.some(p=>p[0] === c.where) ? c.where : 'other';
+  const placeWord = c => (placeOf(c) === 'garage' && c.propName) || (PLACES.find(p=>p[0] === placeOf(c)) || PLACES[4])[1];   // 2026-12-04: a garage car says which garage
+  // garage cars grouped by the garage (property) they stand in, by name; one block per garage
+  const byGarage = list => [...list.reduce((m, c)=>{ const k = c.propName || 'Garage'; if (!m.has(k)) m.set(k, []); m.get(k).push(c); return m; }, new Map())].sort((a,b)=>a[0].localeCompare(b[0], undefined, {numeric:true}));
+  const garageBlocks = (list, tile) => `<div class="garage-list">${byGarage(list).map(([name, cars])=>`<div class="garage-block"><h4 class="garage-name">${icon('folder')}<span>${esc(name)}</span><small>${cars.length} ${cars.length === 1 ? 'car' : 'cars'}</small></h4><div class="pic-grid">${cars.map(tile).join('')}</div></div>`).join('')}</div>`;
+  const minePic = c => { const it = (vehCat()?.items || []).find(x=>x.id === c.id); return it ? {...it} : {cls:'other'}; };
+  // 2026-12-04, the owner: a replace shows both cars with their pictures (the one going out and the one coming in), not only a name
+  function rpStrip(g) {
+    const x = repl.get(g), c = mineOf(g);
+    if (!x || !c) return '';
+    const phone = x.way === 'phone', inCar = phone ? (vehCat()?.items || []).find(v=>v.id === x.id) : carItems().find(v=>itemKey(v) === x.key);
+    const inPic = inCar ? (phone ? inCar : garageInfo(inCar) || {}) : null, inName = inCar ? (phone ? inCar.name : carName(inCar)) : 'New car';
+    const side = (cls, label, pic, name) => `<span class="rp-mini ${cls}"><small>${esc(label)}</small>${picBox('v', pic || {cls:'car'}, '', '')}<b title="${esc(name)}">${esc(name)}</b></span>`;
+    return `<div class="rp-strip">${side('out', 'Goes out', minePic(c), c.name)}<span class="rp-strip-arrow">${icon('swap')}</span>${side('in', 'Comes in', inPic, inName)}</div>`;
+  }
+  function mineTile(c) {
+    const it = (vehCat()?.items || []).find(x=>x.id === c.id), rp = repl.get(c.g);
+    const copy = c.k && it?.studio && (it.own || []).some(x=>x.k === c.k), tuned = c.k && studio.has('own:' + c.k);
+    const to = rp ? (rp.way === 'phone' ? (vehCat()?.items || []).find(x=>x.id === rp.id)?.name : carName(carItems().find(x=>itemKey(x) === rp.key) || {name:''})) : '';
+    const badges = (rp ? `<span class="tag swap">Replacing</span><span class="tag trial">${esc(t('trialTag'))}</span>` : tuned ? `<span class="tag custom">Changed</span>` : '') + (c.pending ? `<span class="tag">Not built yet</span>` : '');
+    const plate = c.plate ? `<span class="rp-plate">${esc(c.plate)}</span>` : '';
+    const cust = copy && !rp ? `<button type="button" class="studio-btn${tuned ? ' on' : ''}" data-action="studioOpen" data-id="${esc(it.id)}" data-own="${esc(c.k)}" ${blocked() ? 'disabled' : ''}>${icon('sparkle')}<span>${tuned ? 'Changed · edit' : 'Customize'}</span></button>` : '';
+    const rb = rp ? `${rpStrip(c.g)}<button type="button" class="rp-btn on" data-action="rpUndo" data-g="${esc(c.g)}">${icon('swap')}<span>→ ${esc(to || 'new car')} · undo</span></button>`
+      : replOn() && c.swap ? `<button type="button" class="rp-btn" data-action="rpOpen" data-way="phone" data-g="${esc(c.g)}">${icon('swap')}<span>Replace</span></button>${c.spot && carItems().some(x=>!x.value) ? `<button type="button" class="rp-btn rp-garage" data-action="rpOpen" data-way="garage" data-g="${esc(c.g)}">${icon('folder')}<span>Garage swap</span></button>` : ''}` : '';
+    return `<div class="pic-tile mine-tile${rp ? ' replaced' : ''}${tuned ? ' custom' : ''}">${picBox('v', minePic(c), '', badges)}<div class="pic-main"><span class="pic-text"><span class="pic-name">${esc(c.name)}</span><small>${plate}${esc(placeWord(c))}</small></span></div>${cust || rb ? `<div class="mine-acts">${cust}${rb}</div>` : ''}</div>`;
+  }
+  function minePane() {
+    const all = myCars(), q = normText(vehUi.mq || '');
+    const shown = all.filter(c=>!q || normText(`${c.name} ${c.plate || ''} ${placeWord(c)}`).includes(q));
+    const groups = PLACES.map(([k, label])=>[k, label, shown.filter(c=>placeOf(c) === k)]).filter(g=>g[2].length);
+    const n = repl.size, tuned = all.filter(c=>c.k && studio.has('own:' + c.k)).length;
+    const bar = `<div class="cat-bar mine-bar"><div class="cat-meters"><div class="cat-meter"><span class="cat-num"><b>${money(all.length)}</b></span><small>cars in this save</small></div></div><div class="cat-text"><p class="cat-room">${n || tuned ? [n ? `${n} to replace` : '', tuned ? `${tuned} changed` : ''].filter(Boolean).join(' · ') : 'Pick a car to customize or replace'}</p><p class="cat-sub">Customize changes a car in place. Replace takes it out of your save and puts a car you pick in its place, as one edit.</p>${n ? `<p class="cat-trial">${icon('alert')}<span>Replace is a trial until you test it on your PS5.</span></p>` : ''}</div></div>`;
+    const search = `<div class="cat-tools"><input class="text-input cat-search" id="mine-search" type="search" placeholder="Search your cars: name, plate or place" aria-label="Search your cars" autocomplete="off" spellcheck="false" value="${esc(vehUi.mq || '')}"></div>`;
+    return `<section class="group mine-card">${bar}${search}<div id="mine-box">${mineList()}</div></section>`;
+  }
+  function mineList() {
+    const all = myCars(), q = normText(vehUi.mq || '');
+    const shown = all.filter(c=>!q || normText(`${c.name} ${c.plate || ''} ${placeWord(c)}`).includes(q));
+    const groups = PLACES.map(([k, label])=>[k, label, shown.filter(c=>placeOf(c) === k)]).filter(g=>g[2].length);
+    return `${groups.length ? groups.map(([k, label, list])=>`<h3 class="unlock-sub mine-h">${icon(k === 'garage' ? 'folder' : 'car')}${esc(k === 'garage' ? 'In your garages' : label)} <small>${list.length}</small></h3>${k === 'garage' ? garageBlocks(list, mineTile) : `<div class="pic-grid">${list.map(mineTile).join('')}</div>`}`).join('') : `<p class="muted small">${esc(t('catNone'))}</p>`}`;
+  }
+  // ---- Garage planner (2026-12-04, the owner liked idea 3; "make it wow"): only the garages this save has, side by side,
+  // with spots and car pictures. Drag a car to a free spot (move) or onto another car (swap); tap a car for Move / Replace /
+  // Remove; tap a free spot to put a new car (a Garage copy) exactly there. Engine: neon_vehicles.move_garage_cars (moves),
+  // swap_out (removed cars, the Replace policy), _add_cars want (new car's spot). All trials until tested on a PS5.
+  const gpBase = () => vehCat()?.garages || [];
+  const gpOn = () => !!rowOf('garagemove', 0) && gpBase().length > 0;
+  const gpHome = g => { for (const G of gpBase()) for (const [k, c] of Object.entries(G.cars || {})) if (c === g) return {to:G.g, k:Number(k)}; return null; };
+  const gpCopy = key => carItems().find(x=>itemKey(x) === key) || null;
+  function gpLayout() {                  // garage guid -> its spots: car guid, 'new:<item key>' or '' after the plan
+    const L = new Map(gpBase().map(G=>[G.g, Array.from({length:G.spots}, (_, k)=>(G.cars || {})[k] || '')]));
+    for (const sp of L.values()) for (let k = 0; k < sp.length; k++) if (gmoves.has(sp[k]) || gpGone.has(sp[k])) sp[k] = '';
+    for (const [g, m] of gmoves) { const sp = L.get(m.to); if (sp && m.k < sp.length) sp[m.k] = g; }
+    for (const [key, m] of gpNew) { const sp = L.get(m.to); if (sp && m.k < sp.length && !sp[m.k]) sp[m.k] = 'new:' + key; }
+    return L;
+  }
+  function gpTidy() {                    // what no longer fits goes: a new car unticked, a car that left the save
+    if (!vehCat()) return;
+    for (const g of [...gpGone]) if (!gpHome(g) || repl.has(g) || gmoves.has(g)) gpGone.delete(g);
+    for (const [key, m] of [...gpNew]) if (draft[key] !== '1' || !gpCopy(key)) gpNew.delete(key);
+    if (gmoves.size) {
+      const L = gpLayout(), placed = [...L.values()].flat().filter(Boolean);
+      if ([...gmoves.keys()].some(g=>!gpHome(g) || repl.has(g) || !L.has(gmoves.get(g).to)) || new Set(placed).size !== placed.length) { gmoves.clear(); gpSel = ''; }
+    }
+    const L = gpLayout();
+    for (const [key, m] of [...gpNew]) if ((L.get(m.to) || [])[m.k] !== 'new:' + key) gpNew.delete(key);
+  }
+  function gpPlace(g, to, k) {           // car g to spot (to, k); a car standing there takes g's old spot (a swap)
+    const L = gpLayout(), from = [...L].map(([G, sp])=>[G, sp.indexOf(g)]).find(x=>x[1] >= 0), sp = L.get(to);
+    if (!from || !sp || !(k >= 0 && k < sp.length) || blocked() || repl.has(g)) return false;
+    const other = sp[k];
+    if (other === g || (other && (repl.has(other) || other.startsWith('new:')))) { toast('That spot is taken by a car that is being replaced or added.'); return false; }
+    const put = (car, G, kk) => { const h = gpHome(car); if (h && h.to === G && h.k === kk) gmoves.delete(car); else gmoves.set(car, {to:G, k:kk}); };
+    put(g, to, k);
+    if (other) put(other, from[0], from[1]);
+    gpLand = new Set([g, other].filter(Boolean));
+    syncPicks();
+    return true;
+  }
+  function gpNames() {                   // garage guid -> its name ("· 2" when a property has more than one garage)
+    const base = gpBase(), count = {}, seen = {}, out = new Map();
+    base.forEach(G=>{ count[G.name] = (count[G.name] || 0) + 1; });
+    base.forEach(G=>{ seen[G.name] = (seen[G.name] || 0) + 1; out.set(G.g, count[G.name] > 1 ? `${G.name} · ${seen[G.name]}` : G.name); });
+    return out;
+  }
+  // FLIP: every car picture glides from where it stood to its new spot after a render (Web Animations; none in the selftest)
+  function gpRender() {
+    const before = new Map();
+    root.querySelectorAll?.('.gp-spot[data-tok]')?.forEach?.(el=>{ const r = el.getBoundingClientRect?.(); if (r) before.set(el.dataset.tok, r); });
+    render(); gpLand = new Set();
+    if (!before.size || matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+    root.querySelectorAll?.('.gp-spot[data-tok]')?.forEach?.(el=>{ const a = before.get(el.dataset.tok), b = el.getBoundingClientRect?.();
+      if (!a || !b || typeof el.animate !== 'function') return;
+      const dx = a.left - b.left, dy = a.top - b.top;
+      if (Math.abs(dx) + Math.abs(dy) > 2) el.animate([{transform:`translate(${dx}px,${dy}px) scale(1.06)`, zIndex:5, boxShadow:'0 24px 50px -12px rgba(43,228,240,.6)'}, {transform:'none', zIndex:5}], {duration:560, easing:'cubic-bezier(.2,.9,.25,1.15)'}); });
+  }
+  function gpSpot(G, k, tok) {
+    const isNew = tok.startsWith('new:'), g = isNew ? '' : tok, key = isNew ? tok.slice(4) : '';
+    const sel = !!tok && gpSel === tok, land = gpLand.has(tok) ? ' land' : '';
+    if (!tok) return `<button type="button" class="gp-spot free${gpSel && !gpSel.startsWith('new:') ? ' target' : ''}" data-action="gpSpot" data-to="${esc(G)}" data-k="${k}" title="${esc(gpSel ? 'Put the picked car here' : 'Put a new car here')}"><span class="gp-free">${icon('plus')}<small>${esc(gpSel && !gpSel.startsWith('new:') ? 'Move it here' : 'Add a car')}</small><em>Spot ${k + 1}</em></span></button>`;
+    if (isNew) { const c = gpCopy(key);
+      return `<button type="button" class="gp-spot car new${sel ? ' sel' : ''}${land}" data-action="gpSpot" data-to="${esc(G)}" data-k="${k}" data-tok="${esc(tok)}" title="New car: tap to take it out again">${picBox('v', c ? garageInfo(c) || {} : {cls:'car'}, '', `<span class="tag new">New</span><span class="tag trial">${esc(t('trialTag'))}</span>`)}<span class="gp-name">${esc(c ? carName(c) : 'New car')}</span><small class="gp-sub">Comes in · Spot ${k + 1}</small></button>`; }
+    const c = mineOf(g), moved = gmoves.has(g), rp = repl.get(g), locked = !!rp || blocked();
+    const tags = moved ? `<span class="tag swap">Moved</span><span class="tag trial">${esc(t('trialTag'))}</span>` : rp ? `<span class="tag swap">Replacing</span><span class="tag trial">${esc(t('trialTag'))}</span>` : '';
+    return `<button type="button" class="gp-spot car${moved ? ' moved' : ''}${sel ? ' sel' : ''}${rp ? ' replaced' : ''}${land}" data-action="gpSpot" data-to="${esc(G)}" data-k="${k}" data-g="${esc(g)}" data-tok="${esc(tok)}" ${locked ? '' : 'draggable="true"'} title="${esc(rp ? 'Being replaced: tap to see it' : 'Drag it, or tap it for Move, Replace, Remove')}">${picBox('v', c ? minePic(c) : {cls:'car'}, '', tags)}<span class="gp-name">${esc(c?.name || 'Car')}</span><small class="gp-sub">${c?.plate ? `<span class="rp-plate">${esc(c.plate)}</span>` : ''}Spot ${k + 1}</small></button>`;
+  }
+  function gpMenu() {                    // the picked car: a big card with what can be done to it
+    if (!gpSel) return '';
+    const names = gpNames(), L = gpLayout(), at = [...L].map(([G, sp])=>[G, sp.indexOf(gpSel)]).find(x=>x[1] >= 0);
+    const where = at ? `${names.get(at[0])} · spot ${at[1] + 1}` : '';
+    const close = `<button type="button" class="st-x ghost gp-x" data-action="gpPick" data-tok="" aria-label="Close">${icon('x')}</button>`;
+    if (gpSel.startsWith('new:')) { const c = gpCopy(gpSel.slice(4));
+      return `<div class="gp-menu">${picBox('v', c ? garageInfo(c) || {} : {cls:'car'}, '', '')}<div class="gp-menu-text"><small>New car · comes in</small><b>${esc(c ? carName(c) : 'New car')}</b><span>${esc(where)}</span></div><div class="gp-menu-acts"><button type="button" class="rp-btn" data-action="gpUnNew">${icon('undo')}<span>Take it out again</span></button></div>${close}</div>`; }
+    const c = mineOf(gpSel), rp = repl.get(gpSel);
+    if (!c) return '';
+    if (rp) return `<div class="gp-menu">${picBox('v', minePic(c), '', '')}<div class="gp-menu-text"><small>Being replaced</small><b>${esc(c.name)}</b><span>${esc(where)}</span></div><div class="gp-menu-acts">${rpStrip(gpSel)}<button type="button" class="rp-btn on" data-action="rpUndo" data-g="${esc(gpSel)}">${icon('undo')}<span>Undo the replace</span></button></div>${close}</div>`;
+    const canRp = replOn() && c.swap && !gmoves.has(c.g), canGarage = canRp && c.spot && carItems().some(x=>!x.value && draft[itemKey(x)] !== '1');
+    const acts = `<span class="gp-hint">${icon('swap')}<span>Move: tap a free spot or another car</span></span>`
+      + (canRp ? `<button type="button" class="rp-btn" data-action="rpOpen" data-way="phone" data-g="${esc(c.g)}">${icon('car')}<span>Replace (phone car)</span></button>` : '')
+      + (canGarage ? `<button type="button" class="rp-btn rp-garage" data-action="rpOpen" data-way="garage" data-g="${esc(c.g)}">${icon('folder')}<span>Replace (garage car)</span></button>` : '')
+      + (replOn() && c.swap && !gmoves.has(c.g) ? (gpAsk === c.g ? `<button type="button" class="rp-btn gp-del sure" data-action="gpRemove" data-g="${esc(c.g)}">${icon('alert')}<span>Sure? Remove it</span></button>` : `<button type="button" class="rp-btn gp-del" data-action="gpAskRemove" data-g="${esc(c.g)}">${icon('x')}<span>Remove</span></button>`) : '')
+      + (gmoves.has(c.g) ? `<button type="button" class="rp-btn" data-action="gpBack" data-g="${esc(c.g)}">${icon('undo')}<span>Put it back</span></button>` : '');
+    return `<div class="gp-menu">${picBox('v', minePic(c), '', '')}<div class="gp-menu-text"><small>Picked</small><b>${esc(c.name)}</b><span>${c.plate ? `<span class="rp-plate">${esc(c.plate)}</span>` : ''}${esc(where)}</span></div><div class="gp-menu-acts">${acts}</div>${close}</div>`;
+  }
+  function gpPane() {
+    const base = gpBase(), L = gpLayout(), names = gpNames();
+    const used = [...L.values()].flat().filter(Boolean).length, spots = base.reduce((n, G)=>n + G.spots, 0), n = gmoves.size, gone = gpGone.size, add = gpNew.size;
+    const said = [n ? `${n} moved` : '', gone ? `${gone} removed` : '', add ? `${add} new` : '', repl.size ? `${repl.size} replaced` : ''].filter(Boolean).join(' · ');
+    const pct = spots ? Math.round(used * 100 / spots) : 0;
+    const bar = `<div class="cat-bar gp-bar"><div class="cat-meters"><div class="cat-meter"><span class="cat-num"><b>${money(base.length)}</b></span><small>${base.length === 1 ? 'garage' : 'garages'}</small></div><div class="cat-meter"><span class="cat-num"><b>${money(used)}</b><small>/${money(spots)}</small></span><small>spots used</small><span class="gp-fill"><i style="width:${pct}%"></i></span></div></div><div class="cat-text"><p class="cat-room" role="status">${said || 'Your garages, as they are in this save'}</p><p class="cat-sub">Drag a car to another spot, or onto a car to swap. Tap a car to replace or remove it. Tap a free spot to put a new car there.</p>${said ? `<p class="cat-trial">${icon('alert')}<span>The Garage planner is a trial until you test it on your PS5. Keep a backup of this save.</span></p>` : ''}</div><div class="cat-actions">${button('Undo all','gpReset','row-btn',!(n || gone || add) || blocked())}</div></div>`;
+    const card = (G, i) => { const sp = L.get(G.g), full = sp.every(Boolean), u = sp.filter(Boolean).length;
+      return `<div class="gp-garage${full ? ' full' : ''}" style="--i:${i}"><h4 class="garage-name">${icon('folder')}<span>${esc(names.get(G.g))}</span><small>${u}/${sp.length}${full ? ' · full' : ''}</small></h4><span class="gp-dots" aria-hidden="true">${sp.map(x=>`<i class="${x ? 'on' : ''}"></i>`).join('')}</span><div class="gp-spots">${sp.map((tok, k)=>gpSpot(G.g, k, tok)).join('')}</div></div>`; };
+    const gone_ = gone ? `<div class="gp-gone"><h4 class="garage-name">${icon('x')}<span>Leaving your save</span><small>${gone}</small></h4><div class="gp-gone-list">${[...gpGone].map(g=>{ const c = mineOf(g); return `<span class="gp-gone-car">${picBox('v', c ? minePic(c) : {cls:'car'}, '', '')}<b>${esc(c?.name || 'Car')}</b><button type="button" class="rp-btn" data-action="gpKeep" data-g="${esc(g)}">${icon('undo')}<span>Keep it</span></button></span>`; }).join('')}</div></div>` : '';
+    return `<section class="group gp-card">${bar}<div id="gp-menu-box">${gpMenu()}</div>${base.length ? `<div class="gp-grid">${base.map(card).join('')}</div>` : `<p class="muted small">${esc(t('catNone'))}</p>`}${gone_}</section>`;
+  }
+  // "Put a car here": the Garage copies that can come in, with pictures, for one free spot
+  let gpAdd = {open:false,to:'',k:0,q:'',enter:0};
+  function gpAddView() {
+    if (!gpAdd.open) return '';
+    const fresh = Date.now() - gpAdd.enter < 400 ? ' enter' : '', q = normText(gpAdd.q), names = gpNames();
+    const phoneBy = phoneByGarage();
+    const cars = carItems().filter(c=>!c.value && draft[itemKey(c)] !== '1' && !phoneBy.has(c.idx) && (!q || normText(`${carName(c)} ${c.name} ${c.model || ''}`).includes(q)));
+    const list = cars.length ? `<div class="pic-grid rp-grid">${cars.slice(0, 96).map(c=>`<button type="button" class="pic-tile rp-pick" data-action="gpAddPick" data-key="${esc(itemKey(c))}">${picBox('v', garageInfo(c) || {}, '', '')}<span class="pic-main"><span class="pic-text"><span class="pic-name">${esc(carName(c))}</span><small>${esc(gcGroup(c))}</small></span></span></button>`).join('')}</div>` : `<p class="muted small">No more garage cars to add.</p>`;
+    return `<div class="st-scrim${fresh}" data-action="gpAddClose"></div><section class="studio rp${fresh}" role="dialog" aria-modal="true" aria-label="Put a car here"><div class="rp-main"><header class="st-head rp-head"><div><div class="st-eyebrow">${icon('plus')} Put a car here</div><h2>${esc(names.get(gpAdd.to) || 'Garage')} · spot ${gpAdd.k + 1}</h2></div><button type="button" class="st-x ghost" data-action="gpAddClose" aria-label="Close">${icon('x')}</button></header><div class="st-body rp-body"><div class="st-tools rp-tools"><input class="text-input" id="gp-q" type="search" placeholder="Search a car by name" value="${esc(gpAdd.q)}" autocomplete="off" spellcheck="false"></div>${list}</div><footer class="rp-foot"><p class="muted small">${icon('flask')} A copy of a real car, parked exactly in this spot. A trial until you test it on your PS5.</p></footer></div></section>`;
+  }
+  function gpReview() {                  // Review: one line per change of the planner
+    const names = gpNames(), out = [];
+    for (const [g, m] of gmoves) { const c = mineOf(g), h = gpHome(g); out.push(`${esc(c?.name || 'Car')}: ${esc(h ? names.get(h.to) || '' : '')} → ${esc(names.get(m.to) || '')} spot ${m.k + 1}`); }
+    for (const g of gpGone) out.push(`${esc(mineOf(g)?.name || 'Car')}: removed from your save`);
+    for (const [key, m] of gpNew) { const c = gpCopy(key); out.push(`${esc(c ? carName(c) : 'New car')}: new in ${esc(names.get(m.to) || '')} spot ${m.k + 1}`); }
+    return out.join('<br>');
+  }
+  function rpOpen(d) {
+    rpUi = {open:true,way:d.way === 'garage' ? 'garage' : 'phone',out:d.g || '',inId:d.id || '',inKey:d.key || '',q:'',page:1,enter:Date.now()};
+    render(); if (rpUi.way === 'phone') void loadCatalog('vehicles');
+  }
+  // what a phone replace can bring in: not owned, open, not in the basket, not its Garage copy ticked
+  const rpCanIn = c => !c.owned && !c.locked && !(isTrial(c) && !trialsOpen()) && !basket.veh.has(c.id) && !(c.garage !== null && c.garage !== undefined && garageTicked(c.garage));
+  // a car can go out: cleanly one car, not already going; for a Garage copy only one whose garage spot frees; on a full
+  // phone list not the only car out on the street (the new one is put beside it)
+  function rpCanOut(c) {
+    if (!c.swap || repl.has(c.g) || gmoves.has(c.g) || gpGone.has(c.g)) return false;
+    if (rpUi.way === 'garage') return !!c.spot;
+    return !(c.last && phoneNow().left <= 0);
+  }
+  function rpView() {
+    if (!rpUi.open) return '';
+    const fresh = Date.now() - rpUi.enter < 400 ? ' enter' : '', garage = rpUi.way === 'garage';
+    const out = mineOf(rpUi.out), inCar = garage ? carItems().find(x=>itemKey(x) === rpUi.inKey) : (vehCat()?.items || []).find(x=>x.id === rpUi.inId);
+    const inPic = inCar ? (garage ? garageInfo(inCar) || {} : inCar) : null, inName = inCar ? (garage ? carName(inCar) : inCar.name) : '';
+    const side = (label, pic, name, sub, step) => `<button type="button" class="rp-side${pic ? ' set' : ''}${rpUi.step === step ? ' now' : ''}" data-action="rpStep" data-step="${step}"><small>${esc(label)}</small>${picBox('v', pic || {cls:'car'}, '', '')}<b>${esc(name || (step === 'out' ? 'Pick your car' : 'Pick the new car'))}</b><span class="muted small">${esc(sub || '')}</span></button>`;
+    const step = rpUi.step || (!out ? 'out' : !inCar ? 'in' : '');
+    rpUi.step = step;
+    const pair = `<div class="rp-pair">${side('Goes out of your save', out ? minePic(out) : null, out?.name, out ? [out.plate, placeWord(out)].filter(Boolean).join(' · ') : '', 'out')}<span class="rp-arrow">${icon('swap')}</span>${side(garage ? 'Comes into that garage spot' : 'Comes in (Scooter Bros app)', inPic, inName, inCar ? (garage ? gcGroup(inCar) : [clsWord(inCar.cls), inCar.maker].filter(Boolean).join(' · ')) : '', 'in')}</div>`;
+    const q = normText(rpUi.q);
+    let list = '';
+    if (step === 'out') {
+      const cars = myCars().filter(c=>!q || normText(`${c.name} ${c.plate || ''} ${placeWord(c)}`).includes(q));
+      list = PLACES.map(([k, label])=>{ const g = cars.filter(c=>placeOf(c) === k); return g.length ? `<h3 class="unlock-sub mine-h">${esc(label)} <small>${g.length}</small></h3><div class="pic-grid rp-grid">${g.map(c=>{ const ok = rpCanOut(c), why = !c.swap ? 'This car can\'t be taken out safely' : repl.has(c.g) ? 'Already being replaced' : garage && !c.spot ? 'Its spot is not one a new garage car can use' : c.last ? 'The only car out on the street: the new one goes beside it' : '';
+        return `<button type="button" class="pic-tile rp-pick${c.g === rpUi.out ? ' on' : ''}${ok ? '' : ' off'}" data-action="rpOut" data-g="${esc(c.g)}" ${ok ? '' : `disabled title="${esc(why)}"`}>${picBox('v', minePic(c), '', '')}<span class="pic-main"><span class="pic-text"><span class="pic-name">${esc(c.name)}</span><small>${c.plate ? `<span class="rp-plate">${esc(c.plate)}</span>` : ''}${esc(ok ? placeWord(c) : why)}</small></span></span></button>`; }).join('')}</div>` : ''; }).join('') || `<p class="muted small">${esc(t('catNone'))}</p>`;
+    } else if (step === 'in') {
+      if (garage) {
+        const cars = carItems().filter(c=>!c.value && draft[itemKey(c)] !== '1' && !phoneByGarage().has(c.idx) && (!q || normText(`${carName(c)} ${c.name} ${c.model}`).includes(q)));
+        list = `<div class="pic-grid rp-grid">${cars.slice(0, rpUi.page * 48).map(c=>`<button type="button" class="pic-tile rp-pick${itemKey(c) === rpUi.inKey ? ' on' : ''}" data-action="rpIn" data-key="${esc(itemKey(c))}">${picBox('v', garageInfo(c) || {}, '', '')}<span class="pic-main"><span class="pic-text"><span class="pic-name">${esc(carName(c))}</span><small>${esc(gcGroup(c))}</small></span></span></button>`).join('') || `<p class="muted small">${esc(t('catNone'))}</p>`}</div>${cars.length > rpUi.page * 48 ? `<div class="unlock-more">${button(`Show more (${cars.length - rpUi.page * 48})`,'rpMore','row-btn')}</div>` : ''}`;
+      } else if (!vehCat()) list = skeleton(4);
+      else {
+        const cars = (vehCat().items || []).filter(c=>rpCanIn(c) && (!q || matches(searchKey(c,()=>[c.name,c.maker,c.id,clsWord(c.cls)]), q)));
+        list = `<div class="pic-grid rp-grid">${cars.slice(0, rpUi.page * 48).map(c=>`<button type="button" class="pic-tile rp-pick${c.id === rpUi.inId ? ' on' : ''}" data-action="rpIn" data-id="${esc(c.id)}">${picBox('v', c, '', isTrial(c) ? trialTag(c.trial) : '')}<span class="pic-main"><span class="pic-text"><span class="pic-name">${esc(c.name)}</span><small>${esc([clsWord(c.cls), c.maker].filter(Boolean).join(' · '))}</small></span></span></button>`).join('') || `<p class="muted small">${esc(t('catNone'))}</p>`}</div>${cars.length > rpUi.page * 48 ? `<div class="unlock-more">${button(`Show more (${cars.length - rpUi.page * 48})`,'rpMore','row-btn')}</div>` : ''}`;
+      }
+    }
+    // a list already over its limit (a save from another tool): one out, one in still does not fit
+    const P = phoneNow(), over = !garage && P.used - 1 + P.n + 1 > P.limit;
+    const ready = !!out && !!inCar && rpCanOut(out) && !over;
+    const head = step ? `<div class="st-tools rp-tools"><input class="text-input" id="rp-q" type="search" placeholder="${esc(step === 'out' ? 'Search your cars: name, plate or place' : 'Search the new car by name or maker')}" value="${esc(rpUi.q)}" autocomplete="off" spellcheck="false"></div>` : `<p class="muted rp-ready">${icon('check')} Ready. The swap goes in with your other changes when you press Prepare.</p>`;
+    return `<div class="st-scrim${fresh}" data-action="rpClose"></div><section class="studio rp${fresh}" role="dialog" aria-modal="true" aria-label="Replace a car"><div class="rp-main"><header class="st-head rp-head"><div><div class="st-eyebrow">${icon('swap')} Replace a car</div><h2>${esc(garage ? 'Garage full: swap one of your cars' : 'Swap one of your cars')}</h2></div>${button('','rpClose','st-x ghost',false,'aria-label="Close"').replace('</button>',`${icon('x')}</button>`)}</header>${pair}<div class="st-body rp-body">${head}${list}</div><footer class="rp-foot">${over ? `<p class="cat-warn small">${icon('alert')}<span>This list holds ${money(P.used)} of ${money(P.limit)}: one swap still leaves no room. Take ${money(P.used - P.limit + 1)} cars out first.</span></p>` : ''}<p class="muted small">${icon('flask')} Your car leaves the save completely (with its parts). A trial until you test it on your PS5: keep a backup of this save.</p><div class="st-actions">${button('Cancel','rpClose','ghost')}${button('Replace','rpDone','primary',!ready)}</div></footer></div></section>`;
+  }
+
+  // ---- Weapons: the 0.3.x armory, then (with the catalog) pictures, kinds, parts and finishes --------------------------------
+  function gunItems(who) { return (currentSlot()?.items || []).filter(i=>i.kind === 'gun' && (who === undefined || i.inv === who)); }
+  function armoryCard() {
+    // Every weapon a game-written save on this PC holds, per character: a ticked one is copied with its attachments.
+    const all = gunItems();
+    if (!all.length) return '';
+    const whoList = [0, 1].filter(n=>all.some(i=>i.inv === n));
+    if (!whoList.includes(armory.who)) armory.who = whoList[0];
+    const mine = gunItems(armory.who), classes = GUN_CLASSES.filter(c=>mine.some(i=>i.cls === c));
+    if (armory.cls !== 'All' && !classes.includes(armory.cls)) armory.cls = 'All';
+    const gq = (armory.q || '').trim().toLowerCase();
+    const shown = mine.filter(i=>(armory.cls === 'All' || i.cls === armory.cls) && (!gq || i.name.toLowerCase().includes(gq) || i.cls.toLowerCase().includes(gq)));
+    const ticked = i => !i.value && draft[itemKey(i)] === '1', count = list => list.filter(ticked).length, open = list => list.some(i=>!i.value && !ticked(i));
+    const tabs = whoList.map(n=>{ const g = gunItems(n);
+      return `<button type="button" class="seg ${armory.who === n ? 'on' : ''}" data-action="armoryWho" data-who="${n}" aria-pressed="${armory.who === n}">${esc(WHO[n] || 'Character ' + (n + 1))} <small>${g.filter(i=>i.value).length + count(g)}/${g.length}</small></button>`; }).join('');
+    const chips = ['All', ...classes].map(c=>{ const g = c === 'All' ? mine : mine.filter(i=>i.cls === c);
+      return `<button type="button" class="class-chip ${armory.cls === c ? 'on' : ''}" data-action="armoryClass" data-cls="${esc(c)}" aria-pressed="${armory.cls === c}">${esc(c)} <small>${g.length}</small></button>`; }).join('');
+    const tile = i => { const key = itemKey(i), on = ticked(i), owned = !!i.value;
+      return `<label class="gun-pick ${on ? 'on' : ''} ${owned ? 'owned' : ''}"><input type="checkbox" data-gun="${esc(key)}" aria-label="${esc((owned ? 'Already owned: ' : 'Add: ') + i.name)}" ${owned || on ? 'checked' : ''} ${owned || blocked() ? 'disabled' : ''}><span class="gun-text"><span class="gun-name">${esc(i.name)}</span><small>${esc(i.cls)}${i.parts ? ` · ${i.parts} ${i.parts === 1 ? 'part' : 'parts'}` : ''}</small></span>${owned ? '<span class="tag ok">Owned</span>' : ''}</label>`; };
+    const who = WHO[armory.who] || 'this character', addShown = armory.cls === 'All' ? `Select all for ${who}` : `Select all ${armory.cls.toLowerCase()}`;
+    const tools = `${button(addShown,'gunsAdd','row-btn',blocked() || !open(shown),'data-scope="shown"')}${button('Select all (both)','gunsAdd','row-btn',blocked() || !open(all),'data-scope="both"')}${button('Clear','gunsClear','row-btn',blocked() || !count(all))}`;
+    return `<section class="group armory"><div class="group-head">${icon('weapon')}<h2>Armory</h2><span class="count">${count(all)} to add</span><span class="group-tools">${tools}</span></div><p class="muted small car-note">Select the weapons to add. Each one comes with its attachments, copied from a save the game wrote. Weapons a character already has stay as they are. Test on your own save first.</p><div class="unlock-search"><input class="text-input" id="gun-search" type="search" placeholder="Search a weapon by name or class" autocomplete="off" spellcheck="false" value="${esc(armory.q || '')}" aria-label="Search a weapon"></div><div class="armory-bar"><div class="seg-group" role="group" aria-label="Character">${tabs}</div><div class="class-chips" role="group" aria-label="Weapon class">${chips}</div></div><div class="gun-grid">${shown.map(tile).join('')}</div></section>`;
+  }
+  const weaponsCat = n => catGet('weapons', n);
+  const gunOf = (n, id) => (weaponsCat(n)?.items || []).find(g=>g.id === id) || null;
+  const gunRowOf = g => g?.gun ? gunItems().find(i=>itemKey(i) === g.gun) || null : null;
+  const gunTicked = g => { const r = gunRowOf(g); return !!r && !r.value && draft[itemKey(r)] === '1'; };
+  const kitRow = n => rowOf('gunkits', n);
+  const canKit = (n, g) => !!kitRow(n) && weaponsCat(n)?.kits === true && !g.owned && g.addable === true && !g.locked && !!g.kit;   // built from its stock kit
+  const gunAdded = (n, g) => gunTicked(g) || !!basket.guns[n].get(g.id)?.add;
+  const gunAddable = (n, g) => !g.owned && (!!gunRowOf(g) || canKit(n, g));
+  const partsSet = p => Object.values(p?.parts || {}).filter(Boolean).length;
+  const finishOf = (g, id) => (g?.finishes || []).find(f=>f.id === id) || null;
+  // a weapon pick is a trial when building it is (its stock kit), the finish picked is, or a part not seen is picked
+  const gunTrial = (g, p) => !!p && ((p.add && !!g.kitTrial) || !!finishOf(g, p.finish)?.trial || (p.finishes || []).some(id=>!!finishOf(g, id)?.trial) || (g.parts || []).some(s=>(s.options || []).some(o=>o.trial && p.parts[s.slot] === o.id)));
+  // "Unlock all variants" (owner's ask 2026-12-04, a trial): every weapon variant (finish) of the catalog the character
+  // lacks, on the weapons that can take one (a weapon the character has, or one built from its stock kit) -> [[g, ids]].
+  function variantsOpen(n) {
+    const c = weaponsCat(n);
+    if (!c || c.kits !== true || !kitRow(n)) return [];
+    return (c.items || []).map(g=>[g, (g.finishes || []).filter(f=>!f.owned && !(f.trial && !trialsOpen())).map(f=>f.id)])
+      .filter(([g, f])=>f.length && (g.owned ? g.kitOk !== false : canKit(n, g)));
+  }
+  // 2026-12-05, the owner: always show what the picked character already owns (weapons and variants), in green
+  function ownStats(n) {
+    const items = weaponsCat(n)?.items || [];
+    if (!items.length) return '';
+    const fs = items.flatMap(g=>(g.finishes || []).filter(f=>!(f.trial && !trialsOpen())));
+    const w = items.filter(g=>g.owned).length, v = fs.filter(f=>f.owned).length;
+    const chip = (ic, a, b, label) => `<span class="own-chip${a >= b ? ' full' : ''}">${icon(ic)}<b>${money(a)}</b><small>/ ${money(b)}</small><span>${esc(label)}</span></span>`;
+    return `<p class="own-stats" data-who="${n}"><span class="own-who">${esc(WHO[n])} owns</span>${chip('weapon', w, items.length, 'weapons')}${fs.length ? chip('sparkle', v, fs.length, 'variants in save') : ''}</p>`;
+  }
+  function gunPick(n, id) { const m = basket.guns[n]; if (!m.has(id)) m.set(id,{add:false,finish:'',parts:{},wear:false}); return m.get(id); }
+  // A plain Add of a weapon with a 'gun' row stays today's copy path (its 'gun' tick); parts or a finish build it from its
+  // stock kit instead (the engine then skips the 'gun' tick anyway). A pick with nothing left in it goes.
+  function gunSettle(n, g) {
+    const p = basket.guns[n].get(g.id), r = gunRowOf(g);
+    if (!p) return;
+    if (p.add && !p.finish && !p.finishes?.length && !partsSet(p) && r) { basket.guns[n].delete(g.id); draft[itemKey(r)] = '1'; return; }
+    if (p.add && r) draft[itemKey(r)] = money(r.value);
+    if (!p.add && !p.finish && !p.finishes?.length && !partsSet(p)) basket.guns[n].delete(g.id);
+  }
+  const KIND_ORDER = ['pistol','revolver','smg','assault','tactical','sporting','shotgun','sniper','mg','launcher','thrown','melee','tool','sports','other'];
+  const kindWord = k => word('gunKind', k);
+  // the weapon's kind key (pistol ... other): the contract's 'kind', or the writer's 'cls' when 'kind' is its display text
+  const gunKind = g => [g?.kind, g?.cls].find(x=>x && Object.hasOwn(window.UI_COPY.en.gunKind, x)) || 'other';
+  function gunsShownCat(n) {
+    const q = (armory.q || '').trim();
+    return (weaponsCat(n)?.items || []).filter(g=>(gunUi.kind === 'all' || gunKind(g) === gunUi.kind) && (!q || matches(searchKey(g,()=>[g.name,g.variant,g.id,g.kindData,...bothWords('gunKind',gunKind(g))]), q)));
+  }
+  function gunChips(n) {
+    const c = {}, items = weaponsCat(n)?.items || [];
+    for (const g of items) c[gunKind(g)] = (c[gunKind(g)] || 0) + 1;
+    const chip = (key, label, count) => `<button type="button" class="class-chip ${gunUi.kind === key ? 'on' : ''}" data-action="gunKind" data-kind="${esc(key)}" aria-pressed="${gunUi.kind === key}">${esc(label)} <small>${count}</small></button>`;
+    return chip('all', t('catAll'), items.length) + [...KIND_ORDER, ...Object.keys(c).filter(k=>!KIND_ORDER.includes(k))].filter(k=>c[k]).map(k=>chip(k, kindWord(k), c[k])).join('');
+  }
+  function kitTag(g, p) {
+    if (!p) return '';
+    const f = finishOf(g, p.finish)?.name || (p.finishes?.length ? tv('gunVariantsTag',{n:p.finishes.length}) : ''), n = partsSet(p);
+    const text = [f, n ? tv('gunKitSet',{n}) : ''].filter(Boolean).join(' · ');
+    return text ? `<span class="tag">${esc(text)}</span>` : '';
+  }
+  const kitChoices = (n, g) => !!kitRow(n) && weaponsCat(n)?.kits === true && (g.owned ? ((g.finishes || []).length > 0 || g.kitOk === false) : canKit(n, g) && (g.parts || []).length + (g.finishes || []).length > 0);
+  function gunTile(n, g) {
+    const owned = !!g.owned, p = basket.guns[n].get(g.id), add = gunAdded(n, g), row = gunRowOf(g);
+    const on = add || !!p?.finish || partsSet(p) > 0, can = gunAddable(n, g), locked = !owned && !row && !!g.locked, off = !owned && !can;
+    const badges = (owned ? `<span class="tag ok">${esc(t('catOwned'))}</span>` : '') + (!owned && g.kitTrial && !row ? trialTag('kit', locked) : '') + (off && !locked ? `<span class="tag" title="${esc(t('gunNoAddTitle'))}">${esc(t('gunNoAdd'))}</span>` : '');
+    const sub = [kindWord(gunKind(g)), g.variant].filter(Boolean).join(' · '), id = 'gw-' + g.id;
+    const kitBtn = kitChoices(n, g) ? button(t('gunKit'),'gunKit','row-btn' + (gunUi.kit === g.id ? ' primary' : ''),blocked(),`data-id="${esc(g.id)}" aria-expanded="${gunUi.kit === g.id}"`) : '';
+    const tag = kitTag(g, p), foot = kitBtn || tag ? `<div class="pic-foot">${kitBtn}${tag}</div>` : '';
+    const main = locked ? lockedMain(g.name, sub) : `<label class="pic-main"><input type="checkbox" id="${esc(id)}" data-gw="${esc(g.id)}" aria-label="${esc(tv(owned ? 'gunHave' : 'gunAdd',{name:g.name}))}" ${owned || add ? 'checked' : ''} ${owned || off || blocked() ? 'disabled' : ''}><span class="pic-text"><span class="pic-name">${esc(g.name)}</span><small>${esc(sub)}</small></span></label>`;
+    return `<div class="pic-tile gun-tile${on ? ' on' : ''}${owned ? ' owned' : ''}${off ? ' off' : ''}"${off && !locked ? ` title="${esc(t('gunNoAddTitle'))}"` : ''}>${picBox('w', g, locked ? '' : id, badges)}${main}${foot}</div>`;
+  }
+  function gunGrid(n) {
+    const shown = gunsShownCat(n), extra = extraGunRows(n);
+    const rows = extra.map(i=>{ const key = itemKey(i), on = !i.value && draft[key] === '1', owned = !!i.value;
+      return `<label class="gun-pick ${on ? 'on' : ''} ${owned ? 'owned' : ''}"><input type="checkbox" data-gun="${esc(key)}" aria-label="${esc(tv(owned ? 'gunHave' : 'gunAdd',{name:i.name}))}" ${owned || on ? 'checked' : ''} ${owned || blocked() ? 'disabled' : ''}><span class="gun-text"><span class="gun-name">${esc(i.name)}</span><small>${esc(i.cls || '')}</small></span>${owned ? `<span class="tag ok">${esc(t('catOwned'))}</span>` : ''}</label>`; }).join('');
+    return `<div class="pic-grid" id="gun-grid">${shown.length ? shown.map(g=>gunTile(n, g)).join('') : `<p class="muted small">${esc(t('catNone'))}</p>`}</div>${rows && gunUi.kind === 'all' && !(armory.q || '').trim() ? `<div class="gun-grid gun-more">${rows}</div>` : ''}`;
+  }
+  // 'gun' rows no catalog weapon names (none expected): still listed, so nothing of today's armory is lost
+  function extraGunRows(n) { const used = new Set((weaponsCat(n)?.items || []).map(g=>g.gun).filter(Boolean)); return gunItems(n).filter(i=>!used.has(itemKey(i))); }
+  // Parts & finish for one weapon, at the top of the pane: the big picture with its credit, the finish (stock or a named
+  // kit; paid-edition ones are never listed; one the character has can only be put to use), "Use this finish", and one list
+  // per part slot (a part replaces the stock part of its slot) for a weapon the character does not have yet.
+  function kitPanel(n, g) {
+    const owned = !!g.owned, p = basket.guns[n].get(g.id) || {add:false,finish:'',parts:{},wear:false};
+    const sub = [kindWord(gunKind(g)), g.variant].filter(Boolean).join(' · '), title = tv('gunKitTitle',{name:g.name});
+    const head = `<div class="kit-pic">${picBox('w', g, '', '', true)}<p class="muted small">${esc(sub)}</p></div>`;
+    const h = `<h3 class="unlock-sub">${icon('weapon')}${esc(title)}</h3>`, done = button(t('gunKitDone'),'kitDone','primary small-btn');
+    if (owned && g.kitOk === false) return `<section class="kit-panel" id="kit-panel" aria-label="${esc(title)}">${head}<div class="kit-body">${h}<p class="inline-error kit-layout">${esc(t('gunKitLayout'))}</p><div class="kit-actions">${done}</div></div></section>`;
+    const fin = [{id:'',name:t('gunFinishStock'),trial:false}, ...(g.finishes || [])].map(f=>{ const on = (p.finish || '') === f.id, lock = !!f.worn || (!!f.trial && !trialsOpen()) || blocked();
+      const tags = f.worn ? `<span class="tag ok">${esc(t('gunWorn'))}</span>` : f.owned ? `<span class="tag ok">${esc(t('catOwned'))}</span>` : f.trial ? trialTag('finish', !trialsOpen()) : '';
+      return `<label class="kit-opt${on ? ' on' : ''}${lock ? ' off' : ''}"><input type="radio" name="kit-finish" data-finish="${esc(f.id)}" aria-label="${esc(t('gunFinish') + ': ' + f.name)}" ${on ? 'checked' : ''} ${lock && !on ? 'disabled' : ''}><span>${esc(f.name)}</span>${tags}</label>`; }).join('');
+    const picked = finishOf(g, p.finish);
+    const wear = picked ? `<label class="kit-wear"><input type="checkbox" id="kit-wear" data-wear-gun="${esc(g.id)}" aria-label="${esc(t('gunWear') + ': ' + picked.name)}" ${p.wear ? 'checked' : ''} ${picked.owned || blocked() ? 'disabled' : ''}><span>${esc(t('gunWear'))}</span></label>` : '';
+    const parts = owned ? `<p class="muted small">${esc(tv('gunPartsOwnedLater',{who:WHO[n]}))}</p>`
+      : (g.parts || []).length ? `<div class="kit-parts">${g.parts.map(s=>{ const cur = p.parts[s.slot] || '', opt = (s.options || []).find(o=>o.id === cur);
+        return `<label class="kit-part"><span>${esc(s.name || s.slot)}${opt && opt.trial ? trialTag('part') : ''}</span><select class="kit-select${cur ? ' changed' : ''}" id="kp-${esc(s.slot)}" data-part="${esc(s.slot)}" ${blocked() ? 'disabled' : ''}><option value="" ${cur ? '' : 'selected'}>${esc(s.stock ? t('gunPartStock') : t('gunPartNone'))}</option>${(s.options || []).map(o=>`<option value="${esc(o.id)}" ${cur === o.id ? 'selected' : ''} ${o.trial && !trialsOpen() && cur !== o.id ? 'disabled' : ''}>${esc(o.name || o.id)}${o.trial ? ' · ' + esc(t('trialTag')) : ''}</option>`).join('')}</select></label>`; }).join('')}</div>`
+      : `<p class="muted small">${esc(t('gunKitNone'))}</p>`;
+    const why = !owned && g.kitTrial ? `<p class="cat-trial">${icon('alert')}<span>${esc(t('trialKit'))}</span></p>` : '';
+    return `<section class="kit-panel" id="kit-panel" aria-label="${esc(title)}">${head}<div class="kit-body">${h}<p class="muted small">${esc(tv(owned ? 'gunKitForOwned' : 'gunKitFor',{who:WHO[n]}))}</p>${why}<fieldset class="kit-finish"><legend>${esc(t('gunFinish'))}</legend>${fin}</fieldset>${wear}<div><div class="kit-legend">${esc(t('gunParts'))}</div>${parts}</div><div class="kit-actions">${button(t('gunKitReset'),'kitReset','ghost small-btn',blocked() || (!p.finish && !partsSet(p)))}${done}</div></div></section>`;
+  }
+  function gunBar(n) {
+    const m = basket.guns[n], vals = [...m.values()], rows = gunItems(n).filter(i=>!i.value && draft[itemKey(i)] === '1').length;
+    const adds = vals.filter(p=>p.add).length + rows, fins = vals.filter(p=>!p.add).length, kits = vals.filter(p=>p.add && (p.finish || partsSet(p))).length;
+    const trials = [...m].filter(([id,p])=>gunTrial(gunOf(n, id) || {}, p)).length;
+    const head = adds ? tv('gunPicked',{n:adds,who:WHO[n]}) : fins ? '' : tv('gunNoneYet',{who:WHO[n]});
+    const varN = vals.reduce((s, p)=>s + (p.finishes?.length || 0), 0), varOpen = variantsOpen(n).reduce((s, [, f])=>s + f.length, 0);
+    const sub = [kits ? tv('gunWithKit',{n:kits}) : '', fins ? tv('gunFinishesPicked',{n:fins,who:WHO[n]}) : '', varN ? tv('gunVariantsPicked',{n:varN,who:WHO[n]}) : ''].filter(Boolean).join(' · ');
+    const why = weaponsCat(n)?.why ? `<p class="cat-warn">${icon('alert')}<span>${esc(weaponsCat(n).why === 'layout' ? t('gunNoLayout') : copy().errors.catalog_missing)}</span></p>` : '';
+    return `<div class="cat-bar" id="gun-bar"><div class="cat-meters"><div class="cat-meter"><span class="cat-num"><b>${adds}</b></span><small>${esc(t('gunBarLabel'))}</small></div></div><div class="cat-text">${ownStats(n)}${head ? `<p class="cat-room">${esc(head)}</p>` : ''}${sub ? `<p class="cat-sub">${esc(sub)}</p>` : ''}${why}${trials ? trialNote(trials) : ''}</div><div class="cat-actions">${button((varOpen ? tv('gunVariantsAll',{who:WHO[n],n:varOpen}) : weaponsCat(n)?.kits === true && kitRow(n) ? '✓ All variants in your save' : 'Variants: not in this save yet'),'gunsVariants','row-btn variants-btn' + (varOpen ? '' : ' variants-done'),blocked() || !varOpen)}${button(tv('gunSelectAll',{who:WHO[n]}),'gunsAdd','row-btn',blocked(),'data-scope="cat"')}${button(t('gunSelectBoth'),'gunsAdd','row-btn',blocked(),'data-scope="both"')}${button(t('catClear'),'gunsClear','row-btn',blocked() || (!m.size && !gunItems().some(i=>!i.value && draft[itemKey(i)] === '1')))}</div></div>`;
+  }
+  function weaponsTab() {
+    const all = gunItems();
+    if (!catOk()) return armoryCard();
+    const whoList = [0, 1].filter(n=>all.some(i=>i.inv === n) || kitRow(n));
+    if (!whoList.length) return '';
+    if (!whoList.includes(armory.who)) armory.who = whoList[0];
+    const n = armory.who;
+    if (!weaponsCat(n)) return `${armoryCard()}${listGate('weapons', n, () => '', t('catShowWeapons'))}`;
+    const g = gunUi.kit && gunOf(n, gunUi.kit);
+    if (!g) gunUi.kit = null;
+    const seg = whoSeg('armoryWho', n, whoList, w=>{ const c = weaponsCat(w); return c ? `${(c.items || []).filter(x=>x.owned).length + gunItems(w).filter(i=>!i.value && draft[itemKey(i)] === '1').length + [...basket.guns[w].values()].filter(p=>p.add).length}/${(c.items || []).length}` : gunItems(w).length; });
+    return `<section class="group armory armory-cat"><p class="muted small car-note">${esc(t('gunIntro'))}</p><div class="unlock-row">${seg}</div>${gunBar(n)}${g ? kitPanel(n, g) : ''}<div class="cat-tools"><div class="cat-chips" id="gun-chips" role="group" aria-label="${esc(t('gunKindLabel'))}">${gunChips(n)}</div><input class="text-input cat-search" id="gun-search" type="search" placeholder="${esc(t('gunSearch'))}" aria-label="${esc(t('gunSearch'))}" autocomplete="off" spellcheck="false" value="${esc(armory.q || '')}"></div><div id="gun-grid-box">${gunGrid(n)}</div></section>`;
+  }
+  function paintGuns() {
+    const box = document.getElementById('gun-grid-box'), chips = document.getElementById('gun-chips');
+    if (!box || !chips) return render();
+    box.innerHTML = gunGrid(armory.who); chips.innerHTML = gunChips(armory.who);
+  }
+  // Items a character gains from the new kinds (the rule 'new' counts these, never the 0.3.x ones): a phone car is one row;
+  // a new clothing piece one row; a weapon built from its stock kit is its weapon row, its kit, the parts of its kit (a picked
+  // part replaces the stock one of its slot) and a finish kit; a finish for a weapon the character has is one kit row.
+  function itemsAdd(n) {
+    let add = (n === 0 ? basket.veh.size : 0) + wardExtras(n).length;
+    for (const [id, p] of basket.guns[n]) { const g = gunOf(n, id); if (!g) continue;
+      add += p.add ? 2 + (g.parts || []).filter(s=>s.stock || p.parts[s.slot]).length + (p.finish ? 1 : 0) : p.finish && !finishOf(g, p.finish)?.owned ? 1 : 0; }
+    return add;
+  }
+
+  // ---- Clothing: wardrobe_list, by name when the engine has the names -----------------------------------------------------
+  function wardItem(n) { return (currentSlot()?.items || []).find(i=>i.kind === 'wardrobe' && i.inv === n); }
+  // The 27 Neon Tide garments the 0.3.x list lacks start at 'first' (the garments row's; the wardrobe row's max otherwise).
+  const wardFirst = n => Number.isInteger(rowOf('garments', n)?.first) ? rowOf('garments', n).first : (wardItem(n)?.max ?? Infinity);
+  const wardBase = n => [...wardUi.sel[n]].filter(i=>i < wardFirst(n)).sort((a,b)=>a - b);
+  const wardExtras = n => [...wardUi.sel[n]].filter(i=>i >= wardFirst(n)).sort((a,b)=>a - b);
+  function wardSync(n) {                 // the wardrobe row's draft follows the picked pieces (value + picked), so Review counts them
+    const it = wardItem(n); if (!it) return;
+    const size = wardBase(n).length;
+    if (size) draft[itemKey(it)] = money(Math.min(it.max, it.value + size));
+    else if (parseAmount(draft[itemKey(it)] ?? '') === it.value + 0 || draft[itemKey(it)] === undefined || wardUi.synced[n]) draft[itemKey(it)] = money(it.value);
+    wardUi.synced[n] = size > 0;
+  }
+  function wardKey(n) { return `${selected}:${n}:${catVersion()}`; }
+  async function loadWardrobe(n, force) {
+    const key = wardKey(n);
+    if (!force && (wardUi.data[key] || wardUi.loading === key)) return;
+    wardUi.loading = key; wardUi.error = ''; render();
+    try {
+      wardUi.data[key] = MOCK ? window.SaveDemo.wardrobe(n, state) : (await request('wardrobe_list',{slot:selected,inv:n})).items;
+    } catch (error) { wardUi.error = copy().errors[error.code] || error.detail || error.code || t('wardFailed'); }
+    wardUi.loading = ''; render();
+  }
+  function wardShown(list) {
+    const q = wardUi.q.trim().toLowerCase();
+    return list.filter(x=>(wardUi.cat === 'All' || x.cat === wardUi.cat) && (!q || x.label.toLowerCase().includes(q) || x.cat.toLowerCase().includes(q)));
+  }
+  // A piece can be picked when the character lacks it; a garment the 0.3.x list lacks only when the garments kind is
+  // released (its row exists), and a trial one only while trials are open.
+  const pieceOpen = (n, x) => !x.owned && (x.i < wardFirst(n) || (!!rowOf('garments', n) && (!x.trial || trialsOpen())));
+  // One row per (group, name): "Sneakers · 188 pieces · 12 owned"; pieces without a name: one row per group, by their code.
+  function wardRows(n, list) {
+    const cache = wardUi.rows;
+    if (cache.list === list && cache.lang === lang) return cache.rows;
+    const by = new Map();
+    for (const x of list) { const group = groupKey(x.group), key = group + '\u0000' + (x.name || ''); if (!by.has(key)) by.set(key,{group,name:x.name || null,pieces:[]}); by.get(key).pieces.push(x); }
+    const order = Object.keys(window.UI_COPY.en.wardGroup);
+    const rows = [...by.values()].sort((a,b)=>(order.indexOf(a.group) + 99) % 99 - (order.indexOf(b.group) + 99) % 99 || (a.name === null) - (b.name === null) || String(a.name || '').localeCompare(String(b.name || ''),'en'));
+    rows.forEach((r,i)=>{ r.id = i; r.key = ' ' + normText([r.name || t('wardUnnamed'), ...bothWords('wardGroup',r.group), ...new Set(r.pieces.map(x=>x.cut).filter(Boolean))].join(' ')) + ' '; });
+    wardUi.rows = {list,lang,rows};
+    return rows;
+  }
+  const rowName = r => r.name || t('wardUnnamed');
+  // the clothing group key (headwear ... armour, other): the contract's key, or garments.json's group name ('One-pieces')
+  const groupKey = g => { const k = String(g || 'other').toLowerCase().replace(/[^a-z]/g,''); const key = k === 'onepieces' ? 'onepiece' : k; return Object.hasOwn(window.UI_COPY.en.wardGroup, key) ? key : 'other'; };
+  const pieceText = x => x.name ? tv('wardPiece',{s:x.style ?? '—',c:x.colour ?? '—'}) : tv('wardPieceCode',{code:String(x.code || x.label || x.i)});
+  function typeRow(n, r) {
+    const sel = wardUi.sel[n], owned = r.pieces.filter(x=>x.owned).length, open = r.pieces.filter(x=>pieceOpen(n, x));
+    const picked = r.pieces.filter(x=>sel.has(x.i)).length, all = open.length > 0 && open.every(x=>sel.has(x.i)), isOpen = wardUi.open.has(r.id);
+    const add = all ? button(t('wardTypeAll') + ' ✓','wardRowClear','row-btn primary',blocked(),`data-row="${r.id}" title="${esc(t('wardTypeAllTitle'))}"`)
+      : button(tv('wardTypeAdd',{n:open.filter(x=>!sel.has(x.i)).length}),'wardRowAdd','row-btn',blocked() || !open.length,`data-row="${r.id}"`);
+    const pieces = isOpen ? `<div class="type-pieces">${r.pieces.map(x=>{ const on = sel.has(x.i), can = pieceOpen(n, x), piece = pieceText(x), locked = !x.owned && !can && !!x.trial;
+      return `<label class="piece${on ? ' on' : ''}${x.owned ? ' owned' : ''}${!can && !x.owned ? ' off' : ''}"><input type="checkbox" id="wp-${n}-${x.i}" data-ward="${n}:${x.i}" aria-label="${esc(tv(x.owned ? 'wardHave' : 'wardAdd',{name:rowName(r),piece}))}" ${x.owned || on ? 'checked' : ''} ${x.owned || (!can && !on) || blocked() ? 'disabled' : ''}><span>${esc(piece)}${x.cut ? ` <small>· ${esc(x.cut)}</small>` : ''}</span>${x.trial && !x.owned ? trialTag('garment', locked) : ''}</label>`; }).join('')}</div>` : '';
+    return `<div class="type-row${picked ? ' on' : ''}" data-row="${r.id}"><div class="type-head"><span class="type-name">${esc(rowName(r))}<small>${esc(word('wardGroup', r.group))}</small></span><span class="type-count">${esc(tv('wardPieces',{n:money(r.pieces.length)}))} · ${esc(tv('wardOwned',{n:money(owned)}))}${picked ? ` · <b>${esc(tv('wardPicked',{n:money(picked)}))}</b>` : ''}</span><span class="type-tools">${add}${button(isOpen ? t('wardTypeClose') : t('wardTypeOpen'),'wardRowOpen','row-btn',false,`data-row="${r.id}" aria-expanded="${isOpen}"`)}</span></div>${pieces}</div>`;
+  }
+  const ROW_PAGE = 30;
+  function wardTypeShown(n, list) { const q = wardUi.q.trim(); return wardRows(n, list).filter(r=>(wardUi.group === 'all' || r.group === wardUi.group) && (!q || matches(r.key, q))); }
+  function wardTypeList(n, list) {
+    const shown = wardTypeShown(n, list), page = shown.slice(0, wardUi.page * ROW_PAGE);
+    const more = shown.length > page.length ? `<div class="unlock-more">${button(tv('catMore',{n:shown.length - page.length}),'wardMore','row-btn')}</div>` : '';
+    return `<div class="type-list" id="ward-list">${page.length ? page.map(r=>typeRow(n, r)).join('') : `<p class="muted small">${esc(t('catNone'))}</p>`}</div>${more}`;
+  }
+  function wardGroupChips(n, list) {
+    const c = {};
+    for (const x of list) c[groupKey(x.group)] = (c[groupKey(x.group)] || 0) + 1;
+    const chip = (key, label, count) => `<button type="button" class="car-chip ${wardUi.group === key ? 'on' : ''}" data-action="wardGroup" data-group="${esc(key)}" aria-pressed="${wardUi.group === key}">${esc(label)} <small>${money(count)}</small></button>`;
+    const order = Object.keys(window.UI_COPY.en.wardGroup);
+    return chip('all', t('catAll'), list.length) + [...order, ...Object.keys(c).filter(k=>!order.includes(k))].filter(k=>c[k]).map(k=>chip(k, word('wardGroup', k), c[k])).join('');
+  }
+  function paintWardrobe() {
+    const n = wardUi.who, list = wardUi.data[wardKey(n)], box = document.getElementById('ward-box'), chips = document.getElementById('ward-chips');
+    if (!list || !box || !chips) return render();
+    box.innerHTML = wardTypeList(n, list); chips.innerHTML = wardGroupChips(n, list);
+  }
+  function wardrobeTab(slot) {
+    const whoList = [0, 1].filter(n=>wardItem(n));
+    if (!whoList.length) return `<p class="muted small">${esc(t('wardNone'))}</p>`;
+    if (!whoList.includes(wardUi.who)) wardUi.who = whoList[0];
+    const n = wardUi.who, it = wardItem(n), key = wardKey(n), list = wardUi.data[key];
+    const sel = wardUi.sel[n];
+    const segs = whoList.map(w=>{ const i = wardItem(w); return `<button type="button" class="seg ${w === n ? 'on' : ''}" data-action="wardWho" data-who="${w}" aria-pressed="${w === n}">${esc(WHO[w])} <small>${i.value + wardUi.sel[w].size}/${i.max}</small></button>`; }).join('');
+    const head = `<div class="unlock-row"><div class="segmented" role="group" aria-label="${esc(t('whoLabel'))}">${segs}</div><span class="unlock-sum">${sel.size ? th('wardBar',{n:`<b>${money(sel.size)}</b>`,who:esc(WHO[n])}) : esc(tv('wardMissing',{n:money(it.max - it.value),who:WHO[n]}))}</span></div>`;
+    if (!list) return head + (wardUi.error ? `<p class="inline-error">${esc(wardUi.error)} ${button(t('catRetry'),'wardRetry','row-btn')}</p>` : wardUi.loading === key ? skeleton(3) : `<div class="unlock-more">${button(tv('wardShow',{who:WHO[n]}),'wardRetry','row-btn primary')}</div>`);
+    if (list.some(x=>x.group || x.name)) {    // 0.4.0: names, groups, style and colour from the engine (wardrobe_list)
+      const trials = [...sel].filter(i=>list.find(x=>x.i === i)?.trial).length;
+      const tools = `<div class="unlock-tools">${button(t('catClear'),'wardClear','row-btn',blocked() || !sel.size)}</div>`;
+      return head + `<p class="muted small car-note">${esc(tv('wardIntro',{who:WHO[n]}))}</p>${trials ? trialNote(trials) : ''}<div class="cat-tools"><div class="cat-chips" id="ward-chips" role="group" aria-label="${esc(t('wardGroupLabel'))}">${wardGroupChips(n, list)}</div></div><div class="cat-tools"><input class="text-input cat-search" id="ward-search" type="search" placeholder="${esc(t('wardSearch'))}" aria-label="${esc(t('wardSearch'))}" autocomplete="off" spellcheck="false" value="${esc(wardUi.q)}"></div>${tools}<div id="ward-box">${wardTypeList(n, list)}</div>`;
+    }
+    const cats = ['All', ...['Tops','Outer layer','Base layer','Bottoms','Shoes','Hats & headwear','Eyewear','Accessories','Other'].filter(c=>list.some(x=>x.cat === c))];
+    if (!cats.includes(wardUi.cat)) wardUi.cat = 'All';
+    const shown = wardShown(list), page = shown.slice(0, wardUi.page * 120), open = shown.filter(x=>!x.owned && !sel.has(x.i));
+    const chips = cats.map(c=>{ const g = c === 'All' ? list : list.filter(x=>x.cat === c); const own = g.filter(x=>x.owned).length;
+      return `<button type="button" class="car-chip ${wardUi.cat === c ? 'on' : ''}" data-action="wardCat" data-cat="${esc(c)}" aria-pressed="${wardUi.cat === c}">${esc(c)} <small>${own}/${g.length}</small></button>`; }).join('');
+    const tools = `<div class="unlock-tools">${button(wardUi.cat === 'All' && !wardUi.q.trim() ? `Select all for ${WHO[n]}` : `Select shown (${open.length})`,'wardAll','row-btn',blocked() || !open.length)}${button('Clear','wardClear','row-btn',blocked() || !sel.size)}</div>`;
+    const tile = x => { const on = sel.has(x.i);
+      return `<label class="ward-pick ${on ? 'on' : ''} ${x.owned ? 'owned' : ''}"><input type="checkbox" data-ward="${n}:${x.i}" aria-label="${esc((x.owned ? 'Already owned: ' : 'Add: ') + x.label)}" ${x.owned || on ? 'checked' : ''} ${x.owned || blocked() ? 'disabled' : ''}><span class="gun-text"><span class="gun-name">${esc(x.label)}</span><small>${esc(x.cat)}</small></span>${x.owned ? '<span class="tag ok">Owned</span>' : ''}</label>`; };
+    const more = shown.length > page.length ? `<div class="unlock-more">${button(`Show more (${shown.length - page.length} left)`,'wardMore','row-btn')}</div>` : '';
+    return head + `<div class="car-tools"><div class="car-chips" role="group" aria-label="Wardrobe category">${chips}</div><input class="text-input car-search" id="ward-search" type="search" placeholder="Search, e.g. shoes 12" autocomplete="off" spellcheck="false" value="${esc(wardUi.q)}" aria-label="Search the wardrobe"></div>${tools}<p class="muted small car-note">The game stores clothes as codes without names, so each piece is its category and a number. Picked pieces are added unworn; nothing ${esc(WHO[n])} has is taken away.</p><div class="ward-grid">${page.length ? page.map(tile).join('') : '<p class="muted small">Nothing matches. Clear the search or pick another category.</p>'}</div>${more}`;
+  }
+
+  // ---- Outfits: saved outfits the game itself wrote, into free saved-outfit slots (0.4.0) ---------------------------------
+  const presetName = (L, p) => p.name || tv('outfitUnnamed',{n:(L.items || []).filter(x=>!x.name).indexOf(p) + 1});
+  const presetOf = (n, i) => (catGet('outfits', n)?.items || []).find(p=>p.i === i) || null;
+  function presetsTab() {
+    const whoList = [0, 1].filter(n=>rowOf('presets', n));
+    if (!whoList.length || !catOk()) return '';
+    if (!whoList.includes(presetUi.who)) presetUi.who = whoList[0];
+    const n = presetUi.who;
+    const seg = whoSeg('presetWho', n, whoList, w=>{ const r = rowOf('presets', w); return `${basket.presets[w].size}/${Math.max(0, (r.max || 0) - (r.value || 0))}`; });
+    return `<section class="group preset-card"><div class="unlock-row">${seg}</div>${listGate('outfits', n, L=>presetsPane(n, L), t('outfitShow'))}</section>`;
+  }
+  function presetsPane(n, L) {
+    if (L.ok === false) return `<p class="inline-error cat-state">${esc(t('catFailed'))}</p>`;   // the save's saved outfits do not read
+    const sel = basket.presets[n], room = Math.max(0, Number(L.room) || 0), left = room - sel.size, ow = rowOf('outfitwear', n);
+    const tile = p => {
+      const name = presetName(L, p), on = sel.has(p.i), locked = !on && !!p.locked, full = !on && !locked && left <= 0, off = locked || full || blocked();
+      const small = [p.detail, tv('outfitPieces',{n:p.pieces})].filter(Boolean).join(' · ');
+      const tags = (p.have ? `<span class="tag ok" title="${esc(t('outfitHaveTitle'))}">${esc(t('outfitHave'))}</span>` : '') + (p.bodySet ? `<span class="tag">${esc(t('outfitBodySet'))}</span>` : '') + (p.trial ? trialTag('outfit', locked) : '');
+      const wear = on ? `<label class="preset-wear"><input type="checkbox" id="ow-${n}-${p.i}" data-wear="${p.i}" aria-label="${esc(t('outfitWearIt') + ': ' + name)}" ${basket.wear[n] === p.i ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span>${esc(t('outfitWearIt'))}</span></label>` : '';
+      const box = locked ? `<span class="preset-lock">${icon('lock')}</span>` : `<input type="checkbox" id="op-${n}-${p.i}" data-preset="${p.i}" aria-label="${esc(tv('outfitPresetAdd',{who:WHO[n],name}))}" ${on ? 'checked' : ''} ${off && !on ? 'disabled' : ''}>`;
+      return `<div class="preset-pick${on ? ' on' : ''}${off && !on ? ' off' : ''}"${locked ? ` title="${esc(t('trialLocked'))}"` : full ? ` title="${esc(t('outfitRoomNone'))}"` : ''}><${locked ? 'div' : 'label'} class="preset-main">${box}<span class="preset-ico">${icon('hanger')}</span><span class="gun-text"><span class="gun-name">${esc(name)}</span><small>${esc(small)}</small><span class="preset-tags">${tags}</span></span></${locked ? 'div' : 'label'}>${wear}</div>`;
+    };
+    const roomText = !room ? tv('outfitNoSlot',{who:WHO[n]}) : left <= 0 ? t('outfitRoomNone') : tv('outfitRoom',{n:left});
+    const main = ow && ow.value === 1 ? `<label class="kit-wear wear-main"><input type="checkbox" id="owm-${n}" data-wearmain="${n}" aria-label="${esc(t('outfitWearMain') + ' · ' + WHO[n])}" ${basket.wearMain[n] ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span>${esc(t('outfitWearMain'))}</span></label>` : '';
+    const trials = [...sel].filter(i=>presetOf(n, i)?.trial).length;
+    const bar = `<div class="cat-bar${left <= 0 ? ' full' : ''}" id="outfit-bar"><div class="cat-meters"><div class="cat-meter"><span class="cat-num"><b>${sel.size}</b><small> / ${room}</small></span><i class="meter${left <= 0 ? ' full' : ''}" aria-hidden="true" style="--v:${room ? (sel.size / room).toFixed(3) : 1}"></i><small>${esc(t('outfitBarLabel'))}</small></div></div><div class="cat-text"><p class="cat-room" role="status">${esc(roomText)}</p>${main}${trials ? trialNote(trials) : ''}</div><div class="cat-actions">${button(t('catClear'),'presetsClear','row-btn',blocked() || (!sel.size && !basket.wearMain[n]))}</div></div>`;
+    return `<p class="muted small car-note">${esc(tv('outfitPresetsIntro',{who:WHO[n]}))}</p>${bar}<div class="preset-grid">${(L.items || []).map(tile).join('') || `<p class="muted small">${esc(t('catNone'))}</p>`}</div>`;
+  }
+
+  // ---- Tattoos (the 0.3.x 'Outfits' tab): whole-outfit items at slotid_tattoo, named here as before -------------------------
+  // The save keeps only a code for each: "Tattoo N" until named here; a name is kept on this PC (outfit_names.json).
+  function outfitItems(n) { return (currentSlot()?.items || []).filter(i=>i.kind === 'outfit' && (n === undefined || i.inv === n)); }
+  function outfitName(i) { return (state?.outfitNames || {})[i.item] || tv('tattooName',{n:Number(i.idx) + 1}); }
+  async function saveOutfitName(item, name) {
+    outfitUi.edit = '';
+    if (MOCK) { state.outfitNames = {...(state.outfitNames || {}), [item]: name}; if (!name) delete state.outfitNames[item]; render(); return; }
+    try { acceptState(await request('outfit_name',{item,name})); toast(name ? tv('tattooSaved',{name}) : t('tattooUnnamed')); }
+    catch (error) { toast(error.detail || error.code || t('tattooNotSaved'),'error'); render(); }
+  }
+  // Trophy and challenge records ("platinum records"): copied set by set from the most complete saves the editor has.
+  function recordItems() { return (currentSlot()?.items || []).filter(i=>i.kind === 'trophyset'); }
+  function recordPicked(r) { return r.value < r.max && draft[itemKey(r)] === money(r.max); }
+  function trophiesTab() {
+    const list = recordItems(); if (!list.length) return '';
+    const open = list.filter(r=>r.value < r.max && !recordPicked(r));
+    const done = list.reduce((a,r)=>a + (recordPicked(r) ? r.max : (r.done ?? r.value)),0), total = list.reduce((a,r)=>a + (r.total || r.max),0);
+    const row = r => { const on = recordPicked(r), full = r.value >= r.max, pct = Math.round(100 * (on ? r.max : (r.done ?? r.value)) / (r.total || r.max));
+      return `<label class="record-pick ${on ? 'on' : ''} ${full ? 'owned' : ''}"><input type="checkbox" data-record="${esc(itemKey(r))}" aria-label="${esc((full ? 'Complete: ' : 'Complete this set: ') + r.name)}" ${full || on ? 'checked' : ''} ${full || blocked() ? 'disabled' : ''}><span class="record-text"><span class="gun-name">${esc(r.name)}</span><span class="record-bar"><i style="width:${pct}%"></i></span></span><span class="record-count">${r.done ?? r.value}${on ? ` → ${r.max}` : ''} / ${r.total || r.max}${(r.total || r.max) > r.max ? ' <small>(best available)</small>' : ''}</span></label>`; };
+    return `<section class="group trophy-card"><div class="unlock-row"><h3 class="unlock-sub">${icon('star')}Trophies &amp; challenges</h3><span class="unlock-sum"><b>${done}</b> / ${total} records${list.some(recordPicked) ? ' after this' : ''}</span></div><div class="unlock-tools">${button(`Select all — Platinum (${open.length})`,'recordsAll','row-btn',blocked() || !open.length)}${button('Clear','recordsClear','row-btn',blocked() || !list.some(recordPicked))}</div><p class="muted small car-note">Copies each set from the most complete save the editor has (achievements, action awards, cheat unlocks and 8 challenge sets). Trophies are granted by the PS5, not the save: they may or may not pop. Load this save with Load Game, not Continue. Story, money and everything else stay as they are.</p><div class="record-list">${list.map(row).join('')}</div></section>`;
+  }
+  function outfitsTab() {
+    const all = outfitItems(); if (!all.length) return '';
+    const whoList = [0, 1].filter(n=>all.some(i=>i.inv === n));
+    if (!whoList.includes(outfitUi.who)) outfitUi.who = whoList[0];
+    const n = outfitUi.who, mine = outfitItems(n);
+    const ticked = i => !i.value && draft[itemKey(i)] === '1', count = list => list.filter(ticked).length;
+    const segs = whoList.map(w=>{ const g = outfitItems(w); return `<button type="button" class="seg ${w === n ? 'on' : ''}" data-action="outfitWho" data-who="${w}" aria-pressed="${w === n}">${esc(WHO[w])} <small>${g.filter(i=>i.value).length + count(g)}/${g.length}</small></button>`; }).join('');
+    const open = mine.filter(i=>!i.value && !ticked(i));
+    const tile = i => {
+      const key = itemKey(i), on = ticked(i), owned = !!i.value, named = !!(state?.outfitNames || {})[i.item];
+      const label = outfitUi.edit === i.item
+        ? `<input class="text-input outfit-name" id="outfit-name" data-item="${esc(i.item)}" maxlength="40" value="${esc(named ? outfitName(i) : '')}" placeholder="${esc(t('tattooPlaceholder'))}" aria-label="${esc(tv('tattooNameFor',{name:tv('tattooName',{n:Number(i.idx) + 1})}))}">`
+        : `<span class="gun-name">${esc(outfitName(i))}</span><small>${named ? esc(tv('tattooName',{n:Number(i.idx) + 1})) : esc(t('tattooUnnamed'))}</small>`;
+      return `<div class="outfit-pick ${on ? 'on' : ''} ${owned ? 'owned' : ''}"><label class="outfit-main"><input type="checkbox" data-outfit="${esc(key)}" aria-label="${esc(tv(owned ? 'tattooHave' : 'tattooAdd',{name:outfitName(i)}))}" ${owned || on ? 'checked' : ''} ${owned || blocked() ? 'disabled' : ''}><span class="gun-text">${label}</span></label>${owned ? `<span class="tag ok">${esc(t('catOwned'))}</span>` : ''}${outfitUi.edit === i.item ? '' : `<button type="button" class="icon-btn" data-action="outfitRename" data-item="${esc(i.item)}" title="${esc(t('tattooRename'))}" aria-label="${esc(tv('tattooNameFor',{name:outfitName(i)}))}">✎</button>`}</div>`;
+    };
+    const tools = `<div class="unlock-tools">${button(tv('tattooAllFor',{who:WHO[n],n:open.length}),'outfitsAll','row-btn',blocked() || !open.length)}${button(t('gunSelectBoth'),'outfitsBoth','row-btn',blocked() || !all.some(i=>!i.value && !ticked(i)))}${button(t('catClear'),'outfitsClear','row-btn',blocked() || !count(all))}</div>`;
+    return `<section class="group outfit-card"><div class="unlock-row"><div class="segmented" role="group" aria-label="${esc(t('whoLabel'))}">${segs}</div><span class="unlock-sum">${count(mine) ? th('tattooPicked',{n:`<b>${count(mine)}</b>`,who:esc(WHO[n])}) : esc(tv('tattooMissing',{n:mine.filter(i=>!i.value).length,who:WHO[n]}))}</span></div>${tools}<p class="muted small car-note">${esc(tv('tattooIntro',{who:WHO[n]}))}</p><div class="ward-grid">${mine.map(tile).join('')}</div></section>`;
+  }
+  // What this basket adds, per tab (the tab counts, and the panel's "Picked:" line).
+  function pickedCounts() {
+    const slot = currentSlot(), items = slot?.items || [], on = i => !i.value && draft[itemKey(i)] === '1';
+    return {vehicles:items.filter(i=>i.kind === 'car' && on(i)).length + basket.veh.size,
+      weapons:items.filter(i=>i.kind === 'gun' && on(i)).length + basket.guns[0].size + basket.guns[1].size,
+      wardrobe:wardUi.sel[0].size + wardUi.sel[1].size,
+      presets:basket.presets[0].size + basket.presets[1].size + basket.wearMain.filter(Boolean).length,
+      tattoos:items.filter(i=>i.kind === 'outfit' && on(i)).length, trophies:recordItems().filter(recordPicked).length};
+  }
+  // Unlocks panel: one place for everything a game-written save can give, in tabs. Every tab stays in the page (only the
+  // open one shows), so switching is instant and nothing picked in a tab is lost.
+  function unlocksPanel(slot) {
+    const cars = slot.items.filter(i=>i.kind === 'car'), guns = gunItems(), ward = [0, 1].map(wardItem).filter(Boolean);
+    const phone = phoneOpen(), kits = catOk() && [0, 1].some(n=>kitRow(n)), presets = presetsTab();
+    if (!cars.length && !phone && !guns.length && !kits && !ward.length && !outfitItems().length && !recordItems().length && !presets) return carsCard(slot);
+    const picked = pickedCounts();
+    const tabs = [['vehicles','car',t('tabVehicles'),cars.length + (phone ? (vehCat()?.items || []).length : 0),cars.length || phone], ['weapons','weapon',t('tabWeapons'),guns.length,guns.length || kits],
+      ['wardrobe','shirt',t('tabClothing'),ward.reduce((a,i)=>a + i.max,0) + [0,1].reduce((a,n)=>a + Math.max(0,(rowOf('garments', n)?.max || 0)),0),ward.length],
+      ['presets','hanger',t('tabOutfits'),[0,1].reduce((a,n)=>a + Math.max(0,(rowOf('presets', n)?.max || 0) - (rowOf('presets', n)?.value || 0)),0),!!presets],
+      ['tattoos','user',t('tabTattoos'),outfitItems().length,outfitItems().length], ['trophies','star',t('tabTrophies'),recordItems().length,recordItems().length]].filter(x=>x[4]);
+    if (!tabs.some(x=>x[0] === unlockTab)) unlockTab = tabs[0][0];
+    const bar = tabs.map(([id,ic,label,total])=>`<button type="button" role="tab" class="unlock-tab ${unlockTab === id ? 'on' : ''}" id="tab-${id}" data-action="unlockTab" data-tab="${id}" aria-selected="${unlockTab === id}" aria-controls="pane-${id}">${icon(ic)}<span>${esc(label)}</span><small>${picked[id] ? th('tabPicked',{n:`<b>${picked[id]}</b>`}) : money(total)}</small></button>`).join('');
+    const list = tabs.filter(x=>picked[x[0]]).map(x=>`${esc(x[2])} <b>${picked[x[0]]}</b>`).join(' · ');
+    const body = id => id === 'vehicles' ? vehiclesTab(slot) : id === 'weapons' ? weaponsTab() : id === 'presets' ? presets : id === 'tattoos' ? outfitsTab() : id === 'trophies' ? trophiesTab() : `<section class="group ward-card">${wardrobeTab(slot)}</section>`;
+    return `<section class="unlocks"><div class="unlocks-head"><div><h2>${icon('bolt')}${esc(t('unlocksTitle'))}</h2><p class="muted small">${esc(t('unlocksIntro'))}</p>${list ? `<p class="small cat-picked" id="unlocks-picked">${th('unlocksPicked',{list})} ${esc(tv('unlocksApply',{button:t('generate')}))}</p>` : ''}</div>${button(t('maxAll'),'maxEverything','max-all',blocked())}</div><div class="unlock-tabs" role="tablist" aria-label="${esc(t('unlocksTitle'))}">${bar}</div>${tabs.map(([id])=>`<div class="unlock-pane" role="tabpanel" id="pane-${id}" aria-labelledby="tab-${id}" ${unlockTab === id ? '' : 'hidden'}>${body(id)}</div>`).join('')}</section>`;
+  }
+  // Prepare is held back while the phone picks pass the room (Garage copies ticked after them take room too).
+  function catBlock() { return phoneOpen() && vehCat() && basket.veh.size && phoneNow().left < 0 ? phoneText(phoneNow()) : ''; }
+  function changeCount() { return getChanges().filter(i=>i.newValue !== null && i.newValue !== i.value).length + tunePicks().length + replOut('phone').length; }
+  function countText(n) { return n ? `${n} ${n === 1 ? 'change' : 'changes'} ready` : 'No changes yet'; }
+  // the stat bar's fill (0..1) for an amount: the draft's when it is a number, else what the save holds; null: no bar
+  const meterNow = new Map();
+  function meterFrac(item, v) {
+    const top = rowMaxValue(item);
+    if (!(top > 0) || ['bank','cash','savings','other'].includes(item.kind)) return null;
+    const x = v === null || v === undefined ? item.value : Math.min(v, item.max ?? v);
+    return Math.min(1, Math.max(0, x / top));
+  }
+  // after a redraw: every bar drawn at its old fill moves to its new one (the CSS transition does the motion)
+  function animateMeters() {
+    for (const m of root.querySelectorAll('.meter[data-to]')) {
+      if (!m.style?.setProperty || m.style.getPropertyValue('--v') === m.dataset.to) continue;
+      if (typeof getComputedStyle === 'function') void getComputedStyle(m).getPropertyValue('--v');     // the old fill is the start of the transition
+      m.style.setProperty('--v', m.dataset.to);
+    }
+  }
+  function moneyRow(item,index) {
+    const name = itemName(item);
+    const key = itemKey(item), label = `${name} · ${t('character')} ${Number(item.inv)+1}`, v = parseAmount(draft[key]);
+    const changed = v !== null && Math.min(v, item.max ?? v) !== item.value, top = rowMaxValue(item);
+    const tools = `<span class="row-tools">${top !== null ? button('Max','rowMax','row-btn',blocked(),`data-key="${esc(key)}" title="Set to ${money(top)}"`) : ''}${button('↺','rowReset','row-btn icon-btn',blocked() || !changed,`data-key="${esc(key)}" title="Back to ${money(item.value)}" aria-label="Reset ${esc(label)}"`)}</span>`;
+    // a GTA-style stat bar under the name (decorative): how full this stat is in the save now; money has none
+    // 2026-12-04 (owner's ask): the bar follows the new amount, filling up or running down smoothly (animateMeters)
+    const to = meterFrac(item, v), from = meterNow.has(key) ? meterNow.get(key) : to;
+    if (to !== null) meterNow.set(key, to);
+    const meter = to !== null ? `<i class="meter${to >= 1 ? ' full' : ''}${to > from ? ' up' : to < from ? ' down' : ''}" aria-hidden="true" data-meter="${esc(key)}" data-to="${to.toFixed(3)}" style="--v:${from.toFixed(3)}"></i>` : '';
+    return `<div class="money-row ${changed ? 'changed' : ''}"><label class="money-label" for="amount-${index}"><span class="money-icon" aria-hidden="true">${icon(KIND_ICON[item.kind] || 'money')}</span><span>${esc(name)}<small>${item.kind === 'wardrobe' ? `${money(item.max)} items in all` : item.kind === 'ammotypes' ? `${money(item.max)} ammo types in all` : item.kind === 'fog' ? `${money(item.max)} regions in all` : item.kind === 'collect' ? `${money(item.max)} can be found (the game lists 1,609; one is listed twice)` : item.kind === 'health' ? `Up to ${money(item.max)} (the most the game writes)` : item.kind === 'armour' ? 'Full vest 150' : item.kind === 'focus' ? 'Full meter 100' : item.kind === 'relationship' ? `${esc(REL_LEVELS[item.level] || '')} now · Hot Together at 90${item.max < 100 ? ` · story allows ${money(item.max)} yet` : ''}` : `${esc(t('character'))} ${Number(item.inv)+1}`}${item.kind === 'other' ? ' · #'+esc(item.idx) : ''}</small>${meter}</span></label><span class="current mono">${money(item.value)}</span><span class="arrow" aria-hidden="true">→</span><input class="money-input" id="amount-${index}" data-money="${esc(key)}" value="${esc(draft[key])}" inputmode="numeric" autocomplete="off" aria-label="${esc(label+' · '+t('target'))}" aria-describedby="amount-error cap-note" aria-invalid="${v === null}" ${blocked() ? 'disabled' : ''}>${tools}</div>`;
+  }
+  function reviewItems() {
+    const changes = getChanges().filter(i=>i.newValue !== null && (i.newValue !== i.value || (i.kind === 'phonecars' && basket.veh.size > 0)));   // a phone swap keeps the count
+    // the cars already owned that the Car Studio changes (each a trial)
+    const tunedCars = (vehCat()?.items || []).flatMap(c=>(c.own || []).filter(x=>studio.has('own:' + x.k) && tunePicks().some(t=>t.startsWith(x.k + '|'))).map(x=>[c, x]));
+    const tl = tunedCars.map(([c, x])=>`<li><span>${esc(c.name)} <small>· ${esc(x.plate || '')} · ${esc(studioSummary(c, 'own:' + x.k).join(', '))} <span class="trial">${esc(t('reviewTrial'))}</span></small></span><span class="mono"><b>Change</b></span></li>`).join('');
+    const li = (label, detail, value) => `<li><span>${esc(label)}${detail ? ` <small>· ${detail}</small>` : ''}</span><span class="mono"><b>${esc(value)}</b></span></li>`;
+    const names = list => list.slice(0, 3).map(([name, trial])=>esc(name) + (trial ? ` <span class="trial">${esc(t('reviewTrial'))}</span>` : '')).join(', ') + (list.length > 3 ? ' …' : '');
+    // weapons per character: today's 'gun' ticks and the weapons built from their stock kit (0.4.0 gunkits)
+    const guns = [0, 1].map(n=>{
+      const builtRows = new Set([...basket.guns[n]].filter(([,p])=>p.add).map(([id])=>gunOf(n, id)?.gun).filter(Boolean));   // the engine skips their 'gun' tick
+      const rows = changes.filter(i=>i.kind === 'gun' && i.inv === n && !builtRows.has(itemKey(i))), built = [...basket.guns[n]].filter(([,p])=>p.add);
+      if (!rows.length && !built.length) return '';
+      const kitText = (g, p) => [finishOf(g, p.finish)?.name ? finishOf(g, p.finish).name + (p.wear ? ' ' + t('reviewWorn') : '') : '', p.finishes?.length ? tv('gunVariantsTag',{n:p.finishes.length}) : '', partsSet(p) ? tv('gunKitSet',{n:partsSet(p)}) : ''].filter(Boolean).join(', ');
+      const list = [...built.map(([id,p])=>{ const g = gunOf(n, id) || {name:id}, x = kitText(g, p); return [g.name + (x ? ` (${x})` : ''), gunTrial(g, p)]; }), ...rows.map(i=>[i.name, false])];
+      return `<li><span>${esc(tv('reviewGuns',{who:WHO[n] || 'character ' + (n + 1)}))} <small>· ${names(list)}</small></span><span class="mono"><b>+${list.length}</b></span></li>`;
+    }).join('');
+    const kits = [0, 1].map(n=>{   // a finish for a weapon the character has is no new weapon
+      const list = [...basket.guns[n]].filter(([,p])=>!p.add).map(([id,p])=>{ const g = gunOf(n, id) || {name:id}, f = finishOf(g, p.finish); return [`${g.name}: ${f?.name || (p.finishes?.length ? tv('gunVariantsTag',{n:p.finishes.length}) : '')}${p.wear ? ' ' + t('reviewWorn') : ''}`, gunTrial(g, p)]; });
+      return list.length ? li(tv('reviewKits',{who:WHO[n]}), names(list), '+' + list.length) : '';
+    }).join('');
+    const cars = carItems();
+    const lines = changes.filter(i=>i.kind !== 'gun' && i.kind !== 'gunkits').map(i=>i.kind === 'car'
+      ? `<li><span>${esc(carName(i))} <small>· Lucia’s garage</small></span><span class="mono"><b>Add</b></span></li>`
+      : i.kind === 'phonecars' ? (() => { const c = vehCat()?.items || [], list = [...basket.veh].map(id=>{ const x = c.find(v=>v.id === id), b = x ? studioSummary(x) : []; return [(x?.name || id) + (b.length ? ` (${b.join(', ')})` : ''), !!x && carTrial(x)]; }), g = cars.filter(x=>!x.value && draft[itemKey(x)] === '1').length;
+          return li(t('reviewVehicles'), names(list) + (g ? ` <small>(${esc(tv('vehGarageTicked',{n:g}))})</small>` : ''), '+' + list.length); })()
+      : i.kind === 'presets' ? (() => { const list = [...basket.presets[i.inv]].map(k=>{ const p = presetOf(i.inv, k); return [(p ? presetName(catGet('outfits', i.inv), p) : tv('outfitUnnamed',{n:k})) + (basket.wear[i.inv] === k ? ' ' + t('reviewWorn') : ''), !!p?.trial]; });
+          return li(tv('reviewPresets',{who:WHO[i.inv]}), names(list), '+' + list.length); })()
+      : i.kind === 'outfitwear' ? li(tv('reviewWearMain',{who:WHO[i.inv]}), '', '✓')
+      : i.kind === 'garments' ? (() => { const list = wardUi.data[wardKey(i.inv)] || [], picks = wardExtras(i.inv), trials = picks.filter(k=>list.find(x=>x.i === k)?.trial).length;
+          return li(tv('reviewGarments',{who:WHO[i.inv]}), trials ? `<span class="trial">${esc(t('reviewTrial'))} ×${trials}</span>` : '', '+' + picks.length); })()
+      : i.kind === 'wardrobe' ? `<li><span>${esc(i.name)}</span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> items</span></li>`
+      : i.kind === 'ammotypes' ? `<li><span>${esc(i.name)}</span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> types</span></li>`
+      : i.kind === 'fog' ? `<li><span>${esc(i.name)}</span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> regions</span></li>`
+      : i.kind === 'profile' ? `<li><span>Criminal profile: Professional <small>· ${esc(WHO[i.inv] || 'Character ' + (i.inv + 1))} · trial</small></span><span class="mono">${esc(Number(i.profile).toFixed(1))} → <b>100</b></span></li>`
+      : i.kind === 'tracker' ? `<li><span>Advanced trackers removable <small>· trial</small></span><span class="mono">off → <b>on</b></span></li>`
+      : i.kind === 'gangops' ? `<li><span>Gang operations cleared <small>· trial</small></span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> / 39</span></li>`
+      : i.kind === 'record' ? `<li><span>Death & arrest stats <small>· ${money(i.deaths || 0)} deaths, ${money(i.arrests || 0)} arrests</small></span><span class="mono"><b>Clear</b></span></li>`
+      : i.kind === 'clean' ? `<li><span>Scars & grime <small>· both characters</small></span><span class="mono"><b>Remove</b></span></li>`
+      : i.kind === 'collect' ? `<li><span>${esc(i.name)}</span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> found</span></li>`
+      : i.kind === 'phonefix' ? `<li><span>Move added cars into Scooter Bros <small>· ${money(i.cars || 0)} ${i.cars === 1 ? 'car' : 'cars'} from the hidden list <span class="trial">${esc(t('reviewTrial'))}</span></small></span><span class="mono"><b>Move</b></span></li>`
+      : i.kind === 'garagemove' ? `<li><span>Garage planner <small>· ${[gmoves.size ? `${gmoves.size} moved` : '', gpGone.size ? `${gpGone.size} removed` : ''].filter(Boolean).join(' · ')} <span class="trial">${esc(t('reviewTrial'))}</span><br>${gpReview()}</small></span><span class="mono"><b>Move</b></span></li>`
+      : i.kind === 'carfix' ? `<li><span>Garage info for added cars <small>· ${money(i.cars || 0)} ${i.cars === 1 ? 'car' : 'cars'} Scooter Bros can deliver again</small></span><span class="mono"><b>Repair</b></span></li>`
+      : i.kind === 'relationship' ? `<li><span>${esc(i.name)}</span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> ${esc(REL_LEVELS[Math.max(i.level || 0, relLevel(i.newValue))])}</span></li>`
+      : ['health','armour','focus'].includes(i.kind) ? `<li><span>${esc(i.name)}</span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b></span></li>`
+      : `<li><span>${esc(itemName(i))} <small>· ${esc(t('character'))} ${Number(i.inv)+1}</small></span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b></span></li>`).join('') + guns + kits;
+    const rl = [...repl].map(([g, x])=>{ const c = mineOf(g), to = x.way === 'phone' ? (vehCat()?.items || []).find(v=>v.id === x.id)?.name : carName(carItems().find(v=>itemKey(v) === x.key) || {name:''});
+      return c ? `<li><span>Replace ${esc(c.name)} <small>· ${esc([c.plate, placeWord(c)].filter(Boolean).join(' · '))} → ${esc(to || '?')}${x.way === 'garage' ? ' (garage)' : ''} <span class="trial">${esc(t('reviewTrial'))}</span></small>${rpStrip(g)}</span><span class="mono"><b>Swap</b></span></li>` : ''; }).join('');
+    if (!lines && !tl && !rl) return '';
+    // the Items the new kinds add per character, when the engine says how many the save holds (Lucia: the phone object)
+    const st = vehCat() ? phoneNow() : null, add = itemsAdd(0);
+    const items = st?.known && add ? `<li class="basket-items">${esc(tv('itemsLine',{who:WHO[0],now:money(st.itemsNow),add:money(add),max:money(st.most)}))}${st.itemsNow + add > st.most ? ' ' + esc(tv('itemsOver',{max:money(st.most)})) : ''}</li>` : '';
+    const trials = [...basket.veh].filter(id=>{ const x = (vehCat()?.items || []).find(v=>v.id === id); return x && carTrial(x); }).length
+      + [0, 1].reduce((a,n)=>a + [...basket.guns[n]].filter(([id,p])=>gunTrial(gunOf(n, id) || {}, p)).length + [...basket.presets[n]].filter(k=>presetOf(n, k)?.trial).length + wardExtras(n).filter(k=>(wardUi.data[wardKey(n)] || []).find(x=>x.i === k)?.trial).length, 0);
+    const test = testOn() && pol()?.testMode?.available === true ? `<li class="basket-test">${icon('flask')}<span>${esc(t('reviewTest'))}</span></li>` : '';   // only with a Test mode switch (none while trials are always open)
+    return test + lines + rl + tl + items + (trials + tunedCars.length + repl.size ? `<li class="basket-trial">${icon('alert')}<span>${esc(tv('trialPicked',{n:trials + tunedCars.length + repl.size}))}</span></li>` : '');
+  }
+
+  function libHead(slot) {
+    const l = slot.library || {}, from = `${l.user || 'Unknown'} · ${l.subtitle || l.file || ''}`;
+    const saved = !l.saved ? '' : l.overwritten
+      ? `<div class="banner info" role="status">${icon('check')}<span><strong>Saved over “${esc(l.savedName)}”${l.overwritten > 1 ? ` (all ${l.overwritten} copies on this PC)` : ''}.</strong> Save Swap now uses the edited version. The old version is backed up in <span class="mono">${esc(l.backup || '')}</span>.</span>${state?.hasSession ? button('Go to Save Swap','libSwap','small-btn') : ''}</div>`
+      : `<div class="banner info" role="status">${icon('check')}<span><strong>Saved as a new copy, “${esc(l.savedName)}”.</strong> It is in the Save Swap list under “${esc(l.savedName)}”; the save you started from is unchanged. You are now editing the new copy.</span>${state?.hasSession ? button('Go to Save Swap','libSwap','small-btn') : ''}</div>`;
+    return `<header class="card-head"><div class="eyebrow">Tools · owner build</div><h1 id="screen-title" tabindex="-1">Edit a library save</h1><p>Editing a copy of <strong>${esc(from)}</strong>. <strong>Save</strong> writes your edits over this save (a backup of the old version is kept); <strong>Save as new copy</strong> keeps it and adds a new one. Only tested (released) items can be added here, never trials.</p></header>${saved}<div class="card-body lib-bar"><label class="field">Name for a new copy <input id="lib-name" type="text" maxlength="60" placeholder="${esc('Edited ' + (slot.subtitle || 'save'))}"></label>${button('Close this save','libClose','ghost small-btn',blocked())}</div>`;
+  }
+  function libEditView() {
+    if (state?.libedit) return editView();
+    const sw = aux.swap || {}, items = sw.data?.items || [];
+    const day = s => new Date(s * 1000).toLocaleString([], {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    if (libWant && items.some(i=>i.user === libWant)) { libPick = items.find(i=>i.user === libWant).id; libUser = libWant; libHidden = false; libWant = ''; }   // a folder just added: its saves
+    if (!items.some(i=>i.id === libPick)) libPick = items[0]?.id || '';
+    const folderRow = `<form class="swap-folder" id="swap-folder-form"><label class="swap-folder-label" for="swap-folder">${icon('folder')}<span><b>Add saves from a folder</b><small>A folder, ZIP or file anywhere on this PC (Desktop, Downloads …): PS5 save images (sdimg_SAVEDATASARC0000 …) are unlocked through GarlicSaves, decrypted saves (memory.dat, SARC0000 …) are used as they are. They join the list below as “Folder: …” and get picked.</small></span></label><div class="swap-folder-row"><input class="text-input mono" id="swap-folder" name="swap-folder" placeholder="Paste a folder path, or press Browse" autocomplete="off" spellcheck="false" value="${esc(swap.folder)}" ${blocked() ? 'disabled' : ''}>${browseButtons()}<button class="btn small-btn" type="submit" ${blocked() || !swap.folder.trim() ? 'disabled' : ''}>Add</button></div></form>`;
+    // Organised (owner's ask 2026-12-02): one user at a time (chips, like Save Swap), only the newest copy of each save
+    // (every download keeps copies, so the same save repeats), and Hide for saves he does not need. Hide only writes a
+    // list of ids (libedit_hidden.json): no file is deleted, and Save Swap still lists everything.
+    const hiddenIds = new Set(state?.libeditHidden || []), who = i => i.user || 'Unknown user';
+    const pool = items.filter(i=>libHidden ? hiddenIds.has(i.id) : !hiddenIds.has(i.id));
+    const users = [...new Set(pool.map(who))];
+    if (libWant && users.includes(libWant)) libUser = libWant;
+    if (!users.includes(libUser)) libUser = users.includes(who(items.find(i=>i.id === libPick) || {})) ? who(items.find(i=>i.id === libPick)) : users[0] || '';
+    const seen = new Set(), all = pool.filter(i=>who(i) === libUser).sort((a,b)=>(b.gameSaved || b.saved) - (a.gameSaved || a.saved));
+    const newest = all.filter(i=>{ const k = (i.subtitle || '') + '|' + i.file; if (seen.has(k)) return false; seen.add(k); return true; });
+    const shown = libAll || libHidden ? all : newest, older = all.length - newest.length;
+    if (!shown.some(i=>i.id === libPick)) libPick = shown[0]?.id || '';
+    const count = u => { const k = new Set(); return pool.filter(i=>who(i) === u && (libAll || libHidden || (!k.has((i.subtitle || '') + '|' + i.file) && k.add((i.subtitle || '') + '|' + i.file)))).length; };
+    // Folders (saves added from a folder: user "Folder: <name>") get their own row, folder icon and cyan look; PS5 users the user icon.
+    const isFolder = u => u.startsWith('Folder: '), plain = u => isFolder(u) ? u.slice(8) : u;
+    const chip = u => `<button type="button" class="swap-chip lib-chip ${isFolder(u) ? 'lib-folder' : ''} ${u === libUser ? 'on' : ''}" data-action="libUser" data-user="${esc(u)}" aria-pressed="${u === libUser}" aria-label="${esc((isFolder(u) ? 'Folder ' : 'PS5 user ') + plain(u))}">${icon(isFolder(u) ? 'folder' : 'user')}<span>${esc(plain(u))}</span><small>${count(u)}</small></button>`;
+    const fUsers = users.filter(isFolder), pUsers = users.filter(u=>!isFolder(u));
+    const chips = (fUsers.length ? `<div class="lib-group"><span class="lib-group-title">${icon('folder')}Folders</span><div class="class-chips">${fUsers.map(chip).join('')}</div></div>` : '')
+      + (pUsers.length ? `<div class="lib-group"><span class="lib-group-title">${icon('user')}PS5 users</span><div class="class-chips">${pUsers.map(chip).join('')}</div></div>` : '');
+    const card = i => `<div class="lib-card ${isFolder(who(i)) ? 'lib-card-folder' : ''}"><label class="car-pick swap-pick ${i.id === libPick ? 'on' : ''}"><input type="radio" name="lib-src" value="${esc(i.id)}" ${i.id === libPick ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span><b>${esc(i.subtitle || i.file)}</b><br><small>${esc(i.file)}${i.progress != null ? ' · ' + esc(String(i.progress)) + '%' : ''} · ${esc(day(i.gameSaved || i.saved))}</small></span></label><button type="button" class="lib-hide" data-action="libHide" data-id="${esc(i.id)}" data-hide="${libHidden ? '0' : '1'}" ${blocked() ? 'disabled' : ''}>${libHidden ? 'Show again' : 'Hide'}</button></div>`;
+    const toggles = `<div class="lib-tools"><span class="muted small">${shown.length} ${shown.length === 1 ? 'save' : 'saves'} ${isFolder(libUser) ? 'in the folder ' + esc(plain(libUser)) : 'of ' + esc(libUser || '—')}${!libAll && !libHidden && older ? ` · ${older} older ${older === 1 ? 'copy' : 'copies'} hidden` : ''}</span>${libHidden ? '' : `<label class="lib-switch"><input type="checkbox" data-lib="all" ${libAll ? 'checked' : ''}> Show older copies</label>`}<label class="lib-switch"><input type="checkbox" data-lib="hidden" ${libHidden ? 'checked' : ''}> Show hidden (${hiddenIds.size})</label></div>`;
+    const list = sw.loading ? skeleton(2) : sw.error ? `<p class="inline-error">${esc(sw.error)}</p>`
+      : !items.length ? '<p class="muted small">No saves on this PC yet. Download a PS5 user, or add a folder of saves above.</p>'
+      : `<div class="lib-users" role="group" aria-label="Folder or PS5 user">${chips || '<span class="muted small">Nothing hidden.</span>'}</div>${toggles}${shown.length ? `<div class="car-grid">${shown.map(card).join('')}</div>` : `<p class="muted small">${libHidden ? 'No hidden saves.' : 'No saves here.'}</p>`}`;
+    return `<header class="card-head"><div class="eyebrow">Tools · owner build</div><h1 id="screen-title" tabindex="-1">Edit a library save</h1><p>Pick a user (or folder), then the save to edit. Your edits are kept as a new save (the one you pick stays as it is); then find a user and swap it in as usual. Hide only takes a save off this list: nothing is deleted.</p></header><div class="card-body">${folderRow}${list}<div class="action-bar"><span class="bar-actions">${button('Close','closeView','ghost small-btn')}${button('Open for editing →','libOpen','primary',blocked() || !shown.length || libHidden)}</span></div></div>`;
+  }
+  function editView() {
+    const slots = newestFirst(state.slots || []), slot = currentSlot(), newest = latest(slots.filter(s=>!s.locked)) || {};
+    if (!slot) return heading(t('moneyTitle'),t('noSlots'),2)+`<div class="card-body">${button(t('redownload'),'download','primary',blocked() || needKey())}</div>`;
+    const common = slot.items.filter(i=>i.kind !== 'other' && !HIDDEN_KINDS.has(i.kind)), advanced = slot.items.filter(i=>i.kind === 'other'), accs = state.accounts || [];
+    // every account on the PS5 at the last download: pick one, then any of its saves; no-save accounts are shown, not pickable
+    const accountDd = accs.length > 1 ? dropdown('account',`PSN accounts on ${state.console?.name || 'the PS5'}`,accs.map((a,i)=>a.noSave ? {value:'none:'+a.owner,title:a.name,sub:(a.new ? 'New account' : 'On this PS5')+' · no GTA VI save yet',badge:'No save',badgeClass:'warn',disabled:true} : {value:String(a.entryId),title:a.name,sub:(a.saved ? 'GTA VI saved '+new Date(a.saved*1000).toLocaleString() : '')+(a.downloaded === false ? ' · click to download' : ''),badge:a.new ? 'New account' : i === 0 ? 'Last played' : ''}),String(accs.find(a=>a.owner === state.user?.id)?.entryId ?? ''),'pickAccount',blocked())+`<p class="muted small account-note">${accs.length} ${accs.length === 1 ? 'account' : 'accounts'} on the PS5 at your last download. Added or removed one? ${button('Download again','download','link-btn',blocked() || needKey())} to refresh the list.</p>` : '';
+    const saveDd = dropdown('save',t('slots'),[...slots].sort((a,b)=>(saveLabel(b.file).fav ? 1 : 0) - (saveLabel(a.file).fav ? 1 : 0)).map(s=>{ const L = saveLabel(s.file); return {value:s.file,title:(L.fav ? '★ ' : '') + (L.name || s.subtitle || s.file),titleClass:'slot-title',sub:L.name ? `${s.subtitle || s.file} · ${t('revision')} ${s.revision}` : `${t('revision')} ${s.revision}`,badge:s.locked ? 'Locked' : s.file === newest.file ? t('latest') : '',badgeClass:s.locked ? 'warn' : '',disabled:!!s.locked}; }),selected,'pickSlot',blocked());
+    let n = 0;
+    // 2026-12-04, the owner: less scrolling. A long group (Ammo, Skills: more than 6 rows) starts folded to one line that
+    // still says how many rows are full and how many are changed; one click opens it. Rows stay on the page when folded.
+    const groups = GROUPS.map(([g,title,ic])=>{ const items = common.filter(i=>groupOf(i) === g); if (!items.length) return '';
+      const open = foldUi.has(g) ? foldUi.get(g) : false;   // 2026-12-05, the owner: every group starts closed
+      const full = items.filter(i=>{ const m = rowMaxValue(i); return m !== null && i.value >= m; }).length, changed = items.filter(i=>{ const v = parseAmount(draft[itemKey(i)]); return v !== null && v !== i.value; }).length;
+      const sum = [full && g !== 'money' ? `${money(full)} of ${money(items.length)} full` : '', changed ? `<b class="fold-changed">${money(changed)} changed</b>` : ''].filter(Boolean).join(' · ');
+      return `<section class="group fold${open ? ' open' : ''}" data-group="${g}"><button type="button" class="group-head fold-head" data-action="groupFold" data-group="${g}" aria-expanded="${open}">${icon(ic)}<h2>${esc(title)}</h2><span class="count">${items.length}</span><span class="fold-sum">${sum}</span><span class="fold-chev" aria-hidden="true">${icon('chevron')}</span>${foldArt(g)}</button><div class="fold-body"${open ? '' : ' hidden'}>${items.map(i=>moneyRow(i,n++)).join('')}</div></section>`; }).join('');
+    const unl = unlocksPanel(slot), hasUnl = unl.startsWith('<section');
+    const tabs = new Set(hasUnl ? [...(slot.items.some(i=>i.kind === 'car') || phoneOpen() ? ['vehicles'] : []), ...(gunItems().length || [0, 1].some(k=>kitRow(k)) ? ['weapons'] : [])] : []);
+    const jumps = [['packages','bolt','Packages'],['money','money',t('moneyTitle')],...(hasUnl ? [['unlocks','star','Unlocks']] : []),...(hasUnl && tabs.has('vehicles') ? [['cars','car',t('tabVehicles'),'vehicles']] : []),...(hasUnl && tabs.has('weapons') ? [['weapons','weapon',t('tabWeapons'),'weapons']] : [])].map(([id,ic,label,tab])=>`<button type="button" class="jump${tab ? ' jump-tab' : ''}" id="jump-${id}" data-action="jump" data-target="ed-${tab ? 'unlocks' : id}"${tab ? ` data-tab="${tab}" title="${esc(label)}" aria-label="${esc(label)}"` : ''} data-tip="${esc(label)}" ${chapter === id ? 'aria-current="true"' : ''}>${icon(ic)}<span>${esc(label)}</span></button>`).join('');
+    const lib = slot.file === LIB;
+    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}</div>${saveTools(slot)}${swapCard(slot)}`}${packageCard()}<div class="sec-head" id="ed-money" tabindex="-1">${icon('money')}<h2>${esc(t('moneyTitle'))}</h2><span class="count">${common.length}</span></div><div class="money-head"><span>${esc(t('item'))}</span><span>${esc(t('current'))}</span><span></span><span>${esc(t('target'))}</span><span></span></div>${groups}<p class="zero-note">${esc(t('zero'))}</p>${lib ? '' : exportNote()}${unl ? `<div class="ed-unlocks" id="ed-unlocks" tabindex="-1">${unl}</div>` : ''}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${getChanges().some(i=>i.newValue === null) ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<details class="review" id="review"><summary><span id="review-sum">${esc(changeCount() ? 'Review: ' + countText(changeCount()) : 'Review changes')}</span></summary><ul class="review-list" id="review-list">${reviewItems() || '<li class="muted">Nothing changed yet.</li>'}</ul></details><nav class="edit-jump" aria-label="${esc(t('steps')[2])}">${jumps}</nav><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button('Undo all','resetAll','ghost small-btn',blocked() || !changeCount())}${lib ? button('Save as new copy','patchNew','ghost small-btn',blocked() || !canPatch()) : ''}${button(lib ? 'Save (overwrite)' : t('generate')+' →','patch','primary',blocked() || !canPatch())}</span></div></div>`;
+  }
+  function savesLine() {
+    const l = limits();
+    if (!l) return '';                 // the owner build and the editor outside Astra XO: no save limits, no saves line
+    const left = Number(l.left) || 0, out = savesBlocked();
+    const chip = l.mode === 'unlimited' ? `<span class="chip ok">${esc(t('savesUnlimited'))}</span>` : l.mode === 'off' ? `<span class="chip warn">${esc(t('savesOff'))}</span>` : `<span class="chip ${left > 0 ? 'ok' : 'warn'}">${esc(left === 1 ? t('savesLeftOne') : t('savesLeft').replace('{n}',money(left)))}</span>`;
+    // The rule as the engine applies it, not a guess about this upload. An account that is Off has no save to use, so its
+    // rule says only the PS5's own saves can go (the engine refuses anything else with saves_off). No refund promise: the
+    // engine gives a held save back after a failed upload only when Astra XO answers in time (axo_limits.refund is best
+    // effort; the bridge queues spends only), not after a crash (the server then keeps the save as used).
+    const note = out ? t(l.mode === 'off' ? 'savesOffNote' : 'savesNoneNote') : t(l.mode === 'unlimited' ? 'savesUnlimitedNote' : l.mode === 'off' ? 'savesOffRule' : 'savesRule');
+    // Restore original wherever this upload may use a save (not right after it: the saves are the PS5's own then). It throws
+    // away what was prepared, so it stays a quiet ghost button beside a line that says so, as on the Upload complete screen.
+    const edited = (state.slots || []).some(s=>s.modified);
+    const restore = l.mode !== 'unlimited' && !justRestored() ? `<div class="restore-offer" id="restore-offer">${icon('undo')}<span>${esc(t(edited ? 'restoreHint' : 'restoreHintAny'))}</span>${button(t('restore'),'restore','ghost small-btn',blocked())}</div>` : '';
+    return `<div class="saves-line ${out ? 'blocked' : ''}" id="saves-line" role="${out ? 'alert' : 'status'}"><span class="saves-label">${icon('upload')}${esc(t('savesLabel'))}</span>${chip}<span class="small">${esc(note)}</span></div>${restore}`;
+  }
+  function uploadView() {
+    const head = uploadWho() + savesLine();
+    return heading(t('uploadTitle'),t('uploadDesc'),3)+`<div class="card-body">${head ? `<div class="manifest">${head}</div>` : ''}<div class="mission-steps"><div class="instruction"><div class="instruction-number">01</div><label class="checklist"><input type="checkbox" id="deleted" ${deleted ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span><strong>${esc(t('deleted'))}</strong><small>${esc(t('deleteWhy'))}</small></span></label><span class="route">${crumbs(t('deletePath'))}</span></div><div class="instruction"><div class="instruction-number">02</div><strong>${esc(t('transferSecond'))}</strong><span class="route">${crumbs(t('transferPath'))}</span></div></div><div class="actions">${button('← Back to edit','editAgain','ghost back-btn',blocked())}<span class="muted small">${esc(t('checkFirst'))}</span>${button(t('upload')+' →','upload','primary',uploadBlocked(),subnetMismatch() ? 'aria-describedby="subnet-warning"' : '')}</div></div>`;
+  }
+  function progress() {
+    const p = state.job.progress;
+    if (!p) return '';
+    const pct = pctOf(p), files = Math.max(0,Number(p.files) || 0);
+    const detail = p.totalBytes ? `${mb(p.bytes || 0)} of ${mb(p.totalBytes)}` : Number.isFinite(p.total) && p.total > 0 ? `${p.done ?? p.files ?? 0} / ${p.total} ${p.done != null ? 'saves' : t('files')}` : `${files} ${t('files')}`;
+    if (pct === null) return `<div class="progress-wrap"><div class="progress-label"><span>${esc(t('fileProgress'))}</span><span class="mono">${esc(detail)}</span></div><div class="bar indeterminate"><span></span></div><p class="muted small">${esc(t('progressUnknown'))}</p></div>`;
+    pctTarget = pct;
+    const v = shownPct ?? pct;
+    return `<div class="progress-wrap live"><div class="pct-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="pct-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD38A"/><stop offset=".45" stop-color="#FF7A45"/><stop offset="1" stop-color="#FF2E88"/></linearGradient></defs><circle class="ring-bg" cx="60" cy="60" r="52" pathLength="100"/><circle class="ring-fg" id="pct-ring" stroke="url(#pct-grad)" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${(100 - v).toFixed(2)}"/></svg><span class="pct-num" id="pct-num">${Math.round(v)}%</span></div><div class="pct-side"><div class="progress-label"><span>${esc(t('fileProgress'))}</span><span class="mono">${esc(detail)}</span></div><div class="bar"><span id="pct-bar" style="width:${v.toFixed(2)}%"></span></div><progress class="screen-reader" aria-label="${esc(t('fileProgress'))}" value="${Math.round(pct)}" max="100"></progress></div></div>`;
+  }
+  // 0.3.3, the GarlicSaves wait (job.garlicJob): while GarlicSaves works on a save job of the running task, its step, a clock
+  // and one note under the ring. The clock and "No new step for" move on the one-second tick(); the engine changes the
+  // object only when a step comes, so a poll in between redraws nothing. Unknown or odd values fall back, never "undefined".
+  const GS_STEP = {send:'gsSend',queued:'gsQueued',start:'gsStart',fetch:'gsFetch','return':'gsReturn',backup:'gsBackup',result:'gsResult'};
+  const garlicJob = () => { const g = running() ? state.job.garlicJob : null; return g && typeof g === 'object' && !Array.isArray(g) ? g : null; };
+  const gsClock = g => elapsedText({started:Number(g.since) || 0});
+  const gsQuiet = g => ['queued','start','fetch','work','return'].includes(g.step) && Date.now() / 1000 - (Number(g.stepSince) || Date.now() / 1000) >= 30 ? t('gsNoStep').replace('{t}',elapsedText({started:Number(g.stepSince)})) : '';
+  function gsStepText(g) {
+    if (g.step === 'send' && state.job.hint === 'garlic_wait') return t('garlicWait');   // a refusal waited out: nothing goes meanwhile
+    if (g.step !== 'work') return Object.hasOwn(GS_STEP,g.step) ? t(GS_STEP[g.step]) : t('wait');
+    if (g.op === 'encrypt') return t('gsEncrypt');
+    const n = Number(g.n), of = Number(g.of);
+    return Number.isInteger(n) && Number.isInteger(of) && n > 0 && n <= of ? t('gsDecrypt').replace('{n}',n).replace('{of}',of) : copy().stages.decrypting;
+  }
+  function garlicLine() {
+    const g = garlicJob();
+    if (!g) return '';
+    const backup = g.backup === 'sent';   // only the step text is a live region: the ticking clock is not read out every second
+    return `<div class="gs-line" id="gs-line"><div class="gs-top"><p class="gs-step" role="status">${icon('key')}<span>${esc(gsStepText(g))}</span></p><span class="chip">${icon('clock')}<span class="screen-reader">${esc(t('gsClock'))}</span><span id="gs-clock" class="mono">${gsClock(g)}</span></span></div><p class="gs-quiet" id="gs-quiet">${esc(gsQuiet(g))}</p><p class="gs-note${backup ? ' backup' : ''}">${esc(t(backup ? 'gsBackupSent' : 'gsUsual'))}</p></div>`;
+  }
+  // /api/cancel ends the task's PS5 helper; none runs while GarlicSaves works on a save job, so Cancel would do nothing then
+  function cancelButton() { return protectedTransfer() || garlicJob() ? '' : button(t('cancel'),'cancel','ghost',pending || offline); }
+  function chooseView(j) {
+    // Like other tools' "Choose a console user": the PS5 waits on "Preparing to transfer" until we say whose saves to send.
+    const c = j.choice, left = Math.max(0, Math.round(c.deadline - Date.now() / 1000)), def = c.accounts.find(a=>a.owner === c.default);
+    if (!c.accounts.some(a=>a.owner === chosenOwner)) chosenOwner = c.default;
+    const pick = c.accounts.find(a=>a.owner === chosenOwner);
+    const others = c.others || [];   // accounts on the PS5 without a GTA VI save yet: found, but nothing to download
+    const options = c.accounts.map(a=>({value:a.owner,title:a.name,sub:a.saved ? 'GTA VI saved '+new Date(a.saved*1000).toLocaleString() : '',badge:a.new ? 'New account' : a.owner === c.default ? 'Last played' : ''})).concat(others.map(o=>({value:'none:'+o.owner,title:o.name,sub:(o.new ? 'New account' : 'On this PS5')+' · no GTA VI save yet',badge:'No save',badgeClass:'warn',disabled:true})));
+    return heading('Choose a console user','Your saves are ready. Choose whose GTA VI saves to download.',stepOf(state))+`<div class="card-body"><div class="choose-card"><div class="ok-line">${icon('check')}<span>Save list received from your PS5 · ${c.accounts.length} ${c.accounts.length === 1 ? 'account' : 'accounts'} with GTA VI saves${others.length ? ` · ${others.length} without` : ''}</span></div>${others.length ? `<p class="muted small">New user not in the list yet? Sign in as them on the PS5, play GTA VI and save once, go back to the home screen, then download again.</p>` : ''}${dropdown('owner','Console user',options,chosenOwner,'pickOwner',pending)}<div class="actions">${button(`Download ${pick ? pick.name + '’s' : ''} saves →`,'confirmOwner','primary',pending)}</div></div><p class="muted small countdown-note">The PS5 shows “Preparing to transfer” while it waits.${def ? ` If nobody chooses, it continues with ${esc(def.name)} in ${left} s.` : ''}</p>${logs()}</div>`;
+  }
+  function runningView() {
+    const j = state.job, stageText = copy().stages[j.stage] || t('wait');
+    if (j.stage === 'choose_account' && j.choice) return chooseView(j);
+    const pairing = j.kind === 'pair';
+    const waiting = j.kind === 'upload' && ['preparing','waiting_console'].includes(j.stage);
+    const prog = progress();   // live % ring replaces the spinner whenever a percentage is known
+    // no_ipv6 (0.3.2): the PS5 asked for its saves over IPv6 and this PC's adapter for it has none; the engine clears the hint
+    // when the PS5 connects again, and the banner goes with it
+    const hints = `${j.hint === 'console_has_save' ? `<div class="banner" role="alert"><div><strong>${esc(t('consoleHasSave'))}</strong>${esc(t('consoleHasSaveDesc'))}</div></div>` : ''}${j.hint === 'no_ipv6' ? `<div class="banner" id="no-ipv6" role="alert"><div><strong>${esc(t('noIpv6'))}</strong>${esc(t('noIpv6Desc'))}</div></div>` : ''}${j.hint === 'garlic_wait' ? `<div class="banner info" role="status"><div><strong>${esc(t('garlicWait'))}</strong>${esc(t('garlicWaitDesc'))} ${esc(t('garlicWaitLeft'))} <b id="garlic-wait" data-until="${Number(j.waitUntil) || 0}">${waitLeft(j.waitUntil)}</b></div></div>` : ''}`;
+    const todo = pairing || waiting ? `<div class="instruction"><strong>${esc(t('consoleSteps'))}</strong><span class="route">${crumbs(pairing ? t('pairPath') : t('transferPath'))}</span></div>${pairing ? `<div class="note">${esc(t('pairNormal'))}</div>` : `<div class="note">${esc(t('deleteWhy'))}<span class="route">${crumbs(t('deletePath'))}</span></div>`}` : '';
+    return heading(stageText,protectedTransfer() ? t('dontClose') : t('wait'),stepOf(state))+`<div class="card-body${protectedTransfer() ? ' run-protect' : ''}">${hints}${todo}<div class="run-grid"><div class="status-center">${STAGE_ART[j.stage] ? ps5Art(STAGE_ART[j.stage]) : ''}${prog || '<div class="status-orb running" aria-hidden="true"></div>'}${garlicLine()}<p>${esc(protectedTransfer() ? t('dontCloseDesc') : j.kind === 'download' ? t('restartInfo') : '')}</p></div>${timeline(j)}</div><div class="actions">${cancelButton()}</div>${logs()}</div>`;
+  }
+  function completeView() {
+    // A green tick that draws itself in a glowing ring, sparkles bursting out, then "Done!". It plays once per upload:
+    // the page redraws on later state changes and shows the finished tick without playing it again.
+    const jobId = String(state.job?.id ?? '');
+    if (celebrated !== jobId) { celebrated = jobId; celebratedAt = Date.now(); }
+    const since = (Date.now() - celebratedAt) / 1000, play = since < 3, off = `style="--off:-${since.toFixed(2)}s"`;   // a redraw continues the animation where it was
+    const sparks = Array.from({length:14},(_,i)=>`<span class="spark ${i % 3 === 0 ? 'star' : ''}" style="--a:${Math.round(i * 360 / 14 + (i % 2 ? 9 : -9))}deg;--d:${(0.62 + (i % 4) * 0.05).toFixed(2)}s;--r:${i % 2 ? 92 : 78}px"></span>`).join('');
+    const twinkles = [[18,22,0],[82,18,0.6],[90,70,1.2],[12,74,1.8],[50,4,2.4]].map(([x,y,d])=>`<span class="twinkle" style="left:${x}%;top:${y}%;--d:${d}s"></span>`).join('');
+    const hero = `<div class="done-hero ${play ? 'play' : ''}" ${off} aria-hidden="true"><div class="done-glow"></div>${sparks}${twinkles}<svg class="done-svg" viewBox="0 0 120 120"><circle class="done-disc" cx="60" cy="60" r="46"/><circle class="done-ring" cx="60" cy="60" r="46"/><path class="done-tick" d="M39 61.5 L54 76 L83 45.5"/></svg></div><div class="done-word ${play ? 'play' : ''}" ${off} role="status">${esc(t('doneWord') || '✓')}</div>`;
+    const phoneHint = (state.slots || []).some(s=>s.modified && (s.changes || []).some(c=>c && c.kind === 'phonecars')) ? `<div class="note phone-howto" id="phone-howto">${icon('car')}<span>${esc(t('vehPhoneHowTo'))}</span></div>` : '';
+    return heading(t('completeTitle'),t('completeDesc'),3)+`<div class="card-body"><div class="status-center done-center">${hero}<p>${esc(t('completeNote'))}</p></div>${phoneHint}<div class="success-line"></div><p class="muted small">${esc(t('restoreInfo'))}</p><div class="actions">${button(t('restore'),'restore','ghost',blocked())}${button(t('again'),'download','primary',blocked() || needKey())}</div>${logs()}</div>`;
+  }
+  // Retry of the job that failed. /api/account needs the account (entryId): a job this page started with an account switch
+  // sends that account again (also a download, which /api/account starts for an account not on this PC yet); an 'account'
+  // job it did not start (restore_session resumes an unfinished unlock after a restart) opens Switch account to choose it.
+  const switchedHere = () => !!accountRetry && accountRetry.job === state?.job?.id && ['account','download'].includes(state.job.kind);   // the kinds /api/account starts
+  function retryJob() {
+    if (switchedHere()) return ['account','retry'];
+    if (state.job?.kind === 'account') return ['accounts','chooseAccount'];
+    return [state.job?.kind || 'refresh','retry'];
+  }
+  function recovery(error) {
+    const code = error.code;
+    if (['not_paired','console_rejected','pair_failed'].includes(code)) return ['pair','goPair'];
+    if (/^save_(layout_changed|verify_failed|stale_item)$/.test(code) || code === 'no_session') return ['download','redownload'];
+    if (code === 'save_unreadable') return ['dismiss','returnEdit'];   // Save Swap's source does not read: choose another save (downloading again cannot help)
+    // the changed file goes, using a save, with Restore original beside it (errorView); with no save to use (Off, none left)
+    // that upload cannot go, so Restore original is the one way on
+    if (code === 'upload_changed') return savesBlocked() ? ['restore','restore'] : ['upload','uploadAgain'];
+    if (['no_change','nothing_to_upload'].includes(code)) return ['dismiss','returnEdit'];
+    if (['saves_off','saves_none','saves_old_loader','saves_signin'].includes(code)) return ['dismiss','returnEdit'];   // retrying cannot help: the owner or Astra XO has to change something
+    if (code === 'garlic_unreachable') return ['network','networkRetry'];
+    if (code === 'key_rejected') return state.garlic?.login?.status === 'done' ? retryJob() : ['garlic_login','keyLogin'];
+    if (code === 'no_key' && !state.garlic?.hasKey) return ['garlic_login','keyLogin'];   // with the key ready, a plain retry below
+    if (['no_console','console_not_found'].includes(code)) return ['discover','searchAgain'];
+    if (code === 'console_changed') return ['change_console','Change PS5'];   // PS5 system update: pair it again
+    if (code === 'busy') return ['refresh','refresh'];
+    if (code === 'bad_account') return ['accounts','chooseAccount'];   // /api/account: that account is not in the list (any more)
+    if (error.action) return [error.action,'retry'];
+    if (['patch','swap_folder'].includes(state.job?.kind)) return ['dismiss','returnEdit'];
+    return retryJob();
+  }
+  function errorView(error) {
+    const [action,label] = recovery(error);
+    // no_key: the key card is the way out; its Log in to GarlicSaves button is this page's recovery
+    if (error.code === 'no_key' && action === 'garlic_login' && ['need','error'].includes(keyMode())) return heading(t('errorTitle'),copy().errors.no_key,stepOf(state))+`<div class="card-body"><div class="status-orb error-title" aria-hidden="true">!</div>${keyCard(true)}${logs()}</div>`;
+    const keyWait = KEY_WAITS.includes(action) && needKey();
+    // upload_changed (0.3.2): a file changed after Upload was pressed, so nothing went and no save was held. Two ways on: Restore
+    // original (ghost: it puts the PS5's own saves back, then their upload is free) or Upload again (the changed file, 1 save).
+    // An account with no save to use (Off, none left) cannot send the changed file: Restore original is its one button, and
+    // its text leaves Upload again out. Of the engine's detail it shows only the first sentence, the file that changed: the
+    // advice after it can name Upload again (the engine leaves that out only when it knew the account had no save to use).
+    const changed = error.code === 'upload_changed', noSave = changed && action === 'restore';
+    const detail = noSave ? (/^[\s\S]*?[.!?](?=\s|$)/.exec(String(error.detail || '')) || [error.detail])[0] : error.detail;
+    return heading(changed ? t('uploadChangedTitle') : t('errorTitle'),noSave ? t('uploadChangedNoSave') : copy().errors[error.code] || copy().errors.internal,stepOf(state))+`<div class="card-body"><div class="status-orb error-title" aria-hidden="true">!</div>${detail && !MOCK ? `<p class="error-detail">${esc(detail)}</p>` : ''}<div class="actions">${changed && !noSave ? button(t('restore'),'restore','ghost',blocked()) : ''}${button(t(label) || label,'recover','primary',pending || offline || running() || keyWait || (action === 'upload' && subnetMismatch()),`data-recovery="${esc(action)}"`)}</div>${logs()}</div>`;
+  }
+  function powerView() {
+    return `<section class="power-layout" id="power-dialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="power-title"><div class="power-card">${topControls()}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}<div class="eyebrow">${esc(t('step'))} 02 · ${esc(t('consoleSteps'))}</div><h1 id="power-title">${esc(t('powerTitle'))}</h1><div class="power-grid">${ps5Art('power','power-svg',t('powerDrawing'))}<div class="power-copy"><p class="power-button-label">&#x23FB; ${esc(t('powerLabel'))}</p><h2>${esc(t('powerRelease'))}</h2><p><strong>${esc(t('powerNotPad'))}</strong></p><p class="muted">${esc(t('powerRestart'))}</p><p class="small muted">${esc(t('powerDrawing'))}</p></div></div><div class="power-footer"><div><span class="small muted">${esc(t('countdown'))}</span><span class="timer" id="countdown">05:00</span><span class="small muted" id="timer-note">${esc(t('timerNote'))}</span></div>${cancelButton()}</div><p class="small muted" style="margin-top:15px">${esc(t('powerWait'))}</p></div></section>`;
+  }
+  function mockPanel(power) {
+    if (!MOCK) return '';
+    return `<aside class="mock-panel ${power ? 'power-demo' : ''}" aria-label="${esc(t('demo'))}"><div class="mock-panel-top"><div><strong>◈ ${esc(t('demo'))}</strong><br><small>${esc(t('demoNote'))}</small></div><div class="mock-controls">${button('←','previous','small-btn',false,`aria-label="${esc(t('previous'))}"`)}<label for="scenario" class="screen-reader">${esc(t('scenario'))}</label><select id="scenario">${window.SaveDemo.scenarios.map(s=>`<option value="${s.id}" ${s.id === scenario ? 'selected' : ''}>${esc(s.type === 'stage' ? copy().stages[s.id] : s.type === 'error' ? '⚠ '+copy().errors[s.code] : copy().scenarios[s.id])}</option>`).join('')}</select>${button('→','next','small-btn',false,`aria-label="${esc(t('next'))}"`)}</div></div><div class="demo-stage">${esc(t('scenario'))} · ${window.SaveDemo.scenarios.findIndex(s=>s.id === scenario)+1} / ${window.SaveDemo.scenarios.length}</div></aside>`;
+  }
+  function languageControl() {
+    return `<label class="screen-reader" for="language">${esc(t('language'))}</label><select class="lang" id="language">${Object.entries(window.UI_LANGUAGES).map(([id,meta])=>`<option value="${id}" lang="${meta.locale}" ${id === lang ? 'selected' : ''}>${esc(meta.name)}</option>`).join('')}</select>`;
+  }
+  function topControls() {
+    return `<div class="top-actions">${languageControl()}${state?.host === 'astraxo' ? '' : button(t('quit'),'quit','small-btn danger',pending || quitting || exited)}</div>`;
+  }
+  async function quit() {
+    if (pending || quitting || exited || !window.confirm(t('quitConfirm'))) return;
+    quitting = true; quitError = ''; mutation++; render();
+    try {
+      if (MOCK) { if (protectedTransfer()) throw {code:'busy'}; }
+      else await request('quit');
+      exited = true; offline = false; localError = null;
+    } catch (error) { quitError = error.code === 'busy' ? 'quitBusy' : 'quitFailed'; }
+    finally { quitting = false; render(); }
+  }
+  // Edit page: the chapter being read (its heading has passed 40% of the window) is lit on the command bar's jump buttons.
+  // Presentation only; the geometry call is optional-chained because the selftest DOM has none.
+  function spyChapter(load) {
+    const line = (window.innerHeight || 0) * 0.4;
+    let cur = '';
+    for (const id of ['packages','money','unlocks']) { const top = document.getElementById('ed-' + id)?.getBoundingClientRect?.().top; if (top !== undefined && top <= line) cur = id; }
+    if (load === true && cur === 'unlocks' && !(unlockTab === 'wardrobe' && wardUi.error)) loadOpenTab();   // 0.4.0: only from the scroll listener
+    if (cur === chapter) return;
+    chapter = cur;
+    for (const id of ['packages','money','unlocks']) document.getElementById('jump-' + id)?.setAttribute('aria-current', String(id === cur));
+  }
+  function render() {
+    syncDraft();
+    pctTarget = null;
+    const focus = document.activeElement;
+    const focusId = focus?.id, selection = focus?.tagName === 'INPUT' ? [focus.selectionStart,focus.selectionEnd] : null;
+    const open = [...root.querySelectorAll('details[open]')].map(e=>e.id);
+    const swapBox = document.getElementById('swap-box'); if (swapBox && 'open' in swapBox && swapBox.tagName === 'DETAILS') swapOpen = !!swapBox.open;   // Save Swap reopens as left, also after a task
+    const ipValue = document.getElementById('ip')?.value;
+    // Keep scroll positions across the redraw (the page redraws on every new log line while a task runs): the log box
+    // stays at its newest line when it was there, the page and the sidebar stay where they were, so nothing jumps.
+    const logBox = root.querySelector('.logs pre'), sideBox = root.querySelector('.sidebar');
+    const logAtEnd = !logBox || logBox.scrollTop + logBox.clientHeight >= logBox.scrollHeight - 4, logTop = logBox?.scrollTop || 0;
+    const pageY = window.scrollY, sideTop = sideBox?.scrollTop || 0, reviewTop = root.querySelector('#review-list')?.scrollTop || 0;   // the open Review drawer keeps its place too
+    // Car Studio: its parts list and side panel keep their place on a redraw of the same car and tab (a pick lower down
+    // the list stays in view; before, every redraw jumped the list back to the top and a pick looked lost)
+    const stKey = studioUi.id + '|' + studioUi.tab, stBody = root.querySelector('.studio .st-body'), stSide = root.querySelector('.studio .st-side');
+    const stTops = stBody && stKeyWas === stKey ? [stBody.scrollTop, stSide?.scrollTop || 0] : null;
+    const power = !!(!exited && !offline && state && running() && state.job.needPower);
+    const step = state ? shownStep() : 0;
+    // Presentation only: which screen this is (mirrors the chain below), so the card entrance plays once per screen change.
+    const screenKey = exited || offline ? 'pause' : !state ? 'loading' : activeError() ? 'error' : ['history','health','about','testmode','phone'].includes(view) || (view === 'libedit' && !running()) ? view : view === 'accounts' && !running() ? 'accounts' : running() ? 'run' : pickConsole ? 'connect' : state.job?.stage === 'uploaded' && state.job.status === 'done' ? 'complete' : !state.console ? 'connect' : !state.paired ? 'pair' : !state.hasSession ? 'download' : state.readyToUpload && !editAgain ? 'upload' : 'edit';
+    // The key card's green "Key ready" stays on the screen where the key arrived and is gone after the next screen change.
+    if (!state?.garlic?.hasKey || state.garlic.login?.status !== 'done') keyUi.readyOn = '';
+    else if (!keyUi.readyOn) keyUi.readyOn = screenKey;
+    else if (keyUi.readyOn !== screenKey) keyUi.readyOn = 'gone';
+    keyShown = false;
+    let body;
+    if (exited || offline) body = astraxoLocked && !exited && PHONE ? `<header class="card-head"><h1 id="screen-title" tabindex="-1" role="status">Scan the QR code again</h1><p>This phone is not connected to the editor any more. On your PC: GTA VI Save Editor → Tools → Use on phone, then scan the code with this phone.</p></header>` : astraxoLocked && !exited ? `<header class="card-head"><h1 id="screen-title" tabindex="-1" role="status">Sign in to Astra XO</h1><p>The GTA VI Save Editor works inside a signed-in Astra XO only. Open Astra XO, sign in, then choose PS5 Save Mods → GTA VI Save Editor.</p></header>` : `<header class="card-head"><h1 id="screen-title" tabindex="-1" role="status">${esc(t(exited ? 'quitDone' : 'offline'))}</h1></header>`;
+    else if (!state) body = heading(t('loading'),t('wait'),0)+`<div class="card-body"><div class="status-orb running"></div></div>`;
+    else if (activeError()) body = errorView(activeError());
+    else if (view === 'history') body = historyView();
+    else if (view === 'health') body = healthView();
+    else if (view === 'about') body = aboutView();
+    else if (view === 'testmode') body = testModeView();
+    else if (view === 'phone') body = phoneView();
+    else if (view === 'libedit' && !running()) body = libEditView();   // a library open or save shows its progress, then this again
+    else if (view === 'accounts' && !running()) body = accountsView();   // a refresh shows its progress, then the list again
+    else if (running()) body = runningView();
+    else if (pickConsole) body = connectView();   // switching to another PS5
+    else if (state.job?.stage === 'uploaded' && state.job.status === 'done') body = completeView();
+    else if (!state.console) body = connectView();
+    else if (!state.paired) body = pairView();
+    else if (!state.hasSession) body = downloadView();
+    else body = state.readyToUpload && !editAgain ? uploadView() : editView();
+    const networkBanner = !exited && !offline && state && state.network?.ok !== true ? `<div class="banner ${state.network == null ? 'info' : ''}" role="alert"><span>${esc(state.network == null ? t('networkUnknown') : t('networkBad'))}</span>${button(state.network == null ? t('networkCheck') : t('networkRetry'),'network','small-btn',pending || offline || running())}</div>` : '';
+    if (screenKey !== lastScreen) { lastScreen = screenKey; enterAt = Date.now(); }
+    let entering = Date.now() - enterAt;
+    if (entering < 0) { enterAt = 0; entering = Infinity; }   // the clock was set back: the entrance counts as played
+    const enter = entering < 700 ? `data-enter style="--enter:-${(entering / 1000).toFixed(2)}s" ` : '';
+    root.innerHTML = `<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout" ${power ? 'inert' : ''}><aside class="sidebar"><div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div></div>${stepsNav(step)}${toolsNav()}${accountCard()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}${studioView()}${rpView()}${gpAddView()}<div class="content">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyShown ? '' : keyCard()}${view && view !== 'accounts' && running() ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p>${esc(t('footer'))}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : 'offline') : state ? copy().stages[state.job?.stage] || t('steps')[step] : t('loading'))}</div></div>`;
+    document.documentElement.lang = window.UI_LANGUAGES[lang].locale;
+    document.documentElement.classList?.toggle('menu-open', PHONE && menuOpen && !power);
+    const live = running() && pctTarget !== null ? `${Math.round(pctTarget)}% · ` : running() ? '… ' : state?.job?.stage === 'uploaded' && state.job.status === 'done' ? '✓ ' : '';
+    document.title = `${live}AstraXO · GTA VI Save Editor · ${t('subtitle')}`;
+    for (const id of open) { const el = document.getElementById(id); if (el) el.open = true; }
+    { const lb = root.querySelector('.logs pre'), sb = root.querySelector('.sidebar'), rl = reviewTop && root.querySelector('#review-list');
+      if (lb) lb.scrollTop = logAtEnd ? lb.scrollHeight : logTop;
+      if (sb) sb.scrollTop = sideTop;
+      if (rl) rl.scrollTop = reviewTop;
+      if (stTops) { const x = root.querySelector('.studio .st-body'), y = root.querySelector('.studio .st-side'); if (x) x.scrollTop = stTops[0]; if (y) y.scrollTop = stTops[1]; }
+      stKeyWas = stKey;
+      if (Math.abs(window.scrollY - pageY) > 1) window.scrollTo(0, pageY); }
+    if (ipValue && document.getElementById('ip')) document.getElementById('ip').value = ipValue;
+    const nextFocus = focusId && document.getElementById(focusId);
+    if (nextFocus && !(power && nextFocus.closest('#page-content'))) {
+      nextFocus.focus({preventScroll:true});
+      if (selection && typeof nextFocus.setSelectionRange === 'function') try { nextFocus.setSelectionRange(...selection); } catch { /* Non-text input. */ }
+    } else if (power) document.getElementById('power-dialog').focus({preventScroll:true});
+    else if (focusId === 'power-dialog' || focus?.closest('.power-layout')) document.getElementById('screen-title')?.focus({preventScroll:true});
+    spyChapter();
+    tick();
+    animatePct();
+    animateMeters();
+  }
+  function acceptState(next) {
+    const changed = JSON.stringify(state) !== JSON.stringify(next);
+    astraxoLocked = false;
+    const html = document.documentElement;      // inside Astra XO: its sidebar, logo and galaxy frame this page
+    if (html && html.classList) html.classList.toggle('embedded', next.host === 'astraxo');
+    const recovered = offline;
+    offline = false; failures = 0;
+    if (recovered) accountRetry = null;   // the engine may have restarted meanwhile, and its job numbers with it
+    if (state?.job?.id !== next.job?.id || state?.readyToUpload !== next.readyToUpload || state?.console?.host !== next.console?.host) deleted = false;
+    if (state?.job?.id !== next.job?.id || state?.console?.host !== next.console?.host || state?.user?.id !== next.user?.id) editAgain = false;
+    { const was = state?.garlic, now = next.garlic;   // a login that started or finished since, or a key that arrived: the failed request is old news
+      if (keyUi.error && now && ((['pending','done'].includes(now.login?.status) && now.login.status !== was?.login?.status) || (now.hasKey && was?.hasKey === false))) keyUi.error = ''; }
+    if (!MOCK && state?.job && next.job && state.job.id === next.job.id && state.job.status === 'running' && next.job.status === 'done') {
+      const done = {download:'Saves ready to edit',refresh_users:'User list updated',account:'Account loaded',patch:'Changes prepared — ready to upload',upload:'Upload complete',pair:'PS5 paired',restore:'Originals ready to upload',swap_folder:'Saves from the folder added to Save Swap'}[next.job.kind];
+      if (next.job.kind === 'swap_folder') { swap.user = swap.want; swap.pick = ''; swapOpen = true; if (view === 'libedit') libWant = swap.want; void loadAux('swap'); }
+      if (done) { toast(done); if (['download','account','upload'].includes(next.job.kind)) chime(); }
+    }
+    state = next;
+    if (running() && state.job.needPower) {
+      if (powerJob !== state.job.id) { powerJob = state.job.id; powerStart = Date.now(); }
+    } else { powerJob = null; powerStart = 0; }
+    if (changed || recovered) render();
+  }
+  function tick() {
+    const clock = document.getElementById('elapsed');
+    if (clock && state?.job) clock.textContent = elapsedText(state.job);
+    if (toasts.some(x=>x.until <= Date.now())) { toasts = toasts.filter(x=>x.until > Date.now()); paintToasts(); }
+    const gw = document.getElementById('garlic-wait');
+    if (gw) gw.textContent = waitLeft(gw.dataset.until);
+    const gc = document.getElementById('gs-clock'), gq = document.getElementById('gs-quiet'), g = garlicJob();   // 0.3.3: the GarlicSaves wait
+    if (gc && g) gc.textContent = gsClock(g);
+    if (gq && g) gq.textContent = gsQuiet(g);
+    const el = document.getElementById('countdown');
+    if (!el) return;
+    const seconds = Math.max(0,300-Math.floor((Date.now()-(powerStart || Date.now()))/1000));
+    el.textContent = `${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;
+    if (!seconds) document.getElementById('timer-note').textContent = t('timeElapsed');
+  }
+  // The picks a change carries (notes\contract-0.4.0.md section 7); only when newValue is exactly value + the picks.
+  function changePick(src, inv, value, newValue) {
+    const fits = list => list.length > 0 && newValue === value + list.length;
+    if (src === 'garagemove') { const m = [...gmoves].map(([g, x])=>({g, to:x.to, k:x.k})), gone = [...gpGone]; return (m.length || gone.length) && newValue === 1 ? {...(m.length ? {moves:m} : {}), ...(gone.length ? {swap:gone} : {})} : {}; }
+    if (src === 'wardrobe') { const base = wardBase(inv); return base.length && newValue === Math.min(wardItem(inv)?.max ?? newValue, value + base.length) ? {pick:base} : {}; }
+    if (src === 'garment') { const x = wardExtras(inv); return fits(x) ? {pick:x} : {}; }
+    if (src === 'phone') { const ids = [...basket.veh].map(id=>studioPick(id)), tune = tunePicks(), sw = replOut('phone');
+      if (sw.length) return newValue === value + ids.length - sw.length && ids.length >= sw.length ? {pick:ids, ...(tune.length ? {tune} : {}), swap:sw} : {};
+      return tune.length && newValue === value + ids.length ? {pick:ids, tune} : fits(ids) ? {pick:ids} : {}; }
+    if (src === 'gunkit') { const p = [...basket.guns[inv]].map(([w,k])=>({w,parts:Object.values(k.parts).filter(Boolean),finish:k.finish || null,wear:!!(k.finish && k.wear),...(k.finishes?.length ? {finishes:k.finishes} : {})})); return fits(p) ? {pick:p} : {}; }
+    if (src === 'preset') { const p = [...basket.presets[inv]]; return fits(p) ? {pick:p,wear:basket.wear[inv] ?? null} : {}; }
+    return {};
+  }
+  // Demo scenes only: picks a scene starts with, put in as the boxes would (the same rules hold).
+  function demoPicks(p) {
+    for (const idx of p.garage || []) { const c = carItems().find(x=>x.idx === idx && !x.value); if (c) draft[itemKey(c)] = '1'; }
+    for (const id of p.veh || []) { const c = (vehCat()?.items || []).find(x=>x.id === id); if (c && !c.owned && !c.locked && phoneNow().left > 0) basket.veh.add(id); }
+    for (const [n, id, k] of p.guns || []) { const g = gunOf(n, id); if (!g) continue; const q = gunPick(n, id); Object.assign(q, {add:!g.owned, finish:'', parts:{}, wear:false}, k || {}); if (!g.owned && !canKit(n, g) && !gunRowOf(g)) basket.guns[n].delete(id); else gunSettle(n, g); }
+    for (const [n, i, wear] of p.presets || []) { const x = presetOf(n, i), L = catGet('outfits', n); if (x && L && !x.locked && basket.presets[n].size < L.room) { basket.presets[n].add(i); if (wear) basket.wear[n] = i; } }
+    for (const n of p.wearMain || []) if (rowOf('outfitwear', n)?.value === 1) basket.wearMain[n] = true;
+    for (const [n, list] of p.ward || []) for (const i of list) { const x = (wardUi.data[wardKey(n)] || []).find(y=>y.i === i); if (x && pieceOpen(n, x)) wardUi.sel[n].add(i); }
+    if (p.kit) { armory.who = p.kit[0]; gunUi.kit = p.kit[1]; }
+    if (p.who !== undefined) { presetUi.who = p.who; wardUi.who = p.who; }
+    if (p.q) vehUi.q = p.q;
+    syncPicks();
+  }
+  function setScenario(id) {
+    if (!MOCK) return;
+    const fixture = window.SaveDemo.create(id);
+    exited = id === 'quit_done'; quitError = id === 'quit_busy' ? 'quitBusy' : '';
+    scenario = id; consoles = fixture.consoles; searched = true; pending = false; localError = null; dismissedError = ''; deleted = false; draftVersion = ''; powerJob = null;
+    keyUi = {value:'',error:'',keyError:'',readyOn:'',demoAt:0};
+    if (fixture.view || ['history','health','accounts','about','testmode'].includes(view)) view = fixture.view || '';   // a scene may open a tool page (History); the others close it, and Switch account (Choose account opens it)
+    unlockTab = fixture.tab || 'vehicles'; vehUi = {way:fixture.way || 'phone',cls:'all',sub:'',q:'',mq:'',page:1,hideTrials:false}; gunUi = {kind:'all',kit:null}; presetUi = {who:0}; wardUi.group = 'all'; wardUi.open.clear();
+    acceptState(fixture.state); offline = id === 'offline'; render();
+    if (fixture.view) void loadAux(fixture.view);
+    if (fixture.load) { for (const [kind, inv] of fixture.load) void (kind === 'wardrobe' ? loadWardrobe(inv) : loadCatalog(kind, inv)); demoPicks(fixture.picks || {}); render(); }
+  }
+  // All real transport is centralized. Mock returns before reaching fetch.
+  async function request(action, body = {}) {
+    if (MOCK) throw new Error('Demo must never enter real transport');
+    const response = await fetch(`/api/${action}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(action === 'pick_folder' ? 900000 : 15000)});
+    let result;
+    try { result = action === 'quit' && response.ok ? {} : await response.json(); } catch { throw {code:'request_failed',detail:`HTTP ${response.status}`}; }
+    if (!response.ok) throw {code:result.error || 'request_failed',detail:result.detail || ''};
+    return result;
+  }
+  async function readState() {
+    if (MOCK || exited || quitting) return;
+    const version = mutation, serial = ++readSerial;
+    try {
+      const response = await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(5000)});
+      if (response.status === 401) { if (!astraxoLocked || !offline) { astraxoLocked = true; offline = true; render(); } return; }
+      if (!response.ok) throw new Error('state unavailable');
+      const next = await response.json();
+      if (!next || typeof next.paired !== 'boolean' || !Array.isArray(next.slots)) throw new Error('invalid state');
+      if (version === mutation && serial === readSerial) acceptState(next);
+    } catch {
+      if (version === mutation && serial === readSerial) { failures++; if (failures >= 3 && !offline) { offline = true; render(); } }
+    }
+  }
+  async function poll() { if (exited) return; await readState(); if (view === 'phone' && !aux.phone?.loading && Date.now() - phoneAt > 3000) void loadPhone(); if (!exited) setTimeout(poll,1000); }
+  function mockAction(action, body = {}) {
+    if (action === 'forget_account') { state.accounts = (state.accounts || []).filter(a=>a.owner !== body.owner); render(); return; }
+    const map = {discover:'connect',console:'pair',pair:'pair_waiting_console',download:'connecting',refresh_users:'connecting',patch:'patching',swap:'patching',upload:'preparing',restore:'restore',account:'edit'};
+    if (action === 'network') { localError = null; dismissedError = errorKey(); state.network = {ok:true,proxy:false}; render(); return; }
+    if (action === 'cancel') { setScenario({pair:'pair',download:'download',patch:'edit',upload:'upload',restore:'upload'}[state.job.kind] || 'edit'); return; }
+    if (map[action]) {
+      const sameSubnet = state?.console?.sameSubnet;
+      setScenario(map[action]);
+      if (state.console && !['discover','console'].includes(action)) {
+        state.console.sameSubnet = sameSubnet;
+        render();
+      }
+    }
+  }
+  async function perform(action,body = {}) {
+    // Back to editor: the edit page, also when prepared changes wait for upload (they stay prepared; Go to upload is on it)
+    if (action === 'dismiss') { localError = null; dismissedError = errorKey(); editAgain = !!state?.readyToUpload; view = ''; render(); return; }
+    if (action === 'accounts') { localError = null; dismissedError = errorKey(); view = 'accounts'; openDd = ''; pickConsole = false; render(); return; }   // Choose account: Switch account, nothing sent
+    if (action === 'refresh') { localError = null; if (MOCK) { dismissedError = errorKey(); render(); } else await readState(); return; }
+    if (pending || offline || exited || quitting) return;
+    if (running() && !['cancel','choose_account'].includes(action)) return;
+    if (action === 'cancel' && protectedTransfer()) return;
+    if (!['network','discover','console','cancel','forget_account'].includes(action) && state?.network?.ok !== true) return;
+    if (action === 'upload' && (!deleted || subnetMismatch() || savesBlocked())) { localError = null; dismissedError = errorKey(); render(); return; }
+    if (KEY_WAITS.includes(action) && needKey()) return;   // no GarlicSaves key yet: the key card comes first (the buttons say so)
+    if (action === 'patch') {
+      if (!canPatch()) return;
+      body = {slot:selected,...(selected === LIB ? {libName:(root.querySelector('#lib-name')?.value || '').trim(),libMode:libSaveMode === 'new' ? 'new' : 'overwrite'} : {}),changes:getChanges().filter(i=>i.newValue !== i.value || (i.kind === 'phonecars' && !!tuneRow())).map(i=>{ const {src,inv,idx,value,newValue} = i; return {src,inv,idx,value,newValue,...changePick(src, inv, value, newValue),...garageSwap(i)}; })};
+    }
+    if (MOCK) { mockAction(action,body); return; }
+    pending = true; localError = null; dismissedError = errorKey(); mutation++; render();
+    try {
+      const result = await request(action,body);
+      if (action === 'discover') { consoles = result.consoles || []; searched = true; }
+      if (action === 'network' && state) state.network = result;
+      if (action === 'account' && Number.isInteger(result.job)) accountRetry = {job:result.job,body};   // its Retry sends this account again
+      if (action === 'open_export') toast('Folder opened in Explorer');
+      if (action === 'console') { pickConsole = false; acceptState(result); }
+      else if (result.job && typeof result.job === 'object' && state) acceptState({...state,job:result.job});   // the engine answers {"job": <id>}: the re-read below brings the job
+      await readState();
+    } catch (error) {
+      localError = {code:error.code || 'request_failed',detail:error.detail || '',action,body};
+      // A response may be lost after the backend accepted the command. Re-read, never auto-retry POST.
+      await readState();
+      if (running()) localError = null;
+    } finally { pending = false; render(); }
+  }
+  // Garage planner drag & drop (mouse); tap a car then a spot works everywhere (phones too)
+  const gpSpotAt = event => event.target?.closest?.('.gp-spot') || null;
+  root.addEventListener('dragstart', event=>{ const el = gpSpotAt(event); if (!el?.dataset?.g || el.getAttribute('draggable') !== 'true') return;
+    gpDrag = el.dataset.g; gpSel = ''; try { event.dataTransfer.setData('text/plain', gpDrag); event.dataTransfer.effectAllowed = 'move'; } catch {} el.classList.add('dragging'); root.querySelector('.gp-grid')?.classList.add('dragging'); });
+  root.addEventListener('dragover', event=>{ const el = gpSpotAt(event); if (!el || !gpDrag || el.dataset.g === gpDrag) return; event.preventDefault();
+    root.querySelectorAll('.gp-spot.over').forEach(x=>{ if (x !== el) x.classList.remove('over'); }); el.classList.add('over'); });
+  root.addEventListener('dragleave', event=>{ const el = gpSpotAt(event); if (el && !el.contains(event.relatedTarget)) el.classList.remove('over'); });
+  root.addEventListener('drop', event=>{ const el = gpSpotAt(event); if (!el || !gpDrag) return; event.preventDefault();
+    const g = gpDrag; gpDrag = ''; if (gpPlace(g, el.dataset.to || '', Number(el.dataset.k))) gpRender(); });
+  root.addEventListener('dragend', ()=>{ gpDrag = ''; root.querySelectorAll('.gp-spot.over,.gp-spot.dragging,.gp-grid.dragging').forEach(x=>x.classList.remove('over','dragging')); });
+  root.addEventListener('click',event=>{
+    const el = event.target.closest('[data-action]');
+    if (el && !MOCK) unlockAudio();
+    if (openDd && !event.target.closest('.dd')) { openDd = ''; if (!el) { render(); return; } }   // click outside closes the open dropdown
+    if (!el || el.disabled) return;
+    const action = el.dataset.action;
+    if (action === 'phoneMenu') { menuOpen = !menuOpen; render(); return; }
+    if (PHONE && menuOpen && ['openView','goStep','pickAccount','quit'].includes(action)) menuOpen = false;
+    if (action === 'preloadNew') { preloadUi.naming = true; render(); document.getElementById('preload-name')?.focus?.(); return; }
+    if (action === 'preloadCancel') { preloadUi.naming = false; render(); return; }
+    if (action === 'preloadSave') { const p = savePreload(document.getElementById('preload-name')?.value); preloadUi.naming = false; render(); toast(`Preload “${p.name}” saved`); return; }
+    if (action === 'preloadUse') { preloadUi.del = ''; void usePreload(el.dataset.id); return; }
+    if (action === 'preloadDel') { const id = el.dataset.id; if (preloadUi.del !== id) { preloadUi.del = id; render(); return; } const p = preloads.find(x=>x.id === id); preloads = preloads.filter(x=>x.id !== id); keepPreloads(); preloadUi.del = ''; if (pack.tier === 'pre:' + id) pack.tier = ''; render(); toast(`Preload “${p?.name || ''}” deleted`); return; }
+    if (action === 'tiersToggle') { hideTiers = !hideTiers; try { localStorage.setItem(TIERS_KEY, hideTiers ? '1' : '0'); } catch { /* this page only */ } render(); return; }
+    if (action === 'saveFav') { const f = currentSlot()?.file; if (f) { const on = !saveLabel(f).fav; setSaveLabel(f, {fav:on}); render(); toast(on ? 'Added to favorites' : 'Removed from favorites'); } return; }
+    if (action === 'saveRename') { renameOpen = true; render(); document.getElementById('save-rename')?.focus?.(); return; }
+    if (action === 'saveRenameCancel') { renameOpen = false; render(); return; }
+    if (action === 'saveRenameDone') { const f = currentSlot()?.file, v = String(document.getElementById('save-rename')?.value || '').trim().slice(0, 40); if (f) setSaveLabel(f, {name:v}); renameOpen = false; render(); toast(v ? `Named “${v}” in this tool` : 'Name removed'); return; }
+    if (action === 'groupFold') { const g = el.dataset.group; foldUi.set(g, el.getAttribute('aria-expanded') !== 'true'); render(); return; }   // presentation only
+    if (action === 'jump' && el.dataset.tab) {   // Vehicles / Weapons: open that Unlocks tab and go straight to it
+      if (unlockTab !== el.dataset.tab) { unlockTab = el.dataset.tab; render(); }
+      document.getElementById('ed-unlocks')?.scrollIntoView?.({block:'start',behavior:'auto'}); loadOpenTab(); return;
+    }
+    if (action === 'jump') { if (root.querySelector('.dd-menu')) render(); const sec = document.getElementById(el.dataset.target || ''); const still = !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches; sec?.scrollIntoView?.({block:'start',behavior:still ? 'auto' : 'smooth'}); sec?.focus?.({preventScroll:true}); return; }   // presentation only
+    if (action === 'ddToggle') { openDd = openDd === el.dataset.dd ? '' : el.dataset.dd; ddAnim = openDd; render(); ddAnim = ''; if (openDd) document.getElementById(`dd-${openDd}-0`)?.focus?.(); return; }
+    if (action === 'pickSlot') { openDd = ''; if (!blocked()) selected = el.dataset.value; render(); return; }
+    if (action === 'openCredit') { void openCredit(el.dataset.kind || '', el.dataset.id || '', el.textContent); return; }
+    if (action === 'catShow' || action === 'catRetry') { void loadCatalog(el.dataset.kind, Number(el.dataset.inv) || 0, action === 'catRetry'); return; }
+    if (action === 'vehWay') { vehUi.way = ['garage','mine','plan'].includes(el.dataset.way) ? el.dataset.way : 'phone'; render(); void loadCatalog('vehicles'); return; }
+    if (action === 'vehClass') { vehUi.cls = el.dataset.cls || 'all'; vehUi.sub = ''; vehUi.page = 1; render(); return; }
+    if (action === 'vehSub') { vehUi.sub = vehUi.sub === el.dataset.sub ? '' : (el.dataset.sub || ''); vehUi.page = 1; render(); return; }
+    if (action === 'hideTrials') { vehUi.hideTrials = !vehUi.hideTrials; vehUi.page = 1; render(); return; }
+    if (action === 'vehMore') { vehUi.page++; render(); return; }
+    if (action === 'vehClear') { if (!blocked()) { basket.veh.clear(); syncPicks(); } render(); return; }
+    if (action === 'gunKind') { gunUi.kind = el.dataset.kind || 'all'; render(); return; }
+    if (action === 'gunKit') { gunUi.kit = gunUi.kit === el.dataset.id ? null : el.dataset.id; render(); if (gunUi.kit) document.getElementById('kit-panel')?.scrollIntoView?.({block:'nearest'}); return; }
+    if (action === 'kitDone') { gunUi.kit = null; render(); return; }
+    if (action === 'kitReset') { const n = armory.who, g = gunOf(n, gunUi.kit), q = g && basket.guns[n].get(g.id); if (q && !blocked()) { q.finish = ''; delete q.finishes; q.parts = {}; q.wear = false; gunSettle(n, g); syncPicks(); } render(); return; }
+    if (action === 'presetWho') { presetUi.who = Number(el.dataset.who) || 0; render(); void loadCatalog('outfits', presetUi.who); return; }
+    if (action === 'presetsClear') { const n = presetUi.who; if (!blocked()) { basket.presets[n].clear(); basket.wear[n] = null; basket.wearMain[n] = false; syncPicks(); } render(); return; }
+    if (action === 'wardGroup') { wardUi.group = el.dataset.group || 'all'; wardUi.page = 1; render(); return; }
+    if (['wardRowAdd','wardRowClear','wardRowOpen'].includes(action)) {
+      const n = wardUi.who, r = wardRows(n, wardUi.data[wardKey(n)] || []).find(x=>x.id === Number(el.dataset.row));
+      if (r && action === 'wardRowOpen') { if (wardUi.open.has(r.id)) wardUi.open.delete(r.id); else wardUi.open.add(r.id); }
+      else if (r && !blocked()) { for (const x of r.pieces) { if (action === 'wardRowClear') wardUi.sel[n].delete(x.i); else if (pieceOpen(n, x)) wardUi.sel[n].add(x.i); } syncPicks(); }
+      render(); return;
+    }
+    if (action === 'testMode') { void setTestMode(!testOn()); return; }
+    if (action === 'pickAccount') { openDd = ''; const a = (state.accounts || []).find(x=>String(x.entryId) === el.dataset.value); if (a && a.owner !== state.user?.id && !blocked()) void perform('account',{entryId:a.entryId}); else render(); return; }
+    if (action === 'pickOwner') { openDd = ''; chosenOwner = el.dataset.value; render(); return; }
+    if (action === 'confirmOwner') { void perform('choose_account',{owner:chosenOwner}); return; }
+    if (action === 'openView') { view = el.dataset.view; openDd = ''; render(); if (view === 'phone') void loadPhone(); else void loadAux(view === 'libedit' ? 'swap' : view); return; }
+    if (action === 'studioOpen') { studioOpen(el.dataset.id || '', el.dataset.own || ''); return; }
+    if (action === 'rpOpen') { if (replOn()) rpOpen(el.dataset); return; }
+    if (action === 'rpClose') { rpUi.open = false; render(); return; }
+    if (action === 'rpStep') { rpUi.step = el.dataset.step === 'out' ? 'out' : 'in'; rpUi.q = ''; rpUi.page = 1; render(); return; }
+    if (action === 'rpMore') { rpUi.page += 1; render(); return; }
+    if (action === 'rpOut') { const c = mineOf(el.dataset.g || ''); if (c && rpCanOut(c)) { rpUi.out = c.g; rpUi.step = rpUi.inId || rpUi.inKey ? '' : 'in'; rpUi.q = ''; rpUi.page = 1; } render(); return; }
+    if (action === 'rpIn') { if (rpUi.way === 'garage') rpUi.inKey = el.dataset.key || ''; else rpUi.inId = el.dataset.id || ''; rpUi.step = rpUi.out ? '' : 'out'; rpUi.q = ''; rpUi.page = 1; render(); return; }
+    if (action === 'rpDone') {
+      const c = mineOf(rpUi.out);
+      if (!c || !rpCanOut(c) || blocked() || !replOn()) { render(); return; }
+      if (rpUi.way === 'garage') { const g = carItems().find(x=>itemKey(x) === rpUi.inKey && !x.value); if (!g) { render(); return; } draft[itemKey(g)] = '1'; repl.set(c.g, {way:'garage',key:itemKey(g)}); }
+      else { const n = (vehCat()?.items || []).find(x=>x.id === rpUi.inId); if (!n || !(rpCanIn(n) || basket.veh.has(n.id))) { render(); return; } basket.veh.add(n.id); repl.set(c.g, {way:'phone',id:n.id}); }
+      if (c.k) studio.delete('own:' + c.k);           // a car that goes out is not also changed
+      rpUi.open = false; syncPicks(); render(); toast(`${c.name} will be replaced: it goes in with Prepare`); return;
+    }
+    if (action === 'swapCarsMore') { const id = el.dataset.id || ''; if (swapCarsAll.has(id)) swapCarsAll.delete(id); else swapCarsAll.add(id); render(); return; }
+    if (action === 'gpSpot') { const tok = el.dataset.tok || '', to = el.dataset.to || '', k = Number(el.dataset.k); gpAsk = ''; gpLand = new Set();
+      if (gpSel && !gpSel.startsWith('new:') && gpSel !== tok && !repl.has(gpSel)) { const g = gpSel; gpSel = ''; if (tok.startsWith('new:')) { toast('A new car stands there.'); render(); return; } gpPlace(g, to, k); gpRender(); return; }
+      if (!tok) { if (blocked()) return; gpSel = ''; gpAdd = {open:true,to,k,q:'',enter:Date.now()}; render(); return; }
+      gpSel = gpSel === tok ? '' : tok; render(); return; }
+    if (action === 'gpPick') { gpSel = el.dataset.tok || ''; gpAsk = ''; render(); return; }
+    if (action === 'gpAskRemove') { gpAsk = el.dataset.g || ''; render(); return; }
+    if (action === 'gpRemove') { const g = el.dataset.g || '', c = mineOf(g); if (c?.swap && replOn() && !repl.has(g)) { gmoves.delete(g); gpGone.add(g); gpSel = ''; gpAsk = ''; syncPicks(); } gpRender(); return; }
+    if (action === 'gpKeep') { gpGone.delete(el.dataset.g || ''); syncPicks(); gpRender(); return; }
+    if (action === 'gpBack') { gmoves.delete(el.dataset.g || ''); gpSel = ''; syncPicks(); gpRender(); return; }
+    if (action === 'gpUnNew') { const key = gpSel.slice(4); gpNew.delete(key); draft[key] = '0'; gpSel = ''; syncPicks(); gpRender(); return; }
+    if (action === 'gpAddClose') { gpAdd.open = false; render(); return; }
+    if (action === 'gpAddPick') { const key = el.dataset.key || '', c = gpCopy(key); const freeVis = [...gpLayout().values()].flat().filter(x=>!x).length, waiting = carItems().filter(x=>!x.value && draft[itemKey(x)] === '1' && !gpNew.has(itemKey(x)) && !replFor('garage', itemKey(x))).length;
+      if (c && waiting >= freeVis) { toast(`${waiting} garage ${waiting === 1 ? 'car is' : 'cars are'} already waiting for a free spot (Garage copies).`, 'error'); gpAdd.open = false; render(); return; }
+      if (c && !c.value && !blocked()) { draft[key] = '1'; gpNew.set(key, {to:gpAdd.to, k:gpAdd.k}); gpLand = new Set(['new:' + key]); syncPicks(); } gpAdd.open = false; gpRender(); return; }
+    if (action === 'gpReset') { gmoves.clear(); gpGone.clear(); for (const key of gpNew.keys()) draft[key] = '0'; gpNew.clear(); gpSel = ''; gpAsk = ''; syncPicks(); gpRender(); return; }
+    if (action === 'rpUndo') { const x = repl.get(el.dataset.g || ''); if (x) { repl.delete(el.dataset.g); if (x.way === 'phone') basket.veh.delete(x.id); else draft[x.key] = '0'; syncPicks(); } render(); return; }
+    if (action === 'studioOwn') { studioUi.own = el.dataset.k || studioUi.own; studioUi.modSlot = ''; render(); return; }
+    if (action === 'studioClose') { studioUi.id = ''; render(); return; }
+    if (action === 'studioTab') { studioUi.tab = el.dataset.tab || 'rims'; studioUi.modSlot = ''; render(); return; }
+    if (action === 'studioCol') { const v = el.dataset.col || ''; studioUi.col = /^#[0-9a-f]{6}$/i.test(v) ? v : ''; render(); return; }
+    if (action === 'studioFam') { studioUi.fam = el.dataset.fam || 'all'; studioUi.page = 1; render(); return; }
+    if (action === 'studioMore') { studioUi.page++; render(); return; }
+    if (action === 'studioRim') { studioSet('r', el.dataset.h || ''); return; }
+    if (action === 'studioPaint') { studioSet('l', el.dataset.h || ''); return; }
+    if (action === 'studioRandom') {    // a random rim (when the car has a rim part) and a random paint job (when it has some)
+      const c = studioCar(), info = c?.studio || {}, s = {...(studio.get(stId()) || {})}, rims = studioData?.ok ? studioData.rims : [];
+      const pick = a => a[Math.floor(Math.random() * a.length)];
+      if (info.rim && rims.length) s.r = pick(rims).h;
+      if ((info.paints || []).length) s.l = pick(info.paints);
+      if (c && Object.keys(s).length) { studio.set(stId(), s); render(); }
+      return;
+    }
+    if (action === 'studioMod') {        // one part per slot; 'As it comes' clears the slot
+      const id = stId(), sv = {...(studio.get(id) || {})}, m = {...(sv.m || {})};
+      if (el.dataset.h) m[el.dataset.slot] = el.dataset.h; else delete m[el.dataset.slot];
+      studioUi.modSlot = el.dataset.slot || '';          // the picture zooms to where this part sits
+      if (Object.keys(m).length) sv.m = m; else delete sv.m;
+      if (Object.keys(sv).length) studio.set(id, sv); else studio.delete(id);
+      render(); return;
+    }
+    if (action === 'studioReset') { studio.delete(stId()); render(); return; }
+    if (action === 'studioDone') { const c = studioCar(), k = stId(); if (!studioUi.own) studioTick(c); studioUi.id = ''; studioUi.own = ''; syncPicks(); render(); if (c && studio.has(k)) toast(`${c.name}: ${k.startsWith('own:') ? 'changes saved, they go in with Prepare' : 'build saved'}`); return; }
+    if (action === 'newsTry') { void newsSeen(); view = 'phone'; openDd = ''; render(); void loadPhone(); return; }
+    if (action === 'newsClose') { void newsSeen(); return; }
+    if (action === 'wnClose') { void whatsNewSeen(); return; }
+    if (action === 'phoneStart') { void loadPhone('phone_start'); return; }
+    if (action === 'phoneStop') { void loadPhone('phone_stop'); return; }
+    if (action === 'phoneNew') { void (async()=>{ await loadPhone('phone_stop'); await loadPhone('phone_start'); })(); return; }
+    if (action === 'fsOpen') { fsUi = {open:true,path:'',data:null,loading:false,error:'',enter:Date.now()}; void fsGo(''); return; }
+    if (action === 'fsClose') { fsUi.open = false; render(); return; }
+    if (action === 'fsGo') { void fsGo(el.dataset.path || ''); return; }
+    if (action === 'fsUse') { fsUse(el.dataset.path || fsUi.path); return; }
+    if (action === 'phonePick') { root.querySelector('#phone-file')?.click(); return; }
+    if (action === 'libOpen' && !blocked()) { const src = root.querySelector('input[name="lib-src"]:checked')?.value || libPick; if (src) void perform('libedit_open',{source:src}); return; }
+    if (action === 'histClear') { histConfirm = true; render(); return; }
+    if (action === 'histCancel') { histConfirm = false; render(); return; }
+    if (action === 'histClearYes') {
+      histConfirm = false;
+      if (MOCK) { aux.history = {...(aux.history || {}),data:{items:[]}}; toast('Demo: History would be cleared'); render(); return; }
+      aux.history = {...(aux.history || {}),loading:true}; render();
+      request('history_clear').then(r=>{ aux.history = {loading:false,error:'',t:Date.now(),data:{items:r.items || []}}; toast('History cleared'); render(); })
+        .catch(error=>{ aux.history = {...(aux.history || {}),loading:false,error:error.detail || error.code || String(error)}; render(); });
+      return;
+    }
+    if (action === 'patchNew' && !blocked()) { libSaveMode = 'new'; void perform('patch').finally(()=>{ libSaveMode = ''; }); return; }
+    if (action === 'libUser') { libUser = el.dataset.user || ''; libPick = ''; render(); return; }
+    if (action === 'libHide' && !blocked()) { void perform('libedit_hide',{ids:[el.dataset.id],hide:el.dataset.hide === '1'}); return; }
+    if (action === 'libClose' && !blocked()) { void perform('libedit_close'); return; }
+    if (action === 'libSwap') { view = ''; swapOpen = true; render(); void loadAux('swap'); return; }
+    if (action === 'closeView') { view = ''; histConfirm = false; render(); return; }
+    if (action === 'rerunHealth') { void loadAux('health'); return; }
+    if ((action === 'rowMax' || action === 'rowReset') && !blocked()) {
+      const item = (currentSlot()?.items || []).find(i=>itemKey(i) === el.dataset.key);
+      if (item) { draft[itemKey(item)] = money(action === 'rowMax' ? Math.min(rowMaxValue(item), item.max ?? rowMaxValue(item)) : item.value); render(); }
+      return;
+    }
+    if (action === 'carsAll' && !blocked()) {
+      let left = (Number(currentSlot()?.garageFree) || 0) - carItems().filter(c=>!c.value && draft[itemKey(c)] === '1').length;
+      const phoneBy = phoneByGarage();   // one of each model: a car picked on the phone list is not copied again
+      for (const c of carsShown()) if (!c.value && draft[itemKey(c)] !== '1' && left > 0 && !phoneBy.has(c.idx)) { draft[itemKey(c)] = '1'; left--; }
+      render(); return;
+    }
+    if (action === 'maxEverything' && !blocked()) { maxEverything(); return; }
+    if (action === 'recordsAll' && !blocked()) { for (const r of recordItems()) if (r.value < r.max) draft[itemKey(r)] = money(r.max); render(); return; }
+    if (action === 'recordsClear' && !blocked()) { for (const r of recordItems()) draft[itemKey(r)] = money(r.value); render(); return; }
+    if (action === 'outfitWho') { outfitUi.who = Number(el.dataset.who); outfitUi.edit = ''; render(); return; }
+    if (action === 'outfitRename') { outfitUi.edit = el.dataset.item || ''; render(); const f = document.getElementById('outfit-name'); if (f) { f.focus(); f.select(); } return; }
+    if ((action === 'outfitsAll' || action === 'outfitsBoth') && !blocked()) { for (const i of action === 'outfitsBoth' ? outfitItems() : outfitItems(outfitUi.who)) if (!i.value) draft[itemKey(i)] = '1'; render(); return; }
+    if (action === 'outfitsClear' && !blocked()) { for (const i of outfitItems()) draft[itemKey(i)] = money(i.value); render(); return; }
+    if (action === 'unlockTab') { unlockTab = el.dataset.tab; render(); if (unlockTab === 'wardrobe') void loadWardrobe(wardUi.who); else loadOpenTab(); return; }
+    if (action === 'wardWho') { wardUi.who = Number(el.dataset.who); wardUi.page = 1; wardUi.open.clear(); render(); void loadWardrobe(wardUi.who); return; }
+    if (action === 'wardCat') { wardUi.cat = el.dataset.cat || 'All'; wardUi.page = 1; render(); return; }
+    if (action === 'wardMore') { wardUi.page++; render(); return; }
+    if (action === 'wardRetry') { wardUi.error = ''; void loadWardrobe(wardUi.who, true); return; }
+    if (action === 'wardAll' && !blocked()) { const n = wardUi.who, list = wardUi.data[wardKey(n)] || []; for (const x of wardShown(list)) if (pieceOpen(n, x)) wardUi.sel[n].add(x.i); syncPicks(); render(); return; }
+    if (action === 'wardClear' && !blocked()) { const n = wardUi.who; wardUi.sel[n].clear(); const it = wardItem(n); if (it) draft[itemKey(it)] = money(it.value); syncPicks(); render(); return; }
+    if (action === 'carsGroup') { carUi.cls = el.dataset.cls || 'All'; render(); return; }
+    if (action === 'carsNone' && !blocked()) { for (const c of carItems()) draft[itemKey(c)] = money(c.value); render(); return; }
+    if (action === 'phoneRepair' && !blocked()) { const fix = phoneFix(); if (fix) draft[itemKey(fix)] = draft[itemKey(fix)] === '1' ? money(fix.value) : '1'; render(); return; }
+    if (action === 'carsRepair' && !blocked()) { const fix = carFix(); if (fix) draft[itemKey(fix)] = draft[itemKey(fix)] === '1' ? money(fix.value) : '1'; render(); return; }
+    if (action === 'resetAll' && !blocked()) { pack = {tier:'',money:0,on:new Set()}; for (const i of currentSlot()?.items || []) draft[itemKey(i)] = money(i.value); resetBasket(); syncPicks(); render(); toast('All changes undone'); return; }
+    if (action === 'quit') { void quit(); return; }
+    if (action === 'previous' || action === 'next') {
+      const all = window.SaveDemo.scenarios, index = all.findIndex(s=>s.id === scenario);
+      setScenario(all[(index+(action === 'next' ? 1 : -1)+all.length)%all.length].id); return;
+    }
+    if (action === 'account' && !blocked()) { const a = state.accounts[Number(el.dataset.index)]; if (a.owner !== state.user?.id) void perform('account',{entryId:a.entryId}); return; }
+    if (action === 'slot' && !blocked()) { selected = state.slots[Number(el.dataset.index)].file; render(); return; }
+    if (action === 'pickTier' && !blocked()) {
+      const tier = TIERS.find(x=>x.id === el.dataset.tier);
+      if (tier) { pickTier(tier.id); render(); toast(`${tier.name} (${tier.sub}) filled in — review, then prepare`); }
+      return;
+    }
+    if (action === 'armoryWho') { armory.who = Number(el.dataset.who); armory.cls = 'All'; gunUi.kit = null; gunUi.kind = 'all'; render(); if (unlockTab === 'weapons') void loadCatalog('weapons', armory.who); return; }
+    if (action === 'swapLoad' && !blocked()) { void loadAux('swap'); return; }
+    if (action === 'swapBrowse' && !blocked()) { void browseFolder(); return; }
+    if (action === 'swapClose') { aux.swap = {}; swap.pick = ''; render(); return; }
+    if (action === 'swapUser') { swap.user = el.dataset.user || ''; swap.showAll = false; render(); return; }   // picking a source hides the others again
+    if (action === 'swapShowAll') { swap.showAll = !swap.showAll; render(); return; }
+    if (action === 'swap') { if (swap.pick && !blocked()) void perform('swap',{source:swap.pick,slot:selected}); return; }
+    if (action === 'armoryClass') { armory.cls = el.dataset.cls; render(); return; }
+    if (action === 'gunsAdd' && !blocked()) {
+      const both = el.dataset.scope === 'both';
+      const gq = (armory.q || '').trim().toLowerCase();
+      const fromCat = el.dataset.scope === 'cat' ? new Set(gunsShownCat(armory.who).filter(g=>!g.owned && !basket.guns[armory.who].get(g.id)?.add).map(g=>g.gun).filter(Boolean)) : null;   // 0.4.0: the weapons the catalog shows
+      for (const i of both ? gunItems() : fromCat ? gunItems(armory.who).filter(x=>fromCat.has(itemKey(x))) : gunItems(armory.who).filter(x=>(armory.cls === 'All' || x.cls === armory.cls) && (!gq || x.name.toLowerCase().includes(gq) || x.cls.toLowerCase().includes(gq)))) if (!i.value) draft[itemKey(i)] = '1';
+      if (both) pack.on.add('weapons');
+      render(); return;
+    }
+    if (action === 'gunsVariants' && !blocked()) {   // every variant the character lacks, as one pick per weapon (a trial)
+      const n = armory.who;
+      for (const [g, ids] of variantsOpen(n)) { const q = gunPick(n, g.id); q.finish = ''; q.wear = false; q.finishes = ids; if (!g.owned) q.add = true; gunSettle(n, g); }
+      syncPicks(); render(); toast(tv('gunVariantsDone',{who:WHO[n]})); return;
+    }
+    if (action === 'gunsClear' && !blocked()) { for (const i of gunItems()) draft[itemKey(i)] = money(i.value); basket.guns[0].clear(); basket.guns[1].clear(); syncPicks(); pack.on.delete('weapons'); render(); return; }
+    if (action === 'toggleFeature' && !blocked()) {
+      const id = el.dataset.feature;
+      if (id === 'money' && !pack.money) pack.money = TIERS[0].money;
+      setFeature(id, !pack.on.has(id)); render(); return;
+    }
+    if (action === 'changeConsole') { localError = null; dismissedError = errorKey(); pickConsole = true; view = ''; render(); return; }   // an error page would hide the picker, so clear it first
+    if (action === 'goStep') { goStep(Number(el.dataset.step)); return; }
+    if (action === 'editAgain') { editAgain = true; view = ''; openDd = ''; render(); document.getElementById('screen-title')?.focus({preventScroll:true}); return; }
+    if (action === 'toUpload') { editAgain = false; view = ''; render(); return; }
+    if (action === 'forgetUser') { const name = el.dataset.name || 'User'; void perform('forget_account',{owner:el.dataset.owner}).then(()=>{ if (!localError) toast(`${name} removed from the list`); }); return; }
+    if (action === 'switchTo') { const a = (state.accounts || []).find(x=>String(x.entryId) === el.dataset.entry && !x.noSave); if (a && a.owner !== state.user?.id && !blocked()) { view = ''; editAgain = false; void perform('account',{entryId:a.entryId}); } return; }
+    if (action === 'download') { view = ''; editAgain = false; }   // the download page / progress replaces Switch account
+    if (action === 'chooseAccount') { void perform('choose_account',{owner:el.dataset.owner}); return; }
+    if (action === 'garlicLogin') { void startLogin(); return; }
+    if (action === 'garlicSite') { void openGarlicSite(); return; }
+    if (action === 'keyReopen') { void reopenLogin(); return; }
+    if (action === 'console') { void perform('console',{host:consoles[Number(el.dataset.index)].host}); return; }
+    if (action === 'recover') {
+      const r = el.dataset.recovery;
+      if (r === 'change_console') { localError = null; dismissedError = errorKey(); pickConsole = true; view = ''; render(); }
+      else if (r === 'garlic_login') void startLogin();
+      else void perform(r,localError?.body || (r === 'account' && switchedHere() ? accountRetry.body : null) || {});   // Retry of a switch: the same account
+      return;
+    }
+    void perform(action);
+  });
+  // 0.4.0 boxes: the phone list, weapon kits and saved outfits. Every one checks the rules itself (room, owned, locked
+  // trials, kit, worn finish, free slots): a disabled box is not the only guard.
+  function catChange(el) {
+    const d = el.dataset || {};
+    if (!['nv','gw','finish','wearGun','part','preset','wear','wearmain'].some(k=>d[k] !== undefined)) return false;
+    if (blocked()) { render(); return true; }
+    const n = armory.who, g = d.gw !== undefined ? gunOf(n, d.gw) : gunOf(n, gunUi.kit);
+    if (d.nv !== undefined) {             // one of each model; never past the room
+      const c = (vehCat()?.items || []).find(x=>x.id === d.nv);
+      if (c && phoneOpen() && !c.owned && !c.locked && !(isTrial(c) && !trialsOpen())) {
+        if (!el.checked) basket.veh.delete(c.id);
+        else if (!basket.veh.has(c.id) && phoneNow().left > 0 && !(c.garage !== null && c.garage !== undefined && garageTicked(c.garage))) basket.veh.add(c.id);
+      }
+    } else if (d.gw !== undefined) {      // Add: today's 'gun' tick, or built from its stock kit when it has no 'gun' row
+      if (g && !g.owned) {
+        const r = gunRowOf(g), q = basket.guns[n].get(g.id);
+        if (!el.checked) { if (r) draft[itemKey(r)] = money(r.value); basket.guns[n].delete(g.id); }
+        else if (r && !(q && (q.finish || partsSet(q)))) draft[itemKey(r)] = '1';
+        else if (canKit(n, g)) { gunPick(n, g.id).add = true; gunSettle(n, g); }
+      }
+    } else if (d.finish !== undefined) {  // a finish: added (with its weapon when the character lacks it) or put to use
+      const f = d.finish ? finishOf(g, d.finish) : null;
+      const ok = g && weaponsCat(n)?.kits === true && (g.owned ? !!kitRow(n) && g.kitOk !== false : canKit(n, g));
+      if (ok && !(d.finish && (!f || f.worn || (f.trial && !trialsOpen())))) {
+        const q = gunPick(n, g.id); q.finish = d.finish; delete q.finishes; q.wear = !!(f && f.owned);   // a finish the gun has: only to use it
+        if (d.finish && !g.owned) q.add = true;
+        gunSettle(n, g);
+      }
+    } else if (d.wearGun !== undefined) {
+      const w = gunOf(n, d.wearGun), q = w && basket.guns[n].get(w.id), f = q && finishOf(w, q.finish);
+      if (f) q.wear = f.owned ? true : el.checked;
+    } else if (d.part !== undefined) {    // a part replaces the stock part of its slot; only for a weapon built here
+      const s = g && (g.parts || []).find(x=>x.slot === d.part), v = el.value, o = s && (s.options || []).find(x=>x.id === v);
+      if (g && s && canKit(n, g) && (!v || (o && (!o.trial || trialsOpen())))) {
+        const q = gunPick(n, g.id);
+        if (v) { q.parts[s.slot] = v; q.add = true; } else delete q.parts[s.slot];
+        gunSettle(n, g);
+      }
+    } else if (d.preset !== undefined) {  // into a free saved-outfit slot: never more than the room
+      const w = presetUi.who, x = presetOf(w, Number(d.preset)), L = catGet('outfits', w), sel = basket.presets[w];
+      if (x && L && !x.locked && !(x.trial && !trialsOpen())) {
+        if (!el.checked) { sel.delete(x.i); if (basket.wear[w] === x.i) basket.wear[w] = null; }
+        else if (!sel.has(x.i) && sel.size < Math.max(0, Number(L.room) || 0)) sel.add(x.i);
+      }
+    } else if (d.wear !== undefined) {    // one saved outfit per character is worn when the save loads
+      const w = presetUi.who, i = Number(d.wear);
+      if (basket.presets[w].has(i)) { basket.wear[w] = el.checked ? i : basket.wear[w] === i ? null : basket.wear[w]; if (el.checked) basket.wearMain[w] = false; }
+    } else if (d.wearmain !== undefined) {
+      const w = Number(d.wearmain);
+      if (rowOf('outfitwear', w)?.value === 1) { basket.wearMain[w] = el.checked; if (el.checked) basket.wear[w] = null; }
+    }
+    syncPicks(); render();
+    return true;
+  }
+  root.addEventListener('change',event=>{
+    if (event.target.name === 'lib-src') { libPick = event.target.value; render(); return; }
+    if (event.target.dataset?.lib) { if (event.target.dataset.lib === 'all') libAll = event.target.checked; else { libHidden = event.target.checked; libPick = ''; } render(); return; }   // library list: the pick survives every redraw
+    if (event.target.id === 'language' && Object.hasOwn(window.UI_COPY,event.target.value)) {
+      lang = event.target.value;
+      try { localStorage.setItem(LANGUAGE_KEY,lang); } catch { /* Keep the selection for this page. */ }
+      render(); return;
+    }
+    if (event.target.id === 'scenario') setScenario(event.target.value);
+    if (event.target.dataset?.ward && !blocked()) { const [n, i] = event.target.dataset.ward.split(':').map(Number), x = (wardUi.data[wardKey(n)] || []).find(y=>y.i === i); if (!event.target.checked) wardUi.sel[n].delete(i); else if (x && pieceOpen(n, x)) wardUi.sel[n].add(i); syncPicks(); render(); return; }
+    if (catChange(event.target)) return;
+    if (event.target.dataset?.swap && !blocked()) { swap.pick = event.target.dataset.swap; render(); void loadSwapCars(swap.pick); return; }
+    if (event.target.dataset?.car && !blocked()) { const c = carItems().find(x=>itemKey(x) === event.target.dataset.car); if (!(event.target.checked && c && phoneByGarage().has(c.idx))) draft[event.target.dataset.car] = event.target.checked ? '1' : '0'; syncPicks(); render(); return; }
+    if (event.target.dataset?.record && !blocked()) { const r = recordItems().find(x=>itemKey(x) === event.target.dataset.record); if (r) draft[itemKey(r)] = money(event.target.checked ? r.max : r.value); render(); return; }
+    if (event.target.dataset?.outfit && !blocked()) { draft[event.target.dataset.outfit] = event.target.checked ? '1' : '0'; render(); return; }
+    if (event.target.dataset?.gun && !blocked()) { draft[event.target.dataset.gun] = event.target.checked ? '1' : '0'; render(); return; }
+    if (event.target.id === 'deleted') { deleted = event.target.checked; const button = root.querySelector('[data-action="upload"]'); if (button) button.disabled = uploadBlocked(); }
+  });
+  root.addEventListener('input',event=>{
+    const el = event.target;
+    if (el.id === 'garlic-key') { keyUi.value = el.value; return; }
+    if (el.id === 'car-search') { carUi.q = el.value; render(); return; }
+    if (el.id === 'veh-search') { vehUi.q = el.value; vehUi.cls = 'all'; vehUi.page = 1; paintVehicles(); return; }
+    if (el.id === 'mine-search') { vehUi.mq = el.value; const box = document.getElementById('mine-box'); if (!box) return render(); box.innerHTML = mineList(); return; }
+    if (el.id === 'gp-q') { gpAdd.q = el.value; const pos = el.selectionStart; render(); const n = document.getElementById('gp-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
+    if (el.id === 'rp-q') { rpUi.q = el.value; rpUi.page = 1; const pos = el.selectionStart; render(); const n = document.getElementById('rp-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
+    if (el.id === 'gun-search') { armory.q = el.value; if (catOk() && weaponsCat(armory.who)) { gunUi.kind = 'all'; paintGuns(); } else render(); return; }
+    if (el.id === 'ward-search') { wardUi.q = el.value; wardUi.page = 1; const list = wardUi.data[wardKey(wardUi.who)]; if (list && list.some(x=>x.group || x.name)) { wardUi.group = 'all'; paintWardrobe(); } else render(); return; }
+    if (el.id === 'studio-q') { studioUi.q = el.value; studioUi.page = 1; render(); const q = document.getElementById('studio-q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } return; }
+    if (el.id === 'studio-plate') { const v = el.value.toUpperCase().replace(/[^A-Z0-9 ]/g,'').slice(0,8); if (el.value !== v) el.value = v; const show = document.getElementById('st-plate-show'); if (show) show.textContent = v || 'AXO 2026'; const tag = document.querySelector('.st-tag-plate'); if (tag) tag.textContent = v || 'Random'; const t = v.trimEnd(); const sk = stId(), sv = {...(studio.get(sk) || {})}; if (t && /^[A-Z0-9]/.test(t)) sv.p = t; else delete sv.p; if (Object.keys(sv).length) studio.set(sk, sv); else studio.delete(sk); return; }
+    if (el.id === 'phone-file') { void phoneUpload(el.files?.[0]); el.value = ''; return; }
+    if (el.id === 'swap-folder') { swap.folder = el.value; const b = root.querySelector('#swap-folder-form [type=submit]'); if (b) b.disabled = blocked() || !swap.folder.trim(); return; }
+    if (!el.dataset.money) return;
+    draft[el.dataset.money] = el.value;
+    el.setAttribute('aria-invalid',String(parseAmount(el.value) === null));
+    document.getElementById('amount-error').textContent = getChanges().some(i=>i.newValue === null) ? t('invalidAmount') : '';
+    root.querySelector('[data-action="patch"]').disabled = blocked() || !canPatch();
+    const counter = document.getElementById('change-count');
+    if (counter) counter.textContent = countText(changeCount());
+    const n = changeCount(), sum = document.getElementById('review-sum'), list = document.getElementById('review-list');
+    if (sum) sum.textContent = n ? 'Review: ' + countText(n) : 'Review changes';
+    if (list) list.innerHTML = reviewItems() || '<li class="muted">Nothing changed yet.</li>';
+    const row = el.closest('.money-row'), item = (currentSlot()?.items || []).find(i=>itemKey(i) === el.dataset.money), v = parseAmount(el.value);
+    if (row && item) row.setAttribute('class', 'money-row' + (v !== null && Math.min(v, item.max ?? v) !== item.value ? ' changed' : ''));
+    const bar = row?.querySelector('.meter[data-meter]'), to = item && v !== null ? meterFrac(item, v) : null;
+    if (bar && to !== null) {     // typing: the bar follows at once, up or down
+      const from = Number(bar.dataset.to) || 0;
+      bar.classList.toggle('up', to > from); bar.classList.toggle('down', to < from); bar.classList.toggle('full', to >= 1);
+      bar.dataset.to = to.toFixed(3); bar.style?.setProperty?.('--v', bar.dataset.to); meterNow.set(el.dataset.money, to);
+    }
+  });
+  root.addEventListener('focusout',event=>{
+    const el = event.target;
+    if (el.dataset.money && parseAmount(el.value) !== null) { draft[el.dataset.money] = money(parseAmount(el.value)); el.value = draft[el.dataset.money]; }
+  });
+  root.addEventListener('submit',event=>{
+    if (event.target.id === 'swap-folder-form') { event.preventDefault(); addFolder(); return; }
+    if (event.target.id === 'garlic-key-form') { event.preventDefault(); void saveKey(); return; }
+    if (event.target.id !== 'ip-form') return;
+    event.preventDefault();
+    const value = document.getElementById('ip').value.trim(), parts = value.split('.');
+    if (parts.length !== 4 || parts.some(p=>!/^\d{1,3}$/.test(p) || Number(p)>255)) { document.getElementById('ip-error').textContent = t('ipInvalid'); return; }
+    void perform('console',{host:parts.map(Number).join('.')});
+  });
+  root.addEventListener('keydown',event=>{
+    if (PHONE && menuOpen && event.key === 'Escape') { menuOpen = false; render(); return; }
+    if (state?.whatsNew && !wnClosed && event.key === 'Escape') { void whatsNewSeen(); return; }
+    if (studioUi.id && event.key === 'Escape') { studioUi.id = ''; render(); return; }
+    if (event.target.id === 'preload-name') {
+      if (event.key === 'Enter') { event.preventDefault(); root.querySelector('[data-action="preloadSave"]')?.click(); return; }
+      if (event.key === 'Escape') { event.preventDefault(); preloadUi.naming = false; render(); return; }
+    }
+    if (event.target.id === 'save-rename') {
+      if (event.key === 'Enter') { event.preventDefault(); root.querySelector('[data-action="saveRenameDone"]')?.click(); return; }
+      if (event.key === 'Escape') { event.preventDefault(); renameOpen = false; render(); return; }
+    }
+    if (event.target.id === 'outfit-name') {
+      if (event.key === 'Enter') { event.preventDefault(); void saveOutfitName(event.target.dataset.item, event.target.value.trim()); return; }
+      if (event.key === 'Escape') { event.preventDefault(); outfitUi.edit = ''; render(); return; }
+    }
+    if ((event.key === 'Enter' || event.key === ' ') && event.target?.dataset?.action === 'goStep') { event.preventDefault(); goStep(Number(event.target.dataset.step)); return; }
+    if (openDd && event.key === 'Escape') { const id = openDd; openDd = ''; render(); document.getElementById(`dd-${id}`)?.focus?.(); return; }
+    if (openDd && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      const opts = [...root.querySelectorAll('.dd-option')].filter(o=>!o.disabled);
+      if (opts.length) { event.preventDefault(); const i = opts.indexOf(document.activeElement); opts[(i + (event.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length].focus(); }
+      return;
+    }
+    if (event.key !== 'Tab' || !document.querySelector('.power-layout')) return;
+    const nodes = [...root.querySelectorAll('.power-layout button:not(:disabled), .power-layout select, .power-demo button:not(:disabled), .power-demo select')];
+    const first = nodes[0], last = nodes[nodes.length-1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement.id === 'power-dialog')) { event.preventDefault(); last?.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+  });
+  window.addEventListener('beforeunload',event=>{ if (!exited && !offline && protectedTransfer() && !MOCK) { event.preventDefault(); event.returnValue = ''; } });
+  window.addEventListener('scroll',()=>spyChapter(true),{passive:true});   // lights the chapter in view; reads the open tab's list there
+  if (MOCK) setScenario('edit');
+  else { render(); void poll(); }
+  setInterval(()=>{ demoKey(); tick(); },1000);
+})();
