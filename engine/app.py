@@ -1,0 +1,4322 @@
+"""GTA6 Save Editor 本地服务：http://127.0.0.1:46606  —— UI 只跟这里的 /api 说话。接口说明见 docs/API.md。"""
+import json, os, sys, subprocess, threading, time, shutil, struct, zipfile, sqlite3, mimetypes, re, traceback, hashlib, hmac
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from pathlib import Path
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import money, garlic, axo_limits, build_kind
+# 0.4.0 catalog modules (engine\neon data: pictures, names, phone-list cars, weapon parts and finishes, saved outfits).
+# A build without one of them still runs: the new lists are not offered and nothing new is written (fail closed).
+try:
+    import neon_catalog
+except ImportError:
+    neon_catalog = None
+try:
+    import neon_vehicles
+except ImportError:
+    neon_vehicles = None
+try:
+    import neon_weapons
+except ImportError:
+    neon_weapons = None
+try:
+    import neon_outfits
+except ImportError:
+    neon_outfits = None
+
+FROZEN = getattr(sys, 'frozen', False)
+ROOT = Path(getattr(sys, '_MEIPASS', None) or Path(__file__).resolve().parent.parent)
+VENDOR, UI = ROOT / 'vendor', ROOT / 'ui'
+MAC = sys.platform == 'darwin'
+# 打包后程序目录只读，运行数据放到用户目录
+APP_SUPPORT = Path.home() / 'Library' / 'Application Support' if MAC else Path(os.environ.get('LOCALAPPDATA', str(Path.home())))
+# Windows: keep data in the home folder, not AppData. A process started from inside a packaged app (e.g. the Claude desktop
+# app) has its AppData writes silently redirected into that app's private folder, so a copy started from the desktop did not
+# see the GarlicSaves key or the pairing (2026-11-26). The home folder is never redirected.
+DATA = (APP_SUPPORT / 'GTA6SaveEditor' if MAC else Path.home() / 'GTA6SaveEditor') if FROZEN else ROOT / 'data'
+# GarlicTransfer（Electron）的用户数据目录
+GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
+VERSION = '0.4.6'
+PORT = int(os.environ.get('GSE_PORT', '46606'))
+GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
+# The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
+# Romania stores, EP1004-PPSA38500 on the Australia and New Zealand stores; Sony has not said more). A save's region is the
+# TITLE_ID in its sce_sys\param.sfo. Save Swap keeps the target's sce_sys, so it is also the region converter.
+REGIONS = {'PPSA01547': 'NA / EU', 'PPSA38500': 'AU / NZ'}
+NOWIN = 0x08000000 if os.name == 'nt' else 0
+PY = sys.executable
+LAST_SEEN = {'t': time.time()}
+
+# ---- Astra XO: the editor runs only inside a signed-in Astra XO (sidebar: PS5 Save Mods -> GTA VI Save Editor) ----
+# The loader starts it with a fresh random key (AXO_PS5_TOKEN) and its own process id (AXO_LOADER_PID). Every request must
+# carry that key in X-Astra-Token: Astra XO adds it to its own page's requests (the page never sees it), so a browser or
+# any other program pointed at this port gets nothing. A packaged copy started any other way (the old desktop icon) opens
+# Astra XO instead. When Astra XO goes away (closed, crashed, signed out) the editor stands down by itself, but never in
+# the middle of a job such as a PS5 transfer. Source runs (python engine/main.py) keep working on their own for development.
+AXO_TOKEN = os.environ.get('AXO_PS5_TOKEN') or ''
+AXO_PID = int(os.environ.get('AXO_LOADER_PID') or 0) or None
+AXO_SESSION = hashlib.sha256(AXO_TOKEN.encode('utf-8')).hexdigest()[:12] if AXO_TOKEN else ''
+# Only the Astra XO build carries astraxo_only.flag. A build made by tools\build_editor.ps1 also has it compiled into the
+# exe (build_kind.ASTRAXO_ONLY), so deleting the flag file does not turn a copy of it into a standalone editor without
+# save limits (2026-12-01 review).
+ASTRAXO_ONLY = FROZEN and (getattr(build_kind, 'ASTRAXO_ONLY', False) is True or (ROOT / 'astraxo_only.flag').is_file())
+QUIT_WHEN_IDLE = {'on': False}
+LOCKED_PAGE = ('<!doctype html><meta charset="utf-8"><title>GTA VI Save Editor</title><body style="margin:0;display:grid;'
+               'place-items:center;min-height:100vh;background:#07060d;color:#f2f0fb;font:15px/1.6 Segoe UI,system-ui,sans-serif">'
+               '<div style="max-width:440px;text-align:center;padding:24px"><h1 style="font-size:22px;margin:0 0 8px">Open it from Astra XO</h1>'
+               '<p style="color:#a29fbd;margin:0">The GTA VI Save Editor works inside Astra XO only. Open Astra XO, sign in, then choose '
+               '<b>PS5 Save Mods &rarr; GTA VI Save Editor</b>.</p></div></body>').encode('utf-8')
+
+
+def py_cmd(mod, *args):
+    """在子进程里运行一个模块：开发时走 main.py，打包后走 exe 自己。"""
+    head = [PY, '--mod'] if FROZEN else [PY, '-u', str(ROOT / 'engine' / 'main.py'), '--mod']
+    return head + [mod, *map(str, args)]
+LOCK = threading.RLock()
+
+def migrate_data():
+    """Copy the key, pairing, console choice and learned vehicles from the old AppData folders (the real one and any
+    packaged-app redirect such as Packages\\Claude_*\\LocalCache) into DATA when DATA does not have them yet."""
+    if not FROZEN or MAC:
+        return
+    local = Path(os.environ.get('LOCALAPPDATA', str(Path.home() / 'AppData' / 'Local')))
+    olds = [local / 'GTA6SaveEditor'] + sorted(local.glob('Packages/*/LocalCache/Local/GTA6SaveEditor'))
+
+    def has_key(f):
+        try:
+            return bool(json.loads(f.read_text('utf-8')).get('workerKey'))
+        except Exception:
+            return False
+
+    def newest(rel, ok=lambda f: True):
+        found = [o / rel for o in olds if (o / rel).is_file() and ok(o / rel)]
+        return max(found, key=lambda f: f.stat().st_mtime, default=None)
+    try:
+        DATA.mkdir(parents=True, exist_ok=True)
+        for rel, ok in (('config.json', has_key), ('last_console.json', lambda f: True)):
+            dst = DATA / rel
+            if dst.is_file() and ok(dst):
+                continue
+            src = newest(rel, ok)
+            if src:
+                shutil.copyfile(src, dst)
+        for o in olds:
+            for f in o.glob('consoles/*/pairing-*.bin'):
+                dst = DATA / 'consoles' / f.parent.name / f.name
+                if not dst.is_file() and f.stat().st_size == 32:
+                    dst.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(f, dst)
+    except Exception:
+        traceback.print_exc()
+
+
+migrate_data()
+CFG = {}
+try:
+    CFG = json.loads((DATA / 'config.json').read_text('utf-8'))
+except Exception:
+    pass
+G = garlic.Garlic(CFG.get('serverUrl'), CFG.get('workerKey'), CFG.get('proxy'))
+
+STATE = {'console': None, 'paired': False, 'session': None, 'user': None, 'entryId': None, 'title': None, 'accounts': [],
+         'slots': [], 'readyToUpload': False, 'network': None, 'exportDir': None,
+         'libedit': None}     # library editor (owner build): the library save open for editing, or None
+JOB = {'id': 0, 'kind': None, 'status': 'idle', 'stage': None, 'needPower': False, 'progress': None, 'error': None, 'hint': None, 'waitUntil': None, 'log': [],
+       'choice': None, 'started': None, 'garlicJob': None}     # garlicJob (0.3.3): while GarlicSaves works on a save job (garlic_job)
+PROC = {'p': None}
+RELAY = {'r': None}
+
+
+def log(msg):
+    with LOCK:
+        JOB['log'].append({'t': round(time.time(), 1), 'm': str(msg)[:300]})
+        del JOB['log'][:-200]
+        if 'invalid api key' in str(msg).lower():
+            KEY_BAD['job'] = JOB['id']
+
+
+# ---- Logs on disk: DATA\logs (the job log above lives in memory only, and Astra XO drops the engine's output) ----
+LOG_MAX = 1 << 20                       # each file is kept under 1 MB, with one older copy (.1)
+LOG_FILE_LOCK = threading.Lock()
+
+
+def log_line(name, text):
+    """Appends `time engine=<pid> text` to DATA\\logs\\<name>. Never raises."""
+    t = time.time()
+    line = '%s.%03d engine=%d %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(t)), t % 1 * 1000, os.getpid(), text)
+    try:
+        folder = DATA / 'logs'
+        with LOG_FILE_LOCK:
+            folder.mkdir(parents=True, exist_ok=True)
+            f = folder / name
+            try:
+                if f.stat().st_size > LOG_MAX:
+                    os.replace(f, folder / (name + '.1'))
+            except OSError:
+                pass
+            with open(f, 'a', encoding='utf-8', errors='replace') as fh:
+                fh.write(line)
+    except Exception:
+        pass
+
+
+def note(msg):
+    """A helper start, end or cleanup, in helpers.log and the job log: pids, module names, ports and exit codes only
+    (never command lines, paths or account names). Helpers add their own lines there (main.py, GSE_LOG_DIR)."""
+    log_line('helpers.log', msg)
+    log(msg)
+
+
+def relay():
+    if RELAY['r'] is None:
+        G.note = log                                    # GarlicSaves rate-limit waits show in the log
+        RELAY['r'] = garlic.OracleRelay(G, log)
+    return RELAY['r']
+
+
+def garlic_wait(seconds):
+    """GarlicSaves asked this PC to slow down: the page counts down (hint garlic_wait) until the editor carries on."""
+    with LOCK:
+        if seconds:
+            JOB.update(hint='garlic_wait', waitUntil=round(time.time() + seconds))
+        elif JOB.get('hint') == 'garlic_wait':
+            JOB.update(hint=None, waitUntil=None)
+    if seconds:
+        log('GarlicSaves asked this PC to slow down: waiting %d s, then carrying on' % seconds)
+
+
+G.on_wait = garlic_wait
+
+
+def key_line(text):
+    """keys.log: one line per PS5 transfer key (garlic.Garlic.derive): how it ended and how long it took, the GarlicSaves
+    jobs it made, whether a second one went out, how long the first waited for a helper. Never a key or account name."""
+    log_line('keys.log', text)
+
+
+G.key_log = key_line
+
+
+def garlic_job(info):
+    """job.garlicJob (0.3.3): what the page shows while GarlicSaves works on a save job of the running task (garlic.Garlic
+    decrypt_many, encrypt: _page): op, since, step, n, of, stepSince, backup (docs/API.md "## job.garlicJob"); None once
+    that save job is over. Every save job ends with None before the task leaves running, so start_job needs no change."""
+    with LOCK:
+        JOB['garlicJob'] = info
+
+
+G.on_job = garlic_job
+
+
+def unlock_line(text):
+    """logs\\unlocks.log: one line per GarlicSaves save job (garlic._unlock_line): how it ended, saves and MB, how long it
+    took, when each step of its job (and of a backup job) first came, how long the result took. Never a job id, a key, a
+    path or a name."""
+    log_line('unlocks.log', text)
+
+
+G.unlock_log = unlock_line
+
+
+def vendor_env(extra=None):
+    # Every helper ends with this engine: DT_EXIT_ON_EOF, dt_source stops at the end of its stdin, which comes only when
+    # the engine is gone (spawn() never closes it); GSE_ENGINE_PID / GSE_ENGINE_BORN, main.py's watchdog; GSE_LOG_DIR,
+    # where the helper writes its lines of helpers.log.
+    e = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUNBUFFERED='1', DT_EXIT_ON_EOF='1', GSE_ENGINE_PID=str(os.getpid()),
+             GSE_ENGINE_BORN=engine_born(), GSE_LOG_DIR=str(DATA / 'logs'))
+    e.update(extra or {})
+    return e
+
+
+def console_settings(host_id):
+    """Per-console options (consoles/<hostId>/settings.json), e.g. {"ps5Pro": true}."""
+    try:
+        return json.loads((DATA / 'consoles' / host_id / 'settings.json').read_text('utf-8'))
+    except Exception:
+        return {}
+
+
+def save_console_settings(host_id, **kw):
+    s = console_settings(host_id); s.update(kw)
+    p = DATA / 'consoles' / host_id / 'settings.json'
+    p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(s), 'utf-8')
+
+
+def console_dir():
+    return DATA / 'consoles' / STATE['console']['hostId']
+
+
+def prefix_path():
+    c = STATE['console']
+    return console_dir() / ('pairing-%s.bin' % c['firmware'])
+
+
+def refresh_paired():
+    c = STATE['console']
+    if not c:
+        STATE['paired'] = False; return
+    p = prefix_path()
+    if not p.is_file():                      # 沿用本机 GarlicTransfer 已有的配对
+        old = GT_DIR / 'pairings' / ('%s-%s' % (c['hostId'].upper(), c['firmware'].upper())) / 'pairing-prefix.bin'
+        if old.is_file() and old.stat().st_size == 32:
+            p.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(old, p)
+    STATE['paired'] = p.is_file() and p.stat().st_size == 32
+
+
+# ---------------- 任务框架 ----------------
+class Fail(Exception):
+    def __init__(self, code, detail=''):
+        # A PS5 system update changes the version saved at pairing, so dt_backend stops with "identity changed". Give it
+        # its own code: the page says why (the update) and its button opens Change PS5 to pair again.
+        if code in ('download_failed', 'upload_failed') and 'identity changed' in str(detail):
+            code, detail = 'console_changed', ''
+        super().__init__(code); self.code, self.detail = code, detail
+
+
+# When GarlicSaves refuses the key, jobs fail with misleading errors (pairing "TimeoutError", decrypt failures). Note it
+# in log() and report it plainly, with what to do.
+KEY_BAD = {'job': None}
+KEY_MSG = ('GarlicSaves rejected this app’s key. Click "Log in to GarlicSaves" below and approve the code in the '
+           'browser page that opens; then retry.')
+# 0.3.2: no shared GarlicSaves key any more (garlic.py). Without this PC's own key, every action that needs the PS5's
+# session keys (they come from GarlicSaves through the relay) is refused at its very start with no_key: pairing,
+# download, the PS5 user list refresh and upload as a job error, switching accounts as HTTP 409, before any save is held
+# (hold_save), any helper starts or GarlicSaves is asked. Any other GarlicSaves call fails at once with no_key too
+# (garlic.GarlicNoKey, see _job_error). The page then shows its GarlicSaves key card. A key saved later
+# (/api/garlic_login, /api/garlic_key: _save_key sets G.key) is used at once.
+NO_KEY_DETAIL = ('This PC has no GarlicSaves key yet. Click "Log in to GarlicSaves" and approve the code in the browser '
+                 'page that opens, or paste a key you already have in the GarlicSaves card. Nothing was sent to the PS5.')
+NO_KEY_HEALTH = ('No GarlicSaves key on this PC yet. Pairing, downloads and uploads need one (free, once per PC).',
+                 'Click “Log in to GarlicSaves” and approve the code in the browser page that opens. Already have a key? '
+                 'Paste it in the GarlicSaves card.')
+
+
+def need_key():
+    """Fail('no_key') when this PC has no GarlicSaves key (G.key: config.json workerKey, or the key just saved)."""
+    if not G.key:
+        raise Fail('no_key', NO_KEY_DETAIL)
+
+
+def start_job(kind, fn):
+    with LOCK:
+        if JOB['status'] == 'running':
+            raise Fail('busy')
+        JOB.update(id=JOB['id'] + 1, kind=kind, status='running', stage='starting', needPower=False, progress=None, error=None, hint=None, waitUntil=None, log=[],
+                   choice=None, started=round(time.time(), 1))      # started: the page shows the elapsed time
+
+    def run():
+        result = None
+        try:
+            fn()
+            result = {'status': 'done'}
+        except Fail as e:
+            log('FAIL %s %s' % (e.code, e.detail))
+            result = {'status': 'error', 'error': _job_error(e.code, str(e.detail), e)}
+        except Exception as e:
+            log(traceback.format_exc()[-600:])
+            result = {'status': 'error', 'error': _job_error('garlic_busy', LIMIT_DETAIL, e) if isinstance(e, garlic.GarlicRateLimited) else _job_error('internal', repr(e), e)}
+        finally:
+            # The job's helper is gone before the job stops being 'running': a Retry can never meet the old helper on the
+            # PS5 ports. A BaseException (none expected) still ends the job instead of leaving it 'running' for ever.
+            try:
+                kill_proc()
+            finally:
+                with LOCK:
+                    JOB.update(needPower=False, choice=None, **(result or {'status': 'error', 'error': {'code': 'internal', 'detail': 'the job stopped'}}))
+    threading.Thread(target=run, daemon=True).start()
+    return JOB['id']
+
+
+# In-app GarlicSaves login (device authorization, as GarlicTransfer 0.4): any PC without a key, e.g. a copy of the app
+# given to someone else, gets its own key without Python or the desktop helper. The new key is used at once.
+LOGIN = {'status': None, 'code': None, 'url': None, 'error': None}
+
+
+def _garlic_post(path, body):
+    """POST JSON to GarlicSaves with curl (Cloudflare refuses Python's own HTTP client)."""
+    cmd = [G.curl, '-sS', '-m', '30'] + (['-x', G.proxy] if G.proxy else []) + [
+        '-X', 'POST', '-H', 'Content-Type: application/json', '-H', 'Accept: application/json',
+        '--data-binary', json.dumps(body), '-w', '\n%{http_code}', G.server + path]
+    r = subprocess.run(cmd, capture_output=True, timeout=40, creationflags=NOWIN)
+    out, _, code = r.stdout.decode('utf-8', 'replace').rpartition('\n')
+    try:
+        return int(code or 0), json.loads(out or '{}')
+    except ValueError:
+        return int(code or 0), {'error': out[:200]}
+
+
+def _save_key(r):
+    cfg = {}
+    try:
+        cfg = json.loads((DATA / 'config.json').read_text('utf-8'))
+    except Exception:
+        pass
+    cfg.update(workerKey=r['worker_key'], installationId=r.get('installation_id', ''), authorizedUser=r.get('username', ''))
+    DATA.mkdir(parents=True, exist_ok=True)
+    (DATA / 'config.json').write_text(json.dumps(cfg, indent=2), 'utf-8')
+    with LOCK:
+        CFG.update(cfg); G.key = r['worker_key']; KEY_BAD['job'] = None
+        LOGIN.update(status='done', error=None)
+
+
+GARLIC_KEY_PAGE = 'https://garlicsaves.com/dashboard'     # signed out: GarlicSaves shows its sign-in page first
+
+
+def garlic_set_key(text):
+    """A worker key the user already has (pasted on the page instead of the browser login). GarlicSaves is asked first:
+    a valid key gets "Job not found" for a made-up job, a wrong one "Invalid API key". Saved only on this PC (config.json)."""
+    key = re.sub(r'\s+', '', str(text or ''))
+    if not re.fullmatch(r'[A-Za-z0-9_\-]{16,200}', key):
+        raise Fail('login_failed', 'That does not look like a GarlicSaves worker key. Copy the whole key and paste it again.')
+    cmd = [G.curl, '-sS', '-m', '20'] + (['-x', G.proxy] if G.proxy else []) + [
+        '-H', 'X-Worker-Key: ' + key, '-H', 'Accept: application/json', '-o', os.devnull, '-w', '%{http_code}',
+        G.server + '/api/v1/jobs/00000000-0000-0000-0000-000000000000']
+    try:
+        code = int(subprocess.run(cmd, capture_output=True, timeout=30, creationflags=NOWIN).stdout.decode().strip() or 0)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        code = 0
+    if code == 401 or code == 403:
+        raise Fail('login_failed', 'GarlicSaves says this key is not valid. Check it, or use “Log in to GarlicSaves” instead.')
+    if code not in (200, 404):
+        raise Fail('garlic_unreachable', 'GarlicSaves did not answer (%s). Check the internet connection and try again.' % (code or 'no reply'))
+    _save_key({'worker_key': key})
+    log('GarlicSaves key pasted on the page and saved on this PC')
+
+
+def garlic_login():
+    with LOCK:
+        waiting, again = LOGIN['status'] == 'pending', str(LOGIN['url'] or '')
+    if waiting:
+        # 0.3.2 review: a login already waits for its code: open that code's page in the browser again, no new code (the
+        # key card's "Open the page again"; the page inside Astra XO cannot open a window itself: no allow-popups)
+        if again.startswith('https://garlicsaves.com/'):
+            try:
+                import webbrowser
+                webbrowser.open(again)
+            except Exception:
+                pass
+        return
+    st, c = _garlic_post('/api/v1/device/code', {'name': 'GTA6 Save Editor'})
+    if st >= 300 or not c.get('device_code') or not c.get('user_code'):
+        raise Fail('login_failed', str(c.get('error') or 'GarlicSaves answered %s' % st))
+    url = c.get('verification_uri_complete') or c.get('verification_uri') or ''
+    if not url.startswith('https://garlicsaves.com/'):
+        raise Fail('login_failed', 'unexpected login address')
+    with LOCK:
+        LOGIN.update(status='pending', code=c['user_code'], url=url, error=None)
+    try:
+        import webbrowser
+        webbrowser.open(url)
+    except Exception:
+        pass
+
+    def poll():
+        deadline = time.time() + min(int(c.get('expires_in') or 600), 900)
+        while time.time() < deadline:
+            time.sleep(max(3, int(c.get('interval') or 3)))
+            try:
+                st, r = _garlic_post('/api/v1/device/token', {'device_code': c['device_code']})
+            except Exception:
+                continue
+            if st in (202, 429) or r.get('status') == 'authorization_pending':
+                continue
+            if st < 300 and r.get('status') == 'authorized' and r.get('worker_key'):
+                _save_key(r); return
+            with LOCK:
+                LOGIN.update(status='error', error=str(r.get('error') or r.get('status') or st))
+            return
+        with LOCK:
+            LOGIN.update(status='error', error='the code expired; click the button again')
+    threading.Thread(target=poll, daemon=True).start()
+
+
+def _job_error(code, detail, exc):
+    if isinstance(exc, garlic.GarlicNoKey):         # a GarlicSaves call with no key on this PC: nothing was sent (0.3.2)
+        return {'code': 'no_key', 'detail': NO_KEY_DETAIL}
+    if KEY_BAD['job'] == JOB['id'] or 'invalid api key' in str(exc).lower():
+        return {'code': 'key_rejected', 'detail': KEY_MSG}
+    return {'code': code, 'detail': detail[:300]}
+
+
+def stage(s, **kw):
+    with LOCK:
+        JOB.update(stage=s, **kw)
+    log('stage: ' + s)
+
+
+def kill_proc():
+    """Ends the job's helper and its children. Returns only once it is gone, so its PS5 ports are free for the next one.
+    The engine holds the helper's process handle, so its process id cannot be reused meanwhile."""
+    with LOCK:
+        p = PROC['p']; PROC['p'] = None
+    if not p:
+        return
+    if p.poll() is None:
+        try:
+            if os.name == 'nt':
+                subprocess.run(['taskkill', '/PID', str(p.pid), '/T', '/F'], capture_output=True, creationflags=NOWIN, timeout=15)
+            else:
+                p.kill()
+        except Exception:
+            pass
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            try:
+                p.kill(); p.wait(5)
+            except Exception:
+                pass
+    note('helper %d ended (exit %s)' % (p.pid, p.poll()))
+
+
+SPAWN_LOCK = threading.Lock()
+
+
+def spawn(args, env=None, stdin_text=None):
+    """Starts the job's helper (a module in its own process; it talks to the PS5). One helper at a time: a helper still
+    in PROC is ended first, and so are helpers left by an engine that is gone (clear_ps5_ports).
+    Contract: never close a helper's stdin while the helper should live (dt_source stops at its end, DT_EXIT_ON_EOF)."""
+    with SPAWN_LOCK:
+        kill_proc()                             # callers wait for their helper, so a live one here is a leak
+        clear_ps5_ports(args[0])
+        p = subprocess.Popen(py_cmd(*args), cwd=str(DATA), env=vendor_env(env), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             stdin=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', creationflags=NOWIN)
+        tie_to_engine(p)
+        with LOCK:
+            PROC['p'] = p
+        note('helper %s started (pid %d)' % (args[0], p.pid))     # the module only: dl_worker's arguments name accounts
+        if stdin_text is not None:
+            p.stdin.write(stdin_text); p.stdin.flush()
+    return p
+
+
+def run_tool(args, timeout=120):
+    """A short helper run to the end (discovery, metadata, import). Same as subprocess.run, but the helper joins this
+    engine's job first."""
+    with subprocess.Popen(py_cmd(*args), cwd=str(DATA), env=vendor_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, encoding='utf-8', errors='replace', creationflags=NOWIN) as p:
+        tie_to_engine(p)
+        try:
+            out, err = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            p.kill()
+            exc.stdout, exc.stderr = p.communicate()
+            raise
+        except BaseException:
+            p.kill()
+            raise
+    if p.returncode != 0:
+        raise Fail('tool_failed', (out + err)[-300:])
+    return out
+
+
+# ---- Helpers end with this engine (Windows) ----
+# Astra XO starts the engine in a job that Windows ends when Astra XO quits, but the engine's own children (the helpers,
+# which hold the PS5 ports) break away from that job, so they outlived the engine. Every helper therefore joins a job
+# of this engine that Windows ends when the engine ends, however it ends (closed, crashed, killed); their own children
+# (curl) stay in it too. The engine itself stays out of it: the browser, Explorer and Astra XO it opens must not end with it.
+HELPER_JOB = {'h': None, 'tried': False}       # not JOB: that is the job status above
+HELPER_JOB_LOCK = threading.Lock()
+JOB_KILL_ON_CLOSE, JOB_DIE_ON_UNHANDLED = 0x2000, 0x400
+K32 = {}
+
+
+def _k32():
+    """(kernel32 with the argument types used here, JOBOBJECT_EXTENDED_LIMIT_INFORMATION). Its own copy of kernel32:
+    ctypes.windll.kernel32 elsewhere keeps its defaults (and a handle is never cut to 32 bits)."""
+    if 'k' not in K32:
+        import ctypes
+        from ctypes import wintypes
+        k, H, BOOL = ctypes.WinDLL('kernel32', use_last_error=True), wintypes.HANDLE, wintypes.BOOL
+        k.CreateJobObjectW.restype, k.CreateJobObjectW.argtypes = H, (ctypes.c_void_p, wintypes.LPCWSTR)
+        k.SetInformationJobObject.restype, k.SetInformationJobObject.argtypes = BOOL, (H, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+        k.QueryInformationJobObject.restype = BOOL
+        k.QueryInformationJobObject.argtypes = (H, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD))
+        k.AssignProcessToJobObject.restype, k.AssignProcessToJobObject.argtypes = BOOL, (H, H)
+        k.IsProcessInJob.restype, k.IsProcessInJob.argtypes = BOOL, (H, H, ctypes.POINTER(BOOL))
+        k.GetCurrentProcess.restype, k.GetCurrentProcess.argtypes = H, ()
+        k.GetProcessTimes.restype, k.GetProcessTimes.argtypes = BOOL, (H,) + (ctypes.POINTER(wintypes.FILETIME),) * 4
+        k.CloseHandle.restype, k.CloseHandle.argtypes = BOOL, (H,)
+
+        class Basic(ctypes.Structure):
+            _fields_ = [('PerProcessUserTimeLimit', ctypes.c_int64), ('PerJobUserTimeLimit', ctypes.c_int64),
+                        ('LimitFlags', wintypes.DWORD), ('MinimumWorkingSetSize', ctypes.c_size_t),
+                        ('MaximumWorkingSetSize', ctypes.c_size_t), ('ActiveProcessLimit', wintypes.DWORD),
+                        ('Affinity', ctypes.c_size_t), ('PriorityClass', wintypes.DWORD), ('SchedulingClass', wintypes.DWORD)]
+
+        class Limits(ctypes.Structure):        # 144 bytes on x64
+            _fields_ = [('BasicLimitInformation', Basic), ('IoInfo', ctypes.c_uint64 * 6), ('ProcessMemoryLimit', ctypes.c_size_t),
+                        ('JobMemoryLimit', ctypes.c_size_t), ('PeakProcessMemoryUsed', ctypes.c_size_t),
+                        ('PeakJobMemoryUsed', ctypes.c_size_t)]
+        K32.update(k=k, limits=Limits)
+    return K32['k'], K32['limits']
+
+
+def engine_born():
+    """This engine's creation time (a FILETIME as an int, as text) for GSE_ENGINE_BORN; '' when unknown."""
+    if 'born' not in K32:
+        K32['born'] = ''
+        if os.name == 'nt':
+            try:
+                import ctypes
+                from ctypes import wintypes
+                k = _k32()[0]
+                t = [wintypes.FILETIME() for _ in range(4)]
+                if k.GetProcessTimes(k.GetCurrentProcess(), *[ctypes.byref(x) for x in t]):
+                    K32['born'] = str(t[0].dwHighDateTime << 32 | t[0].dwLowDateTime)
+            except Exception:
+                pass
+    return K32['born']
+
+
+def helper_job():
+    """The job every helper joins, made once. Its handle is never closed, inherited or passed to a child. None on macOS
+    or when Windows refuses (noted; main.py's watchdog and the end of stdin still end the helpers)."""
+    if os.name != 'nt':
+        return None
+    with HELPER_JOB_LOCK:
+        if not HELPER_JOB['tried']:
+            HELPER_JOB['tried'] = True
+            try:
+                import ctypes
+                k, Limits = _k32()
+                h = k.CreateJobObjectW(None, None)
+                if not h:
+                    raise ctypes.WinError(ctypes.get_last_error())
+                info = Limits()
+                info.BasicLimitInformation.LimitFlags = JOB_KILL_ON_CLOSE | JOB_DIE_ON_UNHANDLED      # no breakaway
+                if not k.SetInformationJobObject(h, 9, ctypes.byref(info), ctypes.sizeof(info)):     # 9: extended limits
+                    err = ctypes.get_last_error()
+                    k.CloseHandle(h)
+                    raise ctypes.WinError(err)
+                HELPER_JOB['h'] = h
+            except Exception as e:
+                note('no job for the helpers: %s' % e)
+        return HELPER_JOB['h']
+
+
+def tie_to_engine(p):
+    """Puts the helper `p` into this engine's job, right after it started. True when it is in."""
+    h = helper_job()
+    if not h:
+        return False
+    import ctypes
+    if _k32()[0].AssignProcessToJobObject(h, int(p._handle)):
+        return True
+    note('helper %d is not in the job (winerror %d)' % (p.pid, ctypes.get_last_error()))
+    return False
+
+
+def engine_in_job():
+    """True when Windows runs this engine inside a job (Astra XO's), None when unknown."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k, r = _k32()[0], wintypes.BOOL()
+        return bool(r.value) if k.IsProcessInJob(k.GetCurrentProcess(), None, ctypes.byref(r)) else None
+    except Exception:
+        return None
+
+
+# ---- Helpers left over from an engine that is gone (Windows) ----
+# Such a helper (an editor before 0.3.1 that was closed, or crashed) can hold the PS5 ports and the PS5's connection, and
+# it can never finish: its keys came from the engine that is gone. spawn() ends these helpers of any copy of the editor
+# first, and helpers of this engine that still hold a PS5 port (leaks). Nothing else is ever ended: a port held by
+# another program fails the transfer with port_in_use, naming that program (the page shows error.detail).
+PS5_TCP, PS5_UDP = (1004, 1005), (1006,)        # as in _send_upload's env and dt_pair's defaults
+PORT_HELPERS = {'poc.dt_source', 'poc.dt_pair'}     # the helpers that listen on those ports
+CLEANUP_SCOPE = None        # tests only: a function proc -> bool that limits what may be ended to their own processes
+
+
+def helper_mod_of(cmd):
+    """The module a helper command line runs, for a helper of any copy or version of the editor; else None. A packaged
+    helper is GTA6SaveEditor.exe --mod <m> (py_cmd); a source one is python <ROOT>\\engine\\main.py --mod <m>, this
+    tree's only. Engines never carry --mod."""
+    if len(cmd) >= 3 and os.path.basename(cmd[0]).lower() == 'gta6saveeditor.exe' and cmd[1] == '--mod':
+        return cmd[2]
+    if cmd and os.path.basename(cmd[0]).lower().startswith('python'):
+        main_py = os.path.normcase(str(ROOT / 'engine' / 'main.py'))
+        for i in range(1, len(cmd) - 2):
+            if os.path.normcase(cmd[i]) == main_py and cmd[i + 1] == '--mod':
+                return cmd[i + 2]
+    return None
+
+
+def _helper_mod(proc):
+    try:
+        return helper_mod_of(proc.cmdline())
+    except Exception:           # gone, or not ours to look at (another user's, or an elevated one)
+        return None
+
+
+def _may_end(proc):
+    try:
+        return CLEANUP_SCOPE is None or bool(CLEANUP_SCOPE(proc))
+    except Exception:
+        return False
+
+
+def _end(procs, why):
+    """Ends `procs` and their children (psutil checks each process id was not reused). Returns the pids still running."""
+    import psutil
+    victims, left = [], []
+    for proc in procs:
+        try:
+            family = [proc] + proc.children(recursive=True)
+        except psutil.Error:
+            family = [proc]
+        for v in family:
+            try:
+                v.kill()
+                victims.append(v)
+            except psutil.NoSuchProcess:
+                pass
+            except psutil.Error:    # access denied
+                left.append(v.pid)
+    gone, alive = psutil.wait_procs(victims, timeout=3)
+    left += [v.pid for v in alive]
+    note('%s: ended %s%s' % (why, ', '.join('%d' % v.pid for v in gone) or 'none',
+                             '; could not end %s' % ', '.join(map(str, left)) if left else ''))
+    return left
+
+
+def end_orphans():
+    """Ends the helpers whose engine is gone. A helper whose engine runs is never touched. Returns the pids that could
+    not be ended."""
+    if os.name != 'nt':
+        return []
+    import psutil
+    found = []
+    for proc in psutil.process_iter(['name']):
+        try:
+            name = (proc.info.get('name') or '').lower()
+            if proc.pid == os.getpid() or not (name == 'gta6saveeditor.exe' or name.startswith('python')):
+                continue
+            mod = _helper_mod(proc)
+            if mod and _may_end(proc) and proc.parent() is None:   # its engine is gone (or that pid is a newer process)
+                found.append((proc, mod))
+        except psutil.Error:
+            continue
+    if not found:
+        return []
+    return _end([p for p, _ in found], 'helpers of an engine that is gone (%s)' % ', '.join(
+        '%s %d' % (m, p.pid) for p, m in found))
+
+
+def port_holders():
+    """[(pid, 'TCP 1004')] of every other process on a PS5 transfer port. TIME_WAIT rows have pid 0 and drop out."""
+    import psutil, socket
+    out = set()
+    for c in psutil.net_connections('inet'):
+        if not c.pid or c.pid == os.getpid() or not c.laddr:
+            continue
+        if c.type == socket.SOCK_STREAM and c.laddr.port in PS5_TCP and c.status in (psutil.CONN_LISTEN, psutil.CONN_ESTABLISHED, psutil.CONN_SYN_RECV):
+            out.add((c.pid, 'TCP %d' % c.laddr.port))
+        elif c.type == socket.SOCK_DGRAM and c.laddr.port in PS5_UDP:
+            out.add((c.pid, 'UDP %d' % c.laddr.port))
+    return sorted(out)
+
+
+def clear_ps5_ports(mod):
+    """Before a helper starts: ends helpers whose engine is gone (every helper talks to the PS5), and for a helper that
+    listens on the PS5 ports checks for up to 3 s that nothing else holds them. Raises Fail('port_in_use') naming the
+    holder. Any other problem is noted and ignored: this check never stops a transfer by itself, and the helper's own
+    bind still refuses to share a port."""
+    if os.name != 'nt':
+        return
+    try:
+        import psutil
+        stuck = set(end_orphans())
+        if mod not in PORT_HELPERS:
+            return
+        deadline = time.time() + 3
+        while True:
+            holders, leaks = {}, {}
+            for pid, port in port_holders():
+                name = None
+                try:
+                    proc = psutil.Process(pid)
+                    if pid in leaks or pid not in stuck and _helper_mod(proc) and _may_end(proc) and os.getpid() in [x.pid for x in proc.parents()]:
+                        leaks[pid] = proc               # a helper of this engine outside PROC
+                        continue
+                    name = proc.name()
+                except psutil.NoSuchProcess:
+                    continue
+                except psutil.Error:
+                    pass
+                holders.setdefault((pid, name), []).append(port)
+            if leaks:
+                stuck |= set(_end(list(leaks.values()), 'helpers of this engine still on a PS5 port (%s)' % ', '.join(map(str, leaks))))
+            elif not holders:
+                return
+            elif time.time() >= deadline:
+                raise Fail('port_in_use', '; '.join('%s %s used by %s (pid %d)%s' % (
+                    ', '.join(ports), 'is' if len(ports) == 1 else 'are', name or 'another program', pid,
+                    ', an editor helper left over that could not be ended' if pid in stuck else '') for (pid, name), ports in holders.items()))
+            else:
+                time.sleep(0.2)
+    except Fail:
+        raise
+    except Exception as e:
+        note('port check skipped: %r' % e)
+
+
+# ---------------- 各步骤 ----------------
+def local_ipv4s():
+    """本机各网卡的 (IP, 广播地址)。macOS 上 gethostbyname_ex 常只解析出 127.0.0.1，改读 ifconfig。"""
+    if MAC:
+        txt = subprocess.run(['/sbin/ifconfig'], capture_output=True, text=True, timeout=5).stdout
+        return re.findall(r'inet (\d+\.\d+\.\d+\.\d+) netmask \S+ broadcast (\d+\.\d+\.\d+\.\d+)', txt)
+    import socket
+    return [(ip, ip.rsplit('.', 1)[0] + '.255') for ip in set(socket.gethostbyname_ex(socket.gethostname())[2])]
+
+
+def sweep(timeout=2.5):
+    """广播没人回时，向本机所在 /24 的每个地址单播 SRCH。有的路由器不把广播转给主机（实测：Mac 走 Wi-Fi 时 PS5 不回广播，单播会回）。"""
+    import socket, select
+    from poc.dt_discovery import SRCH, parse_response
+    found, socks = {}, []
+    try:
+        for ip, _ in local_ipv4s():
+            if ip.startswith(('127.', '169.254.', '198.18.')):
+                continue
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); socks.append(s)
+            s.bind((ip, 0)); s.setblocking(False)
+            for n in range(1, 255):
+                host = ip.rsplit('.', 1)[0] + '.%d' % n
+                if host != ip:
+                    try:
+                        s.sendto(SRCH, (host, 1006))
+                    except OSError:
+                        pass
+        end = time.time() + timeout
+        while socks and time.time() < end:
+            for s in select.select(socks, [], [], 0.2)[0]:
+                try:
+                    d, a = s.recvfrom(4096)
+                except OSError:
+                    continue
+                if d.startswith(b'HTTP/1.1'):
+                    found[a[0]] = parse_response(d, a)
+    finally:
+        for s in socks:
+            s.close()
+    return list(found.values())
+
+
+def discover():
+    routes = [{'bind': '', 'target': '255.255.255.255'}]
+    try:                                        # 每块网卡的子网广播各发一次，全局广播在有虚拟网卡/代理时常走错口
+        for ip, bc in local_ipv4s():
+            if not ip.startswith(('127.', '169.254.', '198.18.')):
+                routes.append({'bind': ip, 'target': bc})
+    except (OSError, subprocess.SubprocessError):
+        pass
+    out = run_tool(['poc.dt_discovery', '--timeout', '3', '--routes', json.dumps(routes)], timeout=30)
+    cons = json.loads(out.strip().splitlines()[-1])['consoles']
+    try:                                        # 上次用过的主机单独探测一次（不在同一网段时广播搜不到）
+        last = json.loads((DATA / 'last_console.json').read_text('utf-8'))['host']
+        if not any(c['host'] == last for c in cons):
+            c = probe_host(last)
+            if c:
+                cons.append(c)
+    except Exception:
+        pass
+    if not cons:
+        try:
+            cons = sweep()
+        except (OSError, subprocess.SubprocessError):
+            pass
+    # 过滤掉本机上冒充主机的传输进程（hostId 02000000xxxx）
+    return [{'host': c['host'], 'name': c['name'], 'hostId': c['hostId'], 'firmware': c['firmware']} for c in cons
+            if c.get('hostId') and not c['hostId'].startswith('0200000000') and not c['host'].startswith('127.')]
+
+
+def use_console(c):
+    """Make `c` the console in use: pairing state, its last session, remembered for the next start."""
+    with LOCK:
+        STATE['console'] = {'host': c['host'], 'name': c['name'], 'hostId': c['hostId'], 'firmware': c['firmware'],
+                            'ps5Pro': bool(console_settings(c['hostId']).get('ps5Pro'))}
+        STATE.update(session=None, slots=[], readyToUpload=False, user=None, entryId=None, accounts=[], exportDir=None)
+        if JOB['status'] != 'running':      # a finished job belongs to the previous console
+            JOB.update(kind=None, status='idle', stage=None, needPower=False, progress=None, error=None, hint=None, waitUntil=None, log=[], choice=None)
+        refresh_paired()
+        try:
+            restore_session()
+        except Exception as e:
+            log('restore skipped: %r' % e)
+        (DATA / 'last_console.json').write_text(json.dumps({'host': c['host']}), 'utf-8')
+
+
+def auto_connect(tries=4, wait=5):
+    """At start, reconnect to the PS5 used last time, so a restart of the PC or the app needs no Search / Select.
+    Gives up quietly (the page then shows Find your PS5 as before) when the PS5 is off or somewhere else."""
+    try:
+        host = json.loads((DATA / 'last_console.json').read_text('utf-8'))['host']
+    except Exception:
+        return
+    for i in range(tries):
+        with LOCK:
+            if STATE['console'] or JOB['status'] == 'running':
+                return                      # the user already picked one (or something is running)
+        try:
+            c = probe_host(host)
+        except Exception:
+            c = None
+        if c and c.get('hostId') and not c['hostId'].startswith('0200000000'):
+            with LOCK:
+                if STATE['console'] or JOB['status'] == 'running':
+                    return
+                use_console(c)
+            log('reconnected to %s' % c['name'])
+            return
+        time.sleep(wait)
+
+
+def probe_host(host):
+    out = run_tool(['poc.dt_discovery', '--broadcast', host, '--timeout', '3'], timeout=30)
+    cons = json.loads(out.strip().splitlines()[-1])['consoles']
+    return cons[0] if cons else None
+
+
+PORT_BUSY = re.compile(r'winerror 100(48|13)|address already in use', re.I)     # 10013: a port that may not be shared
+
+
+def job_pair():
+    need_key()                                      # 0.3.2: pairing needs the PS5's session keys (GarlicSaves, the relay)
+    c = STATE['console']; prefix_path().parent.mkdir(parents=True, exist_ok=True)
+    opts = {'ps5Ip': c['host'], 'hostId': c['hostId'], 'systemVersion': c['firmware'], 'oracleHost': '127.0.0.1', 'oraclePort': relay().port,
+            'prefixPath': str(prefix_path()), 'duration': 300}
+    p = spawn(['poc.dt_pair', '-'], stdin_text=json.dumps(opts) + '\n')
+    stage('pair_waiting_console')
+    ok = False
+    for line in p.stdout:
+        line = line.strip(); log(line)
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if ev.get('type') == 'status' and 'connected' in ev.get('message', ''):
+            stage('pair_reading')
+        if ev.get('type') == 'paired':
+            ok = True
+        if ev.get('type') == 'error':
+            if PORT_BUSY.search(ev.get('message') or ''):      # another program (or helper) holds 1004 / 1006
+                raise Fail('port_in_use', ev.get('message'))
+            raise Fail('pair_failed', ev.get('message'))
+    p.wait()
+    if not ok:
+        raise Fail('pair_failed')
+    refresh_paired(); stage('paired')
+
+
+def sfo_fields(path):
+    p = Path(path).read_bytes(); out = {}
+    magic, ver, kt, dt, n = struct.unpack_from('<4sIIII', p, 0)
+    for i in range(n):
+        ko, fmt, ln, mx, do = struct.unpack_from('<HHIII', p, 20 + 16 * i)
+        k = p[kt + ko:p.index(b'\0', kt + ko)].decode()
+        d = p[dt + do:dt + do + ln]
+        out[k] = d.rstrip(b'\0').decode('utf-8', 'replace') if fmt == 0x204 else d
+    acct = b''
+    for off in (0x1b8, 0x15c):
+        v = p[off:off + 8]
+        if any(v):
+            acct = v; break
+    out['_account'] = acct.hex()
+    return out
+
+
+def sfo_set_text(path, key, text):
+    """Set a text field of a param.sfo in place (within the room the field already has). The game's Load menu and the
+    PS5's save list show SUBTITLE; the account, folder and revision fields are left as they are. False when it does not fit."""
+    p = bytearray(Path(path).read_bytes())
+    magic, ver, kt, dt, n = struct.unpack_from('<4sIIII', p, 0)
+    raw = str(text).encode('utf-8')
+    for i in range(n):
+        ko, fmt, ln, mx, do = struct.unpack_from('<HHIII', p, 20 + 16 * i)
+        if p[kt + ko:p.index(b'\x00', kt + ko)].decode() != key or fmt != 0x204:
+            continue
+        if len(raw) + 1 > mx:
+            raw = raw[:mx - 1].decode('utf-8', 'ignore').encode('utf-8')
+        p[dt + do:dt + do + mx] = raw + b'\x00' * (mx - len(raw))
+        struct.pack_into('<I', p, 20 + 16 * i + 4, len(raw) + 1)
+        Path(path).write_bytes(bytes(p))
+        return True
+    return False
+
+
+def sfo_set_raw(path, key, raw):
+    """Replace a binary field of a param.sfo with `raw` of the same length. False when the field is missing or another size.
+    GTA VI keeps its Load-menu entry in SAVEDATA_LIST_PARAM: 3 bytes for the mission (its name) and 1 byte for the
+    completion (x/255), so a swapped-in save needs the list param of the save it came from to show under its own name."""
+    p = bytearray(Path(path).read_bytes())
+    magic, ver, kt, dt, n = struct.unpack_from('<4sIIII', p, 0)
+    for i in range(n):
+        ko, fmt, ln, mx, do = struct.unpack_from('<HHIII', p, 20 + 16 * i)
+        if p[kt + ko:p.index(b'\x00', kt + ko)].decode() != key:
+            continue
+        if fmt == 0x204 or len(raw) != ln:
+            return False
+        p[dt + do:dt + do + ln] = raw
+        Path(path).write_bytes(bytes(p))
+        return True
+    return False
+
+
+# ---- Unlocking (GarlicSaves decrypt) with as few jobs as possible: GarlicSaves limits how many jobs a key may start ----
+UNLOCK_JOB_BYTES = 64 << 20         # per job: GarlicSaves sits behind Cloudflare, which refuses uploads over 100 MB
+UNLOCKED = DATA / 'cache' / 'unlocked'      # unlocked copies by fingerprint, so the same save file is never unlocked twice
+UNLOCKED_DAYS = 7
+DECRYPTING = re.compile(r'Decrypting \S+ \((\d+)/(\d+)\)')
+
+
+def fingerprint(f):
+    h = hashlib.sha256()
+    with open(f, 'rb') as fh:
+        for b in iter(lambda: fh.read(1 << 20), b''):
+            h.update(b)
+    return h.hexdigest()[:40]
+
+
+def _unlocked(name, fp):
+    return UNLOCKED / ('%s-%s' % (fp, name))
+
+
+def from_cache(name, fp, top):
+    """Copy the unlocked folder of this exact save file to `top` when it was unlocked before."""
+    src = _unlocked(name, fp)
+    if not src.is_dir():
+        return False
+    try:
+        shutil.copytree(src, top)
+        os.utime(src)                               # entries in use stay
+        return True
+    except OSError:
+        shutil.rmtree(top, ignore_errors=True)
+        return False
+
+
+def to_cache(name, fp, top):
+    dst = _unlocked(name, fp)
+    if dst.is_dir():
+        return
+    tmp = dst.with_name(dst.name + '.part')
+    try:
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.copytree(top, tmp)
+        os.rename(tmp, dst)
+    except OSError as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        log('could not keep the unlocked %s: %r' % (name, e))
+
+
+def prune_cache():
+    cutoff = time.time() - UNLOCKED_DAYS * 86400
+    for d in UNLOCKED.glob('*'):
+        try:
+            if d.stat().st_mtime < cutoff:
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            pass
+
+
+def unlock_groups(files):
+    """As few jobs as fit UNLOCK_JOB_BYTES each (largest file first, first fit; the worker takes up to 64 files)."""
+    groups = []
+    for f in sorted(files, key=lambda f: f.stat().st_size, reverse=True):
+        n = f.stat().st_size
+        g = next((g for g in groups if g[0] + n <= UNLOCK_JOB_BYTES and len(g[1]) < 32), None)
+        if g:
+            g[0] += n; g[1].append(f)
+        else:
+            groups.append([n, [f]])
+    return [sorted(g[1]) for g in groups]
+
+
+def unlock_slots(sess, todo):
+    """Unlock (GarlicSaves decrypt) and read the story slots `todo`. A save file unlocked before comes from the cache, with
+    no job; the rest go to GarlicSaves together, one job per ~64 MB instead of one per slot, one job at a time. A file a shared job did not
+    bring back, or a shared job that failed, is unlocked on its own, the old way. A slot that comes back still in the
+    locked ASAV form (some workers do that) goes again, 3 tries in all, as before."""
+    dec = sess / 'dec'; dec.mkdir(parents=True, exist_ok=True)
+    total, slots, locked, live, tries = len(todo), {}, {}, {}, {f.name: 0 for f in todo}
+
+    def progress():                                 # live %: saves unlocked so far, counting the worker's own lines
+        with LOCK:
+            n = min(total, len(slots) + sum(live.values()))
+            JOB['progress'] = {'done': n, 'total': total, 'percent': round(n * 100.0 / max(1, total), 1)}
+
+    def read(f, top):
+        try:
+            return read_slot(f.name, Path(top))
+        except Exception as e:                      # an odd layout: skipped, as before
+            log('skipped %s: %s' % (f.name, e))
+            return None
+
+    prune_cache()
+    fps = {f.name: fingerprint(f) for f in todo}
+    left = []
+    for f in todo:
+        top = dec / f.name
+        shutil.rmtree(top, ignore_errors=True)
+        if from_cache(f.name, fps[f.name], top):
+            s = read(f, top)
+            if s and not s['locked']:
+                slots[f.name] = s
+                continue
+            shutil.rmtree(_unlocked(f.name, fps[f.name]), ignore_errors=True)     # a bad copy: unlock it again
+            shutil.rmtree(top, ignore_errors=True)
+        left.append(f)
+    if slots:
+        log('%d of %d save(s) were unlocked before: no GarlicSaves job needed for them' % (len(slots), total))
+    progress()
+
+    def run(group):
+        key = group[0].name
+        label = key if len(group) == 1 else '%d saves in one job' % len(group)
+        for f in group:
+            shutil.rmtree(dec / f.name, ignore_errors=True)
+            tries[f.name] += 1
+
+        def on_log(m):
+            log('GarlicSaves worker: ' + m[:200])
+            r = DECRYPTING.search(m)
+            if r:
+                with LOCK:
+                    live[key] = int(r.group(1)) - 1
+                progress()
+        try:
+            return 'done', G.decrypt_many([str(f) for f in group], str(dec), on_status=lambda s: log('unlock %s: %s' % (label, s)),
+                                          on_log=on_log)
+        except garlic.GarlicRateLimited as e:
+            return 'rate', str(e)
+        except garlic.GarlicTooLarge as e:
+            return 'large', str(e)
+        except (garlic.GarlicError, OSError, subprocess.SubprocessError) as e:
+            return 'failed', str(e) or repr(e)
+        finally:
+            with LOCK:
+                live.pop(key, None)
+
+    groups = unlock_groups(left)
+    while groups:
+        log('unlocking %d save(s) with %d GarlicSaves job(s), one at a time' % (sum(len(g) for g in groups), len(groups)))
+        done = []
+        for group in groups:                        # one job at a time: GarlicSaves blocks bursts
+            done.append((group, run(group)))
+            kind, val = done[-1][1]
+            if kind == 'rate' or kind == 'failed' and 'invalid api key' in val.lower():
+                break                               # slowed down again after the wait, or the key was refused: send nothing more
+        groups, limited = [], False
+        for group, (kind, val) in done:
+            if kind == 'rate':
+                limited = True
+            elif kind == 'large' and len(group) > 1:
+                groups += [group[:len(group) // 2], group[len(group) // 2:]]
+            elif kind in ('large', 'failed'):
+                if 'invalid api key' in val.lower():
+                    log('GarlicSaves: ' + val)          # shown as "GarlicSaves rejected this app's key"
+                    raise Fail('download_failed', val)
+                if len(group) > 1:
+                    log('the shared unlock failed (%s): unlocking those %d saves one by one' % (val[:120], len(group)))
+                    groups += [[f] for f in group]
+                else:
+                    log('skipped %s: %s' % (group[0].name, val))
+            else:
+                again = []
+                for f in group:
+                    top = val.get(f.name)
+                    s = read(f, top) if top else None
+                    if s and not s['locked']:
+                        slots[f.name] = s; locked.pop(f.name, None)
+                        to_cache(f.name, fps[f.name], Path(top))
+                    elif s:
+                        locked[f.name] = s              # shown locked if no try can read it
+                        if tries[f.name] < 3:
+                            log('%s came back still encrypted (ASAV), retrying on another worker' % f.name)
+                            again.append(f)
+                    elif not top and len(group) > 1 and tries[f.name] < 3:
+                        groups.append([f])              # the shared job did not bring it back: on its own
+                    elif not top:
+                        log('skipped %s: GarlicSaves did not unlock it' % f.name)
+                groups += unlock_groups(again)
+        progress()
+        if limited:
+            raise Fail('garlic_busy', LIMIT_DETAIL)
+    out = dict(locked); out.update(slots)
+    return [out[f.name] for f in todo if f.name in out]
+
+
+# sce_sdmemory 是游戏的自动存档（「继续游戏」读的就是它），里面的 memory.dat 和手动存档同一格式
+SLOT_RE = re.compile(r'sdimg_(SAVEDATASARC\d+|sce_sdmemory)')
+
+
+def read_slot(name, top):
+    """从已解密的目录读出一个存档槽的金额。"""
+    inner = 'memory.dat' if name == 'sdimg_sce_sdmemory' else name.replace('sdimg_SAVEDATA', '')
+    f = top / inner
+    if not f.is_file():
+        raise Fail('unexpected_save_layout', name)
+    sfo = sfo_fields(top / 'sce_sys' / 'param.sfo')
+    mp = money_policy()                 # 0.4.0: the rows of the new kinds depend on the policy (see refresh_slot_rows)
+    try:
+        data = f.read_bytes()
+        info = scan_save(data, mp); locked = False
+    except money.SaveError:             # newer saves use the encrypted ASAV format, which this editor cannot read
+        info = {'items': [], 'ledger': None}; locked = True
+    return {'file': name, 'inner': inner, 'subtitle': sfo.get('SUBTITLE', ''), 'revision': sfo.get('SAVEDATA_REVISION', b'').hex() if isinstance(sfo.get('SAVEDATA_REVISION'), bytes) else '',
+            'dir': str(top), 'account': sfo['_account'], 'items': info['items'], 'ledger': info['ledger'], 'modified': False, 'changes': [],
+            'locked': locked, 'garageFree': info.get('garageFree'), 'policySig': policy_sig(mp)}
+
+
+RESTORE_HOURS = float(os.environ.get('GSE_RESTORE_HOURS', 6))
+
+
+def got_files(sess):
+    """True when a download session received anything (saves, or the account it was for)."""
+    if (sess / 'account.json').exists():
+        return True
+    saves = sess / 'lib' / 'Saves'
+    return saves.is_dir() and next(saves.iterdir(), None) is not None
+
+
+def restore_session():
+    """App 重启后接上最近一次下载，免得再按电源键重新下载。只读本地文件，不连主机、不联网。
+    已传回过、或超过 RESTORE_HOURS 小时的不接：玩家可能已在游戏里存了新档，改旧档会盖掉新进度。"""
+    sessions = sorted(p for p in (console_dir() / 'sessions').glob('*') if p.is_dir())
+    while sessions and not got_files(sessions[-1]):
+        sessions.pop()                          # a download that stopped before any file came over (power button not
+    if not sessions:                            # pressed, PS5 off): skip it so the last real download comes back
+        return
+    sess = sessions[-1]
+    try:
+        age = time.time() - time.mktime(time.strptime(sess.name, '%Y%m%d-%H%M%S'))
+    except ValueError:
+        return
+    if age > RESTORE_HOURS * 3600 or (sess / 'uploaded').exists():
+        return
+    if not (sess / 'account.json').exists():    # made before the account picker: may hold another customer's save
+        return
+    lib = sess / 'lib'
+    db = sqlite3.connect((lib / 'Transfer-Metadata' / 'metadata.db').as_uri() + '?mode=ro', uri=True)
+    try:
+        rows = db.execute('SELECT id, path FROM dir_entry_info_tbl ORDER BY id').fetchall()
+        names = {'%08x' % u: n or l or o for u, n, l, o in db.execute('SELECT user_id, user_name, login_id, online_id FROM user_info_tbl')}
+    finally:
+        db.close()
+    chosen = None
+    try:
+        chosen = json.loads((sess / 'account.json').read_text('utf-8'))
+        accounts = json.loads((sess / 'accounts.json').read_text('utf-8'))
+    except Exception:
+        accounts = []
+    for entry_id, path in rows:                 # 和 job_download 一样取第一个 GTA 存档条目
+        parts = path.strip('/').split('/')
+        if len(parts) > 2 and parts[-1] in GTA_TITLES and (lib / 'Saves' / parts[2] / parts[-1]).is_dir()                 and (not chosen or entry_id == chosen['entryId']):
+            owner, title = parts[2], parts[-1]
+            break
+    else:
+        return
+    slots = []
+    for f in sorted((lib / 'Saves' / owner / title).glob('sdimg_*')):
+        top = sess / 'dec' / f.name
+        if SLOT_RE.fullmatch(f.name) and top.is_dir():
+            s = read_slot(f.name, top)
+            orig = sess / 'orig' / f.name
+            s['modified'] = orig.is_file() and orig.read_bytes() != f.read_bytes()   # 传输库里已是改过的档
+            swapped = _swap_file(sess, owner, f.name)
+            if s['modified'] and swapped.is_file():                                  # a Save Swap waiting for Upload
+                _use_base(s, swapped)
+            slots.append(s)
+    if not slots or (chosen and not (sess / 'decrypted').exists()):
+        if chosen and accounts:     # downloaded but decrypt did not finish: decrypt again from the files on disk
+            with LOCK:
+                STATE.update(session=str(sess), accounts=accounts, slots=[], user=None)
+            log('resuming decrypt of ' + sess.name)
+            start_job('account', lambda: load_account(sess, chosen))
+        return
+    with LOCK:
+        STATE.update(session=str(sess), user={'id': owner, 'name': names.get(owner.lower(), 'user')}, entryId=entry_id, title=title,
+                     slots=slots, readyToUpload=any(s['modified'] for s in slots), accounts=accounts)
+    if chosen and export_dir(sess, chosen).is_dir():
+        with LOCK:
+            STATE['exportDir'] = str(export_dir(sess, chosen))
+    log('restored session ' + sess.name)
+
+
+def job_download(owner=None):
+    """Download one PSN account's GTA saves: `owner`, or else the account that saved GTA most recently."""
+    need_key()                                      # 0.3.2: before anything else (no_key)
+    c = STATE['console']
+    if not STATE['paired']:
+        raise Fail('not_paired')
+    if not G.reachable():
+        raise Fail('garlic_unreachable')
+    sess = console_dir() / 'sessions' / time.strftime('%Y%m%d-%H%M%S'); lib = sess / 'lib'; lib.mkdir(parents=True)
+    opts = {'oracleHost': '127.0.0.1', 'oraclePort': relay().port, 'clientHost': c['host'], 'output': str(lib), 'interface': '',
+            'hostId': c['hostId'], 'systemVersion': c['firmware'], 'hardware': 0, 'approvalPrefixPath': str(prefix_path()),
+            'waitForSelection': True, 'titles': GTA_TITLES, 'owner': owner or '', 'ask': not owner, 'known': known_users()}
+    known_before = None if opts['known'] is None else {str(k).lower() for k in opts['known']}
+    fresh_ids = set()
+    stage('connecting')
+    for attempt in range(1, 4):     # the PS5 sometimes drops the first connection while it is busy
+        p = spawn(['dl_worker', json.dumps(opts)])
+        reached_power = False
+        entries, users, nosave, err, files = [], [], False, None, 0
+        got, total_bytes = 0, None       # live %: bytes of the account's save images (the PS5 reports their exact total)
+
+        def show_progress():
+            with LOCK:
+                JOB['progress'] = {'files': files, 'bytes': got, 'totalBytes': total_bytes,
+                                   'percent': round(min(99.0, got * 100.0 / total_bytes), 1) if total_bytes else None}
+        for line in p.stdout:
+            line = line.rstrip()
+            if line.startswith('[file] saved'):
+                files += 1; show_progress()
+                log('saved file %d' % files); continue
+            fm = FILE_LINE.match(line)
+            if fm:                                  # "[file] /user/home/<owner>/.../sdimg_X (N bytes)"
+                if total_bytes is None:
+                    total_bytes = sum(int(e.get('size') or 0) for e in entries if str(e.get('owner', '')).lower() == fm.group(1).lower()) or None
+                got += int(fm.group(2)); show_progress()
+                log(line); continue
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                if line and not line.startswith(('[ddp]', 'host-', 'device-', 'system-')):
+                    log(line)
+                continue
+            t = ev.get('type')
+            if t == 'powerRequired':
+                reached_power = True
+                stage('need_power', needPower=True)
+            elif t == 'status' and ev.get('step') == 3:
+                stage('reading_list', needPower=False)
+            elif t == 'status' and ev.get('step') == 4:
+                stage('downloading', needPower=False)
+            elif t == 'entries':
+                entries, users = ev['entries'], ev.get('users') or []
+                if known_before is not None:
+                    fresh_ids = {str(u['id']).lower() for u in users if u.get('id')} - known_before
+                remember_users(users)                  # next time, only accounts added after this download count as new
+                if ev.get('choose'):            # the PS5 waits on "Preparing to transfer" until we say whose saves to send
+                    ask_account(p, build_accounts(lib, entries, users, ev.get('fresh')), ev.get('default') or '', ev.get('others') or [])
+            elif t == 'nosave':
+                nosave = True
+            elif t == 'error':
+                err = ev.get('message')
+            elif t == 'log':
+                log(ev.get('message'))
+        p.wait()
+        if err and not entries and not reached_power and EARLY_RESET.search(err) and attempt < 3:
+            log('the PS5 was not ready (%s); trying again in 4 s (%d of 3)' % (err.split(':')[0][:40], attempt + 1))
+            time.sleep(4)
+            continue
+        break
+    if err:
+        m = err.lower()
+        if EARLY_RESET.search(err) and not entries:
+            raise Fail('download_failed', 'The PS5 did not accept the transfer (it was busy). Close GTA VI, go to the PS5 home '
+                                          'screen, then press Retry. If it keeps happening, restart the PS5.')
+        if not entries and not reached_power and garlic_limited(300):
+            raise Fail('garlic_busy', LIMIT_DETAIL)
+        if KEY_SLOW.search(err) and not entries and not reached_power:
+            raise Fail('download_failed', KEY_SLOW_MSG)
+        # 0x12: the PS5 waited its 5 minutes for the power-button press and gave up (nothing on the PS5 changed)
+        raise Fail('power_timeout' if 'timed out' in m or 'timeout' in m or 'result 0x12' in m else 'console_rejected' if 'rejected' in m else 'download_failed', err)
+    if nosave or not entries:
+        raise Fail('no_gta_save')
+    accounts = build_accounts(lib, entries, users, fresh_ids)
+    if not any(a['downloaded'] for a in accounts):
+        raise Fail('download_failed', 'no files')
+    note_originals(sess, accounts)                  # 0.3.2 paid-by-content: what the PS5 sent, for the free/paid check of Upload
+    for a in accounts:                              # untouched copies, so switching accounts can undo un-uploaded edits
+        if a['downloaded']:
+            shutil.copytree(lib / 'Saves' / a['owner'] / a['title'], sess / 'pristine' / a['owner'] / a['title'])
+    accounts = accounts + [{'entryId': None, 'owner': u['id'], 'title': None, 'name': u['name'], 'saved': 0, 'downloaded': False,
+                            'noSave': True, 'new': str(u['id']).lower() in fresh_ids}
+                           for u in users or [] if u.get('id') and not any(a['owner'].lower() == str(u['id']).lower() for a in accounts)]
+    (sess / 'accounts.json').write_text(json.dumps(accounts), 'utf-8')
+    with LOCK:
+        STATE['accounts'] = accounts
+    load_account(sess, next(a for a in accounts if a['downloaded']))
+
+
+EARLY_RESET = re.compile(r'10054|10053|forcibly closed|ConnectionResetError|ConnectionAbortedError|BrokenPipe', re.I)
+# before the power-button step the only long wait is the GarlicSaves transfer key
+KEY_SLOW = re.compile(r'timed out|TimeoutError|derive failed', re.I)
+LIMIT_DETAIL = 'GarlicSaves: rate limit exceeded; try again later'
+
+
+def garlic_limited(within=600):
+    """GarlicSaves refused a new job from this install's key in the last `within` seconds."""
+    return time.time() - (getattr(G, 'rate_limited_at', 0) or 0) < within
+KEY_SLOW_MSG = ('GarlicSaves (the service that makes the key for every PS5 transfer) did not answer in time. It is busy '
+                'right now. Nothing on the PS5 changed: wait a minute, then press Retry.')
+FILE_LINE = re.compile(r'^\[file\] /user/home/([0-9a-fA-F]+)/\S+ \((\d+) bytes\)')
+CHOOSE_SECONDS = 120     # then continue with the account that played GTA last, so the PS5 is not left waiting
+
+
+def ask_account(p, accounts, default, others=()):
+    """Show "Choose a console user" (job stage choose_account); /api/choose_account or the timer answers the worker.
+    `others`: accounts on the PS5 without a GTA VI save yet (shown, not pickable)."""
+    default = default or (accounts[0]['owner'] if accounts else '')
+    with LOCK:
+        JOB['choice'] = {'accounts': [{k: a.get(k) for k in ('owner', 'name', 'saved', 'new')} for a in accounts], 'default': default,
+                         'others': [{'owner': o['id'], 'name': o['name'], 'new': bool(o.get('new'))} for o in others if o.get('id')],
+                         'deadline': time.time() + CHOOSE_SECONDS}
+    stage('choose_account', needPower=False)
+
+    def timer():
+        while True:
+            with LOCK:
+                ch = JOB.get('choice')
+                if not ch or JOB['status'] != 'running':
+                    return
+                late = time.time() >= ch['deadline']
+            if late:
+                answer_account(default, auto=True); return
+            time.sleep(1)
+    threading.Thread(target=timer, daemon=True).start()
+
+
+def answer_account(owner, auto=False):
+    with LOCK:
+        ch = JOB.get('choice'); p = PROC['p']
+        if not ch or not p or p.poll() is not None:
+            raise Fail('no_choice')
+        if owner not in {a['owner'] for a in ch['accounts']}:
+            raise Fail('bad_account')
+        JOB['choice'] = None
+        name = next(a['name'] for a in ch['accounts'] if a['owner'] == owner)
+        p.stdin.write(json.dumps({'owner': owner}) + '\n'); p.stdin.flush()
+    log('%s: %s' % ('no choice in %ds, continuing with' % CHOOSE_SECONDS if auto else 'chosen', name))
+    stage('downloading')
+
+
+def known_users():
+    """Account ids seen on this PS5 by earlier downloads, or None the first time (then nobody counts as new)."""
+    try:
+        return json.loads((console_dir() / 'known_users.json').read_text('utf-8'))
+    except Exception:
+        return None
+
+
+def remember_users(users):
+    try:
+        ids = sorted({str(u['id']).lower() for u in users or [] if u.get('id')})   # the PS5's list now: deleted ones drop out
+        (console_dir() / 'known_users.json').write_text(json.dumps(ids), 'utf-8')
+    except Exception as e:
+        log('account list not saved: %r' % e)
+
+
+def build_accounts(lib, entries, users, fresh=None):
+    """Every account with a GTA save on the console, newest save first; `downloaded` says whose files came over
+    (normally only the account the player is on; clicking another one downloads that account)."""
+    try:
+        db = sqlite3.connect((lib / 'Transfer-Metadata' / 'metadata.db').as_uri() + '?mode=ro', uri=True)
+        try:
+            when = {('%08x' % u, t): m or 0 for u, t, m in db.execute('SELECT user_id, title_id, last_modified_time FROM users_savedata_tbl')}
+        finally:
+            db.close()
+    except Exception as ex:
+        log('account order: %r' % ex); when = {}
+    accounts = []
+    for e in entries:
+        if any(a['entryId'] == e['id'] for a in accounts):
+            continue
+        accounts.append({'entryId': e['id'], 'owner': e['owner'], 'title': e['title'],
+                         'name': next((u['name'] for u in users or [] if u['id'].lower() == e['owner'].lower()), e['owner']),
+                         'saved': when.get((e['owner'].lower(), e['title']), 0),
+                         'downloaded': (lib / 'Saves' / e['owner'] / e['title']).is_dir(),
+                         'new': e['owner'].lower() in {str(f).lower() for f in fresh or ()}})
+    accounts.sort(key=lambda a: -a['saved'])
+    return accounts
+
+
+def job_refresh_users():
+    """Read the PS5's user list again without downloading saves (metadata only): users deleted on the PS5 leave the
+    list, new ones join it (flagged new). Needs the power-button press like a download; the PS5 restarts afterwards.
+    Accounts whose saves are in the open session keep their session entry (the upload needs that entry id), also when
+    their PS5 save is already deleted for the upload."""
+    need_key()                                      # 0.3.2: before anything else (no_key)
+    c = STATE['console']
+    if not STATE['paired']:
+        raise Fail('not_paired')
+    if not G.reachable():
+        raise Fail('garlic_unreachable')
+    out = console_dir() / 'refresh' / time.strftime('%Y%m%d-%H%M%S'); out.mkdir(parents=True)
+    known = known_users()
+    opts = {'oracleHost': '127.0.0.1', 'oraclePort': relay().port, 'clientHost': c['host'], 'output': str(out), 'interface': '',
+            'hostId': c['hostId'], 'systemVersion': c['firmware'], 'hardware': 0, 'approvalPrefixPath': str(prefix_path()),
+            'metadataOnly': True, 'titles': GTA_TITLES, 'owner': '', 'ask': False, 'known': known}
+    stage('connecting')
+    for attempt in range(1, 4):     # the PS5 sometimes drops the first connection while it is busy
+        p = spawn(['dl_worker', json.dumps(opts)])
+        reached_power, entries, users, err = False, None, [], None
+        for line in p.stdout:
+            line = line.rstrip()
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                if line and not line.startswith(('[ddp]', 'host-', 'device-', 'system-')):
+                    log(line)
+                continue
+            t = ev.get('type')
+            if t == 'powerRequired':
+                reached_power = True
+                stage('need_power', needPower=True)
+            elif t == 'status' and ev.get('step') == 3:
+                stage('reading_list', needPower=False)
+            elif t == 'entries':
+                entries, users = ev['entries'], ev.get('users') or []
+            elif t == 'error':
+                err = ev.get('message')
+            elif t == 'log':
+                log(ev.get('message'))
+        p.wait()
+        if err and entries is None and not reached_power and EARLY_RESET.search(err) and attempt < 3:
+            log('the PS5 was not ready (%s); trying again in 4 s (%d of 3)' % (err.split(':')[0][:40], attempt + 1))
+            time.sleep(4)
+            continue
+        break
+    try:
+        if entries is None:
+            m = (err or '').lower()
+            if err and not reached_power and garlic_limited(300):
+                raise Fail('garlic_busy', LIMIT_DETAIL)
+            if err and KEY_SLOW.search(err) and not reached_power:
+                raise Fail('download_failed', KEY_SLOW_MSG)
+            if err and EARLY_RESET.search(err):
+                raise Fail('download_failed', 'The PS5 did not accept the transfer (it was busy). Close GTA VI, go to the PS5 home '
+                                              'screen, then press Retry. If it keeps happening, restart the PS5.')
+            raise Fail('power_timeout' if 'timed out' in m or 'timeout' in m or 'result 0x12' in m else
+                       'console_rejected' if 'rejected' in m else 'download_failed', err or 'no user list from the PS5')
+        if err:
+            log('after the user list: ' + err)
+        accounts, removed = merge_users(out, entries, users, known)
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    log('user list: %d on the PS5, %d with a GTA VI save, %d removed' % (len(users), sum(1 for a in accounts if not a.get('noSave')), removed))
+    stage('ready', needPower=False)
+
+
+def merge_users(out, entries, users, known):
+    """The account list for the user list just read from the PS5 (see job_refresh_users)."""
+    fresh = set() if known is None else {str(u['id']).lower() for u in users if u.get('id')} - {str(k).lower() for k in known}
+    remember_users(users)
+    found = build_accounts(out, entries, users, fresh)          # every GTA VI save on the PS5 now, newest first
+    with LOCK:
+        old = list(STATE.get('accounts') or []); sess = STATE.get('session')
+        cur = str((STATE.get('user') or {}).get('id') or '').lower()
+    live = {str(u['id']).lower() for u in users if u.get('id')}
+    same = lambda a, b: str(a.get('owner') or '').lower() == str(b.get('owner') or '').lower() and a.get('title') == b.get('title')
+    mine = lambda o: not o.get('noSave') and (o.get('downloaded') or str(o.get('owner') or '').lower() == cur)
+    # ids for accounts this list did not have yet: below every id in use, so they never match an entry of the session
+    synth = min([0] + [o['entryId'] for o in old if isinstance(o.get('entryId'), int)])
+    accounts = []
+    for a in found:
+        prev = next((o for o in old if not o.get('noSave') and same(o, a)), None)
+        if prev and mine(prev):                                  # its files are in the open session: keep that entry
+            accounts.append({**prev, 'name': a['name'], 'new': a['new']})
+        else:
+            if not prev:
+                synth -= 1
+            accounts.append({**a, 'entryId': prev['entryId'] if prev else synth, 'downloaded': False})
+    for o in old:            # downloaded here, PS5 save already deleted for the upload: still yours to edit and upload
+        if mine(o) and not any(same(o, a) for a in accounts) and (str(o['owner']).lower() in live or str(o['owner']).lower() == cur):
+            accounts.append(o)
+    have = {str(a['owner']).lower() for a in accounts}
+    accounts += [{'entryId': None, 'owner': u['id'], 'title': None, 'name': u['name'], 'saved': 0, 'downloaded': False,
+                  'noSave': True, 'new': str(u['id']).lower() in fresh}
+                 for u in users if u.get('id') and str(u['id']).lower() not in have]
+    removed = len({str(o.get('owner') or '').lower() for o in old} - {str(a['owner']).lower() for a in accounts})
+    if sess:
+        (Path(sess) / 'accounts.json').write_text(json.dumps(accounts), 'utf-8')
+    with LOCK:
+        STATE['accounts'] = accounts
+    return accounts, removed
+
+
+def forget_account(owner):
+    """Take one user off the account list now (deleted on the PS5); a later download or refresh brings it back if it
+    is still there. The open account stays."""
+    owner = str(owner or '').lower()
+    with LOCK:
+        if JOB['status'] == 'running':
+            raise Fail('busy')
+        if not owner or str((STATE.get('user') or {}).get('id') or '').lower() == owner:
+            raise Fail('bad_account')
+        before = STATE.get('accounts') or []
+        accounts = [a for a in before if str(a.get('owner') or '').lower() != owner]
+        if len(accounts) == len(before):
+            raise Fail('bad_account')
+        STATE['accounts'] = accounts
+        sess = STATE.get('session')
+    if sess:
+        (Path(sess) / 'accounts.json').write_text(json.dumps(accounts), 'utf-8')
+    known = known_users()
+    if known is not None:
+        try:
+            (console_dir() / 'known_users.json').write_text(json.dumps(sorted(k for k in known if str(k).lower() != owner)), 'utf-8')
+        except Exception as e:
+            log('account list not saved: %r' % e)
+    log('removed from the account list: ' + owner)
+
+
+# ---- Dated copies of every downloaded save, decrypted, in Documents / GTA VI Saves (for other save tools) ----
+_BAD_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def documents_dir():
+    """The user's Documents folder, also when Windows moved it (OneDrive). GSE_DOCUMENTS overrides it (tests)."""
+    if os.environ.get('GSE_DOCUMENTS'):
+        return Path(os.environ['GSE_DOCUMENTS'])
+    if os.name == 'nt':
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders') as k:
+                d = Path(os.path.expandvars(winreg.QueryValueEx(k, 'Personal')[0]))
+            if d.is_dir():
+                return d
+        except OSError:
+            pass
+    return Path.home() / 'Documents'
+
+
+def _file_name(text, fallback):
+    t = _BAD_NAME.sub('', str(text or '')).strip().rstrip('. ')
+    return t[:60] or fallback
+
+
+def export_dir(sess, acc):
+    """Documents / GTA VI Saves / <download date and time> - <PS5 user> (the user id when the name looks like an e-mail)."""
+    try:
+        when = time.strftime('%Y-%m-%d %H-%M', time.strptime(sess.name, '%Y%m%d-%H%M%S'))
+    except ValueError:
+        when = sess.name
+    who = str(acc.get('name') or '')
+    return documents_dir() / 'GTA VI Saves' / ('%s - %s' % (when, _file_name(who if '@' not in who else '', str(acc.get('owner') or 'user'))))
+
+
+def export_saves(sess, acc, slots):
+    """Copy every unlocked save of this account, as GarlicSaves unlocked it, into its dated folder. Never fails a job."""
+    try:
+        root = export_dir(sess, acc)
+        for s in slots:
+            if s.get('locked'):
+                continue
+            dst = root / ('%s (%s)' % (_file_name(s.get('subtitle'), s['file']), s['inner']))
+            shutil.rmtree(dst, ignore_errors=True)
+            shutil.copytree(s['dir'], dst)
+        with LOCK:
+            STATE['exportDir'] = str(root)
+        log('decrypted copies saved in ' + str(root))
+    except Exception as e:
+        log('copies not saved in Documents: %r' % e)
+
+
+def load_account(sess, acc):
+    """Decrypt one account's GTA saves from a downloaded session and make them the editable slots."""
+    lib = sess / 'lib'; owner = acc['owner']
+    pristine = sess / 'pristine' / owner / acc['title']
+    if pristine.is_dir():                           # drop edits of this account that were prepared but not uploaded
+        for f in pristine.glob('sdimg_*'):
+            shutil.copyfile(f, lib / 'Saves' / owner / acc['title'] / f.name)
+    imgs = sorted((lib / 'Saves' / owner / acc['title']).glob('sdimg_*'))
+    if not imgs:
+        raise Fail('download_failed', 'no files')
+    (sess / 'decrypted').unlink(missing_ok=True)
+    for d in ('orig', 'dec', 'mod', 'enc', 'swap'):         # working folders hold one account at a time
+        shutil.rmtree(sess / d, ignore_errors=True)
+    (sess / 'orig').mkdir()
+    for f in imgs:
+        shutil.copyfile(f, sess / 'orig' / f.name)
+    (sess / 'account.json').write_text(json.dumps(acc), 'utf-8')
+    stage('decrypting')
+    e = {'id': acc['entryId'], 'title': acc['title']}; uname = acc['name']
+    todo = [f for f in imgs if SLOT_RE.fullmatch(f.name)]
+    with LOCK:
+        JOB['progress'] = {'done': 0, 'total': len(todo), 'percent': 0.0}
+    slots = unlock_slots(sess, todo)        # slots this editor cannot read are skipped instead of failing the download
+    if not slots:
+        raise Fail('no_story_slot')
+    slots.sort(key=lambda s: s['file'])
+    (sess / 'decrypted').write_text(owner, 'utf-8')    # lets a restart know this account finished decrypting
+    with LOCK:
+        STATE.update(session=str(sess), user={'id': owner, 'name': uname}, entryId=e['id'], title=e['title'], slots=slots, readyToUpload=False)
+    export_saves(sess, acc, slots)
+    stage('ready')
+
+
+def job_patch(slot_file, changes):
+    """Patch the chosen slot only: one GarlicSaves lock job per Prepare changes, since GarlicSaves blocks bursts of jobs.
+    The page opens the autosave, which is what Continue loads."""
+    if slot_file == LIBEDIT_FILE:       # library editor: edits a library save into a new library copy, no upload
+        if not OWNER_BUILD:
+            raise Fail('bad_slot')
+        slot = STATE.get('libedit')
+        if not slot:
+            raise Fail('bad_slot')
+        pol = policy_now(test=False)    # released items only: the copy can go to any PS5 user by Save Swap later
+        check_changes(slot, changes, pol)
+        _patch_one(slot, changes, pol)
+        return
+    slot = next((s for s in STATE['slots'] if s['file'] == slot_file), None)
+    if not slot:
+        raise Fail('bad_slot')
+    pol = policy_now()                  # 0.4.0: one policy for the whole Prepare
+    check_changes(slot, changes, pol)
+    _patch_one(slot, changes, pol)
+
+
+# money.SaveError codes that the page knows by their app.Fail name (the same refusal, whichever side found it first)
+APP_CODES = {'not_released': 'not_released', 'phone_not_enabled': 'not_released', 'trial_not_allowed': 'trial_not_allowed',
+             'catalog_missing': 'catalog_missing'}
+FILE_WARN = 2334928                     # the largest save file the game wrote on this PC (plan, engine_changes F)
+
+
+def _patch_one(slot, changes, pol=None):
+    stage('patching')
+    pol = pol or policy_now()
+    src = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])     # after a Save Swap: the swapped-in save
+    raw = src.read_bytes()
+    try:
+        data, plog = patch_save(raw, changes, money_policy(pol))
+    except money.SaveError as e:
+        raise Fail(APP_CODES.get(str(e), 'save_' + str(e)), getattr(e, 'detail', '') or '')
+    if not plog:
+        raise Fail('no_change')
+    if any(isinstance(c, dict) and SRC_KIND.get(c.get('src')) for c in changes):
+        _check_size(slot, data)         # 0.4.0 edits only: an edit with nothing new runs exactly as in 0.3.3
+        _log_items(raw, data, changes, pol)
+    kinds = {(x.get('src', 'inv'), x['inv'], x['idx']): x['kind'] for x in slot['items']}
+    done = [{'kind': kinds.get((c.get('src', 'inv'), c['inv'], c['idx'])) or SRC_KIND.get(c.get('src')) or c.get('src') or 'other',
+             'from': c['value'], 'to': int(c['newValue'])}
+            for c in changes if int(c['newValue']) != c['value']]
+    if slot.get('file') == LIBEDIT_FILE and slot.get('library'):
+        if slot['library'].get('mode') == 'new':
+            _libedit_save(slot, data, done, pol)
+        else:
+            _libedit_overwrite(slot, data, done, pol)
+        return
+    _import_slot(slot, data, ([{'kind': 'swap', 'from': 0, 'to': 1}] if slot.get('base') else []) + done)
+
+
+def _import_slot(slot, data, changes, label=None, list_param=None):
+    """Write `data` as the slot's game file into a copy of the slot's own folder (its sce_sys stays), encrypt it for the
+    slot's own account, and import it into the transfer library for Upload."""
+    sess = Path(STATE['session'])
+    mod = sess / 'mod' / Path(slot['dir']).name
+    if mod.exists():
+        shutil.rmtree(mod)
+    shutil.copytree(slot['dir'], mod)
+    (mod / slot['inner']).write_bytes(data)
+    # After a Save Swap the slot's label (the name in the game's Load menu) takes the name of the save swapped in, so the
+    # menu shows the game that is really inside. A save without a name (a bare SARC file) keeps the slot's own label.
+    came = (slot.get('swappedFrom') or {}) if slot.get('base') else {}
+    label = label or came.get('subtitle')
+    if list_param is None and came.get('listParam'):
+        list_param = bytes.fromhex(came['listParam'])
+    sfo = mod / 'sce_sys' / 'param.sfo'
+    if label and sfo.is_file() and sfo_set_text(sfo, 'SUBTITLE', label):
+        log('save name on the PS5: %s' % label)
+    # The game's own Load menu reads SAVEDATA_LIST_PARAM (mission + completion), not SUBTITLE: take it from the save swapped in.
+    if list_param and sfo.is_file() and sfo_set_raw(sfo, 'SAVEDATA_LIST_PARAM', list_param):
+        log('Load menu entry taken from the save swapped in (%s)' % list_param.hex())
+    z = sess / 'mod' / (slot['file'] + '.zip')
+    with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for root, ds, fs in os.walk(mod):
+            ds.sort()
+            for f in sorted(fs):
+                fp = Path(root) / f
+                zf.write(fp, fp.relative_to(mod.parent).as_posix())
+    stage('encrypting')
+    enc = sess / 'enc'; enc.mkdir(exist_ok=True)
+    out = G.encrypt(str(z), slot['account'], str(enc / slot['file']), on_status=lambda s: log('encrypt: ' + s))
+    stage('importing')
+    run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), slot['file'], out])
+    with LOCK:
+        slot['modified'] = True; slot['changes'] = changes
+        STATE['readyToUpload'] = True
+    stage('ready_to_upload')
+
+
+# Save Swap (2026-11-29, as GarlicSaves' Save Swap does it): put another save's game data into this user's save. The target
+# keeps its own sce_sys (param.sfo with its account ID, title id and region, and its keys); only the game file is replaced
+# (memory.dat and SARCnnnn hold the same JSAV format), then it is encrypted for the target's account like any edit, so
+# Upload sends it to this user and Restore can put the old one back. Sources: every decrypted GTA VI save on this PC, from
+# any PS5 user: the sessions' dec folders and the dated copies in Documents\GTA VI Saves.
+_SWAP_INFO = {}
+
+
+def swap_info(f):
+    """(completion %, the game's own save time in Unix seconds) of a decrypted save, read from its stats and spawn sections
+    only, cached by file, size and time; None for a value the save does not have."""
+    st = f.stat()
+    key = (str(f), st.st_size, int(st.st_mtime))
+    if key not in _SWAP_INFO:
+        progress = saved = None
+        try:
+            ents, secs, *_ = money._load(f.read_bytes())
+            try:                                  # the checklist's overall figure: totalprogressmade, no qualifier, story owner
+                root = json.loads(secs[money._sec(ents, money.SEC_STAT)])[money.CODE][money._sk(money.SEC_STAT)]
+                tb, tq, to = ([h & 0xffffffff for h in money._data(root.get(k))] for k in (money.T_BASE, money.T_QUAL, money.T_OWNER))
+                cols = [money._data(root[money.G_FLOAT].get(k)) for k in (money.K_ST_BASE, money.K_ST_QUAL, money.K_ST_OWNER, money.K_ST_VAL)]
+                progress = next((round(min(float(v), 100.0), 1) for b, q, o, v in zip(*cols)
+                                 if tb[b] == money.TOTAL_PROGRESS and tq[q] == 0 and to[o] == money.STORY and isinstance(v, (int, float))), None)
+            except (money.SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+                pass
+            try:
+                j = json.loads(secs[money._sec(ents, money.SEC_SPAWN)])
+                for k in money.SPAWN_TIME:
+                    j = j[k]
+                saved = j if isinstance(j, int) and j > 1000000000 else None
+            except (money.SaveError, KeyError, IndexError, TypeError, ValueError):
+                pass
+        except (OSError, ValueError, IndexError, struct.error, money.SaveError):     # IndexError: a JSAV file with no sections
+            pass
+        _SWAP_INFO[key] = (progress, saved)
+    return _SWAP_INFO[key]
+
+
+def swap_sources(limit=None):
+    """[{id, user, subtitle, file, where, saved, progress, gameSaved, path}] newest first, one per distinct save file."""
+    cands = []
+    for sess in sorted((console_dir() / 'sessions').glob('*'), reverse=True):
+        try:
+            acc = json.loads((sess / 'account.json').read_text('utf-8'))
+        except (OSError, ValueError):
+            acc = {}
+        for d in sorted((sess / 'dec').glob('*')) if (sess / 'dec').is_dir() else []:
+            for f in list(d.glob('memory.dat')) + sorted(d.glob('SARC*')):
+                cands.append((f, d, str(acc.get('name') or acc.get('owner') or ''), sess.name))
+    docs = documents_dir() / 'GTA VI Saves'
+    for top in sorted(docs.glob('*'), reverse=True) if docs.is_dir() else []:
+        for d in sorted(top.glob('*')):
+            for f in list(d.glob('memory.dat')) + sorted(d.glob('SARC*')):
+                cands.append((f, d, top.name.split(' - ', 1)[1] if ' - ' in top.name else '', top.name))
+    for top in sorted(SWAP_LIB.glob('*'), reverse=True) if SWAP_LIB.is_dir() else []:     # saves taken from a folder (job_swap_folder)
+        try:
+            label = json.loads((top / 'source.json').read_text('utf-8')).get('label') or top.name
+        except (OSError, ValueError, AttributeError):
+            continue
+        for d in sorted(top.glob('*')):
+            for f in list(d.glob('memory.dat')) + sorted(d.glob('SARC*')):
+                cands.append((f, d, 'Folder: ' + str(label), top.name))
+    seen, out = set(), []
+    for f, d, who, where in cands:
+        try:
+            st = f.stat()
+            if not f.is_file() or st.st_size < 1024:
+                continue
+            with open(f, 'rb') as fh:
+                if fh.read(4) != b'JSAV':
+                    continue
+        except OSError:
+            continue
+        key = (st.st_size, int(st.st_mtime))     # a Documents copy keeps the size and time of the file it was copied from
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            sf = sfo_fields(d / 'sce_sys' / 'param.sfo')
+        except Exception:
+            sf = {}
+        sub = sf.get('SUBTITLE', '') or ''
+        title = sf.get('TITLE_ID') if isinstance(sf.get('TITLE_ID'), str) else None     # its region (None: a bare file)
+        progress, game_saved = swap_info(f)
+        out.append({'id': hashlib.sha1(str(f).encode('utf-8')).hexdigest()[:16], 'user': who, 'subtitle': str(sub), 'file': f.name,
+                    'where': where, 'saved': int(st.st_mtime), 'progress': progress, 'gameSaved': game_saved, 'path': str(f),
+                    'title': title, 'region': REGIONS.get(title) if title else None})
+    out.sort(key=lambda x: -x['saved'])
+    return out if limit is None else out[:limit]
+
+
+_SWAP_CARS = {}
+
+
+def swap_cars(source_id):
+    """{id, cars: [...]} (neon_vehicles.save_cars) of a Save Swap source, cached by file, size and time; cars is None when
+    the save's car list does not read. Reads the decrypted file only, never writes."""
+    src = next((s for s in swap_sources() if s['id'] == source_id), None)
+    if not src:
+        raise Fail('save_stale_item', 'that save is no longer on this PC')
+    f = Path(src['path'])
+    try:
+        st = f.stat()
+        key = (str(f), st.st_size, int(st.st_mtime))
+        if key not in _SWAP_CARS:
+            _SWAP_CARS[key] = neon_vehicles.save_cars(f.read_bytes())
+        cars = _SWAP_CARS[key]
+    except (OSError, ValueError, KeyError, IndexError, TypeError, struct.error, money.SaveError):
+        cars = None
+    try:
+        if ('sum',) + key not in _SWAP_CARS:
+            _SWAP_CARS[('sum',) + key] = save_summary(f.read_bytes())
+        summary = _SWAP_CARS[('sum',) + key]
+    except (OSError, ValueError, KeyError, IndexError, TypeError, struct.error, money.SaveError, NameError):
+        summary = None
+    return {'id': source_id, 'cars': cars, 'summary': summary}
+
+
+def save_summary(b):
+    """2026-12-05, the owner: what a Save Swap source holds, as numbers only (no car pictures), grouped: money, garage,
+    Lucia, Jason and progress. Read only. A part that does not read is left out, never guessed."""
+    out = {}
+    items = money.scan(b)['items']
+    one = lambda k: next((i for i in items if i['kind'] == k), None)
+    per = lambda k, n: next((i for i in items if i['kind'] == k and i.get('inv') == n), None)
+    vm = lambda i: {'v': i.get('value', 0), 'max': i.get('max')} if i else None
+    out['money'] = {k: (one(k) or {}).get('value') for k in ('bank', 'cash', 'savings') if one(k)}
+    try:
+        cars = neon_vehicles.save_cars(b)
+        gm = neon_vehicles.garage_map(neon_vehicles._state(*_veh_texts(b)))
+        spots = sum(g['spots'] for g in gm)
+        out['garage'] = {'cars': len(cars) if cars is not None else None, 'garages': len(gm), 'spots': spots,
+                         'free': spots - sum(len(g['cars']) for g in gm)}
+    except Exception:                       # noqa: BLE001 - a summary line, never a reason to fail the list
+        out['garage'] = None
+    chars = []
+    for n in (0, 1):
+        c = {}
+        try:
+            ws = neon_weapons.offer(b, n)['weapons']          # the same counts as the Weapons tab
+            fs = [f for w in ws for f in w.get('finishes') or []]
+            c['weapons'] = {'v': sum(1 for w in ws if w.get('owned')), 'max': len(ws)}
+            c['variants'] = {'v': sum(1 for f in fs if f.get('owned')), 'max': len(fs)}
+        except Exception:                   # noqa: BLE001
+            pass
+        for k, name in (('wardrobe', 'clothes'), ('presets', 'outfits')):
+            if per(k, n):
+                c[name] = vm(per(k, n))
+        sk = [i for i in items if i['kind'] == 'skill' and i.get('inv') == n]
+        if sk:
+            c['skills'] = {'full': sum(1 for i in sk if i.get('max') and i['value'] >= i['max']), 'of': len(sk)}
+        chars.append(c)
+    out['chars'] = chars
+    tr = [i for i in items if i['kind'] == 'trophyset']
+    out['progress'] = {k: v for k, v in (
+        ('map', vm(one('fog'))), ('collectibles', vm(one('collect'))),
+        ('records', {'v': sum(i.get('done', i['value']) for i in tr), 'max': sum(i.get('total', i.get('max') or 0) for i in tr)} if tr else None)) if v}
+    return out
+
+
+def _veh_texts(b):
+    ents, secs, gaps, head, tail = money._load(b)
+    return secs[money._sec(ents, money.SEC_INV)], secs[money._sec(ents, neon_vehicles.SEC_VEH)]
+
+
+# Save Swap re-pad (0.3.2): the game file goes in as the game writes it, no longer byte for byte as it was found. Its JSON
+# stays byte for byte and only the bytes after it change, to the game's 2..17 zero bytes (money._padding): money._load +
+# money._rebuild with no edit, as every edit is written. A source written by another tool, or uploaded by 0.3.1 with its
+# old padding and given back by the PS5, kept that padding before. On the owner's PC (2026-12-01) 130 of the 131 distinct
+# sources already end as the game writes them and go in byte for byte; one had 13 zero bytes where the game writes 15.
+def _repad(data):
+    """(`data` with the game's zero bytes after its JSON, how many bytes it had there, how many zero bytes it has now).
+    ValueError when anything before those bytes would change (its sections are not one after another) or its JSON document
+    does not read; money._load and money._rebuild raise their own errors (SaveError, struct.error, IndexError, ValueError)."""
+    ents, secs, gaps, head, tail = money._load(data)
+    end = ents[-1][3] + ents[-1][4] + len(tail)                  # just past the JSON document's closing ']\r\n}'
+    out = money._rebuild(head, ents, secs, gaps, tail)
+    if len(out) != end + money._padding(end) or out[:end] != data[:end]:
+        raise ValueError('its sections are not one after another')
+    json.loads(out[out.index(b'{', 16 + 20 * len(ents)):end])    # the whole document reads, as the game reads it
+    return out, len(data) - end, len(out) - end
+
+
+def job_swap(source_id, slot_file):
+    """Swap the game data of `source_id` (from swap_sources) into the slot `slot_file` of the user on this page. The source
+    goes in with its JSON byte for byte and the game's zero bytes after it (_repad); one that does not read is refused."""
+    slot = next((s for s in STATE['slots'] if s['file'] == slot_file and not s.get('locked')), None)
+    if not slot:
+        raise Fail('bad_slot')
+    src = next((s for s in swap_sources() if s['id'] == source_id), None)
+    if not src:
+        raise Fail('save_stale_item', 'that save is no longer on this PC')
+    stage('patching')
+    raw = Path(src['path']).read_bytes()
+    try:
+        money.scan(raw)                           # a readable GTA VI story save
+        data, had, now = _repad(raw)              # its JSON as it is, then the zero bytes the game writes after it
+    except (money.SaveError, ValueError, IndexError, KeyError, TypeError, AttributeError, struct.error) as e:
+        # money's own errors too (0.3.2 review): a source cut short or damaged at its end is SaveError('layout_changed')
+        # since item tail-check, and save_layout_changed sends the page to "Download again", which cannot help a source
+        raise Fail('save_unreadable', 'That save cannot be swapped in: it is damaged or not a GTA VI story save (%s: %s). '
+                                      'Choose another save.' % (type(e).__name__, str(e)[:80]))
+    if data == Path(slot.get('base') or Path(slot['dir']) / slot['inner']).read_bytes() and \
+            (not src['subtitle'] or src['subtitle'] == (slot.get('swappedFrom') or {}).get('subtitle', slot.get('subtitle'))):
+        raise Fail('no_change')      # the same game is there already; a different name still goes through, so the menu shows it
+    log('save swap: %s %s (%s) -> %s of %s' % (src['user'], src['subtitle'], src['file'], slot['file'], (STATE.get('user') or {}).get('name')))
+    to_title = _slot_title(slot.get('dir'))
+    if src.get('title') and to_title and src['title'] != to_title:     # the target keeps its sce_sys: the save takes its region
+        log('region converter: %s (%s) -> %s (%s)' % (REGIONS.get(src['title'], '?'), src['title'], REGIONS.get(to_title, '?'), to_title))
+    if data != raw:
+        log('save swap: end of the save set as the game writes it, %d zero bytes after its JSON (it had %d bytes there)' % (now, had))
+    try:
+        lp = sfo_fields(Path(src['path']).parent / 'sce_sys' / 'param.sfo').get('SAVEDATA_LIST_PARAM')
+        lp = lp if isinstance(lp, bytes) and len(lp) == 4 else None
+    except Exception:
+        lp = None                                 # a bare SARC file has no label: the slot keeps its own menu entry
+    _import_slot(slot, data, [{'kind': 'swap', 'from': 0, 'to': 1}], label=src['subtitle'] or None, list_param=lp)
+    base = _swap_file(Path(STATE['session']), (STATE.get('user') or {}).get('id'), slot['file'])     # later edits of this slot start from here
+    base.parent.mkdir(parents=True, exist_ok=True)
+    base.write_bytes(data)
+    _use_base(slot, base, {'user': src['user'], 'subtitle': src['subtitle'], 'file': src['file'], 'progress': src.get('progress'),
+                           'listParam': lp.hex() if lp else '', 'title': src.get('title'), 'region': src.get('region')})
+
+
+SWAP_MANY_MAX = 3      # 2026-12-04, the owner: "highlight 2 or 3 saves and swap them" in one go
+
+
+def job_swap_many(pairs):
+    """Several Save Swaps in one job (owner 2026-12-04): [{source, slot}], each slot once, at most SWAP_MANY_MAX. They
+    run one after another exactly as job_swap; each finished swap stays prepared even if a later one fails, and all of
+    them go up in the same Upload (it sends the whole transfer library)."""
+    if not isinstance(pairs, list) or not 1 <= len(pairs) <= SWAP_MANY_MAX:
+        raise Fail('bad_request', 'pick 1 to %d saves' % SWAP_MANY_MAX)
+    todo = [(str(p['source']), str(p['slot'])) for p in pairs]
+    if len({slot for _, slot in todo}) != len(todo):
+        raise Fail('bad_slot', 'each of your saves can take one swapped save')
+    for _, slot in todo:                          # all targets checked before the first swap starts
+        if not next((s for s in STATE['slots'] if s['file'] == slot and not s.get('locked')), None):
+            raise Fail('bad_slot')
+    for n, (source, slot) in enumerate(todo, 1):
+        log('save swap %d of %d' % (n, len(todo)))
+        try:
+            job_swap(source, slot)
+        except Fail as e:
+            if e.code != 'no_change' or len(todo) == 1:
+                raise
+            log('save swap %d of %d: that game is there already, nothing to change' % (n, len(todo)))
+
+
+def _swap_file(sess, owner, slot_file):
+    """Where a swapped-in save waits for Upload: under its own account, so it can only be used for that account."""
+    return Path(sess) / 'swap' / re.sub(r'[^0-9A-Za-z_-]', '_', str(owner or 'unknown')) / slot_file
+
+
+def _use_base(slot, base, swapped_from=None):
+    """Make `base` (a swapped-in save, or None for the slot's own file) what the page shows and edits start from."""
+    f = Path(base) if base else Path(slot['dir']) / slot['inner']
+    mp = money_policy()
+    info = scan_save(f.read_bytes(), mp)
+    with LOCK:
+        slot.update(items=info['items'], ledger=info['ledger'], garageFree=info.get('garageFree'), policySig=policy_sig(mp))
+        if base:
+            slot['base'] = str(base); slot['swappedFrom'] = swapped_from or slot.get('swappedFrom') or {}
+        else:
+            slot.pop('base', None); slot.pop('swappedFrom', None)
+
+
+# Save Swap from a folder (2026-11-30): a folder, ZIP or single file on this PC that holds GTA VI saves joins the Save Swap
+# list under "Folder: <name>". PS5 save images (sdimg_SAVEDATASARCnnnn, sdimg_sce_sdmemory) are unlocked by GarlicSaves with
+# the same code as a download (one job per ~64 MB, kept by content so the same folder is unlocked once); decrypted saves
+# (memory.dat, SARCnnnn) are used as they are. Swapping then encrypts for the chosen account as always (job_swap).
+SWAP_LIB = DATA / 'swaplib'
+FOLDER_FILES, FOLDER_BYTES, FOLDER_KEEP = 4000, 1 << 30, 40
+
+
+def _clean_path(text):
+    """A typed or pasted path (quotes of "Copy as path", file:///, %VARS%, ~), or None when it is empty."""
+    t = str(text or '').strip().strip('"\'').strip()
+    if t.lower().startswith('file:///'):
+        t = t[8:]
+    return Path(os.path.expandvars(os.path.expanduser(t))) if t else None
+
+
+def _unzip(zip_path, out):
+    """Extract a ZIP into `out`: no absolute or '..' names, within the file and size limits."""
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            infos, left = [i for i in zf.infolist() if not i.is_dir()], FOLDER_BYTES
+            if len(infos) > FOLDER_FILES:
+                raise Fail('no_story_slot', 'That ZIP holds too many files.')
+            for i in infos:
+                n = i.filename.replace('\\', '/')
+                if n.startswith('/') or ':' in n or '..' in n.split('/'):
+                    continue
+                dst = out / n
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(i) as a, open(dst, 'wb') as b:
+                    while True:
+                        chunk = a.read(1 << 20)
+                        if not chunk:
+                            break
+                        left -= len(chunk)
+                        if left < 0:
+                            raise Fail('no_story_slot', 'That ZIP is too big.')
+                        b.write(chunk)
+    except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError) as e:
+        raise Fail('no_story_slot', 'That ZIP cannot be opened (%s).' % str(e)[:80])
+
+
+def _find_saves(root):
+    """(PS5 save images, decrypted saves, ZIP files) in `root`: a single file, or a folder searched 8 levels deep."""
+    imgs, plain, zips, seen = [], [], [], 0
+
+    def take(p):
+        try:
+            size = p.stat().st_size
+            if SLOT_RE.fullmatch(p.name) and size >= 1 << 20:
+                imgs.append(p)
+            elif (p.name == 'memory.dat' or re.fullmatch(r'SARC\d+', p.name)) and size >= 1024:
+                with open(p, 'rb') as fh:
+                    if fh.read(4) == b'JSAV':
+                        plain.append(p)
+            elif p.suffix.lower() == '.zip':
+                zips.append(p)
+        except OSError:
+            pass
+
+    if root.is_file():
+        take(root)
+        return imgs, plain, zips
+    top = str(root)
+    for base, dirs, files in os.walk(root):
+        depth = len(Path(base).relative_to(root).parts)
+        dirs[:] = [] if depth >= 8 else sorted(d for d in dirs if not d.startswith(('.', '$')))
+        for f in sorted(files):
+            seen += 1
+            if seen > FOLDER_FILES:
+                raise Fail('no_story_slot', 'That folder holds too many files. Choose the folder with the saves in it.')
+            take(Path(base) / f)
+    return imgs, plain, [z for z in zips if len(Path(z).relative_to(top).parts) <= 2]
+
+
+def job_swap_folder(text):
+    """Add the GTA VI saves of a folder, ZIP or file to the Save Swap list."""
+    path = _clean_path(text)
+    if not path or not path.exists():
+        raise Fail('no_story_slot', 'Nothing is at that path. Check it, or use Browse.')
+    home = Path.home()
+    if path.is_dir() and (path.parent == path or path in (home, home.parent)):
+        raise Fail('no_story_slot', 'That is a whole drive or user folder. Choose the folder with the saves in it.')
+    stage('reading_list')
+    label = path.stem if path.is_file() else path.name
+    work = SWAP_LIB / ('.work-%s' % time.strftime('%H%M%S'))
+    shutil.rmtree(work, ignore_errors=True)
+    try:
+        imgs, plain, zips = _find_saves(path)
+        for n, z in enumerate(zips[:8]):                  # a ZIP given directly, or ZIPs inside the folder
+            out = work / 'zip' / str(n)
+            out.mkdir(parents=True)
+            log('opening %s' % z.name)
+            _unzip(z, out)
+            i2, p2, _ = _find_saves(out)
+            imgs += i2; plain += p2
+        if not imgs and not plain:
+            raise Fail('no_story_slot', 'No GTA VI story save is there. It needs the PS5 save images (sdimg_SAVEDATASARC0000, '
+                                        'sdimg_sce_sdmemory …) or decrypted saves (memory.dat, SARC0000 …).')
+        key = hashlib.sha1('|'.join(sorted('%s:%s' % (f.name, fingerprint(f)) for f in imgs + plain)).encode('utf-8')).hexdigest()[:12]
+        dest = SWAP_LIB / ('%s-%s' % (_file_name(label, 'folder')[:40], key))
+        if not (dest / 'source.json').is_file():
+            log('%d save image(s) and %d decrypted save(s) in %s' % (len(imgs), len(plain), label))
+            tmp = SWAP_LIB / ('.new-' + key)
+            shutil.rmtree(tmp, ignore_errors=True)
+            tmp.mkdir(parents=True)
+            stage('decrypting')
+            groups = {}
+            for f in imgs:
+                groups.setdefault(str(f.parent), []).append(f)
+            made = 0
+            for k, (folder, files) in enumerate(sorted(groups.items())):
+                for s in unlock_slots(work / ('unlock-%d' % k), files):
+                    if s.get('locked'):
+                        log('%s is in the locked form, skipped' % s['file'])
+                        continue
+                    shutil.copytree(s['dir'], tmp / ('%d-%s' % (k, s['file'])))
+                    made += 1
+            for k, f in enumerate(plain):
+                d = tmp / ('plain-%d-%s' % (k, f.name))
+                d.mkdir()
+                shutil.copy2(f, d / f.name)
+                if (f.parent / 'sce_sys').is_dir():
+                    shutil.copytree(f.parent / 'sce_sys', d / 'sce_sys')
+                try:
+                    money.scan((d / f.name).read_bytes())
+                    made += 1
+                except (money.SaveError, ValueError, IndexError, KeyError, TypeError, struct.error) as e:
+                    log('%s is not a save this editor can read (%r), skipped' % (f.name, e))
+                    shutil.rmtree(d, ignore_errors=True)
+            if not made:
+                raise Fail('no_story_slot', 'The saves there could not be unlocked. Download the saves again, or ask who gave them to you.')
+            (tmp / 'source.json').write_text(json.dumps({'label': label, 'path': str(path), 'added': int(time.time())}), 'utf-8')
+            shutil.rmtree(dest, ignore_errors=True)
+            os.rename(tmp, dest)
+        else:
+            log('this folder was added before: no GarlicSaves job needed')
+        os.utime(dest)
+        old = sorted((d for d in SWAP_LIB.glob('*') if d.is_dir() and not d.name.startswith('.')), key=lambda d: d.stat().st_mtime, reverse=True)
+        for d in old[FOLDER_KEEP:]:
+            shutil.rmtree(d, ignore_errors=True)
+        log('saves of %s are in the Save Swap list' % label)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    stage('ready')
+
+
+# ---- Library editor (owner build only; owner's ask 2026-12-02) ----
+# Before loading any PS5 user: pick a save from the Save Swap list, edit it with the normal edit page, and keep the result as
+# a NEW save in Documents\GTA VI Saves\<date> - Edited <name>\. Save Swap already lists that folder (swap_sources), so the
+# edited copy is swapped to any user exactly like any other save; Save Swap itself is not changed. The source save is never
+# written. The edits follow the policy without Test mode (policy_now(test=False)): a library copy can reach any PS5 user,
+# so it never holds an untested (trial) item.
+LIBEDIT_FILE = 'LIBRARY'
+
+
+def job_libedit_open(source_id):
+    """Open `source_id` (from swap_sources) as the library slot the edit page edits."""
+    if not OWNER_BUILD:
+        raise Fail('libedit_owner', 'Editing a library save is in the owner build only.')
+    src = next((s for s in swap_sources() if s['id'] == source_id), None)
+    if not src:
+        raise Fail('save_stale_item', 'that save is no longer on this PC')
+    stage('patching')
+    f = Path(src['path'])
+    mp = money_policy(policy_now(test=False))
+    try:
+        info = scan_save(f.read_bytes(), mp)
+    except (money.SaveError, ValueError, IndexError, KeyError, TypeError, AttributeError, struct.error, OSError) as e:
+        raise Fail('save_unreadable', 'That save cannot be edited: it is damaged or not a GTA VI story save (%s). '
+                                      'Choose another save.' % type(e).__name__)
+    slot = {'file': LIBEDIT_FILE, 'inner': f.name, 'dir': str(f.parent), 'subtitle': src['subtitle'] or f.name,
+            'revision': 'library', 'account': None, 'items': info['items'], 'ledger': info['ledger'], 'modified': False,
+            'changes': [], 'locked': False, 'garageFree': info.get('garageFree'), 'policySig': policy_sig(mp),
+            'library': {'user': src['user'], 'subtitle': src['subtitle'], 'file': f.name, 'progress': src.get('progress'),
+                        'name': '', 'saved': None, 'savedName': None}}
+    with LOCK:
+        STATE['libedit'] = slot
+    log('library editor: opened %s %s (%s); edits make a new save, this one stays as it is' % (src['user'], src['subtitle'], f.name))
+    stage('ready')
+
+
+def _find_slot(name):
+    """The unlocked slot of the page by its file name, the library slot included (catalog and wardrobe lists)."""
+    name = str(name or '')
+    if name == LIBEDIT_FILE:
+        return STATE.get('libedit') if OWNER_BUILD else None
+    return next((s for s in STATE['slots'] if s['file'] == name and not s.get('locked')), None)
+
+
+LIBEDIT_HIDDEN = DATA / 'libedit_hidden.json'     # saves the owner hid from the library list (ids of swap_sources); no file is deleted
+
+
+def libedit_hidden():
+    """The ids hidden from the library editor's list (never from Save Swap; nothing is deleted)."""
+    try:
+        v = json.loads(LIBEDIT_HIDDEN.read_text('utf-8'))
+        return sorted({str(x) for x in v if isinstance(x, str)}) if isinstance(v, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def libedit_hide(ids, hide):
+    """POST /api/libedit_hide {ids, hide}: hide or show saves in the library editor's list. Only a list of ids is written."""
+    if not OWNER_BUILD:
+        raise Fail('libedit_owner', 'Editing a library save is in the owner build only.')
+    ids = {str(x) for x in (ids if isinstance(ids, list) else []) if isinstance(x, str) and re.fullmatch(r'[0-9a-f]{16}', x)}
+    cur = set(libedit_hidden())
+    cur = (cur | ids) if hide else (cur - ids)
+    LIBEDIT_HIDDEN.parent.mkdir(parents=True, exist_ok=True)
+    tmp = LIBEDIT_HIDDEN.with_suffix('.tmp')
+    tmp.write_text(json.dumps(sorted(cur)), 'utf-8')
+    os.replace(tmp, LIBEDIT_HIDDEN)
+
+
+def libedit_close():
+    """POST /api/libedit_close: put the library save away (the saved copies stay)."""
+    if JOB['status'] == 'running':
+        raise Fail('busy')
+    with LOCK:
+        STATE['libedit'] = None
+
+
+def libedit_name(slot, wanted):
+    """The folder name of the new copy: the owner's name for it, else 'Edited <the save's name>'."""
+    base = str(wanted or '').strip()[:60] or ('Edited ' + (slot.get('subtitle') or slot.get('inner') or 'save'))
+    return _file_name(base, 'Edited save')
+
+
+LIBEDIT_BACKUPS, LIBEDIT_BACKUP_KEEP = DATA / 'libedit_backups', 60
+
+
+def _libedit_twins(f):
+    """`f` and every other copy of it that swap_sources would show as the same save (same file name, size and time: the
+    dated Documents copies, sessions, added folders). Overwriting only `f` would bring the old version back from a twin."""
+    f = Path(f)
+    st = f.stat()
+    key = (f.name, st.st_size, int(st.st_mtime))
+    dirs = []
+    for sess in (console_dir() / 'sessions').glob('*') if (console_dir() / 'sessions').is_dir() else []:
+        dirs += list((sess / 'dec').glob('*')) if (sess / 'dec').is_dir() else []
+    docs = documents_dir() / 'GTA VI Saves'
+    for top in docs.glob('*') if docs.is_dir() else []:
+        dirs += [d for d in top.glob('*') if d.is_dir()]
+    for top in SWAP_LIB.glob('*') if SWAP_LIB.is_dir() else []:
+        dirs += [d for d in top.glob('*') if d.is_dir()]
+    out, seen = [f], {os.path.normcase(str(f.resolve()))}
+    for d in dirs:
+        c = d / f.name
+        try:
+            cs = c.stat()
+        except OSError:
+            continue
+        r = os.path.normcase(str(c.resolve()))
+        if r not in seen and c.is_file() and (c.name, cs.st_size, int(cs.st_mtime)) == key:
+            seen.add(r)
+            out.append(c)
+    return out
+
+
+def _libedit_overwrite(slot, data, done, pol):
+    """Save over the library save being edited (owner's ask 2026-12-02): a backup of the old version first (in the
+    editor's data folder, the newest LIBEDIT_BACKUP_KEEP kept), then the edited file over it and over every copy of it
+    (_libedit_twins), all with the same time so the list keeps showing one save. Refused for a save of the PS5 user loaded
+    now: that user's edit page works on the same file."""
+    stage('patching')
+    lib = slot['library']
+    f = Path(slot['dir']) / slot['inner']
+    twins = _libedit_twins(f)
+    sess = STATE.get('session')
+    if sess:
+        here = os.path.normcase(str(Path(sess).resolve()))
+        if any(os.path.normcase(str(t.resolve())).startswith(here + os.sep) for t in twins):
+            raise Fail('libedit_in_use', 'This save belongs to the PS5 user that is open now, so it cannot be overwritten here. '
+                                         'Use "Save as new copy", or choose another account first.')
+    old = f.read_bytes()
+    money.scan(data)                                    # what Save Swap will read back
+    name = libedit_name(slot, slot.get('subtitle'))
+    bdir = LIBEDIT_BACKUPS / ('%s - %s' % (time.strftime('%Y-%m-%d %H-%M-%S'), name))
+    n = 2
+    while bdir.exists():
+        bdir = LIBEDIT_BACKUPS / ('%s - %s (%d)' % (time.strftime('%Y-%m-%d %H-%M-%S'), name, n)); n += 1
+    bdir.mkdir(parents=True)
+    (bdir / f.name).write_bytes(old)
+    (bdir / 'where.json').write_text(json.dumps({'file': f.name, 'paths': [str(t) for t in twins], 'saved': int(time.time())}, indent=1), 'utf-8')
+    stamp = time.time()
+    for t in twins:
+        tmp = t.with_name(t.name + '.libedit-tmp')
+        tmp.write_bytes(data)
+        os.replace(tmp, t)
+        os.utime(t, (stamp, stamp))
+    olds = sorted((d for d in LIBEDIT_BACKUPS.iterdir() if d.is_dir()), key=lambda d: d.name, reverse=True)
+    for d in olds[LIBEDIT_BACKUP_KEEP:]:
+        shutil.rmtree(d, ignore_errors=True)
+    mp = money_policy(pol)
+    info = scan_save(data, mp)
+    with LOCK:
+        slot.update(items=info['items'], ledger=info['ledger'], garageFree=info.get('garageFree'), policySig=policy_sig(mp),
+                    modified=True, changes=done)
+        lib.update(saved=str(f.parent), savedName=slot.get('subtitle') or f.name, name='', overwritten=len(twins), backup=str(bdir))
+    log('library editor: saved over %s (%d %s). The old version is backed up in %s' % (f, len(twins), 'copy' if len(twins) == 1 else 'copies', bdir))
+    stage('ready')
+
+
+def _libedit_save(slot, data, done, pol):
+    """Write the edited library save as a new save in Documents\\GTA VI Saves (with the source's sce_sys, unchanged), then
+    keep editing from the new copy, so another round makes another copy."""
+    stage('patching')
+    lib = slot['library']
+    name = libedit_name(slot, lib.get('name'))
+    root = documents_dir() / 'GTA VI Saves'
+    top = root / ('%s - %s' % (time.strftime('%Y-%m-%d %H-%M'), name))
+    n = 2
+    while top.exists():
+        top = root / ('%s - %s (%d)' % (time.strftime('%Y-%m-%d %H-%M'), name, n)); n += 1
+    src_dir = Path(slot['dir'])
+    dest = top / (src_dir.name if src_dir.name and src_dir.name not in ('.', '') else 'save')
+    tmp = root / ('.libedit-' + os.urandom(4).hex())
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        (tmp / dest.name).mkdir(parents=True)
+        if (src_dir / 'sce_sys').is_dir():
+            shutil.copytree(src_dir / 'sce_sys', tmp / dest.name / 'sce_sys')
+        (tmp / dest.name / slot['inner']).write_bytes(data)
+        money.scan((tmp / dest.name / slot['inner']).read_bytes())      # what Save Swap will read back
+        os.rename(tmp, top)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    new_file = dest / slot['inner']
+    mp = money_policy(pol)
+    info = scan_save(data, mp)
+    with LOCK:
+        slot.update(dir=str(dest), items=info['items'], ledger=info['ledger'], garageFree=info.get('garageFree'),
+                    policySig=policy_sig(mp), modified=True, changes=done)
+        lib.update(saved=str(top), savedName=top.name.split(' - ', 1)[1], name='', overwritten=0, backup=None)
+    log('library editor: saved as a new save: %s. It is in the Save Swap list as "%s".' % (new_file, top.name.split(' - ', 1)[1]))
+    stage('ready')
+
+
+def pick_folder():
+    """The folder chosen in the system's own dialog (in front of the window that is in front now), or ''."""
+    if MAC:
+        r = subprocess.run(['osascript', '-e', 'POSIX path of (choose folder with prompt "Choose the folder with the saves")'],
+                           capture_output=True, text=True, timeout=600)
+        return r.stdout.strip() if r.returncode == 0 else ''
+    import ctypes
+    from ctypes import wintypes
+
+    class BROWSEINFO(ctypes.Structure):
+        _fields_ = [('hwndOwner', wintypes.HWND), ('pidlRoot', ctypes.c_void_p), ('pszDisplayName', wintypes.LPWSTR),
+                    ('lpszTitle', wintypes.LPCWSTR), ('ulFlags', wintypes.UINT), ('lpfn', ctypes.c_void_p), ('lParam', ctypes.c_void_p),
+                    ('iImage', ctypes.c_int)]
+    ole, shell, user = ctypes.windll.ole32, ctypes.windll.shell32, ctypes.windll.user32
+    shell.SHBrowseForFolderW.restype = ctypes.c_void_p
+    ole.CoInitializeEx(None, 2)
+    try:
+        name = ctypes.create_unicode_buffer(260)
+        info = BROWSEINFO(hwndOwner=user.GetForegroundWindow(), pszDisplayName=ctypes.cast(name, wintypes.LPWSTR),
+                          lpszTitle='Choose the folder with the GTA VI saves', ulFlags=0x1 | 0x10 | 0x40)   # only folders, with a path box
+        pidl = shell.SHBrowseForFolderW(ctypes.byref(info))
+        if not pidl:
+            return ''
+        try:
+            buf = ctypes.create_unicode_buffer(32768)
+            return buf.value if shell.SHGetPathFromIDListEx(ctypes.c_void_p(pidl), buf, 32768, 0) else ''
+        finally:
+            ole.CoTaskMemFree(ctypes.c_void_p(pidl))
+    finally:
+        ole.CoUninitialize()
+
+
+def job_restore():
+    """把原档放回传输库（之后照常上传即可恢复）。"""
+    sess = Path(STATE['session']); stage('importing')
+    for s in STATE['slots']:
+        if s['modified']:
+            run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), s['file'], str(sess / 'orig' / s['file'])])
+            with LOCK:
+                s['modified'] = False; s['changes'] = []
+        if s.get('base'):                         # a Save Swap is undone too: the page shows the slot's own save again
+            Path(s['base']).unlink(missing_ok=True)
+            _use_base(s, None)
+    restore_by_content(sess)                      # 0.3.2 review: and every other file that is not its orig copy
+    with LOCK:
+        STATE['readyToUpload'] = True
+    stage('ready_to_upload')
+
+
+def restore_by_content(sess):
+    """Restore original after the slots marked modified (job_restore), by content (0.3.2 review): every other save file of
+    this account whose copy in the transfer library is not its orig copy (the PS5's file, as load_account copied it) is
+    imported from orig too. That is a file changed outside the editor, or one whose edit failed after its import had
+    replaced it (that slot is not marked modified). An upload is priced by those bytes (upload_check), so before this
+    Restore original could leave an upload that holds a save with no way back in the editor. A file without an orig
+    copy, or missing from the library, is left as it is."""
+    sess = Path(sess)
+    with LOCK:
+        owner, title, entry_id = str((STATE.get('user') or {}).get('id') or ''), str(STATE.get('title') or ''), STATE.get('entryId')
+    folder = sess / 'lib' / 'Saves' / owner / title
+    for o in sorted((sess / 'orig').glob('sdimg_*')):
+        f = folder / o.name
+        if owner and title and o.is_file() and f.is_file() and _sha256(o) != _sha256(f):
+            run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(entry_id), o.name, str(o)])
+            log('Restore original: %s was not the downloaded file; put back' % o.name)
+
+
+# ---- PS5 save limits (Astra XO accounts; see axo_limits.py) ----
+# One save = one finished upload that carries an edited save. Restore original is free, a failed upload gets its save back.
+# The owner's own copy has no limits at all: tools\build_editor.ps1 -Kind owner writes OWNER_BUILD = True into the build's
+# build_kind.py (compiled into the exe). That copy never asks the bridge, so it runs under any Astra XO. The tree says False.
+OWNER_BUILD = getattr(build_kind, 'OWNER_BUILD', False) is True
+LIMITS = {'t': 0.0, 'v': None, 'busy': False}
+LIMITS_LOCK = threading.Lock()
+LIMITS_TTL = 20
+
+
+def _refresh_limits():
+    v = None
+    try:
+        v = axo_limits.access()
+    finally:
+        with LIMITS_LOCK:
+            LIMITS.update(t=time.time(), v=v, busy=False)
+
+
+def limits_state():
+    """{mode, limit, used, left} of the signed-in Astra XO account for the page; None in the owner's copy, outside Astra XO
+    or when unknown. Never waits: a value older than 20 s is refreshed in the background."""
+    if OWNER_BUILD or not AXO_TOKEN or not axo_limits.bridge_port():
+        return None
+    with LIMITS_LOCK:
+        start = time.time() - LIMITS['t'] >= LIMITS_TTL and not LIMITS['busy']
+        if start:
+            LIMITS['busy'] = True
+        v = LIMITS['v']
+    if start:
+        threading.Thread(target=_refresh_limits, daemon=True).start()
+    return dict(v) if v else None
+
+
+def _note_left(r):
+    """A hold, spend or refund answer says how many saves are left: show it now, and check the rest soon."""
+    with LIMITS_LOCK:
+        v = LIMITS['v']
+        if v and r and v.get('mode') == 'limited' and type(r.get('left')) is int:
+            used = v['limit'] - r['left'] if type(v.get('limit')) is int else v.get('used')
+            LIMITS['v'] = dict(v, left=r['left'], used=used)
+        LIMITS['t'] = 0.0
+
+
+# ---- Paid or free, by the bytes an upload sends (0.3.2, item paid-by-content) ----
+# 0.3.1 let an upload go free whenever no slot was marked modified, so a save copied into the transfer library by hand
+# after Restore original went to the PS5 with no save held ("finding 11"). Now the bytes decide: an upload is free only
+# when every save file it sends is byte for byte (SHA-256) the PS5's own file of that download; anything else holds a
+# save first. The PS5's files are noted as the download comes over (note_originals): in memory for this run, and in the
+# session's originals.json for a restart. A session downloaded before 0.3.2 uses its orig\ copies (what Restore original
+# imports) where they match its pristine\ copies. A free upload has dt_source check every file again as it sends it
+# (DT_EXPECT_SHA256): a file changed after Upload was pressed is not sent, and the upload stops with upload_changed. The
+# owner's copy (OWNER_BUILD) and the editor outside Astra XO never look: they have no limits.
+# Files on this PC can be changed by its user: within one run the reference is the editor's own memory, after a restart
+# the session folder (originals.json, or orig\ and pristine\ together for an older session).
+ORIGINALS = {}                      # this run: {(session folder, owner, title): {file name: sha256}} as the PS5 sent them
+UPLOAD_CHECK = {'expect': None,     # hold_save -> _send_upload, in the upload job's thread: a free upload's files, else None
+                'judged': None}     # hold_save -> record_history: upload_check's verdict (None: not priced, owner's copy etc.)
+PS5_SAVE_FILE = re.compile(r'/user/home/([0-9a-fA-F]{8})/savedata(?:_prospero)?/([A-Z0-9]{9})/([^/]+)')
+
+
+def _sha256(f):
+    h = hashlib.sha256()
+    with open(f, 'rb') as fh:
+        for b in iter(lambda: fh.read(1 << 20), b''):
+            h.update(b)
+    return h.hexdigest()
+
+
+def _session_key(sess):
+    return os.path.normcase(os.path.abspath(str(sess)))
+
+
+def note_originals(sess, accounts):
+    """Right after a download (job_download): the SHA-256 of every file the PS5 sent, per downloaded account, in memory for
+    this run and in the session's originals.json for a restart. Only where an upload is priced (hold_save): the owner's
+    copy and the editor outside Astra XO hash nothing, keep nothing and write no originals.json (0.3.2 review). Never
+    raises: without it the session counts as one downloaded before 0.3.2."""
+    if OWNER_BUILD or not AXO_TOKEN:
+        return
+    try:
+        files = {}
+        for a in accounts:
+            if a.get('downloaded'):
+                folder = Path(sess) / 'lib' / 'Saves' / a['owner'] / a['title']
+                files['%s/%s' % (str(a['owner']).lower(), str(a['title']).upper())] = {
+                    f.name: _sha256(f) for f in sorted(folder.iterdir()) if f.is_file()}
+        with LOCK:
+            for k, v in files.items():
+                ORIGINALS[(_session_key(sess),) + tuple(k.split('/'))] = v
+        (Path(sess) / 'originals.json').write_text(json.dumps({'files': files}), 'utf-8')
+        log('noted the PS5\'s own files of this download: %d' % sum(len(v) for v in files.values()))
+    except Exception as e:
+        log('the PS5\'s own files of this download were not noted (%s)' % type(e).__name__)
+
+
+def originals(sess, owner, title):
+    """{file name: sha256} of the PS5's own files of the download in `sess`, for account `owner` and game `title`: as noted
+    when they came over (this run, else the session's originals.json). A session downloaded before 0.3.2 has its orig
+    copies (what Restore original imports) where they match its pristine copies. A file without one never counts as the
+    PS5's own."""
+    sess, owner, title = Path(sess), str(owner or '').lower(), str(title or '').upper()
+    with LOCK:
+        mem = ORIGINALS.get((_session_key(sess), owner, title))
+    if mem is not None:
+        return dict(mem)
+    rec = sess / 'originals.json'
+    if rec.exists():
+        try:
+            got = json.loads(rec.read_text('utf-8'))['files']['%s/%s' % (owner, title)]
+            return {str(k): str(v).lower() for k, v in got.items() if re.fullmatch(r'[0-9a-fA-F]{64}', str(v))}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return {}                       # there, but nothing readable for this account: nothing counts as the PS5's own
+    try:
+        acc = json.loads((sess / 'account.json').read_text('utf-8'))
+        acc_owner, acc_title = str(acc['owner']), str(acc['title'])
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    if acc_owner.lower() != owner or acc_title.upper() != title:
+        return {}                           # orig\ holds another account's files
+    out = {}
+    for f in sorted((sess / 'orig').glob('*')):
+        twin = sess / 'pristine' / acc_owner / acc_title / f.name
+        try:
+            if f.is_file() and twin.is_file():
+                h = _sha256(f)
+                if _sha256(twin) == h:
+                    out[f.name] = h
+        except OSError:
+            pass                            # a copy that cannot be read: that file never counts as the PS5's own
+    return out
+
+
+def upload_plan(lib, entry_id, user_id):
+    """[(PS5 path, file name, sha256 now)] of every save file an upload of the transfer library `lib` sends: the save entry
+    poc.dt_metadata picks for `entry_id` (its own load_selected_manifest, as _send_upload runs it), each file where
+    dt_source looks for it (existing_payload), hashed now. Raises when that cannot be worked out; dt_metadata then fails
+    the same way and nothing is sent."""
+    if str(VENDOR) not in sys.path:
+        sys.path.append(str(VENDOR))        # app imported without main.py (the tests); main.py puts vendor on the path
+    from poc.dt_metadata import load_selected_manifest
+    src = Path(lib) / 'Transfer-Metadata' / 'metadata.db'
+    if not src.is_file():
+        raise ValueError('the transfer library has no metadata.db')
+    _, entry = load_selected_manifest(str(lib), int(entry_id), str(src), str(user_id).lower())
+    return [(str(it['path']), str(it['file']), str(it['sha256']).lower()) for it in entry['files']]
+
+
+def upload_check():
+    """The upload about to start, by the bytes it sends: {'paid': True unless every save file it sends is the PS5's own file
+    of this download (originals), 'expect': for a free upload {PS5 path: sha256}, the only files dt_source may then send,
+    'changed': the files that are not the PS5's own, 'files': how many it sends}. When that cannot be worked out,
+    dt_metadata cannot either and nothing goes to the PS5: edited slots decide then, as in 0.3.1, and a free upload may
+    send nothing (expect {})."""
+    with LOCK:
+        sess, title, entry_id = STATE.get('session'), STATE.get('title'), STATE.get('entryId')
+        owner = str((STATE.get('user') or {}).get('id') or '')
+        edited = [s['file'] for s in STATE.get('slots') or [] if s.get('modified')]
+    try:
+        plan = upload_plan(Path(sess) / 'lib', entry_id, owner)
+    except Exception as e:
+        log('upload check: which files Upload sends cannot be worked out (%s)' % type(e).__name__)
+        return {'paid': bool(edited), 'expect': None if edited else {}, 'changed': edited, 'files': 0}
+    own, changed = originals(sess, owner, title), []
+    for path, name, sha in plan:
+        m = PS5_SAVE_FILE.fullmatch(path)
+        if not (m and m.group(1).lower() == owner.lower() and m.group(2) == str(title or '').upper() and m.group(3) == name
+                and own.get(name) == sha):
+            changed.append(name)
+    if changed:
+        return {'paid': True, 'expect': None, 'changed': changed, 'files': len(plan)}
+    return {'paid': False, 'expect': {path: sha for path, _, sha in plan}, 'changed': [], 'files': len(plan)}
+
+
+def paid_upload():
+    """True when the upload about to start would hold a save (user build): see upload_check."""
+    return upload_check()['paid']
+
+
+def hold_save():
+    """Holds one save on the Astra XO server before anything goes to the PS5. Returns the ticket, or None for a free upload
+    (every save file it sends is the PS5's own file of this download: upload_check; dt_source then checks each one again
+    as it sends it), in the owner's copy or outside Astra XO. Raises Fail with a saves_* code when the account may not
+    upload."""
+    UPLOAD_CHECK['expect'] = None
+    UPLOAD_CHECK['judged'] = None               # 0.3.2 review: this upload's verdict, for its History line (record_history)
+    if OWNER_BUILD or not AXO_TOKEN:
+        return None
+    chk = upload_check()
+    UPLOAD_CHECK['judged'] = chk
+    if not chk['paid']:
+        UPLOAD_CHECK['expect'] = chk['expect']
+        if chk['files']:
+            log('free upload: all %d save files are the PS5\'s own files of this download' % chk['files'])
+        return None
+    if not axo_limits.bridge_port():
+        raise Fail('saves_old_loader', 'This Astra XO does not support save limits yet. Update Astra XO.')
+    with LOCK:
+        psn = (STATE.get('user') or {}).get('name') or ''
+        mods = [s for s in STATE['slots'] if s.get('modified')]
+        kinds = sorted({str(ch.get('kind')) for s in mods for ch in (s.get('changes') or []) if isinstance(ch, dict) and ch.get('kind')})
+    other = [n for n in chk['changed'] if n not in {s['file'] for s in mods}]     # changed on this PC, not by an edit here
+    if other:
+        log('upload check: not the PS5\'s own file of this download: %s' % ', '.join(other[:8]))
+    n = len(mods) or len(other)
+    detail = '%d %s: %s' % (n, 'save' if n == 1 else 'saves', ', '.join(kinds) or ('edited' if mods else 'not the PS5\'s own file'))
+    try:
+        r = axo_limits.hold(psn, detail)
+    except axo_limits.LimitError as e:
+        raise Fail(e.code, e.detail)
+    _note_left(r)
+    log('save held for %s (%s)' % (psn or 'this user', 'unlimited' if r['left'] is None else '%d left after this one' % r['left']))
+    return r['ticket']
+
+
+def settle_save(ticket, ok):
+    """Spends the held save after a finished upload, or gives it back after a failed one. Never raises."""
+    if not ticket:
+        return
+    r = axo_limits.spend(ticket) if ok else axo_limits.refund(ticket)
+    if r is None:
+        log('save %s: Astra XO did not confirm it yet' % ('spend' if ok else 'refund'))
+    else:
+        log('save %s%s' % ('used' if ok else 'given back', ' (sent when Astra XO is online again)' if r.get('queued') else ''))
+    _note_left(r)
+
+
+def job_upload():
+    need_key()                                      # 0.3.2: before any save is held (hold_save) or any helper starts
+    c = STATE['console']; sess = Path(STATE['session']); lib = sess / 'lib'; up = sess / 'upload'; up.mkdir(exist_ok=True)
+    stage('preparing')
+    ticket = hold_save()                        # before anything reaches the PS5
+    try:
+        _send_upload(c, lib, up)
+    except BaseException:
+        settle_save(ticket, False)
+        raise
+    settle_save(ticket, True)
+    time.sleep(3)
+    (sess / 'uploaded').touch()                 # 已传回的下载不再自动接上
+    stage('uploaded')
+    with LOCK:
+        STATE['readyToUpload'] = False
+    record_history(sess, c)
+
+
+def power_reply_line(line):
+    """dt_source's line for each power request of the PS5 during an upload: which reply the PS5 got (original or
+    extended) and whether its data comes over IPv4 or IPv6, with no address or ID in it. It goes to Show details. When
+    the PS5 asked for its data over IPv6 and the network adapter this PC uses for it has no IPv6 address, the line says
+    no_ipv6 and that try is over: the job waits for the PS5 again, with hint no_ipv6 (turn IPv6 on for that adapter, then
+    start the transfer again on the PS5). The PS5's next connection clears the hint. When this PC's network adapters
+    cannot be read at all, the line says no_adapters and the upload ends as upload_failed, saying why (0.3.2 review)."""
+    log(line[max(0, line.lower().find('[compat]')):])      # without the helper's "[dt] " prompt, if it shares the line
+    if 'no_ipv6' in line:
+        stage('waiting_console', hint='no_ipv6')
+    elif 'no_adapters' in line:
+        # 0.3.2 review: this PC's network adapters cannot be read (psutil missing, as in a run from source without
+        # requirements.txt, or the system refused), so this PS5 can never be told where to fetch its saves: the upload
+        # ends here, saying why (that error used to end the helper, and the upload as "process ended")
+        m = re.search(r'\((\w{1,40})\)\s*$', line)
+        raise Fail('upload_failed', 'This PS5 asks for its saves over IPv6, but this PC\'s network adapters cannot be read '
+                                    '(%s), so the editor cannot tell the PS5 where to fetch them. Running the editor from '
+                                    'source? Install its requirements (pip install -r requirements.txt), start it again, '
+                                    'then press Retry.' % (m.group(1) if m else 'error'))
+
+
+def no_save_to_use():
+    """True when the signed-in Astra XO account has no save to use (Off, or limited with none left) by the limits the page
+    shows right now (limits_state's value: nothing is asked, nothing waits), by the page's own rule (app.js savesBlocked).
+    False when it can pay, has no limits, or that is not known yet. upload_changed's detail then leaves Upload again out
+    (guard_detail), as the page does (0.3.2 final check)."""
+    if OWNER_BUILD or not AXO_TOKEN or not axo_limits.bridge_port():
+        return False
+    with LIMITS_LOCK:
+        v = LIMITS['v']
+    if not isinstance(v, dict):
+        return False
+    left = v.get('left')
+    return v.get('mode') == 'off' or (v.get('mode') == 'limited' and not (type(left) is int and left > 0))
+
+
+def guard_detail(line, no_save=None):
+    """job.error.detail for dt_source's line "[guard] not sent: <file> (...)" (0.3.2, paid-by-content): a file of a free
+    upload was no longer the PS5's own when the PS5 asked for it, so nothing of that save went. No path or ID in it.
+    Restore original puts every such file back (restore_by_content, 0.3.2 review), so that way is free. With no save to
+    use (`no_save`; None: no_save_to_use(), Off or none left) Upload again cannot send the file, so the advice leaves it
+    out (0.3.2 final check); for an account that can pay, or whose limits are not known, the text is as before."""
+    if no_save is None:
+        no_save = no_save_to_use()
+    m = re.search(r'\[guard\] not sent: ([\w.-]{1,80})', line)
+    detail = ('%s changed after Upload was pressed, so it was not sent (a free upload sends only the PS5\'s own files). '
+              'Press Restore original first to send them for free' % (m.group(1) if m else 'A save file'))
+    return detail + ('.' if no_save else '; Upload again sends this file as it is and uses one of your saves.')
+
+
+def _send_upload(c, lib, up):
+    """Sends the transfer library to the PS5. Returns only when the PS5 took every file."""
+    run_tool(['poc.dt_metadata', '--output', str(up / 'generated-metadata.db'), '--user-id', STATE['user']['id'], '--assets', str(lib),
+              '--user-name', STATE['user']['name'], '--manifest-output', str(up / 'generated-upload-manifest.json'),
+              '--source', str(lib / 'Transfer-Metadata' / 'metadata.db'), '--entry-id', str(STATE['entryId'])])
+    total = len(list((lib / 'Saves' / STATE['user']['id'] / STATE['title']).glob('sdimg_*')))
+    env = {'DT_METADATA': str(up / 'generated-metadata.db'), 'DT_ASSETS': str(lib), 'DT_MANIFEST': str(up / 'generated-upload-manifest.json'),
+           'DT_UPLOAD_KIND': 'save', 'DT_LOG': str(up / 'dt-source.log'), 'DT_PAIRING_PREFIX': str(prefix_path()), 'DT_EXPECTED_HOST_ID': c['hostId'],
+           'DT_AUTO_POWER': '1', 'DT_PORT': '1004', 'DT_DATA_PORT': '1005', 'DT_DISCOVERY_PORT': '1006', "DT_HOST_NAME": "GTA6 Save Editor",
+           'DT_ORACLE_HOST': '127.0.0.1', 'DT_ORACLE_PORT': str(relay().port), 'DT_SYSTEM_VERSION': c['firmware']}
+    if MAC:     # Mac 走 Wi-Fi 时常收不到主机的搜索广播：让传回程序主动向主机报到
+        env['DT_CONSOLE_IP'] = c['host']
+    # 0.3.2: no DT_PS5_PRO. dt_source picks each reply from the PS5's own power request; a saved ps5Pro is ignored.
+    expect, UPLOAD_CHECK['expect'] = UPLOAD_CHECK['expect'], None     # 0.3.2: hold_save found a free upload (paid-by-content)
+    if expect is not None:          # dt_source then sends only these files, the PS5's own, each one checked as it goes
+        env['DT_EXPECT_SHA256'] = json.dumps(expect)
+    rl = RELAY['r']; fails0 = getattr(rl, 'fails', 0)    # the relay this upload uses (made by relay() above)
+    p = spawn(['poc.dt_source'], env=env)
+    stage('waiting_console')
+    files = 0; finished = False
+    # 2026-12-05: when GarlicSaves cannot give the transfer key, the PS5 stops ("data failed to transfer") but dt_source
+    # keeps listening for it. Stop our own helper (this Popen, never by name) so the job ends with a clear error.
+    key_gone = {'v': False}
+    def _key_watch():
+        while p.poll() is None:
+            if getattr(rl, 'fails', 0) > fails0:
+                key_gone['v'] = True
+                time.sleep(6)               # the PS5 sees the closed key channel first
+                try:
+                    p.kill()
+                except OSError:
+                    pass
+                return
+            time.sleep(0.5)
+    threading.Thread(target=_key_watch, daemon=True).start()
+    for line in p.stdout:
+        line = line.rstrip(); low = line.lower()
+        if 'srch' in low or not line:
+            continue
+        if '[tcp] connection from' in low:
+            stage('console_connected', hint=None)
+        elif 'gfp5 id=' in low and files == 0:
+            stage('transferring')
+        elif 'gfp5 file complete' in low:
+            files += 1
+            with LOCK:
+                JOB['progress'] = {'files': files, 'total': total, 'percent': round(min(100.0, files * 100.0 / max(1, total)), 1)}
+        elif 'response complete cmd=0xb3' in low:
+            finished = True
+        elif 'response complete cmd=0x94' in low:
+            if finished and files:
+                break
+            if files == 0:
+                # 主机看完清单就走了：通常是主机上还留着同名存档
+                with LOCK:
+                    JOB['hint'] = 'console_has_save'
+                stage('waiting_console')
+        elif '[compat] power request' in low:
+            power_reply_line(line)
+        elif '[guard] not sent' in low:     # 0.3.2: a file of a free upload changed after Upload was pressed (not sent)
+            raise Fail('upload_changed', guard_detail(line))
+        elif 'address already in use' in low or 'winerror 10048' in low or 'winerror 10013' in low:
+            raise Fail('port_in_use', line)
+        elif 'traceback' in low or 'error' in low:
+            log(line)
+    if not (finished and files) and key_gone['v']:
+        raise Fail('garlic_unreachable', 'GarlicSaves could not make the PS5 transfer key (its server answered with an error), '
+                                         'so the PS5 stopped the transfer. Nothing on the PS5 changed. Wait a minute, then press Retry.')
+    if not (finished and files):
+        raise Fail('upload_failed', 'process ended')
+
+
+# ---------------- History and health check ----------------
+HISTORY_FILE = DATA / 'history.jsonl'
+
+
+def record_history(sess, c):
+    """One line per finished upload (History page): when, which PS5 and account, and what changed. Where an upload is
+    priced by its bytes (hold_save, the user build under Astra XO; 0.3.2 review) "restored" (the page's "Originals
+    restored") means the upload was free, "paid" whether it used a save, and "notOwn" names the files that were not the
+    PS5's own with no edit made here; a free upload lists no change. Elsewhere, as before, the slots marked modified."""
+    try:
+        judged = UPLOAD_CHECK.get('judged')
+        with LOCK:
+            user = STATE.get('user') or {}
+            slots = [{'file': s['file'], 'subtitle': s.get('subtitle', ''), 'changes': s.get('changes', [])}
+                     for s in STATE.get('slots', []) if s.get('modified')]
+        rec = {'t': round(time.time()), 'console': c.get('name'), 'host': c.get('host'), 'account': user.get('name'),
+               'owner': user.get('id'), 'session': sess.name, 'slots': slots, 'restored': not slots}
+        if judged is not None:
+            paid, edited = bool(judged.get('paid')), {s['file'] for s in slots}
+            rec.update(slots=slots if paid else [], restored=not paid, paid=paid,
+                       notOwn=[str(n) for n in judged.get('changed') or [] if n not in edited][:8])
+        DATA.mkdir(parents=True, exist_ok=True)
+        with open(HISTORY_FILE, 'a', encoding='utf-8') as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + '\n')
+    except Exception as e:
+        log('history not saved: %r' % e)
+
+
+HISTORY_CLEARED, HISTORY_CLEARED_KEEP = DATA / 'history-cleared', 10
+
+
+def clear_history():
+    """POST /api/history_clear (owner's ask 2026-12-02: the History page can be cleared). The list is moved aside into
+    data/history-cleared/history-<time>.jsonl (the newest HISTORY_CLEARED_KEEP kept), not deleted. History is only shown
+    on the History page: nothing else reads it."""
+    if JOB['status'] == 'running':
+        raise Fail('busy')
+    if not HISTORY_FILE.is_file():
+        return 0
+    try:
+        n = sum(1 for line in HISTORY_FILE.read_text('utf-8').splitlines() if line.strip())
+    except OSError:
+        n = 0
+    HISTORY_CLEARED.mkdir(parents=True, exist_ok=True)
+    os.replace(HISTORY_FILE, HISTORY_CLEARED / ('history-%s.jsonl' % time.strftime('%Y%m%d-%H%M%S')))
+    for old in sorted(HISTORY_CLEARED.glob('history-*.jsonl'), reverse=True)[HISTORY_CLEARED_KEEP:]:
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    log('History cleared (%d uploads); the old list is kept in %s' % (n, HISTORY_CLEARED))
+    return n
+
+
+def read_history(limit=300):
+    try:
+        lines = HISTORY_FILE.read_text('utf-8').splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in reversed(lines):
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+        if len(out) >= limit:
+            break
+    return out
+
+
+def diagnose():
+    """Health check: each item says ok / warn / fail / info and, when not ok, how to fix it. Runs the slow checks together."""
+    from concurrent.futures import ThreadPoolExecutor
+    c = STATE.get('console'); res = {}
+
+    def put(cid, title, status, detail, fix=''):
+        res[cid] = {'id': cid, 'title': title, 'status': status, 'detail': detail, 'fix': fix}
+
+    def internet():
+        ok = G.reachable()
+        put('internet', 'Internet and GarlicSaves', 'ok' if ok else 'fail', 'garlicsaves.com answers' if ok else 'garlicsaves.com did not answer',
+            '' if ok else 'Check this PC’s internet, VPN or proxy, then run the check again.')
+
+    def console():
+        if not c:
+            put('console', 'PS5 answers on the network', 'warn', 'No PS5 selected yet', 'Click Change PS5 and pick your console.'); return
+        try:
+            found = probe_host(c['host'])
+        except Exception:
+            found = None
+        put('console', 'PS5 answers on the network', 'ok' if found else 'fail',
+            '%s answers at %s' % (c['name'], c['host']) if found else '%s did not answer at %s' % (c['name'], c['host']),
+            '' if found else 'Turn the PS5 on (home screen, not rest mode) on the same router. If its address changed, click Change PS5 and search again.')
+
+    def network():
+        if not c:
+            return
+        same = same_subnet(c['host'])
+        put('network', 'Same network as the PS5', 'ok' if same else ('warn' if same is None else 'fail'),
+            'This PC and the PS5 share a network' if same else 'This PC and the PS5 look like different networks',
+            '' if same else 'Connect both to the same router. Downloads can still work, but uploads need the same network.')
+
+    def other_apps():
+        try:
+            import psutil
+            names = [(p.info.get('name') or '').lower() for p in psutil.process_iter(['name'])]
+        except Exception:
+            names = []
+        found = sorted({label for n in names for key, label in (('ninjasaves', 'NinjaSaves'), ('garlictransfer', 'GarlicTransfer'),
+                                                                 ('cloudhexer', 'CloudHexer')) if key in n})
+        put('apps', 'No other PS5 transfer app open', 'ok' if not found else 'warn', 'None open' if not found else ', '.join(found) + ' is open',
+            '' if not found else 'Close %s before you download or upload: it uses the same PS5 transfer connection.' % ' and '.join(found))
+    with ThreadPoolExecutor(4) as pool:
+        for f in [pool.submit(fn) for fn in (internet, console, network, other_apps)]:
+            try:
+                f.result(timeout=25)
+            except Exception as e:
+                log('health check: %r' % e)
+    has_key = bool(CFG.get('workerKey'))
+    put('key', 'GarlicSaves key', 'ok' if has_key and KEY_BAD['job'] is None else 'fail',
+        'Personal key saved on this PC' if has_key and KEY_BAD['job'] is None else ('GarlicSaves rejected the key' if has_key else 'No key on this PC yet'),
+        '' if has_key and KEY_BAD['job'] is None else 'Click “Log in to GarlicSaves” and approve the code in the browser, or paste your own worker key in the GarlicSaves card.')
+    if not has_key:                                 # 0.3.2: no key yet: what it is for, and "Log in to GarlicSaves" first
+        put('key', 'GarlicSaves key', 'fail', *NO_KEY_HEALTH)
+    if c:
+        put('paired', 'Paired with this PS5', 'ok' if STATE['paired'] else 'fail', 'Pairing saved' if STATE['paired'] else 'Not paired yet',
+            '' if STATE['paired'] else 'Click Start pairing, then on the PS5 choose GarlicTransfer Pairing. Needed once, and again after a PS5 system update.')
+    try:
+        free = shutil.disk_usage(str(DATA if DATA.exists() else DATA.parent)).free / 1e9
+        put('disk', 'Free disk space', 'ok' if free >= 5 else ('warn' if free >= 1 else 'fail'), '%.0f GB free' % free,
+            '' if free >= 5 else 'Free some space: each download needs about 0.3 GB.')
+    except OSError:
+        pass
+    put('app', 'App', 'info', 'Version %s · data in %s' % (VERSION, DATA))
+    order = ['internet', 'key', 'console', 'paired', 'network', 'apps', 'disk', 'app']
+    return [res[k] for k in order if k in res]
+
+
+# ---------------- HTTP ----------------
+def same_subnet(host):
+    """电脑和主机是否在同一个 /24 网段。不在的话下载能通，但传回时主机搜不到电脑。"""
+    import socket
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as r:
+            r.connect((host, 1006)); mine = r.getsockname()[0]
+        return mine.rsplit('.', 1)[0] == host.rsplit('.', 1)[0]
+    except OSError:
+        return None
+
+
+OUTFIT_NAMES = DATA / 'outfit_names.json'      # names the user gave whole outfits (the save has only codes), by item id
+
+
+def outfit_names():
+    try:
+        d = json.loads(OUTFIT_NAMES.read_text('utf-8'))
+        return {str(k): str(v)[:40] for k, v in d.items()} if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def set_outfit_name(item, name):
+    item = str(item or '').lower()
+    if not re.fullmatch(r'[0-9a-f]{8}', item):
+        raise Fail('bad_slot')
+    names = outfit_names()
+    name = re.sub(r'\s+', ' ', str(name or '')).strip()[:40]
+    if name:
+        names[item] = name
+    else:
+        names.pop(item, None)
+    DATA.mkdir(parents=True, exist_ok=True)
+    OUTFIT_NAMES.write_text(json.dumps(names, ensure_ascii=False, indent=1), 'utf-8')
+
+
+# ---------------- 0.4.0: catalog, policy, Test mode (plan engine_changes F; notes\contract-0.4.0.md) ----------------
+# One policy for both builds: engine\tested.json (hand-edited after each PS5 test on the owner's own account; bundled with
+# the build) says which new kinds users get and which trial items they may pick. Test mode (owner build only) opens
+# everything for the owner's own PS5 user, marked by its account id. The owner's choices of 2026-12-01 are the switches
+# below and in tested.json, one line each.
+RELEASE_KINDS = ('phonecars', 'gunkits', 'presets', 'outfitwear', 'garments', 'gunrows', 'gangops')   # tested.json "release"
+SRC_KIND = {'phone': 'phonecars', 'gunkit': 'gunkits', 'preset': 'presets', 'outfitwear': 'outfitwear', 'garment': 'garments',
+            'gangops': 'gangops'}
+ITEMS_MAX = 5832            # choice 4: new things may not push a character over 5,832 Items (the most the game is known to load)
+PHONE_LIMIT = 40            # the phone list's 40 (neon_vehicles.LIMIT; Neon Tide's figure, UNPROVEN by us)
+TEST_MODE_IN_OWNER_BUILD = True     # choice 1: Test mode exists only in the owner build (tools\build_editor.ps1 -Kind owner)
+TEST_MODE_IN_USER_BUILD = True      # owner's choice 2026-12-03: users get Test mode too (for their own PS5 user, switched on by them)
+# Owner, 2026-12-03 (later): "remove anything in test mode, just write below them trial thats all, no test mode needed make
+# everything visible". So trials are always open wherever Test mode exists: no switch, no Test mode page; each untested
+# item keeps its "Trial" label. The library editor still never takes a trial (policy_now(test=False)).
+TRIALS_ALWAYS_OPEN = True
+# Choice 10: a credit label opens its source page: GTA Wiki its file page, GTABase its page (both from the catalog's own
+# data), XenoKing its front page (neon_catalog keeps that off by default; its PAGE_RULES still check the address). None:
+# a XenoKing label opens nothing (no_credit_page).
+XENOKING_PAGE = 'https://www.xenoverse2saveeditor.fun/'
+CREDIT_KINDS = {'v': 'vehicles', 'w': 'weapons'}
+PIC_ROUTE = re.compile(r'/pic/(v|w)/([a-z0-9_]{1,48})\.webp')       # GET /pic/v|w/<stem>.webp?v=<catalog version>
+CAR_ROUTE = re.compile(r'/pic/c/([a-z0-9_]{1,48})\.webp')         # Car Studio: a car's picture (engine\rims\cars, via six.mics.dev)
+MOD_ROUTE = re.compile(r'/pic/m/([a-z0-9_]{1,48})\.webp')        # Car Studio: a car with one tuning part (engine\rims\mods, via six.mics.dev)
+RIM_ROUTE = re.compile(r'/pic/r/(rim_[a-z0-9_]{1,48})\.webp')     # Car Studio: a rim's thumbnail (engine\rims, via six.mics.dev)
+RIM_PAGE = 'https://six.mics.dev/vehicles/wheels'
+PIC_ID = re.compile(r'[a-z0-9_]{1,48}')
+_TESTED = {'key': None, 'doc': {}}
+_CATALOG_CACHE = {}         # /api/catalog answers by (file sha256, kind, inv, policy, catalog version); a few at a time
+_CATALOG_LOCK = threading.Lock()
+REFRESH = {'busy': False}
+CREDIT_OPENED = {'url': None, 't': 0.0}
+
+
+
+def test_mode_available():
+    """Test mode can be switched on in this build: the owner build (choice 1), and since 2026-12-03 the users' build too."""
+    return bool((OWNER_BUILD and TEST_MODE_IN_OWNER_BUILD) or (not OWNER_BUILD and TEST_MODE_IN_USER_BUILD))
+
+def tested_path():
+    base = getattr(sys, '_MEIPASS', None)                   # frozen: tested.json travels in the build's engine folder
+    return Path(base) / 'engine' / 'tested.json' if base else Path(__file__).resolve().parent / 'tested.json'
+
+
+def tested_doc():
+    """engine\\tested.json as a dict, read again when it changes; {} when it is missing, unreadable or not an object, which
+    releases nothing and keeps every trial locked (fail closed)."""
+    p = tested_path()
+    try:
+        st = p.stat()
+        key = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return {}
+    if _TESTED['key'] != key:
+        try:
+            d = json.loads(p.read_text('utf-8'))
+        except (OSError, ValueError):
+            d = {}
+        _TESTED.update(key=key, doc=d if isinstance(d, dict) else {})
+    return _TESTED['doc']
+
+
+def _tested_names(key):
+    v = tested_doc().get(key)
+    return {str(k).lower() for k in v if isinstance(k, (str, int))} if isinstance(v, (dict, list)) else set()
+
+
+def test_accounts():
+    """The PS5 users (account ids) of this console the owner switched Test mode on for: consoles\\<hostId>\\settings.json."""
+    c = STATE.get('console') or {}
+    if not c.get('hostId'):
+        return []
+    v = console_settings(c['hostId']).get('testAccounts')
+    return [str(x).lower() for x in v if isinstance(x, str)] if isinstance(v, list) else []
+
+
+def test_mode_on():
+    """Choice 1: Test mode only in the owner build, and only while the PS5 user of this session is one the owner switched
+    it on for. Anyone else he edits for never gets it, even when it was left on."""
+    if not test_mode_available():
+        return False
+    if TRIALS_ALWAYS_OPEN:
+        return True
+    uid = str((STATE.get('user') or {}).get('id') or '').lower()
+    return bool(uid) and uid in test_accounts()
+
+
+def set_test_mode(on):
+    """POST /api/test_mode: Test mode on or off for the PS5 user of this session (owner build)."""
+    uid = str((STATE.get('user') or {}).get('id') or '').lower()
+    if not uid or not (STATE.get('console') or {}).get('hostId'):
+        raise Fail('no_test_account')
+    if JOB['status'] == 'running':
+        raise Fail('busy')
+    with LOCK:
+        ids = [x for x in test_accounts() if x != uid] + ([uid] if on else [])
+        save_console_settings(STATE['console']['hostId'], testAccounts=sorted(set(ids)))
+    log('Test mode %s for this PS5 user' % ('on: untested items can be picked' if on else 'off'))
+    refresh_slot_rows()
+
+
+def policy_now(test=None):
+    """The 0.4.0 policy (state.policy; notes\\contract-0.4.0.md). Test mode: every kind released, trials open, the phone
+    list counts cars only (no row cap: neon_vehicles rule 'cars'), Items only warn, both saved-outfit slot kinds, Tier 1
+    weapon copies as Neon Tide writes them (gunrows). Otherwise, in both builds and for every other PS5 user: exactly
+    tested.json, which starts with everything off. `test=False` forces the policy without Test mode (the library editor:
+    its saves can later be swapped to any PS5 user, so they never hold a trial)."""
+    t = tested_doc()
+    test = test_mode_on() if test is None else bool(test)
+    rel = t.get('release') if isinstance(t.get('release'), dict) else {}
+    release = {k: test or rel.get(k) is True for k in RELEASE_KINDS}
+    if not test and release['phonecars'] and not _tested_names('vehicles'):
+        release['phonecars'] = False        # the base PS5 test is not recorded yet (as neon_vehicles.build_policy)
+    rule = 'cars' if test or t.get('phone_rule') == 'cars' else 'rows'
+    items = t.get('items') if isinstance(t.get('items'), dict) else {}
+    irule = 'warn' if test else items.get('rule') if items.get('rule') in ('new', 'warn') else 'new'
+    imax = items.get('max') if type(items.get('max')) is int and items.get('max') > 0 else ITEMS_MAX
+    kinds = t.get('preset_kinds') if isinstance(t.get('preset_kinds'), list) else []
+    return {'owner': OWNER_BUILD,
+            # 'available': the Test mode page and switch; gone while trials are always open (no switch to show)
+            'testMode': {'available': test_mode_available() and not TRIALS_ALWAYS_OPEN, 'on': test,
+                         'account': bool((STATE.get('user') or {}).get('id'))},
+            'release': release,
+            'trials': test or t.get('trials_for_users') is True,
+            'phone': {'rule': rule, 'maxCars': PHONE_LIMIT, 'maxRows': None if rule == 'cars' else PHONE_LIMIT},
+            'items': {'rule': irule, 'max': None if irule == 'warn' else imax},
+            'presetKinds': ['set', 'activity'] if test else [k for k in ('set', 'activity') if k in kinds],
+            'bodySets': t.get('body_sets') is True}      # choice 8: the 6 body sets stay out, Test mode too
+
+
+def money_policy(pol=None):
+    """policy_now() as money.scan and money.patch take it: neon_vehicles' phone keys, neon_weapons' items_max_new and
+    allow_trial, neon_outfits' preset_kinds (None: both kinds) and body_sets, and money's release of each new kind."""
+    pol = pol or policy_now()
+    rel, imax = pol['release'], pol['items']['max']
+    return {'phone': rel['phonecars'], 'phone_rule': pol['phone']['rule'], 'phone_trials': pol['trials'], 'items_max': imax,
+            'items_max_new': imax, 'allow_trial': pol['trials'],
+            'gunkits': rel['gunkits'], 'presets': rel['presets'], 'outfitwear': rel['outfitwear'], 'garments': rel['garments'],
+            'gunrows': rel['gunrows'], 'gangops': rel['gangops'],
+            # 2026-12-03 Replace (a car out, the picked one in): a trial, so only where trials are open (the owner build)
+            'replace': bool(pol['trials'] and rel['phonecars']),
+            'preset_kinds': None if pol['testMode']['on'] else list(pol['presetKinds']), 'body_sets': pol['bodySets']}
+
+
+def policy_sig(mp):
+    return json.dumps(mp, sort_keys=True)
+
+
+def scan_save(data, mp):
+    """money.scan under the 0.4.0 policy `mp` (money_policy). The policy changes only the phone list's row, so while the
+    phone list is off this is 0.3.3's call itself, with the same result (tools and tests that stand in for money work)."""
+    return money.scan(data, mp) if mp.get('phone') or mp.get('gangops') else money.scan(data)
+
+
+def patch_save(data, changes, mp):
+    """money.patch under the 0.4.0 policy `mp` when the edit holds a 0.4.0 kind or the policy's gunrows is on (Tier 1 rows
+    and ammo as Neon Tide writes them); otherwise 0.3.3's call itself: no other part of the policy changes an old kind."""
+    if mp.get('gunrows') or any(isinstance(c, dict) and (SRC_KIND.get(c.get('src')) or c.get('swap')) for c in changes):
+        return money.patch(data, changes, mp)
+    return money.patch(data, changes)
+
+
+def refresh_slot_rows():
+    """Read the slots' rows again when they were read under another policy (Test mode switched, another PS5 user,
+    tested.json changed): the 0.4.0 rows (phone list room, rule, Items) depend on it. The edit itself always runs under
+    the policy of that moment (job_patch), so this is only what the page shows."""
+    mp = money_policy()
+    sig = policy_sig(mp)
+    with LOCK:
+        todo = [s for s in STATE['slots'] if _stale(s, sig)]
+    for s in todo:
+        try:
+            f = Path(s.get('base') or Path(s['dir']) / s['inner'])
+            items = scan_save(f.read_bytes(), mp)['items']
+        except (money.SaveError, OSError, ValueError, KeyError, IndexError, TypeError):
+            continue
+        with LOCK:
+            if any(x is s for x in STATE['slots']) and Path(s.get('base') or Path(s['dir']) / s['inner']) == f:
+                s.update(items=items, policySig=sig)
+
+
+def _stale(slot, sig):
+    """A slot read_slot or _use_base read (they note the policy) under another policy than `sig`."""
+    return not slot.get('locked') and 'policySig' in slot and slot['policySig'] != sig
+
+
+def _kick_refresh(sig):
+    """public_state: rows read under another policy are read again in the background (once at a time)."""
+    with LOCK:
+        if REFRESH['busy'] or not any(_stale(s, sig) for s in STATE['slots']):
+            return
+        REFRESH['busy'] = True
+
+    def run():
+        try:
+            refresh_slot_rows()
+        except Exception:                       # never takes the editor down: the rows stay as they were
+            pass
+        finally:
+            REFRESH['busy'] = False
+    threading.Thread(target=run, daemon=True).start()
+
+
+def catalog_summary():
+    """state.catalog: {ok, version, vehicles, weapons, garments, presets} or {ok: false} (no new tab, nothing new written)."""
+    if neon_catalog is None:
+        return {'ok': False}
+    try:
+        return neon_catalog.summary()
+    except Exception as e:                      # a broken catalog must not break /api/state
+        log('catalog: %r' % e)
+        return {'ok': False}
+
+
+def _trial_picks(changes):
+    """The trial picks of `changes` (choice 2: locked for users), minus what tested.json lists: phone-list cars
+    (neon_vehicles.trial: aircraft, police, shared, untried), saved outfits and the 22 garments.json clothes never seen in a
+    save (neon_outfits.trial_picks). Gun kits, parts and finishes are gated by their writer (neon_weapons, allow_trial)."""
+    out = []
+    for ch in changes:
+        if ch.get('src') == 'phone' and neon_vehicles is not None:
+            for x in ch.get('pick') or []:
+                m = neon_vehicles.pick_entry(x)
+                if m is not None and neon_vehicles.trial(m):
+                    out.append('vehicle %s (%s)' % (x, neon_vehicles.trial(m)))
+            for x in ch.get('tune') or []:       # a car already owned, changed by the Car Studio: a trial until tested
+                out.append('tune %s' % str(x).split('|')[0][:8])
+        for x in ch.get('swap') or []:           # Replace (phone list or Garage copies): a trial until tested
+            out.append('replace %s' % str(x)[-6:])
+        if ch.get('src') == 'garagemove':        # 2026-12-04 Garage planner: cars moved between garages, a trial until tested
+            out.append('garage planner: %d car(s) moved' % len(ch.get('moves') or []))
+    if neon_outfits is not None:
+        presets, garments = _tested_names('presets'), _tested_names('garments')
+        for src, n, i, why in neon_outfits.trial_picks([c for c in changes if c.get('src') in ('preset', 'garment')]):
+            if src == 'preset' and str(i) not in presets:
+                out.append('saved outfit %d' % i)
+            elif src == 'garment':
+                cat = neon_outfits.garment_catalog(n)
+                if '%08x' % cat[i]['item'] not in garments:
+                    out.append('garment %d' % i)
+    return out
+
+
+def check_changes(slot, changes, pol):
+    """0.4.0 gates of job_patch, before money.patch: a kind the policy has not released (not_released), a trial pick while
+    trials are locked (trial_not_allowed), a Clothing ('wardrobe') pick that is not one of today's pieces
+    (save_not_in_catalog: the garments.json clothes go as the 'garment' pick; money.patch would drop it silently)."""
+    if not isinstance(changes, list) or not all(isinstance(c, dict) for c in changes):
+        raise Fail('save_stale_item')
+    for ch in changes:
+        kind = SRC_KIND.get(ch.get('src'))
+        if kind and not pol['release'][kind]:
+            raise Fail('not_released', kind)
+        if ch.get('src') == 'wardrobe' and ch.get('pick'):
+            size = len(money.unlocks().get('wardrobe', {}).get(str(ch.get('inv'))) or [])
+            pick = ch['pick']
+            if not isinstance(pick, list) or any(type(i) is not int or not 0 <= i < size for i in pick):
+                raise Fail('save_not_in_catalog')
+    if not pol['trials']:
+        found = _trial_picks(changes)
+        if found:
+            raise Fail('trial_not_allowed', ', '.join(found[:8]) + (' ...' if len(found) > 8 else ''))
+    elif pol['testMode']['on'] and any(SRC_KIND.get(c.get('src')) for c in changes):
+        log(('Trials open' if TRIALS_ALWAYS_OPEN else 'TEST MODE (owner build, this PS5 user only)') + ': untested items may be written: %s'
+            % (', '.join(_trial_picks(changes)[:8]) or 'new kinds, no trial pick'))
+
+
+def _check_size(slot, data):
+    """A note when the edited file is bigger than any save the game wrote here; refused (file_too_big) when it would not
+    fit the PS5 save image (SAVEDATA_BLOCKS x 131,072 bytes, less 1 MiB; red-team check of the plan)."""
+    if len(data) > FILE_WARN:
+        log('note: the edited save is %d bytes, more than the largest save the game wrote on this PC (%d)' % (len(data), FILE_WARN))
+    try:
+        raw = sfo_fields(Path(slot['dir']) / 'sce_sys' / 'param.sfo').get('SAVEDATA_BLOCKS')
+        blocks = int.from_bytes(raw, 'little') if isinstance(raw, bytes) else 0
+    except Exception:
+        blocks = 0
+    room = blocks * 131072 - (1 << 20)
+    if room >= 4 << 20 and len(data) > room:
+        raise Fail('file_too_big', 'the edited save is %d bytes; this save slot holds at most %d' % (len(data), room))
+
+
+def _items_of(b):
+    ents, secs, *_ = money._load(b)
+    return [len(money._data(inv.get(money.K_ITEMS))) for inv in money._invs(secs[money._sec(ents, money.SEC_INV)])[:2]]
+
+
+def _log_items(raw, data, changes, pol):
+    """Show details: Items per character before and after this edit, when it holds a 0.4.0 kind (plan: log 'items')."""
+    if not any(SRC_KIND.get(c.get('src')) for c in changes):
+        return
+    try:
+        before, after = _items_of(raw), _items_of(data)
+    except (money.SaveError, KeyError, IndexError, TypeError, ValueError):
+        return
+    log('Items: %s' % ', '.join('%s %d -> %d' % (('Lucia', 'Jason')[n], a, c) for n, (a, c) in enumerate(zip(before, after))))
+    if any(c > ITEMS_MAX for c in after) and pol['items']['max'] is None:
+        log('note: above %d Items, the most a save is known to load (Test mode: not refused)' % ITEMS_MAX)
+
+
+def _slot_bytes(slot):
+    f = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])
+    try:
+        return f.read_bytes()
+    except OSError:
+        raise Fail('save_layout_changed')
+
+
+def _weapon_variants():
+    """Words that tell same-name weapons of one kind apart (Claw Hammer x3, Shovel x2): the end of the id after the part
+    they share (as the page prototype, engine\\page040_mock.variants). Others: None."""
+    out, by = {}, {}
+    for w in neon_weapons.catalog()['weapons'].values():
+        by.setdefault((w['name'], w['kind']), []).append(w['short'])
+    for ids in by.values():
+        if len(ids) < 2:
+            continue
+        common = ids[0]
+        for i in ids[1:]:
+            while not i.startswith(common):
+                common = common[:-1]
+        cut = common.rfind('_') + 1
+        for i in ids:
+            tail = i[cut:].replace('_', ' ').strip() or i
+            out[i] = 'standard' if tail == 'default' else tail
+    return out
+
+
+def _pic(kind, stem, credit, allowed):
+    """(stem, credit) when the picture route serves that picture with that label, else (None, None): no credit, no picture."""
+    name = '%s/%s.webp' % (kind, stem) if isinstance(stem, str) else None
+    return (stem, allowed[name]) if name in allowed and allowed[name] == credit else (None, None)
+
+
+def _vehicles_answer(slot, b, pol):
+    if neon_vehicles is None:
+        raise Fail('catalog_missing')
+    c = neon_vehicles.catalog(b, pol['phone']['rule'], pol['items']['max'], pol['trials'])
+    allowed = neon_catalog.allowed() if neon_catalog else {}
+    rel = pol['release']['phonecars']
+    hidden = {k for k, g in enumerate(money.unlocks().get('cars') or []) if g.get('model') in money.GARAGE_HIDDEN}
+    items = []
+    for m in c['items'] if rel and c.get('ok') else []:
+        pic, credit = _pic('vehicles', m['pic'], m['credit'], allowed)
+        items.append({'id': m['id'], 'name': m['name'], 'maker': m['maker'], 'cls': m['cls'], 'clsData': m['class'],
+                      'group': m['group'], 'pic': pic, 'credit': credit, 'trial': m['trial'], 'flags': m['flags'],
+                      'locked': bool(m['trial']) and not pol['trials'], 'owned': m['owned'],
+                      'garage': None if m['garage'] in hidden else m['garage'], 'studio': m.get('studio'), 'unique': m.get('unique'),
+                      'own': m.get('own') or []})     # the owned copies the Car Studio can change (neon_vehicles.own_copies)     # no link to a hidden Garage copy
+    garage = []
+    cv = neon_catalog.catalog('vehicles') if neon_catalog else {}
+    if cv.get('ok'):
+        gc = cv['vehicles']['garage']
+        ix = {k: gc['cols'].index(k) for k in gc['cols']}
+        for r in gc['items']:
+            if r[ix['model']] in money.GARAGE_HIDDEN:
+                continue                        # choice 9: the 8 aircraft and the Blade 500 boat are not offered
+            stem = r[ix['pic']][:-5] if isinstance(r[ix['pic']], str) and r[ix['pic']].endswith('.webp') else None
+            pic, credit = _pic('vehicles', stem, cv['credits'][r[ix['credit']]], allowed)
+            garage.append({'i': r[ix['i']], 'model': r[ix['model']], 'id': r[ix['id']], 'name': r[ix['name']],
+                           'pic': pic, 'credit': credit})
+    # Your cars (every car on the player's list) and Replace: what the save has, for the page's own view; replace only
+    # where the policy has it on
+    mine = (c.get('mine') or []) if rel and c.get('ok') else []
+    return {'kind': 'vehicles', 'ok': bool(c.get('ok')), 'version': _catalog_version(),
+            'phone': dict(c.get('phone') or {}, released=rel), 'classes': c.get('classes') or [], 'items': items,
+            'garage': garage, 'mine': mine, 'garages': (c.get('garages') or []) if rel and c.get('ok') else [], 'replace': bool(money_policy(pol).get('replace'))}
+
+
+def _weapons_answer(slot, b, nth, pol):
+    if neon_weapons is None:
+        raise Fail('catalog_missing')
+    off = neon_weapons.offer(b, nth)
+    kits = pol['release']['gunkits'] and bool(off['ok'])
+    allowed = neon_catalog.allowed() if neon_catalog else {}
+    ids = neon_weapons.catalog()['ids']
+    rows = {w['item']: k for k, w in enumerate(money._weapon_catalog(nth))}
+    have_row = {x['idx'] for x in slot['items'] if x.get('kind') == 'gun' and x['inv'] == nth}
+    var = _weapon_variants()
+    items = []
+    for w in off['weapons']:
+        k = rows.get(ids.get(w['id']))
+        pic, credit = _pic('weapons', w['pic'], w['credit'], allowed)
+        items.append({'id': w['id'], 'name': w['name'], 'variant': var.get(w['id']), 'kind': w['cls'], 'kindData': w['kind'],
+                      'pic': pic, 'credit': credit, 'owned': w['owned'],
+                      'gun': 'gun:%d:%d' % (nth, k) if k is not None and k in have_row else None,
+                      'kit': w['kit'], 'kitTrial': w['kitTrial'], 'kitOk': w['kitOk'], 'addable': bool(kits and w['addable']),
+                      'locked': bool(w['kitTrial']) and not w['owned'] and not pol['trials'],
+                      'parts': w['parts'] if kits else [], 'finishes': w['finishes'] if kits else []})
+    return {'kind': 'weapons', 'ok': bool(off['ok']), 'version': _catalog_version(), 'inv': nth, 'kits': kits,
+            'why': off['why'], 'items': items}
+
+
+def _outfits_answer(slot, b, nth, pol):
+    if not pol['release']['presets']:
+        raise Fail('not_released')
+    if neon_outfits is None or not neon_outfits.catalog()['ok']:
+        raise Fail('catalog_missing')
+    o = neon_outfits.outfit_list(b, nth, body_sets=pol['bodySets'], kinds=None if pol['testMode']['on'] else pol['presetKinds'])
+    done = _tested_names('presets')
+    items = []
+    for x in o['items']:
+        trial = None if str(x['i']) in done else x['trial']
+        items.append(dict(x, trial=trial, locked=bool(trial) and not pol['trials']))
+    return {'kind': 'outfits', 'ok': bool(o['ok']), 'version': _catalog_version(), 'inv': nth, 'room': o['room'],
+            'free': o.get('free') or [], 'active': o.get('active'), 'preferred': o.get('preferred'), 'main': o.get('main'),
+            'outfitwear': o.get('outfitwear', 0), 'items': items}
+
+
+def _catalog_version():
+    try:
+        return neon_catalog.version() if neon_catalog and neon_catalog.ok() else None
+    except Exception:
+        return None
+
+
+def catalog_answer(body):
+    """POST /api/catalog {slot, kind, inv}: the page's 0.4.0 lists for one save (notes\\contract-0.4.0.md 4)."""
+    body = body if isinstance(body, dict) else {}
+    kind = body.get('kind')
+    if kind not in ('vehicles', 'weapons', 'outfits'):
+        raise Fail('bad_kind')
+    slot = _find_slot(body.get('slot'))
+    if not slot:
+        raise Fail('bad_slot')
+    nth = 1 if int(body.get('inv') or 0) == 1 else 0           # as /api/wardrobe_list
+    pol = policy_now(test=False) if slot['file'] == LIBEDIT_FILE else policy_now()
+    b = _slot_bytes(slot)
+    key = (hashlib.sha256(b).hexdigest(), kind, nth if kind != 'vehicles' else 0, policy_sig(money_policy(pol)),
+           _catalog_version(), tuple(sorted(x['idx'] for x in slot['items'] if x.get('kind') == 'gun' and x['inv'] == nth)))
+    with _CATALOG_LOCK:
+        hit = _CATALOG_CACHE.get(key)
+    if hit is not None:
+        return json.loads(hit)
+    try:
+        out = (_vehicles_answer(slot, b, pol) if kind == 'vehicles' else _weapons_answer(slot, b, nth, pol) if kind == 'weapons'
+               else _outfits_answer(slot, b, nth, pol))
+    except money.SaveError as e:
+        raise Fail(APP_CODES.get(str(e), 'save_' + str(e)))
+    raw = json.dumps(out, ensure_ascii=False)
+    with _CATALOG_LOCK:
+        while len(_CATALOG_CACHE) >= 12:
+            _CATALOG_CACHE.pop(next(iter(_CATALOG_CACHE)))
+        _CATALOG_CACHE[key] = raw
+    return out
+
+
+def wardrobe_items(slot, nth):
+    """POST /api/wardrobe_list: every Clothing piece of character nth with its garments.json name, group, style, colour,
+    cut, code, item and trial (neon_outfits.wardrobe_list; without the catalog exactly money.wardrobe_list). The
+    garments.json clothes today's list lacks (from the 'garments' row's first index on) only while 'garments' is released."""
+    b = _slot_bytes(slot)
+    if neon_outfits is None:
+        return money.wardrobe_list(b, nth)
+    items = neon_outfits.wardrobe_list(b, nth)
+    if not policy_now()['release']['garments']:
+        first = len(money.unlocks().get('wardrobe', {}).get(str(nth)) or [])
+        items = [x for x in items if x['i'] < first]
+    done = _tested_names('garments')
+    for x in items:
+        if x.get('trial') and str(x.get('item')) in done:
+            x['trial'] = False
+    return items
+
+
+def credit_url(kind, ident):
+    """The source page of a picture the route serves, from the catalog's own data only (the page never sends a URL): GTA
+    Wiki's file page, GTABase's page, XenoKing's front page (XENOKING_PAGE), each checked against its rule; else None."""
+    if kind == 'c':                            # Car Studio car pictures: the car's page on the source
+        return 'https://six.mics.dev/vehicles?item=' + ident if neon_vehicles and isinstance(ident, str) and ident in neon_vehicles.cars_data()['cars'] else None
+    if kind == 'm':                            # Car Studio tuning parts: the car's page on the source
+        if not (neon_vehicles and isinstance(ident, str) and ident in neon_vehicles.modpics_data()['pics']):
+            return None
+        car = next((c for c in sorted(neon_vehicles.cars_data()['cars'], key=len, reverse=True) if ident.startswith(c + '_')), None)
+        return 'https://six.mics.dev/vehicles' + ('?item=' + car if car else '')
+    if kind == 'r':                            # Car Studio rims: the source's wheels page
+        return RIM_PAGE if neon_vehicles and isinstance(ident, str) and ident in neon_vehicles.rims_data()['by_m'] else None
+    if neon_catalog is None or kind not in CREDIT_KINDS or not isinstance(ident, str) or not PIC_ID.fullmatch(ident):
+        return None
+    name = '%s/%s.webp' % (CREDIT_KINDS[kind], ident)
+    try:
+        page = neon_catalog.credit_page(name)
+        label = neon_catalog.allowed().get(name)
+    except Exception:
+        return None
+    if page is None and label == neon_catalog.XENOKING and XENOKING_PAGE:
+        page = XENOKING_PAGE
+    rule = neon_catalog.PAGE_RULES.get(label)
+    return page if isinstance(page, str) and rule is not None and rule.fullmatch(page) else None
+
+
+def open_folder(d):
+    """Show folder `d` in Explorer IN FRONT (owner, 2026-12-02: "Open folder doesn't work"). The editor runs in the
+    background under Astra XO, and Windows lets a background program open a window but not bring it forward, so the
+    folder opened behind Astra XO and looked like nothing happened. Explorer opens it, then the window with that folder's
+    name is brought forward (a short Alt press first: Windows then allows SetForegroundWindow)."""
+    if MAC:
+        subprocess.Popen(['open', str(d)])
+        return
+    if os.name != 'nt':
+        subprocess.Popen(['xdg-open', str(d)])
+        return
+    subprocess.Popen([str(Path(os.environ.get('SystemRoot') or r'C:\Windows') / 'explorer.exe'), str(Path(d))], close_fds=True)
+
+    def front():
+        try:
+            import ctypes
+            from ctypes import wintypes
+            u = ctypes.windll.user32
+            want = Path(d).name.lower()
+            found = []
+            proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+            def each(h, _l):
+                cls, title = ctypes.create_unicode_buffer(64), ctypes.create_unicode_buffer(512)
+                u.GetClassNameW(h, cls, 64)
+                if cls.value == 'CabinetWClass' and u.IsWindowVisible(h):
+                    u.GetWindowTextW(h, title, 512)
+                    if title.value.lower() == want or title.value.lower().endswith(os.sep + want):
+                        found.append(h)
+                return True
+            cb = proto(each)
+            for _ in range(30):                       # up to 3 s for Explorer to show it
+                time.sleep(0.1)
+                found.clear()
+                u.EnumWindows(cb, 0)
+                if found:
+                    h = found[0]
+                    u.keybd_event(0x12, 0, 0, 0); u.keybd_event(0x12, 0, 2, 0)     # Alt down, up
+                    u.ShowWindow(h, 9)                    # SW_RESTORE
+                    u.SetForegroundWindow(h)
+                    return
+        except Exception as e:                          # never let this break the page: the folder is open anyway
+            log('open folder: could not bring it to the front (%s)' % type(e).__name__)
+    threading.Thread(target=front, daemon=True).start()
+
+
+def _open_unelevated(url):
+    """Open `url` in the user's own browser, never with this process's rights: explorer.exe hands it to the signed-in
+    user's shell, so the browser does not start elevated even when the editor does (UNPROVEN on this PC: the owner checks it
+    once in Task Manager, column Elevated). If explorer.exe cannot start: webbrowser, as the GarlicSaves pages open."""
+    if os.name == 'nt':
+        try:
+            subprocess.Popen([str(Path(os.environ.get('SystemRoot') or r'C:\Windows') / 'explorer.exe'), url], close_fds=True)
+            return
+        except OSError as e:
+            log('credit page: explorer.exe did not start (%s); opening it the usual way' % type(e).__name__)
+    import webbrowser
+    webbrowser.open(url)
+
+
+def open_credit(kind, ident):
+    """POST /api/open_credit {kind: 'v' | 'w', id}: open where a picture comes from. Never fetches the page itself."""
+    url = credit_url(kind, ident)
+    if not url:
+        raise Fail('no_credit_page')
+    now = time.time()
+    if CREDIT_OPENED['url'] == url and now - CREDIT_OPENED['t'] < 2:
+        return                                  # the same label twice in a row: one browser tab
+    CREDIT_OPENED.update(url=url, t=now)
+    _open_unelevated(url)
+
+
+_TITLES = {}
+
+
+def _slot_title(d):
+    """The TITLE_ID of a save folder's sce_sys\\param.sfo (cached by folder), or None."""
+    if not d:
+        return None
+    if d not in _TITLES:
+        try:
+            t = sfo_fields(Path(d) / 'sce_sys' / 'param.sfo').get('TITLE_ID')
+            _TITLES[d] = t if isinstance(t, str) else None
+        except Exception:
+            _TITLES[d] = None
+    return _TITLES[d]
+
+
+def public_state():
+    cat = catalog_summary()                     # outside LOCK: the first call reads the catalog (main() warms it up)
+    with LOCK:
+        pol = policy_now()
+        sig = policy_sig(money_policy(pol))
+        hide = {k for k, on in pol['release'].items() if not on}      # 0.4.0: no row (so no tab) for a kind not released
+        kinds = set(pol['presetKinds'])
+        s = json.loads(json.dumps({k: v for k, v in STATE.items()}))
+        for sl in s['slots']:
+            sl['title'] = _slot_title(sl.get('dir')); sl['region'] = REGIONS.get(sl['title']) if sl['title'] else None
+            sl.pop('dir', None); sl.pop('account', None); sl.pop('base', None); sl.pop('policySig', None)
+            sl['items'] = [it for it in sl['items'] if it.get('kind') not in hide]
+            for it in sl['items']:
+                it.pop('type', None)
+                if it.get('kind') == 'presets' and isinstance(it.get('freeByKind'), dict):     # the policy's slot kinds
+                    it['free'] = sum(v for k, v in it['freeByKind'].items() if k in kinds and isinstance(v, int))
+                    it['max'] = it['value'] + it['free']
+        s['policy'] = pol
+        if s.get('libedit'):             # the library slot: shown with the policy without Test mode, as it is edited
+            lp = policy_now(test=False)
+            lhide = {k for k, on in lp['release'].items() if not on}
+            lk = set(lp['presetKinds'])
+            sl = s['libedit']
+            sl.pop('account', None); sl.pop('base', None); sl.pop('policySig', None)
+            sl['dir'] = None
+            sl['items'] = [it for it in sl['items'] if it.get('kind') not in lhide]
+            for it in sl['items']:
+                it.pop('type', None)
+                if it.get('kind') == 'presets' and isinstance(it.get('freeByKind'), dict):
+                    it['free'] = sum(v for k, v in it['freeByKind'].items() if k in lk and isinstance(v, int))
+                    it['max'] = it['value'] + it['free']
+            sl['policy'] = lp
+        elif 'libedit' in s:
+            s['libedit'] = None
+        s['libeditAvailable'] = bool(OWNER_BUILD)
+        s['phone'] = {'available': bool(OWNER_BUILD), 'on': PHONE['srv'] is not None, 'seen': PHONE['seen']}
+        s['news'] = {n: n in news_seen() for n in NEWS_IDS}      # True: that notice was seen (Try it or closed)
+        s['whatsNew'] = whats_new()                                # the update popup, until closed
+        s['libeditHidden'] = libedit_hidden() if OWNER_BUILD else []
+        s['catalog'] = cat
+        _kick_refresh(sig)
+        s.pop('session', None)
+        s['hasSession'] = bool(STATE['session'])
+        if s['console']:
+            s['console']['sameSubnet'] = same_subnet(s['console']['host'])
+        s['job'] = json.loads(json.dumps(JOB)); s['job']['log'] = s['job']['log'][-40:]
+        s['titles'] = GTA_TITLES
+        s['garlic'] = {'hasKey': bool(CFG.get('workerKey')), 'login': dict(LOGIN)}
+        s['outfitNames'] = outfit_names()
+        s['version'] = VERSION
+        s['host'] = 'astraxo' if AXO_TOKEN else 'standalone'
+        s['limits'] = limits_state()
+        return s
+
+
+class H(BaseHTTPRequestHandler):
+    server_version = "GTA6SaveEditor"
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, obj=None, raw=None, ctype='application/json; charset=utf-8'):
+        body = raw if raw is not None else json.dumps(obj, ensure_ascii=False).encode('utf-8')
+        self.send_response(code); self.send_header('Content-Type', ctype); self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)
+
+    def _authorized(self):
+        if not AXO_TOKEN:
+            return not ASTRAXO_ONLY
+        return hmac.compare_digest((self.headers.get('X-Astra-Token') or '').encode('utf-8'), AXO_TOKEN.encode('utf-8'))
+
+    def _send_picture(self, folder, stem):
+        """GET /pic/v|w/<stem>.webp: the bytes neon_catalog read and checked once (its name rule, path inside
+        engine\\neon\\pictures, RIFF/WEBP, pinned sha256, a page row with its credit); 304 for the same ETag; else 404."""
+        try:
+            p = neon_catalog.picture('%s/%s.webp' % (folder, stem)) if neon_catalog else None
+        except Exception:
+            p = None
+        if not p:
+            return self._send(404, {'error': 'not_found'})
+        if (self.headers.get('If-None-Match') or '').strip() == p.etag:
+            self.send_response(304); self.send_header('ETag', p.etag)
+            self.send_header('Cache-Control', neon_catalog.CACHE_CONTROL); self.end_headers()
+            return
+        self.send_response(200)
+        for k, v in neon_catalog.headers(p):
+            self.send_header(k, v)
+        self.end_headers(); self.wfile.write(p.data)
+
+    def _send_rim(self, stem, car=False, mod=False):
+        if mod:                                  # a tuning part picture: only one modpics.json names, its bytes as checked
+            h = neon_vehicles.modpics_data()['pics'].get(stem) if neon_vehicles else None
+            r = {'sha256': h} if h else None
+            f = Path(neon_vehicles._base()) / 'rims' / 'mods' / (stem + '.webp') if r else None
+        elif car:                                  # a car picture (or its body-paint layer): only one cars.json names, its bytes as checked
+            cd = neon_vehicles.cars_data() if neon_vehicles else {'cars': {}, 'body': {}}
+            h = cd['body'].get(stem[:-5]) if stem.endswith('_body') else cd['cars'].get(stem)
+            r = {'sha256': h} if h else None
+            f = Path(neon_vehicles._base()) / 'rims' / 'cars' / (stem + '.webp') if r else None
+        else:
+            r = neon_vehicles.rims_data()['by_m'].get(stem) if neon_vehicles else None
+            f = Path(neon_vehicles._base()) / 'rims' / 'thumbs' / (stem + '.webp') if r else None     # the engine folder, also packaged
+        try:
+            data = f.read_bytes() if f else b''
+        except OSError:
+            data = b''
+        if not data or hashlib.sha256(data).hexdigest() != r.get('sha256'):
+            return self._send(404, {'error': 'not_found'})
+        self.send_response(200)
+        for k, v in (('Content-Type', 'image/webp'), ('Content-Length', str(len(data))), ('Cache-Control', 'max-age=31536000, immutable'),
+                     ('X-Content-Type-Options', 'nosniff')):
+            self.send_header(k, v)
+        self.end_headers(); self.wfile.write(data)
+
+    def _local_only(self):
+        host = (self.headers.get('Host') or '').split(':')[0]
+        if host not in ('127.0.0.1', 'localhost'):
+            return False
+        o = self.headers.get('Origin')
+        return not o or re.fullmatch(r'https?://(127\.0\.0\.1|localhost)(:\d+)?', o) is not None
+
+    def do_GET(self):
+        if not self._local_only():
+            return self._send(403, {'error': 'forbidden'})
+        path = self.path.split('?')[0]
+        if path == '/api/ping':                  # no key needed: says what runs here (Astra XO, update_app.ps1)
+            return self._send(200, ping_info())
+        if not self._authorized():
+            if path.startswith('/api/'):
+                return self._send(401, {'error': 'astraxo_required'})
+            return self._send(403, raw=LOCKED_PAGE, ctype='text/html; charset=utf-8')
+        if path == '/api/state':
+            LAST_SEEN['t'] = time.time()
+            return self._send(200, public_state())
+        mod = MOD_ROUTE.fullmatch(path)
+        if mod:                                  # Car Studio: a tuning part picture modpics.json names, its bytes as checked
+            return self._send_rim(mod.group(1), mod=True)
+        car = CAR_ROUTE.fullmatch(path)
+        if car:                                  # Car Studio: a car picture cars.json names, its bytes as checked (sha256)
+            return self._send_rim(car.group(1), car=True)
+        rim = RIM_ROUTE.fullmatch(path)
+        if rim:                                  # Car Studio: only a rim rims.json names, its bytes as checked (sha256)
+            return self._send_rim(rim.group(1))
+        pic = PIC_ROUTE.fullmatch(path)
+        if pic:                                  # 0.4.0: a catalog picture (only those a page row shows with its credit)
+            return self._send_picture(CREDIT_KINDS[pic.group(1)], pic.group(2))
+        rel = 'index.html' if path == '/' else path.lstrip('/')
+        f = (UI / rel).resolve()
+        if UI.resolve() not in f.parents or not f.is_file():
+            return self._send(404, {'error': 'not_found'})
+        self._send(200, raw=f.read_bytes(), ctype=(mimetypes.guess_type(str(f))[0] or 'application/octet-stream') + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''))
+
+    def do_POST(self):
+        if not self._local_only():
+            return self._send(403, {'error': 'forbidden'})
+        if not self._authorized():
+            return self._send(401, {'error': 'astraxo_required'})
+        try:
+            n = int(self.headers.get('Content-Length') or 0)
+            body = json.loads(self.rfile.read(n) or b'{}') if n else {}
+            path = self.path.split('?')[0]
+            if path == '/api/test_mode' and (not test_mode_available() or TRIALS_ALWAYS_OPEN):
+                return self._send(404, {'error': 'not_found'})     # 0.4.0: the user build has no Test mode at all
+            if path == '/api/discover':
+                cons = discover()
+                return self._send(200, {'consoles': cons})
+            if path == '/api/console':
+                c = probe_host(body['host'])
+                if not c:
+                    raise Fail('console_not_found')
+                use_console(c)
+                return self._send(200, public_state())
+            if path == '/api/history':           # finished uploads, newest first (History page)
+                return self._send(200, {'items': read_history()})
+            if path == '/api/history_clear':     # History page: Clear history (moved aside, not deleted)
+                return self._send(200, {'cleared': clear_history(), 'items': read_history()})
+            if path == '/api/diagnose':          # health check (Health page); read-only
+                return self._send(200, {'checks': diagnose(), 't': round(time.time())})
+            if path == '/api/garlic_site':        # open the user's GarlicSaves dashboard (sign-in first) to copy a worker key
+                import webbrowser
+                webbrowser.open(GARLIC_KEY_PAGE)
+                return self._send(200, {'url': GARLIC_KEY_PAGE})
+            if path == '/api/open_credit':       # 0.4.0: a picture's credit label opens its source page (never a URL from the page)
+                body = body if isinstance(body, dict) else {}
+                open_credit(body.get('kind'), body.get('id'))
+                return self._send(200, {'ok': True})
+            if path == '/api/garlic_key':         # a worker key the user already has, pasted instead of the browser login
+                garlic_set_key(body.get('key'))
+                return self._send(200, public_state())
+            if path == '/api/garlic_login':
+                garlic_login()
+                return self._send(200, public_state())
+            if path == '/api/network':
+                ok = G.reachable()
+                with LOCK:
+                    STATE['network'] = {'ok': ok, 'proxy': bool(G.proxy)}
+                return self._send(200, STATE['network'])
+            if path == '/api/cancel':
+                kill_proc()
+                return self._send(200, {'ok': True})
+            if path == '/api/quit':
+                if body.get('whenIdle') and JOB['status'] == 'running':     # Astra XO closing / signing out mid-job
+                    QUIT_WHEN_IDLE['on'] = True
+                    return self._send(200, {'ok': True, 'deferred': True})
+                if JOB['status'] == 'running' and JOB['stage'] in ('console_connected', 'transferring'):
+                    raise Fail('busy')
+                self._send(200, {'ok': True})
+                threading.Thread(target=lambda: (time.sleep(0.3), kill_proc(), os._exit(0)), daemon=True).start()
+                return
+            if path == '/api/news_seen':          # a "What's new" notice was closed or followed: never shown again
+                news_mark(str(body.get('id') or '') if isinstance(body, dict) else '')
+                return self._send(200, public_state())
+            if path == '/api/phone_info':         # Use on phone (owner build): the link, QR and address, PC page only
+                return self._send(200, phone_info())
+            if path == '/api/phone_start':
+                return self._send(200, phone_start())
+            if path == '/api/phone_stop':
+                return self._send(200, phone_stop())
+            if path == '/api/fs_list':            # the phone's folder browser (read only)
+                return self._send(200, fs_list(body.get('path') if isinstance(body, dict) else ''))
+            if path == '/api/studio':            # Car Studio: the rims (families, labels) and the source label
+                rd = neon_vehicles.rims_data() if neon_vehicles else {'ok': False}
+                return self._send(200, {'ok': bool(rd.get('ok')), 'families': rd.get('families') or [],
+                                        'label': (rd.get('source') or {}).get('label'),
+                                        'rims': [{'m': r['m'], 'h': '%08x' % r['hash'], 'l': r['label'], 'f': r['family']}
+                                                 for r in (rd.get('rims') or {}).values()]})
+            if path == '/api/libedit_open':      # library editor (owner build; no PS5 or user needed): open a Save Swap list save for editing
+                src_id = str(body.get('source') or '')
+                return self._send(200, {'job': start_job('patch', lambda: job_libedit_open(src_id))})
+            if path == '/api/libedit_hide':      # library editor: hide/show saves in its list only (no file is deleted)
+                libedit_hide(body.get('ids'), body.get('hide') is not False)
+                return self._send(200, public_state())
+            if path == '/api/libedit_close':
+                libedit_close()
+                return self._send(200, public_state())
+            if path == '/api/patch' and body.get('slot') == LIBEDIT_FILE:     # library editor: no PS5 user needed
+                lib = STATE.get('libedit')
+                if lib and OWNER_BUILD:
+                    lib['library']['name'] = str(body.get('libName') or '')[:60]
+                    lib['library']['mode'] = 'new' if body.get('libMode') == 'new' else 'overwrite'   # owner's ask: Save overwrites by default
+                changes = body['changes']
+                return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes))})
+            if not STATE['console']:
+                raise Fail('no_console')
+            if path == '/api/choose_account':    # answer "Choose a console user" during a download
+                answer_account(str(body.get('owner') or ''))
+                return self._send(200, public_state())
+            if path == '/api/ps5pro':        # PS5 Pro compatibility mode for this console (GarlicTransfer 0.4.5, opt-in)
+                with LOCK:
+                    STATE['console']['ps5Pro'] = bool(body.get('on'))
+                    save_console_settings(STATE['console']['hostId'], ps5Pro=STATE['console']['ps5Pro'])
+                return self._send(200, public_state())
+            if path == '/api/pair':
+                return self._send(200, {'job': start_job('pair', job_pair)})
+            if path == '/api/download':
+                return self._send(200, {'job': start_job('download', job_download)})
+            if path == '/api/refresh_users':     # read the PS5's user list again: deleted users leave, new ones join
+                return self._send(200, {'job': start_job('refresh_users', job_refresh_users)})
+            if path == '/api/open_export':       # show the dated copies of the last download
+                d = STATE.get('exportDir')
+                if not d or not Path(d).is_dir():
+                    raise Fail('no_export')
+                open_folder(d)
+                return self._send(200, public_state())
+            if path == '/api/swap_folder':       # Save Swap: take the saves out of a folder, ZIP or file on this PC
+                text = str(body.get('path') or '')
+                return self._send(200, {'job': start_job('swap_folder', lambda: job_swap_folder(text))})
+            if path == '/api/pick_folder':       # the system's folder dialog: the page cannot see this PC's folders itself
+                return self._send(200, {'path': pick_folder()})
+            if path == '/api/outfit_name':       # the user's own name for a whole outfit (Diver, Lingerie ...), kept on this PC
+                set_outfit_name(body.get('item'), body.get('name'))
+                return self._send(200, public_state())
+            if path == '/api/wardrobe_list':     # Unlocks panel: every catalog wardrobe piece of a character, with category and owned
+                slot = _find_slot(body.get('slot'))
+                if not slot:
+                    raise Fail('bad_slot')
+                nth = 1 if int(body.get('inv') or 0) == 1 else 0
+                try:                             # 0.4.0: with garments.json names, groups and trials (neon_outfits)
+                    items = wardrobe_items(slot, nth)
+                except (money.SaveError, OSError, ValueError, KeyError, IndexError) as e:
+                    raise Fail('save_' + str(e)[:40])
+                return self._send(200, {'slot': slot['file'], 'inv': nth, 'items': items})
+            if path == '/api/catalog':           # 0.4.0 lists for one save: vehicles, weapons (per character), saved outfits
+                return self._send(200, catalog_answer(body))
+            if path == '/api/swap_sources':      # Save Swap: decrypted saves of any user on this PC, newest first
+                return self._send(200, {'items': [{k: v for k, v in s.items() if k != 'path'} for s in swap_sources()]})
+            if path == '/api/swap_cars':         # Save Swap: the cars in one source save, with their pictures (read only)
+                return self._send(200, swap_cars(body.get('id')))
+            if path == '/api/forget_account':    # take a user off the list now (deleted on the PS5)
+                forget_account(body.get('owner'))
+                return self._send(200, public_state())
+            if path == '/api/account':
+                need_key()                       # 0.3.2: a switch downloads that account, or unlocks its saves (409 no_key)
+                acc = next((a for a in STATE['accounts'] if a['entryId'] == body.get('entryId') and not a.get('noSave')), None)
+                if not acc:
+                    raise Fail('bad_account')
+                if not acc.get('downloaded', True) or not STATE['session']:     # not on this PC yet: download just that account
+                    return self._send(200, {'job': start_job('download', lambda: job_download(owner=acc['owner']))})
+                sess = Path(STATE['session'])
+                return self._send(200, {'job': start_job('account', lambda: load_account(sess, acc))})
+            if not STATE['session']:
+                raise Fail('no_session')
+            if path == '/api/test_mode':         # 0.4.0, owner build: Test mode for the PS5 user of this session
+                set_test_mode(isinstance(body, dict) and body.get('on') is True)
+                return self._send(200, public_state())
+            if path == '/api/patch':
+                slot, changes = body['slot'], body['changes']
+                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes))})
+            if path == '/api/swap':              # Save Swap into the slot on the page; then Upload as after any edit
+                source, slot = str(body['source']), str(body['slot'])
+                return self._send(200, {'job': start_job('patch', lambda: job_swap(source, slot))})
+            if path == '/api/swap_many':         # 2026-12-04: several Save Swaps at once (pick 2 or 3 saves)
+                pairs = body['pairs']
+                return self._send(200, {'job': start_job('patch', lambda: job_swap_many(pairs))})
+            if path == '/api/restore':
+                return self._send(200, {'job': start_job('restore', job_restore)})
+            if path == '/api/upload':
+                if not STATE['readyToUpload']:
+                    raise Fail('nothing_to_upload')
+                return self._send(200, {'job': start_job('upload', job_upload)})
+            self._send(404, {'error': 'not_found'})
+        except Fail as e:
+            self._send(409, {'error': e.code, 'detail': str(e.detail)})
+        except (KeyError, ValueError) as e:
+            self._send(400, {'error': 'bad_request', 'detail': repr(e)})
+        except Exception as e:
+            self._send(500, {'error': 'internal', 'detail': repr(e)})
+
+
+# ---------------- Use on phone (owner's ask 2026-12-02; owner build first) ----------------
+# The page on the PC answers only on 127.0.0.1 and with Astra XO's key (H._local_only, H._authorized), and that does not
+# change. "Use on phone" opens a SECOND door, only while it is on: a server on this PC's home-network address and its own
+# port (PHONE_PORTS: never 46606 or 1004-1006), for a phone that opened the QR code's link. The link carries a fresh
+# random key; opening it once sets it as a cookie (HttpOnly, SameSite=Lax: the phone opens the link from its camera app, a
+# navigation from outside, and a Strict cookie is not sent on the redirect that follows it; 2026-12-02 phone test) and every
+# later request must carry it. A POST from another site is refused by the Origin check (and Lax does not send it there).
+# Only private (home network) addresses are answered, the Host must be this exact address, and the PC-window actions
+# (Quit, the folder dialog, opening pages or folders on the PC, phone on/off) are refused from the phone. Stop, or
+# closing the editor, ends it; the next start makes a new key (an old QR then opens nothing).
+import ipaddress, secrets
+PHONE_PORTS = range(47200, 47300)
+PHONE_COOKIE = 'gse_phone'
+PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/open_credit',
+                 '/api/open_export', '/api/phone_start', '/api/phone_stop', '/api/phone_info'}
+PHONE_UPLOAD_MAX = 256 << 20
+PHONE_INBOX = DATA / 'phone_inbox'
+PHONE = {'srv': None, 'key': None, 'ip': None, 'port': None, 'since': 0, 'seen': 0, 'phones': 0}
+PHONE_LOCK = threading.Lock()
+PHONE_TEST_LOOPBACK = False       # engine	est_phone.py only: the tests use 127.0.0.1, never the home network
+PHONE_LOCKED_PAGE = ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                     '<title>GTA VI Save Editor</title><body style="margin:0;display:grid;place-items:center;min-height:100vh;'
+                     'background:#0d0820;color:#f4efff;font:16px/1.5 system-ui,sans-serif;text-align:center;padding:24px">'
+                     '<div><h1 style="font-size:22px">Scan the QR code again</h1><p>Open the GTA VI Save Editor on your PC, '
+                     'Tools &rarr; Use on phone, and scan its QR code with this phone.</p></div>').encode('utf-8')
+
+
+NEWS_IDS = ('phone',)                   # "What's new" notices the page may show once
+NEWS_FILE = DATA / 'news_seen.json'
+
+
+def news_seen():
+    try:
+        v = json.loads(NEWS_FILE.read_text('utf-8'))
+        return [x for x in v if x in NEWS_IDS] if isinstance(v, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+# What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
+# only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
+WHATS_NEW = {
+    '0.4.6': [
+        ("New", "Locked relationship: Hot Together (Trial): set it even when the story has locked the relationship."),
+        ("Improved", "Upload shows every save you prepared. Change another save too and send them all in one upload, no new pairing."),
+        ("New", "Save Swap: Pick several saves. Tick up to 3, choose which of your saves each one goes into, and swap them all at once."),
+        ("Improved", "The save list marks the saves you already prepared."),
+    ],
+    '0.4.5': [
+        ("New", "Advanced trackers removable (Trial): mod shops and Pay 'n' Spray take cars with a red tracker before Randy's mission."),
+        ("New", "Criminal profile: Professional (Trial): set Lucia's and Jason's Criminal Profile in one click."),
+    ],
+    '0.4.4': [
+        ('Fixed', 'After a PS5 system update, the editor tells you so and gives a "Change PS5" button to pair again.'),
+        ('Fixed', '"Change PS5" now works even while an error is on screen.'),
+        ('New', "A What's new window after each update, so you always see what changed."),
+        ('Improved', 'Save Swap: shows only the saves you just opened, and what the save holds in clear numbers.'),
+        ('Improved', 'Edit balances: neater groups with animated banners; Weapons shows what Lucia and Jason own.'),
+        ('Fixed', 'If GarlicSaves fails during an upload, the editor stops and tells you to retry, instead of waiting forever.'),
+    ],
+    '0.4.2': [
+        ('New', 'Garage planner (Trial): move, swap, replace or remove cars between your garages.'),
+        ('New', 'Put a Garage copy car in the exact spot you pick.'),
+    ],
+}
+WHATS_NEW_FILE = DATA / 'whats_new_seen.json'   # {"v": the last version whose notes were closed}
+
+
+def _vkey(v):
+    try:
+        return tuple(int(x) for x in str(v).split('.'))
+    except ValueError:
+        return (0,)
+
+
+def _whats_new_start():
+    """At startup: a new install (no data yet) never sees old notes; an older install that never had this file sees this
+    version's notes once."""
+    if WHATS_NEW_FILE.exists():
+        return
+    try:
+        used = DATA.is_dir() and any(DATA.iterdir())
+        if not used:
+            DATA.mkdir(parents=True, exist_ok=True)
+            WHATS_NEW_FILE.write_text(json.dumps({'v': VERSION}), 'utf-8')
+    except OSError:
+        pass
+
+
+def whats_new():
+    try:
+        seen = json.loads(WHATS_NEW_FILE.read_text('utf-8')).get('v', '')
+    except (OSError, ValueError, AttributeError):
+        seen = None                       # older install updating: show this version only
+    vs = [v for v in sorted(WHATS_NEW, key=_vkey, reverse=True) if _vkey(v) <= _vkey(VERSION)]
+    vs = [v for v in vs if (seen is None and v == VERSION) or (seen is not None and _vkey(v) > _vkey(seen))][:3]
+    if not vs:
+        return None
+    return {'version': VERSION, 'notes': [{'v': v, 'items': [{'tag': a, 'text': b} for a, b in WHATS_NEW[v]]} for v in vs]}
+
+
+def news_mark(nid):
+    if nid == 'whatsnew':
+        WHATS_NEW_FILE.parent.mkdir(parents=True, exist_ok=True)
+        WHATS_NEW_FILE.write_text(json.dumps({'v': VERSION}), 'utf-8')
+        return
+    if nid not in NEWS_IDS:
+        raise Fail('bad_request', 'unknown notice')
+    seen = sorted(set(news_seen()) | {nid})
+    NEWS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    NEWS_FILE.write_text(json.dumps(seen), 'utf-8')
+
+
+def phone_ip():
+    """This PC's home-network IPv4: the one on the PS5's subnet when a PS5 is known, else the first private one."""
+    ips = []
+    try:
+        ips = [ip for ip, _ in local_ipv4s()]
+    except Exception:
+        pass
+    ok = [ip for ip in ips if ipaddress.ip_address(ip).is_private and not ip.startswith(('127.', '169.254.', '198.18.'))]
+    ps5 = (STATE.get('console') or {}).get('host') or ''
+    same = [ip for ip in ok if ps5 and ip.rsplit('.', 1)[0] == ps5.rsplit('.', 1)[0]]
+    pick = (same or sorted(ok, key=lambda ip: (not ip.startswith('192.168.'), ip)) or [None])[0]
+    return pick
+
+
+def phone_info():
+    """For the PC page only: on, the link (with its key), the QR rows, the address, when a phone was last seen."""
+    with PHONE_LOCK:
+        on = PHONE['srv'] is not None
+        if not on:
+            return {'on': False, 'available': bool(OWNER_BUILD)}
+        url = 'http://%s:%d/p/%s' % (PHONE['ip'], PHONE['port'], PHONE['key'])
+        out = {'on': True, 'available': True, 'url': url, 'address': '%s:%d' % (PHONE['ip'], PHONE['port']),
+               'since': PHONE['since'], 'seen': PHONE['seen'], 'phones': PHONE['phones']}
+    import qr
+    out['qr'] = qr.matrix(url, 'M')
+    return out
+
+
+def phone_start():
+    if not OWNER_BUILD:
+        raise Fail('not_found')
+    with PHONE_LOCK:
+        if PHONE['srv'] is None:
+            ip = phone_ip()
+            if not ip:
+                raise Fail('phone_no_network', 'This PC has no home-network address. Connect it to your router (Wi-Fi or cable).')
+            srv = None
+            for port in PHONE_PORTS:
+                try:
+                    srv = ThreadingHTTPServer((ip, port), PH)
+                    break
+                except OSError:
+                    continue
+            if srv is None:
+                raise Fail('phone_no_port', 'No free port for the phone (47200-47299).')
+            srv.daemon_threads = True
+            PHONE.update(srv=srv, key=secrets.token_urlsafe(24), ip=ip, port=srv.server_address[1], since=round(time.time()),
+                         seen=0, phones=0)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            log('Use on phone: on at %s:%d (only a phone with the QR code gets in)' % (ip, PHONE['port']))
+    return phone_info()
+
+
+def phone_stop():
+    with PHONE_LOCK:
+        srv = PHONE['srv']
+        PHONE.update(srv=None, key=None, ip=None, port=None, since=0, seen=0, phones=0)
+    if srv is not None:
+        threading.Thread(target=lambda: (srv.shutdown(), srv.server_close()), daemon=True).start()
+        log('Use on phone: off')
+    return phone_info()
+
+
+def _hidden(p):
+    if p.name.startswith('.') or p.name.lower() in ('.secrets', '$recycle.bin', 'system volume information', 'appdata'):
+        return True
+    try:
+        return bool(getattr(p.stat(), 'st_file_attributes', 0) & 0x6)      # FILE_ATTRIBUTE_HIDDEN | SYSTEM
+    except OSError:
+        return True
+
+
+SAVE_NAME = re.compile(r'(?i)^(memory\.dat|sarc\d{4}|sdimg_.+|.+\.zip)$')
+
+
+def fs_list(text):
+    """The phone's folder browser: the places to start (no path), or one folder's subfolders and the files Save Swap
+    can take (saves, save images, ZIPs). Read only: names, sizes and times; nothing is opened or changed."""
+    home = Path.home()
+    if not str(text or '').strip():
+        places = [('Desktop', home / 'Desktop'), ('Documents', home / 'Documents'), ('Downloads', home / 'Downloads'),
+                  ('GTA VI Saves', documents_dir() / 'GTA VI Saves'), ('This PC user', home)]
+        if os.name == 'nt':
+            places += [('%s: drive' % d, Path('%s:\\' % d)) for d in 'CDEFGHIJ' if Path('%s:\\' % d).exists()]
+        return {'path': '', 'parent': None, 'places': [{'name': n, 'path': str(p)} for n, p in places if p.is_dir()],
+                'dirs': [], 'files': []}
+    path = _clean_path(text)
+    if not path or not path.is_absolute() or not path.is_dir() or any(x.lower() == '.secrets' for x in path.parts):
+        raise Fail('phone_no_folder', 'That folder is not there any more.')
+    dirs, files = [], []
+    try:
+        entries = sorted(path.iterdir(), key=lambda x: x.name.lower())
+    except OSError:
+        raise Fail('phone_no_folder', 'Windows does not let the editor read that folder.')
+    for e in entries[:2000]:
+        if _hidden(e):
+            continue
+        try:
+            if e.is_dir():
+                dirs.append({'name': e.name, 'path': str(e)})
+            elif SAVE_NAME.match(e.name):
+                st = e.stat()
+                files.append({'name': e.name, 'path': str(e), 'size': st.st_size, 'time': round(st.st_mtime),
+                              'kind': 'zip' if e.suffix.lower() == '.zip' else 'save'})
+        except OSError:
+            continue
+    parent = str(path.parent) if path.parent != path else ''
+    return {'path': str(path), 'name': path.name or str(path), 'parent': parent, 'places': [], 'dirs': dirs[:500],
+            'files': files[:500]}
+
+
+def phone_upload_save(name, data):
+    """A save file sent from the phone: kept as data in DATA\\phone_inbox\\<time>\\, then Save Swap's own folder job reads
+    it (never run, only read)."""
+    safe = re.sub(r'[^A-Za-z0-9._ -]', '_', os.path.basename(str(name or '')))[:80].strip(' .') or 'phone-save'
+    if not data:
+        raise Fail('phone_empty', 'The file was empty.')
+    d = PHONE_INBOX / time.strftime('%Y-%m-%d %H-%M-%S')
+    d.mkdir(parents=True, exist_ok=True)
+    (d / safe).write_bytes(data)
+    target = d if not safe.lower().endswith('.zip') else d / safe
+    return start_job('swap_folder', lambda: job_swap_folder(str(target)))
+
+
+class PH(H):
+    """The phone's door (Use on phone): the same page and API as H, for a paired phone on the home network only."""
+
+    def _local_only(self):
+        with PHONE_LOCK:
+            ip, port, key = PHONE['ip'], PHONE['port'], PHONE['key']
+        if not key:
+            return False
+        try:
+            client = ipaddress.ip_address(self.client_address[0])
+        except ValueError:
+            return False
+        if not client.is_private or (client.is_loopback and not PHONE_TEST_LOOPBACK):
+            return False
+        if (self.headers.get('Host') or '') != '%s:%d' % (ip, port):
+            return False
+        o = self.headers.get('Origin')
+        return not o or o == 'http://%s:%d' % (ip, port)
+
+    def _cookie_key(self):
+        for part in (self.headers.get('Cookie') or '').split(';'):
+            k, _, v = part.strip().partition('=')
+            if k == PHONE_COOKIE:
+                return v
+        return ''
+
+    def _authorized(self):
+        with PHONE_LOCK:
+            key = PHONE['key']
+        ok = bool(key) and hmac.compare_digest(self._cookie_key().encode('utf-8'), key.encode('utf-8'))
+        if ok:
+            with PHONE_LOCK:
+                PHONE['seen'] = round(time.time())
+        return ok
+
+    def do_GET(self):
+        path = self.path.split('?')[0]
+        if path.startswith('/p/') and self._local_only():
+            with PHONE_LOCK:
+                key = PHONE['key']
+            if key and hmac.compare_digest(path[3:].encode('utf-8'), key.encode('utf-8')):
+                with PHONE_LOCK:
+                    PHONE['phones'] += 1
+                    PHONE['seen'] = round(time.time())
+                log('Use on phone: a phone joined (%s)' % self.client_address[0])
+                self.send_response(302)
+                self.send_header('Set-Cookie', '%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200' % (PHONE_COOKIE, key))
+                self.send_header('Location', '/')
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
+            return self._send(403, raw=PHONE_LOCKED_PAGE, ctype='text/html; charset=utf-8')
+        if not self._local_only():
+            return self._send(403, {'error': 'forbidden'})
+        if not self._authorized():                # nothing without the key, not even /api/ping
+            if path.startswith('/api/'):
+                return self._send(401, {'error': 'phone_not_paired'})
+            return self._send(403, raw=PHONE_LOCKED_PAGE, ctype='text/html; charset=utf-8')
+        return super().do_GET()
+
+    def do_POST(self):
+        path = self.path.split('?')[0]
+        if not self._local_only():
+            return self._send(403, {'error': 'forbidden'})
+        if not self._authorized():
+            return self._send(401, {'error': 'phone_not_paired'})
+        if path in PHONE_ONLY_PC:
+            return self._send(409, {'error': 'phone_pc_only', 'detail': 'Do this on the PC.'})
+        if path == '/api/phone_upload':          # a save file from the phone (raw bytes, X-File-Name)
+            try:
+                n = int(self.headers.get('Content-Length') or 0)
+                if n <= 0 or n > PHONE_UPLOAD_MAX:
+                    raise Fail('phone_too_big', 'Send one save file or ZIP, up to 256 MB.')
+                data = self.rfile.read(n)
+                from urllib.parse import unquote
+                return self._send(200, {'job': phone_upload_save(unquote(self.headers.get('X-File-Name') or ''), data)})
+            except Fail as e:
+                return self._send(409, {'error': e.code, 'detail': str(e.detail)})
+        return super().do_POST()
+
+
+def already_running():
+    import urllib.request
+    try:
+        op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with op.open('http://127.0.0.1:%d/api/ping' % PORT, timeout=2) as r:
+            return json.loads(r.read().decode('utf-8')).get('app') == 'gta6-save-editor'
+    except Exception:
+        return False
+
+
+def ping_info():
+    with LOCK:
+        return {'app': 'gta6-save-editor', 'version': VERSION, 'mode': 'astraxo' if AXO_TOKEN else 'standalone',
+                'kind': 'owner' if OWNER_BUILD else 'user',     # which build this is (tools\build_editor.ps1 -Kind)
+                'session': AXO_SESSION, 'busy': JOB['status'] == 'running', 'readyToUpload': bool(STATE.get('readyToUpload')),
+                'job': {'kind': JOB['kind'], 'status': JOB['status']}, 'pid': os.getpid()}
+
+
+def _loader_alive(pid, born):
+    try:
+        import psutil
+        p = psutil.Process(pid)
+        return p.is_running() and (born is None or abs(p.create_time() - born) < 1)   # a reused process id is not Astra XO
+    except ImportError:
+        import ctypes
+        h = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)     # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(code))
+        ctypes.windll.kernel32.CloseHandle(h)
+        return bool(ok) and code.value == 259                           # STILL_ACTIVE
+    except Exception:
+        return False
+
+
+def loader_watch():
+    """Astra XO closed, crashed or asked us to stop: stand down once no job runs (a PS5 transfer always finishes first)."""
+    born = None
+    if AXO_PID:
+        try:
+            import psutil
+            born = psutil.Process(AXO_PID).create_time()
+        except Exception:
+            pass
+    while True:
+        time.sleep(3)
+        gone = bool(AXO_PID) and not _loader_alive(AXO_PID, born)
+        if (gone or QUIT_WHEN_IDLE['on']) and JOB['status'] != 'running':
+            kill_proc(); os._exit(0)
+
+
+def open_astraxo():
+    """A packaged copy started by itself (the old desktop icon): the editor lives in Astra XO now, so open that instead."""
+    exe = None
+    try:
+        exe = json.loads((DATA / 'astraxo.json').read_text('utf-8')).get('exe')
+    except Exception:
+        pass
+    if exe and Path(exe).is_file() and Path(exe).name.lower() == 'astra xo.exe':
+        subprocess.Popen([exe, '--ps5'], cwd=str(Path(exe).parent), close_fds=True, creationflags=0x00000008 | 0x00000200)
+        return
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(0, 'The GTA VI Save Editor now opens inside Astra XO.\n\nOpen Astra XO, sign in, then '
+                                         'choose PS5 Save Mods > GTA VI Save Editor.', 'GTA VI Save Editor', 0x40)
+    except Exception:
+        pass
+
+
+def startup_cleanup():
+    """At start: helpers left by an earlier engine (Astra XO restarted the editor after a crash or close) are ended, so
+    the PS5 is free again before the user clicks anything."""
+    try:
+        end_orphans()
+    except Exception as e:
+        note('cleanup at start skipped: %r' % e)
+
+
+def idle_watch():
+    """页面关掉 10 分钟且没有任务在跑，就自己退出，免得后台一直留着进程。"""
+    while True:
+        time.sleep(30)
+        if JOB['status'] != 'running' and time.time() - LAST_SEEN['t'] > 600:
+            kill_proc(); os._exit(0)
+
+
+def main():
+    import webbrowser
+    url = 'http://127.0.0.1:%d' % PORT
+    open_ui = (FROZEN or '--open' in sys.argv) and not os.environ.get('GSE_NO_OPEN') and not AXO_TOKEN
+    if ASTRAXO_ONLY and not AXO_TOKEN:          # only Astra XO starts the editor (see AXO_TOKEN above)
+        open_astraxo()
+        return
+    if already_running():                       # 已经开着：只把页面再打开一次
+        if open_ui:
+            webbrowser.open(url)
+        return
+    _whats_new_start()                          # before anything writes to DATA: tells a new install from an update
+    DATA.mkdir(parents=True, exist_ok=True)
+    srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
+    if FROZEN:                                  # tells Astra XO where this copy lives
+        try:
+            (DATA / 'app.json').write_text(json.dumps({'exe': sys.executable, 'version': VERSION, 'port': PORT}), 'utf-8')
+        except OSError:
+            pass
+    try:                                        # which port this copy answers on (Astra XO, update_app.ps1)
+        (DATA / 'running.json').write_text(json.dumps({'pid': os.getpid(), 'port': PORT,
+                                                       'mode': 'astraxo' if AXO_TOKEN else 'standalone'}), 'utf-8')
+    except OSError:
+        pass
+    if os.name == 'nt':                         # the helpers' job now; leftovers of an engine that died end before any click
+        helper_job()
+        note('engine %s started (pid %d, in a job: %s)' % (VERSION, os.getpid(), engine_in_job()))
+        threading.Thread(target=startup_cleanup, daemon=True).start()
+    if AXO_PID or AXO_TOKEN:
+        threading.Thread(target=loader_watch, daemon=True).start()
+    print('GTA6 Save Editor running: ' + url, flush=True)
+
+    def check_network():    # the page blocks every button until this is known, so do it right away
+        ok = G.reachable()
+        with LOCK:
+            if STATE['network'] is None:
+                STATE['network'] = {'ok': ok, 'proxy': bool(G.proxy)}
+    threading.Thread(target=check_network, daemon=True).start()
+    threading.Thread(target=auto_connect, daemon=True).start()
+    if FROZEN:
+        threading.Thread(target=idle_watch, daemon=True).start()
+    if open_ui:
+        webbrowser.open(url)
+    srv.serve_forever()
+
+
+if __name__ == '__main__':
+    main()
