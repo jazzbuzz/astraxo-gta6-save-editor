@@ -748,6 +748,7 @@ async function keyChecks() {
       if (url === '/api/garlic_login') server.garlic = {hasKey:false,login:{status:'pending',code:'QXZT-PLMB',url:'https://garlicsaves.com/device?user_code=QXZT-PLMB',error:null}};
       if (url === '/api/garlic_key') server.garlic = {hasKey:true,login:{status:'done',code:null,url:null,error:null}};
       if (url === '/api/garlic_site') return {ok:true,json:async()=>({url:'https://garlicsaves.com/dashboard'})};
+      if (url === '/api/open_discord') return {ok:true,json:async()=>({ok:true})};
       if (url === '/api/upload') return {ok:false,status:409,json:async()=>({error:'no_key',detail:'No GarlicSaves key on this PC'})};
     }
     return {ok:true,json:async()=>JSON.parse(JSON.stringify(server))};
@@ -760,6 +761,9 @@ async function keyChecks() {
   check(posts.length === 0,'Without a key a forced Download sends nothing');
   real.click('.key-card [data-action="garlicSite"]'); await flush();
   check(posts.length === 1 && posts[0].url === '/api/garlic_site','B: Open my GarlicSaves dashboard posts /api/garlic_site (memory only)');
+  real.click('#nav-discord'); await flush();
+  check(posts.length === 2 && posts[1].url === '/api/open_discord' && Object.keys(posts[1].body).length === 0,'Tools > Join Discord posts /api/open_discord with no address in it (memory only)');
+  posts.pop();
   { const input = real.doc.getElementById('garlic-key'); input.value = '  Ab3_def-0123456789xyz  '; real.dispatch('input',input); real.dispatch('submit',real.doc.getElementById('garlic-key-form')); await flush(); }
   check(posts.at(-1).url === '/api/garlic_key' && posts.at(-1).body.key === 'Ab3_def-0123456789xyz','B: Save key posts the pasted key, trimmed (memory only)');
   check(cls(rcard()).includes('ready') && !rdl().disabled,'B: the saved key turns the card green and Download is on');

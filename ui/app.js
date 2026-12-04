@@ -128,6 +128,7 @@
     x:'<path d="M6 6l12 12M18 6L6 18"/>',
     alert:'<path d="M12 9v4M12 16.5v.5"/><path d="M10.3 3.9L2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
     info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+    discord:'<path d="M8.6 6.2C7 6.5 5.6 7 4.4 7.8 2.6 10.8 2.1 13.8 2.4 16.7c1.5 1.1 3.1 1.9 4.7 2.3l1.1-1.8M15.4 6.2c1.6.3 3 .8 4.2 1.6 1.8 3 2.3 6 2 8.9-1.5 1.1-3.1 1.9-4.7 2.3l-1.1-1.8M6.6 16.4c3.4 1.5 7.4 1.5 10.8 0M8.4 7.6c2.4-.7 4.8-.7 7.2 0"/><circle cx="9.3" cy="12.6" r="1.25"/><circle cx="14.7" cy="12.6" r="1.25"/>',
     back:'<path d="M15 6l-6 6 6 6"/>',
     refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
     undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
@@ -201,7 +202,7 @@
     const item = (id,ic,label) => `<button type="button" class="nav-item ${view === id ? 'active' : ''}" id="nav-${id}" data-action="openView" data-view="${id}" ${exited || quitting ? 'disabled' : ''}>${icon(ic)}<span>${esc(label)}</span></button>`;
     // Edit a library save (owner build): first in Tools, in the Vice City rainbow (styles.css .nav-lib)
     const lib = state?.libeditAvailable === true ? item('libedit','edit','Edit a library save').replace('class="nav-item ','class="nav-item nav-lib ') : '';
-    return `<div class="side-group"><div class="side-title">Tools</div><div class="nav-list">${lib}${state?.phone?.available === true && !PHONE ? item('phone','phone','Use on phone').replace('</span></button>','</span><span class="nav-new">New</span></button>') : ''}${item('history','clock','History')}${item('health','pulse','Health check')}${state?.policy?.testMode?.available === true ? item('testmode','flask',t('testModeTitle')) : ''}${item('about','info',t('aboutTitle'))}</div></div>`;
+    return `<div class="side-group"><div class="side-title">Tools</div><div class="nav-list">${lib}${state?.phone?.available === true && !PHONE ? item('phone','phone','Use on phone').replace('</span></button>','</span><span class="nav-new">New</span></button>') : ''}${item('history','clock','History')}${item('health','pulse','Health check')}${state?.policy?.testMode?.available === true ? item('testmode','flask',t('testModeTitle')) : ''}${item('about','info',t('aboutTitle'))}<button type="button" class="nav-item nav-discord" id="nav-discord" data-action="openDiscord" ${exited || quitting ? 'disabled' : ''}>${icon('discord')}<span>Join Discord</span></button></div></div>`;
   }
   // Save Swap from a folder: the engine shows the system's folder dialog (the page cannot see this PC's folders), then a job
   // unlocks what it finds and adds it to the list under "Folder: <name>", which is then picked for the user.
@@ -269,6 +270,11 @@
     keyUi.demoAt = 0;
     if (state?.garlic?.login?.status !== 'pending') return;
     state.garlic = {hasKey:true,login:{status:'done',code:null,url:null,error:null}}; render();
+  }
+  async function openDiscord() {         // Tools > Join Discord: the engine opens the fixed invite in the user's browser
+    if (MOCK) { toast('Demo: discord.gg/vmpcVMerAN would open in the browser'); return; }
+    try { await request('open_discord'); toast('Discord opened in your browser'); }
+    catch (error) { toast(error.detail || error.code || 'Could not open the browser', 'error'); }
   }
   async function openGarlicSite() {      // B: the user's GarlicSaves dashboard (sign-in first), to copy the key there
     if (MOCK) { toast('Demo: garlicsaves.com/dashboard would open in the browser'); return; }
@@ -2878,6 +2884,7 @@
     if (action === 'chooseAccount') { void perform('choose_account',{owner:el.dataset.owner}); return; }
     if (action === 'garlicLogin') { void startLogin(); return; }
     if (action === 'garlicSite') { void openGarlicSite(); return; }
+    if (action === 'openDiscord') { void openDiscord(); return; }
     if (action === 'keyReopen') { void reopenLogin(); return; }
     if (action === 'console') { void perform('console',{host:consoles[Number(el.dataset.index)].host}); return; }
     if (action === 'recover') {

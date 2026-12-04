@@ -17,3 +17,6 @@ engine/rims/thumbs/
 config.json
 .secrets/
 !docs/images/*.png
+!ui/astraxo-mark.png
+!ui/ps5-real.webp
+!assets/astraxo.ico

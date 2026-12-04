@@ -72,6 +72,7 @@ UI 的工作方式：**每秒轮询一次 `GET /api/state`，按返回内容渲�
 | `/api/wardrobe_list` | `{"slot":"sdimg_SAVEDATASARC0001","inv":0}` | 一个角色的全部衣服，见下面「0.4.0」 |
 | `/api/catalog` | `{"slot":"sdimg_SAVEDATASARC0001","kind":"vehicles","inv":0}` | 0.4.0：这个存档的车辆、武器（每个角色一份）或整套服装列表，见「0.4.0」 |
 | `/api/open_credit` | `{"kind":"v","id":"akane"}` | 0.4.0：在用户自己的浏览器里打开这张图片的出处页面，返回 `{"ok":true}`（从不返回网址） |
+| `/api/open_discord` | `{}` | 工具 → Join Discord：在用户自己的浏览器里打开固定的 Astra XO Discord 邀请（discord.gg/vmpcVMerAN，和加载器同一个），返回 `{"ok":true}`；请求体不看 |
 | `/api/test_mode` | `{"on":true}` | 0.4.0，只在店主版：为这次会话的 PS5 用户打开或关上测试模式，返回最新 state。用户版没有这个接口（404） |
 
 失败返回 HTTP 409 `{"error":"<code>","detail":"…"}`，常见：`busy`（有任务在跑）、`no_console`、`no_session`、`nothing_to_upload`、`no_key`（0.3.2：这台电脑还没有自己的 GarlicSaves 密钥。切换账号 POST /api/account 这样拒绝，不管那个账号要下载还是只要解锁，也不建任务；配对、下载、刷新用户列表和上传是任务错误 job.error.code no_key。页面对两种形式一样处理，见「没有 GarlicSaves 密钥」）。

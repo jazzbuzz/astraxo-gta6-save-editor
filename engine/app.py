@@ -358,6 +358,7 @@ def _save_key(r):
 
 
 GARLIC_KEY_PAGE = 'https://garlicsaves.com/dashboard'     # signed out: GarlicSaves shows its sign-in page first
+DISCORD_INVITE = 'https://discord.gg/vmpcVMerAN'            # Tools > Join Discord (the same invite as the Astra XO loader)
 
 
 def garlic_set_key(text):
@@ -3719,6 +3720,9 @@ class H(BaseHTTPRequestHandler):
                 import webbrowser
                 webbrowser.open(GARLIC_KEY_PAGE)
                 return self._send(200, {'url': GARLIC_KEY_PAGE})
+            if path == '/api/open_discord':      # Tools > Join Discord: the fixed invite, in the user's own browser (unelevated)
+                _open_unelevated(DISCORD_INVITE)
+                return self._send(200, {'ok': True})
             if path == '/api/open_credit':       # 0.4.0: a picture's credit label opens its source page (never a URL from the page)
                 body = body if isinstance(body, dict) else {}
                 open_credit(body.get('kind'), body.get('id'))

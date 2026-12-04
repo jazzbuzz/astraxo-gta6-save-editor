@@ -10,7 +10,12 @@
 [![License](https://img.shields.io/badge/license-GPL--3.0-ffb347?style=flat-square)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
 
-[**Download**](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest) · [How to use](#how-to-use) · [Features](#features) · [FAQ](#faq) · [Discord](https://discord.gg/vmpcVMerAN)
+<a href="https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20DOWNLOAD%20THE%20APP-Windows%20.exe-ff4f9a?style=for-the-badge" alt="Download the app for Windows" height="46"></a>
+
+**The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
+The green **Code** button only gives the source code (it runs in your browser and is meant for developers).
+
+[How to use](#how-to-use) · [Features](#features) · [FAQ](#faq) · [Discord](https://discord.gg/vmpcVMerAN)
 
 <img src="docs/images/editor.png" alt="The Astra XO editor: Connect, Download, Edit save, Upload" width="900">
 
@@ -133,6 +138,9 @@ select the editor in the list.
 More help on [Discord](https://discord.gg/vmpcVMerAN).
 
 ## Run from source
+
+For developers. Most people want the app from [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
+instead. From source, the editor opens in your web browser (needs Python 3.11 or newer):
 
 ```
 pip install -r requirements.txt
