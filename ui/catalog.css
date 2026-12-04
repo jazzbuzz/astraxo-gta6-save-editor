@@ -504,3 +504,17 @@ div.preset-main{cursor:default}
 @media (prefers-reduced-motion:reduce){.gp-garage,.gp-spot.land,.gp-menu,.rp-btn.gp-del.sure{animation:none}}
 .gp-menu-text{flex:0 1 auto;min-width:190px}
 .gp-menu-text .rp-plate{flex:none;white-space:nowrap}
+/* 2026-12-04: clothes pictures (six.mics.dev, one per style), drawn by picBox */
+.type-pic{flex:none;width:128px}
+.type-pic .pic-box{margin:0}
+/* 2026-12-04 trial: clothes added by code */
+.code-card{display:flex;gap:12px;align-items:flex-start;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(8,4,20,.5);border:1px solid var(--line-2)}
+.code-card.on{border-color:rgba(255,94,150,.45)}
+.code-main{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.code-main small{color:var(--faint);font-size:12px}
+.code-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
+.code-slot{min-width:200px;max-width:280px}
+.code-picked{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;font-size:12.5px}
+.code-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 9px;border-radius:8px;background:rgba(255,46,136,.12);border:1px solid rgba(255,94,150,.5)}
+.code-chip small{color:var(--faint)}
+.code-x{border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;padding:0 5px;border-radius:6px}

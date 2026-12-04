@@ -120,6 +120,15 @@ def catalog():
         with open(os.path.join(_neon_dir(), 'outfit_presets.json'), encoding='utf-8') as f:
             p = json.load(f)
         garments = [x for x in g['garments'] if _u32(x.get('item')) and _u32(x.get('slot')) and x.get('character') in WHO]
+        # 2026-12-04 Trial: clothes game-written saves hold that garments.json lacks (garments_extra.json; item and slot
+        # from the saves). A missing or damaged extra file only leaves them out.
+        try:
+            with open(os.path.join(_neon_dir(), 'garments_extra.json'), encoding='utf-8') as f:
+                have = {x['item'] for x in garments}
+                garments += [dict(x, extra=True, cut=None) for x in json.load(f)['garments'] if _u32(x.get('item')) and _u32(x.get('slot'))
+                             and x.get('character') in WHO and x['item'] not in have]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
         groups = {s['hash'] & MASK: s['group'] for s in g['slots']}
         rank = {name: k for k, name in enumerate(g['groups'])}
         presets = []
@@ -136,6 +145,135 @@ def catalog():
         _CAT.clear()
         _CAT.update(ok=False, garments=[], by_item={}, groups={}, rank={}, presets=[])
     return _CAT
+
+
+_PICS = {}
+
+
+def pics():
+    """engine/rims/clothes.json, loaded once: {stem: sha256} of the clothes pictures (rims/clothes/<stem>.webp, six.mics.dev's,
+    one per style: <type>_<rig>_<style>, e.g. hatbucket_fr1_007). Missing or damaged: no pictures."""
+    if not _PICS:
+        try:
+            base = getattr(sys, '_MEIPASS', None)
+            root = os.path.join(base, 'engine') if base else os.path.dirname(os.path.abspath(__file__))
+            with open(os.path.join(root, 'rims', 'clothes.json'), encoding='utf-8') as f:
+                d = json.load(f)
+            _PICS.update({k: v for k, v in (d.get('pics') or {}).items()
+                          if isinstance(k, str) and re.fullmatch(r'[a-z0-9_]{1,48}', k) and isinstance(v, str) and re.fullmatch(r'[0-9a-f]{64}', v)})
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        _PICS.setdefault('', '')                      # loaded (even when empty)
+    return _PICS
+
+
+def _pic(code):
+    """The picture stem of a garment code '<type>_<rig>_<style>_<colour>', or None."""
+    m = re.match(r'([a-z0-9]+)_(mr1|fr1)_(\d{3})', code or '')
+    k = m and '%s_%s_%s' % m.groups()
+    return k if k and pics().get(k) else None
+
+
+# ---------------------------------------------------------------------------------------------------- added by code
+# 2026-12-04 Trial (the owner's ask, as Neon Tide's wardrobe search does it): a clothing code typed into Clothing's search
+# can be added even when no list here names it. The page needs its slot: the 23 wardrobe slots of garments.json (the
+# only slots offered; a suggestion from six.mics.dev's ids, clothes_ids.json, when it knows the code). Always a trial.
+CUSTOM_MAX = 50                 # codes in one change
+_IDS = {}
+
+
+def custom_slots():
+    """[{slot: 8 hex, group, label}] the wardrobe slots a code may go into (garments.json's 23, in its order)."""
+    try:
+        with open(os.path.join(_neon_dir(), 'garments.json'), encoding='utf-8') as f:
+            sl = json.load(f)['slots']
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    out, seen = [], {}
+    for x in sl:
+        if not _u32(x.get('hash')) or not isinstance(x.get('group'), str):
+            continue
+        seen[x['group']] = seen.get(x['group'], 0) + 1
+        out.append({'slot': '%08x' % x['hash'], 'group': x['group'], 'n': seen[x['group']], 'id': x.get('slot_id')})
+    for x in out:
+        x['label'] = x['group'] if seen[x['group']] == 1 else '%s %d' % (x['group'], x.pop('n'))
+        x.pop('n', None)
+    return out
+
+
+def known_ids():
+    """six.mics.dev's colour-level clothes ids (engine/neon/clothes_ids.json), loaded once: {item: (code, rig, name,
+    suggested slot or None, style)}. Missing or damaged: empty."""
+    if not _IDS:
+        try:
+            with open(os.path.join(_neon_dir(), 'clothes_ids.json'), encoding='utf-8') as f:
+                d = json.load(f)
+            types = d['types']
+            for h, (ti, st) in d['ids'].items():
+                code, rig, name, slot = types[ti]
+                _IDS[int(h, 16)] = (code, rig, name, int(slot, 16) if slot else None, st)
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            _IDS.clear()
+        _IDS.setdefault(-1, None)                     # loaded (even when empty)
+    return _IDS
+
+
+def _code(q):
+    """A clothing code as typed: 8 hex digits, with or without 0x (case ignored), or None."""
+    m = re.fullmatch(r'\s*(?:0x)?([0-9a-fA-F]{8})\s*', q or '') if isinstance(q, str) else None
+    v = int(m.group(1), 16) if m else 0
+    return v or None
+
+
+def lookup(b, nth, q):
+    """What a typed code is for character nth: {'q', 'item', 'state', ...} or None when q is not a code. state:
+    'catalog' (a piece of the list: i, so the page picks it as usual), 'owned' (the character has it), 'other' (it is in
+    the other character's list), 'known' (six.mics.dev knows it: name, code, who it is made for, a suggested slot, pic),
+    'unknown' (nobody here knows it: the page asks for the slot). Every result carries the slots offered."""
+    it = _code(q)
+    if it is None:
+        return None
+    out = {'q': '%08x' % it, 'item': '%08x' % it, 'slots': custom_slots()}
+    cat = {g['item']: g for g in garment_catalog(nth)}
+    ents, secs, *_ = M._load(b)
+    inv = M._invs(secs[M._sec(ents, SEC_INV)])[nth]
+    cl = _closet(inv, nth)
+    if cl is None:
+        return dict(out, state='layout')
+    if it in cl['owned']:
+        return dict(out, state='owned')
+    if it in cat:
+        return dict(out, state='catalog', i=cat[it]['i'], name=cat[it]['name'])
+    if it in {g['item'] for g in garment_catalog(1 - nth)}:
+        return dict(out, state='other')
+    k = known_ids().get(it)
+    if k:
+        code, rig, name, slot, st = k
+        stem = '%s_%s_%03d' % (code, rig, st)
+        return dict(out, state='known', name=name, code=code, made=WHO[0] if rig == 'fr1' else WHO[1],
+                    suggest='%08x' % slot if slot else None, pic=stem if pics().get(stem) else None)
+    return dict(out, state='unknown')
+
+
+def custom_pieces(nth, custom):
+    """The 'custom' part of a garment change, checked: {item: slot} in the given order. Each [item, slot] is two 8-hex
+    texts; the slot one of custom_slots(); the item not 0, not in either character's list (a piece of the list is a
+    normal pick), not twice. Owned ones are left to _add_garments (stale_item there). Else not_in_catalog."""
+    if custom is None:
+        return {}
+    if not isinstance(custom, list) or len(custom) > CUSTOM_MAX:
+        raise M.SaveError('not_in_catalog')
+    slots = {int(x['slot'], 16) for x in custom_slots()}
+    listed = {g['item'] for n in (0, 1) for g in garment_catalog(n)}
+    out = {}
+    for x in custom:
+        if not isinstance(x, list) or len(x) != 2 or not all(isinstance(v, str) and re.fullmatch(r'[0-9a-f]{8}', v) for v in x):
+            raise M.SaveError('not_in_catalog')
+        it, sl = int(x[0], 16), int(x[1], 16)
+        if not it or sl not in slots or it in listed or it in out:
+            raise M.SaveError('not_in_catalog')
+        out[it] = sl
+    return out
 
 
 def _u32(v):
@@ -156,7 +294,8 @@ def garment_catalog(nth):
         return {'i': len(out), 'item': item, 'slot': slot, 'code': g['code'] if g else None, 'name': g['name'] if g else None,
                 'group': cat['groups'].get(slot, 'other'), 'style': g['style'] if g else None,
                 'colour': g['colour'] if g else None, 'cut': g['cut'] if g else None,
-                'trial': src == 'neon' and item not in SEEN_EXTRAS, 'src': src}
+                'trial': src == 'neon' and (item not in SEEN_EXTRAS or bool(g and g.get('extra'))), 'src': src,
+                'pic': _pic(g['code']) if g else None}
     for item, slot in M.unlocks().get('wardrobe', {}).get(str(nth)) or []:
         item, slot = item & MASK, slot & MASK                  # every entry, so index i stays money.wardrobe_list's i
         seen.add(item)
@@ -241,7 +380,7 @@ def _closet(inv, nth):
             'owned': {x['item'] for x in rows if x['where'] == 'wardrobe'}}
 
 
-def _add_garments(txt, nth, items, used, items_max=None):
+def _add_garments(txt, nth, items, used, items_max=None, custom=None):
     """Give character nth the garments `items` (its garment_catalog items) that it does not own under its wardrobe root:
     new clothing rows exactly as money._add_wardrobe writes them (the row Neon Tide closet.rs Save::wardrobe_edits writes
     too): a fresh random guid, the root's ParentGuids index, item, slot, quantity 1, not worn, state 0, and Items
@@ -253,6 +392,8 @@ def _add_garments(txt, nth, items, used, items_max=None):
     if cl is None:
         raise M.SaveError('layout_changed')
     cat = {g['item']: g for g in garment_catalog(nth)}
+    for k, (it, sl) in enumerate((custom or {}).items()):          # 2026-12-04 Trial: added by code (custom_pieces checked them)
+        cat.setdefault(it, {'item': it, 'slot': sl, 'i': 1 << 30 | k})
     want = []
     for it in items:
         it = it & MASK if isinstance(it, int) and not isinstance(it, bool) else None
@@ -708,7 +849,7 @@ def wardrobe_list(b, nth):
             counts[c] = counts.get(c, 0) + 1
             x = {'i': g['i'], 'cat': c, 'label': '%s %04d' % (M.WARD_LABEL[c], counts[c]), 'owned': g['item'] in have}
         x.update(name=g['name'], group=g['group'], style=g['style'], colour=g['colour'], cut=g['cut'], code=g['code'],
-                 item='%08x' % g['item'], trial=g['trial'])
+                 item='%08x' % g['item'], trial=g['trial'], pic=g['pic'])
         out.append(x)
     return out
 
@@ -751,12 +892,12 @@ def _record(nth):
     return {'v': 1, 'inv': nth, 'garments': {'rows': [], 'parent': None}, 'outfits': {'put': [], 'wear': None}, 'vest': False, 'log': []}
 
 
-def _garments_into(secs, i_inv, i_look, nth, items, items_max, rec):
+def _garments_into(secs, i_inv, i_look, nth, items, items_max, rec, custom=None):
     """Add garments `items` for character nth into secs (the inventory section, and the vest flag in the appearance
     section) and fill rec; returns the rows added."""
     old = secs[i_inv]
     used = M._used_guids(M._invs(old))
-    new, g = _add_garments(old, nth, items, used, items_max)
+    new, g = _add_garments(old, nth, items, used, items_max, custom)
     if g['rows']:
         _check_garments(old, new, nth, added=g['rows'], parent=g['parent'])
         secs[i_inv] = new
@@ -903,11 +1044,11 @@ def unlock_rows(ents, secs):
     return out
 
 
-def _pick_list(ch):
+def _pick_list(ch, extra=0):
     pick = ch.get('pick') or []
     if not isinstance(pick, list) or any(type(i) is not int for i in pick):
         raise M.SaveError('not_in_catalog')
-    if len(set(pick)) != len(pick) or ch.get('newValue') != ch.get('value') + len(pick):
+    if len(set(pick)) != len(pick) or ch.get('newValue') != ch.get('value') + len(pick) + extra:
         raise M.SaveError('stale_item')
     return pick
 
@@ -947,13 +1088,18 @@ def apply_changes(ents, secs, changes, log, body_sets=False, kinds=None, items_m
             rec['outfits'] = part
             rec['log'].append({'what': 'outfitwear', 'inv': n})
         else:
-            pick = _pick_list(ch)
+            custom = custom_pieces(n, ch.get('custom'))
+            pick = _pick_list(ch, len(custom))
+            if not pick and not custom:
+                raise M.SaveError('stale_item')
             if any(not r['first'] <= i < r['first'] + r['max'] for i in pick):
                 raise M.SaveError('not_in_catalog')        # a 0.3.x piece is a 'wardrobe' pick, not this kind
-            added = _garments_into(work, i_inv, i_look, n, items_for(n, pick), items_max, rec)
-            if len(added) != len(pick):
+            added = _garments_into(work, i_inv, i_look, n, items_for(n, pick) + list(custom), items_max, rec, custom)
+            if len(added) != len(pick) + len(custom):
                 raise M.SaveError('stale_item')            # a pick it already owns: the page was out of date
             rec['log'].append({'what': 'garments', 'inv': n, 'added': len(added)})
+            if custom:
+                rec['log'][-1]['custom'] = ['%08x' % it for it in custom]
         said.append(rec['log'][-1])
         done.setdefault(n, []).append(rec)
     secs[:] = work
@@ -973,6 +1119,7 @@ def trial_picks(changes):
         if ch.get('src') == 'garment':
             cat = garment_catalog(n)
             out += [('garment', n, i, 'garment') for i in pick if type(i) is int and 0 <= i < len(cat) and cat[i]['trial']]
+            out += [('garment', n, x[0], 'custom') for x in ch.get('custom') or [] if isinstance(x, list) and x]
         elif ch.get('src') == 'preset':
             out += [('preset', n, i, 'outfit') for i in pick if type(i) is int]
     return out

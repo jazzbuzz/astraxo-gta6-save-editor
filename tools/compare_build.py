@@ -73,7 +73,7 @@ CODE_FIELDS = ('co_argcount', 'co_posonlyargcount', 'co_kwonlyargcount', 'co_nlo
 # ---- 0.4.0 data (paths with '/', from a build's _internal or from a source root) ----
 # What update_app.ps1 bundles of engine/neon: these files (paths in engine/neon), and every *.webp right in the two
 # picture folders. Nothing else of engine/neon goes into a build: no tool, no test, no stray copy.
-NEON_FILES = ('NOTICE.md', 'vehicles.json', 'weapons.json', 'garments.json', 'outfit_presets.json',
+NEON_FILES = ('NOTICE.md', 'vehicles.json', 'weapons.json', 'garments.json', 'garments_extra.json', 'clothes_ids.json', 'outfit_presets.json',
               'pictures/CREDITS.txt', 'pictures/weapons/CREDITS.txt', 'pictures/weapons/index.json')
 NEON_PIC_DIRS = ('pictures/vehicles', 'pictures/weapons')
 NEON_JSON = ('vehicles.json', 'weapons.json', 'garments.json', 'outfit_presets.json')

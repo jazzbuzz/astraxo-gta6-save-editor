@@ -163,6 +163,8 @@ editor only, and every one of them is shown with its label: thumbnails, large vi
   lists every page.
 - **six.mics.dev** (GTA VI Explorer by Mic Scripts, https://six.mics.dev): the Car Studio pictures in `engine/rims/`
   (cars, rims, and each car with a tuning part), label "via six.mics.dev (Mic Scripts)". Used with their permission.
+- **six.mics.dev** also: the clothes pictures in `engine/rims/clothes/` and the clothing codes in
+  `engine/neon/clothes_ids.json`. Used with their permission.
 - **dyln** (@houseofdyln, houseofdyln.com): the Lucia and Jason paintings in the Character bar (`ui/dyln-lucia.webp`,
   `ui/dyln-jason.webp`), used and animated with the artist's permission. Credit in About & credits.
 - The GTA Wiki, XenoKing and GTABase.com pictures show Grand Theft Auto VI, (c) Rockstar Games. They were resized to

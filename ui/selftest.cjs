@@ -152,8 +152,10 @@ async function main() {
   const ticked = () => h.root.querySelectorAll('[data-car]').filter(b=>'checked' in b.attrs && !('disabled' in b.attrs)).length;
   const gunBoxes = () => h.root.querySelectorAll('[data-gun]'), reviewHas = s => h.doc.getElementById('review-list').querySelectorAll('b').some(b=>b.textContent === s);
   check(h.root.querySelectorAll('.tier-card').length === 4,'Packages: four tier cards');
-  check(h.root.querySelectorAll('.feature').length === 15 && h.root.querySelector('[data-feature="money"]'),'Packages: one toggle per feature this save has (no skill rows; money and trophies & challenges included; 2026-12-05 + tracker and criminal profile trials)');
-  { const z = h.root.querySelector('.trial-zone'); check(z && z.querySelectorAll('.feature').length === 2 && z.querySelector('[data-feature="tracker"]') && z.querySelector('[data-feature="profile"]') && !h.root.querySelectorAll('.feature-list').filter(l=>!l.attrs.class.includes('trial-list')).some(l=>l.querySelector('.trial-feat')), 'Packages: trial features in their own New features group, none mixed into the main list'); }
+  check(h.root.querySelectorAll('.feature').length === 18 && h.root.querySelector('[data-feature="money"]') && h.root.querySelector('[data-feature="variants"]') && h.root.querySelector('[data-feature="properties"]') && h.root.querySelector('[data-feature="upgrades"]'),'Packages: one toggle per feature this save has (no skill rows; money and trophies & challenges included; 2026-12-05 + tracker and criminal profile trials; 2026-12-04 + weapon variants, garages and car upgrades trials)');
+  check(h.root.querySelectorAll('.prop-row').length === 18 && h.root.querySelectorAll('.prop-pick').length === 6,'Garages & properties: all 18 garages listed, the 6 not owned can be picked');
+  check(h.root.querySelectorAll('.up-row').length === 13 && h.root.querySelectorAll('.up-chip').length === 39 && h.root.querySelectorAll('[data-action="upPick"]').length === 19 && h.root.querySelectorAll('.have').length === 20 && h.root.querySelector('[data-action="upAll"]'),'Car upgrades: the 13 parked garage cars listed, 19 upgrades to pick, 20 shown as fitted, and Upgrade all parked cars');
+  { const z = h.root.querySelector('.trial-zone'); check(z && z.querySelectorAll('.feature').length === 5 && z.querySelector('[data-feature="upgrades"]') && z.querySelector('[data-feature="tracker"]') && z.querySelector('[data-feature="profile"]') && z.querySelector('[data-feature="variants"]') && z.querySelector('[data-feature="properties"]') && !h.root.querySelectorAll('.feature-list').filter(l=>!l.attrs.class.includes('trial-list')).some(l=>l.querySelector('.trial-feat')), 'Packages: trial features in their own New features group, none mixed into the main list'); }
   { const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : ''; const pf = h.root.querySelectorAll('.feature').find(f=>f.attrs['data-feature'] === 'profile' || f.querySelector('[data-feature="profile"]')); check(pf && pf.querySelector('.trial-chip') && dp(pf).includes('Lucia') && dp(pf).includes('Jason'), 'Criminal profile: its own toggle with a Trial chip, naming Lucia and Jason'); }
   { const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : ''; const tf = h.root.querySelectorAll('.feature').find(f=>f.attrs['data-feature'] === 'tracker' || f.querySelector('[data-feature="tracker"]')); check(tf && tf.querySelector('.trial-chip') && dp(tf).includes('Advanced trackers removable'), 'Tracker removal: its own toggle with a Trial chip'); }
   h.click('[data-action="pickTier"][data-tier="t1"]');
@@ -1386,7 +1388,7 @@ async function catalogChecks() {
   const h = createHarness();
   const q = s => h.root.querySelector(s), qa = s => h.root.querySelectorAll(s);
   const pane = id => q('#pane-' + id), label = el => deep(el).replace(/\s+/g,' ').trim(), inside = (id, sel) => h.doc.getElementById(id)?.querySelector(sel) || null, allIn = (id, sel) => h.doc.getElementById(id)?.querySelectorAll(sel) || [];
-  const hrefOk = el => /^pic\/(v|w)\/[a-z0-9_]{1,48}\.webp\?v=[0-9a-f]{8}$/.test(el.attrs.href || '');
+  const hrefOk = el => /^pic\/(v|w|g)\/[a-z0-9_]{1,48}\.webp\?v=[0-9a-f]{8}$/.test(el.attrs.href || '');   // g: clothes (2026-12-04)
   const picsAgree = () => { const imgs = qa('image').filter(i=>(i.attrs.href || '').startsWith('pic/')); return qa('.pic-credit').length === 0 && imgs.every(hrefOk) && qa('.pic-box').every(b=>b.querySelectorAll('image').length <= 1 && (b.querySelectorAll('image').length === 1) !== !!b.querySelector('.pic-none')); };
   // every scene, every language: pictures and credits pair up, URLs are the engine's /pic route, nothing says undefined
   for (const lang of ['en','de','ja','ru']) { h.language(lang);
@@ -1510,10 +1512,22 @@ async function catalogChecks() {
   h.scenario('clothing_names');
   check(qa('.type-row').length > 3 && allIn('ward-chips','.car-chip').length > 3,'Clothing: one row per type, group chips');
   { const s = q('#ward-search'); s.value = 'sneakers'; h.dispatch('input',s); check(qa('.type-row').length === 1 && q('#ward-search') === s,'Search "sneakers": one type row; the box stays'); }
+  { const pics = qa('.type-pic'), html = pics.map(p=>deep(p) + ' ' + (p.innerHTML || '')).join(' '); check(pics.length === 1 && /pic\/g\/shoessneakers_fr1_00[1-5]\.webp/.test(h.root.innerHTML || html) , 'Clothing: a type row shows its style picture through picBox (pic/g/<stem>.webp)'); }
   h.click('[data-action="wardRowAdd"]');
   { const st = D.create('clothing_names').state, row = n => st.slots[0].items.find(i=>i.kind === 'wardrobe' && i.inv === n), w = D.wardrobe(0, st), sneak = w.filter(x=>x.name === 'Sneakers' && !x.owned).length;
     check(h.root.querySelector(`[data-money="wardrobe:0:0"]`).value === (row(0).value + sneak).toLocaleString('en-US'),'Add all: the wardrobe row counts the picks below first (value + picks)'); }
   { const list = deep(h.doc.getElementById('review-list')); check(list.includes('New clothes for Lucia') && list.includes('+2'),'The 2 new garments (from first on) go as their own change'); }
+  // 2026-12-04 Trial: a clothing code typed into the search is looked up; a code no list has can be added by hand
+  { const s = q('#ward-search'); s.value = 'A6E45AC6'; h.dispatch('input',s); await flush(); await flush();
+    const card = q('.code-card'), sel = q('#ward-code-slot');
+    check(!!card && deep(card).includes('Trial') && !!sel && sel.value === '671df70d','Code search: a known code shows a card with Trial and the suggested slot picked');
+    const pk = () => +((/(\d+)\s*$/.exec(q('#unlocks-picked') ? deep(q('#unlocks-picked')) : '') || [])[1] || 0), pk0 = pk();
+    h.click('[data-action="wardCodeAdd"]');
+    check(deep(h.doc.getElementById('review-list')).includes('1 by code') && !!q('.code-chip'),'Add code: the review counts it "by code", a chip shows it');
+    check(pk() === pk0 + 1,'Add code: the Picked line counts it (one more)', pk0 + ' -> ' + pk());
+    h.click('[data-action="wardCodeDel"]');
+    check(!q('.code-chip') && !deep(h.doc.getElementById('review-list')).includes('by code'),'The x takes the code back out');
+    s.value = ''; h.dispatch('input',s); }
   h.click('[data-action="resetAll"]');
   check(!deep(h.doc.getElementById('review-list')).includes('New clothes') && h.root.querySelector('[data-money="wardrobe:0:0"]').value === '58','Undo all empties every basket, clothing included');
   check(!q('#unlocks-picked') && !qa('[data-ward]').some(b=>b.checked && !b.disabled) && !qa('.type-row').some(r=>cls(r).includes('on')),'Undo all: no piece stays picked');

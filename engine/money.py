@@ -283,6 +283,9 @@ def scan(b, policy=None):
     except SaveError:
         pass
     items += tracker_items(b)
+    items += variant_items(b)
+    items += property_items(b)
+    items += upgrade_items(b)
     items += profile_items(b)
     items.sort(key=lambda x: (x.get('src', 'inv'), x['inv'], x['idx']))
     st = json.loads(secs[_sec(ents, SEC_STAT)])['$0x7a47cb05']['$0x0635cbd9']['$0x97232209']
@@ -1820,6 +1823,43 @@ def tracker_items(b):
              'value': 0 if st == 'available' else 1, 'max': 1, 'state': st}]
 
 
+def variant_items(b):
+    """2026-12-04 Trial: "Weapon variants shown in game" (engine/neon_variants.py): value 0 when owned weapon variants are
+    hidden by the game (unlock state not 15), 1 when every listed one is shown; no row when no variant is owned or the
+    layout differs. 'hidden': how many the game hides now."""
+    import neon_variants
+    r = neon_variants.read(b)
+    if r['state'] not in ('hidden', 'shown'):
+        return []
+    return [{'src': 'variants', 'inv': 0, 'idx': 0, 'kind': 'variants', 'name': 'Weapon variants shown in game',
+             'value': 0 if r['state'] == 'hidden' else 1, 'max': 1, 'hidden': r['hidden'], 'owned': r['owned'],
+             'unlisted': r['unlisted']}]
+
+
+def property_items(b):
+    """2026-12-04 Trial: "Garages & properties" (engine/neon_properties.py): value = garages owned of the 'max' the game
+    sells or gives; 'garages': [{id, name, owned, story}]. A change gives the ids it names ('ids'); none is taken away."""
+    import neon_properties
+    r = neon_properties.read(b)
+    if r['state'] != 'ok':
+        return []
+    return [{'src': 'properties', 'inv': 0, 'idx': 0, 'kind': 'properties', 'name': 'Garages & properties',
+             'value': r['owned'], 'max': len(r['garages']), 'garages': r['garages']}]
+
+
+def upgrade_items(b):
+    """2026-12-04 Trial: "Car upgrades: Turbo, Transmission, Nitrous" (engine/neon_upgrades.py) for cars parked in a
+    garage spot: value = upgrades installed on them, max = installed + what can be added; 'cars': [{key, name, place,
+    plate, installed, canAdd, blocked}]. A change adds the upgrades it names ('picks': {record key: [ids]})."""
+    import neon_upgrades
+    r = neon_upgrades.read(b)
+    if r['state'] != 'ok' or not r['cars']:
+        return []
+    have = sum(len(c['installed']) for c in r['cars'])
+    return [{'src': 'upgrades', 'inv': 0, 'idx': 0, 'kind': 'upgrades', 'name': 'Car upgrades: Turbo, Transmission, Nitrous',
+             'value': have, 'max': have + r['canAdd'], 'cars': r['cars']}]
+
+
 def profile_items(b):
     """2026-12-05 Trial: "Criminal profile: Professional" (engine/neon_profile.py), one row per character not locked as
     Irredeemable: value 0, or 1 when the profile is at neon_profile.TARGET already."""
@@ -2050,6 +2090,9 @@ def patch(b, changes, policy=None):
     add_phone = []
     want_profile = []                            # 2026-12-05 Trial: Criminal profile: Professional (neon_profile.apply)
     want_tracker = False                         # 2026-12-05 Trial: Advanced trackers removable (neon_tracker.apply)
+    want_variants = False                        # 2026-12-04 Trial: Weapon variants shown in game (neon_variants.apply)
+    want_props = []                              # 2026-12-04 Trial: Garages & properties to give (neon_properties.apply)
+    want_upgrades = {}                           # 2026-12-04 Trial: car upgrades to add {record key: [ids]} (neon_upgrades.apply)
     add_tune = []                                # Car Studio changes to cars already owned (neon_vehicles.tune_entry)
     swap_out = []                                # 2026-12-03 Replace: cars taken out first (row guids, neon_vehicles.swap_out)
     garage_moves = []                            # 2026-12-04 Garage planner: [{g, to, k}] (neon_vehicles.move_garage_cars)
@@ -2160,6 +2203,29 @@ def patch(b, changes, policy=None):
             if ch['newValue'] not in (0, 1):
                 raise SaveError('stale_item')
             want_tracker = want_tracker or ch['newValue'] > it['value']
+            continue
+        if it['kind'] == 'properties':           # 2026-12-04 Trial: written last, on the finished save (neon_properties)
+            ids = ch.get('ids')
+            own = {g['id'] for g in it['garages'] if g['owned']}
+            if not isinstance(ids, list) or not ids or not all(isinstance(x, str) for x in ids)                     or any(x not in {g['id'] for g in it['garages']} for x in ids)                     or ch['newValue'] != it['value'] + len(set(ids) - own):
+                raise SaveError('stale_item')
+            want_props += [x for x in ids if x not in own and x not in want_props]
+            continue
+        if it['kind'] == 'upgrades':             # 2026-12-04 Trial: written last, on the finished save (neon_upgrades)
+            picks = ch.get('picks')
+            cars = {c['key']: c for c in it['cars']}
+            if not isinstance(picks, dict) or not picks or any(k not in cars or not isinstance(v, list) or not v
+                                                               or any(u not in cars[k]['canAdd'] for u in v)
+                                                               for k, v in picks.items())                     or ch['newValue'] != it['value'] + sum(len(set(v)) for v in picks.values()):
+                raise SaveError('stale_item')
+            for k, v in picks.items():
+                want_upgrades.setdefault(k, [])
+                want_upgrades[k] += [u for u in v if u not in want_upgrades[k]]
+            continue
+        if it['kind'] == 'variants':             # 2026-12-04 Trial: written last, on the finished save (neon_variants)
+            if ch['newValue'] not in (0, 1):
+                raise SaveError('stale_item')
+            want_variants = want_variants or ch['newValue'] > it['value']
             continue
         if it['kind'] == 'fog':                  # only reveals; never covers the map again
             if nv > old:
@@ -2309,6 +2375,27 @@ def patch(b, changes, policy=None):
         except neon_tracker.TrackerError as e:
             raise SaveError('tracker_%s' % e)
         log.append({'what': 'tracker', 'changes': tlog, 'trial': True})
+    if want_props:                               # 2026-12-04 Trial: on the finished save; checks itself, all or nothing
+        import neon_properties
+        try:
+            out, plog = neon_properties.apply(out, want_props)
+        except neon_properties.PropertyError as e:
+            raise SaveError('properties_%s' % e)
+        log.append({'what': 'properties', 'changes': plog, 'trial': True})
+    if want_upgrades:                            # 2026-12-04 Trial: on the finished save; checks itself, all or nothing
+        import neon_upgrades
+        try:
+            out, ulog = neon_upgrades.apply(out, want_upgrades)
+        except neon_upgrades.UpgradeError as e:
+            raise SaveError('upgrades_%s' % e)
+        log.append({'what': 'upgrades', 'changes': ulog, 'trial': True})
+    if want_variants:                            # 2026-12-04 Trial: on the finished save; checks itself, all or nothing
+        import neon_variants
+        try:
+            out, vlog = neon_variants.apply(out)
+        except neon_variants.VariantError as e:
+            raise SaveError('variants_%s' % e)
+        log.append({'what': 'variants', 'changes': vlog, 'trial': True})
     if want_profile:                             # 2026-12-05 Trial: on the finished save; checks itself, all or nothing
         import neon_profile
         try:

@@ -1903,12 +1903,20 @@ PROPERTY_NAMES = {joaat(k): v for k, v in (
     ('property_ocean_beach_garage', 'Ocean Beach Garage'), ('property_jason_safehouse', "Jason's Safehouse"),
     ('property_motel_portgellhorn', 'Port Gellhorn Motel'), ('property_apartment_bayside', 'Bayside Apartment'),
     ('property_bil_penthouse', 'Billionaire Penthouse'))}
-PROPERTY_NAMES.update({0xa5e222d4: 'Crosstown Garage (GTA+)', 0x3a65e599: 'Paradise Garage (Ultimate Edition)',
-                       0x6b73f22b: 'Shore Court Garage (Vintage Vice City Pack)'})
+PROPERTY_NAMES.update({0xa5e222d4: 'Crosstown Garage (GTA+)', 0x3a65e599: 'Paradise Garage (Ultimate Edition)'})
 # properties seen in saves whose game name is not known yet: a fixed number each, so one garage has the same name everywhere
 PROPERTY_NAMES.update({h: 'Garage #%d' % (k + 1) for k, h in enumerate((
     0x72254fb4, 0x82398b06, 0x4035403b, 0x846ae545, 0x7223969a, 0x25797657, 0x4b6dc92f, 0xba1ca319, 0x03a8c82a, 0x3bb3ec12,
     0x6a1e2fa5, 0x242f09fb, 0x5c9c70e7, 0x54b80379, 0x5f5294a6))})
+# 2026-12-04: the names the game shows, proven from the saves (engine/neon_properties.py says how); they replace the
+# numbers and the internal names above. 6b73f22b was wrongly called Shore Court before: it is Port Gellhorn Station.
+PROPERTY_NAMES.update({
+    0x3ce76600: 'Mitchell Auto Center', 0x846ae545: 'Persistence Road Garage', 0xd11302f8: '7th Avenue Garage',
+    0x4b6dc92f: "Store n' Bolt", 0x7223969a: 'Wyatt Motors', 0x4035403b: 'Vela Rota Drive Garage',
+    0x1d2920c4: 'Bonita Court Garage', 0x25797657: 'Atlantic Court Garage', 0x6b73f22b: 'Port Gellhorn Station Garage',
+    0x72254fb4: 'Thompson Court Garage', 0xbb1c2bf6: 'NE 15th Street Garage', 0x82398b06: 'Shore Court Garage',
+    0x03a8c82a: 'Del Rio Boulevard Garage', 0x6a1e2fa5: 'Southside Storage', 0x242f09fb: 'Domestic Timbers (likely)',
+    0x01c675fb: 'Pegassi Towers (Billionaire Penthouse)'})
 
 
 def my_cars(st):

@@ -35,7 +35,7 @@ APP_SUPPORT = Path.home() / 'Library' / 'Application Support' if MAC else Path(o
 DATA = (APP_SUPPORT / 'GTA6SaveEditor' if MAC else Path.home() / 'GTA6SaveEditor') if FROZEN else ROOT / 'data'
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.4.7'
+VERSION = '0.4.9'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -2983,6 +2983,7 @@ CREDIT_KINDS = {'v': 'vehicles', 'w': 'weapons'}
 PIC_ROUTE = re.compile(r'/pic/(v|w)/([a-z0-9_]{1,48})\.webp')       # GET /pic/v|w/<stem>.webp?v=<catalog version>
 CAR_ROUTE = re.compile(r'/pic/c/([a-z0-9_]{1,48})\.webp')         # Car Studio: a car's picture (engine\rims\cars, via six.mics.dev)
 MOD_ROUTE = re.compile(r'/pic/m/([a-z0-9_]{1,48})\.webp')        # Car Studio: a car with one tuning part (engine\rims\mods, via six.mics.dev)
+CLOTH_ROUTE = re.compile(r'/pic/g/([a-z0-9_]{1,48})\.webp')      # Clothing: a style's picture (engine/rims/clothes, via six.mics.dev)
 RIM_ROUTE = re.compile(r'/pic/r/(rim_[a-z0-9_]{1,48})\.webp')     # Car Studio: a rim's thumbnail (engine\rims, via six.mics.dev)
 RIM_PAGE = 'https://six.mics.dev/vehicles/wheels'
 PIC_ID = re.compile(r'[a-z0-9_]{1,48}')
@@ -3195,6 +3196,8 @@ def _trial_picks(changes):
         for src, n, i, why in neon_outfits.trial_picks([c for c in changes if c.get('src') in ('preset', 'garment')]):
             if src == 'preset' and str(i) not in presets:
                 out.append('saved outfit %d' % i)
+            elif src == 'garment' and why == 'custom':   # 2026-12-04: a clothing code added by hand, always a trial
+                out.append('clothing code %s' % str(i)[:8])
             elif src == 'garment':
                 cat = neon_outfits.garment_catalog(n)
                 if '%08x' % cat[i]['item'] not in garments:
@@ -3627,8 +3630,13 @@ class H(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers(); self.wfile.write(p.data)
 
-    def _send_rim(self, stem, car=False, mod=False):
-        if mod:                                  # a tuning part picture: only one modpics.json names, its bytes as checked
+    def _send_rim(self, stem, car=False, mod=False, cloth=False):
+        if cloth:                                  # a clothes picture: only one clothes.json names, its bytes as checked
+            h = neon_outfits.pics().get(stem) if neon_outfits and stem else None
+            r = {'sha256': h} if h else None
+            root = Path(sys._MEIPASS) / 'engine' if getattr(sys, '_MEIPASS', None) else Path(__file__).resolve().parent
+            f = root / 'rims' / 'clothes' / (stem + '.webp') if r else None
+        elif mod:                                  # a tuning part picture: only one modpics.json names, its bytes as checked
             h = neon_vehicles.modpics_data()['pics'].get(stem) if neon_vehicles else None
             r = {'sha256': h} if h else None
             f = Path(neon_vehicles._base()) / 'rims' / 'mods' / (stem + '.webp') if r else None
@@ -3675,6 +3683,9 @@ class H(BaseHTTPRequestHandler):
         mod = MOD_ROUTE.fullmatch(path)
         if mod:                                  # Car Studio: a tuning part picture modpics.json names, its bytes as checked
             return self._send_rim(mod.group(1), mod=True)
+        cloth = CLOTH_ROUTE.fullmatch(path)
+        if cloth:                                # Clothing: a style picture clothes.json names, its bytes as checked (sha256)
+            return self._send_rim(cloth.group(1), cloth=True)
         car = CAR_ROUTE.fullmatch(path)
         if car:                                  # Car Studio: a car picture cars.json names, its bytes as checked (sha256)
             return self._send_rim(car.group(1), car=True)
@@ -3823,6 +3834,18 @@ class H(BaseHTTPRequestHandler):
                 except (money.SaveError, OSError, ValueError, KeyError, IndexError) as e:
                     raise Fail('save_' + str(e)[:40])
                 return self._send(200, {'slot': slot['file'], 'inv': nth, 'items': items})
+            if path == '/api/wardrobe_lookup':   # 2026-12-04 Trial: a clothing code typed into Clothing's search (neon_outfits.lookup)
+                slot = _find_slot(body.get('slot'))
+                if not slot or neon_outfits is None:
+                    raise Fail('bad_slot')
+                nth = 1 if int(body.get('inv') or 0) == 1 else 0
+                if not policy_now()['release']['garments']:
+                    return self._send(200, {'inv': nth, 'result': None})
+                try:
+                    r = neon_outfits.lookup(_slot_bytes(slot), nth, str(body.get('q') or '')[:20])
+                except (money.SaveError, OSError, ValueError, KeyError, IndexError) as e:
+                    raise Fail('save_' + str(e)[:40])
+                return self._send(200, {'inv': nth, 'result': r})
             if path == '/api/catalog':           # 0.4.0 lists for one save: vehicles, weapons (per character), saved outfits
                 return self._send(200, catalog_answer(body))
             if path == '/api/swap_sources':      # Save Swap: decrypted saves of any user on this PC, newest first
@@ -3912,6 +3935,17 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.4.9': [
+        ("New", "Weapon variants shown in game (Trial): variants you own that the game hides become visible and ready to equip."),
+        ("Fixed", "The Weapons tab no longer says all variants are in your save when the game hides some."),
+        ("New", "Garages & properties (Trial): add the garages and properties you don't own yet, by name and area."),
+        ("New", "Car upgrades: Turbo, Transmission and Nitrous for your parked cars, or upgrade all at once (Trial)."),
+        ("New", "Clothing: pictures for most clothes, and 39 more clothes (Trial)."),
+        ("New", "Clothing: type any clothing code in the search to add it (Trial)."),
+    ],
+    '0.4.8': [
+        ("Improved", "Join the Discord is now at the top of the menu: chat, help and updates."),
+    ],
     '0.4.7': [
         ("New", "Join Discord: Tools > Join Discord opens our Discord in your browser, for help and news."),
     ],

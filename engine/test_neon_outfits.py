@@ -241,7 +241,12 @@ check(O.PEDS == M.PEDS and O.SEC_LOOKS == M.SEC_LOOKS and O.SEC_INV == M.SEC_INV
       and O.K_WARD_LIST == M.K_WARD_LIST and O.K_WEAR == M.K_WARD_EXTRA and O.INVENTORY_ID == M.INVENTORY_ID,
       'the constants shared with money.py are the same values')
 cat = O.catalog()
-check(cat['ok'] and len(cat['garments']) == 2699, 'garments.json: 2,699 garments')
+check(cat['ok'] and sum(not g.get('extra') for g in cat['garments']) == 2699, 'garments.json: 2,699 garments')
+# 2026-12-04 Trial: garments_extra.json, 39 clothes game-written saves hold that garments.json lacks (27 Lucia, 12 Jason)
+XG = [g for g in cat['garments'] if g.get('extra')]
+check(len(XG) == 39 and sum(g['character'] == 'Lucia' for g in XG) == 27 and len({g['item'] for g in cat['garments']}) == len(cat['garments']),
+      'garments_extra.json: 39 more clothes (27 Lucia, 12 Jason), none twice')
+XN = (27, 12)
 check(all(M.joaat('garment_s01_' + g['code']) == g['item'] for g in cat['garments']), 'every garment item = joaat(garment_s01_<code>)')
 P = cat['presets']
 check(len(P) == 56 and sum(p['nth'] == 0 for p in P) == 27 and sum(p['nth'] == 1 for p in P) == 29,
@@ -254,10 +259,11 @@ for n in (0, 1):
     check([(g['item'], g['slot']) for g in gc[:len(base)]] == [(i & 0xffffffff, s & 0xffffffff) for i, s in base]
           and [g['i'] for g in gc] == list(range(len(gc))), '%s: the catalog starts with unlocks.json in its order' % O.WHO[n])
     extra = gc[len(base):]
-    check(len(extra) == (17, 10)[n] and all(g['src'] == 'neon' and g['slot'] == cat['by_item'][g['item']]['slot'] for g in extra),
-          '%s: then the %d garments.json garments unlocks.json lacks' % (O.WHO[n], (17, 10)[n]))
+    check(len(extra) == (17, 10)[n] + XN[n] and all(g['src'] == 'neon' and g['slot'] == cat['by_item'][g['item']]['slot'] for g in extra),
+          '%s: then the %d garments.json garments unlocks.json lacks, and the %d extras' % (O.WHO[n], (17, 10)[n], XN[n]))
+    check(all(g['trial'] for g in extra if cat['by_item'][g['item']].get('extra')), '%s: every extra is a trial' % O.WHO[n])
     check(len({g['item'] for g in gc}) == len(gc), '%s: no garment twice' % O.WHO[n])
-    check(sum(g['trial'] for g in gc) == (15, 7)[n], '%s: %d trial garments (never seen in a save here)' % (O.WHO[n], (15, 7)[n]))
+    check(sum(g['trial'] for g in gc) == (15, 7)[n] + XN[n], '%s: %d trial garments (never seen in a save here) + %d extras' % (O.WHO[n], (15, 7)[n], XN[n]))
     off = O.preset_offer(n)
     check(len(off) == (24, 26)[n] and all(p['nth'] == n and not p['bodySet'] for p in off)
           and len(O.preset_offer(n, body_sets=True)) == (27, 29)[n], '%s: %d presets offered, 3 more with body sets' % (O.WHO[n], (24, 26)[n]))
@@ -724,7 +730,7 @@ finally:
     O._CAT.clear()
 cat = O.catalog()
 P = cat['presets']
-check(cat['ok'] and len(O.garment_catalog(0)) == BASE[0] + 17, 'with the data back: the catalog loads again, with the extras')
+check(cat['ok'] and len(O.garment_catalog(0)) == BASE[0] + 17 + XN[0], 'with the data back: the catalog loads again, with the extras')
 
 # =========================================================================== K. the extras as kind 'garments'; the merge recipe (finding 4)
 print('K. the 27 extras as kind garments; the merge recipe rehearsed', flush=True)
@@ -750,8 +756,8 @@ for name, b in saves.items():
         g = O.garments(b, n)
         own = {x['item'] for x in g['rows'] if x['where'] == 'wardrobe'}
         ex = O.garment_catalog(n)[BASE[n]:]
-        check(r is not None and r['first'] == BASE[n] and r['max'] == (17, 10)[n] and r['value'] == sum(x['item'] in own for x in ex)
-              and r['trials'] == (15, 7)[n], '%s %s: garments row: %d of %d extras owned, picks from %d' % (name, O.WHO[n], r['value'] if r else -1, (17, 10)[n], BASE[n]))
+        check(r is not None and r['first'] == BASE[n] and r['max'] == (17, 10)[n] + XN[n] and r['value'] == sum(x['item'] in own for x in ex)
+              and r['trials'] == (15, 7)[n] + XN[n], '%s %s: garments row: %d of %d extras owned, picks from %d' % (name, O.WHO[n], r['value'] if r else -1, (17, 10)[n] + XN[n], BASE[n]))
 ents, secs, gaps, head, tail = M._load(b3)
 gr = row_of(b3, 'garments', 0)
 ch = {'src': 'garment', 'inv': 0, 'idx': 0, 'value': gr['value'], 'newValue': gr['value'] + 1, 'pick': [cap['i']]}
@@ -763,7 +769,7 @@ seed(2)
 nb_apply, _ = O.apply(b3, 0, garments=[cap['item']])
 check(nb == nb_apply and log == [{'what': 'garments', 'inv': 0, 'added': 1}] and row_of(nb, 'garments', 0)['value'] == gr['value'] + 1
       and O.undo(nb, done[0][0]) == b3, 'a garments change (the Cap, extra #%d) writes what apply writes (P8b); value +1; its record undoes it' % cap['i'])
-for bad, code, why in (([5], 'not_in_catalog', 'a 0.3.x piece (index below the extras)'), ([BASE[0] + 17], 'not_in_catalog', 'an index past the extras'),
+for bad, code, why in (([5], 'not_in_catalog', 'a 0.3.x piece (index below the extras)'), ([BASE[0] + 17 + XN[0]], 'not_in_catalog', 'an index past the extras'),
                        ([True], 'not_in_catalog', 'a bool pick'), ([cap['i'], cap['i']], 'stale_item', 'the same pick twice')):
     c = dict(ch, pick=bad, newValue=gr['value'] + len(bad))
     check(refused(code, O.apply_changes, ents, list(secs), [c], []), 'garments change with %s -> %s' % (why, code))
