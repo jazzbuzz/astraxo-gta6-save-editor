@@ -87,8 +87,6 @@ Transfer to move the encrypted save to your PC, and the [GarlicSaves](https://ga
 decrypts and re-encrypts it. A copy of the save is uploaded to that service for this step. The edits
 themselves run on your PC, and the edited save is checked before it is written.
 
-The transfer code in `vendor/poc` comes from [GarlicTransfer](https://github.com/earthonion/GarlicTransfer) by earthonion.
-
 ## FAQ
 
 **Is it for online?** No. Single-player story mode only. Use it on your own saves.
@@ -122,15 +120,6 @@ Windows package: `build.bat` (needs `pip install pyinstaller`). Mac: `start.comm
 The vehicle and weapon pictures in the released editor are used with permission, in the editor only.
 They are not under the GPL and are not in this repository.
 
-## Credits
-
-Full list, terms and what is used where: [NOTICE.md](NOTICE.md).
-
-- [GarlicTransfer](https://github.com/earthonion/GarlicTransfer) by earthonion (GPL-3.0): PS5 transfer code.
-- [Neon Tide](https://github.com/NeonTideVI/neon-tide) by the Neon Tide contributors (GPL-3.0-or-later): vehicle, weapon and clothing data.
-- [Save Garage](https://github.com/NotHGM/save-garage) by NotHGM (GPL-3.0): the tracker and criminal profile save fields.
-- [OnlyMoisties/gta6-native-db](https://github.com/OnlyMoisties/gta6-native-db), [DurtyFree/gta-vi-data-dumps](https://github.com/DurtyFree/gta-vi-data-dumps), Malygos and the SaveRift contributors, [HTOS-web](https://github.com/Joshhooger/HTOS-web), and six.mics.dev.
-
 ## Community
 
 News, updates and new features are posted first on **[Discord](https://discord.gg/vmpcVMerAN)**. Join to get
@@ -138,8 +127,7 @@ help, suggest features and hear when a new version is out.
 
 ## License, credit and rights
 
-The source code here is under [GPL-3.0](LICENSE), because the editor is built on GPL-3.0 projects
-(see Credits). That means:
+The source code here is under [GPL-3.0](LICENSE). That means:
 
 - **Credit is required.** If you use, change or share any part of this code, keep the copyright and
   credit notices, and credit **Astra XO by JazzBuzz** with a link to this repository. This is an
