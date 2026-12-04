@@ -35,7 +35,7 @@ APP_SUPPORT = Path.home() / 'Library' / 'Application Support' if MAC else Path(o
 DATA = (APP_SUPPORT / 'GTA6SaveEditor' if MAC else Path.home() / 'GTA6SaveEditor') if FROZEN else ROOT / 'data'
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.4.9'
+VERSION = '0.5.0'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -2199,6 +2199,72 @@ def _find_slot(name):
     return next((s for s in STATE['slots'] if s['file'] == name and not s.get('locked')), None)
 
 
+SWAP_LABELS = DATA / 'swap_labels.json'     # 0.5.0: the user's stars, names and deletes in Save Swap's list; no file is deleted
+SWAP_ID = re.compile(r'[0-9a-f]{16}')         # a swap_sources id: sha1 of the save's path, 16 hex
+
+
+def swap_labels():
+    """{id: {'name'?: str, 'fav'?: True, 'del'?: int}} for Save Swap's list, kept on this PC only (the game never sees them).
+    'del' (a time) takes a save off the list into Deleted, where Restore puts it back: no save file is deleted."""
+    try:
+        v = json.loads(SWAP_LABELS.read_text('utf-8'))
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for k, x in (v.items() if isinstance(v, dict) else ()):
+        if not (isinstance(k, str) and SWAP_ID.fullmatch(k) and isinstance(x, dict)):
+            continue
+        e = {}
+        if isinstance(x.get('name'), str) and x['name'].strip():
+            e['name'] = x['name'].strip()[:40]
+        if x.get('fav') is True:
+            e['fav'] = True
+        if isinstance(x.get('del'), int) and not isinstance(x.get('del'), bool) and x['del'] > 0:
+            e['del'] = x['del']
+        if e:
+            out[k] = e
+    return out
+
+
+def set_swap_label(body):
+    """POST /api/swap_label {ids, name?, fav?, del?} -> the labels. name ('' takes it off) needs exactly one id; fav and
+    del are true or false (false: Restore). Only swap_labels.json is written: no save file is touched or deleted."""
+    ids = body.get('ids') if isinstance(body.get('ids'), list) else []
+    ids = list(dict.fromkeys(str(x) for x in ids if isinstance(x, str) and SWAP_ID.fullmatch(x)))
+    if not ids or len(ids) > 5000 or not any(k in body for k in ('name', 'fav', 'del')):
+        raise Fail('bad_ids')
+    if 'name' in body and len(ids) != 1:
+        raise Fail('bad_ids')
+    cur, now = swap_labels(), int(time.time())
+    for k in ids:
+        e = dict(cur.get(k, {}))
+        if 'name' in body:
+            n = re.sub(r'\s+', ' ', str(body.get('name') or '')).strip()[:40]
+            if n:
+                e['name'] = n
+            else:
+                e.pop('name', None)
+        if 'fav' in body:
+            if body.get('fav') is True:
+                e['fav'] = True
+            else:
+                e.pop('fav', None)
+        if 'del' in body:
+            if body.get('del') is True:
+                e['del'] = now
+            else:
+                e.pop('del', None)
+        if e:
+            cur[k] = e
+        else:
+            cur.pop(k, None)
+    SWAP_LABELS.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SWAP_LABELS.with_suffix('.tmp')
+    tmp.write_text(json.dumps(cur, ensure_ascii=False, sort_keys=True), 'utf-8')
+    os.replace(tmp, SWAP_LABELS)
+    return cur
+
+
 LIBEDIT_HIDDEN = DATA / 'libedit_hidden.json'     # saves the owner hid from the library list (ids of swap_sources); no file is deleted
 
 
@@ -3849,7 +3915,10 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/catalog':           # 0.4.0 lists for one save: vehicles, weapons (per character), saved outfits
                 return self._send(200, catalog_answer(body))
             if path == '/api/swap_sources':      # Save Swap: decrypted saves of any user on this PC, newest first
-                return self._send(200, {'items': [{k: v for k, v in s.items() if k != 'path'} for s in swap_sources()]})
+                return self._send(200, {'items': [{k: v for k, v in s.items() if k != 'path'} for s in swap_sources()],
+                                        'labels': swap_labels()})     # 0.5.0: the user's stars, names and deletes
+            if path == '/api/swap_label':        # 0.5.0: star, name, delete or restore saves in Save Swap's list (no file deleted)
+                return self._send(200, {'labels': set_swap_label(body)})
             if path == '/api/swap_cars':         # Save Swap: the cars in one source save, with their pictures (read only)
                 return self._send(200, swap_cars(body.get('id')))
             if path == '/api/forget_account':    # take a user off the list now (deleted on the PS5)
@@ -3935,6 +4004,11 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.5.0': [
+        ("New", "Gold plating + camo unlocked (Trial): unlocks gold plating (like all 42 shooting-range golds) and 3 camos. Medals stay as they are."),
+        ("Improved", "Clothing (Trial): clothes you add are also unlocked, so the game shows them."),
+        ("New", "Save Swap list: star, rename or delete any save (Deleted brings it back), and an info card of what is inside."),
+    ],
     '0.4.9': [
         ("New", "Weapon variants shown in game (Trial): variants you own that the game hides become visible and ready to equip."),
         ("Fixed", "The Weapons tab no longer says all variants are in your save when the game hides some."),

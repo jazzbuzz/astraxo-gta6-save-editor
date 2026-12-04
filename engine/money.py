@@ -284,6 +284,7 @@ def scan(b, policy=None):
         pass
     items += tracker_items(b)
     items += variant_items(b)
+    items += goldcamo_items(b)
     items += property_items(b)
     items += upgrade_items(b)
     items += profile_items(b)
@@ -1836,6 +1837,18 @@ def variant_items(b):
              'unlisted': r['unlisted']}]
 
 
+def goldcamo_items(b):
+    """2026-12-04 Trial: "Gold plating + camo unlocked" (engine/neon_goldcamo.py): value 0 when a gold or camo unlock id
+    of the save's unlock lists is below 15, 1 when all are 15; no row when none is listed or the layout differs."""
+    import neon_goldcamo
+    r = neon_goldcamo.read(b)
+    if r['state'] not in ('locked', 'open'):
+        return []
+    return [{'src': 'goldcamo', 'inv': 0, 'idx': 0, 'kind': 'goldcamo', 'name': 'Gold plating + camo unlocked',
+             'value': 0 if r['state'] == 'locked' else 1, 'max': 1, 'gold': len(r['gold']), 'camo': len(r['camo']),
+             'listed': r['listed']}]
+
+
 def property_items(b):
     """2026-12-04 Trial: "Garages & properties" (engine/neon_properties.py): value = garages owned of the 'max' the game
     sells or gives; 'garages': [{id, name, owned, story}]. A change gives the ids it names ('ids'); none is taken away."""
@@ -2091,6 +2104,7 @@ def patch(b, changes, policy=None):
     want_profile = []                            # 2026-12-05 Trial: Criminal profile: Professional (neon_profile.apply)
     want_tracker = False                         # 2026-12-05 Trial: Advanced trackers removable (neon_tracker.apply)
     want_variants = False                        # 2026-12-04 Trial: Weapon variants shown in game (neon_variants.apply)
+    want_goldcamo = False                        # 2026-12-04 Trial: Gold plating + camo unlocked (neon_goldcamo.apply)
     want_props = []                              # 2026-12-04 Trial: Garages & properties to give (neon_properties.apply)
     want_upgrades = {}                           # 2026-12-04 Trial: car upgrades to add {record key: [ids]} (neon_upgrades.apply)
     add_tune = []                                # Car Studio changes to cars already owned (neon_vehicles.tune_entry)
@@ -2226,6 +2240,11 @@ def patch(b, changes, policy=None):
             if ch['newValue'] not in (0, 1):
                 raise SaveError('stale_item')
             want_variants = want_variants or ch['newValue'] > it['value']
+            continue
+        if it['kind'] == 'goldcamo':             # 2026-12-04 Trial: written last, on the finished save (neon_goldcamo)
+            if ch['newValue'] not in (0, 1):
+                raise SaveError('stale_item')
+            want_goldcamo = want_goldcamo or ch['newValue'] > it['value']
             continue
         if it['kind'] == 'fog':                  # only reveals; never covers the map again
             if nv > old:
@@ -2396,6 +2415,21 @@ def patch(b, changes, policy=None):
         except neon_variants.VariantError as e:
             raise SaveError('variants_%s' % e)
         log.append({'what': 'variants', 'changes': vlog, 'trial': True})
+    if want_goldcamo:                            # 2026-12-04 Trial: on the finished save; checks itself, all or nothing
+        import neon_goldcamo
+        try:
+            out, glog = neon_goldcamo.apply(out)
+        except neon_goldcamo.GoldCamoError as e:
+            raise SaveError('goldcamo_%s' % e)
+        log.append({'what': 'goldcamo', 'changes': glog, 'trial': True})
+    if add_wardrobe or any(c.get('src') == 'garment' for c in neon_changes):
+        import neon_goldcamo                     # 2026-12-04 Trial: clothes this patch added get unlock state 15 so the
+        try:                                     # game shows them (neon_goldcamo.clothes_shown); all or nothing
+            out, slog = neon_goldcamo.clothes_shown(b, out)
+        except neon_goldcamo.GoldCamoError as e:
+            raise SaveError('clothesshown_%s' % e)
+        if slog:
+            log.append({'what': 'clothesshown', 'changes': slog, 'trial': True})
     if want_profile:                             # 2026-12-05 Trial: on the finished save; checks itself, all or nothing
         import neon_profile
         try:

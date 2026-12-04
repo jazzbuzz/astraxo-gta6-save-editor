@@ -6,7 +6,7 @@
 
 **Edit your GTA VI story-mode save on PS5. No jailbreak. Free and open source.**
 
-[![Version](https://img.shields.io/badge/version-0.4.9-ff4f9a?style=flat-square)](#features)
+[![Version](https://img.shields.io/badge/version-0.5.0-ff4f9a?style=flat-square)](#features)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-7b5cff?style=flat-square)](#requirements)
 [![PS5](https://img.shields.io/badge/PS5-no%20jailbreak-2dd4bf?style=flat-square)](#how-it-works)
 [![License](https://img.shields.io/badge/license-GPL--3.0-ffb347?style=flat-square)](LICENSE)
@@ -66,6 +66,8 @@ New save edits get their own **New features** group and a **Trial** label until 
 - **Garages & properties:** add the garages and properties you don't own yet, by name and area.
 - **Car upgrades:** Turbo, Transmission and Nitrous for cars parked in your garages, or upgrade them all at once.
 - **More clothes:** 39 more clothes, and type any clothing code in the search to add it.
+- **Gold plating + camo unlocked:** unlocks gold plating (like all 42 shooting-range golds) and 3 camos. Your medals stay as they are.
+- **Clothes shown in game:** clothes you add are also unlocked, so the game shows them.
 
 ### Cars & garages
 
@@ -91,6 +93,9 @@ replace it with a car you pick (Replace is a Trial).
 <img src="docs/images/save-swap.png" alt="Save Swap: pick a save, see what it holds, copy it into your slot" width="100%">
 
 See what a save holds (money, cars, weapons, clothing, progress) before you copy it.
+
+**Your own list:** every save has an info card (what is inside), a star (Favorites tab), a name of your own and
+Delete (it only leaves the list: the Deleted tab brings it back, no file is deleted).
 
 **Swap several at once:** tick up to 3 saves and choose which of your saves each one replaces. Every swap
 shows its own From → Into card, so you see exactly what goes where. One upload sends them all.

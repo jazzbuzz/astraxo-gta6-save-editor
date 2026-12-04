@@ -15,7 +15,7 @@
   try { const saved = localStorage.getItem(LANGUAGE_KEY); if (Object.hasOwn(window.UI_COPY,saved)) lang = saved; } catch { /* Storage may be disabled. */ }
   let exited = false, quitting = false, quitError = '', failures = 0;
   let state = null, consoles = [], searched = false, pending = false, offline = false, astraxoLocked = false;
-  let pickConsole = false, openDd = '', ddAnim = '', chosenOwner = '', view = '', aux = {}, toasts = [], shownPct = null, pctTarget = null, pctAnim = 0, audio = null, selected = '', draft = {}, draftVersion = '', pack = {tier:'',money:0,on:new Set()}, armory = {who:0,cls:'All'}, swap = {pick:'',user:'',folder:'',want:'',multi:false,many:new Map()}, keyUi = {value:'',error:'',keyError:'',readyOn:'',demoAt:0}, carUi = {cls:'All',q:''}, celebrated = '', celebratedAt = 0, outfitUi = {who:0,edit:''}, unlockTab = 'vehicles', wardUi = {who:0,cat:'All',q:'',page:1,data:{},loading:'',error:'',sel:{0:new Set(),1:new Set()},synced:{0:false,1:false},group:'all',open:new Set(),rows:{},code:{key:'',hex:'',n:0,res:null,loading:false,err:'',slot:''},custom:{0:new Map(),1:new Map()}}, deleted = false, localError = null, dismissedError = '';
+  let pickConsole = false, openDd = '', ddAnim = '', chosenOwner = '', view = '', aux = {}, toasts = [], shownPct = null, pctTarget = null, pctAnim = 0, audio = null, selected = '', draft = {}, draftVersion = '', pack = {tier:'',money:0,on:new Set()}, armory = {who:0,cls:'All'}, swap = {pick:'',user:'',folder:'',want:'',multi:false,many:new Map(),tab:'',ren:'',info:'',infoAt:0,delAll:''}, keyUi = {value:'',error:'',keyError:'',readyOn:'',demoAt:0}, carUi = {cls:'All',q:''}, celebrated = '', celebratedAt = 0, outfitUi = {who:0,edit:''}, unlockTab = 'vehicles', wardUi = {who:0,cat:'All',q:'',page:1,data:{},loading:'',error:'',sel:{0:new Set(),1:new Set()},synced:{0:false,1:false},group:'all',open:new Set(),rows:{},code:{key:'',hex:'',n:0,res:null,loading:false,err:'',slot:''},custom:{0:new Map(),1:new Map()}}, deleted = false, localError = null, dismissedError = '';
   let scenario = 'edit', powerStart = 0, powerJob = null, mutation = 0, readSerial = 0;
   let editAgain = false;   // back on the edit page while prepared changes wait for upload
   let accountRetry = null;   // {job, body}: the account switch this page posted (/api/account), so Retry of that job sends the same account
@@ -139,6 +139,7 @@
     plus:'<path d="M12 5v14M5 12h14"/>',
     grid:'<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
     swap:'<path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/>',
+    trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
     sparkle:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/>',
     // 0.4.0: the class icons drawn where a picture is missing or still loading, a lock (trials), a hanger (saved outfits)
     lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
@@ -186,11 +187,11 @@
     if (item.kind === 'trophyset') return `Trophies & challenges: ${item.name}`;
     if (item.kind === 'outfit') return `${WHO[item.inv] || ''}: ${outfitName(item)}`;
     if (NEW_KIND_LABEL[item.kind]) return `${t(NEW_KIND_LABEL[item.kind])} · ${WHO[item.inv] || ''}`;
-    return ['wardrobe','fog','gun','ammotypes','health','armour','focus','relationship','record','clean','collect','carfix','phonefix','garagemove','gangops','tracker','variants','properties','upgrades','profile','rellock'].includes(item.kind) ? item.name : item.kind === 'car' ? `Car: ${item.name}` : item.kind === 'ammo' ? `Ammo: ${item.name}` : item.kind === 'skill' ? `Skill: ${item.name} (max 100)` : t(item.kind in {bank:1,cash:1,savings:1} ? item.kind : 'other');
+    return ['wardrobe','fog','gun','ammotypes','health','armour','focus','relationship','record','clean','collect','carfix','phonefix','garagemove','gangops','tracker','variants','goldcamo','properties','upgrades','profile','rellock'].includes(item.kind) ? item.name : item.kind === 'car' ? `Car: ${item.name}` : item.kind === 'ammo' ? `Ammo: ${item.name}` : item.kind === 'skill' ? `Skill: ${item.name} (max 100)` : t(item.kind in {bank:1,cash:1,savings:1} ? item.kind : 'other');
   }
   // 0.4.0 kinds (and 'outfit', now Tattoo): their labels are translated; the 0.3.x ones stay as they were
   const NEW_KIND_LABEL = {phonecars:'kindPhone',gunkits:'kindKits',presets:'kindPresets',outfitwear:'kindWear',garments:'kindGarments',outfit:'kindTattoo'};
-  function kindLabel(kind) { if (NEW_KIND_LABEL[kind]) return t(NEW_KIND_LABEL[kind]); return ({skill:'Skill',ammo:'Ammo',ammotypes:'Ammo types',wardrobe:'Clothing',gun:'Weapon',car:'Car',fog:'Map',tracker:'Trackers',variants:'Weapon variants',properties:'Garages',upgrades:'Car upgrades',profile:'Criminal profile',rellock:'Relationship',health:'Health',armour:'Body armor',focus:'Focus meter',relationship:'Relationship',record:'Clean record',gangops:'Gang operations',clean:'Scars & grime',collect:'Collectibles',carfix:'Car repair',swap:'Save swap',outfit:'Outfit',trophyset:'Trophies & challenges'})[kind] || t(kind in {bank:1,cash:1,savings:1} ? kind : 'other'); }
+  function kindLabel(kind) { if (NEW_KIND_LABEL[kind]) return t(NEW_KIND_LABEL[kind]); return ({skill:'Skill',ammo:'Ammo',ammotypes:'Ammo types',wardrobe:'Clothing',gun:'Weapon',car:'Car',fog:'Map',tracker:'Trackers',variants:'Weapon variants',goldcamo:'Gold + camo',clothesshown:'Clothes shown',properties:'Garages',upgrades:'Car upgrades',profile:'Criminal profile',rellock:'Relationship',health:'Health',armour:'Body armor',focus:'Focus meter',relationship:'Relationship',record:'Clean record',gangops:'Gang operations',clean:'Scars & grime',collect:'Collectibles',carfix:'Car repair',swap:'Save swap',outfit:'Outfit',trophyset:'Trophies & challenges'})[kind] || t(kind in {bank:1,cash:1,savings:1} ? kind : 'other'); }
   function rowMaxValue(item) { return item.kind === 'other' ? null : item.max ?? ({ammo:9999,skill:100,bank:999999999,savings:999999999,cash:20000})[item.kind] ?? null; }
   // Toasts: short confirmations; they expire on the existing one-second tick (no extra timers).
   function toast(text, kind = 'ok') { toasts.push({text,kind,until:Date.now() + 3200,fresh:true}); toasts = toasts.slice(-4); paintToasts(); }
@@ -698,7 +699,7 @@
     const noKey = needKey();
     return heading(t('downloadTitle'),t('downloadDesc'),1)+`<div class="card-body"><div class="empty-visual">${ps5Art('idle')}</div><div class="instruction">${esc(t('downloadInfo'))}<span class="route">${esc(t('restartInfo'))}</span></div><div class="actions"><span class="muted small">${esc(state.job?.stage === 'paired' ? copy().stages.paired : '')}</span>${button(t('download'),'download','primary',blocked() || noKey,noKey ? 'aria-describedby="key-first"' : '')}${noKey ? keyFirst() : ''}</div></div>`;
   }
-  const KIND_ICON = {bank:'bank',savings:'bank',cash:'money',ammo:'ammo',ammotypes:'ammo',skill:'star',wardrobe:'shirt',gun:'weapon',car:'car',fog:'map',tracker:'car',variants:'weapon',properties:'car',upgrades:'car',profile:'star',rellock:'heart',other:'save',health:'heart',armour:'shield',focus:'bolt',relationship:'heart',record:'check',gangops:'check',clean:'sparkle',collect:'star',carfix:'car',phonecars:'car',gunkits:'weapon',presets:'shirt',outfitwear:'shirt',garments:'shirt'};
+  const KIND_ICON = {bank:'bank',savings:'bank',cash:'money',ammo:'ammo',ammotypes:'ammo',skill:'star',wardrobe:'shirt',gun:'weapon',car:'car',fog:'map',tracker:'car',variants:'weapon',goldcamo:'weapon',properties:'car',upgrades:'car',profile:'star',rellock:'heart',other:'save',health:'heart',armour:'shield',focus:'bolt',relationship:'heart',record:'check',gangops:'check',clean:'sparkle',collect:'star',carfix:'car',phonecars:'car',gunkits:'weapon',presets:'shirt',outfitwear:'shirt',garments:'shirt'};
   // 2026-12-05, the owner: each closed group bar carries a moving banner that shows what the group is (like Discord's
   // animated banners). Decoration only (aria-hidden, CSS transforms, stops with reduced motion).
   // the two dyln paintings (Character bar) are the only pictures besides picBox and the brand mark; ptImg draws nothing else
@@ -745,7 +746,7 @@
   const groupOf = item => ({bank:'money',savings:'money',cash:'money',skill:'skills',ammo:'ammo',ammotypes:'ammo',wardrobe:'wardrobe',fog:'map',health:'character',armour:'character',focus:'character',relationship:'character',collect:'map'})[item.kind] || 'more';
   // cars and weapons are ticked in their own cards; the death & arrest record and scars & grime are switched in Packages
   // 0.4.0: the phone list, weapon kits, saved outfits, the outfit worn and the new clothes are picked on their catalog tabs
-  const HIDDEN_KINDS = new Set(['car','gun','outfit','trophyset','record','gangops','tracker','variants','properties','upgrades','profile','rellock','clean','carfix','phonefix','garagemove','phonecars','gunkits','presets','outfitwear','garments']);
+  const HIDDEN_KINDS = new Set(['car','gun','outfit','trophyset','record','gangops','tracker','variants','goldcamo','properties','upgrades','profile','rellock','clean','carfix','phonefix','garagemove','phonecars','gunkits','presets','outfitwear','garments']);
   const GUN_CLASSES = ['Pistols','Revolvers','SMGs','Shotguns','Assault rifles','Tactical rifles','Sniper rifles','Heavy','Launchers','Throwables','Melee','Tools','Other'];
   const WHO = ['Lucia','Jason'];
   // Jason & Lucia's relationship levels (relationshipLevel 0-3) and the lowest value the game writes with each one.
@@ -777,6 +778,9 @@
     // 2026-12-04 trial (engine neon_variants): owned weapon variants the game hides (unlock state not 15) are shown and
     // can be equipped; found by Save Garage, PS5-confirmed there. Not in Tier 4 until the owner tests it on his PS5
     {id:'variants',name:'Weapon variants shown in game',icon:'weapon',kinds:['variants'],trial:true},
+    // 2026-12-04 trial (engine neon_goldcamo): the 3 unlock ids all 42 shooting-range golds turn on (gold plating) and the
+    // 3 camo unlock ids; the medals and their trophy are not touched. Not in Tier 4 until the owner tests it on his PS5
+    {id:'goldcamo',name:'Gold plating + camo unlocked',icon:'weapon',kinds:['goldcamo'],trial:true},
     // 2026-12-04 trial (engine neon_properties): give garages by name or all; the list shows which ones the save owns
     {id:'properties',name:'Garages & properties',icon:'car',kinds:['properties'],trial:true},
     // 2026-12-04 trial (engine neon_upgrades): Turbo / Transmission / Nitrous on cars parked in a garage spot, per car or all
@@ -792,7 +796,7 @@
     {id:'t1',name:'Tier 1',sub:'Starter',money:25000000,desc:'$25M money, all weapons, ammo, clothing & cars',features:TIER1},
     {id:'t2',name:'Tier 2',sub:'Pro',money:100000000,desc:'$100M money + Tier 1 + max stats: skills, 240 health, armor & Focus',features:TIER2},
     {id:'t3',name:'Tier 3',sub:'Elite',money:500000000,desc:'$500M money + Tier 2 + map, all collectibles, all trophies & challenges, Hot Together, clean record & no scars',features:[...TIER2,'map','collect','trophies','relationship','record','clean']},
-    {id:'t4',name:'Tier 4',sub:'Ultimate',money:1000000000,desc:'$1B money + everything',features:FEATURES.filter(f=>!['tracker','variants','properties','upgrades','profile','rellock'].includes(f.id)).map(f=>f.id)},
+    {id:'t4',name:'Tier 4',sub:'Ultimate',money:1000000000,desc:'$1B money + everything',features:FEATURES.filter(f=>!['tracker','variants','goldcamo','properties','upgrades','profile','rellock'].includes(f.id)).map(f=>f.id)},
   ];
   const shortMoney = n => n >= 1e9 ? `$${n / 1e9}B` : `$${n / 1e6}M`;
   function featureItems(f) { return (currentSlot()?.items || []).filter(i=>f.kinds.includes(i.kind)); }
@@ -937,6 +941,7 @@
     if (f.id === 'upgrades') { const r = rows[0], n = r.cars.filter(c=>c.canAdd.length).length; return r.max > r.value ? `${money(r.max - r.value)} upgrades can be added to ${money(n)} of your ${money(r.cars.length)} parked garage cars · turn on to add all, or pick per car below` : `All ${money(r.cars.length)} parked garage cars have every upgrade they can take`; }
     if (f.id === 'properties') { const r = rows[0]; return `You own ${money(r.value)} of ${money(r.max)} garages · turn on to add all the others, or pick them in the list below`; }
     if (f.id === 'variants') { const r = rows[0]; return r && r.value ? `All ${money(r.owned)} variants you own are shown in the game` : `${money(r.hidden)} of the ${money(r.owned)} variants you own are hidden in the game (Progress › Weapons › Variants) → shown and ready to equip`; }
+    if (f.id === 'goldcamo') { const r = rows[0]; if (r && r.value) return 'Gold plating and camo are unlocked'; const p = [r && r.gold ? 'gold plating (what all 42 shooting-range golds unlock; your medals stay as they are)' : '', r && r.camo ? `${money(r.camo)} camo${r.camo === 1 ? '' : 's'}` : ''].filter(Boolean); return 'Unlocks ' + p.join(' and '); }
     if (f.id === 'tracker') { const r = rows[0]; return r && r.value ? (r.state === 'done' ? 'Already unlocked by Randy’s “¡Dale Mamba!”' : 'Already unlocked') : 'Mod shops and Pay ’n’ Spray take cars with a red tracker, before Randy’s “¡Dale Mamba!”. Randy may not offer that mission after.'; }
     if (f.id === 'gangops') { const r = rows[0]; return `${money(r.value)} of ${money(r.max)} cleared now → ${money(r.max)}/${money(r.max)} in the stats menu (counter only)`; }
     if (f.id === 'record') { const r = rows[0]; return `${money(r.deaths || 0)} deaths, ${money(r.arrests || 0)} arrests now → all 0`; }
@@ -966,6 +971,44 @@
   }
   function slotLabel(file) { const m = String(file || '').match(/SARC0*(\d+)/i); return m ? `Manual save ${m[1]}` : 'Autosave'; }
   function pctText(p) { return `${Number(p).toFixed(1).replace(/\.0$/, '')}%`; }
+  // 2026-12-05 (0.5.0), the owner: every save in Save Swap's list gets a star, a name of his own, an info card (what is
+  // inside) and Delete. Kept on this PC (engine swap_labels.json, POST /api/swap_label). Delete only takes a save off this
+  // list (the Deleted tab puts it back): no file is deleted. The game never sees any of it.
+  let swapLabelsDemo = {};
+  const swapLabels = () => (MOCK ? swapLabelsDemo : aux.swap?.data?.labels) || {};
+  const swapLab = id => swapLabels()[id] || {};
+  async function setSwapLabel(ids, patch) {
+    if (MOCK) {
+      const now = Math.floor(Date.now() / 1000);
+      for (const id of ids) {
+        const v = {...swapLabelsDemo[id]};
+        if ('name' in patch) { if (patch.name) v.name = patch.name; else delete v.name; }
+        if ('fav' in patch) { if (patch.fav) v.fav = true; else delete v.fav; }
+        if ('del' in patch) { if (patch.del) v.del = now; else delete v.del; }
+        if (Object.keys(v).length) swapLabelsDemo[id] = v; else delete swapLabelsDemo[id];
+      }
+      render(); return true;
+    }
+    try {
+      const d = await request('swap_label', {ids, ...patch});
+      if (aux.swap?.data && d && typeof d.labels === 'object' && d.labels) aux.swap.data.labels = d.labels;
+      render(); return true;
+    } catch (e) { toast(e?.detail || e?.code || 'That change was not saved', 'error'); render(); return false; }
+  }
+  // the info card (ⓘ on a save): its name, PS5 user or folder, a completion ring and what it holds (POST /api/swap_cars)
+  function swapInfoView() {
+    const items = aux.swap?.data?.items || [], i = swap.info ? items.find(x=>x.id === swap.info) : null;
+    if (!i || exited || offline) return '';
+    const L = swapLab(i.id), game = i.subtitle || slotLabel(i.file), title = L.name || game, who = i.user || 'Unknown user', folder = /^Folder: /.test(who);
+    const fresh = Date.now() - (swap.infoAt || 0) < 400 ? ' enter' : '';   // the pop plays once, not on every redraw
+    const p = i.progress != null && Number.isFinite(Number(i.progress)) ? Math.max(0, Math.min(100, Number(i.progress))) : null;
+    const ring = p == null ? '' : `<div class="si-ring${p >= 99.5 ? ' full' : ''}${fresh}" style="--si-p:${p.toFixed(1)}" role="img" aria-label="${esc(pctText(p) + ' complete')}"><b>${esc(pctText(p))}</b><small>complete</small></div>`;
+    const when = new Date((i.gameSaved || i.saved) * 1000).toLocaleString([], {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    const sum = swapCarsView(i.id) || `<div class="swap-sum">${skeleton(1)}</div>`;
+    const acts = L.del ? button('↺ Restore to the list','swapRestore','primary',false,`data-id="${esc(i.id)}"`)
+      : `${button(L.fav ? '★ Favorite' : '☆ Add to favorites','swapFav',`ghost small-btn si-fav${L.fav ? ' on' : ''}`,false,`data-id="${esc(i.id)}"`)}${button('✎ Rename','swapRen','ghost small-btn',false,`data-id="${esc(i.id)}"`)}${swap.multi ? '' : button('Pick this save →','swapInfoPick','primary',blocked() || swap.pick === i.id,`data-id="${esc(i.id)}"`)}`;
+    return `<div class="si-scrim${fresh}" data-action="swapInfoClose"></div><section class="si-card${fresh}${L.fav ? ' fav' : ''}" role="dialog" aria-modal="true" aria-labelledby="si-title"><button type="button" class="wn-x" data-action="swapInfoClose" aria-label="Close">${icon('x')}</button><div class="si-glow" aria-hidden="true"></div><div class="si-head">${ring}<div class="si-titles"><div class="si-eyebrow">${icon(folder ? 'folder' : 'user')}<span>${esc(folder ? 'Folder ' + who.slice(8) : 'PS5 user ' + who)}</span></div><h2 id="si-title">${L.fav ? '<span class="swap-star" aria-label="Favorite">★</span> ' : ''}${esc(title)}</h2>${L.name ? `<p class="si-game">In the game: “${esc(game)}”</p>` : ''}<p class="si-meta">${esc(slotLabel(i.file))} · saved in game ${esc(when)}${i.region ? ` · <span class="region-badge">${esc(i.region)}</span>` : ''}${L.del ? ' · <b class="si-gone">In Deleted</b>' : ''}</p></div></div>${sum}<div class="actions si-actions">${acts}</div></section>`;
+  }
   // Save Swap (2026-12-03): the cars in the picked save, with their pictures, before it goes in (POST /api/swap_cars, read only)
   const swapCars = new Map();
   async function loadSwapCars(id) {
@@ -1003,26 +1046,42 @@
     // 2026-12-04, the owner: simpler. One button opens it (no fold to find), the sources are tabs (each PS5 user or folder,
     // plus All saves), a folder is added with Browse only, and the From → Into line says exactly what is swapped.
     const sw = aux.swap || {}, items = sw.data?.items || [], who = state.user?.name || 'this user', target = slot.subtitle || slotLabel(slot.file);
-    const name = i => i.user || 'Unknown user', users = [...new Set(items.map(name))];
-    const all = swap.user === '*', user = all ? '*' : users.includes(swap.user) ? swap.user : users[0] || '';
+    // 2026-12-05 (0.5.0), the owner: ★ favorites first and in their own tab, his own names, ⓘ what is inside, Delete (the
+    // Deleted tab puts a save back; nothing is deleted from the PC)
+    const lab = i => swapLab(i.id), live = items.filter(i=>!lab(i).del), binned = items.filter(i=>lab(i).del), favs = live.filter(i=>lab(i).fav);
+    const tab = swap.tab === 'fav' && favs.length ? 'fav' : swap.tab === 'del' && binned.length ? 'del' : '';
+    const name = i => i.user || 'Unknown user', users = [...new Set(live.map(name))];
+    const all = !tab && swap.user === '*', user = tab ? '' : all ? '*' : users.includes(swap.user) ? swap.user : users[0] || '';
     const day = s => new Date(s * 1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-    const mine = items.filter(i=>all || name(i) === user).sort((a,b)=>(b.progress ?? -1) - (a.progress ?? -1) || (b.gameSaved || b.saved) - (a.gameSaved || a.saved));
-    const chosen = items.find(i=>i.id === swap.pick), done = slot.swappedFrom;
+    const mine = (tab === 'fav' ? favs : tab === 'del' ? binned : live.filter(i=>all || name(i) === user)).sort((a,b)=>(lab(b).fav ? 1 : 0) - (lab(a).fav ? 1 : 0) || (b.progress ?? -1) - (a.progress ?? -1) || (b.gameSaved || b.saved) - (a.gameSaved || a.saved));
+    const best = mine.filter(i=>i.progress != null).sort((a,b)=>b.progress - a.progress)[0];
+    const chosen = live.find(i=>i.id === swap.pick), done = slot.swappedFrom;
     const isDone = done && chosen && done.user === chosen.user && done.subtitle === chosen.subtitle && done.file === chosen.file;
     const isFolder = u => /^Folder: /.test(u);
     // 2026-12-05, the owner: only the source in use shows; every other user and folder waits behind "Show all"
     const shown = swap.showAll ? users : users.filter(u=>u === user);
-    const chips = shown.map(u=>`<button type="button" class="swap-chip ${u === user ? 'on' : ''}" data-action="swapUser" data-user="${esc(u)}" aria-pressed="${u === user}">${icon(isFolder(u) ? 'folder' : 'user')}<span>${esc(u)}</span> <small>${items.filter(i=>name(i) === u).length}</small></button>`).join('')
-      + (users.length > 1 && swap.showAll ? `<button type="button" class="swap-tab-all ${all ? 'on' : ''}" data-action="swapUser" data-user="*" aria-pressed="${all}">${icon('save')}<span>All saves</span> <small>${items.length}</small></button>` : '')
-      + (users.length > 1 ? `<button type="button" class="swap-more" data-action="swapShowAll" aria-expanded="${!!swap.showAll}">${icon(swap.showAll ? 'eyeoff' : 'grid')}<span>${swap.showAll ? 'Hide other users & folders' : `Show all users & folders (${users.length - (all ? 0 : 1)})`}</span></button>` : '');
+    const favChip = favs.length ? `<button type="button" class="swap-chip swap-chip-fav ${tab === 'fav' ? 'on' : ''}" data-action="swapTab" data-tab="fav" aria-pressed="${tab === 'fav'}"><span class="swap-star" aria-hidden="true">★</span><span>Favorites</span> <small>${favs.length}</small></button>` : '';
+    const delChip = binned.length ? `<button type="button" class="swap-chip swap-chip-del ${tab === 'del' ? 'on' : ''}" data-action="swapTab" data-tab="del" aria-pressed="${tab === 'del'}">${icon('trash')}<span>Deleted</span> <small>${binned.length}</small></button>` : '';
+    const chips = favChip + shown.map(u=>`<button type="button" class="swap-chip ${u === user ? 'on' : ''}" data-action="swapUser" data-user="${esc(u)}" aria-pressed="${u === user}">${icon(isFolder(u) ? 'folder' : 'user')}<span>${esc(u)}</span> <small>${live.filter(i=>name(i) === u).length}</small></button>`).join('')
+      + (users.length > 1 && swap.showAll ? `<button type="button" class="swap-tab-all ${all ? 'on' : ''}" data-action="swapUser" data-user="*" aria-pressed="${all}">${icon('save')}<span>All saves</span> <small>${live.length}</small></button>` : '')
+      + (users.length > 1 || (tab && users.length) ? `<button type="button" class="swap-more" data-action="swapShowAll" aria-expanded="${!!swap.showAll}">${icon(swap.showAll ? 'eyeoff' : 'grid')}<span>${swap.showAll ? 'Hide other users & folders' : `Show all users & folders (${users.length - (all || tab ? 0 : 1)})`}</span></button>` : '')
+      + delChip;
     const srcLabel = all ? 'all saves on this PC' : isFolder(user) ? `the folder “${user.replace(/^Folder: /, '')}”` : `PS5 user ${user}`;
     const fresh = !all && isFolder(user) && user === swap.want;
-    const guide = items.length && user ? `<div class="swap-guide${fresh ? ' fresh' : ''}">${icon(fresh ? 'sparkle' : isFolder(user) ? 'folder' : 'user')}<span>${fresh ? `<b>These are the saves we just opened from ${esc(srcLabel)}.</b> ${swap.multi ? `Tick up to ${SWAP_MANY_MAX} of them below.` : 'Pick ONE of them below: it is the save that gets copied.'}` : `<b>Showing ${mine.length} ${mine.length === 1 ? 'save' : 'saves'} from ${esc(srcLabel)}.</b> ${swap.multi ? `Tick up to ${SWAP_MANY_MAX} below, then choose where each one goes.` : 'Pick ONE below to copy it.'}`}</span></div>` : '';
-    const pick = (i,k) => `<label class="car-pick swap-pick ${(swap.multi ? swap.many.has(i.id) : swap.pick === i.id) ? 'on' : ''}">${swap.multi ? `<input type="checkbox" data-swapm="${esc(i.id)}" aria-label="${esc('Copy from ' + name(i) + ': ' + (i.subtitle || slotLabel(i.file)))}" ${swap.many.has(i.id) ? 'checked' : ''} ${blocked() || (!swap.many.has(i.id) && swap.many.size >= SWAP_MANY_MAX) ? 'disabled' : ''}>` : `<input type="radio" name="swap-src" data-swap="${esc(i.id)}" aria-label="${esc('Copy from ' + name(i) + ': ' + (i.subtitle || slotLabel(i.file)))}" ${swap.pick === i.id ? 'checked' : ''} ${blocked() ? 'disabled' : ''}>`}<span class="gun-text"><span class="gun-name">${esc(i.subtitle || slotLabel(i.file))}</span><small>${all ? `${esc(name(i))} · ` : ''}${esc(slotLabel(i.file))} · saved in game ${esc(day(i.gameSaved || i.saved))}${k === 0 && mine.length > 1 && i.progress != null ? ' · most complete' : ''}</small></span>${i.region ? `<span class="region-badge" title="${esc(i.title || '')}">${esc(i.region)}</span>` : ''}${i.progress != null ? `<span class="tag ${i.progress >= 99.5 ? 'ok' : ''}">${pctText(i.progress)}</span>` : ''}</label>`;
+    const delAllBtn = !all && user && mine.length ? button(swap.delAll === user ? `Sure? Delete all ${mine.length}` : `Delete all ${mine.length}`,'swapDelAll',`ghost small-btn swap-delall${swap.delAll === user ? ' sure' : ''}`,false,`data-user="${esc(user)}" title="${esc('Take every save of ' + user.replace(/^Folder: /, 'the folder ') + ' off this list (Deleted puts them back)')}"`) : '';
+    const tabGuide = tab === 'fav' ? `<div class="swap-guide fav"><span class="swap-star" aria-hidden="true">★</span><span><b>Your ${mine.length} favorite ${mine.length === 1 ? 'save' : 'saves'}</b>, from every PS5 user and folder. ${swap.multi ? `Tick up to ${SWAP_MANY_MAX} below.` : 'Pick ONE below to copy it.'}</span></div>`
+      : tab === 'del' ? `<div class="swap-guide del">${icon('trash')}<span><b>${mine.length} deleted ${mine.length === 1 ? 'save' : 'saves'}.</b> They are off the list, not off your PC. Restore puts one back.</span>${button('Restore all','swapRestoreAll','ghost small-btn')}</div>` : '';
+    const guide = tab ? tabGuide : items.length && user ? `<div class="swap-guide${fresh ? ' fresh' : ''}">${icon(fresh ? 'sparkle' : isFolder(user) ? 'folder' : 'user')}<span>${fresh ? `<b>These are the saves we just opened from ${esc(srcLabel)}.</b> ${swap.multi ? `Tick up to ${SWAP_MANY_MAX} of them below.` : 'Pick ONE of them below: it is the save that gets copied.'}` : `<b>Showing ${mine.length} ${mine.length === 1 ? 'save' : 'saves'} from ${esc(srcLabel)}.</b> ${swap.multi ? `Tick up to ${SWAP_MANY_MAX} below, then choose where each one goes.` : 'Pick ONE below to copy it.'}`}</span>${delAllBtn}</div>` : '';
+    const tool = (action, i, ic, label, cls = '') => `<button type="button" class="swap-tool ${cls}" data-action="${action}" data-id="${esc(i.id)}" title="${esc(label)}" aria-label="${esc(label)}">${ic}</button>`;
+    const tools = i => { const L = lab(i); return `<div class="swap-tools" role="group" aria-label="${esc('Save tools: ' + (L.name || i.subtitle || slotLabel(i.file)))}">${tool('swapInfo', i, icon('info'), 'What is inside', 'info')}${tab === 'del' ? tool('swapRestore', i, icon('undo'), 'Restore to the list', 'restore') : tool('swapFav', i, L.fav ? '★' : '☆', L.fav ? 'Remove from favorites' : 'Add to favorites', L.fav ? 'fav on' : 'fav') + tool('swapRen', i, icon('edit'), 'Rename (in this tool only)', 'ren') + tool('swapDel', i, icon('trash'), 'Delete from this list', 'del')}</div>`; };
+    const renRow = i => `<div class="swap-src renaming" data-src="${esc(i.id)}"><div class="swap-ren-row"><input class="text-input swap-ren-input" id="swap-ren" data-id="${esc(i.id)}" maxlength="40" placeholder="${esc(i.subtitle || slotLabel(i.file))}" value="${esc(lab(i).name || '')}" autocomplete="off" spellcheck="false" aria-label="${esc('A name for ' + (i.subtitle || slotLabel(i.file)))}">${button('Save name','swapRenDone','primary small-btn',false,`data-id="${esc(i.id)}"`)}${button('Cancel','swapRenCancel','ghost small-btn')}</div><small class="muted">Only in this tool: the game keeps “${esc(i.subtitle || slotLabel(i.file))}”. Empty takes the name off.</small></div>`;
+    const card = (i,k) => swap.ren === i.id ? renRow(i) : `<div class="swap-src${lab(i).fav ? ' fav' : ''}${tab === 'del' ? ' gone' : ''}" data-src="${esc(i.id)}"${lab(i).fav ? ' data-fav="1"' : ''}>${tab === 'del' ? pickGone(i) : pick(i,k)}${tools(i)}</div>`;
+    const pickGone = i => `<div class="car-pick swap-pick swap-gone"><span class="gun-text"><span class="gun-name">${esc(lab(i).name || i.subtitle || slotLabel(i.file))}</span><small>${esc(name(i).replace(/^Folder: /, 'Folder '))} · ${esc(slotLabel(i.file))} · saved in game ${esc(day(i.gameSaved || i.saved))}</small></span>${i.progress != null ? `<span class="tag">${pctText(i.progress)}</span>` : ''}</div>`;
+    const pick = (i,k) => `<label class="car-pick swap-pick ${(swap.multi ? swap.many.has(i.id) : swap.pick === i.id) ? 'on' : ''}">${swap.multi ? `<input type="checkbox" data-swapm="${esc(i.id)}" aria-label="${esc('Copy from ' + name(i) + ': ' + (lab(i).name || i.subtitle || slotLabel(i.file)))}" ${swap.many.has(i.id) ? 'checked' : ''} ${blocked() || (!swap.many.has(i.id) && swap.many.size >= SWAP_MANY_MAX) ? 'disabled' : ''}>` : `<input type="radio" name="swap-src" data-swap="${esc(i.id)}" aria-label="${esc('Copy from ' + name(i) + ': ' + (lab(i).name || i.subtitle || slotLabel(i.file)))}" ${swap.pick === i.id ? 'checked' : ''} ${blocked() ? 'disabled' : ''}>`}<span class="gun-text"><span class="gun-name">${lab(i).fav ? '<span class="swap-star" aria-label="Favorite">★</span>' : ''}${esc(lab(i).name || i.subtitle || slotLabel(i.file))}</span>${lab(i).name ? `<small class="swap-src-game">In the game: “${esc(i.subtitle || slotLabel(i.file))}”</small>` : ''}<small>${all || tab ? `${esc(name(i))} · ` : ''}${esc(slotLabel(i.file))} · saved in game ${esc(day(i.gameSaved || i.saved))}${i === best && mine.length > 1 ? ' · most complete' : ''}</small></span>${i.region ? `<span class="region-badge" title="${esc(i.title || '')}">${esc(i.region)}</span>` : ''}${i.progress != null ? `<span class="tag ${i.progress >= 99.5 ? 'ok' : ''}">${pctText(i.progress)}</span>` : ''}</label>`;
     const addFolderBtn = PHONE ? browseButtons() : button('＋ Add a folder…','swapBrowse','row-btn swap-add',blocked());
     const list = sw.loading ? skeleton(2) : sw.error ? `<p class="inline-error">${esc(sw.error)}</p>` : !sw.data ? ''
       : `<div class="swap-step"><span class="swap-num">1</span><b>Copy from</b><small>The % is the game’s own completion.</small></div><div class="swap-tabs" role="group" aria-label="Where the save comes from">${chips}${addFolderBtn}</div>${guide}`
-        + (!items.length ? '<p class="muted small">No saves on this PC yet. Download the PS5 user whose save you want to copy, or press “Add a folder…”.</p>' : `<div class="car-grid swap-grid">${mine.map(pick).join('')}</div>${chosen ? swapCarsView(chosen.id) : ''}`)
+        + (!items.length ? '<p class="muted small">No saves on this PC yet. Download the PS5 user whose save you want to copy, or press “Add a folder…”.</p>' : !mine.length && !tab ? '<p class="muted small">Every save is in Deleted. Open “Deleted” to bring one back.</p>' : `<div class="car-grid swap-grid">${mine.map(card).join('')}</div>${chosen ? swapCarsView(chosen.id) : ''}`)
         + `<div class="swap-step"><span class="swap-num">2</span><b>Into</b><span>${esc(who)}’s “${esc(target)}” · ${esc(slotLabel(slot.file))}${slot.region ? ` · <span class="region-badge">${esc(slot.region)}</span>` : ''}</span><small>To use another of ${esc(who)}’s saves, choose it at the top. You can swap into several saves: each one goes up in the same upload.</small></div>`;
     // 2026-12-04, the owner: the two saves are linked by a moving beam, so it is clear what goes where, and one sentence
     // says it straight: which save is copied, into which one, and what that replaces.
@@ -2576,7 +2635,7 @@
     let entering = Date.now() - enterAt;
     if (entering < 0) { enterAt = 0; entering = Infinity; }   // the clock was set back: the entrance counts as played
     const enter = entering < 700 ? `data-enter style="--enter:-${(entering / 1000).toFixed(2)}s" ` : '';
-    root.innerHTML = `<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout" ${power ? 'inert' : ''}><aside class="sidebar"><div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div></div>${discordCard()}${stepsNav(step)}${toolsNav()}${accountCard()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}${studioView()}${rpView()}${gpAddView()}<div class="content">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyShown ? '' : keyCard()}${view && view !== 'accounts' && running() ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p>${esc(t('footer'))}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : 'offline') : state ? copy().stages[state.job?.stage] || t('steps')[step] : t('loading'))}</div></div>`;
+    root.innerHTML = `<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout" ${power ? 'inert' : ''}><aside class="sidebar"><div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div></div>${discordCard()}${stepsNav(step)}${toolsNav()}${accountCard()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}${studioView()}${rpView()}${gpAddView()}<div class="content">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyShown ? '' : keyCard()}${view && view !== 'accounts' && running() ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p>${esc(t('footer'))}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView() + swapInfoView()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : 'offline') : state ? copy().stages[state.job?.stage] || t('steps')[step] : t('loading'))}</div></div>`;
     document.documentElement.lang = window.UI_LANGUAGES[lang].locale;
     document.documentElement.classList?.toggle('menu-open', PHONE && menuOpen && !power);
     const live = running() && pctTarget !== null ? `${Math.round(pctTarget)}% · ` : running() ? '… ' : state?.job?.stage === 'uploaded' && state.job.status === 'done' ? '✓ ' : '';
@@ -2949,8 +3008,41 @@
     if (action === 'armoryWho') { armory.who = Number(el.dataset.who); armory.cls = 'All'; gunUi.kit = null; gunUi.kind = 'all'; render(); if (unlockTab === 'weapons') void loadCatalog('weapons', armory.who); return; }
     if (action === 'swapLoad' && !blocked()) { void loadAux('swap'); return; }
     if (action === 'swapBrowse' && !blocked()) { void browseFolder(); return; }
-    if (action === 'swapClose') { aux.swap = {}; swap.pick = ''; render(); return; }
-    if (action === 'swapUser') { swap.user = el.dataset.user || ''; swap.showAll = false; render(); return; }   // picking a source hides the others again
+    if (action === 'swapClose') { aux.swap = {}; swap.pick = ''; swap.tab = swap.ren = swap.info = swap.delAll = ''; render(); return; }
+    if (action === 'swapUser') { swap.user = el.dataset.user || ''; swap.showAll = false; swap.tab = swap.delAll = ''; render(); return; }   // picking a source hides the others again
+    // 2026-12-05 (0.5.0): Favorites / Deleted tabs, star, name, delete, restore, the info card (setSwapLabel: this PC only)
+    if (action === 'swapTab') { swap.tab = el.dataset.tab || ''; swap.showAll = false; swap.delAll = ''; render(); return; }
+    if (action === 'swapFav') { const id = el.dataset.id, on = !swapLab(id).fav; void setSwapLabel([id], {fav:on}).then(ok=>ok && toast(on ? 'Added to favorites' : 'Removed from favorites')); return; }
+    if (action === 'swapRen') {
+      const id = el.dataset.id, it = (aux.swap?.data?.items || []).find(x=>x.id === id);
+      if (!it) return;
+      if (swap.info) { swap.info = ''; if (!(swap.tab === 'fav' && swapLab(id).fav)) { swap.tab = ''; swap.user = it.user || 'Unknown user'; } }
+      swap.ren = id; render(); document.getElementById('swap-ren')?.focus?.(); return;
+    }
+    if (action === 'swapRenCancel') { swap.ren = ''; render(); return; }
+    if (action === 'swapRenDone') { const id = el.dataset.id || swap.ren, v = String(document.getElementById('swap-ren')?.value || '').replace(/\s+/g, ' ').trim().slice(0, 40); swap.ren = ''; if (id) void setSwapLabel([id], {name:v}).then(ok=>ok && toast(v ? `Named “${v}” (in this tool only)` : 'Name taken off')); else render(); return; }
+    if (action === 'swapDel') { const id = el.dataset.id; if (swap.pick === id) swap.pick = ''; swap.many.delete(id); if (swap.info === id) swap.info = ''; void setSwapLabel([id], {del:true}).then(ok=>ok && toast('Moved to Deleted: it can go back any time')); return; }
+    if (action === 'swapRestore') { const id = el.dataset.id; void setSwapLabel([id], {del:false}).then(ok=>ok && toast('Back in the list')); return; }
+    if (action === 'swapRestoreAll') { const ids = (aux.swap?.data?.items || []).filter(i=>swapLab(i.id).del).map(i=>i.id); if (ids.length) void setSwapLabel(ids, {del:false}).then(ok=>{ if (ok) { swap.tab = ''; render(); toast(`${ids.length} back in the list`); } }); return; }
+    if (action === 'swapDelAll') {
+      const u = el.dataset.user || '';
+      if (swap.delAll !== u) { swap.delAll = u; render(); return; }   // the first click asks, the second one deletes
+      swap.delAll = '';
+      const ids = (aux.swap?.data?.items || []).filter(i=>(i.user || 'Unknown user') === u && !swapLab(i.id).del).map(i=>i.id);
+      if (ids.includes(swap.pick)) swap.pick = '';
+      ids.forEach(id=>swap.many.delete(id));
+      if (ids.length) void setSwapLabel(ids, {del:true}).then(ok=>ok && toast(`${ids.length} moved to Deleted: they can go back any time`)); else render();
+      return;
+    }
+    if (action === 'swapInfo') { swap.info = el.dataset.id || ''; swap.infoAt = Date.now(); swap.delAll = ''; render(); document.querySelector('.si-card .wn-x')?.focus?.(); void loadSwapCars(swap.info); return; }
+    if (action === 'swapInfoClose') { swap.info = ''; render(); return; }
+    if (action === 'swapInfoPick') {
+      const id = el.dataset.id || swap.info, it = (aux.swap?.data?.items || []).find(x=>x.id === id);
+      swap.info = '';
+      if (it && !blocked() && !swapLab(id).del) { swap.pick = id; if (!(swap.tab === 'fav' && swapLab(id).fav)) { swap.tab = ''; swap.user = it.user || 'Unknown user'; } render(); void loadSwapCars(id); }
+      else render();
+      return;
+    }
     if (action === 'swapShowAll') { swap.showAll = !swap.showAll; render(); return; }
     if (action === 'swap') { if (swap.pick && !blocked()) void perform('swap',{source:swap.pick,slot:selected}); return; }
     if (action === 'swapMulti') { swap.multi = !swap.multi; swap.many.clear(); render(); return; }
@@ -3126,6 +3218,11 @@
     if (PHONE && menuOpen && event.key === 'Escape') { menuOpen = false; render(); return; }
     if (state?.whatsNew && !wnClosed && event.key === 'Escape') { void whatsNewSeen(); return; }
     if (studioUi.id && event.key === 'Escape') { studioUi.id = ''; render(); return; }
+    if (swap.info && event.key === 'Escape') { swap.info = ''; render(); return; }
+    if (event.target.id === 'swap-ren') {
+      if (event.key === 'Enter') { event.preventDefault(); root.querySelector('[data-action="swapRenDone"]')?.click(); return; }
+      if (event.key === 'Escape') { event.preventDefault(); swap.ren = ''; render(); return; }
+    }
     if (event.target.id === 'preload-name') {
       if (event.key === 'Enter') { event.preventDefault(); root.querySelector('[data-action="preloadSave"]')?.click(); return; }
       if (event.key === 'Escape') { event.preventDefault(); preloadUi.naming = false; render(); return; }

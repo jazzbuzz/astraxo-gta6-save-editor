@@ -110,6 +110,39 @@ def only_changed(old, new, allowed):
     return gaps(old, eo) == gaps(new, en) and old[:16] == new[:16]
 
 
+def unlock_raised(old, new, mid=None):
+    """0.5.0 (neon_goldcamo.clothes_shown, trial): the unlock lists may change only where a garment that `new` owns and
+    `old` does not (either character, read with O.garments) had a state lacking a bit of 15: it becomes state | 15. Every
+    other id, position and state, and the rest of those sections, stays. With `mid` (the save after money.patch's own
+    part, for the rehearsal whose hook-2 writes come later), exactly the garments `mid` added are the ones raised.
+    (hashes of the changed sections, ids raised), or None."""
+    import neon_variants as NV
+    eo, so, *_ = M._load(old)
+    en, sn, *_ = M._load(new)
+    lo, ln = NV._lists(eo, so), NV._lists(en, sn)
+    if set(lo) != set(ln) or any(lo[k][:2] != ln[k][:2] for k in lo):
+        return None
+    hx = lambda v: int(v, 16) if isinstance(v, str) else int(v)
+    own = lambda b, n: {hx(x['item']) for x in O.garments(b, n)['rows'] if x['where'] == 'wardrobe'}
+    top = new if mid is None else mid
+    added = (own(top, 0) - own(old, 0)) | (own(top, 1) - own(old, 1))
+    want = {k for k in added if k in lo and lo[k][2] | 15 != lo[k][2]}
+    got = {k for k in lo if ln[k][2] != lo[k][2]}
+    if got != want or any(ln[k][2] != lo[k][2] | 15 for k in got):
+        return None
+    per = {}
+    for k in got:
+        per.setdefault(lo[k][0], []).append((lo[k][1], ln[k][2]))
+    for n, edits in per.items():
+        exp = json.loads(so[n])
+        data = exp[NV.CODE]['$0x%08x' % eo[n][0]][NV.K_STATES]['$data']
+        for pos, v in edits:
+            data[pos] = v
+        if json.loads(sn[n]) != exp:
+            return None
+    return {eo[n][0] for n in per}, got
+
+
 def all_json(b):
     try:
         for _, t in sections(b)[0]:
@@ -823,8 +856,31 @@ check(wr['max'] == BASE[0] and wr2['value'] == wr2['max'] == BASE[0] and row_of(
       and row_of(nb, 'presets', 0)['value'] == pr['value'] + 1 and row_of(nb, 'outfitwear', 0)['value'] == 1
       and [x['what'] for x in log if x['what'] in ('wardrobe', 'garments', 'presets')] == ['wardrobe', 'garments', 'presets'],
       'rehearsed patch, save10 Lucia: Clothing Max (today\'s path) reaches its max %d; 2 extras and 1 preset written beside it' % BASE[0])
-check(only_changed(b10, nb, {O.SEC_INV, O.SEC_LOOKS, M.SEC_STAT}) and all_json(nb) and game_end(nb),
-      'rehearsed patch: only the inventory, appearance (and money.patch\'s stats) sections change; JSON; the game\'s end')
+seed(40)
+mid = M.patch(b10, [{'src': 'wardrobe', 'inv': 0, 'idx': 0, 'value': wr['value'], 'newValue': wr['max']}])[0]
+up = unlock_raised(b10, nb, mid)
+cs = [x for x in log if x['what'] == 'clothesshown']
+check(up is not None and only_changed(b10, nb, {O.SEC_INV, O.SEC_LOOKS, M.SEC_STAT} | up[0]) and all_json(nb) and game_end(nb)
+      and len(cs) == (1 if up[1] else 0) and all(x['trial'] is True and {int(c['id'], 16) for c in x['changes']} == up[1] for x in cs),
+      'rehearsed patch: only the inventory, appearance (and money.patch\'s stats) sections change, + the unlock lists only where '
+      'a garment money.patch added sat below 15 (now | 15, 0.5.0 trial, logged as clothesshown: %d); JSON; the game\'s end'
+      % len(up[1] if up else ()))
+# 0.5.0: money.patch with hooks 1-3 in (the owner build's policy): the same 3 changes; every garment the patch added (Max,
+# the 2 extras, the preset's) that sat below 15 is raised to | 15, nothing else in the unlock lists
+import app  # noqa: E402
+seed(40)
+rb, rlog = M.patch(b10, [{'src': 'wardrobe', 'inv': 0, 'idx': 0, 'value': wr['value'], 'newValue': wr['max']},
+                         {'src': 'garment', 'inv': 0, 'idx': 0, 'value': gr['value'], 'newValue': gr['value'] + 2, 'pick': [cap['i'], cap['i'] + 4]},
+                         {'src': 'preset', 'inv': 0, 'idx': 0, 'value': pr['value'], 'newValue': pr['value'] + 1, 'pick': [5], 'wear': 5}],
+                   app.money_policy(app.policy_now(test=True)))
+rup = unlock_raised(b10, rb)
+rcs = [x for x in rlog if x['what'] == 'clothesshown']
+check(rup is not None and len(rup[1]) > len(up[1] if up else ()) and only_changed(b10, rb, {O.SEC_INV, O.SEC_LOOKS, M.SEC_STAT} | rup[0])
+      and all_json(rb) and game_end(rb) and [x['what'] for x in rlog][-1] == 'clothesshown' and len(rcs) == 1
+      and rcs[0]['trial'] is True and {int(c['id'], 16) for c in rcs[0]['changes']} == rup[1]
+      and all(c['to'] == c['from'] | 15 for c in rcs[0]['changes']),
+      'money.patch (hooks in, 0.5.0): Max + 2 extras + 1 preset; all %d added garments below 15 raised to | 15 (more than the '
+      'rehearsal\'s), logged last as clothesshown; nothing else in the unlock lists; JSON; the game\'s end' % len(rup[1] if rup else ()))
 
 # =========================================================================== L. guards and read-back checks (finding 5)
 print('L. shape guards and read-back checks on synthetic copies', flush=True)

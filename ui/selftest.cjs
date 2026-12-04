@@ -152,10 +152,10 @@ async function main() {
   const ticked = () => h.root.querySelectorAll('[data-car]').filter(b=>'checked' in b.attrs && !('disabled' in b.attrs)).length;
   const gunBoxes = () => h.root.querySelectorAll('[data-gun]'), reviewHas = s => h.doc.getElementById('review-list').querySelectorAll('b').some(b=>b.textContent === s);
   check(h.root.querySelectorAll('.tier-card').length === 4,'Packages: four tier cards');
-  check(h.root.querySelectorAll('.feature').length === 18 && h.root.querySelector('[data-feature="money"]') && h.root.querySelector('[data-feature="variants"]') && h.root.querySelector('[data-feature="properties"]') && h.root.querySelector('[data-feature="upgrades"]'),'Packages: one toggle per feature this save has (no skill rows; money and trophies & challenges included; 2026-12-05 + tracker and criminal profile trials; 2026-12-04 + weapon variants, garages and car upgrades trials)');
+  check(h.root.querySelectorAll('.feature').length === 19 && h.root.querySelector('[data-feature="money"]') && h.root.querySelector('[data-feature="variants"]') && h.root.querySelector('[data-feature="goldcamo"]') && h.root.querySelector('[data-feature="properties"]') && h.root.querySelector('[data-feature="upgrades"]'),'Packages: one toggle per feature this save has (no skill rows; money and trophies & challenges included; 2026-12-05 + tracker and criminal profile trials; 2026-12-04 + weapon variants, garages and car upgrades trials, + gold plating + camo trial)');
   check(h.root.querySelectorAll('.prop-row').length === 18 && h.root.querySelectorAll('.prop-pick').length === 6,'Garages & properties: all 18 garages listed, the 6 not owned can be picked');
   check(h.root.querySelectorAll('.up-row').length === 13 && h.root.querySelectorAll('.up-chip').length === 39 && h.root.querySelectorAll('[data-action="upPick"]').length === 19 && h.root.querySelectorAll('.have').length === 20 && h.root.querySelector('[data-action="upAll"]'),'Car upgrades: the 13 parked garage cars listed, 19 upgrades to pick, 20 shown as fitted, and Upgrade all parked cars');
-  { const z = h.root.querySelector('.trial-zone'); check(z && z.querySelectorAll('.feature').length === 5 && z.querySelector('[data-feature="upgrades"]') && z.querySelector('[data-feature="tracker"]') && z.querySelector('[data-feature="profile"]') && z.querySelector('[data-feature="variants"]') && z.querySelector('[data-feature="properties"]') && !h.root.querySelectorAll('.feature-list').filter(l=>!l.attrs.class.includes('trial-list')).some(l=>l.querySelector('.trial-feat')), 'Packages: trial features in their own New features group, none mixed into the main list'); }
+  { const z = h.root.querySelector('.trial-zone'); check(z && z.querySelectorAll('.feature').length === 6 && z.querySelector('[data-feature="goldcamo"]') && z.querySelector('[data-feature="upgrades"]') && z.querySelector('[data-feature="tracker"]') && z.querySelector('[data-feature="profile"]') && z.querySelector('[data-feature="variants"]') && z.querySelector('[data-feature="properties"]') && !h.root.querySelectorAll('.feature-list').filter(l=>!l.attrs.class.includes('trial-list')).some(l=>l.querySelector('.trial-feat')), 'Packages: trial features in their own New features group, none mixed into the main list'); }
   { const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : ''; const pf = h.root.querySelectorAll('.feature').find(f=>f.attrs['data-feature'] === 'profile' || f.querySelector('[data-feature="profile"]')); check(pf && pf.querySelector('.trial-chip') && dp(pf).includes('Lucia') && dp(pf).includes('Jason'), 'Criminal profile: its own toggle with a Trial chip, naming Lucia and Jason'); }
   { const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : ''; const tf = h.root.querySelectorAll('.feature').find(f=>f.attrs['data-feature'] === 'tracker' || f.querySelector('[data-feature="tracker"]')); check(tf && tf.querySelector('.trial-chip') && dp(tf).includes('Advanced trackers removable'), 'Tracker removal: its own toggle with a Trial chip'); }
   h.click('[data-action="pickTier"][data-tier="t1"]');
@@ -237,6 +237,46 @@ async function main() {
   check(h.root.querySelector('[data-action="swap"]') && !h.root.querySelector('[data-action="swap"]').disabled && h.root.querySelector('.swap-go'),'Save Swap: picking a save offers the swap with a summary');
   h.click('[data-action="swapUser"][data-user="Player"]');
   check(h.root.querySelectorAll('[data-swap]').length === 1,'Save Swap: the user chips filter the list');
+  { // 2026-12-05 (0.5.0), the owner: every save in the list has ⓘ info (a glowing card), ★ favorite, ✎ rename and 🗑 delete
+    // (off this list only: Deleted puts it back). Everything is undone at the end, so the checks after this one see the list as before.
+    const q = s => h.root.querySelector(s), qa = s => h.root.querySelectorAll(s), src = id => q(`[data-src="${id}"]`);
+    check(qa('.swap-tools').length === 1 && q('[data-action="swapInfo"][data-id="demo-swap-3"]') && q('[data-action="swapFav"][data-id="demo-swap-3"]')
+      && q('[data-action="swapRen"][data-id="demo-swap-3"]') && q('[data-action="swapDel"][data-id="demo-swap-3"]') && !q('.si-card'),'Save Swap list: each save has info, star, rename and delete; no card open');
+    h.click('[data-action="swapInfo"][data-id="demo-swap-3"]');
+    check(q('.si-card') && q('.si-card').attrs.role === 'dialog' && q('.si-ring') && q('.si-card .ss-box') && q('#si-title').textContent.includes('Fresh Start')
+      && q('[data-action="swapInfoPick"]') && q('.si-scrim'),'info card: a dialog with the completion ring, the save’s name and what it holds');
+    h.click('[data-action="swapInfoClose"]');
+    check(!q('.si-card') && !q('.si-scrim'),'info card: Close takes it away');
+    h.click('[data-action="swapFav"][data-id="demo-swap-3"]');
+    check(q('[data-action="swapTab"][data-tab="fav"]') && src('demo-swap-3') && src('demo-swap-3').attrs['data-fav'] === '1' && q('.swap-tool').matches('.info'),'star: a favorite, and a Favorites tab appears');
+    h.click('[data-action="swapTab"][data-tab="fav"]');
+    check(qa('[data-swap]').length === 1 && q('[data-swap="demo-swap-3"]') && q('.swap-guide').matches('.fav'),'Favorites tab: the favorite saves of every user and folder');
+    h.click('[data-action="swapRen"][data-id="demo-swap-3"]');
+    check(q('#swap-ren') && !q('[data-swap="demo-swap-3"]') && q('[data-action="swapRenDone"]'),'rename: a name field in place of the card');
+    q('#swap-ren').value = '  My   best run '; h.click('[data-action="swapRenDone"]');
+    check(src('demo-swap-3').querySelector('.gun-name').textContent === 'My best run' && src('demo-swap-3').querySelector('.swap-src-game') && !q('#swap-ren'),'rename: the card shows the new name (spaces tidied) and the game’s name under it');
+    h.click('[data-action="swapInfo"][data-id="demo-swap-3"]');
+    check(q('#si-title').textContent.includes('My best run') && q('.si-game') && q('.si-card').matches('.fav'),'info card: his name, the game’s name and the star');
+    h.click('[data-action="swapInfoClose"]');
+    h.click('[data-action="swapRen"][data-id="demo-swap-3"]'); q('#swap-ren').value = ''; h.click('[data-action="swapRenDone"]');
+    check(src('demo-swap-3').querySelector('.gun-name').textContent === 'Fresh Start' && !src('demo-swap-3').querySelector('.swap-src-game'),'rename: an empty name takes it off');
+    h.click('[data-action="swapFav"][data-id="demo-swap-3"]');
+    check(!q('[data-action="swapTab"][data-tab="fav"]') && q('[data-swap="demo-swap-3"]') && !src('demo-swap-3').attrs['data-fav'],'star again: not a favorite; with none left the Favorites tab goes');
+    h.click('[data-action="swapDel"][data-id="demo-swap-3"]');
+    check(!q('[data-swap="demo-swap-3"]') && q('[data-action="swapTab"][data-tab="del"]') && !q('[data-action="swapUser"][data-user="Player"]'),'delete: the save leaves the list (its user too, with no save left) and a Deleted tab appears');
+    h.click('[data-action="swapTab"][data-tab="del"]');
+    check(q('[data-action="swapRestore"][data-id="demo-swap-3"]') && !q('[data-swap]') && !q('[data-action="swapDel"]') && q('[data-action="swapRestoreAll"]'),'Deleted tab: the save with Restore; nothing there can be picked');
+    h.click('[data-action="swapRestore"][data-id="demo-swap-3"]');
+    check(!q('[data-action="swapTab"][data-tab="del"]') && q('[data-swap="demo-swap-3"]'),'Restore: back in the list; with none left the Deleted tab goes');
+    h.click('[data-action="swapDelAll"][data-user="Player"]');
+    check(q('[data-swap="demo-swap-3"]') && q('[data-action="swapDelAll"]').textContent.startsWith('Sure?'),'Delete all: the first click only asks');
+    h.click('[data-action="swapDelAll"][data-user="Player"]');
+    check(!q('[data-swap="demo-swap-3"]') && q('[data-action="swapTab"][data-tab="del"]'),'Delete all: the second click takes every save of that user off the list');
+    h.click('[data-action="swapTab"][data-tab="del"]'); h.click('[data-action="swapRestoreAll"]');
+    check(!q('[data-action="swapTab"][data-tab="del"]') && q('[data-swap="demo-swap-3"]'),'Restore all puts them back');
+    h.click('[data-action="swapInfo"][data-id="demo-swap-3"]'); h.click('[data-action="swapInfoPick"]');
+    check(!q('.si-card') && 'checked' in q('[data-swap="demo-swap-3"]').attrs && q('[data-action="swap"]'),'info card: Pick this save picks it for the swap');
+  }
   h.click('[data-action="ddToggle"][data-dd="save"]');
   h.click('[data-action="pickSlot"][data-value="sdimg_SAVEDATASARC0002"]');
   check(h.root.querySelector('.swap-done'),'Save Swap: a swapped save says what it holds now');
