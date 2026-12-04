@@ -1,0 +1,41 @@
+Weapon pictures in this folder: (c) GTABase.com (https://www.gtabase.com/gta-6/weapons/), All Rights Reserved.
+Used in the AstraXO GTA VI Save Editor with the permission of GTABase.com, given to the owner on 2026-12-01 on the condition that the pictures are credited. Every picture is shown with a "(c) GTABase.com" label.
+They are NOT covered by this project's GPL licence and may not be reused elsewhere without GTABase.com's
+permission. Taken from Neon Tide's assets/weapons and resized to 360 px wide WebP (quality 72).
+The pictures show Grand Theft Auto VI, (c) Rockstar Games.
+
+picture	weapon	page
+autorifle_assault_default.webp	Kozlov KZ-59	https://www.gtabase.com/gta-6/weapons/assault-rifle
+autorifle_battle_default.webp	AdB FRA	https://www.gtabase.com/gta-6/weapons/fra
+autorifle_special_default.webp	Vom Feuer VF-G1	https://www.gtabase.com/gta-6/weapons/vf-g1
+heavy_gpmg_default.webp	Goodwin LMG 6	https://www.gtabase.com/gta-6/weapons/lmg-6
+launched_rpg_default.webp	RPG	https://www.gtabase.com/gta-6/weapons/rpg-rocket-launcher
+melee_bat_default.webp	Baseball Bat	https://www.gtabase.com/gta-6/weapons/baseball-bat
+melee_baton_default.webp	Baton	https://www.gtabase.com/gta-6/weapons/baton
+melee_golfclub_default.webp	Golf Club	https://www.gtabase.com/gta-6/weapons/golf-club
+melee_knife_default.webp	Hunting Knife	https://www.gtabase.com/gta-6/weapons/knife
+melee_knife_diver.webp	Diving Knife	https://www.gtabase.com/gta-6/weapons/diving-knife
+melee_knife_edc.webp	EDC Knife	https://www.gtabase.com/gta-6/weapons/edc-knife
+melee_knife_fixed.webp	Bushcraft Knife	https://www.gtabase.com/gta-6/weapons/bushcraft-knife
+melee_poolcue_default.webp	Pool Cue	https://www.gtabase.com/gta-6/weapons/pool-cue
+pistol_fiftycal_default.webp	Fairview Kalinga .50	https://www.gtabase.com/gta-6/weapons/kalinga-50
+pistol_tactical_default.webp	Schlamm DRX	https://www.gtabase.com/gta-6/weapons/drx
+revolver_civilian_default.webp	Hawk & Little .38	https://www.gtabase.com/gta-6/weapons/38
+revolver_compact_default.webp	Wortham WCR1	https://www.gtabase.com/gta-6/weapons/wcr1
+shotgun_combat_default.webp	Girardi Super400	https://www.gtabase.com/gta-6/weapons/super400
+shotgun_double_default.webp	Mason & Keen Longshot	https://www.gtabase.com/gta-6/weapons/longshot
+shotgun_double_short.webp	Mason & Keen Shortstraw	https://www.gtabase.com/gta-6/weapons/shortstraw
+shotgun_pumpaction_short.webp	Fortune & Son Gorse 425	https://www.gtabase.com/gta-6/weapons/gorse-425
+shotgun_sbs_short.webp	Shrewsbury Hobo	https://www.gtabase.com/gta-6/weapons/hobo
+shotgun_semiauto_default.webp	Girardi AZ1200	https://www.gtabase.com/gta-6/weapons/az1200
+shotgun_semiauto_short.webp	Girardi Verro	https://www.gtabase.com/gta-6/weapons/verro
+smg_compact_short.webp	Vom Feuer VF5C	https://www.gtabase.com/gta-6/weapons/vf5c
+smg_heavy_default.webp	BZI Vatra	https://www.gtabase.com/gta-6/weapons/micro-smg
+smg_machine_default.webp	Zhang Wu Type 9	https://www.gtabase.com/gta-6/weapons/type-9
+sniper_country_default.webp	Fortune & Son Laird 350	https://www.gtabase.com/gta-6/weapons/bolt-action-sniper
+sniper_hunter_default.webp	Shrewsbury SM-69	https://www.gtabase.com/gta-6/weapons/sm-69
+tacrifle_carbine_default.webp	Hawk & Little Mediator	https://www.gtabase.com/gta-6/weapons/mediator
+tacrifle_hunting_default.webp	Wortham W-14	https://www.gtabase.com/gta-6/weapons/w-14
+thrown_flashbang_default.webp	Flash Grenade	https://www.gtabase.com/gta-6/weapons/flashbang
+thrown_grenade_default.webp	Frag Grenade	https://www.gtabase.com/gta-6/weapons/grenade
+thrown_molotov_default.webp	Molotov	https://www.gtabase.com/gta-6/weapons/molotov

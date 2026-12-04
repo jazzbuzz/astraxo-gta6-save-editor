@@ -2,21 +2,10 @@ __pycache__/
 *.pyc
 build_out/
 backups/
+# players' saves, the user's data folder and private test saves: never on GitHub
 data/
 testdata/
 engine/testdata/
-engine/neon/pictures/
-engine/rims/cars/
-engine/rims/mods/
-engine/rims/thumbs/
-*.webp
-*.png
-*.jpg
-*.ico
 *.dat
 config.json
 .secrets/
-!docs/images/*.png
-!ui/astraxo-mark.png
-!ui/ps5-real.webp
-!assets/astraxo.ico

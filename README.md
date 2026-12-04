@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/images/banner.png" alt="Astra XO · GTA VI Save Editor for PS5. No jailbreak. Easy to use. Free." width="900">
+
 # Astra XO · GTA VI Save Editor
 
 **Edit your GTA VI story-mode save on PS5. No jailbreak. Free and open source.**
@@ -156,8 +158,9 @@ Windows package: `build.bat` (needs `pip install pyinstaller`). Mac: `start.comm
 | `ui/` | The editor's page |
 | `docs/API.md` | Local API reference |
 
-The vehicle and weapon pictures in the released editor are used with permission (credits in the editor's
-About & credits). They are not under the GPL and are not in this repository, apart from the screenshots above.
+Everything the app shows is in this repository, so the editor from source looks exactly like the app: the logo,
+the PS5 photo, the vehicle and weapon pictures, the Car Studio pictures and the Lucia and Jason paintings. They are
+used with permission and are **not** under the GPL (see [Pictures](#pictures) below).
 
 ## Thanks
 
@@ -186,9 +189,10 @@ The source code here is under [GPL-3.0](LICENSE). That means:
   Astra XO or look like the official app.
 - **Not for sale.** Nobody may sell or hand out a copy as "Astra XO" or as the official app. Get Astra XO only
   from the official [Discord](https://discord.gg/vmpcVMerAN). More in [SOURCE-NOTES.md](SOURCE-NOTES.md).
-- **Not in this repository, all rights reserved:** the Astra XO app and loader, its logo and artwork,
-  the website and server, and the vehicle and weapon pictures (used with permission in the official app;
-  the car photos in the screenshots above via GTA Wiki and XenoKing). They are not under the GPL.
+- **In this repository but not under the GPL, all rights reserved:** the Astra XO logo, app icon and artwork,
+  and every picture (see [Pictures](#pictures)). They are here so the editor looks right, for this editor only.
+- **Not in this repository:** the Astra XO loader's source, the website and the server. The app itself (with the
+  loader) is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest).
 
 **Rockstar Games.** Grand Theft Auto, GTA VI, and all related names, characters and content are
 trademarks and copyright of Rockstar Games and Take-Two Interactive. All rights reserved. This is an
@@ -196,3 +200,17 @@ unofficial fan tool. It is not made, approved or endorsed by Rockstar Games, Tak
 Sony Interactive Entertainment.
 
 Editing saves carries risk. Keep your backup.
+
+### Pictures
+
+Used with their owners' permission, in this editor only. Not under the GPL: do not reuse them elsewhere.
+Every picture shows its credit label in the editor.
+
+| Pictures | Where | Credit |
+|---|---|---|
+| Vehicle photos | `engine/neon/pictures/vehicles/` | via GTA Wiki, via XenoKing (list: `engine/neon/pictures/CREDITS.txt`) |
+| Weapon photos | `engine/neon/pictures/weapons/` | (c) GTABase.com (list: `engine/neon/pictures/weapons/CREDITS.txt`) |
+| Car Studio: cars, rims, tuning parts | `engine/rims/cars/`, `engine/rims/thumbs/`, `engine/rims/mods/` | via six.mics.dev (GTA VI Explorer by Mic Scripts) |
+| Lucia and Jason paintings | `ui/dyln-lucia.webp`, `ui/dyln-jason.webp` | by dyln (@houseofdyln, houseofdyln.com) |
+| Logo and app icon | `ui/astraxo-mark.png`, `assets/astraxo.ico` | Astra XO, all rights reserved |
+| PS5 photo | `ui/ps5-real.webp` | PlayStation and PS5 are trademarks of Sony Interactive Entertainment |

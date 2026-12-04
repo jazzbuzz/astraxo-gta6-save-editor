@@ -10,9 +10,11 @@ endorsed by them, nor by Sony.
 
 - Free software under the GNU General Public License, version 3 (GPL-3.0). The licence text is in `LICENSE`.
 - Source code: https://github.com/jazzbuzz/astraxo-gta6-save-editor
-- The pictures in `engine/neon/pictures/` are not under the GPL and are not part of that source code. They are used
-  with permission, in this editor only (see "Pictures" below). Nobody may reuse them elsewhere without asking their
-  owners.
+- The pictures in `engine/neon/pictures/` and `engine/rims/`, the paintings `ui/dyln-lucia.webp` and
+  `ui/dyln-jason.webp`, and the Astra XO logo and icon (`ui/astraxo-mark.png`, `assets/astraxo.ico`) are not under the
+  GPL and are not part of that source code. They are in the repository so the editor looks like the app, and are
+  used with permission, in this editor only (see "Pictures" below). Nobody may reuse them elsewhere without asking
+  their owners.
 
 ## Additional terms (GPL-3.0 section 7)
 
@@ -159,8 +161,12 @@ editor only, and every one of them is shown with its label: thumbnails, large vi
   Reserved. Permission given to the owner of this editor on 2026-12-01, on the condition that the pictures are
   credited. A click on the label opens the weapon's page on GTABase.com; `engine/neon/pictures/weapons/CREDITS.txt`
   lists every page.
-- The pictures show Grand Theft Auto VI, (c) Rockstar Games. They were resized to at most 360 pixels wide and stored as
-  WebP; nothing else was changed.
+- **six.mics.dev** (GTA VI Explorer by Mic Scripts, https://six.mics.dev): the Car Studio pictures in `engine/rims/`
+  (cars, rims, and each car with a tuning part), label "via six.mics.dev (Mic Scripts)". Used with their permission.
+- **dyln** (@houseofdyln, houseofdyln.com): the Lucia and Jason paintings in the Character bar (`ui/dyln-lucia.webp`,
+  `ui/dyln-jason.webp`), used and animated with the artist's permission. Credit in About & credits.
+- The GTA Wiki, XenoKing and GTABase.com pictures show Grand Theft Auto VI, (c) Rockstar Games. They were resized to
+  at most 360 pixels wide and stored as WebP; nothing else was changed.
 - Not shipped: the SixStarMods thumbnails of bison4 and bombora (no permission), and XenoKing's picture of polmav (it
   mostly shows a boat; polmav shows a GTA Wiki picture instead). pulsebike has no picture.
 - How the credit is kept: the engine serves no picture without its credit entry; the page has one function that draws a
