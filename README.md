@@ -10,7 +10,7 @@
 [![License](https://img.shields.io/badge/license-GPL--3.0-ffb347?style=flat-square)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
 
-[**Download**](https://astraxo-site.ah-mhanna1987.workers.dev) · [How to use](#how-to-use) · [Features](#features) · [FAQ](#faq) · [Discord](https://discord.gg/vmpcVMerAN)
+[**Download**](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest) · [How to use](#how-to-use) · [Features](#features) · [FAQ](#faq) · [Discord](https://discord.gg/vmpcVMerAN)
 
 <img src="docs/images/editor.png" alt="The Astra XO editor: Connect, Download, Edit save, Upload" width="900">
 
@@ -59,7 +59,7 @@ See what a save holds (money, cars, weapons, clothing, progress) before you copy
 
 <img src="docs/images/connect.png" alt="Step 1: Connect your PS5" width="100%">
 
-1. **Download** Astra XO from the [website](https://astraxo-site.ah-mhanna1987.workers.dev), unzip it and run it.
+1. **Download** the newest zip from [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest), extract it and open **Astra XO GTA VI.exe**.
    Allow it through the firewall when Windows asks: the PS5 needs to reach your computer.
 2. **Connect.** PC and PS5 on the same router. Press **Search** and pick your console.
 3. **Pair once.** Press **Start pairing**, then on the PS5 open
