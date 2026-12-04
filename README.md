@@ -6,7 +6,7 @@
 
 **Edit your GTA VI story-mode save on PS5. No jailbreak. Free and open source.**
 
-[![Version](https://img.shields.io/badge/version-0.4.6-ff4f9a?style=flat-square)](#features)
+[![Version](https://img.shields.io/badge/version-0.4.7-ff4f9a?style=flat-square)](#features)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-7b5cff?style=flat-square)](#requirements)
 [![PS5](https://img.shields.io/badge/PS5-no%20jailbreak-2dd4bf?style=flat-square)](#how-it-works)
 [![License](https://img.shields.io/badge/license-GPL--3.0-ffb347?style=flat-square)](LICENSE)
