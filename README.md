@@ -6,7 +6,7 @@
 
 **Edit your GTA VI story-mode save on PS5. No jailbreak. Free and open source.**
 
-[![Version](https://img.shields.io/badge/version-0.5.3-ff4f9a?style=flat-square)](#features)
+[![Version](https://img.shields.io/badge/version-0.5.4-ff4f9a?style=flat-square)](#features)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-7b5cff?style=flat-square)](#requirements)
 [![PS5](https://img.shields.io/badge/PS5-no%20jailbreak-2dd4bf?style=flat-square)](#how-it-works)
 [![License](https://img.shields.io/badge/license-GPL--3.0-ffb347?style=flat-square)](LICENSE)
@@ -69,6 +69,7 @@ New save edits get their own **New features** group and a **Trial** label until 
 - **Gold plating + camo unlocked:** unlocks gold plating (like all 42 shooting-range golds) and 3 camos. Your medals stay as they are.
 - **Clothes shown in game:** clothes you add are also unlocked, so the game shows them.
 - **Cheats unlocked:** all 62 cheats, without finishing the story first.
+- **Gold medals: shooting range:** gold on all 42 shooting-range challenges.
 
 ### Cars & garages
 
