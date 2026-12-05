@@ -2119,6 +2119,9 @@ html.phone .swap-folder-row [type=submit]{grid-column:1/-1}
 
 /* 2026-12-05: nothing left to unlock: say so instead of (0) */
 .variants-btn.variants-done:disabled{color:#6ff0ad;border-color:rgba(80,220,150,.35);background:rgba(80,220,150,.08);opacity:1}
+/* 0.5.1: a long variants line wraps inside its button (it used to stay on one line, take the whole bar and squeeze
+   "Lucia owns" and "Nothing picked" into a one-letter-wide column) */
+.btn.row-btn.variants-btn{white-space:normal;text-align:left;line-height:1.25;padding-block:6px;max-width:100%}
 
 /* 2026-12-05, the owner: what Lucia / Jason already own, in animated green */
 .own-stats{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 6px}
@@ -2204,7 +2207,8 @@ html.phone .swap-folder-row [type=submit]{grid-column:1/-1}
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:tzSpin 6s linear infinite}
 @property --tz-a{syntax:"<angle>";inherits:false;initial-value:0deg}
 @keyframes tzSpin{to{--tz-a:360deg}}
-.trial-zone-head{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:12px;margin-bottom:12px}
+.trial-zone-head{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto;align-items:center;gap:12px;margin-bottom:12px;
+  width:100%;padding:4px;border:0;border-radius:14px;background:none;text-align:left;color:inherit;transition:background .2s}
 .tz-spark{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:linear-gradient(140deg,#FF2E88,#FFC857);box-shadow:0 0 22px rgba(255,46,136,.55);animation:tzPulse 2.2s ease-in-out infinite}
 .tz-spark svg{width:22px;height:22px;color:#fff;fill:currentColor}
 @keyframes tzPulse{50%{transform:scale(1.07) rotate(-6deg);box-shadow:0 0 34px rgba(255,200,87,.75)}}
@@ -2217,7 +2221,26 @@ html.phone .swap-folder-row [type=submit]{grid-column:1/-1}
 .trial-zone-head b .trial-chip{-webkit-background-clip:border-box;background-clip:border-box}
 .feature.trial-feat{background:linear-gradient(135deg,rgba(255,46,136,.08),rgba(124,92,255,.08)),var(--tile,rgba(255,255,255,.03));border-color:rgba(255,143,184,.28)}
 .feature.trial-feat.on{box-shadow:0 0 0 1.5px rgba(255,200,87,.7),0 12px 30px -14px rgba(255,46,136,.7)}
-@media (prefers-reduced-motion:reduce){.trial-zone::before,.tz-spark,.trial-zone-head b,.trial-chip{animation:none}}
+/* 0.5.1: the group folds. Closed for each loaded save; the head is a button with an Open / Hide pill that calls softly while closed */
+.tz-title{display:block;min-width:0}
+.trial-zone-head:hover{background:rgba(255,255,255,.04)}
+.trial-zone-head:focus-visible{outline:2px solid #FFC857;outline-offset:3px}
+.trial-zone.closed{padding:12px 14px}
+.trial-zone.closed .trial-zone-head{margin-bottom:0}
+.tz-on{display:inline-block;padding:3px 8px;border-radius:999px;font:800 10.5px/1 var(--font-mono,monospace);font-style:normal;letter-spacing:.04em;text-transform:none;
+  color:#08261a;-webkit-text-fill-color:#08261a;background:#7CF2B0;-webkit-background-clip:border-box;background-clip:border-box}
+.tz-toggle{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px 0 15px;border-radius:999px;font:800 12px/1 var(--font-display,inherit);letter-spacing:.1em;text-transform:uppercase;
+  color:#fff;border:1px solid rgba(255,143,184,.6);background:linear-gradient(135deg,rgba(255,46,136,.34),rgba(124,92,255,.34));transition:background .2s,border-color .2s}
+.tz-toggle .ico{width:17px;height:17px;stroke-width:2.6;transition:transform .25s ease}
+.trial-zone.open .tz-toggle .ico{transform:rotate(180deg)}
+.trial-zone.open .tz-toggle{border-color:rgba(255,255,255,.22);background:rgba(255,255,255,.06)}
+.trial-zone.closed .tz-toggle{animation:tzCall 2.4s ease-in-out infinite}
+.trial-zone-head:hover .tz-toggle{border-color:#FFC857;background:linear-gradient(135deg,rgba(255,46,136,.55),rgba(124,92,255,.55))}
+@keyframes tzCall{50%{box-shadow:0 0 18px rgba(255,46,136,.6),0 0 0 3px rgba(255,200,87,.18)}}
+.tz-body.tz-in{animation:tzOpen .38s cubic-bezier(.2,.8,.2,1)}
+@keyframes tzOpen{from{opacity:0;transform:translateY(-8px)}}
+@media (max-width:560px){.trial-zone-head{grid-template-columns:34px minmax(0,1fr) auto;gap:10px}.tz-spark{width:34px;height:34px}.tz-count{display:none}.tz-toggle{padding:0 10px 0 12px}}
+@media (prefers-reduced-motion:reduce){.trial-zone::before,.tz-spark,.trial-zone-head b,.trial-chip,.trial-zone.closed .tz-toggle,.tz-body.tz-in{animation:none}.tz-toggle .ico{transition:none}}
 /* 2026-12-04: every prepared save of this account, on the Upload page (one upload sends them all) */
 .manifest>.prepared-saves{display:block;padding:12px 14px}
 .prepared-saves>p{margin:0 0 8px}

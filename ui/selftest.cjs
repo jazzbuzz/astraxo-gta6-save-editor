@@ -132,6 +132,12 @@ async function main() {
       const ids = h.root.querySelectorAll('[id]').map(e=>e.id);
       check(ids.length === new Set(ids).size,`${scene.id}: unique element IDs`);
       for (const input of h.root.querySelectorAll('input')) check(input.attrs['aria-label'] || input.id === 'deleted' || h.root.querySelector(`[for="${input.id}"]`),`${scene.id}: input label`);
+      if (h.root.querySelector('[data-action="trialZone"][aria-expanded="false"]')) {   // 0.5.1: the same checks with New features open
+        h.click('[data-action="trialZone"]');
+        const ids2 = h.root.querySelectorAll('[id]').map(e=>e.id);
+        check(!h.root.innerHTML.includes('undefined') && ids2.length === new Set(ids2).size && h.doc.getElementById('tz-body'),`${lang}/${scene.id}: New features open: no missing copy, unique element IDs`);
+        h.click('[data-action="trialZone"]');
+      }
       if (scene.type === 'error') check(h.root.querySelector('[data-action="recover"]') && h.root.querySelector('#logs'),`${scene.id}: recovery and logs`);
       check(!h.root.querySelector('[data-action="togglePro"]') && !h.root.querySelector('[role="switch"]'),`${lang}/${scene.id}: no PS5 Pro mode switch`);
       if (['transferring','console_connected','unknown_progress'].includes(scene.id)) check(!h.root.querySelector('[data-action="cancel"]'),`${scene.id}: cancel hidden`);
@@ -152,12 +158,36 @@ async function main() {
   const ticked = () => h.root.querySelectorAll('[data-car]').filter(b=>'checked' in b.attrs && !('disabled' in b.attrs)).length;
   const gunBoxes = () => h.root.querySelectorAll('[data-gun]'), reviewHas = s => h.doc.getElementById('review-list').querySelectorAll('b').some(b=>b.textContent === s);
   check(h.root.querySelectorAll('.tier-card').length === 4,'Packages: four tier cards');
-  check(h.root.querySelectorAll('.feature').length === 19 && h.root.querySelector('[data-feature="money"]') && h.root.querySelector('[data-feature="variants"]') && h.root.querySelector('[data-feature="goldcamo"]') && h.root.querySelector('[data-feature="properties"]') && h.root.querySelector('[data-feature="upgrades"]'),'Packages: one toggle per feature this save has (no skill rows; money and trophies & challenges included; 2026-12-05 + tracker and criminal profile trials; 2026-12-04 + weapon variants, garages and car upgrades trials, + gold plating + camo trial)');
+  // 0.5.1 (owner: "when we load any save should be minimzae and we can expand it"): New features starts closed for each save
+  { const z = h.root.querySelector('.trial-zone'), hd = h.root.querySelector('[data-action="trialZone"]');
+    check(z && z.matches('.closed') && !h.root.querySelector('.trial-list') && !h.root.querySelector('.prop-panel') && !h.root.querySelector('.up-panel') && hd && hd.attrs['aria-expanded'] === 'false' && h.root.querySelector('.tz-count').textContent === '7' && h.root.querySelector('.tz-toggle').textContent === 'Open' && !h.root.querySelector('.tz-on') && h.root.querySelectorAll('.feature').length === 13,'New features: closed when a save loads (its head shows the count and an Open pill)'); }
+  h.click('[data-action="trialZone"]');
+  check(h.root.querySelector('.trial-zone').matches('.open') && h.root.querySelector('[data-action="trialZone"]').attrs['aria-expanded'] === 'true' && h.root.querySelector('[data-action="trialZone"]').attrs['aria-controls'] === 'tz-body' && h.doc.getElementById('tz-body') && h.root.querySelector('.tz-toggle').textContent === 'Hide','New features: Open shows them (the pill says Hide)');
+  check(h.root.querySelectorAll('.feature').length === 20 && h.root.querySelector('[data-feature="money"]') && h.root.querySelector('[data-feature="variants"]') && h.root.querySelector('[data-feature="goldcamo"]') && h.root.querySelector('[data-feature="cheats"]') && h.root.querySelector('[data-feature="properties"]') && h.root.querySelector('[data-feature="upgrades"]'),'Packages: one toggle per feature this save has (no skill rows; money and trophies & challenges included; 2026-12-05 + tracker and criminal profile trials; 2026-12-04 + weapon variants, garages and car upgrades trials, + gold plating + camo trial; 0.5.1 + cheats trial)');
   check(h.root.querySelectorAll('.prop-row').length === 18 && h.root.querySelectorAll('.prop-pick').length === 6,'Garages & properties: all 18 garages listed, the 6 not owned can be picked');
   check(h.root.querySelectorAll('.up-row').length === 13 && h.root.querySelectorAll('.up-chip').length === 39 && h.root.querySelectorAll('[data-action="upPick"]').length === 19 && h.root.querySelectorAll('.have').length === 20 && h.root.querySelector('[data-action="upAll"]'),'Car upgrades: the 13 parked garage cars listed, 19 upgrades to pick, 20 shown as fitted, and Upgrade all parked cars');
-  { const z = h.root.querySelector('.trial-zone'); check(z && z.querySelectorAll('.feature').length === 6 && z.querySelector('[data-feature="goldcamo"]') && z.querySelector('[data-feature="upgrades"]') && z.querySelector('[data-feature="tracker"]') && z.querySelector('[data-feature="profile"]') && z.querySelector('[data-feature="variants"]') && z.querySelector('[data-feature="properties"]') && !h.root.querySelectorAll('.feature-list').filter(l=>!l.attrs.class.includes('trial-list')).some(l=>l.querySelector('.trial-feat')), 'Packages: trial features in their own New features group, none mixed into the main list'); }
+  { const z = h.root.querySelector('.trial-zone'); check(z && z.querySelectorAll('.feature').length === 7 && z.querySelector('[data-feature="cheats"]') && z.querySelector('[data-feature="goldcamo"]') && z.querySelector('[data-feature="upgrades"]') && z.querySelector('[data-feature="tracker"]') && z.querySelector('[data-feature="profile"]') && z.querySelector('[data-feature="variants"]') && z.querySelector('[data-feature="properties"]') && !h.root.querySelectorAll('.feature-list').filter(l=>!l.attrs.class.includes('trial-list')).some(l=>l.querySelector('.trial-feat')), 'Packages: trial features in their own New features group, none mixed into the main list'); }
   { const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : ''; const pf = h.root.querySelectorAll('.feature').find(f=>f.attrs['data-feature'] === 'profile' || f.querySelector('[data-feature="profile"]')); check(pf && pf.querySelector('.trial-chip') && dp(pf).includes('Lucia') && dp(pf).includes('Jason'), 'Criminal profile: its own toggle with a Trial chip, naming Lucia and Jason'); }
   { const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : ''; const tf = h.root.querySelectorAll('.feature').find(f=>f.attrs['data-feature'] === 'tracker' || f.querySelector('[data-feature="tracker"]')); check(tf && tf.querySelector('.trial-chip') && dp(tf).includes('Advanced trackers removable'), 'Tracker removal: its own toggle with a Trial chip'); }
+  h.click('[data-action="trialZone"]');
+  check(h.root.querySelector('.trial-zone').matches('.closed') && !h.root.querySelector('.trial-list') && !h.root.querySelector('.prop-panel') && h.root.querySelectorAll('.feature').length === 13 && h.root.querySelector('.tz-toggle').textContent === 'Open','New features: Hide folds them again');
+  h.click('[data-action="trialZone"]'); h.click('[data-action="toggleFeature"][data-feature="goldcamo"]'); h.click('[data-action="trialZone"]');
+  { const on = h.root.querySelector('.tz-on'); check(h.root.querySelector('.trial-zone').matches('.closed') && on && on.textContent === '1 on','New features: while closed, its head says how many are on'); }
+  h.click('[data-action="trialZone"]'); h.click('[data-action="toggleFeature"][data-feature="goldcamo"]');
+  check(!h.root.querySelector('.tz-on') && h.root.querySelector('.trial-list') && !h.root.querySelector('[data-feature="goldcamo"]').matches('.on'),'New features: turned off again (open for the checks below)');
+  { const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : ''; const vf = h.root.querySelectorAll('.feature').find(f=>f.attrs['data-feature'] === 'variants' || f.querySelector('[data-feature="variants"]')); check(vf && dp(vf).includes('also fixes 1 other save of this account'), 'Weapon variants: says it also fixes the other save of this account that hides variants'); }
+  // 0.5.1 (owner: "when u finish main story you unlock cheat ... we can add this"): Cheats unlocked, its own trial toggle on
+  // the "Cheat unlocks" record set only (30 of 62 in the demo save); All trophies writes the same set
+  { const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : '', ch = () => h.root.querySelector('[data-feature="cheats"]');
+    check(ch() && ch().querySelector('.trial-chip') && dp(ch()).includes('30 of 62 cheats unlocked now') && !reviewHas('62'),'Cheats unlocked: its own toggle with a Trial chip, 30 of 62 now');
+    h.click('[data-action="toggleFeature"][data-feature="cheats"]');
+    check(ch().matches('.on') && reviewHas('62') && !reviewHas('54') && !reviewHas('16'),'Cheats unlocked: only the Cheat unlocks set goes to 62');
+    h.click('[data-action="toggleFeature"][data-feature="trophies"]'); h.click('[data-action="toggleFeature"][data-feature="cheats"]');
+    check(!ch().matches('.on') && reviewHas('62') && reviewHas('54') && reviewHas('16'),'Cheats off while All trophies is on: the cheat set stays at 62');
+    h.click('[data-action="toggleFeature"][data-feature="cheats"]'); h.click('[data-action="toggleFeature"][data-feature="trophies"]');
+    check(ch().matches('.on') && reviewHas('62') && !reviewHas('54'),'All trophies off while Cheats is on: only the cheat set stays');
+    h.click('[data-action="toggleFeature"][data-feature="cheats"]');
+    check(!ch().matches('.on') && !reviewHas('62') && !reviewHas('54') && !reviewHas('16'),'Both off: the trophy sets are back to what the save has'); }
   h.click('[data-action="pickTier"][data-tier="t1"]');
   check(h.root.querySelector('[data-money="inv:0:329"]').value === '25,000,000','Tier 1: BuckMe Checking + Savings total exactly $25M');
   check(h.root.querySelectorAll('.feature.on.full').length === 0 && h.root.querySelectorAll('.feature.on').every(b=>!('disabled' in b.attrs)),'Tier 1: no feature that is already full is ticked');
@@ -174,6 +204,7 @@ async function main() {
   check(h.root.querySelector('[data-money="fog:0:0"]').value === '888','Feature on by itself: map revealed');
   h.click('[data-action="pickTier"][data-tier="t4"]');
   check(h.root.querySelector('[data-money="inv:0:329"]').value === '999,999,999' && h.root.querySelector('[data-feature="money"]').attrs['aria-pressed'] === 'true','Tier 4: $1B asked, one account holds at most 999,999,999');
+  check(h.root.querySelector('[data-feature="cheats"]').attrs['aria-pressed'] === 'false' && h.root.querySelector('[data-feature="trophies"]').attrs['aria-pressed'] === 'true' && reviewHas('62'),'Tier 4: the Cheats trial is not ticked, but All trophies still gives the cheat set (62)');
   h.click('[data-action="toggleFeature"][data-feature="money"]');
   check(h.root.querySelector('[data-money="inv:0:329"]').value === '5,000','Money off: BuckMe back to what the save has');
   h.click('[data-action="toggleFeature"][data-feature="money"]');
@@ -277,12 +308,14 @@ async function main() {
     h.click('[data-action="swapInfo"][data-id="demo-swap-3"]'); h.click('[data-action="swapInfoPick"]');
     check(!q('.si-card') && 'checked' in q('[data-swap="demo-swap-3"]').attrs && q('[data-action="swap"]'),'info card: Pick this save picks it for the swap');
   }
+  { const z = h.root.querySelector('.trial-zone'); if (z && z.matches('.closed')) h.click('[data-action="trialZone"]'); check(h.root.querySelector('.trial-zone')?.matches('.open'),'New features: open before another save is picked'); }
   h.click('[data-action="ddToggle"][data-dd="save"]');
   h.click('[data-action="pickSlot"][data-value="sdimg_SAVEDATASARC0002"]');
   check(h.root.querySelector('.swap-done'),'Save Swap: a swapped save says what it holds now');
   h.click('[data-action="ddToggle"][data-dd="save"]');
   h.click('[data-action="pickSlot"][data-value="sdimg_SAVEDATASARC0001"]');
   check(!h.root.querySelector('.swap-done'),'Save Swap: no banner on a save that was not swapped');
+  { const z = h.root.querySelector('.trial-zone'); check(z && z.matches('.closed') && !h.root.querySelector('.trial-list'),'New features: closed again when another save is picked'); }
   h.click('[data-action="resetAll"]');
   // Cars card: an owned car stays ticked and locked; Select all ticks only as many cars as there are free garage spots.
   const carBoxes = () => h.root.querySelectorAll('[data-car]'), on = b => 'checked' in b.attrs, off = b => 'disabled' in b.attrs;
@@ -522,6 +555,15 @@ async function roundThreeChecks() {
         if (el.closest('#language') || el.matches('.slot-title')) continue;
         if (!['zh','zh-TW','ja'].includes(lang)) check(!/\p{Script=Han}/u.test(el.textContent),`${lang}/${scene.id}: rendered copy has no Chinese`);
         if (lang === 'ja') check(!chinesePhrases.some(p=>el.textContent.includes(p)),`${lang}/${scene.id}: no Chinese prose`);
+      }
+      // 0.5.1: New features starts closed; its cards are checked open too, so these checks still cover them
+      if (h.root.querySelector('[data-action="trialZone"][aria-expanded="false"]')) {
+        h.click('[data-action="trialZone"]');
+        for (const el of h.doc.getElementById('tz-body').querySelectorAll('*')) {
+          if (!['zh','zh-TW','ja'].includes(lang)) check(!/\p{Script=Han}/u.test(el.textContent),`${lang}/${scene.id}: rendered copy has no Chinese (New features)`);
+          if (lang === 'ja') check(!chinesePhrases.some(p=>el.textContent.includes(p)),`${lang}/${scene.id}: no Chinese prose (New features)`);
+        }
+        h.click('[data-action="trialZone"]');
       }
       const footer = h.root.querySelector('.edition');
       check(footer.querySelector('.mono').textContent === '0.1.0-demo',`${lang}/${scene.id}: version from state`);
@@ -1429,7 +1471,7 @@ async function catalogChecks() {
   const q = s => h.root.querySelector(s), qa = s => h.root.querySelectorAll(s);
   const pane = id => q('#pane-' + id), label = el => deep(el).replace(/\s+/g,' ').trim(), inside = (id, sel) => h.doc.getElementById(id)?.querySelector(sel) || null, allIn = (id, sel) => h.doc.getElementById(id)?.querySelectorAll(sel) || [];
   const hrefOk = el => /^pic\/(v|w|g)\/[a-z0-9_]{1,48}\.webp\?v=[0-9a-f]{8}$/.test(el.attrs.href || '');   // g: clothes (2026-12-04)
-  const picsAgree = () => { const imgs = qa('image').filter(i=>(i.attrs.href || '').startsWith('pic/')); return qa('.pic-credit').length === 0 && imgs.every(hrefOk) && qa('.pic-box').every(b=>b.querySelectorAll('image').length <= 1 && (b.querySelectorAll('image').length === 1) !== !!b.querySelector('.pic-none')); };
+  const picsAgree = () => { const imgs = qa('image').filter(i=>(i.attrs.href || '').startsWith('pic/')); return qa('.pic-credit').length === 0 && imgs.every(hrefOk) && qa('.pic-box').every(b=>b.querySelectorAll('image').length <= 1 && (b.querySelectorAll('image').length === 1) !== !!b.querySelector('.pic-none') && (b.querySelectorAll('image').length === 1) !== !!b.querySelector('.ph')); };   // 0.5.1: the drawn icon only without a picture
   // every scene, every language: pictures and credits pair up, URLs are the engine's /pic route, nothing says undefined
   for (const lang of ['en','de','ja','ru']) { h.language(lang);
     for (const id of ['vehicles','vehicles_full','weapon_kit','outfit_presets','clothing_names','catalog_error','user_locked','test_mode','test_mode_tool','about','done_phone']) {
@@ -1446,6 +1488,12 @@ async function catalogChecks() {
   check(inside('tab-tattoos','span') && label(inside('tab-tattoos','span')) === 'Tattoos' && !qa('.unlock-tab span').some(s=>label(s) === 'Cars'),'Tabs: Cars became Vehicles and the 0.3.x Outfits tab is Tattoos');
   check(qa('.unlock-tab span').map(label).join('|') === 'Vehicles|Weapons|Clothing|Outfits|Tattoos|Trophies & challenges','Tabs in the plan order: Vehicles, Weapons, Clothing, Outfits, Tattoos, Trophies & challenges');
   check(qa('[data-action="vehWay"]').map(b=>b.dataset?.way || b.attrs['data-way']).join('|') === 'phone|garage|mine' && q('[data-action="vehWay"][data-way="phone"]').attrs['aria-pressed'] === 'true','Vehicles: Phone list, Garage copies and Your cars, the phone list shown');
+  { const see = q('[data-action="seeMine"]');   // 0.5.1 (owner: "how i know what my phone scooter app have cars?")
+    check(see && see.closest('#veh-bar') && label(see) === 'See your cars','Phone list: See your cars in its bar');
+    h.click('[data-action="seeMine"]');
+    check(q('[data-action="vehWay"][data-way="mine"]').attrs['aria-pressed'] === 'true' && !('hidden' in q('#veh-mine').attrs) && 'hidden' in q('#veh-phone').attrs && deep(q('#veh-mine')).includes('Every car this save has now'),'See your cars opens Your cars (every car this save has, with Replace)');
+    h.click('[data-action="vehWay"][data-way="phone"]');
+    check(q('[data-action="vehWay"][data-way="phone"]').attrs['aria-pressed'] === 'true','Back on the phone list'); }
   check(tiles().length === 16 && phone().querySelectorAll('image').length === 15 && !phone().querySelector('.pic-credit'),'Phone list: 16 cars, 15 with a picture, no labels on them');
   { const p = tile('pulsebike'); check(p && !p.querySelector('image') && !p.querySelector('.pic-credit') && deep(p).includes(EN.picNone),'Pulsebike: no picture, no label, "No picture yet"'); }
   check(phone().querySelectorAll('.trial').length === 10,'Trial badges on the 10 trial cars (the owned Emerus has none)');
@@ -1552,7 +1600,8 @@ async function catalogChecks() {
   h.scenario('clothing_names');
   check(qa('.type-row').length > 3 && allIn('ward-chips','.car-chip').length > 3,'Clothing: one row per type, group chips');
   { const s = q('#ward-search'); s.value = 'sneakers'; h.dispatch('input',s); check(qa('.type-row').length === 1 && q('#ward-search') === s,'Search "sneakers": one type row; the box stays'); }
-  { const pics = qa('.type-pic'), html = pics.map(p=>deep(p) + ' ' + (p.innerHTML || '')).join(' '); check(pics.length === 1 && /pic\/g\/shoessneakers_fr1_00[1-5]\.webp/.test(h.root.innerHTML || html) , 'Clothing: a type row shows its style picture through picBox (pic/g/<stem>.webp)'); }
+  { const pics = qa('.type-pic'), html = pics.map(p=>deep(p) + ' ' + (p.innerHTML || '')).join(' '); check(pics.length === 1 && /pic\/g\/shoessneakers_fr1_00[1-5]\.webp/.test(h.root.innerHTML || html) , 'Clothing: a type row shows its style picture through picBox (pic/g/<stem>.webp)');
+    check(pics.every(p=>p.querySelector('image') && !p.querySelector('.ph')), 'Clothing: no shirt icon under a clothes picture (0.5.1, they are cut-outs)'); }
   h.click('[data-action="wardRowAdd"]');
   { const st = D.create('clothing_names').state, row = n => st.slots[0].items.find(i=>i.kind === 'wardrobe' && i.inv === n), w = D.wardrobe(0, st), sneak = w.filter(x=>x.name === 'Sneakers' && !x.owned).length;
     check(h.root.querySelector(`[data-money="wardrobe:0:0"]`).value === (row(0).value + sneak).toLocaleString('en-US'),'Add all: the wardrobe row counts the picks below first (value + picks)'); }

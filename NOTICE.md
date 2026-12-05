@@ -35,6 +35,7 @@ For the parts of this editor written by Astra XO (JazzBuzz):
 | DurtyFree (gta-vi-data-dumps) | vehicle classes and clothing cuts | no licence stated; the repository invites use for mods; used with credit | `engine/neon/NOTICE.md`, README, About |
 | Malygos and the SaveRift contributors | vehicle builds (the vehicle generator and native vehicle catalog) | no terms stated; credited | `engine/neon/NOTICE.md`, README, About |
 | HTOS-web (Joshhooger/HTOS-web) | shared-car builds from its community car library | no terms stated; credited | `engine/neon/NOTICE.md`, README, About |
+| Save Garage by NotHGM (https://github.com/NotHGM/save-garage) | the list of 184 story clothes that "All clothing" leaves out (`STORY_GARMENTS` in `engine/money.py`, from its `engine/itemcatalog.py`), and the weapon-variant unlock state (`engine/neon_variants.py`) | GPL-3.0; credited | NOTICE.md |
 | GTA Wiki | 219 vehicle pictures | permission given 2026-12-01; label "via GTA Wiki" | on every picture, `engine/neon/pictures/CREDITS.txt`, README, About |
 | XenoKing | 69 vehicle pictures | permission given 2026-12-01, this editor only; label "via XenoKing" | on every picture, `engine/neon/pictures/CREDITS.txt`, README, About |
 | GTABase.com | 34 weapon pictures | permission given 2026-12-01; label "(c) GTABase.com" | on every picture, `engine/neon/pictures/weapons/CREDITS.txt`, README, About |

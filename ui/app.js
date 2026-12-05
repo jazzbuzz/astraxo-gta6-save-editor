@@ -17,6 +17,7 @@
   let state = null, consoles = [], searched = false, pending = false, offline = false, astraxoLocked = false;
   let pickConsole = false, openDd = '', ddAnim = '', chosenOwner = '', view = '', aux = {}, toasts = [], shownPct = null, pctTarget = null, pctAnim = 0, audio = null, selected = '', draft = {}, draftVersion = '', pack = {tier:'',money:0,on:new Set()}, armory = {who:0,cls:'All'}, swap = {pick:'',user:'',folder:'',want:'',multi:false,many:new Map(),tab:'',ren:'',info:'',infoAt:0,delAll:''}, keyUi = {value:'',error:'',keyError:'',readyOn:'',demoAt:0}, carUi = {cls:'All',q:''}, celebrated = '', celebratedAt = 0, outfitUi = {who:0,edit:''}, unlockTab = 'vehicles', wardUi = {who:0,cat:'All',q:'',page:1,data:{},loading:'',error:'',sel:{0:new Set(),1:new Set()},synced:{0:false,1:false},group:'all',open:new Set(),rows:{},code:{key:'',hex:'',n:0,res:null,loading:false,err:'',slot:''},custom:{0:new Map(),1:new Map()}}, deleted = false, localError = null, dismissedError = '';
   let scenario = 'edit', powerStart = 0, powerJob = null, mutation = 0, readSerial = 0;
+  let trialOpen = false, trialAt = 0;   // 0.5.1: New features (Trial) group, closed again each time a save loads
   let editAgain = false;   // back on the edit page while prepared changes wait for upload
   let accountRetry = null;   // {job, body}: the account switch this page posted (/api/account), so Retry of that job sends the same account
   let lastScreen = '', enterAt = 0;   // the card entrance plays when the screen changes; a redraw during it continues it
@@ -69,6 +70,9 @@
   let libPick = '', libWant = '', libUser = '', libAll = false, libHidden = false;   // library list: pick, folder just added, user shown, older copies, hidden view     // the save picked in the library list; the folder just added (its saves get picked)
   const libMode = () => view === 'libedit' && !!state?.libedit;
   function currentSlot() { return libMode() ? state.libedit : state?.slots?.find(s=>s.file === selected); }
+  // 2026-12-05 (Trial): the variants fix also goes into every other save of this PS5 user that hides variants (the
+  // engine's _variants_other_saves); these are the ones the page names. Never in the library editor.
+  function otherHidingSaves() { return libMode() ? [] : (state?.slots || []).filter(s=>s.file !== selected && !s.locked && (s.items || []).some(i=>i.kind === 'variants' && !i.value)); }
   function waitLeft(until) { const s = Math.max(0, Math.round((Number(until) || 0) - Date.now() / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2,'0')}`; }
   function itemKey(item) { return `${item.src || 'inv'}:${item.inv}:${item.idx}`; }
   function syncDraft() {
@@ -81,6 +85,7 @@
       draft = Object.fromEntries((slot?.items || []).map(i=>[itemKey(i),money(i.value)]));
       draftVersion = version;
       pack = {tier:'',money:0,on:new Set()};
+      trialOpen = false;   // 0.5.1 (owner: "when we load any save should be minimzae"): another save, or this one read again
       resetBasket(); cat.data = {}; cat.error = {}; wardUi.synced = {0:false,1:false};   // 0.4.0: picks of another save (or of this one before a change) go
     }
     const pk = JSON.stringify(pol() || null);   // 0.4.0: Test mode switched on or off: the picks were made under the other rules
@@ -790,16 +795,19 @@
     // 2026-12-04 trial (engine money 'rellock', a user's idea): the story locked the relationship below 100; writes the game's
     // own locked Hot Together state. Shows only on such saves; not in Tier 4 (the story may still set it back later)
     {id:'rellock',name:'Locked relationship: Hot Together',icon:'heart',kinds:['rellock'],trial:true},
+    // 0.5.1 trial (owner: "when u finish main story you unlock cheat ... we can add this"): only the "Cheat unlocks" record
+    // set (62, the same set a 100% save has; trophies writes it too), so cheats come before the story ends. Not in Tier 4
+    {id:'cheats',name:'Cheats unlocked: all 62',icon:'sparkle',kinds:['trophyset'],only:'Cheat unlocks',trial:true},
   ];
   const TIER1 = ['money','weapons','ammo','wardrobe','cars'], TIER2 = [...TIER1,'skills','health','focus'];
   const TIERS = [
     {id:'t1',name:'Tier 1',sub:'Starter',money:25000000,desc:'$25M money, all weapons, ammo, clothing & cars',features:TIER1},
     {id:'t2',name:'Tier 2',sub:'Pro',money:100000000,desc:'$100M money + Tier 1 + max stats: skills, 240 health, armor & Focus',features:TIER2},
     {id:'t3',name:'Tier 3',sub:'Elite',money:500000000,desc:'$500M money + Tier 2 + map, all collectibles, all trophies & challenges, Hot Together, clean record & no scars',features:[...TIER2,'map','collect','trophies','relationship','record','clean']},
-    {id:'t4',name:'Tier 4',sub:'Ultimate',money:1000000000,desc:'$1B money + everything',features:FEATURES.filter(f=>!['tracker','variants','goldcamo','properties','upgrades','profile','rellock'].includes(f.id)).map(f=>f.id)},
+    {id:'t4',name:'Tier 4',sub:'Ultimate',money:1000000000,desc:'$1B money + everything',features:FEATURES.filter(f=>!['tracker','variants','goldcamo','properties','upgrades','profile','rellock','cheats'].includes(f.id)).map(f=>f.id)},
   ];
   const shortMoney = n => n >= 1e9 ? `$${n / 1e9}B` : `$${n / 1e6}M`;
-  function featureItems(f) { return (currentSlot()?.items || []).filter(i=>f.kinds.includes(i.kind)); }
+  function featureItems(f) { return (currentSlot()?.items || []).filter(i=>f.kinds.includes(i.kind) && (!f.only || i.name === f.only)); }
   const moneyTotal = rows => rows.reduce((a,i)=>a + (Number(i.value) || 0), 0);
   // the amount the money feature brings checking + savings to: the tier's money, or the most these rows can hold
   const moneyTarget = rows => Math.min(pack.money || TIERS[0].money, rows.reduce((a,i)=>a + Math.max(Number(i.value) || 0, rowMaxValue(i) ?? 0), 0));
@@ -843,7 +851,9 @@
       return;
     }
     for (const i of rows) {
-      const v = on ? rowMaxValue(i) ?? i.value : i.value;
+      // 0.5.1: a row two features share (the cheat set: Cheats and All trophies) stays raised while the other one is on
+      const keep = !on && [...pack.on].some(o=>{ const g = FEATURES.find(x=>x.id === o); return g && g.id !== 'money' && g.id !== 'cars' && featureItems(g).includes(i); });
+      const v = on || keep ? rowMaxValue(i) ?? i.value : i.value;
       draft[itemKey(i)] = money(Math.max(i.value, v));
     }
   }
@@ -940,7 +950,8 @@
     if (f.id === 'rellock') { const r = rows[0]; return `The story locked it at ${REL_LEVELS[r.level] || 'level ' + r.level} (${money(r.rel)}) → Hot Together (100). The lock stays; the story may change it again later.`; }
     if (f.id === 'upgrades') { const r = rows[0], n = r.cars.filter(c=>c.canAdd.length).length; return r.max > r.value ? `${money(r.max - r.value)} upgrades can be added to ${money(n)} of your ${money(r.cars.length)} parked garage cars · turn on to add all, or pick per car below` : `All ${money(r.cars.length)} parked garage cars have every upgrade they can take`; }
     if (f.id === 'properties') { const r = rows[0]; return `You own ${money(r.value)} of ${money(r.max)} garages · turn on to add all the others, or pick them in the list below`; }
-    if (f.id === 'variants') { const r = rows[0]; return r && r.value ? `All ${money(r.owned)} variants you own are shown in the game` : `${money(r.hidden)} of the ${money(r.owned)} variants you own are hidden in the game (Progress › Weapons › Variants) → shown and ready to equip`; }
+    if (f.id === 'variants') { const r = rows[0], o = otherHidingSaves(), also = o.length ? ` · also fixes ${o.length} other save${o.length === 1 ? '' : 's'} of this account${o.some(s=>/sdmemory/.test(s.file)) ? ' (autosave too)' : ''}` : '';
+      return (r && r.value ? `All ${money(r.owned)} variants you own are shown in the game` : `${money(r.hidden)} of the ${money(r.owned)} variants you own are hidden in the game (Progress › Weapons › Variants) → shown and ready to equip`) + also; }
     if (f.id === 'goldcamo') { const r = rows[0]; if (r && r.value) return 'Gold plating and camo are unlocked'; const p = [r && r.gold ? 'gold plating (what all 42 shooting-range golds unlock; your medals stay as they are)' : '', r && r.camo ? `${money(r.camo)} camo${r.camo === 1 ? '' : 's'}` : ''].filter(Boolean); return 'Unlocks ' + p.join(' and '); }
     if (f.id === 'tracker') { const r = rows[0]; return r && r.value ? (r.state === 'done' ? 'Already unlocked by Randy’s “¡Dale Mamba!”' : 'Already unlocked') : 'Mod shops and Pay ’n’ Spray take cars with a red tracker, before Randy’s “¡Dale Mamba!”. Randy may not offer that mission after.'; }
     if (f.id === 'gangops') { const r = rows[0]; return `${money(r.value)} of ${money(r.max)} cleared now → ${money(r.max)}/${money(r.max)} in the stats menu (counter only)`; }
@@ -948,6 +959,7 @@
     if (f.id === 'clean') { const r = rows[0]; return `Both characters: ${money(r.marks || 0)} marks${r.dirt ? `, dirt ${money(r.dirt)}` : ''} now → clean`; }
     if (f.id === 'trophies') { const done = rows.reduce((a,r)=>a + (r.done ?? r.value),0), all = rows.reduce((a,r)=>a + (r.total || r.max),0); return `${money(done)} of ${money(all)} records now · achievements, cheats, action awards & every challenge to complete`; }
     if (f.id === 'collect') { const r = rows[0]; return `${money(r.value)} of ${money(r.max)} found now · checklist lines to 100%`; }
+    if (f.id === 'cheats') { const r = rows[0]; return r ? `${money(r.done ?? r.value)} of ${money(r.total || r.max)} cheats unlocked now → all ${money(r.total || r.max)} (the game gives them when the story ends)` : ''; }
     return per;
   }
   function packageCard() {
@@ -957,7 +969,11 @@
     const shown = FEATURES.filter(f=>featureItems(f).length || f.id === 'money');
     const trials = shown.filter(f=>f.trial);
     // 2026-12-05 (owner: "make them look nice and organized ... people can see them"): new trial features in their own group
-    const trialZone = trials.length ? `<div class="trial-zone"><div class="trial-zone-head"><span class="tz-spark" aria-hidden="true">${icon('sparkle')}</span><div><b>New features <em class="trial-chip">Trial</em></b><small>Fresh in this version and not fully tested on a PS5 yet. Each one is optional: turn on only what you want.</small></div><span class="tz-count">${trials.length}</span></div><div class="feature-list trial-list">${trials.map(card).join('')}</div>${propPanel()}${upPanel()}</div>` : '';
+    // 0.5.1 (owner: "when we load any save should be minimzae and we can expand it ... something to see that we can expand"):
+    // closed for each save; the whole head is one button with an Open / Hide pill; while closed it says how many are on
+    const trialOn = trials.filter(f=>pack.on.has(f.id)).length, tzIn = trialOpen && Date.now() - trialAt < 450, tzN = trials.length;
+    const tzNote = trialOpen ? 'Fresh in this version and not fully tested on a PS5 yet. Each one is optional: turn on only what you want.' : `${tzN} new ${tzN === 1 ? 'feature' : 'features'} for this save, not fully tested on a PS5 yet. Open to see ${tzN === 1 ? 'it' : 'them'}.`;
+    const trialZone = tzN ? `<div class="trial-zone ${trialOpen ? 'open' : 'closed'}"><button type="button" class="trial-zone-head" id="tz-head" data-action="trialZone" aria-expanded="${trialOpen}"${trialOpen ? ' aria-controls="tz-body"' : ''}><span class="tz-spark" aria-hidden="true">${icon('sparkle')}</span><span class="tz-title"><b>New features <em class="trial-chip">Trial</em>${trialOn ? `<span class="tz-on">${trialOn} on</span>` : ''}</b><small>${tzNote}</small></span><span class="tz-count" aria-hidden="true">${tzN}</span><span class="tz-toggle">${trialOpen ? 'Hide' : 'Open'}${icon('chevron')}</span></button>${trialOpen ? `<div class="tz-body${tzIn ? ' tz-in' : ''}" id="tz-body"><div class="feature-list trial-list">${trials.map(card).join('')}</div>${propPanel()}${upPanel()}</div>` : ''}</div>` : '';
     const feats = shown.filter(f=>!f.trial).map(card).join('');
     return `<section class="package" id="ed-packages" tabindex="-1"><div class="tier-head">${icon('bolt')}<h2>Packages</h2><small>Pick a tier or one of your preloads, then turn any feature on or off. A tier's money is the total of BuckMe Checking + Savings (never lowered); you can still type any amount in the rows.</small></div>${hideTiers ? '' : `<div class="tier-cards">${tiers}</div>`}${preloadsBlock()}<div class="feature-list">${feats}</div>${trialZone}</section>`;
   }
@@ -1287,7 +1303,10 @@
     const img = href ? `<image${sq ? ' id="st-img"' : ''} href="${esc(href)}" width="${W}" height="${H}" preserveAspectRatio="${sq ? 'xMidYMid meet' : fit}"${tint && !mask && !bodyStem ? ' filter="url(#st-tint)"' : ''}/>` : '';
     const tinted = href && tint && bodyStem ? `<image class="st-body" href="pic/c/${bodyStem}_body.webp?v=${v}${bodyV}" width="400" height="400" filter="url(#st-tint)"/>`
       : href && tint && mask ? `<use href="#st-img" filter="url(#st-tint)" mask="url(#st-mask)"/>` : '';
-    const svg = `<svg viewBox="${sq ? '0 40 400 320' : `0 0 ${W} ${H}`}" aria-hidden="true" focusable="false"${zoom}>${defs.replace('</defs>', mask + '</defs>')}<g class="ph" transform="${sq ? 'translate(152 152) scale(4)' : 'translate(56 21) scale(2)'}">${glyph}</g>${img}${tinted}${rimArt}</svg>`;
+    // 0.5.1 (owner: "remove the small icon shirts in the middle"): the drawn icon only when there is no picture; clothes and
+    // Car Studio pictures are cut-outs, so an icon under them showed through
+    const ph = href ? '' : `<g class="ph" transform="${sq ? 'translate(152 152) scale(4)' : 'translate(56 21) scale(2)'}">${glyph}</g>`;
+    const svg = `<svg viewBox="${sq ? '0 40 400 320' : `0 0 ${W} ${H}`}" aria-hidden="true" focusable="false"${zoom}>${defs.replace('</defs>', mask + '</defs>')}${ph}${img}${tinted}${rimArt}</svg>`;
     const marks = badges ? `<span class="pic-badges">${badges}</span>` : '';
     const hit = forId ? `<label class="pic-hit" for="${esc(forId)}">${svg}${marks}</label>` : `<div class="pic-hit">${svg}${marks}</div>`;
     // 2026-12-03, the owner: no source label on the pictures; every source is named in About & credits instead
@@ -1624,7 +1643,7 @@
     const add = itemsAdd(0), items = st.known ? `<p class="cat-sub cat-items">${esc(tv('itemsLine',{who:WHO[0],now:money(st.itemsNow),add:money(add),max:money(st.most)}))}</p>` : '';
     const warn = st.known && add && st.itemsNow + add > st.most ? `<p class="cat-warn">${icon('alert')}<span>${esc(tv('itemsOver',{max:money(st.most)}))}</span></p>` : '';
     const pool = st.pool && !st.why ? `<p class="cat-trial cat-pool">${icon('alert')}<span>${esc(t('vehPoolTrial'))}</span></p>` : '';
-    return `<div class="cat-bar${full ? ' full' : ''}" id="veh-bar">${meters}<div class="cat-text"><p class="cat-room" role="status">${esc(phoneText(st))}</p><p class="cat-sub">${esc(sub)}</p>${garage}${rows}${items}${warn}${pool}${trials ? trialNote(trials) : ''}</div><div class="cat-actions">${button(t('catClear'),'vehClear','row-btn',!st.n || blocked())}</div></div>`;
+    return `<div class="cat-bar${full ? ' full' : ''}" id="veh-bar">${meters}<div class="cat-text"><p class="cat-room" role="status">${esc(phoneText(st))}</p><p class="cat-sub">${esc(sub)}</p>${garage}${rows}${items}${warn}${pool}${trials ? trialNote(trials) : ''}</div><div class="cat-actions">${myCars().length ? button('See your cars','seeMine','row-btn see-mine',false,'title="The cars this save has now, with Replace"') : ''}${button(t('catClear'),'vehClear','row-btn',!st.n || blocked())}</div></div>`;   // 0.5.1 (owner: "how i know what my phone scooter app have cars?")
   }
   function phonePane() {
     return listGate('vehicles', 0, C => {
@@ -1706,7 +1725,7 @@
     const shown = all.filter(c=>!q || normText(`${c.name} ${c.plate || ''} ${placeWord(c)}`).includes(q));
     const groups = PLACES.map(([k, label])=>[k, label, shown.filter(c=>placeOf(c) === k)]).filter(g=>g[2].length);
     const n = repl.size, tuned = all.filter(c=>c.k && studio.has('own:' + c.k)).length;
-    const bar = `<div class="cat-bar mine-bar"><div class="cat-meters"><div class="cat-meter"><span class="cat-num"><b>${money(all.length)}</b></span><small>cars in this save</small></div></div><div class="cat-text"><p class="cat-room">${n || tuned ? [n ? `${n} to replace` : '', tuned ? `${tuned} changed` : ''].filter(Boolean).join(' · ') : 'Pick a car to customize or replace'}</p><p class="cat-sub">Customize changes a car in place. Replace takes it out of your save and puts a car you pick in its place, as one edit.</p>${n ? `<p class="cat-trial">${icon('alert')}<span>Replace is a trial until you test it on your PS5.</span></p>` : ''}</div></div>`;
+    const bar = `<div class="cat-bar mine-bar"><div class="cat-meters"><div class="cat-meter"><span class="cat-num"><b>${money(all.length)}</b></span><small>cars in this save</small></div></div><div class="cat-text"><p class="cat-room">${n || tuned ? [n ? `${n} to replace` : '', tuned ? `${tuned} changed` : ''].filter(Boolean).join(' · ') : 'Pick a car to customize or replace'}</p><p class="cat-sub">Every car this save has now, and where it is. Customize changes a car in place. Replace takes it out of your save and puts a car you pick in its place, as one edit.</p>${n ? `<p class="cat-trial">${icon('alert')}<span>Replace is a trial until you test it on your PS5.</span></p>` : ''}</div></div>`;
     const search = `<div class="cat-tools"><input class="text-input cat-search" id="mine-search" type="search" placeholder="Search your cars: name, plate or place" aria-label="Search your cars" autocomplete="off" spellcheck="false" value="${esc(vehUi.mq || '')}"></div>`;
     return `<section class="group mine-card">${bar}${search}<div id="mine-box">${mineList()}</div></section>`;
   }
@@ -2338,7 +2357,7 @@
       : i.kind === 'rellock' ? `<li><span>Locked relationship: Hot Together <small>· trial</small></span><span class="mono">${money(i.rel)} → <b>100</b> Hot Together</span></li>`
       : i.kind === 'properties' ? `<li><span>Garages & properties <small>· ${esc((i.garages || []).filter(g=>propPick.has(g.id)).map(g=>g.name).join(', '))} · trial</small></span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> garages</span></li>`
       : i.kind === 'upgrades' ? `<li><span>Car upgrades <small>· ${esc((i.cars || []).filter(c=>upPick.get(c.key)?.size).map(c=>`${c.name} (${UP_ORDER.filter(u=>upPick.get(c.key).has(u)).map(u=>UP_NAME[u]).join(', ')})`).join(', '))} · trial</small></span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> upgrades</span></li>`
-      : i.kind === 'variants' ? `<li><span>Weapon variants shown in game <small>· trial</small></span><span class="mono">${money(i.hidden)} hidden → <b>0</b></span></li>`
+      : i.kind === 'variants' ? `<li><span>Weapon variants shown in game <small>· trial${otherHidingSaves().length ? ` · + ${otherHidingSaves().length} other save${otherHidingSaves().length === 1 ? '' : 's'} of this account` : ''}</small></span><span class="mono">${money(i.hidden)} hidden → <b>0</b></span></li>`
       : i.kind === 'tracker' ? `<li><span>Advanced trackers removable <small>· trial</small></span><span class="mono">off → <b>on</b></span></li>`
       : i.kind === 'gangops' ? `<li><span>Gang operations cleared <small>· trial</small></span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> / 39</span></li>`
       : i.kind === 'record' ? `<li><span>Death & arrest stats <small>· ${money(i.deaths || 0)} deaths, ${money(i.arrests || 0)} arrests</small></span><span class="mono"><b>Clear</b></span></li>`
@@ -2848,7 +2867,8 @@
     if (action === 'pickSlot') { openDd = ''; if (!blocked()) selected = el.dataset.value; render(); return; }
     if (action === 'openCredit') { void openCredit(el.dataset.kind || '', el.dataset.id || '', el.textContent); return; }
     if (action === 'catShow' || action === 'catRetry') { void loadCatalog(el.dataset.kind, Number(el.dataset.inv) || 0, action === 'catRetry'); return; }
-    if (action === 'vehWay') { vehUi.way = ['garage','mine','plan'].includes(el.dataset.way) ? el.dataset.way : 'phone'; render(); void loadCatalog('vehicles'); return; }
+    if (action === 'seeMine') { vehUi.way = 'mine'; render(); void loadCatalog('vehicles'); return; }   // 0.5.1: Phone list bar → Your cars
+    if (action === 'vehWay') { vehUi.way =['garage','mine','plan'].includes(el.dataset.way) ? el.dataset.way : 'phone'; render(); void loadCatalog('vehicles'); return; }
     if (action === 'vehClass') { vehUi.cls = el.dataset.cls || 'all'; vehUi.sub = ''; vehUi.page = 1; render(); return; }
     if (action === 'vehSub') { vehUi.sub = vehUi.sub === el.dataset.sub ? '' : (el.dataset.sub || ''); vehUi.page = 1; render(); return; }
     if (action === 'hideTrials') { vehUi.hideTrials = !vehUi.hideTrials; vehUi.page = 1; render(); return; }
@@ -3066,6 +3086,7 @@
     if (action === 'upAll' && !blocked()) { const r = upRow(); const left = r ? r.cars.reduce((n, c)=>n + c.canAdd.length, 0) : 0; const all = left && upCount() === left; upPick.clear(); if (!all && r) for (const c of r.cars) if (c.canAdd.length) upPick.set(c.key, new Set(c.canAdd)); upSync(); render(); return; }
     if (action === 'propPick' && !blocked()) { const id = el.dataset.id; if (propPick.has(id)) propPick.delete(id); else propPick.add(id); propSync(); render(); return; }
     if (action === 'propAll' && !blocked()) { const r = propRow(); const lack = r ? r.garages.filter(g=>!g.owned).map(g=>g.id) : []; const all = lack.length && lack.every(id=>propPick.has(id)); propPick.clear(); if (!all) lack.forEach(id=>propPick.add(id)); propSync(); render(); return; }
+    if (action === 'trialZone') { trialOpen = !trialOpen; trialAt = Date.now(); render(); return; }   // 0.5.1: fold / unfold New features
     if (action === 'toggleFeature' && !blocked()) {
       const id = el.dataset.feature;
       if (id === 'money' && !pack.money) pack.money = TIERS[0].money;

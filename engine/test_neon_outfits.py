@@ -847,15 +847,20 @@ info = M.scan(b10)
 wr = next(x for x in info['items'] if x.get('src') == 'wardrobe' and x['inv'] == 0)
 gr = row_of(b10, 'garments', 0)
 pr = row_of(b10, 'presets', 0)
+# 2026-12-05 audit: the row leaves out the story clothes (money.STORY_GARMENTS) Lucia does not own yet, counted here on its own
+_e10, _s10, *_ = M._load(b10)
+_inv10 = M._invs(_s10[M._sec(_e10, M.SEC_INV)])[0]
+_own10 = M._wardrobe_owned(_inv10, M._wardrobe_root(_inv10))
+WANT10 = BASE[0] - sum(1 for i, _ in M.unlocks()['wardrobe']['0'] if (i & 0xffffffff) in M.STORY_GARMENTS and i not in _own10)
 seed(40)
 nb, log, done = hooked_patch(b10, [{'src': 'wardrobe', 'inv': 0, 'idx': 0, 'value': wr['value'], 'newValue': wr['max']},
                                    {'src': 'garment', 'inv': 0, 'idx': 0, 'value': gr['value'], 'newValue': gr['value'] + 2, 'pick': [cap['i'], cap['i'] + 4]},
                                    {'src': 'preset', 'inv': 0, 'idx': 0, 'value': pr['value'], 'newValue': pr['value'] + 1, 'pick': [5], 'wear': 5}])
 wr2 = next(x for x in M.scan(nb)['items'] if x.get('src') == 'wardrobe' and x['inv'] == 0)
-check(wr['max'] == BASE[0] and wr2['value'] == wr2['max'] == BASE[0] and row_of(nb, 'garments', 0)['value'] == gr['value'] + 2
+check(WANT10 < BASE[0] and wr['max'] == WANT10 and wr2['value'] == wr2['max'] == WANT10 and row_of(nb, 'garments', 0)['value'] == gr['value'] + 2
       and row_of(nb, 'presets', 0)['value'] == pr['value'] + 1 and row_of(nb, 'outfitwear', 0)['value'] == 1
       and [x['what'] for x in log if x['what'] in ('wardrobe', 'garments', 'presets')] == ['wardrobe', 'garments', 'presets'],
-      'rehearsed patch, save10 Lucia: Clothing Max (today\'s path) reaches its max %d; 2 extras and 1 preset written beside it' % BASE[0])
+      'rehearsed patch, save10 Lucia: Clothing Max (today\'s path) reaches its max %d (catalog %d less the story clothes not owned); 2 extras and 1 preset written beside it' % (WANT10, BASE[0]))
 seed(40)
 mid = M.patch(b10, [{'src': 'wardrobe', 'inv': 0, 'idx': 0, 'value': wr['value'], 'newValue': wr['max']}])[0]
 up = unlock_raised(b10, nb, mid)

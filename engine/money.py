@@ -579,16 +579,51 @@ def _ammo_owned(inv, root):
     return {r[K_ITEM] for r in _rows(inv, K_MAIN) if r[K_SLOT] == AMMO_SLOT and r[K_PARENT] < len(parents) and parents[r[K_PARENT]] == root}
 
 
+# Story clothes (2026-12-05 audit): 184 garments the story itself hands out, tagged 'story' in Save Garage's item catalogue
+# (GPL-3.0, NotHGM, engine/itemcatalog.py, from tools/gen_storyitems.py). Owning one before its mission can stop that
+# mission (Bird in the Hand's wardrobe step, Chapter 5), so "All clothing" and the tiers leave out the ones a character
+# does not own yet; they still come with the story, and the Unlocks panel can still add one picked by hand.
+STORY_GARMENTS = frozenset((
+    0x00663c84, 0x00e292b5, 0x00eb36e5, 0x02c11ce8, 0x063f7dd9, 0x080c9f97, 0x0a233319, 0x0c6e1c09, 0x0ca46b36,
+    0x0cb1ac53, 0x0e041161, 0x0e4ce3c3, 0x0e758813, 0x0eb4140c, 0x0ef64932, 0x14f5b874, 0x18350895, 0x19c0bda9,
+    0x19df6e2d, 0x1b95f267, 0x1e015dba, 0x1eac0ce3, 0x239be3cc, 0x2734929a, 0x28d00594, 0x295fd6ea, 0x2b2a5e7a,
+    0x2be6afc3, 0x2beab321, 0x2c4957b3, 0x2c653a69, 0x2c65966e, 0x2d4b3165, 0x2f1c94e7, 0x3009898d, 0x31747345,
+    0x31b30392, 0x324745ad, 0x3266b406, 0x3421f55b, 0x3616c698, 0x36f36229, 0x36f8c249, 0x38065d83, 0x3b3c8e1c,
+    0x3b8e026d, 0x3bd7493f, 0x3df2b50d, 0x3e2ab6ef, 0x3ecf2f6c, 0x4244b86a, 0x446da60c, 0x45e381a0, 0x46cefaec,
+    0x4b76ed28, 0x4cde554c, 0x4fd5cabd, 0x5071bd4a, 0x50f88a6e, 0x5159b317, 0x520e3438, 0x54763c5c, 0x555e2464,
+    0x572496a3, 0x5845b63a, 0x588726dd, 0x5b9b6240, 0x5cb1abb2, 0x5dda37fc, 0x5df2cdca, 0x60c5bbf0, 0x60daf863,
+    0x635f2675, 0x639ca278, 0x64572c77, 0x65761b58, 0x6856d78e, 0x692a9f4d, 0x69318308, 0x6a4fcd11, 0x6a97658e,
+    0x6ab504ea, 0x6acd0b77, 0x6e7f7bae, 0x6ff3db61, 0x70c4d65d, 0x71500633, 0x715f6fd5, 0x71ce2f14, 0x7260c7bb,
+    0x735ad275, 0x78331986, 0x78e5ea26, 0x79e5735b, 0x7bfeb245, 0x7da2183b, 0x7ed8f429, 0x80646787, 0x83a43efd,
+    0x840f48ac, 0x84807af7, 0x84cde3a0, 0x85c10cd2, 0x86094201, 0x86907e3f, 0x8a18fa6c, 0x8af6ecb7, 0x8da49816,
+    0x8e967c99, 0x8ea27e46, 0x92ac39dc, 0x94d10f9b, 0x94dc8fc6, 0x95587c52, 0x967d4685, 0x96ca337c, 0x97e22c2f,
+    0x98f34eb2, 0x99834301, 0x9b775a81, 0x9c1bf672, 0x9d09b5d0, 0x9e2f7319, 0x9e2ff786, 0x9f65abb0, 0xa0bb0fa6,
+    0xa0eac6b2, 0xa1e59519, 0xa3201269, 0xa33189a1, 0xa5ac3cfb, 0xa66d06e4, 0xa9d4522f, 0xab657cd9, 0xac5c6ab0,
+    0xaf27cfab, 0xb49856c4, 0xb5eedcd7, 0xbb5ae258, 0xbd1cca53, 0xbed2fd9f, 0xbeec3933, 0xc1ad6678, 0xc2087f54,
+    0xc487db86, 0xc609ab01, 0xc8db537a, 0xce38ac7f, 0xce737f21, 0xcfe4614a, 0xd39bb5c1, 0xd4526d76, 0xd4abd12b,
+    0xd59310a4, 0xd6587a06, 0xd88c531c, 0xda248785, 0xda4980bf, 0xda92f3d7, 0xdae69af9, 0xdd6a1fb3, 0xe2d331af,
+    0xe2e00556, 0xe3c07ceb, 0xe4e24e72, 0xe7097c92, 0xe75209b5, 0xe801bee6, 0xec552a26, 0xecdc9233, 0xedd918f6,
+    0xf1c72ab8, 0xf2abae5d, 0xf3922468, 0xf41cffd6, 0xf622a7d4, 0xf661a732, 0xf71dd6de, 0xf81cf70e, 0xf823d5f4,
+    0xfa7c816b, 0xfbb41b17, 0xfec167a3, 0xffb3151d,
+))
+
+
+def _ward_want(nth, have):
+    """The catalog wardrobe pieces "All clothing" counts for character nth: every piece but the story ones not owned yet."""
+    return [(item, slot) for item, slot in unlocks()['wardrobe'].get(str(nth), [])
+            if item in have or (item & 0xffffffff) not in STORY_GARMENTS]
+
+
 def unlock_items(invs, info):
     """Edit rows: per character one wardrobe row (owned / all catalog items), one row per catalog weapon (1 = has it; idx =
     its place in _weapon_catalog) and one ammo-types row (types held / all 21); one row per catalog car (1 = Lucia already
     has that model); info['garageFree'] = free garage spots."""
     cat, items = unlocks(), []
     for n, who in ((0, 'Lucia'), (1, 'Jason')):
-        want = cat['wardrobe'].get(str(n)) or []
         root = _wardrobe_root(invs[n]) if n < len(invs) else None
-        if want and root is not None:
+        if cat['wardrobe'].get(str(n)) and root is not None:
             have = _wardrobe_owned(invs[n], root)
+            want = _ward_want(n, have)
             items.append({'src': 'wardrobe', 'inv': n, 'idx': 0, 'kind': 'wardrobe', 'name': '%s’s clothing' % who,
                           'value': sum(1 for item, _ in want if item in have), 'max': len(want)})
     for n, who in ((0, 'Lucia'), (1, 'Jason')):
@@ -850,7 +885,7 @@ def _add_wardrobe(txt, nth, count, used):
     if isinstance(count, frozenset):              # picked pieces: catalog indexes chosen in the Unlocks panel
         missing = [(item, slot) for k, (item, slot) in enumerate(cat) if k in count and item not in have]
     else:
-        missing = [(item, slot) for item, slot in cat if item not in have]
+        missing = [(item, slot) for item, slot in _ward_want(nth, have) if item not in have]   # no story clothes
         missing = missing if count is None else missing[:count]
     if not missing:
         return txt, 0

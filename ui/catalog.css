@@ -9,7 +9,7 @@
 .unlocks-head p.cat-picked b{color:var(--pink-hi)}
 
 /* ---------- basket bar: the phone list's meters (cars, rows), picks and notes ---------- */
-.cat-bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px 18px;margin:0 0 14px;padding:12px 16px;border-radius:var(--r-md);
+.cat-bar{display:grid;grid-template-columns:auto minmax(0,1fr) fit-content(48%);align-items:center;gap:8px 18px;margin:0 0 14px;padding:12px 16px;border-radius:var(--r-md);
   background:linear-gradient(90deg,rgba(43,228,240,.08),rgba(255,255,255,.02) 55%),var(--field);border:1px solid var(--line-2)}
 .cat-bar.full{border-color:rgba(255,200,87,.45);background:linear-gradient(90deg,rgba(255,200,87,.10),rgba(255,255,255,.02) 55%),var(--field)}
 .cat-meters{display:flex;flex-wrap:wrap;gap:12px 18px}

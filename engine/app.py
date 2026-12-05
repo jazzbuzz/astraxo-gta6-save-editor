@@ -35,7 +35,7 @@ APP_SUPPORT = Path.home() / 'Library' / 'Application Support' if MAC else Path(o
 DATA = (APP_SUPPORT / 'GTA6SaveEditor' if MAC else Path.home() / 'GTA6SaveEditor') if FROZEN else ROOT / 'data'
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.5.0'
+VERSION = '0.5.3'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -1668,6 +1668,41 @@ def job_patch(slot_file, changes):
     pol = policy_now()                  # 0.4.0: one policy for the whole Prepare
     check_changes(slot, changes, pol)
     _patch_one(slot, changes, pol)
+    if any(isinstance(c, dict) and c.get('src') == 'variants' and int(c.get('newValue') or 0) > int(c.get('value') or 0)
+           for c in changes):
+        _variants_other_saves(slot)
+
+
+def _variants_other_saves(slot):
+    """2026-12-05 (the owner: "make Weapon variants fix every save of the account, autosave too"; Trial): after the
+    variants fix on one save, the same fix on every other save of that PS5 account that still hides variants. The game's
+    Continue loads the autosave, so fixing only the save picked on the page looked like "not working". Each save starts
+    from what is already prepared for it (an earlier edit or Save Swap stays), gets neon_variants.apply (all or nothing,
+    checked) and is locked for its own account like any edit: one GarlicSaves job per save, one after another. A save
+    that fails is skipped and logged; the save picked on the page is already prepared and stays so."""
+    import neon_variants
+    sess = Path(STATE['session'])
+    with LOCK:
+        others = [s for s in STATE['slots'] if s is not slot and not s.get('locked') and s.get('account')
+                  and s.get('account') == slot.get('account') and s.get('file') != LIBEDIT_FILE]
+    fixed = 0
+    for n, s in enumerate(others, 1):
+        mod = sess / 'mod' / Path(s['dir']).name / s['inner']
+        src = mod if s.get('modified') and mod.is_file() else Path(s.get('base') or Path(s['dir']) / s['inner'])
+        try:
+            raw = src.read_bytes()
+            r = neon_variants.read(raw)
+            if r['state'] != 'hidden':
+                continue
+            data, _vlog = neon_variants.apply(raw)
+            _check_size(s, data)            # the same size limit as any edit (file_too_big: this save is skipped)
+            log('weapon variants: also fixing %s (%d hidden) - %d of %d other saves' % (s['file'], r['hidden'], n, len(others)))
+            _import_slot(s, data, list(s.get('changes') or []) + [{'kind': 'variants', 'from': 0, 'to': 1}])
+            fixed += 1
+        except (money.SaveError, OSError, ValueError, KeyError, IndexError, TypeError, Fail, garlic.GarlicError) as e:
+            log('weapon variants: %s skipped (%s)' % (s['file'], str(e)[:80]))
+    if others:
+        log('weapon variants: %d other save(s) of this account fixed too' % fixed)
 
 
 # money.SaveError codes that the page knows by their app.Fail name (the same refusal, whichever side found it first)
@@ -4004,10 +4039,24 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.5.3': [
+        ("Fixed", "\"All clothing\" no longer adds story outfits early. Owning them before their mission (like Bird in the Hand) could block it."),
+        ("Improved", "Weapon variants (Trial): each of your other saves is now checked to make sure it still fits on your PS5."),
+    ],
+    '0.5.2': [
+        ("Improved", "Weapon variants (Trial): fixing one save now also fixes your other saves on the same account, including the autosave."),
+    ],
+    '0.5.1': [
+        ("New", "Cheats (Trial): unlock all 62 cheats without finishing the story first."),
+        ("Improved", "The \"New features\" section now starts closed when you load a save. Click Open to see it."),
+        ("Improved", "Phone list: \"See your cars\" now shows every car in your save, each with a Replace button."),
+        ("Fixed", "Weapons: a long list of variants no longer squeezes Lucia's panel."),
+        ("Fixed", "Clothing: the small shirt icon no longer shows behind clothing pictures."),
+    ],
     '0.5.0': [
-        ("New", "Gold plating + camo unlocked (Trial): unlocks gold plating (like all 42 shooting-range golds) and 3 camos. Medals stay as they are."),
-        ("Improved", "Clothing (Trial): clothes you add are also unlocked, so the game shows them."),
-        ("New", "Save Swap list: star, rename or delete any save (Deleted brings it back), and an info card of what is inside."),
+        ("New", "Gold plating and camos (Trial): unlocks gold plating, as if you won all 42 shooting-range golds, plus 3 camos."),
+        ("Improved", "Clothing (Trial): clothes you add are now unlocked too, so they show up in the game."),
+        ("New", "Save Swap: star, rename or delete any save (deleted saves can be restored), and see what each save contains."),
     ],
     '0.4.9': [
         ("New", "Weapon variants shown in game (Trial): variants you own that the game hides become visible and ready to equip."),
