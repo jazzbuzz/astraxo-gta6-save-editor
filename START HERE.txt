@@ -16,12 +16,4 @@ Windows may show a SmartScreen warning for new apps:
 click More info, then Run anyway.
 
 
-Running the source code instead (for developers)
-------------------------------------------------
-Needs Python 3.11 or newer (python.org). Once, in this folder, run:
-    pip install -r requirements.txt
-Then double-click start-source.bat: the editor starts and opens in your web browser
-(no sign-in there: sign-in is part of the app).
-
-
 Help, news and new versions: https://discord.gg/vmpcVMerAN

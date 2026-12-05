@@ -1,5 +1,7 @@
 # NOTICE
 
+**From editor 0.5.5 on, the editor's own code is no longer published here.** The credits below still apply to the app.
+
 GTA VI Save Editor 0.4.6. This file names the work of others that the editor uses, the terms of each, and where the
 credits show. It ships with every build, next to `LICENSE` and `README.md`.
 

@@ -4,9 +4,9 @@
 
 # Astra XO · GTA VI Save Editor
 
-**Edit your GTA VI story-mode save on PS5. No jailbreak. Free and open source.**
+**Edit your GTA VI story-mode save on PS5. No jailbreak. Free.**
 
-[![Version](https://img.shields.io/badge/version-0.5.4-ff4f9a?style=flat-square)](#features)
+[![Version](https://img.shields.io/badge/version-0.5.5-ff4f9a?style=flat-square)](#features)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-7b5cff?style=flat-square)](#requirements)
 [![PS5](https://img.shields.io/badge/PS5-no%20jailbreak-2dd4bf?style=flat-square)](#how-it-works)
 [![License](https://img.shields.io/badge/license-GPL--3.0-ffb347?style=flat-square)](LICENSE)
@@ -15,7 +15,7 @@
 <a href="https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20DOWNLOAD%20THE%20APP-Windows%20.exe-ff4f9a?style=for-the-badge" alt="Download the app for Windows" height="46"></a>
 
 **The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
-The green **Code** button gives the source code. In that download, double-click **start.bat**: it gets the app for you (one time, about 120 MB) and opens it.
+Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 120 MB) and opens it.
 
 [How to use](#how-to-use) · [Features](#features) · [FAQ](#faq) · [Discord](https://discord.gg/vmpcVMerAN)
 
@@ -152,29 +152,6 @@ select the editor in the list.
 
 More help on [Discord](https://discord.gg/vmpcVMerAN).
 
-## Run from source
-
-For developers. Most people want the app from [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
-instead. From source, the editor opens in your web browser (needs Python 3.11 or newer):
-
-```
-pip install -r requirements.txt
-python engine/main.py --open
-```
-
-Windows package: `build.bat` (needs `pip install pyinstaller`). Mac: `start.command` to run, `./build_mac.sh` to build.
-
-| Path | What |
-|---|---|
-| `engine/` | Local service, save editing, GarlicSaves client |
-| `vendor/poc/` | GarlicTransfer v0.3.7 transfer code |
-| `ui/` | The editor's page |
-| `docs/API.md` | Local API reference |
-
-Everything the app shows is in this repository, so the editor from source looks exactly like the app: the logo,
-the PS5 photo, the vehicle and weapon pictures, the Car Studio pictures and the Lucia and Jason paintings. They are
-used with permission and are **not** under the GPL (see [Pictures](#pictures) below).
-
 ## Thanks
 
 Big thanks to **[earthonion](https://github.com/earthonion)**, the maker of
@@ -190,22 +167,19 @@ help, suggest features and hear when a new version is out.
 
 ## License, credit and rights
 
-The source code here is under [GPL-3.0](LICENSE). That means:
-
-- **Credit is required.** If you use, change or share any part of this code, keep the copyright and
-  credit notices, and credit **Astra XO by JazzBuzz** with a link to this repository. This is an
-  additional term under section 7(b) of the GPL-3.0.
-- **Your changes stay open.** A program made from this code must also be shared under GPL-3.0, with
-  its full source.
-- **The Astra XO name and logo are not licensed.** Under section 7(e) of the GPL-3.0, this license
-  gives no right to use the Astra XO name, logo or branding. A changed copy must not be called
-  Astra XO or look like the official app.
+- **The editor's code is not published here any more.** Older versions shared it under [GPL-3.0](LICENSE), and
+  those versions stay under it in their older releases. From editor 0.5.5 (app 1.6.42) on, the editor's code is
+  not published.
+- **Still here under the GPL:** the GarlicTransfer code in `vendor/poc` (GPL-3.0, by earthonion) and the Neon Tide
+  data in `engine/neon` (GPL-3.0-or-later). See [NOTICE.md](NOTICE.md).
+- **Credit is required.** If you use, change or share any part of the older code, keep the copyright and credit
+  notices, and credit **Astra XO by JazzBuzz** with a link to this repository (GPL-3.0 section 7(b)).
+- **The Astra XO name and logo are not licensed.** Nobody may use the Astra XO name, logo or branding
+  (GPL-3.0 section 7(e)). A changed copy must not be called Astra XO or look like the official app.
 - **Not for sale.** Nobody may sell or hand out a copy as "Astra XO" or as the official app. Get Astra XO only
-  from the official [Discord](https://discord.gg/vmpcVMerAN). More in [SOURCE-NOTES.md](SOURCE-NOTES.md).
+  from the official [Discord](https://discord.gg/vmpcVMerAN) or this page's [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest).
 - **In this repository but not under the GPL, all rights reserved:** the Astra XO logo, app icon and artwork,
-  and every picture (see [Pictures](#pictures)). They are here so the editor looks right, for this editor only.
-- **Not in this repository:** the Astra XO loader's source, the website and the server. The app itself (with the
-  loader) is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest).
+  and every picture (see [Pictures](#pictures)). They are here to show what the editor looks like.
 
 **Rockstar Games.** Grand Theft Auto, GTA VI, and all related names, characters and content are
 trademarks and copyright of Rockstar Games and Take-Two Interactive. All rights reserved. This is an
