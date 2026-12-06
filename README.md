@@ -49,7 +49,7 @@ console's own **Data Transfer** feature, so nothing is installed on the PS5.
 | 💵 **Money** | Checking, Family Savings and cash. Lifts the BuckMe limits so the game keeps the new amount. |
 | 🔫 **Weapons** | Every weapon with attachments and finishes, and max ammo for all types. |
 | 🚗 **Cars** | Hyper and luxury cars straight into your garages, unique versions included. A Garage planner to sort and remove cars. |
-| 👕 **Clothing** | Every clothing item for Lucia and Jason, with pictures, and saved outfits. Story outfits are left for their missions, so no mission gets blocked. |
+| 👕 **Clothing** | Every clothing item for Lucia and Jason, with pictures, and saved outfits. Tap an outfit to see it on Jason (photos from a PS5). Story outfits are left for their missions, so no mission gets blocked. |
 | 📈 **Stats** | Max skills, 240 health and full body armor, full Focus meter. |
 | 🗺️ **World** | Full map revealed, all collectibles, all trophies and challenges. |
 | ❤️ **Story** | Hot Together relationship, clean record (no deaths or arrests), scars and grime removed. |
@@ -199,6 +199,7 @@ Every picture shows its credit label in the editor.
 | Weapon photos | `engine/neon/pictures/weapons/` | (c) GTABase.com (list: `engine/neon/pictures/weapons/CREDITS.txt`) |
 | Car Studio: cars, rims, tuning parts | `engine/rims/cars/`, `engine/rims/thumbs/`, `engine/rims/mods/` | via six.mics.dev (GTA VI Explorer by Mic Scripts) |
 | Clothes pictures | `engine/rims/clothes/` | via six.mics.dev (GTA VI Explorer by Mic Scripts) |
+| Outfit photos (Jason) | `engine/rims/outfits/` | Astra XO, the owner's own PS5 screenshots |
 | Lucia and Jason paintings | `ui/dyln-lucia.webp`, `ui/dyln-jason.webp` | by dyln (@houseofdyln, houseofdyln.com) |
 | Logo and app icon | `ui/astraxo-mark.png`, `assets/astraxo.ico` | Astra XO, all rights reserved |
 | PS5 photo | `ui/ps5-real.webp` | PlayStation and PS5 are trademarks of Sony Interactive Entertainment |
