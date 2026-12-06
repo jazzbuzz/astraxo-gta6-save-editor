@@ -1,0 +1,609 @@
+@charset "UTF-8";
+/* 0.4.0 catalog tabs (Vehicles, Weapons, Clothing, Outfits, Tattoos): picture tiles with their credit label, trial badges,
+   the phone list's meters, the weapon kit panel, saved-outfit tiles, clothing type rows, the Test mode and About pages.
+   Loaded after styles.css and made only from its tokens. No external file of any kind: the pictures are SVG image
+   elements in the markup, served by the engine. Page rules kept: no img element, no web address, no imported sheet. */
+
+/* ---------- the panel's summary line ---------- */
+.unlocks-head p.cat-picked{margin-top:6px;color:var(--ink-2)}
+.unlocks-head p.cat-picked b{color:var(--pink-hi)}
+
+/* ---------- basket bar: the phone list's meters (cars, rows), picks and notes ---------- */
+.cat-bar{display:grid;grid-template-columns:auto minmax(0,1fr) fit-content(48%);align-items:center;gap:8px 18px;margin:0 0 14px;padding:12px 16px;border-radius:var(--r-md);
+  background:linear-gradient(90deg,rgba(43,228,240,.08),rgba(255,255,255,.02) 55%),var(--field);border:1px solid var(--line-2)}
+.cat-bar.full{border-color:rgba(255,200,87,.45);background:linear-gradient(90deg,rgba(255,200,87,.10),rgba(255,255,255,.02) 55%),var(--field)}
+.cat-meters{display:flex;flex-wrap:wrap;gap:12px 18px}
+.cat-meter{display:flex;flex-direction:column;min-width:130px}
+.cat-num{font:700 30px/1 var(--font-num);font-stretch:semi-condensed;font-variant-numeric:tabular-nums;color:var(--ink)}
+.cat-num small{font:600 16px/1 var(--font-num);color:var(--muted)}
+.cat-meter .meter{width:130px}
+.cat-meter>small{margin-top:5px;font:600 11.5px/1.2 var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
+.cat-text{min-width:0;display:flex;flex-direction:column;gap:3px}
+.cat-text p{margin:0}
+.cat-room{font-size:14.5px;font-weight:600;color:var(--ink)}
+.cat-bar.full .cat-room{color:var(--warn)}
+.cat-sub{font-size:13px;color:var(--muted)}
+.cat-trial{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--cyan-hi)}
+.cat-trial .ico{width:15px;height:15px;flex:none}
+.cat-items{font-variant-numeric:tabular-nums}
+.cat-warn{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--warn)}
+.cat-warn .ico{width:15px;height:15px;flex:none}
+.cat-state{margin:10px 2px}
+.cat-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+
+/* ---------- chips (from the data; group separators), search, Hide trials ---------- */
+.cat-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 10px}
+.cat-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.cat-sep{flex:none;width:1px;height:22px;margin:0 3px;background:var(--line-3)}
+.cat-search{flex:0 1 340px;min-width:200px}
+.cat-matches{margin-left:auto;font:600 12.5px/1.2 var(--font-num);font-variant-numeric:tabular-nums;color:var(--faint)}
+.cat-matches b{color:var(--ink-2)}
+.car-chip.trial-chip .ico{width:15px;height:15px;color:var(--cyan)}
+.car-chip.trial-chip.on .ico{color:var(--pink-deep)}
+.cat-foot{margin:12px 2px 0}
+.veh-way>.group{margin-top:0}
+.armory-cat .gun-more{margin-top:10px}
+
+/* ---------- picture tiles: one function (picBox) draws every picture, and always its credit ---------- */
+.pic-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:10px}
+.pic-grid>p{grid-column:1/-1;margin:4px 2px}
+.pic-tile{position:relative;display:flex;flex-direction:column;min-width:0;border-radius:var(--r-md);overflow:hidden;background:var(--field);border:1px solid var(--line-2);
+  content-visibility:auto;contain-intrinsic-size:auto 214px;transition:border-color var(--dur-1),background-color var(--dur-1),box-shadow var(--dur-1),transform 80ms}
+.pic-tile:not(.owned):not(.off):hover{border-color:rgba(43,228,240,.55)}
+.pic-tile:not(.owned):not(.off):has(.pic-main:active){transform:scale(.985)}
+.pic-tile.on{border-color:rgba(255,94,150,.75);background:linear-gradient(180deg,rgba(255,46,136,.16),rgba(255,122,61,.05) 70%),var(--field);
+  box-shadow:0 0 0 1px rgba(255,94,150,.35),0 14px 28px -18px rgba(255,46,136,.95)}
+.pic-tile.owned{opacity:.8}
+.pic-tile.off{opacity:.62}
+.pic-tile:has(.pic-main input:focus-visible){outline:2px solid var(--cyan);outline-offset:2px}
+.pic-box{position:relative;aspect-ratio:16/9;overflow:hidden;background:radial-gradient(80% 90% at 50% 100%,rgba(255,46,136,.18),transparent 70%),linear-gradient(180deg,#1C1038,#0D0820)}
+.pic-hit{display:block;width:100%;height:100%;cursor:pointer}
+.pic-tile.owned .pic-hit,.pic-tile.off .pic-hit,.kit-pic .pic-hit{cursor:default}
+.pic-hit>svg{display:block;width:100%;height:100%}
+.pic-box .ph{fill:none;stroke:var(--edge);stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+.pic-box:not(:has(image)) .ph{stroke:var(--violet);opacity:.9}
+.pic-none{position:absolute;left:0;right:0;bottom:9px;text-align:center;font:700 11.5px/1 var(--font-display);font-stretch:semi-condensed;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.pic-badges{position:absolute;left:6px;top:6px;right:6px;display:flex;flex-wrap:wrap;gap:4px}
+.pic-badges .tag{background:rgba(7,4,26,.84);box-shadow:inset 0 0 0 1px rgba(255,215,168,.35)}
+.pic-badges .tag.ok{color:var(--good);box-shadow:inset 0 0 0 1px rgba(77,240,174,.55)}
+.tag.trial{color:var(--cyan-hi);background:rgba(43,228,240,.10);box-shadow:inset 0 0 0 1px rgba(43,228,240,.55)}
+.pic-badges .tag.trial{background:rgba(7,4,26,.84);box-shadow:inset 0 0 0 1px rgba(43,228,240,.7)}
+/* the credit label: on every picture, thumbnails included; never hidden, never cut, at least 11px, as written */
+.pic-credit{position:absolute;right:6px;bottom:6px;z-index:2;display:inline-flex;align-items:center;min-height:20px;margin:0;padding:1px 7px;border:0;border-radius:5px;
+  background:rgba(7,4,26,.76);color:#FFFFFF;font:600 11.5px/1.4 var(--font-ui);letter-spacing:0;text-transform:none;white-space:nowrap;cursor:pointer}
+.pic-credit:hover{background:rgba(7,4,26,.94);text-decoration:underline;text-underline-offset:2px}
+.pic-credit:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+.pic-main{display:flex;align-items:center;gap:10px;min-height:58px;padding:9px 12px 10px;cursor:pointer}
+.pic-tile.owned .pic-main,.pic-tile.off .pic-main,.pic-main.locked{cursor:default}
+.pic-main.locked>.ico{flex:none;width:18px;height:18px;color:var(--cyan)}
+.pic-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.pic-name{padding-right:.12em;font:700 16px/1.08 var(--font-display);font-stretch:condensed;font-style:italic;font-synthesis-style:auto;letter-spacing:.02em;text-transform:uppercase;overflow-wrap:anywhere}
+.pic-text small{margin-top:3px;font:600 12.5px/1.3 var(--font-num);font-stretch:semi-condensed;letter-spacing:.02em;color:var(--muted)}
+.pic-foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:-2px;padding:0 12px 11px}
+.pic-foot .tag{white-space:normal;min-height:21px;line-height:1.15;padding:3px 7px}
+
+/* the tiles' own checkboxes and radios, as the garage, armory and wardrobe tiles have them */
+:is(.pic-main,.piece,.preset-pick,.kit-wear) input[type="checkbox"],.kit-opt input[type="radio"]{appearance:none;-webkit-appearance:none;flex:none;display:grid;place-content:center;width:20px;height:20px;margin:0;
+  border-radius:6px;border:1.5px solid var(--edge);background:rgba(8,4,20,.6);cursor:inherit;transition:background-color var(--dur-1),border-color var(--dur-1)}
+.kit-opt input[type="radio"]{width:18px;height:18px;border-radius:50%}
+:is(.pic-main,.piece,.preset-pick,.kit-wear) input[type="checkbox"]::before{content:"";width:12px;height:12px;background:var(--dark);transform:scale(0);clip-path:polygon(12% 52%,0 66%,38% 100%,100% 24%,88% 10%,38% 74%)}
+.kit-opt input[type="radio"]::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dark);transform:scale(0)}
+:is(.pic-main,.piece,.preset-pick,.kit-wear) input[type="checkbox"]:checked,.kit-opt input[type="radio"]:checked{border-color:transparent;background:var(--g-sunset);box-shadow:0 0 10px -2px rgba(255,46,136,.8)}
+:is(.pic-main,.piece,.preset-pick,.kit-wear) input[type="checkbox"]:checked::before,.kit-opt input[type="radio"]:checked::before{transform:scale(1)}
+:is(.pic-main,.piece,.preset-pick,.kit-wear) input[type="checkbox"]:checked:disabled{background:rgba(77,240,174,.22);box-shadow:none}
+:is(.pic-main,.piece,.preset-pick,.kit-wear) input[type="checkbox"]:checked:disabled::before{background:var(--good)}
+:is(.pic-main,.piece,.preset-pick,.kit-opt,.kit-wear) input:focus-visible{outline:none}
+.piece input[type="checkbox"]{width:17px;height:17px;border-radius:5px}
+.piece input[type="checkbox"]::before{width:10px;height:10px}
+
+/* ---------- weapon kit panel: big picture with its credit, finish, parts ---------- */
+.kit-panel{display:grid;grid-template-columns:minmax(220px,340px) minmax(0,1fr);gap:16px 22px;margin:0 0 16px;padding:16px;border-radius:var(--r-lg);
+  background:linear-gradient(160deg,rgba(43,228,240,.07),rgba(20,12,40,.65) 45%);border:1px solid rgba(43,228,240,.4);box-shadow:0 18px 40px -26px rgba(43,228,240,.6)}
+.kit-pic .pic-box{border-radius:var(--r-md);border:1px solid var(--line-2)}
+.kit-pic>p{margin:8px 2px 0}
+.kit-body{min-width:0;display:flex;flex-direction:column;gap:12px}
+.kit-body>p{margin:0}
+.kit-legend,.kit-finish>legend{margin:0 0 7px;padding:0;font:700 12.5px/1.2 var(--font-display);font-stretch:semi-condensed;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+.kit-finish{display:flex;flex-wrap:wrap;gap:6px;min-width:0;margin:0;padding:0;border:0}
+.kit-opt{display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 10px 0 8px;border-radius:9px;background:var(--tile);border:1px solid var(--line-2);cursor:pointer;font-size:13.5px;font-weight:600;color:var(--ink-2)}
+.kit-opt:hover{border-color:rgba(43,228,240,.55);color:var(--ink)}
+.kit-opt.on{color:var(--ink);border-color:rgba(255,94,150,.65);background:linear-gradient(90deg,rgba(255,46,136,.14),rgba(255,122,61,.05))}
+.kit-opt:has(input:focus-visible){outline:2px solid var(--cyan);outline-offset:2px}
+.kit-opt .tag{min-height:18px;padding:0 5px;font-size:10.5px}
+.kit-opt.off{opacity:.7;cursor:default}
+.kit-wear{display:inline-flex;align-items:center;gap:8px;min-height:30px;font-size:13.5px;font-weight:600;color:var(--ink-2);cursor:pointer}
+.kit-wear:has(input:disabled){cursor:default}
+.kit-wear:has(input:focus-visible){outline:2px solid var(--cyan);outline-offset:2px;border-radius:6px}
+.kit-layout{margin:0}
+.kit-parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px 12px}
+.kit-part{display:flex;flex-direction:column;gap:4px;min-width:0}
+.kit-part>span{display:flex;align-items:center;gap:6px;font:600 12.5px/1.2 var(--font-num);color:var(--muted)}
+.kit-part>span .tag{min-height:17px;padding:0 5px;font-size:10.5px}
+.kit-select{width:100%;min-height:36px;padding:0 10px;border-radius:9px;background:var(--field);border:1.5px solid var(--edge);color:var(--ink);font-size:13.5px;box-shadow:var(--well)}
+.kit-select:hover{border-color:#8F80BE}
+.kit-select:focus{outline:none;border-color:var(--cyan);box-shadow:var(--well),var(--ring)}
+.kit-select.changed{border-color:rgba(255,94,150,.75)}
+.kit-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:auto}
+
+/* ---------- saved outfits (no pictures: garments have none) ---------- */
+.preset-card .unlock-row{margin-bottom:12px}
+.preset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px}
+.preset-pick{display:flex;flex-direction:column;gap:8px;min-height:64px;padding:12px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--line-2);
+  transition:border-color var(--dur-1),background-color var(--dur-1)}
+.preset-main{display:flex;align-items:flex-start;gap:12px;cursor:pointer}
+.preset-main>input,.preset-main>.preset-lock{margin-top:10px}
+.preset-lock{flex:none;display:grid;place-items:center;width:20px;height:20px;color:var(--cyan)}
+.preset-lock .ico{width:17px;height:17px}
+div.preset-main{cursor:default}
+.preset-wear{display:inline-flex;align-items:center;gap:8px;margin-left:32px;font-size:13px;font-weight:600;color:var(--ink-2);cursor:pointer}
+.preset-wear input[type="checkbox"]{width:17px;height:17px;border-radius:5px}
+.preset-wear input[type="checkbox"]::before{width:10px;height:10px}
+/* 2026-12-05 "Wear it now" (owner): a pill on every tile; lit in the character's colour when on (pink Lucia, blue Jason) */
+.preset-pick .preset-wear{padding:5px 12px 5px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);transition:border-color .2s,box-shadow .2s,background .2s}
+.preset-pick .preset-wear:hover{border-color:rgba(255,255,255,.3)}
+.preset-pick.who-l .preset-wear.on{border-color:#ff4f9a;background:rgba(255,79,154,.14);color:#ffd6e8;box-shadow:0 0 14px rgba(255,79,154,.45)}
+.preset-pick.who-j .preset-wear.on{border-color:#3fa9ff;background:rgba(63,169,255,.14);color:#d6ecff;box-shadow:0 0 14px rgba(63,169,255,.45)}
+@media (prefers-reduced-motion:reduce){.preset-pick .preset-wear{transition:none}}
+.preset-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.preset-pick:hover{border-color:rgba(43,228,240,.5);background:var(--tile-2)}
+.preset-pick.on{background:linear-gradient(90deg,rgba(255,46,136,.14),rgba(255,122,61,.05));border-color:rgba(255,94,150,.6)}
+.preset-pick.off{opacity:.62}
+.preset-pick.dropped{opacity:.7;border-style:dashed}
+.preset-pick.dropped .gun-name{text-decoration:line-through;text-decoration-color:rgba(255,190,90,.7)}
+.preset-pick.off .preset-main{cursor:not-allowed}
+.preset-pick.off:hover{border-color:var(--line-2);background:var(--tile)}
+.preset-main:has(input:focus-visible),.preset-wear:has(input:focus-visible){outline:2px solid var(--cyan);outline-offset:2px;border-radius:8px}
+.preset-ico{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:10px;background:rgba(8,4,20,.6);border:1px solid var(--line-2);color:var(--violet)}
+.preset-ico .ico{width:22px;height:22px}
+.preset-pick .gun-text{flex:1}
+.preset-pick .gun-name{font:700 15px/1.15 var(--font-display);font-stretch:semi-condensed;letter-spacing:.04em;text-transform:uppercase}
+.preset-pick .gun-text small{margin-top:3px;font-size:12.5px;line-height:1.4;color:var(--muted)}
+.kit-wear.wear-main{margin-top:4px}
+
+/* ---------- clothing: one row per type (Sneakers, Crop top ...), pieces on demand ---------- */
+.type-list{display:grid;gap:8px}
+.type-row{border-radius:var(--r-md);background:var(--tile);border:1px solid var(--line-2)}
+.type-row.on{border-color:rgba(255,94,150,.55);background:linear-gradient(90deg,rgba(255,46,136,.08),transparent 60%),var(--tile)}
+.type-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:9px 10px 9px 14px}
+.type-name{flex:1 1 200px;min-width:0;font:700 15px/1.15 var(--font-display);font-stretch:semi-condensed;letter-spacing:.04em;text-transform:uppercase;color:var(--ink)}
+.type-name small{margin-left:8px;font:600 12px/1 var(--font-num);letter-spacing:.04em;color:var(--faint)}
+.type-count{font:600 12.5px/1.3 var(--font-num);font-variant-numeric:tabular-nums;color:var(--muted)}
+.type-count b{color:var(--pink-hi)}
+.type-tools{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.type-pieces{display:flex;flex-wrap:wrap;gap:6px;padding:2px 12px 12px}
+.piece{display:inline-flex;align-items:center;gap:7px;min-height:30px;padding:0 9px 0 7px;border-radius:8px;background:rgba(8,4,20,.5);border:1px solid var(--line-2);
+  font:600 12.5px/1.2 var(--font-num);font-variant-numeric:tabular-nums;color:var(--ink-2);cursor:pointer}
+.piece:hover{border-color:rgba(43,228,240,.5)}
+.piece.on{border-color:rgba(255,94,150,.65);background:rgba(255,46,136,.12);color:var(--ink)}
+.piece.owned,.piece.off{opacity:.62;cursor:default}
+.piece:has(input:focus-visible){outline:2px solid var(--cyan);outline-offset:2px}
+.piece small{font-size:11.5px;color:var(--faint)}
+.piece .tag{min-height:17px;padding:0 5px;font-size:10.5px}
+
+/* ---------- the basket in the Review drawer, the Test mode banner and the Done page hint ---------- */
+.review-list li.basket-items{display:block;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.review-list .trial{color:var(--cyan-hi);font-weight:600}
+.review-list li.basket-trial,.review-list li.basket-test{justify-content:flex-start;gap:8px;color:var(--cyan-hi);font-size:13.5px;font-weight:600}
+.review-list li.basket-test{color:var(--warn)}
+.review-list li:is(.basket-trial,.basket-test) .ico{width:16px;height:16px;flex:none;align-self:center}
+.banner.test-banner{border-color:rgba(255,200,87,.45)}
+.banner.test-banner::before{background:var(--warn)}
+.banner.test-banner>.ico{width:20px;height:20px;flex:none;color:var(--warn)}
+.banner.test-banner strong{color:var(--warn)}
+.note.phone-howto{display:flex;align-items:flex-start;gap:10px;margin:14px 0 4px}
+.note.phone-howto .ico{width:20px;height:20px;flex:none;color:var(--cyan)}
+
+/* ---------- Tools: Test mode and About & credits ---------- */
+.test-user{display:flex;align-items:center;gap:12px;margin:0 0 14px;padding:12px 14px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--line-2)}
+.test-user .ico{width:22px;height:22px;color:var(--violet)}
+.test-user div{display:flex;flex-direction:column}
+.test-user small{color:var(--muted);font-size:13px}
+.test-switch{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0 0 12px}
+.test-switch p{margin:0;font-size:14px}
+.test-switch .test-on{color:var(--warn);font-weight:600}
+.btn.test-toggle{display:inline-flex;align-items:center;gap:8px}
+.btn.test-toggle .ico{width:18px;height:18px}
+.test-list{margin:0;padding-left:20px;color:var(--ink-2);font-size:14px;line-height:1.55}
+.about{display:grid;gap:14px}
+.about-sec{padding:14px 16px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--line-2)}
+.about-sec h2{margin:0 0 8px;font:700 13px/1.2 var(--font-display);letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+.about-sec p{margin:0 0 6px;font-size:14px;line-height:1.55;color:var(--ink-2)}
+.about-sec p:last-child{margin-bottom:0}
+.pic-labels{display:inline-flex;flex-wrap:wrap;gap:6px}
+.pic-label{display:inline-flex;align-items:center;min-height:20px;padding:1px 7px;border-radius:5px;background:rgba(7,4,26,.76);color:#FFFFFF;font:600 11.5px/1.4 var(--font-ui)}
+
+/* ---------- narrower windows ---------- */
+@container content (max-width:859px){
+  .kit-panel{grid-template-columns:minmax(0,1fr)}
+  .kit-pic{max-width:360px}
+  .cat-bar{grid-template-columns:minmax(0,1fr)}
+  .cat-actions{justify-content:flex-start}
+}
+@container content (max-width:559px){
+  .cat-search{flex-basis:100%;max-width:none}
+  .cat-matches{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){
+  .pic-tile,.preset-pick,.kit-opt,.piece{transition:none}
+  .pic-tile:not(.owned):not(.off):has(.pic-main:active){transform:none}
+}
+@media (forced-colors:active){
+  .pic-credit,.pic-label{border:1px solid CanvasText}
+  .tag.trial{border:1px solid CanvasText}
+}
+
+/* ============================== Car Studio (2026-12-02) ============================== */
+.studio-btn{display:flex;align-items:center;justify-content:center;gap:7px;margin:0 10px 10px;min-height:36px;border-radius:10px;cursor:pointer;
+  background:linear-gradient(90deg,rgba(255,46,136,.16),rgba(110,70,255,.16));border:1px solid rgba(255,94,150,.45);color:var(--ink);
+  font:800 12.5px/1 var(--font-display);letter-spacing:.08em;text-transform:uppercase;transition:border-color var(--dur-1),background-color var(--dur-1)}
+.studio-btn .ico{width:15px;height:15px;color:#ffc86b}
+.studio-btn:hover{border-color:rgba(43,228,240,.7)}
+.studio-btn.on{background:linear-gradient(90deg,rgba(255,200,107,.25),rgba(255,46,136,.22));border-color:#ffc86b}
+.pic-tile.custom{box-shadow:0 0 0 1px rgba(255,200,107,.55),0 14px 28px -18px rgba(255,200,107,.9)}
+.st-scrim{position:fixed;inset:0;z-index:70;background:rgba(4,2,12,.72);backdrop-filter:blur(6px)}
+.st-scrim.enter{animation:fsFade .25s}
+.studio{position:fixed;inset:4vh 4vw;z-index:71;display:grid;grid-template-columns:minmax(280px,340px) minmax(0,1fr);overflow:hidden;border-radius:26px;
+  background:#100a24;border:1px solid var(--line-2);box-shadow:0 40px 120px -30px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.04) inset}
+.studio.enter{animation:stIn .35s cubic-bezier(.2,.8,.2,1)}
+.st-side{display:flex;flex-direction:column;gap:12px;padding:22px;overflow-y:auto;background:radial-gradient(120% 70% at 30% 0%,rgba(255,46,136,.18),transparent 60%),
+  linear-gradient(180deg,#1a1036,#0f0922);border-right:1px solid var(--line)}
+.st-eyebrow{display:flex;align-items:center;gap:7px;color:#ffc86b;font:800 12px/1 var(--font-display);letter-spacing:.14em;text-transform:uppercase}
+.st-eyebrow .ico{width:15px;height:15px}
+.st-side h2{margin:0;font:800 italic 28px/1.05 var(--font-display)}
+.st-side .pic-box.big{border-radius:16px;overflow:hidden;box-shadow:0 20px 50px -20px rgba(255,46,136,.7)}
+/* Car Studio stage (2026-12-03): the car picture, zoomed onto the front wheel on the Rims tab */
+.st-stage{position:relative;flex:none;border-radius:18px;overflow:hidden;background:radial-gradient(90% 70% at 50% 85%,rgba(255,46,136,.22),transparent 65%),radial-gradient(120% 90% at 50% 0%,#2a1846,#120a22)}
+.st-stage .pic-box.big.stage{box-shadow:none;background:none;border-radius:0}
+.st-stage .pic-box.stage{aspect-ratio:5/4}
+.st-stage .pic-box.stage .pic-hit{overflow:hidden}
+.st-stage svg.st-zoom{width:100%;height:100%;display:block;transform-origin:0 0;transform:var(--zt);transition:transform .7s cubic-bezier(.2,.8,.2,1)}
+.st-bubble{position:absolute;right:3%;top:4%;width:30%;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;border-radius:14px;background:rgba(18,10,34,.82);border:1px solid rgba(255,94,150,.55);box-shadow:0 14px 30px -12px rgba(0,0,0,.8);animation:st-pop .35s ease-out}
+.st-bubble .pic-box{width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden}
+.st-bubble .pic-credit{position:static;display:block;min-height:0;margin:2px auto 0;padding:0 3px;font-size:8px;line-height:1.3;text-align:center;background:none}
+.st-bubble .pic-box{display:flex;flex-direction:column}
+.st-bubble .pic-hit{flex:1;min-height:0}
+.st-bubble b{font:700 11px/1.2 var(--font-ui,inherit);text-align:center}
+.st-tag{background:rgba(18,10,34,.95);width:auto;max-width:46%;align-items:flex-start;padding:7px 10px;gap:2px}
+.st-tag small{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#ff8fbf}
+.st-tag small.muted{text-transform:none;letter-spacing:0;color:inherit;opacity:.75}
+.st-tag b{text-align:left;font-size:13px}
+.st-tag-plate{font-family:ui-monospace,Consolas,monospace;letter-spacing:.12em;background:#f4f1e8;color:#14213d;padding:2px 8px;border-radius:4px}
+@keyframes st-pop{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
+.st-cols{display:flex;flex-direction:column;gap:6px}
+.st-cols-row{display:flex;flex-wrap:wrap;gap:6px}
+.st-col{width:24px;height:24px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:var(--c);cursor:pointer;padding:0}
+.st-col.on{border-color:#fff;box-shadow:0 0 0 2px rgba(255,46,136,.8)}
+.st-col.none{background:conic-gradient(#fff 0 25%,#999 0 50%,#fff 0 75%,#999 0);}
+@media (prefers-reduced-motion:reduce){.st-stage svg.st-zoom{transition:none}.st-bubble{animation:none}}
+.st-build{padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.st-build>b{display:block;margin-bottom:6px;font:800 12px/1 var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.st-build ul{margin:0;padding-left:18px;display:grid;gap:4px}
+.st-actions{display:grid;grid-template-columns:auto 1fr;gap:8px;margin-top:auto}
+.st-trial{display:flex;gap:7px;align-items:flex-start}
+.st-trial .ico{flex:none;width:15px;height:15px;margin-top:2px}
+.st-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.st-head{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line)}
+.st-tabs{display:flex;gap:6px;flex:1;flex-wrap:wrap}
+.st-tab{position:relative;min-height:40px;padding:0 18px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line-2);color:var(--muted);
+  font:800 13px/1 var(--font-display);letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+.st-tab.on{background:var(--g-sunset);color:var(--dark);border-color:transparent;box-shadow:0 10px 24px -12px rgba(255,46,136,.9)}
+.st-tab:disabled{opacity:.4;cursor:default}
+.st-dot{position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:#2be4f0;box-shadow:0 0 8px #2be4f0}
+.st-x{min-width:42px;min-height:42px;padding:0;display:grid;place-items:center}
+.st-x .ico{width:20px;height:20px}
+.st-body{flex:1;overflow-y:auto;padding:16px 18px 22px;overscroll-behavior:contain}
+.st-tools{margin-bottom:10px}
+.st-tools .text-input{width:100%}
+.st-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.st-chip{min-height:34px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid var(--line-2);color:var(--ink);cursor:pointer;font:700 13px/1 var(--font-body)}
+.st-chip small{color:var(--muted);margin-left:4px}
+.st-chip.on{background:rgba(43,228,240,.16);border-color:rgba(43,228,240,.6)}
+.st-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.st-rim{display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:var(--field);border:1px solid var(--line-2);transition:border-color var(--dur-1),transform 80ms}
+.st-rim:hover{border-color:rgba(43,228,240,.55)}
+.st-rim.on{border-color:#ffc86b;box-shadow:0 0 0 1px rgba(255,200,107,.5),0 12px 26px -14px rgba(255,200,107,.9)}
+.st-rim .pic-box{aspect-ratio:auto}
+.st-rim .pic-box .pic-hit svg{aspect-ratio:16/11}
+.st-pick,.st-rim.stock{display:grid;gap:2px;width:100%;padding:9px 10px;background:transparent;border:0;color:var(--ink);text-align:left;cursor:pointer}
+.st-rim.stock{place-content:center;justify-items:center;text-align:center;min-height:150px}
+.st-stock{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.07);margin-bottom:4px}
+.st-pick b,.st-rim.stock b,.st-paint b{font:800 italic 14px/1.1 var(--font-display)}
+.st-pick small,.st-rim small,.st-paint small{color:var(--muted);font-size:12px}
+.st-grid.paints{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+.st-paint{display:grid;gap:4px;justify-items:start;padding:12px;border-radius:14px;background:var(--field);border:1px solid var(--line-2);color:var(--ink);text-align:left;cursor:pointer}
+.st-paint.on{border-color:#ffc86b;box-shadow:0 0 0 1px rgba(255,200,107,.5)}
+.st-swatch{width:100%;height:52px;border-radius:10px;margin-bottom:4px;background:conic-gradient(from calc(var(--n) * 1deg),hsl(calc(var(--n) * 1deg) 85% 55%),hsl(calc(var(--n) * 1deg + 80deg) 85% 45%),hsl(calc(var(--n) * 1deg + 200deg) 80% 50%),hsl(calc(var(--n) * 1deg) 85% 55%))}
+.st-paint.stock .st-swatch{background:repeating-linear-gradient(135deg,#2a2350 0 10px,#1c1638 10px 20px)}
+.st-paint.none .st-swatch{background:linear-gradient(135deg,#d7d3e6,#8f8aa8)}
+.st-note{margin:0 0 12px}
+.st-empty{padding:30px 0;text-align:center}
+.st-plate-wrap{display:grid;justify-items:center;gap:16px;padding:20px 0}
+.st-plate{width:min(360px,100%);aspect-ratio:2/1;display:grid;place-items:center;align-content:center;gap:2px;border-radius:16px;
+  background:linear-gradient(180deg,#fdfcf7,#e8e4d6);border:3px solid #1d2a6b;box-shadow:0 20px 50px -20px rgba(43,228,240,.6),inset 0 0 0 4px #fff}
+.st-plate small{color:#d2483c;font:800 13px/1 var(--font-display);letter-spacing:.3em;text-transform:uppercase}
+.st-plate small:last-child{color:#1d2a6b;font-style:italic;letter-spacing:.12em;text-transform:none}
+.st-plate b{color:#1d2a6b;font:800 54px/1 var(--font-mono,monospace);letter-spacing:.08em;white-space:pre}
+.st-plate-in{width:min(360px,100%);text-align:center;font-size:22px;letter-spacing:.2em;text-transform:uppercase}
+@keyframes stIn{from{opacity:0;transform:translateY(16px) scale(.98)}}
+@media (max-width:900px){.studio{inset:0;border-radius:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}.st-side{max-height:44vh}}
+
+/* unique cars by type, and the studio's unique details */
+.sub-chips{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;padding-top:10px;border-top:1px dashed rgba(255,200,107,.35)}
+.sub-label{display:inline-flex;align-items:center;gap:6px;margin-right:4px;color:#ffc86b;font:800 11.5px/1 var(--font-display);letter-spacing:.12em;text-transform:uppercase}
+.sub-label .ico{width:14px;height:14px}
+.car-chip.sub.on{background:rgba(255,200,107,.2);border-color:#ffc86b}
+.st-unique{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;padding:10px 12px;border-radius:12px;background:rgba(255,200,107,.08);border:1px solid rgba(255,200,107,.3)}
+.st-unique b{font:800 12px/1.2 var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:#ffc86b}
+.st-unique p{margin:4px 0 0;font-size:13px;line-height:1.4}
+.st-sw{width:28px;height:28px;border-radius:8px;border:2px solid rgba(255,255,255,.6);box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.st-actions{grid-template-columns:1fr 1fr}
+.st-actions>.btn.primary{grid-column:1/-1;min-height:48px;font-size:15px}
+
+/* Car Studio: the Mods tab */
+.st-slot{margin:0 0 16px}
+.st-slot h3{margin:0 0 8px;font:800 italic 16px/1.1 var(--font-display);letter-spacing:.04em}
+.st-mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.st-mod{display:grid;gap:2px;padding:10px 12px;border-radius:12px;background:var(--field);border:1px solid var(--line-2);color:var(--ink);text-align:left;cursor:pointer}
+.st-mod b{font:800 italic 14px/1.1 var(--font-display)}
+.st-mod small{color:var(--muted);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-mod:hover{border-color:rgba(43,228,240,.55)}
+.st-mod.on{border-color:#ffc86b;box-shadow:0 0 0 1px rgba(255,200,107,.5)}
+/* a part with its picture (the car with that part fitted, via six.mics.dev): picture on top, the pick button under it */
+.st-mod-tile{display:grid;border-radius:12px;overflow:hidden;border:1px solid var(--line-2);background:var(--field)}
+.st-mod-tile .pic-box{aspect-ratio:5/4;border-radius:0}
+.st-mod-tile .pic-box .pic-hit svg{display:block}
+.st-mod-tile .st-mod{border:0;border-radius:0;background:none}
+.st-mod-tile.on{border-color:#ffc86b;box-shadow:0 0 0 1px rgba(255,200,107,.5)}
+.st-rim[data-action],.st-mod-tile[data-action]{cursor:pointer}
+/* Car Studio for a car already owned: which of your cars (by plate) */
+.st-own{margin:8px 0 10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.st-own b{display:block;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px}
+.st-own .st-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.st-own .car-chip.changed:not(.on){box-shadow:inset 0 0 0 1px var(--accent,#f7a74a)}
+
+/* ============================== Replace and Your cars (2026-12-03) ============================== */
+.rp-btn{display:flex;align-items:center;justify-content:center;gap:7px;margin:0 10px 10px;min-height:36px;padding:0 10px;border-radius:10px;cursor:pointer;
+  background:linear-gradient(90deg,rgba(43,228,240,.12),rgba(110,70,255,.16));border:1px dashed rgba(43,228,240,.6);color:var(--ink);
+  font:800 12.5px/1 var(--font-display);letter-spacing:.08em;text-transform:uppercase;transition:border-color var(--dur-1),background-color var(--dur-1)}
+.rp-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.rp-btn .ico{flex:none;width:15px;height:15px;color:var(--cyan)}
+.rp-btn:hover{border-style:solid;border-color:var(--cyan)}
+.rp-btn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.rp-btn.on{border-style:solid;border-color:#ffc86b;background:linear-gradient(90deg,rgba(255,200,107,.22),rgba(255,46,136,.2))}
+.rp-btn.on .ico{color:#ffc86b}
+.rp-btn:disabled{opacity:.5;cursor:not-allowed}
+.tag.swap{color:#ffc86b;background:rgba(255,200,107,.12);box-shadow:inset 0 0 0 1px rgba(255,200,107,.6)}
+.tag.custom{color:#ffc86b;background:rgba(255,200,107,.10);box-shadow:inset 0 0 0 1px rgba(255,200,107,.45)}
+.pic-tile.replaced{box-shadow:0 0 0 1px rgba(255,200,107,.7),0 14px 28px -18px rgba(255,200,107,.9)}
+.pic-tile.replaced .pic-box img{filter:saturate(.55) brightness(.8)}
+.rp-plate{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:4px;background:#f3f0e6;color:#1a1036;font:800 10.5px/1.4 var(--font-mono,monospace);letter-spacing:.08em;vertical-align:1px}
+/* Your cars */
+.mine-bar .cat-meter small{color:var(--muted)}
+.mine-h{display:flex;align-items:center;gap:8px;margin:18px 0 10px}
+.mine-h .ico{width:17px;height:17px;color:var(--pink)}
+.mine-h small{color:var(--muted);font-weight:600}
+.mine-tile{display:flex;flex-direction:column}
+.mine-tile .pic-main{flex:1}
+.mine-acts{display:flex;flex-direction:column}
+.mine-acts .studio-btn+.rp-btn{margin-top:-4px}
+/* the Replace dialog: one column, the out/in pair on top */
+.studio.rp{grid-template-columns:minmax(0,1fr);inset:5vh max(4vw,calc(50vw - 520px))}
+.rp-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.rp-head h2{margin:4px 0 0;font:800 italic 24px/1.05 var(--font-display)}
+.rp-head>div:first-child{flex:1;min-width:0}
+.rp-pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;padding:16px 18px;
+  background:radial-gradient(80% 120% at 20% 0%,rgba(255,46,136,.14),transparent 60%),radial-gradient(80% 120% at 80% 0%,rgba(43,228,240,.12),transparent 60%);border-bottom:1px solid var(--line)}
+.rp-side{display:grid;grid-template-columns:96px minmax(0,1fr);grid-template-rows:auto auto auto;column-gap:12px;align-items:center;text-align:left;padding:10px;border-radius:14px;cursor:pointer;
+  background:rgba(255,255,255,.03);border:1px dashed var(--line-2);color:var(--ink);transition:border-color var(--dur-1),background-color var(--dur-1)}
+.rp-side>small{grid-column:1/-1;margin-bottom:8px;color:var(--muted);font:800 10.5px/1 var(--font-display);letter-spacing:.12em;text-transform:uppercase}
+.rp-side .pic-box{grid-row:2/4;width:96px;border-radius:10px;overflow:hidden}
+.rp-side b{font:700 15px/1.2 var(--font-display);overflow:hidden;text-overflow:ellipsis}
+.rp-side .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp-side.set{border-style:solid}
+.rp-side:first-child.set{border-color:rgba(255,94,150,.6)}
+.rp-side:last-child.set{border-color:rgba(43,228,240,.6)}
+.rp-side.now{background:rgba(255,200,107,.08);border-color:#ffc86b;border-style:solid}
+.rp-side:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.rp-arrow{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,var(--pink),#6e46ff);box-shadow:0 10px 24px -10px rgba(255,46,136,.9)}
+.rp-arrow .ico{width:20px;height:20px;color:#fff}
+.rp-body .mine-h:first-child{margin-top:4px}
+.rp-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+.rp-pick{cursor:pointer;text-align:left;color:var(--ink);font:inherit;padding:0}
+.rp-pick.on{box-shadow:0 0 0 2px #ffc86b,0 14px 28px -16px rgba(255,200,107,.9)}
+.rp-pick.off{opacity:.45;cursor:not-allowed}
+.rp-pick:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.rp-ready{display:flex;align-items:center;gap:8px;margin:6px 0 0;color:var(--cyan-hi);font-weight:600}
+.rp-ready .ico{width:18px;height:18px}
+.rp-foot{display:flex;align-items:center;gap:16px;padding:14px 18px;border-top:1px solid var(--line);background:rgba(255,255,255,.02)}
+.rp-foot>p{flex:1;display:flex;align-items:center;gap:8px;margin:0}
+.rp-foot>p .ico{flex:none;width:16px;height:16px;color:var(--cyan)}
+.rp-foot .st-actions{display:flex;gap:8px;margin:0}
+.rp-foot .st-actions>.btn{min-height:42px;min-width:110px}
+@media (max-width:900px){.studio.rp{inset:0}.rp-pair{grid-template-columns:minmax(0,1fr);justify-items:stretch}.rp-arrow{justify-self:center;transform:rotate(90deg)}.rp-foot{flex-direction:column;align-items:stretch}}
+@media (prefers-reduced-motion:reduce){.rp-btn,.rp-side{transition:none}}
+/* Save Swap: the cars in the picked save (2026-12-03) */
+.swap-cars{margin:14px 0 6px;padding:12px 14px 14px;border-radius:var(--r-md,14px);background:rgba(255,255,255,.025);border:1px solid var(--line)}
+.swap-cars .mine-h{margin:0 0 10px}
+.swap-car-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.swap-car .pic-name{font-size:13.5px}
+/* 2026-12-04: a replace shows both cars with pictures: the one going out and the one coming in */
+.rp-strip{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:6px;margin:0 10px 8px;padding:7px;border-radius:10px;border:1px solid rgba(255,200,107,.38);background:linear-gradient(90deg,rgba(255,200,107,.09),rgba(46,230,255,.07))}
+.rp-mini{display:flex;flex-direction:column;gap:4px;min-width:0}
+.rp-mini small{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#ffc86b}
+.rp-mini.in small{color:var(--cyan)}
+.rp-mini .pic-box{border-radius:7px;border:1px solid var(--line-2)}
+.rp-mini.out .pic-box{filter:grayscale(.55) brightness(.8)}
+.rp-mini .pic-none{display:none}
+.rp-mini b{font-size:12px;font-weight:600;color:var(--ink,#fff);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp-strip-arrow{display:grid;place-items:center}
+.rp-strip-arrow .ico{width:16px;height:16px;color:#ffc86b}
+.review-list .rp-strip{margin:8px 0 2px;max-width:380px}
+/* 2026-12-04: Your cars grouped by garage (its name from the save) */
+.garage-list{display:flex;flex-direction:column;gap:14px;margin-bottom:14px}
+.garage-block{padding:12px;border-radius:14px;border:1px solid rgba(46,230,255,.22);background:rgba(46,230,255,.04)}
+.garage-name{display:flex;align-items:center;gap:8px;margin:0 2px 10px;font:800 14px/1.2 var(--font-display);letter-spacing:.08em;text-transform:uppercase;color:#fff}
+.garage-name .ico{width:16px;height:16px;color:var(--cyan-hi,#7ff3ff)}
+.garage-name small{margin-left:auto;font:600 12px/1 inherit;letter-spacing:0;text-transform:none;color:var(--muted)}
+.rp-btn.rp-garage{margin-top:-4px}
+
+/* Garage planner (2026-12-04): garages side by side, spots with car pictures, drag & drop or tap-tap */
+.gp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:12px}
+.gp-garage{padding:10px 10px 12px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--line-2);transition:border-color .2s}
+.gp-garage.full .garage-name small{color:var(--warn)}
+.gp-spots{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+.gp-spot{position:relative;display:flex;flex-direction:column;gap:4px;min-width:0;min-height:118px;padding:0 0 7px;border-radius:10px;overflow:hidden;
+  background:var(--field);border:1px solid var(--line-2);color:var(--ink);font:inherit;text-align:left;cursor:grab;
+  transition:transform .18s ease,border-color .18s,box-shadow .18s,opacity .18s}
+.gp-spot .pic-box{border-radius:0}
+.gp-spot:hover{border-color:var(--line-3);transform:translateY(-2px)}
+.gp-name{padding:0 8px;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gp-sub{display:flex;align-items:center;gap:6px;padding:0 8px;color:var(--faint);font-size:11px}
+.gp-spot.free{align-items:center;justify-content:center;padding:0;cursor:pointer;background:repeating-linear-gradient(135deg,rgba(255,255,255,.025) 0 8px,transparent 8px 16px);border:1.5px dashed var(--line-3)}
+.gp-free{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--faint)}
+.gp-free svg{width:22px;height:22px}
+.gp-spot.free.target,.gp-grid.dragging .gp-spot.free{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 0 3px var(--cyan-soft);animation:gpPulse 1.4s ease-in-out infinite}
+.gp-spot.free.target .gp-free,.gp-grid.dragging .gp-spot.free .gp-free{color:var(--cyan-hi)}
+.gp-spot.sel{border-color:var(--pink);box-shadow:0 0 0 3px var(--pink-soft),var(--glow-pink);transform:translateY(-3px) scale(1.02)}
+.gp-spot.moved{border-color:var(--good);box-shadow:0 0 0 2px var(--good-soft)}
+.gp-spot.dragging{opacity:.35;transform:scale(.96)}
+.gp-spot.over{border-color:var(--cyan);box-shadow:0 0 0 3px var(--cyan-soft),0 0 22px rgba(43,228,240,.45);transform:scale(1.04)}
+.gp-spot.locked{cursor:not-allowed;opacity:.7}
+.gp-spot.locked:hover{transform:none}
+@keyframes gpPulse{50%{box-shadow:0 0 0 6px rgba(43,228,240,.05)}}
+@media (prefers-reduced-motion:reduce){.gp-spot,.gp-spot.free.target,.gp-grid.dragging .gp-spot.free{transition:none;animation:none}}
+/* Garage planner, part 2 (2026-12-04 "make it wow"): car menu, new cars, removed cars, landing and stagger */
+.gp-garage{animation:gpIn .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 35ms)}
+.gp-garage .garage-name{margin-bottom:6px}
+.gp-dots{display:flex;gap:4px;margin:0 0 9px 2px}
+.gp-dots i{width:16px;height:4px;border-radius:3px;background:var(--line-2)}
+.gp-dots i.on{background:var(--g-good);box-shadow:0 0 8px rgba(77,240,174,.5)}
+.gp-garage.full .gp-dots i.on{background:var(--g-power)}
+.gp-fill{display:block;width:100%;height:4px;margin-top:6px;border-radius:3px;background:var(--line-2);overflow:hidden}
+.gp-fill i{display:block;height:100%;background:var(--g-good);transition:width .5s ease}
+.gp-free em{font-style:normal;font-size:10.5px;opacity:.7}
+.gp-spot.free:hover{border-color:var(--pink-hi);color:var(--pink-hi)}
+.gp-spot.free:hover .gp-free{color:var(--pink-hi)}
+.gp-spot.new{border-color:var(--cyan);box-shadow:0 0 0 2px var(--cyan-soft)}
+.gp-spot.replaced{border-color:var(--amber)}
+.gp-spot.land{animation:gpLand .7s cubic-bezier(.2,.9,.25,1.2)}
+.tag.new{background:var(--cyan);color:var(--dark)}
+.gp-menu{position:relative;display:flex;align-items:center;gap:14px;margin:12px 0 0;padding:10px 44px 10px 10px;border-radius:var(--r-md);
+  background:linear-gradient(100deg,rgba(255,46,136,.14),rgba(43,228,240,.08)),var(--field);border:1px solid var(--pink);box-shadow:var(--glow-pink);animation:gpIn .3s ease both}
+.gp-menu>.pic-box{flex:none;width:150px;border-radius:10px;overflow:hidden}
+.gp-menu-text{display:flex;flex-direction:column;gap:3px;min-width:0}
+.gp-menu-text small{color:var(--pink-hi);font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.gp-menu-text b{font-size:17px}
+.gp-menu-text span{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px}
+.gp-menu-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:auto}
+.gp-hint{display:inline-flex;align-items:center;gap:6px;color:var(--cyan-hi);font-size:12.5px}
+.gp-hint svg{width:16px;height:16px}
+.gp-x{position:absolute;top:8px;right:8px}
+.rp-btn.gp-del{border-color:rgba(255,92,122,.5);color:var(--bad-hi)}
+.rp-btn.gp-del.sure{background:var(--bad);border-color:var(--bad);color:#fff;animation:gpShake .35s}
+.gp-gone{margin-top:14px;padding:10px;border-radius:var(--r-md);border:1px dashed rgba(255,92,122,.55);background:var(--bad-soft)}
+.gp-gone-list{display:flex;flex-wrap:wrap;gap:10px}
+.gp-gone-car{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 6px;border-radius:10px;background:var(--field);border:1px solid var(--line-2)}
+.gp-gone-car .pic-box{width:84px;border-radius:7px;overflow:hidden;filter:grayscale(.7) brightness(.8)}
+.gp-gone-car b{font-size:13px;text-decoration:line-through;text-decoration-color:var(--bad)}
+@keyframes gpIn{from{opacity:0;transform:translateY(10px)}}
+@keyframes gpLand{0%{transform:scale(.8);box-shadow:0 0 0 0 rgba(43,228,240,.8)}55%{transform:scale(1.06)}100%{transform:none;box-shadow:0 0 0 14px rgba(43,228,240,0)}}
+@keyframes gpShake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+@media (max-width:700px){.gp-menu{flex-wrap:wrap}.gp-menu>.pic-box{width:110px}.gp-menu-acts{margin-left:0}}
+@media (prefers-reduced-motion:reduce){.gp-garage,.gp-spot.land,.gp-menu,.rp-btn.gp-del.sure{animation:none}}
+.gp-menu-text{flex:0 1 auto;min-width:190px}
+.gp-menu-text .rp-plate{flex:none;white-space:nowrap}
+/* 2026-12-04: clothes pictures (six.mics.dev, one per style), drawn by picBox */
+.type-pic{flex:none;width:128px}
+.type-pic .pic-box{margin:0}
+/* 2026-12-04 trial: clothes added by code */
+.code-card{display:flex;gap:12px;align-items:flex-start;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(8,4,20,.5);border:1px solid var(--line-2)}
+.code-card.on{border-color:rgba(255,94,150,.45)}
+.code-main{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.code-main small{color:var(--faint);font-size:12px}
+.code-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
+.code-slot{min-width:200px;max-width:280px}
+.code-picked{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;font-size:12.5px}
+.code-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 9px;border-radius:8px;background:rgba(255,46,136,.12);border:1px solid rgba(255,94,150,.5)}
+.code-chip small{color:var(--faint)}
+.code-x{border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;padding:0 5px;border-radius:6px}
+
+/* ---- Modded outfits. 0.5.6, the owner: "outfits no need to be bright like that it can be as others". The Outfits tab is
+   a tab like the others; the banner is a quiet card with a thin pink (Lucia) or blue (Jason) edge. */
+.mod-banner{display:flex;align-items:center;gap:12px;margin:2px 0 12px;padding:12px 14px;border-radius:14px;color:var(--ink,#fff);
+  background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);border-left:3px solid #ff4f9a}
+.mod-banner.who-j{border-left-color:#3fa9ff}
+.mod-banner b{display:block;font:800 16px/1.15 var(--font-display,inherit);letter-spacing:.04em;text-transform:uppercase}
+.mod-banner small{display:block;margin-top:3px;font-size:12.5px;color:var(--ink-2,#cfc6e6)}
+.mod-ico{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.06)}
+.mod-ico .ico{width:20px;height:20px;color:#ff8ac0}
+.mod-banner.who-j .mod-ico .ico{color:#7cc4ff}
+.mod-chips .car-chip[data-tab="uncensored"]{color:#ffd6e8;border-color:rgba(255,79,154,.45)}
+.mod-chips .car-chip[data-tab="uncensored"].on{color:#fff;background:rgba(255,79,154,.22);border-color:#ff4f9a}
+.mod-grid .preset-pick .preset-ico{color:#ff7ac0}
+.mod-grid .preset-pick.who-j .preset-ico{color:#6ff3ff}
+.mod-grid .preset-pick.wearing{box-shadow:0 0 0 2px #4df0ae,0 0 22px -6px #4df0ae}
+.tag.wearing{color:#06281c;background:#4df0ae;box-shadow:0 0 12px -2px rgba(77,240,174,.9);font-weight:800}
+@media (forced-colors:active){.mod-banner{forced-color-adjust:auto;background:Canvas;color:CanvasText;border:1px solid CanvasText}}
+/* 2026-12-05 (owner): "Wear it now" on single clothes: a small pill next to each piece (pink Lucia, blue Jason) */
+.piece-line{display:inline-flex;align-items:center;gap:4px}
+.piece-wear{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px 0 7px;border-radius:999px;border:1px solid rgba(255,255,255,.14);
+  background:rgba(255,255,255,.04);font-size:12px;font-weight:600;color:var(--ink-2);cursor:pointer;transition:border-color .2s,box-shadow .2s,background .2s}
+.piece-wear:hover{border-color:rgba(255,255,255,.3)}
+.piece-wear input[type="checkbox"]{width:15px;height:15px;border-radius:5px}
+.piece-wear input[type="checkbox"]::before{width:9px;height:9px}
+.piece-wear:has(input:focus-visible){outline:2px solid var(--cyan);outline-offset:2px}
+.who-l .piece-wear.on{border-color:#ff4f9a;background:rgba(255,79,154,.14);color:#ffd6e8;box-shadow:0 0 12px rgba(255,79,154,.45)}
+.who-j .piece-wear.on{border-color:#3fa9ff;background:rgba(63,169,255,.14);color:#d6ecff;box-shadow:0 0 12px rgba(63,169,255,.45)}
+.piece .tag.wearing{color:#ffd6e8;background:rgba(255,79,154,.16);box-shadow:inset 0 0 0 1px rgba(255,79,154,.5)}
+@media (prefers-reduced-motion:reduce){.piece-wear{transition:none}}
+/* 2026-12-05 (owner): his own outfits carry his screenshot of the look, on top of the tile */
+.preset-pick.has-photo{padding-top:0;overflow:hidden}
+.preset-photo{display:block;width:calc(100% + 24px);max-width:none;margin:0 -12px 2px;
+  border-bottom:1px solid rgba(255,255,255,.1);background:rgba(8,4,20,.6)}
+.preset-pick.who-j.has-photo .preset-photo{box-shadow:inset 0 -40px 40px -20px rgba(63,169,255,.25)}
+.preset-pick.who-l.has-photo .preset-photo{box-shadow:inset 0 -40px 40px -20px rgba(255,79,154,.25)}
+.preset-photo .pic-box{margin:0;border-radius:0}
+.preset-photo .pic-box svg{display:block;width:100%;height:auto;aspect-ratio:4/5}
+/* 2026-12-06 (owner: "put them on Jason ... when i change outfits it will change on him"): the character in the outfit
+   last tapped or ticked (his PS5 photos); a tile's photo is tappable; naked / underwear-only photos blurred until asked */
+.preset-photo{position:relative;cursor:pointer}
+.preset-photo.look-on{box-shadow:inset 0 0 0 2px #3fa9ff}
+.preset-pick.who-l .preset-photo.look-on{box-shadow:inset 0 0 0 2px #ff4f9a}
+.look-btn{position:absolute;left:8px;bottom:8px;display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.28);background:rgba(8,4,20,.78);color:#fff;font:600 12px/1.2 inherit;cursor:pointer}
+.look-btn svg{width:14px;height:14px}
+.look-btn[aria-pressed="true"]{border-color:#3fa9ff;background:rgba(63,169,255,.3)}
+.look-btn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.pic-adult svg{filter:blur(16px) saturate(.6)}
+.pic-adult{overflow:hidden}
+.adult-tag{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);padding:4px 10px;border-radius:999px;
+  background:rgba(8,4,20,.85);color:#fff;font:800 13px/1.2 inherit;letter-spacing:.05em;pointer-events:none}
+.who-stage{display:flex;gap:16px;align-items:center;margin:4px 0 14px;padding:12px;border-radius:14px;
+  background:linear-gradient(135deg,rgba(63,169,255,.12),rgba(8,4,20,.6));border:1px solid rgba(63,169,255,.35)}
+.who-stage.who-l{background:linear-gradient(135deg,rgba(255,79,154,.12),rgba(8,4,20,.6));border-color:rgba(255,79,154,.35)}
+.who-stage-pic{position:relative;flex:none;width:190px;border-radius:10px;overflow:hidden;background:rgba(8,4,20,.6)}
+.who-stage-pic .pic-box{margin:0;border-radius:0;aspect-ratio:auto}
+.who-stage-pic svg{display:block;width:100%;height:auto;aspect-ratio:360/689}
+.who-stage figcaption{display:flex;flex-direction:column;gap:8px;min-width:0}
+.who-stage-who{font:800 22px/1.1 var(--font-display,inherit);letter-spacing:.04em;text-transform:uppercase}
+.who-stage-name{font-size:17px;font-weight:700}
+.who-stage-tools{display:flex;flex-wrap:wrap;gap:8px}
+@media (max-width:560px){.who-stage-pic{width:130px}}
+/* 0.6.5 plates: the state emblem between the halves, as the game shows a plate; the how-to when a plate can't be set here */
+.st-plate b .pl-emb{display:inline-block;width:.62em;height:.62em;margin:0 .32em;vertical-align:.08em;border-radius:50%;
+  background:radial-gradient(circle at 50% 42%,#f2b134 0 30%,#d2483c 31% 58%,#1d2a6b 59%)}
+.st-tag-plate .pl-emb{display:inline-block;width:.6em;height:.6em;margin:0 .25em;border-radius:50%;background:#d2483c;vertical-align:.05em}
+.st-plate-how{max-width:520px;margin:24px auto;padding:18px 20px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.st-plate-how b{display:block;margin-bottom:6px}
+.st-plate-bad{color:#ffb4a8;margin:0}
+/* 0.6.5: story clothes (select-all leaves them out) */
+.piece .tag.story{color:#ffe3b0;background:rgba(255,170,60,.14);box-shadow:inset 0 0 0 1px rgba(255,170,60,.45)}
+/* 0.6.5 the game's outfit list: its 11 slots (the 6th never shown in game), Remove on a slot in use */
+.nlist{list-style:none;margin:10px 0 14px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}
+.nlist-slot{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 10px;border-radius:var(--r-md);background:var(--tile);border:1px dashed var(--line-2);color:var(--muted)}
+.nlist-slot.used{border-style:solid;color:inherit}
+.nlist-slot.gone{opacity:.7;border-color:#ff7a7a}
+.nlist-slot.hidden{opacity:.55}
+.nlist-pos{flex:none;display:grid;place-content:center;width:24px;height:24px;border-radius:50%;background:var(--line-2);font-weight:700;font-size:12px}
+.nlist-name{flex:1;min-width:0;overflow-wrap:anywhere}
+.nlist-clear{flex:none;margin-left:auto}

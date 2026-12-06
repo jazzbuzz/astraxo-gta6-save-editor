@@ -1,0 +1,438 @@
+{
+ "autorifle_assault_default": {
+  "name": "Kozlov KZ-59",
+  "page": "https://www.gtabase.com/gta-6/weapons/assault-rifle"
+ },
+ "autorifle_assault_short": {
+  "name": "Kozlov Hind",
+  "page": "https://www.gtabase.com/gta-6/weapons/little-cuba-hind"
+ },
+ "autorifle_battle_default": {
+  "name": "AdB FRA",
+  "page": "https://www.gtabase.com/gta-6/weapons/fra"
+ },
+ "autorifle_bullpup_default": {
+  "name": "Hillinger Heathen",
+  "page": "https://www.gtabase.com/gta-6/weapons/heathen"
+ },
+ "autorifle_carbine_default": {
+  "name": "Duke 556",
+  "page": "https://www.gtabase.com/gta-6/weapons/grx-556"
+ },
+ "autorifle_special_arcade_topdown": {
+  "name": "Assault Rifle",
+  "page": "https://www.gtabase.com/gta-6/weapons/vf-g1"
+ },
+ "autorifle_special_default": {
+  "name": "Vom Feuer VF-G1",
+  "page": "https://www.gtabase.com/gta-6/weapons/vf-g1"
+ },
+ "heavy_combatmg_default": {
+  "name": "AdB M350",
+  "page": "https://www.gtabase.com/gta-6/weapons/lmg-6"
+ },
+ "heavy_gpmg_default": {
+  "name": "Goodwin LMG 6",
+  "page": "https://www.gtabase.com/gta-6/weapons/lmg-6"
+ },
+ "launched_compactgl_default": {
+  "name": "Hillinger Boomer",
+  "page": "https://www.gtabase.com/gta-6/weapons/boomer"
+ },
+ "launched_grenade_default": {
+  "name": "Deever Tech GLR40",
+  "page": "https://www.gtabase.com/gta-6/weapons/boomer"
+ },
+ "launched_rpg_default": {
+  "name": "RPG",
+  "page": "https://www.gtabase.com/gta-6/weapons/rpg-rocket-launcher"
+ },
+ "launched_rpg_homing": {
+  "name": "Homing Launcher",
+  "page": "https://six.mics.dev/weapons?item=w_lr_hauners_02"
+ },
+ "launched_speargun_default": {
+  "name": "Arras Bullhead Speargun",
+  "page": "https://www.gtabase.com/gta-6/weapons/speargun"
+ },
+ "melee_bat_default": {
+  "name": "Baseball Bat",
+  "page": "https://www.gtabase.com/gta-6/weapons/baseball-bat"
+ },
+ "melee_bat_metal": {
+  "name": "Aluminum Bat",
+  "page": "https://six.mics.dev/weapons?item=w_me_baseballbat_02"
+ },
+ "melee_baton_default": {
+  "name": "Baton",
+  "page": "https://www.gtabase.com/gta-6/weapons/baton"
+ },
+ "melee_cleaver_01a": {
+  "name": "Cleaver",
+  "page": "https://six.mics.dev/props?item=prop_am_knife_cleaver_01a"
+ },
+ "melee_crowbar_01a": {
+  "name": "Crowbar",
+  "page": "https://six.mics.dev/props?item=prop_am_tool_crowbar_01a"
+ },
+ "melee_golfclub_default": {
+  "name": "Golf Club",
+  "page": "https://www.gtabase.com/gta-6/weapons/golf-club"
+ },
+ "melee_hammer_01a": {
+  "name": "Claw Hammer",
+  "page": "https://six.mics.dev/props?item=prop_am_tool_hammer_01a"
+ },
+ "melee_hammer_03a": {
+  "name": "Claw Hammer",
+  "page": "https://six.mics.dev/props?item=prop_am_tool_hammer_03a"
+ },
+ "melee_hammerlady_01": {
+  "name": "Claw Hammer",
+  "page": "https://six.mics.dev/props?item=prop_am_ld_hammerlady_01a"
+ },
+ "melee_knife_chef_01a": {
+  "name": "Chef's Knife",
+  "page": "https://six.mics.dev/props?item=prop_am_knife_chef_01a"
+ },
+ "melee_knife_combat": {
+  "name": "Combat Knife",
+  "page": "https://www.gtabase.com/gta-6/weapons/combat-knife"
+ },
+ "melee_knife_default": {
+  "name": "Hunting Knife",
+  "page": "https://www.gtabase.com/gta-6/weapons/shark-knife"
+ },
+ "melee_knife_diver": {
+  "name": "Diving Knife",
+  "page": "https://www.gtabase.com/gta-6/weapons/diving-knife"
+ },
+ "melee_knife_edc": {
+  "name": "EDC Knife",
+  "page": "https://www.gtabase.com/gta-6/weapons/edc-knife"
+ },
+ "melee_knife_fillet": {
+  "name": "Fillet Knife",
+  "page": "https://six.mics.dev/props?item=prop_am_knife_fillet_anim_01a"
+ },
+ "melee_knife_fixed": {
+  "name": "Bushcraft Knife",
+  "page": "https://www.gtabase.com/gta-6/weapons/bushcraft-knife"
+ },
+ "melee_knife_survival": {
+  "name": "Survival Knife",
+  "page": "https://www.gtabase.com/gta-6/weapons/survival-knife"
+ },
+ "melee_knife_switchblade": {
+  "name": "Switchblade",
+  "page": "https://www.gtabase.com/gta-6/weapons/knife"
+ },
+ "melee_knife_vegetable_01a": {
+  "name": "Vegetable Knife",
+  "page": "https://six.mics.dev/props?item=prop_am_knife_vegetable_01a"
+ },
+ "melee_knuckle_default": {
+  "name": "Brass Knuckles",
+  "page": "https://www.gtabase.com/gta-6/weapons/baseball-bat"
+ },
+ "melee_machete_default": {
+  "name": "Machete",
+  "page": "https://six.mics.dev/weapons/machete"
+ },
+ "melee_mallethammer_01a": {
+  "name": "Mallet",
+  "page": "https://six.mics.dev/props?item=prop_am_tool_mallet_01a"
+ },
+ "melee_pipe_01a": {
+  "name": "Pipe",
+  "page": "https://six.mics.dev/props?item=prop_am_tool_pipe_01a"
+ },
+ "melee_poolcue_default": {
+  "name": "Pool Cue",
+  "page": "https://www.gtabase.com/gta-6/weapons/pool-cue"
+ },
+ "melee_shovel_01a": {
+  "name": "Shovel",
+  "page": "https://six.mics.dev/props?item=prop_am_tool_shovel_01a"
+ },
+ "melee_shovel_02a": {
+  "name": "Shovel",
+  "page": "https://six.mics.dev/props?item=prop_am_tool_shovel_02a"
+ },
+ "melee_sledgehammer_01a": {
+  "name": "Sledgehammer",
+  "page": "https://six.mics.dev/props?item=prop_am_tool_sledgehammer_01a"
+ },
+ "melee_spade_01a": {
+  "name": "Spade",
+  "page": "https://six.mics.dev/props?item=prop_am_tool_spade_01a"
+ },
+ "melee_spade_02a": {
+  "name": "Spade",
+  "page": "https://six.mics.dev/props?item=prop_am_tool_spade_02a"
+ },
+ "melee_spanner_04a": {
+  "name": "Wrench",
+  "page": "https://six.mics.dev/props?item=prop_am_tool_spanner_04a"
+ },
+ "melee_toolhammer_02a": {
+  "name": "Club Hammer",
+  "page": "https://six.mics.dev/props?item=prop_am_tool_hammer_02a"
+ },
+ "melee_torquewrench_01a": {
+  "name": "Torque Wrench",
+  "page": "https://six.mics.dev/props?item=prop_am_tool_torque_wrench_01a"
+ },
+ "melee_wrench_01a": {
+  "name": "Pipe Wrench",
+  "page": "https://six.mics.dev/props?item=prop_am_tool_wrench_01a"
+ },
+ "melee_wrench_01b": {
+  "name": "Pipe Wrench",
+  "page": "https://six.mics.dev/props?item=prop_am_tool_wrench_01b"
+ },
+ "pistol_civilian_default": {
+  "name": "Scorpio Nipper .38",
+  "page": "https://www.gtabase.com/gta-6/weapons/mahi-nipper-38"
+ },
+ "pistol_fiftycal_arcade_topdown": {
+  "name": "Pistol",
+  "page": "https://www.gtabase.com/gta-6/weapons/kalinga-50"
+ },
+ "pistol_fiftycal_default": {
+  "name": "Fairview Kalinga .50",
+  "page": "https://www.gtabase.com/gta-6/weapons/kalinga-50"
+ },
+ "pistol_military_burst": {
+  "name": "Girardi ES18",
+  "page": "https://www.gtabase.com/gta-6/weapons/es18"
+ },
+ "pistol_military_default": {
+  "name": "Girardi ES9",
+  "page": "https://www.gtabase.com/gta-6/weapons/sand-storm-es9"
+ },
+ "pistol_polymer_auto": {
+  "name": "Klose K17 MCD",
+  "page": "https://www.gtabase.com/gta-6/weapons/k17-mcd"
+ },
+ "pistol_polymer_default": {
+  "name": "Klose K17",
+  "page": "https://www.gtabase.com/gta-6/weapons/ejs-k17"
+ },
+ "pistol_service_default": {
+  "name": "Duke 1922",
+  "page": "https://www.gtabase.com/gta-6/weapons/the-silver-1922"
+ },
+ "pistol_tactical_default": {
+  "name": "Schlamm DRX",
+  "page": "https://www.gtabase.com/gta-6/weapons/drx"
+ },
+ "revolver_civilian_default": {
+  "name": "Hawk & Little .38",
+  "page": "https://www.gtabase.com/gta-6/weapons/38"
+ },
+ "revolver_compact_default": {
+  "name": "Wortham WCR1",
+  "page": "https://www.gtabase.com/gta-6/weapons/wcr1"
+ },
+ "revolver_heavy_default": {
+  "name": "Scorpio Akulus",
+  "page": "https://www.gtabase.com/gta-6/weapons/akulus"
+ },
+ "revolver_long_default": {
+  "name": "Hawk & Little Morgan",
+  "page": "https://www.gtabase.com/gta-6/weapons/k17-mcd"
+ },
+ "revolver_magnum_default": {
+  "name": "Duke Mustang .357",
+  "page": "https://www.gtabase.com/gta-6/weapons/honky-tonk-mustang-357"
+ },
+ "shotgun_assault_arcade_topdown": {
+  "name": "Shotgun",
+  "page": "https://www.gtabase.com/gta-6/weapons/comshot-12"
+ },
+ "shotgun_assault_default": {
+  "name": "Goodwin Comshot 12",
+  "page": "https://www.gtabase.com/gta-6/weapons/comshot-12"
+ },
+ "shotgun_auto_default": {
+  "name": "Kozlov KVGA-12",
+  "page": "https://www.gtabase.com/gta-6/weapons/kvga-12"
+ },
+ "shotgun_combat_default": {
+  "name": "Girardi Super400",
+  "page": "https://www.gtabase.com/gta-6/weapons/super400"
+ },
+ "shotgun_double_default": {
+  "name": "Mason & Keen Longshot",
+  "page": "https://www.gtabase.com/gta-6/weapons/longshot"
+ },
+ "shotgun_double_short": {
+  "name": "Mason & Keen Shortstraw",
+  "page": "https://www.gtabase.com/gta-6/weapons/shortstraw"
+ },
+ "shotgun_pumpaction_default": {
+  "name": "Fortune & Son Moreland 850",
+  "page": "https://www.gtabase.com/gta-6/weapons/cpd-moreland-850"
+ },
+ "shotgun_pumpaction_short": {
+  "name": "Fortune & Son Gorse 425",
+  "page": "https://www.gtabase.com/gta-6/weapons/gorse-425"
+ },
+ "shotgun_sbs_default": {
+  "name": "Shrewsbury Drifter",
+  "page": "https://www.gtabase.com/gta-6/weapons/dirty-drifter"
+ },
+ "shotgun_sbs_short": {
+  "name": "Shrewsbury Hobo",
+  "page": "https://www.gtabase.com/gta-6/weapons/hobo"
+ },
+ "shotgun_semiauto_default": {
+  "name": "Girardi AZ1200",
+  "page": "https://www.gtabase.com/gta-6/weapons/az1200"
+ },
+ "shotgun_semiauto_short": {
+  "name": "Girardi Verro",
+  "page": "https://www.gtabase.com/gta-6/weapons/verro"
+ },
+ "smg_assault_default": {
+  "name": "ADB PD-90",
+  "page": "https://www.gtabase.com/gta-6/weapons/pd-90"
+ },
+ "smg_combatpdw_default": {
+  "name": "Schlamm DW-9",
+  "page": "https://www.gtabase.com/gta-6/weapons/furry-dw-9"
+ },
+ "smg_compact_default": {
+  "name": "Vom Feuer VF5",
+  "page": "https://www.gtabase.com/gta-6/weapons/crabshack-vf5"
+ },
+ "smg_compact_short": {
+  "name": "Vom Feuer VF5C",
+  "page": "https://www.gtabase.com/gta-6/weapons/vf5c"
+ },
+ "smg_heavy_default": {
+  "name": "BZI Vatra",
+  "page": "https://www.gtabase.com/gta-6/weapons/micro-smg"
+ },
+ "smg_machine_default": {
+  "name": "Zhang Wu Type 9",
+  "page": "https://www.gtabase.com/gta-6/weapons/type-9"
+ },
+ "smg_micro_default": {
+  "name": "Wortham W-10",
+  "page": "https://www.gtabase.com/gta-6/weapons/roxys-w-10"
+ },
+ "smg_tactical_default": {
+  "name": "Deever Tech DSG",
+  "page": "https://www.gtabase.com/gta-6/weapons/eris-fresh-dsg"
+ },
+ "sniper_country_default": {
+  "name": "Fortune & Son Laird 350",
+  "page": "https://www.gtabase.com/gta-6/weapons/bolt-action-sniper"
+ },
+ "sniper_heavy_default": {
+  "name": "Fairview FF-50",
+  "page": "https://www.gtabase.com/gta-6/weapons/ff-50"
+ },
+ "sniper_hunter_adv": {
+  "name": "Shrewsbury SMS-01",
+  "page": "https://www.gtabase.com/gta-6/weapons/sms-01"
+ },
+ "sniper_hunter_default": {
+  "name": "Shrewsbury SM-69",
+  "page": "https://www.gtabase.com/gta-6/weapons/sm-69"
+ },
+ "sniper_service_default": {
+  "name": "Fairview FF-SR",
+  "page": "https://www.gtabase.com/gta-6/weapons/ff-sr"
+ },
+ "special_flaregun_default": {
+  "name": "Arras Flasher",
+  "page": "https://gta.wiki/w/File:Flasher-GTAVI-Weapon.png"
+ },
+ "special_stungun_default": {
+  "name": "Coil Shocker",
+  "page": "https://gta.wiki/w/File:Shocker-GTAVI.png"
+ },
+ "sports_american_football_default": {
+  "name": "American Football",
+  "page": "https://six.mics.dev/props?item=prop_am_football_01a"
+ },
+ "sports_american_football_mini": {
+  "name": "American Football (Mini)",
+  "page": "https://six.mics.dev/props?item=prop_am_football_mini_01a"
+ },
+ "sports_basketball_default": {
+  "name": "Basketball",
+  "page": "https://six.mics.dev/props?item=prop_am_basketball_01a"
+ },
+ "sports_flying_disc_default": {
+  "name": "Flying Disc",
+  "page": "https://six.mics.dev/props?item=prop_am_flying_disc_01a"
+ },
+ "sports_golf_putter_default": {
+  "name": "Golf Club",
+  "page": "https://six.mics.dev/weapons?item=w_me_golf_putter_01"
+ },
+ "sports_tennis_racket_default": {
+  "name": "Tennis Racket",
+  "page": "https://six.mics.dev/props?item=prop_am_tennis_racket_01a"
+ },
+ "sports_volleyball_default": {
+  "name": "Volleyball",
+  "page": "https://six.mics.dev/props?item=prop_am_volleyball_01a"
+ },
+ "tacrifle_carbine_default": {
+  "name": "Hawk & Little Mediator",
+  "page": "https://www.gtabase.com/gta-6/weapons/mediator"
+ },
+ "tacrifle_hunting_default": {
+  "name": "Wortham W-14",
+  "page": "https://www.gtabase.com/gta-6/weapons/w-14"
+ },
+ "tacrifle_marksman_adv": {
+  "name": "Hillinger M306 TMR",
+  "page": "https://www.gtabase.com/gta-6/weapons/m306-tmr"
+ },
+ "tacrifle_marksman_default": {
+  "name": "Hillinger M306",
+  "page": "https://www.gtabase.com/gta-6/weapons/m306-tmr"
+ },
+ "tacrifle_sporting_default": {
+  "name": "Wortham W-22",
+  "page": "https://www.gtabase.com/gta-6/weapons/redneck-w-22"
+ },
+ "thrown_bomb_default": {
+  "name": "Sticky Bomb",
+  "page": "https://www.gtabase.com/gta-6/weapons/grenade"
+ },
+ "thrown_flashbang_default": {
+  "name": "Flash Grenade",
+  "page": "https://www.gtabase.com/gta-6/weapons/flashbang"
+ },
+ "thrown_grenade_default": {
+  "name": "Frag Grenade",
+  "page": "https://www.gtabase.com/gta-6/weapons/grenade"
+ },
+ "thrown_molotov_default": {
+  "name": "Molotov",
+  "page": "https://www.gtabase.com/gta-6/weapons/molotov"
+ },
+ "tool_binoculars_hightech": {
+  "name": "Binoculars",
+  "page": "https://six.mics.dev/weapons?item=w_kit_binoculars_02_mid"
+ },
+ "tool_detector_default": {
+  "name": "Metal Detector",
+  "page": "https://gta.wiki/w/File:MetalDetector-GTAVI.png"
+ },
+ "tool_flashlight_default": {
+  "name": "Flashlight",
+  "page": "https://six.mics.dev/weapons?item=w_kit_torch_01_mid"
+ },
+ "tool_fuelcan_default": {
+  "name": "Gas Can",
+  "page": "https://six.mics.dev/props?item=prop_am_jerrycan_01a"
+ }
+}
