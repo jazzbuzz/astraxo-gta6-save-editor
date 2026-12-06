@@ -93,7 +93,8 @@ others; a XenoKing one is used with XenoKing's permission, like the others. Used
   - polmav, from the XenoKing save editor site: it mostly shows a speedboat; the police helicopter is cut off at the
     right edge.
 - The ammunition and healing icons (game-icons.net, CC BY 3.0), Neon Tide's logo, portraits and other artwork.
-- Nothing of Save Garage.
+- Nothing of Save Garage from Neon Tide. (Since 0.6.5 three files here hold facts from Save Garage 1.51.0, GPL-3.0,
+  NotHGM: `wardrobe_ps5.json`, `police_variants.json` and `named_outfits.json`; see the top-level NOTICE.md.)
 
 ## Source tags
 

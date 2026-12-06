@@ -1,4 +1,4 @@
-# Gets the Astra XO app (AstraXoGta6Editor.exe: sign in or create an account) from this project's GitHub Releases
+# Gets the Astra XO app (AstraXoGta6Editor.exe, the editor inside; no account) from this project's GitHub Releases
 # into the "app" folder of this project, then opens it. start.bat runs this. It downloads only the first time.
 # GitHub can't keep the app in the source download itself: the exe is bigger than GitHub's 100 MB file limit.
 #   -Zip <file> : use this zip instead of downloading (tests)   -NoStart : don't open the app (tests)

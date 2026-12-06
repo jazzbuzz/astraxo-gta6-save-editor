@@ -697,6 +697,7 @@
   const cmCover = (it, big = false) => it.photos > 0 ? picBox('k',{pic:`${it.id}_0`,credit:'own'},'','',big) : `<div class="cm-nopic" style="--h:${cmHue(it.id)}" aria-hidden="true">${CM_SVG}</div>`;
   const cmChips = (tags, n = 99) => (tags || []).slice(0,n).map(x=>`<span class="cm-chip${x === '18+' ? ' adult' : ''}">${esc(cmTag(x))}</span>`).join('');
   function commCard() {
+    if (state?.community === false) return '';   // the free edition has no Community saves (no Astra XO account)
     const n = cm.items.length && cm.at ? cm.items.filter(i=>!i.mine && Date.now() / 1000 - i.created_at < 86400).length : 0;
     return `<button type="button" class="comm-card ${view === 'community' ? 'active' : ''}" id="nav-community" data-action="openView" data-view="community" ${exited || quitting ? 'disabled' : ''}><span class="cm-shine" aria-hidden="true"></span><span class="cm-logo">${CM_SVG}</span><span class="cm-text"><b>${esc(t('cmName'))}<em class="trial-chip">${esc(t('trialTag'))}</em></b><i>${esc(t('cmTag'))}</i></span>${n ? `<span class="cm-badge" aria-label="${esc(tv('cmNewToday',{n}))}">${n}</span>` : ''}</button>`;
   }
@@ -3784,6 +3785,7 @@
     if (action === 'pickAccount') { openDd = ''; const a = (state.accounts || []).find(x=>String(x.entryId) === el.dataset.value); if (a && !accOpen(a) && !blocked()) void perform('account',{entryId:a.entryId}); else render(); return; }
     if (action === 'pickOwner') { openDd = ''; chosenOwner = el.dataset.value; render(); return; }
     if (action === 'confirmOwner') { void perform('choose_account',{owner:chosenOwner}); return; }
+    if (action === 'openView' && el.dataset.view === 'community' && state?.community === false) return;
     if (action === 'openView') { view = el.dataset.view; openDd = ''; render(); if (view === 'phone') void loadPhone(); else if (view === 'doctor') doctorOpen(); else if (view === 'community') commOpen(); else if (view === 'lab') void clabLoad(); else void loadAux(view === 'libedit' ? 'swap' : view); return; }
     if (action === 'docRescan') { void loadDoctor(docSlot()); return; }
     if (action === 'docSlot') { if (!doc.loading && el.dataset.slot !== docSlot()) { doc = {...DOC0,mockFixed:doc.mockFixed,slot:el.dataset.slot}; void loadDoctor(el.dataset.slot); } return; }

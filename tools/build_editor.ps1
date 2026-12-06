@@ -1,6 +1,9 @@
 # Builds one kind of the GTA VI Save Editor from a snapshot of this source tree (the tree itself is never changed):
 #   -Kind owner : the owner's own copy, no save limits (OWNER_BUILD = True compiled into the exe), into
 #                 build_out\next\GTA6SaveEditor; tools\install_when_stopped.ps1 then installs it whenever no editor runs.
+#   -Kind free  : 2026-12-06 the free edition for GitHub (inside the GTA app): no Astra XO account, no save limits, no
+#                 Community saves (FREE_BUILD = True compiled in); its snapshot leaves out the Astra XO-only modules
+#                 (axo_limits, community, members, claude_lab), into build_out\free-<version>
 #   -Kind user  : the copy published for other Astra XO accounts, save limits on (OWNER_BUILD = False, as in the tree),
 #                 into build_out\publish-<VERSION>\GTA6SaveEditor; server\tools\publish_ps5_editor.py then publishes it.
 #   Both kinds also get ASTRAXO_ONLY = True compiled in: a copy runs only when Astra XO starts it, also with the
@@ -21,8 +24,8 @@
 # file, the Astra XO flag, the kind inside the exe, the neon data); 7 move the build to the output folder and delete the
 # snapshot.
 # Never touches build_out\dist, never runs update_app.ps1 without -BuildOnly, never runs the built exe, installs or publishes.
-# Usage: powershell -ExecutionPolicy Bypass -File tools\build_editor.ps1 -Kind owner|user [-OutDir <folder>] [-DryRun]
-param([Parameter(Mandatory = $true)][ValidateSet('owner', 'user')][string]$Kind, [string]$OutDir, [switch]$DryRun)
+# Usage: powershell -ExecutionPolicy Bypass -File tools\build_editor.ps1 -Kind owner|user|free [-OutDir <folder>] [-DryRun]
+param([Parameter(Mandatory = $true)][ValidateSet('owner', 'user', 'free')][string]$Kind, [string]$OutDir, [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 function Say($m) { Write-Output ("[{0:HH:mm:ss}] {1}" -f (Get-Date), $m) }
@@ -42,7 +45,10 @@ function Invoke-Native([string]$exe, [string[]]$argList) {
 # The kind file, byte for byte (engine\test_build_kind.py and tools\compare_build.py check the same bytes); the tree keeps
 # its one-line file (a build straight from the tree is neither kind).
 $kindBytes = @{ owner = [Text.Encoding]::ASCII.GetBytes("OWNER_BUILD = True`nASTRAXO_ONLY = True`n");
-                user = [Text.Encoding]::ASCII.GetBytes("OWNER_BUILD = False`nASTRAXO_ONLY = True`n") }
+                user = [Text.Encoding]::ASCII.GetBytes("OWNER_BUILD = False`nASTRAXO_ONLY = True`n");
+                free = [Text.Encoding]::ASCII.GetBytes("OWNER_BUILD = False`nFREE_BUILD = True`nASTRAXO_ONLY = True`n") }
+# The free edition has no Astra XO account: these engine modules are left out of its snapshot (and of the GitHub source).
+$freeLeftOut = @('axo_limits.py', 'community.py', 'members.py', 'claude_lab.py')
 $treeBytes = [Text.Encoding]::ASCII.GetBytes("OWNER_BUILD = False`n")
 
 # 1. The output folder: refuse one that already holds something (this never deletes a build it did not make).
@@ -51,17 +57,21 @@ if (-not $m) { Say 'FAILED: no VERSION line in engine\app.py'; exit 1 }
 $version = $m.Matches[0].Groups[1].Value
 if ($OutDir) { $out = if ([IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path $root $OutDir } }
 elseif ($Kind -eq 'owner') { $out = Join-Path $root 'build_out\next' }
+elseif ($Kind -eq 'free') { $out = Join-Path $root "build_out\free-$version" }
 else { $out = Join-Path $root "build_out\publish-$version" }
 $out = [IO.Path]::GetFullPath($out).TrimEnd('\')
 $buildOut = [IO.Path]::GetFullPath((Join-Path $root 'build_out'))
 $snap = Join-Path $buildOut "snap-$Kind"
 if (Test-Under $out (Join-Path $buildOut 'dist')) { Say "FAILED: never into build_out\dist ($out)"; exit 1 }
-if ((Test-Under $out (Join-Path $buildOut 'snap-owner')) -or (Test-Under $out (Join-Path $buildOut 'snap-user'))) { Say "FAILED: not into a snapshot folder ($out)"; exit 1 }
+if ((Test-Under $out (Join-Path $buildOut 'snap-owner')) -or (Test-Under $out (Join-Path $buildOut 'snap-user')) -or (Test-Under $out (Join-Path $buildOut 'snap-free'))) { Say "FAILED: not into a snapshot folder ($out)"; exit 1 }
 if ((Test-Under $out $root) -and -not $out.StartsWith($buildOut + '\', [StringComparison]::OrdinalIgnoreCase)) {
     Say "FAILED: inside the project folder the output goes under build_out ($out)"; exit 1
 }
 # build_out\next is what install_when_stopped.ps1 installs as the owner's editor, publish-* what gets published for
 # everyone else: neither may ever hold the other kind.
+if ($Kind -eq 'free' -and ((Test-Under $out (Join-Path $buildOut 'next')) -or (Split-Path $out -Leaf) -like 'publish-*' -or $out -match '\\publish-[^\\]*(\\|$)')) {
+    Say "FAILED: the free build goes into neither build_out\next nor a publish-* folder (those are Astra XO's): $out"; exit 1
+}
 if ($Kind -eq 'user' -and (Test-Under $out (Join-Path $buildOut 'next'))) { Say "FAILED: the user build never goes into build_out\next (the owner's next editor): $out"; exit 1 }
 if ($Kind -eq 'owner' -and ((Split-Path $out -Leaf) -like 'publish-*' -or $out -match '\\publish-[^\\]*(\\|$)')) {
     Say "FAILED: the owner build never goes into a publish-* folder (that is published for other accounts): $out"; exit 1
@@ -99,6 +109,10 @@ try {
     $tests = @(Get-ChildItem -LiteralPath (Join-Path $snap 'engine') -File | Where-Object {
         $_.Name -like 'test_*' -or $_.Name -like 'page040_*' -or $_.Name -eq 'build_gun_kits.py' -or $_.Name -match '\.py\.[^.\\]+$' })
     $tests | Remove-Item -Force
+    if ($Kind -eq 'free') {
+        foreach ($f in $freeLeftOut) { $x = Join-Path $snap "engine\$f"; if (Test-Path -LiteralPath $x) { Remove-Item -LiteralPath $x -Force } }
+        Say ("free edition   : left out {0}" -f ($freeLeftOut -join ', '))
+    }
     $sm = Select-String -Path (Join-Path $snap 'engine\app.py') -Pattern "^VERSION = '([^']+)'" | Select-Object -First 1
     if (-not $sm -or $sm.Matches[0].Groups[1].Value -ne $version) { throw 'VERSION in engine\app.py changed while the snapshot was taken' }
     Say ("snapshot       : build_out\snap-{0} (engine, ui, vendor, assets, docs and 7 files; left out: {1})" -f $Kind, (($tests | ForEach-Object { $_.Name }) -join ', '))
@@ -184,5 +198,6 @@ try {
 if (-not $ok) { exit 1 }
 if ($DryRun) { Say "done: dry run of the $Kind build $version passed (nothing built)"; exit 0 }
 if ($Kind -eq 'owner') { Say "done: owner build $version in $out\GTA6SaveEditor. Install it with tools\install_when_stopped.ps1 (it takes build_out\next)" }
+elseif ($Kind -eq 'free') { Say "done: free build $version in $out\GTA6SaveEditor. It goes into the GTA app (loader tools\package.js, AXO_EDITION=gta)" }
 else { Say "done: user build $version in $out\GTA6SaveEditor. Publish it only with the owner's OK: server\tools\publish_ps5_editor.py $version `"$out\GTA6SaveEditor`"" }
 exit 0

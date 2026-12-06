@@ -2,8 +2,8 @@ Astra XO - GTA VI Save Editor
 =============================
 
 Double-click start.bat: it gets the Astra XO app and opens it.
-Create an account or sign in, then open GTA VI Save Editor.
-(The first time it downloads the app, about 120 MB, into the "app" folder here.
+No account is needed: open GTA VI Save Editor.
+(The first time it downloads the app, about 210 MB, into the "app" folder here.
 GitHub can't keep the app itself in this download: it is bigger than GitHub's 100 MB file limit.)
 
 Or get the app yourself:

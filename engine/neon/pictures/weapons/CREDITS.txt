@@ -1,41 +1,130 @@
 Weapon pictures in this folder: (c) GTABase.com (https://www.gtabase.com/gta-6/weapons/), All Rights Reserved.
 Used in the AstraXO GTA VI Save Editor with the permission of GTABase.com, given to the owner on 2026-12-01 on the condition that the pictures are credited. Every picture is shown with a "(c) GTABase.com" label.
 They are NOT covered by this project's GPL licence and may not be reused elsewhere without GTABase.com's
-permission. Taken from Neon Tide's assets/weapons and resized to 360 px wide WebP (quality 72).
+permission. Taken from Neon Tide's assets/weapons; each made neat (cut out on one dark backdrop, or cropped), 360 px wide WebP (quality 82).
+76 of them are not from Neon Tide: the owner's editor took them itself from each weapon's own
+GTABase.com page on 2026-12-05 (tools/neon_extra/weapons/_credits.txt names each picture file), for weapons
+Neon Tide has no picture of, or has an older photo of; made neat the same way: autorifle_assault_short, autorifle_bullpup_default, autorifle_carbine_default, autorifle_special_arcade_topdown, heavy_combatmg_default, launched_compactgl_default, launched_grenade_default, launched_rpg_homing, launched_speargun_default, melee_bat_metal, melee_cleaver_01a, melee_crowbar_01a, melee_hammer_01a, melee_hammer_03a, melee_hammerlady_01, melee_knife_chef_01a, melee_knife_combat, melee_knife_default, melee_knife_fillet, melee_knife_survival, melee_knife_switchblade, melee_knife_vegetable_01a, melee_knuckle_default, melee_machete_default, melee_mallethammer_01a, melee_pipe_01a, melee_shovel_01a, melee_shovel_02a, melee_sledgehammer_01a, melee_spade_01a, melee_spade_02a, melee_spanner_04a, melee_toolhammer_02a, melee_torquewrench_01a, melee_wrench_01a, melee_wrench_01b, pistol_civilian_default, pistol_fiftycal_arcade_topdown, pistol_military_burst, pistol_military_default, pistol_polymer_auto, pistol_polymer_default, pistol_service_default, revolver_heavy_default, revolver_long_default, revolver_magnum_default, shotgun_assault_arcade_topdown, shotgun_assault_default, shotgun_auto_default, shotgun_pumpaction_default, shotgun_sbs_default, smg_assault_default, smg_combatpdw_default, smg_compact_default, smg_micro_default, smg_tactical_default, sniper_heavy_default, sniper_hunter_adv, sniper_service_default, special_flaregun_default, special_stungun_default, sports_american_football_default, sports_american_football_mini, sports_basketball_default, sports_flying_disc_default, sports_golf_putter_default, sports_tennis_racket_default, sports_volleyball_default, tacrifle_marksman_adv, tacrifle_marksman_default, tacrifle_sporting_default, thrown_bomb_default, tool_binoculars_hightech, tool_detector_default, tool_flashlight_default, tool_fuelcan_default.
+3 of these extra pictures are from the GTA Wiki (https://gta.wiki), not GTABase.com: special_flaregun_default, special_stungun_default, tool_detector_default.
+The GTA Wiki gave the owner of this editor permission to use its GTA VI weapon pictures in this editor (the owner,
+2026-12-05), on the condition that the GTA Wiki is credited: every one of them is shown with a "via GTA Wiki" label
+instead, and its row below gives its file page on the wiki (the link back). Not under this project's GPL licence,
+nor under CC BY-NC-SA (the licence of the wiki's text). Taken only from the wiki's article and image addresses
+that its robots.txt allows.
+33 more are from GTA VI Explorer by Mic Scripts (https://six.mics.dev): renders of the game's own 3D
+models (weapons and props), used with Mic Scripts' permission (given to the owner of this editor on 2026-12-02 for
+their data, credit "via six.mics.dev (Mic Scripts)"): every one of them is shown with a "via six.mics.dev" label
+instead, and its row below gives the model's page there. Not under this project's GPL licence. Their robots.txt
+allows it. launched_rpg_homing, melee_bat_metal, melee_cleaver_01a, melee_crowbar_01a, melee_hammer_01a, melee_hammer_03a, melee_hammerlady_01, melee_knife_chef_01a, melee_knife_fillet, melee_knife_vegetable_01a, melee_machete_default, melee_mallethammer_01a, melee_pipe_01a, melee_shovel_01a, melee_shovel_02a, melee_sledgehammer_01a, melee_spade_01a, melee_spade_02a, melee_spanner_04a, melee_toolhammer_02a, melee_torquewrench_01a, melee_wrench_01a, melee_wrench_01b, sports_american_football_default, sports_american_football_mini, sports_basketball_default, sports_flying_disc_default, sports_golf_putter_default, sports_tennis_racket_default, sports_volleyball_default, tool_binoculars_hightech, tool_flashlight_default, tool_fuelcan_default.
 The pictures show Grand Theft Auto VI, (c) Rockstar Games.
 
 picture	weapon	page
 autorifle_assault_default.webp	Kozlov KZ-59	https://www.gtabase.com/gta-6/weapons/assault-rifle
+autorifle_assault_short.webp	Kozlov Hind	https://www.gtabase.com/gta-6/weapons/little-cuba-hind
 autorifle_battle_default.webp	AdB FRA	https://www.gtabase.com/gta-6/weapons/fra
+autorifle_bullpup_default.webp	Hillinger Heathen	https://www.gtabase.com/gta-6/weapons/heathen
+autorifle_carbine_default.webp	Duke 556	https://www.gtabase.com/gta-6/weapons/grx-556
+autorifle_special_arcade_topdown.webp	Assault Rifle	https://www.gtabase.com/gta-6/weapons/vf-g1
 autorifle_special_default.webp	Vom Feuer VF-G1	https://www.gtabase.com/gta-6/weapons/vf-g1
+heavy_combatmg_default.webp	AdB M350	https://www.gtabase.com/gta-6/weapons/lmg-6
 heavy_gpmg_default.webp	Goodwin LMG 6	https://www.gtabase.com/gta-6/weapons/lmg-6
+launched_compactgl_default.webp	Hillinger Boomer	https://www.gtabase.com/gta-6/weapons/boomer
+launched_grenade_default.webp	Deever Tech GLR40	https://www.gtabase.com/gta-6/weapons/boomer
 launched_rpg_default.webp	RPG	https://www.gtabase.com/gta-6/weapons/rpg-rocket-launcher
+launched_rpg_homing.webp	Homing Launcher	https://six.mics.dev/weapons?item=w_lr_hauners_02
+launched_speargun_default.webp	Arras Bullhead Speargun	https://www.gtabase.com/gta-6/weapons/speargun
 melee_bat_default.webp	Baseball Bat	https://www.gtabase.com/gta-6/weapons/baseball-bat
+melee_bat_metal.webp	Aluminum Bat	https://six.mics.dev/weapons?item=w_me_baseballbat_02
 melee_baton_default.webp	Baton	https://www.gtabase.com/gta-6/weapons/baton
+melee_cleaver_01a.webp	Cleaver	https://six.mics.dev/props?item=prop_am_knife_cleaver_01a
+melee_crowbar_01a.webp	Crowbar	https://six.mics.dev/props?item=prop_am_tool_crowbar_01a
 melee_golfclub_default.webp	Golf Club	https://www.gtabase.com/gta-6/weapons/golf-club
-melee_knife_default.webp	Hunting Knife	https://www.gtabase.com/gta-6/weapons/knife
+melee_hammer_01a.webp	Claw Hammer	https://six.mics.dev/props?item=prop_am_tool_hammer_01a
+melee_hammer_03a.webp	Claw Hammer	https://six.mics.dev/props?item=prop_am_tool_hammer_03a
+melee_hammerlady_01.webp	Claw Hammer	https://six.mics.dev/props?item=prop_am_ld_hammerlady_01a
+melee_knife_chef_01a.webp	Chef's Knife	https://six.mics.dev/props?item=prop_am_knife_chef_01a
+melee_knife_combat.webp	Combat Knife	https://www.gtabase.com/gta-6/weapons/combat-knife
+melee_knife_default.webp	Hunting Knife	https://www.gtabase.com/gta-6/weapons/shark-knife
 melee_knife_diver.webp	Diving Knife	https://www.gtabase.com/gta-6/weapons/diving-knife
 melee_knife_edc.webp	EDC Knife	https://www.gtabase.com/gta-6/weapons/edc-knife
+melee_knife_fillet.webp	Fillet Knife	https://six.mics.dev/props?item=prop_am_knife_fillet_anim_01a
 melee_knife_fixed.webp	Bushcraft Knife	https://www.gtabase.com/gta-6/weapons/bushcraft-knife
+melee_knife_survival.webp	Survival Knife	https://www.gtabase.com/gta-6/weapons/survival-knife
+melee_knife_switchblade.webp	Switchblade	https://www.gtabase.com/gta-6/weapons/knife
+melee_knife_vegetable_01a.webp	Vegetable Knife	https://six.mics.dev/props?item=prop_am_knife_vegetable_01a
+melee_knuckle_default.webp	Brass Knuckles	https://www.gtabase.com/gta-6/weapons/baseball-bat
+melee_machete_default.webp	Machete	https://six.mics.dev/weapons/machete
+melee_mallethammer_01a.webp	Mallet	https://six.mics.dev/props?item=prop_am_tool_mallet_01a
+melee_pipe_01a.webp	Pipe	https://six.mics.dev/props?item=prop_am_tool_pipe_01a
 melee_poolcue_default.webp	Pool Cue	https://www.gtabase.com/gta-6/weapons/pool-cue
+melee_shovel_01a.webp	Shovel	https://six.mics.dev/props?item=prop_am_tool_shovel_01a
+melee_shovel_02a.webp	Shovel	https://six.mics.dev/props?item=prop_am_tool_shovel_02a
+melee_sledgehammer_01a.webp	Sledgehammer	https://six.mics.dev/props?item=prop_am_tool_sledgehammer_01a
+melee_spade_01a.webp	Spade	https://six.mics.dev/props?item=prop_am_tool_spade_01a
+melee_spade_02a.webp	Spade	https://six.mics.dev/props?item=prop_am_tool_spade_02a
+melee_spanner_04a.webp	Wrench	https://six.mics.dev/props?item=prop_am_tool_spanner_04a
+melee_toolhammer_02a.webp	Club Hammer	https://six.mics.dev/props?item=prop_am_tool_hammer_02a
+melee_torquewrench_01a.webp	Torque Wrench	https://six.mics.dev/props?item=prop_am_tool_torque_wrench_01a
+melee_wrench_01a.webp	Pipe Wrench	https://six.mics.dev/props?item=prop_am_tool_wrench_01a
+melee_wrench_01b.webp	Pipe Wrench	https://six.mics.dev/props?item=prop_am_tool_wrench_01b
+pistol_civilian_default.webp	Scorpio Nipper .38	https://www.gtabase.com/gta-6/weapons/mahi-nipper-38
+pistol_fiftycal_arcade_topdown.webp	Pistol	https://www.gtabase.com/gta-6/weapons/kalinga-50
 pistol_fiftycal_default.webp	Fairview Kalinga .50	https://www.gtabase.com/gta-6/weapons/kalinga-50
+pistol_military_burst.webp	Girardi ES18	https://www.gtabase.com/gta-6/weapons/es18
+pistol_military_default.webp	Girardi ES9	https://www.gtabase.com/gta-6/weapons/sand-storm-es9
+pistol_polymer_auto.webp	Klose K17 MCD	https://www.gtabase.com/gta-6/weapons/k17-mcd
+pistol_polymer_default.webp	Klose K17	https://www.gtabase.com/gta-6/weapons/ejs-k17
+pistol_service_default.webp	Duke 1922	https://www.gtabase.com/gta-6/weapons/the-silver-1922
 pistol_tactical_default.webp	Schlamm DRX	https://www.gtabase.com/gta-6/weapons/drx
 revolver_civilian_default.webp	Hawk & Little .38	https://www.gtabase.com/gta-6/weapons/38
 revolver_compact_default.webp	Wortham WCR1	https://www.gtabase.com/gta-6/weapons/wcr1
+revolver_heavy_default.webp	Scorpio Akulus	https://www.gtabase.com/gta-6/weapons/akulus
+revolver_long_default.webp	Hawk & Little Morgan	https://www.gtabase.com/gta-6/weapons/k17-mcd
+revolver_magnum_default.webp	Duke Mustang .357	https://www.gtabase.com/gta-6/weapons/honky-tonk-mustang-357
+shotgun_assault_arcade_topdown.webp	Shotgun	https://www.gtabase.com/gta-6/weapons/comshot-12
+shotgun_assault_default.webp	Goodwin Comshot 12	https://www.gtabase.com/gta-6/weapons/comshot-12
+shotgun_auto_default.webp	Kozlov KVGA-12	https://www.gtabase.com/gta-6/weapons/kvga-12
 shotgun_combat_default.webp	Girardi Super400	https://www.gtabase.com/gta-6/weapons/super400
 shotgun_double_default.webp	Mason & Keen Longshot	https://www.gtabase.com/gta-6/weapons/longshot
 shotgun_double_short.webp	Mason & Keen Shortstraw	https://www.gtabase.com/gta-6/weapons/shortstraw
+shotgun_pumpaction_default.webp	Fortune & Son Moreland 850	https://www.gtabase.com/gta-6/weapons/cpd-moreland-850
 shotgun_pumpaction_short.webp	Fortune & Son Gorse 425	https://www.gtabase.com/gta-6/weapons/gorse-425
+shotgun_sbs_default.webp	Shrewsbury Drifter	https://www.gtabase.com/gta-6/weapons/dirty-drifter
 shotgun_sbs_short.webp	Shrewsbury Hobo	https://www.gtabase.com/gta-6/weapons/hobo
 shotgun_semiauto_default.webp	Girardi AZ1200	https://www.gtabase.com/gta-6/weapons/az1200
 shotgun_semiauto_short.webp	Girardi Verro	https://www.gtabase.com/gta-6/weapons/verro
+smg_assault_default.webp	ADB PD-90	https://www.gtabase.com/gta-6/weapons/pd-90
+smg_combatpdw_default.webp	Schlamm DW-9	https://www.gtabase.com/gta-6/weapons/furry-dw-9
+smg_compact_default.webp	Vom Feuer VF5	https://www.gtabase.com/gta-6/weapons/crabshack-vf5
 smg_compact_short.webp	Vom Feuer VF5C	https://www.gtabase.com/gta-6/weapons/vf5c
 smg_heavy_default.webp	BZI Vatra	https://www.gtabase.com/gta-6/weapons/micro-smg
 smg_machine_default.webp	Zhang Wu Type 9	https://www.gtabase.com/gta-6/weapons/type-9
+smg_micro_default.webp	Wortham W-10	https://www.gtabase.com/gta-6/weapons/roxys-w-10
+smg_tactical_default.webp	Deever Tech DSG	https://www.gtabase.com/gta-6/weapons/eris-fresh-dsg
 sniper_country_default.webp	Fortune & Son Laird 350	https://www.gtabase.com/gta-6/weapons/bolt-action-sniper
+sniper_heavy_default.webp	Fairview FF-50	https://www.gtabase.com/gta-6/weapons/ff-50
+sniper_hunter_adv.webp	Shrewsbury SMS-01	https://www.gtabase.com/gta-6/weapons/sms-01
 sniper_hunter_default.webp	Shrewsbury SM-69	https://www.gtabase.com/gta-6/weapons/sm-69
+sniper_service_default.webp	Fairview FF-SR	https://www.gtabase.com/gta-6/weapons/ff-sr
+special_flaregun_default.webp	Arras Flasher	https://gta.wiki/w/File:Flasher-GTAVI-Weapon.png
+special_stungun_default.webp	Coil Shocker	https://gta.wiki/w/File:Shocker-GTAVI.png
+sports_american_football_default.webp	American Football	https://six.mics.dev/props?item=prop_am_football_01a
+sports_american_football_mini.webp	American Football (Mini)	https://six.mics.dev/props?item=prop_am_football_mini_01a
+sports_basketball_default.webp	Basketball	https://six.mics.dev/props?item=prop_am_basketball_01a
+sports_flying_disc_default.webp	Flying Disc	https://six.mics.dev/props?item=prop_am_flying_disc_01a
+sports_golf_putter_default.webp	Golf Club	https://six.mics.dev/weapons?item=w_me_golf_putter_01
+sports_tennis_racket_default.webp	Tennis Racket	https://six.mics.dev/props?item=prop_am_tennis_racket_01a
+sports_volleyball_default.webp	Volleyball	https://six.mics.dev/props?item=prop_am_volleyball_01a
 tacrifle_carbine_default.webp	Hawk & Little Mediator	https://www.gtabase.com/gta-6/weapons/mediator
 tacrifle_hunting_default.webp	Wortham W-14	https://www.gtabase.com/gta-6/weapons/w-14
+tacrifle_marksman_adv.webp	Hillinger M306 TMR	https://www.gtabase.com/gta-6/weapons/m306-tmr
+tacrifle_marksman_default.webp	Hillinger M306	https://www.gtabase.com/gta-6/weapons/m306-tmr
+tacrifle_sporting_default.webp	Wortham W-22	https://www.gtabase.com/gta-6/weapons/redneck-w-22
+thrown_bomb_default.webp	Sticky Bomb	https://www.gtabase.com/gta-6/weapons/grenade
 thrown_flashbang_default.webp	Flash Grenade	https://www.gtabase.com/gta-6/weapons/flashbang
 thrown_grenade_default.webp	Frag Grenade	https://www.gtabase.com/gta-6/weapons/grenade
 thrown_molotov_default.webp	Molotov	https://www.gtabase.com/gta-6/weapons/molotov
+tool_binoculars_hightech.webp	Binoculars	https://six.mics.dev/weapons?item=w_kit_binoculars_02_mid
+tool_detector_default.webp	Metal Detector	https://gta.wiki/w/File:MetalDetector-GTAVI.png
+tool_flashlight_default.webp	Flashlight	https://six.mics.dev/weapons?item=w_kit_torch_01_mid
+tool_fuelcan_default.webp	Gas Can	https://six.mics.dev/props?item=prop_am_jerrycan_01a

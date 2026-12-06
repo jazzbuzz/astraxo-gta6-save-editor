@@ -3,7 +3,13 @@ import json, os, sys, subprocess, threading, time, shutil, struct, zipfile, sqli
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import money, garlic, axo_limits, build_kind
+import money, garlic, build_kind
+# 2026-12-06 (the owner: "remove all login"): the free edition's source (the GitHub repo, the GTA app's editor) leaves
+# out the Astra XO parts: save limits (axo_limits), Community saves (community), new members (members), Claude Lab.
+try:
+    import axo_limits                     # Astra XO save limits (users' copy inside Astra XO)
+except ImportError:
+    axo_limits = None
 # 0.4.0 catalog modules (engine\neon data: pictures, names, phone-list cars, weapon parts and finishes, saved outfits).
 # A build without one of them still runs: the new lists are not offered and nothing new is written (fail closed).
 try:
@@ -22,7 +28,10 @@ try:
     import neon_outfits
 except ImportError:
     neon_outfits = None
-import claude_lab                         # 0.6.0: Claude Lab (owner copy only)
+try:
+    import claude_lab                     # 0.6.0: Claude Lab (owner copy only)
+except ImportError:
+    claude_lab = None
 try:
     import save_doctor                    # 2026-12-05 Trial: Save Doctor, the "Fix your save" tab
 except ImportError:
@@ -31,7 +40,10 @@ try:
     import community                      # 2026-12-05 Trial: Community saves (share and get saves, engine/community.py)
 except ImportError:
     community = None
-import members                            # 0.6.3: new members ring + daily count (owner copy only, engine/members.py)
+try:
+    import members                        # 0.6.3: new members ring + daily count (owner copy only, engine/members.py)
+except ImportError:
+    members = None
 
 FROZEN = getattr(sys, 'frozen', False)
 ROOT = Path(getattr(sys, '_MEIPASS', None) or Path(__file__).resolve().parent.parent)
@@ -45,7 +57,7 @@ APP_SUPPORT = Path.home() / 'Library' / 'Application Support' if MAC else Path(o
 DATA = (APP_SUPPORT / 'GTA6SaveEditor' if MAC else Path.home() / 'GTA6SaveEditor') if FROZEN else ROOT / 'data'
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.6.6'
+VERSION = '0.6.7'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -2004,7 +2016,7 @@ def swap_cars(source_id):
 # ---- Claude Lab (0.6.0, owner build only; engine/claude_lab.py): the owner sends a save and a note to Claude, on this PC
 # only; Claude answers in the lab folder and puts the saves it makes into Save Swap as "Claude".
 def lab_api(path, body):
-    if not OWNER_BUILD:
+    if not OWNER_BUILD or claude_lab is None:
         raise Fail('not_found', 'Claude Lab is in the owner copy only')
     docs = documents_dir()
     try:
@@ -2889,6 +2901,10 @@ def restore_by_content(sess):
 # The owner's own copy has no limits at all: tools\build_editor.ps1 -Kind owner writes OWNER_BUILD = True into the build's
 # build_kind.py (compiled into the exe). That copy never asks the bridge, so it runs under any Astra XO. The tree says False.
 OWNER_BUILD = getattr(build_kind, 'OWNER_BUILD', False) is True
+# The free edition (toolsuild_editor.ps1 -Kind free; the GitHub source says so in its own build_kind.py): no Astra XO
+# account at all. No save limits, no bridge, no Community saves; the owner-only parts stay off (it is not OWNER_BUILD).
+FREE_BUILD = getattr(build_kind, 'FREE_BUILD', False) is True and not OWNER_BUILD
+NO_LIMITS = OWNER_BUILD or FREE_BUILD or axo_limits is None
 LIMITS = {'t': 0.0, 'v': None, 'busy': False}
 LIMITS_LOCK = threading.Lock()
 LIMITS_TTL = 20
@@ -2906,7 +2922,7 @@ def _refresh_limits():
 def limits_state():
     """{mode, limit, used, left} of the signed-in Astra XO account for the page; None in the owner's copy, outside Astra XO
     or when unknown. Never waits: a value older than 20 s is refreshed in the background."""
-    if OWNER_BUILD or not AXO_TOKEN or not axo_limits.bridge_port():
+    if NO_LIMITS or not AXO_TOKEN or not axo_limits.bridge_port():
         return None
     with LIMITS_LOCK:
         start = time.time() - LIMITS['t'] >= LIMITS_TTL and not LIMITS['busy']
@@ -2962,7 +2978,7 @@ def note_originals(sess, accounts):
     this run and in the session's originals.json for a restart. Only where an upload is priced (hold_save): the owner's
     copy and the editor outside Astra XO hash nothing, keep nothing and write no originals.json (0.3.2 review). Never
     raises: without it the session counts as one downloaded before 0.3.2."""
-    if OWNER_BUILD or not AXO_TOKEN:
+    if NO_LIMITS or not AXO_TOKEN:
         return
     try:
         files = {}
@@ -3070,7 +3086,7 @@ def hold_save():
     upload."""
     UPLOAD_CHECK['expect'] = None
     UPLOAD_CHECK['judged'] = None               # 0.3.2 review: this upload's verdict, for its History line (record_history)
-    if OWNER_BUILD or not AXO_TOKEN:
+    if NO_LIMITS or not AXO_TOKEN:
         return None
     chk = upload_check()
     UPLOAD_CHECK['judged'] = chk
@@ -3156,7 +3172,7 @@ def no_save_to_use():
     shows right now (limits_state's value: nothing is asked, nothing waits), by the page's own rule (app.js savesBlocked).
     False when it can pay, has no limits, or that is not known yet. upload_changed's detail then leaves Upload again out
     (guard_detail), as the page does (0.3.2 final check)."""
-    if OWNER_BUILD or not AXO_TOKEN or not axo_limits.bridge_port():
+    if NO_LIMITS or not AXO_TOKEN or not axo_limits.bridge_port():
         return False
     with LIMITS_LOCK:
         v = LIMITS['v']
@@ -4079,7 +4095,7 @@ def public_state():
         s['phone'] = {'available': bool(OWNER_BUILD), 'on': PHONE['srv'] is not None, 'seen': PHONE['seen']}
         s['lab'] = bool(OWNER_BUILD)                               # 0.6.0: Claude Lab (owner copy only)
         s['news'] = {n: n in news_seen() for n in NEWS_IDS}      # True: that notice was seen (Try it or closed)
-        s['members'] = members.view() if OWNER_BUILD else None   # 0.6.3: new members, today's count (owner copy only)
+        s['members'] = members.view() if OWNER_BUILD and members is not None else None   # 0.6.3: new members, today's count (owner copy only)
         s['whatsNew'] = whats_new()                                # the update popup, until closed
         s['libeditHidden'] = libedit_hidden() if OWNER_BUILD else []
         s['catalog'] = cat
@@ -4095,6 +4111,8 @@ def public_state():
         s['version'] = VERSION
         s['host'] = 'astraxo' if AXO_TOKEN else 'standalone'
         s['limits'] = limits_state()
+        s['community'] = community is not None and not FREE_BUILD   # the free edition has no Community saves (Astra XO account)
+        s['edition'] = 'free' if FREE_BUILD else 'astraxo'
         return s
 
 
@@ -4287,7 +4305,7 @@ class H(BaseHTTPRequestHandler):
                 news_mark(str(body.get('id') or '') if isinstance(body, dict) else '')
                 return self._send(200, public_state())
             if path == '/api/members_seen':       # 0.6.3 (owner copy): the new members list was opened: no ring for those again
-                if not OWNER_BUILD:
+                if not OWNER_BUILD or members is None:
                     raise Fail('bad_request', 'not in this copy')
                 members.mark_seen(body.get('id') if isinstance(body, dict) else None)
                 return self._send(200, public_state())
@@ -4489,6 +4507,10 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.6.7': [   # 2026-12-06: the free edition (GitHub, the GTA app): no Astra XO account; the users' copy is unchanged
+        ('New', 'Free edition: the GTA app on GitHub opens the editor with no Astra XO account and no save limits.'),
+        ('Fixed', 'General bug fixes.'),
+    ],
     '0.6.6': [   # 2026-12-06: Astra XO 1.6.43 shows the editor bigger (its column in the Astra XO sidebar); users' notes: bug fixes
         ('New', 'Inside Astra XO 1.6.44 the editor shows the new live rainy-night background behind it.'),
         ('Fixed', 'General bug fixes.'),
@@ -4860,7 +4882,7 @@ def already_running():
 def ping_info():
     with LOCK:
         return {'app': 'gta6-save-editor', 'version': VERSION, 'mode': 'astraxo' if AXO_TOKEN else 'standalone',
-                'kind': 'owner' if OWNER_BUILD else 'user',     # which build this is (tools\build_editor.ps1 -Kind)
+                'kind': 'owner' if OWNER_BUILD else 'free' if FREE_BUILD else 'user',     # which build this is (tools\build_editor.ps1 -Kind)
                 'session': AXO_SESSION, 'busy': JOB['status'] == 'running', 'readyToUpload': bool(STATE.get('readyToUpload')),
                 'job': {'kind': JOB['kind'], 'status': JOB['status']}, 'pid': os.getpid()}
 
@@ -4964,7 +4986,7 @@ def main():
         threading.Thread(target=startup_cleanup, daemon=True).start()
     if AXO_PID or AXO_TOKEN:
         threading.Thread(target=loader_watch, daemon=True).start()
-    if OWNER_BUILD and community is not None:   # 0.6.3: ring when someone makes an account (asks the server every minute)
+    if OWNER_BUILD and community is not None and members is not None:   # 0.6.3: ring when someone makes an account (asks the server every minute)
         members.start(_members_fetch, DATA / 'members_seen.json')
     print('GTA6 Save Editor running: ' + url, flush=True)
 

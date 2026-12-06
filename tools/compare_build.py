@@ -61,7 +61,8 @@ from PyInstaller.archive.readers import CArchiveReader  # noqa: E402
 
 EXE = 'GTA6SaveEditor.exe'
 # what build_editor.ps1 writes into its snapshot (engine/test_build_kind.py checks the same bytes); the tree keeps TREE
-KIND_SOURCE = {'owner': b'OWNER_BUILD = True\nASTRAXO_ONLY = True\n', 'user': b'OWNER_BUILD = False\nASTRAXO_ONLY = True\n'}
+KIND_SOURCE = {'owner': b'OWNER_BUILD = True\nASTRAXO_ONLY = True\n', 'user': b'OWNER_BUILD = False\nASTRAXO_ONLY = True\n',
+               'free': b'OWNER_BUILD = False\nFREE_BUILD = True\nASTRAXO_ONLY = True\n'}   # 2026-12-06: the free edition (GitHub)
 TREE_SOURCE = b'OWNER_BUILD = False\n'
 NEON_MODULES = ('neon_catalog', 'neon_vehicles', 'neon_weapons', 'neon_outfits')     # 0.4.0; update_app.ps1 hidden-imports them
 ENGINE_NAMES = ('main', 'app', 'money', 'garlic', 'axo_limits', 'build_kind', 'qr') + NEON_MODULES     # never loose files in a build
@@ -516,7 +517,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--build', default=None, help='the app folder (GTA6SaveEditor.exe and _internal)')
     ap.add_argument('--copy', default=None, help='the source root it was built from (engine, ui, vendor, ...)')
-    ap.add_argument('--kind', choices=('owner', 'user'), default=None, help='the build kind the exe must be')
+    ap.add_argument('--kind', choices=('owner', 'user', 'free'), default=None, help='the build kind the exe must be')
     ap.add_argument('--source', default=None, help='a source root: only its neon data, as update_app.ps1 will bundle it')
     ap.add_argument('--json', default=None)
     a = ap.parse_args()
@@ -691,7 +692,8 @@ def main():
                 found = kind
     report['kind_in_exe'] = found
     say = {'owner': 'OWNER_BUILD = True, ASTRAXO_ONLY = True: the owner build, no save limits',
-           'user': 'OWNER_BUILD = False, ASTRAXO_ONLY = True: the user build, save limits on'}
+           'user': 'OWNER_BUILD = False, ASTRAXO_ONLY = True: the user build, save limits on',
+           'free': 'FREE_BUILD = True, ASTRAXO_ONLY = True: the free edition, no Astra XO account'}
     if built is None:
         check('build kind', False, 'no build_kind module in the exe (built from a tree before 0.3.1?)')
     elif found is None:

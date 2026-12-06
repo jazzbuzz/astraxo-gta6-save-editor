@@ -1,6 +1,6 @@
 @echo off
-rem Astra XO - GTA VI Save Editor: opens the app (sign in or create an account).
-rem The first time, it gets the app from this project's GitHub Releases (about 120 MB) into the "app" folder.
+rem Astra XO - GTA VI Save Editor: opens the app (no account needed).
+rem The first time, it gets the app from this project's GitHub Releases (about 210 MB) into the "app" folder.
 cd /d "%~dp0"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\get_app.ps1"
 if errorlevel 1 (

@@ -110,7 +110,7 @@ shows its own From → Into card, so you see exactly what goes where. One upload
 
 1. **Download** the newest zip from [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest), extract it and open **AstraXoGta6Editor.exe**.
    Allow it through the firewall when Windows asks: the PS5 needs to reach your computer.
-   Create an account or sign in. Your account is switched on for PS5 save edits by Astra XO: ask on [Discord](https://discord.gg/vmpcVMerAN).
+   No account is needed: the app opens straight to the editor, which comes inside the zip.
 2. **Connect.** PC and PS5 on the same router. Press **Search** and pick your console.
 3. **Pair once.** Press **Start pairing**, then on the PS5 open
    **Settings → System → System Software → Data Transfer** and select **GarlicTransfer Pairing**.
@@ -129,7 +129,7 @@ shows its own From → Into card, so you see exactly what goes where. One upload
 - Windows 10 or 11, or macOS
 - PS5 with GTA VI (PPSA01547 or PPSA38500), current firmware, no jailbreak
 - PC and PS5 on the same router, and an internet connection
-- A free GarlicSaves key (once per PC; the editor shows you how)
+- A free GarlicSaves account: log in once from the editor (your own login; no shared key)
 
 ## How it works
 

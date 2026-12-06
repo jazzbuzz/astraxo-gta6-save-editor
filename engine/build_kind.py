@@ -1,1 +1,2 @@
 OWNER_BUILD = False
+FREE_BUILD = True
