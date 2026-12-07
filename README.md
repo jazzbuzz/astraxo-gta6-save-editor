@@ -8,9 +8,10 @@
 
 [![Editor](https://img.shields.io/badge/editor-0.7.6-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/badge/app-1.6.54-7b5cff?style=for-the-badge)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
-[![PS5](https://img.shields.io/badge/PS5-no%20jailbreak-2dd4bf?style=for-the-badge)](#how-it-works)
+[![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
 
+[![PS5](https://img.shields.io/badge/PS5-no%20jailbreak-1f1530?style=flat-square)](#how-it-works)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-1f1530?style=flat-square)](#requirements)
 [![Languages](https://img.shields.io/badge/languages-10-1f1530?style=flat-square)](#faq)
 [![Auto update](https://img.shields.io/badge/updates-automatic-1f1530?style=flat-square)](#how-to-use)
