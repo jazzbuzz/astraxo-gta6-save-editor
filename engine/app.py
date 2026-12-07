@@ -57,7 +57,7 @@ APP_SUPPORT = Path.home() / 'Library' / 'Application Support' if MAC else Path(o
 DATA = (APP_SUPPORT / 'GTA6SaveEditor' if MAC else Path.home() / 'GTA6SaveEditor') if FROZEN else ROOT / 'data'
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.6.7'
+VERSION = '0.7.2'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -322,7 +322,7 @@ def start_job(kind, fn):
         if JOB['status'] == 'running':
             raise Fail('busy')
         JOB.update(id=JOB['id'] + 1, kind=kind, status='running', stage='starting', needPower=False, progress=None, error=None, hint=None, waitUntil=None, log=[],
-                   choice=None, started=round(time.time(), 1))      # started: the page shows the elapsed time
+                   choice=None, friend=None, started=round(time.time(), 1))      # started: the page shows the elapsed time
 
     def run():
         result = None
@@ -1775,6 +1775,8 @@ def _doctor_line(x):
         return 'Save Doctor (Trial): tracker taken out of %s (%d word, %d row)' % (x['car'], x['words'], x['rows'])
     if x['kind'] == 'wheels':                        # 0.5.8: this entry has no 'who' (KeyError 'who' in 0.5.7)
         return 'Save Doctor (Trial): wheels put back on %s' % x['car']
+    if x['kind'] == 'hidden':                        # 2026-12-06: bought clothes the wardrobe hid, shown again
+        return 'Save Doctor (Trial): %s - %d hidden piece(s) of clothing shown in the wardrobe' % (x['who'], x['shown'])
     if x['kind'] == 'broken':                        # 0.6.0: a broken save structure, repaired
         return 'Save Doctor (Trial): %s repaired in inventory %d (%d)' % (
             {'registry': 'item register', 'negative': 'negative amounts'}.get(x['part'], x['part']), x['inv'], x['n'])
@@ -1955,7 +1957,7 @@ def swap_sources(limit=None):
         comm = meta.get('kind') == 'community'                # 2026-12-05: a save got from Community saves (job_comm_get)
         for d in sorted(top.glob('*')):
             for f in list(d.glob('memory.dat')) + sorted(d.glob('SARC*')):
-                cands.append((f, d, ('Community: ' if comm else 'Folder: ') + str(label), top.name)
+                cands.append((f, d, ('Community: ' if comm else 'Friend: ' if meta.get('kind') == 'friend' else 'Folder: ') + str(label), top.name)
                              + ((str(meta.get('subtitle') or '')[:80],) if comm else ()))
     seen, out = set(), []
     for f, d, who, where, *more in cands:
@@ -2224,6 +2226,27 @@ def _comm():
     return community
 
 
+def comm_signin(body):
+    """/api/comm_signin {username, password, create}: the free edition's Community sign-in (engine/community.py signin)."""
+    c = _comm()
+    if c.uses_bridge():
+        raise Fail('comm_old_loader', 'Astra XO signs this editor in')
+    try:
+        r = c.signin(body.get('username'), body.get('password'), body.get('create') is True)
+    except c.CommError as e:
+        raise _comm_fail(e)
+    log('community: signed in as %s%s' % (r['name'], ' (new account)' if r['made'] else ''))
+    return r
+
+
+def comm_signout():
+    """/api/comm_signout: forget the free edition's Community sign-in."""
+    c = _comm()
+    if not c.uses_bridge():
+        c.signout()
+    return {'ok': True}
+
+
 def _comm_fail(e):
     # "Already shared": the detail is that save's id, so the page opens it (app.js cmShare)
     if e.code == 'comm_already' and e.extra.get('id'):
@@ -2403,6 +2426,152 @@ def job_comm_get(item, slot_file):
     if not src:
         raise Fail('save_stale_item', 'the shared save did not reach the Save Swap list')
     job_swap(src['id'], slot_file)
+
+
+# ---- Share with Friends (2026-12-06, the owner: "Share with Friends ... three simple options ... fully automated") ----
+# Send: one game file (a save of the PS5 download on this page, or one taken out of a folder / ZIP on this PC by Save
+# Swap's folder job) goes privately to the server and comes back as a code that works for 24 hours (engine/community.py
+# friend_share). Receive: the code -> the file is downloaded and checked -> the slot's own save is backed up on this PC ->
+# the usual Save Swap puts it into the friend's own slot (their sce_sys and account stay: the account conversion) -> the
+# page then starts the usual Upload (GarlicSaves encrypts, the PS5 gets it). Never sce_sys, never a name of the save.
+FRIENDS = DATA / 'friends'
+FRIEND_SENT = FRIENDS / 'sent.json'          # the codes this PC made, so the page can show them again (24 hours)
+FRIEND_BACKUPS = FRIENDS / 'backups'         # the recipient's own save, as it was before a friend's save replaced it
+FRIEND_BACKUPS_KEEP = 20
+
+
+def _friend_sent_read():
+    try:
+        rows = json.loads(FRIEND_SENT.read_text('utf-8'))
+    except (OSError, ValueError):
+        rows = []
+    now_t = int(time.time())
+    return [r for r in rows if isinstance(r, dict) and isinstance(r.get('code'), str) and int(r.get('exp') or 0) > now_t][:30]
+
+
+def _friend_sent_write(rows):
+    FRIENDS.mkdir(parents=True, exist_ok=True)
+    FRIEND_SENT.write_text(json.dumps(rows[:30]), 'utf-8')
+
+
+def friend_sent():
+    """/api/friend_sent: the codes this PC made that still work (newest first)."""
+    return {'items': _friend_sent_read()}
+
+
+def _friend_source(body):
+    """The game file to send: {slot} (a save of the download on this page) or {source} (a Save Swap source). -> (label, bytes, progress)"""
+    if body.get('slot'):
+        slot = next((x for x in STATE['slots'] if x['file'] == str(body['slot']) and not x.get('locked')), None)
+        if not slot:
+            raise Fail('bad_slot')
+        f = Path(slot['dir']) / slot['inner']          # as the PS5 has it now (the download), not an edit waiting for Upload
+        label, progress = slot.get('subtitle') or slot['file'], slot.get('progress')
+    else:
+        src = next((x for x in swap_sources() if x['id'] == str(body.get('source') or '')), None)
+        if not src:
+            raise Fail('save_stale_item', 'that save is no longer on this PC')
+        f, label, progress = Path(src['path']), src.get('subtitle') or src.get('file'), src.get('progress')
+    try:
+        raw = f.read_bytes()
+        money.scan(raw)
+    except (OSError, money.SaveError, ValueError, IndexError, KeyError, TypeError, struct.error) as e:
+        raise Fail('save_unreadable', 'That save cannot be sent: it is damaged or not a GTA VI story save (%s).' % type(e).__name__)
+    return str(label or '')[:80], raw, progress
+
+
+def friend_send(body):
+    """/api/friend_send {slot} or {source}: send one game file privately -> {code, exp, label}."""
+    c = _comm()
+    if not COMM_LOCK.acquire(blocking=False):
+        raise Fail('busy')
+    try:
+        label, raw, progress = _friend_source(body)
+        log('friends: sending %s (%d bytes)' % (label, len(raw)))
+        try:
+            r = c.friend_share(raw)
+        except c.CommError as e:
+            raise _comm_fail(e)
+        row = {'code': r['code'], 'exp': r['exp'], 'label': label, 'progress': progress, 'made': int(time.time())}
+        _friend_sent_write([row] + [x for x in _friend_sent_read() if x['code'] != r['code']])
+        log('friends: sent, code ready (works 24 hours)')
+        return row
+    finally:
+        COMM_LOCK.release()
+
+
+def friend_take_back(body):
+    """/api/friend_delete {code}: the sender takes a code back (the server deletes the file at once)."""
+    c = _comm()
+    code = c.friend_code(body.get('code'))
+    try:
+        c.friend_delete(code)
+    except c.CommError as e:
+        if e.code != 'friend_no_code':
+            raise _comm_fail(e)
+    _friend_sent_write([x for x in _friend_sent_read() if x['code'] != code])
+    return friend_sent()
+
+
+def _friend_backup(slot):
+    """Copies the slot's own game file (and its sce_sys) to FRIEND_BACKUPS before a friend's save replaces it."""
+    f = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])
+    d = FRIEND_BACKUPS / ('%s-%s' % (time.strftime('%Y%m%d-%H%M%S'), re.sub(r'[^0-9A-Za-z_-]', '_', slot['file'])))
+    d.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(f, d / Path(slot['inner']).name)
+    sce = Path(slot['dir']) / 'sce_sys'
+    if sce.is_dir():
+        shutil.copytree(sce, d / 'sce_sys', dirs_exist_ok=True)
+    (d / 'info.json').write_text(json.dumps({'slot': slot['file'], 'save': slot.get('subtitle') or '', 'user': (STATE.get('user') or {}).get('name'),
+                                             'when': int(time.time())}), 'utf-8')
+    old = sorted((x for x in FRIEND_BACKUPS.glob('*') if x.is_dir()), key=lambda x: x.name, reverse=True)
+    for x in old[FRIEND_BACKUPS_KEEP:]:
+        shutil.rmtree(x, ignore_errors=True)
+    return d
+
+
+def job_friend_get(code, slot_file):
+    """/api/friend_get {code, slot}: get a friend's save and put it into the user's slot (then the page starts Upload)."""
+    c = _comm()
+    slot = next((s for s in STATE['slots'] if s['file'] == slot_file and not s.get('locked')), None)
+    if not slot:
+        raise Fail('bad_slot')
+    code = c.friend_code(code)
+    if not code:
+        raise Fail('friend_no_code', 'A code has 8 letters and numbers, like ABCD-EFGH.')
+    stage('friend_get')
+    log('friends: getting a save with a code')
+    try:
+        data, sender = c.friend_fetch(code)
+    except c.CommError as e:
+        raise _comm_fail(e)
+    stage('friend_check')
+    try:
+        money.scan(data)
+        _repad(data)
+    except (money.SaveError, ValueError, IndexError, KeyError, TypeError, AttributeError, struct.error) as e:
+        raise Fail('save_unreadable', "Your friend's save is damaged or not a GTA VI story save (%s)." % type(e).__name__)
+    top = SWAP_LIB / ('friend-' + code)
+    tmp = SWAP_LIB / ('.friend-%s-%d' % (code, os.getpid()))
+    shutil.rmtree(tmp, ignore_errors=True)
+    (tmp / 'save').mkdir(parents=True)
+    (tmp / 'save' / 'SARC0001').write_bytes(data)
+    (tmp / 'source.json').write_text(json.dumps({'label': sender or 'a friend', 'kind': 'friend', 'added': int(time.time())}), 'utf-8')
+    shutil.rmtree(top, ignore_errors=True)
+    os.rename(tmp, top)
+    stage('friend_backup')
+    b = _friend_backup(slot)
+    log('friends: your own save is backed up in %s' % b.name)
+    f = top / 'save' / 'SARC0001'
+    src = next((s for s in swap_sources() if Path(s['path']) == f), None)
+    if not src:
+        st = f.stat()
+        src = next((s for s in swap_sources() if Path(s['path']).stat().st_size == st.st_size and Path(s['path']).read_bytes() == f.read_bytes()), None)
+    if not src:
+        raise Fail('save_stale_item', "the friend's save did not reach the Save Swap list")
+    job_swap(src['id'], slot_file)
+    with LOCK:
+        JOB['friend'] = {'from': sender or '', 'slot': slot_file, 'backup': b.name}
 
 
 def _swap_file(sess, owner, slot_file):
@@ -4111,7 +4280,10 @@ def public_state():
         s['version'] = VERSION
         s['host'] = 'astraxo' if AXO_TOKEN else 'standalone'
         s['limits'] = limits_state()
-        s['community'] = community is not None and not FREE_BUILD   # the free edition has no Community saves (Astra XO account)
+        s['community'] = community is not None
+        # 2026-12-06 (owner: "Yes, add it"): the free edition has no Astra XO loader, so Community asks for a sign-in there
+        s['commLogin'] = community is not None and not community.uses_bridge()
+        s['commUser'] = community.signed_in() if s['commLogin'] else None
         s['edition'] = 'free' if FREE_BUILD else 'astraxo'
         return s
 
@@ -4398,6 +4570,10 @@ class H(BaseHTTPRequestHandler):
                                         'labels': swap_labels()})     # 0.5.0: the user's stars, names and deletes
             if path == '/api/swap_label':        # 0.5.0: star, name, delete or restore saves in Save Swap's list (no file deleted)
                 return self._send(200, {'labels': set_swap_label(body)})
+            if path == '/api/comm_signin':       # 2026-12-06: the free edition signs in to Community saves (no Astra XO loader)
+                return self._send(200, comm_signin(body))
+            if path == '/api/comm_signout':
+                return self._send(200, comm_signout())
             if path == '/api/comm_list':         # 2026-12-05 Trial: Community saves, the list from the Astra XO server
                 return self._send(200, comm_list(body))
             if path == '/api/comm_photo':        # Community saves: one photo the page made small (WebP), kept until the share
@@ -4439,6 +4615,15 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/swap_many':         # 2026-12-04: several Save Swaps at once (pick 2 or 3 saves)
                 pairs = body['pairs']
                 return self._send(200, {'job': start_job('patch', lambda: job_swap_many(pairs))})
+            if path == '/api/friend_send':       # 2026-12-06 Share with Friends: send one save privately -> a 24-hour code
+                return self._send(200, friend_send(body))
+            if path == '/api/friend_sent':       # Share with Friends: this PC's codes that still work
+                return self._send(200, friend_sent())
+            if path == '/api/friend_delete':     # Share with Friends: take a code back
+                return self._send(200, friend_take_back(body))
+            if path == '/api/friend_get':        # Share with Friends: a friend's code -> into the slot on the page (then Upload)
+                code, slot = str(body.get('code') or ''), str(body.get('slot') or '')
+                return self._send(200, {'job': start_job('friend', lambda: job_friend_get(code, slot))})
             if path == '/api/comm_get':          # 2026-12-05 Trial: get a community save into the slot on the page, then Upload
                 item, slot = body['item'], str(body['slot'])
                 if not isinstance(item, dict):
@@ -4507,6 +4692,21 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.7.2': [   # 2026-12-06: Share with Friends (Trial): a private 24-hour code to send a save to a friend's PS5
+        ('Fixed', 'General bug fixes.'),
+    ],
+    '0.7.1': [   # 2026-12-06: the owner: "Yes, add it" - Community saves in the free GTA app, with an optional sign-in
+        ('Fixed', 'General bug fixes.'),
+    ],
+    '0.7.0': [   # 2026-12-06: the owner: warn when the picked save is the Autosave, one click to a normal save; normal save picked first
+        ('Fixed', 'General bug fixes.'),
+    ],
+    '0.6.9': [   # 2026-12-06: a Discord user's list: Armory variants now shown in game; criminal profile +4 (PS5-seen Professional), frees Irredeemable
+        ('Fixed', 'General bug fixes.'),   # owner: users' notes just say bug fixes (details: handoff item 89)
+    ],
+    '0.6.8': [   # 2026-12-06: Save Doctor finds bought clothes the wardrobe hides (a user on Discord, after "unlock all clothes")
+        ('Fixed', 'General bug fixes.'),   # owner: users' notes just say bug fixes (details: handoff items 81-82)
+    ],
     '0.6.7': [   # 2026-12-06: the free edition (GitHub, the GTA app): no Astra XO account; the users' copy is unchanged
         ('New', 'Free edition: the GTA app on GitHub opens the editor with no Astra XO account and no save limits.'),
         ('Fixed', 'General bug fixes.'),

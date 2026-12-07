@@ -7,13 +7,15 @@
 
 也可以在浏览器打开本目录的 `index.html`，在文件地址末尾加上 `?mock=1`，离线预览。
 
-演示默认显示修改存档页。页面顶部有场景下拉框和前后切换按钮，涵盖 136 个场景，包括所有文档中的 stage、hint、任务错误和 HTTP 409 错误，以及网段不一致、网段未知、程序未运行、退出完成和退出受阻，还有 GarlicSaves 密钥卡片的各个状态（没有密钥、等待确认代码、登录未完成、密钥就绪、no_key 错误），以及 0.3.2 引擎的新状态：传回时的 no_ipv6 提示、Save Swap 的 save_unreadable 错误、upload_changed 错误（“恢复原档”和“重新传回”两个按钮）、未开通账号在恢复原档之后的传回页（只能传回 PS5 自己的存档，免费），和打开 History 页的场景（用户版记录的“用掉 1 次”和“在编辑器外被改动”两种记录），以及 0.3.2 复查加的两个场景：账号没有可用次数时的 upload_changed（“恢复原档”是唯一的按钮，文案不提“重新传回”），和切换账号的任务在重启后没完成（恢复按钮“选择主机用户”（英文 Choose account）打开 Switch account，不再发一个不带账号的 /api/account），以及 0.3.3 GarlicSaves 等待的两个场景：GarlicSaves 的主机卡在取文件（GarlicSaves 很慢）和已另发一个备用任务。传回页的次数说明按引擎的规则写：传回的存档和这次下载时 PS5 发来的原文件完全相同才免费，其余一律用掉 1 次；可能用掉次数时，次数说明下方给一个“恢复原档”的次要按钮。电源提示出现时，面板固定在底部，仍可切换。按钮仅改变假数据；演示不会调用 fetch、轮询后端或发送 API 请求。阶段由场景面板手动推进，便于逐个验收。
+演示默认显示修改存档页。页面顶部有场景下拉框和前后切换按钮，涵盖 142 个场景，包括所有文档中的 stage、hint、任务错误和 HTTP 409 错误，以及网段不一致、网段未知、程序未运行、退出完成和退出受阻，还有 GarlicSaves 密钥卡片的各个状态（没有密钥、等待确认代码、登录未完成、密钥就绪、no_key 错误），以及 0.3.2 引擎的新状态：传回时的 no_ipv6 提示、Save Swap 的 save_unreadable 错误、upload_changed 错误（“恢复原档”和“重新传回”两个按钮）、未开通账号在恢复原档之后的传回页（只能传回 PS5 自己的存档，免费），和打开 History 页的场景（用户版记录的“用掉 1 次”和“在编辑器外被改动”两种记录），以及 0.3.2 复查加的两个场景：账号没有可用次数时的 upload_changed（“恢复原档”是唯一的按钮，文案不提“重新传回”），和切换账号的任务在重启后没完成（恢复按钮“选择主机用户”（英文 Choose account）打开 Switch account，不再发一个不带账号的 /api/account），以及 0.3.3 GarlicSaves 等待的两个场景：GarlicSaves 的主机卡在取文件（GarlicSaves 很慢）和已另发一个备用任务。传回页的次数说明按引擎的规则写：传回的存档和这次下载时 PS5 发来的原文件完全相同才免费，其余一律用掉 1 次；可能用掉次数时，次数说明下方给一个“恢复原档”的次要按钮。电源提示出现时，面板固定在底部，仍可切换。按钮仅改变假数据；演示不会调用 fetch、轮询后端或发送 API 请求。阶段由场景面板手动推进，便于逐个验收。
 
 0.4.0 目录页（见 notes\contract-0.4.0.md）：解锁面板的分页改为 载具（手机列表 + 车库副本）、武器（配件与涂装）、服装（按名称）、套装（游戏保存过的整套造型）、纹身（原来的“套装”分页，加的是 slotid_tattoo 纹身）和奖杯与挑战。列表在点分页、滚动到“解锁内容”或按“显示载具”“重试”时才读取（POST /api/catalog、/api/wardrobe_list），render() 从不读取。每张图片只由 picBox 画出，并且总带着它的来源标签（via GTA Wiki、via XenoKing、(c) GTABase.com）；点标签只发 POST /api/open_credit {kind, id}，由引擎打开来源页，页面里没有任何网址。试用项显示徽章，政策不允许时锁定（没有复选框）；工具里新增“关于与鸣谢”和店主版的“测试模式”（按 PS5 账号开启，aria-pressed 按钮）。新样式在 catalog.css（styles.css 不变）。演示新增 11 个场景：手机列表载具、手机列表已满、武器配件与涂装、保存的套装、按名称列出服装、列表读取失败、新内容尚未开放、测试模式已开启、工具 · 测试模式、工具 · 关于与鸣谢、传回成功后在 Scooter Bros 订车，以及 22 个新错误码各一个错误场景（save_phone_full、not_released、trial_not_allowed、no_credit_page、no_test_account 等）。
 
 2026-12-05 存档医生（Save Doctor，试用）：菜单顶部自己的发光卡片“Save Doctor / Fix your save”和自己的页面（不和编辑页混在一起）。它读一个存档（POST /api/doctor），用一句话说出会卡住游戏的问题（太早拿到的剧情服装、带追踪器的车、工具加的奢华手表、存档太大），可以一个一个修或“全部修复”（POST /api/doctor_fix，和普通修改一样是 patch 任务，然后传回），修好后显示前后对比；“卡在某个任务？”按任务列出相关问题。演示场景：doctor、doctor_scan、doctor_healthy、doctor_fixed；错误 doctor_stale。
 
 2026-12-05 社区存档（Community saves，试用）：Save Doctor 下面自己的发光卡片“Community saves / Share and get saves”和自己的页面。“获取”页：玩家分享的存档（POST /api/comm_list），卡片上有完成度圆环和 Save Doctor 检查标记，可搜索、按最新/最多获取/最多喜欢/我的排序；打开一个存档看照片和里面有什么，选一个槽位“Get this save”（POST /api/comm_get，patch 任务，然后照常上传）。“分享”页：从 Save Swap 列表选存档（POST /api/comm_card 给出卡片和 Save Doctor 检查，修复可选），标题、文字、标签、最多 4 张照片（页面缩小成 WebP，POST /api/comm_photo），POST /api/comm_share。打开一个存档是 Discord 式的帖子（thread）：大图、说明、拇指上/下（POST /api/comm_vote，再点一次取消），帖子里的评论（POST /api/comm_comments 读取，POST /api/comm_comment 发送，POST /api/comm_comment_del 删除自己的），分享者名字旁边有星形 OP 标记。管理员在帖子里有 Admin tools：设定拇指数（POST /api/comm_votes）、隐藏/重新放上、删除存档、删除任何评论。演示场景：community、community_item、community_share、community_admin。
+
+2026-12-06 与好友分享（Share with Friends，试用）：社区存档卡片下面自己的极光渐变卡片和页面，三个大选项。“从我的 PS5 分享”：选这次 PS5 下载里的一个存档（POST /api/friend_send {slot}）；“上传 PS5 存档”：浏览这台电脑上的 PS5 存档文件夹、ZIP 或文件（Save Swap 的文件夹任务先取出并检查），再选一个（POST /api/friend_send {source}）；得到 XXXX-XXXX 私密代码（字母方块动画、复制、24 小时有效、可收回，POST /api/friend_delete）。“接收好友存档”：输入代码、选要替换的存档、按“Import to PS5”（POST /api/friend_get {code, slot}，任务：获取、检查、先备份自己的存档、用自己的账号换入），两个人之间有存档飞过的动画和步骤；完成后进入通常的上传页，顶部写明是谁的存档。使用社区存档的登录。演示场景：friends、friends_ps5、friends_code、friends_get、friends_receive。
 
 第三轮调整：
 
@@ -54,7 +56,7 @@ node --check ui/locales.js
 node --check ui/ps5-paths.js
 ```
 
-自检使用内存中的 DOM 测试替身及拦截后的 fetch，不连接任何服务。检查 136 个场景 × 10 种语言的 HTML 标签结构、JS 解析、完整 key 集合、非空翻译、渲染文本、版本号、表单、场景切换、金额校验、传输保护、倒计时和正常模式加载时只发 GET。还检查网段保护、焦点循环、语言持久化、存储不可用、默认英文、退出取消/成功/busy/失败/重复点击，以及首次与运行中断线、恢复和退出后停止轮询。
+自检使用内存中的 DOM 测试替身及拦截后的 fetch，不连接任何服务。检查 142 个场景 × 10 种语言的 HTML 标签结构、JS 解析、完整 key 集合、非空翻译、渲染文本、版本号、表单、场景切换、金额校验、传输保护、倒计时和正常模式加载时只发 GET。还检查网段保护、焦点循环、语言持久化、存储不可用、默认英文、退出取消/成功/busy/失败/重复点击，以及首次与运行中断线、恢复和退出后停止轮询。
 
 中文残留检查排除原样保留的游戏标题和语言选项自称。非中日语言禁止界面文字中出现汉字；日语允许正常日文汉字，并检查是否误用了中文句子。此检查不替代母语审校。测试中的 POST 只进入内存函数，没有网络连接能力。
 

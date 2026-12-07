@@ -1,8 +1,6 @@
 # NOTICE
 
-**The editor's full source code (0.6.6) is in this repository, under the GPL-3.0 (see `LICENSE`).** GarlicTransfer, which the editor uses, is GPL-3.0 too; its source is in `vendor/`.
-
-GTA VI Save Editor 0.6.6. This file names the work of others that the editor uses, the terms of each, and where the
+GTA VI Save Editor 0.4.6. This file names the work of others that the editor uses, the terms of each, and where the
 credits show. It ships with every build, next to `LICENSE` and `README.md`.
 
 Grand Theft Auto, its names and pictures belong to Rockstar Games and Take-Two Interactive. This editor is not made or
@@ -12,11 +10,9 @@ endorsed by them, nor by Sony.
 
 - Free software under the GNU General Public License, version 3 (GPL-3.0). The licence text is in `LICENSE`.
 - Source code: https://github.com/jazzbuzz/astraxo-gta6-save-editor
-- The pictures in `engine/neon/pictures/` and `engine/rims/`, the paintings `ui/dyln-lucia.webp` and
-  `ui/dyln-jason.webp`, and the Astra XO logo and icon (`ui/astraxo-mark.png`, `assets/astraxo.ico`) are not under the
-  GPL and are not part of that source code. They are in the repository so the editor looks like the app, and are
-  used with permission, in this editor only (see "Pictures" below). Nobody may reuse them elsewhere without asking
-  their owners.
+- The pictures in `engine/neon/pictures/` are not under the GPL and are not part of that source code. They are used
+  with permission, in this editor only (see "Pictures" below). Nobody may reuse them elsewhere without asking their
+  owners.
 
 ## Additional terms (GPL-3.0 section 7)
 
@@ -37,10 +33,10 @@ For the parts of this editor written by Astra XO (JazzBuzz):
 | DurtyFree (gta-vi-data-dumps) | vehicle classes and clothing cuts | no licence stated; the repository invites use for mods; used with credit | `engine/neon/NOTICE.md`, README, About |
 | Malygos and the SaveRift contributors | vehicle builds (the vehicle generator and native vehicle catalog) | no terms stated; credited | `engine/neon/NOTICE.md`, README, About |
 | HTOS-web (Joshhooger/HTOS-web) | shared-car builds from its community car library | no terms stated; credited | `engine/neon/NOTICE.md`, README, About |
-| Save Garage by NotHGM (https://github.com/NotHGM/save-garage) | the list of 184 story clothes that "All clothing" leaves out (`STORY_GARMENTS` in `engine/money.py`, from its `engine/itemcatalog.py`), and the weapon-variant unlock state (`engine/neon_variants.py`) | GPL-3.0; credited | NOTICE.md |
+| Save Garage by NotHGM (https://github.com/NotHGM/save-garage) | the list of 193 story clothes and the 26 luxury watches that "All clothing" leaves out (`STORY_GARMENTS` and `LUXURY_WATCHES` in `engine/money.py`, from its `engine/itemcatalog.py`), the game's own clothing names shown in the Clothing list (`engine/garment_names.json`, from its `engine/garmentnames.py`, display only), the rule that added cars carry no tracker (`TRACKER_PARTS` / `TRACKER_ROWS` in `engine/neon_vehicles.py`, from its `engine/garage.py`), the weapon-variant unlock state (`engine/neon_variants.py`), and the story clothing sets with the mission that gives each one, used by Save Doctor (`STORY_SETS` in `engine/save_doctor.py`, from its `tools/gen_storyitems.py`); in 0.6.5 (its 1.51.0, commit 040960b2): the clothes a PS5 keeps and the ones it drops (`engine/neon/wardrobe_ps5.json`, from its `engine/itemcatalog.py` and `engine/garmentdrops.py`), the police and emergency configurations (`engine/neon/police_variants.json`, from its `engine/garagepolicevariants.py` and `engine/garagedata.py`), the named saved outfits and the rules of the game's Saved Outfits list (`engine/neon/named_outfits.json`, from its `engine/outfitdata.py`; the 10 limit, the hidden 6th slot and leftovers from its `engine/outfits.py` notes) and the license plate layout (from its `engine/garage.py`). Facts only, read by our own tools (`tools/sg_*_extract.py`, its files never run); our code is our own | GPL-3.0; credited | NOTICE.md |
 | GTA Wiki | 219 vehicle pictures | permission given 2026-12-01; label "via GTA Wiki" | on every picture, `engine/neon/pictures/CREDITS.txt`, README, About |
 | XenoKing | 69 vehicle pictures | permission given 2026-12-01, this editor only; label "via XenoKing" | on every picture, `engine/neon/pictures/CREDITS.txt`, README, About |
-| GTABase.com | 34 weapon pictures | permission given 2026-12-01; label "(c) GTABase.com" | on every picture, `engine/neon/pictures/weapons/CREDITS.txt`, README, About |
+| GTABase.com | 73 weapon pictures (33 via Neon Tide, 37 from GTABase.com's own pages, 2026-12-05; the 3 arcade guns reuse their normal gun's); GTA Wiki: 3 more (flare gun, metal detector, Coil Shocker), label "via GTA Wiki"; six.mics.dev (Mic Scripts): 33 more (tools, knives, sports items, Homing Launcher...), label "via six.mics.dev" | permission given 2026-12-01; label "(c) GTABase.com" | on every picture, `engine/neon/pictures/weapons/CREDITS.txt`, README, About |
 
 ## GarlicTransfer
 
@@ -88,6 +84,8 @@ Vehicles for the phone list (`engine/neon_vehicles.py`):
 | `save.rs` | `phone_names` | the "Flying" words (our counting rule: the first word not in use) |
 | `builds.rs` | `NICK_FLYING`, `NICK_WORDS`, `BUILDS`, `MOD_ROWS`, `Build.sure/air/donor` | aircraft names and spares; the trial data; the Tempesta's 27 tuning rows |
 | `ui.rs` | `catalog` | the trial badges (aircraft, shared, not tried; the police versions and the Tempesta are trials too) |
+
+Shooting-range gold medals (`engine/neon_medals.py`, `engine/range_medals.json`, Trial, 2026-12-05): the idea comes from Neon Tide 0.6.25's "Set all medals" (released as a program only). No Neon Tide code or data is used: the list of stats is what that feature changed in the owner's own save, and the values come from a game-written 100% save (`tools/build_range_medals.py`).
 
 Weapons, parts and finishes (`engine/neon_weapons.py`):
 
@@ -160,18 +158,21 @@ editor only, and every one of them is shown with its label: thumbnails, large vi
 - **XenoKing** (https://www.xenoverse2saveeditor.fun): 69 vehicle pictures from the vehicle list of the XenoKing save
   editor site, label "via XenoKing". Permission given to the owner of this editor on 2026-12-01, for this editor only, on
   the condition that XenoKing is credited. A click on the label opens the site's front page.
-- **GTABase.com** (https://www.gtabase.com/gta-6/weapons/): 34 weapon pictures, label "(c) GTABase.com", All Rights
+- **GTABase.com** (https://www.gtabase.com/gta-6/weapons/): 73 weapon pictures, label "(c) GTABase.com", All Rights
   Reserved. Permission given to the owner of this editor on 2026-12-01, on the condition that the pictures are
   credited. A click on the label opens the weapon's page on GTABase.com; `engine/neon/pictures/weapons/CREDITS.txt`
-  lists every page.
-- **six.mics.dev** (GTA VI Explorer by Mic Scripts, https://six.mics.dev): the Car Studio pictures in `engine/rims/`
-  (cars, rims, and each car with a tuning part), label "via six.mics.dev (Mic Scripts)". Used with their permission.
-- **six.mics.dev** also: the clothes pictures in `engine/rims/clothes/` and the clothing codes in
-  `engine/neon/clothes_ids.json`. Used with their permission.
-- **dyln** (@houseofdyln, houseofdyln.com): the Lucia and Jason paintings in the Character bar (`ui/dyln-lucia.webp`,
-  `ui/dyln-jason.webp`), used and animated with the artist's permission. Credit in About & credits.
-- The GTA Wiki, XenoKing and GTABase.com pictures show Grand Theft Auto VI, (c) Rockstar Games. They were resized to
-  at most 360 pixels wide and stored as WebP; nothing else was changed.
+  lists every page. 33 came with Neon Tide; 37 (2026-12-05) this editor took itself from GTABase.com's weapon pages
+  (`tools/neon_extra/weapons/_credits.txt`, `tools/neon_weapon_pictures.py`), under the same permission. The 3 arcade
+  guns (Pistol, Shotgun, Assault Rifle) show their normal gun's picture, page and credit. Every weapon
+  picture is given one look (cut out and centred on a dark backdrop, or cropped around the item). 3 more weapon pictures
+  (Arras Flasher, Metal Detector, Coil Shocker) come from the GTA Wiki, label "via GTA Wiki": the owner says the GTA Wiki
+  allowed its GTA VI weapon pictures too (2026-12-05); each row gives the wiki's File: page. 33 more weapon pictures
+  (2026-12-05: tools, knives, bats, sports items, Flashlight, Gas Can, high-tech Binoculars, Homing Launcher) are renders
+  of the game's own 3D models from GTA VI Explorer by Mic Scripts (https://six.mics.dev), label "via six.mics.dev",
+  under the permission Mic Scripts gave the owner on 2026-12-02; each row gives the model's page there. They also
+  replace GTABase's one shared hammer picture for the 3 Claw Hammers and its pipe-wrench picture for the Wrench.
+- The pictures show Grand Theft Auto VI, (c) Rockstar Games. They were resized to at most 360 pixels wide and stored as
+  WebP; nothing else was changed, but for the one look every weapon picture gets (above).
 - Not shipped: the SixStarMods thumbnails of bison4 and bombora (no permission), and XenoKing's picture of polmav (it
   mostly shows a boat; polmav shows a GTA Wiki picture instead). pulsebike has no picture.
 - How the credit is kept: the engine serves no picture without its credit entry; the page has one function that draws a
@@ -192,3 +193,5 @@ Nothing is fetched at run time: the data and pictures ship inside the editor. A 
 clicks a label, in the user's own browser.
 
 Unique cars (the game's one-off preset versions: names, preset ids, paint jobs): via six.mics.dev (GTA VI Explorer by Mic Scripts, https://six.mics.dev/vehicle-mods), used with their permission (2026-12-02). Their data is read from the GTA VI files; GTA VI and its names belong to Rockstar Games.
+
+Clothes pictures and clothing codes (`engine/rims/clothes/`, `engine/neon/clothes_ids.json`): via six.mics.dev (GTA VI Explorer by Mic Scripts, https://six.mics.dev), used with their permission. Pictures resized to small webp; GTA VI and its clothes belong to Rockstar Games.

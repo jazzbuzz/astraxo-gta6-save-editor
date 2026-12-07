@@ -1,0 +1,156 @@
+{
+ "source": {
+  "what": "the owner's own outfits: kits copied from his game-written saves, pictures his own screenshots",
+  "given": "2026-12-05, the owner: \"This have the jason police outfit\" (his save SARC0002, PPSA38500; Jason's label slot 9dc7a0b3)",
+  "photos": "2026-12-06, the owner: \"this have all outfits, we can do them with photos and put the on Jason\" (his PS5 screenshots of Jason's Saved Outfits and wardrobe, 14:57-14:58; each photo tied to the kits his save held: session 20261206-114153 SARC0004, the same list as in the screenshots)"
+ },
+ "presets": [
+  {
+   "id": "jason_police",
+   "character_index": 1,
+   "name": "Jason Police",
+   "pic": "jason_police",
+   "pic_sha256": "dc4f2340bb56aec7b1ca7b39e26802cac1b78e5aad7aac344d4360df6aac28f9",
+   "kits": [
+    {
+     "item": 32969975,
+     "state": 506398772
+    },
+    {
+     "item": 2067644477,
+     "state": 1155669136
+    },
+    {
+     "item": 1793502355,
+     "state": 1155669136
+    },
+    {
+     "item": 2892696475,
+     "state": 342204571
+    },
+    {
+     "item": 612650668,
+     "state": 129164907
+    },
+    {
+     "item": 3709724177,
+     "state": 3473879343
+    },
+    {
+     "item": 3296411556,
+     "state": 1155669136
+    },
+    {
+     "item": 2511059486,
+     "state": 1155669136
+    }
+   ]
+  }
+ ],
+ "photos": [
+  {
+   "id": "jason_list_nudist",
+   "character_index": 1,
+   "name": "Nudist",
+   "fp": "c7a712075c7fe3b0",
+   "pic": "jason_list_nudist",
+   "pic_sha256": "5db5817ec50692c771b06d4f3ef04e5659266b81c7786776e6ed30a238354518",
+   "adult": false,
+   "heart": [
+    145,
+    375,
+    56
+   ],
+   "slot": "e251a9c6",
+   "shot": "Grand Theft Auto VI_20261206145713.jpg"
+  },
+  {
+   "id": "jason_list_police",
+   "character_index": 1,
+   "name": "Police",
+   "fp": "c58d97ffb05732e6",
+   "pic": "jason_list_police",
+   "pic_sha256": "008ef95400f379624ffa4a4b4385b3e2b2fb71b954c17571eb97b5d883924ccd",
+   "adult": false,
+   "slot": "fd375f91",
+   "shot": "Grand Theft Auto VI_20261206145718.jpg"
+  },
+  {
+   "id": "jason_list_costume_party",
+   "character_index": 1,
+   "name": "Costume Party",
+   "fp": "7f1488070b211aae",
+   "pic": "jason_list_costume_party",
+   "pic_sha256": "4b0120de38f15d7e6aa9dced6a69bac1b2ce365f68f0a25c20d533f233cb8a89",
+   "adult": false,
+   "slot": "fefd631d",
+   "shot": "Grand Theft Auto VI_20261206145721.jpg"
+  },
+  {
+   "id": "jason_list_officer_xxx",
+   "character_index": 1,
+   "name": "Officer XXX",
+   "fp": "d13a3f93a330b9ee",
+   "pic": "jason_list_officer_xxx",
+   "pic_sha256": "1372abac99348af67b1c69128d1ffcdf64c5ac115cb974fba3a9bd50cef771bc",
+   "adult": false,
+   "slot": "9c0b9d3b",
+   "shot": "Grand Theft Auto VI_20261206145725.jpg"
+  },
+  {
+   "id": "jason_list_mascot",
+   "character_index": 1,
+   "name": "Mascot",
+   "fp": "a3a5cad44cd3fac2",
+   "pic": "jason_list_mascot",
+   "pic_sha256": "3e18f133d4165f150513713546e6ef6a96e4682818fc6b1e12d95aa62402592c",
+   "adult": false,
+   "slot": "9dc7a0b3",
+   "shot": "Grand Theft Auto VI_20261206145729.jpg"
+  },
+  {
+   "id": "jason_list_swat",
+   "character_index": 1,
+   "name": "SWAT",
+   "fp": "2d8339bc54e031af",
+   "pic": "jason_list_swat",
+   "pic_sha256": "b2b4310d54bd757eaf19744c6430b620db788bdfbb723094a8486790a27539ab",
+   "adult": false,
+   "slot": "b8a05664",
+   "shot": "Grand Theft Auto VI_20261206145732.jpg"
+  },
+  {
+   "id": "jason_list_dirt_bike",
+   "character_index": 1,
+   "name": "Dirt Bike",
+   "fp": "8298a0c9fbd63a98",
+   "pic": "jason_list_dirt_bike",
+   "pic_sha256": "137d727af6e9d922e95da827f551b186ee2ab1bfa98b6bc804e44dfec42ea019",
+   "adult": false,
+   "slot": "563e915a",
+   "shot": "Grand Theft Auto VI_20261206145736.jpg"
+  },
+  {
+   "id": "jason_list_football",
+   "character_index": 1,
+   "name": "Football",
+   "fp": "0f4ef3909eeca19c",
+   "pic": "jason_list_football",
+   "pic_sha256": "2fcf546d200087e3b8bb98e8f222f1d13c43874eb9a986d144524073ac64aaef",
+   "adult": false,
+   "slot": "6d89bedc",
+   "shot": "Grand Theft Auto VI_20261206145740.jpg"
+  },
+  {
+   "id": "jason_base",
+   "character_index": 1,
+   "name": "Hawaiian Shirt, Tank & Pants",
+   "fp": null,
+   "pic": "jason_base",
+   "pic_sha256": "5d1411044aba89d11c01b77c373828727fe2a0e6a2e0372165623dc17e87035a",
+   "adult": false,
+   "base": true,
+   "shot": "Grand Theft Auto VI_20261206145751.jpg"
+  }
+ ]
+}

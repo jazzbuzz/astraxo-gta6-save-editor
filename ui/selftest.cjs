@@ -413,6 +413,16 @@ async function main() {
     h.click('[data-dd="save"]'); check(/Prepared/.test(dp(h.root.querySelector('.dd-menu'))),'The save list marks a prepared save'); h.click('[data-dd="save"]');
     h.click('[data-action="toUpload"]'); check(h.root.querySelector('.prepared-saves'),'Go to upload shows the prepared saves again');
   }
+  { // 0.7.0 (the owner: "just hide the autosave ... so people don't get confused"; before: "always warn them about the autosave")
+    const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : '';
+    h.language('en'); h.scenario('edit');
+    check(!h.root.querySelector('.autosave-warn'),'Autosave: a normal save is picked first, no warning');
+    h.click('[data-dd="save"]');
+    const opts = h.root.querySelectorAll('.dd-option');
+    check(opts.length >= 2 && !opts.some(x=>x.dataset.value === 'sdimg_sce_sdmemory') && opts.every(x=>!/Autosave/.test(dp(x))),'Autosave: hidden from the save list while the account has a normal save', opts.map(x=>x.dataset.value).join());
+    h.click('[data-dd="save"]');
+    h.language('zh');
+  }
   { // 2026-12-04 (owner): Save Swap "Pick several": tick up to 3 saves, choose where each goes, one button swaps them all
     h.scenario('edit'); h.click('[data-action="swapLoad"]');
     check(h.root.querySelector('[data-action="swapMulti"]'),'Save Swap offers Pick several saves');
@@ -570,6 +580,8 @@ async function main() {
   await catalogChecks();
   await doctorChecks();
   await communityChecks();
+  await friendsChecks();
+  console.log('PASS: Share with Friends (own card under Community saves in 10 languages, three options, Your codes and Take back, a send with the two people and the flying save, the code as tiles, Receive: XXXX-XXXX, the save it replaces, Import to PS5 and its steps; no request in the demo; real transport and the job: steps, a wrong code on this page, then the Upload screen with whose save it is).');
   await memberChecks();
   await twinChecks();
   console.log('PASS: 0.6.4 one PSN account with saves of both GTA VI versions: Choose a console user lists it once (with its 2 versions); the account list, the account menu and the bar name each version; the other version can be opened.');
@@ -814,6 +826,7 @@ async function doctorChecks() {
         `${lang}/${sc}: the Save Doctor card (Fix your save, Trial) sits on its own under Join the Discord`);
     }
     check(lang === 'en' || ['docName','docTag','docIntro','docHealthy','docStuck','docFixAll','docTrialNote'].every(k=>T[k] && T[k] !== EN[k]), `${lang}: Save Doctor copy translated`);
+    check(lang === 'en' || ['docChkWardrobe','docHideT','docHideD','docDo_hidden','docSitWardrobe'].every(k=>T[k] && T[k] !== EN[k]), `${lang}: Save Doctor hidden clothes copy translated`);
     for (const sc of ['doctor','doctor_scan','doctor_healthy','doctor_fixed']) {
       h.scenario(sc);
       check(h.root.querySelector('#screen-title').textContent === T.docTag && h.root.querySelector('.doc-page') && !h.root.innerHTML.includes('undefined')
@@ -824,48 +837,57 @@ async function doctorChecks() {
   // 2. the demo: open it from the edit page; the scan shows, then the result
   h.scenario('edit'); h.click('#nav-doctor');
   check(h.root.querySelector('#screen-title').textContent === EN.docTag && h.root.querySelector('.doc-monitor') && cls(h.root.querySelector('.doc-monitor')).includes('scan')
-    && deep(h.root.querySelector('.doc-monitor')).includes(EN.docScanning) && h.root.querySelectorAll('.doc-checks li').length === 6, 'Demo: opening Save Doctor scans (Checking your save…, 6 checks)');
+    && deep(h.root.querySelector('.doc-monitor')).includes(EN.docScanning) && h.root.querySelectorAll('.doc-checks li').length === 7
+    && deep(h.root.querySelectorAll('.doc-checks li')[2]).includes(EN.docChkWardrobe), 'Demo: opening Save Doctor scans (Checking your save…, 7 checks, the wardrobe third)');
   h.advance(2000); await flush();
   const mon = h.root.querySelector('.doc-monitor');
-  check(mon && cls(mon).includes('bad') && deep(mon).includes(tv(EN.docMany,{n:4})) && deep(mon).includes(tv(EN.docCanFix,{n:3})), 'Demo: 4 problems found, 3 can be fixed now');
-  // 0.6.0: the save health score (as engine _score: structure 20, story 20, trackers 22, watch tip 5), what was checked
+  check(mon && cls(mon).includes('bad') && deep(mon).includes(tv(EN.docMany,{n:5})) && deep(mon).includes(tv(EN.docCanFix,{n:4})), 'Demo: 5 problems found, 4 can be fixed now');
+  // 0.6.0: the save health score (as engine _score: structure 20, story 20, hidden clothes 20, trackers 22, watch tip 5), what was checked
   const scoreEl = mon.querySelector('.doc-score');
-  check(scoreEl && deep(scoreEl).includes(EN.docScoreLbl) && deep(scoreEl).includes('33') && cls(scoreEl).includes('bad'), 'Demo: Save health 33/100, red');
+  check(scoreEl && deep(scoreEl).includes(EN.docScoreLbl) && deep(scoreEl).includes('13') && cls(scoreEl).includes('bad'), 'Demo: Save health 13/100, red');
   const chk = h.root.querySelectorAll('.doc-checked li');
-  check(chk.length === 6 && deep(chk[0]).includes(EN.docChkStructure) && cls(chk[0]).includes('bad') && deep(chk[2]).includes('2')
-    && cls(chk[3]).includes('ok') && cls(chk[4]).includes('tip') && cls(chk[5]).includes('ok'), 'Demo: 6 checks listed: problems red, the watch tip yellow, clean ones green');
+  check(chk.length === 7 && deep(chk[0]).includes(EN.docChkStructure) && cls(chk[0]).includes('bad') && deep(chk[2]).includes(EN.docChkWardrobe) && cls(chk[2]).includes('bad')
+    && deep(chk[3]).includes('2') && cls(chk[4]).includes('ok') && cls(chk[5]).includes('tip') && cls(chk[6]).includes('ok'), 'Demo: 7 checks listed: problems red, the watch tip yellow, clean ones green');
   const fixAll = h.root.querySelector('[data-action="docFixAll"]');
-  check(fixAll && fixAll.textContent === tv(EN.docFixAll,{n:3}) && !fixAll.disabled, 'Demo: Fix all (3)');
+  check(fixAll && fixAll.textContent === tv(EN.docFixAll,{n:4}) && !fixAll.disabled, 'Demo: Fix all (4)');
   const all5 = h.root.querySelectorAll('.doc-card');
-  check(all5.length === 5 && cls(all5[4]).includes('tip') && all5.slice(0,4).every(c=>cls(c).includes('bad')), 'Demo: 5 cards, problems first, the tip last');
+  check(all5.length === 6 && cls(all5[5]).includes('tip') && all5.slice(0,5).every(c=>cls(c).includes('bad')), 'Demo: 6 cards, problems first, the tip last');
   // 0.6.0: a broken save structure first, with Fix and its Details
   check(deep(all5[0]).includes(EN.docBrk_registry) && deep(all5[0]).includes(EN.docBrkD) && all5[0].querySelector('[data-action="docFix"]'), 'Demo: the broken structure card is first, says what broke, with Fix');
   const more = all5[0].querySelector('.doc-more');
   check(more && deep(more).includes(EN.docDetails) && deep(more).includes('Lucia') && deep(more).includes(tv(EN.docItems,{n:2})) && deep(more).includes(tv(EN.docDo_registry,{n:2}))
     && deep(more).includes('broken:registry:0'), 'Demo: Details: where, how many, what Fix does, the code');
-  check(all5.every(c=>c.querySelector('.doc-more')) && deep(all5[3].querySelector('.doc-more')).includes(EN.docNoFixHere), 'Demo: every card has Details; a card without Fix says so');
+  check(all5.every(c=>c.querySelector('.doc-more')) && deep(all5[4].querySelector('.doc-more')).includes(EN.docNoFixHere), 'Demo: every card has Details; a card without Fix says so');
   const copyBtn = h.root.querySelector('[data-action="docCopy"]');
   check(copyBtn && copyBtn.textContent === EN.docCopy, 'Demo: Copy report is offered with the result');
   const cards = all5.slice(1);
   check(deep(cards[0]).includes(tv(EN.docStoryT,{who:'Lucia'})) && deep(cards[0]).includes(tv(EN.docStoryD,{n:13,of:13,mission:'Bird in the Hand'})) && deep(cards[0]).includes(tv(EN.docKept,{n:1})),
     'Demo: the story card says who, how many, which mission, and that the worn piece stays');
-  check(deep(cards[1]).includes(tv(EN.docTrackT,{car:'Dinka Chavos XS'})) && deep(cards[1]).includes('NE 15th Street Garage') && cards[1].querySelector('[data-action="docFix"]'),
+  // 2026-12-06: bought clothes the wardrobe hides (a user on Discord, after "unlock all clothes")
+  check(deep(cards[1]).includes(tv(EN.docHideT,{who:'Lucia',n:48})) && deep(cards[1]).includes(EN.docHideD) && cards[1].querySelector('[data-action="docFix"]')?.textContent === EN.docFix
+    && deep(cards[1].querySelector('.doc-more')).includes(tv(EN.docDo_hidden,{n:48})) && deep(cards[1].querySelector('.doc-more')).includes('hidden:0'),
+    'Demo: the hidden clothes card says who and how many, with Fix (Shows 48 pieces in the wardrobe)');
+  check(deep(cards[2]).includes(tv(EN.docTrackT,{car:'Dinka Chavos XS'})) && deep(cards[2]).includes('NE 15th Street Garage') && cards[2].querySelector('[data-action="docFix"]'),
     'Demo: the tracker card names the car and its garage, with Fix');
-  check(!cards[2].querySelector('[data-action="docFix"]') && deep(cards[2]).includes(EN.docTrackPark), 'Demo: a car not parked in a garage has no Fix, it says park it first');
-  check(cards[3].querySelector('[data-action="docFix"]')?.textContent === EN.docTakeOut && deep(cards[3]).includes(tv(EN.docWatchT,{who:'Jason',n:3})), 'Demo: the watch tip says Take them out');
+  check(!cards[3].querySelector('[data-action="docFix"]') && deep(cards[3]).includes(EN.docTrackPark), 'Demo: a car not parked in a garage has no Fix, it says park it first');
+  check(cards[4].querySelector('[data-action="docFix"]')?.textContent === EN.docTakeOut && deep(cards[4]).includes(tv(EN.docWatchT,{who:'Jason',n:3})), 'Demo: the watch tip says Take them out');
   // 3. Stuck on a mission?
   const chips = h.root.querySelectorAll('.doc-chip');
-  check(chips.length === 10 && deep(h.root.querySelector('.doc-stuck')).includes(EN.docStuck), 'Demo: Stuck on a mission? with 6 missions, any other mission and 3 situations');
+  check(chips.length === 11 && deep(h.root.querySelector('.doc-stuck')).includes(EN.docStuck) && chips.some(c=>c.attrs['data-k'] === 'wardrobe' && deep(c).includes(EN.docSitWardrobe)),
+    'Demo: Stuck on a mission? with 6 missions, any other mission and 4 situations');
   const stuck = async(k) => { h.dispatch('click', h.root.querySelectorAll('.doc-chip').find(c=>c.attrs['data-k'] === k)); await flush(); return h.root.querySelector('.doc-stuck-res'); };
   let res = await stuck('birdinthehand');
   check(res && deep(res).includes(tv(EN.docStuckFound,{n:1})) && h.root.querySelectorAll('.doc-card').filter(c=>cls(c).includes('hit')).length === 1
-    && h.root.querySelectorAll('.doc-card').filter(c=>cls(c).includes('dim')).length === 4, 'Stuck: Bird in the Hand marks the story card, the others dim');
+    && h.root.querySelectorAll('.doc-card').filter(c=>cls(c).includes('dim')).length === 5, 'Stuck: Bird in the Hand marks the story card, the others dim');
   res = await stuck('modshop');
   check(res && deep(res).includes(tv(EN.docStuckFound,{n:2})), 'Stuck: A mod shop will not take my car marks both tracker cards');
   res = await stuck('thrillbillies');
   check(res && deep(res).includes(EN.docStuckDone) && cls(res).includes('ok'), 'Stuck: a mission already finished says so');
   res = await stuck('hideout');
   check(res && deep(res).includes(tv(EN.docStuckFound,{n:1})), 'Stuck: A hideout watch did not count marks the watch tip');
+  res = await stuck('wardrobe');
+  check(res && deep(res).includes(tv(EN.docStuckFound,{n:1})) && h.root.querySelectorAll('.doc-card').filter(c=>cls(c).includes('hit')).length === 1
+    && cls(h.root.querySelectorAll('.doc-card')[2]).includes('hit'), 'Stuck: Bought clothes are not in the wardrobe marks the hidden clothes card');
   res = await stuck('creditcheck');
   check(res && deep(res).includes(EN.docStuckDone), 'Stuck: Credit Check done');
   res = await stuck('load');
@@ -876,8 +898,8 @@ async function doctorChecks() {
   // 4. Fix all (demo): before / after, then Go to upload
   h.click('[data-action="docFixAll"]'); await flush();
   const after = h.root.querySelector('.doc-after');
-  check(after && deep(after).includes(EN.docFixedT) && after.querySelectorAll('.ba').length === 2 && deep(after.querySelector('.before')).includes('4') && deep(after.querySelector('.after')).includes('1')
-    && after.querySelectorAll('.doc-fixed li').length === 3, 'Demo: Fix all shows Save fixed, before 4 and after 1, the 3 things fixed');
+  check(after && deep(after).includes(EN.docFixedT) && after.querySelectorAll('.ba').length === 2 && deep(after.querySelector('.before')).includes('5') && deep(after.querySelector('.after')).includes('1')
+    && after.querySelectorAll('.doc-fixed li').length === 4 && deep(after).includes(tv(EN.docHideT,{who:'Lucia',n:48})), 'Demo: Fix all shows Save fixed, before 5 and after 1, the 4 things fixed (the hidden clothes too)');
   check(deep(h.root.querySelector('.doc-score')).includes('75'), 'Demo: after the fix the health goes up (75/100: a tracker 20, the watch tip 5)');
   check(h.root.querySelectorAll('.doc-card').length === 2 && !h.root.querySelector('[data-action="docFixAll"]'), 'Demo: after the fix only the car to park and the tip are left');
   check(deep(h.root.querySelector('#nav-doctor')).includes('1'), 'Demo: the menu card shows 1 problem left');
@@ -887,7 +909,7 @@ async function doctorChecks() {
   h.scenario('doctor_healthy');
   check(cls(h.root.querySelector('.doc-monitor')).includes('ok') && deep(h.root.querySelector('.doc-monitor')).includes(EN.docHealthy) && !h.root.querySelector('.doc-card') && !h.root.querySelector('[data-action="docFixAll"]'),
     'Demo: a healthy save says Your save is healthy, no cards, no Fix all');
-  check(h.root.querySelectorAll('.doc-slot').length === 2 && h.root.querySelectorAll('.doc-slot').filter(s=>s.attrs['aria-checked'] === 'true').length === 1, 'Demo: both saves to pick, one picked');
+  check(h.root.querySelectorAll('.doc-slot').length === 2 && !h.root.querySelectorAll('.doc-slot').some(s=>/sce_sdmemory/.test(JSON.stringify(s.attrs))) && h.root.querySelectorAll('.doc-slot').filter(s=>s.attrs['aria-checked'] === 'true').length === 1, 'Demo: the two normal saves to pick (0.7.1: the demo Autosave stays hidden here too), one picked');
   h.dispatch('click', h.root.querySelectorAll('.doc-slot').find(s=>s.attrs['aria-checked'] === 'false')); await flush();
   check(cls(h.root.querySelector('.doc-monitor')).includes('scan'), 'Demo: picking the other save scans it');
   h.scenario('download'); h.click('#nav-doctor');
@@ -897,7 +919,7 @@ async function doctorChecks() {
   // 6. the real transport: POST /api/doctor {slot}, then /api/doctor_fix {slot, ids} and, when the job is done, the scan again
   { const sent = [], r = createHarness(false); await flush();
     let server = r.sandbox.SaveDemo.create('edit').state, scans = 0;
-    const fixed = ['broken:registry:0','story:ch5start:0','tracker:bb543995'];
+    const fixed = ['broken:registry:0','story:ch5start:0','hidden:0','tracker:bb543995'];
     r.sandbox.fetch = async(url, options = {}) => {
       if (options.method === 'POST') {
         const body = JSON.parse(options.body || '{}'); sent.push({url, body});
@@ -913,7 +935,7 @@ async function doctorChecks() {
     check(first.length === 1 && server.slots.some(s=>s.file === first[0].body.slot) && Object.keys(first[0].body).join() === 'slot', 'Save Doctor posts /api/doctor {slot} once');
     check(cls(r.root.querySelector('.doc-monitor')).includes('scan'), 'Real: the scan shows while it is short');
     r.advance(2000); await flush();
-    check(deep(r.root.querySelector('.doc-monitor')).includes(tv(EN.docMany,{n:4})), 'Real: then the result');
+    check(deep(r.root.querySelector('.doc-monitor')).includes(tv(EN.docMany,{n:5})), 'Real: then the result');
     r.click('[data-action="docFixAll"]'); await flush(); await flush();
     const fx = sent.filter(p=>p.url === '/api/doctor_fix');
     check(fx.length === 1 && fx[0].body.slot === first[0].body.slot && JSON.stringify(fx[0].body.ids) === JSON.stringify(fixed), 'Fix all posts /api/doctor_fix {slot, ids} with what Fix all covers');
@@ -923,13 +945,158 @@ async function doctorChecks() {
     check(sent.filter(p=>p.url === '/api/doctor').length === 2, 'Real: when the fix is done Save Doctor scans again');
     r.advance(2000); await flush();
     const a = r.root.querySelector('.doc-after');
-    check(a && deep(a.querySelector('.before')).includes('4') && deep(a.querySelector('.after')).includes('1'), 'Real: before / after from the scan again');
+    check(a && deep(a.querySelector('.before')).includes('5') && deep(a.querySelector('.after')).includes('1'), 'Real: before / after from the scan again');
     check(!sent.some(p=>!['/api/doctor','/api/doctor_fix'].includes(p.url)), 'Real: Save Doctor sends nothing else'); }
   // 7. the change label (History, Review): Save Doctor fix
   const app = fs.readFileSync(path.join(here,'app.js'),'utf8');
   check(app.includes("doctor:'docKind'") && app.includes("doctor:'pulse'"), 'the change kind doctor has its label and icon');
   check((app.match(/\bsetTimeout\s*\(/g) || []).length === 1 && (app.match(/\bsetInterval\s*\(/g) || []).length === 1, 'Save Doctor adds no timer (the page tick ends the scan)');
   console.log('PASS: Save Doctor (own glowing card in 10 languages, scan, cards, Stuck on a mission?, Fix all, before / after, healthy save, no save yet, real transport).');
+}
+// Share with Friends (Trial, 2026-12-06; the owner: "highly visible ... a premium gradient and a friends icon", "three simple
+// options", "Import to PS5", "animated when it's sending between the friends"): its own card under Community saves in every
+// language, the three options, a send (the two people and the flying save, Check -> Send -> Code, the code as tiles, Copy,
+// Your codes, Take back), Receive (the code typed as XXXX-XXXX, the save it replaces, Import to PS5, the steps), the demo
+// with no request, and the real transport (POST /api/friend_sent, friend_send {slot} / {source}, friend_get {code, slot},
+// friend_delete {code}); a friend job's error stays on this page; when it is done the Upload screen says whose save it is.
+async function friendsChecks() {
+  const flush = () => new Promise(resolve=>setImmediate(resolve));
+  const deep = el => el ? el.textContent + ' ' + el.children.map(deep).join(' ') : '';
+  const cls = el => (el?.attrs.class || '').split(/\s+/);
+  const nowStep = x => x.root.querySelectorAll('.fr-steps li').find(li=>cls(li).includes('now')) || null;
+  const h = createHarness(), D = h.sandbox.SaveDemo, EN = h.sandbox.UI_COPY.en;
+  const KEYS = ['frName','frTag','frTitle','frIntro','frOptPs5','frOptPs5D','frOptFile','frOptFileD','frOptGet','frOptGetD','frHow1','frHow2','frHow3','frPrivacy','frYourCodes','frCopy','frTakeBack',
+    'frCodeReady','frCodeReadyD','frShareAnother','frUntil','frPickSave','frBrowseT','frBrowseD','frSending','frMakeCode','frStCheck','frStSend','frStGet','frStBackup','frStSwap','frStPs5','frImporting','frSafe',
+    'frCodeLabel','frInto','frImport','frNoPs5','frNoPs5D','frNoPs5Get','frGetSaves','frArrivedT','frArrivedD','frCopied','frTookBack'];
+  // 1. the card: its own, right under Community saves, on every screen, in every language; the page in every scene
+  for (const lang of Object.keys(h.sandbox.UI_LANGUAGES)) {
+    h.language(lang); const T = h.sandbox.UI_COPY[lang];
+    for (const sc of ['edit','connect','download','upload','community']) {
+      h.scenario(sc);
+      const card = h.root.querySelector('#nav-friends'), side = h.root.querySelector('.sidebar');
+      const at = side ? side.children.findIndex(c=>c.id === 'nav-friends') : -1;
+      check(card && card.attrs['data-action'] === 'openView' && card.attrs['data-view'] === 'friends' && cls(card).includes('fr-card') && card.querySelector('.fr-logo svg')
+        && deep(card).includes(T.frName) && deep(card).includes(T.frTag) && deep(card).includes(T.trialTag) && at > 0 && side.children[at - 1].id === 'nav-community',
+        `${lang}/${sc}: the Share with Friends card (friends icon, Trial) sits on its own under Community saves`);
+    }
+    check(lang === 'en' || KEYS.every(k=>typeof T[k] === 'string' && T[k].trim() && T[k] !== EN[k]), `${lang}: Share with Friends is translated`);
+    check(['friend_no_code','friend_too_many_tries','friend_too_many_shares'].every(k=>T.errors[k] && (lang === 'en' || T.errors[k] !== EN.errors[k]))
+      && ['friend_get','friend_check','friend_backup'].every(k=>T.stages[k] && (lang === 'en' || T.stages[k] !== EN.stages[k])), `${lang}: its errors and steps are translated`);
+    for (const sc of ['friends','friends_ps5','friends_code','friends_get','friends_receive']) {
+      h.scenario(sc);
+      check(h.root.querySelector('.fr-page') && h.root.querySelector('#screen-title') && !h.root.innerHTML.includes('undefined') && !h.root.innerHTML.includes('{') && cls(h.root.querySelector('#nav-friends')).includes('active'),
+        `${lang}/${sc}: the Share with Friends page (card lit, no text left out)`);
+    }
+    h.scenario('friends');
+    check(h.root.querySelectorAll('.fr-opt').length === 3 && [T.frOptPs5,T.frOptFile,T.frOptGet].every((x,i)=>deep(h.root.querySelectorAll('.fr-opt')[i]).includes(x)), `${lang}: three options, in order`);
+  }
+  h.language('en');
+  const before = h.fetches.length;
+  // 2. the three options and Your codes
+  h.scenario('friends'); await flush();
+  check(['ps5','file','get'].every(k=>h.root.querySelector(`.fr-opt[data-k="${k}"]`)?.attrs['data-action'] === 'frMode'), 'Home: Share from My PS5, Upload a PS5 Save, Receive from a Friend');
+  check(h.root.querySelectorAll('.fr-row').length === 2 && deep(h.root.querySelector('.fr-row')).includes('P4ZD-8KQM'), 'Home: Your codes lists the codes that still work (XXXX-XXXX)');
+  check(h.root.querySelector('.fr-card .fr-badge') && deep(h.root.querySelector('.fr-card .fr-badge')).includes('2'), 'Card: how many codes still work');
+  h.click('.fr-row [data-action="frDel"]'); await flush();
+  check(h.root.querySelector('[data-action="frDelYes"]') && h.root.querySelector('[data-action="frDelNo"]'), 'Take back asks first');
+  h.click('[data-action="frDelYes"]'); await flush(); await flush();
+  check(h.root.querySelectorAll('.fr-row').length === 1, 'Take back: the code is gone from the list');
+  // 3. Share from My PS5: the PS5 user, the saves (no Autosave), pick, Make my code -> the animation -> the code
+  h.click('.fr-opt[data-k="ps5"]'); await flush();
+  const saves = h.root.querySelectorAll('.fr-save');
+  check(saves.length === 2 && !h.root.innerHTML.includes('(Autosave)') && h.root.querySelector('.fr-saves').attrs.role === 'radiogroup', 'My PS5: the saves of the download (the Autosave stays hidden)');
+  check(h.root.querySelector('[data-action="frHome"]') && !h.root.querySelector('.fr-opts'), 'My PS5: Back goes to the three options');
+  h.click('.fr-save[data-id="sdimg_SAVEDATASARC0001"]'); await flush();
+  check(h.root.querySelector('.fr-save[data-id="sdimg_SAVEDATASARC0001"]').attrs['aria-checked'] === 'true' && !h.root.querySelector('[data-action="frSend"]').disabled, 'My PS5: a save picked, Make my code can');
+  h.click('[data-action="frSend"]'); await flush(); await flush();
+  check(cls(h.root.querySelector('.fr-beam')).includes('live') && h.root.querySelectorAll('.fr-wire i').length === 6 && nowStep(h), 'Sending: two people, a save flying between them, the steps');
+  check(h.root.querySelector('[data-action="frSend"]').disabled && h.root.querySelector('[data-action="frHome"]').disabled, 'Sending: nothing else can be pressed');
+  h.advance(1000); await flush();
+  check(deep(nowStep(h)).includes(EN.frStSend) && cls(h.root.querySelectorAll('.fr-steps li')[0]).includes('done'), 'Sending: Check done, Send now');
+  h.advance(1100); await flush();
+  const tiles = h.root.querySelectorAll('.fr-tile');
+  check(h.root.querySelector('.fr-sent') && tiles.length === 8 && h.root.querySelector('.fr-dash') && cls(h.root.querySelector('.fr-beam')).includes('done') && h.root.querySelector('.fr-sent [data-action="frCopy"]'), 'Code: eight letter tiles, the save landed, Copy');
+  check(deep(h.root.querySelector('.fr-exp')).includes('Works until') && deep(h.root.querySelector('.fr-sent')).includes('24 hours'), 'Code: until when it works, and that it stops after 24 hours');
+  check(tiles.every(t=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'.includes(t.textContent.trim())), 'Code: only letters that cannot be mixed up (no O/0, I/1/L)');
+  h.click('[data-action="frAgain"]'); await flush();
+  check(h.root.querySelector('.fr-saves') && !h.root.querySelector('.fr-sent'), 'Share another: back to the saves');
+  // 4. Upload a PS5 Save: Browse (this PC's folder dialog), then the folder's saves
+  h.click('[data-action="frHome"]'); await flush();
+  h.click('.fr-opt[data-k="file"]'); await flush(); await flush();
+  check(h.root.querySelector('.fr-browse [data-action="frBrowse"]') && deep(h.root.querySelector('.fr-browse')).includes(EN.frBrowseD), 'Upload a PS5 Save: Browse for a folder, ZIP or file on this PC');
+  check(h.root.querySelector('[data-action="frSend"]').disabled, 'Upload a PS5 Save: nothing picked, no code yet');
+  // 5. Receive: the code typed as XXXX-XXXX, the save it replaces, Import to PS5, the steps, then the Upload screen
+  h.scenario('friends_get'); await flush();
+  const box = h.root.querySelector('#fr-code');
+  check(box && box.value === 'H3RT-9WNB' && h.root.querySelectorAll('.fr-into .fr-save').length === 2 && h.root.querySelector('.fr-safe'), 'Receive: the code, the save it replaces (no Autosave), "your own save is backed up first"');
+  box.value = 'ab0cd-2o3l45 i'; h.dispatch('input', box);
+  check(box.value === 'ABCD-2345' && h.root.querySelector('[data-action="frImport"]').disabled === false, 'Receive: typed in small letters with mistakes -> ABCD-2345, Import can');
+  box.value = 'abc'; h.dispatch('input', box);
+  check(box.value === 'ABC' && h.root.querySelector('[data-action="frImport"]').disabled === true, 'Receive: a short code cannot import');
+  box.value = 'h3rt9wnb'; h.dispatch('input', box);
+  h.click('[data-action="frImport"]'); await flush();
+  check(cls(h.root.querySelector('.fr-live .fr-beam')).includes('live') && h.root.querySelectorAll('.fr-live .fr-steps li').length === 5 && h.root.querySelector('.fr-bar[role="progressbar"]'), 'Import: the save flies to you, five steps, a progress bar');
+  for (let i = 0; i < 3; i++) { h.advance(1000); await flush(); }
+  check(cls(h.root.querySelectorAll('.fr-steps li')[3]).includes('now'), 'Import: Get, Check, Back up done; Your account now');
+  h.advance(1000); await flush(); await flush();
+  check(!h.root.querySelector('.fr-page'), 'Import: then the usual screens take over (Upload)');
+  h.scenario('friends_receive'); await flush();
+  check(h.root.querySelector('.fr-live') && cls(h.root.querySelectorAll('.fr-steps li')[1]).includes('now') && cls(h.root.querySelectorAll('.fr-steps li')[0]).includes('done'), 'A running import (job stage friend_check) shows on this page, not the plain task screen');
+  check(h.fetches.length === before, 'Share with Friends demo: no request at all');
+  // 6. the real transport
+  { const sent = [], r = createHarness(false); await flush();
+    const server = r.sandbox.SaveDemo.create('edit').state;
+    let getAnswer = null;
+    r.sandbox.fetch = async(url, options = {}) => {
+      if (options.method === 'POST') {
+        const body = JSON.parse(options.body || '{}'); sent.push({url, body});
+        const a = url.replace('/api/','');
+        if (a === 'friend_sent') return {ok:true,json:async()=>({items:[]})};
+        if (a === 'friend_send') return {ok:true,json:async()=>({code:'K7QM4XPA',exp:1795400000 + 86400,label:'Fresh Start',progress:57.3,made:1795400000})};
+        if (a === 'friend_get') return getAnswer || {ok:true,json:async()=>({job:9})};
+        return {ok:true,json:async()=>({ok:true})};
+      }
+      return {ok:true,json:async()=>JSON.parse(JSON.stringify(server))};
+    };
+    await r.timeouts.pop().fn(); await flush();
+    r.click('#nav-friends'); await flush(); await flush();
+    check(sent.filter(p=>p.url === '/api/friend_sent').length === 1 && r.root.querySelectorAll('.fr-opt').length === 3, 'Real: opening posts /api/friend_sent once and shows the options');
+    r.click('.fr-opt[data-k="ps5"]'); await flush();
+    r.click('.fr-save[data-id="sdimg_SAVEDATASARC0001"]'); await flush();
+    r.click('[data-action="frSend"]'); await flush(); await flush();
+    const fs1 = sent.filter(p=>p.url === '/api/friend_send');
+    check(fs1.length === 1 && JSON.stringify(fs1[0].body) === JSON.stringify({slot:'sdimg_SAVEDATASARC0001'}), 'Real: Make my code posts /api/friend_send {slot} once');
+    r.advance(2100); await flush();
+    check(r.root.querySelectorAll('.fr-tile').length === 8 && deep(r.root.querySelector('.fr-code')).replace(/\s/g,'').startsWith('K7QM'), 'Real: the code shows');
+    r.click('[data-action="frHome"]'); await flush();
+    check(deep(r.root.querySelector('.fr-mine')).includes('K7QM-4XPA'), 'Real: the new code is in Your codes');
+    r.click('.fr-row [data-action="frDel"]'); await flush(); r.click('[data-action="frDelYes"]'); await flush(); await flush();
+    const fd = sent.filter(p=>p.url === '/api/friend_delete');
+    check(fd.length === 1 && JSON.stringify(fd[0].body) === JSON.stringify({code:'K7QM4XPA'}) && !r.root.querySelector('.fr-mine'), 'Real: Take back posts /api/friend_delete {code}');
+    r.click('.fr-opt[data-k="get"]'); await flush();
+    const box2 = r.root.querySelector('#fr-code'); box2.value = 'k7qm-4xpa'; r.dispatch('input', box2);
+    r.click('.fr-into .fr-save[data-id="sdimg_SAVEDATASARC0002"]'); await flush();
+    r.click('[data-action="frImport"]'); await flush(); await flush();
+    const fg = sent.filter(p=>p.url === '/api/friend_get');
+    check(fg.length === 1 && JSON.stringify(fg[0].body) === JSON.stringify({code:'K7QM4XPA',slot:'sdimg_SAVEDATASARC0002'}), 'Real: Import to PS5 posts /api/friend_get {code, slot} once');
+    // the engine's job: running (this page shows its steps), then an error (shown here, Try again), then done (Upload screen)
+    server.job = {...server.job,id:9,kind:'friend',status:'running',stage:'friend_backup',log:[]};
+    await r.timeouts.pop().fn(); await flush();
+    check(r.root.querySelector('.fr-live') && cls(r.root.querySelectorAll('.fr-steps li')[2]).includes('now'), 'Real: the friend job shows its steps on this page (Back up now)');
+    server.job = {...server.job,status:'error',error:{code:'friend_no_code',detail:''}};
+    await r.timeouts.pop().fn(); await flush();
+    check(r.root.querySelector('.fr-page') && deep(r.root.querySelector('.fr-page .banner')).includes(EN.errors.friend_no_code) && r.root.querySelector('[data-action="frErrOk"]'), 'Real: a wrong code is said on this page, with Try again');
+    r.click('[data-action="frErrOk"]'); await flush();
+    check(!r.root.querySelector('.fr-page .banner') && r.root.querySelector('#fr-code'), 'Real: Try again: the code box again');
+    r.click('[data-action="frImport"]'); await flush(); await flush();
+    server.job = {...server.job,id:10,kind:'friend',status:'running',stage:'patching',error:null};
+    await r.timeouts.pop().fn(); await flush();
+    server.job = {...server.job,status:'done',stage:'ready_to_upload',friend:{from:'anna1',slot:'sdimg_SAVEDATASARC0002',backup:'x'}};
+    server.readyToUpload = true; server.slots[2].modified = true;
+    await r.timeouts.pop().fn(); await flush();
+    check(!r.root.querySelector('.fr-page') && r.root.querySelector('.fr-arrived') && deep(r.root.querySelector('.fr-arrived')).includes('anna1') && r.root.querySelector('#deleted') && r.root.querySelector('[data-action="upload"]'),
+      'Real: done -> the Upload screen, its top line says it is anna1’s save and that the old one is backed up');
+  }
 }
 // Community saves (2026-12-05 Trial; the owner: "every user can share and every user can pick up saves", "a couple of
 // clicks", "make it top tier"): its own glowing card under Save Doctor in every language and on every screen, the Get tab
@@ -1159,6 +1326,52 @@ async function communityChecks() {
     r2.click('[data-action="cmShare"]'); await flush(); await flush(); await flush();
     check(r2.root.querySelector('.cm-thread') && deep(r2.root.querySelector('#cm-d-title')).includes('Lucia 100%'), 'Real: "already shared" opens that save');
     check(!sent.some(p=>!['/api/comm_list','/api/comm_get','/api/swap_sources','/api/comm_card','/api/comm_share','/api/comm_comments','/api/comm_vote','/api/comm_comment','/api/pick_folder'].includes(p.url)), 'Real: Community sends nothing else (0.6.2: + the folder dialog of Browse…)'); }
+  // 4b. 2026-12-06, the free GTA app (the owner: "Yes, add it", "Instant"): the sign-in shows only when Community opens
+  { const sent = [], r = createHarness(false); await flush();
+    const server = {...r.sandbox.SaveDemo.create('edit').state, commLogin:true, commUser:null};
+    let signinAnswer = null;
+    r.sandbox.fetch = async(url, options = {}) => {
+      if (options.method === 'POST') {
+        const body = JSON.parse(options.body || '{}'); sent.push({url, body});
+        const a = url.replace('/api/','');
+        if (a === 'comm_signin') return signinAnswer || {ok:true,json:async()=>({name:body.username.toLowerCase(),made:body.create === true})};
+        if (a === 'comm_list') return {ok:true,json:async()=>JSON.parse(JSON.stringify(D.community('comm_list', body)))};
+        return {ok:true,json:async()=>({ok:true})};
+      }
+      return {ok:true,json:async()=>JSON.parse(JSON.stringify(server))};
+    };
+    await r.timeouts.pop().fn(); await flush();
+    check(r.root.querySelector('#nav-community') && !r.root.querySelector('#cm-user') && !sent.some(p=>p.url.startsWith('/api/comm_')), 'Free app: the Community card shows, no sign-in and no Community request before it is opened');
+    r.click('#nav-community'); await flush(); await flush();
+    const pw = r.root.querySelector('#cm-pw');
+    check(r.root.querySelector('.cm-login') && r.root.querySelector('#cm-user') && pw && pw.attrs.type === 'password' && pw.attrs.autocomplete === 'current-password' && !r.root.querySelector('.cm-grid'),
+      'Free app: opening Community shows the sign-in (username, password), not the list');
+    check(!sent.some(p=>p.url === '/api/comm_list'), 'Free app: no list request before signing in');
+    { const u = r.root.querySelector('#cm-user'); u.value = 'Lucia'; r.dispatch('input', u); const p = r.root.querySelector('#cm-pw'); p.value = 'secret-pass-1'; r.dispatch('input', p); }
+    signinAnswer = {ok:false,status:401,json:async()=>({error:'comm_login_bad',detail:'Wrong username or password.'})};
+    r.click('[data-action="cmLoginGo"]'); await flush(); await flush();
+    check(deep(r.root.querySelector('.cm-login [role="alert"]')).includes(EN.errors.comm_login_bad) && r.root.querySelector('#cm-user'), 'Free app: a wrong password shows its message and keeps the form');
+    check(!r.root.innerHTML.includes('secret-pass-1'), 'Free app: the password is never written into the page');
+    signinAnswer = null;
+    r.dispatch('keydown', r.root.querySelector('#cm-pw'), {key:'Enter'}); await flush(); await flush(); await flush();
+    const si = sent.filter(p=>p.url === '/api/comm_signin');
+    check(si.length === 2 && JSON.stringify(si[1].body) === JSON.stringify({username:'Lucia',password:'secret-pass-1',create:false}), 'Free app: Enter signs in with /api/comm_signin {username, password, create:false}');
+    check(r.root.querySelectorAll('.cm-tile').length === 6 && !r.root.querySelector('.cm-login') && deep(r.root.querySelector('.cm-me')).includes('lucia'), 'Free app: signed in, the list shows with "Signed in as"');
+    r.click('[data-action="cmSignOut"]'); await flush(); await flush();
+    check(sent.some(p=>p.url === '/api/comm_signout') && r.root.querySelector('.cm-login') && !r.root.querySelector('.cm-tile'), 'Free app: Sign out shows the sign-in again');
+    r.click('[data-action="cmLoginMode"][data-k="make"]'); await flush();
+    check(r.root.querySelector('#cm-pw').attrs.autocomplete === 'new-password' && deep(r.root.querySelector('[data-action="cmLoginGo"]')).includes(EN.cmLoginMakeGo), 'Free app: New account switches the form');
+    { const u = r.root.querySelector('#cm-user'); u.value = 'newbie'; r.dispatch('input', u); const p = r.root.querySelector('#cm-pw'); p.value = 'another-pass-2'; r.dispatch('input', p); }
+    r.click('[data-action="cmLoginGo"]'); await flush(); await flush(); await flush();
+    const mk = sent.filter(p=>p.url === '/api/comm_signin').pop();
+    check(mk.body.create === true && mk.body.username === 'newbie' && r.root.querySelectorAll('.cm-tile').length === 6, 'Free app: New account posts create:true and opens the list at once');
+    check(!sent.some(p=>!['/api/comm_signin','/api/comm_signout','/api/comm_list'].includes(p.url)), 'Free app: the sign-in sends nothing else'); }
+  for (const lang of Object.keys(h.sandbox.UI_LANGUAGES)) { const T = h.sandbox.UI_COPY[lang];
+    check(['cmLoginT','cmLoginD','cmLoginIn','cmLoginMake','cmLoginUser','cmLoginPw','cmLoginPwNew','cmLoginGo','cmLoginMakeGo','cmLoginBusy','cmLoginPrivacy','cmSignedAs','cmSignOut','cmLoginMade'].every(k=>T[k] && (lang === 'en' || T[k] !== EN[k] || k === 'cmLoginGo' && T[k] === T.cmLoginIn))
+      && ['comm_login','comm_login_missing','comm_login_bad','comm_login_wait','comm_login_name','comm_login_password','comm_login_taken','comm_login_many'].every(k=>T.errors[k] && (lang === 'en' || T.errors[k] !== EN.errors[k])),
+      `${lang}: the Community sign-in is translated`); }
+  { const h2 = createHarness(); h2.scenario('community'); await flush();
+    check(!h2.root.querySelector('.cm-login') && !h2.root.querySelector('.cm-me'), 'Astra XO builds: no sign-in and no Sign out (the loader signs in)'); }
   // 5. pictures only through picBox: shared photos /pic/k/, drafts /pic/d/; the engine serves both
   const app = fs.readFileSync(path.join(here,'app.js'),'utf8'), eng = fs.readFileSync(path.join(here,'..','engine','app.py'),'utf8');
   check(/kind === 'k' \|\| kind === 'd' \? 'c1' : catVersion\(\)/.test(app) && app.includes("picBox('k',{pic:`${it.id}_0`") && app.includes("picBox('d',{pic:p"), 'picBox shows Community photos (/pic/k/<id>_<n>, drafts /pic/d/<stem>) without the catalog');

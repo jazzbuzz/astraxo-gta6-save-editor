@@ -1,0 +1,187 @@
+{
+ "base": "0.7.0 (backups\\before-0.7.1)",
+ "round": {
+  "app.py": {
+   "H": [
+    [],
+    [
+     "if path == '/api/comm_signin':       # 2026-12-06: the free edition signs in to Community saves (no Astra XO loader)",
+     "return self._send(200, comm_signin(body))",
+     "if path == '/api/comm_signout':",
+     "return self._send(200, comm_signout())",
+     "if path == '/api/friend_send':       # 2026-12-06 Share with Friends: send one save privately -> a 24-hour code",
+     "return self._send(200, friend_send(body))",
+     "if path == '/api/friend_sent':       # Share with Friends: this PC's codes that still work",
+     "return self._send(200, friend_sent())",
+     "if path == '/api/friend_delete':     # Share with Friends: take a code back",
+     "return self._send(200, friend_take_back(body))",
+     "if path == '/api/friend_get':        # Share with Friends: a friend's code -> into the slot on the page (then Upload)",
+     "code, slot = str(body.get('code') or ''), str(body.get('slot') or '')",
+     "return self._send(200, {'job': start_job('friend', lambda: job_friend_get(code, slot))})"
+    ]
+   ],
+   "H.do_POST": [
+    [],
+    [
+     "if path == '/api/comm_signin':       # 2026-12-06: the free edition signs in to Community saves (no Astra XO loader)",
+     "return self._send(200, comm_signin(body))",
+     "if path == '/api/comm_signout':",
+     "return self._send(200, comm_signout())",
+     "if path == '/api/friend_send':       # 2026-12-06 Share with Friends: send one save privately -> a 24-hour code",
+     "return self._send(200, friend_send(body))",
+     "if path == '/api/friend_sent':       # Share with Friends: this PC's codes that still work",
+     "return self._send(200, friend_sent())",
+     "if path == '/api/friend_delete':     # Share with Friends: take a code back",
+     "return self._send(200, friend_take_back(body))",
+     "if path == '/api/friend_get':        # Share with Friends: a friend's code -> into the slot on the page (then Upload)",
+     "code, slot = str(body.get('code') or ''), str(body.get('slot') or '')",
+     "return self._send(200, {'job': start_job('friend', lambda: job_friend_get(code, slot))})"
+    ]
+   ],
+   "public_state": [
+    [
+     "s['community'] = community is not None and not FREE_BUILD   # the free edition has no Community saves (Astra XO account)"
+    ],
+    [
+     "s['community'] = community is not None",
+     "# 2026-12-06 (owner: \"Yes, add it\"): the free edition has no Astra XO loader, so Community asks for a sign-in there",
+     "s['commLogin'] = community is not None and not community.uses_bridge()",
+     "s['commUser'] = community.signed_in() if s['commLogin'] else None"
+    ]
+   ],
+   "start_job": [
+    [
+     "choice=None, started=round(time.time(), 1))      # started: the page shows the elapsed time"
+    ],
+    [
+     "choice=None, friend=None, started=round(time.time(), 1))      # started: the page shows the elapsed time"
+    ]
+   ],
+   "swap_sources": [
+    [
+     "cands.append((f, d, ('Community: ' if comm else 'Folder: ') + str(label), top.name)"
+    ],
+    [
+     "cands.append((f, d, ('Community: ' if comm else 'Friend: ' if meta.get('kind') == 'friend' else 'Folder: ') + str(label), top.name)"
+    ]
+   ]
+  },
+  "community.py": {
+   "_api": [
+    [
+     "def _api(method, path, body=None, data=None, ctype=None, raw=False, timeout=TIMEOUT, again=True):",
+     "return _api(method, path, None, data, ctype, raw, timeout, again=False)"
+    ],
+    [
+     "def _api(method, path, body=None, data=None, ctype=None, raw=False, timeout=TIMEOUT, again=True, extra=None):",
+     "headers.update(extra or {})",
+     "return _api(method, path, None, data, ctype, raw, timeout, again=False, extra=extra)"
+    ]
+   ],
+   "get_pass": [
+    [
+     "\"\"\"{'pass', 'api', 'me'}: a pass from Astra XO's bridge, kept until a minute before it ends.\"\"\"",
+     "p, api, exp = j.get('pass'), j.get('api'), j.get('exp')",
+     "if not isinstance(p, str) or not PASS_RE.fullmatch(p) or not isinstance(api, str) or not API_RE.fullmatch(api) or type(exp) is not int:",
+     "raise CommError('comm_bad_answer', 'the pass answer is incomplete')",
+     "me = {'id': j.get('user_id') if type(j.get('user_id')) is int else None, 'name': str(j.get('name') or '')[:40], 'admin': j.get('admin') is True}",
+     "with _LOCK:",
+     "# a pass lives 30 minutes by the server's clock; this PC's clock may differ, so here it is used for 25 minutes",
+     "# from now (a pass the server finds ended is asked again anyway: PASS_AGAIN)",
+     "_PASS.update(**{'pass': p, 'exp': time.time() + 1500, 'api': api.rstrip('/'), 'me': me})",
+     "return dict(_PASS)"
+    ],
+    [
+     "\"\"\"{'pass', 'api', 'me'}: a pass from Astra XO's bridge (or, in the free edition, from the sign-in), kept until a",
+     "minute before it ends.\"\"\"",
+     "login = dict(_LOGIN)",
+     "if axo_limits is None:",
+     "if not login['username']:",
+     "raise CommError('comm_login', 'Sign in to use Community saves.')",
+     "try:",
+     "return _keep(_server_signin(login['username'], login['password']), SERVER)",
+     "except CommError as e:",
+     "if e.code in ('comm_login_bad', 'comm_banned', 'comm_expired'):",
+     "reset()                  # the password changed or the account ended: ask again",
+     "raise",
+     "return _keep(j, j.get('api'))"
+    ]
+   ],
+   "reset": [
+    [
+     "\"\"\"Forget the pass (tests; a sign-out in Astra XO ends it on the server side anyway).\"\"\""
+    ],
+    [
+     "\"\"\"Forget the pass and the free edition's sign-in (tests; Sign out).\"\"\"",
+     "_LOGIN.update(username=None, password=None)"
+    ]
+   ]
+  }
+ },
+ "new": {
+  "app.py": {
+   "_friend_backup": "42eec133951df0151ee9dadd9261f3a6992e60b691aaa99b20e7c51ec3066c44",
+   "_friend_sent_read": "c7c1be1b84d913841ea792b2fa1fcf265341fa5bcd10f4b2b67de3bdd4e91844",
+   "_friend_sent_write": "730edc1b0ad887e8d4731479f38a051ea77c46c88256e9080f904077a4767b27",
+   "_friend_source": "535811efd12486300ab9cfa69b54976647c83778c7d1edae4828a58b1a832b51",
+   "comm_signin": "ceaeb0c7c8eb5667dfe1f43ca25f568f132a5262fa763157623995a9bac7a648",
+   "comm_signout": "c87e4e1c88a6ded823b768daf5ae026bb4d5083a5932c0055cbbeccaa5b38232",
+   "friend_send": "3a743a188368da2ae9b6f7835dbfbff284d56e5c08fb730f9c061cbb9f3d60d5",
+   "friend_sent": "2032ccfe488f83297b21b35b72bef13913cb7f89441e1506fca905636542cf3e",
+   "friend_take_back": "0fa735d91a6770062ca6b2d48b33255d184f26164a9061af3424d4302a4ba296",
+   "job_friend_get": "425c2e60b855bb5a470e73a6a53a5a4243ea2284e43989b4edb8fa206d68f123"
+  },
+  "community.py": {
+   "_keep": "0b1d4789e2c602e395ad41a44c0541e2090a4c08939193e6048839f0f8d30097",
+   "_server_signin": "656d8fa8e50a3479ec07835c0c4beffdb6cc7ab928e40226eefb6685af3f8475",
+   "friend_code": "55e1d3fa39c034258b18109273980ab7d3bc9025773a94b23e5a1629921c21dc",
+   "friend_delete": "3dfcf8cf78bde8425b83fc1780ccd699ce5bb50ac8bbb903bc3fd11fb43a1033",
+   "friend_fetch": "db181aa1916a4218a56fc1f59b52f5cec4dcd0352c189ba71ed4e93790064d63",
+   "friend_share": "61bfcda6c7cfb6037557408bfc734288c1017b86df2b7a5bed32a323519618b4",
+   "signed_in": "b23ed6db83dceb1001426dfe87acdddf4957c695751219066be1ee68fface32f",
+   "signin": "5c9269388b1ffa2d43952b147cb1b1276e1b8331162da38d9d5c8611a30d5a1c",
+   "signout": "171561f9506c04fcb6a911694d63f4264116c12db6b6378182ec1e95371f5e96",
+   "uses_bridge": "bddc097828f3cf20ff8a296fb7458eec444e5c5657b13ad922ec2c841960f08e"
+  }
+ },
+ "module": {
+  "app.py": [
+   [],
+   [
+    "FRIENDS = DATA / 'friends'",
+    "FRIEND_SENT = FRIENDS / 'sent.json'",
+    "FRIEND_BACKUPS = FRIENDS / 'backups'",
+    "FRIEND_BACKUPS_KEEP = 20"
+   ]
+  ],
+  "community.py": [
+   [
+    "import axo_limits",
+    "'TOO_MANY_COMMENTS': 'comm_too_many_comments', 'NO_COMMENT': 'comm_comment_gone'}"
+   ],
+   [
+    "2026-12-06 (the owner: \"Yes, add it\", \"Instant\"): the free GTA app from GitHub has no Astra XO loader and no bridge. There",
+    "the user signs in when they open Community saves: signin() sends the username and password to the server's",
+    "/api/community/signin (an Astra XO account, or create=True for a new Community-only account) and gets the same 30-minute",
+    "pass. The username and password stay in this program's memory only, to ask a new pass when one ends; nothing is written",
+    "to disk and Sign out (or closing the editor) forgets them. No computer id or any other data is sent.",
+    "try:",
+    "import axo_limits                    # the Astra XO builds: their loopback bridge gives the pass",
+    "except ImportError:",
+    "axo_limits = None",
+    "SERVER = 'https://astraxo-api.ah-mhanna1987.workers.dev'",
+    "NAME_RE = re.compile(r'[a-z0-9][a-z0-9_.-]{2,19}', re.I)",
+    "'TOO_MANY_COMMENTS': 'comm_too_many_comments', 'NO_COMMENT': 'comm_comment_gone',",
+    "# the free edition's sign-in (/api/community/signin)",
+    "'MISSING': 'comm_login_missing', 'BAD_LOGIN': 'comm_login_bad', 'TOO_MANY_LOGINS': 'comm_login_wait',",
+    "'BAD_NAME': 'comm_login_name', 'BAD_PASSWORD': 'comm_login_password', 'TAKEN': 'comm_login_taken',",
+    "'TOO_MANY_ACCOUNTS': 'comm_login_many',",
+    "# Share with Friends (/api/community/friend/*)",
+    "'NO_CODE': 'friend_no_code', 'TOO_MANY_TRIES': 'friend_too_many_tries'}",
+    "_LOGIN = {'username': None, 'password': None}",
+    "CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'",
+    "CODE_RE = re.compile(r'[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}')"
+   ]
+  ]
+ }
+}

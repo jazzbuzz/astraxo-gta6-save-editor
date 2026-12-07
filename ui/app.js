@@ -55,7 +55,7 @@
   const activeError = () => localError || (state?.job?.status === 'error' && dismissedError !== errorKey() ? state.job.error : null);
   const protectedTransfer = () => running() && ['console_connected','transferring'].includes(state.job.stage);
   function stepOf(s) {
-    if (s.job?.status === 'running') return ({pair:0,download:1,refresh_users:1,patch:2,swap_folder:2,restore:3,upload:3})[s.job.kind] ?? 0;
+    if (s.job?.status === 'running') return ({pair:0,download:1,refresh_users:1,patch:2,swap_folder:2,friend:2,restore:3,upload:3})[s.job.kind] ?? 0;
     if (s.job?.stage === 'uploaded' && s.job.status === 'done') return 3;
     if (!s.console || !s.paired) return 0;
     if (!s.hasSession) return 1;
@@ -77,6 +77,10 @@
   let libSaveMode = '';               // library editor: 'new' for "Save as new copy", else Save overwrites
   let libPick = '', libWant = '', libUser = '', libAll = false, libHidden = false;   // library list: pick, folder just added, user shown, older copies, hidden view     // the save picked in the library list; the folder just added (its saves get picked)
   const libMode = () => view === 'libedit' && !!state?.libedit;
+  // 0.7.0 (the owner: "just hide the autosave ... so people don't get confused"): the Autosave is left out of the save
+  // list while the account has a normal save; with no normal save it stays (with the warning, autoWarn) so it can be edited.
+  function isAuto(s) { return !!s && (/memory\.dat$/i.test(s.inner || '') || /sce_sdmemory/i.test(s.file || '')); }
+  function autoHidden(s) { return isAuto(s) && (state?.slots || []).some(x=>!x.locked && !isAuto(x)); }
   function currentSlot() { return libMode() ? state.libedit : state?.slots?.find(s=>s.file === selected); }
   // 2026-12-05 (Trial): the variants fix also goes into every other save of this PS5 user that hides variants (the
   // engine's _variants_other_saves); these are the ones the page names. Never in the library editor.
@@ -86,7 +90,7 @@
   function syncDraft() {
     const slots = state?.slots || [];
     if (libMode()) selected = LIB;
-    else if (!slots.some(s=>s.file === selected && !s.locked)) selected = (slots.find(s=>s.file === 'sdimg_sce_sdmemory' && !s.locked) || latest(slots.filter(s=>!s.locked)))?.file || '';   // the autosave (what Continue loads), else the newest editable save
+    else if (!slots.some(s=>s.file === selected && !s.locked && !autoHidden(s))) selected = (latest(slots.filter(s=>!s.locked && !isAuto(s))) || slots.find(s=>isAuto(s) && !s.locked))?.file || '';   // 0.7.0: the newest normal save first (the owner: hide the Autosave), else the Autosave
     const slot = currentSlot();
     const version = JSON.stringify([state?.console?.host, state?.user?.id, selected,slot?.revision,slot?.items]);
     if (version !== draftVersion) {
@@ -251,6 +255,7 @@
     if (!path || blocked()) return;
     swap.want = folderLabel(path);
     cm.folderWant = view === 'community' ? swap.want : '';   // 0.6.2: started from Community "Share a save"
+    fr.folderWant = view === 'friends' ? swap.want : '';     // 2026-12-06: started from Share with Friends, Upload a PS5 Save
     if (MOCK) { toast('Demo: the saves of that folder would be unlocked and added to Save Swap'); return; }
     void perform('swap_folder',{path});
   }
@@ -461,13 +466,13 @@
   const DOC0 = {slot:'',data:null,loading:false,error:'',at:0,revealed:false,shownAt:0,stuck:'',before:null,after:false,fixIds:[],wait:false,jobBefore:0,mockFixed:[]};
   const docFresh = () => Date.now() - doc.shownAt < 900 ? ' in' : '';   // the result's entrance plays once (the page redraws)
   let doc = {...DOC0};
-  const DOC_ICON = {story:'shirt',tracker:'car',watch:'clock',size:'save',wheels:'car',broken:'alert'};
+  const DOC_ICON = {story:'shirt',hidden:'shirt',tracker:'car',watch:'clock',size:'save',wheels:'car',broken:'alert'};
   // 0.6.0 (the owner: "super advanced", "details reporting the issue", "dont want too many texts"): the save health
   // score, what was checked, a Details row on each card, Copy report
-  const DOC_CHK = {structure:'docChkStructure',story:'docChkStory',cars:'docChkCars',wheels:'docChkWheels',watch:'docChkWatch',size:'docChkSize'};
-  const DOC_SIT = {other:'docSitOther',modshop:'docSitModshop',hideout:'docSitHideout',load:'docSitLoad'};
+  const DOC_CHK = {structure:'docChkStructure',story:'docChkStory',wardrobe:'docChkWardrobe',cars:'docChkCars',wheels:'docChkWheels',watch:'docChkWatch',size:'docChkSize'};
+  const DOC_SIT = {other:'docSitOther',modshop:'docSitModshop',hideout:'docSitHideout',wardrobe:'docSitWardrobe',load:'docSitLoad'};
   const DOC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="sd-heart" d="M12 20.4s-7.6-4.5-7.6-10.2A4.3 4.3 0 0 1 12 7.5a4.3 4.3 0 0 1 7.6 2.7c0 5.7-7.6 10.2-7.6 10.2z"/><path class="sd-ecg" d="M4.6 12.6h3.2l1.4-2.7 2.1 5.1 1.6-3.5h6.5"/></svg>';
-  const docSlots = () => (state?.slots || []).filter(s=>!s.locked);
+  const docSlots = () => (state?.slots || []).filter(s=>!s.locked && !autoHidden(s));   // 0.7.1: the Autosave stays hidden here too (Save Doctor, Community's Put it in place of)
   function docSlot() {
     const list = docSlots();
     return list.find(s=>s.file === doc.slot)?.file || list.find(s=>s.file === selected)?.file || list[0]?.file || '';
@@ -515,6 +520,7 @@
     const mission = (d?.stuck || []).find(s=>s.key === p.mission)?.name || '';
     if (p.kind === 'story') return [tv('docStoryT',{who:docWho(p.who)}), tv('docStoryD',{n:p.n,of:p.of,mission}), p.kept ? tv('docKept',{n:p.kept}) : ''];
     if (p.kind === 'watch') return [tv('docWatchT',{who:docWho(p.who),n:p.n}), t('docWatchD'), p.kept ? tv('docKept',{n:p.kept}) : ''];
+    if (p.kind === 'hidden') return [tv('docHideT',{who:docWho(p.who),n:p.n}), t('docHideD'), ''];   // 2026-12-06: bought clothes the wardrobe hides
     if (p.kind === 'size') return [t('docSizeT'), tv('docSizeD',{size:docMb(p.size),room:docMb(p.room)}), t('docSizeFix')];
     if (p.kind === 'wheels') return [tv('docWheelT',{car:p.car || t('docCar')}), t('docWheelD'), p.fix ? '' : t('docTrackNo')];   // 2026-12-05: a car the game built without wheels
     if (p.kind === 'broken') return [t('docBrk_' + p.what), t('docBrkD'), p.fix ? '' : t('docBrkNo')];   // 0.6.0: a broken save structure
@@ -528,7 +534,7 @@
   function docFacts(p) {
     const car = [p.car, p.garageName, p.plate].filter(Boolean).join(' · ');
     const where = p.kind === 'broken' ? (p.who != null ? docWho(p.who) : tv('docInv',{n:p.inv})) : p.kind === 'size' ? `${docMb(p.size)} / ${docMb(p.room)}` : (p.kind === 'tracker' || p.kind === 'wheels') ? car : docWho(p.who);
-    const does = !p.fix ? t('docNoFixHere') : p.kind === 'broken' ? tv('docDo_' + p.what,{n:p.n}) : p.kind === 'tracker' || p.kind === 'wheels' ? t('docDo_' + p.kind) : tv('docDo_story',{n:p.take ?? p.n});
+    const does = !p.fix ? t('docNoFixHere') : p.kind === 'broken' ? tv('docDo_' + p.what,{n:p.n}) : p.kind === 'tracker' || p.kind === 'wheels' ? t('docDo_' + p.kind) : p.kind === 'hidden' ? tv('docDo_hidden',{n:p.n}) : tv('docDo_story',{n:p.take ?? p.n});
     return [[t('docWhere'), where], p.n != null ? [t('docFound'), tv('docItems',{n:p.n})] : null, [t('docFixDoes'), does], [t('docCode'), p.id]].filter(x=>x && x[1]);
   }
   function docCard(p, d, i, hit) {
@@ -544,7 +550,7 @@
     return `<section class="doc-stuck" aria-labelledby="doc-stuck-h"><h2 id="doc-stuck-h">${icon('map')}<span>${esc(t('docStuck'))}</span></h2><p>${esc(t('docStuckD'))}</p><div class="doc-chips">${chips}</div>${s ? `<p class="doc-stuck-res ${s.ids.length ? 'bad' : 'ok'}" role="status">${icon(s.ids.length ? 'alert' : 'check')}<span>${esc(res)}</span></p>` : ''}</section>`;
   }
   function docScan() {
-    const el = ((Date.now() - doc.at) / 1000).toFixed(2), rows = ['docChkStructure','docChkStory','docChkCars','docChkWheels','docChkWatch','docChkSize'];
+    const el = ((Date.now() - doc.at) / 1000).toFixed(2), rows = ['docChkStructure','docChkStory','docChkWardrobe','docChkCars','docChkWheels','docChkWatch','docChkSize'];
     return `<section class="doc-monitor scan" style="--sd:-${el}s" role="status"><div class="doc-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-bg" cx="60" cy="60" r="52"/><circle class="ring-sweep" cx="60" cy="60" r="52"/></svg><span class="doc-ring-ic">${DOC_SVG}</span></div><div class="doc-vitals"><strong>${esc(t('docScanning'))}</strong><svg class="doc-ecg" viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true"><path d="M0 24h70l8-12 9 24 10-34 9 30 6-8h48l7-10 8 20 7-10h118"/></svg><ul class="doc-checks">${rows.map((k,i)=>`<li style="--k:${i}">${icon('check')}<span>${esc(t(k))}</span></li>`).join('')}</ul></div></section>`;
   }
   function docResult(d) {
@@ -681,7 +687,13 @@
   const CM_SHARE0 = () => ({source:'',card:null,loading:false,error:'',title:'',body:'',tags:new Set(),fix:true,photos:[],adding:0,sending:false,step:'',done:null});
   // th: the open thread's comments; vu / vd: the admin's thumbs boxes
   const CM_TH0 = (id = '') => ({id,items:[],more:false,loading:false,error:'',count:0,text:'',sending:false,del:0});
-  let cm = {folder:'',folderWant:'',tab:'get',sort:'new',q:'',items:[],more:false,me:null,loading:false,error:'',at:0,open:'',pic:0,slot:'',why:'',del:'',th:CM_TH0(),vu:'',vd:'',share:CM_SHARE0()};
+  // 2026-12-06 login / user: the free GTA app's Community sign-in (state.commLogin); user null = as the editor says (state.commUser)
+  const CM_LOGIN0 = () => ({name:'',pw:'',mode:'in',busy:false,error:''});
+  let cm = {folder:'',folderWant:'',tab:'get',sort:'new',q:'',items:[],more:false,me:null,loading:false,error:'',at:0,open:'',pic:0,slot:'',why:'',del:'',th:CM_TH0(),vu:'',vd:'',share:CM_SHARE0(),user:null,login:CM_LOGIN0()};
+  const cmUser = () => cm.user ?? state?.commUser ?? '';
+  const cmNeedLogin = () => state?.commLogin === true && !cmUser();
+  // the free app's sign-in ended (password changed, account ended, editor restarted): show the sign-in again
+  function cmLost(e) { if (state?.commLogin === true && ['comm_login','comm_login_bad'].includes(e?.code)) { cm = {...cm,user:'',items:[],at:0,open:'',loading:false,error:''}; return true; } return false; }
   const cmReq = (action, body = {}) => MOCK ? Promise.resolve(window.SaveDemo.community(action, body)) : request(action, body);
   const cmErr = e => copy().errors[e?.code] || e?.detail || e?.code || String(e);
   const cmTag = x => CM_TAG_KEY[x] ? t(CM_TAG_KEY[x]) : x;
@@ -701,7 +713,7 @@
     const n = cm.items.length && cm.at ? cm.items.filter(i=>!i.mine && Date.now() / 1000 - i.created_at < 86400).length : 0;
     return `<button type="button" class="comm-card ${view === 'community' ? 'active' : ''}" id="nav-community" data-action="openView" data-view="community" ${exited || quitting ? 'disabled' : ''}><span class="cm-shine" aria-hidden="true"></span><span class="cm-logo">${CM_SVG}</span><span class="cm-text"><b>${esc(t('cmName'))}<em class="trial-chip">${esc(t('trialTag'))}</em></b><i>${esc(t('cmTag'))}</i></span>${n ? `<span class="cm-badge" aria-label="${esc(tv('cmNewToday',{n}))}">${n}</span>` : ''}</button>`;
   }
-  function commOpen() { if (!cm.at && !cm.loading) void loadComm(); if (cm.tab === 'share' && !aux.swap) void loadAux('swap'); }
+  function commOpen() { if (cmNeedLogin()) return; if (!cm.at && !cm.loading) void loadComm(); if (cm.tab === 'share' && !aux.swap) void loadAux('swap'); }
   async function loadComm(more = false) {
     if (cm.loading) return;
     cm = {...cm,loading:true,error:''}; render();
@@ -709,8 +721,33 @@
       const r = await cmReq('comm_list',{sort:cm.sort,q:cm.q,offset:more ? cm.items.length : 0});
       const items = more ? cm.items.concat((r.items || []).filter(x=>!cm.items.some(y=>y.id === x.id))) : (r.items || []);
       cm = {...cm,loading:false,items,more:r.more === true,me:r.me || cm.me,at:Date.now()};
-    } catch (error) { cm = {...cm,loading:false,error:cmErr(error),at:cm.at || Date.now()}; }
+    } catch (error) { if (!cmLost(error)) cm = {...cm,loading:false,error:cmErr(error),at:cm.at || Date.now()}; }
     render();
+  }
+  async function cmLogin() {
+    const L = cm.login, make = L.mode === 'make';
+    if (L.busy) return;
+    cm.login = {...L,busy:true,error:''}; render();
+    try {
+      const r = await cmReq('comm_signin',{username:L.name.trim(),password:L.pw,create:make});
+      cm = {...cm,user:String(r.name || L.name.trim()),login:CM_LOGIN0(),items:[],at:0,open:''};
+      if (r.made) toast(tv('cmLoginMade',{name:cm.user}));
+      if (view === 'friends') frOpen(); else void loadComm();
+    } catch (error) { cm.login = {...cm.login,busy:false,error:cmErr(error)}; }
+    render();
+  }
+  async function cmSignOut() {
+    try { await cmReq('comm_signout'); } catch { /* the pass ends by itself on the server */ }
+    cm = {...cm,user:'',items:[],at:0,open:'',error:'',th:CM_TH0(),login:CM_LOGIN0()}; render();
+  }
+  function cmLoginView() {
+    const L = cm.login, make = L.mode === 'make';
+    const tabs = `<div class="cm-tabs cm-login-tabs" role="tablist">${[['in','cmLoginIn','user'],['make','cmLoginMake','plus']].map(([k,l,ic])=>`<button type="button" class="cm-tabbtn${L.mode === k ? ' on' : ''}" role="tab" aria-selected="${L.mode === k}" data-action="cmLoginMode" data-k="${k}" ${L.busy ? 'disabled' : ''}>${icon(ic)}<span>${esc(t(l))}</span></button>`).join('')}</div>`;
+    const err = L.error ? `<div class="banner" role="alert"><span>${esc(L.error)}</span></div>` : '';
+    return `<section class="cm-login" aria-labelledby="cm-login-h"><span class="cm-login-ic" aria-hidden="true">${CM_SVG}</span><h2 id="cm-login-h">${esc(t('cmLoginT'))}</h2><p class="cm-muted">${esc(t('cmLoginD'))}</p>${tabs}`
+      + `<label class="cm-field" for="cm-user"><span>${esc(t('cmLoginUser'))}</span><input id="cm-user" type="text" maxlength="64" autocomplete="username" spellcheck="false" value="${esc(L.name)}" ${L.busy ? 'disabled' : ''}></label>`
+      + `<label class="cm-field" for="cm-pw"><span>${esc(t(make ? 'cmLoginPwNew' : 'cmLoginPw'))}</span><input id="cm-pw" type="password" maxlength="128" autocomplete="${make ? 'new-password' : 'current-password'}" ${L.busy ? 'disabled' : ''}></label>`
+      + `${err}<div class="actions">${button(L.busy ? t('cmLoginBusy') : t(make ? 'cmLoginMakeGo' : 'cmLoginGo'),'cmLoginGo','primary',L.busy)}</div><p class="cm-privacy">${icon('shield')}<span>${esc(t('cmLoginPrivacy'))}</span></p></section>`;
   }
   function cmInside(info) {
     const s = info?.summary || {}, rows = [];
@@ -806,7 +843,9 @@
     const tabs = `<div class="cm-tabs" role="tablist">${[['get','cmTabGet','download'],['share','cmTabShare','upload']].map(([k,l,ic])=>`<button type="button" class="cm-tabbtn${cm.tab === k ? ' on' : ''}" role="tab" aria-selected="${cm.tab === k}" data-action="cmTab" data-k="${k}">${icon(ic)}<span>${esc(t(l))}</span></button>`).join('')}</div>`;
     // 0.5.6, the owner: "when i press back in the community save it get me the console download, should get me back where
     // i was". In an open thread Back goes back to the list (same tab, same tile); only on the list it leaves Community.
-    return `${head}<div class="card-body cm-page"><div class="actions toolbar">${button(t('toolBack'),cm.open ? 'cmClose' : 'closeView','ghost back-btn')}</div>${tabs}${cm.tab === 'share' ? cmShareTab() : cmGetTab()}</div>`;
+    if (cmNeedLogin()) return `${head}<div class="card-body cm-page"><div class="actions toolbar">${button(t('toolBack'),'closeView','ghost back-btn')}</div>${cmLoginView()}</div>`;
+    const me = state?.commLogin === true ? `<span class="cm-me">${cmAva(cmUser())}<span>${esc(tv('cmSignedAs',{name:cmUser()}))}</span>${button(t('cmSignOut'),'cmSignOut','small-btn ghost')}</span>` : '';
+    return `${head}<div class="card-body cm-page"><div class="actions toolbar">${button(t('toolBack'),cm.open ? 'cmClose' : 'closeView','ghost back-btn')}${me}</div>${tabs}${cm.tab === 'share' ? cmShareTab() : cmGetTab()}</div>`;
   }
   async function cmLoadCard(id) {
     cm.share = {...cm.share,source:id,card:null,loading:true,error:''}; render();
@@ -899,6 +938,7 @@
     } catch (error) {
       if (kind === 'vote') Object.assign(it, before);
       if (kind === 'comment') cm.th = {...cm.th,sending:false};
+      if (cmLost(error)) { render(); return; }
       toast(cmErr(error), 'error');
       if (error?.code === 'comm_gone') { cm.items = cm.items.filter(x=>x.id !== id); cm.open = ''; cm.th = CM_TH0(); }
       if (error?.code === 'comm_comment_gone') void loadThread(id);
@@ -908,6 +948,9 @@
   function cmClick(action, el) {
     const id = el.dataset.id;
     if (action === 'cmBrowse') { if (!blocked()) void browseFolder(); return true; }
+    if (action === 'cmLoginMode') { cm.login = {...cm.login,mode:el.dataset.k === 'make' ? 'make' : 'in',error:''}; render(); document.getElementById('cm-user')?.focus?.(); return true; }
+    if (action === 'cmLoginGo') { void cmLogin(); return true; }
+    if (action === 'cmSignOut') { void cmSignOut(); return true; }
     if (action === 'cmTab') { cm.tab = el.dataset.k; if (cm.tab === 'share' && !aux.swap) void loadAux('swap'); if (cm.tab === 'get' && !cm.at) void loadComm(); render(); return true; }
     if (action === 'cmSort') { if (cm.sort !== el.dataset.k) { cm.sort = el.dataset.k; cm.open = ''; void loadComm(); } return true; }
     if (action === 'cmRefresh') { void loadComm(); return true; }
@@ -937,6 +980,192 @@
     if (action === 'cmShare') { void cmShare(); return true; }
     if (action === 'cmSeeIt') { cm = {...cm,tab:'get',sort:'mine',open:cm.share.done?.id || '',share:CM_SHARE0()}; void loadComm(); return true; }
     if (action === 'cmShareAgain') { cm.share = CM_SHARE0(); render(); return true; }
+    return false;
+  }
+  // Share with Friends (Trial, 2026-12-06; the owner: "highly visible ... a premium gradient and a friends icon", "three simple
+  // options", "animated when it's sending between the friends"). A private code instead of a public post:
+  //   1. Share from My PS5: a save of this page's PS5 download (POST /api/friend_send {slot});
+  //   2. Upload a PS5 Save: a save of a folder, ZIP or file on this PC (Save Swap's folder job takes it out and checks it,
+  //      then POST /api/friend_send {source});
+  //   -> {code, exp}: only the game file goes, under friend/<code> on the server, for 24 hours (then it is deleted).
+  //   3. Receive from a Friend: the code and the save it replaces -> POST /api/friend_get {code, slot}, a job: get, check,
+  //      back up the user's own save on this PC, put the friend's game in with the user's own account (Save Swap), then
+  //      the usual Upload screen sends it to the PS5 (it says so on top). Uses the Community sign-in (cmNeedLogin).
+  const FR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="fr-h a" cx="7.2" cy="8.2" r="2.9"/><path class="fr-b a" d="M2.4 19.2c0-3.1 2.1-5.2 4.8-5.2s4.8 2.1 4.8 5.2"/><circle class="fr-h b" cx="16.8" cy="8.2" r="2.9"/><path class="fr-b b" d="M12 19.2c0-3.1 2.1-5.2 4.8-5.2s4.8 2.1 4.8 5.2"/><path class="fr-spark" d="M12 2.6v2.2M10.9 3.7h2.2"/></svg>';
+  const FR_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const FR_SEND = [['frStCheck','shield'],['frStSend','upload'],['frStCode','key']];
+  const FR_GET = [['frStGet','download'],['frStCheck','shield'],['frStBackup','save'],['frStSwap','swap'],['frStPs5','console']];
+  const FR0 = () => ({mode:'',slot:'',source:'',folder:'',folderWant:'',sending:false,step:'',at:0,got:null,demoAt:0,sent:null,error:'',items:null,itemsAt:0,listing:false,code:'',target:'',arrived:null,back:'',del:'',demo:-1});
+  let fr = FR0();
+  const frClean = v => String(v || '').toUpperCase().split('').filter(ch=>FR_ABC.includes(ch)).join('').slice(0,8);
+  const frShow = c => { const s = frClean(c); return s.length > 4 ? s.slice(0,4) + '-' + s.slice(4) : s; };
+  const frMe = () => cmUser() || state?.user?.name || t('frYou');
+  const frLeft = exp => Math.max(0, Math.ceil((Number(exp) - Date.now() / 1000) / 3600));
+  // the friend job's error is shown on this page (not the error screen): it is about the code, and Try again is here
+  const frJobErr = () => view === 'friends' && !localError && state?.job?.kind === 'friend' && state.job.status === 'error' && dismissedError !== errorKey() ? state.job.error : null;
+  const frLive = () => running() && state.job.kind === 'friend';
+  function frCard() {
+    if (state?.community === false) return '';
+    const n = (fr.items || []).length;
+    return `<button type="button" class="fr-card ${view === 'friends' ? 'active' : ''}" id="nav-friends" data-action="openView" data-view="friends" ${exited || quitting ? 'disabled' : ''}><span class="fr-shine" aria-hidden="true"></span><span class="fr-logo">${FR_SVG}</span><span class="fr-text"><b>${esc(t('frName'))}<em class="trial-chip">${esc(t('trialTag'))}</em></b><i>${esc(t('frTag'))}</i></span>${n ? `<span class="fr-badge" aria-label="${esc(tv('frCodesN',{n}))}">${n}</span>` : ''}</button>`;
+  }
+  function frOpen() { if (cmNeedLogin()) return; if (!fr.itemsAt && !fr.listing) void frLoadList(); if (fr.mode === 'file' && !aux.swap?.data) void loadAux('swap'); }
+  async function frLoadList() {
+    fr.listing = true;
+    try { const r = await cmReq('friend_sent'); fr.items = r.items || []; }
+    catch { fr.items = fr.items || []; }   // only this PC's list: nothing to tell
+    fr.listing = false; fr.itemsAt = Date.now(); render();
+  }
+  function frFolderSaves() {
+    const items = (aux.swap?.data?.items || []).filter(s=>/^Folder: /.test(s.user || '') && !swapLab(s.id).del);
+    return fr.folder ? [...items.filter(s=>s.user === fr.folder), ...items.filter(s=>s.user !== fr.folder)] : items;
+  }
+  // two people and a save flying between them: the sender on the left, the one who gets it on the right
+  function frBeam(from, to, live, done) {
+    const who = n => n ? `${cmAva(n)}<small>${esc(n)}</small>` : `<span class="cm-ava fr-q" aria-hidden="true">?</span><small>${esc(t('frAFriend'))}</small>`;
+    const dots = Array.from({length:6},(_,i)=>`<i style="--i:${i}"></i>`).join('');
+    return `<div class="fr-beam${live ? ' live' : ''}${done ? ' done' : ''}" aria-hidden="true"><span class="fr-p">${who(from)}</span><span class="fr-wire"><span class="fr-track"></span>${dots}<span class="fr-pack">${icon(done ? 'check' : 'save')}</span></span><span class="fr-p">${who(to)}</span></div>`;
+  }
+  function frSteps(list, at, bad) {
+    return `<ol class="fr-steps" role="status">${list.map(([k,ic],i)=>`<li class="${i < at ? 'done' : i === at ? (bad ? 'bad' : 'now') : ''}" style="--i:${i}"><span class="fr-dot">${icon(i < at ? 'check' : bad && i === at ? 'alert' : ic)}</span><span>${esc(t(k))}</span></li>`).join('')}</ol>`;
+  }
+  const frSaveBtn = (id, title, sub, pct, on, action, off) => `<button type="button" class="fr-save${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-action="${action}" data-id="${esc(id)}" ${off ? 'disabled' : ''}><span class="fr-save-ic">${icon('save')}</span><span class="fr-save-t"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${typeof pct === 'number' && Number.isFinite(pct) ? `<span class="fr-pct">${esc(pctText(Math.min(100, pct)))}</span>` : ''}<span class="fr-tick">${icon('check')}</span></button>`;
+  function frNoPs5(textKey) {
+    return `<div class="fr-empty">${icon('console')}<div><strong>${esc(t('frNoPs5'))}</strong><p>${esc(t(textKey))}</p></div>${button(t('frGetSaves'),'frGetSaves','primary small-btn',blocked())}</div>`;
+  }
+  function frHome() {
+    const opt = (k, ic, title, desc, n) => `<button type="button" class="fr-opt fr-o-${k}" style="--i:${n}" data-action="frMode" data-k="${k}" ${exited || quitting ? 'disabled' : ''}><span class="fr-opt-ic">${icon(ic)}</span><span class="fr-opt-t"><b>${esc(t(title))}</b><small>${esc(t(desc))}</small></span><span class="fr-opt-go" aria-hidden="true">→</span></button>`;
+    const how = `<ol class="fr-how">${['frHow1','frHow2','frHow3'].map((k,i)=>`<li><span>${i + 1}</span>${esc(t(k))}</li>`).join('')}</ol>`;
+    return `<div class="fr-opts">${opt('ps5','console','frOptPs5','frOptPs5D',0)}${opt('file','upload','frOptFile','frOptFileD',1)}${opt('get','download','frOptGet','frOptGetD',2)}</div>${how}${frList()}<p class="cm-privacy">${icon('shield')}<span>${esc(t('frPrivacy'))}</span></p>`;
+  }
+  // Your codes: the codes this PC made that still work, Copy and Take back (deleted from the server at once)
+  function frList() {
+    const items = fr.items || [];
+    if (!items.length) return '';
+    const row = it => `<li class="fr-row"><span class="fr-row-code mono">${esc(frShow(it.code))}</span><span class="fr-row-t"><b>${esc(it.label || '')}</b><small>${esc(tv('frHoursLeft',{n:frLeft(it.exp)}))}</small></span>${fr.del === it.code
+      ? `<span class="fr-row-q">${button(t('frTakeBack'),'frDelYes','small-btn danger',false,`data-code="${esc(it.code)}"`)}${button(t('cmCancel'),'frDelNo','small-btn ghost')}</span>`
+      : `${button(t('frCopy'),'frCopy','small-btn',false,`data-code="${esc(it.code)}"`)}${button(t('frTakeBack'),'frDel','small-btn ghost',false,`data-code="${esc(it.code)}"`)}`}</li>`;
+    return `<section class="fr-mine" aria-labelledby="fr-mine-h"><h3 id="fr-mine-h">${icon('key')}<span>${esc(t('frYourCodes'))}</span><em>${items.length}</em></h3><ul>${items.map(row).join('')}</ul></section>`;
+  }
+  function frSendView() {
+    const ps5 = fr.mode === 'ps5', slots = docSlots(), list = ps5 ? [] : frFolderSaves(), a = aux.swap || {};
+    if (fr.sent) {
+      const s = fr.sent, code = frShow(s.code);
+      const tiles = code.split('').map((ch,i)=>ch === '-' ? `<span class="fr-dash" aria-hidden="true">–</span>` : `<span class="fr-tile" style="--i:${i}" aria-hidden="true">${esc(ch)}</span>`).join('');
+      return `<section class="fr-sent" role="status" aria-labelledby="fr-sent-h">${frBeam(frMe(),'',false,true)}<h2 id="fr-sent-h">${esc(t('frCodeReady'))}</h2><p>${esc(tv('frCodeReadyD',{label:s.label || ''}))}</p><div class="fr-code" role="img" aria-label="${esc(code)}">${tiles}</div><div class="actions fr-code-acts">${button(t('frCopy'),'frCopy','primary',false,`data-code="${esc(s.code)}"`)}${button(t('frShareAnother'),'frAgain','')}</div><p class="fr-exp">${icon('clock')}<span>${esc(tv('frUntil',{time:cmTime(s.exp)}))}</span></p><p class="cm-privacy">${icon('shield')}<span>${esc(t('frPrivacy'))}</span></p></section>`;
+    }
+    let pick;
+    if (ps5) {
+      const u = state?.user?.name;
+      pick = !state?.hasSession || !slots.length ? frNoPs5('frNoPs5D')
+        : `${u ? `<p class="fr-who">${icon('user')}<span>${esc(tv('frFromUser',{name:u}))}</span>${button(t('abSwitch'),'frSwitch','small-btn ghost',blocked() || fr.sending)}</p>` : ''}<div class="fr-saves" role="radiogroup" aria-label="${esc(t('frPickSave'))}">${slots.map(s=>frSaveBtn(s.file, s.subtitle || slotLabel(s.file), slotLabel(s.file), s.progress, fr.slot === s.file, 'frSlot', fr.sending)).join('')}</div>`;
+    } else {
+      const browse = `<div class="fr-browse">${icon('upload')}<span><b>${esc(t('frBrowseT'))}</b><small>${esc(t('frBrowseD'))}</small></span>${button(t('cmBrowse'),PHONE ? 'fsOpen' : 'frBrowse','primary small-btn',blocked() || fr.sending)}</div>`;
+      pick = browse + (a.loading && !list.length ? skeleton(2) : !list.length ? '' : `<div class="fr-saves" role="radiogroup" aria-label="${esc(t('frPickSave'))}">${list.slice(0,20).map(s=>frSaveBtn(s.id, s.subtitle || s.file, [String(s.user || '').replace(/^Folder: /,''), slotLabel(s.file)].filter(Boolean).join(' · '), s.progress, fr.source === s.id, 'frSource', fr.sending)).join('')}</div>`);
+    }
+    const ready = ps5 ? slots.some(s=>s.file === fr.slot) : list.some(s=>s.id === fr.source);
+    const at = FR_SEND.findIndex(([k])=>k === {check:'frStCheck',send:'frStSend',code:'frStCode'}[fr.step]);
+    const live = fr.sending || fr.error ? frBeam(frMe(),'',fr.sending,false) + frSteps(FR_SEND, Math.max(0, at), !!fr.error) : '';
+    const err = fr.error ? `<div class="banner" role="alert"><span>${esc(fr.error)}</span></div>` : '';
+    return `<section class="fr-panel" aria-labelledby="fr-p-h"><div class="fr-panel-h"><span class="fr-panel-ic">${icon(ps5 ? 'console' : 'upload')}</span><div><h2 id="fr-p-h">${esc(t(ps5 ? 'frOptPs5' : 'frOptFile'))}</h2><p>${esc(t(ps5 ? 'frOptPs5D' : 'frOptFileD'))}</p></div></div>${pick}${live}${err}<div class="actions fr-go">${button(fr.sending ? t('frSending') : t('frMakeCode'),'frSend','primary fr-gobtn',!ready || fr.sending || exited || quitting || running())}</div></section>`;
+  }
+  function frGetView() {
+    const j = state?.job, live = frLive() || fr.demo >= 0, jerr = frJobErr();
+    const slots = docSlots(), target = slots.find(s=>s.file === fr.target)?.file || slots.find(s=>s.file === selected)?.file || slots[0]?.file || '';
+    const head = `<div class="fr-panel-h"><span class="fr-panel-ic">${icon('download')}</span><div><h2 id="fr-p-h">${esc(t('frOptGet'))}</h2><p>${esc(t('frOptGetD'))}</p></div></div>`;
+    if (live) {
+      const at = fr.demo >= 0 ? fr.demo : ({friend_get:0,friend_check:1,friend_backup:2}[j.stage] ?? 3);
+      const pct = Math.round(((at + .5) / FR_GET.length) * 100);
+      return `<section class="fr-panel fr-live" aria-labelledby="fr-p-h">${head}${frBeam('',frMe(),true,false)}<div class="fr-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(t('frImporting'))}"><span style="width:${pct}%"></span></div>${frSteps(FR_GET, at, false)}<p class="fr-safe">${icon('shield')}<span>${esc(t('frSafe'))}</span></p></section>`;
+    }
+    const code = frClean(fr.code), off = blocked();
+    const err = jerr ? `<div class="banner" role="alert"><span>${esc(copy().errors[jerr.code] || jerr.detail || jerr.code)}</span>${button(t('cmRetry'),'frErrOk','small-btn')}</div>` : '';
+    const box = `<label class="fr-codebox" for="fr-code"><span>${esc(t('frCodeLabel'))}</span><input id="fr-code" type="text" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" inputmode="text" placeholder="ABCD-2345" value="${esc(frShow(code))}" ${off ? 'disabled' : ''}></label>`;
+    const into = !state?.hasSession || !slots.length ? frNoPs5('frNoPs5Get')
+      : `<div class="fr-into"><strong>${icon('swap')}<span>${esc(t('frInto'))}</span></strong>${state.user?.name ? `<p class="fr-who">${icon('user')}<span>${esc(tv('frToUser',{name:state.user.name}))}</span>${button(t('abSwitch'),'frSwitch','small-btn ghost',off)}</p>` : ''}<div class="fr-saves" role="radiogroup" aria-label="${esc(t('frInto'))}">${slots.map(s=>frSaveBtn(s.file, s.subtitle || slotLabel(s.file), slotLabel(s.file), s.progress, s.file === target, 'frTarget', off)).join('')}</div></div>`;
+    return `<section class="fr-panel" aria-labelledby="fr-p-h">${head}${box}${into}${err}<p class="fr-safe">${icon('shield')}<span>${esc(t('frSafe'))}</span></p><div class="actions fr-go">${button(t('frImport'),'frImport','primary fr-gobtn',code.length !== 8 || !target || off || needKey(),`data-slot="${esc(target)}"`)}</div></section>`;
+  }
+  function friendsView() {
+    const head = `<header class="card-head fr-head"><div class="eyebrow fr-eyebrow">${FR_SVG}<span>${esc(t('frName'))}</span><em class="trial-chip">${esc(t('trialTag'))}</em></div><h1 id="screen-title" tabindex="-1">${esc(t('frTitle'))}</h1><p>${esc(t('frIntro'))}</p></header>`;
+    if (cmNeedLogin()) return `${head}<div class="card-body fr-page"><div class="actions toolbar">${button(t('toolBack'),'closeView','ghost back-btn')}</div>${cmLoginView()}</div>`;
+    const busy = fr.sending || frLive() || fr.demo >= 0;
+    const back = button(t('toolBack'),fr.mode ? 'frHome' : 'closeView','ghost back-btn',busy);
+    const me = state?.commLogin === true ? `<span class="cm-me">${cmAva(cmUser())}<span>${esc(tv('cmSignedAs',{name:cmUser()}))}</span>${button(t('cmSignOut'),'cmSignOut','small-btn ghost',busy)}</span>` : '';
+    const main = !fr.mode && !frLive() && !frJobErr() ? frHome() : fr.mode === 'get' || frLive() || frJobErr() ? frGetView() : frSendView();
+    return `${head}<div class="card-body fr-page"><div class="actions toolbar">${back}${me}</div>${main}</div>`;
+  }
+  // on top of the Upload screen after a friend's save came in: whose it is, that the old one is backed up, the last step
+  function frArrivedLine() {
+    const a = fr.arrived;
+    if (!a || !state?.readyToUpload) return '';
+    return `<div class="fr-arrived" role="status">${FR_SVG}<div><strong>${esc(tv('frArrivedT',{name:a.from || t('frAFriend')}))}</strong><small>${esc(t('frArrivedD'))}</small></div></div>`;
+  }
+  async function frSend() {
+    const ps5 = fr.mode === 'ps5', body = ps5 ? {slot:fr.slot} : {source:fr.source};
+    if (fr.sending || !(body.slot || body.source)) return;
+    fr = {...fr,sending:true,step:'check',error:'',at:Date.now(),got:null}; render();
+    try { fr.got = await cmReq('friend_send', body); frTick(); }   // frTick shows the code once the animation played a little
+    catch (error) {
+      fr = {...fr,sending:false,step:fr.step || 'check'};
+      if (!cmLost(error)) fr.error = cmErr(error);
+      render();
+    }
+  }
+  // the 1-second tick (no timers of its own): Check -> Send while it sends, the code after at least 2 s of animation,
+  // and the demo import's steps
+  function frTick() {
+    if (fr.sending) {
+      const age = Date.now() - (fr.at || 0);
+      if (fr.got && age >= 2000) { const r = fr.got; fr = {...fr,sending:false,got:null,step:'code',sent:r,items:[r, ...(fr.items || []).filter(x=>x.code !== r.code)]}; chime(); render(); }
+      else if (fr.step === 'check' && age >= 700) { fr.step = 'send'; render(); }
+    }
+    if (fr.demo >= 0 && Date.now() - fr.demoAt >= 900) {
+      if (fr.demo < 3) { fr.demo++; fr.demoAt = Date.now(); render(); }
+      else { const slot = fr.target; fr.demo = -1; fr.arrived = {from:'Friend_99',slot}; view = ''; mockAction('swap'); toast(tv('frArrivedT',{name:'Friend_99'})); }
+    }
+  }
+  async function frCopy(code) {
+    const text = frShow(code);
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } finally { ta.remove(); }
+    }
+    toast(tv('frCopied',{code:text}));
+  }
+  async function frTakeBack(code) {
+    try { await cmReq('friend_delete',{code}); fr.items = (fr.items || []).filter(x=>x.code !== code); if (fr.sent?.code === code) fr.sent = null; toast(t('frTookBack')); }
+    catch (error) { if (!cmLost(error)) toast(cmErr(error), 'error'); }
+    fr.del = ''; render();
+  }
+  async function frImport(slot) {
+    const code = frClean(fr.code);
+    if (code.length !== 8 || !slot || blocked()) return;
+    fr.target = slot;
+    if (MOCK) {   // the demo: the steps play, then the Upload screen as after a real one
+      fr.demo = 0; fr.demoAt = Date.now(); render(); return;   // frTick plays the steps
+    }
+    fr.arrived = null;
+    await perform('friend_get',{code,slot});
+  }
+  function frClick(action, el) {
+    if (action === 'frMode') { fr = {...fr,mode:el.dataset.k,sent:null,error:'',step:''}; if (fr.mode === 'file' && !aux.swap?.data) void loadAux('swap'); if (fr.mode === 'ps5' && !fr.slot) fr.slot = docSlots().find(s=>s.file === selected)?.file || docSlots()[0]?.file || ''; render(); return true; }
+    if (action === 'frHome') { fr = {...fr,mode:'',sent:null,error:'',step:''}; render(); return true; }
+    if (action === 'frSlot') { fr.slot = el.dataset.id; fr.error = ''; render(); return true; }
+    if (action === 'frSource') { fr.source = el.dataset.id; fr.error = ''; render(); return true; }
+    if (action === 'frTarget') { fr.target = el.dataset.id; render(); return true; }
+    if (action === 'frBrowse') { if (!blocked()) void browseFolder(); return true; }
+    if (action === 'frSend') { void frSend(); return true; }
+    if (action === 'frCopy') { void frCopy(el.dataset.code); return true; }
+    if (action === 'frAgain') { fr = {...fr,sent:null,step:'',error:''}; render(); return true; }
+    if (action === 'frDel') { fr.del = el.dataset.code; render(); return true; }
+    if (action === 'frDelNo') { fr.del = ''; render(); return true; }
+    if (action === 'frDelYes') { void frTakeBack(el.dataset.code); return true; }
+    if (action === 'frImport') { void frImport(el.dataset.slot); return true; }
+    if (action === 'frErrOk') { dismissedError = errorKey(); render(); document.getElementById('fr-code')?.focus?.(); return true; }
+    // the PS5's saves first (the usual Download screen), then back here when they are on this PC
+    if (action === 'frGetSaves') { if (!blocked()) { fr.back = 'friends'; view = ''; editAgain = false; render(); } return true; }
+    if (action === 'frSwitch') { if (!blocked()) { fr.back = 'friends'; view = 'accounts'; openDd = ''; pickConsole = false; render(); } return true; }
     return false;
   }
   // Tools > About & credits (0.4.0): the version, the licence and where the source is, what this editor is based on, and
@@ -980,8 +1209,8 @@
   const FLOWS = {download:['connecting','need_power','reading_list','choose_account','downloading','decrypting','ready'],account:['decrypting','ready'],
     upload:['preparing','waiting_console','console_connected','transferring','uploaded'],patch:['patching','encrypting','importing','ready_to_upload'],
     pair:['pair_waiting_console','pair_reading','paired'],restore:['importing','ready_to_upload'],
-    refresh_users:['connecting','need_power','reading_list','ready'],swap_folder:['reading_list','decrypting','ready']};
-  const STAGE_EN = {connecting:'Connecting to the PS5',need_power:'Waiting for the power button',reading_list:'Reading the save list',choose_account:'Choosing the console user',downloading:'Downloading saves',decrypting:'Decrypting saves',ready:'Ready to edit',preparing:'Preparing the upload',waiting_console:'Waiting for the PS5 transfer',console_connected:'PS5 connected',transferring:'Sending saves',uploaded:'Upload complete',patching:'Applying changes',encrypting:'Encrypting',importing:'Packing for upload',ready_to_upload:'Ready to upload',pair_waiting_console:'Waiting for pairing on the PS5',pair_reading:'Reading pairing',paired:'Paired'};
+    refresh_users:['connecting','need_power','reading_list','ready'],swap_folder:['reading_list','decrypting','ready'],friend:['friend_get','friend_check','friend_backup','patching','encrypting','importing','ready_to_upload']};
+  const STAGE_EN = {friend_get:'Getting your friend’s save',friend_check:'Checking the save',friend_backup:'Backing up your save',connecting:'Connecting to the PS5',need_power:'Waiting for the power button',reading_list:'Reading the save list',choose_account:'Choosing the console user',downloading:'Downloading saves',decrypting:'Decrypting saves',ready:'Ready to edit',preparing:'Preparing the upload',waiting_console:'Waiting for the PS5 transfer',console_connected:'PS5 connected',transferring:'Sending saves',uploaded:'Upload complete',patching:'Applying changes',encrypting:'Encrypting',importing:'Packing for upload',ready_to_upload:'Ready to upload',pair_waiting_console:'Waiting for pairing on the PS5',pair_reading:'Reading pairing',paired:'Paired'};
   function elapsedText(j) { const sec = Math.max(0,Math.floor(Date.now() / 1000 - (j.started || Date.now() / 1000))); const p2 = n => String(n).padStart(2,'0'); return sec >= 3600 ? `${Math.floor(sec / 3600)}:${p2(Math.floor(sec / 60) % 60)}:${p2(sec % 60)}` : `${Math.floor(sec / 60)}:${p2(sec % 60)}`; }
   function timeline(j) {
     const flow = FLOWS[j.kind]; if (!flow) return '';
@@ -1281,6 +1510,17 @@
   // save's own saved-at time is the edit time (engine money.stamp_saved, Trial), so it is the newest in the game's list.
   // 0.6.4: a swapped save shows in the game with the name and % of the save swapped in (engine _import_slot: SUBTITLE),
   // not the old save's (the owner's screenshot said both). One short line.
+  // 0.6.10 (the owner: "always warn them about the autosave ... say to switch it to the normal one"): the game writes the
+  // Autosave again while you play, and Continue / Load Game pick different saves, so edits to it look lost. A warning
+  // under the save picker, with one click to the newest normal save of the same account.
+  const isAutosave = isAuto;
+  function autoWarn(s) {
+    if (!isAutosave(s)) return '';
+    const other = latest((state?.slots || []).filter(x=>!x.locked && !isAutosave(x)));
+    const L = other ? saveLabel(other.file) : null;
+    const name = other ? (L.name || other.subtitle || slotLabel(other.file)) : '';
+    return `<div class="banner warn autosave-warn" role="alert">${icon('alert')}<span><strong>${esc(t('autoWarnTitle'))}</strong> ${esc(t('autoWarnBody'))}</span>${other ? `<button class="btn" data-action="pickSlot" data-value="${esc(other.file)}">${esc(tv('autoWarnSwitch',{name}))}</button>` : `<em class="muted small">${esc(t('autoWarnNone'))}</em>`}</div>`;
+  }
   function gameWhere(s) {
     const auto = /memory\.dat$/i.test(s.inner || '') || /sce_sdmemory/i.test(s.file || ''), at = s.editedAt || s.gameSaved, sw = s.swappedFrom;
     const name = (sw && sw.subtitle) || s.subtitle || '', progress = sw ? sw.progress : s.progress;
@@ -3280,7 +3520,7 @@
     const common = slot.items.filter(i=>i.kind !== 'other' && !HIDDEN_KINDS.has(i.kind)), advanced = slot.items.filter(i=>i.kind === 'other'), accs = state.accounts || [];
     // every account on the PS5 at the last download: pick one, then any of its saves; no-save accounts are shown, not pickable
     const accountDd = accs.length > 1 ? dropdown('account',`PSN accounts on ${state.console?.name || 'the PS5'}`,accs.map((a,i)=>a.noSave ? {value:'none:'+a.owner,title:a.name,sub:(a.new ? 'New account' : 'On this PS5')+' · no GTA VI save yet',badge:'No save',badgeClass:'warn',disabled:true} : {value:String(a.entryId),title:a.name,sub:(a.saved || accVer(a) ? accSaved(a) : '')+(a.downloaded === false ? ' · click to download' : ''),badge:a.new ? 'New account' : i === 0 ? 'Last played' : ''}),String(accs.find(accOpen)?.entryId ?? ''),'pickAccount',blocked())+`<p class="muted small account-note">${accs.length} ${accs.length === 1 ? 'account' : 'accounts'} on the PS5 at your last download. Added or removed one? ${button('Download again','download','link-btn',blocked() || needKey())} to refresh the list.</p>` : '';
-    const saveDd = dropdown('save',t('slots'),[...slots].sort((a,b)=>(saveLabel(b.file).fav ? 1 : 0) - (saveLabel(a.file).fav ? 1 : 0)).map(s=>{ const L = saveLabel(s.file); return {value:s.file,title:(L.fav ? '★ ' : '') + (L.name || s.subtitle || s.file),titleClass:'slot-title',sub:[L.name ? s.subtitle || s.file : '', slotMeta(s) || `${t('revision')} ${s.revision}`].filter(Boolean).join(' · '),badge:s.locked ? 'Locked' : s.modified ? 'Prepared' : s.file === newest.file ? t('latest') : '',badgeClass:s.locked ? 'warn' : s.modified ? 'ok' : '',disabled:!!s.locked}; }),selected,'pickSlot',blocked());
+    const saveDd = dropdown('save',t('slots'),slots.filter(s=>!autoHidden(s)).sort((a,b)=>(saveLabel(b.file).fav ? 1 : 0) - (saveLabel(a.file).fav ? 1 : 0)).map(s=>{ const L = saveLabel(s.file); return {value:s.file,title:(L.fav ? '★ ' : '') + (L.name || s.subtitle || s.file),titleClass:'slot-title',sub:[L.name ? s.subtitle || s.file : '', slotMeta(s) || `${t('revision')} ${s.revision}`].filter(Boolean).join(' · '),badge:s.locked ? 'Locked' : s.modified ? 'Prepared' : s.file === newest.file ? t('latest') : '',badgeClass:s.locked ? 'warn' : s.modified ? 'ok' : '',disabled:!!s.locked}; }),selected,'pickSlot',blocked());
     let n = 0;
     // 2026-12-04, the owner: less scrolling. A long group (Ammo, Skills: more than 6 rows) starts folded to one line that
     // still says how many rows are full and how many are changed; one click opens it. Rows stay on the page when folded.
@@ -3293,7 +3533,7 @@
     const tabs = new Set(hasUnl ? [...(slot.items.some(i=>i.kind === 'car') || phoneOpen() ? ['vehicles'] : []), ...(gunItems().length || [0, 1].some(k=>kitRow(k)) ? ['weapons'] : [])] : []);
     const jumps = [['packages','bolt','Packages'],['money','money',t('moneyTitle')],...(hasUnl ? [['unlocks','star','Unlocks']] : []),...(hasUnl && tabs.has('vehicles') ? [['cars','car',t('tabVehicles'),'vehicles']] : []),...(hasUnl && tabs.has('weapons') ? [['weapons','weapon',t('tabWeapons'),'weapons']] : [])].map(([id,ic,label,tab])=>`<button type="button" class="jump${tab ? ' jump-tab' : ''}" id="jump-${id}" data-action="jump" data-target="ed-${tab ? 'unlocks' : id}"${tab ? ` data-tab="${tab}" title="${esc(label)}" aria-label="${esc(label)}"` : ''} data-tip="${esc(label)}" ${chapter === id ? 'aria-current="true"' : ''}>${icon(ic)}<span>${esc(label)}</span></button>`).join('');
     const lib = slot.file === LIB;
-    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}</div>${saveTools(slot)}${swapCard(slot)}`}${packageCard()}<div class="sec-head" id="ed-money" tabindex="-1">${icon('money')}<h2>${esc(t('moneyTitle'))}</h2><span class="count">${common.length}</span></div><div class="money-head"><span>${esc(t('item'))}</span><span>${esc(t('current'))}</span><span></span><span>${esc(t('target'))}</span><span></span></div>${groups}<p class="zero-note">${esc(t('zero'))}</p>${lib ? '' : exportNote()}${unl ? `<div class="ed-unlocks" id="ed-unlocks" tabindex="-1">${unl}</div>` : ''}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${getChanges().some(i=>i.newValue === null) ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<details class="review" id="review"><summary><span id="review-sum">${esc(changeCount() ? 'Review: ' + countText(changeCount()) : 'Review changes')}</span></summary><ul class="review-list" id="review-list">${reviewItems() || '<li class="muted">Nothing changed yet.</li>'}</ul></details><nav class="edit-jump" aria-label="${esc(t('steps')[2])}">${jumps}</nav><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button('Undo all','resetAll','ghost small-btn',blocked() || !changeCount())}${lib ? button('Save as new copy','patchNew','ghost small-btn',blocked() || !canPatch()) : ''}${button(lib ? 'Save (overwrite)' : t('generate')+' →','patch','primary',blocked() || !canPatch())}</span></div></div>`;
+    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}</div>${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${packageCard()}<div class="sec-head" id="ed-money" tabindex="-1">${icon('money')}<h2>${esc(t('moneyTitle'))}</h2><span class="count">${common.length}</span></div><div class="money-head"><span>${esc(t('item'))}</span><span>${esc(t('current'))}</span><span></span><span>${esc(t('target'))}</span><span></span></div>${groups}<p class="zero-note">${esc(t('zero'))}</p>${lib ? '' : exportNote()}${unl ? `<div class="ed-unlocks" id="ed-unlocks" tabindex="-1">${unl}</div>` : ''}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${getChanges().some(i=>i.newValue === null) ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<details class="review" id="review"><summary><span id="review-sum">${esc(changeCount() ? 'Review: ' + countText(changeCount()) : 'Review changes')}</span></summary><ul class="review-list" id="review-list">${reviewItems() || '<li class="muted">Nothing changed yet.</li>'}</ul></details><nav class="edit-jump" aria-label="${esc(t('steps')[2])}">${jumps}</nav><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button('Undo all','resetAll','ghost small-btn',blocked() || !changeCount())}${lib ? button('Save as new copy','patchNew','ghost small-btn',blocked() || !canPatch()) : ''}${button(lib ? 'Save (overwrite)' : t('generate')+' →','patch','primary',blocked() || !canPatch())}</span></div></div>`;
   }
   function savesLine() {
     const l = limits();
@@ -3313,7 +3553,7 @@
   }
   function uploadView() {
     const head = uploadWho() + savesLine();
-    return heading(t('uploadTitle'),t('uploadDesc'),3)+`<div class="card-body">${head ? `<div class="manifest">${head}</div>` : ''}<div class="mission-steps"><div class="instruction"><div class="instruction-number">01</div><label class="checklist"><input type="checkbox" id="deleted" ${deleted ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span><strong>${esc(t('deleted'))}</strong><small>${esc(t('deleteWhy'))}</small></span></label><span class="route">${crumbs(t('deletePath'))}</span></div><div class="instruction"><div class="instruction-number">02</div><strong>${esc(t('transferSecond'))}</strong><span class="route">${crumbs(t('transferPath'))}</span></div></div><div class="actions">${button('← Back to edit','editAgain','ghost back-btn',blocked())}<span class="muted small">${esc(t('checkFirst'))}</span>${button(t('upload')+' →','upload','primary',uploadBlocked(),subnetMismatch() ? 'aria-describedby="subnet-warning"' : '')}</div></div>`;
+    return heading(t('uploadTitle'),t('uploadDesc'),3)+`<div class="card-body">${frArrivedLine()}${head ? `<div class="manifest">${head}</div>` : ''}<div class="mission-steps"><div class="instruction"><div class="instruction-number">01</div><label class="checklist"><input type="checkbox" id="deleted" ${deleted ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span><strong>${esc(t('deleted'))}</strong><small>${esc(t('deleteWhy'))}</small></span></label><span class="route">${crumbs(t('deletePath'))}</span></div><div class="instruction"><div class="instruction-number">02</div><strong>${esc(t('transferSecond'))}</strong><span class="route">${crumbs(t('transferPath'))}</span></div></div><div class="actions">${button('← Back to edit','editAgain','ghost back-btn',blocked())}<span class="muted small">${esc(t('checkFirst'))}</span>${button(t('upload')+' →','upload','primary',uploadBlocked(),subnetMismatch() ? 'aria-describedby="subnet-warning"' : '')}</div></div>`;
   }
   function progress() {
     const p = state.job.progress;
@@ -3458,6 +3698,52 @@
     chapter = cur;
     for (const id of ['packages','money','unlocks']) document.getElementById('jump-' + id)?.setAttribute('aria-current', String(id === cur));
   }
+  // 0.7.0 (the owner: "make it faster ... keep everything the same"): a redraw changes only the parts of the page that
+  // differ, instead of rebuilding all ~1,400 elements (each rebuild re-styled the whole page: 25-65 ms a click). The HTML
+  // is the same as before; elements that stay keep their place, images and running animations. The app shell's --t (the
+  // background loop's phase, there only so a rebuilt page did not restart it) is set once, as the shell now stays.
+  // Every listener is on root (delegated), so nothing is lost. A DOM without <template> (the selftest's) gets innerHTML.
+  const MORPH = typeof document.createElement === 'function' && (()=>{ try { return !!document.createElement('template').content; } catch { return false; } })();
+  function paint(html) {
+    if (!MORPH || !root.firstChild) { root.innerHTML = html; return; }
+    const tpl = document.createElement('template'); tpl.innerHTML = html;
+    morphKids(root, tpl.content);
+  }
+  function sameNode(a, b) {
+    return a.nodeType === b.nodeType && (a.nodeType !== 1 || (a.tagName === b.tagName && (a.id || '') === (b.id || '') && (a.getAttribute('type') || '') === (b.getAttribute('type') || '')));
+  }
+  function morphKids(from, to) {
+    let a = from.firstChild, b = to.firstChild;
+    while (b) {
+      const nb = b.nextSibling;
+      if (!a) { from.appendChild(b); b = nb; continue; }
+      const na = a.nextSibling;
+      if (sameNode(a, b)) {
+        if (a.nodeType === 1) { morphAttrs(a, b); if (a.tagName !== 'TEXTAREA') morphKids(a, b); morphValue(a, b); }
+        else if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue;
+        a = na;
+      } else { from.replaceChild(b, a); a = na; }
+      b = nb;
+    }
+    while (a) { const n = a.nextSibling; from.removeChild(a); a = n; }
+  }
+  function morphAttrs(a, b) {
+    const keepT = a.classList && a.classList.contains('app-shell');
+    for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
+    for (const at of [...b.attributes]) {
+      if (keepT && at.name === 'style' && /^--t:/.test(a.getAttribute('style') || '') && /^--t:[^;]*$/.test(at.value)) continue;
+      if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+    }
+  }
+  function morphValue(a, b) {   // what a rebuilt element had: its value / checked from the new HTML
+    const tag = a.tagName;
+    if (tag === 'INPUT') { const ty = (a.getAttribute('type') || '').toLowerCase();
+      if (ty === 'checkbox' || ty === 'radio') { if (a.checked !== b.hasAttribute('checked')) a.checked = b.hasAttribute('checked'); }
+      else if (ty !== 'file' && ty !== 'password' && a.value !== (b.getAttribute('value') ?? '')) a.value = b.getAttribute('value') ?? ''; }   // a password is never written into the page's HTML: the box keeps what was typed
+    else if (tag === 'TEXTAREA') { if (a.value !== b.textContent) a.value = b.textContent; }
+    else if (tag === 'SELECT') { const o = [...a.options].findIndex(x=>x.hasAttribute('selected')); a.selectedIndex = o >= 0 ? o : 0; }
+    else if (tag === 'DETAILS') { if (a.open !== b.hasAttribute('open')) a.open = b.hasAttribute('open'); }
+  }
   function render() {
     syncDraft();
     pctTarget = null;
@@ -3478,7 +3764,7 @@
     const power = !!(!exited && !offline && state && running() && state.job.needPower);
     const step = state ? shownStep() : 0;
     // Presentation only: which screen this is (mirrors the chain below), so the card entrance plays once per screen change.
-    const screenKey = exited || offline ? 'pause' : !state ? 'loading' : activeError() ? 'error' : ['history','health','about','testmode','phone'].includes(view) || (['libedit','doctor','community'].includes(view) && !running()) ? view : view === 'accounts' && !running() ? 'accounts' : running() ? 'run' : pickConsole ? 'connect' : state.job?.stage === 'uploaded' && state.job.status === 'done' ? 'complete' : !state.console ? 'connect' : !state.paired ? 'pair' : !state.hasSession ? 'download' : state.readyToUpload && !editAgain ? 'upload' : 'edit';
+    const screenKey = exited || offline ? 'pause' : !state ? 'loading' : activeError() && !frJobErr() ? 'error' : ['history','health','about','testmode','phone'].includes(view) || (['libedit','doctor','community'].includes(view) && !running()) || (view === 'friends' && (!running() || frLive())) ? view : view === 'accounts' && !running() ? 'accounts' : running() ? 'run' : pickConsole ? 'connect' : state.job?.stage === 'uploaded' && state.job.status === 'done' ? 'complete' : !state.console ? 'connect' : !state.paired ? 'pair' : !state.hasSession ? 'download' : state.readyToUpload && !editAgain ? 'upload' : 'edit';
     // The key card's green "Key ready" stays on the screen where the key arrived and is gone after the next screen change.
     if (!state?.garlic?.hasKey || state.garlic.login?.status !== 'done') keyUi.readyOn = '';
     else if (!keyUi.readyOn) keyUi.readyOn = screenKey;
@@ -3487,7 +3773,7 @@
     let body;
     if (exited || offline) body = astraxoLocked && !exited && PHONE ? `<header class="card-head"><h1 id="screen-title" tabindex="-1" role="status">Scan the QR code again</h1><p>This phone is not connected to the editor any more. On your PC: GTA VI Save Editor → Tools → Use on phone, then scan the code with this phone.</p></header>` : astraxoLocked && !exited ? `<header class="card-head"><h1 id="screen-title" tabindex="-1" role="status">Sign in to Astra XO</h1><p>The GTA VI Save Editor works inside a signed-in Astra XO only. Open Astra XO, sign in, then choose PS5 Save Mods → GTA VI Save Editor.</p></header>` : `<header class="card-head"><h1 id="screen-title" tabindex="-1" role="status">${esc(t(exited ? 'quitDone' : 'offline'))}</h1></header>`;
     else if (!state) body = heading(t('loading'),t('wait'),0)+`<div class="card-body"><div class="status-orb running"></div></div>`;
-    else if (activeError()) body = errorView(activeError());
+    else if (activeError() && !frJobErr()) body = errorView(activeError());
     else if (view === 'history') body = historyView();
     else if (view === 'health') body = healthView();
     else if (view === 'about') body = aboutView();
@@ -3496,6 +3782,7 @@
     else if (view === 'doctor' && !running()) body = doctorView();
     else if (view === 'lab' && state?.lab === true) body = clabView();
     else if (view === 'community' && !running()) body = communityView();   // 2026-12-05 Trial: Community saves (a Get shows its job, then Upload)   // a fix shows its progress, then this again (before / after)
+    else if (view === 'friends' && (!running() || frLive())) body = friendsView();   // 2026-12-06 Trial: Share with Friends (a receive shows its own steps here, then Upload)
     else if (view === 'libedit' && !running()) body = libEditView();   // a library open or save shows its progress, then this again
     else if (view === 'accounts' && !running()) body = accountsView();   // a refresh shows its progress, then the list again
     else if (running()) body = runningView();
@@ -3511,11 +3798,11 @@
     if (entering < 0) { enterAt = 0; entering = Infinity; }   // the clock was set back: the entrance counts as played
     const enter = entering < 700 ? `data-enter style="--enter:-${(entering / 1000).toFixed(2)}s" ` : '';
     if (PART === 'side') {   // the left column only; the main page shows every window, toast and page
-      root.innerHTML = `<div class="app-shell part-side-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout">${power ? '' : `<aside class="sidebar">${membersCard()}${doctorCard()}${commCard()}${stepsNav(step)}${accountCard()}${toolsNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}</div></div>`;
+      paint(`<div class="app-shell part-side-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout">${power ? '' : `<aside class="sidebar">${membersCard()}${doctorCard()}${commCard()}${frCard()}${stepsNav(step)}${accountCard()}${toolsNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}</div></div>`);
       return;
     }
     if (PARTS && PART === 'main') PARTS.postMessage({draw: 1});
-    root.innerHTML = `<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout${PART === 'main' ? ' no-rail' : ''}" ${power ? 'inert' : ''}>${PART === 'main' ? '' : `<aside class="sidebar">${PART === 'side' ? '' : `<div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div></div>${discordCard()}`}${membersCard()}${doctorCard()}${commCard()}${stepsNav(step)}${accountCard()}${toolsNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}${studioView()}${rpView()}${gpAddView()}<div class="content">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${power ? '' : acctBar()}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyShown ? '' : keyCard()}${view && view !== 'accounts' && running() ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p>${esc(t('footer'))}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView() + discordWelcome() + membersView() + swapInfoView()}${power ? '' : membersPop()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : 'offline') : state ? copy().stages[state.job?.stage] || t('steps')[step] : t('loading'))}</div></div>`;
+    paint(`<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout${PART === 'main' ? ' no-rail' : ''}" ${power ? 'inert' : ''}>${PART === 'main' ? '' : `<aside class="sidebar">${PART === 'side' ? '' : `<div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div></div>${discordCard()}`}${membersCard()}${doctorCard()}${commCard()}${frCard()}${stepsNav(step)}${accountCard()}${toolsNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}${studioView()}${rpView()}${gpAddView()}<div class="content">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${power ? '' : acctBar()}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyShown ? '' : keyCard()}${view && view !== 'accounts' && running() && !(view === 'friends' && frLive()) ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p>${esc(t('footer'))}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView() + discordWelcome() + membersView() + swapInfoView()}${power ? '' : membersPop()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : 'offline') : state ? copy().stages[state.job?.stage] || t('steps')[step] : t('loading'))}</div></div>`);
     document.documentElement.lang = window.UI_LANGUAGES[lang].locale;
     document.documentElement.classList?.toggle('menu-open', PHONE && menuOpen && !power);
     const live = running() && pctTarget !== null ? `${Math.round(pctTarget)}% · ` : running() ? '… ' : state?.job?.stage === 'uploaded' && state.job.status === 'done' ? '✓ ' : '';
@@ -3556,8 +3843,14 @@
       const done = {download:'Saves ready to edit',refresh_users:'User list updated',account:'Account loaded',patch:'Changes prepared — ready to upload',upload:'Upload complete',pair:'PS5 paired',restore:'Originals ready to upload',swap_folder:'Saves from the folder added to Save Swap'}[next.job.kind];
       if (next.job.kind === 'swap_folder') { swap.user = swap.want; swap.pick = '';
         // 0.6.2 (owner: "maybe they want to share there own save from the folder"): back to Share a save, the folder's saves first
-        if (view === 'community' && cm.folderWant) { cm.folder = cm.folderWant; cm.folderWant = ''; cm.tab = 'share'; } else swapOpen = true;
+        if (view === 'community' && cm.folderWant) { cm.folder = cm.folderWant; cm.folderWant = ''; cm.tab = 'share'; }
+        else if (view === 'friends' && fr.folderWant) { fr.folder = fr.folderWant; fr.folderWant = ''; fr.mode = 'file'; fr.source = ''; }   // Share with Friends: Upload a PS5 Save
+        else swapOpen = true;
         if (view === 'libedit') libWant = swap.want; void loadAux('swap'); }
+      // Share with Friends: the friend's save is in; the usual Upload screen sends it (its top line says whose it is)
+      if (next.job.kind === 'friend') { fr.arrived = {...(next.job.friend || {})}; if (view === 'friends') { view = ''; fr.mode = ''; fr.code = ''; } editAgain = false; toast(tv('frArrivedT',{name:fr.arrived.from || t('frAFriend')})); chime(); }
+      if (next.job.kind === 'upload') fr.arrived = null;
+      if (fr.back && ['download','account'].includes(next.job.kind)) { view = fr.back; fr.back = ''; }   // Get my saves / Switch from Share with Friends: back there
       if (done) { toast(done); if (['download','account','upload'].includes(next.job.kind)) chime(); }
     }
     state = next;
@@ -3627,8 +3920,9 @@
     exited = id === 'quit_done'; quitError = id === 'quit_busy' ? 'quitBusy' : '';
     scenario = id; consoles = fixture.consoles; searched = true; pending = false; localError = null; dismissedError = ''; deleted = false; draftVersion = ''; powerJob = null;
     keyUi = {value:'',error:'',keyError:'',readyOn:'',demoAt:0};
-    if (fixture.view || ['history','health','accounts','about','testmode','doctor','community'].includes(view)) view = fixture.view || '';
-    if (fixture.community) cm = {...cm,...fixture.community,th:fixture.community.th || CM_TH0(),share:{...CM_SHARE0(),...(fixture.community.share || {})}};
+    if (fixture.view || ['history','health','accounts','about','testmode','doctor','community','friends'].includes(view)) view = fixture.view || '';
+    fr = {...FR0(),...(fixture.friends || {})};   // Share with Friends scenes (friends, friends_ps5, friends_code, friends_get, friends_receive)
+    if (fixture.community) cm = {...cm,user:null,login:CM_LOGIN0(),...fixture.community,th:fixture.community.th || CM_TH0(),share:{...CM_SHARE0(),...(fixture.community.share || {})}};
     doc = {...DOC0,...(fixture.doctor || {})};   // Save Doctor scenes bring their scan (doctor, doctor_scan, doctor_healthy, doctor_fixed)   // a scene may open a tool page (History); the others close it, and Switch account (Choose account opens it)
     unlockTab = fixture.tab || 'vehicles'; vehUi = {way:fixture.way || 'phone',cls:'all',sub:'',q:'',mq:'',page:1,hideTrials:false}; gunUi = {kind:'all',kit:null}; presetUi = {who:0,tab:fixture.presetTab || 'list'}; lookUi = {pic:['',''], adult:false}; wardUi.group = 'all'; wardUi.open.clear();
     acceptState(fixture.state); offline = id === 'offline'; render();
@@ -3640,7 +3934,7 @@
   // All real transport is centralized. Mock returns before reaching fetch.
   async function request(action, body = {}) {
     if (MOCK) throw new Error('Demo must never enter real transport');
-    const response = await fetch(`/api/${action}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(action === 'pick_folder' ? 900000 : /^comm_(share|photo|list|card|like|report|delete|moderate)$/.test(action) ? 180000 : 15000)});
+    const response = await fetch(`/api/${action}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(action === 'pick_folder' ? 900000 : /^(comm_(share|photo|list|card|like|report|delete|moderate)|friend_(send|delete))$/.test(action) ? 180000 : 15000)});
     let result;
     try { result = action === 'quit' && response.ok ? {} : await response.json(); } catch { throw {code:'request_failed',detail:`HTTP ${response.status}`}; }
     if (!response.ok) throw {code:result.error || 'request_failed',detail:result.detail || ''};
@@ -3785,11 +4079,12 @@
     if (action === 'pickAccount') { openDd = ''; const a = (state.accounts || []).find(x=>String(x.entryId) === el.dataset.value); if (a && !accOpen(a) && !blocked()) void perform('account',{entryId:a.entryId}); else render(); return; }
     if (action === 'pickOwner') { openDd = ''; chosenOwner = el.dataset.value; render(); return; }
     if (action === 'confirmOwner') { void perform('choose_account',{owner:chosenOwner}); return; }
-    if (action === 'openView' && el.dataset.view === 'community' && state?.community === false) return;
-    if (action === 'openView') { view = el.dataset.view; openDd = ''; render(); if (view === 'phone') void loadPhone(); else if (view === 'doctor') doctorOpen(); else if (view === 'community') commOpen(); else if (view === 'lab') void clabLoad(); else void loadAux(view === 'libedit' ? 'swap' : view); return; }
+    if (action === 'openView' && ['community','friends'].includes(el.dataset.view) && state?.community === false) return;
+    if (action === 'openView') { view = el.dataset.view; openDd = ''; render(); if (view === 'phone') void loadPhone(); else if (view === 'doctor') doctorOpen(); else if (view === 'community') commOpen(); else if (view === 'friends') frOpen(); else if (view === 'lab') void clabLoad(); else void loadAux(view === 'libedit' ? 'swap' : view); return; }
     if (action === 'docRescan') { void loadDoctor(docSlot()); return; }
     if (action === 'docSlot') { if (!doc.loading && el.dataset.slot !== docSlot()) { doc = {...DOC0,mockFixed:doc.mockFixed,slot:el.dataset.slot}; void loadDoctor(el.dataset.slot); } return; }
     if (action.startsWith('cm') && cmClick(action, el)) return;
+    if (action.startsWith('fr') && frClick(action, el)) return;
     if (action === 'docStuck') { doc.stuck = doc.stuck === el.dataset.k ? '' : el.dataset.k; render(); return; }
     if (action === 'docFix') { void doctorFix([el.dataset.id]); return; }
     if (action === 'docCopy') { void docCopy(); return; }
@@ -4168,6 +4463,8 @@
     if (el.id === 'garlic-key') { keyUi.value = el.value; return; }
     if (el.id === 'swap-q') { swap.q = el.value.slice(0, 40).toLowerCase(); for (const r of root.querySelectorAll('.swap-drop .sd-row')) r.hidden = !!swap.q && !(r.dataset.q || '').includes(swap.q); return; }
     if (el.id === 'cm-q') { cm.q = el.value.slice(0, 60); return; }   // Community: Enter or leaving the box searches (change)
+    if (el.id === 'fr-code') { const c = frClean(el.value), v = frShow(c); fr.code = c; if (el.value !== v) el.value = v; const b = root.querySelector('[data-action="frImport"]'); if (b) b.disabled = c.length !== 8 || !b.dataset.slot || blocked() || needKey(); return; }   // Share with Friends: XXXX-XXXX as it is typed
+    if (el.id === 'cm-user' || el.id === 'cm-pw') { cm.login[el.id === 'cm-user' ? 'name' : 'pw'] = el.value; return; }   // the free app's sign-in (kept in memory only)
     if (el.id === 'cm-cmt') { cm.th.text = el.value.slice(0, 500); const b = root.querySelector('[data-action="cmSend"]'); if (b) b.disabled = cm.th.sending || !cm.th.text.trim(); return; }
     if (el.id === 'cm-vu' || el.id === 'cm-vd') { cm[el.id === 'cm-vu' ? 'vu' : 'vd'] = el.value.slice(0, 8); return; }
     if (el.id === 'cm-title' || el.id === 'cm-body') { cm.share[el.id === 'cm-title' ? 'title' : 'body'] = el.value; const b = root.querySelector('[data-action="cmShare"]'); if (b) b.disabled = !(cm.share.card && !cm.share.loading && cm.share.title.trim().length >= 3 && !cm.share.sending && !cm.share.adding && cmSources().some(x=>x.id === cm.share.source)); return; }
@@ -4226,6 +4523,8 @@
     if (PHONE && menuOpen && event.key === 'Escape') { menuOpen = false; render(); return; }
     if (state?.whatsNew && !wnClosed && event.key === 'Escape') { void whatsNewSeen(); return; }
     if (mbOpen && event.key === 'Escape') { mbOpen = false; render(); return; }
+    if (event.key === 'Enter' && event.target?.id === 'fr-code') { event.preventDefault(); const b = root.querySelector('[data-action="frImport"]'); if (b && !b.disabled) void frImport(b.dataset.slot); return; }
+    if (event.key === 'Enter' && (event.target?.id === 'cm-user' || event.target?.id === 'cm-pw')) { event.preventDefault(); void cmLogin(); return; }
     if (!dcwClosed && state?.news?.discord === false && event.key === 'Escape' && root.querySelector('.dcw-card')) { void dcwSeen(false); return; }
     if (studioUi.id && event.key === 'Escape') { studioUi.id = ''; render(); return; }
     if (swap.info && event.key === 'Escape') { swap.info = ''; render(); return; }
@@ -4262,5 +4561,5 @@
   window.addEventListener('scroll',()=>spyChapter(true),{passive:true});   // lights the chapter in view; reads the open tab's list there
   if (MOCK) setScenario('edit');
   else { render(); void poll(); }
-  setInterval(()=>{ demoKey(); tick(); docTick(); clabTick(); mbTick(); },1000);
+  setInterval(()=>{ demoKey(); tick(); docTick(); clabTick(); mbTick(); frTick(); },1000);
 })();

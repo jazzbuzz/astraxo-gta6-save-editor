@@ -2027,12 +2027,13 @@ def upgrade_items(b):
 
 
 def profile_items(b):
-    """2026-12-05 Trial: "Criminal profile: Professional" (engine/neon_profile.py), one row per character not locked as
-    Irredeemable: value 0, or 1 when the profile is at neon_profile.TARGET already."""
+    """2026-12-05 Trial: "Criminal profile: Professional" (engine/neon_profile.py), one row per character: value 0, or 1
+    when the profile is at neon_profile.TARGET already. 0.6.9: a character held at Irredeemable gets a row too
+    ('locked': the fix also clears the hold)."""
     import neon_profile
     return [{'src': 'profile', 'inv': r['inv'], 'idx': 0, 'kind': 'profile', 'name': 'Criminal profile: Professional',
-             'value': 1 if r['done'] else 0, 'max': 1, 'profile': round(r['value'], 2)}
-            for r in neon_profile.read(b) if not r['locked']]
+             'value': 1 if r['done'] else 0, 'max': 1, 'profile': round(r['value'], 2), 'locked': r['locked']}
+            for r in neon_profile.read(b)]
 
 
 def collectible_items(ents, secs):
@@ -2614,6 +2615,14 @@ def patch(b, changes, policy=None):
         except neon_variants.VariantError as e:
             raise SaveError('variants_%s' % e)
         log.append({'what': 'variants', 'changes': vlog, 'trial': True})
+    elif gun_kits or add_guns:                   # 0.6.9 (a Discord user: "unlock all the gun variants" did not work):
+        import neon_variants                     # added variant kits stayed at unlock state 0 = hidden in game unless
+        try:                                     # the separate "shown in game" fix was also ticked. Now they are shown.
+            out, vlog = neon_variants.apply(out)
+            if vlog:
+                log.append({'what': 'variants', 'changes': vlog, 'trial': True, 'auto': True})
+        except neon_variants.VariantError:       # an unknown layout: the guns are still added, only not raised
+            log.append({'what': 'variants', 'changes': [], 'trial': True, 'auto': True, 'skipped': 'layout'})
     if want_goldcamo:                            # 2026-12-04 Trial: on the finished save; checks itself, all or nothing
         import neon_goldcamo
         try:

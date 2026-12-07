@@ -14,6 +14,9 @@ What it looks for, and the evidence (research on the 283 distinct saves on the o
     every save here: no game-given piece is ever flagged (every flagged piece has unlock state 0 or no entry; the game
     writes 14 or 15 when it hands one out), while single pieces bought in shops (1 or 2 of a set) are never flagged.
     Pieces being worn or used in a saved outfit are kept (the card says so).
+    2026-12-06: 10 saves that came to this PC that day own the Cellerica cap at state 15 (the game gave it) before
+    Thrillbillies is recorded (bought in a shop, or the game gave it another way). So a piece at state 14/15 is never
+    counted or taken out; the set's other pieces still count.
  2. Luxury watches added by a tool (kind 'watch', a tip; optional fix: take them out). Gang hideouts give the 26
     garment_s01_watch* pieces (money.LUXURY_WATCHES); owning one first may stop a hideout watch counting (Save Garage,
     gangs.py WATCHES: not proven). A watch the game gave has unlock state 14 or 15 in every save here; state 0 is only
@@ -36,6 +39,18 @@ What it looks for, and the evidence (research on the 283 distinct saves on the o
     only rows are missing from it (they are added, as the game and this editor register a new row) and 'negative' (set
     to 0). The others are listed with no automatic fix. Checks that DO fire on game-written saves were left out on
     purpose: bank ledger and stats against the money (101-186 saves differ), an empty main outfit (16), health 248-250.
+ 6. Bought clothes hidden in the wardrobe (kind 'hidden', a problem; fix: show them; 2026-12-06, a user on Discord: "the
+    wardrobe glitch that happens when you use unlock all clothes? all the clothes in your wardrobe are gone even tho it
+    says you bought them"). A garment a character owns (a row under its wardrobe root) whose id is in an unlock list at
+    state 0 is not shown in the wardrobe; 0 -> 15 shows it (Save Garage pull request #100, Flailes, PS5-confirmed; the
+    game writes 15 when it hands a garment out, then 14 once seen; engine/neon_variants.py does the same for its Trial).
+    Survey of the 368 distinct saves on the owner's PC (2026-12-06, read only): in normal wardrobes owned garments are
+    unlisted 40,459 times (normal: no entry, shown), at 14/15 12,496 times and at 0 only 90 times (edited saves); in
+    "unlock all" wardrobes (500+ garments) up to 95 at 0. Found in 66 of them, fixed and checked in all 66; the only
+    normal-size wardrobe found is the owner's cheated save of 27 Nov 2026 (another tool's unlock: wardrobe 74 -> 430
+    rows, 7 of Lucia's pieces at 0), no game-written save. Only garments this editor's wardrobe offers count
+    (neon_variants._garments: never a piercing, phone item or the game's default pieces); luxury watches (their own
+    check, 2.) and story clothes (1.) are left to their checks. Only state 0 is raised; other states stay.
 
 "Stuck on a mission?" (STUCK) puts the same findings under the mission or situation they can block.
 Our own code; only the facts above were taken from Save Garage (credited in NOTICE.md)."""
@@ -123,6 +138,7 @@ STUCK = (
     {'key': 'other', 'kind': 'mission'},        # any other story mission: every story-clothes finding
     {'key': 'modshop', 'kind': 'situation'},    # a mod shop will not take my car: trackers
     {'key': 'hideout', 'kind': 'situation'},    # a hideout watch did not count: watches
+    {'key': 'wardrobe', 'kind': 'situation'},   # bought clothes are not in the wardrobe: hidden clothes
     {'key': 'load', 'kind': 'situation'},       # the save will not load on the PS5: size
 )
 WHO = ('Lucia', 'Jason')
@@ -132,7 +148,7 @@ class DoctorError(M.SaveError):
     pass
 
 
-ID_FORM = re.compile(r'(story:[a-z0-9]+:[01]|watch:[01]|tracker:(g\d+|[0-9a-f]{8})|wheels:[0-9a-f]{8}|size|broken:[a-z]+:\d+)\Z')   # scan()'s finding ids
+ID_FORM = re.compile(r'(story:[a-z0-9]+:[01]|watch:[01]|hidden:[01]|tracker:(g\d+|[0-9a-f]{8})|wheels:[0-9a-f]{8}|size|broken:[a-z]+:\d+)\Z')   # scan()'s finding ids
 
 
 def need(n):
@@ -213,7 +229,7 @@ def _story(done, wards):
             size = len(s[nth])
             if w is None or not size:
                 continue
-            have = sorted(it for it in w if it in ids)
+            have = sorted(it for it in w if it in ids and w[it]['ustate'] not in GAME_GAVE)   # 14/15: the game gave it
             if len(have) < need(size):
                 continue
             take = [it for it in have if w[it]['keep'] is None]
@@ -239,6 +255,54 @@ def _watches(wards):
         out.append({'id': 'watch:%d' % nth, 'kind': 'watch', 'level': 'tip', 'who': nth, 'n': len(tool),
                     'fix': bool(take), 'auto': False, 'take': len(take), 'kept': len(tool) - len(take),
                     'keptWhy': sorted({w[it]['keep'] for it in tool if w[it]['keep']}), 'items': ['%08x' % it for it in tool]})
+    return out
+
+
+STORY_PIECES = frozenset().union(*(s[0] | s[1] for s in STORY_SETS))
+
+
+def _hidden(wards):
+    """Bought clothes the wardrobe hides (see 6. at the top): per character the owned garments listed at state 0."""
+    want, out = nvar._garments(), []
+    for nth in (0, 1):
+        w = wards.get(nth)
+        if w is None:
+            continue
+        hid = sorted(it for it in w if w[it]['ustate'] == 0 and it in want and it not in M.LUXURY_WATCHES
+                     and it not in STORY_PIECES)
+        if hid:
+            out.append({'id': 'hidden:%d' % nth, 'kind': 'hidden', 'level': 'problem', 'who': nth, 'n': len(hid),
+                        'owned': len(w), 'fix': True, 'auto': True, 'take': 0, 'kept': 0, 'items': ['%08x' % it for it in hid]})
+    return out
+
+
+def _show(ents, secs, items):
+    """{section index: new section text} with every garment in `items` raised from state 0 to 15 in its unlock list.
+    Checked: each changed section parses to the old one with exactly those states changed."""
+    found = nvar._lists(ents, secs)
+    per = {}
+    for it in sorted(items):
+        hit = found.get(it)
+        if hit is None or hit[2] != 0:
+            raise DoctorError('stale_item')
+        per.setdefault(hit[0], []).append(hit[1])
+    out = {}
+    for n, poss in per.items():
+        t = secs[n]
+        a, z = nvar._span(t, nvar.P_STATES)
+        toks = t[a:z].split(b',')
+        for pos in poss:
+            if toks[pos] != b'0':
+                raise DoctorError('verify_failed')
+            toks[pos] = b'%d' % nvar.OWNED
+        new = t[:a] + b','.join(toks) + t[z:]
+        want = json.loads(t)
+        data = want[nvar.CODE]['$0x%08x' % ents[n][0]][nvar.K_STATES]['$data']
+        for pos in poss:
+            data[pos] = nvar.OWNED
+        if json.loads(new) != want:
+            raise DoctorError('verify_failed')
+        out[n] = new
     return out
 
 
@@ -453,7 +517,7 @@ def _read(b, room=None):
             w = _clothes(invs, nth, used.get(nth, set()), states)
             if w is not None:
                 wards[nth] = w
-    problems = _story(done, wards) + _watches(wards)
+    problems = _story(done, wards) + _watches(wards) + _hidden(wards)
     broken, bplans = _broken(invs)
     problems += broken
     try:
@@ -480,6 +544,8 @@ def _read(b, room=None):
         if p['kind'] in ('story', 'watch'):
             plans[p['id']] = {'nth': p['who'], 'items': [int(x, 16) for x in p['items']
                                                          if wards[p['who']][int(x, 16)]['keep'] is None]}
+        elif p['kind'] == 'hidden':
+            plans[p['id']] = {'nth': p['who'], 'items': [int(x, 16) for x in p['items']]}
     missions = {k: (None if h is None or done is None else h in done) for k, h, _ in MISSIONS}
     stuck = []
     for s in STUCK:
@@ -490,6 +556,8 @@ def _read(b, room=None):
             ids = [p['id'] for p in problems if p['kind'] == 'tracker']
         elif k == 'hideout':
             ids = [p['id'] for p in problems if p['kind'] == 'watch']
+        elif k == 'wardrobe':
+            ids = [p['id'] for p in problems if p['kind'] == 'hidden']
         elif k == 'load':
             ids = [p['id'] for p in problems if p['kind'] in ('size', 'broken')]
         else:
@@ -497,7 +565,7 @@ def _read(b, room=None):
         stuck.append({'key': k, 'kind': s['kind'], 'name': MISSION[k][1] if k in MISSION else None,
                       'done': missions.get(k), 'ids': ids})
     order = {'problem': 0, 'tip': 1}
-    problems.sort(key=lambda p: (order[p['level']], ('broken', 'size', 'wheels', 'story', 'tracker', 'watch').index(p['kind'])))
+    problems.sort(key=lambda p: (order[p['level']], ('broken', 'size', 'wheels', 'story', 'hidden', 'tracker', 'watch').index(p['kind'])))
     count, tips = sum(1 for p in problems if p['level'] == 'problem'), sum(1 for p in problems if p['level'] == 'tip')
     checks = [{'key': k, 'n': sum(1 for p in problems if p['kind'] in kinds),
                'bad': sum(1 for p in problems if p['kind'] in kinds and p['level'] == 'problem')} for k, kinds in CHECKS
@@ -521,8 +589,8 @@ def _score(problems):
 
 
 # What the report lists as checked, each with the finding kinds it covers (the page names them).
-CHECKS = (('structure', ('broken',)), ('story', ('story',)), ('cars', ('tracker',)), ('wheels', ('wheels',)),
-          ('watch', ('watch',)), ('size', ('size',)))
+CHECKS = (('structure', ('broken',)), ('story', ('story',)), ('wardrobe', ('hidden',)), ('cars', ('tracker',)),
+          ('wheels', ('wheels',)), ('watch', ('watch',)), ('size', ('size',)))
 
 
 def scan(b, room=None):
@@ -738,14 +806,23 @@ def fix(b, ids, room=None):
     wheels = [plans[p['id']] for p in todo if p['kind'] == 'wheels']
     if wheels:
         veh = _rewheel(txt, veh, wheels)
+    shown = set()
+    for p in todo:
+        if p['kind'] == 'hidden':
+            shown |= set(plans[p['id']]['items'])
+    lists = _show(ents, secs, shown) if shown else {}
+    if i_inv in lists or i_veh in lists:
+        raise DoctorError('layout')
     secs[i_inv], secs[i_veh] = txt, veh
+    for n, t in lists.items():
+        secs[n] = t
     out = M._rebuild(head, [list(e) for e in ents], secs, gaps, tail)
     # read again: every other section byte for byte, and each fixed problem gone (or only its kept part left)
     e2, s2, *_ = M._load(out)
     if len(e2) != len(ents) or any(a[0] != c[0] for a, c in zip(ents, e2)):
         raise DoctorError('verify_failed')
     for n, (a, c) in enumerate(zip(old, s2)):
-        if n not in (i_inv, i_veh) and a != c:
+        if n not in (i_inv, i_veh) and a != c and lists.get(n) != c:
             raise DoctorError('verify_failed')
     again = _read(out, room)[0]
     left = {p['id']: p for p in again['problems']}
@@ -754,7 +831,7 @@ def fix(b, ids, room=None):
         if q is None:
             continue
         # still listed: only a clothing finding may stay, holding exactly the pieces that were kept (worn, in an outfit)
-        if p['kind'] in ('tracker', 'wheels', 'broken') or q['take'] or q['n'] != p['kept']:
+        if p['kind'] in ('tracker', 'wheels', 'broken', 'hidden') or q['take'] or q['n'] != p['kept']:
             raise DoctorError('verify_failed')
     before = {p['id'] for p in res['problems']}
     if any(p['id'] not in before for p in again['problems']):
@@ -767,6 +844,9 @@ def fix(b, ids, room=None):
             log.append({'what': 'doctor', 'kind': 'wheels', 'id': p['id'], 'car': p['car'], 'trial': True})
         elif p['kind'] == 'broken':
             log.append({'what': 'doctor', 'kind': 'broken', 'id': p['id'], 'part': p['what'], 'inv': p['inv'], 'n': p['n'],
+                        'trial': True})
+        elif p['kind'] == 'hidden':
+            log.append({'what': 'doctor', 'kind': 'hidden', 'id': p['id'], 'who': WHO[p['who']], 'shown': p['n'],
                         'trial': True})
         else:
             log.append({'what': 'doctor', 'kind': p['kind'], 'id': p['id'], 'who': WHO[p['who']], 'set': p.get('set'),

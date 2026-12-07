@@ -2,8 +2,8 @@
 #   -Kind owner : the owner's own copy, no save limits (OWNER_BUILD = True compiled into the exe), into
 #                 build_out\next\GTA6SaveEditor; tools\install_when_stopped.ps1 then installs it whenever no editor runs.
 #   -Kind free  : 2026-12-06 the free edition for GitHub (inside the GTA app): no Astra XO account, no save limits, no
-#                 Community saves (FREE_BUILD = True compiled in); its snapshot leaves out the Astra XO-only modules
-#                 (axo_limits, community, members, claude_lab), into build_out\free-<version>
+#                 Astra XO bridge: Community has its own sign-in (FREE_BUILD = True compiled in); its snapshot leaves out the Astra XO-only modules
+#                 (axo_limits, members, claude_lab; since 0.7.1 community ships, with its own sign-in), into build_out\free-<version>
 #   -Kind user  : the copy published for other Astra XO accounts, save limits on (OWNER_BUILD = False, as in the tree),
 #                 into build_out\publish-<VERSION>\GTA6SaveEditor; server\tools\publish_ps5_editor.py then publishes it.
 #   Both kinds also get ASTRAXO_ONLY = True compiled in: a copy runs only when Astra XO starts it, also with the
@@ -48,7 +48,7 @@ $kindBytes = @{ owner = [Text.Encoding]::ASCII.GetBytes("OWNER_BUILD = True`nAST
                 user = [Text.Encoding]::ASCII.GetBytes("OWNER_BUILD = False`nASTRAXO_ONLY = True`n");
                 free = [Text.Encoding]::ASCII.GetBytes("OWNER_BUILD = False`nFREE_BUILD = True`nASTRAXO_ONLY = True`n") }
 # The free edition has no Astra XO account: these engine modules are left out of its snapshot (and of the GitHub source).
-$freeLeftOut = @('axo_limits.py', 'community.py', 'members.py', 'claude_lab.py')
+$freeLeftOut = @('axo_limits.py', 'members.py', 'claude_lab.py')   # 0.7.1: community.py ships (Community saves with their own optional sign-in)
 $treeBytes = [Text.Encoding]::ASCII.GetBytes("OWNER_BUILD = False`n")
 
 # 1. The output folder: refuse one that already holds something (this never deletes a build it did not make).
