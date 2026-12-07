@@ -2376,6 +2376,10 @@ async function catalogChecks() {
   { const byName = n => tiles().find(t=>deep(t).includes(n)), b = byName('police slicktop, config 7'), s = byName('Stanier G2 (police, config 6)');
     check(b && deep(b).includes('PS5-tested upstream') && deep(b).includes('Slicktops & unmarked') && s && !deep(s).includes('PS5-tested upstream') && deep(s).includes('Police patrol'),
       "Police configurations: the '19 Buffalo slicktop says PS5-tested upstream (a Trial still), the Stanier G2 does not; each names its kind");
+    // 0.7.7: the save has only the normal Buffalo: the slicktop is not "Owned" but "You own the normal one", and can be picked
+    const bi = b && b.querySelector('input[type=checkbox]');
+    check(b && deep(b).includes('You own the normal one') && !deep(b).includes('Owned') && (bi ? !('disabled' in bi.attrs) && !('checked' in bi.attrs) : /tested in the game/.test(b.attrs.title || ''))   // trials closed in this harness: locked as a Trial, not as owned
+      && !deep(s).includes('You own the normal one'), 'A version whose normal car is owned: "You own the normal one", not Owned, not ticked; pickable (second car) where trials are open');
     h.click('[data-action="vehClass"][data-cls="police"]');
     check(tiles().length === 4 && ['patrol','super','slicktop','air'].every(k=>q(`[data-action="vehSub"][data-sub="${k}"]`)) && !q('[data-action="vehSub"][data-sub="heavy"]') && !q('[data-action="vehSub"][data-sub="fire_ems"]')
       && byName('Pegassi Tempesta (police)') && byName('Police Maverick') && !byName('Declasse Ambulance') && deep(q('[data-action="vehClass"][data-cls="police"]')).includes('Police'),

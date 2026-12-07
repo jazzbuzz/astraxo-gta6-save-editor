@@ -156,7 +156,8 @@ window.SaveDemo = (() => {
     {i:19,model:'thrax',id:'thrax',name:'Truffade Thrax',pic:'thrax',credit:'via GTA Wiki'},{i:20,model:'toros',id:'toros',name:'Pegassi Toros',pic:'toros',credit:'via GTA Wiki'}];
   function vehicles(scene, policy) {
     const phone = phoneFor(scene, policy), owned = new Set(['emerus']);
-    const items = phone.released ? VEHICLES.map(v=>({...v,flags:[...v.flags],owned:owned.has(v.id),locked:!!v.trial && !owned.has(v.id) && !policy?.trials})) : [];
+    const items = phone.released ? VEHICLES.map(v=>({...v,flags:[...v.flags],owned:owned.has(v.id),ownedBase:v.id === 'buffalo6_pv7',   // 0.7.7: only the normal Buffalo owned
+      locked:!!v.trial && !owned.has(v.id) && !policy?.trials})) : [];
     const n = {};
     for (const v of items) n[v.cls] = (n[v.cls] || 0) + 1;
     return {kind:'vehicles',ok:true,version:CATALOG.version,phone,classes:Object.entries(n),items,garage:GARAGE.map(g=>({...g}))};

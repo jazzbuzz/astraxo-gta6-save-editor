@@ -285,6 +285,38 @@ try:
         check(community.signed_in() is None, 'free: /api/comm_signout signs out')
         fresh(signin=(401, {'ok': False, 'code': 'BAD_LOGIN'}))
         raises(lambda: app.comm_signin({'username': 'Ann', 'password': 'x'}), 'comm_login_bad', 'free: /api/comm_signin passes the reason on')
+        # 0.7.7b (owner: "this should save!"): on Windows the sign-in is remembered, DPAPI-locked, until Sign out
+        if sys.platform == 'win32':
+            remf = Path(tmp) / 'remember' / 'community_login.bin'
+            real_rem = community.REMEMBER_FILE
+            community.REMEMBER_FILE = remf
+            try:
+                fresh()
+                community.signin('Ann', 'right-pass1')
+                blob = remf.read_bytes() if remf.is_file() else b''
+                check(blob and b'right-pass1' not in blob and b'Ann' not in blob, 'remember: the sign-in is kept, locked (no text on disk)')
+                community.reset()                                   # = the editor closed and opened again
+                n0 = len(PLAN.get('signins', []))
+                check(community.signed_in() == 'ann' and len(PLAN.get('signins', [])) == n0, 'remember: next start shows the name, nothing sent yet')
+                community.listing()
+                check(PLAN['signins'][-1] == {'username': 'Ann', 'password': 'right-pass1', 'create': False}, 'remember: the kept sign-in gets a new pass by itself')
+                community.reset()
+                PLAN['signin'] = (401, {'ok': False, 'code': 'BAD_LOGIN'})
+                raises(lambda: community.listing(), 'comm_login_bad', 'remember: password changed elsewhere: asks again')
+                check(not remf.exists() and community.signed_in() is None, 'remember: ...and the kept sign-in is deleted')
+                fresh()
+                community.signin('Ann', 'right-pass1')
+                community.signout()
+                check(not remf.exists(), 'remember: Sign out deletes the kept sign-in')
+                community.reset()
+                check(community.signed_in() is None, 'remember: after Sign out the next start asks again')
+                remf.parent.mkdir(parents=True, exist_ok=True)
+                remf.write_bytes(b'not a dpapi blob')
+                community.reset()
+                check(community.signed_in() is None, 'remember: a broken file is ignored (asks again)')
+            finally:
+                community.REMEMBER_FILE = real_rem
+                community.reset()
         disk = [f for f in Path(app.DATA).rglob('*') if f.is_file() and f.stat().st_mtime > START and 'right-pass1'.encode() in f.read_bytes()] if Path(app.DATA).exists() else []
         check(not disk, 'free: the password is never written to disk', disk)
     finally:

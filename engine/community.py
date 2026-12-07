@@ -20,6 +20,11 @@ the user signs in when they open Community saves: signin() sends the username an
 /api/community/signin (an Astra XO account, or create=True for a new Community-only account) and gets the same 30-minute
 pass. The username and password stay in this program's memory only, to ask a new pass when one ends; nothing is written
 to disk and Sign out (or closing the editor) forgets them. No computer id or any other data is sent.
+
+0.7.7b (the owner: "this should save! why i have to put it every time i open the tool"): on Windows the sign-in is
+remembered in REMEMBER_FILE (app.py sets it), locked with Windows' own DPAPI for this Windows user only (the password is
+never on disk as text). The next start shows the name at once and asks a new pass with it only when Community is used.
+Sign out, or a password the server no longer takes, deletes the file. Elsewhere (Mac, tests) nothing is remembered.
 """
 import hashlib, json, re, secrets, threading, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
@@ -68,6 +73,68 @@ class CommError(Exception):
 _PASS = {'pass': None, 'exp': 0, 'api': None, 'me': None}
 _LOGIN = {'username': None, 'password': None}     # the free edition only: in memory, never on disk
 _LOCK = threading.Lock()
+REMEMBER_FILE = None                              # 0.7.7b: app.py sets it on Windows; None = remember nothing
+_ENTROPY = b'AstraXO-GTA6-community-login-v1'
+_LOADED = {'done': False}
+
+
+def _dpapi(data, protect):
+    """Windows DPAPI for this Windows user (CryptProtectData / CryptUnprotectData), or None if it fails."""
+    import ctypes
+    from ctypes import wintypes
+
+    class BLOB(ctypes.Structure):
+        _fields_ = [('cbData', wintypes.DWORD), ('pbData', ctypes.POINTER(ctypes.c_char))]
+    crypt, kernel = ctypes.windll.crypt32, ctypes.windll.kernel32
+    src = ctypes.create_string_buffer(data, len(data))
+    ent = ctypes.create_string_buffer(_ENTROPY, len(_ENTROPY))
+    bin_, bent, bout = BLOB(len(data), src), BLOB(len(_ENTROPY), ent), BLOB()
+    fn = crypt.CryptProtectData if protect else crypt.CryptUnprotectData
+    ok = fn(ctypes.byref(bin_), None, ctypes.byref(bent), None, None, 0x1, ctypes.byref(bout))   # 0x1: never show a prompt
+    if not ok:
+        return None
+    try:
+        return ctypes.string_at(bout.pbData, bout.cbData)
+    finally:
+        kernel.LocalFree(bout.pbData)
+
+
+def _remember(username, password, name):
+    f = REMEMBER_FILE
+    if not f:
+        return
+    try:
+        blob = _dpapi(json.dumps({'u': username, 'p': password, 'n': name}).encode('utf-8'), True)
+        if blob:
+            Path(f).parent.mkdir(parents=True, exist_ok=True)
+            tmp = Path(str(f) + '.tmp')
+            tmp.write_bytes(blob)
+            tmp.replace(f)
+    except (OSError, AttributeError, ValueError):
+        pass
+
+
+def _forget_saved():
+    f = REMEMBER_FILE
+    if f:
+        try:
+            Path(f).unlink()
+        except OSError:
+            pass
+
+
+def _load_saved():
+    """Once per run: the remembered sign-in (if any) into _LOGIN; the name is shown until a pass is asked. Holds _LOCK."""
+    if _LOADED['done'] or _LOGIN['username'] or not REMEMBER_FILE:
+        return
+    _LOADED['done'] = True
+    try:
+        raw = _dpapi(Path(REMEMBER_FILE).read_bytes(), False)
+        j = json.loads(raw.decode('utf-8')) if raw else None
+    except (OSError, AttributeError, ValueError, UnicodeDecodeError):
+        j = None
+    if isinstance(j, dict) and isinstance(j.get('u'), str) and j['u'] and isinstance(j.get('p'), str) and j['p']:
+        _LOGIN.update(username=j['u'], password=j['p'], name=str(j.get('n') or j['u'])[:40])
 
 
 def reset():
@@ -75,6 +142,8 @@ def reset():
     with _LOCK:
         _PASS.update(**{'pass': None, 'exp': 0, 'api': None, 'me': None})
         _LOGIN.update(username=None, password=None)
+        _LOGIN.pop('name', None)
+        _LOADED['done'] = False
 
 
 def uses_bridge():
@@ -85,7 +154,10 @@ def uses_bridge():
 def signed_in():
     """The free edition: the name signed in now, or None."""
     with _LOCK:
-        return _PASS['me']['name'] if _LOGIN['username'] and _PASS['me'] else None
+        _load_saved()
+        if _LOGIN['username'] and _PASS['me']:
+            return _PASS['me']['name']
+        return _LOGIN.get('name') if _LOGIN['username'] else None      # 0.7.7b: remembered from the last run
 
 
 def _server_signin(username, password, create=False):
@@ -115,13 +187,17 @@ def signin(username, password, create=False):
     j = _server_signin(username, password, create)
     _keep(j, SERVER)
     with _LOCK:
-        _LOGIN.update(username=username, password=password)
-        return {'name': _PASS['me']['name'], 'made': j.get('made') is True}
+        _LOGIN.update(username=username, password=password, name=_PASS['me']['name'])
+        _LOADED['done'] = True
+        out = {'name': _PASS['me']['name'], 'made': j.get('made') is True}
+    _remember(username, password, out['name'])       # 0.7.7b: Windows only, DPAPI-locked
+    return out
 
 
 def signout():
     """The free edition: forget the sign-in (the pass ends by itself on the server within 30 minutes)."""
     reset()
+    _forget_saved()
 
 
 def _keep(j, api):
@@ -149,6 +225,7 @@ def get_pass(force=False):
     with _LOCK:
         if not force and _PASS['pass'] and _PASS['exp'] - time.time() > 60:
             return dict(_PASS)
+        _load_saved()
         login = dict(_LOGIN)
     if axo_limits is None:
         if not login['username']:
@@ -158,6 +235,7 @@ def get_pass(force=False):
         except CommError as e:
             if e.code in ('comm_login_bad', 'comm_banned', 'comm_expired'):
                 reset()                  # the password changed or the account ended: ask again
+                _forget_saved()
             raise
     if not axo_limits.bridge_port():
         raise CommError('comm_old_loader', 'Open the editor from Astra XO.')

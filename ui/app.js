@@ -2043,7 +2043,7 @@
     const hiddenU = [...new Set(allItems.filter(i=>swapIsPs5(i.user) && !mineSet.has(i.user || 'Unknown user') && !swapLab(i.id).del).map(i=>i.user || 'Unknown user'))].sort((a,b)=>a.localeCompare(b));
     // 2026-12-05 (0.5.0), the owner: ★ favorites first and in their own tab, his own names, ⓘ what is inside, Delete (the
     // Deleted tab puts a save back; nothing is deleted from the PC)
-    const lab = i => swapLab(i.id), live = items.filter(i=>!lab(i).del), binned = items.filter(i=>lab(i).del), favs = live.filter(i=>lab(i).fav);
+    const lab = i => swapLab(i.id), live = items.filter(i=>!lab(i).del), binned = items.filter(i=>lab(i).del), favs = allItems.filter(i=>lab(i).fav && !lab(i).del);   // 0.7.7 (owner): a starred save always shows, also from an account not marked mine
     const tab = swap.tab === 'fav' && favs.length ? 'fav' : swap.tab === 'del' && binned.length ? 'del' : '';
     const name = i => i.user || 'Unknown user', users = [...new Set(live.map(name))];
     const all = !tab && swap.user === '*', user = tab ? '' : all ? '*' : users.includes(swap.user) ? swap.user : users[0] || '';
@@ -2651,7 +2651,10 @@
     const tip = owned ? tv('vehHave',{name:c.name}) : locked ? t('trialLocked') : other ? tv('vehOtherWay',{way:t('vehGarage')}) : full ? phoneText(st) : '';
     // 0.6.5: a game police configuration says which, and whether a PS5 has shown it (Save Garage's own test, garage route)
     const pv = c.police, pvTag = pv?.ps5 === 'savegarage' ? `<span class="tag ok" title="Save Garage added this one on a PS5 (5 Dec 2026): delivered and working. Not yet tested by phone here.">PS5-tested upstream</span>` : '';
-    const badges = (owned ? `<span class="tag ok">${esc(t('catOwned'))}</span>` : '') + (isTrial(c) ? trialTag(c.trial, locked) : '') + pvTag + (other ? `<span class="tag">${esc(tv('vehOtherWay',{way:t('vehGarage')}))}</span>` : '');
+    // 0.7.7 (owner: "shows owned but where?! i see the normal one not the police one"): the save has this model only as
+    // another version (the normal car); this one is not owned and can be added as a second car of the model (a trial)
+    const baseTag = !owned && c.ownedBase ? `<span class="tag base-own" title="You have the normal car, not this version. Pick it to add this version as a second car (Trial).">You own the normal one</span>` : '';
+    const badges = (owned ? `<span class="tag ok">${esc(t('catOwned'))}</span>` : '') + baseTag + (isTrial(c) ? trialTag(c.trial, locked) : '') + pvTag + (other ? `<span class="tag">${esc(tv('vehOtherWay',{way:t('vehGarage')}))}</span>` : '');
     const sub = [c.sub ? POLICE_SUB[c.sub] : clsWord(c.cls), c.maker, pv && !/config \d/.test(c.name) ? `config ${pv.config}` : ''].filter(Boolean).join(' · '), id = 'nv-' + c.id;
     const main = locked ? lockedMain(c.name, sub) : `<label class="pic-main"><input type="checkbox" id="${esc(id)}" data-nv="${esc(c.id)}" aria-label="${esc(tv(owned ? 'vehHave' : 'vehAdd',{name:c.name}))}" ${owned || on ? 'checked' : ''} ${dis ? 'disabled' : ''}><span class="pic-text"><span class="pic-name">${esc(c.name)}</span><small>${esc(sub)}</small></span></label>`;
     const tuned = (c.own || []).some(x=>studio.has('own:' + x.k));

@@ -813,9 +813,11 @@ def case_limits(saves):
     ok2, _ = nv.add_phone_cars(b8, ['buffalo6_police', 'tempesta'] + fill[:36])
     check(nv.phone_state(ok2)['rows'] == 40 and raises('phone_full', nv.add_phone_cars, b8, ['buffalo6_police', 'tempesta'] + fill[:37]),
           'limit: save08 (2 rows) + 38 = 40 rows (rule rows); one more refused')
-    check(all(raises('phone_full', nv.add_phone_cars, b3, [i]) for i in ('buffalo6_police',))
-          and raises('phone_duplicate', nv.add_phone_cars, b3, ['tempesta_police']),
-          'limit: save03 (40 rows): full under rule rows; its game Tempesta makes the Tempestas owned')
+    # 0.7.7: with trials on the police Tempesta is a second car of an owned model (so the full list refuses it); off, a duplicate
+    check(all(raises('phone_full', nv.add_phone_cars, b3, [i]) for i in ('buffalo6_police', 'tempesta_police'))
+          and raises('phone_duplicate', nv.add_phone_cars, b3, ['tempesta_police'], allow_trials=False)
+          and raises('phone_duplicate', nv.add_phone_cars, b3, ['tempesta']),
+          'limit: save03 (40 rows): full under rule rows; its game Tempesta: the plain one is a duplicate, the police one (trials off) too')
     seed(302)
     n3, _ = nv.add_phone_cars(b3, ['buffalo6_police'], rule='cars')
     check(nv.phone_state(n3, 'cars')['cars'] == 20, 'limit: save03 under rule cars (19 cars) takes buffalo6_police')
@@ -823,9 +825,15 @@ def case_limits(saves):
     for basket in (['tempesta', 'tempesta_police'], ['buffalo6', 'buffalo6_police'], ['tempesta_police', 'tempesta_police'],
                    ['buffalo6_police', 'akane', 'buffalo6']):
         check(raises('phone_duplicate', nv.add_phone_cars, b8, basket), 'one each: basket %s refused (phone_duplicate)' % basket)
-    check(raises('phone_duplicate', nv.add_phone_cars, b2, ['tempesta']) and raises('phone_duplicate', nv.add_phone_cars, b2, ['tempesta_police'])
+    check(raises('phone_duplicate', nv.add_phone_cars, b2, ['tempesta']) and raises('phone_duplicate', nv.add_phone_cars, b2, ['tempesta_police'], allow_trials=False)
           and {'tempesta', 'tempesta_police'} <= set(nv.owned_ids(b2)) and not {'buffalo6', 'buffalo6_police'} & set(nv.owned_ids(b2)),
-          'one each: save02\'s game Tempesta makes both Tempestas owned, not the Buffalo')
+          'one each: save02: its game Tempesta makes the model owned (the plain one refused; the police one with trials off), not the Buffalo')
+    # 0.7.7 (owner: "shows owned but where?! i see the normal one not the police one"): the page's Owned is the version itself
+    check('tempesta' in nv.owned_versions(b2) and 'tempesta_police' not in nv.owned_versions(b2),
+          '0.7.7: save02 has the normal Tempesta, not the police one (owned_versions)')
+    n2, l2 = nv.add_phone_cars(b2, ['tempesta_police'])
+    check(l2['added'] == ['tempesta_police'] and 'tempesta_police' in nv.owned_versions(n2) and raises('phone_duplicate', nv.add_phone_cars, n2, ['tempesta_police']),
+          '0.7.7: trials on: the police Tempesta goes in as a second Tempesta, reads back as itself, and is then a duplicate')
     seed(303)
     same, log = nv.add_phone_cars(b2, ['tempesta', 'tempesta_police'][:1], skip_owned=True)
     check(same == roundtrip(b2) and log['skipped'] == ['tempesta'] and log['added'] == [], 'one each: skip_owned skips it and writes nothing')

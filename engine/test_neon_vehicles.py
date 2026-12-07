@@ -1437,8 +1437,9 @@ def case_tempesta(saves):
     b2, b5 = saves['save02.dat'], saves['save05.dat']
     check(nv.vehicles(b2)['rows'][0]['id'] == 'tempesta' and {'tempesta', 'tempesta_police'} <= set(nv.owned_ids(b2))
           and raises('phone_duplicate', nv.add_phone_cars, b2, ['tempesta'])
-          and raises('phone_duplicate', nv.add_phone_cars, b2, ['tempesta_police']),
-          'tempesta: a game Tempesta reads by name and makes the plain and the police one owned (phone_duplicate)')
+          and raises('phone_duplicate', nv.add_phone_cars, b2, ['tempesta_police'], allow_trials=False)
+          and 'tempesta_police' not in nv.owned_versions(b2),
+          'tempesta: a game Tempesta reads by name and makes the model owned: plain one phone_duplicate; police one too with trials off, and not shown as owned (0.7.7)')
     check(raises('trial_not_allowed', nv.patch_phone, *[money._load(b5)[1][money._sec(money._load(b5)[0], s)]
                                                        for s in (money.SEC_INV, money.SEC_VEH)], ['tempesta'], None, USER),
           'tempesta: a trial, refused under a user policy')

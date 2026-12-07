@@ -739,6 +739,40 @@ def _owned(m, st):
     return bool(mine & st['items'])
 
 
+def _own_version(m, st):
+    """0.7.7 (the owner, 2026-12-07: "this shows owned but where?! i see the normal one not the police one"): for a version
+    of a model (a police look, a unique car, a police configuration: an entry with 'base'), whether the save has that very
+    version: a car on the player's list of its model whose record carries every part the version's build writes
+    (build_record writes them all, so a version this editor added reads back as itself). For any other entry: _owned."""
+    want = set((m.get('build') or {}).get('parts') or ()) - {OMITTED_PART}
+    if not m.get('base') or not want:
+        return _owned(m, st)
+    listed = set(st.get('row_keys') or ())
+    # a pending row (granted, not built yet: no record to read the parts from) that names one of the model's items could
+    # be this version: counted as this version, so nothing is added twice before the game builds it
+    bid = m['base']
+    base = catalog_data()['by_id'].get(bid) or m
+    mine = {joaat('vehiclespec_%s_base_spec_item' % bid), joaat('vehiclespec_%s_base_spec' % bid)}
+    mine |= {x['item'] & 0xffffffff for x in base.get('service') or [] if type(x.get('item')) is int}
+    mine |= {x['build']['item'] for x in (m, base) if (x.get('build') or {}).get('item') is not None}
+    items = (st.get('cols') or {}).get('item') or ()
+    if any(st['row_keys'][r] == 0 and r < len(items) and (items[r] & 0xffffffff) in mine for r in range(len(st['row_keys']))):
+        return True
+    for rec in st.get('recs') or ():
+        if rec['model'] == m['hash'] and rec['key'] in listed:
+            have = _parts_of(rec['blob'])
+            if have and want <= set(have):
+                return True
+    return False
+
+
+def _base_only(m, st):
+    """0.7.7: a version whose model the save has only as another version (the normal Tempesta, not the police one). The
+    page says "You own the normal one", and with trials on it can be added as a second car of that model (Trial: the game
+    keeps two cars of one model, the donor save has 3 Emerus, but a second copy from this editor is untested on a PS5)."""
+    return bool(m.get('base')) and _owned(m, st) and not _own_version(m, st)
+
+
 def _mod_rows(model):
     """Neon Tide builds.rs MOD_ROWS of a model hash: [(item, slot, flag)] written under a new vehicle of that model
     (save.rs added_rows), or None. The tempesta's 27."""
@@ -1136,8 +1170,10 @@ def catalog(b=None, rule='rows', items_max=None, allow_trials=True):
                       # 0.6.5 Police & emergency: its sub-group, and for a game configuration which one and what a PS5 showed
                       'sub': police_sub(m),
                       'police': dict(m['variant'], base=m.get('base')) if m.get('variant') else None,
-                      'owned': bool(st and st['why'] != 'layout' and st.get('models') is not None and _owned(m, st)),
-                      'own': own_copies(st, m) if st else [],
+                      'owned': bool(st and st['why'] != 'layout' and st.get('models') is not None and _own_version(m, st)),
+                      # 0.7.7: owned only as another version of its model (the normal one); can be added as a second (Trial)
+                      'ownedBase': bool(st and st['why'] != 'layout' and st.get('models') is not None and _base_only(m, st)),
+                      'own': own_copies(st, m) if st and st['why'] != 'layout' and st.get('models') is not None and _own_version(m, st) else [],
                       'garage': garage.get(m['build']['item'],
                                            garage.get(joaat('vehiclespec_%s_base_spec_item' % (m.get('base') or m['id']))))})
     out = {'kind': 'vehicles', 'version': cat['version'], 'ok': cat['ok'],
@@ -1645,7 +1681,7 @@ def _add_phone_cars(inv_txt, veh_txt, ids, used=None, rule='rows', allow_trials=
         if m['hash'] in basket:
             raise _dup(m)
         basket.add(m['hash'])
-        if _owned(m, st):
+        if _owned(m, st) and not (allow_trials and _base_only(m, st)):   # 0.7.7: a second car of a model only as a Trial
             if skip_owned:
                 skipped.append(i)
                 continue
@@ -1868,7 +1904,7 @@ def check_garage_picks(inv_txt, veh_txt, models, phone_picks=()):
             raise _dup(m)
 
 
-def drop_duplicates(inv_txt, veh_txt, phone, garage):
+def drop_duplicates(inv_txt, veh_txt, phone, garage, allow_trials=False):
     """0.6.2 (the owner, 2026-12-05: "how can I know which car is added, I have no idea! It should automatically remove it,
     like fix and continue"): the picks that _add_phone_cars / check_garage_picks would refuse as phone_duplicate leave
     the basket instead, and the rest goes on. A phone pick is dropped when its model is already in the save (_owned) or an
@@ -1889,7 +1925,7 @@ def drop_duplicates(inv_txt, veh_txt, phone, garage):
         if m is None:
             keep_p.append(j)
             continue
-        why = 'twice' if m['hash'] in seen else 'owned' if _owned(m, st) else None
+        why = 'twice' if m['hash'] in seen else 'owned' if _owned(m, st) and not (allow_trials and _base_only(m, st)) else None
         if why:
             skipped.append({'id': x.split(CUSTOM_SEP)[0], 'name': _name(m), 'why': why, 'list': 'phone'})
             continue
@@ -1921,6 +1957,15 @@ def owned_ids(b):
     if st['why'] == 'layout':
         raise SaveError('layout_changed')
     return sorted(i for i, m in catalog_data()['offer'].items() if _owned(m, st))
+
+
+def owned_versions(b):
+    """0.7.7: the catalog ids the save has as that very version (_own_version): what the page marks Owned."""
+    _, secs, _, _, _, i_inv, i_veh = _sections(b)
+    st = _state(secs[i_inv], secs[i_veh])
+    if st['why'] == 'layout':
+        raise SaveError('layout_changed')
+    return sorted(i for i, m in catalog_data()['offer'].items() if _own_version(m, st))
 
 
 # ---------------- undo ----------------

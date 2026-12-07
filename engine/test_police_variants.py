@@ -204,8 +204,19 @@ print('D. one per model, trials, duplicates', flush=True)
 b = next(open(p, 'rb').read() for p in SAVES if 'stanierg2' not in nv.owned_ids(open(p, 'rb').read()))
 check(raises('phone_duplicate', nv.add_phone_cars, b, ['stanierg2_pv6', 'stanierg2_pv16']), 'two configurations of one model in one basket: phone_duplicate')
 nb, log = nv.add_phone_cars(b, ['stanierg2_pv6'])
-check(raises('phone_duplicate', nv.add_phone_cars, nb, ['stanierg2_pv17']) and raises('phone_duplicate', nv.add_phone_cars, nb, ['stanierg2'])
-      and 'stanierg2_pv18' in nv.owned_ids(nb), 'a model the save has (as any configuration): phone_duplicate; it reads as owned')
+# 0.7.7 (owner: "do both"): the same configuration again and the normal car stay phone_duplicate; another configuration of
+# an owned model is no longer refused with trials on (a second car of the model, Trial) and still is with trials off
+check(raises('phone_duplicate', nv.add_phone_cars, nb, ['stanierg2_pv6']) and raises('phone_duplicate', nv.add_phone_cars, nb, ['stanierg2'])
+      and 'stanierg2_pv18' in nv.owned_ids(nb), 'a model the save has: the same configuration or the normal car is phone_duplicate; it reads as owned')
+check('stanierg2_pv6' in nv.owned_versions(nb) and 'stanierg2_pv17' not in nv.owned_versions(nb),
+      '0.7.7: owned_versions has the configuration the save holds, not the other configurations of its model')
+check(raises('phone_duplicate', nv.add_phone_cars, nb, ['stanierg2_pv17'], allow_trials=False),
+      '0.7.7: trials off: another configuration of an owned model is still phone_duplicate')
+nb2, log2 = nv.add_phone_cars(nb, ['stanierg2_pv17'])
+check(log2['added'] == ['stanierg2_pv17'] and {'stanierg2_pv6', 'stanierg2_pv17'} <= set(nv.owned_versions(nb2))
+      and nv.phone_state(nb2, 'cars')['cars'] == nv.phone_state(nb, 'cars')['cars'] + 1,
+      '0.7.7: trials on: another configuration goes in as a second car of the model and reads back as itself')
+check(raises('phone_duplicate', nv.add_phone_cars, nb2, ['stanierg2_pv17']), '0.7.7: and then that configuration is a duplicate')
 _, secs_, *_ = money._load(b)
 ents_, *_ = money._load(b)
 kp, kg, sk = nv.drop_duplicates(secs_[money._sec(ents_, nv.SEC_INV)], secs_[money._sec(ents_, nv.SEC_VEH)], ['stanierg2_pv6', 'stanierg2_pv16'], [])

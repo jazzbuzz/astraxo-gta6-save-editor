@@ -2489,7 +2489,8 @@ def patch(b, changes, policy=None):
         except ImportError:
             neon_vehicles = None
         if neon_vehicles is not None:
-            kp, kg, skipped = neon_vehicles.drop_duplicates(secs[i_inv], secs[_sec(ents, SEC_VEH)], add_phone, add_cars)
+            kp, kg, skipped = neon_vehicles.drop_duplicates(secs[i_inv], secs[_sec(ents, SEC_VEH)], add_phone, add_cars,
+                                                             neon_vehicles.phone_policy(policy)['phone_trials'])
             if skipped:
                 kp, kg = set(kp), set(kg)
                 for start, n, sw in phone_groups:    # a car Replace takes off the phone list stays when its new car is left out

@@ -55,9 +55,11 @@ APP_SUPPORT = Path.home() / 'Library' / 'Application Support' if MAC else Path(o
 # app) has its AppData writes silently redirected into that app's private folder, so a copy started from the desktop did not
 # see the GarlicSaves key or the pairing (2026-11-26). The home folder is never redirected.
 DATA = (APP_SUPPORT / 'GTA6SaveEditor' if MAC else Path.home() / 'GTA6SaveEditor') if FROZEN else ROOT / 'data'
+if community is not None and not MAC:
+    community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.7.6'
+VERSION = '0.7.7'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -3145,7 +3147,7 @@ def pick_folder():
     try:
         name = ctypes.create_unicode_buffer(260)
         info = BROWSEINFO(hwndOwner=user.GetForegroundWindow(), pszDisplayName=ctypes.cast(name, wintypes.LPWSTR),
-                          lpszTitle='Choose the folder with the GTA VI saves', ulFlags=0x1 | 0x10 | 0x40)   # only folders, with a path box
+                          lpszTitle='Choose the folder or the save file (SARC0001, memory.dat, ZIP)', ulFlags=0x1 | 0x10 | 0x40 | 0x4000)   # folders and files (0.7.7b: the owner's loose SARC0001), with a path box
         pidl = shell.SHBrowseForFolderW(ctypes.byref(info))
         if not pidl:
             return ''
@@ -4108,6 +4110,7 @@ def _vehicles_answer(slot, b, pol):
         items.append({'id': m['id'], 'name': m['name'], 'maker': m['maker'], 'cls': m['cls'], 'clsData': m['class'],
                       'group': m['group'], 'pic': pic, 'credit': credit, 'trial': m['trial'], 'flags': m['flags'],
                       'locked': bool(m['trial']) and not pol['trials'], 'owned': m['owned'],
+                      'ownedBase': bool(m.get('ownedBase')),    # 0.7.7: only the normal version of its model is owned
                       'garage': None if m['garage'] in hidden else m['garage'], 'studio': m.get('studio'), 'unique': m.get('unique'),
                       'own': m.get('own') or [],      # the owned copies the Car Studio can change (neon_vehicles.own_copies)
                       # 0.6.5: the Police & Emergency sub-group and a police configuration's facts (config, ps5, base, ...)
@@ -4824,6 +4827,9 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.7.7': [   # 2026-12-07: police / unique versions no longer "Owned" when only the normal car is; can be added as a second car (Trial)
+        ('Fixed', 'General bug fixes.'),
+    ],
     '0.7.6': [   # 2026-12-07: Outfits page reworked, Save Swap only my PS5 accounts + folders, Save Doctor variants crash fixed
         ('Fixed', 'General bug fixes.'),
     ],
@@ -5314,7 +5320,8 @@ def main():
     _whats_new_start()                          # before anything writes to DATA: tells a new install from an update
     DATA.mkdir(parents=True, exist_ok=True)
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
-    if FROZEN:                                  # tells Astra XO where this copy lives
+    if FROZEN and not FREE_BUILD:               # tells Astra XO where this copy lives (0.7.7b: not the GTA app's free copy,
+                                                # or Astra XO starts that one: the owner got the free sign-in and old Browse)
         try:
             (DATA / 'app.json').write_text(json.dumps({'exe': sys.executable, 'version': VERSION, 'port': PORT}), 'utf-8')
         except OSError:
