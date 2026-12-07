@@ -7,6 +7,7 @@ against its source.
 
 | GTA app release | Free editor inside | Source (tag or commit) | Checked |
 |---|---|---|---|
+| v1.6.52 | 0.7.5 | tag `source-0.7.5` | built from it |
 | v1.6.51 | 0.7.4 | tag `source-0.7.4` | built from it |
 | v1.6.50 | 0.7.2 | tag `source-0.7.2` (commit 7a1109e) | every engine module and data file identical (`tools/compare_build.py`) |
 | v1.6.49 | 0.7.1 | closest: tag `source-0.7.2` | see note 1 |

@@ -2479,10 +2479,9 @@ html.phone .swap-src>.swap-pick{padding-bottom:50px}
 .sd-heart{fill:rgba(255,92,122,.22);stroke:#FF8FB8;stroke-width:1.6;transform-box:view-box;transform-origin:12px 13px;animation:sdBeat 1s ease-in-out var(--t) infinite}
 .sd-ecg{stroke:#8AF4FB;stroke-width:1.8;stroke-dasharray:24 24;animation:sdEcg 2s linear var(--t) infinite}
 .doctor-card .sd-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.doctor-card .sd-text b{display:flex;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:3px;font-size:13.5px;font-weight:800;line-height:1.15;letter-spacing:.01em;overflow-wrap:anywhere;
-  background:linear-gradient(90deg,#E6FFF5,#8AF4FB);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.doctor-card .sd-text b{display:flex;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:3px;font-family:var(--font-display,inherit);font-size:15px;font-weight:800;line-height:1.15;letter-spacing:.015em;overflow-wrap:anywhere;color:#a8fbe0;text-shadow:0 0 14px #a8fbe055}   /* 0.7.5: title in the same color as its line */
 .doctor-card .sd-text b .trial-chip{margin-left:0;padding:2px 4px;font-size:8.5px;vertical-align:0}
-.doctor-card .sd-text i{font-style:normal;font-size:11.5px;line-height:1.3;color:#a8fbe0;overflow:hidden;overflow-wrap:anywhere;
+.doctor-card .sd-text i{font-style:normal;font-size:12px;font-weight:500;letter-spacing:.01em;line-height:1.3;color:#a8fbe0;overflow:hidden;overflow-wrap:anywhere;
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}   /* long words (fr, ru, de) wrap to a 2nd line, never cut */
 .sd-badge{flex:none;display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;font:800 12px/1 var(--font-display,inherit)}
 .sd-badge.bad{background:var(--bad);color:#fff;animation:sdPing 2s ease-out var(--t) infinite}
@@ -2739,10 +2738,9 @@ html.phone .swap-src>.swap-pick{padding-bottom:50px}
 .cm-dot.a{fill:#FF78B5}.cm-dot.b{fill:#FFB547}.cm-dot.c{fill:#B79BFF}
 .cm-save{stroke:#FFE7A3;stroke-width:1.6;fill:rgba(255,181,71,.18)}
 .comm-card .cm-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.comm-card .cm-text b{display:flex;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:3px;font-size:13.5px;font-weight:800;line-height:1.15;letter-spacing:.01em;overflow-wrap:anywhere;
-  background:linear-gradient(90deg,#FFE7B8,#FF9FC8);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.comm-card .cm-text b{display:flex;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:3px;font-family:var(--font-display,inherit);font-size:15px;font-weight:800;line-height:1.15;letter-spacing:.015em;overflow-wrap:anywhere;color:#FFD7E6;text-shadow:0 0 14px #FFD7E655}   /* 0.7.5: title in the same color as its line */
 .comm-card .cm-text b .trial-chip{margin-left:0;padding:2px 4px;font-size:8.5px;vertical-align:0}
-.comm-card .cm-text i{font-style:normal;font-size:11.5px;line-height:1.3;color:#FFD7E6;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.comm-card .cm-text i{font-style:normal;font-size:12px;font-weight:500;letter-spacing:.01em;line-height:1.3;color:#FFD7E6;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .cm-badge{flex:none;display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;font:800 12px/1 var(--font-display,inherit);background:var(--amber);color:var(--dark);animation:cmPing 2s ease-out var(--t) infinite}
 .cm-shine{position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(100deg,transparent 35%,rgba(255,255,255,.16) 50%,transparent 65%);transform:translateX(-120%);animation:sdShine 6s ease-in-out var(--t) infinite}
 @keyframes cmGlow{50%{box-shadow:0 14px 36px -9px rgba(255,122,61,1)}}
@@ -2975,6 +2973,7 @@ html.phone .swap-src>.swap-pick{padding-bottom:50px}
 .cm-doc.bad>.ico{color:var(--bad-hi)}
 .cm-doc.bad>div{display:flex;flex-direction:column;gap:6px}
 .cm-doc small{font-size:12px;color:var(--muted)}
+.cm-doc-list{margin:0;padding-left:18px;color:var(--ink);font-size:13px;display:flex;flex-direction:column;gap:2px}
 .cm-fix{display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;color:var(--ink)}
 .cm-fix input{width:18px;height:18px;accent-color:var(--good)}
 .cm-field{display:flex;flex-direction:column;gap:6px}
@@ -3372,10 +3371,9 @@ html.live-bg .stepper{background-color:rgba(33,19,64,.74);-webkit-backdrop-filte
 .fr-h.b,.fr-b.b{animation:frWaveB 3.2s ease-in-out var(--t) infinite}
 .fr-spark{stroke:#FFE7A3;stroke-width:1.5;transform-box:fill-box;transform-origin:50% 50%;animation:frTwinkle 1.6s ease-in-out var(--t) infinite}
 .fr-card .fr-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.fr-card .fr-text b{display:flex;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:3px;font-size:13.5px;font-weight:800;line-height:1.15;letter-spacing:.01em;overflow-wrap:anywhere;
-  background:linear-gradient(90deg,#B4FFF6,#A9C8FF 50%,#E0C8FF);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.fr-card .fr-text b{display:flex;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:3px;font-family:var(--font-display,inherit);font-size:15px;font-weight:800;line-height:1.15;letter-spacing:.015em;overflow-wrap:anywhere;color:#CFE6FF;text-shadow:0 0 14px #CFE6FF55}   /* 0.7.5: title in the same color as its line */
 .fr-card .fr-text b .trial-chip{margin-left:0;padding:2px 4px;font-size:8.5px;vertical-align:0}
-.fr-card .fr-text i{font-style:normal;font-size:11.5px;line-height:1.3;color:#CFE6FF;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.fr-card .fr-text i{font-style:normal;font-size:12px;font-weight:500;letter-spacing:.01em;line-height:1.3;color:#CFE6FF;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .fr-badge{flex:none;display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;font:800 12px/1 var(--font-display,inherit);background:#7FF3E8;color:#07203a}
 .fr-shine{position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(100deg,transparent 35%,rgba(255,255,255,.18) 50%,transparent 65%);transform:translateX(-120%);animation:sdShine 6s ease-in-out calc(var(--t) - 3s) infinite}
 @keyframes frGlow{50%{box-shadow:0 14px 36px -9px rgba(46,230,214,.95)}}

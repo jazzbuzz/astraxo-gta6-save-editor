@@ -821,7 +821,7 @@ async function doctorChecks() {
       const card = h.root.querySelector('#nav-doctor'), side = h.root.querySelector('.sidebar');
       const at = side ? side.children.findIndex(c=>c.id === 'nav-doctor') : -1;
       check(card && card.attrs['data-action'] === 'openView' && card.attrs['data-view'] === 'doctor' && cls(card).includes('doctor-card')
-        && deep(card).includes(T.docName) && deep(card).includes(T.docTag) && deep(card).includes(T.trialTag)
+        && deep(card).includes(T.docName) && deep(card).includes(T.docTag) && !card.querySelector('.trial-chip')
         && at > 0 && side.children[at - 1].id === 'nav-discord' && !card.closest('.nav-list'),
         `${lang}/${sc}: the Save Doctor card (Fix your save, Trial) sits on its own under Join the Discord`);
     }
@@ -915,6 +915,7 @@ async function doctorChecks() {
   check(cls(h.root.querySelector('.doc-monitor')).includes('scan'), 'Demo: picking the other save scans it');
   h.scenario('download'); h.click('#nav-doctor');
   check(h.root.querySelector('.doc-empty') && deep(h.root.querySelector('.doc-empty')).includes(EN.docNoSave), 'No save downloaded: Save Doctor says download first');
+  check(h.root.querySelector('.doc-empty [data-action="download"]') && deep(h.root.querySelector('.doc-empty')).includes(EN.docNoSaveWhy), 'No save downloaded: Save Doctor has a Download button and says why');
   h.scenario('doctor_fixed');
   check(h.root.querySelector('.doc-after') && h.root.querySelector('[data-action="docUpload"]'), 'Scene doctor_fixed: before / after with Go to upload');
   // 6. the real transport: POST /api/doctor {slot}, then /api/doctor_fix {slot, ids} and, when the job is done, the scan again
@@ -977,7 +978,7 @@ async function friendsChecks() {
       const card = h.root.querySelector('#nav-friends'), side = h.root.querySelector('.sidebar');
       const at = side ? side.children.findIndex(c=>c.id === 'nav-friends') : -1;
       check(card && card.attrs['data-action'] === 'openView' && card.attrs['data-view'] === 'friends' && cls(card).includes('fr-card') && card.querySelector('.fr-logo svg')
-        && deep(card).includes(T.frName) && deep(card).includes(T.frTag) && deep(card).includes(T.trialTag) && at > 0 && side.children[at - 1].id === 'nav-community',
+        && deep(card).includes(T.frName) && deep(card).includes(T.frTag) && !card.querySelector('.trial-chip') && at > 0 && side.children[at - 1].id === 'nav-community',
         `${lang}/${sc}: the Share with Friends card (friends icon, Trial) sits on its own under Community saves`);
     }
     check(lang === 'en' || KEYS.every(k=>typeof T[k] === 'string' && T[k].trim() && T[k] !== EN[k]), `${lang}: Share with Friends is translated`);
@@ -1121,7 +1122,7 @@ async function communityChecks() {
       const card = h.root.querySelector('#nav-community'), side = h.root.querySelector('.sidebar');
       const at = side ? side.children.findIndex(c=>c.id === 'nav-community') : -1;
       check(card && card.attrs['data-action'] === 'openView' && card.attrs['data-view'] === 'community' && cls(card).includes('comm-card')
-        && deep(card).includes(T.cmName) && deep(card).includes(T.cmTag) && deep(card).includes(T.trialTag)
+        && deep(card).includes(T.cmName) && deep(card).includes(T.cmTag) && !card.querySelector('.trial-chip')
         && at > 0 && side.children[at - 1].id === 'nav-doctor' && !card.closest('.nav-list'),
         `${lang}/${sc}: the Community saves card (Share and get saves, Trial) sits on its own under Save Doctor`);
     }
@@ -1238,8 +1239,11 @@ async function communityChecks() {
     check(hid && cls(hid).includes('hidden') && hid.querySelector('.cm-hidtag'), 'Admin: a hidden save still shows to the admin, marked Hidden'); }
   // 3. Share: the Save Swap list (no Community saves in it), the card with Save Doctor's check, tags, share, done
   h.scenario('community_share'); await flush(); await flush();
-  check(h.root.querySelectorAll('.cm-src').length === 3 && h.root.querySelector('.cm-src[aria-checked="true"]'), 'Share: pick from the Save Swap list');
+  // 0.7.5 (owner: "only ... by the user account like we choose"): the account in use (Player) + the picked one, not Friend_99's others
+  check(h.root.querySelectorAll('.cm-src').length === 2 && h.root.querySelector('.cm-src[aria-checked="true"][data-id="demo-swap-1"]')
+    && h.root.querySelector('.cm-src[data-id="demo-swap-3"]') && !h.root.querySelector('.cm-src[data-id="demo-swap-2"]'), 'Share: only the account in use (and the picked save)');
   check(cls(h.root.querySelector('.cm-doc')).includes('bad') && h.root.querySelector('#cm-fix')?.attrs.checked !== undefined, 'Share: Save Doctor\'s check, Fix ticked (optional)');
+  check(h.root.querySelectorAll('.cm-doc-list li').length > 0 && deep(h.root.querySelector('.cm-doc')).includes(EN.cmDocOwn), 'Share: names the problems and says only the shared copy is fixed');
   check(deep(h.root.querySelector('.cm-privacy')).includes(EN.cmPrivacy), 'Share: says only the game file goes');
   check(h.root.querySelectorAll('[data-action="cmTagPick"]').length === 7 && h.root.querySelectorAll('[data-action="cmTagPick"][aria-pressed="true"]').length === 2, 'Share: tags');
   check(h.root.querySelector('label[for="cm-photo"]') && deep(h.root.querySelector('.cm-phs')).includes(EN.cmAddPhoto), 'Share: Add photos (up to 4)');
@@ -1309,19 +1313,19 @@ async function communityChecks() {
     check(r2.root.querySelector('.cm-folder [data-action="cmBrowse"]') && !r2.root.querySelector('[data-action="cmBrowse"]').disabled, 'Real: Share a save offers Browse… for a folder, ZIP or file');
     r2.click('[data-action="cmBrowse"]'); await flush(); await flush();
     check(sent.some(p=>p.url === '/api/pick_folder') && !sent.some(p=>p.url === '/api/swap_folder'), 'Real: Browse… opens the engine’s folder dialog (/api/pick_folder); no folder chosen, nothing added');
-    r2.click('[data-action="cmSource"][data-id="demo-swap-1"]'); await flush(); await flush();
+    r2.click('[data-action="cmSource"][data-id="demo-swap-3"]'); await flush(); await flush();
     const c = sent.filter(p=>p.url === '/api/comm_card');
-    check(c.length === 1 && JSON.stringify(c[0].body) === JSON.stringify({source:'demo-swap-1'}), 'Real: picking a save posts /api/comm_card {source}');
+    check(c.length === 1 && JSON.stringify(c[0].body) === JSON.stringify({source:'demo-swap-3'}), 'Real: picking a save posts /api/comm_card {source}');
     { const t = r2.root.querySelector('#cm-title'); t.value = '  My save  '; r2.dispatch('input', t); }
     r2.click('[data-action="cmTagPick"][data-k="cars"]');
     r2.click('[data-action="cmShare"]'); await flush(); await flush();
     const sh = sent.filter(p=>p.url === '/api/comm_share');
-    check(sh.length === 1 && Object.keys(sh[0].body).sort().join() === 'body,fix,photos,source,tags,title' && sh[0].body.title === 'My save' && sh[0].body.source === 'demo-swap-1'
+    check(sh.length === 1 && Object.keys(sh[0].body).sort().join() === 'body,fix,photos,source,tags,title' && sh[0].body.title === 'My save' && sh[0].body.source === 'demo-swap-3'
       && sh[0].body.fix === true && JSON.stringify(sh[0].body.tags) === '["cars"]' && Array.isArray(sh[0].body.photos), 'Real: Share posts /api/comm_share {source, title, body, tags, fix, photos}');
     check(r2.root.querySelector('.cm-done'), 'Real: then done');
     // "already shared": the engine's 409 names that save; the page opens it
     r2.click('[data-action="cmShareAgain"]');
-    r2.click('[data-action="cmSource"][data-id="demo-swap-1"]'); await flush(); await flush();
+    r2.click('[data-action="cmSource"][data-id="demo-swap-3"]'); await flush(); await flush();
     { const t = r2.root.querySelector('#cm-title'); t.value = 'Again'; r2.dispatch('input', t); }
     shareAnswer = {ok:false,status:409,json:async()=>({error:'comm_already',detail:'c0ffee000001'})};
     r2.click('[data-action="cmShare"]'); await flush(); await flush(); await flush();

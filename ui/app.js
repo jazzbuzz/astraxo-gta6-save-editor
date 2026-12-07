@@ -482,7 +482,7 @@
   function doctorCard() {
     const d = doc.data, n = d?.ok && doc.revealed && !doc.loading ? d.count : null;
     const badge = n === null ? '' : n ? `<span class="sd-badge bad" aria-label="${esc(n === 1 ? t('docOne') : tv('docMany',{n}))}">${n}</span>` : `<span class="sd-badge ok" aria-label="${esc(t('docHealthy'))}">${icon('check')}</span>`;
-    return `<button type="button" class="doctor-card ${view === 'doctor' ? 'active' : ''}" id="nav-doctor" data-action="openView" data-view="doctor" ${exited || quitting ? 'disabled' : ''}><span class="sd-shine" aria-hidden="true"></span><span class="sd-logo">${DOC_SVG}</span><span class="sd-text"><b>${esc(t('docName'))}<em class="trial-chip">${esc(t('trialTag'))}</em></b><i>${esc(t('docTag'))}</i></span>${badge}</button>`;
+    return `<button type="button" class="doctor-card ${view === 'doctor' ? 'active' : ''}" id="nav-doctor" data-action="openView" data-view="doctor" ${exited || quitting ? 'disabled' : ''}><span class="sd-shine" aria-hidden="true"></span><span class="sd-logo">${DOC_SVG}</span><span class="sd-text"><b>${esc(t('docName'))}</b><i>${esc(t('docTag'))}</i></span>${badge}</button>`;
   }
   function doctorOpen() {
     if (!state?.hasSession || !docSlot()) return;
@@ -658,7 +658,7 @@
     const head = `<header class="card-head doc-head"><div class="eyebrow doc-eyebrow">${DOC_SVG}<span>${esc(t('docName'))}</span><em class="trial-chip">${esc(t('trialTag'))}</em></div><h1 id="screen-title" tabindex="-1">${esc(t('docTag'))}</h1><p>${esc(t('docIntro'))}</p></header>`;
     const back = button(t('toolBack'),'closeView','ghost back-btn');
     const slots = docSlots(), slot = docSlot();
-    if (!state?.hasSession || !slots.length) return `${head}<div class="card-body"><div class="actions toolbar">${back}</div><div class="doc-empty">${DOC_SVG}<strong>${esc(t('docNoSave'))}</strong><p>${esc(t('docNoSaveD'))}</p></div></div>`;
+    if (!state?.hasSession || !slots.length) return `${head}<div class="card-body"><div class="actions toolbar">${back}</div><div class="doc-empty">${DOC_SVG}<strong>${esc(t('docNoSave'))}</strong><p>${esc(t('docNoSaveD'))}</p><p class="muted small">${esc(t('docNoSaveWhy'))}</p><div class="actions">${button(t('download'),'download','primary',blocked() || needKey())}</div></div></div>`;   // 0.7.5 (owner: "where to click"): download right here
     const d = doc.slot === slot ? doc.data : null, scanning = doc.loading || (d && !doc.revealed);
     const picker = slots.length > 1 ? `<div class="doc-slots" role="radiogroup" aria-label="${esc(t('docPick'))}">${slots.map(s=>`<button type="button" class="doc-slot${s.file === slot ? ' on' : ''}" role="radio" aria-checked="${s.file === slot}" data-action="docSlot" data-slot="${esc(s.file)}" ${blocked() || doc.loading ? 'disabled' : ''}>${icon('save')}<span><b>${esc(s.subtitle || slotLabel(s.file))}</b><small>${esc(slotLabel(s.file))}${s.modified ? ' · ' + esc(t('docPrepared')) : ''}</small>${slotMeta(s) ? `<small class="doc-when">${esc(slotMeta(s))}</small>` : ''}</span></button>`).join('')}</div>` : '';   // 2026-12-05 (owner): which save, local date and time, %
     const dd = doc.slot === slot && doc.revealed && !doc.loading && doc.data?.ok ? doc.data : null;
@@ -712,7 +712,7 @@
   function commCard() {
     if (state?.community === false) return '';   // the free edition has no Community saves (no Astra XO account)
     const n = cm.items.length && cm.at ? cm.items.filter(i=>!i.mine && Date.now() / 1000 - i.created_at < 86400).length : 0;
-    return `<button type="button" class="comm-card ${view === 'community' ? 'active' : ''}" id="nav-community" data-action="openView" data-view="community" ${exited || quitting ? 'disabled' : ''}><span class="cm-shine" aria-hidden="true"></span><span class="cm-logo">${CM_SVG}</span><span class="cm-text"><b>${esc(t('cmName'))}<em class="trial-chip">${esc(t('trialTag'))}</em></b><i>${esc(t('cmTag'))}</i></span>${n ? `<span class="cm-badge" aria-label="${esc(tv('cmNewToday',{n}))}">${n}</span>` : ''}</button>`;
+    return `<button type="button" class="comm-card ${view === 'community' ? 'active' : ''}" id="nav-community" data-action="openView" data-view="community" ${exited || quitting ? 'disabled' : ''}><span class="cm-shine" aria-hidden="true"></span><span class="cm-logo">${CM_SVG}</span><span class="cm-text"><b>${esc(t('cmName'))}</b><i>${esc(t('cmTag'))}</i></span>${n ? `<span class="cm-badge" aria-label="${esc(tv('cmNewToday',{n}))}">${n}</span>` : ''}</button>`;
   }
   function commOpen() { if (cmNeedLogin()) return; if (!cm.at && !cm.loading) void loadComm(); if (cm.tab === 'share' && !aux.swap) void loadAux('swap'); }
   async function loadComm(more = false) {
@@ -809,10 +809,16 @@
   }
   // 0.5.6, the owner: "what my current download have it will show": per PS5 user only its newest download, plus ★ saves
   // and the one picked; saves moved to Deleted stay out. Folders show every save.
+  // 0.7.5, the owner: "too many saves ... only what we browse folder add by folder and by the user account like we choose":
+  // PS5 saves only of the account in use (none open: the account of the newest download), plus saves added from a folder.
   function cmSources() {
     const items = (aux.swap?.data?.items || []).filter(s=>!/^Community: /.test(s.user || '') && !swapLab(s.id).del), newest = {};
     for (const s of items) if (/^\d{8}-\d{6}$/.test(s.where || '') && s.where > (newest[s.user] || '')) newest[s.user] = s.where;
-    const keep = items.filter(s=>!newest[s.user] || s.where === newest[s.user] || swapLab(s.id).fav || s.id === cm.share?.source);
+    const ps5 = (s) => !/^(Folder|Friend|Community): /.test(s.user || '');
+    let me = state?.user?.name || '', best = '';
+    if (!me) for (const s of items) if (ps5(s) && /^\d{8}-\d{6}$/.test(s.where || '') && s.where > best) { best = s.where; me = s.user; }
+    const mine = (s) => ps5(s) ? !me || s.user === me : /^Folder: /.test(s.user || '');
+    const keep = items.filter(s=>s.id === cm.share?.source || swapLab(s.id).fav || (mine(s) && (!newest[s.user] || s.where === newest[s.user])));
     return cm.folder ? [...keep.filter(s=>s.user === cm.folder), ...keep.filter(s=>s.user !== cm.folder)] : keep;   // a folder just added: first
   }
   function cmShareTab() {
@@ -825,7 +831,7 @@
     const c = sh.card, d = c?.doctor;
     const docLine = !c ? '' : !d || !d.ok ? `<p class="cm-doc warn">${icon('alert')}<span>${esc(t('cmDocNone'))}</span></p>`
       : !d.count ? `<p class="cm-doc ok">${icon('shield')}<span>${esc(t('cmDocOk'))}</span></p>`
-      : `<div class="cm-doc bad">${icon('alert')}<div><strong>${esc(tv('cmDocBad',{n:d.count}))}</strong>${d.fixable ? `<label class="cm-fix"><input type="checkbox" id="cm-fix" aria-label="${esc(t('cmDocFix'))}" ${sh.fix ? 'checked' : ''}><span>${esc(t('cmDocFix'))}</span></label>` : ''}<small>${esc(t('cmDocOptional'))}</small></div></div>`;
+      : `<div class="cm-doc bad">${icon('alert')}<div><strong>${esc(tv('cmDocBad',{n:d.count}))}</strong>${(d.problems || []).length ? `<ul class="cm-doc-list">${d.problems.slice(0,6).map(p=>`<li>${esc(docText(p, d)[0] || '')}</li>`).join('')}</ul>` : ''}${d.fixable ? `<label class="cm-fix"><input type="checkbox" id="cm-fix" aria-label="${esc(t('cmDocFix'))}" ${sh.fix ? 'checked' : ''}><span>${esc(t('cmDocFix'))}</span></label><small>${esc(t('cmDocOwn'))}</small>` : ''}<small>${esc(t('cmDocOptional'))}</small></div></div>`;
     const check = sh.loading ? `<div class="cm-scan">${DOC_SVG}<span>${esc(t('docScanning'))}</span></div>` : sh.error ? `<div class="banner" role="alert"><span>${esc(sh.error)}</span></div>` : c ? docLine + cmInside(c.info) : `<p class="cm-muted">${esc(t('cmPickFirst'))}</p>`;
     const tags = CM_TAGS.map(x=>`<button type="button" class="cm-chip pick${sh.tags.has(x) ? ' on' : ''}${x === '18+' ? ' adult' : ''}" data-action="cmTagPick" data-k="${esc(x)}" aria-pressed="${sh.tags.has(x)}">${esc(cmTag(x))}</button>`).join('');
     const photos = sh.photos.map((p,n)=>`<div class="cm-ph">${picBox('d',{pic:p,credit:'own'})}<button type="button" class="cm-ph-x" data-action="cmPhotoDel" data-n="${n}" aria-label="${esc(t('cmPhotoRemove'))}">${icon('x')}</button></div>`).join('');
@@ -1008,7 +1014,7 @@
   function frCard() {
     if (state?.community === false) return '';
     const n = (fr.items || []).length;
-    return `<button type="button" class="fr-card ${view === 'friends' ? 'active' : ''}" id="nav-friends" data-action="openView" data-view="friends" ${exited || quitting ? 'disabled' : ''}><span class="fr-shine" aria-hidden="true"></span><span class="fr-logo">${FR_SVG}</span><span class="fr-text"><b>${esc(t('frName'))}<em class="trial-chip">${esc(t('trialTag'))}</em></b><i>${esc(t('frTag'))}</i></span>${n ? `<span class="fr-badge" aria-label="${esc(tv('frCodesN',{n}))}">${n}</span>` : ''}</button>`;
+    return `<button type="button" class="fr-card ${view === 'friends' ? 'active' : ''}" id="nav-friends" data-action="openView" data-view="friends" ${exited || quitting ? 'disabled' : ''}><span class="fr-shine" aria-hidden="true"></span><span class="fr-logo">${FR_SVG}</span><span class="fr-text"><b>${esc(t('frName'))}</b><i>${esc(t('frTag'))}</i></span>${n ? `<span class="fr-badge" aria-label="${esc(tv('frCodesN',{n}))}">${n}</span>` : ''}</button>`;
   }
   function frOpen() { if (cmNeedLogin()) return; if (!fr.itemsAt && !fr.listing) void frLoadList(); if (fr.mode === 'file' && !aux.swap?.data) void loadAux('swap'); }
   async function frLoadList() {
