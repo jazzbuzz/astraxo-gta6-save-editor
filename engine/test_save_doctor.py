@@ -61,28 +61,47 @@ def ids(res, kind=None):
     return {p['id'] for p in res['problems'] if kind is None or p['kind'] == kind}
 
 
-def other_sections_same(a, b, allow, shown=()):
+def other_sections_same(a, b, allow, shown=(), variants=()):
     """Every section of b but the inventory / vehicle sections (allow) equals a's, byte for byte; with `shown` (the
-    hidden clothes Save Doctor showed), their unlock-list sections may differ only in those states, each 0 -> 15."""
+    hidden clothes Save Doctor showed), their unlock-list sections may differ only in those states, each 0 -> 15; with
+    `variants` (0.7.4: the weapon variants it unlocked), a listed one only goes to old | 15 and an unlisted one is added
+    at the end of its list (neon_variants.list_for), state 15, in id order."""
     ea, sa, *_ = M._load(a)
     eb, sb, *_ = M._load(b)
     keep = {M._sec(ea, s) for s in allow}
     if [e[0] for e in ea] != [e[0] for e in eb]:
         return False
-    if shown:
+    if shown or variants:
         la, lb = nvar._lists(ea, sa), nvar._lists(eb, sb)
         if any(la.get(it, (0, 0, None))[2] != 0 for it in shown):
             return False
         want = dict(la)
         want.update({it: la[it][:2] + (15,) for it in shown})
+        where = nvar._list_secs(ea, sa)
+        added = {}
+        for it in sorted(variants):
+            if it in la:
+                want[it] = la[it][:2] + (la[it][2] | 15,)
+            else:
+                n = where[nvar.list_for(it)]
+                size = sum(1 for v in la.values() if v[0] == n) + len(added.get(n, []))
+                want[it] = (n, size, 15)
+                added.setdefault(n, []).append(it)
         if lb != want:
             return False
-        for n in {la[it][0] for it in shown}:
+        for n in {la[it][0] for it in shown} | {la[it][0] for it in variants if it in la} | set(added):
             exp = json.loads(sa[n])
-            data = exp[nvar.CODE]['$0x%08x' % ea[n][0]][nvar.K_STATES]['$data']
+            blk = exp[nvar.CODE]['$0x%08x' % ea[n][0]]
+            data = blk[nvar.K_STATES]['$data']
             for it in shown:
                 if la[it][0] == n:
                     data[la[it][1]] = 15
+            for it in variants:
+                if it in la and la[it][0] == n:
+                    data[la[it][1]] |= 15
+            for it in added.get(n, []):
+                blk[nvar.K_IDS]['$data'].append(it)
+                data.append(15)
             if json.loads(sb[n]) != exp:
                 return False
             keep.add(n)
@@ -291,7 +310,8 @@ for p, b in ALL:
     if sd.fix_all(out) != (out, []):
         again_changed.append(name)
     shown = {int(x, 16) for q in r['problems'] if q['kind'] == 'hidden' and q['auto'] for x in q['items']}
-    if not other_sections_same(b, out, (M.SEC_INV, M.SEC_VEH), shown) or len(log) != len([q for q in r['problems'] if q['auto']]):
+    vars_ = {int(x, 16) for q in r['problems'] if q['kind'] == 'variants' and q['auto'] for x in q['items']}
+    if not other_sections_same(b, out, (M.SEC_INV, M.SEC_VEH), shown, vars_) or len(log) != len([q for q in r['problems'] if q['auto']]):
         bad_fix.append((name, 'other sections / log'))
     if shown:
         e2, s2, *_ = M._load(out)
@@ -806,7 +826,7 @@ for b in RNG.sample(HEALTHY, min(6, len(HEALTHY))):
     bstats['rows'] += 1
 check(all(bstats.values()), 'every kind of broken structure was made and found', bstats)
 r = sd.scan(HEALTHY[0])
-check(r['score'] == 100 and [c['key'] for c in r['checks']] == ['structure', 'story', 'wardrobe', 'cars', 'wheels', 'watch']
+check(r['score'] == 100 and [c['key'] for c in r['checks']] == ['structure', 'story', 'wardrobe', 'variants', 'cars', 'wheels', 'watch']
       and not any(c['n'] for c in r['checks']), 'a healthy save: score 100, every check clean', r.get('checks'))
 check(sd.scan(HEALTHY[0], room=len(HEALTHY[0]) - 1)['score'] == 80 and sd._score([]) == 100
       and sd._score([{'kind': k, 'level': 'problem'} for k in ('broken', 'size', 'story', 'wheels') for _ in range(9)]) == 5,

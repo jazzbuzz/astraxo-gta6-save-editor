@@ -88,7 +88,10 @@ for p, b in saves():
     a, c = states(b), states(out)
     changed = {k for k in a if a[k][2] != c[k][2]}
     var, cl = {int(x, 16) for x in r['ids']}, {int(x, 16) for x in r['clothesIds']}
-    check(set(a) == set(c), 'no id added or removed', p)
+    new = set(c) - set(a)                       # 0.7.4: owned variants in no list are added (state 15), nothing else
+    check(not set(a) - set(c) and len(new) == r['missing'] and new <= var and all(c[k][2] == 15 for k in new)
+          and all(c[k][0] == nv._list_secs(*money._load(out)[:2])[nv.list_for(k)] for k in new), 'no id removed; only missing variants added, at 15, in their list', p)
+    var -= new
     check(changed == var | cl and not var & cl, 'only the hidden ones change', p)
     check(all(c[k][2] == a[k][2] | 15 for k in var), 'each variant becomes old | 15', p)
     check(all(a[k][2] == 0 and c[k][2] == 15 for k in cl), 'each hidden garment goes 0 -> 15', p)
@@ -100,7 +103,7 @@ for p, b in saves():
     e1, s1, *_ = money._load(b)
     e2, s2, *_ = money._load(out)
     secs_changed = {i for i, (x, y) in enumerate(zip(s1, s2)) if x != y}
-    check(secs_changed <= {a[k][0] for k in changed}, 'other sections byte for byte', p)
+    check(secs_changed <= {a[k][0] for k in changed} | {c[k][0] for k in new}, 'other sections byte for byte', p)
     check(nv.apply(out) == (out, []), 'second apply changes nothing', p)
     hidden_done += 1
     if patched < 3:                                         # through the editor's own scan and patch
@@ -114,7 +117,7 @@ for p, b in saves():
         patched += 1
     if hidden_done == 1:                                    # a damaged list is refused, nothing written
         ents, secs, gaps, head, tail = money._load(b)
-        n = a[int((r['ids'] + r['clothesIds'])[0], 16)][0]
+        n = a[next(k for k in (int(x, 16) for x in r['ids'] + r['clothesIds']) if k in a)][0]   # 0.7.4: a listed one
         bad = secs[n].replace(b'"$0xd681b464":{"$content":"char_array","$data":[',
                               b'"$0xd681b464":{"$content":"char_array","$data":[999,', 1)
         secs2 = list(secs); secs2[n] = bad

@@ -29,7 +29,15 @@ after 0 -> 15 (the game then wrote 14, its "seen" state); the game itself writes
 unlisted garments are left alone. Owned = a row under the character's wardrobe root (neon_goldcamo.owned_clothes);
 garment = one this editor's wardrobe offers (neon_outfits.garment_catalog), never a piercing, a phone item or one of
 the game's default pieces (SKIP_SLOTS).
-Old saves edited before clothes_shown (2026-12-04) are where this matters: their added clothes stayed at 0."""
+Old saves edited before clothes_shown (2026-12-04) are where this matters: their added clothes stayed at 0.
+
+0.7.4 (the owner, 2026-12-07: "unlock all variants ... even save doctor is not checking it"): an owned variant in NO
+list stays locked too. The owner's "The End of the Road" save owned all 130 variants, but 26 of them (all "shop featured"
+finishes, e.g. Sand Storm ES9) were in neither list, so the game kept them locked. A save of the same game that had
+them (sessions up to 2026-12-06 00:39 on the owner's PC) lists 25 of them at 15, each always in the same one of the two
+lists, among the other ids in the game's own order. So apply() now also adds an owned, unlisted variant to the end of
+that list with state 15, as the game does when it hands one out (LIST_FOR; an id never seen listed goes by bit 15 of
+its id, the rule 97% of the 3,202 listed ids follow). Trial until the owner sees them in game."""
 import json
 
 import money
@@ -45,6 +53,22 @@ P_STATES = b'"%s":{"$content":"char_array","$data":[' % K_STATES.encode()
 # character (28b9713f, f31883a7) are owned at state 0 in 314 of the 330 saves on the owner's PC, game-written ones too:
 # the game's own default pieces, kept at 0 (Save Garage's item catalogue does not list them as clothing).
 SKIP_SLOTS = frozenset((0x5f8d7725, 0x6e6ba5fe, 0x20f5cbcb))
+
+
+# 0.7.4: the list each "shop featured" variant is in when the game lists it (read from a save that has them)
+L_A, L_B = 0x6df5d2cf, 0x7f587594
+LIST_FOR = {
+    0x026f10c5: L_A, 0x0616263a: L_A, 0x0a9f3c6b: L_A, 0x1cdb2cbb: L_A, 0x1fff4d15: L_A, 0x20f85842: L_A,
+    0x4c727943: L_A, 0x53371ed1: L_A, 0x5f754aa1: L_A, 0xd93f5080: L_A, 0xdae3171d: L_A, 0xe7a27cdf: L_A,
+    0xfc3c459d: L_A, 0xfe7650ac: L_A,
+    0x0094be96: L_B, 0x0369e5c7: L_B, 0x3761eb13: L_B, 0x3a6bbcfc: L_B, 0x4024a027: L_B, 0x64c5a615: L_B,
+    0x6980d289: L_B, 0x6dbbea37: L_B, 0x7334a196: L_B, 0x80cdcb78: L_B, 0x8be3aa44: L_B,
+}
+
+
+def list_for(k):
+    """The unlock list (its block hash) an unlisted variant k goes into."""
+    return LIST_FOR.get(k) or (L_B if (k >> 15) & 1 else L_A)
 
 
 class VariantError(money.SaveError):
@@ -144,16 +168,31 @@ def _owned_garments(b):
     return out
 
 
-def _plan(b):
-    """(loaded save, owned variants, {id: (section, position, old, new)} to raise, [unlisted variants], owned garments)."""
+def _list_secs(ents, secs):
+    """{block hash: section index} of the unlock lists that hold numbers (their "$data" spans can take more)."""
+    out = {}
+    for n, (e, t) in enumerate(zip(ents, secs)):
+        if t.count(P_IDS) == 1 and t.count(P_STATES) == 1:
+            out[e[0] & M32] = n
+    return out
+
+
+def _plan(b, clothes=True):
+    """(loaded save, owned variants, {id: (section, position, old, new)} to raise, [unlisted variants that can not be
+    added], owned garments, {id: section} to add at 15 (0.7.4))."""
     ents, secs, gaps, head, tail = money._load(b)
     have = _owned(b)
-    wear = _owned_garments(b)
+    wear = _owned_garments(b) if clothes else {}
     found = _lists(ents, secs) if have or wear else {}
-    todo, unlisted = {}, []
+    where = _list_secs(ents, secs) if have else {}
+    todo, unlisted, adds = {}, [], {}
     for k in sorted(have):
         if k not in found:
-            unlisted.append(k)
+            n = where.get(list_for(k))
+            if n is None:
+                unlisted.append(k)
+            else:
+                adds[k] = n
             continue
         n, pos, old = found[k]
         if old | OWNED != old:
@@ -162,7 +201,7 @@ def _plan(b):
         if k not in have and k in found and found[k][2] == 0:
             n, pos, _ = found[k]
             todo[k] = (n, pos, 0, OWNED)
-    return (ents, secs, gaps, head, tail), have, todo, unlisted, wear
+    return (ents, secs, gaps, head, tail), have, todo, unlisted, wear, adds
 
 
 def read(b):
@@ -170,20 +209,40 @@ def read(b):
     no garment hidden) | 'layout', 'owned': owned variants, 'hidden': hidden variants, 'unlisted': n, 'ids': [hex of the
     hidden variants], 'clothes': hidden garments (0.6.5), 'clothesIds': [hex of them]}"""
     try:
-        _, have, todo, unlisted, _ = _plan(b)
+        _, have, todo, unlisted, _, adds = _plan(b)
     except money.SaveError:
-        return {'state': 'layout', 'owned': 0, 'hidden': 0, 'unlisted': 0, 'ids': [], 'clothes': 0, 'clothesIds': []}
-    var = [k for k in todo if k in have]
+        return {'state': 'layout', 'owned': 0, 'hidden': 0, 'unlisted': 0, 'ids': [], 'clothes': 0, 'clothesIds': [],
+                'missing': 0}
+    var = sorted([k for k in todo if k in have] + list(adds))
     cl = [k for k in todo if k not in have]
-    st = 'hidden' if todo else 'none' if not have else 'shown'
-    return {'state': st, 'owned': len(have), 'hidden': len(var), 'unlisted': len(unlisted),
+    st = 'hidden' if todo or adds else 'none' if not have else 'shown'
+    return {'state': st, 'owned': len(have), 'hidden': len(var), 'unlisted': len(unlisted), 'missing': len(adds),
             'ids': ['%08x' % k for k in var], 'clothes': len(cl), 'clothesIds': ['%08x' % k for k in cl]}
 
 
-def apply(b):
-    """b -> (new bytes, log). Raises VariantError('layout' | 'verify_failed'), writing nothing."""
-    (ents, secs, gaps, head, tail), have, todo, unlisted, wear = _plan(b)
-    if not todo:
+def variants_hidden(b):
+    """0.7.4, Save Doctor: (owned variants the game hides: state below 15 or in no list, [their ids]); (0, []) when the
+    save has none or a layout this does not read."""
+    try:
+        _, have, todo, _, _, adds = _plan(b, clothes=False)
+    except (money.SaveError, ValueError, KeyError, IndexError, TypeError):
+        return 0, []
+    ids = sorted([k for k in todo if k in have] + list(adds))
+    return len(ids), ids
+
+
+def _append(t, pat, value):
+    """Section t with value added at the end of the "$data" list after pat."""
+    a, z = _span(t, pat)
+    add = b'%d' % value
+    return t[:z] + (b',' + add if z > a else add) + t[z:]
+
+
+def apply(b, clothes=True):
+    """b -> (new bytes, log). clothes=False (Save Doctor's variant fix): weapon variants only.
+    Raises VariantError('layout' | 'verify_failed'), writing nothing."""
+    (ents, secs, gaps, head, tail), have, todo, unlisted, wear, adds = _plan(b, clothes)
+    if not todo and not adds:
         return b, []
     old = list(secs)
     per = {}
@@ -198,29 +257,41 @@ def apply(b):
                 raise VariantError('verify_failed')
             toks[pos] = b'%d' % new
         secs[n] = t[:a] + b','.join(toks) + t[z:]
+    app = {}
+    for k, n in sorted(adds.items()):           # 0.7.4: an owned variant in no list: added at the end, state 15
+        secs[n] = _append(_append(secs[n], P_IDS, k), P_STATES, OWNED)
+        app.setdefault(n, []).append(k)
     out = money._rebuild(head, [list(e) for e in ents], secs, gaps, tail)
-    _verify(old, ents, out, per, todo)
-    return out, [{'what': 'variants', 'id': '%08x' % k, 'from': o, 'to': new, 'who': have.get(k) or wear.get(k),
-                  'kind': 'variant' if k in have else 'garment'} for k, (_, _, o, new) in sorted(todo.items())]
+    _verify(old, ents, out, per, todo, app, clothes)
+    log = [{'what': 'variants', 'id': '%08x' % k, 'from': o, 'to': new, 'who': have.get(k) or wear.get(k),
+            'kind': 'variant' if k in have else 'garment'} for k, (_, _, o, new) in sorted(todo.items())]
+    log += [{'what': 'variants', 'id': '%08x' % k, 'from': None, 'to': OWNED, 'who': have.get(k), 'kind': 'variant',
+             'added': True} for k in sorted(adds)]
+    return out, log
 
 
-def _verify(old, ents, out, per, todo):
+def _verify(old, ents, out, per, todo, app=None, clothes=True):
     try:
         ents2, secs2, _, _, _ = money._load(out)
         if [e[0] for e in ents2] != [e[0] for e in ents] or len(secs2) != len(old):
             raise VariantError('verify_failed')
+        app = app or {}
         for i, (a, c) in enumerate(zip(old, secs2)):
-            if i not in per and a != c:
+            if i not in per and i not in app and a != c:
                 raise VariantError('verify_failed')
-        for n, edits in per.items():
+        for n in set(per) | set(app):
             exp = json.loads(old[n])
-            data = exp[CODE]['$0x%08x' % ents[n][0]][K_STATES]['$data']
-            for pos, o, new in edits:
+            blk = exp[CODE]['$0x%08x' % ents[n][0]]
+            data = blk[K_STATES]['$data']
+            for pos, o, new in per.get(n, ()):
                 data[pos] = new
+            for k in app.get(n, ()):
+                blk[K_IDS]['$data'].append(k)
+                data.append(OWNED)
             if json.loads(secs2[n]) != exp:
                 raise VariantError('verify_failed')
-        _, _, todo2, _, _ = _plan(out)
-        if todo2:
+        _, _, todo2, _, _, adds2 = _plan(out, clothes)
+        if todo2 or adds2:
             raise VariantError('verify_failed')
     except VariantError:
         raise

@@ -468,7 +468,7 @@ window.SaveDemo = (() => {
       {key:'other',kind:'mission',name:null,done:null,ids:of('story')},{key:'modshop',kind:'situation',name:null,done:null,ids:of('tracker')},
       {key:'hideout',kind:'situation',name:null,done:null,ids:of('watch')},{key:'wardrobe',kind:'situation',name:null,done:null,ids:of('hidden')},{key:'load',kind:'situation',name:null,done:null,ids:[...of('broken'), ...of('size')]}];
     // as engine/save_doctor.py: CHECKS and _score
-    const checks = [['structure',['broken']],['story',['story']],['wardrobe',['hidden']],['cars',['tracker']],['wheels',['wheels']],['watch',['watch']],['size',['size']]]
+    const checks = [['structure',['broken']],['story',['story']],['wardrobe',['hidden']],['variants',['variants']],['cars',['tracker']],['wheels',['wheels']],['watch',['watch']],['size',['size']]]
       .map(([key,kinds])=>({key,n:problems.filter(p=>kinds.includes(p.kind)).length,bad:problems.filter(p=>kinds.includes(p.kind) && p.level === 'problem').length}));
     const score = Math.max(5, 100 - [...new Set(problems.map(p=>p.kind))].reduce((a,k)=>{ const bad = problems.filter(p=>p.kind === k && p.level === 'problem').length; return a + (bad ? Math.min(30, 18 + 2 * bad) : 5); }, 0));
     return {ok:true,size:sick ? 1710962 : 1468416,room:31457280,problems,checks,score,count:problems.filter(p=>p.level === 'problem').length,tips:problems.filter(p=>p.level === 'tip').length,

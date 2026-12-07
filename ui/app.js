@@ -466,10 +466,10 @@
   const DOC0 = {slot:'',data:null,loading:false,error:'',at:0,revealed:false,shownAt:0,stuck:'',before:null,after:false,fixIds:[],wait:false,jobBefore:0,mockFixed:[]};
   const docFresh = () => Date.now() - doc.shownAt < 900 ? ' in' : '';   // the result's entrance plays once (the page redraws)
   let doc = {...DOC0};
-  const DOC_ICON = {story:'shirt',hidden:'shirt',tracker:'car',watch:'clock',size:'save',wheels:'car',broken:'alert'};
+  const DOC_ICON = {story:'shirt',hidden:'shirt',variants:'bolt',tracker:'car',watch:'clock',size:'save',wheels:'car',broken:'alert'};
   // 0.6.0 (the owner: "super advanced", "details reporting the issue", "dont want too many texts"): the save health
   // score, what was checked, a Details row on each card, Copy report
-  const DOC_CHK = {structure:'docChkStructure',story:'docChkStory',wardrobe:'docChkWardrobe',cars:'docChkCars',wheels:'docChkWheels',watch:'docChkWatch',size:'docChkSize'};
+  const DOC_CHK = {structure:'docChkStructure',story:'docChkStory',wardrobe:'docChkWardrobe',variants:'docChkVariants',cars:'docChkCars',wheels:'docChkWheels',watch:'docChkWatch',size:'docChkSize'};
   const DOC_SIT = {other:'docSitOther',modshop:'docSitModshop',hideout:'docSitHideout',wardrobe:'docSitWardrobe',load:'docSitLoad'};
   const DOC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="sd-heart" d="M12 20.4s-7.6-4.5-7.6-10.2A4.3 4.3 0 0 1 12 7.5a4.3 4.3 0 0 1 7.6 2.7c0 5.7-7.6 10.2-7.6 10.2z"/><path class="sd-ecg" d="M4.6 12.6h3.2l1.4-2.7 2.1 5.1 1.6-3.5h6.5"/></svg>';
   const docSlots = () => (state?.slots || []).filter(s=>!s.locked && !autoHidden(s));   // 0.7.1: the Autosave stays hidden here too (Save Doctor, Community's Put it in place of)
@@ -520,7 +520,8 @@
     const mission = (d?.stuck || []).find(s=>s.key === p.mission)?.name || '';
     if (p.kind === 'story') return [tv('docStoryT',{who:docWho(p.who)}), tv('docStoryD',{n:p.n,of:p.of,mission}), p.kept ? tv('docKept',{n:p.kept}) : ''];
     if (p.kind === 'watch') return [tv('docWatchT',{who:docWho(p.who),n:p.n}), t('docWatchD'), p.kept ? tv('docKept',{n:p.kept}) : ''];
-    if (p.kind === 'hidden') return [tv('docHideT',{who:docWho(p.who),n:p.n}), t('docHideD'), ''];   // 2026-12-06: bought clothes the wardrobe hides
+    if (p.kind === 'hidden') return [tv('docHideT',{who:docWho(p.who),n:p.n}), t('docHideD'), ''];
+    if (p.kind === 'variants') return [tv('docVarT',{n:p.n}), t('docVarD'), ''];   // 0.7.4: owned weapon variants the game keeps locked   // 2026-12-06: bought clothes the wardrobe hides
     if (p.kind === 'size') return [t('docSizeT'), tv('docSizeD',{size:docMb(p.size),room:docMb(p.room)}), t('docSizeFix')];
     if (p.kind === 'wheels') return [tv('docWheelT',{car:p.car || t('docCar')}), t('docWheelD'), p.fix ? '' : t('docTrackNo')];   // 2026-12-05: a car the game built without wheels
     if (p.kind === 'broken') return [t('docBrk_' + p.what), t('docBrkD'), p.fix ? '' : t('docBrkNo')];   // 0.6.0: a broken save structure
@@ -533,8 +534,8 @@
   // the Details rows of one finding: [label, value]
   function docFacts(p) {
     const car = [p.car, p.garageName, p.plate].filter(Boolean).join(' · ');
-    const where = p.kind === 'broken' ? (p.who != null ? docWho(p.who) : tv('docInv',{n:p.inv})) : p.kind === 'size' ? `${docMb(p.size)} / ${docMb(p.room)}` : (p.kind === 'tracker' || p.kind === 'wheels') ? car : docWho(p.who);
-    const does = !p.fix ? t('docNoFixHere') : p.kind === 'broken' ? tv('docDo_' + p.what,{n:p.n}) : p.kind === 'tracker' || p.kind === 'wheels' ? t('docDo_' + p.kind) : p.kind === 'hidden' ? tv('docDo_hidden',{n:p.n}) : tv('docDo_story',{n:p.take ?? p.n});
+    const where = p.kind === 'broken' ? (p.who != null ? docWho(p.who) : tv('docInv',{n:p.inv})) : p.kind === 'size' ? `${docMb(p.size)} / ${docMb(p.room)}` : (p.kind === 'tracker' || p.kind === 'wheels') ? car : p.kind === 'variants' ? `${docWho(0)} · ${docWho(1)}` : docWho(p.who);
+    const does = !p.fix ? t('docNoFixHere') : p.kind === 'broken' ? tv('docDo_' + p.what,{n:p.n}) : p.kind === 'tracker' || p.kind === 'wheels' ? t('docDo_' + p.kind) : p.kind === 'hidden' ? tv('docDo_hidden',{n:p.n}) : p.kind === 'variants' ? tv('docDo_variants',{n:p.n}) : tv('docDo_story',{n:p.take ?? p.n});
     return [[t('docWhere'), where], p.n != null ? [t('docFound'), tv('docItems',{n:p.n})] : null, [t('docFixDoes'), does], [t('docCode'), p.id]].filter(x=>x && x[1]);
   }
   function docCard(p, d, i, hit) {
@@ -550,7 +551,7 @@
     return `<section class="doc-stuck" aria-labelledby="doc-stuck-h"><h2 id="doc-stuck-h">${icon('map')}<span>${esc(t('docStuck'))}</span></h2><p>${esc(t('docStuckD'))}</p><div class="doc-chips">${chips}</div>${s ? `<p class="doc-stuck-res ${s.ids.length ? 'bad' : 'ok'}" role="status">${icon(s.ids.length ? 'alert' : 'check')}<span>${esc(res)}</span></p>` : ''}</section>`;
   }
   function docScan() {
-    const el = ((Date.now() - doc.at) / 1000).toFixed(2), rows = ['docChkStructure','docChkStory','docChkWardrobe','docChkCars','docChkWheels','docChkWatch','docChkSize'];
+    const el = ((Date.now() - doc.at) / 1000).toFixed(2), rows = ['docChkStructure','docChkStory','docChkWardrobe','docChkVariants','docChkCars','docChkWheels','docChkWatch','docChkSize'];
     return `<section class="doc-monitor scan" style="--sd:-${el}s" role="status"><div class="doc-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-bg" cx="60" cy="60" r="52"/><circle class="ring-sweep" cx="60" cy="60" r="52"/></svg><span class="doc-ring-ic">${DOC_SVG}</span></div><div class="doc-vitals"><strong>${esc(t('docScanning'))}</strong><svg class="doc-ecg" viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true"><path d="M0 24h70l8-12 9 24 10-34 9 30 6-8h48l7-10 8 20 7-10h118"/></svg><ul class="doc-checks">${rows.map((k,i)=>`<li style="--k:${i}">${icon('check')}<span>${esc(t(k))}</span></li>`).join('')}</ul></div></section>`;
   }
   function docResult(d) {

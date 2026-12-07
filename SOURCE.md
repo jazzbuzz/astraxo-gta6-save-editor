@@ -7,7 +7,7 @@ against its source.
 
 | GTA app release | Free editor inside | Source (tag or commit) | Checked |
 |---|---|---|---|
-| v1.6.51 | 0.7.3 | tag `source-0.7.3` | built from it |
+| v1.6.51 | 0.7.4 | tag `source-0.7.4` | built from it |
 | v1.6.50 | 0.7.2 | tag `source-0.7.2` (commit 7a1109e) | every engine module and data file identical (`tools/compare_build.py`) |
 | v1.6.49 | 0.7.1 | closest: tag `source-0.7.2` | see note 1 |
 | v1.6.48 | 0.6.7 | commit ce1d68c | every engine module identical; 75 weapon pictures and `engine/rims/outfits.json` were added later, in 7a1109e |

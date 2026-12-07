@@ -837,8 +837,8 @@ async function doctorChecks() {
   // 2. the demo: open it from the edit page; the scan shows, then the result
   h.scenario('edit'); h.click('#nav-doctor');
   check(h.root.querySelector('#screen-title').textContent === EN.docTag && h.root.querySelector('.doc-monitor') && cls(h.root.querySelector('.doc-monitor')).includes('scan')
-    && deep(h.root.querySelector('.doc-monitor')).includes(EN.docScanning) && h.root.querySelectorAll('.doc-checks li').length === 7
-    && deep(h.root.querySelectorAll('.doc-checks li')[2]).includes(EN.docChkWardrobe), 'Demo: opening Save Doctor scans (Checking your save…, 7 checks, the wardrobe third)');
+    && deep(h.root.querySelector('.doc-monitor')).includes(EN.docScanning) && h.root.querySelectorAll('.doc-checks li').length === 8
+    && deep(h.root.querySelectorAll('.doc-checks li')[2]).includes(EN.docChkWardrobe) && deep(h.root.querySelectorAll('.doc-checks li')[3]).includes(EN.docChkVariants), 'Demo: opening Save Doctor scans (Checking your save…, 8 checks, the wardrobe third, weapon variants fourth)');
   h.advance(2000); await flush();
   const mon = h.root.querySelector('.doc-monitor');
   check(mon && cls(mon).includes('bad') && deep(mon).includes(tv(EN.docMany,{n:5})) && deep(mon).includes(tv(EN.docCanFix,{n:4})), 'Demo: 5 problems found, 4 can be fixed now');
@@ -846,8 +846,9 @@ async function doctorChecks() {
   const scoreEl = mon.querySelector('.doc-score');
   check(scoreEl && deep(scoreEl).includes(EN.docScoreLbl) && deep(scoreEl).includes('13') && cls(scoreEl).includes('bad'), 'Demo: Save health 13/100, red');
   const chk = h.root.querySelectorAll('.doc-checked li');
-  check(chk.length === 7 && deep(chk[0]).includes(EN.docChkStructure) && cls(chk[0]).includes('bad') && deep(chk[2]).includes(EN.docChkWardrobe) && cls(chk[2]).includes('bad')
-    && deep(chk[3]).includes('2') && cls(chk[4]).includes('ok') && cls(chk[5]).includes('tip') && cls(chk[6]).includes('ok'), 'Demo: 7 checks listed: problems red, the watch tip yellow, clean ones green');
+  check(chk.length === 8 && deep(chk[0]).includes(EN.docChkStructure) && cls(chk[0]).includes('bad') && deep(chk[2]).includes(EN.docChkWardrobe) && cls(chk[2]).includes('bad')
+    && deep(chk[3]).includes(EN.docChkVariants) && cls(chk[3]).includes('ok')
+    && deep(chk[4]).includes('2') && cls(chk[5]).includes('ok') && cls(chk[6]).includes('tip') && cls(chk[7]).includes('ok'), 'Demo: 8 checks listed: problems red, the watch tip yellow, clean ones green');
   const fixAll = h.root.querySelector('[data-action="docFixAll"]');
   check(fixAll && fixAll.textContent === tv(EN.docFixAll,{n:4}) && !fixAll.disabled, 'Demo: Fix all (4)');
   const all5 = h.root.querySelectorAll('.doc-card');

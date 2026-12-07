@@ -154,7 +154,7 @@ class DoctorError(M.SaveError):
     pass
 
 
-ID_FORM = re.compile(r'(story:[a-z0-9]+:[01]|watch:[01]|hidden:[01]|tracker:(g\d+|[0-9a-f]{8})|wheels:[0-9a-f]{8}|size|broken:[a-z]+:\d+)\Z')   # scan()'s finding ids
+ID_FORM = re.compile(r'(story:[a-z0-9]+:[01]|watch:[01]|hidden:[01]|tracker:(g\d+|[0-9a-f]{8})|wheels:[0-9a-f]{8}|size|variants|broken:[a-z]+:\d+)\Z')   # scan()'s finding ids
 
 
 def need(n):
@@ -543,6 +543,13 @@ def _read(b, room=None):
     except M.SaveError:
         pass
     plans.update(bplans)
+    # 0.7.4 (the owner: "even save doctor is not checking it"): owned weapon variants the game keeps locked (unlock state
+    # below 15, or in no unlock list at all); the fix is neon_variants.apply(clothes=False)
+    nvh, vids = nvar.variants_hidden(b)
+    if nvh:
+        problems.append({'id': 'variants', 'kind': 'variants', 'level': 'problem', 'who': None, 'n': nvh,
+                         'items': ['%08x' % k for k in vids], 'fix': True, 'auto': True})
+        plans['variants'] = {'n': nvh}
     if room and len(b) > room:
         problems.append({'id': 'size', 'kind': 'size', 'level': 'problem', 'who': None, 'size': len(b), 'room': room,
                          'fix': False, 'auto': False})
@@ -571,7 +578,7 @@ def _read(b, room=None):
         stuck.append({'key': k, 'kind': s['kind'], 'name': MISSION[k][1] if k in MISSION else None,
                       'done': missions.get(k), 'ids': ids})
     order = {'problem': 0, 'tip': 1}
-    problems.sort(key=lambda p: (order[p['level']], ('broken', 'size', 'wheels', 'story', 'hidden', 'tracker', 'watch').index(p['kind'])))
+    problems.sort(key=lambda p: (order[p['level']], ('broken', 'size', 'wheels', 'story', 'hidden', 'variants', 'tracker', 'watch').index(p['kind'])))
     count, tips = sum(1 for p in problems if p['level'] == 'problem'), sum(1 for p in problems if p['level'] == 'tip')
     checks = [{'key': k, 'n': sum(1 for p in problems if p['kind'] in kinds),
                'bad': sum(1 for p in problems if p['kind'] in kinds and p['level'] == 'problem')} for k, kinds in CHECKS
@@ -595,7 +602,7 @@ def _score(problems):
 
 
 # What the report lists as checked, each with the finding kinds it covers (the page names them).
-CHECKS = (('structure', ('broken',)), ('story', ('story',)), ('wardrobe', ('hidden',)), ('cars', ('tracker',)),
+CHECKS = (('structure', ('broken',)), ('story', ('story',)), ('wardrobe', ('hidden',)), ('variants', ('variants',)), ('cars', ('tracker',)),
           ('wheels', ('wheels',)), ('watch', ('watch',)), ('size', ('size',)))
 
 
@@ -830,6 +837,11 @@ def fix(b, ids, room=None):
     for n, (a, c) in enumerate(zip(old, s2)):
         if n not in (i_inv, i_veh) and a != c and lists.get(n) != c:
             raise DoctorError('verify_failed')
+    if any(p['kind'] == 'variants' for p in todo):   # 0.7.4: last, on the finished save; neon_variants checks its own work
+        try:
+            out, _vlog = nvar.apply(out, clothes=False)
+        except M.SaveError:
+            raise DoctorError('verify_failed')
     again = _read(out, room)[0]
     left = {p['id']: p for p in again['problems']}
     for p in todo:
@@ -837,7 +849,7 @@ def fix(b, ids, room=None):
         if q is None:
             continue
         # still listed: only a clothing finding may stay, holding exactly the pieces that were kept (worn, in an outfit)
-        if p['kind'] in ('tracker', 'wheels', 'broken', 'hidden') or q['take'] or q['n'] != p['kept']:
+        if p['kind'] in ('tracker', 'wheels', 'broken', 'hidden', 'variants') or q['take'] or q['n'] != p['kept']:
             raise DoctorError('verify_failed')
     before = {p['id'] for p in res['problems']}
     if any(p['id'] not in before for p in again['problems']):
@@ -851,6 +863,8 @@ def fix(b, ids, room=None):
         elif p['kind'] == 'broken':
             log.append({'what': 'doctor', 'kind': 'broken', 'id': p['id'], 'part': p['what'], 'inv': p['inv'], 'n': p['n'],
                         'trial': True})
+        elif p['kind'] == 'variants':
+            log.append({'what': 'doctor', 'kind': 'variants', 'id': p['id'], 'shown': p['n'], 'trial': True})
         elif p['kind'] == 'hidden':
             log.append({'what': 'doctor', 'kind': 'hidden', 'id': p['id'], 'who': WHO[p['who']], 'shown': p['n'],
                         'trial': True})

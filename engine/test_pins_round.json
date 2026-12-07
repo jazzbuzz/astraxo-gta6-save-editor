@@ -116,6 +116,134 @@
      "_LOGIN.update(username=None, password=None)"
     ]
    ]
+  },
+  "neon_variants.py": {
+   "_plan": [
+    [
+     "def _plan(b):",
+     "\"\"\"(loaded save, owned variants, {id: (section, position, old, new)} to raise, [unlisted variants], owned garments).\"\"\"",
+     "wear = _owned_garments(b)",
+     "todo, unlisted = {}, []",
+     "unlisted.append(k)",
+     "return (ents, secs, gaps, head, tail), have, todo, unlisted, wear"
+    ],
+    [
+     "def _plan(b, clothes=True):",
+     "\"\"\"(loaded save, owned variants, {id: (section, position, old, new)} to raise, [unlisted variants that can not be",
+     "added], owned garments, {id: section} to add at 15 (0.7.4)).\"\"\"",
+     "wear = _owned_garments(b) if clothes else {}",
+     "where = _list_secs(ents, secs) if have else {}",
+     "todo, unlisted, adds = {}, [], {}",
+     "n = where.get(list_for(k))",
+     "if n is None:",
+     "unlisted.append(k)",
+     "else:",
+     "adds[k] = n",
+     "return (ents, secs, gaps, head, tail), have, todo, unlisted, wear, adds"
+    ]
+   ],
+   "_verify": [
+    [
+     "def _verify(old, ents, out, per, todo):",
+     "if i not in per and a != c:",
+     "for n, edits in per.items():",
+     "data = exp[CODE]['$0x%08x' % ents[n][0]][K_STATES]['$data']",
+     "for pos, o, new in edits:",
+     "_, _, todo2, _, _ = _plan(out)",
+     "if todo2:"
+    ],
+    [
+     "def _verify(old, ents, out, per, todo, app=None, clothes=True):",
+     "app = app or {}",
+     "if i not in per and i not in app and a != c:",
+     "for n in set(per) | set(app):",
+     "blk = exp[CODE]['$0x%08x' % ents[n][0]]",
+     "data = blk[K_STATES]['$data']",
+     "for pos, o, new in per.get(n, ()):",
+     "for k in app.get(n, ()):",
+     "blk[K_IDS]['$data'].append(k)",
+     "data.append(OWNED)",
+     "_, _, todo2, _, _, adds2 = _plan(out, clothes)",
+     "if todo2 or adds2:"
+    ]
+   ],
+   "apply": [
+    [
+     "def apply(b):",
+     "\"\"\"b -> (new bytes, log). Raises VariantError('layout' | 'verify_failed'), writing nothing.\"\"\"",
+     "(ents, secs, gaps, head, tail), have, todo, unlisted, wear = _plan(b)",
+     "if not todo:",
+     "_verify(old, ents, out, per, todo)",
+     "return out, [{'what': 'variants', 'id': '%08x' % k, 'from': o, 'to': new, 'who': have.get(k) or wear.get(k),",
+     "'kind': 'variant' if k in have else 'garment'} for k, (_, _, o, new) in sorted(todo.items())]"
+    ],
+    [
+     "def apply(b, clothes=True):",
+     "\"\"\"b -> (new bytes, log). clothes=False (Save Doctor's variant fix): weapon variants only.",
+     "Raises VariantError('layout' | 'verify_failed'), writing nothing.\"\"\"",
+     "(ents, secs, gaps, head, tail), have, todo, unlisted, wear, adds = _plan(b, clothes)",
+     "if not todo and not adds:",
+     "app = {}",
+     "for k, n in sorted(adds.items()):           # 0.7.4: an owned variant in no list: added at the end, state 15",
+     "secs[n] = _append(_append(secs[n], P_IDS, k), P_STATES, OWNED)",
+     "app.setdefault(n, []).append(k)",
+     "_verify(old, ents, out, per, todo, app, clothes)",
+     "log = [{'what': 'variants', 'id': '%08x' % k, 'from': o, 'to': new, 'who': have.get(k) or wear.get(k),",
+     "'kind': 'variant' if k in have else 'garment'} for k, (_, _, o, new) in sorted(todo.items())]",
+     "log += [{'what': 'variants', 'id': '%08x' % k, 'from': None, 'to': OWNED, 'who': have.get(k), 'kind': 'variant',",
+     "'added': True} for k in sorted(adds)]",
+     "return out, log"
+    ]
+   ],
+   "read": [
+    [
+     "_, have, todo, unlisted, _ = _plan(b)",
+     "return {'state': 'layout', 'owned': 0, 'hidden': 0, 'unlisted': 0, 'ids': [], 'clothes': 0, 'clothesIds': []}",
+     "var = [k for k in todo if k in have]",
+     "st = 'hidden' if todo else 'none' if not have else 'shown'",
+     "return {'state': st, 'owned': len(have), 'hidden': len(var), 'unlisted': len(unlisted),"
+    ],
+    [
+     "_, have, todo, unlisted, _, adds = _plan(b)",
+     "return {'state': 'layout', 'owned': 0, 'hidden': 0, 'unlisted': 0, 'ids': [], 'clothes': 0, 'clothesIds': [],",
+     "'missing': 0}",
+     "var = sorted([k for k in todo if k in have] + list(adds))",
+     "st = 'hidden' if todo or adds else 'none' if not have else 'shown'",
+     "return {'state': st, 'owned': len(have), 'hidden': len(var), 'unlisted': len(unlisted), 'missing': len(adds),"
+    ]
+   ]
+  },
+  "save_doctor.py": {
+   "_read": [
+    [
+     "problems.sort(key=lambda p: (order[p['level']], ('broken', 'size', 'wheels', 'story', 'hidden', 'tracker', 'watch').index(p['kind'])))"
+    ],
+    [
+     "# 0.7.4 (the owner: \"even save doctor is not checking it\"): owned weapon variants the game keeps locked (unlock state",
+     "# below 15, or in no unlock list at all); the fix is neon_variants.apply(clothes=False)",
+     "nvh, vids = nvar.variants_hidden(b)",
+     "if nvh:",
+     "problems.append({'id': 'variants', 'kind': 'variants', 'level': 'problem', 'who': None, 'n': nvh,",
+     "'items': ['%08x' % k for k in vids], 'fix': True, 'auto': True})",
+     "plans['variants'] = {'n': nvh}",
+     "problems.sort(key=lambda p: (order[p['level']], ('broken', 'size', 'wheels', 'story', 'hidden', 'variants', 'tracker', 'watch').index(p['kind'])))"
+    ]
+   ],
+   "fix": [
+    [
+     "if p['kind'] in ('tracker', 'wheels', 'broken', 'hidden') or q['take'] or q['n'] != p['kept']:"
+    ],
+    [
+     "if any(p['kind'] == 'variants' for p in todo):   # 0.7.4: last, on the finished save; neon_variants checks its own work",
+     "try:",
+     "out, _vlog = nvar.apply(out, clothes=False)",
+     "except M.SaveError:",
+     "raise DoctorError('verify_failed')",
+     "if p['kind'] in ('tracker', 'wheels', 'broken', 'hidden', 'variants') or q['take'] or q['n'] != p['kept']:",
+     "elif p['kind'] == 'variants':",
+     "log.append({'what': 'doctor', 'kind': 'variants', 'id': p['id'], 'shown': p['n'], 'trial': True})"
+    ]
+   ]
   }
  },
  "new": {
@@ -142,6 +270,12 @@
    "signin": "5c9269388b1ffa2d43952b147cb1b1276e1b8331162da38d9d5c8611a30d5a1c",
    "signout": "171561f9506c04fcb6a911694d63f4264116c12db6b6378182ec1e95371f5e96",
    "uses_bridge": "bddc097828f3cf20ff8a296fb7458eec444e5c5657b13ad922ec2c841960f08e"
+  },
+  "neon_variants.py": {
+   "_append": "2ff6d103e032571d4cba09607b68f97e40e8139516d5e304481b35477388866b",
+   "_list_secs": "38cc44d43b1b3c7b12485590b39256d4891c6a3775f4b4526c38612fd72216fd",
+   "list_for": "77ad6dcce2d80c2a869a4b51d3743977ab27308284a8a626f6cbfbe9009774cd",
+   "variants_hidden": "b6b5c635844f878fd537d5bf1219a85fe6ed673908f1f45cad2d1f096004a458"
   }
  },
  "module": {
@@ -181,6 +315,39 @@
     "_LOGIN = {'username': None, 'password': None}",
     "CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'",
     "CODE_RE = re.compile(r'[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}')"
+   ]
+  ],
+  "neon_variants.py": [
+   [
+    "Old saves edited before clothes_shown (2026-12-04) are where this matters: their added clothes stayed at 0.\"\"\""
+   ],
+   [
+    "Old saves edited before clothes_shown (2026-12-04) are where this matters: their added clothes stayed at 0.",
+    "0.7.4 (the owner, 2026-12-07: \"unlock all variants ... even save doctor is not checking it\"): an owned variant in NO",
+    "list stays locked too. The owner's \"The End of the Road\" save owned all 130 variants, but 26 of them (all \"shop featured\"",
+    "finishes, e.g. Sand Storm ES9) were in neither list, so the game kept them locked. A save of the same game that had",
+    "them (sessions up to 2026-12-06 00:39 on the owner's PC) lists 25 of them at 15, each always in the same one of the two",
+    "lists, among the other ids in the game's own order. So apply() now also adds an owned, unlisted variant to the end of",
+    "that list with state 15, as the game does when it hands one out (LIST_FOR; an id never seen listed goes by bit 15 of",
+    "its id, the rule 97% of the 3,202 listed ids follow). Trial until the owner sees them in game.\"\"\"",
+    "L_A, L_B = 0x6df5d2cf, 0x7f587594",
+    "LIST_FOR = {",
+    "0x026f10c5: L_A, 0x0616263a: L_A, 0x0a9f3c6b: L_A, 0x1cdb2cbb: L_A, 0x1fff4d15: L_A, 0x20f85842: L_A,",
+    "0x4c727943: L_A, 0x53371ed1: L_A, 0x5f754aa1: L_A, 0xd93f5080: L_A, 0xdae3171d: L_A, 0xe7a27cdf: L_A,",
+    "0xfc3c459d: L_A, 0xfe7650ac: L_A,",
+    "0x0094be96: L_B, 0x0369e5c7: L_B, 0x3761eb13: L_B, 0x3a6bbcfc: L_B, 0x4024a027: L_B, 0x64c5a615: L_B,",
+    "0x6980d289: L_B, 0x6dbbea37: L_B, 0x7334a196: L_B, 0x80cdcb78: L_B, 0x8be3aa44: L_B,",
+    "}"
+   ]
+  ],
+  "save_doctor.py": [
+   [
+    "ID_FORM = re.compile(r'(story:[a-z0-9]+:[01]|watch:[01]|hidden:[01]|tracker:(g\\d+|[0-9a-f]{8})|wheels:[0-9a-f]{8}|size|broken:[a-z]+:\\d+)\\Z')",
+    "CHECKS = (('structure', ('broken',)), ('story', ('story',)), ('wardrobe', ('hidden',)), ('cars', ('tracker',)),"
+   ],
+   [
+    "ID_FORM = re.compile(r'(story:[a-z0-9]+:[01]|watch:[01]|hidden:[01]|tracker:(g\\d+|[0-9a-f]{8})|wheels:[0-9a-f]{8}|size|variants|broken:[a-z]+:\\d+)\\Z')",
+    "CHECKS = (('structure', ('broken',)), ('story', ('story',)), ('wardrobe', ('hidden',)), ('variants', ('variants',)), ('cars', ('tracker',)),"
    ]
   ]
  }
