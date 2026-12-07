@@ -1,3 +1,9 @@
+# Contains material adapted from Save Garage: Copyright (C) 2026 NotHGM (Save Garage, GPL-3.0, with the
+# additional terms in NOTICE-SaveGarage), https://github.com/NotHGM/save-garage
+# Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
+# Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
+# NotHGM does not make, check or support it. See NOTICE.md.
+# Reads Save Garage's engine/garagepolicevariants.py and engine/garagedata.py.
 r"""Make engine\neon\police_variants.json from Save Garage's published police data (0.6.5, the owner's ask 2026-12-06:
 "these save garage have all correct source and build, its reliable"). Facts only: model hashes, configuration numbers,
 part hashes (the game's own, in its order), which kind of service car, slicktop or not, and what a PS5 showed. Save

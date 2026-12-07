@@ -2298,6 +2298,8 @@ async function garlicChecks() {
 // finishes, Clothing by name, saved Outfits, Tattoos; picture credits, trial badges and locks, the phone room, search,
 // the basket and Review, Test mode, About & credits, the Done-page hint; the static page rules for catalog.css; and the
 // real transport (memory only): the catalog is read on a tab click, never at startup, and the picks ride on the changes.
+// 0.7.3: Save Garage's attribution line (NOTICE-SaveGarage, additional term 1), exactly as its terms require
+const SG_LINE = 'Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)';
 async function catalogChecks() {
   const flush = () => new Promise(resolve=>setImmediate(resolve));
   const deep = el => el ? el.textContent + ' ' + el.children.map(deep).join(' ') : '';
@@ -2329,7 +2331,11 @@ async function catalogChecks() {
       h.scenario(id);
       check(picsAgree(),`${lang}/${id}: no source labels; each picture box holds one picture or says "No picture yet"`);
       check(!/undefined|NaN|\[object/.test(h.root.innerHTML),`${lang}/${id}: no undefined, NaN or object text`);
-      check(!/http/i.test(deep(q('.main-card'))),`${lang}/${id}: no web address in the page`);
+      // 0.7.3: Save Garage's additional terms 1 and 2 (NOTICE-SaveGarage) need its exact line, link included, in About & credits
+      // and the footer; that one line is the only web address allowed
+      check(!/http/i.test(deep(q('.main-card')).split(SG_LINE).join('')),`${lang}/${id}: no web address in the page but the Save Garage line`);
+      check(deep(q('.footer')).includes(SG_LINE + '. Modified version, not the official Save Garage'),`${lang}/${id}: the footer shows the Save Garage line and the modified-version note, in English`);
+      if (id === 'about') check(deep(q('.main-card')).split(SG_LINE).length === 2 && /not the official Save Garage, and NotHGM does not make, check or support it/.test(deep(q('.main-card'))) && /Copyright \(C\) 2026 NotHGM/.test(deep(q('.main-card'))),`${lang}/about: the Save Garage line once, its copyright and the modified-version note`);
     } }
   h.language('en');
   // ---- Vehicles: the phone list (user build: trials locked), 16 cars, room 5 (35 rows of 40), akane and avarus picked
@@ -2596,7 +2602,7 @@ async function catalogChecks() {
   check(q('[data-action="catShow"]') && !q('#veh-grid'),'Before the list is read: "Show the vehicles", no grid (render() reads nothing)');
   h.scenario('about');
   { const t = deep(q('.main-card')); check(['via GTA Wiki','via XenoKing','(c) GTABase.com','github.com/NeonTideVI/neon-tide','OnlyMoisties/gta6-native-db','DurtyFree/gta-vi-data-dumps','Rockstar Games','GPL'].every(s=>t.includes(s)),'About & credits: the three picture labels, Neon Tide, OnlyMoisties, DurtyFree, Rockstar, the GPL'); }
-  check(q('#nav-about') && !deep(q('.main-card')).includes('http'),'About: in Tools, plain text only');
+  check(q('#nav-about') && !deep(q('.main-card')).split(SG_LINE).join('').includes('http'),'About: in Tools, plain text only (but the Save Garage line its terms require)');
   h.scenario('done_phone'); check(q('#phone-howto') && deep(q('#phone-howto')).includes('Scooter Bros'),'Done page after phone cars: "order one from Scooter Bros"');
   h.scenario('uploaded'); check(!q('#phone-howto'),'No hint after an upload without phone cars');
   h.scenario('catalog_error'); check(deep(pane('weapons')).includes(EN.errors.catalog_missing) && q('[data-action="catRetry"]') && q('[data-gun]'),'A list that could not be read: its reason and Try again; today\'s armory still works');

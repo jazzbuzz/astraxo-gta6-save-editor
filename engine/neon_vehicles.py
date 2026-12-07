@@ -1,3 +1,9 @@
+# Contains material adapted from Save Garage: Copyright (C) 2026 NotHGM (Save Garage, GPL-3.0, with the
+# additional terms in NOTICE-SaveGarage), https://github.com/NotHGM/save-garage
+# Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
+# Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
+# NotHGM does not make, check or support it. See NOTICE.md.
+# TRACKER_PARTS / TRACKER_ROWS, police configurations and plate layout from Save Garage's engine/garage.py.
 """Vehicles for the phone list (0.4.0): what a save has, catalog vehicles added to the list the in-game phone (Scooter
 Bros) delivers from, and the undo of that. Our own Python, written from the save format. Every idea taken from Neon Tide
 0.5.18 (GPL-3.0-or-later, Desktop\\neon-tide-0.5.18\\neon-save-editor\\src) names its file and function in a comment, for

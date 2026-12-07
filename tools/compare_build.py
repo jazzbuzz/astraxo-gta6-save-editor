@@ -95,7 +95,9 @@ PROMISES = (
     ('engine/neon/pictures/weapons/CREDITS.txt', ('Every picture is shown with a "(c) GTABase.com" label',
                                                   '(c) Rockstar Games')),
     ('NOTICE.md', ('GPL-3.0', 'GarlicTransfer', 'Neon Tide', 'OnlyMoisties', 'DurtyFree', 'SaveRift', 'HTOS-web',
-                   '"via GTA Wiki"', '"via XenoKing"', '"(c) GTABase.com"', 'Rockstar Games', 'Source code:')),
+                   '"via GTA Wiki"', '"via XenoKing"', '"(c) GTABase.com"', 'Rockstar Games', 'Source code:',
+                   'Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)', 'NOTICE-SaveGarage',
+                   'not the official Save Garage')),
 )
 SOURCE_PLACEHOLDER = '<source: ask the owner>'     # NOTICE.md's GPL source line until the owner says where
 # Source tags whose values a build may carry (owner, 2026-12-01: OnlyMoisties' names and DurtyFree's classes and cuts ship
@@ -616,8 +618,10 @@ def main():
         for side, root, rels in ((0, a.copy, copy_bundle), (1, internal, build_bundle + build_other)):
             for r in rels:
                 pairs.setdefault(os.path.join('engine', 'neon', *r.split('/')), [None, None])[side] = at(root, 'engine/neon/' + r)
-        for rel in (os.path.join('engine', 'unlocks.json'), 'LICENSE', 'README.md', 'astraxo_only.flag'):
+        for rel in (os.path.join('engine', 'unlocks.json'), 'LICENSE', 'NOTICE-SaveGarage', 'README.md', 'astraxo_only.flag'):
             c, b = os.path.join(a.copy, rel), os.path.join(internal, rel)
+            if rel == 'NOTICE-SaveGarage' and not os.path.isfile(c) and not os.path.isfile(b):
+                continue                # 0.7.3: a tree from before 0.7.3 has it on neither side
             pairs[rel] = [c if os.path.isfile(c) else None, b if os.path.isfile(b) else None]
         for r in DATA_040:              # a tree from before 0.4.0 has none of them, on either side
             c, b = at(a.copy, r), at(internal, r)

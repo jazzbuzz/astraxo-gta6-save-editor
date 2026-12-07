@@ -100,7 +100,7 @@ try {
         $r = Invoke-Native 'robocopy' @((Join-Path $root $d), (Join-Path $snap $d), '/E', '/XD', '__pycache__', 'test_data', 'testdata', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP')
         if ($r.Code -ge 8) { throw "robocopy $d failed (exit $($r.Code)): $($r.Out -join ' ')" }
     }
-    foreach ($f in 'LICENSE', 'README.md', 'NOTICE.md', 'astraxo_only.flag', 'update_app.ps1', 'build.bat', 'requirements.txt') {
+    foreach ($f in 'LICENSE', 'README.md', 'NOTICE.md', 'NOTICE-SaveGarage', 'astraxo_only.flag', 'update_app.ps1', 'build.bat', 'requirements.txt') {
         Copy-Item -LiteralPath (Join-Path $root $f) -Destination (Join-Path $snap $f)
     }
     # Tests, their helpers and tools are not the editor: none of them is built, compiled here or compared. engine\test_*

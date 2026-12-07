@@ -1,3 +1,9 @@
+# Contains material adapted from Save Garage: Copyright (C) 2026 NotHGM (Save Garage, GPL-3.0, with the
+# additional terms in NOTICE-SaveGarage), https://github.com/NotHGM/save-garage
+# Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
+# Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
+# NotHGM does not make, check or support it. See NOTICE.md.
+# Adapted from Save Garage's engine/garagetracker.py (tracker removal).
 """Unlock tracker removal (Trial, 2026-12-05): lets mod shops / Pay 'n' Spray take cars with an ADVANCED (red) tracker
 before Randy's optional mission "¡Dale Mamba!" (task e3d0f7e5) is played.
 

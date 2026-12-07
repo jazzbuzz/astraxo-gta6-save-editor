@@ -1,3 +1,9 @@
+# Contains material adapted from Save Garage: Copyright (C) 2026 NotHGM (Save Garage, GPL-3.0, with the
+# additional terms in NOTICE-SaveGarage), https://github.com/NotHGM/save-garage
+# Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
+# Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
+# NotHGM does not make, check or support it. See NOTICE.md.
+# UPGRADES table adapted from Save Garage's engine/garage.py.
 """Car performance upgrades (Trial, 2026-12-04): Turbo, Transmission and Nitrous for cars parked in a garage spot.
 
 What the game writes for an installed upgrade (found by Save Garage, GPL-3.0, NotHGM, engine/garage.py UPGRADES, "Turbo,

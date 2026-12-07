@@ -1,3 +1,9 @@
+# Contains material adapted from Save Garage: Copyright (C) 2026 NotHGM (Save Garage, GPL-3.0, with the
+# additional terms in NOTICE-SaveGarage), https://github.com/NotHGM/save-garage
+# Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
+# Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
+# NotHGM does not make, check or support it. See NOTICE.md.
+# Uses Save Garage's itemnames list as a word source.
 """Builds engine/unlocks.json, the catalog behind unlock features, from a game-written save
 that has them (the user's "super cars" save, 2026-11-28). Every row is copied as the game wrote it:
   map: every revealed region {id, type} of the FogOfWar section (version 9);

@@ -184,7 +184,9 @@ html.embedded .sidebar,html.in-frame .sidebar{padding-top:14px}
 html.embedded .content,html.in-frame .content{padding:14px 18px 24px}
 .footer{margin-top:auto;padding-top:24px;color:#B3A3D6;font-size:12.5px;line-height:1.5}
 .footer p{max-width:none;text-shadow:0 1px 2px #000}
-html.embedded .footer{display:none}                  /* inside Astra XO only, as before; any other frame keeps the disclaimer */
+html.embedded .footer{padding-top:10px;font-size:11px;opacity:.8}   /* inside Astra XO: only the Save Garage line (its terms want it visible) */
+html.embedded .footer .foot-main{display:none}       /* inside Astra XO only, as before; any other frame keeps the disclaimer */
+.footer .foot-sg{margin-top:4px}
 
 /* ============================== 5. rail ============================== */
 /* brand (standalone only) */

@@ -1,7 +1,7 @@
 # NOTICE
 
-GTA VI Save Editor 0.4.6. This file names the work of others that the editor uses, the terms of each, and where the
-credits show. It ships with every build, next to `LICENSE` and `README.md`.
+GTA VI Save Editor. This file names the work of others that the editor uses, the terms of each, and where the
+credits show. It ships with every build, next to `LICENSE`, `NOTICE-SaveGarage` and `README.md`.
 
 Grand Theft Auto, its names and pictures belong to Rockstar Games and Take-Two Interactive. This editor is not made or
 endorsed by them, nor by Sony.
@@ -33,10 +33,27 @@ For the parts of this editor written by Astra XO (JazzBuzz):
 | DurtyFree (gta-vi-data-dumps) | vehicle classes and clothing cuts | no licence stated; the repository invites use for mods; used with credit | `engine/neon/NOTICE.md`, README, About |
 | Malygos and the SaveRift contributors | vehicle builds (the vehicle generator and native vehicle catalog) | no terms stated; credited | `engine/neon/NOTICE.md`, README, About |
 | HTOS-web (Joshhooger/HTOS-web) | shared-car builds from its community car library | no terms stated; credited | `engine/neon/NOTICE.md`, README, About |
-| Save Garage by NotHGM (https://github.com/NotHGM/save-garage) | the list of 193 story clothes and the 26 luxury watches that "All clothing" leaves out (`STORY_GARMENTS` and `LUXURY_WATCHES` in `engine/money.py`, from its `engine/itemcatalog.py`), the game's own clothing names shown in the Clothing list (`engine/garment_names.json`, from its `engine/garmentnames.py`, display only), the rule that added cars carry no tracker (`TRACKER_PARTS` / `TRACKER_ROWS` in `engine/neon_vehicles.py`, from its `engine/garage.py`), the weapon-variant unlock state (`engine/neon_variants.py`), and the story clothing sets with the mission that gives each one, used by Save Doctor (`STORY_SETS` in `engine/save_doctor.py`, from its `tools/gen_storyitems.py`); in 0.6.5 (its 1.51.0, commit 040960b2): the clothes a PS5 keeps and the ones it drops (`engine/neon/wardrobe_ps5.json`, from its `engine/itemcatalog.py` and `engine/garmentdrops.py`), the police and emergency configurations (`engine/neon/police_variants.json`, from its `engine/garagepolicevariants.py` and `engine/garagedata.py`), the named saved outfits and the rules of the game's Saved Outfits list (`engine/neon/named_outfits.json`, from its `engine/outfitdata.py`; the 10 limit, the hidden 6th slot and leftovers from its `engine/outfits.py` notes) and the license plate layout (from its `engine/garage.py`). Facts only, read by our own tools (`tools/sg_*_extract.py`, its files never run); our code is our own | GPL-3.0; credited | NOTICE.md |
+| Save Garage by NotHGM (https://github.com/NotHGM/save-garage) | the list of 193 story clothes and the 26 luxury watches that "All clothing" leaves out (`STORY_GARMENTS` and `LUXURY_WATCHES` in `engine/money.py`, from its `engine/itemcatalog.py`), the game's own clothing names shown in the Clothing list (`engine/garment_names.json`, from its `engine/garmentnames.py`, display only), the rule that added cars carry no tracker (`TRACKER_PARTS` / `TRACKER_ROWS` in `engine/neon_vehicles.py`, from its `engine/garage.py`), the weapon-variant unlock state (`engine/neon_variants.py`), and the story clothing sets with the mission that gives each one, used by Save Doctor (`STORY_SETS` in `engine/save_doctor.py`, from its `tools/gen_storyitems.py`); in 0.6.5 (its 1.51.0, commit 040960b2): the clothes a PS5 keeps and the ones it drops (`engine/neon/wardrobe_ps5.json`, from its `engine/itemcatalog.py` and `engine/garmentdrops.py`), the police and emergency configurations (`engine/neon/police_variants.json`, from its `engine/garagepolicevariants.py` and `engine/garagedata.py`), the named saved outfits and the rules of the game's Saved Outfits list (`engine/neon/named_outfits.json`, from its `engine/outfitdata.py`; the 10 limit, the hidden 6th slot and leftovers from its `engine/outfits.py` notes) and the license plate layout (from its `engine/garage.py`). Facts only, read by our own tools (`tools/sg_*_extract.py`, its files never run); our code is our own | GPL-3.0 with the additional terms in `NOTICE-SaveGarage` | NOTICE.md, `NOTICE-SaveGarage`, README, footer, About, the top of each file that uses it |
 | GTA Wiki | 219 vehicle pictures | permission given 2026-12-01; label "via GTA Wiki" | on every picture, `engine/neon/pictures/CREDITS.txt`, README, About |
 | XenoKing | 69 vehicle pictures | permission given 2026-12-01, this editor only; label "via XenoKing" | on every picture, `engine/neon/pictures/CREDITS.txt`, README, About |
 | GTABase.com | 73 weapon pictures (33 via Neon Tide, 37 from GTABase.com's own pages, 2026-12-05; the 3 arcade guns reuse their normal gun's); GTA Wiki: 3 more (flare gun, metal detector, Coil Shocker), label "via GTA Wiki"; six.mics.dev (Mic Scripts): 33 more (tools, knives, sports items, Homing Launcher...), label "via six.mics.dev" | permission given 2026-12-01; label "(c) GTABase.com" | on every picture, `engine/neon/pictures/weapons/CREDITS.txt`, README, About |
+
+## Save Garage
+
+Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
+
+Save Garage, Copyright (C) 2026 NotHGM, https://github.com/NotHGM/save-garage, is under the GNU General Public License
+version 3 with additional terms (section 7). Its NOTICE file is kept unchanged in `NOTICE-SaveGarage` and ships with
+every build. The material this editor took from it is listed in the table above; each source file that holds it starts
+with a "Copyright (C) 2026 NotHGM (Save Garage, GPL-3.0)" line and a note of what was taken and that Astra XO modified it
+(2026-11 to 2026-12). The data files `engine/garment_names.json`, `engine/neon/wardrobe_ps5.json`,
+`engine/neon/police_variants.json`, `engine/neon/named_outfits.json` and `engine/neon/garments_extra.json` hold Save
+Garage material too, under the same copyright and terms.
+
+**This editor is a modified version that uses Save Garage material. It is not the official Save Garage, and NotHGM does
+not make, check or support it.** It has its own name and logo, and it never uses the names "Save Garage" or "NotHGM" to
+ask for money. Official Save Garage releases: https://github.com/NotHGM/save-garage/releases. If you like the original,
+you can support it at https://savegarage.dev/support.
 
 ## GarlicTransfer
 
@@ -184,7 +201,7 @@ editor only, and every one of them is shown with its label: thumbnails, large vi
 
 - On every picture: its label, as a button that opens the source page in the user's own browser.
 - Tools > About & credits in the editor, in all 10 languages.
-- The footer: "Based on GarlicTransfer and Neon Tide (GPL-3.0)".
+- The footer: "Based on GarlicTransfer and Neon Tide (GPL-3.0)" and "Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)", the second always in English, unchanged.
 - `README.md` (Credits), this file, `engine/neon/NOTICE.md` and the two `CREDITS.txt` files next to the pictures.
 
 ## Privacy

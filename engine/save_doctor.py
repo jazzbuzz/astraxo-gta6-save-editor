@@ -1,3 +1,9 @@
+# Contains material adapted from Save Garage: Copyright (C) 2026 NotHGM (Save Garage, GPL-3.0, with the
+# additional terms in NOTICE-SaveGarage), https://github.com/NotHGM/save-garage
+# Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
+# Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
+# NotHGM does not make, check or support it. See NOTICE.md.
+# STORY_SETS from Save Garage's tools/gen_storyitems.py.
 """Save Doctor (Trial, 2026-12-05; the owner: "let's build them", "go all in"): finds what in a save can stop the game,
 says it in one plain line, and fixes it on request. scan(b) only reads; fix(b, ids) -> (new bytes, log) is all or
 nothing and checks itself before it returns (only the planned values change, every other section keeps its bytes, the

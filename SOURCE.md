@@ -1,0 +1,27 @@
+# Source code of each release
+
+The GTA app on the [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases) page carries the free
+editor in its `editor` folder. This table says which source each one is built from. Build it yourself with
+`tools/build_editor.ps1 -Kind free` (Windows, Python 3.13, PyInstaller); `tools/compare_build.py` checks a build
+against its source.
+
+| GTA app release | Free editor inside | Source (tag or commit) | Checked |
+|---|---|---|---|
+| v1.6.51 | 0.7.3 | tag `source-0.7.3` | built from it |
+| v1.6.50 | 0.7.2 | tag `source-0.7.2` (commit 7a1109e) | every engine module and data file identical (`tools/compare_build.py`) |
+| v1.6.49 | 0.7.1 | closest: tag `source-0.7.2` | see note 1 |
+| v1.6.48 | 0.6.7 | commit ce1d68c | every engine module identical; 75 weapon pictures and `engine/rims/outfits.json` were added later, in 7a1109e |
+| v1.6.46 | 0.6.7 | commit ce1d68c | same as v1.6.48 |
+| v1.6.45 | 0.6.7 | commit ce1d68c | same as v1.6.48 |
+| v1.6.44 | none (the app only) | | see note 2 |
+| v1.6.42 | none (the app only) | | see note 2 |
+
+1. v1.6.49 (editor 0.7.1) was replaced by v1.6.50 (editor 0.7.2) the same day. Two of its files (`engine/app.py` and
+   `engine/community.py`) were not kept exactly as built; every other file is the same as in `source-0.7.2`. Please use
+   v1.6.50 or later, whose source is complete.
+2. v1.6.42 and v1.6.44 hold only the GTA app, no editor. The editor they downloaded after sign-in was
+   Astra XO's account editor, built from the same code as this repository plus the account modules (save limits,
+   members). Anyone who got it can ask for its full source on [Discord](https://discord.gg/vmpcVMerAN).
+
+Save Garage material is used under GPL-3.0 with the additional terms in [NOTICE-SaveGarage](NOTICE-SaveGarage).
+Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)

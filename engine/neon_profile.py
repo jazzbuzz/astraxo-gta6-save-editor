@@ -1,3 +1,9 @@
+# Contains material adapted from Save Garage: Copyright (C) 2026 NotHGM (Save Garage, GPL-3.0, with the
+# additional terms in NOTICE-SaveGarage), https://github.com/NotHGM/save-garage
+# Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
+# Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
+# NotHGM does not make, check or support it. See NOTICE.md.
+# Criminal Profile field and values from Save Garage's player.py.
 """Criminal profile: Professional (Trial, 2026-12-05). The Jason & Lucia menu's Criminal Profile (Professional,
 Hardened, Violent, Psycho, Irredeemable) is one float per character in PlayerCharacter (section 22a87829):
 attributeSet $0xdad204f6, entry found by Name $0xacec22be (joaat 'lucia' / 'jason'), value $0x177caa16, written with six

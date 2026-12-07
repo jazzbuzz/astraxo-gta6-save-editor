@@ -1,3 +1,9 @@
+# Contains material adapted from Save Garage: Copyright (C) 2026 NotHGM (Save Garage, GPL-3.0, with the
+# additional terms in NOTICE-SaveGarage), https://github.com/NotHGM/save-garage
+# Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
+# Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
+# NotHGM does not make, check or support it. See NOTICE.md.
+# STORY_GARMENTS and LUXURY_WATCHES from Save Garage's engine/itemcatalog.py.
 """GTA VI 解密后 JSAV 存档的金额读取与修改。
 
 存档里钱的结构（2026-11 在 PS5 真机上逐项验证）：

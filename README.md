@@ -160,6 +160,16 @@ Big thanks to **[earthonion](https://github.com/earthonion)**, the maker of
 jailbreak, and this editor is built on it. The PS5 transfer code in `vendor/poc` is GarlicTransfer v0.3.7 (GPL-3.0);
 every change we made is listed in `vendor/README.md`. More credits in [NOTICE.md](NOTICE.md).
 
+Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
+
+Thanks to **NotHGM**, the maker of **[Save Garage](https://github.com/NotHGM/save-garage)** (GPL-3.0, Copyright (C) 2026
+NotHGM). This editor uses save facts and data first found by Save Garage (clothing, saved outfits, car trackers, police
+cars, plates, upgrades, weapon variants, garages, the Criminal Profile and Save Doctor's story sets). Save Garage's
+NOTICE is kept unchanged in [NOTICE-SaveGarage](NOTICE-SaveGarage), and each file that uses its material says so at the top.
+**This editor is a modified version that uses Save Garage material. It is not the official Save Garage, and NotHGM does
+not make, check or support it.** Official Save Garage releases: https://github.com/NotHGM/save-garage/releases.
+Support the original: https://savegarage.dev/support
+
 ## Community
 
 News, updates and new features are posted first on **[Discord](https://discord.gg/vmpcVMerAN)**. Join to get
@@ -167,12 +177,13 @@ help, suggest features and hear when a new version is out.
 
 ## License, credit and rights
 
-- **The editor's code is not published here any more.** Older versions shared it under [GPL-3.0](LICENSE), and
-  those versions stay under it in their older releases. From editor 0.5.5 (app 1.6.42) on, the editor's code is
-  not published.
-- **Still here under the GPL:** the GarlicTransfer code in `vendor/poc` (GPL-3.0, by earthonion) and the Neon Tide
-  data in `engine/neon` (GPL-3.0-or-later). See [NOTICE.md](NOTICE.md).
-- **Credit is required.** If you use, change or share any part of the older code, keep the copyright and credit
+- **The editor's source code is here, under [GPL-3.0](LICENSE).** Every release names the source it is built from:
+  see [SOURCE.md](SOURCE.md). The free editor inside the GTA app is built from this repository with
+  `tools/build_editor.ps1 -Kind free`.
+- **Others' work under the GPL:** the GarlicTransfer code in `vendor/poc` (GPL-3.0, by earthonion), the Neon Tide
+  data in `engine/neon` (GPL-3.0-or-later) and the Save Garage material (GPL-3.0 with the additional terms in
+  [NOTICE-SaveGarage](NOTICE-SaveGarage), by NotHGM). See [NOTICE.md](NOTICE.md).
+- **Credit is required.** If you use, change or share any part of the code, keep the copyright and credit
   notices, and credit **Astra XO by JazzBuzz** with a link to this repository (GPL-3.0 section 7(b)).
 - **The Astra XO name and logo are not licensed.** Nobody may use the Astra XO name, logo or branding
   (GPL-3.0 section 7(e)). A changed copy must not be called Astra XO or look like the official app.

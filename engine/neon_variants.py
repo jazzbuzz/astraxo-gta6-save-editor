@@ -1,3 +1,9 @@
+# Contains material adapted from Save Garage: Copyright (C) 2026 NotHGM (Save Garage, GPL-3.0, with the
+# additional terms in NOTICE-SaveGarage), https://github.com/NotHGM/save-garage
+# Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
+# Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
+# NotHGM does not make, check or support it. See NOTICE.md.
+# Weapon-variant unlock state from Save Garage.
 """Weapon variants shown in game (Trial, 2026-12-04): a weapon variant (one of the 130 named finishes in
 engine/neon/weapons.json: edition, character, reward and shop kits) that a character owns is listed by the game under
 Progress > Weapons > Variants and can be equipped only when its state in the save's unlock lists is 15.
