@@ -4,22 +4,47 @@
 
 # Astra XO · GTA VI Save Editor
 
-**Edit your GTA VI story-mode save on PS5. No jailbreak. Free.**
+### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Version](https://img.shields.io/badge/version-0.5.5-ff4f9a?style=flat-square)](#features)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-7b5cff?style=flat-square)](#requirements)
-[![PS5](https://img.shields.io/badge/PS5-no%20jailbreak-2dd4bf?style=flat-square)](#how-it-works)
-[![License](https://img.shields.io/badge/license-GPL--3.0-ffb347?style=flat-square)](LICENSE)
-[![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
+[![Editor](https://img.shields.io/badge/editor-0.7.6-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![App](https://img.shields.io/badge/app-1.6.54-7b5cff?style=for-the-badge)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
+[![PS5](https://img.shields.io/badge/PS5-no%20jailbreak-2dd4bf?style=for-the-badge)](#how-it-works)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
 
-<a href="https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20DOWNLOAD%20THE%20APP-Windows%20.exe-ff4f9a?style=for-the-badge" alt="Download the app for Windows" height="46"></a>
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-1f1530?style=flat-square)](#requirements)
+[![Languages](https://img.shields.io/badge/languages-10-1f1530?style=flat-square)](#faq)
+[![Auto update](https://img.shields.io/badge/updates-automatic-1f1530?style=flat-square)](#how-to-use)
+[![License](https://img.shields.io/badge/license-GPL--3.0-1f1530?style=flat-square)](LICENSE)
+
+<a href="https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20DOWNLOAD%20THE%20APP-Windows%20.exe-ff4f9a?style=for-the-badge" alt="Download the app for Windows" height="50"></a>
 
 **The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
 Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 120 MB) and opens it.
 
-[How to use](#how-to-use) · [Features](#features) · [FAQ](#faq) · [Discord](https://discord.gg/vmpcVMerAN)
+[Everything in the tool](#-everything-in-the-tool) · [Cars](#-cars-with-real-photos) · [Community saves](#-community-saves) · [Share with Friends](#-share-with-friends) · [How to use](#how-to-use) · [FAQ](#faq)
 
-<img src="docs/images/editor.png" alt="The Astra XO editor: Connect, Download, Edit save, Upload" width="900">
+<img src="docs/images/showcase.jpg" alt="Car Studio, Community saves, Share with Friends and Save Doctor" width="100%">
+
+</div>
+
+---
+
+<table>
+<tr>
+<td align="center" width="25%">🛡️<br><b>Your save is backed up</b><br><sub>every time, one button puts it back</sub></td>
+<td align="center" width="25%">🎮<br><b>Nothing on the PS5</b><br><sub>no jailbreak, uses the PS5's own Data Transfer</sub></td>
+<td align="center" width="25%">✅<br><b>Checked before upload</b><br><sub>every edited save is read back and tested</sub></td>
+<td align="center" width="25%">🌐<br><b>10 languages</b><br><sub>Windows and macOS, auto updates</sub></td>
+</tr>
+</table>
+
+Pull your save off the PS5, change what you want, and send it back. Money, weapons, cars, clothing,
+outfits, stats, map, collectibles, trophies, or pick a package and get all of it in one click.
+Share saves with the community or with a friend, and let Save Doctor fix a broken save.
+
+<div align="center">
+
+<img src="docs/images/editor.jpg" alt="The Astra XO editor: pick a PS5 account and a save, Save Swap and Packages" width="100%">
 
 **▶ Watch the 80-second video** (every step, from finding your PS5 to loading the save in game)
 
@@ -29,84 +54,119 @@ https://github.com/user-attachments/assets/3b0b79bf-4908-40a2-9a97-c661b6725521
 
 </div>
 
+## ✨ Everything in the tool
+
+| | | |
+|---|---|---|
+| 💵 **Money** | Checking, Family Savings and cash, up to $999M. Lifts the BuckMe limits so the game keeps the new amount. | [Packages](#-packages) |
+| 🚗 **Cars** | 200+ cars with real photos, for the phone list or straight into your garages. Car Studio for rims, paint jobs, mods and plates. | [Cars](#-cars-with-real-photos) |
+| 🔫 **Weapons** | Every weapon with photos, parts and finishes, gold and camo, max ammo. | [Weapons](#-weapons) |
+| 👕 **Clothing & outfits** | 4,000+ clothing pieces for Lucia and Jason, ready-made outfits with photos, and an Outfit editor to build your own. | [Outfits](#-outfits--outfit-editor) |
+| 📈 **Stats & story** | Max skills, 240 health, full armor and Focus. Hot Together, clean record, scars and grime removed. | [Packages](#-packages) |
+| 🗺️ **World** | Full map revealed, all collectibles, all trophies and challenges, all 62 cheats. | [Packages](#-packages) |
+| 🔁 **Save Swap** | Copy any of your saves into your slot, from your PS5 accounts or a folder. Up to 3 at once. | [Save Swap](#-save-swap) |
+| 🩺 **Save Doctor** | Finds what can stop your game from loading and fixes it in one click. | [Save Doctor](#-save-doctor) |
+| 🌍 **Community saves** | Get saves shared by other players, or share yours. Votes, comments, search. | [Community](#-community-saves) |
+| 🤝 **Share with Friends** | Send a save to a friend with a private code. No files to handle. | [Friends](#-share-with-friends) |
+| 📱 **Use on phone** | Scan a QR code and use the editor from your phone. | |
+
 ---
 
-Pull your save off the PS5, change what you want, and send it back. Money, weapons, cars, clothing,
-stats, map, collectibles, trophies, or pick a package and get all of it in one click. Your original
-save is backed up every time, and one button puts it back.
+## 📦 Packages
 
-Everything runs on your own computer. The editor talks to your PS5 over your home network through the
-console's own **Data Transfer** feature, so nothing is installed on the PS5.
+<img src="docs/images/packages.jpg" alt="Packages: four tiers and your own preloads" width="100%">
 
-## Features
+Four ready-made tiers (**$25M**, **$100M**, **$500M**, **$1B**), or switch every feature on and off yourself and save it as your own preload.
+A tier never lowers what you already have.
 
-<img src="docs/images/packages.png" alt="Packages: four tiers and every feature as a switch" width="100%">
+## 🚗 Cars with real photos
 
-**Packages:** four ready-made tiers ($25M, $100M, $500M, $1B), or pick your own and save them as a preload.
+<img src="docs/images/cars.jpg" alt="Cars: every vehicle with a photo, by class, with Customize" width="100%">
 
-| | |
-|---|---|
-| 💵 **Money** | Checking, Family Savings and cash. Lifts the BuckMe limits so the game keeps the new amount. |
-| 🔫 **Weapons** | Every weapon with attachments and finishes, and max ammo for all types. |
-| 🚗 **Cars** | Hyper and luxury cars straight into your garages, unique versions included. A Garage planner to sort and remove cars. |
-| 👕 **Clothing** | Every clothing item for Lucia and Jason, with pictures, and saved outfits. Tap an outfit to see it on Jason (photos from a PS5). Story outfits are left for their missions, so no mission gets blocked. |
-| 📈 **Stats** | Max skills, 240 health and full body armor, full Focus meter. |
-| 🗺️ **World** | Full map revealed, all collectibles, all trophies and challenges. |
-| ❤️ **Story** | Hot Together relationship, clean record (no deaths or arrests), scars and grime removed. |
-| 🔁 **Save Swap** | Copy another save's whole game into your own slot. The region is converted for you. |
+Pick cars by class (Super, Sports, Muscle, SUVs, Motorcycles, Planes, Police, Fire & EMS...) and send them to the
+phone's vehicle list. The meters show how much room is left, so the game keeps every car.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/car-studio.jpg" alt="Car Studio: rims, paint jobs, mods and plate"></td>
+<td width="50%"><img src="docs/images/garage-copies.jpg" alt="Garage copies: cars parked straight in your garages"></td>
+</tr>
+<tr>
+<td><b>Car Studio</b> <i>(Trial)</i>: 54 rims in 9 families, paint jobs, tuning mods and plates, with a live preview.</td>
+<td><b>Garage copies</b>: cars parked straight in free spots of your garages. <b>Your cars</b> lists every car in the save, with Replace and a Garage planner.</td>
+</tr>
+</table>
+
+## 🔫 Weapons
+
+<img src="docs/images/weapons.jpg" alt="Weapons: every gun with photos, parts and finish" width="100%">
+
+Every weapon for Lucia and Jason, by kind, with **Parts & finish** for each gun. Unlock every variant in one click.
+
+## 👗 Outfits & Outfit editor
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/outfits.jpg" alt="Modded outfits: full looks ready to wear"></td>
+<td width="50%"><img src="docs/images/outfit-editor.jpg" alt="Outfit editor: build your own outfit from your clothes"></td>
+</tr>
+<tr>
+<td><b>Modded outfits</b>: full looks for Lucia and Jason, ready to wear in the game. <b>Wear now</b> puts one on at once. Photos taken on a PS5.</td>
+<td><b>Outfit editor</b> <i>(Trial)</i>: pick one of the 11 outfit places and build your own look from the clothes you own. Every piece is checked first.</td>
+</tr>
+</table>
+
+Plus a full **Clothing** list: 4,000+ pieces by kind (headwear, tops, shoes, jewellery...), each style and colour.
+
+## 🔁 Save Swap
+
+<img src="docs/images/save-swap.jpg" alt="Save Swap: copy from your PS5 accounts or a folder, into your save" width="100%">
+
+Put another save's whole game (story, money, cars) into your slot. Copy **from** your own PS5 accounts or a folder on your PC,
+**into** the save you pick. See what a save holds before you copy it. Swap up to 3 at once: one upload sends them all.
+
+## 🩺 Save Doctor
+
+<img src="docs/images/save-doctor.jpg" alt="Save Doctor: 5 problems found, fix all" width="100%">
+
+Save Doctor reads your save and finds what can stop the game from loading: a broken item list, story clothes added too early,
+hidden clothes, car trackers, wheels and more. **Fix all** repairs it, and your original is kept.
+
+## 🌍 Community saves
+
+<img src="docs/images/community.jpg" alt="Community saves: saves from players, for players" width="100%">
+
+Saves from players, for players. Search, sort by **New**, **Most downloaded** or **Best rated**, vote and comment.
+One click puts a save on your PS5. Saves checked with Save Doctor get a green mark.
+
+<img src="docs/images/community-share.jpg" alt="Share a save with the community" width="100%">
+
+**Share a save:** pick it from your PS5 or from a folder on your PC. Save Doctor checks it first and can fix it before you share.
+
+## 🤝 Share with Friends
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/friends-code.jpg" alt="Your code is ready: send it to your friend"></td>
+<td width="50%"><img src="docs/images/friends-receive.jpg" alt="Receive from a friend: type the code, pick the save it replaces"></td>
+</tr>
+<tr>
+<td><b>Send:</b> share a save from your PS5 or from a file on your PC. You get a short private code for your friend.</td>
+<td><b>Receive:</b> type your friend's code and pick which of your saves it replaces. Your own save is backed up first.</td>
+</tr>
+</table>
+
+Private: only people with the code can get the save. Codes stop after 24 hours and the file is deleted.
 
 ### New features (Trial)
 
-New save edits get their own **New features** group and a **Trial** label until they are confirmed on a real PS5:
-
-- **Advanced trackers removable:** mod shops and Pay 'n' Spray take cars with a red tracker, before Randy's mission.
-- **Criminal profile: Professional:** set Lucia's and Jason's Criminal Profile in one click.
-- **Locked relationship: Hot Together:** set it even when the story has locked the relationship.
-- **Weapon variants shown in game:** variants you own that the game hides become visible and ready to equip, in every save of your account, including the autosave.
-- **Garages & properties:** add the garages and properties you don't own yet, by name and area.
-- **Car upgrades:** Turbo, Transmission and Nitrous for cars parked in your garages, or upgrade them all at once.
-- **More clothes:** 39 more clothes, and type any clothing code in the search to add it.
-- **Gold plating + camo unlocked:** unlocks gold plating (like all 42 shooting-range golds) and 3 camos. Your medals stay as they are.
-- **Clothes shown in game:** clothes you add are also unlocked, so the game shows them.
-- **Cheats unlocked:** all 62 cheats, without finishing the story first.
-- **Gold medals: shooting range:** gold on all 42 shooting-range challenges.
-
-### Cars & garages
-
-<img src="docs/images/cars.png" alt="Cars: pick vehicles for the phone list, by class, with Customize" width="100%">
-
-Pick cars by class and send them to the phone's vehicle list, or park copies straight in your garages.
-The meters show how much room is left, so the game keeps every car.
-
-<img src="docs/images/garage-planner.png" alt="Garage planner: every garage and spot, drag cars between them" width="100%">
-
-**Garage planner** *(Trial)*: see every garage and spot in your save. Drag a car to another spot, swap two cars,
-remove one, or put a new car in a free spot.
-
-<img src="docs/images/your-cars.png" alt="Your cars: every car in the save, with Replace and Garage swap" width="100%">
-
-**Your cars:** every car in the save, in the garage, on the street or kept for you. Customize one, or
-replace it with a car you pick (Replace is a Trial).
-
-*Car photos via GTA Wiki and XenoKing, used with permission. The photos are not under the GPL.*
-
-### Save Swap
-
-<img src="docs/images/save-swap.png" alt="Save Swap: pick a save, see what it holds, copy it into your slot" width="100%">
-
-See what a save holds (money, cars, weapons, clothing, progress) before you copy it.
-
-**Your own list:** every save has an info card (what is inside), a star (Favorites tab), a name of your own and
-Delete (it only leaves the list: the Deleted tab brings it back, no file is deleted).
-
-**Swap several at once:** tick up to 3 saves and choose which of your saves each one replaces. Every swap
-shows its own From → Into card, so you see exactly what goes where. One upload sends them all.
-
-<img src="docs/images/swap-several.png" alt="Save Swap: several saves at once, each with its own From and Into" width="100%">
+New save edits carry a **Trial** label until they are confirmed on a real PS5. Among them: Outfit editor, Car Studio,
+Garage planner, car upgrades (Turbo, Transmission, Nitrous), garages & properties, weapon variants shown in game,
+gold plating + camo, all 62 cheats, criminal profile **Professional**, locked relationship **Hot Together**, and removable advanced trackers.
 
 ## How to use
 
-<img src="docs/images/connect.png" alt="Step 1: Connect your PS5" width="100%">
+<img src="docs/images/connect.jpg" alt="Step 1: Connect your PS5" width="100%">
 
 1. **Download** the newest zip from [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest), extract it and open **AstraXoGta6Editor.exe**.
    Allow it through the firewall when Windows asks: the PS5 needs to reach your computer.
@@ -170,6 +230,9 @@ NOTICE is kept unchanged in [NOTICE-SaveGarage](NOTICE-SaveGarage), and each fil
 not make, check or support it.** Official Save Garage releases: https://github.com/NotHGM/save-garage/releases.
 Support the original: https://savegarage.dev/support
 
+The **Outfit editor** uses Save Garage's own save editors, copied unchanged into `engine/sgx` (see `engine/sgx/SOURCE.txt`).
+We found them through **[Sidesave / GTA 6 Unlocks](https://github.com/Gabaniasty/sidesave)** by **JTA2K**. Thank you!
+
 ## Community
 
 News, updates and new features are posted first on **[Discord](https://discord.gg/vmpcVMerAN)**. Join to get
@@ -203,6 +266,8 @@ Editing saves carries risk. Keep your backup.
 
 Used with their owners' permission, in this editor only. Not under the GPL: do not reuse them elsewhere.
 Every picture shows its credit label in the editor.
+
+*The screenshots on this page show the editor in demo mode (sample data). Car photos in them: via GTA Wiki and via XenoKing; Car Studio pictures: via six.mics.dev; weapon photos: (c) GTABase.com.*
 
 | Pictures | Where | Credit |
 |---|---|---|
