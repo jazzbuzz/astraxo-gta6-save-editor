@@ -57,7 +57,7 @@ APP_SUPPORT = Path.home() / 'Library' / 'Application Support' if MAC else Path(o
 DATA = (APP_SUPPORT / 'GTA6SaveEditor' if MAC else Path.home() / 'GTA6SaveEditor') if FROZEN else ROOT / 'data'
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.7.5'
+VERSION = '0.7.6'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -1681,7 +1681,7 @@ def load_account(sess, acc):
     stage('ready')
 
 
-def job_patch(slot_file, changes):
+def job_patch(slot_file, changes, oe=None):
     """Patch the chosen slot only: one GarlicSaves lock job per Prepare changes, since GarlicSaves blocks bursts of jobs.
     The page opens the autosave, which is what Continue loads."""
     if slot_file == LIBEDIT_FILE:       # library editor: edits a library save into a new library copy, no upload
@@ -1699,7 +1699,7 @@ def job_patch(slot_file, changes):
         raise Fail('bad_slot')
     pol = policy_now()                  # 0.4.0: one policy for the whole Prepare
     check_changes(slot, changes, pol)
-    _patch_one(slot, changes, pol)
+    _patch_one(slot, changes, pol, oe)
     if any(isinstance(c, dict) and c.get('src') == 'variants' and int(c.get('newValue') or 0) > int(c.get('value') or 0)
            for c in changes):
         _variants_other_saves(slot)
@@ -1777,12 +1777,16 @@ def _doctor_line(x):
         return 'Save Doctor (Trial): wheels put back on %s' % x['car']
     if x['kind'] == 'hidden':                        # 2026-12-06: bought clothes the wardrobe hid, shown again
         return 'Save Doctor (Trial): %s - %d hidden piece(s) of clothing shown in the wardrobe' % (x['who'], x['shown'])
+    if x['kind'] == 'variants':                      # 0.7.6: owned weapon variants put in the unlock lists (no 'who': KeyError in 0.7.4/0.7.5)
+        return 'Save Doctor (Trial): %d weapon variant(s) shown as unlocked in the game' % x.get('shown', 0)
     if x['kind'] == 'broken':                        # 0.6.0: a broken save structure, repaired
         return 'Save Doctor (Trial): %s repaired in inventory %d (%d)' % (
             {'registry': 'item register', 'negative': 'negative amounts'}.get(x['part'], x['part']), x['inv'], x['n'])
-    return 'Save Doctor (Trial): %s - %d %s piece(s) taken out%s' % (
-        x['who'], x['removed'], 'story' if x['kind'] == 'story' else 'watch',
-        ', %d kept (worn or in a saved outfit)' % x['kept'] if x['kept'] else '')
+    if x['kind'] in ('story', 'watch'):
+        return 'Save Doctor (Trial): %s - %d %s piece(s) taken out%s' % (
+            x.get('who', '?'), x.get('removed', 0), 'story' if x['kind'] == 'story' else 'watch',
+            ', %d kept (worn or in a saved outfit)' % x['kept'] if x.get('kept') else '')
+    return 'Save Doctor (Trial): %s fixed' % x.get('kind', 'a problem')   # a kind added later never stops the fix
 
 
 def job_doctor(slot_file, ids):
@@ -1816,17 +1820,20 @@ APP_CODES = {'not_released': 'not_released', 'phone_not_enabled': 'not_released'
 FILE_WARN = 2334928                     # the largest save file the game wrote on this PC (plan, engine_changes F)
 
 
-def _patch_one(slot, changes, pol=None):
+def _patch_one(slot, changes, pol=None, oe=None):
     stage('patching')
     pol = pol or policy_now()
     src = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])     # after a Save Swap: the swapped-in save
     raw = src.read_bytes()
     try:
-        data, plog = patch_save(raw, changes, money_policy(pol))
+        data, plog = patch_save(raw, changes, money_policy(pol)) if changes else (raw, [])
     except money.SaveError as e:
         raise Fail(APP_CODES.get(str(e), 'save_' + str(e)), getattr(e, 'detail', '') or '')
-    if not plog:
+    data, oe_n = _oe_apply(data, oe)     # 0.7.6: the Outfit editor's slots, after the other changes (same upload)
+    if not plog and not oe_n:
         raise Fail('no_change')
+    if oe_n:
+        _check_size(slot, data)
     # 0.6.2 (the owner: "how can I know which car is added"): cars left out because the save already has them (or they were
     # picked twice); the Upload step names them. Each Prepare starts from the save as downloaded, so the list is this one's.
     skipped = [n for x in plog if isinstance(x, dict) and x.get('what') == 'cars_skipped' for n in x.get('cars') or []]
@@ -1848,7 +1855,128 @@ def _patch_one(slot, changes, pol=None):
         else:
             _libedit_overwrite(slot, data, done, pol)
         return
-    _import_slot(slot, data, ([{'kind': 'swap', 'from': 0, 'to': 1}] if slot.get('base') else []) + done)
+    _import_slot(slot, data, ([{'kind': 'swap', 'from': 0, 'to': 1}] if slot.get('base') else []) + done
+                 + ([{'kind': 'outfit_editor', 'from': 0, 'to': oe_n}] if oe_n else []))
+
+
+# 0.7.6 Outfit editor (Trial; the owner: "start" on porting Save Garage's). Save Garage's Custom Outfit Editor
+# (engine/sgx/outfiteditor.py, by NotHGM, GPL-3.0, found through Sidesave by JTA2K) rewrites one or more of a
+# character's 11 saved-outfit slots with chosen garments; it checks every piece (other character, pieces a PS5 showed
+# hiding a whole outfit, the 934 garments a PS5 drops, two pieces at one place, unknown ways of wearing) and writes
+# nothing it refuses. Here: /api/outfit_editor reads the save as Prepare starts from (download or Save Swap),
+# /api/outfit_editor_check checks an edit (nothing written), and /api/patch's optional 'outfitEditor' is applied
+# after the other changes of the same Prepare, so it goes up in the same upload.
+OE_SAY = {
+    'not_compatible': 'is one of the other character\'s pieces',
+    'hides_outfit': 'made the whole outfit disappear on a PS5',
+    'garment_dropped': 'is deleted by the PS5 when the save loads',
+    'unowned_garment': 'is a costume piece this character does not own',
+    'unverified_garment': 'is not known for this character',
+    'slot_clash': 'two pieces go in the same place',
+    'bad_state': 'has a way of wearing the game never uses',
+    'unknown_state': 'has a way of wearing not seen on this piece yet',
+    'unknown_label': 'uses a name not seen on an outfit yet',
+    'bad_label': 'uses a name the game does not have',
+    'unnamed_outfit': 'an outfit with clothes needs a name',
+    'too_many_kits': 'too many pieces in one outfit',
+    'slot_worn': 'the outfit being worn now cannot be changed',
+    'not_offered': 'that slot is one of the game\'s own',
+    'unverified_flag': 'that outfit setting is not known',
+    'outfits_layout': 'this save\'s outfits are not laid out as expected',
+    'items_layout': 'this save\'s clothing list is not laid out as expected',
+    'verify_failed': 'the check after the change did not match',
+    'bad_request': 'the change was not understood',
+}
+
+
+def _oe():
+    from sgx import outfiteditor, savedit
+    return outfiteditor, savedit.SaveError
+
+
+def _oe_fail(e):
+    code = str(e) or 'bad_request'
+    where = getattr(e, 'field', '') or ''
+    detail = getattr(e, 'detail', None)
+    what = OE_SAY.get(code, code)
+    piece = (' Piece %s' % detail) if isinstance(detail, str) and detail else ''
+    slot = (' (outfit %s)' % where) if where else ''
+    return Fail('outfit_refused', ('Outfit editor%s:%s %s.' % (slot, piece, what)).replace(': ', ': ', 1))
+
+
+def outfit_editor_read(slot_file):
+    """/api/outfit_editor: both characters' 11 saved-outfit slots, what they wear and own (read only)."""
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    OE, SE = _oe()
+    try:
+        b = _slot_bytes(slot)
+        r = OE.read(b)
+        return _oe_pieces(OE, b, r)
+    except SE as e:
+        raise _oe_fail(e)
+
+
+def _oe_pieces(OE, b, r):
+    """The page's piece list: each character's wardrobe clothes (owned) as Save Garage shows a garment (name, wardrobe
+    place, category), with the way of wearing it the editor would write (seen in this save or a PS5, else its model's,
+    else Save Garage's guess) and 'untested' when nothing shows that way (the editor refuses those: left out of the list).
+    The bulky evidence lists the page doesn't use are dropped."""
+    from sgx import featurelib, money as sgmoney
+    s = featurelib.Save(b)
+    try:
+        t, inv = s.text(OE.SEC), s.text(sgmoney.SEC_INV)
+    except Exception:                    # noqa: BLE001 - no pieces list; read() already says what is wrong
+        t = inv = None
+    for c in r.get('characters', []):
+        shown, model, guess, unt = c.get('shown') or {}, c.get('modelStates') or {}, c.get('guessStates') or {}, set(c.get('untested') or [])
+        pieces = []
+        if t is not None and c.get('owned'):
+            try:
+                ev = OE._Evidence(t, inv, c['key'])
+                for g in c['owned']:
+                    if g in unt:
+                        continue
+                    st = (shown.get(g) or [None])[0] or model.get(g) or guess.get(g) or '44e21c90'
+                    x = ev.component(int(g, 16), int(st, 16))
+                    if (x.get('label') or x.get('name')) and x.get('catalog') != 'other':   # never the other body's clothes
+                        pieces.append(x)
+            except (KeyError, ValueError, TypeError, StopIteration, IndexError):
+                pieces = []
+        c['pieces'] = sorted(pieces, key=lambda x: (x.get('cat') or '~', x.get('label') or x.get('name') or ''))
+        for k in ('shown', 'modelStates', 'guessStates', 'untested', 'wholeOutfits'):
+            c.pop(k, None)
+    return r
+
+
+def outfit_editor_check(slot_file, oe):
+    """/api/outfit_editor_check: {who: {slot: [codes]}} for an edit, nothing written; a refusal is outfit_refused."""
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    OE, SE = _oe()
+    try:
+        return {'problems': OE.check(_slot_bytes(slot), oe)}
+    except SE as e:
+        raise _oe_fail(e)
+
+
+def _oe_apply(data, oe):
+    """(new bytes, number of outfit slots changed) for the Prepare's 'outfitEditor'; logs each slot."""
+    if not oe:
+        return data, 0
+    OE, SE = _oe()
+    try:
+        out, olog = OE.apply(data, oe)
+    except SE as e:
+        raise _oe_fail(e)
+    n = 0
+    for x in olog:
+        if isinstance(x, dict) and x.get('what') == 'outfits':
+            n += 1
+            log('Outfit editor (Trial, Save Garage by NotHGM): %s, %s piece(s)' % (x.get('label'), x.get('garments')))
+    return out, n
 
 
 def _import_slot(slot, data, changes, label=None, list_param=None):
@@ -4607,8 +4735,12 @@ class H(BaseHTTPRequestHandler):
                 set_test_mode(isinstance(body, dict) and body.get('on') is True)
                 return self._send(200, public_state())
             if path == '/api/patch':
-                slot, changes = body['slot'], body['changes']
-                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes))})
+                slot, changes, oe = body['slot'], body['changes'], body.get('outfitEditor') or None
+                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe))})
+            if path == '/api/outfit_editor':     # 0.7.6 Trial: Save Garage's Outfit editor reads the outfit slots (read only)
+                return self._send(200, outfit_editor_read(body.get('slot')))
+            if path == '/api/outfit_editor_check':   # 0.7.6 Trial: checks an outfit edit, nothing written
+                return self._send(200, outfit_editor_check(body.get('slot'), body.get('edit')))
             if path == '/api/swap':              # Save Swap into the slot on the page; then Upload as after any edit
                 source, slot = str(body['source']), str(body['slot'])
                 return self._send(200, {'job': start_job('patch', lambda: job_swap(source, slot))})
@@ -4692,6 +4824,9 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.7.6': [   # 2026-12-07: Outfits page reworked, Save Swap only my PS5 accounts + folders, Save Doctor variants crash fixed
+        ('Fixed', 'General bug fixes.'),
+    ],
     '0.7.5': [   # 2026-12-07: Share list = your account + folders, Save Doctor Download button, neater side cards
         ('Fixed', 'General bug fixes.'),
     ],

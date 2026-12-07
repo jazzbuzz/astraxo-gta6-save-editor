@@ -452,6 +452,8 @@ def lookup(b, nth, q):
         return dict(out, state='catalog', i=cat[it]['i'], name=cat[it]['name'])
     if it in {g['item'] for g in garment_catalog(1 - nth)}:
         return dict(out, state='other')
+    if it in catalog().get('dropped', ()):       # 0.7.6: the 934 garments a PS5 deletes at the next load (Save Garage's
+        return dict(out, state='dropped')        # garmentdrops.py list, by NotHGM): never added by code either
     k = known_ids().get(it)
     if k:
         code, rig, name, slot, st = k
@@ -476,7 +478,7 @@ def custom_pieces(nth, custom):
         if not isinstance(x, list) or len(x) != 2 or not all(isinstance(v, str) and re.fullmatch(r'[0-9a-f]{8}', v) for v in x):
             raise M.SaveError('not_in_catalog')
         it, sl = int(x[0], 16), int(x[1], 16)
-        if not it or sl not in slots or it in listed or it in out:
+        if not it or sl not in slots or it in listed or it in out or it in catalog().get('dropped', ()):
             raise M.SaveError('not_in_catalog')
         out[it] = sl
     return out

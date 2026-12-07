@@ -1,0 +1,4 @@
+Save Garage by NotHGM, https://github.com/NotHGM/save-garage, GPL-3.0 with the additional terms in
+NOTICE-SaveGarage. Commit: 4277df7f25944b2b17ee228bdadd9c92bbcce275 Version 1.52.0
+Found through Sidesave / GTA 6 Unlocks by JTA2K (github.com/Gabaniasty/sidesave).
+Copied by tools/vendor_savegarage.py: 88 modules, imports made relative, nothing else changed.

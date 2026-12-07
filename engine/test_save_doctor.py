@@ -30,6 +30,16 @@ ROW = {ADV: 0x2650b00f, INT: 0x24532939}            # the tracker row of each ki
 T0 = time.time()
 
 
+_APP = []
+def _app():
+    if not _APP:
+        import app as A                 # noqa: E402
+        _APP.append(A)
+    return _APP[0]
+KNOWN_LINES = ('tracker', 'wheels', 'broken', 'variants', 'hidden', 'story', 'watch')
+no_line = []
+
+
 def check(ok, name, detail=''):
     (PASS if ok else FAIL).append(name)
     if not ok:
@@ -300,6 +310,13 @@ for p, b in ALL:
         bad_fix.append((name, str(e)))
         continue
     fixed += 1
+    for x in log:                       # 0.7.6: the job log writes a line for every entry (KeyError 'who' on variants in 0.7.4/0.7.5)
+        try:
+            line = _app()._doctor_line(x)
+            if not isinstance(line, str) or 'fixed' in line and x['kind'] in KNOWN_LINES:
+                no_line.append((name, x['kind']))
+        except Exception as e:          # noqa: BLE001
+            no_line.append((name, '%s %r' % (x['kind'], e)))
     r2 = sd.scan(out)
     if any(q['auto'] for q in r2['problems']) or not r2['ok']:
         left_auto.append(name)
@@ -345,6 +362,7 @@ check(not bad_scan, 'every save on this PC scans (and the same way twice): %d' %
 check(not flagged_given, 'no piece the game handed out (unlock state 14/15) is ever flagged', flagged_given)
 check(len(HEALTHY) > 0 and not healthy_changed,
       'healthy saves: 0 problems and "Fix all" gives the same bytes (%d)' % len(HEALTHY), healthy_changed)
+check(not no_line, 'every Save Doctor fix writes its own job log line (variants too)', no_line[:5])
 check(not bad_fix, 'every save with problems is fixed (%d), only the inventory / vehicle sections change (and the hidden '
       'clothes\' unlock states, 0 -> 15: %d saves)' % (fixed, hidden_fixed), bad_fix)
 check(not left_auto, 'after "Fix all" nothing it covers is left, no tracker word or row on a fixed car', left_auto)

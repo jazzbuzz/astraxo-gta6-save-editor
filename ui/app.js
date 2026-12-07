@@ -125,7 +125,7 @@
   const dropsOf = (n, L) => (L?.items || []).filter(p=>p.have && p.slot && (p.drop || (p.dropWorn && basket.wear[n] != null && basket.wear[n] !== p.i)));
   const dropRoom = (n, L) => dropsOf(n, L).find(p=>p.drop && !basket.drops[n].has(p.slot) && basket.wear[n] !== p.i) || null;
   const presetCap = (n, L) => Math.max(0, Number(L?.room) || 0) + basket.drops[n].size;
-  function canPatch() { const changes = getChanges(); return changes.length > 0 && changes.every(i=>i.newValue !== null) && (changes.some(i=>i.newValue !== i.value || keepsRow(i)) || !!tuneRow()) && !catBlock(); }
+  function canPatch() { const changes = getChanges(), oe = oeCount() > 0; return (changes.length > 0 || oe) && changes.every(i=>i.newValue !== null) && (changes.some(i=>i.newValue !== i.value || keepsRow(i)) || !!tuneRow() || oe) && !catBlock(); }
   function button(label, action, style = '', disabled = false, extra = '') {
     return `<button type="button" class="btn ${style}" data-action="${action}" ${disabled ? 'disabled' : ''} ${extra}>${esc(label)}</button>`;
   }
@@ -1074,7 +1074,7 @@
     const at = FR_SEND.findIndex(([k])=>k === {check:'frStCheck',send:'frStSend',code:'frStCode'}[fr.step]);
     const live = fr.sending || fr.error ? frBeam(frMe(),'',fr.sending,false) + frSteps(FR_SEND, Math.max(0, at), !!fr.error) : '';
     const err = fr.error ? `<div class="banner" role="alert"><span>${esc(fr.error)}</span></div>` : '';
-    return `<section class="fr-panel" aria-labelledby="fr-p-h"><div class="fr-panel-h"><span class="fr-panel-ic">${icon(ps5 ? 'console' : 'upload')}</span><div><h2 id="fr-p-h">${esc(t(ps5 ? 'frOptPs5' : 'frOptFile'))}</h2><p>${esc(t(ps5 ? 'frOptPs5D' : 'frOptFileD'))}</p></div></div>${pick}${live}${err}<div class="actions fr-go">${button(fr.sending ? t('frSending') : t('frMakeCode'),'frSend','primary fr-gobtn',!ready || fr.sending || exited || quitting || running())}</div></section>`;
+    return `<section class="fr-panel" aria-labelledby="fr-p-h"><div class="fr-panel-h"><span class="fr-panel-ic">${icon(ps5 ? 'console' : 'upload')}</span><div><h2 id="fr-p-h">${esc(t(ps5 ? 'frOptPs5' : 'frOptFile'))}</h2><p>${esc(t(ps5 ? 'frOptPs5D' : 'frOptFileD'))}</p></div></div><div class="fr-src-tabs" role="group" aria-label="${esc(t('frPickSave'))}"><button type="button" class="fr-src-tab${ps5 ? ' on' : ''}" data-action="frMode" data-k="ps5" aria-pressed="${ps5}" ${fr.sending ? 'disabled' : ''}>${icon('console')}<span>${esc(t('frOptPs5'))}</span></button><button type="button" class="fr-src-tab${ps5 ? '' : ' on'}" data-action="frMode" data-k="file" aria-pressed="${!ps5}" ${fr.sending ? 'disabled' : ''}>${icon('folder')}<span>${esc(t('frBrowseT'))}</span></button></div>${pick}${live}${err}<div class="actions fr-go">${button(fr.sending ? t('frSending') : t('frMakeCode'),'frSend','primary fr-gobtn',!ready || fr.sending || exited || quitting || running())}</div></section>`;
   }
   function frGetView() {
     const j = state?.job, live = frLive() || fr.demo >= 0, jerr = frJobErr();
@@ -1192,6 +1192,7 @@
       + sec(t('aboutNamesTitle'), [esc(t('aboutNames')), esc(t('aboutClasses')), esc(t('aboutBuilds'))])
       + sec('Unique cars, Car Studio, clothes and weapon pictures', [esc('The game’s one-off cars (names, preset ids and paint jobs), the tuning parts, every Car Studio picture (cars, rims, and each car with a tuning part), the clothes pictures in Clothing and 33 weapon pictures in the Armory come from GTA VI Explorer by Mic Scripts, used with their permission.'), '<span class="mono">via six.mics.dev (Mic Scripts)</span>'])
       + sec('Save Garage', [esc(SG_LINE), esc('Copyright (C) 2026 NotHGM. GPL-3.0 with the additional terms in NOTICE-SaveGarage, which ships with this editor.'), esc('Which save values Randy’s “¡Dale Mamba!” sets (“Remove car trackers”) where the Criminal Profile is stored, the unlock state that makes weapon variants show in the game, how the game stores owned garages, how Turbo, Transmission and Nitrous are stored on parked cars, and which story mission gives each story clothing set (used by Save Doctor) were first found by Save Garage. Also from Save Garage’s data (0.6.5): the license plate layout, the police and emergency configurations, which clothes a PS5 keeps or drops, that owned clothes listed at unlock state 0 stay hidden in the wardrobe, and the named outfits and rules of the game’s Saved Outfits list. Our own code; checked on 269 saves.'), esc('This editor is a modified version that uses Save Garage material (changed by Astra XO, 2026-11 to 2026-12). It is not the official Save Garage, and NotHGM does not make, check or support it. Official releases: github.com/NotHGM/save-garage/releases'), esc('Support the original: savegarage.dev/support')])
+      + sec('Outfit editor (Trial)', [esc('The Outfit editor is Save Garage’s Custom Outfit Editor by NotHGM, with its checks, running inside this editor unchanged (engine/sgx). Found through Sidesave / GTA 6 Unlocks by JTA2K.'), '<span class="mono">github.com/NotHGM/save-garage · github.com/Gabaniasty/sidesave</span>'])
       + sec('Outfit photos', [esc('The photos of Jason in his outfits (Outfits page) are our own PS5 screenshots. Each one shows only on the outfit with exactly the garments in the photo.')])
       + sec('Lucia and Jason paintings', [esc('The Lucia and Jason paintings in the Character bar are by dyln, used and animated with the artist’s permission.'), '<span class="mono">by dyln (@houseofdyln) · houseofdyln.com</span>'])
       + sec(t('aboutPicturesTitle'), [esc(t('aboutPictures')), `<span class="pic-labels">${labels}</span>`, esc(t('aboutPicturesNot'))])
@@ -1948,6 +1949,25 @@
   let swapLabelsDemo = {};
   const swapLabels = () => (MOCK ? swapLabelsDemo : aux.swap?.data?.labels) || {};
   const swapLab = id => swapLabels()[id] || {};
+  // 0.7.6, the owner: other PS5 users (his users) must not show; "i want only the ones i upload from
+  // folders and from my main ps5". Save Swap lists only MY PS5 accounts (kept on this PC) and folders; every other PS5
+  // user waits, hidden, behind "Other PS5 users" where one can be marked as mine. Nothing is deleted.
+  const SWAP_MINE_KEY = 'axo.swapMine';
+  let swapMineList = [];
+  try { swapMineList = JSON.parse(localStorage.getItem(SWAP_MINE_KEY) || '[]'); if (!Array.isArray(swapMineList)) swapMineList = []; } catch { swapMineList = []; }
+  const swapIsPs5 = u => !/^(Folder|Friend|Community): /.test(u || '');
+  function swapMineSet(items) {
+    if (swapMineList.length) return new Set(swapMineList);
+    let me = state?.user?.name || '', best = '';     // none marked yet: the account in use (else the newest download's)
+    if (!me) for (const s of items || []) if (swapIsPs5(s.user) && /^\d{8}-\d{6}$/.test(s.where || '') && s.where > best) { best = s.where; me = s.user; }
+    return new Set(me ? [me] : []);
+  }
+  function swapMineToggle(u, items) {
+    const set = swapMineSet(items);
+    if (set.has(u)) set.delete(u); else set.add(u);
+    swapMineList = [...set];
+    try { localStorage.setItem(SWAP_MINE_KEY, JSON.stringify(swapMineList)); } catch { /* this page only */ }
+  }
   const SWAP_KEEP_DAYS = 7;   // 0.5.6 Clean up: what is newer than this (on this PC) or ★ stays in the list
   const swapStale = list => { const cut = Date.now() / 1000 - SWAP_KEEP_DAYS * 86400; return list.filter(i=>!swapLab(i.id).del && !swapLab(i.id).fav && (i.saved || 0) < cut); };
   async function setSwapLabel(ids, patch) {
@@ -2018,7 +2038,9 @@
     // keeps its own account ID, title and region. Edits and packages then build on it; Restore puts the old save back.
     // 2026-12-04, the owner: simpler. One button opens it (no fold to find), the sources are tabs (each PS5 user or folder,
     // plus All saves), a folder is added with Browse only, and the From → Into line says exactly what is swapped.
-    const sw = aux.swap || {}, items = sw.data?.items || [], who = state.user?.name || 'this user', target = slot.subtitle || slotLabel(slot.file);
+    const sw = aux.swap || {}, allItems = sw.data?.items || [], who = state.user?.name || 'this user', target = slot.subtitle || slotLabel(slot.file);
+    const mineSet = swapMineSet(allItems), items = allItems.filter(i=>!swapIsPs5(i.user) || mineSet.has(i.user || 'Unknown user') || i.id === swap.pick);
+    const hiddenU = [...new Set(allItems.filter(i=>swapIsPs5(i.user) && !mineSet.has(i.user || 'Unknown user') && !swapLab(i.id).del).map(i=>i.user || 'Unknown user'))].sort((a,b)=>a.localeCompare(b));
     // 2026-12-05 (0.5.0), the owner: ★ favorites first and in their own tab, his own names, ⓘ what is inside, Delete (the
     // Deleted tab puts a save back; nothing is deleted from the PC)
     const lab = i => swapLab(i.id), live = items.filter(i=>!lab(i).del), binned = items.filter(i=>lab(i).del), favs = live.filter(i=>lab(i).fav);
@@ -2045,19 +2067,23 @@
     const shown = users.filter(u=>u === user);   // the others are in the drop-down (2026-12-05 owner: "drop down ... or back out like hide")
     // 0.5.6, the owner: "a loooot ... remove them completely, only the things we upload recently or we put as favorite can
     // stay". Clean up moves every save that is not ★ and not from the last 7 days to Deleted (no file leaves the PC).
-    const stale = swapStale(live), cleanBtn = !tab && stale.length && users.length > 1 ? `<button type="button" class="swap-more swap-clean${swap.clean ? ' sure' : ''}" data-action="swapClean" title="${esc('Moves them to Deleted. Nothing is deleted from your PC, and Deleted puts them back.')}">${icon('trash')}<span>${swap.clean ? `Sure? Move ${stale.length} older ${stale.length === 1 ? 'save' : 'saves'} to Deleted` : `Clean up: keep only ★ and the last ${SWAP_KEEP_DAYS} days (${stale.length} older)`}</span></button>` : '';
-    const favChip = favs.length ? `<button type="button" class="swap-chip swap-chip-fav ${tab === 'fav' ? 'on' : ''}" data-action="swapTab" data-tab="fav" aria-pressed="${tab === 'fav'}"><span class="swap-star" aria-hidden="true">★</span><span>Favorites</span> <small>${favs.length}</small></button>` : '';
-    const delChip = binned.length ? `<button type="button" class="swap-chip swap-chip-del ${tab === 'del' ? 'on' : ''}" data-action="swapTab" data-tab="del" aria-pressed="${tab === 'del'}">${icon('trash')}<span>Deleted</span> <small>${binned.length}</small></button>` : '';
-    const chips = favChip + shown.map(u=>`<button type="button" class="swap-chip ${u === user ? 'on' : ''}" data-action="swapUser" data-user="${esc(u)}" aria-pressed="${u === user}">${icon(isFolder(u) ? 'folder' : 'user')}<span>${esc(u)}</span> <small>${live.filter(i=>name(i) === u).length}</small></button>`).join('')
-      + (users.length > 1 || (tab && users.length) ? `<button type="button" class="swap-more swap-dropbtn${swap.showAll ? ' open' : ''}" data-action="swapShowAll" aria-expanded="${!!swap.showAll}" aria-controls="swap-drop">${icon('grid')}<span>${swap.showAll ? 'Hide users & folders' : `All users & folders (${users.length})`}</span><span class="sd-caret" aria-hidden="true">▾</span></button>` : '')
-      + cleanBtn + delChip;
+    const stale = swapStale(live), cleanBtn = !tab && stale.length ? `<button type="button" class="swx-tool swap-clean${swap.clean ? ' sure' : ''}" data-action="swapClean" title="${esc('Moves them to Deleted. Nothing is deleted from your PC, and Deleted puts them back.')}">${icon('trash')}<span>${swap.clean ? `Sure? Move ${stale.length} older ${stale.length === 1 ? 'save' : 'saves'} to Deleted` : 'Clean up'}</span>${swap.clean ? '' : `<small>keep only ★ and the last ${SWAP_KEEP_DAYS} days (${stale.length} older)</small>`}</button>` : '';
+    const favChip = favs.length ? `<button type="button" class="swx-tool swap-chip-fav ${tab === 'fav' ? 'on' : ''}" data-action="swapTab" data-tab="fav" aria-pressed="${tab === 'fav'}"><span class="swap-star" aria-hidden="true">★</span><span>Favorites</span> <small>${favs.length}</small></button>` : '';
+    const delChip = binned.length ? `<button type="button" class="swx-tool swap-chip-del ${tab === 'del' ? 'on' : ''}" data-action="swapTab" data-tab="del" aria-pressed="${tab === 'del'}">${icon('trash')}<span>Deleted</span> <small>${binned.length}</small></button>` : '';
+    const curName = u => isFolder(u) ? u.replace(/^Folder: /, '') : u, curKind = u => isFolder(u) ? 'Folder' : /^(Friend|Community): /.test(u) ? u.split(':')[0] : 'My PS5 account';
+    const chips = (tab ? `<span class="swx-cur-none">${tab === 'fav' ? '★ Favorites, from every source' : 'Deleted saves'}</span>` : all ? `<span class="swx-cur-none">${icon('save')}All ${live.length} saves</span>` : '') + shown.map(u=>`<button type="button" class="swap-chip swx-cur ${u === user ? 'on' : ''}" data-action="swapUser" data-user="${esc(u)}" aria-pressed="${u === user}"><span class="swx-cur-ic${isFolder(u) ? ' fold' : ''}">${icon(isFolder(u) ? 'folder' : 'user')}</span><span class="swx-cur-text"><em>${esc(curKind(u))}</em><span>${esc(curName(u).replace(/^(Friend|Community): /, ''))}</span></span> <small>${live.filter(i=>name(i) === u).length}</small></button>`).join('')
+      + (users.length > 1 || (tab && users.length) || hiddenU.length ? `<button type="button" class="swap-more swap-dropbtn${swap.showAll ? ' open' : ''}" data-action="swapShowAll" aria-expanded="${!!swap.showAll}" aria-controls="swap-drop">${icon('grid')}<span>${swap.showAll ? 'Close' : `Change source (${users.length})`}</span><span class="sd-caret" aria-hidden="true">▾</span></button>` : '');
+    const toolsRow = favChip + delChip + cleanBtn;
     // the drop-down: a search box, PS5 users and folders in two groups, each with its count and newest save; a pick closes it
     const sdNewest = u => Math.max(0, ...live.filter(i=>name(i) === u).map(i=>i.gameSaved || i.saved || 0));
     const sdRow = u => { const n = live.filter(i=>name(i) === u).length, w = sdNewest(u);
       return `<button type="button" class="swap-chip sd-row${u === user && !all && !tab ? ' on' : ''}" data-action="swapUser" data-user="${esc(u)}" data-q="${esc(u.toLowerCase())}" aria-pressed="${u === user && !all && !tab}"${swap.q && !u.toLowerCase().includes(swap.q) ? ' hidden' : ''}><span class="sd-ic${isFolder(u) ? ' fold' : ''}">${icon(isFolder(u) ? 'folder' : 'user')}</span><span class="sd-name">${esc(isFolder(u) ? u.replace(/^Folder: /, '') : u)}</span><small>${n} ${n === 1 ? 'save' : 'saves'}${w ? ' · ' + esc(day(w)) : ''}</small></button>`; };
     const psU = users.filter(u=>!isFolder(u)).sort((a,b)=>sdNewest(b) - sdNewest(a)), fdU = users.filter(isFolder).sort((a,b)=>sdNewest(b) - sdNewest(a));
     const sdGroup = (title, list) => list.length ? `<div class="sd-group"><h5>${esc(title)} <small>${list.length}</small></h5><div class="sd-list">${list.map(sdRow).join('')}</div></div>` : '';
-    const dropPanel = `<div class="swap-drop" id="swap-drop"><div class="sd-head"><input class="text-input sd-search" id="swap-q" type="search" placeholder="Find a user or folder" aria-label="Find a user or folder" autocomplete="off" spellcheck="false" value="${esc(swap.q || '')}">${users.length > 1 ? `<button type="button" class="swap-tab-all ${all ? 'on' : ''}" data-action="swapUser" data-user="*" aria-pressed="${all}">${icon('save')}<span>All saves</span> <small>${live.length}</small></button>` : ''}<button type="button" class="sd-close" data-action="swapShowAll" aria-label="Hide users and folders">${icon('x')}</button></div>${sdGroup('PS5 users', psU)}${sdGroup('Folders', fdU)}</div>`;
+    const mineRow = (u, on) => `<div class="sd-mine-row${on ? ' on' : ''}"><span class="sd-ic">${icon('user')}</span><span class="sd-name">${esc(u)}</span><small>${allItems.filter(i=>(i.user || 'Unknown user') === u).length} saves</small><button type="button" class="btn small-btn ${on ? 'ghost' : 'primary'}" data-action="swapMine" data-user="${esc(u)}">${on ? 'Not mine' : 'This is mine'}</button></div>`;
+    const mineU = [...mineSet].filter(u=>allItems.some(i=>(i.user || 'Unknown user') === u));
+    const hiddenBox = hiddenU.length || swap.showHidden ? `<div class="sd-hidden${swap.showHidden ? ' open' : ''}"><button type="button" class="sd-hidden-btn" data-action="swapHidden" aria-expanded="${!!swap.showHidden}">${icon('lock')}<span><b>${hiddenU.length} other PS5 ${hiddenU.length === 1 ? 'user is' : 'users are'} hidden</b><small>Only your own PS5 accounts and your folders show here. Open to mark which accounts are yours.</small></span><span class="sd-caret" aria-hidden="true">▾</span></button>${swap.showHidden ? `<div class="sd-mine">${mineU.map(u=>mineRow(u, true)).join('')}${hiddenU.map(u=>mineRow(u, false)).join('')}</div>` : ''}</div>` : '';
+    const dropPanel = `<div class="swap-drop" id="swap-drop"><div class="sd-head"><input class="text-input sd-search" id="swap-q" type="search" placeholder="Find a user or folder" aria-label="Find a user or folder" autocomplete="off" spellcheck="false" value="${esc(swap.q || '')}">${users.length > 1 ? `<button type="button" class="swap-tab-all ${all ? 'on' : ''}" data-action="swapUser" data-user="*" aria-pressed="${all}">${icon('save')}<span>All saves</span> <small>${live.length}</small></button>` : ''}<button type="button" class="sd-close" data-action="swapShowAll" aria-label="Hide users and folders">${icon('x')}</button></div>${sdGroup('My PS5 accounts', psU)}${sdGroup('Folders', fdU)}${hiddenBox}</div>`;
     const srcLabel = all ? 'all saves on this PC' : isFolder(user) ? `the folder “${user.replace(/^Folder: /, '')}”` : `PS5 user ${user}`;
     const fresh = !all && isFolder(user) && user === swap.want;
     const delAllBtn = !all && user && mine.length && (!olderN || swap.older) ? button(swap.delAll === user ? `Sure? Delete all ${mine.length}` : `Delete all ${mine.length}`,'swapDelAll',`ghost small-btn swap-delall${swap.delAll === user ? ' sure' : ''}`,false,`data-user="${esc(user)}" title="${esc('Take every save of ' + user.replace(/^Folder: /, 'the folder ') + ' off this list (Deleted puts them back)')}"`) : '';
@@ -2073,8 +2099,10 @@
     // 2026-12-05 (owner): "add folder is very not seen ... a nice folder look, yellow and glowing", first in the row
     const addFolderBtn = PHONE ? browseButtons() : `<button type="button" class="swap-folder" data-action="swapBrowse" aria-label="Add a folder: browse your PC or a USB stick for saves" ${blocked() ? 'disabled' : ''}><span class="sf-ico" aria-hidden="true"><svg viewBox="0 0 48 40"><defs><linearGradient id="sfg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#ffb21e"/></linearGradient></defs><path d="M3 8a4 4 0 0 1 4-4h11l5 5h18a4 4 0 0 1 4 4v3H3z" fill="#e9a20f"/><path d="M2 15a3 3 0 0 1 3-3h38a3 3 0 0 1 3 3l-2 19a4 4 0 0 1-4 3.6H8a4 4 0 0 1-4-3.6z" fill="url(#sfg)"/><path d="M24 18v12M18 24h12" stroke="#7a4a00" stroke-width="3" stroke-linecap="round"/></svg></span><span class="sf-text"><b>Add a folder</b><small>Browse your PC or a USB stick for saves</small></span></button>`;
     const list = sw.loading ? skeleton(2) : sw.error ? `<p class="inline-error">${esc(sw.error)}</p>` : !sw.data ? ''
-      : `<div class="swap-step"><span class="swap-num">1</span><b>Copy from</b><small>The % is the game’s own completion.</small></div><div class="swap-tabs" role="group" aria-label="Where the save comes from">${PHONE ? '' : addFolderBtn}${chips}${PHONE ? addFolderBtn : ''}</div>${swap.showAll && users.length ? dropPanel : ''}${guide}`
-        + (!items.length ? '<p class="muted small">No saves on this PC yet. Download the PS5 user whose save you want to copy, or press “Add a folder…”.</p>' : !mine.length && !tab ? '<p class="muted small">Every save is in Deleted. Open “Deleted” to bring one back.</p>' : `<div class="car-grid swap-grid">${view.map(card).join('')}</div>${olderN ? `<div class="swap-older-row">${button(swap.older ? 'Show only the newest download' : `Show older downloads (${olderN})`,'swapOlder','ghost small-btn swap-older')}</div>` : ''}${chosen ? swapCarsView(chosen.id) : ''}`)
+      : `<div class="swap-step"><span class="swap-num">1</span><b>Copy from</b><small>The % is the game’s own completion.</small></div>`
+        + `<div class="swx"><div class="swx-row"><div class="swx-src"><span class="swx-lab">Showing saves from</span><div class="swap-tabs" role="group" aria-label="Where the save comes from">${chips}</div></div>${PHONE ? '' : `<div class="swx-add">${addFolderBtn}</div>`}</div>`
+        + `${toolsRow ? `<div class="swx-tools" role="group" aria-label="Favorites, Deleted and Clean up">${toolsRow}</div>` : ''}${PHONE ? addFolderBtn : ''}${swap.showAll && (users.length || hiddenU.length) ? dropPanel : ''}${guide}</div>`
+        + (!items.length ? (hiddenU.length ? '<p class="muted small">No saves from your own PS5 accounts or folders yet. Press “Add a folder”, or open “Change source” to mark which PS5 accounts are yours.</p>' : '<p class="muted small">No saves on this PC yet. Download the PS5 user whose save you want to copy, or press “Add a folder…”.</p>') : !mine.length && !tab ? '<p class="muted small">Every save is in Deleted. Open “Deleted” to bring one back.</p>' : `<div class="car-grid swap-grid">${view.map(card).join('')}</div>${olderN ? `<div class="swap-older-row">${button(swap.older ? 'Show only the newest download' : `Show older downloads (${olderN})`,'swapOlder','ghost small-btn swap-older')}</div>` : ''}${chosen ? swapCarsView(chosen.id) : ''}`)
         + `<div class="swap-step"><span class="swap-num">2</span><b>Into</b><span>${esc(who)}’s “${esc(target)}” · ${esc(slotLabel(slot.file))}${slot.region ? ` · <span class="region-badge">${esc(slot.region)}</span>` : ''}</span><small>To use another of ${esc(who)}’s saves, choose it at the top. You can swap into several saves: each one goes up in the same upload.</small></div>`;
     // 2026-12-04, the owner: the two saves are linked by a moving beam, so it is clear what goes where, and one sentence
     // says it straight: which save is copied, into which one, and what that replaces.
@@ -2213,12 +2241,13 @@
     const li = c=>`<li class="up-row${c.canAdd.length ? '' : ' done'}"><span class="prop-main"><b>${esc(c.name)}</b><small>${esc([c.place, c.plate ? 'plate ' + c.plate : ''].filter(Boolean).join(' · '))}</small></span><span class="up-chips">${UP_ORDER.map(u=>chip(c, u)).join('')}</span></li>`;
     return `<div class="prop-panel up-panel" id="up-panel"><div class="prop-head"><b>${icon('car')} Car upgrades <em class="trial-chip">Trial</em></b><small>Cars parked in your garages. Cars on the street or in the phone list are not shown.</small>${left ? button(all ? 'Clear picks' : 'Upgrade all parked cars','upAll','row-btn',blocked()) : ''}</div><ul class="prop-list">${r.cars.map(li).join('')}</ul></div>`;
   }
-  const basket = {veh:new Set(),guns:[new Map(),new Map()],presets:[new Set(),new Set()],wear:[null,null],wearMain:[false,false],pieces:[new Map(),new Map()],drops:[new Set(),new Set()],named:[new Set(),new Set()],nclear:[new Set(),new Set()]};   // drops: 2026-12-05 outfit replace, safe slots ('%08x') unticked; named / nclear: 0.6.5 the game's outfit list (outfits added, slots emptied)
+  const basket = {veh:new Set(),guns:[new Map(),new Map()],presets:[new Set(),new Set()],wear:[null,null],wearMain:[false,false],pieces:[new Map(),new Map()],drops:[new Set(),new Set()],named:[new Set(),new Set()],nclear:[new Set(),new Set()],oedit:[new Map(),new Map()]};   // drops: 2026-12-05 outfit replace, safe slots ('%08x') unticked; named / nclear: 0.6.5 the game's outfit list (outfits added, slots emptied)
   function resetBasket() {
     propPick.clear(); upPick.clear();
     basket.veh.clear(); repl.clear(); rpUi.open = false; gmoves.clear(); gpGone.clear(); gpNew.clear(); gpSel = ''; gpDrag = ''; gpAsk = ''; if (typeof gpAdd === 'object') gpAdd.open = false;
     for (const k of [...studio.keys()]) if (k.startsWith('own:')) studio.delete(k);   // tunes belong to this save's cars
-    for (const n of [0, 1]) { basket.guns[n].clear(); basket.presets[n].clear(); basket.wear[n] = null; basket.wearMain[n] = false; basket.pieces[n].clear(); basket.drops[n].clear(); basket.named[n].clear(); basket.nclear[n].clear(); wardUi.sel[n].clear(); wardUi.custom[n].clear(); }
+    for (const n of [0, 1]) { basket.guns[n].clear(); basket.presets[n].clear(); basket.wear[n] = null; basket.wearMain[n] = false; basket.pieces[n].clear(); basket.drops[n].clear(); basket.named[n].clear(); basket.nclear[n].clear(); basket.oedit[n].clear(); wardUi.sel[n].clear(); wardUi.custom[n].clear(); }
+    oeUi = {slot:'', q:'', cat:'all', check:null, checking:false}; aux.oedit = null;
     wardUi.code = {key:'',hex:'',n:0,res:null,loading:false,err:'',slot:''};
     gunUi.kit = null;
   }
@@ -3163,6 +3192,7 @@
     if (r.state === 'catalog') return say(`Code ${esc(H)} is <b>${esc(r.name || 'a piece')}</b>: it is in the list below.`);
     if (r.state === 'owned') return say(`${esc(WHO[n])} already has code ${esc(H)}.`);
     if (r.state === 'other') return say(`Code ${esc(H)} is one of ${esc(WHO[1 - n])}’s pieces. Switch to ${esc(WHO[1 - n])} to add it.`);
+    if (r.state === 'dropped') return say(`The PS5 deletes code ${esc(H)} when the save loads, so it is not added. (List from Save Garage by NotHGM.)`);
     if (r.state === 'layout') return say(`This save’s clothing list is not laid out as expected, so nothing can be added by code.`);
     if (mine.has(hex)) return say(`Code ${esc(H)} is picked (see above).`);
     const opts = (r.slots || []).map(x=>`<option value="${esc(x.slot)}" ${c.slot === x.slot ? 'selected' : ''}>${esc(x.label)}${x.slot === r.suggest ? ' (suggested)' : ''}</option>`).join('');
@@ -3260,25 +3290,38 @@
     const tools = (adult || [...pics.keys()].some(s=>isAdultPic(L, s)) ? button(lookUi.adult ? 'Hide 18+ photos' : 'Show 18+ photos', 'lookAdult', 'row-btn') : '') + (isBase || !base ? '' : button(`Back to ${WHO[n]}`, 'lookBase', 'row-btn'));
     return `<figure class="who-stage ${n ? 'who-j' : 'who-l'}" id="who-stage"><div class="who-stage-pic${hide ? ' pic-adult' : ''}">${img}${hide ? '<span class="adult-tag">18+</span>' : ''}</div><figcaption><b class="who-stage-who">${esc(WHO[n])}</b><span class="who-stage-name" role="status">${esc(isBase ? `${name} (a game outfit)` : name)}</span><small class="muted">${esc(`Tap an outfit's photo, or tick the outfit, to see it on ${WHO[n]}. Photos from a PS5: ${pics.size} outfit${pics.size === 1 ? '' : 's'} so far.`)}</small><span class="who-stage-tools">${tools}</span></figcaption></figure>`;
   }
+  // 0.7.6 (the owner: "outfits are so messed up ... not organized ... no one understands"): two clear steps. 1. what is in
+  // the wardrobe now (one tidy row each, Remove frees a place; the slot the game never shows goes last), a one-line status,
+  // 2. the outfits to add, grouped: tested on a PS5 (Save Garage's set), our own looks, then the ones already in the list.
   function namedPane(n, L) {
     const N = L.named, sel = basket.named[n], cl = basket.nclear[n], cap = namedCap(n, N), left = cap - sel.size;
-    const slotName = s => s.state === 'outfit' ? (s.name ? [s.name, s.variant].filter(Boolean).join(' · ') : 'Saved outfit') : 'Empty' + (s.state === 'leftover' && s.name ? ` (was ${s.name})` : '');
-    const slot = s => { const gone = cl.has(s.slot), name = slotName(s);
-      return `<li class="nlist-slot${s.state === 'outfit' && !gone ? ' used' : ''}${gone ? ' gone' : ''}${s.hidden ? ' hidden' : ''}"><span class="nlist-pos">${s.pos}</span><span class="nlist-name">${esc(name)}${s.pieces && s.state === 'outfit' ? ` <small>${esc(tv('outfitPieces',{n:s.pieces}))}</small>` : ''}${s.hidden ? ' <small>· the game never shows this slot</small>' : ''}${s.worn ? ' <span class="tag wearing">Worn now</span>' : ''}${gone ? ` <span class="tag warn">${esc(t('outfitRemoved'))}</span>` : ''}</span>${s.clear ? `<label class="kit-wear nlist-clear"><input type="checkbox" id="nc-${n}-${esc(s.slot)}" data-nclear="${esc(s.slot)}" ${gone ? 'checked' : ''} ${blocked() ? 'disabled' : ''} aria-label="${esc(`Remove slot ${s.pos}: ${name}`)}"><span>Remove</span></label>` : ''}</li>`; };
+    const slotName = s => s.state === 'outfit' ? (s.name ? [s.name, s.variant].filter(Boolean).join(' · ') : 'Saved outfit') : 'Free place' + (s.state === 'leftover' && s.name ? ` (was ${s.name})` : '');
+    const slot = s => { const gone = cl.has(s.slot), name = slotName(s), used = s.state === 'outfit';
+      const sub = s.hidden ? `Slot ${s.pos}: the game never shows this slot` : used && s.pieces ? tv('outfitPieces',{n:s.pieces}) : used ? '' : 'An outfit you add can go here';
+      return `<li class="nlist-slot${used && !gone ? ' used' : ''}${gone ? ' gone' : ''}${s.hidden ? ' hidden' : ''}"><span class="nlist-pos">${s.pos}</span><span class="nlist-name"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${s.worn ? '<span class="tag wearing">Worn now</span>' : ''}${gone ? `<span class="tag warn">${esc(t('outfitRemoved'))}</span>` : ''}${s.clear ? `<label class="nlist-clear${gone ? ' on' : ''}"><input type="checkbox" id="nc-${n}-${esc(s.slot)}" data-nclear="${esc(s.slot)}" ${gone ? 'checked' : ''} ${blocked() ? 'disabled' : ''} aria-label="${esc(`Remove slot ${s.pos}: ${name}`)}"><span>${gone ? 'Removed' : 'Remove'}</span></label>` : ''}</li>`; };
     const tile = x => { const on = sel.has(x.n), locked = !on && !!x.locked, full = !on && !x.have && left <= 0, off = locked || full || !!x.have || blocked(), name = namedName(x);
-      const tags = (x.have ? '<span class="tag ok">In the list</span>' : '') + (x.ps5 ? '<span class="tag ok" title="Listed and worn on a PS5 by Save Garage (its owner, 2-4 Dec 2026), not yet on ours">PS5-tested upstream</span>' : x.src === 'preset' ? '<span class="tag" title="One of our own looks, saved under the game’s name “Outfit”, as when you save an outfit in the game. Not tested on a PS5 yet.">Our look · “Outfit”</span>' : '') + (x.trial ? trialTag('outfit', locked) : '');
+      const tags = (x.have ? '<span class="tag ok">In the wardrobe</span>' : '') + (x.trial && !x.have ? trialTag('outfit', locked) : '');
       const photo = okStem(x.pic) && catVersion() ? lookPhoto(n, L, x.pic, name) : '';
-      return `<div class="preset-pick nlist-pick ${n ? 'who-j' : 'who-l'}${photo ? ' has-photo' : ''}${on || x.have ? ' on' : ''}${off && !on ? ' off' : ''}"${full ? ' title="The list is full: tick Remove on a slot first"' : ''}>${photo}<label class="preset-main"><input type="checkbox" id="nl-${n}-${x.n}" data-npick="${x.n}" ${on || x.have ? 'checked' : ''} ${off && !on ? 'disabled' : ''} aria-label="${esc((x.have ? 'In the list: ' : 'Add to the list: ') + name)}"><span class="preset-ico">${icon('hanger')}</span><span class="gun-text"><span class="gun-name">${esc(name)}</span><small>${esc(tv('outfitPieces',{n:x.pieces}))}</small><span class="preset-tags">${tags}</span></span></label></div>`; };
-    const bar = `<div class="cat-bar${left <= 0 ? ' full' : ''}" id="nlist-bar"><div class="cat-meters"><div class="cat-meter"><span class="cat-num"><b>${sel.size}</b><small> / ${cap}</small></span><i class="meter${left <= 0 ? ' full' : ''}" aria-hidden="true" style="--v:${cap ? (sel.size / cap).toFixed(3) : 1}"></i><small>Outfits to add</small></div></div><div class="cat-text"><p class="cat-sub">${esc(`${WHO[n]} has ${N.inUse} of ${N.limit} outfits in the game's list.`)}${cl.size ? ' ' + esc(`${cl.size} to remove.`) : ''}</p></div></div>`;
-    const items = (N.items || []).slice().sort((a,b)=>(b.have ? 1 : 0) - (a.have ? 1 : 0) || (b.ps5 ? 1 : 0) - (a.ps5 ? 1 : 0));
-    return `<p class="muted small car-note">The game's own Saved Outfits list (the wardrobe shows these), with each outfit's game name. Outfits from Save Garage's set (NotHGM; most were tested on a PS5 there), then our own looks under the game's name “Outfit”. Trial until tested on yours. Garments ${esc(WHO[n])} does not own are fine: the outfit holds them.</p>${bar}<ol class="nlist" aria-label="${esc(WHO[n])}'s outfit list in the game">${(N.slots || []).map(slot).join('')}</ol><div class="preset-grid mod-grid">${items.map(tile).join('') || `<p class="muted small">${esc(t('catNone'))}</p>`}</div>`;
+      return `<div class="preset-pick nlist-pick ${n ? 'who-j' : 'who-l'}${photo ? ' has-photo' : ''}${on || x.have ? ' on' : ''}${off && !on ? ' off' : ''}"${full ? ' title="The wardrobe is full: tick Remove on an outfit above first"' : ''}>${photo}<label class="preset-main"><input type="checkbox" id="nl-${n}-${x.n}" data-npick="${x.n}" ${on || x.have ? 'checked' : ''} ${off && !on ? 'disabled' : ''} aria-label="${esc((x.have ? 'In the wardrobe: ' : 'Add to the wardrobe: ') + name)}"><span class="preset-ico">${icon('hanger')}</span><span class="gun-text"><span class="gun-name">${esc(name)}</span><small>${esc(tv('outfitPieces',{n:x.pieces}))}</small>${tags ? `<span class="preset-tags">${tags}</span>` : ''}</span></label></div>`; };
+    const shown = (N.slots || []).filter(s=>!s.hidden), used = shown.filter(s=>s.state === 'outfit' && !cl.has(s.slot)).length;
+    const status = left > 0 ? `${sel.size ? `Picked ${sel.size} of ${cap} free places.` : `${cap} free place${cap === 1 ? '' : 's'}: tick outfits below to add them.`}`
+      : sel.size ? `Picked ${sel.size} of ${cap} free places. The wardrobe is full now.` : 'The wardrobe is full. Tick Remove on an outfit above to make room.';
+    const bar = `<div class="ofx-status${left <= 0 ? ' full' : ''}" id="nlist-bar" role="status">${icon(left > 0 ? 'check' : 'alert')}<span><b>${esc(status)}</b>${cl.size ? `<small>${esc(`${cl.size} outfit${cl.size === 1 ? '' : 's'} to remove.`)}</small>` : ''}</span></div>`;
+    const items = N.items || [], group = (cls, title, sub, list) => list.length ? `<div class="ofx-group ${cls}"><h4>${esc(title)} <small>${money(list.length)}</small></h4>${sub ? `<p class="muted small">${esc(sub)}</p>` : ''}<div class="preset-grid mod-grid">${list.map(tile).join('')}</div></div>` : '';
+    const head = (k, title, sub) => `<header class="ofx-h"><span class="ofx-step">${k}</span><div><b>${esc(title)}</b><small>${esc(sub)}</small></div></header>`;
+    return `<div class="ofx"><section class="ofx-sec">${head(1, `In ${WHO[n]}'s wardrobe now`, `${used} of ${N.limit || 10} places used. The game's wardrobe shows these. Tick Remove to free a place.`)}<ol class="nlist" aria-label="${esc(WHO[n])}'s outfit list in the game">${(N.slots || []).map(slot).join('')}</ol></section>${bar}`
+      + `<section class="ofx-sec">${head(2, 'Add outfits', `Tick one to put it in a free place. ${WHO[n]} does not need to own the clothes. Trial: not tested on your PS5 yet.`)}`
+      + group('ofx-ps5', 'Tested on a PS5', 'From Save Garage (NotHGM). Listed and worn on a PS5 there.', items.filter(x=>!x.have && x.ps5))
+      + group('ofx-ours', 'Our looks', 'Saved under the game name “Outfit”, like an outfit you save in the game.', items.filter(x=>!x.have && !x.ps5))
+      + group('ofx-have', 'Already in the wardrobe', '', items.filter(x=>x.have))
+      + (items.length ? '' : `<p class="muted small">${esc(t('catNone'))}</p>`) + `</section></div>`;
   }
   function presetsTab() {
     const whoList = [0, 1].filter(n=>rowOf('presets', n));
     if (!whoList.length || !catOk()) return '';
     if (!whoList.includes(presetUi.who)) presetUi.who = whoList[0];
     const n = presetUi.who;
-    const seg = whoSeg('presetWho', n, whoList, w=>{ const r = rowOf('presets', w); return `${basket.presets[w].size}/${Math.max(0, (r.max || 0) - (r.value || 0)) + basket.drops[w].size}`; });
+    const seg = whoSeg('presetWho', n, whoList, w=>{ const k = basket.presets[w].size + basket.named[w].size; return k ? `+${k}` : ''; });   // 0.7.6: no "0/0", just what is picked
     return `<section class="group preset-card"><div class="unlock-row">${seg}</div>${listGate('outfits', n, L=>presetsPane(n, L), t('outfitShow'))}</section>`;
   }
   function presetsPane(n, L) {
@@ -3307,18 +3350,100 @@
     const all = L.items || [], unc = all.filter(p=>p.uncensored), norm = all.filter(p=>!p.uncensored);
     const NL = rowOf('named', n) && L.named && (L.named.items || []).length ? L.named : null;   // 0.6.5 the game's outfit list
     if ((!unc.length && presetUi.tab === 'uncensored') || (!NL && presetUi.tab === 'list')) presetUi.tab = 'normal';
-    const tabChip = (id, label, list) => `<button type="button" class="car-chip ${presetUi.tab === id ? 'on' : ''}" data-action="presetTab" data-tab="${id}" aria-pressed="${presetUi.tab === id}">${esc(label)} <small>${money(list.length)}</small>${list.some(p=>sel.has(p.i)) ? ' ✓' : ''}</button>`;
-    const listChip = NL ? `<button type="button" class="car-chip ${presetUi.tab === 'list' ? 'on' : ''}" data-action="presetTab" data-tab="list" aria-pressed="${presetUi.tab === 'list'}">Game outfit list <small>${money(NL.items.length)}</small>${basket.named[n].size || basket.nclear[n].size ? ' ✓' : ''}</button>` : '';
-    const tabs = unc.length || NL ? `<div class="cat-tools"><div class="cat-chips mod-chips" role="group" aria-label="Outfit type">${listChip}${tabChip('normal', 'Wear now', norm)}${unc.length ? tabChip('uncensored', 'Uncensored (18+)', unc) : ''}</div></div>` : '';
+    const MODE_SUB = {list:'Outfits you pick in the game’s wardrobe', normal:'Put one on at once', uncensored:'Underwear, towels, nude', editor:'Build your own from your clothes'};
+    const tabChip = (id, label, list, picked = list.some(p=>sel.has(p.i))) => `<button type="button" class="car-chip ofx-mode ${presetUi.tab === id ? 'on' : ''}" data-action="presetTab" data-tab="${id}" aria-pressed="${presetUi.tab === id}"><span class="ofx-mode-t">${esc(label)} <small>${money(list.length)}</small>${picked ? ' ✓' : ''}</span><i>${esc(MODE_SUB[id])}</i></button>`;
+    const listChip = NL ? tabChip('list', 'Game outfit list', NL.items, !!(basket.named[n].size || basket.nclear[n].size)) : '';
+    const edChip = `<button type="button" class="car-chip ofx-mode oe-mode ${presetUi.tab === 'editor' ? 'on' : ''}" data-action="presetTab" data-tab="editor" aria-pressed="${presetUi.tab === 'editor'}"><span class="ofx-mode-t">Outfit editor <em class="trial-chip">${esc(t('trialTag'))}</em>${basket.oedit[n].size ? ` <small>${basket.oedit[n].size}</small> ✓` : ''}</span><i>${esc(MODE_SUB.editor)}</i></button>`;   // 0.7.6
+    const tabs = `<div class="cat-tools"><div class="cat-chips mod-chips" role="group" aria-label="Outfit type">${listChip}${tabChip('normal', 'Wear now', norm)}${unc.length ? tabChip('uncensored', 'Uncensored (18+)', unc) : ''}${edChip}</div></div>`;
     const shown = (presetUi.tab === 'uncensored' ? unc : norm).slice().sort((x,y)=>(y.wearing ? 1 : 0) - (x.wearing ? 1 : 0) || (y.have && y.drop ? 1 : 0) - (x.have && x.drop ? 1 : 0) || (y.pic ? 1 : 0) - (x.pic ? 1 : 0));
     const uncNote = presetUi.tab === 'uncensored' ? `<p class="muted small car-note uncensored-note">Uncensored (18+): naked body, underwear, thongs and towels only. Turn on "Wear it" to have ${esc(WHO[n])} wear one.</p>` : '';
     // 2026-12-05 (the owner): "make the outfits tab very visible and colorful, like modded outfits": our own neon banner
     const banner = `<div class="mod-banner ${n ? 'who-j' : 'who-l'}"><span class="mod-ico">${icon('hanger')}</span><div><b>${esc(t('outfitBanner'))}</b><small>${esc(tv('outfitBannerSub',{who:WHO[n]}))}</small></div></div>`;
     const stage = whoStage(n, L);
     if (presetUi.tab === 'list' && NL) return `${banner}${tabs}${stage}${namedPane(n, L)}`;
+    if (presetUi.tab === 'editor') return `${banner}${tabs}<div class="oe">${oeditPane(n)}</div>`;   // 0.7.6 Outfit editor (Trial)
     // 0.6.5: a look here goes into a slot the game's wardrobe does not list; it shows when worn ("Wear it now")
     const hiddenNote = NL ? `<p class="muted small car-note">These go into a save slot the game's wardrobe does not list: tick “Wear it now” to have ${esc(WHO[n])} wear one. To pick an outfit in the game's wardrobe, add it from the Game outfit list.</p>` : '';
     return `${banner}${tabs}${stage}${hiddenNote}<p class="muted small car-note">${esc(tv('outfitPresetsIntro',{who:WHO[n]}))}</p>${bar}${uncNote}<div class="preset-grid mod-grid">${shown.map(tile).join('') || `<p class="muted small">${esc(t('catNone'))}</p>`}</div>`;
+  }
+
+  // ---- 0.7.6 Outfit editor (Trial): Save Garage's Custom Outfit Editor (engine/sgx/outfiteditor.py, by NotHGM, GPL-3.0,
+  // found through Sidesave by JTA2K). Pick one of the 11 outfit places, take pieces off, add clothes the character owns
+  // (one per place on the body: a new one swaps the old), pick a name; Check asks the engine (nothing written); Prepare
+  // changes sends basket.oedit as /api/patch's 'outfitEditor', in the same upload as everything else.
+  const OE_WHO = ['lucia', 'jason'], OE_BASE = '44e21c90', OE_GENERIC = 'cbe62f7c';
+  const OE_CATS = {tops:'Tops', bottoms:'Bottoms', shoes:'Shoes', hats:'Hats', glasses:'Glasses', jewellery:'Jewelry', underwear:'Underwear', piercings:'Piercings'};
+  let oeUi = {slot:'', q:'', cat:'all', check:null, checking:false};
+  const oeCount = () => basket.oedit[0].size + basket.oedit[1].size;
+  function oeBody() {
+    const out = {};
+    [0, 1].forEach(n=>{ if (basket.oedit[n].size) out[OE_WHO[n]] = {slots:Object.fromEntries([...basket.oedit[n]].map(([s, x])=>[s, x.kits.length || x.label !== '00000000' ? {kits:x.kits, label:x.label} : null]))}; });
+    return Object.keys(out).length ? out : null;
+  }
+  async function loadOedit() {
+    if (aux.oedit?.loading || (aux.oedit?.for === selected && (aux.oedit.data || aux.oedit.error))) return;
+    aux.oedit = {loading:true, error:'', data:null, for:selected};
+    await null;   // called while the page renders: the result renders after that render, not inside it
+    try { aux.oedit = {loading:false, error:'', for:selected, data:MOCK ? window.SaveDemo.outfitEditor() : await request('outfit_editor',{slot:selected})}; }
+    catch (error) { aux.oedit = {loading:false, for:selected, data:null, error:error.detail || error.code || String(error)}; }
+    render();
+  }
+  async function oeCheck() {
+    oeUi.checking = true; oeUi.check = null; render();
+    try { const r = MOCK ? {problems:{}} : await request('outfit_editor_check',{slot:selected, edit:oeBody() || {}}); oeUi.check = {ok:true, problems:r.problems || {}}; }
+    catch (error) { oeUi.check = {ok:false, text:error.detail || error.code || String(error)}; }
+    oeUi.checking = false; render();
+  }
+  function oeInfo(c) {
+    const m = new Map();
+    for (const k of [...(c.current?.kits || []), ...c.slots.flatMap(s=>s.kits), ...(c.pieces || [])]) if (!m.has(k.id) || (!m.get(k.id).label && k.label)) m.set(k.id, k);
+    return m;
+  }
+  const oeName = (x, id) => x?.label || (x?.name ? String(x.name).replace(/^garment_s01_/, '').replace(/_/g, ' ') : `Piece ${id}`);
+  function oeTarget(n, s) { return basket.oedit[n].get(s.slot) || {kits:s.kits.map(k=>[k.id, k.state]), label:s.label}; }
+  function oeLabelName(c, h) { return h === '00000000' ? '' : (c.labels.find(l=>l.hash === h)?.name || (h === OE_GENERIC ? 'Outfit' : `Name ${h}`)); }
+  function oeSet(n, s, next) {
+    const same = next.label === s.label && next.kits.length === s.kits.length && next.kits.every(([g, st], i)=>s.kits[i] && s.kits[i].id === g && s.kits[i].state === st);
+    if (same) basket.oedit[n].delete(s.slot); else basket.oedit[n].set(s.slot, next);
+    oeUi.check = null; syncPicks();
+  }
+  function oeditPane(n) {
+    const a = aux.oedit;
+    if (!a || a.for !== selected || a.loading) { if (!a?.loading) void loadOedit(); return skeleton(2); }
+    if (a.error) return `<p class="inline-error">${esc(a.error)}</p>`;
+    const c = (a.data?.characters || [])[n], who = WHO[n];
+    if (!c || c.problem) return `<p class="inline-error">The outfit editor can't read ${esc(who)}'s outfits in this save${c?.problemDetail ? `: ${esc(c.problemDetail)}` : ''}.</p>`;
+    const info = oeInfo(c), worn = c.current?.slot;
+    if (oeUi.slot && !c.slots.some(s=>s.slot === oeUi.slot && s.slot !== worn)) oeUi.slot = '';
+    const intro = `<div class="oe-intro">${icon('hanger')}<div><b>Build your own outfit <span class="tag trial">${esc(t('trialTag'))}</span></b><small>Pick one of ${esc(who)}'s 11 outfit places, take pieces off or add clothes ${esc(who)} owns, then press ${esc(t('generate'))}. Every piece is checked first; a piece that could hide the outfit is never written. From Save Garage by NotHGM. Not tested on your PS5 yet.</small></div></div>`;
+    const card = (s, k) => {
+      const tg = oeTarget(n, s), ch = basket.oedit[n].has(s.slot), isWorn = s.slot === worn, on = oeUi.slot === s.slot;
+      const name = oeLabelName(c, tg.label) || (tg.kits.length ? 'Outfit' : 'Free place');
+      const tags = (ch ? '<span class="tag swap">Changed</span>' : '') + (isWorn ? `<span class="tag wearing">Worn now</span>` : '') + (s.listed === false ? '<span class="tag">Hidden in game</span>' : '');
+      return `<button type="button" class="oe-slot${on ? ' on' : ''}${ch ? ' changed' : ''}${!tg.kits.length ? ' free' : ''}" data-action="oeSlot" data-slot="${esc(s.slot)}" aria-pressed="${on}" ${isWorn || blocked() ? 'disabled' : ''}${isWorn ? ` title="${esc(who)} wears this one now: the game keeps it as it is."` : ''}><span class="oe-slot-n">${k + 1}</span><span class="oe-slot-t"><b>${esc(name)}</b><small>${tg.kits.length ? `${tg.kits.length} ${tg.kits.length === 1 ? 'piece' : 'pieces'}` : 'Empty'}</small></span>${tags}</button>`;
+    };
+    const grid = `<div class="oe-step"><span class="ofx-num">1</span><b>Pick an outfit place</b></div><div class="oe-slots">${c.slots.map(card).join('')}</div>`;
+    if (!oeUi.slot) return `${intro}${grid}<p class="muted small oe-hint">${esc(t('trialTag'))}: changed outfits go up with ${esc(t('generate'))}.</p>`;
+    const s = c.slots.find(x=>x.slot === oeUi.slot), tg = oeTarget(n, s), have = new Set(tg.kits.map(k=>k[0]));
+    const piece = ([id, st]) => { const x = info.get(id); return `<li class="oe-piece"><span class="oe-cat">${esc(OE_CATS[x?.cat] || 'Piece')}</span><span class="oe-pname">${esc(oeName(x, id))}</span><button type="button" class="oe-x" data-action="oeDel" data-id="${esc(id)}" aria-label="${esc('Take off: ' + oeName(x, id))}" ${blocked() ? 'disabled' : ''}>${icon('x')}</button></li>`; };
+    const names = [{hash:OE_GENERIC, name:'Outfit'}, ...c.labels.filter(l=>l.hash !== OE_GENERIC && l.name)];
+    const nameSel = `<label class="oe-name"><span>Name in the game</span><select id="oe-label" ${blocked() ? 'disabled' : ''}>${names.map(l=>`<option value="${esc(l.hash)}" ${l.hash === (tg.label === '00000000' ? OE_GENERIC : tg.label) ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>`;
+    const tools = `<div class="oe-tools">${c.current?.kits?.length ? button(`Start from what ${who} wears now`, 'oeCopy', 'ghost small-btn', blocked()) : ''}${tg.kits.length ? button('Empty this outfit', 'oeClear', 'ghost small-btn', blocked()) : ''}${basket.oedit[n].has(s.slot) ? button('Undo changes', 'oeReset', 'ghost small-btn', blocked()) : ''}</div>`;
+    const cats = ['all', ...Object.keys(OE_CATS).filter(k=>(c.pieces || []).some(p=>p.cat === k))];
+    if (!cats.includes(oeUi.cat)) oeUi.cat = 'all';
+    const q = oeUi.q.trim().toLowerCase();
+    const pool = (c.pieces || []).filter(p=>!have.has(p.id) && (oeUi.cat === 'all' || p.cat === oeUi.cat) && (!q || oeName(p, p.id).toLowerCase().includes(q)));
+    const swapOf = p => p.slot ? tg.kits.map(k=>info.get(k[0])).find(x=>x && x.slot === p.slot) : null;
+    const addRow = p => { const sw = swapOf(p); return `<button type="button" class="oe-add" data-action="oeAdd" data-id="${esc(p.id)}" ${blocked() ? 'disabled' : ''}><span class="oe-cat">${esc(OE_CATS[p.cat] || 'Piece')}</span><span class="oe-pname">${esc(oeName(p, p.id))}</span><small${sw ? ` title="${esc('Swaps ' + oeName(sw, sw.id).split(',')[0])}"` : ''}>${sw ? '⇄ swap' : '+ add'}</small></button>`; };
+    const chk = oeUi.checking ? '<p class="oe-check">Checking…</p>' : !oeUi.check ? '' : oeUi.check.ok
+      ? (() => { const pr = Object.values(oeUi.check.problems || {}).flatMap(x=>Object.values(x)).flat(); return pr.length ? `<p class="oe-check warn">${icon('alert')}<span>Can be written, but the game has not shown this yet (${esc([...new Set(pr)].join(', ').replace(/_/g, ' '))}). It may hide the outfit.</span></p>` : `<p class="oe-check ok">${icon('check')}<span>Checked: every piece can be written.</span></p>`; })()
+      : `<p class="oe-check bad">${icon('alert')}<span>${esc(oeUi.check.text)}</span></p>`;
+    const k = c.slots.indexOf(s) + 1;
+    const editor = `<div class="oe-edit"><div class="oe-step"><span class="ofx-num">2</span><b>Outfit place ${k}</b>${button('Close', 'oeClose', 'ghost small-btn oe-close')}</div>${nameSel}`
+      + `<div class="oe-cols"><div class="oe-col"><h5>In this outfit <small>${tg.kits.length}</small></h5>${tg.kits.length ? `<ul class="oe-pieces">${tg.kits.map(piece).join('')}</ul>` : '<p class="muted small">Empty. Add clothes from the right, or start from what ' + esc(who) + ' wears now.</p>'}${tools}</div>`
+      + `<div class="oe-col"><h5>Add from ${esc(who)}'s clothes <small>${(c.pieces || []).length}</small></h5><input class="text-input oe-q" id="oe-q" type="search" placeholder="Find a piece" aria-label="Find a piece" autocomplete="off" spellcheck="false" value="${esc(oeUi.q)}"><div class="cat-chips oe-cats" role="group" aria-label="Kind of piece">${cats.map(x=>`<button type="button" class="car-chip ${oeUi.cat === x ? 'on' : ''}" data-action="oeCat" data-cat="${x}" aria-pressed="${oeUi.cat === x}">${esc(x === 'all' ? 'All' : OE_CATS[x])}</button>`).join('')}</div><div class="oe-pool">${pool.slice(0, 60).map(addRow).join('') || '<p class="muted small">Nothing here.</p>'}</div>${pool.length > 60 ? `<p class="muted small">${pool.length - 60} more: type to find them.</p>` : ''}</div></div>`
+      + `<div class="oe-foot">${button(oeUi.checking ? 'Checking…' : 'Check this outfit', 'oeCheck', 'primary small-btn', blocked() || oeUi.checking || !basket.oedit[n].size)}${chk}</div></div>`;
+    return `${intro}${grid}${editor}`;
   }
 
   // ---- Tattoos (the 0.3.x 'Outfits' tab): whole-outfit items at slotid_tattoo, named here as before -------------------------
@@ -3388,7 +3513,7 @@
   }
   // Prepare is held back while the phone picks pass the room (Garage copies ticked after them take room too).
   function catBlock() { return phoneOpen() && vehCat() && basket.veh.size && phoneNow().left < 0 ? phoneText(phoneNow()) : ''; }
-  function changeCount() { return getChanges().filter(i=>i.newValue !== null && (i.newValue !== i.value || keepsRow(i))).length + tunePicks().length + replOut('phone').length; }
+  function changeCount() { return getChanges().filter(i=>i.newValue !== null && (i.newValue !== i.value || keepsRow(i))).length + tunePicks().length + replOut('phone').length + oeCount(); }
   function countText(n) { return n ? `${n} ${n === 1 ? 'change' : 'changes'} ready` : 'No changes yet'; }
   // the stat bar's fill (0..1) for an amount: the draft's when it is a number, else what the save holds; null: no bar
   const meterNow = new Map();
@@ -3995,7 +4120,7 @@
     if (KEY_WAITS.includes(action) && needKey()) return;   // no GarlicSaves key yet: the key card comes first (the buttons say so)
     if (action === 'patch') {
       if (!canPatch()) return;
-      body = {slot:selected,...(selected === LIB ? {libName:(root.querySelector('#lib-name')?.value || '').trim(),libMode:libSaveMode === 'new' ? 'new' : 'overwrite'} : {}),changes:getChanges().filter(i=>i.newValue !== i.value || keepsRow(i) || (i.kind === 'phonecars' && !!tuneRow())).map(i=>{ const {src,inv,idx,value,newValue} = i; return {src,inv,idx,value,newValue,...changePick(src, inv, value, newValue),...garageSwap(i)}; })};
+      body = {slot:selected,...(selected === LIB ? {libName:(root.querySelector('#lib-name')?.value || '').trim(),libMode:libSaveMode === 'new' ? 'new' : 'overwrite'} : {}),changes:getChanges().filter(i=>i.newValue !== i.value || keepsRow(i) || (i.kind === 'phonecars' && !!tuneRow())).map(i=>{ const {src,inv,idx,value,newValue} = i; return {src,inv,idx,value,newValue,...changePick(src, inv, value, newValue),...garageSwap(i)}; }),...(selected !== LIB && oeBody() ? {outfitEditor:oeBody()} : {})};
     }
     if (MOCK) { mockAction(action,body); return; }
     pending = true; localError = null; dismissedError = errorKey(); mutation++; render();
@@ -4076,7 +4201,23 @@
     if (action === 'lookShow') { const s = el.dataset.pic; if (okStem(s)) { lookUi.pic[presetUi.who] = s; render(); document.getElementById('who-stage')?.scrollIntoView?.({block:'nearest'}); } return; }
     if (action === 'lookBase') { lookUi.pic[presetUi.who] = ''; render(); return; }
     if (action === 'lookAdult') { lookUi.adult = !lookUi.adult; render(); return; }
-    if (action === 'presetTab') { presetUi.tab = ['uncensored', 'list'].includes(el.dataset.tab) ? el.dataset.tab : 'normal'; render(); return; }
+    if (action === 'presetTab') { presetUi.tab = ['uncensored', 'list', 'editor'].includes(el.dataset.tab) ? el.dataset.tab : 'normal'; render(); return; }
+    if (action === 'oeSlot') { oeUi.slot = oeUi.slot === el.dataset.slot ? '' : el.dataset.slot; oeUi.check = null; render(); return; }
+    if (action === 'oeClose') { oeUi.slot = ''; render(); return; }
+    if (action === 'oeCat') { oeUi.cat = el.dataset.cat || 'all'; render(); return; }
+    if (action === 'oeCheck') { void oeCheck(); return; }
+    if (['oeAdd', 'oeDel', 'oeCopy', 'oeClear', 'oeReset'].includes(action) && !blocked()) {
+      const n = presetUi.who, c = (aux.oedit?.data?.characters || [])[n], s = c?.slots.find(x=>x.slot === oeUi.slot);
+      if (!s) return;
+      const tg = oeTarget(n, s), info = oeInfo(c), next = {kits:tg.kits.slice(), label:tg.label === '00000000' ? OE_GENERIC : tg.label};
+      if (action === 'oeReset') { basket.oedit[n].delete(s.slot); oeUi.check = null; syncPicks(); render(); return; }
+      if (action === 'oeDel') next.kits = next.kits.filter(k=>k[0] !== el.dataset.id);
+      if (action === 'oeClear') next.kits = [];
+      if (action === 'oeCopy') next.kits = c.current.kits.map(k=>[k.id, k.state]);
+      if (action === 'oeAdd') { const p = (c.pieces || []).find(x=>x.id === el.dataset.id); if (!p) return; next.kits = next.kits.filter(k=>!(p.slot && info.get(k[0])?.slot === p.slot)); next.kits.push([p.id, p.state || OE_BASE]); }
+      if (!next.kits.length && s.empty) next.label = '00000000';
+      oeSet(n, s, next); render(); return;
+    }
     if (action === 'presetWho') { presetUi.who = Number(el.dataset.who) || 0; render(); void loadCatalog('outfits', presetUi.who); return; }
     if (action === 'presetsClear') { const n = presetUi.who; if (!blocked()) { basket.presets[n].clear(); basket.wear[n] = null; basket.wearMain[n] = false; basket.pieces[n].clear(); basket.drops[n].clear(); basket.named[n].clear(); basket.nclear[n].clear(); syncPicks(); } render(); return; }
     if (action === 'wardGroup') { wardUi.group = el.dataset.group || 'all'; wardUi.page = 1; render(); return; }
@@ -4294,7 +4435,9 @@
       else render();
       return;
     }
-    if (action === 'swapShowAll') { swap.showAll = !swap.showAll; swap.q = ''; render(); if (swap.showAll) root.querySelector('#swap-q')?.focus(); return; }
+    if (action === 'swapShowAll') { swap.showAll = !swap.showAll; swap.q = ''; swap.showHidden = false; render(); if (swap.showAll) root.querySelector('#swap-q')?.focus(); return; }
+    if (action === 'swapHidden') { swap.showHidden = !swap.showHidden; render(); return; }
+    if (action === 'swapMine') { const u = el.dataset.user || ''; if (u) { swapMineToggle(u, aux.swap?.data?.items); if (swap.user === u && !swapMineSet(aux.swap?.data?.items).has(u)) swap.user = ''; } render(); return; }
     if (action === 'swap') { if (swap.pick && !blocked()) void perform('swap',{source:swap.pick,slot:selected}); return; }
     if (action === 'swapMulti') { swap.multi = !swap.multi; swap.many.clear(); render(); return; }
     if (action === 'swapMany') { const pairs = [...swap.many].map(([source, slot])=>({source,slot})); if (pairs.length && new Set(pairs.map(p=>p.slot)).size === pairs.length && !blocked()) { void perform('swap_many',{pairs}); swap.many.clear(); swap.multi = false; } return; }
@@ -4436,6 +4579,8 @@
     return true;
   }
   root.addEventListener('change',event=>{
+    if (event.target.id === 'oe-label') { const n = presetUi.who, c = (aux.oedit?.data?.characters || [])[n], s = c?.slots.find(x=>x.slot === oeUi.slot);   // 0.7.6 Outfit editor: the name
+      if (s && !blocked()) { const tg = oeTarget(n, s); oeSet(n, s, {kits:tg.kits.slice(), label:event.target.value}); } render(); return; }
     if (event.target.name === 'lib-src') { libPick = event.target.value; render(); return; }
     if (event.target.dataset?.lib) { if (event.target.dataset.lib === 'all') libAll = event.target.checked; else { libHidden = event.target.checked; libPick = ''; } render(); return; }   // library list: the pick survives every redraw
     if (event.target.id === 'language' && Object.hasOwn(window.UI_COPY,event.target.value)) {
@@ -4472,6 +4617,7 @@
   root.addEventListener('input',event=>{
     const el = event.target;
     if (el.id === 'garlic-key') { keyUi.value = el.value; return; }
+    if (el.id === 'oe-q') { oeUi.q = el.value.slice(0, 40); render(); const i = root.querySelector('#oe-q'); if (i) { i.focus?.(); i.setSelectionRange?.(i.value.length, i.value.length); } return; }   // 0.7.6 Outfit editor search
     if (el.id === 'swap-q') { swap.q = el.value.slice(0, 40).toLowerCase(); for (const r of root.querySelectorAll('.swap-drop .sd-row')) r.hidden = !!swap.q && !(r.dataset.q || '').includes(swap.q); return; }
     if (el.id === 'cm-q') { cm.q = el.value.slice(0, 60); return; }   // Community: Enter or leaving the box searches (change)
     if (el.id === 'fr-code') { const c = frClean(el.value), v = frShow(c); fr.code = c; if (el.value !== v) el.value = v; const b = root.querySelector('[data-action="frImport"]'); if (b) b.disabled = c.length !== 8 || !b.dataset.slot || blocked() || needKey(); return; }   // Share with Friends: XXXX-XXXX as it is typed

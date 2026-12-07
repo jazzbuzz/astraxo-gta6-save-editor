@@ -266,6 +266,17 @@ async function main() {
   // Save Swap: list every downloaded save by PS5 user, pick one, swap it into this user's slot (then Upload as usual).
   check(!h.root.querySelector('[data-swap]') && h.root.querySelector('[data-action="swapLoad"]'),'Save Swap: list loads on demand');
   h.click('[data-action="swapLoad"]');
+  const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : '';
+  // 0.7.6, the owner: "i want only the ones i upload from folders and from my main ps5": other PS5 users are hidden
+  check(h.root.querySelectorAll('[data-swap]').length === 1 && h.root.querySelector('[data-swap="demo-swap-3"]') && !h.root.querySelector('[data-action="swapUser"][data-user="Friend_99"]')
+    && /(^| )on( |$)/.test(h.root.querySelector('.swx-cur[data-user="Player"]')?.attrs.class) && dp(h.root.querySelector('.swx-cur')).includes('My PS5 account'),'Save Swap 0.7.6: only my PS5 account (the one in use) shows, Friend_99 is hidden');
+  h.click('[data-action="swapShowAll"]');
+  check(h.root.querySelector('.sd-hidden') && dp(h.root.querySelector('.sd-hidden')).includes('1 other PS5 user is hidden') && h.root.querySelectorAll('.swap-drop .sd-row').length === 1 && !h.root.querySelector('[data-action="swapMine"]'),'Save Swap 0.7.6: the drop-down says how many PS5 users are hidden, and lists only mine');
+  h.click('[data-action="swapHidden"]');
+  check(h.root.querySelector('[data-action="swapMine"][data-user="Friend_99"]') && h.root.querySelector('.sd-mine-row [data-action="swapMine"][data-user="Player"]')?.textContent === 'Not mine','Save Swap 0.7.6: open it to mark which PS5 accounts are mine');
+  h.click('[data-action="swapMine"][data-user="Friend_99"]');
+  check(h.root.querySelectorAll('.swap-drop .sd-row').length === 2 && h.root.querySelector('.sd-mine-row [data-action="swapMine"][data-user="Friend_99"]')?.textContent === 'Not mine' && h.storage.get('axo.swapMine') === JSON.stringify(['Player','Friend_99']),'Save Swap 0.7.6: marked as mine, it shows (kept on this PC)');
+  h.click('.sd-close');
   // 2026-12-05, the owner: only the source in use shows; the other users and folders wait behind "Show all"
   check(h.root.querySelectorAll('[data-swap]').length === 2 && h.root.querySelectorAll('.swap-chip').length === 1 && h.root.querySelector('[data-action="swapShowAll"]') && h.root.querySelector('.swap-guide'),'Save Swap: saves grouped by user (Friend_99 first: 2 saves), other sources hidden, a line says to pick one');
   h.click('[data-action="swapShowAll"]');
@@ -1008,6 +1019,10 @@ async function friendsChecks() {
   const saves = h.root.querySelectorAll('.fr-save');
   check(saves.length === 2 && !h.root.innerHTML.includes('(Autosave)') && h.root.querySelector('.fr-saves').attrs.role === 'radiogroup', 'My PS5: the saves of the download (the Autosave stays hidden)');
   check(h.root.querySelector('[data-action="frHome"]') && !h.root.querySelector('.fr-opts'), 'My PS5: Back goes to the three options');
+  // 0.7.6 (owner: "u cant share saves on ur pc? like add from folder?"): both ways are tabs on top of the share box
+  { const tabs = h.root.querySelectorAll('.fr-src-tab'); check(tabs.length === 2 && tabs[0].dataset.k === 'ps5' && tabs[0].attrs['aria-pressed'] === 'true' && tabs[1].dataset.k === 'file', 'Share: tabs From my PS5 | A save on this PC');
+    h.click('.fr-src-tab[data-k="file"]'); await flush(); check(h.root.querySelector('.fr-browse') && h.root.querySelector('.fr-src-tab[data-k="file"]').attrs['aria-pressed'] === 'true', 'Share: the PC tab shows Browse (a folder, ZIP or file)');
+    h.click('.fr-src-tab[data-k="ps5"]'); await flush(); check(h.root.querySelectorAll('.fr-save').length === 2, 'Share: back on the PS5 tab'); }
   h.click('.fr-save[data-id="sdimg_SAVEDATASARC0001"]'); await flush();
   check(h.root.querySelector('.fr-save[data-id="sdimg_SAVEDATASARC0001"]').attrs['aria-checked'] === 'true' && !h.root.querySelector('[data-action="frSend"]').disabled, 'My PS5: a save picked, Make my code can');
   h.click('[data-action="frSend"]'); await flush(); await flush();
@@ -2666,7 +2681,7 @@ async function catalogChecks() {
   { const sent = [], st6 = D.create('test_mode').state;
     const r6 = createHarness(false); await flush();
     r6.sandbox.fetch = async(url,options = {})=>{ if (options.method === 'POST') { const body = JSON.parse(options.body || '{}'); sent.push({url,body});
-        return {ok:true,json:async()=>url === '/api/catalog' ? JSON.parse(JSON.stringify(D.catalog(body.kind,body.inv,'test_mode',st6.policy))) : url === '/api/patch' ? {job:server.job.id} : {}}; }
+        return {ok:true,json:async()=>url === '/api/catalog' ? JSON.parse(JSON.stringify(D.catalog(body.kind,body.inv,'test_mode',st6.policy))) : url === '/api/patch' ? {job:server.job.id} : url === '/api/outfit_editor' ? D.outfitEditor() : url === '/api/outfit_editor_check' ? {problems:{lucia:{'563e915a':[]}}} : {}}; }
       return {ok:true,json:async()=>JSON.parse(JSON.stringify(st6))}; };
     await r6.timeouts.pop().fn();
     const Q = s => r6.root.querySelector(s), QA = s => r6.root.querySelectorAll(s), rl = () => deep(r6.doc.getElementById('review-list'));
@@ -2674,20 +2689,43 @@ async function catalogChecks() {
     check(Q('[data-action="presetTab"][data-tab="list"]') && deep(Q('[data-action="presetTab"][data-tab="list"]')).includes('Game outfit list'),'Outfits: a "Game outfit list" chip');
     // 0.6.5 ("all the outfits are broken"): the game's list is the first tab and opens first; the looks tab is "Wear now"
     { const chips = QA('.mod-chips [data-action="presetTab"]');
-      check(Q('.nlist') && chips.length === 3 && chips[0].attrs['data-tab'] === 'list' && cls(chips[0]).includes('on') && deep(chips[1]).includes('Wear now'),
-        'Outfits open on the Game outfit list, its chip first; the looks tab is called Wear now'); }
+      check(Q('.nlist') && chips.length === 4 && chips[0].attrs['data-tab'] === 'list' && cls(chips[0]).includes('on') && deep(chips[1]).includes('Wear now') && chips[3].attrs['data-tab'] === 'editor' && deep(chips[3]).includes('Outfit editor'),
+        'Outfits open on the Game outfit list, its chip first; the looks tab is called Wear now; Outfit editor last'); }
+    { // 0.7.6 Outfit editor (Trial): Save Garage's, by NotHGM. Pick a place, add a piece, Check, then Prepare sends 'outfitEditor'
+      r6.click('[data-action="presetTab"][data-tab="editor"]'); await flush(); await flush();
+      check(sent.some(x=>x.url === '/api/outfit_editor') && QA('.oe-slot').length === 11 && deep(Q('.oe-intro')).includes('Save Garage by NotHGM') && Q('.oe-intro .trial'),
+        'Outfit editor: loads /api/outfit_editor, the 11 outfit places, a Trial note crediting Save Garage by NotHGM');
+      check(!Q('.oe-edit') && deep(QA('.oe-slot')[0]).includes('3 pieces') && deep(QA('.oe-slot')[1]).includes('Free place'), 'Outfit editor: a filled place says its pieces, an empty one says Free place');
+      r6.click('[data-action="oeSlot"][data-slot="563e915a"]'); await flush();
+      check(Q('.oe-edit') && Q('#oe-label') && QA('.oe-add').length === 7 && !QA('.oe-piece').length, 'Outfit editor: the place opens; Lucia’s 7 pieces to add, none in it yet');
+      r6.click('[data-action="oeAdd"][data-id="2beab321"]'); await flush();
+      r6.click('[data-action="oeAdd"][data-id="22bb33cc"]'); await flush();
+      check(QA('.oe-piece').length === 1 && deep(Q('.oe-piece')).includes('High-Top Sneakers') && Q('.oe-slot[data-slot="563e915a"]').attrs.class.includes('changed'),
+        'Outfit editor: a second pair of shoes swaps the first (one piece per place on the body); the place is marked Changed');
+      r6.click('[data-action="oeAdd"][data-id="a5ac3cfb"]'); await flush();
+      check(QA('.oe-piece').length === 2 && Q('[data-action="presetTab"][data-tab="editor"]') && deep(Q('[data-action="presetTab"][data-tab="editor"]')).includes('1'), 'Outfit editor: jeans added; the chip counts 1 changed outfit');
+      r6.click('[data-action="oeCheck"]'); await flush(); await flush();
+      const ck = sent.filter(x=>x.url === '/api/outfit_editor_check').at(-1);
+      check(ck && JSON.stringify(ck.body.edit) === JSON.stringify({lucia:{slots:{'563e915a':{kits:[['22bb33cc','44e21c90'],['a5ac3cfb','44e21c90']],label:'cbe62f7c'}}}}) && Q('.oe-check')?.attrs.class === 'oe-check ok',
+        'Outfit editor: Check posts the edit (nothing written) and says every piece can be written');
+      r6.click('[data-action="patch"]'); await flush(); await flush();
+      const pb = sent.filter(x=>x.url === '/api/patch').at(-1);
+      check(pb && JSON.stringify(pb.body.outfitEditor) === JSON.stringify(ck.body.edit), 'Outfit editor: Prepare changes sends it as outfitEditor, in the same /api/patch'); sent.splice(sent.indexOf(pb), 1);   // the tests below read the first /api/patch
+      r6.click('[data-action="oeReset"]'); await flush();
+      check(!QA('.oe-slot').some(x=>x.attrs.class.includes('changed')) && !QA('.oe-piece').length, 'Outfit editor: Undo changes puts the place back');
+      r6.click('[data-action="presetTab"][data-tab="list"]'); await flush(); }
     r6.click('[data-action="presetTab"][data-tab="normal"]');
     check(deep(Q('#pane-presets')).includes('save slot the game’s wardrobe does not list'.replace('’', "'")) && deep(Q('#pane-presets')).includes('add it from the Game outfit list') && Q('#outfit-bar'),
       'Wear now: says these go into a slot the wardrobe does not list, and where to add an outfit for the wardrobe');
     r6.click('[data-action="presetTab"][data-tab="list"]');
     const slots = QA('.nlist-slot');
-    check(slots.length === 11 && cls(slots[5]).includes('hidden') && deep(slots[5]).includes('never shows') && deep(slots[3]).includes('Empty (was Soldier)') && cls(slots[0]).includes('used'),
+    check(slots.length === 11 && cls(slots[5]).includes('hidden') && deep(slots[5]).includes('never shows') && deep(slots[3]).includes('Free place (was Soldier)') && cls(slots[0]).includes('used'),
       'The list: 11 slots in the save’s order, the 6th never shown in game, a leftover shown as empty');
-    check(Q('#nl-0-0') && Q('#nl-0-0').checked && 'disabled' in Q('#nl-0-0').attrs && deep(Q('#pane-presets')).includes('PS5-tested upstream') && deep(Q('#pane-presets')).includes('Overnight Charges · bunny pyjamas') && QA('.nlist-pick .trial').length === 8,
-      'An outfit already in the list is ticked and fixed; PS5-tested upstream tag; the game name with its variant; every one a Trial');
+    check(Q('#nl-0-0') && Q('#nl-0-0').checked && 'disabled' in Q('#nl-0-0').attrs && Q('.ofx-ps5 .nlist-pick') && deep(Q('.ofx-ps5')).includes('Tested on a PS5') && deep(Q('#pane-presets')).includes('Overnight Charges · bunny pyjamas') && QA('.nlist-pick').filter(x=>!x.querySelector('[data-npick]')?.checked).every(x=>x.querySelector('.trial')) && Q('.ofx-have #nl-0-0'),
+      'An outfit already in the list is ticked and fixed (under Already in the wardrobe); Tested on a PS5 group; the game name with its variant; every one to add a Trial');
     { const t = Q('#nl-0-1005'), tile = QA('.nlist-pick').find(x=>x.querySelector('#nl-0-1005'));
-      check(t && !t.checked && tile && deep(tile).includes('Workout') && deep(tile).includes('Our look · “Outfit”') && !deep(tile).includes('PS5-tested upstream'),
-        '0.6.5: one of our looks is in the game list too, tagged as ours under the game name “Outfit”, not PS5-tested'); }
+      check(t && !t.checked && tile && deep(tile).includes('Workout') && QA('.ofx-ours .nlist-pick').includes(tile) && deep(Q('.ofx-ours')).includes('Our looks') && deep(Q('.ofx-ours')).includes('“Outfit”'),
+        '0.6.5: one of our looks is in the game list too, in the Our looks group (saved under the game name “Outfit”), not PS5-tested'); }
     check(!Q('[data-nclear="880274e1"]') && Q('[data-nclear="6d89bedc"]') && deep(slots[2]).includes('Worn now'),'The slot worn now has no Remove box; another outfit in use has one');
     { const b = Q('#nl-0-5'); b.checked = true; r6.dispatch('change',b); }
     check(Q('#nl-0-5').checked && deep(Q('#nlist-bar')).includes('7') && rl().includes('Lucia’s outfit list in the game') && rl().includes('Mall Rats'),'A pick: the bar counts it against the 7 free, Review lists it');
@@ -2723,7 +2761,7 @@ async function catalogChecks() {
     const ch = sent.find(p=>p.url === '/api/patch')?.body.changes.find(c=>c.src === 'phonefix');
     check(ch && ch.value === 0 && ch.newValue === 1,'Pool cars: Prepare sends {src: phonefix, value: 0, newValue: 1}'); }
   // Save Swap (2026-12-03): picking a save shows its cars with pictures, read through /api/swap_cars {id}
-  { const sent = [], r4 = createHarness(false); await flush();
+  { const sent = [], r4 = createHarness(false, new Map([['axo.swapMine', JSON.stringify(['Player','Friend_99'])]])); await flush();   // 0.7.6: Friend_99 marked as my account
     const src = D.swapSources().items[0], cars = D.swapCars(src.id);
     r4.sandbox.fetch = async(url,options = {})=>{ if (options.method === 'POST') { const body = JSON.parse(options.body || '{}'); sent.push({url,body});
         return {ok:true,json:async()=>url === '/api/swap_sources' ? JSON.parse(JSON.stringify(D.swapSources())) : url === '/api/swap_cars' ? JSON.parse(JSON.stringify(cars)) : {}}; }

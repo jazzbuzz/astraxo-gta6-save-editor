@@ -513,5 +513,16 @@ window.SaveDemo = (() => {
     if (hex === '54c397b0') return {...base, state:'known', name:'Belt Attachment Military', code:'beltattachmentmilitary', made:'Jason', suggest:null, pic:null};
     return {...base, state:'unknown'};
   }
-  return Object.freeze({scenarios,stages,errors,create,history,health,swapSources,swapCars,catalog,wardrobe,lookup,testPolicy,phone,fsList,studio,doctor,community,lab});
+  // 0.7.6 Outfit editor (Trial): /api/outfit_editor's shape (Save Garage's outfiteditor.read + the page's piece list), sample pieces
+  function outfitEditor() {
+    const P = (id, label, cat, slot) => ({id, state:'44e21c90', name:null, label, labelParts:null, slot, slotName:null, cat, catalog:'mine', owned:true, worn:false, seen:true});
+    const L = [P('a5ac3cfb','Baggy Jeans (Medium Faded Indigo), style 44, colour 31','bottoms','7b3af719'), P('06ac526e','Sessanta Nove Romper (Black Monogrammed Twill), style 8, colour 1','tops','7b3af719'),
+      P('2beab321','Twisted Strap Stilettos (Pale Gold), style 2, colour 1','shoes','85fc2386'), P('7c0f552b','Double Bridge Aviators (Gold & Black Lens), style 1, colour 1','glasses','671df70d'),
+      P('3afc6f73','Raffia Panama Hat (Light with Black Band), style 1, colour 1','hats','a037e99f'), P('11aa22bb','Crewneck T-shirt (White), style 35, colour 24','tops','1c2d3e4f'), P('22bb33cc','High-Top Sneakers (Red), style 3, colour 2','shoes','85fc2386')];
+    const J = [P('33cc44dd','Cargo Shorts (Khaki), style 5, colour 1','bottoms','7b3af719'), P('44dd55ee','Tank Top (Black), style 2, colour 1','tops','1c2d3e4f'), P('55ee66ff','Flip-Flops (Blue), style 1, colour 3','shoes','85fc2386')];
+    const slots = (kits, worn) => ['880274e1','563e915a','11111111','22222222','33333333','44444444','55555555','66666666','77777777','88888888','99999999'].map((slot, i)=>({slot, empty:!kits[i], leftover:false, label:kits[i] ? 'cbe62f7c' : '00000000', labelName:kits[i] ? 'Outfit' : null, flag:0, kits:kits[i] || [], listed:slot !== '66666666'}));
+    const ch = (key, list, kits, cur) => ({key, problem:null, problemDetail:null, current:{slot:'9d26590d', preferred:'9d26590d', kits:cur, wornElsewhere:[], takeOff:[]}, slots:slots(kits), labels:[{hash:'cbe62f7c', name:'Outfit'}, {hash:'5f04e6e1', name:'Bird in the Hand'}], states:[{hash:'44e21c90', name:'base'}], owned:list.map(p=>p.id), pieces:list});
+    return {feature:'outfit_editor', maxKits:60, generic:'cbe62f7c', risk:'experimental', characters:[ch('lucia', L, [[L[1], L[2], L[3]]], [L[0], L[2]]), ch('jason', J, [], [J[0], J[1]])]};
+  }
+  return Object.freeze({scenarios,stages,errors,create,history,health,swapSources,swapCars,catalog,wardrobe,lookup,testPolicy,phone,fsList,studio,doctor,community,lab,outfitEditor});
 })();
