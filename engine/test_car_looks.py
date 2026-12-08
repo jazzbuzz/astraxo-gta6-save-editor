@@ -111,6 +111,29 @@ try:
     check(app.car_look_delete('a1') == {'looks': []}, 'E. delete')
     app.CAR_LOOKS.write_text('not json', 'utf-8')
     check(app.car_looks() == {'looks': []}, 'E. a broken file: no looks, no crash')
+    # F. 2026-12-08: a XenoKing .xkcar car file (testdata\carfiles, the owner's download) becomes a saved look
+    xk = Path(__file__).resolve().parent.parent / 'testdata' / 'carfiles' / 'Pegassi_Tempesta.xkcar'
+    if xk.exists():
+        import json as _j
+        t = xk.read_text('utf-8')
+        f = nv.car_look_file(t)
+        check(f and f['id'] == 'tempesta' and f['n'] == 129 and nv.look_parts(f['parts']) is not None, 'F. the Tempesta car file reads: tempesta, 129 parts')
+        app.CAR_LOOKS.write_text('[]', 'utf-8')
+        r = app.car_look_import(t)
+        check(not r['had'] and r['look']['model'] == 'tempesta' and 'XenoKing' in r['look']['from'] and [x['id'] for x in app.car_looks()['looks']] == [r['look']['id']],
+              'F. import: one saved look, credited via XenoKing')
+        check(app.car_look_import(t)['had'] is True and len(app.car_looks()['looks']) == 1, 'F. the same file again: no duplicate')
+        d = _j.loads(t); d['format'] = 'other'
+        bad = [_j.dumps(d), '{}', 'x', '', 'a' * (70 * 1024)]
+        d2 = _j.loads(t); e = _j.loads(d2['car']['entry']); k = next(k for k, v in e.items() if isinstance(v, dict)); e[k]['$data'] = e[k]['$data'][:30]; d2['car']['entry'] = _j.dumps(e)
+        bad.append(_j.dumps(d2))
+        check(all(nv.car_look_file(x) is None for x in bad), 'F. not a car file, another format, cut bytes or too big: refused')
+        try:
+            app.car_look_import('{}'); check(False, 'F. import of a bad file raises')
+        except app.Fail:
+            check(True, 'F. import of a bad file raises')
+    else:
+        print('skip F: no testdata car file')
 finally:
     app.CAR_LOOKS = real
 print('%d passed, %d failed (%.0f s)' % (passed, failed, time.time() - t0))

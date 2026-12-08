@@ -59,7 +59,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.7.8'
+VERSION = '0.7.9'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -2239,6 +2239,24 @@ def car_look_save(source_id, key, name=None):
                 'plate': lk.get('plate') or '', 'added': int(time.time()), 'parts': lk['parts']}
         _looks_write(([look] + looks)[:CAR_LOOKS_MAX])
     log('car look saved (Trial): %s (%d parts) from %s' % (look['car'], look['n'], look['from']))
+    return {'look': look, 'had': False}
+
+
+def car_look_import(text):
+    """/api/car_look_import {text}: keep the look of the car in a XenoKing .xkcar file (Trial, 2026-12-08)."""
+    lk = neon_vehicles.car_look_file(text)
+    if not lk:
+        raise Fail('bad_request', 'This car file cannot be read, or its car is not in this editor.')
+    with LOCK:
+        looks = _looks_read()
+        same = next((x for x in looks if x['model'] == lk['id'] and x['parts'] == lk['parts']), None)
+        if same:
+            return {'look': same, 'had': True}
+        look = {'id': hashlib.sha1((lk['id'] + lk['parts']).encode()).hexdigest()[:12], 'model': lk['id'],
+                'name': lk['label'] or lk['name'], 'car': lk['name'], 'n': lk['n'], 'from': 'car file via XenoKing',
+                'plate': '', 'added': int(time.time()), 'parts': lk['parts']}
+        _looks_write(([look] + looks)[:CAR_LOOKS_MAX])
+    log('car look added from a car file (Trial): %s (%d parts)' % (look['car'], look['n']))
     return {'look': look, 'had': False}
 
 
@@ -4871,6 +4889,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, comm_action(path[10:], body))
             if path == '/api/car_looks':         # 2026-12-07 Trial: saved car looks
                 return self._send(200, car_looks())
+            if path == '/api/car_look_import':  # 2026-12-08 Trial: a XenoKing .xkcar car file
+                return self._send(200, car_look_import(body.get('text')))
             if path == '/api/car_look_save':
                 return self._send(200, car_look_save(body.get('source'), body.get('k'), body.get('name')))
             if path == '/api/car_look_delete':
@@ -4990,6 +5010,9 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.7.9': [   # 2026-12-08: Saved car looks can come from a XenoKing .xkcar car file (Trial)
+        ('Fixed', 'General bug fixes.'),
+    ],
     '0.7.8': [   # 2026-12-08: Pocket items (Trial), PS5 shows "AstraXO", Community cards keep their photo, Coil Shocker ammo, Send-only-changed removed
         ('Fixed', 'General bug fixes.'),
     ],

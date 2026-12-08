@@ -2688,10 +2688,19 @@
   function looksStrip() {
     if (!looks.list && !looks.loading) void looksLoad();
     const L = looks.list || [];
-    const head = `<div class="looks-head">${icon('sparkle')}<h3>Your saved looks</h3><em class="trial-chip">${esc(t('trialTag'))}</em><small class="muted">${L.length ? `${L.length} saved · the exact paint, colours, rims and parts` : ''}</small></div>`;
+    const head = `<div class="looks-head">${icon('sparkle')}<h3>Your saved looks</h3><em class="trial-chip">${esc(t('trialTag'))}</em><small class="muted">${L.length ? `${L.length} saved · the exact paint, colours, rims and parts` : ''}</small><label class="btn ghost small-btn look-file-btn${blocked() || looks.saving ? ' disabled' : ''}" for="look-file">${icon('plus')}<span>${looks.saving === 'file' ? 'Adding…' : 'Add a car file'}</span></label><input id="look-file" class="cm-file" type="file" accept=".xkcar,.json" aria-label="Add a car file (.xkcar)" ${blocked() || looks.saving ? 'disabled' : ''}></div>`;
     if (looks.loading && !L.length) return `<section class="looks" id="looks">${head}${skeleton(1)}</section>`;
     if (!L.length) return `<section class="looks empty" id="looks">${head}<p class="muted small">Save a car's exact look from any save: open Save Swap, pick a save, then press <b>Save look</b> on a car. It shows up here to add to this save.</p></section>`;
     return `<section class="looks" id="looks">${head}${looks.error ? `<p class="inline-error small">${esc(looks.error)}</p>` : ''}<div class="pic-grid looks-grid">${L.map(lookTile).join('')}</div></section>`;
+  }
+  // 2026-12-08 Trial (owner: a XenoKing .xkcar car file, "add it so i can swap it with any car"): the file's car becomes a saved look
+  async function lookFile(f) {
+    if (f.size > 64 * 1024) { toast('This is not a car file (.xkcar).'); return; }
+    looks.saving = 'file'; render();
+    try { const text = await f.text(), r = MOCK ? {look:{id:'demo-xk', model:'comet7', name:'Car file', car:'Car', n:120, from:'car file via XenoKing', parts:'0000000a'.repeat(3)}, had:false} : await request('car_look_import',{text});
+      if (r?.look) { looks.list = [r.look, ...(looks.list || []).filter(x=>x.id !== r.look.id)]; toast(r.had ? `${r.look.name} is already in your saved looks` : `${r.look.name} added to your saved looks`); } }
+    catch (e) { toast(String(e?.detail || e?.message || e)); }
+    looks.saving = ''; render();
   }
   function lookAction(action, el) {
     const l = (looks.list || []).find(x=>x.id === el.dataset.look);
@@ -4784,6 +4793,7 @@
     if (event.target.id === 'scenario') setScenario(event.target.value);
     if (event.target.id === 'cm-q') { cm.q = event.target.value.slice(0, 60); cm.open = ''; void loadComm(); return; }
     if (event.target.id === 'cm-fix') { cm.share.fix = event.target.checked; return; }
+    if (event.target.id === 'look-file') { const f = event.target.files?.[0]; event.target.value = ''; if (f) void lookFile(f); return; }
     if (event.target.id === 'cm-photo') { const files = event.target.files ? [...event.target.files] : []; event.target.value = ''; void cmAddPhotos(files); return; }
     if (event.target.id === 'ward-code-slot') { wardUi.code.slot = event.target.value; paintWardrobe(); return; }
     if (event.target.dataset?.ward && !blocked()) { const [n, i] = event.target.dataset.ward.split(':').map(Number), x = (wardUi.data[wardKey(n)] || []).find(y=>y.i === i); if (!event.target.checked) { wardUi.sel[n].delete(i); if (x && basket.pieces[n].get(x.slot) === i) basket.pieces[n].delete(x.slot); } else if (x && pieceOpen(n, x)) wardUi.sel[n].add(i); syncPicks(); render(); return; }

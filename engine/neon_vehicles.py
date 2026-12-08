@@ -2309,6 +2309,36 @@ def car_look_rec(rec):
     return {'id': mid, 'parts': parts}
 
 
+XK_MAX = 64 * 1024
+
+
+def car_look_file(text):
+    """2026-12-08 (owner: a XenoKing .xkcar car file, "add it so i can swap it with any car"): {id, name, parts (hex), n}
+    of the car in a .xkcar file (JSON, format xenoking-gta6-car: car.entry holds the car's record bytes), or None when the
+    file is not one or its car is not in our catalog. Only the parts list is used, as for a saved look."""
+    try:
+        if not isinstance(text, str) or len(text) > XK_MAX:
+            return None
+        d = json.loads(text)
+        if not isinstance(d, dict) or d.get('format') != 'xenoking-gta6-car' or not isinstance(d.get('car'), dict):
+            return None
+        e = d['car'].get('entry')
+        e = json.loads(e) if isinstance(e, str) else e
+        arr = next((v.get('$data') for v in e.values() if isinstance(v, dict) and v.get('$content') == 'char_array'), None)
+        if not isinstance(arr, list) or not 24 <= len(arr) <= 16384 or not all(isinstance(x, int) and 0 <= x < 256 for x in arr):
+            return None
+        blob = bytes(arr)
+        rec = {'blob': blob, 'spec': struct.unpack_from('<I', blob, 16)[0], 'model': struct.unpack_from('<I', blob, 20)[0]}
+    except (ValueError, TypeError, AttributeError, struct.error):
+        return None
+    lk = car_look_rec(rec)
+    if lk is None:
+        return None
+    m = catalog_data()['offer'][lk['id']]
+    return {'id': lk['id'], 'name': _name(m), 'parts': look_hex(lk['parts']), 'n': len(lk['parts']),
+            'label': str(d.get('name') or '').strip()[:40]}
+
+
 def car_look(b, key_hex):
     """{id, name, parts (hex), n} of the car with record key key_hex in save b (read only), or None."""
     k = _hex8(key_hex)
