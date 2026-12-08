@@ -59,7 +59,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.8.0'
+VERSION = '0.8.1'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -5010,6 +5010,11 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.8.1': [   # 2026-12-08 owner: "add it to logs update notes for users"
+        ('New', 'My Scooter Bros App Cars (Trial): every car in your Scooter Bros app, N/40. Edit save > Unlocks > Vehicles.'),
+        ('New', 'Add car: pick new cars from the full list, sorted by class, with search.'),
+        ('New', 'Swap: trade a car for another, with both pictures. On a full app (40/40), Swap brings new cars in.'),
+    ],
     '0.8.0': [   # 2026-12-08: My Scooter Bros App Cars (swap/add, Trial); full list keeps one street car
         ('Fixed', 'General bug fixes.'),
     ],
