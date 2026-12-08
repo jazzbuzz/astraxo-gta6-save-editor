@@ -2379,7 +2379,7 @@ async function catalogChecks() {
   check(q('[data-action="unlockTab"][data-tab="vehicles"]').attrs['aria-selected'] === 'true' && label(inside('tab-vehicles','span')) === 'Vehicles','Vehicles: the first tab, open');
   check(inside('tab-tattoos','span') && label(inside('tab-tattoos','span')) === 'Tattoos' && !qa('.unlock-tab span').some(s=>label(s) === 'Cars'),'Tabs: Cars became Vehicles and the 0.3.x Outfits tab is Tattoos');
   check(qa('.unlock-tab span').map(label).join('|') === 'Vehicles|Weapons|Clothing|Outfits|Tattoos|Trophies & challenges','Tabs in the plan order: Vehicles, Weapons, Clothing, Outfits, Tattoos, Trophies & challenges');
-  check(qa('[data-action="vehWay"]').map(b=>b.dataset?.way || b.attrs['data-way']).join('|') === 'phone|garage|mine' && q('[data-action="vehWay"][data-way="phone"]').attrs['aria-pressed'] === 'true','Vehicles: Phone list, Garage copies and Your cars, the phone list shown');
+  check(qa('[data-action="vehWay"]').map(b=>b.dataset?.way || b.attrs['data-way']).join('|') === 'scooter|phone|garage|mine' && q('[data-action="vehWay"][data-way="phone"]').attrs['aria-pressed'] === 'true','Vehicles: My Scooter Bros App Cars (2026-12-08), Phone list, Garage copies and Your cars, the phone list shown');
   { const see = q('[data-action="seeMine"]');   // 0.5.1 (owner: "how i know what my phone scooter app have cars?")
     check(see && see.closest('#veh-bar') && label(see) === 'See your cars','Phone list: See your cars in its bar');
     h.click('[data-action="seeMine"]');
@@ -2798,6 +2798,42 @@ async function catalogChecks() {
       check(pb && JSON.stringify(pb.body.pocket) === JSON.stringify({lucia:['10000000','10000001','10000003']}), 'Prepare changes sends them as pocket, in the same /api/patch'); sent.splice(sent.indexOf(pb), 1);
       r6.click('[data-action="pocketAll"]'); await flush();
       check(!QA('[data-pocket]').some(x=>x.checked), 'Untick all clears them');
+      r6.click('[data-action="unlockTab"][data-tab="presets"]'); await flush(); }
+    { // 2026-12-08 My Scooter App Cars: the app's list with N/40, Swap per car, + Add car (a picker by class, with search)
+      r6.click('[data-action="unlockTab"][data-tab="vehicles"]'); await flush(); await flush(); await flush();
+      const tab = Q('[data-action="vehWay"][data-way="scooter"]');
+      if (!tab) console.log('SKIP My Scooter App Cars: no Your cars in this scene');
+      else {
+        r6.click('[data-action="vehWay"][data-way="scooter"]'); await flush(); await flush();
+        check(Q('.sc-phone') && deep(Q('.sc-phone')).includes('My Scooter Bros App Cars') && /^\d+$/.test(deep(Q('.sc-count b')).trim()) && deep(Q('.sc-count')).includes('/40') && QA('.sc-car').length > 0,
+          'My Scooter Bros App Cars: the phone shows the cars and N/40');
+        const n0 = Number(deep(Q('.sc-count b')).trim());
+        const hasCls = (x,k)=>(x.attrs.class || '').split(/\s+/).includes(k), newCars = ()=>QA('.sc-car').filter(x=>hasCls(x,'new')), oldCars = ()=>QA('.sc-car').filter(x=>!hasCls(x,'new'));
+        r6.click('[data-action="scOpen"]'); await flush(); await flush();
+        const opts = QA('[data-action="scAdd"]');
+        check(Q('.sc-pick') && opts.length > 0 && QA('.sc-pick [data-action="scCls"]').length >= 2, 'Add car: a picker with class chips and cars');
+        r6.click('[data-action="scAdd"]'); await flush();
+        check(Number(deep(Q('.sc-count b')).trim()) === n0 + 1 && newCars().length >= 1, 'Add car: the count goes up by one and the car shows under Coming in');
+        r6.click('[data-action="scClose"]'); await flush();
+        r6.dispatch('click', newCars()[0]?.querySelector('[data-action="scRemove"]')); await flush();
+        check(Number(deep(Q('.sc-count b')).trim()) === n0, 'Remove: the count goes back');
+        const sw = oldCars().map(x=>x.querySelector('[data-action="rpOpen"]')).find(Boolean);
+        check(!!sw, 'Swap: every car in the app has a Swap button');
+        if (sw) { r6.dispatch('click', sw); await flush(); check(!!Q('.rp') && QA('.rp .rp-side').some(x=>hasCls(x,'set')), 'Swap: opens the Replace dialog with this car going out');
+          // 2026-12-08 owner: "when we swap ... see the car pictures": pick the car coming in, Done; the row shows both pictures
+          const n1 = Number(deep(Q('.sc-count b')).trim());
+          r6.dispatch('click', QA('.rp [data-action="rpIn"]')[0]); await flush();
+          r6.click('[data-action="rpDone"]'); await flush(); await flush();
+          const row = QA('.sc-car').find(x=>hasCls(x,'out'));
+          check(!!row && row.querySelectorAll('.sc-pair .sc-pic').length === 2 && !!row.querySelector('.sc-was') && !!row.querySelector('.sc-new')
+                && /Swaps to\s+\S/.test(deep(row)) && !!row.querySelector('[data-action="rpUndo"]'),
+                'Swap done: the row shows the car going out and the car coming in, both with a picture, and Undo');
+          check(Number(deep(Q('.sc-count b')).trim()) === n1, 'Swap done: the app count stays the same (one out, one in)');
+          r6.dispatch('click', row.querySelector('[data-action="rpUndo"]')); await flush();
+          check(!QA('.sc-car').some(x=>hasCls(x,'out')) && Number(deep(Q('.sc-count b')).trim()) === n1, 'Undo: the swap is gone');
+        }
+        r6.click('[data-action="vehWay"][data-way="phone"]'); await flush();
+      }
       r6.click('[data-action="unlockTab"][data-tab="presets"]'); await flush(); }
     r6.click('[data-action="presetTab"][data-tab="normal"]');
     check(deep(Q('#pane-presets')).includes('save slot the game’s wardrobe does not list'.replace('’', "'")) && deep(Q('#pane-presets')).includes('add it from the Game outfit list') && Q('#outfit-bar'),

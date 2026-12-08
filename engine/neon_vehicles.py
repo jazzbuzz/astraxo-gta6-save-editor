@@ -2419,6 +2419,8 @@ def my_cars(st):
                     'plate': (rec['plate'] or _raw_plate(rec['blob'])) if rec else None, 'pending': key == 0,
                     'k': '%08x' % key if rec is not None and _tunable(rec, rows) else None,
                     'swap': _swap_gather(st, r) is not None, 'last': street == [r],
+                    # 2026-12-08: out on the street (a new phone car is put beside one): on a full list the page keeps one
+                    'street': r in street,
                     # 0.6.5: None when its plate can be changed, else why not (plate_why)
                     'plateWhy': plate_why(st, r),
                     # spot: parked in a garage of one of the player's properties, so a Garage copy can take its spot

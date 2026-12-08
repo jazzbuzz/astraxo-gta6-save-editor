@@ -148,6 +148,7 @@
     star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
     ammo:'<path d="M8 21V9l2-5 2 5v12zM14 21V11l1.5-4 1.5 4v10z"/>',
     car:'<path d="M4 16h16l-1.6-6H5.6zM7 16v3M17 16v3M6 10l1.6-4h8.8L18 10"/>',
+    scooter:'<circle cx="6" cy="17" r="2.6"/><circle cx="18" cy="17" r="2.6"/><path d="M8.6 17h6.8M15 17l-2.6-9H9.6M12.4 8l1.2-3h2.6M15.4 17l1.2-4.6h-4"/>',
   shirt:'<path d="M9 3 4 6l2 4 2-1v11h8V9l2 1 2-4-5-3a3 3 0 0 1-6 0z"/>',
   map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>',
   search:'<path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.3 15.3 20 20"/>',
@@ -2485,6 +2486,8 @@
   const gmoves = new Map(), gpGone = new Set(), gpNew = new Map();   // moves; cars removed; Garage copies -> chosen spot
   let gpSel = '', gpDrag = '', gpAsk = '', gpLand = new Set();
   let rpUi = {open:false,way:'phone',out:'',inId:'',inKey:'',q:'',page:1,enter:0};
+  // 2026-12-08 My Scooter Bros App Cars (owner: "shows all our cars inside the scooter ... swap ... + ADD CAR ... search")
+  let scUi = {pick:false, cls:'all', q:'', lq:'', enter:0};
   // Car Studio for a car already owned (owner 2026-12-03): studioUi.own is its record key; its changes live in the same
   // map under 'own:<key>' and go to the engine as tunes ('<key>|r=..|l=..|m=..|p=..', neon_vehicles.tune_entry)
   const stId = () => studioUi.own ? 'own:' + studioUi.own : studioUi.id;
@@ -2784,10 +2787,67 @@
     const way = (id, ic, label, count) => `<button type="button" class="seg ${vehUi.way === id ? 'on' : ''}" data-action="vehWay" data-way="${id}" aria-pressed="${vehUi.way === id}">${icon(ic)}${esc(label)}${count ? ` <small>${count}</small>` : ''}</button>`;
     const mine = myCars().length;
     const plan = gpOn() ? gpBase().length : 0;
-    if ((vehUi.way === 'mine' || vehUi.way === 'plan') && !vehCat()) vehUi.way = 'phone';
+    if ((vehUi.way === 'mine' || vehUi.way === 'plan' || vehUi.way === 'scooter') && !vehCat()) vehUi.way = 'phone';
     if (vehUi.way === 'plan' && !plan) vehUi.way = 'phone';
-    const seg = garage || mine ? `<div class="unlock-row"><div class="segmented" role="group" aria-label="${esc(t('vehWayLabel'))}">${way('phone','car',t('vehPhone'),n ? money(n) : '')}${garage ? way('garage','folder',t('vehGarage'),cars) : ''}${mine ? way('mine','key','Your cars',money(mine)) : ''}${plan ? way('plan','grid','Garage planner',money(plan)) : ''}</div></div>` : '';
-    return `${seg}<div class="veh-way" id="veh-phone" ${vehUi.way === 'phone' ? '' : 'hidden'}>${phonePane()}</div>${garage ? `<div class="veh-way" id="veh-garage" ${vehUi.way === 'garage' ? '' : 'hidden'}>${garage}</div>` : ''}${mine ? `<div class="veh-way" id="veh-mine" ${vehUi.way === 'mine' ? '' : 'hidden'}>${minePane()}</div>` : ''}${plan ? `<div class="veh-way" id="veh-plan" ${vehUi.way === 'plan' ? '' : 'hidden'}>${gpPane()}</div>` : ''}`;
+    const seg = garage || mine ? `<div class="unlock-row"><div class="segmented" role="group" aria-label="${esc(t('vehWayLabel'))}">${mine ? way('scooter','car','My Scooter Bros App Cars',`${phoneNow().after}/${phoneNow().limit}`) : ''}${way('phone','car',t('vehPhone'),n ? money(n) : '')}${garage ? way('garage','folder',t('vehGarage'),cars) : ''}${mine ? way('mine','key','Your cars',money(mine)) : ''}${plan ? way('plan','grid','Garage planner',money(plan)) : ''}</div></div>` : '';
+    return `${seg}<div class="veh-way" id="veh-phone" ${vehUi.way === 'phone' ? '' : 'hidden'}>${phonePane()}</div>${garage ? `<div class="veh-way" id="veh-garage" ${vehUi.way === 'garage' ? '' : 'hidden'}>${garage}</div>` : ''}${mine ? `<div class="veh-way" id="veh-scooter" ${vehUi.way === 'scooter' ? '' : 'hidden'}>${scooterPane()}</div>` : ''}${mine ? `<div class="veh-way" id="veh-mine" ${vehUi.way === 'mine' ? '' : 'hidden'}>${minePane()}</div>` : ''}${plan ? `<div class="veh-way" id="veh-plan" ${vehUi.way === 'plan' ? '' : 'hidden'}>${gpPane()}</div>` : ''}`;
+  }
+
+
+  // ---- My Scooter Bros App Cars (2026-12-08, owner): every car on the Scooter Bros app list (the game's 40-car list), each with
+  // Swap (the Replace above, the car going out preset), new picks with Remove, + Add car (a picker by class, with search).
+  // 2026-12-08 (engine test_scooter.py): a new phone car is put beside a car out on the street. With room the new cars go in
+  // first; on a list with no room the old ones go out first, so one street car must stay. A list over the limit: no swap.
+  const scOver = () => (Number(vehCat()?.phone?.rows) || 0) > phoneNow().limit && (vehCat()?.phone?.rule || 'rows') === 'rows';
+  const scIsStreet = c => c.street ?? (c.where === 'personal' || c.where === 'pool');
+  const scOutFirst = extra => { const P = vehCat()?.phone || {}; return !(Number.isFinite(P.room) && P.room >= basket.veh.size + garageUse().rows + extra); };
+  const scStreetLeft = () => myCars().filter(c=>scIsStreet(c) && !repl.has(c.g) && !gpGone.has(c.g)).length;
+  const scStreetOk = c => !scIsStreet(c) || !scOutFirst(1) || scStreetLeft() > 1;
+  function scooterPane() {
+    const P = phoneNow(), all = myCars(), lq = normText(scUi.lq);
+    const ins = new Set([...repl.values()].filter(x=>x.way === 'phone').map(x=>x.id));
+    const adds = [...basket.veh].filter(id=>!ins.has(id)).map(id=>(vehCat()?.items || []).find(x=>x.id === id)).filter(Boolean);
+    const count = P.after, full = P.left <= 0, over = scOver();
+    const car = (c, i) => { const rp = repl.get(c.g), inCar = rp ? (vehCat()?.items || []).find(x=>x.id === rp.id) : null, it = minePic(c);
+      const acts = rp ? `<button type="button" class="sc-btn on" data-action="rpUndo" data-g="${esc(c.g)}" title="Undo the swap">${icon('undo')}<span>Undo</span></button>`
+        : replOn() && c.swap && !over ? (scStreetOk(c) ? `<button type="button" class="sc-btn" data-action="rpOpen" data-way="phone" data-g="${esc(c.g)}" title="Swap ${esc(c.name)} for another car">${icon('swap')}<span>Swap</span></button>`
+          : `<span class="sc-keep" title="Your app is full, so the old cars go out first. A new car is parked next to a car that is out on the street, so one street car stays.">${icon('lock')}<span>Keeps a place</span></span>`) : '';
+      const pic = rp ? `<span class="sc-pair"><span class="sc-pic sc-was" title="Goes out: ${esc(c.name)}">${picBox('v', it, '', '')}<em>Out</em></span><span class="sc-arrow" aria-hidden="true">${icon('swap')}</span><span class="sc-pic sc-new" title="Comes in: ${esc(inCar?.name || 'new car')}">${picBox('v', inCar || {cls:'car'}, '', '')}<em>In</em></span></span>`
+        : `<span class="sc-pic">${picBox('v', it, '', '')}</span>`;
+      return `<li class="sc-car${rp ? ' out' : ''}" style="--i:${i % 20}">${pic}<span class="sc-text"><b>${esc(c.name)}</b><small>${esc([clsWord(it.cls || 'other'), placeWord(c)].filter(Boolean).join(' · '))}${c.plate ? ` · <span class="rp-plate">${esc(String(c.plate).trim())}</span>` : ''}</small>${rp ? `<small class="sc-to">${icon('swap')} <span>Swaps to <b>${esc(inCar?.name || 'new car')}</b></span> <em class="trial-chip">${esc(t('trialTag'))}</em></small>` : ''}</span><span class="sc-acts">${acts}</span></li>`; };
+    const add = (c, i) => `<li class="sc-car new" style="--i:${i % 20}"><span class="sc-pic">${picBox('v', c, '', '')}</span><span class="sc-text"><b>${esc(c.name)}</b><small>${esc([clsWord(c.cls), c.maker].filter(Boolean).join(' · '))}</small><small class="sc-to">${icon('plus')} New in your app</small></span><span class="sc-acts"><button type="button" class="sc-btn" data-action="scRemove" data-id="${esc(c.id)}" title="Take ${esc(c.name)} out of this change">${icon('x')}<span>Remove</span></button></span></li>`;
+    const shown = all.filter(c=>!lq || normText(`${c.name} ${c.plate || ''} ${placeWord(c)}`).includes(lq));
+    const pct = Math.min(100, Math.round(100 * count / Math.max(1, P.limit)));
+    const head = `<header class="sc-head"><span class="sc-logo" aria-hidden="true">${icon('car')}</span><div class="sc-title"><small>Scooter Bros app</small><h3>My Scooter Bros App Cars</h3></div><span class="sc-count${full ? ' full' : ''}" title="Cars in the app / the most it holds"><b>${count}</b>/${P.limit}</span></header><div class="sc-meter" aria-hidden="true"><i style="width:${pct}%"></i></div>`;
+    const addBtn = over ? `<div class="sc-full">${icon('alert')}<span><b>Your app has ${Number(vehCat()?.phone?.rows) || 0} cars, more than ${P.limit}.</b> The game holds ${P.limit}. Swap and Add work again when it has ${P.limit} or fewer.</span></div>`
+      : full ? `<div class="sc-full">${icon('lock')}<span><b>Your app is full (${count}/${P.limit}).</b> Press <b>Swap</b> on a car to bring another one in.</span></div>`
+      : `<button type="button" class="sc-add" data-action="scOpen" ${blocked() ? 'disabled' : ''}>${icon('plus')}<span>Add car</span><small>${P.left} free</small></button>`;
+    return `<section class="sc-phone"><div class="sc-notch" aria-hidden="true"></div>${head}${addBtn}<div class="sc-search">${icon('search')}<input class="text-input" id="sc-lq" type="search" placeholder="Search your cars" value="${esc(scUi.lq)}" autocomplete="off" spellcheck="false" aria-label="Search your cars"></div>${adds.length ? `<h4 class="sc-h">Coming in <small>${adds.length}</small></h4><ul class="sc-list">${adds.map(add).join('')}</ul>` : ''}<h4 class="sc-h">In your app <small>${all.length}</small></h4><ul class="sc-list">${shown.map(car).join('') || `<li class="muted small sc-none">No car matches.</li>`}</ul><p class="muted small sc-foot">Swap and Add go in with your other changes when you press Prepare changes.</p></section>`;
+  }
+  function scPickView() {
+    if (!scUi.pick) return '';
+    const P = phoneNow(), fresh = Date.now() - scUi.enter < 400 ? ' enter' : '', q = normText(scUi.q);
+    if (!vehCat()) return `<div class="st-scrim${fresh}" data-action="scClose"></div><section class="studio rp sc-pick${fresh}" role="dialog" aria-modal="true" aria-label="Add a car">${skeleton(3)}</section>`;
+    const can = (vehCat().items || []).filter(c=>rpCanIn(c));
+    const hit = can.filter(c=>!q || matches(searchKey(c,()=>[c.name,c.maker,c.id,clsWord(c.cls)]), q));
+    const counts = hit.reduce((m,c)=>(m[c.cls] = (m[c.cls] || 0) + 1, m), {});
+    const order = Object.keys(counts).sort((a,b)=>clsWord(a).localeCompare(clsWord(b)));
+    const cls = scUi.cls !== 'all' && counts[scUi.cls] ? scUi.cls : 'all';
+    const chip = (k, label, n) => `<button type="button" class="car-chip${cls === k ? ' on' : ''}" data-action="scCls" data-k="${esc(k)}" aria-pressed="${cls === k}">${esc(label)} <small>${n}</small></button>`;
+    const groups = (cls === 'all' ? order : [cls]).map(k=>{ const g = hit.filter(c=>c.cls === k).sort((a,b)=>a.name.localeCompare(b.name));
+      return `<h3 class="unlock-sub sc-gh">${icon(CLASS_ICON[k] || 'car')}${esc(clsWord(k))} <small>${g.length}</small></h3><div class="sc-grid">${g.map(c=>`<button type="button" class="sc-opt" data-action="scAdd" data-id="${esc(c.id)}" ${P.left <= 0 || blocked() ? 'disabled' : ''}>${picBox('v', c, '', isTrial(c) ? trialTag(c.trial) : '')}<span class="sc-opt-t"><b>${esc(c.name)}</b><small>${esc(c.maker || clsWord(c.cls))}</small></span><span class="sc-plus">${icon('plus')}</span></button>`).join('')}</div>`; }).join('');
+    return `<div class="st-scrim${fresh}" data-action="scClose"></div><section class="studio rp sc-pick${fresh}" role="dialog" aria-modal="true" aria-label="Add a car to your Scooter app"><div class="rp-main"><header class="st-head rp-head"><div><div class="st-eyebrow">${icon('car')} My Scooter Bros App Cars</div><h2>Add a car <small class="muted">${P.left} free of ${P.limit}</small></h2></div>${button('','scClose','st-x ghost',false,'aria-label="Close"').replace('</button>',`${icon('x')}</button>`)}</header><div class="st-tools rp-tools"><input class="text-input" id="sc-q" type="search" autofocus placeholder="Search by name, maker or class" value="${esc(scUi.q)}" autocomplete="off" spellcheck="false" aria-label="Search cars"></div><div class="cat-chips sc-chips">${chip('all','All',hit.length)}${order.map(k=>chip(k, clsWord(k), counts[k])).join('')}</div><div class="sc-pick-list">${groups || `<p class="muted small">${esc(t('catNone'))}</p>`}</div><div class="sc-pick-foot">${P.left <= 0 ? `<span class="muted small">Your app is full. Close this and press Swap on a car.</span>` : `<span class="muted small">Tap a car to add it. ${P.left} free.</span>`}${button('Done','scClose','primary small-btn')}</div></div></section>`;
+  }
+  function scAction(action, el) {
+    if (action === 'scOpen') { scUi = {...scUi, pick:true, q:'', cls:'all', enter:Date.now()}; render(); void loadCatalog('vehicles'); return true; }
+    if (action === 'scClose') { scUi.pick = false; render(); return true; }
+    if (action === 'scCls') { scUi.cls = el.dataset.k || 'all'; render(); return true; }
+    if (action === 'scRemove') { basket.veh.delete(el.dataset.id || ''); studio.delete(el.dataset.id || ''); syncPicks(); render(); return true; }
+    if (action === 'scAdd') { const c = (vehCat()?.items || []).find(x=>x.id === el.dataset.id);
+      if (c && repl.size && scOutFirst(1) && scStreetLeft() < 1) toast('Undo a swap first: one car out on the street has to stay');
+      else if (c && rpCanIn(c) && phoneOpen() && phoneNow().left > 0 && !blocked() && !scOver()) { basket.veh.add(c.id); syncPicks(); toast(`${c.name} added to your Scooter app`); }
+      render(); return true; }
+    return false;
   }
 
   // ---- Your cars and Replace (2026-12-03) ----------------------------------------------------------------------------------
@@ -2974,7 +3034,7 @@
   function rpCanOut(c) {
     if (!c.swap || repl.has(c.g) || gmoves.has(c.g) || gpGone.has(c.g)) return false;
     if (rpUi.way === 'garage') return !!c.spot;
-    return !(c.last && phoneNow().left <= 0);
+    return !(c.last && phoneNow().left <= 0) && scStreetOk(c) && !scOver();
   }
   function rpView() {
     if (!rpUi.open) return '';
@@ -2989,7 +3049,7 @@
     let list = '';
     if (step === 'out') {
       const cars = myCars().filter(c=>!q || normText(`${c.name} ${c.plate || ''} ${placeWord(c)}`).includes(q));
-      list = PLACES.map(([k, label])=>{ const g = cars.filter(c=>placeOf(c) === k); return g.length ? `<h3 class="unlock-sub mine-h">${esc(label)} <small>${g.length}</small></h3><div class="pic-grid rp-grid">${g.map(c=>{ const ok = rpCanOut(c), why = !c.swap ? 'This car can\'t be taken out safely' : repl.has(c.g) ? 'Already being replaced' : garage && !c.spot ? 'Its spot is not one a new garage car can use' : c.last ? 'The only car out on the street: the new one goes beside it' : '';
+      list = PLACES.map(([k, label])=>{ const g = cars.filter(c=>placeOf(c) === k); return g.length ? `<h3 class="unlock-sub mine-h">${esc(label)} <small>${g.length}</small></h3><div class="pic-grid rp-grid">${g.map(c=>{ const ok = rpCanOut(c), why = !c.swap ? 'This car can\'t be taken out safely' : repl.has(c.g) ? 'Already being replaced' : garage && !c.spot ? 'Its spot is not one a new garage car can use' : c.last ? 'The only car out on the street: the new one goes beside it' : !scStreetOk(c) ? 'The last car out on the street that is not going: a new car is parked beside it' : '';
         return `<button type="button" class="pic-tile rp-pick${c.g === rpUi.out ? ' on' : ''}${ok ? '' : ' off'}" data-action="rpOut" data-g="${esc(c.g)}" ${ok ? '' : `disabled title="${esc(why)}"`}>${picBox('v', minePic(c), '', '')}<span class="pic-main"><span class="pic-text"><span class="pic-name">${esc(c.name)}</span><small>${c.plate ? `<span class="rp-plate">${esc(c.plate)}</span>` : ''}${esc(ok ? placeWord(c) : why)}</small></span></span></button>`; }).join('')}</div>` : ''; }).join('') || `<p class="muted small">${esc(t('catNone'))}</p>`;
     } else if (step === 'in') {
       if (garage) {
@@ -4132,7 +4192,7 @@
       return;
     }
     if (PARTS && PART === 'main') PARTS.postMessage({draw: 1});
-    paint(`<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout${PART === 'main' ? ' no-rail' : ''}" ${power ? 'inert' : ''}>${PART === 'main' ? '' : `<aside class="sidebar">${PART === 'side' ? '' : `<div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div></div>${discordCard()}`}${membersCard()}${doctorCard()}${commCard()}${frCard()}${stepsNav(step)}${accountCard()}${toolsNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}${studioView()}${rpView()}${gpAddView()}<div class="content">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${power ? '' : acctBar()}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyShown ? '' : keyCard()}${view && view !== 'accounts' && running() && !(view === 'friends' && frLive()) ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p class="foot-main">${esc(t('footer'))}</p><p class="foot-sg">${esc(SG_LINE)}. ${esc(SG_MODIFIED)}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView() + discordWelcome() + membersView() + swapInfoView()}${power ? '' : membersPop()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : 'offline') : state ? copy().stages[state.job?.stage] || t('steps')[step] : t('loading'))}</div></div>`);
+    paint(`<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout${PART === 'main' ? ' no-rail' : ''}" ${power ? 'inert' : ''}>${PART === 'main' ? '' : `<aside class="sidebar">${PART === 'side' ? '' : `<div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div></div>${discordCard()}`}${membersCard()}${doctorCard()}${commCard()}${frCard()}${stepsNav(step)}${accountCard()}${toolsNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}${studioView()}${rpView()}${scPickView()}${gpAddView()}<div class="content">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${power ? '' : acctBar()}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyShown ? '' : keyCard()}${view && view !== 'accounts' && running() && !(view === 'friends' && frLive()) ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p class="foot-main">${esc(t('footer'))}</p><p class="foot-sg">${esc(SG_LINE)}. ${esc(SG_MODIFIED)}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView() + discordWelcome() + membersView() + swapInfoView()}${power ? '' : membersPop()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : 'offline') : state ? copy().stages[state.job?.stage] || t('steps')[step] : t('loading'))}</div></div>`);
     document.documentElement.lang = window.UI_LANGUAGES[lang].locale;
     document.documentElement.classList?.toggle('menu-open', PHONE && menuOpen && !power);
     const live = running() && pctTarget !== null ? `${Math.round(pctTarget)}% · ` : running() ? '… ' : state?.job?.stage === 'uploaded' && state.job.status === 'done' ? '✓ ' : '';
@@ -4386,7 +4446,8 @@
     if (action === 'openCredit') { void openCredit(el.dataset.kind || '', el.dataset.id || '', el.textContent); return; }
     if (action === 'catShow' || action === 'catRetry') { void loadCatalog(el.dataset.kind, Number(el.dataset.inv) || 0, action === 'catRetry'); return; }
     if (action === 'seeMine') { vehUi.way = 'mine'; render(); void loadCatalog('vehicles'); return; }   // 0.5.1: Phone list bar → Your cars
-    if (action === 'vehWay') { vehUi.way =['garage','mine','plan'].includes(el.dataset.way) ? el.dataset.way : 'phone'; render(); void loadCatalog('vehicles'); return; }
+    if (scAction(action, el)) return;
+    if (action === 'vehWay') { vehUi.way =['garage','mine','plan','scooter'].includes(el.dataset.way) ? el.dataset.way : 'phone'; render(); void loadCatalog('vehicles'); return; }
     if (action === 'vehClass') { vehUi.cls = el.dataset.cls || 'all'; vehUi.sub = ''; vehUi.page = 1; render(); return; }
     if (action === 'vehSub') { vehUi.sub = vehUi.sub === el.dataset.sub ? '' : (el.dataset.sub || ''); vehUi.page = 1; render(); return; }
     if (action === 'hideTrials') { vehUi.hideTrials = !vehUi.hideTrials; vehUi.page = 1; render(); return; }
@@ -4840,6 +4901,7 @@
     if (el.id === 'veh-search') { vehUi.q = el.value; vehUi.cls = 'all'; vehUi.page = 1; paintVehicles(); return; }
     if (el.id === 'mine-search') { vehUi.mq = el.value; const box = document.getElementById('mine-box'); if (!box) return render(); box.innerHTML = mineList(); return; }
     if (el.id === 'gp-q') { gpAdd.q = el.value; const pos = el.selectionStart; render(); const n = document.getElementById('gp-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
+    if (el.id === 'sc-q' || el.id === 'sc-lq') { scUi[el.id === 'sc-q' ? 'q' : 'lq'] = el.value; const id = el.id, pos = el.selectionStart; render(); const n = document.getElementById(id); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
     if (el.id === 'rp-q') { rpUi.q = el.value; rpUi.page = 1; const pos = el.selectionStart; render(); const n = document.getElementById('rp-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
     if (el.id === 'gun-search') { armory.q = el.value; if (catOk() && weaponsCat(armory.who)) { gunUi.kind = 'all'; paintGuns(); } else render(); return; }
     if (el.id === 'ward-search') { wardUi.q = el.value; wardUi.page = 1; const list = wardUi.data[wardKey(wardUi.who)]; if (list && list.some(x=>x.group || x.name)) { wardUi.group = 'all'; paintWardrobe(); } else render(); return; }

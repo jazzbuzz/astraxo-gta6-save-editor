@@ -752,3 +752,98 @@ div.preset-main{cursor:default}
 .pk-num{font-variant-numeric:tabular-nums;color:var(--muted)}
 .pk-num b{color:var(--ink)}
 .pk-foot{display:flex;align-items:center;gap:12px;margin-top:10px}
+
+/* ---- My Scooter App Cars (2026-12-08): our own phone, neon sunset edge, the app's cars with Swap, + Add car, picker ---- */
+.sc-phone{position:relative;max-width:560px;margin:8px auto 4px;padding:22px 18px 18px;border-radius:44px;isolation:isolate;
+  background:radial-gradient(120% 60% at 50% -10%,rgba(255,46,136,.16),transparent 60%),radial-gradient(90% 50% at 100% 110%,rgba(0,229,255,.12),transparent 60%),linear-gradient(180deg,#140b2c,#0a0618);
+  box-shadow:0 0 0 1px rgba(255,255,255,.06),0 30px 70px -30px rgba(255,46,136,.55),0 20px 60px -40px rgba(0,229,255,.6);animation:scRise .5s var(--ease-out) both}
+.sc-phone::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;z-index:-1;pointer-events:none;
+  background:conic-gradient(from var(--sc-a,0deg),#ff2e88,#ffb547,#00e5ff,#a35bff,#ff2e88);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:scEdge 9s linear infinite}
+@property --sc-a{syntax:"<angle>";inherits:false;initial-value:0deg}
+@keyframes scEdge{to{--sc-a:360deg}}
+@keyframes scRise{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+.sc-notch{width:120px;height:26px;margin:-8px auto 14px;border-radius:0 0 16px 16px;background:#05030d;box-shadow:inset 0 -1px 0 rgba(255,255,255,.05)}
+.sc-head{display:flex;align-items:center;gap:14px;padding:0 6px}
+.sc-logo{flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:16px;color:#fff;
+  background:linear-gradient(145deg,#ff2e88 0%,#ff7a3d 55%,#ffb547 100%);box-shadow:0 10px 24px -8px rgba(255,46,136,.8),inset 0 1px 0 rgba(255,255,255,.35)}
+.sc-logo svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+.sc-title{flex:1;min-width:0}
+.sc-title small{display:block;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--cyan);font-weight:700}
+.sc-title h3{margin:2px 0 0;font-family:var(--font-display);font-size:24px;line-height:1.1;background:var(--g-title,linear-gradient(90deg,#fff,#ffd1e6));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sc-count{flex:none;padding:8px 14px;border-radius:999px;font-family:var(--font-num);font-size:15px;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.sc-count b{font-size:20px;color:#fff}
+.sc-count.full{border-color:rgba(255,181,71,.7);color:#ffd9a0;box-shadow:0 0 18px -4px rgba(255,181,71,.7)}
+.sc-meter{height:6px;margin:14px 6px 16px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+.sc-meter i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#00e5ff,#a35bff,#ff2e88,#ffb547);box-shadow:0 0 12px rgba(255,46,136,.7);transition:width .6s var(--ease-out)}
+.sc-add{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:14px 16px;border:0;border-radius:18px;cursor:pointer;font:700 16px var(--font-ui);letter-spacing:.06em;text-transform:uppercase;color:#1a0b1f;
+  background:linear-gradient(100deg,#ff2e88,#ff8a3d 55%,#ffd36b);box-shadow:0 14px 30px -12px rgba(255,46,136,.9);transition:transform .2s var(--ease-out),box-shadow .2s}
+.sc-add svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+.sc-add small{font-weight:600;letter-spacing:0;text-transform:none;opacity:.75;font-size:13px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.35)}
+.sc-add:hover{transform:translateY(-2px);box-shadow:0 18px 36px -12px rgba(255,46,136,1)}
+.sc-add:disabled{opacity:.5;cursor:default;transform:none}
+.sc-full{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:16px;color:#ffe2b8;background:rgba(255,181,71,.1);border:1px solid rgba(255,181,71,.45);font-size:14px}
+.sc-full svg{flex:none;width:18px;height:18px;margin-top:1px;fill:none;stroke:currentColor;stroke-width:2}
+.sc-search{position:relative;margin:14px 0 4px}
+.sc-search>svg{position:absolute;left:14px;top:50%;width:16px;height:16px;transform:translateY(-50%);fill:none;stroke:var(--faint,#9a8fb8);stroke-width:2;pointer-events:none}
+.sc-search .text-input{width:100%;padding-left:40px;border-radius:14px;background:rgba(255,255,255,.04)}
+.sc-h{display:flex;align-items:center;gap:8px;margin:16px 6px 8px;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint,#9a8fb8)}
+.sc-h small{padding:1px 8px;border-radius:99px;background:rgba(255,255,255,.07);color:var(--ink);letter-spacing:0}
+.sc-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.sc-car{display:flex;align-items:center;gap:12px;padding:8px 10px 8px 8px;border-radius:18px;background:linear-gradient(90deg,rgba(255,255,255,.055),rgba(255,255,255,.025));
+  border:1px solid rgba(255,255,255,.06);animation:scRow .4s var(--ease-out) calc(var(--i,0) * 25ms) both;transition:border-color .2s,background .2s,transform .2s}
+.sc-car:hover{border-color:rgba(255,120,181,.45);background:linear-gradient(90deg,rgba(255,46,136,.1),rgba(0,229,255,.05));transform:translateX(2px)}
+@keyframes scRow{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.sc-car.new{border-color:rgba(46,229,157,.45);background:linear-gradient(90deg,rgba(46,229,157,.12),rgba(255,255,255,.02))}
+.sc-car.out{border-color:rgba(255,181,71,.5)}
+.sc-car.out .sc-text>b{text-decoration:line-through;text-decoration-color:rgba(255,181,71,.8)}
+.sc-pic{flex:none;width:96px;border-radius:12px;overflow:hidden;box-shadow:0 6px 14px -8px rgba(0,0,0,.9)}
+.sc-pic .pic-box{border-radius:12px}
+.sc-pair{flex:none;display:flex;align-items:center;gap:6px}
+.sc-pair .sc-pic{position:relative;width:84px}
+.sc-pair .sc-was{filter:grayscale(.85) brightness(.7);opacity:.85}
+.sc-pair .sc-new{box-shadow:0 0 0 2px rgba(46,229,157,.8),0 8px 18px -8px rgba(46,229,157,.9)}
+.sc-pair em{position:absolute;left:5px;top:5px;padding:1px 7px;border-radius:99px;font:700 10px var(--font-ui);letter-spacing:.06em;text-transform:uppercase;font-style:normal;color:#14101c;background:#ffb547}
+.sc-pair .sc-new em{background:#2ee59d}
+.sc-arrow{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.08);color:#ffd9a0}
+.sc-arrow svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.sc-to b{color:#7ff0c0}
+.sc-keep{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:99px;border:1px dashed rgba(255,255,255,.22);color:var(--faint,#9a8fb8);font:600 12px var(--font-ui);cursor:help}
+.sc-keep svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2}
+.sc-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sc-text b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-text small{color:var(--faint,#9a8fb8);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-to{display:flex;align-items:center;gap:5px;color:#ffd9a0 !important}
+.sc-car.new .sc-to{color:#7ff0c0 !important}
+.sc-to svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2}
+.sc-acts{flex:none;display:flex;gap:6px}
+.sc-btn{display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:99px;border:1px solid rgba(163,91,255,.55);cursor:pointer;color:#f2e9ff;font:600 13px var(--font-ui);
+  background:linear-gradient(135deg,rgba(163,91,255,.35),rgba(255,46,136,.25));transition:transform .15s,box-shadow .2s}
+.sc-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.sc-btn:hover{transform:translateY(-1px);box-shadow:0 8px 18px -8px rgba(255,46,136,.9)}
+.sc-btn.on{border-color:rgba(255,181,71,.7);background:rgba(255,181,71,.15);color:#ffe2b8}
+.sc-btn:disabled{opacity:.45;cursor:default;transform:none;box-shadow:none}
+.sc-none{padding:12px}
+.sc-foot{text-align:center;margin:14px 0 0}
+/* the picker */
+.sc-pick .rp-main{display:flex;flex-direction:column;min-height:0}
+.sc-pick h2 small{font-size:14px;font-weight:500;margin-left:6px}
+.sc-chips{display:flex;flex-wrap:wrap;gap:6px;padding:12px 18px 4px}
+.sc-pick-list{flex:1;min-height:0;overflow:auto;padding:0 18px 12px}
+.sc-gh{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:1;margin:14px 0 8px;padding:6px 0;background:linear-gradient(180deg,var(--surface,#120a26) 70%,transparent)}
+.sc-gh svg{width:18px;height:18px;fill:none;stroke:var(--pink,#ff2e88);stroke-width:2}
+.sc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.sc-opt{position:relative;display:flex;flex-direction:column;padding:0;border-radius:16px;overflow:hidden;cursor:pointer;text-align:left;color:var(--ink);font-family:inherit;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);transition:transform .2s var(--ease-out),border-color .2s,box-shadow .2s}
+.sc-opt>.pic-box{flex:none;width:100%}
+.sc-opt:hover{transform:translateY(-3px);border-color:rgba(255,120,181,.6);box-shadow:0 16px 30px -16px rgba(255,46,136,.9)}
+.sc-opt:disabled{opacity:.45;cursor:default;transform:none;box-shadow:none}
+.sc-opt-t{display:flex;flex-direction:column;gap:1px;padding:8px 40px 10px 10px}
+.sc-opt-t b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-opt-t small{color:var(--faint,#9a8fb8);font-size:12px}
+.sc-plus{position:absolute;right:8px;bottom:8px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;color:#1a0b1f;background:linear-gradient(135deg,#ff2e88,#ffb547);box-shadow:0 6px 14px -6px rgba(255,46,136,.9)}
+.sc-plus svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round}
+.sc-pick-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;border-top:1px solid rgba(255,255,255,.08)}
+@media (max-width:560px){.sc-phone{border-radius:28px;padding:16px 12px}.sc-pic{width:72px}.sc-pair .sc-pic{width:58px}.sc-keep span{display:none}.sc-btn span{display:none}.sc-title h3{font-size:20px}}
+@media (prefers-reduced-motion:reduce){.sc-phone,.sc-phone::before,.sc-car{animation:none}.sc-car:hover,.sc-opt:hover,.sc-add:hover{transform:none}}
+.sc-pick .rp-tools{padding:12px 18px 0}
