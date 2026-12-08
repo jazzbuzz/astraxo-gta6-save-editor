@@ -1366,6 +1366,12 @@ def edit_section(txt, nth, picks=(), ammo=None, kits=None, items_max=ITEMS_MAX, 
                        'finishes': [_hex(f) for f in added_f], 'parts': [[_hex(s), None, _hex(p)] for s, p in added_p],
                        'wear': (_hex(wear) if isinstance(wear, int) else wear), 'flips': flips,
                        'trial': bool(trials), 'trials': trials})
+    # 2026-12-08 (a user: "no ammo for coil shocker when I added it"): a picked gun that comes with its ammo (money.THROWN_AMMO)
+    # gets it full also when the character already had a row of the gun (the Coil Shocker often has one, without ammo)
+    for h in sorted(seen_w):
+        if h in money.THROWN_AMMO and not any((ammo_type(k) or {}).get('hash') == money.THROWN_AMMO[h] for k in (ammo or {})):
+            ammo = dict(ammo or {})
+            ammo[_hex(money.THROWN_AMMO[h])] = 'full'
     # ---- ammo: raise only, at least 1, at most the type's full load; a type the character has no row of gets one ----
     ammo_log, seen_a = [], set()
     for key, want in (ammo or {}).items():

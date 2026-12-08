@@ -1505,9 +1505,14 @@ def pick_entry(i):
     o = {}
     for x in opts:
         k, eq, v = x.partition('=')
-        if not eq or k in o or k not in ('r', 'l', 'p', 'm'):
+        if not eq or k in o or k not in ('r', 'l', 'p', 'm', 'x'):
             return None
         o[k] = v
+    if 'x' in o:                                  # 2026-12-07: a saved look, the whole parts list of a car from a save
+        look = look_parts(o['x'])
+        if look is None or len(o) != 1:
+            return None
+        return dict(m, build=dict(m['build'], parts=look, sure=False), custom={'look': True}, pick=i)
     rd = rims_data()
     b = m['build']
     parts = list(b['parts'])
@@ -2253,8 +2258,73 @@ def save_cars(b):
         pic = m.get('picture') if m.get('picture_credit') else None
         out.append({'name': c['name'], 'where': c['where'], 'garage': c['garage'], 'plate': c['plate'], 'pending': c['pending'],
                     'id': c['id'], 'pic': os.path.splitext(os.path.basename(pic))[0] if pic else None,
-                    'cls': _cls(m) if m else 'other'})
+                    'cls': _cls(m) if m else 'other', 'look': _look_key(st, c)})
     return out
+
+
+# ---------------- Saved car looks (2026-12-07, Trial; the owner: "can we take its colour, its skin, exactly the same, and
+# spawn it on any other save? add it to our list, with the same photo; a duplicate: replace it with the other") ----------
+# A car's whole look is section 1 of its record: about 170 parts (paint, colours, paint job, rims, every tuning part).
+# Checked on the owner's saves: a record has only section 1 (parts) and section 7 (plate), so the parts ARE the look.
+# A look = the model (catalog id) + that parts list (tracker parts left out). It goes into another save as a new phone car
+# (pick '<id>|x=<parts>') or onto a car of the same model the save already has (tune '<key>|x=<parts>', same writer and
+# checks as the Car Studio). The plate stays the target car's own (a new car gets the game's plate on delivery).
+LOOK_MAX = 400
+
+
+def look_hex(parts):
+    return ''.join('%08x' % (p & 0xffffffff) for p in parts)
+
+
+def look_parts(text):
+    """The parts list of a look's text (8 hex per part), or None when it does not check."""
+    if not isinstance(text, str) or not text or len(text) % 8 or len(text) > 8 * LOOK_MAX or not re.fullmatch(r'[0-9a-f]+', text):
+        return None
+    parts = [int(text[i:i + 8], 16) for i in range(0, len(text), 8)]
+    if parts != _no_tracker_parts(parts) or OMITTED_PART in parts:
+        return None
+    return parts
+
+
+def _look_key(st, c):
+    """The record key (8 hex) of car c when its look can be saved: a record with the section-1 parts, a catalog model
+    whose build has the same spec. None otherwise."""
+    try:
+        g = next(r for r in range(st['rows']) if str(st['cols']['guid'][r]) == c['g'])
+    except StopIteration:
+        return None
+    key = st['row_keys'][g]
+    rec = st['by_key'].get(key) if key else None
+    return '%08x' % key if rec is not None and car_look_rec(rec) is not None else None
+
+
+def car_look_rec(rec):
+    """{id, parts} of a record (its catalog model, its parts without tracker parts), or None."""
+    parts = _parts_of(rec['blob'])
+    mid = _model_id(rec['model'])
+    m = catalog_data()['offer'].get(mid) if mid else None
+    if not parts or not m or m['hash'] != rec['model'] or m['build']['spec'] != rec['spec'] or len(parts) > LOOK_MAX:
+        return None
+    parts = [p for p in _no_tracker_parts(parts) if p != OMITTED_PART]
+    return {'id': mid, 'parts': parts}
+
+
+def car_look(b, key_hex):
+    """{id, name, parts (hex), n} of the car with record key key_hex in save b (read only), or None."""
+    k = _hex8(key_hex)
+    if k is None:
+        return None
+    _, secs, _, _, _, i_inv, i_veh = _sections(b)
+    st = _state(secs[i_inv], secs[i_veh])
+    rec = st['by_key'].get(k)
+    if rec is None or k not in set(st['row_keys']):
+        return None
+    lk = car_look_rec(rec)
+    if lk is None:
+        return None
+    m = catalog_data()['offer'][lk['id']]
+    return {'id': lk['id'], 'name': _name(m), 'parts': look_hex(lk['parts']), 'n': len(lk['parts']),
+            'plate': (rec['plate'] or _raw_plate(rec['blob']) or '').strip()}
 
 
 # Garage names (2026-12-04): a property row's item is the joaat of its game name (property_stockyard_garage ...), checked
@@ -2385,15 +2455,20 @@ def tune_entry(t):
     o = {}
     for x in opts:
         a, eq, v = x.partition('=')
-        if not eq or a in o or a not in ('r', 'l', 'p', 'm'):
+        if not eq or a in o or a not in ('r', 'l', 'p', 'm', 'x'):
             return None
         o[a] = v
+    if 'x' in o and len(o) != 1:
+        return None
     return k, o
 
 
 def _tuned_parts(parts, mid, o):
     """parts with the tune's rim, paint job and mod parts applied (pick_entry's rules), and what changed; None when a value
     does not check for this model."""
+    if 'x' in o:                                  # 2026-12-07: a saved look replaces the whole parts list
+        look = look_parts(o['x'])
+        return (look, {'look': True}) if look is not None else None
     rd = rims_data()
     parts, what = list(parts), {}
     if 'r' in o:

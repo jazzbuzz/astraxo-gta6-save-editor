@@ -29,7 +29,7 @@ window.SaveDemo = (() => {
   }
   function base(level = 'edit') {
     const n = ['connect','pair','download','edit','upload'].indexOf(level);
-    return {version:'0.1.0-demo',lab:true,phone:{available:true,on:false,seen:0},news:{phone:false},members:membersDemo(),console:n > 0 ? {...consoleData} : null,paired:n > 1,network:{ok:true,proxy:false},hasSession:n > 2,exportDir:n > 2 ? 'C:\\Users\\demo\\Documents\\GTA VI Saves\\2026-11-28 16-26 - Player' : null,user:n > 2 ? {id:'demo',name:'Player'} : null,title:'PPSA01547',readyToUpload:n > 3,slots:n > 2 ? JSON.parse(JSON.stringify(slots)) : [],garlic:{hasKey:true,login:{status:null}},limits:{mode:'limited',limit:20,used:8,left:12},accounts:n > 2 ? [{entryId:1,owner:'demo',name:'Player',saved:1795643199,downloaded:true},{entryId:2,owner:'friend',name:'Friend_99',saved:1795409000,downloaded:false},{entryId:null,owner:'newbie',name:'NewUser',saved:0,downloaded:false,noSave:true,new:true}] : [],job:{id:1,kind:'',status:'idle',stage:'',needPower:false,progress:null,hint:null,error:null,log:[]}};
+    return {version:'0.1.0-demo',lab:true,uploadOnlyOk:true,uploadOnly:false,phone:{available:true,on:false,seen:0},news:{phone:false},members:membersDemo(),console:n > 0 ? {...consoleData} : null,paired:n > 1,network:{ok:true,proxy:false},hasSession:n > 2,exportDir:n > 2 ? 'C:\\Users\\demo\\Documents\\GTA VI Saves\\2026-11-28 16-26 - Player' : null,user:n > 2 ? {id:'demo',name:'Player'} : null,title:'PPSA01547',readyToUpload:n > 3,slots:n > 2 ? JSON.parse(JSON.stringify(slots)) : [],garlic:{hasKey:true,login:{status:null}},limits:{mode:'limited',limit:20,used:8,left:12},accounts:n > 2 ? [{entryId:1,owner:'demo',name:'Player',saved:1795643199,downloaded:true},{entryId:2,owner:'friend',name:'Friend_99',saved:1795409000,downloaded:false},{entryId:null,owner:'newbie',name:'NewUser',saved:0,downloaded:false,noSave:true,new:true}] : [],job:{id:1,kind:'',status:'idle',stage:'',needPower:false,progress:null,hint:null,error:null,log:[]}};
   }
   function stageState(kind, stage) {
     const s = base({pair:'pair',download:'download',patch:'edit',upload:'upload'}[kind]);
@@ -156,7 +156,7 @@ window.SaveDemo = (() => {
     {i:19,model:'thrax',id:'thrax',name:'Truffade Thrax',pic:'thrax',credit:'via GTA Wiki'},{i:20,model:'toros',id:'toros',name:'Pegassi Toros',pic:'toros',credit:'via GTA Wiki'}];
   function vehicles(scene, policy) {
     const phone = phoneFor(scene, policy), owned = new Set(['emerus']);
-    const items = phone.released ? VEHICLES.map(v=>({...v,flags:[...v.flags],owned:owned.has(v.id),ownedBase:v.id === 'buffalo6_pv7',   // 0.7.7: only the normal Buffalo owned
+    const items = phone.released ? VEHICLES.map(v=>({...v,flags:[...v.flags],owned:owned.has(v.id),ownedBase:v.id === 'buffalo6_pv7',...(v.id === 'emerus' ? {own:[{k:'0a1b2c3d',plate:'DEMO 01 ',plateWhy:null,rim:null,paint:null,mods:{}}]} : {}),   // 0.7.7: only the normal Buffalo owned
       locked:!!v.trial && !owned.has(v.id) && !policy?.trials})) : [];
     const n = {};
     for (const v of items) n[v.cls] = (n[v.cls] || 0) + 1;
@@ -207,9 +207,19 @@ window.SaveDemo = (() => {
       slots:LKEYS.map((k,j)=>NS(k,j + 1,'outfit',['Soldier','Jumpsuit','Outfit',null,'Police'][j % 5],j === 8 ? {worn:true,clear:false} : {})),
       items:[NX(13,'The Cartel Heist',null,13,true),NX(14,'VCIA Takedown',null,8,true),NX(17,'Soldier',null,19,true),NX(1,null,null,5,false,null,'modded'),
         // 2026-12-06: the owner's PS5 photos (engine rims/outfits.json 'photos') on the outfits with exactly those garments
-        {...NX(6,'SWAT',null,12,true),pic:'jason_list_swat'},{...NX(8,'Nudist',null,9,true),pic:'jason_list_nudist'}]}];
+        {...NX(6,'SWAT',null,12,true),pic:'jason_list_swat'},{...NX(8,'Nudist',null,9,true),pic:'jason_list_nudist'},
+        // 2026-12-07: our copy of a photographed look ('preset', a plain name): the Look book shows the photo's name
+        {...NX(1050,'8 garments',null,8,false,null,'preset'),pic:'jason_list_dirt_bike'}]}];
   const PHOTOS = [{base:null,adult:['jason_list_nudist','jason_list_officer_xxx']},
-    {base:{pic:'jason_base',name:'Hawaiian Shirt, Tank & Pants'},adult:['jason_list_nudist','jason_list_officer_xxx']}];
+    {base:{pic:'jason_base',name:'Hawaiian Shirt, Tank & Pants'},adult:['jason_list_nudist','jason_list_officer_xxx'],
+      names:{jason_list_swat:'SWAT',jason_list_nudist:'Nudist',jason_list_dirt_bike:'Dirt Bike'},
+      // 2026-12-07 Look book: the game's own outfits (his PS5 photos, Wardrobe -> Outfits n / 50)
+      game:[{n:2,name:'Hawaiian Shirt, Tank & Pants',pic:'jason_base',group:'everyday',note:null,base:true},
+        {n:3,name:'Pastel Linen Suit & Slip-Ons',pic:'jason_game_03_pastel_linen_suit_slip_ons',group:'everyday',note:'Part of Vintage Vice City Pack',base:false},
+        {n:17,name:'Big Shots Workwear',pic:'jason_game_17_big_shots_workwear',group:'work',note:null,base:false},
+        {n:31,name:'Stock 305 Fit',pic:'jason_game_31_stock_305_fit',group:'brands',note:'Part of Ultimate Edition',base:false},
+        {n:37,name:'Eris Elite Gear',pic:'jason_game_37_eris_elite_gear',group:'brands',note:null,base:false},
+        {n:48,name:'Bathrobe',pic:'jason_game_48_bathrobe',group:'home',note:'Loungewear for use in safehouse',base:false}]}];
   function outfits(inv, scene, policy) {
     if (!policy?.release?.presets) throw {code:'not_released'};
     const kinds = policy.presetKinds || [], free = inv === 0 ? ['85cfe63f','d7dcbfc1'].map(slot=>({slot,kind:'activity'})).filter(x=>kinds.includes(x.kind)) : kinds.includes('set') ? [{slot:'13cbed55',kind:'set'}] : [];
@@ -496,10 +506,15 @@ window.SaveDemo = (() => {
     return {ok:true,families:fams.concat(['Universal','Other']),label:'via six.mics.dev (Mic Scripts)',rims};
   }
   // Save Swap: the cars in one source save (the real app asks /api/swap_cars)
+  // 2026-12-07 Trial: /api/car_looks, two saved looks (a car this save has not, a car it has)
+  function carLooks() {
+    return {looks:[{id:'look00000001',model:'buccaneer',name:'Leopard Buccaneer',car:"'65 Albany Buccaneer",n:172,from:'JazzBuzz69 · The End of the Road',plate:'FUN',added:1796000000,parts:'0000000a'.repeat(172)},
+      {id:'look00000002',model:'emerus',name:'Progen Emerus',car:'Progen Emerus',n:150,from:'Friend_99 · Manual save 2',plate:'ZOOM',added:1795900000,parts:'0000000b'.repeat(150)}]};
+  }
   function swapCars(id) {
     const ids = ['akane','avarus','buccaneer','emerus','alvinov1','chino','pulsebike','dodo','akane','comets2','buffalo'], where = ['personal','garage','garage','exclusive','pool','garage','impound'];
     const n = String(id).length % 2 ? 11 : 5;
-    return {id, cars:ids.slice(0, n).map((x,k)=>({name:x === 'pulsebike' ? 'Pulsebike' : x.charAt(0).toUpperCase() + x.slice(1), where:where[k % where.length], garage:null, plate:k % 3 ? 'DEMO ' + k : '', pending:k === 4, id:x, pic:x === 'pulsebike' ? null : x, cls:'sports'})),
+    return {id, cars:ids.slice(0, n).map((x,k)=>({name:x === 'pulsebike' ? 'Pulsebike' : x.charAt(0).toUpperCase() + x.slice(1), where:where[k % where.length], garage:null, plate:k % 3 ? 'DEMO ' + k : '', pending:k === 4, id:x, pic:x === 'pulsebike' ? null : x, cls:'sports', look:k === 4 ? null : ('0000000' + (k + 1)).slice(-8)})),
       summary:{money:{bank:1250000,cash:20000,savings:500000},garage:{cars:n,garages:6,spots:9,free:2},chars:[{weapons:{v:62,max:114},variants:{v:40,max:125},clothes:{v:900,max:2271},outfits:{v:5,max:23},skills:{full:2,of:4}},{weapons:{v:58,max:114},variants:{v:31,max:125},clothes:{v:850,max:2204},outfits:{v:4,max:23},skills:{full:1,of:4}}],progress:{map:{v:520,max:888},collectibles:{v:300,max:1607},records:{v:80,max:212}}}};
   }
   // /api/wardrobe_lookup (2026-12-04 trial): what a typed clothing code is. Demo: a code of the list is 'catalog',
@@ -525,5 +540,11 @@ window.SaveDemo = (() => {
     const ch = (key, list, kits, cur) => ({key, problem:null, problemDetail:null, current:{slot:'9d26590d', preferred:'9d26590d', kits:cur, wornElsewhere:[], takeOff:[]}, slots:slots(kits), labels:[{hash:'cbe62f7c', name:'Outfit'}, {hash:'5f04e6e1', name:'Bird in the Hand'}], states:[{hash:'44e21c90', name:'base'}], owned:list.map(p=>p.id), pieces:list});
     return {feature:'outfit_editor', maxKits:60, generic:'cbe62f7c', risk:'experimental', characters:[ch('lucia', L, [[L[1], L[2], L[3]]], [L[0], L[2]]), ch('jason', J, [], [J[0], J[1]])]};
   }
-  return Object.freeze({scenarios,stages,errors,create,history,health,swapSources,swapCars,catalog,wardrobe,lookup,testPolicy,phone,fsList,studio,doctor,community,lab,outfitEditor});
+  // 2026-12-08 Pocket items (Trial): /api/pocket's shape (Save Garage's consumables.read)
+  function pocket() {
+    const C = [['adrenaline','consumable_pocket_bullshark_001','Adrenaline',3],['zombix','consumable_pocket_pills_001','Zombix',5],['cigarettes','consumable_pocket_cigarettes_001','Cigarettes',40],['cigar','consumable_pocket_cigars_001','Macizo Cigar',3]];
+    const ch = (key, name, have) => ({key,name,problem:null,items:4000,itemsFree:1328,consumables:C.map(([k,nm,label,max],j)=>{ const v = have[j] || 0; return {id:(0x10000000 + j).toString(16),key:k,name:nm,label,value:v,max,state:!v ? 'add' : v < max ? 'raise' : v === max ? 'full' : 'over'}; })});
+    return {feature:'consumables',risk:'experimental',itemLimit:4095,itemMax:5328,characters:[ch('lucia','Lucia',[1,0,40,0]),ch('jason','Jason',[3,2,0,0])]};
+  }
+  return Object.freeze({scenarios,stages,errors,create,history,health,swapSources,swapCars,carLooks,catalog,wardrobe,lookup,testPolicy,phone,fsList,studio,doctor,community,lab,outfitEditor,pocket});
 })();

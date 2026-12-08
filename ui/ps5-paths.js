@@ -20,7 +20,7 @@
     Object.assign(window.UI_COPY[lang],{
       pairPath:`${transfer} → ${select}: GarlicTransfer Pairing`,
       deletePath:remove,
-      transferPath:`${transfer} → ${select}: GTA6 Save Editor → ${start}`
+      transferPath:`${transfer} → ${select}: AstraXO → ${start}`
     });
   }
 })();

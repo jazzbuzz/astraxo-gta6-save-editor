@@ -341,7 +341,11 @@ OWNED_WEAPON_SLOT, UNOWNED_WEAPON_SLOT, K_WEAP_LOC = joaat('slotid_owned_weapons
 INVENTORY_ID = (0xc0000002, 0xc0000003)             # Lucia's and Jason's InventoryId
 # A grenade or sticky bomb row always comes with its ammo row in game saves (Save Garage's evidence); the rest is unknown.
 THROWN_AMMO = {joaat('weaponspec_thrown_grenade_default'): joaat('ammo_thrown_grenade'),
-               joaat('weaponspec_thrown_bomb_default'): joaat('ammo_thrown_bomb')}
+               joaat('weaponspec_thrown_bomb_default'): joaat('ammo_thrown_bomb'),
+               # 2026-12-08 (a user: "no ammo for coil shocker when I added it"): these come with their ammo row too
+               joaat('weaponspec_special_stungun_default'): joaat('ammo_special_stun'),
+               joaat('weaponspec_special_flaregun_default'): joaat('ammo_special_flare'),
+               joaat('weaponspec_thrown_molotov_default'): joaat('ammo_molotov')}
 CHARACTER_ROOT, AMMO_SLOT = joaat('character'), joaat('slotid_ammo')
 GARAGES = {joaat('garage_0%d' % n): n for n in range(1, 10)}
 IMPOUND = {joaat('garage_container_impound'), joaat('garage_container_impound_ambient')}

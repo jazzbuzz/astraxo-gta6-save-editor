@@ -400,6 +400,20 @@ async function main() {
   h.click('[data-action="patch"]');
   check(h.doc.getElementById('scenario').value === 'patching','Mock patch is simulated');
   h.scenario('upload'); check(h.root.querySelector('.swap-upload'),'Upload page says which save a swap replaces');
+  { // 2026-12-07 Trial (owner copy): send only the changed saves; the rest greyed, not clickable, stays on the PS5
+    const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : '';
+    const sw = h.root.querySelector('#upload-only-on');
+    check(sw && !('checked' in sw.attrs) && !h.root.querySelector('.uo-list'), 'Upload only changed: a Trial switch, off at first, no list');
+    sw.checked = true; h.dispatch('change', sw);
+    const go = h.root.querySelectorAll('.uo-go'), stay = h.root.querySelectorAll('.uo-stay');
+    const slots = h.sandbox.SaveDemo.create('upload').state.slots;
+    check(go.length === slots.filter(x=>x.modified).length && stay.length === slots.length - go.length && go.length > 0 && stay.length > 0,
+          'Upload only changed: changed saves lit (Sent), the others greyed (Stays on PS5)', go.length + '/' + stay.length);
+    check(stay.every(x=>x.getAttribute('aria-disabled') === 'true' && !x.querySelector('input,button')), 'Upload only changed: the other saves cannot be clicked');
+    check(dp(h.root).includes('I deleted only these saves on my PS5'), 'Upload only changed: step 1 says delete only those saves');
+    const s2 = h.root.querySelector('#upload-only-on'); s2.checked = false; h.dispatch('change', s2);
+    check(!h.root.querySelector('.uo-list') && !dp(h.root).includes('I deleted only these saves'), 'Upload only changed: off again = the normal upload');
+  }
   { // 2026-12-04 (a user's idea): the Upload page lists every prepared save and offers to change another one too
     const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : '';
     const ps = h.root.querySelector('.prepared-saves');
@@ -2360,7 +2374,8 @@ async function catalogChecks() {
   h.language('en');
   // ---- Vehicles: the phone list (user build: trials locked), 16 cars, room 5 (35 rows of 40), akane and avarus picked
   h.scenario('vehicles');
-  const phone = () => q('#veh-phone'), tiles = () => phone().querySelectorAll('.pic-tile'), tile = id => tiles().find(t=>t.querySelector(`[data-nv="${id}"]`) || t.querySelector(`image[href^="pic/v/${id}.webp"]`));
+  const phone = () => q('#veh-phone'), tiles = () => q('#veh-grid').querySelectorAll('.pic-tile'),   // 2026-12-07: the catalog grid (the saved-looks strip sits above it)
+   tile = id => tiles().find(t=>t.querySelector(`[data-nv="${id}"]`) || t.querySelector(`image[href^="pic/v/${id}.webp"]`));
   check(q('[data-action="unlockTab"][data-tab="vehicles"]').attrs['aria-selected'] === 'true' && label(inside('tab-vehicles','span')) === 'Vehicles','Vehicles: the first tab, open');
   check(inside('tab-tattoos','span') && label(inside('tab-tattoos','span')) === 'Tattoos' && !qa('.unlock-tab span').some(s=>label(s) === 'Cars'),'Tabs: Cars became Vehicles and the 0.3.x Outfits tab is Tattoos');
   check(qa('.unlock-tab span').map(label).join('|') === 'Vehicles|Weapons|Clothing|Outfits|Tattoos|Trophies & challenges','Tabs in the plan order: Vehicles, Weapons, Clothing, Outfits, Tattoos, Trophies & challenges');
@@ -2371,7 +2386,7 @@ async function catalogChecks() {
     check(q('[data-action="vehWay"][data-way="mine"]').attrs['aria-pressed'] === 'true' && !('hidden' in q('#veh-mine').attrs) && 'hidden' in q('#veh-phone').attrs && deep(q('#veh-mine')).includes('Every car this save has now'),'See your cars opens Your cars (every car this save has, with Replace)');
     h.click('[data-action="vehWay"][data-way="phone"]');
     check(q('[data-action="vehWay"][data-way="phone"]').attrs['aria-pressed'] === 'true','Back on the phone list'); }
-  check(tiles().length === 18 && phone().querySelectorAll('image').length === 17 && !phone().querySelector('.pic-credit'),'Phone list: 18 cars (0.6.5: + 2 police configurations), 17 with a picture, no labels on them');
+  check(tiles().length === 18 && q('#veh-grid').querySelectorAll('image').length === 17 && !phone().querySelector('.pic-credit'),'Phone list: 18 cars (0.6.5: + 2 police configurations), 17 with a picture, no labels on them');
   // 0.6.5 Police & emergency: the game's configurations name theirs; the one a PS5 showed upstream says so; sub-groups
   { const byName = n => tiles().find(t=>deep(t).includes(n)), b = byName('police slicktop, config 7'), s = byName('Stanier G2 (police, config 6)');
     check(b && deep(b).includes('PS5-tested upstream') && deep(b).includes('Slicktops & unmarked') && s && !deep(s).includes('PS5-tested upstream') && deep(s).includes('Police patrol'),
@@ -2395,7 +2410,7 @@ async function catalogChecks() {
     h.click('[data-action="vehSub"][data-sub="air"]');
     h.click('[data-action="vehClass"][data-cls="all"]'); check(tiles().length === 18,'All: 18 again'); }
   { const p = tile('pulsebike'); check(p && !p.querySelector('image') && !p.querySelector('.pic-credit') && deep(p).includes(EN.picNone),'Pulsebike: no picture, no label, "No picture yet"'); }
-  check(phone().querySelectorAll('.trial').length === 12,'Trial badges on the 12 trial cars (the owned Emerus has none)');
+  check(q('#veh-grid').querySelectorAll('.trial').length === 12,'Trial badges on the 12 trial cars (the owned Emerus has none)');
   { const e = tile('emerus'), box = e.querySelector('[data-nv="emerus"]'); check(box && box.checked && box.disabled && deep(e).includes(EN.catOwned) && !e.querySelector('.trial'),'Emerus: Owned, ticked, locked, no Trial badge'); }
   check(tiles().filter(t=>t.querySelector('.locked')).length === 12 && !phone().querySelector('[data-nv="chino"]'),'User build: a trial car shows its badge but has no box (locked)');
   check(q('[data-action="hideTrials"]').attrs['aria-pressed'] === 'false' && !q('[role="switch"]'),'Hide trials: a button with aria-pressed, no switch role');
@@ -2441,6 +2456,29 @@ async function catalogChecks() {
   { const before = picks(), b = q('[data-nv="comet7"]'); check(b.disabled,'Full: the rest are locked'); delete b.attrs.disabled; b.checked = true; h.dispatch('change',b); check(picks() === before,'A forced change event on a full phone list adds nothing'); }
   // the sources: About & credits names every one (no label on the pictures)
   { h.scenario('about'); const a = deep(q('.main-card')); check(['via GTA Wiki','via XenoKing','(c) GTABase.com','via six.mics.dev (Mic Scripts)'].every(l=>a.includes(l)),'About & credits names every picture source: GTA Wiki, XenoKing, GTABase, six.mics.dev'); h.scenario('vehicles'); }
+  { // 2026-12-07 Trial: saved car looks. A look of a car the save has not = Add this car; of one it has = Use on my car (Replace)
+    h.scenario('vehicles');
+    const box = q('#looks');
+    check(box && deep(box).includes('Your saved looks') && deep(box).includes('Leopard Buccaneer') && box.querySelectorAll('.look-tile').length === 2, 'Saved looks: the strip lists both demo looks with their photos');
+    check(box.querySelectorAll('.look-tile').every(t=>t.querySelector('.look-tag') && t.querySelector('.trial')), 'Saved looks: each tile says Saved look and Trial');
+    const before = picks();
+    h.click('[data-action="lookAdd"][data-look="look00000001"]');
+    check(picks() !== before && q('[data-nv="buccaneer"]').attrs.checked !== undefined && deep(q('#looks')).includes('Added as a new car'), 'Saved looks: Add this car picks the Buccaneer with the look', picks());
+    h.click('[data-action="lookUndo"][data-look="look00000001"]');
+    check(picks() === before && !deep(q('#looks')).includes('Added as a new car'), 'Saved looks: Undo takes it back');
+    check(!q('[data-action="lookAdd"][data-look="look00000002"]') && q('[data-action="lookAsk"][data-look="look00000002"]'), 'Saved looks: a car the save has: "Use on my car", never a second one');
+    h.click('[data-action="lookAsk"][data-look="look00000002"]');
+    const ask = q('.look-ask');
+    check(ask && deep(ask).includes('You already have') && deep(ask).includes('Progen Emerus') && deep(ask).includes('Replace its look') && q('[data-action="lookReplace"]') && q('[data-action="lookCancel"]'), 'Saved looks: a duplicate asks: replace your car look? (Replace / Cancel)');
+    h.click('[data-action="lookCancel"]');
+    check(!q('.look-ask'), 'Saved looks: Cancel closes the question, nothing changes');
+    h.click('[data-action="lookAsk"][data-look="look00000002"]');
+    const rk = q('[data-action="lookReplace"]').attrs['data-k'], rplate = deep(q('[data-action="lookReplace"]')).replace('Replace','').trim();
+    h.click(`[data-action="lookReplace"][data-k="${rk}"]`);
+    check(deep(q('#looks')).includes('gets this look') && deep(q('#looks')).includes(rplate.split(/\s+/)[0]), 'Saved looks: Replace puts the look on that car (by its plate)');
+    h.click('[data-action="lookUndo"][data-look="look00000002"]');
+    check(!deep(q('#looks')).includes('gets this look'), 'Saved looks: Undo takes the replace back');
+  }
   // two ways, one of each model (Test mode: trials open): a car ticked as a garage copy is locked on the phone list, and back
   h.scenario('test_mode');
   check(q('.test-banner') && deep(q('.test-banner')).includes(EN.testModeOn),'Test mode on: the banner on the edit page');
@@ -2490,8 +2528,8 @@ async function catalogChecks() {
   // 2026-12-06 (owner: "put them on Jason ... when i change outfits it will change on him"): a big picture of Jason in
   // the outfit last tapped or ticked (his PS5 photos); naked / underwear-only photos blurred until Show 18+ photos
   { const st = q('#who-stage'), im = q('.who-stage-pic image');
-    check(st && deep(q('.who-stage-name')).includes('Hawaiian Shirt, Tank & Pants (a game outfit)') && im && /^pic\/o\/jason_base\.webp\?v=/.test(im.attrs.href || '') && !q('[data-action="lookBase"]') && deep(st).includes('3 outfits so far'),
-      'Jason: a big picture of him, in a game outfit first (his base photo); 3 of his outfits have photos'); }
+    check(st && deep(q('.who-stage-name')).includes('Hawaiian Shirt, Tank & Pants (a game outfit)') && im && /^pic\/o\/jason_base\.webp\?v=/.test(im.attrs.href || '') && !q('[data-action="lookBase"]') && deep(st).includes('4 outfits so far'),
+      'Jason: a big picture of him, in a game outfit first (his base photo); 4 of his outfits have photos (one is our copy of Dirt Bike)'); }
   h.click('.look-btn[data-pic="jason_police"]');
   { const im = q('.who-stage-pic image'), b = q('.look-btn[data-pic="jason_police"]');
     check(deep(q('.who-stage-name')).trim() === 'Jason Police' && im && /^pic\/o\/jason_police\.webp\?v=/.test(im.attrs.href || '') && b && b.attrs['aria-pressed'] === 'true' && deep(b).includes('On Jason') && cls(q('.preset-photo[data-pic="jason_police"]')).includes('look-on') && q('[data-action="lookBase"]'),
@@ -2510,7 +2548,32 @@ async function catalogChecks() {
   check(!q('.pic-adult') && !q('.adult-tag') && deep(q('[data-action="lookAdult"]')).trim() === 'Hide 18+ photos','Show 18+ photos: nothing blurred; the button now hides them');
   h.click('[data-action="lookAdult"]');
   check(cls(q('.preset-photo[data-pic="jason_list_nudist"]')).includes('pic-adult'),'Hide 18+ photos: blurred again');
+  // 2026-12-07 Look book (the owner: "jason body big ... the list in a column ... see whats changing on jason"): Jason
+  // big on the left, one list on the right (his save's outfits with photos, then the game's own outfits n / 50)
+  { const chips = qa('.mod-chips [data-action="presetTab"]');
+    check(chips[0] && chips[0].attrs['data-tab'] === 'book' && deep(chips[0]).includes('Look book'),'Jason: a "Look book" chip, first'); }
+  h.click('[data-action="presetTab"][data-tab="book"]');
+  { const rows = qa('.lb-row'), im = q('.lb-frame image');
+    check(q('.lb') && q('.lb-stage') && rows.length === 10 && im && /^pic\/o\/jason_list_nudist\.webp\?v=/.test(im.attrs.href || '') && deep(q('.lb-now')).includes('Nudist') && cls(q('.lb-frame')).includes('pic-adult'),
+      'Look book: the stage keeps the outfit last picked (Nudist, still blurred 18+); 10 outfits in one list');
+    check(deep(rows[0]).includes('SWAT') && deep(rows[2]).includes('Dirt Bike') && !deep(rows[2]).includes('garments') && deep(rows[6]).includes('Big Shots Workwear') && deep(rows[6]).includes('17 / 50') && deep(rows[9]).includes('Bathrobe'),
+      'Look book: his save outfits first (our copy of a photographed look shows the photo name, Dirt Bike), then the game outfits in the game order, each with its number'); }
+  h.click('.lb-pick[data-pic="jason_game_17_big_shots_workwear"]');
+  { const im = q('.lb-frame image'), b = q('.lb-pick[data-pic="jason_game_17_big_shots_workwear"]');
+    check(im && /^pic\/o\/jason_game_17_big_shots_workwear\.webp\?v=/.test(im.attrs.href || '') && deep(q('.lb-now')).includes('Big Shots Workwear') && b.attrs['aria-pressed'] === 'true' && deep(q('.lb-how')).includes('Wardrobe') && deep(q('.lb-how')).includes('17'),
+      'Pick a game outfit: Jason wears it on the stage, the row is marked, and it says where to find it in the game'); }
+  check(!q('[data-action="lookBa"]'),'No Before / After buttons (the owner: remove)');
+  h.click('[data-action="lookF"][data-f="brands"]');
+  check(qa('.lb-row').length === 2 && deep(q('.lb-list')).includes('Stock 305 Fit') && deep(q('.lb-list')).includes('Part of Ultimate Edition'),'Brands chip: only the 2 brand outfits, with the game note');
+  h.click('[data-action="lookF"][data-f="save"]');
+  check(qa('.lb-row').length === 4 && qa('.lb-add').length === 3 && q('#lb-1-6') && q('#lb-1-6').attrs.disabled !== undefined,'For your save: 4 outfits, the 3 for the game list have Add (disabled: his wardrobe is full)');
+  h.click('[data-action="lookF"][data-f="all"]');
+  { const box = q('#lb-q'); box.value = 'bath'; h.dispatch('input',box); }
+  check(qa('.lb-row').length === 1 && deep(q('.lb-list')).includes('Bathrobe') && deep(q('.lb-count')).includes('1 of 10'),'Search: "bath" finds the Bathrobe only');
+  { const box = q('#lb-q'); box.value = ''; h.dispatch('input',box); }
+  check(qa('.lb-row').length === 10,'Clearing the search shows all 10 again');
   h.click('[data-action="presetWho"][data-who="0"]');
+  check(!q('.lb') && !q('[data-action="presetTab"][data-tab="book"]'),'Lucia: no game outfit photos yet, so no Look book');
   check(q('#pane-presets') && !q('#who-stage') && !q('.look-btn'),'Lucia: no photos yet, so no big picture and no See-on buttons');
   // 2026-12-05 (owner) "Wear it now" on every tile: an outfit Lucia already has is worn alone (no slot used, the count stays)
   h.scenario('outfit_presets');
@@ -2650,7 +2713,7 @@ async function catalogChecks() {
   await real.timeouts.pop().fn();
   check(posts.length === 0 && real.root.querySelector('[data-action="catShow"]'),'Real mode: startup and the state poll read no list (render() never loads one)');
   real.click('[data-action="unlockTab"][data-tab="vehicles"]'); await flush();
-  check(posts.length === 1 && posts[0].url === '/api/catalog' && JSON.stringify(posts[0].body) === JSON.stringify({slot:'sdimg_SAVEDATASARC0001',kind:'vehicles',inv:0}),'A Vehicles tab click posts /api/catalog {slot, kind: vehicles, inv: 0}');
+  check(posts.filter(p=>p.url !== '/api/car_looks').length === 1 && posts.filter(p=>p.url === '/api/car_looks').length <= 1 && posts[0].url === '/api/catalog' && JSON.stringify(posts[0].body) === JSON.stringify({slot:'sdimg_SAVEDATASARC0001',kind:'vehicles',inv:0}),'A Vehicles tab click posts /api/catalog {slot, kind: vehicles, inv: 0} (+ at most one /api/car_looks, 2026-12-07)');
   const realImgs = real.root.querySelectorAll('image').filter(i=>(i.attrs.href || '').startsWith('pic/'));
   check(realImgs.length && realImgs.every(i=>/^pic\/v\/[a-z0-9_]+\.webp\?v=f02b157f$/.test(i.attrs.href)),'Pictures load from the engine: pic/v/<stem>.webp?v=<catalog version>');
   check(!real.root.querySelector('.pic-credit') && !posts.some(p=>p.url === '/api/open_credit'),'Real mode: no source label on the pictures, nothing opens by itself');
@@ -2685,7 +2748,7 @@ async function catalogChecks() {
   { const sent = [], st6 = D.create('test_mode').state;
     const r6 = createHarness(false); await flush();
     r6.sandbox.fetch = async(url,options = {})=>{ if (options.method === 'POST') { const body = JSON.parse(options.body || '{}'); sent.push({url,body});
-        return {ok:true,json:async()=>url === '/api/catalog' ? JSON.parse(JSON.stringify(D.catalog(body.kind,body.inv,'test_mode',st6.policy))) : url === '/api/patch' ? {job:server.job.id} : url === '/api/outfit_editor' ? D.outfitEditor() : url === '/api/outfit_editor_check' ? {problems:{lucia:{'563e915a':[]}}} : {}}; }
+        return {ok:true,json:async()=>url === '/api/catalog' ? JSON.parse(JSON.stringify(D.catalog(body.kind,body.inv,'test_mode',st6.policy))) : url === '/api/patch' ? {job:server.job.id} : url === '/api/outfit_editor' ? D.outfitEditor() : url === '/api/pocket' ? D.pocket() : url === '/api/outfit_editor_check' ? {problems:{lucia:{'563e915a':[]}}} : {}}; }
       return {ok:true,json:async()=>JSON.parse(JSON.stringify(st6))}; };
     await r6.timeouts.pop().fn();
     const Q = s => r6.root.querySelector(s), QA = s => r6.root.querySelectorAll(s), rl = () => deep(r6.doc.getElementById('review-list'));
@@ -2718,6 +2781,24 @@ async function catalogChecks() {
       r6.click('[data-action="oeReset"]'); await flush();
       check(!QA('.oe-slot').some(x=>x.attrs.class.includes('changed')) && !QA('.oe-piece').length, 'Outfit editor: Undo changes puts the place back');
       r6.click('[data-action="presetTab"][data-tab="list"]'); await flush(); }
+    { // 2026-12-08 Pocket items (Trial): Save Garage's consumables, by NotHGM, in the Weapons tab. Tick = fill to the most
+      r6.click('[data-action="unlockTab"][data-tab="weapons"]'); await flush(); await flush(); await flush();
+      const rows = QA('.pk-row');
+      check(sent.some(x=>x.url === '/api/pocket') && Q('#pocket') && deep(Q('#pocket')).includes('Save Garage by NotHGM') && deep(Q('#pocket')).includes('Trial') && rows.length === 4,
+        'Pocket items: /api/pocket loads, 4 items for Lucia, Trial, credited to Save Garage by NotHGM');
+      check(deep(rows[0]).includes('Adrenaline') && deep(rows[0]).includes('3') && deep(rows[2]).includes('full') && Q('[data-pocket="10000002"]').attrs.disabled !== undefined,
+        'Pocket items: Adrenaline 1 → 3; Cigarettes already full, not tickable');
+      { const b = Q('[data-pocket="10000000"]'); b.checked = true; r6.dispatch('change', b); await flush(); }
+      check(deep(r6.doc.getElementById('review-list')).includes('Pocket items for Lucia') && deep(r6.doc.getElementById('review-list')).includes('Adrenaline 1 → 3'),
+        'Pocket items: a tick shows in Review (Adrenaline 1 → 3)');
+      r6.click('[data-action="pocketAll"]'); await flush();
+      check(QA('[data-pocket]').filter(x=>x.checked).length === 3, 'Fill all ticks the 3 that are not full');
+      r6.click('[data-action="patch"]'); await flush(); await flush();
+      const pb = sent.filter(x=>x.url === '/api/patch').at(-1);
+      check(pb && JSON.stringify(pb.body.pocket) === JSON.stringify({lucia:['10000000','10000001','10000003']}), 'Prepare changes sends them as pocket, in the same /api/patch'); sent.splice(sent.indexOf(pb), 1);
+      r6.click('[data-action="pocketAll"]'); await flush();
+      check(!QA('[data-pocket]').some(x=>x.checked), 'Untick all clears them');
+      r6.click('[data-action="unlockTab"][data-tab="presets"]'); await flush(); }
     r6.click('[data-action="presetTab"][data-tab="normal"]');
     check(deep(Q('#pane-presets')).includes('save slot the game’s wardrobe does not list'.replace('’', "'")) && deep(Q('#pane-presets')).includes('add it from the Game outfit list') && Q('#outfit-bar'),
       'Wear now: says these go into a slot the wardrobe does not list, and where to add an outfit for the wardrobe');

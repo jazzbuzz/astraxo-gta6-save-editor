@@ -310,6 +310,9 @@ def kits_fp(nth, kits):
     return hashlib.sha256(txt.encode()).hexdigest()[:16]
 
 
+GAME_GROUPS = ('everyday', 'brands', 'work', 'home')   # 2026-12-07: the Outfits page's filter chips for the game's own outfits
+
+
 def own_photos():
     """2026-12-06 (the owner: "this have all outfits, we can do them with photos and put the on Jason ... when i change
     out fits it will change on him"): his PS5 screenshots of outfits, engine/rims/outfits.json 'photos' (a picture of his
@@ -327,12 +330,17 @@ def own_photos():
     for x in rows if isinstance(rows, list) else []:
         try:
             pic, sha, fp, base = x['pic'], x['pic_sha256'], x.get('fp'), x.get('base') is True
+            game, group = x.get('game'), x.get('group')     # 2026-12-07: one of the game's own outfits (no fp)
+            if game is not None and (type(game) is not int or not 1 <= game <= 99 or group not in GAME_GROUPS or fp is not None):
+                continue
             if x['character_index'] not in (0, 1) or not re.fullmatch(r'[a-z0-9_]{1,48}', pic) \
                     or not re.fullmatch(r'[0-9a-f]{64}', sha) or not isinstance(x.get('name'), str) or not x['name'].strip() \
-                    or (base and fp is not None) or (not base and not re.fullmatch(r'[0-9a-f]{16}', str(fp))):
+                    or (base and fp is not None) or (not base and game is None and not re.fullmatch(r'[0-9a-f]{16}', str(fp))):
                 continue
+            note = x.get('note')
             out.append({'nth': x['character_index'], 'name': x['name'].strip()[:60], 'fp': fp, 'pic': pic, 'picSha': sha,
-                        'adult': x.get('adult') is True, 'base': base})
+                        'adult': x.get('adult') is True, 'base': base, 'game': game, 'group': group if game else None,
+                        'note': note.strip()[:80] if game and isinstance(note, str) and note.strip() else None})
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
     return out
@@ -347,10 +355,19 @@ def _photo_on(looks, photos):
 
 
 def photo_info(nth):
-    """For the Outfits page: {'base': {pic, name} or None (the character's start picture), 'adult': [stems]}."""
+    """For the Outfits page: {'base': {pic, name} or None (the character's start picture), 'adult': [stems], 'game': the
+    game's own outfits with a photo [{n (its number in the game's list), name, pic, group, note, base}], 'names': {pic: the
+    name of the outfit a Saved Outfits photo shows}}."""
     ph = catalog().get('photos') or []
     base = next(({'pic': x['pic'], 'name': x['name']} for x in ph if x['base'] and x['nth'] == nth), None)
-    return {'base': base, 'adult': sorted({x['pic'] for x in ph if x['adult']})}
+    game, seen = [], set()      # 2026-12-07: the game's own outfits (Wardrobe -> Outfits), one photo each, in the game's order
+    for x in sorted((x for x in ph if x.get('game') and x['nth'] == nth), key=lambda x: x['game']):
+        if x['game'] not in seen:
+            seen.add(x['game'])
+            game.append({'n': x['game'], 'name': x['name'], 'pic': x['pic'], 'group': x['group'], 'note': x['note'],
+                         'base': x['base']})
+    names = {x['pic']: x['name'] for x in ph if x['nth'] == nth and x['fp']}   # 2026-12-07: a photo's outfit name (Dirt Bike ...)
+    return {'base': base, 'adult': sorted({x['pic'] for x in ph if x['adult']}), 'game': game, 'names': names}
 
 
 _PICS = {}

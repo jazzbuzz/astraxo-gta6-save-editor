@@ -1,0 +1,58 @@
+"""2026-12-08 Pocket items (Trial): Save Garage's consumables (engine/sgx/consumables.py, by NotHGM) through the app:
+/api/pocket reads, /api/patch's 'pocket' fills to the game's most (Adrenaline 3, Zombix 5 ...), never lowers, twice = once."""
+import glob, os, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import app
+
+ok = bad = 0
+def check(c, what):
+    global ok, bad
+    if c: ok += 1; print('PASS', what)
+    else: bad += 1; print('FAIL', what)
+
+CN, FE = app._pocket_mod()
+check(dict((k, m) for k, _, m in CN.CONSUMABLES)['adrenaline'] == 3 and dict((k, m) for k, _, m in CN.CONSUMABLES)['zombix'] == 5,
+      'the most: Adrenaline 3, Zombix 5 (the game-written maxima Save Garage found)')
+saves = sorted(glob.glob(os.path.join(os.path.expanduser('~'), 'GTA6SaveEditor', 'consoles', '*', 'sessions', '*', 'dec', 'sdimg_SAVEDATASARC*', 'SARC*')),
+               key=os.path.getmtime, reverse=True)[:12]
+tried = 0
+for f in saves:
+    b = open(f, 'rb').read()
+    try:
+        r = CN.read(b)
+    except FE:
+        continue
+    if any(c['problem'] for c in r['characters']):
+        continue
+    low = [(c['key'], x) for c in r['characters'] for x in c['consumables'] if x['state'] in ('add', 'raise')]
+    if not low:
+        continue
+    tried += 1
+    new, n = app._pocket_apply(b, {'lucia': 'all', 'jason': 'all'})
+    r2 = CN.read(new)
+    after = {(c['key'], x['key']): x for c in r2['characters'] for x in c['consumables']}
+    before = {(c['key'], x['key']): x for c in r['characters'] for x in c['consumables']}
+    check(n == len(low) and all(after[k]['value'] == max(v['value'], v['max']) for k, v in before.items()),
+          '%s: %d pocket items filled to the most, none lowered' % (os.path.basename(f), n))
+    import money
+    money.scan(new)
+    check(True, '%s: the filled save still reads (money.scan)' % os.path.basename(f))
+    again, n2 = app._pocket_apply(new, {'lucia': 'all', 'jason': 'all'})
+    check(again == new and n2 == 0, 'filling again changes nothing')
+    one, n1 = app._pocket_apply(b, {'jason': [x['id'] for x in r['characters'][1]['consumables'] if x['key'] == 'adrenaline']})
+    a1 = {c['key']: {x['key']: x['value'] for x in c['consumables']} for c in CN.read(one)['characters']}
+    check(a1['jason']['adrenaline'] == 3 and a1['lucia'] == {x['key']: x['value'] for x in r['characters'][0]['consumables']},
+          'only Jason\'s Adrenaline picked: his goes to 3, Lucia\'s stay as they were')
+    if tried >= 2:
+        break
+check(tried >= 1, 'tried on %d real saves' % tried)
+same, n0 = app._pocket_apply(b'xyz', None)
+check(same == b'xyz' and n0 == 0, 'no pocket pick: nothing done')
+try:
+    app._pocket_apply(open(saves[0], 'rb').read(), {'lucia': ['deadbeef']})
+    check(False, 'an item not offered is refused')
+except app.Fail as e:
+    check(e.code == 'pocket_refused' and 'not offered' in e.detail, 'an item not offered is refused (pocket_refused, a plain sentence)')
+print('%d passed, %d failed' % (ok, bad))
+sys.exit(1 if bad else 0)

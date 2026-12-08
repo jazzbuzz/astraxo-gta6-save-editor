@@ -318,16 +318,26 @@ if os.path.isfile(_jps):
 # Each photo goes only on a look with exactly the kits his save held when he took it (kits_fp).
 PH = cat['photos']
 _pf = lambda x: os.path.join(HERE, 'rims', 'outfits', x['pic'] + '.webp')
-check(len(PH) == 9 and [x['base'] for x in PH].count(True) == 1 and all(x['nth'] == 1 for x in PH)
+check(len(PH) == 57 and [x['base'] for x in PH].count(True) == 1 and len([x for x in PH if x['game']]) == 49 and all(x['nth'] == 1 for x in PH)
       and all(os.path.isfile(_pf(x)) and hashlib.sha256(open(_pf(x), 'rb').read()).hexdigest() == x['picSha'] == O.own_pic(x['pic']) for x in PH)
       and O.own_pic('jason_police') == OWN[0]['picSha'] and O.own_pic('') is None and O.own_pic('jason_list_') is None,
-      'photos: 9 (8 outfits + Jason in a game outfit), each picture there with the sha256 outfits.json names (own_pic serves them)')
+      'photos: 57 (8 outfits + Jason in the 49 game outfits, one the start picture), each picture there with the sha256 outfits.json names (own_pic serves them)')
 # The owner on the naked photo: "make only the parts for jason, only his dick, put some love on it": a pink heart over
 # just that spot, no photo blurred (no 18+ list).
 check(not any(x['adult'] for x in PH) and [x['name'] for x in PH if x['base']] == ['Hawaiian Shirt, Tank & Pants']
-      and O.photo_info(1) == {'base': {'pic': 'jason_base', 'name': 'Hawaiian Shirt, Tank & Pants'}, 'adult': []}
+      and O.photo_info(1)['names'] == {x['pic']: x['name'] for x in PH if x['fp']} and len(O.photo_info(1)['names']) == 8 and O.photo_info(1)['names']['jason_list_dirt_bike'] == 'Dirt Bike'
+      and {k: v for k, v in O.photo_info(1).items() if k not in ('game', 'names')} == {'base': {'pic': 'jason_base', 'name': 'Hawaiian Shirt, Tank & Pants'}, 'adult': []}
       and O.photo_info(0)['base'] is None,
       'photos: none blurred (18+ list empty); Jason starts in Hawaiian Shirt, Tank & Pants; Lucia has none yet')
+# 2026-12-07 Look book: the game's own outfits (his PS5 screenshots of Wardrobe -> Outfits, 2 to 50 of 50; 1 is the
+# Saved Outfits folder), one photo each, in the game's order, each in one filter group; no fp (picked in the game)
+_G = O.photo_info(1)['game']
+check([g['n'] for g in _G] == list(range(2, 51)) and len({g['pic'] for g in _G}) == 49 and all(g['group'] in O.GAME_GROUPS for g in _G)
+      and _G[0] == {'n': 2, 'name': 'Hawaiian Shirt, Tank & Pants', 'pic': 'jason_base', 'group': 'everyday', 'note': None, 'base': True}
+      and _G[15]['name'] == 'Big Shots Workwear' and _G[15]['group'] == 'work' and _G[29] == {'n': 31, 'name': 'Stock 305 Fit', 'pic': 'jason_game_31_stock_305_fit', 'group': 'brands', 'note': 'Part of Ultimate Edition', 'base': False}
+      and _G[-1]['name'] == 'Nightwear' and _G[-1]['group'] == 'home' and not any(x['fp'] for x in PH if x['game'])
+      and O.photo_info(0)['game'] == [],
+      'photos: 49 game outfits for Jason, numbered 2-50 as the game lists them, each in a filter group, none with a fingerprint; Lucia none')
 _oj = json.load(open(os.path.join(HERE, 'rims', 'outfits.json'), encoding='utf-8'))['photos']
 _hearts = {x['id']: x.get('heart') for x in _oj if x.get('heart')}
 try:
@@ -366,9 +376,9 @@ if os.path.isfile(_jls):
     _e = O._outfit_entries(_secs[M._sec(_ents, O.SEC_LOOKS)])[1]
     _at = {'%08x' % x['key']: x['kits'] for x in _e['slots']}
     _raw = json.load(open(os.path.join(HERE, 'rims', 'outfits.json'), encoding='utf-8'))['photos']
-    check(all(O.kits_fp(1, _at[r['slot']]) == r['fp'] for r in _raw if not r.get('base'))
+    check(all(O.kits_fp(1, _at[r['slot']]) == r['fp'] for r in _raw if not r.get('base') and not r.get('game'))
           and {s['name'] for s in O.named_state(_e, 1)['slots'] if s['state'] == 'outfit' and not s['hidden'] and s['name'] != 'Outfit'}
-          == {r['name'] for r in _raw if not r.get('base')},
+          == {r['name'] for r in _raw if not r.get('base') and not r.get('game')},
           "photos: each is kit for kit the slot of the owner's save (20261206-114153 SARC0004) his screenshots show, the same 8 shown outfits")
     _L = O.outfit_list(_lb, 1)
     check(_L['photos'] == O.photo_info(1) and {x['name']: x['pic'] for x in _L['named']['items'] if x['pic'] and x['src'] != 'preset'} == _named_pics

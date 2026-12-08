@@ -121,7 +121,7 @@ try:
     # job_patch calls it only for a variants change that raises the value
     calls = []
     app._variants_other_saves = lambda s: calls.append(s['file'])
-    app._patch_one = lambda s, ch, pol=None: None
+    app._patch_one = lambda s, ch, pol=None, oe=None: None
     app.check_changes = lambda s, ch, pol: None
     app.STATE['slots'] = [picked, auto]
     app.job_patch('sdimg_SAVEDATASARC0004', [{'src': 'variants', 'inv': 0, 'idx': 0, 'value': 0, 'newValue': 1}])

@@ -59,7 +59,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.7.7'
+VERSION = '0.7.8'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -1683,7 +1683,7 @@ def load_account(sess, acc):
     stage('ready')
 
 
-def job_patch(slot_file, changes, oe=None):
+def job_patch(slot_file, changes, oe=None, pocket=None):
     """Patch the chosen slot only: one GarlicSaves lock job per Prepare changes, since GarlicSaves blocks bursts of jobs.
     The page opens the autosave, which is what Continue loads."""
     if slot_file == LIBEDIT_FILE:       # library editor: edits a library save into a new library copy, no upload
@@ -1701,7 +1701,7 @@ def job_patch(slot_file, changes, oe=None):
         raise Fail('bad_slot')
     pol = policy_now()                  # 0.4.0: one policy for the whole Prepare
     check_changes(slot, changes, pol)
-    _patch_one(slot, changes, pol, oe)
+    _patch_one(slot, changes, pol, oe, **({'pocket': pocket} if pocket else {}))
     if any(isinstance(c, dict) and c.get('src') == 'variants' and int(c.get('newValue') or 0) > int(c.get('value') or 0)
            for c in changes):
         _variants_other_saves(slot)
@@ -1822,7 +1822,7 @@ APP_CODES = {'not_released': 'not_released', 'phone_not_enabled': 'not_released'
 FILE_WARN = 2334928                     # the largest save file the game wrote on this PC (plan, engine_changes F)
 
 
-def _patch_one(slot, changes, pol=None, oe=None):
+def _patch_one(slot, changes, pol=None, oe=None, pocket=None):
     stage('patching')
     pol = pol or policy_now()
     src = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])     # after a Save Swap: the swapped-in save
@@ -1832,9 +1832,10 @@ def _patch_one(slot, changes, pol=None, oe=None):
     except money.SaveError as e:
         raise Fail(APP_CODES.get(str(e), 'save_' + str(e)), getattr(e, 'detail', '') or '')
     data, oe_n = _oe_apply(data, oe)     # 0.7.6: the Outfit editor's slots, after the other changes (same upload)
-    if not plog and not oe_n:
+    data, pk_n = _pocket_apply(data, pocket)   # 2026-12-08: pocket items (Adrenaline, Zombix ...), Save Garage's, Trial
+    if not plog and not oe_n and not pk_n:
         raise Fail('no_change')
-    if oe_n:
+    if oe_n or pk_n:
         _check_size(slot, data)
     # 0.6.2 (the owner: "how can I know which car is added"): cars left out because the save already has them (or they were
     # picked twice); the Upload step names them. Each Prepare starts from the save as downloaded, so the list is this one's.
@@ -1858,7 +1859,51 @@ def _patch_one(slot, changes, pol=None, oe=None):
             _libedit_overwrite(slot, data, done, pol)
         return
     _import_slot(slot, data, ([{'kind': 'swap', 'from': 0, 'to': 1}] if slot.get('base') else []) + done
-                 + ([{'kind': 'outfit_editor', 'from': 0, 'to': oe_n}] if oe_n else []))
+                 + ([{'kind': 'outfit_editor', 'from': 0, 'to': oe_n}] if oe_n else [])
+                 + ([{'kind': 'pocket', 'from': 0, 'to': pk_n}] if pk_n else []))
+
+
+# 2026-12-08 Pocket items (Trial; a user on Discord: "add adrenaline shots and zombix ... modify its count", the owner: "Yes,
+# add it"). Save Garage's consumables feature (engine/sgx/consumables.py, by NotHGM, GPL-3.0) fills Adrenaline, Zombix,
+# Cigarettes, the Macizo Cigar, the Driip Vape, the Joint and the two Manifesticks to the most the game itself was seen
+# to write (Adrenaline 3, Zombix 5 ...), never more; it checks the inventory before and after and writes nothing it
+# refuses. /api/pocket reads them (read only); /api/patch's optional 'pocket' {lucia|jason: [ids] | 'all'} is applied
+# after the other changes of the same Prepare, so it goes up in the same upload.
+POCKET_SAY = {'consumables_layout': "this save's pocket items are not laid out as expected",
+              'item_limit': 'the save holds too many items to add more', 'not_offered': 'that item is not offered',
+              'guid_overflow': 'no room for a new item number', 'verify_failed': 'the check after the change did not match',
+              'inventory_damaged': "this save's inventory is damaged", 'bad_request': 'the change was not understood'}
+
+
+def _pocket_mod():
+    from sgx import consumables, featurelib
+    return consumables, featurelib.FeatureError
+
+
+def pocket_read(slot_file):
+    """/api/pocket: each character's pocket items, how many it carries and the most (read only)."""
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    CN, FE = _pocket_mod()
+    try:
+        return CN.read(_slot_bytes(slot))
+    except FE as e:
+        raise Fail('pocket_refused', 'Pocket items: %s.' % POCKET_SAY.get(str(e), str(e)))
+
+
+def _pocket_apply(data, pocket):
+    """(new bytes, number of items raised) for the Prepare's 'pocket'; logs each one."""
+    if not pocket:
+        return data, 0
+    CN, FE = _pocket_mod()
+    try:
+        out, plog = CN.apply(data, pocket)
+    except FE as e:
+        raise Fail('pocket_refused', 'Pocket items: %s.' % POCKET_SAY.get(str(e), str(e)))
+    for x in plog:
+        log('Pocket items (Trial, Save Garage by NotHGM): %s %s -> %s' % (x.get('label'), x.get('from'), x.get('to')))
+    return out, len(plog)
 
 
 # 0.7.6 Outfit editor (Trial; the owner: "start" on porting Save Garage's). Save Garage's Custom Outfit Editor
@@ -2143,6 +2188,65 @@ def swap_cars(source_id):
     except (OSError, ValueError, KeyError, IndexError, TypeError, struct.error, money.SaveError, NameError):
         summary = None
     return {'id': source_id, 'cars': cars, 'summary': summary}
+
+
+# ---- Saved car looks (2026-12-07, Trial; neon_vehicles "Saved car looks"): a car's exact look from any save on this PC,
+# kept in DATA/car_looks.json, then put on a new phone car or onto the same model the edited save already has.
+CAR_LOOKS, CAR_LOOKS_MAX = DATA / 'car_looks.json', 200
+
+
+def _looks_read():
+    try:
+        d = json.loads(CAR_LOOKS.read_text('utf-8'))
+        return [x for x in d if isinstance(x, dict) and neon_vehicles.look_parts(x.get('parts')) is not None
+                and isinstance(x.get('model'), str)] if isinstance(d, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _looks_write(looks):
+    DATA.mkdir(parents=True, exist_ok=True)
+    tmp = CAR_LOOKS.with_name(CAR_LOOKS.name + '.tmp')
+    tmp.write_text(json.dumps(looks, indent=1), 'utf-8')
+    os.replace(tmp, CAR_LOOKS)
+
+
+def car_looks():
+    """/api/car_looks: the saved looks, newest first: [{id, model, name, n, from, added, parts}]."""
+    offer = neon_vehicles.catalog_data()['offer']
+    return {'looks': [x for x in _looks_read() if x['model'] in offer]}
+
+
+def car_look_save(source_id, key, name=None):
+    """/api/car_look_save {source, k[, name]}: keep the look of car k of a Save Swap source (read only)."""
+    src = next((s for s in swap_sources() if s['id'] == str(source_id or '')), None)
+    if not src:
+        raise Fail('save_stale_item', 'that save is no longer on this PC')
+    try:
+        lk = neon_vehicles.car_look(Path(src['path']).read_bytes(), key)
+    except (OSError, ValueError, KeyError, IndexError, TypeError, struct.error, money.SaveError):
+        lk = None
+    if not lk:
+        raise Fail('bad_request', 'The look of this car cannot be copied.')
+    with LOCK:
+        looks = _looks_read()
+        same = next((x for x in looks if x['model'] == lk['id'] and x['parts'] == lk['parts']), None)
+        if same:
+            return {'look': same, 'had': True}
+        label = str(name or '').strip()[:40] or lk['name']
+        look = {'id': hashlib.sha1((lk['id'] + lk['parts']).encode()).hexdigest()[:12], 'model': lk['id'], 'name': label,
+                'car': lk['name'], 'n': lk['n'], 'from': ('%s · %s' % (src.get('user') or '', src.get('subtitle') or '')).strip(' ·')[:80],
+                'plate': lk.get('plate') or '', 'added': int(time.time()), 'parts': lk['parts']}
+        _looks_write(([look] + looks)[:CAR_LOOKS_MAX])
+    log('car look saved (Trial): %s (%d parts) from %s' % (look['car'], look['n'], look['from']))
+    return {'look': look, 'had': False}
+
+
+def car_look_delete(look_id):
+    with LOCK:
+        looks = _looks_read()
+        _looks_write([x for x in looks if x['id'] != look_id])
+    return car_looks()
 
 
 # ---- Claude Lab (0.6.0, owner build only; engine/claude_lab.py): the owner sends a save and a note to Claude, on this PC
@@ -3445,6 +3549,52 @@ def job_upload():
     record_history(sess, c)
 
 
+# 2026-12-07 Trial (owner: "i want a specific save to be uploaded only!", owner copy only until he tested it on his PS5):
+# Upload sends only the saves changed here (slots marked modified); every other save stays on the PS5 as it is. The PS5
+# does not overwrite a save it has, so the user deletes ONLY those saves there first (the Upload page names them). The
+# full library is still downloaded and kept, so Restore original + a normal upload brings everything back.
+UPLOAD_ONLY_OK = False   # 2026-12-08 owner: "please remove it! it delete all my other saves": off in every copy
+
+
+def upload_only_files():
+    """The save files Upload sends when 'only changed' is on, or None (off, not offered, nothing changed)."""
+    with LOCK:
+        if not (UPLOAD_ONLY_OK and STATE.get('uploadOnly')):
+            return None
+        keep = {s['file'] for s in STATE.get('slots', []) if s.get('modified')}
+    return keep or None
+
+
+def upload_only_filter(manifest_path):
+    """Leave only the changed saves in dt_metadata's upload manifest (dt_source sends what it lists and sets the sizes
+    from it). Returns how many files go, or 0 when the whole library goes as before."""
+    keep = upload_only_files()
+    if not keep:
+        return 0
+    doc = json.loads(Path(manifest_path).read_text())
+    n = 0
+    for entry in doc.values():
+        if not isinstance(entry, dict) or not isinstance(entry.get('files'), list):
+            continue
+        files = [f for f in entry['files'] if f.get('file') in keep]
+        if not files:
+            raise Fail('upload_failed', 'Only changed saves: none of them is in the upload. Turn it off, or press Retry.')
+        entry['files'] = files
+        n += len(files)
+    Path(manifest_path).write_text(json.dumps(doc, indent=2) + chr(10))
+    log('Upload only changed saves (Trial): %d file(s): %s' % (n, ', '.join(sorted(keep))))
+    return n
+
+
+def set_upload_only(on):
+    """/api/upload_only {on}: the Upload page's switch (owner copy only)."""
+    if not UPLOAD_ONLY_OK:
+        raise Fail('bad_request', 'not in this copy')
+    with LOCK:
+        STATE['uploadOnly'] = on is True
+    return {'uploadOnly': on is True}
+
+
 def power_reply_line(line):
     """dt_source's line for each power request of the PS5 during an upload: which reply the PS5 got (original or
     extended) and whether its data comes over IPv4 or IPv6, with no address or ID in it. It goes to Show details. When
@@ -3501,9 +3651,11 @@ def _send_upload(c, lib, up):
               '--user-name', STATE['user']['name'], '--manifest-output', str(up / 'generated-upload-manifest.json'),
               '--source', str(lib / 'Transfer-Metadata' / 'metadata.db'), '--entry-id', str(STATE['entryId'])])
     total = len(list((lib / 'Saves' / STATE['user']['id'] / STATE['title']).glob('sdimg_*')))
+    if UPLOAD_CHECK.get('expect') is None:
+        total = upload_only_filter(up / 'generated-upload-manifest.json') or total
     env = {'DT_METADATA': str(up / 'generated-metadata.db'), 'DT_ASSETS': str(lib), 'DT_MANIFEST': str(up / 'generated-upload-manifest.json'),
            'DT_UPLOAD_KIND': 'save', 'DT_LOG': str(up / 'dt-source.log'), 'DT_PAIRING_PREFIX': str(prefix_path()), 'DT_EXPECTED_HOST_ID': c['hostId'],
-           'DT_AUTO_POWER': '1', 'DT_PORT': '1004', 'DT_DATA_PORT': '1005', 'DT_DISCOVERY_PORT': '1006', "DT_HOST_NAME": "GTA6 Save Editor",
+           'DT_AUTO_POWER': '1', 'DT_PORT': '1004', 'DT_DATA_PORT': '1005', 'DT_DISCOVERY_PORT': '1006', "DT_HOST_NAME": "AstraXO",
            'DT_ORACLE_HOST': '127.0.0.1', 'DT_ORACLE_PORT': str(relay().port), 'DT_SYSTEM_VERSION': c['firmware']}
     if MAC:     # Mac 走 Wi-Fi 时常收不到主机的搜索广播：让传回程序主动向主机报到
         env['DT_CONSOLE_IP'] = c['host']
@@ -4372,6 +4524,7 @@ def public_state():
             if isinstance(a, dict):
                 a['region'] = REGIONS.get(a.get('title')) if a.get('title') else None
         s['policy'] = pol
+        s['uploadOnlyOk'] = bool(UPLOAD_ONLY_OK)
         if s.get('libedit'):             # the library slot: shown with the policy without Test mode, as it is edited
             lp = policy_now(test=False)
             lhide = {k for k, on in lp['release'].items() if not on}
@@ -4716,6 +4869,12 @@ class H(BaseHTTPRequestHandler):
             if path in ('/api/comm_vote', '/api/comm_votes', '/api/comm_comments', '/api/comm_comment', '/api/comm_comment_del',
                         '/api/comm_report', '/api/comm_delete', '/api/comm_moderate'):
                 return self._send(200, comm_action(path[10:], body))
+            if path == '/api/car_looks':         # 2026-12-07 Trial: saved car looks
+                return self._send(200, car_looks())
+            if path == '/api/car_look_save':
+                return self._send(200, car_look_save(body.get('source'), body.get('k'), body.get('name')))
+            if path == '/api/car_look_delete':
+                return self._send(200, car_look_delete(str(body.get('id') or '')))
             if path == '/api/swap_cars':         # Save Swap: the cars in one source save, with their pictures (read only)
                 return self._send(200, swap_cars(body.get('id')))
             if path == '/api/forget_account':    # take a user off the list now (deleted on the PS5)
@@ -4738,8 +4897,10 @@ class H(BaseHTTPRequestHandler):
                 set_test_mode(isinstance(body, dict) and body.get('on') is True)
                 return self._send(200, public_state())
             if path == '/api/patch':
-                slot, changes, oe = body['slot'], body['changes'], body.get('outfitEditor') or None
-                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe))})
+                slot, changes, oe, pk = body['slot'], body['changes'], body.get('outfitEditor') or None, body.get('pocket') or None
+                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk))})
+            if path == '/api/pocket':            # 2026-12-08 Trial: Save Garage's pocket items (Adrenaline, Zombix ...), read only
+                return self._send(200, pocket_read(body.get('slot')))
             if path == '/api/outfit_editor':     # 0.7.6 Trial: Save Garage's Outfit editor reads the outfit slots (read only)
                 return self._send(200, outfit_editor_read(body.get('slot')))
             if path == '/api/outfit_editor_check':   # 0.7.6 Trial: checks an outfit edit, nothing written
@@ -4772,6 +4933,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {'job': start_job('patch', lambda: job_doctor(slot, ids))})
             if path == '/api/restore':
                 return self._send(200, {'job': start_job('restore', job_restore)})
+            if path == '/api/upload_only':     # 2026-12-07 Trial, owner copy: send only the changed saves
+                return self._send(200, set_upload_only(body.get('on')))
             if path == '/api/upload':
                 if not STATE['readyToUpload']:
                     raise Fail('nothing_to_upload')
@@ -4827,6 +4990,9 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.7.8': [   # 2026-12-08: Pocket items (Trial), PS5 shows "AstraXO", Community cards keep their photo, Coil Shocker ammo, Send-only-changed removed
+        ('Fixed', 'General bug fixes.'),
+    ],
     '0.7.7': [   # 2026-12-07: police / unique versions no longer "Owned" when only the normal car is; can be added as a second car (Trial)
         ('Fixed', 'General bug fixes.'),
     ],

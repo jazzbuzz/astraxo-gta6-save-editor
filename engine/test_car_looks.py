@@ -1,0 +1,117 @@
+"""2026-12-07 Trial: saved car looks (neon_vehicles "Saved car looks", app car_looks). Runs on the decrypted saves on this
+PC, read only: every change is made in memory and never written to a save file.
+python engine/test_car_looks.py"""
+import glob, os, sys, tempfile, time
+from pathlib import Path
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import neon_vehicles as nv
+
+passed = failed = 0
+def check(ok, name, info=''):
+    global passed, failed
+    passed, failed = passed + bool(ok), failed + (not ok)
+    print('PASS' if ok else 'FAIL', name, '' if ok else info)
+
+t0 = time.time()
+files, seen = [], set()
+for f in sorted(glob.glob(os.path.expanduser('~/GTA6SaveEditor/consoles/*/sessions/*/dec/*/SARC*')), key=os.path.getmtime, reverse=True):
+    st = os.stat(f)
+    if (st.st_size, int(st.st_mtime)) in seen or st.st_size < 100000:
+        continue
+    seen.add((st.st_size, int(st.st_mtime)))
+    files.append(f)
+    if len(files) >= 14:
+        break
+saves = []
+for f in files:
+    b = open(f, 'rb').read()
+    try:
+        saves.append((f, b, nv.save_cars(b)))
+    except Exception as e:                      # noqa: BLE001 - a save this editor cannot read is skipped
+        print('  (skipped %s: %r)' % (f, e))
+check(len(saves) >= 3, 'saves on this PC to test with', len(saves))
+
+# A. reading a look
+f0, b0, cars0 = next((s for s in saves if any(c['look'] for c in s[2])), (None, None, []))
+lk = nv.car_look(b0, next(c['look'] for c in cars0 if c['look'])) if b0 else None
+check(lk and lk['n'] >= 20 and len(lk['parts']) == 8 * lk['n'] and nv.look_parts(lk['parts']) is not None, 'A. a car look: its whole parts list', lk and lk['n'])
+check(nv.look_hex(nv.look_parts(lk['parts'])) == lk['parts'], 'A. look text <-> parts round trip')
+check(all(nv.look_parts(x) is None for x in ('', 'abc', 'zzzzzzzz', 'ABCDEF01', '0' * (8 * (nv.LOOK_MAX + 1)), '%08x' % nv.OMITTED_PART,
+                                               '%08x' % next(iter(nv.TRACKER_PARTS)))), 'A. a bad look text is refused (empty, not hex, upper case, too long, omitted or tracker part)')
+check(nv.car_look(b0, 'ffffffff') is None and nv.car_look(b0, 'nothex!!') is None, 'A. a key that is no car: no look')
+check(nv.pick_entry(lk['id'] + '|x=' + lk['parts'])['build']['parts'] == nv.look_parts(lk['parts']), 'A. pick "<id>|x=<look>" carries the look')
+check(nv.pick_entry(lk['id'] + '|x=' + lk['parts'] + '|r=00000000') is None and nv.pick_entry(lk['id'] + '|x=zz') is None, 'A. a look with other options, or a bad one: refused')
+
+# B/C. a new car with the look, in a save without that model; a save with it refuses a second one
+added = dup = None
+for f, b, cars in saves:
+    if f == f0:
+        continue
+    has = any(c['id'] == lk['id'] for c in cars)
+    try:
+        nb, log = nv.add_phone_cars(b, [lk['id'] + '|x=' + lk['parts']])
+    except nv.SaveError as e:
+        if has and str(e) == 'phone_duplicate' and dup is None:
+            dup = f
+        continue
+    if added is None and not has:
+        added = (f, b, nb)
+check(added is not None, 'B. the look goes into another save as a new phone car')
+if added:
+    f, b, nb = added
+    back = [nv.car_look(nb, c['look']) for c in nv.save_cars(nb) if c['id'] == lk['id'] and c['look']]
+    check(any(x and x['parts'] == lk['parts'] for x in back), 'B. read back: the new car has exactly that look')
+    check(len(nv.save_cars(nb)) == len(nv.save_cars(b)) + 1, 'B. one car more, nothing else gone')
+check(dup is not None, 'C. a save that has the model refuses a second one (phone_duplicate): the page offers Replace instead')
+
+# D. replace: the look onto a car of the same model the save has (tune "<key>|x=<look>")
+done = None
+for f, b, cars in saves:
+    for c in cars:
+        if not c['look']:
+            continue
+        mine = nv.car_look(b, c['look'])
+        if not mine:
+            continue
+        other = next((nv.car_look(b2, c2['look']) for f2, b2, cars2 in saves if f2 != f for c2 in cars2
+                      if c2['id'] == mine['id'] and c2['look'] and nv.car_look(b2, c2['look'])['parts'] != mine['parts']), None)
+        my = next((x for x in nv.my_cars(nv._state(*[nv._sections(b)[1][i] for i in nv._sections(b)[5:7]])) if x.get('k') == c['look']), None)
+        if other and my:
+            done = (f, b, c, mine, other)
+            break
+    if done:
+        break
+check(done is not None, 'D. a model in two saves with two different looks, one of them on the player\'s list')
+if done:
+    f, b, c, mine, other = done
+    nb, log = nv.tune_cars(b, [c['look'] + '|x=' + other['parts']])
+    after = nv.car_look(nb, c['look'])
+    check(after and after['parts'] == other['parts'] and log['tuned'] == 1, 'D. Replace: your car now has the other look')
+    check(after['plate'] == mine['plate'], 'D. Replace: its plate stays')
+    keep = lambda bb: [(x['name'], x['look'] and nv.car_look(bb, x['look'])['parts']) for x in nv.save_cars(bb) if x['look'] != c['look']]
+    check(keep(nb) == keep(b), 'D. Replace: every other car is byte for byte the same')
+    nb2, _ = nv.tune_cars(nb, [c['look'] + '|x=' + mine['parts']])
+    check(nb2 == b, 'D. Replace back: the save is exactly as before')
+    try:
+        nv.tune_cars(b, [c['look'] + '|x=' + other['parts'] + '|r=00000000'])
+        check(False, 'D. a tune with a look and more: refused')
+    except nv.SaveError:
+        check(True, 'D. a tune with a look and more: refused')
+
+# E. the app's list of saved looks (a temporary file)
+import app
+real = app.CAR_LOOKS
+try:
+    app.CAR_LOOKS = Path(tempfile.mkdtemp(prefix='looks-')) / 'car_looks.json'
+    check(app.car_looks() == {'looks': []}, 'E. no file: no looks')
+    app._looks_write([{'id': 'a1', 'model': lk['id'], 'name': 'Mine', 'parts': lk['parts'], 'n': lk['n']},
+                      {'id': 'b2', 'model': lk['id'], 'name': 'Bad', 'parts': 'zz'}, {'id': 'c3', 'model': 'no_such_car', 'name': 'X', 'parts': lk['parts']}])
+    check([x['id'] for x in app.car_looks()['looks']] == ['a1'], 'E. a bad look or an unknown car in the file is left out')
+    check(app.car_look_delete('a1') == {'looks': []}, 'E. delete')
+    app.CAR_LOOKS.write_text('not json', 'utf-8')
+    check(app.car_looks() == {'looks': []}, 'E. a broken file: no looks, no crash')
+finally:
+    app.CAR_LOOKS = real
+print('%d passed, %d failed (%.0f s)' % (passed, failed, time.time() - t0))
+sys.exit(1 if failed else 0)
