@@ -691,7 +691,7 @@
   const CM_TH0 = (id = '') => ({id,items:[],more:false,loading:false,error:'',count:0,text:'',sending:false,del:0});
   // 2026-12-06 login / user: the free GTA app's Community sign-in (state.commLogin); user null = as the editor says (state.commUser)
   const CM_LOGIN0 = () => ({name:'',pw:'',mode:'in',busy:false,error:''});
-  let cm = {folder:'',folderWant:'',tab:'get',sort:'new',q:'',items:[],more:false,me:null,loading:false,error:'',at:0,open:'',pic:0,slot:'',why:'',del:'',th:CM_TH0(),vu:'',vd:'',share:CM_SHARE0(),user:null,login:CM_LOGIN0()};
+  let cm = {folder:'',folderWant:'',glow:'',from:null,older:false,dlWant:false,tab:'get',sort:'new',q:'',items:[],more:false,me:null,loading:false,error:'',at:0,open:'',pic:0,slot:'',why:'',del:'',th:CM_TH0(),vu:'',vd:'',share:CM_SHARE0(),user:null,login:CM_LOGIN0()};
   const cmUser = () => cm.user ?? state?.commUser ?? '';
   const cmNeedLogin = () => state?.commLogin === true && !cmUser();
   // the free app's sign-in ended (password changed, account ended, editor restarted): show the sign-in again
@@ -822,13 +822,26 @@
     const keep = items.filter(s=>s.id === cm.share?.source || swapLab(s.id).fav || (mine(s) && (!newest[s.user] || s.where === newest[s.user])));
     return cm.folder ? [...keep.filter(s=>s.user === cm.folder), ...keep.filter(s=>s.user !== cm.folder)] : keep;   // a folder just added: first
   }
+  // the saves that just came for Share a save: the folder picked with Browse, or the PS5 download started here
+  function cmFresh() {
+    const f = cm.from;
+    if (!f) return [];
+    return (aux.swap?.data?.items || []).filter(s=>!swapLab(s.id).del && s.user === f.user && (f.kind !== 'ps5' || s.where === f.where));
+  }
   function cmShareTab() {
-    const sh = cm.share, a = aux.swap || {}, list = cmSources();
+    const sh = cm.share, a = aux.swap || {}, list = cmSources(), fresh = cmFresh();
     if (sh.done) return `<section class="cm-done" role="status"><span class="cm-done-ic">${icon('check')}</span><strong>${esc(t('cmSharedT'))}</strong><p>${esc(t('cmSharedD'))}</p><div class="actions">${button(t('cmSeeIt'),'cmSeeIt','primary')}${button(t('cmShareAnother'),'cmShareAgain','')}</div></section>`;
     const step = (n, title, sub, body, on) => `<section class="cm-step${on ? ' on' : ''}"><div class="cm-step-h"><span class="cm-step-n">${n}</span><div><strong>${esc(title)}</strong>${sub ? `<small>${esc(sub)}</small>` : ''}</div></div>${body}</section>`;
-    const src = list.find(s=>s.id === sh.source);
-    const pick = a.loading && !list.length ? skeleton(3) : !list.length ? `<div class="cm-empty small"><strong>${esc(t('cmNoSources'))}</strong><p>${esc(t('cmNoSourcesD'))}</p></div>`
-      : `<div class="cm-srcs" role="radiogroup" aria-label="${esc(t('cmStep1'))}">${list.slice(0,30).map(s=>`<button type="button" class="cm-src${s.id === sh.source ? ' on' : ''}" role="radio" aria-checked="${s.id === sh.source}" data-action="cmSource" data-id="${esc(s.id)}" ${sh.sending ? 'disabled' : ''}>${icon('save')}<span><b>${esc(s.subtitle || s.file)}</b><small>${esc([String(s.user || '').replace(/^Folder: /, 'Folder '), slotLabel(s.file)].filter(Boolean).join(' · '))}</small><small class="doc-when">${esc([Number.isFinite(Number(s.progress)) ? tv('slotPct',{p:pctText(s.progress)}) : '', cmTime(s.gameSaved || s.saved)].filter(Boolean).join(' · '))}</small></span></button>`).join('')}</div>`;   // 2026-12-05 (owner): which save, from where, %, local date and time
+    const src = [...fresh, ...list].find(s=>s.id === sh.source);
+    // 2026-12-08 owner: "why all these saves ... either he can browse from folder or download the save from his ps5! and then it
+    // shows": two big choices; only the saves that just came (that folder, or that PS5 download) show, the older ones fold away
+    const tile = s => `<button type="button" class="cm-src${s.id === sh.source ? ' on' : ''}${s.id === cm.glow ? ' glow' : ''}" role="radio" aria-checked="${s.id === sh.source}" data-action="cmSource" data-id="${esc(s.id)}" ${sh.sending ? 'disabled' : ''}>${icon('save')}<span>${s.id === cm.glow ? `<em class="cm-new">${icon('check')} Just added</em>` : ''}<b>${esc(s.subtitle || s.file)}</b><small>${esc([String(s.user || '').replace(/^Folder: /, 'Folder '), slotLabel(s.file)].filter(Boolean).join(' · '))}</small><small class="doc-when">${esc([Number.isFinite(Number(s.progress)) ? tv('slotPct',{p:pctText(s.progress)}) : '', cmTime(s.gameSaved || s.saved)].filter(Boolean).join(' · '))}</small></span></button>`;   // 2026-12-05 (owner): which save, from where, %, local date and time
+    const grid = l => `<div class="cm-srcs" role="radiogroup" aria-label="${esc(t('cmStep1'))}">${l.map(tile).join('')}</div>`;
+    const freshIds = new Set(fresh.map(s=>s.id)), mine = list.filter(s=>s.id === sh.source && !freshIds.has(s.id)), older = list.filter(s=>!freshIds.has(s.id) && s.id !== sh.source);
+    const fromWord = cm.from?.kind === 'folder' ? `From ${String(cm.from.user || '').replace(/^Folder: /, '')}` : 'From your PS5 download';
+    const freshBox = fresh.length ? `<div class="cm-fresh"><h4>${icon(cm.from?.kind === 'folder' ? 'folder' : 'download')}<span>${esc(fromWord)}</span><small>${sh.source && freshIds.has(sh.source) ? 'Picked. Fill in step 3 and share' : 'Tap the save you want to share'}</small></h4>${grid([...fresh, ...mine])}</div>` : mine.length ? grid(mine) : '';
+    const olderBox = older.length ? `<button type="button" class="cm-older-btn" data-action="cmOlder" aria-expanded="${!!cm.older}">${icon('chevron')}<span>${cm.older ? 'Hide older saves' : 'Older saves'}</span><small>${older.length}</small></button>${cm.older ? grid(older.slice(0,30)) : ''}` : '';
+    const pick = a.loading && !list.length && !fresh.length ? skeleton(3) : freshBox + olderBox;
     const c = sh.card, d = c?.doctor;
     const docLine = !c ? '' : !d || !d.ok ? `<p class="cm-doc warn">${icon('alert')}<span>${esc(t('cmDocNone'))}</span></p>`
       : !d.count ? `<p class="cm-doc ok">${icon('shield')}<span>${esc(t('cmDocOk'))}</span></p>`
@@ -842,7 +855,8 @@
     const steps = sh.sending || sh.step ? `<ol class="cm-progress" role="status">${['check','send','done'].map((k,i)=>{ const at = ['check','send','done'].indexOf(sh.step); return `<li class="${i < at ? 'done' : i === at ? 'now' : ''}">${icon(i < at ? 'check' : k === 'send' ? 'upload' : k === 'check' ? 'shield' : 'star')}<span>${esc(t({check:'cmStepCheck',send:'cmStepSend',done:'cmStepDone'}[k]))}</span></li>`; }).join('')}</ol>` : '';
     const form = `<label class="cm-field" for="cm-title"><span>${esc(t('cmTitle'))}</span><input id="cm-title" type="text" maxlength="60" value="${esc(sh.title)}" placeholder="${esc(t('cmTitlePh'))}" ${sh.sending ? 'disabled' : ''}></label><label class="cm-field" for="cm-body"><span>${esc(t('cmText'))}</span><textarea id="cm-body" maxlength="600" rows="3" placeholder="${esc(t('cmTextPh'))}" ${sh.sending ? 'disabled' : ''}>${esc(sh.body)}</textarea></label><div class="cm-field"><span>${esc(t('cmTags'))}</span><div class="cm-chips">${tags}</div></div><div class="cm-field"><span>${esc(tv('cmPhotos',{n:sh.photos.length}))}</span><div class="cm-phs">${photos}${addPh}</div></div>`;
     // 0.6.2 (owner: "why there is no browse folder"): share a save from a folder, ZIP or file on this PC (Save Swap's folder job)
-    const folderRow = `<div class="cm-folder">${icon('folder')}<span><b>${esc(t('cmFolderT'))}</b><small>${esc(t('cmFolderD'))}</small></span>${button(t('cmBrowse'),PHONE ? 'fsOpen' : 'cmBrowse','small-btn ghost cm-browse',blocked() || sh.sending)}</div>`;
+    const off = blocked() || sh.sending ? 'disabled' : '', who = state?.user?.name || '';
+    const folderRow = `<div class="cm-choose"><button type="button" class="cm-choice" data-action="${PHONE ? 'fsOpen' : 'cmBrowse'}" ${off}><span class="cm-choice-ic">${icon('folder')}</span><span><b>Browse a folder</b><small>A folder, ZIP or save file on this PC</small></span></button><button type="button" class="cm-choice ps5" data-action="cmDownload" ${off}><span class="cm-choice-ic">${icon('download')}</span><span><b>Download from my PS5</b><small>${who ? `PS5 user ${esc(who)} · ` : ''}you come right back here</small></span></button></div>`;
     return step(1,t('cmStep1'),t('cmStep1D'),folderRow + pick,!src) + step(2,t('cmStep2'),src ? (src.subtitle || src.file) : '',check,!!src && !c) + step(3,t('cmStep3'),'',form,!!c)
       + `<p class="cm-privacy">${icon('shield')}<span>${esc(t('cmPrivacy'))}</span></p>${steps}<div class="actions cm-share-go">${button(sh.sending ? t('cmSharing') : t('cmShare'),'cmShare','primary cm-sharebtn',!ready)}</div>`;
   }
@@ -956,6 +970,14 @@
   function cmClick(action, el) {
     const id = el.dataset.id;
     if (action === 'cmBrowse') { if (!blocked()) void browseFolder(); return true; }
+    if (action === 'cmOlder') { cm.older = !cm.older; render(); return true; }
+    if (action === 'cmDownload') {
+      if (blocked() || cm.share.sending) return true;
+      if (!state?.console || !state?.paired) { view = ''; render(); toast('Connect your PS5 first, then press Download from my PS5 again.'); return true; }
+      if ((state.readyToUpload || changeCount() > 0) && !window.confirm('Download from your PS5 now? Changes you have not uploaded yet are dropped.')) return true;
+      if (MOCK) { toast('Demo: your PS5 saves would be downloaded, then you come back here'); return true; }
+      cm.dlWant = true; editAgain = false; void perform('download'); return true;
+    }
     if (action === 'cmLoginMode') { cm.login = {...cm.login,mode:el.dataset.k === 'make' ? 'make' : 'in',error:''}; render(); document.getElementById('cm-user')?.focus?.(); return true; }
     if (action === 'cmLoginGo') { void cmLogin(); return true; }
     if (action === 'cmSignOut') { void cmSignOut(); return true; }
@@ -982,7 +1004,7 @@
     if (action === 'cmDeleteYes') { void cmAct('delete', id); return true; }
     if (action === 'cmDeleteNo') { cm.del = ''; render(); return true; }
     if (action === 'cmModerate') { void cmAct('moderate', id, {action:el.dataset.act}); return true; }
-    if (action === 'cmSource') { if (!cm.share.sending) void cmLoadCard(id); return true; }
+    if (action === 'cmSource') { if (!cm.share.sending) { if (id !== cm.glow) cm.glow = ''; void cmLoadCard(id); } return true; }
     if (action === 'cmTagPick') { const k = el.dataset.k, s = cm.share.tags; if (s.has(k)) s.delete(k); else if (s.size < 6) s.add(k); render(); return true; }
     if (action === 'cmPhotoDel') { cm.share.photos.splice(Number(el.dataset.n), 1); render(); return true; }
     if (action === 'cmShare') { void cmShare(); return true; }
@@ -4229,8 +4251,19 @@
     if (state?.job?.id !== next.job?.id || state?.console?.host !== next.console?.host || state?.user?.id !== next.user?.id) editAgain = false;
     { const was = state?.garlic, now = next.garlic;   // a login that started or finished since, or a key that arrived: the failed request is old news
       if (keyUi.error && now && ((['pending','done'].includes(now.login?.status) && now.login.status !== was?.login?.status) || (now.hasKey && was?.hasKey === false))) keyUi.error = ''; }
+    if (state?.job && next.job && state.job.id === next.job.id && state.job.status === 'running' && ['error','cancelled'].includes(next.job.status) && next.job.kind === 'download') cm.dlWant = false;
     if (!MOCK && state?.job && next.job && state.job.id === next.job.id && state.job.status === 'running' && next.job.status === 'done') {
       const done = {download:'Saves ready to edit',refresh_users:'User list updated',account:'Account loaded',patch:'Changes prepared — ready to upload',upload:'Upload complete',pair:'PS5 paired',restore:'Originals ready to upload',swap_folder:'Saves from the folder added to Save Swap'}[next.job.kind];
+      // 2026-12-08 owner: "when he download it to upload it, it will not send him to editor! it will get him back to the community
+      // save share to click it": a download started from Share a save comes back there, its saves on top
+      if (next.job.kind === 'download' && cm.dlWant) { cm.dlWant = false; view = 'community'; cm.tab = 'share'; cm.glow = ''; cm.older = false; editAgain = false;
+        if (!cm.share.sending) cm.share = {...cm.share, source:'', card:null, loading:false, error:''};   // a new start: the old pick goes
+        void loadAux('swap').then(()=>{
+          const items = (aux.swap?.data?.items || []).filter(i=>!/^(Folder|Friend|Community): /.test(i.user || '') && /^\d{8}-\d{6}$/.test(i.where || '') && !swapLab(i.id).del);
+          const who = state?.user?.name, pool = items.some(i=>i.user === who) ? items.filter(i=>i.user === who) : items;
+          const w = pool.reduce((m,i)=>i.where > m ? i.where : m, '');
+          if (w) { cm.from = {kind:'ps5', user:pool.find(i=>i.where === w).user, where:w}; toast('Downloaded. Tap the save you want to share.'); render(); document.querySelector?.('.cm-fresh')?.scrollIntoView?.({block:'center',behavior:'smooth'}); }
+        }); }
       if (next.job.kind === 'swap_folder') { swap.user = swap.want; swap.pick = '';
         // 0.6.2 (owner: "maybe they want to share there own save from the folder"): back to Share a save, the folder's saves first
         if (view === 'community' && cm.folderWant) { cm.folder = cm.folderWant; cm.folderWant = ''; cm.tab = 'share'; }
@@ -4238,6 +4271,14 @@
         else { swapOpen = true; swap.tab = ''; swap.showAll = false; swap.newFrom = swap.want; }   // 2026-12-08 (owner): leave Favorites, show the new save
         if (view === 'libedit') libWant = swap.want;
         void loadAux('swap').then(()=>{   // the newest save from it is ticked and glows
+          // 2026-12-08 owner: "when i click ok ... should straight away show ... glow and show me which one": Share a save picks
+          // the save that came from the folder, it glows ("Just added") and the page scrolls to it
+          if (view === 'community' && cm.tab === 'share' && cm.folder && !cm.share.sending) {
+            const mine = (aux.swap?.data?.items || []).filter(i=>i.user === cm.folder && !swapLab(i.id).del);
+            cm.from = {kind:'folder', user:cm.folder};
+            if (mine.length) { cm.glow = mine[0].id; void cmLoadCard(mine[0].id); toast(`Picked: ${mine[0].subtitle || mine[0].file}. It glows below.`);
+              document.querySelector?.('.cm-src.glow')?.scrollIntoView?.({block:'center',behavior:'smooth'}); }
+          }
           const got = (aux.swap?.data?.items || []).filter(i=>(i.user || 'Unknown user') === swap.newFrom && !swapLab(i.id).del);
           if (swapOpen && got.length && !swap.multi && !blocked()) { swap.pick = got[0].id; render(); void loadSwapCars(swap.pick); }
         }); }
@@ -4988,7 +5029,14 @@
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   });
   window.addEventListener('beforeunload',event=>{ if (!exited && !offline && protectedTransfer() && !MOCK) { event.preventDefault(); event.returnValue = ''; } });
-  window.addEventListener('scroll',()=>spyChapter(true),{passive:true});   // lights the chapter in view; reads the open tab's list there
+  window.addEventListener('scroll',()=>spyChapter(true),{passive:true});
+  // 2026-12-08 (owner: "why i have to press only back back ... make it clickable this GTA VI Save Editor"): Astra XO's
+  // GTA VI Save Editor tile asks the editor to go to its main screen: open pages and dialogs close, the picks stay
+  function goHome() {
+    view = ''; histConfirm = false; openDd = ''; cm.open = ''; scUi.pick = false; rpUi.open = false; gpAdd.open = false;
+    render(); document.getElementById('screen-title')?.scrollIntoView?.({block:'start'}); window.scrollTo?.(0, 0);
+  }
+  window.addEventListener('message',event=>{ if (PART !== 'side' && event.source === window.parent && window.parent !== window && event.data?.axo === 'home') goHome(); });   // lights the chapter in view; reads the open tab's list there
   if (MOCK) setScenario('edit');
   else { render(); void poll(); }
   setInterval(()=>{ demoKey(); tick(); docTick(); clabTick(); mbTick(); frTick(); },1000);

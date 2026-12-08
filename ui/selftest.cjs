@@ -98,8 +98,9 @@ function createHarness(mock = true, storage = new Map(), failStartup = false) {
       assert.equal(options.method || 'GET','GET','No POST allowed during selftest');
       if (failStartup) throw new Error('Simulated startup failure');
       return {ok:true,json:async()=>sandbox.SaveDemo.create('edit').state};
-    },addEventListener:()=>{}
+    },addEventListener:(type,fn)=>{ (winListeners[type] ||= []).push(fn); }
   };
+  const winListeners = {};
   sandbox.window = sandbox;
   const context = vm.createContext(sandbox);
   for (const file of ['i18n.js','locales.js','ps5-paths.js','mock.js','app.js']) new vm.Script(fs.readFileSync(path.join(here,file),'utf8'),{filename:file}).runInContext(context);
@@ -107,7 +108,7 @@ function createHarness(mock = true, storage = new Map(), failStartup = false) {
   function scenario(id) { const select = doc.getElementById('scenario'); select.value = id; dispatch('change',select); }
   function language(id) { const select = doc.getElementById('language'); select.value = id; dispatch('change',select); }
   const click = selector=>dispatch('click',root.querySelector(selector));
-  return {sandbox,root,doc,fetches,intervals,timeouts,dispatch,scenario,language,click,storage,advance:ms=>{now += ms;intervals.forEach(t=>t.fn());}};
+  return {sandbox,root,doc,fetches,intervals,timeouts,dispatch,scenario,language,click,storage,winListeners,advance:ms=>{now += ms;intervals.forEach(t=>t.fn());}};
 }
 async function main() {
   const html = fs.readFileSync(path.join(here,'index.html'),'utf8');
@@ -1269,8 +1270,12 @@ async function communityChecks() {
   // 3. Share: the Save Swap list (no Community saves in it), the card with Save Doctor's check, tags, share, done
   h.scenario('community_share'); await flush(); await flush();
   // 0.7.5 (owner: "only ... by the user account like we choose"): the account in use (Player) + the picked one, not Friend_99's others
-  check(h.root.querySelectorAll('.cm-src').length === 2 && h.root.querySelector('.cm-src[aria-checked="true"][data-id="demo-swap-1"]')
-    && h.root.querySelector('.cm-src[data-id="demo-swap-3"]') && !h.root.querySelector('.cm-src[data-id="demo-swap-2"]'), 'Share: only the account in use (and the picked save)');
+  // 2026-12-08 (owner: "why all these saves ... browse from folder or download the save from his ps5! and then it shows"): two
+  // big choices; only the picked save shows, the older ones (the account in use only) fold behind "Older saves"
+  check(h.root.querySelector('.cm-choose [data-action="cmBrowse"]') && h.root.querySelector('.cm-choose [data-action="cmDownload"]'), 'Share: two big choices, Browse a folder and Download from my PS5');
+  check(h.root.querySelectorAll('.cm-src').length === 1 && h.root.querySelector('.cm-src[aria-checked="true"][data-id="demo-swap-1"]') && h.root.querySelector('[data-action="cmOlder"]'), 'Share: only the picked save shows, the others fold away');
+  h.click('[data-action="cmOlder"]'); await flush();
+  check(h.root.querySelectorAll('.cm-src').length === 2 && h.root.querySelector('.cm-src[data-id="demo-swap-3"]') && !h.root.querySelector('.cm-src[data-id="demo-swap-2"]'), 'Share: Older saves: only the account in use (and the picked save)');
   check(cls(h.root.querySelector('.cm-doc')).includes('bad') && h.root.querySelector('#cm-fix')?.attrs.checked !== undefined, 'Share: Save Doctor\'s check, Fix ticked (optional)');
   check(h.root.querySelectorAll('.cm-doc-list li').length > 0 && deep(h.root.querySelector('.cm-doc')).includes(EN.cmDocOwn), 'Share: names the problems and says only the shared copy is fixed');
   check(deep(h.root.querySelector('.cm-privacy')).includes(EN.cmPrivacy), 'Share: says only the game file goes');
@@ -1339,9 +1344,10 @@ async function communityChecks() {
     r2.click('[data-action="cmTab"][data-k="share"]'); await flush(); await flush();
     check(sent.some(p=>p.url === '/api/swap_sources'), 'Real: Share reads the Save Swap list');
     // 0.6.2 (owner: "why there is no browse folder"): share a save from a folder, ZIP or file on this PC
-    check(r2.root.querySelector('.cm-folder [data-action="cmBrowse"]') && !r2.root.querySelector('[data-action="cmBrowse"]').disabled, 'Real: Share a save offers Browse… for a folder, ZIP or file');
+    check(r2.root.querySelector('.cm-choose [data-action="cmBrowse"]') && !r2.root.querySelector('[data-action="cmBrowse"]').disabled, 'Real: Share a save offers Browse… for a folder, ZIP or file');
     r2.click('[data-action="cmBrowse"]'); await flush(); await flush();
     check(sent.some(p=>p.url === '/api/pick_folder') && !sent.some(p=>p.url === '/api/swap_folder'), 'Real: Browse… opens the engine’s folder dialog (/api/pick_folder); no folder chosen, nothing added');
+    r2.click('[data-action="cmOlder"]'); await flush();
     r2.click('[data-action="cmSource"][data-id="demo-swap-3"]'); await flush(); await flush();
     const c = sent.filter(p=>p.url === '/api/comm_card');
     check(c.length === 1 && JSON.stringify(c[0].body) === JSON.stringify({source:'demo-swap-3'}), 'Real: picking a save posts /api/comm_card {source}');
@@ -1360,6 +1366,72 @@ async function communityChecks() {
     r2.click('[data-action="cmShare"]'); await flush(); await flush(); await flush();
     check(r2.root.querySelector('.cm-thread') && deep(r2.root.querySelector('#cm-d-title')).includes('Lucia 100%'), 'Real: "already shared" opens that save');
     check(!sent.some(p=>!['/api/comm_list','/api/comm_get','/api/swap_sources','/api/comm_card','/api/comm_share','/api/comm_comments','/api/comm_vote','/api/comm_comment','/api/pick_folder'].includes(p.url)), 'Real: Community sends nothing else (0.6.2: + the folder dialog of Browse…)'); }
+  // 4c. 2026-12-08 owner: "when i click this save, and press ok, in the saves i dont see it ... should straight away show":
+  // Browse -> OK -> the folder job runs (the folder row says it is unlocking) -> done: that save is picked, glows, "Just added"
+  { const sent = [], r = createHarness(false); await flush();
+    let server = r.sandbox.SaveDemo.create('edit').state, added = false;
+    const NEW = {id:'new-folder-1',title:'PPSA01547',region:'NA / EU',user:'Folder: sdimg_SAVEDATASARC0001',subtitle:'The End of the Road',file:'SARC0001',where:'folder',saved:1795700000,progress:100,gameSaved:1795690000};
+    r.sandbox.fetch = async(url, options = {}) => {
+      if (options.method === 'POST') {
+        const body = JSON.parse(options.body || '{}'); sent.push({url, body});
+        const a = url.replace('/api/','');
+        if (a === 'comm_list') return {ok:true,json:async()=>JSON.parse(JSON.stringify(D.community('comm_list', body)))};
+        if (a === 'swap_sources') { const d = JSON.parse(JSON.stringify(D.swapSources())); if (added) d.items.push(NEW); return {ok:true,json:async()=>d}; }
+        if (a === 'comm_card') return {ok:true,json:async()=>JSON.parse(JSON.stringify(D.community('comm_card', body)))};
+        if (a === 'pick_folder') return {ok:true,json:async()=>({path:'C:/Users/P/Documents/999 finshed/sdimg_SAVEDATASARC0001'})};
+        if (a === 'swap_folder') { server = {...server, job:{...server.job, id:41, kind:'swap_folder', status:'running', stage:'swap_folder', log:[]}}; return {ok:true,json:async()=>({job:41})}; }
+        return {ok:true,json:async()=>({ok:true})};
+      }
+      return {ok:true,json:async()=>JSON.parse(JSON.stringify(server))};
+    };
+    await r.timeouts.pop().fn(); await flush();
+    r.click('#nav-community'); await flush(); await flush();
+    r.click('[data-action="cmTab"][data-k="share"]'); await flush(); await flush();
+    r.click('[data-action="cmBrowse"]'); await flush(); await flush(); await flush();
+    const sf = sent.filter(p=>p.url === '/api/swap_folder');
+    check(sf.length === 1 && /sdimg_SAVEDATASARC0001$/.test(sf[0].body.path), 'Share a save, Browse OK: the picked file is unlocked (/api/swap_folder)');
+    await r.timeouts.pop().fn(); await flush();
+    check(!r.root.querySelector('.cm-page') && /Please wait/.test(deep(r.root)), 'Browse OK: while it unlocks, the task screen shows (Please wait)');
+    added = true; server = {...server, job:{...server.job, status:'done'}};
+    await r.timeouts.pop().fn(); await flush(); await flush(); await flush();
+    const tile = r.root.querySelectorAll('.cm-src').find(x=>x.attrs['data-id'] === 'new-folder-1');
+    check(!!r.root.querySelector('.cm-page') && r.root.querySelector('[data-action="cmTab"][data-k="share"]')?.attrs['aria-selected'] === 'true', 'Browse OK, done: back on Share a save');
+    check(tile && cls(tile).includes('glow') && cls(tile).includes('on') && /Just added/.test(deep(tile)), 'Browse OK, done: that save is picked, glows and says Just added');
+    check(r.root.querySelector('.cm-fresh .cm-src') === tile && /From sdimg_SAVEDATASARC0001/.test(deep(r.root.querySelector('.cm-fresh'))) && r.root.querySelectorAll('.cm-src').length === 1, 'Browse OK, done: only that save shows, under From <its folder>');
+    check(sent.filter(p=>p.url === '/api/comm_card').some(p=>p.body.source === 'new-folder-1'), 'Browse OK, done: its check starts at once (/api/comm_card)');
+    r.click('[data-action="cmOlder"]'); await flush();
+    r.dispatch('click', r.root.querySelectorAll('.cm-src').find(x=>x.attrs['data-id'] === 'demo-swap-3')); await flush(); await flush();
+    check(!r.root.querySelectorAll('.cm-src').some(x=>cls(x).includes('glow')), 'Picking another save: the glow goes');
+    // Download from my PS5: the download runs, then it comes back to Share a save (not the editor), that download's saves on top
+    const DL = [{id:'dl-a',title:'PPSA01547',region:'NA / EU',user:'Player',subtitle:'The End of the Road',file:'SARC0001',where:'20261208-150000',saved:1795800000,progress:100},
+                {id:'dl-b',title:'PPSA01547',region:'NA / EU',user:'Player',subtitle:'(Autosave) The End of the Road',file:'memory.dat',where:'20261208-150000',saved:1795800000,progress:100}];
+    const fetch0 = r.sandbox.fetch; let dlDone = false;
+    r.sandbox.fetch = async(url, options = {}) => {
+      if (options.method === 'POST' && url === '/api/download') { sent.push({url, body:{}}); server = {...server, job:{...server.job, id:42, kind:'download', status:'running', stage:'connecting', log:[]}}; return {ok:true,json:async()=>({job:42})}; }
+      if (options.method === 'POST' && url === '/api/swap_sources' && dlDone) { sent.push({url, body:{}}); const d = JSON.parse(JSON.stringify(D.swapSources())); d.items.push(NEW, ...DL); return {ok:true,json:async()=>d}; }
+      return fetch0(url, options);
+    };
+    r.click('[data-action="cmDownload"]'); await flush(); await flush();
+    check(sent.some(p=>p.url === '/api/download'), 'Download from my PS5: starts the PS5 download');
+    await r.timeouts.pop().fn(); await flush();
+    check(!r.root.querySelector('.cm-page'), 'Download from my PS5: the download screen shows while it runs');
+    dlDone = true; server = {...server, hasSession:true, job:{...server.job, status:'done', stage:'ready'}};
+    await r.timeouts.pop().fn(); await flush(); await flush(); await flush();
+    const fr = r.root.querySelector('.cm-fresh');
+    check(!!r.root.querySelector('.cm-page') && r.root.querySelector('[data-action="cmTab"][data-k="share"]')?.attrs['aria-selected'] === 'true', 'Download done: back on Share a save, not the editor');
+    check(fr && /From your PS5 download/.test(deep(fr)) && fr.querySelectorAll('.cm-src').map(x=>x.attrs['data-id']).sort().join() === 'dl-a,dl-b', 'Download done: that download’s saves show on top, nothing else');
+    r.dispatch('click', fr.querySelectorAll('.cm-src')[0]); await flush(); await flush();
+    check(sent.filter(p=>p.url === '/api/comm_card').some(p=>p.body.source === 'dl-a' || p.body.source === 'dl-b'), 'Download done: tapping one checks it for sharing');
+    // 2026-12-08 (owner: "make it clickable this GTA VI Save Editor"): Astra XO's tile sends {axo:'home'}: the main screen again
+    const home = data => (r.winListeners.message || []).forEach(fn=>fn({source:r.sandbox.parent, data}));
+    r.sandbox.parent = {}; home({axo:'nope'}); await flush();
+    check(!!r.root.querySelector('.cm-page'), 'Astra XO home: another message changes nothing');
+    r.sandbox.parent = r.sandbox; home({axo:'home'}); await flush();
+    check(!!r.root.querySelector('.cm-page'), 'Astra XO home: only from the Astra XO window around it (not a page of its own)');
+    const outer = {}; r.sandbox.parent = outer; (r.winListeners.message || []).forEach(fn=>fn({source:{}, data:{axo:'home'}})); await flush();
+    check(!!r.root.querySelector('.cm-page'), 'Astra XO home: not from another window');
+    home({axo:'home'}); await flush();
+    check(!r.root.querySelector('.cm-page') && !!r.root.querySelector('#screen-title'), 'Astra XO home: the GTA VI Save Editor tile brings the editor back to its main screen'); }
   // 4b. 2026-12-06, the free GTA app (the owner: "Yes, add it", "Instant"): the sign-in shows only when Community opens
   { const sent = [], r = createHarness(false); await flush();
     const server = {...r.sandbox.SaveDemo.create('edit').state, commLogin:true, commUser:null};
