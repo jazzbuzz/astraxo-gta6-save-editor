@@ -588,6 +588,7 @@ async function main() {
   console.log('PASS: Share with Friends (own card under Community saves in 10 languages, three options, Your codes and Take back, a send with the two people and the flying save, the code as tiles, Receive: XXXX-XXXX, the save it replaces, Import to PS5 and its steps; no request in the demo; real transport and the job: steps, a wrong code on this page, then the Upload screen with whose save it is).');
   await memberChecks();
   await twinChecks();
+  await hideIpChecks();
   console.log('PASS: 0.6.4 one PSN account with saves of both GTA VI versions: Choose a console user lists it once (with its 2 versions); the account list, the account menu and the bar name each version; the other version can be opened.');
   console.log('PASS: 0.6.3 Join our Discord welcome (once, after What’s new, Join / Maybe later, 10 languages), new members (owner copy: bell, popup, 7 days, Seen), account bar on top + sidebar card under the steps.');
   console.log(`PASS: ${scenarios.length} scenarios × 10 languages; ${assertions} assertions.`);
@@ -598,6 +599,30 @@ async function main() {
 // both GTA VI versions (NA / EU PPSA01547, AU / NZ PPSA38500) is one entry per version. Choose a console user (the PS5 sends
 // every save of the account chosen) lists the account once with its versions (engine ask_account: regions); after the
 // download each entry names its version, only the open entry is "Open now", and the other version can be opened.
+// 0.8.6 Hide IP (a Discord user: "also add a hide ip"): the switch beside the language menu masks every IPv4 address in the
+// page's text (home ranges keep their first two parts), keeps attributes as they are, is remembered on this PC and turns off again.
+async function hideIpChecks() {
+  const deep = el => el ? el.textContent + ' ' + el.children.map(deep).join(' ') : '';
+  const storage = new Map();
+  const h = createHarness(true, storage);
+  h.language('en'); h.scenario('connect');
+  const btn = () => h.root.querySelector('[data-action="ipToggle"]');
+  check(btn() && deep(btn()).includes('Hide IP') && btn().attrs['aria-pressed'] === 'false', 'Hide IP: the switch is beside the language menu, off at first', btn() && deep(btn()));
+  check(/192\.168\.1\.20\b/.test(deep(h.root)), 'Hide IP: off, the PS5 address shows in full');
+  h.click('[data-action="ipToggle"]');
+  const text = deep(h.root);
+  check(!/192\.168\.1\.20\b/.test(text) && text.includes('192.168.x.x'), 'Hide IP: on, the PS5 address shows as 192.168.x.x', text.match(/192\.168\.[\dx.]+/g));
+  check(!/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/.test(text), 'Hide IP: on, no full IPv4 address is left anywhere in the page text');
+  check(storage.get('axo.hideIp') === '1' && btn().attrs['aria-pressed'] === 'true' && deep(btn()).includes('Show IP'), 'Hide IP: remembered on this PC; the switch now says Show IP');
+  const again = createHarness(true, storage); again.language('en'); again.scenario('connect');
+  check(!/192\.168\.1\.20\b/.test(deep(again.root)), 'Hide IP: a new page opens with the addresses still hidden');
+  for (const lang of Object.keys(h.sandbox.UI_LANGUAGES)) {
+    const c = h.sandbox.UI_COPY[lang];
+    check(['ipHide','ipShow','ipTitle','ipHidden','ipShown'].every(k => typeof c[k] === 'string' && c[k].length > 0), `${lang}: Hide IP texts translated`);
+  }
+  h.click('[data-action="ipToggle"]');
+  check(/192\.168\.1\.20\b/.test(deep(h.root)) && storage.get('axo.hideIp') === '0', 'Hide IP: off again, the address shows in full');
+}
 async function twinChecks() {
   const flush = () => new Promise(resolve=>setImmediate(resolve));
   const deep = el => el ? el.textContent + ' ' + el.children.map(deep).join(' ') : '';

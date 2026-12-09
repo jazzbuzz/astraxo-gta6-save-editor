@@ -712,7 +712,10 @@ def main():
     if len(game) < 2:
         skip('R S U E', 'fewer than two saves on this PC that end as the game writes them')
         return stats
-    own, other = game[0]['path'].read_bytes(), game[1]['path'].read_bytes()      # the two smallest of them
+    own = game[0]['path'].read_bytes()
+    # the next smallest that has a one-row amount to write longer (2026-12-09: a new PS5 download with no wallet cash row
+    # became the second smallest, so t_synthetic had nothing to write; every check stays, only the sample is picked)
+    other = next((b for b in (g['path'].read_bytes() for g in game[1:]) if amount_item(money.scan(b))), game[1]['path'].read_bytes())
     setup_target(own)
     old_swap = old_function('job_swap') if OLD_APP.is_file() and OLD_MONEY is not None else None
     if old_swap is None:

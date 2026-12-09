@@ -870,3 +870,16 @@ for (const [id, c] of Object.entries({
   fr:{sharedAcc:'Lucia et Jason · un compte commun',noJasonCash:'Jason a 0 $ en liquide dans cette sauvegarde. Le jeu ne garde rien pour 0 $, donc il n’y a pas d’argent liquide de Jason à changer. Jouez avec Jason, ramassez un peu d’argent, sauvegardez, puis téléchargez à nouveau.'},
   ru:{sharedAcc:'Люсия и Джейсон · общий счёт',noJasonCash:'У Джейсона в этом сохранении $0 наличными. Игра ничего не хранит для $0, поэтому менять наличные Джейсона нечего. Сыграйте за Джейсона, подберите немного денег, сохраните и скачайте снова.'}
 })) Object.assign(window.UI_COPY[id], c);
+// 0.8.6 Hide IP: the switch beside the language menu hides IP addresses on the page, in the log and in copied reports
+for (const [id, c] of Object.entries({
+  en:{ipHide:'Hide IP',ipShow:'Show IP',ipTitle:'Hide IP addresses on this page, in the log and in copied reports (for screenshots)',ipHidden:'IP addresses are hidden.',ipShown:'IP addresses are shown.'},
+  zh:{ipHide:'隐藏 IP',ipShow:'显示 IP',ipTitle:'在本页、日志和复制的报告中隐藏 IP 地址（方便截图）',ipHidden:'IP 地址已隐藏。',ipShown:'IP 地址已显示。'},
+  'zh-TW':{ipHide:'隱藏 IP',ipShow:'顯示 IP',ipTitle:'在此頁、記錄和複製的報告中隱藏 IP 位址（方便截圖）',ipHidden:'IP 位址已隱藏。',ipShown:'IP 位址已顯示。'},
+  ja:{ipHide:'IP を隠す',ipShow:'IP を表示',ipTitle:'このページ、ログ、コピーしたレポートの IP アドレスを隠します（スクリーンショット用）',ipHidden:'IP アドレスを隠しました。',ipShown:'IP アドレスを表示しています。'},
+  ko:{ipHide:'IP 숨기기',ipShow:'IP 보기',ipTitle:'이 페이지, 로그, 복사한 보고서에서 IP 주소를 숨겨요 (스크린샷용)',ipHidden:'IP 주소를 숨겼어요.',ipShown:'IP 주소가 보여요.'},
+  es:{ipHide:'Ocultar IP',ipShow:'Mostrar IP',ipTitle:'Oculta las direcciones IP en esta página, en el registro y en los informes copiados (para capturas)',ipHidden:'Las direcciones IP están ocultas.',ipShown:'Las direcciones IP se muestran.'},
+  'pt-BR':{ipHide:'Ocultar IP',ipShow:'Mostrar IP',ipTitle:'Oculta os endereços IP nesta página, nos registros e nos relatórios copiados (para capturas de tela)',ipHidden:'Os endereços IP estão ocultos.',ipShown:'Os endereços IP estão visíveis.'},
+  de:{ipHide:'IP ausblenden',ipShow:'IP zeigen',ipTitle:'Blendet IP-Adressen auf dieser Seite, im Protokoll und in kopierten Berichten aus (für Screenshots)',ipHidden:'IP-Adressen sind ausgeblendet.',ipShown:'IP-Adressen werden angezeigt.'},
+  fr:{ipHide:'Masquer l’IP',ipShow:'Afficher l’IP',ipTitle:'Masque les adresses IP sur cette page, dans le journal et dans les rapports copiés (pour les captures)',ipHidden:'Les adresses IP sont masquées.',ipShown:'Les adresses IP sont affichées.'},
+  ru:{ipHide:'Скрыть IP',ipShow:'Показать IP',ipTitle:'Скрывает IP-адреса на этой странице, в журнале и в скопированных отчётах (для скриншотов)',ipHidden:'IP-адреса скрыты.',ipShown:'IP-адреса показаны.'},
+})) Object.assign(window.UI_COPY[id], c);

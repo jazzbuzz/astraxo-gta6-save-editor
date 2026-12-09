@@ -233,7 +233,7 @@
   // Toasts: short confirmations; they expire on the existing one-second tick (no extra timers).
   function toast(text, kind = 'ok') { toasts.push({text,kind,until:Date.now() + 3200,fresh:true}); toasts = toasts.slice(-4); paintToasts(); }
   function toastsHtml() { const html = toasts.map(x=>`<div class="toast ${x.kind} ${x.fresh ? 'in' : ''}" role="status">${icon(x.kind === 'error' ? 'x' : 'check')}<span>${esc(x.text)}</span></div>`).join(''); toasts.forEach(x=>{ x.fresh = false; }); return html; }
-  function paintToasts() { const box = document.getElementById('toasts'); if (box) box.innerHTML = toastsHtml(); }
+  function paintToasts() { const box = document.getElementById('toasts'); if (box) box.innerHTML = maskHtml(toastsHtml()); }
   function skeleton(n) { return `<div class="skeleton-list">${Array.from({length:n},()=>'<div class="skeleton"></div>').join('')}</div>`; }
   function emptyState(ic,title,text) { return `<div class="empty-state">${icon(ic)}<strong>${esc(title)}</strong><p>${esc(text)}</p></div>`; }
   // Join the Discord: the Astra XO loader's card, at the top of the menu (owner, 2026-12-04: "on top visible")
@@ -647,7 +647,7 @@
   async function docCopy() {
     const d = doc.data;
     if (!d?.ok) return;
-    const text = docReport(d);
+    const text = maskText(docReport(d));
     try { await navigator.clipboard.writeText(text); }
     catch {
       const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
@@ -4116,7 +4116,7 @@
     return `<label class="screen-reader" for="language">${esc(t('language'))}</label><select class="lang" id="language">${Object.entries(window.UI_LANGUAGES).map(([id,meta])=>`<option value="${id}" lang="${meta.locale}" ${id === lang ? 'selected' : ''}>${esc(meta.name)}</option>`).join('')}</select>`;
   }
   function topControls() {
-    return `<div class="top-actions">${languageControl()}${state?.host === 'astraxo' ? '' : button(t('quit'),'quit','small-btn danger',pending || quitting || exited)}</div>`;
+    return `<div class="top-actions">${languageControl()}${button(t(hideIp ? 'ipShow' : 'ipHide'),'ipToggle','small-btn ghost ip-toggle',false,`aria-pressed="${hideIp}" title="${esc(t('ipTitle'))}"`)}${state?.host === 'astraxo' ? '' : button(t('quit'),'quit','small-btn danger',pending || quitting || exited)}</div>`;
   }
   async function quit() {
     if (pending || quitting || exited || !window.confirm(t('quitConfirm'))) return;
@@ -4145,7 +4145,25 @@
   // background loop's phase, there only so a rebuilt page did not restart it) is set once, as the shell now stays.
   // Every listener is on root (delegated), so nothing is lost. A DOM without <template> (the selftest's) gets innerHTML.
   const MORPH = typeof document.createElement === 'function' && (()=>{ try { return !!document.createElement('template').content; } catch { return false; } })();
+  // 0.8.6 Hide IP (a Discord user: "also add a hide ip"): with the switch on, every IPv4 address in the page's text
+  // (the log, the PS5 list, This PC on your network, toasts and copied reports) shows as 192.168.x.x, so a screenshot or
+  // a pasted log shows no address. Text only: attributes and typed fields keep the real address, so nothing stops working.
+  // Home-network ranges keep their first two parts (192.168, 10.x, 172.16-31); any other address hides all four.
+  const IP_KEY = 'axo.hideIp';
+  let hideIp = false;
+  try { hideIp = localStorage.getItem(IP_KEY) === '1'; } catch { hideIp = false; }
+  const IP_RE = /(?<![\d.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?!\.?\d)/g;
+  function maskIp(text) {
+    return String(text).replace(IP_RE, (all, a, b, c, d) => {
+      if ([a, b, c, d].some(n => Number(n) > 255)) return all;
+      const home = a === '10' || (a === '192' && b === '168') || (a === '172' && Number(b) >= 16 && Number(b) <= 31);
+      return home ? `${a}.${b}.x.x` : 'x.x.x.x';
+    });
+  }
+  const maskText = text => hideIp ? maskIp(text) : text;
+  const maskHtml = html => hideIp ? String(html).split(/(<[^>]*>)/).map(p => p.startsWith('<') ? p : maskIp(p)).join('') : html;
   function paint(html) {
+    html = maskHtml(html);
     if (!MORPH || !root.firstChild) { root.innerHTML = html; return; }
     const tpl = document.createElement('template'); tpl.innerHTML = html;
     morphKids(root, tpl.content);
@@ -4500,6 +4518,7 @@
     if (action === 'preloadSave') { const p = savePreload(document.getElementById('preload-name')?.value); preloadUi.naming = false; render(); toast(`Preload “${p.name}” saved`); return; }
     if (action === 'preloadUse') { preloadUi.del = ''; void usePreload(el.dataset.id); return; }
     if (action === 'preloadDel') { const id = el.dataset.id; if (preloadUi.del !== id) { preloadUi.del = id; render(); return; } const p = preloads.find(x=>x.id === id); preloads = preloads.filter(x=>x.id !== id); keepPreloads(); preloadUi.del = ''; if (pack.tier === 'pre:' + id) pack.tier = ''; render(); toast(`Preload “${p?.name || ''}” deleted`); return; }
+    if (action === 'ipToggle') { hideIp = !hideIp; try { localStorage.setItem(IP_KEY, hideIp ? '1' : '0'); } catch { /* this page only */ } render(); toast(t(hideIp ? 'ipHidden' : 'ipShown')); return; }
     if (action === 'tiersToggle') { hideTiers = !hideTiers; try { localStorage.setItem(TIERS_KEY, hideTiers ? '1' : '0'); } catch { /* this page only */ } render(); return; }
     if (action === 'saveFav') { const f = currentSlot()?.file; if (f) { const on = !saveLabel(f).fav; setSaveLabel(f, {fav:on}); render(); toast(on ? 'Added to favorites' : 'Removed from favorites'); } return; }
     if (action === 'saveRename') { renameOpen = true; render(); document.getElementById('save-rename')?.focus?.(); return; }

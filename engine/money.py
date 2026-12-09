@@ -2546,7 +2546,21 @@ def patch(b, changes, policy=None):
     car_rows0 = [r[K_GUID] for r in _rows(_invs(secs[i_inv])[0], K_CAR_LIST)] if swap_pairs else []
     plog = None
     gone, gone_serials = set(), set()
-    if swap_out or swap_phone:                   # Replace: a car out, the picked one in (neon_vehicles.swap_out)
+    if add_tune and (swap_out or swap_phone):    # 2026-12-09 (a user's Prepare: "A pick is not in the editor's list"): a car
+        import neon_vehicles                     # tuned (plate, rims ...) and also taken out is gone, so its tune is skipped
+        try:
+            out_ids = set(swap_out + swap_phone)
+            st = neon_vehicles._state(secs[i_inv], secs[_sec(ents, SEC_VEH)])
+            keys = st.get('row_keys') or []
+            out_keys = {keys[x] for x, r in enumerate(_rows(_invs(secs[i_inv])[0], K_CAR_LIST))
+                        if x < len(keys) and str(r[K_GUID]) in out_ids and keys[x]}
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+            out_keys = set()                     # not read: the tunes go as they are (patch_tune checks each)
+        kept = [t for t in add_tune if (neon_vehicles.tune_entry(t) or (None,))[0] not in out_keys]
+        if len(kept) != len(add_tune):
+            log.append({'what': 'tunes_skipped', 'reason': 'car_removed', 'cars': len(add_tune) - len(kept)})
+            add_tune = kept
+    if swap_out or swap_phone:                 # Replace: a car out, the picked one in (neon_vehicles.swap_out)
         import neon_vehicles
         if len(set(swap_out + swap_phone)) != len(swap_out + swap_phone):
             raise SaveError('stale_item')

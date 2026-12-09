@@ -170,6 +170,7 @@ def main():
 
     print('-- H owned cars', flush=True)
     owned_cars()
+    tune_removed_car()
 
     print('-- D route', flush=True)
     import app
@@ -352,6 +353,61 @@ def owned_cars():
     cat = nv.catalog(b)
     e = next(x for x in cat['items'] if x['id'] == m['id'])
     check(e['owned'] and any(x['k'] == c['k'] for x in e['own']), 'H the catalog lists the owned copy for the Car Studio')
+
+
+def tune_removed_car():
+    """2026-12-09 (a user's Prepare stopped: "A pick is not in the editor's list"): a car tuned in the Car Studio (a rim or a
+    plate) and also taken out (Garage planner Remove) in one Prepare. The car goes, its tune is skipped (logged), nothing
+    refused; a tune on a car that stays is still written."""
+    rd = nv.rims_data()
+    pol = {'phone': True, 'phone_rule': 'cars', 'phone_trials': True, 'items_max': None, 'items_max_new': None,
+           'allow_trial': True, 'replace': True}
+    for f in sorted((Path.home() / 'Documents' / 'GTA VI Saves').rglob('memory.dat')):
+        b = f.read_bytes()
+        try:
+            _, secs, _, _, _, ii, iv = nv._sections(b)
+            st = nv._state(secs[ii], secs[iv])
+        except Exception:
+            continue
+        if st['why'] == 'layout':
+            continue
+        rows = money._rows(money._invs(secs[ii])[0], money.K_CAR_LIST)
+        cars = []                           # (tune, guid) of owned cars with a rim, one list row each
+        for m in nv.catalog_data()['offer'].values():
+            if m.get('base'):
+                continue
+            for c in nv.own_copies(st, m):
+                xs = [x for x in range(st['rows']) if st['row_keys'][x] == int(c['k'], 16)]
+                if c['rim'] and len(xs) == 1:
+                    rim = next(h for h, x in sorted(rd['rims'].items()) if x['m'] != c['rim'])
+                    cars.append(('%s|r=%08x' % (c['k'], rim), str(rows[xs[0]][money.K_GUID])))
+        if len(cars) < 2:
+            continue
+        items = money.scan(b, pol)['items']
+        phone = next(x for x in items if x['kind'] == 'phonecars')
+        gm = next(x for x in items if x.get('src') == 'garagemove')
+        (t1, g1), (t2, _) = cars[0], cars[1]
+
+        def chs(tunes):
+            return [{'src': phone.get('src'), 'inv': phone['inv'], 'idx': phone['idx'], 'value': phone['value'],
+                     'newValue': phone['value'], 'pick': [], 'tune': tunes},
+                    {'src': 'garagemove', 'inv': gm['inv'], 'idx': gm['idx'], 'value': gm['value'], 'newValue': 1,
+                     'moves': [], 'swap': [g1]}]
+        only_rm, _ = money.patch(b, chs([])[1:], pol)
+        try:
+            out, plog = money.patch(b, chs([t1]), pol)
+            check(out == only_rm and any(x.get('what') == 'tunes_skipped' and x.get('cars') == 1 for x in plog),
+                  'H a car tuned and also removed: removed, its tune skipped (logged), nothing else written', plog)
+        except money.SaveError as e:
+            check(False, 'H a car tuned and also removed: Prepare goes on (its tune skipped)', e)
+        try:
+            out, plog = money.patch(b, chs([t1, t2]), pol)
+            check(out != only_rm and any(x.get('what') == 'tunecars' and x.get('tuned') == 1 for x in plog),
+                  'H ... a tune on a car that stays is still written', plog)
+        except money.SaveError as e:
+            check(False, 'H ... a tune on a car that stays is still written', e)
+        return
+    print('    SKIP: no save with two owned cars that have rims')
 
 
 def owned_plates():
