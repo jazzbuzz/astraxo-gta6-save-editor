@@ -596,7 +596,9 @@ div.preset-main{cursor:default}
   background:radial-gradient(circle at 50% 42%,#f2b134 0 30%,#d2483c 31% 58%,#1d2a6b 59%)}
 .st-tag-plate .pl-emb{display:inline-block;width:.6em;height:.6em;margin:0 .25em;border-radius:50%;background:#d2483c;vertical-align:.05em}
 .st-plate-how{max-width:520px;margin:24px auto;padding:18px 20px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
-.st-plate-how b{display:block;margin-bottom:6px}
+.st-plate-how>b{display:block;margin-bottom:6px}   /* 0.8.5: the title only (a <b> inside the text stays inline) */
+.st-plate-trial{display:flex;gap:10px;align-items:flex-start;max-width:560px;margin:0 0 12px;padding:10px 14px;border-radius:12px;background:rgba(255,196,0,.08);border:1px solid rgba(255,196,0,.28);color:var(--text,#f3effa);font-size:13.5px;line-height:1.45}
+.st-plate-trial svg{flex:none;width:18px;height:18px;margin-top:1px;color:#ffc400}
 .st-plate-bad{color:#ffb4a8;margin:0}
 /* 0.6.5: story clothes (select-all leaves them out) */
 .piece .tag.story{color:#ffe3b0;background:rgba(255,170,60,.14);box-shadow:inset 0 0 0 1px rgba(255,170,60,.45)}
@@ -754,7 +756,7 @@ div.preset-main{cursor:default}
 .pk-foot{display:flex;align-items:center;gap:12px;margin-top:10px}
 
 /* ---- My Scooter App Cars (2026-12-08): our own phone, neon sunset edge, the app's cars with Swap, + Add car, picker ---- */
-.sc-phone{position:relative;max-width:560px;margin:8px auto 4px;padding:22px 18px 18px;border-radius:44px;isolation:isolate;
+.sc-phone{position:relative;max-width:680px;margin:8px auto 4px;padding:22px 18px 18px;border-radius:44px;isolation:isolate;
   background:radial-gradient(120% 60% at 50% -10%,rgba(255,46,136,.16),transparent 60%),radial-gradient(90% 50% at 100% 110%,rgba(0,229,255,.12),transparent 60%),linear-gradient(180deg,#140b2c,#0a0618);
   box-shadow:0 0 0 1px rgba(255,255,255,.06),0 30px 70px -30px rgba(255,46,136,.55),0 20px 60px -40px rgba(0,229,255,.6);animation:scRise .5s var(--ease-out) both}
 .sc-phone::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;z-index:-1;pointer-events:none;
@@ -789,8 +791,8 @@ div.preset-main{cursor:default}
 .sc-search .text-input{width:100%;padding-left:40px;border-radius:14px;background:rgba(255,255,255,.04)}
 .sc-h{display:flex;align-items:center;gap:8px;margin:16px 6px 8px;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint,#9a8fb8)}
 .sc-h small{padding:1px 8px;border-radius:99px;background:rgba(255,255,255,.07);color:var(--ink);letter-spacing:0}
-.sc-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.sc-car{display:flex;align-items:center;gap:12px;padding:8px 10px 8px 8px;border-radius:18px;background:linear-gradient(90deg,rgba(255,255,255,.055),rgba(255,255,255,.025));
+.sc-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.sc-car{display:flex;align-items:center;gap:12px;min-width:0;padding:8px 10px 8px 8px;border-radius:18px;background:linear-gradient(90deg,rgba(255,255,255,.055),rgba(255,255,255,.025));
   border:1px solid rgba(255,255,255,.06);animation:scRow .4s var(--ease-out) calc(var(--i,0) * 25ms) both;transition:border-color .2s,background .2s,transform .2s}
 .sc-car:hover{border-color:rgba(255,120,181,.45);background:linear-gradient(90deg,rgba(255,46,136,.1),rgba(0,229,255,.05));transform:translateX(2px)}
 @keyframes scRow{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -845,5 +847,22 @@ div.preset-main{cursor:default}
 .sc-plus svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round}
 .sc-pick-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;border-top:1px solid rgba(255,255,255,.08)}
 @media (max-width:560px){.sc-phone{border-radius:28px;padding:16px 12px}.sc-pic{width:72px}.sc-pair .sc-pic{width:58px}.sc-keep span{display:none}.sc-btn span{display:none}.sc-title h3{font-size:20px}}
+/* 0.8.5 My Scooter Bros App Cars: Remove, cars the game drops (past the 40th row), cars with no build */
+.sc-tag{display:inline-flex;align-self:flex-start;align-items:center;gap:4px;margin:1px 0;padding:2px 8px;border-radius:999px;font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.02em;vertical-align:middle;white-space:nowrap}
+.sc-tag svg{width:12px;height:12px}
+.sc-cut{background:rgba(255,64,96,.16);color:#ff8aa0;border:1px solid rgba(255,64,96,.45)}
+.sc-nobuild{background:rgba(255,196,0,.12);color:#ffd45c;border:1px solid rgba(255,196,0,.4)}
+.sc-place{background:rgba(64,224,160,.14);color:#7cf0c0;border:1px solid rgba(64,224,160,.42)}
+.sc-car.cut{border-color:rgba(255,64,96,.55);background:linear-gradient(90deg,rgba(255,64,96,.10),transparent 60%)}
+.sc-car.gone{opacity:.62}
+.sc-car.gone .sc-text>b{text-decoration:line-through;text-decoration-color:rgba(255,64,96,.8)}
+.sc-leaves{color:#ff8aa0}
+.sc-btn.sc-rm{border-color:rgba(255,64,96,.4)}
+.sc-btn.sc-rm:hover{background:rgba(255,64,96,.18)}
+.sc-over{border-color:rgba(255,64,96,.55)}
+.sc-btn.sc-rm{padding:9px 11px}
+.sc-btn.sc-rm span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}   /* the icon shows; the word is for screen readers */
+.sc-btn.sc-rm.wide{padding:9px 14px}   /* over 40 (the notice says Remove): the word shows too */
+.sc-btn.sc-rm.wide span{position:static;width:auto;height:auto;overflow:visible;clip:auto}
 @media (prefers-reduced-motion:reduce){.sc-phone,.sc-phone::before,.sc-car{animation:none}.sc-car:hover,.sc-opt:hover,.sc-add:hover{transform:none}}
 .sc-pick .rp-tools{padding:12px 18px 0}

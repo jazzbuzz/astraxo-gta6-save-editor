@@ -115,7 +115,7 @@ window.SaveDemo = (() => {
   function testPolicy(p, on) {
     const q = JSON.parse(JSON.stringify(p || policyFor('owner')));
     if (!q.testMode?.available) return q;
-    if (on) return Object.assign(q,{testMode:{...q.testMode,on:true},release:{...ALL,gunrows:true},trials:true,phone:{rule:'cars',maxCars:40,maxRows:null},items:{rule:'warn',max:5832},presetKinds:['set','activity']});
+    if (on) return Object.assign(q,{testMode:{...q.testMode,on:true},release:{...ALL,gunrows:true},trials:true,phone:{rule:'rows',maxCars:40,maxRows:40},items:{rule:'warn',max:5832},presetKinds:['set','activity']});
     return Object.assign(policyFor('owner'),{testMode:{...q.testMode,on:false}});
   }
   // The phone list (neon_vehicles.phone_state under the policy): 35 rows / 33 cars, room 5; full: 40 rows; Test mode
@@ -237,7 +237,10 @@ window.SaveDemo = (() => {
     const p = policy || policyFor('user');
     if (scene === 'catalog_error' && kind === 'weapons') throw {code:'catalog_missing'};
     if (kind === 'vehicles') { const v = vehicles(scene, p); (v.items || []).forEach((x,k)=>{ x.own = x.owned && k % 5 !== 4 ? [{k:'0000a1b2',plate:'BOB  RU',plateWhy:'no_plate',rim:'rim_street_002',paint:null,mods:{}},{k:'0000c3d4',plate:'HRP  RB9',plateWhy:null,rim:'rim_street_003',paint:null,mods:{}}].slice(0, k % 2 + 1) : []; x.studio = {rim:k % 5 === 4 ? null : 'rim_street_00' + (k % 6 + 1),paints:k % 3 ? ['a1b2c301','a1b2c302','a1b2c303','a1b2c304'].slice(0, k % 4 + 1) : [],paintNow:null,mods:k % 2 ? {} : {'Spoiler':{now:null,opts:[['5f0a0001','furia_spoiler_histr_12','Spoiler 12'],['5f0a0002','furia_spoiler_histr_30','Spoiler 30']],pics:['furia_spoiler_histr_12','furia_spoiler_histr_30'],spots:{'furia_spoiler_histr_12':[62,24,84,38]}},'Splitter':{now:'5f0a0011',opts:[['5f0a0011','furia_splitter_histr_03','Splitter 3'],['5f0a0012','furia_splitter_histr_21','Splitter 21']],pics:['furia_splitter_histr_03','furia_splitter_histr_21']},'Roof Attachments':{now:null,opts:[['5f0a0021','furia_roof_att_offr_mnt_02','Roof rack 2']],pics:[]}},car:k % 4 === 3 ? null : [{pic:'buffalo',w:[56.2,61.9],b:[4.5,25.2,95.8,74.8],w2:[14.2,45.9],d:17.1,body:true,rf:[51.5,55.8,61.0,68.0],rr:[11.0,40.8,17.5,51.0]},{pic:'akane',w:[52.9,67.7],b:[4.2,19.0,95.8,81.2],w2:[11.1,50.4],d:17.2,body:true,rf:[48.2,61.5,57.5,73.8],rr:[8.0,45.2,14.2,55.5]},{pic:'sultan',w:[46.0,73.5],b:[8.2,30.0,81.8,84.2],w2:[75.0,54.5],d:11.8},{pic:'dominator',w:[55.0,65.2],b:[9.8,30.5,83.2,78.5],w2:[77.2,54.2],d:4.8},{pic:'bison',w:[43.8,72.8],b:[11.0,31.0,82.5,80.2],w2:[75.0,52.5],d:11.8}][k % 5]}; }); const own = (v.items || []).filter(x=>x.id !== 'pulsebike'), where = ['garage','personal','garage','pool','exclusive','garage','impound'];
-      v.mine = own.slice(0, 14).map((x,k)=>({g:String(9007199254740000 + k * 7),id:x.id,name:x.name,where:where[k % where.length],garage:where[k % where.length] === 'garage' ? 'Vinewood house' : null,plate:k % 3 === 2 ? '' : ['BOB RU','HRP RB9','LUC 22','JSN 7','VC 101'][k % 5],pending:k === 9,k:x.own?.[0]?.k || '',plateWhy:where[k % where.length] === 'garage' ? null : 'not_parked',swap:k !== 6,last:where[k % where.length] === 'personal',street:['personal','pool'].includes(where[k % where.length]),spot:where[k % where.length] === 'garage'}));
+      v.mine = own.slice(0, 14).map((x,k)=>({g:String(9007199254740000 + k * 7),id:x.id,name:x.name,where:where[k % where.length],garage:where[k % where.length] === 'garage' ? 'Vinewood house' : null,plate:k % 3 === 2 ? '' : ['BOB RU','HRP RB9','LUC 22','JSN 7','VC 101'][k % 5],pending:k === 9,k:x.own?.[0]?.k || '',plateWhy:where[k % where.length] === 'garage' ? null : 'not_parked',swap:k !== 6,last:where[k % where.length] === 'personal',street:['personal','pool'].includes(where[k % where.length]),drive:k === 3 ? ['p'] : [],driveN:k === 3 ? {p:1} : {},spot:where[k % where.length] === 'garage'}));
+      // 0.8.5: the Vehicles scenes have a garage (neon_vehicles.garage_map): the garage cars of Your cars and 2 free spots
+      if (['vehicles','test_mode'].includes(scene)) { const inG = v.mine.filter(c=>c.spot).map(c=>c.g);
+        v.garages = [{g:'7700000000000001',prop:'a1b20000',name:'Vinewood house',spots:inG.length + 2,cars:Object.fromEntries(inG.map((g,k)=>[String(k), g]))}]; }
       v.replace = true; return v; }   // Car Studio (demo); Your cars and Replace (demo)
     if (kind === 'weapons') return weapons(inv === 1 ? 1 : 0, p);
     if (kind === 'outfits') return outfits(inv === 1 ? 1 : 0, scene, p);
@@ -379,6 +382,8 @@ window.SaveDemo = (() => {
       }
       if (id === 'user_locked') { s = withPolicy(base('edit'), id, policyFor('locked')); tab = 'vehicles'; load = [['vehicles',0]]; }
       if (id === 'test_mode') { s = withPolicy(base('edit'), id, policyFor('test')); tab = 'vehicles'; load = [['vehicles',0]]; picks = {veh:['akane','chino','dodo']}; }
+      // 0.8.5: the garage planner's row (money.garage_move_rows) in the Vehicles scenes, so Your garages shows
+      if (id === 'vehicles' || id === 'test_mode') s.slots[0].items.push({src:'garagemove',inv:0,idx:0,kind:'garagemove',name:'Cars moved between garages',value:0,max:1,garages:1});
       if (id === 'test_mode_tool') { s = withPolicy(base('edit'), id, policyFor('owner')); view = 'testmode'; }
       if (id === 'done_phone') { s = withPolicy(stageState('upload','uploaded'), id, user); Object.assign(s.slots[0],{modified:true,changes:[{kind:'phonecars',from:35,to:37},{kind:'gunkits',from:14,to:15}]}); }
       if (id.startsWith('subnet_')) {
@@ -388,7 +393,7 @@ window.SaveDemo = (() => {
       }
     }
     if (!s.policy) withPolicy(s, id, policyFor('user'));   // every other scene: a user build with every kind released
-    return {state:s,consoles:id === 'empty' ? [] : [{...consoleData}],view,tab,load,picks,doctor:doc,community:comm,friends,
+    return {way:['vehicles','vehicles_full','test_mode','user_locked','done_phone'].includes(id) ? 'phone' : undefined,state:s,consoles:id === 'empty' ? [] : [{...consoleData}],view,tab,load,picks,doctor:doc,community:comm,friends,
       presetTab:['outfit_presets','outfit_replace'].includes(id) ? 'normal' : undefined};   // 0.6.5: these two scenes show the Wear now tab
   }
   // Community saves (2026-12-05 Trial): what the engine answers (engine/app.py comm_*), with demo saves shared by players.
@@ -514,8 +519,8 @@ window.SaveDemo = (() => {
   function swapCars(id) {
     const ids = ['akane','avarus','buccaneer','emerus','alvinov1','chino','pulsebike','dodo','akane','comets2','buffalo'], where = ['personal','garage','garage','exclusive','pool','garage','impound'];
     const n = String(id).length % 2 ? 11 : 5;
-    return {id, cars:ids.slice(0, n).map((x,k)=>({name:x === 'pulsebike' ? 'Pulsebike' : x.charAt(0).toUpperCase() + x.slice(1), where:where[k % where.length], garage:null, plate:k % 3 ? 'DEMO ' + k : '', pending:k === 4, id:x, pic:x === 'pulsebike' ? null : x, cls:'sports', look:k === 4 ? null : ('0000000' + (k + 1)).slice(-8)})),
-      summary:{money:{bank:1250000,cash:20000,savings:500000},garage:{cars:n,garages:6,spots:9,free:2},chars:[{weapons:{v:62,max:114},variants:{v:40,max:125},clothes:{v:900,max:2271},outfits:{v:5,max:23},skills:{full:2,of:4}},{weapons:{v:58,max:114},variants:{v:31,max:125},clothes:{v:850,max:2204},outfits:{v:4,max:23},skills:{full:1,of:4}}],progress:{map:{v:520,max:888},collectibles:{v:300,max:1607},records:{v:80,max:212}}}};
+    return {id, cars:ids.slice(0, n).map((x,k)=>({name:x === 'pulsebike' ? 'Pulsebike' : x.charAt(0).toUpperCase() + x.slice(1), where:where[k % where.length], garage:null, plate:k % 3 ? 'DEMO ' + k : '', pending:k === 4, id:x, pic:x === 'pulsebike' ? null : x, cls:'sports', look:k === 4 ? null : ('0000000' + (k + 1)).slice(-8), lookId:k === 4 ? null : 'demo' + ('0000000' + (k + 1)).slice(-8)})),
+      summary:{money:{bank:1250000,cash:20000,savings:500000},garage:{cars:n,garages:6,spots:9,free:2,limit:40,cut:0,cutNames:[]},chars:[{weapons:{v:62,max:114},variants:{v:40,max:125},clothes:{v:900,max:2271},outfits:{v:5,max:23},skills:{full:2,of:4}},{weapons:{v:58,max:114},variants:{v:31,max:125},clothes:{v:850,max:2204},outfits:{v:4,max:23},skills:{full:1,of:4}}],progress:{map:{v:520,max:888},collectibles:{v:300,max:1607},records:{v:80,max:212}}}};
   }
   // /api/wardrobe_lookup (2026-12-04 trial): what a typed clothing code is. Demo: a code of the list is 'catalog',
   // a6e45ac6 is known to six.mics.dev (tactical goggles, Lucia), 54c397b0 known but made for Jason, anything else unknown.

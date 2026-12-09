@@ -3653,3 +3653,55 @@ html.phone .swx-cur-text span{max-width:180px}
 .sl-name small{opacity:.6;margin-left:4px}
 .sl-have{display:flex;align-items:center;gap:4px;font-style:normal;font-size:12px;color:#7ff0b4}
 .sl-have svg{width:14px;height:14px}
+
+/* ---- 0.8.5 categories (owner: "categories from up ... very nice, very professional ... very bright"): one straight row of
+   equal tiles, each with its own colour; the open one lights up, and only its category shows below ---- */
+.cats{margin:18px 0 0;padding:18px 18px 16px;border-radius:22px;background:var(--panel);border:1px solid var(--line-2);box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.cats-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}
+.cats-head h2{display:flex;align-items:center;gap:10px;margin:0;font-size:1.35rem;background:var(--g-title);-webkit-background-clip:text;background-clip:text;color:transparent}
+.cats-head h2 .ico{color:var(--amber)}
+.cats-head p{margin:4px 0 0}
+.ecat-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px;align-items:stretch}
+@media (min-width:1100px){.ecat-bar{grid-template-columns:repeat(var(--ecat-n,7),minmax(0,1fr))}}
+.ecat-tile{--c1:#FF2E88;--c2:#FF7A45;all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:112px;padding:14px 10px;border-radius:18px;cursor:pointer;text-align:center;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--c1) 22%,transparent),color-mix(in srgb,var(--c2) 10%,transparent));border:1px solid color-mix(in srgb,var(--c1) 45%,transparent);
+  transition:transform .18s ease,box-shadow .18s ease,background .18s ease,border-color .18s ease}
+.ecat-tile:hover{transform:translateY(-3px);box-shadow:0 12px 28px color-mix(in srgb,var(--c1) 35%,transparent)}
+.ecat-tile:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+.ecat-tile .ecat-ic{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,var(--c1),var(--c2));color:#fff;box-shadow:0 6px 18px color-mix(in srgb,var(--c1) 45%,transparent)}
+.ecat-tile .ecat-ic .ico{width:24px;height:24px}
+.ecat-tile .ecat-name{font-weight:800;font-size:.98rem;line-height:1.15;color:var(--ink)}
+.ecat-tile .ecat-hint{font-size:.74rem;line-height:1.2;color:var(--muted)}
+.ecat-tile .ecat-hint b{color:var(--good)}
+.ecat-tile.on{background:linear-gradient(150deg,var(--c1),var(--c2));border-color:transparent;box-shadow:0 14px 34px color-mix(in srgb,var(--c1) 55%,transparent),inset 0 1px 0 rgba(255,255,255,.35)}
+.ecat-tile.on .ecat-ic{background:rgba(255,255,255,.22);box-shadow:none}
+.ecat-tile.on .ecat-name,.ecat-tile.on .ecat-hint,.ecat-tile.on .ecat-hint b{color:#fff}
+.ecat-money{--c1:#2EE59D;--c2:#0FB8A0}
+.ecat-character{--c1:#FF5C9A;--c2:#FF8A5C}
+.ecat-vehicles{--c1:#FF8A1F;--c2:#FFC23D}
+.ecat-weapons{--c1:#FF3D5A;--c2:#C4246B}
+.ecat-clothing{--c1:#B66BFF;--c2:#7A5CFF}
+.ecat-tattoos{--c1:#2BC8F0;--c2:#3D7BFF}
+.ecat-trophies{--c1:#FFD447;--c2:#FF9F1C}
+.ecat-pane{--c1:#FF2E88;--c2:#FF7A45;margin:14px 0 0;padding:18px;border-radius:22px;background:var(--panel);border:1px solid color-mix(in srgb,var(--c1) 40%,transparent);box-shadow:0 0 0 1px rgba(0,0,0,.2),0 20px 60px color-mix(in srgb,var(--c1) 14%,transparent);animation:ecat-in .22s ease}
+@keyframes ecat-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.ecat-pane-head{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.ecat-pane-head .ecat-ic{display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,var(--c1),var(--c2));color:#fff;box-shadow:0 8px 22px color-mix(in srgb,var(--c1) 45%,transparent)}
+.ecat-pane-head .ecat-ic .ico{width:26px;height:26px}
+.ecat-pane-head h2{margin:0;font-size:1.3rem}
+.ecat-pane-head p{margin:3px 0 0}
+.ecat-feats{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin:0 0 16px}
+.ecat-feat.on{border-color:color-mix(in srgb,var(--c1) 70%,transparent);background:linear-gradient(150deg,color-mix(in srgb,var(--c1) 26%,transparent),color-mix(in srgb,var(--c2) 12%,transparent))}
+.ecat-sub{display:flex;gap:8px;margin:6px 0 12px}
+.ecat-sub .unlock-tab{flex:0 1 240px}
+.ecat-tabpane{margin-top:4px}
+@media (max-width:760px){.ecat-bar{grid-template-columns:repeat(2,minmax(0,1fr))}.cats-head{flex-direction:column;align-items:stretch}}
+@media (prefers-reduced-motion:reduce){.ecat-tile,.ecat-pane{transition:none;animation:none}.ecat-tile:hover{transform:none}}
+/* 0.8.5 Vehicles: your app cars, then your garages, in one flow */
+.veh-garages{margin-top:22px}
+.veh-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:10px;margin:0 0 10px;font-size:1.1rem}
+.veh-h .ico{color:var(--amber);align-self:center}
+.veh-h small{font-weight:400;font-size:.8rem;color:var(--muted)}
+.sc-btn.sc-mod{border-color:color-mix(in srgb,var(--magenta) 55%,transparent)}
+.sc-btn.sc-mod.on{background:linear-gradient(135deg,var(--magenta),var(--pink));color:#fff;border-color:transparent}
+.veh-more{margin-top:26px;padding-top:18px;border-top:1px solid var(--line-2)}

@@ -67,6 +67,18 @@ OMITTED, ROOF_BAR = 0xbcd8a25f, 0xb7ec0dd7
 # 2026-12-05 (Save Garage 1.50.0, PS5-tested there): no tracker goes into an added car, neither the part word
 # (advanced_tracker = OMITTED, integrated_tracker) nor the main-list row (vehiclemod_advanced/integrated_tracker)
 TRACKERS = {0xbcd8a25f, 0x3a402c7e}
+
+
+def _plate_words():
+    # 0.8.3 (car audit, Save Garage PLATE WORD): the game's plate_text words, read from the vendored data file itself
+    import importlib.util
+    sp = importlib.util.spec_from_file_location('gp_data', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sgx', 'garageplates.py'))
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    return frozenset(mod.PLATE_TEXT_WORDS)
+
+
+PLATE_WORDS = _plate_words()
 TRACKER_ROWS = {0x2650b00f, 0x24532939}
 TEM_ROWS = 26          # the Tempesta's 27 Neon Tide MOD_ROWS less its vehiclemod_advanced_tracker row
 SHARED_POLICE = (0xbae6a806, 0xe98f6ca0, 0x454727a6, ROOF_BAR, 0x5603ac09)       # Neon Tide builds.rs POLICE_SHARED
@@ -164,14 +176,15 @@ def expected(i):
     if i == 'buffalo6_police':          # 0.6.5 (Save Garage 1.51.0's police look, PS5-tested there; before: the police spec,
         # which the game took off the owner's car list for 6 of 7 such cars): normal spec and item, the patrol parts as
         # read less the tracker word, OriginalPresets 0, no rows under it (as its plain phone-list add)
-        return {'model': base['hash'], 'spec': b['spec'], 'item': b['item'], 'serial': b['config'], 'preset': 0,
-                'parts': [p for p in pb['parts'] if p not in TRACKERS], 'rows': rows}
+        return {'model': base['hash'], 'spec': b['spec'], 'item': b['item'], 'serial': None, 'preset': 0,
+                'parts': [p for p in pb['parts'] if p not in TRACKERS and p not in PLATE_WORDS], 'rows': rows}
     if i == 'tempesta_police':          # the police look: normal spec and item, patrol parts, MOD_ROWS; 0.6.5: OriginalPresets 0
         # and without the roof siren mount, both added from community info on 2026-12-02 (Save Garage writes neither)
         return {'model': base['hash'], 'spec': b['spec'], 'item': b['item'], 'serial': None, 'preset': 0,
-                'parts': [p for p in pb['parts'] if p not in TRACKERS and p != J('tempesta_siren_roof_mount_01')], 'rows': rows}
-    return {'model': base['hash'], 'spec': b['spec'], 'item': b['item'], 'serial': None if rows else b['config'],
-            'preset': b['preset'] or 0, 'parts': [p for p in b['parts'] if p not in TRACKERS], 'rows': rows}
+                'parts': [p for p in pb['parts'] if p not in TRACKERS and p not in PLATE_WORDS and p != J('tempesta_siren_roof_mount_01')], 'rows': rows}
+    # 0.8.3 (car audit): every add has a serial of its own and its build's plate_text words left out
+    return {'model': base['hash'], 'spec': b['spec'], 'item': b['item'], 'serial': None,
+            'preset': b['preset'] or 0, 'parts': [p for p in b['parts'] if p not in TRACKERS and p not in PLATE_WORDS], 'rows': rows}
 
 
 def name_badge(i):
@@ -334,7 +347,7 @@ def insert_expected(old, adds):
     for j, a in enumerate(adds):
         e = a['exp']
         cells = [a['guid'], parent, e['item'] & 0xffffffff, 576059957, 1, 'true', 0, 0, s32(a['serial']), 0, 0, s32(a['key']),
-                 48, 0, 0, 0, s32(e['preset']), 'true', s32(radio)]
+                 32, 0, 0, 0, s32(e['preset']), 'true', s32(radio)]
         for c, v in zip(VEH_COLS, cells):
             tv[c].append(str(v))
         rv.append(((n + j) << 4) | 2)
@@ -415,14 +428,16 @@ def full_check(name, old, new, log, rule='rows'):
         check(struct.unpack_from('<II', blob, 16) == (e['spec'], e['model']) and got_parts == e['parts'],
               name + ' %s: spec %08x, model %08x, section 1 = the expected %d parts' % (a['id'], e['spec'], e['model'], len(e['parts'])))
         num = struct.unpack_from('<H', blob, 24)[0]
+        # 0.8.3 (car audit): every add, not only a model with MOD_ROWS, gets a number from the key and a serial of its own
+        check(num == a['number'] == (((a['key'] >> 16) ^ a['key']) & 0xffff or 1) and num != 0 and numbers.count(num) == 1,
+              name + ' %s: record number %d = Neon Tide\'s rule from the key, non-zero, no other record has it' % (a['id'], num))
+        serials = [x & 0xffffffff for x in t1[SERIAL]]
+        configs = {m['build']['config'] & 0xffffffff for m in RAW['models'] if m.get('build')}
+        check(serials.count(a['serial']) == 1 and (t1[SERIAL][r] & 0xffffffff) == a['serial']
+              and a['serial'] not in {x & 0xffffffff for x in t0[SERIAL]}
+              and a['serial'] not in configs and a['serial'] != 0,
+              name + ' %s: serial %08x of its own: unique in the save, no build\'s configuration' % (a['id'], a['serial']))
         if e['rows']:
-            check(num == a['number'] == (((a['key'] >> 16) ^ a['key']) & 0xffff or 1) and num != 0 and numbers.count(num) == 1,
-                  name + ' %s: record number %d = Neon Tide\'s rule from the key, non-zero, no other record has it' % (a['id'], num))
-            serials = [x & 0xffffffff for x in t1[SERIAL]]
-            configs = {m['build']['config'] & 0xffffffff for m in RAW['models'] if m.get('build')}
-            check(serials.count(a['serial']) == 1 and a['serial'] not in {x & 0xffffffff for x in t0[SERIAL]}
-                  and a['serial'] not in configs and a['serial'] != 0,
-                  name + ' %s: serial %08x of its own: unique in the save, no build\'s configuration' % (a['id'], a['serial']))
             under = [x for x, p in enumerate(m1[PARENT]) if 0 <= p < len(par1) and par1[p] == a['guid']]
             check(par1.count(a['guid']) == 1 and par1[len(par0):].count(a['guid']) == 1
                   and [(m1[ITEM][x] & 0xffffffff, m1[SLOT][x] & 0xffffffff, m1[QTY][x], m1[FLAG][x]) for x in under]
@@ -434,9 +449,8 @@ def full_check(name, old, new, log, rule='rows'):
             check(not TRACKER_ROWS & {m1[ITEM][x] & 0xffffffff for x in under},
                   name + ' %s: no vehiclemod_*_tracker row under the new car' % a['id'])
         else:
-            check(num == a['number'] == 0 and (t1[SERIAL][r] & 0xffffffff) == e['serial']
-                  and not any(par1[p] == a['guid'] for p in range(len(par1))),
-                  name + ' %s: record number 0, serial = the build\'s configuration, nothing under it' % a['id'])
+            check(not any(par1[p] == a['guid'] for p in range(len(par1))),
+                  name + ' %s: nothing under it' % a['id'])
         check((t1[ITEM][r] & 0xffffffff) == e['item'] and t1[PRESET][r] == s32(e['preset'])
               and re.fullmatch(r'AXO[A-Z0-9]{5}', a['plate']) is not None,
               name + ' %s: row item %08x, OriginalPresets %d, plate AXO+5' % (a['id'], e['item'], e['preset']))
@@ -652,11 +666,11 @@ def case_catalog():
     # the 3 models whose own build names a police spec are withheld 'police_spec' (neon_vehicles.POLICE_LOOKS)
     spec_held = {'aleutian_police', 'apc_police', 'bison1800_police', 'montagne_police', 'riot', 'ambulance2'}
     check(cat['ok'] and all(i in off for i in IDS) and not any(i + '_police' in off for i in LEARNED)
-          and cat['withheld'] == dict({'firetruk2_pv0': 'same_as_plain'}, **{i: 'police_spec' for i in spec_held})
-          and not spec_held & set(off) and sum(1 for m in off.values() if not m.get('variant')) == 352 and sum(1 for k in off if '_u_' in k) == 152
+          and {k: v for k, v in cat['withheld'].items() if '_so_' not in k} == dict({'firetruk2_pv0': 'same_as_plain'}, **{i: 'police_spec' for i in spec_held}) and sum('_so_' in k for k in cat['withheld']) == 33 and {v for k, v in cat['withheld'].items() if '_so_' in k} == {'offered_already'}
+          and not spec_held & set(off) and sum(1 for k, m in off.items() if not m.get('variant') and '_so_' not in k) == 352 and sum('_so_' in k for k in off) == 20 and sum(1 for k in off if '_u_' in k) == 152
           and sum(1 for k, m in off.items() if m.get('variant') and '_pv' in k) == 20
           and not [k for k, m in off.items() if (m.get('build') or {}).get('spec') in {J(x['id'] + '_police_spec') for x in RAW['models']}],
-          'catalog: the 3 offered (352 in all with the 152 unique cars and the 7 cars learned from saves, + 20 police configurations); '
+          'catalog: the 3 offered (352 in all with the 152 unique cars and the 7 cars learned from saves, + 20 police configurations, + 20 standouts (0.8.4) and 33 withheld as offered already); '
           'no offered car names a police spec; the 6 police builds and the Pumper copy withheld')
     c = {x['id']: x for x in nv.catalog()['items']}
     want = {'buffalo6_police': ('Bravado', 'police', 'Police', 'Police', 'buffalo6_police'),
@@ -1047,8 +1061,8 @@ def case_items(saves, padded):
     c = {x['id']: x for x in nv.catalog()['items']}
     tem = {'tempesta', 'tempesta_police'} | {k for k in c if k.startswith('tempesta_u_')}      # + its unique versions (2026-12-02)
     tem |= {'tempesta_pv3', 'tempesta_pv22'}                     # 0.6.5: the Valiant Tempesta and the slicktop configuration
-    check(len(c) == 372 and len(tem) == 8 and all(x['itemsAdd'] == (27 if x['id'] in tem else 1) for x in c.values()),
-          'catalog: itemsAdd 27 for the 8 Tempestas (1 row + 26 MOD_ROWS, the tracker row left out), 1 for each of the other 364')
+    check(len(c) == 392 and sum('_so_' in k for k in c) == 20 and len(tem) == 8 and all(x['itemsAdd'] == (27 if x['id'] in tem else 1) for x in c.values()),
+          'catalog: itemsAdd 27 for the 8 Tempestas (1 row + 26 MOD_ROWS, the tracker row left out), 1 for each of the other 384 (0.8.4: + 20 standouts)')
     b8, out = saves['save08.dat'], []
     i8 = nv.phone_state(b8)['itemsNow']
     for sd, picks in enumerate((['buffalo6_police'], ['tempesta_police'], ['tempesta'], ['akane'], ['tempesta', 'buffalo6_police'])):

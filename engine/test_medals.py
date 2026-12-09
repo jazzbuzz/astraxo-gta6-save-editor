@@ -78,8 +78,10 @@ if len(pair) >= 2:
 # 3. saves on this PC
 tried = gold_kept = 0
 missing = 0
-for b in saves():
-    r = nm.read(b)
+# 2026-12-08: the saves that already have a gold medal first (3 of 400+ on the owner's PC), so the 12 tried include them
+_all = [(b, nm.read(b)) for b in saves()]
+_all.sort(key=lambda x: not (x[1]['state'] == 'locked' and x[1].get('gold', 0) > 0))
+for b, r in _all:
     if r['state'] == 'missing':
         missing += 1
         check(not money.medal_items(b), 'a save lacking a range stat gets no row')
@@ -161,7 +163,8 @@ check('engine/neon_medals.py' in notice and 'Set all medals' in notice, 'NOTICE.
 js = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
 check("{id:'medals',name:'Gold medals: shooting range',icon:'star',kinds:['medals'],trial:true}" in js,
       'the page lists Gold medals as a Trial')
-check("['tracker','variants','goldcamo','medals','properties'" in js, 'Tier 4 (and Max everything) leave the medals out')
+check("const MAX_LEAVE_OUT = ['medals'];" in js and '!MAX_LEAVE_OUT.includes(f.id)' in js,
+      'Max everything leaves the medals out (0.8.5: the tiers are gone)')
 check("if (id === 'medals' && !pack.on.has(id) && !window.confirm(MEDAL_WARN)) return;" in js and 'The Shootist' in js
       and 'cannot be taken back' in js, 'turning it on asks first: the trophy The Shootist cannot be taken back')
 

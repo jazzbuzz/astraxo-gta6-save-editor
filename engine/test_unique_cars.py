@@ -23,6 +23,18 @@ PASSED, FAILED = [], []
 J = lambda n: money.joaat(n) & 0xffffffff
 
 
+def _plate_words():
+    # 0.8.3 (car audit, Save Garage PLATE WORD): the game's plate_text words, read from the vendored data file itself
+    import importlib.util
+    sp = importlib.util.spec_from_file_location('gp_data', str(HERE / 'sgx' / 'garageplates.py'))
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    return frozenset(mod.PLATE_TEXT_WORDS)
+
+
+PLATE_WORDS = _plate_words()
+
+
 def check(ok, name, detail=''):
     (PASSED if ok else FAILED).append(name)
     if not ok:
@@ -67,7 +79,8 @@ def main():
     check(ok_ids == 152, 'B each listed with its name, class Unique, its model\'s picture and label, a trial badge', ok_ids)
     check(ok_build == 152, 'B each build: the model\'s spec and item, OriginalPresets its preset, its own livery in place of the model\'s', ok_build)
     cls = nv.catalog()['classes']
-    check(cls[0] == ['unique', 152], 'B the Unique cars chip comes first with 152', cls[:2])
+    so = sum(1 for x in nv.catalog()['items'] if nv.SO_SEP in x['id'] and x['cls'] == 'unique')
+    check(cls[0] == ['unique', 152 + 20] and so == 20, 'B the Unique cars chip comes first with 172: the 152 + the 20 Save Garage standouts (0.8.4)', cls[:2])
     loc = (HERE.parent / 'ui' / 'locales.js').read_text('utf-8')
     check(loc.count("unique:'") >= 10 and "unique:'Unique cars'" in loc, 'B the chip is named in all 10 languages')
 
@@ -103,8 +116,9 @@ def main():
     check(len(added) == 2, 'C two records added', len(added))
     for r in added:
         v = next(off[i] for i in picks if off[i]['hash'] == r['model_hash'])
-        check(r['spec_hash'] == v['build']['spec'] and r['parts'] == [p for p in v['build']['parts'] if p != nv.OMITTED_PART],
-              'C %s: the model\'s spec, the unique part list' % v['id'])
+        check(r['spec_hash'] == v['build']['spec'] and r['parts'] == [p for p in v['build']['parts'] if p != nv.OMITTED_PART and p not in PLATE_WORDS]
+              and not set(r['parts']) & PLATE_WORDS,
+              'C %s: the model\'s spec, the unique part list less the plate words (0.8.3)' % v['id'])
     txt = b''.join(money._load(new)[1])
     check(all(str(money._s32(off[i]['build']['preset'])).encode() in txt for i in picks), 'C the rows hold the presets (OriginalPresets)')
     money._load(new)

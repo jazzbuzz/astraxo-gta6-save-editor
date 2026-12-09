@@ -39,6 +39,9 @@ if (Test-Path "$next\GTA6SaveEditor\GTA6SaveEditor.exe") {     # an owner build 
 # pattern, so '*.webp' takes every picture right in that folder; each one must have its credit entry (compare_build.py).
 $neonData = @('engine\neon\NOTICE.md;engine\neon', 'engine\neon\vehicles.json;engine\neon', 'engine\neon\weapons.json;engine\neon',
     'engine\neon\garments.json;engine\neon', 'engine\neon\garments_extra.json;engine\neon', 'engine\neon\clothes_ids.json;engine\neon', 'engine\neon\outfit_presets.json;engine\neon',
+    # 2026-12-08 (0.8.4): the Save Garage data files; before 0.8.4 no build carried them (0.6.5's police variants, named
+    # outfits and PS5 wardrobe lists ran only from the source tree)
+    'engine\neon\police_variants.json;engine\neon', 'engine\neon\named_outfits.json;engine\neon', 'engine\neon\wardrobe_ps5.json;engine\neon', 'engine\neon\standouts.json;engine\neon',
     'engine\neon\pictures\CREDITS.txt;engine\neon\pictures', 'engine\neon\pictures\vehicles\*.webp;engine\neon\pictures\vehicles',
     'engine\neon\pictures\weapons\CREDITS.txt;engine\neon\pictures\weapons', 'engine\neon\pictures\weapons\index.json;engine\neon\pictures\weapons',
     'engine\neon\pictures\weapons\*.webp;engine\neon\pictures\weapons',
@@ -47,6 +50,7 @@ $neonData = @('engine\neon\NOTICE.md;engine\neon', 'engine\neon\vehicles.json;en
     'engine\rims\modpics.json;engine\rims', 'engine\rims\mods\*.webp;engine\rims\mods',
     'engine\rims\clothes.json;engine\rims', 'engine\rims\clothes\*.webp;engine\rims\clothes',
     'engine\rims\outfits.json;engine\rims', 'engine\rims\outfits\*.webp;engine\rims\outfits',
+    'engine\standouts\CREDITS.txt;engine\standouts', 'engine\standouts\*.webp;engine\standouts',   # 0.8.4: standout photos (DKSus17 via Save Garage)
     'engine\neon_catalog_pins.json;engine', 'engine\tested.json;engine', 'engine\gun_kits.json;engine', 'engine\garment_names.json;engine', 'engine\range_medals.json;engine', 'NOTICE.md;.')
 $missing = @($neonData | ForEach-Object { ($_ -split ';')[0] } | Where-Object { -not (Test-Path (Join-Path $root $_)) })
 if ($missing.Count) { Say "BUILD FAILED: $($missing -join ', ') missing (0.4.0 data); the running app was not touched"; exit 1 }

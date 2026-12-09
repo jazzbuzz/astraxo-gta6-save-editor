@@ -51,7 +51,11 @@ def main():
             continue
         owned = set(nv.owned_ids(b))
         new_id = next(i for i in off if i not in owned)
-        c = next((x for x in mine if x['swap'] and not x['last']), None)
+        # 0.8.3: and not a character's only driven car (that is refused as vehicle_active, as Save Garage does)
+        ents, secs, *_ = money._load(b)
+        drv = nv.my_cars(st, secs[money._sec(ents, nv.SEC_TRACK)])
+        c = next((x for x, d in zip(mine, drv) if x['swap'] and not x['last']
+                  and all(d['driveN'][t] > 1 for t in d['drive'])), None)
         if c is None:
             continue
         ch = {'src': 'phone', 'inv': 0, 'idx': 0, 'value': ph['value'], 'newValue': ph['value'], 'pick': [new_id], 'swap': [c['g']]}
@@ -61,12 +65,29 @@ def main():
             check(False, '%s: replace without the policy key is refused' % name)
         except money.SaveError as e:
             check('replace' in str(e) or 'not_enabled' in str(e), '%s: replace without the policy key is refused (%s)' % (name, e))
-        if st['rows'] > nv.LIMIT:                      # over 40 already: one out, one in still does not fit
+        if st['rows'] > nv.LIMIT:
+            # over 40 already (0.8.5e): one out, one in puts the new car in the old car's row, so a car in #1..#40 can be
+            # swapped and the list keeps its length; a car past #40 is not in the game, so swapping it is refused
+            r = next(i for i, x in enumerate(mine) if x['g'] == c['g'])
+            check(r < nv.LIMIT, '%s: the car picked to go out (row %d) is one of the first %d' % (name, r, nv.LIMIT))
+            out, log = money.patch(b, [ch], POL)
+            before, after = nv.vehicles(b)['rows'], nv.vehicles(out)['rows']
+            keep = [(v['row'], v['name'], v['plate'], v['key'], v['where'], v['garage']) for v in before if v['row'] != r]
+            got = [(v['row'], v['name'], v['plate'], v['key'], v['where'], v['garage']) for v in after if v['row'] != r]
+            check(len(after) == len(before) and got == keep and after[r]['id'] == new_id,
+                  '%s: %d rows (over %d): the new car (%s) takes the old car\'s row %d, every other car keeps its row'
+                  % (name, st['rows'], nv.LIMIT, new_id, r))
+            check(any(isinstance(x, dict) and x.get('what') == 'swap_places' and x.get('rows') == [[len(before) - 1, r]] for x in log)
+                  and any(isinstance(x, dict) and x.get('what') == 'cars_replaced' and x.get('guids') == [c['g']] for x in log),
+                  '%s: over %d: the log names the replaced car and the move to row %d' % (name, nv.LIMIT, r))
+            check(c['g'] not in {x['g'] for x in nv.my_cars(state(out))} and money.scan(out, POL) is not None,
+                  '%s: over %d: the old car is gone and the result reads again' % (name, nv.LIMIT))
             try:
-                money.patch(b, [ch], POL)
-                check(False, '%s: %d rows (over %d): replace is refused' % (name, st['rows'], nv.LIMIT))
+                money.patch(b, [dict(ch, swap=[mine[nv.LIMIT]['g']])], POL)
+                check(False, '%s: %d rows (over %d): swapping the car past #%d is refused' % (name, st['rows'], nv.LIMIT, nv.LIMIT))
             except money.SaveError as e:
-                check(str(e) == 'phone_full', '%s: %d rows (over %d): replace is refused as phone_full (%s)' % (name, st['rows'], nv.LIMIT, e))
+                check(str(e) == 'phone_full', '%s: %d rows (over %d): swapping the car past #%d is refused as phone_full (%s)'
+                      % (name, st['rows'], nv.LIMIT, nv.LIMIT, e))
             continue
         out, log = money.patch(b, [ch], POL)
         check(any(isinstance(x, dict) and x.get('what') == 'cars_replaced' and x.get('guids') == [c['g']] for x in log),

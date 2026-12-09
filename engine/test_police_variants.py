@@ -29,6 +29,18 @@ sys.stdout.reconfigure(errors='replace')
 PASSED, FAILED = [], []
 J = money.joaat
 TRACK = {0xbcd8a25f, 0x3a402c7e, 0x2650b00f, 0x24532939, 0x41c9fac3}   # tracker words, tracker rows, the marker
+
+
+def _plate_words():
+    # 0.8.3 (car audit, Save Garage PLATE WORD): the game's plate_text words, read from the vendored data file itself
+    import importlib.util
+    sp = importlib.util.spec_from_file_location('gp_data', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sgx', 'garageplates.py'))
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    return frozenset(mod.PLATE_TEXT_WORDS)
+
+
+PLATE_WORDS = _plate_words()
 REAL_SWITCHES = nv._switches
 
 
@@ -187,9 +199,9 @@ for path in SAVES:
         r = len(old_t['item'])
         rows = 1 + (26 if v['model_id'] == 'tempesta' else 0)
         serials = [x & 0xffffffff for x in t['serial']]
-        check(blob is not None and struct.unpack_from('<II', blob, 16) == (v['spec'], v['model']) and section1(blob) == v['parts']
-              and not set(section1(blob)) & TRACK,
-              '%s on %s: the record names the normal spec and the model; section 1 is exactly the %d parts' % (i, os.path.basename(path), len(v['parts'])))
+        check(blob is not None and struct.unpack_from('<II', blob, 16) == (v['spec'], v['model']) and section1(blob) == [p for p in v['parts'] if p not in PLATE_WORDS]
+              and not set(section1(blob)) & (TRACK | PLATE_WORDS),
+              '%s on %s: the record names the normal spec and the model; section 1 is exactly the %d parts less the plate words (0.8.3)' % (i, os.path.basename(path), len(v['parts'])))
         check(len(t['item']) == r + 1 and t['item'][r] & 0xffffffff == v['item'] and t['preset'][r] == 0 and t['key'][r] & 0xffffffff == a['key']
               and serials.count(t['serial'][r] & 0xffffffff) == 1 and (t['serial'][r] & 0xffffffff) not in cat['configs']
               and len(reg) == len(old_reg) + rows and log['items'][1] - log['items'][0] == rows == nv.items_add(PV[i]),

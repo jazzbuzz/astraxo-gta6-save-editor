@@ -1,0 +1,57 @@
+The pictures in this folder are DKSus17's own captures of standout vehicles on his PlayStation 5 (firmware 14.40, 4 December 2026), made for Save Garage (https://github.com/NotHGM/save-garage, pull request #92) and shipped there in ui/art/standouts as 720 x 405 WebP. They are copied here unchanged by tools/sg_standout_extract.py and renamed so_<model>_<preset>.webp.
+They show Grand Theft Auto VI, (c) Rockstar Games / Take-Two Interactive. They are not under the GPL.
+The editor shows each one only with the visible label "DKSus17 via Save Garage".
+
+picture	vehicle	Save Garage file
+so_d3be5f0c_9cf77514.webp	'97 Penumbra FF (Snapmatic)	ui/art/standouts/d3be5f0c-9cf77514.webp
+so_3e3d1f59_9f91b4b6.webp	Andrew Node's Thrax	ui/art/standouts/3e3d1f59-9f91b4b6.webp
+so_2d6d913b_ee805833.webp	Burnished Alvino	ui/art/standouts/2d6d913b-ee805833.webp
+so_78529595_2427c93d.webp	Dante's Vitello	ui/art/standouts/78529595-2427c93d.webp
+so_bb78956a_dcfa746e.webp	Dolce Vita RSX	ui/art/standouts/bb78956a-dcfa746e.webp
+so_3944d5a0_236436bf.webp	Dragon Gate Furia	ui/art/standouts/3944d5a0-236436bf.webp
+so_1044926f_6a3806d9.webp	Gold Rush Tempesta	ui/art/standouts/1044926f-6a3806d9.webp
+so_4ee74355_c40c688d.webp	Purple Drank Emerus	ui/art/standouts/4ee74355-c40c688d.webp
+so_4ee74355_a5871f08.webp	Royal Ruby Emerus	ui/art/standouts/4ee74355-a5871f08.webp
+so_d757d97d_56b9d012.webp	Tsunami Zorrusso	ui/art/standouts/d757d97d-56b9d012.webp
+so_0bba2261_0f7cea84.webp	Yago's Elegy	ui/art/standouts/0bba2261-0f7cea84.webp
+so_3dee5eda_7bc324cb.webp	Ahol Blista	ui/art/standouts/3dee5eda-7bc324cb.webp
+so_68a5d1ef_01cbdef4.webp	Bareback Cypher	ui/art/standouts/68a5d1ef-01cbdef4.webp
+so_f8c2e0e7_0d86c547.webp	Black Moth Kamacho	ui/art/standouts/f8c2e0e7-0d86c547.webp
+so_831a21d5_dcad3f31.webp	Bloodbath Phoenix	ui/art/standouts/831a21d5-dcad3f31.webp
+so_ba5334ac_842a9a8f.webp	Charred Toros	ui/art/standouts/ba5334ac-842a9a8f.webp
+so_14d69010_c08cd01e.webp	Cherry Bomb Chino	ui/art/standouts/14d69010-c08cd01e.webp
+so_5255a737_57a00fa1.webp	Cultivator Sandking	ui/art/standouts/5255a737-57a00fa1.webp
+so_196f9418_883da9e1.webp	Darkling Dominator	ui/art/standouts/196f9418-883da9e1.webp
+so_734c5e50_d6b5257b.webp	Devil's Rope Gauntlet	ui/art/standouts/734c5e50-d6b5257b.webp
+so_25676eaf_1bd38367.webp	Dogfight FCR	ui/art/standouts/25676eaf-1bd38367.webp
+so_fa9d4065_f0a6d024.webp	DriveShaft Devanity	ui/art/standouts/fa9d4065-f0a6d024.webp
+so_63171d46_9703cc21.webp	Endurance Mamba GT	ui/art/standouts/63171d46-9703cc21.webp
+so_462fe277_bea54383.webp	Freddie's Dubsta	ui/art/standouts/462fe277-bea54383.webp
+so_615872f5_69ac6a85.webp	Ghosts Exposed Parkland	ui/art/standouts/615872f5-69ac6a85.webp
+so_f8c2e0e7_9a7e96f5.webp	Gunrunner Kamacho	ui/art/standouts/f8c2e0e7-9a7e96f5.webp
+so_2ef89e46_cd340ca1.webp	Highwayman Sanchez	ui/art/standouts/2ef89e46-cd340ca1.webp
+so_4e4efe36_c3a10d19.webp	KD's SFB 1000	ui/art/standouts/4e4efe36-c3a10d19.webp
+so_81e38f7f_b0a71748.webp	Midnight Sun Avarus	ui/art/standouts/81e38f7f-b0a71748.webp
+so_7324e3d9_1868974c.webp	Midsummer Erode	ui/art/standouts/7324e3d9-1868974c.webp
+so_81e38f7f_2e8939ab.webp	Monarch Avarus	ui/art/standouts/81e38f7f-2e8939ab.webp
+so_39da2754_701f3482.webp	Moses' Sultan	ui/art/standouts/39da2754-701f3482.webp
+so_196f9418_084b316a.webp	Murica Dominator	ui/art/standouts/196f9418-084b316a.webp
+so_cff986eb_6b2e1a88.webp	Nightlight Schafter	ui/art/standouts/cff986eb-6b2e1a88.webp
+so_1004eda4_6d630011.webp	Pink Gin Tulip	ui/art/standouts/1004eda4-6d630011.webp
+so_258c9364_993e3cb6.webp	Pink Licorice Astron	ui/art/standouts/258c9364-993e3cb6.webp
+so_0d4e5f4d_e7ef6335.webp	Preziosa Cheetah	ui/art/standouts/0d4e5f4d-e7ef6335.webp
+so_2b7f9de3_0302bd72.webp	Rocket Slamvan	ui/art/standouts/2b7f9de3-0302bd72.webp
+so_4543b74d_b2761afa.webp	Rumpo de Apollo Aggregates	ui/art/standouts/4543b74d-b2761afa.webp
+so_17420102_1ce31f57.webp	Sandblasted Cliffhanger	ui/art/standouts/17420102-1ce31f57.webp
+so_de05fb87_d4cb11ea.webp	Searing Zombie Bobber	ui/art/standouts/de05fb87-d4cb11ea.webp
+so_a9cd7aa5_0e3292e8.webp	Seashell Boomazoom	ui/art/standouts/a9cd7aa5-0e3292e8.webp
+so_cc891feb_e39dd5a4.webp	Springtime Sungrazer	ui/art/standouts/cc891feb-e39dd5a4.webp
+so_81634188_e9eca56f.webp	Teniente Manana	ui/art/standouts/81634188-e9eca56f.webp
+so_3d29cd2b_0cddb44c.webp	Third Eye Youga	ui/art/standouts/3d29cd2b-0cddb44c.webp
+so_59e0fbf3_06ec0aec.webp	Trippin' Picador	ui/art/standouts/59e0fbf3-06ec0aec.webp
+so_a5325278_2ca6bdbb.webp	Tropical Manchez	ui/art/standouts/a5325278-2ca6bdbb.webp
+so_f3a5f200_1220ebb7.webp	Truth & Justice Caracara	ui/art/standouts/f3a5f200-1220ebb7.webp
+so_1635c007_1c1470af.webp	Twinstripe Vigero	ui/art/standouts/1635c007-1c1470af.webp
+so_4dc079d7_2d44696c.webp	Vanessa's Growler	ui/art/standouts/4dc079d7-2d44696c.webp
+so_0d4e5f4d_7d48eaee.webp	’95 Cheetah (CLB Promo)	ui/art/standouts/0d4e5f4d-7d48eaee.webp
+so_462fe277_25520c8f.webp	Dre’Quan’s Widebody Dubsta	ui/art/standouts/462fe277-25520c8f.webp

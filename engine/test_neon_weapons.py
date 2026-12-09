@@ -417,14 +417,19 @@ def main():
           '130 finishes: 128 offered, 2 paid-edition kept out')
     pics = [w for w in W if w['pic']]
     MICS_IDS = ('launched_rpg_homing', 'melee_bat_metal', 'melee_cleaver_01a', 'melee_crowbar_01a', 'melee_hammer_01a', 'melee_hammer_03a', 'melee_hammerlady_01', 'melee_knife_chef_01a', 'melee_knife_fillet', 'melee_knife_vegetable_01a', 'melee_machete_default', 'melee_mallethammer_01a', 'melee_pipe_01a', 'melee_shovel_01a', 'melee_shovel_02a', 'melee_sledgehammer_01a', 'melee_spade_01a', 'melee_spade_02a', 'melee_spanner_04a', 'melee_toolhammer_02a', 'melee_torquewrench_01a', 'melee_wrench_01a', 'melee_wrench_01b', 'sports_american_football_default', 'sports_american_football_mini', 'sports_basketball_default', 'sports_flying_disc_default', 'sports_golf_putter_default', 'sports_tennis_racket_default', 'sports_volleyball_default', 'tool_binoculars_hightech', 'tool_flashlight_default', 'tool_fuelcan_default')
-    check(len(pics) == 109 and all(w['credit'] == ('via GTA Wiki' if w['id'] in ('special_flaregun_default', 'special_stungun_default', 'tool_detector_default') else 'via six.mics.dev' if w['id'] in MICS_IDS else '(c) GTABase.com') for w in pics)
+    WIKI_IDS = ('special_flaregun_default', 'special_stungun_default', 'tool_detector_default')
+    # the catalog names a gun 'weaponspec_<id>', guns() '<id>': each picture's credit, by the same lists either way
+    want_credit = lambda i: ('via GTA Wiki' if i in WIKI_IDS else 'via six.mics.dev' if i in MICS_IDS else '(c) GTABase.com')
+    bare = lambda i: i[len('weaponspec_'):] if i.startswith('weaponspec_') else i
+    check(len(pics) == 109 and all(w['credit'] == want_credit(bare(w['id'])) for w in pics)
           and sum(1 for w in pics if w['credit'] == 'via six.mics.dev') == 33, '109 pictures, each labelled (c) GTABase.com, 3 via GTA Wiki, 33 via six.mics.dev')
     check(all(nw.ammo_type(h)['cap'] == c for h, c in money.AMMO_CAP.items()), 'ammo caps are money.AMMO_CAP (game-written full loads)')
     check(nw.ammo_for('autorifle_carbine_default')['id'] == 'ammo_rifle' and nw.ammo_for('melee_knife_default') is None,
           'ammo_for: Duke 556 -> ammo_rifle, a knife -> none')
     g1 = nw.guns(load(1), 0)['guns']
-    check(all((x['credit'] == '(c) GTABase.com') == bool(x['pic']) for x in g1) and any(x['pic'] for x in g1),
-          'guns read: every gun with a picture carries the (c) GTABase.com label, the others none')
+    check(all((x['credit'] == want_credit(bare(x['id']))) if x['pic'] else x['credit'] is None for x in g1)
+          and any(x['pic'] for x in g1) and any(x['credit'] == '(c) GTABase.com' for x in g1),
+          'guns read: every gun with a picture carries the label of its picture (GTABase.com, GTA Wiki or six.mics.dev), the others none')
     row = nw.gunkit_row(inv_of(load(1), 0), 0, pck)
     check(row and row['kind'] == 'gunkits' and row['value'] == len({x['hash'] for x in g1}) and row['max'] == row['value'] + nw.PICKS_MAX,
           'gunkit_row: the draft plan\'s edit row (value = weapon items held, max = value + %d)' % nw.PICKS_MAX)

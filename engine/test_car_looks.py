@@ -7,6 +7,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import neon_vehicles as nv
 
+
+def _plate_words():
+    # 0.8.3 (car audit, Save Garage PLATE WORD): the game's plate_text words, read from the vendored data file itself
+    import importlib.util
+    sp = importlib.util.spec_from_file_location('gp_data', os.path.join(str(HERE), 'sgx', 'garageplates.py'))
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    return frozenset(mod.PLATE_TEXT_WORDS)
+
+
+PLATE_WORDS = _plate_words()
+
 passed = failed = 0
 def check(ok, name, info=''):
     global passed, failed
@@ -57,11 +69,32 @@ for f, b, cars in saves:
         continue
     if added is None and not has:
         added = (f, b, nb)
+lkB = lk
+if added is None:   # 2026-12-08: the newest saves may all have this model already or a full app (40/40): try the other looks
+    for fx, bx, carsx in saves:
+        for cx in carsx:
+            ly = nv.car_look(bx, cx['look']) if cx['look'] else None
+            if not ly or ly['id'] == lk['id']:
+                continue
+            for f, b, cars in saves:
+                if f == fx or any(c['id'] == ly['id'] for c in cars):
+                    continue
+                try:
+                    nb, log = nv.add_phone_cars(b, [ly['id'] + '|x=' + ly['parts']])
+                except nv.SaveError:
+                    continue
+                added, lkB = (f, b, nb), ly
+                break
+            if added:
+                break
+        if added:
+            break
 check(added is not None, 'B. the look goes into another save as a new phone car')
 if added:
     f, b, nb = added
-    back = [nv.car_look(nb, c['look']) for c in nv.save_cars(nb) if c['id'] == lk['id'] and c['look']]
-    check(any(x and x['parts'] == lk['parts'] for x in back), 'B. read back: the new car has exactly that look')
+    back = [nv.car_look(nb, c['look']) for c in nv.save_cars(nb) if c['id'] == lkB['id'] and c['look']]
+    want = nv.look_hex([p for p in nv.look_parts(lkB['parts']) if p not in PLATE_WORDS])     # 0.8.3: a plate word would hide our plate
+    check(any(x and x['parts'] == want for x in back), 'B. read back: the new car has exactly that look (less any plate word)')
     check(len(nv.save_cars(nb)) == len(nv.save_cars(b)) + 1, 'B. one car more, nothing else gone')
 check(dup is not None, 'C. a save that has the model refuses a second one (phone_duplicate): the page offers Replace instead')
 
@@ -134,6 +167,34 @@ try:
             check(True, 'F. import of a bad file raises')
     else:
         print('skip F: no testdata car file')
+    # G. 2026-12-08 (owner: Save look "not working"): Save Swap's cars carry the id their look gets when saved, so the page
+    # shows Saved by id (whatever the plate, from whichever save); every car with a look has one, and only those
+    ok = True
+    for f, b, cars in saves:
+        for c in cars:
+            if not c['look']:
+                ok &= c['lookId'] is None
+                continue
+            x = nv.car_look(b, c['look'])
+            ok &= bool(x) and c['lookId'] == nv.look_id(x['id'], x['parts']) and len(c['lookId']) == 12
+    check(ok, 'G. every Save Swap car: lookId = the id of its look (none without a look)')
+    real_src = app.swap_sources
+    try:
+        app.swap_sources = lambda limit=None: [{'id': 'g1', 'path': str(f0), 'user': 'Test', 'subtitle': 'G'}]
+        app.CAR_LOOKS.write_text('[]', 'utf-8')
+        cs = [c for c in cars0 if c['look']]
+        r1 = [app.car_look_save('g1', c['look']) for c in cs]
+        check(all(r['look']['id'] == c['lookId'] for r, c in zip(r1, cs)) and {x['id'] for x in app.car_looks()['looks']} == {c['lookId'] for c in cs},
+              'G. Save look on each car of a save: the saved look has the id the page was told, all listed', len(cs))
+        r2 = app.car_look_save('g1', cs[0]['look'])
+        check(r2['had'] is True and r2['look']['id'] == cs[0]['lookId'] and len(app.car_looks()['looks']) == len({c['lookId'] for c in cs}),
+              'G. pressed again: the same look (had), no second copy')
+        try:
+            app.car_look_save('nope', cs[0]['look']); check(False, 'G. a save not on this PC: refused')
+        except app.Fail as e:
+            check(e.code == 'save_stale_item', 'G. a save not on this PC: refused')
+    finally:
+        app.swap_sources = real_src
 finally:
     app.CAR_LOOKS = real
 print('%d passed, %d failed (%.0f s)' % (passed, failed, time.time() - t0))

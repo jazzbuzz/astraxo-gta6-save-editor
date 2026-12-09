@@ -134,13 +134,30 @@ def tracker_row_new(x):
         and x.get('state') not in ('available', 'unlocked', 'done')
 
 
+GARAGEMOVE_KEYS = frozenset(('src', 'kind', 'inv', 'idx', 'name', 'value', 'max', 'garages'))
+
+
+def garagemove_row_new(x):
+    """0.8.5: the 'garagemove' row (value 0) also comes for a save with cars on its list but none in a garage, so the
+    Scooter Bros list's Remove can send the cars taken out (the game keeps only the first 40 rows,
+    neon_vehicles.PS5_ROWS_PROOF; BASE gave no row then); only such a row may be new, exactly this shape."""
+    return set(x) == GARAGEMOVE_KEYS and x.get('src') == x.get('kind') == 'garagemove' and x.get('value') == 0 \
+        and x.get('max') == 1 and x.get('inv') == 0 and x.get('idx') == 0 and isinstance(x.get('garages'), int) \
+        and x.get('name') == 'Cars moved between garages'
+
+
 def scan_same(xn, xo):
-    """money.scan's answer is BASE's but for exactly ROUND_SCAN's fields of its rows, and a tracker row BASE did not
-    give (tracker_row_new)."""
+    """money.scan's answer is BASE's but for exactly ROUND_SCAN's fields of its rows, a tracker row BASE did not
+    give (tracker_row_new) and a garagemove row BASE did not give (garagemove_row_new)."""
     if not isinstance(xn, dict) or not isinstance(xo, dict) or set(xn) != set(xo) \
             or any(xn[k] != xo[k] for k in xn if k != 'items'):
         return False
     items = list(xn['items'])
+    if not any(y.get('src') == 'garagemove' for y in xo['items']):
+        new = [x for x in items if x.get('src') == 'garagemove']
+        if len(new) > 1 or (new and not garagemove_row_new(new[0])):
+            return False
+        items = [x for x in items if x.get('src') != 'garagemove']
     if not any(y.get('src') == 'tracker' for y in xo['items']):
         new = [x for x in items if x.get('src') == 'tracker']
         if len(new) > 1 or (new and not tracker_row_new(new[0])):
@@ -380,6 +397,15 @@ def t_census(saves, copies):
           and not scan_same({'items': [_r], 'stats': 2}, {'items': [_r], 'stats': 1})
           and not scan_same({'items': [_r, _m], 'stats': 1}, {'items': [_r], 'stats': 1}),
           'P ROUND_SCAN lets through only its own fields of its own rows (another field, row, key or count is a difference)')
+    _g = {'src': 'garagemove', 'kind': 'garagemove', 'inv': 0, 'idx': 0, 'name': 'Cars moved between garages', 'value': 0,
+          'max': 1, 'garages': 0}
+    check(scan_same({'items': [_r, _g], 'stats': 1}, {'items': [_r], 'stats': 1})
+          and not scan_same({'items': [_r, dict(_g, value=1)], 'stats': 1}, {'items': [_r], 'stats': 1})
+          and not scan_same({'items': [_r, dict(_g, extra=1)], 'stats': 1}, {'items': [_r], 'stats': 1})
+          and not scan_same({'items': [_r, _g, _g], 'stats': 1}, {'items': [_r], 'stats': 1})
+          and not scan_same({'items': [_r, dict(_g, src='money')], 'stats': 1}, {'items': [_r], 'stats': 1})
+          and not scan_same({'items': [_r, dict(_g, garages=1)], 'stats': 1}, {'items': [_r, _g], 'stats': 1}),
+          'P 0.8.5: a garagemove row BASE did not give may be new (one, value 0, exactly its shape); a changed one is a difference')
     _t = {'src': 'tracker', 'kind': 'tracker', 'inv': 0, 'idx': 0, 'name': 'Remove car trackers', 'value': 0, 'max': 1,
           'state': 'locked', 'cars': 2, 'fixable': 2, 'carNames': ['a', 'b']}
     check(scan_same({'items': [_t, _r], 'stats': 1}, {'items': [_r], 'stats': 1})

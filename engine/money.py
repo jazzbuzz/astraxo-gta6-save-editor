@@ -333,6 +333,7 @@ def scan(b, policy=None):
 # is not the game's. ----
 K_CAR_LIST, K_WEAP_LIST, K_WARD_LIST = K_SUBLISTS[0], K_SUBLISTS[1], K_SUBLISTS[2]
 K_LINK, K_SEED, K_WARD_EXTRA = '$0xd65b1f97', '$0x851442d9', '$0x9dac6294'
+K_CAR_BITS = '$0x28ce0fff'                     # VehicleBitSets (neon_vehicles VEH_COLS 'bits')
 LISTS = (K_MAIN,) + K_SUBLISTS                      # list ids 1..5
 SEC_VEH = 0x7e56d644
 WARDROBE_ROOT, WARDROBE_SLOT = joaat('wardrobe'), joaat('slotid_wardrobe')
@@ -455,14 +456,16 @@ def _cars_misplaced(inv):
 
 def garagemove_items(ents, secs):
     """2026-12-04 Garage planner: one row (value 0) when the save has a car parked in one of the player's garages; a change
-    to 1 carries the moves (neon_vehicles.move_garage_cars). A trial until tested on a PS5."""
+    to 1 carries the moves (neon_vehicles.move_garage_cars) and/or cars taken out (swap). 0.8.5: also when the save has
+    any car on its list at all, so Remove on the Scooter Bros list works in a save without a garage car (the game keeps
+    only the first 40 rows, PS5_ROWS_PROOF: a list over 40 needs cars taken out). A trial until tested on a PS5."""
     try:
         import neon_vehicles
         st = neon_vehicles._state(secs[_sec(ents, SEC_INV)], secs[_sec(ents, neon_vehicles.SEC_VEH)])
         gm = neon_vehicles.garage_map(st)
     except (ImportError, SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
         return []
-    if not any(x['cars'] for x in gm):
+    if not any(x['cars'] for x in gm) and not (st.get('why') != 'layout' and st.get('rows')):
         return []
     return [{'src': 'garagemove', 'inv': 0, 'idx': 0, 'kind': 'garagemove', 'name': 'Cars moved between garages',
              'value': 0, 'max': 1, 'garages': len(gm)}]
@@ -1118,6 +1121,9 @@ def _add_cars(txt, vtxt, models, used, want=None):
         row = dict(c['row'])
         row.update({K_GUID: g, K_PARENT: pidx(garage), K_SLOT: joaat('slotid_vehicle_%d' % k),
                     K_LINK: rid - (1 << 32) if rid >= 1 << 31 else rid, K_SEED: _fresh(seeds, -2 ** 31, 2 ** 31 - 1)})
+        if K_CAR_BITS in row:                            # 0.8.3 (car audit, Save Garage RED TAG / PARKED_BITS): the game's
+            row[K_CAR_BITS] = 0 if stock else 32         # value for a car it parks (the donor's could carry 0x10, the likely
+                                                         # red tag, or a car-out / at-a-shop bit); 0 without a record
         if K_CAR_PROP in row and K_CAR_SPOT in row:      # parked where it really is (see _garage_properties)
             row[K_CAR_PROP], row[K_CAR_SPOT] = _s32(props[garage]), _s32(joaat('slotid_vehicle_%d' % k))
         put(K_CAR_LIST, row)
@@ -1129,7 +1135,7 @@ def _add_cars(txt, vtxt, models, used, want=None):
             if vst is None:
                 vst = nv._state(txt, vtxt)
                 plates = set(vst['plates'])
-            blob = nv.build_record(sb[0], sb[1], sb[2], nv._plate(plates), vst['footer'], 0, layout=(1, 7))
+            blob = nv.build_record(sb[0], sb[1], sb[2], nv._plate(plates), vst['footer'], nv._number(rid, sb[1]), layout=(1, 7))   # 0.8.3: numbered as the game's
         else:
             blob = bytes.fromhex(c['record'])
         recs.append(b'{"$0x1b60404d":%d,"$0x68c27e33":1,"$0x5405a4f4":%d,"$0x08ccb621":{"$content":"char_array","$data":[%s]}}'
@@ -2259,6 +2265,25 @@ def _set_extra_boxes(txt, nth, kind, left):
     return txt
 
 
+SEC_TRACK = 0x39f9d084                           # ScriptVehicleTracking: the cars out on the street, by serial
+
+
+def _untrack_gone(ents, secs, serials, log):
+    """0.8.3: ScriptVehicleTracking without the serials of cars a Swap takes out (Save Garage garage._clean_tracking,
+    GPL-3.0, engine/sgx: the forms the game writes, checked against the expected section). vehicle_active when the car
+    is a character's only personal car or the last with a world position: drive another car in the game first."""
+    if not serials or not any(e[0] == SEC_TRACK for e in ents):
+        return
+    from sgx import garage as sgg, featurelib as sgfl
+    i = _sec(ents, SEC_TRACK)
+    try:
+        secs[i], changed = sgg._clean_tracking(secs[i], serials)
+    except sgfl.FeatureError as e:
+        raise SaveError(str(e) if str(e) == 'vehicle_active' else 'verify_failed')
+    if changed:
+        log.append({'what': 'tracking_cleaned', 'serials': len(serials)})
+
+
 def patch(b, changes, policy=None):
     """changes: [{inv, idx, value(旧值), newValue}] -> (新文件 bytes, 说明列表)。超过上限的数按上限写。
     policy: the build's 0.4.0 phone-list switches (neon_vehicles.build_policy); None keeps the phone list off."""
@@ -2487,6 +2512,7 @@ def patch(b, changes, policy=None):
             built = {w['hash'] for w in (neon_weapons.weapon(p.get('w') if isinstance(p, dict) else p) for p in picks) if w}
             cat = _weapon_catalog(nth)
             add_guns[nth] = [k for k in add_guns.get(nth, []) if not (0 <= k < len(cat) and cat[k]['item'] in built)]
+    phone_kept = list(range(len(add_phone)))    # 0.8.5e: add_phone's indexes from before drop_duplicates that stay
     if add_phone or add_cars:                    # 0.6.2 (the owner: "It should automatically remove it, like fix and continue"):
         try:                                     # a car the save already has, or one picked twice, is left out and named
             import neon_vehicles                 # in the log (the page shows the names); the rest goes on
@@ -2497,6 +2523,7 @@ def patch(b, changes, policy=None):
                                                              neon_vehicles.phone_policy(policy)['phone_trials'])
             if skipped:
                 kp, kg = set(kp), set(kg)
+                phone_kept = sorted(kp)
                 for start, n, sw in phone_groups:    # a car Replace takes off the phone list stays when its new car is left out
                     kept = sum(1 for j in range(start, start + n) if j in kp)
                     for x in sw[kept:]:
@@ -2509,13 +2536,28 @@ def patch(b, changes, policy=None):
                 add_spot = [x for j, x in enumerate(add_spot) if j in kg]
                 add_cars = [x for j, x in enumerate(add_cars) if j in kg]
                 log.append({'what': 'cars_skipped', 'cars': [x['name'] for x in skipped], 'skipped': skipped})
-    gone = set()
+    # 0.8.5e (the owner, 2026-12-09: "im switching cars also nothing is working!"): which new phone car replaces which car
+    # (its index in add_phone, the old car's row guid). On a list already past the 40 rows the game keeps (PS5_ROWS_PROOF)
+    # the new car takes that car's row instead of the end of the list (neon_vehicles.place_swapped)
+    new_at = {j: i for i, j in enumerate(phone_kept)}
+    swap_pairs = []
+    for p0, pn, sw in phone_groups:
+        swap_pairs += list(zip([new_at[j] for j in range(p0, p0 + pn) if j in new_at], sw))
+    car_rows0 = [r[K_GUID] for r in _rows(_invs(secs[i_inv])[0], K_CAR_LIST)] if swap_pairs else []
+    plog = None
+    gone, gone_serials = set(), set()
     if swap_out or swap_phone:                   # Replace: a car out, the picked one in (neon_vehicles.swap_out)
         import neon_vehicles
         if len(set(swap_out + swap_phone)) != len(swap_out + swap_phone):
             raise SaveError('stale_item')
         i_vs = _sec(ents, SEC_VEH)
         gone = {r[K_GUID] for r in _rows(_invs(secs[i_inv])[0], K_CAR_LIST) if str(r[K_GUID]) in swap_out + swap_phone}
+        # 0.8.3 (car audit, Save Garage garage.py _clean_tracking, PS5-tested by NexusRisen for phone-list cars): a car
+        # taken out may be the one Jason or Lucia drives or drove last. ScriptVehicleTracking names it by its serial;
+        # those entries go the way the game empties them, or vehicle_active (nothing written) when it is a character's
+        # only personal car, so no ghost car is left behind.
+        gone_serials = {r[K_SEED] & 0xffffffff for r in _rows(_invs(secs[i_inv])[0], K_CAR_LIST)
+                        if str(r[K_GUID]) in swap_out + swap_phone and r.get(K_SEED)}
         # a Garage copy needs the freed spot: out first. A phone pick goes in first while the list has room, so it can be
         # put beside the car it replaces when that is the only car out of a garage; out first only on a full list
         if swap_phone and neon_vehicles.phone_room(secs[i_inv], secs[i_vs], policy) < len(add_phone) + len(add_cars):
@@ -2562,7 +2604,10 @@ def patch(b, changes, policy=None):
         recorded = sum(1 for m in add_cars if {c['model']: c for c in unlocks()['cars']}[m].get('record') or _stock_build(m))   # stock cars: only with a catalog build
         if add_phone:                            # after the garage copies: they count toward the 40 and as owned
             import neon_vehicles                 # the policy's rule, trials and Items ceiling (fail closed)
-            secs[i_inv], secs[i_veh], plog = neon_vehicles.patch_phone(secs[i_inv], secs[i_veh], add_phone, used, policy)
+            # 0.8.5e: on a list already past the 40 rows, cars swapped (no more in than out) keep its length (cap)
+            cap = len(car_rows0) if swap_pairs and len(car_rows0) > neon_vehicles.LIMIT \
+                and len(add_phone) + len(add_cars) <= len(set(swap_out + swap_phone)) else None
+            secs[i_inv], secs[i_veh], plog = neon_vehicles.patch_phone(secs[i_inv], secs[i_veh], add_phone, used, policy, cap)
             log.append(plog)
             recorded += plog['records']
         _verify_unlocks(before, secs[i_inv], veh_before, secs[i_veh] if i_veh is not None else None, recorded)
@@ -2570,6 +2615,12 @@ def patch(b, changes, policy=None):
         i_vs = _sec(ents, SEC_VEH)
         secs[i_inv], secs[i_vs], slog = neon_vehicles.swap_out(secs[i_inv], secs[i_vs], swap_phone, policy)
         log.append(slog)
+    if swap_pairs and plog is not None:          # 0.8.5e: a new car past the 40th row goes into its old car's row
+        keys = [v['key'] for v in plog['vehicles']]
+        secs[i_inv], wlog = neon_vehicles.place_swapped(secs[i_inv], secs[_sec(ents, SEC_VEH)], car_rows0,
+                                                        [(keys[j], g) for j, g in swap_pairs if j < len(keys)])
+        if wlog:
+            log.append(wlog)
     if gun_kits:                                 # 0.4.0, the last inventory write: its Items ceiling sees the final count
         import neon_weapons
         secs[i_inv], entries = neon_weapons.patch_gunkits(secs[i_inv], gun_kits, policy)
@@ -2585,6 +2636,7 @@ def patch(b, changes, policy=None):
                                    kinds=pol.get('preset_kinds'), items_max=pol.get('items_max_new'))
     if char_edits or add_wardrobe:
         _apply_character(ents, secs, char_edits, log, wardrobe=bool(add_wardrobe))
+    _untrack_gone(ents, secs, gone_serials, log)    # 0.8.3: after every removal (and its policy check) went through
     out = _rebuild(head, ents, secs, gaps, tail)
     if want_tracker:                             # 2026-12-05 Trial: on the finished save; checks itself, all or nothing
         import neon_tracker

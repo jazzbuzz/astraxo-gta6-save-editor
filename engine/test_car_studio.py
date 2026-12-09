@@ -5,17 +5,21 @@ read (edits stay in memory); the picture route runs on 127.0.0.1.
   A data      engine\rims\rims.json: 569 rims, each hash = joaat(its model name), each thumbnail a WEBP with its sha256; the
               20 families; paint jobs for 309 models; the source and its label
   B picks     pick_entry: a plain id is the catalog entry; a rim replaces the rim part(s); a paint job replaces the model's
-              ones (or takes them out); 0.6.5: a new car takes no plate (the game gives it its own when it is first
-              delivered); anything else (unknown rim, another car's paint job, an unknown or repeated key, a rim on a car
+              ones (or takes them out); 0.6.5: a new car took no plate (the game gives it its own when it is first
+              delivered); 0.8.5 (owner: "i cant modify plates! i cant type inside"): a new car takes a plate typed in
+              the game's layout (a Trial), one the game would not show as typed is refused; anything else (unknown rim, another car's paint job, an unknown or repeated key, a rim on a car
               with no rim part) is refused
   P plates    0.6.5 plate_bytes: the game's layout (Save Garage 1.51.0 PLATES, PS5-tested there): halves either side of
               the emblem, positions 4 and 5 blank, the right half always 3; everything else refused
-  C write     on a save copy: the record holds exactly the customised part list; a new car with a plate is refused
+  C write     on a save copy: the record holds exactly the customised part list; 0.8.5: a new car with a plate gets
+              exactly that plate (never one the save has: plate_taken), a plate the game would not show is refused
   H owned    a car already on the list changed in place (tune_entry, tune_cars, money.patch 'tune'): its rim, paint job
               and parts, every other record and the inventory unchanged; bad tunes, closed trials and an off phone list
               refused. 0.6.5 plates: only on a car parked in a garage spot with a game-written garage-form record
               (plate_why None): the 8 bytes in the game's layout, the CRC and nothing else of the record changed; a car
-              elsewhere refused (plate_not_editable), a bad layout or another car's plate (any spacing) refused
+              elsewhere refused (plate_not_editable), a bad layout or another car's plate (any spacing) refused.
+              0.8.5: a car plate_trial lets through (not parked but personal or pool, a street-form record, a record
+              with no plate yet; one record of its own) changes the same way, a Trial; any other reason still refused
   D route     GET /pic/r/<rim>.webp serves the checked bytes as image/webp; an unknown rim 404; POST /api/studio lists
               the 569 rims; a rim's credit opens the source's wheels page
 """
@@ -27,6 +31,18 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.stdout.reconfigure(errors='replace')
 import money, neon_vehicles as nv, neon_learn as nl  # noqa: E402
+
+
+def _plate_words():
+    # 0.8.3 (car audit, Save Garage PLATE WORD): the game's plate_text words, read from the vendored data file itself
+    import importlib.util
+    sp = importlib.util.spec_from_file_location('gp_data', os.path.join(str(HERE), 'sgx', 'garageplates.py'))
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    return frozenset(mod.PLATE_TEXT_WORDS)
+
+
+PLATE_WORDS = _plate_words()
 
 PASSED, FAILED = [], []
 J = lambda n: money.joaat(n) & 0xffffffff
@@ -74,8 +90,13 @@ def main():
     check(e is not None and not any(p in allowed for p in e['build']['parts']), 'B 00000000 takes the paint jobs out')
     e = nv.pick_entry('%s|r=%s|l=%s' % (car, hx, pj))
     check(e is not None and e['custom'] == {'rim': other['m'], 'paint': int(pj, 16)}, 'B rim and paint job together', e and e.get('custom'))
-    check(all(nv.pick_entry('%s%s|p=%s' % (car, x, pl)) is None for x in ('', '|r=' + hx) for pl in ('MY CAR', 'NZT EST', 'AB1')),
-          'B 0.6.5: a new car takes no plate (the game gives it its own on delivery)')
+    typed = [(x, pl, nv.pick_entry('%s%s|p=%s' % (car, x, pl))) for x in ('', '|r=' + hx) for pl in ('MY CAR', 'NZT EST', 'X 123')]
+    check(all(e is not None and e['custom'].get('plate') == nv.plate_bytes(pl).decode('ascii') and len(e['custom']['plate']) == nv.PLATE_LEN
+              and (not x or e['custom'].get('rim') == other['m']) for x, pl, e in typed),
+          'B 0.8.5: a new car takes a plate typed in the game layout (a Trial), alone or with a rim', [(pl, e and e.get('custom')) for x, pl, e in typed])
+    check(all(nv.pick_entry('%s%s|p=%s' % (car, x, pl)) is None for x in ('', '|r=' + hx) for pl in ('AB1', 'my car', 'TOOLONG1 X', 'AB  CD', '', 'AB-123')),
+          'B 0.8.5: a plate the game would not show as typed (or an empty one) is refused')
+    check(nv.pick_entry('%s|p=MY CAR|p=NZT EST' % car) is None, 'B 0.8.5: a plate given twice is refused')
 
     print('-- P plates', flush=True)
     good = {'NZTEST': b'NZT  EST', 'NZT EST': b'NZT  EST', 'NZT  EST': b'NZT  EST', 'AB CDE': b'AB   CDE', 'ABCDE': b'AB   CDE',
@@ -119,15 +140,33 @@ def main():
         new, log = nv.add_phone_cars(src, [pick])
         old = {r['key'] for r in nl.records(src)}
         rec = [r for r in nl.records(new) if r['key'] not in old]
-        want = [p for p in nv.pick_entry(pick)['build']['parts'] if p != nv.OMITTED_PART]
+        want = [p for p in nv.pick_entry(pick)['build']['parts'] if p != nv.OMITTED_PART and p not in PLATE_WORDS]   # 0.8.3: no plate word
         check(len(rec) == 1 and rec[0]['parts'] == want and (rec[0]['plate'] or '').startswith(nv.PLATE_PREFIX),
               'C the record: the custom parts and the editor\'s own plate', rec and (rec[0]['plate'], len(rec[0]['parts'])))
-        for pl in ('AX1', 'MY CAR', 'NZT EST'):         # 0.6.5: a new car with a plate is refused (nothing written)
+        try:                                            # 0.8.5: a plate the game would not show is refused (nothing written)
+            nv.add_phone_cars(src, ['%s|r=%s|p=AX1' % (car, hx)])
+            check(False, 'C 0.8.5: a new car with a plate the game would not show is refused')
+        except money.SaveError as e:
+            check(str(e) == 'not_in_catalog', 'C 0.8.5: a new car with a plate the game would not show is refused', e)
+        have = {(r['plate'] or '').strip() for r in nl.records(src)}
+        for pl in ('MY CAR', 'NZT EST'):                # 0.8.5 (a Trial): a new car with a typed plate gets exactly that plate
+            want_pl = nv.plate_bytes(pl).decode('ascii')
+            if want_pl.strip() in have:
+                continue
+            new2, _ = nv.add_phone_cars(src, ['%s|r=%s|l=%s|p=%s' % (car, hx, pj, pl)])   # the pick above, with a plate
+            rec2 = [r for r in nl.records(new2) if r['key'] not in old]
+            check(len(rec2) == 1 and (rec2[0]['plate'] or '').strip() == want_pl.strip() and rec2[0]['parts'] == want,
+                  'C 0.8.5: a new car with plate %r gets exactly it (%r), the custom parts as without one' % (pl, want_pl),
+                  rec2 and (rec2[0]['plate'], len(rec2[0]['parts'])))
+        taken = next((x for x in sorted(have) if x and nv.plate_bytes(x) is not None and nv.plate_bytes(x).decode('ascii').strip() == x), None)
+        if taken is None:
+            print('    SKIP: no plate in this save in the game layout to try twice')
+        else:
             try:
-                nv.add_phone_cars(src, ['%s|r=%s|p=%s' % (car, hx, pl)])
-                check(False, 'C 0.6.5: a new car with a plate is refused: %r' % pl)
+                nv.add_phone_cars(src, ['%s|r=%s|p=%s' % (car, hx, taken.replace('   ', ' ').replace('  ', ' '))])
+                check(False, 'C 0.8.5: a new car with a plate the save already has is refused')
             except money.SaveError as e:
-                check(str(e) == 'not_in_catalog', 'C 0.6.5: a new car with a plate is refused: %r' % pl, e)
+                check(str(e) == 'plate_taken', 'C 0.8.5: a new car with a plate the save already has is refused (plate_taken)', e)
 
     print('-- H owned cars', flush=True)
     owned_cars()
@@ -316,8 +355,9 @@ def owned_cars():
 
 
 def owned_plates():
-    """0.6.5: a plate changed on an owned car (plate_why None) and refused everywhere else."""
-    found, elsewhere = None, None
+    """0.6.5: a plate changed on an owned car (plate_why None) and refused everywhere else. 0.8.5: also on a car whose
+    why plate_trial lets through (a Trial), still refused for any other why."""
+    found, elsewhere, trial = None, None, None
     for f in sorted((Path.home() / 'Documents' / 'GTA VI Saves').rglob('memory.dat')):
         b = f.read_bytes()
         try:
@@ -335,9 +375,11 @@ def owned_plates():
             why = nv.plate_why(st, r)
             if why is None and found is None:
                 found = (b, st, r, k)
-            elif why and elsewhere is None:
+            elif why and not nv.plate_trial(st, r) and elsewhere is None:
                 elsewhere = (b, st, r, k, why)
-        if found and elsewhere:
+            elif why and nv.plate_trial(st, r) and trial is None:
+                trial = (b, st, r, k, why)
+        if found and elsewhere and trial:
             break
     if not found:
         check(False, 'H plates: a save with a car parked in a garage spot whose plate can change')
@@ -373,11 +415,39 @@ def owned_plates():
         refused('plate_taken', ['%08x|p=%s' % (k, p.replace('   ', ' ').replace('  ', ' '))], 'H plates: another car\'s plate, written with one space, is refused')
     if elsewhere:
         b2, _, _, k2, why = elsewhere
-        refused('plate_not_editable', ['%08x|p=QQ9 ZZ1' % k2], 'H plates: a car not parked in the garage form is refused (%s)' % why, b2)
+        refused('plate_not_editable', ['%08x|p=QQ9 ZZ1' % k2], 'H plates: a car whose why no Trial covers is refused (%s)' % why, b2)
     else:
         check(False, 'H plates: a save with a car whose plate cannot change')
+    if trial:                                           # 0.8.5: a Trial, exactly the 8 plate bytes as for a parked car
+        b3, st3, r3, k3, why3 = trial
+        check(why3 in nv.PLATE_TRIAL_WHY, 'H plates 0.8.5: plate_trial only lets through its own reasons', why3)
+        plates3 = {nv._plate_raw(x['blob']) for x in st3['recs']}
+        mine3 = next(p for p in ('QQ9  ZZ1', 'QZ8  Z7Q', 'ZQ7  QQZ') if p.encode() not in plates3)
+        new3, log3 = nv.tune_cars(b3, ['%08x|p=%s' % (k3, mine3.replace('  ', ' '))])
+        _, s3, _, _, _, i3, v3 = nv._sections(new3)
+        st3b = nv._state(s3[i3], s3[v3])
+        a, z = st3['by_key'][k3]['blob'], st3b['by_key'][k3]['blob']
+        d = [i for i, (x, y) in enumerate(zip(a, z)) if x != y]
+        ra, rz = st3['by_key'][k3], st3b['by_key'][k3]
+        rest = all(x['blob'] == y['blob'] for x, y in zip(st3['recs'], st3b['recs']) if x['key'] != k3)
+        same = all(ra[f] == rz[f] for f in ('model', 'spec', 'layout', 'parked', 'footer'))
+        drop = log3['cars'][0].get('plateWordDropped')
+        if drop:   # 0.8.3: a plate word among its parts would show instead of the typed plate, so the tune drops it
+            check(nv._plate_raw(z) == mine3.encode() and rz['sound'] and rest and same
+                  and nv._parts_of(z) == nv._no_plate_words(nv._parts_of(a)) and len(nv._parts_of(a)) - len(nv._parts_of(z)) == drop,
+                  'H plates 0.8.5 (Trial): a car %s takes the plate; only its plate word(s) leave its parts, the record sound, every other record as it was' % why3,
+                  (nv._plate_raw(z), len(a), len(z), drop))
+        else:
+            check(nv._plate_raw(z) == mine3.encode() and len(a) == len(z) and d and d[-1] - d[0] < 8 and rz['sound'] and rest and same,
+                  'H plates 0.8.5 (Trial): a car %s takes exactly its 8 plate bytes, the record sound, every other record as it was' % why3,
+                  (nv._plate_raw(z), len(a), len(z), d[:3]))
+    else:
+        check(False, 'H plates 0.8.5: a save with a car whose plate a Trial may change')
     cars = nv.my_cars(st)
     check(any(x['plateWhy'] is None for x in cars) and all('plateWhy' in x for x in cars), 'H plates: my_cars says which plates can change')
+    check(all('plateTrial' in x and (not x['plateTrial'] or x['plateWhy'] in nv.PLATE_TRIAL_WHY) for x in cars)
+          and not any(x['plateTrial'] and x['plateWhy'] is None for x in cars),
+          'H plates 0.8.5: my_cars says which other plates a Trial may change (only its own reasons)')
 
 
 if __name__ == '__main__':

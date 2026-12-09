@@ -162,27 +162,31 @@ async function main() {
   h.scenario('edit');
   check(h.doc.getElementById('language').value === 'ru','Language preserved');
   check(h.doc.getElementById('dd-save').attrs['data-value'] === 'sdimg_SAVEDATASARC0001','Numeric revision 102 selected over 99');
-  // Packages: a tier turns features on; each feature can then be turned on or off by itself.
-  const ticked = () => h.root.querySelectorAll('[data-car]').filter(b=>'checked' in b.attrs && !('disabled' in b.attrs)).length;
+  // 0.8.5 (owner: "no packages ... categories from up ... you can max it, or choose what you want"): no tiers, no
+  // preloads, no New features zone; one row of category tiles, each category with its own Get all switches (the old
+  // Packages features) above its rows and tabs. Every category is in the page; only the open one shows.
+  // 0.8.5 (owner, 2026-12-09: no Garage copies tab where the phone list is open): the Garage copies this basket adds, as the
+  // review lists them (one line each, "<car> · Lucia’s garage")
+  const allText = el => el ? el.textContent + ' ' + el.children.map(allText).join(' ') : '';
+  const garageAdds = () => h.doc.getElementById('review-list').querySelectorAll('li').filter(li=>allText(li).includes('Lucia’s garage')).length;
   const gunBoxes = () => h.root.querySelectorAll('[data-gun]'), reviewHas = s => h.doc.getElementById('review-list').querySelectorAll('b').some(b=>b.textContent === s);
-  check(h.root.querySelectorAll('.tier-card').length === 4,'Packages: four tier cards');
-  // 0.5.1 (owner: "when we load any save should be minimzae and we can expand it"): New features starts closed for each save
-  { const z = h.root.querySelector('.trial-zone'), hd = h.root.querySelector('[data-action="trialZone"]');
-    check(z && z.matches('.closed') && !h.root.querySelector('.trial-list') && !h.root.querySelector('.prop-panel') && !h.root.querySelector('.up-panel') && hd && hd.attrs['aria-expanded'] === 'false' && h.root.querySelector('.tz-count').textContent === '8' && h.root.querySelector('.tz-toggle').textContent === 'Open' && !h.root.querySelector('.tz-on') && h.root.querySelectorAll('.feature').length === 13,'New features: closed when a save loads (its head shows the count and an Open pill)'); }
-  h.click('[data-action="trialZone"]');
-  check(h.root.querySelector('.trial-zone').matches('.open') && h.root.querySelector('[data-action="trialZone"]').attrs['aria-expanded'] === 'true' && h.root.querySelector('[data-action="trialZone"]').attrs['aria-controls'] === 'tz-body' && h.doc.getElementById('tz-body') && h.root.querySelector('.tz-toggle').textContent === 'Hide','New features: Open shows them (the pill says Hide)');
-  check(h.root.querySelectorAll('.feature').length === 21 && h.root.querySelector('[data-feature="medals"]') && h.root.querySelector('[data-feature="money"]') && h.root.querySelector('[data-feature="variants"]') && h.root.querySelector('[data-feature="goldcamo"]') && h.root.querySelector('[data-feature="cheats"]') && h.root.querySelector('[data-feature="properties"]') && h.root.querySelector('[data-feature="upgrades"]'),'Packages: one toggle per feature this save has (no skill rows; money and trophies & challenges included; 2026-12-05 + gold medals trial, + tracker and criminal profile trials; 2026-12-04 + weapon variants, garages and car upgrades trials, + gold plating + camo trial; 0.5.1 + cheats trial)');
+  const val = k => h.root.querySelector(`[data-money="${k}"]`)?.value;
+  const reviewSays = s => h.doc.getElementById('review-list').querySelectorAll('span').some(x=>x.textContent.includes(s));
+  const feat = id => h.root.querySelector(`[data-feature="${id}"]`), pressed = id => feat(id)?.attrs['aria-pressed'] === 'true';
+  const paneOf = id => h.doc.getElementById('ecat-pane-' + id), shown = id => paneOf(id) && !('hidden' in paneOf(id).attrs);
+  check(!h.root.querySelector('.tier-card') && !h.root.querySelector('.trial-zone') && !h.root.querySelector('.preloads') && !h.root.querySelector('[data-action="pickTier"]'),'0.8.5: no tiers, no preloads, no New features zone');
+  check(h.root.querySelectorAll('[data-action="edCat"].ecat-tile').map(b=>b.attrs['data-cat']).join(',') === 'money,character,vehicles,weapons,clothing,tattoos,trophies','0.8.5: seven category tiles, in order');
+  check(h.doc.getElementById('cat-money').attrs['aria-selected'] === 'true' && shown('money') && ['character','vehicles','weapons','clothing','tattoos','trophies'].every(c=>paneOf(c) && !shown(c)),'0.8.5: Money opens first; the other categories are in the page, hidden');
+  check(paneOf('money').querySelector('[data-feature="money"]') && paneOf('character').querySelector('[data-feature="health"]') && paneOf('weapons').querySelector('[data-feature="weapons"]') && paneOf('weapons').querySelector('[data-feature="medals"]')
+    && paneOf('clothing').querySelector('[data-feature="wardrobe"]') && paneOf('tattoos').querySelector('[data-feature="tattoos"]') && paneOf('trophies').querySelector('[data-feature="cheats"]') && paneOf('vehicles').querySelector('[data-feature="properties"]')
+    && !feat('cars') && h.root.querySelectorAll('.feature').length === h.root.querySelectorAll('.ecat-feat').length,'0.8.5: each Get all switch in its own category (no car-filling switch: Vehicles has no Max)');
+  h.click('[data-action="edCat"][data-cat="trophies"]');
+  check(h.doc.getElementById('cat-trophies').attrs['aria-selected'] === 'true' && shown('trophies') && !shown('money'),'0.8.5: a tile opens its category and closes the one before');
+  h.click('[data-action="edCat"][data-cat="money"]');
   check(h.root.querySelectorAll('.prop-row').length === 18 && h.root.querySelectorAll('.prop-pick').length === 6,'Garages & properties: all 18 garages listed, the 6 not owned can be picked');
   check(h.root.querySelectorAll('.up-row').length === 13 && h.root.querySelectorAll('.up-chip').length === 39 && h.root.querySelectorAll('[data-action="upPick"]').length === 19 && h.root.querySelectorAll('.have').length === 20 && h.root.querySelector('[data-action="upAll"]'),'Car upgrades: the 13 parked garage cars listed, 19 upgrades to pick, 20 shown as fitted, and Upgrade all parked cars');
-  { const z = h.root.querySelector('.trial-zone'); check(z && z.querySelectorAll('.feature').length === 8 && z.querySelector('[data-feature="medals"]') && z.querySelector('[data-feature="cheats"]') && z.querySelector('[data-feature="goldcamo"]') && z.querySelector('[data-feature="upgrades"]') && z.querySelector('[data-feature="tracker"]') && z.querySelector('[data-feature="profile"]') && z.querySelector('[data-feature="variants"]') && z.querySelector('[data-feature="properties"]') && !h.root.querySelectorAll('.feature-list').filter(l=>!l.attrs.class.includes('trial-list')).some(l=>l.querySelector('.trial-feat')), 'Packages: trial features in their own New features group, none mixed into the main list'); }
   { const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : ''; const pf = h.root.querySelectorAll('.feature').find(f=>f.attrs['data-feature'] === 'profile' || f.querySelector('[data-feature="profile"]')); check(pf && pf.querySelector('.trial-chip') && dp(pf).includes('Lucia') && dp(pf).includes('Jason'), 'Criminal profile: its own toggle with a Trial chip, naming Lucia and Jason'); }
   { const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : ''; const tf = h.root.querySelectorAll('.feature').find(f=>f.attrs['data-feature'] === 'tracker' || f.querySelector('[data-feature="tracker"]')); check(tf && tf.querySelector('.trial-chip') && dp(tf).includes('Remove car trackers') && dp(tf).includes('1 car with a tracker (Dinka Chavos XS) → no tracker') && dp(tf).includes('1 car not in a garage or out with you: Save Doctor says what to do') && !dp(tf).includes('Advanced trackers removable'), 'Tracker removal: its own toggle with a Trial chip, naming the car it takes the tracker out of and the one it cannot'); }
-  h.click('[data-action="trialZone"]');
-  check(h.root.querySelector('.trial-zone').matches('.closed') && !h.root.querySelector('.trial-list') && !h.root.querySelector('.prop-panel') && h.root.querySelectorAll('.feature').length === 13 && h.root.querySelector('.tz-toggle').textContent === 'Open','New features: Hide folds them again');
-  h.click('[data-action="trialZone"]'); h.click('[data-action="toggleFeature"][data-feature="goldcamo"]'); h.click('[data-action="trialZone"]');
-  { const on = h.root.querySelector('.tz-on'); check(h.root.querySelector('.trial-zone').matches('.closed') && on && on.textContent === '1 on','New features: while closed, its head says how many are on'); }
-  h.click('[data-action="trialZone"]'); h.click('[data-action="toggleFeature"][data-feature="goldcamo"]');
-  check(!h.root.querySelector('.tz-on') && h.root.querySelector('.trial-list') && !h.root.querySelector('[data-feature="goldcamo"]').matches('.on'),'New features: turned off again (open for the checks below)');
   { const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : ''; const vf = h.root.querySelectorAll('.feature').find(f=>f.attrs['data-feature'] === 'variants' || f.querySelector('[data-feature="variants"]')); check(vf && dp(vf).includes('also fixes 1 other save of this account'), 'Weapon variants: says it also fixes the other save of this account that hides variants');
     check(vf && dp(vf).includes('Weapon variants + clothes shown in game') && dp(vf).includes('37 of the 130 variants you own are hidden') && dp(vf).includes('13 clothing items you own hidden in the wardrobe → shown'),
       '0.6.5 Weapon variants + clothes: names the 13 hidden clothing items next to the 37 variants'); }
@@ -198,72 +202,42 @@ async function main() {
     check(ch().matches('.on') && reviewHas('62') && !reviewHas('54'),'All trophies off while Cheats is on: only the cheat set stays');
     h.click('[data-action="toggleFeature"][data-feature="cheats"]');
     check(!ch().matches('.on') && !reviewHas('62') && !reviewHas('54') && !reviewHas('16'),'Both off: the trophy sets are back to what the save has'); }
-  h.click('[data-action="pickTier"][data-tier="t1"]');
-  check(h.root.querySelector('[data-money="inv:0:329"]').value === '25,000,000','Tier 1: BuckMe Checking + Savings total exactly $25M');
-  check(h.root.querySelectorAll('.feature.on.full').length === 0 && h.root.querySelectorAll('.feature.on').every(b=>!('disabled' in b.attrs)),'Tier 1: no feature that is already full is ticked');
-  check(h.root.querySelector('[data-money="inv:1:303"]').value === '12,500' && h.root.querySelector('[data-money="inv:0:303"]').value === '20,000','Tier 1: cash left as it is');
-  check(gunBoxes().length === 6 && gunBoxes().every(b=>'checked' in b.attrs) && reviewHas('+5') && reviewHas('+3'),'Tier 1: every weapon for both characters');
-  check(h.root.querySelector('[data-money="ammotypes:1:0"]').value === '21','Tier 1: all ammo types');
-  check(h.root.querySelector('[data-money="fog:0:0"]').value === '42','Tier 1: map left as it is');
-  check(ticked() === 2,'Tier 1: cars fill the 2 free garage spots, no more');
-  check(h.root.querySelector('[data-money="inv:0:332"]').value === '5,000','Tier 1: unidentified item untouched');
+  // each switch alone: all of it in one click, off again puts the save's own values back
   h.click('[data-action="toggleFeature"][data-feature="weapons"]');
-  check(gunBoxes().filter(b=>'checked' in b.attrs).length === 1 && !reviewHas('+5') && !reviewHas('+3'),'Feature off: weapons back to what the save has');
-  check(h.root.querySelector('[data-money="wardrobe:0:0"]').value === '2,060','Feature off: the other features stay on');
+  check(gunBoxes().length === 6 && gunBoxes().every(b=>'checked' in b.attrs) && reviewHas('+5') && reviewHas('+3'),'All weapons: every weapon for both characters');
+  h.click('[data-action="toggleFeature"][data-feature="weapons"]');
+  check(gunBoxes().filter(b=>'checked' in b.attrs).length === 1 && !reviewHas('+5') && !reviewHas('+3'),'All weapons off: back to what the save has');
+  h.click('[data-action="toggleFeature"][data-feature="ammo"]');
+  check(val('ammotypes:1:0') === '21','Max ammo: all ammo types');
+  check(val('fog:0:0') === '42' && val('inv:0:332') === '5,000' && val('inv:1:303') === '12,500' && val('inv:0:303') === '20,000','Other rows untouched: map, an unidentified item, cash');
   h.click('[data-action="toggleFeature"][data-feature="map"]');
-  check(h.root.querySelector('[data-money="fog:0:0"]').value === '888','Feature on by itself: map revealed');
-  h.click('[data-action="pickTier"][data-tier="t4"]');
-  check(h.root.querySelector('[data-money="inv:0:329"]').value === '999,999,999' && h.root.querySelector('[data-feature="money"]').attrs['aria-pressed'] === 'true','Tier 4: $1B asked, one account holds at most 999,999,999');
-  check(h.root.querySelector('[data-feature="cheats"]').attrs['aria-pressed'] === 'false' && h.root.querySelector('[data-feature="trophies"]').attrs['aria-pressed'] === 'true' && reviewHas('62'),'Tier 4: the Cheats trial is not ticked, but All trophies still gives the cheat set (62)');
+  check(val('fog:0:0') === '888','Full map: revealed');
   h.click('[data-action="toggleFeature"][data-feature="money"]');
-  check(h.root.querySelector('[data-money="inv:0:329"]').value === '5,000','Money off: BuckMe back to what the save has');
+  check(val('inv:0:329') === '999,999,999' && pressed('money'),'Max money: BuckMe to the most one account holds (999,999,999)');
   h.click('[data-action="toggleFeature"][data-feature="money"]');
-  check(h.root.querySelector('[data-money="inv:0:329"]').value === '999,999,999','Money on again: the tier amount');
-  check(gunBoxes().every(b=>'checked' in b.attrs) && ticked() === 2,'Tier 4: weapons back on, cars still capped by free spots');
-  check(h.root.querySelectorAll('.tier-card').filter(c=>(c.attrs.class || '').includes('active')).length === 1,'Tier 4: only its card is highlighted');
-  // Character features: Tier 2 = Tier 1 + max stats (240 health, armor, Focus meter); Tier 3 adds Hot Together, a cleared
-  // death & arrest record and scars & grime removed. The record and scars have no typed row: they are switched in Packages.
-  const val = k => h.root.querySelector(`[data-money="${k}"]`)?.value;
-  const reviewSays = s => h.doc.getElementById('review-list').querySelectorAll('span').some(x=>x.textContent.includes(s));
-  h.click('[data-action="pickTier"][data-tier="t1"]');
-  check(val('health:0:0') === '130' && val('armour:0:0') === '0' && val('focus:0:0') === '50' && val('relationship:0:0') === '50','Tier 1: health, armor, Focus and relationship left as they are');
-  h.click('[data-action="pickTier"][data-tier="t2"]');
-  check(val('health:0:0') === '240' && val('armour:0:0') === '150' && val('armour:1:0') === '150' && val('focus:0:0') === '100' && val('focus:1:0') === '100','Tier 2: 240 health, full armor, full Focus meters');
-  check(val('relationship:0:0') === '50' && !reviewHas('Clear') && !reviewHas('Remove'),'Tier 2: relationship, record and scars untouched');
-  check(val('collect:0:0') === '44','Tier 2: collectibles untouched');
-  h.click('[data-action="pickTier"][data-tier="t3"]');
-  check(val('relationship:0:0') === '100','Tier 3: relationship to 100');
-  check(val('collect:0:0') === '1,607' && reviewHas('1,607'),'Tier 3: every findable collectible (1,607)');
-  check(reviewHas('Repair'),'Cars feature: repairs the garage info of cars an older version added');
-  check(reviewHas('Clear') && reviewHas('Remove'),'Tier 3: record cleared, scars & grime removed');
-  check(reviewSays('Hot Together'),'Tier 3: review names the Hot Together level');
+  check(val('inv:0:329') === '5,000','Max money off: BuckMe back to what the save has');
+  check(val('health:0:0') === '130' && val('armour:0:0') === '0' && val('focus:0:0') === '50' && val('relationship:0:0') === '50','Character: left as it is until a switch is on');
+  h.click('[data-action="toggleFeature"][data-feature="health"]'); h.click('[data-action="toggleFeature"][data-feature="focus"]');
+  check(val('health:0:0') === '240' && val('armour:0:0') === '150' && val('armour:1:0') === '150' && val('focus:0:0') === '100' && val('focus:1:0') === '100','Health & armor, Focus: 240 health, full armor, full Focus meters');
+  check(val('relationship:0:0') === '50' && !reviewHas('Clear') && !reviewHas('Remove') && val('collect:0:0') === '44','Relationship, record, scars and collectibles untouched');
+  h.click('[data-action="toggleFeature"][data-feature="relationship"]'); h.click('[data-action="toggleFeature"][data-feature="collect"]');
+  h.click('[data-action="toggleFeature"][data-feature="record"]'); h.click('[data-action="toggleFeature"][data-feature="clean"]');
+  check(val('relationship:0:0') === '100','Hot Together: relationship to 100');
+  check(val('collect:0:0') === '1,607' && reviewHas('1,607'),'All collectibles: every findable one (1,607)');
+  check(reviewHas('Clear') && reviewHas('Remove'),'Record cleared, scars & grime removed');
+  check(reviewSays('Hot Together'),'The review names the Hot Together level');
   check(!h.root.querySelector('[data-money="record:0:0"]') && !h.root.querySelector('[data-money="clean:0:0"]'),'Record and scars: no typed row');
-  check(h.root.querySelector('[data-feature="record"]').querySelectorAll('small').some(x=>x.textContent.includes('10 deaths, 2 arrests')),'Record: the feature shows the deaths and arrests it clears');
+  check(feat('record').querySelectorAll('small').some(x=>x.textContent.includes('10 deaths, 2 arrests')),'Record: the switch shows the deaths and arrests it clears');
   h.click('[data-action="toggleFeature"][data-feature="record"]');
-  check(!reviewHas('Clear') && reviewHas('Remove'),'Feature off: record as the save has it, scars still removed');
+  check(!reviewHas('Clear') && reviewHas('Remove'),'Record off: as the save has it, scars still removed');
   h.click('[data-action="toggleFeature"][data-feature="health"]');
-  check(val('health:0:0') === '130' && val('armour:0:0') === '0' && val('armour:1:0') === '150' && val('focus:0:0') === '100','Feature off: health and armor back, Focus meter stays full');
-  h.click('[data-action="pickTier"][data-tier="t4"]');
-  check(val('health:0:0') === '240' && val('relationship:0:0') === '100' && reviewHas('Clear') && reviewHas('Remove'),'Tier 4: every character feature on');
+  check(val('health:0:0') === '130' && val('armour:0:0') === '0' && val('armour:1:0') === '150' && val('focus:0:0') === '100','Health off: health and armor back, Focus meter stays full');
+  // Max everything: every switch this save can still raise, every row to its most
+  h.click('[data-action="maxEverything"]');
+  check(val('inv:0:329') === '999,999,999' && pressed('money') && pressed('weapons') && pressed('health') && pressed('record') && pressed('trophies') && pressed('cheats') && reviewHas('Repair'),'Max everything: every switch on (the cars repair too)');
+  check(feat('medals') && !pressed('medals'),'Max everything: Gold medals stay off (their trophy cannot be taken back)');
+  check(gunBoxes().every(b=>'checked' in b.attrs) && garageAdds() === 2 && val('health:0:0') === '240' && val('relationship:0:0') === '100' && reviewHas('Clear') && reviewHas('Remove'),'Max everything: weapons, cars capped by the free spots, every character switch');
   check(!h.doc.getElementById('advanced').open,'Advanced collapsed by default');
-  // Preloads (2026-12-04): save the user's own picks, Undo all, load them back; the money is exactly what was typed
-  { const typed = h.root.querySelector('[data-money="inv:0:329"]'); typed.value = '10,000,000'; h.dispatch('input',typed); }
-  h.click('[data-action="preloadNew"]');
-  check(h.root.querySelector('#preload-name') && h.root.querySelector('[data-action="preloadSave"]'),'Preloads: Save my picks asks for a name');
-  h.click('[data-action="preloadSave"]');
-  check(h.root.querySelectorAll('.preload-card').length === 1 && h.root.querySelector('.preload-card').querySelectorAll('span').some(x=>x.textContent.includes('$10M money')),'Preloads: the saved preload shows its money');
-  h.click('[data-action="resetAll"]');
-  check(h.root.querySelector('[data-money="inv:0:329"]').value === '5,000','Preloads: Undo all puts the save back');
-  h.click('[data-action="preloadUse"]');
-  check(h.root.querySelector('[data-money="inv:0:329"]').value === '10,000,000' && h.root.querySelectorAll('.preload-card').some(c=>(c.attrs.class || '').includes('active')),'Preloads: loading one sets BuckMe to exactly the saved $10M');
-  check(h.root.querySelector('[data-feature="health"]').attrs['aria-pressed'] === 'true','Preloads: the saved features come back on');
-  h.click('[data-action="tiersToggle"]');
-  check(!h.root.querySelector('.tier-card') && h.root.querySelector('.preload-card'),'Preloads: Hide tiers leaves only the preloads');
-  h.click('[data-action="tiersToggle"]');
-  check(h.root.querySelectorAll('.tier-card').length === 4,'Preloads: Show tiers brings the tiers back');
-  h.click('[data-action="preloadDel"]'); h.click('[data-action="preloadDel"]');
-  check(!h.root.querySelector('.preload-card'),'Preloads: delete asks once more, then removes it');
-  h.click('[data-action="pickTier"][data-tier="t4"]');
   // Save Swap: list every downloaded save by PS5 user, pick one, swap it into this user's slot (then Upload as usual).
   check(!h.root.querySelector('[data-swap]') && h.root.querySelector('[data-action="swapLoad"]'),'Save Swap: list loads on demand');
   h.click('[data-action="swapLoad"]');
@@ -351,16 +325,18 @@ async function main() {
     h.click('[data-action="swapInfo"][data-id="demo-swap-3"]'); h.click('[data-action="swapInfoPick"]');
     check(!q('.si-card') && 'checked' in q('[data-swap="demo-swap-3"]').attrs && q('[data-action="swap"]'),'info card: Pick this save picks it for the swap');
   }
-  { const z = h.root.querySelector('.trial-zone'); if (z && z.matches('.closed')) h.click('[data-action="trialZone"]'); check(h.root.querySelector('.trial-zone')?.matches('.open'),'New features: open before another save is picked'); }
   h.click('[data-action="ddToggle"][data-dd="save"]');
   h.click('[data-action="pickSlot"][data-value="sdimg_SAVEDATASARC0002"]');
   check(h.root.querySelector('.swap-done'),'Save Swap: a swapped save says what it holds now');
   h.click('[data-action="ddToggle"][data-dd="save"]');
   h.click('[data-action="pickSlot"][data-value="sdimg_SAVEDATASARC0001"]');
   check(!h.root.querySelector('.swap-done'),'Save Swap: no banner on a save that was not swapped');
-  { const z = h.root.querySelector('.trial-zone'); check(z && z.matches('.closed') && !h.root.querySelector('.trial-list'),'New features: closed again when another save is picked'); }
   h.click('[data-action="resetAll"]');
   // Cars card: an owned car stays ticked and locked; Select all ticks only as many cars as there are free garage spots.
+  // 0.8.5 (owner, 2026-12-09): the card shows on its own only where the phone list is closed (nothing released); with the
+  // phone list open a free garage spot takes a Garage copy (the planner) instead
+  h.scenario('user_locked');
+  check(!h.root.querySelector('#veh-scooter') && h.root.querySelector('#pane-vehicles')?.querySelector('[data-car]'),'0.8.5: the Cars card where the phone list is closed');
   const carBoxes = () => h.root.querySelectorAll('[data-car]'), on = b => 'checked' in b.attrs, off = b => 'disabled' in b.attrs;
   check(carBoxes().length === 4 && carBoxes().filter(b=>on(b) && off(b)).length === 1,'Cars: the owned car is ticked and locked');
   h.click('[data-action="carsAll"]');
@@ -369,6 +345,8 @@ async function main() {
   check(h.doc.getElementById('review-list').querySelectorAll('li').length >= 2,'Cars: review lists the added cars');
   h.click('[data-action="carsNone"]');
   check(carBoxes().filter(on).length === 1,'Cars: Clear unticks the cars it added');
+  h.scenario('edit');
+  check(!h.root.querySelectorAll('[data-car]').length && h.root.querySelector('#veh-scooter'),'0.8.5: with the phone list open, no Cars card: your app cars and your garages');
   check(h.root.innerHTML.includes('Documents › GTA VI Saves › 2026-11-28 16-26 - Player') && h.root.querySelector('[data-action="open_export"]'),'Download copies: folder shown with Open folder');
   h.click('[data-action="rowMax"][data-key="fog:0:0"]');
   check(h.root.querySelector('[data-money="fog:0:0"]').value === '888','Map: row Max reveals every region');
@@ -1534,7 +1512,7 @@ async function roundThreeChecks() {
     let confirmations = 0;
     h.sandbox.confirm = message=>{check(message === h.sandbox.UI_COPY[lang].quitConfirm,`${lang}: localized confirmation`); confirmations++; return false;};
     h.click('[data-action="quit"]'); await flush();
-    check(confirmations === 1 && h.root.querySelector('[data-action="pickTier"]'),`${lang}: cancel keeps app running`);
+    check(confirmations === 1 && h.root.querySelector('[data-action="maxEverything"]'),`${lang}: cancel keeps app running`);
     h.sandbox.confirm = ()=>true;
     h.scenario('transferring'); h.click('[data-action="quit"]'); await flush();
     check(h.root.innerHTML.includes(h.sandbox.UI_COPY[lang].quitBusy),`${lang}: simulated busy response`);
@@ -1674,10 +1652,10 @@ async function premiumChecks() {
     h.click(`[data-action="rowReset"][data-key="${key}"]`);
     check(h.root.querySelector('[data-money]').value === '5,000',`${lang}: row reset restores the current value`);
 
-    // Package + Undo all + toast
-    h.click('[data-action="pickTier"][data-tier="t2"]');
-    check(h.root.querySelector('[data-money]').value === '100,000,000',`${lang}: Tier 2 brings BuckMe to exactly $100M`);
-    check(h.root.querySelectorAll('.toast').length >= 1,`${lang}: picking a tier shows a toast`);
+    // Max everything + Undo all + toast (0.8.5: no tiers)
+    h.click('[data-action="maxEverything"]');
+    check(h.root.querySelector('[data-money]').value === '999,999,999',`${lang}: Max everything brings BuckMe to its most`);
+    check(h.root.querySelectorAll('.toast').length >= 1,`${lang}: Max everything shows a toast`);
     h.click('[data-action="resetAll"]');
     check(h.root.querySelector('[data-money]').value === '5,000' && h.root.querySelector('[data-action="patch"]').disabled,`${lang}: Undo all clears every change`);
     h.advance(4000);
@@ -1701,7 +1679,7 @@ async function ownerChecks() {
   const oldSteps = ['Edit money','修改金额','修改金額','所持金の変更','금액 수정','Editar dinero','Editar dinheiro','Geld ändern','Modifier l’argent','Изменить деньги'];
   const oldTitles = ['Edit money','改金额','修改金額','所持金を変更','금액 수정','Editar dinero','Editar dinheiro','Geld ändern','Modifier l’argent','Изменить деньги'];
   check(h.sandbox.UI_COPY.en.steps[2] === 'Edit save' && h.sandbox.UI_COPY.en.editTitle === 'Edit save','Step 3 and the edit heading say Edit save');
-  check(/packages, unlocks or amounts/.test(h.sandbox.UI_COPY.en.editDesc),'The edit description names packages, unlocks and amounts');
+  check(/pick a category/.test(h.sandbox.UI_COPY.en.editDesc) && !/package/i.test(h.sandbox.UI_COPY.en.editDesc),'0.8.5: the edit description says pick a category, no packages');
   for (const lang of Object.keys(h.sandbox.UI_LANGUAGES)) {
     const T = h.sandbox.UI_COPY[lang];
     check(!oldSteps.includes(T.steps[2]) && !oldTitles.includes(T.editTitle),`${lang}: step 3 and the heading no longer say Edit money`);
@@ -2444,123 +2422,104 @@ async function catalogChecks() {
       if (id === 'about') check(deep(q('.main-card')).split(SG_LINE).length === 2 && /not the official Save Garage, and NotHGM does not make, check or support it/.test(deep(q('.main-card'))) && /Copyright \(C\) 2026 NotHGM/.test(deep(q('.main-card'))),`${lang}/about: the Save Garage line once, its copyright and the modified-version note`);
     } }
   h.language('en');
-  // ---- Vehicles: the phone list (user build: trials locked), 16 cars, room 5 (35 rows of 40), akane and avarus picked
+  // ---- Vehicles (0.8.5; owner 2026-12-09: "Yes, remove them"): one view, no All cars / Garage copies / By place tabs: your
+  // Scooter Bros app cars, then your garages. The whole list opens only from Add car (and Swap), by class, with search.
+  // The 'vehicles' scene: a user build (trials locked), 18 cars in the list, room 5 (35 rows of 40), akane and avarus picked
   h.scenario('vehicles');
-  const phone = () => q('#veh-phone'), tiles = () => q('#veh-grid').querySelectorAll('.pic-tile'),   // 2026-12-07: the catalog grid (the saved-looks strip sits above it)
-   tile = id => tiles().find(t=>t.querySelector(`[data-nv="${id}"]`) || t.querySelector(`image[href^="pic/v/${id}.webp"]`));
-  check(q('[data-action="unlockTab"][data-tab="vehicles"]').attrs['aria-selected'] === 'true' && label(inside('tab-vehicles','span')) === 'Vehicles','Vehicles: the first tab, open');
-  check(inside('tab-tattoos','span') && label(inside('tab-tattoos','span')) === 'Tattoos' && !qa('.unlock-tab span').some(s=>label(s) === 'Cars'),'Tabs: Cars became Vehicles and the 0.3.x Outfits tab is Tattoos');
-  check(qa('.unlock-tab span').map(label).join('|') === 'Vehicles|Weapons|Clothing|Outfits|Tattoos|Trophies & challenges','Tabs in the plan order: Vehicles, Weapons, Clothing, Outfits, Tattoos, Trophies & challenges');
-  check(qa('[data-action="vehWay"]').map(b=>b.dataset?.way || b.attrs['data-way']).join('|') === 'scooter|phone|garage|mine' && q('[data-action="vehWay"][data-way="phone"]').attrs['aria-pressed'] === 'true','Vehicles: My Scooter Bros App Cars (2026-12-08), Phone list, Garage copies and Your cars, the phone list shown');
-  { const see = q('[data-action="seeMine"]');   // 0.5.1 (owner: "how i know what my phone scooter app have cars?")
-    check(see && see.closest('#veh-bar') && label(see) === 'See your cars','Phone list: See your cars in its bar');
-    h.click('[data-action="seeMine"]');
-    check(q('[data-action="vehWay"][data-way="mine"]').attrs['aria-pressed'] === 'true' && !('hidden' in q('#veh-mine').attrs) && 'hidden' in q('#veh-phone').attrs && deep(q('#veh-mine')).includes('Every car this save has now'),'See your cars opens Your cars (every car this save has, with Replace)');
-    h.click('[data-action="vehWay"][data-way="phone"]');
-    check(q('[data-action="vehWay"][data-way="phone"]').attrs['aria-pressed'] === 'true','Back on the phone list'); }
-  check(tiles().length === 18 && q('#veh-grid').querySelectorAll('image').length === 17 && !phone().querySelector('.pic-credit'),'Phone list: 18 cars (0.6.5: + 2 police configurations), 17 with a picture, no labels on them');
-  // 0.6.5 Police & emergency: the game's configurations name theirs; the one a PS5 showed upstream says so; sub-groups
-  { const byName = n => tiles().find(t=>deep(t).includes(n)), b = byName('police slicktop, config 7'), s = byName('Stanier G2 (police, config 6)');
-    check(b && deep(b).includes('PS5-tested upstream') && deep(b).includes('Slicktops & unmarked') && s && !deep(s).includes('PS5-tested upstream') && deep(s).includes('Police patrol'),
-      "Police configurations: the '19 Buffalo slicktop says PS5-tested upstream (a Trial still), the Stanier G2 does not; each names its kind");
-    // 0.7.7: the save has only the normal Buffalo: the slicktop is not "Owned" but "You own the normal one", and can be picked
-    const bi = b && b.querySelector('input[type=checkbox]');
-    check(b && deep(b).includes('You own the normal one') && !deep(b).includes('Owned') && (bi ? !('disabled' in bi.attrs) && !('checked' in bi.attrs) : /tested in the game/.test(b.attrs.title || ''))   // trials closed in this harness: locked as a Trial, not as owned
-      && !deep(s).includes('You own the normal one'), 'A version whose normal car is owned: "You own the normal one", not Owned, not ticked; pickable (second car) where trials are open');
-    h.click('[data-action="vehClass"][data-cls="police"]');
-    check(tiles().length === 4 && ['patrol','super','slicktop','air'].every(k=>q(`[data-action="vehSub"][data-sub="${k}"]`)) && !q('[data-action="vehSub"][data-sub="heavy"]') && !q('[data-action="vehSub"][data-sub="fire_ems"]')
-      && byName('Pegassi Tempesta (police)') && byName('Police Maverick') && !byName('Declasse Ambulance') && deep(q('[data-action="vehClass"][data-cls="police"]')).includes('Police'),
-      'Police: its own chip, 4 police vehicles (the Tempesta, the Police Maverick, 2 configurations) and only the kinds the list holds (patrol, supercars, slicktops, helicopter)');
-    h.click('[data-action="vehClass"][data-cls="emergency"]');
-    check(tiles().length === 1 && byName('Declasse Ambulance') && !q('[data-action="vehSub"]') && deep(q('[data-action="vehClass"][data-cls="emergency"]')).includes('Fire & EMS'),
-      'Fire & EMS: its own chip, the ambulance only, no kinds');
-    h.click('[data-action="vehClass"][data-cls="police"]');
-    h.click('[data-action="vehSub"][data-sub="slicktop"]');
-    check(tiles().length === 1 && byName('police slicktop, config 7'),"Slicktops & unmarked: the '19 Buffalo slicktop only");
-    h.click('[data-action="vehSub"][data-sub="slicktop"]'); check(tiles().length === 4,'the same kind again: all 4 back');
-    h.click('[data-action="vehSub"][data-sub="air"]'); check(tiles().length === 1 && byName('Police Maverick'),'Helicopter: the Police Maverick only');
-    h.click('[data-action="vehSub"][data-sub="air"]');
-    h.click('[data-action="vehClass"][data-cls="all"]'); check(tiles().length === 18,'All: 18 again'); }
-  { const p = tile('pulsebike'); check(p && !p.querySelector('image') && !p.querySelector('.pic-credit') && deep(p).includes(EN.picNone),'Pulsebike: no picture, no label, "No picture yet"'); }
-  check(q('#veh-grid').querySelectorAll('.trial').length === 12,'Trial badges on the 12 trial cars (the owned Emerus has none)');
-  { const e = tile('emerus'), box = e.querySelector('[data-nv="emerus"]'); check(box && box.checked && box.disabled && deep(e).includes(EN.catOwned) && !e.querySelector('.trial'),'Emerus: Owned, ticked, locked, no Trial badge'); }
-  check(tiles().filter(t=>t.querySelector('.locked')).length === 12 && !phone().querySelector('[data-nv="chino"]'),'User build: a trial car shows its badge but has no box (locked)');
-  check(q('[data-action="hideTrials"]').attrs['aria-pressed'] === 'false' && !q('[role="switch"]'),'Hide trials: a button with aria-pressed, no switch role');
-  h.click('[data-action="hideTrials"]');
-  check(tiles().length === 6 && q('[data-action="hideTrials"]').attrs['aria-pressed'] === 'true','Hide trials leaves the 6 cars that are not trials (the owned Emerus stays)');
-  h.click('[data-action="hideTrials"]');
-  const room = () => label(inside('veh-bar','.cat-room')), nums = () => allIn('veh-bar','.cat-num').map(deep).map(s=>s.replace(/\s+/g,''));
-  check(room() === 'Room on the phone list: 3 more' && nums().join('|') === '35/40|37/40','Room 5, 2 picked: 3 more; cars 35 of 40, rows 37 of 40 after this');
-  for (const id of ['alvinov1','buccaneer','pulsebike']) { const b = q(`[data-nv="${id}"]`); b.checked = true; h.dispatch('change',b); }
-  check(room() === 'The phone list is full (40 of 40).' && nums()[1] === '40/40','Five picks fill the room: "The phone list is full (40 of 40)."; rows 40 of 40');
-  check(tiles().filter(t=>t.querySelector('[data-nv]') && !t.querySelector('[data-nv]').checked).every(t=>t.querySelector('[data-nv]').disabled),'Full: every box not ticked is locked');
-  { const r = q('[data-nv="emerus"]'); r.attrs.disabled = undefined; delete r.attrs.disabled; r.checked = true; h.dispatch('change',r); check(room() === 'The phone list is full (40 of 40).' && label(inside('tab-vehicles','small')).includes('5'),'A change event on a locked box adds nothing (the handler checks the room and owned itself)'); }
+  const sc = () => q('#veh-scooter'), pick = () => q('.sc-pick'), opts = () => pick() ? pick().querySelectorAll('.sc-opt') : [];
+  const optNames = () => opts().map(o=>label(o.querySelector('b'))).sort(), opt = id => opts().find(o=>o.attrs['data-id'] === id);
+  const openAdd = () => { if (!pick()) h.click('[data-action="scOpen"]'); }, closeAdd = () => { if (pick()) h.click('[data-action="scClose"]'); };
+  const scCount = () => `${label(sc().querySelector('.sc-count b'))}/${(deep(sc().querySelector('.sc-count')).match(/\/\s*(\d+)/) || [])[1]}`, addBtn = () => q('[data-action="scOpen"]');   // "37/40"
+  const picks = () => label(q('#cat-vehicles').querySelector('.ecat-hint')), reviewText = () => deep(h.doc.getElementById('review-list'));
+  const force = (action, data) => { const el = {dataset:{action,...data},disabled:false,closest(){ return el; }}; h.dispatch('click', el); };   // a click the page did not offer
+  const hasClass = (el, k) => (el?.attrs.class || '').split(/\s+/).includes(k);
+  const freeSpot = () => qa('[data-action="gpSpot"]').find(b=>hasClass(b, 'free'));
+  const putInGarage = key => { h.dispatch('click', freeSpot()); const b = q(`[data-action="gpAddPick"][data-key="${key}"]`); if (b) h.click(`[data-action="gpAddPick"][data-key="${key}"]`); else h.click('[data-action="gpAddClose"]'); return !!b; };
+  check(q('#cat-vehicles').attrs['aria-selected'] === 'true' && label(q('#cat-vehicles').querySelector('.ecat-name')) === 'Vehicles' && !('hidden' in q('#ecat-pane-vehicles').attrs),'Vehicles: its category open (0.8.5: category tiles in place of the tabs)');
+  check(label(q('#cat-tattoos').querySelector('.ecat-name')) === 'Tattoos' && !qa('.ecat-name').some(s=>label(s) === 'Cars'),'Categories: Vehicles (not Cars) and Tattoos');
+  check(qa('.ecat-tile .ecat-name').map(label).join('|') === 'Money|Character & Skills|Vehicles|Weapons|Clothing & Outfits|Tattoos|Trophies & Map' && qa('.ecat-subtab span').map(label).join('|') === 'Clothing|Outfits','0.8.5 categories in order; Clothing and Outfits share one category, as two tabs');
+  check(!q('[data-action="vehWay"]') && !q('#veh-phone') && !q('#veh-garage') && !q('#veh-mine') && !q('#veh-grid') && !q('[data-action="seeMine"]') && !q('[data-nv]') && !q('[data-car]') && sc() && !('hidden' in sc().attrs) && sc().querySelector('.sc-phone'),
+    '0.8.5 Vehicles: no All cars, Garage copies or By place tabs, no whole list on the page: your Scooter Bros app cars straight away');
+  const newRows = () => sc().querySelectorAll('.sc-car').filter(li=>hasClass(li, 'new'));
+  { const mods = sc().querySelectorAll('[data-action="studioOpen"].sc-mod').filter(b=>b.attrs['data-own']), newMods = newRows().flatMap(li=>li.querySelectorAll('[data-action="studioOpen"]'));
+    check(mods.length > 0 && mods.every(b=>b.attrs['data-own'] && b.attrs['data-id']),'0.8.5 Vehicles: your app cars, each with Modify (Car Studio on that very car)');
+    check(newRows().length === 2 && newMods.length === 2 && newMods.every(b=>hasClass(b, 'sc-mod') && b.attrs['data-id'] && !b.attrs['data-own']) && newMods.map(b=>b.attrs['data-id']).sort().join() === 'akane,avarus','0.8.5 Vehicles: the 2 cars being added (Akane, Avarus) come in with Modify, the Car Studio on the new car');
+    h.click(`[data-action="studioOpen"][data-own="${mods[0].attrs['data-own']}"]`);
+    check(q('.studio[role="dialog"]'),'0.8.5 Modify opens the Car Studio');
+    h.click('[data-action="studioClose"]'); }
+  check(scCount() === '37/40' && addBtn() && label(addBtn()).includes('3 free'),'Room 5, 2 picked: 37 of 40 in the app after this; Add car says 3 free');
+  // Add car (user build): only the cars that can come in: not the owned Emerus, not the picks, no locked trial car
+  openAdd();
+  check(pick() && optNames().join('|') === "'65 Albany Buccaneer|Principe Alvino V1|Pulsebike",'Add car (user build): Buccaneer, Alvino and Pulsebike: not the owned Emerus, not Akane and Avarus (picked), none of the 12 locked trial cars');
+  { const p = opt('pulsebike'); check(p && !p.querySelector('image') && !p.querySelector('.pic-credit') && deep(p).includes(EN.picNone),'Pulsebike: no picture, no label, "No picture yet"'); }
+  check(opts().filter(o=>o.attrs['data-id'] !== 'pulsebike').every(o=>o.querySelector('image')) && !pick().querySelector('.pic-credit') && !pick().querySelector('.trial'),'Add car: every car with a picture shows it, no labels on them, no trial car');
+  check(pick().querySelectorAll('[data-action="scCls"]').map(b=>b.attrs['data-k']).join('|') === 'all|motorcycle|muscle','Add car: a chip for All and for each class it offers (Motorcycles, Muscle)');
+  h.click('[data-action="scCls"][data-k="motorcycle"]');
+  check(optNames().join('|') === 'Principe Alvino V1|Pulsebike','Add car: the Motorcycles chip shows the two bikes');
+  h.click('[data-action="scCls"][data-k="all"]');
+  // the change handler checks the rules itself: a locked trial car and the owned Emerus refuse a forced click
+  force('scAdd',{id:'chino'}); force('scAdd',{id:'emerus'});
+  check(picks() === 'Picked: 2' && scCount() === '37/40','A forced Add of a locked trial car or of the owned Emerus adds nothing');
+  for (const id of ['alvinov1','buccaneer','pulsebike']) { openAdd(); h.click(`[data-action="scAdd"][data-id="${id}"]`); }
+  check(scCount() === '40/40' && deep(pick()).includes('Your app is full'),'Three adds fill the app: 40 of 40, Add car says the app is full');
+  closeAdd();
+  check(!addBtn() && deep(sc().querySelector('.sc-full')).includes('Your app is full (40/40)') && label(q('#cat-vehicles').querySelector('.ecat-hint')).includes('5'),'Full: no Add car, "Your app is full (40/40)"; the category says 5 picked');
+  check(newRows().length === 5,'The five new cars show under Coming in');
   { const items = h.doc.getElementById('review-list').querySelectorAll('li').map(deep).join(' ');
     check(items.includes(EN.reviewVehicles) && items.includes('+5') && /Items for Lucia: 5,786 now, new things add 5 \(allowed up to 5,832\)/.test(items),'Review: "Vehicles to the phone list +5" and Lucia\'s Items line'); }
-  // a Garage copy ticked takes phone room too (the engine adds it first), and Prepare waits while the picks pass the room
-  { const g = q('[data-car="car:0:19"]'); g.checked = true; h.dispatch('change',g); }
-  check(/^Your picks go past the room by 1/.test(room()) && q('[data-action="patch"]').disabled && q('#cat-error'),'A garage copy ticked after five picks: the picks pass the room by 1 and Prepare waits, saying why');
-  check(deep(q('#veh-bar')).includes('Includes garage copies you ticked: 1'),'The bar says the ticked garage copies count');
-  { const g = q('[data-car="car:0:19"]'); g.checked = false; h.dispatch('change',g); }
-  check(room() === 'The phone list is full (40 of 40).' && !q('[data-action="patch"]').disabled,'Untick it: full again, Prepare back');
-  // search: name, maker, class (English and the current language); words ANDed; '95 keeps its digits; nothing left = nothing
-  h.click('[data-action="vehClear"]');
-  const search = q('#veh-search'), type = s => { search.value = s; h.dispatch('input',search); }, shown = () => tiles().map(t=>deep(t.querySelector('.pic-name')).trim());
-  type('GROTTI'); check(shown().length === 1 && shown()[0] === "'95 Grotti Cheetah",'Search "GROTTI" finds the \'95 Grotti Cheetah');
-  check(q('#veh-search') === search,'Typing repaints the grid only: the search box is the same element');
-  type("'95"); check(shown().join() === "'95 Grotti Cheetah",'Search "\'95" finds it too');
-  type('helicopter'); check(shown().join() === 'Buckingham Police Maverick','Search "helicopter" (class) finds the Police Maverick');
-  type('declasse akane'); check(shown().join() === 'Declasse Akane','Words are ANDed');
-  type('zzz'); check(!tiles().length && deep(q('#veh-grid-box')).includes(EN.catNone),'Search "zzz": "Nothing matches"');
-  type('・・'); check(!tiles().length,'A query with no letter or digit matches nothing');
-  h.language('de'); { const s = q('#veh-search'); s.value = 'Hubschrauber'; h.dispatch('input',s); check(shown().join() === 'Buckingham Police Maverick','German: "Hubschrauber" finds the Police Maverick'); }
-  h.language('ru'); { const s = q('#veh-search'); s.value = 'вертолёт'; h.dispatch('input',s); check(shown().join() === 'Buckingham Police Maverick','Russian: "вертолёт" (Cyrillic) finds the Police Maverick'); }
-  h.language('ja'); { const s = q('#veh-search'); s.value = 'ヘリ'; h.dispatch('input',s); check(shown().join() === 'Buckingham Police Maverick','Japanese: "ヘリ" finds the Police Maverick'); }
-  h.language('en');
-  // the change handlers check the rules themselves: a locked trial (no box at all) and a full list refuse a forced event
-  h.scenario('vehicles');
-  const picks = () => label(inside('tab-vehicles','small'));
-  h.dispatch('change',{id:'',dataset:{nv:'chino'},checked:true});
-  check(picks() === 'Picked: 2','A forced change event for a locked trial car adds nothing');
-  h.scenario('test_mode');
-  for (const id of ['avarus','alvinov1','buccaneer','tempesta_police']) { const b = q(`[data-nv="${id}"]`); b.checked = true; h.dispatch('change',b); }
-  check(/^The phone list is full|^Room on the phone list: 0/.test(room()) || room() === 'The phone list is full (40 of 40).' || q('#veh-bar').attrs.class.includes('full'),'Test mode: the picks fill the room');
-  { const before = picks(), b = q('[data-nv="comet7"]'); check(b.disabled,'Full: the rest are locked'); delete b.attrs.disabled; b.checked = true; h.dispatch('change',b); check(picks() === before,'A forced change event on a full phone list adds nothing'); }
+  // a Garage copy put in a free garage spot takes phone room too (the engine adds it first), and Prepare waits while the picks
+  // pass the room (0.8.5: the copy is put in from Your garages)
+  check(freeSpot() && putInGarage('car:0:19'),'Your garages: a free spot takes a Garage copy (Put a car here)');
+  check(/Your picks go past the room by 1/.test(label(q('#cat-error'))) && q('[data-action="patch"]').disabled,'A garage copy after five picks: the picks pass the room by 1 and Prepare waits, saying why');
+  check(reviewText().includes('Includes garage copies you ticked: 1'),'The review says the garage copies it counts');
+  { const n = qa('[data-action="gpSpot"]').find(b=>b.attrs['data-tok'] === 'new:car:0:19'); if (n) h.dispatch('click', n); h.click('[data-action="gpUnNew"]'); }
+  check(!q('#cat-error') && !q('[data-action="patch"]').disabled && scCount() === '40/40','Take it out again: full, Prepare back');
   // the sources: About & credits names every one (no label on the pictures)
   { h.scenario('about'); const a = deep(q('.main-card')); check(['via GTA Wiki','via XenoKing','(c) GTABase.com','via six.mics.dev (Mic Scripts)'].every(l=>a.includes(l)),'About & credits names every picture source: GTA Wiki, XenoKing, GTABase, six.mics.dev'); h.scenario('vehicles'); }
-  { // 2026-12-07 Trial: saved car looks. A look of a car the save has not = Add this car; of one it has = Use on my car (Replace)
+  { // 0.8.5 (owner: "remove all this save cars look trial"): no saved looks on the page, no Save look anywhere
     h.scenario('vehicles');
-    const box = q('#looks');
-    check(box && deep(box).includes('Your saved looks') && deep(box).includes('Leopard Buccaneer') && box.querySelectorAll('.look-tile').length === 2, 'Saved looks: the strip lists both demo looks with their photos');
-    check(box.querySelectorAll('.look-tile').every(t=>t.querySelector('.look-tag') && t.querySelector('.trial')), 'Saved looks: each tile says Saved look and Trial');
-    const before = picks();
-    h.click('[data-action="lookAdd"][data-look="look00000001"]');
-    check(picks() !== before && q('[data-nv="buccaneer"]').attrs.checked !== undefined && deep(q('#looks')).includes('Added as a new car'), 'Saved looks: Add this car picks the Buccaneer with the look', picks());
-    h.click('[data-action="lookUndo"][data-look="look00000001"]');
-    check(picks() === before && !deep(q('#looks')).includes('Added as a new car'), 'Saved looks: Undo takes it back');
-    check(!q('[data-action="lookAdd"][data-look="look00000002"]') && q('[data-action="lookAsk"][data-look="look00000002"]'), 'Saved looks: a car the save has: "Use on my car", never a second one');
-    h.click('[data-action="lookAsk"][data-look="look00000002"]');
-    const ask = q('.look-ask');
-    check(ask && deep(ask).includes('You already have') && deep(ask).includes('Progen Emerus') && deep(ask).includes('Replace its look') && q('[data-action="lookReplace"]') && q('[data-action="lookCancel"]'), 'Saved looks: a duplicate asks: replace your car look? (Replace / Cancel)');
-    h.click('[data-action="lookCancel"]');
-    check(!q('.look-ask'), 'Saved looks: Cancel closes the question, nothing changes');
-    h.click('[data-action="lookAsk"][data-look="look00000002"]');
-    const rk = q('[data-action="lookReplace"]').attrs['data-k'], rplate = deep(q('[data-action="lookReplace"]')).replace('Replace','').trim();
-    h.click(`[data-action="lookReplace"][data-k="${rk}"]`);
-    check(deep(q('#looks')).includes('gets this look') && deep(q('#looks')).includes(rplate.split(/\s+/)[0]), 'Saved looks: Replace puts the look on that car (by its plate)');
-    h.click('[data-action="lookUndo"][data-look="look00000002"]');
-    check(!deep(q('#looks')).includes('gets this look'), 'Saved looks: Undo takes the replace back');
+    check(!q('#looks') && !q('.look-tile') && !q('[data-action="lookSave"]') && !q('[data-action="lookAdd"]') && !q('#look-file') && !/saved looks|Save look/i.test(deep(q('.main-card'))), '0.8.5: Save look and saved looks are gone');
   }
-  // two ways, one of each model (Test mode: trials open): a car ticked as a garage copy is locked on the phone list, and back
+  // Test mode (trials open; room 7 counted in cars, no Items ceiling): akane, chino and dodo picked
   h.scenario('test_mode');
   check(q('.test-banner') && deep(q('.test-banner')).includes(EN.testModeOn),'Test mode on: the banner on the edit page');
-  check(!phone().querySelectorAll('.locked').length && q('[data-nv="chino"]') && q('[data-nv="dodo"]').checked,'Test mode: trials can be picked (Flying Dodo, Chino)');
+  check(deep(sc()).includes('Mammoth Dodo') && deep(sc()).includes("'65 Dundreary Chino"),'Test mode: trial cars picked (Flying Dodo, Chino) come in');
   check(deep(h.doc.getElementById('review-list')).includes(EN.reviewTest) && deep(h.doc.getElementById('review-list')).includes(EN.reviewTrial),'Review: "Test mode" line, trial picks marked "(trial)"');
-  { const g = q('[data-car="car:0:19"]'); g.checked = true; h.dispatch('change',g); }
-  check(q('[data-nv="thrax"]').disabled && deep(tile('thrax')).includes('Picked under Garage copies'),'Thrax ticked under Garage copies is locked on the phone list, "Picked under Garage copies"');
-  { const b = q('[data-nv="cheetah2"]'); b.checked = true; h.dispatch('change',b); }
-  check(q('[data-car="car:0:2"]').disabled && deep(q('#veh-garage')).includes('Picked under Phone list'),'The Cheetah picked on the phone list is locked under Garage copies');
-  check(q('#veh-garage').querySelectorAll('image').length === 4 && !q('#veh-garage').querySelector('.pic-credit'),'Garage copies: the four cars with their photos (no labels)');
+  openAdd();
+  check(opts().length === 14 && opts().filter(o=>o.querySelector('.trial')).length === 10 && opt('comet7')?.querySelector('.trial') && !opt('akane') && !opt('emerus'),'Test mode: Add car offers the 10 trial cars not picked, each with its Trial badge, and the 4 others (not the picks, not the owned Emerus)');
+  check(deep(q('[data-action="scCls"][data-k="police"]')).includes('4'),'Police: its own chip with the 4 police vehicles');
+  h.click('[data-action="scCls"][data-k="police"]');
+  check(optNames().join('|') === "'19 Bravado Buffalo (police slicktop, config 7)|Buckingham Police Maverick|Pegassi Tempesta (police)|Vapid Stanier G2 (police, config 6)",
+    "Police: the Tempesta, the Police Maverick and the 2 configurations; the slicktop is offered (only the normal Buffalo is owned: a second car)");
+  h.click('[data-action="scCls"][data-k="all"]');
+  // search: name, maker, class (English and the current language); words ANDed; '95 keeps its digits; nothing left = nothing
+  const search = q('#sc-q'), type = s => { search.value = s; h.dispatch('input',search); }, shown = () => optNames();
+  type('GROTTI'); check(shown().join() === "'95 Grotti Cheetah",'Search "GROTTI" finds the \'95 Grotti Cheetah');
+  check(q('#sc-q') === search,'Typing repaints the list only: the search box is the same element');
+  type("'95"); check(shown().join() === "'95 Grotti Cheetah",'Search "\'95" finds it too');
+  type('helicopter'); check(shown().join() === 'Buckingham Police Maverick','Search "helicopter" (class) finds the Police Maverick');
+  type('declasse ambulance'); check(shown().join() === 'Declasse Ambulance','Words are ANDed');
+  type('zzz'); check(!opts().length && deep(q('#sc-pick-list')).includes(EN.catNone),'Search "zzz": "Nothing matches"');
+  type('・・'); check(!opts().length,'A query with no letter or digit matches nothing');
+  h.language('de'); { const s = q('#sc-q'); s.value = 'Hubschrauber'; h.dispatch('input',s); check(shown().join() === 'Buckingham Police Maverick','German: "Hubschrauber" finds the Police Maverick'); }
+  h.language('ru'); { const s = q('#sc-q'); s.value = 'вертолёт'; h.dispatch('input',s); check(shown().join() === 'Buckingham Police Maverick','Russian: "вертолёт" (Cyrillic) finds the Police Maverick'); }
+  h.language('ja'); { const s = q('#sc-q'); s.value = 'ヘリ'; h.dispatch('input',s); check(shown().join() === 'Buckingham Police Maverick','Japanese: "ヘリ" finds the Police Maverick'); }
+  h.language('en');
+  { const s = q('#sc-q'); s.value = ''; h.dispatch('input',s); }
+  // one of each model: a Garage copy put in a garage spot is not offered on the phone list, and a phone pick not in a spot
+  closeAdd();
+  check(putInGarage('car:0:19'),'Test mode: the Thrax Garage copy put in a free garage spot');
+  openAdd(); check(!opt('thrax') && opt('toros'),'The Thrax put in a garage spot is not offered in Add car');
+  h.click('[data-action="scAdd"][data-id="cheetah2"]'); closeAdd();
+  h.dispatch('click', freeSpot());
+  check(q('[data-action="gpAddPick"]') && !q('[data-action="gpAddPick"][data-key="car:0:2"]'),'The Cheetah added to the app is not offered for a garage spot');
+  h.click('[data-action="gpAddClose"]');
+  // full: the rest are locked, and a forced click adds nothing
+  h.scenario('test_mode');
+  for (const id of ['avarus','alvinov1','buccaneer','tempesta_police']) { openAdd(); h.click(`[data-action="scAdd"][data-id="${id}"]`); }
+  check(scCount() === '40/40' && opts().length > 0 && opts().every(o=>'disabled' in o.attrs),'Test mode: the picks fill the room; the rest are locked');
+  { const before = picks(); force('scAdd',{id:'comet7'}); check(picks() === before && scCount() === '40/40','A forced Add on a full app adds nothing'); }
+  closeAdd();
   // Tools > Test mode (owner build): one button with aria-pressed, for this PS5 user only
   h.scenario('test_mode_tool');
   check(q('#nav-testmode') && q('#test-toggle').attrs['aria-pressed'] === 'false' && deep(q('.main-card')).includes('Player'),'Tools › Test mode: the button (aria-pressed false) and the PS5 user it applies to');
@@ -2754,7 +2713,7 @@ async function catalogChecks() {
   h.scenario('weapon_kit'); h.click('[data-action="resetAll"]');
   check(!q('#unlocks-picked') && !qa('[data-gw]').some(b=>b.checked && !b.disabled),'Undo all: the weapon kit picks go too');
   h.scenario('vehicles'); h.click('[data-action="resetAll"]');
-  check(!q('#unlocks-picked') && !qa('[data-nv]').some(b=>b.checked && !b.disabled) && room() === 'Room on the phone list: 5 more','Undo all: the phone list picks go too (room 5 again)');
+  check(!q('#unlocks-picked') && !newRows().length && scCount() === '35/40' && addBtn() && label(addBtn()).includes('5 free'),'Undo all: the phone list picks go too (room 5 again)');
   // ---- Tattoos, About & credits, the Done page, a list that could not be read
   h.scenario('edit');
   check(pane('tattoos').querySelectorAll('.gun-name').map(label).slice(0,3).join('|') === 'Tattoo 1|Tattoo 2|Tattoo 3' && deep(pane('tattoos')).includes('Before 0.4.0 they were called outfits'),'Tattoos: "Tattoo n", and the note that they were called outfits');
@@ -2784,12 +2743,13 @@ async function catalogChecks() {
   };
   await real.timeouts.pop().fn();
   check(posts.length === 0 && real.root.querySelector('[data-action="catShow"]'),'Real mode: startup and the state poll read no list (render() never loads one)');
-  real.click('[data-action="unlockTab"][data-tab="vehicles"]'); await flush();
+  real.click('[data-action="edCat"][data-cat="vehicles"]'); await flush();
   check(posts.filter(p=>p.url !== '/api/car_looks').length === 1 && posts.filter(p=>p.url === '/api/car_looks').length <= 1 && posts[0].url === '/api/catalog' && JSON.stringify(posts[0].body) === JSON.stringify({slot:'sdimg_SAVEDATASARC0001',kind:'vehicles',inv:0}),'A Vehicles tab click posts /api/catalog {slot, kind: vehicles, inv: 0} (+ at most one /api/car_looks, 2026-12-07)');
   const realImgs = real.root.querySelectorAll('image').filter(i=>(i.attrs.href || '').startsWith('pic/'));
   check(realImgs.length && realImgs.every(i=>/^pic\/v\/[a-z0-9_]+\.webp\?v=f02b157f$/.test(i.attrs.href)),'Pictures load from the engine: pic/v/<stem>.webp?v=<catalog version>');
   check(!real.root.querySelector('.pic-credit') && !posts.some(p=>p.url === '/api/open_credit'),'Real mode: no source label on the pictures, nothing opens by itself');
-  for (const id of ['akane','avarus','alvinov1','buccaneer','pulsebike']) { const b = real.root.querySelector(`[data-nv="${id}"]`); b.checked = true; real.dispatch('change',b); }
+  for (const id of ['akane','avarus','alvinov1','buccaneer','pulsebike']) { if (!real.root.querySelector('.sc-pick')) real.click('[data-action="scOpen"]'); real.click(`[data-action="scAdd"][data-id="${id}"]`); }   // 0.8.5: Add car
+  real.click('[data-action="scClose"]');
   real.click('[data-action="patch"]'); await flush();
   { const patch = posts.find(p=>p.url === '/api/patch'), ch = patch && patch.body.changes.find(c=>c.src === 'phone');
     check(ch && ch.inv === 0 && ch.idx === 0 && ch.value === 35 && ch.newValue === 40 && JSON.stringify(ch.pick) === JSON.stringify(['akane','avarus','alvinov1','buccaneer','pulsebike']) && Object.keys(ch).sort().join() === 'idx,inv,newValue,pick,src,value','Prepare sends {src: phone, inv: 0, idx: 0, value: 35, newValue: 40, pick: [5 ids]}');
@@ -2800,10 +2760,10 @@ async function catalogChecks() {
     r3.sandbox.fetch = async(url,options = {})=>{ if (options.method === 'POST') { const body = JSON.parse(options.body || '{}'); sent.push({url,body});
         return {ok:true,json:async()=>url === '/api/catalog' ? JSON.parse(JSON.stringify(full)) : url === '/api/patch' ? {job:server.job.id} : {}}; }
       return {ok:true,json:async()=>JSON.parse(JSON.stringify(server))}; };
-    await r3.timeouts.pop().fn(); r3.click('[data-action="unlockTab"][data-tab="vehicles"]'); await flush();
+    await r3.timeouts.pop().fn(); r3.click('[data-action="edCat"][data-cat="vehicles"]'); await flush();
     const out = full.mine.find(c=>c.where === 'garage' && c.swap && c.id !== 'avarus'), last = full.mine.find(c=>c.last), g = out.g, Q = sel => r3.root.querySelector(sel), doneOpen = () => { const b = Q('[data-action="rpDone"]'); return !!b && !('disabled' in b.attrs); };
-    r3.click('[data-action="vehWay"][data-way="mine"]');
-    check(Q('#veh-mine').querySelectorAll('.mine-tile').length === full.mine.length && Q(`[data-action="rpOpen"][data-g="${g}"]`),'Your cars: every car of the save with a picture tile and a Replace button');
+    const rows3 = () => Q('#veh-scooter').querySelectorAll('.sc-car');   // 0.8.5: Your app cars (no By place tab)
+    check(rows3().length === full.mine.length && rows3().every(li=>li.querySelector('.sc-pic')) && Q(`[data-action="rpOpen"][data-g="${g}"]`),'Your app cars: every car of the save as a row with its picture, this one with Swap');
     r3.click(`[data-action="rpOpen"][data-g="${g}"]`); await flush();
     check(Q('.rp-pair') && deep(Q('.rp-pair')).includes(out.name) && Q('[data-action="rpDone"]') && !doneOpen(),'Replace dialog: the car going out is shown; Replace waits for the new car');
     r3.dispatch('click', r3.root.querySelectorAll('.rp-pick').find(b=>b.attrs['data-id'] === 'avarus'));
@@ -2812,10 +2772,114 @@ async function catalogChecks() {
     r3.click('[data-action="rpStep"][data-step="in"]'); r3.dispatch('click', r3.root.querySelectorAll('.rp-pick').find(b=>b.attrs['data-id'] === 'avarus'));
     check(doneOpen() && deep(Q('.rp-pair')).includes('Avarus'),'Replace dialog: with both cars picked, Replace is open');
     r3.click('[data-action="rpDone"]');
-    check(!Q('.rp-pair') && Q('#veh-mine').querySelector('.replaced') && deep(Q('#veh-mine').querySelector('.replaced')).includes('Avarus'),'After Replace: the old car is marked, with the new car named');
+    { const outRow = rows3().find(li=>(li.attrs.class || '').split(/\s+/).includes('out'));
+      check(!Q('.rp-pair') && outRow && deep(outRow).includes(out.name) && deep(outRow).includes('Avarus'),'After Replace: the old car is marked, with the new car named'); }
     r3.click('[data-action="patch"]'); await flush();
     const ch = sent.find(p=>p.url === '/api/patch')?.body.changes.find(c=>c.src === 'phone');
     check(ch && ch.newValue === ch.value && JSON.stringify(ch.pick) === '["avarus"]' && JSON.stringify(ch.swap) === JSON.stringify([g]),'Prepare sends the phone change {pick: [avarus], swap: [the old car guid]}, the count unchanged'); }
+  // 0.8.5 (the owner's PS5, 2026-12-09: "Hauners Brigade is not there even tho it shows in app in tool"): the game keeps
+  // only the first 40 rows of the car list. A save with 42 rows: the 2 past the 40th say "Not in game", Add stops,
+  // Remove (Trial) takes cars out (sent as the garagemove change's swap list), 2 removed bring both back. Names as in game.
+  // 0.8.5e ("im switching cars also nothing is working!"): Swap works on the first 40 there (the engine puts the new car
+  // in the old car's place), never on a car past the 40th.
+  { const st = D.create('vehicles').state, cat = D.catalog('vehicles',0,'vehicles',st.policy), sent = [], base = cat.mine;
+    cat.mine = Array.from({length:42}, (_, k)=>({...base[k % base.length], g:String(7700000000000 + k), row:k, cut:k >= 40, k:'', drive:[], driveN:{}, last:false, spot:false,
+      street:k === 0, where:k === 0 ? 'personal' : 'exclusive', garage:null, swap:true, pending:k === 5, plateWhy:'not_parked', plateTrial:false,
+      name:k === 40 ? 'Hauners Brigade' : k === 41 ? 'Pegassi Tempesta (police slicktop, config 22)' : k === 7 ? 'HVY Rhino Tank' : k === 5 ? 'Grotti Jugular' : `Test car ${k}`,
+      game:k === 40 ? 'Brigade' : k === 41 ? 'Tempesta' : k === 7 ? 'Rhino Tank' : k === 1 ? 'Buccaneer' : null, app:k === 1 ? 'Flying Machine' : null, ver:k === 41 ? 'police slicktop, config 22' : null}));
+    cat.garages = []; cat.phone = {...cat.phone, rows:42, cars:41, pending:1, room:0, why:'full'};
+    const r7 = createHarness(false); await flush();
+    r7.sandbox.fetch = async(url,options = {})=>{ if (options.method === 'POST') { const body = JSON.parse(options.body || '{}'); sent.push({url,body});
+        return {ok:true,json:async()=>url === '/api/catalog' ? JSON.parse(JSON.stringify(body.kind === 'vehicles' ? cat : D.catalog(body.kind,body.inv,'vehicles',st.policy))) : url === '/api/patch' ? {job:'j-085d'} : {}}; }
+      return {ok:true,json:async()=>JSON.parse(JSON.stringify(st))}; };
+    await r7.timeouts.pop().fn(); r7.click('[data-action="edCat"][data-cat="vehicles"]'); await flush(); await flush();
+    const Q = s => r7.root.querySelector(s), QA = s => r7.root.querySelectorAll(s), has = (x,k)=>(x?.attrs.class || '').split(/\s+/).includes(k);
+    const rowOfCar = k => QA('.sc-car').find(li=>li.querySelector(`[data-g="${7700000000000 + k}"]`) || deep(li.querySelector('.sc-text b')).trim() === cat.mine[k].name);
+    const count = () => `${deep(Q('.sc-count b')).trim()}/${(deep(Q('.sc-count')).match(/\/\s*(\d+)/) || [])[1]}`, cutRows = () => QA('.sc-car').filter(li=>has(li,'cut'));
+    check(Q('.sc-phone') && QA('.sc-car').length === 42 && count().includes('42/40'),'Over 40: all 42 cars listed, the count says 42/40');
+    check(cutRows().length === 2 && deep(cutRows()[0]).includes('Not in game · #41') && deep(cutRows()[1]).includes('Not in game · #42') && cutRows().every(li=>li.querySelector('.sc-cut')),
+      'Over 40: the 41st and 42nd cars say "Not in game · #41 / #42" (the game keeps the first 40 rows)');
+    check(deep(cutRows()[0].querySelector('.sc-text b')).trim() === 'Brigade' && deep(cutRows()[1].querySelector('.sc-text b')).trim() === 'Tempesta' && deep(cutRows()[1]).includes('Police slicktop'),
+      'Game names: "Brigade" (not "Hauners Brigade"), "Tempesta" with its version "Police slicktop" in the line under it');
+    { const fm = QA('.sc-car').find(li=>deep(li.querySelector('.sc-text b')).trim() === 'Flying Machine'), rh = QA('.sc-car').find(li=>deep(li.querySelector('.sc-text b')).trim() === 'Rhino Tank');
+      check(fm && deep(fm.querySelector('small')).includes('Buccaneer') && rh && !QA('.sc-text b').some(b=>deep(b).trim() === 'HVY Rhino Tank'),
+        'Names: a car renamed in the app shows its app name ("Flying Machine") with its game name under it; the Rhino shows as "Rhino Tank"'); }
+    { const ov = Q('.sc-over'), nb = QA('.sc-car').filter(li=>li.querySelector('.sc-nobuild'));
+      check(ov && deep(ov).includes('the game keeps only the first 40') && deep(ov).includes('Brigade, Tempesta') && deep(ov).includes('Remove') && deep(ov).includes('Grotti Jugular (no build)'),
+        'Over 40: a notice names the cars not in the game (Brigade, Tempesta), says to Remove 2 other cars, suggests the car with no build');
+      check(nb.length === 1 && deep(nb[0]).includes('No build'),'The car with no build says "No build"'); }
+    { const swaps = QA('[data-action="rpOpen"]');
+      check(swaps.length === 39 && !rowOfCar(0).querySelector('[data-action="rpOpen"]') && cutRows().every(li=>!li.querySelector('[data-action="rpOpen"]')) && !Q('[data-action="scOpen"]'),
+        'Over 40: Swap on the 39 cars the game keeps (not the only street car), none on the 2 past the 40th (a new car there would not show either), no Add car');
+      check(/takes place #3/.test(rowOfCar(2).querySelector('[data-action="rpOpen"]')?.attrs.title || '') && deep(Q('.sc-over')).includes('works on cars #1 to #40') && QA('.sc-over b').some(x=>deep(x).trim() === 'Swap')
+        && deep(Q('.sc-over')).includes('takes the old car’s place'),'Over 40: the notice says Swap works on cars #1 to #40, the Swap button says the new car takes place #3'); }
+    // swap car #3 there: the count stays 42/40, the same 2 cars stay past the 40th, the new car keeps place #3
+    r7.click(`[data-action="rpOpen"][data-g="${7700000000002}"]`); await flush(); await flush();
+    { const pk = QA('.rp [data-action="rpIn"]')[0], inId = pk?.attrs['data-id'];
+      r7.dispatch('click', pk); await flush();
+      r7.click('[data-action="rpStep"][data-step="out"]'); await flush();
+      { const t = QA('.rp-pick').find(b=>b.attrs['data-g'] === String(7700000000040));
+        check(t && 'disabled' in t.attrs && /Past number 40/.test(t.attrs.title || ''),'Swap dialog over 40: a car past the 40th cannot go out, and its tile says why'); }
+      r7.click('[data-action="rpStep"][data-step="in"]'); await flush();
+      r7.dispatch('click', QA('.rp [data-action="rpIn"]').find(b=>b.attrs['data-id'] === inId)); await flush();
+      r7.click('[data-action="rpDone"]'); await flush();
+      const sw = rowOfCar(2);
+      check(inId && count().includes('42/40') && cutRows().length === 2 && deep(cutRows()[0]).includes('#41') && deep(cutRows()[1]).includes('#42') && sw && has(sw,'out') && sw.querySelector('.sc-place') && deep(sw.querySelector('.sc-place')).includes('Keeps place #3'),
+        'Swap over 40: still 42/40, the same 2 cars past the 40th, the swapped car says its new car keeps place #3');
+      const before = sent.filter(x=>x.url === '/api/patch').length;
+      r7.click('[data-action="patch"]'); await flush();
+      const ch = sent.filter(x=>x.url === '/api/patch').length > before ? sent.filter(x=>x.url === '/api/patch').at(-1).body.changes.find(c=>c.src === 'phone') : null;
+      check(ch && ch.newValue === ch.value && JSON.stringify(ch.pick) === JSON.stringify([inId]) && JSON.stringify(ch.swap) === JSON.stringify([String(7700000000002)]),
+        'Prepare over 40 is open and sends the phone change {pick: [the new car], swap: [car #3]}, the count unchanged (the engine puts it in place #3)');
+      r7.dispatch('click', Q(`[data-action="rpUndo"][data-g="${7700000000002}"]`)); await flush();
+      check(!has(rowOfCar(2),'out') && QA('[data-action="rpOpen"]').length === 39,'Undo the swap: car #3 stays, 39 Swap buttons again'); }
+    const gos = () => QA('[data-action="scGo"]');
+    check(gos().length === 41 && !rowOfCar(0).querySelector('[data-action="scGo"]') && gos().every(b=>/out of your save/.test(b.attrs.title || '')),
+      'Remove on every car but the only street car (a new car is put beside one)');
+    check(gos().every(b=>has(b,'wide') && deep(b).includes('Remove')),'Over 40: each Remove button says "Remove" (the notice names it)');
+    r7.dispatch('click', gos().find(b=>b.attrs['data-g'] === String(7700000000005))); await flush();
+    r7.dispatch('click', gos().find(b=>b.attrs['data-g'] === String(7700000000009))); await flush();
+    { const gone = QA('.sc-car').filter(li=>has(li,'gone'));
+      check(gone.length === 2 && gone.every(li=>deep(li).includes('Leaves your save') && deep(li).includes('Trial') && li.querySelector('[data-action="scKeep"]') && !li.querySelector('[data-action="studioOpen"]')),
+        'Remove: 2 cars marked "Leaves your save" with the Trial label and Undo'); }
+    check(count().includes('40/40') && !cutRows().length && !Q('.sc-over') && !!Q('[data-action="rpOpen"]'),'2 removed: 40/40, Brigade and Tempesta are in the game again, Swap is back');
+    check(gos().length > 0 && !gos().some(b=>has(b,'wide')),'Not over 40: Remove is the small x button (its word for screen readers)');
+    check(/Cars taken out of your save/.test(deep(r7.doc.getElementById('review-list'))) && /2 removed/.test(deep(r7.doc.getElementById('review-list'))) && /Grotti Jugular: removed from your save/.test(deep(r7.doc.getElementById('review-list'))),
+      'Review: "Cars taken out of your save · 2 removed" with each car');
+    r7.click('[data-action="patch"]'); await flush();
+    { const ch = sent.filter(x=>x.url === '/api/patch').at(-1)?.body.changes.find(c=>c.src === 'garagemove');
+      check(ch && ch.value === 0 && ch.newValue === 1 && JSON.stringify(ch.swap) === JSON.stringify([String(7700000000005), String(7700000000009)]) && !('moves' in ch),
+        'Prepare sends {src: garagemove, value 0, newValue 1, swap: [the 2 cars]} and no moves'); }
+    r7.dispatch('click', Q(`[data-action="scKeep"][data-g="${7700000000009}"]`)); await flush();
+    check(count().includes('41/40') && cutRows().length === 1 && deep(cutRows()[0]).includes('Tempesta') && deep(cutRows()[0]).includes('#41') && deep(Q('.sc-over')).includes('Tempesta'),
+      'Undo one: 41/40, Tempesta (now 41st) is not in the game again');
+    for (const k of [9, 10]) r7.dispatch('click', gos().find(b=>b.attrs['data-g'] === String(7700000000000 + k)));
+    await flush();
+    check(count().includes('39/40') && !cutRows().length && !!Q('[data-action="scOpen"]'),'3 removed: 39/40, Add car is back');
+    // a new car's plate can be typed now (owner: "i cant modify plates! i cant type inside"), a Trial
+    r7.click('[data-action="scOpen"]'); await flush(); r7.click('[data-action="scAdd"][data-id="akane"]'); await flush(); r7.click('[data-action="scClose"]'); await flush();
+    r7.dispatch('click', QA('.sc-car').filter(li=>has(li,'new'))[0]?.querySelector('[data-action="studioOpen"]')); await flush();
+    r7.click('[data-action="studioTab"][data-tab="plate"]'); await flush();
+    { const box = Q('#studio-plate');
+      check(box && Q('.st-plate-trial') && deep(Q('.st-plate-trial')).includes('Trial') && !Q('.st-plate-how'),'Car Studio, new car: the plate box is there to type in, with a Trial note');
+      box.value = 'abc 123'; r7.dispatch('input', box);
+      check(box.value === 'ABC 123' && (r7.doc.getElementById('st-plate-show')?.innerHTML || '').replace(/<[^>]*>/g,'') === 'ABC123' && /pl-emb/.test(r7.doc.getElementById('st-plate-show')?.innerHTML || ''),'Typing a plate: capitals, shown on the plate either side of the emblem'); }
+    r7.click('[data-action="studioDone"]'); await flush();
+    r7.click('[data-action="patch"]'); await flush();
+    { const b = sent.filter(x=>x.url === '/api/patch').at(-1)?.body, ph = b?.changes.find(c=>c.src === 'phone'), gm = b?.changes.find(c=>c.src === 'garagemove');
+      check(ph && JSON.stringify(ph.pick) === JSON.stringify(['akane|p=ABC 123']) && gm && gm.swap.length === 3,'Prepare: the new car goes with its plate (akane|p=ABC 123), the 3 cars out with it'); }
+    // owned cars: a plate the Trial lets through can be typed; any other reason still says why not
+    { const own = {k:'0000beef',plate:'BOB  RU',plateWhy:'street_record',plateTrial:true,rim:null,paint:null,mods:{}}, locked = {...own, k:'0000dead', plateWhy:'layout', plateTrial:false};
+      cat.items.find(x=>x.id === 'emerus').own = [own, locked];
+      cat.mine[2] = {...cat.mine[2], id:'emerus', k:'0000beef', plateWhy:'street_record', plateTrial:true}; cat.mine[3] = {...cat.mine[3], id:'emerus', k:'0000dead', plateWhy:'layout', plateTrial:false};
+      const r8 = createHarness(false); await flush();
+      r8.sandbox.fetch = r7.sandbox.fetch; await r8.timeouts.pop().fn(); r8.click('[data-action="edCat"][data-cat="vehicles"]'); await flush(); await flush();
+      r8.click('[data-action="studioOpen"][data-own="0000beef"]'); await flush(); r8.click('[data-action="studioTab"][data-tab="plate"]'); await flush();
+      check(r8.root.querySelector('#studio-plate') && deep(r8.root.querySelector('.st-plate-trial')).includes('street car'),'Car Studio, owned street car: the plate box, a Trial note saying the game may put its own plate back');
+      r8.click('[data-action="studioClose"]'); await flush();
+      r8.click('[data-action="studioOpen"][data-own="0000dead"]'); await flush(); r8.click('[data-action="studioTab"][data-tab="plate"]'); await flush();
+      check(!r8.root.querySelector('#studio-plate') && deep(r8.root.querySelector('.st-plate-how')).includes('can’t be changed'),'Car Studio, a plate no Trial covers: no box, and it says why'); }
+  }
   // 0.6.5 the game's outfit list (Trial): Lucia 3 of 10 in use, Jason full (11 with the hidden 6th); add, Remove, replace
   { const sent = [], st6 = D.create('test_mode').state;
     const r6 = createHarness(false); await flush();
@@ -2854,7 +2918,7 @@ async function catalogChecks() {
       check(!QA('.oe-slot').some(x=>x.attrs.class.includes('changed')) && !QA('.oe-piece').length, 'Outfit editor: Undo changes puts the place back');
       r6.click('[data-action="presetTab"][data-tab="list"]'); await flush(); }
     { // 2026-12-08 Pocket items (Trial): Save Garage's consumables, by NotHGM, in the Weapons tab. Tick = fill to the most
-      r6.click('[data-action="unlockTab"][data-tab="weapons"]'); await flush(); await flush(); await flush();
+      r6.click('[data-action="edCat"][data-cat="weapons"]'); await flush(); await flush(); await flush();
       const rows = QA('.pk-row');
       check(sent.some(x=>x.url === '/api/pocket') && Q('#pocket') && deep(Q('#pocket')).includes('Save Garage by NotHGM') && deep(Q('#pocket')).includes('Trial') && rows.length === 4,
         'Pocket items: /api/pocket loads, 4 items for Lucia, Trial, credited to Save Garage by NotHGM');
@@ -2872,11 +2936,10 @@ async function catalogChecks() {
       check(!QA('[data-pocket]').some(x=>x.checked), 'Untick all clears them');
       r6.click('[data-action="unlockTab"][data-tab="presets"]'); await flush(); }
     { // 2026-12-08 My Scooter App Cars: the app's list with N/40, Swap per car, + Add car (a picker by class, with search)
-      r6.click('[data-action="unlockTab"][data-tab="vehicles"]'); await flush(); await flush(); await flush();
-      const tab = Q('[data-action="vehWay"][data-way="scooter"]');
+      r6.click('[data-action="edCat"][data-cat="vehicles"]'); await flush(); await flush(); await flush();
+      const tab = Q('.sc-phone');   // 0.8.5: your app cars are the Vehicles view itself
       if (!tab) console.log('SKIP My Scooter App Cars: no Your cars in this scene');
       else {
-        r6.click('[data-action="vehWay"][data-way="scooter"]'); await flush(); await flush();
         check(Q('.sc-phone') && deep(Q('.sc-phone')).includes('My Scooter Bros App Cars') && /^\d+$/.test(deep(Q('.sc-count b')).trim()) && deep(Q('.sc-count')).includes('/40') && QA('.sc-car').length > 0,
           'My Scooter Bros App Cars: the phone shows the cars and N/40');
         const n0 = Number(deep(Q('.sc-count b')).trim());
@@ -2889,6 +2952,11 @@ async function catalogChecks() {
         r6.click('[data-action="scClose"]'); await flush();
         r6.dispatch('click', newCars()[0]?.querySelector('[data-action="scRemove"]')); await flush();
         check(Number(deep(Q('.sc-count b')).trim()) === n0, 'Remove: the count goes back');
+        { // 0.8.3 (car audit): the one car Jason or Lucia drives (the game's vehicle tracking) can't be swapped: the engine
+          // refuses vehicle_active, so the page shows "You drive it" in place of Swap
+          const drv = oldCars().filter(x=>deep(x).includes('You drive it'));
+          check(drv.length === 1 && !drv[0].querySelector('[data-action="rpOpen"]') && !!drv[0].querySelector('.sc-keep'),
+            'Swap: the only car Jason or Lucia drives shows "You drive it", no Swap button'); }
         const sw = oldCars().map(x=>x.querySelector('[data-action="rpOpen"]')).find(Boolean);
         check(!!sw, 'Swap: every car in the app has a Swap button');
         if (sw) { r6.dispatch('click', sw); await flush(); check(!!Q('.rp') && QA('.rp .rp-side').some(x=>hasCls(x,'set')), 'Swap: opens the Replace dialog with this car going out');
@@ -2904,7 +2972,6 @@ async function catalogChecks() {
           r6.dispatch('click', row.querySelector('[data-action="rpUndo"]')); await flush();
           check(!QA('.sc-car').some(x=>hasCls(x,'out')) && Number(deep(Q('.sc-count b')).trim()) === n1, 'Undo: the swap is gone');
         }
-        r6.click('[data-action="vehWay"][data-way="phone"]'); await flush();
       }
       r6.click('[data-action="unlockTab"][data-tab="presets"]'); await flush(); }
     r6.click('[data-action="presetTab"][data-tab="normal"]');
@@ -2947,9 +3014,9 @@ async function catalogChecks() {
     r5.sandbox.fetch = async(url,options = {})=>{ if (options.method === 'POST') { const body = JSON.parse(options.body || '{}'); sent.push({url,body});
         return {ok:true,json:async()=>url === '/api/catalog' ? JSON.parse(JSON.stringify(full)) : url === '/api/patch' ? {job:server.job.id} : {}}; }
       return {ok:true,json:async()=>JSON.parse(JSON.stringify(st5))}; };
-    await r5.timeouts.pop().fn(); r5.click('[data-action="unlockTab"][data-tab="vehicles"]'); await flush();
+    await r5.timeouts.pop().fn(); r5.click('[data-action="edCat"][data-cat="vehicles"]'); await flush();
     const note = r5.root.querySelector('[data-action="phoneRepair"]');
-    check(note && deep(r5.root.querySelector('#veh-phone')).includes('18 cars you added are not in the Scooter Bros app'),'Pool cars: the phone list says 18 added cars are not in Scooter Bros, with a Move button');
+    check(note && deep(r5.root.querySelector('#veh-scooter')).includes('18 cars you added are not in the Scooter Bros app'),'Pool cars: Vehicles says 18 added cars are not in Scooter Bros, with a Move button (0.8.5: above your app cars)');
     r5.click('[data-action="phoneRepair"]'); r5.click('[data-action="patch"]'); await flush();
     const ch = sent.find(p=>p.url === '/api/patch')?.body.changes.find(c=>c.src === 'phonefix');
     check(ch && ch.value === 0 && ch.newValue === 1,'Pool cars: Prepare sends {src: phonefix, value: 0, newValue: 1}'); }
@@ -2964,15 +3031,26 @@ async function catalogChecks() {
     const box = r4.root.querySelector('.swap-sum'), call = sent.filter(p=>p.url === '/api/swap_cars');
     check(call.length === 1 && JSON.stringify(call[0].body) === JSON.stringify({id:src.id}),'Save Swap: picking a save posts /api/swap_cars {id} once');
     // 2026-12-05, the owner: no car pictures; what the save holds as numbers, grouped (money, cars & garages, Lucia, Jason, progress)
-    check(box && deep(box).includes('What this save holds') && box.querySelectorAll('.ss-box').length === 5 && !box.querySelectorAll('.pic-tile').length && deep(box).includes('1,250,000') && deep(box).includes('Lucia') && deep(box).includes('Jason'),'Save Swap: the picked save shows what it holds as numbers in 5 groups, no car pictures'); }
+    check(box && deep(box).includes('What this save holds') && box.querySelectorAll('.ss-box').length === 5 && !box.querySelectorAll('.pic-tile').length && deep(box).includes('1,250,000') && deep(box).includes('Lucia') && deep(box).includes('Jason'),'Save Swap: the picked save shows what it holds as numbers in 5 groups, no car pictures');
+    check(!box.querySelector('.ss-cut'),'Save Swap: a save with 40 cars or fewer has no "past 40" note');
+    // 0.8.5e (the owner swapped a 43-car save onto 2 accounts): the cars past the 40th, by name, and what to do
+    const src2 = D.swapSources().items[1], cars2 = D.swapCars(src2.id);
+    cars2.summary.garage = {...cars2.summary.garage, cars:43, limit:40, cut:3, cutNames:['Montagne XL','Paragon','Schutzen']};
+    const fetch1 = r4.sandbox.fetch;
+    r4.sandbox.fetch = async(url,options = {})=>url === '/api/swap_cars' && JSON.parse(options.body || '{}').id === src2.id ? {ok:true,json:async()=>JSON.parse(JSON.stringify(cars2))} : fetch1(url,options);
+    const radio2 = r4.root.querySelectorAll('input').find(i=>i.attrs['data-swap'] === src2.id); radio2.checked = true; r4.dispatch('change', radio2); await flush(); await flush();
+    { const w = r4.root.querySelector('.swap-sum .ss-cut');
+      check(w && deep(w).includes('the game keeps only the first 40') && deep(w).includes('Montagne XL, Paragon, Schutzen') && deep(w).includes('Remove on 3 other cars'),
+        'Save Swap: a 43-car save says the game keeps only the first 40, names the 3 cars past it, and says to Remove 3 after the swap'); } }
   // a name that is markup shows as text everywhere
   { const evil = JSON.parse(JSON.stringify(vehicles)); evil.items[0].name = '<img src=x onerror=alert(1)>';
     evil.items[1].credit = null; evil.items[2].pic = '../x';   // no credit, no picture; a stem off the route's rule, no picture
     const r2 = createHarness(false); await flush();
     r2.sandbox.fetch = async(url,options = {})=>options.method === 'POST' ? {ok:true,json:async()=>JSON.parse(JSON.stringify(evil))} : {ok:true,json:async()=>JSON.parse(JSON.stringify(server))};
-    await r2.timeouts.pop().fn(); r2.click('[data-action="unlockTab"][data-tab="vehicles"]'); await flush();
+    await r2.timeouts.pop().fn(); r2.click('[data-action="edCat"][data-cat="vehicles"]'); await flush();
+    r2.click('[data-action="scOpen"]'); await flush();   // 0.8.5: the whole list shows in Add car
     check(!r2.root.querySelector('img') && r2.root.innerHTML.includes('&lt;img src=x'),'A catalog name with markup renders escaped');
-    const tileOf = id => r2.root.querySelectorAll('.pic-tile').find(t=>t.querySelector(`[data-nv="${id}"]`));
+    const tileOf = id => r2.root.querySelectorAll('.sc-opt').find(t=>t.attrs['data-id'] === id);
     check(!tileOf('avarus').querySelector('image') && !tileOf('avarus').querySelector('.pic-credit') && deep(tileOf('avarus')).includes(EN.picNone),'A picture without its credit is not drawn ("No picture yet")');
     check(!tileOf('alvinov1').querySelector('image') && !r2.root.querySelectorAll('image').some(i=>(i.attrs.href || '').includes('..')),'A picture stem off the route\'s rule is not drawn'); }
   console.log('PASS: 0.4.0 catalog (Vehicles phone list and Garage copies, credits, trials, room, search, Weapons parts & finish, saved Outfits, Clothing by name, Tattoos, Test mode, About, Done hint, real transport shapes).');

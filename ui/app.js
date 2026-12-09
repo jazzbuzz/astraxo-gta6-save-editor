@@ -33,7 +33,7 @@
   let keyShown = false;                 // this redraw already placed the GarlicSaves key card (inside the no_key error card)
   // 0.4.0 catalog tabs: the phone list's way, class chip, search, page and Hide trials; the weapon kind chip and the open
   // Parts & finish panel; the saved outfits' character (the baskets themselves: basket, below)
-  let vehUi = {way:'phone',cls:'all',sub:'',q:'',mq:'',page:1,hideTrials:false}, gunUi = {kind:'all',kit:null}, presetUi = {who:0,tab:'list',book:true}, lookUi = {pic:['',''], adult:false, f:'all', q:'', last:['','']}, policyKey = '';
+  let vehUi = {way:'scooter',cls:'all',sub:'',q:'',mq:'',page:1,hideTrials:false}, gunUi = {kind:'all',kit:null}, presetUi = {who:0,tab:'list',book:true}, lookUi = {pic:['',''], adult:false, f:'all', q:'', last:['','']}, policyKey = '';
   const copy = () => window.UI_COPY[lang];
   const t = key => copy()[key];
   const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1208,7 +1208,7 @@
   const SG_MODIFIED = 'Modified version, not the official Save Garage; NotHGM does not make, check or support it.';
   function aboutView() {
     const sec = (title, lines) => `<section class="about-sec"><h2>${esc(title)}</h2>${lines.filter(Boolean).map(l=>`<p>${l}</p>`).join('')}</section>`;
-    const labels = ['via GTA Wiki','via XenoKing','(c) GTABase.com','via six.mics.dev'].map(l=>`<span class="pic-label">${esc(l)}</span>`).join('');
+    const labels = ['via GTA Wiki','via XenoKing','(c) GTABase.com','via six.mics.dev','DKSus17 via Save Garage'].map(l=>`<span class="pic-label">${esc(l)}</span>`).join('');
     return `<header class="card-head"><h1 id="screen-title" tabindex="-1">${esc(t('aboutTitle'))}</h1><p>${esc(t('aboutIntro'))}</p></header><div class="card-body"><div class="actions toolbar">${button(t('toolBack'),'closeView','ghost back-btn')}</div><div class="about">`
       + sec(t('aboutEditor'), [esc(tv('aboutVersion',{v:state?.version || '—'})), esc(t('aboutGpl')), esc(GPL_SOURCE ? tv('aboutSource',{where:GPL_SOURCE}) : t('aboutSourceAsk')), esc(t('aboutGarlic'))])
       + sec(t('aboutNeonTitle'), [esc(t('aboutNeon')), '<span class="mono">github.com/NeonTideVI/neon-tide</span>'])
@@ -1218,7 +1218,7 @@
       + sec('Outfit editor (Trial)', [esc('The Outfit editor is Save Garage’s Custom Outfit Editor by NotHGM, with its checks, running inside this editor unchanged (engine/sgx). Found through Sidesave / GTA 6 Unlocks by JTA2K.'), '<span class="mono">github.com/NotHGM/save-garage · github.com/Gabaniasty/sidesave</span>'])
       + sec('Outfit photos', [esc('The photos of Jason in his outfits (Outfits page) are our own PS5 screenshots. Each one shows only on the outfit with exactly the garments in the photo.')])
       + sec('Lucia and Jason paintings', [esc('The Lucia and Jason paintings in the Character bar are by dyln, used and animated with the artist’s permission.'), '<span class="mono">by dyln (@houseofdyln) · houseofdyln.com</span>'])
-      + sec(t('aboutPicturesTitle'), [esc(t('aboutPictures')), `<span class="pic-labels">${labels}</span>`, esc(t('aboutPicturesNot'))])
+      + sec(t('aboutPicturesTitle'), [esc(t('aboutPictures')), esc(t('aboutStandouts')), `<span class="pic-labels">${labels}</span>`, esc(t('aboutPicturesNot'))])
       + sec(t('aboutRockstarTitle'), [esc(t('aboutRockstar'))])
       + `</div></div>`;
   }
@@ -1287,7 +1287,7 @@
     else if (!state.hasSession) c = ['download','Download the save','Have the user save in GTA VI and return to the PS5 home screen, then press Download.'];
     else if (state.readyToUpload && editAgain) c = ['edit','Change, then prepare again','Pick another save to change it too, or change this one again. Every prepared save goes up in one upload. Or press Go to upload.'];
     else if (state.readyToUpload) c = ['upload','Delete, then upload','On the PS5 delete this account’s GTA VI saves, tick the box below, then press Upload.'];
-    else c = changeCount() ? ['edit','Review, then prepare','Check the list of changes, then press Prepare changes.'] : ['bolt','Pick what to change','Choose a package or type amounts, then press Prepare changes.'];
+    else c = changeCount() ? ['edit','Review, then prepare','Check the list of changes, then press Prepare changes.'] : ['bolt','Pick what to change','Pick a category, then press Prepare changes.'];
     if (!c) return '';
     return `<div class="coach" role="status"><span class="coach-icon">${icon(c[0])}</span><div class="coach-text"><small>Next</small><strong>${esc(c[1])}</strong>${c[2] ? `<p>${esc(c[2])}</p>` : ''}</div></div>`;
   }
@@ -1690,7 +1690,7 @@
   // Money (2026-12-04, the owner: "money exactly as it mentions"): a tier's money is the TOTAL of BuckMe Checking + Savings
   // after the edit ($25M, $100M, $500M, $1B). It is only raised (never lowered) and wallet cash is not touched.
   const FEATURES = [
-    {id:'money',name:'Money',icon:'money',kinds:['bank','savings']},
+    {id:'money',name:'Max money',icon:'money',kinds:['bank','savings']},
     {id:'weapons',name:'All weapons & attachments',icon:'weapon',kinds:['gun']},
     {id:'ammo',name:'Max ammo (all types)',icon:'ammo',kinds:['ammo','ammotypes']},
     {id:'wardrobe',name:'All clothing',icon:'shirt',kinds:['wardrobe']},
@@ -1703,6 +1703,7 @@
     {id:'record',name:'Clean record (no deaths or arrests)',icon:'check',kinds:['record']},
     {id:'clean',name:'Scars & grime removed',icon:'sparkle',kinds:['clean']},
     {id:'collect',name:'All collectibles',icon:'star',kinds:['collect']},
+    {id:'tattoos',name:'All tattoos',icon:'user',kinds:['outfit']},     // 0.8.5: the Tattoos category's Get all
     {id:'trophies',name:'All trophies & challenges (platinum)',icon:'star',kinds:['trophyset']},
     // Test-mode trial (engine tested.json 'gangops'): the row only exists in a released or Test-mode policy, so the feature shows only then
     {id:'gangops',name:'Gang operations 39/39',icon:'check',kinds:['gangops'],trial:true},
@@ -1734,17 +1735,11 @@
   ];
   const MEDAL_WARN = 'Gold medals (Trial): all 42 shooting-range challenges get a gold medal. When the game loads this save it gives the trophy "The Shootist" on your PlayStation account. A trophy cannot be taken back. Turn it on?';
   const TIER1 = ['money','weapons','ammo','wardrobe','cars'], TIER2 = [...TIER1,'skills','health','focus'];
-  const TIERS = [
-    {id:'t1',name:'Tier 1',sub:'Starter',money:25000000,desc:'$25M money, all weapons, ammo, clothing & cars',features:TIER1},
-    {id:'t2',name:'Tier 2',sub:'Pro',money:100000000,desc:'$100M money + Tier 1 + max stats: skills, 240 health, armor & Focus',features:TIER2},
-    {id:'t3',name:'Tier 3',sub:'Elite',money:500000000,desc:'$500M money + Tier 2 + map, all collectibles, all trophies & challenges, Hot Together, clean record & no scars',features:[...TIER2,'map','collect','trophies','relationship','record','clean']},
-    {id:'t4',name:'Tier 4',sub:'Ultimate',money:1000000000,desc:'$1B money + everything',features:FEATURES.filter(f=>!['tracker','variants','goldcamo','medals','properties','upgrades','profile','rellock','cheats'].includes(f.id)).map(f=>f.id)},
-  ];
   const shortMoney = n => n >= 1e9 ? `$${n / 1e9}B` : `$${n / 1e6}M`;
   function featureItems(f) { return (currentSlot()?.items || []).filter(i=>f.kinds.includes(i.kind) && (!f.only || i.name === f.only)); }
   const moneyTotal = rows => rows.reduce((a,i)=>a + (Number(i.value) || 0), 0);
   // the amount the money feature brings checking + savings to: the tier's money, or the most these rows can hold
-  const moneyTarget = rows => Math.min(pack.money || TIERS[0].money, rows.reduce((a,i)=>a + Math.max(Number(i.value) || 0, rowMaxValue(i) ?? 0), 0));
+  const moneyTarget = rows => Math.min(pack.money || Infinity, rows.reduce((a,i)=>a + Math.max(Number(i.value) || 0, rowMaxValue(i) ?? 0), 0));
   // the new value of each account so checking + savings add up to exactly `total`: the lowest accounts are filled first
   // (keeps the two near each other, so fewer money boxes), no account is lowered or goes over its limit
   function moneyFill(rows, total) {
@@ -1815,9 +1810,12 @@
   // to 2 mill and cash to 20k, max stamina": Tier 4, every trial feature too, the money as he said (never lowered), all
   // clothes and outfits of both, and the phone list filled with cars.
   const MAX_MONEY = {bank:999999999, savings:2000000, cash:20000};
+  // Max everything leaves out Gold medals: they give the trophy The Shootist, which cannot be taken back (by hand the
+  // switch asks first, MEDAL_WARN)
+  const MAX_LEAVE_OUT = ['medals'];
   async function maxEverything() {
-    pickTier('t4');
-    for (const f of FEATURES) if (f.trial && featureItems(f).length > 0 && featureOpen(f)) setFeature(f.id, true);
+    pack.tier = ''; pack.money = Infinity;
+    for (const f of FEATURES) if (!MAX_LEAVE_OUT.includes(f.id) && featureItems(f).length > 0 && featureOpen(f)) setFeature(f.id, true);
     for (const i of moneyRows()) draft[itemKey(i)] = money(Math.max(i.value, Math.min(MAX_MONEY[i.kind], rowMaxValue(i) ?? MAX_MONEY[i.kind])));
     for (const n of [0, 1]) { const c = cashRow(n); if (c) draft[itemKey(c)] = money(Math.max(c.value, Math.min(MAX_MONEY.cash, rowMaxValue(c) ?? MAX_MONEY.cash))); }
     pack.on.add('money');
@@ -1834,12 +1832,6 @@
       }
     }
     syncPicks(); render();
-  }
-  function pickTier(id) {
-    const tier = TIERS.find(x=>x.id === id);
-    if (!tier) return;
-    pack.tier = id; pack.money = tier.money;
-    for (const f of FEATURES) setFeature(f.id, tier.features.includes(f.id) && featureItems(f).length > 0 && featureOpen(f));   // a feature already full in this save is not ticked
   }
   // ---- Preloads (2026-12-04, the owner): a user's own package, saved on this PC and loaded again in one click ----------
   // A preload keeps: the money (BuckMe Checking + Savings total and each wallet's cash, exactly as typed), the Packages
@@ -1904,7 +1896,7 @@
   }
   function featureNote(f) {
     const rows = featureItems(f), per = rows.filter(i=>i.src).map(i=>`${['Lucia','Jason'][i.inv] || 'Character ' + (i.inv + 1)} ${money(i.value)}/${money(i.max)}`).join(' · ');
-    if (f.id === 'money') { const want = moneyTarget(rows); return `Checking + savings $${money(moneyTotal(rows))} now → $${money(want)}${want < (pack.money || TIERS[0].money) ? ' (the most this save holds)' : ''}`; }
+    if (f.id === 'money') { const want = moneyTarget(rows); return `Checking + savings $${money(moneyTotal(rows))} now → $${money(want)}${want < (pack.money || Infinity) ? ' (the most this save holds)' : ''}`; }
     if (f.id === 'cars' && carFix() && !((Number(currentSlot()?.garageFree) || 0) > 0 && rows.some(c=>!c.value))) return `Repairs ${money(carFix().cars || 0)} added ${carFix().cars === 1 ? 'car' : 'cars'} Scooter Bros can’t deliver`;
     if (f.id === 'cars') { const free = Number(currentSlot()?.garageFree) || 0, left = rows.filter(c=>!c.value).length; return free ? `Fills ${Math.min(free, left)} of ${free} free garage ${free === 1 ? 'spot' : 'spots'}` : 'No free garage spot in this save'; }
     if (f.id === 'skills') return 'Every stat bar to 100';
@@ -1935,20 +1927,37 @@
     if (f.id === 'cheats') { const r = rows[0]; return r ? `${money(r.done ?? r.value)} of ${money(r.total || r.max)} cheats unlocked now → all ${money(r.total || r.max)} (the game gives them when the story ends)` : ''; }
     return per;
   }
-  function packageCard() {
-    const tiers = TIERS.map(x=>`<button type="button" class="tier-card ${pack.tier === x.id ? 'active' : ''}" data-action="pickTier" data-tier="${x.id}" aria-pressed="${pack.tier === x.id}" ${blocked() ? 'disabled' : ''}><span class="tier-badge">${esc(shortMoney(x.money))}</span><span class="tier-name">${esc(x.name)} <small>${esc(x.sub)}</small></span><span class="tier-desc">${esc(x.desc)}</span></button>`).join('');
-    const card = f=>{ const on = pack.on.has(f.id), open = featureOpen(f), none = !featureItems(f).length;
-      return `<button type="button" class="feature ${on ? 'on' : ''} ${open ? '' : 'full'}${f.trial ? ' trial-feat' : ''}" data-action="toggleFeature" data-feature="${f.id}" aria-pressed="${on}" ${blocked() || (!open && !on) ? 'disabled' : ''}><span class="feature-check" aria-hidden="true">${on ? icon('check') : ''}</span>${icon(f.icon)}<span class="feature-text"><strong>${esc(f.name)}${f.trial ? ' <em class="trial-chip">Trial</em>' : ''}</strong><small>${esc(open ? featureNote(f) : none ? 'This save has no BuckMe Checking or Savings yet, so no money can be added' : 'Already full in this save')}</small></span></button>`; };
-    const shown = FEATURES.filter(f=>featureItems(f).length || f.id === 'money');
-    const trials = shown.filter(f=>f.trial);
-    // 2026-12-05 (owner: "make them look nice and organized ... people can see them"): new trial features in their own group
-    // 0.5.1 (owner: "when we load any save should be minimzae and we can expand it ... something to see that we can expand"):
-    // closed for each save; the whole head is one button with an Open / Hide pill; while closed it says how many are on
-    const trialOn = trials.filter(f=>pack.on.has(f.id)).length, tzIn = trialOpen && Date.now() - trialAt < 450, tzN = trials.length;
-    const tzNote = trialOpen ? 'Fresh in this version and not fully tested on a PS5 yet. Each one is optional: turn on only what you want.' : `${tzN} new ${tzN === 1 ? 'feature' : 'features'} for this save, not fully tested on a PS5 yet. Open to see ${tzN === 1 ? 'it' : 'them'}.`;
-    const trialZone = tzN ? `<div class="trial-zone ${trialOpen ? 'open' : 'closed'}"><button type="button" class="trial-zone-head" id="tz-head" data-action="trialZone" aria-expanded="${trialOpen}"${trialOpen ? ' aria-controls="tz-body"' : ''}><span class="tz-spark" aria-hidden="true">${icon('sparkle')}</span><span class="tz-title"><b>New features <em class="trial-chip">Trial</em>${trialOn ? `<span class="tz-on">${trialOn} on</span>` : ''}</b><small>${tzNote}</small></span><span class="tz-count" aria-hidden="true">${tzN}</span><span class="tz-toggle">${trialOpen ? 'Hide' : 'Open'}${icon('chevron')}</span></button>${trialOpen ? `<div class="tz-body${tzIn ? ' tz-in' : ''}" id="tz-body"><div class="feature-list trial-list">${trials.map(card).join('')}</div>${propPanel()}${upPanel()}</div>` : ''}</div>` : '';
-    const feats = shown.filter(f=>!f.trial).map(card).join('');
-    return `<section class="package" id="ed-packages" tabindex="-1"><div class="tier-head">${icon('bolt')}<h2>Packages</h2><small>Pick a tier or one of your preloads, then turn any feature on or off. A tier's money is the total of BuckMe Checking + Savings (never lowered); you can still type any amount in the rows.</small></div>${hideTiers ? '' : `<div class="tier-cards">${tiers}</div>`}${preloadsBlock()}<div class="feature-list">${feats}</div>${trialZone}</section>`;
+  // ---- 0.8.5 (owner: "no packages ... categories from up ... very smooth, very bright"): one row of bright category
+  // tiles; a tile opens only its category. A category holds its rows, its catalog tabs and its "Get all" switches (the old
+  // Packages features, each one alone: all of it in one click, or pick below). Tiers and preloads are gone.
+  const CATS = [
+    {id:'money', icon:'money', name:'Money', hint:'Bank, savings and cash', groups:['money'], feats:['money']},
+    {id:'character', icon:'heart', name:'Character & Skills', hint:'Skills, health, focus, relationship', groups:['skills','character','more'], feats:['skills','health','focus','relationship','record','clean','profile','rellock']},
+    {id:'vehicles', icon:'car', name:'Vehicles', hint:'Your cars, garages, swap', tabs:['vehicles'], feats:['properties','upgrades','tracker']},
+    {id:'weapons', icon:'weapon', name:'Weapons', hint:'Guns, ammo, pocket items', groups:['ammo'], tabs:['weapons'], feats:['weapons','ammo','variants','goldcamo','medals']},
+    {id:'clothing', icon:'shirt', name:'Clothing & Outfits', hint:'Wardrobe and outfits', groups:['wardrobe'], tabs:['wardrobe','presets'], feats:['wardrobe']},
+    {id:'tattoos', icon:'user', name:'Tattoos', hint:'Every tattoo', tabs:['tattoos'], feats:['tattoos']},
+    {id:'trophies', icon:'star', name:'Trophies & Map', hint:'Trophies, collectibles, the map', groups:['map'], tabs:['trophies'], feats:['map','collect','trophies','gangops','cheats']},
+  ];
+  let edCat = 'money';
+  function featureCard(f) {
+    const on = pack.on.has(f.id), open = featureOpen(f), none = !featureItems(f).length;
+    return `<button type="button" class="feature ecat-feat ${on ? 'on' : ''} ${open ? '' : 'full'}${f.trial ? ' trial-feat' : ''}" data-action="toggleFeature" data-feature="${f.id}" aria-pressed="${on}" ${blocked() || (!open && !on) ? 'disabled' : ''}><span class="feature-check" aria-hidden="true">${on ? icon('check') : ''}</span>${icon(f.icon)}<span class="feature-text"><strong>${esc(f.name)}${f.trial ? ' <em class="trial-chip">Trial</em>' : ''}</strong><small>${esc(open ? featureNote(f) : none ? 'Nothing to add in this save' : 'Already full in this save')}</small></span></button>`;
+  }
+  const catFeats = c => (c.feats || []).map(id=>FEATURES.find(f=>f.id === id)).filter(f=>f && (featureItems(f).length || f.id === 'money'));
+  // what a category holds in this save: its rows (by group), its catalog tabs that exist, its switches
+  function catParts(c, slot, rowsOf, tabsHere) {
+    const rows = (c.groups || []).flatMap(g=>rowsOf(g)), tabs = (c.tabs || []).filter(t=>tabsHere.has(t)), feats = catFeats(c);
+    return {rows, tabs, feats, any:rows.length > 0 || tabs.length > 0 || feats.length > 0};
+  }
+  function catPicked(c, picked, rows) {
+    const tabN = (c.tabs || []).reduce((a,t)=>a + (picked[t] || 0), 0);
+    const rowN = rows.filter(i=>{ const v = parseAmount(draft[itemKey(i)]); return v !== null && v !== i.value; }).length;
+    return tabN + rowN;
+  }
+  function catBar(list, picked, partsOf) {
+    return `<div class="ecat-bar" style="--ecat-n:${list.length}" role="tablist" aria-label="Categories">${list.map(c=>{ const on = edCat === c.id, n = catPicked(c, picked, partsOf(c).rows);
+      return `<button type="button" role="tab" class="ecat-tile ecat-${c.id}${on ? ' on' : ''}" id="cat-${c.id}" data-action="edCat" data-cat="${c.id}" aria-selected="${on}" aria-controls="ecat-pane-${c.id}"><span class="ecat-ic" aria-hidden="true">${icon(c.icon)}</span><span class="ecat-name">${esc(c.name)}</span><small class="ecat-hint">${n ? th('tabPicked',{n:`<b>${money(n)}</b>`}) : esc(c.hint)}</small></button>`; }).join('')}</div>`;
   }
   function exportNote() {
     // Every download also leaves dated, decrypted copies in Documents (for other save tools such as XenoSaves).
@@ -2035,16 +2044,6 @@
     render();
   }
   // 2026-12-05, the owner: no car pictures here; what the chosen save holds, as numbers, in clear groups
-  // 2026-12-07 Trial: the cars of a Save Swap save, each with Save look (its exact look goes to Your saved looks)
-  function swapLooks(id, cars) {
-    const L = (cars || []).filter(c=>c.look);
-    if (!L.length) return '';
-    const saved = new Set((looks.list || []).map(x=>x.model + ':' + x.plate));
-    const row = c => { const busy = looks.saving === id + ':' + c.look, have = saved.has(c.id + ':' + String(c.plate || '').trim());
-      return `<li class="sl-car">${icon(CLASS_ICON[c.cls] || 'car')}<span class="sl-name">${esc(c.name)}${c.plate ? ` <small>${esc(String(c.plate).trim())}</small>` : ''}</span>${have ? `<em class="sl-have">${icon('check')}Saved</em>` : button(busy ? 'Saving…' : 'Save look','lookSave','ghost small-btn',blocked() || busy,`data-src="${esc(id)}" data-k="${esc(c.look)}"`)}</li>`; };
-    if (!looks.list && !looks.loading) void looksLoad();
-    return `<section class="sl-box"><h4>${icon('sparkle')}<span>Save a car's look</span><em class="trial-chip">${esc(t('trialTag'))}</em></h4><p class="muted small">The exact paint, colours, rims and parts. It goes to Your saved looks (Edit → Vehicles), ready for any save.</p><ul class="sl-list">${L.map(row).join('')}</ul></section>`;
-  }
   function swapCarsView(id) {
     const x = swapCars.get(id);
     if (!x) return '';
@@ -2060,10 +2059,11 @@
     const ch = (k, c) => !c ? '' : box(k, WHO[k], vm('weapons', c.weapons) + vm('variants in save', c.variants) + vm('clothing items', c.clothes) + vm('saved outfits', c.outfits) + (c.skills ? stat('skills full', c.skills.full, c.skills.of) : ''), k ? 'jason' : 'lucia');
     return `<div class="swap-sum"><h3 class="ss-title">${icon('save')}<span>What this save holds</span></h3><div class="ss-boxes">`
       + box('money', 'Money', stat('bank', mo.bank, null, 'cash') + stat('cash', mo.cash, null, 'cash') + stat('savings', mo.savings, null, 'cash'), 'money')
-      + box('car', 'Cars & garages', stat('cars', g.cars) + stat('garages', g.garages) + stat('garage spots used', g.spots != null ? g.spots - (g.free || 0) : null, g.spots), 'garage')
+      + box('car', 'Cars & garages', stat('cars', g.cars, g.limit) + stat('garages', g.garages) + stat('garage spots used', g.spots != null ? g.spots - (g.free || 0) : null, g.spots), 'garage')
       + ch(0, (m.chars || [])[0]) + ch(1, (m.chars || [])[1])
       + box('map', 'Progress', vm('map revealed', pr.map) + vm('collectibles', pr.collectibles) + vm('records & awards', pr.records), 'progress')
-      + `</div>${swapLooks(id, x.cars)}</div>`;
+      // 0.8.5e: the game keeps only the first 40 cars of the list (the owner's PS5, 2026-12-09); the cars past it, by name
+      + `</div>${g.cut > 0 ? `<p class="cat-warn small ss-cut">${icon('alert')}<span><b>${n(g.cars)} cars: the game keeps only the first ${n(g.limit)}.</b> Not in the game: <b>${esc((g.cutNames || []).join(', '))}</b>. After the swap, open Edit save, then Vehicles, and press Remove on ${n(g.cut)} other car${g.cut === 1 ? '' : 's'}.</span></p>` : ''}</div>`;
   }
   const swapCarsAll = new Set();
   function swapCard(slot) {
@@ -2149,7 +2149,7 @@
       : `<p class="swap-say">${icon('alert')}<span><b>“${esc(chosen.subtitle || slotLabel(chosen.file))}”</b> from <b>${esc(srcName.replace(/^Folder: /, srcFolder ? 'folder ' : ''))}</b> will replace <b>${esc(who)}</b>’s <b>“${esc(target)}”</b>. Its story, money, cars and everything else are copied over; ${esc(who)}’s PS5 account stays the owner${chosen.title && slot.title && chosen.title !== slot.title ? ` and the region is converted ${esc(chosen.region || chosen.title)} → ${esc(slot.region || slot.title)}` : ''}. Restore on the Upload page puts the old save back.</span></p>`) : '';
     const linkBox = sw.data && items.length ? `<div class="swap-link${chosen ? ' on' : ''}">${fromEnd}${beam}${intoEnd}</div>${say}` : '';
     const go = chosen && !isDone && sw.data ? `<div class="actions swap-go">${button('Swap into ' + who + ' →','swap','primary swap-btn',blocked())}</div>` : '';
-    const note = done ? `<div class="swap-done">${icon('check')}<span><b>${esc(who)}</b>’s “${esc(target)}” now holds <b>${esc(done.user || 'another')}</b>’s “${esc(done.subtitle || slotLabel(done.file))}”${done.progress != null ? ` (${pctText(done.progress)})` : ''}. Add packages or edits below and press ${esc(t('generate'))}, or go straight to Upload.</span></div>` : '';
+    const note = done ? `<div class="swap-done">${icon('check')}<span><b>${esc(who)}</b>’s “${esc(target)}” now holds <b>${esc(done.user || 'another')}</b>’s “${esc(done.subtitle || slotLabel(done.file))}”${done.progress != null ? ` (${pctText(done.progress)})` : ''}. Make your edits below and press ${esc(t('generate'))}, or go straight to Upload.</span></div>` : '';
     const opened = !!(sw.data || sw.loading || sw.error);
     const hero = `<div class="swap-hero">${icon('refresh')}<div class="swap-hero-text"><h2>Save Swap <span class="tag">Optional</span></h2><p>Put another save’s whole game (story, money, cars) into <b>${esc(who)}</b>’s “${esc(target)}”. ${esc(who)}’s PS5 account stays the owner; Restore on the Upload page puts the old save back. Only copy saves from your own accounts.</p></div><div class="swap-hero-btns">${opened ? `${button('Refresh','swapLoad','ghost small-btn',blocked() || !!sw.loading)}${button('Close','swapClose','ghost small-btn')}` : button('Choose a save to swap in','swapLoad','primary',blocked() || !!sw.loading)}</div></div>`;
     // 2026-12-04, the owner: "highlight 2 or 3 saves and swap them" - Pick several: tick up to SWAP_MANY_MAX saves, choose
@@ -2277,7 +2277,7 @@
   const basket = {veh:new Set(),guns:[new Map(),new Map()],presets:[new Set(),new Set()],wear:[null,null],wearMain:[false,false],pieces:[new Map(),new Map()],drops:[new Set(),new Set()],named:[new Set(),new Set()],nclear:[new Set(),new Set()],oedit:[new Map(),new Map()],pocket:[new Set(),new Set()]};   // drops: 2026-12-05 outfit replace, safe slots ('%08x') unticked; named / nclear: 0.6.5 the game's outfit list (outfits added, slots emptied)
   function resetBasket() {
     propPick.clear(); upPick.clear();
-    basket.veh.clear(); repl.clear(); rpUi.open = false; gmoves.clear(); gpGone.clear(); gpNew.clear(); gpSel = ''; gpDrag = ''; gpAsk = ''; if (typeof gpAdd === 'object') gpAdd.open = false;
+    basket.veh.clear(); repl.clear(); rpUi.open = false; gmoves.clear(); gpGone.clear(); scGone.clear(); gpNew.clear(); gpSel = ''; gpDrag = ''; gpAsk = ''; if (typeof gpAdd === 'object') gpAdd.open = false;
     for (const k of [...studio.keys()]) if (k.startsWith('own:')) studio.delete(k);   // tunes belong to this save's cars
     for (const n of [0, 1]) { basket.guns[n].clear(); basket.presets[n].clear(); basket.wear[n] = null; basket.wearMain[n] = false; basket.pieces[n].clear(); basket.drops[n].clear(); basket.named[n].clear(); basket.nclear[n].clear(); basket.oedit[n].clear(); basket.pocket[n].clear(); wardUi.sel[n].clear(); wardUi.custom[n].clear(); }
     oeUi = {slot:'', q:'', cat:'all', check:null, checking:false}; aux.oedit = null; aux.pocket = null;
@@ -2289,7 +2289,7 @@
     const set = (row, v) => { if (row) draft[itemKey(row)] = money(v); };
     replTidy();
     set(rowOf('phonecars', 0), (rowOf('phonecars', 0)?.value || 0) + basket.veh.size - replOut('phone').length);
-    gpTidy(); set(rowOf('garagemove', 0), gmoves.size || gpGone.size ? 1 : 0);
+    gpTidy(); scTidy(); set(rowOf('garagemove', 0), gmoves.size || gpGone.size || scGone.size ? 1 : 0);
     for (const n of [0, 1]) {
       const okDrop = new Set(dropsOf(n, catGet('outfits', n)).map(p=>p.slot));   // a worn one unticked: only while another is worn
       for (const k of [...basket.drops[n]]) if (!okDrop.has(k)) basket.drops[n].delete(k);
@@ -2312,7 +2312,7 @@
     const v = kind === 'k' || kind === 'd' ? 'c1' : catVersion(), stem = String(item?.pic || '');   // Community photos do not come from the catalog
     // a Car Studio car picture carries its own fingerprint (item.pv), so a changed picture is never shown from the cache
     const pv = /^[0-9a-f]{12}$/.test(item?.pv || '') ? `&p=${item.pv}` : '';
-    const href = stem && item.credit && v && /^[a-z0-9_]{1,48}$/.test(stem) ? `pic/${kind}/${stem}.webp?v=${v}${pv}` : '';
+    const href = stem && item.credit && v && /^[a-z0-9_]{1,48}$/.test(stem) ? `pic/${kind === 'v' && item.pk === 's' ? 's' : kind}/${stem}.webp?v=${v}${pv}` : '';   // 0.8.4: a standout's own photo (pic/s)
     const glyph = kind === 'v' || kind === 'c' || kind === 'm' ? ICONS[CLASS_ICON[item?.cls] || 'car'] : kind === 'g' ? ICONS.shirt : kind === 'k' || kind === 'd' ? ICONS.save : ICONS.weapon;
     // 2026-12-06: a big outfit picture (the Outfits page's character stage) shows the whole figure, 360x689 as photographed
     const tall = kind === 'o' && big && !stage;
@@ -2445,18 +2445,22 @@
     const limit = Number.isFinite(P.limit) ? P.limit : Number.isFinite(pp.maxCars) ? pp.maxCars : 40;
     const maxRows = pp.maxRows === null ? null : Number.isFinite(pp.maxRows) ? pp.maxRows : rule === 'rows' ? limit : null;
     const rows = Number(P.rows) || 0, cars = Number(P.cars) || 0, gUse = rule === 'cars' ? g.cars : g.rows;
-    const sw = replOut('phone').length, used = (rule === 'cars' ? cars : rows) + gUse - sw;   // Replace: each car out frees its place
+    // Replace and (0.8.5) Remove: each car out frees its place
+    const sw = replOut('phone').length, gone = gpGone.size + scGone.size, used = (rule === 'cars' ? cars : rows) + gUse - sw - gone;
     const ceiling = Number.isFinite(P.itemsMax) && Number.isFinite(P.itemsNow);
     const most = Number.isFinite(P.itemsMax) ? P.itemsMax : P.itemsTested, known = Number.isFinite(most) && Number.isFinite(P.itemsNow);
     const itemsRoom = ceiling ? Math.max(0, P.itemsMax - P.itemsNow) : Infinity, listRoom = Math.max(0, limit - used);
-    const stop = P.why && P.why !== 'items' && !(P.why === 'full' && sw) ? P.why : P.why === 'items' || itemsRoom <= 0 ? 'items' : null;
-    const room = stop ? 0 : Math.max(0, Math.min(Number.isFinite(P.room) ? P.room - gUse + sw : listRoom, listRoom, itemsRoom)), left = room - n;
+    const stop = P.why && P.why !== 'items' && !(P.why === 'full' && (sw || gone)) ? P.why : P.why === 'items' || itemsRoom <= 0 ? 'items' : null;
+    // 0.8.5e: on a list still over the limit once the removed cars are out, each Swap's new car takes its old car's place
+    // (the engine's place_swapped): the swapped cars' places are the only room there
+    const inPlace = rule === 'rows' && rows + gUse - gone > limit;
+    const room = stop ? 0 : inPlace ? Math.max(0, Math.min(sw, itemsRoom)) : Math.max(0, Math.min(Number.isFinite(P.room) ? P.room - gUse + sw + gone : listRoom, listRoom, itemsRoom)), left = room - n;
     const byItems = !stop && itemsRoom < listRoom && room === itemsRoom;
     let why = stop;
     if (!why && left < 0) why = 'picks';
     else if (!why && left === 0) why = byItems ? 'itemsFull' : room < listRoom ? 'more' : 'full';
     if (why === 'full' && used + n > limit) why = 'over';
-    return {n, room, left, why, rule, limit, maxRows, used, after:used + n, carsAfter:cars + g.cars + n - sw, rowsAfter:rows + g.rows + n - sw, swaps:sw, garage:g.rows,
+    return {n, room, left, why, rule, limit, maxRows, used, after:used + n, carsAfter:cars + g.cars + n - sw - gone, rowsAfter:rows + g.rows + n - sw - gone, swaps:sw, gone, garage:g.rows, inPlace,
       pending:Number(P.pending) || 0, known, most, itemsNow:P.itemsNow, itemsMax:P.itemsMax, byItems, pool:!!P.placementTrial};
   }
   // every why the engine sends has its own words; one it may send later still says that nothing can be added
@@ -2469,9 +2473,12 @@
   const isTrial = c => !!c.trial && !c.owned;     // one rule for the badge, the count, Hide trials and the trial picks
   const carTrial = c => isTrial(c) || !!vehCat()?.phone?.placementTrial;
   const clsWord = k => word('vehClass', k);
+  // a car's search words: name, maker, id, class (English and the page's language), group; helicopters by that word too.
+  // 0.8.5: Add car searches the same way the old whole list did
+  const vehKey = c => searchKey(c,()=>[c.name,c.game,c.maker,c.id,c.clsData,c.group,...bothWords('vehClass',c.cls),...(c.sub === 'air' ? bothWords('vehClass','helicopter') : [])]);
   function carsShownPhone() {
     const q = vehUi.q.trim();
-    return (vehCat()?.items || []).filter(c=>(vehUi.cls === 'all' || c.cls === vehUi.cls) && (vehUi.cls !== 'unique' || !vehUi.sub || c.unique?.type === vehUi.sub) && (vehUi.cls !== 'police' || !vehUi.sub || c.sub === vehUi.sub) && (!vehUi.hideTrials || !isTrial(c)) && (!q || matches(searchKey(c,()=>[c.name,c.maker,c.id,c.clsData,c.group,...bothWords('vehClass',c.cls),...(c.sub === 'air' ? bothWords('vehClass','helicopter') : [])]), q)));
+    return (vehCat()?.items || []).filter(c=>(vehUi.cls === 'all' || c.cls === vehUi.cls) && (vehUi.cls !== 'unique' || !vehUi.sub || c.unique?.type === vehUi.sub) && (vehUi.cls !== 'police' || !vehUi.sub || c.sub === vehUi.sub) && (!vehUi.hideTrials || !isTrial(c)) && (!q || matches(vehKey(c), q)));
   }
   // chips: built from the classes the data holds, empty ones hidden, separators between road cars, bikes, aircraft and the rest
   const CLASS_GROUPS = [['super','sports','sportsclassic','muscle','coupe','sedan','compact','suv','offroad','pickup','van'],['motorcycle','bicycle'],['plane','helicopter'],['boat'],['police','emergency','military','work'],['other']];
@@ -2505,7 +2512,10 @@
   // {way:'garage', key}. The new car is in the basket as any pick; the engine takes the old car out (money.patch 'swap').
   const repl = new Map();
   // 2026-12-04 Garage planner: a garage car (row guid) -> the spot it moves to {to: garage row guid, k}; money.patch 'garagemove'
-  const gmoves = new Map(), gpGone = new Set(), gpNew = new Map();   // moves; cars removed; Garage copies -> chosen spot
+  const gmoves = new Map(), gpGone = new Set(), gpNew = new Map();
+  // 0.8.5: cars Remove (My Scooter Bros App Cars) takes out of the save that are not parked in a garage (a garage car goes
+  // to gpGone, so the Garage planner sees its spot free); both are sent as the garagemove change's swap list
+  const scGone = new Set();   // moves; cars removed; Garage copies -> chosen spot
   let gpSel = '', gpDrag = '', gpAsk = '', gpLand = new Set();
   let rpUi = {open:false,way:'phone',out:'',inId:'',inKey:'',q:'',page:1,enter:0};
   // 2026-12-08 My Scooter Bros App Cars (owner: "shows all our cars inside the scooter ... swap ... + ADD CAR ... search")
@@ -2521,11 +2531,17 @@
     return l && l.length <= 3 && r.length === 3 ? [l, r] : null; };
   const plateShow = v => { const h = plateHalves(v); return h ? `${esc(h[0])}<i class="pl-emb" aria-hidden="true"></i>${esc(h[1])}` : esc(v || ''); };
   const PLATE_WHY = {
-    no_record:'This car has no record of its own yet, so the game gives it a plate when it first comes out.',
+    no_record:'This car has no build saved yet, so it has no plate to change. The game gives it one when it first comes out.',
     not_parked:'A plate stays only on a car parked in one of your garages. Park this car in a garage spot, save the game, and upload that save.',
     street_record:'The game keeps this car as a street car and puts its own plate back. Park it in one of your garages, save the game, and upload that save.',
     no_plate:'This car has no plate yet: the game picks one when it comes out. Drive it, park it in one of your garages, save, and upload that save.',
     shared:'This car’s record can’t be read safely, so its plate stays as it is.', layout:'This car’s record can’t be read safely, so its plate stays as it is.'};
+  // 0.8.5: why a typed plate is a Trial (a new car; an owned car plate_trial lets through)
+  const PLATE_TRIAL = {
+    new:'Before 0.8.3 the game put its own plate on new cars the first time they came out. If it does that again, set the plate here once the car came out.',
+    not_parked:'This car is not parked in one of your garages. Its plate can change, but that is not tested on a PS5 yet.',
+    street_record:'The game keeps this car as a street car and may put its own plate back.',
+    no_plate:'The game has not given this car a plate yet and may put its own on it.'};
   let stKeyWas = '';   // which Car Studio car and tab the last redraw showed (its scroll is kept only for the same one)
   // Colour preview: shown on the picture only. The game's body colours are parts with no known ids yet, so they are not saved.
   const STUDIO_COLS = [['Gloss Black','#2a2a2e'],['Gloss White','#ffffff'],['Silver','#c9ccd2'],['Gloss Red','#d4202c'],['Candy Apple','#9e0f22'],
@@ -2570,7 +2586,7 @@
       } else bubble = `<div class="st-bubble st-tag"><small>${esc(modWord(slot))}</small><b>${esc(name)}</b><small class="muted">Not drawn on the picture: the game puts it here.</small></div>`;
     }
     if (plateTab) { const o = studioUi.own ? ownCopy(c, studioUi.own) : null;
-      bubble = `<div class="st-bubble st-tag"><small>Plate</small><b class="st-tag-plate">${o ? plateShow(s.p || (o.plate || '').trim() || '—') : 'From the game'}</b></div>`; }
+      bubble = `<div class="st-bubble st-tag"><small>Plate</small><b class="st-tag-plate">${o ? plateShow(s.p || (o.plate || '').trim() || '—') : s.p ? plateShow(s.p) : 'Random'}</b></div>`; }
     const sw = STUDIO_COLS.map(([n,h])=>`<button type="button" class="st-col ${studioUi.col === h ? 'on' : ''}" data-action="studioCol" data-col="${h}" title="${esc(n)}" aria-label="${esc(n)}" aria-pressed="${studioUi.col === h}" style="--c:${h}"></button>`).join('');
     const cols = `<div class="st-cols"><div class="st-cols-row"><button type="button" class="st-col none ${!studioUi.col ? 'on' : ''}" data-action="studioCol" data-col="" title="As it comes" aria-label="As it comes" aria-pressed="${!studioUi.col}"></button>${sw}</div><small class="muted">Colour preview: only on this picture for now (body colours can't be saved yet).</small></div>`;
     return `<div class="st-stage${zs > 1 && !partPic ? ' zoomed' : ''}${partPic ? ' part' : ''}">${partPic || pic}${bubble}</div>${cols}`;
@@ -2666,87 +2682,22 @@
         return `<section class="st-slot"><h3>${esc(modWord(slot))}</h3><div class="st-mods">${opt('', 'As it comes', d.now ? ((d.opts.find(x=>x[0] === d.now) || [])[2] || 'stock part') : 'none fitted')}${d.opts.map(([h,n,l])=>opt(h, l || modLabel(slot, n), h === d.now ? 'the one it comes with' : n)).join('')}</div></section>`; }).join('')}`
         : `<p class="muted st-empty">No mod parts known for this car yet. They come from real saves: download more PS5 users and they appear here.</p>`;
     } else {
-      // 0.6.5: a new car gets its plate from the game on delivery; an owned car only when it is parked (plateWhy null)
+      // 0.6.5: a plate only on an owned car parked in one of the player's garages (plateWhy null). 0.8.5 (owner: "i cant modify
+      // plates! i cant type inside"): typed on a new car and on an owned car whose why plate_trial lets a Trial go past too
       const o = studioUi.own ? ownCopy(c, studioUi.own) : null, why = o ? o.plateWhy : 'new';
       const v = s.p || '', now = (o?.plate || '').trim();
-      if (why === 'new') body = `<div class="st-plate-how"><b>The game gives a new car its own plate</b><p class="muted small">When the car is first delivered, the game puts its own plate on it, so a plate set here would not stay. To pick a plate: get the car in the game, park it in one of your garages, save, and upload that save here. Then open <b>Your cars</b> → <b>Customize</b> → <b>Plate</b>.</p></div>`;
-      else if (why) body = `<div class="st-plate-how"><b>This plate can’t be changed yet</b><p class="muted small">${esc(PLATE_WHY[why] || PLATE_WHY.layout)}</p></div>`;
-      else body = `<p class="muted small st-note">Up to 3 letters or digits, then 3 more on the right, like the game’s own plates (<b>ABC 123</b>, or <b>ABC123</b>). The state emblem covers the middle, so the game leaves it blank. Leave it empty to keep <b>${esc(now || 'its plate')}</b>. Two cars can’t share a plate.</p><div class="st-plate-wrap"><div class="st-plate" aria-hidden="true"><small>LEONIDA</small><b id="st-plate-show">${plateShow(v || now)}</b><small>sunshine state</small></div><input class="text-input mono st-plate-in" id="studio-plate" maxlength="7" placeholder="ABC 123" value="${esc(v)}" autocomplete="off" spellcheck="false"><p class="muted small st-plate-bad" id="st-plate-bad" ${!v || plateHalves(v) ? 'hidden' : ''}>Needs 1 to 3 on the left and exactly 3 on the right.</p></div>`;
+      if (o && why && !o.plateTrial) body = `<div class="st-plate-how"><b>This plate can’t be changed</b><p class="muted small">${esc(PLATE_WHY[why] || PLATE_WHY.layout)}</p></div>`;
+      else body = `${!o || why ? `<p class="st-plate-trial">${icon('flask')}<span><b>${esc(t('trialTag'))}.</b> ${esc(PLATE_TRIAL[o ? why : 'new'] || '')}</span></p>` : ''}<p class="muted small st-note">1 to 3 letters or digits, a space, then 3 more, like the game’s plates: <b>ABC 123</b> (or <b>ABC123</b>). The state emblem covers the middle.${o ? ` Leave it empty to keep <b>${esc(now || 'its plate')}</b>.` : ' Leave it empty for a random plate.'} Two cars can’t share a plate.</p><div class="st-plate-wrap"><div class="st-plate" aria-hidden="true"><small>LEONIDA</small><b id="st-plate-show">${plateShow(v || now)}</b><small>sunshine state</small></div><input class="text-input mono st-plate-in" id="studio-plate" maxlength="7" placeholder="ABC 123" value="${esc(v)}" autocomplete="off" spellcheck="false" aria-label="Plate"><p class="muted small st-plate-bad" id="st-plate-bad" ${!v || plateHalves(v) ? 'hidden' : ''}>Needs 1 to 3 on the left and exactly 3 on the right.</p></div>`;
     }
     const sum = studioSummary(c, stId());
     const inList = basket.veh.has(c.id) || !!studioUi.own;      // an owned car: Done keeps its changes (no new car)
     // owned: which of your cars of this model (by plate) the changes go to
     const copies = studioUi.own ? (c.own || []) : [];
     const mine = copies.length ? `<div class="st-own"><b>Your car</b>${copies.length > 1 ? `<div class="st-chips">${copies.map(x=>`<button type="button" class="car-chip ${x.k === studioUi.own ? 'on' : ''}${studio.has('own:' + x.k) ? ' changed' : ''}" data-action="studioOwn" data-k="${esc(x.k)}" aria-pressed="${x.k === studioUi.own}">${esc(x.plate || 'no plate')}</button>`).join('')}</div>` : `<p class="muted small">Plate ${esc(ownCopy(c, studioUi.own)?.plate || '—')}</p>`}<p class="muted small">Changes this car in your save. A trial until you test it on your PS5.</p></div>` : '';
-    return `<div class="st-scrim${fresh}" data-action="studioClose"></div><section class="studio${fresh}" role="dialog" aria-modal="true" aria-label="Car Studio: ${esc(c.name)}"><aside class="st-side"><div class="st-eyebrow">${icon('sparkle')} Car Studio</div><h2>${esc(c.name)}</h2><p class="muted small">${esc([clsWord(c.cls), c.maker].filter(Boolean).join(' · '))}</p>${mine}${studioStage(c, s)}${c.unique ? `<div class="st-unique">${c.unique.colour ? `<span class="st-sw" style="background:${esc(c.unique.colour)}" title="Main colour ${esc(c.unique.colour)}"></span>` : ''}<div><b>One-of-a-kind car</b>${c.unique.about ? `<p>${esc(c.unique.about)}</p>` : '<p class="muted">A unique version from the game, with its own preset.</p>'}</div></div>` : ''}<div class="st-build"><b>Your build</b>${sum.length ? `<ul>${sum.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted small">Stock: nothing changed yet.</p>'}</div><div class="st-actions">${button('Reset','studioReset','ghost',!sum.length || blocked())}${button('🎲 Surprise me','studioRandom','ghost st-rand',blocked() || !(info.rim && studioData?.ok) && !(info.paints || []).length)}${button(inList ? 'Done' : 'Add to my list','studioDone','primary',blocked())}</div><p class="muted small st-trial">${icon('flask')} A trial until you test it on your PS5.</p></aside><div class="st-main"><header class="st-head"><div class="st-tabs" role="tablist">${tabs}</div>${button('','studioClose','st-x ghost',false,'aria-label="Close"').replace('</button>',`${icon('x')}</button>`)}</header><div class="st-body">${body}</div></div></section>`;
+    return `<div class="st-scrim${fresh}" data-action="studioClose"></div><section class="studio${fresh}" role="dialog" aria-modal="true" aria-label="Car Studio: ${esc(c.game || c.name)}"><aside class="st-side"><div class="st-eyebrow">${icon('sparkle')} Car Studio</div><h2>${esc(c.game || c.name)}</h2><p class="muted small">${esc([clsWord(c.cls), scVer(c), c.maker].filter(Boolean).join(' · '))}</p>${mine}${studioStage(c, s)}${c.unique ? `<div class="st-unique">${c.unique.colour ? `<span class="st-sw" style="background:${esc(c.unique.colour)}" title="Main colour ${esc(c.unique.colour)}"></span>` : ''}<div><b>One-of-a-kind car</b>${c.unique.about ? `<p>${esc(c.unique.about)}</p>` : '<p class="muted">A unique version from the game, with its own preset.</p>'}</div></div>` : ''}<div class="st-build"><b>Your build</b>${sum.length ? `<ul>${sum.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted small">Stock: nothing changed yet.</p>'}</div><div class="st-actions">${button('Reset','studioReset','ghost',!sum.length || blocked())}${button('🎲 Surprise me','studioRandom','ghost st-rand',blocked() || !(info.rim && studioData?.ok) && !(info.paints || []).length)}${button(inList ? 'Done' : 'Add to my list','studioDone','primary',blocked())}</div><p class="muted small st-trial">${icon('flask')} A trial until you test it on your PS5.</p></aside><div class="st-main"><header class="st-head"><div class="st-tabs" role="tablist">${tabs}</div>${button('','studioClose','st-x ghost',false,'aria-label="Close"').replace('</button>',`${icon('x')}</button>`)}</header><div class="st-body">${body}</div></div></section>`;
   }
   // ---- Saved car looks (2026-12-07, Trial; owner: "take its colour, its skin, exactly the same, and spawn it on any other
   // save; add it to our list with the same photo; a duplicate: ask to replace it"). A look is a car's whole parts list.
-  const looks = {list:null, loading:false, error:'', ask:'', saving:''};
-  async function looksLoad(force = false) {
-    if (looks.loading || (looks.list && !force)) return;
-    looks.loading = true; looks.error = '';
-    try { const r = MOCK ? (window.SaveDemo.carLooks ? window.SaveDemo.carLooks() : {looks:[]}) : await request('car_looks'); looks.list = Array.isArray(r?.looks) ? r.looks : []; }
-    catch (e) { looks.error = e?.detail || e?.code || String(e); looks.list = looks.list || []; }
-    looks.loading = false; render();
-  }
-  const lookCar = l => (vehCat()?.items || []).find(c=>c.id === l.model) || null;
-  const lookOn = l => { const s = studio.get(l.model); if (s?.x === l.parts && basket.veh.has(l.model)) return 'new';
-    const c = lookCar(l); const k = (c?.own || []).find(x=>studio.get('own:' + x.k)?.x === l.parts)?.k; return k ? 'own:' + k : ''; };
-  function lookTile(l) {
-    const c = lookCar(l), st = phoneNow(), on = lookOn(l), owned = !!(c && (c.owned || (c.own || []).length));
-    const item = c ? {...c} : {id:l.model, cls:'other'};
-    const badges = `<span class="tag look-tag">Saved look</span>` + trialTag('car_look', false);
-    const sub = [l.from ? 'from ' + l.from : '', l.n ? `${l.n} parts` : ''].filter(Boolean).join(' · ');
-    const plate = k => ((c?.own || []).find(x=>x.k === k)?.plate || '').trim();
-    let act;
-    if (!c) act = `<p class="muted small look-msg">This car is not in this editor's list.</p>`;
-    else if (on) act = `<p class="look-msg ok">${icon('check')}<span>${on === 'new' ? 'Added as a new car' : `Your ${esc(c.name)}${plate(on.slice(4)) ? ` (${esc(plate(on.slice(4)))})` : ''} gets this look`}</span></p>${button('Undo','lookUndo','ghost small-btn',blocked(),`data-look="${esc(l.id)}"`)}`;
-    else if (looks.ask === l.id) {
-      const copies = (c.own || []);
-      act = `<div class="look-ask" role="alertdialog" aria-label="Replace your car's look"><p><b>You already have ${esc(c.name)}.</b> ${copies.length ? 'Replace its look with this one? Its plate and its place stay.' : 'That car cannot be changed here, so this look cannot go on it.'}</p><div class="look-ask-btns">${copies.map(x=>button(copies.length > 1 ? `Replace ${x.plate ? x.plate.trim() : 'this one'}` : 'Replace look','lookReplace','primary small-btn',blocked(),`data-look="${esc(l.id)}" data-k="${esc(x.k)}"`)).join('')}${button('Cancel','lookCancel','ghost small-btn')}</div></div>`;
-    }
-    else act = owned ? button('Use on my car','lookAsk','small-btn',blocked(),`data-look="${esc(l.id)}"`)
-      : button('Add this car','lookAdd','primary small-btn',blocked() || st.left <= 0 || (!!c.locked && !trialsOpen()),`data-look="${esc(l.id)}"`);
-    return `<div class="pic-tile look-tile${on ? ' on custom' : ''}">${picBox('v', item, '', badges)}<div class="pic-text look-text"><span class="pic-name">${esc(l.name)}</span><small>${esc(l.car && l.car !== l.name ? l.car + ' · ' : '')}${esc(sub)}</small></div><div class="look-acts">${act}<button type="button" class="look-del" data-action="lookDelete" data-look="${esc(l.id)}" title="Remove from your saved looks" aria-label="Remove ${esc(l.name)} from your saved looks" ${blocked() ? 'disabled' : ''}>${icon('trash')}</button></div></div>`;
-  }
-  function looksStrip() {
-    if (!looks.list && !looks.loading) void looksLoad();
-    const L = looks.list || [];
-    const head = `<div class="looks-head">${icon('sparkle')}<h3>Your saved looks</h3><em class="trial-chip">${esc(t('trialTag'))}</em><small class="muted">${L.length ? `${L.length} saved · the exact paint, colours, rims and parts` : ''}</small><label class="btn ghost small-btn look-file-btn${blocked() || looks.saving ? ' disabled' : ''}" for="look-file">${icon('plus')}<span>${looks.saving === 'file' ? 'Adding…' : 'Add a car file'}</span></label><input id="look-file" class="cm-file" type="file" accept=".xkcar,.json" aria-label="Add a car file (.xkcar)" ${blocked() || looks.saving ? 'disabled' : ''}></div>`;
-    if (looks.loading && !L.length) return `<section class="looks" id="looks">${head}${skeleton(1)}</section>`;
-    if (!L.length) return `<section class="looks empty" id="looks">${head}<p class="muted small">Save a car's exact look from any save: open Save Swap, pick a save, then press <b>Save look</b> on a car. It shows up here to add to this save.</p></section>`;
-    return `<section class="looks" id="looks">${head}${looks.error ? `<p class="inline-error small">${esc(looks.error)}</p>` : ''}<div class="pic-grid looks-grid">${L.map(lookTile).join('')}</div></section>`;
-  }
-  // 2026-12-08 Trial (owner: a XenoKing .xkcar car file, "add it so i can swap it with any car"): the file's car becomes a saved look
-  async function lookFile(f) {
-    if (f.size > 64 * 1024) { toast('This is not a car file (.xkcar).'); return; }
-    looks.saving = 'file'; render();
-    try { const text = await f.text(), r = MOCK ? {look:{id:'demo-xk', model:'comet7', name:'Car file', car:'Car', n:120, from:'car file via XenoKing', parts:'0000000a'.repeat(3)}, had:false} : await request('car_look_import',{text});
-      if (r?.look) { looks.list = [r.look, ...(looks.list || []).filter(x=>x.id !== r.look.id)]; toast(r.had ? `${r.look.name} is already in your saved looks` : `${r.look.name} added to your saved looks`); } }
-    catch (e) { toast(String(e?.detail || e?.message || e)); }
-    looks.saving = ''; render();
-  }
-  function lookAction(action, el) {
-    const l = (looks.list || []).find(x=>x.id === el.dataset.look);
-    if (action === 'lookCancel') { looks.ask = ''; render(); return true; }
-    if (!l && action !== 'lookSave') return false;
-    if (action === 'lookAdd') { const c = lookCar(l); if (!c || c.owned) return true; studio.set(l.model, {x:l.parts}); basket.veh.add(l.model); syncPicks(); render(); return true; }
-    if (action === 'lookAsk') { looks.ask = l.id; render(); return true; }
-    if (action === 'lookReplace') { const k = el.dataset.k; if (!/^[0-9a-f]{8}$/.test(k || '')) return true; studio.set('own:' + k, {x:l.parts}); looks.ask = ''; syncPicks(); render(); toast(`This look goes on your ${lookCar(l)?.name || 'car'} when you press Prepare changes`); return true; }
-    if (action === 'lookUndo') { const on = lookOn(l); if (on === 'new') { studio.delete(l.model); basket.veh.delete(l.model); } else if (on) studio.delete(on); syncPicks(); render(); return true; }
-    if (action === 'lookDelete') { const on = lookOn(l); if (on === 'new') { studio.delete(l.model); basket.veh.delete(l.model); } else if (on) studio.delete(on);
-      if (MOCK) { looks.list = looks.list.filter(x=>x.id !== l.id); render(); return true; }
-      request('car_look_delete',{id:l.id}).then(r=>{ looks.list = r.looks || []; render(); }).catch(e=>{ toast(String(e?.detail || e?.message || e)); }); return true; }
-    if (action === 'lookSave') {
-      const src = el.dataset.src, k = el.dataset.k; if (!src || !/^[0-9a-f]{8}$/.test(k || '')) return true;
-      looks.saving = src + ':' + k; render();
-      const done = r => { looks.saving = ''; if (r?.look) { looks.list = [r.look, ...(looks.list || []).filter(x=>x.id !== r.look.id)]; toast(r.had ? `${r.look.name} is already in your saved looks` : `${r.look.name} saved to your looks`); } render(); };
-      if (MOCK) { const c = (swapCars.get(src)?.cars || []).find(x=>x.look === k); done({look:{id:'demo-' + k, model:c?.id || 'comet7', name:c?.name || 'Car', car:c?.name || 'Car', n:170, from:'Demo save', parts:'0000000a'.repeat(3)}, had:false}); return true; }
-      request('car_look_save',{source:src, k}).then(done).catch(e=>{ looks.saving = ''; toast(String(e?.detail || e?.message || e)); render(); }); return true;
-    }
-    return false;
-  }
   function carTile(c, st) {
     const on = basket.veh.has(c.id), owned = !!c.owned, locked = !owned && !on && !!c.locked;
     const other = !owned && !on && c.garage !== null && c.garage !== undefined && garageTicked(c.garage);
@@ -2792,7 +2743,7 @@
       if (C.phone?.why === 'catalog' || !(C.items || []).length) return `<p class="inline-error cat-state">${esc(C.phone?.released === false ? t('vehNotReleased') : copy().errors.catalog_missing)}</p>`;
       const trials = C.items.filter(isTrial).length;
       const hide = `<button type="button" class="car-chip trial-chip ${vehUi.hideTrials ? 'on' : ''}" data-action="hideTrials" aria-pressed="${vehUi.hideTrials}">${icon('eyeoff')}${esc(t('trialHide'))} <small>${trials}</small></button>`;
-      return `${phoneFixNote()}<p class="muted small car-note">${esc(t('vehIntro'))}</p>${vehBar()}${looksStrip()}<div class="cat-tools"><div class="cat-chips" id="veh-chips" role="group" aria-label="${esc(t('vehClassLabel'))}">${vehChips()}</div></div><div class="cat-tools"><input class="text-input cat-search" id="veh-search" type="search" placeholder="${esc(t('vehSearch'))}" aria-label="${esc(t('vehSearch'))}" autocomplete="off" spellcheck="false" value="${esc(vehUi.q)}">${hide}<span class="cat-matches" id="veh-matches">${vehMatches()}</span></div><div id="veh-grid-box">${vehGrid()}</div><p class="muted small cat-foot">${esc(t('vehBoats'))}</p>`;
+      return `${phoneFixNote()}<p class="muted small car-note">${esc(t('vehIntro'))}</p>${vehBar()}<div class="cat-tools"><div class="cat-chips" id="veh-chips" role="group" aria-label="${esc(t('vehClassLabel'))}">${vehChips()}</div></div><div class="cat-tools"><input class="text-input cat-search" id="veh-search" type="search" placeholder="${esc(t('vehSearch'))}" aria-label="${esc(t('vehSearch'))}" autocomplete="off" spellcheck="false" value="${esc(vehUi.q)}">${hide}<span class="cat-matches" id="veh-matches">${vehMatches()}</span></div><div id="veh-grid-box">${vehGrid()}</div><p class="muted small cat-foot">${esc(t('vehBoats'))}</p>`;
     }, t('catShow'));
   }
   function paintVehicles() {             // typing repaints the grid, the chips and the count only: the search box keeps its focus
@@ -2804,70 +2755,118 @@
   function vehiclesTab(slot) {
     const garage = carsCard(slot, true), phone = phoneOpen();
     if (!phone) return garage;
-    if (!garage) vehUi.way = 'phone';
-    const n = (vehCat()?.items || []).length, cars = carItems().length;
-    const way = (id, ic, label, count) => `<button type="button" class="seg ${vehUi.way === id ? 'on' : ''}" data-action="vehWay" data-way="${id}" aria-pressed="${vehUi.way === id}">${icon(ic)}${esc(label)}${count ? ` <small>${count}</small>` : ''}</button>`;
-    const mine = myCars().length;
-    const plan = gpOn() ? gpBase().length : 0;
-    if ((vehUi.way === 'mine' || vehUi.way === 'plan' || vehUi.way === 'scooter') && !vehCat()) vehUi.way = 'phone';
-    if (vehUi.way === 'plan' && !plan) vehUi.way = 'phone';
-    const seg = garage || mine ? `<div class="unlock-row"><div class="segmented" role="group" aria-label="${esc(t('vehWayLabel'))}">${mine ? way('scooter','car','My Scooter Bros App Cars',`${phoneNow().after}/${phoneNow().limit}`) : ''}${way('phone','car',t('vehPhone'),n ? money(n) : '')}${garage ? way('garage','folder',t('vehGarage'),cars) : ''}${mine ? way('mine','key','Your cars',money(mine)) : ''}${plan ? way('plan','grid','Garage planner',money(plan)) : ''}</div></div>` : '';
-    return `${seg}<div class="veh-way" id="veh-phone" ${vehUi.way === 'phone' ? '' : 'hidden'}>${phonePane()}</div>${garage ? `<div class="veh-way" id="veh-garage" ${vehUi.way === 'garage' ? '' : 'hidden'}>${garage}</div>` : ''}${mine ? `<div class="veh-way" id="veh-scooter" ${vehUi.way === 'scooter' ? '' : 'hidden'}>${scooterPane()}</div>` : ''}${mine ? `<div class="veh-way" id="veh-mine" ${vehUi.way === 'mine' ? '' : 'hidden'}>${minePane()}</div>` : ''}${plan ? `<div class="veh-way" id="veh-plan" ${vehUi.way === 'plan' ? '' : 'hidden'}>${gpPane()}</div>` : ''}`;
+    // 0.8.5 (owner: "when you open, you see the Scooter Bros app with the cars in the save, then the garages ... don't show
+    // all the cars"; 2026-12-09: "Yes, remove them": no All cars / Garage copies / By place tabs). One view: your app
+    // cars (Add car and Swap open the whole list, by class, with search), then your garages (a free spot takes a Garage copy)
+    const body = C => {
+      if (C.phone?.why === 'catalog' || !(C.items || []).length) return `<p class="inline-error cat-state">${esc(C.phone?.released === false ? t('vehNotReleased') : copy().errors.catalog_missing)}</p>`;
+      const st = phoneNow(), plan = gpOn() ? gpBase().length : 0;
+      const pool = st.pool && !st.why ? `<p class="cat-trial cat-pool">${icon('alert')}<span>${esc(t('vehPoolTrial'))}</span></p>` : '';
+      const garages = plan ? `<section class="veh-garages"><h3 class="veh-h">${icon('folder')}<span>Your garages</span><small>Tap a car to move, swap or remove it · tap a free spot to put a car there</small></h3><div class="veh-way" id="veh-plan">${gpPane()}</div></section>` : '';
+      return `${phoneFixNote()}${pool}${scooterPane()}${garages}`;
+    };
+    return `<div class="veh-way" id="veh-scooter">${listGate('vehicles', 0, body, t('catShow'))}</div>`;
   }
+
 
 
   // ---- My Scooter Bros App Cars (2026-12-08, owner): every car on the Scooter Bros app list (the game's 40-car list), each with
   // Swap (the Replace above, the car going out preset), new picks with Remove, + Add car (a picker by class, with search).
   // 2026-12-08 (engine test_scooter.py): a new phone car is put beside a car out on the street. With room the new cars go in
-  // first; on a list with no room the old ones go out first, so one street car must stay. A list over the limit: no swap.
-  const scOver = () => (Number(vehCat()?.phone?.rows) || 0) > phoneNow().limit && (vehCat()?.phone?.rule || 'rows') === 'rows';
+  // first; on a list with no room the old ones go out first, so one street car must stay.
+  // 0.8.5 (the owner's PS5, 2026-12-09): the game keeps only the first 40 rows of this list, every row counting (a car
+  // without a build too); rows past the 40th are not in the game. Remove brings them back. 0.8.5e (the owner: "im
+  // switching cars also nothing is working!"): on a list still over 40 a Swap's new car takes its old car's place (the
+  // engine's place_swapped), so Swap works on the first 40; a car past the 40th has Remove only; Add stays shut.
+  const scOver = () => (Number(vehCat()?.phone?.rows) || 0) - gpGone.size - scGone.size > phoneNow().limit;
+  const scIsGone = g => gpGone.has(g) || scGone.has(g);
+  // 0.8.5e: the list as the game gets it, in row order: removed cars out, a swapped car's place kept for its new car
+  const scSlots = () => myCars().filter(c=>!scIsGone(c.g)).sort((a, b)=>(Number(a.row) || 0) - (Number(b.row) || 0));
+  const scAddsN = () => { const ins = new Set([...repl.values()].filter(x=>x.way === 'phone').map(x=>x.id)); return [...basket.veh].filter(id=>!ins.has(id)).length; };
+  const scCut = () => { const s = scSlots(), lim = phoneNow().limit; return new Set(s.length + scAddsN() > lim ? s.slice(lim).map(c=>c.g) : []); };
+  // the name the game shows: the car's own app name (the app's Rename), else its model's game name (0.8.5)
+  const scName = c => c?.app || c?.game || c?.name || 'Car';
+  const scVer = c => { const v = String(c?.ver || '').split(',')[0].trim(); return v && !normText(c?.game || '').includes(normText(v)) ? v[0].toUpperCase() + v.slice(1) : ''; };
+  function scTidy() {                    // a removed car that left the list, or that is swapped or moved now, is not removed
+    if (!vehCat()) return;
+    const have = new Set(myCars().map(c=>c.g));
+    for (const g of [...scGone]) if (!have.has(g) || repl.has(g) || gmoves.has(g) || gpGone.has(g)) scGone.delete(g);
+  }
   const scIsStreet = c => c.street ?? (c.where === 'personal' || c.where === 'pool');
   const scOutFirst = extra => { const P = vehCat()?.phone || {}; return !(Number.isFinite(P.room) && P.room >= basket.veh.size + garageUse().rows + extra); };
-  const scStreetLeft = () => myCars().filter(c=>scIsStreet(c) && !repl.has(c.g) && !gpGone.has(c.g)).length;
+  const scStreetLeft = () => myCars().filter(c=>scIsStreet(c) && !repl.has(c.g) && !scIsGone(c.g)).length;
   const scStreetOk = c => !scIsStreet(c) || !scOutFirst(1) || scStreetLeft() > 1;
+  // 0.8.3 (car audit): the car Jason or Lucia drives is named by the game's vehicle tracking; a Swap keeps at least one
+  // car of each tracking list (the engine refuses vehicle_active otherwise)
+  const scDriveOk = c => (c.drive || []).every(t => myCars().filter(x=>x.g !== c.g && (x.drive || []).includes(t) && (repl.has(x.g) || scIsGone(x.g))).length + 1 < Number((c.driveN || {})[t] || 0));
+  // Remove keeps one car out on the street (a new phone car is put beside one) and one car of each drive list
+  const scRemoveOk = c => (!scIsStreet(c) || scStreetLeft() > 1) && scDriveOk(c);
+  const scRmOn = () => replOn() && !!rowOf('garagemove', 0);   // the engine's row that carries the cars taken out
   function scooterPane() {
     const P = phoneNow(), all = myCars(), lq = normText(scUi.lq);
     const ins = new Set([...repl.values()].filter(x=>x.way === 'phone').map(x=>x.id));
     const adds = [...basket.veh].filter(id=>!ins.has(id)).map(id=>(vehCat()?.items || []).find(x=>x.id === id)).filter(Boolean);
     const count = P.after, full = P.left <= 0, over = scOver();
-    const car = (c, i) => { const rp = repl.get(c.g), inCar = rp ? (vehCat()?.items || []).find(x=>x.id === rp.id) : null, it = minePic(c);
-      const acts = rp ? `<button type="button" class="sc-btn on" data-action="rpUndo" data-g="${esc(c.g)}" title="Undo the swap">${icon('undo')}<span>Undo</span></button>`
-        : replOn() && c.swap && !over ? (scStreetOk(c) ? `<button type="button" class="sc-btn" data-action="rpOpen" data-way="phone" data-g="${esc(c.g)}" title="Swap ${esc(c.name)} for another car">${icon('swap')}<span>Swap</span></button>`
-          : `<span class="sc-keep" title="Your app is full, so the old cars go out first. A new car is parked next to a car that is out on the street, so one street car stays.">${icon('lock')}<span>Keeps a place</span></span>`) : '';
+    // 0.8.5: the rows the game keeps are the first P.limit of the list once the removed cars are out; 0.8.5e: while it is
+    // over the limit a swapped car's new car stands in its place (the engine puts it there), so the places stay
+    const slots = scSlots(), total = slots.length + adds.length, inPlace = total > P.limit;
+    const cutG = new Set(inPlace ? slots.slice(P.limit).map(c=>c.g) : []), posOf = new Map(slots.map((c, k)=>[c.g, k + 1]));
+    const car = (c, i) => { const rp = repl.get(c.g), gone = scIsGone(c.g), cut = cutG.has(c.g), inCar = rp ? (vehCat()?.items || []).find(x=>x.id === rp.id) : null, it = minePic(c);
+      const own = (vehCat()?.items || []).find(x=>x.id === c.id), canMod = !rp && c.k && own?.studio && (own.own || []).some(x=>x.k === c.k), modded = c.k && studio.has('own:' + c.k);
+      const mod = canMod ? `<button type="button" class="sc-btn sc-mod${modded ? ' on' : ''}" data-action="studioOpen" data-id="${esc(own.id)}" data-own="${esc(c.k)}" title="Paint, colours, rims and parts" ${blocked() ? 'disabled' : ''}>${icon('sparkle')}<span>${modded ? 'Modified' : 'Modify'}</span></button>` : rp && inCar?.studio ? `<button type="button" class="sc-btn sc-mod${studio.has(inCar.id) ? ' on' : ''}" data-action="studioOpen" data-id="${esc(inCar.id)}" title="Paint, colours, rims and parts of the car coming in" ${blocked() ? 'disabled' : ''}>${icon('sparkle')}<span>${studio.has(inCar.id) ? 'Modified' : 'Modify'}</span></button>` : '';
+      const rm = !rp && scRmOn() && c.swap ? (scRemoveOk(c) ? `<button type="button" class="sc-btn sc-rm${over ? ' wide' : ''}" data-action="scGo" data-g="${esc(c.g)}" title="Take ${esc(scName(c))} out of your save" ${blocked() ? 'disabled' : ''}>${icon('x')}<span>Remove</span></button>` : '') : '';
+      const acts = gone ? `<button type="button" class="sc-btn on" data-action="scKeep" data-g="${esc(c.g)}" title="Keep ${esc(scName(c))}">${icon('undo')}<span>Undo</span></button>` : mod + (rp ? `<button type="button" class="sc-btn on" data-action="rpUndo" data-g="${esc(c.g)}" title="Undo the swap">${icon('undo')}<span>Undo</span></button>`
+        : replOn() && c.swap && !cut ? (scStreetOk(c) && scDriveOk(c) ? `<button type="button" class="sc-btn" data-action="rpOpen" data-way="phone" data-g="${esc(c.g)}" title="Swap ${esc(scName(c))} for another car${inPlace ? `: the new car takes place #${posOf.get(c.g)}` : ''}">${icon('swap')}<span>Swap</span></button>`
+          : !scDriveOk(c) ? `<span class="sc-keep" title="Jason or Lucia drives this car in the game. One car they drive has to stay. Drive another car in the game first, or undo another swap.">${icon('lock')}<span>You drive it</span></span>`
+          : `<span class="sc-keep" title="Your app is full, so the old cars go out first. A new car is parked next to a car that is out on the street, so one street car stays.">${icon('lock')}<span>Keeps a place</span></span>`) : '') + rm;
       const pic = rp ? `<span class="sc-pair"><span class="sc-pic sc-was" title="Goes out: ${esc(c.name)}">${picBox('v', it, '', '')}<em>Out</em></span><span class="sc-arrow" aria-hidden="true">${icon('swap')}</span><span class="sc-pic sc-new" title="Comes in: ${esc(inCar?.name || 'new car')}">${picBox('v', inCar || {cls:'car'}, '', '')}<em>In</em></span></span>`
         : `<span class="sc-pic">${picBox('v', it, '', '')}</span>`;
-      return `<li class="sc-car${rp ? ' out' : ''}" style="--i:${i % 20}">${pic}<span class="sc-text"><b>${esc(c.name)}</b><small>${esc([clsWord(it.cls || 'other'), placeWord(c)].filter(Boolean).join(' · '))}${c.plate ? ` · <span class="rp-plate">${esc(String(c.plate).trim())}</span>` : ''}</small>${rp ? `<small class="sc-to">${icon('swap')} <span>Swaps to <b>${esc(inCar?.name || 'new car')}</b></span> <em class="trial-chip">${esc(t('trialTag'))}</em></small>` : ''}</span><span class="sc-acts">${acts}</span></li>`; };
-    const add = (c, i) => `<li class="sc-car new" style="--i:${i % 20}"><span class="sc-pic">${picBox('v', c, '', '')}</span><span class="sc-text"><b>${esc(c.name)}</b><small>${esc([clsWord(c.cls), c.maker].filter(Boolean).join(' · '))}</small><small class="sc-to">${icon('plus')} New in your app</small></span><span class="sc-acts"><button type="button" class="sc-btn" data-action="scRemove" data-id="${esc(c.id)}" title="Take ${esc(c.name)} out of this change">${icon('x')}<span>Remove</span></button></span></li>`;
-    const shown = all.filter(c=>!lq || normText(`${c.name} ${c.plate || ''} ${placeWord(c)}`).includes(lq));
+      const tags = (cut ? `<em class="sc-tag sc-cut" title="The game keeps only the first ${P.limit} cars of this list. This is number ${posOf.get(c.g)}, so it is not in your game. Remove other cars to bring it back.">${icon('alert')}Not in game · #${posOf.get(c.g)}</em>` : '')
+        + (c.pending && !gone && !rp ? `<em class="sc-tag sc-nobuild" title="No build is saved for this car. Save Garage found such cars come out without wheels. Remove it to free a place.">No build</em>` : '')
+        + (rp && inPlace ? `<em class="sc-tag sc-place" title="The game keeps only the first ${P.limit} cars of this list: the new car takes this car’s place, number ${posOf.get(c.g)}, so it is in your game.">${icon('check')}Keeps place #${posOf.get(c.g)}</em>` : '');
+      return `<li class="sc-car${rp ? ' out' : ''}${gone ? ' gone' : ''}${cut ? ' cut' : ''}" style="--i:${i % 20}">${pic}<span class="sc-text"><b>${esc(scName(c))}</b>${tags}<small>${esc([c.app ? (c.game || c.name) : '', clsWord(it.cls || 'other'), scVer(c), placeWord(c)].filter(Boolean).join(' · '))}${c.plate ? ` · <span class="rp-plate">${esc(String(c.plate).trim())}</span>` : ''}</small>${rp ? `<small class="sc-to">${icon('swap')} <span>Swaps to <b>${esc(inCar?.game || inCar?.name || 'new car')}</b></span> <em class="trial-chip">${esc(t('trialTag'))}</em></small>` : ''}${gone ? `<small class="sc-to sc-leaves">${icon('x')} <span>Leaves your save</span> <em class="trial-chip">${esc(t('trialTag'))}</em></small>` : ''}</span><span class="sc-acts">${acts}</span></li>`; };
+    const add = (c, i) => `<li class="sc-car new" style="--i:${i % 20}"><span class="sc-pic">${picBox('v', c, '', '')}</span><span class="sc-text"><b>${esc(c.game || c.name)}</b><small>${esc([clsWord(c.cls), scVer(c), c.maker].filter(Boolean).join(' · '))}</small><small class="sc-to">${icon('plus')} New in your app</small></span><span class="sc-acts">${c.studio ? `<button type="button" class="sc-btn sc-mod${studio.has(c.id) ? ' on' : ''}" data-action="studioOpen" data-id="${esc(c.id)}" title="Paint, colours, rims and parts" ${blocked() ? 'disabled' : ''}>${icon('sparkle')}<span>${studio.has(c.id) ? 'Modified' : 'Modify'}</span></button>` : ''}<button type="button" class="sc-btn" data-action="scRemove" data-id="${esc(c.id)}" title="Take ${esc(c.game || c.name)} out of this change">${icon('x')}<span>Remove</span></button></span></li>`;
+    const shown = all.filter(c=>!lq || normText(`${scName(c)} ${c.game || ''} ${c.name} ${c.plate || ''} ${placeWord(c)}`).includes(lq));
     const pct = Math.min(100, Math.round(100 * count / Math.max(1, P.limit)));
     const head = `<header class="sc-head"><span class="sc-logo" aria-hidden="true">${icon('car')}</span><div class="sc-title"><small>Scooter Bros app</small><h3>My Scooter Bros App Cars</h3></div><span class="sc-count${full ? ' full' : ''}" title="Cars in the app / the most it holds"><b>${count}</b>/${P.limit}</span></header><div class="sc-meter" aria-hidden="true"><i style="width:${pct}%"></i></div>`;
-    const addBtn = over ? `<div class="sc-full">${icon('alert')}<span><b>Your app has ${Number(vehCat()?.phone?.rows) || 0} cars, more than ${P.limit}.</b> The game holds ${P.limit}. Swap and Add work again when it has ${P.limit} or fewer.</span></div>`
+    const cutNames = slots.filter(c=>cutG.has(c.g)).map(scName), noBuild = slots.filter(c=>c.pending && !repl.has(c.g) && !cutG.has(c.g)).map(scName);
+    const addBtn = over ? `<div class="sc-full sc-over">${icon('alert')}<span><b>${total} cars: the game keeps only the first ${P.limit}.</b> ${cutNames.length ? `Not in your game now: <b>${esc(cutNames.join(', '))}</b>. Press <b>Remove</b> on ${cutNames.length} other car${cutNames.length === 1 ? '' : 's'} to bring ${cutNames.length === 1 ? 'it' : 'them'} back.${noBuild.length ? ` Best to remove first: ${esc(noBuild.join(', '))} (no build).` : ''} ` : ''}<b>Swap</b> works on cars #1 to #${P.limit}: the new car takes the old car’s place.</span></div>`
       : full ? `<div class="sc-full">${icon('lock')}<span><b>Your app is full (${count}/${P.limit}).</b> Press <b>Swap</b> on a car to bring another one in.</span></div>`
       : `<button type="button" class="sc-add" data-action="scOpen" ${blocked() ? 'disabled' : ''}>${icon('plus')}<span>Add car</span><small>${P.left} free</small></button>`;
-    return `<section class="sc-phone"><div class="sc-notch" aria-hidden="true"></div>${head}${addBtn}<div class="sc-search">${icon('search')}<input class="text-input" id="sc-lq" type="search" placeholder="Search your cars" value="${esc(scUi.lq)}" autocomplete="off" spellcheck="false" aria-label="Search your cars"></div>${adds.length ? `<h4 class="sc-h">Coming in <small>${adds.length}</small></h4><ul class="sc-list">${adds.map(add).join('')}</ul>` : ''}<h4 class="sc-h">In your app <small>${all.length}</small></h4><ul class="sc-list">${shown.map(car).join('') || `<li class="muted small sc-none">No car matches.</li>`}</ul><p class="muted small sc-foot">Swap and Add go in with your other changes when you press Prepare changes.</p></section>`;
+    return `<section class="sc-phone"><div class="sc-notch" aria-hidden="true"></div>${head}${addBtn}<div class="sc-search">${icon('search')}<input class="text-input" id="sc-lq" type="search" placeholder="Search your cars" value="${esc(scUi.lq)}" autocomplete="off" spellcheck="false" aria-label="Search your cars"></div>${adds.length ? `<h4 class="sc-h">Coming in <small>${adds.length}</small></h4><ul class="sc-list">${adds.map(add).join('')}</ul>` : ''}<h4 class="sc-h">In your app <small>${slots.length}</small></h4><ul class="sc-list">${shown.map(car).join('') || `<li class="muted small sc-none">No car matches.</li>`}</ul><p class="muted small sc-foot">Swap, Add and Remove go in with your other changes when you press Prepare changes.</p></section>`;
   }
-  function scPickView() {
-    if (!scUi.pick) return '';
-    const P = phoneNow(), fresh = Date.now() - scUi.enter < 400 ? ' enter' : '', q = normText(scUi.q);
-    if (!vehCat()) return `<div class="st-scrim${fresh}" data-action="scClose"></div><section class="studio rp sc-pick${fresh}" role="dialog" aria-modal="true" aria-label="Add a car">${skeleton(3)}</section>`;
+  // the chips and the list of Add car (0.8.5: typing repaints only these, so the search box keeps its focus)
+  function scPickParts() {
+    const P = phoneNow(), q = scUi.q.trim();
     const can = (vehCat().items || []).filter(c=>rpCanIn(c));
-    const hit = can.filter(c=>!q || matches(searchKey(c,()=>[c.name,c.maker,c.id,clsWord(c.cls)]), q));
+    const hit = can.filter(c=>!q || matches(vehKey(c), q));
     const counts = hit.reduce((m,c)=>(m[c.cls] = (m[c.cls] || 0) + 1, m), {});
     const order = Object.keys(counts).sort((a,b)=>clsWord(a).localeCompare(clsWord(b)));
     const cls = scUi.cls !== 'all' && counts[scUi.cls] ? scUi.cls : 'all';
     const chip = (k, label, n) => `<button type="button" class="car-chip${cls === k ? ' on' : ''}" data-action="scCls" data-k="${esc(k)}" aria-pressed="${cls === k}">${esc(label)} <small>${n}</small></button>`;
-    const groups = (cls === 'all' ? order : [cls]).map(k=>{ const g = hit.filter(c=>c.cls === k).sort((a,b)=>a.name.localeCompare(b.name));
-      return `<h3 class="unlock-sub sc-gh">${icon(CLASS_ICON[k] || 'car')}${esc(clsWord(k))} <small>${g.length}</small></h3><div class="sc-grid">${g.map(c=>`<button type="button" class="sc-opt" data-action="scAdd" data-id="${esc(c.id)}" ${P.left <= 0 || blocked() ? 'disabled' : ''}>${picBox('v', c, '', isTrial(c) ? trialTag(c.trial) : '')}<span class="sc-opt-t"><b>${esc(c.name)}</b><small>${esc(c.maker || clsWord(c.cls))}</small></span><span class="sc-plus">${icon('plus')}</span></button>`).join('')}</div>`; }).join('');
-    return `<div class="st-scrim${fresh}" data-action="scClose"></div><section class="studio rp sc-pick${fresh}" role="dialog" aria-modal="true" aria-label="Add a car to your Scooter app"><div class="rp-main"><header class="st-head rp-head"><div><div class="st-eyebrow">${icon('car')} My Scooter Bros App Cars</div><h2>Add a car <small class="muted">${P.left} free of ${P.limit}</small></h2></div>${button('','scClose','st-x ghost',false,'aria-label="Close"').replace('</button>',`${icon('x')}</button>`)}</header><div class="st-tools rp-tools"><input class="text-input" id="sc-q" type="search" autofocus placeholder="Search by name, maker or class" value="${esc(scUi.q)}" autocomplete="off" spellcheck="false" aria-label="Search cars"></div><div class="cat-chips sc-chips">${chip('all','All',hit.length)}${order.map(k=>chip(k, clsWord(k), counts[k])).join('')}</div><div class="sc-pick-list">${groups || `<p class="muted small">${esc(t('catNone'))}</p>`}</div><div class="sc-pick-foot">${P.left <= 0 ? `<span class="muted small">Your app is full. Close this and press Swap on a car.</span>` : `<span class="muted small">Tap a car to add it. ${P.left} free.</span>`}${button('Done','scClose','primary small-btn')}</div></div></section>`;
+    const groups = (cls === 'all' ? order : [cls]).map(k=>{ const g = hit.filter(c=>c.cls === k).sort((a,b)=>(a.game || a.name).replace(/^['0-9 ]+/,'').localeCompare((b.game || b.name).replace(/^['0-9 ]+/,'')));
+      return `<h3 class="unlock-sub sc-gh">${icon(CLASS_ICON[k] || 'car')}${esc(clsWord(k))} <small>${g.length}</small></h3><div class="sc-grid">${g.map(c=>`<button type="button" class="sc-opt" data-action="scAdd" data-id="${esc(c.id)}" ${P.left <= 0 || blocked() ? 'disabled' : ''}>${picBox('v', c, '', isTrial(c) ? trialTag(c.trial) : '')}<span class="sc-opt-t"><b>${esc(c.game || c.name)}</b><small>${esc([scVer(c), c.maker || clsWord(c.cls)].filter(Boolean).join(' · '))}</small></span><span class="sc-plus">${icon('plus')}</span></button>`).join('')}</div>`; }).join('');
+    return {chips:`${chip('all','All',hit.length)}${order.map(k=>chip(k, clsWord(k), counts[k])).join('')}`, list:groups || `<p class="muted small">${esc(t('catNone'))}</p>`};
+  }
+  function scPickView() {
+    if (!scUi.pick) return '';
+    const P = phoneNow(), fresh = Date.now() - scUi.enter < 400 ? ' enter' : '';
+    if (!vehCat()) return `<div class="st-scrim${fresh}" data-action="scClose"></div><section class="studio rp sc-pick${fresh}" role="dialog" aria-modal="true" aria-label="Add a car">${skeleton(3)}</section>`;
+    const parts = scPickParts();
+    return `<div class="st-scrim${fresh}" data-action="scClose"></div><section class="studio rp sc-pick${fresh}" role="dialog" aria-modal="true" aria-label="Add a car to your Scooter app"><div class="rp-main"><header class="st-head rp-head"><div><div class="st-eyebrow">${icon('car')} My Scooter Bros App Cars</div><h2>Add a car <small class="muted">${P.left} free of ${P.limit}</small></h2></div>${button('','scClose','st-x ghost',false,'aria-label="Close"').replace('</button>',`${icon('x')}</button>`)}</header><div class="st-tools rp-tools"><input class="text-input" id="sc-q" type="search" autofocus placeholder="Search by name, maker or class" value="${esc(scUi.q)}" autocomplete="off" spellcheck="false" aria-label="Search cars"></div><div class="cat-chips sc-chips" id="sc-chips">${parts.chips}</div><div class="sc-pick-list" id="sc-pick-list">${parts.list}</div><div class="sc-pick-foot">${P.left <= 0 ? `<span class="muted small">Your app is full. Close this and press Swap on a car.</span>` : `<span class="muted small">Tap a car to add it. ${P.left} free.</span>`}${button('Done','scClose','primary small-btn')}</div></div></section>`;
   }
   function scAction(action, el) {
     if (action === 'scOpen') { scUi = {...scUi, pick:true, q:'', cls:'all', enter:Date.now()}; render(); void loadCatalog('vehicles'); return true; }
     if (action === 'scClose') { scUi.pick = false; render(); return true; }
     if (action === 'scCls') { scUi.cls = el.dataset.k || 'all'; render(); return true; }
+    if (action === 'scGo') { const g = el.dataset.g || '', c = mineOf(g);         // 0.8.5 Remove (Trial): out of the save
+      if (c?.swap && scRmOn() && !repl.has(g) && !blocked() && scRemoveOk(c)) { gmoves.delete(g); (gpHome(g) ? gpGone : scGone).add(g); syncPicks(); toast(`${scName(c)} will leave your save`); }
+      render(); return true; }
+    if (action === 'scKeep') { const g = el.dataset.g || ''; gpGone.delete(g); scGone.delete(g); syncPicks(); render(); return true; }
     if (action === 'scRemove') { basket.veh.delete(el.dataset.id || ''); studio.delete(el.dataset.id || ''); syncPicks(); render(); return true; }
     if (action === 'scAdd') { const c = (vehCat()?.items || []).find(x=>x.id === el.dataset.id);
       if (c && repl.size && scOutFirst(1) && scStreetLeft() < 1) toast('Undo a swap first: one car out on the street has to stay');
-      else if (c && rpCanIn(c) && phoneOpen() && phoneNow().left > 0 && !blocked() && !scOver()) { basket.veh.add(c.id); syncPicks(); toast(`${c.name} added to your Scooter app`); }
+      else if (c && rpCanIn(c) && phoneOpen() && phoneNow().left > 0 && !blocked() && !scOver()) { basket.veh.add(c.id); syncPicks(); toast(`${c.game || c.name} added to your Scooter app`); }
       render(); return true; }
     return false;
   }
@@ -3040,8 +3039,8 @@
   }
   function gpReview() {                  // Review: one line per change of the planner
     const names = gpNames(), out = [];
-    for (const [g, m] of gmoves) { const c = mineOf(g), h = gpHome(g); out.push(`${esc(c?.name || 'Car')}: ${esc(h ? names.get(h.to) || '' : '')} → ${esc(names.get(m.to) || '')} spot ${m.k + 1}`); }
-    for (const g of gpGone) out.push(`${esc(mineOf(g)?.name || 'Car')}: removed from your save`);
+    for (const [g, m] of gmoves) { const c = mineOf(g), h = gpHome(g); out.push(`${esc(scName(c))}: ${esc(h ? names.get(h.to) || '' : '')} → ${esc(names.get(m.to) || '')} spot ${m.k + 1}`); }
+    for (const g of [...gpGone, ...scGone]) out.push(`${esc(scName(mineOf(g)))}: removed from your save`);
     for (const [key, m] of gpNew) { const c = gpCopy(key); out.push(`${esc(c ? carName(c) : 'New car')}: new in ${esc(names.get(m.to) || '')} spot ${m.k + 1}`); }
     return out.join('<br>');
   }
@@ -3056,7 +3055,7 @@
   function rpCanOut(c) {
     if (!c.swap || repl.has(c.g) || gmoves.has(c.g) || gpGone.has(c.g)) return false;
     if (rpUi.way === 'garage') return !!c.spot;
-    return !(c.last && phoneNow().left <= 0) && scStreetOk(c) && !scOver();
+    return !(c.last && phoneNow().left <= 0) && scStreetOk(c) && scDriveOk(c) && !scCut().has(c.g);   // 0.8.5e: not one past the 40th
   }
   function rpView() {
     if (!rpUi.open) return '';
@@ -3071,7 +3070,7 @@
     let list = '';
     if (step === 'out') {
       const cars = myCars().filter(c=>!q || normText(`${c.name} ${c.plate || ''} ${placeWord(c)}`).includes(q));
-      list = PLACES.map(([k, label])=>{ const g = cars.filter(c=>placeOf(c) === k); return g.length ? `<h3 class="unlock-sub mine-h">${esc(label)} <small>${g.length}</small></h3><div class="pic-grid rp-grid">${g.map(c=>{ const ok = rpCanOut(c), why = !c.swap ? 'This car can\'t be taken out safely' : repl.has(c.g) ? 'Already being replaced' : garage && !c.spot ? 'Its spot is not one a new garage car can use' : c.last ? 'The only car out on the street: the new one goes beside it' : !scStreetOk(c) ? 'The last car out on the street that is not going: a new car is parked beside it' : '';
+      list = PLACES.map(([k, label])=>{ const g = cars.filter(c=>placeOf(c) === k); return g.length ? `<h3 class="unlock-sub mine-h">${esc(label)} <small>${g.length}</small></h3><div class="pic-grid rp-grid">${g.map(c=>{ const ok = rpCanOut(c), why = !c.swap ? 'This car can\'t be taken out safely' : repl.has(c.g) ? 'Already being replaced' : garage && !c.spot ? 'Its spot is not one a new garage car can use' : c.last ? 'The only car out on the street: the new one goes beside it' : !scStreetOk(c) ? 'The last car out on the street that is not going: a new car is parked beside it' : !scDriveOk(c) ? 'The last car Jason or Lucia drives: drive another car in the game first' : !garage && scCut().has(c.g) ? 'Past number 40: the game does not keep this car, so a new car would not show here either. Remove it instead' : '';
         return `<button type="button" class="pic-tile rp-pick${c.g === rpUi.out ? ' on' : ''}${ok ? '' : ' off'}" data-action="rpOut" data-g="${esc(c.g)}" ${ok ? '' : `disabled title="${esc(why)}"`}>${picBox('v', minePic(c), '', '')}<span class="pic-main"><span class="pic-text"><span class="pic-name">${esc(c.name)}</span><small>${c.plate ? `<span class="rp-plate">${esc(c.plate)}</span>` : ''}${esc(ok ? placeWord(c) : why)}</small></span></span></button>`; }).join('')}</div>` : ''; }).join('') || `<p class="muted small">${esc(t('catNone'))}</p>`;
     } else if (step === 'in') {
       if (garage) {
@@ -3079,15 +3078,20 @@
         list = `<div class="pic-grid rp-grid">${cars.slice(0, rpUi.page * 48).map(c=>`<button type="button" class="pic-tile rp-pick${itemKey(c) === rpUi.inKey ? ' on' : ''}" data-action="rpIn" data-key="${esc(itemKey(c))}">${picBox('v', garageInfo(c) || {}, '', '')}<span class="pic-main"><span class="pic-text"><span class="pic-name">${esc(carName(c))}</span><small>${esc(gcGroup(c))}</small></span></span></button>`).join('') || `<p class="muted small">${esc(t('catNone'))}</p>`}</div>${cars.length > rpUi.page * 48 ? `<div class="unlock-more">${button(`Show more (${cars.length - rpUi.page * 48})`,'rpMore','row-btn')}</div>` : ''}`;
       } else if (!vehCat()) list = skeleton(4);
       else {
-        const cars = (vehCat().items || []).filter(c=>rpCanIn(c) && (!q || matches(searchKey(c,()=>[c.name,c.maker,c.id,clsWord(c.cls)]), q)));
-        list = `<div class="pic-grid rp-grid">${cars.slice(0, rpUi.page * 48).map(c=>`<button type="button" class="pic-tile rp-pick${c.id === rpUi.inId ? ' on' : ''}" data-action="rpIn" data-id="${esc(c.id)}">${picBox('v', c, '', isTrial(c) ? trialTag(c.trial) : '')}<span class="pic-main"><span class="pic-text"><span class="pic-name">${esc(c.name)}</span><small>${esc([clsWord(c.cls), c.maker].filter(Boolean).join(' · '))}</small></span></span></button>`).join('') || `<p class="muted small">${esc(t('catNone'))}</p>`}</div>${cars.length > rpUi.page * 48 ? `<div class="unlock-more">${button(`Show more (${cars.length - rpUi.page * 48})`,'rpMore','row-btn')}</div>` : ''}`;
+        const hit = (vehCat().items || []).filter(c=>rpCanIn(c) && (!q || matches(vehKey(c), q)));   // 0.8.5: the same words as Add car (one key cache)
+        // 0.8.5 (owner: "a category of cars will come ... you can search for the car you want"): class chips over the list
+        const counts = hit.reduce((m,c)=>(m[c.cls] = (m[c.cls] || 0) + 1, m), {}), order = Object.keys(counts).sort((a,b)=>clsWord(a).localeCompare(clsWord(b)));
+        const k0 = rpUi.cls && counts[rpUi.cls] ? rpUi.cls : 'all', cars = k0 === 'all' ? hit : hit.filter(c=>c.cls === k0);
+        const chip = (k, label, n) => `<button type="button" class="car-chip${k0 === k ? ' on' : ''}" data-action="rpCls" data-k="${esc(k)}" aria-pressed="${k0 === k}">${k === 'all' ? '' : icon(CLASS_ICON[k] || 'car')}${esc(label)} <small>${n}</small></button>`;
+        list = `<div class="cat-chips rp-chips" role="group" aria-label="Car classes">${chip('all', 'All', hit.length)}${order.map(k=>chip(k, clsWord(k), counts[k])).join('')}</div><div class="pic-grid rp-grid">${cars.slice(0, rpUi.page * 48).map(c=>`<button type="button" class="pic-tile rp-pick${c.id === rpUi.inId ? ' on' : ''}" data-action="rpIn" data-id="${esc(c.id)}">${picBox('v', c, '', isTrial(c) ? trialTag(c.trial) : '')}<span class="pic-main"><span class="pic-text"><span class="pic-name">${esc(c.name)}</span><small>${esc([clsWord(c.cls), c.maker].filter(Boolean).join(' · '))}</small></span></span></button>`).join('') || `<p class="muted small">${esc(t('catNone'))}</p>`}</div>${cars.length > rpUi.page * 48 ? `<div class="unlock-more">${button(`Show more (${cars.length - rpUi.page * 48})`,'rpMore','row-btn')}</div>` : ''}`;
       }
     }
-    // a list already over its limit (a save from another tool): one out, one in still does not fit
-    const P = phoneNow(), over = !garage && P.used - 1 + P.n + 1 > P.limit;
+    // a list already over its limit (a save from another tool): one out, one in still does not fit. 0.8.5e: it does while
+    // the list stays over the limit, as the new car takes the old car's place there (P.inPlace)
+    const P = phoneNow(), over = !garage && !P.inPlace && P.used - 1 + P.n + 1 > P.limit;
     const ready = !!out && !!inCar && rpCanOut(out) && !over;
     const head = step ? `<div class="st-tools rp-tools"><input class="text-input" id="rp-q" type="search" placeholder="${esc(step === 'out' ? 'Search your cars: name, plate or place' : 'Search the new car by name or maker')}" value="${esc(rpUi.q)}" autocomplete="off" spellcheck="false"></div>` : `<p class="muted rp-ready">${icon('check')} Ready. The swap goes in with your other changes when you press Prepare.</p>`;
-    return `<div class="st-scrim${fresh}" data-action="rpClose"></div><section class="studio rp${fresh}" role="dialog" aria-modal="true" aria-label="Replace a car"><div class="rp-main"><header class="st-head rp-head"><div><div class="st-eyebrow">${icon('swap')} Replace a car</div><h2>${esc(garage ? 'Garage full: swap one of your cars' : 'Swap one of your cars')}</h2></div>${button('','rpClose','st-x ghost',false,'aria-label="Close"').replace('</button>',`${icon('x')}</button>`)}</header>${pair}<div class="st-body rp-body">${head}${list}</div><footer class="rp-foot">${over ? `<p class="cat-warn small">${icon('alert')}<span>This list holds ${money(P.used)} of ${money(P.limit)}: one swap still leaves no room. Take ${money(P.used - P.limit + 1)} cars out first.</span></p>` : ''}<p class="muted small">${icon('flask')} Your car leaves the save completely (with its parts). A trial until you test it on your PS5: keep a backup of this save.</p><div class="st-actions">${button('Cancel','rpClose','ghost')}${button('Replace','rpDone','primary',!ready)}</div></footer></div></section>`;
+    return `<div class="st-scrim${fresh}" data-action="rpClose"></div><section class="studio rp${fresh}" role="dialog" aria-modal="true" aria-label="Replace a car"><div class="rp-main"><header class="st-head rp-head"><div><div class="st-eyebrow">${icon('swap')} Replace a car</div><h2>${esc(garage ? 'Garage full: swap one of your cars' : 'Swap one of your cars')}</h2></div>${button('','rpClose','st-x ghost',false,'aria-label="Close"').replace('</button>',`${icon('x')}</button>`)}</header>${pair}<div class="st-body rp-body">${head}${list}</div><footer class="rp-foot">${over ? `<p class="cat-warn small">${icon('alert')}<span>This list holds ${money(P.used)} of ${money(P.limit)}: one swap still leaves no room. Take ${money(P.used - P.limit + 1)} cars out first.</span></p>` : ''}<p class="muted small">${icon('flask')} Your car leaves the save completely (with its parts). A trial until you test it on your PS5: keep a backup of this save.</p><div class="st-actions">${button('Cancel','rpClose','ghost')}${!garage && inCar?.studio ? button('Modify first','rpMod','ghost',!ready) : ''}${button(garage ? 'Replace' : 'Swap now','rpDone','primary',!ready)}</div></footer></div></section>`;
   }
 
   // ---- Weapons: the 0.3.x armory, then (with the catalog) pictures, kinds, parts and finishes --------------------------------
@@ -3757,6 +3761,19 @@
   }
   // Unlocks panel: one place for everything a game-written save can give, in tabs. Every tab stays in the page (only the
   // open one shows), so switching is instant and nothing picked in a tab is lost.
+  // 0.8.5: the catalog tabs this save has and each one's content, for the categories
+  function unlockInfo(slot) {
+    const cars = slot.items.filter(i=>i.kind === 'car'), guns = gunItems(), ward = [0, 1].map(wardItem).filter(Boolean);
+    const phone = phoneOpen(), kits = catOk() && [0, 1].some(n=>kitRow(n)), presets = presetsTab();
+    const none = !cars.length && !phone && !guns.length && !kits && !ward.length && !outfitItems().length && !recordItems().length && !presets;
+    const picked = pickedCounts();
+    const tabs = none ? [] : [['vehicles','car',t('tabVehicles'),cars.length + (phone ? (vehCat()?.items || []).length : 0),cars.length || phone], ['weapons','weapon',t('tabWeapons'),guns.length,guns.length || kits],
+      ['wardrobe','shirt',t('tabClothing'),ward.reduce((a,i)=>a + i.max,0) + [0,1].reduce((a,n)=>a + Math.max(0,(rowOf('garments', n)?.max || 0)),0),ward.length],
+      ['presets','hanger',t('tabOutfits'),[0,1].reduce((a,n)=>a + Math.max(0,(rowOf('presets', n)?.max || 0) - (rowOf('presets', n)?.value || 0)),0),!!presets],
+      ['tattoos','user',t('tabTattoos'),outfitItems().length,outfitItems().length], ['trophies','star',t('tabTrophies'),recordItems().length,recordItems().length]].filter(x=>x[4]);
+    const body = id => id === 'vehicles' ? vehiclesTab(slot) : id === 'weapons' ? weaponsTab() : id === 'presets' ? presets : id === 'tattoos' ? outfitsTab() : id === 'trophies' ? trophiesTab() : `<section class="group ward-card">${wardrobeTab(slot)}</section>`;
+    return {tabs, picked, body, none};
+  }
   function unlocksPanel(slot) {
     const cars = slot.items.filter(i=>i.kind === 'car'), guns = gunItems(), ward = [0, 1].map(wardItem).filter(Boolean);
     const phone = phoneOpen(), kits = catOk() && [0, 1].some(n=>kitRow(n)), presets = presetsTab();
@@ -3803,7 +3820,7 @@
     if (to !== null) meterNow.set(key, to);
     const meter = to !== null ? `<i class="meter${to >= 1 ? ' full' : ''}${to > from ? ' up' : to < from ? ' down' : ''}" aria-hidden="true" data-meter="${esc(key)}" data-to="${to.toFixed(3)}" style="--v:${from.toFixed(3)}"></i>` : '';
     return `<div class="money-row ${changed ? 'changed' : ''}"><label class="money-label" for="amount-${index}">${statFace(item) || `<span class="money-icon" aria-hidden="true">${icon(KIND_ICON[item.kind] || 'money')}</span>`}<span>${esc(name)}<small>${item.kind === 'wardrobe' ? `${money(item.max)} items in all` : item.kind === 'ammotypes' ? `${money(item.max)} ammo types in all` : item.kind === 'fog' ? `${money(item.max)} regions in all` : item.kind === 'collect' ? `${money(item.max)} can be found (the game lists 1,609; one is listed twice)` : item.kind === 'health' ? `Up to ${money(item.max)}. The game saves health only for the character you saved as${WHO[item.inv] ? ` (${WHO[item.inv]})` : ''}. The other's max health is in Max skills.` :   // 2026-12-05 owner: "i dont see Jason health"
-       item.kind === 'armour' ? 'Full vest 150' : item.kind === 'focus' ? 'Full meter 100' : item.kind === 'relationship' ? `${esc(REL_LEVELS[item.level] || '')} now · Hot Together at 90${item.max < 100 ? ` · story allows ${money(item.max)} yet` : ''}` : (WHO[item.inv] ? esc(WHO[item.inv]) : `${esc(t('character'))} ${Number(item.inv)+1}`)}${item.kind === 'other' ? ' · #'+esc(item.idx) : ''}</small>${meter}</span></label><span class="current mono">${money(item.value)}</span><span class="arrow" aria-hidden="true">→</span><input class="money-input" id="amount-${index}" data-money="${esc(key)}" value="${esc(draft[key])}" inputmode="numeric" autocomplete="off" aria-label="${esc(label+' · '+t('target'))}" aria-describedby="amount-error cap-note" aria-invalid="${v === null}" ${blocked() ? 'disabled' : ''}>${tools}</div>`;
+       item.kind === 'armour' ? 'Full vest 150' : item.kind === 'focus' ? 'Full meter 100' : item.kind === 'relationship' ? `${esc(REL_LEVELS[item.level] || '')} now · Hot Together at 90${item.max < 100 ? ` · story allows ${money(item.max)} yet` : ''}` : item.kind === 'bank' || item.kind === 'savings' ? esc(t('sharedAcc')) : (WHO[item.inv] ? esc(WHO[item.inv]) : `${esc(t('character'))} ${Number(item.inv)+1}`)}${item.kind === 'other' ? ' · #'+esc(item.idx) : ''}</small>${meter}</span></label><span class="current mono">${money(item.value)}</span><span class="arrow" aria-hidden="true">→</span><input class="money-input" id="amount-${index}" data-money="${esc(key)}" value="${esc(draft[key])}" inputmode="numeric" autocomplete="off" aria-label="${esc(label+' · '+t('target'))}" aria-describedby="amount-error cap-note" aria-invalid="${v === null}" ${blocked() ? 'disabled' : ''}>${tools}</div>`;
   }
   function reviewItems() {
     const changes = getChanges().filter(i=>i.newValue !== null && (i.newValue !== i.value || keepsRow(i) || (i.kind === 'phonecars' && basket.veh.size > 0)));   // a phone swap keeps the count
@@ -3854,7 +3871,7 @@
       : i.kind === 'clean' ? `<li><span>Scars & grime <small>· both characters</small></span><span class="mono"><b>Remove</b></span></li>`
       : i.kind === 'collect' ? `<li><span>${esc(i.name)}</span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> found</span></li>`
       : i.kind === 'phonefix' ? `<li><span>Move added cars into Scooter Bros <small>· ${money(i.cars || 0)} ${i.cars === 1 ? 'car' : 'cars'} from the hidden list <span class="trial">${esc(t('reviewTrial'))}</span></small></span><span class="mono"><b>Move</b></span></li>`
-      : i.kind === 'garagemove' ? `<li><span>Garage planner <small>· ${[gmoves.size ? `${gmoves.size} moved` : '', gpGone.size ? `${gpGone.size} removed` : ''].filter(Boolean).join(' · ')} <span class="trial">${esc(t('reviewTrial'))}</span><br>${gpReview()}</small></span><span class="mono"><b>Move</b></span></li>`
+      : i.kind === 'garagemove' ? `<li><span>${gmoves.size ? 'Garage planner' : 'Cars taken out of your save'} <small>· ${[gmoves.size ? `${gmoves.size} moved` : '', gpGone.size + scGone.size ? `${gpGone.size + scGone.size} removed` : ''].filter(Boolean).join(' · ')} <span class="trial">${esc(t('reviewTrial'))}</span><br>${gpReview()}</small></span><span class="mono"><b>${gmoves.size ? 'Move' : 'Remove'}</b></span></li>`
       : i.kind === 'carfix' ? `<li><span>Garage info for added cars <small>· ${money(i.cars || 0)} ${i.cars === 1 ? 'car' : 'cars'} Scooter Bros can deliver again</small></span><span class="mono"><b>Repair</b></span></li>`
       : i.kind === 'relationship' ? `<li><span>${esc(i.name)}</span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> ${esc(REL_LEVELS[Math.max(i.level || 0, relLevel(i.newValue))])}</span></li>`
       : ['health','armour','focus'].includes(i.kind) ? `<li><span>${esc(i.name)}</span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b></span></li>`
@@ -3925,16 +3942,28 @@
     let n = 0;
     // 2026-12-04, the owner: less scrolling. A long group (Ammo, Skills: more than 6 rows) starts folded to one line that
     // still says how many rows are full and how many are changed; one click opens it. Rows stay on the page when folded.
-    const groups = GROUPS.map(([g,title,ic])=>{ const items = common.filter(i=>groupOf(i) === g); if (!items.length) return '';
-      const open = foldUi.has(g) ? foldUi.get(g) : false;   // 2026-12-05, the owner: every group starts closed
+    const groupMap = Object.fromEntries(GROUPS.map(([g,title,ic])=>[g, (()=>{ const items = common.filter(i=>groupOf(i) === g); if (!items.length) return '';
+      const open = foldUi.has(g) ? foldUi.get(g) : false;   // 0.8.5c (owner: "always keep the drop down closed! for all! the user can click and drop down"): every group starts closed
       const full = items.filter(i=>{ const m = rowMaxValue(i); return m !== null && i.value >= m; }).length, changed = items.filter(i=>{ const v = parseAmount(draft[itemKey(i)]); return v !== null && v !== i.value; }).length;
       const sum = [full && g !== 'money' ? `${money(full)} of ${money(items.length)} full` : '', changed ? `<b class="fold-changed">${money(changed)} changed</b>` : ''].filter(Boolean).join(' · ');
-      return `<section class="group fold${open ? ' open' : ''}" data-group="${g}"><button type="button" class="group-head fold-head" data-action="groupFold" data-group="${g}" aria-expanded="${open}">${icon(ic)}<h2>${esc(title)}</h2><span class="count">${items.length}</span><span class="fold-sum">${sum}</span><span class="fold-chev" aria-hidden="true">${icon('chevron')}</span>${foldArt(g)}</button><div class="fold-body"${open ? '' : ' hidden'}>${items.map(i=>moneyRow(i,n++)).join('')}</div></section>`; }).join('');
-    const unl = unlocksPanel(slot), hasUnl = unl.startsWith('<section');
-    const tabs = new Set(hasUnl ? [...(slot.items.some(i=>i.kind === 'car') || phoneOpen() ? ['vehicles'] : []), ...(gunItems().length || [0, 1].some(k=>kitRow(k)) ? ['weapons'] : [])] : []);
-    const jumps = [['packages','bolt','Packages'],['money','money',t('moneyTitle')],...(hasUnl ? [['unlocks','star','Unlocks']] : []),...(hasUnl && tabs.has('vehicles') ? [['cars','car',t('tabVehicles'),'vehicles']] : []),...(hasUnl && tabs.has('weapons') ? [['weapons','weapon',t('tabWeapons'),'weapons']] : [])].map(([id,ic,label,tab])=>`<button type="button" class="jump${tab ? ' jump-tab' : ''}" id="jump-${id}" data-action="jump" data-target="ed-${tab ? 'unlocks' : id}"${tab ? ` data-tab="${tab}" title="${esc(label)}" aria-label="${esc(label)}"` : ''} data-tip="${esc(label)}" ${chapter === id ? 'aria-current="true"' : ''}>${icon(ic)}<span>${esc(label)}</span></button>`).join('');
+      return `<section class="group fold${open ? ' open' : ''}" data-group="${g}"><button type="button" class="group-head fold-head" data-action="groupFold" data-group="${g}" aria-expanded="${open}">${icon(ic)}<h2>${esc(title)}</h2><span class="count">${items.length}</span><span class="fold-sum">${sum}</span><span class="fold-chev" aria-hidden="true">${icon('chevron')}</span>${foldArt(g)}</button><div class="fold-body"${open ? '' : ' hidden'}>${items.map(i=>moneyRow(i,n++)).join('')}</div></section>`; })()]));
+    const U = unlockInfo(slot), tabsHere = new Set(U.tabs.map(x=>x[0]));
+    const rowsOf = g => common.filter(i=>groupOf(i) === g), partsOf = c => catParts(c, slot, rowsOf, tabsHere);
+    const cats = CATS.filter(c=>partsOf(c).any);
+    if (!cats.some(c=>c.id === edCat)) edCat = cats[0]?.id || 'money';
+    const cur = cats.find(c=>c.id === edCat), P = cur ? partsOf(cur) : {rows:[], tabs:[], feats:[]};
+    if (P.tabs.length && !P.tabs.includes(unlockTab)) unlockTab = P.tabs[0];
+    // every category is in the page (its rows and inputs too); only the open one shows
+    const paneOf = c => { const Q = partsOf(c), on = c.id === edCat, tabNow = Q.tabs.includes(unlockTab) ? unlockTab : Q.tabs[0];
+      const subTabs = Q.tabs.length > 1 ? `<div class="ecat-sub" role="tablist">${U.tabs.filter(x=>Q.tabs.includes(x[0])).map(([id,ic,label,total])=>`<button type="button" role="tab" class="unlock-tab ecat-subtab ${tabNow === id ? 'on' : ''}" id="tab-${id}" data-action="unlockTab" data-tab="${id}" aria-selected="${tabNow === id}" aria-controls="pane-${id}">${icon(ic)}<span>${esc(label)}</span><small>${U.picked[id] ? th('tabPicked',{n:`<b>${U.picked[id]}</b>`}) : money(total)}</small></button>`).join('')}</div>` : '';
+      const extra = c.id === 'vehicles' ? propPanel() + upPanel() : '';
+      return `<section class="ecat-pane ecat-${c.id}" id="ecat-pane-${c.id}" role="tabpanel" aria-labelledby="cat-${c.id}" ${on ? '' : 'hidden'}><div class="ecat-pane-head"><span class="ecat-ic" aria-hidden="true">${icon(c.icon)}</span><div><h2>${esc(c.name)}</h2><p class="muted small">${c.id === 'vehicles' ? 'Your cars first. Swap or modify any of them; the garages are below.' : Q.feats.length ? 'Get all in one click, or pick exactly what you want below.' : 'Pick exactly what you want.'}</p></div></div>${c.id === 'vehicles' ? '' : (Q.feats.length ? `<div class="ecat-feats">${Q.feats.map(featureCard).join('')}</div>` : '') + extra}${Q.rows.length ? `<div class="money-head"><span>${esc(t('item'))}</span><span>${esc(t('current'))}</span><span></span><span>${esc(t('target'))}</span><span></span></div>${(c.groups || []).map(g=>rowsOf(g).length ? groupMap[g] : '').join('')}${c.id === 'money' ? `<p class="zero-note">${esc(t('zero'))}</p>${slot.items.some(i=>i.kind === 'cash' && i.inv === 1) ? '' : `<p class="zero-note" id="no-jason-cash">${esc(t('noJasonCash'))}</p>`}` : ''}` : ''}${Q.tabs.length ? `${subTabs}${Q.tabs.map(id=>`<div class="unlock-pane ecat-tabpane" role="tabpanel" id="pane-${id}" aria-labelledby="tab-${id}" ${tabNow === id ? '' : 'hidden'}>${U.body(id)}</div>`).join('')}` : ''}${c.id === 'vehicles' && (Q.feats.length || extra) ? `<section class="veh-more"><h3 class="veh-h">${icon('sparkle')}<span>More for your cars</span><small>Garages to buy, upgrades, trackers</small></h3>${Q.feats.length ? `<div class="ecat-feats">${Q.feats.map(featureCard).join('')}</div>` : ''}${extra}</section>` : ''}</section>`; };
+    const pane = !cats.length ? (U.none ? carsCard(slot) : '') : cats.map(paneOf).join('');
+    const jumps = cats.map(c=>`<button type="button" class="jump" id="jump-${c.id}" data-action="edCat" data-cat="${c.id}" data-jump="1" data-tip="${esc(c.name)}" aria-label="${esc(c.name)}" ${edCat === c.id ? 'aria-current="true"' : ''}>${icon(c.icon)}<span>${esc(c.name)}</span></button>`).join('');
+    const pickedLine = U.tabs.filter(x=>U.picked[x[0]]).map(x=>`${esc(x[2])} <b>${U.picked[x[0]]}</b>`).join(' · ');
+    const catsBox = `<section class="cats" id="ed-cats" tabindex="-1"><div class="cats-head"><div><h2>${icon('bolt')}Edit your save</h2><p class="muted small">Pick a category. Each one opens on its own.</p>${pickedLine ? `<p class="small cat-picked" id="unlocks-picked">${th('unlocksPicked',{list:pickedLine})} ${esc(tv('unlocksApply',{button:t('generate')}))}</p>` : ''}</div>${button(t('maxAll'),'maxEverything','max-all',blocked())}</div>${catBar(cats, U.picked, partsOf)}</section>${pane}`;
     const lib = slot.file === LIB;
-    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}</div>${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${packageCard()}<div class="sec-head" id="ed-money" tabindex="-1">${icon('money')}<h2>${esc(t('moneyTitle'))}</h2><span class="count">${common.length}</span></div><div class="money-head"><span>${esc(t('item'))}</span><span>${esc(t('current'))}</span><span></span><span>${esc(t('target'))}</span><span></span></div>${groups}<p class="zero-note">${esc(t('zero'))}</p>${lib ? '' : exportNote()}${unl ? `<div class="ed-unlocks" id="ed-unlocks" tabindex="-1">${unl}</div>` : ''}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${getChanges().some(i=>i.newValue === null) ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<details class="review" id="review"><summary><span id="review-sum">${esc(changeCount() ? 'Review: ' + countText(changeCount()) : 'Review changes')}</span></summary><ul class="review-list" id="review-list">${reviewItems() || '<li class="muted">Nothing changed yet.</li>'}</ul></details><nav class="edit-jump" aria-label="${esc(t('steps')[2])}">${jumps}</nav><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button('Undo all','resetAll','ghost small-btn',blocked() || !changeCount())}${lib ? button('Save as new copy','patchNew','ghost small-btn',blocked() || !canPatch()) : ''}${button(lib ? 'Save (overwrite)' : t('generate')+' →','patch','primary',blocked() || !canPatch())}</span></div></div>`;
+    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}</div>${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${catsBox}${lib ? '' : exportNote()}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${getChanges().some(i=>i.newValue === null) ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<details class="review" id="review"><summary><span id="review-sum">${esc(changeCount() ? 'Review: ' + countText(changeCount()) : 'Review changes')}</span></summary><ul class="review-list" id="review-list">${reviewItems() || '<li class="muted">Nothing changed yet.</li>'}</ul></details><nav class="edit-jump" aria-label="${esc(t('steps')[2])}">${jumps}</nav><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button('Undo all','resetAll','ghost small-btn',blocked() || !changeCount())}${lib ? button('Save as new copy','patchNew','ghost small-btn',blocked() || !canPatch()) : ''}${button(lib ? 'Save (overwrite)' : t('generate')+' →','patch','primary',blocked() || !canPatch())}</span></div></div>`;
   }
   function savesLine() {
     const l = limits();
@@ -4104,11 +4133,11 @@
   function spyChapter(load) {
     const line = (window.innerHeight || 0) * 0.4;
     let cur = '';
-    for (const id of ['packages','money','unlocks']) { const top = document.getElementById('ed-' + id)?.getBoundingClientRect?.().top; if (top !== undefined && top <= line) cur = id; }
+    for (const id of ['cats']) { const top = document.getElementById('ed-' + id)?.getBoundingClientRect?.().top; if (top !== undefined && top <= line) cur = id; }
     if (load === true && cur === 'unlocks' && !(unlockTab === 'wardrobe' && wardUi.error)) loadOpenTab();   // 0.4.0: only from the scroll listener
     if (cur === chapter) return;
     chapter = cur;
-    for (const id of ['packages','money','unlocks']) document.getElementById('jump-' + id)?.setAttribute('aria-current', String(id === cur));
+    for (const id of ['cats']) document.getElementById('jump-' + id)?.setAttribute('aria-current', String(id === cur));
   }
   // 0.7.0 (the owner: "make it faster ... keep everything the same"): a redraw changes only the parts of the page that
   // differ, instead of rebuilding all ~1,400 elements (each rebuild re-styled the whole page: 25-65 ms a click). The HTML
@@ -4319,7 +4348,7 @@
     const fits = list => list.length > 0 && newValue === value + list.length;
     if (src === 'properties') { const ids = [...propPick]; return fits(ids) ? {ids} : {}; }
     if (src === 'upgrades') { const picks = Object.fromEntries([...upPick].filter(([, x])=>x.size).map(([k, x])=>[k, UP_ORDER.filter(u=>x.has(u))])); return upCount() && newValue === value + upCount() ? {picks} : {}; }
-    if (src === 'garagemove') { const m = [...gmoves].map(([g, x])=>({g, to:x.to, k:x.k})), gone = [...gpGone]; return (m.length || gone.length) && newValue === 1 ? {...(m.length ? {moves:m} : {}), ...(gone.length ? {swap:gone} : {})} : {}; }
+    if (src === 'garagemove') { const m = [...gmoves].map(([g, x])=>({g, to:x.to, k:x.k})), gone = [...gpGone, ...scGone]; return (m.length || gone.length) && newValue === 1 ? {...(m.length ? {moves:m} : {}), ...(gone.length ? {swap:gone} : {})} : {}; }
     if (src === 'wardrobe') { const base = wardBase(inv); return base.length && newValue === Math.min(wardItem(inv)?.max ?? newValue, value + base.length) ? {pick:base} : {}; }
     if (src === 'garment') { const x = wardExtras(inv), c = [...wardUi.custom[inv]].map(([h, v])=>[h, v.slot]);   // 2026-12-04: + codes added by hand
       return x.length + c.length > 0 && newValue === value + x.length + c.length ? {pick:x, ...(c.length ? {custom:c} : {})} : {}; }
@@ -4359,7 +4388,7 @@
     fr = {...FR0(),...(fixture.friends || {})};   // Share with Friends scenes (friends, friends_ps5, friends_code, friends_get, friends_receive)
     if (fixture.community) cm = {...cm,user:null,login:CM_LOGIN0(),...fixture.community,th:fixture.community.th || CM_TH0(),share:{...CM_SHARE0(),...(fixture.community.share || {})}};
     doc = {...DOC0,...(fixture.doctor || {})};   // Save Doctor scenes bring their scan (doctor, doctor_scan, doctor_healthy, doctor_fixed)   // a scene may open a tool page (History); the others close it, and Switch account (Choose account opens it)
-    unlockTab = fixture.tab || 'vehicles'; vehUi = {way:fixture.way || 'phone',cls:'all',sub:'',q:'',mq:'',page:1,hideTrials:false}; gunUi = {kind:'all',kit:null}; presetUi = {who:0,tab:fixture.presetTab || 'list'}; lookUi = {pic:['',''], adult:false, f:'all', q:'', last:['','']}; wardUi.group = 'all'; wardUi.open.clear();
+    unlockTab = fixture.tab || 'vehicles'; edCat = fixture.tab || fixture.way ? CATS.find(c=>(c.tabs || []).includes(unlockTab))?.id || 'vehicles' : 'money'; vehUi = {way:'scooter',cls:'all',sub:'',q:'',mq:'',page:1,hideTrials:false}; gunUi = {kind:'all',kit:null}; presetUi = {who:0,tab:fixture.presetTab || 'list'}; lookUi = {pic:['',''], adult:false, f:'all', q:'', last:['','']}; wardUi.group = 'all'; wardUi.open.clear();
     acceptState(fixture.state); offline = id === 'offline'; render();
     if (fixture.view) void loadAux(fixture.view);
     if (fixture.community?.share) { aux.cmDemo = true; void loadAux('swap'); }   // the Share scene picks from the demo Save Swap list
@@ -4486,9 +4515,7 @@
     if (action === 'pickSlot') { openDd = ''; if (!blocked()) selected = el.dataset.value; render(); return; }
     if (action === 'openCredit') { void openCredit(el.dataset.kind || '', el.dataset.id || '', el.textContent); return; }
     if (action === 'catShow' || action === 'catRetry') { void loadCatalog(el.dataset.kind, Number(el.dataset.inv) || 0, action === 'catRetry'); return; }
-    if (action === 'seeMine') { vehUi.way = 'mine'; render(); void loadCatalog('vehicles'); return; }   // 0.5.1: Phone list bar → Your cars
     if (scAction(action, el)) return;
-    if (action === 'vehWay') { vehUi.way =['garage','mine','plan','scooter'].includes(el.dataset.way) ? el.dataset.way : 'phone'; render(); void loadCatalog('vehicles'); return; }
     if (action === 'vehClass') { vehUi.cls = el.dataset.cls || 'all'; vehUi.sub = ''; vehUi.page = 1; render(); return; }
     if (action === 'vehSub') { vehUi.sub = vehUi.sub === el.dataset.sub ? '' : (el.dataset.sub || ''); vehUi.page = 1; render(); return; }
     if (action === 'hideTrials') { vehUi.hideTrials = !vehUi.hideTrials; vehUi.page = 1; render(); return; }
@@ -4551,19 +4578,21 @@
     if (action === 'docUpload') { view = ''; editAgain = false; render(); return; }
     if (action === 'studioOpen') { studioOpen(el.dataset.id || '', el.dataset.own || ''); return; }
     if (action === 'rpOpen') { if (replOn()) rpOpen(el.dataset); return; }
-    if (action.startsWith('look') && lookAction(action, el)) return;
     if (action === 'rpClose') { rpUi.open = false; render(); return; }
     if (action === 'rpStep') { rpUi.step = el.dataset.step === 'out' ? 'out' : 'in'; rpUi.q = ''; rpUi.page = 1; render(); return; }
     if (action === 'rpMore') { rpUi.page += 1; render(); return; }
     if (action === 'rpOut') { const c = mineOf(el.dataset.g || ''); if (c && rpCanOut(c)) { rpUi.out = c.g; rpUi.step = rpUi.inId || rpUi.inKey ? '' : 'in'; rpUi.q = ''; rpUi.page = 1; } render(); return; }
     if (action === 'rpIn') { if (rpUi.way === 'garage') rpUi.inKey = el.dataset.key || ''; else rpUi.inId = el.dataset.id || ''; rpUi.step = rpUi.out ? '' : 'out'; rpUi.q = ''; rpUi.page = 1; render(); return; }
-    if (action === 'rpDone') {
-      const c = mineOf(rpUi.out);
+    if (action === 'rpCls') { rpUi.cls = el.dataset.k || 'all'; rpUi.page = 1; render(); return; }
+    if (action === 'rpDone' || action === 'rpMod') {
+      const c = mineOf(rpUi.out), modId = action === 'rpMod' ? rpUi.inId : '';
       if (!c || !rpCanOut(c) || blocked() || !replOn()) { render(); return; }
       if (rpUi.way === 'garage') { const g = carItems().find(x=>itemKey(x) === rpUi.inKey && !x.value); if (!g) { render(); return; } draft[itemKey(g)] = '1'; repl.set(c.g, {way:'garage',key:itemKey(g)}); }
       else { const n = (vehCat()?.items || []).find(x=>x.id === rpUi.inId); if (!n || !(rpCanIn(n) || basket.veh.has(n.id))) { render(); return; } basket.veh.add(n.id); repl.set(c.g, {way:'phone',id:n.id}); }
       if (c.k) studio.delete('own:' + c.k);           // a car that goes out is not also changed
-      rpUi.open = false; syncPicks(); render(); toast(`${c.name} will be replaced: it goes in with Prepare`); return;
+      rpUi.open = false; syncPicks(); render(); toast(`${c.name} will be replaced: it goes in with Prepare`);
+      if (modId) studioOpen(modId);                   // 0.8.5: Modify first (paint, colours, rims, parts) on the car coming in
+      return;
     }
     if (action === 'swapCarsMore') { const id = el.dataset.id || ''; if (swapCarsAll.has(id)) swapCarsAll.delete(id); else swapCarsAll.add(id); render(); return; }
     if (action === 'gpSpot') { const tok = el.dataset.tok || '', to = el.dataset.to || '', k = Number(el.dataset.k); gpAsk = ''; gpLand = new Set();
@@ -4607,7 +4636,7 @@
       render(); return;
     }
     if (action === 'studioReset') { studio.delete(stId()); render(); return; }
-    if (action === 'studioDone') { const c = studioCar(), k = stId(); if (!studioUi.own) studioTick(c); studioUi.id = ''; studioUi.own = ''; syncPicks(); render(); if (c && studio.has(k)) toast(`${c.name}: ${k.startsWith('own:') ? 'changes saved, they go in with Prepare' : 'build saved'}`); return; }
+    if (action === 'studioDone') { const c = studioCar(), k = stId(); if (!studioUi.own) studioTick(c); studioUi.id = ''; studioUi.own = ''; syncPicks(); render(); if (c && studio.has(k)) toast(`${c.game || c.name}: ${k.startsWith('own:') ? 'changes saved, they go in with Prepare' : 'build saved'}`); return; }
     if (action === 'newsTry') { void newsSeen(); view = 'phone'; openDd = ''; render(); void loadPhone(); return; }
     if (action === 'newsClose') { void newsSeen(); return; }
     if (action === 'wnClose') { void whatsNewSeen(); return; }
@@ -4660,7 +4689,8 @@
     if (action === 'outfitRename') { outfitUi.edit = el.dataset.item || ''; render(); const f = document.getElementById('outfit-name'); if (f) { f.focus(); f.select(); } return; }
     if ((action === 'outfitsAll' || action === 'outfitsBoth') && !blocked()) { for (const i of action === 'outfitsBoth' ? outfitItems() : outfitItems(outfitUi.who)) if (!i.value) draft[itemKey(i)] = '1'; render(); return; }
     if (action === 'outfitsClear' && !blocked()) { for (const i of outfitItems()) draft[itemKey(i)] = money(i.value); render(); return; }
-    if (action === 'unlockTab') { unlockTab = el.dataset.tab; render(); if (unlockTab === 'wardrobe') void loadWardrobe(wardUi.who); else loadOpenTab(); return; }
+    if (action === 'edCat') { const c = CATS.find(x=>x.id === el.dataset.cat); if (!c) return; edCat = c.id; if (c.tabs?.length && !c.tabs.includes(unlockTab)) unlockTab = c.tabs[0]; render(); if (c.tabs?.length) { if (unlockTab === 'wardrobe') void loadWardrobe(wardUi.who); else loadOpenTab(); } if (el.dataset.jump) document.getElementById('ed-cats')?.scrollIntoView?.({block:'start', behavior:'smooth'}); return; }
+    if (action === 'unlockTab') { unlockTab = el.dataset.tab; edCat = CATS.find(c=>(c.tabs || []).includes(unlockTab))?.id || edCat; render(); if (unlockTab === 'wardrobe') void loadWardrobe(wardUi.who); else loadOpenTab(); return; }
     if (action === 'wardWho') { wardUi.who = Number(el.dataset.who); wardUi.page = 1; wardUi.open.clear(); render(); void loadWardrobe(wardUi.who); return; }
     if (action === 'wardCat') { wardUi.cat = el.dataset.cat || 'All'; wardUi.page = 1; render(); return; }
     if (action === 'wardMore') { wardUi.page++; render(); return; }
@@ -4683,11 +4713,6 @@
     }
     if (action === 'account' && !blocked()) { const a = state.accounts[Number(el.dataset.index)]; if (!accOpen(a)) void perform('account',{entryId:a.entryId}); return; }
     if (action === 'slot' && !blocked()) { selected = state.slots[Number(el.dataset.index)].file; render(); return; }
-    if (action === 'pickTier' && !blocked()) {
-      const tier = TIERS.find(x=>x.id === el.dataset.tier);
-      if (tier) { pickTier(tier.id); render(); toast(`${tier.name} (${tier.sub}) filled in — review, then prepare`); }
-      return;
-    }
     if (action === 'pocketAll') { const n = armory.who, c = (aux.pocket?.data?.characters || [])[n], can = (c?.consumables || []).filter(x=>x.state === 'add' || x.state === 'raise');
       if (can.every(x=>basket.pocket[n].has(x.id))) basket.pocket[n].clear(); else can.forEach(x=>basket.pocket[n].add(x.id)); syncPicks(); render(); return; }
     if (action === 'armoryWho') { armory.who = Number(el.dataset.who); armory.cls = 'All'; gunUi.kit = null; gunUi.kind = 'all'; render(); if (unlockTab === 'weapons') void loadCatalog('weapons', armory.who); return; }
@@ -4767,7 +4792,7 @@
     if (action === 'trialZone') { trialOpen = !trialOpen; trialAt = Date.now(); render(); return; }   // 0.5.1: fold / unfold New features
     if (action === 'toggleFeature' && !blocked()) {
       const id = el.dataset.feature;
-      if (id === 'money' && !pack.money) pack.money = TIERS[0].money;
+      if (id === 'money' && !pack.money) pack.money = Infinity;
       if (id === 'medals' && !pack.on.has(id) && !window.confirm(MEDAL_WARN)) return;   // 2026-12-05: a trophy cannot be taken back
       setFeature(id, !pack.on.has(id)); render(); return;
     }
@@ -4895,7 +4920,6 @@
     if (event.target.id === 'scenario') setScenario(event.target.value);
     if (event.target.id === 'cm-q') { cm.q = event.target.value.slice(0, 60); cm.open = ''; void loadComm(); return; }
     if (event.target.id === 'cm-fix') { cm.share.fix = event.target.checked; return; }
-    if (event.target.id === 'look-file') { const f = event.target.files?.[0]; event.target.value = ''; if (f) void lookFile(f); return; }
     if (event.target.id === 'cm-photo') { const files = event.target.files ? [...event.target.files] : []; event.target.value = ''; void cmAddPhotos(files); return; }
     if (event.target.id === 'ward-code-slot') { wardUi.code.slot = event.target.value; paintWardrobe(); return; }
     if (event.target.dataset?.ward && !blocked()) { const [n, i] = event.target.dataset.ward.split(':').map(Number), x = (wardUi.data[wardKey(n)] || []).find(y=>y.i === i); if (!event.target.checked) { wardUi.sel[n].delete(i); if (x && basket.pieces[n].get(x.slot) === i) basket.pieces[n].delete(x.slot); } else if (x && pieceOpen(n, x)) wardUi.sel[n].add(i); syncPicks(); render(); return; }
@@ -4942,18 +4966,20 @@
     if (el.id === 'veh-search') { vehUi.q = el.value; vehUi.cls = 'all'; vehUi.page = 1; paintVehicles(); return; }
     if (el.id === 'mine-search') { vehUi.mq = el.value; const box = document.getElementById('mine-box'); if (!box) return render(); box.innerHTML = mineList(); return; }
     if (el.id === 'gp-q') { gpAdd.q = el.value; const pos = el.selectionStart; render(); const n = document.getElementById('gp-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
+    if (el.id === 'sc-q') { const c = document.getElementById('sc-chips'), l = document.getElementById('sc-pick-list');   // 0.8.5: the list only
+      scUi.q = el.value; if (c && l) { const p = scPickParts(); c.innerHTML = p.chips; l.innerHTML = p.list; return; } }
     if (el.id === 'sc-q' || el.id === 'sc-lq') { scUi[el.id === 'sc-q' ? 'q' : 'lq'] = el.value; const id = el.id, pos = el.selectionStart; render(); const n = document.getElementById(id); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
     if (el.id === 'rp-q') { rpUi.q = el.value; rpUi.page = 1; const pos = el.selectionStart; render(); const n = document.getElementById('rp-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
     if (el.id === 'gun-search') { armory.q = el.value; if (catOk() && weaponsCat(armory.who)) { gunUi.kind = 'all'; paintGuns(); } else render(); return; }
     if (el.id === 'ward-search') { wardUi.q = el.value; wardUi.page = 1; const list = wardUi.data[wardKey(wardUi.who)]; if (list && list.some(x=>x.group || x.name)) { wardUi.group = 'all'; paintWardrobe(); } else render(); return; }
     if (el.id === 'studio-q') { studioUi.q = el.value; studioUi.page = 1; render(); const q = document.getElementById('studio-q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } return; }
-    if (el.id === 'studio-plate') {   // 0.6.5: only an owned, parked car shows this box; the plate goes in the game's layout
+    if (el.id === 'studio-plate') {   // the plate in the game's layout; 0.8.5: a new car's too (a Trial)
       const v = el.value.toUpperCase().replace(/[^A-Z0-9 ]/g,'').replace(/ {2,}/g,' ').slice(0,7); if (el.value !== v) el.value = v;
       const t = v.trim(), ok = !!plateHalves(t), now = (ownCopy(studioCar(), studioUi.own)?.plate || '').trim();
       const show = document.getElementById('st-plate-show'); if (show) show.innerHTML = plateShow(ok ? t : t || now);
-      const tag = document.querySelector('.st-tag-plate'); if (tag) tag.innerHTML = plateShow(ok ? t : now);
+      const tag = document.querySelector('.st-tag-plate'); if (tag) tag.innerHTML = ok ? plateShow(t) : now ? plateShow(now) : 'Random';
       const bad = document.getElementById('st-plate-bad'); if (bad) bad.hidden = !t || ok;
-      const sk = stId(), sv = {...(studio.get(sk) || {})}; if (ok && studioUi.own) sv.p = t; else delete sv.p;
+      const sk = stId(), sv = {...(studio.get(sk) || {})}; if (ok) sv.p = t; else delete sv.p;
       if (Object.keys(sv).length) studio.set(sk, sv); else studio.delete(sk); return; }
     if (el.id === 'phone-file') { void phoneUpload(el.files?.[0]); el.value = ''; return; }
     if (el.id === 'clab-note') { clab.note = el.value; const b = root.querySelector('[data-action="clabSend"]'); if (b) b.disabled = !clab.pick || !clab.note.trim() || clab.sending; return; }

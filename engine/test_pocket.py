@@ -28,8 +28,12 @@ for f in saves:
     low = [(c['key'], x) for c in r['characters'] for x in c['consumables'] if x['state'] in ('add', 'raise')]
     if not low:
         continue
+    try:
+        new, n = app._pocket_apply(b, {'lucia': 'all', 'jason': 'all'})
+    except app.Fail as e:          # 2026-12-08: a save already at the Items limit is refused, and says so (no write)
+        check(e.code == 'pocket_refused' and 'too many items' in e.detail, 'a full save is refused with the Items limit: ' + os.path.basename(os.path.dirname(f)) + ' (' + e.detail + ')')
+        continue
     tried += 1
-    new, n = app._pocket_apply(b, {'lucia': 'all', 'jason': 'all'})
     r2 = CN.read(new)
     after = {(c['key'], x['key']): x for c in r2['characters'] for x in c['consumables']}
     before = {(c['key'], x['key']): x for c in r['characters'] for x in c['consumables']}

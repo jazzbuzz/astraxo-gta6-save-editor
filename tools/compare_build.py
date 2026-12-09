@@ -75,6 +75,8 @@ CODE_FIELDS = ('co_argcount', 'co_posonlyargcount', 'co_kwonlyargcount', 'co_nlo
 # What update_app.ps1 bundles of engine/neon: these files (paths in engine/neon), and every *.webp right in the two
 # picture folders. Nothing else of engine/neon goes into a build: no tool, no test, no stray copy.
 NEON_FILES = ('NOTICE.md', 'vehicles.json', 'weapons.json', 'garments.json', 'garments_extra.json', 'clothes_ids.json', 'outfit_presets.json',
+              # 2026-12-08: the Save Garage data files (0.6.5, 0.8.4); no build before 0.8.4 carried them
+              'police_variants.json', 'named_outfits.json', 'wardrobe_ps5.json', 'standouts.json',
               'pictures/CREDITS.txt', 'pictures/weapons/CREDITS.txt', 'pictures/weapons/index.json')
 NEON_PIC_DIRS = ('pictures/vehicles', 'pictures/weapons')
 NEON_JSON = ('vehicles.json', 'weapons.json', 'garments.json', 'outfit_presets.json')
@@ -606,7 +608,7 @@ def main():
     # ---- data files: byte for byte, both ways ----
     if a.copy:
         pairs = {}
-        for sub in ('ui', 'vendor', os.path.join('engine', 'workers'), os.path.join('engine', 'rims')):     # rims: Car Studio, 2026-12-02
+        for sub in ('ui', 'vendor', os.path.join('engine', 'workers'), os.path.join('engine', 'rims'), os.path.join('engine', 'standouts')):     # rims: Car Studio, 2026-12-02; standouts: 0.8.4
             for rel, full in walk(os.path.join(a.copy, sub)).items():
                 pairs.setdefault(os.path.join(sub, rel), [None, None])[0] = full
             for rel, full in walk(os.path.join(internal, sub)).items():

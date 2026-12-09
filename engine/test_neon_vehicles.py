@@ -64,7 +64,8 @@ PASSED, FAILED = [], []
 T0 = time.monotonic()
 CODE, INVS, TABLE, REG = '$0x7a47cb05', '$0x789bdd41', '$0x6ebbccb1', '$0xabb1e011'
 MAIN, PARENTS = '$0xfc8f2620', '$0xd558e4da'
-OWNER = {'phone': True, 'phone_rule': 'cars', 'phone_trials': True, 'items_max': None}
+OWNER = {'phone': True, 'phone_rule': 'rows', 'phone_trials': True, 'items_max': None}   # 0.8.5: rows (PS5_ROWS_PROOF)
+OWNER_CARS = dict(OWNER, phone_rule='cars')   # a policy still saying Neon Tide's rule 'cars': ignored since 0.8.5
 USER = {'phone': True}            # the defaults: rule rows, no trials, Items refused above 5,832
 REAL_BASE = nv._base
 
@@ -177,17 +178,36 @@ def main_rows(b):
     return rows, flat(inv[PARENTS])
 
 
-def my_record(build, model, plate, footer, layout=(1, 5, 7)):
+def number_of(key):
+    """0.8.3: the record number an add writes, for every model (Neon Tide's rule from the key, 1 for 0)."""
+    return ((key >> 16) ^ key) & 0xffff or 1
+
+
+def my_record(build, model, plate, footer, layout=(1, 5, 7), key=None):
     """The record as the draft plan writes it out (Neon Tide build_record), built here on its own; layout (1, 7) leaves the
-    fuel section out."""
+    fuel section out. key given (0.8.3, an add): numbered from the key, and without the build's plate_text words (Save
+    Garage garageplates, read here from the vendored data file, not through the module under test)."""
     p = [x for x in build['parts'] if x != 0xbcd8a25f]
-    body = struct.pack('<IIIIII', 0, 0, 10, 1, build['spec'], model) + b'\0\0'
+    if key is not None:
+        p = [x for x in p if x not in PLATE_WORDS]
+    body = struct.pack('<IIIIII', 0, 0, 10, 1, build['spec'], model) + struct.pack('<H', number_of(key) if key is not None else 0)
     body += struct.pack('<III', 1, 4 * (len(p) + 1), 0) + struct.pack('<I', len(p)) + struct.pack('<%dI' % len(p), *p)
     if layout == (1, 5, 7):
         body += bytes.fromhex('05000000' '0c000000' '01000000' '0000803f' '00000000' '00000000')
     body += bytes.fromhex('07000000' '08000000' '00000000') + plate.encode()
     body += b'\xff\xff\xff\xff' + struct.pack('<II', footer, 0)
     return struct.pack('<I', len(body)) + body[4:]
+
+
+def _plate_words():
+    import importlib.util
+    sp = importlib.util.spec_from_file_location('gp_data', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sgx', 'garageplates.py'))
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    return frozenset(mod.PLATE_TEXT_WORDS)
+
+
+PLATE_WORDS = _plate_words()
 
 
 def rec_text(key, blob):
@@ -217,10 +237,11 @@ def insert_expected(old, cars, street_parent, radio, footer, guids, layout=(1, 5
             '$0xc63eb2eb', '$0x851442d9', '$0xb3d46c50', '$0xa5a2cfed', '$0xd65b1f97', '$0x28ce0fff', '$0xfb1eff6a',
             '$0xb4ca9f4d', '$0xa0481ea1', '$0xcba9e511', '$0x953769aa', '$0x6a775761']
     vals = {c: [] for c in cols}
-    for j, (m, key, item, nick, _) in enumerate(cars):
+    for j, (m, key, item, nick, _, serial) in enumerate(cars):
         b = m['build']
+        # 0.8.3 (car audit, Save Garage RED TAG): bitset 32, the game's value, and a serial of its own (checked in full_check)
         row = [str(guids[j]), str(street_parent), str(item & 0xffffffff), '576059957', '1', 'true', '0', '0',
-               str(s32(b['config'])), str(s32(nick[0])), str(s32(nick[1])), str(s32(key)), '48', '0', '0', '0',
+               str(s32(serial)), str(s32(nick[0])), str(s32(nick[1])), str(s32(key)), '32', '0', '0', '0',
                str(s32(b['preset'] or 0)), 'true', str(s32(radio))]
         for c, v in zip(cols, row):
             vals[c].append(v)
@@ -235,7 +256,7 @@ def insert_expected(old, cars, street_parent, radio, footer, guids, layout=(1, 5
         ins.append((inv.index(b']', k), (',%d' % par_first).encode()))
     for pos, text in sorted(ins, reverse=True):
         inv = inv[:pos] + text + inv[pos:]
-    recs = [rec_text(key, my_record(m['build'], m['hash'], plate, footer, layout)) for m, key, item, nick, plate in cars]
+    recs = [rec_text(key, my_record(m['build'], m['hash'], plate, footer, layout, key)) for m, key, item, nick, plate, _ in cars]
     e = veh.rindex(b']')
     veh = veh[:e] + (b',' if veh[e - 1:e] != b'[' else b'') + b','.join(recs) + veh[e:]
     secs[i_inv], secs[i_veh] = inv, veh
@@ -323,7 +344,11 @@ def full_check(name, old, new, log, rule='rows', layout=(1, 5, 7)):
     k = len(added)
     guids = t1['$0xb4bfeab1'][n:]
     cars = [(cat['offer'][a['id']], a['key'], a['item'], (t1['$0xb3d46c50'][n + j] & 0xffffffff, t1['$0xa5a2cfed'][n + j] & 0xffffffff),
-             a['plate']) for j, a in enumerate(added)]
+             a['plate'], a['serial']) for j, a in enumerate(added)]
+    # 0.8.3: each serial is its own: non-zero, never a build's configuration, used by no other row of the save
+    sers = [x & 0xffffffff for x in t1['$0x851442d9']]
+    check(all(a['serial'] and a['serial'] not in cat['configs'] and sers.count(a['serial'] & 0xffffffff) == 1 for a in added),
+          name + ': every new car has a serial of its own (not a configuration, unique in the save)')
     par, par_first = new_parent(old)
     want = insert_expected(old, cars, par, st[2], last_parked_footer(old), guids, layout, par_first)
     check(new == want, name + ': bytes = the old file + exactly the expected inserted text')
@@ -656,24 +681,40 @@ def case_catalog():
     pv = {i for i, m in cat['offer'].items() if m.get('variant')}
     # 0.6.5 (Save Garage's way, and the owner's saves: the game took 6 of 7 police-spec cars off his list): no police build
     # is offered; the 3 learned police versions and the 3 models whose own build names a police spec are withheld
-    check(cat['ok'] and len(cat['offer']) == 372 and len(pv) == 20 and all('_pv' in i for i in pv)
-          and sum('_u_' not in i for i in cat['offer'] if i not in pv) == 200 and len(cat['models']) == 328
-          and cat['withheld'] == dict({'firetruk2_pv0': 'same_as_plain'}, **{i: 'police_spec' for i in ('aleutian_police', 'apc_police', 'bison1800_police', 'montagne_police', 'riot', 'ambulance2')})
-          and sorted(i for i, m in cat['offer'].items() if m.get('base') and '_u_' not in i and i not in pv) == ['buffalo6_police', 'tempesta_police']
+    so = {i for i in cat['offer'] if nv.SO_SEP in i}      # 0.8.4: Save Garage's standouts (test_standouts.py)
+    check(cat['ok'] and len(cat['offer']) == 392 and len(so) == 20 and len(pv) == 20 and all('_pv' in i for i in pv)
+          and sum('_u_' not in i for i in cat['offer'] if i not in pv | so) == 200 and len(cat['models']) == 328
+          and {k: v for k, v in cat['withheld'].items() if '_so_' not in k} == dict({'firetruk2_pv0': 'same_as_plain'}, **{i: 'police_spec' for i in ('aleutian_police', 'apc_police', 'bison1800_police', 'montagne_police', 'riot', 'ambulance2')})
+          and sum('_so_' in k for k in cat['withheld']) == 33 and {v for k, v in cat['withheld'].items() if '_so_' in k} == {'offered_already'}
+          and sorted(i for i, m in cat['offer'].items() if m.get('base') and '_u_' not in i and i not in pv | so) == ['buffalo6_police', 'tempesta_police']
           and all(m.get('base') for i, m in cat['offer'].items() if '_u_' in i),
-          'catalog: 328 models, 352 offered (191 of the 194 buildable, the tempesta and 2 police looks; since 2026-12-02: + 7 learned, 152 unique versions) + 20 police configurations (0.6.5); withheld: the Pumper copy and the 6 police builds (police_spec)')
+          'catalog: 328 models, 352 offered (191 of the 194 buildable, the tempesta and 2 police looks; since 2026-12-02: + 7 learned, 152 unique versions) + 20 police configurations (0.6.5) + 20 standouts (0.8.4); withheld: the Pumper copy and the 6 police builds (police_spec), 33 standouts offered already')
     check(not any(m['class'] == 'Boat' for m in cat['offer'].values()), 'catalog: no boat offered')
     check(bl['vehicle_limit'] == nv.LIMIT and bl['omitted_part'] == nv.OMITTED_PART and bl['nick_flying'] == nv.NICK_FLYING
-          and [w['hash'] for w in bl['nick_words']] == list(nv.NICK_WORDS) and [w['word'] for w in bl['nick_words']] == list(nv.NICK_NAMES)
           and bl['plate_len'] == nv.PLATE_LEN and [c['key'] for c in bl['vehicle_columns']] == nv.COL_KEYS,
-          'catalog: limit, omitted part, nick words, plate length and the 19 columns = vehicles.json builder (Neon Tide)')
+          'catalog: limit, omitted part, the Flying word, plate length and the 19 columns = vehicles.json builder (Neon Tide)')
+    # 0.8.5: an app name word must be one of the game's VEH_NAME words (Save Garage's vehiclenames, the game's text):
+    # 9 of Neon Tide's 16 have no text in the game (its "Shark" stayed in 37 rows of the owner's saves, showing nothing),
+    # so NICK_WORDS keeps its 7 good words in their order and takes 9 of the game's own in their place
+    from sgx import vehiclenames
+    good = [w['hash'] for w in bl['nick_words'] if vehiclenames.word(w['hash'])]
+    check(len(nv.NICK_WORDS) == len(set(nv.NICK_WORDS)) == len(nv.NICK_NAMES) == len(bl['nick_words']) == 16
+          and [vehiclenames.word(h) for h in nv.NICK_WORDS] == list(nv.NICK_NAMES) and vehiclenames.word(nv.NICK_FLYING) == 'Flying'
+          and len(good) == 7 and [h for h in nv.NICK_WORDS if h in good] == good == list(nv.NICK_WORDS[:2]) + [h for h in nv.NICK_WORDS[2:] if h in good]
+          and not any(vehiclenames.word(w['hash']) for w in bl['nick_words'] if w['hash'] not in nv.NICK_WORDS)
+          and 0x82928465 in {w['hash'] & 0xffffffff for w in bl['nick_words'] if not vehiclenames.word(w['hash'])},
+          'catalog 0.8.5: 16 app name words, each one the game shows (Flying + word); Neon Tide\'s 7 good ones kept in their '
+          'order, its 9 the game has no text for (Shark among them) left out')
     fixed = {c['key']: c['value'] for c in bl['vehicle_columns'] if c['cell'] == 'Text'}
     mine = {k: nv._cell(nv.ROW_FIXED[name], enc).decode() for k, name, enc in nv.VEH_COLS if name in nv.ROW_FIXED and k in fixed}
-    check(mine == fixed and money.joaat('slotid_vehicle_0') == nv.ROW_FIXED['slot'] == 576059957,
-          'catalog: the fixed row values = Neon Tide VEHICLE_COLUMNS Text cells, slot = slotid_vehicle_0')
+    bits = next(k for k, name, _ in nv.VEH_COLS if name == 'bits')
+    check({k: v for k, v in mine.items() if k != bits} == {k: v for k, v in fixed.items() if k != bits}
+          and fixed.get(bits) == '48' and mine.get(bits) == '32' and nv.OLD_BITS == 48
+          and money.joaat('slotid_vehicle_0') == nv.ROW_FIXED['slot'] == 576059957,
+          'catalog: the fixed row values = Neon Tide VEHICLE_COLUMNS Text cells but the bitset: 32, the game’s (0.8.3), not 48; slot = slotid_vehicle_0')
     off = cat['offer']
-    t = {i: nv.trial(m, set()) for i, m in off.items() if '_u_' not in i and not m.get('variant')}   # 0.6.5 configurations: test_police_variants.py
-    check(all(t[i] for i, m in off.items() if '_u_' not in i and not m.get('variant') and not m['build']['sure'])
+    t = {i: nv.trial(m, set()) for i, m in off.items() if '_u_' not in i and nv.SO_SEP not in i and not m.get('variant')}   # 0.8.4 standouts: test_standouts.py   # 0.6.5 configurations: test_police_variants.py
+    check(all(t[i] for i, m in off.items() if '_u_' not in i and nv.SO_SEP not in i and not m.get('variant') and not m['build']['sure'])
           and all(nv.trial(m, set()) == 'police' for m in off.values() if m.get('variant')),
           'trials: every build Neon Tide does not mark sure has a badge (and every police configuration a police one)')
     check(t['buffalo'] is None and t['thrax'] == 'shared' and t['lazer'] == 'aircraft' and t['tempesta_police'] == 'police'
@@ -686,14 +727,16 @@ def case_catalog():
           'riot, montagne_police and the 3 learned ones withheld), 51 shared, 16 untried (ambulance2 withheld); 113 without')
     check(nv.trial(off['thrax'], {'thrax'}) is None, 'trials: a model in tested.json loses its badge')
     c = nv.catalog()
-    check(len(c['items']) == 372 and sum(x[1] for x in c['classes']) == 372 and all(i['cls'] in nv.CLASS_ORDER for i in c['items'])
+    check(len(c['items']) == 392 and sum(x[1] for x in c['classes']) == 392 and all(i['cls'] in nv.CLASS_ORDER for i in c['items'])
           and sum(1 for i in c['items'] if i['police']) == 20 and dict(c['classes']).get('police') == 22 and dict(c['classes']).get('emergency') == 3,
-          'catalog(): 372 items (0.6.5: + 20 police configurations, - the 6 police builds), class counts add up, every class mapped; Police 22, Fire & EMS 3')
+          'catalog(): 392 items (0.6.5: + 20 police configurations, - the 6 police builds; 0.8.4: + 20 standouts), class counts add up, every class mapped; Police 22, Fire & EMS 3')
     check(all((i['pic'] is None) == (i['credit'] is None) for i in c['items'])
           and [i['id'] for i in c['items'] if not i['pic']] == ['pulsebike']
-          and all(os.path.isfile(os.path.join(HERE, 'neon', 'pictures', 'vehicles', i['pic'] + '.webp')) for i in c['items'] if i['pic']),
-          'catalog(): a picture only with its credit label, the file exists; pulsebike has none')
-    check({i['credit'] for i in c['items']} == {'via GTA Wiki', 'via XenoKing', None}, 'catalog(): credit labels from the data')
+          and all(os.path.isfile(os.path.join(HERE, 'standouts', i['pic'] + '.webp') if i['pk'] == 's' else os.path.join(HERE, 'neon', 'pictures', 'vehicles', i['pic'] + '.webp')) for i in c['items'] if i['pic'])
+          and all((i['pk'] == 's') == (nv.SO_SEP in i['id']) for i in c['items']),
+          'catalog(): a picture only with its credit label, the file exists (standout photos in engine/standouts); pulsebike has none')
+    check({i['credit'] for i in c['items']} == {'via GTA Wiki', 'via XenoKing', nv.SO_CREDIT, None}
+          and all((i['credit'] == nv.SO_CREDIT) == (nv.SO_SEP in i['id']) for i in c['items']), 'catalog(): credit labels from the data (0.8.4: + the standout label)')
     g = {i['id']: i['garage'] for i in c['items']}
     check(g['thrax'] == 19 and g['lazer'] == 40 and g['buffalo'] is None, 'catalog(): Garage copies index for the two ways')
 
@@ -744,10 +787,15 @@ def case_read(saves):
           'save03/04: full when every row counts, room 21 when only cars count')
     on = dict(OWNER)                                   # the scan row exists only with a policy that turns it on
     row = nv.phone_items(*money._load(saves['save02.dat'])[:2], on)
-    check(len(row) == 1 and row[0]['kind'] == 'phonecars' and row[0]['value'] == 20 and row[0]['max'] == 41
-          and (row[0]['roomRows'], row[0]['roomCars'], row[0]['why']) == (20, 21, None), 'phone_items: save02 row 20 / max 41, rooms 20 and 21')
+    check(len(row) == 1 and row[0]['kind'] == 'phonecars' and row[0]['value'] == 20 and row[0]['max'] == 40 and row[0]['room'] == 20
+          and (row[0]['roomRows'], row[0]['roomCars'], row[0]['why']) == (20, 21, None),
+          'phone_items: save02 row 20 / max 40 (0.8.5: room by rows, 20), rooms 20 and 21')
+    check(row == nv.phone_items(*money._load(saves['save02.dat'])[:2], OWNER_CARS),
+          'phone_items 0.8.5: a policy saying rule cars gets the same row (the game keeps only the first 40 rows)')
     row = nv.phone_items(*money._load(saves['save03.dat'])[:2], on)
-    check(row[0]['value'] == 40 and row[0]['max'] == 61 and row[0]['roomRows'] == 0, 'phone_items: save03 row 40 / max 61, no room by rows')
+    check(row[0]['value'] == 40 and row[0]['max'] == 40 and row[0]['room'] == row[0]['roomRows'] == 0 and row[0]['why'] == 'full'
+          and row[0]['roomCars'] == 21 and row == nv.phone_items(*money._load(saves['save03.dat'])[:2], OWNER_CARS),
+          'phone_items: save03 row 40 / max 40, full (0.8.5: no room by rows, also under a policy saying rule cars)')
     row = nv.phone_items(*money._load(saves['save06.dat'])[:2], on)
     check(row[0]['why'] == 'no_street' and row[0]['max'] == 0, 'phone_items: save06 says no_street')
 
@@ -760,19 +808,21 @@ def case_vectors(saves):
     new, log = nv.add_phone_cars(b, ['buffalo'])
     a = log['vehicles'][0]
     full_check('TV2 save02+buffalo', b, new, log)
-    check(len(b) == 2309712 and len(new) == 2312224 and log['rows'] == [20, 21] and log['items'] == [5786, 5787],
-          'TV2: file 2,309,712 -> 2,312,224 bytes, rows 20 -> 21, Items 5,786 -> 5,787')
+    # 0.8.3: the buffalo build's one plate_text word is left out (141 parts, not 142) and the record is numbered
+    check(len(b) == 2309712 and len(new) == 2312208 and log['rows'] == [20, 21] and log['items'] == [5786, 5787],
+          'TV2: file 2,309,712 -> 2,312,208 bytes, rows 20 -> 21, Items 5,786 -> 5,787')
     t, reg, recs = table(new)
     blob = bytes(recs[-1]['$0x08ccb621']['$data'])
-    check(blob[:42].hex() == '9a020000' '00000000' '0a000000' '01000000' '41d8c58f' 'c616d5ed' '0000' '01000000' '3c020000'
-          '00000000' '8e000000', 'TV2: record header bytes as the research vector')
+    check(blob[:42].hex() == '96020000' '00000000' '0a000000' '01000000' '41d8c58f' 'c616d5ed' + struct.pack('<H', number_of(a['key'])).hex()
+          + '01000000' '38020000' '00000000' '8d000000' and number_of(a['key']) == 37779,
+          'TV2: record header bytes as the research vector (0.8.3: number 37779 from the key, 141 parts)')
     check(blob[-44:].hex() == '0000803f' '00000000' '00000000' '07000000' '08000000' '00000000' + a['plate'].encode().hex()
-          + 'ffffffff' + struct.pack('<I', 1975288721).hex() + '00000000' and len(blob) == 666,
-          'TV2: 666 bytes, tail: full tank, plate, end mark, footer 1975288721 (last parked record)')
+          + 'ffffffff' + struct.pack('<I', 1975288721).hex() + '00000000' and len(blob) == 662,
+          'TV2: 662 bytes, tail: full tank, plate, end mark, footer 1975288721 (last parked record)')
     check(t['$0xc5730137'][20] == 120 and t['$0x6a775761'][20] == -1478142047 and t['$0xbe8e255c'][20] == 1983035842
-          and t['$0x851442d9'][20] == 204184840 and t['$0x12ae4287'][20] == 576059957 and t['$0x28ce0fff'][20] == 48
+          and t['$0x851442d9'][20] == s32(a['serial']) != s32(204184840) and t['$0x12ae4287'][20] == 576059957 and t['$0x28ce0fff'][20] == 32
           and t['$0x63b44f39'][20] is True and t['$0x953769aa'][20] is True and t['$0xd65b1f97'][20] == s32(a['key']),
-          'TV2: row under parent 120 (personal), radio -1478142047, item, config, slot, bitset 48, flags, signed key')
+          'TV2: row under parent 120 (personal), radio -1478142047, item, its own serial (not config 204184840), slot, bitset 32, flags, signed key')
     b3 = saves['save03.dat']
     check(raises('phone_full', nv.add_phone_cars, b3, ['buffalo']), 'TV1: memory.dat (40 rows) refused under rule rows')
     seed(2)
@@ -780,20 +830,20 @@ def case_vectors(saves):
     full_check('TV1 save03+buffalo (cars)', b3, new3, log3, 'cars')
     t3, _, recs3 = table(new3)
     blob3 = bytes(recs3[-1]['$0x08ccb621']['$data'])
-    check(len(new3) == 2116144 and log3['rows'] == [40, 41] and log3['cars'] == [19, 20] and t3['$0xc5730137'][40] == 182
+    check(len(new3) == 2116128 and log3['rows'] == [40, 41] and log3['cars'] == [19, 20] and t3['$0xc5730137'][40] == 182
           and t3['$0x6a775761'][40] == -472583882 and blob3[-8:-4] == struct.pack('<I', 1644438779),
-          'TV1: 2,116,144 bytes, rows 40 -> 41, cars 19 -> 20, parent 182, radio -472583882, footer 1644438779')
+          'TV1: 2,116,128 bytes, rows 40 -> 41, cars 19 -> 20, parent 182, radio -472583882, footer 1644438779')
     # signs: keys, items and configs on both sides of 2^31
-    for sd in range(1, 40):
+    for sd in range(1, 400):                     # 0.8.3: a key and a serial both >= 2^31
         seed(sd)
         n2, l2 = nv.add_phone_cars(b, ['avarus'])
-        if l2['vehicles'][0]['key'] >= 1 << 31:
+        if l2['vehicles'][0]['key'] >= 1 << 31 and l2['vehicles'][0]['serial'] >= 1 << 31:
             break
     t2, _, r2 = table(n2)
     k2 = l2['vehicles'][0]['key']
     check(k2 >= 1 << 31 and t2['$0xd65b1f97'][20] == k2 - (1 << 32) and r2[-1]['$0x1b60404d'] == k2
           and t2['$0xbe8e255c'][20] == off['avarus']['build']['item'] >= 1 << 31
-          and t2['$0x851442d9'][20] == off['avarus']['build']['config'] - (1 << 32),
+          and l2['vehicles'][0]['serial'] >= 1 << 31 and t2['$0x851442d9'][20] == l2['vehicles'][0]['serial'] - (1 << 32),
           'signs: a key >= 2^31 is negative in SaveKeys and unsigned in the record; ItemIds unsigned; SerialNumbers signed')
     full_check('signs save02+avarus', b, n2, l2)
     seed(3)
@@ -808,8 +858,11 @@ def case_vectors(saves):
     raw_dubsta = next(m for m in json.load(open(os.path.join(HERE, 'neon', 'vehicles.json'), encoding='utf-8'))['models'] if m['id'] == 'dubsta')
     check(0xbcd8a25f in raw_dubsta['build']['parts'] and 0xbcd8a25f not in off['dubsta']['build']['parts']
           and all(struct.pack('<I', t) not in blob5[42:-44] for t in nv.TRACKER_PARTS)
-          and struct.unpack_from('<I', blob5, 38)[0] == len(raw_dubsta['build']['parts']) - 1 == len(off['dubsta']['build']['parts']),
-          'parts: the tracker 0xbcd8a25f left out (Neon Tide OMITTED_PART; 2026-12-05 every tracker word), the stock parts otherwise as the build')
+          and len(raw_dubsta['build']['parts']) - 1 == len(off['dubsta']['build']['parts'])
+          and struct.unpack_from('<I', blob5, 38)[0] == len([p for p in off['dubsta']['build']['parts'] if p not in PLATE_WORDS])
+          and set(off['dubsta']['build']['parts']) & PLATE_WORDS
+          and not any(struct.pack('<I', w) in blob5[42:42 + 4 * struct.unpack_from('<I', blob5, 38)[0]] for w in set(off['dubsta']['build']['parts']) & PLATE_WORDS),
+          'parts: the tracker 0xbcd8a25f left out (Neon Tide OMITTED_PART; 2026-12-05 every tracker word) and (0.8.3) its plate_text word, the stock parts otherwise as the build')
     seed(4)
     n8, l8 = nv.add_phone_cars(saves['save08.dat'], ['akane'])
     full_check('footer save08+akane', saves['save08.dat'], n8, l8)
@@ -853,7 +906,14 @@ def case_limits(saves):
     check(raises('phone_full', nv.add_phone_cars, b, free[:21]), 'limit: a basket of 21 into room 20 refused whole')
     seed(11)
     n2, l2 = nv.add_phone_cars(new, [free[20]], rule='cars')
-    check(nv.phone_state(n2, 'cars')['cars'] == 40 and l2['rows'] == [40, 41], 'limit: rule cars takes the 40th car as row 41')
+    check(nv.phone_state(n2, 'cars')['cars'] == 40 and l2['rows'] == [40, 41],
+          'limit: add_phone_cars rule cars (tools only) takes the 40th car as row 41; 0.8.5: the game drops it (PS5_ROWS_PROOF)')
+    e40, s40 = money._load(new)[:2]
+    inv40, veh40 = s40[money._sec(e40, money.SEC_INV)], s40[money._sec(e40, money.SEC_VEH)]
+    check(raises('phone_full', nv.patch_phone, inv40, veh40, [free[20]], None, OWNER_CARS)
+          and raises('phone_full', nv.patch_phone, inv40, veh40, [free[20]], None, OWNER)
+          and nv.phone_items(e40, s40, OWNER_CARS)[0]['why'] == 'full',
+          'limit 0.8.5: the app\'s writer (patch_phone) refuses a 41st row, also under a policy saying rule cars')
     check(raises('phone_full', nv.add_phone_cars, n2, [free[21]], rule='cars'), 'limit: the 41st car refused (rule cars)')
     b3 = saves['save03.dat']
     f3 = [i for i in sorted(off) if off[i]['build']['sure'] and not off[i]['build']['air'] and i not in nv.owned_ids(b3)]
@@ -926,8 +986,8 @@ def case_undo(saves):
     s = secs[i]
     k = s.index(b'"$0x28ce0fff":', s.index(b'"%s":{' % TABLE.encode()))
     q = s.index(b']', k)
-    assert s[q - 3:q] == b',48'
-    secs[i] = s[:q - 2] + b'32' + s[q:]          # what the game writes once it has the car: bitset 32
+    assert s[q - 3:q] == b',32'
+    secs[i] = s[:q - 2] + b'2080' + s[q:]        # 0.8.3: we write the game's 32; the game adds 0x800 once the car is out
     saved = money._rebuild(head, ents, secs, gaps, tail)
     check(raises('vehicle_changed', nv.remove_phone_cars, saved, [keys[2]]) and nv.added_keys(saved) == keys[:2],
           'undo: a vehicle the game has saved since is refused')
@@ -1028,7 +1088,10 @@ def case_policy(saves):
           and P({'phone': True, 'items_max': True})['items_max'] == 5832 and P({'items_max': None})['items_max'] is None,
           'policy: fail closed (off, rows, no trials, Items 5,832) unless a valid value turns each on')
     check(nv.build_policy(True) == nv.OWNER_POLICY == OWNER and nv.build_policy(True) is not nv.OWNER_POLICY,
-          'policy: the owner build gets the list, rule cars, trials, no Items refusal')
+          'policy: the owner build gets the list, rule rows (0.8.5, PS5_ROWS_PROOF), trials, no Items refusal')
+    check(P(OWNER_CARS) == P(OWNER) == dict(OWNER) and P({'phone': True, 'phone_rule': 'cars'}) == dict(nv.POLICY_OFF, phone=True)
+          and nv.PS5_ROWS_PROOF == '2026-12-09',
+          'policy 0.8.5: a policy saying rule cars is read as rows (the owner\'s PS5, 2026-12-09: rows past the 40th are dropped)')
     with switches(None):
         check(nv.build_policy(False) is None and nv.build_policy(None) is None and nv.build_policy(1) is None
               and nv.build_policy('owner') is None, 'policy: a user build is off without tested.json (only True is the owner)')
@@ -1042,8 +1105,8 @@ def case_policy(saves):
         check(nv.build_policy(False) == {'phone': True, 'phone_rule': 'rows', 'phone_trials': False, 'items_max': 5832},
               'policy: base test recorded -> users on, rule rows, no trials, Items refused above 5,832')
     with switches('switches-pool'):
-        check(nv.build_policy(False) == {'phone': True, 'phone_rule': 'cars', 'phone_trials': True, 'items_max': 5832},
-              'policy: tested.json phone_rule cars and trials_for_users true carry over; the Items ceiling stays')
+        check(nv.build_policy(False) == {'phone': True, 'phone_rule': 'rows', 'phone_trials': True, 'items_max': 5832},
+              'policy: tested.json trials_for_users true carries over; 0.8.5: its phone_rule cars does not (rows); the Items ceiling stays')
     b = saves['save02.dat']
     ents, secs = money._load(b)[:2]
     inv, veh = secs[money._sec(ents, money.SEC_INV)], secs[money._sec(ents, money.SEC_VEH)]
@@ -1166,8 +1229,9 @@ def case_pool(saves):
         ents, secs = money._load(b5)[:2]
         row = nv.phone_items(ents, secs, USER)[0]
         check(row['why'] == 'pool_untested' and row['max'] == row['value'] == 5 and row['roomRows'] == row['roomCars'] == 0
-              and nv.phone_items(ents, secs, OWNER)[0]['placementTrial'] and nv.phone_items(ents, secs, OWNER)[0]['room'] == 36,
-              'pool: the scan row of a user build offers no room; the owner build (rule cars: 4 cars) sees room 36 and the trial')
+              and nv.phone_items(ents, secs, OWNER)[0]['placementTrial'] and nv.phone_items(ents, secs, OWNER)[0]['room'] == 35
+              and nv.phone_items(ents, secs, OWNER_CARS)[0]['room'] == 35,
+              'pool: the scan row of a user build offers no room; the owner build (0.8.5: by rows, 5 rows) sees room 35 and the trial')
         inv, veh = secs[money._sec(ents, money.SEC_INV)], secs[money._sec(ents, money.SEC_VEH)]
         check(raises('pool_untested', nv.patch_phone, inv, veh, ['akane'], None, USER)
               and nv.patch_phone(inv, veh, ['akane'], None, OWNER)[2]['placementTrial'], 'pool: users refused, the owner tests it')
@@ -1267,7 +1331,7 @@ def case_undo_guards(saves):
     refused(set_record(new, key, lambda x: set_plate(x, 'NT4K2Q9Z')), 'our row values and layout with a Neon Tide plate (NT...)')
     refused(set_record(new, key, drop_fuel), 'our record laid out 1,7 as the game keeps a tool\'s record')
     refused(set_record(new, key, lambda x: x[:24] + b'\x2a\x00' + x[26:]), 'record bytes 24-25 set')
-    changed = {'out': False, 'slot': 0, 'qty': 2, 'modshop': 1, 'spot': 1, 'bits': 32, 'owner': 1, 'prop': 1, 'repair': 1, 'b953': False}
+    changed = {'out': False, 'slot': 0, 'qty': 2, 'modshop': 1, 'spot': 1, 'bits': 2080, 'owner': 1, 'prop': 1, 'repair': 1, 'b953': False}
     col = {name: k for k, name, _ in nv.VEH_COLS}
     for name in ['out'] + sorted(set(changed) - {'out'}):
         refused(set_cells(new, {(col[name], r): changed[name]}), 'fixed cell %s changed (%r)' % (name, changed[name]))
@@ -1281,7 +1345,7 @@ def case_evidence(saves):
     t9, _, recs9 = table(b9)
     col = {name: k for k, name, _ in nv.VEH_COLS}
     fixed = lambda t, r: {name: t[col[name]][r] for name in nv.ROW_FIXED}
-    want = {name: v for name, v in nv.ROW_FIXED.items()}
+    want = dict(nv.ROW_FIXED, bits=nv.OLD_BITS)   # that tool wrote 48, as this module did up to 0.8.2 (ROW_FIXED 32 since 0.8.3)
     by_key = {r['$0x1b60404d']: bytes(r['$0x08ccb621']['$data']) for r in recs9}
     nv_rows = {}
     for r in range(len(t9['$0xb4bfeab1'])):
@@ -1305,7 +1369,8 @@ def case_evidence(saves):
           'evidence: save10, the same slot after more play (%d sections differ, PlayerPed among them): the 3 rows and records '
           'unchanged' % len(diff))
     v9 = nv.vehicles(b9)['rows']
-    check([v9[nv_rows[i][0]]['phoneName'] for i in ('buzzard', 'lazer', 'nimbus')] == ['Flying Machine', 'Flying Beast', 'Flying Shark']
+    # 0.8.5: the app names as the game shows them (sgx/vehiclenames): Neon Tide's "Shark" is no VEH_NAME word, so "Flying"
+    check([v9[nv_rows[i][0]]['phoneName'] for i in ('buzzard', 'lazer', 'nimbus')] == ['Flying Machine', 'Flying Beast', 'Flying']
           and not any(v9[nv_rows[i][0]]['added'] for i in nv_rows) and all(raises('vehicle_changed', nv.remove_phone_cars, b9,
           [t9['$0xd65b1f97'][nv_rows[i][0]] & 0xffffffff]) for i in nv_rows), 'evidence: another tool\'s rows are never ours to remove')
     t3, _, recs3 = table(b3)
@@ -1351,10 +1416,11 @@ def case_flying(saves):
     seed(90)
     new, log = nv.add_phone_cars(b9, air[:9])
     names = [r['phoneName'] for r in nv.vehicles(new)['rows'] if r['phoneName']]
-    check([v['phoneName'] for v in log['vehicles']] == ['Flying ' + w for w in ('Monster', 'Wagon', 'Hammer', 'Cruiser', 'Rider',
-                                                                               'Dream', 'Rocket', 'Whale', 'Eagle')]
-          and len(names) == len(set(names)) == 12, 'flying: save09 has Machine, Beast, Shark; 9 more take the next unused words, no '
-                                                     'second Shark')
+    check([v['phoneName'] for v in log['vehicles']] == ['Flying ' + w for w in ('Monster', 'Wagon', 'Chopper', 'Cruiser', 'Rider',
+                                                                               'Dream', 'Rocket', 'Racer', 'Raider')]
+          and len(names) == len(set(names)) == 12 and all(nv.app_name(nv.NICK_FLYING, h) == 'Flying ' + w for h, w in zip(nv.NICK_WORDS, nv.NICK_NAMES)),
+          'flying: save09 has Machine, Beast and Neon Tide\'s Shark (the game shows "Flying"); 9 more take the next unused '
+          'words (0.8.5: words the game shows), no name twice')
     full_check('flying save09+9 aircraft', b9, new, log)
     b5 = saves['save05.dat']
     air5 = sorted(i for i, m in off.items() if '_u_' not in i and m['build']['air'] and i not in nv.owned_ids(b5))
@@ -1428,7 +1494,8 @@ def case_tempesta(saves):
     cat = nv.catalog_data()
     c = nv.catalog()
     ids = {i['id'] for i in c['items']}
-    check('tempesta' in cat['offer'] and 'tempesta_police' in cat['offer'] and cat['withheld'] == dict({'firetruk2_pv0': 'same_as_plain'}, **{i: 'police_spec' for i in ('aleutian_police', 'apc_police', 'bison1800_police', 'montagne_police', 'riot', 'ambulance2')})
+    check('tempesta' in cat['offer'] and 'tempesta_police' in cat['offer'] and {k: v for k, v in cat['withheld'].items() if '_so_' not in k} == dict({'firetruk2_pv0': 'same_as_plain'}, **{i: 'police_spec' for i in ('aleutian_police', 'apc_police', 'bison1800_police', 'montagne_police', 'riot', 'ambulance2')})
+          and sum('_so_' in k for k in cat['withheld']) == 33 and {v for k, v in cat['withheld'].items() if '_so_' in k} == {'offered_already'}
           and c['withheld'] == [{'id': i, 'why': w} for i, w in sorted(cat['withheld'].items())]
           and {'tempesta', 'tempesta_police'} <= ids and len(cat['mod_rows'][cat['offer']['tempesta']['hash']]) == 26
           and len(cat['mod_rows_before'][cat['offer']['tempesta']['hash']]) == 27
@@ -1472,8 +1539,8 @@ def case_items(saves):
     e1, s1 = money._load(b1)[:2]
     r1 = nv.phone_items(e1, s1, USER)[0]
     r2 = nv.phone_items(e1, s1, OWNER)[0]
-    check(r1['why'] == 'items' and r1['max'] == r1['value'] and r2['why'] is None and r2['room'] == 20 and r2['itemsOver'],
-          'items: save01 for users: no room (items); for the owner: room 20 with the warning itemsOver')
+    check(r1['why'] == 'items' and r1['max'] == r1['value'] and r2['why'] is None and r2['room'] == 19 == 40 - r2['value'] and r2['itemsOver'],
+          'items: save01 for users: no room (items); for the owner: room 19 (0.8.5: by rows, 21 rows) with the warning itemsOver')
 
 
 def case_more(saves):
@@ -1614,7 +1681,7 @@ def case_all():
         st = street(b)
         t1 = table(new)[0]
         n = len(table(b)[0]['$0xb4bfeab1'])
-        cars = [(off[pick], log['vehicles'][0]['key'], off[pick]['build']['item'], (0, 0), log['vehicles'][0]['plate'])]
+        cars = [(off[pick], log['vehicles'][0]['key'], off[pick]['build']['item'], (0, 0), log['vehicles'][0]['plate'], log['vehicles'][0]['serial'])]
         want = insert_expected(b, cars, st[1], st[2], last_parked_footer(b), t1['$0xb4bfeab1'][n:])
         check(new == want, 'all %s: bytes = old + expected text' % h[:8])
         check(only_changed(b, new, {money.SEC_INV, money.SEC_VEH}) and game_end(new) and sections_read(new),

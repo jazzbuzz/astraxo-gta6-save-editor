@@ -32,8 +32,12 @@ try:
         if b in seen or len(b) < 100000:
             continue
         try:
-            money.scan(b)
+            items = money.scan(b)['items']
         except money.SaveError:
+            continue
+        # 0.8.5e: a source with a money row that takes +1000 (the edit below needs one; a new game's first saves, as the
+        # owner downloaded on 2026-12-09, have none yet)
+        if not any(i['kind'] in ('cash', 'bank', 'savings') and (i.get('max') is None or i['value'] + 1000 <= i['max']) for i in items):
             continue
         seen.add(b)
         srcs.append({'id': 'src%d' % len(srcs), 'user': 'Friend', 'subtitle': 'Source %d' % len(srcs), 'file': Path(p).parent.name,

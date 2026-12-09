@@ -122,7 +122,7 @@ def main():
     try:
         # ---------------------------------------------------------------------------------------- A policy
         print('A. policy', flush=True)
-        check(app.VERSION == '0.8.2', 'VERSION is 0.8.2')
+        check(app.VERSION == '0.8.5', 'VERSION is 0.8.5')
         on_disk = json.loads(app.tested_path().read_text('utf-8'))
         check(not any(on_disk['release'].values()) and on_disk['trials_for_users'] is False and on_disk['items'] == {'rule': 'new', 'max': 5832}
               and on_disk['preset_kinds'] == [] and on_disk['body_sets'] is False
@@ -144,8 +144,10 @@ def main():
             check(app.policy_now()['release']['phonecars'] is False, 'release.phonecars waits for one tested vehicle (the base PS5 test)')
         with Tested(dict(ALL_ON, items={'rule': 'warn'}, phone_rule='cars', trials_for_users=True, preset_kinds=['activity', 'x'])):
             p = app.policy_now()
-            check(p['items'] == {'rule': 'warn', 'max': None} and p['phone']['maxRows'] is None and p['trials'] and p['presetKinds'] == ['activity'],
-                  'tested.json switches: Items warn, rule cars, trials for users, preset kinds (junk dropped)', p)
+            check(p['items'] == {'rule': 'warn', 'max': None} and p['phone'] == {'rule': 'rows', 'maxCars': 40, 'maxRows': 40} and p['trials']
+                  and p['presetKinds'] == ['activity'],
+                  'tested.json switches: Items warn, trials for users, preset kinds (junk dropped); 0.8.5: phone_rule cars no longer '
+                  'switches the rule (the game keeps only the first 40 rows, neon_vehicles.PS5_ROWS_PROOF)', p)
         with Tested({'release': {'phonecars': 1, 'gunkits': 'yes'}, 'items': {'max': -5}, 'preset_kinds': 'set'}):
             p = app.policy_now()
             check(not any(p['release'].values()) and p['items']['max'] == 5832 and p['presetKinds'] == [], 'malformed switches count as off', p)
@@ -156,13 +158,16 @@ def main():
         code, r = post('/api/test_mode', {'on': True})
         p = app.policy_now()
         check(code == 200 and r['policy']['testMode']['on'] and all(p['release'].values()) and p['trials']
-              and p['phone'] == {'rule': 'cars', 'maxCars': 40, 'maxRows': None} and p['items'] == {'rule': 'warn', 'max': None}
-              and p['presetKinds'] == ['set', 'activity'] and p['bodySets'] is True, 'Test mode on: every kind, trials, no row cap, Items warn, the body sets (Naked) listed (owner 2026-12-05)', (code, p))
+              and p['phone'] == {'rule': 'rows', 'maxCars': 40, 'maxRows': 40} and p['items'] == {'rule': 'warn', 'max': None}
+              and p['presetKinds'] == ['set', 'activity'] and p['bodySets'] is True,
+              'Test mode on: every kind, trials, Items warn, the body sets (Naked) listed (owner 2026-12-05); 0.8.5: the 40-row cap '
+              'stays (the game keeps only the first 40 rows, PS5_ROWS_PROOF)', (code, p))
         check(json.loads((app.DATA / 'consoles' / 'TESTHOST' / 'settings.json').read_text('utf-8'))['testAccounts'] == ['abcd1234'],
               'Test mode is kept by the PS5 account id, per console')
         m = app.money_policy(p)
-        check(m['phone'] and m['phone_rule'] == 'cars' and m['phone_trials'] and m['items_max'] is None and m['items_max_new'] is None
-              and m['allow_trial'] and m['gunrows'] and m['preset_kinds'] is None, 'money_policy in Test mode: neon_vehicles OWNER_POLICY keys, both slot kinds', m)
+        check(m['phone'] and m['phone_rule'] == 'rows' == app.neon_vehicles.OWNER_POLICY['phone_rule'] and m['phone_trials'] and m['items_max'] is None
+              and m['items_max_new'] is None and m['allow_trial'] and m['gunrows'] and m['preset_kinds'] is None,
+              'money_policy in Test mode: neon_vehicles OWNER_POLICY keys (0.8.5: rule rows), both slot kinds', m)
         app.STATE['user'] = {'id': 'FFFF0000', 'name': 'someone else'}
         check(not app.policy_now()['testMode']['on'] and not any(app.policy_now()['release'].values()), 'another PS5 user: no Test mode, nothing released')
         app.STATE['user'] = None
@@ -177,7 +182,7 @@ def main():
         rows = st['slots'][0]['items']
         kinds = {i['kind'] for i in rows}
         check(NEW <= kinds, 'Test mode: the rows of the new kinds (read again under the new policy)', kinds & NEW)
-        check(st['catalog']['ok'] and st['catalog']['version'] and st['catalog']['vehicles'] == 194 and st['version'] == '0.8.2'
+        check(st['catalog']['ok'] and st['catalog']['version'] and st['catalog']['vehicles'] == 194 and st['version'] == '0.8.5'
               and 'policySig' not in st['slots'][0], 'state: catalog summary, version; no policySig', st['catalog'])
         pr = next(i for i in rows if i['kind'] == 'presets' and i['inv'] == 0)
         check(pr['free'] == sum(pr['freeByKind'].values()) and pr['max'] == pr['value'] + pr['free'], 'presets row: free counts both kinds in Test mode', pr)
@@ -218,13 +223,22 @@ def main():
         with Tested(dict(ALL_ON)):
             v = app.catalog_answer({'slot': slot['file'], 'kind': 'vehicles'})
             VK = {'id', 'name', 'maker', 'cls', 'clsData', 'group', 'pic', 'credit', 'trial', 'flags', 'locked', 'owned', 'ownedBase', 'garage', 'studio', 'unique', 'own',
-                  'sub', 'police'}                 # 0.6.5: the Police sub-group (Police chip only; Fire & EMS has none) and a police configuration's facts
-            check(len(v['items']) == 372 and sum('_u_' in x['id'] for x in v['items']) == 152 and all(set(x) == VK for x in v['items'])
+                  'sub', 'police',                 # 0.6.5: the Police sub-group (Police chip only; Fire & EMS has none) and a police configuration's facts
+                  'game', 'ver'}                   # 0.8.5 (owner: "names make them exactly as in game!"): the game's name, the version in ()
+            check(len(v['items']) == 392 and sum('_so_' in x['id'] for x in v['items']) == 20 and sum('_u_' in x['id'] for x in v['items']) == 152 and all(set(x) == VK for x in v['items'])
                   and sum(1 for x in v['items'] if x['police']) == 20 and all((x['sub'] is not None) == (x['cls'] == 'police') for x in v['items'])
                   # 'own' (2026-12-03): the owned copies the Car Studio can change, only on an owned car, in their shape
-                  and all(isinstance(x['own'], list) and (x['owned'] or not x['own']) and all(set(o) == {'k', 'plate', 'plateWhy', 'rim', 'paint', 'mods'} for o in x['own']) for x in v['items']) and v['phone']['released'] and v['phone']['rule'] == 'rows',
-                  'vehicles, released for users: 372 cars (200 + 152 unique + 20 police and emergency configurations, 0.6.5: the 6 police builds the game deletes are withheld) in the contract\'s shape (0.4.0-police: + the tempesta and 2 police '
+                  and all(isinstance(x['own'], list) and (x['owned'] or not x['own']) and all(set(o) == {'k', 'plate', 'plateWhy', 'plateTrial', 'rim', 'paint', 'mods'} for o in x['own']) for x in v['items']) and v['phone']['released'] and v['phone']['rule'] == 'rows',
+                  'vehicles, released for users: 392 cars (200 + 152 unique + 20 police and emergency configurations + 20 standouts (0.8.4), 0.6.5: the 6 police builds the game deletes are withheld) in the contract\'s shape (0.4.0-police: + the tempesta and 2 police '
                   'versions)', len(v['items']))
+            gn = {x['id']: (x['game'], x['ver']) for x in v['items']}
+            check(all(isinstance(x['game'], str) and x['game'] and x['game'] == x['game'].strip() for x in v['items'])
+                  and all(x['ver'] is None or (x['name'].endswith('(%s)' % x['ver'])) for x in v['items'])
+                  and gn['akane'] == ('Akane', None) and gn['rhino'] == ('Rhino Tank', None) and gn['brigade'] == ('Brigade', None)
+                  and gn['tempesta'] == ('Tempesta', None) and gn['tempesta_police'] == ('Tempesta', 'police')
+                  and gn['buffalo6_police'] == ("'19 Buffalo", 'police'),
+                  'vehicles 0.8.5: every car with the name the game shows ("Rhino Tank", not "Hauners Rhino Tank"); a version in () as ver',
+                  {k: gn.get(k) for k in ('akane', 'rhino', 'brigade', 'tempesta_police', 'buffalo6_police')})
             pv = {x['id']: x for x in v['items'] if x['id'] in ('tempesta', 'tempesta_police', 'buffalo6_police')}
             check(len(pv) == 3 and all(x['locked'] and x['trial'] for x in pv.values())
                   and (pv['tempesta_police']['trial'], pv['buffalo6_police']['trial'], pv['tempesta']['trial']) == ('police', 'police', 'shared')
@@ -423,8 +437,9 @@ def main():
             with Tested(on_disk):
                 p = app.policy_now()
                 check(p['testMode'] == {'available': False, 'on': True, 'account': True} and all(p['release'].values()) and p['trials']
-                      and p['phone']['rule'] == 'cars' and p['items']['rule'] == 'warn',
-                      '%s build, any PS5 user: every kind and every trial open, no Test mode page' % ('owner' if owner else 'user'), p)
+                      and p['phone'] == {'rule': 'rows', 'maxCars': 40, 'maxRows': 40} and p['items']['rule'] == 'warn',
+                      '%s build, any PS5 user: every kind and every trial open, no Test mode page; 0.8.5: the phone list '
+                      'by rows, 40 at most (the game keeps only the first 40 rows, PS5_ROWS_PROOF)' % ('owner' if owner else 'user'), p)
                 m = app.money_policy(p)
                 check(m['allow_trial'] and m['phone_trials'] and all(m[k] for k in ('phone', 'gunkits', 'presets', 'outfitwear', 'garments', 'gunrows', 'gangops')),
                       'money_policy: trials allowed, every new kind on', m)

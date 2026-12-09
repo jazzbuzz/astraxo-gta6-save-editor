@@ -59,7 +59,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.8.2'
+VERSION = '0.8.5'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -2234,7 +2234,7 @@ def car_look_save(source_id, key, name=None):
         if same:
             return {'look': same, 'had': True}
         label = str(name or '').strip()[:40] or lk['name']
-        look = {'id': hashlib.sha1((lk['id'] + lk['parts']).encode()).hexdigest()[:12], 'model': lk['id'], 'name': label,
+        look = {'id': neon_vehicles.look_id(lk['id'], lk['parts']), 'model': lk['id'], 'name': label,
                 'car': lk['name'], 'n': lk['n'], 'from': ('%s · %s' % (src.get('user') or '', src.get('subtitle') or '')).strip(' ·')[:80],
                 'plate': lk.get('plate') or '', 'added': int(time.time()), 'parts': lk['parts']}
         _looks_write(([look] + looks)[:CAR_LOOKS_MAX])
@@ -2252,7 +2252,7 @@ def car_look_import(text):
         same = next((x for x in looks if x['model'] == lk['id'] and x['parts'] == lk['parts']), None)
         if same:
             return {'look': same, 'had': True}
-        look = {'id': hashlib.sha1((lk['id'] + lk['parts']).encode()).hexdigest()[:12], 'model': lk['id'],
+        look = {'id': neon_vehicles.look_id(lk['id'], lk['parts']), 'model': lk['id'],
                 'name': lk['label'] or lk['name'], 'car': lk['name'], 'n': lk['n'], 'from': 'car file via XenoKing',
                 'plate': '', 'added': int(time.time()), 'parts': lk['parts']}
         _looks_write(([look] + looks)[:CAR_LOOKS_MAX])
@@ -2302,10 +2302,14 @@ def save_summary(b):
     out['money'] = {k: (one(k) or {}).get('value') for k in ('bank', 'cash', 'savings') if one(k)}
     try:
         cars = neon_vehicles.save_cars(b)
-        gm = neon_vehicles.garage_map(neon_vehicles._state(*_veh_texts(b)))
+        st = neon_vehicles._state(*_veh_texts(b))
+        gm = neon_vehicles.garage_map(st)
         spots = sum(g['spots'] for g in gm)
         out['garage'] = {'cars': len(cars) if cars is not None else None, 'garages': len(gm), 'spots': spots,
                          'free': spots - sum(len(g['cars']) for g in gm)}
+        # 0.8.5e: the game keeps the first LIMIT rows of the list only (PS5_ROWS_PROOF): the cars past it, by name
+        cut = [c for c in neon_vehicles.my_cars(st) if c.get('cut')] if st.get('why') != 'layout' else []
+        out['garage'].update(limit=neon_vehicles.LIMIT, cut=len(cut), cutNames=[c.get('app') or c.get('game') or c['name'] for c in cut])
     except Exception:                       # noqa: BLE001 - a summary line, never a reason to fail the list
         out['garage'] = None
     chars = []
@@ -3934,6 +3938,7 @@ TRIALS_ALWAYS_OPEN = True
 XENOKING_PAGE = 'https://www.xenoverse2saveeditor.fun/'
 CREDIT_KINDS = {'v': 'vehicles', 'w': 'weapons'}
 PIC_ROUTE = re.compile(r'/pic/(v|w)/([a-z0-9_]{1,48})\.webp')       # GET /pic/v|w/<stem>.webp?v=<catalog version>
+SO_ROUTE = re.compile(r'/pic/s/(so_[0-9a-f]{8}_[0-9a-f]{8})\.webp')   # 0.8.4: a standout's photo (engine\standouts, DKSus17 via Save Garage)
 CAR_ROUTE = re.compile(r'/pic/c/([a-z0-9_]{1,48})\.webp')         # Car Studio: a car's picture (engine\rims\cars, via six.mics.dev)
 MOD_ROUTE = re.compile(r'/pic/m/([a-z0-9_]{1,48})\.webp')        # Car Studio: a car with one tuning part (engine\rims\mods, via six.mics.dev)
 DRAFT_ROUTE = re.compile(r'/pic/d/([0-9a-f]{16})\.webp')        # Community saves: a photo picked for a share (its preview)
@@ -4029,7 +4034,9 @@ def policy_now(test=None):
     release = {k: test or rel.get(k) is True for k in RELEASE_KINDS}
     if not test and release['phonecars'] and not _tested_names('vehicles'):
         release['phonecars'] = False        # the base PS5 test is not recorded yet (as neon_vehicles.build_policy)
-    rule = 'cars' if test or t.get('phone_rule') == 'cars' else 'rows'
+    # 0.8.5: always 'rows' (neon_vehicles.PS5_ROWS_PROOF: the game keeps only the first 40 rows of the vehicle table, a row
+    # without a record counting too); Test mode and a tested.json phone_rule 'cars' no longer switch to Neon Tide's rule
+    rule = 'rows'
     items = t.get('items') if isinstance(t.get('items'), dict) else {}
     irule = 'warn' if test else items.get('rule') if items.get('rule') in ('new', 'warn') else 'new'
     imax = items.get('max') if type(items.get('max')) is int and items.get('max') > 0 else ITEMS_MAX
@@ -4145,9 +4152,9 @@ def _trial_picks(changes):
                     out.append('vehicle %s (%s)' % (x, neon_vehicles.trial(m)))
             for x in ch.get('tune') or []:       # a car already owned, changed by the Car Studio: a trial until tested
                 out.append('tune %s' % str(x).split('|')[0][:8])
-        for x in ch.get('swap') or []:           # Replace (phone list or Garage copies): a trial until tested
-            out.append('replace %s' % str(x)[-6:])
-        if ch.get('src') == 'garagemove':        # 2026-12-04 Garage planner: cars moved between garages, a trial until tested
+        for x in ch.get('swap') or []:           # Replace (phone list or Garage copies): a trial until tested; 0.8.5
+            out.append('%s %s' % ('remove' if ch.get('src') == 'garagemove' else 'replace', str(x)[-6:]))   # Remove too
+        if ch.get('src') == 'garagemove' and ch.get('moves'):    # 2026-12-04 Garage planner: cars moved between garages
             out.append('garage planner: %d car(s) moved' % len(ch.get('moves') or []))
     if neon_outfits is not None:
         presets, garments = _tested_names('presets'), _tested_names('garments')
@@ -4284,7 +4291,10 @@ def _vehicles_answer(slot, b, pol):
                       'garage': None if m['garage'] in hidden else m['garage'], 'studio': m.get('studio'), 'unique': m.get('unique'),
                       'own': m.get('own') or [],      # the owned copies the Car Studio can change (neon_vehicles.own_copies)
                       # 0.6.5: the Police & Emergency sub-group and a police configuration's facts (config, ps5, base, ...)
-                      'sub': m.get('sub'), 'police': m.get('police')})     # no link to a hidden Garage copy
+                      'sub': m.get('sub'), 'police': m.get('police'),      # no link to a hidden Garage copy
+                      # 0.8.5 (owner: "names make them exactly as in game!"): the name the game shows and the version
+                      # the editor's name ends with ("police"), neon_vehicles.game_name
+                      'game': m.get('game'), 'ver': m.get('ver')})
     garage = []
     cv = neon_catalog.catalog('vehicles') if neon_catalog else {}
     if cv.get('ok'):
@@ -4624,8 +4634,12 @@ class H(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers(); self.wfile.write(p.data)
 
-    def _send_rim(self, stem, car=False, mod=False, cloth=False, outfit=False):
-        if outfit:                                 # an own outfit's picture: only one rims/outfits.json names, its bytes as checked
+    def _send_rim(self, stem, car=False, mod=False, cloth=False, outfit=False, standout=False):
+        if standout:                               # 0.8.4: a standout photo: only one standouts.json names, its bytes as checked
+            h = neon_vehicles.standout_pics().get(stem) if neon_vehicles else None
+            r = {'sha256': h} if h else None
+            f = Path(neon_vehicles._base()) / 'standouts' / (stem + '.webp') if r else None
+        elif outfit:                                 # an own outfit's picture: only one rims/outfits.json names, its bytes as checked
             h = neon_outfits.own_pic(stem) if neon_outfits and stem else None
             r = {'sha256': h} if h else None
             root = Path(sys._MEIPASS) / 'engine' if getattr(sys, '_MEIPASS', None) else Path(__file__).resolve().parent
@@ -4700,6 +4714,9 @@ class H(BaseHTTPRequestHandler):
         cloth = CLOTH_ROUTE.fullmatch(path)
         if cloth:                                # Clothing: a style picture clothes.json names, its bytes as checked (sha256)
             return self._send_rim(cloth.group(1), cloth=True)
+        so = SO_ROUTE.fullmatch(path)
+        if so:                                   # 0.8.4: a standout photo standouts.json names, its bytes as checked (sha256)
+            return self._send_rim(so.group(1), standout=True)
         car = CAR_ROUTE.fullmatch(path)
         if car:                                  # Car Studio: a car picture cars.json names, its bytes as checked (sha256)
             return self._send_rim(car.group(1), car=True)
@@ -5010,6 +5027,21 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.8.5': [   # 2026-12-08 owner: no tiers, no packages, no Save look; bright categories; Vehicles straight to the point
+        ('New', 'Edit save now has 7 bright categories at the top. Press one and only that part opens.'),
+        ('New', 'Vehicles: your Scooter Bros app cars first, then your garages. Swap shows every car by class, with search.'),
+        ('New', 'Modify any of your cars in the Car Studio, or use Modify first to change a car before you swap it in.'),
+        ('Improved', 'Get all, or pick one by one, in every category. Tier packages and Save a car’s look are gone.'),
+    ],
+    '0.8.4': [   # 2026-12-08 owner: Save Garage standouts with their photos; the Save Garage data now ships in the build
+        ('New', '20 standout cars from Save Garage on the phone list (Unique), with photos by DKSus17. Trial.'),
+        ('Fixed', 'The police cars, outfit names and clothes lists from Save Garage were missing in the app. They are back.'),
+    ],
+    '0.8.3': [   # 2026-12-08 car audit (Save Garage 1.55 findings): plate word, bits 32, serial/number, Swap tracking
+        ('Fixed', 'Your own plate now shows in game on every added car (some cars showed another plate).'),
+        ('Fixed', 'Added cars are written the way the game writes its own cars, to stop the red tag at shops.'),
+        ('Fixed', 'Swap keeps one car Jason or Lucia drives, so no ghost car is left behind.'),
+    ],
     '0.8.2': [   # 2026-12-08 owner: Share a save simpler; Browse picks and glows; download comes back to Share; editor tile goes home
         ('Improved', 'Share a save: Browse a folder or Download from my PS5. Only those saves show, the one you add glows.'),
         ('Improved', 'Download from my PS5 in Share a save brings you right back to Share a save.'),

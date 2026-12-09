@@ -359,7 +359,7 @@ def t_code():
     check(users_of(new_src, 'DT_EXPECT_SHA256') == ['_send_upload'] and 'DT_EXPECT_SHA256' not in old_src,
           'C3 app.py: only _send_upload passes DT_EXPECT_SHA256', users_of(new_src, 'DT_EXPECT_SHA256'))
     hs = na['hold_save']
-    check(hs.index('UPLOAD_CHECK[\'expect\'] = None') < hs.index('if OWNER_BUILD or not AXO_TOKEN:') < hs.index('upload_check()')
+    check(hs.index('UPLOAD_CHECK[\'expect\'] = None') < hs.index('if NO_LIMITS or not AXO_TOKEN:') < hs.index('upload_check()')
           < hs.index('axo_limits.hold('), 'C3 hold_save: forgets the last upload\'s files, returns at once in the owner\'s copy and '
           'outside Astra XO, else checks the bytes before any hold')
     os_, ns_ = OLD_SOURCE.read_text('utf-8'), NEW_SOURCE.read_text('utf-8')
@@ -550,17 +550,17 @@ def t_decision(app, bridge):
     app.upload_check = lambda: looked.append(1) or real_check()
     try:
         app.UPLOAD_CHECK['expect'] = {'left over': 'x'}
-        app.OWNER_BUILD = True
+        app.OWNER_BUILD = app.NO_LIMITS = True     # 0.7.1: hold_save reads NO_LIMITS (OWNER_BUILD or FREE_BUILD), set at start
         code, calls, expect = upload(app, bridge)
         check(code is None and calls == ['SEND'] and expect is None and not looked,
               'D12 owner build, edited and changed: no save held, the bytes are not even read, nothing to check in the transfer', (code, calls, looked))
-        app.OWNER_BUILD, token = False, app.AXO_TOKEN
+        app.OWNER_BUILD, app.NO_LIMITS, token = False, False, app.AXO_TOKEN
         app.AXO_TOKEN = ''
         code, calls, expect = upload(app, bridge)
         check(code is None and calls == ['SEND'] and expect is None and not looked, 'D13 standalone (outside Astra XO): the same', (code, calls))
         app.AXO_TOKEN = token
     finally:
-        app.upload_check, app.OWNER_BUILD = real_check, False
+        app.upload_check, app.OWNER_BUILD, app.NO_LIMITS = real_check, False, False
     # D14 an Astra XO without the bridge
     bridge.port = None
     code, calls, _ = upload(app, bridge)
@@ -586,9 +586,9 @@ def t_decision(app, bridge):
     lib_file(sess, 'sdimg_SAVEDATASARC0002').write_bytes(content('sdimg_SAVEDATASARC0002', b'edited'))
     code, _, env, calls = env_upload(app, bridge)
     check(code is None and calls == ['hold', 'SPAWN', 'spend'] and 'DT_EXPECT_SHA256' not in env, 'D16 a paid upload: no DT_EXPECT_SHA256', (code, calls))
-    app.OWNER_BUILD = True
+    app.OWNER_BUILD = app.NO_LIMITS = True
     code, _, env, calls = env_upload(app, bridge)
-    app.OWNER_BUILD = False
+    app.OWNER_BUILD = app.NO_LIMITS = False
     check(code is None and calls == ['SPAWN'] and 'DT_EXPECT_SHA256' not in env, 'D16 the owner build: no DT_EXPECT_SHA256', (code, calls))
     lib_file(sess, 'sdimg_SAVEDATASARC0002').write_bytes(content('sdimg_SAVEDATASARC0002'))
     guard = '[guard] not sent: sdimg_SAVEDATASARC0002 (changed after Upload was pressed)'
@@ -617,11 +617,11 @@ def t_review(app, bridge, real_history):
     old_restore = old_function(app, 'job_restore')
     # V1 note_originals only where an upload is priced (hold_save: the user build under Astra XO). After a download the
     # owner's copy and the editor outside Astra XO hash nothing, keep nothing and write no originals.json
-    hashed, real_sha, saved = [], app._sha256, (app.OWNER_BUILD, app.AXO_TOKEN)
+    hashed, real_sha, saved = [], app._sha256, (app.OWNER_BUILD, app.AXO_TOKEN, app.NO_LIMITS)
     app._sha256 = lambda f: hashed.append(Path(f).name) or real_sha(f)
     try:
         for label, owner_build, token in (('the owner build', True, saved[1]), ('the editor outside Astra XO', False, '')):
-            app.OWNER_BUILD, app.AXO_TOKEN = owner_build, token
+            app.OWNER_BUILD, app.AXO_TOKEN, app.NO_LIMITS = owner_build, token, owner_build   # 0.7.1: NO_LIMITS goes with it
             hashed.clear()
             app.JOB['log'] = []
             kept = dict(app.ORIGINALS)
@@ -630,7 +630,7 @@ def t_review(app, bridge, real_history):
                   and not any('own files of this download' in x for x in logged(app)),
                   'V1 a download in %s: nothing hashed, no originals.json, nothing kept in memory or said in Show details' % label,
                   (len(hashed), (sess / 'originals.json').exists(), logged(app)[-2:]))
-        app.OWNER_BUILD, app.AXO_TOKEN = saved
+        app.OWNER_BUILD, app.AXO_TOKEN, app.NO_LIMITS = saved
         hashed.clear()
         app.JOB['log'] = []
         sess = make_session(app)
@@ -639,7 +639,7 @@ def t_review(app, bridge, real_history):
               'V1 a download in the user build under Astra XO: the 6 files hashed and noted, as before', len(hashed))
     finally:
         app._sha256 = real_sha
-        app.OWNER_BUILD, app.AXO_TOKEN = saved
+        app.OWNER_BUILD, app.AXO_TOKEN, app.NO_LIMITS = saved
     # V2 an edit whose import replaced the file in the library and then failed (the slot is not marked modified): an upload
     # holds a save (the bytes are not the PS5's); Restore original now puts the PS5's file back by content, free again
     sess = make_session(app)
@@ -728,13 +728,15 @@ def t_review(app, bridge, real_history):
               'unlimited and limits not known do', rule)
         app.LIMITS.update(t=time.time(), v=off, busy=False)
         outside = []
-        for attr, value in (('OWNER_BUILD', True), ('AXO_TOKEN', '')):
-            kept = getattr(app, attr)
-            setattr(app, attr, value)
+        for attrs in ((('OWNER_BUILD', True), ('NO_LIMITS', True)), (('AXO_TOKEN', ''),)):   # 0.7.1: the owner build is NO_LIMITS too
+            kept = [(a, getattr(app, a)) for a, _ in attrs]
+            for a, value in attrs:
+                setattr(app, a, value)
             try:
                 outside.append(app.no_save_to_use())
             finally:
-                setattr(app, attr, kept)
+                for a, value in kept:
+                    setattr(app, a, value)
         kept, bridge.port = bridge.port, None       # an Astra XO without the bridge
         try:
             outside.append(app.no_save_to_use())
@@ -806,11 +808,11 @@ def t_review(app, bridge, real_history):
         check(calls == ['hold', 'SEND', 'spend'] and r['restored'] is False and r.get('paid') is True and r.get('notOwn') == []
               and [(s['file'], s['changes']) for s in r['slots']] == [('sdimg_SAVEDATASARC0002', [{'kind': 'bank', 'from': 1, 'to': 2}])],
               'V6 an edited save: its change listed, paid, nothing else named', r)
-        app.OWNER_BUILD = True
+        app.OWNER_BUILD = app.NO_LIMITS = True
         try:
             code, calls, _ = upload(app, bridge)
         finally:
-            app.OWNER_BUILD = False
+            app.OWNER_BUILD = app.NO_LIMITS = False
         r = last()
         check(calls == ['SEND'] and r['restored'] is False and [s['file'] for s in r['slots']] == ['sdimg_SAVEDATASARC0002']
               and 'paid' not in r and 'notOwn' not in r,
@@ -1117,7 +1119,7 @@ def e_case(app, bridge, real_spawn, real_run_tool, prepare=None, during=None, be
             before_metadata(sess)
         return real_run_tool(args, timeout)
     app.spawn, app.run_tool = spawn, run_tool
-    app.OWNER_BUILD = owner
+    app.OWNER_BUILD = app.NO_LIMITS = owner
     log = sess / 'upload' / 'dt-source.log'
     text = lambda: log.read_text('utf-8', 'replace') if log.is_file() else ''
     ps5 = None
@@ -1134,7 +1136,7 @@ def e_case(app, bridge, real_spawn, real_run_tool, prepare=None, during=None, be
         if app.JOB['status'] == 'running':
             app.kill_proc()
             wait_for(lambda: app.JOB['status'] != 'running', 30)
-        app.spawn, app.run_tool, app.OWNER_BUILD = real_spawn, real_run_tool, False
+        app.spawn, app.run_tool, app.OWNER_BUILD, app.NO_LIMITS = real_spawn, real_run_tool, False, False
     return {'status': app.JOB['status'], 'error': app.JOB.get('error'), 'calls': list(bridge.calls), 'env': seen.get('env', {}),
             'ps5': ps5 or {}, 'uploaded': (sess / 'uploaded').exists(), 'ended': seen.get('p') is not None and seen['p'].poll() is not None,
             'log': [x['m'] for x in app.JOB['log']], 'sess': sess}
@@ -1305,7 +1307,7 @@ def main():
     app.DATA.mkdir(parents=True)
     app.HISTORY_FILE = app.DATA / 'history.jsonl'
     app.AXO_TOKEN = 'test-token-' + 'p' * 20            # started as Astra XO starts the editor (the user build)
-    app.OWNER_BUILD = False
+    app.OWNER_BUILD = app.NO_LIMITS = False
     app.G.server = 'http://127.0.0.1:9'                 # nothing here may reach GarlicSaves
     app.G.key = 'test-key'                              # 0.3.2: an upload needs this PC's GarlicSaves key, else no_key
     app.G.encrypt = fake_encrypt
@@ -1330,7 +1332,7 @@ def main():
             except Exception:
                 check(False, '%s raised' % name, traceback.format_exc()[-2000:])
             finally:
-                app.spawn, app.run_tool, app.OWNER_BUILD = real_spawn, real_run_tool, False
+                app.spawn, app.run_tool, app.OWNER_BUILD, app.NO_LIMITS = real_spawn, real_run_tool, False, False
             print('     (%.1f s)' % (time.monotonic() - t1), flush=True)
     finally:
         app.kill_proc()

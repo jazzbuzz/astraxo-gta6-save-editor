@@ -1,353 +1,510 @@
 {
- "base": "0.7.0 (backups\\before-0.7.1)",
+ "base": "0.8.2 (backups\\before-0.8.3)",
  "round": {
   "app.py": {
    "H": [
+    [
+     "def _send_rim(self, stem, car=False, mod=False, cloth=False, outfit=False):",
+     "if outfit:                                 # an own outfit's picture: only one rims/outfits.json names, its bytes as checked"
+    ],
+    [
+     "def _send_rim(self, stem, car=False, mod=False, cloth=False, outfit=False, standout=False):",
+     "if standout:                               # 0.8.4: a standout photo: only one standouts.json names, its bytes as checked",
+     "h = neon_vehicles.standout_pics().get(stem) if neon_vehicles else None",
+     "r = {'sha256': h} if h else None",
+     "f = Path(neon_vehicles._base()) / 'standouts' / (stem + '.webp') if r else None",
+     "elif outfit:                                 # an own outfit's picture: only one rims/outfits.json names, its bytes as checked",
+     "so = SO_ROUTE.fullmatch(path)",
+     "if so:                                   # 0.8.4: a standout photo standouts.json names, its bytes as checked (sha256)",
+     "return self._send_rim(so.group(1), standout=True)"
+    ]
+   ],
+   "H._send_rim": [
+    [
+     "def _send_rim(self, stem, car=False, mod=False, cloth=False, outfit=False):",
+     "if outfit:                                 # an own outfit's picture: only one rims/outfits.json names, its bytes as checked"
+    ],
+    [
+     "def _send_rim(self, stem, car=False, mod=False, cloth=False, outfit=False, standout=False):",
+     "if standout:                               # 0.8.4: a standout photo: only one standouts.json names, its bytes as checked",
+     "h = neon_vehicles.standout_pics().get(stem) if neon_vehicles else None",
+     "r = {'sha256': h} if h else None",
+     "f = Path(neon_vehicles._base()) / 'standouts' / (stem + '.webp') if r else None",
+     "elif outfit:                                 # an own outfit's picture: only one rims/outfits.json names, its bytes as checked"
+    ]
+   ],
+   "H.do_GET": [
     [],
     [
-     "if path == '/api/comm_signin':       # 2026-12-06: the free edition signs in to Community saves (no Astra XO loader)",
-     "return self._send(200, comm_signin(body))",
-     "if path == '/api/comm_signout':",
-     "return self._send(200, comm_signout())",
-     "if path == '/api/friend_send':       # 2026-12-06 Share with Friends: send one save privately -> a 24-hour code",
-     "return self._send(200, friend_send(body))",
-     "if path == '/api/friend_sent':       # Share with Friends: this PC's codes that still work",
-     "return self._send(200, friend_sent())",
-     "if path == '/api/friend_delete':     # Share with Friends: take a code back",
-     "return self._send(200, friend_take_back(body))",
-     "if path == '/api/friend_get':        # Share with Friends: a friend's code -> into the slot on the page (then Upload)",
-     "code, slot = str(body.get('code') or ''), str(body.get('slot') or '')",
-     "return self._send(200, {'job': start_job('friend', lambda: job_friend_get(code, slot))})"
+     "so = SO_ROUTE.fullmatch(path)",
+     "if so:                                   # 0.8.4: a standout photo standouts.json names, its bytes as checked (sha256)",
+     "return self._send_rim(so.group(1), standout=True)"
     ]
    ],
-   "H.do_POST": [
-    [],
+   "_trial_picks": [
     [
-     "if path == '/api/comm_signin':       # 2026-12-06: the free edition signs in to Community saves (no Astra XO loader)",
-     "return self._send(200, comm_signin(body))",
-     "if path == '/api/comm_signout':",
-     "return self._send(200, comm_signout())",
-     "if path == '/api/friend_send':       # 2026-12-06 Share with Friends: send one save privately -> a 24-hour code",
-     "return self._send(200, friend_send(body))",
-     "if path == '/api/friend_sent':       # Share with Friends: this PC's codes that still work",
-     "return self._send(200, friend_sent())",
-     "if path == '/api/friend_delete':     # Share with Friends: take a code back",
-     "return self._send(200, friend_take_back(body))",
-     "if path == '/api/friend_get':        # Share with Friends: a friend's code -> into the slot on the page (then Upload)",
-     "code, slot = str(body.get('code') or ''), str(body.get('slot') or '')",
-     "return self._send(200, {'job': start_job('friend', lambda: job_friend_get(code, slot))})"
-    ]
-   ],
-   "public_state": [
-    [
-     "s['community'] = community is not None and not FREE_BUILD   # the free edition has no Community saves (Astra XO account)"
+     "for x in ch.get('swap') or []:           # Replace (phone list or Garage copies): a trial until tested",
+     "out.append('replace %s' % str(x)[-6:])",
+     "if ch.get('src') == 'garagemove':        # 2026-12-04 Garage planner: cars moved between garages, a trial until tested"
     ],
     [
-     "s['community'] = community is not None",
-     "# 2026-12-06 (owner: \"Yes, add it\"): the free edition has no Astra XO loader, so Community asks for a sign-in there",
-     "s['commLogin'] = community is not None and not community.uses_bridge()",
-     "s['commUser'] = community.signed_in() if s['commLogin'] else None"
+     "for x in ch.get('swap') or []:           # Replace (phone list or Garage copies): a trial until tested; 0.8.5",
+     "out.append('%s %s' % ('remove' if ch.get('src') == 'garagemove' else 'replace', str(x)[-6:]))   # Remove too",
+     "if ch.get('src') == 'garagemove' and ch.get('moves'):    # 2026-12-04 Garage planner: cars moved between garages"
     ]
    ],
-   "start_job": [
+   "_vehicles_answer": [
     [
-     "choice=None, started=round(time.time(), 1))      # started: the page shows the elapsed time"
+     "'sub': m.get('sub'), 'police': m.get('police')})     # no link to a hidden Garage copy"
     ],
     [
-     "choice=None, friend=None, started=round(time.time(), 1))      # started: the page shows the elapsed time"
+     "'sub': m.get('sub'), 'police': m.get('police'),      # no link to a hidden Garage copy",
+     "# 0.8.5 (owner: \"names make them exactly as in game!\"): the name the game shows and the version",
+     "# the editor's name ends with (\"police\"), neon_vehicles.game_name",
+     "'game': m.get('game'), 'ver': m.get('ver')})"
     ]
    ],
-   "swap_sources": [
+   "car_look_import": [
     [
-     "cands.append((f, d, ('Community: ' if comm else 'Folder: ') + str(label), top.name)"
+     "look = {'id': hashlib.sha1((lk['id'] + lk['parts']).encode()).hexdigest()[:12], 'model': lk['id'],"
     ],
     [
-     "cands.append((f, d, ('Community: ' if comm else 'Friend: ' if meta.get('kind') == 'friend' else 'Folder: ') + str(label), top.name)"
+     "look = {'id': neon_vehicles.look_id(lk['id'], lk['parts']), 'model': lk['id'],"
+    ]
+   ],
+   "car_look_save": [
+    [
+     "look = {'id': hashlib.sha1((lk['id'] + lk['parts']).encode()).hexdigest()[:12], 'model': lk['id'], 'name': label,"
+    ],
+    [
+     "look = {'id': neon_vehicles.look_id(lk['id'], lk['parts']), 'model': lk['id'], 'name': label,"
+    ]
+   ],
+   "policy_now": [
+    [
+     "rule = 'cars' if test or t.get('phone_rule') == 'cars' else 'rows'"
+    ],
+    [
+     "# 0.8.5: always 'rows' (neon_vehicles.PS5_ROWS_PROOF: the game keeps only the first 40 rows of the vehicle table, a row",
+     "# without a record counting too); Test mode and a tested.json phone_rule 'cars' no longer switch to Neon Tide's rule",
+     "rule = 'rows'"
+    ]
+   ],
+   "save_summary": [
+    [
+     "gm = neon_vehicles.garage_map(neon_vehicles._state(*_veh_texts(b)))"
+    ],
+    [
+     "st = neon_vehicles._state(*_veh_texts(b))",
+     "gm = neon_vehicles.garage_map(st)",
+     "# 0.8.5e: the game keeps the first LIMIT rows of the list only (PS5_ROWS_PROOF): the cars past it, by name",
+     "cut = [c for c in neon_vehicles.my_cars(st) if c.get('cut')] if st.get('why') != 'layout' else []",
+     "out['garage'].update(limit=neon_vehicles.LIMIT, cut=len(cut), cutNames=[c.get('app') or c.get('game') or c['name'] for c in cut])"
     ]
    ]
   },
-  "community.py": {
-   "_api": [
+  "money.py": {
+   "_add_cars": [
     [
-     "def _api(method, path, body=None, data=None, ctype=None, raw=False, timeout=TIMEOUT, again=True):",
-     "return _api(method, path, None, data, ctype, raw, timeout, again=False)"
+     "blob = nv.build_record(sb[0], sb[1], sb[2], nv._plate(plates), vst['footer'], 0, layout=(1, 7))"
     ],
     [
-     "def _api(method, path, body=None, data=None, ctype=None, raw=False, timeout=TIMEOUT, again=True, extra=None):",
-     "headers.update(extra or {})",
-     "return _api(method, path, None, data, ctype, raw, timeout, again=False, extra=extra)"
+     "if K_CAR_BITS in row:                            # 0.8.3 (car audit, Save Garage RED TAG / PARKED_BITS): the game's",
+     "row[K_CAR_BITS] = 0 if stock else 32         # value for a car it parks (the donor's could carry 0x10, the likely",
+     "# red tag, or a car-out / at-a-shop bit); 0 without a record",
+     "blob = nv.build_record(sb[0], sb[1], sb[2], nv._plate(plates), vst['footer'], nv._number(rid, sb[1]), layout=(1, 7))   # 0.8.3: numbered as the game's"
     ]
    ],
-   "get_pass": [
+   "garagemove_items": [
     [
-     "\"\"\"{'pass', 'api', 'me'}: a pass from Astra XO's bridge, kept until a minute before it ends.\"\"\"",
-     "p, api, exp = j.get('pass'), j.get('api'), j.get('exp')",
-     "if not isinstance(p, str) or not PASS_RE.fullmatch(p) or not isinstance(api, str) or not API_RE.fullmatch(api) or type(exp) is not int:",
-     "raise CommError('comm_bad_answer', 'the pass answer is incomplete')",
-     "me = {'id': j.get('user_id') if type(j.get('user_id')) is int else None, 'name': str(j.get('name') or '')[:40], 'admin': j.get('admin') is True}",
-     "with _LOCK:",
-     "# a pass lives 30 minutes by the server's clock; this PC's clock may differ, so here it is used for 25 minutes",
-     "# from now (a pass the server finds ended is asked again anyway: PASS_AGAIN)",
-     "_PASS.update(**{'pass': p, 'exp': time.time() + 1500, 'api': api.rstrip('/'), 'me': me})",
-     "return dict(_PASS)"
+     "to 1 carries the moves (neon_vehicles.move_garage_cars). A trial until tested on a PS5.\"\"\"",
+     "if not any(x['cars'] for x in gm):"
     ],
     [
-     "\"\"\"{'pass', 'api', 'me'}: a pass from Astra XO's bridge (or, in the free edition, from the sign-in), kept until a",
-     "minute before it ends.\"\"\"",
-     "login = dict(_LOGIN)",
-     "if axo_limits is None:",
-     "if not login['username']:",
-     "raise CommError('comm_login', 'Sign in to use Community saves.')",
-     "try:",
-     "return _keep(_server_signin(login['username'], login['password']), SERVER)",
-     "except CommError as e:",
-     "if e.code in ('comm_login_bad', 'comm_banned', 'comm_expired'):",
-     "reset()                  # the password changed or the account ended: ask again",
-     "raise",
-     "return _keep(j, j.get('api'))"
+     "to 1 carries the moves (neon_vehicles.move_garage_cars) and/or cars taken out (swap). 0.8.5: also when the save has",
+     "any car on its list at all, so Remove on the Scooter Bros list works in a save without a garage car (the game keeps",
+     "only the first 40 rows, PS5_ROWS_PROOF: a list over 40 needs cars taken out). A trial until tested on a PS5.\"\"\"",
+     "if not any(x['cars'] for x in gm) and not (st.get('why') != 'layout' and st.get('rows')):"
     ]
    ],
-   "reset": [
+   "patch": [
     [
-     "\"\"\"Forget the pass (tests; a sign-out in Astra XO ends it on the server side anyway).\"\"\""
+     "gone = set()",
+     "secs[i_inv], secs[i_veh], plog = neon_vehicles.patch_phone(secs[i_inv], secs[i_veh], add_phone, used, policy)"
     ],
     [
-     "\"\"\"Forget the pass and the free edition's sign-in (tests; Sign out).\"\"\"",
-     "_LOGIN.update(username=None, password=None)"
+     "phone_kept = list(range(len(add_phone)))    # 0.8.5e: add_phone's indexes from before drop_duplicates that stay",
+     "phone_kept = sorted(kp)",
+     "# 0.8.5e (the owner, 2026-12-09: \"im switching cars also nothing is working!\"): which new phone car replaces which car",
+     "# (its index in add_phone, the old car's row guid). On a list already past the 40 rows the game keeps (PS5_ROWS_PROOF)",
+     "# the new car takes that car's row instead of the end of the list (neon_vehicles.place_swapped)",
+     "new_at = {j: i for i, j in enumerate(phone_kept)}",
+     "swap_pairs = []",
+     "for p0, pn, sw in phone_groups:",
+     "swap_pairs += list(zip([new_at[j] for j in range(p0, p0 + pn) if j in new_at], sw))",
+     "car_rows0 = [r[K_GUID] for r in _rows(_invs(secs[i_inv])[0], K_CAR_LIST)] if swap_pairs else []",
+     "plog = None",
+     "gone, gone_serials = set(), set()",
+     "# 0.8.3 (car audit, Save Garage garage.py _clean_tracking, PS5-tested by NexusRisen for phone-list cars): a car",
+     "# taken out may be the one Jason or Lucia drives or drove last. ScriptVehicleTracking names it by its serial;",
+     "# those entries go the way the game empties them, or vehicle_active (nothing written) when it is a character's",
+     "# only personal car, so no ghost car is left behind.",
+     "gone_serials = {r[K_SEED] & 0xffffffff for r in _rows(_invs(secs[i_inv])[0], K_CAR_LIST)",
+     "if str(r[K_GUID]) in swap_out + swap_phone and r.get(K_SEED)}",
+     "# 0.8.5e: on a list already past the 40 rows, cars swapped (no more in than out) keep its length (cap)",
+     "cap = len(car_rows0) if swap_pairs and len(car_rows0) > neon_vehicles.LIMIT \\",
+     "and len(add_phone) + len(add_cars) <= len(set(swap_out + swap_phone)) else None",
+     "secs[i_inv], secs[i_veh], plog = neon_vehicles.patch_phone(secs[i_inv], secs[i_veh], add_phone, used, policy, cap)",
+     "if swap_pairs and plog is not None:          # 0.8.5e: a new car past the 40th row goes into its old car's row",
+     "keys = [v['key'] for v in plog['vehicles']]",
+     "secs[i_inv], wlog = neon_vehicles.place_swapped(secs[i_inv], secs[_sec(ents, SEC_VEH)], car_rows0,",
+     "[(keys[j], g) for j, g in swap_pairs if j < len(keys)])",
+     "if wlog:",
+     "log.append(wlog)",
+     "_untrack_gone(ents, secs, gone_serials, log)    # 0.8.3: after every removal (and its policy check) went through"
     ]
    ]
   },
-  "neon_variants.py": {
-   "_plan": [
+  "neon_vehicles.py": {
+   "_add_phone_cars": [
     [
-     "def _plan(b):",
-     "\"\"\"(loaded save, owned variants, {id: (section, position, old, new)} to raise, [unlisted variants], owned garments).\"\"\"",
-     "wear = _owned_garments(b)",
-     "todo, unlisted = {}, []",
-     "unlisted.append(k)",
-     "return (ents, secs, gaps, head, tail), have, todo, unlisted, wear"
+     "def _add_phone_cars(inv_txt, veh_txt, ids, used=None, rule='rows', allow_trials=True, skip_owned=False, items_max=None):",
+     "policy (trials off and Items <= ITEMS_TESTED unless the policy says otherwise).\"\"\"",
+     "if (n if rule == 'rows' else st['cars']) + k > LIMIT:",
+     "if not number or number not in numbers:",
+     "blob = build_record(b['spec'], m['hash'], [p for p in b['parts'] if p != OMITTED_PART], plate, st['footer'], number)",
+     "serial = money._fresh(serials, 1, 2 ** 32 - 1) if mod_rows or b.get('fresh_serial') else b['config']",
+     "added.append({'id': m['id'], 'pick': m.get('pick'), 'want': [p for p in b['parts'] if p != OMITTED_PART],",
+     "'parts': len(b['parts']) - b['parts'].count(OMITTED_PART), 'look': m.get('look'),"
     ],
     [
-     "def _plan(b, clothes=True):",
-     "\"\"\"(loaded save, owned variants, {id: (section, position, old, new)} to raise, [unlisted variants that can not be",
-     "added], owned garments, {id: section} to add at 15 (0.7.4)).\"\"\"",
-     "wear = _owned_garments(b) if clothes else {}",
-     "where = _list_secs(ents, secs) if have else {}",
-     "todo, unlisted, adds = {}, [], {}",
-     "n = where.get(list_for(k))",
-     "if n is None:",
-     "unlisted.append(k)",
+     "def _add_phone_cars(inv_txt, veh_txt, ids, used=None, rule='rows', allow_trials=True, skip_owned=False, items_max=None,",
+     "cap=None):",
+     "policy (trials off and Items <= ITEMS_TESTED unless the policy says otherwise). cap (0.8.5e, money.patch only): on a",
+     "list already past LIMIT rows, the rows it had before cars were swapped out; the list may then hold up to that many",
+     "again, because each new car goes into the row of the car it replaces (place_swapped), never past the LIMIT-th row.\"\"\"",
+     "if (n if rule == 'rows' else st['cars']) + k > max(LIMIT, cap if type(cap) is int else 0):",
+     "if number not in numbers:",
+     "written = _no_plate_words([p for p in b['parts'] if p != OMITTED_PART])     # 0.8.3: the plate shows",
+     "blob = build_record(b['spec'], m['hash'], written, plate, st['footer'], number)",
+     "# 0.8.3 (car audit, Save Garage RED TAG): no game-written row uses a configuration as its serial: always fresh",
+     "serial = money._fresh(serials, 1, 2 ** 32 - 1)",
+     "serials.add(serial)",
+     "added.append({'id': m['id'], 'pick': m.get('pick'), 'want': written,",
+     "'parts': len(written), 'plateWords': len(b['parts']) - b['parts'].count(OMITTED_PART) - len(written), 'look': m.get('look'),"
+    ]
+   ],
+   "_car_name": [
+    [
+     "e = _entry_of(rec)"
+    ],
+    [
+     "e = _entry_of(rec, _row_preset(st, r))"
+    ]
+   ],
+   "_drop_vehicles": [
+    [
+     "'removed': [(_entry_of(r) or catalog_data()['by_hash'].get(r['model'], {})).get('id') for r in recs]}"
+    ],
+    [
+     "'removed': [(_entry_of(r, _row_preset(st, st['row_keys'].index(k))) or catalog_data()['by_hash'].get(r['model'], {})).get('id')",
+     "for k, r in zip(keys, recs)]}"
+    ]
+   ],
+   "_entry_of": [
+    [
+     "def _entry_of(rec):",
+     "parts tell them apart. None when no build matches.\"\"\"",
+     "return next((e for e in hits if parts == [p for p in e['build']['parts'] if p != OMITTED_PART]), None)"
+    ],
+    [
+     "def _entry_of(rec, preset=None):",
+     "parts tell them apart. 0.8.4: entries with the very same parts (a standout or unique car that differs from its plain",
+     "model only by its preset: the Midnight Sun Avarus, the Midsummer Erode) are told apart by the row's OriginalPresets",
+     "when preset is given (_row_preset): the one whose build writes that preset (0 for none), else the first as before.",
+     "None when no build matches.\"\"\"",
+     "parts = _no_plate_words(parts) if parts is not None else None       # 0.8.3: written without them",
+     "same = [e for e in hits if parts == _no_plate_words([p for p in e['build']['parts'] if p != OMITTED_PART])]",
+     "if len(same) > 1 and preset is not None:",
+     "exact = [e for e in same if ((e['build'].get('preset') or 0) & 0xffffffff) == preset & 0xffffffff]",
+     "if exact:",
+     "return exact[0]",
+     "return same[0] if same else None"
+    ]
+   ],
+   "_number": [
+    [
+     "\"\"\"The record number (bytes 24-25) of a vehicle this module writes. Neon Tide save.rs with_edits: for a model with",
+     "MOD_ROWS the halves of its key xor'ed ((key >> 16) ^ key, 16 bits), 1 for 0; 0 (none) for every other model.\"\"\"",
+     "if _mod_rows(model) is None:",
+     "return 0"
+    ],
+    [
+     "\"\"\"The record number (bytes 24-25) of a vehicle this module writes: the halves of its key xor'ed ((key >> 16) ^ key,",
+     "16 bits), 1 for 0 (Neon Tide save.rs with_edits' rule). 0.8.3 (car audit, Save Garage RED TAG: every record the game",
+     "wrote has a non-zero number, 140 of 140) for every model; up to 0.8.2 only a model with MOD_ROWS got one.\"\"\""
+    ]
+   ],
+   "_ours": [
+    [
+     "if rec is None or not rec['sound'] or rec['layout'] != REC_LAYOUT or rec['b24'] != _number(key, rec['model']) \\",
+     "if not all(_norm(cols[name][r], enc) == _norm(ROW_FIXED[name], enc) for _, name, enc in VEH_COLS if name in ROW_FIXED):"
+    ],
+    [
+     "if rec is None or not rec['sound'] or rec['layout'] != REC_LAYOUT or rec['b24'] not in (_number(key, rec['model']), _old_number(key, rec['model'])) \\",
+     "if not all(_norm(cols[name][r], enc) == _norm(ROW_FIXED[name], enc) for _, name, enc in VEH_COLS if name in ROW_FIXED",
+     "and name != 'bits') or cols['bits'][r] not in (ROW_FIXED['bits'], OLD_BITS):"
+    ]
+   ],
+   "_own_version": [
+    [
+     "want = set((m.get('build') or {}).get('parts') or ()) - {OMITTED_PART}"
+    ],
+    [
+     "want = set((m.get('build') or {}).get('parts') or ()) - {OMITTED_PART} - PLATE_TEXT_WORDS    # 0.8.3: adds leave the plate words out"
+    ]
+   ],
+   "_pool_added": [
+    [
+     "if (cols['slot'][r] & 0xffffffff == SLOT_VEHICLE_0 and cols['out'][r] is True and cols['bits'][r] == 48"
+    ],
+    [
+     "if (cols['slot'][r] & 0xffffffff == SLOT_VEHICLE_0 and cols['out'][r] is True and cols['bits'][r] in (ROW_FIXED['bits'], OLD_BITS)"
+    ]
+   ],
+   "_tune_cars": [
+    [
+     "if len(rs) != 1 or plate_why(st, rs[0]) is not None:"
+    ],
+    [
+     "# 0.8.5: or a plate only a Trial may change (plate_trial; _tune_cars runs only where trials are allowed)",
+     "if len(rs) != 1 or (plate_why(st, rs[0]) is not None and not plate_trial(st, rs[0])):",
+     "if _no_plate_words(parts) != parts:       # 0.8.3: else the game shows the word's plate, not this one",
+     "what['plateWordDropped'] = len(parts) - len(_no_plate_words(parts))",
+     "parts = _no_plate_words(parts)"
+    ]
+   ],
+   "_verify_add": [
+    [
+     "elif not _ours(new, r) or _entry_of(rec) is None or _entry_of(rec)['id'] != a['id']:"
+    ],
+    [
+     "elif not _ours(new, r) or (_entry_of(rec, _row_preset(new, r)) or {}).get('id') != a['id']:"
+    ]
+   ],
+   "build_policy": [
+    [
+     "rule = tested.json phone_rule ('cars' only when it says so, else 'rows'), trials = tested.json trials_for_users (True",
+     "only) and Items refused above ITEMS_TESTED (research_cars gaps 4; neon-tide-port.md: tested on the owner's PS5 first).\"\"\"",
+     "return {'phone': True, 'phone_rule': 'cars' if t.get('phone_rule') == 'cars' else 'rows',",
+     "'phone_trials': t.get('trials_for_users') is True, 'items_max': ITEMS_TESTED}"
+    ],
+    [
+     "rule 'rows' (always since 0.8.5: a tested.json phone_rule 'cars' is ignored, PS5_ROWS_PROOF), trials = tested.json",
+     "trials_for_users (True only) and Items refused above ITEMS_TESTED (research_cars gaps 4; neon-tide-port.md: tested on",
+     "the owner's PS5 first).\"\"\"",
+     "return {'phone': True, 'phone_rule': 'rows', 'phone_trials': t.get('trials_for_users') is True, 'items_max': ITEMS_TESTED}"
+    ]
+   ],
+   "catalog": [
+    [
+     "_, secs, _, _, _, i_inv, i_veh = _sections(b)",
+     "items.append({'id': m['id'], 'name': _name(m), 'maker': m.get('maker'), 'cls': c, 'class': m.get('class'),",
+     "'group': m.get('group'), 'pic': os.path.splitext(os.path.basename(pic))[0] if pic else None,",
+     "'credit': m.get('picture_credit') if pic else None, 'trial': trial(m, done), 'flags': trial_flags(m),",
+     "out['mine'] = my_cars(st)"
+    ],
+    [
+     "ents, secs, _, _, _, i_inv, i_veh = _sections(b)",
+     "i_trk = next((i for i, e in enumerate(ents) if e[0] == SEC_TRACK), None)",
+     "trk = secs[i_trk] if i_trk is not None else None",
+     "so = m.get('so_pic')                                              # 0.8.4: a standout's own photo (pic kind 's')",
+     "nm = _name(m)",
+     "items.append({'id': m['id'], 'name': nm, 'maker': m.get('maker'), 'cls': c, 'class': m.get('class'),",
+     "# 0.8.5: the game's own name and the version the name ends with (\"police slicktop\"), as my_cars",
+     "'game': game_name(m), 'ver': nm[nm.rfind('(') + 1:-1] if nm.endswith(')') and '(' in nm else None,",
+     "'group': m.get('group'), 'pic': so or (os.path.splitext(os.path.basename(pic))[0] if pic else None),",
+     "'credit': SO_CREDIT if so else (m.get('picture_credit') if pic else None), 'pk': 's' if so else None,",
+     "'standout': bool(m.get('id', '').find(SO_SEP) > 0),",
+     "'trial': trial(m, done), 'flags': trial_flags(m),",
+     "out['mine'] = my_cars(st, trk)"
+    ]
+   ],
+   "catalog_data": [
+    [],
+    [
+     "for v in _standouts(by_id, offer):                  # 0.8.4: Save Garage's standout vehicles (DKSus17)",
+     "if isinstance(v, dict) and v['id'] not in by_id and v['id'] not in offer:",
+     "offer[v['id']] = v",
      "else:",
-     "adds[k] = n",
-     "return (ents, secs, gaps, head, tail), have, todo, unlisted, wear, adds"
+     "withheld[v[0] if isinstance(v, tuple) else v['id']] = v[1] if isinstance(v, tuple) else 'id_taken'"
     ]
    ],
-   "_verify": [
+   "my_cars": [
     [
-     "def _verify(old, ents, out, per, todo):",
-     "if i not in per and a != c:",
-     "for n, edits in per.items():",
-     "data = exp[CODE]['$0x%08x' % ents[n][0]][K_STATES]['$data']",
-     "for pos, o, new in edits:",
-     "_, _, todo2, _, _ = _plan(out)",
-     "if todo2:"
+     "def my_cars(st):",
+     "garage spot is one a Garage copy can use (money._garage_spots)}].\"\"\"",
+     "e = _entry_of(rec) if rec is not None else None",
+     "# 0.6.5: None when its plate can be changed, else why not (plate_why)",
+     "'plateWhy': plate_why(st, r),"
     ],
     [
-     "def _verify(old, ents, out, per, todo, app=None, clothes=True):",
-     "app = app or {}",
-     "if i not in per and i not in app and a != c:",
-     "for n in set(per) | set(app):",
-     "blk = exp[CODE]['$0x%08x' % ents[n][0]]",
-     "data = blk[K_STATES]['$data']",
-     "for pos, o, new in per.get(n, ()):",
-     "for k in app.get(n, ()):",
-     "blk[K_IDS]['$data'].append(k)",
-     "data.append(OWNED)",
-     "_, _, todo2, _, _, adds2 = _plan(out, clothes)",
-     "if todo2 or adds2:"
+     "def my_cars(st, trk=None):",
+     "garage spot is one a Garage copy can use (money._garage_spots), drive: the tracking lists naming it ('p', 'w') with",
+     "driveN: how many cars each of those lists names (0.8.3: a Swap keeps at least one of each)}].\"\"\"",
+     "lists = drive_lists(trk) if trk is not None else {}",
+     "e = _entry_of(rec, _row_preset(st, r)) if rec is not None else None",
+     "gm = e or m",
+     "# 0.8.5: the name the game shows (game_name), the car's own app name when it has one (app_name), the",
+     "# version its name ends with (\"police slicktop\"), its row in the vehicle table and whether the game",
+     "# drops it (cut: the game keeps the first LIMIT rows only, PS5_ROWS_PROOF)",
+     "'game': game_name(gm) if gm else None,",
+     "'app': app_name(st['cols']['nick1'][r], st['cols']['nick2'][r]),",
+     "'ver': name[name.rfind('(') + 1:-1] if name.endswith(')') and '(' in name else None,",
+     "'row': r, 'cut': r >= LIMIT,",
+     "'drive': [t for t, l in sorted(lists.items()) if st['cols']['serial'][r] & 0xffffffff in l],",
+     "'driveN': {t: len(l) for t, l in lists.items() if st['cols']['serial'][r] & 0xffffffff in l},",
+     "# 0.6.5: None when its plate can be changed, else why not (plate_why); 0.8.5: plateTrial, the why is",
+     "# one a Trial may go past (plate_trial)",
+     "'plateWhy': plate_why(st, r), 'plateTrial': plate_trial(st, r, where),"
     ]
    ],
-   "apply": [
+   "own_copies": [
+    [],
     [
-     "def apply(b):",
-     "\"\"\"b -> (new bytes, log). Raises VariantError('layout' | 'verify_failed'), writing nothing.\"\"\"",
-     "(ents, secs, gaps, head, tail), have, todo, unlisted, wear = _plan(b)",
-     "if not todo:",
-     "_verify(old, ents, out, per, todo)",
-     "return out, [{'what': 'variants', 'id': '%08x' % k, 'from': o, 'to': new, 'who': have.get(k) or wear.get(k),",
-     "'kind': 'variant' if k in have else 'garment'} for k, (_, _, o, new) in sorted(todo.items())]"
-    ],
-    [
-     "def apply(b, clothes=True):",
-     "\"\"\"b -> (new bytes, log). clothes=False (Save Doctor's variant fix): weapon variants only.",
-     "Raises VariantError('layout' | 'verify_failed'), writing nothing.\"\"\"",
-     "(ents, secs, gaps, head, tail), have, todo, unlisted, wear, adds = _plan(b, clothes)",
-     "if not todo and not adds:",
-     "app = {}",
-     "for k, n in sorted(adds.items()):           # 0.7.4: an owned variant in no list: added at the end, state 15",
-     "secs[n] = _append(_append(secs[n], P_IDS, k), P_STATES, OWNED)",
-     "app.setdefault(n, []).append(k)",
-     "_verify(old, ents, out, per, todo, app, clothes)",
-     "log = [{'what': 'variants', 'id': '%08x' % k, 'from': o, 'to': new, 'who': have.get(k) or wear.get(k),",
-     "'kind': 'variant' if k in have else 'garment'} for k, (_, _, o, new) in sorted(todo.items())]",
-     "log += [{'what': 'variants', 'id': '%08x' % k, 'from': None, 'to': OWNED, 'who': have.get(k), 'kind': 'variant',",
-     "'added': True} for k in sorted(adds)]",
-     "return out, log"
+     "'plateTrial': len(rs) == 1 and plate_trial(st, rs[0]),             # 0.8.5: or can as a Trial"
     ]
    ],
-   "read": [
+   "patch_phone": [
     [
-     "_, have, todo, unlisted, _ = _plan(b)",
-     "return {'state': 'layout', 'owned': 0, 'hidden': 0, 'unlisted': 0, 'ids': [], 'clothes': 0, 'clothesIds': []}",
-     "var = [k for k in todo if k in have]",
-     "st = 'hidden' if todo else 'none' if not have else 'shown'",
-     "return {'state': st, 'owned': len(have), 'hidden': len(var), 'unlisted': len(unlisted),"
+     "def patch_phone(inv_txt, veh_txt, ids, used=None, policy=None):",
+     "_add_phone_cars with the policy's rule, trials (default off) and Items ceiling (default ITEMS_TESTED).\"\"\"",
+     "return _add_phone_cars(inv_txt, veh_txt, list(ids), used, pol['phone_rule'], pol['phone_trials'], False, pol['items_max'])"
     ],
     [
-     "_, have, todo, unlisted, _, adds = _plan(b)",
-     "return {'state': 'layout', 'owned': 0, 'hidden': 0, 'unlisted': 0, 'ids': [], 'clothes': 0, 'clothesIds': [],",
-     "'missing': 0}",
-     "var = sorted([k for k in todo if k in have] + list(adds))",
-     "st = 'hidden' if todo or adds else 'none' if not have else 'shown'",
-     "return {'state': st, 'owned': len(have), 'hidden': len(var), 'unlisted': len(unlisted), 'missing': len(adds),"
-    ]
-   ]
-  },
-  "save_doctor.py": {
-   "_read": [
-    [
-     "problems.sort(key=lambda p: (order[p['level']], ('broken', 'size', 'wheels', 'story', 'hidden', 'tracker', 'watch').index(p['kind'])))"
-    ],
-    [
-     "# 0.7.4 (the owner: \"even save doctor is not checking it\"): owned weapon variants the game keeps locked (unlock state",
-     "# below 15, or in no unlock list at all); the fix is neon_variants.apply(clothes=False)",
-     "nvh, vids = nvar.variants_hidden(b)",
-     "if nvh:",
-     "problems.append({'id': 'variants', 'kind': 'variants', 'level': 'problem', 'who': None, 'n': nvh,",
-     "'items': ['%08x' % k for k in vids], 'fix': True, 'auto': True})",
-     "plans['variants'] = {'n': nvh}",
-     "problems.sort(key=lambda p: (order[p['level']], ('broken', 'size', 'wheels', 'story', 'hidden', 'variants', 'tracker', 'watch').index(p['kind'])))"
+     "def patch_phone(inv_txt, veh_txt, ids, used=None, policy=None, cap=None):",
+     "_add_phone_cars with the policy's rule, trials (default off) and Items ceiling (default ITEMS_TESTED). cap (0.8.5e):",
+     "see _add_phone_cars.\"\"\"",
+     "return _add_phone_cars(inv_txt, veh_txt, list(ids), used, pol['phone_rule'], pol['phone_trials'], False, pol['items_max'],",
+     "cap)"
     ]
    ],
-   "fix": [
+   "phone_policy": [
     [
-     "if p['kind'] in ('tracker', 'wheels', 'broken', 'hidden') or q['take'] or q['n'] != p['kept']:"
+     "money.scan and money.patch): 'phone' True turns the list on, 'phone_rule' 'rows' or 'cars', 'phone_trials' True allows",
+     "if p.get('phone_rule') in RULES:",
+     "out['phone_rule'] = p['phone_rule']"
     ],
     [
-     "if any(p['kind'] == 'variants' for p in todo):   # 0.7.4: last, on the finished save; neon_variants checks its own work",
-     "try:",
-     "out, _vlog = nvar.apply(out, clothes=False)",
-     "except M.SaveError:",
-     "raise DoctorError('verify_failed')",
-     "if p['kind'] in ('tracker', 'wheels', 'broken', 'hidden', 'variants') or q['take'] or q['n'] != p['kept']:",
-     "elif p['kind'] == 'variants':",
-     "log.append({'what': 'doctor', 'kind': 'variants', 'id': p['id'], 'shown': p['n'], 'trial': True})"
+     "money.scan and money.patch): 'phone' True turns the list on, 'phone_rule' always 'rows' (0.8.5), 'phone_trials' True allows",
+     "# 0.8.5: always 'rows' (PS5_ROWS_PROOF: the game drops every row past the 40th); a policy's 'cars' is ignored, so",
+     "# neither the scan's room nor patch_phone can let the list grow past 40 rows again. add_phone_cars (tools, tests)",
+     "# still takes either rule."
+    ]
+   ],
+   "pick_entry": [
+    [
+     "if 'p' in o:          # 0.6.5: the game replaces a new car's plate when it first delivers it (PLATES)",
+     "return None"
+    ],
+    [
+     "if 'p' in o:          # 0.8.5 Trial (owner: \"i cant type inside\"): the typed plate in the game's layout goes into the",
+     "plate = plate_bytes(o['p'])   # new car's record (plate words dropped since 0.8.3). Before 0.8.3 the game put its own",
+     "if plate is None:             # plate on 9 of 9 new cars when it first delivered them (PLATES); a Trial says so",
+     "return None",
+     "custom['plate'] = plate.decode('ascii')"
+    ]
+   ],
+   "save_cars": [
+    [
+     "'cls': _cls(m) if m else 'other', 'look': _look_key(st, c)})"
+    ],
+    [
+     "'cls': _cls(m) if m else 'other', **_look_of(st, c)})"
+    ]
+   ],
+   "stock_build": [
+    [
+     "parts = _no_tracker_parts([p for p in b.get('parts') or () if p != OMITTED_PART])"
+    ],
+    [
+     "parts = _no_plate_words(_no_tracker_parts([p for p in b.get('parts') or () if p != OMITTED_PART]))   # 0.8.3"
+    ]
+   ],
+   "vehicles": [
+    [
+     "e = _entry_of(rec) if ours else None         # ours: named as offered ('Pegassi Tempesta (police)' ...)",
+     "flying = ('Flying %s' % NICK_NAMES[NICK_WORDS.index(nick[1])]) if nick[0] == NICK_FLYING and nick[1] in NICK_WORDS else None"
+    ],
+    [
+     "e = _entry_of(rec, _row_preset(st, r)) if ours else None     # ours: named as offered ('Pegassi Tempesta (police)' ...)",
+     "flying = app_name(*nick)          # 0.8.5: any app name the game can show (was: \"Flying <one of NICK_WORDS>\" only)"
     ]
    ]
   }
  },
  "new": {
-  "app.py": {
-   "_friend_backup": "42eec133951df0151ee9dadd9261f3a6992e60b691aaa99b20e7c51ec3066c44",
-   "_friend_sent_read": "c7c1be1b84d913841ea792b2fa1fcf265341fa5bcd10f4b2b67de3bdd4e91844",
-   "_friend_sent_write": "730edc1b0ad887e8d4731479f38a051ea77c46c88256e9080f904077a4767b27",
-   "_friend_source": "535811efd12486300ab9cfa69b54976647c83778c7d1edae4828a58b1a832b51",
-   "comm_signin": "ceaeb0c7c8eb5667dfe1f43ca25f568f132a5262fa763157623995a9bac7a648",
-   "comm_signout": "c87e4e1c88a6ded823b768daf5ae026bb4d5083a5932c0055cbbeccaa5b38232",
-   "friend_send": "3a743a188368da2ae9b6f7835dbfbff284d56e5c08fb730f9c061cbb9f3d60d5",
-   "friend_sent": "2032ccfe488f83297b21b35b72bef13913cb7f89441e1506fca905636542cf3e",
-   "friend_take_back": "0fa735d91a6770062ca6b2d48b33255d184f26164a9061af3424d4302a4ba296",
-   "job_friend_get": "425c2e60b855bb5a470e73a6a53a5a4243ea2284e43989b4edb8fa206d68f123"
+  "money.py": {
+   "_untrack_gone": "4cbe3db4882b99ec2b4093c732a793a4214fb3b66a93253964f968d3f7953a51"
   },
-  "community.py": {
-   "_keep": "0b1d4789e2c602e395ad41a44c0541e2090a4c08939193e6048839f0f8d30097",
-   "_server_signin": "656d8fa8e50a3479ec07835c0c4beffdb6cc7ab928e40226eefb6685af3f8475",
-   "friend_code": "55e1d3fa39c034258b18109273980ab7d3bc9025773a94b23e5a1629921c21dc",
-   "friend_delete": "3dfcf8cf78bde8425b83fc1780ccd699ce5bb50ac8bbb903bc3fd11fb43a1033",
-   "friend_fetch": "db181aa1916a4218a56fc1f59b52f5cec4dcd0352c189ba71ed4e93790064d63",
-   "friend_share": "61bfcda6c7cfb6037557408bfc734288c1017b86df2b7a5bed32a323519618b4",
-   "signed_in": "b23ed6db83dceb1001426dfe87acdddf4957c695751219066be1ee68fface32f",
-   "signin": "5c9269388b1ffa2d43952b147cb1b1276e1b8331162da38d9d5c8611a30d5a1c",
-   "signout": "171561f9506c04fcb6a911694d63f4264116c12db6b6378182ec1e95371f5e96",
-   "uses_bridge": "bddc097828f3cf20ff8a296fb7458eec444e5c5657b13ad922ec2c841960f08e"
-  },
-  "neon_variants.py": {
-   "_append": "2ff6d103e032571d4cba09607b68f97e40e8139516d5e304481b35477388866b",
-   "_list_secs": "38cc44d43b1b3c7b12485590b39256d4891c6a3775f4b4526c38612fd72216fd",
-   "list_for": "77ad6dcce2d80c2a869a4b51d3743977ab27308284a8a626f6cbfbe9009774cd",
-   "variants_hidden": "b6b5c635844f878fd537d5bf1219a85fe6ed673908f1f45cad2d1f096004a458"
+  "neon_vehicles.py": {
+   "_game_names": "8034592b812fc0f7966f8630e1bc2baee1059d0a9b456e235c37c2bed4001e0d",
+   "_look_of": "85275aaa9b4f90aa38d5239daab6ea150e740c6de39446b2a226d536bea2ad87",
+   "_no_plate_words": "c730938b113c4fb773dd9f578f5cc87aa7a4f91952c6e9c313e87312863f6d3a",
+   "_old_number": "e28a14d1f460c785a0ec1cc0a2bf5a716f4ef14dfb16c34a21348bf050007d49",
+   "_row_preset": "b66be5ee7ec697702fa0d87031686bcdfda405c919a22dad88bd5f043b56c9ce",
+   "_standouts": "23866d5e9255450fce5819403154991222ce9b13f6d33556ed2b779cafb956da",
+   "app_name": "1eb6fa3f217ca101d6f2bbe20bb167e1605a771a6b7e5adc4d54852fcded5572",
+   "drive_lists": "de420dbf4793674d636bafc8f5d93f0c42e8b6b24ef1beabe8f04f1d7ca03e63",
+   "game_name": "3f833ea965d7c730727499be59ec60380c48359c88691d5f4777a20908cacd86",
+   "look_id": "88c6b94993e4c2effe102e1665ebb39573f5dd72445f16011663053ae72fe07c",
+   "place_rows": "57fb08a55b9278ba361ac7e5f86e272d923899cbfaa30cfd10569a7d61e3709d",
+   "place_swapped": "b7656abf4f97bc9bc9b1caa0a8ac33c77a2ce97b1c8b4d18ba36d9ef426ccdfa",
+   "plate_trial": "8b1aa81acbcd37c936456fd78f6fded73345e374097caa08f7358e69a075504e",
+   "standout_pics": "598fb6e3245772d8d50b76cf2a42b176a55dac072005c24b74370c69a4e1fc03",
+   "swap_order": "f9996027524c688c7779c8a3fac75831447a8acb6d2efd7b9699a583552a5e6e"
   }
  },
  "module": {
   "app.py": [
    [],
    [
-    "FRIENDS = DATA / 'friends'",
-    "FRIEND_SENT = FRIENDS / 'sent.json'",
-    "FRIEND_BACKUPS = FRIENDS / 'backups'",
-    "FRIEND_BACKUPS_KEEP = 20"
+    "SO_ROUTE = re.compile(r'/pic/s/(so_[0-9a-f]{8}_[0-9a-f]{8})\\.webp')"
    ]
   ],
-  "community.py": [
+  "money.py": [
+   [],
    [
-    "import axo_limits",
-    "'TOO_MANY_COMMENTS': 'comm_too_many_comments', 'NO_COMMENT': 'comm_comment_gone'}"
-   ],
-   [
-    "2026-12-06 (the owner: \"Yes, add it\", \"Instant\"): the free GTA app from GitHub has no Astra XO loader and no bridge. There",
-    "the user signs in when they open Community saves: signin() sends the username and password to the server's",
-    "/api/community/signin (an Astra XO account, or create=True for a new Community-only account) and gets the same 30-minute",
-    "pass. The username and password stay in this program's memory only, to ask a new pass when one ends; nothing is written",
-    "to disk and Sign out (or closing the editor) forgets them. No computer id or any other data is sent.",
-    "try:",
-    "import axo_limits                    # the Astra XO builds: their loopback bridge gives the pass",
-    "except ImportError:",
-    "axo_limits = None",
-    "SERVER = 'https://astraxo-api.ah-mhanna1987.workers.dev'",
-    "NAME_RE = re.compile(r'[a-z0-9][a-z0-9_.-]{2,19}', re.I)",
-    "'TOO_MANY_COMMENTS': 'comm_too_many_comments', 'NO_COMMENT': 'comm_comment_gone',",
-    "# the free edition's sign-in (/api/community/signin)",
-    "'MISSING': 'comm_login_missing', 'BAD_LOGIN': 'comm_login_bad', 'TOO_MANY_LOGINS': 'comm_login_wait',",
-    "'BAD_NAME': 'comm_login_name', 'BAD_PASSWORD': 'comm_login_password', 'TAKEN': 'comm_login_taken',",
-    "'TOO_MANY_ACCOUNTS': 'comm_login_many',",
-    "# Share with Friends (/api/community/friend/*)",
-    "'NO_CODE': 'friend_no_code', 'TOO_MANY_TRIES': 'friend_too_many_tries'}",
-    "_LOGIN = {'username': None, 'password': None}",
-    "CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'",
-    "CODE_RE = re.compile(r'[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}')"
+    "K_CAR_BITS = '$0x28ce0fff'",
+    "SEC_TRACK = 0x39f9d084"
    ]
   ],
-  "neon_variants.py": [
+  "neon_vehicles.py": [
    [
-    "Old saves edited before clothes_shown (2026-12-04) are where this matters: their added clothes stayed at 0.\"\"\""
+    "NICK_WORDS = (1404761145, 3911333855, 3707569851, 3418122854, 2176810729, 448402357, 240150593, 416972973, 990643568,",
+    "2496602763, 2190640229, 3109335733, 3021738190, 4135797467, 2927573053, 1120149194)",
+    "NICK_NAMES = ('Machine', 'Beast', 'Monster', 'Wagon', 'Hammer', 'Cruiser', 'Rider', 'Dream', 'Rocket', 'Whale', 'Shark',",
+    "'Eagle', 'Hawk', 'Angel', 'Tiger', 'Snake')",
+    "ROW_FIXED = {'slot': SLOT_VEHICLE_0, 'qty': 1, 'out': True, 'modshop': 0, 'spot': 0, 'bits': 48, 'owner': 0, 'prop': 0,",
+    "OWNER_POLICY = {'phone': True, 'phone_rule': 'cars', 'phone_trials': True, 'items_max': None}"
    ],
    [
-    "Old saves edited before clothes_shown (2026-12-04) are where this matters: their added clothes stayed at 0.",
-    "0.7.4 (the owner, 2026-12-07: \"unlock all variants ... even save doctor is not checking it\"): an owned variant in NO",
-    "list stays locked too. The owner's \"The End of the Road\" save owned all 130 variants, but 26 of them (all \"shop featured\"",
-    "finishes, e.g. Sand Storm ES9) were in neither list, so the game kept them locked. A save of the same game that had",
-    "them (sessions up to 2026-12-06 00:39 on the owner's PC) lists 25 of them at 15, each always in the same one of the two",
-    "lists, among the other ids in the game's own order. So apply() now also adds an owned, unlisted variant to the end of",
-    "that list with state 15, as the game does when it hands one out (LIST_FOR; an id never seen listed goes by bit 15 of",
-    "its id, the rule 97% of the 3,202 listed ids follow). Trial until the owner sees them in game.\"\"\"",
-    "L_A, L_B = 0x6df5d2cf, 0x7f587594",
-    "LIST_FOR = {",
-    "0x026f10c5: L_A, 0x0616263a: L_A, 0x0a9f3c6b: L_A, 0x1cdb2cbb: L_A, 0x1fff4d15: L_A, 0x20f85842: L_A,",
-    "0x4c727943: L_A, 0x53371ed1: L_A, 0x5f754aa1: L_A, 0xd93f5080: L_A, 0xdae3171d: L_A, 0xe7a27cdf: L_A,",
-    "0xfc3c459d: L_A, 0xfe7650ac: L_A,",
-    "0x0094be96: L_B, 0x0369e5c7: L_B, 0x3761eb13: L_B, 0x3a6bbcfc: L_B, 0x4024a027: L_B, 0x64c5a615: L_B,",
-    "0x6980d289: L_B, 0x6dbbea37: L_B, 0x7334a196: L_B, 0x80cdcb78: L_B, 0x8be3aa44: L_B,",
-    "}"
-   ]
-  ],
-  "save_doctor.py": [
-   [
-    "ID_FORM = re.compile(r'(story:[a-z0-9]+:[01]|watch:[01]|hidden:[01]|tracker:(g\\d+|[0-9a-f]{8})|wheels:[0-9a-f]{8}|size|broken:[a-z]+:\\d+)\\Z')",
-    "CHECKS = (('structure', ('broken',)), ('story', ('story',)), ('wardrobe', ('hidden',)), ('cars', ('tracker',)),"
-   ],
-   [
-    "ID_FORM = re.compile(r'(story:[a-z0-9]+:[01]|watch:[01]|hidden:[01]|tracker:(g\\d+|[0-9a-f]{8})|wheels:[0-9a-f]{8}|size|variants|broken:[a-z]+:\\d+)\\Z')",
-    "CHECKS = (('structure', ('broken',)), ('story', ('story',)), ('wardrobe', ('hidden',)), ('variants', ('variants',)), ('cars', ('tracker',)),"
+    "SO_SEP = '_so_'",
+    "SO_CREDIT = 'DKSus17 via Save Garage'",
+    "NICK_WORDS = (1404761145, 3911333855, 3707569851, 3418122854, 1828732825, 2240305667, 240150593, 416972973,",
+    "990643568, 3002413744, 4085887668, 2869633468, 3509323767, 4273005312, 3364380114, 1044730018)",
+    "NICK_NAMES = ('Machine', 'Beast', 'Monster', 'Wagon', 'Chopper', 'Cruiser', 'Rider', 'Dream', 'Rocket', 'Racer', 'Raider',",
+    "'Runner', 'Chaser', 'Champion', 'Nightmare', 'Smuggler')",
+    "OLD_BITS = 48",
+    "ROW_FIXED = {'slot': SLOT_VEHICLE_0, 'qty': 1, 'out': True, 'modshop': 0, 'spot': 0, 'bits': 32, 'owner': 0, 'prop': 0,",
+    "OWNER_POLICY = {'phone': True, 'phone_rule': 'rows', 'phone_trials': True, 'items_max': None}",
+    "PS5_ROWS_PROOF = '2026-12-09'",
+    "from sgx.garageplates import PLATE_TEXT_WORDS",
+    "_SO_PICS = {}",
+    "_GAME = {}",
+    "PLATE_TRIAL_WHY = ('not_parked', 'street_record', 'no_plate')",
+    "SEC_TRACK = 0x39f9d084",
+    "TRACK_LISTS = (('p', '$0x0e889caa'), ('w', '$0xe2508dec'))"
    ]
   ]
  }
