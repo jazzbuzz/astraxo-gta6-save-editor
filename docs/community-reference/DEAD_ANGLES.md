@@ -30,7 +30,19 @@ Editors that only flip “found” or only bump a counter leave these holes.
 | Standout table | all community `vehiclepreset_` hashes present, typically flag 3 |
 | studied.animals / weapons / vehicles | match DiscoverableMemory growth (e.g. animals ~245+, weapons ~194, vehicles includes standouts) |
 
-## Recommended completion blob (fork)
+## Recommended: one-shot explore (fork)
+
+POI ticks are included. **Never touches Wyman cars / shells / story.**
+
+```json
+{
+  "completion": {
+    "exploreUnlock": true
+  }
+}
+```
+
+Equivalent pieces (if you prefer knobs):
 
 ```json
 {
@@ -39,17 +51,11 @@ Editors that only flip “found” or only bump a counter leave these holes.
     "discovery": { "categories": "all" },
     "vehicles": { "count": "all", "held": true, "flag": 3 },
     "standoutDiscovery": { "flag": 3 },
-    "stunts": true,
-    "wainkScans": true,
-    "collectibles": {
-      "categories": ["cards", "magazines", "watches", "bookswaps", "magazinestyles", "flamingos", "extras"],
-      "experimental": ["bookswaps", "magazinestyles", "flamingos", "extras"]
-    },
-    "stuntDiscovery": ["jumps", "base", "bridges"],
-    "gangs": { "counter_only": true, "clear_found": "all", "experimental": true },
-    "hideoutWatches": true
-  }
+    "stunts": { "fillRecords": true },
+    "wainkScans": true
+  },
+  "fixVariants": true
 }
 ```
 
-Omit `scantargets` / `unidentified` unless scan gate is open (or you accept Wyman risk via `wainkScans.force`).
+`wainkScans` / `exploreUnlock` leave Wyman keys alone. Prefer open scan gate; `wainkForce` / `force` is opt-in only.

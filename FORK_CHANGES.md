@@ -67,24 +67,22 @@ Bare `joaat(preset_id)` is wrong for DiscoverableMemory ticks (garage rows alrea
 
 - **`docs/community-reference/DEAD_ANGLES.md`** — table of failure modes vs a maxed save (standouts, challenges, WAiNK map, weapons `unverified_ok`, gang tips, etc.).
 
-### 5. Wiring
+### 5. One-shot explore unlock (POI required, Wyman never)
 
-- `engine/sgx/savedit.py` — `standoutDiscovery`, `stunts`, `wainkScans` in completion pipeline + `COMPLETION_PARTS`.
+- **`engine/sgx/explore_unlock.py`** — base + unique cars, animals, weapons/variants,
+  stunts (jumps/base/bridge/knife) with non-zero records, WAiNK curiosities/landmarks/sculptures,
+  place POIs. **Never** marks Wyman cars/shells or story.
 
-Example completion edit:
+### 6. Wiring
+
+- `engine/sgx/savedit.py` — `exploreUnlock`, `standoutDiscovery`, `stunts`, `wainkScans`.
 
 ```json
-{
-  "completion": {
-    "vehicles": { "count": "all", "held": true, "flag": 3 },
-    "standoutDiscovery": { "flag": 3 },
-    "stunts": true,
-    "wainkScans": true
-  }
-}
+{ "completion": { "exploreUnlock": true } }
 ```
 
-For mid-story WAiNK (risky): `"wainkScans": { "force": true }`.
+Or piece-wise: `standoutDiscovery` + `stunts` + `wainkScans` (+ vehicles/compendium).
+Mid-story WAiNK only with `"wainkScans": { "force": true }` (still skips Wyman keys).
 
 ### 6. Comments
 

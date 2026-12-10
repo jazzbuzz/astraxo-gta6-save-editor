@@ -98,7 +98,7 @@ Gang categories relate to gang ops — see [gangs.md](gangs.md).
 | `453c1e7c` | Category 453c1e7c (25 locations) |
 | `48d6f312` | Category 48d6f312 (6 locations) |
 | `49729722` | Category 49729722 (8 locations) |
-| `55862f48` | Category 55862f48 (35 locations) |
+| `55862f48` | WAiNK curiosities companion (35) |
 | `5a5d0eac` | Category 5a5d0eac (127 locations) |
 | `71e580f6` | Category 71e580f6 (48 locations) |
 | `741cf5a0` | Category 741cf5a0 (2 locations) |
@@ -115,4 +115,10 @@ Gang categories relate to gang ops — see [gangs.md](gangs.md).
 | `f2011a8f` | Category f2011a8f (4 locations) |
 | `fab2dbe2` | Category fab2dbe2 (168 locations) |
 | `20cee0c9` | Faux shops? (fauxshops, unconfirmed) |
-| `a452f0bf` | WAiNK scans and underwater discoveries? (likely, unconfirmed) |
+| `a452f0bf` | WAiNK curiosities + landmarks + sculptures + underwater (122) |
+
+### WAiNK POI rule
+
+Curiosities (35), landmarks (31), sculptures/structures (23) share Discovery **`a452f0bf`**
+(plus companion **`55862f48`** for curiosities). Marking UniqueCollectibles without these
+map categories leaves the pins empty — treat as incomplete.

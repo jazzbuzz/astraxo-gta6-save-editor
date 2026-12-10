@@ -20,6 +20,13 @@ Bulk-marking while story < 100% or Wyman cars unfinished can softlock that
 chain. Upstream collectibles code therefore refuses the sweep until
 ``scan_gate`` is open (story ~100% AND all five Wyman keys found).
 
+NEVER TOUCH
+-----------
+Wyman Classic Car Collection vehicle keys and shell UniqueCollectibles are
+**never** marked here (``skipWyman`` is always on). Mission wrecks that live
+inside SCAN146 cannot be split yet — prefer an open scan gate; ``force`` is
+opt-in and still skips dedicated Wyman keys.
+
 USAGE (savedit completion)
 --------------------------
     {"wainkScans": true}                 # safe path; raises if gate closed
@@ -36,10 +43,13 @@ FEATURE = "waink_scans"
 TP = coll.TP
 DONE = coll.DONE
 # Map Discovery categories completed on a maxed WAiNK save (PS5-confirmed).
+# a452f0bf covers curiosities + landmarks + sculptures (+ underwater bits).
+# 55862f48 matches curiosities count (35) as a companion category.
 MAP_CATS = (
-    0xA452F0BF,  # WAiNK scans + underwater discoveries (122 bits)
-    0x55862F48,  # curiosities-sized companion category (35 bits)
+    0xA452F0BF,  # WAiNK curiosities / landmarks / sculptures + underwater (122)
+    0x55862F48,  # curiosities companion (35)
 )
+NEVER_WYMAN = frozenset(coll.WYMAN.values()) | frozenset(coll.WYMAN_SHELLS_ALL)
 
 
 def read(b):
@@ -80,17 +90,19 @@ def apply(b, choice=None):
 
     choice:
       true / {}            — require open scan_gate; mapDiscovery on
-      force: True          — bypass gate (dangerous for mid-story Wyman)
+      force: True          — bypass gate (still never marks Wyman keys)
       mapDiscovery: False  — skip map categories (leaves a dead angle)
+      skipWyman: True      — default; refuse to mark WYMAN / shells
     """
     if choice is True:
         choice = {}
     choice = choice or {}
     force = choice.get("force") is True
     map_disc = True if "mapDiscovery" not in choice else choice["mapDiscovery"] is True
-    if set(choice) - {"force", "mapDiscovery"}:
+    skip_wyman = True if "skipWyman" not in choice else choice["skipWyman"] is True
+    if set(choice) - {"force", "mapDiscovery", "skipWyman"}:
         raise fl.FeatureError("bad_request")
-    if type(map_disc) is not bool:
+    if type(map_disc) is not bool or type(skip_wyman) is not bool:
         raise fl.FeatureError("bad_request")
 
     s = fl.Save(b)
@@ -101,11 +113,13 @@ def apply(b, choice=None):
     if not gate["open"] and not force:
         raise fl.FeatureError(
             "mission_scans",
-            "scan gate closed (need story 100% + Wyman cars, or pass force=true)",
+            "scan gate closed (need story 100% + Wyman cars found, or pass force=true)",
         )
 
     now = coll._save_time(s) or int(time.time())
-    keys = [(fl.hexid(k), k) for k in coll.SCAN146]
+    # SCAN146 does not contain Wyman car/shell keys; belt-and-suspenders filter anyway.
+    scan_keys = [k for k in coll.SCAN146 if not (skip_wyman and k in NEVER_WYMAN)]
+    keys = [(fl.hexid(k), k) for k in scan_keys]
     edits, log = {}, []
     marked = coll._mark(
         tabs, "U", keys, {coll.K_TIME: now, coll.K_FLAGS: DONE}, edits, log, "scantargets"
@@ -129,9 +143,11 @@ def apply(b, choice=None):
             "marked": marked,
             "of": len(coll.SCAN146),
             "force": force,
+            "skipWyman": skip_wyman,
+            "wymanKeysSkipped": len(NEVER_WYMAN),
             "gateWasOpen": gate["open"],
             "waitingFor": gate.get("waitingFor"),
-            "note": "UniqueCollectibles SCAN146 + waink/underwater percent 100",
+            "note": "SCAN146 + percents + map POIs for curiosities/landmarks/sculptures",
             "risk": "high" if force and not gate["open"] else "medium",
         }
     ]

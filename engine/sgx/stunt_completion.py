@@ -1,34 +1,25 @@
 # Community fork addition — stunt completion with CHALLENGE ticks (not just "found").
-"""Mark stunt jumps / base jumps / under-the-bridge completed the way the game expects.
+"""Mark stunt jumps / base jumps / under-the-bridge / knife completed with map POIs.
 
 THE BUG WE HIT
 --------------
 Jumps can show as **discovered / found** while the **challenge** is still open
-(``completionstate`` stays at ``1`` instead of ``3``). The Progress → Stunts menu
-then shows challenges short of 130 even though every ramp is "done".
+(``completionstate`` stays at ``1`` instead of ``3``). Unlocking without the
+Discovery category pins is also treated as incomplete.
 
-Same idea for base jumps and **par time** (``completionstate`` 3 + ``partimecompleted``).
+Defaults: challenges + basePar ON, map Discovery ON, and **fillRecords** ON so
+speed / distance / time rows are not left at ``0`` / ``0.000000``.
 
-This module defaults to writing those extra ticks.
-
-TWO PLACES (both required)
---------------------------
-1. **Stats** — per-location ``found`` / ``completionstate`` / counters / county rows
-2. **Discovery (map)** — category pins (``0x07b59c95`` jumps, ``0xec841e35`` base,
-   ``0x0f25b442`` bridges, ``0xc8c1866f`` knife)
-
-USAGE (savedit completion)
---------------------------
+USAGE
+-----
     {"stunts": true}
-    # or:
-    {"stunts": {"groups": ["jumps", "base", "bridges"], "challenges": true, "basePar": true}}
-
-Defaults: all groups, **challenges=True**, **basePar=True**.
-Pass ``challenges: false`` only if you deliberately want found-without-challenge.
+    {"stunts": {"groups": ["jumps", "base", "bridges"], "fillRecords": true}}
 """
 from __future__ import annotations
 
-from . import discovery, featurelib as fl, money, savedit
+import random
+
+from . import completiondata, discovery, featurelib as fl, money, savedit
 
 FEATURE = "stunt_completion"
 
@@ -36,12 +27,25 @@ DISC = dict(savedit.STUNT_DISCOVERY)
 DISC_IDS = dict(savedit.STUNT_DISCOVERY_IDS)
 ALL_GROUPS = ("jumps", "base", "bridges")
 
+# Per-location record bases (only written when the row already exists and is 0).
+JUMP_FLOATS = (
+    ("fastestspeed", 46.0, 52.0),
+    ("farthestdist", 110.0, 130.0),
+    ("mostheightgained", 8.0, 20.0),
+)
+JUMP_INTS = (
+    ("mostflips", 0, 2),
+    ("mostrolls", 0, 1),
+    ("maxairtime", 2200, 4000),
+)
+# Base-jump besttime is milliseconds; keep under common 30s pars.
+BASE_TIME_MS = (16000, 28000)
+
 
 def read(b):
-    """Stats summary + how many jump challenges / base pars are still missing."""
+    """Stats summary + challenge gaps + zero-record count."""
     s = fl.Save(b)
     summary = savedit.stunts(s.text(money.SEC_STAT))
-    # Highlight the failure mode: done vs doneExtra (challenge / par).
     gaps = []
     for g in summary.get("groups") or []:
         if g["id"] in ("jumps", "base") and g.get("doneExtra", 0) < g.get("done", 0):
@@ -54,25 +58,91 @@ def read(b):
                     "hint": "completionstate is 1 (found) but not 3 (challenge/par)",
                 }
             )
+    zeros = _count_zero_records(s)
     return {
         "feature": FEATURE,
         "stats": summary,
         "challengeGaps": gaps,
+        "zeroRecords": zeros,
         "notes": [
-            "If challengeGaps is non-empty, re-run apply with challenges/basePar true.",
-            "See docs/community-reference/stunt-jumps.md",
+            "POI Discovery cats are required with stats.",
+            "fillRecords replaces 0.0 / 0 times with plausible non-zero values.",
         ],
     }
 
 
+def _count_zero_records(s):
+    st = fl.Stats(s.text(fl.STATS))
+    n = 0
+    for hashes in (completiondata.STUNT_JUMPS, completiondata.BASE_JUMPS):
+        for h in hashes:
+            for base, *_ in JUMP_FLOATS:
+                v = st.value(base, h)
+                if isinstance(v, (int, float)) and float(v) == 0.0:
+                    n += 1
+    return n
+
+
+def _fill_one(st, h, seed, floats, ints, label):
+    filled = 0
+    rng = random.Random(h ^ seed)
+    for base, lo, hi in floats:
+        v = st.value(base, h)
+        if isinstance(v, (int, float)) and float(v) == 0.0:
+            nv = lo + rng.random() * (hi - lo)
+            if st.set(base, h, round(nv, 6), label):
+                filled += 1
+    for base, lo, hi in ints:
+        v = st.value(base, h)
+        if isinstance(v, (int, float)) and int(v) == 0:
+            nv = lo if lo == hi else rng.randint(lo, hi)
+            if not nv:
+                continue
+            if st.set(base, h, int(nv), label):
+                filled += 1
+    # Optional besttime (ms) when the row exists
+    v = st.value("besttime", h)
+    if isinstance(v, (int, float)) and int(v) == 0:
+        if st.set("besttime", h, rng.randint(*BASE_TIME_MS), label):
+            filled += 1
+    return filled
+
+
+def _fill_records(b):
+    """Replace zero run records with seeded plausible values (existing rows only)."""
+    s = fl.Save(b)
+    st = fl.Stats(s.text(fl.STATS))
+    filled = 0
+    for h in completiondata.STUNT_JUMPS:
+        filled += _fill_one(st, h, 0xC0FFEE, JUMP_FLOATS, JUMP_INTS, "Stunt jump record")
+    # Base jumps: speed/dist exist on maxed saves; keep under milder ranges
+    base_floats = (("fastestspeed", 22.0, 35.0), ("farthestdist", 40.0, 100.0), ("mostheightgained", 5.0, 40.0))
+    for h in completiondata.BASE_JUMPS:
+        filled += _fill_one(st, h, 0xBEEF, base_floats, (), "Base jump record")
+    if not filled:
+        return b, [{"what": "stunt_records", "filled": 0}]
+    if checklist_refresh(st) is None:
+        raise fl.FeatureError("layout_changed")
+    txt, slog = st.apply()
+    s.set_text(fl.STATS, txt)
+    return s.build(), [{"what": "stunt_records", "filled": filled}] + slog
+
+
+def checklist_refresh(st):
+    from . import checklist
+
+    return checklist.refresh_overall(st)
+
+
 def apply(b, choice=None):
-    """Complete stunt groups in stats + map Discovery.
+    """Complete stunt groups in stats + map Discovery (+ optional non-zero records).
 
     choice:
-      true / {}           — all groups, challenges + basePar on
+      true / {}           — all groups, challenges + basePar + fillRecords on
       groups              — 'all' | ['jumps','base','bridges']
-      challenges          — default True (jump challenge ticks → state 3)
-      basePar             — default True (base under-par ticks)
+      challenges          — default True
+      basePar             — default True
+      fillRecords         — default True (no 0.0 / 0.000000 run stats)
     """
     if choice is True:
         choice = {}
@@ -89,13 +159,12 @@ def apply(b, choice=None):
     else:
         raise fl.FeatureError("bad_request")
 
-    # Defaults fix the "discovered but challenges missing" bug.
     challenges = choice["challenges"] if "challenges" in choice else True
     base_par = choice["basePar"] if "basePar" in choice else True
-    if type(challenges) is not bool or type(base_par) is not bool:
+    fill = choice["fillRecords"] if "fillRecords" in choice else True
+    if type(challenges) is not bool or type(base_par) is not bool or type(fill) is not bool:
         raise fl.FeatureError("bad_request")
-    allowed = {"groups", "challenges", "basePar"}
-    if set(choice) - allowed:
+    if set(choice) - {"groups", "challenges", "basePar", "fillRecords"}:
         raise fl.FeatureError("bad_request")
 
     opts = {}
@@ -106,7 +175,6 @@ def apply(b, choice=None):
 
     log = []
 
-    # 1) Stats rows (found + completionstate, optionally |3 for challenges/par)
     edits = savedit.stunt_edits(fl.Save(b).text(money.SEC_STAT), ids, opts or None)
     if edits:
         b, slog = savedit.apply(b, {"stats": edits})
@@ -122,7 +190,7 @@ def apply(b, choice=None):
         )
         log += slog
 
-    # 2) Map Discovery categories (pins)
+    # Map Discovery — required (jumps, base, bridges, knife)
     cat_hashes = []
     for g in ids:
         for name in DISC_IDS.get(g, ()):
@@ -134,9 +202,13 @@ def apply(b, choice=None):
             {
                 "what": "stunt_discovery",
                 "categories": [fl.hexid(h) for h in cats],
-                "note": "map pins for stunt categories",
+                "note": "map POI ticks for stunt categories (required)",
             }
         )
         log += dlog
+
+    if fill:
+        b, rlog = _fill_records(b)
+        log += rlog
 
     return b, log
