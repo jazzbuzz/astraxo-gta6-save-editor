@@ -20,6 +20,7 @@ Share freely. Not tied to any tool, save, or player.
 | [collectibles.md](collectibles.md) | UniqueCollectibles / InfiniteCollectibles overview |
 | [gangs.md](gangs.md) | Gang operations |
 | [completion-lines.md](completion-lines.md) | In-game 100% checklist lines |
+| [DEAD_ANGLES.md](DEAD_ANGLES.md) | Failure modes editors miss (challenges, WAiNK map, hashes, …) |
 
 ## Hard-won rules
 
