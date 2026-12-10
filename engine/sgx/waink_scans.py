@@ -4,12 +4,14 @@
 THE BUG WE HIT
 --------------
 Checklist / map can show WAiNK and underwater incomplete even when other
-explore lines are done. The scan targets live in **UniqueCollectibles** as one
-numbered family of **146** keys (prefix ``73eb3813``). Marking them sets:
+explore lines are done. You need **three** places (confirmed on a 100% PS5 save):
 
-  - UniqueCollectibles timestamps + ``stateFlags = 5``
-  - ``totalprogressmade.wainklocations`` → 100
-  - ``totalprogressmade`` underwater qual → 100
+  1. UniqueCollectibles SCAN146 → ``stateFlags = 5``
+  2. Percent rows ``wainklocations`` + underwater → 100
+  3. Map Discovery categories ``0xa452f0bf`` (122) + ``0x55862f48`` (35)
+
+Upstream collectibles alone leave (3) alone. Manual saves needed a separate
+map-discovery pass — this module does it by default.
 
 RISK (read before force=True)
 -----------------------------
@@ -18,34 +20,45 @@ Bulk-marking while story < 100% or Wyman cars unfinished can softlock that
 chain. Upstream collectibles code therefore refuses the sweep until
 ``scan_gate`` is open (story ~100% AND all five Wyman keys found).
 
-This module:
-
-  - uses the safe path when the gate is open
-  - with ``force=True``, writes anyway (explicit opt-in; keep a backup)
-
 USAGE (savedit completion)
 --------------------------
     {"wainkScans": true}                 # safe path; raises if gate closed
     {"wainkScans": {"force": true}}      # bypass gate (risky — see above)
+    {"wainkScans": {"mapDiscovery": false}}  # skip map cats (not recommended)
 """
 from __future__ import annotations
 
 import time
 
-from . import checklist, collectibles2 as coll, featurelib as fl
+from . import checklist, collectibles2 as coll, discovery, featurelib as fl
 
 FEATURE = "waink_scans"
 TP = coll.TP
 DONE = coll.DONE
+# Map Discovery categories completed on a maxed WAiNK save (PS5-confirmed).
+MAP_CATS = (
+    0xA452F0BF,  # WAiNK scans + underwater discoveries (122 bits)
+    0x55862F48,  # curiosities-sized companion category (35 bits)
+)
 
 
 def read(b):
-    """How many of the 146 scan keys are found + gate status + percent lines."""
+    """How many of the 146 scan keys are found + gate status + percent + map cats."""
     s = fl.Save(b)
     tabs = coll._tables(s.text(coll.SEC))
     st = fl.Stats(s.text(fl.STATS))
     gate = coll.scan_gate(tabs, st)
     found, _other, missing = coll._found(tabs, "U", coll.SCAN146)
+    dr = discovery.read(b)
+    by = {int(c["id"], 16) & fl.M32: c for c in dr.get("categories") or []}
+    map_state = {
+        fl.hexid(h): {
+            "state": (by[h].get("state") if h in by else "absent"),
+            "found": (by[h].get("found") if h in by else None),
+            "of": (by[h].get("locations") if h in by else None),
+        }
+        for h in MAP_CATS
+    }
     return {
         "feature": FEATURE,
         "scanFamily": {"found": found, "of": len(coll.SCAN146), "missing": missing},
@@ -54,25 +67,30 @@ def read(b):
             "waink": coll._line(st, "waink"),
             "underwater": coll._line(st, "underwater"),
         },
+        "mapDiscovery": map_state,
         "notes": [
-            "WAiNK checklist needs the 146-key UniqueCollectibles family marked + percent rows at 100.",
+            "Need SCAN146 + percent rows + map cats a452f0bf / 55862f48.",
             "If scanGate.open is false, apply needs force=True (Wyman/story risk).",
         ],
     }
 
 
 def apply(b, choice=None):
-    """Mark all SCAN146 keys found and set WAiNK + underwater percent to 100.
+    """Mark SCAN146 found, set WAiNK/underwater % to 100, complete map Discovery cats.
 
     choice:
-      true / {}     — require open scan_gate
-      force: True   — bypass gate (dangerous for mid-story Wyman)
+      true / {}            — require open scan_gate; mapDiscovery on
+      force: True          — bypass gate (dangerous for mid-story Wyman)
+      mapDiscovery: False  — skip map categories (leaves a dead angle)
     """
     if choice is True:
         choice = {}
     choice = choice or {}
     force = choice.get("force") is True
-    if set(choice) - {"force"}:
+    map_disc = True if "mapDiscovery" not in choice else choice["mapDiscovery"] is True
+    if set(choice) - {"force", "mapDiscovery"}:
+        raise fl.FeatureError("bad_request")
+    if type(map_disc) is not bool:
         raise fl.FeatureError("bad_request")
 
     s = fl.Save(b)
@@ -103,6 +121,7 @@ def apply(b, choice=None):
         raise fl.FeatureError("layout_changed")
     txt, slog = st.apply()
     s.set_text(fl.STATS, txt)
+    b = s.build()
 
     out_log = [
         {
@@ -116,4 +135,18 @@ def apply(b, choice=None):
             "risk": "high" if force and not gate["open"] else "medium",
         }
     ]
-    return s.build(), out_log + slog
+    out_log += slog
+
+    # Map Discovery — required companion to SCAN146 (confirmed complete on maxed save)
+    if map_disc:
+        b, dlog = discovery.apply(b, {"categories": list(MAP_CATS)})
+        out_log.append(
+            {
+                "what": "waink_map_discovery",
+                "categories": [fl.hexid(h) for h in MAP_CATS],
+                "note": "map pins for WAiNK/underwater + curiosities companion cat",
+            }
+        )
+        out_log += dlog
+
+    return b, out_log

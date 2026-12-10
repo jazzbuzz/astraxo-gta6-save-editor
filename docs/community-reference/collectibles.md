@@ -16,10 +16,11 @@
 
 ### Common bug: missing WAiNK / underwater ticks
 
-WAiNK checklist (`wainklocations`) and underwater discoveries share the **146 UniqueCollectibles** keys. You must:
+WAiNK checklist (`wainklocations`) and underwater discoveries share the **146 UniqueCollectibles** keys. A maxed save also has the **map** categories done. You must:
 
 1. Mark every SCAN146 key `stateFlags = 5` (with a timestamp)
 2. Set `totalprogressmade.wainklocations` and underwater percent (`0x3c1ff692`) to **100**
+3. Complete Discovery **`0xa452f0bf`** (122) and **`0x55862f48`** (35) — UniqueCollectibles alone is not enough
 
 Safe to bulk-mark only when story is finished **and** Wyman’s five cars are collected; otherwise treat as high risk.
 

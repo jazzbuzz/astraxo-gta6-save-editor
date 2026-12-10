@@ -28,5 +28,6 @@ Share freely. Not tied to any tool, save, or player.
 3. Weapons in real saves usually store flag **`1`**.
 4. UniqueCollectibles found state is typically **`stateFlags = 5`** (sometimes `7` = returned).
 5. **Stunt jumps:** `completionstate = 1` is only “found”; **challenges need `3`** (and challenge counters).
-6. **WAiNK / underwater:** mark all **146** scan-family UniqueCollectibles keys **and** set both percent rows to 100. Early sweeps can softlock Wyman — high risk mid-story.
+6. **WAiNK / underwater:** mark all **146** scan keys, set both percent rows to 100, **and** complete Discovery `a452f0bf` + `55862f48`. Early sweeps can softlock Wyman — high risk mid-story.
 7. Gang clears need Enterprises + Discovery flags + stats in sync; inventing records for ops the game never registered is unsafe.
+8. Full failure-mode table: [DEAD_ANGLES.md](DEAD_ANGLES.md).

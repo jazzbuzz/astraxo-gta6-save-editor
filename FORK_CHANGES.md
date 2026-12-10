@@ -53,11 +53,19 @@ Bare `joaat(preset_id)` is wrong for DiscoverableMemory ticks (garage rows alrea
 
 ### 4. WAiNK / underwater scan ticks
 
-**Bug:** WAiNK / underwater checklist lines stay empty until the **146-key** UniqueCollectibles family is marked + percent rows set.
+**Bug:** WAiNK / underwater stay incomplete until **three** places match a maxed save:
 
-- **`engine/sgx/waink_scans.py`** — marks `SCAN146` + sets WAiNK/underwater % to 100.
+1. UniqueCollectibles **SCAN146** (`stateFlags = 5`)
+2. Percent rows WAiNK + underwater → 100
+3. Map Discovery **`0xa452f0bf`** (122) + **`0x55862f48`** (35)
+
+- **`engine/sgx/waink_scans.py`** — does all three (map cats on by default).
 - Gate: refuses while story/Wyman unfinished unless `force: true` (documented risk).
 - Completion key: `wainkScans`
+
+### 4b. Dead-angle map
+
+- **`docs/community-reference/DEAD_ANGLES.md`** — table of failure modes vs a maxed save (standouts, challenges, WAiNK map, weapons `unverified_ok`, gang tips, etc.).
 
 ### 5. Wiring
 
