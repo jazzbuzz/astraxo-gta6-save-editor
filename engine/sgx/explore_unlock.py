@@ -24,19 +24,23 @@ WHAT THIS COVERS
   — stats + Discovery POIs; optional non-zero run records
 - Place POIs (shops etc.) via Discovery ``categories: all`` (places only
   unless ``unknown`` opted in)
+- Races / race challenges / shooting ranges / drones (full + times)
+- Fishing log largest-caught / totals (not Cal)
 
 USAGE
 -----
     {"exploreUnlock": true}
-    {"exploreUnlock": {"fillStuntRecords": true, "placePois": true}}
+    {"exploreUnlock": {"fillStuntRecords": true, "placePois": true, "activities": true, "fishing": true}}
 """
 from __future__ import annotations
 
 from . import (
+    activities_complete,
     checklist,
     collectibles2 as coll,
     discovery,
     featurelib as fl,
+    fishing_log,
     standout_discovery,
     stunt_completion,
     waink_scans,
@@ -67,6 +71,8 @@ def read(b):
         "standouts": standout_discovery.read(b),
         "stunts": stunt_completion.read(b),
         "waink": waink_scans.read(b),
+        "activities": activities_complete.read(b),
+        "fishing": fishing_log.read(b),
         "lines": {
             k: st.value("totalprogressmade", checklist.BY_KEY[k]["qual"])
             for k in ("animals", "weapons", "vehicles", "waink", "underwater", "stunts")
@@ -84,6 +90,8 @@ def apply(b, choice=None):
       fillStuntRecords  default True  — non-zero speed/dist/time on stunts
       wainkForce        default False — pass force to wainkScans (still skips Wyman keys)
       unknownPois       default False — also unknown Discovery cats (risky)
+      activities        default True  — races / ranges / drones full + times
+      fishing           default True  — fishing log largest caught (not Cal)
     """
     if choice is True:
         choice = {}
@@ -92,9 +100,12 @@ def apply(b, choice=None):
     fill = True if "fillStuntRecords" not in choice else choice["fillStuntRecords"] is True
     waink_force = choice.get("wainkForce") is True
     unknown = choice.get("unknownPois") is True
-    if set(choice) - {"placePois", "fillStuntRecords", "wainkForce", "unknownPois"}:
+    do_act = True if "activities" not in choice else choice["activities"] is True
+    do_fish = True if "fishing" not in choice else choice["fishing"] is True
+    allowed = {"placePois", "fillStuntRecords", "wainkForce", "unknownPois", "activities", "fishing"}
+    if set(choice) - allowed:
         raise fl.FeatureError("bad_request")
-    for v in (place, fill, waink_force, unknown):
+    for v in (place, fill, waink_force, unknown, do_act, do_fish):
         if type(v) is not bool:
             raise fl.FeatureError("bad_request")
 
@@ -167,13 +178,20 @@ def apply(b, choice=None):
         log.append({"what": "place_pois", "unknown": unknown})
         log += dlog
 
+    # 6) Races / race challenges / shooting ranges / drones (+ times)
+    if do_act:
+        b, alog = activities_complete.apply(b, True)
+        log.append({"what": "activities_complete_bundle"})
+        log += alog
+
+    # 7) Fishing log largest caught (not Cal missions)
+    if do_fish:
+        b, flog = fishing_log.apply(b, True)
+        log.append({"what": "fishing_log_bundle"})
+        log += flog
+
     # Sanity: ensure we did not mark Wyman shells/cars in this pass
     tabs = coll._tables(fl.Save(b).text(coll.SEC))
-    touched = []
-    for k in NEVER_WYMAN:
-        # only flag if we newly marked mid-apply — we never call _mark on them;
-        # report current found count for transparency
-        pass
     shells_found, _, _ = coll._found(tabs, "U", coll.WYMAN_SHELLS_ALL)
     log.append(
         {

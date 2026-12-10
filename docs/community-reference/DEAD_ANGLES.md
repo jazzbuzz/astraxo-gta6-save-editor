@@ -1,38 +1,34 @@
 # Dead angles — what breaks completion ticks
 
 Ground-truth check: a maxed PS5 story save with checklist lines at 100%, including
-WAiNK / underwater / stunts / standouts / animals / weapons / gangs.
+WAiNK / underwater / stunts / standouts / animals / weapons / gangs / fishing.
 
 Editors that only flip “found” or only bump a counter leave these holes.
 
 | Dead angle | Symptom | Fix in this fork | Upstream also |
 |------------|---------|------------------|---------------|
 | Standout hashes = bare `preset_id` | Almost no unique-vehicle ticks | `standoutDiscovery` → `joaat("vehiclepreset_"+id)` | vehicles = base models only |
-| Stunt `completionstate = 1` | Jumps found, **challenges** short | `stunts` defaults `challenges`/`basePar` **true** (state **3**) | `stunt_edits` options exist but UI often omits them |
+| Stunt `completionstate = 1` | Jumps found, **challenges** short | `stunts` defaults challenges/par **true** (state **3**) + POIs | `stunt_edits` options often omitted |
+| Stunt records `0.0` | Menu looks hollow | `stunts.fillRecords` (default on) | not filled by default |
 | WAiNK = UniqueCollectibles only | Checklist % up, **map** still open | `wainkScans` also completes Discovery `a452f0bf` + `55862f48` | collectibles SCAN146 alone |
-| Scan gate closed mid-story | Softlock Wyman if forced | `wainkScans` refuses unless `force: true` | same gate in collectibles |
-| Animals / vehicles flag `1` | Seen but not “examined” | Use `compendium` / vehicles with **`flag: 3`** | supported; default is often 1 |
-| Shop weapon kits unverified | Pocketblast / Nightmare missing from type 5 | `compendium.weapons` + **`unverified_ok: true`** | same |
-| Gang tip on map, never “discovered” | Cleared counter can’t rise safely | **Not automated** — tip→discovered needs Enterprises+Discovery+stats together | `gangs.clear_found` only for already-found |
-| Unidentified UniqueCollectibles | Styles/mags/extras short | `collectibles` categories + open scan gate | experimental; gated |
-| Hideout luxury watches | Watch line stuck | `hideoutWatches` after gang clear | upstream experimental |
-| Invented gang clears | Map/stats desync | Don’t invent ops; counters-only is experimental | documented |
+| Scan gate / Wyman | Softlock if forced mid-story | refuses unless `force`; **never** marks Wyman cars/shells | same gate |
+| Animals / vehicles flag `1` | Seen but not “examined” | `flag: 3` on compendium / vehicles | supported; default often 1 |
+| Shop weapon kits unverified | Pocketblast / Nightmare missing | `unverified_ok: true` | same |
+| Race challenges counter-only | 10/10 checklist, medals/times still 0 | `activitiesComplete` → `activities2` **full** + fill times | full exists; UI may pick counter |
+| Shooting range gold without complete | Gold but not “done” | full sets `timescompleted >= 1` + unlocked | full does this |
+| Range ContentPools missing | Only ~2 ranges in UI; compound/villa locked | full fills **existing** pools; logs missing — visit once then re-run | same skip of unknown pools |
+| Drone / race times empty | Times blank | `activitiesComplete` fills zero `besttime` rows | drones full leaves times |
+| Fishing largest caught empty | Species show no largest weight | `fishingLog` fills `biggestcaught` / `totalcaught` | no fishing feature |
+| Gang tip on map, never discovered | Cleared counter can’t rise safely | **Not automated** | `clear_found` only for already-found |
+| Unlock without POI Discovery | Pins empty — treat as not done | explore / stunts / waink always write map cats | easy to omit |
 
-## Reference maxed-save snapshot (illustrative)
+## Never touch (mission)
 
-| Signal | Expectation when “really done” |
-|--------|--------------------------------|
-| SCAN146 found | 146 / 146 |
-| Discovery `a452f0bf` | complete 122 / 122 |
-| Discovery `55862f48` | complete 35 / 35 |
-| Stunt jumps doneExtra | = done (130) |
-| Base jumps doneExtra | = done (25) |
-| Standout table | all community `vehiclepreset_` hashes present, typically flag 3 |
-| studied.animals / weapons / vehicles | match DiscoverableMemory growth (e.g. animals ~245+, weapons ~194, vehicles includes standouts) |
+- Wyman Classic Car Collection vehicle keys + shell UniqueCollectibles
+- Cal fishing challenge / story contact flow
+- Final mission / heist prep / story %
 
-## Recommended: one-shot explore (fork)
-
-POI ticks are included. **Never touches Wyman cars / shells / story.**
+## Recommended: one-shot
 
 ```json
 {
@@ -42,20 +38,17 @@ POI ticks are included. **Never touches Wyman cars / shells / story.**
 }
 ```
 
-Equivalent pieces (if you prefer knobs):
+Or piece-wise — see [`FORK_CHANGES.md`](../../FORK_CHANGES.md).
 
-```json
-{
-  "completion": {
-    "compendium": { "groups": ["animals", "weapons"], "flag": 3, "unverified_ok": true },
-    "discovery": { "categories": "all" },
-    "vehicles": { "count": "all", "held": true, "flag": 3 },
-    "standoutDiscovery": { "flag": 3 },
-    "stunts": { "fillRecords": true },
-    "wainkScans": true
-  },
-  "fixVariants": true
-}
-```
+## Reference maxed-save snapshot (illustrative)
 
-`wainkScans` / `exploreUnlock` leave Wyman keys alone. Prefer open scan gate; `wainkForce` / `force` is opt-in only.
+| Signal | Expectation when “really done” |
+|--------|--------------------------------|
+| SCAN146 found | 146 / 146 |
+| Discovery `a452f0bf` | complete 122 / 122 |
+| Discovery `55862f48` | complete 35 / 35 |
+| Stunt jumps doneExtra | = done (130) |
+| Standout table | all community `vehiclepreset_` hashes, flag 3 |
+| Shooting ranges | 42 courses gold + unlocked + timescompleted; ContentPools present per range |
+| Race challenges | `highestmedal = 4` and non-zero `besttime` where the row exists |
+| Fishing | non-zero `biggestcaught` per landed species |

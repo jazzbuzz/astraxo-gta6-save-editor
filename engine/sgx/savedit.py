@@ -485,7 +485,14 @@ def apply(b, edits):
         #   standoutDiscovery — vehiclepreset_ DiscoverableMemory ticks
         #   stunts              — jump/base/bridge stats + map pins, challenges ON by default
         #   wainkScans          — UniqueCollectibles SCAN146 + WAiNK/underwater %
-        from . import explore_unlock, standout_discovery, stunt_completion, waink_scans
+        from . import (
+            activities_complete,
+            explore_unlock,
+            fishing_log,
+            standout_discovery,
+            stunt_completion,
+            waink_scans,
+        )
         # exploreUnlock = one-shot explore bundle (POI ticks included; never Wyman).
         if comp.get('exploreUnlock'):
             b, elog = _step('completion.exploreUnlock', explore_unlock.apply, b, comp['exploreUnlock'])
@@ -493,7 +500,10 @@ def apply(b, edits):
         # Keys already covered by exploreUnlock — skip re-run to avoid double work.
         covered = set()
         if comp.get('exploreUnlock'):
-            covered = {'compendium', 'discovery', 'vehicles', 'standoutDiscovery', 'stunts', 'wainkScans'}
+            covered = {
+                'compendium', 'discovery', 'vehicles', 'standoutDiscovery', 'stunts', 'wainkScans',
+                'activitiesComplete', 'fishingLog', 'activities2',
+            }
         steps = [('compendium', compendium.apply), ('discovery', discovery.apply), ('challenges', challenges.apply),
                  ('cheats', challenges.apply_cheats), ('awards', challenges.apply_awards), ('gyms', gyms.apply),
                  ('activities', activities.apply), ('robberies', robberies.apply), ('fencing', fencing.apply),
@@ -501,6 +511,8 @@ def apply(b, edits):
                  ('standoutDiscovery', standout_discovery.apply),
                  ('stunts', stunt_completion.apply),
                  ('wainkScans', waink_scans.apply),
+                 ('activitiesComplete', activities_complete.apply),
+                 ('fishingLog', fishing_log.apply),
                  ('collectibles', collectibles.apply), ('tasks', tasks.apply), ('gangs', gangs.apply),
                  ('sidemissions', sidemissions.apply),
                  ('missedEvents', socialposts.apply), ('storyFixes', storyfixes.apply),
@@ -516,7 +528,7 @@ def apply(b, edits):
             if choice:
                 b, clog = _step('completion.' + key, fn, b, choice)
                 log += [dict(x, what='completion', step=x.get('what')) for x in clog]
-        if any(comp.get(k) for k in COMPLETION_PARTS + ('stuntDiscovery', 'standoutDiscovery', 'stunts', 'wainkScans', 'exploreUnlock')):
+        if any(comp.get(k) for k in COMPLETION_PARTS + ('stuntDiscovery', 'standoutDiscovery', 'stunts', 'wainkScans', 'exploreUnlock', 'activitiesComplete', 'fishingLog')):
             b, clog = checklist.apply(b, {'overall': 'recompute'})     # the 100% figure, as the game works it out
             log += [dict(x, what='completion', step=x.get('what'), label='100% completion') for x in clog]
     if edits.get('world'):
@@ -851,6 +863,8 @@ COMPLETION_PARTS = ('compendium', 'discovery', 'challenges', 'gyms', 'activities
                     'stunts',             # community fork: stats+map + challenge/par + non-zero records
                     'wainkScans',         # community fork: SCAN146 + WAiNK POIs (never Wyman keys)
                     'exploreUnlock',      # community fork: one-shot explore + POI ticks (skips Wyman)
+                    'activitiesComplete', # community fork: races/ranges/drones full + times
+                    'fishingLog',         # community fork: fishing largest caught / totals (not Cal)
                     'collectibles',
                     'tasks', 'gangs', 'sidemissions')       # tasks and gangs: counter-only experiments (tasks.apply, gangs.apply);
 # gangs also takes {'clear_found': [ids] | 'all', 'experimental': True}: operations already found cleared in all three
