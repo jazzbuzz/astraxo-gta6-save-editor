@@ -481,16 +481,44 @@ def apply(b, edits):
     if comp:
         from . import compendium, discovery, challenges, gyms, activities, checklist, robberies, fencing, activities2, hoops, vehicles_compendium, socialposts, storyfixes, tasks, gangs, sidemissions, hideoutwatches
         from . import collectibles2 as collectibles
+        # Community fork helpers (docs/community-reference/ + FORK_CHANGES.md):
+        #   standoutDiscovery — vehiclepreset_ DiscoverableMemory ticks
+        #   stunts              — jump/base/bridge stats + map pins, challenges ON by default
+        #   wainkScans          — UniqueCollectibles SCAN146 + WAiNK/underwater %
+        from . import (
+            activities_complete,
+            explore_unlock,
+            fishing_log,
+            standout_discovery,
+            stunt_completion,
+            waink_scans,
+        )
+        # exploreUnlock = one-shot explore bundle (POI ticks included; never Wyman).
+        if comp.get('exploreUnlock'):
+            b, elog = _step('completion.exploreUnlock', explore_unlock.apply, b, comp['exploreUnlock'])
+            log += [dict(x, what='completion', step=x.get('what')) for x in elog]
+        # Keys already covered by exploreUnlock — skip re-run to avoid double work.
+        covered = set()
+        if comp.get('exploreUnlock'):
+            covered = {
+                'compendium', 'discovery', 'vehicles', 'standoutDiscovery', 'stunts', 'wainkScans',
+                'activitiesComplete', 'fishingLog', 'activities2',
+            }
         steps = [('compendium', compendium.apply), ('discovery', discovery.apply), ('challenges', challenges.apply),
                  ('cheats', challenges.apply_cheats), ('awards', challenges.apply_awards), ('gyms', gyms.apply),
                  ('activities', activities.apply), ('robberies', robberies.apply), ('fencing', fencing.apply),
                  ('activities2', activities2.apply), ('hoops', hoops.apply), ('vehicles', vehicles_compendium.apply),
+                 ('standoutDiscovery', standout_discovery.apply),
+                 ('stunts', stunt_completion.apply),
+                 ('wainkScans', waink_scans.apply),
+                 ('activitiesComplete', activities_complete.apply),
+                 ('fishingLog', fishing_log.apply),
                  ('collectibles', collectibles.apply), ('tasks', tasks.apply), ('gangs', gangs.apply),
                  ('sidemissions', sidemissions.apply),
                  ('missedEvents', socialposts.apply), ('storyFixes', storyfixes.apply),
                  ('hideoutWatches', hideoutwatches.apply)]
-        steps = [(k, fn, comp.get(k)) for k, fn in steps]
-        if comp.get('stuntDiscovery'):         # the stunt categories in the map's Discovery section follow the stunts
+        steps = [(k, fn, comp.get(k)) for k, fn in steps if k not in covered]
+        if comp.get('stuntDiscovery') and 'stunts' not in covered:
             try:
                 cats = [STUNT_DISCOVERY[i] for g in comp['stuntDiscovery'] for i in STUNT_DISCOVERY_IDS.get(g, ())]
             except (KeyError, TypeError) as e:
@@ -500,7 +528,7 @@ def apply(b, edits):
             if choice:
                 b, clog = _step('completion.' + key, fn, b, choice)
                 log += [dict(x, what='completion', step=x.get('what')) for x in clog]
-        if any(comp.get(k) for k in COMPLETION_PARTS + ('stuntDiscovery',)):
+        if any(comp.get(k) for k in COMPLETION_PARTS + ('stuntDiscovery', 'standoutDiscovery', 'stunts', 'wainkScans', 'exploreUnlock', 'activitiesComplete', 'fishingLog')):
             b, clog = checklist.apply(b, {'overall': 'recompute'})     # the 100% figure, as the game works it out
             log += [dict(x, what='completion', step=x.get('what'), label='100% completion') for x in clog]
     if edits.get('world'):
@@ -830,7 +858,14 @@ STUNT_GROUPS = (
     ('bridges', 'Under the bridge and knife flights', completiondata.BRIDGES_AND_KNIFE_FLIGHTS, (('underthebridge', 202), ('knifeflights', 40)), 242),
 )
 STUNTS_FOR_100 = 300            # the 100% checklist asks for any 300 of the game's 397 stunts
-COMPLETION_PARTS = ('compendium', 'discovery', 'challenges', 'gyms', 'activities', 'robberies', 'fencing', 'activities2', 'hoops', 'vehicles', 'collectibles',
+COMPLETION_PARTS = ('compendium', 'discovery', 'challenges', 'gyms', 'activities', 'robberies', 'fencing', 'activities2', 'hoops', 'vehicles',
+                    'standoutDiscovery',  # community fork: vehiclepreset_ DiscoverableMemory ticks
+                    'stunts',             # community fork: stats+map + challenge/par + non-zero records
+                    'wainkScans',         # community fork: SCAN146 + WAiNK POIs (never Wyman keys)
+                    'exploreUnlock',      # community fork: one-shot explore + POI ticks (skips Wyman)
+                    'activitiesComplete', # community fork: races/ranges/drones full + times
+                    'fishingLog',         # community fork: fishing largest caught / totals (not Cal)
+                    'collectibles',
                     'tasks', 'gangs', 'sidemissions')       # tasks and gangs: counter-only experiments (tasks.apply, gangs.apply);
 # gangs also takes {'clear_found': [ids] | 'all', 'experimental': True}: operations already found cleared in all three
 # places (gangs.py THE SAFE SUBSET, experimental, tested on a PS5 by NexusRisen); it runs before 'hideoutWatches', which
@@ -844,6 +879,7 @@ COMPLETION_PARTS = ('compendium', 'discovery', 'challenges', 'gyms', 'activities
 # 'hideoutWatches' (hideoutwatches.py, the experimental gang hideout watch repair, issue #116) only takes luxury watch
 # garments out of the wardrobe and changes no 100% line either.
 COMPLETION_KEYS = COMPLETION_PARTS + ('stuntDiscovery', 'cheats', 'missedEvents', 'awards', 'storyFixes', 'hideoutWatches')
+# Note: 'stunts' / 'wainkScans' / 'standoutDiscovery' are already in COMPLETION_PARTS (community fork).
 # Discovery section categories for each stunt type (their found bits mirror numfound.<type> in every game save)
 STUNT_DISCOVERY = {'jumps': 0x07b59c95, 'base': 0xec841e35, 'bridges': 0x0f25b442, 'knife': 0xc8c1866f}
 STUNT_DISCOVERY_IDS = {'jumps': ('jumps',), 'base': ('base',), 'bridges': ('bridges', 'knife')}
