@@ -260,16 +260,14 @@ def read(b):
                         'excess': sum(allpages.values()) - (st.value(STUDIED, C_VEHICLES) or 0) - tools},
             'pagesConsistent': all(p['consistent'] for p in pages),
             'possible': pool, 'risk': 'medium',
+            # Community fork: standout DiscoverableMemory = joaat("vehiclepreset_"+id); see standout_discovery.py.
             'notes': ['Adds base models from twelve pages whose page counters match the saves exactly, with their page counters, so '
                       "'COUPES 13 / 18' and the other pages stay right. Boats, aircraft, bikes and sedans are included since round 16. "
                       'With count all it also adds the Emergency, Military, Trucks, Industrial and Off-Road pages, which the all-cars-discovered '
                       'reference saves settled, and no counter is raised past that reference value.',
                       'Keys are joaat(gameName): seen in a save (confirmed) or inferred from the game text (likely). Transport Vehicles '
                       '(two possible counters) is left out, and so are the weak-key and Ultimate Edition / pack vehicles unless held is set.',
-                      'The models show as discovered but never driven. The game lists the standout vehicles (unique presets) too: 60 of them are in the reference save and are not added.',
-                      # Community fork note (see standout_discovery.py + docs/community-reference/unique-vehicles.md):
-                      # Standout DiscoverableMemory hashes are joaat("vehiclepreset_"+preset_id), NOT joaat(preset_id).
-                      # Base models here stay joaat(model). Use completion.standoutDiscovery to mark standout ticks.']}
+                      'The models show as discovered but never driven. The game lists the standout vehicles (unique presets) too: 60 of them are in the reference save and are not added.']}
 
 
 def apply(b, choice=None):
