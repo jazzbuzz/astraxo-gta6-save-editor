@@ -8,6 +8,17 @@
 - Discovery category: `0x07b59c95`
 - Counties: Vice-Dale 55, Mariana 17, Leonard 13, Lummox 16, Kelly 29
 
+### Common bug: discovered but challenges missing
+
+| `completionstate` | Meaning |
+|------------------:|---------|
+| `1` | Jump found / completed once — **challenge still open** |
+| `3` | Challenge done (menu “challenges x / 130”) |
+
+Editors that only set `found` / state `1` leave challenges incomplete. Always set state **`3`** (and bump `stuntjumpchallengescompleted`) when marking jumps fully done.
+
+Also complete the **map Discovery** category `0x07b59c95`, not only stats.
+
 Per-jump rows also track best distance / speed / flips for challenge medals.
 
 ## Hashes

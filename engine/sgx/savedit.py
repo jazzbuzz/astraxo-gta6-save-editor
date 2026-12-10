@@ -481,15 +481,21 @@ def apply(b, edits):
     if comp:
         from . import compendium, discovery, challenges, gyms, activities, checklist, robberies, fencing, activities2, hoops, vehicles_compendium, socialposts, storyfixes, tasks, gangs, sidemissions, hideoutwatches
         from . import collectibles2 as collectibles
-        # Community fork: standout_discovery marks unique-variant DiscoverableMemory ticks
-        # using joaat("vehiclepreset_"+id) — see docs/community-reference/unique-vehicles.md
-        from . import standout_discovery
+        # Community fork helpers (docs/community-reference/ + FORK_CHANGES.md):
+        #   standoutDiscovery — vehiclepreset_ DiscoverableMemory ticks
+        #   stunts              — jump/base/bridge stats + map pins, challenges ON by default
+        #   wainkScans          — UniqueCollectibles SCAN146 + WAiNK/underwater %
+        from . import standout_discovery, stunt_completion, waink_scans
         steps = [('compendium', compendium.apply), ('discovery', discovery.apply), ('challenges', challenges.apply),
                  ('cheats', challenges.apply_cheats), ('awards', challenges.apply_awards), ('gyms', gyms.apply),
                  ('activities', activities.apply), ('robberies', robberies.apply), ('fencing', fencing.apply),
                  ('activities2', activities2.apply), ('hoops', hoops.apply), ('vehicles', vehicles_compendium.apply),
                  # After base models: append standout / unique vehicle discovery hashes (not garage cars).
                  ('standoutDiscovery', standout_discovery.apply),
+                 # Stunts with challenge/par ticks (fixes "found but challenges missing").
+                 ('stunts', stunt_completion.apply),
+                 # WAiNK / underwater scan family (146 UniqueCollectibles keys).
+                 ('wainkScans', waink_scans.apply),
                  ('collectibles', collectibles.apply), ('tasks', tasks.apply), ('gangs', gangs.apply),
                  ('sidemissions', sidemissions.apply),
                  ('missedEvents', socialposts.apply), ('storyFixes', storyfixes.apply),
@@ -505,7 +511,7 @@ def apply(b, edits):
             if choice:
                 b, clog = _step('completion.' + key, fn, b, choice)
                 log += [dict(x, what='completion', step=x.get('what')) for x in clog]
-        if any(comp.get(k) for k in COMPLETION_PARTS + ('stuntDiscovery', 'standoutDiscovery')):
+        if any(comp.get(k) for k in COMPLETION_PARTS + ('stuntDiscovery', 'standoutDiscovery', 'stunts', 'wainkScans')):
             b, clog = checklist.apply(b, {'overall': 'recompute'})     # the 100% figure, as the game works it out
             log += [dict(x, what='completion', step=x.get('what'), label='100% completion') for x in clog]
     if edits.get('world'):
@@ -836,7 +842,9 @@ STUNT_GROUPS = (
 )
 STUNTS_FOR_100 = 300            # the 100% checklist asks for any 300 of the game's 397 stunts
 COMPLETION_PARTS = ('compendium', 'discovery', 'challenges', 'gyms', 'activities', 'robberies', 'fencing', 'activities2', 'hoops', 'vehicles',
-                    'standoutDiscovery',  # community fork: vehiclepreset_ DiscoverableMemory ticks (standout_discovery.py)
+                    'standoutDiscovery',  # community fork: vehiclepreset_ DiscoverableMemory ticks
+                    'stunts',             # community fork: stats+map + challenge/par ticks (stunt_completion.py)
+                    'wainkScans',         # community fork: SCAN146 + WAiNK/underwater % (waink_scans.py)
                     'collectibles',
                     'tasks', 'gangs', 'sidemissions')       # tasks and gangs: counter-only experiments (tasks.apply, gangs.apply);
 # gangs also takes {'clear_found': [ids] | 'all', 'experimental': True}: operations already found cleared in all three
@@ -851,6 +859,7 @@ COMPLETION_PARTS = ('compendium', 'discovery', 'challenges', 'gyms', 'activities
 # 'hideoutWatches' (hideoutwatches.py, the experimental gang hideout watch repair, issue #116) only takes luxury watch
 # garments out of the wardrobe and changes no 100% line either.
 COMPLETION_KEYS = COMPLETION_PARTS + ('stuntDiscovery', 'cheats', 'missedEvents', 'awards', 'storyFixes', 'hideoutWatches')
+# Note: 'stunts' / 'wainkScans' / 'standoutDiscovery' are already in COMPLETION_PARTS (community fork).
 # Discovery section categories for each stunt type (their found bits mirror numfound.<type> in every game save)
 STUNT_DISCOVERY = {'jumps': 0x07b59c95, 'base': 0xec841e35, 'bridges': 0x0f25b442, 'knife': 0xc8c1866f}
 STUNT_DISCOVERY_IDS = {'jumps': ('jumps',), 'base': ('base',), 'bridges': ('bridges', 'knife')}

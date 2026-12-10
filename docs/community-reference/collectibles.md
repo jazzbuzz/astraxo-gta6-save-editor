@@ -14,6 +14,15 @@
 | Unidentified unique keys (~97) | Includes playlist posters + unnamed styles/mags; same gate concerns as scans |
 | Hideout luxury watches | Should not be marked found until the gang hideout watch slot is taken |
 
+### Common bug: missing WAiNK / underwater ticks
+
+WAiNK checklist (`wainklocations`) and underwater discoveries share the **146 UniqueCollectibles** keys. You must:
+
+1. Mark every SCAN146 key `stateFlags = 5` (with a timestamp)
+2. Set `totalprogressmade.wainklocations` and underwater percent (`0x3c1ff692`) to **100**
+
+Safe to bulk-mark only when story is finished **and** Wyman’s five cars are collected; otherwise treat as high risk.
+
 ### Checklist-related totals
 
 | Line | Typical total |

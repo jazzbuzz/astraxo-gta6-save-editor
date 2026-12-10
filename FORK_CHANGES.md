@@ -43,10 +43,25 @@ joaat("vehiclepreset_" + preset_id)
 
 Bare `joaat(preset_id)` is wrong for DiscoverableMemory ticks (garage rows already use the long form; discovery must match).
 
-### 3. Wiring
+### 3. Stunt challenges (not just “found”)
 
-- `engine/sgx/savedit.py` — completion key `standoutDiscovery` runs after base `vehicles`.
-- `COMPLETION_PARTS` includes `standoutDiscovery`.
+**Bug:** jumps can be discovered (`completionstate = 1`) while **challenges** stay open (need `3`).
+
+- **`engine/sgx/stunt_completion.py`** — marks stats **and** map Discovery together.
+- Defaults: **`challenges=true`**, **`basePar=true`** so challenge/par ticks are written.
+- Completion key: `stunts`
+
+### 4. WAiNK / underwater scan ticks
+
+**Bug:** WAiNK / underwater checklist lines stay empty until the **146-key** UniqueCollectibles family is marked + percent rows set.
+
+- **`engine/sgx/waink_scans.py`** — marks `SCAN146` + sets WAiNK/underwater % to 100.
+- Gate: refuses while story/Wyman unfinished unless `force: true` (documented risk).
+- Completion key: `wainkScans`
+
+### 5. Wiring
+
+- `engine/sgx/savedit.py` — `standoutDiscovery`, `stunts`, `wainkScans` in completion pipeline + `COMPLETION_PARTS`.
 
 Example completion edit:
 
@@ -54,15 +69,19 @@ Example completion edit:
 {
   "completion": {
     "vehicles": { "count": "all", "held": true, "flag": 3 },
-    "standoutDiscovery": { "flag": 3 }
+    "standoutDiscovery": { "flag": 3 },
+    "stunts": true,
+    "wainkScans": true
   }
 }
 ```
 
-### 4. Comments
+For mid-story WAiNK (risky): `"wainkScans": { "force": true }`.
+
+### 6. Comments
 
 - Extra notes in `vehicles_compendium.py` pointing editors at the standout hash rule.
-- Module docstring in `standout_discovery.py` explains the PS5-confirmed short-vs-long hash failure mode.
+- Module docstrings explain: short-vs-long vehicle hashes, found-without-challenge stunts, WAiNK scan gate.
 
 ---
 

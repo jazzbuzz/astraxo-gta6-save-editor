@@ -7,6 +7,8 @@
 - Par times: `partimescompleted.basejumps`
 - Discovery category: `0xec841e35`
 
+Same trap as stunt jumps: `completionstate = 1` is found only; under-par needs **`3`** plus `partimescompleted` / `partimecompleted` on the location.
+
 ## Hashes
 
 **Count: 25**
