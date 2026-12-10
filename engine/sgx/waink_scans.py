@@ -49,7 +49,10 @@ MAP_CATS = (
     0xA452F0BF,  # WAiNK curiosities / landmarks / sculptures + underwater (122)
     0x55862F48,  # curiosities companion (35)
 )
-NEVER_WYMAN = frozenset(coll.WYMAN.values()) | frozenset(coll.WYMAN_SHELLS_ALL)
+# Shell UniqueCollectible ids are still unknown upstream (collectibles2 docstring).
+# Only the five named Wyman car keys are skippable by hash today.
+WYMAN_SHELLS_ALL = getattr(coll, "WYMAN_SHELLS_ALL", ())
+NEVER_WYMAN = frozenset(coll.WYMAN.values()) | frozenset(WYMAN_SHELLS_ALL)
 
 
 def read(b):
@@ -155,7 +158,10 @@ def apply(b, choice=None):
 
     # Map Discovery — required companion to SCAN146 (confirmed complete on maxed save)
     if map_disc:
-        b, dlog = discovery.apply(b, {"categories": list(MAP_CATS)})
+        # These two cats are typed 'unknown' in discovery.CATEGORIES — need allow_unknown.
+        b, dlog = discovery.apply(
+            b, {"categories": list(MAP_CATS), "allow_unknown": True}
+        )
         out_log.append(
             {
                 "what": "waink_map_discovery",

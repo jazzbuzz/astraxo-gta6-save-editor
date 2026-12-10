@@ -50,7 +50,9 @@ from . import savedit
 FEATURE = "explore_unlock"
 
 # Dedicated Wyman keys — never mark as part of explore unlock.
-NEVER_WYMAN = frozenset(coll.WYMAN.values()) | frozenset(coll.WYMAN_SHELLS_ALL)
+# Shell ids unknown upstream; getattr keeps us working until they are named.
+WYMAN_SHELLS_ALL = getattr(coll, "WYMAN_SHELLS_ALL", ())
+NEVER_WYMAN = frozenset(coll.WYMAN.values()) | frozenset(WYMAN_SHELLS_ALL)
 
 
 def read(b):
@@ -59,14 +61,14 @@ def read(b):
     st = fl.Stats(s.text(fl.STATS))
     tabs = coll._tables(s.text(coll.SEC))
     wyman_cars = {c: coll._found(tabs, "U", [k])[0] for c, k in coll.WYMAN.items()}
-    shells_found, _, _ = coll._found(tabs, "U", coll.WYMAN_SHELLS_ALL)
+    shells_found, _, _ = coll._found(tabs, "U", list(WYMAN_SHELLS_ALL)) if WYMAN_SHELLS_ALL else (0, 0, 0)
     return {
         "feature": FEATURE,
         "neverTouch": {
             "wymanCars": wyman_cars,
             "wymanShellsFound": shells_found,
-            "ofShells": len(coll.WYMAN_SHELLS_ALL),
-            "note": "exploreUnlock never marks these",
+            "ofShells": len(WYMAN_SHELLS_ALL),
+            "note": "exploreUnlock never marks Wyman cars; shells skipped when ids known",
         },
         "standouts": standout_discovery.read(b),
         "stunts": stunt_completion.read(b),
@@ -192,7 +194,7 @@ def apply(b, choice=None):
 
     # Sanity: ensure we did not mark Wyman shells/cars in this pass
     tabs = coll._tables(fl.Save(b).text(coll.SEC))
-    shells_found, _, _ = coll._found(tabs, "U", coll.WYMAN_SHELLS_ALL)
+    shells_found, _, _ = coll._found(tabs, "U", list(WYMAN_SHELLS_ALL)) if WYMAN_SHELLS_ALL else (0, 0, 0)
     log.append(
         {
             "what": "wyman_untouched_check",
