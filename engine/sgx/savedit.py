@@ -481,10 +481,15 @@ def apply(b, edits):
     if comp:
         from . import compendium, discovery, challenges, gyms, activities, checklist, robberies, fencing, activities2, hoops, vehicles_compendium, socialposts, storyfixes, tasks, gangs, sidemissions, hideoutwatches
         from . import collectibles2 as collectibles
+        # Community fork: standout_discovery marks unique-variant DiscoverableMemory ticks
+        # using joaat("vehiclepreset_"+id) — see docs/community-reference/unique-vehicles.md
+        from . import standout_discovery
         steps = [('compendium', compendium.apply), ('discovery', discovery.apply), ('challenges', challenges.apply),
                  ('cheats', challenges.apply_cheats), ('awards', challenges.apply_awards), ('gyms', gyms.apply),
                  ('activities', activities.apply), ('robberies', robberies.apply), ('fencing', fencing.apply),
                  ('activities2', activities2.apply), ('hoops', hoops.apply), ('vehicles', vehicles_compendium.apply),
+                 # After base models: append standout / unique vehicle discovery hashes (not garage cars).
+                 ('standoutDiscovery', standout_discovery.apply),
                  ('collectibles', collectibles.apply), ('tasks', tasks.apply), ('gangs', gangs.apply),
                  ('sidemissions', sidemissions.apply),
                  ('missedEvents', socialposts.apply), ('storyFixes', storyfixes.apply),
@@ -500,7 +505,7 @@ def apply(b, edits):
             if choice:
                 b, clog = _step('completion.' + key, fn, b, choice)
                 log += [dict(x, what='completion', step=x.get('what')) for x in clog]
-        if any(comp.get(k) for k in COMPLETION_PARTS + ('stuntDiscovery',)):
+        if any(comp.get(k) for k in COMPLETION_PARTS + ('stuntDiscovery', 'standoutDiscovery')):
             b, clog = checklist.apply(b, {'overall': 'recompute'})     # the 100% figure, as the game works it out
             log += [dict(x, what='completion', step=x.get('what'), label='100% completion') for x in clog]
     if edits.get('world'):
@@ -830,7 +835,9 @@ STUNT_GROUPS = (
     ('bridges', 'Under the bridge and knife flights', completiondata.BRIDGES_AND_KNIFE_FLIGHTS, (('underthebridge', 202), ('knifeflights', 40)), 242),
 )
 STUNTS_FOR_100 = 300            # the 100% checklist asks for any 300 of the game's 397 stunts
-COMPLETION_PARTS = ('compendium', 'discovery', 'challenges', 'gyms', 'activities', 'robberies', 'fencing', 'activities2', 'hoops', 'vehicles', 'collectibles',
+COMPLETION_PARTS = ('compendium', 'discovery', 'challenges', 'gyms', 'activities', 'robberies', 'fencing', 'activities2', 'hoops', 'vehicles',
+                    'standoutDiscovery',  # community fork: vehiclepreset_ DiscoverableMemory ticks (standout_discovery.py)
+                    'collectibles',
                     'tasks', 'gangs', 'sidemissions')       # tasks and gangs: counter-only experiments (tasks.apply, gangs.apply);
 # gangs also takes {'clear_found': [ids] | 'all', 'experimental': True}: operations already found cleared in all three
 # places (gangs.py THE SAFE SUBSET, experimental, tested on a PS5 by NexusRisen); it runs before 'hideoutWatches', which

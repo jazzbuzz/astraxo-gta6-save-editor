@@ -1,0 +1,1972 @@
+{
+  "_meta": {
+    "purpose": "DiscoverableMemory standout / unique vehicle hashes",
+    "rule": "hash = joaat(\"vehiclepreset_\" + preset_id); bare preset_id is WRONG for discovery ticks",
+    "flag_recommended": 3,
+    "discoverable_type": 3,
+    "count": 280,
+    "source_presets": "presets.rs"
+  },
+  "vehicles": [
+    {
+      "hash": "0x35b11e27",
+      "joaat_input": "vehiclepreset_cheetah2_excon_artpuzzle_preset1",
+      "preset_id": "cheetah2_excon_artpuzzle_preset1",
+      "model": "cheetah2",
+      "display": "1010 Cheetah"
+    },
+    {
+      "hash": "0x255b1ccd",
+      "joaat_input": "vehiclepreset_phantom3_unique_ambrosia_election_preset1",
+      "preset_id": "phantom3_unique_ambrosia_election_preset1",
+      "model": "phantom3",
+      "display": "1776 Phantom"
+    },
+    {
+      "hash": "0xdce8433f",
+      "joaat_input": "vehiclepreset_yougaxl_amb_fortflaccid_preset1",
+      "preset_id": "yougaxl_amb_fortflaccid_preset1",
+      "model": "yougaxl",
+      "display": "Acid Youga"
+    },
+    {
+      "hash": "0xa703f269",
+      "joaat_input": "vehiclepreset_blista2_excon_streetart_preset1",
+      "preset_id": "blista2_excon_streetart_preset1",
+      "model": "blista2",
+      "display": "Ahol Blista"
+    },
+    {
+      "hash": "0x037446ba",
+      "joaat_input": "vehiclepreset_dorado_unique_ambrosia_election_preset1",
+      "preset_id": "dorado_unique_ambrosia_election_preset1",
+      "model": "dorado",
+      "display": "Allegiance Dorado"
+    },
+    {
+      "hash": "0xd0a2e0e5",
+      "joaat_input": "vehiclepreset_bison1800_police_excon_rarevehicles_preset1",
+      "preset_id": "bison1800_police_excon_rarevehicles_preset1",
+      "model": "bison1800",
+      "display": "Alpha Bison"
+    },
+    {
+      "hash": "0x568917c0",
+      "joaat_input": "vehiclepreset_torlan_unique_waningsands_gold_preset1",
+      "preset_id": "torlan_unique_waningsands_gold_preset1",
+      "model": "torlan",
+      "display": "Ambergris Torlan"
+    },
+    {
+      "hash": "0xb28a4ecb",
+      "joaat_input": "vehiclepreset_dominatorclassic_unique_bayside_parkinglot_preset1",
+      "preset_id": "dominatorclassic_unique_bayside_parkinglot_preset1",
+      "model": "dominatorclassic",
+      "display": "Anarchist Dominator"
+    },
+    {
+      "hash": "0x2ae05daa",
+      "joaat_input": "vehiclepreset_thrax_char_andrewnode_preset1",
+      "preset_id": "thrax_char_andrewnode_preset1",
+      "model": "thrax",
+      "display": "Andrew Node's Thrax"
+    },
+    {
+      "hash": "0x2a62bcd3",
+      "joaat_input": "vehiclepreset_stallion_ambrosiaraces_preset3",
+      "preset_id": "stallion_ambrosiaraces_preset3",
+      "model": "stallion",
+      "display": "Apocalypse Stallion"
+    },
+    {
+      "hash": "0xec0dafbb",
+      "joaat_input": "vehiclepreset_declasse500_excon_applefarm_preset1",
+      "preset_id": "declasse500_excon_applefarm_preset1",
+      "model": "declasse500",
+      "display": "Applesauce Bobcat"
+    },
+    {
+      "hash": "0x770c2153",
+      "joaat_input": "vehiclepreset_volatus_unique_airport_bluecamo_preset1",
+      "preset_id": "volatus_unique_airport_bluecamo_preset1",
+      "model": "volatus",
+      "display": "Atlantic Volatus"
+    },
+    {
+      "hash": "0x4c7a1b5c",
+      "joaat_input": "vehiclepreset_sanchez_csc_stuntpromoter_preset1",
+      "preset_id": "sanchez_csc_stuntpromoter_preset1",
+      "model": "sanchez",
+      "display": "AudaCity Sanchez"
+    },
+    {
+      "hash": "0x711b5b31",
+      "joaat_input": "vehiclepreset_sandking_4dr_csc_papaaudacity_stadiumjump_preset1",
+      "preset_id": "sandking_4dr_csc_papaaudacity_stadiumjump_preset1",
+      "model": "sandking_4dr",
+      "display": "AudaCity Sandking"
+    },
+    {
+      "hash": "0x045e00fa",
+      "joaat_input": "vehiclepreset_supervolito_unique_tequesta_whiteandred_preset1",
+      "preset_id": "supervolito_unique_tequesta_whiteandred_preset1",
+      "model": "supervolito",
+      "display": "Avalanche Supervolito"
+    },
+    {
+      "hash": "0x0e5cef56",
+      "joaat_input": "vehiclepreset_transgressor_excon_projectcars_preset1",
+      "preset_id": "transgressor_excon_projectcars_preset1",
+      "model": "transgressor",
+      "display": "Axanthic Transgressor"
+    },
+    {
+      "hash": "0x8c15816f",
+      "joaat_input": "vehiclepreset_blazer4_unique_pink_preset1",
+      "preset_id": "blazer4_unique_pink_preset1",
+      "model": "blazer4",
+      "display": "Azalea Street Blazer"
+    },
+    {
+      "hash": "0x3f707695",
+      "joaat_input": "vehiclepreset_cypher_unique_resto_preset1",
+      "preset_id": "cypher_unique_resto_preset1",
+      "model": "cypher",
+      "display": "Bareback Cypher"
+    },
+    {
+      "hash": "0xd4e77e1f",
+      "joaat_input": "vehiclepreset_picador_unique_ambrosia_racecar_preset1",
+      "preset_id": "picador_unique_ambrosia_racecar_preset1",
+      "model": "picador",
+      "display": "Battler Picador"
+    },
+    {
+      "hash": "0x9f0fc47c",
+      "joaat_input": "vehiclepreset_bobcatxl_discoverable_sos_preset1",
+      "preset_id": "bobcatxl_discoverable_sos_preset1",
+      "model": "bobcatxl",
+      "display": "Beach Candy Bobcat"
+    },
+    {
+      "hash": "0xeeb29300",
+      "joaat_input": "vehiclepreset_chino_excon_rarevehicles_preset1",
+      "preset_id": "chino_excon_rarevehicles_preset1",
+      "model": "chino",
+      "display": "Beast Chino"
+    },
+    {
+      "hash": "0x10c74479",
+      "joaat_input": "vehiclepreset_bandito_unique_gellhorn_patriot_preset1",
+      "preset_id": "bandito_unique_gellhorn_patriot_preset1",
+      "model": "bandito",
+      "display": "Beer Buggy Bandito"
+    },
+    {
+      "hash": "0x421c7c91",
+      "joaat_input": "vehiclepreset_marshall_excon_beercar_preset1",
+      "preset_id": "marshall_excon_beercar_preset1",
+      "model": "marshall",
+      "display": "Beer Monster Marshall"
+    },
+    {
+      "hash": "0x36e73a73",
+      "joaat_input": "vehiclepreset_yosemite1500_unique_portgellhorn_lifted_preset1",
+      "preset_id": "yosemite1500_unique_portgellhorn_lifted_preset1",
+      "model": "yosemite1500",
+      "display": "Beer Nuts Yosemite"
+    },
+    {
+      "hash": "0x1e6617ad",
+      "joaat_input": "vehiclepreset_sanchez_activity_stuntjump_berserker_preset1",
+      "preset_id": "sanchez_activity_stuntjump_berserker_preset1",
+      "model": "sanchez",
+      "display": "Berserker Sanchez"
+    },
+    {
+      "hash": "0x537ee853",
+      "joaat_input": "vehiclepreset_furia_unique_rialtoislands_leopard_preset1",
+      "preset_id": "furia_unique_rialtoislands_leopard_preset1",
+      "model": "furia",
+      "display": "Big Cat Furia"
+    },
+    {
+      "hash": "0x21de78c4",
+      "joaat_input": "vehiclepreset_airgator_unique_patriotichunter_preset1",
+      "preset_id": "airgator_unique_patriotichunter_preset1",
+      "model": "airgator",
+      "display": "Big Game Airboat"
+    },
+    {
+      "hash": "0x0e48c701",
+      "joaat_input": "vehiclepreset_baller8_unique_washingtonbeach_black_preset1",
+      "preset_id": "baller8_unique_washingtonbeach_black_preset1",
+      "model": "baller8",
+      "display": "Big Shot Baller-STD"
+    },
+    {
+      "hash": "0x10ae2625",
+      "joaat_input": "vehiclepreset_mallard_knifefight_blackdragon_preset2",
+      "preset_id": "mallard_knifefight_blackdragon_preset2",
+      "model": "mallard",
+      "display": "Black Dragon Mallard"
+    },
+    {
+      "hash": "0x5ba71c65",
+      "joaat_input": "vehiclepreset_maverick_stunts_underthebridge_preset2",
+      "preset_id": "maverick_stunts_underthebridge_preset2",
+      "model": "maverick",
+      "display": "Black Dragon Maverick"
+    },
+    {
+      "hash": "0x13bbf564",
+      "joaat_input": "vehiclepreset_kamacho_cmp_polilla_safehouse_preset1",
+      "preset_id": "kamacho_cmp_polilla_safehouse_preset1",
+      "model": "kamacho",
+      "display": "Black Moth Kamacho"
+    },
+    {
+      "hash": "0x632f5612",
+      "joaat_input": "vehiclepreset_emerus_excon_cargo_preset1",
+      "preset_id": "emerus_excon_cargo_preset1",
+      "model": "emerus",
+      "display": "Black Widow Emerus"
+    },
+    {
+      "hash": "0x2ef0fa20",
+      "joaat_input": "vehiclepreset_phoenix_mis_carcollateral_preset2",
+      "preset_id": "phoenix_mis_carcollateral_preset2",
+      "model": "phoenix",
+      "display": "Blazin' Phoenix"
+    },
+    {
+      "hash": "0x7b889598",
+      "joaat_input": "vehiclepreset_mallard_unique_grassrivers_coolsmallplane_preset1",
+      "preset_id": "mallard_unique_grassrivers_coolsmallplane_preset1",
+      "model": "mallard",
+      "display": "Blazing Mallard"
+    },
+    {
+      "hash": "0xb8530947",
+      "joaat_input": "vehiclepreset_sovereign107_amb_fireman_preset1",
+      "preset_id": "sovereign107_amb_fireman_preset1",
+      "model": "sovereign107",
+      "display": "Blood Fever Sovereign"
+    },
+    {
+      "hash": "0xe1ff54ec",
+      "joaat_input": "vehiclepreset_bandito_excon_rarevehicles_preset1",
+      "preset_id": "bandito_excon_rarevehicles_preset1",
+      "model": "bandito",
+      "display": "Blood Moon Bandito"
+    },
+    {
+      "hash": "0x4c1ed648",
+      "joaat_input": "vehiclepreset_phoenix_mis_cmp_chopshop_preset1",
+      "preset_id": "phoenix_mis_cmp_chopshop_preset1",
+      "model": "phoenix",
+      "display": "Bloodbath Phoenix"
+    },
+    {
+      "hash": "0x8300a562",
+      "joaat_input": "vehiclepreset_jugular_excon_rarevehicles_preset1",
+      "preset_id": "jugular_excon_rarevehicles_preset1",
+      "model": "jugular",
+      "display": "Bloodless Jugular"
+    },
+    {
+      "hash": "0xa1613b42",
+      "joaat_input": "vehiclepreset_penumbraff_unique_ambrosia_racecar_preset1",
+      "preset_id": "penumbraff_unique_ambrosia_racecar_preset1",
+      "model": "penumbraff",
+      "display": "Blue Drake Penumbra"
+    },
+    {
+      "hash": "0xc5c83d4d",
+      "joaat_input": "vehiclepreset_walton_unique_donk_preset1",
+      "preset_id": "walton_unique_donk_preset1",
+      "model": "walton",
+      "display": "Blue Silk Walton"
+    },
+    {
+      "hash": "0x45cac0f8",
+      "joaat_input": "vehiclepreset_seasparrow_unique_swamp_preset1",
+      "preset_id": "seasparrow_unique_swamp_preset1",
+      "model": "seasparrow",
+      "display": "Bogskimmer Sea Sparrow"
+    },
+    {
+      "hash": "0xcb3a9fd8",
+      "joaat_input": "vehiclepreset_cavalcade3_unique_peacockbay_bootybang_preset1",
+      "preset_id": "cavalcade3_unique_peacockbay_bootybang_preset1",
+      "model": "cavalcade3",
+      "display": "Booty Bang Cavalcade"
+    },
+    {
+      "hash": "0xe4a8586c",
+      "joaat_input": "vehiclepreset_nimbus_amb_bootybang_preset1",
+      "preset_id": "nimbus_amb_bootybang_preset1",
+      "model": "nimbus",
+      "display": "Booty Bang Nimbus"
+    },
+    {
+      "hash": "0x018cb956",
+      "joaat_input": "vehiclepreset_fcr_unique_airport_goldenwheels_preset1",
+      "preset_id": "fcr_unique_airport_goldenwheels_preset1",
+      "model": "fcr",
+      "display": "Booty FCR 1000"
+    },
+    {
+      "hash": "0x1655a778",
+      "joaat_input": "vehiclepreset_deviant_excon_projectcars_preset1",
+      "preset_id": "deviant_excon_projectcars_preset1",
+      "model": "deviant",
+      "display": "Born Free Deviant"
+    },
+    {
+      "hash": "0xa3c0b63c",
+      "joaat_input": "vehiclepreset_windsor2_cmp_san4san_rec_studio_preset1",
+      "preset_id": "windsor2_cmp_san4san_rec_studio_preset1",
+      "model": "windsor2",
+      "display": "Bourbon Windsor"
+    },
+    {
+      "hash": "0x0f51f064",
+      "joaat_input": "vehiclepreset_rebel_excon_hunting_preset1",
+      "preset_id": "rebel_excon_hunting_preset1",
+      "model": "rebel",
+      "display": "Bret's Rebel"
+    },
+    {
+      "hash": "0x534c361a",
+      "joaat_input": "vehiclepreset_golfcarthotrod_unique_waningsands_flames_preset1",
+      "preset_id": "golfcarthotrod_unique_waningsands_flames_preset1",
+      "model": "golfcarthotrod",
+      "display": "Brimstone Golfer"
+    },
+    {
+      "hash": "0x4ebcb975",
+      "joaat_input": "vehiclepreset_declasse500_unique_leonardcounty_twotone_preset1",
+      "preset_id": "declasse500_unique_leonardcounty_twotone_preset1",
+      "model": "declasse500",
+      "display": "Broken Oak Bobcat"
+    },
+    {
+      "hash": "0x2f6c8b92",
+      "joaat_input": "vehiclepreset_growler_amb_pinkypink_preset1",
+      "preset_id": "growler_amb_pinkypink_preset1",
+      "model": "growler",
+      "display": "Bubblegum Growler"
+    },
+    {
+      "hash": "0x7eeb6ce1",
+      "joaat_input": "vehiclepreset_burrito_excon_bugstars_preset1",
+      "preset_id": "burrito_excon_bugstars_preset1",
+      "model": "burrito",
+      "display": "Bugstars Burrito"
+    },
+    {
+      "hash": "0xe95c6021",
+      "joaat_input": "vehiclepreset_gauntlet5_excon_shippingcontainer_preset1",
+      "preset_id": "gauntlet5_excon_shippingcontainer_preset1",
+      "model": "gauntlet5",
+      "display": "Bullion Gauntlet"
+    },
+    {
+      "hash": "0x9129d639",
+      "joaat_input": "vehiclepreset_cypher_unique_crosstown_statusauto_preset1",
+      "preset_id": "cypher_unique_crosstown_statusauto_preset1",
+      "model": "cypher",
+      "display": "Burning Cypher"
+    },
+    {
+      "hash": "0x4c11961c",
+      "joaat_input": "vehiclepreset_alvinov1_unique_rialtoislands_polishedmetal_preset1",
+      "preset_id": "alvinov1_unique_rialtoislands_polishedmetal_preset1",
+      "model": "alvinov1",
+      "display": "Burnished Alvino"
+    },
+    {
+      "hash": "0x3a637067",
+      "joaat_input": "vehiclepreset_rebel_excon_bustedcheater_preset1",
+      "preset_id": "rebel_excon_bustedcheater_preset1",
+      "model": "rebel",
+      "display": "Busted Cheater Rebel"
+    },
+    {
+      "hash": "0x56cefbb3",
+      "joaat_input": "vehiclepreset_cometretro_unique_capri_musician_preset1",
+      "preset_id": "cometretro_unique_capri_musician_preset1",
+      "model": "cometretro",
+      "display": "Buttermilk Comet Retro"
+    },
+    {
+      "hash": "0x9daf7626",
+      "joaat_input": "vehiclepreset_picador_excon_abandoned_trainyard_preset1",
+      "preset_id": "picador_excon_abandoned_trainyard_preset1",
+      "model": "picador",
+      "display": "Caliente Picador"
+    },
+    {
+      "hash": "0x6d2f22dc",
+      "joaat_input": "vehiclepreset_caddy_unique_swamp_preset1",
+      "preset_id": "caddy_unique_swamp_preset1",
+      "model": "caddy",
+      "display": "Camo Caddy"
+    },
+    {
+      "hash": "0xca7bc3d0",
+      "joaat_input": "vehiclepreset_scorcher_unique_portgellhorn_candypaint_preset1",
+      "preset_id": "scorcher_unique_portgellhorn_candypaint_preset1",
+      "model": "scorcher",
+      "display": "Candyman Scorcher"
+    },
+    {
+      "hash": "0x3f82b740",
+      "joaat_input": "vehiclepreset_caddy2_unique_portgellhorn_candypaint_preset1",
+      "preset_id": "caddy2_unique_portgellhorn_candypaint_preset1",
+      "model": "caddy2",
+      "display": "Celebration Caddy"
+    },
+    {
+      "hash": "0xd7c5bf8c",
+      "joaat_input": "vehiclepreset_caddy_csc_mlm_initiation_preset1",
+      "preset_id": "caddy_csc_mlm_initiation_preset1",
+      "model": "caddy",
+      "display": "Cellerica Caddy"
+    },
+    {
+      "hash": "0x46f03f68",
+      "joaat_input": "vehiclepreset_shamal_unique_reward_preset1",
+      "preset_id": "shamal_unique_reward_preset1",
+      "model": "shamal",
+      "display": "Cellerica Shamal"
+    },
+    {
+      "hash": "0x79d10781",
+      "joaat_input": "vehiclepreset_manana_excon_sidewalkshooting_preset1",
+      "preset_id": "manana_excon_sidewalkshooting_preset1",
+      "model": "manana",
+      "display": "Cereza Manana"
+    },
+    {
+      "hash": "0xbf432176",
+      "joaat_input": "vehiclepreset_elegy_unique_sb45_intcon3_preset1",
+      "preset_id": "elegy_unique_sb45_intcon3_preset1",
+      "model": "elegy",
+      "display": "Chameleon Elegy"
+    },
+    {
+      "hash": "0x6229af54",
+      "joaat_input": "vehiclepreset_toros_cmp_san4san_drug_house_preset1",
+      "preset_id": "toros_cmp_san4san_drug_house_preset1",
+      "model": "toros",
+      "display": "Charred Toros"
+    },
+    {
+      "hash": "0xa2af9359",
+      "joaat_input": "vehiclepreset_chino_cmp_guardia_boatyard_preset1",
+      "preset_id": "chino_cmp_guardia_boatyard_preset1",
+      "model": "chino",
+      "display": "Cherry Bomb Chino"
+    },
+    {
+      "hash": "0xa6678999",
+      "joaat_input": "vehiclepreset_boxville_unique_grassrivers_cherrypopper_preset1",
+      "preset_id": "boxville_unique_grassrivers_cherrypopper_preset1",
+      "model": "boxville",
+      "display": "Cherry Popper Boxville"
+    },
+    {
+      "hash": "0x8a5430cf",
+      "joaat_input": "vehiclepreset_rebel_ambrosiaraces_preset1",
+      "preset_id": "rebel_ambrosiaraces_preset1",
+      "model": "rebel",
+      "display": "Cheshire Rebel"
+    },
+    {
+      "hash": "0x7b053f0a",
+      "joaat_input": "vehiclepreset_blazer4_unique_watsonbay_shinyatv_preset1",
+      "preset_id": "blazer4_unique_watsonbay_shinyatv_preset1",
+      "model": "blazer4",
+      "display": "Chrome Street Blazer"
+    },
+    {
+      "hash": "0xa83da106",
+      "joaat_input": "vehiclepreset_yougaxl_excon_circlesofhell_preset1",
+      "preset_id": "yougaxl_excon_circlesofhell_preset1",
+      "model": "yougaxl",
+      "display": "Circles of Hell Youga"
+    },
+    {
+      "hash": "0xf13a3748",
+      "joaat_input": "vehiclepreset_ganado_amb_vintagegarage_preset1",
+      "preset_id": "ganado_amb_vintagegarage_preset1",
+      "model": "ganado",
+      "display": "Citrus Ganado"
+    },
+    {
+      "hash": "0x5cc52481",
+      "joaat_input": "vehiclepreset_cometretro_excon_rarevehicles_preset1",
+      "preset_id": "cometretro_excon_rarevehicles_preset1",
+      "model": "cometretro",
+      "display": "Class Act Comet"
+    },
+    {
+      "hash": "0x5146cde3",
+      "joaat_input": "vehiclepreset_lurepredator_unique_policespecial_preset1",
+      "preset_id": "lurepredator_unique_policespecial_preset1",
+      "model": "lurepredator",
+      "display": "Cold Case L35P"
+    },
+    {
+      "hash": "0x1b5129ee",
+      "joaat_input": "vehiclepreset_gauntlet4_excon_mascotmystery_preset1",
+      "preset_id": "gauntlet4_excon_mascotmystery_preset1",
+      "model": "gauntlet4",
+      "display": "Copperheads Gauntlet"
+    },
+    {
+      "hash": "0x9fbb8d0f",
+      "joaat_input": "vehiclepreset_devanity_unique_flamingo_house_preset1",
+      "preset_id": "devanity_unique_flamingo_house_preset1",
+      "model": "devanity",
+      "display": "Cotton Candy Devanity"
+    },
+    {
+      "hash": "0xc67f51f8",
+      "joaat_input": "vehiclepreset_akane_unique_keylento_cousincarlo_preset1",
+      "preset_id": "akane_unique_keylento_cousincarlo_preset1",
+      "model": "akane",
+      "display": "Cousin Carlo's Akane"
+    },
+    {
+      "hash": "0x61b99994",
+      "joaat_input": "vehiclepreset_double_unique_laperle_sound4sound_preset1",
+      "preset_id": "double_unique_laperle_sound4sound_preset1",
+      "model": "double",
+      "display": "Crushed Velvet Double-T"
+    },
+    {
+      "hash": "0x006160b4",
+      "joaat_input": "vehiclepreset_hermes_excon_shippingcontainer_preset1",
+      "preset_id": "hermes_excon_shippingcontainer_preset1",
+      "model": "hermes",
+      "display": "Cuban Hermes"
+    },
+    {
+      "hash": "0x46d98aa4",
+      "joaat_input": "vehiclepreset_nightblade2_amb_greencustom_preset1",
+      "preset_id": "nightblade2_amb_greencustom_preset1",
+      "model": "nightblade2",
+      "display": "Cultist Nightblade"
+    },
+    {
+      "hash": "0x2c01994c",
+      "joaat_input": "vehiclepreset_sandkingxt_cmp_ind_weed_grow_preset1",
+      "preset_id": "sandkingxt_cmp_ind_weed_grow_preset1",
+      "model": "sandkingxt",
+      "display": "Cultivator Sandking"
+    },
+    {
+      "hash": "0x9d2d2556",
+      "joaat_input": "vehiclepreset_vitello_unique_rialtoislands_celebrity_preset1",
+      "preset_id": "vitello_unique_rialtoislands_celebrity_preset1",
+      "model": "vitello",
+      "display": "Dante's Vitello"
+    },
+    {
+      "hash": "0xf55db7a2",
+      "joaat_input": "vehiclepreset_dominator7_unique_kellycounty_racecar_preset1",
+      "preset_id": "dominator7_unique_kellycounty_racecar_preset1",
+      "model": "dominator7",
+      "display": "Darkling Dominator"
+    },
+    {
+      "hash": "0x9ba7d70c",
+      "joaat_input": "vehiclepreset_gauntlet4_cmp_finalchapter_carwash_preset1",
+      "preset_id": "gauntlet4_cmp_finalchapter_carwash_preset1",
+      "model": "gauntlet4",
+      "display": "Devil's Rope Gauntlet"
+    },
+    {
+      "hash": "0x837e43b6",
+      "joaat_input": "vehiclepreset_jubilee_unique_leaflinks_bronze_preset1",
+      "preset_id": "jubilee_unique_leaflinks_bronze_preset1",
+      "model": "jubilee",
+      "display": "Diamond Jubilee"
+    },
+    {
+      "hash": "0x8f842006",
+      "joaat_input": "vehiclepreset_zombieb_unique_lummoxcounty_thicktires_preset1",
+      "preset_id": "zombieb_unique_lummoxcounty_thicktires_preset1",
+      "model": "zombieb",
+      "display": "Dirt Rocket Zombie Bobber"
+    },
+    {
+      "hash": "0xeb5090fa",
+      "joaat_input": "vehiclepreset_chavosxs_unique_diydesigner_preset1",
+      "preset_id": "chavosxs_unique_diydesigner_preset1",
+      "model": "chavosxs",
+      "display": "DIY Chavos"
+    },
+    {
+      "hash": "0x7ec36336",
+      "joaat_input": "vehiclepreset_fcr_mis_club_scuffle_preset1",
+      "preset_id": "fcr_mis_club_scuffle_preset1",
+      "model": "fcr",
+      "display": "Dogfight FCR"
+    },
+    {
+      "hash": "0x094d3020",
+      "joaat_input": "vehiclepreset_italirsx_unique_vi_05b_garage_preset1",
+      "preset_id": "italirsx_unique_vi_05b_garage_preset1",
+      "model": "italirsx",
+      "display": "Dolce Vita RSX"
+    },
+    {
+      "hash": "0x9bf8f077",
+      "joaat_input": "vehiclepreset_mobilityscooter_unique_donk_preset1",
+      "preset_id": "mobilityscooter_unique_donk_preset1",
+      "model": "mobilityscooter",
+      "display": "Donk Boomazoom"
+    },
+    {
+      "hash": "0x16238411",
+      "joaat_input": "vehiclepreset_caddy_unique_donk_preset1",
+      "preset_id": "caddy_unique_donk_preset1",
+      "model": "caddy",
+      "display": "Donk Caddy"
+    },
+    {
+      "hash": "0xc83e9fc3",
+      "joaat_input": "vehiclepreset_verus_unique_donk_preset1",
+      "preset_id": "verus_unique_donk_preset1",
+      "model": "verus",
+      "display": "Donk Verus"
+    },
+    {
+      "hash": "0xd8fb92df",
+      "joaat_input": "vehiclepreset_dibnah_unique_arty_preset1",
+      "preset_id": "dibnah_unique_arty_preset1",
+      "model": "dibnah",
+      "display": "Dot Matrix Dibnah"
+    },
+    {
+      "hash": "0x3f2a0cf3",
+      "joaat_input": "vehiclepreset_airgator_excon_researchoutpost_preset1",
+      "preset_id": "airgator_excon_researchoutpost_preset1",
+      "model": "airgator",
+      "display": "Dr Sheehan's Airboat"
+    },
+    {
+      "hash": "0x7f7dc726",
+      "joaat_input": "vehiclepreset_furia_ie_mistakenvalet_preset1",
+      "preset_id": "furia_ie_mistakenvalet_preset1",
+      "model": "furia",
+      "display": "Dragon Gate Furia"
+    },
+    {
+      "hash": "0xeb73d48f",
+      "joaat_input": "vehiclepreset_volatus_unique_downtown_leonidapoint_preset1",
+      "preset_id": "volatus_unique_downtown_leonidapoint_preset1",
+      "model": "volatus",
+      "display": "Dragonfly Volatus"
+    },
+    {
+      "hash": "0xc1642d0e",
+      "joaat_input": "vehiclepreset_elegy_unique_kellycounty_driftcar_preset1",
+      "preset_id": "elegy_unique_kellycounty_driftcar_preset1",
+      "model": "elegy",
+      "display": "Drifter Elegy"
+    },
+    {
+      "hash": "0xfef736ed",
+      "joaat_input": "vehiclepreset_banshee_unique_hamlet_liftedracecar_preset1",
+      "preset_id": "banshee_unique_hamlet_liftedracecar_preset1",
+      "model": "banshee",
+      "display": "DriveShaft Banshee"
+    },
+    {
+      "hash": "0x70df9e28",
+      "joaat_input": "vehiclepreset_devanity_excon_farmhousegarage_preset1",
+      "preset_id": "devanity_excon_farmhousegarage_preset1",
+      "model": "devanity",
+      "display": "DriveShaft Devanity"
+    },
+    {
+      "hash": "0xfaba755b",
+      "joaat_input": "vehiclepreset_gauntlet5_unique_grayson_rustedout_preset1",
+      "preset_id": "gauntlet5_unique_grayson_rustedout_preset1",
+      "model": "gauntlet5",
+      "display": "DriveShaft Gauntlet"
+    },
+    {
+      "hash": "0x298d53dc",
+      "joaat_input": "vehiclepreset_hustler_unique_keylento_custom_preset1",
+      "preset_id": "hustler_unique_keylento_custom_preset1",
+      "model": "hustler",
+      "display": "DriveShaft Hustler"
+    },
+    {
+      "hash": "0x312775e1",
+      "joaat_input": "vehiclepreset_journey_unique_watsonbay_rustyrv_preset1",
+      "preset_id": "journey_unique_watsonbay_rustyrv_preset1",
+      "model": "journey",
+      "display": "DriveShaft Journey"
+    },
+    {
+      "hash": "0x6f1efbd7",
+      "joaat_input": "vehiclepreset_marshall_unique_portgellhorn_olsonpaperco_preset1",
+      "preset_id": "marshall_unique_portgellhorn_olsonpaperco_preset1",
+      "model": "marshall",
+      "display": "DriveShaft Marshall"
+    },
+    {
+      "hash": "0x2f046a07",
+      "joaat_input": "vehiclepreset_sovereign107_unique_kellycounty_whiteandturquoise_preset1",
+      "preset_id": "sovereign107_unique_kellycounty_whiteandturquoise_preset1",
+      "model": "sovereign107",
+      "display": "DriveShaft Sovereign"
+    },
+    {
+      "hash": "0x8749544a",
+      "joaat_input": "vehiclepreset_yougaxl_unique_millport_strippedcar_preset1",
+      "preset_id": "yougaxl_unique_millport_strippedcar_preset1",
+      "model": "yougaxl",
+      "display": "DriveShaft Youga"
+    },
+    {
+      "hash": "0x0dcae5d1",
+      "joaat_input": "vehiclepreset_schutzen_mis_club_viral_video_preset2",
+      "preset_id": "schutzen_mis_club_viral_video_preset2",
+      "model": "schutzen",
+      "display": "DWNPLY's Schutzen"
+    },
+    {
+      "hash": "0xb5fbda3e",
+      "joaat_input": "vehiclepreset_yougaxl_excon_sexylady_preset1",
+      "preset_id": "yougaxl_excon_sexylady_preset1",
+      "model": "yougaxl",
+      "display": "Elven Queen Youga"
+    },
+    {
+      "hash": "0x3bc3e9f7",
+      "joaat_input": "vehiclepreset_stallion_excon_prisontunnel_preset1",
+      "preset_id": "stallion_excon_prisontunnel_preset1",
+      "model": "stallion",
+      "display": "Emancipator Stallion"
+    },
+    {
+      "hash": "0xfd08fdf5",
+      "joaat_input": "vehiclepreset_zombieb_unique_ambrosia_allgreen_preset1",
+      "preset_id": "zombieb_unique_ambrosia_allgreen_preset1",
+      "model": "zombieb",
+      "display": "Emerald Zombie Bobber"
+    },
+    {
+      "hash": "0x6e42f79b",
+      "joaat_input": "vehiclepreset_lectro_amb_gasgarage_preset1",
+      "preset_id": "lectro_amb_gasgarage_preset1",
+      "model": "lectro",
+      "display": "Emilio's Lectro"
+    },
+    {
+      "hash": "0xa6dcc57b",
+      "joaat_input": "vehiclepreset_mambagt_excon_projectcars_preset1",
+      "preset_id": "mambagt_excon_projectcars_preset1",
+      "model": "mambagt",
+      "display": "Endurance Mamba GT"
+    },
+    {
+      "hash": "0x230ecc8d",
+      "joaat_input": "vehiclepreset_coquette4_excon_police_capri_preset1",
+      "preset_id": "coquette4_excon_police_capri_preset1",
+      "model": "coquette4",
+      "display": "Enforcer Coquette"
+    },
+    {
+      "hash": "0x38db3490",
+      "joaat_input": "vehiclepreset_journey_unique_watsonbay_swingerrv_preset1",
+      "preset_id": "journey_unique_watsonbay_swingerrv_preset1",
+      "model": "journey",
+      "display": "Erotic Journey"
+    },
+    {
+      "hash": "0x9789190a",
+      "joaat_input": "vehiclepreset_dubsta_unique_rialtoislands_red_preset1",
+      "preset_id": "dubsta_unique_rialtoislands_red_preset1",
+      "model": "dubsta",
+      "display": "Fatstaks Dubsta"
+    },
+    {
+      "hash": "0x483cd1d0",
+      "joaat_input": "vehiclepreset_avarus_ie_final_chapter_biker_procession",
+      "preset_id": "avarus_ie_final_chapter_biker_procession",
+      "model": "avarus",
+      "display": "Final Chapter Avarus"
+    },
+    {
+      "hash": "0xae2f6d34",
+      "joaat_input": "vehiclepreset_reclaimerclassic_excon_giantfish_preset1",
+      "preset_id": "reclaimerclassic_excon_giantfish_preset1",
+      "model": "reclaimerclassic",
+      "display": "Finns Reclaimer"
+    },
+    {
+      "hash": "0xc36803f9",
+      "joaat_input": "vehiclepreset_dominator_cmp_kolt_abandoned_hotel_preset1",
+      "preset_id": "dominator_cmp_kolt_abandoned_hotel_preset1",
+      "model": "dominator",
+      "display": "Firebug Dominator"
+    },
+    {
+      "hash": "0xc4513279",
+      "joaat_input": "vehiclepreset_bobcatxl_unique_capri_flamingo_preset1",
+      "preset_id": "bobcatxl_unique_capri_flamingo_preset1",
+      "model": "bobcatxl",
+      "display": "Flamingo Bobcat"
+    },
+    {
+      "hash": "0x0bd5f6b7",
+      "joaat_input": "vehiclepreset_enduro_unique_grassrivers_offroadmotorcycle_preset1",
+      "preset_id": "enduro_unique_grassrivers_offroadmotorcycle_preset1",
+      "model": "enduro",
+      "display": "Flipside Enduro"
+    },
+    {
+      "hash": "0xf8b13f4b",
+      "joaat_input": "vehiclepreset_woodland_unique_keylento_hippy_preset1",
+      "preset_id": "woodland_unique_keylento_hippy_preset1",
+      "model": "woodland",
+      "display": "Flower Child Woodland"
+    },
+    {
+      "hash": "0xa80211b2",
+      "joaat_input": "vehiclepreset_rancher_excon_psychedelic_preset1",
+      "preset_id": "rancher_excon_psychedelic_preset1",
+      "model": "rancher",
+      "display": "Flower Powered Rancher"
+    },
+    {
+      "hash": "0x0ddac988",
+      "joaat_input": "vehiclepreset_dubsta_css_survivalcompound_preset1",
+      "preset_id": "dubsta_css_survivalcompound_preset1",
+      "model": "dubsta",
+      "display": "Freddie's Dubsta"
+    },
+    {
+      "hash": "0xa01e3b91",
+      "joaat_input": "vehiclepreset_walton_excon_giantpeachcar_preset1",
+      "preset_id": "walton_excon_giantpeachcar_preset1",
+      "model": "walton",
+      "display": "Fruit Outlet Walton"
+    },
+    {
+      "hash": "0xd693412e",
+      "joaat_input": "vehiclepreset_bison900_unique_grassrivers_gatorshacktruck_preset1",
+      "preset_id": "bison900_unique_grassrivers_gatorshacktruck_preset1",
+      "model": "bison900",
+      "display": "Gator Shack Bison"
+    },
+    {
+      "hash": "0x1fb5686c",
+      "joaat_input": "vehiclepreset_comet7_excon_motel_salton_preset1",
+      "preset_id": "comet7_excon_motel_salton_preset1",
+      "model": "comet7",
+      "display": "Gentrifier Comet"
+    },
+    {
+      "hash": "0xf3939953",
+      "joaat_input": "vehiclepreset_grouse_ambrosiaraces_preset1",
+      "preset_id": "grouse_ambrosiaraces_preset1",
+      "model": "grouse",
+      "display": "Getaway Grouse"
+    },
+    {
+      "hash": "0xe1a4f886",
+      "joaat_input": "vehiclepreset_cruiser_excon_ghostbike_preset1",
+      "preset_id": "cruiser_excon_ghostbike_preset1",
+      "model": "cruiser",
+      "display": "Ghost Cruiser"
+    },
+    {
+      "hash": "0xb275fd85",
+      "joaat_input": "vehiclepreset_parkland_excon_halloweenhouse_preset1",
+      "preset_id": "parkland_excon_halloweenhouse_preset1",
+      "model": "parkland",
+      "display": "Ghosts Exposed Parkland"
+    },
+    {
+      "hash": "0x80255e69",
+      "joaat_input": "vehiclepreset_dubsta_unique_rialtoislands_goldenwheels_preset1",
+      "preset_id": "dubsta_unique_rialtoislands_goldenwheels_preset1",
+      "model": "dubsta",
+      "display": "Gilded Dubsta"
+    },
+    {
+      "hash": "0xb7c942f8",
+      "joaat_input": "vehiclepreset_windsor2_amb_fabulouslypink_preset1",
+      "preset_id": "windsor2_amb_fabulouslypink_preset1",
+      "model": "windsor2",
+      "display": "GILF Windsor"
+    },
+    {
+      "hash": "0xcd3a5d4b",
+      "joaat_input": "vehiclepreset_erode_unique_portgellhorn_bluewheels_preset1",
+      "preset_id": "erode_unique_portgellhorn_bluewheels_preset1",
+      "model": "erode",
+      "display": "Glacier Erode"
+    },
+    {
+      "hash": "0x735ec08d",
+      "joaat_input": "vehiclepreset_caddy_unique_bling_preset1",
+      "preset_id": "caddy_unique_bling_preset1",
+      "model": "caddy",
+      "display": "Glamor Caddy"
+    },
+    {
+      "hash": "0xfd0d78a2",
+      "joaat_input": "vehiclepreset_zion2_unique_belville_pink_preset1",
+      "preset_id": "zion2_unique_belville_pink_preset1",
+      "model": "zion2",
+      "display": "Glitterbomb APOC"
+    },
+    {
+      "hash": "0x969dfe31",
+      "joaat_input": "vehiclepreset_infernus2_excon_rarevehicles_preset1",
+      "preset_id": "infernus2_excon_rarevehicles_preset1",
+      "model": "infernus2",
+      "display": "Gold Rope Infernus"
+    },
+    {
+      "hash": "0x55d2367e",
+      "joaat_input": "vehiclepreset_tempesta_amb_stolenbling_preset1",
+      "preset_id": "tempesta_amb_stolenbling_preset1",
+      "model": "tempesta",
+      "display": "Gold Rush Tempesta"
+    },
+    {
+      "hash": "0xa8afbecf",
+      "joaat_input": "vehiclepreset_windsor2_unique_blackandgold_preset1",
+      "preset_id": "windsor2_unique_blackandgold_preset1",
+      "model": "windsor2",
+      "display": "Gold Scarab Windsor"
+    },
+    {
+      "hash": "0x130f3f5a",
+      "joaat_input": "vehiclepreset_slamvan_excon_rarevehicles_preset1",
+      "preset_id": "slamvan_excon_rarevehicles_preset1",
+      "model": "slamvan",
+      "display": "Grady's Slamvan"
+    },
+    {
+      "hash": "0x619d1f5c",
+      "joaat_input": "vehiclepreset_walton_ambrosiaraces_preset3",
+      "preset_id": "walton_ambrosiaraces_preset3",
+      "model": "walton",
+      "display": "Gravekeeper Walton"
+    },
+    {
+      "hash": "0x8367f319",
+      "joaat_input": "vehiclepreset_kamacho_cmp_criminal_weaponsexport_preset1",
+      "preset_id": "kamacho_cmp_criminal_weaponsexport_preset1",
+      "model": "kamacho",
+      "display": "Gunrunner Kamacho"
+    },
+    {
+      "hash": "0x46dfa44f",
+      "joaat_input": "vehiclepreset_avarus_unique_millport_strippedcar_preset1",
+      "preset_id": "avarus_unique_millport_strippedcar_preset1",
+      "model": "avarus",
+      "display": "Hellraiser Avarus"
+    },
+    {
+      "hash": "0x7e7c4236",
+      "joaat_input": "vehiclepreset_rhode_ambrosiaelection_preset1",
+      "preset_id": "rhode_ambrosiaelection_preset1",
+      "model": "rhode",
+      "display": "Henshaw Rhode"
+    },
+    {
+      "hash": "0x836ba642",
+      "joaat_input": "vehiclepreset_sanchez_csc_drt_cnvy_preset1",
+      "preset_id": "sanchez_csc_drt_cnvy_preset1",
+      "model": "sanchez",
+      "display": "Highwayman Sanchez"
+    },
+    {
+      "hash": "0xac584927",
+      "joaat_input": "vehiclepreset_sungrazer_excon_bigsugarmystery_preset1",
+      "preset_id": "sungrazer_excon_bigsugarmystery_preset1",
+      "model": "sungrazer",
+      "display": "Holdout Sungrazer"
+    },
+    {
+      "hash": "0x92772724",
+      "joaat_input": "vehiclepreset_emerus_amb_exotic_cars_preset1",
+      "preset_id": "emerus_amb_exotic_cars_preset1",
+      "model": "emerus",
+      "display": "Honeycomb Emerus"
+    },
+    {
+      "hash": "0x37b4d614",
+      "joaat_input": "vehiclepreset_growler_unique_southbeach_midlyf_preset1",
+      "preset_id": "growler_unique_southbeach_midlyf_preset1",
+      "model": "growler",
+      "display": "Hornet Growler"
+    },
+    {
+      "hash": "0xc60d5f39",
+      "joaat_input": "vehiclepreset_carbonrs_excon_hangingtree_preset1",
+      "preset_id": "carbonrs_excon_hangingtree_preset1",
+      "model": "carbonrs",
+      "display": "Hung Carbon RS"
+    },
+    {
+      "hash": "0xaf71f266",
+      "joaat_input": "vehiclepreset_bmx_excon_abandoned_swimmingpool_preset1",
+      "preset_id": "bmx_excon_abandoned_swimmingpool_preset1",
+      "model": "bmx",
+      "display": "Immortal BMX"
+    },
+    {
+      "hash": "0x044a4c13",
+      "joaat_input": "vehiclepreset_mobilityscooter_unique_patriotic_reset1",
+      "preset_id": "mobilityscooter_unique_patriotic_reset1",
+      "model": "mobilityscooter",
+      "display": "Independence Boomazoom"
+    },
+    {
+      "hash": "0x74d4c27a",
+      "joaat_input": "vehiclepreset_youga2_excon_hippynftguy_preset1",
+      "preset_id": "youga2_excon_hippynftguy_preset1",
+      "model": "youga2",
+      "display": "Interdimensional Youga"
+    },
+    {
+      "hash": "0x0816baf4",
+      "joaat_input": "vehiclepreset_caracara4x4_unique_capri_jackals_preset1",
+      "preset_id": "caracara4x4_unique_capri_jackals_preset1",
+      "model": "caracara4x4",
+      "display": "Jackals Caracara"
+    },
+    {
+      "hash": "0x0b360851",
+      "joaat_input": "vehiclepreset_sanchez_unique_leonardcounty_animalprint_preset1",
+      "preset_id": "sanchez_unique_leonardcounty_animalprint_preset1",
+      "model": "sanchez",
+      "display": "Jackals Sanchez"
+    },
+    {
+      "hash": "0xde08b098",
+      "joaat_input": "vehiclepreset_sfb1000_mis_club_heli_preset1",
+      "preset_id": "sfb1000_mis_club_heli_preset1",
+      "model": "sfb1000",
+      "display": "KD's SFB 1000"
+    },
+    {
+      "hash": "0x36d6adbb",
+      "joaat_input": "vehiclepreset_dominator7_unique_rockridge_blackwindows_preset1",
+      "preset_id": "dominator7_unique_rockridge_blackwindows_preset1",
+      "model": "dominator7",
+      "display": "Kinetic Dominator"
+    },
+    {
+      "hash": "0x65ef5216",
+      "joaat_input": "vehiclepreset_youga2_unique_watsonbay_campownervan_preset1",
+      "preset_id": "youga2_unique_watsonbay_campownervan_preset1",
+      "model": "youga2",
+      "display": "King of Swing Youga"
+    },
+    {
+      "hash": "0x7f3252b7",
+      "joaat_input": "vehiclepreset_airgator_unique_kowaachobeespecial_preset1",
+      "preset_id": "airgator_unique_kowaachobeespecial_preset1",
+      "model": "airgator",
+      "display": "Kowaachobee Airboat"
+    },
+    {
+      "hash": "0x3cb4ba66",
+      "joaat_input": "vehiclepreset_mallard_mis_farmmonsterman_cropdusting_preset1",
+      "preset_id": "mallard_mis_farmmonsterman_cropdusting_preset1",
+      "model": "mallard",
+      "display": "Kyle's Mallard"
+    },
+    {
+      "hash": "0x63a09d9a",
+      "joaat_input": "vehiclepreset_polmav_unique_policespecial_preset1",
+      "preset_id": "polmav_unique_policespecial_preset1",
+      "model": "polmav",
+      "display": "Lacewing Maverick"
+    },
+    {
+      "hash": "0x74fc6096",
+      "joaat_input": "vehiclepreset_schafters_unique_tequesta_iridescentgreen_preset1",
+      "preset_id": "schafters_unique_tequesta_iridescentgreen_preset1",
+      "model": "schafters",
+      "display": "Lagoon Schafter"
+    },
+    {
+      "hash": "0x2202e671",
+      "joaat_input": "vehiclepreset_vitello_amb_exotic_cars_preset1",
+      "preset_id": "vitello_amb_exotic_cars_preset1",
+      "model": "vitello",
+      "display": "Lipgloss Vitello"
+    },
+    {
+      "hash": "0x03fe242c",
+      "joaat_input": "vehiclepreset_outlaw_mudclubraces_preset3",
+      "preset_id": "outlaw_mudclubraces_preset3",
+      "model": "outlaw",
+      "display": "Love Buggy Outlaw"
+    },
+    {
+      "hash": "0x712b218c",
+      "joaat_input": "vehiclepreset_shamal_amb_lovefist_preset1",
+      "preset_id": "shamal_amb_lovefist_preset1",
+      "model": "shamal",
+      "display": "Love Fist Shamal"
+    },
+    {
+      "hash": "0x1cbc0434",
+      "joaat_input": "vehiclepreset_youga2_amb_lovefist_preset1",
+      "preset_id": "youga2_amb_lovefist_preset1",
+      "model": "youga2",
+      "display": "Love Fist Youga"
+    },
+    {
+      "hash": "0x0ecd7e0d",
+      "joaat_input": "vehiclepreset_mobilityscooter_unique_lowrider_preset1",
+      "preset_id": "mobilityscooter_unique_lowrider_preset1",
+      "model": "mobilityscooter",
+      "display": "Lowrider Boomazoom"
+    },
+    {
+      "hash": "0xc46acf92",
+      "joaat_input": "vehiclepreset_caddy_unique_lowrider_preset1",
+      "preset_id": "caddy_unique_lowrider_preset1",
+      "model": "caddy",
+      "display": "Lowrider Caddy"
+    },
+    {
+      "hash": "0x1e5f29dd",
+      "joaat_input": "vehiclepreset_toros_unique_leaflinks_golden_preset1",
+      "preset_id": "toros_unique_leaflinks_golden_preset1",
+      "model": "toros",
+      "display": "Lustrous Toros"
+    },
+    {
+      "hash": "0x87501c2a",
+      "joaat_input": "vehiclepreset_cliffhanger_excon_rarevehicles_preset1",
+      "preset_id": "cliffhanger_excon_rarevehicles_preset1",
+      "model": "cliffhanger",
+      "display": "Magma Cliffhanger"
+    },
+    {
+      "hash": "0x7721af4b",
+      "joaat_input": "vehiclepreset_zombieb_excon_substations_preset1",
+      "preset_id": "zombieb_excon_substations_preset1",
+      "model": "zombieb",
+      "display": "Malibu Zombie Bobber"
+    },
+    {
+      "hash": "0x79e2877b",
+      "joaat_input": "vehiclepreset_vamos_excon_robbersmystery_preset1",
+      "preset_id": "vamos_excon_robbersmystery_preset1",
+      "model": "vamos",
+      "display": "Martha's Vamos"
+    },
+    {
+      "hash": "0x5c2da8fa",
+      "joaat_input": "vehiclepreset_sanchez_excon_killerkaren_preset1",
+      "preset_id": "sanchez_excon_killerkaren_preset1",
+      "model": "sanchez",
+      "display": "Memorial Sanchez"
+    },
+    {
+      "hash": "0xa1fa81f9",
+      "joaat_input": "vehiclepreset_duster_unique_frogswater_colourful_preset1",
+      "preset_id": "duster_unique_frogswater_colourful_preset1",
+      "model": "duster",
+      "display": "Meteor Duster"
+    },
+    {
+      "hash": "0x811407e3",
+      "joaat_input": "vehiclepreset_avarus_excon_collectible_preset1",
+      "preset_id": "avarus_excon_collectible_preset1",
+      "model": "avarus",
+      "display": "Midnight Sun Avarus"
+    },
+    {
+      "hash": "0x396e7a82",
+      "joaat_input": "vehiclepreset_erode_excon_forestfigure_preset1",
+      "preset_id": "erode_excon_forestfigure_preset1",
+      "model": "erode",
+      "display": "Midsummer Erode"
+    },
+    {
+      "hash": "0xec6dd54a",
+      "joaat_input": "vehiclepreset_bmx_amb_paydaystoreroom_preset1",
+      "preset_id": "bmx_amb_paydaystoreroom_preset1",
+      "model": "bmx",
+      "display": "Millionaire BMX"
+    },
+    {
+      "hash": "0xe3229ce3",
+      "joaat_input": "vehiclepreset_tempesta_unique_tequesta_iridescentgreen_preset1",
+      "preset_id": "tempesta_unique_tequesta_iridescentgreen_preset1",
+      "model": "tempesta",
+      "display": "Mojito Tempesta"
+    },
+    {
+      "hash": "0xf631d500",
+      "joaat_input": "vehiclepreset_avarus_front_bikerbar_preset1",
+      "preset_id": "avarus_front_bikerbar_preset1",
+      "model": "avarus",
+      "display": "Monarch Avarus"
+    },
+    {
+      "hash": "0xc7833a34",
+      "joaat_input": "vehiclepreset_futo_unique_monster_preset1",
+      "preset_id": "futo_unique_monster_preset1",
+      "model": "futo",
+      "display": "Monster Futo"
+    },
+    {
+      "hash": "0x50883601",
+      "joaat_input": "vehiclepreset_dibnah_unique_luxury_preset1",
+      "preset_id": "dibnah_unique_luxury_preset1",
+      "model": "dibnah",
+      "display": "Mosaic Dibnah"
+    },
+    {
+      "hash": "0x94c11633",
+      "joaat_input": "vehiclepreset_sultan_workshop_rbshaw_preset3",
+      "preset_id": "sultan_workshop_rbshaw_preset3",
+      "model": "sultan",
+      "display": "Moses' Sultan"
+    },
+    {
+      "hash": "0x446e4517",
+      "joaat_input": "vehiclepreset_yosemite_excon_rarevehicles_preset1",
+      "preset_id": "yosemite_excon_rarevehicles_preset1",
+      "model": "yosemite",
+      "display": "Mountain Yosemite"
+    },
+    {
+      "hash": "0xabdc7b7b",
+      "joaat_input": "vehiclepreset_bandito_unique_hamlet_patrioticbuggy_preset1",
+      "preset_id": "bandito_unique_hamlet_patrioticbuggy_preset1",
+      "model": "bandito",
+      "display": "Muckspreader Bandito"
+    },
+    {
+      "hash": "0xfff5c79a",
+      "joaat_input": "vehiclepreset_rancher_mudclubraces_preset3",
+      "preset_id": "rancher_mudclubraces_preset3",
+      "model": "rancher",
+      "display": "Mud Crasher Rancher"
+    },
+    {
+      "hash": "0x7bad172a",
+      "joaat_input": "vehiclepreset_dominator7_unique_ambrosia_americanaracecar_preset1",
+      "preset_id": "dominator7_unique_ambrosia_americanaracecar_preset1",
+      "model": "dominator7",
+      "display": "Murica Dominator"
+    },
+    {
+      "hash": "0xe083e71f",
+      "joaat_input": "vehiclepreset_manchez_excon_bridgejump_fail_preset1",
+      "preset_id": "manchez_excon_bridgejump_fail_preset1",
+      "model": "manchez",
+      "display": "MyWays Manchez"
+    },
+    {
+      "hash": "0x35dfc5af",
+      "joaat_input": "vehiclepreset_crawler_excon_celltower_preset1",
+      "preset_id": "crawler_excon_celltower_preset1",
+      "model": "crawler",
+      "display": "Nancy's Crawler"
+    },
+    {
+      "hash": "0x062f893b",
+      "joaat_input": "vehiclepreset_cavalcade3_unique_downtown_narcoscar_preset1",
+      "preset_id": "cavalcade3_unique_downtown_narcoscar_preset1",
+      "model": "cavalcade3",
+      "display": "Narcos Cavalcade"
+    },
+    {
+      "hash": "0xb852dc90",
+      "joaat_input": "vehiclepreset_airgator_excon_gatortrainer_preset1",
+      "preset_id": "airgator_excon_gatortrainer_preset1",
+      "model": "airgator",
+      "display": "Naughty Boy Airboat"
+    },
+    {
+      "hash": "0x05cec17e",
+      "joaat_input": "vehiclepreset_schafters_cmp_guardia_stagingpoints_preset1",
+      "preset_id": "schafters_cmp_guardia_stagingpoints_preset1",
+      "model": "schafters",
+      "display": "Nightlight Schafter"
+    },
+    {
+      "hash": "0xc2f60698",
+      "joaat_input": "vehiclepreset_mobilityscooter_unique_bling_preset1",
+      "preset_id": "mobilityscooter_unique_bling_preset1",
+      "model": "mobilityscooter",
+      "display": "Nugget Boomazoom"
+    },
+    {
+      "hash": "0xa15322a7",
+      "joaat_input": "vehiclepreset_sovereign107_excon_shippingcontainer_preset1",
+      "preset_id": "sovereign107_excon_shippingcontainer_preset1",
+      "model": "sovereign107",
+      "display": "Obsidian Sovereign"
+    },
+    {
+      "hash": "0x9cfd1970",
+      "joaat_input": "vehiclepreset_calder_unique_tequesta_pink_preset1",
+      "preset_id": "calder_unique_tequesta_pink_preset1",
+      "model": "calder",
+      "display": "Ocean Pearl CB69"
+    },
+    {
+      "hash": "0x1e4e69fa",
+      "joaat_input": "vehiclepreset_caracara4x4_unique_ambrosia_elections_preset1",
+      "preset_id": "caracara4x4_unique_ambrosia_elections_preset1",
+      "model": "caracara4x4",
+      "display": "Old Glory Caracara"
+    },
+    {
+      "hash": "0xa5fc669a",
+      "joaat_input": "vehiclepreset_coquette2_unique_crosstown_rustyclassic_preset1",
+      "preset_id": "coquette2_unique_crosstown_rustyclassic_preset1",
+      "model": "coquette2",
+      "display": "Oubliette Coquette"
+    },
+    {
+      "hash": "0x069139f3",
+      "joaat_input": "vehiclepreset_zombieb_unique_washingtonbeach_skyblue_preset1",
+      "preset_id": "zombieb_unique_washingtonbeach_skyblue_preset1",
+      "model": "zombieb",
+      "display": "Oxygen Zombie Bobber"
+    },
+    {
+      "hash": "0x7ff6b297",
+      "joaat_input": "vehiclepreset_manchez_unique_kellycounty_street_preset1",
+      "preset_id": "manchez_unique_kellycounty_street_preset1",
+      "model": "manchez",
+      "display": "Pacific Manchez"
+    },
+    {
+      "hash": "0xf47383d1",
+      "joaat_input": "vehiclepreset_penumbra_unique_capri_pink_preset1",
+      "preset_id": "penumbra_unique_capri_pink_preset1",
+      "model": "penumbra",
+      "display": "Party Girl Penumbra"
+    },
+    {
+      "hash": "0xe5f6cd18",
+      "joaat_input": "vehiclepreset_caddy_golfclub_birthdayballoons_preset1",
+      "preset_id": "caddy_golfclub_birthdayballoons_preset1",
+      "model": "caddy",
+      "display": "Partytime Caddy"
+    },
+    {
+      "hash": "0xba8c8e0e",
+      "joaat_input": "vehiclepreset_sovereign107_unique_grassrivers_preset1",
+      "preset_id": "sovereign107_unique_grassrivers_preset1",
+      "model": "sovereign107",
+      "display": "Peacock Sovereign"
+    },
+    {
+      "hash": "0x2ed87c6a",
+      "joaat_input": "vehiclepreset_stanierg2_unique_donk_preset1",
+      "preset_id": "stanierg2_unique_donk_preset1",
+      "model": "stanierg2",
+      "display": "Peppermint Stanier"
+    },
+    {
+      "hash": "0xee05b1a1",
+      "joaat_input": "vehiclepreset_sanchez_unique_grassrivers_supermoto_preset1",
+      "preset_id": "sanchez_unique_grassrivers_supermoto_preset1",
+      "model": "sanchez",
+      "display": "Pharaoh Sanchez"
+    },
+    {
+      "hash": "0x18032f0f",
+      "joaat_input": "vehiclepreset_caddy_unique_pink_preset1",
+      "preset_id": "caddy_unique_pink_preset1",
+      "model": "caddy",
+      "display": "Pink Champagne Caddy"
+    },
+    {
+      "hash": "0xb7f4eb23",
+      "joaat_input": "vehiclepreset_tulip2_cmp_s4s_importgarage_preset01",
+      "preset_id": "tulip2_cmp_s4s_importgarage_preset01",
+      "model": "tulip2",
+      "display": "Pink Gin Tulip"
+    },
+    {
+      "hash": "0xc6b07af5",
+      "joaat_input": "vehiclepreset_astron_amb_pinkypink_preset1",
+      "preset_id": "astron_amb_pinkypink_preset1",
+      "model": "astron",
+      "display": "Pink Licorice Astron"
+    },
+    {
+      "hash": "0x314067ea",
+      "joaat_input": "vehiclepreset_baller2_unique_belville_goldenwheels_preset1",
+      "preset_id": "baller2_unique_belville_goldenwheels_preset1",
+      "model": "baller2",
+      "display": "Pink Sunset Baller"
+    },
+    {
+      "hash": "0xc91a1358",
+      "joaat_input": "vehiclepreset_elegy_excon_constructionsite_puzzle_preset1",
+      "preset_id": "elegy_excon_constructionsite_puzzle_preset1",
+      "model": "elegy",
+      "display": "Pixel Elegy"
+    },
+    {
+      "hash": "0xd915651a",
+      "joaat_input": "vehiclepreset_cypher_unique_bayside_artistcar_preset1",
+      "preset_id": "cypher_unique_bayside_artistcar_preset1",
+      "model": "cypher",
+      "display": "Pop Art Cypher"
+    },
+    {
+      "hash": "0x0a5e975a",
+      "joaat_input": "vehiclepreset_moocher_ci_conspiracypreacher_rants_preset1",
+      "preset_id": "moocher_ci_conspiracypreacher_rants_preset1",
+      "model": "moocher",
+      "display": "Preacher's Moocher"
+    },
+    {
+      "hash": "0x5c07a028",
+      "joaat_input": "vehiclepreset_cheetah2_int_billionaireskygarage_preset2",
+      "preset_id": "cheetah2_int_billionaireskygarage_preset2",
+      "model": "cheetah2",
+      "display": "Preziosa Cheetah"
+    },
+    {
+      "hash": "0x1f2c2272",
+      "joaat_input": "vehiclepreset_jubilee_amb_pink_preset1",
+      "preset_id": "jubilee_amb_pink_preset1",
+      "model": "jubilee",
+      "display": "Princess Jubilee"
+    },
+    {
+      "hash": "0xb18f7182",
+      "joaat_input": "vehiclepreset_caddy_amb_highend_preset1",
+      "preset_id": "caddy_amb_highend_preset1",
+      "model": "caddy",
+      "display": "Punk Putter Caddy"
+    },
+    {
+      "hash": "0xb1315f87",
+      "joaat_input": "vehiclepreset_mammatus_unique_pink_preset1",
+      "preset_id": "mammatus_unique_pink_preset1",
+      "model": "mammatus",
+      "display": "Pussycat Mammatus"
+    },
+    {
+      "hash": "0x403b6182",
+      "joaat_input": "vehiclepreset_paragon_unique_waningsands_blackandgold_preset1",
+      "preset_id": "paragon_unique_waningsands_blackandgold_preset1",
+      "model": "paragon",
+      "display": "Queen Bee Paragon"
+    },
+    {
+      "hash": "0x19d2340d",
+      "joaat_input": "vehiclepreset_skivvy_excon_merman_preset1",
+      "preset_id": "skivvy_excon_merman_preset1",
+      "model": "skivvy",
+      "display": "Rainbow Ripple L20S"
+    },
+    {
+      "hash": "0x72c66294",
+      "joaat_input": "vehiclepreset_stallion_unique_waningsands_restomod_preset1",
+      "preset_id": "stallion_unique_waningsands_restomod_preset1",
+      "model": "stallion",
+      "display": "Rampant Stallion"
+    },
+    {
+      "hash": "0x5f1b3379",
+      "joaat_input": "vehiclepreset_coquette2_char_raul_1",
+      "preset_id": "coquette2_char_raul_1",
+      "model": "coquette2",
+      "display": "Raul's Coquette Classic"
+    },
+    {
+      "hash": "0x19fdb62c",
+      "joaat_input": "vehiclepreset_tempesta_mis_robber_gtvhcl_aftermath_preset1",
+      "preset_id": "tempesta_mis_robber_gtvhcl_aftermath_preset1",
+      "model": "tempesta",
+      "display": "Raul's Tempesta"
+    },
+    {
+      "hash": "0x51f511dc",
+      "joaat_input": "vehiclepreset_rancher_excon_apple_farm_preset1",
+      "preset_id": "rancher_excon_apple_farm_preset1",
+      "model": "rancher",
+      "display": "Red Apple Orchard Rancher"
+    },
+    {
+      "hash": "0xf1508669",
+      "joaat_input": "vehiclepreset_hustler_excon_fumigationtent_02_hotel_preset1",
+      "preset_id": "hustler_excon_fumigationtent_02_hotel_preset1",
+      "model": "hustler",
+      "display": "Red Hot Hustler"
+    },
+    {
+      "hash": "0x82271314",
+      "joaat_input": "vehiclepreset_dubsta_amb_garagesteal_preset1",
+      "preset_id": "dubsta_amb_garagesteal_preset1",
+      "model": "dubsta",
+      "display": "Red Queen Dubsta"
+    },
+    {
+      "hash": "0x05695c09",
+      "joaat_input": "vehiclepreset_gauntlet5_unique_ambrosia_bigblock_preset1",
+      "preset_id": "gauntlet5_unique_ambrosia_bigblock_preset1",
+      "model": "gauntlet5",
+      "display": "Revenant Gauntlet"
+    },
+    {
+      "hash": "0xba742ef3",
+      "joaat_input": "vehiclepreset_wymankitcar_excon_projectcars_preset1",
+      "preset_id": "wymankitcar_excon_projectcars_preset1",
+      "model": "wymankitcar",
+      "display": "Revival Kit Car"
+    },
+    {
+      "hash": "0xb637068f",
+      "joaat_input": "vehiclepreset_azure_unique_keylento_customwrap_preset1",
+      "preset_id": "azure_unique_keylento_customwrap_preset1",
+      "model": "azure",
+      "display": "Revolutionary Azure"
+    },
+    {
+      "hash": "0xe911179b",
+      "joaat_input": "vehiclepreset_slamvan_unique_tw7_22_whs1_preset1",
+      "preset_id": "slamvan_unique_tw7_22_whs1_preset1",
+      "model": "slamvan",
+      "display": "Rocket Slamvan"
+    },
+    {
+      "hash": "0x4e34a0d5",
+      "joaat_input": "vehiclepreset_emerus_cmp_drug_king_pin_preset1",
+      "preset_id": "emerus_cmp_drug_king_pin_preset1",
+      "model": "emerus",
+      "display": "Royal Ruby Emerus"
+    },
+    {
+      "hash": "0xe45b9e4d",
+      "joaat_input": "vehiclepreset_sanchez_unique_grassrivers_supermoto_preset2",
+      "preset_id": "sanchez_unique_grassrivers_supermoto_preset2",
+      "model": "sanchez",
+      "display": "Royal Sanchez"
+    },
+    {
+      "hash": "0xaa87c1c9",
+      "joaat_input": "vehiclepreset_tao_excon_holidayboat_preset1",
+      "preset_id": "tao_excon_holidayboat_preset1",
+      "model": "tao",
+      "display": "Rudolph Tao"
+    },
+    {
+      "hash": "0x9a6fa054",
+      "joaat_input": "vehiclepreset_chino_ie_seniorvigilante_preset1",
+      "preset_id": "chino_ie_seniorvigilante_preset1",
+      "model": "chino",
+      "display": "Sal's Chino"
+    },
+    {
+      "hash": "0xc55a915d",
+      "joaat_input": "vehiclepreset_cliffhanger_unique_gellhorn_metal_preset1",
+      "preset_id": "cliffhanger_unique_gellhorn_metal_preset1",
+      "model": "cliffhanger",
+      "display": "Sandblasted Cliffhanger"
+    },
+    {
+      "hash": "0xc80b936b",
+      "joaat_input": "vehiclepreset_picador_unique_lowrider_preset1",
+      "preset_id": "picador_unique_lowrider_preset1",
+      "model": "picador",
+      "display": "Seafoam Picador"
+    },
+    {
+      "hash": "0x82641850",
+      "joaat_input": "vehiclepreset_zombieb_cmp_finalchapter_methfacility_preset1",
+      "preset_id": "zombieb_cmp_finalchapter_methfacility_preset1",
+      "model": "zombieb",
+      "display": "Searing Zombie Bobber"
+    },
+    {
+      "hash": "0x6d686ade",
+      "joaat_input": "vehiclepreset_mobilityscooter_unique_pinkpattern_preset1",
+      "preset_id": "mobilityscooter_unique_pinkpattern_preset1",
+      "model": "mobilityscooter",
+      "display": "Seashell Boomazoom"
+    },
+    {
+      "hash": "0x418215c2",
+      "joaat_input": "vehiclepreset_emerus_unique_kellycounty_racecar_preset1",
+      "preset_id": "emerus_unique_kellycounty_racecar_preset1",
+      "model": "emerus",
+      "display": "Seaspray Emerus"
+    },
+    {
+      "hash": "0x8e6abbbe",
+      "joaat_input": "vehiclepreset_blista2_unique_portgellhorn_allthat_preset1",
+      "preset_id": "blista2_unique_portgellhorn_allthat_preset1",
+      "model": "blista2",
+      "display": "She's All That Blista"
+    },
+    {
+      "hash": "0x6a8f503d",
+      "joaat_input": "vehiclepreset_squalo_unique_portgellhorn_90s_preset1",
+      "preset_id": "squalo_unique_portgellhorn_90s_preset1",
+      "model": "squalo",
+      "display": "Shining Sea Squalo"
+    },
+    {
+      "hash": "0xaa2412b9",
+      "joaat_input": "vehiclepreset_shifter_unique_keylento_shrimpandsave_preset1",
+      "preset_id": "shifter_unique_keylento_shrimpandsave_preset1",
+      "model": "shifter",
+      "display": "Shrimp and Save Shifter"
+    },
+    {
+      "hash": "0xc7f161b9",
+      "joaat_input": "vehiclepreset_mallard_unique_gellhorn_chrome_preset1",
+      "preset_id": "mallard_unique_gellhorn_chrome_preset1",
+      "model": "mallard",
+      "display": "Silver Bullet Mallard"
+    },
+    {
+      "hash": "0xdcc88d7b",
+      "joaat_input": "vehiclepreset_bfinjection4_excon_rarevehicles_preset1",
+      "preset_id": "bfinjection4_excon_rarevehicles_preset1",
+      "model": "bfinjection4",
+      "display": "Sludge Wraith Injection"
+    },
+    {
+      "hash": "0x2cedefad",
+      "joaat_input": "vehiclepreset_carbonrs_excon_constructpuzzle_preset1",
+      "preset_id": "carbonrs_excon_constructpuzzle_preset1",
+      "model": "carbonrs",
+      "display": "Smokescreen Carbon RS"
+    },
+    {
+      "hash": "0x9ddd0a6e",
+      "joaat_input": "vehiclepreset_caracara4x4_cmp_kolt_docks_preset1",
+      "preset_id": "caracara4x4_cmp_kolt_docks_preset1",
+      "model": "caracara4x4",
+      "display": "Smuggler Caracara"
+    },
+    {
+      "hash": "0x8765a4a1",
+      "joaat_input": "vehiclepreset_ganado_excon_orangecar_preset1",
+      "preset_id": "ganado_excon_orangecar_preset1",
+      "model": "ganado",
+      "display": "Smush! Ganado"
+    },
+    {
+      "hash": "0xd50f585e",
+      "joaat_input": "vehiclepreset_phoenix_unique_watsonbay_superchargedcar_preset1",
+      "preset_id": "phoenix_unique_watsonbay_superchargedcar_preset1",
+      "model": "phoenix",
+      "display": "Soaring Phoenix"
+    },
+    {
+      "hash": "0x79cbf7c9",
+      "joaat_input": "vehiclepreset_mobilityscooter_unique_camodrunk_preset1",
+      "preset_id": "mobilityscooter_unique_camodrunk_preset1",
+      "model": "mobilityscooter",
+      "display": "Spec Ops Boomazoom"
+    },
+    {
+      "hash": "0xb5185308",
+      "joaat_input": "vehiclepreset_mobilityscooter_ie_mobilityscooter_race_preset1",
+      "preset_id": "mobilityscooter_ie_mobilityscooter_race_preset1",
+      "model": "mobilityscooter",
+      "display": "Speedy Boomazoom"
+    },
+    {
+      "hash": "0xa2181f36",
+      "joaat_input": "vehiclepreset_coquette2_keylento_houseparty_preset1",
+      "preset_id": "coquette2_keylento_houseparty_preset1",
+      "model": "coquette2",
+      "display": "Spiderweb Coquette"
+    },
+    {
+      "hash": "0x6f2b0961",
+      "joaat_input": "vehiclepreset_vitello_excon_tackyhouse_preset1",
+      "preset_id": "vitello_excon_tackyhouse_preset1",
+      "model": "vitello",
+      "display": "Splattered Vitello"
+    },
+    {
+      "hash": "0x669d46bc",
+      "joaat_input": "vehiclepreset_sungrazer_unique_capri_green_preset1",
+      "preset_id": "sungrazer_unique_capri_green_preset1",
+      "model": "sungrazer",
+      "display": "Springtime Sungrazer"
+    },
+    {
+      "hash": "0x38dbf713",
+      "joaat_input": "vehiclepreset_italirsx_unique_crosstown_statusauto_preset1",
+      "preset_id": "italirsx_unique_crosstown_statusauto_preset1",
+      "model": "italirsx",
+      "display": "Status RSX"
+    },
+    {
+      "hash": "0xff57b260",
+      "joaat_input": "vehiclepreset_duster2_excon_researchoutpost_preset1",
+      "preset_id": "duster2_excon_researchoutpost_preset1",
+      "model": "duster2",
+      "display": "Stolen Valor 300-H"
+    },
+    {
+      "hash": "0xc9ff270b",
+      "joaat_input": "vehiclepreset_squalo_unique_keylento_customwrap_preset1",
+      "preset_id": "squalo_unique_keylento_customwrap_preset1",
+      "model": "squalo",
+      "display": "Street Art Squalo"
+    },
+    {
+      "hash": "0xb5e2a933",
+      "joaat_input": "vehiclepreset_emperor_unique_lowrider_preset1",
+      "preset_id": "emperor_unique_lowrider_preset1",
+      "model": "emperor",
+      "display": "Sunrise Emperor"
+    },
+    {
+      "hash": "0x7a73e6ea",
+      "joaat_input": "vehiclepreset_sanchez_mudclubraces_preset3",
+      "preset_id": "sanchez_mudclubraces_preset3",
+      "model": "sanchez",
+      "display": "Sunset Sanchez"
+    },
+    {
+      "hash": "0x4a48c34c",
+      "joaat_input": "vehiclepreset_riataclassic_excon_projectcars_preset1",
+      "preset_id": "riataclassic_excon_projectcars_preset1",
+      "model": "riataclassic",
+      "display": "Survivor Riata"
+    },
+    {
+      "hash": "0x53f706eb",
+      "joaat_input": "vehiclepreset_caddy_unique_swampysalspecial_preset1",
+      "preset_id": "caddy_unique_swampysalspecial_preset1",
+      "model": "caddy",
+      "display": "Swampy Sal's Caddy"
+    },
+    {
+      "hash": "0x37a43daf",
+      "joaat_input": "vehiclepreset_caddy_unique_patriotic_preset1",
+      "preset_id": "caddy_unique_patriotic_preset1",
+      "model": "caddy",
+      "display": "Sweet Land Caddy"
+    },
+    {
+      "hash": "0x867e1133",
+      "joaat_input": "vehiclepreset_caddy_unique_offroad_preset1",
+      "preset_id": "caddy_unique_offroad_preset1",
+      "model": "caddy",
+      "display": "Tactical Caddy"
+    },
+    {
+      "hash": "0xfb625129",
+      "joaat_input": "vehiclepreset_walton_haitian_taptap_preset1",
+      "preset_id": "walton_haitian_taptap_preset1",
+      "model": "walton",
+      "display": "Tap-Tap Walton"
+    },
+    {
+      "hash": "0x5e8ef6cd",
+      "joaat_input": "vehiclepreset_manana_cmp_m7_junkyard_preset1",
+      "preset_id": "manana_cmp_m7_junkyard_preset1",
+      "model": "manana",
+      "display": "Teniente Manana"
+    },
+    {
+      "hash": "0x65ac24f1",
+      "joaat_input": "vehiclepreset_esskey_unique_southside_thicktires_preset1",
+      "preset_id": "esskey_unique_southside_thicktires_preset1",
+      "model": "esskey",
+      "display": "Thicc Esskey"
+    },
+    {
+      "hash": "0xc1c1e7e8",
+      "joaat_input": "vehiclepreset_youga2_discoverable_pyschic_preset1",
+      "preset_id": "youga2_discoverable_pyschic_preset1",
+      "model": "youga2",
+      "display": "Third Eye Youga"
+    },
+    {
+      "hash": "0x25047c34",
+      "joaat_input": "vehiclepreset_grouse_ambrosiaraces_preset2",
+      "preset_id": "grouse_ambrosiaraces_preset2",
+      "model": "grouse",
+      "display": "Thirsty Grouse"
+    },
+    {
+      "hash": "0xf6a84189",
+      "joaat_input": "vehiclepreset_blazer4_mudclubraces_preset3",
+      "preset_id": "blazer4_mudclubraces_preset3",
+      "model": "blazer4",
+      "display": "Tormentor Street Blazer"
+    },
+    {
+      "hash": "0x5c1e5464",
+      "joaat_input": "vehiclepreset_rebel_ambrosiaraces_preset2",
+      "preset_id": "rebel_ambrosiaraces_preset2",
+      "model": "rebel",
+      "display": "Trash Rebel"
+    },
+    {
+      "hash": "0x490c0408",
+      "joaat_input": "vehiclepreset_picador_unique_frogswater_psychedelic_preset1",
+      "preset_id": "picador_unique_frogswater_psychedelic_preset1",
+      "model": "picador",
+      "display": "Trippin' Picador"
+    },
+    {
+      "hash": "0x2def85d3",
+      "joaat_input": "vehiclepreset_yougaxl_unique_keylento_customwrap_preset1",
+      "preset_id": "yougaxl_unique_keylento_customwrap_preset1",
+      "model": "yougaxl",
+      "display": "Tropic Dawn Youga"
+    },
+    {
+      "hash": "0xde18c1db",
+      "joaat_input": "vehiclepreset_manchez_ptt_youngen_illegalgoodsstore_preset1",
+      "preset_id": "manchez_ptt_youngen_illegalgoodsstore_preset1",
+      "model": "manchez",
+      "display": "Tropical Manchez"
+    },
+    {
+      "hash": "0x60193dde",
+      "joaat_input": "vehiclepreset_caracara4x4_unique_portgellhorn_kolt_preset1",
+      "preset_id": "caracara4x4_unique_portgellhorn_kolt_preset1",
+      "model": "caracara4x4",
+      "display": "Truth & Justice Caracara"
+    },
+    {
+      "hash": "0xf2bf23cd",
+      "joaat_input": "vehiclepreset_burrito_excon_sera_conspiracy_preset1",
+      "preset_id": "burrito_excon_sera_conspiracy_preset1",
+      "model": "burrito",
+      "display": "Truther Burrito"
+    },
+    {
+      "hash": "0x4b2d2d9d",
+      "joaat_input": "vehiclepreset_zorrusso_excon_rarevehicles_preset1",
+      "preset_id": "zorrusso_excon_rarevehicles_preset1",
+      "model": "zorrusso",
+      "display": "Tsunami Zorrusso"
+    },
+    {
+      "hash": "0x526c57b9",
+      "joaat_input": "vehiclepreset_ruiner_unique_keylento_custom_preset1",
+      "preset_id": "ruiner_unique_keylento_custom_preset1",
+      "model": "ruiner",
+      "display": "Turbo Ruiner"
+    },
+    {
+      "hash": "0x77b518f2",
+      "joaat_input": "vehiclepreset_vigero3_unique_keylento_custom_preset1",
+      "preset_id": "vigero3_unique_keylento_custom_preset1",
+      "model": "vigero3",
+      "display": "Twinstripe Vigero"
+    },
+    {
+      "hash": "0x1139bfbd",
+      "joaat_input": "vehiclepreset_squalo_char_jason_scuba_se_boat_preset1",
+      "preset_id": "squalo_char_jason_scuba_se_boat_preset1",
+      "model": "squalo",
+      "display": "Typhoon Squalo"
+    },
+    {
+      "hash": "0x1a685b97",
+      "joaat_input": "vehiclepreset_tempesta_excon_police_oceanbeach_preset1",
+      "preset_id": "tempesta_excon_police_oceanbeach_preset1",
+      "model": "tempesta",
+      "display": "Valiant Tempesta"
+    },
+    {
+      "hash": "0xfd35e4aa",
+      "joaat_input": "vehiclepreset_growler_excon_dancermystery_preset1",
+      "preset_id": "growler_excon_dancermystery_preset1",
+      "model": "growler",
+      "display": "Vanessa's Growler"
+    },
+    {
+      "hash": "0xc1c2b33a",
+      "joaat_input": "vehiclepreset_marshall_mudclubraces_preset2",
+      "preset_id": "marshall_mudclubraces_preset2",
+      "model": "marshall",
+      "display": "Venomous Marshall"
+    },
+    {
+      "hash": "0xfdc63d86",
+      "joaat_input": "vehiclepreset_elegy_pv_preset1",
+      "preset_id": "elegy_pv_preset1",
+      "model": "elegy",
+      "display": "Venturas BLVD Elegy"
+    },
+    {
+      "hash": "0x32237d9f",
+      "joaat_input": "vehiclepreset_buccaneer_m7_weed_grow_reward_preset1",
+      "preset_id": "buccaneer_m7_weed_grow_reward_preset1",
+      "model": "buccaneer",
+      "display": "Verdant Buccaneer"
+    },
+    {
+      "hash": "0x0fd3ce15",
+      "joaat_input": "vehiclepreset_coquette4_unique_stockyard_vicevinyl_preset1",
+      "preset_id": "coquette4_unique_stockyard_vicevinyl_preset1",
+      "model": "coquette4",
+      "display": "Vice Vinyl Coquette"
+    },
+    {
+      "hash": "0xb7ef1a57",
+      "joaat_input": "vehiclepreset_azure_excon_deadseasharker_preset1",
+      "preset_id": "azure_excon_deadseasharker_preset1",
+      "model": "azure",
+      "display": "Westbound Azure"
+    },
+    {
+      "hash": "0x099b081e",
+      "joaat_input": "vehiclepreset_airgator_unique_swampsafari_flames_preset1",
+      "preset_id": "airgator_unique_swampsafari_flames_preset1",
+      "model": "airgator",
+      "display": "Will O' The Wisp Airboat"
+    },
+    {
+      "hash": "0xfbc312fd",
+      "joaat_input": "vehiclepreset_dominatorbuggy_pv_preset1",
+      "preset_id": "dominatorbuggy_pv_preset1",
+      "model": "dominatorbuggy",
+      "display": "Wyman's '67 Dominator Buggy"
+    },
+    {
+      "hash": "0xc5541dcf",
+      "joaat_input": "vehiclepreset_elegy_csc_streetracer_postmod_preset1",
+      "preset_id": "elegy_csc_streetracer_postmod_preset1",
+      "model": "elegy",
+      "display": "Yago's Elegy"
+    },
+    {
+      "hash": "0x3fdae70e",
+      "joaat_input": "vehiclepreset_mobilityscooter_unique_retro_preset1",
+      "preset_id": "mobilityscooter_unique_retro_preset1",
+      "model": "mobilityscooter",
+      "display": "Yesteryear Boomazoom"
+    }
+  ]
+}

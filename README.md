@@ -4,6 +4,10 @@
 
 # Astra XO · GTA VI Save Editor
 
+> **Community fork note:** this repository fork starts from upstream **v1.6.61 / source-0.8.5**.  
+> See **[FORK_CHANGES.md](FORK_CHANGES.md)** for what we added (community hash docs + standout DiscoverableMemory fix).  
+> Reference tables: **[docs/community-reference/](docs/community-reference/)**.
+
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
 [![Editor](https://img.shields.io/badge/editor-0.7.6-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)

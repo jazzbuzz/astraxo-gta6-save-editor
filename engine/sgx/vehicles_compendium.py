@@ -266,7 +266,10 @@ def read(b):
                       'reference saves settled, and no counter is raised past that reference value.',
                       'Keys are joaat(gameName): seen in a save (confirmed) or inferred from the game text (likely). Transport Vehicles '
                       '(two possible counters) is left out, and so are the weak-key and Ultimate Edition / pack vehicles unless held is set.',
-                      'The models show as discovered but never driven. The game lists the standout vehicles (unique presets) too: 60 of them are in the reference save and are not added.']}
+                      'The models show as discovered but never driven. The game lists the standout vehicles (unique presets) too: 60 of them are in the reference save and are not added.',
+                      # Community fork note (see standout_discovery.py + docs/community-reference/unique-vehicles.md):
+                      # Standout DiscoverableMemory hashes are joaat("vehiclepreset_"+preset_id), NOT joaat(preset_id).
+                      # Base models here stay joaat(model). Use completion.standoutDiscovery to mark standout ticks.']}
 
 
 def apply(b, choice=None):
