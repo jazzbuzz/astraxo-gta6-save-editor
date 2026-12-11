@@ -51,7 +51,7 @@ window.SaveDemo = (() => {
   }
   const scenarios = ['offline','quit_done','quit_busy','connect','empty','network','unchecked','pair','subnet_connect','download','subnet_download','edit','empty_slots','upload','subnet_upload','subnet_unknown','subnet_waiting','subnet_retry'].map(id=>({id,type:'screen'}));
   for (const [kind,list] of Object.entries(stages)) for (const stage of list) scenarios.push({id:stage,type:'stage',kind});
-  scenarios.push({id:'hint',type:'screen'},{id:'garlic_wait',type:'screen'},{id:'unknown_progress',type:'screen'},{id:'restore',type:'screen'},{id:'choose',type:'screen'},{id:'login',type:'screen'},{id:'key_connect',type:'screen'},{id:'key_wait',type:'screen'},{id:'key_error',type:'screen'},{id:'key_ready',type:'screen'},{id:'saves_none',type:'screen'},{id:'saves_off',type:'screen'},{id:'saves_free',type:'screen'},{id:'saves_off_free',type:'screen'},{id:'no_limits',type:'screen'},{id:'no_ipv6',type:'screen'},{id:'history',type:'screen'},{id:'upload_changed_none',type:'screen'},{id:'account_error',type:'screen'},{id:'garlic_slow',type:'screen'},{id:'garlic_backup',type:'screen'});
+  scenarios.push({id:'hint',type:'screen'},{id:'garlic_wait',type:'screen'},{id:'unknown_progress',type:'screen'},{id:'restore',type:'screen'},{id:'choose',type:'screen'},{id:'login',type:'screen'},{id:'key_connect',type:'screen'},{id:'key_wait',type:'screen'},{id:'key_error',type:'screen'},{id:'key_ready',type:'screen'},{id:'key_change',type:'screen'},{id:'key_changed',type:'screen'},{id:'saves_none',type:'screen'},{id:'saves_off',type:'screen'},{id:'saves_free',type:'screen'},{id:'saves_off_free',type:'screen'},{id:'no_limits',type:'screen'},{id:'no_ipv6',type:'screen'},{id:'history',type:'screen'},{id:'upload_changed_none',type:'screen'},{id:'account_error',type:'screen'},{id:'garlic_slow',type:'screen'},{id:'garlic_backup',type:'screen'});
   // 0.4.0 catalog scenes: the phone list (room 5; full), a weapon's parts & finish, saved outfits, clothes by name, a list
   // that could not be read, a user build with nothing released yet, the owner's Test mode (on; the Tools page), About &
   // credits, and the Done page after vehicles went to the phone list
@@ -316,6 +316,8 @@ window.SaveDemo = (() => {
       if (id === 'key_connect') { s = base('connect'); s.garlic = noKey(null); }
       if (id === 'key_wait') { s = base('download'); s.garlic = noKey('pending'); }
       if (id === 'key_error') { s = base('download'); s.garlic = noKey('error'); }
+      if (id === 'key_change') { s = base('edit'); s.garlic = {...noKey('pending'),hasKey:true}; }      // 0.8.9: a new key for a PC that has one
+      if (id === 'key_changed') { s = base('edit'); s.garlic = {hasKey:true,login:{status:'done',code:null,url:null,error:null,replaced:'new'}}; }
       if (id === 'key_ready') { s = base('download'); s.garlic = {hasKey:true,login:{status:'done',code:null,url:null,error:null}}; }
       // Astra XO save limits on the upload page: none left, switched off, and a free upload (nothing edited) with none left
       if (id === 'saves_none') { s = base('upload'); s.limits = {mode:'limited',limit:20,used:20,left:0}; }

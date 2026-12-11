@@ -23,8 +23,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-BASE = ROOT / 'backups' / 'before-0.8.6' / 'engine'
-BASE_NAME = '0.8.5 (backups\\before-0.8.6)'   # 2026-12-09: moved to the published 0.8.5
+BASE = ROOT / 'backups' / 'before-0.8.7' / 'engine'
+BASE_NAME = '0.8.6 (backups\\before-0.8.7)'   # 2026-12-09: moved to the published 0.8.6
 
 ROUND = {}
 ROUND_0_6_4 = {   # 0.6.4's round (BASE 0.6.3), kept for the record: those lines are BASE's now

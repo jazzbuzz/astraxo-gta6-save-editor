@@ -270,6 +270,7 @@
   function keyMode() {
     const g = state?.garlic, l = g?.login || {};
     if (!g || exited || offline) return '';
+    if (PHONE && g.hasKey && (l.status === 'pending' || l.status === 'error')) return '';   // a new key is the PC's business: the phone cannot close that card
     if (l.status === 'pending') return 'wait';
     // a login that did not finish: the engine's own (l.error) or a request the engine refused (keyUi.error), also on a PC that
     // has a key (GarlicSaves rejected it: the key_rejected recovery, the Health check row): the card says so, with both routes
@@ -277,33 +278,48 @@
     if (!g.hasKey) return 'need';
     return l.status === 'done' && keyUi.readyOn !== 'gone' ? 'ready' : '';   // green on the screen where the key arrived
   }
+  // 0.8.9, a new key for a PC that has one (a GarlicSaves account that became a priority one): "Get a new key" in the left
+  // column starts the same login. The old key stays in use until the new one is here; "Keep my old key" puts the card away.
+  const keyInView = () => root.querySelector('.key-card')?.scrollIntoView?.({block:'nearest',behavior:'smooth'});   // pressed far down the page
+  const keySwap = () => state?.garlic?.hasKey === true;
+  async function keepKey() {
+    if (pending || offline || exited || quitting) return;
+    keyUi.error = ''; keyUi.keyError = ''; keyUi.value = ''; keyUi.demoAt = 0;
+    if (MOCK) { state.garlic = {...state.garlic,login:{status:null,code:null,url:null,error:null}}; render(); return; }
+    pending = true; mutation++; render();
+    try { const next = await request('garlic_login_cancel'); if (next && typeof next.paired === 'boolean') acceptState(next); }
+    catch (error) { toast(error.detail || error.code || t('networkBad'),'error'); }
+    finally { pending = false; render(); }
+  }
   function keyCard(recover = false) {
     const mode = keyMode();
     if (!mode) return '';
     keyShown = true;
-    if (mode === 'ready') return `<section class="key-card ready" role="status"><span class="key-plate" aria-hidden="true">${icon('check')}</span><div><strong>${esc(t('keyReady'))}</strong><p>${esc(t('keyReadyDesc'))}</p></div></section>`;
     const l = state.garlic.login || {}, off = pending || offline || exited, detail = keyUi.error || (l.status === 'error' ? l.error : '');
     const login = recover ? button(t('keyLogin'),'recover','primary',off || running(),'data-recovery="garlic_login"') : button(t('keyLogin'),'garlicLogin','primary',off || running());
     // the engine opens the code page in the browser itself, and opens it again when asked (POST /api/garlic_login while the
     // login waits): a link could not, as Astra XO's frame for this page has no allow-popups (the demo only says so)
     const reopen = MOCK || /^https:\/\/garlicsaves\.com\//.test(String(l.url || '')) ? button(t('keyReopen'),'keyReopen','link-btn',off) : '';
     const top = (letter, title, tag = '') => `<div class="key-opt-top"><span class="key-letter" aria-hidden="true">${letter}</span><strong>${esc(title)}</strong>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}</div>`;
-    const a = mode === 'wait'
+    const a = mode === 'wait' && l.approved ? `<div class="key-opt a wait">${top('A',t('keyLoginTitle'))}<p class="key-wait" role="status"><span class="dot"></span>${esc(t('keyApproved'))}</p></div>` : mode === 'wait'
       ? `<div class="key-opt a wait">${top('A',t('keyWaitTitle'))}<p class="key-code mono">${esc(l.code || '')}</p><p class="key-wait" role="status"><span class="dot"></span>${esc(t('keyWaiting'))}</p><p>${esc(t('keyWaitHint'))} ${reopen}</p></div>`
       : `<div class="key-opt a">${top('A',t('keyLoginTitle'),t('keyRecommended'))}<p>${esc(t('keyLoginDesc'))}</p><ol class="key-steps">${t('keyLoginSteps').map((s,i)=>`<li><span class="key-num" aria-hidden="true">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol>${mode === 'error' ? `<p class="inline-error" role="alert">${esc(t('keyLoginFailed'))}${detail && !MOCK ? ` <small class="mono">${esc(detail)}</small>` : ''}</p>` : ''}${login}</div>`;
     const b = `<div class="key-opt b">${top('B',t('keyHaveTitle'))}<p>${esc(t('keyHaveDesc'))}</p>${button(t('keyDashboard'),'garlicSite','small-btn ghost',off)}<form class="key-form" id="garlic-key-form"><label class="screen-reader" for="garlic-key">${esc(t('keyLabel'))}</label><input class="text-input" id="garlic-key" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(t('keyPaste'))}" value="${esc(keyUi.value)}" ${off || running() ? 'disabled' : ''}><button class="btn" type="submit" ${off || running() ? 'disabled' : ''}>${esc(t('keySave'))}</button></form><p class="inline-error" id="garlic-key-error" role="alert">${esc(keyUi.keyError)}</p><small>${esc(t('keyKept'))}</small></div>`;
-    return `<section class="key-card ${mode}" aria-labelledby="key-title"><div class="key-head"><span class="key-plate" aria-hidden="true">${icon('key')}</span><div><h2 id="key-title">${esc(t('keyTitle'))}</h2><p>${esc(t('keyIntro'))}</p></div></div><div class="key-options">${a}${b}</div></section>`;
+    const same = l.replaced === 'same';    // bought priority, yet the login gave the key this PC had: the paste box is the way on
+    if (mode === 'ready') return `<section class="key-card ready" role="status"><span class="key-plate" aria-hidden="true">${icon('check')}</span><div><strong>${esc(t('keyReady'))}</strong><p>${esc(t({new:'keyNewDesc',same:'keySameDesc'}[state.garlic.login?.replaced] || 'keyReadyDesc'))}</p></div></section>${same ? `<section class="key-card same"><div class="key-options">${b}</div></section>` : ''}`;
+    return `<section class="key-card ${mode}" aria-labelledby="key-title"><div class="key-head"><span class="key-plate" aria-hidden="true">${icon('key')}</span><div><h2 id="key-title">${esc(t(keySwap() ? 'keyNewTitle' : 'keyTitle'))}</h2><p>${esc(t(keySwap() ? 'keyNewIntro' : 'keyIntro'))}</p></div>${keySwap() && !PHONE && !(l.approved && l.status === 'pending') ? button(t('keyKeepOld'),'keyKeep','small-btn ghost key-keep',off) : ''}</div><div class="key-options">${a}${b}</div></section>`;
   }
   // the visible reason beside a Download or Start pairing that waits for the key (the button points at it)
   const keyFirst = () => `<span class="need-key" id="key-first">${icon('key')}${esc(t('keyFirst'))}</span>`;
   async function startLogin() {
+    if (PHONE) { toast(t('keyOnPc')); return; }      // the engine opens the browser on the PC
     if (pending || offline || exited || quitting || running()) return;
     localError = null; dismissedError = errorKey(); keyUi.error = '';   // a 'no_key' error page steps aside for the card
-    if (MOCK) { state.garlic = {...state.garlic,login:{status:'pending',code:'WDJB-MJHT',url:'',error:null}}; keyUi.demoAt = Date.now(); render(); return; }
+    if (MOCK) { state.garlic = {...state.garlic,login:{status:'pending',code:'WDJB-MJHT',url:'',error:null,replaced:null}}; keyUi.demoAt = Date.now(); render(); keyInView(); return; }
     pending = true; mutation++; render();
     try { const next = await request('garlic_login'); if (next && typeof next.paired === 'boolean') acceptState(next); }
     catch (error) { keyUi.error = error.detail || error.code || 'login_failed'; }
-    finally { pending = false; render(); }
+    finally { pending = false; render(); keyInView(); }
   }
   async function reopenLogin() {         // A, waiting: the engine opens the code's page in the browser again
     if (MOCK) { toast('Demo: the GarlicSaves page with the code would open again'); return; }
@@ -315,7 +331,7 @@
     if (!MOCK || !keyUi.demoAt || Date.now() - keyUi.demoAt < 5000) return;
     keyUi.demoAt = 0;
     if (state?.garlic?.login?.status !== 'pending') return;
-    state.garlic = {hasKey:true,login:{status:'done',code:null,url:null,error:null}}; render();
+    state.garlic = {hasKey:true,login:{status:'done',code:null,url:null,error:null,replaced:keySwap() ? 'new' : null}}; render();
   }
   async function openDiscord() {         // Join the Discord card (top of the menu): the engine opens the fixed invite in the user's browser
     if (MOCK) { toast('Demo: discord.gg/vmpcVMerAN would open in the browser'); return; }
@@ -331,7 +347,7 @@
     const key = (document.getElementById('garlic-key')?.value || keyUi.value || '').trim();
     if (!key || pending || offline || exited || running()) return;
     keyUi.keyError = '';
-    if (MOCK) { keyUi.value = ''; keyUi.demoAt = 0; state.garlic = {hasKey:true,login:{status:'done',code:null,url:null,error:null}}; render(); return; }
+    if (MOCK) { keyUi.value = ''; keyUi.demoAt = 0; keyUi.error = ''; keyUi.readyOn = ''; state.garlic = {hasKey:true,login:{status:'done',code:null,url:null,error:null,replaced:keySwap() ? 'new' : null}}; render(); return; }
     pending = true; render();
     try { const next = await request('garlic_key',{key}); keyUi.value = ''; keyUi.error = ''; keyUi.readyOn = ''; if (next && typeof next.paired === 'boolean') acceptState(next); }   // the card turns green here, also after a failed login
     catch (error) { keyUi.keyError = t('keyNotSaved') + (error.detail || error.code ? ': ' + (error.detail || error.code) : ''); }
@@ -1277,7 +1293,7 @@
       console_connected:['console','PS5 connected','Don’t turn off the PS5 or close this app.'],
       transferring:['upload','Sending the saves','Don’t turn off the PS5. It restarts by itself when done.']
     })[st] || ['clock','Working…','Please wait.'];
-    else if (!view && keyMode() === 'wait') c = ['key',t('keyWaitTitle'),t('keyWaitHint')];
+    else if (!view && keyMode() === 'wait') c = state.garlic.login.approved ? ['key',t('keyNewTitle'),t('keyApproved')] : ['key',t('keyWaitTitle'),t('keyWaitHint')];
     else if (!view && needKey()) c = ['key',t('keyFirst'),t('keyCoach')];
     else if (view === 'accounts') c = ['user','Pick the user account','Open one from your last download, or download again for a new user.'];
     else if (view) c = null;
@@ -1485,9 +1501,10 @@
     // the key's state only: getting a key happens in the key card on the page (keyCard)
     const g = state?.garlic;
     if (!g) return '';
-    const chip = g.login?.status === 'pending' ? `<span class="chip warn"><span class="dot"></span>${esc(t('keyWaiting'))}</span>`
+    const chip = PHONE && g.hasKey ? `<span class="chip ok">${icon('key')}${esc(t('keyReady'))}</span>` : g.login?.status === 'pending' && !g.login.approved ? `<span class="chip warn"><span class="dot"></span>${esc(t('keyWaiting'))}</span>`
       : g.hasKey ? `<span class="chip ok">${icon('key')}${esc(t('keyReady'))}</span>` : `<span class="chip warn">${icon('key')}${esc(t('keyMissing'))}</span>`;
-    return `<div class="side-group"><div class="side-title">GarlicSaves</div><div class="side-card">${chip}</div></div>`;
+    const change = g.hasKey && !PHONE && !['wait','error'].includes(keyMode()) ? `${button(t('keyChange'),'garlicLogin','small-btn ghost',pending || offline || running(),'id="key-change"')}<small class="muted key-change-hint">${esc(t('keyChangeHint'))}</small>` : '';
+    return `<div class="side-group"><div class="side-title">GarlicSaves</div><div class="side-card">${chip}${change}</div></div>`;
   }
   // User account: who is being edited, and one button to switch (works on every step, also after Prepare).
   // 0.6.4, the owner: "why am I getting double account like that on same user". One PSN account can have saves of both
@@ -4827,6 +4844,7 @@
     if (action === 'garlicSite') { void openGarlicSite(); return; }
     if (action === 'openDiscord') { void openDiscord(); return; }
     if (action === 'keyReopen') { void reopenLogin(); return; }
+    if (action === 'keyKeep') { void keepKey(); return; }
     if (action === 'console') { void perform('console',{host:consoles[Number(el.dataset.index)].host}); return; }
     if (action === 'recover') {
       const r = el.dataset.recovery;

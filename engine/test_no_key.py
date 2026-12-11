@@ -133,6 +133,33 @@ def reopened(text):
     return text.replace(REOPEN_NEW, REOPEN_OLD, 1) if text and text.count(REOPEN_NEW) == 1 else text
 
 
+# 0.8.9 ("Get a new key"): a login a newer key or "Keep my old key" ended no longer counts, so garlic_login numbers its
+# login and its poll stops, says nothing and saves nothing once the number moved on (C2, C5, C6); the rest is as before (W5)
+RUN_LINES = (
+    ("        if not waiting:\n            LOGIN_RUN['n'] += 1\n        run = LOGIN_RUN['n']\n", ""),
+    ("        if run != LOGIN_RUN['n']:\n            return\n"
+     "        LOGIN.update(status='pending', code=c['user_code'], url=url, error=None, replaced=None, approved=False)\n",
+     "        LOGIN.update(status='pending', code=c['user_code'], url=url, error=None)\n"),
+    ("    def failed(why):\n        with LOCK:\n            if run == LOGIN_RUN['n']:\n                LOGIN.update(status='error', error=why)\n\n", ""),
+    ("            if run != LOGIN_RUN['n']:\n                return\n", ""),
+    ("                try:\n                    _save_key(r, run)\n                except Fail as e:\n"
+     "                    failed(e.detail)\n                return\n"
+     "            return failed(str(r.get('error') or r.get('status') or st))\n"
+     "        failed('the code expired; click the button again')\n",
+     "                _save_key(r); return\n            with LOCK:\n"
+     "                LOGIN.update(status='error', error=str(r.get('error') or r.get('status') or st))\n            return\n"
+     "        with LOCK:\n            LOGIN.update(status='error', error='the code expired; click the button again')\n"))
+
+
+def unnumbered(src):
+    """garlic_login without 0.8.9's lines (each must be there exactly once), or None."""
+    for new, old in RUN_LINES:
+        if not src or src.count(new) != 1:
+            return None
+        src = src.replace(new, old)
+    return src
+
+
 def old_def(old_src, name):
     """A function or class of app.py as it was before this item, run with this app module's globals (the same temp
     folders and stand-ins): the controls."""
@@ -797,6 +824,134 @@ def t_saved_later(old_src=None):
         app.LOGIN.update(status=None, code=None, url=None, error=None)
 
 
+# ================= C: a new key for a PC that has one (0.8.9: "Get a new key") =================
+def t_change_key():
+    build('standalone')
+    session()
+    old, calm = 'old-key-0123456789abcdef', dict(status=None, code=None, url=None, error=None, replaced=None, approved=False)
+    cfg_file = app.DATA / 'config.json'
+    saved_keys, saved_device = FAKE.keys, FAKE.device_key
+    cfg = lambda: json.loads(cfg_file.read_text('utf-8'))
+    codes = lambda since: [q for q in FAKE.reqs[since:] if q['path'] == '/api/v1/device/code']
+
+    def start():
+        app.LOGIN.update(calm)
+        with_key(old)
+        app.DATA.mkdir(parents=True, exist_ok=True)
+        cfg_file.write_text(json.dumps({'workerKey': old, 'proxy': 'kept', 'installationId': 'i-old'}), 'utf-8')
+    try:
+        start()
+        FAKE.device_key = None
+        r0, o0 = len(FAKE.reqs), len(OPENED)
+        code, out = post('/api/garlic_login')
+        g = out['garlic']
+        check(code == 200 and len(codes(r0)) == 1 and OPENED[o0:] == [DEVICE_URL] and g['hasKey'] is True and g['login']['status'] == 'pending',
+              'C1 with a key saved, POST /api/garlic_login asks for a code and opens the GarlicSaves page', g)
+        check(app.G.key == old and cfg()['workerKey'] == old, 'C1 the old key stays in use and in config.json while the login waits')
+        code, out = post('/api/garlic_login_cancel')
+        FAKE.device_key = DEVICE                        # approved too late: nobody asks any more
+        r0 = len(FAKE.reqs)
+        time.sleep(4.5)
+        check(code == 200 and out['garlic']['login']['status'] is None and out['garlic']['hasKey'] is True and app.G.key == old and cfg()['workerKey'] == old
+              and not FAKE.reqs[r0:], 'C2 Keep my old key: the wait ends, GarlicSaves is not asked again, the old key stays', (out['garlic'], FAKE.reqs[r0:]))
+        code, out = post('/api/garlic_login')
+        wait_for(lambda: app.LOGIN['status'] != 'pending', 15)
+        st = get_state()['garlic']
+        check(st['login']['status'] == 'done' and st['login']['replaced'] == 'new' and app.G.key == DEVICE == cfg()['workerKey'] == app.CFG['workerKey']
+              and cfg()['installationId'] == 'i-1' and cfg()['proxy'] == 'kept', 'C3 approved: the new key replaces the old one, the other settings stay', st)
+        check(old not in json.dumps(get_state()) and DEVICE not in json.dumps(get_state()), 'C3 no key on the state the page gets')
+        post('/api/garlic_login')
+        wait_for(lambda: app.LOGIN['status'] != 'pending', 15)
+        check(app.LOGIN['replaced'] == 'same' and app.G.key == DEVICE, 'C4 GarlicSaves gives the same key again: the page is told so')
+        # a task that runs when the approval comes keeps its key to its end
+        start()
+        post('/api/garlic_login')
+        with app.LOCK:
+            app.JOB['status'] = 'running'
+        try:
+            time.sleep(5)
+            check(app.G.key == old and cfg()['workerKey'] == old and app.LOGIN['status'] == 'pending' and get_state()['garlic']['login']['approved'] is True, 'C5 approved while a task runs: the task keeps the old key')
+            code, out = post('/api/garlic_key', {'key': PASTED})
+            check(code == 409 and out['error'] == 'busy' and app.G.key == old, 'C5 a pasted key is refused while a task runs', (code, out))
+        finally:
+            with app.LOCK:
+                app.JOB['status'] = 'idle'
+        wait_for(lambda: app.LOGIN['status'] != 'pending', 5)
+        check(app.G.key == DEVICE == cfg()['workerKey'] and app.LOGIN['replaced'] == 'new' and app.LOGIN['approved'] is False, 'C5 the task over: the new key is in use')
+        # a pasted key ends a login that waits: a late approval must not replace it
+        start()
+        FAKE.device_key = None
+        post('/api/garlic_login')
+        code, out = post('/api/garlic_key', {'key': PASTED})
+        FAKE.device_key = DEVICE
+        time.sleep(4.5)
+        check(code == 200 and out['garlic']['login']['replaced'] == 'new' and app.G.key == PASTED == cfg()['workerKey'] and app.LOGIN['status'] == 'done',
+              'C6 a pasted priority key is used, and the login that waited no longer counts', app.LOGIN)
+        start()
+        code, out = post('/api/garlic_key', {'key': 'wrong-key-0123456789abcdef'})
+        check(code == 409 and app.G.key == old and cfg()['workerKey'] == old, 'C7 a key GarlicSaves refuses: the old key stays', (code, out))
+        app.LOGIN.update(status='error', error='expired')
+        post('/api/garlic_login_cancel')
+        check(app.LOGIN['status'] is None and app.LOGIN['error'] is None and app.G.key == old, 'C8 Keep my old key after a failed login: the message goes, the key stays')
+        check('/api/garlic_login_cancel' in app.PHONE_ONLY_PC, 'C9 the login for a new key is started and ended on the PC only')
+        # 0.8.9 review: a save that fails leaves the old key on disk, byte for byte
+        start()
+        before, real_write = cfg_file.read_bytes(), Path.write_text
+
+        def full(self, *a, **k):
+            self.write_bytes(b'')                       # as a full disk: the file is opened and emptied, then nothing fits
+            raise OSError(28, 'No space left on device')
+        Path.write_text = full
+        try:
+            code, out = post('/api/garlic_key', {'key': PASTED})
+            pasted = code == 409 and out['error'] == 'login_failed' and cfg_file.read_bytes() == before and app.G.key == old
+            post('/api/garlic_login')
+            wait_for(lambda: app.LOGIN['status'] != 'pending', 15)
+        finally:
+            Path.write_text = real_write
+        check(pasted and app.LOGIN['status'] == 'error' and app.G.key == old and cfg_file.read_bytes() == before and not list(app.DATA.glob('config.json.*')),
+              'C10 the disk is full: a pasted and an approved key are refused, the old key stays in use and in config.json', (code, out, app.LOGIN))
+        start()
+        app.G.refused_until = app.G.rate_limited_at = 9e9
+        post('/api/garlic_key', {'key': PASTED})
+        check(app.G.key == PASTED and not app.G.refused_until and not app.G.rate_limited_at, 'C11 a slow-down of the old key does not hold the new one')
+        # cancelled while GarlicSaves is still making the code; a task that starts while a pasted key is checked
+        start()
+        real_post, o0 = app._garlic_post, len(OPENED)
+
+        def slow(path, body):
+            app.garlic_login_cancel()
+            return real_post(path, body)
+        app._garlic_post = slow
+        try:
+            post('/api/garlic_login')
+        finally:
+            app._garlic_post = real_post
+        check(app.LOGIN['status'] is None and OPENED[o0:] == [] and app.G.key == old, 'C12 cancelled while the code is asked for: no page opens, nothing waits', app.LOGIN)
+        with app.LOCK:
+            app.JOB['status'] = 'running'
+        try:
+            app._save_key({'worker_key': PASTED})
+            refused = False
+        except app.Fail as e:
+            refused = e.code == 'busy'
+        finally:
+            with app.LOCK:
+                app.JOB['status'] = 'idle'
+        check(refused and app.G.key == old, 'C13 a task that started while the pasted key was checked: refused at once, no silent wait')
+        with app.LOCK:
+            cfg_file.write_text('{ broken', 'utf-8')
+            app.CFG['proxy'] = 'kept'
+        post('/api/garlic_key', {'key': PASTED})
+        check(cfg()['workerKey'] == PASTED and cfg()['proxy'] == 'kept', 'C14 a config.json that cannot be read: the other settings stay')
+        app.CFG.pop('proxy', None)
+    finally:
+        FAKE.keys, FAKE.device_key = saved_keys, saved_device
+        settle()
+        no_key()
+        app.LOGIN.update(calm)
+
+
 # ================= W: with a key nothing changes =================
 def curl_lines(mod, action, out_dir):
     """The curl command lines (with the timeout given to subprocess.run) of action(g, out_dir) with `mod`'s Garlic (key
@@ -940,8 +1095,8 @@ def t_with_key(old_src, old_garlic):
             same_detail.append(app.guard_detail(line) == app.guard_detail(line, no_save=False) == old_detail)
         check(all(same_detail), 'W5 guard_detail in the owner\'s copy, outside Astra XO and with a save to use: as before (the 0.3.2 '
               'final check changed it only for an account with no save to use)', same_detail)
-        check(n.get('garlic_login') != o.get('garlic_login') and reopened(n.get('garlic_login')) == o.get('garlic_login'),
-              'W5 garlic_login: as before but for the 0.3.2 review\'s first lines (a waiting login\'s code page opens again)')
+        check(n.get('garlic_login') != o.get('garlic_login') and reopened(unnumbered(n.get('garlic_login'))) == o.get('garlic_login'),
+              'W5 garlic_login: as before but for the 0.3.2 review\'s first lines (a waiting login\'s code page opens again) and 0.8.9\'s numbered login')
         stripped = {}
         for k in ('job_pair', 'job_download', 'job_refresh_users', 'job_upload', 'H'):
             lines = n[k].splitlines()
@@ -990,6 +1145,7 @@ def main():
                          ('A the PS5 actions without a key', lambda: t_actions(old_src)),
                          ('K key-free actions without a key', lambda: t_keyfree(old_src)),
                          ('S a key saved later', lambda: t_saved_later(old_src)),
+                         ('C a new key for a PC that has one', t_change_key),
                          ('W with a key nothing changes', lambda: t_with_key(old_src, old_garlic))):
             print('---- ' + name, flush=True)
             t1 = time.monotonic()

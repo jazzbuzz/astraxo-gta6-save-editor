@@ -1,31 +1,135 @@
 {
- "base": "0.8.5 (backups\\before-0.8.6)",
+ "base": "0.8.6 (backups\\before-0.8.7)",
  "round": {
-  "money.py": {
-   "patch": [
+  "app.py": {
+   "H": [
+    [],
     [
-     "if swap_out or swap_phone:                   # Replace: a car out, the picked one in (neon_vehicles.swap_out)"
+     "return self._send(200, public_state())",
+     "if path == '/api/garlic_login_cancel':  # 0.8.9: \"Keep my old key\"",
+     "garlic_login_cancel()"
+    ]
+   ],
+   "H.do_POST": [
+    [],
+    [
+     "return self._send(200, public_state())",
+     "if path == '/api/garlic_login_cancel':  # 0.8.9: \"Keep my old key\"",
+     "garlic_login_cancel()"
+    ]
+   ],
+   "_save_key": [
+    [
+     "def _save_key(r):",
+     "cfg = {}",
+     "try:",
+     "cfg = json.loads((DATA / 'config.json').read_text('utf-8'))",
+     "except Exception:",
+     "pass",
+     "cfg.update(workerKey=r['worker_key'], installationId=r.get('installation_id', ''), authorizedUser=r.get('username', ''))",
+     "DATA.mkdir(parents=True, exist_ok=True)",
+     "(DATA / 'config.json').write_text(json.dumps(cfg, indent=2), 'utf-8')",
+     "with LOCK:",
+     "CFG.update(cfg); G.key = r['worker_key']; KEY_BAD['job'] = None",
+     "LOGIN.update(status='done', error=None)"
     ],
     [
-     "if add_tune and (swap_out or swap_phone):    # 2026-12-09 (a user's Prepare: \"A pick is not in the editor's list\"): a car",
-     "import neon_vehicles                     # tuned (plate, rims ...) and also taken out is gone, so its tune is skipped",
+     "def _save_key(r, run=None):",
+     "\"\"\"Keep the key and use it from now on. run: the login it came from (LOGIN_RUN), None for a pasted key. A task that",
+     "runs keeps the key it started with (GarlicSaves knows its jobs by it): a login's key waits for its end, a pasted one is",
+     "refused. Returns False, with nothing changed, when that login no longer counts.\"\"\"",
+     "while True:",
+     "with LOCK:",
+     "if run is not None and run != LOGIN_RUN['n']:",
+     "return False",
+     "if G.key and JOB['status'] == 'running':",
+     "if run is None:",
+     "raise Fail('busy', KEY_BUSY)",
+     "LOGIN['approved'] = True",
+     "else:",
+     "cfg = {}",
      "try:",
-     "out_ids = set(swap_out + swap_phone)",
-     "st = neon_vehicles._state(secs[i_inv], secs[_sec(ents, SEC_VEH)])",
-     "keys = st.get('row_keys') or []",
-     "out_keys = {keys[x] for x, r in enumerate(_rows(_invs(secs[i_inv])[0], K_CAR_LIST))",
-     "if x < len(keys) and str(r[K_GUID]) in out_ids and keys[x]}",
-     "except (KeyError, IndexError, TypeError, ValueError, AttributeError):",
-     "out_keys = set()                     # not read: the tunes go as they are (patch_tune checks each)",
-     "kept = [t for t in add_tune if (neon_vehicles.tune_entry(t) or (None,))[0] not in out_keys]",
-     "if len(kept) != len(add_tune):",
-     "log.append({'what': 'tunes_skipped', 'reason': 'car_removed', 'cars': len(add_tune) - len(kept)})",
-     "add_tune = kept",
-     "if swap_out or swap_phone:                 # Replace: a car out, the picked one in (neon_vehicles.swap_out)"
+     "cfg = json.loads((DATA / 'config.json').read_text('utf-8'))",
+     "except FileNotFoundError:",
+     "pass",
+     "except Exception:",
+     "cfg = dict(CFG)                     # there but not readable: the settings this run started with",
+     "cfg.update(workerKey=r['worker_key'], installationId=r.get('installation_id', ''), authorizedUser=r.get('username', ''))",
+     "try:",
+     "_write_config(cfg)",
+     "except OSError:",
+     "raise Fail('login_failed', KEY_NOT_KEPT)",
+     "replaced = None if not G.key else 'same' if G.key == r['worker_key'] else 'new'",
+     "CFG.update(cfg); G.key = r['worker_key']; KEY_BAD['job'] = None",
+     "if replaced == 'new':                   # a \"slow down\" was for the old key",
+     "G.refused_until = G.rate_limited_at = 0",
+     "LOGIN_RUN['n'] += 1",
+     "LOGIN.update(status='done', error=None, replaced=replaced, approved=False)",
+     "return True",
+     "time.sleep(0.5)"
+    ]
+   ],
+   "garlic_login": [
+    [
+     "LOGIN.update(status='pending', code=c['user_code'], url=url, error=None)",
+     "_save_key(r); return",
+     "with LOCK:",
+     "LOGIN.update(status='error', error=str(r.get('error') or r.get('status') or st))",
+     "return",
+     "with LOCK:",
+     "LOGIN.update(status='error', error='the code expired; click the button again')"
+    ],
+    [
+     "if not waiting:",
+     "LOGIN_RUN['n'] += 1",
+     "run = LOGIN_RUN['n']",
+     "if run != LOGIN_RUN['n']:",
+     "return",
+     "LOGIN.update(status='pending', code=c['user_code'], url=url, error=None, replaced=None, approved=False)",
+     "def failed(why):",
+     "with LOCK:",
+     "if run == LOGIN_RUN['n']:",
+     "LOGIN.update(status='error', error=why)",
+     "",
+     "if run != LOGIN_RUN['n']:",
+     "return",
+     "try:",
+     "_save_key(r, run)",
+     "except Fail as e:",
+     "failed(e.detail)",
+     "return",
+     "return failed(str(r.get('error') or r.get('status') or st))",
+     "failed('the code expired; click the button again')"
+    ]
+   ],
+   "garlic_set_key": [
+    [],
+    [
+     "if G.key and JOB['status'] == 'running':",
+     "raise Fail('busy', KEY_BUSY)"
     ]
    ]
   }
  },
- "new": {},
- "module": {}
+ "new": {
+  "app.py": {
+   "_write_config": "017b679d616bc70e84eeb1ac3a5835d5307377a8056ca6bd5f3375fc2946afc1",
+   "garlic_login_cancel": "7d047210933c672b1afedd2901bb4c283ddaad6dab7c505c4942a1a41b77a675"
+  }
+ },
+ "module": {
+  "app.py": [
+   [
+    "LOGIN = {'status': None, 'code': None, 'url': None, 'error': None}",
+    "PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/open_credit',"
+   ],
+   [
+    "LOGIN = {'status': None, 'code': None, 'url': None, 'error': None, 'replaced': None, 'approved': False}",
+    "LOGIN_RUN = {'n': 0}",
+    "KEY_NOT_KEPT = 'The key could not be saved on this PC. Check the free disk space, then try again.'",
+    "KEY_BUSY = 'A task is still running with the key you have now. Wait until it is done, then change the key.'",
+    "PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/garlic_login_cancel', '/api/open_credit',"
+   ]
+  ]
+ }
 }

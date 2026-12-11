@@ -336,4 +336,6 @@ Save Swap（POST /api/swap，任务 kind 为 patch）从 0.3.2 起：来源存�
 
 state.garlic：`{"hasKey": false, "login": {"status": null | "pending" | "done" | "error", "code": "WDJB-MJHT" | null, "url": "https://garlicsaves.com/…" | null, "error": "…" | null}}`。hasKey 看的是 config.json 的 workerKey。
 
+0.8.7 换新密钥：已有密钥时也可以 POST /api/garlic_login（页面左栏的 Get a new key，例如 GarlicSaves 账号升级为 priority 之后）。新密钥到手之前一直用旧密钥；有任务在运行时，等任务结束才换。POST /api/garlic_login_cancel（Keep my old key，手机页面不可用）：停止等待或收起失败的登录，密钥不变。有任务在运行时 /api/garlic_key 以 HTTP 409 busy 拒绝更换。state.garlic.login.replaced：null（之前没有密钥）| "new" | "same"（GarlicSaves 又给了同一把）。login.approved：新密钥已经批准，等正在运行的任务结束后启用。config.json 一步写成：写失败时旧密钥原样保留。
+
 登录等待确认时（state.garlic.login.status 为 pending）再 POST /api/garlic_login（0.3.2 复查）：不向 GarlicSaves 要新代码，只在浏览器里再打开同一个代码页面，返回最新 state；代码页面不在 garlicsaves.com 上时什么都不打开。页面上的“重新打开页面”按钮用它：Astra XO 放编辑器页面的 iframe 没有 allow-popups，页面里的链接打不开新窗口。登录请求被拒绝时（HTTP 409，例如 login_failed，或请求出错），页面在 GarlicSaves 密钥卡片上写“登录没有完成”和原因，再给登录和粘贴密钥两条路；电脑上已经有密钥（被 GarlicSaves 拒绝，key_rejected 的恢复按钮或健康检查那一项的按钮）时也一样。

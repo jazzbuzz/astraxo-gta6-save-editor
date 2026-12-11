@@ -685,6 +685,9 @@ html.embedded .toasts,html.in-frame .toasts{right:12px;bottom:88px}
 .key-card::before{content:"";position:absolute;left:26px;right:26px;top:-1px;height:1px;background:var(--g-edge);box-shadow:0 0 14px rgba(255,46,136,.45);pointer-events:none}
 .key-head{display:flex;align-items:center;gap:16px}
 .key-head>div{min-width:0}
+.key-head .key-keep{margin-left:auto;flex:none}          /* 0.8.9: a new key for a PC that has one: the way back */
+.key-card.same .key-options{margin-top:0;grid-template-columns:minmax(0,1fr)}
+.key-change-hint{display:block;font-size:12.5px;line-height:1.45}
 .key-plate{flex:none;display:grid;place-items:center;width:56px;height:48px;clip-path:polygon(16% 0,100% 0,84% 100%,0 100%);background:var(--g-sunset);color:var(--dark)}
 .key-plate .ico{width:24px;height:24px;stroke-width:2.2}
 .key-head h2{width:fit-content;max-width:100%;padding-right:.12em;font:700 30px/1.05 var(--font-display);font-stretch:condensed;font-style:italic;font-synthesis-style:auto;letter-spacing:.01em;text-transform:uppercase;text-wrap:balance;
@@ -1634,7 +1637,8 @@ html:has(#power-dialog){overflow:hidden;scrollbar-gutter:auto}   /* a modal: the
 }
 @container content (max-width:479px){
   .key-opt .btn.primary{width:100%;min-width:0}
-  .key-head{align-items:flex-start}
+  .key-head{align-items:flex-start;flex-wrap:wrap}
+  .key-head .key-keep{margin-left:0}
 }
 @container content (max-width:599px){
   .feature-list{grid-template-columns:minmax(0,1fr)}                 /* two columns down to here: the 12 features stay one short block */

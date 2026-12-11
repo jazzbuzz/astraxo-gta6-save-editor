@@ -83,13 +83,13 @@ function parse(html,doc) {
   assert.equal(stack.length,1,'Unclosed HTML tags');
   return wrapper.children;
 }
-function createHarness(mock = true, storage = new Map(), failStartup = false) {
+function createHarness(mock = true, storage = new Map(), failStartup = false, query = '') {
   const doc = {activeElement:null,title:'',documentElement:new Element('html')};
   const root = new Element('div',{id:'app'},doc);
   doc.getElementById = id=>id === 'app' ? root : root.querySelector('#'+id);
   doc.querySelector = s=>root.querySelector(s);
   let fetches = [], intervals = [], timeouts = [], now = 1795400000000;
-  const sandbox = {localStorage:{getItem:k=>storage.get(k) ?? null,setItem:(k,v)=>storage.set(k,v)},navigator:{language:'zh-CN'},confirm:()=>true,document:doc,location:{search:mock ? '?mock=1' : ''},URLSearchParams,AbortSignal,console,
+  const sandbox = {localStorage:{getItem:k=>storage.get(k) ?? null,setItem:(k,v)=>storage.set(k,v)},navigator:{language:'zh-CN'},confirm:()=>true,document:doc,location:{search:mock ? '?mock=1' + query : query.replace('&','?')},URLSearchParams,AbortSignal,console,
     Date:class extends Date { static now() { return now; } },
     setTimeout:(fn,ms)=>{timeouts.push({fn,ms});},setInterval:(fn,ms)=>{intervals.push({fn,ms});},
     fetch:async(url,options = {})=>{
@@ -1778,6 +1778,19 @@ async function keyChecks() {
     check(!h.root.querySelector('.status-orb') && cls(card()).includes('wait'),`${lang}/no_key: the error steps aside and the card waits with the code`);
     h.scenario('error:key_rejected');
     check(h.root.querySelector('[data-action="recover"]').textContent === T.keyLogin,`${lang}/key_rejected: the login button in this language`);
+    // 0.8.9, a PC that has a key: "Get a new key" in the left column; the old key stays until the new one is here
+    h.scenario('download');
+    const rail = () => deep(h.root.querySelector('.sidebar')), change = () => h.doc.getElementById('key-change');
+    for (const k of ['keyOnPc','keyApproved','keyChange','keyChangeHint','keyNewTitle','keyNewIntro','keyKeepOld','keyNewDesc','keySameDesc']) check(typeof T[k] === 'string' && (lang === 'en' || T[k] !== h.sandbox.UI_COPY.en[k]),`${lang}/${k}: there, and translated`);
+    check(change() && change().textContent === T.keyChange && !change().disabled && rail().includes(T.keyChangeHint) && !card(),`${lang}: with a key, Get a new key in the left column and no card`);
+    h.click('#key-change');
+    check(cls(card()).includes('wait') && deep(card()).includes(T.keyNewTitle) && deep(card()).includes(T.keyNewIntro) && !change() && !dl().disabled,`${lang}: the code card opens, the old key still works (Download stays on)`);
+    h.click('[data-action="keyKeep"]');
+    check(!card() && change() && rail().includes(T.keyReady),`${lang}: Keep my old key puts the card away`);
+    h.click('#key-change'); h.advance(6000);
+    check(cls(card()).includes('ready') && deep(card()).includes(T.keyNewDesc),`${lang}: approved, the card says the new key is in use`);
+    h.scenario('login');
+    check(!change(),`${lang}: without a key the left column has no Get a new key`);
   }
   h.language('en');
   check(h.fetches.length === 0,'Key card demo makes zero requests');
@@ -1825,6 +1838,41 @@ async function keyChecks() {
   check(cls(rcard()).includes('ready') && !rdl().disabled,'A: approved on the site, the next poll turns the card green by itself');
   real.click('.main-card [data-action="download"]'); await flush();
   check(posts.at(-1).url === '/api/download','With the key ready, Download is sent (memory only)');
+  // 0.8.9, the phone page: a new key is the PC's business, and the key this PC has still works
+  { const ph = createHarness(false,new Map(),false,'&phone=1'); await flush();
+    const sent = [], st = ph.sandbox.SaveDemo.create('download').state;
+    ph.sandbox.fetch = async(url,options = {})=>{ if (options.method === 'POST') sent.push(url); return {ok:true,json:async()=>JSON.parse(JSON.stringify(st))}; };
+    for (const status of ['pending','error']) {
+      st.garlic = {hasKey:true,login:{status,code:'NEWK-CODE',url:null,error:null,replaced:null,approved:false}}; await ph.timeouts.pop().fn();
+      const side = deep(ph.root.querySelector('.sidebar'));
+      check(!ph.root.querySelector('.key-card') && !ph.doc.getElementById('key-change') && side.includes(ph.sandbox.UI_COPY.en.keyReady),`Phone, a login ${status} on the PC: no key card, the key counts as ready`); }
+    Object.assign(st,{garlic:{hasKey:false,login:{status:null,code:null,url:null,error:null}}}); await ph.timeouts.pop().fn();
+    ph.click('.key-card [data-action="garlicLogin"]'); await flush();
+    check(!sent.includes('/api/garlic_login') && deep(ph.doc.getElementById('toasts')).includes(ph.sandbox.UI_COPY.en.keyOnPc),'Phone: Log in to GarlicSaves says to do it on the PC'); }
+  // 0.8.9: a new key through the engine (memory only)
+  { const key = login => ({hasKey:true,login:{status:null,code:null,url:null,error:null,replaced:null,...login}}), was = real.sandbox.fetch;
+    real.sandbox.fetch = async(url,options = {})=>{ const r = await was(url,options);
+      if (url === '/api/garlic_login') server.garlic = key({status:'pending',code:'NEWK-CODE',url:'https://garlicsaves.com/device'});
+      if (url === '/api/garlic_login_cancel') server.garlic = key({});
+      return {...r,json:async()=>JSON.parse(JSON.stringify(server))}; };
+    server = real.sandbox.SaveDemo.create('download').state; server.garlic = key({}); await poll();
+    real.click('#key-change'); await flush();
+    check(posts.at(-1).url === '/api/garlic_login' && cls(rcard()).includes('wait') && real.root.querySelector('.key-code').textContent === 'NEWK-CODE','Get a new key posts /api/garlic_login: the engine opens GarlicSaves, the card shows the code');
+    real.click('[data-action="keyKeep"]'); await flush();
+    check(posts.at(-1).url === '/api/garlic_login_cancel' && !rcard(),'Keep my old key posts /api/garlic_login_cancel and the card goes');
+    server.garlic = key({status:'done',replaced:'same'}); await poll();
+    check(deep(rcard()).includes(real.sandbox.UI_COPY.en.keySameDesc),'The same key again: the card says so');
+    check(real.doc.getElementById('garlic-key') && real.root.querySelector('.key-card [data-action="garlicSite"]'),'The same key again: the paste box and the dashboard button are there');
+    server.garlic = key({status:'pending',code:'NEWK-CODE',url:'https://garlicsaves.com/device',approved:true}); await poll();
+    check(deep(rcard()).includes(real.sandbox.UI_COPY.en.keyApproved) && !real.root.querySelector('.key-code') && !deep(real.root.querySelector('.sidebar')).includes(real.sandbox.UI_COPY.en.keyWaiting),'Approved while a task runs: the card says so and shows no code');
+    // 0.8.7, the outside review of this change: once GarlicSaves approved the new key, Keep my old key would throw that key away
+    check(!real.root.querySelector('[data-action="keyKeep"]'),'Approved while a task runs: Keep my old key is not offered any more');
+    server.garlic = key({status:'error',error:'denied'}); await poll();
+    check(cls(rcard()).includes('error') && real.root.querySelector('[data-action="keyKeep"]'),'A new key that failed: the card says so and can be put away');
+    // 0.8.7, the review of the small update: an approved key that could not be saved ends as an error with approved still set
+    server.garlic = key({status:'error',error:'denied',approved:true}); await poll();
+    check(cls(rcard()).includes('error') && real.root.querySelector('[data-action="keyKeep"]'),'A new key that was approved but could not be saved: the card can still be put away');
+    real.sandbox.fetch = was; }
   server = real.sandbox.SaveDemo.create('pair').state; server.garlic = {hasKey:false,login:{status:null,code:null,url:null,error:null}}; await poll();
   { const b = real.root.querySelector('.main-card [data-action="pair"]'), n = posts.length;
     check(b.disabled && b.attrs['aria-describedby'] === 'key-first' && real.doc.getElementById('key-first'),'Without a key Start pairing waits, with the reason');

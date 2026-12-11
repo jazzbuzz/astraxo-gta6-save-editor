@@ -59,7 +59,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.8.6'
+VERSION = '0.8.7'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -351,7 +351,14 @@ def start_job(kind, fn):
 
 # In-app GarlicSaves login (device authorization, as GarlicTransfer 0.4): any PC without a key, e.g. a copy of the app
 # given to someone else, gets its own key without Python or the desktop helper. The new key is used at once.
-LOGIN = {'status': None, 'code': None, 'url': None, 'error': None}
+# 0.8.9 (the owner: users whose GarlicSaves account became a priority one need its new key): the same login also runs on a
+# PC that has a key. The old key stays in use until the new one is here (_save_key), and "Keep my old key" stops the wait
+# (garlic_login_cancel). replaced: what the key saved last did to the one before it: None (there was none), 'new' or 'same'.
+# approved: the new key is here and waits for the running task to end.
+LOGIN = {'status': None, 'code': None, 'url': None, 'error': None, 'replaced': None, 'approved': False}
+LOGIN_RUN = {'n': 0}        # the login that counts: a newer one, a pasted key or a cancel ends the wait of every older one
+KEY_NOT_KEPT = 'The key could not be saved on this PC. Check the free disk space, then try again.'
+KEY_BUSY = 'A task is still running with the key you have now. Wait until it is done, then change the key.'
 
 
 def _garlic_post(path, body):
@@ -367,18 +374,52 @@ def _garlic_post(path, body):
         return int(code or 0), {'error': out[:200]}
 
 
-def _save_key(r):
-    cfg = {}
-    try:
-        cfg = json.loads((DATA / 'config.json').read_text('utf-8'))
-    except Exception:
-        pass
-    cfg.update(workerKey=r['worker_key'], installationId=r.get('installation_id', ''), authorizedUser=r.get('username', ''))
+def _write_config(cfg):
+    """config.json in one step: a write that fails (disk full, the editor closed meanwhile) leaves the old file as it was."""
     DATA.mkdir(parents=True, exist_ok=True)
-    (DATA / 'config.json').write_text(json.dumps(cfg, indent=2), 'utf-8')
-    with LOCK:
-        CFG.update(cfg); G.key = r['worker_key']; KEY_BAD['job'] = None
-        LOGIN.update(status='done', error=None)
+    tmp = DATA / 'config.json.new'
+    try:
+        tmp.write_text(json.dumps(cfg, indent=2), 'utf-8')
+        with open(tmp, 'r+b') as fh:
+            os.fsync(fh.fileno())                   # on the disk before it takes the old file's place (a power cut)
+        os.replace(tmp, DATA / 'config.json')
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _save_key(r, run=None):
+    """Keep the key and use it from now on. run: the login it came from (LOGIN_RUN), None for a pasted key. A task that
+    runs keeps the key it started with (GarlicSaves knows its jobs by it): a login's key waits for its end, a pasted one is
+    refused. Returns False, with nothing changed, when that login no longer counts."""
+    while True:
+        with LOCK:
+            if run is not None and run != LOGIN_RUN['n']:
+                return False
+            if G.key and JOB['status'] == 'running':
+                if run is None:
+                    raise Fail('busy', KEY_BUSY)
+                LOGIN['approved'] = True
+            else:
+                cfg = {}
+                try:
+                    cfg = json.loads((DATA / 'config.json').read_text('utf-8'))
+                except FileNotFoundError:
+                    pass
+                except Exception:
+                    cfg = dict(CFG)                     # there but not readable: the settings this run started with
+                cfg.update(workerKey=r['worker_key'], installationId=r.get('installation_id', ''), authorizedUser=r.get('username', ''))
+                try:
+                    _write_config(cfg)
+                except OSError:
+                    raise Fail('login_failed', KEY_NOT_KEPT)
+                replaced = None if not G.key else 'same' if G.key == r['worker_key'] else 'new'
+                CFG.update(cfg); G.key = r['worker_key']; KEY_BAD['job'] = None
+                if replaced == 'new':                   # a "slow down" was for the old key
+                    G.refused_until = G.rate_limited_at = 0
+                LOGIN_RUN['n'] += 1
+                LOGIN.update(status='done', error=None, replaced=replaced, approved=False)
+                return True
+        time.sleep(0.5)
 
 
 GARLIC_KEY_PAGE = 'https://garlicsaves.com/dashboard'     # signed out: GarlicSaves shows its sign-in page first
@@ -391,6 +432,8 @@ def garlic_set_key(text):
     key = re.sub(r'\s+', '', str(text or ''))
     if not re.fullmatch(r'[A-Za-z0-9_\-]{16,200}', key):
         raise Fail('login_failed', 'That does not look like a GarlicSaves worker key. Copy the whole key and paste it again.')
+    if G.key and JOB['status'] == 'running':
+        raise Fail('busy', KEY_BUSY)
     cmd = [G.curl, '-sS', '-m', '20'] + (['-x', G.proxy] if G.proxy else []) + [
         '-H', 'X-Worker-Key: ' + key, '-H', 'Accept: application/json', '-o', os.devnull, '-w', '%{http_code}',
         G.server + '/api/v1/jobs/00000000-0000-0000-0000-000000000000']
@@ -406,9 +449,20 @@ def garlic_set_key(text):
     log('GarlicSaves key pasted on the page and saved on this PC')
 
 
+def garlic_login_cancel():
+    """Stop waiting for a login, or put away one that failed: this PC stays as it was, with the key it had."""
+    with LOCK:
+        LOGIN_RUN['n'] += 1                 # also a login whose code is still being asked for
+        if LOGIN['status'] in ('pending', 'error'):
+            LOGIN.update(status=None, code=None, url=None, error=None, approved=False)
+
+
 def garlic_login():
     with LOCK:
         waiting, again = LOGIN['status'] == 'pending', str(LOGIN['url'] or '')
+        if not waiting:
+            LOGIN_RUN['n'] += 1
+        run = LOGIN_RUN['n']
     if waiting:
         # 0.3.2 review: a login already waits for its code: open that code's page in the browser again, no new code (the
         # key card's "Open the page again"; the page inside Astra XO cannot open a window itself: no allow-popups)
@@ -426,17 +480,26 @@ def garlic_login():
     if not url.startswith('https://garlicsaves.com/'):
         raise Fail('login_failed', 'unexpected login address')
     with LOCK:
-        LOGIN.update(status='pending', code=c['user_code'], url=url, error=None)
+        if run != LOGIN_RUN['n']:
+            return
+        LOGIN.update(status='pending', code=c['user_code'], url=url, error=None, replaced=None, approved=False)
     try:
         import webbrowser
         webbrowser.open(url)
     except Exception:
         pass
 
+    def failed(why):
+        with LOCK:
+            if run == LOGIN_RUN['n']:
+                LOGIN.update(status='error', error=why)
+
     def poll():
         deadline = time.time() + min(int(c.get('expires_in') or 600), 900)
         while time.time() < deadline:
             time.sleep(max(3, int(c.get('interval') or 3)))
+            if run != LOGIN_RUN['n']:
+                return
             try:
                 st, r = _garlic_post('/api/v1/device/token', {'device_code': c['device_code']})
             except Exception:
@@ -444,12 +507,13 @@ def garlic_login():
             if st in (202, 429) or r.get('status') == 'authorization_pending':
                 continue
             if st < 300 and r.get('status') == 'authorized' and r.get('worker_key'):
-                _save_key(r); return
-            with LOCK:
-                LOGIN.update(status='error', error=str(r.get('error') or r.get('status') or st))
-            return
-        with LOCK:
-            LOGIN.update(status='error', error='the code expired; click the button again')
+                try:
+                    _save_key(r, run)
+                except Fail as e:
+                    failed(e.detail)
+                return
+            return failed(str(r.get('error') or r.get('status') or st))
+        failed('the code expired; click the button again')
     threading.Thread(target=poll, daemon=True).start()
 
 
@@ -4775,6 +4839,9 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/garlic_login':
                 garlic_login()
                 return self._send(200, public_state())
+            if path == '/api/garlic_login_cancel':  # 0.8.9: "Keep my old key"
+                garlic_login_cancel()
+                return self._send(200, public_state())
             if path == '/api/network':
                 ok = G.reachable()
                 with LOCK:
@@ -4998,7 +5065,7 @@ class H(BaseHTTPRequestHandler):
 import ipaddress, secrets
 PHONE_PORTS = range(47200, 47300)
 PHONE_COOKIE = 'gse_phone'
-PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/open_credit',
+PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/garlic_login_cancel', '/api/open_credit',
                  '/api/open_export', '/api/phone_start', '/api/phone_stop', '/api/phone_info'}
 PHONE_UPLOAD_MAX = 256 << 20
 PHONE_INBOX = DATA / 'phone_inbox'
@@ -5027,6 +5094,9 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.8.7': [   # 2026-12-11 small update: 0.8.6 plus the new GarlicSaves key for a PC that has one, nothing else
+        ('New', 'Changed to priority on GarlicSaves? Press Get a new key under GarlicSaves: it opens the site and saves your new key.'),
+    ],
     '0.8.6': [   # 2026-12-09 Mikey (Discord): Hide IP; a user's Prepare stopped on a car tuned and also removed
         ('New', 'Hide IP button at the bottom left: your IP addresses show as x.x, for screenshots and streams.'),
         ('Fixed', 'Prepare no longer stops when a car with a new plate is also removed. The car is removed.'),
