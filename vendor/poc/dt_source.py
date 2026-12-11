@@ -526,6 +526,52 @@ def local_link_local(sock):
     return matches[0].packed
 
 
+# GTA6 Save Editor 0.9.1: some PS5s that ask for IPv6 never open the data connection to this PC's link-local address, but do
+# open it to its normal (global) IPv6 address: found, fixed and confirmed on a PS5 Pro CFI-7121 in Save Garage 1.38.0 and
+# 1.38.1 (GitHub issue #56, by NotHGM and the reporter, GPL-3.0). The first answer stays the link-local one. A PS5 that
+# starts again (0x91) without having fetched anything since the last IPv6 answer gets another address of the same adapter.
+IPV6_TRY = {"index": 0, "waiting": False}       # waiting: an IPv6 answer went out and no data connection came yet
+
+
+def other_ipv6(sock):
+    """This PC's other IPv6 addresses on the command connection's adapter, global ones first; [] when there are none."""
+    try:
+        import psutil
+        local = ipaddress.ip_address(sock.getsockname()[0].split("%")[0])
+        local = getattr(local, "ipv4_mapped", None) or local
+        for name, addresses in psutil.net_if_addrs().items():
+            ips = [ipaddress.ip_address(a.address.split("%")[0])
+                   for a in addresses if a.family in (socket.AF_INET, socket.AF_INET6)]
+            if local in ips:
+                return [a.packed for a in sorted({a for a in ips if a.version == 6 and not (
+                    a.is_link_local or a.is_loopback or a.is_unspecified or a.is_multicast)}, key=int)]
+    except Exception:
+        pass
+    return []
+
+
+def ipv6_for_try(sock, cmd, link_local):
+    """The address this IPv6 answer names: the link-local one, then by turns one of the others and the link-local one again,
+    moving on only when the PS5 starts again (0x91) and never came for the data."""
+    if cmd == 0x91 and IPV6_TRY["waiting"]:
+        IPV6_TRY["index"] += 1
+    IPV6_TRY["waiting"] = True
+    index = IPV6_TRY["index"]
+    others = other_ipv6(sock) if index % 2 else []
+    if not others:
+        return link_local
+    print("[compat] this answer names another IPv6 address of this PC: the PS5 did not come for the data", flush=True)
+    return others[(index // 2) % len(others)]
+
+
+def refuse_other_console(body):
+    """0.9.1: a PS5 other than the chosen one is refused before its answer is picked and the [compat] line is printed.
+    cache_pairing_prefix has the same rule, but comes after both."""
+    if (os.environ.get("DT_PAIRING_PREFIX")
+            and body[32:38].hex() != os.environ.get("DT_EXPECTED_HOST_ID", "").lower()):
+        raise ValueError("power request console ID does not match the selected console")
+
+
 def serve_command(sock, oracle_host, oracle_port, prepare_ipv6=None):
     server_value = os.urandom(16)
     sock.sendall(server_value + bytes(48))
@@ -556,6 +602,8 @@ def serve_command(sock, oracle_host, oracle_port, prepare_ipv6=None):
             product_code = struct.unpack_from("<I", body, 48)[0]
             version_a = struct.unpack_from("<I", body, 76)[0]
             version_b = struct.unpack_from("<I", body, 84)[0]
+            if cmd == 0x91:
+                refuse_other_console(body)      # 0.9.1: before anything is said or noted about it
             kind = power_reply_kind(body)
             extended = kind == "extended"
             # One [compat] line per power request (the editor shows it in Show details): which reply, and whether the
@@ -568,6 +616,7 @@ def serve_command(sock, oracle_host, oracle_port, prepare_ipv6=None):
                     # editor shows hint no_ipv6) or no_adapters (the editor ends the upload and says why).
                     print(f"[compat] power request {cmd:#x}: {kind} reply, but {exc}", flush=True)
                     raise
+                address = ipv6_for_try(sock, cmd, address)      # 0.9.1: another one when the PS5 did not come for the data
                 if prepare_ipv6 is None:
                     raise ValueError("IPv6 data listener was not configured")
                 prepare_ipv6()
@@ -632,6 +681,7 @@ def data_server(listener, oracle_host, oracle_port):
     while True:
         client, address = listener.accept()
         print(f"[data] connection from {address}", flush=True)
+        IPV6_TRY["waiting"] = False     # 0.9.1: the PS5 came for the data, so the address it got is a good one
         with client:
             try:
                 serve_data(client, oracle_host, oracle_port)

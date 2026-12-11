@@ -33,7 +33,7 @@ window.SaveDemo = (() => {
   }
   function base(level = 'edit') {
     const n = ['connect','pair','download','edit','upload'].indexOf(level);
-    return {version:'0.1.0-demo',lab:true,uploadOnlyOk:true,uploadOnly:false,phone:{available:true,on:false,seen:0},news:{phone:false},members:membersDemo(),console:n > 0 ? {...consoleData} : null,paired:n > 1,network:{ok:true,proxy:false},hasSession:n > 2,exportDir:n > 2 ? 'C:\\Users\\demo\\Documents\\GTA VI Saves\\2026-11-28 16-26 - Player' : null,user:n > 2 ? {id:'demo',name:'Player'} : null,title:'PPSA01547',readyToUpload:n > 3,slots:n > 2 ? JSON.parse(JSON.stringify(slots)) : [],garlic:{hasKey:true,login:{status:null}},limits:{mode:'limited',limit:20,used:8,left:12},accounts:n > 2 ? [{entryId:1,owner:'demo',name:'Player',saved:1795643199,downloaded:true},{entryId:2,owner:'friend',name:'Friend_99',saved:1795409000,downloaded:false},{entryId:null,owner:'newbie',name:'NewUser',saved:0,downloaded:false,noSave:true,new:true}] : [],job:{id:1,kind:'',status:'idle',stage:'',needPower:false,progress:null,hint:null,error:null,log:[]}};
+    return {version:'0.1.0-demo',lab:true,uploadOnlyOk:true,uploadOnly:false,phone:{available:true,on:false,seen:0},news:{phone:false},members:membersDemo(),console:n > 0 ? {...consoleData} : null,ipv6:n > 0 ? {ok:true,adapter:'Ethernet',windows:false,fix:false,need:null,busy:false,last:null} : null,paired:n > 1,network:{ok:true,proxy:false},hasSession:n > 2,exportDir:n > 2 ? 'C:\\Users\\demo\\Documents\\GTA VI Saves\\2026-11-28 16-26 - Player' : null,user:n > 2 ? {id:'demo',name:'Player'} : null,title:'PPSA01547',readyToUpload:n > 3,slots:n > 2 ? JSON.parse(JSON.stringify(slots)) : [],garlic:{hasKey:true,login:{status:null}},limits:{mode:'limited',limit:20,used:8,left:12},accounts:n > 2 ? [{entryId:1,owner:'demo',name:'Player',saved:1795643199,downloaded:true},{entryId:2,owner:'friend',name:'Friend_99',saved:1795409000,downloaded:false},{entryId:null,owner:'newbie',name:'NewUser',saved:0,downloaded:false,noSave:true,new:true}] : [],job:{id:1,kind:'',status:'idle',stage:'',needPower:false,progress:null,hint:null,error:null,log:[]}};
   }
   function stageState(kind, stage) {
     const s = base({pair:'pair',download:'download',patch:'edit',upload:'upload'}[kind]);
@@ -55,7 +55,7 @@ window.SaveDemo = (() => {
   }
   const scenarios = ['offline','quit_done','quit_busy','connect','empty','network','unchecked','pair','subnet_connect','download','subnet_download','edit','empty_slots','upload','subnet_upload','subnet_unknown','subnet_waiting','subnet_retry'].map(id=>({id,type:'screen'}));
   for (const [kind,list] of Object.entries(stages)) for (const stage of list) scenarios.push({id:stage,type:'stage',kind});
-  scenarios.push({id:'hint',type:'screen'},{id:'garlic_wait',type:'screen'},{id:'unknown_progress',type:'screen'},{id:'restore',type:'screen'},{id:'choose',type:'screen'},{id:'login',type:'screen'},{id:'key_connect',type:'screen'},{id:'key_wait',type:'screen'},{id:'key_error',type:'screen'},{id:'key_ready',type:'screen'},{id:'key_change',type:'screen'},{id:'key_changed',type:'screen'},{id:'saves_none',type:'screen'},{id:'saves_off',type:'screen'},{id:'saves_free',type:'screen'},{id:'saves_off_free',type:'screen'},{id:'no_limits',type:'screen'},{id:'no_ipv6',type:'screen'},{id:'history',type:'screen'},{id:'upload_changed_none',type:'screen'},{id:'account_error',type:'screen'},{id:'garlic_slow',type:'screen'},{id:'garlic_backup',type:'screen'});
+  scenarios.push({id:'hint',type:'screen'},{id:'garlic_wait',type:'screen'},{id:'unknown_progress',type:'screen'},{id:'restore',type:'screen'},{id:'choose',type:'screen'},{id:'login',type:'screen'},{id:'key_connect',type:'screen'},{id:'key_wait',type:'screen'},{id:'key_error',type:'screen'},{id:'key_ready',type:'screen'},{id:'key_change',type:'screen'},{id:'key_changed',type:'screen'},{id:'saves_none',type:'screen'},{id:'saves_off',type:'screen'},{id:'saves_free',type:'screen'},{id:'saves_off_free',type:'screen'},{id:'no_limits',type:'screen'},{id:'no_ipv6',type:'screen'},{id:'ipv6_off',type:'screen'},{id:'ipv6_no_data',type:'screen'},{id:'history',type:'screen'},{id:'upload_changed_none',type:'screen'},{id:'account_error',type:'screen'},{id:'garlic_slow',type:'screen'},{id:'garlic_backup',type:'screen'});
   // 0.4.0 catalog scenes: the phone list (room 5; full), a weapon's parts & finish, saved outfits, clothes by name, a list
   // that could not be read, a user build with nothing released yet, the owner's Test mode (on; the Tools page), About &
   // credits, and the Done page after vehicles went to the phone list
@@ -393,7 +393,11 @@ window.SaveDemo = (() => {
       // The owner's own copy inside Astra XO: no save limits (limits null), so an edited save uploads with no saves line
       if (id === 'no_limits') { s = base('upload'); s.limits = null; s.host = 'astraxo'; }
       // 0.3.2: the PS5 asked for its saves over IPv6 and this PC's adapter for it has no IPv6 address (the upload waits on)
-      if (id === 'no_ipv6') { s = stageState('upload','waiting_console'); s.job.hint = 'no_ipv6'; }
+      if (id === 'no_ipv6') { s = stageState('upload','waiting_console'); s.job.hint = 'no_ipv6'; Object.assign(s.ipv6,{ok:false,fix:true,need:true}); }
+      // 0.9.1: the Upload page of a PC with IPv6 off (said before the save on the PS5 is deleted), and a PS5 that got this PC's
+      // IPv6 address and never came for the save
+      if (id === 'ipv6_off') { s = base('upload'); Object.assign(s.ipv6,{ok:false,fix:true}); }
+      if (id === 'ipv6_no_data') { s = stageState('upload','waiting_console'); s.job.hint = 'ipv6_no_data'; s.ipv6.need = true; }
       // the History page with the two kinds of line the user build writes (1 save used; changed outside the editor)
       if (id === 'history') { s = base('edit'); view = 'history'; }
       // 0.3.2 merge review: upload_changed for an account with no save left: the changed file cannot go, so Restore original

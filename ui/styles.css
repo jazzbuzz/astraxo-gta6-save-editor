@@ -616,6 +616,11 @@ li[aria-selected="true"]>.dd-option:hover{background:rgba(255,46,136,.2)}
 .banner.warn{color:#FFE6B0;background:linear-gradient(var(--warn-soft),var(--warn-soft)),#110A24;border-color:rgba(255,200,87,.4)}
 .banner.warn::before{background:var(--warn)}
 .autosave-warn>span{flex:1 1 260px}
+/* 0.9.1: Turn on IPv6 (ui/app.js ipv6Box) */
+.v6-go{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px}
+.v6-go>span{flex:1 1 200px;min-width:0}
+#no-ipv6 .manual{margin-top:10px}
+#no-ipv6 .manual>p{margin:10px 0 0}
 .banner[role="note"]{color:#F6E2B0;background:linear-gradient(var(--warn-soft),var(--warn-soft)),#110A24;border-color:rgba(255,200,87,.35)}
 .banner[role="note"]::before{background:var(--warn)}
 .banner.subnet-warning{flex-wrap:nowrap;align-items:flex-start;gap:12px;padding:14px 16px 14px 18px;background:linear-gradient(rgba(255,92,122,.14),rgba(255,92,122,.14)),#110A24}

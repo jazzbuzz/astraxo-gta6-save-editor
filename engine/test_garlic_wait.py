@@ -948,6 +948,7 @@ def t_app():
     # A3 public_state carries it (no route lookup: same_subnet would connect a UDP socket to the PS5 port 1006)
     real_subnet = app.same_subnet
     app.same_subnet = lambda host: ROUTES.append(host)
+    real_ipv6, app.ipv6_view = app.ipv6_view, lambda: None      # 0.9.1: nor this PC's network adapters
     try:
         sample = {'op': 'decrypt', 'since': 1795400000.1, 'step': 'fetch', 'n': None, 'of': None, 'stepSince': 1795400039.2, 'backup': None}
         app.garlic_job(sample)
@@ -956,7 +957,7 @@ def t_app():
         app.garlic_job(None)
         check(app.public_state()['job']['garlicJob'] is None, 'A3 garlic_job(None) clears it')
     finally:
-        app.same_subnet = real_subnet
+        app.same_subnet, app.ipv6_view = real_subnet, real_ipv6
 
     # A4 app.py against backups\before-0.3.3\engine\app.py: module level only, two new definitions (no VERSION pin here)
     src_new, src_old = (HERE / 'app.py').read_text('utf-8'), (BEFORE / 'app.py').read_text('utf-8')

@@ -50,6 +50,8 @@ LL = ipaddress.IPv6Address('fe80::1:2:3:4').packed  # a made-up link-local addre
 DATA_V4 = ipaddress.IPv6Address('::ffff:192.0.2.10').packed     # TEST-NET-1 as the advertised data address: bytes only
 FLAG = b'\x01\x00\x00\x00'
 ITEM = {'power_reply_kind', 'derive_session', 'serve_command', 'local_link_local'}
+# 0.9.1: the next try of a PS5 that never came for its data names another IPv6 address (engine\test_ipv6.py checks them)
+NEXT_TRY = {'other_ipv6', 'ipv6_for_try', 'data_server', 'refuse_other_console'}
 # 0.3.2, item paid-by-content: own_files and CheckedFile (new) and one line in send_save_chunks check a free upload's files
 # as they are sent; engine\test_paid_by_content.py checks them against 0.3.1 (C4-C5, G)
 PAID = {'own_files', 'CheckedFile', 'send_save_chunks'}
@@ -307,12 +309,17 @@ def t_code():
     old_src, new_src = OLD_SOURCE.read_text('utf-8'), NEW_SOURCE.read_text('utf-8')
     (do, mo), (dn, mn) = defs(old_src), defs(new_src)
     changed = sorted(k for k in set(do) | set(dn) if do.get(k) != dn.get(k))
-    check(set(do) <= set(dn) and set(changed) <= ITEM | {'main'} | PAID,
-          'C1 dt_source.py: since 0.3.1 only %s changed or were added, and paid-by-content\'s %s (%s)'
-          % (', '.join(sorted(ITEM | {'main'})), ', '.join(sorted(PAID)), ', '.join(changed)))
+    check(set(do) <= set(dn) and set(changed) <= ITEM | {'main'} | PAID | NEXT_TRY,
+          'C1 dt_source.py: since 0.3.1 only %s changed or were added, and paid-by-content\'s %s, and 0.9.1\'s %s (%s)'
+          % (', '.join(sorted(ITEM | {'main'})), ', '.join(sorted(PAID)), ', '.join(sorted(NEXT_TRY)), ', '.join(changed)))
+    sd = [x for x in difflib.ndiff(do['data_server'].splitlines(), dn['data_server'].splitlines()) if x[:2] in ('- ', '+ ')]
+    check(len(sd) == 1 and sd[0].startswith('+ ') and sd[0][2:].strip().startswith('IPV6_TRY["waiting"] = False'),
+          'C1 data_server: 0.3.1\'s but for 0.9.1\'s one line', sd)
     extra = [m for m in mn if 'LOCAL_PSK' in m]
-    check([m for m in mn if 'LOCAL_PSK' not in m] == mo and len(extra) == 1 and 'value=Constant(value=False)' in extra[0],
-          'C2 dt_source.py module code: 0.3.1\'s, plus LOCAL_PSK = False', extra)
+    tries = [m for m in mn if "id='IPV6_TRY'" in m]
+    check([m for m in mn if 'LOCAL_PSK' not in m and m not in tries] == mo and len(extra) == 1 and len(tries) == 1
+          and 'value=Constant(value=False)' in extra[0],
+          'C2 dt_source.py module code: 0.3.1\'s, plus LOCAL_PSK = False and 0.9.1\'s IPV6_TRY', extra + tries)
     diff = [x for x in difflib.ndiff(do['main'].splitlines(), dn['main'].splitlines()) if x[:2] in ('- ', '+ ')]
     check(diff and all(x.startswith('+ ') and 'LOCAL_PSK' in x for x in diff), 'C3 main(): only LOCAL_PSK added, from --ipv6', diff)
     o, n = do['serve_command'].splitlines(), dn['serve_command'].splitlines()

@@ -160,6 +160,21 @@ def unnumbered(src):
     return src
 
 
+V6 = 'ipv6'            # 0.9.1: the health check's new line. Named here, so every other line must still be as before
+
+
+def before_v6(text):
+    """diagnose() without 0.9.1's IPv6 line: over_ipv6, its place in the pool and its place in the order, each there exactly
+    once; None otherwise. Everything else stays and is compared. engine\\test_ipv6.py checks what the line says."""
+    for new, old in (('(internet, console, network, over_ipv6, other_apps)', '(internet, console, network, other_apps)'),
+                     ("'network', 'ipv6', 'apps'", "'network', 'apps'")):
+        if text.count(new) != 1:
+            return None
+        text = text.replace(new, old)
+    text, n = re.subn(r'(?ms)^    def over_ipv6\(\):.*?(?=^    def other_apps\(\):)', '', text)
+    return text if n == 1 else None
+
+
 def old_def(old_src, name):
     """A function or class of app.py as it was before this item, run with this app module's globals (the same temp
     folders and stand-ins): the controls."""
@@ -414,7 +429,7 @@ class Stand:
     """Stand-ins for whatever would reach a helper, the PS5, the Astra XO bridge or the page's GarlicSaves check; each call
     is recorded in order. A helper is never started: spawn ends the job right there (Fail stood_in)."""
 
-    NAMES = ('spawn', 'run_tool', 'relay', 'hold_save', 'load_account', 'probe_host', 'same_subnet', 'record_history')
+    NAMES = ('spawn', 'run_tool', 'relay', 'hold_save', 'load_account', 'probe_host', 'same_subnet', 'ipv6_view', 'record_history')
     LIMITS = ('bridge_port', 'hold', 'spend', 'refund', 'access')
 
     def __init__(self):
@@ -434,6 +449,8 @@ class Stand:
         app.load_account = lambda sess, acc: rec('load_account %s' % acc.get('owner'))
         app.probe_host = lambda host: rec('probe_host') or None
         app.same_subnet = lambda host: True
+        app.ipv6_view = lambda: {'ok': False, 'adapter': 'Ethernet', 'windows': True, 'fix': True, 'need': None, 'busy': False,
+                                 'last': None}      # 0.9.1: never this PC's own network adapters
         app.record_history = lambda sess, c: rec('record_history')
         app.G.reachable = lambda: rec('reachable') or True
         axo_limits.bridge_port = lambda: 1
@@ -648,9 +665,10 @@ def t_keyfree(old_src):
     if old_src:
         old = {c['id']: c for c in old_def(old_src, 'diagnose')()}
         same = [i for i in old if i not in ('key', 'disk')]
-        check(set(old) == set(checks) and all(old[i] == checks[i] for i in same) and old['key']['detail'] == 'No key on this PC yet'
+        check(set(checks) - set(old) == {V6} and set(old) <= set(checks) and all(old[i] == checks[i] for i in same) and old['key']['detail'] == 'No key on this PC yet'
               and old['key']['status'] == 'fail',
-              'K2 every other line of the health check as before; before this item its no-key line said only "No key on this PC yet"',
+              'K2 every other line of the health check as before (0.9.1 added its IPv6 line); before this item its no-key line said '
+              'only "No key on this PC yet"',
               (old.get('key'), [i for i in same if old[i] != checks.get(i)]))
     code, out = post('/api/garlic_site')
     check(code == 200 and out == {'url': app.GARLIC_KEY_PAGE} and OPENED[-1:] == [app.GARLIC_KEY_PAGE],
@@ -1111,10 +1129,11 @@ def t_with_key(old_src, old_garlic):
         for label, bad in (('a key', None), ('a key GarlicSaves refused', 7)):
             app.KEY_BAD['job'] = bad
             new, old = app.diagnose(), old_diag()
-            new_l = [c for c in new if c['id'] != 'disk']
+            new_l = [c for c in new if c['id'] not in ('disk', V6)]
             old_l = [c for c in old if c['id'] != 'disk']
-            check(new_l == old_l and [c['id'] for c in new] == [c['id'] for c in old],
-                  'W4 health check with %s: as before (%s)' % (label, next((c['detail'] for c in new if c['id'] == 'key'), None)))
+            ids = [c['id'] for c in new]
+            check(new_l == old_l and ids.count(V6) == 1 and [i for i in ids if i != V6] == [c['id'] for c in old],
+                  'W4 health check with %s: as before, plus 0.9.1\'s one IPv6 line (%s)' % (label, next((c['detail'] for c in new if c['id'] == 'key'), None)))
         app.KEY_BAD['job'] = None
         # W5 app.py differs from before only by the no-key lines (and, later and on purpose: garlic_login in the 0.3.2 review;
         # guard_detail and the new no_save_to_use in the 0.3.2 final check, where upload_changed's detail leaves Upload again
@@ -1149,11 +1168,13 @@ def t_with_key(old_src, old_garlic):
               'W5 pairing, download, refresh, upload and H: one need_key() line each, and as in %s, line for line' % test_pins.BASE_NAME,
               [k for k in stripped if stripped[k] is None] + test_pins.drift('app.py', list(stripped)))
         je = [x for x in n['_job_error'].splitlines() if x not in o['_job_error'].splitlines()]
-        dg = [x for x in n['diagnose'].splitlines() if x not in o['diagnose'].splitlines()]
+        diag = before_v6(n['diagnose']) or ''
+        dg = [x for x in diag.splitlines() if x not in o['diagnose'].splitlines()]
         check(len(je) == 2 and 'GarlicNoKey' in je[0] and "'no_key'" in je[1] and len(dg) == 2 and 'not has_key' in dg[0] and 'NO_KEY_HEALTH' in dg[1]
               and len(n['_job_error'].splitlines()) == len(o['_job_error'].splitlines()) + 2
-              and len(n['diagnose'].splitlines()) == len(o['diagnose'].splitlines()) + 2,
-              'W5 _job_error: as before plus GarlicNoKey -> no_key; diagnose: as before plus the no-key line (2 lines each)', (je, dg))
+              and len(diag.splitlines()) == len(o['diagnose'].splitlines()) + 2,
+              'W5 _job_error: as before plus GarlicNoKey -> no_key; diagnose: as before plus the no-key line (2 lines each) and '
+              '0.9.1\'s IPv6 line', (je, dg))
     finally:
         build('standalone')
         no_key()

@@ -54,6 +54,10 @@ try:
 except ImportError:
     inspect_save = None
 try:
+    import ipv6                           # 0.9.1: is IPv6 on for the PS5's network adapter, and the button that turns it on
+except ImportError:
+    ipv6 = None
+try:
     import stage3d                        # 2026-12-10 Trial: Outfit studio's 3D stage, Save Garage's models (engine/stage3d.py)
 except ImportError:
     stage3d = None
@@ -72,7 +76,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.9.0'
+VERSION = '0.9.1'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -4391,6 +4395,8 @@ def power_reply_line(line):
     start the transfer again on the PS5). The PS5's next connection clears the hint. When this PC's network adapters
     cannot be read at all, the line says no_adapters and the upload ends as upload_failed, saying why (0.3.2 review)."""
     log(line[max(0, line.lower().find('[compat]')):])      # without the helper's "[dt] " prompt, if it shares the line
+    if 'extended reply' in line or 'original reply' in line:
+        note_ipv6_need('extended reply' in line)
     if 'no_ipv6' in line:
         stage('waiting_console', hint='no_ipv6')
     elif 'no_adapters' in line:
@@ -4402,6 +4408,67 @@ def power_reply_line(line):
                                     '(%s), so the editor cannot tell the PS5 where to fetch them. Running the editor from '
                                     'source? Install its requirements (pip install -r requirements.txt), start it again, '
                                     'then press Retry.' % (m.group(1) if m else 'error'))
+
+
+# 0.9.1 (the owner: "Everyone is complaining about this please fix this !"): a PS5 that fetches its saves over IPv6 found no
+# IPv6 address on this PC, and the user learned it only after the save on the PS5 was deleted. state.ipv6 now says it on the
+# Upload page, before that step, and POST /api/ipv6_on turns IPv6 on (engine/ipv6.py; Windows asks the user first).
+IPV6 = {'host': None, 't': 0.0, 'v': None, 'busy': False, 'last': None}
+IPV6_FRESH = 2.0                # seconds a look at this PC's network adapters is kept
+
+
+def note_ipv6_need(need):
+    """Remember, for this PS5 and its system software, whether it asks for its saves over IPv6 (its own power request)."""
+    c = STATE.get('console')
+    try:
+        rec = {'firmware': c['firmware'], 'need': bool(need)}
+        if console_settings(c['hostId']).get('ipv6') != rec:
+            save_console_settings(c['hostId'], ipv6=rec)
+    except Exception as e:              # no console in use (a test), or the folder cannot be written: ask again next time
+        log('IPv6: not remembered (%s)' % type(e).__name__)
+
+
+def ipv6_view():
+    """state.ipv6: {ok, adapter, windows, fix} of engine/ipv6.py's status for the PS5 in use, `need` (True / False: this PS5
+    asked for IPv6 or not, with the system software it has now; None: not known yet), `busy` (Windows is asking the user)
+    and `last` (what the last click on Turn on IPv6 brought). None without a PS5. Reads this PC's adapters only."""
+    c = STATE.get('console')
+    if ipv6 is None or not c:
+        return None
+    now = time.monotonic()
+    if IPV6['host'] != c['host']:
+        IPV6.update(host=c['host'], v=None, last=None)
+    v = IPV6['v']
+    if v is None or not IPV6['busy'] and now - IPV6['t'] >= IPV6_FRESH:     # busy: the connection may be away for a moment
+        v = ipv6.status(c['host'])
+        IPV6.update(v=v, t=now)
+    rec = console_settings(c['hostId']).get('ipv6')
+    need = rec.get('need') if isinstance(rec, dict) and rec.get('firmware') == c.get('firmware') else None
+    return dict(v, need=need if isinstance(need, bool) else None, busy=IPV6['busy'], last=IPV6['last'])
+
+
+def ipv6_on():
+    """POST /api/ipv6_on: turn IPv6 on for the network adapter this PC uses for the PS5. Answers at once; state.ipv6.busy is
+    true until the user answered Windows, then state.ipv6.last says what came of it (engine/ipv6.py, turn_on)."""
+    c = STATE.get('console')
+    if ipv6 is None or not c:
+        raise Fail('no_console')
+    ipv6_view()
+    with LOCK:
+        if IPV6['busy']:
+            return
+        IPV6.update(busy=True, last=None)
+
+    def work():
+        try:
+            last = ipv6.turn_on(c['host'])
+        except Exception as e:
+            log('IPv6: %s: %s' % (type(e).__name__, e))
+            last = 'failed'
+        log('Turn on IPv6 for this PC\'s network connection: %s' % last)
+        with LOCK:
+            IPV6.update(busy=False, last=last, v=None)
+    threading.Thread(target=work, daemon=True).start()
 
 
 def no_save_to_use():
@@ -4455,6 +4522,7 @@ def _send_upload(c, lib, up):
     p = spawn(['poc.dt_source'], env=env)
     stage('waiting_console')
     files = 0; finished = False
+    over_ipv6 = False                   # 0.9.1: the PS5 was told to come over IPv6, and no data connection came yet
     # 2026-12-05: when GarlicSaves cannot give the transfer key, the PS5 stops ("data failed to transfer") but dt_source
     # keeps listening for it. Stop our own helper (this Popen, never by name) so the job ends with a clear error.
     key_gone = {'v': False}
@@ -4493,7 +4561,20 @@ def _send_upload(c, lib, up):
                     JOB['hint'] = 'console_has_save'
                 stage('waiting_console')
         elif '[compat] power request' in low:
+            over_ipv6 = 'extended reply, data over ipv6' in low
             power_reply_line(line)
+        elif '[compat] this answer names another' in low:
+            log(line[low.find('[compat]'):])
+        elif '[data] connection from' in low:
+            over_ipv6 = False
+            with LOCK:
+                if JOB.get('hint') == 'ipv6_no_data':       # it came after all
+                    JOB['hint'] = None
+        elif '[cmd] session ended' in low and over_ipv6 and not files:
+            # 0.9.1: this PS5 took the IPv6 answer and left without coming for the data (it shows NW-102264-5). The helper
+            # waits on, and its next answer names another IPv6 address of this PC (dt_source.ipv6_for_try).
+            over_ipv6 = False
+            stage('waiting_console', hint='ipv6_no_data')
         elif '[guard] not sent' in low:     # 0.3.2: a file of a free upload changed after Upload was pressed (not sent)
             raise Fail('upload_changed', guard_detail(line))
         elif 'address already in use' in low or 'winerror 10048' in low or 'winerror 10013' in low:
@@ -4609,6 +4690,14 @@ def diagnose():
             'This PC and the PS5 share a network' if same else 'This PC and the PS5 look like different networks',
             '' if same else 'Connect both to the same router. Downloads can still work, but uploads need the same network.')
 
+    def over_ipv6():                    # 0.9.1: only for a PS5 that is not known to fetch its saves over IPv4
+        v = ipv6_view()
+        if v and v['need'] is not False and v['ok'] is not None:
+            put('ipv6', 'IPv6 for the upload', 'ok' if v['ok'] else 'warn',
+                'On for this PC’s network connection' if v['ok'] else 'Off for this PC’s network connection. %s fetches the save only over IPv6'
+                % ('Your PS5' if v['need'] else 'A PS5 Pro, a PS5 Slim and some others'),
+                '' if v['ok'] else 'Open Upload and press “Turn on IPv6” before you delete the save on the PS5.')
+
     def other_apps():
         try:
             import psutil
@@ -4620,7 +4709,7 @@ def diagnose():
         put('apps', 'No other PS5 transfer app open', 'ok' if not found else 'warn', 'None open' if not found else ', '.join(found) + ' is open',
             '' if not found else 'Close %s before you download or upload: it uses the same PS5 transfer connection.' % ' and '.join(found))
     with ThreadPoolExecutor(4) as pool:
-        for f in [pool.submit(fn) for fn in (internet, console, network, other_apps)]:
+        for f in [pool.submit(fn) for fn in (internet, console, network, over_ipv6, other_apps)]:
             try:
                 f.result(timeout=25)
             except Exception as e:
@@ -4641,7 +4730,7 @@ def diagnose():
     except OSError:
         pass
     put('app', 'App', 'info', 'Version %s · data in %s' % (VERSION, DATA))
-    order = ['internet', 'key', 'console', 'paired', 'network', 'apps', 'disk', 'app']
+    order = ['internet', 'key', 'console', 'paired', 'network', 'ipv6', 'apps', 'disk', 'app']
     return [res[k] for k in order if k in res]
 
 
@@ -5362,6 +5451,7 @@ def _slot_title(d):
 
 def public_state():
     cat = catalog_summary()                     # outside LOCK: the first call reads the catalog (main() warms it up)
+    v6 = ipv6_view()                            # outside LOCK too: it reads this PC's network adapters
     with LOCK:
         pol = policy_now()
         sig = policy_sig(money_policy(pol))
@@ -5419,6 +5509,7 @@ def public_state():
         s['hasSession'] = bool(STATE['session'])
         if s['console']:
             s['console']['sameSubnet'] = same_subnet(s['console']['host'])
+        s['ipv6'] = v6                                             # 0.9.1: IPv6 on this PC, for the PS5s that need it
         s['job'] = json.loads(json.dumps(JOB)); s['job']['log'] = s['job']['log'][-40:]
         s['titles'] = GTA_TITLES
         s['garlic'] = {'hasKey': bool(CFG.get('workerKey')), 'login': dict(LOGIN)}
@@ -5721,6 +5812,9 @@ class H(BaseHTTPRequestHandler):
                     STATE['console']['ps5Pro'] = bool(body.get('on'))
                     save_console_settings(STATE['console']['hostId'], ps5Pro=STATE['console']['ps5Pro'])
                 return self._send(200, public_state())
+            if path == '/api/ipv6_on':       # 0.9.1: turn IPv6 on for the PS5's network adapter (Windows asks the user first)
+                ipv6_on()
+                return self._send(200, public_state())
             if path == '/api/pair':
                 return self._send(200, {'job': start_job('pair', job_pair)})
             if path == '/api/download':
@@ -5905,7 +5999,7 @@ import ipaddress, secrets
 PHONE_PORTS = range(47200, 47300)
 PHONE_COOKIE = 'gse_phone'
 PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/garlic_login_cancel', '/api/open_credit',
-                 '/api/open_export', '/api/phone_start', '/api/phone_stop', '/api/phone_info'}
+                 '/api/open_export', '/api/phone_start', '/api/phone_stop', '/api/phone_info', '/api/ipv6_on'}     # ipv6_on: Windows asks on the PC
 PHONE_UPLOAD_MAX = 256 << 20
 PHONE_INBOX = DATA / 'phone_inbox'
 PHONE = {'srv': None, 'key': None, 'ip': None, 'port': None, 'since': 0, 'seen': 0, 'phones': 0}
@@ -5933,6 +6027,9 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.9.1': [   # 2026-12-11, on top of 0.9.0 (users who missed it see both)
+        ('Fixed', 'Upload: if your PS5 needs IPv6, one button turns it on, and you see it before you delete the save on the PS5.'),
+        ('Fixed', 'Upload to a PS5 Pro that never came for the save: the next try gives it another address of this PC.')],
     '0.9.0': [   # 2026-12-11 the big update. Users come from the small 0.8.7 (the key button) and see 0.9.0, 0.8.9 and 0.8.8
         ('New', 'Completion (Trial): finish stunts, robberies, activities, collectibles and more toward 100%.'),
         ('New', 'Trophies by name (Trial): see all 55 trophies and set the save progress behind 11 of them, one by one.'),

@@ -1702,6 +1702,7 @@
     else if (st === 'uploaded' && j.status === 'done') c = ['check','Done — load the save in GTA VI','The PS5 restarts once; then load the top save. For the next user press Edit again.'];
     else if (!state.hasSession) c = ['download','Download the save','Have the user save in GTA VI and return to the PS5 home screen, then press Download.'];
     else if (state.readyToUpload && editAgain) c = ['edit','Change, then prepare again','Pick another save to change it too, or change this one again. Every prepared save goes up in one upload. Or press Go to upload.'];
+    else if (state.readyToUpload && v6Off()) c = ['upload',t(state.ipv6.last === 'restart' ? 'v6Restart' : 'v6Btn'),state.ipv6.last === 'restart' ? '' : t(PHONE ? 'v6Pc' : state.ipv6.fix ? 'v6Ask' : 'v6HandOther')];   // 0.9.1: first this, then delete
     else if (state.readyToUpload) c = ['upload','Delete, then upload','On the PS5 delete this account’s GTA VI saves, tick the box below, then press Upload.'];
     else c = changeCount() ? ['edit','Review, then prepare','Check the list of changes, then press Prepare changes.'] : ['bolt','Pick what to change','Pick a category, then press Prepare changes.'];
     if (!c) return '';
@@ -5094,10 +5095,26 @@
     const list = on ? `<ul class="uo-list" aria-label="Saves in this upload">${slots.map(s=>s.modified ? `<li class="uo-item uo-go">${icon('upload')}<span>${name(s)}</span><em>Sent</em></li>` : `<li class="uo-item uo-stay" aria-disabled="true">${icon('lock')}<span>${name(s)}</span><em>Stays on PS5</em></li>`).join('')}</ul>` : '';
     return `<div class="uo-box${on ? ' on' : ''}" id="upload-only"><label class="checklist uo-switch"><input type="checkbox" id="upload-only-on" aria-label="Send only the changed saves" ${on ? 'checked' : ''} ${blocked() || !any ? 'disabled' : ''}><span><strong>Send only the changed saves <em class="trial-chip">${esc(t('trialTag'))}</em></strong><small>${any ? 'Your other saves are not sent and stay on the PS5. On the PS5, delete only the saves marked Sent.' : 'Nothing is changed yet.'}</small></span></label>${list}</div>`;
   }
+  // 0.9.1 (the owner: "Everyone is complaining about this please fix this !"): some PS5s fetch the save only over IPv6, and many
+  // PCs have it off (state.ipv6, engine/ipv6.py). The Upload page says so before the save on the PS5 is deleted, and the button
+  // turns it on (Windows asks the user first). While an upload waits it shows when the PS5 asked for IPv6 (hint no_ipv6), or at
+  // once for a PS5 that asked before. A PS5 known to use IPv4 (need false) never shows it.
+  const v6Off = () => state?.ipv6?.ok === false && state.ipv6.need !== false && !subnetMismatch();   // another subnet: the way there can be a VPN's adapter, and the subnet warning comes first
+  function ipv6Box(run, waiting) {
+    const v = state?.ipv6 || {}, asked = run && state.job.hint === 'no_ipv6', off = v.ok === false;
+    if (!(asked || v.need !== false && (run ? waiting && off && v.need === true : v6Off() || v.ok === true && v.last === 'on'))) return '';
+    const box = (tone,role,title,text,more = '') => `<div class="banner${tone}" id="no-ipv6" role="${role}"><div><strong>${esc(t(title))}</strong>${esc(t(text))}${more}</div></div>`;
+    if (v.ok === true) return box(' info','status','v6On',run ? 'v6OnRun' : 'v6OnUp');
+    if (v.last === 'restart') return box(' warn','status','v6Restart','v6RestartDesc');
+    const note = v.busy ? 'v6Busy' : {refused:'v6Refused',failed:'v6Failed',none:'v6None'}[v.last] || 'v6Ask';
+    const go = v.fix ? `<div class="v6-go">${PHONE ? '' : button(t('v6Btn'),'ipv6_on','primary',v.busy || pending || offline || exited || quitting)}<span role="status">${esc(t(PHONE ? 'v6Pc' : note))}</span></div>` : '';
+    const hand = `<details class="manual" id="v6-hand"><summary>${esc(t('v6HandT'))}</summary><p>${esc(t(v.fix === false ? 'v6HandOther' : 'v6Hand'))}</p></details>`;
+    return box(run ? '' : ' warn','alert','noIpv6',run ? 'noIpv6Desc' : v.need === true ? 'v6Need' : 'v6Before',go + hand);
+  }
   function uploadView() {
     const head = uploadWho() + savesLine();
     const only = uploadOnlyOn(), goNames = (state.slots || []).filter(s=>s.modified).map(s=>slotLabel(s.file)).join(', ');
-    return heading(t('uploadTitle'),t('uploadDesc'),3)+`<div class="card-body">${frArrivedLine()}${ssKept()}${head ? `<div class="manifest">${head}</div>` : ''}${uploadOnlyBox()}<div class="mission-steps"><div class="instruction"><div class="instruction-number">01</div><label class="checklist"><input type="checkbox" id="deleted" ${deleted ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span><strong>${only ? `I deleted only these saves on my PS5: ${esc(goNames)}` : esc(t('deleted'))}</strong><small>${only ? 'PS5: Settings → Saved data → GTA VI: tick only those saves and delete them. Keep all the others.' : esc(t('deleteWhy'))}</small></span></label><span class="route">${crumbs(t('deletePath'))}</span></div><div class="instruction"><div class="instruction-number">02</div><strong>${esc(t('transferSecond'))}</strong><span class="route">${crumbs(t('transferPath'))}</span></div></div><div class="actions">${button('← Back to edit','editAgain','ghost back-btn',blocked())}<span class="muted small">${esc(t('checkFirst'))}</span>${button(t('upload')+' →','upload','primary',uploadBlocked(),subnetMismatch() ? 'aria-describedby="subnet-warning"' : '')}</div></div>`;
+    return heading(t('uploadTitle'),t('uploadDesc'),3)+`<div class="card-body">${ipv6Box(false)}${frArrivedLine()}${ssKept()}${head ? `<div class="manifest">${head}</div>` : ''}${uploadOnlyBox()}<div class="mission-steps"><div class="instruction"><div class="instruction-number">01</div><label class="checklist"><input type="checkbox" id="deleted" ${deleted ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span><strong>${only ? `I deleted only these saves on my PS5: ${esc(goNames)}` : esc(t('deleted'))}</strong><small>${only ? 'PS5: Settings → Saved data → GTA VI: tick only those saves and delete them. Keep all the others.' : esc(t('deleteWhy'))}</small></span></label><span class="route">${crumbs(t('deletePath'))}</span></div><div class="instruction"><div class="instruction-number">02</div><strong>${esc(t('transferSecond'))}</strong><span class="route">${crumbs(t('transferPath'))}</span></div></div><div class="actions">${button('← Back to edit','editAgain','ghost back-btn',blocked())}<span class="muted small">${esc(t('checkFirst'))}</span>${button(t('upload')+' →','upload','primary',uploadBlocked(),subnetMismatch() ? 'aria-describedby="subnet-warning"' : '')}</div></div>`;
   }
   function progress() {
     const p = state.job.progress;
@@ -5146,9 +5163,9 @@
     const pairing = j.kind === 'pair';
     const waiting = j.kind === 'upload' && ['preparing','waiting_console'].includes(j.stage);
     const prog = progress();   // live % ring replaces the spinner whenever a percentage is known
-    // no_ipv6 (0.3.2): the PS5 asked for its saves over IPv6 and this PC's adapter for it has none; the engine clears the hint
-    // when the PS5 connects again, and the banner goes with it
-    const hints = `${j.hint === 'console_has_save' ? `<div class="banner" role="alert"><div><strong>${esc(t('consoleHasSave'))}</strong>${esc(t('consoleHasSaveDesc'))}</div></div>` : ''}${j.hint === 'no_ipv6' ? `<div class="banner" id="no-ipv6" role="alert"><div><strong>${esc(t('noIpv6'))}</strong>${esc(t('noIpv6Desc'))}</div></div>` : ''}${j.hint === 'garlic_wait' ? `<div class="banner info" role="status"><div><strong>${esc(t('garlicWait'))}</strong>${esc(t('garlicWaitDesc'))} ${esc(t('garlicWaitLeft'))} <b id="garlic-wait" data-until="${Number(j.waitUntil) || 0}">${waitLeft(j.waitUntil)}</b></div></div>` : ''}`;
+    // no_ipv6 (0.3.2): the PS5 asked for its saves over IPv6 and this PC's adapter for it has none (ipv6Box); ipv6_no_data (0.9.1):
+    // it got this PC's IPv6 address and never came. The engine clears the hint when the PS5 connects again, and the banner goes too
+    const hints = `${j.hint === 'console_has_save' ? `<div class="banner" role="alert"><div><strong>${esc(t('consoleHasSave'))}</strong>${esc(t('consoleHasSaveDesc'))}</div></div>` : ''}${ipv6Box(true,waiting)}${j.hint === 'ipv6_no_data' ? `<div class="banner warn" id="ipv6-no-data" role="alert"><div><strong>${esc(t('v6NoData'))}</strong>${esc(t('v6NoDataDesc'))}</div></div>` : ''}${j.hint === 'garlic_wait' ? `<div class="banner info" role="status"><div><strong>${esc(t('garlicWait'))}</strong>${esc(t('garlicWaitDesc'))} ${esc(t('garlicWaitLeft'))} <b id="garlic-wait" data-until="${Number(j.waitUntil) || 0}">${waitLeft(j.waitUntil)}</b></div></div>` : ''}`;
     const todo = pairing || waiting ? `<div class="instruction"><strong>${esc(t('consoleSteps'))}</strong><span class="route">${crumbs(pairing ? t('pairPath') : t('transferPath'))}</span></div>${pairing ? `<div class="note">${esc(t('pairNormal'))}</div>` : `<div class="note">${uploadOnlyOn() ? 'Only the changed saves are sent. On the PS5 delete only those; keep all the others.' : esc(t('deleteWhy'))}<span class="route">${crumbs(t('deletePath'))}</span></div>`}` : '';
     return heading(stageText,protectedTransfer() ? t('dontClose') : t('wait'),stepOf(state))+`<div class="card-body${protectedTransfer() ? ' run-protect' : ''}">${hints}${todo}<div class="run-grid"><div class="status-center">${STAGE_ART[j.stage] ? ps5Art(STAGE_ART[j.stage]) : ''}${prog || '<div class="status-orb running" aria-hidden="true"></div>'}${garlicLine()}<p>${esc(protectedTransfer() ? t('dontCloseDesc') : j.kind === 'download' ? t('restartInfo') : '')}</p></div>${timeline(j)}</div><div class="actions">${cancelButton()}</div>${logs()}</div>`;
   }
@@ -5563,6 +5580,7 @@
     if (action === 'forget_account') { state.accounts = (state.accounts || []).filter(a=>a.owner !== body.owner); render(); return; }
     const map = {discover:'connect',console:'pair',pair:'pair_waiting_console',download:'connecting',refresh_users:'connecting',patch:'patching',swap:'patching',swap_many:'patching',upload:'preparing',restore:'restore',account:'edit'};
     if (action === 'network') { localError = null; dismissedError = errorKey(); state.network = {ok:true,proxy:false}; render(); return; }
+    if (action === 'ipv6_on') { state.ipv6 = {...state.ipv6,ok:true,fix:false,windows:false,last:'on'}; render(); return; }
     if (action === 'cancel') { setScenario({pair:'pair',download:'download',patch:'edit',upload:'upload',restore:'upload'}[state.job.kind] || 'edit'); return; }
     if (map[action]) {
       const sameSubnet = state?.console?.sameSubnet;
@@ -5579,9 +5597,9 @@
     if (action === 'accounts') { localError = null; dismissedError = errorKey(); view = 'accounts'; openDd = ''; pickConsole = false; render(); return; }   // Choose account: Switch account, nothing sent
     if (action === 'refresh') { localError = null; if (MOCK) { dismissedError = errorKey(); render(); } else await readState(); return; }
     if (pending || offline || exited || quitting) return;
-    if (running() && !['cancel','choose_account'].includes(action)) return;
+    if (running() && !['cancel','choose_account','ipv6_on'].includes(action)) return;
     if (action === 'cancel' && protectedTransfer()) return;
-    if (!['network','discover','console','cancel','forget_account'].includes(action) && state?.network?.ok !== true) return;
+    if (!['network','discover','console','cancel','forget_account','ipv6_on'].includes(action) && state?.network?.ok !== true) return;
     if (action === 'upload' && (!deleted || subnetMismatch() || savesBlocked())) { localError = null; dismissedError = errorKey(); render(); return; }
     if (KEY_WAITS.includes(action) && needKey()) return;   // no GarlicSaves key yet: the key card comes first (the buttons say so)
     if (action === 'patch') {

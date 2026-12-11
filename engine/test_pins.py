@@ -64,6 +64,9 @@ ROUND_0_6_4 = {   # 0.6.4's round (BASE 0.6.3), kept for the record: those lines
 # ROUND: a module that is not in BASE and not here, or whose bytes differ from the hash here, is a difference no test
 # expects. tools\pins_round.py leaves a module named here alone. Each next update (BASE moved): empty it.
 NEW_MODULES = {
+    # 2026-12-11, 0.9.1: is IPv6 on for the PS5's network adapter, and the button that turns it on (Windows asks the user).
+    # Its own tests: engine/test_ipv6.py
+    'ipv6.py': 'b53b30c7fe037e6847a1b29e578b6fa90315595f537c13cd597795124086a1bb',
     # 2026-12-10 Trial: the editor's side of the exploration pack (engine/contrib, by Whiteshark): rows for money.scan and
     # the checked apply for money.patch. Its own tests: engine/test_explore_trials.py
     'explore_trials.py': '34d434b3bcdf0f08d73775e6a218df2db61caf21ccf653b1f1d9aec4f4ab9158',

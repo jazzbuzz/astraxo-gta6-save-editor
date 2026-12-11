@@ -60,6 +60,9 @@
      "changes, oe, pk = body['changes'], body.get('outfitEditor') or None, body.get('pocket') or None",
      "cp, tr = body.get('completion') or None, body.get('trophies') or None      # job_patch refuses all four here",
      "return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr))})",
+     "return self._send(200, public_state())",
+     "if path == '/api/ipv6_on':       # 0.9.1: turn IPv6 on for the PS5's network adapter (Windows asks the user first)",
+     "ipv6_on()",
      "if path == '/api/backups':           # 0.8.8 Trial: the user's own saves kept before a swap (Community, My backups)",
      "return self._send(200, safe_backups())",
      "if path == '/api/share_read':        # 0.8.9 Trial: what a pasted share code holds (nothing written)",
@@ -137,6 +140,9 @@
      "changes, oe, pk = body['changes'], body.get('outfitEditor') or None, body.get('pocket') or None",
      "cp, tr = body.get('completion') or None, body.get('trophies') or None      # job_patch refuses all four here",
      "return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr))})",
+     "return self._send(200, public_state())",
+     "if path == '/api/ipv6_on':       # 0.9.1: turn IPv6 on for the PS5's network adapter (Windows asks the user first)",
+     "ipv6_on()",
      "if path == '/api/backups':           # 0.8.8 Trial: the user's own saves kept before a swap (Community, My backups)",
      "return self._send(200, safe_backups())",
      "if path == '/api/share_read':        # 0.8.9 Trial: what a pasted share code holds (nothing written)",
@@ -369,6 +375,25 @@
      "time.sleep(0.5)"
     ]
    ],
+   "_send_upload": [
+    [],
+    [
+     "over_ipv6 = False                   # 0.9.1: the PS5 was told to come over IPv6, and no data connection came yet",
+     "over_ipv6 = 'extended reply, data over ipv6' in low",
+     "elif '[compat] this answer names another' in low:",
+     "log(line[low.find('[compat]'):])",
+     "elif '[data] connection from' in low:",
+     "over_ipv6 = False",
+     "with LOCK:",
+     "if JOB.get('hint') == 'ipv6_no_data':       # it came after all",
+     "JOB['hint'] = None",
+     "elif '[cmd] session ended' in low and over_ipv6 and not files:",
+     "# 0.9.1: this PS5 took the IPv6 answer and left without coming for the data (it shows NW-102264-5). The helper",
+     "# waits on, and its next answer names another IPv6 address of this PC (dt_source.ipv6_for_try).",
+     "over_ipv6 = False",
+     "stage('waiting_console', hint='ipv6_no_data')"
+    ]
+   ],
    "_trial_picks": [
     [
      "save (neon_outfits.trial_picks). Gun kits, parts and finishes are gated by their writer (neon_weapons, allow_trial).\"\"\""
@@ -438,6 +463,24 @@
     [
      "if kind == 'g':                            # 2026-12-10: the credit line of the Clothing and Outfits pages",
      "return SG_PAGE if ident == 'savegarage' else None"
+    ]
+   ],
+   "diagnose": [
+    [
+     "for f in [pool.submit(fn) for fn in (internet, console, network, other_apps)]:",
+     "order = ['internet', 'key', 'console', 'paired', 'network', 'apps', 'disk', 'app']"
+    ],
+    [
+     "def over_ipv6():                    # 0.9.1: only for a PS5 that is not known to fetch its saves over IPv4",
+     "v = ipv6_view()",
+     "if v and v['need'] is not False and v['ok'] is not None:",
+     "put('ipv6', 'IPv6 for the upload', 'ok' if v['ok'] else 'warn',",
+     "'On for this PC’s network connection' if v['ok'] else 'Off for this PC’s network connection. %s fetches the save only over IPv6'",
+     "% ('Your PS5' if v['need'] else 'A PS5 Pro, a PS5 Slim and some others'),",
+     "'' if v['ok'] else 'Open Upload and press “Turn on IPv6” before you delete the save on the PS5.')",
+     "",
+     "for f in [pool.submit(fn) for fn in (internet, console, network, over_ipv6, other_apps)]:",
+     "order = ['internet', 'key', 'console', 'paired', 'network', 'ipv6', 'apps', 'disk', 'app']"
     ]
    ],
    "garlic_login": [
@@ -597,11 +640,20 @@
      "if _patch_policy(changes, mp):"
     ]
    ],
+   "power_reply_line": [
+    [],
+    [
+     "if 'extended reply' in line or 'original reply' in line:",
+     "note_ipv6_need('extended reply' in line)"
+    ]
+   ],
    "public_state": [
     [],
     [
+     "v6 = ipv6_view()                            # outside LOCK too: it reads this PC's network adapters",
      "s['downloadOld'] = download_old()      # 0.8.8: getting or putting back a save needs a new download first",
-     "s['sgPics'] = sgpics is not None and sgpics.on()           # 2026-12-10: clothes pictures from savegarage.dev (off in a users' build)"
+     "s['sgPics'] = sgpics is not None and sgpics.on()           # 2026-12-10: clothes pictures from savegarage.dev (off in a users' build)",
+     "s['ipv6'] = v6                                             # 0.9.1: IPv6 on this PC, for the PS5s that need it"
     ]
    ],
    "restore_session": [
@@ -1625,9 +1677,12 @@
    "download_old": "e1bdea91e7f7835b1e4b416b5a46dfcd7082e7fe2a2e33a132fc7afb433f2512",
    "garlic_login_cancel": "a1804f2d943fcb65d2397b6d38cecf9a85e66e597f0880dffff3db413e4f8fa1",
    "inspect_api": "35d789a7368fced927dab2057cc7532a1e15eb89b36d3786076a097aa0d449c1",
+   "ipv6_on": "15d3294ed236db25386ec34f173c84c097872ffcf8f831518b1152fc8826e47b",
+   "ipv6_view": "1076fa51c0195df06f8707532e036cd239bc6a873dd461c7bb3fafb181657f16",
    "job_backup_restore": "527096ebc71e65004f7142759de76c2db94965ee2f0866229002bb8a7556a041",
    "mark_took": "a6fbaef294dc7ce1adf4f6306c444c44aebf6b606c88508d4a34044d0cdaa311",
    "need_fresh": "3fafd5dfbfbde47853943b05c509c75eab54595843f279fc1e474899dcc01305",
+   "note_ipv6_need": "8e8c6e763e2b3faf23277d503dcd699ce7f382ae665891ebba5afbb7a4f617ac",
    "note_took": "60c08e03d2baa805ef7e351cc2b314f7dbfc52650a449218867f6524a8b70640",
    "outfit_studio_read": "3b6f42af7e98b0676eb3028ff85742b3859dfe9516febfc65e583457b0279f4e",
    "safe_backup": "f0e92659aed9ca80ed22067c8fb3f4100a31e865ff02151dd881eb64b8c3024c",
@@ -1702,7 +1757,8 @@
    [
     "import json, os, sys, subprocess, threading, time, shutil, struct, zipfile, sqlite3, mimetypes, re, traceback, hashlib, hmac",
     "LOGIN = {'status': None, 'code': None, 'url': None, 'error': None}",
-    "PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/open_credit',"
+    "PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/open_credit',",
+    "'/api/open_export', '/api/phone_start', '/api/phone_stop', '/api/phone_info'}"
    ],
    [
     "import json, os, sys, zlib, subprocess, threading, time, shutil, struct, zipfile, sqlite3, mimetypes, re, traceback, hashlib, hmac",
@@ -1715,6 +1771,10 @@
     "import inspect_save                   # 2026-12-10: Inspect save, what a save holds (read only, engine/inspect_save.py)",
     "except ImportError:",
     "inspect_save = None",
+    "try:",
+    "import ipv6                           # 0.9.1: is IPv6 on for the PS5's network adapter, and the button that turns it on",
+    "except ImportError:",
+    "ipv6 = None",
     "try:",
     "import stage3d                        # 2026-12-10 Trial: Outfit studio's 3D stage, Save Garage's models (engine/stage3d.py)",
     "except ImportError:",
@@ -1733,12 +1793,15 @@
     "OE_FLAGS = ('allowUnwritten', 'allowUntested', 'acknowledgeUnverified')",
     "SAFE_KEEP = 60",
     "_SAFE_SHA = {}",
+    "IPV6 = {'host': None, 't': 0.0, 'v': None, 'busy': False, 'last': None}",
+    "IPV6_FRESH = 2.0",
     "SG_PAGE = 'https://github.com/NotHGM/save-garage'",
     "UI_TYPES = {'.woff2': 'font/woff2'}",
     "SHARE_ROUTE = re.compile(r'/pic/share/([a-z0-9_]{1,48})\\.webp')",
     "PAGE_TYPES = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',",
     "'.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.wasm': 'application/wasm'}",
-    "PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/garlic_login_cancel', '/api/open_credit',"
+    "PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/garlic_login_cancel', '/api/open_credit',",
+    "'/api/open_export', '/api/phone_start', '/api/phone_stop', '/api/phone_info', '/api/ipv6_on'}"
    ]
   ],
   "money.py": [
