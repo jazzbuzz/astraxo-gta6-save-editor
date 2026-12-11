@@ -89,10 +89,15 @@ if ((Test-Path -LiteralPath $out) -and (Get-ChildItem -LiteralPath $out -Force |
 }
 Say "output         : $out\GTA6SaveEditor ($Kind build, version $version)"
 $treeKind = Join-Path $root 'engine\build_kind.py'
-if (-not (Test-Path $treeKind) -or -not (Test-SameBytes ([IO.File]::ReadAllBytes($treeKind)) $treeBytes)) {
+# 0.9.3: the GitHub source has the free edition's own kind file (github-export\export_source.py writes it; git may give it
+# Windows line ends). Only the free build is made from it.
+$githubKind = "OWNER_BUILD = False`nFREE_BUILD = True`n"
+$fromGithub = (Test-Path $treeKind) -and ([IO.File]::ReadAllText($treeKind).Replace("`r`n", "`n") -ceq $githubKind)
+if ($fromGithub -and $Kind -ne 'free') { Say "FAILED: this is the GitHub source, the free edition: build it with -Kind free"; exit 1 }
+if (-not $fromGithub -and (-not (Test-Path $treeKind) -or -not (Test-SameBytes ([IO.File]::ReadAllBytes($treeKind)) $treeBytes))) {
     Say 'FAILED: engine\build_kind.py in the source tree must stay exactly "OWNER_BUILD = False" (only this script writes the kind files, into its snapshot)'; exit 1
 }
-Say 'source tree    : engine\build_kind.py says OWNER_BUILD = False'
+Say ('source tree    : engine\build_kind.py says {0}' -f $(if ($fromGithub) { 'FREE_BUILD = True (the GitHub source)' } else { 'OWNER_BUILD = False' }))
 $py = (Get-Command python -ErrorAction SilentlyContinue).Source
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $py -or -not $node) { Say 'FAILED: python and node must be on PATH'; exit 1 }

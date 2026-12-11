@@ -2821,7 +2821,34 @@
     wardUi.code = {key:'',hex:'',n:0,res:null,loading:false,err:'',slot:''};
     gunUi.kit = null;
     CX?.clear();   // 2026-12-10 Completion: its picks go with the others
+    picksGoneSet();   // wave 3a: picks emptied while the engine holds this save prepared
   }
+  // 2026-12-11 wave 3a (lead's brief, finding page-engine F1): the picks go on every draftVersion change (another save and
+  // back, an engine restart, a page reload), but the engine may still hold the save prepared, and every Prepare starts from
+  // the downloaded save (after a Save Swap: from the save swapped in, so the swap itself is never lost and is no reason to
+  // warn). So when the picks are emptied while the selected save is prepared, the page remembers that save
+  // and that Prepare, and says so (edit page, Review, the studio's save box) while the same Prepare is still there. A new
+  // successful Prepare or Restore original (acceptState), another save, PS5 user or console end it. A warning only.
+  let picksGone = null;   // {host, user, file, at: editedAt or null, changes: JSON}
+  function picksGoneSet() {
+    const s = libMode() ? null : currentSlot();
+    picksGone = s?.modified ? {host:state?.console?.host, user:state?.user?.id, file:s.file, at:s.editedAt ?? null, changes:JSON.stringify(s.changes || [])} : null;
+  }
+  function picksWarnOn() {
+    const g = picksGone, s = g && !libMode() && selected === g.file && state?.console?.host === g.host && state?.user?.id === g.user ? currentSlot() : null;
+    const now = JSON.stringify(s?.changes || []);   // an engine restart empties the list of the same Prepare
+    return !!s?.modified && (s.editedAt ?? null) === g.at && (now === g.changes || now === '[]') && (pwAll().length ? pwLost().length > 0 : !s.swappedFrom);
+  }
+  // the prepared changes the page knows, and those the next Prepare would replace: all but a Save Swap
+  const pwAll = () => { const cur = currentSlot()?.changes; return cur?.length ? cur : JSON.parse(picksGone?.changes || '[]'); };
+  const pwLost = () => pwAll().filter(c=>c?.kind !== 'swap');
+  const PW_KIND = {outfit_editor:'kindPresets', pocket:'pwPocket'};   // change kinds kindLabel does not name
+  function picksWarnText() {   // [head, body]; the page's own change names when there are 1 to 3 of them
+    const names = [...new Set(pwLost().map(c=>PW_KIND[c?.kind] ? t(PW_KIND[c.kind]) : kindLabel(c?.kind)))];
+    return [names.length && names.length <= 3 ? tv('pwHeadList',{list:names.join(', ')}) : t('pwHead'), tv('pwBody',{button:t('generate')})];
+  }
+  const picksWarn = () => { if (!picksWarnOn()) return ''; const [a, b] = picksWarnText(); return `<div class="banner warn picks-warn" id="picks-warn" role="alert">${icon('alert')}<span><strong>${esc(a)}</strong> ${esc(b)}</span></div>`; };
+  const picksWarnLine = () => picksWarnOn() ? `<p class="picks-warn-line" id="picks-warn-review" role="note">${icon('alert')}<span>${esc(picksWarnText().join(' '))}</span></p>` : '';
   // The engine rows follow the baskets: newValue = value + picks (outfitwear 1 -> 0), so Review and Prepare see them.
   function syncPicks() {
     const set = (row, v) => { if (row) draft[itemKey(row)] = money(v); };
@@ -3167,7 +3194,8 @@
   }
   // a car coming in for another one: the plate of the car going out, when it can be typed again and this car takes a plate.
   // Review 3: its 8 places as the save holds them (plate8: " XC 223 ", "J26 4B7 "), so Keep gives the same 8 bytes back
-  const plateOfOld = (out, inCar) => out && inCar?.studio && inCar.studio.plate?.ok !== false ? plateKeep(out.plate8 || out.plate) : '';
+  // none for a car with a shared build: that build is sent alone, without a plate, so "Keep plate" is not offered (0.9.3)
+  const plateOfOld = (out, inCar) => out && inCar?.studio && inCar.studio.plate?.ok !== false && !studio.get(inCar.id)?.x ? plateKeep(out.plate8 || out.plate) : '';
   // 0.8.5: why a typed plate is a Trial (a new car; an owned car plate_trial lets through)
   const PLATE_TRIAL = {
     new:'Before 0.8.3 the game put its own plate on new cars the first time they came out. If it does that again, set the plate here once the car came out.',
@@ -3230,6 +3258,9 @@
   // a shared build (a share code's look 'x', Share codes): a pick of your own in Car Studio replaces it (the engine takes a
   // look alone, never with other options); Remove (scRemove) and a reset of the changes drop it with the car
   const ownPick = s => { delete s.x; return s; };
+  // a car that leaves the phone list takes its shared build with it (0.9.3): a build left behind came back with the car at a
+  // later Swap, and the plate kept there was lost. A build of your own (Car Studio) stays for the next tick.
+  const dropShared = id => { if (studio.get(id)?.x) studio.delete(id); };
   function studioPick(id, as = id) {
     const s = studio.get(id), o = [];
     if (s?.x) return `${as}|x=${s.x}`;        // 2026-12-07: a saved look is the whole parts list, alone
@@ -4640,7 +4671,8 @@
   function studioHost() {
     return {MOCK, selected:()=>selected, who:WHO, esc, icon, button, t, tv, picBox, face, skeleton, blocked, render, toast, syncPicks, oedit:basket.oedit,
       request, demo:n=>window.SaveDemoOutfitStudio(n), find:sel=>root.querySelector(sel), scrollTo:id=>document.getElementById(id)?.scrollIntoView?.({block:'start'}),
-      canWear:n=>!!rowOf('presets', n) && !lookFor(n), wearPieces:studioWear, owner:()=>pol()?.owner === true};   // owner: the 3D body is on from the start; no "Wear it now" with a "Play as" look
+      canWear:n=>!!rowOf('presets', n) && !lookFor(n), wearPieces:studioWear, owner:()=>pol()?.owner === true,   // owner: the 3D body is on from the start; no "Wear it now" with a "Play as" look
+      picksWarn:()=>picksWarnOn() ? picksWarnText().join(' ') : ''};   // wave 3a: the save box says it too
   }
   // "Wear it now" for the studio's pieces: the Clothing tab's own path (basket.pieces, canWearPiece), one piece per body slot
   async function studioWear(n, ids) {
@@ -5067,7 +5099,7 @@
     const pickedLine = U.tabs.filter(x=>U.picked[x[0]]).map(x=>`${esc(x[2])} <b>${U.picked[x[0]]}</b>`).join(' · ');
     const catsBox = `<section class="cats" id="ed-cats" tabindex="-1"><div class="cats-head"><div><h2>${icon('bolt')}Edit your save</h2><p class="muted small">Pick a category. Each one opens on its own.</p>${pickedLine ? `<p class="small cat-picked" id="unlocks-picked">${th('unlocksPicked',{list:pickedLine})} ${esc(tv('unlocksApply',{button:t('generate')}))}</p>` : ''}</div>${button(t('maxAll'),'maxEverything','max-all',blocked())}</div>${catBar(cats, U.picked, partsOf)}</section>${pane}`;
     const lib = slot.file === LIB;
-    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}</div>${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${catsBox}${lib ? '' : exportNote()}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${getChanges().some(i=>i.newValue === null) ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<details class="review" id="review"><summary><span id="review-sum">${esc(changeCount() ? 'Review: ' + countText(changeCount()) : 'Review changes')}</span></summary><ul class="review-list" id="review-list">${reviewItems() || '<li class="muted">Nothing changed yet.</li>'}</ul></details><nav class="edit-jump" aria-label="${esc(t('steps')[2])}">${jumps}</nav><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button('Undo all','resetAll','ghost small-btn',blocked() || !changeCount())}${lib ? button('Save as new copy','patchNew','ghost small-btn',blocked() || !canPatch()) : ''}${button(lib ? 'Save (overwrite)' : t('generate')+' →','patch','primary',blocked() || !canPatch())}</span></div></div>`;
+    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}</div>${picksWarn()}${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${catsBox}${lib ? '' : exportNote()}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${getChanges().some(i=>i.newValue === null) ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}${lib ? '' : picksWarnLine()}<details class="review" id="review"><summary><span id="review-sum">${esc(changeCount() ? 'Review: ' + countText(changeCount()) : 'Review changes')}</span></summary><ul class="review-list" id="review-list">${reviewItems() || '<li class="muted">Nothing changed yet.</li>'}</ul></details><nav class="edit-jump" aria-label="${esc(t('steps')[2])}">${jumps}</nav><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button('Undo all','resetAll','ghost small-btn',blocked() || !changeCount())}${lib ? button('Save as new copy','patchNew','ghost small-btn',blocked() || !canPatch()) : ''}${button(lib ? 'Save (overwrite)' : t('generate')+' →','patch','primary',blocked() || !canPatch())}</span></div></div>`;
   }
   function savesLine() {
     const l = limits();
@@ -5427,6 +5459,7 @@
     if (recovered) accountRetry = null;   // the engine may have restarted meanwhile, and its job numbers with it
     if (state?.job?.id !== next.job?.id || state?.readyToUpload !== next.readyToUpload || state?.console?.host !== next.console?.host) deleted = false;
     if (state?.job?.id !== next.job?.id || state?.console?.host !== next.console?.host || state?.user?.id !== next.user?.id) editAgain = false;
+    if (picksGone && next.job?.status === 'done' && ['patch','restore'].includes(next.job.kind) && (state?.job?.id !== next.job.id || state?.job?.status !== 'done')) picksGone = null;   // wave 3a: a new Prepare or Restore original (also for a save without a saved-at stamp)
     { const was = state?.garlic, now = next.garlic;   // a login that started or finished since, or a key that arrived: the failed request is old news
       if (keyUi.error && now && ((['pending','done'].includes(now.login?.status) && now.login.status !== was?.login?.status) || (now.hasKey && was?.hasKey === false))) keyUi.error = ''; }
     if (state?.job && next.job && state.job.id === next.job.id && state.job.status === 'running' && ['error','cancelled'].includes(next.job.status) && next.job.kind === 'download') cm.dlWant = false;
@@ -5694,7 +5727,7 @@
     if (action === 'vehSub') { vehUi.sub = vehUi.sub === el.dataset.sub ? '' : (el.dataset.sub || ''); vehUi.page = 1; render(); return; }
     if (action === 'hideTrials') { vehUi.hideTrials = !vehUi.hideTrials; vehUi.page = 1; render(); return; }
     if (action === 'vehMore') { vehUi.page++; render(); return; }
-    if (action === 'vehClear') { if (!blocked()) { basket.veh.clear(); syncPicks(); } render(); return; }
+    if (action === 'vehClear') { if (!blocked()) { for (const id of basket.veh) dropShared(id); basket.veh.clear(); syncPicks(); } render(); return; }
     if (action === 'gunKind') { gunUi.kind = el.dataset.kind || 'all'; render(); return; }
     if (action === 'gunKit') { gunUi.kit = gunUi.kit === el.dataset.id ? null : el.dataset.id; render(); if (gunUi.kit) document.getElementById('kit-panel')?.scrollIntoView?.({block:'nearest'}); return; }
     if (action === 'kitDone') { gunUi.kit = null; render(); return; }
@@ -6034,7 +6067,7 @@
     if (d.nv !== undefined) {             // one of each model; never past the room
       const c = (vehCat()?.items || []).find(x=>x.id === d.nv);
       if (c && phoneOpen() && !c.owned && !c.locked && !(isTrial(c) && !trialsOpen())) {
-        if (!el.checked) basket.veh.delete(c.id);
+        if (!el.checked) { basket.veh.delete(c.id); dropShared(c.id); }
         else if (!basket.veh.has(c.id) && !isCrash(c) && !famShut(c) && phoneNow().left > 0 && !(c.garage !== null && c.garage !== undefined && garageTicked(c.garage))) basket.veh.add(c.id);
       }
     } else if (d.gw !== undefined) {      // Add: today's 'gun' tick, or built from its stock kit when it has no 'gun' row

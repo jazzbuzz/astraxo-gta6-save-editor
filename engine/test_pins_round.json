@@ -1191,6 +1191,12 @@
      "for (h, pr), x in sorted(looks_data()['looks'].items(), key=lambda t: (t[1]['name'].lower(), t[0])) if (h, pr) not in known]",
      "b = (m or {}).get('build') or (m or {}).get('look_build') or {}",
      "and (v.get('look') or not b.get('air')) and isinstance(v.get('name'), str) and v['name'].strip()",
+     "# 0.9.3: the list's plain car IS this one-off (the Firebug Dominator: same model, preset and parts, listed as \"Vapid",
+     "# Dominator\"; 12 cars): it gets the one-off's name, as _merge_same does it where the one-off is an entry of its own",
+     "x = offer.get(mid)",
+     "if (x and norm(v['name']) not in names and not x.get('unique_of') and not x.get('plain_name') and (x['build'].get('preset') or 0) == preset",
+     "and set(_no_plate_words(x['build']['parts'])) - {OMITTED_PART} == set(_no_plate_words(parts)) - {OMITTED_PART}):",
+     "offer[mid] = dict(x, name=v['name'].strip(), name_src='savegarage', label=None, also=[_name(x)], plain_name=_name(x))",
      "note='one-off look %s (Save Garage 1.56.0 data)' % v['name'].strip() if v.get('look')",
      "else 'standout %s (Save Garage 1.55.0 data, DKSus17)' % v['name'].strip())})"
     ]

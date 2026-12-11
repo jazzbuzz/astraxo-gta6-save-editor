@@ -1,0 +1,1 @@
+Packaged into the Astra XO build only (update_app.ps1 -AstraXO): the editor then runs inside a signed-in Astra XO only.

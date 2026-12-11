@@ -688,6 +688,12 @@ def _standouts(by_id, offer):
                 yield vid, 'standout'
             continue
         if (m['hash'] & 0xffffffff, preset) in have or norm(v['name']) in names:
+            # 0.9.3: the list's plain car IS this one-off (the Firebug Dominator: same model, preset and parts, listed as "Vapid
+            # Dominator"; 12 cars): it gets the one-off's name, as _merge_same does it where the one-off is an entry of its own
+            x = offer.get(mid)
+            if (x and norm(v['name']) not in names and not x.get('unique_of') and not x.get('plain_name') and (x['build'].get('preset') or 0) == preset
+                    and set(_no_plate_words(x['build']['parts'])) - {OMITTED_PART} == set(_no_plate_words(parts)) - {OMITTED_PART}):
+                offer[mid] = dict(x, name=v['name'].strip(), name_src='savegarage', label=None, also=[_name(x)], plain_name=_name(x))
             yield vid, 'offered_already'
             continue
         e = {k: m.get(k) for k in ('hash', 'maker', 'maker_src', 'road', 'picture', 'picture_source', 'picture_credit',

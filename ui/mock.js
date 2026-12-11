@@ -629,7 +629,7 @@ window.SaveDemo = (() => {
   // Save Swap: the cars in one source save (the real app asks /api/swap_cars)
   // 2026-12-07 Trial: /api/car_looks, two saved looks (a car this save has not, a car it has)
   function carLooks() {
-    return {looks:[{id:'look00000001',model:'buccaneer',name:'Leopard Buccaneer',car:"'65 Albany Buccaneer",n:172,from:'JazzBuzz69 · The End of the Road',plate:'FUN',added:1796000000,parts:'0000000a'.repeat(172)},
+    return {looks:[{id:'look00000001',model:'buccaneer',name:'Leopard Buccaneer',car:"'65 Albany Buccaneer",n:172,from:'Friend_42 · The End of the Road',plate:'FUN',added:1796000000,parts:'0000000a'.repeat(172)},
       {id:'look00000002',model:'emerus',name:'Progen Emerus',car:'Progen Emerus',n:150,from:'Friend_99 · Manual save 2',plate:'ZOOM',added:1795900000,parts:'0000000b'.repeat(150)}]};
   }
   function swapCars(id) {

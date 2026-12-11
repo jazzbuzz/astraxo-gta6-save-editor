@@ -76,7 +76,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.9.2'
+VERSION = '0.9.3'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -6052,6 +6052,10 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.9.3': [   # 2026-12-11, the owner: "fix them all"
+        ('Improved', 'Edit save: a warning when this save still has prepared changes that the next Prepare would replace.'),
+        ('Fixed', 'Outfit studio: "Check and add to changes" now says so when nothing is on yet.'),
+        ('Fixed', 'Cars: 12 cars have their real name now, like the Firebug Dominator and the Charred Toros.')],
     '0.9.2': [   # 2026-12-11, the owner: "let it be automation"
         ('Fixed', 'Upload: IPv6 is automatic now. If your PS5 needs it, the editor turns it on. Choose Yes when Windows asks.'),
         ('Fixed', 'Upload: if the PS5 does not come for the save, start again on the PS5. The editor takes another way by itself.')],

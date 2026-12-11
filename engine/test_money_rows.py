@@ -61,8 +61,10 @@ def run(name, b, game_total):
 t0 = time.time()
 save02 = HERE.parent / 'testdata' / 'page' / 'save02.dat'
 run('save02', save02.read_bytes(), 1_000_999_789)
-own = Path(os.environ.get('USERPROFILE', '')) / 'GTA6SaveEditor/consoles/BC33296FC6A8/sessions/20261205-181724/dec/sdimg_SAVEDATASARC0005/SARC0005'
-if own.exists():
+# the path (below the user's folder) holds the number of a console, so it stands in testdata, which is never published
+ref = HERE.parent / 'testdata' / 'own_save.txt'
+own = Path(os.environ.get('USERPROFILE', '')) / ref.read_text('utf-8').strip() if ref.exists() else None
+if own and own.is_file():
     run('owner 2026-12-05', own.read_bytes(), 1_001_499_764)
 else:
     print('skipped: the owner\'s save of 2026-12-05 is not on this PC')

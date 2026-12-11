@@ -1244,6 +1244,8 @@ html:has(#power-dialog){overflow:hidden;scrollbar-gutter:auto}   /* a modal: the
 :is(.action-bar:has([data-action="patch"]:not(:disabled)),.card-body:has(> .mission-steps)>.actions:has([data-action="upload"]:not(:disabled)))::before{
   border-color:rgba(255,94,150,.5);box-shadow:0 20px 44px -14px rgba(0,0,0,.85),0 0 0 1px rgba(255,64,140,.14),0 -4px 16px -8px rgba(255,46,136,.7)}
 .action-bar>.inline-error{flex-basis:100%;margin:0;padding:4px 6px 0;font-weight:600}
+.action-bar>.picks-warn-line{flex-basis:100%;display:flex;align-items:flex-start;gap:8px;margin:0;padding:4px 6px 0;font-size:14px;font-weight:600;color:#FFE6B0}   /* wave 3a: prepared changes the page holds no picks for */
+.picks-warn-line .ico{flex:none;width:16px;height:16px;margin-top:2px;color:var(--warn)}
 .change-count{display:inline-flex;align-items:center;gap:9px;font:700 14px/1.2 var(--font-display);font-stretch:semi-condensed;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
 .change-count::before{content:"";flex:none;width:8px;height:8px;transform:rotate(45deg);background:var(--g-sunset);box-shadow:0 0 8px rgba(255,46,136,.8)}
 .action-bar:has(.review) .change-count{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}   /* still updated; the drawer toggle says the same */

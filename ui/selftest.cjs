@@ -5120,9 +5120,10 @@ async function outfitStudioChecks() {
   const tvx = (s, v) => String(s).replace(/\{(\w+)\}/g, (m, k)=>k in v ? String(v[k]) : m);
   const WL = JSON.parse(JSON.stringify(h.sandbox.SaveDemo.wardrobe(0, h.sandbox.SaveDemo.create('clothing_names').state)));
   const demoStudio = who => JSON.parse(JSON.stringify(h.sandbox.SaveDemoOutfitStudio(who)));
-  const real = async ({studio = demoStudio, hold = ()=>false, oeCheck = body=>({problems:{lucia:Object.fromEntries(Object.keys(body.edit.lucia.slots).map(k=>[k, []]))}})} = {}) => {
+  const real = async ({studio = demoStudio, hold = ()=>false, oeCheck = body=>({problems:{lucia:Object.fromEntries(Object.keys(body.edit.lucia.slots).map(k=>[k, []]))}}), setup = ()=>{}} = {}) => {
     const sent = [], held = [], st = JSON.parse(JSON.stringify(h.sandbox.SaveDemo.create('test_mode').state)), A = st.slots[0].file, B = 'sdimg_SAVEDATASARC0002';
     st.slots.find(s=>s.file === B).items = JSON.parse(JSON.stringify(st.slots[0].items));
+    setup(st, A);   // wave 3a: the engine state the page first reads (a save already prepared: restart or reload)
     const r = withStudio(createHarness(false)); await flush();
     const answer = (url, body) => url === '/api/outfit_studio' ? studio(body.who, body.slot) : url === '/api/wardrobe_list' ? {items:body.inv === 0 ? JSON.parse(JSON.stringify(WL)) : []}
       : url === '/api/outfit_editor_check' ? oeCheck(body) : url === '/api/patch' ? {job:'job1'} : url === '/api/catalog' ? JSON.parse(JSON.stringify(r.sandbox.SaveDemo.catalog(body.kind, body.inv, 'test_mode', st.policy))) : {};
@@ -5311,6 +5312,99 @@ async function outfitStudioChecks() {
       'Outfit studio (review): a second look saved after Prepare goes into another place; Prepare again sends both looks (the first one is not replaced)', [first, second, sent2]);
     const ph = s => [...String(s).matchAll(/\{(\w+)\}/g)].map(x=>x[1]).sort().join();
     check(LANGS.every(l=>typeof h.sandbox.UI_COPY[l].ostSlotMine === 'string' && ph(h.sandbox.UI_COPY[l].ostSlotMine) === 'n,name,pos'), 'Outfit studio (review): the "in your changes" place text is there in all 10 languages, with {pos}, {name} and {n}'); }
+  // F (wave 3a, finding page-engine F1): the picks are emptied on another save and back, and when the page opens while the
+  // engine already holds a save prepared (restart, reload), but Prepare starts from the downloaded save. The page then says
+  // so: on the edit page under the save picker, in the Review line before Prepare, and in the studio's Save as preset box.
+  // Engine shapes as measured on real saves: Prepare keeps revision and items; modified, changes and editedAt change;
+  // Restore original gives modified false, changes [] and no editedAt; after a restart the changes list is [].
+  const PW = l => h.sandbox.UI_COPY[l];
+  { const ph = s => [...String(s).matchAll(/\{(\w+)\}/g)].map(x=>x[1]).sort().join();
+    check(LANGS.every(l=>['pwHead','pwHeadList','pwBody','pwPocket'].every(k=>typeof PW(l)[k] === 'string' && PW(l)[k].length > 1) && ph(PW(l).pwHead) === '' && ph(PW(l).pwHeadList) === 'list' && ph(PW(l).pwBody) === 'button' && ph(PW(l).pwPocket) === ''),
+      'Prepared-changes warning: its texts are there in all 10 languages, with {list} and {button} where they belong'); }
+  // 0.9.3: "Take all off" while the save box is open, then "Check and add to changes": the page says why nothing is saved
+  { const t = await real();
+    await t.open(); await t.act('ostSaveOpen'); await t.act('ostClear');
+    const asked = t.posts('/api/outfit_editor_check').length; t.r.click('[data-action="ostSaveGo"]'); await settle();
+    check(t.Q('.ost-save') && t.msg().includes(EN.ostEmptyLook) && t.posts('/api/outfit_editor_check').length === asked && !t.S.check?.busy,
+      'Outfit studio: after "Take all off" the button of the save box says that nothing is on yet, and asks the editor nothing', [t.msg()]); }
+  const unprepB = st => { const b = st.slots.find(s=>s.file === 'sdimg_SAVEDATASARC0002'); Object.assign(b, {modified:false, changes:[]}); delete b.editedAt; };   // the demo's B waits with a Save Swap
+  const pwHere = t => ({page:t.Q('#picks-warn') ? deep(t.Q('#picks-warn')) : '', review:t.Q('#picks-warn-review') ? deep(t.Q('#picks-warn-review')) : '', box:t.Q('.ost-picks-warn') ? deep(t.Q('.ost-picks-warn')) : ''});
+  const pwBody = tvx(EN.pwBody, {button:EN.generate}), BANK = 'inv:0:329', JCASH = 'inv:1:303';   // the demo save's bank and Jason's cash rows
+  // Prepare on save A (a look and a bank amount), "Change, then prepare again" (no warning), another save (no warning), back
+  // to A: the warning names the earlier changes and stays after a new pick; the next successful Prepare (new editedAt) ends it
+  { const t = await real({setup:unprepB});
+    await t.open(); await t.act('ostSaveOpen'); t.r.click('[data-action="ostSaveGo"]'); await settle();
+    await t.act('rowMax', {'data-key':BANK});
+    const p1 = await t.prepare(), sl = t.st.slots.find(s=>s.file === t.A);
+    Object.assign(sl, {modified:true, changes:[{kind:'bank', from:5000, to:999999999}, {kind:'outfit_editor', from:0, to:1}], editedAt:1795500000}); t.st.readyToUpload = true;
+    t.st.job = {...t.st.job, id:2, kind:'patch', status:'done', stage:'ready_to_upload'};
+    await t.poll(); await settle();
+    await t.act('editAgain'); await settle(); await t.act('ostSaveOpen');
+    const same = pwHere(t);
+    check(p1.body?.outfitEditor && p1.body.changes.some(c=>c.idx === 329) && t.Q('[data-action="patch"]') && t.Q('.ost-save') && !same.page && !same.review && !same.box,
+      'Prepared-changes warning: same save, "Change, then prepare again" (the picks are kept): no warning on the page, in Review or in the save box', same);
+    await t.act('pickSlot', {'data-value':t.B}); await settle(); await t.act('ostSaveOpen');
+    const onB = pwHere(t);
+    check(t.Q('.ost-save') && !onB.page && !onB.review && !onB.box, 'Prepared-changes warning: on another save that is not prepared, no warning', onB);
+    await t.act('pickSlot', {'data-value':t.A}); await settle(); await t.act('ostSaveOpen');
+    const back = pwHere(t), head = tvx(EN.pwHeadList, {list:`${EN.bank}, ${EN.kindPresets}`}), next = el => el?.parent ? el.parent.children[el.parent.children.indexOf(el) + 1] : null;
+    check(back.page.includes(head) && back.page.includes(pwBody) && deep(t.Q('#picks-warn')?.querySelector('strong')).includes(head) && next(t.Q('.pickers')) === t.Q('#picks-warn'),
+      'Prepared-changes warning: Prepare, another save, back: under the save picker the page says this save already has prepared changes, names them (bank, saved outfits) and says the next Prepare replaces them', back.page);
+    check(back.review.includes(head) && back.review.includes(pwBody) && t.Q('#picks-warn-review').parent?.matches('.action-bar') && next(t.Q('#picks-warn-review'))?.matches('.review') && t.Q('.action-bar [data-action="patch"]'),
+      'Prepared-changes warning: the same words in the Review line, right before Prepare changes', back.review);
+    check(back.box.includes(head) && back.box.includes(pwBody) && t.Q('.ost-save .ost-picks-warn'), 'Prepared-changes warning: the studio\'s Save as preset box says it too', back.box);
+    await t.act('pickSlot', {'data-value':t.B}); await settle(); await t.act('ostSaveOpen');
+    const onB2 = pwHere(t), boxB = !!t.Q('.ost-save');
+    await t.act('pickSlot', {'data-value':t.A}); await settle(); await t.act('ostSaveOpen');
+    check(back.page && boxB && !onB2.page && !onB2.review && !onB2.box && pwHere(t).page.includes(head), 'Prepared-changes warning: another save ends it there (and save A says it again on the way back)', onB2);
+    const off = !!t.Q('[data-action="patch"]')?.disabled; await t.act('rowMax', {'data-key':JCASH});
+    const picked = pwHere(t);
+    check(off && !t.Q('[data-action="patch"]').disabled && picked.page.includes(head) && picked.review.includes(head) && picked.box.includes(head), 'Prepared-changes warning: it stays after a new pick (Prepare is on again)', picked);
+    for (const l of LANGS) { t.r.language(l); await flush();
+      const w = pwHere(t), T = PW(l), want = tvx(T.pwHeadList, {list:`${T.bank}, ${T.kindPresets}`});
+      check(w.page.includes(want) && w.page.includes(tvx(T.pwBody, {button:T.generate})) && w.review.includes(want) && w.box.includes(want) && !/\{(list|button)\}|undefined/.test(w.page + w.review + w.box),
+        `Prepared-changes warning in ${l}: the edit page, Review and the save box, no {placeholder} or "undefined" left`, w); }
+    t.r.language('en'); await flush();
+    const was = sl.changes; sl.changes = []; await t.poll(); await settle();   // an engine restart the page did not see (no console-less window)
+    const rs = pwHere(t); sl.changes = was; await t.poll(); await settle();
+    check(rs.page.includes(head) && rs.review.includes(head), 'Prepared-changes warning: an engine restart that empties the changes list keeps it, and still names the changes the page saw', rs);
+    const p2 = await t.prepare();
+    Object.assign(sl, {changes:[{kind:'cash', from:12500, to:20000}], editedAt:1795500060}); t.st.job = {...t.st.job, id:3}; await t.poll(); await settle();
+    await t.act('editAgain'); await settle(); await t.act('ostSaveOpen');   // a new job sends the page to Upload: back to the edit page
+    const after = pwHere(t);
+    check(back.page && t.Q('.pickers') && t.Q('.ost-save') && p2.body?.changes?.some(c=>c.idx === 303 && c.inv === 1) && !after.page && !after.review && !after.box, 'Prepared-changes warning: the next successful Prepare ends it (shown before, gone after)', after); }
+  // the page opens while the engine already holds save A prepared (an engine restart: changes []); Restore original ends it.
+  // A save without a saved-at stamp, so neither editedAt nor the changes list tells Restore apart: modified false does.
+  { const t = await real({setup:(st, A) => { unprepB(st); Object.assign(st.slots.find(s=>s.file === A), {modified:true, changes:[], editedAt:null}); st.readyToUpload = true;
+      st.job = {...st.job, id:4, kind:'patch', status:'done', stage:'ready_to_upload'}; }});
+    const up = !!t.Q('[data-action="editAgain"]'); await t.act('editAgain'); await settle(); await t.open(); await t.act('ostSaveOpen');
+    const w = pwHere(t);
+    check(up && w.page.includes(EN.pwHead) && w.page.includes(pwBody) && w.review.includes(EN.pwHead) && w.box.includes(EN.pwHead) && t.Q('.ost-save .ost-picks-warn'),
+      'Prepared-changes warning: a page that opens while the engine already holds the save prepared (restart, reload) says so on the edit page, in Review and in the save box', w);
+    const sl = t.st.slots.find(s=>s.file === t.A); Object.assign(sl, {modified:false, changes:[]}); delete sl.editedAt; t.st.readyToUpload = false;
+    t.st.job = {...t.st.job, id:5, kind:'restore', status:'done', stage:'ready_to_upload'}; await t.poll(); await settle();
+    const r = pwHere(t);
+    check(w.page && t.Q('.pickers') && !r.page && !r.review && !r.box, 'Prepared-changes warning: Restore original ends it (shown before, gone after)', r); }
+  // a Save Swap stays at the next Prepare (the engine starts from the save swapped in): alone it is no reason to warn, also
+  // after an engine restart that emptied the list; with other changes, only those are named
+  for (const [what, changes, warns] of [['a Save Swap alone', [{kind:'swap', from:0, to:1}], ''], ['a Save Swap, after an engine restart', [], ''], ['a Save Swap and a bank amount', [{kind:'swap', from:0, to:1}, {kind:'bank', from:5000, to:999999999}], tvx(EN.pwHeadList, {list:EN.bank})]]) {
+    const t = await real({setup:(st, A) => { unprepB(st); Object.assign(st.slots.find(s=>s.file === A), {modified:true, changes, editedAt:1795500000, swappedFrom:{user:'Friend_99', subtitle:'Back to the Coast'}}); st.readyToUpload = true;
+      st.job = {...st.job, id:8, kind:'patch', status:'done', stage:'ready_to_upload'}; }});
+    await t.act('editAgain'); await settle(); const w = pwHere(t);
+    check(t.Q('.pickers') && (warns ? w.page.includes(warns) && w.review.includes(warns) : !w.page && !w.review), `Prepared-changes warning: ${what}: ${warns ? 'names the bank amount only' : 'no warning'}`, w); }
+  // the next successful Prepare with the same changes list ends it: on a stamped save by its new editedAt alone (the job
+  // record left as it was), on a save without a saved-at stamp (editedAt missing every time) by the engine's new done job
+  for (const stamp of [true, false]) {
+    const t = await real({setup:(st, A) => { unprepB(st); Object.assign(st.slots.find(s=>s.file === A), {modified:true, changes:[{kind:'bank', from:5000, to:999999999}], editedAt:stamp ? 1795500000 : null}); st.readyToUpload = true;
+      st.job = {...st.job, id:6, kind:'patch', status:'done', stage:'ready_to_upload'}; }});
+    await t.act('editAgain'); await settle();
+    const w = pwHere(t);
+    await t.act('rowMax', {'data-key':BANK}); const p = await t.prepare();
+    if (stamp) t.st.slots.find(s=>s.file === t.A).editedAt = 1795500060; else t.st.job = {...t.st.job, id:7};
+    await t.poll(); await settle(); await t.act('editAgain'); await settle();
+    const r = pwHere(t);
+    check(w.page.includes(tvx(EN.pwHeadList, {list:EN.bank})) && p.body && t.Q('.pickers') && !r.page && !r.review,
+      `Prepared-changes warning: ${stamp ? 'a stamped save: the new editedAt' : 'a save without a saved-at stamp: the new done Prepare job'} ends it (same changes list; shown before, gone after)`, [w, r]); }
   // G (real-data-2): the 3D stage's 'ready' event lists its stand-in pieces (similar); the studio names them beside the
   // missing-pieces note, and a card whose picture is drawn from a stand-in 3D model gets a small 'similar model' mark
   { const storage = new Map([['astra.stage3d.on', '1']]), g = createHarness(true, storage), sb = g.sandbox, SIM = new Set(), simItems = [];
@@ -5680,6 +5774,15 @@ async function shareCodesChecks() {
       check((await add(r)).includes(ADDED),'Share codes (shared build): after Reset and Remove, Add works again');
       await T.remove(); await T.scAdd();
       check(JSON.stringify(await phonePick(r)) === JSON.stringify(['sanchez']),'Share codes (shared build): removed, then added again by hand, the car goes in plain, without the shared parts'); }
+    // 0.9.3: a car that leaves the phone list another way (a tick taken off, "Clear") takes its shared build with it, an own
+    // build stays; and "Keep plate" is not offered for a car that comes in with a shared build (it is sent without a plate)
+    for (const [way, off] of [['a tick taken off', r=>r.dispatch('change', new Element('input', {'data-nv':'sanchez'}, r.doc))], ['Clear', r=>r.dispatch('click', new Element('button', {'data-action':'vehClear'}, r.doc))]]) {
+      { const r = await carHarness(), T = tools(r);
+        await add(r); off(r); await settle(); const gone = !T.RQ('[data-action="scRemove"][data-id="sanchez"]'); await T.scAdd();
+        check(gone && JSON.stringify(await phonePick(r)) === JSON.stringify(['sanchez']),`Share codes (shared build): ${way}, then added again by hand: the car goes in plain, without the shared parts`); }
+      { const r = await carHarness(), T = tools(r);
+        await T.scAdd(); await T.studio(); await T.mod('5f0a0002'); await T.close(); off(r); await settle(); await T.scAdd();
+        check(JSON.stringify(await phonePick(r)) === JSON.stringify(['sanchez|m=5f0a0002']),`Share codes (shared build): ${way}, an own Car Studio build stays for the next tick`); } }
     // a save switch drops a shared build with the changes: the same car added later by hand goes in plain
     { const r = await carHarness(), T = tools(r);
       check((await add(r)).includes(ADDED),'Share codes (shared build): Add before the save switch');

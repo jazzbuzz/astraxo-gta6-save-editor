@@ -801,8 +801,11 @@ def case_review2():
                     n0[e['id']] = n0.get(e['id'], 0) + 1
         check(names.get(('tempesta', False)) == {'Pegassi Tempesta'} and names.get(('dominatorbuggy', False)) == {"'67 Dominator Buggy"}
               and names.get(('tempesta', True)) == {'Gold Rush Tempesta'} and names.get(('dominatorbuggy', True)) == {'Vapid Dominator Buggy'}
-              and n0 == {'tempesta': 17, 'dominatorbuggy': 1},
-              'V 6: 17 Tempestas and 1 Dominator Buggy with preset 0 keep the plain name (any preset but the one-off\'s too); with the one-off\'s preset, the one-off\'s', (names, n0))
+              and names.get(('dominator', True)) == {'Firebug Dominator'}
+              and names == {(i, y): {off[i]['name' if y else 'plain_name']} for i, y in names}
+              # 0.9.3: 12 more cars of the list have their one-off's name (test_standouts B), so 8 more models are counted here
+              and n0 == {'tempesta': 17, 'dominatorbuggy': 1, 'caracara4x4': 23, 'cheetah2': 1, 'elegy': 11, 'growler': 4, 'manana': 2, 'rumpo': 2, 'sfb1000': 1, 'toros': 13},
+              'V 6: 17 Tempestas, 1 Dominator Buggy and 57 cars of 8 more models with preset 0 keep the plain name (any preset but the one-off\'s too); with the one-off\'s preset, the one-off\'s', (names, n0))
         # review 3 (B4): one car, one name. A merged card is named for the one-off only when a car of the save has that name in
         # My cars; with only the plain car (testdata vehicles save07 and save08: a Dominator Buggy the game has not built yet)
         # the card has the plain name too. Over 329 different saves (testdata and Documents\GTA VI Saves): 235 cards named for a

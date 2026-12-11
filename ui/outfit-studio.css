@@ -85,6 +85,8 @@
 .ost-save h5{display:flex;align-items:center;gap:8px;margin:0;font-size:14px}
 .ost-save h5 .ico{width:18px;height:18px;color:rgb(var(--ost-c))}
 .ost-save p{margin:0}
+.ost-save .ost-picks-warn{display:flex;align-items:flex-start;gap:8px;font-size:13px;color:#ffd58a}   /* wave 3a: this save is prepared, the page holds no picks for it */
+.ost-picks-warn .ico{flex:none;width:16px;height:16px;margin-top:1px}
 
 /* ---- picker ---- */
 .ost-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}

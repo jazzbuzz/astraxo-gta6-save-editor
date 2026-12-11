@@ -314,6 +314,8 @@
       + `<label class="oe-name"><span>${h.esc(h.t('ostSlot'))}</span><select id="ost-slot" ${busy ? 'disabled' : ''}>${slots.map(opt).join('')}</select></label>`
       + `<label class="oe-name"><span>${h.esc(h.t('ostLabel'))}</span><select id="ost-label" ${busy ? 'disabled' : ''}>${labels.map(l=>`<option value="${l.hash}" ${l.hash === S.save.label ? 'selected' : ''}>${h.esc(l.name)}</option>`).join('')}</select></label>`
       + `<p class="muted small">${h.esc(h.tv('ostSaveNote', {who:h.who[n], button:h.t('generate')}))}</p>`
+      // wave 3a: this save is prepared, but the page holds no picks for it (the page's rule, app.js picksWarnOn)
+      + ((w => w ? `<p class="ost-picks-warn" role="note">${h.icon('alert')}<span>${h.esc(w)}</span></p>` : '')(h.picksWarn ? h.picksWarn() : ''))
       + `<div class="ost-acts">${h.button(busy ? h.t('ostChecking') : h.t('ostSaveGo'), 'ostSaveGo', 'primary small-btn', busy || h.blocked())}${h.button(h.t('ostCancel'), 'ostSaveCancel', 'ghost small-btn', busy)}</div></div>`;
   }
   function studio(h) {
@@ -337,7 +339,9 @@
   // ---- events -----------------------------------------------------------------------------------------------------------
   async function saveGo(h) {
     const n = S.n, d = dataOf(h, n)?.d, look = S.look[n], sv = S.save;
-    if (!d || !sv || !sv.slot || !look.length) return;
+    if (!d || !sv || !sv.slot) return;
+    // "Take all off" while the save box is open: say why nothing is saved (the button did nothing before 0.9.3)
+    if (!look.length) { S.msg = {n, kind:'bad', text:h.t('ostEmptyLook')}; h.render(); return; }
     const kits = look.map(x=>[x.id, x.state]), edit = {[WHO_KEY[n]]:{slots:{[sv.slot]:{kits, label:sv.label}}}};
     // 2026-12-11 review (save-safety-2): refused here, before the engine is asked, with the pieces named (barred)
     const bar = look.map(x=>info(n, x.id)).filter(i=>barred(i.v));
