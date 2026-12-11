@@ -1,4 +1,7 @@
 # Community fork — Fishing log: largest caught + totals (not Cal's challenges).
+# By Whiteshark (github.com/whiteshark-1975), GPL-3.0. Changed for Astra XO on 2026-12-10:
+#   - lives in engine/contrib, not engine/sgx (Save Garage's folder is replaced on every update): "from sgx import".
+# The weights this writes are made up (a largest catch needs a number); the editor's card says so.
 """Fill Progress → Animals → Fishing so species are not stuck on empty largest-caught.
 
 THE BUG
@@ -21,7 +24,7 @@ from __future__ import annotations
 
 import random
 
-from . import featurelib as fl
+from sgx import featurelib as fl
 
 FEATURE = "fishing_log"
 OWNER = "story000"  # 0x5b5eeffe in game-written fishing rows

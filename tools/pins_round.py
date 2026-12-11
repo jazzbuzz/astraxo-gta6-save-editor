@@ -22,7 +22,9 @@ def main():
     out = {'base': P.BASE_NAME, 'round': {}, 'new': {}, 'module': {}}
     for f in sorted(p.name for p in ENGINE.glob('*.py') if not p.name.startswith('test_')):
         if not (P.BASE / f).is_file():
-            raise SystemExit('%s: a new module (not in %s): record it by hand' % (f, P.BASE_NAME))
+            if f in P.NEW_MODULES:               # recorded by hand in test_pins.py (its sha256): nothing to record here
+                continue
+            raise SystemExit('%s: a new module (not in %s): record it by hand (test_pins.NEW_MODULES)' % (f, P.BASE_NAME))
         o, n = P.defs(P._src(f, True)), P.defs(P._src(f, False))
         gone = sorted(set(o) - set(n))
         if gone:

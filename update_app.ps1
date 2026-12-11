@@ -41,7 +41,8 @@ $neonData = @('engine\neon\NOTICE.md;engine\neon', 'engine\neon\vehicles.json;en
     'engine\neon\garments.json;engine\neon', 'engine\neon\garments_extra.json;engine\neon', 'engine\neon\clothes_ids.json;engine\neon', 'engine\neon\outfit_presets.json;engine\neon',
     # 2026-12-08 (0.8.4): the Save Garage data files; before 0.8.4 no build carried them (0.6.5's police variants, named
     # outfits and PS5 wardrobe lists ran only from the source tree)
-    'engine\neon\police_variants.json;engine\neon', 'engine\neon\named_outfits.json;engine\neon', 'engine\neon\wardrobe_ps5.json;engine\neon', 'engine\neon\standouts.json;engine\neon',
+    'engine\neon\police_variants.json;engine\neon', 'engine\neon\named_outfits.json;engine\neon', 'engine\neon\garment_families.json;engine\neon', 'engine\neon\wardrobe_ps5.json;engine\neon', 'engine\neon\standouts.json;engine\neon',
+    'engine\neon\car_parts.json;engine\neon', 'engine\neon\car_looks.json;engine\neon', 'engine\neon\LICENSE-Apache-2.0.txt;engine\neon',
     'engine\neon\pictures\CREDITS.txt;engine\neon\pictures', 'engine\neon\pictures\vehicles\*.webp;engine\neon\pictures\vehicles',
     'engine\neon\pictures\weapons\CREDITS.txt;engine\neon\pictures\weapons', 'engine\neon\pictures\weapons\index.json;engine\neon\pictures\weapons',
     'engine\neon\pictures\weapons\*.webp;engine\neon\pictures\weapons',
@@ -50,6 +51,7 @@ $neonData = @('engine\neon\NOTICE.md;engine\neon', 'engine\neon\vehicles.json;en
     'engine\rims\modpics.json;engine\rims', 'engine\rims\mods\*.webp;engine\rims\mods',
     'engine\rims\clothes.json;engine\rims', 'engine\rims\clothes\*.webp;engine\rims\clothes',
     'engine\rims\outfits.json;engine\rims', 'engine\rims\outfits\*.webp;engine\rims\outfits',
+    'engine\rims\shared_builds.json;engine\rims', 'engine\rims\shared\*.webp;engine\rims\shared',   # 0.8.9 Trial: shared builds (share codes)
     'engine\standouts\CREDITS.txt;engine\standouts', 'engine\standouts\*.webp;engine\standouts',   # 0.8.4: standout photos (DKSus17 via Save Garage)
     'engine\neon_catalog_pins.json;engine', 'engine\tested.json;engine', 'engine\gun_kits.json;engine', 'engine\garment_names.json;engine', 'engine\range_medals.json;engine', 'NOTICE.md;.')
 $missing = @($neonData | ForEach-Object { ($_ -split ';')[0] } | Where-Object { -not (Test-Path (Join-Path $root $_)) })
@@ -66,7 +68,7 @@ try {
         '--hidden-import', 'tempfile', '--hidden-import', 'argparse', '--hidden-import', 'contextlib', '--hidden-import', 'stat',
         '--hidden-import', 'zipfile', '--hidden-import', 'psutil', '--collect-all', 'cryptography', '--icon', "$root\assets\astraxo.ico")
     foreach ($d in $neonData) { $pyArgs += @('--add-data', "$root\$d") }
-    $pyArgs += @('--hidden-import', 'neon_catalog', '--hidden-import', 'neon_vehicles', '--hidden-import', 'neon_weapons', '--hidden-import', 'neon_outfits', '--hidden-import', 'save_doctor')
+    $pyArgs += @('--hidden-import', 'neon_catalog', '--hidden-import', 'neon_vehicles', '--hidden-import', 'neon_weapons', '--hidden-import', 'neon_outfits', '--hidden-import', 'save_doctor', '--hidden-import', 'sgpics')
     $pyArgs += @('--exclude-module', 'PIL')     # Pillow: only neon_catalog.py's offline picture tools (--provenance, --small) use it
     if ($AstraXO) { $pyArgs += @('--add-data', "$root\astraxo_only.flag;.") }   # editor runs inside a signed-in Astra XO only
     $ErrorActionPreference = 'Continue'

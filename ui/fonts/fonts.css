@@ -1,0 +1,6 @@
+/* 2026-12-10: the fonts of the Weapons, Clothing and Outfits pages, from this folder (they work offline). Archivo and
+   Onest are under the SIL Open Font License 1.1: Archivo-OFL.txt and Onest-OFL.txt beside them. Other scripts (Chinese,
+   Japanese, Korean) use the fonts of the computer, as the rest of the page does. */
+@font-face{font-family:"Archivo Web";src:url("archivo-display.woff2") format("woff2");font-weight:500 900;font-stretch:62% 100%;font-style:normal;font-display:swap}
+@font-face{font-family:"Archivo Web";src:url("archivo-display-italic.woff2") format("woff2");font-weight:600 900;font-stretch:62% 85%;font-style:italic;font-display:swap}
+@font-face{font-family:"Onest Web";src:url("onest-text.woff2") format("woff2");font-weight:400 700;font-style:normal;font-display:swap}

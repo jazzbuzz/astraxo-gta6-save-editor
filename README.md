@@ -4,14 +4,14 @@
 
 # Astra XO · GTA VI Save Editor
 
-> **Community fork note:** this repository fork starts from upstream **v1.6.61 / source-0.8.5**.  
-> See **[FORK_CHANGES.md](FORK_CHANGES.md)** for every patch we added (standouts, stunts/challenges, WAiNK map POIs, activities full+times, fishing largest-caught, `exploreUnlock`).  
+> **Community additions by Whiteshark:** the exploration work is part of the editor since 0.9.0 (Trophies & Map, Exploration pack, Trial; code in `engine/contrib`).  
+> See **[FORK_CHANGES.md](FORK_CHANGES.md)** for every patch (standouts, stunts/challenges, WAiNK map POIs, activities full+times, fishing largest-caught, `exploreUnlock`).  
 > Failure modes: **[docs/community-reference/DEAD_ANGLES.md](docs/community-reference/DEAD_ANGLES.md)** · hash tables: **[docs/community-reference/](docs/community-reference/)**.
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-0.7.6-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
-[![App](https://img.shields.io/badge/app-1.6.54-7b5cff?style=for-the-badge)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
+[![Editor](https://img.shields.io/badge/editor-0.9.0-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
 
@@ -24,7 +24,7 @@
 <a href="https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20DOWNLOAD%20THE%20APP-Windows%20.exe-ff4f9a?style=for-the-badge" alt="Download the app for Windows" height="50"></a>
 
 **The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
-Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 120 MB) and opens it.
+Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 200 MB) and opens it.
 
 [Everything in the tool](#-everything-in-the-tool) · [Cars](#-cars-with-real-photos) · [Community saves](#-community-saves) · [Share with Friends](#-share-with-friends) · [How to use](#how-to-use) · [FAQ](#faq)
 
@@ -69,6 +69,12 @@ https://github.com/user-attachments/assets/3b0b79bf-4908-40a2-9a97-c661b6725521
 | 👕 **Clothing & outfits** | 4,000+ clothing pieces for Lucia and Jason, ready-made outfits with photos, and an Outfit editor to build your own. | [Outfits](#-outfits--outfit-editor) |
 | 📈 **Stats & story** | Max skills, 240 health, full armor and Focus. Hot Together, clean record, scars and grime removed. | [Packages](#-packages) |
 | 🗺️ **World** | Full map revealed, all collectibles, all trophies and challenges, all 62 cheats. | [Packages](#-packages) |
+| 🏁 **Completion** *(Trial)* | Finish stunts, robberies, activities, collectibles and more toward 100%. | |
+| 🏆 **Trophies by name** *(Trial)* | See all 55 trophies and set the save progress behind 11 of them, one by one. | |
+| 🧭 **Exploration pack** *(Trial)* | By Whiteshark: unique cars, stunts, WAiNK scans, races and fishing. | |
+| 🧍 **Outfit studio** *(Trial)* | Dress the real 3D Lucia or Jason piece by piece, then save the look as an outfit. | |
+| 🔑 **Share codes** *(Trial)* | Paste a Save Garage code for a car or an outfit, or make your own code for a friend. | |
+| 🔎 **Inspect save** | See what a save holds (money, cars, clothes, weapons, cheats, progress) before it goes on your PS5. | |
 | 🔁 **Save Swap** | Copy any of your saves into your slot, from your PS5 accounts or a folder. Up to 3 at once. | [Save Swap](#-save-swap) |
 | 🩺 **Save Doctor** | Finds what can stop your game from loading and fixes it in one click. | [Save Doctor](#-save-doctor) |
 | 🌍 **Community saves** | Get saves shared by other players, or share yours. Votes, comments, search. | [Community](#-community-saves) |
@@ -165,7 +171,8 @@ Private: only people with the code can get the save. Codes stop after 24 hours a
 
 ### New features (Trial)
 
-New save edits carry a **Trial** label until they are confirmed on a real PS5. Among them: Outfit editor, Car Studio,
+New save edits carry a **Trial** label until they are confirmed on a real PS5. Among them: Completion, Trophies by name,
+the Exploration pack, Outfit studio, Share codes, Outfit editor, Car Studio,
 Garage planner, car upgrades (Turbo, Transmission, Nitrous), garages & properties, weapon variants shown in game,
 gold plating + camo, all 62 cheats, criminal profile **Professional**, locked relationship **Hot Together**, and removable advanced trackers.
 

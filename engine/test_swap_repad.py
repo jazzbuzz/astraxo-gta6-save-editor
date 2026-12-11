@@ -417,7 +417,11 @@ def t_real(found, old_swap):
             padded += 1
             line = [x for x in r['log'] if 'end of the save set as the game writes it' in x]
             print('  re-padded: %s: %s -> %s' % (lab, describe(b), describe(want)), flush=True)
-            check(ok and r['slot']['items'] == money.scan(b)['items'] and len(line) == 1
+            # 2026-12-10: a slot's rows are the editor's scan (app.scan_save: money.scan's rows and the exploration pack's,
+            # which only that scan asks for); the other rows are still money.scan's own, row for row
+            src_rows = app.scan_save(b, app.money_policy())['items']
+            check(ok and r['slot']['items'] == src_rows
+                  and [i for i in src_rows if i['kind'] not in money.EXPLORE_KINDS] == money.scan(b)['items'] and len(line) == 1
                   and line[0].endswith('%d zero bytes after its JSON (it had %d bytes there)' % (len(want) - json_end(b), len(b) - json_end(b))),
                   'R %s: the same items as the source; one Show details line for the re-pad' % lab, line)
             if old_swap:

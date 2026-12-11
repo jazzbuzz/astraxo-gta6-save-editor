@@ -1,4 +1,9 @@
 # Community fork addition — WAiNK / underwater scan-family ticks.
+# By Whiteshark (github.com/whiteshark-1975), GPL-3.0. Changed for Astra XO on 2026-12-10 (marked "Astra XO" below):
+#   - lives in engine/contrib, not engine/sgx (Save Garage's folder is replaced on every update): "from sgx import";
+#   - force is refused (not_offered): the scan gate is never bypassed in this editor. The sweep can stop Wyman's
+#     Classic Car Collection for good on a save that is not through it (Save Garage, collectibles2.py);
+#   - the two percentage rows go to 100 only when all 146 keys are found after the edit, as Save Garage writes them.
 """Mark the 146-key scan family (WAiNK + underwater + other scans) found.
 
 THE BUG WE HIT
@@ -29,15 +34,15 @@ opt-in and still skips dedicated Wyman keys.
 
 USAGE (savedit completion)
 --------------------------
-    {"wainkScans": true}                 # safe path; raises if gate closed
-    {"wainkScans": {"force": true}}      # bypass gate (risky — see above)
-    {"wainkScans": {"mapDiscovery": false}}  # skip map cats (not recommended)
+    waink_scans.apply(b, True)                      # safe path; raises mission_scans if the gate is closed
+    waink_scans.apply(b, {"mapDiscovery": False})   # skip map cats (not recommended)
+    force is not offered in Astra XO (not_offered).
 """
 from __future__ import annotations
 
 import time
 
-from . import checklist, collectibles2 as coll, discovery, featurelib as fl
+from sgx import checklist, collectibles2 as coll, discovery, featurelib as fl
 
 FEATURE = "waink_scans"
 TP = coll.TP
@@ -100,7 +105,9 @@ def apply(b, choice=None):
     if choice is True:
         choice = {}
     choice = choice or {}
-    force = choice.get("force") is True
+    if choice.get("force"):                # Astra XO: the gate is never bypassed (see RISK above)
+        raise fl.FeatureError("not_offered", "force: the scan gate is not bypassed in this editor")
+    force = False
     map_disc = True if "mapDiscovery" not in choice else choice["mapDiscovery"] is True
     skip_wyman = True if "skipWyman" not in choice else choice["skipWyman"] is True
     if set(choice) - {"force", "mapDiscovery", "skipWyman"}:
@@ -132,8 +139,12 @@ def apply(b, choice=None):
         s.set_text(coll.SEC, t)
 
     # Percent rows — checklist WAiNK + underwater
-    for line in ("waink", "underwater"):
-        st.set(TP, checklist.BY_KEY[line]["qual"], 100.0, "WAiNK / underwater completion")
+    # Astra XO: only with all 146 found (an entry the game holds in another state is kept, and then the lines stay)
+    all_found = coll._all_found(tabs, edits, "U", coll.SCAN146)
+    if all_found:
+        for line in ("waink", "underwater"):
+            if not st.set(TP, checklist.BY_KEY[line]["qual"], 100.0, "WAiNK / underwater completion"):
+                raise fl.FeatureError("layout_changed")
     if checklist.refresh_overall(st) is None:
         raise fl.FeatureError("layout_changed")
     txt, slog = st.apply()
@@ -149,6 +160,7 @@ def apply(b, choice=None):
             "skipWyman": skip_wyman,
             "wymanKeysSkipped": len(NEVER_WYMAN),
             "gateWasOpen": gate["open"],
+            "allFound": all_found,
             "waitingFor": gate.get("waitingFor"),
             "note": "SCAN146 + percents + map POIs for curiosities/landmarks/sculptures",
             "risk": "high" if force and not gate["open"] else "medium",

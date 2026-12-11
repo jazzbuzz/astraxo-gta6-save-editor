@@ -5,6 +5,9 @@ Run: python engine/test_clothes_pics.py"""
 import hashlib, io, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import neon_outfits as O
+import money as M, re
+from sgx import itemcatalog as _IC
+SGN = {int(x['id'], 16): x['n'] for x in _IC.ITEMS if isinstance(x.get('n'), str) and x['n'].startswith('garment_')}
 
 PASS, FAIL = [], []
 def check(ok, name, detail=''):
@@ -15,7 +18,7 @@ def check(ok, name, detail=''):
 here = os.path.dirname(os.path.abspath(__file__))
 d = json.load(open(os.path.join(here, 'rims', 'clothes.json'), encoding='utf-8'))
 pics = d['pics']
-check(len(pics) == 545 and 'six.mics.dev' in d['source']['site'], 'clothes.json: 545 pictures from six.mics.dev')
+check(len(pics) == 566 and 'six.mics.dev' in d['source']['site'], 'clothes.json: 566 pictures from six.mics.dev')  # 2026-12-10: 545 + 15 + 1 + 5 (tools/mics_clothes_pictures.py)
 ok = True
 for stem, h in pics.items():
     data = open(os.path.join(here, 'rims', 'clothes', stem + '.webp'), 'rb').read()
@@ -31,8 +34,26 @@ for n in (0, 1):
     check(all(g['pic'] in pics for g in named), 'character %d: every named picture exists' % n)
     # 0.6.5: the PS5-kept clothes of wardrobe_ps5.json (Save Garage facts) share the pictures of their type and style
     ps5 = [g for g in named if O.catalog()['by_item'].get(g['item'], {}).get('ps5')]
-    check(len(named) - len(ps5) == (1586, 801)[n], 'character %d: %d garments with a picture' % (n, (1586, 801)[n]), len(named) - len(ps5))
-    check(len(ps5) == (45, 78)[n], 'character %d: and %d of the PS5-kept clothes' % (n, (45, 78)[n]), len(ps5))
+    check(len(named) - len(ps5) == (1663, 1649)[n], 'character %d: %d garments with a picture' % (n, (1663, 1649)[n]), len(named) - len(ps5))
+    check(len(ps5) == (65, 78)[n], 'character %d: and %d of the PS5-kept clothes' % (n, (65, 78)[n]), len(ps5))
+    # 2026-12-10: a piece with no code gets the picture of its style by its item id in clothes_ids.json (as a typed code does)
+    _kid = lambda g: O.known_ids().get(g['item']) and '%s_%s_%03d' % (O.known_ids()[g['item']][0], O.known_ids()[g['item']][1], O.known_ids()[g['item']][4])
+    # by six.mics.dev's id list (clothes_ids.json) only: not hash-checked; for 45 of them no garment_* name hashes to the id
+    byid = [g for g in named if not g['code'] and g['pic'] == _kid(g)]
+    check(len(byid) == (23, 49)[n], 'character %d: %d pieces with no code have the picture of their id' % (n, (23, 49)[n]), len(byid))
+    # 2026-12-10 (phase 3): else the picture of the code Save Garage's name of the item gives, only where joaat of that very
+    # name is the item id; pictures only: the catalog entry keeps code None (nothing a save write reads changes)
+    bysg = [g for g in named if not g['code'] and g not in byid]
+    def _sg_ok(g):
+        nm = SGN.get(g['item'])
+        return bool(nm) and M.joaat(nm) & 0xffffffff == g['item'] and O.sg_codes()[g['item']] == re.sub(r'^garment_(s\d+_)?', '', nm) \
+            and g['pic'] == O._pic(O.sg_codes()[g['item']]) and g['code'] is None and g['name'] is None
+    check(len(bysg) == (46, 797)[n] and all(_sg_ok(g) for g in bysg),
+          'character %d: %d more pieces with no code have the picture of their Save Garage name, whose joaat is the item id' % (n, (46, 797)[n]), len(bysg))
+    check(len([g for g in named if g not in bysg and g not in ps5]) == (1617, 852)[n],
+          'character %d: before that link, %d garments with a picture (as before phase 3)' % (n, (1617, 852)[n]))
+    check(not any(g['pic'] for g in gc if not g['code'] and not _kid(g) and not O.sg_codes().get(g['item'])),
+          'character %d: no picture for an id neither clothes_ids.json nor a joaat-checked Save Garage name knows' % n)
 
 # the route, through the real handler method with a stand-in request
 import app

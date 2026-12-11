@@ -3,7 +3,8 @@
 # Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 # Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
-# STORY_GARMENTS and LUXURY_WATCHES from Save Garage's engine/itemcatalog.py.
+# STORY_GARMENTS and LUXURY_WATCHES from Save Garage's engine/itemcatalog.py; COLL_SHELLS and COLL_HIDEOUT_WATCHES
+# from its engine/collectibles2.py.
 """GTA VI 解密后 JSAV 存档的金额读取与修改。
 
 存档里钱的结构（2026-11 在 PS5 真机上逐项验证）：
@@ -304,6 +305,10 @@ def scan(b, policy=None):
     items += property_items(b)
     items += upgrade_items(b)
     items += profile_items(b)
+    if _kind_on(policy, 'playas'):               # 2026-12-10 Trial: Play as an NPC (play_as): Lucia as Mandy. Under the
+        items += playas_items(b)                 # policy only (app.money_policy: the owner build, until he says otherwise)
+    if _kind_on(policy, 'explore'):              # 2026-12-10 Trial: the exploration pack (explore_trials); it runs each
+        items += explore_items(b)                # feature on a copy to see what is left, so only the editor's scan asks
     items.sort(key=lambda x: (x.get('src', 'inv'), x['inv'], x['idx']))
     st = json.loads(secs[_sec(ents, SEC_STAT)])['$0x7a47cb05']['$0x0635cbd9']['$0x97232209']
     stats = st['$0x450ce2f0']['$data']
@@ -392,11 +397,11 @@ def _garage_spots(inv):
     main = _rows(inv, K_MAIN)
     item_of = {r[K_GUID]: r[K_ITEM] for r in main}
     taken = {(parents[r[K_PARENT]], r[K_SLOT]) for r in _rows(inv, K_CAR_LIST) if r[K_PARENT] < len(parents)}
-    props = _garage_properties(inv)
+    props, story = _garage_properties(inv), _story_parking(inv)
     out = []
     for r in main:
         n = GARAGES.get(r[K_ITEM])
-        if not n or r[K_PARENT] >= len(parents) or item_of.get(parents[r[K_PARENT]]) in IMPOUND or props.get(r[K_GUID]) is None:
+        if not n or r[K_GUID] in story or r[K_PARENT] >= len(parents) or item_of.get(parents[r[K_PARENT]]) in IMPOUND or props.get(r[K_GUID]) is None:
             continue
         out += [(r[K_GUID], k) for k in range(n) if (r[K_GUID], joaat('slotid_vehicle_%d' % k)) not in taken]
     return out
@@ -407,11 +412,22 @@ def _garage_spots(inv):
 # garage-parked cars checked (2026-11-29). The cars added before that fix kept the donor save's values, so they pointed at
 # a garage the player may not own and the Scooter Bros app could not deliver them ("unable to spawn").
 K_CAR_PROP, K_CAR_SPOT, SLOT_PROPERTY = '$0xb4ca9f4d', '$0xc63eb2eb', joaat('slotid_property')
+AMBIENT_PARKING = joaat('slotid_garage_container_ambient')
 
 
 def _s32(h):
     h &= 0xffffffff
     return h - (1 << 32) if h >= 1 << 31 else h
+
+
+def _story_parking(inv):
+    """0.8.9: the guids of the garage rows that are a safehouse's own parking (they hang under a row in slot
+    slotid_garage_container_ambient): the game parks its story cars there. No car is ever put or moved there (up to 0.8.8
+    Garage copies and the planner took those spots for free ones)."""
+    parents = _data(inv.get(K_PARENTS))
+    rows = _rows(inv, K_MAIN)
+    ambient = {r[K_GUID] for r in rows if r[K_SLOT] == AMBIENT_PARKING}
+    return {r[K_GUID] for r in rows if r[K_ITEM] in GARAGES and 0 <= r[K_PARENT] < len(parents) and parents[r[K_PARENT]] in ambient}
 
 
 def _garage_properties(inv):
@@ -604,34 +620,46 @@ def _ammo_owned(inv, root):
     return {r[K_ITEM] for r in _rows(inv, K_MAIN) if r[K_SLOT] == AMMO_SLOT and r[K_PARENT] < len(parents) and parents[r[K_PARENT]] == root}
 
 
-# Story clothes (2026-12-05 audit, refreshed to Save Garage 1.50.0): 193 garments the story itself hands out, tagged
-# 'story' in Save Garage's item catalogue (GPL-3.0, NotHGM, engine/itemcatalog.py, from tools/gen_storyitems.py), the 8
-# Mud Club race pieces (Thrillbillies) and Lucia's Cellerica cap among them. Owning one before its mission can stop that
-# mission (Bird in the Hand's wardrobe step, Chapter 5; the Mud Club race), so "All clothing" and the tiers leave out the
-# ones a character does not own yet; they still come with the story, and the Unlocks panel can still add one picked by hand.
+# Story clothes (2026-12-05 audit; refreshed to Save Garage 1.52.0 on 2026-12-10): the 238 items tagged 'story' in Save
+# Garage's item catalogue (GPL-3.0, NotHGM, engine/itemcatalog.py, from tools/gen_storyitems.py; our copy is
+# engine/sgx/itemcatalog.py): 191 garments the story itself hands out or sells once, and 47 weapon kits (never wardrobe
+# pieces, so they change nothing here). Among the garments: the 8 Mud Club race pieces (Thrillbillies), Lucia's Cellerica
+# cap, Jason's Blue Surgeon Gloves (Fresh Evidence), and the 44 garments of the Mud Club merch stall in Thrillbillies.
+# Owning one before its mission can stop that mission (Bird in the Hand's wardrobe step, Chapter 5; the Mud Club race;
+# Thrillbillies asks you to buy an outfit at the stall, and with its stock owned there is nothing left to buy), so "All
+# clothing" and the tiers leave out the ones a character does not own yet; they still come with the story, and the
+# Unlocks panel can still add one picked by hand.
+# 2026-12-10: the gloves and the 44 stall garments were missing here (the list was Save Garage 1.50.0's); "All clothing"
+# added 42 of the stall's pieces. Whiteshark reported the softlock and sent the 44 ids (Discord); they are exactly the
+# 44 Save Garage 1.52.0 tagged for its issue #129.
 STORY_GARMENTS = frozenset((
-    0x00663c84, 0x00e292b5, 0x00eb36e5, 0x02c11ce8, 0x063f7dd9, 0x080c9f97, 0x0a233319, 0x0c6e1c09, 0x0ca46b36,
-    0x0cb1ac53, 0x0e041161, 0x0e4ce3c3, 0x0e758813, 0x0eb4140c, 0x0ef64932, 0x14f5b874, 0x18350895, 0x19c0bda9,
-    0x19df6e2d, 0x1b95f267, 0x1e015dba, 0x1eac0ce3, 0x239be3cc, 0x2734929a, 0x28d00594, 0x295fd6ea, 0x2b2a5e7a,
-    0x2be6afc3, 0x2beab321, 0x2c4957b3, 0x2c653a69, 0x2c65966e, 0x2d4b3165, 0x2ee206ee, 0x2f1c94e7, 0x3009898d,
-    0x31747345, 0x31b30392, 0x324745ad, 0x3266b406, 0x3421f55b, 0x3616c698, 0x36f36229, 0x36f8c249, 0x38065d83,
-    0x3a8aaeef, 0x3b3c8e1c, 0x3b8e026d, 0x3bd7493f, 0x3df2b50d, 0x3e2ab6ef, 0x3ecf2f6c, 0x4244b86a, 0x446da60c,
-    0x45e381a0, 0x46cefaec, 0x4b76ed28, 0x4cde554c, 0x4fd5cabd, 0x5071bd4a, 0x50f88a6e, 0x5159b317, 0x520e3438,
-    0x54763c5c, 0x555e2464, 0x57091078, 0x572496a3, 0x5845b63a, 0x588726dd, 0x5b9b6240, 0x5cb1abb2, 0x5dda37fc,
-    0x5df2cdca, 0x60c5bbf0, 0x60daf863, 0x635f2675, 0x639ca278, 0x64572c77, 0x65761b58, 0x6856d78e, 0x692a9f4d,
-    0x69318308, 0x6970846a, 0x6a4fcd11, 0x6a97658e, 0x6ab504ea, 0x6acd0b77, 0x6e7f7bae, 0x6ff3db61, 0x70c4d65d,
+    0x00663c84, 0x00e292b5, 0x00eb36e5, 0x02c11ce8, 0x03a335c5, 0x063f7dd9, 0x080c9f97, 0x0894970c, 0x0a233319,
+    0x0c6e1c09, 0x0ca46b36, 0x0cb1ac53, 0x0e041161, 0x0e4ce3c3, 0x0e758813, 0x0eb4140c, 0x0ef64932, 0x14f5b874,
+    0x18350895, 0x19c0bda9, 0x19df6e2d, 0x1b95f267, 0x1e015dba, 0x1eac0ce3, 0x239be3cc, 0x26f77cef, 0x2734929a,
+    0x28d00594, 0x295fd6ea, 0x2b2a5e7a, 0x2be6afc3, 0x2beab321, 0x2c4957b3, 0x2c653a69, 0x2c65966e, 0x2d4b3165,
+    0x2ee206ee, 0x2f1c94e7, 0x3009898d, 0x31747345, 0x31b30392, 0x31d5a7e2, 0x324745ad, 0x3266b406, 0x33c695c7,
+    0x3421f55b, 0x342b975b, 0x349c8d36, 0x3616c698, 0x36f36229, 0x36f8c249, 0x37327447, 0x38065d83, 0x3a8aaeef,
+    0x3b3c8e1c, 0x3b8e026d, 0x3bd7493f, 0x3df2b50d, 0x3e2ab6ef, 0x3ecf2f6c, 0x4244b86a, 0x434e35a0, 0x446da60c,
+    0x45e381a0, 0x4665b0c8, 0x46cefaec, 0x4b76ed28, 0x4cde554c, 0x4fd5cabd, 0x5028444d, 0x5071bd4a, 0x5090d025,
+    0x50f88a6e, 0x5159b317, 0x520e3438, 0x54763c5c, 0x555e2464, 0x57091078, 0x572496a3, 0x5845b63a, 0x5871bdc2,
+    0x588726dd, 0x5b9b6240, 0x5cb1abb2, 0x5dda37fc, 0x5df2cdca, 0x60c5bbf0, 0x60daf863, 0x62ae0a73, 0x635f2675,
+    0x639ca278, 0x6413ce09, 0x64572c77, 0x65540ede, 0x65761b58, 0x6856d78e, 0x692a9f4d, 0x69318308, 0x6970846a,
+    0x6a4fcd11, 0x6a97658e, 0x6ab504ea, 0x6acd0b77, 0x6e7f7bae, 0x6ec63d37, 0x6ff3db61, 0x70bbc12e, 0x70c4d65d,
     0x71500633, 0x715f6fd5, 0x71ce2f14, 0x7260c7bb, 0x735ad275, 0x78331986, 0x78e5ea26, 0x79e5735b, 0x7bfeb245,
-    0x7da2183b, 0x7ed8f429, 0x80646787, 0x83a43efd, 0x840f48ac, 0x84807af7, 0x84cde3a0, 0x85c10cd2, 0x86094201,
-    0x86907e3f, 0x8a18fa6c, 0x8af6ecb7, 0x8d2fbcf5, 0x8da49816, 0x8e967c99, 0x8ea27e46, 0x92ac39dc, 0x94d10f9b,
-    0x94dc8fc6, 0x95587c52, 0x967d4685, 0x96ca337c, 0x97e22c2f, 0x98f34eb2, 0x99834301, 0x9b775a81, 0x9c1bf672,
-    0x9c4880c9, 0x9d09b5d0, 0x9e2f7319, 0x9e2ff786, 0x9f65abb0, 0xa0bb0fa6, 0xa0eac6b2, 0xa1e59519, 0xa3201269,
-    0xa33189a1, 0xa5ac3cfb, 0xa66d06e4, 0xa9d4522f, 0xab657cd9, 0xac0c448a, 0xac5c6ab0, 0xaec558f3, 0xaf27cfab,
-    0xb49856c4, 0xb5eedcd7, 0xbb5ae258, 0xbd1cca53, 0xbed2fd9f, 0xbeec3933, 0xc1ad6678, 0xc2087f54, 0xc487db86,
-    0xc609ab01, 0xc8db537a, 0xce38ac7f, 0xce737f21, 0xcfe4614a, 0xd39bb5c1, 0xd4526d76, 0xd4abd12b, 0xd59310a4,
-    0xd6587a06, 0xd88c531c, 0xda248785, 0xda4980bf, 0xda92f3d7, 0xdae69af9, 0xdd6a1fb3, 0xe2d331af, 0xe2e00556,
-    0xe3c07ceb, 0xe4e24e72, 0xe7097c92, 0xe75209b5, 0xe801bee6, 0xec552a26, 0xecdc9233, 0xedd918f6, 0xf1c72ab8,
-    0xf2abae5d, 0xf3922468, 0xf41cffd6, 0xf622a7d4, 0xf661a732, 0xf71dd6de, 0xf81cf70e, 0xf823d5f4, 0xf927f34a,
-    0xfa7c816b, 0xfbb41b17, 0xfec167a3, 0xffb3151d,
+    0x7da2183b, 0x7ed8f429, 0x7f18c348, 0x80646787, 0x8126e940, 0x83a43efd, 0x84054c40, 0x840f48ac, 0x84807af7,
+    0x84cde3a0, 0x85c10cd2, 0x86094201, 0x86907e3f, 0x87421b52, 0x87ddef72, 0x8a18fa6c, 0x8af6ecb7, 0x8c8642bf,
+    0x8d2fbcf5, 0x8d88af91, 0x8da49816, 0x8e967c99, 0x8ea27e46, 0x916767e5, 0x91e0d92f, 0x92ac39dc, 0x9319ea69,
+    0x94af362c, 0x94d10f9b, 0x94dc8fc6, 0x95587c52, 0x96178be5, 0x967d4685, 0x96ca337c, 0x97e22c2f, 0x98f34eb2,
+    0x99834301, 0x9b775a81, 0x9c1bf672, 0x9c4880c9, 0x9d09b5d0, 0x9e2f7319, 0x9e2ff786, 0x9f65abb0, 0xa0bb0fa6,
+    0xa0eac6b2, 0xa1e59519, 0xa3201269, 0xa33189a1, 0xa5ac3cfb, 0xa66d06e4, 0xa76cb8ab, 0xa9d4522f, 0xab657cd9,
+    0xac0c448a, 0xac5c6ab0, 0xaec558f3, 0xaf27cfab, 0xb49856c4, 0xb5eedcd7, 0xb5efd5b1, 0xbb5ae258, 0xbd1cca53,
+    0xbdfd1079, 0xbed2fd9f, 0xbeec3933, 0xc019b5a0, 0xc0eac5b3, 0xc1ad6678, 0xc2087f54, 0xc487db86, 0xc4d5737c,
+    0xc609ab01, 0xc8db537a, 0xce38ac7f, 0xce737f21, 0xcfe4614a, 0xd39bb5c1, 0xd4526d76, 0xd4abd12b, 0xd4ffd87f,
+    0xd59310a4, 0xd6587a06, 0xd7af164b, 0xd88c531c, 0xd9dae922, 0xda248785, 0xda4980bf, 0xda92f3d7, 0xdae69af9,
+    0xdd6a1fb3, 0xe055d3ce, 0xe2d331af, 0xe2e00556, 0xe3c07ceb, 0xe4e24e72, 0xe7097c92, 0xe75209b5, 0xe801bee6,
+    0xea653bb7, 0xec552a26, 0xecdc9233, 0xedd918f6, 0xf03ef4fc, 0xf0ec9058, 0xf1c72ab8, 0xf2abae5d, 0xf3922468,
+    0xf41cffd6, 0xf5f852dd, 0xf622a7d4, 0xf661a732, 0xf71dd6de, 0xf81cf70e, 0xf823d5f4, 0xf927f34a, 0xfa7c816b,
+    0xfbb41b17, 0xfc7c62c9, 0xfec167a3, 0xffb3151d,
 ))
 
 # Luxury watches (2026-12-05, Save Garage 1.50.0 tag 'watch', their issue #116): the 26 garment_s01_watch* pieces (14 for
@@ -649,6 +677,48 @@ def _ward_want(nth, have):
     watches not owned yet."""
     return [(item, slot) for item, slot in unlocks()['wardrobe'].get(str(nth), [])
             if item in have or (item & 0xffffffff) not in STORY_GARMENTS and (item & 0xffffffff) not in LUXURY_WATCHES]
+
+
+# The Mud Club merch stall's stock, per character (Save Garage 1.52.0, its issue #129; Whiteshark sent the same 44 ids):
+# 23 of Lucia's and 21 of Jason's, every one a story piece (STORY_GARMENTS; tested). save_doctor's 'stall' set is this list.
+STALL_GARMENTS = {
+    0: frozenset(int(x, 16) for x in (
+        '03a335c5 0894970c 26f77cef 31d5a7e2 33c695c7 342b975b 37327447 434e35a0 5090d025 6413ce09 65540ede 8126e940 '
+        '84054c40 9319ea69 a76cb8ab b5efd5b1 c4d5737c d4ffd87f d7af164b ea653bb7 f0ec9058 f5f852dd fc7c62c9').split()),
+    1: frozenset(int(x, 16) for x in (
+        '349c8d36 4665b0c8 5028444d 5871bdc2 62ae0a73 6ec63d37 70bbc12e 7f18c348 87421b52 87ddef72 8d88af91 916767e5 '
+        '91e0d92f 94af362c 96178be5 bdfd1079 c019b5a0 c0eac5b3 d9dae922 e055d3ce f03ef4fc').split()),
+}
+
+
+def stall_lock(ents, secs):
+    """2026-12-10 (the owner's yes): the Mud Club merch stall pieces (STALL_GARMENTS) that may not be added by hand yet:
+    {nth: items} while the save has no Thrillbillies record, or its records cannot be read (save_doctor's own reading,
+    _done_ids); {} once Thrillbillies is done. Owning the stall's stock before that mission stops it."""
+    try:
+        import save_doctor as sd                 # here, not at the top: save_doctor imports this module
+    except ImportError:                          # a build without Save Doctor: the mission cannot be read, the stall stays locked
+        return dict(STALL_GARMENTS)
+    done = sd._done_ids(ents, secs)
+    if done is not None and sd.MISSION['thrillbillies'][0] in done:
+        return {}
+    return dict(STALL_GARMENTS)
+
+
+def stall_refuse(ents, secs, nth, items):
+    """SaveError('stall_locked') when `items` (picked, typed or worn by hand for character nth) names a stall piece that
+    stall_lock holds back, of either character (a typed code can name the other one's), and that character nth does not
+    own yet; a piece it owns already changes nothing, as before."""
+    want = {it & 0xffffffff for it in items} & STORY_GARMENTS        # every stall piece is a story piece (tested)
+    if want:
+        want &= frozenset().union(*stall_lock(ents, secs).values())
+    if not want:
+        return
+    inv = _invs(secs[_sec(ents, SEC_INV)])[nth]
+    root = _wardrobe_root(inv)
+    have = {x & 0xffffffff for x in _wardrobe_owned(inv, root)} if root is not None else set()
+    if want - have:
+        raise SaveError('stall_locked')
 
 
 def unlock_items(invs, info):
@@ -690,7 +760,7 @@ def unlock_items(invs, info):
         have = set(_data(invs[0][K_CAR_LIST].get(K_ITEM)))
         info['garageFree'] = len(_garage_spots(invs[0]))
         for k, c in enumerate(cat['cars']):
-            if c['model'] in GARAGE_HIDDEN:
+            if c['model'] in GARAGE_HIDDEN or _buildless(c):
                 continue                         # 0.4.0: not offered as a Garage copy (owner, 2026-12-01)
             item = c.get('item') or joaat('vehiclespec_%s_base_spec_item' % c['model'])      # 'item': cars whose model name is unknown
             items.append({'src': 'car', 'inv': 0, 'idx': k, 'kind': 'car', 'name': c['name'], 'model': c['model'],
@@ -925,11 +995,14 @@ def wardrobe_list(b, nth):
     root = _wardrobe_root(inv)
     have = _wardrobe_owned(inv, root) if root is not None else set()
     out, counts, names = [], {}, garment_names()
+    lock = stall_lock(ents, secs).get(nth) or frozenset()     # 2026-12-10: the stall pieces held back until Thrillbillies
     for k, (item, slot) in enumerate(unlocks()['wardrobe'].get(str(nth), [])):
         c = WARD_SLOT_CAT.get(slot & 0xffffffff, 'Other')
         counts[c] = counts.get(c, 0) + 1
         out.append({'i': k, 'cat': c, 'label': '%s %04d' % (WARD_LABEL[c], counts[c]), 'owned': item in have,
                     'game': names.get('%08x' % (item & 0xffffffff)) or None})
+        if item not in have and (item & 0xffffffff) in lock:
+            out[-1]['locked'] = 'thrillbillies'
     return out
 
 
@@ -1105,6 +1178,8 @@ def _add_cars(txt, vtxt, models, used, want=None):
 
     def children(subs, parent):
         for item, slot, qty, flag, sub in subs:
+            if item & 0xffffffff in TRACKER_ROWS:        # 0.8.9: the Dubsta and Toros copies brought their donor's tracker
+                continue                                 # along: a mod shop refuses a car with one
             g = _fresh(used, 1, 2 ** 63 - 1)
             put(K_MAIN, {K_GUID: g, K_PARENT: pidx(parent), K_ITEM: item, K_SLOT: slot, K_QTY: qty, K_FLAG: flag})
             children(sub, g)
@@ -1113,7 +1188,7 @@ def _add_cars(txt, vtxt, models, used, want=None):
     vst = plates = None
     for model, (garage, k) in zip(models, spots):
         c = cat[model]
-        sb = None if c.get('record') else _stock_build(model)
+        sb = None if c.get('record') else _stock_build(model, c.get('item'))
         # a stock car: the game keeps it with no vehicle record (link 0), so the copy did too, and the game then built a
         # Jubilee without wheels (2026-12-05). Now one the catalog has a build for gets that build as its record.
         stock = not c.get('record') and sb is None
@@ -1154,11 +1229,20 @@ def _add_cars(txt, vtxt, models, used, want=None):
     return txt, vtxt, list(models)
 
 
-def _stock_build(model):
-    """neon_vehicles.stock_build(model), or None when the catalog cannot be read (the car stays record-less)."""
+TRACKER_ROWS = frozenset((0x2650b00f, 0x24532939))       # vehiclemod_advanced_tracker, vehiclemod_integrated_tracker
+
+
+def _buildless(c):
+    """0.8.9: a Garage copy (an unlocks.json car) without a record of its own and without a build in the catalog: the game would
+    build the car by itself from nothing (a Jubilee came without wheels, 2026-12-05), so it is not offered or written."""
+    return not c.get('record') and _stock_build(c['model'], c.get('item')) is None
+
+
+def _stock_build(model, item=None):
+    """neon_vehicles.stock_build(model, item), or None when the catalog cannot be read."""
     try:
         import neon_vehicles
-        return neon_vehicles.stock_build(model)
+        return neon_vehicles.stock_build(model, item)
     except Exception:
         return None
 
@@ -1932,10 +2016,52 @@ def _collectibles(txt):
         raise SaveError('layout_changed')
 
 
-def _coll_open(tabs):
-    """[(table, position)] of every findable entry that is not found yet, in table order (unique first)."""
+# 0.8.9 (2026-12-10), two more sets the editor leaves to the game; both lists and reasons are Save Garage 1.55.0's
+# (collectibles2.py, WYMAN'S SHELLS and HIDEOUT WATCHES; GitHub #166, #116, #138):
+#   * the 15 wreck shells of Wyman's Classic Car Collection. They are outside the 146-key scan family, so the guard of
+#     0.8.7 missed them: marked found, the wrecks are off the map and the mission can wait for them for ever;
+#   * the 8 luxury watches that lie in a gang hideout. Marked found before the hideout gave its watch, the pickup never
+#     registers and the hideout never counts as cleared (the game marks the key itself when the watch is taken).
+COLL_SHELLS = frozenset((0x19bdda73, 0x572e80f9, 0x0860b7b9, 0x6c6cab75, 0xe821aa64, 0x459290fb, 0xf6181328, 0xd2637ee8,
+                         0xa0159a4d, 0x50c8c888, 0x33c441b0, 0xcefaf090, 0x53c7ad65, 0xb02ce62e, 0xabd9fea9))
+COLL_HIDEOUT_WATCHES = frozenset((0xe3ac8044, 0xb24d97bb, 0x13495f7d, 0x5866552d, 0xd5795e0e, 0x1d3b4c56, 0x02a4a9ab,
+                                  0x751a8e9d))
+
+
+def _coll_guard():
+    """(scan keys, Wyman keys): the collectibles this editor leaves to the game (2026-12-10, the owner with Whiteshark:
+    "the wynants cars need also to be excluded").
+      * Wyman's five Classic Car Collection cars (wyman<car>vehicle): mission items, never marked found here;
+      * the 146-key scan family (WAiNK locations, underwater discoveries and mission scans; a save does not tell
+        them apart): marked only with Save Garage's scan gate open (_coll_gate).
+    Wyman's 15 wreck shells and the 8 hideout watches are sets of their own, outside that family (COLL_SHELLS and
+    COLL_HIDEOUT_WATCHES above): _coll_open never marks them.
+    Both lists are Save Garage's (sgx/collectibles2.py, THE SCAN FAMILY AND THE MISSIONS): a sweep of the family on a
+    save inside Wyman's chain took the wrecks off the map and the chain never moved again."""
+    from sgx import collectibles2 as c2
+    return (frozenset(k & 0xffffffff for k in c2.SCAN146), frozenset(k & 0xffffffff for k in c2.WYMAN.values()))
+
+
+def _coll_gate(ents, secs):
+    """(open, waiting) of Save Garage's scan gate for this save: open only with the story at 100% and Wyman's five
+    cars collected; waiting = what is missing, of 'story' and 'wyman'. Shut when it cannot be told."""
+    try:
+        from sgx import collectibles2 as c2, featurelib as fl
+        g = c2.scan_gate(c2._tables(secs[_sec(ents, SEC_COLL)]), fl.Stats(secs[_sec(ents, SEC_STAT)]))
+        return g['open'] is True, [w for w in g['waitingFor'] if w in ('story', 'wyman')]
+    except Exception:
+        return False, []
+
+
+def _coll_open(tabs, scans_open=False):
+    """[(table, position)] of every entry the editor may mark found and that is not found yet, in table order (unique
+    first): never one of Wyman's cars, their wreck shells or a hideout's watch, and a key of the scan family only with the
+    scan gate open (_coll_guard)."""
+    scans, wyman = _coll_guard()
     return [(name, n) for name in ('U', 'I') for n, k in enumerate(tabs[name][K_CKEYS])
-            if k & 0xffffffff not in COLL_SKIP and not tabs[name][K_CFLAGS][n]]
+            if k & 0xffffffff not in COLL_SKIP and not tabs[name][K_CFLAGS][n]
+            and k & 0xffffffff not in wyman and k & 0xffffffff not in COLL_SHELLS
+            and k & 0xffffffff not in COLL_HIDEOUT_WATCHES and (scans_open or k & 0xffffffff not in scans)]
 
 
 def _coll_count(tabs):
@@ -2018,6 +2144,21 @@ def medal_items(b):
              'value': r['gold'], 'max': r['all']}]
 
 
+EXPLORE_KINDS = ('uniquecars', 'stunts', 'waink', 'activities', 'fishing', 'explore')   # explore_trials.IDS
+
+
+def explore_items(b):
+    """2026-12-10 Trial: the exploration pack by Whiteshark (engine/explore_trials.py, engine/contrib): one row per
+    feature (src = kind = one of EXPLORE_KINDS), value 0 = something to do, 1 = done, max 1, with the numbers its card
+    shows. WAiNK with the scan gate closed: 'locked': True and 'waiting' (story / wyman); patch refuses it. No rows when
+    the pack cannot read the save. Only in a scan whose policy has 'explore' on (scan)."""
+    try:
+        import explore_trials
+        return explore_trials.rows(b)
+    except Exception:                            # a missing module or a save it cannot read: no rows, the scan goes on
+        return []
+
+
 def property_items(b):
     """2026-12-04 Trial: "Garages & properties" (engine/neon_properties.py): value = garages owned of the 'max' the game
     sells or gives; 'garages': [{id, name, owned, story}]. A change gives the ids it names ('ids'); none is taken away."""
@@ -2052,25 +2193,65 @@ def profile_items(b):
             for r in neon_profile.read(b)]
 
 
-def collectible_items(ents, secs):
+def playas_items(b):
+    """2026-12-10 Trial: "Play as" (engine/play_as.py), one row per look the save can take (today one: Lucia as Mandy,
+    after saves shared in the community): value 0, or 1 when the character's base look holds the look already. 'inv' is
+    the character, 'idx' the look's place in the list, 'look' its id, 'have' / 'all' the look's kits her base look holds.
+    No rows when the look data (play_as_looks) is missing or the save's PlayerAppearance is not laid out as the look's
+    source was. Only in a scan whose policy has 'playas' on (scan). While a row says 1, patch refuses saved outfits and
+    "wear it now" for that character (playas_look_on): they would put her own look next to the other one. That guard is
+    part of the feature: it works where the policy has 'playas' on (patch reads the row), so a build without the card
+    edits such a save as it always did. The game's outfit list ('named') and clothes for the wardrobe are not refused."""
     try:
-        found, findable = _coll_count(_collectibles(secs[_sec(ents, SEC_COLL)]))
-        return [{'src': 'collect', 'inv': 0, 'idx': 0, 'kind': 'collect', 'name': 'Collectibles', 'value': found, 'max': findable}]
-    except (SaveError, KeyError, IndexError, TypeError, ValueError):
+        import play_as
+        return [{'src': 'playas', 'inv': r['inv'], 'idx': i, 'kind': 'playas', 'name': 'Play as %s' % r['name'],
+                 'value': 1 if r['on'] else 0, 'max': 1, 'look': r['look'], 'who': r['who'], 'have': r['have'],
+                 'all': r['all']} for i, r in enumerate(play_as.read(b))]
+    except Exception:                            # a missing module: no rows, the scan goes on
+        return []
+
+
+def collectible_items(ents, secs):
+    """The Collectibles row: value = entries found, max = found + what "all" adds now. 2026-12-10: Wyman's cars are
+    never added and the scan keys only with the scan gate open (_coll_guard). While some are left to the game the
+    row says so: 'held' (how many), 'heldScans', 'heldShells' and 'heldWatches' (how many of them are scan keys, Wyman's
+    wreck shells and hideout watches; the others are Wyman's cars) and
+    'waiting' (what the scans wait for, of 'story', 'wyman'); a save with none held has the row of before."""
+    try:
+        tabs = _collectibles(secs[_sec(ents, SEC_COLL)])
+        found, findable = _coll_count(tabs)
+        gate, waiting = _coll_gate(ents, secs)
+        can = len(_coll_open(tabs, gate))
+        row = {'src': 'collect', 'inv': 0, 'idx': 0, 'kind': 'collect', 'name': 'Collectibles', 'value': found, 'max': found + can}
+        if found + can < findable:
+            scans = _coll_guard()[0]
+            left = lambda keys: sum(1 for name in ('U', 'I') for n, k in enumerate(tabs[name][K_CKEYS])
+                                    if k & 0xffffffff in keys and not tabs[name][K_CFLAGS][n])
+            row.update(held=findable - found - can, heldScans=0 if gate else left(scans), heldShells=left(COLL_SHELLS),
+                       heldWatches=left(COLL_HIDEOUT_WATCHES), waiting=waiting)
+        return [row]
+    except (SaveError, KeyError, IndexError, TypeError, ValueError, ImportError):
         return []
 
 
 def _apply_collectibles(ents, secs, it, nv, log):
-    """Mark `nv - value` more collectibles found (every one when nv is the max), as the game writes a find; when all are
-    found, raise their checklist percentages to 100 and the overall figure with them. Read back and checked."""
+    """Mark `nv - value` more collectibles found (every one the editor may mark when nv is the max), as the game writes
+    a find; when all are found, raise their checklist percentages to 100 and the overall figure with them. Read back and
+    checked. 2026-12-10: never Wyman's cars, their shells or a hideout's watch, and the scan keys only with the scan gate open (_coll_guard); while some
+    are left to the game no checklist line is raised, as for every part-way add before (not seen on a PS5 yet: whether
+    the game then shows the finished lines, such as the hoops, as full by itself)."""
     i = _sec(ents, SEC_COLL)
     txt = secs[i]
     tabs = _collectibles(txt)
     found, findable = _coll_count(tabs)
     if found != it['value']:
         raise SaveError('stale_item')
-    todo = _coll_open(tabs)
-    todo = todo if nv >= findable else todo[:nv - found]
+    try:
+        todo = _coll_open(tabs, _coll_gate(ents, secs)[0])
+    except ImportError:
+        raise SaveError('layout_changed')
+    held = findable - found - len(todo)
+    todo = todo if nv >= found + len(todo) else todo[:nv - found]
     if not todo:
         return
     j = json.loads(secs[_sec(ents, SEC_SPAWN)])
@@ -2108,7 +2289,7 @@ def _apply_collectibles(ents, secs, it, nv, log):
                 root[key][col]['$data'] = vals
     _check(txt, new, change)
     secs[i] = new
-    log.append({'what': 'collectibles', 'added': len(todo)})
+    log.append(dict({'what': 'collectibles', 'added': len(todo)}, **({'held': held} if held else {})))
     if found + len(todo) < findable:
         return
     # every collectible found: the checklist lines for them to 100, the overall figure up by 1% of each line's rise
@@ -2298,6 +2479,10 @@ def patch(b, changes, policy=None):
     want_variants = False                        # 2026-12-04 Trial: Weapon variants shown in game (neon_variants.apply)
     want_goldcamo = False                        # 2026-12-04 Trial: Gold plating + camo unlocked (neon_goldcamo.apply)
     want_medals = False                          # 2026-12-05 Trial: Gold medals: shooting range (neon_medals.apply)
+    want_explore = []                            # 2026-12-10 Trial: exploration pack features (explore_trials.apply)
+    want_playas = []                             # 2026-12-10 Trial: Play as an NPC: [(character, look id)] (play_as.apply)
+    look_on = {x['inv'] for x in info['items'] if x['kind'] == 'playas' and x['value'] == 1}   # ... who has a look on now
+    outfit_for = set()                           # ... whose saved outfits / worn outfit this edit changes
     want_props = []                              # 2026-12-04 Trial: Garages & properties to give (neon_properties.apply)
     want_upgrades = {}                           # 2026-12-04 Trial: car upgrades to add {record key: [ids]} (neon_upgrades.apply)
     add_tune = []                                # Car Studio changes to cars already owned (neon_vehicles.tune_entry)
@@ -2360,6 +2545,12 @@ def patch(b, changes, policy=None):
                 gun_kits.setdefault(it['inv'], []).extend(pick)
             continue
         if it['kind'] in OUTFIT_KINDS:           # 0.4.0 presets, outfitwear, garments: never capped (neon_outfits hook 2)
+            if it['kind'] in ('presets', 'outfitwear'):      # 2026-12-10 Play as an NPC: saved outfits and "wear it now"
+                if it['inv'] in look_on:         # write the look records and the worn-outfit slots that look fills. Never
+                    raise SaveError('playas_look_on')        # on a character who has the look on, and never in one edit
+                if any(n == it['inv'] for n, _ in want_playas):          # with the look. Clothes for the wardrobe
+                    raise SaveError('playas_with_outfits')   # ('garments') and the game's outfit list ('named': only its
+                outfit_for.add(it['inv'])        # own label slots, neon_outfits._put_named) touch none of them: allowed
             neon_changes.append(ch)
             continue
         nv = int(round(ch['newValue']))
@@ -2372,7 +2563,10 @@ def patch(b, changes, policy=None):
             continue
         if it['kind'] == 'wardrobe':             # only adds; never takes clothes away
             if ch.get('pick'):                   # the pieces picked in the Unlocks panel (catalog indexes), exactly those
-                add_wardrobe.append((it['inv'], frozenset(int(i) for i in ch['pick'])))
+                ward_picks, ward_cat = frozenset(int(i) for i in ch['pick']), unlocks()['wardrobe'].get(str(it['inv']), [])
+                # 2026-12-10: a Mud Club stall piece before Thrillbillies is refused, the whole change with it
+                stall_refuse(ents, secs, it['inv'], [ward_cat[k][0] for k in ward_picks if 0 <= k < len(ward_cat)])
+                add_wardrobe.append((it['inv'], ward_picks))
             elif nv > old:
                 add_wardrobe.append((it['inv'], None if nv >= it['max'] else nv - old))
             continue
@@ -2442,6 +2636,22 @@ def patch(b, changes, policy=None):
             if ch['newValue'] not in (0, 1):
                 raise SaveError('stale_item')
             want_goldcamo = want_goldcamo or ch['newValue'] > it['value']
+            continue
+        if it['kind'] in EXPLORE_KINDS:          # 2026-12-10 Trial: written last, on the finished save (explore_trials)
+            if ch['newValue'] not in (0, 1):
+                raise SaveError('stale_item')
+            if ch['newValue'] > it['value']:
+                if it.get('locked'):             # WAiNK while the scan gate is closed: never forced
+                    raise SaveError('explore_locked')
+                want_explore.append(it['kind'])
+            continue
+        if it['kind'] == 'playas':               # 2026-12-10 Trial: written on the finished save, below (play_as)
+            if ch['newValue'] not in (0, 1):
+                raise SaveError('stale_item')
+            if ch['newValue'] > it['value']:
+                if it['inv'] in outfit_for:      # the same refusal, the other way round (see OUTFIT_KINDS above)
+                    raise SaveError('playas_with_outfits')
+                want_playas.append((it['inv'], it['look']))
             continue
         if it['kind'] == 'medals':               # 2026-12-05 Trial: all 42 or nothing, on the finished save (neon_medals)
             if ch['newValue'] not in (it['value'], it['max']):
@@ -2524,10 +2734,10 @@ def patch(b, changes, policy=None):
             if skipped:
                 kp, kg = set(kp), set(kg)
                 phone_kept = sorted(kp)
-                for start, n, sw in phone_groups:    # a car Replace takes off the phone list stays when its new car is left out
-                    kept = sum(1 for j in range(start, start + n) if j in kp)
-                    for x in sw[kept:]:
-                        swap_phone.remove(x)
+                for start, n, sw in phone_groups:    # a car Replace takes off the phone list stays when its OWN new car is left out
+                    for j, x in enumerate(sw):       # (swap[j] goes out for pick[j]; 2026-12-10: it was the last ones, the wrong car)
+                        if start + j not in kp:
+                            swap_phone.remove(x)
                 for j, sw in car_swaps.items():      # ... and a car in a garage
                     if j not in kg:
                         for x in sw:
@@ -2542,7 +2752,7 @@ def patch(b, changes, policy=None):
     new_at = {j: i for i, j in enumerate(phone_kept)}
     swap_pairs = []
     for p0, pn, sw in phone_groups:
-        swap_pairs += list(zip([new_at[j] for j in range(p0, p0 + pn) if j in new_at], sw))
+        swap_pairs += [(new_at[p0 + j], x) for j, x in enumerate(sw) if p0 + j in new_at]
     car_rows0 = [r[K_GUID] for r in _rows(_invs(secs[i_inv])[0], K_CAR_LIST)] if swap_pairs else []
     plog = None
     gone, gone_serials = set(), set()
@@ -2588,7 +2798,7 @@ def patch(b, changes, policy=None):
     if add_tune:                                 # before any car is added: a new car's random plate sees the tuned plates
         import neon_vehicles
         i_vt = _sec(ents, SEC_VEH)
-        secs[i_vt], tlog = neon_vehicles.patch_tune(secs[i_inv], secs[i_vt], add_tune, policy)
+        secs[i_inv], secs[i_vt], tlog = neon_vehicles.patch_tune(secs[i_inv], secs[i_vt], add_tune, policy, swap_phone)   # 0.8.9: a car's part rows too
         log.append(tlog)
     if add_wardrobe or add_guns or add_ammo or add_cars or add_outfits or add_phone:
         before, used = secs[i_inv], _used_guids(_invs(secs[i_inv])) | gone   # a replaced car's guid is never reused
@@ -2615,12 +2825,14 @@ def patch(b, changes, policy=None):
                 neon_vehicles.check_garage_picks(secs[i_inv], secs[i_veh], add_cars, add_phone)
             secs[i_inv], secs[i_veh], placed = _add_cars(secs[i_inv], secs[i_veh], add_cars, used, add_spot)
             log.append({'what': 'cars', 'added': placed})
-        recorded = sum(1 for m in add_cars if {c['model']: c for c in unlocks()['cars']}[m].get('record') or _stock_build(m))   # stock cars: only with a catalog build
+        recorded = sum(1 for m in add_cars if not _buildless({c['model']: c for c in unlocks()['cars']}[m]))   # stock cars: only with a catalog build
         if add_phone:                            # after the garage copies: they count toward the 40 and as owned
             import neon_vehicles                 # the policy's rule, trials and Items ceiling (fail closed)
             # 0.8.5e: on a list already past the 40 rows, cars swapped (no more in than out) keep its length (cap)
             cap = len(car_rows0) if swap_pairs and len(car_rows0) > neon_vehicles.LIMIT \
                 and len(add_phone) + len(add_cars) <= len(set(swap_out + swap_phone)) else None
+            if swap_phone:                       # 0.8.9: these cars go out after the add: a new car may keep the plate of one
+                policy = dict(policy or {}, leaving=tuple(swap_phone))
             secs[i_inv], secs[i_veh], plog = neon_vehicles.patch_phone(secs[i_inv], secs[i_veh], add_phone, used, policy, cap)
             log.append(plog)
             recorded += plog['records']
@@ -2729,6 +2941,20 @@ def patch(b, changes, policy=None):
         except neon_profile.ProfileError as e:
             raise SaveError('profile_%s' % e)
         log.extend(plog)
+    if want_playas:                              # 2026-12-10 Trial: a character takes an NPC's look, on the finished
+        import play_as                           # save (only the exploration pack comes after it, and that never touches
+        try:                                     # PlayerAppearance); checks itself, all or nothing
+            out, plog = play_as.apply(out, [look for _, look in want_playas])
+        except play_as.PlayAsError as e:
+            raise SaveError('playas_%s' % e)
+        log.extend(plog)
+    if want_explore:                             # 2026-12-10 Trial: the exploration pack, after everything else, on the
+        import explore_trials                    # finished save; checks itself, all or nothing
+        try:
+            out, xlog = explore_trials.apply(out, want_explore)
+        except explore_trials.ExploreError as e:
+            raise SaveError('explore_%s' % e)
+        log.append(dict(xlog, what='explore', trial=True))
     if log and all(x.get('what') == 'cars_skipped' for x in log):   # 0.6.2: every pick was a car the save already has:
         e = SaveError('phone_duplicate')                            # nothing to prepare, and the names say which
         e.detail = 'Already in this save: %s. Nothing else was picked, so nothing changed.' % ', '.join(n for x in log for n in x['cars'])

@@ -234,6 +234,34 @@ def over_swaps(b, m):
           'swap_order: a new car where its old car was, other new rows at the end')
 
 
+def pair_cases(b):
+    """2026-12-10 (car review): a new car that is left out (the save has it already) keeps ITS old car, not another one. 0.8.9:
+    a second VERSION of a model is no longer left out (the game's own saves hold several), so the one left out here is a car
+    the save has, and two versions of one model both go in."""
+    fam = {}
+    own = set(nv.owned_versions(b))
+    st = state_of(b)
+    for i, e in nv.catalog_data()['offer'].items():
+        if i not in own and not e['build'].get('air') and not nv._owned(e, st):
+            fam.setdefault(e['hash'], []).append(i)
+    two = next(v for v in fam.values() if len(v) > 1)
+    one = next(v[0] for v in fam.values() if len(v) == 1)
+    outs = drive_ok(keep_street([c for c in mine_of(b) if c['swap'] and not c['last']]))[:3]
+    have = next(c['id'] for c in mine_of(b) if c['id'] in nv.catalog_data()['offer'] and c['id'] in own and c['id'] not in {x['id'] for x in outs})
+    out, log = money.patch(b, [change(b, [two[0], have, one], [c['g'] for c in outs])], POL)
+    left = {c['g'] for c in mine_of(out)}
+    check([c['g'] in left for c in outs] == [False, True, False], 'an owned car picked: the car of the one left out stays, the other two go')
+    check(len(mine_of(out)) == len(mine_of(b)), 'an owned car picked: no car is lost')
+    out, log = money.patch(b, [change(b, [two[0], two[1], one], [c['g'] for c in outs])], POL)
+    ids = [c['id'] for c in mine_of(out)]
+    check({two[0], two[1], one} <= set(ids) and not {c['g'] for c in outs} & {c['g'] for c in mine_of(out)} and len(ids) == len(mine_of(b)),
+          'two versions picked: both go in, all three old cars go out')
+    out, log = money.patch(b, [change(b, [two[1], two[0]], [outs[0]['g']])], POL)     # the page sends the swap first, adds after
+    ids = [c['id'] for c in mine_of(out)]
+    check({two[0], two[1]} <= set(ids) and outs[0]['g'] not in {c['g'] for c in mine_of(out)} and len(ids) == len(mine_of(b)) + 1,
+          'a swap and a plain add of another version of the same model: both go in, the old car goes out')
+
+
 def gm_row(b):
     return next((x for x in money.scan(b, POL)['items'] if x['kind'] == 'garagemove'), None)
 
@@ -341,6 +369,7 @@ def main():
     m = mine_of(b)
     check(len(m) == nv.LIMIT + 1, 'save04: %d cars (over)' % (nv.LIMIT + 1))
     over_swaps(b, m)
+    pair_cases(open(SAVE(1), 'rb').read())
     remove_cases()
     print('test_scooter.py: %d/%d passed (%.1f s)' % (passed, passed + failed, time.time() - t0))
     return failed == 0

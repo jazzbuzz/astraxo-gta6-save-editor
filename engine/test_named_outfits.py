@@ -95,11 +95,19 @@ check(sorted(o['preset'] for o in FILE if o['preset'] is not None) == sorted(hav
       '20 of them are also one of our presets, and \'preset\' names exactly that one (same character, garments and states)')
 check({o['name'] for o in FILE if o['preset'] is not None} >= {'Dirt Bike', 'Football', 'Nudist', 'Lingerie', 'Stripper', 'Diver', 'Jumpsuit', 'Coming Home', 'Colossus', 'SWAT', 'Costume Party'},
       'those 20 now carry their game names (Dirt Bike, Nudist, Lingerie ...): before, they were only presets the wardrobe never listed')
-want_pre = [p for p in cat['presets'] if not p['bodySet'] and p['i'] not in O.BODY_SETS and (p['nth'], tuple(p['kits'])) not in {(o['nth'], tuple(o['kits'])) for o in FILE}]
-check(len(PRE) == len(want_pre) == 31 and [o['n'] for o in PRE] == [O.PRESET_N0 + p['i'] for p in want_pre]
+want_pre = [p for p in cat['presets'] if not p['bodySet'] and not p.get('ownTrial') and p['i'] not in O.BODY_SETS and (p['nth'], tuple(p['kits'])) not in {(o['nth'], tuple(o['kits'])) for o in FILE}]
+check(len(PRE) == len(want_pre) == 34 and [o['n'] for o in PRE] == [O.PRESET_N0 + p['i'] for p in want_pre]
       and all(o['label'] == O.OUTFIT_LABEL == 0xcbe62f7c and o['flag'] == 0 and not o['ps5'] and o['variant'] is None
               and o['nth'] == p['nth'] and o['kits'] == [tuple(k) for k in p['kits']] and o['preset'] == p['i'] for o, p in zip(PRE, want_pre)),
-      '0.6.5: our other 31 looks are in the list too, under the game\'s name "Outfit" (cbe62f7c), flag 0, their own kits, n = 1000 + preset')
+      '0.6.5: our other 34 looks (3 new for Lucia, 2026-12-10) are in the list too, under the game\'s name "Outfit" (cbe62f7c), flag 0, their own kits, n = 1000 + preset')
+# 2026-12-11 (review): an own outfit marked "trial" (Blue Fur Mascot: from a share code, three pieces in no garment list, not
+# tried on a PS5) is offered on its own tile with its note only, not for the game's list (part C refuses its number too)
+OWN_TRIAL = [p for p in cat['presets'] if p.get('ownTrial')]
+check([(p['i'], p['nth'], p['name']) for p in OWN_TRIAL] == [(60, 1, 'Blue Fur Mascot')]
+      and not any(o['n'] == O.PRESET_N0 + 60 or o.get('preset') == 60 for o in NAMED)
+      and not any((o['nth'], [tuple(k) for k in o['kits']]) == (1, [tuple(k) for k in OWN_TRIAL[0]['kits']]) for o in NAMED)
+      and O.PRESET_N0 + 60 not in {o['n'] for o in O.named_offer(1)},
+      'an own outfit marked trial (Blue Fur Mascot, preset 60) is not offered for the game\'s list, by number or by its kits')
 check(not any(o['preset'] in O.BODY_SETS for o in PRE) and all(p['i'] not in {o['preset'] for o in PRE} for p in cat['presets'] if p['bodySet']),
       'no whole-body set (another player\'s body, tattoos and hair) goes into the list')
 check(len({(o['nth'], tuple(o['kits'])) for o in NAMED}) == len(NAMED), 'no look offered twice for a character')
@@ -127,9 +135,9 @@ for name, b in saves.items():
               and st['room'] == max(0, min(sum(1 for s in st['slots'] if s['state'] != 'outfit' and not s['hidden']), 10 - st['inUse'])),
               '%s %s: the row = the state (in use %d, room %d)' % (name, O.WHO[n], st['inUse'], st['room']))
         L = O.outfit_list(b, n)['named']
-        check(len(L['items']) == (45, 36)[n] and all(x['trial'] == 'outfit' for x in L['items'])
-              and sum(1 for x in L['items'] if x['src'] == 'preset') == (15, 16)[n],
-              '%s %s: outfit_list offers the named ones and our looks (Lucia 30 + 15, Jason 20 + 16)' % (name, O.WHO[n]))
+        check(len(L['items']) == (48, 36)[n] and all(x['trial'] == 'outfit' for x in L['items'])
+              and sum(1 for x in L['items'] if x['src'] == 'preset') == (18, 16)[n],
+              '%s %s: outfit_list offers the named ones and our looks (Lucia 30 + 18, Jason 20 + 16)' % (name, O.WHO[n]))
 
 # ======================================================================= C. add, exactly, and undo
 print('C. add and undo', flush=True)
@@ -157,6 +165,8 @@ check(st['inUse'] == 3 and [s['named'] for s in st['slots'][:3]] == L0[:3] and O
 check(refused('stale_item', put, nb, 0, [L0[0]]), 'C8: an outfit already in the list -> stale_item (never twice)')
 check(refused('stale_item', put, b, 0, [L0[0], L0[0]]), 'C9: a pick twice -> stale_item')
 check(refused('not_in_catalog', put, b, 0, [O.named_offer(1)[0]['n']]), 'C10: one of Jason\'s for Lucia -> not_in_catalog')
+check(refused('not_in_catalog', put, b, 1, [O.PRESET_N0 + 60]) and refused('not_in_catalog', put, b, 0, [O.PRESET_N0 + 60]),
+      'C10b: the own trial outfit\'s number (1060, Blue Fur Mascot) asked for by hand -> not_in_catalog, for either character')
 check(refused('not_in_catalog', put, b, 0, [True]) and refused('not_in_catalog', put, b, 0, [999]) and refused('not_in_catalog', put, b, 0, ['1']),
       'C11: a bool, an unknown n or a string -> not_in_catalog')
 
@@ -265,6 +275,37 @@ for name, sb in saves.items():
             nb, part = put(sb, n, offer[:1])
             k += check(len(part) == 1 and O.undo(nb, record(n, part)) == sb and only_looks(sb, nb), '%s %s: add one, undo' % (name, O.WHO[n]))
 check(k >= 10, 'H: add + undo on %d save/character pairs' % k)
+
+# ======================================================================= I. the pictures of an outfit card's pieces
+# 2026-12-11 (review): a card shows a piece with the same picture the Clothing list shows for it: by the garment's code, else
+# by its wardrobe item id. Before, a piece without a code had no picture on the card though the Clothing list had one.
+print('I. piece pictures', flush=True)
+
+
+def card_looks(x):
+    if isinstance(x, dict):
+        for kk, v in x.items():
+            if kk == 'look':
+                yield v
+            else:
+                yield from card_looks(v)
+    elif isinstance(x, list):
+        for y in x:
+            yield from card_looks(y)
+
+
+PICS = O.pics()
+for n in (0, 1):
+    shop = {'%08x' % g['item']: g['pic'] for g in O.garment_catalog(n)}          # the Clothing list: item -> its picture
+    pieces = [x for sb in saves.values() for look in card_looks(O.outfit_list(sb, n)) for x in look]
+    both = [x for x in pieces if x[0] in shop]
+    check(len(both) > 1000 and all(x[2] == shop[x[0]] for x in both),
+          'I1 %s: every outfit piece the Clothing list has (%d of %d) shows the same picture there and on the card'
+          % (O.WHO[n], len(both), len(pieces)))
+    check(all(x[2] is None or PICS.get(x[2]) for x in pieces), 'I2 %s: every picture named is one of our picture files' % O.WHO[n])
+    by_id = {x[0] for x in pieces if x[2] and not ((O.catalog().get('by_item') or {}).get(int(x[0], 16)) or {}).get('code')}
+    check(len(by_id) >= 30, 'I3 %s: pieces without a code get their picture by the wardrobe item id (%d different pieces)'
+          % (O.WHO[n], len(by_id)))
 
 print('%d passed, %d failed' % (len(PASSED), len(FAILED)))
 sys.exit(1 if FAILED else 0)

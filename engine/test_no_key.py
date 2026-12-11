@@ -871,6 +871,49 @@ def t_change_key():
         try:
             time.sleep(5)
             check(app.G.key == old and cfg()['workerKey'] == old and app.LOGIN['status'] == 'pending' and get_state()['garlic']['login']['approved'] is True, 'C5 approved while a task runs: the task keeps the old key')
+            # 2026-12-11 review: the approved key is not thrown away, and the engine does not close before it is written
+            post('/api/garlic_login_cancel')
+            check(app.LOGIN['status'] == 'pending' and app.LOGIN['approved'] is True, 'C5b "Keep my old key" after the approval changes nothing: the approved key still waits for the task', dict(app.LOGIN))
+
+            class Quit(Exception):
+                pass
+
+            def watch(fn):
+                me, n, sleep0, kill0 = threading.get_ident(), [0], time.sleep, app.kill_proc
+
+                def nap(s):
+                    if threading.get_ident() != me:
+                        return sleep0(s)
+                    n[0] += 1
+                    if n[0] > 3:
+                        raise Quit('stays')
+
+                def quits():
+                    raise Quit('closes')
+                time.sleep, app.kill_proc = nap, quits
+                try:
+                    fn()
+                except Quit as e:
+                    return str(e)
+                finally:
+                    time.sleep, app.kill_proc = sleep0, kill0
+            job0, quit0, seen0, log0 = app.JOB['status'], app.QUIT_WHEN_IDLE['on'], app.LAST_SEEN['t'], dict(app.LOGIN)
+            app.JOB['status'], app.QUIT_WHEN_IDLE['on'], app.LAST_SEEN['t'] = 'done', True, 0
+            waits = [watch(app.loader_watch), watch(app.idle_watch)]
+            app.LOGIN['approved'] = False
+            free = [watch(app.loader_watch), watch(app.idle_watch)]
+            app.LOGIN.update(log0)
+            app.JOB['status'], app.QUIT_WHEN_IDLE['on'], app.LAST_SEEN['t'] = job0, quit0, seen0
+            check(waits == ['stays', 'stays'] and free == ['closes', 'closes'], 'C5c the engine stays open while an approved key is not written yet, and closes as before without one', (waits, free))
+            # and an answer that is no JSON never shows its text (a page or a mark around a valid answer would carry the key)
+            real_sp = app.subprocess
+            app.subprocess = types.SimpleNamespace(TimeoutExpired=real_sp.TimeoutExpired, run=lambda *a, **k: types.SimpleNamespace(
+                returncode=0, stdout=b'\xef\xbb\xbf{"status":"authorized","worker_key":"made-up-key-123"}\n200'))
+            try:
+                raw = app._garlic_post('/api/v1/device/token', {})
+            finally:
+                app.subprocess = real_sp
+            check(raw == (200, {'error': 'GarlicSaves answered HTTP 200'}), 'C5d an answer of GarlicSaves that is no JSON is named by its number, never by its text', raw)
             code, out = post('/api/garlic_key', {'key': PASTED})
             check(code == 409 and out['error'] == 'busy' and app.G.key == old, 'C5 a pasted key is refused while a task runs', (code, out))
         finally:

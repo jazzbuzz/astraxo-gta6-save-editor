@@ -1,0 +1,71 @@
+/* 2026-12-11 Share codes (Trial): ui/share.js (paste a code, ready builds, make a code). Uses the page's tokens
+   (styles.css :root) and its tags, chips, buttons and check lines (.oe-check); everything here is scoped to .shc-*.
+   No files, no web addresses. */
+
+/* ---- the New features group entry ---- */
+.shc-zone .veh-h .ico{color:var(--cyan)}
+.shc-zone.joined{margin-top:12px;padding-top:0;border-top:0}
+.shc-card{position:relative;display:flex;align-items:center;gap:16px;padding:16px 18px;border-radius:var(--r-lg);overflow:hidden;
+  background:linear-gradient(115deg,rgba(43,228,240,.14),rgba(255,46,136,.10) 60%,rgba(255,255,255,.02)),var(--card);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 18px 40px -26px rgba(43,228,240,.7)}
+.shc-art{flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:var(--g-sunset);box-shadow:var(--glow-pink)}
+.shc-art .ico{width:28px;height:28px;color:#fff}
+.shc-card-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.shc-card-t b{font-size:1.05rem}
+.shc-card-t small{color:var(--muted);line-height:1.35}
+.shc-card .btn{flex:none;position:relative;z-index:1}
+
+/* ---- the open part ---- */
+.shc-body{display:flex;flex-direction:column;gap:14px;margin-top:12px;padding:16px;border-radius:var(--r-xl);background:rgba(255,255,255,.025);box-shadow:inset 0 0 0 1px var(--line-2)}
+.shc-tabs{display:flex;flex-wrap:wrap;gap:8px}
+.shc-pane{display:flex;flex-direction:column;gap:12px;min-width:0}
+.shc-paste,.shc-ready,.shc-make{display:flex;flex-direction:column;gap:10px;min-width:0}
+.shc-label{font-size:13px;color:var(--muted)}
+.shc-text,.shc-code{width:100%;min-height:84px;resize:vertical;font:13px/1.4 var(--font-mono,ui-monospace,monospace);word-break:break-all}
+.shc-code{min-height:56px}
+.shc-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.shc-safe{margin:0}
+.shc-code-id{opacity:.7;margin-left:4px}
+
+/* ---- a read code: car or outfit ---- */
+.shc-res{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:var(--r-lg);background:var(--card);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.shc-res-head{display:flex;align-items:center;gap:12px}
+.shc-res-ico{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:rgba(43,228,240,.12);color:var(--cyan-hi)}
+.shc-outfit .shc-res-ico{background:rgba(255,46,136,.14);color:#ffb3d4}
+.shc-res-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.shc-res-t b{overflow-wrap:anywhere}
+.shc-res-t small{color:var(--muted)}
+.shc-lost{font-size:13px;color:#ffd58a}
+.shc-lost ul{margin:4px 0 0;padding-left:18px}
+.shc-lost-none{margin:0}
+.shc-pieces{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}
+.shc-piece{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:var(--r-xs);background:rgba(255,255,255,.03);font-size:13px;overflow-wrap:anywhere}
+.shc-piece.unknown{color:#ffd58a}
+
+/* ---- ready builds ---- */
+.shc-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.shc-pick{display:flex;flex-direction:column;gap:8px;min-width:0}
+.shc-pick-pic .pic-box{border-radius:var(--r-lg);overflow:hidden}
+.shc-pick-t{display:flex;align-items:center;gap:8px}
+.shc-pick-t b{overflow-wrap:anywhere}
+.shc-note{margin:0;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}
+
+/* ---- make a code ---- */
+.shc-sec{display:flex;flex-direction:column;gap:8px}
+.shc-sec h5{display:flex;align-items:center;gap:8px;margin:4px 0 0;font-size:.95rem}
+.shc-sec h5 .ico{width:18px;height:18px}
+.shc-list{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.shc-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;border-radius:var(--r-md,10px);background:rgba(255,255,255,.03)}
+.shc-row-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.shc-row-t b{overflow-wrap:anywhere}
+.shc-row-t small{color:var(--muted)}
+.shc-made{flex-basis:100%;display:flex;flex-direction:column;gap:6px}
+.shc-made .btn{align-self:flex-start}
+
+/* ---- an own outfit's note (the Outfits list) ---- */
+.preset-note{display:block;color:#ffd58a;line-height:1.35}
+
+@media (max-width:640px){
+  .shc-card{flex-wrap:wrap}
+  .shc-body{padding:12px}
+}

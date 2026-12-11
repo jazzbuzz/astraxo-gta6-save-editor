@@ -69,8 +69,14 @@ def main():
     check(rows(low, None) == [] and rows(low, off) == [], 'A6 no row without the release')
     r = rows(low, on)
     check(len(r) == 1 and r[0]['max'] == 39 and r[0]['src'] == 'gangops', 'A7 one row with the release', r)
-    check(rows(low, None) == [] and app.scan_save(low, app.money_policy(app.policy_now(test=False)))['items']
-          == money.scan(low)['items'], 'A8 scan_save without Test mode equals the old scan')
+    # 2026-12-10: the editor's scan always carries the exploration pack's rows (money_policy()['explore'] is True: trials
+    # are always visible); everything else is still the old scan, row for row, and the new rows are exactly the pack's
+    # (money.scan sorts its rows by src)
+    got = app.scan_save(low, app.money_policy(app.policy_now(test=False)))['items']
+    check(rows(low, None) == [] and [i for i in got if i['kind'] not in money.EXPLORE_KINDS] == money.scan(low)['items']
+          and [i for i in got if i['kind'] in money.EXPLORE_KINDS] == sorted(money.explore_items(low), key=lambda i: i['src'])
+          and not [i for i in money.scan(low)['items'] if i['kind'] in money.EXPLORE_KINDS],
+          'A8 scan_save without Test mode equals the old scan (plus the exploration pack rows, nothing else)')
     it = r[0]
 
     # B patch

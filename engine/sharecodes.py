@@ -1,0 +1,618 @@
+"""0.8.9 Trial: share codes (the owner, 2026-12-10: "we cant add code format codes like him? someone can share with others
+in our tool?"). Save Garage's own two formats (Save Garage by NotHGM, GPL-3.0): SG1 outfit codes (engine/sgx/outfitshare.py,
+1.56.0) and SGV1 vehicle codes (engine/vehiclecode.py, a port of 1.56.0's vehicleshare.py), so a code made in Save Garage
+reads here and a code made here reads in Save Garage.
+
+NOTHING HERE WRITES A SAVE. read() says what a pasted code holds and what the page can do with it: an outfit goes to the
+Outfit editor as its slot target (outfitshare.target; the Outfit editor's own checks and app._oe_guard decide), a car goes
+to the phone list as the pick '<catalog id>|x=<parts>' (neon_vehicles.pick_entry: the car's part words only). That pick
+does NOT carry the rows under the shared car, its plate or its app name: read() says how many and which ('notCarried').
+outfit_code() and car_code() make the code of one outfit or one car of the open save (read only). picks() lists the
+ready builds of engine/rims/shared_builds.json.
+
+Codes come from strangers: the text is capped before any work, every refusal is a featurelib.FeatureError (a SaveError)
+with one short code (ERRORS), never a traceback.
+
+A PASTED CAR'S PARTS (2026-12-11, the review of 80edcfd; made tighter after the review of this check). The words of a
+car code go into a save as the car's parts, and they are a stranger's. Before a code gets a pick, _parts_check asks two
+things. Is a word a body part of another car (Save Garage's own rule, vehiclecode.wrong_parts, on the lists engine/sgx
+holds)? Is this a car of that model at all: enough words our lists tie to the model, at least one they know for this
+model alone, not too many that no table holds?
+
+WHAT THE CHECK CANNOT DO. It stops mistakes and mix-ups, NOT a code forged on purpose by someone who knows the lists.
+It cannot tie every word to the model: of 304 real car records of the owner's saves, 215 hold
+words that are in no part list for their model (the custom parts: they differ from car to car), so a rule "every word
+must be in a list" would refuse most real codes, and Save Garage's import has no such rule either. So these still get a
+pick (measured 2026-12-11 on the owner's saves):
+  - a real car of the model with a few made-up words next to its parts, as in Save Garage;
+  - a real car of the model with another car's parts ADDED, where Save Garage's lists do not name those parts (344 of
+    548 such mixes tried; a real car alone holds up to 24 words our lists know for one other model only, so no limit
+    tells the two apart);
+  - ANY parts list with one word of this model alone put into it, where Save Garage's lists name none of its words:
+    the whole build of another catalog car plus one such word (210 of 385 as a Sanchez), or a tiny list (one such
+    word and seven the model shares with other cars: 8 words; the smallest real car there has 43). Some of those
+    words are liveries, a slot the game shares between cars, so one of them is weak proof of the model. By chance
+    it is rare: 26 of 7,796 whole parts lists of other real cars (before the "this model alone" rule 2,594 of them
+    passed, and 5,503 of 10,922 whole catalog builds).
+What the game does with such a record is not tested. The other way round a real car can be refused: 4 of 280 real cars
+there hold a part Save Garage's lists give to another car (its import refuses them too), and a much changed car whose
+own parts our lists do not know gets share_not_this_car (none of the 280; 3 of them pass only by a special catalog
+build of ours). A refusal writes nothing. A ready build of engine/rims/shared_builds.json keeps its pick whatever the
+PARTS rules say (the tracker rule and the writer's own check still count): it is ours, and its note says what is known.
+"""
+import hashlib
+import json
+import os
+import re
+import sys
+
+import money
+import neon_outfits
+import neon_vehicles as nv
+import vehiclecode as vc
+from sgx import featurelib as fl
+from sgx import garage as g
+from sgx import garagemods as gm
+from sgx import garmentnames
+from sgx import outfiteditor as OE
+from sgx import outfitshare as osh
+from sgx import vehiclenames as vn
+from sgx import vehicleshare_data as vd
+
+MAX_TEXT = vc.MAX_CODE * 4             # a pasted text, before anything else is done with it (32,000 characters)
+MAX_TRIES = 400                        # readings of a vehicle code wrapped over lines in a chat (shortest first)
+WHO = ('lucia', 'jason')               # character index 0 and 1 (neon_outfits' nth, outfiteditor.WHO)
+M32 = 0xffffffff
+ERRORS = tuple(vc.ERRORS) + ('share_bad_file', 'share_empty_outfit', 'stale_item', 'record_shared', 'share_no_record',
+                             'share_unsupported', 'share_edition_car', 'model_held_back', 'garage_layout', 'bad_request',
+                             'not_offered')
+# a vehicle code in a pasted chat text, found the way outfitshare.candidates finds an outfit code (its spaces, invisible
+# characters and phone dashes): SGV<n>- not inside a link or a word, then its pieces over spaces and line breaks
+HEAD_V = re.compile('(?<![A-Za-z0-9_/-])SGV' + osh.SPACE + '*(\\d{1,3})' + osh.SPACE + '*-', re.I)
+PIECE = re.compile(osh.SPACE + '*([A-Za-z0-9_-]+)')
+# a code set in chat markup: _italic_, __underline__ and ___both___ put underscores right before the head, where the head's
+# own rule lets no character of a code stand ('_' is one). Taken out only when the text has no head as it is, and only
+# there. What stood before them then stands before the head, so after a letter, a digit, '/' or '-' (a word, a link) the
+# head's own rule still makes the text no code. (?<!_): a run of underscores is tried from its first one only. From
+# any other one it could never match (the head would have to start with '_'), and trying them all made a pasted run of
+# 32,000 underscores take seconds, with the whole editor waiting (second review 2026-12-11).
+LEAD = re.compile('(?<!_)_+(?=SGV?' + osh.SPACE + '*\\d{1,3}' + osh.SPACE + '*-)', re.I)
+STEM = re.compile(r'[a-z0-9_]{1,48}')
+
+
+def _err(code, detail=None):
+    return fl.FeatureError(code, detail)
+
+
+def _h(v):
+    return '%08x' % (v & M32)
+
+
+# ---------------------------------------------------------------- reading a pasted code
+def _vehicle_candidates(text):
+    """The ways of reading a vehicle code in a pasted text, shortest first (as outfitshare.candidates for outfit codes):
+    from SGV<n>- on, its pieces joined over spaces and line breaks (and without the underscores markdown's __bold__ puts
+    after it). None when the text has no SGV head."""
+    t = osh.DASHES.sub('-', osh.INVISIBLE.sub('', text))
+    m = HEAD_V.search(t)
+    if not m:
+        return None
+    head = 'SGV%s-' % m.group(1)
+    pieces, at, size = [], m.end(), 0
+    while len(pieces) < MAX_TRIES:
+        p = PIECE.match(t, at)
+        if not p:
+            break
+        pieces.append(p.group(1))
+        at, size = p.end(), size + len(p.group(1))
+        if size > vc.MAX_CODE:
+            break
+    out = []
+    for k in range(1, len(pieces) + 1):
+        c = head + ''.join(pieces[:k])
+        for x in (c, c.rstrip('_')):
+            if len(x) <= vc.MAX_CODE + len(head) and x not in out:
+                out.append(x)
+    return out or [head]
+
+
+def _decode_vehicle(cands):
+    """The first reading whose checksum adds up, else the error of the longest (outfitshare.decode's rule)."""
+    err = None
+    for t in cands:
+        try:
+            return vc.decode(t)
+        except fl.FeatureError as e:
+            if str(e) != 'share_checksum':
+                raise
+            err = e
+    raise err
+
+
+def _garment(nth, item, names, listed):
+    """{item, name, src, listed, known} of one garment: the game's name (garment_names.json), else our list's, else
+    Save Garage's garmentnames label, else six.mics.dev's id list (neon_outfits.known_ids)."""
+    h = _h(item)
+    name, src = names.get(h), 'game' if names.get(h) else None
+    if not name and listed.get(item):
+        name, src = listed[item], 'list'
+    if not name:
+        try:
+            lab = garmentnames.label(item)
+        except Exception:                        # noqa: BLE001 - display only
+            lab = None
+        if lab:
+            name, src = lab, 'savegarage'
+    if not name:
+        try:
+            k = neon_outfits.known_ids().get(item)
+        except Exception:                        # noqa: BLE001 - display only
+            k = None
+        if k:
+            name, src = k[2], 'sixmics'
+    return {'item': h, 'name': name, 'src': src, 'listed': item in listed, 'known': bool(name)}
+
+
+def _label_name(label):
+    try:
+        return OE.BUNDLED_LABELS.get(label) or OE.O.label_name(label)
+    except Exception:                            # noqa: BLE001 - display only
+        return None
+
+
+def _outfit_info(o, code):
+    nth = WHO.index(o['character'])
+    names = money.garment_names()
+    try:
+        listed = {x['item']: x['name'] for x in neon_outfits.garment_catalog(nth)}
+    except Exception:                            # noqa: BLE001 - display only: no list, no names from it
+        listed = {}
+    kits = []
+    for gh, sh in o['kits']:
+        x = _garment(nth, int(gh, 16), names, listed)
+        x['state'] = sh
+        kits.append(x)
+    return {'kind': 'outfit', 'trial': True, 'code': code, 'who': o['character'], 'nth': nth, 'label': o['label'],
+            'labelName': _label_name(int(o['label'], 16)),
+            'flag': o['flag'], 'kits': kits, 'unknown': sum(1 for k in kits if not k['known']),
+            'target': osh.target(o)}
+
+
+_SG = []                                         # [Save Garage's vehicleshare, or None], looked up once
+
+
+def _sg_module():
+    """Save Garage's own vehicleshare when this engine/sgx carries it (its 1.56.0 and later), else None (the 1.52.0
+    copy has none; engine/vehiclecode.py is our port of its code format alone). A module that is there but does not
+    load (any error) counts as not there, asked once: its verdict is an extra, and read() must not fail for it."""
+    if not _SG:
+        try:
+            from sgx import vehicleshare as vs
+        except Exception:  # noqa: BLE001 - see the docstring
+            vs = None
+        _SG.append(vs)
+    return _SG[0]
+
+
+def _sg_verdict(car, vs=None):
+    """What Save Garage's own import says about this car (vehicleshare.catalogue_check: an edition or held-back model, a
+    tracker, a body part of another model, a row under the car that is no car's): {'refused': its code or None,
+    'detail'}. None when it is not known: this engine/sgx has no vehicleshare, or its check itself fails on this car.
+    Then nothing is said. Never raises: the car is a stranger's."""
+    vs = vs or _sg_module()
+    if vs is None:
+        return None
+    try:
+        vs.catalogue_check(car)
+    except fl.FeatureError as e:
+        d = getattr(e, 'detail', None)
+        return {'refused': str(e)[:40], 'detail': str(d)[:60] if d is not None else None}
+    except Exception:                            # noqa: BLE001 - their check on a stranger's car: unknown, never a traceback
+        return None
+    return {'refused': None, 'detail': None}
+
+
+# ------------------------------------------------------------------------------------------ the parts of a pasted car
+# The limits are measured (2026-12-11: 273 real cars of a plain catalog model on the owner's saves, with these lists).
+# The fewest words tied to the model: 29 of 141 (21%). The most words in no table at all: 31 of 148 (21%). The smallest
+# car: 43 words. The limits sit at about half and double of that, so no real car there comes near them.
+TIED_MIN, TIED_SHARE, UNKNOWN_SHARE = 8, 0.10, 0.40
+# ONLY_MIN (the review of the check, the same day): the words tied to a model are mostly words many models share, so
+# another car's whole parts list passed the two limits above for one model in three. A car of the model holds at least
+# one word our lists know for that model ALONE: every one of 280 real cars there does (25 of them exactly one, so the
+# limit cannot be 2), and so do the two cars the owner got from strangers (2 and 9). Every plain catalog model has 7 or
+# more such words. 0 turns the rule off.
+ONLY_MIN = 1
+_PARTS = {}
+
+
+def _tied_words(mh):
+    """The words our lists tie to a model: Save Garage's (its mod slots and builds, vehiclecode.own_words) and the parts
+    of our own catalog builds of that model."""
+    if ('tied', mh) not in _PARTS:
+        ws = set(vc.own_words(mh))
+        for m in nv.catalog_data()['offer'].values():
+            if m.get('hash') == mh:
+                ws.update(p & M32 for p in (m.get('build') or {}).get('parts') or ())
+        _PARTS[('tied', mh)] = frozenset(ws)
+    return _PARTS[('tied', mh)]
+
+
+def _only_words(mh):
+    """The words our lists tie to this model and to no other catalog model."""
+    if 'models' not in _PARTS:
+        hs = frozenset(h for h in (m.get('hash') for m in nv.catalog_data()['offer'].values()) if isinstance(h, int))
+        count = {}
+        for h in hs:
+            for w in _tied_words(h):
+                count[w] = count.get(w, 0) + 1
+        _PARTS['count'], _PARTS['models'] = count, hs
+    if ('only', mh) not in _PARTS:
+        count, here = _PARTS['count'], 1 if mh in _PARTS['models'] else 0
+        _PARTS[('only', mh)] = frozenset(w for w in _tied_words(mh) if count.get(w, 0) == here)
+    return _PARTS[('only', mh)]
+
+
+def _known_words():
+    """Every word some table of ours holds, for any model: Save Garage's frozen word table of the code format (the
+    words of the real cars it was made from), every part of its mod slots and its loose parts, and for every catalog
+    model its builds and ours."""
+    if 'known' not in _PARTS:
+        ws = set(vd.WORDS) | set(gm.LOOSE_SLOT)
+        for slots in gm.MODS.values():
+            for opts, stock, _ in slots.values():
+                ws.update(gm.words(opts))
+                ws.update(gm.words(stock))
+        for h in {m.get('hash') for m in nv.catalog_data()['offer'].values()}:
+            if isinstance(h, int):
+                ws.update(_tied_words(h))
+        _PARTS['known'] = frozenset(ws)
+    return _PARTS['known']
+
+
+def _ready_parts():
+    """{(model, words)} of the ready vehicle builds of engine/rims/shared_builds.json. A code with exactly these parts
+    is ours, not a stranger's: it keeps its pick whatever the parts rules say."""
+    out = set()
+    for x in _builds():
+        try:
+            if isinstance(x, dict) and x.get('kind') == 'vehicle':
+                car = vc.decode(x['code'])
+                out.add((car['model'], tuple(car['words'])))
+        except (fl.FeatureError, KeyError, TypeError):
+            continue
+    return out
+
+
+def _parts_check(car):
+    """What the lists say about the part words of a car dict whose model is in the catalog: {'n': its words (plate text
+    words left out), 'tied': those our lists tie to the model, 'only': the different ones among them that our lists
+    know for this model alone, 'unknown': those in no table at all, 'wrongSg': body parts of other models only by Save
+    Garage's lists (what its import refuses, share_wrong_part), 'wrong': those of them that no catalog build of ours
+    has on this model either ('detail' is the first), 'refused': None, or why a pasted code gets no pick
+    (share_wrong_part; share_not_this_car: under TIED_MIN tied words, under TIED_SHARE of the words, or under ONLY_MIN
+    of this model alone; share_unknown_parts: over UNKNOWN_SHARE in no table), 'ready': a ready build of ours}."""
+    mh = int(car['model'], 16)
+    words = [int(w, 16) for w in car['words']]
+    ws = [w for w in words if w not in nv.PLATE_TEXT_WORDS]
+    tied, known = _tied_words(mh), _known_words()
+    # Save Garage's rule on its own lists. A word that a catalog build of ours has on this very model is no wrong part
+    # here: our Walton build holds one (609e6d36), so Save Garage's import refuses a code of that Walton, this editor not
+    theirs = vc.wrong_parts(mh, words)
+    wrong = [w for w in theirs if w not in tied]
+    n, k = len(ws), sum(1 for w in ws if w in tied)
+    o = len(set(ws) & _only_words(mh))
+    u = sum(1 for w in ws if w not in tied and w not in known)
+    refused = 'share_wrong_part' if wrong else None
+    if refused is None and n:
+        refused = 'share_not_this_car' if k < TIED_MIN or k < TIED_SHARE * n or o < ONLY_MIN \
+            else 'share_unknown_parts' if u > UNKNOWN_SHARE * n else None
+    return {'n': n, 'tied': k, 'only': o, 'unknown': u, 'wrong': len(wrong), 'wrongSg': len(theirs),
+            'refused': refused, 'detail': _h(wrong[0]) if wrong else None,
+            'ready': (car['model'], tuple(car['words'])) in _ready_parts()}
+
+
+def _vehicle_info(car, code):
+    mh = int(car['model'], 16)
+    mid = nv._model_id(mh)
+    m = nv.catalog_data()['offer'].get(mid) if mid else None
+    if m is None or m['hash'] != mh:
+        raise _err('share_unknown_model', 'this model is not in the editor\'s list')
+    words = [int(w, 16) for w in car['words']]
+    parts = nv.look_hex(words)
+    pick = '%s|x=%s' % (mid, parts)
+    # tracker words and Save Garage's non-spawnable marker word: never into a car (Save Garage's import refuses both,
+    # share_tracker; since 2026-12-11 neon_vehicles.look_parts refuses the marker too, and this line gives the reason)
+    tracked = any(w in g.TRACKER_WORDS or w == vc.MARKER for w in words)
+    # a held-back model or an edition car: Save Garage's import refuses both (model_held_back, share_edition_car), and
+    # car_code() below never makes such a code, so one that arrives is hand-made: no pick. In its order, so the reason
+    # here is the one Save Garage gives
+    why = 'model_held_back' if mh in g.HELD_BACK else 'share_edition_car' if mh in g.EDITIONS else 'share_tracker' if tracked \
+        else None
+    n1, n2 = (int(x, 16) for x in car['name'])
+    placeholder = car['plate'] in vc.PLACEHOLDERS
+    # a plate text word among the parts stands for a fixed plate the game shows instead of the plate bytes. Every record
+    # neon_vehicles writes goes without those words and gets a plate of its own, so that plate is not carried over either
+    plate_words = sum(1 for w in words if w in nv.PLATE_TEXT_WORDS)
+    # the writer leaves every plate text word out, so a code made of nothing else would give a car with no parts at all (no
+    # other pick can do that: builds and saved looks come from real cars): no pick, look_refused (review 2026-12-11)
+    ok = why is None and len(words) > plate_words and nv.look_parts(parts) is not None and nv.pick_entry(pick) is not None
+    # the parts of a pasted car (the docstring, _parts_check): a body part of another car, or no car of this model at
+    # all -> no pick. Not for a ready build of ours (the lead, 2026-12-11, on the N.O.O.S.E Comet: "leave it as it is
+    # for now")
+    check = _parts_check(car)
+    parts_why = None if check['ready'] else check['refused']
+    preset = int(car['preset'], 16)
+    build_preset = ((m.get('build') or {}).get('preset') or 0) & M32
+    kind, key, fp = vc.base_key(code)
+    return {'kind': 'vehicle', 'trial': True, 'code': code, 'model': car['model'], 'id': mid, 'name': nv._name(m),
+            'game': nv.game_name(m), 'class': nv._cls(m), 'n': len(words), 'parts': parts,
+            'pick': pick if ok and parts_why is None else None, 'pickWhy': parts_why if ok else why or 'look_refused',
+            'partsCheck': check, 'saveGarage': _sg_verdict(car),
+            'plate': None if placeholder else car['plate'].rstrip(), 'placeholder': placeholder,
+            'appName': vn.text(n1, n2), 'preset': car['preset'], 'rows': len(car['rows']),
+            'base': vc.code_base(code), 'baseKey': _h(key) if key else None,
+            # what the phone-list writer does not carry over from the code (it writes the parts only)
+            'notCarried': {'rows': len(car['rows']), 'plate': not placeholder or bool(plate_words), 'plateWords': plate_words,
+                           'name': bool(n1 or n2), 'preset': preset != build_preset}}
+
+
+def read(text):
+    """A pasted text -> what it holds (nothing written). {'kind': 'outfit', 'who', 'nth', 'label', 'labelName', 'flag',
+    'kits': [{item, state, name, src, listed, known}], 'unknown', 'target', 'code', 'trial'} or {'kind': 'vehicle', 'id',
+    'name', 'game', 'class', 'model', 'n', 'parts', 'pick', 'pickWhy', 'plate', 'placeholder', 'appName', 'preset',
+    'rows', 'base', 'baseKey', 'notCarried': {rows, plate, plateWords, name, preset}, 'partsCheck', 'saveGarage', 'code',
+    'trial'}.
+    Raises FeatureError. The text may be a whole chat message of up to MAX_TEXT (32,000) characters, the code in chat
+    markup (_italic_, __underline__); an outfit code is read from its head on (4,000 characters, outfitshare's own cap).
+    pick is None when the car is not added: pickWhy 'model_held_back', 'share_edition_car', 'share_tracker' (a tracker
+    word or the non-spawnable marker 41c9fac3), as Save Garage's import refuses them and in its order, 'look_refused'
+    (the phone-list writer's own check, or no part would be left: every word is a plate text word), or the parts of the
+    car (partsCheck, _parts_check: 'share_wrong_part', 'share_not_this_car', 'share_unknown_parts'; not for a ready
+    build of ours). saveGarage: Save Garage's own verdict on the car (_sg_verdict), None when it is not known. A car it
+    refuses and this editor still adds (a ready build of ours: the N.O.O.S.E Comet; a word that is on our own catalog
+    build of that model: the Walton) keeps its pick, and the page says so."""
+    if not isinstance(text, str) or not text.strip():
+        raise _err('share_empty')
+    if len(text) > MAX_TEXT:
+        raise _err('share_too_long')
+    flat = osh.DASHES.sub('-', osh.INVISIBLE.sub('', text))    # as both readers look at it
+    if not HEAD_V.search(flat) and not osh.HEAD.search(flat):
+        text = LEAD.sub('', flat)                # chat markup before the head; a text with a head is never touched
+    try:
+        cands = _vehicle_candidates(text)
+        if cands is not None:                    # an SGV head: a vehicle code (its own errors, never the outfit reader's)
+            car = _decode_vehicle(cands)
+            return _vehicle_info(car, vc.encode(car))
+    except fl.FeatureError as e:
+        raise _err(str(e) if str(e) in ERRORS else 'share_bad_code', getattr(e, 'detail', None)) from e
+    except Exception as e:                       # noqa: BLE001 - untrusted input: never a traceback
+        raise _err('share_bad_code', type(e).__name__) from e
+    t = text
+    if len(t) > osh.MAX_CODE * 4:                # a long chat message: outfitshare.candidates stops at 4,000 characters,
+        t = osh.DASHES.sub('-', osh.INVISIBLE.sub('', t))     # so it gets the text from the code's SG<n>-<letter>- on
+        m = osh.HEAD.search(t)
+        t = t[m.start():m.start() + osh.MAX_CODE * 4] if m else text
+    try:
+        o = osh.decode(t)
+    except fl.FeatureError as e:
+        raise _err(str(e) if str(e) in ERRORS else 'share_bad_code', getattr(e, 'detail', None)) from e
+    except Exception as e:                       # noqa: BLE001 - untrusted input: never a traceback
+        raise _err('share_bad_code', type(e).__name__) from e
+    return _outfit_info(o, osh.encode(o['character'], o['kits'], o['label'], o['flag']))
+
+
+# ---------------------------------------------------------------- codes of the open save
+def _who(who):
+    if isinstance(who, int) and not isinstance(who, bool) and who in (0, 1):
+        return WHO[who]
+    if isinstance(who, str) and who.strip().lower() in WHO:
+        return who.strip().lower()
+    if isinstance(who, str) and who.strip() in ('0', '1'):
+        return WHO[int(who)]
+    raise _err('bad_request', 'character')
+
+
+def outfit_code(b, who, slot):
+    """{'code', 'who', 'nth', 'slot', 'label', 'labelName', 'flag', 'kits'} of outfit slot `slot` (8 hex) of character
+    `who` ('lucia'/'jason' or 0/1) in save b, read through Save Garage's outfiteditor.export. An empty slot:
+    share_empty_outfit."""
+    w = _who(who)
+    if not isinstance(slot, str) or not re.fullmatch(r'(?:0x)?[0-9a-fA-F]{8}', slot.strip()):
+        raise _err('bad_request', 'slot')
+    try:
+        x = OE.export(b, w, slot.strip())
+    except fl.FeatureError:
+        raise
+    except money.SaveError as e:
+        raise _err('not_offered', str(e)) from e
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError) as e:
+        raise _err('not_offered', 'this outfit cannot be read') from e
+    if not x['kits']:
+        raise _err('share_empty_outfit')
+    try:
+        code = osh.encode(w, x['kits'], x['label'], x['flag'])
+    except fl.FeatureError as e:
+        raise _err('share_unsupported', getattr(e, 'detail', None) or 'outfit') from e
+    return {'code': code, 'who': w, 'nth': WHO.index(w), 'slot': x['slot'], 'label': x['label'],
+            'labelName': x.get('labelName'), 'flag': x['flag'], 'kits': x['kits'], 'length': len(code), 'trial': True}
+
+
+def _below(st, guid):
+    """How many rows (any list) hang under the row with this guid, all levels down."""
+    t = nv._tree(st)
+    if '_share_at' not in st:
+        at = {}
+        for i, x in enumerate(t['parents']):
+            at.setdefault(x, []).append(i)
+        guids = {lk: money._data((st['invs'][0].get(lk) or {}).get(money.K_GUID)) for lk in money.LISTS}
+        st['_share_at'] = (at, guids)
+    at, guids = st['_share_at']
+    n, seen, stack = 0, set(), [guid]
+    while stack:
+        gu = stack.pop()
+        if gu in seen:
+            continue
+        seen.add(gu)
+        for i in at.get(gu, ()):
+            for lk, r in t['under'].get(i, ()):
+                n += 1
+                if 0 <= r < len(guids[lk]):
+                    stack.append(guids[lk][r])
+    return n
+
+
+def car_code(b, key):
+    """The SGV1 code of the car with record key `key` (8 hex) in save b, cleaned as Save Garage's export cleans it
+    (vehicleshare.export): tracker words, the non-spawnable marker word, the plate_text words when the record holds its
+    own plate, tracker rows and the trunk's cargo left out. {'code', 'car', 'key', 'model', 'id', 'name', 'plate',
+    'appName', 'length', 'base', 'dropped': {trackerWords, marker, plateWords, trackerRows, cargoRows}}. Refuses:
+    bad_request, garage_layout, stale_item, record_shared, share_no_record, share_unknown_model, model_held_back,
+    share_edition_car, share_unsupported ('record', 'plate', 'rows')."""
+    k = nv._hex8(key.strip()) if isinstance(key, str) else None
+    if not k:
+        raise _err('bad_request', 'key')
+    try:
+        _, secs, _, _, _, i_inv, i_veh = nv._sections(b)
+        st = nv._state(secs[i_inv], secs[i_veh])
+    except (money.SaveError, KeyError, IndexError, TypeError, ValueError):
+        raise _err('garage_layout')
+    if st.get('why') == 'layout' or not st.get('cols'):
+        raise _err('garage_layout')
+    rows = [r for r in range(st['rows']) if st['row_keys'][r] == k]
+    if not rows:
+        raise _err('stale_item')
+    if len(rows) > 1:
+        raise _err('record_shared')
+    r = rows[0]
+    hits = [x for x in st['recs'] if x['key'] == k]
+    if len(hits) > 1:
+        raise _err('record_shared')
+    if not hits:
+        raise _err('share_no_record')
+    rec = hits[0]
+    raw = rec['blob']
+    if not rec['sound']:
+        raise _err('share_unsupported', 'record')
+    mh = rec['model']
+    m = g.MODELS.get(mh)
+    mid = nv._model_id(mh)
+    if m is None or mid is None:
+        raise _err('share_unknown_model')
+    if mh in g.HELD_BACK:
+        raise _err('model_held_back')
+    if mh in g.EDITIONS:
+        raise _err('share_edition_car')
+    words, plate = g.record_words(raw), g.record_plate(raw)
+    if words is None or plate is None:
+        raise _err('share_unsupported', 'record')
+    p8 = plate[2].decode('latin-1')
+    if p8 not in vc.PLACEHOLDERS:
+        p8 = p8.rstrip('\x00').ljust(8)
+        if not vc._plate_ok(p8):
+            raise _err('share_unsupported', 'plate')
+    held = p8 not in vc.PLACEHOLDERS                     # the record holds the car's plate: the plate_text word goes
+    dropped = {'trackerWords': 0, 'marker': 0, 'plateWords': 0, 'trackerRows': 0, 'cargoRows': 0}
+    keep = []
+    for w in words:
+        if w in g.TRACKER_WORDS:
+            dropped['trackerWords'] += 1
+        elif w == vc.MARKER:
+            dropped['marker'] += 1
+        elif held and w in nv.PLATE_TEXT_WORDS:
+            dropped['plateWords'] += 1
+        else:
+            keep.append(w)
+    tslot = g.J('slotid_vmod_%s_base_tracker' % m['name']) & M32 if m['name'] else None
+    _idx, kids = nv._rows_under(st, r)
+    if kids is None:
+        raise _err('share_unsupported', 'rows')
+    out_rows = []
+    for item, slot, qty, flag, guid, _x in sorted(kids, key=lambda c: c[4]):
+        below = _below(st, guid)
+        if item in g.TRACKER_ITEMS or slot == tslot:
+            dropped['trackerRows'] += 1
+            if below:
+                raise _err('share_unsupported', 'rows')
+            continue
+        if below:
+            if slot != g.S_TRUNK:
+                raise _err('share_unsupported', 'rows')
+            dropped['cargoRows'] += below               # bags and what is in them: the trunk's cargo, not the car
+        if not isinstance(qty, int) or isinstance(qty, bool):
+            raise _err('share_unsupported', 'rows')
+        out_rows.append([_h(item), _h(slot), bool(flag), int(qty)])
+    cols = st['cols']
+    car = {'model': _h(mh), 'preset': _h(cols['preset'][r]), 'name': [_h(cols['nick1'][r]), _h(cols['nick2'][r])],
+           'plate': p8, 'words': [_h(w) for w in keep], 'rows': out_rows}
+    if any(x != '00000000' and int(x, 16) not in vn.BY_HASH for x in car['name']):
+        car['name'] = ['00000000', '00000000']          # a name value the game's lists don't have: not shared
+    car = vc.check_car(car, 'share_unsupported')
+    code = vc.encode(car)
+    off = nv.catalog_data()['offer'].get(mid)
+    return {'code': code, 'car': car, 'key': _h(k), 'model': _h(mh), 'id': mid,
+            'name': nv._name(off) if off else mid, 'plate': None if p8 in vc.PLACEHOLDERS else p8.rstrip(),
+            'appName': vn.text(cols['nick1'][r], cols['nick2'][r]), 'length': len(code), 'base': vc.code_base(code),
+            'dropped': dropped, 'trial': True}
+
+
+# ---------------------------------------------------------------- the ready builds (engine/rims/shared_builds.json)
+def _engine_dir():
+    base = getattr(sys, '_MEIPASS', None)
+    return os.path.join(base, 'engine') if base else os.path.dirname(os.path.abspath(__file__))
+
+
+def _builds():
+    try:
+        with open(os.path.join(_engine_dir(), 'rims', 'shared_builds.json'), encoding='utf-8') as f:
+            rows = json.load(f)['builds']
+        return rows if isinstance(rows, list) else []
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def pic_sha(stem):
+    """The sha256 a shared build's picture must have (GET /pic/share/<stem>.webp), or None."""
+    if not isinstance(stem, str) or not STEM.fullmatch(stem):
+        return None
+    for x in _builds():
+        if isinstance(x, dict) and x.get('pic') == stem and isinstance(x.get('pic_sha256'), str) \
+                and re.fullmatch(r'[0-9a-f]{64}', x['pic_sha256']):
+            return x['pic_sha256']
+    return None
+
+
+def pic_bytes(stem):
+    """The picture's bytes when its sha256 is the one shared_builds.json names, else None."""
+    h = pic_sha(stem)
+    if not h:
+        return None
+    try:
+        with open(os.path.join(_engine_dir(), 'rims', 'shared', stem + '.webp'), 'rb') as f:
+            data = f.read()
+    except OSError:
+        return None
+    return data if hashlib.sha256(data).hexdigest() == h else None
+
+
+def picks():
+    """[{id, kind, name, note, trial, pic (stem or None), code, read (read(code)) or problem (its error code)}] of
+    engine/rims/shared_builds.json, in the file's order; an entry that is not the known shape is left out."""
+    out = []
+    for x in _builds():
+        try:
+            if not isinstance(x, dict) or not STEM.fullmatch(x['id']) or x.get('kind') not in ('vehicle', 'outfit') \
+                    or not isinstance(x.get('code'), str) or not isinstance(x.get('name'), str):
+                continue
+            e = {'id': x['id'], 'kind': x['kind'], 'name': x['name'].strip()[:60], 'note': str(x.get('note') or '')[:400],
+                 'trial': bool(x.get('trial', True)), 'pic': x['pic'] if pic_sha(x.get('pic')) else None,
+                 'code': x['code'], 'source': x.get('source') if isinstance(x.get('source'), dict) else None}
+        except (KeyError, TypeError):
+            continue
+        try:
+            e['read'] = read(x['code'])
+            e['problem'] = None
+        except fl.FeatureError as err:
+            e['read'], e['problem'] = None, str(err)
+        out.append(e)
+    return out

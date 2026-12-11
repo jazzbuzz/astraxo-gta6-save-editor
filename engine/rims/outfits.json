@@ -1,8 +1,10 @@
 {
  "source": {
-  "what": "the owner's own outfits: kits copied from his game-written saves, pictures his own screenshots",
+  "what": "the owner's own outfits: kits copied from his game-written saves, pictures his own screenshots. One is not his own: jason_blue_fur_mascot is a shared code that was sent to him with its picture (see given3)",
   "given": "2026-12-05, the owner: \"This have the jason police outfit\" (his save SARC0002, PPSA38500; Jason's label slot 9dc7a0b3)",
-  "photos": "2026-12-06, the owner: \"this have all outfits, we can do them with photos and put the on Jason\" (his PS5 screenshots of Jason's Saved Outfits and wardrobe, 14:57-14:58; each photo tied to the kits his save held: session 20261206-114153 SARC0004, the same list as in the screenshots)"
+  "photos": "2026-12-06, the owner: \"this have all outfits, we can do them with photos and put the on Jason\" (his PS5 screenshots of Jason's Saved Outfits and wardrobe, 14:57-14:58; each photo tied to the kits his save held: session 20261206-114153 SARC0004, the same list as in the screenshots)",
+  "given2": "2026-12-10, the owner: \"add them with these images! 3 outfits\" (his PPSA01547 saves SARC0000 and autosave; Lucia's label slots e251a9c6, 9c0b9d3b, 563e915a; pictures his own PS5 screenshots)",
+  "given3": "2026-12-10, the owner: \"add it\" (a Save Garage SG1 outfit code with a picture, sent with two vehicle codes; Jason, label cbe62f7c \"Outfit\", flag 0; who made the code and took the picture is not known)"
  },
  "presets": [
   {
@@ -42,6 +44,181 @@
     },
     {
      "item": 2511059486,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_checkered_racer",
+   "character_index": 0,
+   "name": "Checkered Racer",
+   "pic": "lucia_checkered_racer",
+   "pic_sha256": "46cc75cdb3e355261f6c146af9207fb02b5481b7bccdb5db1171aec70fdeb7b5",
+   "kits": [
+    {
+     "item": 130851805,
+     "state": 1155669136
+    },
+    {
+     "item": 182606203,
+     "state": 1155669136
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 3876124098,
+     "state": 1155669136
+    },
+    {
+     "item": 2237508662,
+     "state": 1155669136
+    },
+    {
+     "item": 2718602790,
+     "state": 1155669136
+    },
+    {
+     "item": 2218473750,
+     "state": 1155669136
+    },
+    {
+     "item": 1501672774,
+     "state": 1155669136
+    },
+    {
+     "item": 3494331919,
+     "state": 1155669136
+    },
+    {
+     "item": 3234075704,
+     "state": 1155669136
+    },
+    {
+     "item": 3733180397,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_whats_in_the_bag",
+   "character_index": 0,
+   "name": "What's in the Bag?",
+   "pic": "lucia_whats_in_the_bag",
+   "pic_sha256": "f6c423b5172abe8b1252dac43f814289600c1bc918d506edb85231ab36153a8d",
+   "kits": [
+    {
+     "item": 2218473750,
+     "state": 1155669136
+    },
+    {
+     "item": 1011926360,
+     "state": 2901811106
+    },
+    {
+     "item": 4271119567,
+     "state": 1155669136
+    },
+    {
+     "item": 3134416404,
+     "state": 1155669136
+    },
+    {
+     "item": 2105578697,
+     "state": 1155669136
+    },
+    {
+     "item": 1456746955,
+     "state": 1155669136
+    },
+    {
+     "item": 307302213,
+     "state": 1155669136
+    },
+    {
+     "item": 1473254888,
+     "state": 1155669136
+    },
+    {
+     "item": 3359574737,
+     "state": 1155669136
+    },
+    {
+     "item": 3796318952,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_black_cat",
+   "character_index": 0,
+   "name": "Black Cat",
+   "pic": "lucia_black_cat",
+   "pic_sha256": "c872981bd79359b39298476e3ebebf7704e5dd4c93017dad5b28ee2edd4b99e0",
+   "kits": [
+    {
+     "item": 3278921161,
+     "state": 1155669136
+    },
+    {
+     "item": 396639978,
+     "state": 1155669136
+    },
+    {
+     "item": 3129446981,
+     "state": 1155669136
+    },
+    {
+     "item": 447379787,
+     "state": 1155669136
+    },
+    {
+     "item": 1059312325,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "jason_blue_fur_mascot",
+   "character_index": 1,
+   "name": "Blue Fur Mascot",
+   "pic": "jason_blue_fur_mascot",
+   "pic_sha256": "65123b19364081e359eba63b23c2f38f3fc09ea5e30ef49f3fc8351df4df562a",
+   "trial": true,
+   "note": "From a shared SG1 code: three of its eight pieces are in no garment list (ours or Save Garage's). Not tested on a PS5 yet.",
+   "code": "SG1-J-y-YvfAAAAUTiHJAIYyTHNgCFgLnWADfRQgcAhFn2yABeR4w8AOzUlnkA-NNhRADpf-X2APOjn7I",
+   "kits": [
+    {
+     "item": 1663354678,
+     "state": 1155669136
+    },
+    {
+     "item": 2239805910,
+     "state": 1155669136
+    },
+    {
+     "item": 936460807,
+     "state": 1155669136
+    },
+    {
+     "item": 2220488392,
+     "state": 1155669136
+    },
+    {
+     "item": 1581747260,
+     "state": 1155669136
+    },
+    {
+     "item": 3973355129,
+     "state": 1155669136
+    },
+    {
+     "item": 4174602564,
+     "state": 1155669136
+    },
+    {
+     "item": 3917473270,
      "state": 1155669136
     }
    ]

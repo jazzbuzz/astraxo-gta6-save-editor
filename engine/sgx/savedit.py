@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 4277df7f2594. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Editing for decrypted GTA VI story saves beyond money: ammo and stats.
@@ -264,9 +264,16 @@ def _apply_stats(txt, changes):
 
 # ---------------------------------------------------------------- ammo
 AMMO_TYPES = ('pistol', 'revolver', 'smg', 'rifle', 'shotgun', 'sniper', 'marksman', 'mg', 'minigun', 'sporting',
-              'thrown_grenade', 'thrown_bomb', 'launched_rpg')
+              'thrown_grenade', 'thrown_bomb', 'launched_rpg',
+              # 1.55.0: the grenade launcher, flare gun and Coil Shocker, and the Molotov and Flash Grenade (their ids are
+              # ammo_<type>, the item database's names; game-written saves hold each at slotid_ammo under the character)
+              'launched_grenade', 'special_flare', 'special_stun', 'molotov', 'thrown_flashbang')
 AMMO_ITEMS = {joaat('ammo_' + t): t for t in AMMO_TYPES}
-AMMO_ITEMS[0x785b097b] = 'speargun'          # its ID isn't known as a name, but the game's text calls it Speargun Ammo
+AMMO_ITEMS[0x785b097b] = 'speargun'          # ammo_launched_spear (the item database's name); 'speargun' since 1.4x
+AMMO_HASH = {t: h for h, t in AMMO_ITEMS.items()}
+# the game's text for the ammo types itemnames.py has no label for (the item database's name labels)
+_AMMO_TEXT = {'launched_grenade': 'Grenade launcher ammo', 'special_flare': 'Flare gun ammo', 'special_stun': 'Coil Shocker charge',
+              'molotov': 'Molotov', 'thrown_flashbang': 'Flash grenade'}
 
 
 def _sentence(text):
@@ -276,7 +283,7 @@ def _sentence(text):
 
 
 # What the game calls each ammo type, from its text.
-AMMO_LABELS = {t: _sentence(itemnames.ITEM_LABELS.get(h, t.capitalize() + ' ammo')) for h, t in AMMO_ITEMS.items()}
+AMMO_LABELS = {t: _AMMO_TEXT.get(t) or _sentence(itemnames.ITEM_LABELS.get(h, t.capitalize() + ' ammo')) for h, t in AMMO_ITEMS.items()}
 SLOT_AMMO = joaat('slotid_ammo')
 # A full load of each ammo type: the game won't sell or refill past these, and nothing in it raises them. Pistol,
 # shotgun, tactical rifle, assault rifle and sniper are published figures; the rest are what a full refill of every
@@ -390,17 +397,28 @@ def apply(b, edits):
     'missingAmmo' is ammo.py's ({'lucia': [...] | 'all', 'jason': ...}, missing ordinary ammo on the Ammo tab); 'outfits' is
     outfits.py's ({'lucia': [outfit ids] | 'all', 'jason': ...}, the Wardrobe's Saved outfits); 'storyHair' is
     storyhair.py's ({'lucia': {'style': hex, 'colour': 'story' | 'keep'}}, the Wardrobe's Story hairstyles); 'tattoos' is
-    tattoos.py's ({'add': [{'owner': 'jason', 'item': hex}]}, the Wardrobe's retired tattoos); 'fixInventory'
-    is invrepair.py's ({'characters': ['lucia', 'jason']}, run before everything else); 'completion' holds
+    tattoos.py's ({'add': [{'owner': 'lucia' | 'jason', 'item': hex}], 'remove': [...]}, the Wardrobe's Tattoos); 'barber' is barber.py's
+    ({'lucia': {'style': hex, 'colour': hex, ...}, 'jason': {...}}, the Wardrobe's Barber); 'nails' is nails.py's
+    ({'lucia': {'manicure': hex | 'none', 'pedicure': hex | 'none'}, 'jason': {...}}, the Wardrobe's nail salon: keep one
+    nail polish the character owns, or take them off); 'fixInventory'
+    is invrepair.py's ({'characters': ['lucia', 'jason']}, run before everything else); 'gunGear' is gungear.py's
+    ({'remove': [{'owner', 'gun', 'item', 'kit'}], 'reset': [{'owner', 'gun'}]}, the Wardrobe's Weapon parts: items
+    taken out from under a gun, run after the repair and before the rest); 'completion' holds
     one choice per Completion part, 'cheats' (challenges.apply_cheats: {'cheats': 'all' | [ids], 'story_flag': bool}, or
     the older {'trackers': ...}) among them; 'world' holds world.py's time, health
     and armour, player.py's 'lucia', 'jason' and 'relationship', levels.py's 'levels', growth.py's 'growth', fog.py's
-    'fog' and, while TELEPORT is on, teleport.py's 'teleport' (refused as bad_request otherwise). A bad_request names
+    'fog', radio.py's 'radio', phonecontacts.py's 'contacts' and, while TELEPORT is on, teleport.py's 'teleport' (refused
+    as bad_request otherwise). A bad_request names
     the part and the field it was about (named)."""
     fix_log = []
+    items0 = money.item_counts(b)                    # each inventory's Items entries before: item_note
     if edits.get('fixInventory'):                    # first: a character's inventory repaired (invrepair.py, experimental), so the
         from . import invrepair                             # parts below that refuse a damaged inventory can work on the repaired one
         b, fix_log = _step('fixInventory', invrepair.apply, b, edits['fixInventory'])
+    if edits.get('gunGear'):                         # items taken out from under a gun, or a gun reset to its standard kit
+        from . import gungear                               # (gungear.py, GitHub #199): before the held weapons are read, so the
+        b, glog = _step('gunGear', gungear.apply, b, edits['gunGear'])   # rest of the edit must keep what is left
+        fix_log += glog
     from . import guns                                      # every weapon, kit and part the characters hold (after a repair), so the
     held = guns.held_weapons(b)                      # edit can be refused if any of them would be gone afterwards
     b, log = _apply_core(b, edits)
@@ -432,6 +450,10 @@ def apply(b, edits):
         from . import items
         b, rlog = _step('removeItems', items.remove, b, edits['removeItems'])
         log += rlog
+    if edits.get('nails'):                            # the nail salon (nails.py, experimental): keep one manicure/pedicure
+        from . import nails                                  # row (taking the others out) or take them all out, through items.remove
+        b, nlog = _step('nails', nails.apply, b, edits['nails'])
+        log += nlog
     if edits.get('removeClothing'):                   # take owned garments back out of the wardrobe (removeclothes.py, #129, experimental)
         from . import removeclothes
         b, rlog = _step('removeClothing', removeclothes.apply, b, edits['removeClothing'])
@@ -473,52 +495,30 @@ def apply(b, edits):
         from . import storyhair                             # her game records, after the outfit parts (it never touches a saved outfit)
         b, hlog = _step('storyHair', storyhair.apply, b, edits['storyHair'])
         log += hlog
-    if edits.get('tattoos'):                         # tattoos the parlours no longer sell (tattoos.py, experimental): the
-        from . import tattoos                               # wardrobe row and the kit in the look records, after the hair
+    if edits.get('barber'):                          # the Barber (barber.py, experimental): the hair rows and the look kits;
+        from . import barber                                # after the story hairstyle, so a Barber pick is what she wears
+        b, blog = _step('barber', barber.apply, b, edits['barber'])
+        log += blog
+    if edits.get('tattoos'):                         # the parlours' tattoos (tattoos.py, 1.55.0): the wardrobe row and
+        from . import tattoos                               # the kit in the look records together, after the hair
         b, tlog = _step('tattoos', tattoos.apply, b, edits['tattoos'])
         log += tlog
     comp = edits.get('completion') or {}
     if comp:
-        from . import compendium, discovery, challenges, gyms, activities, checklist, robberies, fencing, activities2, hoops, vehicles_compendium, socialposts, storyfixes, tasks, gangs, sidemissions, hideoutwatches
+        from . import compendium, discovery, challenges, gyms, activities, checklist, robberies, fencing, activities2, hoops, vehicles_compendium, socialposts, storyfixes, tasks, gangs, sidemissions, hideoutwatches, heistprep
         from . import collectibles2 as collectibles
-        # Community fork helpers (docs/community-reference/ + FORK_CHANGES.md):
-        #   standoutDiscovery — vehiclepreset_ DiscoverableMemory ticks
-        #   stunts              — jump/base/bridge stats + map pins, challenges ON by default
-        #   wainkScans          — UniqueCollectibles SCAN146 + WAiNK/underwater %
-        from . import (
-            activities_complete,
-            explore_unlock,
-            fishing_log,
-            standout_discovery,
-            stunt_completion,
-            waink_scans,
-        )
-        # exploreUnlock = one-shot explore bundle (POI ticks included; never Wyman).
-        if comp.get('exploreUnlock'):
-            b, elog = _step('completion.exploreUnlock', explore_unlock.apply, b, comp['exploreUnlock'])
-            log += [dict(x, what='completion', step=x.get('what')) for x in elog]
-        # Keys already covered by exploreUnlock — skip re-run to avoid double work.
-        covered = set()
-        if comp.get('exploreUnlock'):
-            covered = {
-                'compendium', 'discovery', 'vehicles', 'standoutDiscovery', 'stunts', 'wainkScans',
-                'activitiesComplete', 'fishingLog', 'activities2',
-            }
         steps = [('compendium', compendium.apply), ('discovery', discovery.apply), ('challenges', challenges.apply),
                  ('cheats', challenges.apply_cheats), ('awards', challenges.apply_awards), ('gyms', gyms.apply),
                  ('activities', activities.apply), ('robberies', robberies.apply), ('fencing', fencing.apply),
                  ('activities2', activities2.apply), ('hoops', hoops.apply), ('vehicles', vehicles_compendium.apply),
-                 ('standoutDiscovery', standout_discovery.apply),
-                 ('stunts', stunt_completion.apply),
-                 ('wainkScans', waink_scans.apply),
-                 ('activitiesComplete', activities_complete.apply),
-                 ('fishingLog', fishing_log.apply),
-                 ('collectibles', collectibles.apply), ('tasks', tasks.apply), ('gangs', gangs.apply),
+                 # gangs before collectibles: a hideout the gang clear takes the watch of (issue #116) then reads
+                 # taken there, so the hideout watch key repair leaves its key found, as the game pairs them
+                 ('gangs', gangs.apply), ('collectibles', collectibles.apply), ('tasks', tasks.apply),
                  ('sidemissions', sidemissions.apply),
                  ('missedEvents', socialposts.apply), ('storyFixes', storyfixes.apply),
-                 ('hideoutWatches', hideoutwatches.apply)]
-        steps = [(k, fn, comp.get(k)) for k, fn in steps if k not in covered]
-        if comp.get('stuntDiscovery') and 'stunts' not in covered:
+                 ('hideoutWatches', hideoutwatches.apply), ('heistPrep', heistprep.apply)]
+        steps = [(k, fn, comp.get(k)) for k, fn in steps]
+        if comp.get('stuntDiscovery'):         # the stunt categories in the map's Discovery section follow the stunts
             try:
                 cats = [STUNT_DISCOVERY[i] for g in comp['stuntDiscovery'] for i in STUNT_DISCOVERY_IDS.get(g, ())]
             except (KeyError, TypeError) as e:
@@ -528,11 +528,11 @@ def apply(b, edits):
             if choice:
                 b, clog = _step('completion.' + key, fn, b, choice)
                 log += [dict(x, what='completion', step=x.get('what')) for x in clog]
-        if any(comp.get(k) for k in COMPLETION_PARTS + ('stuntDiscovery', 'standoutDiscovery', 'stunts', 'wainkScans', 'exploreUnlock', 'activitiesComplete', 'fishingLog')):
+        if any(comp.get(k) for k in COMPLETION_PARTS + ('stuntDiscovery',)):
             b, clog = checklist.apply(b, {'overall': 'recompute'})     # the 100% figure, as the game works it out
             log += [dict(x, what='completion', step=x.get('what'), label='100% completion') for x in clog]
     if edits.get('world'):
-        from . import world, player, levels, growth, fog, teleport
+        from . import world, player, levels, growth, fog, teleport, radio, phonecontacts
         w = edits['world']
         if w.get('teleport') is not None and not TELEPORT:     # see TELEPORT
             raise named(SaveError(BAD), 'world.teleport')
@@ -548,6 +548,7 @@ def apply(b, edits):
         pk = [k for k in player.KEYS if w.get(k) is not None]
         for part, mod, choice in (('world.' + '/'.join(pk), player, {k: w[k] for k in pk}), ('world.levels', levels, w.get('levels')),
                                   ('world.growth', growth, w.get('growth')), ('world.fog', fog, w.get('fog')),
+                                  ('world.radio', radio, w.get('radio')), ('world.contacts', phonecontacts, w.get('contacts')),
                                   ('world.teleport', teleport, TELEPORT and w.get('teleport'))):
             if choice:
                 b, plog = _step(part, mod.apply, b, choice)
@@ -560,7 +561,22 @@ def apply(b, edits):
                         'skippedPicks': names})
     if not edits.get('raw'):                         # Save data edits change values by hand: the owner's own choice
         guns.check_kept(held, guns.held_weapons(b), strict=False)
+    if log:
+        log += item_note(items0, money.item_counts(b))
     return b, log
+
+
+def item_note(before, after):
+    """A log line per character whose inventory the edit took past money.ITEM_MAX and past what it had before: more
+    Items entries than any save known to load on a PS5, so experimental (money.ITEM_HEADROOM; the page warns first)."""
+    out = []
+    for nth, (who, name) in enumerate((('lucia', 'Lucia'), ('jason', 'Jason'))):
+        n0, n1 = before.get(nth), after.get(nth)
+        if n0 is not None and n1 is not None and n1 > max(n0, money.ITEM_MAX):
+            out.append({'what': 'items', 'step': 'item_headroom', 'character': who, 'from': n0, 'to': n1, 'experimental': True,
+                        'label': 'Inventory slots (%s), past the %s a PS5 save is known to have loaded (experimental)'
+                                 % (name, format(max(n0, money.ITEM_MAX), ','))})
+    return out
 
 
 def _apply_core(b, edits):
@@ -684,7 +700,7 @@ _ITEMS = {joaat(n): n for n in itemnames.ITEM_NAMES}
 _WEAPON_GROUP = {'pistol': 'pistol', 'revolver': 'revolver', 'smg': 'SMG', 'autorifle': 'rifle', 'tacrifle': 'tactical rifle', 'shotgun': 'shotgun',
                  'sniper': 'sniper rifle', 'launched': 'launcher'}
 _WEAPON_WORD = {'fiftycal': '.50', 'combatpdw': 'combat PDW', 'combatmg': 'combat MG', 'pumpaction': 'pump-action', 'sbs': 'short-barrel', 'gpmg': 'GPMG',
-                'hunter': 'hunting', 'unarmed': 'fists'}
+                'hunter': 'hunting', 'unarmed': 'fists', 'rpg': 'RPG', 'flashbang': 'flash grenade'}
 
 
 def weapon_label(name):
@@ -858,18 +874,12 @@ STUNT_GROUPS = (
     ('bridges', 'Under the bridge and knife flights', completiondata.BRIDGES_AND_KNIFE_FLIGHTS, (('underthebridge', 202), ('knifeflights', 40)), 242),
 )
 STUNTS_FOR_100 = 300            # the 100% checklist asks for any 300 of the game's 397 stunts
-COMPLETION_PARTS = ('compendium', 'discovery', 'challenges', 'gyms', 'activities', 'robberies', 'fencing', 'activities2', 'hoops', 'vehicles',
-                    'standoutDiscovery',  # community fork: vehiclepreset_ DiscoverableMemory ticks
-                    'stunts',             # community fork: stats+map + challenge/par + non-zero records
-                    'wainkScans',         # community fork: SCAN146 + WAiNK POIs (never Wyman keys)
-                    'exploreUnlock',      # community fork: one-shot explore + POI ticks (skips Wyman)
-                    'activitiesComplete', # community fork: races/ranges/drones full + times
-                    'fishingLog',         # community fork: fishing largest caught / totals (not Cal)
-                    'collectibles',
+COMPLETION_PARTS = ('compendium', 'discovery', 'challenges', 'gyms', 'activities', 'robberies', 'fencing', 'activities2', 'hoops', 'vehicles', 'collectibles',
                     'tasks', 'gangs', 'sidemissions')       # tasks and gangs: counter-only experiments (tasks.apply, gangs.apply);
 # gangs also takes {'clear_found': [ids] | 'all', 'experimental': True}: operations already found cleared in all three
 # places (gangs.py THE SAFE SUBSET, experimental, tested on a PS5 by NexusRisen); it runs before 'hideoutWatches', which
-# then has nothing to do at a hideout whose watch the clear took (issue #116)
+# then has nothing to do at a hideout whose watch the clear took (issue #116), and since 1.55.0 before 'collectibles',
+# whose hideout watch key repair then leaves that hideout's key found (the game marks the key and the slot together)
 # sidemissions: offered optional tasks recorded as done (sidemissions.apply, experimental, PS5 saves only)
 # Every key a Completion edit may hold. No 100% line counts the cheats (their trackers, unlock states or the story
 # marker), so 'cheats' alone doesn't make the 100% figure be worked out again (COMPLETION_PARTS and the stunts do).
@@ -878,8 +888,9 @@ COMPLETION_PARTS = ('compendium', 'discovery', 'challenges', 'gyms', 'activities
 # 'storyFixes' (storyfixes.py, the experimental Story fixes) moves one story-flow step and changes no 100% line either.
 # 'hideoutWatches' (hideoutwatches.py, the experimental gang hideout watch repair, issue #116) only takes luxury watch
 # garments out of the wardrobe and changes no 100% line either.
-COMPLETION_KEYS = COMPLETION_PARTS + ('stuntDiscovery', 'cheats', 'missedEvents', 'awards', 'storyFixes', 'hideoutWatches')
-# Note: 'stunts' / 'wainkScans' / 'standoutDiscovery' are already in COMPLETION_PARTS (community fork).
+# 'heistPrep' (heistprep.py, 1.55.0, experimental) adds cell towers rigged in Hidden Charges (issue #123) before The
+# Cartel Heist's finale, and (1.56.0) the Story fix Monty's intel (issue #13); it changes no 100% line either.
+COMPLETION_KEYS = COMPLETION_PARTS + ('stuntDiscovery', 'cheats', 'missedEvents', 'awards', 'storyFixes', 'hideoutWatches', 'heistPrep')
 # Discovery section categories for each stunt type (their found bits mirror numfound.<type> in every game save)
 STUNT_DISCOVERY = {'jumps': 0x07b59c95, 'base': 0xec841e35, 'bridges': 0x0f25b442, 'knife': 0xc8c1866f}
 STUNT_DISCOVERY_IDS = {'jumps': ('jumps',), 'base': ('base',), 'bridges': ('bridges', 'knife')}
@@ -939,11 +950,12 @@ def stunts(sec_txt):
     ref = _stunt_index(sec_txt)
     out = []
     for gid, label, hashes, _, game_total in STUNT_GROUPS:
-        states = [ref('completionstate', h) for h in hashes]
-        states = [s for s in states if s]
+        rows = [(h, ref('completionstate', h)) for h in hashes]
+        states = [s for _, s in rows if s]
         out.append({'id': gid, 'label': label, 'count': len(states), 'gameTotal': game_total,
                     'done': sum(1 for s in states if s['value']),
-                    'doneExtra': sum(1 for s in states if s['value'] & 2)})
+                    'doneExtra': sum(1 for s in states if s['value'] & 2),
+                    'doneKeys': ['%08x' % h for h, s in rows if s and s['value']]})   # each stunt done (the Teleport map)
     pct = ref('totalprogressmade', 'totalstunts')
     unique = ref('uniquestuntscompleted', 'totalstunts')
     return {'groups': out, 'uniqueTotal': unique['value'] if unique else None, 'pct': pct['value'] if pct else None,

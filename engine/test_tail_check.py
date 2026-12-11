@@ -124,7 +124,45 @@ REL = load_rel_money() if REL_MONEY_PY.is_file() else None
 # name, value and the cars it takes the tracker out of; test_tracker_*) and 'variants' (owned clothes hidden at state 0
 # too: its name and 'clothes'; test_neon_variants). Only these fields of these rows may differ from BASE's scan; every
 # other row and field, the order and the other keys stay BASE's. Empty this with test_pins.BASE's next move.
-ROUND_SCAN = {'tracker': frozenset(('name', 'value', 'cars', 'fixable', 'carNames')), 'variants': frozenset(('name', 'clothes'))}
+# 0.8.7 (2026-12-10) changed one more on purpose: 'wardrobe' ("All clothing"), its 'max' only. money.STORY_GARMENTS is now
+# Save Garage 1.52.0's list (238 ids; engine/test_story_clothes.py): the Mud Club merch stall's clothes are story pieces,
+# so a piece of them that a character does not own is no longer counted. 'max' may only go down, by no more than the
+# catalog pieces of that character that are story pieces now and were not in BASE (wardrobe_max_ok).
+# 0.8.7 (2026-12-10, the owner: "the wynants cars need also to be excluded") changed 'collect' ("All collectibles") too:
+# Wyman's five cars are never added and the 146 scan keys only with the scan gate open (money._coll_guard). A row with
+# some left to the game has 'held' (how many: 1..151), 'heldScans' (the scan keys among them: 0..146; the others, 0..5,
+# are Wyman's cars) and 'waiting', and its 'max' is BASE's less exactly 'held' (collect_max_ok). A row with none held
+# is BASE's row (no such keys). 0.8.9 leaves 15 wreck shells ('heldShells') and 8 hideout watches ('heldWatches') too.
+ROUND_SCAN = {'tracker': frozenset(('name', 'value', 'cars', 'fixable', 'carNames')), 'variants': frozenset(('name', 'clothes')),
+              'wardrobe': frozenset(('max',)), 'collect': frozenset(('max', 'held', 'heldScans', 'heldShells', 'heldWatches', 'waiting'))}
+
+
+def collect_max_ok(x, y):
+    """0.8.7: a 'collect' row that differs from BASE's (y): 'held' 1..174, max = BASE's max - held, and still at least
+    its value; 'heldScans' 0..146, 'heldShells' 0..15, 'heldWatches' 0..8, with at most 5 others (Wyman's cars); 'waiting' a part of
+    ['story', 'wyman'] in that order; BASE's row has none of these keys."""
+    sh, wa = x.get('heldShells'), x.get('heldWatches')
+    held, hs, a, b, w = x.get('held'), x.get('heldScans'), x.get('max'), y.get('max'), x.get('waiting')
+    return type(held) is int and 1 <= held <= 174 and type(a) is int and type(b) is int and b - a == held \
+        and type(hs) is int and 0 <= hs <= 146 and type(sh) is int and 0 <= sh <= 15 and type(wa) is int \
+        and 0 <= wa <= 8 and 0 <= held - hs - sh - wa <= 5 \
+        and a >= x.get('value', 0) and w in ([], ['story'], ['wyman'], ['story', 'wyman']) \
+        and not {'held', 'heldScans', 'heldShells', 'heldWatches', 'waiting'} & set(y)
+
+
+def wardrobe_new_story(nth):
+    """How many of character nth's catalog wardrobe pieces are story pieces now and were not in BASE's list."""
+    if REL is None:
+        return 0
+    return sum(1 for item, _ in money.unlocks()['wardrobe'].get(str(nth), [])
+               if (item & 0xffffffff) in money.STORY_GARMENTS and (item & 0xffffffff) not in REL.STORY_GARMENTS)
+
+
+def wardrobe_max_ok(x, y):
+    """0.8.7: a 'wardrobe' row's max is BASE's (y) less the newly story pieces the character does not own: never more
+    than BASE's, never less than BASE's minus all of them."""
+    a, b = x.get('max'), y.get('max')
+    return type(a) is int and type(b) is int and 0 <= b - a <= wardrobe_new_story(x.get('inv'))
 
 
 def tracker_row_new(x):
@@ -146,13 +184,47 @@ def garagemove_row_new(x):
         and x.get('name') == 'Cars moved between garages'
 
 
-def scan_same(xn, xo):
+# 0.8.9 (C-review 3): Garage copies without a record of their own and without a build in the catalog are not offered any more:
+# the game built such a car from nothing (no wheels). Exactly these two of unlocks.json; test_car_parts.py G has the rest
+CAR_ROWS_GONE = frozenset(('infernus2', 'riot'))
+
+
+def car_row_gone(x):
+    return x.get('src') == x.get('kind') == 'car' and x.get('model') in CAR_ROWS_GONE
+
+
+def story_free(b):
+    """The free spots of a safehouse's own (story) parking in save b: the spots 0.8.8's garageFree counted and 0.8.9's does
+    not (money._garage_spots without its story rule). Review 2: the story parking is found here, not by money._story_parking
+    (the code under test): a garage row hanging under a row in slot slotid_garage_container_ambient."""
+    e, secs = money._load(b)[:2]
+    inv = money._invs(secs[money._sec(e, money.SEC_INV)])[0]
+    parents = money._data(inv.get(money.K_PARENTS))
+    main = money._rows(inv, money.K_MAIN)
+    amb = {r[money.K_GUID] for r in main if r[money.K_SLOT] == money.joaat('slotid_garage_container_ambient')}
+    story = {r[money.K_GUID] for r in main if r[money.K_ITEM] in money.GARAGES and 0 <= r[money.K_PARENT] < len(parents) and parents[r[money.K_PARENT]] in amb}
+    item_of = {r[money.K_GUID]: r[money.K_ITEM] for r in main}
+    taken = {(parents[r[money.K_PARENT]], r[money.K_SLOT]) for r in money._rows(inv, money.K_CAR_LIST) if r[money.K_PARENT] < len(parents)}
+    props = money._garage_properties(inv)
+    return sum(1 for r in main if r[money.K_GUID] in story and r[money.K_PARENT] < len(parents)
+               and item_of.get(parents[r[money.K_PARENT]]) not in money.IMPOUND and props.get(r[money.K_GUID]) is not None
+               for k in range(money.GARAGES[r[money.K_ITEM]]) if (r[money.K_GUID], money.joaat('slotid_vehicle_%d' % k)) not in taken)
+
+
+def scan_same(xn, xo, story=0):
     """money.scan's answer is BASE's but for exactly ROUND_SCAN's fields of its rows, a tracker row BASE did not
-    give (tracker_row_new) and a garagemove row BASE did not give (garagemove_row_new)."""
+    give (tracker_row_new), a garagemove row BASE did not give (garagemove_row_new), and since 0.8.9 the Garage copies no
+    build exists for (CAR_ROWS_GONE: they must be gone) and garageFree without a safehouse's story parking: BASE's less
+    exactly `story` (story_free) spots."""
     if not isinstance(xn, dict) or not isinstance(xo, dict) or set(xn) != set(xo) \
-            or any(xn[k] != xo[k] for k in xn if k != 'items'):
+            or any(xn[k] != xo[k] for k in xn if k not in ('items', 'garageFree')):
         return False
-    items = list(xn['items'])
+    a, b = xn.get('garageFree'), xo.get('garageFree')
+    if not (type(a) is int and type(b) is int and a == b - story) and not (a == b and not story):     # review 2: exactly
+        return False
+    if any(car_row_gone(x) for x in xn['items']):
+        return False
+    items, xo = list(xn['items']), dict(xo, items=[y for y in xo['items'] if not car_row_gone(y)])
     if not any(y.get('src') == 'garagemove' for y in xo['items']):
         new = [x for x in items if x.get('src') == 'garagemove']
         if len(new) > 1 or (new and not garagemove_row_new(new[0])):
@@ -171,6 +243,10 @@ def scan_same(xn, xo):
         ok = ROUND_SCAN.get(x.get('src'))
         if not ok or (x.get('src'), x.get('kind'), x.get('inv'), x.get('idx')) != (y.get('src'), y.get('kind'), y.get('inv'), y.get('idx')) \
                 or any(x.get(k) != y.get(k) for k in set(x) | set(y) if k not in ok):
+            return False
+        if x.get('src') == 'wardrobe' and not wardrobe_max_ok(x, y):
+            return False
+        if x.get('src') == 'collect' and not collect_max_ok(x, y):
             return False
     return True
 
@@ -377,7 +453,7 @@ def t_census(saves, copies):
         so, xo = outcome(REL.scan, b) if REL else (sn, xn)      # 0.6.4: the last published scan (it reads more kinds than 0.3.1's)
         if sn != 'ok':
             scan_bad.append((h[:12], sn))
-        elif so != 'ok' or not scan_same(xn, xo):
+        elif so != 'ok' or not scan_same(xn, xo, story_free(b)):
             scan_differ.append((h[:12], so))
         if follows(b):
             good.append((h, s))
@@ -397,6 +473,39 @@ def t_census(saves, copies):
           and not scan_same({'items': [_r], 'stats': 2}, {'items': [_r], 'stats': 1})
           and not scan_same({'items': [_r, _m], 'stats': 1}, {'items': [_r], 'stats': 1}),
           'P ROUND_SCAN lets through only its own fields of its own rows (another field, row, key or count is a difference)')
+    # 0.8.7: the 'wardrobe' row: only its max, only down, and by no more than the newly story pieces of that character
+    _w = {'src': 'wardrobe', 'kind': 'wardrobe', 'inv': 0, 'idx': 0, 'name': 'c', 'value': 5, 'max': 2000}
+    _n0, _n1 = wardrobe_new_story(0), wardrobe_new_story(1)
+    _ws = lambda new, old: scan_same({'items': [new], 'stats': 1}, {'items': [old], 'stats': 1})
+    check((_n0, _n1) == (22, 20), 'P the catalog has 22 (Lucia) and 20 (Jason) wardrobe pieces that are story pieces since 0.8.7', (_n0, _n1))
+    check(_ws(_w, _w) and _ws(dict(_w, max=2000 - 1), _w) and _ws(dict(_w, max=2000 - _n0), _w)
+          and not _ws(dict(_w, max=2000 - _n0 - 1), _w) and not _ws(dict(_w, max=2001), _w)
+          and not _ws(dict(_w, max=1999, value=4), _w) and not _ws(dict(_w, max=1999, name='d'), _w)
+          and _ws(dict(_w, inv=1, max=2000 - _n1), dict(_w, inv=1)) and not _ws(dict(_w, inv=1, max=2000 - _n1 - 1), dict(_w, inv=1)),
+          'P the wardrobe row: only its max, never up, down by no more than the pieces that became story pieces')
+    # 0.8.7: the 'collect' row: max down by exactly 'held' (1..151), with 'waiting'; nothing else, never up
+    _c = {'src': 'collect', 'kind': 'collect', 'inv': 0, 'idx': 0, 'name': 'Collectibles', 'value': 40, 'max': 1607}
+    _cn = lambda held, **more: dict(dict(_c, max=1607 - held, held=held, heldScans=max(0, held - 5), heldShells=0, heldWatches=0,
+                                 waiting=['story', 'wyman']), **more)
+    check(_ws(_c, _c) and _ws(_cn(150), _c) and _ws(_cn(1), _c) and _ws(_cn(151), _c)
+          and _ws(dict(_cn(139), waiting=['wyman']), _c) and _ws(dict(_cn(5), waiting=[]), _c)
+          and _ws(_cn(146, heldScans=146, waiting=['story']), _c) and _ws(_cn(3, heldScans=0, waiting=['wyman']), _c)
+          and not _ws(_cn(152), _c) and not _ws(dict(_cn(150), max=1458), _c) and not _ws(dict(_c, max=1457), _c)
+          and not _ws(dict(_c, max=1608), _c) and not _ws(dict(_cn(150), held=0), _c) and not _ws(_cn(150, value=41), _c)
+          and not _ws(_cn(150, name='x'), _c) and not _ws(dict(_cn(150), waiting=['other']), _c)
+          and not _ws(dict(_cn(150), waiting=None), _c) and not _ws(_cn(150), dict(_c, held=150))
+          and not _ws(_cn(150, heldScans=144), _c) and not _ws(_cn(150, heldScans=151), _c) and not _ws(_cn(151, heldScans=147), _c)
+          and not _ws(_cn(150, heldScans=None), _c) and not _ws({k: v for k, v in _cn(150).items() if k != 'heldScans'}, _c)
+          and not _ws(_cn(150), dict(_c, heldScans=145))
+          and not _ws(dict(_c, value=1600, max=1500, held=107, heldScans=102, heldShells=0, heldWatches=0, waiting=['story']), dict(_c, value=1600))
+          # 0.8.9: Wyman's 15 wreck shells and the 8 hideout watches are held back too, each counted in its own field
+          and _ws(_cn(174, heldScans=146, heldShells=15, heldWatches=8), _c) and _ws(_cn(23, heldScans=0, heldShells=15, heldWatches=8, waiting=[]), _c)
+          and _ws(_cn(9, heldScans=0, heldShells=6, heldWatches=3), _c) and not _ws(_cn(175, heldScans=146, heldShells=15, heldWatches=8), _c)
+          and not _ws(_cn(30, heldScans=0, heldShells=16, heldWatches=8), _c) and not _ws(_cn(30, heldScans=0, heldShells=15, heldWatches=9), _c)
+          and not _ws(_cn(30, heldScans=0, heldShells=15, heldWatches=8), _c) and not _ws(_cn(20, heldScans=0, heldShells=-1, heldWatches=8), _c)
+          and not _ws({k: v for k, v in _cn(150).items() if k != 'heldShells'}, _c) and not _ws({k: v for k, v in _cn(150).items() if k != 'heldWatches'}, _c)
+          and not _ws(_cn(150, heldShells=None), _c) and not _ws(_cn(150), dict(_c, heldShells=0)) and not _ws(_cn(150), dict(_c, heldWatches=0)),
+          'P the collect row: max down by exactly what is held back (1..174: scans 0..146, shells 0..15, watches 0..8, cars 0..5), with waiting; nothing else, never up')
     _g = {'src': 'garagemove', 'kind': 'garagemove', 'inv': 0, 'idx': 0, 'name': 'Cars moved between garages', 'value': 0,
           'max': 1, 'garages': 0}
     check(scan_same({'items': [_r, _g], 'stats': 1}, {'items': [_r], 'stats': 1})
@@ -406,6 +515,14 @@ def t_census(saves, copies):
           and not scan_same({'items': [_r, dict(_g, src='money')], 'stats': 1}, {'items': [_r], 'stats': 1})
           and not scan_same({'items': [_r, dict(_g, garages=1)], 'stats': 1}, {'items': [_r, _g], 'stats': 1}),
           'P 0.8.5: a garagemove row BASE did not give may be new (one, value 0, exactly its shape); a changed one is a difference')
+    _k = {'src': 'car', 'kind': 'car', 'inv': 0, 'idx': 10, 'name': 'Infernus 2', 'model': 'infernus2', 'value': 0}
+    check(scan_same({'items': [_r], 'garageFree': 3}, {'items': [_r, _k], 'garageFree': 5}, 2)
+          and not scan_same({'items': [_r], 'garageFree': 3}, {'items': [_r, _k], 'garageFree': 5}, 1)
+          and not scan_same({'items': [_r, _k], 'garageFree': 5}, {'items': [_r, _k], 'garageFree': 5})
+          and not scan_same({'items': [_r], 'garageFree': 5}, {'items': [_r, dict(_k, model='comet7')], 'garageFree': 5})
+          and not scan_same({'items': [_r], 'garageFree': 6}, {'items': [_r], 'garageFree': 5})
+          and not scan_same({'items': [_r], 'garageFree': 5}, {'items': [_r], 'garageFree': 5}, 2),     # review 2: story spots must go
+          'P 0.8.9: only the two copies nothing can build may be gone (and must be), and garageFree goes down by exactly the story spots')
     _t = {'src': 'tracker', 'kind': 'tracker', 'inv': 0, 'idx': 0, 'name': 'Remove car trackers', 'value': 0, 'max': 1,
           'state': 'locked', 'cars': 2, 'fixable': 2, 'carNames': ['a', 'b']}
     check(scan_same({'items': [_t, _r], 'stats': 1}, {'items': [_r], 'stats': 1})
@@ -811,7 +928,11 @@ def t_app(game):
           'A6 unlock_slots, a cut save from every job: 3 GarlicSaves jobs in all (2 retries, as for a save that stays locked), '
           'then shown locked; nothing cached', (len(out), out and out[0]['locked'], jobs, retries))
     out, jobs, lines = unlock([cut, own], 'once')
-    check(len(out) == 1 and out[0]['locked'] is False and jobs == 2 and out[0]['items'] == money.scan(own)['items'],
+    # 2026-12-10: a slot's rows are the editor's scan (app.scan_save: money.scan's rows and the exploration pack's, which
+    # only that scan asks for); the other rows are still money.scan's own, row for row
+    own_rows = app.scan_save(own, app.money_policy())['items']
+    check(len(out) == 1 and out[0]['locked'] is False and jobs == 2 and out[0]['items'] == own_rows
+          and [i for i in own_rows if i['kind'] not in money.EXPLORE_KINDS] == money.scan(own)['items'],
           'A6 unlock_slots, a cut save and then a good one: the good one from the 2nd job, editable', (len(out), jobs))
     if OLD is not None:
         with with_money(OLD):

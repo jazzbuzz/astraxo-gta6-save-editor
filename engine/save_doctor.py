@@ -11,6 +11,7 @@ result is read again and the fixed problems are gone).
 
 What it looks for, and the evidence (research on the 283 distinct saves on the owner's PC, read only, 2026-12-05):
  1. Story clothes owned too early (kind 'story', a problem; fix: take them out). The story hands out 7 sets of clothes
+    (and, 2026-12-10, an 8th set here: the stock of the Mud Club merch stall, which Thrillbillies asks you to buy from)
     (Save Garage 1.50.0, GPL-3.0, NotHGM, tools/gen_storyitems.py STORY: found from runs of rows the game wrote for both
     characters at once in several playthroughs). Owning a set before the story gives it can stop a mission: Bird in the
     Hand's wardrobe step (a Discord report), the Mud Club race. A mission's completion is a record in
@@ -130,6 +131,16 @@ STORY_SETS = (
     {'key': 'cellerica', 'gate': 'thrillbillies', 'blocks': ('cellerichain',),
      0: _ids('8d2fbcf5'),
      1: frozenset()},
+    # 2026-12-10: the Mud Club merch stall (Save Garage 1.52.0, its issue #129: the 44 garments tagged for it; Whiteshark
+    # reported the softlock for this editor and sent the same 44 ids). Thrillbillies sends you to the stall to buy an
+    # outfit, and the stall sells these and nothing else: with its stock owned there is nothing left to buy and the story
+    # stops. "All clothing" added 42 of them until 0.8.6. The gate is the mission itself: before it is recorded the
+    # stall was never open for long. These pieces never get an unlock state (bought or added), so the half rule alone
+    # tells the two apart. Over the 568 distinct saves on this PC (read only): a save from before Thrillbillies is
+    # recorded owns 0 to 6 of a character's stall pieces when the game wrote it (the outfit bought in the mission), and
+    # 12 to 22 when a tool added them; need() asks for 12 of Lucia's 23 and 11 of Jason's 21.
+    {'key': 'stall', 'gate': 'thrillbillies', 'blocks': ('thrillbillies',),
+     0: M.STALL_GARMENTS[0], 1: M.STALL_GARMENTS[1]},     # the 44 ids: money.py (the clothes list's lock reads them too)
 )
 SET = {s['key']: s for s in STORY_SETS}
 

@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 4277df7f2594. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """When a PS5 save was last written: each save's savedAt, so the page can show it (docs/API.md, "savedAt").

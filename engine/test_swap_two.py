@@ -51,6 +51,7 @@ try:
     app.G.encrypt = fake_encrypt
     app.run_tool = lambda args, *a, **k: imported.append(args[4]) or ''
     app.swap_sources = lambda limit=None: srcs
+    app.DATA = tmp / 'data'          # 0.8.8: the own save kept before a swap goes here, never to the editor's data folder
     app.STATE.update(session=str(sess), slots=slots, user={'id': 'u1', 'name': 'Player'}, entryId=1, readyToUpload=False)
     a, b = slots
     app.job_swap('src0', a['file'])

@@ -96,11 +96,41 @@ if added:
     want = nv.look_hex([p for p in nv.look_parts(lkB['parts']) if p not in PLATE_WORDS])     # 0.8.3: a plate word would hide our plate
     check(any(x and x['parts'] == want for x in back), 'B. read back: the new car has exactly that look (less any plate word)')
     check(len(nv.save_cars(nb)) == len(nv.save_cars(b)) + 1, 'B. one car more, nothing else gone')
+if dup is None:     # 2026-12-11: this test takes the 14 newest saves, a set that changes with every download; that day none of the
+    # other 13 had the first look's model and C found no case (on unchanged code). A save's own car, offered to that same
+    # save, is the same case: it has the model, so a second one is refused.
+    for f, b, cars in saves:
+        ly = next((x for x in (nv.car_look(b, c['look']) for c in cars if c['look']) if x), None)
+        if not ly:
+            continue
+        try:
+            nv.add_phone_cars(b, [ly['id'] + '|x=' + ly['parts']])
+        except nv.SaveError as e:
+            if str(e) == 'phone_duplicate':
+                dup = f
+                break
 check(dup is not None, 'C. a save that has the model refuses a second one (phone_duplicate): the page offers Replace instead')
 
 # D. replace: the look onto a car of the same model the save has (tune "<key>|x=<look>")
+import money
+
+
+def under_of(bb, key):            # review 2: the rows under one car (their guids are new): item, slot, quantity, flag
+    _, secs, _, _, _, ii, iv = nv._sections(bb)
+    st = nv._state(secs[ii], secs[iv])
+    inv = money._invs(secs[ii])[0]
+    car = {st['cols']['guid'][r] for r in range(st['rows']) if '%08x' % st['row_keys'][r] == key}
+    parents = money._data(inv.get(money.K_PARENTS))
+    return sorted((r[money.K_ITEM], r[money.K_SLOT], r[money.K_QTY], r[money.K_FLAG]) for r in money._rows(inv, money.K_MAIN)
+                  if 0 <= r[money.K_PARENT] < len(parents) and parents[r[money.K_PARENT]] in car)
+
+
+# The first car that fits, as before. 2026-12-11: when that car has no bought-part row the known gap below cannot show (the
+# newest saves change with every download; that day the first such car had none), so the search goes on to the first
+# fitting car that has one and takes that instead.
 done = None
 for f, b, cars in saves:
+    mine_list = None
     for c in cars:
         if not c['look']:
             continue
@@ -109,11 +139,18 @@ for f, b, cars in saves:
             continue
         other = next((nv.car_look(b2, c2['look']) for f2, b2, cars2 in saves if f2 != f for c2 in cars2
                       if c2['id'] == mine['id'] and c2['look'] and nv.car_look(b2, c2['look'])['parts'] != mine['parts']), None)
-        my = next((x for x in nv.my_cars(nv._state(*[nv._sections(b)[1][i] for i in nv._sections(b)[5:7]])) if x.get('k') == c['look']), None)
+        if not other:
+            continue
+        if mine_list is None:
+            mine_list = nv.my_cars(nv._state(*[nv._sections(b)[1][i] for i in nv._sections(b)[5:7]]))
+        my = next((x for x in mine_list if x.get('k') == c['look']), None)
         if other and my:
-            done = (f, b, c, mine, other)
-            break
-    if done:
+            rows = under_of(b, c['look'])
+            if done is None or rows:
+                done = (f, b, c, mine, other)
+            if rows:
+                break
+    if done and under_of(done[1], done[2]['look']):
         break
 check(done is not None, 'D. a model in two saves with two different looks, one of them on the player\'s list')
 if done:
@@ -125,7 +162,35 @@ if done:
     keep = lambda bb: [(x['name'], x['look'] and nv.car_look(bb, x['look'])['parts']) for x in nv.save_cars(bb) if x['look'] != c['look']]
     check(keep(nb) == keep(b), 'D. Replace: every other car is byte for byte the same')
     nb2, _ = nv.tune_cars(nb, [c['look'] + '|x=' + mine['parts']])
-    check(nb2 == b, 'D. Replace back: the save is exactly as before')
+    # 0.8.9: a changed bought part gets a new row under the car (C-review 2; the game never reuses a row's guid), so the
+    # inventory holds new part rows after the way back; everything else, and the car's whole record, is as before
+    e0, s0 = money._load(b)[:2]; e1, s1 = money._load(nb2)[:2]
+    i_inv = money._sec(e0, money.SEC_INV)
+    same_rows = lambda bb: [c2 for c2 in (dict(x) for x in nv.save_cars(bb))]
+
+    def outside(bb):                  # every main inventory row but those under this car (its bought-part rows)
+        _, secs, _, _, _, ii, iv = nv._sections(bb)
+        st = nv._state(secs[ii], secs[iv])
+        inv = money._invs(secs[ii])[0]
+        car = {st['cols']['guid'][r] for r in range(st['rows']) if '%08x' % st['row_keys'][r] == c['look']}
+        parents = money._data(inv.get(money.K_PARENTS))
+        return [r for r in money._rows(inv, money.K_MAIN) if not (0 <= r[money.K_PARENT] < len(parents) and parents[r[money.K_PARENT]] in car)]
+    check(all(x == y for k, (x, y) in enumerate(zip(s0, s1)) if k != i_inv) and len(s0) == len(s1) and same_rows(nb2) == same_rows(b)
+          and nv.car_look(nb2, c['look']) == mine and outside(nb2) == outside(b) and len(outside(b)) > 100,
+          'D. Replace back: the save is as before, every main row outside the car too, but for new part rows under the car')
+
+    under = lambda bb: under_of(bb, c['look'])         # the rows under this car (under_of above: the same reading as before)
+    # Replace takes out the row of a slot the other look leaves empty (or fills with a part no shop sells: log partRows
+    # [put, out]). KNOWN GAP (review 3, reported to the owner): Replace back puts the part back in the record but makes no
+    # row for it, so exactly those rows stay out and the car holds a bought part without its row. That is not normal in
+    # the game's own cars: review 3 counted, over 80 different saves (cars with rows), a wheel_rim_size part with its row
+    # 342 times and without one 73. Every other row comes back with the same item, slot, quantity and flag.
+    from collections import Counter
+    out_slots = Counter(x[1] for x in under(b)) - Counter(x[1] for x in under(nb))
+    kept = sorted(x for x in under(b) if x[1] not in out_slots)
+    check(len(under(b)) > 0 and under(nb2) == kept and sum(out_slots.values()) == log['partRows'][1],
+          'D. KNOWN GAP: Replace back does not restore the %d bought-part row(s) Replace took out; every other row under the car '
+          'holds the same item, slot, quantity and flag as before (%d rows)' % (sum(out_slots.values()), len(under(b))), (len(under(b)), len(under(nb2)), dict(out_slots)))
     try:
         nv.tune_cars(b, [c['look'] + '|x=' + other['parts'] + '|r=00000000'])
         check(False, 'D. a tune with a look and more: refused')

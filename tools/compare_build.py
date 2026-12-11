@@ -12,7 +12,9 @@ Engine modules are not files in a build: PyInstaller compiles them into the PYZ 
 the entry script of the CArchive). Each one is compared by compiling the source exactly as PyInstaller does
 (compile(bytes, path, 'exec', optimize=0)) and comparing the code objects field by field, recursively, ignoring only
 co_filename (PyInstaller rewrites it to a relative name). Every module the app imports (main and up, from the source)
-must be in the exe and identical; a module nothing imports (selftest, authorize) is not built, which is fine.
+must be in the exe and identical (since 2026-12-11 also the modules of the engine's packages, sgx.* and contrib.*,
+followed through 'import sgx.x', 'from sgx import x' and relative imports); a module nothing imports (selftest,
+authorize) is not built, which is fine.
 Data files (ui, vendor, engine/workers, engine/unlocks.json, LICENSE, README.md, astraxo_only.flag; since 0.4.0 also
 engine/neon as update_app.ps1 bundles it, engine/tested.json, engine/gun_kits.json, engine/neon_catalog_pins.json and the
 root NOTICE.md) are compared byte for byte, both ways. update_app.ps1 bundles of engine/neon only NEON_FILES and the
@@ -65,7 +67,7 @@ KIND_SOURCE = {'owner': b'OWNER_BUILD = True\nASTRAXO_ONLY = True\n', 'user': b'
                'free': b'OWNER_BUILD = False\nFREE_BUILD = True\nASTRAXO_ONLY = True\n'}   # 2026-12-06: the free edition (GitHub)
 TREE_SOURCE = b'OWNER_BUILD = False\n'
 NEON_MODULES = ('neon_catalog', 'neon_vehicles', 'neon_weapons', 'neon_outfits')     # 0.4.0; update_app.ps1 hidden-imports them
-ENGINE_NAMES = ('main', 'app', 'money', 'garlic', 'axo_limits', 'build_kind', 'qr') + NEON_MODULES     # never loose files in a build
+ENGINE_NAMES = ('main', 'app', 'money', 'garlic', 'axo_limits', 'build_kind', 'qr', 'sgpics') + NEON_MODULES     # never loose files in a build
 IMPORTABLE = ('.py', '.pyw', '.pyc', '.pyd', '.so')
 CODE_FIELDS = ('co_argcount', 'co_posonlyargcount', 'co_kwonlyargcount', 'co_nlocals', 'co_stacksize', 'co_flags',
                'co_firstlineno', 'co_code', 'co_names', 'co_varnames', 'co_freevars', 'co_cellvars', 'co_name',
@@ -76,7 +78,9 @@ CODE_FIELDS = ('co_argcount', 'co_posonlyargcount', 'co_kwonlyargcount', 'co_nlo
 # picture folders. Nothing else of engine/neon goes into a build: no tool, no test, no stray copy.
 NEON_FILES = ('NOTICE.md', 'vehicles.json', 'weapons.json', 'garments.json', 'garments_extra.json', 'clothes_ids.json', 'outfit_presets.json',
               # 2026-12-08: the Save Garage data files (0.6.5, 0.8.4); no build before 0.8.4 carried them
-              'police_variants.json', 'named_outfits.json', 'wardrobe_ps5.json', 'standouts.json',
+              'police_variants.json', 'named_outfits.json', 'garment_families.json', 'wardrobe_ps5.json', 'standouts.json',
+              'car_parts.json', 'car_looks.json',          # 0.8.9: the Car Studio's parts and the one-off cars' part lists
+              'LICENSE-Apache-2.0.txt',                    # the licence of the SaveRift rows in car_looks.json and standouts.json (NOTICE.md)
               'pictures/CREDITS.txt', 'pictures/weapons/CREDITS.txt', 'pictures/weapons/index.json')
 NEON_PIC_DIRS = ('pictures/vehicles', 'pictures/weapons')
 NEON_JSON = ('vehicles.json', 'weapons.json', 'garments.json', 'outfit_presets.json')
@@ -189,26 +193,59 @@ def text_diff(a_path, b_path, a_label, b_label, max_lines=40):
     return lines[:max_lines] + (['... (%d more diff lines)' % (len(lines) - max_lines)] if len(lines) > max_lines else [])
 
 
-def imported_names(path):
-    """Top-level names a source file imports anywhere (inside functions too)."""
+def package_modules(eng):
+    """2026-12-11 review: the modules of the engine's packages (a folder with __init__.py: sgx, contrib), by the name the
+    PYZ archive gives them ('sgx' for sgx/__init__.py, 'sgx.models3d') -> their source file."""
+    out = {}
+    for dp, dirs, files in os.walk(eng):
+        dirs[:] = sorted(d for d in dirs if d != '__pycache__' and os.path.isfile(os.path.join(dp, d, '__init__.py')))
+        if dp == eng:
+            continue
+        pkg = os.path.relpath(dp, eng).replace(os.sep, '.')
+        for f in sorted(files):
+            if f.endswith('.py'):
+                out[pkg if f == '__init__.py' else pkg + '.' + f[:-3]] = os.path.join(dp, f)
+    return out
+
+
+def imported_modules(path, name):
+    """2026-12-11 review: every dotted module name a source file (module name, 'sgx.models3d' style) may import anywhere,
+    with the packages above it: 'import sgx.x', 'from sgx import x' (x may be a module), and relative imports inside a
+    package ('from . import x', 'from .x import y'). Names that are no module of the engine are dropped by the caller."""
+    pkg = name if os.path.basename(path) == '__init__.py' else name.rpartition('.')[0]
     names = set()
     for node in ast.walk(ast.parse(open(path, 'rb').read(), path)):
         if isinstance(node, ast.Import):
-            names.update(a.name.split('.')[0] for a in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            names.add(node.module.split('.')[0])
+            mods = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ''
+            if node.level:
+                up = pkg.split('.') if pkg else []
+                if not up or node.level - 1 >= len(up):
+                    continue                    # a relative import outside any package of the engine
+                base = '.'.join(up[:len(up) - (node.level - 1)] + ([node.module] if node.module else []))
+            mods = [base] + [base + '.' + a.name for a in node.names if a.name != '*']
+        else:
+            continue
+        for m in mods:
+            parts = m.split('.')
+            names.update('.'.join(parts[:i]) for i in range(1, len(parts) + 1))
     return names
 
 
 def app_modules(eng, mods):
-    """The engine modules the app runs: main and everything it imports from the engine folder, recursively."""
+    """The engine modules the app runs: main and everything it imports from the engine folder, recursively.
+    2026-12-11 review: also the modules of the engine's packages (sgx.models3d, contrib.x ...): stage3d and neon_outfits
+    load them inside try/except, so a build without them only fails quietly at run time."""
+    files = {m: os.path.join(eng, m + '.py') for m in mods}
+    files.update(package_modules(eng))
     need, todo = set(), ['main']
     while todo:
         m = todo.pop()
-        if m in need or m not in mods:
+        if m in need or m not in files:
             continue
         need.add(m)
-        todo += sorted(imported_names(os.path.join(eng, m + '.py')) & set(mods))
+        todo += sorted(imported_modules(files[m], m) & set(files))
     return need
 
 
@@ -587,9 +624,10 @@ def main():
     copy_mods = sorted(f[:-3] for f in os.listdir(eng) if f.endswith('.py')) if eng else []
     if a.copy:
         need = app_modules(eng, copy_mods)
+        pkg_files = package_modules(eng)        # 2026-12-11 review: sgx.*, contrib.* are compared the same way
         bad, lines = [], []
-        for mod in copy_mods:
-            src = os.path.join(eng, mod + '.py')
+        for mod in copy_mods + sorted(pkg_files):
+            src = pkg_files.get(mod) or os.path.join(eng, mod + '.py')
             built = build_code(mod)
             if built is None:
                 res = {'status': 'NOT IN BUILD' if mod in need else 'not built (nothing in the app imports it)'}

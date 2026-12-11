@@ -1,6 +1,6 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), e953730271af (1.55.0). Copied unchanged into Astra XO's engine/sgx
-# (0.8.5, by hand: a data-only module with no imports; the rest of engine/sgx is still 1.52.0).
+# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
+# tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """The phone vehicle app's car names (Scooter Bros, Rename): data only, for the Garage's app name and vehicle share codes.
 

@@ -87,7 +87,7 @@ USER = {'phone': True}            # the user build's defaults: rule rows, no tri
 IDS = ('buffalo6_police', 'tempesta_police', 'tempesta')
 LEARNED = {'aleutian': 148, 'apc': 54, 'bison1800': 150}     # police builds learned 2026-12-02: their part counts
 NAMES = {'buffalo6_police': "'19 Bravado Buffalo (police)", 'tempesta_police': 'Pegassi Tempesta (police)',
-         'tempesta': 'Pegassi Tempesta'}
+         'tempesta': 'Gold Rush Tempesta'}     # 0.8.9: the plain tempesta's build is the game's Gold Rush Tempesta (its preset and parts): one car, that name
 BADGE = {'buffalo6_police': 'police', 'tempesta_police': 'police', 'tempesta': 'shared'}
 NT_SRC = os.path.join(os.path.dirname(W), 'neon-tide-0.5.18', 'neon-save-editor', 'src')
 J = money.joaat
@@ -664,13 +664,14 @@ def case_catalog():
     # is withheld as our plain Pumper part for part
     # 0.6.5: a police build (the record naming <model>_police_spec) is no longer offered: the 3 learned police versions and
     # the 3 models whose own build names a police spec are withheld 'police_spec' (neon_vehicles.POLICE_LOOKS)
+    NO_WHEELS = ('taco', 'boxville', 'boxville_u_cherry_popper_boxville')    # 0.8.9: a part list with no wheel
     spec_held = {'aleutian_police', 'apc_police', 'bison1800_police', 'montagne_police', 'riot', 'ambulance2'}
     check(cat['ok'] and all(i in off for i in IDS) and not any(i + '_police' in off for i in LEARNED)
-          and {k: v for k, v in cat['withheld'].items() if '_so_' not in k} == dict({'firetruk2_pv0': 'same_as_plain'}, **{i: 'police_spec' for i in spec_held}) and sum('_so_' in k for k in cat['withheld']) == 33 and {v for k, v in cat['withheld'].items() if '_so_' in k} == {'offered_already'}
-          and not spec_held & set(off) and sum(1 for k, m in off.items() if not m.get('variant') and '_so_' not in k) == 352 and sum('_so_' in k for k in off) == 20 and sum(1 for k in off if '_u_' in k) == 152
-          and sum(1 for k, m in off.items() if m.get('variant') and '_pv' in k) == 20
+          and {k: v for k, v in cat['withheld'].items() if '_so_' not in k} == dict({'firetruk2_pv0': 'same_as_plain'}, **{i: 'police_spec' for i in spec_held}, **{i: 'no_wheels' for i in NO_WHEELS}) and sum('_so_' in k for k in cat['withheld']) == 161 and {v for k, v in cat['withheld'].items() if '_so_' in k} == {'offered_already', 'standout'}
+          and not spec_held & set(off) and sum(1 for k, m in off.items() if not m.get('variant') and '_so_' not in k) == 362 and sum('_so_' in k for k in off) == 92 and sum(1 for k in off if '_u_' in k) == 149
+          and sum(1 for k, m in off.items() if m.get('variant') and '_pv' in k) == 18     # 0.8.9: 4 twins merged, 6 models with their wheel, 2 Boxvilles out
           and not [k for k, m in off.items() if (m.get('build') or {}).get('spec') in {J(x['id'] + '_police_spec') for x in RAW['models']}],
-          'catalog: the 3 offered (352 in all with the 152 unique cars and the 7 cars learned from saves, + 20 police configurations, + 20 standouts (0.8.4) and 33 withheld as offered already); '
+          'catalog: the 3 offered (352 in all with the 152 unique cars and the 7 cars learned from saves, + 20 police configurations, + 20 standouts (0.8.4); 0.8.9: + 8 models and 72 looks); '
           'no offered car names a police spec; the 6 police builds and the Pumper copy withheld')
     c = {x['id']: x for x in nv.catalog()['items']}
     want = {'buffalo6_police': ('Bravado', 'police', 'Police', 'Police', 'buffalo6_police'),
@@ -835,10 +836,16 @@ def case_limits(saves):
     seed(302)
     n3, _ = nv.add_phone_cars(b3, ['buffalo6_police'], rule='cars')
     check(nv.phone_state(n3, 'cars')['cars'] == 20, 'limit: save03 under rule cars (19 cars) takes buffalo6_police')
-    # one of each model
-    for basket in (['tempesta', 'tempesta_police'], ['buffalo6', 'buffalo6_police'], ['tempesta_police', 'tempesta_police'],
-                   ['buffalo6_police', 'akane', 'buffalo6']):
-        check(raises('phone_duplicate', nv.add_phone_cars, b8, basket), 'one each: basket %s refused (phone_duplicate)' % basket)
+    # one of each VERSION. 0.8.9: up to 0.8.8 two versions of one model in one basket were refused, though the game's own saves
+    # hold them (save01 / save02: 3 Emerus and 2 Tempestas) and a police one beside an owned plain one was already taken.
+    # With trials off it is still one of each model
+    check(raises('phone_duplicate', nv.add_phone_cars, b8, ['tempesta_police', 'tempesta_police']), 'one each: one version twice refused')
+    for basket in (['tempesta', 'tempesta_police'], ['buffalo6', 'buffalo6_police'], ['buffalo6_police', 'akane', 'buffalo6']):
+        check(raises('trial_not_allowed', nv.add_phone_cars, b8, basket, allow_trials=False), 'one each: basket %s refused with trials off' % basket)
+        seed(310)
+        two, tlog = nv.add_phone_cars(b8, basket)
+        check(tlog['added'] == basket and set(basket) <= set(nv.owned_versions(two)), 'one each: basket %s: every version goes in and reads back as itself' % basket)
+        full_check('two versions %s' % basket, b8, two, tlog)
     check(raises('phone_duplicate', nv.add_phone_cars, b2, ['tempesta']) and raises('phone_duplicate', nv.add_phone_cars, b2, ['tempesta_police'], allow_trials=False)
           and {'tempesta', 'tempesta_police'} <= set(nv.owned_ids(b2)) and not {'buffalo6', 'buffalo6_police'} & set(nv.owned_ids(b2)),
           'one each: save02: its game Tempesta makes the model owned (the plain one refused; the police one with trials off), not the Buffalo')
@@ -853,18 +860,23 @@ def case_limits(saves):
     check(same == roundtrip(b2) and log['skipped'] == ['tempesta'] and log['added'] == [], 'one each: skip_owned skips it and writes nothing')
     seed(304)
     nb, _ = nv.add_phone_cars(b8, ['buffalo6_police'])
-    check(raises('phone_duplicate', nv.add_phone_cars, nb, ['buffalo6']) and raises('phone_duplicate', nv.add_phone_cars, nb, ['buffalo6_police'])
+    check(raises('phone_duplicate', nv.add_phone_cars, nb, ['buffalo6'], allow_trials=False) and raises('phone_duplicate', nv.add_phone_cars, nb, ['buffalo6_police'])
           and {'buffalo6', 'buffalo6_police'} <= set(nv.owned_ids(nb)), 'one each: after buffalo6_police, the Buffalo is owned both ways')
     seed(305)
     nt, _ = nv.add_phone_cars(b8, ['tempesta_police'])
-    check(raises('phone_duplicate', nv.add_phone_cars, nt, ['tempesta']), 'one each: after tempesta_police, the plain one is refused')
+    check(raises('phone_duplicate', nv.add_phone_cars, nt, ['tempesta'], allow_trials=False), 'one each: after tempesta_police, the plain one is refused with trials off (0.8.9)')
     t = view(b3)[0]
     pend = next(r for r, k in enumerate(t[KEYS]) if k == 0)
     b3p = set_table_cell(b3, ITEM, pend, b'%d' % J('vehiclespec_buffalo6_police_spec_item'))
     check(raises('phone_duplicate', nv.add_phone_cars, b3p, ['buffalo6_police'], rule='cars')
           and raises('phone_duplicate', nv.add_phone_cars, b3p, ['buffalo6'], rule='cars'),
           'one each: a pending row naming vehiclespec_buffalo6_police_spec_item is a Buffalo already')
-    items = money.scan(b8, OWNER)['items']
+    # 0.8.9: on save05: the only garage of save08 is a safehouse's own (story) parking, which takes no Garage copy any more
+    bg = saves['save05.dat']
+    gch8 = next(i for i in money.scan(b8, OWNER)['items'] if i['kind'] == 'car' and i.get('model') == 'tempesta')
+    check(raises('garage_full', money.patch, b8, [{'src': gch8['src'], 'inv': gch8['inv'], 'idx': gch8['idx'], 'value': gch8['value'], 'newValue': 1}], OWNER),
+          '0.8.9: save08 has only story parking: a Garage copy is refused (garage_full)')
+    items = money.scan(bg, OWNER)['items']
     g = next(i for i in items if i['kind'] == 'car' and i.get('model') == 'tempesta')
     ph = next(i for i in items if i['kind'] == 'phonecars')
     gch = {'src': g['src'], 'inv': g['inv'], 'idx': g['idx'], 'value': g['value'], 'newValue': 1}
@@ -872,15 +884,15 @@ def case_limits(saves):
     # 0.6.2 (owner: "fix and continue"): no longer refused: the Garage copy is left out and named, the phone one goes in
     def _one_each(pick):
         seed(305)
-        o, lg = money.patch(b8, [gch, pch(pick)], OWNER)
+        o, lg = money.patch(bg, [gch, pch(pick)], OWNER)
         sk = [x for x in lg if x.get('what') == 'cars_skipped']
         return (len(sk) == 1 and sk[0]['skipped'][0]['list'] == 'garage' and 'Tempesta' in sk[0]['cars'][0]
-                and [x.get('what') for x in lg] == ['cars_skipped', 'phonecars'] and nv.phone_state(o, 'cars')['cars'] == nv.phone_state(b8, 'cars')['cars'] + 1)
+                and [x.get('what') for x in lg] == ['cars_skipped', 'phonecars'] and nv.phone_state(o, 'cars')['cars'] == nv.phone_state(bg, 'cars')['cars'] + 1)
     check(_one_each(['tempesta_police']) and _one_each(['tempesta']),
           'one each: a Garage copies Tempesta and a phone Tempesta (either) in one basket: one Tempesta, the Garage copy named')
     seed(306)
-    both, blog = money.patch(b8, [gch, pch(['buffalo6_police'])], OWNER)
-    check([x.get('what') for x in blog] == ['cars', 'phonecars'] and nv.phone_state(both, 'cars')['cars'] == 3,
+    both, blog = money.patch(bg, [gch, pch(['buffalo6_police'])], OWNER)
+    check([x.get('what') for x in blog] == ['cars', 'phonecars'] and nv.phone_state(both, 'cars')['cars'] == nv.phone_state(bg, 'cars')['cars'] + 2,
           'one each: a Garage copies Tempesta and the phone Buffalo go together (money._verify_unlocks passed)')
     # Items
     i8 = nv.phone_state(b8)['itemsNow']
@@ -924,7 +936,8 @@ def case_undo(saves):
     check(nv.remove_phone_cars(y2, [xl['vehicles'][0]['key']])[0] == z2,
           'undo after another edit appended a row under an older entry: that row stays, renumbered in the registry')
     seed(403)
-    gx, gl = money.patch(b8, [{'src': 'phone', 'inv': 0, 'idx': 0, 'value': 2, 'newValue': 3, 'pick': ['tempesta_police']}], OWNER)
+    bg = b5                                       # 0.8.9: save08 has only story parking (case_limits)
+    gx, gl = money.patch(bg, [{'src': 'phone', 'inv': 0, 'idx': 0, 'value': 5, 'newValue': 6, 'pick': ['tempesta_police']}], OWNER)
     items = money.scan(gx, OWNER)['items']
     car = next(i for i in items if i['kind'] == 'car' and i['value'] == 0 and (money.unlocks()['cars'][i['idx']].get('children') or []))
     gy, _ = money.patch(gx, [{'src': car['src'], 'inv': car['inv'], 'idx': car['idx'], 'value': 0, 'newValue': 1}], OWNER)
@@ -932,7 +945,7 @@ def case_undo(saves):
     t, m, reg, par, _ = view(gz)
     ok = sections_read(gz) and game_end(gz) and money.scan(gz) is not None
     ok = ok and sorted(v >> 4 for v in reg if v & 15 == 1) == list(range(len(m[GUID]))) and sorted(v >> 4 for v in reg if v & 15 == 2) == list(range(len(t[GUID])))
-    ok = ok and all(0 <= p < len(par) for p in m[PARENT] + t[PARENT]) and len(t[GUID]) == len(view(b8)[0][GUID]) + 1
+    ok = ok and all(0 <= p < len(par) for p in m[PARENT] + t[PARENT]) and len(t[GUID]) == len(view(bg)[0][GUID]) + 1
     gcar = t[GUID][-1]
     ok = ok and par.count(gcar) == 1 and sum(1 for p in m[PARENT] if par[p] == gcar) == len(money.unlocks()['cars'][car['idx']]['children'])
     check(ok, 'undo after a later money.patch added a Garage copy with rows under it: the copy keeps its rows and its '
@@ -1060,9 +1073,9 @@ def case_items(saves, padded):
     print('-- J items per pick: what the catalog says one pick adds is what the save gets', flush=True)
     c = {x['id']: x for x in nv.catalog()['items']}
     tem = {'tempesta', 'tempesta_police'} | {k for k in c if k.startswith('tempesta_u_')}      # + its unique versions (2026-12-02)
-    tem |= {'tempesta_pv3', 'tempesta_pv22'}                     # 0.6.5: the Valiant Tempesta and the slicktop configuration
-    check(len(c) == 392 and sum('_so_' in k for k in c) == 20 and len(tem) == 8 and all(x['itemsAdd'] == (27 if x['id'] in tem else 1) for x in c.values()),
-          'catalog: itemsAdd 27 for the 8 Tempestas (1 row + 26 MOD_ROWS, the tracker row left out), 1 for each of the other 384 (0.8.4: + 20 standouts)')
+    tem |= {'tempesta_pv22'}                     # 0.6.5: the slicktop configuration (0.8.9: configuration 3 is the Valiant Tempesta, Gold Rush the plain one)
+    check(len(c) == 472 and sum('_so_' in k for k in c) == 92 and len(tem) == 6 and all(x['itemsAdd'] == (27 if x['id'] in tem else 1) for x in c.values()),
+          'catalog: itemsAdd 27 for the 6 Tempestas (1 row + 26 MOD_ROWS, the tracker row left out), 1 for each of the other 466 (0.8.4: + 20 standouts, 0.8.9: + 80)')
     b8, out = saves['save08.dat'], []
     i8 = nv.phone_state(b8)['itemsNow']
     for sd, picks in enumerate((['buffalo6_police'], ['tempesta_police'], ['tempesta'], ['akane'], ['tempesta', 'buffalo6_police'])):

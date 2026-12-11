@@ -71,7 +71,11 @@ for k, (p, b) in enumerate(saves()):
     own = {x['item'] for x in O.garments(b, 0)['rows'] if x['where'] == 'wardrobe'}
     # lookup
     check(O.lookup(b, 0, 'hello') is None and O.lookup(b, 0, '00000000') is None and O.lookup(b, 0, '0x123') is None, 'text that is no code: None', p)
-    piece = next(g for g in gc[r['first']:] if g['item'] not in own)      # a 'garment' pick: from the row's first on
+    # a 'garment' pick: from the row's first on. One the engine may add: not a piece the game deletes at the next load
+    # (garment_dropped; this line met one whenever the save owned the pieces before it), and 2026-12-10 not a Mud Club
+    # stall piece, which stays locked before Thrillbillies (stall_locked; test_story_clothes.py covers that rule)
+    piece = next(g for g in gc[r['first']:] if g['item'] not in own and not g['dropped']
+                 and g['item'] not in M.STALL_GARMENTS[0] | M.STALL_GARMENTS[1])
     lk = O.lookup(b, 0, '0x%08X' % piece['item'])
     check(lk['state'] == 'catalog' and lk['i'] == piece['i'], 'a listed piece: catalog, with its index', p)
     if own:

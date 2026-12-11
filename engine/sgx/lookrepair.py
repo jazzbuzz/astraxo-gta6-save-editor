@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 4277df7f2594. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Fix Lucia's look after a story hairstyle (Save Garage feature module; tested on a PS5, see RISK): the Tools &
@@ -148,7 +148,7 @@ def _saved_outfit(t, ra):
 def story_piercings(who):
     """The piercings an outfit of this character keeps whatever its wardrobe says: the game's own outfits' (STORY_PIERCINGS)
     and the bundled outfits' (outfitdata.OUTFITS)."""
-    return STORY_PIERCINGS.get(who, frozenset()) | {int(k, 16) for o in D.OUTFITS if o['who'] == who for k, _ in o['kits']
+    return STORY_PIERCINGS.get(who, frozenset()) | {int(k, 16) for o in D.OUTFITS if o['who'] == who and not o.get('story') for k, _ in o['kits']
                                                      if is_piercing(int(k, 16))}
 
 

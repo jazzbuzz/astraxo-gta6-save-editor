@@ -163,7 +163,10 @@ check('engine/neon_medals.py' in notice and 'Set all medals' in notice, 'NOTICE.
 js = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
 check("{id:'medals',name:'Gold medals: shooting range',icon:'star',kinds:['medals'],trial:true}" in js,
       'the page lists Gold medals as a Trial')
-check("const MAX_LEAVE_OUT = ['medals'];" in js and '!MAX_LEAVE_OUT.includes(f.id)' in js,
+# 2026-12-10: the list also names the six exploration pack Trials (engine/test_explore_trials.py, ui/selftest.cjs)
+# 2026-12-11: and 'playas' (Play as Mandy, Trial, the owner's build): Max everything never turns a look on
+check("const MAX_LEAVE_OUT = ['medals','uniquecars','stunts','waink','activities','fishing','explore','playas'];" in js
+      and '!MAX_LEAVE_OUT.includes(f.id)' in js,
       'Max everything leaves the medals out (0.8.5: the tiers are gone)')
 check("if (id === 'medals' && !pack.on.has(id) && !window.confirm(MEDAL_WARN)) return;" in js and 'The Shootist' in js
       and 'cannot be taken back' in js, 'turning it on asks first: the trophy The Shootist cannot be taken back')

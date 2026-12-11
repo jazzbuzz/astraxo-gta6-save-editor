@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 4277df7f2594. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Equip or unequip one wardrobe item by its hash (Save Garage feature module, the Wardrobe and gear section's
@@ -62,6 +62,7 @@ import json
 import re
 
 from . import featurelib as fl
+from . import garmentdata
 from . import garmentnames
 from . import itemnames
 from . import items
@@ -69,6 +70,7 @@ from . import jsonedit as je
 from . import money
 from . import outfitdata as D
 from . import player as P
+from . import wearstates
 
 FEATURE = 'equip'
 LOOKS, K_OUTFITS, K_ACTIVE, K_SAVED, K_KITS, K_KIT, K_STATE = P.LOOKS, P.K_OUTFITS, P.K_ACTIVE, P.K_SAVED, P.K_KITS, P.K_KIT, P.K_KIT_STATE
@@ -109,6 +111,8 @@ VERIFIED_SLOTS = {P.VEST_SLOT: 'the armour vest: worn in 3 game-written saves, b
 # tactical pants at another state (Bird in the Hand, 1.47.0) say nothing about Lucia's garments at that slot
 STATES_SEEN, STATES_SEEN_BY = {}, {}
 for _o in D.OUTFITS:
+    if _o.get('story'):                 # the game's own looks (1.53.0): their states are the Outfit editor's evidence only
+        continue
     for _g, _s in _o['kits']:
         _e = items.ITEMS.get(int(_g, 16))
         _sl = int(_e['s'], 16) if _e else NAMED_SLOT.get(int(_g, 16))
@@ -180,6 +184,11 @@ def _wardrobes(inv_txt):
     return out
 
 
+# 1.53.0 (speed): the wardrobes of an inventory text seen a moment ago (the Outfit editor's check reads them for each
+# character, in each of its steps); each caller gets lists of its own (apply changes them)
+_wardrobes = fl.TextMemo(_wardrobes, copy=lambda out: {w: (n, list(rows)) for w, (n, rows) in out.items()})
+
+
 def worn_slot(t, who):
     """The slot (int) of the outfit `who` has on (its ActiveOutfitSlot), or None when it can't be read."""
     try:
@@ -241,19 +250,72 @@ def _kit_slot(k, rowmap):
     return rowmap.get(k) or _slot_of_kit(k)
 
 
+def _records_by_key(t):
+    """{entry $key: [(kit, state)] of every SavedOutfits record of that entry} in the section text, in order."""
+    doc = json.loads(t)
+    out = {}
+    for e in doc[fl.CODE][fl.key(LOOKS)][K_OUTFITS]:
+        got = out.setdefault(e.get('$key'), [])
+        for r in e.get(K_SAVED, []):
+            for k in r.get(K_KITS, []):
+                try:
+                    got.append((int(k[K_KIT]['$data'], 16), int(k[K_STATE]['$data'], 16)))
+                except (KeyError, TypeError, ValueError):
+                    pass
+    return out
+
+
+# 1.53.0 (speed): one read of the records a text (state_for asks for them once a garment)
+_records_by_key = fl.TextMemo(_records_by_key)
+
+
 def _records(t, who):
     """[(kit, state)] of every SavedOutfits record of `who` in the section text (all 31), for the state evidence."""
-    doc = json.loads(t)
-    out = []
-    for e in doc[fl.CODE][fl.key(LOOKS)][K_OUTFITS]:
-        if e.get('$key') == '0x%08x' % P.OUTFIT_KEY[who]:
-            for r in e.get(K_SAVED, []):
-                for k in r.get(K_KITS, []):
-                    try:
-                        out.append((int(k[K_KIT]['$data'], 16), int(k[K_STATE]['$data'], 16)))
-                    except (KeyError, TypeError, ValueError):
-                        pass
-    return out
+    return list(_records_by_key(t).get('0x%08x' % P.OUTFIT_KEY[who], ()))
+
+
+# ---------------------------------------------------------------- kinds of garment the game never wears in BASE (1.53.0)
+# A PS5 (owner, 6 Dec 2026, Save Garage 1.53.0 test round): Jason's "All-black tryhard" (Tryhard and modded) held the
+# Hoxxoh Hoodie dab21d5b (garment_s01_hoodiepullover_mr1_010_001) in BASE, and the game left the whole outfit out of
+# Saved Outfits, while his other new outfit in the same save (same cargos and boots, no hoodie) was listed. Every
+# pullover hoodie in the game's own outfit definitions (wearstates: 14 of Jason's, 8 of Lucia's) and in every
+# game-written save on hand is worn hood down (9ed83011) or hood up (a03cdd16), never BASE: BASE came from state_for's
+# slot rule (every garment seen at the tops slot is BASE), which is right for a T-shirt and wrong for a hoodie. So
+# state_for no longer answers BASE for a garment whose kind (the word after garment_s01_ in its internal name) the game's
+# outfit definitions wear at least KIND_MIN times and never in BASE; kind_states gives the states they do use, which the
+# Outfit editor accepts for such a garment.
+KIND_MIN = 3
+_KINDS = {}
+
+
+def garment_kind(h):
+    """The kind word of a garment's internal name (hoodiepullover in garment_s01_hoodiepullover_mr1_010_001), or None."""
+    e = items.ITEMS.get(h) or {}
+    n = e.get('n') or (garmentdata.FOUND.get('%08x' % h) or [None])[0] or ''
+    m = re.match(r'garment_s01_([a-z]+)_(?:fr1|mr1)_\d', n)
+    return m.group(1) if m else None
+
+
+def kind_states(who, h):
+    """(StateName, ...) the game's own outfit definitions (wearstates, every kind of evidence) give garments of h's kind
+    for this character, most used first, when they wear that kind at least KIND_MIN times; () otherwise."""
+    if who not in _KINDS:
+        acc = {}
+        for g, (_k, sts) in wearstates.GAME.get(who, {}).items():
+            kd = garment_kind(g)
+            if kd:
+                c = acc.setdefault(kd, {})
+                for st in sts:
+                    c[st] = c.get(st, 0) + 1
+        _KINDS[who] = {kd: tuple(sorted(c, key=lambda st: (-c[st], st))) for kd, c in acc.items() if sum(c.values()) >= KIND_MIN}
+    kd = garment_kind(h)
+    return _KINDS[who].get(kd, ()) if kd else ()
+
+
+def no_base(who, h):
+    """Whether the game never wears garments of h's kind in BASE (kind_states, KIND_MIN): a pullover hoodie."""
+    sts = kind_states(who, h)
+    return bool(sts) and BASE not in sts
 
 
 def state_for(t, who, h, slot, rowmap):
@@ -267,6 +329,8 @@ def state_for(t, who, h, slot, rowmap):
     if len(mine) > 1:
         return None, 'this garment has more than one state in the save'
     seen = {st for k, st in recs if _kit_slot(k, rowmap) == slot} | {int(x, 16) for x in STATES_SEEN_BY.get(who, {}).get(slot, {})}
+    if seen <= {BASE} and no_base(who, h):
+        return None, 'the game wears this kind of garment only in other states (%s)' % garment_kind(h)
     if seen <= {BASE}:
         return BASE, 'BASE: every garment seen at this slot uses it' if seen else 'BASE: no garment at this slot was ever seen worn (a guess)'
     return None, 'garments at this slot use states other than BASE'

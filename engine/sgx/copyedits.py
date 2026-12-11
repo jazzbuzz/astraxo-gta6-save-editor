@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 4277df7f2594. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Copy the edits made on one save to other saves (GitHub issue #27).
@@ -133,7 +133,8 @@ def _guns(dst, choice, skipped):
     if not choice or not isinstance(choice, dict):
         return {}
     from . import guns
-    chars = {c['key']: c for c in (guns.read(dst).get('characters') or [])}
+    rd = guns.read(dst)
+    chars = {c['key']: c for c in (rd.get('characters') or [])}
     out = {}
     seen = {'lucia': set(), 'jason': set()}
 
@@ -176,6 +177,15 @@ def _guns(dst, choice, skipped):
         out['experimental'] = exp
     if copied:
         out['copy'] = copied
+    so = choice.get('standout')                     # 1.53.1: standout weapons, for both characters: the ones ready there
+    if so:
+        ready = [w['id'] for w in ((rd.get('standout') or {}).get('weapons') or []) if w.get('state') == 'ready']
+        keep = ready if so == 'all' else [i for i in so if i in ready] if isinstance(so, list) else []
+        dropped = 0 if so == 'all' else len(so) - len(keep) if isinstance(so, list) else 0
+        if dropped:
+            skipped.append({'part': 'guns', 'label': 'Standout weapons', 'why': 'not_offered', 'count': dropped})
+        if keep:
+            out['standout'] = keep
     return out
 
 
@@ -281,6 +291,7 @@ def _garage(dst, choice, skipped):
     exp_props = {p['id'] for p in r['properties'] if p['experimental']}
     have_models = {c['model'] for c in r['catalogue'] if c['owned']}
     have_editions = {e['model'] for e in r['editionCars'] if e['owned']}
+    exp_editions = {e['model'] for e in r['editionCars'] if e['experimental']}
     hexid = lambda x: ('%08x' % x) if isinstance(x, int) else str(x).lower().replace('0x', '')
     give = []
     for x in ((choice.get('properties') or {}).get('give') or []):
@@ -296,8 +307,10 @@ def _garage(dst, choice, skipped):
             continue
         a = {k: v for k, v in a.items() if k != 'spot'}
         m = hexid(a['model'])
-        if m in (have_editions if a.get('edition') else have_models):
+        if not a.get('slotModel') and not a.get('police') and m in (have_editions if a.get('edition') else have_models):
             continue                                            # that save has it: garage.py would skip it (as items do)
+        # a police look or variant (1.56.0, xjessi's police Tempesta): garage.py skips it only where the same look is
+        # there already, so it goes to the engine, which tells a police Tempesta from the plain one
         adds.append(a)
     out = {}
     if adds:
@@ -307,7 +320,7 @@ def _garage(dst, choice, skipped):
     # the tracker removal (garage.py TRACKER REMOVAL) goes to a save it can still be written to: not one with Randy's
     # mission done, the values in already, or no showroom contact yet. The red-tag repair (untag) and the tracker
     # removal of one car (untrack) and the mods of a parked car (mods) name one save's own cars by record id, so like
-    # plates they are not copied. A police
+    # plates they are not copied, nor are moves (MOVING CARS: one save's cars and spots). A police
     # look needs no experimental since 1.48.0 (PS5-tested)
     if choice.get('tracker') is True:
         if (r.get('tracker') or {}).get('state') == 'available':
@@ -316,11 +329,38 @@ def _garage(dst, choice, skipped):
             skipped.append({'part': 'garage', 'label': 'Tracker removal', 'why': 'tracker_' + str((r.get('tracker') or {}).get('state'))})
     if out and any(p in exp_props for p in give):
         out['experimental'] = True
-    # an added car's mods, roof light bar or character are experimental only (garage.py MODS, LIGHTS AND SIREN, OWNERS):
-    # they go with the add, and so does the opt-in. The sirens and owners of parked cars name record ids, as mods do
-    if adds and choice.get('experimental') is True and any(a.get('mods') or a.get('siren') or a.get('owner') for a in adds):
+    # Keep the opt-in for experimental edition cars and added-car customizations that survive the copy.
+    if choice.get('experimental') is True and any(
+            (a.get('edition') and hexid(a['model']) in exp_editions)
+            or a.get('mods') or a.get('siren') or a.get('owner') for a in adds):
+        out['experimental'] = True
+    # 1.54.0 (GAME VARIANTS, POLICE SPEC): a car with only a game data record, a police look new in 1.54.0 and the police
+    # spec of a model no PS5 has shown it on keep the opt-in they were made with
+    if choice.get('experimental') is True and any(_garage_exp_add(garage, a) for a in adds):
         out['experimental'] = True
     return out
+
+
+def _garage_exp_add(garage, a):
+    """True for an add only garage.py's experimental lets in (ScooterBrothers calls, no-record adds, unseen models,
+    game data builds, new police looks, police specs, an add-on's car where the save has no sign of the add-on)."""
+    if a.get('slotModel') or a.get('armed') or a.get('record') == 'none':
+        return True
+    try:
+        mh = int(str(a['model']).lower().replace('0x', ''), 16)
+        var = int(str(a['variant']).lower().replace('0x', ''), 16) if a.get('variant') else None
+    except (TypeError, ValueError):
+        return False
+    if a.get('policeSpec') and mh not in garage.POLICE_SPEC_PS5:
+        return True
+    if not a.get('edition') and garage.MODELS.get(mh, {}).get('tag') == 'edition':
+        return True                     # an add-on's car: experimental where the save has no sign of it (edition_not_owned)
+    if var is not None and garage.gpv.BY_KEY.get(var, {}).get('experimental'):
+        return True
+    if not a.get('edition') and not a.get('police') and not a.get('policeSpec') \
+            and garage.MODELS.get(mh, {}).get('tag') == 'garage_unseen' and mh not in garage.SPECIAL_VEHICLES:
+        return True
+    return not a.get('police') and not a.get('edition') and (garage._donor(mh, False) or {}).get('source') == 'gamedata'
 
 
 def _try(dst, edits, limit=None):
@@ -421,6 +461,7 @@ def count(edits):
     n += sum(len(g.get(w) or []) for w in ('lucia', 'jason') if isinstance(g.get(w), list))
     for sub in ('experimental', 'copy', 'legendary'):
         n += sum(len(v) for v in (g.get(sub) or {}).values() if isinstance(v, list))
+    n += len(g.get('standout')) if isinstance(g.get('standout'), list) else 0
     n += len((edits.get('items') or {}).get('add') or [])
     n += sum(len(v) for v in (edits.get('consumables') or {}).values() if isinstance(v, list))
     n += sum(len(v) for v in (edits.get('missingAmmo') or {}).values() if isinstance(v, list))
@@ -431,5 +472,5 @@ def count(edits):
     n += len(ga.get('add') or []) + len((ga.get('properties') or {}).get('give') or []) + len(ga.get('plates') or []) + (ga.get('tracker') is True)
     n += sum(len(u.get('add') or []) for u in (ga.get('upgrades') or []) if isinstance(u, dict))
     n += sum(len(m.get('set') or {}) for m in (ga.get('mods') or []) if isinstance(m, dict))
-    n += len(ga.get('sirens') or []) + len(ga.get('owners') or [])
+    n += len(ga.get('sirens') or []) + len(ga.get('owners') or []) + len(ga.get('moves') or []) + len(ga.get('specs') or [])
     return n

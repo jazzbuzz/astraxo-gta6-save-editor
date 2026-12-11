@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 4277df7f2594. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Known names for GTA VI stat keys.
@@ -634,7 +634,8 @@ QUALIFIER_NAMES = (
     'souvenir_ky_40_sg11008', 'souvenir_sb_14_sg11793', 'souvenir_sb_15_sg11175', 'souvenir_sb_17_sg11179',
     'souvenir_sb_47_sg12338', 'souvenir_sb_47_sg12343', 'souvenir_ss_21_sg11296', 'sovereign107_base_spec',
     'sovereign107_police_spec', 'specialability', 'specialabilitymax', 'speeder', 'speeder700gt_base_spec',
-    'speedo_base_spec', 'sports', 'sprinting', 'spritz_base_spec', 'squalo_base_spec', 'squat', 'stallion_base_spec',
+    'speedo_base_spec', 'sportcardsetscompleted', 'sports', 'sprinting', 'spritz_base_spec', 'squalo_base_spec',
+    'squat', 'stallion_base_spec',
     'stamina', 'staminamax', 'stanier55_base_spec', 'stanier_base_spec', 'stanierg2_base_spec',
     'stanierg2_police_spec', 'stanierg2_taxi_spec', 'stanley', 'stashbag', 'stealth', 'stealthmelee',
     'stealthmeleeortakedown', 'stealthrunning', 'stockade_base_spec', 'stockade_police_spec', 'stolengoods',

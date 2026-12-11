@@ -1,4 +1,9 @@
 # Community fork addition — stunt completion with CHALLENGE ticks (not just "found").
+# By Whiteshark (github.com/whiteshark-1975), GPL-3.0. Changed for Astra XO on 2026-12-10 (marked "Astra XO" below):
+#   - lives in engine/contrib, not engine/sgx (Save Garage's folder is replaced on every update): "from sgx import";
+#   - fillRecords draws every number in a fixed order, so one run settles it (it took four: a row that drew 0 was
+#     drawn again on the next run with another number, because the rows filled before no longer used a draw).
+# The editor's own card calls this with fillRecords off: it writes no made-up records.
 """Mark stunt jumps / base jumps / under-the-bridge / knife completed with map POIs.
 
 THE BUG WE HIT
@@ -19,7 +24,7 @@ from __future__ import annotations
 
 import random
 
-from . import completiondata, discovery, featurelib as fl, money, savedit
+from sgx import completiondata, discovery, featurelib as fl, money, savedit
 
 FEATURE = "stunt_completion"
 
@@ -84,26 +89,29 @@ def _count_zero_records(s):
 
 
 def _fill_one(st, h, seed, floats, ints, label):
+    # Astra XO: every number is drawn, in this order, whether or not its row is written. The draws used to be skipped
+    # for rows already filled, so a second run gave the rows left at 0 other numbers (692, 75, 3, then 0 rows filled).
     filled = 0
     rng = random.Random(h ^ seed)
     for base, lo, hi in floats:
+        nv = lo + rng.random() * (hi - lo)
         v = st.value(base, h)
-        if isinstance(v, (int, float)) and float(v) == 0.0:
-            nv = lo + rng.random() * (hi - lo)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and float(v) == 0.0:
             if st.set(base, h, round(nv, 6), label):
                 filled += 1
     for base, lo, hi in ints:
+        nv = lo if lo == hi else rng.randint(lo, hi)
         v = st.value(base, h)
-        if isinstance(v, (int, float)) and int(v) == 0:
-            nv = lo if lo == hi else rng.randint(lo, hi)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and int(v) == 0:
             if not nv:
-                continue
+                continue                      # this stunt's number is 0 (no flip, no roll): it stays 0 on every run
             if st.set(base, h, int(nv), label):
                 filled += 1
     # Optional besttime (ms) when the row exists
+    nv = rng.randint(*BASE_TIME_MS)
     v = st.value("besttime", h)
-    if isinstance(v, (int, float)) and int(v) == 0:
-        if st.set("besttime", h, rng.randint(*BASE_TIME_MS), label):
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and int(v) == 0:
+        if st.set("besttime", h, nv, label):
             filled += 1
     return filled
 
@@ -129,7 +137,7 @@ def _fill_records(b):
 
 
 def checklist_refresh(st):
-    from . import checklist
+    from sgx import checklist
 
     return checklist.refresh_overall(st)
 

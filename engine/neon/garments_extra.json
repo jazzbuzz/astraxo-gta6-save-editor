@@ -1,7 +1,8 @@
 {
  "_meta": {
   "what": "Clothes that game-written saves on the owner PC hold and garments.json lacks (2026-12-04): item and slot from the saves (269 saves, each seen in 2+), code as Save Garage names it (tag game). Trials until the owner tests them on his PS5.",
-  "research": "Desktop/Astra XO/research/wardrobe-2026-12-04/gain.py"
+  "research": "Desktop/Astra XO/research/wardrobe-2026-12-04/gain.py",
+  "six.mics.dev": "2026-12-10 Trial: 2 more (Jason), the last rows (src six.mics.dev): ids six.mics.dev marks as in that character's wardrobe (explorer/data/clothes_items.json) that our list lacked, each owned by that character in real saves on the owner PC (Documents/GTA VI Saves; saves = how many, slot from those saves, the same in every one), joaat(garment_s01_<code>) = item, not one the 934 a PS5 dropped, one that hides an outfit (equip.HIDES), a story piece or a hideout watch (the 0.6.5 rule); names from the game text (sgx/garmentnames). Loaded after wardrobe_ps5.json, so no older index moves."
  },
  "garments": [
   {
@@ -471,6 +472,34 @@
    "style": 24,
    "colour": 32,
    "saves": 2
+  },
+  {
+   "item": 1243153549,
+   "slot": 755611221,
+   "code": "towelshower_mr1_002_001",
+   "type": "towelshower",
+   "name": "Bath Towel (White)",
+   "character": "Jason",
+   "body": "mr1",
+   "style": 2,
+   "colour": 1,
+   "saves": 6,
+   "src": "six.mics.dev",
+   "model": "towelshower_mr1_002_medium_ws01_full"
+  },
+  {
+   "item": 1307091655,
+   "slot": 1730017037,
+   "code": "shadessafety_mr1_000_002",
+   "type": "shadessafety",
+   "name": "Curved Wrap Shades (Black)",
+   "character": "Jason",
+   "body": "mr1",
+   "style": 0,
+   "colour": 2,
+   "saves": 20,
+   "src": "six.mics.dev",
+   "model": "shadessafety_mr1_000_small_ws00_full"
   }
  ]
 }

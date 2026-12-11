@@ -147,13 +147,18 @@ def catalog():
         garments = [x for x in g['garments'] if _u32(x.get('item')) and _u32(x.get('slot')) and x.get('character') in WHO]
         # 2026-12-04 Trial: clothes game-written saves hold that garments.json lacks (garments_extra.json; item and slot
         # from the saves). A missing or damaged extra file only leaves them out.
+        # 2026-12-10 Trial: its rows with src six.mics.dev (ids that site marks as in the character's wardrobe, owned in real
+        # saves here) come last, after wardrobe_ps5.json's, so that no older index moves.
+        late = []
         try:
             with open(os.path.join(_neon_dir(), 'garments_extra.json'), encoding='utf-8') as f:
                 have = {x['item'] for x in garments}
-                garments += [dict(x, extra=True, cut=None) for x in json.load(f)['garments'] if _u32(x.get('item')) and _u32(x.get('slot'))
-                             and x.get('character') in WHO and x['item'] not in have]
+                rows = json.load(f)['garments']
+                garments += [dict(x, extra=True, cut=None) for x in rows if _u32(x.get('item')) and _u32(x.get('slot'))
+                             and x.get('character') in WHO and x['item'] not in have and x.get('src') != 'six.mics.dev']
+                late = [x for x in rows if isinstance(x, dict) and x.get('src') == 'six.mics.dev']
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            pass
+            late = []
         # 0.6.5 (tools/sg_wardrobe_extract.py, Save Garage 1.51.0 facts): clothes the game keeps that we lacked (Trial),
         # and the story clothes, hideout watches and PS5-dropped garments the bulk unlock leaves out. A missing or damaged
         # file only leaves them out (nothing is flagged then).
@@ -168,6 +173,10 @@ def catalog():
                          and x.get('character') in WHO and x['item'] not in have and x['item'] not in drop | story | watch]
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             story = watch = drop = frozenset()
+        # never one a PS5 dropped (none at all without that list: fail closed); story pieces and watches keep their marks
+        have = {x['item'] for x in garments}
+        garments += [dict(x, extra=True, cut=None) for x in late if drop and _u32(x.get('item')) and _u32(x.get('slot'))
+                     and x.get('character') in WHO and x['item'] not in have and x['item'] not in drop]
         groups = {s['hash'] & MASK: s['group'] for s in g['slots']}
         groups.update({x['slot'] & MASK: x['group'] for x in garments if x.get('ps5') and (x['slot'] & MASK) not in groups})
         rank = {name: k for k, name in enumerate(g['groups'])}
@@ -247,13 +256,16 @@ def preset_named(presets, named):
     flag 0, its kits as they are. Left out: the body sets (another player's whole body, tattoos and hair: BODY_SETS)
     and a preset named_outfits.json already has (same character and kits: it is offered under its game name). n =
     PRESET_N0 + the preset number; 'preset' the number, 'pic' the owner's own picture of it (or None). Untested on any
-    PS5: a trial like the rest of the list."""
+    PS5: a trial like the rest of the list.
+    2026-12-11 (review): also left out, an own outfit marked "trial" (ownTrial: from a share code, pieces in no garment
+    list, not tried on a PS5). Its note says so on its own tile; a tile of this list has no place for that note, and
+    the Outfit editor's check refuses those pieces for a list place, so it is not offered for the list."""
     have = {(x['nth'], tuple(x['kits'])) for x in named}
     out = []
     for p in presets:
         kits = [tuple(k) for k in p['kits']]
         if p.get('bodySet') or p['i'] in BODY_SETS or (p['nth'], tuple(kits)) in have or not 0 < len(kits) <= KITS_MAX \
-                or len({i for i, _ in kits}) != len(kits):
+                or len({i for i, _ in kits}) != len(kits) or p.get('ownTrial'):
             continue
         name = NAMES.get(p['i']) or p.get('name') or p.get('summary')
         out.append({'n': PRESET_N0 + p['i'], 'nth': p['nth'],
@@ -288,7 +300,9 @@ def own_presets(first):
                 continue
             ok_pic = isinstance(pic, str) and re.fullmatch(r'[a-z0-9_]{1,48}', pic) and isinstance(sha, str) and re.fullmatch(r'[0-9a-f]{64}', sha)
             out.append({'i': first + j, 'nth': x['character_index'], 'name': x['name'].strip()[:60], 'detail': None, 'summary': None,
-                        'kits': kits, 'bodySet': False, 'pic': pic if ok_pic else None, 'picSha': sha if ok_pic else None, 'own': True})
+                        'kits': kits, 'bodySet': False, 'pic': pic if ok_pic else None, 'picSha': sha if ok_pic else None, 'own': True,
+                        # 0.8.9: an own outfit marked "trial" (a shared code's, not tried on a PS5) and its note, for the page
+                        'ownTrial': x.get('trial') is True, 'note': x['note'].strip()[:300] if isinstance(x.get('note'), str) else None})
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
     return out
@@ -390,11 +404,90 @@ def pics():
     return _PICS
 
 
+_FAMS = {}
+
+
+def families():
+    """2026-12-10: engine/neon/garment_families.json (tools/sg_families_extract.py, Save Garage 1.56.0 by NotHGM, GPL-3.0),
+    loaded once: {'items': {8 hex: (family key, family name or None, colour name or None, '#rrggbb' or None, flags)},
+    'missions': names, 'names': {8 hex: name of an outfit piece}}. Display only (the Clothing and Outfits pages): no pick, check or write reads it. An entry of
+    another shape is left out; a missing or damaged file: no families."""
+    if not _FAMS:
+        items, missions, names = {}, frozenset(), {}
+        try:
+            with open(os.path.join(_neon_dir(), 'garment_families.json'), encoding='utf-8') as f:
+                d = json.load(f)
+            fams = d['families']
+            missions = frozenset(x for x in d.get('missions') or [] if isinstance(x, str))
+            names = {h: n for h, n in (d.get('names') or {}).items() if _HEX8.fullmatch(h) and isinstance(n, str)}
+            for h, v in d['items'].items():
+                if not _HEX8.fullmatch(h) or not isinstance(v, list) or len(v) != 4 or type(v[0]) is not int \
+                        or not 0 <= v[0] < len(fams) or type(v[3]) is not int:
+                    continue
+                key, name = fams[v[0]]
+                if isinstance(key, str) and (name is None or isinstance(name, str)) and (v[1] is None or isinstance(v[1], str)) \
+                        and (v[2] is None or isinstance(v[2], str) and re.fullmatch(r'#[0-9a-f]{6}', v[2])):
+                    items[h] = (key, name, v[1], v[2], v[3])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            items, missions, names = {}, frozenset(), {}
+        _FAMS.update(items=items, missions=missions, names=names)
+    return _FAMS
+
+
+def family_fields(item):
+    """What the page shows of a garment's family: {} when the table does not hold this item hash."""
+    v = families()['items'].get('%08x' % (item & MASK))
+    return {'fam': v[0], 'famName': v[1], 'colourName': v[2], 'rgb': v[3], 'est': v[4]} if v else {}
+
+
+def look_of(nth, kits):
+    """Display only: the pieces of an outfit for its card, in the save's order: [[item 8 hex, name or None, our picture's
+    stem or None], ...]. The name is the game's, else the one garments.json has; a costume piece has none. The picture is
+    found as garment_catalog finds it: by the piece's code, else by its wardrobe item id (_item_pic)."""
+    by, out = catalog().get('by_item') or {}, []
+    for k in kits:
+        h, g = '%08x' % (k[0] & MASK), by.get(k[0] & MASK)
+        out.append([h, M.garment_names().get(h) or (g and g.get('name')) or families()['names'].get(h), _pic(g['code']) if g and g.get('code') else _item_pic(k[0] & MASK)])
+    return out
+
+
 def _pic(code):
     """The picture stem of a garment code '<type>_<rig>_<style>_<colour>', or None."""
     m = re.match(r'([a-z0-9]+)_(mr1|fr1)_(\d{3})', code or '')
     k = m and '%s_%s_%s' % m.groups()
     return k if k and pics().get(k) else None
+
+
+def _item_pic(item):
+    """2026-12-10: the picture stem of a garment no list here names a code for, by its wardrobe item id in six.mics.dev's
+    ids (clothes_ids.json, as a typed code finds it: <type>_<rig>_<style>), or None. Only the picture; nothing written."""
+    k = known_ids().get(item)
+    stem = k and '%s_%s_%03d' % (k[0], k[1], k[4])
+    if stem and pics().get(stem):
+        return stem
+    stem = _pic(sg_codes().get(item))        # else by Save Garage's name of it (picture only; 'code' stays empty)
+    return stem
+
+
+_SGC = {}
+
+
+def sg_codes():
+    """2026-12-10: {item: garment code} from Save Garage's item names (sgx/itemcatalog.py, read only): 'garment_s01_<code>'
+    or 'garment_<code>' whose joaat is the item id itself, so the name is that item's. Used for pictures only. Missing or
+    damaged: empty."""
+    if not _SGC:
+        try:
+            from sgx import itemcatalog
+            for x in itemcatalog.ITEMS:
+                n, h = x.get('n'), x.get('id')
+                if isinstance(n, str) and isinstance(h, str) and _HEX8.fullmatch(h) and n.startswith('garment_') \
+                        and M.joaat(n) & MASK == int(h, 16):
+                    _SGC[int(h, 16)] = re.sub(r'^garment_(s\d+_)?', '', n)
+        except (ImportError, AttributeError, TypeError, ValueError):
+            _SGC.clear()
+        _SGC.setdefault(-1, None)                     # loaded (even when empty)
+    return _SGC
 
 
 # ---------------------------------------------------------------------------------------------------- added by code
@@ -520,7 +613,7 @@ def garment_catalog(nth):
                 'group': cat['groups'].get(slot, 'other'), 'style': g['style'] if g else None,
                 'colour': g['colour'] if g else None, 'cut': g['cut'] if g else None,
                 'trial': src == 'neon' and (item not in SEEN_EXTRAS or bool(g and g.get('extra'))), 'src': src,
-                'pic': _pic(g['code']) if g and g.get('code') else None,
+                'pic': _pic(g['code']) if g and g.get('code') else _item_pic(item),
                 # 0.6.5: left out of "unlock all" (story: owning it early can stop a mission; watch: a hideout's luxury
                 # watch; dropped: the game deletes it at the next load, never written)
                 'story': item in cat.get('story', ()) or item in M.STORY_GARMENTS, 'watch': item in cat.get('watch', ()) or item in M.LUXURY_WATCHES,
@@ -1351,7 +1444,7 @@ def wardrobe_list(b, nth):
     counts = {}
     for x in base:
         counts[x['cat']] = counts.get(x['cat'], 0) + 1
-    out = []
+    out, lock = [], M.stall_lock(ents, secs).get(nth) or frozenset()   # 2026-12-10: as money.wardrobe_list's 'locked'
     for g in cat:
         if g['i'] < len(base):
             x = dict(base[g['i']])
@@ -1360,9 +1453,12 @@ def wardrobe_list(b, nth):
             counts[c] = counts.get(c, 0) + 1
             x = {'i': g['i'], 'cat': c, 'label': '%s %04d' % (M.WARD_LABEL[c], counts[c]), 'owned': g['item'] in have,
                  'game': M.garment_names().get('%08x' % g['item']) or None}
+            if g['item'] not in have and g['item'] in lock:
+                x['locked'] = 'thrillbillies'
         x.update(name=g['name'], group=g['group'], style=g['style'], colour=g['colour'], cut=g['cut'], code=g['code'],
                  item='%08x' % g['item'], trial=g['trial'], pic=g['pic'], slot='%08x' % g['slot'], worn=g['item'] in worn,
                  story=g['story'], watch=g['watch'], dropped=g['dropped'])
+        x.update(family_fields(g['item']))         # 2026-12-10: family, colour name, rgb (display only), where the hash matches
         out.append(x)
     return out
 
@@ -1388,7 +1484,7 @@ def outfit_list(b, nth, body_sets=False, kinds=None):
         items.append({'i': p['i'], 'name': NAMES.get(p['i']) or p['name'] or _summary(nth, p['kits']), 'detail': p['detail'], 'pieces': len(p['kits']),
                       'bodySet': p['bodySet'], 'have': k is not None, 'slot': '%08x' % k if k is not None else None, 'trial': 'outfit',
                       'uncensored': p['i'] in UNCENSORED, 'wearing': bool(worn) and worn == p['kits'], 'pic': p.get('pic'),
-                      'own': bool(p.get('own')),
+                      'own': bool(p.get('own')), 'look': look_of(nth, p['kits']), 'ownTrial': bool(p.get('ownTrial')), 'note': p.get('note'),
                       # 2026-12-05 outfit replace: drop = unticking it frees its spot for another pick; saved = the
                       # game's Outfits list (a label slot) holds it too
                       'drop': k is not None and _droppable(e, nth, kinds, k),
@@ -1405,10 +1501,15 @@ def _named_list(e, nth):
     variant, pieces, src, ps5 (listed and worn on a PS5 upstream, Save Garage's owner's), have (the list slot holding it,
     or None), trial 'outfit' (until the owner's own PS5 test)}."""
     st = named_state(e, nth)
+    held = {'%08x' % x['key']: x['kits'] for x in e['slots']}
+    for s in st['slots']:
+        s['look'] = look_of(nth, held.get(s['slot']) or [])
     at = {s['named']: s['slot'] for s in st['slots'] if s['named'] is not None}
     st['items'] = [{'n': o['n'], 'name': o['name'], 'variant': o['variant'], 'pieces': len(o['kits']), 'src': o['src'],
                     'ps5': o['ps5'], 'have': at.get(o['n']), 'trial': 'outfit', 'pic': o.get('pic'),
-                    'preset': o.get('preset')} for o in named_offer(nth)]
+                    'preset': o.get('preset'), 'look': look_of(nth, o['kits']),
+                    # a story look: named after a mission, or built from the game's own outfit data
+                    'story': o['src'] == 'game' or o['name'] in families()['missions']} for o in named_offer(nth)]
     return st
 
 
@@ -1681,6 +1782,7 @@ def apply_changes(ents, secs, changes, log, body_sets=False, kinds=None, items_m
                     said.append(rec['log'][-1])
                     done.setdefault(n, []).append(rec)
                     rec = _record(n)
+                M.stall_refuse(ents, work, n, [int(x, 16) for x in pieces])   # 2026-12-10: nor worn ("Wear it now") before Thrillbillies
                 new, part = _wear_pieces(work[i_look], n, [int(x, 16) for x in pieces], kinds, _piece_slots(n, work[i_inv]))
                 if len(part['put']) != extra or not (part['wear'] or part['edit']):
                     raise M.SaveError('stale_item')        # the page's count was out of date, or nothing would change
@@ -1697,8 +1799,14 @@ def apply_changes(ents, secs, changes, log, body_sets=False, kinds=None, items_m
             pick = _pick_list(ch, len(custom))
             if not pick and not custom:
                 raise M.SaveError('stale_item')
-            if any(not r['first'] <= i < r['first'] + r['max'] for i in pick):
+            # 2026-12-10: up to the list's end, not first + max. max leaves out the dropped ones, which sit among the
+            # extras, so the last pieces of the list (PS5-kept ones: 9 Lucia, 5 Jason) could not be picked, and the
+            # page's "Max everything" / all-clothes list, which holds them, was refused whole (not_in_catalog; a user
+            # hit it on 2026-12-09). items_for still refuses a dropped one (garment_dropped).
+            end = len(garment_catalog(n))
+            if any(not r['first'] <= i < end for i in pick):
                 raise M.SaveError('not_in_catalog')        # a 0.3.x piece is a 'wardrobe' pick, not this kind
+            M.stall_refuse(ents, work, n, items_for(n, pick) + list(custom))   # 2026-12-10: stall pieces before Thrillbillies
             added = _garments_into(work, i_inv, i_look, n, items_for(n, pick) + list(custom), items_max, rec, custom)
             if len(added) != len(pick) + len(custom):
                 raise M.SaveError('stale_item')            # a pick it already owns: the page was out of date

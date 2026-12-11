@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 4277df7f2594. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Fix the inventory: repair a character's inventory that breaks one of the game's rules in a way that is provably safe
@@ -93,8 +93,9 @@ VMOD_SUFFIXES = (
     'aerial_mounts', 'aerials', 'body_kit', 'bonnet', 'bonnet_catches', 'boost', 'brakediscs', 'bullbars', 'bumper_f',
     'bumper_r', 'diffuser', 'engine', 'exhaust', 'exhaust_vfx', 'grill', 'intakes', 'interior_shifter_head', 'kits',
     'light_tint_front', 'lights_roof', 'livery', 'manufacturer_paint', 'manufacturer_paint_type',
-    'manufacturer_window_tints', 'paynspray_paint', 'plaques', 'plate_base', 'plate_front_rear', 'respray_chs_frame',
-    'respray_eng_exh_tips', 'respray_ext_bonnet', 'respray_ext_bumper_f', 'respray_ext_bumper_r',
+    'manufacturer_window_tints', 'paynspray_paint', 'plaques', 'plate_base', 'plate_front_rear', 'plate_position',
+    'respray_chs_frame', 'respray_eng_exh_tips', 'respray_ext_bedliner', 'respray_ext_bonnet', 'respray_ext_bumper_f',
+    'respray_ext_bumper_r',
     'respray_ext_mirrors', 'respray_ext_roof', 'respray_ext_roof_colour', 'respray_ext_spoiler_body',
     'respray_ext_trim1', 'respray_int_stitching', 'respray_wheel_brake_caliper', 'restoration_bumper_f',
     'restoration_bumper_r', 'restoration_chassis', 'restoration_trim', 'rims', 'roof', 'roof_accessories',

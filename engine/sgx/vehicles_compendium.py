@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 4277df7f2594. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """BASE MODEL VEHICLES x / 200 on the 100% checklist: add vehicle models to the compendium (Save Garage feature module).
@@ -260,7 +260,6 @@ def read(b):
                         'excess': sum(allpages.values()) - (st.value(STUDIED, C_VEHICLES) or 0) - tools},
             'pagesConsistent': all(p['consistent'] for p in pages),
             'possible': pool, 'risk': 'medium',
-            # Community fork: standout DiscoverableMemory = joaat("vehiclepreset_"+id); see standout_discovery.py.
             'notes': ['Adds base models from twelve pages whose page counters match the saves exactly, with their page counters, so '
                       "'COUPES 13 / 18' and the other pages stay right. Boats, aircraft, bikes and sedans are included since round 16. "
                       'With count all it also adds the Emergency, Military, Trucks, Industrial and Off-Road pages, which the all-cars-discovered '

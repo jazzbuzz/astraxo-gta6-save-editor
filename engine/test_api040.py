@@ -122,7 +122,7 @@ def main():
     try:
         # ---------------------------------------------------------------------------------------- A policy
         print('A. policy', flush=True)
-        check(app.VERSION == '0.8.7', 'VERSION is 0.8.7')
+        check(app.VERSION == '0.9.0', 'VERSION is 0.9.0')
         on_disk = json.loads(app.tested_path().read_text('utf-8'))
         check(not any(on_disk['release'].values()) and on_disk['trials_for_users'] is False and on_disk['items'] == {'rule': 'new', 'max': 5832}
               and on_disk['preset_kinds'] == [] and on_disk['body_sets'] is False
@@ -182,13 +182,13 @@ def main():
         rows = st['slots'][0]['items']
         kinds = {i['kind'] for i in rows}
         check(NEW <= kinds, 'Test mode: the rows of the new kinds (read again under the new policy)', kinds & NEW)
-        check(st['catalog']['ok'] and st['catalog']['version'] and st['catalog']['vehicles'] == 194 and st['version'] == '0.8.7'
+        check(st['catalog']['ok'] and st['catalog']['version'] and st['catalog']['vehicles'] == 194 and st['version'] == '0.9.0'
               and 'policySig' not in st['slots'][0], 'state: catalog summary, version; no policySig', st['catalog'])
         pr = next(i for i in rows if i['kind'] == 'presets' and i['inv'] == 0)
         check(pr['free'] == sum(pr['freeByKind'].values()) and pr['max'] == pr['value'] + pr['free'], 'presets row: free counts both kinds in Test mode', pr)
         cars = [i for i in rows if i['kind'] == 'car']
-        check(len(cars) == 33 and not any(i['model'] in money.GARAGE_HIDDEN for i in cars) and all(isinstance(i.get('rec'), bool) for i in cars),
-              'Garage copies: 33 of 42 (8 aircraft and the Blade 500 boat hidden), each with rec')
+        check(len(cars) == 31 and not any(i['model'] in money.GARAGE_HIDDEN or i['model'] in ('infernus2', 'riot') for i in cars) and all(isinstance(i.get('rec'), bool) for i in cars),
+              'Garage copies: 31 of 42 (8 aircraft and the Blade 500 boat hidden; 0.8.9: Infernus 2 and Riot Van, no record and no build, left out), each with rec')
         code, r = post('/api/test_mode', {'on': False})
         check(code == 200 and not r['policy']['testMode']['on'] and not ({i['kind'] for i in r['slots'][0]['items']} & NEW),
               'Test mode off: the new rows leave the state again')
@@ -204,9 +204,9 @@ def main():
         check(code == 200 and v['kind'] == 'vehicles' and v['items'] == [] and v['phone']['released'] is False
               and set(v['phone']) >= {'rows', 'cars', 'pending', 'limit', 'rule', 'room', 'why', 'itemsNow', 'itemsMax', 'placementTrial'},
               'vehicles, nothing released: the phone state, no phone list', (code, v.get('phone')))
-        check(len(v['garage']) == 33 and all(set(g) == {'i', 'model', 'id', 'name', 'pic', 'credit'} for g in v['garage'])
-              and all((g['pic'] is None) == (g['credit'] is None) for g in v['garage']) and sum(1 for g in v['garage'] if g['pic']) >= 30,
-              'vehicles: 33 Garage copies rows with names, photos and their labels')
+        check(len(v['garage']) == 31 and all(set(g) == {'i', 'model', 'id', 'name', 'pic', 'credit'} for g in v['garage'])
+              and all((g['pic'] is None) == (g['credit'] is None) for g in v['garage']) and sum(1 for g in v['garage'] if g['pic']) == 31,
+              'vehicles: 31 Garage copies rows with names, photos (all 31, review 2: pinned) and their labels', sum(1 for g in v['garage'] if g['pic']))
         code, w = post('/api/catalog', {'slot': slot['file'], 'kind': 'weapons', 'inv': 1})
         WK = {'id', 'name', 'variant', 'kind', 'kindData', 'pic', 'credit', 'owned', 'gun', 'kit', 'kitTrial', 'kitOk', 'addable',
               'locked', 'parts', 'finishes'}
@@ -224,12 +224,13 @@ def main():
             v = app.catalog_answer({'slot': slot['file'], 'kind': 'vehicles'})
             VK = {'id', 'name', 'maker', 'cls', 'clsData', 'group', 'pic', 'credit', 'trial', 'flags', 'locked', 'owned', 'ownedBase', 'garage', 'studio', 'unique', 'own',
                   'sub', 'police',                 # 0.6.5: the Police sub-group (Police chip only; Fire & EMS has none) and a police configuration's facts
+                  'fam', 'proof', 'pk', 'standout', 'air', 'search',   # 0.8.9: the model's family, the proof, whose picture, a one-off look
                   'game', 'ver'}                   # 0.8.5 (owner: "names make them exactly as in game!"): the game's name, the version in ()
-            check(len(v['items']) == 392 and sum('_so_' in x['id'] for x in v['items']) == 20 and sum('_u_' in x['id'] for x in v['items']) == 152 and all(set(x) == VK for x in v['items'])
-                  and sum(1 for x in v['items'] if x['police']) == 20 and all((x['sub'] is not None) == (x['cls'] == 'police') for x in v['items'])
+            check(len(v['items']) == 472 and sum('_so_' in x['id'] for x in v['items']) == 92 and sum('_u_' in x['id'] for x in v['items']) == 149 and all(set(x) == VK for x in v['items'])
+                  and sum(1 for x in v['items'] if x['police']) == 18 and all((x['sub'] is not None) == (x['cls'] == 'police') for x in v['items'])
                   # 'own' (2026-12-03): the owned copies the Car Studio can change, only on an owned car, in their shape
                   and all(isinstance(x['own'], list) and (x['owned'] or not x['own']) and all(set(o) == {'k', 'plate', 'plateWhy', 'plateTrial', 'rim', 'paint', 'mods'} for o in x['own']) for x in v['items']) and v['phone']['released'] and v['phone']['rule'] == 'rows',
-                  'vehicles, released for users: 392 cars (200 + 152 unique + 20 police and emergency configurations + 20 standouts (0.8.4), 0.6.5: the 6 police builds the game deletes are withheld) in the contract\'s shape (0.4.0-police: + the tempesta and 2 police '
+                  'vehicles, released for users: 472 cars (0.8.9: 213 + 72 looks + 149 unique + 18 police and emergency configurations + 20 standouts (0.8.4); twins once, 0.6.5: the 6 police builds the game deletes are withheld) in the contract\'s shape (0.4.0-police: + the tempesta and 2 police '
                   'versions)', len(v['items']))
             gn = {x['id']: (x['game'], x['ver']) for x in v['items']}
             check(all(isinstance(x['game'], str) and x['game'] and x['game'] == x['game'].strip() for x in v['items'])

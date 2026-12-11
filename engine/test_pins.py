@@ -60,6 +60,43 @@ ROUND_0_6_4 = {   # 0.6.4's round (BASE 0.6.3), kept for the record: those lines
         ]),
     },
 }
+# Modules this update added (not in BASE), written by hand after review: {file: sha256 of its bytes}. Just as strict as
+# ROUND: a module that is not in BASE and not here, or whose bytes differ from the hash here, is a difference no test
+# expects. tools\pins_round.py leaves a module named here alone. Each next update (BASE moved): empty it.
+NEW_MODULES = {
+    # 2026-12-10 Trial: the editor's side of the exploration pack (engine/contrib, by Whiteshark): rows for money.scan and
+    # the checked apply for money.patch. Its own tests: engine/test_explore_trials.py
+    'explore_trials.py': '34d434b3bcdf0f08d73775e6a218df2db61caf21ccf653b1f1d9aec4f4ab9158',
+    # 2026-12-10 Trial: the owner build's clothes pictures from savegarage.dev. Its own tests: engine/test_sgpics.py
+    'sgpics.py': '1629e1fb150b9438bc6bf609ad3d65f92e6dfb2aef4264d8b37318289e86a93a',
+    # 2026-12-10 Trial: Save Garage's Completion tab (engine/sgx does the writing). Its own tests: engine/test_completion.py
+    'completion.py': '7cdf4aa59cd12ff1e21613dacd47a51857d5a275ce25559e3c3bd3f0d7b78c7b',
+    # 2026-12-10 Inspect save (the owner's idea; read only): what a save holds, for its page and "Copy as text".
+    # Reviewed twice (second check: safe to add). Its own tests: engine/test_inspect_save.py
+    'inspect_save.py': 'ae77d94f79d320c1bc481721acba6f8a6508262ae17e3201c672c6f87958b172',
+    # 2026-12-10 Trial: Outfit studio (the owner's wish). outfit_studio.py only reads (the page's lists and rules);
+    # stage3d.py is the guarded pass-through to savegarage.dev for the 3D models (security review, then a review of
+    # the whole feature, fixes made). Their own tests: engine/test_outfit_studio.py, engine/test_stage3d.py
+    # 2026-12-11: both as they are after the review of 0.8.9 (hideout watches in the studio data; one deadline for a
+    # download, the manifest read outside the lock, models of another kind dropped), each fix reviewed twice
+    'outfit_studio.py': '75b3f527eaf36c520f2a2582771dd481a052a92de82e9b311bcd71f70b75b07b',
+    'stage3d.py': 'b4b67848300297cfef01675e5b8e503bae886f4952d2bdb71e0d90df1529a03a',
+    # 0.8.9 cars: which part fits which slot, its name and its shop item (data: neon/car_parts.json). Its own tests:
+    # engine/test_car_parts.py
+    'car_parts.py': '97e88fd173609cd79f5a669a3fb843dfde3a877408af226c15c1ca6c4f8d2fcf',
+    # 2026-12-10 Trial: trophies by name (the list and the writers for 11 of them). Its own tests: engine/test_trophies.py
+    'trophies.py': 'f79bf20a601ff80e2b2cdfcd38f401554bf0247ffc93410cac1db9ce76ed4e84',
+    # 0.8.9 Trial: share codes (the owner, 2026-12-10). sharecodes.py reads pasted SG1/SGV1 codes and makes the code of an
+    # outfit or car of the open save (writes nothing); vehiclecode.py is a modified part of Save Garage 1.56.0's
+    # vehicleshare.py (NotHGM, GPL-3.0). Their own tests: engine/test_share_codes.py
+    'sharecodes.py': '46f5f6b998bc3d6f95cba0c8ca6228e0818fe2a3f4395a8f4469d1b57ae8fa73',
+    'vehiclecode.py': '11a76ddecfc241c2431ff7cf45fb5207bcae343b4ba9a294b68ff9cbe7cb1a42',
+    # 2026-12-10 Trial, in the owner's build only: Play as Mandy. play_as.py writes the look into Lucia's entry of
+    # PlayerAppearance and checks the result before it returns it; play_as_looks.py is its data (tools/gen_play_as.py
+    # makes it from the two community saves). Reviewed four times, fixes made. Their own tests: engine/test_play_as.py
+    'play_as.py': '3ff3dd9edfb791a08eae180a3eb53bf3ccf9f9a334b93e6afc5a15dc070e5f6c',
+    'play_as_looks.py': '04c964469bf210259c7f055986f7b33160164ae0ed3a4928b7909d140154e781',
+}
 # module-level names an update changes on purpose every time (test_api040 and test_whats_new pin their values)
 RELEASE_NAMES = {'VERSION', 'WHATS_NEW'}
 ROUND_FILE = HERE / 'test_pins_round.json'   # tools\pins_round.py: this update's changes against BASE, recorded after review
@@ -177,7 +214,10 @@ def main():
     bad = []
     for f in sorted(p.name for p in HERE.glob('*.py') if not p.name.startswith('test_')):
         if not (BASE / f).is_file():
-            bad.append('%s: not in %s' % (f, BASE_NAME))
+            if NEW_MODULES.get(f) == hashlib.sha256((HERE / f).read_bytes()).hexdigest():
+                print('%s: new since %s (its source is the one NEW_MODULES pins)' % (f, BASE_NAME))
+            else:
+                bad.append('%s: not in %s%s' % (f, BASE_NAME, ' (and not the source NEW_MODULES pins)' if f in NEW_MODULES else ''))
             continue
         ch, dr = changed(f), drift(f)
         if ch or not module_same(f):
@@ -188,6 +228,10 @@ def main():
         for k in names:
             if k not in changed(f):
                 bad.append('%s: ROUND pins %s, which is BASE\'s (take it out of ROUND)' % (f, k))
+    for f in NEW_MODULES:
+        if (BASE / f).is_file() or not (HERE / f).is_file():
+            bad.append('%s: NEW_MODULES pins it, but it is %s (take it out of NEW_MODULES)'
+                       % (f, "BASE's" if (BASE / f).is_file() else 'not in the engine'))
     if not _RF and ROUND_FILE.is_file():
         bad.append('%s was recorded against another BASE: run tools\\pins_round.py again' % ROUND_FILE.name)
     print('every difference from %s is ROUND\'s, line for line' % BASE_NAME if not bad else 'NOT IN ROUND: ' + '; '.join(bad))

@@ -3,19 +3,319 @@
  "round": {
   "app.py": {
    "H": [
-    [],
     [
-     "return self._send(200, public_state())",
+     "self._send(200, raw=f.read_bytes(), ctype=(mimetypes.guess_type(str(f))[0] or 'application/octet-stream') + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''))",
+     "changes = body['changes']",
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes))})",
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk))})"
+    ],
+    [
+     "def _send_share(self, stem):",
+     "\"\"\"GET /pic/share/<stem>.webp (0.8.9 Trial): a shared build's picture, only when its sha256 is the one",
+     "engine/rims/shared_builds.json names (sharecodes.pic_bytes); else 404.\"\"\"",
+     "try:",
+     "data = _share()[0].pic_bytes(stem)",
+     "except Exception:",
+     "data = None",
+     "if not data:",
+     "return self._send(404, {'error': 'not_found'})",
+     "self.send_response(200)",
+     "for k, v in (('Content-Type', 'image/webp'), ('Content-Length', str(len(data))), ('Cache-Control', 'max-age=31536000, immutable'),",
+     "('X-Content-Type-Options', 'nosniff')):",
+     "self.send_header(k, v)",
+     "self.end_headers(); self.wfile.write(data)",
+     "",
+     "if path.startswith('/api/stage3d/') and stage3d is not None:    # 2026-12-10 Trial: Save Garage's 3D models, read only",
+     "code, raw, ctype = stage3d.answer(path, self.client_address[0], self.headers)",
+     "return self._send(code, raw=raw, ctype=ctype)",
+     "if path == '/api/share_picks':           # 0.8.9 Trial: the ready shared builds (also POST)",
+     "return self._send(200, share_picks())",
+     "shp = SHARE_ROUTE.fullmatch(path)",
+     "if shp:                                  # 0.8.9 Trial: a shared build's picture shared_builds.json names, its bytes as checked",
+     "return self._send_share(shp.group(1))",
+     "if sgpics is not None and path.startswith('/pic/sg/'):    # 2026-12-10: a garment's picture from savegarage.dev (never ours to ship)",
+     "code, raw, ctype = sgpics.answer(path, self.headers, DATA / 'cache' / 'sgpics')",
+     "if code != 200:",
+     "return self._send(code, raw=raw, ctype=ctype)",
+     "self.send_response(200)",
+     "for k, v in (('Content-Type', ctype), ('Content-Length', str(len(raw))), ('Cache-Control', 'max-age=86400'),",
+     "('X-Content-Type-Options', 'nosniff')):",
+     "self.send_header(k, v)",
+     "self.end_headers(); self.wfile.write(raw)",
+     "return",
+     "# 2026-12-11 review: decide on the bare path before the disk is asked. ':' served a file's hidden NTFS stream",
+     "# (index.html:Zone.Identifier), a backslash joined to a UNC path that resolve() opened over the network, and a",
+     "# name ending in '.' or ' ' is a Windows alias of another file. None of these is a file name of ui/.",
+     "if ':' in rel or '\\\\' in rel or any(p.endswith(('.', ' ')) and p not in ('.', '..') for p in rel.split('/')) \\",
+     "or not os.path.normpath(os.path.join(str(UI), rel)).startswith(os.path.normpath(str(UI)) + os.sep):",
+     "return self._send(404, {'error': 'not_found'})",
+     "ctype = PAGE_TYPES.get(f.suffix.lower()) or UI_TYPES.get(f.suffix.lower()) or mimetypes.guess_type(str(f))[0] or 'application/octet-stream'   # by ending first: see PAGE_TYPES",
+     "self._send(200, raw=f.read_bytes(), ctype=ctype + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''))",
      "if path == '/api/garlic_login_cancel':  # 0.8.9: \"Keep my old key\"",
-     "garlic_login_cancel()"
+     "garlic_login_cancel()",
+     "return self._send(200, public_state())",
+     "if path == '/api/inspect':           # 2026-12-10: Inspect save, what a save holds (read only; {slot} or {source}; no PS5 needed",
+     "# for a save of the Save Swap list)",
+     "return self._send(200, inspect_api(body))",
+     "changes, oe, pk = body['changes'], body.get('outfitEditor') or None, body.get('pocket') or None",
+     "cp, tr = body.get('completion') or None, body.get('trophies') or None      # job_patch refuses all four here",
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr))})",
+     "if path == '/api/backups':           # 0.8.8 Trial: the user's own saves kept before a swap (Community, My backups)",
+     "return self._send(200, safe_backups())",
+     "if path == '/api/share_read':        # 0.8.9 Trial: what a pasted share code holds (nothing written)",
+     "return self._send(200, share_read(body.get('text')))",
+     "if path == '/api/share_outfit_code':  # 0.8.9 Trial: an outfit of the open save as an SG1 code",
+     "return self._send(200, share_outfit_code(body.get('slot'), body.get('who'), body.get('outfit')))",
+     "if path == '/api/share_car_code':    # 0.8.9 Trial: a car of the open save as an SGV1 code",
+     "return self._send(200, share_car_code(body.get('slot'), body.get('key')))",
+     "if path == '/api/share_picks':       # 0.8.9 Trial: the ready shared builds",
+     "return self._send(200, share_picks())",
+     "cp = body.get('completion') or None",
+     "tr = body.get('trophies') or None    # 2026-12-10 Trial: trophies by name (engine/trophies.py)",
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr))})",
+     "if path == '/api/completion':        # 2026-12-10 Trial: Save Garage's Completion tab reads a save (read only)",
+     "return self._send(200, completion_tab.read(_completion_raw(body.get('slot'))))",
+     "if path == '/api/completion_again':  # the finished lines that would still change (read only)",
+     "return self._send(200, {'lines': completion_tab.reapply(_completion_raw(body.get('slot')))})",
+     "if path == '/api/completion_preview':   # the checklist after the picks, nothing written",
+     "return self._send(200, completion_tab.preview(_completion_raw(body.get('slot')), body.get('pick')))",
+     "if path == '/api/trophies':          # 2026-12-10 Trial: the 55 trophies by name and their state, read only",
+     "return self._send(200, trophies_read(body.get('slot')))",
+     "if path == '/api/outfit_studio':     # 2026-12-10 Trial: the Outfit studio's data for one character (read only)",
+     "return self._send(200, outfit_studio_read(body.get('slot'), body.get('who')))",
+     "if path == '/api/backup_restore':    # 0.8.8 Trial: put a kept save back into the slot on the page, then Upload",
+     "bid, slot = str(body['id']), str(body['slot'])",
+     "return self._send(200, {'job': start_job('patch', lambda: job_backup_restore(bid, slot))})"
+    ]
+   ],
+   "H.do_GET": [
+    [
+     "self._send(200, raw=f.read_bytes(), ctype=(mimetypes.guess_type(str(f))[0] or 'application/octet-stream') + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''))"
+    ],
+    [
+     "if path.startswith('/api/stage3d/') and stage3d is not None:    # 2026-12-10 Trial: Save Garage's 3D models, read only",
+     "code, raw, ctype = stage3d.answer(path, self.client_address[0], self.headers)",
+     "return self._send(code, raw=raw, ctype=ctype)",
+     "if path == '/api/share_picks':           # 0.8.9 Trial: the ready shared builds (also POST)",
+     "return self._send(200, share_picks())",
+     "shp = SHARE_ROUTE.fullmatch(path)",
+     "if shp:                                  # 0.8.9 Trial: a shared build's picture shared_builds.json names, its bytes as checked",
+     "return self._send_share(shp.group(1))",
+     "if sgpics is not None and path.startswith('/pic/sg/'):    # 2026-12-10: a garment's picture from savegarage.dev (never ours to ship)",
+     "code, raw, ctype = sgpics.answer(path, self.headers, DATA / 'cache' / 'sgpics')",
+     "if code != 200:",
+     "return self._send(code, raw=raw, ctype=ctype)",
+     "self.send_response(200)",
+     "for k, v in (('Content-Type', ctype), ('Content-Length', str(len(raw))), ('Cache-Control', 'max-age=86400'),",
+     "('X-Content-Type-Options', 'nosniff')):",
+     "self.send_header(k, v)",
+     "self.end_headers(); self.wfile.write(raw)",
+     "return",
+     "# 2026-12-11 review: decide on the bare path before the disk is asked. ':' served a file's hidden NTFS stream",
+     "# (index.html:Zone.Identifier), a backslash joined to a UNC path that resolve() opened over the network, and a",
+     "# name ending in '.' or ' ' is a Windows alias of another file. None of these is a file name of ui/.",
+     "if ':' in rel or '\\\\' in rel or any(p.endswith(('.', ' ')) and p not in ('.', '..') for p in rel.split('/')) \\",
+     "or not os.path.normpath(os.path.join(str(UI), rel)).startswith(os.path.normpath(str(UI)) + os.sep):",
+     "return self._send(404, {'error': 'not_found'})",
+     "ctype = PAGE_TYPES.get(f.suffix.lower()) or UI_TYPES.get(f.suffix.lower()) or mimetypes.guess_type(str(f))[0] or 'application/octet-stream'   # by ending first: see PAGE_TYPES",
+     "self._send(200, raw=f.read_bytes(), ctype=ctype + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''))"
     ]
    ],
    "H.do_POST": [
+    [
+     "changes = body['changes']",
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes))})",
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk))})"
+    ],
+    [
+     "if path == '/api/garlic_login_cancel':  # 0.8.9: \"Keep my old key\"",
+     "garlic_login_cancel()",
+     "return self._send(200, public_state())",
+     "if path == '/api/inspect':           # 2026-12-10: Inspect save, what a save holds (read only; {slot} or {source}; no PS5 needed",
+     "# for a save of the Save Swap list)",
+     "return self._send(200, inspect_api(body))",
+     "changes, oe, pk = body['changes'], body.get('outfitEditor') or None, body.get('pocket') or None",
+     "cp, tr = body.get('completion') or None, body.get('trophies') or None      # job_patch refuses all four here",
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr))})",
+     "if path == '/api/backups':           # 0.8.8 Trial: the user's own saves kept before a swap (Community, My backups)",
+     "return self._send(200, safe_backups())",
+     "if path == '/api/share_read':        # 0.8.9 Trial: what a pasted share code holds (nothing written)",
+     "return self._send(200, share_read(body.get('text')))",
+     "if path == '/api/share_outfit_code':  # 0.8.9 Trial: an outfit of the open save as an SG1 code",
+     "return self._send(200, share_outfit_code(body.get('slot'), body.get('who'), body.get('outfit')))",
+     "if path == '/api/share_car_code':    # 0.8.9 Trial: a car of the open save as an SGV1 code",
+     "return self._send(200, share_car_code(body.get('slot'), body.get('key')))",
+     "if path == '/api/share_picks':       # 0.8.9 Trial: the ready shared builds",
+     "return self._send(200, share_picks())",
+     "cp = body.get('completion') or None",
+     "tr = body.get('trophies') or None    # 2026-12-10 Trial: trophies by name (engine/trophies.py)",
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr))})",
+     "if path == '/api/completion':        # 2026-12-10 Trial: Save Garage's Completion tab reads a save (read only)",
+     "return self._send(200, completion_tab.read(_completion_raw(body.get('slot'))))",
+     "if path == '/api/completion_again':  # the finished lines that would still change (read only)",
+     "return self._send(200, {'lines': completion_tab.reapply(_completion_raw(body.get('slot')))})",
+     "if path == '/api/completion_preview':   # the checklist after the picks, nothing written",
+     "return self._send(200, completion_tab.preview(_completion_raw(body.get('slot')), body.get('pick')))",
+     "if path == '/api/trophies':          # 2026-12-10 Trial: the 55 trophies by name and their state, read only",
+     "return self._send(200, trophies_read(body.get('slot')))",
+     "if path == '/api/outfit_studio':     # 2026-12-10 Trial: the Outfit studio's data for one character (read only)",
+     "return self._send(200, outfit_studio_read(body.get('slot'), body.get('who')))",
+     "if path == '/api/backup_restore':    # 0.8.8 Trial: put a kept save back into the slot on the page, then Upload",
+     "bid, slot = str(body['id']), str(body['slot'])",
+     "return self._send(200, {'job': start_job('patch', lambda: job_backup_restore(bid, slot))})"
+    ]
+   ],
+   "_doctor_src": [
+    [
+     "mod = Path(STATE['session']) / 'mod' / Path(slot['dir']).name / slot['inner']",
+     "return mod if slot.get('modified') and mod.is_file() else Path(slot.get('base') or Path(slot['dir']) / slot['inner'])"
+    ],
+    [
+     "\"\"\"The game file Save Doctor, Inspect save and the weapon-variants fix read: the prepared one when the slot is",
+     "prepared, else the save swapped in or the download. 2026-12-11: when the prepared folder could not take the last",
+     "Prepare (a program held its files, or the engine ended in between), the game file kept beside the note is read: it",
+     "is the one the transfer library holds (the note's sha says so).\"\"\"",
+     "sess = Path(STATE['session'])",
+     "mod = sess / 'mod' / Path(slot['dir']).name / slot['inner']",
+     "if slot.get('modified'):",
+     "side = sess / 'mod' / (slot['file'] + '.dat')",
+     "try:",
+     "if side.is_file() and hashlib.sha256(side.read_bytes()).hexdigest() == _prepared(sess, slot['file']).get('sha'):",
+     "return side",
+     "except OSError:",
+     "pass",
+     "if mod.is_file():",
+     "return mod",
+     "return Path(slot.get('base') or Path(slot['dir']) / slot['inner'])"
+    ]
+   ],
+   "_friend_backup": [
+    [
+     "f = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])",
+     "'when': int(time.time())}), 'utf-8')"
+    ],
+    [
+     "f = Path(slot['dir']) / slot['inner']         # 0.8.8: never a save that was only tried here (slot['base'])",
+     "'userId': str((STATE.get('user') or {}).get('id') or ''), 'when': int(time.time())}), 'utf-8')"
+    ]
+   ],
+   "_garlic_post": [
+    [
+     "return int(code or 0), json.loads(out or '{}')",
+     "return int(code or 0), {'error': out[:200]}"
+    ],
+    [
+     "ans = json.loads(out or '{}')",
+     "ans = None",
+     "# 2026-12-11 review: an answer that is no JSON object is named by its number only. Its text went into the key card, the",
+     "# state and the phone page, and a page around a valid answer would have carried the key with it.",
+     "return int(code or 0), ans if isinstance(ans, dict) else {'error': 'GarlicSaves answered HTTP %s' % (code or '?')}"
+    ]
+   ],
+   "_import_slot": [
+    [
+     "mod = sess / 'mod' / Path(slot['dir']).name",
+     "if mod.exists():",
+     "shutil.rmtree(mod)",
+     "data, slot['editedAt'] = money.stamp_saved(data, time.time())",
+     "stage('encrypting')",
+     "enc = sess / 'enc'; enc.mkdir(exist_ok=True)",
+     "out = G.encrypt(str(z), slot['account'], str(enc / slot['file']), on_status=lambda s: log('encrypt: ' + s))",
+     "stage('importing')",
+     "run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), slot['file'], out])"
+    ],
+    [
+     "# 2026-12-11 review (a refused Prepare left half a state): the new file is built beside the prepared one, in",
+     "# mod\\.new\\<folder>, and takes its place only after GarlicSaves encrypted it and the transfer library took it. Before,",
+     "# the prepared folder and the saved-at time were replaced first: when the encrypt was refused (no network, \"slow",
+     "# down\"), Upload still sent the Prepare before it, but Inspect save and Save Doctor read the refused file, and a",
+     "# Save Doctor fix built on it. Now a Prepare that fails leaves the file, its time and the change list as they were.",
+     "live = sess / 'mod' / Path(slot['dir']).name          # the prepared folder: what Inspect save and Save Doctor read",
+     "mod = sess / 'mod' / '.new' / live.name               # the one this call builds (same folder name: the zip's paths)",
+     "note = sess / 'mod' / (slot['file'] + '.json')        # 0.8.8: what the library holds for this slot (safe_backup asks)",
+     "shutil.rmtree(mod.parent, ignore_errors=True)",
+     "data, edited_at = money.stamp_saved(data, time.time())",
+     "try:",
+     "stage('encrypting')",
+     "enc = sess / 'enc'; enc.mkdir(exist_ok=True)",
+     "out = G.encrypt(str(z), slot['account'], str(enc / slot['file']), on_status=lambda s: log('encrypt: ' + s))",
+     "stage('importing')",
+     "run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), slot['file'], out])",
+     "except BaseException:",
+     "shutil.rmtree(mod.parent, ignore_errors=True)      # refused: the last prepared file stays the one the page reads",
+     "raise",
+     "# 2026-12-11 second review: the library holds the new save from here on and Upload sends it, so nothing below may fail",
+     "# the Prepare (a folder that could not change places left the page saying \"failed\" while Upload sent the new save).",
+     "# The game file and the note come first: if the engine ends before the folders changed places, or they cannot, the",
+     "# note still names what the library holds (safe_backup then leaves the older prepared file out, the page shows the",
+     "# right saved-at time) and Save Doctor, Inspect save and the weapon-variants fix read the kept file (_doctor_src).",
+     "side = sess / 'mod' / (slot['file'] + '.dat')",
+     "try:",
+     "side.write_bytes(data)",
+     "except OSError:",
+     "pass",
+     "try:",
+     "note.write_text(json.dumps({'sha': hashlib.sha256(data).hexdigest(), 'editedAt': edited_at, 'kinds': sorted({str(c.get('kind')) for c in changes or [] if isinstance(c, dict)})}), 'utf-8')",
+     "except OSError:",
+     "pass",
+     "try:",
+     "if _take_place(mod, live):",
+     "side.unlink(missing_ok=True)                   # the prepared folder holds it now",
+     "except Exception as e:                                 # whatever happens here, the Prepare stands",
+     "log('the prepared folder on this PC could not take the new files (%s)' % type(e).__name__)",
+     "slot['editedAt'] = edited_at"
+    ]
+   ],
+   "_log_items": [
+    [
+     "log('note: above %d Items, the most a save is known to load (Test mode: not refused)' % ITEMS_MAX)"
+    ],
+    [
+     "log(_items_note())"
+    ]
+   ],
+   "_oe_apply": [
     [],
     [
-     "return self._send(200, public_state())",
-     "if path == '/api/garlic_login_cancel':  # 0.8.9: \"Keep my old key\"",
-     "garlic_login_cancel()"
+     "_oe_guard(OE, data, oe)"
+    ]
+   ],
+   "_patch_one": [
+    [
+     "def _patch_one(slot, changes, pol=None, oe=None, pocket=None):",
+     "data, plog = patch_save(raw, changes, money_policy(pol)) if changes else (raw, [])",
+     "if not plog and not oe_n and not pk_n:",
+     "if oe_n or pk_n:",
+     "for c in changes if int(c['newValue']) != c['value']]",
+     "_import_slot(slot, data, ([{'kind': 'swap', 'from': 0, 'to': 1}] if slot.get('base') else []) + done",
+     "+ ([{'kind': 'pocket', 'from': 0, 'to': pk_n}] if pk_n else []))"
+    ],
+    [
+     "def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None):",
+     "# 2026-12-10 the Completion tab's picks (Save Garage's, Trial) go first: they mark what is left AND raise its counter.",
+     "# An older card for the same things (Collectibles, the challenge sets ...) marks them without the counter; after it,",
+     "# nothing would be left to count and the 100% line would stay short for good.",
+     "first, cp_n = _completion_apply(raw, completion)",
+     "if cp_n:",
+     "_completion_items(raw, first, pol)",
+     "if changes:",
+     "mp = money_policy(pol)          # only when there are other changes, as before",
+     "todo = _after_completion(raw, first, changes, mp) if cp_n else changes",
+     "else:",
+     "mp, todo = None, changes",
+     "data, plog = patch_save(first, todo, mp) if todo else (first, [])",
+     "data, tr_n = _trophies_apply(data, trophies)   # 2026-12-10: trophies by name, Trial; last, so what is done already stays",
+     "if not plog and not oe_n and not pk_n and not cp_n and not tr_n:",
+     "if oe_n or pk_n or cp_n or tr_n:",
+     "elif any(_explore_change(c) or _playas_change(c) for c in changes):",
+     "_check_size(slot, data)         # 2026-12-10: the exploration pack adds up to about 25 KB (lists, pools), and so",
+     "# does a \"Play as\" look (the head data that comes with it)",
+     "for c in todo if int(c['newValue']) != c['value']]     # todo: what was written after the Completion picks",
+     "# the History names each part once, in the order it was applied (2026-12-11: the Completion picks first)",
+     "_import_slot(slot, data, ([{'kind': 'swap', 'from': 0, 'to': 1}] if slot.get('base') else [])",
+     "+ ([{'kind': 'completion', 'from': 0, 'to': cp_n}] if cp_n else []) + done",
+     "+ ([{'kind': 'pocket', 'from': 0, 'to': pk_n}] if pk_n else [])",
+     "+ ([{'kind': 'trophies', 'from': 0, 'to': tr_n}] if tr_n else []))"
     ]
    ],
    "_save_key": [
@@ -69,6 +369,77 @@
      "time.sleep(0.5)"
     ]
    ],
+   "_trial_picks": [
+    [
+     "save (neon_outfits.trial_picks). Gun kits, parts and finishes are gated by their writer (neon_weapons, allow_trial).\"\"\""
+    ],
+    [
+     "save (neon_outfits.trial_picks). Gun kits, parts and finishes are gated by their writer (neon_weapons, allow_trial).",
+     "2026-12-10: a \"Play as\" look is a trial pick as well (not tested on a PS5), so the library editor refuses it by name.\"\"\"",
+     "if _playas_change(ch):",
+     "out.append('play as look')"
+    ]
+   ],
+   "_variants_other_saves": [
+    [
+     "mod = sess / 'mod' / Path(s['dir']).name / s['inner']",
+     "src = mod if s.get('modified') and mod.is_file() else Path(s.get('base') or Path(s['dir']) / s['inner'])",
+     "raw = src.read_bytes()"
+    ],
+    [
+     "raw = _doctor_src(s).read_bytes()             # the prepared file, as Save Doctor reads it (2026-12-11)"
+    ]
+   ],
+   "_vehicles_answer": [
+    [
+     "hidden = {k for k, g in enumerate(money.unlocks().get('cars') or []) if g.get('model') in money.GARAGE_HIDDEN}",
+     "'game': m.get('game'), 'ver': m.get('ver')})",
+     "if r[ix['model']] in money.GARAGE_HIDDEN:"
+    ],
+    [
+     "hidden = {k for k, g in enumerate(money.unlocks().get('cars') or [])",
+     "if g.get('model') in money.GARAGE_HIDDEN or money._buildless(g)}      # 0.8.9: nor one nothing can build (_buildless)",
+     "'game': m.get('game'), 'ver': m.get('ver'),",
+     "# 0.8.9: the model's id for every version of it, what stands behind the car ('ok' / 'trial' /",
+     "# 'crash'), and a standout's own photo kind (pk 's': without it the page asks for a model picture)",
+     "'fam': m.get('fam'), 'proof': m.get('proof'), 'pk': m.get('pk'), 'standout': bool(m.get('standout')),",
+     "# every aircraft, military ones too ('plane' / 'helicopter', else None), and the search words",
+     "'air': m.get('air'), 'search': m.get('search')})",
+     "if r[ix['i']] in hidden:",
+     "# 0.8.9: the part lists once (neon_vehicles.pack_studio), and the ids one car had before its twin went",
+     "'studio': neon_vehicles.pack_studio(items), 'alias': c.get('alias') or {},"
+    ]
+   ],
+   "catalog_answer": [
+    [
+     "return json.loads(hit)",
+     "raw = json.dumps(out, ensure_ascii=False)"
+    ],
+    [
+     "return json.loads(zlib.decompress(hit))",
+     "raw = zlib.compress(json.dumps(out, ensure_ascii=False).encode('utf-8'), 1)     # 0.8.9: the car list is several MB now"
+    ]
+   ],
+   "check_changes": [
+    [
+     "(save_not_in_catalog: the garments.json clothes go as the 'garment' pick; money.patch would drop it silently).\"\"\"",
+     "if not pol['trials']:"
+    ],
+    [
+     "(save_not_in_catalog: the garments.json clothes go as the 'garment' pick; money.patch would drop it silently), and a",
+     "\"Play as\" change under a policy that has no such card (trial_not_allowed, 'play as look').\"\"\"",
+     "if any(_playas_change(c) for c in changes) and not money_policy(pol).get('playas'):",
+     "raise Fail('trial_not_allowed', 'play as look')      # 2026-12-11: no card in this policy (a users' build, the",
+     "if not pol['trials']:                                    # library editor): refused by name, before anything is made"
+    ]
+   ],
+   "credit_url": [
+    [],
+    [
+     "if kind == 'g':                            # 2026-12-10: the credit line of the Clothing and Outfits pages",
+     "return SG_PAGE if ident == 'savegarage' else None"
+    ]
+   ],
    "garlic_login": [
     [
      "LOGIN.update(status='pending', code=c['user_code'], url=url, error=None)",
@@ -108,27 +479,1370 @@
      "if G.key and JOB['status'] == 'running':",
      "raise Fail('busy', KEY_BUSY)"
     ]
+   ],
+   "idle_watch": [
+    [
+     "if JOB['status'] != 'running' and time.time() - LAST_SEEN['t'] > 600:"
+    ],
+    [
+     "if JOB['status'] != 'running' and time.time() - LAST_SEEN['t'] > 600 and not _key_waits():"
+    ]
+   ],
+   "job_comm_get": [
+    [],
+    [
+     "need_fresh()"
+    ]
+   ],
+   "job_friend_get": [
+    [],
+    [
+     "need_fresh()"
+    ]
+   ],
+   "job_patch": [
+    [
+     "def job_patch(slot_file, changes, oe=None, pocket=None):",
+     "_patch_one(slot, changes, pol, oe, **({'pocket': pocket} if pocket else {}))"
+    ],
+    [
+     "def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None):",
+     "if oe or pocket or completion or trophies:   # these parts are for a PS5 user's own save: refused, never dropped",
+     "raise Fail('bad_request')",
+     "_patch_one(slot, changes, pol, oe, **({'pocket': pocket} if pocket else {}),",
+     "**({'completion': completion} if completion else {}), **({'trophies': trophies} if trophies else {}))"
+    ]
+   ],
+   "job_swap": [
+    [
+     "def job_swap(source_id, slot_file):",
+     "src = next((s for s in swap_sources() if s['id'] == source_id), None)",
+     "try:",
+     "lp = sfo_fields(Path(src['path']).parent / 'sce_sys' / 'param.sfo').get('SAVEDATA_LIST_PARAM')",
+     "lp = lp if isinstance(lp, bytes) and len(lp) == 4 else None",
+     "except Exception:",
+     "lp = None                                 # a bare SARC file has no label: the slot keeps its own menu entry",
+     "'listParam': lp.hex() if lp else '', 'title': src.get('title'), 'region': src.get('region')})"
+    ],
+    [
+     "def job_swap(source_id, slot_file, src=None):",
+     "src = src or next((s for s in swap_sources() if s['id'] == source_id), None)      # src: a kept save (job_backup_restore)",
+     "try:",
+     "lp = sfo_fields(Path(src['path']).parent / 'sce_sys' / 'param.sfo').get('SAVEDATA_LIST_PARAM')",
+     "lp = lp if isinstance(lp, bytes) and len(lp) == 4 else None",
+     "except Exception:",
+     "lp = None                                 # a bare SARC file has no label: the slot keeps its own menu entry",
+     "safe_backup(slot, src.get('subtitle') or src.get('user') or '')      # 0.8.8: the user's own save first, always",
+     "'listParam': lp.hex() if lp else '', 'title': src.get('title'), 'region': src.get('region'),",
+     "'whose': src.get('whose') or _whose(src), 'wasTitle': src.get('wasTitle') or ''})",
+     "try:                                          # an editor restart before Upload still knows what came in (restore_session)",
+     "base.with_name(base.name + '.json').write_text(json.dumps(slot['swappedFrom'], ensure_ascii=False), 'utf-8')",
+     "except OSError:",
+     "pass",
+     "if src['user'] != 'your backup':              # job_backup_restore does it itself: the save just put back stays",
+     "_safe_trim()"
+    ]
+   ],
+   "job_upload": [
+    [],
+    [
+     "note_took(sess)"
+    ]
+   ],
+   "load_account": [
+    [],
+    [
+     "mark_took(slots, owner, e['title'])"
+    ]
+   ],
+   "loader_watch": [
+    [
+     "if (gone or QUIT_WHEN_IDLE['on']) and JOB['status'] != 'running':"
+    ],
+    [
+     "if (gone or QUIT_WHEN_IDLE['on']) and JOB['status'] != 'running' and not _key_waits():   # an approved key is written first"
+    ]
+   ],
+   "money_policy": [
+    [],
+    [
+     "# 2026-12-10 Trial: the exploration pack's rows (engine/explore_trials.py, by Whiteshark). Open in every build",
+     "# (the owner, 2026-12-03: trials are always visible). A switch here because the rows cost about half a second",
+     "# a save: only scan_save asks for them, not the quick \"is this a save\" scans",
+     "'explore': True,",
+     "# 2026-12-10 Trial: \"Play as Mandy\" (engine/play_as.py; the owner: \"just add it to the tool and ill test\").",
+     "# In the owner build only until he has tested it on his PS5 (no credit is owed for the look: his word,",
+     "# 2026-12-11, NOTICE.md). When he says users get it: without the owner test, and a WHATS_NEW line.",
+     "# Never in the library editor, whose copies can go to any PS5 user by Save Swap: its policy is the one",
+     "# without Test mode (policy_now(test=False): testMode 'on' is False there, also on the day tested.json",
+     "# opens trials for users). check_changes refuses the change by name wherever this is off",
+     "'playas': pol.get('owner') is True and pol.get('trials') is True and (pol.get('testMode') or {}).get('on') is True,"
+    ]
+   ],
+   "outfit_editor_check": [
+    [
+     "return {'problems': OE.check(_slot_bytes(slot), oe)}"
+    ],
+    [
+     "b = _slot_bytes(slot)",
+     "_oe_guard(OE, b, oe)",
+     "return {'problems': OE.check(b, oe)}"
+    ]
+   ],
+   "patch_save": [
+    [
+     "if mp.get('gunrows') or any(isinstance(c, dict) and (SRC_KIND.get(c.get('src')) or c.get('swap')) for c in changes):"
+    ],
+    [
+     "if _patch_policy(changes, mp):"
+    ]
+   ],
+   "public_state": [
+    [],
+    [
+     "s['downloadOld'] = download_old()      # 0.8.8: getting or putting back a save needs a new download first",
+     "s['sgPics'] = sgpics is not None and sgpics.on()           # 2026-12-10: clothes pictures from savegarage.dev (off in a users' build)"
+    ]
+   ],
+   "restore_session": [
+    [
+     "_use_base(s, swapped)"
+    ],
+    [
+     "if s['modified'] and _prepared(sess, f.name).get('editedAt'):",
+     "s['editedAt'] = _prepared(sess, f.name)['editedAt']",
+     "try:",
+     "came = json.loads(swapped.with_name(swapped.name + '.json').read_text('utf-8'))",
+     "except (OSError, ValueError):",
+     "came = None",
+     "_use_base(s, swapped, came if isinstance(came, dict) else None)",
+     "mark_took(slots, owner, title)"
+    ]
+   ],
+   "save_summary": [
+    [
+     "('map', vm(one('fog'))), ('collectibles', vm(one('collect'))),"
+    ],
+    [
+     "# 0.8.7: the collect row's max is found + what the editor may add now; the ones it leaves to the game ('held': Wyman's",
+     "# cars, locked scans) still count in what the save holds: found of every findable one, as before",
+     "cm = lambda i: {'v': i.get('value', 0), 'max': i['max'] + i['held']} if i and type(i.get('max')) is int and type(i.get('held')) is int else vm(i)",
+     "('map', vm(one('fog'))), ('collectibles', cm(one('collect'))),"
+    ]
+   ],
+   "scan_save": [
+    [
+     "\"\"\"money.scan under the 0.4.0 policy `mp` (money_policy). The policy changes only the phone list's row, so while the",
+     "phone list is off this is 0.3.3's call itself, with the same result (tools and tests that stand in for money work).\"\"\"",
+     "return money.scan(data, mp) if mp.get('phone') or mp.get('gangops') else money.scan(data)"
+    ],
+    [
+     "\"\"\"money.scan under the 0.4.0 policy `mp` (money_policy). The policy changes only the phone list's row, the gang",
+     "operations row and (2026-12-10) the exploration pack's rows and the \"Play as\" row, so while all four are off this is",
+     "0.3.3's call itself, with the same result (tools and tests that stand in for money work). The pack is always on in",
+     "money_policy(), so it counts only for a money that has it (money.explore_items): an older money.py standing in gets",
+     "0.3.3's call; the same holds for \"Play as\" (money.playas_items; on in the owner build only, never in its library",
+     "editor).\"\"\"",
+     "pack = mp.get('explore') and hasattr(money, 'explore_items')",
+     "playas = mp.get('playas') and hasattr(money, 'playas_items')",
+     "return money.scan(data, mp) if mp.get('phone') or mp.get('gangops') or pack or playas else money.scan(data)"
+    ]
+   ]
+  },
+  "money.py": {
+   "_add_cars": [
+    [
+     "sb = None if c.get('record') else _stock_build(model)"
+    ],
+    [
+     "if item & 0xffffffff in TRACKER_ROWS:        # 0.8.9: the Dubsta and Toros copies brought their donor's tracker",
+     "continue                                 # along: a mod shop refuses a car with one",
+     "sb = None if c.get('record') else _stock_build(model, c.get('item'))"
+    ]
+   ],
+   "_apply_collectibles": [
+    [
+     "\"\"\"Mark `nv - value` more collectibles found (every one when nv is the max), as the game writes a find; when all are",
+     "found, raise their checklist percentages to 100 and the overall figure with them. Read back and checked.\"\"\"",
+     "todo = _coll_open(tabs)",
+     "todo = todo if nv >= findable else todo[:nv - found]",
+     "log.append({'what': 'collectibles', 'added': len(todo)})"
+    ],
+    [
+     "\"\"\"Mark `nv - value` more collectibles found (every one the editor may mark when nv is the max), as the game writes",
+     "a find; when all are found, raise their checklist percentages to 100 and the overall figure with them. Read back and",
+     "checked. 2026-12-10: never Wyman's cars, their shells or a hideout's watch, and the scan keys only with the scan gate open (_coll_guard); while some",
+     "are left to the game no checklist line is raised, as for every part-way add before (not seen on a PS5 yet: whether",
+     "the game then shows the finished lines, such as the hoops, as full by itself).\"\"\"",
+     "try:",
+     "todo = _coll_open(tabs, _coll_gate(ents, secs)[0])",
+     "except ImportError:",
+     "raise SaveError('layout_changed')",
+     "held = findable - found - len(todo)",
+     "todo = todo if nv >= found + len(todo) else todo[:nv - found]",
+     "log.append(dict({'what': 'collectibles', 'added': len(todo)}, **({'held': held} if held else {})))"
+    ]
+   ],
+   "_coll_open": [
+    [
+     "def _coll_open(tabs):",
+     "\"\"\"[(table, position)] of every findable entry that is not found yet, in table order (unique first).\"\"\"",
+     "if k & 0xffffffff not in COLL_SKIP and not tabs[name][K_CFLAGS][n]]"
+    ],
+    [
+     "def _coll_open(tabs, scans_open=False):",
+     "\"\"\"[(table, position)] of every entry the editor may mark found and that is not found yet, in table order (unique",
+     "first): never one of Wyman's cars, their wreck shells or a hideout's watch, and a key of the scan family only with the",
+     "scan gate open (_coll_guard).\"\"\"",
+     "scans, wyman = _coll_guard()",
+     "if k & 0xffffffff not in COLL_SKIP and not tabs[name][K_CFLAGS][n]",
+     "and k & 0xffffffff not in wyman and k & 0xffffffff not in COLL_SHELLS",
+     "and k & 0xffffffff not in COLL_HIDEOUT_WATCHES and (scans_open or k & 0xffffffff not in scans)]"
+    ]
+   ],
+   "_garage_spots": [
+    [
+     "props = _garage_properties(inv)",
+     "if not n or r[K_PARENT] >= len(parents) or item_of.get(parents[r[K_PARENT]]) in IMPOUND or props.get(r[K_GUID]) is None:"
+    ],
+    [
+     "props, story = _garage_properties(inv), _story_parking(inv)",
+     "if not n or r[K_GUID] in story or r[K_PARENT] >= len(parents) or item_of.get(parents[r[K_PARENT]]) in IMPOUND or props.get(r[K_GUID]) is None:"
+    ]
+   ],
+   "_stock_build": [
+    [
+     "def _stock_build(model):",
+     "\"\"\"neon_vehicles.stock_build(model), or None when the catalog cannot be read (the car stays record-less).\"\"\"",
+     "return neon_vehicles.stock_build(model)"
+    ],
+    [
+     "def _stock_build(model, item=None):",
+     "\"\"\"neon_vehicles.stock_build(model, item), or None when the catalog cannot be read.\"\"\"",
+     "return neon_vehicles.stock_build(model, item)"
+    ]
+   ],
+   "collectible_items": [
+    [
+     "found, findable = _coll_count(_collectibles(secs[_sec(ents, SEC_COLL)]))",
+     "return [{'src': 'collect', 'inv': 0, 'idx': 0, 'kind': 'collect', 'name': 'Collectibles', 'value': found, 'max': findable}]",
+     "except (SaveError, KeyError, IndexError, TypeError, ValueError):"
+    ],
+    [
+     "\"\"\"The Collectibles row: value = entries found, max = found + what \"all\" adds now. 2026-12-10: Wyman's cars are",
+     "never added and the scan keys only with the scan gate open (_coll_guard). While some are left to the game the",
+     "row says so: 'held' (how many), 'heldScans', 'heldShells' and 'heldWatches' (how many of them are scan keys, Wyman's",
+     "wreck shells and hideout watches; the others are Wyman's cars) and",
+     "'waiting' (what the scans wait for, of 'story', 'wyman'); a save with none held has the row of before.\"\"\"",
+     "tabs = _collectibles(secs[_sec(ents, SEC_COLL)])",
+     "found, findable = _coll_count(tabs)",
+     "gate, waiting = _coll_gate(ents, secs)",
+     "can = len(_coll_open(tabs, gate))",
+     "row = {'src': 'collect', 'inv': 0, 'idx': 0, 'kind': 'collect', 'name': 'Collectibles', 'value': found, 'max': found + can}",
+     "if found + can < findable:",
+     "scans = _coll_guard()[0]",
+     "left = lambda keys: sum(1 for name in ('U', 'I') for n, k in enumerate(tabs[name][K_CKEYS])",
+     "if k & 0xffffffff in keys and not tabs[name][K_CFLAGS][n])",
+     "row.update(held=findable - found - can, heldScans=0 if gate else left(scans), heldShells=left(COLL_SHELLS),",
+     "heldWatches=left(COLL_HIDEOUT_WATCHES), waiting=waiting)",
+     "return [row]",
+     "except (SaveError, KeyError, IndexError, TypeError, ValueError, ImportError):"
+    ]
+   ],
+   "patch": [
+    [
+     "add_wardrobe.append((it['inv'], frozenset(int(i) for i in ch['pick'])))",
+     "for start, n, sw in phone_groups:    # a car Replace takes off the phone list stays when its new car is left out",
+     "kept = sum(1 for j in range(start, start + n) if j in kp)",
+     "for x in sw[kept:]:",
+     "swap_phone.remove(x)",
+     "swap_pairs += list(zip([new_at[j] for j in range(p0, p0 + pn) if j in new_at], sw))",
+     "secs[i_vt], tlog = neon_vehicles.patch_tune(secs[i_inv], secs[i_vt], add_tune, policy)",
+     "recorded = sum(1 for m in add_cars if {c['model']: c for c in unlocks()['cars']}[m].get('record') or _stock_build(m))   # stock cars: only with a catalog build"
+    ],
+    [
+     "want_explore = []                            # 2026-12-10 Trial: exploration pack features (explore_trials.apply)",
+     "want_playas = []                             # 2026-12-10 Trial: Play as an NPC: [(character, look id)] (play_as.apply)",
+     "look_on = {x['inv'] for x in info['items'] if x['kind'] == 'playas' and x['value'] == 1}   # ... who has a look on now",
+     "outfit_for = set()                           # ... whose saved outfits / worn outfit this edit changes",
+     "if it['kind'] in ('presets', 'outfitwear'):      # 2026-12-10 Play as an NPC: saved outfits and \"wear it now\"",
+     "if it['inv'] in look_on:         # write the look records and the worn-outfit slots that look fills. Never",
+     "raise SaveError('playas_look_on')        # on a character who has the look on, and never in one edit",
+     "if any(n == it['inv'] for n, _ in want_playas):          # with the look. Clothes for the wardrobe",
+     "raise SaveError('playas_with_outfits')   # ('garments') and the game's outfit list ('named': only its",
+     "outfit_for.add(it['inv'])        # own label slots, neon_outfits._put_named) touch none of them: allowed",
+     "ward_picks, ward_cat = frozenset(int(i) for i in ch['pick']), unlocks()['wardrobe'].get(str(it['inv']), [])",
+     "# 2026-12-10: a Mud Club stall piece before Thrillbillies is refused, the whole change with it",
+     "stall_refuse(ents, secs, it['inv'], [ward_cat[k][0] for k in ward_picks if 0 <= k < len(ward_cat)])",
+     "add_wardrobe.append((it['inv'], ward_picks))",
+     "continue",
+     "if it['kind'] in EXPLORE_KINDS:          # 2026-12-10 Trial: written last, on the finished save (explore_trials)",
+     "if ch['newValue'] not in (0, 1):",
+     "raise SaveError('stale_item')",
+     "if ch['newValue'] > it['value']:",
+     "if it.get('locked'):             # WAiNK while the scan gate is closed: never forced",
+     "raise SaveError('explore_locked')",
+     "want_explore.append(it['kind'])",
+     "continue",
+     "if it['kind'] == 'playas':               # 2026-12-10 Trial: written on the finished save, below (play_as)",
+     "if ch['newValue'] not in (0, 1):",
+     "raise SaveError('stale_item')",
+     "if ch['newValue'] > it['value']:",
+     "if it['inv'] in outfit_for:      # the same refusal, the other way round (see OUTFIT_KINDS above)",
+     "raise SaveError('playas_with_outfits')",
+     "want_playas.append((it['inv'], it['look']))",
+     "for start, n, sw in phone_groups:    # a car Replace takes off the phone list stays when its OWN new car is left out",
+     "for j, x in enumerate(sw):       # (swap[j] goes out for pick[j]; 2026-12-10: it was the last ones, the wrong car)",
+     "if start + j not in kp:",
+     "swap_phone.remove(x)",
+     "swap_pairs += [(new_at[p0 + j], x) for j, x in enumerate(sw) if p0 + j in new_at]",
+     "secs[i_inv], secs[i_vt], tlog = neon_vehicles.patch_tune(secs[i_inv], secs[i_vt], add_tune, policy, swap_phone)   # 0.8.9: a car's part rows too",
+     "recorded = sum(1 for m in add_cars if not _buildless({c['model']: c for c in unlocks()['cars']}[m]))   # stock cars: only with a catalog build",
+     "if swap_phone:                       # 0.8.9: these cars go out after the add: a new car may keep the plate of one",
+     "policy = dict(policy or {}, leaving=tuple(swap_phone))",
+     "if want_playas:                              # 2026-12-10 Trial: a character takes an NPC's look, on the finished",
+     "import play_as                           # save (only the exploration pack comes after it, and that never touches",
+     "try:                                     # PlayerAppearance); checks itself, all or nothing",
+     "out, plog = play_as.apply(out, [look for _, look in want_playas])",
+     "except play_as.PlayAsError as e:",
+     "raise SaveError('playas_%s' % e)",
+     "log.extend(plog)",
+     "if want_explore:                             # 2026-12-10 Trial: the exploration pack, after everything else, on the",
+     "import explore_trials                    # finished save; checks itself, all or nothing",
+     "try:",
+     "out, xlog = explore_trials.apply(out, want_explore)",
+     "except explore_trials.ExploreError as e:",
+     "raise SaveError('explore_%s' % e)",
+     "log.append(dict(xlog, what='explore', trial=True))"
+    ]
+   ],
+   "scan": [
+    [],
+    [
+     "if _kind_on(policy, 'playas'):               # 2026-12-10 Trial: Play as an NPC (play_as): Lucia as Mandy. Under the",
+     "items += playas_items(b)                 # policy only (app.money_policy: the owner build, until he says otherwise)",
+     "if _kind_on(policy, 'explore'):              # 2026-12-10 Trial: the exploration pack (explore_trials); it runs each",
+     "items += explore_items(b)                # feature on a copy to see what is left, so only the editor's scan asks"
+    ]
+   ],
+   "unlock_items": [
+    [
+     "if c['model'] in GARAGE_HIDDEN:"
+    ],
+    [
+     "if c['model'] in GARAGE_HIDDEN or _buildless(c):"
+    ]
+   ],
+   "wardrobe_list": [
+    [],
+    [
+     "lock = stall_lock(ents, secs).get(nth) or frozenset()     # 2026-12-10: the stall pieces held back until Thrillbillies",
+     "if item not in have and (item & 0xffffffff) in lock:",
+     "out[-1]['locked'] = 'thrillbillies'"
+    ]
+   ]
+  },
+  "neon_outfits.py": {
+   "_named_list": [
+    [
+     "'preset': o.get('preset')} for o in named_offer(nth)]"
+    ],
+    [
+     "held = {'%08x' % x['key']: x['kits'] for x in e['slots']}",
+     "for s in st['slots']:",
+     "s['look'] = look_of(nth, held.get(s['slot']) or [])",
+     "'preset': o.get('preset'), 'look': look_of(nth, o['kits']),",
+     "# a story look: named after a mission, or built from the game's own outfit data",
+     "'story': o['src'] == 'game' or o['name'] in families()['missions']} for o in named_offer(nth)]"
+    ]
+   ],
+   "apply_changes": [
+    [
+     "if any(not r['first'] <= i < r['first'] + r['max'] for i in pick):"
+    ],
+    [
+     "M.stall_refuse(ents, work, n, [int(x, 16) for x in pieces])   # 2026-12-10: nor worn (\"Wear it now\") before Thrillbillies",
+     "# 2026-12-10: up to the list's end, not first + max. max leaves out the dropped ones, which sit among the",
+     "# extras, so the last pieces of the list (PS5-kept ones: 9 Lucia, 5 Jason) could not be picked, and the",
+     "# page's \"Max everything\" / all-clothes list, which holds them, was refused whole (not_in_catalog; a user",
+     "# hit it on 2026-12-09). items_for still refuses a dropped one (garment_dropped).",
+     "end = len(garment_catalog(n))",
+     "if any(not r['first'] <= i < end for i in pick):",
+     "M.stall_refuse(ents, work, n, items_for(n, pick) + list(custom))   # 2026-12-10: stall pieces before Thrillbillies"
+    ]
+   ],
+   "catalog": [
+    [
+     "garments += [dict(x, extra=True, cut=None) for x in json.load(f)['garments'] if _u32(x.get('item')) and _u32(x.get('slot'))",
+     "and x.get('character') in WHO and x['item'] not in have]",
+     "pass"
+    ],
+    [
+     "# 2026-12-10 Trial: its rows with src six.mics.dev (ids that site marks as in the character's wardrobe, owned in real",
+     "# saves here) come last, after wardrobe_ps5.json's, so that no older index moves.",
+     "late = []",
+     "rows = json.load(f)['garments']",
+     "garments += [dict(x, extra=True, cut=None) for x in rows if _u32(x.get('item')) and _u32(x.get('slot'))",
+     "and x.get('character') in WHO and x['item'] not in have and x.get('src') != 'six.mics.dev']",
+     "late = [x for x in rows if isinstance(x, dict) and x.get('src') == 'six.mics.dev']",
+     "late = []",
+     "# never one a PS5 dropped (none at all without that list: fail closed); story pieces and watches keep their marks",
+     "have = {x['item'] for x in garments}",
+     "garments += [dict(x, extra=True, cut=None) for x in late if drop and _u32(x.get('item')) and _u32(x.get('slot'))",
+     "and x.get('character') in WHO and x['item'] not in have and x['item'] not in drop]"
+    ]
+   ],
+   "garment_catalog": [
+    [
+     "'pic': _pic(g['code']) if g and g.get('code') else None,"
+    ],
+    [
+     "'pic': _pic(g['code']) if g and g.get('code') else _item_pic(item),"
+    ]
+   ],
+   "outfit_list": [
+    [
+     "'own': bool(p.get('own')),"
+    ],
+    [
+     "'own': bool(p.get('own')), 'look': look_of(nth, p['kits']), 'ownTrial': bool(p.get('ownTrial')), 'note': p.get('note'),"
+    ]
+   ],
+   "own_presets": [
+    [
+     "'kits': kits, 'bodySet': False, 'pic': pic if ok_pic else None, 'picSha': sha if ok_pic else None, 'own': True})"
+    ],
+    [
+     "'kits': kits, 'bodySet': False, 'pic': pic if ok_pic else None, 'picSha': sha if ok_pic else None, 'own': True,",
+     "# 0.8.9: an own outfit marked \"trial\" (a shared code's, not tried on a PS5) and its note, for the page",
+     "'ownTrial': x.get('trial') is True, 'note': x['note'].strip()[:300] if isinstance(x.get('note'), str) else None})"
+    ]
+   ],
+   "preset_named": [
+    [
+     "PS5: a trial like the rest of the list.\"\"\"",
+     "or len({i for i, _ in kits}) != len(kits):"
+    ],
+    [
+     "PS5: a trial like the rest of the list.",
+     "2026-12-11 (review): also left out, an own outfit marked \"trial\" (ownTrial: from a share code, pieces in no garment",
+     "list, not tried on a PS5). Its note says so on its own tile; a tile of this list has no place for that note, and",
+     "the Outfit editor's check refuses those pieces for a list place, so it is not offered for the list.\"\"\"",
+     "or len({i for i, _ in kits}) != len(kits) or p.get('ownTrial'):"
+    ]
+   ],
+   "wardrobe_list": [
+    [
+     "out = []"
+    ],
+    [
+     "out, lock = [], M.stall_lock(ents, secs).get(nth) or frozenset()   # 2026-12-10: as money.wardrobe_list's 'locked'",
+     "if g['item'] not in have and g['item'] in lock:",
+     "x['locked'] = 'thrillbillies'",
+     "x.update(family_fields(g['item']))         # 2026-12-10: family, colour name, rgb (display only), where the hash matches"
+    ]
+   ]
+  },
+  "neon_vehicles.py": {
+   "_add_phone_cars": [
+    [
+     "cap=None):",
+     "picks, basket, skipped = [], set(), []",
+     "if m['hash'] in basket:",
+     "if _owned(m, st) and not (allow_trials and _base_only(m, st)):   # 0.7.7: a second car of a model only as a Trial",
+     "raise SaveError('trial_not_allowed')",
+     "'cars': [st['cars'], st['cars'] + k], 'records': k, 'rule': rule,",
+     "raise SaveError('no_spare_item')",
+     "raise SaveError('no_flying_name')",
+     "if own.strip() in plates:",
+     "raise SaveError('plate_taken')",
+     "_verify_add(inv_txt, new_inv, veh_txt, new_veh, st, added, reg, par_first)"
+    ],
+    [
+     "cap=None, leaving=()):",
+     "picks, basket, versions, skipped, same = [], set(), set(), [], set()",
+     "if m.get('refused'):                      # 0.8.9: a plate on a car the game gives none (plate_parts), a look without a wheel",
+     "raise _named(SaveError(m['refused']), _name(m))",
+     "# 0.8.9: the same version twice is refused, two versions of one model are not: the game's own saves hold several",
+     "# cars of one model side by side (3 Emerus in one save, 7 widebody Elegys, plain and one-off cars of a model",
+     "# together), each with a row, a record and a serial of its own, as every car added here has",
+     "if m['id'] in versions or (m['hash'] in basket and not allow_trials):",
+     "if m['hash'] in basket:                   # review 2: a Trial, the log says which (sameModel)",
+     "same.update(x['id'] for x in picks + [m] if x['hash'] == m['hash'])",
+     "versions.add(m['id'])",
+     "if _own_version(m, st) or (_owned(m, st) and not allow_trials):   # 0.7.7: a second car of a model only as a Trial",
+     "raise _named(SaveError('trial_not_allowed'), _name(m))",
+     "'cars': [st['cars'], st['cars'] + k], 'records': k, 'rule': rule, 'sameModel': [m['id'] for m in picks if m['id'] in same],",
+     "gone = _leaving_keys(st, leaving)",
+     "stay = {_squash(x) for r in st['recs'] if r['key'] not in gone for x in (r['plate'], _raw_plate(r['blob'])) if x}",
+     "raise _named(SaveError('no_spare_item'), _name(m))",
+     "raise _named(SaveError('no_flying_name'), _name(m))",
+     "if _squash(own) in stay:                # (the plate of a car the same Prepare takes out is free)",
+     "raise _named(SaveError('plate_taken'), '%s (%s)' % (_name(m), own.strip()))",
+     "stay.add(_squash(own))",
+     "_verify_add(inv_txt, new_inv, veh_txt, new_veh, st, added, reg, par_first, gone)"
+    ]
+   ],
+   "_car_name": [
+    [
+     "e = _entry_of(rec, _row_preset(st, r))",
+     "return e, _name(e)"
+    ],
+    [
+     "pr = _row_preset(st, r)",
+     "e = _version_of(rec, pr) or _held_of(rec, pr)   # 0.8.9: a changed police car is still the police car",
+     "if e is not None and not e.get('base') and rec['spec'] in catalog_data()['service']:",
+     "return e, _model_name(rec['model'], rec['spec'])[1]     # review 2: a service spec says so, as before ('(police)')",
+     "return e, _row_name(e, pr)"
+    ]
+   ],
+   "_dup": [
+    [
+     "e = SaveError('phone_duplicate')",
+     "e.detail = 'Car: %s' % _name(m)",
+     "return e"
+    ],
+    [
+     "return _named(SaveError('phone_duplicate'), _name(m))"
+    ]
+   ],
+   "_entry_of": [
+    [
+     "exact = [e for e in same if ((e['build'].get('preset') or 0) & 0xffffffff) == preset & 0xffffffff]"
+    ],
+    [
+     "exact = [e for e in same if _preset_is(e, preset)]"
+    ]
+   ],
+   "_garage_rows": [
+    [
+     "props = money._garage_properties(inv)"
+    ],
+    [
+     "props, story = money._garage_properties(inv), money._story_parking(inv)",
+     "if g in story:                            # 0.8.9: a safehouse's own parking: the game's cars stand there",
+     "continue"
+    ]
+   ],
+   "_model_id": [
+    [
+     "return (e.get('base') or e['id']) if e else None"
+    ],
+    [
+     "x = car_parts.load(_base())['extra'].get(model)",
+     "if x is not None:",
+     "return x['id']",
+     "if e is None:            # review 2: a model withheld for no_wheels a save has (added by 0.8.8): its plate and wheel can change",
+     "h = catalog_data()['by_hash'].get(model)",
+     "return h['id'] if h and catalog_data()['withheld'].get(h['id']) == 'no_wheels' else None",
+     "return e.get('base') or e['id']"
+    ]
+   ],
+   "_own_version": [
+    [
+     "version: a car on the player's list of its model whose record carries every part the version's build writes",
+     "(build_record writes them all, so a version this editor added reads back as itself). For any other entry: _owned.\"\"\"",
+     "want = set((m.get('build') or {}).get('parts') or ()) - {OMITTED_PART} - PLATE_TEXT_WORDS    # 0.8.3: adds leave the plate words out",
+     "if not m.get('base') or not want:",
+     "listed = set(st.get('row_keys') or ())",
+     "# be this version: counted as this version, so nothing is added twice before the game builds it",
+     "bid = m['base']",
+     "items = (st.get('cols') or {}).get('item') or ()",
+     "if any(st['row_keys'][r] == 0 and r < len(items) and (items[r] & 0xffffffff) in mine for r in range(len(st['row_keys']))):",
+     "return True",
+     "for rec in st.get('recs') or ():",
+     "if rec['model'] == m['hash'] and rec['key'] in listed:",
+     "have = _parts_of(rec['blob'])",
+     "if have and want <= set(have):"
+    ],
+    [
+     "version. 0.8.9: for the plain car too, and by _version_of, so a changed car is still the version it was.\"\"\"",
+     "if m.get('own_only'):                         # _extra_entry makes one only for a save that has the car",
+     "return True",
+     "if not st.get('row_keys') or st.get('cols') is None or m['id'] not in catalog_data()['offer'] and not m.get('fam'):",
+     "if m['id'] in _versions(st).values():",
+     "return True",
+     "# be this version: counted as this version, so nothing is added twice before the game builds it. A row of another",
+     "# model's record that names one (an aircraft's borrowed item) counts for the plain car, as before",
+     "bid = m.get('base') or m['id']",
+     "for r, k in enumerate(st['row_keys']):",
+     "if st['cols']['item'][r] & 0xffffffff in mine:",
+     "rec = st['by_key'].get(k) if k else None",
+     "if rec is None or (not m.get('base') and rec['model'] != m['hash'] and rec['model'] not in _kin(m['hash'])):"
+    ]
+   ],
+   "_police_variants": [
+    [
+     "def _police_variants(by_id):",
+     "name = v.get('standout') if isinstance(v.get('standout'), str) else '%s (%s, config %d)' % (_name(m), word, cfg)"
+    ],
+    [
+     "def _police_variants(by_id, taken=()):",
+     "parts = _with_rim(mid, parts)",
+     "name = v.get('standout')",
+     "if isinstance(name, str) and (v['model'], name) in taken:",
+     "# 0.8.9: the unique car of that name is on the list too: this one is told apart by the game's configuration",
+     "# number it is made from (there were two \"Valiant Tempesta\")",
+     "name = '%s (%s, config %d)' % (name, word, cfg)",
+     "name = name if isinstance(name, str) else '%s (%s, config %d)' % (_name(m), word, cfg)"
+    ]
+   ],
+   "_standouts": [
+    [
+     "b = (m or {}).get('build') or {}",
+     "and not b.get('air') and isinstance(v.get('name'), str) and v['name'].strip()",
+     "note='standout %s (Save Garage 1.55.0 data, DKSus17)' % v['name'].strip())})"
+    ],
+    [
+     "# 0.8.9: every other one-off look of the game's own data (Save Garage 1.56.0 STANDOUTS and CALLED: Copperheads Gauntlet,",
+     "# Magma Cliffhanger, Vice Vinyl Coquette, Dragonfly Volatus ...), after DKSus17's recipes; no photo of their own",
+     "known = {(v.get('model'), v.get('preset')) for v in data if isinstance(v, dict)}",
+     "data = data + [{'model_id': x['id'], 'model': h, 'preset': pr, 'name': x['name'], 'parts': x['parts'], 'spec': joaat('%s_base_spec' % x['id']),",
+     "'item': joaat('vehiclespec_%s_base_spec_item' % x['id']), 'look': True}",
+     "for (h, pr), x in sorted(looks_data()['looks'].items(), key=lambda t: (t[1]['name'].lower(), t[0])) if (h, pr) not in known]",
+     "b = (m or {}).get('build') or (m or {}).get('look_build') or {}",
+     "and (v.get('look') or not b.get('air')) and isinstance(v.get('name'), str) and v['name'].strip()",
+     "note='one-off look %s (Save Garage 1.56.0 data)' % v['name'].strip() if v.get('look')",
+     "else 'standout %s (Save Garage 1.55.0 data, DKSus17)' % v['name'].strip())})"
+    ]
+   ],
+   "_tune_cars": [
+    [
+     "def _tune_cars(inv_txt, veh_txt, tunes):",
+     "\"\"\"(new vehicle text, log): each tune applied to its car's record (see above). Refused, nothing written: a tune that",
+     "does not check (not_in_catalog), a key that is not a tunable car on the list or twice (not_in_catalog), a plate in use",
+     "(plate_taken), a record not written the game's compact way (layout_changed), and any difference the check after",
+     "finds (verify_failed). 0.6.5: a plate in the game's layout (plate_bytes) and only on a car plate_why allows",
+     "(plate_not_editable).\"\"\"",
+     "plates = {r['key']: (r['plate'] or _raw_plate(r['blob']) or '').strip() for r in st['recs']}",
+     "raws = {r['key']: _plate_raw(r['blob']) for r in st['recs']}",
+     "new, done, seen = veh_txt, [], set()",
+     "got = _tuned_parts(_parts_of(rec['blob']), mid, o) if mid else None",
+     "raise SaveError('not_in_catalog')",
+     "raise SaveError('not_in_catalog')",
+     "rs = [x for x in range(st['rows']) if st['row_keys'][x] == k]",
+     "raise SaveError('plate_not_editable')",
+     "if plate in {v for kk, v in raws.items() if kk != k} or plate.decode('ascii').rstrip() in {p for kk, p in plates.items() if kk != k}:",
+     "raise SaveError('plate_taken')",
+     "plates[k], raws[k] = plate.decode('ascii').rstrip(), plate",
+     "raise SaveError('layout_changed')",
+     "return new, {'what': 'tunecars', 'tuned': len(done), 'cars': [dict(w, key='%08x' % k, id=_model_id(st['by_key'][k]['model'])) for k, _, _, w in done]}"
+    ],
+    [
+     "def _tune_cars(inv_txt, veh_txt, tunes, leaving=()):",
+     "\"\"\"(new inventory text, new vehicle text, log): each tune applied to its car's record (see above), and since 0.8.9 to the",
+     "row of each changed part under the car (_row_plan). Refused, nothing written: a tune that does not check",
+     "(not_in_catalog), a key that is not a tunable car on the list or twice (not_in_catalog), a plate in use",
+     "(plate_taken), a record not written the game's compact way (layout_changed), part rows that are not as the game",
+     "writes them (car_rows_changed), and any difference the check after finds (verify_failed). 0.6.5: a plate in the",
+     "game's layout (plate_bytes) and only on a car plate_why allows (plate_not_editable). 0.8.9: a plate on a car without a",
+     "plate design or frame brings one (plate_parts), or no_plate_parts; plates are compared when all tunes are done, so",
+     "two cars can trade theirs, and the plate of a car in `leaving` (row guids the same Prepare takes out) is free. Review",
+     "2/3: a look that leaves a road car without a wheel (no_wheels), a rim on a car without one of a model withheld for",
+     "no_wheels (no_wheels_replace).\"\"\"",
+     "new, done, seen, plans, names = veh_txt, [], set(), [], {}",
+     "rs = [x for x in range(st['rows']) if st['row_keys'][x] == k]",
+     "car = names[k] = '%s%s' % (_car_name(st, rs[0])[1], ' (%s)' % rec['plate'] if rec['plate'] else '')",
+     "before = _parts_of(rec['blob'])",
+     "# review 3: a car of a model withheld for no_wheels (a Boxville 0.8.8 added) gets no wheel by a rim tune: a rim added",
+     "# alone gave the owner's 0.6.1 test car no tyres. The page says to Replace it",
+     "if 'r' in o and mid and _wheel(before) is None and catalog_data()['withheld'].get(mid) == 'no_wheels':",
+     "raise _named(SaveError('no_wheels_replace'), car)",
+     "got = _tuned_parts(before, mid, o) if mid else None",
+     "raise _named(SaveError('not_in_catalog'), car)",
+     "if what.get('look') and _wheel_less(mid, parts):        # review 2: no car without a wheel by a look",
+     "raise _named(SaveError('no_wheels'), car)",
+     "chosen = what.pop('slots', {})",
+     "raise _named(SaveError('not_in_catalog'), car)",
+     "parts, can, why = plate_parts(_plate_entry(rec), parts)",
+     "if not can:",
+     "raise _named(SaveError('no_plate_parts'), car)",
+     "raise _named(SaveError('plate_not_editable'), car)",
+     "if why:",
+     "what['plateTrial'] = why",
+     "raise _named(SaveError('layout_changed'), car)",
+     "if len(rs) == 1:",
+     "try:",
+     "put, out = _row_plan(st, rs[0], mid, before, parts, chosen)",
+     "except SaveError as e:",
+     "raise _named(e, car)",
+     "if put or out:",
+     "plans.append((st['cols']['guid'][rs[0]], put, out))",
+     "what['partRows'] = len(put) + len(out)",
+     "typed = {k: _squash(w['plate']) for k, _, _, w in done if 'plate' in w}",
+     "if typed:",
+     "gone = _leaving_keys(st, leaving)",
+     "others = {_squash(x) for r in st['recs'] if r['key'] not in typed and r['key'] not in gone",
+     "for x in (r['plate'], _raw_plate(r['blob'])) if x}",
+     "for k, p in typed.items():",
+     "if p in others or list(typed.values()).count(p) > 1:",
+     "raise _named(SaveError('plate_taken'), names[k])",
+     "new_inv, put, out = _tune_rows(inv_txt, new, plans)",
+     "if plans:",
+     "_verify_part_rows(inv_txt, new_inv, new, st, done)",
+     "return new_inv, new, {'what': 'tunecars', 'tuned': len(done), 'partRows': [put, out],",
+     "'cars': [dict(w, key='%08x' % k, id=_model_id(st['by_key'][k]['model'])) for k, _, _, w in done]}"
+    ]
+   ],
+   "_tuned_parts": [
+    [
+     "\"\"\"parts with the tune's rim, paint job and mod parts applied (pick_entry's rules), and what changed; None when a value",
+     "does not check for this model.\"\"\"",
+     "look = look_parts(o['x'])",
+     "return (look, {'look': True}) if look is not None else None",
+     "rd = rims_data()",
+     "parts, what = list(parts), {}",
+     "if 'r' in o:",
+     "rim = _hex8(o['r'])",
+     "if rim is None or rim not in rd['rims'] or not any(p in rd['rims'] for p in parts):",
+     "return None",
+     "parts = [rim if p in rd['rims'] else p for p in parts]",
+     "what['rim'] = rd['rims'][rim]['m']",
+     "if 'l' in o:",
+     "lv = _hex8(o['l'])",
+     "allowed = rd['liveries'].get(mid, set())",
+     "if lv is None or (lv and lv not in allowed):",
+     "return None",
+     "at = next((i for i, p in enumerate(parts) if p in allowed), None)       # the paint job keeps its place",
+     "parts = [p for p in parts if p not in allowed]",
+     "if lv:",
+     "parts.insert(len(parts) if at is None else at, lv)",
+     "what['paint'] = '%08x' % lv",
+     "if 'm' in o:",
+     "slots = rd['mods'].get(mid, {})",
+     "seen = set()",
+     "for v in o['m'].split(','):",
+     "h = _hex8(v)",
+     "slot = next((s for s, opts in slots.items() if h in opts), None) if h is not None else None",
+     "if slot is None or slot in seen:",
+     "return None",
+     "seen.add(slot)",
+     "members = set(slots[slot])",
+     "at = next((i for i, p in enumerate(parts) if p in members), None)  # a slot's part keeps its place",
+     "parts = [p for p in parts if p not in members]",
+     "parts.insert(len(parts) if at is None else at, h)",
+     "what.setdefault('mods', {})[slot] = slots[slot][h][0]",
+     "if not seen:",
+     "return None",
+     "return parts, what"
+    ],
+    [
+     "\"\"\"parts with the tune's rim, paint job and mod parts applied (_choices: pick_entry's rules), and what changed ('slots':",
+     "the slots chosen, with their words); None when a value does not check for this model.\"\"\"",
+     "look = look_parts(o['x'])                 # (review 2: the Stockade's with its known wheel; _tune_cars checks one)",
+     "return (_with_rim(mid, look), {'look': True}) if look is not None else None",
+     "got = _choices(parts, mid, o)",
+     "if got is None:",
+     "return None",
+     "parts, what, slots = got",
+     "if 'paint' in what:",
+     "what['paint'] = '%08x' % what['paint']",
+     "return parts, dict(what, slots=slots)"
+    ]
+   ],
+   "_unique_versions": [
+    [
+     "hash checked). Each: id '<id>_u_<key>', base m's id, the unique car's name, class and group 'Unique' (the page's",
+     "'build': dict(b, preset=preset, parts=parts, sure=False,",
+     "note='unique version %s (%s), via six.mics.dev (Mic Scripts)' % (u['name'], u.get('preset_name')))})"
+    ],
+    [
+     "hash checked). 0.8.9: OriginalPresets = joaat of the preset's bare name (<model>_unique_..._preset1), the form in every car",
+     "row the game wrote itself (28 of these cars and 30 standouts in the owner's saves, 2026-12-10; the vehiclepreset_ form",
+     "written up to 0.8.8 is only in rows an editor wrote; preset_old keeps it, so those cars are still known), and the",
+     "car's real part list (looks_data: 145 of 152) in place of the plain car plus its paint job. Each: id '<id>_u_<key>', base m's id, the unique car's name, class and group 'Unique' (the page's",
+     "old, pname = preset, u.get('preset_name')",
+     "if isinstance(pname, str) and pname.startswith('vehiclepreset_') and joaat(pname) == preset:",
+     "preset = joaat(pname[len('vehiclepreset_'):])",
+     "looks = looks_data()['looks']",
+     "real = looks.get((m['hash'], preset))",
+     "if real is None:                          # the same car by its name (the game's data has it under another preset)",
+     "same = [k for k, x in looks.items() if k[0] == m['hash'] and x['name'].lower() == u['name'].lower()]",
+     "if len(same) == 1:",
+     "preset, real = same[0][1], looks[same[0]]",
+     "if real is None:                          # the three police one-offs: their list is in police_variants.json",
+     "real = next(({'parts': _no_tracker_parts(x['parts'])} for x in _police_data() if x.get('model_id') == m['id']",
+     "and isinstance(x.get('preset_name'), str) and joaat(x['preset_name']) == preset), None)",
+     "if real is not None:",
+     "parts = list(real['parts'])",
+     "'build': dict(b, preset=preset, preset_old=old, parts=parts, sure=False,",
+     "note='unique version %s (%s), via six.mics.dev (Mic Scripts)%s' % (",
+     "u['name'], u.get('preset_name'), '; its parts: Save Garage 1.56.0 data' if real else ''))})"
+    ]
+   ],
+   "_verify_add": [
+    [
+     "def _verify_add(old_inv, new_inv, old_veh, new_veh, st, added, reg_tail, par_first=()):",
+     "if sum(1 for x in new['recs'] if a['plate'] in (x['plate'], _raw_plate(x['blob']))) != 1:"
+    ],
+    [
+     "def _verify_add(old_inv, new_inv, old_veh, new_veh, st, added, reg_tail, par_first=(), leaving=frozenset()):",
+     "if sum(1 for x in new['recs'] if x['key'] not in leaving and _squash(a['plate']) in (_squash(x['plate']), _squash(_raw_plate(x['blob'])))) != 1:"
+    ]
+   ],
+   "car_look_rec": [
+    [
+     "parts = [p for p in _no_tracker_parts(parts) if p != OMITTED_PART]"
+    ],
+    [
+     "parts = [p for p in _no_tracker_parts(parts) if p not in (OMITTED_PART, MARKER_PART)]   # 2026-12-11: the marker too (F4)",
+     "if _wheel_less(mid, _with_rim(mid, parts)):      # review 2: never a look that makes a car without a wheel",
+     "return None"
+    ]
+   ],
+   "catalog": [
+    [
+     "for m in sorted(cat['offer'].values(), key=lambda m: (_name(m).lstrip(\"'0123456789 \").lower(), m['id'])):",
+     "nm = _name(m)",
+     "out = {'kind': 'vehicles', 'version': cat['version'], 'ok': cat['ok'],"
+    ],
+    [
+     "readable = bool(st and st['why'] != 'layout' and st.get('models') is not None)",
+     "extra = [_extra_entry(h, st) for h in car_parts.load(_base())['extra']] + _held_entries(st) if readable else []",
+     "named = [(m, _card_name(m, st if readable else None)) for m in list(cat['offer'].values()) + [x for x in extra if x]]",
+     "for m, nm in sorted(named, key=lambda x: (x[1].lstrip(\"'0123456789 \").lower(), x[0]['id'])):",
+     "'fam': m.get('fam') or m.get('base') or m['id'], 'proof': proof(m),      # 0.8.9",
+     "'air': air_kind(m), 'search': search_words(m),",
+     "out = {'kind': 'vehicles', 'version': cat['version'], 'ok': cat['ok'], 'alias': dict(cat['alias']),"
+    ]
+   ],
+   "catalog_data": [
+    [
+     "offer, withheld, mod_rows = {}, {}, {}",
+     "for v in _police_variants(by_id):                   # 0.6.5: Save Garage's police and emergency configurations",
+     "_CAT.update(ok=bool(offer), version=hashlib.sha256(raw).hexdigest()[:8], models=models, offer=offer,",
+     "_CAT.update(ok=False, version=None, models=[], offer={}, withheld={}, mod_rows={}, mod_rows_before={}, by_id={}, by_hash={},"
+    ],
+    [
+     "# 0.8.9: 14 more models (the Jugular, the Emperor, the Rancher, the Nimbe ...): the game's stock parts from Save",
+     "# Garage 1.56.0. The Taco Van's list names no wheel: withheld ('no_wheels'), as a car without one comes on its",
+     "# brake discs.",
+     "# look_build: a model the list offers only as one of the game's one-off looks",
+     "for k, m in enumerate(models):",
+     "if not m.get('build') and m.get('class') != 'Boat':",
+     "nb, plain = _missing_build(m)",
+     "if nb:",
+     "models[k] = dict(m, build=nb, buildable=True) if plain and nb['parts'] else dict(m, look_build=nb)",
+     "models = [dict(m, build=dict(m['build'], parts=_with_rim(m['id'], m['build']['parts']), sure=False))",
+     "if m['id'] in RIM_ADD and m.get('build') else m for m in models]",
+     "offer, withheld, mod_rows = {}, {i: 'no_wheels' for i in sorted(looks_data()['no_wheels'])}, {}",
+     "for v in _police_variants(by_id, {(e['hash'], e['name']) for e in offer.values()}):                   # 0.6.5: Save Garage's police and emergency configurations",
+     "# review 2: kept apart, for the cars of them a save already has (a Boxville added by 0.8.8: _held_of)",
+     "held = {i: by_id[i] for i, w in withheld.items() if w == 'no_wheels' and (by_id.get(i) or {}).get('build')}",
+     "for i in [i for i, e in offer.items() if _no_wheel(e)]:      # 0.8.9: no road car without a wheel",
+     "withheld[i] = 'no_wheels'",
+     "held[i] = offer.pop(i)",
+     "alias = _merge_same(offer)                      # 0.8.9: one entry per car",
+     "_CAT.update(ok=bool(offer), alias=alias, held=held, version=hashlib.sha256(raw).hexdigest()[:8], models=models, offer=offer,",
+     "_CAT.update(ok=False, alias={}, held={}, version=None, models=[], offer={}, withheld={}, mod_rows={}, mod_rows_before={}, by_id={}, by_hash={},"
+    ]
+   ],
+   "drop_duplicates": [
+    [
+     "keep_p, seen, picked = [], set(), set()",
+     "why = 'twice' if m['hash'] in seen else 'owned' if _owned(m, st) and not (allow_trials and _base_only(m, st)) else None",
+     "seen.add(m['hash'])"
+    ],
+    [
+     "keep_p, seen, models, picked = [], set(), set(), set()",
+     "why = 'twice' if m['id'] in seen or (m['hash'] in models and not allow_trials) else \\",
+     "'owned' if _own_version(m, st) or (_owned(m, st) and not allow_trials) else None     # 0.8.9: as _add_phone_cars",
+     "seen.add(m['id'])",
+     "models.add(m['hash'])"
+    ]
+   ],
+   "look_parts": [
+    [
+     "if parts != _no_tracker_parts(parts) or OMITTED_PART in parts:"
+    ],
+    [
+     "# 2026-12-11 (review of the share codes, F4): Save Garage's marker word too, so every '|x=' pick has the same rule",
+     "# here (before, sharecodes.read alone refused it)",
+     "if parts != _no_tracker_parts(parts) or OMITTED_PART in parts or MARKER_PART in parts:"
+    ]
+   ],
+   "my_cars": [
+    [
+     "e = _entry_of(rec, _row_preset(st, r)) if rec is not None else None",
+     "# one a Trial may go past (plate_trial)",
+     "'plateWhy': plate_why(st, r), 'plateTrial': plate_trial(st, r, where),"
+    ],
+    [
+     "e = _version_of(rec, _row_preset(st, r)) if rec is not None else None",
+     "e = e or _held_of(rec, _row_preset(st, r))          # review 2: a Boxville added by 0.8.8 (_held_entries)",
+     "pw, raw8 = _plate_why_parts(st, r, plate_why(st, r)), _plate_raw(rec['blob']) if rec is not None else None",
+     "# review 3: the plate's 8 places as the record holds them (spaces first or last too), so the page's",
+     "# Keep plate sends them all and the plate comes back byte for byte",
+     "'plate8': raw8.decode('ascii', 'replace') if raw8 else None,",
+     "# one a Trial may go past (plate_trial); review 3: 'plate_unproven' is one (_plate_why_parts)",
+     "'plateWhy': pw, 'plateTrial': pw == 'plate_unproven' or plate_trial(st, r, where),"
+    ]
+   ],
+   "own_copies": [
+    [
+     "'plateWhy': plate_why(st, rs[0]) if len(rs) == 1 else 'shared',     # 0.6.5: None = its plate can change",
+     "'plateTrial': len(rs) == 1 and plate_trial(st, rs[0]),             # 0.8.5: or can as a Trial",
+     "'rim': next((rd['rims'][p]['m'] for p in parts if p in rd['rims']), None),"
+    ],
+    [
+     "pw = _plate_why_parts(st, rs[0], plate_why(st, rs[0])) if len(rs) == 1 else 'shared'",
+     "# 0.6.5: None = its plate can change; 0.8.5: or can as a Trial; 0.8.9: 'no_plate_parts' comes first;",
+     "# review 3: 'plate_unproven' (_plate_why_parts) can change as a Trial too",
+     "'plateWhy': pw, 'plateTrial': pw == 'plate_unproven' or (len(rs) == 1 and plate_trial(st, rs[0])),",
+     "'rim': _wheel(parts),"
+    ]
+   ],
+   "patch_phone": [
+    [
+     "see _add_phone_cars.\"\"\"",
+     "cap)"
+    ],
+    [
+     "see _add_phone_cars. policy['leaving'] (0.8.9, money.patch only): the row guids (text) of the cars the same Prepare takes",
+     "out after this: their plates are free.\"\"\"",
+     "cap, (policy or {}).get('leaving') or ())"
+    ]
+   ],
+   "patch_tune": [
+    [
+     "def patch_tune(inv_txt, veh_txt, tunes, policy=None):",
+     "owner's PS5 test: trial_not_allowed while trials are closed).\"\"\"",
+     "return _tune_cars(inv_txt, veh_txt, list(tunes))"
+    ],
+    [
+     "def patch_tune(inv_txt, veh_txt, tunes, policy=None, leaving=()):",
+     "owner's PS5 test: trial_not_allowed while trials are closed). -> (inventory text, vehicle text, log).\"\"\"",
+     "return _tune_cars(inv_txt, veh_txt, list(tunes), leaving)"
+    ]
+   ],
+   "pick_entry": [
+    [
+     "m = catalog_data()['offer'].get(base)",
+     "return dict(m, build=dict(m['build'], parts=look, sure=False), custom={'look': True}, pick=i)",
+     "rd = rims_data()",
+     "parts = list(b['parts'])",
+     "custom = {}",
+     "if 'r' in o:",
+     "rim = _hex8(o['r'])",
+     "if rim is None or rim not in rd['rims'] or not any(p in rd['rims'] for p in parts):",
+     "parts = [rim if p in rd['rims'] else p for p in parts]",
+     "custom['rim'] = rd['rims'][rim]['m']",
+     "if 'l' in o:",
+     "lv = _hex8(o['l'])",
+     "allowed = rd['liveries'].get(m.get('base') or m['id'], set())",
+     "if lv is None or (lv and lv not in allowed):",
+     "return None",
+     "parts = [p for p in parts if p not in allowed] + ([lv] if lv else [])",
+     "custom['paint'] = lv",
+     "if 'm' in o:                                  # mod parts: one per slot, each a member of that slot (mods.json)",
+     "slots = rd['mods'].get(m.get('base') or m['id'], {})",
+     "picked = []",
+     "for v in o['m'].split(','):",
+     "h = _hex8(v)",
+     "slot = next((s for s, opts in slots.items() if h in opts), None) if h is not None else None",
+     "if slot is None or slot in [s for s, _ in picked]:",
+     "return None",
+     "picked.append((slot, h))",
+     "if not picked:",
+     "return None",
+     "for slot, h in picked:",
+     "members = set(slots[slot])",
+     "parts = [p for p in parts if p not in members] + [h]",
+     "custom['mods'] = {slot: slots[slot][h][0] for slot, h in picked}",
+     "if 'p' in o:          # 0.8.5 Trial (owner: \"i cant type inside\"): the typed plate in the game's layout goes into the",
+     "plate = plate_bytes(o['p'])   # new car's record (plate words dropped since 0.8.3). Before 0.8.3 the game put its own",
+     "if plate is None:             # plate on 9 of 9 new cars when it first delivered them (PLATES); a Trial says so",
+     "return None"
+    ],
+    [
+     "cat = catalog_data()",
+     "m = cat['offer'].get(cat['alias'].get(base, base))",
+     "# review 2: the rule of every road car holds for a look too: the Stockade gets its known wheel, a list without one is",
+     "# refused (no_wheels, with the car's name)",
+     "e = dict(m, build=dict(m['build'], parts=_with_rim(m.get('base') or m['id'], look), sure=False), custom={'look': True}, pick=i)",
+     "return dict(e, refused='no_wheels') if _no_wheel(e) else e",
+     "got = _choices(b['parts'], m.get('base') or m['id'], o)",
+     "if got is None:",
+     "return None",
+     "parts, custom, _ = got",
+     "if 'p' in o:          # 0.8.5 Trial (owner: \"i cant type inside\"): the typed plate goes into the new car's record",
+     "plate = plate_bytes(o['p'])   # (plate words dropped since 0.8.3), and since 0.8.9 a plate design and frame with it",
+     "if plate is None:             # when the car has none (plate_parts: without them the game puts its own plate on)",
+     "parts, ok, why = plate_parts(m, parts)",
+     "if not ok:",
+     "return dict(m, build=dict(b, sure=False), custom={'plate': None}, pick=i, refused=why)",
+     "if why:",
+     "custom['plateTrial'] = why"
+    ]
+   ],
+   "plate_bytes": [
+    [
+     "\"\"\"The 8 bytes of plate `text` as the game lays them out, or None when the game would not show it as typed: the two",
+     "halves either side of the emblem, split by spaces (\"NZT EST\") or, without a space, the last 3 of up to 6 characters",
+     "on the right (\"NZTEST\"); 1 to 3 capitals or digits on the left, exactly 3 on the right.\"\"\"",
+     "m = _PLATE_IN.fullmatch(text)",
+     "if not m:",
+     "return None",
+     "left, right = m.group(1), m.group(2)",
+     "if right is None:",
+     "if len(left) > 2 * PLATE_HALF:",
+     "left, right = left[:-PLATE_HALF], left[-PLATE_HALF:]",
+     "if not left or len(left) > PLATE_HALF or len(right) != PLATE_HALF:",
+     "return None",
+     "b = (left.ljust(PLATE_HALF) + ' ' * PLATE_GAP + right).encode('ascii')",
+     "return None if b.rstrip(b' ') == PLATE_PLACEHOLDER else b"
+    ],
+    [
+     "\"\"\"The 8 bytes of plate `text`, or None when it can be no plate. 0.8.9: every form the game itself writes (read from the",
+     "owner's saves, 2026-12-10: 297 game cars 'N9C  T4M', 57 'J26 4B7 ', 9 'VBFIGHTR', 8 'QNL 1737', 5 ' XC 223 '; up to",
+     "0.8.8 only the first one was taken, so a plate the game had written could not be typed again):",
+     "- exactly 8 characters: as they are, every space kept;",
+     "- shorter, in two pieces: as up to 0.8.8, the first from place 1 and the second ending at place 8, so two pieces of",
+     "up to 3 characters leave the emblem (places 4 and 5) free: 'FX7 50U' is 'FX7  50U' (review 3: of the 417",
+     "different plates in the owner's saves and testdata, 312 have that shape, 'xxx  xxx', and 2 the shape 'xxx xxx ');",
+     "- shorter, in one piece: from place 1, spaces after it (review 2: the game's saves hold one-piece short plates that",
+     "way, shapes 'xxxxx   ' and 'xxxxxx  ', and none right-aligned; 0.8.8 put 'ABCDE' as 'AB   CDE').",
+     "A plate of the save goes back byte for byte as its 8 places (the page's Keep plate sends them: my_cars plate8).",
+     "None: no capital or digit, another character, more than 8, shorter than 8 with a space at an end or in three pieces",
+     "(type all 8 places then), or the game's own placeholder (BOB  RU).\"\"\"",
+     "if _PLATE_FULL.fullmatch(text) and text.strip():",
+     "out = text",
+     "else:",
+     "m = _PLATE_IN.fullmatch(text)",
+     "if not m or len(text) > PLATE_LEN:",
+     "left, right = m.group(1), m.group(2)",
+     "out = text.ljust(PLATE_LEN) if right is None else left + right.rjust(PLATE_LEN - len(left))",
+     "return None if ' '.join(out.split()) == ' '.join(PLATE_PLACEHOLDER.decode().split()) else out.encode('ascii')"
+    ]
+   ],
+   "plate_trial": [
+    [
+     "and _plate_raw(rec['blob']) is not None)"
+    ],
+    [
+     "and _plate_raw(rec['blob']) is not None and plate_parts(_plate_entry(rec), _parts_of(rec['blob']))[1])"
+    ]
+   ],
+   "rims_data": [
+    [],
+    [
+     "# 0.8.9: every mod slot of every car, with the proof of each part (engine\\neon\\car_parts.json)",
+     "mods = car_parts.merged(car_parts.load(_base()), mods)"
+    ]
+   ],
+   "stock_build": [
+    [
+     "def stock_build(name):",
+     "\"\"\"2026-12-05 (the owner: \"I spawned a car from the phone, it came without wheels\"): a 0.3.x stock car (unlocks.json,",
+     "m = (catalog_data().get('by_hash') or {}).get(money.joaat(name))"
+    ],
+    [
+     "def stock_build(name, item=None):",
+     "\"\"\"0.8.9: item: the car's item, for an unlocks.json car whose model name is not known there ('car_29975587' is the '88",
+     "Comet): its build is found by it.",
+     "2026-12-05 (the owner: \"I spawned a car from the phone, it came without wheels\"): a 0.3.x stock car (unlocks.json,",
+     "m = (catalog_data().get('by_hash') or {}).get(money.joaat(name)) or (catalog_data().get('by_item') or {}).get(item)"
+    ]
+   ],
+   "studio_info": [
+    [
+     "pic = m.get('base') or m['id']",
+     "rim = next((rd['rims'][p]['m'] for p in m['build']['parts'] if p in rd['rims']), None)",
+     "paints = sorted(rd['liveries'].get(m.get('base') or m['id'], ()))",
+     "slots = rd['mods'].get(m.get('base') or m['id'], {})",
+     "mp, sp = modpics_data()['pics'], modpics_data().get('spots') or {}",
+     "mods = {s: {'now': next(('%08x' % p for p in m['build']['parts'] if p in opts), None),",
+     "'opts': [['%08x' % h, n[0], n[1]] for h, n in sorted(opts.items(), key=lambda x: x[1][0])],",
+     "'pics': sorted(n[0] for n in opts.values() if n[0] in mp),",
+     "'spots': {n[0]: sp[n[0]] for n in opts.values() if n[0] in mp and n[0] in sp}} for s, opts in sorted(slots.items())}",
+     "return {'rim': rim, 'paints': ['%08x' % p for p in paints], 'paintNow': next(('%08x' % p for p in m['build']['parts'] if p in set(paints)), None),"
+    ],
+    [
+     "pic = mid = m.get('base') or m['id']",
+     "cp = car_parts.load(_base())",
+     "have, proof = set(m['build']['parts']), cp['proof'].get(mid, {})",
+     "paints = sorted(rd['liveries'].get(mid, ()))",
+     "_, plate_ok, plate_no = plate_parts(m, m['build']['parts'])",
+     "mods = {}",
+     "for s, x in _studio_slots(mid).items():",
+     "mods[s] = dict(x, now=next((o[0] for o in x['opts'] if int(o[0], 16) in have), None))",
+     "return {'rim': _wheel(m['build']['parts']), 'paints': ['%08x' % p for p in paints],",
+     "'paintNow': next(('%08x' % p for p in m['build']['parts'] if p in set(paints)), None),",
+     "'rimsOk': ['%08x' % p for p in sorted(proof.get(car_parts.RIMS, ()))],",
+     "'paintsOk': ['%08x' % p for p in paints if p in proof.get(car_parts.LIVERY, ())],",
+     "'paintNames': {'%08x' % p: cp['paint_names'][p] for p in paints if p in cp['paint_names']},",
+     "'plate': {'ok': plate_ok, 'why': plate_no},"
+    ]
+   ],
+   "swap_out": [
+    [
+     "raise SaveError('vehicle_changed')"
+    ],
+    [
+     "raise _named(SaveError('vehicle_changed'), _car_name(st, r[0])[1])"
+    ]
+   ],
+   "tune_cars": [
+    [
+     "secs[i_veh], log = _tune_cars(secs[i_inv], secs[i_veh], list(tunes))"
+    ],
+    [
+     "secs[i_inv], secs[i_veh], log = _tune_cars(secs[i_inv], secs[i_veh], list(tunes))"
+    ]
    ]
   }
  },
  "new": {
   "app.py": {
+   "H._send_share": "0c56098d7a572e11164355a7ec8dccec7433efa411f2712ce3f5e52ac4c540b2",
+   "_after_completion": "29039db0ccc146831ba7603159ac0a5fd034de0b6da3013ddceb83f046dd9b70",
+   "_completion_apply": "0c09c9d5824798e4481c4789550b65cc99daa2c73b3feef7a0b355ce4a6364bd",
+   "_completion_fail": "6d21deb4d0ff445b0fa603c2dc7ed872ba8d2885aafb4b62c9aa3202b4a705a6",
+   "_completion_items": "3bd95bcabaef189c101201807e009902fe187b1913f76cc5dc401e9967b70277",
+   "_completion_raw": "c94f71e4f5c72b19e3cd5042dc8b6e558189074e53fef66522d17bb9387dc92c",
+   "_explore_change": "c920e09adf2e540fef02f5d8fbc14e75fa8b29b9bab8a0bf56e8cd12f4271d4e",
+   "_file_sha": "961e3ae6358c65a601baf7ee92f56395b6f499bb234f7603a2249a0c939353ed",
+   "_holds": "c944ecb2206c79a503b429970018a508bf7366be540dc84d9456a6525b1a7a61",
+   "_items_note": "d8e00e0ceb0ba5558a7964758bedae0ef080383f813062c4a8937d0c01e20467",
+   "_key_waits": "dc8f10406c87d3e54643cd016727282da48b73601f703467ec250d280b139704",
+   "_oe_guard": "480a898be8e8095a4a1ec2877c99934b1d4d5a6573c6f068b2273e43fcbcb518",
+   "_patch_policy": "ec46343afecc9d25c6b04ac0ede894cc0937f7606e960eb1bbbc37dfaab8a862",
+   "_playas_change": "82a4ef87a1a07ecdfa8d087dbb11cfbe70af7abf1a1fa35537a4f2a56102fd28",
+   "_prepared": "5cf8ff0f273b6996f44d357f1425ec64f361de7293866d7d686cc7768de61c96",
+   "_safe_dir": "65ef577f613ce433b07477b9c14fb0d07778c829935179373542f2812dee7c70",
+   "_safe_put": "7e44095eeb5965c32b467d192bdbcc9f58e85db28449f9b30aef3e798c2fab40",
+   "_safe_rows": "6abd78d795b0fa2dec2a7692c57e4a65e9dd0bc874826c01b19722c280165ea9",
+   "_safe_trim": "3aef9e85c5232f3c33f4e16cb6122653077f20573523a815c3aed3c58599a377",
+   "_share": "e572f6e116c86889d35347c8f151a57e7f68cc86400a4732645988b564791cfd",
+   "_share_fail": "7e87f98d3e2db9908519a0d509c5f1c5a9ca0d90514e6dab780765243f457435",
+   "_take_place": "5093361f48c7832139fd06d3caf0a28e740b730e92d80f422c3f43cdcb3e525a",
+   "_took": "895aceeb90f7168e50d7315a35b04baa4f4ec11d337933d50fadf1c99f2952e6",
+   "_took_file": "3cff0e62e84177a3a00c2254cb1d62ba981a8744a413d78963de7382ece34b45",
+   "_took_key": "3acc883b342540a4e91bd09de86cac05f5a3e91e5b27b034bdf7932586b163b7",
+   "_trophies_apply": "71c15a7d5c1d8067e8b0b36343853baf5e3bec3284d7107d60d306c13fb0cd03",
+   "_whose": "0c448d7a06c7d2b83ccbcaad3a0de920d0a021a30021f1d1f50cb96f2699a084",
    "_write_config": "017b679d616bc70e84eeb1ac3a5835d5307377a8056ca6bd5f3375fc2946afc1",
-   "garlic_login_cancel": "7d047210933c672b1afedd2901bb4c283ddaad6dab7c505c4942a1a41b77a675"
+   "download_old": "e1bdea91e7f7835b1e4b416b5a46dfcd7082e7fe2a2e33a132fc7afb433f2512",
+   "garlic_login_cancel": "a1804f2d943fcb65d2397b6d38cecf9a85e66e597f0880dffff3db413e4f8fa1",
+   "inspect_api": "35d789a7368fced927dab2057cc7532a1e15eb89b36d3786076a097aa0d449c1",
+   "job_backup_restore": "527096ebc71e65004f7142759de76c2db94965ee2f0866229002bb8a7556a041",
+   "mark_took": "a6fbaef294dc7ce1adf4f6306c444c44aebf6b606c88508d4a34044d0cdaa311",
+   "need_fresh": "3fafd5dfbfbde47853943b05c509c75eab54595843f279fc1e474899dcc01305",
+   "note_took": "60c08e03d2baa805ef7e351cc2b314f7dbfc52650a449218867f6524a8b70640",
+   "outfit_studio_read": "3b6f42af7e98b0676eb3028ff85742b3859dfe9516febfc65e583457b0279f4e",
+   "safe_backup": "f0e92659aed9ca80ed22067c8fb3f4100a31e865ff02151dd881eb64b8c3024c",
+   "safe_backups": "c6750c7ef07f10df715de7769374b4d71b2b0db377076c858285386496ee8bbe",
+   "share_car_code": "d69d6d7a7de77f27c6d6a14492ab7624131b32bdd0d922414bafdb959bbbc040",
+   "share_outfit_code": "906623fea47eb4543ac82b680b0b3e835f4338616a86c35e99976806e58b5bf6",
+   "share_picks": "ad85a134d2bacaecb47acd78fca1dcb17a7506a22bf4adde05fc1afb94a5d24b",
+   "share_read": "e3cf3a9a05cf5ad640da49de7027afd67c4bd51e6e9f6f94da8ecfee083ba6ab",
+   "trophies_read": "0719a449d7ee03e52271787359fd68a48b8d03c9d5646f60aadbe6899c870c89"
+  },
+  "money.py": {
+   "_buildless": "a219d719609b9427800c64c9740d30b7268e0c430d749d0ffacf189c55f4e1e1",
+   "_coll_gate": "0e196ef3ab1b888a9001834fb4e4db082c6cc9f38a946835b7d9a8aa07e16df6",
+   "_coll_guard": "45be5fba6f094b562da4a372c5a420b8fae349f8fcc18cadfd5b5c4414590bb6",
+   "_story_parking": "b82fbf61aabc871b4e00b2445e9e34f9714975ee8dcef8ee7d1e8a2ea27c934a",
+   "explore_items": "9181d1258313617dc2223b5b6269ec7907a5cdf68ddd44b8ecd66739b96cc7d1",
+   "playas_items": "eb4db4d4da2cba9cb221ae98c70f49ae028d8d8cdf9823e4a3e13fbed2c5f3b1",
+   "stall_lock": "66adffadc300f9e09d3f30a83f7c68144a5f1d5b07e57157783c1ff9a58618e6",
+   "stall_refuse": "4debf150c64ecdb0b41dc84bd4e24c17446d33be1c3818bbe39d9989cdd82981"
+  },
+  "neon_outfits.py": {
+   "_item_pic": "0df6aebf020c81101c7efe495183ca3130257ef670b729f5776258eda7969f2f",
+   "families": "fd4923cf58f17dfd0e98ab231e7566ccf4f77bcbf1ad28a1579adc22bd976fcc",
+   "family_fields": "23cc67db51013a8872e9db39667fe662fab5e071fd8c5fb0e4159c916cd009da",
+   "look_of": "b3e5889399a2e404f7ef6533f4e05c3d3a18a3fb7dea2f8950e0ac5952a28c74",
+   "sg_codes": "ebe2078666af6af49cfededa0a5e69662880378cf7b185e85f711ea6b4ce52eb"
+  },
+  "neon_vehicles.py": {
+   "_card_name": "a5a5d8901d36a4f63a96d8e360dbc04eb47658ceb8aa784d7adc95221a651fbd",
+   "_choices": "85583bc7b3fb507603bba12c82a99be0d1950e68190f070f564d9d39e9e0bce3",
+   "_extra_entry": "ca74e3e0c7b8150f5155f080a9c1608a386615f2d59dc011004cabf04d6bac1a",
+   "_held_entries": "c6e72c3eaf1610d485b50d337a109c2c250200000291d347590ffce91b6c3856",
+   "_held_of": "d09dd43ddef3bc4ee7064f7d30f3e0e32d9aabbc9236f3c789123beefbd112a3",
+   "_is_cover": "59caec25eaef26e9f49488bde1458f24ada01953b92531864d582b590d160fac",
+   "_kin": "f99f4d5c45bcb9b6a326220c36fcacf93d59afd717327f0c50bef174515a1661",
+   "_leaving_keys": "994cf08d4ddebaa421d5242907a62cbef78e96dd8d414b696c66352d245b02da",
+   "_merge_same": "a148f59d386e5a0a2dd0af51d2ac81e2fc4813803a5d9dab05d8f90213e000f1",
+   "_missing_build": "d771d30801a3bd334e967184db933e45b26b9eab87dbc18b05f7cf2458aae165",
+   "_named": "e1191cd3204388fdc7b5b2130879e2ea25cd544065784e5684945c1fc30de77e",
+   "_no_wheel": "e72c2dc3b50fccafa5cbe9a4966f5d369b94f0ea11dc3426872432f11fed7480",
+   "_part_names": "e6a87877d63379b40d45f3210f64104e033a12aedec5a14a63ea37709d3bc419",
+   "_plain_of": "54b5020df6df2aefdfd427b14900c28e649d973e5468b97b133f922e11a1cd9c",
+   "_plate_entry": "971aa325c74d5699c76b0b36da68a16243992574810cb5854161fc402d38de39",
+   "_plate_why_parts": "796e05637f67f3e459e6264bb2209b7ce5e97db513284d28767c7c48f19a5fa5",
+   "_police_data": "aa7f12a5f1650fed2d309dc742005da3302769eab0cc533ace9e06d502662d2b",
+   "_preset_is": "9a92f1a87ddcdc8b7ad21c45b5274bb22e7a15f49af06d5e9928618289b077ac",
+   "_row_name": "78ffa5642a9624f1ace7c1ec48c64c80b323b9793e7a34324a41217235acc9bf",
+   "_row_plan": "c757d8213cc7f3ba5ecf37f54fdd531a061b4b1174ad7afd6decfc2f2054245f",
+   "_slot_of": "b1aa6e1bbc29a67c608d4027f61872aee078591bc1def9b5ac6c77fe5c59b4c0",
+   "_specs_of": "e22779bf057e9795eb776514a7b810e1bd6130d44f8a3f13250a2a94400d5b9f",
+   "_squash": "1cda945f4bec060b594588b670500cf93d64864738b645658d43b4f69d84111c",
+   "_studio_slots": "2830abdbe3d17a9efdeae1d355083ab64fe1c6471735877d8d5e4575b34b556b",
+   "_swap_part": "aa6899ed0cfae6ab73c8e15e1d8807d5f0f6a203456469942b263fd909a9ff6c",
+   "_tune_rows": "48159642b793836c4af6ed33424ef83cd621c331e4da746c29aead0f61f37cec",
+   "_verify_part_rows": "1b228c22c1d5129991f911697a4feaee2219bf47474407168e75b09f7f52138b",
+   "_version_of": "b6603c54cef63fd14ce2aa4513e31ff671c554ec060dc1b4531cf99a0070f1f9",
+   "_versions": "9c6bde18737bae9b8ecb17dd2b2ac87269d5fe713ec57c5c86617b71cfe255a7",
+   "_wheel": "e1d849df89899545486cee5bf1ee0e07daaeb8f05984056c96a51e204fdaf0c2",
+   "_wheel_less": "a6267583c3a2aca249a20d39a373f710a837ab4043a8b1b79493fcd873ce76ed",
+   "_with_rim": "509681d2266d6ccbb2c356c4af24c6f7b5dfe7c2240be408d475ae2dba0aa363",
+   "_write_rows": "e51f70314baab558c58137411956b0950bb8b2b8337a4e05a82662307230635f",
+   "air_kind": "a72c5f81a9bf0518be18900e73cafcc3a9437d96c1115486c4b8067ec7f5bf62",
+   "looks_data": "cb1f0f057260b1bcd1c6b473c2fdffab302f3682a3a104dc6c39b0024df42b54",
+   "pack_studio": "676f1c9513f98820b1a094acce36cef98332e84d2981f56ccb1de84d4b63aef3",
+   "plate_parts": "7460aade2f603dc4c216f8861f25d16781439d1cd0a7e343cf4071ff453b0235",
+   "proof": "d212570fb9378b07b7c80e88acb1aa6d4991baf92e7f04ad171f0aeec2e0c752",
+   "search_words": "13e1bf44cfc1ef10b1fda67eec4209ae45f3c83afedb80d4f06ff7374161904d"
   }
  },
  "module": {
   "app.py": [
    [
+    "import json, os, sys, subprocess, threading, time, shutil, struct, zipfile, sqlite3, mimetypes, re, traceback, hashlib, hmac",
     "LOGIN = {'status': None, 'code': None, 'url': None, 'error': None}",
     "PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/open_credit',"
    ],
    [
+    "import json, os, sys, zlib, subprocess, threading, time, shutil, struct, zipfile, sqlite3, mimetypes, re, traceback, hashlib, hmac",
+    "import completion as completion_tab",
+    "try:",
+    "import sgpics                         # 2026-12-10: pictures of clothes shown from savegarage.dev (engine/sgpics.py; the switch is there)",
+    "except ImportError:",
+    "sgpics = None",
+    "try:",
+    "import inspect_save                   # 2026-12-10: Inspect save, what a save holds (read only, engine/inspect_save.py)",
+    "except ImportError:",
+    "inspect_save = None",
+    "try:",
+    "import stage3d                        # 2026-12-10 Trial: Outfit studio's 3D stage, Save Garage's models (engine/stage3d.py)",
+    "except ImportError:",
+    "stage3d = None",
     "LOGIN = {'status': None, 'code': None, 'url': None, 'error': None, 'replaced': None, 'approved': False}",
     "LOGIN_RUN = {'n': 0}",
     "KEY_NOT_KEPT = 'The key could not be saved on this PC. Check the free disk space, then try again.'",
     "KEY_BUSY = 'A task is still running with the key you have now. Wait until it is done, then change the key.'",
+    "COMPLETION_SAY = {'bad_request': 'the change was not understood', 'layout_changed': 'this save is not laid out as expected',",
+    "'verify_failed': 'the check after the change did not match',",
+    "'weapons_lost': 'a weapon would have been lost', 'inventory_damaged': \"this save's inventory is damaged\",",
+    "'item_limit': 'a character carries too many things'}",
+    "'story_garment': 'is a story piece this character does not own yet. Take it off this outfit first: owning it early can stop the story',",
+    "# 2026-12-11 review (save-safety-2): _oe_guard's refusal of a hideout watch, in words (the user saw the raw code)",
+    "'hideout_watch': 'is a hideout watch this character does not own yet. Take it off this outfit first: owning it early can stop a gang hideout\\'s watch counting',",
+    "OE_FLAGS = ('allowUnwritten', 'allowUntested', 'acknowledgeUnverified')",
+    "SAFE_KEEP = 60",
+    "_SAFE_SHA = {}",
+    "SG_PAGE = 'https://github.com/NotHGM/save-garage'",
+    "UI_TYPES = {'.woff2': 'font/woff2'}",
+    "SHARE_ROUTE = re.compile(r'/pic/share/([a-z0-9_]{1,48})\\.webp')",
+    "PAGE_TYPES = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',",
+    "'.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.wasm': 'application/wasm'}",
     "PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/garlic_login_cancel', '/api/open_credit',"
+   ]
+  ],
+  "money.py": [
+   [
+    "0x00663c84, 0x00e292b5, 0x00eb36e5, 0x02c11ce8, 0x063f7dd9, 0x080c9f97, 0x0a233319, 0x0c6e1c09, 0x0ca46b36,",
+    "0x0cb1ac53, 0x0e041161, 0x0e4ce3c3, 0x0e758813, 0x0eb4140c, 0x0ef64932, 0x14f5b874, 0x18350895, 0x19c0bda9,",
+    "0x19df6e2d, 0x1b95f267, 0x1e015dba, 0x1eac0ce3, 0x239be3cc, 0x2734929a, 0x28d00594, 0x295fd6ea, 0x2b2a5e7a,",
+    "0x2be6afc3, 0x2beab321, 0x2c4957b3, 0x2c653a69, 0x2c65966e, 0x2d4b3165, 0x2ee206ee, 0x2f1c94e7, 0x3009898d,",
+    "0x31747345, 0x31b30392, 0x324745ad, 0x3266b406, 0x3421f55b, 0x3616c698, 0x36f36229, 0x36f8c249, 0x38065d83,",
+    "0x3a8aaeef, 0x3b3c8e1c, 0x3b8e026d, 0x3bd7493f, 0x3df2b50d, 0x3e2ab6ef, 0x3ecf2f6c, 0x4244b86a, 0x446da60c,",
+    "0x45e381a0, 0x46cefaec, 0x4b76ed28, 0x4cde554c, 0x4fd5cabd, 0x5071bd4a, 0x50f88a6e, 0x5159b317, 0x520e3438,",
+    "0x54763c5c, 0x555e2464, 0x57091078, 0x572496a3, 0x5845b63a, 0x588726dd, 0x5b9b6240, 0x5cb1abb2, 0x5dda37fc,",
+    "0x5df2cdca, 0x60c5bbf0, 0x60daf863, 0x635f2675, 0x639ca278, 0x64572c77, 0x65761b58, 0x6856d78e, 0x692a9f4d,",
+    "0x69318308, 0x6970846a, 0x6a4fcd11, 0x6a97658e, 0x6ab504ea, 0x6acd0b77, 0x6e7f7bae, 0x6ff3db61, 0x70c4d65d,",
+    "0x7da2183b, 0x7ed8f429, 0x80646787, 0x83a43efd, 0x840f48ac, 0x84807af7, 0x84cde3a0, 0x85c10cd2, 0x86094201,",
+    "0x86907e3f, 0x8a18fa6c, 0x8af6ecb7, 0x8d2fbcf5, 0x8da49816, 0x8e967c99, 0x8ea27e46, 0x92ac39dc, 0x94d10f9b,",
+    "0x94dc8fc6, 0x95587c52, 0x967d4685, 0x96ca337c, 0x97e22c2f, 0x98f34eb2, 0x99834301, 0x9b775a81, 0x9c1bf672,",
+    "0x9c4880c9, 0x9d09b5d0, 0x9e2f7319, 0x9e2ff786, 0x9f65abb0, 0xa0bb0fa6, 0xa0eac6b2, 0xa1e59519, 0xa3201269,",
+    "0xa33189a1, 0xa5ac3cfb, 0xa66d06e4, 0xa9d4522f, 0xab657cd9, 0xac0c448a, 0xac5c6ab0, 0xaec558f3, 0xaf27cfab,",
+    "0xb49856c4, 0xb5eedcd7, 0xbb5ae258, 0xbd1cca53, 0xbed2fd9f, 0xbeec3933, 0xc1ad6678, 0xc2087f54, 0xc487db86,",
+    "0xc609ab01, 0xc8db537a, 0xce38ac7f, 0xce737f21, 0xcfe4614a, 0xd39bb5c1, 0xd4526d76, 0xd4abd12b, 0xd59310a4,",
+    "0xd6587a06, 0xd88c531c, 0xda248785, 0xda4980bf, 0xda92f3d7, 0xdae69af9, 0xdd6a1fb3, 0xe2d331af, 0xe2e00556,",
+    "0xe3c07ceb, 0xe4e24e72, 0xe7097c92, 0xe75209b5, 0xe801bee6, 0xec552a26, 0xecdc9233, 0xedd918f6, 0xf1c72ab8,",
+    "0xf2abae5d, 0xf3922468, 0xf41cffd6, 0xf622a7d4, 0xf661a732, 0xf71dd6de, 0xf81cf70e, 0xf823d5f4, 0xf927f34a,",
+    "0xfa7c816b, 0xfbb41b17, 0xfec167a3, 0xffb3151d,"
+   ],
+   [
+    "AMBIENT_PARKING = joaat('slotid_garage_container_ambient')",
+    "0x00663c84, 0x00e292b5, 0x00eb36e5, 0x02c11ce8, 0x03a335c5, 0x063f7dd9, 0x080c9f97, 0x0894970c, 0x0a233319,",
+    "0x0c6e1c09, 0x0ca46b36, 0x0cb1ac53, 0x0e041161, 0x0e4ce3c3, 0x0e758813, 0x0eb4140c, 0x0ef64932, 0x14f5b874,",
+    "0x18350895, 0x19c0bda9, 0x19df6e2d, 0x1b95f267, 0x1e015dba, 0x1eac0ce3, 0x239be3cc, 0x26f77cef, 0x2734929a,",
+    "0x28d00594, 0x295fd6ea, 0x2b2a5e7a, 0x2be6afc3, 0x2beab321, 0x2c4957b3, 0x2c653a69, 0x2c65966e, 0x2d4b3165,",
+    "0x2ee206ee, 0x2f1c94e7, 0x3009898d, 0x31747345, 0x31b30392, 0x31d5a7e2, 0x324745ad, 0x3266b406, 0x33c695c7,",
+    "0x3421f55b, 0x342b975b, 0x349c8d36, 0x3616c698, 0x36f36229, 0x36f8c249, 0x37327447, 0x38065d83, 0x3a8aaeef,",
+    "0x3b3c8e1c, 0x3b8e026d, 0x3bd7493f, 0x3df2b50d, 0x3e2ab6ef, 0x3ecf2f6c, 0x4244b86a, 0x434e35a0, 0x446da60c,",
+    "0x45e381a0, 0x4665b0c8, 0x46cefaec, 0x4b76ed28, 0x4cde554c, 0x4fd5cabd, 0x5028444d, 0x5071bd4a, 0x5090d025,",
+    "0x50f88a6e, 0x5159b317, 0x520e3438, 0x54763c5c, 0x555e2464, 0x57091078, 0x572496a3, 0x5845b63a, 0x5871bdc2,",
+    "0x588726dd, 0x5b9b6240, 0x5cb1abb2, 0x5dda37fc, 0x5df2cdca, 0x60c5bbf0, 0x60daf863, 0x62ae0a73, 0x635f2675,",
+    "0x639ca278, 0x6413ce09, 0x64572c77, 0x65540ede, 0x65761b58, 0x6856d78e, 0x692a9f4d, 0x69318308, 0x6970846a,",
+    "0x6a4fcd11, 0x6a97658e, 0x6ab504ea, 0x6acd0b77, 0x6e7f7bae, 0x6ec63d37, 0x6ff3db61, 0x70bbc12e, 0x70c4d65d,",
+    "0x7da2183b, 0x7ed8f429, 0x7f18c348, 0x80646787, 0x8126e940, 0x83a43efd, 0x84054c40, 0x840f48ac, 0x84807af7,",
+    "0x84cde3a0, 0x85c10cd2, 0x86094201, 0x86907e3f, 0x87421b52, 0x87ddef72, 0x8a18fa6c, 0x8af6ecb7, 0x8c8642bf,",
+    "0x8d2fbcf5, 0x8d88af91, 0x8da49816, 0x8e967c99, 0x8ea27e46, 0x916767e5, 0x91e0d92f, 0x92ac39dc, 0x9319ea69,",
+    "0x94af362c, 0x94d10f9b, 0x94dc8fc6, 0x95587c52, 0x96178be5, 0x967d4685, 0x96ca337c, 0x97e22c2f, 0x98f34eb2,",
+    "0x99834301, 0x9b775a81, 0x9c1bf672, 0x9c4880c9, 0x9d09b5d0, 0x9e2f7319, 0x9e2ff786, 0x9f65abb0, 0xa0bb0fa6,",
+    "0xa0eac6b2, 0xa1e59519, 0xa3201269, 0xa33189a1, 0xa5ac3cfb, 0xa66d06e4, 0xa76cb8ab, 0xa9d4522f, 0xab657cd9,",
+    "0xac0c448a, 0xac5c6ab0, 0xaec558f3, 0xaf27cfab, 0xb49856c4, 0xb5eedcd7, 0xb5efd5b1, 0xbb5ae258, 0xbd1cca53,",
+    "0xbdfd1079, 0xbed2fd9f, 0xbeec3933, 0xc019b5a0, 0xc0eac5b3, 0xc1ad6678, 0xc2087f54, 0xc487db86, 0xc4d5737c,",
+    "0xc609ab01, 0xc8db537a, 0xce38ac7f, 0xce737f21, 0xcfe4614a, 0xd39bb5c1, 0xd4526d76, 0xd4abd12b, 0xd4ffd87f,",
+    "0xd59310a4, 0xd6587a06, 0xd7af164b, 0xd88c531c, 0xd9dae922, 0xda248785, 0xda4980bf, 0xda92f3d7, 0xdae69af9,",
+    "0xdd6a1fb3, 0xe055d3ce, 0xe2d331af, 0xe2e00556, 0xe3c07ceb, 0xe4e24e72, 0xe7097c92, 0xe75209b5, 0xe801bee6,",
+    "0xea653bb7, 0xec552a26, 0xecdc9233, 0xedd918f6, 0xf03ef4fc, 0xf0ec9058, 0xf1c72ab8, 0xf2abae5d, 0xf3922468,",
+    "0xf41cffd6, 0xf5f852dd, 0xf622a7d4, 0xf661a732, 0xf71dd6de, 0xf81cf70e, 0xf823d5f4, 0xf927f34a, 0xfa7c816b,",
+    "0xfbb41b17, 0xfc7c62c9, 0xfec167a3, 0xffb3151d,",
+    "STALL_GARMENTS = {",
+    "0: frozenset(int(x, 16) for x in (",
+    "'03a335c5 0894970c 26f77cef 31d5a7e2 33c695c7 342b975b 37327447 434e35a0 5090d025 6413ce09 65540ede 8126e940 '",
+    "'84054c40 9319ea69 a76cb8ab b5efd5b1 c4d5737c d4ffd87f d7af164b ea653bb7 f0ec9058 f5f852dd fc7c62c9').split()),",
+    "1: frozenset(int(x, 16) for x in (",
+    "'349c8d36 4665b0c8 5028444d 5871bdc2 62ae0a73 6ec63d37 70bbc12e 7f18c348 87421b52 87ddef72 8d88af91 916767e5 '",
+    "'91e0d92f 94af362c 96178be5 bdfd1079 c019b5a0 c0eac5b3 d9dae922 e055d3ce f03ef4fc').split()),",
+    "}",
+    "TRACKER_ROWS = frozenset((0x2650b00f, 0x24532939))",
+    "COLL_SHELLS = frozenset((0x19bdda73, 0x572e80f9, 0x0860b7b9, 0x6c6cab75, 0xe821aa64, 0x459290fb, 0xf6181328, 0xd2637ee8,",
+    "0xa0159a4d, 0x50c8c888, 0x33c441b0, 0xcefaf090, 0x53c7ad65, 0xb02ce62e, 0xabd9fea9))",
+    "COLL_HIDEOUT_WATCHES = frozenset((0xe3ac8044, 0xb24d97bb, 0x13495f7d, 0x5866552d, 0xd5795e0e, 0x1d3b4c56, 0x02a4a9ab,",
+    "0x751a8e9d))",
+    "EXPLORE_KINDS = ('uniquecars', 'stunts', 'waink', 'activities', 'fishing', 'explore')"
+   ]
+  ],
+  "neon_outfits.py": [
+   [],
+   [
+    "_FAMS = {}",
+    "_SGC = {}"
+   ]
+  ],
+  "neon_vehicles.py": [
+   [],
+   [
+    "import car_parts",
+    "_LOOKS = {}",
+    "RIM_ADD = {'stockade': 0xa002985e}",
+    "NO_RIM_MODELS = frozenset(('rhino', 'swamp', 'eboost'))",
+    "FEW_OWN = 8",
+    "_PLATE_FULL = re.compile(r'[A-Z0-9 ]{8}')",
+    "_SLOTS = {}",
+    "SHARED = ('paints', 'rimsOk', 'paintsOk', 'paintNames')"
+   ]
+  ],
+  "save_doctor.py": [
+   [],
+   [
+    "(and, 2026-12-10, an 8th set here: the stock of the Mud Club merch stall, which Thrillbillies asks you to buy from)",
+    "# 2026-12-10: the Mud Club merch stall (Save Garage 1.52.0, its issue #129: the 44 garments tagged for it; Whiteshark",
+    "# reported the softlock for this editor and sent the same 44 ids). Thrillbillies sends you to the stall to buy an",
+    "# outfit, and the stall sells these and nothing else: with its stock owned there is nothing left to buy and the story",
+    "# stops. \"All clothing\" added 42 of them until 0.8.6. The gate is the mission itself: before it is recorded the",
+    "# stall was never open for long. These pieces never get an unlock state (bought or added), so the half rule alone",
+    "# tells the two apart. Over the 568 distinct saves on this PC (read only): a save from before Thrillbillies is",
+    "# recorded owns 0 to 6 of a character's stall pieces when the game wrote it (the outfit bought in the mission), and",
+    "# 12 to 22 when a tool added them; need() asks for 12 of Lucia's 23 and 11 of Jason's 21.",
+    "{'key': 'stall', 'gate': 'thrillbillies', 'blocks': ('thrillbillies',),",
+    "0: M.STALL_GARMENTS[0], 1: M.STALL_GARMENTS[1]},     # the 44 ids: money.py (the clothes list's lock reads them too)"
    ]
   ]
  }

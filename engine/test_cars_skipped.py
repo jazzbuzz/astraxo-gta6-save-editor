@@ -95,6 +95,7 @@ def main():
         code, detail = refused(money.patch, b, [ch([have])], POL)
         check(code == 'phone_duplicate' and name(have) in (detail or ''), '%s: only cars it has: refused and named (%s)' % (fn, detail))
         # D. Replace: the new car is one it has -> the car to go out stays; a real new car still replaces
+        # (2026-12-10: pick[i] comes in for swap[i]; this check had the two cars the wrong way round, as the code did)
         mine = nv.my_cars(st)
         outs = [x for x in mine if x['swap'] and not x['last']][:2]
         if len(outs) == 2:
@@ -103,7 +104,7 @@ def main():
             out, log = money.patch(b, [rch], POL)
             gone = [x for x in log if isinstance(x, dict) and x.get('what') == 'cars_replaced']
             left = {x['g'] for x in nv.my_cars(state(out))}
-            check(len(gone) == 1 and gone[0].get('guids') == [outs[0]['g']] and outs[1]['g'] in left and outs[0]['g'] not in left
+            check(len(gone) == 1 and gone[0].get('guids') == [outs[1]['g']] and outs[0]['g'] in left and outs[1]['g'] not in left
                   and added_of(log) == [new[0]] and state(out)['rows'] == st['rows'],
                   '%s: Replace with a car it has: that car out stays, the other replace goes on' % fn, gone)
     # E. a Garage copy and the same car on the phone list in one Prepare: the Garage copy is left out and named

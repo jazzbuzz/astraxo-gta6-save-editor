@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 4277df7f2594. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Earlier clothing edits that aren't on the PS5 any more (1.52.0): whether the clothes an earlier edit gave Lucia or
@@ -98,11 +98,11 @@ def holds(counts, garments):
     return all(counts[w] >= HELD * len(garments[w]) for w in garments if garments[w])
 
 
-def check(earlier, saves):
+def check(earlier, saves, incomplete=False):
     """earlier: {'file': the save that was edited, 'download': its download's name ("YYYYMMDD-HHMMSS"), 'garments':
     added()} or None; saves: [(file, bytes or a callable returning them)] of the new download. Returns {'status': None
-    (nothing to check) | 'present' | 'elsewhere' | 'missing', 'file', 'download', 'garments' (how many were added),
-    'holding': [files of the download holding them]}."""
+    (nothing to check) | 'present' | 'elsewhere' | 'missing' | 'unchecked', 'file', 'download', 'garments' (how many were added),
+    'holding': [files of the download holding them]}. Incomplete is true when there are skipped slots."""
     out = {'status': None, 'file': None, 'download': None, 'garments': 0, 'holding': []}
     if not earlier or total(earlier.get('garments') or {}) < MIN_GARMENTS:
         return out
@@ -112,8 +112,13 @@ def check(earlier, saves):
         try:
             b = data() if callable(data) else data
         except OSError:
+            incomplete = True
             continue
-        if holds(owned(b, g), g):
+        counts = owned(b, g)
+        if counts is None:
+            incomplete = True
+        elif holds(counts, g):
             out['holding'].append(file)
-    out['status'] = ('present' if earlier['file'] in out['holding'] else 'elsewhere' if out['holding'] else 'missing')
+    out['status'] = ('present' if earlier['file'] in out['holding'] else 'elsewhere' if out['holding']
+                     else 'unchecked' if incomplete else 'missing')
     return out

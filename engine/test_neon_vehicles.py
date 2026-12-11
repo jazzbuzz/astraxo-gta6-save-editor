@@ -64,6 +64,7 @@ PASSED, FAILED = [], []
 T0 = time.monotonic()
 CODE, INVS, TABLE, REG = '$0x7a47cb05', '$0x789bdd41', '$0x6ebbccb1', '$0xabb1e011'
 MAIN, PARENTS = '$0xfc8f2620', '$0xd558e4da'
+NO_WHEELS = ('taco', 'boxville', 'boxville_u_cherry_popper_boxville')   # 0.8.9: a part list with no wheel
 OWNER = {'phone': True, 'phone_rule': 'rows', 'phone_trials': True, 'items_max': None}   # 0.8.5: rows (PS5_ROWS_PROOF)
 OWNER_CARS = dict(OWNER, phone_rule='cars')   # a policy still saying Neon Tide's rule 'cars': ignored since 0.8.5
 USER = {'phone': True}            # the defaults: rule rows, no trials, Items refused above 5,832
@@ -682,13 +683,13 @@ def case_catalog():
     # 0.6.5 (Save Garage's way, and the owner's saves: the game took 6 of 7 police-spec cars off his list): no police build
     # is offered; the 3 learned police versions and the 3 models whose own build names a police spec are withheld
     so = {i for i in cat['offer'] if nv.SO_SEP in i}      # 0.8.4: Save Garage's standouts (test_standouts.py)
-    check(cat['ok'] and len(cat['offer']) == 392 and len(so) == 20 and len(pv) == 20 and all('_pv' in i for i in pv)
-          and sum('_u_' not in i for i in cat['offer'] if i not in pv | so) == 200 and len(cat['models']) == 328
-          and {k: v for k, v in cat['withheld'].items() if '_so_' not in k} == dict({'firetruk2_pv0': 'same_as_plain'}, **{i: 'police_spec' for i in ('aleutian_police', 'apc_police', 'bison1800_police', 'montagne_police', 'riot', 'ambulance2')})
-          and sum('_so_' in k for k in cat['withheld']) == 33 and {v for k, v in cat['withheld'].items() if '_so_' in k} == {'offered_already'}
+    check(cat['ok'] and len(cat['offer']) == 472 and len(so) == 92 and len(pv) == 18 and all('_pv' in i for i in pv)
+          and sum('_u_' not in i for i in cat['offer'] if i not in pv | so) == 213 and len(cat['models']) == 328
+          and {k: v for k, v in cat['withheld'].items() if '_so_' not in k} == dict({'firetruk2_pv0': 'same_as_plain'}, **{i: 'police_spec' for i in ('aleutian_police', 'apc_police', 'bison1800_police', 'montagne_police', 'riot', 'ambulance2')}, **{i: 'no_wheels' for i in NO_WHEELS})
+          and sum('_so_' in k for k in cat['withheld']) == 161 and {v for k, v in cat['withheld'].items() if '_so_' in k} == {'offered_already', 'standout'}
           and sorted(i for i, m in cat['offer'].items() if m.get('base') and '_u_' not in i and i not in pv | so) == ['buffalo6_police', 'tempesta_police']
           and all(m.get('base') for i, m in cat['offer'].items() if '_u_' in i),
-          'catalog: 328 models, 352 offered (191 of the 194 buildable, the tempesta and 2 police looks; since 2026-12-02: + 7 learned, 152 unique versions) + 20 police configurations (0.6.5) + 20 standouts (0.8.4); withheld: the Pumper copy and the 6 police builds (police_spec), 33 standouts offered already')
+          'catalog: 328 models, 352 offered (191 of the 194 buildable, the tempesta and 2 police looks; since 2026-12-02: + 7 learned, 152 unique versions) + 20 police configurations (0.6.5) + 20 standouts (0.8.4); 0.8.9: + 14 models and 72 looks with their real parts, - the Boxville, 4 twins as one car each; withheld: the Pumper copy, the 6 police builds (police_spec), 3 with no wheel, the looks offered already')
     check(not any(m['class'] == 'Boat' for m in cat['offer'].values()), 'catalog: no boat offered')
     check(bl['vehicle_limit'] == nv.LIMIT and bl['omitted_part'] == nv.OMITTED_PART and bl['nick_flying'] == nv.NICK_FLYING
           and bl['plate_len'] == nv.PLATE_LEN and [c['key'] for c in bl['vehicle_columns']] == nv.COL_KEYS,
@@ -722,21 +723,23 @@ def case_catalog():
           and 'riot' not in t and 'montagne_police' not in t,
           'trials: buffalo none, thrax shared, lazer aircraft, the 2 police looks police, rhino untried, polmav aircraft+police; riot / montagne_police not offered (0.6.5)')
     count = lambda x: sum(1 for v in t.values() if v == x)
-    check((count('aircraft'), count('police'), count('shared'), count('untried'), count(None)) == (18, 2, 51, 16, 113),
-          'trials (unique versions aside; + 7 learned from saves): badges 18 aircraft, 2 police (the 2 police looks; 0.6.5 the police builds '
-          'riot, montagne_police and the 3 learned ones withheld), 51 shared, 16 untried (ambulance2 withheld); 113 without')
+    check((count('aircraft'), count('police'), count('shared'), count('untried'), count(None)) == (19, 2, 51, 29, 112),          # 0.8.9: + the Mallard, + 13 new models (all untried), - the Boxville (no wheel)
+          'trials (unique versions aside; + 7 learned from saves): badges 19 aircraft, 2 police (the 2 police looks; 0.6.5 the police builds '
+          'riot, montagne_police and the 3 learned ones withheld), 51 shared, 29 untried (ambulance2 withheld); 112 without')
     check(nv.trial(off['thrax'], {'thrax'}) is None, 'trials: a model in tested.json loses its badge')
     c = nv.catalog()
-    check(len(c['items']) == 392 and sum(x[1] for x in c['classes']) == 392 and all(i['cls'] in nv.CLASS_ORDER for i in c['items'])
-          and sum(1 for i in c['items'] if i['police']) == 20 and dict(c['classes']).get('police') == 22 and dict(c['classes']).get('emergency') == 3,
-          'catalog(): 392 items (0.6.5: + 20 police configurations, - the 6 police builds; 0.8.4: + 20 standouts), class counts add up, every class mapped; Police 22, Fire & EMS 3')
-    check(all((i['pic'] is None) == (i['credit'] is None) for i in c['items'])
+    check(len(c['items']) == 472 and sum(x[1] for x in c['classes']) == 472 and all(i['cls'] in nv.CLASS_ORDER for i in c['items'])
+          and sum(1 for i in c['items'] if i['police']) == 18 and dict(c['classes']).get('police') == 20 and dict(c['classes']).get('emergency') == 3,
+          'catalog(): 472 items (0.6.5: + 20 police configurations, - the 6 police builds; 0.8.4: + 20 standouts; 0.8.9: + 80, 2 configurations are their unique car), class counts add up, every class mapped; Police 20, Fire & EMS 3')
+    # 0.8.9: only the 20 standouts of standouts.json have their own photo; the other one-off looks show their model's
+    own_photo = {i['id'] for i in c['items'] if i['standout'] and i['pic'] in nv.standout_pics()}
+    check(len(own_photo) == 20 and all((i['pic'] is None) == (i['credit'] is None) for i in c['items'])
           and [i['id'] for i in c['items'] if not i['pic']] == ['pulsebike']
           and all(os.path.isfile(os.path.join(HERE, 'standouts', i['pic'] + '.webp') if i['pk'] == 's' else os.path.join(HERE, 'neon', 'pictures', 'vehicles', i['pic'] + '.webp')) for i in c['items'] if i['pic'])
-          and all((i['pk'] == 's') == (nv.SO_SEP in i['id']) for i in c['items']),
+          and all((i['pk'] == 's') == (i['id'] in own_photo) for i in c['items']),
           'catalog(): a picture only with its credit label, the file exists (standout photos in engine/standouts); pulsebike has none')
     check({i['credit'] for i in c['items']} == {'via GTA Wiki', 'via XenoKing', nv.SO_CREDIT, None}
-          and all((i['credit'] == nv.SO_CREDIT) == (nv.SO_SEP in i['id']) for i in c['items']), 'catalog(): credit labels from the data (0.8.4: + the standout label)')
+          and all((i['credit'] == nv.SO_CREDIT) == (i['id'] in own_photo) for i in c['items']), 'catalog(): credit labels from the data (0.8.4: + the standout label)')
     g = {i['id']: i['garage'] for i in c['items']}
     check(g['thrax'] == 19 and g['lazer'] == 40 and g['buffalo'] is None, 'catalog(): Garage copies index for the two ways')
 
@@ -938,9 +941,13 @@ def case_again(saves):
     same, l2 = nv.add_phone_cars(new, ['buffalo'], skip_owned=True)
     check(same == new and l2['skipped'] == ['buffalo'] and l2['added'] == [], 'again: skip_owned writes nothing, the save stays')
     check(raises('phone_duplicate', nv.add_phone_cars, b, ['akane', 'akane']), 'again: one model twice in a basket refused')
-    check(raises('phone_duplicate', nv.add_phone_cars, b, ['thrax']) and raises('phone_duplicate', nv.add_phone_cars, b, ['gauntlet5'])
-          and raises('phone_duplicate', nv.add_phone_cars, saves['save01.dat'], ['emerus']),
-          'again: owned models refused (a car with a record, a pending row, the 3 Emerus)')
+    check(raises('phone_duplicate', nv.add_phone_cars, b, ['thrax_so_9f91b4b6']) and raises('phone_duplicate', nv.add_phone_cars, b, ['thrax'], allow_trials=False)
+          and raises('phone_duplicate', nv.add_phone_cars, b, ['gauntlet5'])
+          # 0.8.9: the same VERSION twice is refused; save01 itself holds 3 Emerus (2 of one version, 1 other),
+          # so another one may come; save02's Thrax is a one-off (thrax_so_9f91b4b6)
+          and raises('phone_duplicate', nv.add_phone_cars, saves['save01.dat'], ['emerus_u_royal_ruby_emerus'])
+          and raises('phone_duplicate', nv.add_phone_cars, saves['save01.dat'], ['emerus'], allow_trials=False),
+          'again: owned cars refused (a car with a record, a pending row, the Royal Ruby Emerus; a second Emerus with trials off)')
     b3 = saves['save03.dat']
     check(all(raises('phone_duplicate', nv.add_phone_cars, b3, [i], rule='cars') for i in ('lazer', 'jet2', 'schutzen'))
           and raises('not_in_catalog', nv.add_phone_cars, b3, ['riot'], rule='cars'),
@@ -1494,8 +1501,8 @@ def case_tempesta(saves):
     cat = nv.catalog_data()
     c = nv.catalog()
     ids = {i['id'] for i in c['items']}
-    check('tempesta' in cat['offer'] and 'tempesta_police' in cat['offer'] and {k: v for k, v in cat['withheld'].items() if '_so_' not in k} == dict({'firetruk2_pv0': 'same_as_plain'}, **{i: 'police_spec' for i in ('aleutian_police', 'apc_police', 'bison1800_police', 'montagne_police', 'riot', 'ambulance2')})
-          and sum('_so_' in k for k in cat['withheld']) == 33 and {v for k, v in cat['withheld'].items() if '_so_' in k} == {'offered_already'}
+    check('tempesta' in cat['offer'] and 'tempesta_police' in cat['offer'] and {k: v for k, v in cat['withheld'].items() if '_so_' not in k} == dict({'firetruk2_pv0': 'same_as_plain'}, **{i: 'police_spec' for i in ('aleutian_police', 'apc_police', 'bison1800_police', 'montagne_police', 'riot', 'ambulance2')}, **{i: 'no_wheels' for i in NO_WHEELS})
+          and sum('_so_' in k for k in cat['withheld']) == 161 and {v for k, v in cat['withheld'].items() if '_so_' in k} == {'offered_already', 'standout'}
           and c['withheld'] == [{'id': i, 'why': w} for i, w in sorted(cat['withheld'].items())]
           and {'tempesta', 'tempesta_police'} <= ids and len(cat['mod_rows'][cat['offer']['tempesta']['hash']]) == 26
           and len(cat['mod_rows_before'][cat['offer']['tempesta']['hash']]) == 27

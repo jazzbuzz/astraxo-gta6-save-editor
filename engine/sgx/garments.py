@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 4277df7f2594. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Notes on garments, as data (Save Garage feature module, GET /api/garments). READ ONLY: nothing here reads or writes a
@@ -38,6 +38,7 @@ from . import garmentdata as G
 from . import garmentnames
 from . import itemcatalog as IC
 from . import outfitdata as D
+from . import tryonpieces
 
 FEATURE = 'garments'
 GARMENT = re.compile(r'^garment_s01_([a-z]+)_((?:m|f)[a-z]?[0-9])_([0-9]{3})_([0-9]{3})$')
@@ -149,6 +150,31 @@ EVIDENCE = {
                  'note': 'Part of Lucia’s Police (PS5 test, 2026-12-02).'},
     'ccffceef': {'label': 'Police duty belt', 'grade': 'ps5',
                  'note': 'Part of Lucia’s Police (PS5 test, 2026-12-02).'},
+    # 1.56.0: pieces players asked for by name (night vision goggles, the Headliners "SECURITY" T-shirt)
+    '94cb20e2': {'label': 'Bird in the Hand night vision goggles (costume)', 'grade': 'confirmed',
+                 'note': 'A night vision headset with two green lenses (model gogglestactical_mr1_001; Save Garage’s 3D picture of it), '
+                         'worn in Jason’s Bird in the Hand story look. Players asked for night vision goggles (1.56.0). '
+                         'No item in the game’s item database, so it is no wardrobe item: it comes with the Bird in the '
+                         'Hand outfit, and the Outfit editor can put it in another outfit (Allow pieces the game hasn’t '
+                         'given). For looks only.'},
+    'a6e45ac6': {'label': 'Bird in the Hand night vision goggles (costume)', 'grade': 'confirmed',
+                 'note': 'A night vision headset with two green lenses (model gogglestactical_fr1_001; Save Garage’s 3D picture of it), '
+                         'worn in Lucia’s Bird in the Hand story look. Players asked for night vision goggles (1.56.0). '
+                         'No item in the game’s item database, so it is no wardrobe item: it comes with the Bird in the '
+                         'Hand outfit, and the Outfit editor can put it in another outfit (Allow pieces the game hasn’t '
+                         'given). For looks only.'},
+    '0ba2a683': {'label': 'Headliners security T-shirt (black)', 'grade': 'confirmed',
+                 'note': 'Lucia’s black crewneck T-shirt (tshirtcrewneck_fr1_005) of her Headliners story look, worn with an '
+                         'earpiece: the "SECURITY" T-shirt players asked for (1.56.0). The print isn’t in Save Garage’s 3D '
+                         'pictures (no shop T-shirt’s print is), so the word on it isn’t checked here. No item in the game’s '
+                         'item database, so it is no wardrobe item: it comes with the Headliners outfit, and the Outfit '
+                         'editor can put it in another outfit (Allow pieces the game hasn’t given).'},
+    '37291f24': {'label': 'Headliners security T-shirt (black)', 'grade': 'confirmed',
+                 'note': 'Jason’s black crewneck T-shirt (tshirtcrewneck_mr1_012) of his Headliners story look, worn with an '
+                         'earpiece: the "SECURITY" T-shirt players asked for (1.56.0). The print isn’t in Save Garage’s 3D '
+                         'pictures (no shop T-shirt’s print is), so the word on it isn’t checked here. No item in the game’s '
+                         'item database, so it is no wardrobe item: it comes with the Headliners outfit, and the Outfit '
+                         'editor can put it in another outfit (Allow pieces the game hasn’t given).'},
     '8175868d': {'note': 'Costume piece shared by Costume Party and Colossus, worn with a state whose word '
                                                'isn’t known (9a169951).'},
     '72909e34': {'note': 'Costume piece shared by Costume Party and Colossus.'},
@@ -206,7 +232,15 @@ EVIDENCE = {
                          '(garment_s01_masksnovelty_fr1_027_001). The game’s name for it is "Caricature Mask". Game-written in the '
                          'owner’s saves from Credit Check on.',
                  'models': ['masksnovelty_fr1_027']},
+    # 1.53.1: another character's piece the Outfit editor offers to try on (items.TRY_ON, experimental)
+    'c98f25b5': {'label': 'Bondage suit (costume)', 'who': 'jason',
+                 'note': 'The game’s “Costume Bondage”: a black one-piece suit covering the head (eye and mouth openings), '
+                         'hands and feet (model costumebondage_mr1_000_compression_ws00_full). Item id and colour from GTA VI '
+                         'Explorer, which lists it for other characters only, none in Jason’s wardrobe; the game '
+                         'drops ids from other characters’ wardrobes, so it may not stay on. Not tested on a PS5.',
+                 'models': ['costumebondage_mr1_000']},
 }
+EVIDENCE.update(tryonpieces.evidence())             # 1.54.0: the other try-on pieces (tryonpieces.py, experimental)
 
 
 def _types():
@@ -237,7 +271,8 @@ def build():
     types, cats = _types(), _type_cat()
     cat = {e['id']: e for e in IC.ITEMS if e['k'] in ('clothing', 'piercing')}
     in_outfits, states = {}, {}
-    for o in D.OUTFITS:
+    bundled = [o for o in D.OUTFITS if not o.get('story')]       # the story outfits (1.53.0) are Saved outfits' own list
+    for o in bundled:
         for g, s in o['kits']:
             in_outfits.setdefault(g, []).append(o['id'])
             st = states.setdefault(g, [])
@@ -246,7 +281,7 @@ def build():
     extra = {'%08x' % h: n for h, n in equip.EXTRA_NAMES.items()}
     hides = {'%08x' % g: [w for w in ('lucia', 'jason') if g in equip.HIDES.get(w, {})] for x in equip.HIDES.values() for g in x}
     ids = sorted(set(cat) | set(in_outfits) | set(G.FOUND) | set(EVIDENCE) | set(hides))
-    who_of = {o['id']: o['who'] for o in D.OUTFITS}
+    who_of = {o['id']: o['who'] for o in bundled}
     out = []
     for h in ids:
         e = cat.get(h)
@@ -285,7 +320,7 @@ def build():
              'states': states.get(h, []), 'note': ev.get('note'),
              'hidesOutfit': hides.get(h, [])}                    # equip.HIDES: never written by the editors
         out.append({k: v for k, v in g.items() if v not in (None, [], False) or k in ('who', 'inCatalogue')})
-    outfits = [{'id': o['id'], 'who': o['who'], 'name': o['name'], 'slot': o['slot'], 'kits': o['kits']} for o in D.OUTFITS]
+    outfits = [{'id': o['id'], 'who': o['who'], 'name': o['name'], 'slot': o['slot'], 'kits': o['kits']} for o in bundled]
     slots = sorted({g['slot'] for g in out if g.get('slot')})
     return {'feature': FEATURE, 'garments': out, 'outfits': outfits, 'states': STATES, 'categories': list(CATEGORIES),
             'slots': {s: equip.SLOT_NAME.get(int(s, 16)) for s in slots},

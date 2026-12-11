@@ -8,6 +8,10 @@ Runs on the decrypted saves on this PC (read only: every change is made in memor
   D. refusals, nothing written: the other character's piece, a piece the PS5 drops, two pieces at one place, an outfit
      with clothes and no name, a game slot;
   E. the app: _oe_apply logs and counts, a refusal is outfit_refused with a plain sentence, no edit = no change.
+  F. story garments (app._oe_guard): one the character lacks is refused on every app path, nothing written; owned ones
+     still go; the three flags the page never sends are refused; owned pieces = Save Garage's bytes, Save Doctor quiet.
+  F3. hideout watches (app._oe_guard, 2026-12-11): one the character lacks is refused like a story piece (hideout_watch),
+     nothing written; owned ones still go; refused when the wardrobe can't be read.
 python engine/test_outfit_editor.py
 """
 import glob
@@ -150,6 +154,362 @@ if wrote:
             check(e.code == 'outfit_refused' and 'needs a name' in e.detail, 'E. a refusal becomes outfit_refused with a plain sentence', e.detail)
     finally:
         app.log = real_log
+
+# F. 2026-12-10 story garments (app._oe_guard): an outfit naming a money.STORY_GARMENTS piece the character does not own
+# is refused on every app path (check endpoint, _oe_apply, /api/patch's _patch_one), nothing written; owned ones still go
+# through; the three flags the page never sends are refused; owned pieces give the same bytes as OE.apply. Saves from
+# C:\Users\<you>\Documents\GTA VI Saves (files starting JSAV), read into memory only.
+import app
+import hashlib
+docs = os.path.join(os.path.expanduser('~'), 'Documents', 'GTA VI Saves')
+GEN = 'cbe62f7c'
+TB, HC = save_doctor.MISSION['thrillbillies'][0], save_doctor.MISSION['hiddencharges'][0]
+
+
+def jsav_files():
+    for dp, dn, fn in sorted(os.walk(docs)):
+        dn.sort()
+        for n in sorted(fn):
+            p = os.path.join(dp, n)
+            try:
+                with open(p, 'rb') as fh:
+                    if fh.read(4) == b'JSAV':
+                        yield p
+            except OSError:
+                continue
+
+
+def done_of(b):
+    try:
+        ents, secs = money._load(b)[:2]
+        return save_doctor._done_ids(ents, secs)
+    except Exception:                           # noqa: BLE001 - not a save we can test with
+        return None
+
+
+early = owned_story = None
+for p in jsav_files():
+    if early and owned_story:
+        break
+    b = open(p, 'rb').read()
+    done = done_of(b)
+    try:
+        r = OE.read(b)
+    except savedit.SaveError:
+        continue
+    for nth, c in enumerate(r['characters']):
+        if c['problem'] or c['owned'] is None or nth > 1:
+            continue
+        own = {int(g, 16) for g in c['owned']}
+        free = [s['slot'] for s in c['slots'] if s['empty'] and s['slot'] != c['current']['slot'] and s['listed']]
+        kits = [[k['id'], k['state']] for k in c['current']['kits'] if k['owned']]
+        if (early is None and done is not None and TB not in done and HC not in done and free and kits
+                and len(save_doctor.SET['stall'][nth] - own) >= save_doctor.need(len(save_doctor.SET['stall'][nth]))
+                and save_doctor.SET['ch4'][nth] - own):
+            early = (p, b, c['key'], nth, free, kits, own)
+        if owned_story is None and free:
+            shown, model, guess, unt = c['shown'] or {}, c['modelStates'] or {}, c['guessStates'] or {}, set(c['untested'] or [])
+            for g in sorted(own & money.STORY_GARMENTS):
+                h = '%08x' % g
+                st = (shown.get(h) or [None])[0] or model.get(h) or guess.get(h)
+                if h in unt or not st:
+                    continue
+                e1 = {c['key']: {'slots': {free[0]: {'kits': [[h, st]], 'label': GEN}}}}
+                try:
+                    if OE.check(b, e1) == {c['key']: {free[0]: []}}:
+                        owned_story = (p, b, c['key'], e1, h)
+                        break
+                except savedit.SaveError:
+                    continue
+
+check(early is not None, 'F. a save from before Thrillbillies (and Hidden Charges) with a free outfit slot and stall pieces not owned')
+
+
+def sha(p):
+    return hashlib.sha256(open(p, 'rb').read()).hexdigest()
+
+
+def every_path(p, b, e2):
+    """[(path, Fail code, detail)] for the three app paths, and whether anything was written (file, import, bytes)."""
+    out, imported = [], []
+    real = (app._find_slot, app._import_slot, app._check_size, app.stage, app.log)
+    app._find_slot = lambda n: {'base': p} if n == 'F-test' else None
+    app._import_slot = lambda *a, **k: imported.append(a)
+    app._check_size = lambda *a, **k: None
+    app.stage = lambda *a, **k: None
+    app.log = lambda m: None
+    h0 = sha(p)
+    try:
+        for name, run in (('check', lambda: app.outfit_editor_check('F-test', e2)), ('apply', lambda: app._oe_apply(b, e2)),
+                          ('patch', lambda: app._patch_one({'base': p}, [], {'F-test': True}, e2))):
+            try:
+                run()
+                out.append((name, None, ''))
+            except app.Fail as e:
+                out.append((name, e.code, e.detail))
+    finally:
+        app._find_slot, app._import_slot, app._check_size, app.stage, app.log = real
+    return out, bool(imported) or sha(p) != h0
+
+
+if early:
+    p, b, who, nth, free, kits, own = early
+    b0 = bytes(b)
+    stall = sorted(save_doctor.SET['stall'][nth] - own)
+    # the hole, shown on Save Garage's own apply: every stall piece the character lacks, spread over the free slots
+    plan = {}
+    # (the way each is worn: 44e21c90, else one the game itself wears the piece in. Save Garage 1.56.0 knows more of those
+    # and refuses 44e21c90 on some pieces, 'unknown_state', which 1.52.0 let through)
+    from sgx import wearstates
+    for g in stall:
+        ways = ['44e21c90'] + ['%08x' % x for x in (wearstates.GAME[who].get(g) or (0, ()))[1]]
+        for s, way in ((s, way) for s in free for way in ways):
+            t2 = dict(plan)
+            t2[s] = plan.get(s, []) + [['%08x' % g, way]]
+            try:
+                bad = OE.check(b, {who: {'slots': {k: {'kits': v, 'label': GEN} for k, v in t2.items()}}})
+            except savedit.SaveError:
+                continue
+            if not any(x not in OE.ALLOWED_CODES for x in bad[who][s]):
+                plan = t2
+                break
+    check(len(plan) and sum(map(len, plan.values())) >= len(stall) - 1, 'F. control: (nearly) every stall piece can be put in by Save Garage',
+          (len(stall), {k: len(v) for k, v in plan.items()}))
+    hole = {who: {'slots': {k: {'kits': v, 'label': GEN} for k, v in plan.items()}}}
+    nbh = OE.apply(b, hole)[0]
+    st = [(x.get('kind'), x.get('set')) for x in save_doctor.scan(nbh)['problems']]
+    check(('story', 'stall') in st and ('story', 'stall') not in [(x.get('kind'), x.get('set')) for x in save_doctor.scan(b)['problems']],
+          'F. control: Save Garage\'s apply alone writes the stall pieces and Save Doctor reports the stall softlock', st)
+    res, wrote_any = every_path(p, b, hole)
+    check(all(c == 'outfit_refused' and 'story piece' in d for _, c, d in res) and not wrote_any and b == b0,
+          'F. the stall pieces are refused on the check, apply and /api/patch paths; nothing written', res)
+    one = {who: {'slots': {free[0]: {'kits': kits + [['%08x' % stall[0], '44e21c90']], 'label': GEN}}}}
+    res, wrote_any = every_path(p, b, one)
+    check(all(c == 'outfit_refused' and ('%08x' % stall[0]) in d for _, c, d in res) and not wrote_any,
+          'F. one stall piece mixed with owned clothes: refused on every path, naming the piece', res)
+    big = next((g for g in stall if g >= 1 << 31), None)   # a piece whose id is negative as a signed 32-bit number
+    for form, why in ((big, 'story piece'), ('0x%08X' % (big or 0), 'story piece'), ((big or 0) - (1 << 32), 'bad_hash')):
+        if big is None:
+            print('NOTE F. no unowned stall piece with an id above 0x7fffffff: id-form checks skipped')
+            break
+        try:
+            app._oe_apply(b, {who: {'slots': {free[0]: {'kits': [[form, '44e21c90']], 'label': GEN}}}})
+            ok, d = False, ''
+        except app.Fail as e:
+            ok, d = e.code == 'outfit_refused' and why in e.detail, e.detail
+        check(ok, 'F. the stall piece written as %r is refused (%s)' % (form, why), d)
+    ch4 = sorted(save_doctor.SET['ch4'][nth] - own)
+    e4 = {who: {'slots': {free[0]: {'kits': [['%08x' % ch4[0], '44e21c90']], 'label': GEN}}}}
+    raw_ok = True
+    try:
+        OE.apply(b, e4)
+    except savedit.SaveError:
+        raw_ok = False
+    res, wrote_any = every_path(p, b, e4)
+    check(raw_ok and all(c == 'outfit_refused' and 'story piece' in d for _, c, d in res) and not wrote_any,
+          'F. a ch4 story piece (Hidden Charges set) not owned: Save Garage would write it, every app path refuses it', res)
+    # the three flags the page never sends (ui/app.js oeBody)
+    for flag, e2 in (('allowUnwritten', {who: {'slots': {free[0]: {'kits': kits, 'label': GEN, 'allowUnwritten': True}}}}),
+                     ('allowUntested', {who: {'slots': {free[0]: {'kits': kits, 'label': GEN}}, 'allowUntested': True}}),
+                     ('acknowledgeUnverified', {who: {'slots': {free[0]: {'kits': kits, 'label': GEN}}, 'acknowledgeUnverified': True}})):
+        res, wrote_any = every_path(p, b, e2)
+        check(all(c == 'outfit_refused' and 'not understood' in d for _, c, d in res) and not wrote_any,
+              'F. an edit carrying %s is refused on every path' % flag, res)
+    # owned pieces: exactly Save Garage's bytes, and Save Doctor finds nothing new
+    e5 = {who: {'slots': {free[0]: {'kits': kits, 'label': GEN}}}}
+    want = OE.apply(b, e5)[0]
+    real_log = app.log
+    app.log = lambda m: None
+    try:
+        got, n5 = app._oe_apply(b, e5)
+    finally:
+        app.log = real_log
+    kinds = lambda r: sorted(str(x.get('kind') or x.get('id')) for x in r['problems'])
+    check(got == want and got != b and n5 == 1, 'F. owned pieces: the same bytes as Save Garage\'s apply, 1 slot')
+    check(kinds(save_doctor.scan(got)) == kinds(save_doctor.scan(b)), 'F. Save Doctor finds nothing new after the owned edit')
+
+if owned_story:
+    p, b, who, e1, h = owned_story
+    real_log = app.log
+    app.log = lambda m: None
+    try:
+        got, n1 = app._oe_apply(b, e1)
+    finally:
+        app.log = real_log
+    check(got == OE.apply(b, e1)[0] and n1 == 1, 'F. a story piece the character owns (%s, %s) is still accepted, same bytes' % (h, who))
+else:
+    print('NOTE F. no save here has a character owning a story piece that fits an outfit: the owned-story check was skipped')
+
+# F2. 2026-12-10 (the second review): a slot the game filled can hold a story piece its character does not own (one save
+# of 411 on this PC, sha1 ba1e37c6...: Lucia's Peep Toe Stilettos in a saved outfit, from before Thrillbillies). The page
+# sends all of a slot's pieces when the user changes anything in it (ui/app.js oeBody), and Save Garage's apply then adds
+# that piece to the wardrobe: 0.7.6-0.8.6 did. Now every app path refuses and names the piece; with the piece taken off
+# the edit goes through as before and nothing is added.
+kept = None
+for p in jsav_files():
+    try:
+        raw = open(p, 'rb').read()
+    except OSError:
+        continue
+    if not hashlib.sha1(raw).hexdigest().startswith('ba1e37c6'):
+        continue
+    for c in OE.read(raw)['characters']:
+        for s in c['slots']:
+            story = [k for k in s['kits'] if int(k['id'], 16) in money.STORY_GARMENTS and k.get('owned') is False]
+            other = [k for k in s['kits'] if k not in story]
+            if kept is None and story and other and s.get('listed') and s['slot'] != c['current']['slot']:
+                kept = (p, raw, c['key'], s, story, other)
+    break
+
+if kept:
+    p, raw, who, s, story, other = kept
+    sid = story[0]['id']
+    owned_now = lambda bb: set(next(c for c in OE.read(bb)['characters'] if c['key'] == who)['owned'])
+    body = lambda kits: {who: {'slots': {s['slot']: {'kits': [[k['id'], k['state']] for k in kits], 'label': s['label']}}}}
+    e_keep = body([k for k in s['kits'] if k is not other[0]])       # the user takes one other piece off the outfit
+    try:
+        added = sid in owned_now(OE.apply(raw, e_keep)[0])
+    except savedit.SaveError as e:
+        added = 'Save Garage refuses: %s' % e
+    check(added is True and sid not in owned_now(raw),
+          'F2. control: Save Garage\'s apply alone takes that edit and adds the story piece %s to the wardrobe' % sid, added)
+    res, wrote_any = every_path(p, raw, e_keep)
+    check(all(c == 'outfit_refused' and sid in d and 'Take it off this outfit first' in d for _, c, d in res) and not wrote_any,
+          'F2. the edit is refused on the check, apply and /api/patch paths, naming the piece; nothing written', res)
+    name = story[0].get('label') or story[0].get('name')
+    check(bool(name) and all('%s (%s)' % (sid, name) in d for _, _, d in res), 'F2. the refusal gives the piece\'s name too (%s)' % name, res)
+    e_off = body(other)                                               # the user takes the story piece off as well
+    try:
+        want = OE.apply(raw, e_off)[0]
+    except savedit.SaveError as e:
+        want = None
+        check(False, 'F2. Save Garage takes the outfit without the story piece', e)
+    if want is not None:
+        real_log = app.log
+        app.log = lambda m: None
+        try:
+            got, n2 = app._oe_apply(raw, e_off)
+        finally:
+            app.log = real_log
+        check(got == want and got != raw and n2 == 1 and sid not in owned_now(got),
+              'F2. with the story piece taken off: accepted, the same bytes as Save Garage\'s apply, and the piece is still not owned')
+else:
+    print('NOTE F2. the save with a story piece in a saved outfit (sha1 ba1e37c6...) is not on this PC: the check was skipped')
+
+# F3. 2026-12-11 review (save-safety-2): a hideout watch (money.LUXURY_WATCHES) the character does not own is refused the
+# way an unowned story piece is (app._oe_guard: code hideout_watch, the piece and its name, the outfit), on every app path,
+# nothing written, though Save Garage's apply alone would add it. An owned watch still goes through with Save Garage's
+# bytes. A story piece is still story_garment. When the wardrobe can't be read, a watch is refused too (fail closed).
+from sgx import featurelib, money as sgmoney
+
+
+def guard_error(b, e2, oe=OE):
+    try:
+        app._oe_guard(oe, b, e2)
+    except savedit.SaveError as e:
+        return e
+    return None
+
+
+class _NoWardrobe:
+    """Save Garage's OE with a wardrobe that can't be read (raises) or does not show what is owned (inv_ok False)."""
+
+    def __init__(self, raises):
+        self.raises = raises
+
+    def __getattr__(self, k):
+        return getattr(OE, k)
+
+    def _Evidence(self, t, inv, who):
+        if self.raises:
+            raise KeyError('wardrobe')
+        ev = OE._Evidence(t, inv, who)
+        ev.inv_ok = False
+        return ev
+
+
+watch_no = watch_yes = None
+for p in jsav_files():
+    if watch_no and watch_yes:
+        break
+    b = open(p, 'rb').read()
+    try:
+        r = OE.read(b)
+    except savedit.SaveError:
+        continue
+    for c in r['characters'][:2]:
+        if c['problem'] or c['owned'] is None:
+            continue
+        own = {int(g, 16) for g in c['owned']}
+        free = [s['slot'] for s in c['slots'] if s['empty'] and s['slot'] != c['current']['slot'] and s['listed']]
+        if not free:
+            continue
+        shown, model, guess, unt = c['shown'] or {}, c['modelStates'] or {}, c['guessStates'] or {}, set(c['untested'] or [])
+        for w in sorted(money.LUXURY_WATCHES):
+            if (watch_yes if w in own else watch_no) is not None:
+                continue
+            h = '%08x' % w
+            st = (shown.get(h) or [None])[0] or model.get(h) or guess.get(h)
+            if h in unt or not st:
+                continue
+            e1 = {c['key']: {'slots': {free[0]: {'kits': [[h, st]], 'label': GEN}}}}
+            try:
+                if OE.check(b, e1) != {c['key']: {free[0]: []}}:
+                    continue
+                want = OE.apply(b, e1)[0]           # Save Garage's apply alone takes it (no item limit in this save)
+            except savedit.SaveError:
+                continue
+            x = (p, b, c['key'], free[0], e1, h, st, want)
+            if w in own:
+                watch_yes = x
+            else:
+                watch_no = x
+
+check(watch_no is not None, 'F3. a save with a hideout watch not owned that Save Garage\'s apply alone would add')
+if watch_no:
+    p, b, who, slot, e1, h, st, want = watch_no
+    b0 = bytes(b)
+    owned_now = lambda bb: set(next(c for c in OE.read(bb)['characters'] if c['key'] == who)['owned'])
+    check(h not in owned_now(b) and h in owned_now(want), 'F3. control: Save Garage\'s apply alone adds the watch %s (%s) to the wardrobe' % (h, who))
+    s = featurelib.Save(b)
+    x = OE._Evidence(s.text(OE.SEC), s.text(sgmoney.SEC_INV), who).component(int(h, 16), int(st, 16))
+    name = x.get('label') or x.get('name')
+    e = guard_error(b, e1)
+    check(bool(name) and e is not None and str(e) == 'hideout_watch' and getattr(e, 'detail', None) == '%s (%s)' % (h, name)
+          and getattr(e, 'part', None) == 'outfitEditor' and getattr(e, 'field', None) == '%s:%s' % (who, slot),
+          'F3. _oe_guard: hideout_watch, with the piece, its name (%s) and the outfit' % name,
+          (str(e) if e else None, getattr(e, 'detail', None), getattr(e, 'part', None), getattr(e, 'field', None)))
+    try:
+        res, wrote_any = every_path(p, b, e1)
+    except Exception as ex:                     # noqa: BLE001 - a path that did not refuse went on past every_path's stubs
+        res, wrote_any = [('a path went on', repr(ex)[:80], '')], True
+    check(all(c == 'outfit_refused' and '%s (%s)' % (h, name) in d for _, c, d in res) and not wrote_any and b == b0,
+          'F3. the watch not owned is refused on the check, apply and /api/patch paths, naming it; nothing written', res)
+    # 2026-12-11 repair round (reviewer): the user reads a plain sentence (app.OE_SAY), never the code hideout_watch
+    check(all('hideout_watch' not in d and 'hideout watch' in d for _, c, d in res),
+          'F3. the refusal says in words that it is a hideout watch, no raw code', res[:1])
+check(watch_yes is not None, 'F3. a save with an owned hideout watch that fits a free outfit')
+if watch_yes:
+    p, b, who, slot, e1, h, st, want = watch_yes
+    real_log = app.log
+    app.log = lambda m: None
+    try:
+        got, n1 = app._oe_apply(b, e1)
+    finally:
+        app.log = real_log
+    check(guard_error(b, e1) is None and got == want and got != b and n1 == 1,
+          'F3. a hideout watch the character owns (%s, %s) is still accepted, the same bytes as Save Garage\'s apply' % (h, who))
+    for raises in (True, False):                # the wardrobe can't be read, or doesn't show ownership: refused, as a story piece is
+        e = guard_error(b, e1, _NoWardrobe(raises))
+        check(e is not None and str(e) == 'hideout_watch' and getattr(e, 'detail', None) == h and getattr(e, 'field', None) == '%s:%s' % (who, slot),
+              'F3. wardrobe %s: even an owned watch is refused (hideout_watch), nothing shows it is owned' % ('cannot be read' if raises else 'not shown'),
+              (str(e) if e else None, getattr(e, 'detail', None)))
+if early:
+    p, b, who, nth, free, kits, own = early
+    g = '%08x' % sorted(save_doctor.SET['stall'][nth] - own)[0]
+    e = guard_error(b, {who: {'slots': {free[0]: {'kits': [[g, '44e21c90']], 'label': GEN}}}})
+    check(e is not None and str(e) == 'story_garment' and str(getattr(e, 'detail', '')).startswith(g) and getattr(e, 'field', None) == '%s:%s' % (who, free[0]),
+          'F3. a story piece not owned is still story_garment (%s)' % g, (str(e) if e else None, getattr(e, 'detail', None)))
 
 print('%d passed, %d failed (%.0f s)' % (passed, failed, time.time() - t0))
 sys.exit(1 if failed else 0)

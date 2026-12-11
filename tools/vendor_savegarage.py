@@ -18,7 +18,7 @@ import subprocess
 import sys
 
 SKIP = {'app', 'main', 'garlic', 'updater', 'bootstrap', 'localworker', 'relayworker', 'winfirewall', 'cloudcheck',
-        'xboxsave', 'platforms', 'encsave', 'ed25519'}
+        'xboxsave', 'platforms', 'encsave', 'ed25519', 'installtoken', 'poolrouting', 'drafts'}
 src_root = os.path.abspath(sys.argv[1])
 eng = os.path.join(src_root, 'engine')
 here = os.path.dirname(os.path.abspath(__file__))

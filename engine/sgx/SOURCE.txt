@@ -1,6 +1,5 @@
 Save Garage by NotHGM, https://github.com/NotHGM/save-garage, GPL-3.0 with the additional terms in
-NOTICE-SaveGarage. Commit: 4277df7f25944b2b17ee228bdadd9c92bbcce275 Version 1.52.0
+NOTICE-SaveGarage. Commit: 1ce831edcaaba47e45a57733a44b97c83ffeb064 Version 1.56.0
 Found through Sidesave / GTA 6 Unlocks by JTA2K (github.com/Gabaniasty/sidesave).
-Copied by tools/vendor_savegarage.py: 88 modules, imports made relative, nothing else changed.
-Also garageplates.py (data only) from 1.55.0, commit e953730271afcbbb05ec87fade6c02b3fc722521, copied unchanged in 0.8.3.
-Also vehiclenames.py (data only, the Scooter Bros app's name words) from 1.55.0, same commit, copied unchanged in 0.8.5.
+Copied by tools/vendor_savegarage.py: 111 modules, imports made relative, nothing else changed.
+engine/vehiclecode.py (outside engine/sgx) is a MODIFIED part of 1.56.0's engine/vehicleshare.py (its header lists what was changed); it reads the frozen tables in vehicleshare_data.py.

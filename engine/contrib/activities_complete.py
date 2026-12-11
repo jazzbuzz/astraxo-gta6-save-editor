@@ -1,4 +1,7 @@
 # Community fork — races / race challenges / shooting ranges / drones with times.
+# By Whiteshark (github.com/whiteshark-1975), GPL-3.0. Changed for Astra XO on 2026-12-10:
+#   - lives in engine/contrib, not engine/sgx (Save Garage's folder is replaced on every update): "from sgx import".
+# The editor's own card calls this with fillTimes off: it writes no made-up times.
 """Complete activity lines the way the menu and map expect — not counters alone.
 
 THE BUGS
@@ -25,7 +28,7 @@ from __future__ import annotations
 
 import random
 
-from . import activities2 as act, featurelib as fl
+from sgx import activities2 as act, featurelib as fl
 
 FEATURE = "activities_complete"
 DEFAULT_LINES = ("races", "racechallenges", "shootingranges", "drones")

@@ -9,8 +9,10 @@ read (edits stay in memory); the picture route runs on 127.0.0.1.
               delivered); 0.8.5 (owner: "i cant modify plates! i cant type inside"): a new car takes a plate typed in
               the game's layout (a Trial), one the game would not show as typed is refused; anything else (unknown rim, another car's paint job, an unknown or repeated key, a rim on a car
               with no rim part) is refused
-  P plates    0.6.5 plate_bytes: the game's layout (Save Garage 1.51.0 PLATES, PS5-tested there): halves either side of
-              the emblem, positions 4 and 5 blank, the right half always 3; everything else refused
+  P plates    plate_bytes: 8 places as typed; two shorter pieces either side of the emblem (Save Garage 1.51.0 PLATES, and
+              the shape of most plates in the game's saves); review 2 (0.8.9): one shorter piece from place 1 with spaces
+              after, as the game's saves hold those; the rest refused. Review 3: every plate of the saves comes back byte
+              for byte the way the page (app.js) sends it
   C write     on a save copy: the record holds exactly the customised part list; 0.8.5: a new car with a plate gets
               exactly that plate (never one the save has: plate_taken), a plate the game would not show is refused
   H owned    a car already on the list changed in place (tune_entry, tune_cars, money.patch 'tune'): its rim, paint job
@@ -94,17 +96,74 @@ def main():
     check(all(e is not None and e['custom'].get('plate') == nv.plate_bytes(pl).decode('ascii') and len(e['custom']['plate']) == nv.PLATE_LEN
               and (not x or e['custom'].get('rim') == other['m']) for x, pl, e in typed),
           'B 0.8.5: a new car takes a plate typed in the game layout (a Trial), alone or with a rim', [(pl, e and e.get('custom')) for x, pl, e in typed])
-    check(all(nv.pick_entry('%s%s|p=%s' % (car, x, pl)) is None for x in ('', '|r=' + hx) for pl in ('AB1', 'my car', 'TOOLONG1 X', 'AB  CD', '', 'AB-123')),
+    check(all(nv.pick_entry('%s%s|p=%s' % (car, x, pl)) is None for x in ('', '|r=' + hx) for pl in ('my car', 'TOOLONG1 X', 'A B C', 'AB1 ', '', 'AB-123')),     # 0.8.9: AB1 and AB  CD are plates (P)
           'B 0.8.5: a plate the game would not show as typed (or an empty one) is refused')
     check(nv.pick_entry('%s|p=MY CAR|p=NZT EST' % car) is None, 'B 0.8.5: a plate given twice is refused')
 
     print('-- P plates', flush=True)
-    good = {'NZTEST': b'NZT  EST', 'NZT EST': b'NZT  EST', 'NZT  EST': b'NZT  EST', 'AB CDE': b'AB   CDE', 'ABCDE': b'AB   CDE',
+    import collections, re, shutil, subprocess, tempfile
+    # two shorter pieces either side of the emblem, the first from place 1, the second ending at place 8 (0.6.5 to 0.8.8, and
+    # again since review 3: the census below); review 2 (0.8.9): one shorter piece from place 1, spaces after (0.8.8 split it)
+    good = {'NZTEST': b'NZTEST  ', 'NZT EST': b'NZT  EST', 'NZT  EST': b'NZT  EST', 'AB CDE': b'AB   CDE', 'ABCDE': b'ABCDE   ',
             'A1 B2C': b'A1   B2C', 'MY CAR': b'MY   CAR', 'X 123': b'X    123', '9Z9 000': b'9Z9  000'}
-    check(all(nv.plate_bytes(k) == v for k, v in good.items()), 'P the game layout: halves, emblem blank, right half full',
+    check(all(nv.plate_bytes(k) == v for k, v in good.items()), 'P the game\'s layout: two pieces either side of the emblem, one piece from place 1',
           {k: nv.plate_bytes(k) for k in good if nv.plate_bytes(k) != good[k]})
-    check(all(len(v) == 8 and v[3:5] == b'  ' and v[7:8] != b' ' for v in good.values()), 'P 8 bytes, 4 and 5 blank, last never blank')
-    badp = ['ABC', 'ABC DE', 'AB', 'ab cde', 'TOOLONGX', 'ABCD EFG', ' ABC DEF', 'ABC DEF ', 'AB CD EF', 'BOB RU', 'AB-CDE', '', 'ÄBC DEF', None, 12]
+    check(all(len(v) == 8 and v[3:5] == b'  ' and v[7:8] != b' ' for k, v in good.items() if ' ' in k)
+          and all(v[:1] != b' ' and v.rstrip(b' ') == k.encode() for k, v in good.items() if ' ' not in k),
+          'P 8 bytes: two pieces leave places 4 and 5 blank and end at place 8; one piece comes first, only spaces after it')
+    # review 3, the census (2026-12-11, the testdata saves and Documents\GTA VI Saves on the owner's PC): 417 different plates
+    # besides the placeholder. 312 have the shape 'xxx  xxx' (two pieces either side of the emblem) and 2 'xxx xxx ' (review 2
+    # counted copies of those 2 plates and took that shape for the common one); 4 are one piece from place 1 ('xxxxx   ',
+    # 'xxxxxx  '), none one piece set to the right; 16 start with a blank (' xx xxx ' 13), 68 have no space
+    plates = set()
+    saves = [HERE / 'testdata' / d / ('save%02d.dat' % k) for d, n in (('vehicles', 10), ('learn', 8)) for k in range(1, n + 1)]
+    for f in saves + sorted((Path.home() / 'Documents' / 'GTA VI Saves').rglob('SARC*')):
+        try:
+            _, s, _, _, _, i, v = nv._sections(f.read_bytes())
+        except Exception:
+            continue
+        for x in nv._state(s[i], s[v]).get('recs') or ():
+            raw = nv._plate_raw(x['blob'])
+            if raw and raw.strip(b' ') and b' '.join(raw.split()) != b' '.join(nv.PLATE_PLACEHOLDER.split()):
+                plates.add(raw.decode('ascii', 'replace'))
+    n = collections.Counter(re.sub('[A-Z0-9]', 'x', p) for p in plates)
+    one = [p for p in plates if len(p.split()) == 1 and p[:1] != ' ' and p[-1:] == ' ']
+    right = [p for p in plates if len(p.split()) == 1 and p[:1] == ' ' and p[-1:] != ' ']
+    check(len(plates) >= 400 and n['xxx  xxx'] > 10 * max(1, n['xxx xxx ']) and len(one) >= 4 and not right,
+          'P the saves on this PC: %d different plates; two pieces either side of the emblem %d, left-aligned %d; one piece from place 1 %d, set to the right %d'
+          % (len(plates), n['xxx  xxx'], n['xxx xxx '], len(one), len(right)), right[:3])
+    # the page's own plate rule (ui/app.js plateLay ... plateKeep) on every one of them
+    node = shutil.which('node')
+    check(node is not None, 'P node is on this PC (it runs the page\'s plate rule)')
+    if node:
+        js = (HERE.parent / 'ui' / 'app.js').read_text('utf-8')
+        a = js.index('  const plateLay = ')
+        z = js.index('\n', js.index('  const plateKeep = ')) + 1
+        src = 'const esc = s => String(s);\n' + js[a:z] + ("const L = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));\n"
+                                                         "process.stdout.write(JSON.stringify(L.map(p => [plateKeep(p), plateSend(plateKey(p)), plateLay(plateKey(p))])));\n")
+        order = sorted(plates)
+        with tempfile.TemporaryDirectory(prefix='car_studio_') as td:
+            (Path(td) / 'p.cjs').write_text(src, 'utf-8')
+            (Path(td) / 'p.json').write_text(json.dumps(order), 'utf-8')
+            out = subprocess.run([node, str(Path(td) / 'p.cjs'), str(Path(td) / 'p.json')], capture_output=True, timeout=120)
+        page = dict(zip(order, json.loads(out.stdout))) if out.returncode == 0 else {}
+        kept = [p for p, (keep, _, _) in page.items() if nv.plate_bytes(keep) != p.encode()]
+        check(len(page) == len(plates) and not kept, 'P every plate of the saves comes back byte for byte when the page keeps it (its 8 places, my_cars plate8: %d)'
+              % len(page), (kept[:5], out.stderr[-300:]))
+        typed = [p for p, (_, sent, lay) in page.items() if lay == p]
+        differ = [p for p, (_, sent, lay) in page.items() if lay and nv.plate_bytes(sent) != lay.encode()]
+        check(len(typed) >= 300 and not differ and all(nv.plate_bytes(page[p][1]) == p.encode() for p in typed),
+              'P typed with one space, %d of them come back as the save holds them, and the page and the engine lay every typed one out alike' % len(typed),
+              differ[:5])
+    # 0.8.9 (the owner's PLATES report): the old list held plates the game itself writes or keeps: 8 places are taken as they
+    # are ('VBFIGHTR', 'QNL 1737', ' XC 223 ' are in game saves)
+    eight = ['TOOLONGX', 'ABCD EFG', ' ABC DEF', 'ABC DEF ', 'AB CD EF', 'QNL 1737', 'VBFIGHTR', '42742892', ' XC 223 ', 'J26 4B7 ', 'N9C  T4M']
+    check(all(nv.plate_bytes(x) == x.encode() for x in eight), 'P 0.8.9: 8 places are written exactly as typed', [x for x in eight if nv.plate_bytes(x) != x.encode()])
+    short = {'ABC': b'ABC     ', 'AB': b'AB      ', 'ABCDEFG': b'ABCDEFG ', 'AX1': b'AX1     ', 'ABC DE': b'ABC   DE', 'AB  CD': b'AB    CD',
+             'J26 4B7': b'J26  4B7', 'ABCD EF': b'ABCD  EF', 'AB CDEF': b'AB  CDEF'}
+    check(all(nv.plate_bytes(k) == v for k, v in short.items()), 'P shorter plates: one piece from place 1, two pieces either side (the second ends at place 8)',
+          {k: nv.plate_bytes(k) for k in short})
+    badp = ['ab cde', 'TOOLONGXY', ' ABC', 'ABC ', 'A B C', 'BOB RU', 'BOB  RU', 'AB-CDE', '', '        ', 'ÄBC DEF', None, 12]
     check(all(nv.plate_bytes(x) is None for x in badp), 'P every plate the game would not show as typed is refused (%d kinds)' % len(badp),
           [x for x in badp if nv.plate_bytes(x) is not None])
     foreign = next(h for k, v in rd['liveries'].items() if k != m['id'] for h in v if h not in allowed)
@@ -144,7 +203,7 @@ def main():
         check(len(rec) == 1 and rec[0]['parts'] == want and (rec[0]['plate'] or '').startswith(nv.PLATE_PREFIX),
               'C the record: the custom parts and the editor\'s own plate', rec and (rec[0]['plate'], len(rec[0]['parts'])))
         try:                                            # 0.8.5: a plate the game would not show is refused (nothing written)
-            nv.add_phone_cars(src, ['%s|r=%s|p=AX1' % (car, hx)])
+            nv.add_phone_cars(src, ['%s|r=%s|p=A B C' % (car, hx)])
             check(False, 'C 0.8.5: a new car with a plate the game would not show is refused')
         except money.SaveError as e:
             check(str(e) == 'not_in_catalog', 'C 0.8.5: a new car with a plate the game would not show is refused', e)
@@ -312,8 +371,14 @@ def owned_cars():
     check([r['key'] for r in st2['recs']] == [r['key'] for r in st['recs']]
           and all(a['blob'] == b2['blob'] for a, b2 in zip(st['recs'], st2['recs']) if a['key'] != k),
           'H every other record is byte for byte the same')
-    check(s2[i2] == nv._sections(b)[1][nv._sections(b)[5]] and st2['rows'] == st['rows'],
-          'H the inventory is unchanged (no row, no Items)')
+    # 0.8.9: the inventory was unchanged up to 0.8.8, so the row of the old bought part stayed (C-review 2). Now only such rows
+    # under this car may differ: another item and guid, or gone; the car's own row and every other row stay as they were
+    ra, rz = (nv._rows_under(x, next(r for r in range(x['rows']) if x['row_keys'][r] == k))[1] for x in (st, st2))
+    mainrows = lambda x: [(r[money.K_GUID], r[money.K_ITEM], r[money.K_SLOT], r[money.K_QTY], r[money.K_FLAG]) for r in money._rows(x['invs'][0], money.K_MAIN)]
+    mine = {x[4] for x in (ra or []) + (rz or [])}
+    check([x for x in mainrows(st) if x[0] not in mine] == [x for x in mainrows(st2) if x[0] not in mine] and len(rz or []) <= len(ra or [])
+          and {f: v for f, v in st2['cols'].items() if f != 'parent'} == {f: v for f, v in st['cols'].items() if f != 'parent'},
+          'H the inventory: only part rows under this car may differ')
     check(log['what'] == 'tunecars' and log['tuned'] == 1 and log['cars'][0]['key'] == c['k'], 'H the log names the car', log)
 
     def refused(code, tunes, why):
@@ -445,6 +510,7 @@ def owned_plates():
     check(tuple(rec['layout']) == nv.GARAGE_FORM and nv._plate_raw(rec['blob']).rstrip(b' ') != nv.PLATE_PLACEHOLDER,
           'H plates: the car found is parked, in the garage form, with a real plate')
     plates = {nv._plate_raw(x['blob']) for x in st['recs']}
+    # typed with one space, a plate is laid out either side of the emblem, as most plates in the game's saves (P census)
     mine = next(p for p in ('QQ9  ZZ1', 'QZ8  Z7Q', 'ZQ7  QQZ') if p.encode() not in plates)
     new, log = nv.tune_cars(b, ['%08x|p=%s' % (k, mine.replace('  ', ' '))])
     _, s2, _, _, _, i2, v2 = nv._sections(new)
@@ -462,13 +528,15 @@ def owned_plates():
             check(False, why)
         except money.SaveError as e:
             check(str(e) == code, why + ' (%s)' % code, e)
-    for bad in ('ABC DE', 'TOOLONGX', 'ABC', 'AB CD EF'):
+    for bad in ('A B C', 'TOOLONGXY', 'abc', ' ABC'):           # 0.8.9: the old four are plates now (P)
         refused('not_in_catalog', ['%08x|p=%s' % (k, bad)], 'H plates: %r (the game would not show it) is refused' % bad)
     other = next((x for x in st['recs'] if x['key'] != k and nv._plate_raw(x['blob']) and nv._plate_raw(x['blob'])[3:5] == b'  '
                   and nv.plate_bytes(nv._plate_raw(x['blob']).decode('ascii')) == nv._plate_raw(x['blob'])), None)
     if other is not None:
         p = nv._plate_raw(other['blob']).decode('ascii')
         refused('plate_taken', ['%08x|p=%s' % (k, p.replace('   ', ' ').replace('  ', ' '))], 'H plates: another car\'s plate, written with one space, is refused')
+    else:           # review 2: no silent skip
+        check(False, 'H plates: the save has another car with a plate either side of the emblem')
     if elsewhere:
         b2, _, _, k2, why = elsewhere
         refused('plate_not_editable', ['%08x|p=QQ9 ZZ1' % k2], 'H plates: a car whose why no Trial covers is refused (%s)' % why, b2)

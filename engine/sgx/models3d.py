@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 4277df7f2594. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """3D models (Save Garage feature module; GET /api/models3d). READ ONLY as far as saves go: nothing here reads or writes
@@ -127,14 +127,16 @@ def page_csp(html, cfg):
     """The page's one Content-Security-Policy (app.py sends it with every .html; the 3D views and the Teleport tab's map
     all live under it). Scripts: the page's own files, three.js under ui/vendor/three and the meshopt decoder, and the
     page's import map by its hash; no other inline script, no eval, no WebAssembly. Connections: this server and blob:
-    (the viewer reads a model's own pictures as blobs), plus the Save Garage assets origin while 3D is on. Styles allow
-    inline style attributes (the page sets a few); pictures may be data: or blob: URLs, or the assets origin's (the 3D
-    editor's garment pictures). No workers, plugins, frames or other base."""
+    (the viewer reads a model's own pictures as blobs), discord.com (discord-invite.js checks whether the Discord vanity
+    invite is alive, so the Join Discord links can fail over to the older invite; nothing about the player or their save
+    is sent), plus the Save Garage assets origin while 3D is on. Styles allow inline style attributes (the page sets a
+    few); pictures may be data: or blob: URLs, or the assets origin's (the 3D editor's garment pictures). No workers,
+    plugins, frames or other base."""
     import base64
     import hashlib
     hashes = ["'sha256-%s'" % base64.b64encode(hashlib.sha256(m.group(1)).digest()).decode()
               for m in IMPORTMAP.finditer(html)]
-    connect, img = ["'self'", 'blob:'], ["'self'", 'data:', 'blob:']
+    connect, img = ["'self'", 'blob:', 'https://discord.com'], ["'self'", 'data:', 'blob:']
     o = origin_of(settings(cfg)['assetsBase'])
     if o:
         connect.append(o)

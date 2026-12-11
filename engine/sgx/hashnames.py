@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 4277df7f2594. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """What a number in the save stands for, when it is the ID of something the app already has a name for.
@@ -80,6 +80,12 @@ def _table():
         put(h, 'collectible', name='wyman%svehicle' % car)
     for h in c2.KENTON_TREASURES:                  # keys not cracked; what they are is known
         put(h, 'collectible', label='Kenton treasure')
+    for h in c2.WYMAN_SHELLS_ALL:                  # 1.55.0: the shells of Wyman's Classic Car Collection (excon.zmt)
+        put(h, 'collectible', label="Wyman's car shell")
+    for h, label in c2.CARD_LABEL.items():          # 1.55.0: the collectible cards, by the name of their card item
+        put(h, 'collectible', label='Collectible card: ' + label)
+    for h, item in c2.CARD_ITEM.items():
+        put(item, 'item', label='Collectible card: ' + c2.CARD_LABEL[h])
     for h, n in savekeys.KEY_NAMES.items():
         put(h, 'key', name=n)
     for h, n in savekeys.SECTION_NAMES.items():

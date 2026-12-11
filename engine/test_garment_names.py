@@ -64,7 +64,11 @@ cover = {n: sum(1 for i, _ in cat[str(n)] if '%08x' % (i & 0xffffffff) in names)
 check(cover[0] >= 2000 and cover[1] >= 1950, 'at least 2,000 of Lucia\'s and 1,950 of Jason\'s catalog pieces have a name', cover)
 
 # 3. display only: only the list functions read the names
-for f, allowed in (('money.py', {'garment_names', 'wardrobe_list'}), ('neon_outfits.py', {'wardrobe_list'})):
+#    2026-12-11: and the share codes reader (sharecodes.py), which names the pieces of a pasted outfit code in its answer.
+#    engine/test_share_codes.py (section A, 'piece names are display only') shows on the code itself that the kits, the
+#    Outfit editor target and the picks are the same with no names and with other names.
+for f, allowed in (('money.py', {'garment_names', 'wardrobe_list'}), ('neon_outfits.py', {'wardrobe_list', 'look_of'}),     # look_of: the outfit cards (2026-12-10)
+                   ('sharecodes.py', {'_garment', '_outfit_info'})):
     src = (HERE / f).read_text(encoding='utf-8')
     fns, cur = set(), None
     for line in src.splitlines():
@@ -75,7 +79,7 @@ for f, allowed in (('money.py', {'garment_names', 'wardrobe_list'}), ('neon_outf
             fns.add(cur)
     fns.discard(None)
     check(fns <= allowed, '%s: the names are read only in %s' % (f, ', '.join(sorted(allowed))), fns)
-other = [p.name for p in HERE.glob('*.py') if p.name not in ('money.py', 'neon_outfits.py') and not p.name.startswith('test_')
+other = [p.name for p in HERE.glob('*.py') if p.name not in ('money.py', 'neon_outfits.py', 'sharecodes.py') and not p.name.startswith('test_')
          and 'garment_names' in p.read_text(encoding='utf-8', errors='replace')]
 check(not other, 'no other engine module reads the names', other)
 
@@ -137,7 +141,8 @@ notice = (ROOT / 'NOTICE.md').read_text(encoding='utf-8')
 check('engine/garment_names.json' in notice and 'garmentnames.py' in notice and 'Save Garage' in notice,
       'NOTICE.md credits Save Garage for the names')
 js = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
-check("const pieceText = x => x.game ? String(x.game)" in js and '${esc(piece)}' in js and "esc(tv(x.owned ? 'wardHave' : 'wardAdd',{name:rowName(r),piece}))" in js,
+check("const pieceText = x => x.game ? String(x.game)" in js and '<span>${esc(pieceText(x))}' in js and "esc(tv(x.owned ? 'wardHave' : 'wardAdd',{name,piece}))" in js
+      and 'pieceBox(n, rowName(r), x, true)' in js and 'x.fam && !line ? colourText(x) : pieceText(x)' in js,
       'the page shows the game name as the piece text, escaped')
 check('...r.pieces.map(x=>x.game).filter(Boolean)]' in js, 'the search finds a row by the game names of its pieces')
 

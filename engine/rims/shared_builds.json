@@ -1,0 +1,39 @@
+{
+ "source": {
+  "what": "ready builds as share codes (Save Garage's SGV1 vehicle code, docs/vehicle-share.md there; Save Garage by NotHGM, GPL-3.0): read with engine/sharecodes.py, added through the phone list like any pasted code",
+  "given": "2026-12-10, the owner sent three Save Garage share codes with a picture each and said: \"add it\", then: \"we cant add code format codes like him? someone can share with others in our tool?\"",
+  "pictures": "sent by the owner together with the codes on 2026-12-10 (in-game screenshots); who took them is not known"
+ },
+ "builds": [
+  {
+   "id": "energy_drink_sanchez",
+   "kind": "vehicle",
+   "name": "Energy Drink Sanchez",
+   "model": "sanchez",
+   "code": "SGV1-LvieRg800DKFfXkw2NL-Waths4auaPm0y6gpCGGmktoxmJwijYEOD1kWZOCUQknYw0wLtXKpHNNjk1Lo4skVO4LEWwYJzBPqoBu2MKpsow8SW0LQNUyHcC5m0I32GWg4YMqDSu18NaYiQrfYuZmF4OdNSr9XpWdvCaaJ29nkFggsVur4DFWKNNxOd3l8sHNQqYwtnrPzAgY-oFBG0uFsISxwcIpDhOxHwaWoMsa4PFgcR5cj_lCb7i_wt10pG6LfxugEtGIOXnmvv4-M0f1E86-ggQ59jzLJBqwfUGZBpsGr4Vw7Tp1Z3bFU90B6QVJjKDQkNfYwzR2N5CiVQOEVDHhuHS58WdF_uqJyrDkYsP4peb8",
+   "pic": "energy_drink_sanchez",
+   "pic_sha256": "74c1c49a6d615b92d2caee469fceb569df41c3502bab6279e6396a2e7d0af9d8",
+   "trial": true,
+   "note": "A dirt bike with a purple and green energy drink look. Not tested on a PS5 yet.",
+   "source": {
+    "given": "2026-12-10, the owner sent three Save Garage share codes with a picture each and said: \"add it\", then: \"we cant add code format codes like him? someone can share with others in our tool?\"",
+    "picture": "sent by the owner together with the codes on 2026-12-10 (in-game screenshots); who took them is not known"
+   }
+  },
+  {
+   "id": "noose_comet",
+   "kind": "vehicle",
+   "name": "N.O.O.S.E Comet",
+   "model": "cometretro",
+   "code": "SGV1-wYniMSFFIAABIR43W_2FiTBRA7-eA5UGmH7AyGmP23dIt3qtMqWHyz-TK_H8ynq-altzQ4uLNaxwSpuUjojvUN-VA3dqVJH-4aXv_9LYUW8ymS6i2L_F66WmafzvJdx38PEQEfpJKZfLFbq-AxVijTZEWGWg4YMqDSIQIwXCQfkKDCmNSAWgVYXyCidMAHItG6DUgrmYJXp8uXjAdb9Q4cErhyVgCtGhRxsVBDjxJsYHG2y1UPimCTEKj6oUXMklf8uaOuXD7uOt81u_YJhH7mCBijrXOxLHwpZgF-eXRTTfnUbXIrVsFFfvBdi2-iD0_D_Z1Xmr6-QidXq8VYDGWTv-WeL5_oimQEe2IgGbg-u-O6ItTjc35KbSrGUOGWP-BvZUxovUyGxNK0iUgMRNLo5KE3SEQKUENAoYAXU4lplF3iI12wcUC08oSqBxhbJDnEmKBmiEECRomp2qUkXxjPMBKIKmb5n6WfmMnfyurCfWkD6qf42oQAKBQONJjrFcw9jQUQIOGQ",
+   "pic": "noose_comet",
+   "pic_sha256": "e1f3354879859b5af98f5c816c29e08aa72c333b6d1dd13ccc3749fdbdee4ed1",
+   "trial": true,
+   "note": "An '88 Comet in N.O.O.S.E police colors with a roof light bar. Four of its parts are parts of another car, so Save Garage itself refuses this code and the car may not look like the picture. Not tested on a PS5 yet.",
+   "source": {
+    "given": "2026-12-10, the owner sent three Save Garage share codes with a picture each and said: \"add it\", then: \"we cant add code format codes like him? someone can share with others in our tool?\"",
+    "picture": "sent by the owner together with the codes on 2026-12-10 (in-game screenshots); who took them is not known"
+   }
+  }
+ ]
+}

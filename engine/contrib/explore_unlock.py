@@ -1,4 +1,12 @@
 # Community fork — one-shot explore unlock WITH map POI ticks.
+# By Whiteshark (github.com/whiteshark-1975), GPL-3.0. Changed for Astra XO on 2026-12-10 (marked "Astra XO" below):
+#   - lives in engine/contrib, not engine/sgx (Save Garage's folder is replaced on every update): "from sgx import";
+#   - the standouts are written by contrib/standout_discovery directly (Save Garage's savedit.py is not patched);
+#   - WAiNK is skipped, with a log line, when its scan gate is closed, and the rest is still done (the whole call
+#     used to stop there); wainkForce is refused (not_offered): the gate is never bypassed in this editor;
+#   - new options fillActivityTimes and unverifiedWeapons (both default to what the fork did);
+#   - the 100% figure is written at the end (the last step only worked it out and dropped it).
+# The editor's own card calls this with fillStuntRecords, fillActivityTimes and unverifiedWeapons off.
 """Mark exploration discoveries the way a maxed save looks — stats **and** map pins.
 
 RULE (user requirement)
@@ -16,36 +24,27 @@ NEVER TOUCH (mission / Wyman)
 WHAT THIS COVERS
 ----------------
 - Base vehicles + standout (unique) vehicles — DiscoverableMemory flag 3
-- Weapons + kits (``unverified_ok``) + owned variants unlock
+- Weapons + kits (``unverified_ok`` unless unverifiedWeapons is off) + owned variants unlock
 - Animals flag 3
 - WAiNK curiosities / landmarks / sculptures (via SCAN146 + map cats
-  ``a452f0bf`` + ``55862f48``) — not Wyman
+  ``a452f0bf`` + ``55862f48``) — not Wyman; only when the scan gate is open
 - Stunt jumps (challenges) + base jumps (par) + under-bridge + knife
   — stats + Discovery POIs; optional non-zero run records
 - Place POIs (shops etc.) via Discovery ``categories: all`` (places only
   unless ``unknown`` opted in)
-- Races / race challenges / shooting ranges / drones (full + times)
+- Races / race challenges / shooting ranges / drones (full, optional times)
 - Fishing log largest-caught / totals (not Cal)
 
 USAGE
 -----
-    {"exploreUnlock": true}
-    {"exploreUnlock": {"fillStuntRecords": true, "placePois": true, "activities": true, "fishing": true}}
+    explore_unlock.apply(b, True)
+    explore_unlock.apply(b, {"fillStuntRecords": True, "placePois": True, "activities": True, "fishing": True})
 """
 from __future__ import annotations
 
-from . import (
-    activities_complete,
-    checklist,
-    collectibles2 as coll,
-    discovery,
-    featurelib as fl,
-    fishing_log,
-    standout_discovery,
-    stunt_completion,
-    waink_scans,
-)
-from . import savedit
+from sgx import checklist, collectibles2 as coll, discovery, featurelib as fl, savedit
+
+from . import activities_complete, fishing_log, standout_discovery, stunt_completion, waink_scans
 
 FEATURE = "explore_unlock"
 
@@ -88,26 +87,32 @@ def apply(b, choice=None):
 
     choice:
       true / {}
-      placePois         default True  — Discovery place categories
-      fillStuntRecords  default True  — non-zero speed/dist/time on stunts
-      wainkForce        default False — pass force to wainkScans (still skips Wyman keys)
-      unknownPois       default False — also unknown Discovery cats (risky)
-      activities        default True  — races / ranges / drones full + times
-      fishing           default True  — fishing log largest caught (not Cal)
+      placePois          default True  — Discovery place categories
+      fillStuntRecords   default True  — non-zero speed/dist/time on stunts
+      fillActivityTimes  default True  — non-zero best times on race challenges and drone routes (Astra XO)
+      unverifiedWeapons  default True  — also weapons and kits never seen in a real compendium list (Astra XO)
+      unknownPois        default False — also unknown Discovery cats (risky)
+      activities         default True  — races / ranges / drones full (+ times)
+      fishing            default True  — fishing log largest caught (not Cal)
+      wainkForce         refused (not_offered): the scan gate is never bypassed here (Astra XO)
     """
     if choice is True:
         choice = {}
     choice = choice or {}
     place = True if "placePois" not in choice else choice["placePois"] is True
     fill = True if "fillStuntRecords" not in choice else choice["fillStuntRecords"] is True
-    waink_force = choice.get("wainkForce") is True
+    fill_times = True if "fillActivityTimes" not in choice else choice["fillActivityTimes"] is True
+    unverified = True if "unverifiedWeapons" not in choice else choice["unverifiedWeapons"] is True
     unknown = choice.get("unknownPois") is True
     do_act = True if "activities" not in choice else choice["activities"] is True
     do_fish = True if "fishing" not in choice else choice["fishing"] is True
-    allowed = {"placePois", "fillStuntRecords", "wainkForce", "unknownPois", "activities", "fishing"}
+    allowed = {"placePois", "fillStuntRecords", "fillActivityTimes", "unverifiedWeapons", "wainkForce", "unknownPois",
+               "activities", "fishing"}
     if set(choice) - allowed:
         raise fl.FeatureError("bad_request")
-    for v in (place, fill, waink_force, unknown, do_act, do_fish):
+    if choice.get("wainkForce"):               # Astra XO: the gate is never bypassed (waink_scans.py, RISK)
+        raise fl.FeatureError("not_offered", "wainkForce: the scan gate is not bypassed in this editor")
+    for v in (place, fill, fill_times, unverified, unknown, do_act, do_fish):
         if type(v) is not bool:
             raise fl.FeatureError("bad_request")
 
@@ -121,26 +126,21 @@ def apply(b, choice=None):
                 "compendium": {
                     "groups": ["animals", "weapons"],
                     "flag": 3,
-                    "unverified_ok": True,
+                    "unverified_ok": unverified,
                 }
             },
             "fixVariants": True,
         },
     )
-    log.append({"what": "compendium_animals_weapons_variants", "flagAnimals": 3})
+    log.append({"what": "compendium_animals_weapons_variants", "flagAnimals": 3, "unverifiedWeapons": unverified})
     log += clog
 
     # 2) Base vehicles + standouts (unique) — both need DiscoverableMemory ticks
-    b, clog = savedit.apply(
-        b,
-        {
-            "completion": {
-                "vehicles": {"count": "all", "held": True, "flag": 3},
-                "standoutDiscovery": {"flag": 3},
-            }
-        },
-    )
-    log.append({"what": "vehicles_base_and_standouts", "flag": 3})
+    b, clog = savedit.apply(b, {"completion": {"vehicles": {"count": "all", "held": True, "flag": 3}}})
+    log.append({"what": "vehicles_base", "flag": 3})
+    log += clog
+    b, clog = standout_discovery.apply(b, {"flag": 3})          # Astra XO: called directly, with the page counters
+    log.append({"what": "vehicles_standouts", "flag": 3})
     log += clog
 
     # 3) Stunts + POI cats + optional non-zero records
@@ -157,19 +157,24 @@ def apply(b, choice=None):
     log += slog
 
     # 4) WAiNK (curiosities/landmarks/sculptures + underwater) + map cats — never Wyman
-    waink_choice = {"mapDiscovery": True, "skipWyman": True}
-    if waink_force:
-        waink_choice["force"] = True
-    b, wlog = waink_scans.apply(b, waink_choice)
-    log.append(
-        {
-            "what": "waink_with_poi",
-            "categories": ["curiosities", "landmarks", "sculptures", "underwater"],
-            "mapCats": ["a452f0bf", "55862f48"],
-            "skipped": "wyman cars + shells",
-        }
-    )
-    log += wlog
+    # Astra XO: a closed scan gate skips this step, and only this step
+    try:
+        b, wlog = waink_scans.apply(b, {"mapDiscovery": True, "skipWyman": True})
+    except fl.FeatureError as e:
+        if str(e) != "mission_scans":
+            raise
+        log.append({"what": "waink_skipped", "code": "mission_scans",
+                    "note": "the scan gate is closed (story below 100% or Wyman's cars not collected): not written"})
+    else:
+        log.append(
+            {
+                "what": "waink_with_poi",
+                "categories": ["curiosities", "landmarks", "sculptures", "underwater"],
+                "mapCats": ["a452f0bf", "55862f48"],
+                "skipped": "wyman cars + shells",
+            }
+        )
+        log += wlog
 
     # 5) Place POIs (shops etc.) — map Discovery only; not stunt/gang/collectible kinds
     if place:
@@ -182,8 +187,8 @@ def apply(b, choice=None):
 
     # 6) Races / race challenges / shooting ranges / drones (+ times)
     if do_act:
-        b, alog = activities_complete.apply(b, True)
-        log.append({"what": "activities_complete_bundle"})
+        b, alog = activities_complete.apply(b, {"fillTimes": fill_times})
+        log.append({"what": "activities_complete_bundle", "fillTimes": fill_times})
         log += alog
 
     # 7) Fishing log largest caught (not Cal missions)
@@ -203,7 +208,8 @@ def apply(b, choice=None):
         }
     )
 
-    if checklist.refresh_overall(fl.Stats(fl.Save(b).text(fl.STATS))) is None:
-        raise fl.FeatureError("layout_changed")
+    # Astra XO: the 100% figure is written (it was only worked out here); unchanged bytes when it is in step
+    b, clog = checklist.apply(b, {"overall": "recompute"})
+    log += clog
 
     return b, log

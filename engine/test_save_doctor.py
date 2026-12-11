@@ -232,8 +232,20 @@ def in_outfits(b, nth):
 # ---------------------------------------------------------------- 1. the data
 check(all(s[n] <= {x & 0xffffffff for x in M.STORY_GARMENTS} for s in sd.STORY_SETS for n in (0, 1)),
       'every story piece is one of money.STORY_GARMENTS (garments, no weapon kits)')
-check(sum(len(s[0]) + len(s[1]) for s in sd.STORY_SETS) == 146 and len(sd.STORY_SETS) == 7,
-      '7 story sets, 146 pieces (Save Garage gen_storyitems STORY)')
+check(sum(len(s[0]) + len(s[1]) for s in sd.STORY_SETS) == 190 and len(sd.STORY_SETS) == 8
+      and sum(len(s[0]) + len(s[1]) for s in sd.STORY_SETS if s['key'] != 'stall') == 146,
+      '8 story sets, 190 pieces: the 7 sets and 146 pieces of Save Garage gen_storyitems STORY, and the Mud Club merch stall')
+# 2026-12-10: the Mud Club merch stall (Thrillbillies), the 44 ids Whiteshark sent ("exclude all, they are softlocks")
+STALL = {int(h, 16) for h in '''
+    03a335c5 0894970c 26f77cef 31d5a7e2 33c695c7 342b975b 349c8d36 37327447 434e35a0 4665b0c8 5028444d 5090d025 5871bdc2
+    62ae0a73 6413ce09 65540ede 6ec63d37 70bbc12e 7f18c348 8126e940 84054c40 87421b52 87ddef72 8d88af91 916767e5 91e0d92f
+    9319ea69 94af362c 96178be5 a76cb8ab b5efd5b1 bdfd1079 c019b5a0 c0eac5b3 c4d5737c d4ffd87f d7af164b d9dae922 e055d3ce
+    ea653bb7 f03ef4fc f0ec9058 f5f852dd fc7c62c9'''.split()}
+_st = sd.SET['stall']
+check(len(STALL) == 44 and _st[0] | _st[1] == STALL and len(_st[0]) == 23 and len(_st[1]) == 21
+      and _st['gate'] == 'thrillbillies' and _st['blocks'] == ('thrillbillies',)
+      and sd.need(len(_st[0])) == 12 and sd.need(len(_st[1])) == 11,
+      'the stall set: the 44 softlock ids (23 Lucia, 21 Jason), gate and blocked mission Thrillbillies, 12 / 11 pieces count')
 check(all(not (s[0] & s[1]) for s in sd.STORY_SETS), 'no piece in both characters of a set')
 check(all(s['gate'] in sd.MISSION and all(m in sd.MISSION for m in s['blocks']) for s in sd.STORY_SETS),
       'every gate / blocked mission is a known mission')
@@ -242,7 +254,10 @@ check(len(M.LUXURY_WATCHES) == 26 and not (M.LUXURY_WATCHES & set().union(*[s[0]
 check([sd.need(n) for n in (0, 1, 2, 3, 4, 13, 25, 29)] == [0, 1, 2, 2, 2, 7, 13, 15], 'need(): half a set, at least 2')
 check([s['key'] for s in sd.STUCK][-5:] == ['other', 'modshop', 'hideout', 'wardrobe', 'load'] and len(sd.STUCK) == 11,
       '"Stuck on a mission?": 6 missions, any other mission, 4 situations')
-check(not (sd.STORY_PIECES & M.LUXURY_WATCHES) and len(sd.STORY_PIECES) == 146 and sd.ID_FORM.match('hidden:1')
+# 2026-12-10: 190 = the 146 story pieces and the 44 of the merch stall (a stall piece is never "shown" by the hidden fix:
+# state 15 would hide it from the stall rule; on the 568 saves of this PC no owned stall piece is in an unlock list)
+check(not (sd.STORY_PIECES & M.LUXURY_WATCHES) and len(sd.STORY_PIECES) == 190 and STALL <= sd.STORY_PIECES
+      and len(sd.STORY_PIECES - STALL) == 146 and sd.ID_FORM.match('hidden:1')
       and not sd.ID_FORM.match('hidden:2') and not sd.ID_FORM.match('hidden:'), 'hidden clothes: its ids, story pieces known')
 check(sd.fix(b'', []) == (b'', []), 'fix with no ids changes nothing')
 check(sd.scan(b'not a save')['ok'] is False and sd.scan(b'JSAV' + bytes(64))['ok'] is False, 'scan of junk: ok False')
@@ -372,7 +387,7 @@ check(not not_ours, 'every car stays on the list in its place; cars this editor 
 print('  saves %d: healthy %d, fixed %d; findings %s (%.0f s)' % (len(ALL), len(HEALTHY), fixed, kinds, time.time() - T0))
 
 # ---------------------------------------------------------------- 3. break healthy saves on purpose, fix them, again and again
-stats = dict(story=0, story_short=0, watch=0, tracker=0, tracker_tip=0, not_parked=0, worn=0, outfit=0, size=0, all=0, wheels=0, wheels_old=0, personal=0,
+stats = dict(story=0, stall=0, story_short=0, watch=0, tracker=0, tracker_tip=0, not_parked=0, worn=0, outfit=0, size=0, all=0, wheels=0, wheels_old=0, personal=0,
              hidden=0, hidden_not=0, story_given=0)
 
 
@@ -427,9 +442,11 @@ def hidden_round(b):
     return pick, nth
 
 
-def story_round(b, res):
-    """Give one story set too early; it is found, named, fixed back to the exact bytes. Fewer than need(): not found."""
-    sets = [(s, nth) for s in sd.STORY_SETS for nth in (0, 1) if s[nth] and res['missions'][s['gate']] is False]
+def story_round(b, res, only=None):
+    """Give one story set too early; it is found, named, fixed back to the exact bytes. Fewer than need(): not found.
+    only: the key of the one set to give (2026-12-10: the stall round below), else any set whose gate is not recorded."""
+    sets = [(s, nth) for s in sd.STORY_SETS for nth in (0, 1) if s[nth] and res['missions'][s['gate']] is False
+            and (only is None or s['key'] == only)]
     if not sets:
         return None
     s, nth = RNG.choice(sets)
@@ -461,6 +478,8 @@ def story_round(b, res):
           'story: the log says what was taken out', log)
     check(sd.fix(out, [fid]) == (out, []), 'story: fixing again changes nothing')
     stats['story'] += 1
+    if s['key'] == 'stall':
+        stats['stall'] += 1
     # 2026-12-06: a piece the game gave (state 14/15, e.g. the Cellerica cap bought early) is never counted or taken out
     ents, secs, *_ = M._load(broken)
     listed = [x for x in pick if x in nvar._lists(ents, secs)]
@@ -754,6 +773,18 @@ for n in range(ROUNDS):
 check(all(stats[k] for k in ('story', 'story_given', 'watch', 'tracker', 'size', 'all', 'wheels', 'wheels_old', 'hidden', 'hidden_not'))
       or ROUNDS < 14,
       'every kind of break was made and fixed', stats)
+# 2026-12-10 the Mud Club merch stall, on its own (the rounds above pick it only by chance): healthy saves from before
+# Thrillbillies get half or more of a character's stall stock, as "All clothing" gave it until 0.8.6; found under
+# "Stuck on Thrillbillies?", taken out, the exact bytes back; fewer than half (an outfit bought in the mission) is left
+_before = stats['stall']
+for b in HEALTHY:
+    if stats['stall'] - _before >= 3:
+        break
+    res = sd.scan(b)
+    if not res['problems'] and res['missions']['thrillbillies'] is False:
+        story_round(b, res, only='stall')
+check(stats['stall'] - _before >= 1, 'the stall set was given too early, found and taken out on its own (%d saves)'
+      % (stats['stall'] - _before), stats)
 print('  rounds %d: %s (%.0f s)' % (ROUNDS, stats, time.time() - T0))
 
 # ---------------------------------------------------------------- 4. a game-made tracker the doctor finds in real saves

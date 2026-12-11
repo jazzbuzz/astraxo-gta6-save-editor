@@ -2,7 +2,7 @@
 Offline, on copies in memory of testdata/vehicles (nothing is written to a save file).
 
 A  the data: facts that check, the photos and their credit
-B  the catalog: 20 new standouts, the others already offered once, each a trial with its own photo
+B  the catalog: 20 new standouts (0.8.9: + 72 looks without a photo of their own), the others already offered once, each a trial with its own photo
 C  an add: each standout goes in with its own parts (less plate words), preset, bits 32, a serial and number of its own
 D  the picture route: only the photos standouts.json names, their bytes as pinned
 
@@ -72,18 +72,21 @@ def main():
     cat = nv.catalog_data()
     so = {k: m for k, m in cat['offer'].items() if nv.SO_SEP in k}
     held = {k: v for k, v in cat['withheld'].items() if nv.SO_SEP in k}
-    check(len(so) == 20 and len(held) == 33 and set(held.values()) == {'offered_already'},
-          'B 20 standouts offered; 33 the list offers already (our unique cars)', (len(so), len(held)))
+    # 0.8.9: + 72 looks from Save Garage 1.56.0's garagevariants.py (car_looks.json, test_car_parts.py); they have no photo of
+    # their own. 'own' = the 20 of standouts.json, which keep every check of 0.8.4
+    own = {k: m for k, m in so.items() if m.get('so_pic')}
+    check(len(own) == 20 and len(so) == 92 and len(held) == 161 and set(held.values()) == {'offered_already', 'standout'},
+          'B 20 standouts and 72 other looks offered; the rest the list offers already (our unique cars)', (len(own), len(so), len(held)))
     others = [m for k, m in cat['offer'].items() if nv.SO_SEP not in k]
     have = {(m['hash'] & M32, (m.get('build') or {}).get('preset')) for m in others}
     check(not any((m['hash'] & M32, m['build']['preset']) in have for m in so.values()),
           'B no standout is the same model and preset as another car on the list')
-    check(all(m['class'] == m['group'] == 'Unique' and m['unique_of'] == m['base'] and nv.trial(m) == 'untried'
+    check(all(m['class'] == m['group'] == 'Unique' and m['unique_of'] == m['base'] and nv.trial(m) == ('aircraft' if m['build'].get('air') else 'untried')
               and m['build']['sure'] is False for m in so.values()), 'B each one: class Unique, a trial (untried)')
     items = {x['id']: x for x in nv.catalog()['items']}
     check(all(items[k]['pk'] == 's' and items[k]['pic'] == m['so_pic'] and items[k]['credit'] == nv.SO_CREDIT
-              and items[k]['standout'] for k, m in so.items()), 'B the page gets each one\'s own photo (pic kind s) and its label')
-    check(not any(x['pk'] for k, x in items.items() if nv.SO_SEP not in k), 'B no other car changes its picture')
+              and items[k]['standout'] for k, m in own.items()), 'B the page gets each one\'s own photo (pic kind s) and its label')
+    check(not any(x['pk'] for k, x in items.items() if k not in own), 'B no other car changes its picture')
 
     print('-- C adds', flush=True)
     saves = sorted((HERE.parent / 'testdata' / 'vehicles').glob('save*.dat'))
@@ -117,7 +120,7 @@ def main():
               'C %s: a serial and a record number of its own' % k)
         check(nv._own_version(m, st), 'C %s: reads back as owned (this very standout)' % k)
         done += 1
-    check(done == 20, 'C all 20 added and read back', done)
+    check(done == 92, 'C all 92 added and read back', done)
 
     print('-- D pictures', flush=True)
     p = nv.standout_pics()

@@ -49,6 +49,14 @@ $kindBytes = @{ owner = [Text.Encoding]::ASCII.GetBytes("OWNER_BUILD = True`nAST
                 free = [Text.Encoding]::ASCII.GetBytes("OWNER_BUILD = False`nFREE_BUILD = True`nASTRAXO_ONLY = True`n") }
 # The free edition has no Astra XO account: these engine modules are left out of its snapshot (and of the GitHub source).
 $freeLeftOut = @('axo_limits.py', 'members.py', 'claude_lab.py')   # 0.7.1: community.py ships (Community saves with their own optional sign-in)
+# "Play as Mandy" (2026-12-10 Trial) is in the owner's build only until he says users get it (2026-12-11: "No, owner only").
+# Its card is off in every other build anyway (engine\app.py money_policy); leaving its modules out of their snapshots
+# makes sure of it, and the GitHub source leaves them out as well (github-export\export_source.py LEFT_OUT).
+$ownerOnly = @('play_as.py', 'play_as_looks.py')
+# 2026-12-11: so is the picture on its card (ui\playas-mandy.webp, cut from the owner's own photo of his game). The page
+# asks for it only where the card shows; ui\selftest.cjs, which runs in every snapshot, holds the rule that the file is
+# there exactly where these modules are. The GitHub source must leave it out as well (LEFT_OUT).
+$ownerOnlyUi = @('playas-mandy.webp')
 $treeBytes = [Text.Encoding]::ASCII.GetBytes("OWNER_BUILD = False`n")
 
 # 1. The output folder: refuse one that already holds something (this never deletes a build it did not make).
@@ -112,6 +120,16 @@ try {
     if ($Kind -eq 'free') {
         foreach ($f in $freeLeftOut) { $x = Join-Path $snap "engine\$f"; if (Test-Path -LiteralPath $x) { Remove-Item -LiteralPath $x -Force } }
         Say ("free edition   : left out {0}" -f ($freeLeftOut -join ', '))
+    }
+    if ($Kind -ne 'owner') {
+        foreach ($f in $ownerOnly) { $x = Join-Path $snap "engine\$f"; if (Test-Path -LiteralPath $x) { Remove-Item -LiteralPath $x -Force } }
+        foreach ($f in $ownerOnlyUi) { $x = Join-Path $snap "ui\$f"; if (Test-Path -LiteralPath $x) { Remove-Item -LiteralPath $x -Force } }
+        Say ("owner only     : left out {0}" -f ((@($ownerOnly) + @($ownerOnlyUi | ForEach-Object { "ui\$_" })) -join ', '))
+        # its section of NOTICE.md goes too: it tells what the owner's own build does, not this copy
+        $nf = Join-Path $snap 'NOTICE.md'
+        $cut = [regex]::Replace([IO.File]::ReadAllText($nf), '(?ms)^## Play as Mandy.*?(?=^## )', '')
+        if ($cut -match 'play_as|Mandy') { throw 'NOTICE.md still names Play as Mandy after its section was cut' }
+        [IO.File]::WriteAllText($nf, $cut, (New-Object Text.UTF8Encoding $false))
     }
     $sm = Select-String -Path (Join-Path $snap 'engine\app.py') -Pattern "^VERSION = '([^']+)'" | Select-Object -First 1
     if (-not $sm -or $sm.Matches[0].Groups[1].Value -ne $version) { throw 'VERSION in engine\app.py changed while the snapshot was taken' }

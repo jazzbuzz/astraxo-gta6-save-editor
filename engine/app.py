@@ -1,9 +1,10 @@
 """GTA6 Save Editor 本地服务：http://127.0.0.1:46606  —— UI 只跟这里的 /api 说话。接口说明见 docs/API.md。"""
-import json, os, sys, subprocess, threading, time, shutil, struct, zipfile, sqlite3, mimetypes, re, traceback, hashlib, hmac
+import json, os, sys, zlib, subprocess, threading, time, shutil, struct, zipfile, sqlite3, mimetypes, re, traceback, hashlib, hmac
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import money, garlic, build_kind
+import completion as completion_tab    # 2026-12-10 Trial: the Completion tab (Save Garage, by NotHGM, engine/sgx)
 # 2026-12-06 (the owner: "remove all login"): the free edition's source (the GitHub repo, the GTA app's editor) leaves
 # out the Astra XO parts: save limits (axo_limits), Community saves (community), new members (members), Claude Lab.
 try:
@@ -44,6 +45,18 @@ try:
     import members                        # 0.6.3: new members ring + daily count (owner copy only, engine/members.py)
 except ImportError:
     members = None
+try:
+    import sgpics                         # 2026-12-10: pictures of clothes shown from savegarage.dev (engine/sgpics.py; the switch is there)
+except ImportError:
+    sgpics = None
+try:
+    import inspect_save                   # 2026-12-10: Inspect save, what a save holds (read only, engine/inspect_save.py)
+except ImportError:
+    inspect_save = None
+try:
+    import stage3d                        # 2026-12-10 Trial: Outfit studio's 3D stage, Save Garage's models (engine/stage3d.py)
+except ImportError:
+    stage3d = None
 
 FROZEN = getattr(sys, 'frozen', False)
 ROOT = Path(getattr(sys, '_MEIPASS', None) or Path(__file__).resolve().parent.parent)
@@ -59,7 +72,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.8.7'
+VERSION = '0.9.0'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -369,9 +382,12 @@ def _garlic_post(path, body):
     r = subprocess.run(cmd, capture_output=True, timeout=40, creationflags=NOWIN)
     out, _, code = r.stdout.decode('utf-8', 'replace').rpartition('\n')
     try:
-        return int(code or 0), json.loads(out or '{}')
+        ans = json.loads(out or '{}')
     except ValueError:
-        return int(code or 0), {'error': out[:200]}
+        ans = None
+    # 2026-12-11 review: an answer that is no JSON object is named by its number only. Its text went into the key card, the
+    # state and the phone page, and a page around a valid answer would have carried the key with it.
+    return int(code or 0), ans if isinstance(ans, dict) else {'error': 'GarlicSaves answered HTTP %s' % (code or '?')}
 
 
 def _write_config(cfg):
@@ -449,9 +465,17 @@ def garlic_set_key(text):
     log('GarlicSaves key pasted on the page and saved on this PC')
 
 
+def _key_waits():
+    """GarlicSaves approved a new key and it waits for the running task: until _save_key wrote it, it lives in memory only."""
+    return LOGIN['status'] == 'pending' and bool(LOGIN.get('approved'))
+
+
 def garlic_login_cancel():
-    """Stop waiting for a login, or put away one that failed: this PC stays as it was, with the key it had."""
+    """Stop waiting for a login, or put away one that failed: this PC stays as it was, with the key it had. A key GarlicSaves
+    has approved is not thrown away (2026-12-11 review): it is used as soon as the running task is done."""
     with LOCK:
+        if _key_waits():
+            return
         LOGIN_RUN['n'] += 1                 # also a login whose code is still being asked for
         if LOGIN['status'] in ('pending', 'error'):
             LOGIN.update(status=None, code=None, url=None, error=None, approved=False)
@@ -1313,9 +1337,15 @@ def restore_session():
             s = read_slot(f.name, top)
             orig = sess / 'orig' / f.name
             s['modified'] = orig.is_file() and orig.read_bytes() != f.read_bytes()   # 传输库里已是改过的档
+            if s['modified'] and _prepared(sess, f.name).get('editedAt'):
+                s['editedAt'] = _prepared(sess, f.name)['editedAt']
             swapped = _swap_file(sess, owner, f.name)
             if s['modified'] and swapped.is_file():                                  # a Save Swap waiting for Upload
-                _use_base(s, swapped)
+                try:
+                    came = json.loads(swapped.with_name(swapped.name + '.json').read_text('utf-8'))
+                except (OSError, ValueError):
+                    came = None
+                _use_base(s, swapped, came if isinstance(came, dict) else None)
             slots.append(s)
     if not slots or (chosen and not (sess / 'decrypted').exists()):
         if chosen and accounts:     # downloaded but decrypt did not finish: decrypt again from the files on disk
@@ -1324,6 +1354,7 @@ def restore_session():
             log('resuming decrypt of ' + sess.name)
             start_job('account', lambda: load_account(sess, chosen))
         return
+    mark_took(slots, owner, title)
     with LOCK:
         STATE.update(session=str(sess), user={'id': owner, 'name': names.get(owner.lower(), 'user')}, entryId=entry_id, title=title,
                      slots=slots, readyToUpload=any(s['modified'] for s in slots), accounts=accounts)
@@ -1740,6 +1771,7 @@ def load_account(sess, acc):
     if not slots:
         raise Fail('no_story_slot')
     slots.sort(key=lambda s: s['file'])
+    mark_took(slots, owner, e['title'])
     (sess / 'decrypted').write_text(owner, 'utf-8')    # lets a restart know this account finished decrypting
     with LOCK:
         STATE.update(session=str(sess), user={'id': owner, 'name': uname}, entryId=e['id'], title=e['title'], slots=slots, readyToUpload=False)
@@ -1747,10 +1779,12 @@ def load_account(sess, acc):
     stage('ready')
 
 
-def job_patch(slot_file, changes, oe=None, pocket=None):
+def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None):
     """Patch the chosen slot only: one GarlicSaves lock job per Prepare changes, since GarlicSaves blocks bursts of jobs.
     The page opens the autosave, which is what Continue loads."""
     if slot_file == LIBEDIT_FILE:       # library editor: edits a library save into a new library copy, no upload
+        if oe or pocket or completion or trophies:   # these parts are for a PS5 user's own save: refused, never dropped
+            raise Fail('bad_request')
         if not OWNER_BUILD:
             raise Fail('bad_slot')
         slot = STATE.get('libedit')
@@ -1765,7 +1799,8 @@ def job_patch(slot_file, changes, oe=None, pocket=None):
         raise Fail('bad_slot')
     pol = policy_now()                  # 0.4.0: one policy for the whole Prepare
     check_changes(slot, changes, pol)
-    _patch_one(slot, changes, pol, oe, **({'pocket': pocket} if pocket else {}))
+    _patch_one(slot, changes, pol, oe, **({'pocket': pocket} if pocket else {}),
+               **({'completion': completion} if completion else {}), **({'trophies': trophies} if trophies else {}))
     if any(isinstance(c, dict) and c.get('src') == 'variants' and int(c.get('newValue') or 0) > int(c.get('value') or 0)
            for c in changes):
         _variants_other_saves(slot)
@@ -1785,10 +1820,8 @@ def _variants_other_saves(slot):
                   and s.get('account') == slot.get('account') and s.get('file') != LIBEDIT_FILE]
     fixed = 0
     for n, s in enumerate(others, 1):
-        mod = sess / 'mod' / Path(s['dir']).name / s['inner']
-        src = mod if s.get('modified') and mod.is_file() else Path(s.get('base') or Path(s['dir']) / s['inner'])
         try:
-            raw = src.read_bytes()
+            raw = _doctor_src(s).read_bytes()             # the prepared file, as Save Doctor reads it (2026-12-11)
             r = neon_variants.read(raw)
             if r['state'] != 'hidden':
                 continue
@@ -1819,8 +1852,22 @@ def _doctor_slot(slot_file):
 
 
 def _doctor_src(slot):
-    mod = Path(STATE['session']) / 'mod' / Path(slot['dir']).name / slot['inner']
-    return mod if slot.get('modified') and mod.is_file() else Path(slot.get('base') or Path(slot['dir']) / slot['inner'])
+    """The game file Save Doctor, Inspect save and the weapon-variants fix read: the prepared one when the slot is
+    prepared, else the save swapped in or the download. 2026-12-11: when the prepared folder could not take the last
+    Prepare (a program held its files, or the engine ended in between), the game file kept beside the note is read: it
+    is the one the transfer library holds (the note's sha says so)."""
+    sess = Path(STATE['session'])
+    mod = sess / 'mod' / Path(slot['dir']).name / slot['inner']
+    if slot.get('modified'):
+        side = sess / 'mod' / (slot['file'] + '.dat')
+        try:
+            if side.is_file() and hashlib.sha256(side.read_bytes()).hexdigest() == _prepared(sess, slot['file']).get('sha'):
+                return side
+        except OSError:
+            pass
+        if mod.is_file():
+            return mod
+    return Path(slot.get('base') or Path(slot['dir']) / slot['inner'])
 
 
 def doctor_scan(slot_file):
@@ -1832,6 +1879,40 @@ def doctor_scan(slot_file):
         raise Fail('save_layout_changed')
     res = save_doctor.scan(raw, _slot_room(slot))
     res.update(slot=slot['file'], prepared=bool(slot.get('modified')), trial=True)
+    return res
+
+
+# Inspect save (2026-12-10; a user: "can i inspect whats in them?", the owner: "tell us exactly what the save has"). Read
+# only: a report of what one save holds (engine/inspect_save.py), of a save of the page ({slot}: the bytes Save Doctor
+# reads, what is prepared for it, else the downloaded save) or of any save in the Save Swap list ({source}: saves of this
+# PC, also the ones taken from a folder or ZIP someone sent, job_swap_folder). Nothing is written, the open save stays.
+def inspect_api(body):
+    """/api/inspect {slot} | {source} -> inspect_save.report plus where the save is from."""
+    if inspect_save is None:
+        raise Fail('bad_slot')
+    body = body if isinstance(body, dict) else {}
+    if body.get('source'):
+        src = next((s for s in swap_sources() if s['id'] == str(body.get('source'))), None)
+        if not src:
+            raise Fail('save_stale_item', 'that save is no longer on this PC')
+        f = Path(src['path'])
+        room, meta = _slot_room({'dir': str(f.parent)}), {'source': src['id'], 'user': src['user'], 'subtitle': src['subtitle'],
+                                                          'file': src['file']}     # no 'progress': the report's own part of that name
+    else:
+        if not STATE['session']:
+            raise Fail('no_session')
+        slot = next((s for s in STATE['slots'] if s['file'] == str(body.get('slot') or '') and not s.get('locked')), None)
+        if not slot:
+            raise Fail('bad_slot')
+        f = _doctor_src(slot)
+        room, meta = _slot_room(slot), {'slot': slot['file'], 'subtitle': slot.get('subtitle') or '', 'file': slot['file'],
+                                        'prepared': bool(slot.get('modified'))}
+    try:
+        raw = f.read_bytes()
+    except OSError:
+        raise Fail('save_stale_item', 'that save is no longer on this PC')
+    res = inspect_save.report(raw, room)
+    res.update(meta)
     return res
 
 
@@ -1886,20 +1967,32 @@ APP_CODES = {'not_released': 'not_released', 'phone_not_enabled': 'not_released'
 FILE_WARN = 2334928                     # the largest save file the game wrote on this PC (plan, engine_changes F)
 
 
-def _patch_one(slot, changes, pol=None, oe=None, pocket=None):
+def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None):
     stage('patching')
     pol = pol or policy_now()
     src = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])     # after a Save Swap: the swapped-in save
     raw = src.read_bytes()
+    # 2026-12-10 the Completion tab's picks (Save Garage's, Trial) go first: they mark what is left AND raise its counter.
+    # An older card for the same things (Collectibles, the challenge sets ...) marks them without the counter; after it,
+    # nothing would be left to count and the 100% line would stay short for good.
+    first, cp_n = _completion_apply(raw, completion)
+    if cp_n:
+        _completion_items(raw, first, pol)
+    if changes:
+        mp = money_policy(pol)          # only when there are other changes, as before
+        todo = _after_completion(raw, first, changes, mp) if cp_n else changes
+    else:
+        mp, todo = None, changes
     try:
-        data, plog = patch_save(raw, changes, money_policy(pol)) if changes else (raw, [])
+        data, plog = patch_save(first, todo, mp) if todo else (first, [])
     except money.SaveError as e:
         raise Fail(APP_CODES.get(str(e), 'save_' + str(e)), getattr(e, 'detail', '') or '')
     data, oe_n = _oe_apply(data, oe)     # 0.7.6: the Outfit editor's slots, after the other changes (same upload)
     data, pk_n = _pocket_apply(data, pocket)   # 2026-12-08: pocket items (Adrenaline, Zombix ...), Save Garage's, Trial
-    if not plog and not oe_n and not pk_n:
+    data, tr_n = _trophies_apply(data, trophies)   # 2026-12-10: trophies by name, Trial; last, so what is done already stays
+    if not plog and not oe_n and not pk_n and not cp_n and not tr_n:
         raise Fail('no_change')
-    if oe_n or pk_n:
+    if oe_n or pk_n or cp_n or tr_n:
         _check_size(slot, data)
     # 0.6.2 (the owner: "how can I know which car is added"): cars left out because the save already has them (or they were
     # picked twice); the Upload step names them. Each Prepare starts from the save as downloaded, so the list is this one's.
@@ -1912,19 +2005,25 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None):
     if any(isinstance(c, dict) and SRC_KIND.get(c.get('src')) for c in changes):
         _check_size(slot, data)         # 0.4.0 edits only: an edit with nothing new runs exactly as in 0.3.3
         _log_items(raw, data, changes, pol)
+    elif any(_explore_change(c) or _playas_change(c) for c in changes):
+        _check_size(slot, data)         # 2026-12-10: the exploration pack adds up to about 25 KB (lists, pools), and so
+                                        # does a "Play as" look (the head data that comes with it)
     kinds = {(x.get('src', 'inv'), x['inv'], x['idx']): x['kind'] for x in slot['items']}
     done = [{'kind': kinds.get((c.get('src', 'inv'), c['inv'], c['idx'])) or SRC_KIND.get(c.get('src')) or c.get('src') or 'other',
              'from': c['value'], 'to': int(c['newValue'])}
-            for c in changes if int(c['newValue']) != c['value']]
+            for c in todo if int(c['newValue']) != c['value']]     # todo: what was written after the Completion picks
     if slot.get('file') == LIBEDIT_FILE and slot.get('library'):
         if slot['library'].get('mode') == 'new':
             _libedit_save(slot, data, done, pol)
         else:
             _libedit_overwrite(slot, data, done, pol)
         return
-    _import_slot(slot, data, ([{'kind': 'swap', 'from': 0, 'to': 1}] if slot.get('base') else []) + done
+    # the History names each part once, in the order it was applied (2026-12-11: the Completion picks first)
+    _import_slot(slot, data, ([{'kind': 'swap', 'from': 0, 'to': 1}] if slot.get('base') else [])
+                 + ([{'kind': 'completion', 'from': 0, 'to': cp_n}] if cp_n else []) + done
                  + ([{'kind': 'outfit_editor', 'from': 0, 'to': oe_n}] if oe_n else [])
-                 + ([{'kind': 'pocket', 'from': 0, 'to': pk_n}] if pk_n else []))
+                 + ([{'kind': 'pocket', 'from': 0, 'to': pk_n}] if pk_n else [])
+                 + ([{'kind': 'trophies', 'from': 0, 'to': tr_n}] if tr_n else []))
 
 
 # 2026-12-08 Pocket items (Trial; a user on Discord: "add adrenaline shots and zombix ... modify its count", the owner: "Yes,
@@ -1970,6 +2069,128 @@ def _pocket_apply(data, pocket):
     return out, len(plog)
 
 
+# 2026-12-10 Completion tab (Trial; the owner: "i want all of these from his source ... in completion tab ... and credit
+# him"). Save Garage's 100% checklist, missed events, cheats, stunts, challenges, robberies, collectibles and the rest
+# (engine/completion.py calls engine/sgx, by NotHGM, GPL-3.0). /api/completion reads a save, /api/completion_again asks
+# which finished lines would still change, /api/completion_preview shows the checklist after the picks (all three
+# write nothing); /api/patch's optional 'completion' is applied first (_patch_one), so it goes up in the same upload.
+COMPLETION_SAY = {'bad_request': 'the change was not understood', 'layout_changed': 'this save is not laid out as expected',
+                  'verify_failed': 'the check after the change did not match',
+                  'weapons_lost': 'a weapon would have been lost', 'inventory_damaged': "this save's inventory is damaged",
+                  'item_limit': 'a character carries too many things'}
+
+
+def _completion_fail(e):
+    part = completion_tab.PART_NAMES.get(getattr(e, 'part', None), 'Completion')
+    code = str(e)
+    if code == 'verify_failed' and getattr(e, 'detail', '') == 'weapons':     # our own weapon check: the same words as his
+        code = 'weapons_lost'
+    return Fail('completion_refused', '%s: %s.' % (part, COMPLETION_SAY.get(code, code)))
+
+
+def _completion_items(raw, data, pol):
+    """The Items rule for the Completion picks (2026-12-11, the review of the joined update): a pick that adds things to a
+    character (the Gym memberships: 5 to 8 Items) may not take that character over the most a save is known to load, as
+    for every other new thing of the editor. Policy items rule 'new': refused, nothing is written; 'warn' (its max is
+    None): a note in Show details, as _log_items gives for the other kinds. Which rule a real Prepare gets is
+    policy_now()'s matter: while trials are always open (TRIALS_ALWAYS_OPEN, since 2026-12-03, both builds) it is 'warn',
+    so today no Prepare of a console save is refused here, users' included; 'new' is what a policy without Test mode
+    gives (the library editor's: job_patch refuses Completion picks there before this runs). Review 5, 2026-12-11;
+    test_big_prepare part F pins both."""
+    try:
+        before, after = _items_of(raw), _items_of(data)
+    except (money.SaveError, KeyError, IndexError, TypeError, ValueError):
+        return
+    grew = [n for n, (a, c) in enumerate(zip(before, after)) if c > a]
+    if not grew:
+        return
+    log('Items after the Completion picks: %s' % ', '.join('%s %d -> %d' % (('Lucia', 'Jason')[n], a, c) for n, (a, c) in enumerate(zip(before, after))))
+    imax = (pol.get('items') or {'max': ITEMS_MAX}).get('max')      # a policy without the rule: the strict one
+    over = [n for n in grew if after[n] > (ITEMS_MAX if imax is None else imax)]
+    if not over:
+        return
+    if imax is None:
+        log(_items_note(' after the Completion picks'))
+        return
+    n = over[0]
+    raise Fail('completion_refused', 'Completion: %s (%s would carry %d Items, the most a save is known to load is %d).' % (
+        COMPLETION_SAY['item_limit'], ('Lucia', 'Jason')[n], after[n], imax))
+
+
+def _completion_raw(slot_file):
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    return _slot_bytes(slot)
+
+
+def _after_completion(raw, data, changes, mp=None):
+    """The other changes of the same Prepare, for the save as the Completion picks left it: a row a pick has moved gets
+    its value of now and keeps its goal (the most means the most of now); a row already there is left out. A change that
+    did not fit the save as downloaded stays as it is, so it is refused as always. Both scans are the one patch_save
+    checks against (mp, the money policy, when patch_save uses it): the Explore pack's, the phone's and the gang
+    operations' rows are only in that scan."""
+    key = lambda x: (x.get('src', 'inv'), x.get('inv'), x.get('idx'))
+    pol = mp if mp and _patch_policy(changes, mp) else None
+    was, now = ({key(x): x for x in money.scan(b, pol)['items']} for b in (raw, data))
+    out = []
+    for c in changes:
+        o, n = (was.get(key(c)), now.get(key(c))) if isinstance(c, dict) else (None, None)
+        if not o or not n or o['value'] != c.get('value') or n['value'] == o['value'] or type(n['value']) is not int:
+            out.append(c)
+            continue
+        goal = n.get('max') if c.get('newValue') == o.get('max') else c.get('newValue')
+        if type(goal) is int and goal > n['value']:
+            out.append(dict(c, value=n['value'], newValue=goal))
+    return out
+
+
+def _completion_apply(data, pick):
+    """(new bytes, number of things changed) for the Prepare's 'completion'; logs how many of each part."""
+    if not pick:
+        return data, 0
+    try:
+        out, clog = completion_tab.apply(data, pick)
+    except money.SaveError as e:
+        raise _completion_fail(e)
+    if clog:
+        log('Completion (Trial, Save Garage by NotHGM): %s - %d thing(s) changed' % (
+            ', '.join(completion_tab.PART_NAMES[k] for k in pick if pick[k]), len(clog)))
+    return out, len(clog)
+
+
+# 2026-12-10 Trophies by name (Trial; the owner: "what about trophies? we don't have them by name like that"):
+# engine/trophies.py. /api/trophies lists the 55 trophies with what this save has done for each (read only); /api/patch's
+# optional 'trophies' [ids] sets the progress behind the chosen ones, after every other change of the same Prepare, so
+# what another change already did is left as it is. The game gives the trophy, never the editor. All or nothing:
+# 'trophy_<code>' refuses the Prepare and names the trophy.
+def trophies_read(slot_file):
+    """/api/trophies: every trophy by name with its state in this save (read only)."""
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    import trophies
+    try:
+        return trophies.read(_slot_bytes(slot))
+    except trophies.TrophyError as e:
+        raise Fail('trophy_' + str(e), e.detail)
+
+
+def _trophies_apply(data, ids):
+    """(new bytes, number of trophies whose progress was set) for the Prepare's 'trophies'; logs each one."""
+    if not ids:
+        return data, 0
+    import trophies
+    try:
+        out, tlog = trophies.apply(data, ids)
+    except trophies.TrophyError as e:
+        raise Fail('trophy_' + str(e), e.detail)
+    for x in tlog:
+        log('Trophy progress (Trial): %s, %s of %s -> done%s' % (x['name'], x['from'], x['of'], ' (race areas the game has '
+            'not made yet, left out: %s)' % ', '.join(x['skipped']) if x.get('skipped') else ''))
+    return out, len(tlog)
+
+
 # 0.7.6 Outfit editor (Trial; the owner: "start" on porting Save Garage's). Save Garage's Custom Outfit Editor
 # (engine/sgx/outfiteditor.py, by NotHGM, GPL-3.0, found through Sidesave by JTA2K) rewrites one or more of a
 # character's 11 saved-outfit slots with chosen garments; it checks every piece (other character, pieces a PS5 showed
@@ -1997,7 +2218,68 @@ OE_SAY = {
     'items_layout': 'this save\'s clothing list is not laid out as expected',
     'verify_failed': 'the check after the change did not match',
     'bad_request': 'the change was not understood',
+    'story_garment': 'is a story piece this character does not own yet. Take it off this outfit first: owning it early can stop the story',
+    # 2026-12-11 review (save-safety-2): _oe_guard's refusal of a hideout watch, in words (the user saw the raw code)
+    'hideout_watch': 'is a hideout watch this character does not own yet. Take it off this outfit first: owning it early can stop a gang hideout\'s watch counting',
 }
+# 2026-12-10 (an independent review): OE.apply adds every catalogue garment an outfit names to the wardrobe, and nothing
+# there checks money.STORY_GARMENTS, so 23 Mud Club stall pieces could be put into a save from before Thrillbillies with
+# one edit (Save Doctor: story stall 23, the softlock). The page only offers owned pieces (_oe_pieces), but /api/patch and
+# the two endpoints take any body: _oe_guard refuses it in the engine, before OE.check and OE.apply on every path. A story
+# piece the character already owns stays allowed (the game gave it; nothing is added). The flags that relax OE's own
+# checks are never sent by the page (ui/app.js oeBody): an edit carrying one is refused too.
+OE_FLAGS = ('allowUnwritten', 'allowUntested', 'acknowledgeUnverified')
+
+
+def _oe_guard(OE, b, oe):
+    """Raises (a SaveError, as OE's own refusals) for an outfit edit the app never writes: one carrying a flag of OE_FLAGS
+    (bad_request), one naming a money.STORY_GARMENTS garment the character does not own (story_garment, with the
+    piece and the outfit), or one naming a money.LUXURY_WATCHES hideout watch it does not own (hideout_watch, the same
+    way). Nothing is read from the save unless the edit names a story garment or a hideout watch."""
+    from sgx import featurelib, money as sgmoney
+    if isinstance(oe, dict):
+        for c in oe.values():
+            if not isinstance(c, dict):
+                continue
+            slots = c.get('slots')
+            if any(f in c for f in OE_FLAGS) or (isinstance(slots, dict) and any(
+                    isinstance(x, dict) and any(f in x for f in OE_FLAGS) for x in slots.values())):
+                raise featurelib.FeatureError('bad_request')
+    plan = OE._norm(oe)                  # OE's own reading of the edit (ids parsed as apply parses them); raises as it does
+    # 2026-12-11 review (save-safety-2): a hideout watch the character does not own is refused the same way (a gang hideout
+    # gives it; owning it first can stop that watch counting, the 0.6.5 rule). The Outfit studio offered it as a plain
+    # piece. No saved outfit in 584 saves here holds a watch its character does not own, so no slot gets stuck.
+    story = [(who, si, g, st) for who, (slots, _ack, _unt) in plan.items() for si, (kits, _label, _flag) in slots.items()
+             for g, st in kits if (g & 0xffffffff) in money.STORY_GARMENTS or (g & 0xffffffff) in money.LUXURY_WATCHES]
+    if not story:
+        return
+    owned, evs = {}, {}
+    s = featurelib.Save(b)
+    try:
+        t, inv = s.text(OE.SEC), s.text(sgmoney.SEC_INV)
+    except (KeyError, ValueError, TypeError, IndexError):
+        t = inv = None
+    for who, si, g, st in story:
+        if who not in owned:
+            evs[who], owned[who] = None, set()   # until shown otherwise: ownership not shown, so refused
+            try:
+                ev = OE._Evidence(t, inv, who) if t is not None else None
+                if ev is not None and ev.inv_ok:
+                    evs[who], owned[who] = ev, {x & 0xffffffff for x in ev.owned}
+            except (KeyError, ValueError, TypeError, StopIteration, IndexError):
+                pass                             # the wardrobe can't be read
+        if (g & 0xffffffff) not in owned[who]:
+            # a slot the game filled can hold such a piece already (one save of 411 here: Peep Toe Stilettos in a saved
+            # outfit, not owned). Any write of that slot would add it, so the message names the piece to take off.
+            try:
+                x = evs[who].component(g, st) if evs[who] is not None else {}
+                name = x.get('label') or x.get('name')
+            except Exception:                    # noqa: BLE001 - a name for the message only
+                name = None
+            code = 'story_garment' if (g & 0xffffffff) in money.STORY_GARMENTS else 'hideout_watch'
+            e = featurelib.FeatureError(code, '%08x%s' % (g & 0xffffffff, ' (%s)' % name if isinstance(name, str) and name else ''))
+            e.part, e.field = 'outfitEditor', '%s:%08x' % (who, si)
+            raise e
 
 
 def _oe():
@@ -2068,7 +2350,28 @@ def outfit_editor_check(slot_file, oe):
         raise Fail('bad_slot')
     OE, SE = _oe()
     try:
-        return {'problems': OE.check(_slot_bytes(slot), oe)}
+        b = _slot_bytes(slot)
+        _oe_guard(OE, b, oe)
+        return {'problems': OE.check(b, oe)}
+    except SE as e:
+        raise _oe_fail(e)
+
+
+# 2026-12-10 Outfit studio (Trial; the owner: "like a dummy of Lucia and Jason ... mix and match items ... save the outfit as
+# preset"): one read-only call with the picker's places, the character's garments by model with the state the Outfit
+# editor would write, and the ready-made looks (engine/outfit_studio.py). Saving goes through the Outfit editor (its check
+# and Prepare's 'outfitEditor'): nothing here writes.
+def outfit_studio_read(slot_file, who):
+    """/api/outfit_studio: the Outfit studio's data for one character (who 0 Lucia, 1 Jason) of the save (read only)."""
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    if type(who) is not int or who not in (0, 1):
+        raise Fail('bad_request', 'Pick Lucia or Jason.')
+    import outfit_studio
+    OE, SE = _oe()
+    try:
+        return outfit_studio.studio(_slot_bytes(slot), who)
     except SE as e:
         raise _oe_fail(e)
 
@@ -2079,6 +2382,7 @@ def _oe_apply(data, oe):
         return data, 0
     OE, SE = _oe()
     try:
+        _oe_guard(OE, data, oe)
         out, olog = OE.apply(data, oe)
     except SE as e:
         raise _oe_fail(e)
@@ -2090,17 +2394,64 @@ def _oe_apply(data, oe):
     return out, n
 
 
+def _take_place(new, live, tries=30):
+    """The folder `new` (mod\\.new\\<folder>: what the transfer library holds now) takes the place of the prepared folder
+    `live`. True when `live` holds the new files afterwards. It never fails the Prepare, which has worked already. While
+    a reader holds the old file open, Windows refuses to rename its folder: that is tried for 3 s, then the new files are
+    copied over the old ones, which works while a reader holds them. The old folder is set aside under a name of its
+    own (one that could not be deleted last time is never in the way), and it goes back when the new one cannot move
+    in, so the prepared folder is never missing or half built (third review). The game file itself is safe either way:
+    _import_slot keeps it beside the note until this returns True (_doctor_src)."""
+    aside = new.parent / ('old-%d-%d' % (os.getpid(), time.time_ns()))
+    why, done = None, False
+    for left in range(tries - 1, -1, -1):
+        try:
+            if live.exists():
+                live.rename(aside)
+            try:
+                new.rename(live)
+            except OSError:                                # a program holds a file of the new folder: the old one goes back
+                if aside.exists() and not live.exists():
+                    aside.rename(live)
+                raise
+            done = True
+            break
+        except OSError as e:                               # a reader (Inspect save, Save Doctor) holds the old file open
+            why = e
+            if left:
+                time.sleep(0.1)
+    if not done:
+        try:
+            for top, _ds, fs in os.walk(new):
+                to = live / Path(top).relative_to(new)
+                to.mkdir(parents=True, exist_ok=True)
+                for f in fs:
+                    shutil.copyfile(Path(top) / f, to / f)
+            done = True
+        except OSError as e:
+            log('the prepared folder on this PC could not take the new files (%s, then %s). Upload sends the new save; '
+                'Save Doctor and Inspect save read it from the copy kept beside it.' % (type(why).__name__, type(e).__name__))
+    shutil.rmtree(new.parent, ignore_errors=True)          # the folder before it, and what is left of an older try
+    return done
+
+
 def _import_slot(slot, data, changes, label=None, list_param=None):
     """Write `data` as the slot's game file into a copy of the slot's own folder (its sce_sys stays), encrypt it for the
     slot's own account, and import it into the transfer library for Upload."""
     sess = Path(STATE['session'])
-    mod = sess / 'mod' / Path(slot['dir']).name
-    if mod.exists():
-        shutil.rmtree(mod)
+    # 2026-12-11 review (a refused Prepare left half a state): the new file is built beside the prepared one, in
+    # mod\.new\<folder>, and takes its place only after GarlicSaves encrypted it and the transfer library took it. Before,
+    # the prepared folder and the saved-at time were replaced first: when the encrypt was refused (no network, "slow
+    # down"), Upload still sent the Prepare before it, but Inspect save and Save Doctor read the refused file, and a
+    # Save Doctor fix built on it. Now a Prepare that fails leaves the file, its time and the change list as they were.
+    live = sess / 'mod' / Path(slot['dir']).name          # the prepared folder: what Inspect save and Save Doctor read
+    mod = sess / 'mod' / '.new' / live.name               # the one this call builds (same folder name: the zip's paths)
+    note = sess / 'mod' / (slot['file'] + '.json')        # 0.8.8: what the library holds for this slot (safe_backup asks)
+    shutil.rmtree(mod.parent, ignore_errors=True)
     shutil.copytree(slot['dir'], mod)
     # 0.6.0 Trial (the owner: "which one is the one I just updated?"): the save's own saved-at time becomes now, so the
     # edited save looks just saved; the page shows that time and where to open it in the game (Upload step)
-    data, slot['editedAt'] = money.stamp_saved(data, time.time())
+    data, edited_at = money.stamp_saved(data, time.time())
     (mod / slot['inner']).write_bytes(data)
     # After a Save Swap the slot's label (the name in the game's Load menu) takes the name of the save swapped in, so the
     # menu shows the game that is really inside. A save without a name (a bare SARC file) keeps the slot's own label.
@@ -2121,12 +2472,36 @@ def _import_slot(slot, data, changes, label=None, list_param=None):
             for f in sorted(fs):
                 fp = Path(root) / f
                 zf.write(fp, fp.relative_to(mod.parent).as_posix())
-    stage('encrypting')
-    enc = sess / 'enc'; enc.mkdir(exist_ok=True)
-    out = G.encrypt(str(z), slot['account'], str(enc / slot['file']), on_status=lambda s: log('encrypt: ' + s))
-    stage('importing')
-    run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), slot['file'], out])
+    try:
+        stage('encrypting')
+        enc = sess / 'enc'; enc.mkdir(exist_ok=True)
+        out = G.encrypt(str(z), slot['account'], str(enc / slot['file']), on_status=lambda s: log('encrypt: ' + s))
+        stage('importing')
+        run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), slot['file'], out])
+    except BaseException:
+        shutil.rmtree(mod.parent, ignore_errors=True)      # refused: the last prepared file stays the one the page reads
+        raise
+    # 2026-12-11 second review: the library holds the new save from here on and Upload sends it, so nothing below may fail
+    # the Prepare (a folder that could not change places left the page saying "failed" while Upload sent the new save).
+    # The game file and the note come first: if the engine ends before the folders changed places, or they cannot, the
+    # note still names what the library holds (safe_backup then leaves the older prepared file out, the page shows the
+    # right saved-at time) and Save Doctor, Inspect save and the weapon-variants fix read the kept file (_doctor_src).
+    side = sess / 'mod' / (slot['file'] + '.dat')
+    try:
+        side.write_bytes(data)
+    except OSError:
+        pass
+    try:
+        note.write_text(json.dumps({'sha': hashlib.sha256(data).hexdigest(), 'editedAt': edited_at, 'kinds': sorted({str(c.get('kind')) for c in changes or [] if isinstance(c, dict)})}), 'utf-8')
+    except OSError:
+        pass
+    try:
+        if _take_place(mod, live):
+            side.unlink(missing_ok=True)                   # the prepared folder holds it now
+    except Exception as e:                                 # whatever happens here, the Prepare stands
+        log('the prepared folder on this PC could not take the new files (%s)' % type(e).__name__)
     with LOCK:
+        slot['editedAt'] = edited_at
         slot['modified'] = True; slot['changes'] = changes
         STATE['readyToUpload'] = True
     stage('ready_to_upload')
@@ -2331,6 +2706,63 @@ def car_look_delete(look_id):
     return car_looks()
 
 
+# ---- Share codes (0.8.9 Trial; the owner, 2026-12-10: "someone can share with others in our tool?"): Save Garage's SG1
+# outfit codes and SGV1 vehicle codes (engine/sharecodes.py, Save Garage by NotHGM, GPL-3.0). Nothing here writes a save:
+# a pasted outfit goes on through the Outfit editor (its checks and _oe_guard), a pasted car through the phone list.
+def _share():
+    import sharecodes
+    from sgx import savedit
+    return sharecodes, savedit.SaveError
+
+
+def _share_fail(e):
+    return Fail(str(e) or 'bad_request', str(getattr(e, 'detail', '') or ''))
+
+
+def share_read(text):
+    """/api/share_read {text}: what a pasted share code holds (sharecodes.read), nothing written."""
+    S, SE = _share()
+    try:
+        return S.read(text)
+    except SE as e:
+        raise _share_fail(e)
+
+
+def share_outfit_code(slot_file, who, outfit):
+    """/api/share_outfit_code {slot, who, outfit}: the SG1 code of one outfit slot of the open save (read only)."""
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    S, SE = _share()
+    b = _slot_bytes(slot)
+    try:
+        return S.outfit_code(b, who, outfit)
+    except SE as e:
+        raise _share_fail(e)
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise Fail('not_offered', 'this outfit cannot be read')
+
+
+def share_car_code(slot_file, key):
+    """/api/share_car_code {slot, key}: the SGV1 code of one car of the open save (read only)."""
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    S, SE = _share()
+    b = _slot_bytes(slot)
+    try:
+        return S.car_code(b, key)
+    except (SE, money.SaveError) as e:
+        raise _share_fail(e)
+    except (KeyError, IndexError, TypeError, ValueError, struct.error):
+        raise Fail('share_unsupported', 'this car cannot be read')
+
+
+def share_picks():
+    """/api/share_picks: the ready shared builds (engine/rims/shared_builds.json), each read as /api/share_read reads it."""
+    return {'picks': _share()[0].picks()}
+
+
 # ---- Claude Lab (0.6.0, owner build only; engine/claude_lab.py): the owner sends a save and a note to Claude, on this PC
 # only; Claude answers in the lab folder and puts the saves it makes into Save Swap as "Claude".
 def lab_api(path, body):
@@ -2363,6 +2795,9 @@ def save_summary(b):
     one = lambda k: next((i for i in items if i['kind'] == k), None)
     per = lambda k, n: next((i for i in items if i['kind'] == k and i.get('inv') == n), None)
     vm = lambda i: {'v': i.get('value', 0), 'max': i.get('max')} if i else None
+    # 0.8.7: the collect row's max is found + what the editor may add now; the ones it leaves to the game ('held': Wyman's
+    # cars, locked scans) still count in what the save holds: found of every findable one, as before
+    cm = lambda i: {'v': i.get('value', 0), 'max': i['max'] + i['held']} if i and type(i.get('max')) is int and type(i.get('held')) is int else vm(i)
     out['money'] = {k: (one(k) or {}).get('value') for k in ('bank', 'cash', 'savings') if one(k)}
     try:
         cars = neon_vehicles.save_cars(b)
@@ -2396,7 +2831,7 @@ def save_summary(b):
     out['chars'] = chars
     tr = [i for i in items if i['kind'] == 'trophyset']
     out['progress'] = {k: v for k, v in (
-        ('map', vm(one('fog'))), ('collectibles', vm(one('collect'))),
+        ('map', vm(one('fog'))), ('collectibles', cm(one('collect'))),
         ('records', {'v': sum(i.get('done', i['value']) for i in tr), 'max': sum(i.get('total', i.get('max') or 0) for i in tr)} if tr else None)) if v}
     return out
 
@@ -2424,13 +2859,269 @@ def _repad(data):
     return out, len(data) - end, len(out) - end
 
 
-def job_swap(source_id, slot_file):
+# ---- Safe swap (2026-12-10, the owner: "they have option to backup save and they can restore later if they didnt like that
+# save"): before any save is replaced (Community, Share with Friends, Save Swap, a restore), the user's own save is kept in
+# DATA/safe_backups; Community -> My backups lists them and puts one back, also weeks later and into any of their saves.
+SAFE_KEEP = 60                  # per PS5 user; the newest stay
+_SAFE_SHA = {}
+
+
+def _safe_dir():
+    return DATA / 'safe_backups'
+
+
+def _file_sha(f):
+    """sha256 of a file that does not change, cached by path, size and time."""
+    st = f.stat()
+    key = (str(f), st.st_size, st.st_mtime_ns)
+    if key not in _SAFE_SHA:
+        _SAFE_SHA[key] = hashlib.sha256(f.read_bytes()).hexdigest()
+    return _SAFE_SHA[key]
+
+
+def _safe_rows():
+    """Every kept save on this PC, newest first, with its path; the copies Share with Friends made before 0.8.8 too."""
+    rows, seen = [], set()
+    for root in (_safe_dir(), FRIEND_BACKUPS):
+        for d in sorted((x for x in root.glob('*') if x.is_dir() and not x.name.startswith('.')), reverse=True) if root.is_dir() else []:
+            try:
+                info = json.loads((d / 'info.json').read_text('utf-8'))
+                f = next(x for x in sorted(d.iterdir()) if x.is_file() and (x.name == 'memory.dat' or x.name.startswith('SARC')))
+                with open(f, 'rb') as fh:
+                    if fh.read(4) != b'JSAV':
+                        continue
+                sha, size, when = _file_sha(f), f.stat().st_size, int(info.get('when') or 0)
+                if info.get('sha256') not in (None, sha):       # changed on the disk since: never offered as "your save"
+                    log('safe swap: the backup %s is damaged, left out' % d.name)
+                    continue
+                progress, game_saved = swap_info(f)
+            except (OSError, ValueError, AttributeError, TypeError, StopIteration):     # also: deleted while this list is made
+                continue
+            uid, name = str(info.get('userId') or ''), str(info.get('user') or '')       # two PS5 users can have the same name
+            if (sha, uid or '@' + name) in seen:
+                continue
+            seen.update({(sha, uid), (sha, '@' + name)} if uid else {(sha, '@' + name)})
+            came = info.get('for') if isinstance(info.get('for'), dict) else {}
+            rows.append({'id': d.name, 'save': str(info.get('save') or '')[:80], 'user': str(info.get('user') or '')[:80],
+                         'userId': str(info.get('userId') or ''), 'slot': str(info.get('slot') or ''), 'when': when, 'size': size,
+                         'progress': progress, 'gameSaved': game_saved, 'edited': info.get('edited') is True,
+                         'before': str(came.get('title') or '')[:80], 'sha': sha, 'path': f,
+                         'at': info['at'] if isinstance(info.get('at'), int) and info['at'] // 10 ** 9 == when else when * 10 ** 9,
+                         'whose': info.get('whose') if info.get('whose') in ('shared', 'was') else 'own', 'wasTitle': str(info.get('wasTitle') or '')[:80]})
+    return sorted(rows, key=lambda r: -r['at'])         # exact: two made in the same second keep their order
+
+
+def safe_backups():
+    """POST /api/backups: the kept saves (no path, no account id); mine: of the PS5 user on this page."""
+    u = STATE.get('user') or {}
+    return {'items': [{**{k: v for k, v in r.items() if k not in ('path', 'sha', 'userId', 'whose', 'wasTitle', 'at')},
+                       'mine': bool(u) and (r['userId'] == str(u.get('id') or '') if r['userId'] else r['user'] == str(u.get('name') or ''))}
+                      for r in _safe_rows()]}
+
+
+def _safe_put(f, sce, slot, title, edited, holds=('own', '')):
+    """Keep one save file. The same bytes of the same user are kept once (it moves to the top). Read back and compared."""
+    u, data = STATE.get('user') or {}, f.read_bytes()
+    sha, uid = hashlib.sha256(data).hexdigest(), str(u.get('id') or '')
+    info = {'v': 1, 'slot': slot['file'], 'save': slot.get('subtitle') or '', 'user': u.get('name') or '', 'userId': uid,
+            'when': int(time.time()), 'at': time.time_ns(), 'sha256': sha, 'edited': edited, 'for': {'title': title}, 'whose': holds[0], 'wasTitle': holds[1]}
+    had = next((r for r in _safe_rows() if r['sha'] == sha and r['userId'] == uid and r['path'].parent.parent == _safe_dir()), None)
+    if had:
+        tmp = had['path'].parent / 'info.json.tmp'
+        tmp.write_text(json.dumps(info, ensure_ascii=False), 'utf-8')
+        os.replace(tmp, had['path'].parent / 'info.json')
+        return had['id']
+    name = '%s-%s-%s' % (time.strftime('%Y%m%d-%H%M%S'), re.sub(r'[^0-9A-Za-z_-]', '_', slot['file'])[:40], hashlib.sha256((sha + uid).encode()).hexdigest()[:10])
+    tmp = _safe_dir() / ('.' + name)
+    shutil.rmtree(tmp, ignore_errors=True)
+    (tmp / 'sce_sys').mkdir(parents=True)
+    g = tmp / Path(slot['inner']).name
+    g.write_bytes(data)
+    if (sce / 'param.sfo').is_file():               # its name and its entry in the game's Load menu come back with it
+        shutil.copyfile(sce / 'param.sfo', tmp / 'sce_sys' / 'param.sfo')
+    (tmp / 'info.json').write_text(json.dumps(info, ensure_ascii=False), 'utf-8')
+    if g.read_bytes() != data:
+        raise OSError('the copy does not match')
+    os.rename(tmp, _safe_dir() / name)
+    return name
+
+
+def safe_backup(slot, title=''):
+    """Keep the user's own save of this slot before another one replaces it: the save as the PS5 gave it, always, and the
+    edited one when there is one. A save that was only swapped in and never uploaded is not the user's, so it is not kept.
+    Nothing is replaced when this fails (backup_failed)."""
+    try:
+        _safe_dir().mkdir(parents=True, exist_ok=True)
+        own = Path(slot['dir']) / slot['inner']
+        bid = _safe_put(own, Path(slot['dir']) / 'sce_sys', slot, title, False, _holds({k: v for k, v in slot.items() if k != 'base'}))
+        sess = Path(STATE['session'])
+        mod = sess / 'mod' / Path(slot['dir']).name / slot['inner']
+        if slot.get('modified') and mod.is_file() and mod.read_bytes() != own.read_bytes():
+            done = _prepared(sess, slot['file'])          # what the last finished import of this slot wrote, and its changes
+            whole = not done or done.get('sha') == hashlib.sha256(mod.read_bytes()).hexdigest()     # no: a try that failed half way
+            edits = (slot.get('changes') or []) if not done else done.get('kinds') or []
+            edited = any((c.get('kind') if isinstance(c, dict) else c) != 'swap' for c in edits)
+            if whole and (not slot.get('base') or edited or (sess / 'uploaded').exists()):
+                label = (slot.get('swappedFrom') or {}).get('subtitle') if slot.get('base') else ''
+                bid = _safe_put(mod, mod.parent / 'sce_sys', {**slot, 'subtitle': label or slot.get('subtitle')}, title, True, _holds(slot))
+    except (OSError, ValueError) as e:
+        raise Fail('backup_failed', 'Your own save could not be copied first, so nothing was replaced (%s).' % type(e).__name__)
+    log('safe swap: your own save "%s" is kept on this PC (%s)' % (slot.get('subtitle') or slot['file'], bid))
+    return bid
+
+
+def _safe_trim(keep=''):
+    """Only the newest SAFE_KEEP of this PS5 user stay. Runs after a swap has finished, never before: a save that is being
+    put back, or one kept a moment ago, is not deleted on the way. `keep`: the id of a save just put back."""
+    uid = str((STATE.get('user') or {}).get('id') or '')
+    for r in [r for r in _safe_rows() if r['userId'] == uid and r['path'].parent.parent == _safe_dir()][SAFE_KEEP:]:
+        if r['id'] != keep:
+            shutil.rmtree(r['path'].parent, ignore_errors=True)
+
+
+def _prepared(sess, slot_file):
+    """What the last finished _import_slot of this slot wrote: {sha, kinds}; {} for a download from before 0.8.8."""
+    try:
+        v = json.loads((Path(sess) / 'mod' / (slot_file + '.json')).read_text('utf-8'))
+        return v if isinstance(v, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def download_old():
+    """True when this download may be older than what is on the PS5 now: it was uploaded already, or it is more than
+    RESTORE_HOURS old (restore_session's rule). Upload sends every save of the download, so progress made in the game since
+    would go back; putting another save in place then needs a new download first (save_download_old)."""
+    if not STATE.get('session') or not STATE.get('slots'):
+        return False
+    sess = Path(STATE['session'])
+    if (sess / 'uploaded').exists():
+        return True
+    try:
+        return time.time() - time.mktime(time.strptime(sess.name, '%Y%m%d-%H%M%S')) > RESTORE_HOURS * 3600
+    except (ValueError, OverflowError):
+        return False
+
+
+def need_fresh():
+    if download_old():
+        raise Fail('save_download_old', 'Download your saves from the PS5 again first, so nothing you played since is lost.')
+
+
+def _took_file():
+    return _safe_dir() / 'took.json'
+
+
+def _took():
+    try:
+        v = json.loads(_took_file().read_text('utf-8'))
+        return v if isinstance(v, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _whose(src):
+    """Whose game a swapped-in save is: 'shared' (Community, a friend), 'own' (a save kept as the user's own), 'was'
+    when that is not known (a folder, another PS5 user, also an older download: it can hold a shared save): the page then
+    asks, it never guesses."""
+    who = str((src or {}).get('user') or '')
+    if who.startswith(('Community: ', 'Friend: ')):
+        return 'shared'
+    return 'own' if who == 'your backup' else 'was'
+
+
+def _holds(slot):
+    """(whose, title) of the game this slot holds now, for note_took and for a backup's own note."""
+    if slot.get('base'):
+        came = slot.get('swappedFrom') or {}
+        return came.get('whose') or _whose(came), str(came.get('wasTitle') or came.get('subtitle') or '')[:80]
+    for key, whose in (('took', 'shared'), ('tookWas', 'was')):
+        if slot.get(key) is not None:
+            return whose, str(slot[key])[:80]
+    return 'own', ''
+
+
+def _took_key(uid, title):
+    return '%s|%s' % (uid or '', title or '')        # one PS5 user can have saves of two game versions, with the same slot names
+
+
+def note_took(sess):
+    """After an Upload, written new for every save of this PS5 user: does it hold somebody else's game, and the time inside
+    it. So the page never calls a shared save the main one, and never calls the user's own game spare because it has less
+    progress. What a slot holds comes from this download and this Upload only, never from the note before; only a save that is
+    not on this page (it could not be unlocked) keeps its old note."""
+    try:
+        key, all_ = _took_key((STATE.get('user') or {}).get('id'), STATE.get('title')), _took()
+        here = {s['file'] for s in STATE.get('slots') or [] if not s.get('locked')}
+        mine = {f: v for f, v in (all_.get(key) or {}).items() if f not in here}
+        for s in STATE.get('slots') or []:
+            if s['file'] not in here:
+                continue
+            whose, title = _holds(s)
+            if whose != 'own':
+                mine[s['file']] = {'title': title, 'whose': whose, 'saved': (s.get('editedAt') if s.get('modified') else s.get('gameSaved')) or 0}
+        all_[key] = mine
+        _safe_dir().mkdir(parents=True, exist_ok=True)
+        tmp = _took_file().with_suffix('.tmp')
+        tmp.write_text(json.dumps(all_, ensure_ascii=False), 'utf-8')
+        os.replace(tmp, _took_file())
+    except (OSError, ValueError, TypeError, AttributeError) as e:
+        log('safe swap: the note about swapped saves was not written (%s)' % type(e).__name__)
+
+
+def mark_took(slots, uid, title):
+    """slot['took'] = the title of the shared save an earlier Upload put there, while nobody has played on in it;
+    slot['tookWas'] when it was played since, or it is not known whose it is: the page asks before that one is replaced."""
+    mine = _took().get(_took_key(uid, title)) or {}
+    for s in slots:
+        t = mine.get(s['file']) if isinstance(mine, dict) else None
+        if isinstance(t, dict):
+            same = t.get('whose') == 'shared' and t.get('saved') and s.get('gameSaved') == t['saved']
+            s['took' if same else 'tookWas'] = str(t.get('title') or '')
+    return slots
+
+
+def job_backup_restore(backup_id, slot_file):
+    """/api/backup_restore {id, slot}: put a kept save back into a save of the user on this page, then Upload."""
+    slot = next((s for s in STATE['slots'] if s['file'] == slot_file and not s.get('locked')), None)
+    if not slot:
+        raise Fail('bad_slot')
+    r = next((x for x in _safe_rows() if x['id'] == backup_id), None)
+    if not r:
+        raise Fail('backup_gone', 'that backup is no longer on this PC')
+    need_fresh()
+    orig = Path(STATE['session']) / 'orig' / slot['file']
+    if r['sha'] == hashlib.sha256((Path(slot['dir']) / slot['inner']).read_bytes()).hexdigest() and orig.is_file():
+        # the very save the PS5 gave in this download: its own file goes back as it was (Restore original, this save only)
+        if not slot['modified']:
+            raise Fail('no_change')
+        safe_backup(slot, r['save'])
+        stage('importing')
+        run_tool(['poc.dt_local_saves', 'import', str(Path(STATE['session']) / 'lib'), str(STATE['entryId']), slot['file'], str(orig)])
+        if slot.get('base'):
+            Path(slot['base']).unlink(missing_ok=True)
+            _use_base(slot, None)
+        with LOCK:
+            slot['modified'] = False; slot['changes'] = []; slot.pop('editedAt', None); slot.pop('skipped', None)
+            STATE['readyToUpload'] = True
+        _safe_trim(r['id'])
+        log('safe swap: %s is the downloaded save again' % slot['file'])
+        stage('ready_to_upload')
+        return
+    title = _slot_title(str(r['path'].parent))
+    job_swap(None, slot_file, {'user': 'your backup', 'subtitle': r['save'], 'file': r['path'].name, 'path': str(r['path']),
+                               'progress': r['progress'], 'title': title, 'region': REGIONS.get(title) if title else None,
+                               'whose': r['whose'], 'wasTitle': r['wasTitle']})
+    _safe_trim(r['id'])
+
+
+def job_swap(source_id, slot_file, src=None):
     """Swap the game data of `source_id` (from swap_sources) into the slot `slot_file` of the user on this page. The source
     goes in with its JSON byte for byte and the game's zero bytes after it (_repad); one that does not read is refused."""
     slot = next((s for s in STATE['slots'] if s['file'] == slot_file and not s.get('locked')), None)
     if not slot:
         raise Fail('bad_slot')
-    src = next((s for s in swap_sources() if s['id'] == source_id), None)
+    src = src or next((s for s in swap_sources() if s['id'] == source_id), None)      # src: a kept save (job_backup_restore)
     if not src:
         raise Fail('save_stale_item', 'that save is no longer on this PC')
     stage('patching')
@@ -2446,23 +3137,31 @@ def job_swap(source_id, slot_file):
     if data == Path(slot.get('base') or Path(slot['dir']) / slot['inner']).read_bytes() and \
             (not src['subtitle'] or src['subtitle'] == (slot.get('swappedFrom') or {}).get('subtitle', slot.get('subtitle'))):
         raise Fail('no_change')      # the same game is there already; a different name still goes through, so the menu shows it
+    try:
+        lp = sfo_fields(Path(src['path']).parent / 'sce_sys' / 'param.sfo').get('SAVEDATA_LIST_PARAM')
+        lp = lp if isinstance(lp, bytes) and len(lp) == 4 else None
+    except Exception:
+        lp = None                                 # a bare SARC file has no label: the slot keeps its own menu entry
+    safe_backup(slot, src.get('subtitle') or src.get('user') or '')      # 0.8.8: the user's own save first, always
     log('save swap: %s %s (%s) -> %s of %s' % (src['user'], src['subtitle'], src['file'], slot['file'], (STATE.get('user') or {}).get('name')))
     to_title = _slot_title(slot.get('dir'))
     if src.get('title') and to_title and src['title'] != to_title:     # the target keeps its sce_sys: the save takes its region
         log('region converter: %s (%s) -> %s (%s)' % (REGIONS.get(src['title'], '?'), src['title'], REGIONS.get(to_title, '?'), to_title))
     if data != raw:
         log('save swap: end of the save set as the game writes it, %d zero bytes after its JSON (it had %d bytes there)' % (now, had))
-    try:
-        lp = sfo_fields(Path(src['path']).parent / 'sce_sys' / 'param.sfo').get('SAVEDATA_LIST_PARAM')
-        lp = lp if isinstance(lp, bytes) and len(lp) == 4 else None
-    except Exception:
-        lp = None                                 # a bare SARC file has no label: the slot keeps its own menu entry
     _import_slot(slot, data, [{'kind': 'swap', 'from': 0, 'to': 1}], label=src['subtitle'] or None, list_param=lp)
     base = _swap_file(Path(STATE['session']), (STATE.get('user') or {}).get('id'), slot['file'])     # later edits of this slot start from here
     base.parent.mkdir(parents=True, exist_ok=True)
     base.write_bytes(data)
     _use_base(slot, base, {'user': src['user'], 'subtitle': src['subtitle'], 'file': src['file'], 'progress': src.get('progress'),
-                           'listParam': lp.hex() if lp else '', 'title': src.get('title'), 'region': src.get('region')})
+                           'listParam': lp.hex() if lp else '', 'title': src.get('title'), 'region': src.get('region'),
+                           'whose': src.get('whose') or _whose(src), 'wasTitle': src.get('wasTitle') or ''})
+    try:                                          # an editor restart before Upload still knows what came in (restore_session)
+        base.with_name(base.name + '.json').write_text(json.dumps(slot['swappedFrom'], ensure_ascii=False), 'utf-8')
+    except OSError:
+        pass
+    if src['user'] != 'your backup':              # job_backup_restore does it itself: the save just put back stays
+        _safe_trim()
 
 
 SWAP_MANY_MAX = 3      # 2026-12-04, the owner: "highlight 2 or 3 saves and swap them" in one go
@@ -2702,6 +3401,7 @@ def job_comm_get(item, slot_file):
     slot = next((s for s in STATE['slots'] if s['file'] == slot_file and not s.get('locked')), None)
     if not slot:
         raise Fail('bad_slot')
+    need_fresh()
     cid = str(item.get('id') or '')
     if not c.CID_RE.fullmatch(cid):
         raise Fail('comm_gone')
@@ -2835,7 +3535,7 @@ def friend_take_back(body):
 
 def _friend_backup(slot):
     """Copies the slot's own game file (and its sce_sys) to FRIEND_BACKUPS before a friend's save replaces it."""
-    f = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])
+    f = Path(slot['dir']) / slot['inner']         # 0.8.8: never a save that was only tried here (slot['base'])
     d = FRIEND_BACKUPS / ('%s-%s' % (time.strftime('%Y%m%d-%H%M%S'), re.sub(r'[^0-9A-Za-z_-]', '_', slot['file'])))
     d.mkdir(parents=True, exist_ok=True)
     shutil.copy2(f, d / Path(slot['inner']).name)
@@ -2843,7 +3543,7 @@ def _friend_backup(slot):
     if sce.is_dir():
         shutil.copytree(sce, d / 'sce_sys', dirs_exist_ok=True)
     (d / 'info.json').write_text(json.dumps({'slot': slot['file'], 'save': slot.get('subtitle') or '', 'user': (STATE.get('user') or {}).get('name'),
-                                             'when': int(time.time())}), 'utf-8')
+                                             'userId': str((STATE.get('user') or {}).get('id') or ''), 'when': int(time.time())}), 'utf-8')
     old = sorted((x for x in FRIEND_BACKUPS.glob('*') if x.is_dir()), key=lambda x: x.name, reverse=True)
     for x in old[FRIEND_BACKUPS_KEEP:]:
         shutil.rmtree(x, ignore_errors=True)
@@ -2856,6 +3556,7 @@ def job_friend_get(code, slot_file):
     slot = next((s for s in STATE['slots'] if s['file'] == slot_file and not s.get('locked')), None)
     if not slot:
         raise Fail('bad_slot')
+    need_fresh()
     code = c.friend_code(code)
     if not code:
         raise Fail('friend_no_code', 'A code has 8 letters and numbers, like ABCD-EFGH.')
@@ -3629,6 +4330,7 @@ def job_upload():
     settle_save(ticket, True)
     time.sleep(3)
     (sess / 'uploaded').touch()                 # 已传回的下载不再自动接上
+    note_took(sess)
     stage('uploaded')
     with LOCK:
         STATE['readyToUpload'] = False
@@ -4000,7 +4702,9 @@ TRIALS_ALWAYS_OPEN = True
 # data), XenoKing its front page (neon_catalog keeps that off by default; its PAGE_RULES still check the address). None:
 # a XenoKing label opens nothing (no_credit_page).
 XENOKING_PAGE = 'https://www.xenoverse2saveeditor.fun/'
+SG_PAGE = 'https://github.com/NotHGM/save-garage'
 CREDIT_KINDS = {'v': 'vehicles', 'w': 'weapons'}
+UI_TYPES = {'.woff2': 'font/woff2'}     # 2026-12-10: the page's own fonts (ui/fonts); Windows' list does not know the type
 PIC_ROUTE = re.compile(r'/pic/(v|w)/([a-z0-9_]{1,48})\.webp')       # GET /pic/v|w/<stem>.webp?v=<catalog version>
 SO_ROUTE = re.compile(r'/pic/s/(so_[0-9a-f]{8}_[0-9a-f]{8})\.webp')   # 0.8.4: a standout's photo (engine\standouts, DKSus17 via Save Garage)
 CAR_ROUTE = re.compile(r'/pic/c/([a-z0-9_]{1,48})\.webp')         # Car Studio: a car's picture (engine\rims\cars, via six.mics.dev)
@@ -4008,8 +4712,16 @@ MOD_ROUTE = re.compile(r'/pic/m/([a-z0-9_]{1,48})\.webp')        # Car Studio: a
 DRAFT_ROUTE = re.compile(r'/pic/d/([0-9a-f]{16})\.webp')        # Community saves: a photo picked for a share (its preview)
 COMM_ROUTE = re.compile(r'/pic/k/([0-9a-f]{12})_([0-3])\.webp')     # Community saves: a shared save's photo (engine/community.py)
 OUTFIT_ROUTE = re.compile(r'/pic/o/([a-z0-9_]{1,48})\.webp')     # Outfits: the owner's own outfit pictures (engine/rims/outfits, his screenshots)
+SHARE_ROUTE = re.compile(r'/pic/share/([a-z0-9_]{1,48})\.webp')  # 0.8.9 Trial: a shared build's picture (engine/rims/shared)
 CLOTH_ROUTE = re.compile(r'/pic/g/([a-z0-9_]{1,48})\.webp')      # Clothing: a style's picture (engine/rims/clothes, via six.mics.dev)
 RIM_ROUTE = re.compile(r'/pic/r/(rim_[a-z0-9_]{1,48})\.webp')     # Car Studio: a rim's thumbnail (engine\rims, via six.mics.dev)
+# 2026-12-10: the page's own files, by their ending. mimetypes asks the Windows registry before its own table, and on
+# some PCs the registry says .js is text/plain (an editor or an old installer wrote that). A browser refuses a module
+# script of such a type, so the Outfit studio's 3D viewer (ui/sg3d, ui/vendor/three: ES modules) would not load there;
+# a style sheet that is not text/css is refused the same way. Each value is what Python's own table says, so nothing
+# changes on a PC whose registry is right (engine/test_page_types.py).
+PAGE_TYPES = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+              '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.wasm': 'application/wasm'}
 RIM_PAGE = 'https://six.mics.dev/vehicles/wheels'
 PIC_ID = re.compile(r'[a-z0-9_]{1,48}')
 _TESTED = {'key': None, 'doc': {}}
@@ -4128,6 +4840,17 @@ def money_policy(pol=None):
             'items_max_new': imax, 'allow_trial': pol['trials'],
             'gunkits': rel['gunkits'], 'presets': rel['presets'], 'outfitwear': rel['outfitwear'], 'garments': rel['garments'],
             'gunrows': rel['gunrows'], 'gangops': rel['gangops'],
+            # 2026-12-10 Trial: the exploration pack's rows (engine/explore_trials.py, by Whiteshark). Open in every build
+            # (the owner, 2026-12-03: trials are always visible). A switch here because the rows cost about half a second
+            # a save: only scan_save asks for them, not the quick "is this a save" scans
+            'explore': True,
+            # 2026-12-10 Trial: "Play as Mandy" (engine/play_as.py; the owner: "just add it to the tool and ill test").
+            # In the owner build only until he has tested it on his PS5 (no credit is owed for the look: his word,
+            # 2026-12-11, NOTICE.md). When he says users get it: without the owner test, and a WHATS_NEW line.
+            # Never in the library editor, whose copies can go to any PS5 user by Save Swap: its policy is the one
+            # without Test mode (policy_now(test=False): testMode 'on' is False there, also on the day tested.json
+            # opens trials for users). check_changes refuses the change by name wherever this is off
+            'playas': pol.get('owner') is True and pol.get('trials') is True and (pol.get('testMode') or {}).get('on') is True,
             # 2026-12-03 Replace (a car out, the picked one in): a trial, so only where trials are open (the owner build)
             'replace': bool(pol['trials'] and rel['phonecars']),
             'preset_kinds': None if pol['testMode']['on'] else list(pol['presetKinds']), 'body_sets': pol['bodySets']}
@@ -4138,15 +4861,38 @@ def policy_sig(mp):
 
 
 def scan_save(data, mp):
-    """money.scan under the 0.4.0 policy `mp` (money_policy). The policy changes only the phone list's row, so while the
-    phone list is off this is 0.3.3's call itself, with the same result (tools and tests that stand in for money work)."""
-    return money.scan(data, mp) if mp.get('phone') or mp.get('gangops') else money.scan(data)
+    """money.scan under the 0.4.0 policy `mp` (money_policy). The policy changes only the phone list's row, the gang
+    operations row and (2026-12-10) the exploration pack's rows and the "Play as" row, so while all four are off this is
+    0.3.3's call itself, with the same result (tools and tests that stand in for money work). The pack is always on in
+    money_policy(), so it counts only for a money that has it (money.explore_items): an older money.py standing in gets
+    0.3.3's call; the same holds for "Play as" (money.playas_items; on in the owner build only, never in its library
+    editor)."""
+    pack = mp.get('explore') and hasattr(money, 'explore_items')
+    playas = mp.get('playas') and hasattr(money, 'playas_items')
+    return money.scan(data, mp) if mp.get('phone') or mp.get('gangops') or pack or playas else money.scan(data)
+
+
+def _explore_change(c):
+    """A change of one of the exploration pack's rows (money.EXPLORE_KINDS; 2026-12-10 Trial). Never one for a money
+    without the pack (an older money.py standing in, as in scan_save)."""
+    return isinstance(c, dict) and c.get('src') in getattr(money, 'EXPLORE_KINDS', ())
+
+
+def _playas_change(c):
+    """A change of a "Play as" row (money.playas_items; 2026-12-10 Trial, engine/play_as.py)."""
+    return isinstance(c, dict) and c.get('src') == 'playas'
+
+
+def _patch_policy(changes, mp):
+    """True when patch_save runs money.patch under the policy `mp` (and so checks against a scan under it)."""
+    return bool(mp.get('gunrows') or any(isinstance(c, dict) and (SRC_KIND.get(c.get('src')) or c.get('swap')) for c in changes)
+                or any(_explore_change(c) or _playas_change(c) for c in changes))      # these rows are only in a scan under the policy
 
 
 def patch_save(data, changes, mp):
     """money.patch under the 0.4.0 policy `mp` when the edit holds a 0.4.0 kind or the policy's gunrows is on (Tier 1 rows
     and ammo as Neon Tide writes them); otherwise 0.3.3's call itself: no other part of the policy changes an old kind."""
-    if mp.get('gunrows') or any(isinstance(c, dict) and (SRC_KIND.get(c.get('src')) or c.get('swap')) for c in changes):
+    if _patch_policy(changes, mp):
         return money.patch(data, changes, mp)
     return money.patch(data, changes)
 
@@ -4206,9 +4952,12 @@ def catalog_summary():
 def _trial_picks(changes):
     """The trial picks of `changes` (choice 2: locked for users), minus what tested.json lists: phone-list cars
     (neon_vehicles.trial: aircraft, police, shared, untried), saved outfits and the 22 garments.json clothes never seen in a
-    save (neon_outfits.trial_picks). Gun kits, parts and finishes are gated by their writer (neon_weapons, allow_trial)."""
+    save (neon_outfits.trial_picks). Gun kits, parts and finishes are gated by their writer (neon_weapons, allow_trial).
+    2026-12-10: a "Play as" look is a trial pick as well (not tested on a PS5), so the library editor refuses it by name."""
     out = []
     for ch in changes:
+        if _playas_change(ch):
+            out.append('play as look')
         if ch.get('src') == 'phone' and neon_vehicles is not None:
             for x in ch.get('pick') or []:
                 m = neon_vehicles.pick_entry(x)
@@ -4243,7 +4992,8 @@ def _trial_picks(changes):
 def check_changes(slot, changes, pol):
     """0.4.0 gates of job_patch, before money.patch: a kind the policy has not released (not_released), a trial pick while
     trials are locked (trial_not_allowed), a Clothing ('wardrobe') pick that is not one of today's pieces
-    (save_not_in_catalog: the garments.json clothes go as the 'garment' pick; money.patch would drop it silently)."""
+    (save_not_in_catalog: the garments.json clothes go as the 'garment' pick; money.patch would drop it silently), and a
+    "Play as" change under a policy that has no such card (trial_not_allowed, 'play as look')."""
     if not isinstance(changes, list) or not all(isinstance(c, dict) for c in changes):
         raise Fail('save_stale_item')
     for ch in changes:
@@ -4255,7 +5005,9 @@ def check_changes(slot, changes, pol):
             pick = ch['pick']
             if not isinstance(pick, list) or any(type(i) is not int or not 0 <= i < size for i in pick):
                 raise Fail('save_not_in_catalog')
-    if not pol['trials']:
+    if any(_playas_change(c) for c in changes) and not money_policy(pol).get('playas'):
+        raise Fail('trial_not_allowed', 'play as look')      # 2026-12-11: no card in this policy (a users' build, the
+    if not pol['trials']:                                    # library editor): refused by name, before anything is made
         found = _trial_picks(changes)
         if found:
             raise Fail('trial_not_allowed', ', '.join(found[:8]) + (' ...' if len(found) > 8 else ''))
@@ -4301,7 +5053,13 @@ def _log_items(raw, data, changes, pol):
         return
     log('Items: %s' % ', '.join('%s %d -> %d' % (('Lucia', 'Jason')[n], a, c) for n, (a, c) in enumerate(zip(before, after))))
     if any(c > ITEMS_MAX for c in after) and pol['items']['max'] is None:
-        log('note: above %d Items, the most a save is known to load (Test mode: not refused)' % ITEMS_MAX)
+        log(_items_note())
+
+
+def _items_note(after=''):
+    """Show details, Items rule 'warn': a character is over the most a save is known to load and the edit is not refused.
+    There is no Test mode switch since 2026-12-03, so the line no longer names one (review 5, 2026-12-11)."""
+    return 'note: above %d Items%s, the most a save is known to load (not refused: trials are open)' % (ITEMS_MAX, after)
 
 
 def _slot_bytes(slot):
@@ -4344,7 +5102,8 @@ def _vehicles_answer(slot, b, pol):
     c = neon_vehicles.catalog(b, pol['phone']['rule'], pol['items']['max'], pol['trials'])
     allowed = neon_catalog.allowed() if neon_catalog else {}
     rel = pol['release']['phonecars']
-    hidden = {k for k, g in enumerate(money.unlocks().get('cars') or []) if g.get('model') in money.GARAGE_HIDDEN}
+    hidden = {k for k, g in enumerate(money.unlocks().get('cars') or [])
+              if g.get('model') in money.GARAGE_HIDDEN or money._buildless(g)}      # 0.8.9: nor one nothing can build (_buildless)
     items = []
     for m in c['items'] if rel and c.get('ok') else []:
         pic, credit = _pic('vehicles', m['pic'], m['credit'], allowed)
@@ -4358,14 +5117,19 @@ def _vehicles_answer(slot, b, pol):
                       'sub': m.get('sub'), 'police': m.get('police'),      # no link to a hidden Garage copy
                       # 0.8.5 (owner: "names make them exactly as in game!"): the name the game shows and the version
                       # the editor's name ends with ("police"), neon_vehicles.game_name
-                      'game': m.get('game'), 'ver': m.get('ver')})
+                      'game': m.get('game'), 'ver': m.get('ver'),
+                      # 0.8.9: the model's id for every version of it, what stands behind the car ('ok' / 'trial' /
+                      # 'crash'), and a standout's own photo kind (pk 's': without it the page asks for a model picture)
+                      'fam': m.get('fam'), 'proof': m.get('proof'), 'pk': m.get('pk'), 'standout': bool(m.get('standout')),
+                      # every aircraft, military ones too ('plane' / 'helicopter', else None), and the search words
+                      'air': m.get('air'), 'search': m.get('search')})
     garage = []
     cv = neon_catalog.catalog('vehicles') if neon_catalog else {}
     if cv.get('ok'):
         gc = cv['vehicles']['garage']
         ix = {k: gc['cols'].index(k) for k in gc['cols']}
         for r in gc['items']:
-            if r[ix['model']] in money.GARAGE_HIDDEN:
+            if r[ix['i']] in hidden:
                 continue                        # choice 9: the 8 aircraft and the Blade 500 boat are not offered
             stem = r[ix['pic']][:-5] if isinstance(r[ix['pic']], str) and r[ix['pic']].endswith('.webp') else None
             pic, credit = _pic('vehicles', stem, cv['credits'][r[ix['credit']]], allowed)
@@ -4375,6 +5139,8 @@ def _vehicles_answer(slot, b, pol):
     # where the policy has it on
     mine = (c.get('mine') or []) if rel and c.get('ok') else []
     return {'kind': 'vehicles', 'ok': bool(c.get('ok')), 'version': _catalog_version(),
+            # 0.8.9: the part lists once (neon_vehicles.pack_studio), and the ids one car had before its twin went
+            'studio': neon_vehicles.pack_studio(items), 'alias': c.get('alias') or {},
             'phone': dict(c.get('phone') or {}, released=rel), 'classes': c.get('classes') or [], 'items': items,
             'garage': garage, 'mine': mine, 'garages': (c.get('garages') or []) if rel and c.get('ok') else [], 'replace': bool(money_policy(pol).get('replace'))}
 
@@ -4446,13 +5212,13 @@ def catalog_answer(body):
     with _CATALOG_LOCK:
         hit = _CATALOG_CACHE.get(key)
     if hit is not None:
-        return json.loads(hit)
+        return json.loads(zlib.decompress(hit))
     try:
         out = (_vehicles_answer(slot, b, pol) if kind == 'vehicles' else _weapons_answer(slot, b, nth, pol) if kind == 'weapons'
                else _outfits_answer(slot, b, nth, pol))
     except money.SaveError as e:
         raise Fail(APP_CODES.get(str(e), 'save_' + str(e)))
-    raw = json.dumps(out, ensure_ascii=False)
+    raw = zlib.compress(json.dumps(out, ensure_ascii=False).encode('utf-8'), 1)     # 0.8.9: the car list is several MB now
     with _CATALOG_LOCK:
         while len(_CATALOG_CACHE) >= 12:
             _CATALOG_CACHE.pop(next(iter(_CATALOG_CACHE)))
@@ -4483,6 +5249,8 @@ def credit_url(kind, ident):
     Wiki's file page, GTABase's page, XenoKing's front page (XENOKING_PAGE), each checked against its rule; else None."""
     if kind == 'c':                            # Car Studio car pictures: the car's page on the source
         return 'https://six.mics.dev/vehicles?item=' + ident if neon_vehicles and isinstance(ident, str) and ident in neon_vehicles.cars_data()['cars'] else None
+    if kind == 'g':                            # 2026-12-10: the credit line of the Clothing and Outfits pages
+        return SG_PAGE if ident == 'savegarage' else None
     if kind == 'm':                            # Car Studio tuning parts: the car's page on the source
         if not (neon_vehicles and isinstance(ident, str) and ident in neon_vehicles.modpics_data()['pics']):
             return None
@@ -4617,6 +5385,7 @@ def public_state():
                 a['region'] = REGIONS.get(a.get('title')) if a.get('title') else None
         s['policy'] = pol
         s['uploadOnlyOk'] = bool(UPLOAD_ONLY_OK)
+        s['downloadOld'] = download_old()      # 0.8.8: getting or putting back a save needs a new download first
         if s.get('libedit'):             # the library slot: shown with the policy without Test mode, as it is edited
             lp = policy_now(test=False)
             lhide = {k for k, on in lp['release'].items() if not on}
@@ -4644,6 +5413,7 @@ def public_state():
         s['whatsNew'] = whats_new()                                # the update popup, until closed
         s['libeditHidden'] = libedit_hidden() if OWNER_BUILD else []
         s['catalog'] = cat
+        s['sgPics'] = sgpics is not None and sgpics.on()           # 2026-12-10: clothes pictures from savegarage.dev (off in a users' build)
         _kick_refresh(sig)
         s.pop('session', None)
         s['hasSession'] = bool(STATE['session'])
@@ -4737,6 +5507,21 @@ class H(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers(); self.wfile.write(data)
 
+    def _send_share(self, stem):
+        """GET /pic/share/<stem>.webp (0.8.9 Trial): a shared build's picture, only when its sha256 is the one
+        engine/rims/shared_builds.json names (sharecodes.pic_bytes); else 404."""
+        try:
+            data = _share()[0].pic_bytes(stem)
+        except Exception:
+            data = None
+        if not data:
+            return self._send(404, {'error': 'not_found'})
+        self.send_response(200)
+        for k, v in (('Content-Type', 'image/webp'), ('Content-Length', str(len(data))), ('Cache-Control', 'max-age=31536000, immutable'),
+                     ('X-Content-Type-Options', 'nosniff')):
+            self.send_header(k, v)
+        self.end_headers(); self.wfile.write(data)
+
     def _local_only(self):
         host = (self.headers.get('Host') or '').split(':')[0]
         if host not in ('127.0.0.1', 'localhost'):
@@ -4754,6 +5539,9 @@ class H(BaseHTTPRequestHandler):
             if path.startswith('/api/'):
                 return self._send(401, {'error': 'astraxo_required'})
             return self._send(403, raw=LOCKED_PAGE, ctype='text/html; charset=utf-8')
+        if path.startswith('/api/stage3d/') and stage3d is not None:    # 2026-12-10 Trial: Save Garage's 3D models, read only
+            code, raw, ctype = stage3d.answer(path, self.client_address[0], self.headers)
+            return self._send(code, raw=raw, ctype=ctype)
         if path == '/api/state':
             LAST_SEEN['t'] = time.time()
             return self._send(200, public_state())
@@ -4772,6 +5560,11 @@ class H(BaseHTTPRequestHandler):
                 self.send_header(k, v)
             self.end_headers(); self.wfile.write(data)
             return
+        if path == '/api/share_picks':           # 0.8.9 Trial: the ready shared builds (also POST)
+            return self._send(200, share_picks())
+        shp = SHARE_ROUTE.fullmatch(path)
+        if shp:                                  # 0.8.9 Trial: a shared build's picture shared_builds.json names, its bytes as checked
+            return self._send_share(shp.group(1))
         own = OUTFIT_ROUTE.fullmatch(path)
         if own:                                  # Outfits: an own outfit's picture rims/outfits.json names, its bytes as checked
             return self._send_rim(own.group(1), outfit=True)
@@ -4781,6 +5574,16 @@ class H(BaseHTTPRequestHandler):
         so = SO_ROUTE.fullmatch(path)
         if so:                                   # 0.8.4: a standout photo standouts.json names, its bytes as checked (sha256)
             return self._send_rim(so.group(1), standout=True)
+        if sgpics is not None and path.startswith('/pic/sg/'):    # 2026-12-10: a garment's picture from savegarage.dev (never ours to ship)
+            code, raw, ctype = sgpics.answer(path, self.headers, DATA / 'cache' / 'sgpics')
+            if code != 200:
+                return self._send(code, raw=raw, ctype=ctype)
+            self.send_response(200)
+            for k, v in (('Content-Type', ctype), ('Content-Length', str(len(raw))), ('Cache-Control', 'max-age=86400'),
+                         ('X-Content-Type-Options', 'nosniff')):
+                self.send_header(k, v)
+            self.end_headers(); self.wfile.write(raw)
+            return
         car = CAR_ROUTE.fullmatch(path)
         if car:                                  # Car Studio: a car picture cars.json names, its bytes as checked (sha256)
             return self._send_rim(car.group(1), car=True)
@@ -4791,10 +5594,17 @@ class H(BaseHTTPRequestHandler):
         if pic:                                  # 0.4.0: a catalog picture (only those a page row shows with its credit)
             return self._send_picture(CREDIT_KINDS[pic.group(1)], pic.group(2))
         rel = 'index.html' if path == '/' else path.lstrip('/')
+        # 2026-12-11 review: decide on the bare path before the disk is asked. ':' served a file's hidden NTFS stream
+        # (index.html:Zone.Identifier), a backslash joined to a UNC path that resolve() opened over the network, and a
+        # name ending in '.' or ' ' is a Windows alias of another file. None of these is a file name of ui/.
+        if ':' in rel or '\\' in rel or any(p.endswith(('.', ' ')) and p not in ('.', '..') for p in rel.split('/')) \
+                or not os.path.normpath(os.path.join(str(UI), rel)).startswith(os.path.normpath(str(UI)) + os.sep):
+            return self._send(404, {'error': 'not_found'})
         f = (UI / rel).resolve()
         if UI.resolve() not in f.parents or not f.is_file():
             return self._send(404, {'error': 'not_found'})
-        self._send(200, raw=f.read_bytes(), ctype=(mimetypes.guess_type(str(f))[0] or 'application/octet-stream') + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''))
+        ctype = PAGE_TYPES.get(f.suffix.lower()) or UI_TYPES.get(f.suffix.lower()) or mimetypes.guess_type(str(f))[0] or 'application/octet-stream'   # by ending first: see PAGE_TYPES
+        self._send(200, raw=f.read_bytes(), ctype=ctype + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''))
 
     def do_POST(self):
         if not self._local_only():
@@ -4881,6 +5691,9 @@ class H(BaseHTTPRequestHandler):
                                         'label': (rd.get('source') or {}).get('label'),
                                         'rims': [{'m': r['m'], 'h': '%08x' % r['hash'], 'l': r['label'], 'f': r['family']}
                                                  for r in (rd.get('rims') or {}).values()]})
+            if path == '/api/inspect':           # 2026-12-10: Inspect save, what a save holds (read only; {slot} or {source}; no PS5 needed
+                                                 # for a save of the Save Swap list)
+                return self._send(200, inspect_api(body))
             if path == '/api/libedit_open':      # library editor (owner build; no PS5 or user needed): open a Save Swap list save for editing
                 src_id = str(body.get('source') or '')
                 return self._send(200, {'job': start_job('patch', lambda: job_libedit_open(src_id))})
@@ -4895,8 +5708,9 @@ class H(BaseHTTPRequestHandler):
                 if lib and OWNER_BUILD:
                     lib['library']['name'] = str(body.get('libName') or '')[:60]
                     lib['library']['mode'] = 'new' if body.get('libMode') == 'new' else 'overwrite'   # owner's ask: Save overwrites by default
-                changes = body['changes']
-                return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes))})
+                changes, oe, pk = body['changes'], body.get('outfitEditor') or None, body.get('pocket') or None
+                cp, tr = body.get('completion') or None, body.get('trophies') or None      # job_patch refuses all four here
+                return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr))})
             if not STATE['console']:
                 raise Fail('no_console')
             if path == '/api/choose_account':    # answer "Choose a console user" during a download
@@ -4960,6 +5774,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, comm_signin(body))
             if path == '/api/comm_signout':
                 return self._send(200, comm_signout())
+            if path == '/api/backups':           # 0.8.8 Trial: the user's own saves kept before a swap (Community, My backups)
+                return self._send(200, safe_backups())
             if path == '/api/comm_list':         # 2026-12-05 Trial: Community saves, the list from the Astra XO server
                 return self._send(200, comm_list(body))
             if path == '/api/comm_photo':        # Community saves: one photo the page made small (WebP), kept until the share
@@ -4975,6 +5791,14 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, car_looks())
             if path == '/api/car_look_import':  # 2026-12-08 Trial: a XenoKing .xkcar car file
                 return self._send(200, car_look_import(body.get('text')))
+            if path == '/api/share_read':        # 0.8.9 Trial: what a pasted share code holds (nothing written)
+                return self._send(200, share_read(body.get('text')))
+            if path == '/api/share_outfit_code':  # 0.8.9 Trial: an outfit of the open save as an SG1 code
+                return self._send(200, share_outfit_code(body.get('slot'), body.get('who'), body.get('outfit')))
+            if path == '/api/share_car_code':    # 0.8.9 Trial: a car of the open save as an SGV1 code
+                return self._send(200, share_car_code(body.get('slot'), body.get('key')))
+            if path == '/api/share_picks':       # 0.8.9 Trial: the ready shared builds
+                return self._send(200, share_picks())
             if path == '/api/car_look_save':
                 return self._send(200, car_look_save(body.get('source'), body.get('k'), body.get('name')))
             if path == '/api/car_look_delete':
@@ -5002,13 +5826,25 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, public_state())
             if path == '/api/patch':
                 slot, changes, oe, pk = body['slot'], body['changes'], body.get('outfitEditor') or None, body.get('pocket') or None
-                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk))})
+                cp = body.get('completion') or None
+                tr = body.get('trophies') or None    # 2026-12-10 Trial: trophies by name (engine/trophies.py)
+                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr))})
+            if path == '/api/completion':        # 2026-12-10 Trial: Save Garage's Completion tab reads a save (read only)
+                return self._send(200, completion_tab.read(_completion_raw(body.get('slot'))))
+            if path == '/api/completion_again':  # the finished lines that would still change (read only)
+                return self._send(200, {'lines': completion_tab.reapply(_completion_raw(body.get('slot')))})
+            if path == '/api/completion_preview':   # the checklist after the picks, nothing written
+                return self._send(200, completion_tab.preview(_completion_raw(body.get('slot')), body.get('pick')))
+            if path == '/api/trophies':          # 2026-12-10 Trial: the 55 trophies by name and their state, read only
+                return self._send(200, trophies_read(body.get('slot')))
             if path == '/api/pocket':            # 2026-12-08 Trial: Save Garage's pocket items (Adrenaline, Zombix ...), read only
                 return self._send(200, pocket_read(body.get('slot')))
             if path == '/api/outfit_editor':     # 0.7.6 Trial: Save Garage's Outfit editor reads the outfit slots (read only)
                 return self._send(200, outfit_editor_read(body.get('slot')))
             if path == '/api/outfit_editor_check':   # 0.7.6 Trial: checks an outfit edit, nothing written
                 return self._send(200, outfit_editor_check(body.get('slot'), body.get('edit')))
+            if path == '/api/outfit_studio':     # 2026-12-10 Trial: the Outfit studio's data for one character (read only)
+                return self._send(200, outfit_studio_read(body.get('slot'), body.get('who')))
             if path == '/api/swap':              # Save Swap into the slot on the page; then Upload as after any edit
                 source, slot = str(body['source']), str(body['slot'])
                 return self._send(200, {'job': start_job('patch', lambda: job_swap(source, slot))})
@@ -5029,6 +5865,9 @@ class H(BaseHTTPRequestHandler):
                 if not isinstance(item, dict):
                     raise ValueError('item')
                 return self._send(200, {'job': start_job('patch', lambda: job_comm_get(item, slot))})
+            if path == '/api/backup_restore':    # 0.8.8 Trial: put a kept save back into the slot on the page, then Upload
+                bid, slot = str(body['id']), str(body['slot'])
+                return self._send(200, {'job': start_job('patch', lambda: job_backup_restore(bid, slot))})
             if path == '/api/doctor':            # 2026-12-05 Trial: Save Doctor scans one save (read only)
                 return self._send(200, doctor_scan(body.get('slot')))
             if path == '/api/doctor_fix':        # 2026-12-05 Trial: Save Doctor fixes what the user picked, then Upload
@@ -5094,6 +5933,28 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.9.0': [   # 2026-12-11 the big update. Users come from the small 0.8.7 (the key button) and see 0.9.0, 0.8.9 and 0.8.8
+        ('New', 'Completion (Trial): finish stunts, robberies, activities, collectibles and more toward 100%.'),
+        ('New', 'Trophies by name (Trial): see all 55 trophies and set the save progress behind 11 of them, one by one.'),
+        ('New', 'Share codes (Trial): paste a Save Garage code for a car or an outfit, or make your own code for a friend.'),
+        ('New', 'Exploration pack by Whiteshark (Trial) in Trophies & Map: unique cars, stunts, WAiNK scans, races, fishing.'),
+        ('Improved', 'Cars: one card per car with its versions, parts, plates and low suspension. Unproven ones say Trial.'),
+        ('Improved', 'Weapons, Clothing and Outfits have a new look.')],
+    '0.8.9': [   # 2026-12-10: Max everything was refused whole on clothes (the last PS5-kept pieces of the list; 0.8.6-0.8.8)
+        ('New', 'Outfit studio (Trial): dress the real 3D Lucia or Jason piece by piece or from a full outfit, then save the look as an outfit.'),
+        ('New', 'Inspect save: see what a save holds (money, cars, clothes, weapons, cheats, progress) before it goes on your PS5.'),
+        ('New', 'Choose a save: every save has a star now. Starred saves also show under Favorites in Save Swap.'),
+        ('Improved', 'Clothing: about 940 more pieces show a picture, and Jason gets 2 new Trial pieces (bath towel, safety shades).'),
+        ('Fixed', 'Max everything and Select all clothes no longer stop with "A pick is not in the editor\'s list".'),
+        ('Fixed', 'All collectibles leaves Wyman\'s 15 car wrecks, 8 hideout watches and locked scans to the game, so missions keep working.')],
+    '0.8.8': [   # 2026-12-10 the owner: Community as a big feature, the own save always kept first; Whiteshark's report of the
+                 # Mud Club softlock (44 clothes; the owner's builds 0.8.7 and 0.8.8, never a users' build before 0.9.0)
+        ('New', 'Community (Trial): pick which save to replace. Your own is copied first, and My backups puts it back any time.'),
+        ('Improved', 'Community has a new look: see money, cars and progress before you open a save.'),
+        ('New', 'Three Lucia outfits with photos: Checkered Racer, What\'s in the Bag? and Black Cat.'),
+        ('Fixed', 'All clothing no longer adds the Mud Club shop clothes. Owning them stopped the mission Thrillbillies.'),
+        ('New', 'Save Doctor finds Mud Club shop clothes added too early and takes them out, so the mission goes on. Trial.'),
+        ('Fixed', 'Cars: Swap no longer takes out the wrong car when you pick two versions of the same car.')],
     '0.8.7': [   # 2026-12-11 small update: 0.8.6 plus the new GarlicSaves key for a PC that has one, nothing else
         ('New', 'Changed to priority on GarlicSaves? Press Get a new key under GarlicSaves: it opens the site and saves your new key.'),
     ],
@@ -5575,7 +6436,7 @@ def loader_watch():
     while True:
         time.sleep(3)
         gone = bool(AXO_PID) and not _loader_alive(AXO_PID, born)
-        if (gone or QUIT_WHEN_IDLE['on']) and JOB['status'] != 'running':
+        if (gone or QUIT_WHEN_IDLE['on']) and JOB['status'] != 'running' and not _key_waits():   # an approved key is written first
             kill_proc(); os._exit(0)
 
 
@@ -5610,7 +6471,7 @@ def idle_watch():
     """页面关掉 10 分钟且没有任务在跑，就自己退出，免得后台一直留着进程。"""
     while True:
         time.sleep(30)
-        if JOB['status'] != 'running' and time.time() - LAST_SEEN['t'] > 600:
+        if JOB['status'] != 'running' and time.time() - LAST_SEEN['t'] > 600 and not _key_waits():
             kill_proc(); os._exit(0)
 
 

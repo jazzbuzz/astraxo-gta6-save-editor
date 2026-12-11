@@ -276,7 +276,7 @@ check(O.PEDS == M.PEDS and O.SEC_LOOKS == M.SEC_LOOKS and O.SEC_INV == M.SEC_INV
 cat = O.catalog()
 check(cat['ok'] and sum(not g.get('extra') for g in cat['garments']) == 2699, 'garments.json: 2,699 garments')
 # 2026-12-04 Trial: garments_extra.json, 39 clothes game-written saves hold that garments.json lacks (27 Lucia, 12 Jason)
-XG = [g for g in cat['garments'] if g.get('extra') and not g.get('ps5')]
+XG = [g for g in cat['garments'] if g.get('extra') and not g.get('ps5') and g.get('src') != 'six.mics.dev']
 check(len(XG) == 39 and sum(g['character'] == 'Lucia' for g in XG) == 27 and len({g['item'] for g in cat['garments']}) == len(cat['garments']),
       'garments_extra.json: 39 more clothes (27 Lucia, 12 Jason), none twice')
 XN = (27, 12)
@@ -290,6 +290,16 @@ check(len(PSG) == 150 and sum(g['character'] == 'Lucia' for g in PSG) == 69 and 
       and {x & 0xffffffff for x in M.LUXURY_WATCHES} <= cat['watch'],
       'wardrobe_ps5.json: 150 more clothes (69 Lucia, 81 Jason), none a story piece, a watch or one of the 934 a PS5 dropped')
 PN = (69, 81)
+# 2026-12-10 Trial: 2 more rows of garments_extra.json (src six.mics.dev; Jason's): ids that site marks as in the character's
+# wardrobe, owned in real saves here; loaded last (after the PS5-kept); as the 0.6.5 rule: never a dropped or outfit-hiding
+# piece, a story piece or a hideout watch
+import sgx.equip as _eq  # noqa: E402
+MG = [g for g in cat['garments'] if g.get('src') == 'six.mics.dev']
+check([('%08x' % g['item'], g['character'], '%08x' % g['slot']) for g in MG] == [('4a19048d', 'Jason', '2d09b655'), ('4de8a2c7', 'Jason', '671df70d')] and cat['garments'][-2:] == MG
+      and all(g['extra'] and not g.get('ps5') and g['saves'] >= 1 and g['item'] not in cat['dropped'] for g in MG)
+      and not {g['item'] for g in MG} & (set(_eq.HIDES['lucia']) | set(_eq.HIDES['jason']) | _held),
+      'garments_extra.json: 2 six.mics.dev clothes (Jason), last, none dropped, outfit-hiding, a story piece or a watch')
+SN = (0, 2)
 # ... and 14 Neon Tide trials (9 Lucia, 5 Jason; never seen in a save here) are among the 934 that PS5 dropped: they keep
 # their index (a pick keeps its meaning) but are flagged, never offered and refused (garment_dropped)
 DN = (9, 5)
@@ -301,10 +311,21 @@ check(len(P) == 56 and sum(p['nth'] == 0 for p in P) == 27 and sum(p['nth'] == 1
 # 9dc7a0b3, 8 kits), with his screenshot rims/outfits/jason_police.webp
 OWN = [p for p in cat['presets'] if p.get('own')]
 _jp = os.path.join(HERE, 'rims', 'outfits', 'jason_police.webp')
-check(len(OWN) == 1 and OWN[0]['i'] == 56 and OWN[0]['nth'] == 1 and OWN[0]['name'] == 'Jason Police' and len(OWN[0]['kits']) == 8
+check(len(OWN) == 5 and OWN[0]['i'] == 56 and OWN[0]['nth'] == 1 and OWN[0]['name'] == 'Jason Police' and len(OWN[0]['kits']) == 8
       and not OWN[0]['bodySet'] and OWN[0]['pic'] == 'jason_police' and os.path.isfile(_jp)
       and hashlib.sha256(open(_jp, 'rb').read()).hexdigest() == OWN[0]['picSha'] == O.own_pic('jason_police') and O.own_pic('nope') is None,
       'own outfits: Jason Police is outfit 56 (Jason, 8 kits), its picture there with the sha256 outfits.json names')
+# 2026-12-10, the owner: "add them with these images! 3 outfits" (his PPSA01547 saves): the look of each photo, exactly
+_L3 = [(57, 'Checkered Racer', 'lucia_checkered_racer', 11, '4c68467ef980fd23'), (58, "What's in the Bag?", 'lucia_whats_in_the_bag', 10, 'a44a20596f9eaf49'),
+       (59, 'Black Cat', 'lucia_black_cat', 5, 'e96f01846b866428')]
+check([(p['i'], p['name'], p['pic'], len(p['kits']), O.kits_fp(p['nth'], p['kits'])) for p in OWN[1:4]] == _L3 and all(p['nth'] == 0 and not p['bodySet'] for p in OWN[1:4]),
+      "own outfits: Lucia's three (57-59) hold exactly the kits her saved outfits held")
+# 0.8.9 Trial, the owner 2026-12-10: "add it" (a shared SG1 code): Jason's Blue Fur Mascot, the code's kits as they are, marked trial
+check([(p['i'], p['name'], p['pic'], len(p['kits']), O.kits_fp(p['nth'], p['kits'])) for p in OWN[4:]] == [(60, 'Blue Fur Mascot', 'jason_blue_fur_mascot', 8, '32bd7294e906726b')]
+      and OWN[4]['nth'] == 1 and not OWN[4]['bodySet'] and OWN[4]['ownTrial'] is True and OWN[4]['note'] and not any(p['ownTrial'] for p in OWN[:4]),
+      "own outfits: Jason's Blue Fur Mascot (60, from a share code) holds the code's 8 kits, a trial with its note")
+check(all(hashlib.sha256(open(os.path.join(HERE, 'rims', 'outfits', p['pic'] + '.webp'), 'rb').read()).hexdigest() == p['picSha'] == O.own_pic(p['pic']) for p in OWN[1:]),
+      "own outfits: Lucia's three pictures are there with the sha256 outfits.json names")
 _xg = next(g for g in cat['garments'] if g.get('extra') and g.get('name'))
 check(O._summary(_xg['character'] == 'Jason', [(_xg['item'], O.STATE_BASE)]) == _xg['name'],
       'an outfit holding one of the extra clothes (no group) is named, not a crash (2026-12-05 fix)')
@@ -363,8 +384,8 @@ check(_named_pics == {'Nudist': 'jason_list_nudist', 'Police': 'jason_list_polic
 _looks = [x for x in cat['presets'] + cat['named'] if x['pic'] in _byfp.values()]
 check(all(_byfp.get(O.kits_fp(x['nth'], x['kits'])) == x['pic'] for x in _looks)
       and sorted(p['i'] for p in cat['presets'] if p['pic'] in _byfp.values()) == list(range(48, 56))
-      and not any(x['pic'] for x in cat['presets'] + cat['named'] if x['nth'] == 0),
-      'photos: every look showing one has exactly the photographed kits (Jason presets 48-55 too); no Lucia look has one')
+      and sorted({x['pic'] for x in cat['presets'] + cat['named'] if x['nth'] == 0 and x['pic']}) == sorted(x[2] for x in _L3),
+      'photos: every look showing one has exactly the photographed kits (Jason presets 48-55 too); Lucia: only her three own outfits have one')
 _k = OWN[0]['kits']
 check(O.kits_fp(1, _k) == O.kits_fp(1, list(reversed(_k))) and O.kits_fp(0, _k) != O.kits_fp(1, _k)
       and O.kits_fp(1, _k[:-1]) != O.kits_fp(1, _k) and O.kits_fp(1, [(_k[0][0], _k[0][1] ^ 1)] + _k[1:]) != O.kits_fp(1, _k),
@@ -409,22 +430,25 @@ for n in (0, 1):
     check([(g['item'], g['slot']) for g in gc[:len(base)]] == [(i & 0xffffffff, s & 0xffffffff) for i, s in base]
           and [g['i'] for g in gc] == list(range(len(gc))), '%s: the catalog starts with unlocks.json in its order' % O.WHO[n])
     extra = gc[len(base):]
-    check(len(extra) == (17, 10)[n] + XN[n] + PN[n] and all(g['src'] == 'neon' and g['slot'] == cat['by_item'][g['item']]['slot'] for g in extra)
-          and all(cat['by_item'][g['item']].get('ps5') for g in extra[-PN[n]:]),
-          '%s: then the %d garments.json garments unlocks.json lacks, the %d extras and the %d PS5-kept clothes (last)' % (O.WHO[n], (17, 10)[n], XN[n], PN[n]))
+    check(len(extra) == (17, 10)[n] + XN[n] + PN[n] + SN[n] and all(g['src'] == 'neon' and g['slot'] == cat['by_item'][g['item']]['slot'] for g in extra)
+          and all(cat['by_item'][g['item']].get('ps5') for g in extra[len(extra) - SN[n] - PN[n]:len(extra) - SN[n]])
+          and all(cat['by_item'][g['item']].get('src') == 'six.mics.dev' for g in extra[len(extra) - SN[n]:]),
+          '%s: then the %d garments.json garments unlocks.json lacks, the %d extras, the %d PS5-kept clothes and the %d six.mics.dev ones (last)' % (O.WHO[n], (17, 10)[n], XN[n], PN[n], SN[n]))
     _dr = [g for g in gc if g['dropped']]
     check(len(_dr) == DN[n] and all(g['src'] == 'neon' and g['trial'] and g['item'] not in O.SEEN_EXTRAS and not cat['by_item'][g['item']].get('extra') for g in _dr)
           and all(refused('garment_dropped', O.items_for, n, [g['i']]) for g in _dr) and O.items_for(n, [0]) == [gc[0]['item']],
           '%s: the %d Neon Tide trials a PS5 dropped are flagged and refused (garment_dropped)' % (O.WHO[n], DN[n]))
-    check(sum(g['story'] for g in gc) == (71, 92)[n] and sum(g['watch'] for g in gc) == (10, 8)[n]
+    # 2026-12-10: 71 and 92 before the Mud Club merch stall garments (Thrillbillies; 23 of Lucia's and 20 of Jason's are
+    # in the catalog) became story pieces (money.STORY_GARMENTS, Save Garage 1.52.0; a softlock Whiteshark reported)
+    check(sum(g['story'] for g in gc) == (94, 112)[n] and sum(g['watch'] for g in gc) == (10, 8)[n]
           and all(g['story'] == ((g['item'] in M.STORY_GARMENTS) or g['item'] in cat['story']) for g in gc),
-          '%s: %d story pieces and %d watches flagged (select-all leaves them out)' % (O.WHO[n], (71, 92)[n], (10, 8)[n]))
+          '%s: %d story pieces and %d watches flagged (select-all leaves them out)' % (O.WHO[n], (94, 112)[n], (10, 8)[n]))
     check(all(g['trial'] for g in extra if cat['by_item'][g['item']].get('extra')), '%s: every extra is a trial' % O.WHO[n])
     check(len({g['item'] for g in gc}) == len(gc), '%s: no garment twice' % O.WHO[n])
-    check(sum(g['trial'] for g in gc) == (15, 7)[n] + XN[n] + PN[n], '%s: %d trial garments (never seen in a save here) + %d extras + %d PS5-kept' % (O.WHO[n], (15, 7)[n], XN[n], PN[n]))
+    check(sum(g['trial'] for g in gc) == (15, 7)[n] + XN[n] + PN[n] + SN[n], '%s: %d trial garments (never seen in a save here) + %d extras + %d PS5-kept + %d six.mics.dev' % (O.WHO[n], (15, 7)[n], XN[n], PN[n], SN[n]))
     off = O.preset_offer(n)
-    check(len(off) == (24, 27)[n] and all(p['nth'] == n and not p['bodySet'] for p in off)
-          and len(O.preset_offer(n, body_sets=True)) == (27, 30)[n], '%s: %d presets offered (Jason: + his own Jason Police), 3 more with body sets' % (O.WHO[n], (24, 27)[n]))
+    check(len(off) == (27, 28)[n] and all(p['nth'] == n and not p['bodySet'] for p in off)
+          and len(O.preset_offer(n, body_sets=True)) == (30, 31)[n], '%s: %d presets offered (with the own ones: Lucia 3, Jason 2), 3 more with body sets' % (O.WHO[n], (27, 28)[n]))
 check(len(O.SLOT_KEYS) == 31 and list(O.SLOT_KEYS) == sorted(O.SLOT_KEYS) and set(O.PRESET_SLOTS) <= set(O.SLOT_KEYS)
       and not set(O.PRESET_SLOTS) & O.LABEL_SLOTS and O.MAIN_SLOT not in O.PRESET_SLOTS and len(set(O.PRESET_SLOTS)) == 6
       and O.PRESET_SLOTS == (0x13cbed55, 0x2750d0b2, 0xa714bf1a, 0x548503aa, 0x85cfe63f, 0xd7dcbfc1),
@@ -460,7 +484,9 @@ for name, b in saves.items():
         check(g['ok'] and len(g['rows']) == len(M._data(inv[M.K_WARD_LIST][M.K_GUID])) and g['owned'] == len(M._wardrobe_owned(inv, root))
               and g['items'] == len(M._data(inv[M.K_ITEMS])), '%s: garments read (%d rows, %d owned = money._wardrobe_owned)' % (who, len(g['rows']), g['owned']))
         wl, base_wl = O.wardrobe_list(b, n), M.wardrobe_list(b, n)
-        check(len(wl) == len(O.garment_catalog(n)) and all({k: x[k] for k in ('i', 'cat', 'label', 'owned', 'game')} == y for x, y in zip(wl, base_wl))
+        # 2026-12-10: a row may also carry 'locked' (a Mud Club stall piece not owned, before Thrillbillies): then the
+        # same in both lists, and no other key
+        check(len(wl) == len(O.garment_catalog(n)) and all({k: x[k] for k in ('i', 'cat', 'label', 'owned', 'game') + (('locked',) if 'locked' in x else ())} == y for x, y in zip(wl, base_wl))
               and sum(x['owned'] for x in wl) == g['catalogOwned'], '%s: wardrobe_list = money.wardrobe_list + names + the extras' % who)
         jent = next(x for x in json.loads(look_txt)[O.CODE]['$0x9653b39d'][O.K_PER_CHAR] if int(x['$key'], 16) == O.PEDS[n])
         check(o['ok'] and [s['key'] for s in o['slots']] == [x['$key'][2:] for x in jent[O.K_SAVED]]
@@ -641,11 +667,11 @@ nb, rec = O.apply(b1, 0, garments=[owned])
 check(nb == b1 and not rec['garments']['rows'], 'save01 (every garment owned): an owned garment adds nothing')
 # a preset over 60 kits never gets in (Neon Tide OUTFIT_MAX)
 saved = list(cat['presets'])
-cat['presets'].append({'i': 57, 'nth': 0, 'name': 'Too big', 'detail': None, 'summary': None, 'kits': [(1, 2)] * 61, 'bodySet': False})
-check(refused('not_in_catalog', O.apply, b10, 0, presets=[57]), 'a 61-kit preset -> not_in_catalog')
+cat['presets'].append({'i': 61, 'nth': 0, 'name': 'Too big', 'detail': None, 'summary': None, 'kits': [(1, 2)] * 61, 'bodySet': False})
+check(refused('not_in_catalog', O.apply, b10, 0, presets=[61]), 'a 61-kit preset -> not_in_catalog')
 cat['presets'][:] = saved
 O._CAT.clear()
-check(O.catalog()['ok'] and len(O.catalog()['presets']) == 57 and sum(1 for p in O.catalog()['presets'] if p.get('own')) == 1, 'the catalog loads again (56 + the own one)')
+check(O.catalog()['ok'] and len(O.catalog()['presets']) == 61 and sum(1 for p in O.catalog()['presets'] if p.get('own')) == 5, 'the catalog loads again (56 + the 5 own ones)')
 cat = O.catalog()
 # layout guards
 lt = sec(b10, O.SEC_LOOKS)
@@ -870,7 +896,7 @@ try:
     check(not O.catalog()['ok'], 'catalog: ok False when the data files are missing')
     for n in (0, 1):
         wl, base_wl = O.wardrobe_list(b10, n), M.wardrobe_list(b10, n)
-        check(len(wl) == len(base_wl) == BASE[n] and [{k: x[k] for k in ('i', 'cat', 'label', 'owned', 'game')} for x in wl] == base_wl
+        check(len(wl) == len(base_wl) == BASE[n] and [{k: x[k] for k in ('i', 'cat', 'label', 'owned', 'game') + (('locked',) if 'locked' in x else ())} for x in wl] == base_wl
               and all(x['name'] is None and x['trial'] is False for x in wl),
               '%s: wardrobe_list = money.wardrobe_list (%d pieces: i, cat, label, owned, game), no names, no trials' % (O.WHO[n], BASE[n]))
     check(O.items_for(0, [0]) == [M.unlocks()['wardrobe']['0'][0][0] & 0xffffffff] and refused('not_in_catalog', O.items_for, 0, [BASE[0]]),
@@ -888,7 +914,7 @@ finally:
     O._CAT.clear()
 cat = O.catalog()
 P = cat['presets']
-check(cat['ok'] and len(O.garment_catalog(0)) == BASE[0] + 17 + XN[0] + PN[0], 'with the data back: the catalog loads again, with the extras')
+check(cat['ok'] and len(O.garment_catalog(0)) == BASE[0] + 17 + XN[0] + PN[0] + SN[0], 'with the data back: the catalog loads again, with the extras')
 
 # =========================================================================== K. the extras as kind 'garments'; the merge recipe (finding 4)
 print('K. the 27 extras as kind garments; the merge recipe rehearsed', flush=True)
@@ -914,9 +940,9 @@ for name, b in saves.items():
         g = O.garments(b, n)
         own = {x['item'] for x in g['rows'] if x['where'] == 'wardrobe'}
         ex = O.garment_catalog(n)[BASE[n]:]
-        _mx = (17, 10)[n] + XN[n] + PN[n] - DN[n]                # the dropped ones are not counted
+        _mx = (17, 10)[n] + XN[n] + PN[n] + SN[n] - DN[n]                # the dropped ones are not counted
         check(r is not None and r['first'] == BASE[n] and r['max'] == _mx and r['value'] == sum(x['item'] in own for x in ex if not x['dropped'])
-              and r['trials'] == (15, 7)[n] + XN[n] + PN[n] - DN[n], '%s %s: garments row: %d of %d extras owned, picks from %d' % (name, O.WHO[n], r['value'] if r else -1, _mx, BASE[n]))
+              and r['trials'] == (15, 7)[n] + XN[n] + PN[n] + SN[n] - DN[n], '%s %s: garments row: %d of %d extras owned, picks from %d' % (name, O.WHO[n], r['value'] if r else -1, _mx, BASE[n]))
 ents, secs, gaps, head, tail = M._load(b3)
 gr = row_of(b3, 'garments', 0)
 ch = {'src': 'garment', 'inv': 0, 'idx': 0, 'value': gr['value'], 'newValue': gr['value'] + 1, 'pick': [cap['i']]}
@@ -928,7 +954,7 @@ seed(2)
 nb_apply, _ = O.apply(b3, 0, garments=[cap['item']])
 check(nb == nb_apply and log == [{'what': 'garments', 'inv': 0, 'added': 1}] and row_of(nb, 'garments', 0)['value'] == gr['value'] + 1
       and O.undo(nb, done[0][0]) == b3, 'a garments change (the Cap, extra #%d) writes what apply writes (P8b); value +1; its record undoes it' % cap['i'])
-for bad, code, why in (([5], 'not_in_catalog', 'a 0.3.x piece (index below the extras)'), ([BASE[0] + 17 + XN[0] + PN[0]], 'not_in_catalog', 'an index past the extras'),
+for bad, code, why in (([5], 'not_in_catalog', 'a 0.3.x piece (index below the extras)'), ([BASE[0] + 17 + XN[0] + PN[0] + SN[0]], 'not_in_catalog', 'an index past the extras'),
                        ([True], 'not_in_catalog', 'a bool pick'), ([cap['i'], cap['i']], 'stale_item', 'the same pick twice')):
     c = dict(ch, pick=bad, newValue=gr['value'] + len(bad))
     check(refused(code, O.apply_changes, ents, list(secs), [c], []), 'garments change with %s -> %s' % (why, code))
@@ -979,9 +1005,20 @@ _inv10 = M._invs(_s10[M._sec(_e10, M.SEC_INV)])[0]
 _own10 = M._wardrobe_owned(_inv10, M._wardrobe_root(_inv10))
 WANT10 = BASE[0] - sum(1 for i, _ in M.unlocks()['wardrobe']['0']
                      if (i & 0xffffffff) in (M.STORY_GARMENTS | M.LUXURY_WATCHES) and i not in _own10)
+# 2026-12-10: save10 is from before Thrillbillies, and the Cap is a Mud Club stall piece: by hand it stays locked there
+# (stall_locked). The two extras of this rehearsal are now the Court shoes and the Earbuds (EXTRAS10).
+import save_doctor  # noqa: E402
+EXTRAS10 = [cap['i'] + 4, cap['i'] + 1]
+check(save_doctor.MISSION['thrillbillies'][0] not in save_doctor._done_ids(_e10, _s10) and cap['item'] in M.STALL_GARMENTS[0]
+      and cap['item'] not in {i & 0xffffffff for i in _own10}
+      and refused('stall_locked', O.apply_changes, _e10, list(_s10),
+                  [{'src': 'garment', 'inv': 0, 'idx': 0, 'value': gr['value'], 'newValue': gr['value'] + 1, 'pick': [cap['i']]}], [])
+      and [O.garment_catalog(0)[i]['code'] for i in EXTRAS10][0] == 'shoescourts_fr1_010_001'
+      and not any(O.garment_catalog(0)[i]['dropped'] or O.garment_catalog(0)[i]['item'] in M.STORY_GARMENTS for i in EXTRAS10),
+      'save10 Lucia (before Thrillbillies): the Cap, a Mud Club stall piece, is refused by hand (stall_locked); the rehearsal picks two other extras')
 seed(40)
 nb, log, done = hooked_patch(b10, [{'src': 'wardrobe', 'inv': 0, 'idx': 0, 'value': wr['value'], 'newValue': wr['max']},
-                                   {'src': 'garment', 'inv': 0, 'idx': 0, 'value': gr['value'], 'newValue': gr['value'] + 2, 'pick': [cap['i'], cap['i'] + 4]},
+                                   {'src': 'garment', 'inv': 0, 'idx': 0, 'value': gr['value'], 'newValue': gr['value'] + 2, 'pick': list(EXTRAS10)},
                                    {'src': 'preset', 'inv': 0, 'idx': 0, 'value': pr['value'], 'newValue': pr['value'] + 1, 'pick': [5], 'wear': 5}])
 wr2 = next(x for x in M.scan(nb)['items'] if x.get('src') == 'wardrobe' and x['inv'] == 0)
 check(WANT10 < BASE[0] and wr['max'] == WANT10 and wr2['value'] == wr2['max'] == WANT10 and row_of(nb, 'garments', 0)['value'] == gr['value'] + 2
@@ -1002,7 +1039,7 @@ check(up is not None and only_changed(b10, nb, {O.SEC_INV, O.SEC_LOOKS, M.SEC_ST
 import app  # noqa: E402
 seed(40)
 rb, rlog = M.patch(b10, [{'src': 'wardrobe', 'inv': 0, 'idx': 0, 'value': wr['value'], 'newValue': wr['max']},
-                         {'src': 'garment', 'inv': 0, 'idx': 0, 'value': gr['value'], 'newValue': gr['value'] + 2, 'pick': [cap['i'], cap['i'] + 4]},
+                         {'src': 'garment', 'inv': 0, 'idx': 0, 'value': gr['value'], 'newValue': gr['value'] + 2, 'pick': list(EXTRAS10)},
                          {'src': 'preset', 'inv': 0, 'idx': 0, 'value': pr['value'], 'newValue': pr['value'] + 1, 'pick': [5], 'wear': 5}],
                    app.money_policy(app.policy_now(test=True)))
 rup = unlock_raised(b10, rb)

@@ -1,0 +1,19 @@
+Save Garage by NotHGM, https://github.com/NotHGM/save-garage, GPL-3.0 with the additional terms in
+NOTICE-SaveGarage. Release v1.56.0, commit 1ce831edcaaba47e45a57733a44b97c83ffeb064 (2026-12-09).
+Copied 2026-12-10 for the Outfit studio's 3D stage (ui/stage3d.js), byte for byte (each file's git blob checked
+against the release tree). Nothing in them is changed: ui/stage3d.js gives viewer3d.js the import map it needs.
+The 3D models themselves are not here: they stay on https://savegarage.dev/assets3d/.
+
+sha256 (file, bytes, source path in Save Garage):
+f654a864c4e0d84e9a56f378efb90f2800a31beff6fd4be6762dcaaa0f760c28  ui/sg3d/viewer3d.js  95936  ui/viewer3d.js
+08fd7545d13d2c7fb65ab691530a802dafefd638596501854f267d0fb13c39e7  ui/vendor/three/build/three.module.min.js  691648  ui/vendor/three/build/three.module.min.js
+4c40a1ef62450b857c3b2aaf294936304cd552d965fbcd9d32d4c5bcf4ba4454  ui/vendor/three/LICENSE  1081  ui/vendor/three/LICENSE
+80efaadea4f8a636a65fb0bd08bfef62f3d93a0bb94e2e7500f23176c5c07f4e  ui/vendor/three/examples/jsm/controls/OrbitControls.js  32134  ui/vendor/three/examples/jsm/controls/OrbitControls.js
+85869bdd22f7cf0b22e68dcefe6cb710480af0f5c901a76f7a7764fd07fc8014  ui/vendor/three/examples/jsm/environments/RoomEnvironment.js  3606  ui/vendor/three/examples/jsm/environments/RoomEnvironment.js
+45139faddd5aaf48ed2d62203d976e5cbd703db1a592de40527f9f6cf58abd44  ui/vendor/three/examples/jsm/loaders/GLTFLoader.js  110273  ui/vendor/three/examples/jsm/loaders/GLTFLoader.js
+c25b7930e570e9ec56173cd3b866ec8d2e10016630db3937efb439daf1cedbf6  ui/vendor/three/examples/jsm/utils/BufferGeometryUtils.js  31768  ui/vendor/three/examples/jsm/utils/BufferGeometryUtils.js
+4a58808a6e3a48f2a98eb2a410022ae648f801eaae89d457fcd662b077a7cf27  ui/vendor/three/examples/jsm/lines/LineMaterial.js  10986  ui/vendor/three/examples/jsm/lines/LineMaterial.js
+9dcce823f86d7f00c4faa8c80ea3833fa86bf4957f394a1f64f3b126f6eea661  ui/vendor/three/examples/jsm/lines/LineSegments2.js  9607  ui/vendor/three/examples/jsm/lines/LineSegments2.js
+213a12e0e1ea878495d4998817cb83b1945441f19194267dba108c3a9e8f31ac  ui/vendor/three/examples/jsm/lines/LineSegmentsGeometry.js  4693  ui/vendor/three/examples/jsm/lines/LineSegmentsGeometry.js
+207f64595be3d5d0c0d728a981673c3fee8b4d9e671341831d556485d96de8dc  ui/vendor/meshoptimizer/meshopt_decoder_reference.js  15535  ui/vendor/meshoptimizer/meshopt_decoder_reference.js
+f03037ca7bad1e3eb7f4a63fa6084a8baabd5ba30d3c239a9a7f35705d873e26  ui/vendor/meshoptimizer/LICENSE.md  1079  ui/vendor/meshoptimizer/LICENSE.md
