@@ -54,6 +54,7 @@
      "if path == '/api/garlic_login_cancel':  # 0.8.9: \"Keep my old key\"",
      "garlic_login_cancel()",
      "return self._send(200, public_state())",
+     "IPV6['stop'] = True             # 0.9.2: an upload that waits for the user's answer to Windows",
      "if path == '/api/inspect':           # 2026-12-10: Inspect save, what a save holds (read only; {slot} or {source}; no PS5 needed",
      "# for a save of the Save Swap list)",
      "return self._send(200, inspect_api(body))",
@@ -134,6 +135,7 @@
      "if path == '/api/garlic_login_cancel':  # 0.8.9: \"Keep my old key\"",
      "garlic_login_cancel()",
      "return self._send(200, public_state())",
+     "IPV6['stop'] = True             # 0.9.2: an upload that waits for the user's answer to Windows",
      "if path == '/api/inspect':           # 2026-12-10: Inspect save, what a save holds (read only; {slot} or {source}; no PS5 needed",
      "# for a save of the Save Swap list)",
      "return self._send(200, inspect_api(body))",
@@ -378,20 +380,33 @@
    "_send_upload": [
     [],
     [
-     "over_ipv6 = False                   # 0.9.1: the PS5 was told to come over IPv6, and no data connection came yet",
-     "over_ipv6 = 'extended reply, data over ipv6' in low",
-     "elif '[compat] this answer names another' in low:",
+     "way = console_settings(c['hostId']).get('dataWay')",
+     "if way:                         # 0.9.2: how this PS5 came for its saves the last time, tried first",
+     "env['DT_DATA_WAY'] = way",
+     "way, ways, tried = None, set(), set()       # 0.9.2: the way this PS5 was told, all this PC has, those that failed",
+     "asked_ipv6 = False                  # this PS5 asks for IPv6, got its reply, and no data connection came yet",
+     "asked_ipv6 = 'data over ipv6' in low or 'asked for ipv6' in low",
+     "elif '[compat] way ' in low:",
+     "m = re.search(r'\\[compat\\] way ([\\w-]+) \\(this pc has ([\\w, -]+)\\)', low)",
+     "if m:",
+     "way, ways = m[1], set(m[2].split(', '))",
+     "log(line[low.find('[compat]'):])",
+     "elif '[compat] no data connection' in low:",
      "log(line[low.find('[compat]'):])",
      "elif '[data] connection from' in low:",
-     "over_ipv6 = False",
+     "if asked_ipv6 and way and console_settings(c['hostId']).get('dataWay') != way:",
+     "save_console_settings(c['hostId'], dataWay=way)         # its next upload starts with the way that works",
+     "asked_ipv6 = False",
      "with LOCK:",
-     "if JOB.get('hint') == 'ipv6_no_data':       # it came after all",
+     "if JOB.get('hint') in ('ipv6_no_data', 'ipv6_router'):  # it came after all",
      "JOB['hint'] = None",
-     "elif '[cmd] session ended' in low and over_ipv6 and not files:",
-     "# 0.9.1: this PS5 took the IPv6 answer and left without coming for the data (it shows NW-102264-5). The helper",
-     "# waits on, and its next answer names another IPv6 address of this PC (dt_source.ipv6_for_try).",
-     "over_ipv6 = False",
-     "stage('waiting_console', hint='ipv6_no_data')"
+     "elif '[cmd] session ended' in low and asked_ipv6 and not files:",
+     "# this PS5 took the reply and did not come for the data (it shows NW-102264-5 or another NW code). The helper waits",
+     "# on, and the PS5's next start gets the next way by itself. Without any IPv6 address here: hint no_ipv6 (turn it",
+     "# on); when every way failed once: hint ipv6_router (the VPN, the router or a phone hotspot)",
+     "asked_ipv6 = False",
+     "tried.add(way)",
+     "stage('waiting_console', hint='no_ipv6' if ways == {'ipv4'} else 'ipv6_router' if ways <= tried else 'ipv6_no_data')"
     ]
    ],
    "_trial_picks": [
@@ -474,10 +489,11 @@
      "def over_ipv6():                    # 0.9.1: only for a PS5 that is not known to fetch its saves over IPv4",
      "v = ipv6_view()",
      "if v and v['need'] is not False and v['ok'] is not None:",
-     "put('ipv6', 'IPv6 for the upload', 'ok' if v['ok'] else 'warn',",
-     "'On for this PC’s network connection' if v['ok'] else 'Off for this PC’s network connection. %s fetches the save only over IPv6'",
+     "put('ipv6', 'IPv6 for the upload', 'ok' if v['ok'] else 'info' if v['fix'] else 'warn',",
+     "'On for this PC’s network connection' if v['ok'] else 'Off for this PC’s network connection. %s fetches the save over IPv6'",
      "% ('Your PS5' if v['need'] else 'A PS5 Pro, a PS5 Slim and some others'),",
-     "'' if v['ok'] else 'Open Upload and press “Turn on IPv6” before you delete the save on the PS5.')",
+     "'' if v['ok'] else 'The upload turns it on by itself. Choose Yes when Windows asks.' if v['fix']",
+     "else 'Open the settings of this network connection and set IPv6 to automatic.')",
      "",
      "for f in [pool.submit(fn) for fn in (internet, console, network, over_ipv6, other_apps)]:",
      "order = ['internet', 'key', 'console', 'paired', 'network', 'ipv6', 'apps', 'disk', 'app']"
@@ -589,6 +605,7 @@
    "job_upload": [
     [],
     [
+     "ipv6_for_upload(c)                          # 0.9.2: before a save is held, Windows may ask the user",
      "note_took(sess)"
     ]
    ],
@@ -641,10 +658,30 @@
     ]
    ],
    "power_reply_line": [
-    [],
     [
+     "extended) and whether its data comes over IPv4 or IPv6, with no address or ID in it. It goes to Show details. When",
+     "the PS5 asked for its data over IPv6 and the network adapter this PC uses for it has no IPv6 address, the line says",
+     "no_ipv6 and that try is over: the job waits for the PS5 again, with hint no_ipv6 (turn IPv6 on for that adapter, then",
+     "start the transfer again on the PS5). The PS5's next connection clears the hint. When this PC's network adapters",
+     "cannot be read at all, the line says no_adapters and the upload ends as upload_failed, saying why (0.3.2 review).\"\"\"",
+     "if 'no_ipv6' in line:",
+     "stage('waiting_console', hint='no_ipv6')",
+     "elif 'no_adapters' in line:",
+     "# 0.3.2 review: this PC's network adapters cannot be read (psutil missing, as in a run from source without",
+     "# requirements.txt, or the system refused), so this PS5 can never be told where to fetch its saves: the upload",
+     "# ends here, saying why (that error used to end the helper, and the upload as \"process ended\")",
+     "m = re.search(r'\\((\\w{1,40})\\)\\s*$', line)",
+     "raise Fail('upload_failed', 'This PS5 asks for its saves over IPv6, but this PC\\'s network adapters cannot be read '",
+     "'(%s), so the editor cannot tell the PS5 where to fetch them. Running the editor from '",
+     "'source? Install its requirements (pip install -r requirements.txt), start it again, '",
+     "'then press Retry.' % (m.group(1) if m else 'error'))"
+    ],
+    [
+     "extended) and whether its data comes over IPv4 or IPv6, with no address or ID in it. It goes to Show details, and",
+     "whether this PS5 asks for IPv6 is remembered (0.9.1). Since 0.9.2 such a PS5 always gets a reply: over IPv4 when this",
+     "PC has no IPv6 address for it (dt_source.pick_way).\"\"\"",
      "if 'extended reply' in line or 'original reply' in line:",
-     "note_ipv6_need('extended reply' in line)"
+     "note_ipv6_need('extended reply' in line or 'asked for IPv6' in line)"
     ]
    ],
    "public_state": [
@@ -1677,8 +1714,9 @@
    "download_old": "e1bdea91e7f7835b1e4b416b5a46dfcd7082e7fe2a2e33a132fc7afb433f2512",
    "garlic_login_cancel": "a1804f2d943fcb65d2397b6d38cecf9a85e66e597f0880dffff3db413e4f8fa1",
    "inspect_api": "35d789a7368fced927dab2057cc7532a1e15eb89b36d3786076a097aa0d449c1",
+   "ipv6_for_upload": "3855049aef8c0a1a8447cc66e464f8f1fe963f2ec8b41c615bbad5eb21d47e08",
    "ipv6_on": "15d3294ed236db25386ec34f173c84c097872ffcf8f831518b1152fc8826e47b",
-   "ipv6_view": "1076fa51c0195df06f8707532e036cd239bc6a873dd461c7bb3fafb181657f16",
+   "ipv6_view": "50cc6ce7e4aaf993836ba599664a216059992e910cce0a98efde7752bda8b0fb",
    "job_backup_restore": "527096ebc71e65004f7142759de76c2db94965ee2f0866229002bb8a7556a041",
    "mark_took": "a6fbaef294dc7ce1adf4f6306c444c44aebf6b606c88508d4a34044d0cdaa311",
    "need_fresh": "3fafd5dfbfbde47853943b05c509c75eab54595843f279fc1e474899dcc01305",
@@ -1793,7 +1831,7 @@
     "OE_FLAGS = ('allowUnwritten', 'allowUntested', 'acknowledgeUnverified')",
     "SAFE_KEEP = 60",
     "_SAFE_SHA = {}",
-    "IPV6 = {'host': None, 't': 0.0, 'v': None, 'busy': False, 'last': None}",
+    "IPV6 = {'host': None, 't': 0.0, 'v': None, 'busy': False, 'last': None, 'stop': False}",
     "IPV6_FRESH = 2.0",
     "SG_PAGE = 'https://github.com/NotHGM/save-garage'",
     "UI_TYPES = {'.woff2': 'font/woff2'}",

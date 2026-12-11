@@ -1348,10 +1348,10 @@ BIND_LINE = re.compile(r'setsockopt|sys\.platform|\.bind\(|^\s*try:\s*$|except O
 # against 0.3.1 by engine\test_ps5pro.py (C1-C6: the rest of serve_command and main line for line, and the replies).
 PS5PRO_DEFS = {'power_reply_kind', 'serve_command', 'local_link_local', 'derive_session'}
 PS5PRO_LINE = re.compile(r'\bLOCAL_PSK\b')
-# 0.9.1: a PS5 that took the IPv6 reply and never came for its data gets another IPv6 address on its next try (other_ipv6 and
-# ipv6_for_try, new; IPV6_TRY; data_server gains one line, checked below). engine\test_ipv6.py checks them.
-NEXT_TRY_DEFS = {'other_ipv6', 'ipv6_for_try', 'refuse_other_console'}
-NEXT_TRY_LINE = 'IPV6_TRY["waiting"] = False'
+# 0.9.2: a PS5 that asks for IPv6 and never comes for its data is told another address of this PC on its next try (data_ways,
+# pick_way and watch_data, new; DATA_WAIT and DATA_TRY; data_server gains one line, checked below). engine\test_ipv6.py checks them.
+NEXT_TRY_DEFS = {'data_ways', 'pick_way', 'watch_data', 'refuse_other_console'}
+NEXT_TRY_LINE = 'DATA_TRY["waiting"] = False'
 # 0.3.2, item paid-by-content: an upload with no save held sends only the PS5's own files. own_files (new) checks each one,
 # CheckedFile (new) streams the checked copy, and send_save_chunks gains one line that calls own_files (checked below).
 # engine\test_paid_by_content.py checks them against 0.3.1 (C4-C5, and G: the records send_save_chunks sends).
@@ -1366,10 +1366,10 @@ def t12_protocol():
         new_src = (ROOT / 'vendor' / 'poc' / rel).read_text('utf-8')
         (do, mo), (dn, mn) = defs(old_src), defs(new_src)
         if item:
-            mn = [m for m in mn if not PS5PRO_LINE.search(m) and "id='IPV6_TRY'" not in m]     # LOCAL_PSK = False, 0.9.1's IPV6_TRY
+            mn = [m for m in mn if not PS5PRO_LINE.search(m) and "id='DATA_TRY'" not in m and "id='DATA_WAIT'" not in m]   # LOCAL_PSK = False, 0.9.2's two
         changed = sorted(k for k in do if do[k] != dn.get(k))
         check(set(do) <= set(dn) and set(dn) - set(do) <= item and mo == mn and set(changed) <= allowed | item,
-              'T12a %s: only %s changed (and the 0.3.2 ps5-pro, paid-by-content and 0.9.1 next-try parts: %s); every other function and all '
+              'T12a %s: only %s changed (and the 0.3.2 ps5-pro, paid-by-content and 0.9.2 next-try parts: %s); every other function and all '
               'module code identical (changed: %s)' % (rel, sorted(allowed), sorted(item), changed))
         odd = []
         for name in changed:
@@ -1385,7 +1385,7 @@ def t12_protocol():
     do, dn = defs((BEFORE / 'vendor' / 'poc' / 'dt_source.py').read_text('utf-8'))[0], defs((ROOT / 'vendor' / 'poc' / 'dt_source.py').read_text('utf-8'))[0]
     ssc = [x for x in difflib.ndiff(do['send_save_chunks'].splitlines(), dn['send_save_chunks'].splitlines()) if x[:2] in ('- ', '+ ')]
     sd = [x for x in difflib.ndiff(do['data_server'].splitlines(), dn['data_server'].splitlines()) if x[:2] in ('- ', '+ ')]
-    check(len(sd) == 1 and sd[0].startswith('+ ') and sd[0][2:].strip().startswith(NEXT_TRY_LINE), 'T12a data_server: identical but for 0.9.1\'s one line', sd)
+    check(len(sd) == 1 and sd[0].startswith('+ ') and sd[0][2:].strip().startswith(NEXT_TRY_LINE), 'T12a data_server: identical but for 0.9.2\'s one line', sd)
     check(all(do[k] == dn[k] for k in proto) and len(ssc) == 1 and ssc[0].startswith('+ ') and ssc[0][2:].strip().startswith(PAID_LINE),
           'T12a SRCH/LAUNCH4 answers, serve_data, send_save_chunks and the waits: byte-identical (serve_command and derive_session: '
           '0.3.2 ps5-pro, test_ps5pro.py; send_save_chunks but for the 0.3.2 paid-by-content line, test_paid_by_content.py)', ssc)

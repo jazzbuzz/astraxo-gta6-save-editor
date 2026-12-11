@@ -526,42 +526,71 @@ def local_link_local(sock):
     return matches[0].packed
 
 
-# GTA6 Save Editor 0.9.1: some PS5s that ask for IPv6 never open the data connection to this PC's link-local address, but do
-# open it to its normal (global) IPv6 address: found, fixed and confirmed on a PS5 Pro CFI-7121 in Save Garage 1.38.0 and
-# 1.38.1 (GitHub issue #56, by NotHGM and the reporter, GPL-3.0). The first answer stays the link-local one. A PS5 that
-# starts again (0x91) without having fetched anything since the last IPv6 answer gets another address of the same adapter.
-IPV6_TRY = {"index": 0, "waiting": False}       # waiting: an IPv6 answer went out and no data connection came yet
+# GTA6 Save Editor 0.9.2 (the owner: "let it be automation"): a PS5 that asks for IPv6 can be told three addresses of this PC:
+# its link-local IPv6 one, its global IPv6 one, or its IPv4 one (in the original reply). Which of them the PS5 reaches depends
+# on the PS5 and on the home network, so the helper goes through them by itself: a try is over when the PS5 leaves without
+# having come for the data, or DATA_WAIT seconds after the reply (twice that for IPv4 and for the way that worked the last
+# time), and its next try gets the next way. A data connection keeps the way for the rest of the upload, and the editor
+# remembers it for this PS5 (DT_DATA_WAY: tried first).
+DATA_WAIT = float(os.environ.get("DT_DATA_WAIT") or 20)
+DATA_TRY = {"way": None, "failed": [], "reply": 0, "waiting": False, "stalled": False}
 
 
-def other_ipv6(sock):
-    """This PC's other IPv6 addresses on the command connection's adapter, global ones first; [] when there are none."""
+def data_ways(sock):
+    """{way: the 16 packed bytes the reply names}: what the network adapter of this command connection has now."""
+    own = ipaddress.ip_address(sock.getsockname()[0].split("%")[0])
+    own = getattr(own, "ipv4_mapped", None) or own
+    ways = {"ipv4": packed_address(str(own)) if own.version == 4 and not ADDRESS_PINNED else DATA_ADDRESS}
     try:
+        ways["link-local"] = local_link_local(sock)
         import psutil
-        local = ipaddress.ip_address(sock.getsockname()[0].split("%")[0])
-        local = getattr(local, "ipv4_mapped", None) or local
-        for name, addresses in psutil.net_if_addrs().items():
+        for addresses in psutil.net_if_addrs().values():
             ips = [ipaddress.ip_address(a.address.split("%")[0])
                    for a in addresses if a.family in (socket.AF_INET, socket.AF_INET6)]
-            if local in ips:
-                return [a.packed for a in sorted({a for a in ips if a.version == 6 and not (
-                    a.is_link_local or a.is_loopback or a.is_unspecified or a.is_multicast)}, key=int)]
-    except Exception:
+            if own in ips:
+                world = sorted((a for a in ips if a.version == 6 and a in ipaddress.ip_network("2000::/3")), key=int)
+                if world:
+                    ways["global"] = world[0].packed
+                break
+    except Exception:       # no IPv6 address there, or the adapters cannot be read: what is in `ways` by now is what there is
         pass
-    return []
+    return ways
 
 
-def ipv6_for_try(sock, cmd, link_local):
-    """The address this IPv6 answer names: the link-local one, then by turns one of the others and the link-local one again,
-    moving on only when the PS5 starts again (0x91) and never came for the data."""
-    if cmd == 0x91 and IPV6_TRY["waiting"]:
-        IPV6_TRY["index"] += 1
-    IPV6_TRY["waiting"] = True
-    index = IPV6_TRY["index"]
-    others = other_ipv6(sock) if index % 2 else []
-    if not others:
-        return link_local
-    print("[compat] this answer names another IPv6 address of this PC: the PS5 did not come for the data", flush=True)
-    return others[(index // 2) % len(others)]
+def pick_way(sock, cmd):
+    """(way, address) of this reply. Only a new start of the PS5 (0x91) moves on, and only when it never came for the data."""
+    ways = data_ways(sock)
+    if cmd == 0x91 and DATA_TRY["waiting"] and DATA_TRY["way"] not in DATA_TRY["failed"]:
+        DATA_TRY["failed"].append(DATA_TRY["way"])
+    order = [os.environ.get("DT_DATA_WAY"), "link-local", *(("ipv4", "global") if DATA_TRY["stalled"] else ("global", "ipv4"))]
+    order = [w for w in dict.fromkeys(order) if w in ways]
+    left = [w for w in order if w not in DATA_TRY["failed"]]
+    if not left:            # every way failed once: from the start again
+        DATA_TRY.update(way=None, failed=[])
+        left = order
+    way = DATA_TRY["way"] = DATA_TRY["way"] if DATA_TRY["way"] in left else left[0]
+    print(f"[compat] way {way} (this PC has {', '.join(sorted(ways))})", flush=True)
+    return way, ways[way]
+
+
+def watch_data(sock):
+    """After a reply to a PS5 that asked for IPv6: without a data connection in time this try ends, so the PS5 can start again."""
+    DATA_TRY["reply"] += 1
+    DATA_TRY["waiting"] = True
+    reply = DATA_TRY["reply"]
+    wait = DATA_WAIT * (2 if DATA_TRY["way"] in ("ipv4", os.environ.get("DT_DATA_WAY")) else 1)
+
+    def over():
+        if DATA_TRY["waiting"] and DATA_TRY["reply"] == reply and sock.fileno() != -1:      # -1: the PS5 left by itself
+            DATA_TRY["stalled"] = True
+            print(f"[compat] no data connection {wait:g} s after the reply: this try ends", flush=True)
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+    timer = threading.Timer(wait, over)
+    timer.daemon = True
+    timer.start()
 
 
 def refuse_other_console(body):
@@ -608,22 +637,20 @@ def serve_command(sock, oracle_host, oracle_port, prepare_ipv6=None):
             extended = kind == "extended"
             # One [compat] line per power request (the editor shows it in Show details): which reply, and whether the
             # data comes over IPv4 or IPv6. Never an address or an ID in it.
+            asked = extended
+            if asked:                       # 0.9.2: over IPv6 or IPv4, whichever this PC has and has not failed yet
+                way, address = pick_way(sock, cmd)
+                extended = way != "ipv4"
+                kind = "extended" if extended else "original"
+            else:
+                address = DATA_ADDRESS
             if extended:
-                try:
-                    address = local_link_local(sock)
-                except ValueError as exc:
-                    # No reply: the session ends and the helper waits for the PS5 again. The line says why: no_ipv6 (the
-                    # editor shows hint no_ipv6) or no_adapters (the editor ends the upload and says why).
-                    print(f"[compat] power request {cmd:#x}: {kind} reply, but {exc}", flush=True)
-                    raise
-                address = ipv6_for_try(sock, cmd, address)      # 0.9.1: another one when the PS5 did not come for the data
                 if prepare_ipv6 is None:
                     raise ValueError("IPv6 data listener was not configured")
                 prepare_ipv6()
-            else:
-                address = DATA_ADDRESS
             family = "IPv4" if ipaddress.IPv6Address(bytes(address)).ipv4_mapped else "IPv6"
-            print(f"[compat] power request {cmd:#x}: {kind} reply, data over {family}", flush=True)
+            print(f"[compat] power request {cmd:#x}: {kind} reply, data over {family}"
+                  f"{' (it asked for IPv6)' if asked and not extended else ''}", flush=True)
             response_body = console_info(
                 hardware, product_code, body[56:73], version_a, version_b,
                 data_address=address, extended=extended,
@@ -643,6 +670,8 @@ def serve_command(sock, oracle_host, oracle_port, prepare_ipv6=None):
                     threading.Timer(1.0, signal_power).start()
                 if not POWER_EVENT.wait(310):
                     raise TimeoutError("power-button simulation timed out")
+            if asked:
+                watch_data(sock)
         elif cmd == 0x92:
             response_body = body
             result = 0
@@ -681,7 +710,7 @@ def data_server(listener, oracle_host, oracle_port):
     while True:
         client, address = listener.accept()
         print(f"[data] connection from {address}", flush=True)
-        IPV6_TRY["waiting"] = False     # 0.9.1: the PS5 came for the data, so the address it got is a good one
+        DATA_TRY["waiting"] = False     # 0.9.2: the PS5 came for the data, so the way it got is a good one
         with client:
             try:
                 serve_data(client, oracle_host, oracle_port)

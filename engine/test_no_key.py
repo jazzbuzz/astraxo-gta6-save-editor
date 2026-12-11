@@ -451,6 +451,7 @@ class Stand:
         app.same_subnet = lambda host: True
         app.ipv6_view = lambda: {'ok': False, 'adapter': 'Ethernet', 'windows': True, 'fix': True, 'need': None, 'busy': False,
                                  'last': None}      # 0.9.1: never this PC's own network adapters
+        app.ipv6.run_as_admin = lambda *a, **k: rec('WINDOWS ASKED')      # 0.9.2: an upload must never ask Windows in a test
         app.record_history = lambda sess, c: rec('record_history')
         app.G.reachable = lambda: rec('reachable') or True
         axo_limits.bridge_port = lambda: 1

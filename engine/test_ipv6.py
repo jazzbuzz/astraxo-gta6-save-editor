@@ -1,5 +1,5 @@
-r"""Offline test of IPv6 for the upload (0.9.1): engine\ipv6.py, the address the next try gets in vendor\poc\dt_source.py,
-and app.py's state.ipv6, hint ipv6_no_data and POST /api/ipv6_on.
+r"""Offline test of IPv6 for the upload (0.9.1; automatic since 0.9.2): engine\ipv6.py, the way each try takes in
+vendor\poc\dt_source.py, and app.py's ipv6_for_upload, state.ipv6, its hints and POST /api/ipv6_on.
 
   python -I engine/test_ipv6.py
 
@@ -8,10 +8,12 @@ and app.py's state.ipv6, hint ipv6_no_data and POST /api/ipv6_on.
      administrator) runs it with stand-ins for every command that reads or changes the network or the registry: only the
      right adapter, what is written, and the exit codes 0 / 3 / 1
   T  turn_on: what each answer of Windows becomes (run= is a stand-in)
-  N  dt_source.py: which address each IPv6 answer names (ipv6_for_try, other_ipv6, the line in data_server)
-  A  app.py: what is remembered per PS5, the hint, state.ipv6, /api/ipv6_on over HTTP on 127.0.0.1, the health check
-  H  a real dt_source helper (app.spawn) and the fake PS5 on loopback: it asks for IPv6 and does not come for the data,
-     starts again, gets the other address and comes
+  N  dt_source.py: which way each answer to a PS5 that asks for IPv6 takes (data_ways, pick_way), and that a try without a
+     data connection ends by itself (watch_data, the line in data_server)
+  A  app.py: what is remembered per PS5, the hints, state.ipv6, /api/ipv6_on over HTTP on 127.0.0.1, the health check
+  U  app.py: the upload turns IPv6 on by itself (ipv6_for_upload), and when it does not ask Windows
+  H  a real dt_source helper (app.spawn) and the fake PS5 on loopback: it asks for IPv6 and does not come over the first two
+     ways (it leaves; it waits until the helper ends the try), starts again, and comes over IPv4
 
 Nothing here changes this PC's network settings, nothing asks Windows for administrator rights (run_as_admin is replaced
 and counted), and nothing reaches a PS5, the LAN or GarlicSaves. Ports 44104-44106 stand in for 1004-1006. The fake PS5, the
@@ -216,50 +218,103 @@ def t_turn_on():
         check(got == want, 'T1 %s: %s' % (name, want[0]), got)
 
 
-# ================= N: which address the next answer names =================
+# ================= N: which way the next answer takes =================
 def t_next_try(oracle):
-    new = P5.load(P5.NEW_SOURCE, 'dt_source_091')
-    LL = P5.LL
+    new = P5.load(P5.NEW_SOURCE, 'dt_source_092')
+    LL, WORLD, V4 = PACKED('fe80::5'), PACKED('2001:db8::5'), PACKED('::ffff:192.0.2.5')
+    L, G, I = 'link-local', 'global', 'ipv4'
     sock = P5.FakeSock(('192.0.2.5', 1004))
-    got = P5.with_adapters(ADAPTERS, lambda: [new.other_ipv6(P5.FakeSock(x)) for x in
-                                              (('192.0.2.5', 1004), ('::ffff:192.0.2.5', 1004, 0, 0), ('198.51.100.4', 1004), ('127.0.0.1', 1004), ('203.0.113.9', 1004))])
-    others = [PACKED('2001:db8::5'), PACKED('fd00::5')]
-    check(got == [others, others, [], [], []], 'N1 other_ipv6: that adapter\'s other IPv6 addresses, a global one before a local one; none elsewhere', got)
+    ways = lambda: [new.data_ways(P5.FakeSock(x)) for x in (('192.0.2.5', 1004), ('::ffff:192.0.2.5', 1004, 0, 0), ('198.51.100.4', 1004), ('127.0.0.1', 1004))]
+    got, all3 = P5.with_adapters(ADAPTERS, ways), {I: V4, L: LL, G: WORLD}
+    check(got == [all3, all3, {I: PACKED('::ffff:198.51.100.4')}, {I: PACKED('::ffff:127.0.0.1')}],
+          'N1 data_ways: of the adapter the PS5 came in on: its lowest link-local, its global IPv6 address (fd00:: is none), and its own IPv4 address', got)
+    check(P5.without_psutil(ways)[0] == {I: V4}, 'N1 the adapters cannot be read: IPv4')
+    new.ADDRESS_PINNED = True
+    check(P5.with_adapters(ADAPTERS, ways)[0][I] == new.DATA_ADDRESS, 'N1 an address given on the command line (--advertise-address) stays')
+    new.ADDRESS_PINNED = False
 
-    def play(steps, adapters=ADAPTERS):
-        """steps: 0x91 / 0x93 power requests, 'data' a data connection. Returns the address each request got."""
-        new.IPV6_TRY.update(index=0, waiting=False)
+    def play(steps, adapters=ADAPTERS, first=None):
+        """steps: 0x91 / 0x93 power requests, 'data' a data connection, 'stall' a try that the helper ended, or other adapters
+        from now on. Returns the way each request got."""
+        new.DATA_TRY.update(way=None, failed=[], waiting=False, stalled=False)
         del new.LINES[:]
         out = []
-        for s in steps:
-            if s == 'data':
-                new.IPV6_TRY['waiting'] = False     # what data_server does (N4)
-            else:
-                out.append(P5.with_adapters(adapters, lambda: new.ipv6_for_try(sock, s, LL)))
+        os.environ.pop('DT_DATA_WAY', None)
+        if first:
+            os.environ['DT_DATA_WAY'] = first
+        try:
+            for s in steps:
+                if s == 'data':
+                    new.DATA_TRY['waiting'] = False         # what data_server does (N4)
+                elif s == 'stall':
+                    new.DATA_TRY['stalled'] = True          # what watch_data does (N3)
+                elif isinstance(s, dict):
+                    adapters = s
+                else:
+                    way, address = P5.with_adapters(adapters, lambda: new.pick_way(sock, s))
+                    out.append(way if address == all3[way] else address)
+                    new.DATA_TRY['waiting'] = True          # what watch_data does (N3)
+        finally:
+            os.environ.pop('DT_DATA_WAY', None)
         return out
-    good = play([0x91, 'data', 0x93, 'data', 0x91, 'data', 0x93, 'data'])
-    check(good == [LL] * 4 and new.LINES == [], 'N2 a PS5 that comes for its data: the link-local address every time, as in 0.9.0')
-    bad = play([0x91, 0x91, 'data', 0x93, 'data', 0x91, 'data'])
-    check(bad == [LL] + [others[0]] * 3, 'N2 a PS5 that never came: its next start gets the global address, and keeps it once it comes')
-    check(new.LINES == ['[compat] this answer names another IPv6 address of this PC: the PS5 did not come for the data'] * 3
-          and not PRIVATE.search(new.LINES[0]), 'N2 one line says so each time, with no address in it', new.LINES)
-    turns = play([0x91] * 6)
-    check(turns == [LL, others[0], LL, others[1], LL, others[0]], 'N2 it never comes: the link-local address and the others by turns')
-    check(play([0x91, 0x93]) == [LL, LL], 'N2 only a new start (0x91) moves on')
-    alone = {'Ethernet': ['192.0.2.5', 'fe80::5%7'], 'Wi-Fi': ['198.51.100.4', '2001:db8::77']}
-    check(play([0x91] * 5, alone) == [LL] * 5 and new.LINES == [], 'N3 no other address on that adapter: always the link-local one, as in 0.9.0')
-    new.IPV6_TRY.update(index=0, waiting=True)
-    check(P5.without_psutil(lambda: new.ipv6_for_try(sock, 0x91, LL)) == LL, 'N3 the adapters cannot be read: the link-local one')
-    # data_server itself: a data connection means the address was good
-    new.IPV6_TRY.update(index=1, waiting=True)
+    check(play([0x91, 'data', 0x93, 'data', 0x91, 'data']) == [L] * 3, 'N2 a PS5 that comes for its data: the link-local address every time, as before')
+    check(new.LINES == ['[compat] way link-local (this PC has global, ipv4, link-local)'] * 3 and not PRIVATE.search(new.LINES[0]) and P5.WAY.match(new.LINES[0]),
+          'N2 one line says so each time, with no address in it', new.LINES)
+    check(play([0x91, 0x91, 'data', 0x93, 'data', 0x91]) == [L, G, G, G], 'N2 it never came: its next start gets the global address, and keeps it once it came')
+    check(play([0x91] * 7) == [L, G, I, L, G, I, L], 'N2 it never comes: link-local, global, IPv4, and from the start again')
+    check(play([0x91, 'stall', 0x91, 0x91, 0x91]) == [L, I, G, L], 'N2 a try that the helper had to end: IPv4 before the global address')
+    check(play([0x91, 0x93, 0x93]) == [L] * 3, 'N2 only a new start (0x91) moves on')
+    check(play([0x91] * 5, first=G) == [G, L, I, G, L] and play([0x91] * 4, first=I) == [I, L, G, I], 'N2 the way that worked the last time (DT_DATA_WAY) comes first, then the others')
+    alone = {'Ethernet': ['192.0.2.5'], 'Wi-Fi': ['198.51.100.4', 'fe80::77%9', '2001:db8::77']}
+    check(play([0x91] * 3, alone) == [I] * 3 and play([0x91, 0x91], alone, first=G) == [I, I], 'N2 no IPv6 on that adapter: IPv4')
+    check(play([0x91, ADAPTERS, 0x91], alone) == [I, L], 'N2 IPv6 turned on between two tries: the next one uses it')
+    # watch_data: a try without a data connection ends by itself
+    new.DATA_WAIT = 0.4
+
+    def watch(way, then=None, wait=1.6):
+        """A reply over `way`, then(pc); how long the PS5's connection stayed open (None: still open), and the lines."""
+        new.DATA_TRY.update(way=way, failed=[], waiting=False, stalled=False)
+        del new.LINES[:]
+        pc, ps5 = socket.socketpair()
+        ps5.settimeout(wait)
+        t0 = time.monotonic()
+        try:
+            new.watch_data(pc)
+            if then:
+                then(pc)
+            try:
+                ps5.recv(1)
+                took = time.monotonic() - t0
+            except socket.timeout:
+                took = None
+        finally:
+            pc.close()
+            ps5.close()
+        return took, list(new.LINES), new.DATA_TRY['stalled']
+    took, lines, stalled = watch(L)
+    check(took and 0.3 < took < 0.75 and lines == ['[compat] no data connection 0.4 s after the reply: this try ends'] and stalled, 'N3 no data connection: the try ends by itself', (took, lines))
+    took, lines, stalled = watch(I)
+    check(took and 0.7 < took < 1.3 and stalled, 'N3 over IPv4: twice the time', (took, lines))
+    os.environ['DT_DATA_WAY'] = G
+    took = watch(G)[0]
+    del os.environ['DT_DATA_WAY']
+    check(took and 0.7 < took < 1.3, 'N3 the way that worked the last time: twice the time', took)
+    check(watch(L, lambda pc: new.DATA_TRY.update(waiting=False)) == (None, [], False), 'N3 the PS5 came for the data: nothing ends')
+    took, lines, stalled = watch(L, lambda pc: time.sleep(0.25) or new.watch_data(pc))
+    check(took and 0.55 < took < 1.0 and len(lines) == 1, 'N3 a second reply on the same connection starts the time anew', (took, lines))
+    took, lines, stalled = watch(L, lambda pc: pc.close() or time.sleep(0.8))
+    check(lines == [] and not stalled, 'N3 the PS5 left by itself: nothing to end, nothing said', (took, lines, stalled))
+    check(P5.load(P5.NEW_SOURCE, 'dt_source_wait').DATA_WAIT == 20, 'N3 in the editor: 20 seconds')
+    # data_server itself: a data connection means the way was good
+    new.DATA_TRY.update(way=G, failed=[L], waiting=True, stalled=False)
     port = P5.data_listener(new, socket.AF_INET6, oracle)
     recs, _, err = P5.data_session('::1', port)
-    check(err is None and recs and new.IPV6_TRY == {'index': 1, 'waiting': False}, 'N4 a data connection over IPv6: the address is kept for the next answers',
-          (err, new.IPV6_TRY))
-    # a PS5 that gets the original reply: nothing of this
+    check(err is None and recs and new.DATA_TRY['way'] == G and new.DATA_TRY['waiting'] is False, 'N4 a data connection: the way is kept for the next answers', (err, new.DATA_TRY))
+    # a PS5 that gets the original reply without asking for IPv6: nothing of this
+    before = dict(new.DATA_TRY)
     r = P5.command_session(new, [(0x91, 0, 0x140, synthetic(3, bytes(4), seed=21)), (0x93, 6, 0x140, synthetic(2, bytes(4), seed=22))], oracle)
-    check(r['error'] is None and new.IPV6_TRY == {'index': 1, 'waiting': False} and not any('another IPv6' in x for x in r['lines']),
-          'N5 a PS5 that uses IPv4: this is never asked', (r['error'], new.IPV6_TRY))
+    check(r['error'] is None and new.DATA_TRY == before and not any('[compat] way' in x or 'this try ends' in x for x in r['lines']),
+          'N5 a PS5 that uses IPv4: this is never asked', (r['error'], new.DATA_TRY))
 
 
 # ================= A: app.py =================
@@ -269,6 +324,7 @@ HOST_ID = 'A1B2C3D4E5F6'                            # test_ps5pro's made-up cons
 def t_app(app):
     asked = '[compat] power request 0x91: extended reply, data over IPv6'
     orig = '[compat] power request 0x91: original reply, data over IPv4'
+    asked4 = orig + ' (it asked for IPv6)'
     c, lib, up = P5.app_setup(app)
     kept = lambda: app.console_settings(HOST_ID).get('ipv6')
     app.power_reply_line(asked)
@@ -277,8 +333,8 @@ def t_app(app):
     app.power_reply_line(orig)
     check(kept() == {'firmware': '14230000', 'need': False} and app.console_settings(HOST_ID).get('ps5Pro') is True,
           'A1 a PS5 that uses IPv4 too, and its other settings stay', app.console_settings(HOST_ID))
-    app.power_reply_line('[compat] power request 0x93: extended reply, but no_ipv6: the network adapter this PC uses for the PS5 has no IPv6 address')
-    check(kept()['need'] is True and app.JOB['hint'] == 'no_ipv6', 'A1 also when this PC had no address for it (hint no_ipv6)', (kept(), app.JOB['hint']))
+    app.power_reply_line(asked4)
+    check(kept()['need'] is True, 'A1 also when this PC had no IPv6 address for it and told it the IPv4 one', kept())
     # what state.ipv6 says
     looks = []
     now = {'ok': False, 'adapter': 'Ethernet', 'windows': False, 'fix': True}
@@ -291,6 +347,11 @@ def t_app(app):
     c['firmware'] = '15000000'
     check(app.ipv6_view()['need'] is None, 'A2 after a system update of the PS5 it is not known again')
     c['firmware'] = '14230000'
+    app.save_console_settings(HOST_ID, dataWay='ipv4')
+    check(app.ipv6_view()['need'] is False, 'A2 it asked for IPv6 and came over IPv4 all the same: it does not need it')
+    app.save_console_settings(HOST_ID, dataWay='global')
+    check(app.ipv6_view()['need'] is True, 'A2 it came over IPv6: it needs it')
+    app.save_console_settings(HOST_ID, dataWay=None)
     app.IPV6.update(last='refused')
     app.STATE['console'] = dict(c, host='192.0.2.60', hostId='0A0B0C0D0E0F')
     v = app.ipv6_view()
@@ -308,30 +369,130 @@ def t_app(app):
                 seen.append((app.JOB['stage'], app.JOB['hint']))
         return gen
     connect, ended = "[tcp] connection from ('192.0.2.7', 50000)", '[cmd] session ended: connection closed after 0/24 bytes'
-    data, other = "[data] connection from ('fe80::7', 50001, 0, 7)", '[compat] this answer names another IPv6 address of this PC: the PS5 did not come for the data'
+    data = "[data] connection from ('fe80::7', 50001, 0, 7)"
+    way = lambda w, has='global, ipv4, link-local': '[compat] way %s (this PC has %s)' % (w, has)
+    stall = '[compat] no data connection 20 s after the reply: this try ends'
     tail = ['[data] GFP5 id=1 type=2 path=x size=1', '[data] GFP5 file complete id=1 bytes=1', '[cmd] response complete cmd=0xb3', '[cmd] response complete cmd=0x94']
+    envs = []
+    first_way = lambda: app.console_settings(HOST_ID).get('dataWay')
 
     def upload(*rows):
         del seen[:]
         c2, lib2, up2 = P5.app_setup(app)
         gen = lines(*rows, *tail)
-        app.spawn = lambda args, env=None, stdin_text=None: P5.FakeProc(gen())
+        app.spawn = lambda args, env=None, stdin_text=None: envs.append(dict(env)) or P5.FakeProc(gen())
         try:
             app._send_upload(c2, lib2, up2)
             return 'returned'
         except app.Fail as e:
             return e.code
-    end = upload(connect, asked, '[cmd] response complete cmd=0x91', ended, connect, other, '[dt] ' + asked, data, ended, connect)
-    check(end == 'returned' and seen[3] == ('waiting_console', 'ipv6_no_data'), 'A3 it took the IPv6 answer and left without coming: hint ipv6_no_data, the upload waits on', (end, seen[:4]))
-    check(seen[4] == ('console_connected', None) and all(h is None for _, h in seen[4:]), 'A3 the PS5 starts again: the hint goes; it comes for the data: no hint', seen[4:])
+    app.save_console_settings(HOST_ID, dataWay=None)
+    end = upload(connect, way('link-local'), asked, '[cmd] response complete cmd=0x91', ended, connect, way('global'), '[dt] ' + asked, data, ended, connect)
+    check(end == 'returned' and seen[4] == ('waiting_console', 'ipv6_no_data'), 'A3 it took the IPv6 answer and left without coming: hint ipv6_no_data, the upload waits on', (end, seen[:5]))
+    check(seen[5] == ('console_connected', None) and all(h is None for _, h in seen[5:]), 'A3 the PS5 starts again: the hint goes; it comes for the data: no hint', seen[5:])
     logged = [x['m'] for x in app.JOB['log'] if x['m'].startswith('[compat]')]
-    check(logged == [asked, other, asked], 'A3 Show details says when another address is tried', logged)
-    end = upload(connect, asked, ended, data)
-    check(end == 'returned' and seen[2][1] == 'ipv6_no_data' and all(h is None for _, h in seen[3:]), 'A3 its data connection is seen a moment later: the hint goes', seen)
-    end = upload(connect, orig, '[cmd] response complete cmd=0x91', ended)
-    check(end == 'returned' and all(h is None for _, h in seen), 'A3 a PS5 that uses IPv4 and leaves: no such hint, as before', seen)
-    end = upload(connect, asked, data, *tail[:2], ended)
+    check(logged == [way('link-local'), asked, way('global'), asked], 'A3 Show details says which way is tried', logged)
+    check('DT_DATA_WAY' not in envs[-1] and first_way() == 'global', 'A3 the way that worked is remembered for this PS5', first_way())
+    end = upload(connect, way('global'), asked, data)
+    check(end == 'returned' and envs[-1].get('DT_DATA_WAY') == 'global' and first_way() == 'global', 'A3 its next upload starts with it', envs[-1].get('DT_DATA_WAY'))
+    end = upload(connect, way('link-local'), asked, ended, data)
+    check(end == 'returned' and seen[3][1] == 'ipv6_no_data' and all(h is None for _, h in seen[4:]), 'A3 its data connection is seen a moment later: the hint goes', seen)
+    end = upload(connect, way('link-local'), asked, stall, ended, connect, way('ipv4'), asked4, ended, connect, way('global'), asked, ended, connect, way('link-local'), asked, ended)
+    hints = [h for s, h in seen if s == 'waiting_console']
+    check(end == 'returned' and hints[:4] == ['ipv6_no_data', 'ipv6_no_data', 'ipv6_router', 'ipv6_router'], 'A3 every way failed once: hint ipv6_router (the VPN, the router or a hotspot)', hints)
+    check(stall in [x['m'] for x in app.JOB['log']], 'A3 Show details says that a try ended by itself')
+    app.save_console_settings(HOST_ID, dataWay=None)
+    end = upload(connect, way('ipv4', 'ipv4'), asked4, ended, connect, way('link-local'), asked, data)
+    check(end == 'returned' and seen[3] == ('waiting_console', 'no_ipv6') and all(h is None for _, h in seen[4:]) and first_way() == 'link-local',
+          'A3 no IPv6 here and it did not come over IPv4: hint no_ipv6 (turn it on), then it comes over IPv6', (seen, first_way()))
+    end = upload(connect, way('link-local'), asked, ended, connect, way('global'), asked, ended, connect, way('ipv4'), asked4, "[data] connection from ('192.0.2.7', 50001)")
+    check(end == 'returned' and first_way() == 'ipv4' and seen[11][1] is None, 'A3 it came over IPv4 in the end: remembered', (first_way(), seen))
+    app.save_console_settings(HOST_ID, dataWay=None)
+    end = upload(connect, orig, '[cmd] response complete cmd=0x91', ended, connect, orig, data)
+    check(end == 'returned' and all(h is None for _, h in seen) and first_way() is None, 'A3 a PS5 that uses IPv4 and leaves: no such hint and nothing remembered, as before', (seen, first_way()))
+    end = upload(connect, way('link-local'), asked, data, *tail[:2], ended)
     check(end == 'returned' and all(h is None for _, h in seen), 'A3 a connection lost after files came: no such hint', seen)
+
+
+# ================= U: the upload turns IPv6 on by itself =================
+def t_upload_asks(app):
+    """ipv6_for_upload with a stand-in for turn_on: Windows is never asked."""
+    c, lib, up = P5.app_setup(app)
+    c['host'] = '192.0.2.50'
+    now, asked, answer, go = {}, [], ['on'], threading.Event()
+    ipv6.status = lambda host: dict(now)
+    real_subnet = app.same_subnet
+
+    def turn_on(host):
+        asked.append(host)
+        go.wait(20)
+        if answer[0] == 'on':
+            now.update(ok=True, fix=False)
+        return answer[0]
+    ipv6.turn_on = turn_on
+
+    def start(need=None, way=None, last=None, subnet=True, host='192.0.2.50', said='on', **kw):
+        """One upload start. Returns (Windows was asked, what is kept as the last answer)."""
+        del asked[:]
+        now.clear()
+        now.update(dict(ok=False, adapter='Ethernet', windows=False, fix=True), **kw)
+        answer[0] = said
+        c['host'] = host
+        app.save_console_settings(HOST_ID, dataWay=way, ipv6=None if need is None else {'firmware': c['firmware'], 'need': need})
+        app.IPV6.update(host=host, t=0.0, v=None, busy=False, last=last, stop=False)
+        app.same_subnet = lambda h: subnet
+        app.ipv6_for_upload(c)
+        return bool(asked), app.IPV6['last']
+    go.set()
+    try:
+        check(start() == (True, 'on') and asked == ['192.0.2.50'], 'U1 IPv6 off, this PS5 not known yet: Start upload asks Windows once and goes on', asked)
+        check(start(need=True) == (True, 'on') and start(subnet=None) == (True, 'on'), 'U1 also for a PS5 that asked for IPv6 before, and when the network is not known')
+        got = [start(said=x) for x in ('refused', 'failed', 'none', 'restart')]
+        check(got == [(True, 'refused'), (True, 'failed'), (True, 'none'), (True, 'restart')], 'U1 whatever the answer: the upload goes on', got)
+        never = {'it is on': dict(ok=True, fix=False), 'not known': dict(ok=None, fix=False), 'not Windows': dict(fix=False), 'a PS5 that uses IPv4': dict(need=False),
+                 'a PS5 that asked for IPv6 and came over IPv4': dict(need=True, way='ipv4'), 'another subnet': dict(subnet=False), 'no address the last time': dict(last='none'),
+                 'a restart is needed': dict(last='restart'), 'a test on this PC': dict(host='127.0.0.1')}
+        got = [k for k, kw in never.items() if start(**kw)[0]]
+        check(got == [], 'U2 Windows is not asked: %s' % ', '.join(never), got)
+        check(start(last='refused') == (True, 'on'), 'U2 after a No, the next upload asks again')
+        app.STATE['console'] = None
+        del asked[:]
+        app.ipv6_for_upload(c)
+        check(asked == [], 'U2 no PS5 in use: nothing')
+        app.STATE['console'] = c
+        # Cancel while Windows waits for the user's answer
+        go.clear()
+        out = []
+
+        def run():
+            try:
+                start()
+                out.append('went on')
+            except app.Fail as e:
+                out.append((e.code, e.detail))
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        waits = wait_for(lambda: app.IPV6['busy'], 10)
+        time.sleep(0.5)
+        check(waits and t.is_alive() and app.ipv6_view()['busy'] is True, 'U3 the upload waits while Windows asks, and the page sees it')
+        app.IPV6['stop'] = True                     # POST /api/cancel (below)
+        t.join(5)
+        check(out == [('upload_failed', 'process ended')], 'U3 Cancel ends the upload, as it does later on', out)
+        go.set()
+        check(wait_for(lambda: not app.IPV6['busy'], 10), 'U3 the answer that comes later changes nothing more')
+        src = (HERE / 'app.py').read_text('utf-8')
+        job = src[src.index('def job_upload('):]
+        job = job[:job.index('\ndef ')]
+        check(job.index("stage('preparing')") < job.index('ipv6_for_upload(c)') < job.index('hold_save()') < job.index('_send_upload('),
+              'U4 job_upload: before a save is held and before anything reaches the PS5')
+        cancel = src[src.index("if path == '/api/cancel':"):][:300]
+        check("IPV6['stop'] = True" in cancel and 'kill_proc()' in cancel, 'U4 /api/cancel stops this wait too')
+    finally:
+        go.set()
+        app.same_subnet = real_subnet
+        app.save_console_settings(HOST_ID, dataWay=None, ipv6=None)
+        app.IPV6.update(host=None, t=0.0, v=None, busy=False, last=None, stop=False)
+        restore()
 
 
 def t_button(app):
@@ -403,8 +564,10 @@ def t_button(app):
             app.save_console_settings(HOST_ID, ipv6=None if need is None else {'firmware': c['firmware'], 'need': need})
             return next((x for x in app.diagnose() if x['id'] == 'ipv6'), None)
         a, b, d = line(None), line(True), line(True, ok=True)
-        check(a and a['status'] == 'warn' and 'PS5 Pro' in a['detail'] and 'Turn on IPv6' in a['fix'], 'A5 health check, off, the PS5 not known yet: a warning that names the button', a)
-        check(b and b['status'] == 'warn' and b['detail'].endswith('Your PS5 fetches the save only over IPv6'), 'A5 ... and for a PS5 that asked for it', b)
+        check(a and a['status'] == 'info' and 'PS5 Pro' in a['detail'] and 'by itself' in a['fix'] and 'Yes' in a['fix'], 'A5 health check, off, the PS5 not known yet: the upload turns it on', a)
+        check(b and b['status'] == 'info' and b['detail'].endswith('Your PS5 fetches the save over IPv6'), 'A5 ... and for a PS5 that asked for it', b)
+        x = line(True, fix=False)
+        check(x and x['status'] == 'warn' and 'automatic' in x['fix'] and 'by itself' not in x['fix'], 'A5 where the editor cannot turn it on (not Windows): a warning, by hand', x)
         check(d and d['status'] == 'ok' and not d['fix'], 'A5 on: ok', d)
         check(line(False) is None and line(None, ok=None) is None, 'A5 a PS5 that uses IPv4, or nothing known: no line')
         order = [x['id'] for x in app.diagnose()]
@@ -425,7 +588,7 @@ def t_helper(app, oracle, real_spawn):
         return
     if not check(P5.ports_free(P), 'H1 the spare ports %d-%d are free' % (P, P + 2)):
         return
-    first, second = 'fe80::1:2:3:4', '2001:db8::5'  # made-up addresses: only bytes in a reply
+    first, second, third = 'fe80::1:2:3:4', '2001:db8::5', '::ffff:127.0.0.1'       # two made-up addresses: only bytes in a reply
     fake = P5.TMP / 'ipv6-psutil'
     fake.mkdir(exist_ok=True)
     (fake / 'psutil.py').write_text(
@@ -438,14 +601,15 @@ def t_helper(app, oracle, real_spawn):
     seen, res = {}, {}
 
     def spawn(args, env=None, stdin_text=None):
-        env = dict(env or {}, DT_PORT=str(P), DT_DATA_PORT=str(P + 1), DT_DISCOVERY_PORT=str(P + 2), PYTHONPATH=str(fake), PYTHONDONTWRITEBYTECODE='1')
+        env = dict(env or {}, DT_PORT=str(P), DT_DATA_PORT=str(P + 1), DT_DISCOVERY_PORT=str(P + 2), PYTHONPATH=str(fake), PYTHONDONTWRITEBYTECODE='1',
+                   DT_DATA_WAIT='3')
         if {env['DT_PORT'], env['DT_DATA_PORT'], env['DT_DISCOVERY_PORT']} & {'1004', '1005', '1006'}:
             raise RuntimeError('refusing a PS5 port')
         seen['p'] = real_spawn(args, env=env, stdin_text=stdin_text)
         return seen['p']
     app.spawn = spawn
     c, lib, up = P5.app_setup(app)
-    app.save_console_settings(HOST_ID, ipv6=None)
+    app.save_console_settings(HOST_ID, ipv6=None, dataWay=None)
 
     def run():
         try:
@@ -460,16 +624,25 @@ def t_helper(app, oracle, real_spawn):
     log = up / 'dt-source.log'
     text = lambda: log.read_text('utf-8', 'replace') if log.is_file() else ''
 
-    def start(cmd, data=False, seed=31, host_id=HOST_ID):
-        """The fake PS5 starts a transfer: the address the PC's reply names, and what its data connection got."""
+    def start(cmd, data=None, seed=31, host_id=HOST_ID, stay=False):
+        """The fake PS5 starts a transfer: the address the PC's reply names, and what its data connection (to the host `data`)
+        got; stay: it does nothing more and says after how many seconds the PC ended the connection."""
         with socket.create_connection(('127.0.0.1', P), timeout=20) as s:
             s.settimeout(20)
             ch = P5.command_hello(s)
             body = bytearray(synthetic(3, FLAG, seed=seed))
             body[32:38] = bytes.fromhex(host_id)    # the made-up console of app_setup: dt_source checks it
             reply = P5.ask(ch, cmd, 2, 0x140, bytes(body))[-1]
-            got = P5.data_session('::1', P + 1) if data else None
-        return str(ipaddress.IPv6Address(reply[56:72])), got
+            got = P5.data_session(data, P + 1) if data else None
+            if stay:
+                t0 = time.monotonic()
+                try:
+                    gone = s.recv(1) == b''
+                except ConnectionError:
+                    gone = True
+                got = round(time.monotonic() - t0, 1) if gone else None
+        at = 48 if reply[16] == 1 else 56           # the original reply names its address at 48, the extended one at 56
+        return str(ipaddress.IPv6Address(reply[at:at + 16])), got
     try:
         if not check(wait_for(lambda: ('source listening on %d' % P) in text() and ('listening on UDP %d' % (P + 2)) in text(), 30),
                      'H1 the helper listens on %d (TCP) and %d (UDP)' % (P, P + 2), text()[-600:]):
@@ -478,17 +651,25 @@ def t_helper(app, oracle, real_spawn):
         ok = wait_for(lambda: app.JOB.get('hint') == 'ipv6_no_data', 10)
         check(a == first and ok and app.JOB['stage'] == 'waiting_console', 'H2 the first answer names the link-local address; the PS5 does not come: hint ipv6_no_data',
               (a, app.JOB['stage'], app.JOB['hint']))
-        a, got = start(0x91, data=True)
+        a, got = start(0x91, stay=True)
         ok = wait_for(lambda: text().count('[cmd] session ended') >= 2, 10)
+        check(a == second and got and 2 < got < 6 and ok, 'H2 it starts again: the global address; it waits and does not come: the PC ends this try by itself', (a, got))
+        check(wait_for(lambda: app.JOB.get('hint') == 'ipv6_no_data', 5), 'H2 the hint is there again', app.JOB['hint'])
+        a, got = start(0x91, data='127.0.0.1')
+        ok = wait_for(lambda: text().count('[cmd] session ended') >= 3, 10)
         time.sleep(0.3)
-        check(a == second and got and got[2] is None and len(got[0]) == 4, 'H3 it starts again: the other address, and the data connection over IPv6 works', (a, got and got[2]))
+        check(ipaddress.IPv6Address(a) == ipaddress.IPv6Address(third) and got and got[2] is None and len(got[0]) == 4,
+              'H3 the third start: this PC\'s own IPv4 address in the original reply, and the data connection works', (a, got and got[2]))
         check(ok and app.JOB['hint'] is None, 'H3 the hint is gone and stays away', app.JOB['hint'])
-        a, _ = start(0x93, data=True)
-        check(a == second, 'H3 the next step (0x93) keeps the address that worked', a)
-        check((app.console_settings(HOST_ID).get('ipv6') or {}).get('need') is True, 'H3 this PS5 is remembered as one that needs IPv6')
+        a, _ = start(0x93, data='127.0.0.1')
+        check(ipaddress.IPv6Address(a) == ipaddress.IPv6Address(third), 'H3 the next step (0x93) keeps the way that worked', a)
+        kept = app.console_settings(HOST_ID)
+        check((kept.get('ipv6') or {}).get('need') is True and kept.get('dataWay') == 'ipv4', 'H3 remembered: this PS5 asks for IPv6, and comes over IPv4', kept)
         logged = [x['m'] for x in app.JOB['log'] if x['m'].startswith('[compat]')]
-        check(len(logged) == 5 and sum('another IPv6 address' in x for x in logged) == 2 and not any(PRIVATE.search(x) for x in logged),
-              'H3 Show details: one line per answer, and when another address is tried; no address or ID', logged)
+        has = ' (this PC has global, ipv4, link-local)'
+        check([x for x in logged if x.startswith('[compat] way')] == ['[compat] way %s%s' % (w, has) for w in ('link-local', 'global', 'ipv4', 'ipv4')]
+              and sum('this try ends' in x for x in logged) == 1 and len(logged) == 9 and not any(PRIVATE.search(x) for x in logged),
+              'H3 Show details: the way and the reply of each start, and the try that ended by itself; no address or ID', logged)
         app.save_console_settings(HOST_ID, ipv6={'firmware': '14230000', 'need': False})
         n = text().count('does not match the selected console')
         try:
@@ -527,8 +708,8 @@ def main():
     try:
         check(app.ipv6 is ipv6, 'A0 app.py uses engine/ipv6.py')
         for name, fn in (('S is it on?', t_status), ('W the text Windows gets', t_text), ('T what comes of a click', t_turn_on),
-                         ('N the next try\'s address', lambda: t_next_try(oracle)), ('A app.py', lambda: t_app(app)),
-                         ('A the button', lambda: t_button(app)), ('H the real helper', lambda: t_helper(app, oracle, real_spawn))):
+                         ('N the next try\'s way', lambda: t_next_try(oracle)), ('A app.py', lambda: t_app(app)),
+                         ('A the button', lambda: t_button(app)), ('U the upload asks by itself', lambda: t_upload_asks(app)), ('H the real helper', lambda: t_helper(app, oracle, real_spawn))):
             print('---- ' + name, flush=True)
             t1 = time.monotonic()
             try:

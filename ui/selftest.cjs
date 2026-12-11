@@ -3519,7 +3519,7 @@ async function engine032Checks() {
   check(D.create('error:save_unreadable').state.job.kind === 'patch' && D.create('error:upload_changed').state.job.kind === 'upload','Demo: save_unreadable comes from Save Swap (a patch job), upload_changed from an upload');
   check(!D.create('error:upload_changed').state.slots.some(s=>s.modified),'Demo: upload_changed follows a free upload (nothing edited here)');
   { const j = D.create('no_ipv6').state.job; check(j.kind === 'upload' && j.stage === 'waiting_console' && j.status === 'running' && j.hint === 'no_ipv6','Demo: no_ipv6 while the upload waits for the PS5'); }
-  { const keys = ['noIpv6','noIpv6Desc','v6Before','v6Need','v6Btn','v6Ask','v6Busy','v6HandT','v6Hand','v6HandOther','v6Pc','v6On','v6OnUp','v6OnRun','v6Restart','v6RestartDesc','v6Refused','v6Failed','v6None','v6NoData','v6NoDataDesc','scenarios.ipv6_off','scenarios.ipv6_no_data','uploadChangedTitle','uploadAgain','restoreHint','restoreHintAny','savesLabel','savesUnlimited','savesOff','savesLeftOne','savesLeft','savesOffNote','savesNoneNote','savesUnlimitedNote','savesRule','savesOffRule','histSaveUsed','histOutside','errors.save_unreadable','errors.upload_changed','scenarios.no_ipv6','scenarios.history','scenarios.saves_off_free'];
+  { const keys = ['noIpv6','noIpv6Desc','v6Before','v6AutoT','v6Auto','v6Btn','v6Ask','v6Busy','v6HandT','v6Hand','v6HandOther','v6Pc','v6On','v6OnUp','v6OnRun','v6Restart','v6RestartDesc','v6Refused','v6Failed','v6None','v6NoData','v6NoDataDesc','v6RouterT','v6Router','scenarios.ipv6_off','scenarios.ipv6_asks','scenarios.ipv6_no_data','scenarios.ipv6_router','uploadChangedTitle','uploadAgain','restoreHint','restoreHintAny','savesLabel','savesUnlimited','savesOff','savesLeftOne','savesLeft','savesOffNote','savesNoneNote','savesUnlimitedNote','savesRule','savesOffRule','histSaveUsed','histOutside','errors.save_unreadable','errors.upload_changed','scenarios.no_ipv6','scenarios.history','scenarios.saves_off_free'];
     const get = (o,k) => k.split('.').reduce((a,b)=>a?.[b],o);
     for (const lang of Object.keys(h.sandbox.UI_LANGUAGES)) for (const k of keys) check(typeof get(h.sandbox.UI_COPY[lang],k) === 'string' && (lang === 'en' || get(h.sandbox.UI_COPY[lang],k) !== get(h.sandbox.UI_COPY.en,k)),`${lang}/${k}: there, and translated (not the English text)`); }
   // the texts send the user to buttons by name: each language names its own Start upload, Restore original and Upload again
@@ -3540,24 +3540,29 @@ async function engine032Checks() {
     check(!deep(h.root.querySelector('.main-card')).includes(T.consoleHasSaveDesc) && h.root.querySelector('.main-card .route') && h.root.querySelector('[data-action="cancel"]'),`${lang}/no_ipv6: only that hint; the PS5 steps and Cancel stay`);
     h.scenario('waiting_console');
     check(!h.doc.getElementById('no-ipv6'),`${lang}/waiting_console: no IPv6 banner without the hint`);
-    // 0.9.1: the Upload page says it before the save on the PS5 is deleted, with a button that turns IPv6 on; the steps stay
+    // 0.9.1: the Upload page says it before the save on the PS5 is deleted; 0.9.2: the upload turns IPv6 on by itself, so there
+    // is nothing to press there, and the steps stay
+    const btn = () => h.root.querySelector('[data-action="ipv6_on"]');
     h.scenario('ipv6_off');
-    { const box = h.doc.getElementById('no-ipv6'), btn = () => h.root.querySelector('[data-action="ipv6_on"]');
-      check(box && box.getAttribute('role') === 'alert' && box.querySelector('strong').textContent === T.noIpv6 && deep(box).includes(T.v6Before) && deep(box).includes(T.v6Ask),`${lang}/ipv6_off: said on the Upload page`);
-      check(btn() && btn().textContent.trim() === T.v6Btn && !btn().disabled && deep(h.doc.getElementById('v6-hand')).includes(T.v6Hand),`${lang}/ipv6_off: the button, and how to do it by hand`);
+    { const box = h.doc.getElementById('no-ipv6');
+      check(box && box.getAttribute('role') === 'status' && box.querySelector('strong').textContent === T.v6AutoT && deep(box).includes(T.v6Auto) && !deep(box).includes(T.noIpv6),`${lang}/ipv6_off: the Upload page says that the upload turns it on by itself`);
+      check(!btn() && !h.doc.getElementById('v6-hand'),`${lang}/ipv6_off: nothing to press and nothing to do by hand`);
       check(h.root.innerHTML.indexOf('id="no-ipv6"') < h.root.innerHTML.indexOf('class="mission-steps"') && h.doc.getElementById('deleted'),`${lang}/ipv6_off: before the step that deletes the save on the PS5`);
-      check(deep(h.root.querySelector('.coach')).includes(T.v6Btn) && !deep(h.root.querySelector('.coach')).includes('Delete, then upload'),`${lang}/ipv6_off: the Next line says it too, and not yet to delete`);
+      check(deep(h.root.querySelector('.coach')).includes('Delete, then upload') && !deep(h.root.querySelector('.coach')).includes(T.v6Btn),`${lang}/ipv6_off: the Next line goes on as always`); }
+    h.scenario('ipv6_asks');
+    { const box = h.doc.getElementById('no-ipv6');
+      check(box && box.getAttribute('role') === 'alert' && box.querySelector('strong').textContent === T.noIpv6 && deep(box).includes(T.v6Busy) && !btn() && h.root.querySelector('[data-action="cancel"]'),`${lang}/ipv6_asks: the upload asked Windows: choose Yes; Cancel stays`); }
+    h.scenario('no_ipv6');
+    { check(btn() && btn().textContent.trim() === T.v6Btn && !btn().disabled && deep(h.doc.getElementById('v6-hand')).includes(T.v6Hand),`${lang}/no_ipv6: the button, and how to do it by hand`);
       h.click('[data-action="ipv6_on"]');
       const on = h.doc.getElementById('no-ipv6');
-      check(on && on.getAttribute('role') === 'status' && on.querySelector('strong').textContent === T.v6On && deep(on).includes(T.v6OnUp) && !btn() && !deep(on).includes(T.noIpv6),`${lang}/ipv6_off: a click, then it is on and the upload can go on`);
-      check(deep(h.root.querySelector('.coach')).includes('Delete, then upload'),`${lang}/ipv6_off: then the Next line goes on`); }
-    h.scenario('no_ipv6');
-    { h.click('[data-action="ipv6_on"]');
-      const on = h.doc.getElementById('no-ipv6');
-      check(on && on.querySelector('strong').textContent === T.v6On && deep(on).includes(T.v6OnRun),`${lang}/no_ipv6: the button works while the upload waits, then: start again on the PS5`); }
+      check(on && on.getAttribute('role') === 'status' && on.querySelector('strong').textContent === T.v6On && deep(on).includes(T.v6OnRun) && !btn() && !deep(on).includes(T.noIpv6),`${lang}/no_ipv6: the button works while the upload waits, then: start again on the PS5`); }
     h.scenario('ipv6_no_data');
     { const no = h.doc.getElementById('ipv6-no-data');
       check(no && no.querySelector('strong').textContent === T.v6NoData && deep(no).includes(T.v6NoDataDesc) && !h.doc.getElementById('no-ipv6') && h.root.querySelector('[data-action="cancel"]'),`${lang}/ipv6_no_data: the PS5 did not come for the save, start again`); }
+    h.scenario('ipv6_router');
+    { const no = h.doc.getElementById('ipv6-no-data');
+      check(no && no.querySelector('strong').textContent === T.v6RouterT && deep(no).includes(T.v6Router) && !deep(no).includes(T.v6NoDataDesc) && !h.doc.getElementById('no-ipv6') && h.root.querySelector('[data-action="cancel"]'),`${lang}/ipv6_router: every way failed once, what is left to do`); }
     h.scenario('upload');
     check(!h.doc.getElementById('no-ipv6') && !h.doc.getElementById('ipv6-no-data'),`${lang}/upload: nothing about IPv6 when it is on`);
     // save_unreadable: its own text, and Back to editor (downloading again cannot help a Save Swap source)
@@ -3638,28 +3643,38 @@ async function engine032Checks() {
   { const off = {ok:false,adapter:'Ethernet',windows:false,fix:true,need:null,busy:false,last:null}, v6 = async o => { server.ipv6 = {...off,...o}; await poll(); };
     const box = () => rid('no-ipv6'), go = () => rq('[data-action="ipv6_on"]'), has = (...k) => k.every(x=>deep(box()).includes(EN[x]));
     server = copyOf(D.create('upload').state);
-    await v6({}); check(box() && has('noIpv6','v6Before','v6Ask') && go() && !go().disabled,'Upload page, IPv6 off, this PS5 not known yet: said, with the button');
-    await v6({need:true}); check(has('v6Need') && !has('v6Before'),'A PS5 that asked for IPv6 before: said for this PS5');
+    const role = () => box().getAttribute('role'), coach = () => deep(rq('.coach'));
+    await v6({}); check(box() && has('v6AutoT','v6Auto') && !go() && role() === 'status','Upload page, IPv6 off, this PS5 not known yet: the upload turns it on by itself');
+    await v6({need:true}); check(has('v6AutoT','v6Auto') && !go(),'A PS5 that asked for IPv6 before: the same');
     await v6({need:false}); check(!box(),'A PS5 that uses IPv4: nothing is said');
     await v6({ok:null,fix:false}); check(!box(),'Not known: nothing is said');
-    server.console.sameSubnet = false; await v6({}); check(!box() && rq('.subnet-warning') && !deep(rq('.coach')).includes(EN.v6Btn),'Another subnet: the subnet warning comes first, nothing about IPv6 yet');
+    server.console.sameSubnet = false; await v6({}); check(!box() && rq('.subnet-warning'),'Another subnet: the subnet warning comes first, nothing about IPv6 yet');
     server.console.sameSubnet = true;
     delete server.ipv6; await poll(); check(!box(),'An engine without state.ipv6: nothing is said');
-    await v6({busy:true}); check(has('v6Busy') && go().disabled,'Windows is asking: the button waits');
-    for (const [last,key] of [['refused','v6Refused'],['failed','v6Failed'],['none','v6None']]) { await v6({last}); check(has('noIpv6',key) && !go().disabled,`${last}: said, and the button can be pressed again`); }
-    await v6({last:'restart'}); check(has('v6Restart','v6RestartDesc') && !go() && box().getAttribute('role') === 'status','Off in Windows itself: restart this PC');
-    await v6({fix:false}); check(!go() && has('v6HandOther') && !has('v6Hand'),'Not Windows: no button, by hand');
+    for (const last of ['refused','failed']) { await v6({last}); check(has('v6AutoT','v6Auto') && !go(),`${last} the last time: the next upload asks again`); }
+    await v6({last:'none'}); check(has('noIpv6','v6None') && !has('v6Auto') && !go() && role() === 'status','Turned on, but no address yet: said, the next upload does not ask');
+    await v6({last:'restart'}); check(has('v6Restart','v6RestartDesc') && !go() && role() === 'status' && coach().includes(EN.v6Restart),'Off in Windows itself: restart this PC, and the Next line says it');
+    await v6({fix:false}); check(!go() && has('noIpv6','v6Before','v6HandOther') && !has('v6Hand') && coach().includes(EN.v6HandOther),'Not Windows: no button, by hand, and the Next line says it');
     await v6({ok:true,fix:false,last:'on'}); check(has('v6On','v6OnUp') && !go(),'It is on now');
     await v6({ok:true,fix:false}); check(!box(),'It was on already: nothing is said');
     await v6({ok:null,fix:false,last:'on'}); check(!box(),'Turned on, then the network is away for a moment: nothing is said');
-    // a click posts once, also while an upload waits; the details stay open over a poll
-    await v6({need:true}); rid('v6-hand').open = true; await v6({need:true,busy:true}); check(rid('v6-hand').open,'By hand stays open when the page is drawn again');
-    server = copyOf(D.create('waiting_console').state); await v6({}); check(!box(),'While an upload waits, a PS5 that did not ask for IPv6: nothing is said');
-    await v6({need:true}); check(box() && has('noIpv6Desc') && rq('.route'),'While an upload waits for a PS5 that asked before: said at once, before it fails');
+    // the upload starts and Windows asks: the page says to choose Yes
+    server = copyOf(D.create('waiting_console').state); server.job.stage = 'preparing';
+    await v6({busy:true}); check(has('noIpv6','v6Busy') && !go() && role() === 'alert' && rq('[data-action="cancel"]'),'The upload asked Windows: choose Yes; Cancel is there');
+    await v6({}); check(!box(),'Then the upload goes on: nothing is said for a PS5 not known yet');
+    // the button is left for an upload that waits without IPv6
+    server.job.stage = 'waiting_console'; await v6({}); check(!box(),'While an upload waits, a PS5 that did not ask for IPv6: nothing is said');
+    await v6({need:true}); check(box() && has('noIpv6','noIpv6Desc','v6Ask') && go() && !go().disabled && rq('.route'),'While an upload waits for a PS5 that asked before: said at once, with the button');
+    await v6({need:true,busy:true}); check(has('v6Busy') && go().disabled,'Windows is asking: the button waits');
+    for (const [last,key] of [['refused','v6Refused'],['failed','v6Failed'],['none','v6None']]) { await v6({need:true,last}); check(has('noIpv6',key) && !go().disabled,`${last}: said, and the button can be pressed again`); }
+    // a click posts once; the details stay open over a poll
+    rid('v6-hand').open = true; await v6({need:true,busy:true}); check(rid('v6-hand').open,'By hand stays open when the page is drawn again');
+    await v6({need:true});
     const n = posts.length; real.click('[data-action="ipv6_on"]'); await flush();
     check(posts.length === n + 1 && posts.at(-1) === '/api/ipv6_on','The button posts /api/ipv6_on once while the upload runs');
     Object.assign(server.job,{stage:'transferring',progress:{files:1,total:4,percent:25}}); await poll(); check(!box(),'While files move: nothing is said');
-    Object.assign(server.job,{stage:'waiting_console',progress:null,hint:'ipv6_no_data'}); await v6({ok:true,fix:false,need:true}); check(rid('ipv6-no-data') && !box(),'Hint ipv6_no_data: its own banner');
+    Object.assign(server.job,{stage:'waiting_console',progress:null,hint:'ipv6_no_data'}); await v6({ok:true,fix:false,need:true}); check(rid('ipv6-no-data') && deep(rid('ipv6-no-data')).includes(EN.v6NoDataDesc) && !box(),'Hint ipv6_no_data: its own banner');
+    server.job.hint = 'ipv6_router'; await poll(); check(rid('ipv6-no-data') && deep(rid('ipv6-no-data')).includes(EN.v6Router) && !box(),'Hint ipv6_router: every way failed once');
     Object.assign(server.job,{stage:'console_connected',hint:null}); await poll(); check(!rid('ipv6-no-data'),'... gone when the PS5 starts again');
     posts.length = n; }
   // save_unreadable as job_swap raises it: a patch job, the reason in the detail
@@ -3735,7 +3750,7 @@ async function engine032Checks() {
     check(tag(0) === EN.histSaveUsed && out(0).includes('sdimg_SAVEDATAPlayer, sdimg_SAVEDATASARC0002') && !it[0].querySelector('.hist-changes'),'History paid, no change: 1 save used, changed outside the editor: both files');
     check(tag(1) === EN.histSaveUsed && it[1].querySelectorAll('.hist-changes li').length === 1 && !it[1].querySelector('.hist-outside'),'History paid with a change: the change, no outside line');
     check(tag(2) === 'Originals restored' && tag(3) === 'Originals restored' && tag(4) === '2 changes' && tag(5) === '0 changes' && !it.slice(2,6).some(i=>i.querySelector('.hist-outside')),'History free (paid false) and lines without paid: as before'); }
-  console.log('PASS: 0.3.2 engine page work (no_ipv6 and Turn on IPv6 of 0.9.1, save_unreadable, upload_changed with Restore original, the saves line by the engine\'s rule, History paid / notOwn).');
+  console.log('PASS: 0.3.2 engine page work (no_ipv6 and the automatic IPv6 of 0.9.2, save_unreadable, upload_changed with Restore original, the saves line by the engine\'s rule, History paid / notOwn).');
 }
 
 // 0.3.2 merge review: what the independent checks found, each against an engine-shaped fake (job POSTs answer {"job": <id>},

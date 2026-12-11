@@ -55,7 +55,7 @@ window.SaveDemo = (() => {
   }
   const scenarios = ['offline','quit_done','quit_busy','connect','empty','network','unchecked','pair','subnet_connect','download','subnet_download','edit','empty_slots','upload','subnet_upload','subnet_unknown','subnet_waiting','subnet_retry'].map(id=>({id,type:'screen'}));
   for (const [kind,list] of Object.entries(stages)) for (const stage of list) scenarios.push({id:stage,type:'stage',kind});
-  scenarios.push({id:'hint',type:'screen'},{id:'garlic_wait',type:'screen'},{id:'unknown_progress',type:'screen'},{id:'restore',type:'screen'},{id:'choose',type:'screen'},{id:'login',type:'screen'},{id:'key_connect',type:'screen'},{id:'key_wait',type:'screen'},{id:'key_error',type:'screen'},{id:'key_ready',type:'screen'},{id:'key_change',type:'screen'},{id:'key_changed',type:'screen'},{id:'saves_none',type:'screen'},{id:'saves_off',type:'screen'},{id:'saves_free',type:'screen'},{id:'saves_off_free',type:'screen'},{id:'no_limits',type:'screen'},{id:'no_ipv6',type:'screen'},{id:'ipv6_off',type:'screen'},{id:'ipv6_no_data',type:'screen'},{id:'history',type:'screen'},{id:'upload_changed_none',type:'screen'},{id:'account_error',type:'screen'},{id:'garlic_slow',type:'screen'},{id:'garlic_backup',type:'screen'});
+  scenarios.push({id:'hint',type:'screen'},{id:'garlic_wait',type:'screen'},{id:'unknown_progress',type:'screen'},{id:'restore',type:'screen'},{id:'choose',type:'screen'},{id:'login',type:'screen'},{id:'key_connect',type:'screen'},{id:'key_wait',type:'screen'},{id:'key_error',type:'screen'},{id:'key_ready',type:'screen'},{id:'key_change',type:'screen'},{id:'key_changed',type:'screen'},{id:'saves_none',type:'screen'},{id:'saves_off',type:'screen'},{id:'saves_free',type:'screen'},{id:'saves_off_free',type:'screen'},{id:'no_limits',type:'screen'},{id:'no_ipv6',type:'screen'},{id:'ipv6_off',type:'screen'},{id:'ipv6_asks',type:'screen'},{id:'ipv6_no_data',type:'screen'},{id:'ipv6_router',type:'screen'},{id:'history',type:'screen'},{id:'upload_changed_none',type:'screen'},{id:'account_error',type:'screen'},{id:'garlic_slow',type:'screen'},{id:'garlic_backup',type:'screen'});
   // 0.4.0 catalog scenes: the phone list (room 5; full), a weapon's parts & finish, saved outfits, clothes by name, a list
   // that could not be read, a user build with nothing released yet, the owner's Test mode (on; the Tools page), About &
   // credits, and the Done page after vehicles went to the phone list
@@ -394,10 +394,11 @@ window.SaveDemo = (() => {
       if (id === 'no_limits') { s = base('upload'); s.limits = null; s.host = 'astraxo'; }
       // 0.3.2: the PS5 asked for its saves over IPv6 and this PC's adapter for it has no IPv6 address (the upload waits on)
       if (id === 'no_ipv6') { s = stageState('upload','waiting_console'); s.job.hint = 'no_ipv6'; Object.assign(s.ipv6,{ok:false,fix:true,need:true}); }
-      // 0.9.1: the Upload page of a PC with IPv6 off (said before the save on the PS5 is deleted), and a PS5 that got this PC's
-      // IPv6 address and never came for the save
+      // 0.9.1: the Upload page of a PC with IPv6 off, and a PS5 that got this PC's IPv6 address and never came for the save;
+      // 0.9.2: the upload asked Windows to turn it on, and a PS5 that came over none of this PC's addresses
       if (id === 'ipv6_off') { s = base('upload'); Object.assign(s.ipv6,{ok:false,fix:true}); }
-      if (id === 'ipv6_no_data') { s = stageState('upload','waiting_console'); s.job.hint = 'ipv6_no_data'; s.ipv6.need = true; }
+      if (id === 'ipv6_asks') { s = stageState('upload','preparing'); Object.assign(s.ipv6,{ok:false,fix:true,busy:true}); }
+      if (['ipv6_no_data','ipv6_router'].includes(id)) { s = stageState('upload','waiting_console'); s.job.hint = id; s.ipv6.need = true; }
       // the History page with the two kinds of line the user build writes (1 save used; changed outside the editor)
       if (id === 'history') { s = base('edit'); view = 'history'; }
       // 0.3.2 merge review: upload_changed for an account with no save left: the changed file cannot go, so Restore original

@@ -1,6 +1,7 @@
 r"""Offline test of the PS5 Pro / IPv6 send-back (0.3.2, item ps5-pro): vendor\poc\dt_source.py decides the reply to each
 power request (0x91/0x93) from the request alone (power_reply_kind), every data channel gets its keys from the key
-service, one [compat] line per power request, and app.py's hint no_ipv6.
+service, the [compat] lines per power request, and app.py's hint no_ipv6. Since 0.9.2 a PS5 that asks for IPv6 always gets a
+reply: over IPv4 when this PC has no IPv6 address for it (engine\test_ipv6.py checks which address comes first).
 
   python -I engine/test_ps5pro.py [--keep]
 
@@ -48,16 +49,18 @@ from poc.dt_psk_client import derive_keys, recv_exact, recv_record, send_record
 P = 44104                                           # the real helper: TCP 44104 / 44105 and UDP 44106 stand in for 1004-1006
 LL = ipaddress.IPv6Address('fe80::1:2:3:4').packed  # a made-up link-local address: only bytes in a reply
 DATA_V4 = ipaddress.IPv6Address('::ffff:192.0.2.10').packed     # TEST-NET-1 as the advertised data address: bytes only
+V4_HERE = ipaddress.IPv6Address('::ffff:127.0.0.1').packed      # this PC's own address on the fake PS5's connection
 FLAG = b'\x01\x00\x00\x00'
 ITEM = {'power_reply_kind', 'derive_session', 'serve_command', 'local_link_local'}
-# 0.9.1: the next try of a PS5 that never came for its data names another IPv6 address (engine\test_ipv6.py checks them)
-NEXT_TRY = {'other_ipv6', 'ipv6_for_try', 'data_server', 'refuse_other_console'}
+# 0.9.1 / 0.9.2: the next try of a PS5 that never came for its data goes another way (engine\test_ipv6.py checks them)
+NEXT_TRY = {'data_ways', 'pick_way', 'watch_data', 'data_server', 'refuse_other_console'}
 # 0.3.2, item paid-by-content: own_files and CheckedFile (new) and one line in send_save_chunks check a free upload's files
 # as they are sent; engine\test_paid_by_content.py checks them against 0.3.1 (C4-C5, G)
 PAID = {'own_files', 'CheckedFile', 'send_save_chunks'}
-LINE = re.compile(r'^\[compat\] power request 0x9[13]: (original reply, data over IPv4|extended reply, data over IPv6|'
-                  r'extended reply, but no_ipv6: the network adapter this PC uses for the PS5 has no IPv6 address|'
-                  r'extended reply, but no_adapters: this PC\'s network adapters cannot be read \([A-Za-z]+\))$')
+LINE = re.compile(r'^\[compat\] power request 0x9[13]: (original reply, data over IPv4( \(it asked for IPv6\))?|extended reply, data over IPv6)$')
+WAY = re.compile(r'^\[compat\] way (ipv4|link-local|global) \(this PC has (ipv4|link-local|global)(, (ipv4|link-local|global)){0,2}\)$')
+ASKED_V4 = '[compat] power request 0x%x: original reply, data over IPv4 (it asked for IPv6)'
+ONLY_V4 = '[compat] way ipv4 (this PC has ipv4)'
 PRIVATE = re.compile(r'\d+\.\d+\.\d+\.\d+|[0-9a-f]{0,4}::|fe80|[0-9a-f]{8,}', re.I)     # an address or an ID in a line
 PASSED, FAILED, SKIPPED = [], [], []
 TMP = Path(tempfile.mkdtemp(prefix='gse-ps5pro-'))
@@ -310,16 +313,16 @@ def t_code():
     (do, mo), (dn, mn) = defs(old_src), defs(new_src)
     changed = sorted(k for k in set(do) | set(dn) if do.get(k) != dn.get(k))
     check(set(do) <= set(dn) and set(changed) <= ITEM | {'main'} | PAID | NEXT_TRY,
-          'C1 dt_source.py: since 0.3.1 only %s changed or were added, and paid-by-content\'s %s, and 0.9.1\'s %s (%s)'
+          'C1 dt_source.py: since 0.3.1 only %s changed or were added, and paid-by-content\'s %s, and 0.9.2\'s %s (%s)'
           % (', '.join(sorted(ITEM | {'main'})), ', '.join(sorted(PAID)), ', '.join(sorted(NEXT_TRY)), ', '.join(changed)))
     sd = [x for x in difflib.ndiff(do['data_server'].splitlines(), dn['data_server'].splitlines()) if x[:2] in ('- ', '+ ')]
-    check(len(sd) == 1 and sd[0].startswith('+ ') and sd[0][2:].strip().startswith('IPV6_TRY["waiting"] = False'),
-          'C1 data_server: 0.3.1\'s but for 0.9.1\'s one line', sd)
+    check(len(sd) == 1 and sd[0].startswith('+ ') and sd[0][2:].strip().startswith('DATA_TRY["waiting"] = False'),
+          'C1 data_server: 0.3.1\'s but for 0.9.2\'s one line', sd)
     extra = [m for m in mn if 'LOCAL_PSK' in m]
-    tries = [m for m in mn if "id='IPV6_TRY'" in m]
-    check([m for m in mn if 'LOCAL_PSK' not in m and m not in tries] == mo and len(extra) == 1 and len(tries) == 1
+    tries = [m for m in mn if "id='DATA_TRY'" in m or "id='DATA_WAIT'" in m]
+    check([m for m in mn if 'LOCAL_PSK' not in m and m not in tries] == mo and len(extra) == 1 and len(tries) == 2
           and 'value=Constant(value=False)' in extra[0],
-          'C2 dt_source.py module code: 0.3.1\'s, plus LOCAL_PSK = False and 0.9.1\'s IPV6_TRY', extra + tries)
+          'C2 dt_source.py module code: 0.3.1\'s, plus LOCAL_PSK = False and 0.9.2\'s DATA_WAIT and DATA_TRY', extra + tries)
     diff = [x for x in difflib.ndiff(do['main'].splitlines(), dn['main'].splitlines()) if x[:2] in ('- ', '+ ')]
     check(diff and all(x.startswith('+ ') and 'LOCAL_PSK' in x for x in diff), 'C3 main(): only LOCAL_PSK added, from --ipv6', diff)
     o, n = do['serve_command'].splitlines(), dn['serve_command'].splitlines()
@@ -330,7 +333,13 @@ def t_code():
         b = next(i for i in range(c, len(lines)) if lines[i].strip() == 'result = 0')
         return lines[:a], lines[a:b], lines[b:]
     (oh, om, ot), (nh, nm, nt) = cut(o), cut(n)
-    check(oh == nh and ot == nt, 'C4 serve_command: 0.3.1\'s line for line outside the power-request branch (%d + %d lines)' % (len(nh), len(nt)))
+    # 0.9.2: exactly two lines after the power-button wait: from there on this try waits for the PS5's data connection
+    arm = ['            if asked:', '                watch_data(sock)']
+    i = next((i for i in range(len(nt)) if nt[i:i + 2] == arm), None)
+    rest = nt if i is None else nt[:i] + nt[i + 2:]
+    check(oh == nh and ot == rest and i is not None and 'power-button simulation timed out' in nt[i - 1] and nt[i + 2].strip() == 'elif cmd == 0x92:',
+          'C4 serve_command: 0.3.1\'s line for line outside the power-request branch (%d + %d lines), but for 0.9.2\'s two lines '
+          'after the power-button wait' % (len(nh), len(rest)))
     check(any('power_reply_kind(body)' in x for x in nm) and not any('environ' in x for x in nm),
           'C4 the power-request branch asks power_reply_kind(body), no environment switch')
 
@@ -561,26 +570,28 @@ def t_extended(old, new, oracle):
           'X2 hardware 3 + 01000000: the extended reply (the link-local address at 56..71), byte for byte 0.3.1\'s with its switch on',
           (r['error'], r['client'], len(replies)))
     compat = [x for x in r['lines'] if x.startswith('[compat]')]
-    check(compat == ['[compat] power request 0x91: extended reply, data over IPv6', '[compat] power request 0x93: extended reply, data over IPv6']
-          and len(opened) == 1, 'X3 one [compat] line per power request ("extended reply, data over IPv6"); the IPv6 listener opened once',
+    ways = [x for x in compat if WAY.match(x)]
+    check([x for x in compat if x not in ways] == ['[compat] power request 0x91: extended reply, data over IPv6', '[compat] power request 0x93: extended reply, data over IPv6']
+          and ways == ['[compat] way link-local (this PC has ipv4, link-local)'] * 2 and len(opened) == 1,
+          'X3 per power request one [compat] line for the way and one for the reply ("extended reply, data over IPv6"); the IPv6 listener opened once',
           (compat, len(opened)))
     X_STATE['ipv6_port'] = opened[0] if opened else None
-    # no link-local address on the adapter: the no_ipv6 line, no reply, the session ends (the helper waits for the next)
+    # 0.9.2: no link-local address on the adapter: the original reply with this PC's IPv4 address, instead of no reply
     calls = []
     r = with_adapters({'Loopback Pseudo-Interface 1': ['127.0.0.1', '::1'], 'Ethernet': ['192.0.2.5', 'fe80::5%7']},
                       lambda: command_session(new, [(0x93, 6, 0x140, body)], oracle, lambda: calls.append(1)))
     compat = [x for x in r['lines'] if x.startswith('[compat]')]
-    check(isinstance(r['error'], ValueError) and r['records'] == [] and r['client'] is not None and not calls,
-          'X4 no link-local IPv6 on the adapter: no reply, no IPv6 listener, the session ends (ValueError)', (r['error'], r['records']))
-    check(len(compat) == 1 and compat[0].startswith('[compat] power request 0x93: extended reply, but no_ipv6: ') and LINE.match(compat[0])
-          and not PRIVATE.search(compat[0]), 'X4 its one [compat] line says no_ipv6, with no address or ID: %s' % (compat[:1],))
+    want = new.console_info(hw, product, body[56:73], va, vb, data_address=V4_HERE)
+    check(r['error'] is None and [x for x in r['records'] if len(x) == 72] == [want] and not calls,
+          'X4 no IPv6 on the adapter: the original reply, with this PC\'s own IPv4 address; no IPv6 listener', (r['error'], len(r['records'])))
+    check(compat == [ONLY_V4, ASKED_V4 % 0x93] and WAY.match(compat[0]) and LINE.match(compat[1]) and not any(PRIVATE.search(x) for x in compat),
+          'X4 its [compat] lines say so, with no address or ID', compat)
 
 
 X_STATE = {}
 
 
 # ================= V: this PC's network adapters cannot be read (0.3.2 review) =================
-NO_ADAPTERS = "[compat] power request 0x%x: extended reply, but no_adapters: this PC's network adapters cannot be read (%s)"
 
 
 def without_psutil(fn, refuse=None):
@@ -627,17 +638,17 @@ def t_no_adapters(old, new, oracle, app):
         oc = e
     check(isinstance(oc, ImportError) and not isinstance(oc, (EOFError, OSError, ValueError)),
           'V1 control: 0.3.1\'s local_link_local let %s out there, which dt_source\'s main() does not catch' % type(oc).__name__)
-    # V2 serve_command: no reply, the session ends with ValueError (main() catches it: the helper waits for the PS5 again),
-    # one [compat] line saying no_adapters; control: 0.3.1 (switch on) let ModuleNotFoundError out, which ended the helper
+    # V2 serve_command: the original reply with this PC's own IPv4 address (0.9.2; no reply before);
+    # control: 0.3.1 (switch on) let ModuleNotFoundError out, which ended the helper
     body = synthetic(3, FLAG, seed=21)
     calls = []
     r = without_psutil(lambda: command_session(new, [(0x93, 6, 0x140, body)], oracle, lambda: calls.append(1)))
     compat = [x for x in r['lines'] if x.startswith('[compat]')]
-    check(isinstance(r['error'], ValueError) and r['records'] == [] and r['client'] is not None and not calls,
-          'V2 serve_command, adapters unreadable: no reply, no IPv6 listener, the session ends with ValueError (the helper '
-          'then waits for the PS5 again)', (repr(r['error']), len(r['records'])))
-    check(compat == [NO_ADAPTERS % (0x93, 'ModuleNotFoundError')] and LINE.match(compat[0]) and not PRIVATE.search(compat[0]),
-          'V2 its one [compat] line says no_adapters, with no address or ID', compat)
+    got = [x for x in r['records'] if len(x) == 72]
+    check(r['error'] is None and len(got) == 1 and got[0][48:64] == V4_HERE and struct.unpack_from('<H', got[0], 16)[0] == 1 and not calls,
+          'V2 serve_command, adapters unreadable: the original reply, with this PC\'s own IPv4 address; no IPv6 listener',
+          (repr(r['error']), len(r['records'])))
+    check(compat == [ONLY_V4, ASKED_V4 % 0x93], 'V2 its [compat] lines say so, with no address or ID', compat)
     set_switch('1')
     try:
         r_old = without_psutil(lambda: command_session(old, [(0x93, 6, 0x140, body)], oracle, lambda: None))
@@ -654,19 +665,23 @@ def t_no_adapters(old, new, oracle, app):
     missing = [n for n, t in scripts.items() if not re.search(r"--hidden-import['\"]?,?\s*['\"]?psutil\b", t)]
     check(re.search(r'(?m)^psutil\b', req) and not missing, 'V3 psutil: in requirements.txt and hidden-imported by build_mac.sh, '
           'build.bat and update_app.ps1', missing)
-    # V4 app.py: that line ends the upload as upload_failed, saying why (the PS5 can never be told where to fetch the saves)
-    na = NO_ADAPTERS % (0x91, 'ModuleNotFoundError')
-    app.spawn = lambda args, env=None, stdin_text=None: FakeProc(iter(["[tcp] connection from ('192.0.2.7', 50000)", '[dt] ' + na,
-                                                                       '[cmd] session ended: no_adapters: ...']))
+    # V4 app.py: such a PS5 that does not come over IPv4 either: the upload waits on, with hint no_ipv6 (IPv6 has to be on)
+    seen = []
+
+    def lines():
+        for x in ("[tcp] connection from ('192.0.2.7', 50000)", '[dt] ' + ONLY_V4, ASKED_V4 % 0x91, '[cmd] session ended: ...'):
+            yield x
+            seen.append((app.JOB['stage'], app.JOB['hint']))
+    app.spawn = lambda args, env=None, stdin_text=None: FakeProc(lines())
     c, lib, up = app_setup(app)
     try:
         app._send_upload(c, lib, up)
-        end, detail = 'returned', ''
+        end = 'returned'
     except app.Fail as e:
-        end, detail = e.code, e.detail
-    check(end == 'upload_failed' and detail.startswith('This PS5 asks for its saves over IPv6') and '(ModuleNotFoundError)' in detail
-          and na in [x['m'] for x in app.JOB['log']] and app.JOB['hint'] is None,
-          'V4 _send_upload, the no_adapters line: in Show details, the upload ends as upload_failed with the reason', (end, detail))
+        end = e.code
+    logged = [x['m'] for x in app.JOB['log'] if x['m'].startswith('[compat]')]
+    check(seen == [('console_connected', None)] * 3 + [('waiting_console', 'no_ipv6')] and logged == [ONLY_V4, ASKED_V4 % 0x91] and end == 'upload_failed',
+          'V4 _send_upload, such a PS5 does not come over IPv4 either: it waits on with hint no_ipv6; both lines in Show details', (seen, logged, end))
 
 
 # ================= K: keys =================
@@ -752,13 +767,15 @@ def t_app(app, new, oracle):
     host_id = 'A1B2C3D4E5F6'
     app.save_console_settings(host_id, ps5Pro=True)       # a console saved with the old switch on (temp data folder)
     calls, seen = [], {}
-    no6 = '[compat] power request 0x91: extended reply, but no_ipv6: the network adapter this PC uses for the PS5 has no IPv6 address'
+    no6, ended = ASKED_V4 % 0x91, '[cmd] session ended: connection closed after 0/24 bytes'
     orig = '[compat] power request 0x91: original reply, data over IPv4'
 
     def lines():
         yield "[tcp] connection from ('192.0.2.7', 50000)"
         seen['connected'] = (app.JOB['stage'], app.JOB['hint'])
+        yield ONLY_V4
         yield no6
+        yield ended
         seen['no_ipv6'] = (app.JOB['stage'], app.JOB['hint'], [x['m'] for x in app.JOB['log']])
         yield "[tcp] connection from ('192.0.2.7', 50001)"
         seen['again'] = (app.JOB['stage'], app.JOB['hint'])
@@ -783,10 +800,10 @@ def t_app(app, new, oracle):
     check(args == ['poc.dt_source'] and 'DT_PS5_PRO' not in env and env.get('DT_PORT') == '1004',
           'A1 _send_upload starts poc.dt_source with no arguments (no --ipv6) and no DT_PS5_PRO, although ps5Pro is saved on', (args, sorted(env)))
     check(seen.get('no_ipv6', (None,))[:2] == ('waiting_console', 'no_ipv6') and no6 in seen['no_ipv6'][2],
-          'A2 the no_ipv6 line: in Show details, hint no_ipv6, back to waiting for the PS5', seen.get('no_ipv6', (None, None))[:2])
+          'A2 no IPv6 here and the PS5 did not come over IPv4: in Show details, hint no_ipv6, back to waiting for the PS5', seen.get('no_ipv6', (None, None))[:2])
     check(seen.get('again') == ('console_connected', None), 'A2 the PS5 comes again: the hint goes', seen.get('again'))
     logged = [x['m'] for x in app.JOB['log'] if x['m'].startswith('[compat]')]
-    check(end == 'returned' and logged == [no6, orig], 'A3 one Show details line per power request; the upload still finishes', (end, logged))
+    check(end == 'returned' and logged == [ONLY_V4, no6, orig], 'A3 Show details: the way and the reply of each power request; the upload still finishes', (end, logged))
     # /api/ps5pro, as the old page sends it: still answers, still changes nothing for transfers
     from http.server import ThreadingHTTPServer
     import http.client
@@ -838,7 +855,7 @@ def ports_free(base):
 
 def t_real_helper(app, new, oracle, real_spawn):
     """A real dt_source helper, started by app.spawn through _send_upload (its ports moved to 44104-44106), and the fake PS5
-    on 127.0.0.1. The loopback adapter has no link-local IPv6 address, so a PS5 asking for IPv6 meets no_ipv6 there."""
+    on 127.0.0.1. The loopback adapter has no link-local IPv6 address, so a PS5 asking for IPv6 gets the IPv4 one there."""
     if os.name != 'nt':
         skip('A5-A7', 'Windows only (job objects)')
         return
@@ -886,13 +903,13 @@ def t_real_helper(app, new, oracle, real_spawn):
         try:
             with socket.create_connection(('127.0.0.1', P), timeout=15) as s:
                 ch = command_hello(s)
-                ask(ch, 0x93, 6, 0x140, synthetic(3, FLAG, seed=11))
-                got = 'a reply'
+                got = ask(ch, 0x93, 6, 0x140, synthetic(3, FLAG, seed=11))[-1]
         except Exception as e:
-            got = type(e).__name__
+            got = repr(e).encode()
         ok = wait_for(lambda: app.JOB.get('hint') == 'no_ipv6', 10)
-        check(ok and got != 'a reply' and app.JOB['stage'] == 'waiting_console' and len(oracle.asked) == n + 1,
-              'A6 a PS5 asking for IPv6 over an adapter without it: no reply, the job waits again with hint no_ipv6', (got, app.JOB['stage'], app.JOB['hint']))
+        check(ok and len(got) == 72 and got[48:64] == V4_HERE and app.JOB['stage'] == 'waiting_console' and len(oracle.asked) == n + 1,
+              'A6 a PS5 asking for IPv6 over an adapter without it: the IPv4 address; it leaves without coming: the job waits again with hint no_ipv6',
+              (got[:40], app.JOB['stage'], app.JOB['hint']))
         with socket.create_connection(('127.0.0.1', P), timeout=15) as s:
             ch = command_hello(s)
             recs = ask(ch, 0x93, 6, 0x140, synthetic(3, bytes(4), seed=12))
@@ -902,9 +919,9 @@ def t_real_helper(app, new, oracle, real_spawn):
         check(ok and len(reply) == 72 and struct.unpack_from('<H', reply, 16)[0] == 1 and reply[48:60] == bytes(10) + b'\xff\xff'
               and app.JOB['hint'] is None,
               'A7 then an owner-like PS5 (hardware 3, 00000000): the original reply, data over IPv4, the hint gone')
-        check(len(logged) == 2 and 'no_ipv6' in logged[0] and logged[1] == '[compat] power request 0x93: original reply, data over IPv4'
-              and all(LINE.match(x) and not PRIVATE.search(x) for x in logged),
-              'A7 Show details: one line per power request, no addresses or IDs', logged)
+        check(logged == [ONLY_V4, ASKED_V4 % 0x93, '[compat] power request 0x93: original reply, data over IPv4']
+              and all(LINE.match(x) or WAY.match(x) for x in logged) and not any(PRIVATE.search(x) for x in logged),
+              'A7 Show details: the reply of each power request, no addresses or IDs', logged)
     finally:
         app.kill_proc()
         t.join(30)
@@ -915,8 +932,8 @@ def t_real_helper(app, new, oracle, real_spawn):
 
 def t_no_adapters_helper(app, oracle, real_spawn):
     """A real dt_source helper (app.spawn through _send_upload, ports 44104-44106) that cannot import psutil (a stand-in
-    module first on its PYTHONPATH raises ModuleNotFoundError), and a PS5 asking for IPv6: no reply, the helper lives on,
-    the upload ends as upload_failed saying why (0.3.2 review)."""
+    module first on its PYTHONPATH raises ModuleNotFoundError), and a PS5 asking for IPv6: since 0.9.2 it gets this PC's own
+    IPv4 address (no reply before, and the upload ended); the helper lives on and the upload waits on."""
     if os.name != 'nt':
         skip('A8', 'Windows only (job objects)')
         return
@@ -961,22 +978,17 @@ def t_no_adapters_helper(app, oracle, real_spawn):
         try:
             with socket.create_connection(('127.0.0.1', P), timeout=15) as s:
                 ch = command_hello(s)
-                ask(ch, 0x93, 6, 0x140, synthetic(3, FLAG, seed=13))
-                got = 'a reply'
+                got = ask(ch, 0x93, 6, 0x140, synthetic(3, FLAG, seed=13))[-1]
         except Exception as e:
-            got = type(e).__name__
-        wait_for(lambda: 'alive' in res, 15)
-        end = res.get('end', (None, ''))
-        check(got != 'a reply' and end[0] == 'upload_failed' and len(oracle.asked) == n + 1 and res.get('alive'),
-              'A8 a PS5 asking for IPv6, this PC\'s adapters unreadable: no reply, the upload ends as upload_failed while the '
-              'helper still runs (it no longer dies)', (got, end[0], res.get('alive')))
-        check('IPv6' in end[1] and 'ModuleNotFoundError' in end[1] and 'pip install -r requirements.txt' in end[1]
-              and len(end[1]) <= 300 and not PRIVATE.search(end[1]),
-              'A8 its detail says why and what to do (%d characters)' % len(end[1]), end[1])
+            got = repr(e).encode()
+        ok = wait_for(lambda: app.JOB.get('hint') == 'no_ipv6', 15)
+        check(len(got) == 72 and got[48:64] == V4_HERE and ok and app.JOB['stage'] == 'waiting_console' and len(oracle.asked) == n + 1
+              and 'end' not in res and seen['p'].poll() is None,
+              'A8 a PS5 asking for IPv6, this PC\'s adapters unreadable: this PC\'s own IPv4 address; the helper still runs and the upload waits on',
+              (got[:40], app.JOB['stage'], app.JOB['hint'], res.get('end')))
         logged = [x['m'] for x in app.JOB['log'] if x['m'].startswith('[compat]')]
-        check(logged == [NO_ADAPTERS % (0x93, 'ModuleNotFoundError')] and app.JOB['hint'] is None,
-              'A8 Show details: its one [compat] line; no hint to wait on', logged)
-        check('session ended: no_adapters' in text() and 'Traceback' not in text(),
+        check(logged == [ONLY_V4, ASKED_V4 % 0x93], 'A8 Show details: its [compat] lines', logged)
+        check('[cmd] session ended' in text() and 'Traceback' not in text(),
               'A8 the helper\'s log: the session ended, no traceback', text()[-400:])
     finally:
         app.kill_proc()

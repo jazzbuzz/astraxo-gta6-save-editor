@@ -76,7 +76,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.9.1'
+VERSION = '0.9.2'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -4325,6 +4325,7 @@ def job_upload():
     need_key()                                      # 0.3.2: before any save is held (hold_save) or any helper starts
     c = STATE['console']; sess = Path(STATE['session']); lib = sess / 'lib'; up = sess / 'upload'; up.mkdir(exist_ok=True)
     stage('preparing')
+    ipv6_for_upload(c)                          # 0.9.2: before a save is held, Windows may ask the user
     ticket = hold_save()                        # before anything reaches the PS5
     try:
         _send_upload(c, lib, up)
@@ -4389,31 +4390,19 @@ def set_upload_only(on):
 
 def power_reply_line(line):
     """dt_source's line for each power request of the PS5 during an upload: which reply the PS5 got (original or
-    extended) and whether its data comes over IPv4 or IPv6, with no address or ID in it. It goes to Show details. When
-    the PS5 asked for its data over IPv6 and the network adapter this PC uses for it has no IPv6 address, the line says
-    no_ipv6 and that try is over: the job waits for the PS5 again, with hint no_ipv6 (turn IPv6 on for that adapter, then
-    start the transfer again on the PS5). The PS5's next connection clears the hint. When this PC's network adapters
-    cannot be read at all, the line says no_adapters and the upload ends as upload_failed, saying why (0.3.2 review)."""
+    extended) and whether its data comes over IPv4 or IPv6, with no address or ID in it. It goes to Show details, and
+    whether this PS5 asks for IPv6 is remembered (0.9.1). Since 0.9.2 such a PS5 always gets a reply: over IPv4 when this
+    PC has no IPv6 address for it (dt_source.pick_way)."""
     log(line[max(0, line.lower().find('[compat]')):])      # without the helper's "[dt] " prompt, if it shares the line
     if 'extended reply' in line or 'original reply' in line:
-        note_ipv6_need('extended reply' in line)
-    if 'no_ipv6' in line:
-        stage('waiting_console', hint='no_ipv6')
-    elif 'no_adapters' in line:
-        # 0.3.2 review: this PC's network adapters cannot be read (psutil missing, as in a run from source without
-        # requirements.txt, or the system refused), so this PS5 can never be told where to fetch its saves: the upload
-        # ends here, saying why (that error used to end the helper, and the upload as "process ended")
-        m = re.search(r'\((\w{1,40})\)\s*$', line)
-        raise Fail('upload_failed', 'This PS5 asks for its saves over IPv6, but this PC\'s network adapters cannot be read '
-                                    '(%s), so the editor cannot tell the PS5 where to fetch them. Running the editor from '
-                                    'source? Install its requirements (pip install -r requirements.txt), start it again, '
-                                    'then press Retry.' % (m.group(1) if m else 'error'))
+        note_ipv6_need('extended reply' in line or 'asked for IPv6' in line)
 
 
 # 0.9.1 (the owner: "Everyone is complaining about this please fix this !"): a PS5 that fetches its saves over IPv6 found no
-# IPv6 address on this PC, and the user learned it only after the save on the PS5 was deleted. state.ipv6 now says it on the
-# Upload page, before that step, and POST /api/ipv6_on turns IPv6 on (engine/ipv6.py; Windows asks the user first).
-IPV6 = {'host': None, 't': 0.0, 'v': None, 'busy': False, 'last': None}
+# IPv6 address on this PC. 0.9.2 ("let it be automation"): the upload turns IPv6 on by itself (ipv6_for_upload; Windows asks the
+# user first), dt_source goes through this PC's addresses by itself (pick_way), and what worked is remembered per PS5
+# (dataWay). state.ipv6 tells the page; POST /api/ipv6_on does it again for a user who said No.
+IPV6 = {'host': None, 't': 0.0, 'v': None, 'busy': False, 'last': None, 'stop': False}
 IPV6_FRESH = 2.0                # seconds a look at this PC's network adapters is kept
 
 
@@ -4430,7 +4419,8 @@ def note_ipv6_need(need):
 
 def ipv6_view():
     """state.ipv6: {ok, adapter, windows, fix} of engine/ipv6.py's status for the PS5 in use, `need` (True / False: this PS5
-    asked for IPv6 or not, with the system software it has now; None: not known yet), `busy` (Windows is asking the user)
+    asked for IPv6 or not, with the system software it has now, False too when it came over IPv4 all the same the last
+    time; None: not known yet), `busy` (Windows is asking the user)
     and `last` (what the last click on Turn on IPv6 brought). None without a PS5. Reads this PC's adapters only."""
     c = STATE.get('console')
     if ipv6 is None or not c:
@@ -4442,8 +4432,11 @@ def ipv6_view():
     if v is None or not IPV6['busy'] and now - IPV6['t'] >= IPV6_FRESH:     # busy: the connection may be away for a moment
         v = ipv6.status(c['host'])
         IPV6.update(v=v, t=now)
-    rec = console_settings(c['hostId']).get('ipv6')
+    kept = console_settings(c['hostId'])
+    rec = kept.get('ipv6')
     need = rec.get('need') if isinstance(rec, dict) and rec.get('firmware') == c.get('firmware') else None
+    if kept.get('dataWay') == 'ipv4':
+        need = False
     return dict(v, need=need if isinstance(need, bool) else None, busy=IPV6['busy'], last=IPV6['last'])
 
 
@@ -4469,6 +4462,23 @@ def ipv6_on():
         with LOCK:
             IPV6.update(busy=False, last=last, v=None)
     threading.Thread(target=work, daemon=True).start()
+
+
+def ipv6_for_upload(c):
+    """0.9.2: the upload turns IPv6 on by itself when it is off for the PS5's network adapter, unless this PS5 is known to come
+    over IPv4 or Windows could not help the last time (none, restart). The upload goes on whatever Windows or the user
+    answers: without IPv6 the PS5 gets this PC's IPv4 address."""
+    v = ipv6_view()
+    if (not v or v['ok'] is not False or not v['fix'] or v['need'] is False or v['last'] in ('none', 'restart')
+            or same_subnet(c['host']) is False or c['host'].startswith('127.')):        # 127.: a test, never a PS5
+        return
+    log('IPv6 is off for this PC\'s network connection: turning it on, Windows asks for permission')
+    IPV6['stop'] = False
+    ipv6_on()
+    while IPV6['busy']:
+        if IPV6['stop']:                # Cancel: no helper runs yet, so this ends the job (as a helper that is gone does)
+            raise Fail('upload_failed', 'process ended')
+        time.sleep(0.2)
 
 
 def no_save_to_use():
@@ -4518,11 +4528,15 @@ def _send_upload(c, lib, up):
     expect, UPLOAD_CHECK['expect'] = UPLOAD_CHECK['expect'], None     # 0.3.2: hold_save found a free upload (paid-by-content)
     if expect is not None:          # dt_source then sends only these files, the PS5's own, each one checked as it goes
         env['DT_EXPECT_SHA256'] = json.dumps(expect)
+    way = console_settings(c['hostId']).get('dataWay')
+    if way:                         # 0.9.2: how this PS5 came for its saves the last time, tried first
+        env['DT_DATA_WAY'] = way
     rl = RELAY['r']; fails0 = getattr(rl, 'fails', 0)    # the relay this upload uses (made by relay() above)
     p = spawn(['poc.dt_source'], env=env)
     stage('waiting_console')
     files = 0; finished = False
-    over_ipv6 = False                   # 0.9.1: the PS5 was told to come over IPv6, and no data connection came yet
+    way, ways, tried = None, set(), set()       # 0.9.2: the way this PS5 was told, all this PC has, those that failed
+    asked_ipv6 = False                  # this PS5 asks for IPv6, got its reply, and no data connection came yet
     # 2026-12-05: when GarlicSaves cannot give the transfer key, the PS5 stops ("data failed to transfer") but dt_source
     # keeps listening for it. Stop our own helper (this Popen, never by name) so the job ends with a clear error.
     key_gone = {'v': False}
@@ -4561,20 +4575,29 @@ def _send_upload(c, lib, up):
                     JOB['hint'] = 'console_has_save'
                 stage('waiting_console')
         elif '[compat] power request' in low:
-            over_ipv6 = 'extended reply, data over ipv6' in low
+            asked_ipv6 = 'data over ipv6' in low or 'asked for ipv6' in low
             power_reply_line(line)
-        elif '[compat] this answer names another' in low:
+        elif '[compat] way ' in low:
+            m = re.search(r'\[compat\] way ([\w-]+) \(this pc has ([\w, -]+)\)', low)
+            if m:
+                way, ways = m[1], set(m[2].split(', '))
+            log(line[low.find('[compat]'):])
+        elif '[compat] no data connection' in low:
             log(line[low.find('[compat]'):])
         elif '[data] connection from' in low:
-            over_ipv6 = False
+            if asked_ipv6 and way and console_settings(c['hostId']).get('dataWay') != way:
+                save_console_settings(c['hostId'], dataWay=way)         # its next upload starts with the way that works
+            asked_ipv6 = False
             with LOCK:
-                if JOB.get('hint') == 'ipv6_no_data':       # it came after all
+                if JOB.get('hint') in ('ipv6_no_data', 'ipv6_router'):  # it came after all
                     JOB['hint'] = None
-        elif '[cmd] session ended' in low and over_ipv6 and not files:
-            # 0.9.1: this PS5 took the IPv6 answer and left without coming for the data (it shows NW-102264-5). The helper
-            # waits on, and its next answer names another IPv6 address of this PC (dt_source.ipv6_for_try).
-            over_ipv6 = False
-            stage('waiting_console', hint='ipv6_no_data')
+        elif '[cmd] session ended' in low and asked_ipv6 and not files:
+            # this PS5 took the reply and did not come for the data (it shows NW-102264-5 or another NW code). The helper waits
+            # on, and the PS5's next start gets the next way by itself. Without any IPv6 address here: hint no_ipv6 (turn it
+            # on); when every way failed once: hint ipv6_router (the VPN, the router or a phone hotspot)
+            asked_ipv6 = False
+            tried.add(way)
+            stage('waiting_console', hint='no_ipv6' if ways == {'ipv4'} else 'ipv6_router' if ways <= tried else 'ipv6_no_data')
         elif '[guard] not sent' in low:     # 0.3.2: a file of a free upload changed after Upload was pressed (not sent)
             raise Fail('upload_changed', guard_detail(line))
         elif 'address already in use' in low or 'winerror 10048' in low or 'winerror 10013' in low:
@@ -4693,10 +4716,11 @@ def diagnose():
     def over_ipv6():                    # 0.9.1: only for a PS5 that is not known to fetch its saves over IPv4
         v = ipv6_view()
         if v and v['need'] is not False and v['ok'] is not None:
-            put('ipv6', 'IPv6 for the upload', 'ok' if v['ok'] else 'warn',
-                'On for this PC’s network connection' if v['ok'] else 'Off for this PC’s network connection. %s fetches the save only over IPv6'
+            put('ipv6', 'IPv6 for the upload', 'ok' if v['ok'] else 'info' if v['fix'] else 'warn',
+                'On for this PC’s network connection' if v['ok'] else 'Off for this PC’s network connection. %s fetches the save over IPv6'
                 % ('Your PS5' if v['need'] else 'A PS5 Pro, a PS5 Slim and some others'),
-                '' if v['ok'] else 'Open Upload and press “Turn on IPv6” before you delete the save on the PS5.')
+                '' if v['ok'] else 'The upload turns it on by itself. Choose Yes when Windows asks.' if v['fix']
+                else 'Open the settings of this network connection and set IPv6 to automatic.')
 
     def other_apps():
         try:
@@ -5749,6 +5773,7 @@ class H(BaseHTTPRequestHandler):
                     STATE['network'] = {'ok': ok, 'proxy': bool(G.proxy)}
                 return self._send(200, STATE['network'])
             if path == '/api/cancel':
+                IPV6['stop'] = True             # 0.9.2: an upload that waits for the user's answer to Windows
                 kill_proc()
                 return self._send(200, {'ok': True})
             if path == '/api/quit':
@@ -6027,8 +6052,11 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.9.2': [   # 2026-12-11, the owner: "let it be automation"
+        ('Fixed', 'Upload: IPv6 is automatic now. If your PS5 needs it, the editor turns it on. Choose Yes when Windows asks.'),
+        ('Fixed', 'Upload: if the PS5 does not come for the save, start again on the PS5. The editor takes another way by itself.')],
     '0.9.1': [   # 2026-12-11, on top of 0.9.0 (users who missed it see both)
-        ('Fixed', 'Upload: if your PS5 needs IPv6, one button turns it on, and you see it before you delete the save on the PS5.'),
+        ('Fixed', 'Upload: the editor can turn IPv6 on for the PS5s that need it (automatic since 0.9.2).'),
         ('Fixed', 'Upload to a PS5 Pro that never came for the save: the next try gives it another address of this PC.')],
     '0.9.0': [   # 2026-12-11 the big update. Users come from the small 0.8.7 (the key button) and see 0.9.0, 0.8.9 and 0.8.8
         ('New', 'Completion (Trial): finish stunts, robberies, activities, collectibles and more toward 100%.'),

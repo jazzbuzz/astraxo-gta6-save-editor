@@ -1702,7 +1702,7 @@
     else if (st === 'uploaded' && j.status === 'done') c = ['check','Done — load the save in GTA VI','The PS5 restarts once; then load the top save. For the next user press Edit again.'];
     else if (!state.hasSession) c = ['download','Download the save','Have the user save in GTA VI and return to the PS5 home screen, then press Download.'];
     else if (state.readyToUpload && editAgain) c = ['edit','Change, then prepare again','Pick another save to change it too, or change this one again. Every prepared save goes up in one upload. Or press Go to upload.'];
-    else if (state.readyToUpload && v6Off()) c = ['upload',t(state.ipv6.last === 'restart' ? 'v6Restart' : 'v6Btn'),state.ipv6.last === 'restart' ? '' : t(PHONE ? 'v6Pc' : state.ipv6.fix ? 'v6Ask' : 'v6HandOther')];   // 0.9.1: first this, then delete
+    else if (state.readyToUpload && v6Off() && (state.ipv6.last === 'restart' || !state.ipv6.fix)) c = ['upload',t(state.ipv6.last === 'restart' ? 'v6Restart' : 'noIpv6'),state.ipv6.last === 'restart' ? '' : t('v6HandOther')];   // 0.9.1: first this, then delete (0.9.2: only what the upload cannot do by itself)
     else if (state.readyToUpload) c = ['upload','Delete, then upload','On the PS5 delete this account’s GTA VI saves, tick the box below, then press Upload.'];
     else c = changeCount() ? ['edit','Review, then prepare','Check the list of changes, then press Prepare changes.'] : ['bolt','Pick what to change','Pick a category, then press Prepare changes.'];
     if (!c) return '';
@@ -5096,20 +5096,24 @@
     return `<div class="uo-box${on ? ' on' : ''}" id="upload-only"><label class="checklist uo-switch"><input type="checkbox" id="upload-only-on" aria-label="Send only the changed saves" ${on ? 'checked' : ''} ${blocked() || !any ? 'disabled' : ''}><span><strong>Send only the changed saves <em class="trial-chip">${esc(t('trialTag'))}</em></strong><small>${any ? 'Your other saves are not sent and stay on the PS5. On the PS5, delete only the saves marked Sent.' : 'Nothing is changed yet.'}</small></span></label>${list}</div>`;
   }
   // 0.9.1 (the owner: "Everyone is complaining about this please fix this !"): some PS5s fetch the save only over IPv6, and many
-  // PCs have it off (state.ipv6, engine/ipv6.py). The Upload page says so before the save on the PS5 is deleted, and the button
-  // turns it on (Windows asks the user first). While an upload waits it shows when the PS5 asked for IPv6 (hint no_ipv6), or at
-  // once for a PS5 that asked before. A PS5 known to use IPv4 (need false) never shows it.
+  // PCs have it off (state.ipv6, engine/ipv6.py). 0.9.2 ("let it be automation"): the upload turns it on by itself. The Upload
+  // page says that Windows will ask; while Windows asks, the page says to choose Yes. The button is left for an upload that
+  // waits without IPv6 (the user said No): when the PS5 came without it (hint no_ipv6), or at once for a PS5 that asked for
+  // IPv6 before. A PS5 known to use IPv4 (need false) never shows it.
   const v6Off = () => state?.ipv6?.ok === false && state.ipv6.need !== false && !subnetMismatch();   // another subnet: the way there can be a VPN's adapter, and the subnet warning comes first
   function ipv6Box(run, waiting) {
     const v = state?.ipv6 || {}, asked = run && state.job.hint === 'no_ipv6', off = v.ok === false;
-    if (!(asked || v.need !== false && (run ? waiting && off && v.need === true : v6Off() || v.ok === true && v.last === 'on'))) return '';
+    const asks = run && v.busy === true && state.job.stage === 'preparing';   // 0.9.2: the upload asked Windows, the user has to say Yes
+    if (!(asks || asked || v.need !== false && (run ? waiting && off && v.need === true : v6Off() || v.ok === true && v.last === 'on'))) return '';
     const box = (tone,role,title,text,more = '') => `<div class="banner${tone}" id="no-ipv6" role="${role}"><div><strong>${esc(t(title))}</strong>${esc(t(text))}${more}</div></div>`;
+    if (asks) return box(' info','alert','noIpv6','v6Busy');
     if (v.ok === true) return box(' info','status','v6On',run ? 'v6OnRun' : 'v6OnUp');
     if (v.last === 'restart') return box(' warn','status','v6Restart','v6RestartDesc');
+    if (!run && v.fix) return v.last === 'none' ? box(' warn','status','noIpv6','v6None') : box(' info','status','v6AutoT','v6Auto');
     const note = v.busy ? 'v6Busy' : {refused:'v6Refused',failed:'v6Failed',none:'v6None'}[v.last] || 'v6Ask';
     const go = v.fix ? `<div class="v6-go">${PHONE ? '' : button(t('v6Btn'),'ipv6_on','primary',v.busy || pending || offline || exited || quitting)}<span role="status">${esc(t(PHONE ? 'v6Pc' : note))}</span></div>` : '';
     const hand = `<details class="manual" id="v6-hand"><summary>${esc(t('v6HandT'))}</summary><p>${esc(t(v.fix === false ? 'v6HandOther' : 'v6Hand'))}</p></details>`;
-    return box(run ? '' : ' warn','alert','noIpv6',run ? 'noIpv6Desc' : v.need === true ? 'v6Need' : 'v6Before',go + hand);
+    return box(run ? '' : ' warn','alert','noIpv6',run ? 'noIpv6Desc' : 'v6Before',go + hand);
   }
   function uploadView() {
     const head = uploadWho() + savesLine();
@@ -5163,9 +5167,10 @@
     const pairing = j.kind === 'pair';
     const waiting = j.kind === 'upload' && ['preparing','waiting_console'].includes(j.stage);
     const prog = progress();   // live % ring replaces the spinner whenever a percentage is known
-    // no_ipv6 (0.3.2): the PS5 asked for its saves over IPv6 and this PC's adapter for it has none (ipv6Box); ipv6_no_data (0.9.1):
-    // it got this PC's IPv6 address and never came. The engine clears the hint when the PS5 connects again, and the banner goes too
-    const hints = `${j.hint === 'console_has_save' ? `<div class="banner" role="alert"><div><strong>${esc(t('consoleHasSave'))}</strong>${esc(t('consoleHasSaveDesc'))}</div></div>` : ''}${ipv6Box(true,waiting)}${j.hint === 'ipv6_no_data' ? `<div class="banner warn" id="ipv6-no-data" role="alert"><div><strong>${esc(t('v6NoData'))}</strong>${esc(t('v6NoDataDesc'))}</div></div>` : ''}${j.hint === 'garlic_wait' ? `<div class="banner info" role="status"><div><strong>${esc(t('garlicWait'))}</strong>${esc(t('garlicWaitDesc'))} ${esc(t('garlicWaitLeft'))} <b id="garlic-wait" data-until="${Number(j.waitUntil) || 0}">${waitLeft(j.waitUntil)}</b></div></div>` : ''}`;
+    // no_ipv6 (0.3.2): the PS5 asked for its saves over IPv6, this PC's adapter for it has none, and it did not come over IPv4
+    // (ipv6Box); ipv6_no_data (0.9.1): it got an address of this PC and never came, its next start gets another one by itself;
+    // ipv6_router (0.9.2): every address failed once. The engine clears the hint when the PS5 connects again, and the banner goes too
+    const hints = `${j.hint === 'console_has_save' ? `<div class="banner" role="alert"><div><strong>${esc(t('consoleHasSave'))}</strong>${esc(t('consoleHasSaveDesc'))}</div></div>` : ''}${ipv6Box(true,waiting)}${['ipv6_no_data','ipv6_router'].includes(j.hint) ? `<div class="banner warn" id="ipv6-no-data" role="alert"><div><strong>${esc(t(j.hint === 'ipv6_router' ? 'v6RouterT' : 'v6NoData'))}</strong>${esc(t(j.hint === 'ipv6_router' ? 'v6Router' : 'v6NoDataDesc'))}</div></div>` : ''}${j.hint === 'garlic_wait' ? `<div class="banner info" role="status"><div><strong>${esc(t('garlicWait'))}</strong>${esc(t('garlicWaitDesc'))} ${esc(t('garlicWaitLeft'))} <b id="garlic-wait" data-until="${Number(j.waitUntil) || 0}">${waitLeft(j.waitUntil)}</b></div></div>` : ''}`;
     const todo = pairing || waiting ? `<div class="instruction"><strong>${esc(t('consoleSteps'))}</strong><span class="route">${crumbs(pairing ? t('pairPath') : t('transferPath'))}</span></div>${pairing ? `<div class="note">${esc(t('pairNormal'))}</div>` : `<div class="note">${uploadOnlyOn() ? 'Only the changed saves are sent. On the PS5 delete only those; keep all the others.' : esc(t('deleteWhy'))}<span class="route">${crumbs(t('deletePath'))}</span></div>`}` : '';
     return heading(stageText,protectedTransfer() ? t('dontClose') : t('wait'),stepOf(state))+`<div class="card-body${protectedTransfer() ? ' run-protect' : ''}">${hints}${todo}<div class="run-grid"><div class="status-center">${STAGE_ART[j.stage] ? ps5Art(STAGE_ART[j.stage]) : ''}${prog || '<div class="status-orb running" aria-hidden="true"></div>'}${garlicLine()}<p>${esc(protectedTransfer() ? t('dontCloseDesc') : j.kind === 'download' ? t('restartInfo') : '')}</p></div>${timeline(j)}</div><div class="actions">${cancelButton()}</div>${logs()}</div>`;
   }

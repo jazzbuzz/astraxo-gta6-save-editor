@@ -1,14 +1,14 @@
 """IPv6 for the upload (0.9.1).
 
-Some PS5s fetch the save they are sent only over IPv6: the ones whose power request asks for the newer reply
+Some PS5s ask for IPv6 when they fetch the save they are sent: the ones whose power request asks for the newer reply
 (vendor/poc/dt_source.py, power_reply_kind; people report PS5 Pro, PS5 Slim and some standard PS5s on system software
 14.23). This PC then has to name the IPv6 address of its own network adapter, and many PCs have none: IPv6 is off for that
-adapter, or in Windows itself (PC "tweak" tools do that, and then the checkbox of the adapter alone does not help). Sending
-over IPv4 instead is no way out: people tried it on such PS5s in both layouts of the reply, and the PS5 never came for the
-save (Save Garage's GitHub issues #7 and #56).
+adapter, or in Windows itself (PC "tweak" tools do that, and then the checkbox of the adapter alone does not help). Without
+one, such a PS5 is told this PC's IPv4 address (0.9.2, dt_source.pick_way), which only some of them reach.
 
   status(host)    is there an IPv6 address on the adapter this PC uses for the PS5? Reads only, sends nothing.
-  turn_on(host)   turns IPv6 on for that one adapter. Only on the user's click, and Windows asks the user first.
+  turn_on(host)   turns IPv6 on for that one adapter. Windows asks the user first. The upload calls it by itself when IPv6
+                  is off (0.9.2, app.py's ipv6_for_upload), and the button on the page does.
 
 How Windows is asked and what it is told follows GarlicTransfer's network check (electron/windows_network.ps1, GPL-3.0).
 Nothing here talks to the PS5. No address goes to the log.
