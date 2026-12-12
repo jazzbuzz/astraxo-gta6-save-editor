@@ -1468,14 +1468,21 @@ def _probe(ents, secs):
     return bytes(out)
 
 
+def _sg_edit(nth, slot, kits, label, flag):
+    """(who, slot hex, the edit Save Garage's check reads) for the record (kits [(item, state)], label, flag) in outfit place
+    `slot` (int) of character nth."""
+    from sgx import outfiteditor as OE
+    who, sk = OE.WHO[nth], '%08x' % slot
+    return who, sk, {who: {'slots': {sk: {'kits': [['%08x' % (g & MASK), '%08x' % (s & MASK)] for g, s in kits],
+                                          'label': '%08x' % label, 'flag': flag}}}}
+
+
 def _sg_refusal(probe, nth, slot, kits, label, flag):
     """Save Garage's check of the record (kits [(item, state)], label, flag) in outfit place `slot` (int) of character nth, on
     the save bytes `probe`, as our Outfit editor runs it (no acknowledgement, no allowUnwritten): None when it would be
     written, else (its code, ['%08x' pieces it names]). A check that cannot run refuses too."""
     from sgx import outfiteditor as OE
-    who, sk = OE.WHO[nth], '%08x' % slot
-    edit = {who: {'slots': {sk: {'kits': [['%08x' % (g & MASK), '%08x' % (s & MASK)] for g, s in kits], 'label': '%08x' % label,
-                                 'flag': flag}}}}
+    who, sk, edit = _sg_edit(nth, slot, kits, label, flag)
     try:
         probs = OE.check(probe, edit)[who][sk]
     except Exception as e:               # noqa: BLE001 - Save Garage's refusal, or a check that could not run
@@ -1499,11 +1506,31 @@ def _sg_refusal(probe, nth, slot, kits, label, flag):
     return probs[0], pieces
 
 
+def _sg_why(probe, nth, slot, kits, label, flag, code, named):
+    """2026-12-12 (the owner: "why save garage is mention there and why it says refused"): every piece of the record that
+    Save Garage's check has a problem with, by its reason, so the page can say in plain words all that is wrong, not only
+    the piece the check stopped at: [[code, ['%08x' pieces]]], the check's own refusal `code` first with the pieces it
+    `named`; each piece once, under its first reason (the check's answer for each piece, outfiteditor.check_pieces, as the
+    Outfit editor's page reads it). For the words only: a check that can not run leaves [[code, named]]."""
+    from sgx import outfiteditor as OE
+    who, sk, edit = _sg_edit(nth, slot, kits, label, flag)
+    groups = {code: list(named)}
+    try:
+        each = OE.check_pieces(probe, edit)[who][sk]
+    except Exception:                    # noqa: BLE001 - the words only: the check's own answer stays
+        each = {}
+    for g, codes in each.items():
+        if codes and not any(g in x for x in groups.values()):
+            groups.setdefault(code if code in codes else codes[0], []).append(g)
+    return [[c, ps] for c, ps in groups.items()]
+
+
 BLOCK_SAY = {
     'not_shown': '%s is not added: no console has shown %s on the character.',
-    'sg_refused': "%s is not added: Save Garage's check refuses it on this save (%s).",
+    # 2026-12-12 (the owner): no checker's name and no "refuses" in what a user may read (the Prepare error shows this line)
+    'sg_refused': '%s is not added: the character can not wear it on this save (%s).',
     'story_pieces': '%s is not added until the character owns %s: story clothes and hideout watches come only in the game.',
-    'not_given': '%s is not added: %s can not be given here the way Save Garage gives them with the outfit.',
+    'not_given': '%s is not added: %s can not be given here with the outfit.',
 }
 # Save Garage's refusals in a few words (app.OE_SAY says them for the Outfit editor)
 SG_SAY = {'unowned_garment': 'a costume piece the character does not own', 'unverified_garment': 'a piece not known for the character',
@@ -1511,7 +1538,7 @@ SG_SAY = {'unowned_garment': 'a costume piece the character does not own', 'unve
           'bad_state': 'a way of wearing the game never uses', 'unknown_state': 'a way of wearing not seen yet', 'slot_clash': 'two pieces in one place',
           'unknown_label': 'a name not seen yet', 'bad_label': 'a name the game does not have', 'unverified_flag': 'an outfit setting not known',
           'slot_worn': 'the place is worn now', 'not_shown': 'a piece no console has shown',
-          'item_limit': "the character holds too many items for Save Garage to add the clothes it needs"}
+          'item_limit': 'the character holds too many items to add the clothes it needs'}
 
 
 def _items_in(inv, nth):
@@ -1536,15 +1563,29 @@ def _sg_item_over(n, add):
     return items.item_over(n, add)
 
 
-def _block(code, pieces, o, why=None):
-    """A blocked entry: {code, pieces ['%08x'], text (one English sentence for the log)}."""
-    names = ', '.join(piece_name(k) or '%08x' % k for k in pieces[:4]) + (' and more' if len(pieces) > 4 else '')
+TEXT_MAX = 280   # 2026-12-12: a job keeps 300 characters of a detail (app._job_error); a refused Prepare puts the character first
+
+
+def _block(code, pieces, o, why=None, parts=None):
+    """A blocked entry: {code, pieces ['%08x'], text (one English sentence for the log)}. 2026-12-12: and, given `parts`
+    (_sg_why: [[reason, ['%08x' pieces]]], every piece the check has a problem with), 'why': those, for the page's words;
+    the sentence then gives each reason with its pieces. At most TEXT_MAX characters where it can: fewer names, then fewer
+    reasons ("and more"), never a word cut."""
+    say = lambda ks, m: ', '.join(piece_name(k) or '%08x' % k for k in ks[:m]) + (' and more' if len(ks) > m else '')  # noqa: E731
     name = o['name'] or 'This outfit'
-    if code == 'sg_refused':
-        text = BLOCK_SAY[code] % (name, ': '.join(x for x in (names, SG_SAY.get(why, why)) if x))
-    else:
-        text = BLOCK_SAY[code] % (name, names)
-    return {'code': code, 'pieces': ['%08x' % k for k in pieces], 'text': text}
+    each = [(c, [int(p, 16) for p in ps]) for c, ps in parts] if parts else [(why, pieces)]
+    for m, k in [(m, len(each)) for m in (4, 2, 1)] + [(1, k) for k in range(len(each) - 1, 0, -1)]:
+        if code == 'sg_refused':
+            said = [': '.join(x for x in (say(ks, m), SG_SAY.get(c, c)) if x) for c, ks in each]
+            text = BLOCK_SAY[code] % (name, '; '.join(said[:k]) + ('; and more' if k < len(said) else ''))
+        else:
+            text = BLOCK_SAY[code] % (name, say(pieces, m))
+        if len(text) <= TEXT_MAX:
+            break
+    out = {'code': code, 'pieces': ['%08x' % k for k in pieces], 'text': text}
+    if parts is not None:
+        out['why'] = [[c, list(ps)] for c, ps in parts]
+    return out
 
 
 def _blocked_of(nth, o, have, probe, slot, items_now=None, adding=()):
@@ -1566,11 +1607,12 @@ def _blocked_of(nth, o, have, probe, slot, items_now=None, adding=()):
     if probe is not None and slot is not None:
         r = _sg_refusal(probe, nth, slot, kits, o['label'], o['flag'])
         if r:
-            return _block('sg_refused', [int(p, 16) for p in r[1]], o, r[0])
+            return _block('sg_refused', [int(p, 16) for p in r[1]], o, r[0],
+                          _sg_why(probe, nth, slot, kits, o['label'], o['flag'], r[0], r[1]))
     if items_now is not None and have is not None:
         add = [k for k in _sg_adds(nth, o['kits'], own) if k not in adding]
         if add and _sg_item_over(items_now, len(dict.fromkeys(adding)) + len(add)):
-            return _block('sg_refused', add, o, 'item_limit')
+            return _block('sg_refused', add, o, 'item_limit', [['item_limit', ['%08x' % k for k in add]]])
     look = look_clothes(nth, o['kits'], own)
     need = [k for k, why in look['need'] if why in ('story', 'watch')]
     if need:
@@ -1986,7 +2028,8 @@ def _with_blocked(b, nth, st):
         bl = {}
     for x in st['items']:
         if x['have'] is None and x['n'] in bl:
-            x['blocked'] = dict(bl[x['n']], pieces=list(bl[x['n']]['pieces']))     # a copy: the kept answer stays as it is
+            k = bl[x['n']]                   # a copy: the kept answer stays as it is (2026-12-12: its reasons too)
+            x['blocked'] = dict(k, pieces=list(k['pieces']), **({'why': [[c, list(ps)] for c, ps in k['why']]} if 'why' in k else {}))
     return st
 
 

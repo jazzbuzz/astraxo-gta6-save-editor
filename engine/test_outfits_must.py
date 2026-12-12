@@ -97,6 +97,42 @@ def sg_item_over(cap, n, o):
     return bool(add) and SGI.item_over(n_items, len(add)), ['%08x' % g for g in add]
 
 
+def sg_bad(b, who, slot, rec):
+    """2026-12-12: the pieces of the record (as sg_takes) that Save Garage's check has a problem with, by each piece's own
+    answer (outfiteditor.check_pieces, as the Outfit editor's page reads it): {'%08x': [codes]}, or None when it can not run."""
+    try:
+        each = OE.check_pieces(b, {who: {'slots': {slot: {'kits': rec[0], 'label': rec[1], 'flag': rec[2]}}}})[who][slot]
+    except savedit.SaveError:
+        return None
+    return {g: list(c) for g, c in each.items() if c}
+
+
+def sg_code(b, who, slot, rec):
+    """2026-12-12: the code Save Garage's check refuses the record for (as sg_takes): its error's, else its first problem."""
+    try:
+        probs = OE.check(b, {who: {'slots': {slot: {'kits': rec[0], 'label': rec[1], 'flag': rec[2]}}}})[who][slot]
+    except savedit.SaveError as e:
+        return str(e)
+    return probs[0] if probs else None
+
+
+def why_ok(bl, bad=None, code=None):
+    """2026-12-12 (the owner: "why save garage is mention there and why it says refused"): a blocked outfit the check does
+    not take lists its reasons for the page (why: [[code, ['%08x']]]): first the check's own code (given `code`, sg_code)
+    with the pieces it named; each piece once; given `bad` (sg_bad), exactly the pieces the check has a problem with (and
+    the ones it named), each under one of its own reasons; its sentence gives the first reason's words, names no checker
+    and no refusal, and fits what a job keeps (O.TEXT_MAX)."""
+    why = bl.get('why')
+    if not (isinstance(why, list) and why and all(isinstance(w, list) and len(w) == 2 and isinstance(w[0], str) and isinstance(w[1], list) for w in why)):
+        return False
+    every, first, named = [p for _, ps in why for p in ps], why[0][0], set(bl['pieces'])
+    return (named <= set(why[0][1]) and len(every) == len(set(every)) and all(re.fullmatch('[0-9a-f]{8}', p) for p in every)
+            and (code is None or first == code)
+            and (bad is None or (set(bad) <= set(every) <= set(bad) | named
+                                 and all(c in bad.get(p, ()) or (c == first and p in named) for c, ps in why for p in ps)))
+            and O.SG_SAY.get(first, first) in bl['text'] and len(bl['text']) <= O.TEXT_MAX and not re.search('Save Garage|refus', bl['text'], re.I))
+
+
 def page_code(detail):
     """The code the page finds in an outfit_refused detail (ui/app.js errorText), on the part a job keeps."""
     d = (detail or '')[:300]
@@ -161,6 +197,9 @@ def part_a(path):
                         or not x['blocked']['text'] or not (getattr(err, 'detail', '') or '').startswith(O.WHO[n]):
                     bad.append(('blocked but not refused right', who, o['n'], str(err), code))
                     continue
+                if len(x['blocked']['text']) > O.TEXT_MAX:      # 2026-12-12: the whole sentence reaches the page (a job keeps 300)
+                    bad.append(('its sentence is longer than a job keeps', who, o['n'], len(x['blocked']['text'])))
+                    continue
                 if code == 'not_shown':
                     ok = want_shy and pieces == ['%08x' % k for k in want_shy]
                 elif code == 'story_pieces':
@@ -169,14 +208,18 @@ def part_a(path):
                     ok = pieces and set(pieces) <= {'%08x' % g for g in give} and not want_story and not want_shy
                 elif O.SG_SAY['item_limit'] in x['blocked']['text']:     # Q2: Save Garage's item cap, by its own count
                     over, add = sg_item_over(cap, n, o)
-                    ok = code == 'sg_refused' and over and sorted(pieces) == add and not want_shy
+                    ok = code == 'sg_refused' and over and sorted(pieces) == add and not want_shy and x['blocked'].get('why') == [['item_limit', pieces]] and why_ok(x['blocked'])
                     count['blocked for the item cap'] += ok
                 else:                                   # its own clothes only (as Save Garage gives them), the save rebuilt as the editor writes it
                     w2 = list(secs)
                     if give:
                         O._garments_into(w2, i_inv, i_look, n, list(give), None, O._record(n), give)
                     w2[i_look] = base
-                    ok = code == 'sg_refused' and not want_shy and not sg_takes(M._rebuild(head, [list(q) for q in ents], w2, gaps, tail), who, '%08x' % at, rec)
+                    b2 = M._rebuild(head, [list(q) for q in ents], w2, gaps, tail)
+                    ok = code == 'sg_refused' and not want_shy and not sg_takes(b2, who, '%08x' % at, rec)
+                    bad_pieces = sg_bad(b2, who, '%08x' % at, rec)
+                    ok = ok and why_ok(x['blocked'], bad_pieces, sg_code(b2, who, '%08x' % at, rec))     # 2026-12-12: every bad piece, by its reason
+                    count['blocked with every bad piece'] += ok and bad_pieces is not None
                 if not ok:
                     bad.append(('the reason is not true', who, o['n'], code, pieces))
                 continue
@@ -481,6 +524,13 @@ def part_f():
     check(all(x['text'] and x['code'] in ('not_shown', 'sg_refused', 'story_pieces', 'not_given') for x in O.named_blocked(open(os.path.join(DATA, 'save05.dat'), 'rb').read(), 1).values()),
           'F3 each blocked outfit has its sentence for the log')
     check(all(O.BLOCK_SAY.get(k) for k in ('not_shown', 'sg_refused', 'story_pieces', 'not_given')), 'F4 each reason an outfit is blocked for has its sentence')
+    # 2026-12-12 (the owner: "why save garage is mention there and why it says refused"): users read these under a refused Prepare
+    check(not [v for d in (O.BLOCK_SAY, O.SG_SAY) for v in d.values() if re.search('Save Garage|refus', v, re.I)],
+          'F5 the sentence of a blocked outfit names no checker and no refusal, for every reason')
+    long = [[c, ['%08x' % (0x10000000 + 8 * i + j) for j in range(6)]] for i, c in enumerate(('unowned_garment', 'unverified_garment', 'garment_dropped', 'not_compatible', 'hides_outfit'))]
+    x = O._block('sg_refused', [int(long[0][1][0], 16)], {'name': 'An outfit with a rather long name for the test'}, long[0][0], long)
+    check(len(x['text']) <= O.TEXT_MAX and x['text'].endswith('; and more).') and O.SG_SAY['unowned_garment'] in x['text'] and x['why'] == long,
+          'F6 a long sentence keeps whole reasons within what a job keeps, the first one always; the page gets every reason', (len(x['text']), x['text']))
 
 
 if __name__ == '__main__':
@@ -497,6 +547,8 @@ if __name__ == '__main__':
     print('   in all:', dict(total), flush=True)
     check(total['written'] > 3000 and all(total['blocked ' + k] for k in ('sg_refused', 'story_pieces')) and total['characters by a replace'] >= 2,
           'A in all: both reasons seen, most outfits written, full lists by a replace')
+    check(total['blocked with every bad piece'] > 0, 'A in all: a blocked outfit the check does not take lists every piece it has a problem with, by its reason (%d)'
+          % total['blocked with every bad piece'])
     check(total['blocked for the item cap'] > 0, 'A in all: the outfits Save Garage refuses for its item cap are blocked too (%d)'
           % total['blocked for the item cap'])
     check(total['clothes given outside our list'] > 0, 'A in all: Save Garage\'s pieces our list lacks were given with their outfits (%d of %d clothes)'

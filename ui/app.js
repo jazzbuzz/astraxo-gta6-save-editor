@@ -4665,7 +4665,10 @@
   // 2026-12-11 a ready outfit the engine marks blocked (named.items[].blocked {code, pieces, text}: Save Garage's check refuses
   // it on this save, it needs story clothes not owned yet, or it does not show in the game) is never added or worn
   const OZ_BLOCK = {sg_refused:'ozBlockSg', story_pieces:'ozBlockStory', not_shown:'ozBlockShown'};
-  const ozBlockWhy = b => t(OZ_BLOCK[b?.code] || 'ozBlockOther');
+  // 2026-12-12 (the owner): in plain words, by the engine's first reason (blocked.why), as ui/outfits.js blockText says it
+  const OZ_WHY = {unowned_garment:'ozBlockOwn', unverified_garment:'ozBlockCant', garment_dropped:'ozBlockCant', hides_outfit:'ozBlockCant', not_shown:'ozBlockCant', not_compatible:'ozBlockNotHers', item_limit:'ozBlockItems'};
+  const ozBlockWhy = (b, n) => { const w = b?.code === 'sg_refused' && Array.isArray(b.why) ? b.why.find(x=>Array.isArray(x) && typeof x[0] === 'string' && Array.isArray(x[1])) : null, k = w && OZ_WHY[w[0]];
+    return k ? tv(k, {who:WHO[n]}) : w && !w[1].some(x=>/^[0-9a-f]{8}$/i.test(String(x))) ? t('ozBlockOther') : t(OZ_BLOCK[b?.code] || 'ozBlockOther'); };
   // a saved outfit p of the list L (catalog 'outfits') that is blocked itself, or whose twin in the game's list is
   // (named.items[].preset): its {code, ...}, else null. Never worn by hand (ozWear) nor picked by Max everything (fillOutfits)
   function presetBlock(L, p) {
@@ -4753,7 +4756,7 @@
     if (!on) { if (basket.wear[n] === i) wearOff(n); sel.delete(i); return {why:'', made:''}; }
     if (blocked() || !x || !L || x.locked || x.wearing || (x.trial && !trialsOpen()) || lookFor(n)) return {why:lookFor(n) ? lookOffText(n) : t('trialLocked'), made:''};
     const no = presetBlock(L, x);   // blocked, or its twin in the game's list is
-    if (no) return {why:ozBlockWhy(no), made:''};
+    if (no) return {why:ozBlockWhy(no, n), made:''};
     if (basket.wear[n] !== i) wearOff(n);
     let made = '';
     if (x.have && x.slot) gone.delete(x.slot);   // ticked Remove and now worn: it stays

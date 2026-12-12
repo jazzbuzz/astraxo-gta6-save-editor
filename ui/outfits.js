@@ -87,12 +87,33 @@
   // Garage's check refuses it on this save; story_pieces: it needs story clothes the character does not have yet (never given);
   // not_shown: it does not show in the game. pieces: the clothes it is about
   const BLOCK_WORD = {sg_refused:'ozBlockSg', story_pieces:'ozBlockStory', not_shown:'ozBlockShown'};
+  // 2026-12-12 (the owner: "why save garage is mention there and why it says refused"): one the check does not take says in
+  // plain words what is wrong, from the engine's reasons (blocked.why [[reason, [pieces]]], the check's own first): pieces
+  // the character does not own; pieces the character can not wear (the check does not know them for the character, the PS5
+  // deletes them, they hid outfits, no console showed them); the other character's pieces; too many items. A reason with no
+  // piece (the outfit's name or setting, a worn place, a check that could not run): the general words. Never the checker's
+  // name. ui/app.js ozBlockWhy says the first reason the same way. [the card's words, the open card's list]; whole names,
+  // so the check of the words finds them
+  const WHY_WORDS = {unowned_garment:['ozBlockOwn', 'ozWhyOwn'], unverified_garment:['ozBlockCant', 'ozWhyCant'], garment_dropped:['ozBlockCant', 'ozWhyCant'], hides_outfit:['ozBlockCant', 'ozWhyCant'],
+    not_shown:['ozBlockCant', 'ozWhyCant'], not_compatible:['ozBlockNotHers', 'ozWhyNotHers'], item_limit:['ozBlockItems', 'ozWhyItems']};
+  const whyOf = b => b?.code === 'sg_refused' && Array.isArray(b.why) ? b.why.filter(x=>Array.isArray(x) && typeof x[0] === 'string' && Array.isArray(x[1])) : [];
   const blockOf = v => [v?.x?.blocked, v?.p?.blocked].find(b=>!!b && typeof b === 'object') || null;
-  const blockText = (h, b) => h.t(BLOCK_WORD[b.code] || 'ozBlockOther');
+  const blockText = (h, b, n) => { const w = whyOf(b)[0], k = w && WHY_WORDS[w[0]]?.[0];
+    return k ? h.tv(k, {who:h.who[n]}) : w && !w[1].some(x=>HEX8.test(String(x).toLowerCase())) ? h.t('ozBlockOther') : h.t(BLOCK_WORD[b.code] || 'ozBlockOther'); };
   function blockLine(h, n, v, b) {   // the reason, and the pieces by name where the card knows them
-    const M = model(h, n), ids = (Array.isArray(b.pieces) ? b.pieces : []).map(x=>String(x).toLowerCase()).filter(x=>HEX8.test(x)).slice(0, 12);
-    const names = [...new Set(ids.map(id=>String((v.look.find(y=>y[0] === id) || M?.pieces.get(id) || [])[1] || id)))];
-    return [blockText(h, b), names.length ? h.tv(b.code === 'story_pieces' ? 'ozBlockMissing' : 'ozBlockPieces', {list:names.join(', ')}) : ''].filter(Boolean).join('. ');
+    const M = model(h, n), hex = a => (Array.isArray(a) ? a : []).map(x=>String(x).toLowerCase()).filter(x=>HEX8.test(x));
+    const nameOf = id => String((v.look.find(y=>y[0] === id) || M?.pieces.get(id) || [])[1] || '');
+    const why = whyOf(b), by = new Map();   // each reason with all its pieces (two reasons with the same words: one line)
+    for (const [code, ps] of why) { const k = WHY_WORDS[code]?.[1] || 'ozWhyOther'; by.set(k, [...(by.get(k) || []), ...hex(ps)]); }
+    const lines = [...by].map(([k, all])=>{   // the pieces by name; those no list names are counted, never shown as codes
+      const ids = [...new Set(all)], named = ids.filter(nameOf), names = [...new Set(named.map(nameOf))], shown = names.slice(0, 12), more = names.length - shown.length + ids.length - named.length;
+      const list = [...shown, more ? (shown.length ? h.tv('ozWhyMore', {n:more}) : more === 1 ? h.t('ozPiece1') : h.tv('ozPieces', {n:more})) : ''].filter(Boolean).join(', ');
+      return list ? h.tv(k, {who:h.who[n], list}) : '';
+    }).filter(Boolean);
+    if (lines.length) return lines.join('. ');
+    if (why.length) return blockText(h, b, n);
+    const names = [...new Set(hex(b.pieces).slice(0, 12).map(id=>nameOf(id) || id))];
+    return [blockText(h, b, n), names.length ? h.tv(b.code === 'story_pieces' ? 'ozBlockMissing' : 'ozBlockPieces', {list:names.join(', ')}) : ''].filter(Boolean).join('. ');
   }
   // what is so now: in the wardrobe, on its way in or out, worn, to be worn
   function status(h, n, v) {
@@ -120,7 +141,7 @@
 
   // ---- one small card -----------------------------------------------------------------------------------------------------
   function card(h, n, v) {   // a blocked one: greyed (off), its reason as the small line
-    const s = status(h, n, v), on = s.picked || s.puts, g = v.g, note = s.block ? blockText(h, s.block) : g ? h.tv('ozNumber', {n:g.n}) : first(v.sub) || mission(v) || pieces(h, v.count);
+    const s = status(h, n, v), on = s.picked || s.puts, g = v.g, note = s.block ? blockText(h, s.block, n) : g ? h.tv('ozNumber', {n:g.n}) : first(v.sub) || mission(v) || pieces(h, v.count);
     const mark = s.inList ? `<span class="bx-mark ok">${h.icon('check')}</span>` : '';
     const tag = s.wears ? `<span class="bx-tag oz-worn">${h.esc(h.t('ozWornTag'))}</span>` : '';
     const label = [v.name, note, s.inList ? h.tv('ozIn', {who:h.who[n]}) : s.picked ? h.t('ozAdded') : ''].filter(Boolean).join(', ');
@@ -298,7 +319,7 @@
     else if (code) acts.push(act('main', S.busy ? 'clock' : 'check', S.busy ? h.t('ozChecking') : to ? h.tv('ozApplyTo', {n:to.n}) : h.t('ozApplyAsk'), !to ? h.t('ozFull') : to.full || to.out ? h.tv('ozInstead', {name:to.full ? to.name : h.t('ozHidden')}) : h.t('ozAddSub'), 'ozCodeAdd', '', to ? stop : 'disabled'));
     else if (s.picked) acts.push(act('main done', 'check', h.t('ozAdded'), h.t('ozUndo'), 'ozPick', id));
     else if (s.canList) acts.push(act('main', 'plus', h.t('ozAdd'), left > 0 ? (left === 1 ? h.t('ozLeft1') : h.tv('ozLeft', {n:left})) : h.t('ozFull'), 'ozPick', `${id}${left > 0 ? '' : ` aria-expanded="${S.room}"`}`));
-    else if (s.block && x && !s.place && h.listRow(n)) acts.push(act('main', 'plus', h.t('ozAdd'), blockText(h, s.block), 'ozPick', id, 'disabled'));   // blocked: there, but off
+    else if (s.block && x && !s.place && h.listRow(n)) acts.push(act('main', 'plus', h.t('ozAdd'), blockText(h, s.block, n), 'ozPick', id, 'disabled'));   // blocked: there, but off
     else if (s.ed) acts.push(act('', 'undo', h.t('ozUndo'), h.t('ozKeepSub'), 'ozUnedit', `data-slot="${h.esc(s.place.slot)}"`));
     else if (s.place && !s.out && s.place.clear) acts.push(act('bad', 'trash', h.t('ozRemove'), h.t('ozRemoveSub'), 'ozRemove', `data-slot="${h.esc(s.place.slot)}"`));
     else if (s.out) acts.push(act('', 'undo', h.t('ozUndo'), h.t('ozKeepSub'), 'ozKeep', `data-slot="${h.esc(s.place.slot)}"`));
@@ -473,7 +494,7 @@
       case 'ozPick': {
         const v = find(h, n, id); if (!v?.x || h.blocked()) return true;
         const on = !B.named[n].has(v.x.n);
-        if (on && blockOf(v)) { h.toast(blockText(h, blockOf(v)), 'error'); return true; }   // blocked: never added (a click the page does not offer)
+        if (on && blockOf(v)) { h.toast(blockText(h, blockOf(v), n), 'error'); return true; }   // blocked: never added (a click the page does not offer)
         if (h.pick(n, v.x.n, on) === 'full') {   // no place left: its card asks which outfit makes room
           if (popOpen) { S.room = !S.room; window.PopCard.draw(h); } else { show(h, id, el); S.room = true; window.PopCard?.draw(h); }
           return true;
@@ -481,7 +502,7 @@
         S.room = false; S.pop = on ? id : ''; picked(); redraw(h, id); S.pop = ''; return true;
       }
       case 'ozSwap': { const v = find(h, n, id); if (!v?.x || h.blocked()) return true;
-        if (blockOf(v)) { h.toast(blockText(h, blockOf(v)), 'error'); return true; }
+        if (blockOf(v)) { h.toast(blockText(h, blockOf(v), n), 'error'); return true; }
         S.room = false; S.pop = h.swap(n, v.x.n, d.slot) ? '' : id;   // it could not go in: the old one stays
         picked(S.pop ? '' : h.t('ozRoomNone')); redraw(h, id); S.pop = ''; return true; }
       case 'ozUnpick': { const v = find(h, n, id); if (v?.x && !h.blocked()) { h.pick(n, v.x.n, false); if (d.slot) h.clear(n, d.slot, false); picked(); } redraw(h, ''); return true; }
@@ -489,7 +510,7 @@
       case 'ozUnedit': if (!h.blocked()) { const no = giveBack(h, n, d.slot); if (!no && S.code?.at === d.slot) { S.code.done = false; S.code.left = []; S.msg = null; } picked(no); } redraw(h, ''); return true;
       case 'ozUndoAll': if (!h.blocked()) { for (const k of ['named', 'nclear', 'swap', 'out', 'cut']) B[k][n].clear(); for (const s of h.data(n)?.named?.slots || []) { B.oedit[n].delete(s.slot); S.back.delete(n + s.slot); } window.OutfitStudio?.forget?.(n); picked(); } redraw(h, ''); return true;
       case 'ozWear': { const v = find(h, n, id); if (!v?.p || h.blocked()) return true;
-        if (B.wear[n] !== v.p.i && blockOf(v)) { h.toast(blockText(h, blockOf(v)), 'error'); return true; }   // blocked: never worn; taking it off again stays possible
+        if (B.wear[n] !== v.p.i && blockOf(v)) { h.toast(blockText(h, blockOf(v), n), 'error'); return true; }   // blocked: never worn; taking it off again stays possible
         const r = h.wear(n, v.p.i, B.wear[n] !== v.p.i); S.pop = r.why ? '' : id; picked(r.why || ''); if (r.made) h.toast(h.tv('ozMadeRoom', {old:r.made})); redraw(h, id); S.pop = ''; return true; }
       case 'ozUnwear': if (!h.blocked()) { h.wear(n, Number(d.i), false); picked(); } redraw(h, ''); return true;
       case 'ozDrop': picked(h.drop(n, d.slot, d.on === '1')); redraw(h, ''); return true;

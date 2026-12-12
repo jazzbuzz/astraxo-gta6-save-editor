@@ -7945,6 +7945,31 @@ async function outfitsPageChecks() {
     check(cards.join() === 'true,true,true,true,true,true,true','Outfits: a blocked ready outfit is greyed, its reason as its small line (Save Garage refuses it, story clothes first, does not show), and it has no quick Add; the others are as before: ' + cards);
     check(sg.join() === 'true,true,true,true,true' && story.join() === 'true,true,true,true,true,true','Outfits: a blocked one still opens: Add (and Wear now) are there but off, the reason with the missing story clothes by name; a forced click says why and adds nothing: ' + [sg, story]);
     check(rule.join() === 'no,true,no' && !words.length && JSON.stringify(N?.pick) === '[10]' && !W && !rv.includes('Mall Rats') && !rv.includes('Prologue') && !rv.includes('Workout'),'Outfits: the page\'s own rules refuse a blocked one too (its twin to wear as well); the reason is in all 10 languages; Prepare sends only the outfit that is not blocked: ' + [rule, words, JSON.stringify(N), JSON.stringify(W)]); }
+  { // 2026-12-12 (the owner: "why save garage is mention there and why it says refused"): one the check does not take says in
+    // plain words what is wrong, from the engine's reasons (blocked.why, the check's own first): the card's line by the first
+    // reason, with the character's name (a reason with no piece: the general words); open, each reason with all its pieces
+    // by name, those no list names counted (never shown as codes), two reasons with the same words in one line; the page's
+    // own rule (app.js, a twin to wear) says it the same way; all in 10 languages; none of the words for a blocked outfit
+    // names the checker or says it refuses, in any of them
+    const OWN = [], L = s => s.replace('{who}', 'Lucia'), t = await ozServer('test_mode', {cat:(c, b)=>{ if (b.kind !== 'outfits' || b.inv) return; const x = k => c.named.items.find(y=>y.n === k);
+      OWN.length = 0; OWN.push(...(x(5).look || []).filter(y=>y[1]).slice(0, 2));
+      x(5).blocked = {code:'sg_refused', pieces:OWN.slice(0, 1).map(y=>y[0]), text:'x', why:[['unowned_garment', [...OWN.map(y=>y[0]), '0badc0de']], ['unverified_garment', ['0badc0df']], ['garment_dropped', ['0badc0e0']], ['not_compatible', ['0badc0e1']]]};
+      x(7).blocked = {code:'sg_refused', pieces:['0badc0de'], text:'x', why:[['item_limit', ['0badc0de']]]}; x(10).blocked = {code:'sg_refused', pieces:[], text:'x', why:[['bad_label', []]]};
+      x(1005).blocked = {code:'sg_refused', pieces:['0badc0e2'], text:'x', why:[['unverified_garment', ['0badc0e2']]]}; }}), {r, oz} = t;
+    const own = r.sandbox.OutfitsPage; let host = null; r.sandbox.OutfitsPage = {...own, page:x=>{ host = x; return own.page(x); }};   // the page's host, to ask its own rules
+    toOutfits(r); await settle(); const note = id => oz.text(oz.card(id)?.querySelector('.bx-note'));
+    const cards = [OWN.length === 2, note('n5') === L(EN.ozBlockOwn), note('n7') === L(EN.ozBlockItems), note('n1005') === L(EN.ozBlockCant), note('n10') === EN.ozBlockOther, oz.has(oz.card('n5'), 'off') && oz.has(oz.card('n10'), 'off'), host?.wear(0, 5, true)?.why === L(EN.ozBlockCant)];
+    oz.open('n5'); const pop = oz.pop(), lines = [L(EN.ozWhyOwn).replace('{list}', [...OWN.map(y=>y[1]), EN.ozWhyMore.replace('{n}', '1')].join(', ')), L(EN.ozWhyCant).replace('{list}', EN.ozPieces.replace('{n}', '2')), L(EN.ozWhyNotHers).replace('{list}', EN.ozPiece1)];
+    const open = [...lines.map(w=>pop.includes(w)), !/0badc0/i.test(pop), oz.btn('ozPick')?.disabled === true]; oz.force('ozPick', {id:'n5'}); await settle(); open.push(!oz.on('n5'), oz.toast() === '! ' + L(EN.ozBlockOwn));
+    oz.open('n7'); open.push(oz.pop().includes(L(EN.ozWhyItems).replace('{list}', EN.ozPiece1))); oz.open('n10'); open.push(oz.pop().includes(EN.ozBlockOther)); oz.shut(); await settle();
+    const words = []; for (const l of LANGS) { r.language(l); toOutfits(r); await settle(2); const T = UI[l], W = s => s.replace('{who}', 'Lucia');
+      const cardOk = note('n5') === W(T.ozBlockOwn) && note('n7') === W(T.ozBlockItems) && note('n1005') === W(T.ozBlockCant) && note('n10') === T.ozBlockOther && host?.wear(0, 5, true)?.why === W(T.ozBlockCant);
+      oz.open('n5'); const p = oz.pop(); oz.shut(); await settle(); if (!cardOk || !p.includes(W(T.ozWhyCant).replace('{list}', T.ozPieces.replace('{n}', '2'))) || !p.includes(W(T.ozWhyNotHers).replace('{list}', T.ozPiece1))) words.push(l); } r.language('en'); await settle(2);
+    const KEYS = {ozBlockOwn:'who', ozBlockCant:'who', ozBlockNotHers:'who', ozBlockItems:'who', ozWhyOwn:'list,who', ozWhyCant:'list,who', ozWhyNotHers:'list,who', ozWhyItems:'list,who', ozWhyOther:'list', ozWhyMore:'n'};
+    const holes = LANGS.flatMap(l=>Object.entries(KEYS).filter(([k, v])=>typeof UI[l][k] !== 'string' || (UI[l][k].match(/\{(\w+)\}/g) || []).map(x=>x.slice(1, -1)).sort().join() !== v).map(([k])=>l + ':' + k));
+    const said = LANGS.flatMap(l=>Object.entries(UI[l]).filter(([k, v])=>/^oz(Block|Why)/.test(k) && /save ?garage|refus|rechaz|recus|ablehn|lehnt|拒|거부|отказ|отклон/i.test(String(v))).map(([k])=>l + ':' + k));
+    check(cards.join() === 'true,true,true,true,true,true,true' && open.join() === 'true,true,true,true,true,true,true,true,true','Outfits (2026-12-12): a blocked one says in plain words what is wrong: its line by the first reason, with her name (pieces she does not own, can not wear, too many items; the general words for a reason with no piece), the page\'s own rule too; open, each reason with all its pieces by name, those without a name counted and never as codes, two reasons with the same words in one line: ' + [cards, open]);
+    check(!words.length && !holes.length && !said.length,'Outfits (2026-12-12): the words for a blocked outfit are in all 10 languages, each with its places for the name, the list and the number, and none names the checker or says it refuses: ' + [words, holes, said]); }
   { // Max everything puts no saved outfit into the save whose twin in the game's list is blocked (Workout, 5: the twin of
     // 1005), as a pick by hand; the control without the block does
     const got = []; for (const block of [false, true]) {
@@ -7957,7 +7982,7 @@ async function outfitsPageChecks() {
     // as the engine sends them since the second round (app._oe_fail: the code in the brackets; neon_outfits: the list's
     // refusal under its own code); engine\test_outfits_must.py part F finds the code in them the same way
     const wrong = [], OE = (where, code, rest) => `Outfit editor (${[where && 'outfit ' + where, code].filter(Boolean).join(', ')}):${rest}.`;
-    for (const [code, detail, key] of [['save_outfit_blocked', 'lucia: Mall Rats is not added: Save Garage\'s check refuses it on this save (unowned_garment).', 'oz_outfit_blocked'],
+    for (const [code, detail, key] of [['save_outfit_blocked', 'lucia: Mall Rats is not added: the character can not wear it on this save (Waist apron: a costume piece the character does not own).', 'oz_outfit_blocked'],
       ['outfit_refused', OE('lucia:a1205245', 'hidden_place', ' the game never lists this outfit place, so an outfit there does not show. It can only be emptied'), 'oz_hidden_place'],
       ['outfit_refused', OE('lucia:fefd631d', 'list_full', ' the game shows 10 saved outfits at most (the hidden place counts). Empty one first'), 'oz_list_full'],
       ['outfit_refused', OE('', 'list_full', ' the game shows 10 saved outfits at most (the hidden place counts). Empty one first'), 'oz_list_full'],
