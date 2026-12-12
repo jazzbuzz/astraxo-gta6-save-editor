@@ -1,0 +1,6 @@
+# Everything to run the checks and build the editor:  python -m pip install -r requirements-dev.txt
+# requirements.txt is what the editor itself needs. PyInstaller makes the .exe. Pillow is for the picture checks of
+# engine/test_neon_catalog.py only (the editor never uses it, and the build leaves it out).
+-r requirements.txt
+pyinstaller>=6.22,<7
+Pillow>=13.0,<14

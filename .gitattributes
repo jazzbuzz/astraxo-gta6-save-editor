@@ -1,0 +1,9 @@
+# Line endings. Every text file in this repository is stored with LF, and the official builds are made from those
+# exact bytes. Git for Windows turns LF into CRLF on checkout by default (core.autocrlf=true), and then the page
+# self-test (ui/selftest.cjs) and the build's byte-for-byte checks (tools/compare_build.py) fail. So every text file
+# is checked out with LF on every system, the same bytes as the official builds.
+* text=auto eol=lf
+
+# Windows command scripts are checked out with CRLF, as cmd.exe expects (they are stored with LF like the rest).
+*.bat text eol=crlf
+*.cmd text eol=crlf

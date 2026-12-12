@@ -1,0 +1,95 @@
+name: 🐞 Bug report
+description: Something in the editor or the app does not work as it should.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please fill in what you can.
+
+        **Never post private data here.** No save files, GarlicSaves keys, passwords, tokens, PSN names, account IDs,
+        console IDs or IP addresses. Remove them from logs and screenshots first.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: >-
+        The editor version (Tools → About & credits) or the app version (the zip's name, for example
+        AstraXoGta6Editor-1.6.72.zip).
+      placeholder: "editor 0.9.8 / app 1.6.72"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Which editor do you use?
+      options:
+        - The GitHub app (AstraXoGta6Editor.exe)
+        - The Astra XO app (with an Astra XO account)
+        - Running from the source code
+        - Other / not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your computer
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Tell us what you saw. Copy the exact error text if there was one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: |
+        1. Open the editor and ...
+        2. Press ...
+        3. See the error ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log or error text (optional)
+      description: >-
+        The editor shows a log for each step (download, edit, upload). Copy the part around the problem.
+        Remove PSN names, IDs and keys first.
+      render: text
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots (optional)
+      description: Drag pictures here. Hide names and IDs first.
+  - type: input
+    id: firmware
+    attributes:
+      label: PS5 firmware (optional)
+      placeholder: "14.40"
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you send
+      options:
+        - label: I removed private data (save files, keys, PSN names, account and console IDs, IP addresses) from this report.
+          required: true
+        - label: I looked at the open issues, and this bug is not reported yet.
+          required: false

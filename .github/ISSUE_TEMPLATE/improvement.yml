@@ -1,0 +1,51 @@
+name: 🔧 Improvement
+description: Make something that already exists better (easier, faster, clearer, a better text or translation).
+title: "[Improvement] "
+labels: ["improvement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! Improvements to things that already exist are very welcome: clearer texts, better translations,
+        fewer clicks, faster steps, better docs.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part?
+      options:
+        - The page (buttons, layout, texts)
+        - Translations
+        - Save edits
+        - PS5 transfer (download, upload)
+        - Build, tests or tools
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What is there now?
+    validations:
+      required: true
+  - type: textarea
+    id: better
+    attributes:
+      label: What should be better?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does it matter? (optional)
+  - type: dropdown
+    id: build
+    attributes:
+      label: Would you like to build it yourself?
+      description: Anyone can contribute. See CONTRIBUTING.md.
+      options:
+        - Yes, I'd like to send a pull request
+        - Maybe, with some help
+        - No, I'm only suggesting it
+    validations:
+      required: true

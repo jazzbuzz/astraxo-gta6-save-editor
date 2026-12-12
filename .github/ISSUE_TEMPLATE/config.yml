@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Questions and help
+    url: https://discord.gg/vmpcVMerAN
+    about: Ask on Discord. You get help faster there.
+  - name: 🔒 Security problem
+    url: https://discord.gg/vmpcVMerAN
+    about: Found a security problem? Please don't post it in public. Tell the maintainer privately on Discord first.
+  - name: 📖 How to contribute
+    url: https://github.com/jazzbuzz/astraxo-gta6-save-editor/blob/main/CONTRIBUTING.md
+    about: Fork, install, test and send a pull request, step by step.

@@ -12,3 +12,9 @@ config.json
 app/
 app.part/
 app.old-*/
+# contributors' local files: Python environments and editor settings
+.venv/
+venv/
+.vscode/
+.idea/
+.DS_Store
