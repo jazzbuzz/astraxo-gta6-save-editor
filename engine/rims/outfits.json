@@ -222,6 +222,202 @@
      "state": 1155669136
     }
    ]
+  },
+  {
+   "id": "lucia_skull_mask_street_look",
+   "character_index": 0,
+   "name": "Skull Mask Street Look",
+   "pic": "lucia_skull_mask_street_look",
+   "pic_sha256": "16b5ae74609092ff73e774dfffd57ad24380ff3985fc795c353e585b46ee9baa",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-WiO10AAAAkTiHJDr_Vm1CzZnUrwAXWG6WwBR1hL5AEYV-GwAeWuraAEmxvPlAGLS4TsACuJZewDM_87vAIQ7ORYACiACvwDUOPnU",
+   "kits": [
+    {
+     "item": 912741052,
+     "state": 1155669136
+    },
+    {
+     "item": 1566685787,
+     "state": 1155669136
+    },
+    {
+     "item": 1372984057,
+     "state": 1155669136
+    },
+    {
+     "item": 1175844972,
+     "state": 1155669136
+    },
+    {
+     "item": 2037099368,
+     "state": 3959249333
+    },
+    {
+     "item": 650572773,
+     "state": 1155669136
+    },
+    {
+     "item": 1657987387,
+     "state": 1155669136
+    },
+    {
+     "item": 182606203,
+     "state": 1155669136
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 2218473750,
+     "state": 1155669136
+    },
+    {
+     "item": 169870015,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "jason_grey_tactical_outfit",
+   "character_index": 1,
+   "name": "Grey Tactical Outfit",
+   "pic": "jason_grey_tactical_outfit",
+   "pic_sha256": "f65cd77a122d7d9fcf5db7e2f7c1080c4a9f5e2de11ba4f627387e004d5147f9",
+   "trial": true,
+   "note": "From a shared code: 2 of its 16 pieces are in no garment list. Not tested on a PS5 yet.",
+   "code": "SG1-J-BQ9uNwAACnN0s3b6b8vlROIckB4vCDRZG4V0B7Lma0woH3KJ2EgB5bihqchhmVUQ-FEd0ABUw5ewAYRZ9sgCZUYSJAPY8ZGBBMWVZeUF4zBeAAYaykNzAmrmrJMHXur9ZggwI8XNCeBbbHgCUk2wmQLcmfboAk5DgqUCuDtmYgK-TEAQ",
+   "kits": [
+    {
+     "item": 4166065616,
+     "state": 1937027958
+    },
+    {
+     "item": 1422104496,
+     "state": 4201630693
+    },
+    {
+     "item": 2220488392,
+     "state": 1155669136
+    },
+    {
+     "item": 1699090980,
+     "state": 506398772
+    },
+    {
+     "item": 3639710081,
+     "state": 1494975860
+    },
+    {
+     "item": 3314902501,
+     "state": 129164907
+    },
+    {
+     "item": 3811597824,
+     "state": 1277697906
+    },
+    {
+     "item": 449463155,
+     "state": 1155669136
+    },
+    {
+     "item": 1793502355,
+     "state": 2312652801
+    },
+    {
+     "item": 1592458598,
+     "state": 3854082473
+    },
+    {
+     "item": 807650765,
+     "state": 3361839445
+    },
+    {
+     "item": 3764087928,
+     "state": 1155669136
+    },
+    {
+     "item": 1380823193,
+     "state": 1155669136
+    },
+    {
+     "item": 3701077736,
+     "state": 1155669136
+    },
+    {
+     "item": 1313047205,
+     "state": 1155669136
+    },
+    {
+     "item": 3090900578,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "jason_black_tactical_outfit",
+   "character_index": 1,
+   "name": "Black Tactical Outfit",
+   "pic": "jason_black_tactical_outfit",
+   "pic_sha256": "6c7ef611a5777b4baaabd0c75e32f8c5e236acc3902e7d7dcddfa0e464d20ae8",
+   "trial": true,
+   "note": "From a shared code: 1 of its 13 pieces are in no garment list. Not tested on a PS5 yet.",
+   "code": "SG1-J-ocTFEQABB0TiHJBzdLN29PpA9jD2roseLwg05bihqQey5msNkoeSjAD4UR3QAbg7ZmIAA7SeDwIaykNzAL4MoT8DTkOCpQCOUrsPAABmPIQAs96a0wTgW2x4AF7q_WYFxZVl5QYGdglR",
+   "kits": [
+    {
+     "item": 2458358412,
+     "state": 1155669136
+    },
+    {
+     "item": 4166065616,
+     "state": 1937027958
+    },
+    {
+     "item": 3090900578,
+     "state": 1155669136
+    },
+    {
+     "item": 62168591,
+     "state": 4110041334
+    },
+    {
+     "item": 449463155,
+     "state": 1155669136
+    },
+    {
+     "item": 3188498751,
+     "state": 821472907
+    },
+    {
+     "item": 1313047205,
+     "state": 1155669136
+    },
+    {
+     "item": 2387786511,
+     "state": 1155669136
+    },
+    {
+     "item": 6700164,
+     "state": 1155669136
+    },
+    {
+     "item": 3017710291,
+     "state": 506398772
+    },
+    {
+     "item": 3764087928,
+     "state": 1155669136
+    },
+    {
+     "item": 1592458598,
+     "state": 3854082473
+    },
+    {
+     "item": 3314902501,
+     "state": 129164907
+    }
+   ]
   }
  ],
  "photos": [

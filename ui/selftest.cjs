@@ -1086,6 +1086,146 @@ async function stage3dStudioChecks() {
       && R.T.isSimilar('jason', R.hex(3)) === undefined && R.T.isSimilar('lucia', 'x') === undefined && R.net.calls.length === n1,
       '3D stage: isSimilar is true for a stand-in model, false for an exact one, undefined for a piece without a model or an index not loaded; no request');
     st.dispose(); }
+  // 2026-12-12 (the owner: "maybe also we can work on a bigger image of the dummy? so people can really see it better"):
+  // the big view: the stage over the whole window (a modal <dialog>) and back with the same button (its X) or Esc. The real
+  // stage3d.js with a DOM stand-in that keeps classes, listeners, parents and focus, and a <dialog> whose close event comes
+  // a moment after close(), as in Chromium
+  { const R = real3d(), doc = R.sb.document, log = [];
+    new vm.Script(fs.readFileSync(path.join(here,'stage3d.locales.js'),'utf8'),{filename:'stage3d.locales.js'}).runInContext(R.sb);
+    const C = R.sb.STAGE3D_COPY, W = C.en;
+    const mk = tag => { const e = R.el(), on = {}, cls = new Set(), attrs = {}, kids = new Map();
+      const out = c => { const p = c.parentNode, i = p && p.children ? p.children.indexOf(c) : -1; if (i >= 0) p.children.splice(i, 1); };
+      Object.assign(e, {tagName:String(tag).toUpperCase(), parentNode:null, open:false,
+        classList:{add:(...c)=>c.forEach(x=>cls.add(x)), remove:(...c)=>c.forEach(x=>cls.delete(x)), contains:c=>cls.has(c), toggle:(c, f)=>{ const y = f === undefined ? !cls.has(c) : !!f; if (y) cls.add(c); else cls.delete(c); return y; }},
+        setAttribute:(k, v)=>{ attrs[k] = String(v); }, getAttribute:k=>attrs[k] ?? null,
+        addEventListener:(t, f)=>{ (on[t] ||= []).push(f); }, removeEventListener:(t, f)=>{ on[t] = (on[t] || []).filter(g=>g !== f); },
+        fire:(t, x = {})=>{ const ev = Object.assign({type:t, target:e, defaultPrevented:false, preventDefault() { ev.defaultPrevented = true; }, stopPropagation() {}}, x); for (const f of [...(on[t] || [])]) f(ev); return ev; },
+        append:(...a)=>{ for (const c of a) { out(c); c.parentNode = e; e.children.push(c); } },
+        remove:()=>{ out(e); e.parentNode = null; e.removed = true; },
+        contains:x=>{ for (let n = x; n; n = n.parentNode) if (n === e) return true; return false; },
+        querySelector:s=>{ if (!kids.has(s)) { const k = mk('div'); k.parentNode = e; kids.set(s, k); } return kids.get(s); },
+        focus:()=>{ doc.activeElement = e; }, setPointerCapture() {}});
+      Object.defineProperty(e, 'className', {get:()=>[...cls].join(' '), set:v=>{ cls.clear(); String(v).split(/\s+/).filter(Boolean).forEach(c=>cls.add(c)); }});
+      if (e.tagName === 'DIALOG') { e.showModal = ()=>{ e.open = true; log.push('showModal'); }; e.close = ()=>{ if (!e.open) return; e.open = false; setTimeout(()=>e.fire('close'), 5); }; }
+      return e; };
+    doc.createElement = mk; doc.body = mk('body');
+    const host = mk('div'), st = R.T.mount(host, {pose:'rest'}); await st.ready;
+    const b = st.bigBtn, label = () => b && b.getAttribute('aria-label'), word = () => b && b.querySelector('b').textContent;
+    // the bar on the right by a selector of its own (the stand-in hands out one element per selector); in the stage's HTML
+    // the big view's bar comes first, so the Tab key reaches it before the right bar and the camera row, as the eye does
+    const right = st.$('.s3d-top:not(.s3d-tl)'), html = String(st.root.innerHTML), at = c => html.indexOf('<div class="' + c + '"');
+    check(b && st.$('.s3d-tl').children.includes(b) && !right.children.includes(b) && right.children.length === 2 && right.children[0] === st.roomBtn && right.children[1] === st.setBtn
+      && at('s3d-top s3d-tl') >= 0 && at('s3d-top s3d-tl') < at('s3d-top') && at('s3d-top') < at('s3d-cams') && st.root.classList.contains('has-big') && label() === W.bigTip && b.title === W.bigTip && word() === W.big && /<svg/.test(b.innerHTML),
+      'Big view: the stage has its button, alone in the top left corner (the bar on the right keeps its two buttons), named "Big view"; its bar comes first in the page (the Tab key reaches it before the right bar and the camera row)');
+    const views = [], turns = [], fit = []; st.view = n=>views.push(n); st.turn = d=>turns.push(d);
+    // the picture follows the new size at once: the viewer's resize, then a frame (a picture while no body is in yet)
+    st.v.resize = ()=>fit.push('resize'); st.draw = ()=>fit.push('draw'); st.frameAgain = ()=>fit.push('frame');
+    b.fire('click');
+    const d = doc.body.children.find(x=>x.tagName === 'DIALOG');
+    // a wheel in the big view is held (the page behind does not scroll), but not in View settings' list, which scrolls
+    const wheel = inList => d.fire('wheel', {target:{closest:s=>inList && s === '.s3d-set' ? st.$('.s3d-set') : null}}).defaultPrevented;
+    check(st.isBig && d && d.open && d.className === 's3d-full' && d.getAttribute('aria-label') === W.bigTip && d.children.length === 1 && d.children[0] === st.root && st.root.parentNode === d && !host.children.includes(st.root)
+      && st.root.classList.contains('is-big') && log.join() === 'showModal' && label() === W.bigCloseTip && word() === W.bigClose && doc.activeElement === b
+      && fit.join() === 'resize,draw' && st.sizeKey === st.root.clientWidth + 'x' + st.root.clientHeight && wheel(false) && !wheel(true),
+      'Big view: a click puts the stage in a modal dialog over the whole window, with a name; the button turns into its X ("Close") and keeps the focus; the picture is sized and drawn again at once; a wheel there does not scroll the page behind (View settings\' list still scrolls): ' + fit.join());
+    const turnBtns = st.$('.s3d-cams').children.filter(x=>x.classList.contains('is-turn'));
+    for (const c of st.camBtns) c.fire('click');
+    for (const x of turnBtns) { x.fire('pointerdown', {button:0, pointerId:1}); x.fire('pointerup'); }
+    st.shown = true; st.root.fire('keydown', {key:'2'}); st.root.fire('keydown', {key:'7'});
+    check(views.join() === 'full,face,top,legs,feet,face,back' && turns.join() === '-1,1' && turnBtns.length === 2 && [...st.camBtns, ...turnBtns].every(x=>d.contains(x)),
+      'Big view: the five view buttons, the two turn buttons and the number keys all work in it: ' + JSON.stringify([views, turns]));
+    st.setBtn.fire('click'); const e1 = st.root.fire('keydown', {key:'Escape'});
+    check(!st.panelOpen && st.isBig && d.open && e1.defaultPrevented,'Big view: Esc closes View settings first; the big view stays');
+    const e2 = st.root.fire('keydown', {key:'Escape'});
+    check(!st.isBig && st.root.parentNode === host && host.children.includes(st.root) && !d.open && d.removed && !doc.body.children.includes(d) && e2.defaultPrevented
+      && !st.root.classList.contains('is-big') && label() === W.bigTip && word() === W.big && doc.activeElement === b && fit.join() === 'resize,draw,resize,draw',
+      'Big view: Esc again brings the stage back to its place on the page, sized and drawn again at once; the dialog is gone, the button is "Big view" again and keeps the focus: ' + fit.join());
+    st.v.base = {bones:new Map()}; fit.length = 0;   // a body in: each open and close frames it again for the new size
+    b.fire('click'); const d2 = st.dlg; b.fire('click'); const same = !st.isBig && st.root.parentNode === host && d2 && d2.removed;
+    b.fire('click'); const d3 = st.dlg; d3.open = false; d3.fire('close'); const own = !st.isBig && st.root.parentNode === host && d3.removed;
+    b.fire('click'); const d7 = st.dlg, ce = d7.fire('cancel'); const esc = ce.defaultPrevented && !st.isBig && st.root.parentNode === host && d7.removed && !d7.open;
+    check(same && own && esc && fit.join() === Array(6).fill('resize,frame').join(),'Big view: the same button (its X) closes it too, and so do the browser\'s own Esc (the dialog\'s cancel event, at once) and a dialog closed another way (its close event); with a body in, each open and close sizes the picture and frames the body again: ' + fit.join());
+    b.fire('click'); const d4 = st.dlg; b.fire('click'); b.fire('click'); const d5 = st.dlg;   // d4's close event comes 5 ms later
+    await new Promise(r=>setTimeout(r, 40));
+    check(st.isBig && st.dlg === d5 && d5.open && d4 !== d5 && st.root.parentNode === d5,'Big view: closed and opened again quickly, the first dialog\'s late close event does not close the new one');
+    // the WebGL picture is lost while big, and the last frame back in the page fails too (frameAgain draws outside its try):
+    // checked at once (a click on the X would close it by itself), then the button must not open it again
+    st.frameAgain = ()=>{ fit.push('frame'); throw new Error('context lost'); };
+    let threw = false; try { st.fail('webgl'); } catch { threw = true; }
+    const back = !threw && !st.isBig && !st.dlg && st.root.parentNode === host && host.classList.contains('s3d-is-failed') && d5.removed && !d5.open;
+    await new Promise(r=>setTimeout(r, 0));
+    check(back && host.events.some(ev=>ev.type === 'stage3d-failed' && ev.detail && ev.detail.reason === 'webgl'),
+      'Big view: a stage that fails while big (its WebGL picture lost, even when its last frame fails too) goes back to the page at once, where the page shows its flat board, and tells the page');
+    st.frameAgain = ()=>fit.push('frame'); const shown = log.length;
+    b.fire('click');
+    check(!st.isBig && !st.dlg && st.root.parentNode === host && log.length === shown,'Big view: a failed stage\'s button does not open the big view again');
+    const host2 = mk('div'), st2 = R.T.mount(host2, {pose:'rest'}); await st2.ready; st2.big(true); const d6 = st2.dlg, v2 = st2.v;
+    st2.bigMark = ()=>{ throw new Error('a button gone'); };   // closing the big view fails on the way: the rest goes all the same
+    let threw2 = false; try { st2.dispose(); } catch { threw2 = true; }
+    check(!threw2 && d6 && d6.removed && !st2.isBig && st2.root.removed && !doc.body.children.includes(d6) && st2.v === null && v2 && v2.disposed && typeof R.T.create({}).big === 'function',
+      'Big view: leaving the page (dispose) while big leaves no dialog behind and lets the viewer go, even when closing the big view fails on the way; create() has big() too');
+    const KEYS = ['big','bigTip','bigClose','bigCloseTip'], wrong = [];
+    for (const l of LANGS) { const s = R.T.mount(mk('div'), {pose:'rest', lang:l}), x = s.bigBtn, ok = x && x.getAttribute('aria-label') === C[l].bigTip && x.querySelector('b').textContent === C[l].big;
+      s.dispose();
+      if (!ok || !KEYS.every(k=>typeof C[l][k] === 'string' && C[l][k].trim() && (l === 'en' || C[l][k] !== C.en[k])) || !/[(（](Esc|Échap)[)）]$/.test(C[l].bigCloseTip)) wrong.push(l); }
+    check(!wrong.length,'Big view: its words are there and translated in all 10 languages, on the button in each, and the X\'s tip names the Esc key (in brackets, full-width in Chinese and Japanese): ' + wrong.join());
+    { const R2 = real3d(), s = R2.mount(); await s.ready; s.big(true);
+      check(!s.bigBtn && !s.isBig,'Big view: a browser without <dialog> gets no button, and big() does nothing'); s.dispose(); }
+    const s3 = fs.readFileSync(path.join(here,'stage3d.js'),'utf8');
+    check(/\.s3d-full\{position:fixed;inset:0;[^}]*width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;/.test(s3) && /\.s3d-full::backdrop\{/.test(s3) && /\.s3d\.has-big \.s3d-note\{top:62px\}/.test(s3)
+      && /\nhtml:has\(dialog\.s3d-full\[open\]\)\{overflow:hidden;scrollbar-gutter:auto\}/.test(s3) && /\n\.s3d\.is-big \.s3d-tl\{opacity:1\}/.test(s3),
+      'Big view: the dialog fills the whole window (none of the browser\'s own dialog margin or size limits) and the page behind holds still (no scroll bar or its gutter, no scroll keys), as the app\'s own Power dialog does; the X shows while big (also before the model shows); the stage\'s note moves under the button'); }
+  // the Full body frame (stage3d.js FIT_H): the body fills the part of the stage above the view buttons with a small margin;
+  // Face, Top, Legs and Shoes stay inside it. homeAt and viewPose as they are, with three.js's vector maths and a camera
+  // as viewer3d.js makes it (30 degrees high, looking from [0.32, 0.06, 1]); a body box of 0.75 x 1.75 x 0.35 m
+  { const R = real3d(), st = R.mount(); await st.ready;
+    class V3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+      clone() { return new V3(this.x, this.y, this.z); } copy(v) { return this.set(v.x, v.y, v.z); } add(v) { return this.set(this.x + v.x, this.y + v.y, this.z + v.z); }
+      sub(v) { return this.set(this.x - v.x, this.y - v.y, this.z - v.z); } multiplyScalar(s) { return this.set(this.x * s, this.y * s, this.z * s); }
+      addScaledVector(v, s) { return this.set(this.x + v.x * s, this.y + v.y * s, this.z + v.z * s); } dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
+      cross(v) { return this.set(this.y * v.z - this.z * v.y, this.z * v.x - this.x * v.z, this.x * v.y - this.y * v.x); } length() { return Math.hypot(this.x, this.y, this.z); }
+      normalize() { return this.multiplyScalar(1 / (this.length() || 1)); } distanceTo(v) { return this.clone().sub(v).length(); } }
+    st.THREE = {Vector3:V3, MathUtils:{degToRad:x=>x * Math.PI / 180}};
+    const bone = (x, y, z)=>({getWorldPosition:v=>v.set(x, y, z)}), box = {min:new V3(-0.375, 0, -0.175), max:new V3(0.375, 1.75, 0.175)};
+    const bones = new Map([['SKEL_Head', bone(0, 1.6, 0.02)], ['SKEL_Pelvis', bone(0, 1.0, 0)], ['SKEL_L_Foot', bone(0.1, 0.08, 0.05)], ['SKEL_R_Foot', bone(-0.1, 0.08, 0.05)]]);
+    st.bodyBox = ()=>box;
+    const t = Math.tan(15 * Math.PI / 180), bad = [], seen = [];
+    // where a point lands in the picture (y: -1 bottom, 1 top), as three.js draws it: the camera looks at its target, up is up
+    const ndc = (to, aspect, X)=>{ const f = to.target.clone().sub(to.position).normalize(), r = f.clone().cross(new V3(0, 1, 0)).normalize(), u = r.clone().cross(f), d = X.clone().sub(to.position), z = d.dot(f); return {x:d.dot(r) / (z * t * aspect), y:d.dot(u) / (z * t)}; };
+    for (const [name, w, h] of [['1366x768', 356, 320], ['the app window', 356, 365], ['1600x900', 356, 404], ['1920x1080', 354, 880], ['the big view, 1424x861', 1414, 861], ['the big view, 1920x1080', 1910, 1080], ['the big view, a phone', 390, 760]]) {
+      st.root.clientWidth = w; st.root.clientHeight = h;
+      st.v = {camera:{fov:30, aspect:w / h, near:0, far:0, position:new V3(), updateProjectionMatrix() {}}, controls:{target:new V3(), update() {}}, view:new V3(0.32, 0.06, 1).normalize(), base:{bones}, home:null};
+      st.homeAt(new V3(0, 0.875, 0), new V3(0.75, 1.75, 0.35));
+      const line = -1 + 2 * st.foot(), full = st.viewPose('full'), at = X=>ndc(full, w / h, X);
+      const top = Math.max(at(new V3(0, 1.75, 0)).y, at(new V3(0, 1.75, 0.175)).y), feet = Math.min(at(new V3(0, 0, 0.175)).y, at(new V3(0, 0, -0.175)).y);
+      const side = Math.max(...[-1, 1].flatMap(sx=>[-1, 1].map(sz=>Math.abs(at(new V3(sx * 0.375, 0.875, sz * 0.175)).x)))), fill = (top - feet) / (1 - line);
+      // (2026-12-12 review: at least 93% where the height limits it, so the old 5% room, about 91%, no longer passes)
+      seen.push(`${name}: ${(fill * 100).toFixed(1)}%${fill < 0.93 ? ' (as wide as the stage: ' + (side * 100).toFixed(0) + '%)' : ''}`);
+      if (!(top <= 0.985 && feet >= line + 0.015 && (fill >= 0.93 || side >= 0.8) && side <= 0.95)) bad.push(`${name} Full body: top ${top.toFixed(3)}, feet ${feet.toFixed(3)} (buttons ${line.toFixed(3)}), fills ${(fill * 100).toFixed(1)}%, side ${side.toFixed(3)}`);
+      // a close view: its part inside the picture above the buttons (Top and Legs: with the arms beside them, the body box's
+      // corners), and closer than Full body: Face twice as big, Shoes 1.5 times, Top and Legs 1.1 times (in a stage narrower
+      // than the body the arms keep them from coming closer; Legs was farther than Full body there, 0.7 times)
+      for (const [view, y0, y1, z0, more] of [['face', 1.48, 1.75, 0, 2], ['top', 0.9, 1.64, 0, 1.1], ['legs', 0, 1.14, 0.175, 1.1], ['feet', 0, 0.2, 0.15, 1.5]]) {
+        const to = st.viewPose(view), y = (pose, yy, z)=>ndc(pose, w / h, new V3(0, yy, z)).y, a = to && y(to, y1, 0), c = to && y(to, y0, z0), zoom = to && (a - c) / (y(full, y1, 0) - y(full, y0, z0));
+        const arms = to && (view === 'top' || view === 'legs') ? Math.max(...[-1, 1].flatMap(sx=>[-1, 1].map(sz=>Math.abs(ndc(to, w / h, new V3(sx * 0.375, (y0 + y1) / 2, sz * 0.175)).x)))) : 0;
+        if (!(to && a <= 1 && c >= line + 0.01 && arms <= 1 && zoom >= more)) bad.push(`${name} ${view}: ${to ? c.toFixed(3) + '..' + a.toFixed(3) + ', ' + zoom.toFixed(2) + 'x, arms ' + arms.toFixed(3) : 'none'} (buttons ${line.toFixed(3)})`);
+      }
+    }
+    check(!bad.length,'Full body fills at least 93% of the stage above the view buttons (or, in a stage narrower than the body, 80% of its width) with its head and feet inside; Face, Top, Legs and Shoes stay inside the picture above the buttons and come closer; in the page at 1366x768, the app\'s window, 1600x900, 1920x1080 and in the big view (' + seen.join(', ') + '): ' + bad.join(' / '));
+    st.dispose(); }
+  // the stage's size in the page (outfit-studio.css): never lower than the stage's own height (its view buttons were cut
+  // off in a window under about 860 px), taller than before where the window allows, room left for what is on and Save
+  { const css = fs.readFileSync(path.join(here,'outfit-studio.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,''), s3 = fs.readFileSync(path.join(here,'stage3d.js'),'utf8');
+    const own = Number((s3.match(/\.s3d\{[^}]*?min-height:(\d+)px/) || [])[1]), rules = [...css.matchAll(/\.ost-stage-host\{[^}]*?height:([^;}]+)/g)].map(m=>m[1]);
+    const at = (rule, fit)=>vm.runInNewContext(rule.replace(/var\(--ost-fit,\d+px\)/g, String(fit)).replace(/px/g, '').replace(/calc\(/g, '('), {clamp:(a, b, c)=>Math.min(Math.max(a, b), c), min:Math.min, max:Math.max});
+    const [base, wide, one] = rules, fits = Array.from({length:1101}, (_, i)=>300 + i);
+    check(own === 320 && rules.length === 3 && fits.every(f=>at(base, f) >= own && at(one, f) >= own) && fits.filter(f=>f >= own + 44).every(f=>at(wide, f) >= own),
+      'The 3D stage in the page is never lower than the stage\'s own 320 px (the wide layout: in a window 460 px tall or more), so its view buttons are never cut off: ' + rules.join(' | '));
+    // --ost-fit: the window's height less the sticky top (10 px; 66 px under the category rail) and the bottom bar with 28 px (86 px)
+    const app = at(base, 861 - 10 - 86), appRail = at(base, 861 - 66 - 86), w1600 = at(base, 900 - 10 - 86);
+    check(app >= 360 && appRail >= 320 && w1600 >= 400 && at(base, 2000) <= 600 && fits.every(f=>at(base, f) <= own || f - at(base, f) >= 400) && at(wide, 1080 - 10 - 86) === 880,
+      'The 3D stage is taller where the window allows: ' + app + ' px in the app\'s own window (was 321), ' + w1600 + ' px at 1600x900 (was 338), at most 600 px, leaving 400 px of its column for the 3D switch, what is on and Save; a wide window keeps its 880 px'); }
+  console.log('PASS: 2026-12-12 the bigger dummy: the big view (the whole window, its X and Esc, view and turn buttons there, 10 languages), the tighter Full body frame, the taller stage in the page.');
   console.log('PASS: Outfit studio real 3D body (stand-in Stage3D): users\' first time (no request, button), the click (mounted, look, kept), redraws, full outfit, missing pieces named, Jason, off again, owner build at once, off kept, failure with Try again, 10 languages.');
 }
 // 2026-12-10 Trophies by name (Trial; engine trophies.py): the list in Trophies & Map above the record sets: 11 to set one by
@@ -1905,12 +2045,13 @@ async function catsChecks() {
   const read = f => fs.readFileSync(path.join(here,f),'utf8'), bare = s => s.replace(/\/\*[\s\S]*?\*\//g,'');
   const h = createHarness(), Q = s=>h.root.querySelector(s), QA = s=>h.root.querySelectorAll(s), shown = id => Q('#ecat-pane-' + id) && !('hidden' in Q('#ecat-pane-' + id).attrs);
   h.scenario('edit'); await flush();
-  // every tile has the same build: four photos of its own strip, the edge, the name, one short line
+  // every tile has the same build: one still photo of its own strip (2026-12-12, the owner: "dont switch it keep it static
+  // man"), the edge, the name, one short line
   const ids = QA('.ecat-tile').map(b=>b.attrs['data-cat']), build = b => b.children.filter(c=>!cls(c).includes('ecat-trial')).map(c=>c.tagName + '.' + cls(c)[0]).join(' ');
   const same = () => QA('.ecat-tile').every(b=>build(b) === 'SPAN.ecat-pic SPAN.ecat-rim SPAN.ecat-name SMALL.ecat-hint');
   check(ids.length === 9 && same(), 'Category tiles: every one has the same build: photo, edge, name, one line');
-  check(QA('.ecat-tile').every(b=>{ const f = b.children[0].children; return f.length === 4 && f.every((s,k)=>s.tagName === 'SVG' && s.attrs.viewBox === '0 0 320 320' && s.attrs.preserveAspectRatio === 'xMidYMid slice'
-    && s.children[0].attrs.href === `cats/${b.attrs['data-cat']}.webp` && Number(s.children[0].attrs.x) === -320 * k && s.children[0].attrs.width === '1280' && s.children[0].attrs.height === '320'); }), 'Category tiles: four photos each, from the category’s own strip');
+  check(QA('.ecat-tile').every(b=>{ const f = b.children[0].children; return f.length === 1 && f.every(s=>s.tagName === 'SVG' && s.attrs.viewBox === '0 0 320 320' && s.attrs.preserveAspectRatio === 'xMidYMid slice'
+    && s.children[0].attrs.href === `cats/${b.attrs['data-cat']}.webp` && Number(s.children[0].attrs.x) === 0 && s.children[0].attrs.width === '1280' && s.children[0].attrs.height === '320'); }), 'Category tiles: one photo each, the first of the category’s own strip (no switching to the next one)');
   check(QA('.ecat-tile').every(b=>{ const t = deep(b.children.at(-1)).trim(); return t && t.length <= 22; }), 'Category tiles: the line below the name is short (it has to fit on one line)');
   { const st = Q('.ecat-bar').attrs.style, long = Math.max(...QA('.ecat-name').map(n=>n.textContent.length));
     check(st.includes('--ecat-n:9;') && st.includes('--ecat-h:5;') && st.endsWith('--ecat-c:' + long), 'Category tiles: the row knows how many there are, the half of it (two rows, the first one longer) and the longest name'); }
@@ -1964,8 +2105,10 @@ async function catsChecks() {
   const css = bare(read('cats.css')), styles = bare(read('styles.css')), cat = bare(read('catalog.css')), html = read('index.html');
   check(html.includes('<link rel="stylesheet" href="cats.css">') && html.indexOf('href="cats.css"') > html.indexOf('href="catalog.css"') && !/http|url\(|@import/i.test(read('cats.css')), 'cats.css: loaded after catalog.css; no web address, url( or @import');
   const frames = [...css.matchAll(/@keyframes ([\w-]+)\{((?:[^{}]*\{[^{}]*\})+)\}/g)];
-  check(['ecatBase','ecatShow','ecatLast','ecatGlow'].every(n=>frames.some(m=>m[1] === n)) && frames.every(m=>[...m[2].matchAll(/\{([^}]*)\}/g)].every(d=>d[1].split(';').filter(Boolean).every(x=>/^(opacity|transform):/.test(x.trim())))), 'cats.css: only opacity and transform move');
-  check(/html\.cats-rest \.ecat-pic \.ecat-f[^{}]*\{animation-play-state:paused\}/.test(css) && /@media \(prefers-reduced-motion:reduce\)\{[\s\S]*?\.ecat-pic \.ecat-f[^{}]*\{animation:none\}/.test(css) && /\.ecat-f:first-child\{opacity:1\}/.test(css), 'cats.css: the photos rest out of view, and stand still (the first one) for who wants less movement');
+  check(frames.some(m=>m[1] === 'ecatGlow') && !['ecatBase','ecatShow','ecatLast'].some(n=>frames.some(m=>m[1] === n)) && frames.every(m=>[...m[2].matchAll(/\{([^}]*)\}/g)].every(d=>d[1].split(';').filter(Boolean).every(x=>/^(opacity|transform):/.test(x.trim())))), 'cats.css: only opacity and transform move; the photos have no movement of their own any more (no ecatBase, ecatShow, ecatLast)');
+  // 2026-12-12 (the owner: "dont switch it keep it static man", "like dont switch images"): no rule moves a photo, for anyone
+  check(/html\.cats-rest \.ecat-tile\.on::before\{animation-play-state:paused\}/.test(css) && /@media \(prefers-reduced-motion:reduce\)\{[\s\S]*?\.ecat-tile\.on::before[^{}]*\{animation:none\}/.test(css) && /\.ecat-f:first-child\{opacity:1\}/.test(css)
+    && ![...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)].some(m=>/\.ecat-f\b/.test(m[1]) && /animation|will-change|transition/.test(m[2])), 'cats.css: the photos stand still for everyone (no animation on a photo); the open tile’s glow rests out of view and stops for who wants less movement');
   check(/\.cat-rail-in\{[^}]*visibility:hidden/.test(css) && /html\.cats-rail \.cat-rail-in\{[^}]*visibility:visible/.test(css) && /\.cat-rail\{[^}]*height:0/.test(css) && /html\.cats-rail\{--stick:66px/.test(css), 'cats.css: the hidden rail cannot be reached by Tab and takes no room; what sticks to the top stands under it');
   for (const [name, text, rule] of [['styles.css',styles,'.fold.open>.fold-head'],['browse.css',bare(read('browse.css')),'.bx-top'],['browse.css',bare(read('browse.css')),'.bx-side'],['catalog.css',cat,'.lb-head'],['catalog.css',cat,'.lb-stage']])
     check(new RegExp(rule.replace(/[.>]/g,'\\$&') + '\\{position:sticky;top:(calc\\()?var\\(--stick').test(text), `${name}: ${rule} sticks under the rail`);
@@ -2044,16 +2187,17 @@ async function safeSwapChecks() {
   const pickNow = () => r.root.querySelector('.cm-slot[aria-checked="true"]')?.attrs['data-slot'], chip = f => deep(r.root.querySelector(`.cm-slot[data-slot="${f}"]`));
   await look(()=>{}); r.click('#nav-community'); await flush(); await flush(); r.click('[data-action="cmTab"][data-k="get"]'); await flush(); await flush();
   r.click('[data-action="cmOpen"][data-id="c0ffee000001"]'); await flush(); await flush();
-  await look((a,b)=>{ a.progress = 40; b.progress = 100; b.took = 'Lucia 100%'; b.gameSaved = a.gameSaved + 999; });
+  // 2026-12-12: "played last" is the newest in the game's Load menu (menuSaved), not the save's own spawn time (gameSaved)
+  await look((a,b)=>{ a.progress = 40; b.progress = 100; b.took = 'Lucia 100%'; b.menuSaved = a.menuSaved + 999; });
   check(pickNow() === B && chip(B).includes(EN.ssShared) && !chip(A).includes(EN.ssSpare) && !r.root.querySelector('#ss-sure') && !get(r).disabled, 'A shared 100% save from before: it is the one that goes, my 40% game is never called spare');
   r.click(`[data-action="cmSlot"][data-slot="${A}"]`);
   check(get(r).disabled && r.root.querySelector('#ss-sure'), 'My only own game beside a shared one: needs the tick');
   r.click(`[data-action="cmSlot"][data-slot="${B}"]`);
-  await look((a,b)=>{ a.progress = 57; b.progress = 100; a.gameSaved = b.gameSaved + 999; });
+  await look((a,b)=>{ a.progress = 57; b.progress = 100; a.menuSaved = b.menuSaved + 999; b.gameSaved = a.gameSaved + 999; });   // A is newer in the game's list, B's spawn time newer
   check(chip(A).includes(EN.ssLast) && chip(B).includes(EN.ssMost) && !chip(A).includes(EN.ssSpare) && deep(r.root.querySelector('.ss-tip')).includes(EN.ssPickT) && get(r).disabled, 'One is played last, one is furthest: it asks, it does not guess');
   await look((a)=>{ a.progress = null; });
   check(!chip(A).includes(EN.ssSpare), 'A save with no known progress is never called spare');
-  await look((a,b)=>{ a.progress = 40; b.progress = 100; b.tookWas = 'Lucia 100%'; b.gameSaved = a.gameSaved + 999; });
+  await look((a,b)=>{ a.progress = 40; b.progress = 100; b.tookWas = 'Lucia 100%'; b.menuSaved = a.menuSaved + 999; });
   check(!chip(A).includes(EN.ssSpare) && !chip(B).includes(EN.ssSpare) && !chip(B).includes(EN.ssShared) && pickNow() === B && get(r).disabled, 'A shared save I played on in: my 40% game is still never called spare, it asks');
   // a Friend's code: the same rules
   await look((a,b,st)=>{ st.downloadOld = true; });
@@ -2061,7 +2205,7 @@ async function safeSwapChecks() {
   r.click('[data-action="cmClose"]'); r.click('[data-action="closeView"]'); r.click('#nav-friends'); await flush(); r.click('[data-action="frMode"][data-k="get"]'); await flush();
   { const c = r.root.querySelector('#fr-code'); c.value = 'ABCD2345'; r.dispatch('input', c); }
   check(r.root.querySelector('[data-action="frImport"]').disabled && r.root.querySelector('#cm-getbox').querySelector('[data-action="cmDownload"][data-to="friends"]'), 'Friend code, old download: download again first');
-  await look((a,b)=>{ a.gameSaved = b.gameSaved + 999; });
+  await look((a,b)=>{ a.menuSaved = b.menuSaved + 999; b.gameSaved = a.gameSaved + 999; });
   check(r.root.querySelector('[data-action="frImport"]').disabled && r.root.querySelector('#ss-sure'), 'Friend code: an important save needs the tick');
   tick(r, true); check(!r.root.querySelector('[data-action="frImport"]').disabled, 'Friend code: ticked, it can go');
   r.click('[data-action="frHome"]'); r.click('[data-action="closeView"]');
@@ -2309,7 +2453,7 @@ async function main() {
   }
   h.scenario('edit');
   check(h.doc.getElementById('language').value === 'ru','Language preserved');
-  check(h.doc.getElementById('dd-save').attrs['data-value'] === 'sdimg_SAVEDATASARC0001','Numeric revision 102 selected over 99');
+  check(h.doc.getElementById('dd-save').attrs['data-value'] === 'sdimg_SAVEDATASARC0001','The newest save in the game\'s Load menu is picked (Manual save 2: the newest time; revision 102 over 99 too)');
   // 0.8.5 (owner: "no packages ... categories from up ... you can max it, or choose what you want"): no tiers, no
   // preloads, no New features zone; one row of category tiles, each category with its own Get all switches (the old
   // Packages features) above its rows and tabs. Every category is in the page; only the open one shows.
@@ -2412,7 +2556,11 @@ async function main() {
     qb.value = ''; h.dispatch('input',qb); }
   h.click('.sd-close'); check(!h.root.querySelector('#swap-drop'),'Save Swap: the x hides the drop-down again');
   h.click('[data-action="swapShowAll"]');
-  check(h.root.querySelectorAll('.swap-pick .tag').map(e=>e.textContent).join() === '99.6%,66%','Save Swap: completion shown, most complete first');
+  // 2026-12-12 (the owner: "recent saves"): newest in the game's Load menu first (the 66% save was saved after the 99.6% one,
+  // though its own spawn time, gameSaved, is older), the % shown on each, "most complete" still on the 99.6% one
+  { const picks = h.root.querySelectorAll('.swap-pick'), smalls = picks.map(p=>dp(p.querySelector('small')));
+    check(h.root.querySelectorAll('.swap-pick .tag').map(e=>e.textContent).join() === '66%,99.6%' && picks.map(p=>p.querySelector('[data-swap]')?.attrs['data-swap']).join() === 'demo-swap-2,demo-swap-1'
+      && !smalls[0].includes('most complete') && smalls[1].includes('most complete'),'Save Swap: completion shown, newest in the game first, the most complete one marked', smalls); }
   check(h.root.querySelectorAll('.swap-step').length === 2 && h.root.querySelectorAll('.swap-num').length === 2,'Save Swap: numbered Copy from and Into steps');
   check(!h.root.querySelector('[data-action="swap"]'),'Save Swap: nothing to swap until a save is picked');
   { const radio = h.root.querySelector('[data-swap="demo-swap-1"]'); radio.checked = true; h.dispatch('change',radio); }
@@ -2553,13 +2701,12 @@ async function main() {
     check(ps && ps.querySelectorAll('li').length >= 1 && /go(es)? up/.test(dp(ps)),'Upload page lists the prepared saves');
     check(ps.querySelector('[data-action="editAgain"]') && /Change another save too/.test(dp(ps)),'Upload page offers Change another save too');
     // 0.6.4, the owner: "many texts and not very clear here?". The swap is said inside the save's own card, in one short
-    // line; the in-game line names the save swapped in (its name and %, as the game shows it), never the old save's name
+    // line. 2026-12-12, the owner (a screenshot of the "In the game" box): "remove this no need to always show it here"
     { const li = ps.querySelectorAll('li').find(x=>x.querySelector('.swap-upload')), sw = h.sandbox.SaveDemo.create('upload').state.slots.find(x=>x.modified && x.swappedFrom);
-      const gw = li && li.querySelector('.game-where'), txt = gw ? dp(gw) : '';
       check(li && sw && /Replaced by/.test(dp(li.querySelector('.swap-upload'))) && dp(li.querySelector('.swap-upload')).includes(sw.swappedFrom.subtitle) && dp(li.querySelector('.swap-upload')).includes(sw.swappedFrom.user),
         'Upload page: the swapped save\'s card says what replaces it and from whom');
-      check(gw && txt.includes(`“${sw.swappedFrom.subtitle}”`) && txt.includes(String(sw.swappedFrom.progress)) && !txt.includes(`“${sw.subtitle}”`) && !txt.includes(String(sw.progress) + '%'),
-        'Upload page: "In the game" names the save swapped in (its name and %), not the old one', txt);
+      check(ps.querySelectorAll('li').length >= 1 && !['.game-where', '.gw-not', '.gw-time'].some(c=>ps.querySelector(c)) && !/In the game|Load Game|not Continue/.test(dp(ps)),
+        'Upload page: no "In the game" box on the save cards any more (the owner: no need to always show it)', dp(ps).slice(0, 300));
       check(!/This upload replaces|Want to change another save|no new pairing\./.test(dp(h.root.querySelector('.manifest') || h.root)) && !h.root.querySelector('.manifest > .swap-upload'),
         'Upload page: no long swap or "change another save" sentences any more'); }
     // 0.6.2 (owner: "how can I know which car is added"): cars the engine left out because the save already had them, by name
@@ -2896,7 +3043,8 @@ async function main() {
   await garagePageChecks();
   await sharePartsChecks();
   await moneyPageChecks();
-  await outfitGuideChecks();   // 2026-12-12 (audit): how to wear a new outfit, Wear now with a look, save numbers, In the game
+  await outfitGuideChecks();   // 2026-12-12 (audit): how to wear a new outfit, Wear now with a look, save numbers, no In the game box
+  await saveTimeChecks();   // 2026-12-12 (the owner: "the game save and in tool should show the same timing!"): times and order as the game lists them
   console.log('PASS: 0.6.4 one PSN account with saves of both GTA VI versions: Choose a console user lists it once (with its 2 versions); the account list, the account menu and the bar name each version; the other version can be opened.');
   console.log('PASS: 0.6.3 Join our Discord welcome (once, after What’s new, Join / Maybe later, 10 languages), new members (owner copy: bell, popup, 7 days, Seen), account bar on top + sidebar card under the steps.');
   console.log(`PASS: ${scenarios.length} scenarios × 10 languages; ${assertions} assertions.`);
@@ -8614,14 +8762,15 @@ async function garagePageChecks() {
 // the save loads, so the page says how to wear it, with the place's number as My wardrobe shows it: in Create, My wardrobe,
 // an outfit's card, the Review and the Upload pages (Prepare done, Upload complete). With another character's look "Wear now"
 // is shown off with why, and a note says that look stays when the save loads; only the owner's build names the way back.
-// Saves are numbered as the game numbers them (SARC0000 is Manual save 1); "In the game" leads with that number, says the
-// game's list may keep the old date, and PS Plus auto-sync is named once under the list. In all 10 languages
+// Saves are numbered as the game numbers them (SARC0000 is Manual save 1). The "In the game" box on the Upload pages is gone
+// (2026-12-12, the owner: "remove this no need to always show it here"); PS Plus auto-sync is named once under the list.
+// In all 10 languages
 async function outfitGuideChecks() {
   const flush = () => new Promise(resolve=>setImmediate(resolve)), settle = async (n = 14) => { for (let k = 0; k < n; k++) await flush(); };
   const LANGS = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'], UI = createHarness().sandbox.UI_COPY, EN = UI.en, read = f => fs.readFileSync(path.join(here,f),'utf8');
   const fill = (s, v = {}) => String(s).replace(/\{(\w+)\}/g,(m, k)=>Object.hasOwn(v, k) ? String(v[k]) : m), J = JSON.stringify;
   const say = el => el ? decode(el.outerHTML.replace(/<svg[\s\S]*?<\/svg>/g,'').replace(/<[^>]+>/g,'')).replace(/\s+/g,' ').trim() : '';   // its text in reading order (the live page), no icons
-  const KEYS = ['gwIn','gwLoadWord','gwContWord','gwNot','gwSaved','gwOldDate','gwSync','wearOne','wearMany','wearAny','wearOffLook','lookStays'];
+  const KEYS = ['gwSync','wearOne','wearMany','wearAny','wearOffLook','lookStays'], GONE = ['gwIn','gwLoadWord','gwContWord','gwNot'];
   // a demo page as a browser draws it; mod(state, scene) changes a scene's state; ch: the look rows are sent (owner: and characters.js is there)
   const page = async (scene, {mod = null, ch = false, owner = false, studio = false, lang = 'en'} = {}) => {
     const q = createHarness(true, new Map(), false, ch ? '&ch=1' : '', true, ch && !owner ? ['characters.js'] : []), D = q.sandbox.SaveDemo;
@@ -8635,30 +8784,32 @@ async function outfitGuideChecks() {
     const bad = LANGS.flatMap(l=>KEYS.filter(k=>typeof UI[l][k] !== 'string' || !UI[l][k].trim() || marks(UI[l][k]) !== marks(EN[k]) || (l !== 'en' && UI[l][k] === EN[k])).map(k=>l + ':' + k));
     check(!bad.length && KEYS.every(k=>app.includes(`'${k}'`)),'Outfit guide: its texts are there in all 10 languages, translated, with the same {marks}, and each is used: ' + bad.join());
     check(!/Play as|Mandy|Vicki|Characters|customer/i.test(J(LANGS.map(l=>KEYS.map(k=>UI[l][k])))) && !/\bPlay as\b|Mandy/.test(read('outfits.js') + read('outfit-studio.js')),'Outfit guide: no text names the owner-only looks feature (they say "another character’s look"), and none says "customer"');
-    check(!app.includes("so it is the newest in the game's list"),'Outfit guide: app.js no longer says an edited save is the newest in the game’s list'); }
+    check(!app.includes("so it is the newest in the game's list"),'Outfit guide: app.js no longer says an edited save is the newest in the game’s list');
+    check(LANGS.every(l=>!Object.hasOwn(UI[l], 'gwOldDate') && !Object.hasOwn(UI[l], 'gwSaved')) && !/'gwOldDate'|'gwSaved'|gw-date/.test(app),'In the game (2026-12-12): the old-date line and "saved {time}" are gone from the texts and the page');
+    check(LANGS.every(l=>GONE.every(k=>!Object.hasOwn(UI[l], k))) && !/gameWhere\(|class="game-where|'gwIn'|'gwLoadWord'|'gwContWord'|'gwNot'|gw-not|gw-time/.test(app) && !/\.game-where/.test(read('styles.css')),
+      'In the game box (2026-12-12, the owner: "no need to always show it"): its texts are gone from all 10 languages, and its code and style from the page'); }
 
   // ---- save numbers as the game numbers them: SARC0000 is Manual save 1 (the page's one producer, slotLabel)
   { const src = read('app.js').match(/function slotLabel\(file\) \{[^\n]*\}/)?.[0], slotLabel = src ? new Function(src + '; return slotLabel;')() : null;
     check(slotLabel && slotLabel('sdimg_SAVEDATASARC0000') === 'Manual save 1' && slotLabel('sdimg_SAVEDATASARC0001') === 'Manual save 2' && slotLabel('SAVEDATASARC0009') === 'Manual save 10' && slotLabel('sdimg_SAVEDATASARC0014') === 'Manual save 15' && slotLabel('sdimg_sce_sdmemory') === 'Autosave' && slotLabel('') === 'Autosave',
       'Save numbers: SARC0000 is Manual save 1, SARC0009 Manual save 10; the Autosave stays "Autosave"'); }
 
-  // ---- "In the game" on the Upload page (Prepare done) and on Upload complete, in 10 languages
-  { const autoUp = (st, id) => { if (id !== 'upload') return; Object.assign(st.slots.find(s=>/sce_sdmemory/.test(s.file)), {modified:true, changes:[{kind:'gunkits', from:1, to:2}], editedAt:1795500000}); };
-    const q = await page('upload', {mod:autoUp}), bad = [], gw = li => li?.querySelector('.game-where');
-    const main = li => { const g = gw(li); if (!g) return ''; const d = g.querySelector('.gw-date'); return say(g).slice(0, d ? say(g).length - say(d).length : undefined).trim(); };
+  // ---- the Upload page (Prepare done) and Upload complete, in 10 languages: no "In the game" box on any save (2026-12-12, the
+  // owner: "remove this no need to always show it here"); PS Plus auto-sync once under the list; no old-date line
+  { const slot = (st, re) => (st.slots || []).find(s=>re.test(s.file)) || {}, box = r => ['.game-where', '.gw-not', '.gw-time', '.gw-date'].filter(c=>r.root.querySelector(c));
+    const autoUp = (st, id) => { if (id !== 'upload') return; Object.assign(slot(st, /sce_sdmemory/), {modified:true, changes:[{kind:'gunkits', from:1, to:2}], editedAt:1795500000, menuSaved:1797075756}); slot(st, /SARC0002$/).menuSaved = 1796982662; };
+    const q = await page('upload', {mod:autoUp}), bad = [];
     for (const l of LANGS) { q.language(l); const T = UI[l], rows = q.root.querySelectorAll('.prepared-saves li'), man = rows.find(li=>say(li).includes('Manual save 3')), auto = rows.find(li=>say(li).includes('(Autosave) Fresh Start'));
-      const m = main(man), a = main(auto), lead = fill(T.gwIn, {what:`${T.gwLoadWord} → Manual save 3`}) + ' · “(Autosave) Back to the Coast” · 99.6%';
-      if (!(m.startsWith(lead) && m.endsWith(fill(T.gwNot, {cont:T.gwContWord})) && !m.includes(fill(T.gwSaved, {time:''}).trim()) && say(gw(man).querySelector('.gw-date')) === fill(T.gwOldDate, {slot:'Manual save 3'})
-        && a.startsWith(fill(T.gwIn, {what:T.gwContWord}) + ' · “(Autosave) Fresh Start” · 57.3% · ') && a.includes(fill(T.gwSaved, {time:''}).trim()) && !a.includes(fill(T.gwNot, {cont:T.gwContWord})) && !gw(auto).querySelector('.gw-date')
-        && q.root.querySelectorAll('.gw-sync').length === 1 && say(q.root.querySelector('.prepared-saves .gw-sync')) === T.gwSync)) bad.push(l + ': ' + J([m, a, say(gw(man)?.querySelector('.gw-date')), say(q.root.querySelector('.gw-sync'))])); }
-    check(!bad.length,'Upload page, "In the game", 10 languages: a manual save leads with Load Game → Manual save 3, then its name and %, "(not Continue)", no time, and the line that the game’s list may keep the old date; the Autosave says Continue with its time; PS Plus auto-sync once under the list: ' + bad.join(' / '));
-    q.language('en'); check(say(q.root.querySelectorAll('.prepared-saves li').find(li=>say(li).includes('Back to the Coast'))?.querySelector('small')) === 'Manual save 3','Upload page: the save swapped into SARC0002 is named Manual save 3'); }
-  { const q = await page('done_phone'), bad = [];
-    for (const l of LANGS) { q.language(l); const T = UI[l], rows = q.root.querySelectorAll('#done-saves li'), gws = rows.map(li=>li.querySelector('.game-where'));
-      if (!(rows.length === 2 && gws.every(Boolean) && say(gws[0]).startsWith(fill(T.gwIn, {what:`${T.gwLoadWord} → Manual save 2`}) + ' · “Fresh Start” · 57.3%') && say(gws[1]).startsWith(fill(T.gwIn, {what:`${T.gwLoadWord} → Manual save 3`}))
-        && say(gws[0].querySelector('.gw-date')) === fill(T.gwOldDate, {slot:'Manual save 2'}) && q.root.querySelectorAll('.gw-sync').length === 1 && say(q.root.querySelector('#done-saves .gw-sync')) === T.gwSync && !q.root.querySelector('#done-saves .wear-how'))) bad.push(l + ': ' + rows.map(say).join(' | ')); }
-    check(!bad.length,'Upload complete, 10 languages: each save that went up with where to open it (Load Game → Manual save 2 / 3), the old-date line, PS Plus auto-sync once, and no outfit line for saves without new outfits: ' + bad.join(' / '));
-    const p = await page('uploaded'); check(p.root.querySelectorAll('#done-saves li').length === 1 && say(p.root.querySelector('#done-saves .game-where')).includes('Load Game → Manual save 3 · “(Autosave) Back to the Coast”') && p.root.querySelectorAll('.gw-sync').length === 1,'Upload complete after a Save Swap: one save, named by the save swapped in'); }
+      if (!(man && auto && !box(q).length && !/In the game|Load Game|not Continue/.test(say(q.root.querySelector('.prepared-saves'))) && q.root.querySelectorAll('.gw-sync').length === 1 && say(q.root.querySelector('.prepared-saves .gw-sync')) === T.gwSync)) bad.push(l + ': ' + J([!!man, !!auto, box(q), say(q.root.querySelector('.gw-sync'))])); }
+    check(!bad.length,'Upload page, 10 languages: a manual save and the edited Autosave go up with no "In the game" box, no old-date line; PS Plus auto-sync once under the list: ' + bad.join(' / '));
+    q.language('en'); check(say(q.root.querySelectorAll('.prepared-saves li').find(li=>say(li).includes('Back to the Coast'))?.querySelector('small')) === 'Manual save 3','Upload page: the save swapped into SARC0002 is named Manual save 3');
+    const d = await page('done_phone', {mod:(st, id)=>{ if (id !== 'done_phone') return; slot(st, /SARC0001$/).menuSaved = 1796766460; slot(st, /SARC0002$/).menuSaved = 1796982662; }}), bad2 = [];
+    for (const l of LANGS) { d.language(l); const T = UI[l], rows = d.root.querySelectorAll('#done-saves li');
+      if (!(rows.length === 2 && !box(d).length && !/In the game|Load Game|not Continue/.test(say(d.root.querySelector('#done-saves'))) && d.root.querySelectorAll('.gw-sync').length === 1 && say(d.root.querySelector('#done-saves .gw-sync')) === T.gwSync && !d.root.querySelector('#done-saves .wear-how'))) bad2.push(l + ': ' + J([rows.length, box(d), rows.map(say)])); }
+    check(!bad2.length,'Upload complete, 10 languages: each save that went up, with no "In the game" box, no old-date line, PS Plus auto-sync once, and no outfit line for saves without new outfits: ' + bad2.join(' / '));
+    const p = await page('uploaded', {mod:st=>{ slot(st, /SARC0002$/).menuSaved = 1796982662; }});
+    check(p.root.querySelectorAll('#done-saves li').length === 1 && !box(p).length && p.root.querySelectorAll('.gw-sync').length === 1,
+      'Upload complete after a Save Swap: one save, no "In the game" box, PS Plus auto-sync once: ' + say(p.root.querySelector('#done-saves'))); }
 
   // ---- how to wear a new outfit: an outfit of the game's list added (its card, My wardrobe, the Review), in 10 languages
   { const q = await page('test_mode'), z = ozKit(q), news = () => q.root.querySelectorAll('.oz-place.on').map(p=>Number(say(p.querySelector('.oz-num')) || 0)).sort((a, b)=>a - b);
@@ -8724,7 +8875,150 @@ async function outfitGuideChecks() {
 
   // ---- the looks: a rule for each new part, no text under 12px
   { const css = (read('styles.css') + read('outfits.css') + read('outfit-studio.css')).replace(/\/\*[\s\S]*?\*\//g,''), rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m=>[m[1].trim(), m[2]]);
-    const mine = ['.game-where .gw-date', '.wear-how', '.gw-sync', '.review-list li.basket-wear', '.done-saves', '.oz-how', '.oz-look-keep b', '.ost-save .wear-how'], got = mine.map(s=>rules.find(([sel])=>sel === s));
+    const mine = ['.wear-how', '.gw-sync', '.review-list li.basket-wear', '.done-saves', '.oz-how', '.oz-look-keep b', '.ost-save .wear-how'], got = mine.map(s=>rules.find(([sel])=>sel === s));
     check(got.every(Boolean) && got.every(([, body])=>[...body.matchAll(/font-size:\s*([\d.]+)px/g)].every(m=>Number(m[1]) >= 12)),'Outfit guide: each new part has its style, and no text under 12px: ' + mine.filter((s, i)=>!got[i]).join()); }
-  console.log('PASS: 2026-12-12 Outfit guide: how to wear a new outfit in the game (Create, My wardrobe, its card, Review, Upload pages, with its place), "Wear now" off with why while another look is on, saves numbered as the game does, "In the game" with the old-date line and PS Plus auto-sync, 10 languages.');
+  console.log('PASS: 2026-12-12 Outfit guide: how to wear a new outfit in the game (Create, My wardrobe, its card, Review, Upload pages, with its place), "Wear now" off with why while another look is on, saves numbered as the game does, no "In the game" box, PS Plus auto-sync once, 10 languages.');
+}
+// 2026-12-12: a save's time as the game's Load menu shows it, written as each page language writes a date (Intl: 2-digit year,
+// 24 h). Hard-coded here, so a change of the page's format shows. t: UTC seconds; tz: the PS5's zone in minutes east of UTC
+function gameAt(t, tz = 240, l = 'en') {
+  const F = {en:'M/D/Y h', zh:'Y/M/D h', 'zh-TW':'Y/M/D h', ja:'Y/M/D h', ko:'Y. M. D. h', es:'D/M/Y h', 'pt-BR':'D/M/Y h', de:'D.M.Y h', fr:'D/M/Y h', ru:'D.M.Y h'};
+  const d = new Date((t + tz * 60) * 1000), p = n => String(n).padStart(2, '0');
+  return F[l].replace('Y', p(d.getUTCFullYear() % 100)).replace('M', p(d.getUTCMonth() + 1)).replace('D', p(d.getUTCDate())).replace('h', `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`);
+}
+// 2026-12-12 (the owner: "the game save and in tool should show the same timing! and recent saves etc", the editor beside his
+// PS5's Load menu). A save's time is the one the game's Load menu lists (menuSaved, the save's chives.dat; an edited save keeps
+// it), shown in the PS5's clock: the user's pick for this PS5 (kept on this PC), else the engine's guess (console.tzGuess),
+// else this PC's zone. Newest first by that time (the revision only between equal times or with no time); Save Swap ★ first
+async function saveTimeChecks() {
+  const flush = () => new Promise(resolve=>setImmediate(resolve)), settle = async (n = 10) => { for (let k = 0; k < n; k++) await flush(); };
+  const LANGS = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'], UI = createHarness().sandbox.UI_COPY, EN = UI.en, read = f => fs.readFileSync(path.join(here,f),'utf8'), J = JSON.stringify;
+  const fill = (s, v = {}) => String(s).replace(/\{(\w+)\}/g,(m, k)=>Object.hasOwn(v, k) ? String(v[k]) : m);
+  const say = el => el ? decode(el.outerHTML.replace(/<svg[\s\S]*?<\/svg>/g,'').replace(/<[^>]+>/g,'')).replace(/\s+/g,' ').trim() : '';   // its text in reading order, no icons
+  const T09 = 1796766460, T11 = 1796982662, TA = 1797075756, S1 = 'sdimg_SAVEDATASARC0001', S2 = 'sdimg_SAVEDATASARC0002', AUTO = 'sdimg_sce_sdmemory';
+  // a demo page as a browser draws it: mod(state, scene) changes the scene's state, storage is this PC's, pcTz this PC's zone. The
+  // demo opens with a save picked (kept while it is there), so a scene with no save comes first: the page picks as it opens.
+  // demo(D): other answers of the demo engine in place of D's (Save Swap's list, Inspect's report)
+  const page = async (scene, {mod = null, storage = new Map(), lang = 'en', pcTz = null, demo = null} = {}) => {
+    const q = createHarness(true, storage, false, '', true), D = q.sandbox.SaveDemo;
+    if (pcTz !== null) { const Base = q.sandbox.Date; q.sandbox.Date = class extends Base { getTimezoneOffset() { return -pcTz; } }; }
+    if (mod) q.sandbox.SaveDemo = {...D, create:id=>{ const f = {...D.create(id)}; f.state = JSON.parse(JSON.stringify(f.state)); mod(f.state, id); return f; }};
+    if (demo) q.sandbox.SaveDemo = {...q.sandbox.SaveDemo, ...demo(D)};
+    q.language(lang); q.scenario('connect'); q.scenario(scene); await settle(); return q; };
+  const slot = (st, f) => (st.slots || []).find(s=>s.file === f) || {};
+  const sub = q => say(q.root.querySelector('#dd-save')?.querySelector('small')), zone = q => say(q.root.querySelector('#ps5tz'));
+  const line = (z, T = EN) => `${fill(T.tzLine, {zone:z})} · ${T.tzChange}`, pct = (p = '57.3%', T = EN) => fill(T.slotPct, {p});
+
+  // ---- the check table is the owner's PS5 (UTC+4); the texts: 10 languages, translated, the same {marks}, each used
+  check(gameAt(T09) === '12/09/26 01:47' && gameAt(T11) === '12/11/26 13:51' && gameAt(TA) === '12/12/26 15:42' && gameAt(T11, 60) === '12/11/26 10:51' && gameAt(T11, 240, 'ko') === '26. 12. 11. 13:51' && gameAt(T11, 240, 'ru') === '11.12.26 13:51',
+    'Save times: the check table writes the owner’s three saves as his PS5 lists them at UTC+4');
+  { const KEYS = ['tzLine','tzChange','tzAuto','tzPick'], marks = s => [...new Set(String(s).match(/\{\w+\}/g) || [])].sort().join(), app = read('app.js');
+    const bad = LANGS.flatMap(l=>KEYS.filter(k=>typeof UI[l][k] !== 'string' || !UI[l][k].trim() || marks(UI[l][k]) !== marks(EN[k]) || (l !== 'en' && UI[l][k] === EN[k])).map(k=>l + ':' + k));
+    check(!bad.length && KEYS.every(k=>app.includes(`'${k}'`)) && marks(EN.tzLine) === '{zone}' && marks(EN.tzAuto) === '{zone}' && !/customer/i.test(J(LANGS.map(l=>KEYS.map(k=>UI[l][k])))),
+      'Save times: the time zone texts are there in all 10 languages, translated, with the same {marks}, and each is used: ' + bad.join()); }
+
+  // ---- Choose a save: the time the game's list shows (menuSaved), not when it was prepared (editedAt), not the save's own spawn
+  // time (gameSaved), not this PC's clock (UTC+1 here); the PS5's zone is the engine's guess (UTC+4) and the line says so
+  const prepared = (st, id) => { if (id === 'edit') Object.assign(slot(st, S1), {menuSaved:T11, gameSaved:T11 - 7 * 86400, editedAt:T11 + 86400, modified:true, changes:[{kind:'cash', from:1, to:2}]}); };
+  const store = new Map(), q = await page('edit', {mod:prepared, storage:store, pcTz:60});
+  check(q.root.querySelector('#dd-save')?.attrs['data-value'] === S1 && sub(q) === `${pct()} · 12/11/26 13:51` && zone(q) === line('UTC+4') && q.root.querySelector('#ps5tz [data-action="tzOpen"]') && !q.root.querySelector('#ps5tz-pick')
+    && q.root.querySelector('#ps5tz')?.parent?.matches('.pickers'),
+    'Choose a save: the time the game lists (12/11/26 13:51 at the PS5’s UTC+4), not the edit time, not the spawn time, not this PC’s clock; a line names the PS5’s zone: ' + J([sub(q), zone(q)]));
+  { const bad = []; for (const l of LANGS) { q.language(l); const T = UI[l]; if (sub(q) !== `${pct('57.3%', T)} · ${gameAt(T11, 240, l)}` || zone(q) !== line('UTC+4', T)) bad.push(l + ': ' + J([sub(q), zone(q)])); }
+    q.language('en'); check(!bad.length, 'Choose a save, 10 languages: the game’s time as the page’s language writes a date, and the zone line: ' + bad.join(' / ')); }
+
+  // ---- Change: Automatic (the guess) and UTC-12:00 .. UTC+14:00 in 15 minute steps; a pick is kept for this PS5, on this PC
+  q.click('#ps5tz [data-action="tzOpen"]');
+  { const sel = q.root.querySelector('#ps5tz-pick'), opts = sel ? sel.querySelectorAll('option') : [], o = v => opts.find(x=>x.attrs.value === v);
+    check(sel && opts.length === 106 && opts[0].attrs.value === '' && 'selected' in opts[0].attrs && opts.filter(x=>'selected' in x.attrs).length === 1 && say(opts[0]) === fill(EN.tzAuto, {zone:'UTC+4'}) && sel.attrs['aria-label'] === EN.tzPick
+      && opts.slice(1).every((x, i)=>x.attrs.value === String(-720 + 15 * i)) && say(opts[1]) === 'UTC-12:00' && say(opts.at(-1)) === 'UTC+14:00' && say(o('330')) === 'UTC+05:30' && say(o('-210')) === 'UTC-03:30' && say(o('0')) === 'UTC+00:00'
+      && q.doc.activeElement === sel && !q.root.querySelector('#ps5tz [data-action="tzOpen"]'),
+      'Change: a list, focused, of Automatic (UTC+4: the guess) and UTC-12:00 to UTC+14:00 in 15 minute steps: ' + J(opts.slice(0, 3).map(say)));
+    sel.value = '60'; q.dispatch('change', sel); }
+  check(zone(q) === line('UTC+1') && sub(q) === `${pct()} · 12/11/26 10:51` && !q.root.querySelector('#ps5tz-pick') && store.get('ps5Tz:DEMO00000001') === '60' && q.doc.activeElement === q.root.querySelector('#ps5tz [data-action="tzOpen"]'),
+    'Change → UTC+1: the times follow (12/11/26 10:51), the list closes, the pick is kept for this PS5 on this PC: ' + J([zone(q), sub(q), store.get('ps5Tz:DEMO00000001')]));
+  { const again = await page('edit', {mod:prepared, storage:store}), other = await page('edit', {mod:(st, id)=>{ prepared(st, id); if (st.console) st.console.hostId = 'DEMO00000002'; }, storage:store});
+    check(zone(again) === line('UTC+1') && sub(again) === `${pct()} · 12/11/26 10:51` && zone(other) === line('UTC+4') && sub(other) === `${pct()} · 12/11/26 13:51`,
+      'The pick is kept: the page opened again shows UTC+1 for this PS5; another PS5 keeps its own zone (its guess, UTC+4): ' + J([zone(again), zone(other)])); }
+  q.click('#ps5tz [data-action="tzOpen"]');
+  { const sel = q.root.querySelector('#ps5tz-pick'), on = sel ? sel.querySelectorAll('option').filter(x=>'selected' in x.attrs).map(x=>x.attrs.value) : [];
+    check(J(on) === J(['60']), 'Change again: the list opens on the zone picked (UTC+1): ' + J(on)); sel.value = ''; q.dispatch('change', sel); }
+  check(zone(q) === line('UTC+4') && sub(q) === `${pct()} · 12/11/26 13:51` && store.get('ps5Tz:DEMO00000001') === '', 'Automatic again: the guess (UTC+4) is used and the pick is taken off: ' + J([zone(q), store.get('ps5Tz:DEMO00000001')]));
+  { const noGuess = (st, id) => { prepared(st, id); if (st.console) st.console.tzGuess = null; };
+    const a = await page('edit', {mod:noGuess, pcTz:330}), b = await page('edit', {mod:noGuess, pcTz:-210}), za = zone(a);
+    a.click('#ps5tz [data-action="tzOpen"]');
+    check(za === line('UTC+5:30') && sub(a) === `${pct()} · 12/11/26 15:21` && say(a.root.querySelector('#ps5tz-pick')?.querySelector('option')) === fill(EN.tzAuto, {zone:'UTC+5:30'}) && zone(b) === line('UTC-3:30') && sub(b) === `${pct()} · 12/11/26 06:21`,
+      'No guess from the engine: this PC’s zone is used (UTC+5:30, UTC-3:30), and Automatic says so: ' + J([za, sub(a), zone(b), sub(b)])); }
+
+  // ---- newest first by the game's time: Choose a save's order, its first pick and Latest, though the revision (102 over 99) and
+  // the spawn time (gameSaved) say the other save; with no menuSaved (an older engine) the spawn time, with no time the revision
+  { const mine = st => { Object.assign(slot(st, S2), {modified:false, changes:[]}); delete slot(st, S2).swappedFrom; };
+    const flip = (st, id) => { if (id !== 'edit') return; mine(st); slot(st, S2).menuSaved = T11; slot(st, S1).menuSaved = T09; slot(st, AUTO).menuSaved = T09 - 3600; };
+    const rows = r => { r.click('[data-action="ddToggle"][data-dd="save"]'); const x = r.root.querySelectorAll('.dd-option').filter(b=>b.attrs['data-action'] === 'pickSlot'); return x; };
+    const r = await page('edit', {mod:flip}), x = rows(r), tag = el => say(el?.querySelector('.tag'));
+    check(r.root.querySelector('#dd-save')?.attrs['data-value'] === S2 && x.map(b=>b.attrs['data-value']).join() === [S2, S1].join() && tag(x[0]) === EN.latest && !x[1].querySelector('.tag')
+      && say(x[0].querySelector('small')) === `${pct('100%')} · 12/11/26 13:51` && say(x[1].querySelector('small')) === `${pct()} · 12/09/26 01:47`,
+      'Choose a save: the newest in the game first (Manual save 3, though its revision 99 is below 102 and its spawn time older), picked at first, marked Latest: ' + J(x.map(say)));
+    const old = await page('edit', {mod:(st, id)=>{ if (id !== 'edit') return; mine(st); for (const s of st.slots) delete s.menuSaved; }}), y = rows(old);
+    check(old.root.querySelector('#dd-save')?.attrs['data-value'] === S1 && y.map(b=>b.attrs['data-value']).join() === [S1, S2].join() && tag(y[0]) === EN.latest && say(y[0].querySelector('small')) === `${pct()} · ${gameAt(1795418520)}`,
+      'Control, an engine with no menuSaved: the spawn time (gameSaved) orders and dates the saves: ' + J(y.map(say)));
+    // review 2026-12-12: the revisions stay 102 (Manual save 2) and 99 (Manual save 3), so the text order ("99" after "102") is wrong here
+    const none = await page('edit', {mod:(st, id)=>{ if (id !== 'edit') return; mine(st); for (const s of st.slots) { delete s.menuSaved; delete s.gameSaved; } }}), z = rows(none);
+    check(slot(none.sandbox.SaveDemo.create('edit').state, S1).revision === '102' && slot(none.sandbox.SaveDemo.create('edit').state, S2).revision === '99'
+      && none.root.querySelector('#dd-save')?.attrs['data-value'] === S1 && z.map(b=>b.attrs['data-value']).join() === [S1, S2].join() && tag(z[0]) === EN.latest && !z[1].querySelector('.tag') && say(z[0].querySelector('small')) === pct(),
+      'Control, no time at all: the revision orders the saves (102 over 99, read as the time-based number it is, not as text), no time is shown: ' + J(z.map(say)));
+    // review 2026-12-12: the Autosave is the newest of all (its time 12/12/26 15:42) but not listed (a normal save is there): Latest
+    // goes to the newest save listed, not to none
+    const autoNew = await page('edit', {mod:(st, id)=>{ flip(st, id); if (id === 'edit') slot(st, AUTO).menuSaved = TA; }}), w = rows(autoNew);
+    check(autoNew.root.querySelector('#dd-save')?.attrs['data-value'] === S2 && w.map(b=>b.attrs['data-value']).join() === [S2, S1].join() && tag(w[0]) === EN.latest && !w[1].querySelector('.tag'),
+      'Choose a save: the hidden Autosave is the newest, the newest save listed (Manual save 3) is marked Latest: ' + J(w.map(say))); }
+
+  // ---- Save Swap: ★ first, then the newest in the game's Load menu, the % last; each save with its time as the game lists it
+  { const s = await page('edit', {storage:new Map([['axo.swapMine', J(['Player','Friend_99'])]])}); s.click('[data-action="swapLoad"]'); await settle();
+    const order = () => s.root.querySelectorAll('.swap-pick').map(p=>p.querySelector('[data-swap]')?.attrs['data-swap']).join(), smalls = () => s.root.querySelectorAll('.swap-pick').map(p=>say(p.querySelector('small')));
+    check(order() === 'demo-swap-2,demo-swap-1' && smalls().join(' | ') === 'Manual save 3 · saved in game 11/26/26 00:36 | Autosave · saved in game 11/26/26 00:21 · most complete',
+      'Save Swap: the newest in the game first (66% saved after 99.6%, though its spawn time is older), each with its time as the game lists it: ' + J(smalls()));
+    s.click('[data-action="swapFav"][data-id="demo-swap-1"]'); const fav = order();
+    s.click('[data-action="swapFav"][data-id="demo-swap-1"]');
+    check(fav === 'demo-swap-1,demo-swap-2' && order() === 'demo-swap-2,demo-swap-1', 'Save Swap: a ★ save goes first, before a newer one; without the ★ newest first again: ' + J([fav, order()]));
+    s.click('[data-action="swapShowAll"]'); const row = say(s.root.querySelector('.sd-row[data-user="Friend_99"]')?.querySelector('small'));
+    s.click('.sd-close'); s.click('[data-action="swapInfo"][data-id="demo-swap-1"]'); const card = say(s.root.querySelector('.si-card'));
+    check(row === '3 saves · 11/26/26 00:36' && card.includes('11/26/26 00:21') && !card.includes('11/26/26 01:26'),
+      'Save Swap: the source list names each source’s newest save by the game’s time, the info card the save’s time as the game lists it: ' + J([row, card.slice(0, 160)])); }
+
+  // ---- Inspect save: "Saved in game" is the time the game's list shows (the page's save, a save of Save Swap), not the report's
+  { const r = await page('inspect'), savedAt = () => { const g = r.root.querySelector('.ins-group[data-k="basics"]'), dts = g ? g.querySelectorAll('dt') : [], i = dts.findIndex(x=>say(x) === EN.insSavedAt); return i < 0 ? '' : say(g.querySelectorAll('dd')[i]); };
+    const a = savedAt(); r.click('[data-action="insPick"][data-kind="source"][data-id="demo-swap-1"]'); await settle(); const b = savedAt();
+    check(a === gameAt(1795421460) && b === gameAt(1795638100), 'Inspect save: Saved in game is the time the game’s list shows, in the PS5’s clock (the page’s save, a save of Save Swap), not the report’s spawn time: ' + J([a, b])); }
+
+  // ---- review 2026-12-12: a time no save can have never stops the page. Intl throws for 8.64e12 s and more: a Save Swap save with
+  // gameSaved 1e13 and no menuSaved stopped Save Swap from drawing, and an engine guess of 1e12 minutes did the same everywhere.
+  // Such a value is no time: the next one counts (saved: the file's time), a guess that is no zone gives this PC's (UTC+1 here)
+  { const odd = D => ({swapSources:()=>{ const d = D.swapSources(); d.items = d.items.map(i=>i.id === 'demo-swap-2' ? {...i, gameSaved:1e13, menuSaved:null} : i); return d; },
+      inspectScene:id=>{ const x = D.inspectScene(id); return {...x, data:{...x.data, basics:{...x.data.basics, gameSaved:1e13}}}; }});
+    const bad = (st, id) => { if (st.console) st.console.tzGuess = 1e12; if (id === 'inspect') slot(st, S1).menuSaved = 1e13; };
+    const s = await page('edit', {mod:bad, demo:odd, pcTz:60, storage:new Map([['axo.swapMine', J(['Player','Friend_99'])]])}); s.click('[data-action="swapLoad"]'); await settle();
+    const smalls = s.root.querySelectorAll('.swap-pick').map(p=>say(p.querySelector('small'))), at2 = gameAt(1795640000, 60);
+    check(zone(s) === line('UTC+1') && smalls.join(' | ') === `Manual save 3 · saved in game ${at2} | Autosave · saved in game ${gameAt(1795638100, 60)} · most complete`,
+      'Odd times: a guess of 1e12 minutes is no zone (this PC’s, UTC+1, is used); the save with gameSaved 1e13 and no menuSaved is drawn with its file’s time, newest first: ' + J([zone(s), smalls]));
+    s.click('[data-action="swapShowAll"]'); const row = say(s.root.querySelector('.sd-row[data-user="Friend_99"]')?.querySelector('small'));
+    s.click('.sd-close'); s.click('[data-action="swapInfo"][data-id="demo-swap-2"]'); const card = say(s.root.querySelector('.si-card'));
+    check(row === `3 saves · ${at2}` && card.includes(at2) && !/Invalid|NaN/.test(row + card), 'Odd times: the source list and the info card show that save with its file’s time: ' + J([row, card.slice(0, 160)]));
+    const r = await page('inspect', {mod:bad, demo:odd, pcTz:60}), g = r.root.querySelector('.ins-group[data-k="basics"]'), dts = g ? g.querySelectorAll('dt') : [], k = dts.findIndex(x=>say(x) === EN.insSavedAt);
+    check(k >= 0 && say(g.querySelectorAll('dd')[k]) === '—', 'Odd times: Inspect save with a menuSaved and a report time of 1e13: Saved in game says — (no time), the page is drawn: ' + (k >= 0 ? say(g.querySelectorAll('dd')[k]) : 'no row')); }
+
+  // ---- the other places a save's time shows: the PSN account menu and bar, the saves of Safe swap and My backups
+  { const r = await page('edit'), acc = say(r.root.querySelector('#dd-account')?.querySelector('small')), bar = say(r.root.querySelector('.console-row')?.querySelector('small'));
+    check(acc.endsWith('GTA VI saved ' + gameAt(1795643199)) && bar === 'GTA VI saved ' + gameAt(1795643199).split(' ')[0],
+      'PSN accounts: GTA VI saved at the PS5’s clock (the menu with the time, the bar the day): ' + J([acc, bar]));
+    const c = await page('community_item'), cs = say(c.root.querySelector(`.cm-slot[data-slot="${S1}"]`)?.querySelector('.doc-when'));
+    check(cs === fill(EN.shSaved, {time:gameAt(1795134600)}), 'Safe swap: a save of the page says when the game saved it, as its list shows it: ' + cs);
+    c.click('#nav-community'); await settle(); c.click('[data-action="cmTab"][data-k="back"]'); await settle();
+    const bk = c.root.querySelectorAll('.bk-row').map(x=>say(x.querySelector('.bk-t')?.querySelector('small')));
+    check(bk.length === 3 && bk[0] === `${pct()} · ${gameAt(1795421460)}`, 'My backups: each backup with its save’s time as the game lists it: ' + J(bk)); }
+
+  // ---- the looks: the zone line and its list have their style, no text under 12px
+  { const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g,''), rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m=>[m[1].trim(), m[2]]), want = ['.ps5tz', '.pickers>.ps5tz', '.ps5tz .ico', '.ps5tz .btn.link-btn', '.ps5tz-pick'], got = want.map(s=>rules.find(([sel])=>sel === s));
+    check(got.every(Boolean) && got.every(([, body])=>[...body.matchAll(/font-size:\s*([\d.]+)px/g)].every(m=>Number(m[1]) >= 12)), 'Save times: the zone line has its style, no text under 12px: ' + want.filter((s, i)=>!got[i]).join()); }
+  console.log('PASS: 2026-12-12 save times as the game lists them (menuSaved) in the PS5’s clock: the engine’s guess, a pick kept per PS5, else this PC’s zone; Choose a save, Save Swap, Inspect, accounts, Safe swap and My backups, 10 languages; newest first by the game’s time (★ first in Save Swap, Latest on the newest save listed, the revision as a number); odd times never stop the page.');
 }

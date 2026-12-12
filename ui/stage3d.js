@@ -24,14 +24,17 @@
 //     .setLook(who, pieces)          who 'lucia' | 'jason'; pieces [{item, code, slot}] (item: number or 8 hex digits).
 //                                    Resolves {ok, who, shown, missing, similar, seconds, bytes} (latest call wins)
 //     .view(name)                    'full', 'face', 'top', 'legs', 'feet', 'hands' or 'back' (a smooth camera move)
+//     .big(on)                       the stage over the whole window (a modal <dialog>) or back in its place; its own
+//                                    button does the same, and Esc or the button's X takes it back (2026-12-12)
 //     .turn(dir)                     -1 | 1: 45 degrees to the left or right, smoothly
 //     .hide(ids) / .glow(id | null)  pieces not drawn (a look only) / the piece a row points at shines softly
 //     .set({room, light, quality, shape}) / .settings()   kept in this browser. room true | false; light 'studio' | 'soft' |
 //                                    'neon'; quality 'normal' (the tier above) | 'sharp' (hd); shape '' (the story's own) |
 //                                    'thin' | 'regular' | 'toned' | 'muscle' (Save Garage's body shapes)
 //     .dispose()
-// The stage draws its own buttons (2026-12-11): the camera row with the two turn buttons, View settings and the room switch.
-//   create(opts) -> {on(name, fn), mount(el), setLook, view, turn, hide, glow, set, settings, setPose, dispose}: the same
+// The stage draws its own buttons (2026-12-11): the camera row with the two turn buttons, View settings and the room switch;
+// 2026-12-12 the big view (the whole window).
+//   create(opts) -> {on(name, fn), mount(el), setLook, view, big, turn, hide, glow, set, settings, setPose, dispose}: the same
 //                                    stage for a page that mounts
 //                                    later (ui/outfit-studio.js); words(lang): this file's texts (ui/stage3d.locales.js)
 //   thumb(who, piece, size=256)      a picture of one piece alone (see-through webp, blob: URL kept in memory); only
@@ -213,6 +216,15 @@
 .s3d-top button b{font-weight:700}
 .s3d-note{position:absolute;left:12px;top:12px;z-index:3;font-weight:500;font-size:12px;line-height:1.35;color:rgba(255,245,250,.82);
   pointer-events:none;max-width:calc(100% - 250px);padding:7px 11px;border-radius:10px;background:rgba(13,7,26,.62)}
+.s3d-top.s3d-tl{right:auto;left:12px}
+.s3d.has-big .s3d-note{top:62px}
+.s3d-full{position:fixed;inset:0;box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;
+  color:#fff4fb;background:#0c0818;animation:s3dpop .18s ease-out}
+.s3d-full::backdrop{background:rgba(4,2,10,.82)}
+html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
+.s3d.is-big .s3d-tl{opacity:1}
+.s3d.is-big .s3d-top button.s3d-bigb{color:#fff;background:linear-gradient(135deg,#ff2e88,#ff7a45)}
+@media (prefers-reduced-motion:reduce){.s3d-full{animation:none}}
 .s3d-note:empty{display:none}
 .s3d-credit{position:absolute;right:12px;bottom:104px;z-index:3;font:500 10.5px/1.3 system-ui,sans-serif;
   color:rgba(255,245,250,.45);pointer-events:none}
@@ -888,11 +900,16 @@
     left: svg('<path d="M4.2 9.5A8.3 8.3 0 1 1 4 14.2"/><path d="M3.6 4.6l.5 5 5-.6"/>'),
     right: svg('<path d="M19.8 9.5A8.3 8.3 0 1 0 20 14.2"/><path d="M20.4 4.6l-.5 5-5-.6"/>'),
     settings: svg('<path d="M4 7h9M17.5 7H20M4 17h2.5M11 17h9"/><circle cx="15.2" cy="7" r="2.3"/><circle cx="8.8" cy="17" r="2.3"/>'),
-    room: svg('<path d="M4 20.5V5.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v15M2.8 20.5h18.4"/><path d="M12 8.6a1.5 1.5 0 1 1 1.2-2.3M12 8.6v1.3l-5 3.6h10l-5-3.6"/>')};
+    room: svg('<path d="M4 20.5V5.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v15M2.8 20.5h18.4"/><path d="M12 8.6a1.5 1.5 0 1 1 1.2-2.3M12 8.6v1.3l-5 3.6h10l-5-3.6"/>'),
+    big: svg('<path d="M3.8 9V3.8H9M15 3.8h5.2V9M20.2 15v5.2H15M9 20.2H3.8V15"/><path d="M3.8 3.8l5.6 5.6M20.2 3.8l-5.6 5.6M20.2 20.2l-5.6-5.6M3.8 20.2l5.6-5.6"/>'),
+    close: svg('<path d="M6 6l12 12M18 6 6 18"/>')};
+  // the whole-window view needs a modal <dialog> (it stands over every part of the page, whatever holds the stage)
+  const bigOk = () => { try { return typeof document.createElement('dialog').showModal === 'function'; } catch { return false; } };
   const SHOWN_VIEWS = ['full', 'face', 'top', 'legs', 'feet'];
   const KEY_VIEWS = ['full', 'face', 'top', 'legs', 'feet', 'hands', 'back'];   // the number keys 1 to 7
   const PARTS = {head: 'face', shoes: 'feet'};                                   // other words for a view
   const STEP = Math.PI / 4;                                                       // one press of a turn button
+  const FIT_H = 0.53;                                                             // Full body: half the share of the height the body takes, 1.06 = 3% room each end
   // a driver that draws in software, or a phone: no room unless the user asks for it
   const slowGpu = name => typeof name === 'string' && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
   // the body's light: the studio (warm key, cool rim), a soft even light, or neon (pink and orange from the sides; the
@@ -923,7 +940,7 @@
       this.root.setAttribute('role', 'group');
       this.root.innerHTML = '<div class="s3d-canvas"></div><div class="s3d-veil"><div><div class="s3d-ring"></div><p></p></div></div>'
         + '<div class="s3d-bar"><i></i></div><div class="s3d-wait" aria-hidden="true"></div><div class="s3d-hint"></div><div class="s3d-note" role="status"></div><div class="s3d-credit"></div>'
-        + '<div class="s3d-top"></div><div class="s3d-cams" role="toolbar"></div><div class="s3d-set" role="group" hidden></div>';
+        + '<div class="s3d-top s3d-tl"></div><div class="s3d-top"></div><div class="s3d-cams" role="toolbar"></div><div class="s3d-set" role="group" hidden></div>';
       this.$ = sel => this.root.querySelector(sel);
       this.$('.s3d-veil p').textContent = this.W.loading;
       this.$('.s3d-hint').textContent = this.W.hint;
@@ -941,6 +958,8 @@
     fail(reason) {
       if (this.failed) return;
       this.failed = reason;
+      // back in the page first: the page shows its flat stage there (even when the last picture there fails too)
+      if (this.isBig) { try { this.big(false); } catch { /* back in the page; the picture is gone anyway */ } }
       this.el.classList.add('s3d-is-failed');
       queueMicrotask(() => this.emit('stage3d-failed', {reason}));
     }
@@ -981,7 +1000,7 @@
         b.addEventListener('click', e => { if (!e.detail) this.turn(dir); });   // the keyboard; a press has turned already
         cams.append(b);
       }
-      const top = this.$('.s3d-top');
+      const top = this.$('.s3d-top:not(.s3d-tl)');   // the bar on the right (the big view's bar on the left comes first)
       this.roomBtn = make('', ICONS.room + '<b></b><span class="s3d-tog" aria-hidden="true"></span>', W.roomTip);
       this.roomBtn.querySelector('b').textContent = W.room;
       this.roomBtn.setAttribute('role', 'switch');
@@ -991,9 +1010,72 @@
       this.setBtn.setAttribute('aria-expanded', 'false');
       this.setBtn.addEventListener('click', () => this.panel(!this.panelOpen));
       top.append(this.roomBtn, this.setBtn);
+      // 2026-12-12 (the owner: "a bigger image of the dummy, so people can really see it better"): the 3D view over the
+      // whole window, and back with the same button (then an X), or Esc. In the top left corner, apart from the bar on
+      // the right (three buttons there reached the head of the body in a narrow stage); the note moves under it. Its bar
+      // comes first in the page, so the Tab key reaches it first, as the eye does; while big it always shows (the X)
+      if (bigOk()) {
+        this.bigBtn = make('s3d-bigb', '', W.bigTip);
+        this.bigBtn.addEventListener('click', () => this.big(!this.isBig));
+        this.$('.s3d-tl').append(this.bigBtn);
+        this.root.classList.add('has-big');
+        this.bigMark();
+      }
       this.away = e => { if (this.panelOpen && !this.$('.s3d-set').contains(e.target) && !this.setBtn.contains(e.target)) this.panel(false); };
       this.marks();
     }
+    // the big view's button: an icon with "Big view", or the X with "Close" while the view fills the window
+    bigMark() {
+      const b = this.bigBtn, W = this.W, on = !!this.isBig;
+      if (!b) return;
+      b.innerHTML = (on ? ICONS.close : ICONS.big) + '<b></b>';
+      b.querySelector('b').textContent = on ? W.bigClose : W.big;
+      b.setAttribute('aria-label', on ? W.bigCloseTip : W.bigTip);
+      b.title = on ? W.bigCloseTip : W.bigTip;
+    }
+    // the stage over the whole window (on) or back in its place on the page (off). A modal <dialog> on the page's body:
+    // nothing of the page lies over it or takes the keys, the page behind waits; Esc closes it (the browser's own way,
+    // and key() for a key the stage gets first). The viewer, its WebGL picture and the camera stay the same; the body is
+    // framed again for the new size, with the same view and turn
+    big(on) {
+      on = !!on;
+      if (on === !!this.isBig || (on && (this.disposed || this.failed || !this.bigBtn))) return;
+      const was = this.dlg;
+      if (on) {
+        const d = document.createElement('dialog');
+        if (typeof d.showModal !== 'function') return;
+        d.className = 's3d-full';
+        d.setAttribute('aria-label', this.W.bigTip);
+        d.addEventListener('close', () => { if (this.dlg === d) this.big(false); });   // an earlier dialog's late close event changes nothing
+        // the browser's own Esc (the focus outside the stage): back at once; its close event waits for the next frame
+        d.addEventListener('cancel', e => { if (this.dlg !== d) return; e.preventDefault(); this.big(false); });
+        // the page behind does not scroll under it (the camera's own zoom and the settings' list still do); the style's
+        // html:has(dialog.s3d-full[open]) rule holds the page itself still (no scroll bar, no keys) and frees its gutter
+        d.addEventListener('wheel', e => { if (!e.target?.closest?.('.s3d-set')) e.preventDefault(); }, {passive: false});
+        (document.body || document.documentElement).append(d);
+        d.append(this.root);
+        this.dlg = d; this.isBig = true;
+        try { d.showModal(); } catch { this.dlg = null; this.isBig = false; this.el.append(this.root); d.remove(); return; }
+      } else {
+        this.dlg = null; this.isBig = false;
+        if (this.root.parentNode !== this.el) this.el.append(this.root);
+        if (was) { try { if (was.open) was.close(); } catch { /* closed already */ } was.remove(); }
+      }
+      this.root.classList.toggle('is-big', on);
+      this.bigMark();
+      if (!this.disposed) { try { this.bigBtn.focus({preventScroll: true}); } catch { /* fine without */ } }
+      this.refit();
+    }
+    // the stage's size changed (the big view): its width classes, the picture and the frame at once, not after a moment
+    refit() {
+      this.sizeMark();
+      const v = this.v;
+      if (!v || this.disposed) return;
+      this.sizeKey = `${this.root.clientWidth}x${this.root.clientHeight}`;
+      try { v.resize(); } catch { /* the viewer's own */ }
+      if (v.base) this.frameAgain(); else this.draw();
+    }
+    sizeMark() { const w = this.root.clientWidth; this.root.classList.toggle('is-narrow', w > 0 && w < 520); this.root.classList.toggle('is-tiny', w > 0 && w < 400); }
     // the small panel over the stage
     panel(open) {
       this.panelOpen = !!open;
@@ -1072,18 +1154,18 @@
         this.dress();
         this.marks();
         // the stage resized (a narrow column, then a wide one): framed again, so the body never ends up tiny or cut off
-        let size = '';
-        const narrow = () => { const w = this.root.clientWidth; this.root.classList.toggle('is-narrow', w > 0 && w < 520); this.root.classList.toggle('is-tiny', w > 0 && w < 400); };
+        // (sizeKey: the size it was framed for; the big view frames at once, refit)
+        this.sizeKey = '';
         this.ro = new ResizeObserver(() => {
-          narrow();
+          this.sizeMark();
           const now = `${this.root.clientWidth}x${this.root.clientHeight}`;
-          if (now === size) return;
-          size = now;
+          if (now === this.sizeKey) return;
+          this.sizeKey = now;
           clearTimeout(this.reframe);
           this.reframe = setTimeout(() => { if (this.v && this.v.base && !this.disposed) this.frameAgain(); }, 120);
         });
         this.ro.observe(this.root);
-        narrow();
+        this.sizeMark();
         return true;
       } catch (e) {
         this.fail(e && e.code === 'webgl' ? 'webgl' : 'module');
@@ -1217,6 +1299,7 @@
     }
     key(e) {
       if (e.key === 'Escape' && this.panelOpen) { this.panel(false); this.setBtn.focus?.(); e.preventDefault(); e.stopPropagation?.(); return; }
+      if (e.key === 'Escape' && this.isBig) { this.big(false); e.preventDefault(); e.stopPropagation?.(); return; }   // the settings first, then the big view
       if (!this.v || !this.shown || e.altKey || e.ctrlKey || e.metaKey || e.target?.closest?.('.s3d-set')) return;
       const k = e.key;
       if (/^[1-7]$/.test(k)) { this.view(KEY_VIEWS[Number(k) - 1]); e.preventDefault(); return; }
@@ -1352,9 +1435,10 @@
     homeAt(centre, size) {
       const {THREE} = this, v = this.v;
       const t = Math.tan(THREE.MathUtils.degToRad(v.camera.fov) / 2), a = v.camera.aspect;
-      // the view buttons take the bottom of the stage: the body is fitted, with 5% room each end, in what is left
+      // the view buttons take the bottom of the stage: the body is fitted, with 3% room each end, in what is left
+      // (2026-12-12, "a bigger image of the dummy": was 5%; the depth term below keeps the feet clear of the buttons)
       const frac = this.foot();
-      const dist = Math.max(size.y * 0.55 / (t * (1 - frac)), size.x * 0.62 / (t * a)) + size.z / 2;
+      const dist = Math.max(size.y * FIT_H / (t * (1 - frac)), size.x * 0.62 / (t * a)) + size.z / 2;
       const target = centre.clone();
       target.y -= frac * dist * t;              // the body centred in the part above the buttons
       v.camera.near = Math.max(dist / 60, 0.02); v.camera.far = dist * 20; v.camera.updateProjectionMatrix();
@@ -1388,8 +1472,12 @@
     viewPose(name) {
       const {THREE} = this, v = this.v, B = v.base.bones, box = this.bodyBox();
       const at = n => { const b = B.get(n); return b ? b.getWorldPosition(new THREE.Vector3()) : null; };
-      // the part of the stage above the view buttons: a close view is centred there too
-      const frac = this.foot(), t = Math.tan(THREE.MathUtils.degToRad(v.camera.fov) / 2), fit = span => span / 2 / (t * Math.min(1, v.camera.aspect)) / (1 - frac);
+      // the part of the stage above the view buttons: a close view is centred there too. A part h metres high and w wide:
+      // its height fits that part, its width the stage's width (2026-12-12: was h / (the aspect, under 1) / (1 - frac),
+      // up to 15% farther than needed in a narrow stage, and Legs farther than Full body in the tall stage of a wide window)
+      const frac = this.foot(), t = Math.tan(THREE.MathUtils.degToRad(v.camera.fov) / 2);
+      const fit = (h, w = h) => Math.max(h / 2 / (t * (1 - frac)), w / 2 / (t * v.camera.aspect));
+      const wide = () => (box.max.x - box.min.x) * 1.12;   // Top and Legs: the arms beside them, seen a little from the side
       const put = (target, dir, dist) => {
         const d = new THREE.Vector3(...dir).normalize(), tg = target.clone();
         tg.y -= frac * dist * t;
@@ -1410,12 +1498,12 @@
       if (name === 'top') {
         if (!head || !hips) return null;
         const y1 = head.y + 0.04, y0 = hips.y - 0.1;
-        return put(new THREE.Vector3(hips.x, (y0 + y1) / 2, hips.z), [0.26, 0.05, 1], fit((y1 - y0) * 1.1));
+        return put(new THREE.Vector3(hips.x, (y0 + y1) / 2, hips.z), [0.26, 0.05, 1], fit((y1 - y0) * 1.1, wide()));
       }
       if (name === 'legs') {
         if (!hips) return null;
         const y1 = hips.y + 0.14, y0 = box.min.y;
-        return put(new THREE.Vector3(hips.x, (y0 + y1) / 2, hips.z), [0.3, 0.07, 1], fit((y1 - y0) * 1.1));
+        return put(new THREE.Vector3(hips.x, (y0 + y1) / 2, hips.z), [0.3, 0.07, 1], fit((y1 - y0) * 1.1, wide()));
       }
       if (name === 'hands') {
         const lh = at('SKEL_L_Hand'), rh = at('SKEL_R_Hand');
@@ -1700,6 +1788,7 @@
       cancelAnimationFrame(this.raf);
       clearTimeout(this.reframe); clearTimeout(this.slowT); clearTimeout(this.holdT);
       if (this.panelOpen) this.panel(false);
+      if (this.isBig) { try { this.big(false); } catch { /* the rest goes all the same */ } }   // the page left: no window-sized view stays behind
       this.ro?.disconnect();
       try { for (const m of [this.halo, this.contact]) if (m) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); } } catch { /* gone */ }
       try { if (this.room) this.room.dispose(); } catch { /* gone */ }
@@ -1744,6 +1833,7 @@
         },
         setLook(who, pieces) { return st ? st.setLook(who, pieces) : Promise.resolve({ok: false, reason: 'off'}); },
         view(name) { if (st) st.view(name); },
+        big(on) { if (st) st.big(on); },
         turn(dir) { if (st) st.turn(dir); },
         hide(ids) { held.hide = ids; if (st) st.hide(ids); },
         glow(id) { held.glow = id; if (st) st.glow(id); },

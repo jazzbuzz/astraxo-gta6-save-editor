@@ -476,8 +476,12 @@ for n in (0, 1):
     check(len({g['item'] for g in gc}) == len(gc), '%s: no garment twice' % O.WHO[n])
     check(sum(g['trial'] for g in gc) == (15, 7)[n] + XN[n] + PN[n] + SN[n], '%s: %d trial garments (never seen in a save here) + %d extras + %d PS5-kept + %d six.mics.dev' % (O.WHO[n], (15, 7)[n], XN[n], PN[n], SN[n]))
     off = O.preset_offer(n)
-    check(len(off) == (27, 28)[n] and all(p['nth'] == n and not p['bodySet'] for p in off)
-          and len(O.preset_offer(n, body_sets=True)) == (30, 31)[n], '%s: %d presets offered (with the own ones: Lucia 3, Jason 2), 3 more with body sets' % (O.WHO[n], (27, 28)[n]))
+    # 2026-12-12: the own ones grow with tools/add_community.py (Lucia 3 and Jason 2 until the owner's skull mask look,
+    # Lucia's fourth): the game's own presets stay 24 and 26, every own one of outfits.json comes on top
+    _own_n = sum(1 for p in OWN if p['nth'] == n)
+    check(len(off) == (24, 26)[n] + _own_n and all(p['nth'] == n and not p['bodySet'] for p in off)
+          and len(O.preset_offer(n, body_sets=True)) == (27, 29)[n] + _own_n and _own_n >= (3, 2)[n],
+          '%s: %d presets offered (%d of the game + %d own ones), 3 more with body sets' % (O.WHO[n], (24, 26)[n] + _own_n, (24, 26)[n], _own_n))
 check(len(O.SLOT_KEYS) == 31 and list(O.SLOT_KEYS) == sorted(O.SLOT_KEYS) and set(O.PRESET_SLOTS) <= set(O.SLOT_KEYS)
       and not set(O.PRESET_SLOTS) & O.LABEL_SLOTS and O.MAIN_SLOT not in O.PRESET_SLOTS and len(set(O.PRESET_SLOTS)) == 6
       and O.PRESET_SLOTS == (0x13cbed55, 0x2750d0b2, 0xa714bf1a, 0x548503aa, 0x85cfe63f, 0xd7dcbfc1),
@@ -696,11 +700,13 @@ nb, rec = O.apply(b1, 0, garments=[owned])
 check(nb == b1 and not rec['garments']['rows'], 'save01 (every garment owned): an owned garment adds nothing')
 # a preset over 60 kits never gets in (Neon Tide OUTFIT_MAX)
 saved = list(cat['presets'])
-cat['presets'].append({'i': 61, 'nth': 0, 'name': 'Too big', 'detail': None, 'summary': None, 'kits': [(1, 2)] * 61, 'bodySet': False})
-check(refused('not_in_catalog', O.apply, b10, 0, presets=[61]), 'a 61-kit preset -> not_in_catalog')
+_big = max(p['i'] for p in saved) + 1          # the next free number (61 while there were five own ones; 2026-12-12 more)
+cat['presets'].append({'i': _big, 'nth': 0, 'name': 'Too big', 'detail': None, 'summary': None, 'kits': [(1, 2)] * 61, 'bodySet': False})
+check(refused('not_in_catalog', O.apply, b10, 0, presets=[_big]), 'a 61-kit preset -> not_in_catalog')
 cat['presets'][:] = saved
 O._CAT.clear()
-check(O.catalog()['ok'] and len(O.catalog()['presets']) == 61 and sum(1 for p in O.catalog()['presets'] if p.get('own')) == 5, 'the catalog loads again (56 + the 5 own ones)')
+check(O.catalog()['ok'] and len(O.catalog()['presets']) == 56 + len(OWN) and sum(1 for p in O.catalog()['presets'] if p.get('own')) == len(OWN) >= 5,
+      'the catalog loads again (56 + the %d own ones)' % len(OWN))
 cat = O.catalog()
 # layout guards
 lt = sec(b10, O.SEC_LOOKS)

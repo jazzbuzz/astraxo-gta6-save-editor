@@ -61,14 +61,49 @@
     if (!s.hasSession) return 1;
     return s.readyToUpload ? 3 : 2;
   }
+  // 2026-12-12 (the owner: "the game save and in tool should show the same timing! and recent saves etc"): a save's time is
+  // the time the game's Load menu lists it with: menuSaved, the save folder's chives.dat header (UTC seconds; the editor never
+  // changes it, so an edited save keeps its time in the game's list). Older engines send none: gameSaved, then saved.
+  // okT (review 2026-12-12): only a time a save can have (2000..2099) counts; any other value (a damaged save's) is no time
+  const okT = v => { const n = Number(v); return n >= 946684800 && n < 4102444800 ? n : 0; };
+  const saveT = s => okT(s?.menuSaved) || okT(s?.gameSaved) || okT(s?.saved);
+  // The revision is a time-based GUID stored little-endian: order by time_hi, time_mid, time_low, not by its text. It only
+  // decides between saves of the same time (or when no time is known)
+  const revKey = r => { const h = String(r ?? '').padEnd(16,'0'), le = s => s.match(/../g).reverse().join(''); return le(h.slice(12,16))+le(h.slice(8,12))+le(h.slice(0,8)); };
   function newestFirst(slots) {
-    const key = r => { const h = String(r ?? '').padEnd(16,'0'), le = s => s.match(/../g).reverse().join(''); return le(h.slice(12,16))+le(h.slice(8,12))+le(h.slice(0,8)); };
-    return [...slots].sort((a,b)=>key(b.revision).localeCompare(key(a.revision)));   // same order as the game's Load menu
+    return [...slots].sort((a,b)=>saveT(b) - saveT(a) || revKey(b.revision).localeCompare(revKey(a.revision)));   // the game's Load menu: newest first
   }
-  function latest(slots) {
-    // The revision is a time-based GUID stored little-endian: order by time_hi, time_mid, time_low, not by its text.
-    const key = r => { const h = String(r ?? '').padEnd(16,'0'), le = s => s.match(/../g).reverse().join(''); return le(h.slice(12,16))+le(h.slice(8,12))+le(h.slice(0,8)); };
-    return [...slots].sort((a,b)=>key(b.revision).localeCompare(key(a.revision)))[0];
+  function latest(slots) { return newestFirst(slots)[0]; }
+  // The PS5's clock: the time zone is in no save. The user's pick for this console (kept on this PC), else the engine's guess
+  // from the PS5's screenshot names (console.tzGuess, minutes), else this PC's zone. Minutes east of UTC
+  const TZ_KEY = 'ps5Tz:', tzPicks = new Map();
+  const tzOk = v => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isInteger(n) && n % 15 === 0 && n >= -720 && n <= 840 ? n : null; };
+  function tzPicked() {
+    const host = state?.console?.hostId || '';
+    if (!tzPicks.has(host)) { let v = null; try { v = localStorage.getItem(TZ_KEY + host); } catch { /* storage may be off */ } tzPicks.set(host, tzOk(v)); }
+    return tzPicks.get(host);
+  }
+  function tzSet(v) {
+    const host = state?.console?.hostId || '', n = tzOk(v);
+    tzPicks.set(host, n);
+    try { localStorage.setItem(TZ_KEY + host, n === null ? '' : String(n)); } catch { /* kept for this page only */ }
+  }
+  const tzAuto = () => tzOk(state?.console?.tzGuess) ?? -new Date().getTimezoneOffset();   // a guess that is no zone: this PC's
+  const ps5Tz = () => tzPicked() ?? tzAuto();
+  const tzLabel = (m, long = false) => { const a = Math.abs(m), h = Math.floor(a / 60), mm = String(a % 60).padStart(2,'0'); return `UTC${m < 0 ? '-' : '+'}${long ? `${String(h).padStart(2,'0')}:${mm}` : h + (mm === '00' ? '' : ':' + mm)}`; };
+  // A save's time as the game's Load menu shows it: the PS5's clock, the page's language (English: 12/11/26 13:51)
+  const gtFormats = new Map();
+  function gameTime(t, dateOnly = false) {
+    const n = okT(t);
+    if (!n) return '';   // review 2026-12-12: no time a save can have (1e13 made Intl throw and stopped the page): nothing shown
+    try {
+      const loc = window.UI_LANGUAGES?.[lang]?.locale || 'en';
+      if (!gtFormats.has(loc)) gtFormats.set(loc, new Intl.DateTimeFormat(loc, {timeZone:'UTC',year:'2-digit',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}));
+      const parts = gtFormats.get(loc).formatToParts(new Date((n + ps5Tz() * 60) * 1000)), at = parts.findIndex(p=>p.type === 'hour'), join = list => list.map(p=>p.value).join('');
+      if (at <= 0) return join(parts);
+      const date = join(parts.slice(0, at)).replace(/[\s,]+$/, '');
+      return dateOnly ? date : `${date} ${join(parts.slice(at))}`;
+    } catch { return ''; }
   }
   // Library editor (owner build): Tools → Edit a library save opens a save from the Save Swap list as the slot 'LIBRARY';
   // the normal edit panel edits it and Prepare writes a NEW save into Documents\GTA VI Saves, which Save Swap then lists.
@@ -752,7 +787,7 @@
     render();
   }
   const clabWhen = v => v ? new Date(v * 1000).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '';
-  const clabSrcLine = x => [x.user, x.file, Number.isFinite(x.progress) ? `${x.progress}%` : '', clabWhen(x.gameSaved || x.saved)].filter(Boolean).join(' · ');
+  const clabSrcLine = x => [x.user, x.file, Number.isFinite(x.progress) ? `${x.progress}%` : '', gameTime(saveT(x))].filter(Boolean).join(' · ');   // a save: the game's time; clabWhen: this PC's (sent, answered)
   function clabView() {
     const d = clab.data, back = button(t('toolBack'),'closeView','ghost back-btn');
     const head = `<header class="card-head doc-head clab-head"><div class="eyebrow doc-eyebrow clab-eyebrow">${icon('sparkle')}<span>Claude Lab</span><em class="clab-only">Only you</em></div><h1 id="screen-title" tabindex="-1">You and Claude</h1><p>Send a save with a note. Claude reads it, answers here, and puts the saves it makes in Save Swap. Nothing leaves this PC.</p></header>`;
@@ -813,7 +848,7 @@
     const slots = docSlots(), slot = docSlot();
     if (!state?.hasSession || !slots.length) return `${head}<div class="card-body"><div class="actions toolbar">${back}${button(t('insName'),'inspectOpen','ghost')}</div><div class="doc-empty">${DOC_SVG}<strong>${esc(t('docNoSave'))}</strong><p>${esc(t('docNoSaveD'))}</p><p class="muted small">${esc(t('docNoSaveWhy'))}</p><div class="actions">${button(t('download'),'download','primary',blocked() || needKey())}</div></div></div>`;   // 0.7.5 (owner: "where to click"): download right here
     const d = doc.slot === slot ? doc.data : null, scanning = doc.loading || (d && !doc.revealed);
-    const picker = slots.length > 1 ? `<div class="doc-slots" role="radiogroup" aria-label="${esc(t('docPick'))}">${slots.map(s=>`<button type="button" class="doc-slot${s.file === slot ? ' on' : ''}" role="radio" aria-checked="${s.file === slot}" data-action="docSlot" data-slot="${esc(s.file)}" ${blocked() || doc.loading ? 'disabled' : ''}>${icon('save')}<span><b>${esc(s.subtitle || slotLabel(s.file))}</b><small>${esc(slotLabel(s.file))}${s.modified ? ' · ' + esc(t('docPrepared')) : ''}</small>${slotMeta(s) ? `<small class="doc-when">${esc(slotMeta(s))}</small>` : ''}</span></button>`).join('')}</div>` : '';   // 2026-12-05 (owner): which save, local date and time, %
+    const picker = slots.length > 1 ? `<div class="doc-slots" role="radiogroup" aria-label="${esc(t('docPick'))}">${slots.map(s=>`<button type="button" class="doc-slot${s.file === slot ? ' on' : ''}" role="radio" aria-checked="${s.file === slot}" data-action="docSlot" data-slot="${esc(s.file)}" ${blocked() || doc.loading ? 'disabled' : ''}>${icon('save')}<span><b>${esc(s.subtitle || slotLabel(s.file))}</b><small>${esc(slotLabel(s.file))}${s.modified ? ' · ' + esc(t('docPrepared')) : ''}</small>${slotMeta(s) ? `<small class="doc-when">${esc(slotMeta(s))}</small>` : ''}</span></button>`).join('')}</div>` : '';   // 2026-12-05 (owner): which save, date and time (2026-12-12: the game's, slotMeta), %
     const dd = doc.slot === slot && doc.revealed && !doc.loading && doc.data?.ok ? doc.data : null;
     const tools = `<div class="actions toolbar">${back}${button(t('docRescan'),'docRescan','',blocked() || scanning)}${dd ? button(t('docCopy'),'docCopy','ghost') : ''}${button(t('insName'),'inspectOpen','ghost')}</div>`;   // 2026-12-10: Inspect save
     const err = (doc.error && doc.slot === slot ? `<div class="banner" role="alert"><span>${esc(copy().errors[doc.error] || doc.error)}</span></div>` : '')
@@ -860,7 +895,9 @@
   }
   const insOf = x => x && x.v != null ? (x.max != null ? `${money(x.v)} / ${money(x.max)}` : money(x.v)) : '—';
   const insPct = v => v != null && Number.isFinite(Number(v)) ? pctText(v) : '—';
-  const insWhen = v => v ? new Date(v * 1000).toLocaleString([], {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '—';
+  const insWhen = v => gameTime(v) || '—';   // 2026-12-12: as the game's Load menu shows it (the PS5's clock); no time (or an odd one): —
+  // the Load menu's time of the save this report is of: the page's save or a save of Save Swap (menuSaved); else the report's
+  const insMenuT = () => okT((ins.kind === 'slot' ? (state?.slots || []).find(x=>x.file === ins.id) : ins.kind === 'source' ? (aux.swap?.data?.items || []).find(x=>x.id === ins.id) : null)?.menuSaved);
   const insCap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
   const INS_PART = {basics:'insBasics',money:'insMoney',cars:'insCars',clothes:'insClothes',weapons:'insWeapons',cheats:'insCheats',progress:'insProgress',watch:'insWatch'};
   // a name of 'missing': a part (cars), or a value inside one whose reader failed (basics.story, clothes.Lucia.owned, weapons.Jason.guns)
@@ -872,7 +909,7 @@
   function insGroups(r) {
     const g = [], b = r.basics, m = r.money, c = r.cars, p = r.progress, w = r.watch;
     if (b) {
-      const rows = [[t('insStory'), insPct(b.story)], [t('insComplete'), insPct(b.completion)], [t('insSavedAt'), insWhen(b.gameSaved)]];
+      const rows = [[t('insStory'), insPct(b.story)], [t('insComplete'), insPct(b.completion)], [t('insSavedAt'), insWhen(insMenuT() || b.gameSaved)]];
       if (b.missions) rows.push([t('insMissions'), `${b.missionsDone} / ${b.missions.length}`]);
       if (b.relationship) rows.push([t('insRel'), insOf(b.relationship)]);
       if (b.record) rows.push([t('insRecord'), `${money(b.record.deaths)} / ${money(b.record.arrests)}`]);
@@ -1168,13 +1205,13 @@
     if (ssTook(s)) return [];
     if (ssWas(s)) return ['was'];
     if (own.length < 2) return ['one'];
-    if (ssPct(s) < 0 || !s.gameSaved) return ['some'];
+    if (ssPct(s) < 0 || !saveT(s)) return ['some'];
     const rest = own.filter(x=>x.file !== s.file), out = [];
     if (rest.every(x=>ssPct(x) < ssPct(s))) out.push('most');
-    if (rest.every(x=>(x.gameSaved || 0) <= s.gameSaved)) out.push('last');
+    if (rest.every(x=>saveT(x) <= saveT(s))) out.push('last');   // 2026-12-12: played last = the newest in the game's Load menu
     return out;
   };
-  const ssRank = () => [...docSlots()].sort((a,b)=>ssMarks(a).length - ssMarks(b).length || ssTook(b) - ssTook(a) || ssWas(b) - ssWas(a) || ssPct(a) - ssPct(b) || (a.gameSaved || 0) - (b.gameSaved || 0));   // the one that can go first
+  const ssRank = () => [...docSlots()].sort((a,b)=>ssMarks(a).length - ssMarks(b).length || ssTook(b) - ssTook(a) || ssWas(b) - ssWas(a) || ssPct(a) - ssPct(b) || saveT(a) - saveT(b));   // the one that can go first
   const ssPick = want => { const r = ssRank(); return (r.find(s=>s.file === want) || r[0])?.file || ''; };
   const ssMustTick = file => { const s = docSlots().find(x=>x.file === file); return !!s && ssMarks(s).length > 0; };
   // a shared save or a backup goes in only on top of a fresh download (the engine says the same: save_download_old)
@@ -1195,7 +1232,7 @@
     const chips = s => { const m = ssMarks(s), n = docSlots().length;
       return ssTook(s) ? `<em class="ss-chip shared">${icon('download')}${esc(t('ssShared'))}</em>` : n > 1 && !m.length ? `<em class="ss-chip spare">${icon('check')}${esc(t('ssSpare'))}</em>`
         : (m.includes('most') ? `<em class="ss-chip main">${icon('star')}${esc(t('ssMost'))}</em>` : '') + (m.includes('last') ? `<em class="ss-chip main">${icon('clock')}${esc(t('ssLast'))}</em>` : ''); };
-    return `<div class="cm-slots" role="radiogroup" aria-label="${esc(label)}">${docSlots().map(s=>`<button type="button" class="cm-slot${s.file === slot ? ' on' : ''}" role="radio" aria-checked="${s.file === slot}" data-action="${action}" data-slot="${esc(s.file)}" ${blocked() ? 'disabled' : ''}>${ssPct(s) >= 0 ? cmRing(Math.floor(Math.min(100, ssPct(s)))) : icon('save')}<span><b>${esc(ssName(s.file))}</b><small>${esc(slotLabel(s.file))}</small>${s.gameSaved ? `<small class="doc-when">${esc(tv('shSaved',{time:cmTime(s.gameSaved)}))}</small>` : ''}<span class="ss-chips">${chips(s)}</span></span></button>`).join('')}</div>`;
+    return `<div class="cm-slots" role="radiogroup" aria-label="${esc(label)}">${docSlots().map(s=>`<button type="button" class="cm-slot${s.file === slot ? ' on' : ''}" role="radio" aria-checked="${s.file === slot}" data-action="${action}" data-slot="${esc(s.file)}" ${blocked() ? 'disabled' : ''}>${ssPct(s) >= 0 ? cmRing(Math.floor(Math.min(100, ssPct(s)))) : icon('save')}<span><b>${esc(ssName(s.file))}</b><small>${esc(slotLabel(s.file))}</small>${saveT(s) ? `<small class="doc-when">${esc(tv('shSaved',{time:gameTime(saveT(s))}))}</small>` : ''}<span class="ss-chips">${chips(s)}</span></span></button>`).join('')}</div>`;
   }
   // what happens, in one picture: this one goes (to My backups), that one comes in
   function ssSwap(slot, title, pct) {
@@ -1238,7 +1275,7 @@
   const bkKey = (b, slot) => ssKey('back-' + b.id, slot);
   function bkRow(b) {
     const open = cm.bk.open === b.id, name = b.save || slotLabel(b.slot), slot = open ? bkSlot(b) : '';
-    const meta = [Number.isFinite(b.progress) ? tv('slotPct',{p:pctText(Math.min(100, b.progress))}) : '', b.gameSaved ? cmTime(b.gameSaved) : '', b.mine ? '' : b.user].filter(Boolean).join(' · ');
+    const meta = [Number.isFinite(b.progress) ? tv('slotPct',{p:pctText(Math.min(100, b.progress))}) : '', gameTime(saveT(b)), b.mine ? '' : b.user].filter(Boolean).join(' · ');   // the save's game time; b.when (kept) stays this PC's
     const box = !open ? '' : !ssReady() ? ssNoSave('back')
       : `<div class="cm-get bk-box"><div class="cm-get-head">${icon('undo')}<strong>${esc(t('bkInto'))}</strong></div>${ssSlots(slot, 'bkSlot', t('bkInto'))}${ssSwap(slot, name, Number.isFinite(b.progress) ? b.progress : null)}${ssWarn(slot, bkKey(b, slot))}<p class="cm-note">${icon('shield')}<span>${esc(t('bkNote'))}</span></p>${button(t('bkGo'),'bkGo','primary cm-getbtn',blocked() || !slot || ssMustTick(slot) && cm.sure !== bkKey(b, slot),`data-id="${esc(b.id)}" data-slot="${esc(slot)}"`)}</div>`;
     return `<li class="bk-row${open ? ' open' : ''}"><div class="bk-line">${Number.isFinite(b.progress) ? `<span class="bk-ring">${cmRing(Math.floor(Math.min(100, b.progress)))}</span>` : `<span class="bk-ic">${icon('save')}</span>`}<div class="bk-t"><b>${esc(name)}</b>${b.edited ? `<em class="ss-chip spare">${esc(t('bkEdited'))}</em>` : ''}<small>${esc(meta)}</small><small class="bk-when">${icon('clock')}<span>${esc(b.before ? tv('bkBefore',{time:cmTime(b.when),name:b.before}) : cmTime(b.when))}</span></small></div>${button(t(open ? 'cmCancel' : 'bkPut'),'bkPut',open ? 'small-btn ghost' : 'small-btn primary',running(),`data-id="${esc(b.id)}" aria-expanded="${open}"`)}</div>${box}</li>`;
@@ -1271,9 +1308,9 @@
     const src = [...fresh, ...list].find(s=>s.id === sh.source);
     // 2026-12-08 owner: "why all these saves ... either he can browse from folder or download the save from his ps5! and then it
     // shows": two big choices; only the saves that just came (that folder, or that PS5 download) show, the older ones fold away
-    const when = s => s.gameSaved || s.saved || 0, byNew = l => [...l].sort((x,y)=>when(y) - when(x));
+    const when = saveT, byNew = l => [...l].sort((x,y)=>when(y) - when(x));   // 2026-12-12: newest in the game's Load menu first
     const tile = (s, i, l) => { const p = Number(s.progress), has = s.progress !== null && s.progress !== undefined && Number.isFinite(p);
-      return `<button type="button" class="cm-src${s.id === sh.source ? ' on' : ''}${s.id === cm.glow ? ' glow' : ''}" role="radio" aria-checked="${s.id === sh.source}" data-action="cmSource" data-id="${esc(s.id)}" ${sh.sending ? 'disabled' : ''}>${has ? cmRing(Math.floor(Math.min(100, p))) : icon('save')}<span>${s.id === cm.glow ? `<em class="cm-new">${icon('check')} ${esc(t('shJust'))}</em>` : ''}<b>${esc(s.subtitle || slotLabel(s.file) || s.file)}</b>${has ? `<small class="cm-src-p">${esc(tv('slotPct',{p:pctText(p)}))}</small>` : ''}<small class="doc-when">${esc(tv('shSaved',{time:cmTime(when(s))}))}</small><small>${esc([String(s.user || '').replace(/^Folder: /, ''), slotLabel(s.file)].filter(Boolean).join(' · '))}</small>${l.length > 1 && !i ? `<span class="ss-chips"><em class="ss-chip spare">${icon('clock')}${esc(t('shNewest'))}</em></span>` : ''}</span></button>`; };   // 2026-12-05 (owner): which save, from where, %, local date and time
+      return `<button type="button" class="cm-src${s.id === sh.source ? ' on' : ''}${s.id === cm.glow ? ' glow' : ''}" role="radio" aria-checked="${s.id === sh.source}" data-action="cmSource" data-id="${esc(s.id)}" ${sh.sending ? 'disabled' : ''}>${has ? cmRing(Math.floor(Math.min(100, p))) : icon('save')}<span>${s.id === cm.glow ? `<em class="cm-new">${icon('check')} ${esc(t('shJust'))}</em>` : ''}<b>${esc(s.subtitle || slotLabel(s.file) || s.file)}</b>${has ? `<small class="cm-src-p">${esc(tv('slotPct',{p:pctText(p)}))}</small>` : ''}<small class="doc-when">${esc(tv('shSaved',{time:gameTime(when(s))}))}</small><small>${esc([String(s.user || '').replace(/^Folder: /, ''), slotLabel(s.file)].filter(Boolean).join(' · '))}</small>${l.length > 1 && !i ? `<span class="ss-chips"><em class="ss-chip spare">${icon('clock')}${esc(t('shNewest'))}</em></span>` : ''}</span></button>`; };   // 2026-12-05 (owner): which save, from where, %, date and time (2026-12-12: the game's)
     const grid = l => `<div class="cm-srcs" role="radiogroup" aria-label="${esc(t('cmStep1'))}">${byNew(l).map(tile).join('')}</div>`;
     const freshIds = new Set(fresh.map(s=>s.id)), mine = list.filter(s=>s.id === sh.source && !freshIds.has(s.id)), older = byNew(list.filter(s=>!freshIds.has(s.id) && s.id !== sh.source));
     const fromWord = cm.from?.kind === 'folder' ? tv('shFromF',{name:String(cm.from.user || '').replace(/^Folder: /, '')}) : t('shFromP');
@@ -1962,7 +1999,7 @@
   // open counts as open (the other one can be opened).
   const accOpen = a => !!a && !a.noSave && (state?.entryId != null ? a.entryId === state.entryId : a.owner === state?.user?.id);
   const accVer = a => !a || a.noSave || !(state?.accounts || []).some(b=>b !== a && !b.noSave && b.owner === a.owner) ? '' : String(a.region || a.title || '');
-  const accSaved = (a, day) => (accVer(a) ? accVer(a) + ' · ' : '') + (a?.saved ? 'GTA VI saved ' + (day ? new Date(a.saved*1000).toLocaleDateString() : new Date(a.saved*1000).toLocaleString()) : 'GTA VI save');
+  const accSaved = (a, day) => (accVer(a) ? accVer(a) + ' · ' : '') + (a?.saved ? 'GTA VI saved ' + gameTime(a.saved, day) : 'GTA VI save');   // 2026-12-12: the PS5's clock
   function accountCard() {
     if (!state?.console || !state.paired) return '';
     const u = state.user, cur = (state.accounts || []).find(accOpen);
@@ -2007,13 +2044,9 @@
   }
   // 2026-12-04 (a user's idea on Discord): one upload already sends every prepared save of this account; the page now shows
   // them and offers to change another save too, so nobody pairs again just to send a second save.
-  // 0.6.0 (the owner: "I have 2 saves 100%, which one is the one I just updated? make it easy"): where to open each
-  // uploaded save in the game. The game's Continue opens the Autosave; a manual save is picked in Load Game, by its number
-  // (slotLabel: as the game numbers them). 2026-12-12 (audit): the engine sets only the save's own saved-at time (money.
-  // stamp_saved, Trial), not the time the PS5 keeps with the file, so the game's list may still show the old date. The
-  // line leads with the save's number and says so; it no longer shows the edit time for a manual save.
-  // 0.6.4: a swapped save shows in the game with the name and % of the save swapped in (engine _import_slot: SUBTITLE),
-  // not the old save's (the owner's screenshot said both). One short line.
+  // 0.6.0 had an "In the game: Load Game → ..." box on each save's card (Upload page and Upload complete). 2026-12-12 the
+  // owner, with a screenshot of it: "remove this no need to always show it here". Gone (gameWhere, .game-where, gwIn,
+  // gwLoadWord, gwContWord, gwNot); the save lists already show each save's time as the game's Load menu does.
   // 0.6.10 (the owner: "always warn them about the autosave ... say to switch it to the normal one"): the game writes the
   // Autosave again while you play, and Continue / Load Game pick different saves, so edits to it look lost. A warning
   // under the save picker, with one click to the newest normal save of the same account.
@@ -2024,16 +2057,6 @@
     const L = other ? saveLabel(other.file) : null;
     const name = other ? (L.name || other.subtitle || slotLabel(other.file)) : '';
     return `<div class="banner warn autosave-warn" role="alert">${icon('alert')}<span><strong>${esc(t('autoWarnTitle'))}</strong> ${esc(t('autoWarnBody'))}</span>${other ? `<button class="btn" data-action="pickSlot" data-value="${esc(other.file)}">${esc(tv('autoWarnSwitch',{name}))}</button>` : `<em class="muted small">${esc(t('autoWarnNone'))}</em>`}</div>`;
-  }
-  function gameWhere(s) {
-    const auto = /memory\.dat$/i.test(s.inner || '') || /sce_sdmemory/i.test(s.file || ''), sw = s.swappedFrom, at = auto ? s.editedAt || s.gameSaved : 0;
-    const name = (sw && sw.subtitle) || s.subtitle || '', progress = sw ? sw.progress : s.progress;
-    const time = at ? new Date(at * 1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : '';
-    const what = [name ? `“${name}”` : '', progress == null ? '' : pctText(progress), time ? tv('gwSaved',{time}) : ''].filter(Boolean).join(' · ');
-    const b = w => `<b>${esc(w)}</b>`, tail = `${what ? ` · ${esc(what)}` : ''}`, trial = s.editedAt ? ' <em class="trial-chip">Trial</em>' : '';
-    if (auto) return `<div class="game-where">${icon('info')}<span>${th('gwIn',{what:b(t('gwContWord'))})}${tail}${trial}</span></div>`;
-    const slot = slotLabel(s.file);
-    return `<div class="game-where">${icon('info')}<span>${th('gwIn',{what:`${b(t('gwLoadWord'))} → ${b(slot)}`})}${tail} <i class="gw-not">${th('gwNot',{cont:esc(t('gwContWord'))})}</i>${trial}<small class="gw-date">${esc(tv('gwOldDate',{slot}))}</small></span></div>`;
   }
   // 2026-12-12 (a known cause of "my edit is gone"): PS Plus auto-sync can put an older copy of the save back. One line
   // under the list of saves that go up, and under the list on Upload complete
@@ -2085,7 +2108,7 @@
     if (!mods.length || !state.readyToUpload) return '';
     const row = s=>{ const L = saveLabel(s.file), n = (s.changes || []).length, sw = s.swappedFrom;
       const swapTo = sw ? `<p class="swap-upload">${icon('refresh')}<span>Replaced by <b>“${esc(sw.subtitle || slotLabel(sw.file))}”</b> from ${esc(sw.user || 'another user')}</span></p>` : '';
-      return `<li><span>${icon('save')}<b>${esc(L.name || s.subtitle || slotLabel(s.file))}</b><small>${esc(L.name ? (s.subtitle || slotLabel(s.file)) : slotLabel(s.file))}</small></span><span class="mono">${sw ? 'Swapped' : n ? `${money(n)} ${n === 1 ? 'change' : 'changes'}` : 'Changed'}</span>${swapTo}${gameWhere(s)}${wearDone(s)}${skippedLine(s)}</li>`; };
+      return `<li><span>${icon('save')}<b>${esc(L.name || s.subtitle || slotLabel(s.file))}</b><small>${esc(L.name ? (s.subtitle || slotLabel(s.file)) : slotLabel(s.file))}</small></span><span class="mono">${sw ? 'Swapped' : n ? `${money(n)} ${n === 1 ? 'change' : 'changes'}` : 'Changed'}</span>${swapTo}${wearDone(s)}${skippedLine(s)}</li>`; };
     return `<div class="prepared-saves"><div class="ps-head"><strong>${mods.length === 1 ? '1 save goes up' : `${money(mods.length)} saves go up together`}</strong>${button('+ Change another save too','editAgain','small-btn ghost',blocked(),`title="${esc(`Another save of ${state.user?.name || 'this user'} goes up in the same upload, no new pairing`)}"`)}</div><ul>${mods.map(row).join('')}</ul>${syncTip()}</div>`;
   }
   // The step shown as current: Switch account belongs to Download, Back to edit to Edit save.
@@ -2539,15 +2562,16 @@
     return tabN + rowN + (c.id === 'completion' ? cxCount() : c.id === 'characters' ? chCount() : 0);
   }
   // 2026-12-11 (the owner: "better images with animated photos of what they offer ... super organized and in line together"):
-  // every tile has the same build: four photos that fade into each other (one strip, ui/cats/<id>.webp, made by
-  // tools/make_cat_pics.py), the name, one short line. --ecat-h: the half row (two even rows on a narrower page); --ecat-c: the
-  // longest name, so all names have one size that fits on one line. Looks and movement: ui/cats.css
+  // every tile has the same build: one photo (the first of its strip ui/cats/<id>.webp, made by tools/make_cat_pics.py), the
+  // name, one short line. 2026-12-12 the photo stands still (the owner: "dont switch it keep it static man", "like dont switch
+  // images"): it used to fade through the strip's four photos. --ecat-h: the half row (two even rows on a narrower page);
+  // --ecat-c: the longest name, so all names have one size that fits on one line. Looks: ui/cats.css
   const catPic = (id, frames) => frames.map(k=>`<svg class="ecat-f" viewBox="0 0 320 320" preserveAspectRatio="xMidYMid slice" focusable="false"><image href="cats/${id}.webp" x="${k ? -320 * k : 0}" width="1280" height="320"/></svg>`).join('');
   const catHint = (c, k) => k ? th('tabPicked',{n:`<b>${money(k)}</b>`}) : esc(c.hint);
   function catBar(list, picked, partsOf) {
     const n = list.length;
     return `<div class="ecat-bar" style="--ecat-n:${n};--ecat-h:${Math.ceil(n / 2)};--ecat-c:${Math.max(8, ...list.map(c=>c.name.length))}" role="tablist" aria-label="Categories">${list.map(c=>{ const on = edCat === c.id, k = catPicked(c, picked, partsOf(c).rows);
-      return `<button type="button" role="tab" class="ecat-tile ecat-${c.id}${on ? ' on' : ''}" id="cat-${c.id}" data-action="edCat" data-cat="${c.id}" aria-selected="${on}" aria-controls="ecat-pane-${c.id}"><span class="ecat-pic" aria-hidden="true">${catPic(c.id, [0, 1, 2, 3])}</span><span class="ecat-rim" aria-hidden="true"></span><span class="ecat-name">${esc(c.name)}</span>${c.trial ? `<em class="trial-chip ecat-trial">${esc(t('trialTag'))}</em>` : ''}<small class="ecat-hint">${catHint(c, k)}</small></button>`; }).join('')}</div>`;
+      return `<button type="button" role="tab" class="ecat-tile ecat-${c.id}${on ? ' on' : ''}" id="cat-${c.id}" data-action="edCat" data-cat="${c.id}" aria-selected="${on}" aria-controls="ecat-pane-${c.id}"><span class="ecat-pic" aria-hidden="true">${catPic(c.id, [0])}</span><span class="ecat-rim" aria-hidden="true"></span><span class="ecat-name">${esc(c.name)}</span>${c.trial ? `<em class="trial-chip ecat-trial">${esc(t('trialTag'))}</em>` : ''}<small class="ecat-hint">${catHint(c, k)}</small></button>`; }).join('')}</div>`;
   }
   // 2026-12-11 The rail: all categories in one slim row at the top of the page once the tiles have scrolled away (spyChapter).
   // It took the place of the strip in the bottom bar (the owner: "remove this as well")
@@ -2565,11 +2589,10 @@
   }
   // 2026-12-12 (audit): a manual save is named as the game numbers it, from 1 (SARC0000 is Manual save 1, SARC0001 Manual save 2)
   function slotLabel(file) { const m = String(file || '').match(/SARC0*(\d+)/i); return m ? `Manual save ${Number(m[1]) + 1}` : 'Autosave'; }
-  // 2026-12-05 (owner): the save list shows the game's own completion and when the game saved it, in this PC's time
+  // 2026-12-05 (owner): the save list shows the game's own completion and when the game saved it. 2026-12-12: the time the
+  // game's Load menu lists, in the PS5's clock (an edited save keeps it in the game, so it keeps it here; "Prepared" marks it)
   function slotMeta(s) {
-    const at = s.editedAt || s.gameSaved;      // 0.6.0: an edited save shows the time it was edited (its saved-at is now)
-    const when = at ? new Date(at * 1000).toLocaleString(window.UI_LANGUAGES?.[lang]?.locale || [], {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '';
-    return [s.progress == null ? '' : tv('slotPct',{p:pctText(s.progress)}), when].filter(Boolean).join(' · ');
+    return [s.progress == null ? '' : tv('slotPct',{p:pctText(s.progress)}), gameTime(saveT(s))].filter(Boolean).join(' · ');
   }
   function pctText(p) { return `${Number(p).toFixed(1).replace(/\.0$/, '')}%`; }
   // 2026-12-05 (0.5.0), the owner: every save in Save Swap's list gets a star, a name of his own, an info card (what is
@@ -2625,7 +2648,7 @@
     const fresh = Date.now() - (swap.infoAt || 0) < 400 ? ' enter' : '';   // the pop plays once, not on every redraw
     const p = i.progress != null && Number.isFinite(Number(i.progress)) ? Math.max(0, Math.min(100, Number(i.progress))) : null;
     const ring = p == null ? '' : `<div class="si-ring${p >= 99.5 ? ' full' : ''}${fresh}" style="--si-p:${p.toFixed(1)}" role="img" aria-label="${esc(pctText(p) + ' complete')}"><b>${esc(pctText(p))}</b><small>complete</small></div>`;
-    const when = new Date((i.gameSaved || i.saved) * 1000).toLocaleString([], {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    const when = gameTime(saveT(i));   // 2026-12-12: as the game's Load menu lists it
     const sum = swapCarsView(i.id) || `<div class="swap-sum">${skeleton(1)}</div>`;
     const acts = L.del ? button('↺ Restore to the list','swapRestore','primary',false,`data-id="${esc(i.id)}"`)
       : `${button(L.fav ? '★ Favorite' : '☆ Add to favorites','swapFav',`ghost small-btn si-fav${L.fav ? ' on' : ''}`,false,`data-id="${esc(i.id)}"`)}${button('✎ Rename','swapRen','ghost small-btn',false,`data-id="${esc(i.id)}"`)}${button(t('insName'),'inspectOpen','ghost small-btn',false,`data-ins="${esc(i.id)}"`)}${swap.multi ? '' : button('Pick this save →','swapInfoPick','primary',blocked() || swap.pick === i.id,`data-id="${esc(i.id)}"`)}`;
@@ -2677,8 +2700,9 @@
     const tab = swap.tab === 'fav' && favs.length ? 'fav' : swap.tab === 'del' && binned.length ? 'del' : '';
     const name = i => i.user || 'Unknown user', users = [...new Set(live.map(name))];
     const all = !tab && swap.user === '*', user = tab ? '' : all ? '*' : users.includes(swap.user) ? swap.user : users[0] || '';
-    const day = s => new Date(s * 1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-    const mine = (tab === 'fav' ? favs : tab === 'del' ? binned : live.filter(i=>all || name(i) === user)).sort((a,b)=>(swapFavOf(b) ? 1 : 0) - (swapFavOf(a) ? 1 : 0) || (b.progress ?? -1) - (a.progress ?? -1) || (b.gameSaved || b.saved) - (a.gameSaved || a.saved));
+    const day = s => new Date(s * 1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});   // this PC's clock: a download's day (sessDay)
+    // 2026-12-12 (the owner: "recent saves"): ★ first (0.5.0), then the newest in the game's Load menu, the % last
+    const mine = (tab === 'fav' ? favs : tab === 'del' ? binned : live.filter(i=>all || name(i) === user)).sort((a,b)=>(swapFavOf(b) ? 1 : 0) - (swapFavOf(a) ? 1 : 0) || saveT(b) - saveT(a) || (b.progress ?? -1) - (a.progress ?? -1));
     // 0.5.6, the owner: "straight to the point, what my current download have it will show ... why u go to previous old
     // ones and show them, its a mess". A PS5 user's list shows only its newest download (and ★ saves, and the picked
     // one); older downloads wait behind "Show older downloads", where a save copied in again and again counts once.
@@ -2705,9 +2729,9 @@
       + (users.length > 1 || (tab && users.length) || hiddenU.length ? `<button type="button" class="swap-more swap-dropbtn${swap.showAll ? ' open' : ''}" data-action="swapShowAll" aria-expanded="${!!swap.showAll}" aria-controls="swap-drop">${icon('grid')}<span>${swap.showAll ? 'Close' : `Change source (${users.length})`}</span><span class="sd-caret" aria-hidden="true">▾</span></button>` : '');
     const toolsRow = favChip + delChip + cleanBtn;
     // the drop-down: a search box, PS5 users and folders in two groups, each with its count and newest save; a pick closes it
-    const sdNewest = u => Math.max(0, ...live.filter(i=>name(i) === u).map(i=>i.gameSaved || i.saved || 0));
+    const sdNewest = u => Math.max(0, ...live.filter(i=>name(i) === u).map(saveT));   // its newest save in the game's Load menu
     const sdRow = u => { const n = live.filter(i=>name(i) === u).length, w = sdNewest(u);
-      return `<button type="button" class="swap-chip sd-row${u === user && !all && !tab ? ' on' : ''}" data-action="swapUser" data-user="${esc(u)}" data-q="${esc(u.toLowerCase())}" aria-pressed="${u === user && !all && !tab}"${swap.q && !u.toLowerCase().includes(swap.q) ? ' hidden' : ''}><span class="sd-ic${isFolder(u) ? ' fold' : ''}">${icon(isFolder(u) ? 'folder' : 'user')}</span><span class="sd-name">${esc(isFolder(u) ? u.replace(/^Folder: /, '') : u)}</span><small>${n} ${n === 1 ? 'save' : 'saves'}${w ? ' · ' + esc(day(w)) : ''}</small></button>`; };
+      return `<button type="button" class="swap-chip sd-row${u === user && !all && !tab ? ' on' : ''}" data-action="swapUser" data-user="${esc(u)}" data-q="${esc(u.toLowerCase())}" aria-pressed="${u === user && !all && !tab}"${swap.q && !u.toLowerCase().includes(swap.q) ? ' hidden' : ''}><span class="sd-ic${isFolder(u) ? ' fold' : ''}">${icon(isFolder(u) ? 'folder' : 'user')}</span><span class="sd-name">${esc(isFolder(u) ? u.replace(/^Folder: /, '') : u)}</span><small>${n} ${n === 1 ? 'save' : 'saves'}${w ? ' · ' + esc(gameTime(w)) : ''}</small></button>`; };
     const psU = users.filter(u=>!isFolder(u)).sort((a,b)=>sdNewest(b) - sdNewest(a)), fdU = users.filter(isFolder).sort((a,b)=>sdNewest(b) - sdNewest(a));
     const sdGroup = (title, list) => list.length ? `<div class="sd-group"><h5>${esc(title)} <small>${list.length}</small></h5><div class="sd-list">${list.map(sdRow).join('')}</div></div>` : '';
     const mineRow = (u, on) => `<div class="sd-mine-row${on ? ' on' : ''}"><span class="sd-ic">${icon('user')}</span><span class="sd-name">${esc(u)}</span><small>${allItems.filter(i=>(i.user || 'Unknown user') === u).length} saves</small><button type="button" class="btn small-btn ${on ? 'ghost' : 'primary'}" data-action="swapMine" data-user="${esc(u)}">${on ? 'Not mine' : 'This is mine'}</button></div>`;
@@ -2724,8 +2748,8 @@
     const tools = i => { const L = lab(i); return `<div class="swap-tools" role="group" aria-label="${esc('Save tools: ' + (L.name || i.subtitle || slotLabel(i.file)))}">${tool('swapInfo', i, icon('info'), 'What is inside', 'info')}${tab === 'del' ? tool('swapRestore', i, icon('undo'), 'Restore to the list', 'restore') : tool('swapFav', i, L.fav ? '★' : '☆', L.fav ? 'Remove from favorites' : 'Add to favorites', L.fav ? 'fav on' : 'fav') + tool('swapRen', i, icon('edit'), 'Rename (in this tool only)', 'ren') + tool('swapDel', i, icon('trash'), 'Delete from this list', 'del')}</div>`; };
     const renRow = i => `<div class="swap-src renaming" data-src="${esc(i.id)}"><div class="swap-ren-row"><input class="text-input swap-ren-input" id="swap-ren" data-id="${esc(i.id)}" maxlength="40" placeholder="${esc(i.subtitle || slotLabel(i.file))}" value="${esc(lab(i).name || '')}" autocomplete="off" spellcheck="false" aria-label="${esc('A name for ' + (i.subtitle || slotLabel(i.file)))}">${button('Save name','swapRenDone','primary small-btn',false,`data-id="${esc(i.id)}"`)}${button('Cancel','swapRenCancel','ghost small-btn')}</div><small class="muted">Only in this tool: the game keeps “${esc(i.subtitle || slotLabel(i.file))}”. Empty takes the name off.</small></div>`;
     const card = (i,k) => swap.ren === i.id ? renRow(i) : `<div class="swap-src${lab(i).fav ? ' fav' : ''}${tab === 'del' ? ' gone' : ''}" data-src="${esc(i.id)}"${lab(i).fav ? ' data-fav="1"' : ''}>${tab === 'del' ? pickGone(i) : pick(i,k)}${tools(i)}</div>`;
-    const pickGone = i => `<div class="car-pick swap-pick swap-gone"><span class="gun-text"><span class="gun-name">${esc(lab(i).name || i.subtitle || slotLabel(i.file))}</span><small>${esc(name(i).replace(/^Folder: /, 'Folder '))} · ${esc(slotLabel(i.file))} · saved in game ${esc(day(i.gameSaved || i.saved))}</small></span>${i.progress != null ? `<span class="tag">${pctText(i.progress)}</span>` : ''}</div>`;
-    const pick = (i,k) => `<label class="car-pick swap-pick ${(swap.multi ? swap.many.has(i.id) : swap.pick === i.id) ? 'on' : ''}${swap.newFrom && (i.user || 'Unknown user') === swap.newFrom ? ' swap-new' : ''}">${swap.newFrom && (i.user || 'Unknown user') === swap.newFrom ? '<span class="swap-new-tag">Just added</span>' : ''}${swap.multi ? `<input type="checkbox" data-swapm="${esc(i.id)}" aria-label="${esc('Copy from ' + name(i) + ': ' + (lab(i).name || i.subtitle || slotLabel(i.file)))}" ${swap.many.has(i.id) ? 'checked' : ''} ${blocked() || (!swap.many.has(i.id) && swap.many.size >= SWAP_MANY_MAX) ? 'disabled' : ''}>` : `<input type="radio" name="swap-src" data-swap="${esc(i.id)}" aria-label="${esc('Copy from ' + name(i) + ': ' + (lab(i).name || i.subtitle || slotLabel(i.file)))}" ${swap.pick === i.id ? 'checked' : ''} ${blocked() ? 'disabled' : ''}>`}<span class="gun-text"><span class="gun-name">${lab(i).fav ? '<span class="swap-star" aria-label="Favorite">★</span>' : ''}${esc(lab(i).name || i.subtitle || slotLabel(i.file))}</span>${lab(i).name ? `<small class="swap-src-game">In the game: “${esc(i.subtitle || slotLabel(i.file))}”</small>` : ''}<small>${all || tab ? `${esc(name(i))} · ` : ''}${esc(slotLabel(i.file))} · saved in game ${esc(day(i.gameSaved || i.saved))}${i === best && mine.length > 1 ? ' · most complete' : ''}</small></span>${i.region ? `<span class="region-badge" title="${esc(i.title || '')}">${esc(i.region)}</span>` : ''}${i.progress != null ? `<span class="tag ${i.progress >= 99.5 ? 'ok' : ''}">${pctText(i.progress)}</span>` : ''}</label>`;
+    const pickGone = i => `<div class="car-pick swap-pick swap-gone"><span class="gun-text"><span class="gun-name">${esc(lab(i).name || i.subtitle || slotLabel(i.file))}</span><small>${esc(name(i).replace(/^Folder: /, 'Folder '))} · ${esc(slotLabel(i.file))} · saved in game ${esc(gameTime(saveT(i)))}</small></span>${i.progress != null ? `<span class="tag">${pctText(i.progress)}</span>` : ''}</div>`;
+    const pick = (i,k) => `<label class="car-pick swap-pick ${(swap.multi ? swap.many.has(i.id) : swap.pick === i.id) ? 'on' : ''}${swap.newFrom && (i.user || 'Unknown user') === swap.newFrom ? ' swap-new' : ''}">${swap.newFrom && (i.user || 'Unknown user') === swap.newFrom ? '<span class="swap-new-tag">Just added</span>' : ''}${swap.multi ? `<input type="checkbox" data-swapm="${esc(i.id)}" aria-label="${esc('Copy from ' + name(i) + ': ' + (lab(i).name || i.subtitle || slotLabel(i.file)))}" ${swap.many.has(i.id) ? 'checked' : ''} ${blocked() || (!swap.many.has(i.id) && swap.many.size >= SWAP_MANY_MAX) ? 'disabled' : ''}>` : `<input type="radio" name="swap-src" data-swap="${esc(i.id)}" aria-label="${esc('Copy from ' + name(i) + ': ' + (lab(i).name || i.subtitle || slotLabel(i.file)))}" ${swap.pick === i.id ? 'checked' : ''} ${blocked() ? 'disabled' : ''}>`}<span class="gun-text"><span class="gun-name">${lab(i).fav ? '<span class="swap-star" aria-label="Favorite">★</span>' : ''}${esc(lab(i).name || i.subtitle || slotLabel(i.file))}</span>${lab(i).name ? `<small class="swap-src-game">In the game: “${esc(i.subtitle || slotLabel(i.file))}”</small>` : ''}<small>${all || tab ? `${esc(name(i))} · ` : ''}${esc(slotLabel(i.file))} · saved in game ${esc(gameTime(saveT(i)))}${i === best && mine.length > 1 ? ' · most complete' : ''}</small></span>${i.region ? `<span class="region-badge" title="${esc(i.title || '')}">${esc(i.region)}</span>` : ''}${i.progress != null ? `<span class="tag ${i.progress >= 99.5 ? 'ok' : ''}">${pctText(i.progress)}</span>` : ''}</label>`;
     // 2026-12-05 (owner): "add folder is very not seen ... a nice folder look, yellow and glowing", first in the row
     const addFolderBtn = PHONE ? browseButtons() : `<button type="button" class="swap-folder" data-action="swapBrowse" aria-label="Add a folder: browse your PC or a USB stick for saves" ${blocked() ? 'disabled' : ''}><span class="sf-ico" aria-hidden="true"><svg viewBox="0 0 48 40"><defs><linearGradient id="sfg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#ffb21e"/></linearGradient></defs><path d="M3 8a4 4 0 0 1 4-4h11l5 5h18a4 4 0 0 1 4 4v3H3z" fill="#e9a20f"/><path d="M2 15a3 3 0 0 1 3-3h38a3 3 0 0 1 3 3l-2 19a4 4 0 0 1-4 3.6H8a4 4 0 0 1-4-3.6z" fill="url(#sfg)"/><path d="M24 18v12M18 24h12" stroke="#7a4a00" stroke-width="3" stroke-linecap="round"/></svg></span><span class="sf-text"><b>Add a folder</b><small>Browse your PC or a USB stick for saves</small></span></button>`;
     const list = sw.loading ? skeleton(2) : sw.error ? `<p class="inline-error">${esc(sw.error)}</p>` : !sw.data ? ''
@@ -5329,7 +5353,6 @@
   function libEditView() {
     if (state?.libedit) return editView();
     const sw = aux.swap || {}, items = sw.data?.items || [];
-    const day = s => new Date(s * 1000).toLocaleString([], {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
     if (libWant && items.some(i=>i.user === libWant)) { libPick = items.find(i=>i.user === libWant).id; libUser = libWant; libHidden = false; libWant = ''; }   // a folder just added: its saves
     if (!items.some(i=>i.id === libPick)) libPick = items[0]?.id || '';
     const folderRow = `<form class="swap-folder" id="swap-folder-form"><label class="swap-folder-label" for="swap-folder">${icon('folder')}<span><b>Add saves from a folder</b><small>A folder, ZIP or file anywhere on this PC (Desktop, Downloads …): PS5 save images (sdimg_SAVEDATASARC0000 …) are unlocked through GarlicSaves, decrypted saves (memory.dat, SARC0000 …) are used as they are. They join the list below as “Folder: …” and get picked.</small></span></label><div class="swap-folder-row"><input class="text-input mono" id="swap-folder" name="swap-folder" placeholder="Paste a folder path, or press Browse" autocomplete="off" spellcheck="false" value="${esc(swap.folder)}" ${blocked() ? 'disabled' : ''}>${browseButtons()}<button class="btn small-btn" type="submit" ${blocked() || !swap.folder.trim() ? 'disabled' : ''}>Add</button></div></form>`;
@@ -5341,7 +5364,7 @@
     const users = [...new Set(pool.map(who))];
     if (libWant && users.includes(libWant)) libUser = libWant;
     if (!users.includes(libUser)) libUser = users.includes(who(items.find(i=>i.id === libPick) || {})) ? who(items.find(i=>i.id === libPick)) : users[0] || '';
-    const seen = new Set(), all = pool.filter(i=>who(i) === libUser).sort((a,b)=>(b.gameSaved || b.saved) - (a.gameSaved || a.saved));
+    const seen = new Set(), all = pool.filter(i=>who(i) === libUser).sort((a,b)=>saveT(b) - saveT(a));   // 2026-12-12: newest in the game's Load menu first
     const newest = all.filter(i=>{ const k = (i.subtitle || '') + '|' + i.file; if (seen.has(k)) return false; seen.add(k); return true; });
     const shown = libAll || libHidden ? all : newest, older = all.length - newest.length;
     if (!shown.some(i=>i.id === libPick)) libPick = shown[0]?.id || '';
@@ -5352,7 +5375,7 @@
     const fUsers = users.filter(isFolder), pUsers = users.filter(u=>!isFolder(u));
     const chips = (fUsers.length ? `<div class="lib-group"><span class="lib-group-title">${icon('folder')}Folders</span><div class="class-chips">${fUsers.map(chip).join('')}</div></div>` : '')
       + (pUsers.length ? `<div class="lib-group"><span class="lib-group-title">${icon('user')}PS5 users</span><div class="class-chips">${pUsers.map(chip).join('')}</div></div>` : '');
-    const card = i => `<div class="lib-card ${isFolder(who(i)) ? 'lib-card-folder' : ''}"><label class="car-pick swap-pick ${i.id === libPick ? 'on' : ''}"><input type="radio" name="lib-src" value="${esc(i.id)}" ${i.id === libPick ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span><b>${esc(i.subtitle || i.file)}</b><br><small>${esc(i.file)}${i.progress != null ? ' · ' + esc(String(i.progress)) + '%' : ''} · ${esc(day(i.gameSaved || i.saved))}</small></span></label><button type="button" class="lib-hide" data-action="libHide" data-id="${esc(i.id)}" data-hide="${libHidden ? '0' : '1'}" ${blocked() ? 'disabled' : ''}>${libHidden ? 'Show again' : 'Hide'}</button></div>`;
+    const card = i => `<div class="lib-card ${isFolder(who(i)) ? 'lib-card-folder' : ''}"><label class="car-pick swap-pick ${i.id === libPick ? 'on' : ''}"><input type="radio" name="lib-src" value="${esc(i.id)}" ${i.id === libPick ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span><b>${esc(i.subtitle || i.file)}</b><br><small>${esc(i.file)}${i.progress != null ? ' · ' + esc(String(i.progress)) + '%' : ''} · ${esc(gameTime(saveT(i)))}</small></span></label><button type="button" class="lib-hide" data-action="libHide" data-id="${esc(i.id)}" data-hide="${libHidden ? '0' : '1'}" ${blocked() ? 'disabled' : ''}>${libHidden ? 'Show again' : 'Hide'}</button></div>`;
     const toggles = `<div class="lib-tools"><span class="muted small">${shown.length} ${shown.length === 1 ? 'save' : 'saves'} ${isFolder(libUser) ? 'in the folder ' + esc(plain(libUser)) : 'of ' + esc(libUser || '—')}${!libAll && !libHidden && older ? ` · ${older} older ${older === 1 ? 'copy' : 'copies'} hidden` : ''}</span>${libHidden ? '' : `<label class="lib-switch"><input type="checkbox" data-lib="all" ${libAll ? 'checked' : ''}> Show older copies</label>`}<label class="lib-switch"><input type="checkbox" data-lib="hidden" ${libHidden ? 'checked' : ''}> Show hidden (${hiddenIds.size})</label></div>`;
     const list = sw.loading ? skeleton(2) : sw.error ? `<p class="inline-error">${esc(sw.error)}</p>`
       : !items.length ? '<p class="muted small">No saves on this PC yet. Download a PS5 user, or add a folder of saves above.</p>'
@@ -5382,8 +5405,18 @@
     set('cats-line', catsLine(picked));
     for (const c of CATS) { const e = root.querySelector(`#cat-${c.id} .ecat-hint`); if (e) morphIn(e, catHint(c, catPicked(c, picked, (c.groups || []).flatMap(g=>rows.filter(i=>groupOf(i) === g))))); }
   }
+  // 2026-12-12 under "Choose a save" (in the pickers' block, so the prepared-changes warning stays right under it): the times
+  // are the PS5's (its zone, gameTime); Change picks another zone for this PS5 (UTC-12:00 to UTC+14:00 in 15 minute steps, or
+  // Automatic: the engine's guess, else this PC's zone). Kept on this PC
+  let tzOpen = false;
+  function tzLine() {
+    const pick = tzPicked(), opts = [`<option value=""${pick === null ? ' selected' : ''}>${esc(tv('tzAuto',{zone:tzLabel(tzAuto())}))}</option>`];
+    for (let m = -720; m <= 840; m += 15) opts.push(`<option value="${m}"${pick === m ? ' selected' : ''}>${tzLabel(m, true)}</option>`);
+    const change = tzOpen ? `<select class="ps5tz-pick" id="ps5tz-pick" aria-label="${esc(t('tzPick'))}">${opts.join('')}</select>` : `<button type="button" class="btn link-btn" data-action="tzOpen">${esc(t('tzChange'))}</button>`;
+    return `<p class="ps5tz" id="ps5tz">${icon('clock')}<span>${esc(tv('tzLine',{zone:tzLabel(ps5Tz())}))}</span> <span aria-hidden="true">·</span> ${change}</p>`;
+  }
   function editView() {
-    const slots = newestFirst(state.slots || []), slot = currentSlot(), newest = latest(slots.filter(s=>!s.locked)) || {};
+    const slots = newestFirst(state.slots || []), slot = currentSlot(), newest = latest(slots.filter(s=>!s.locked && !autoHidden(s))) || {};   // review 2026-12-12: of the saves listed (a newer hidden Autosave took Latest off all)
     if (!slot) return heading(t('moneyTitle'),t('noSlots'),2)+`<div class="card-body">${button(t('redownload'),'download','primary',blocked() || needKey())}</div>`;
     const common = slot.items.filter(i=>i.kind !== 'other' && !HIDDEN_KINDS.has(i.kind)), advanced = slot.items.filter(i=>i.kind === 'other'), accs = state.accounts || [];
     // every account on the PS5 at the last download: pick one, then any of its saves; no-save accounts are shown, not pickable
@@ -5416,7 +5449,7 @@
     const pane = !cats.length ? (U.none ? carsCard(slot) : '') : cats.map(paneOf).join('');
     const catsBox = `<section class="cats" id="ed-cats" tabindex="-1"><div class="cats-head"><div><h2>${icon('bolt')}Edit your save</h2><div id="cats-line">${catsLine(U.picked)}</div></div>${button(t('maxAll'),'maxEverything','max-all',blocked())}</div>${catBar(cats, U.picked, partsOf)}</section>${catRail(cats)}${pane}`;
     const lib = slot.file === LIB;
-    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${!lib && upOld() ? ssNoSave('edit') : ''}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}</div>${picksWarn()}${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${catsBox}${lib ? '' : exportNote()}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${barWrong() ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<div class="bar-why" id="bar-why" role="status">${barWhy()}</div>${lib ? '' : picksWarnLine()}<details class="review" id="review"><summary><span id="review-sum">${esc(changeCount() ? 'Review: ' + countText(changeCount()) : 'Review changes')}</span></summary><ul class="review-list" id="review-list">${reviewItems() || '<li class="muted">Nothing changed yet.</li>'}</ul></details><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button('Undo all','resetAll','ghost small-btn',blocked() || !(changeCount() || anyWrong()))}${lib ? button('Save as new copy','patchNew','ghost small-btn',blocked() || !canPatch()) : ''}${button(lib ? 'Save (overwrite)' : t('generate')+' →','patch','primary',blocked() || !canPatch())}</span></div></div>`;
+    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${!lib && upOld() ? ssNoSave('edit') : ''}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}${tzLine()}</div>${picksWarn()}${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${catsBox}${lib ? '' : exportNote()}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${barWrong() ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<div class="bar-why" id="bar-why" role="status">${barWhy()}</div>${lib ? '' : picksWarnLine()}<details class="review" id="review"><summary><span id="review-sum">${esc(changeCount() ? 'Review: ' + countText(changeCount()) : 'Review changes')}</span></summary><ul class="review-list" id="review-list">${reviewItems() || '<li class="muted">Nothing changed yet.</li>'}</ul></details><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button('Undo all','resetAll','ghost small-btn',blocked() || !(changeCount() || anyWrong()))}${lib ? button('Save as new copy','patchNew','ghost small-btn',blocked() || !canPatch()) : ''}${button(lib ? 'Save (overwrite)' : t('generate')+' →','patch','primary',blocked() || !canPatch())}</span></div></div>`;
   }
   function savesLine() {
     const l = limits();
@@ -5507,7 +5540,7 @@
     if (!c.accounts.some(a=>a.owner === chosenOwner)) chosenOwner = c.default;
     const pick = c.accounts.find(a=>a.owner === chosenOwner);
     const others = c.others || [];   // accounts on the PS5 without a GTA VI save yet: found, but nothing to download
-    const options = c.accounts.map(a=>({value:a.owner,title:a.name,sub:(a.saved ? 'GTA VI saved '+new Date(a.saved*1000).toLocaleString() : '')+((a.regions || []).length > 1 ? `${a.saved ? ' · ' : ''}2 game versions: ${a.regions.join(', ')}` : ''),badge:a.new ? 'New account' : a.owner === c.default ? 'Last played' : ''})).concat(others.map(o=>({value:'none:'+o.owner,title:o.name,sub:(o.new ? 'New account' : 'On this PS5')+' · no GTA VI save yet',badge:'No save',badgeClass:'warn',disabled:true})));
+    const options = c.accounts.map(a=>({value:a.owner,title:a.name,sub:(a.saved ? 'GTA VI saved '+gameTime(a.saved) : '')+((a.regions || []).length > 1 ? `${a.saved ? ' · ' : ''}2 game versions: ${a.regions.join(', ')}` : ''),badge:a.new ? 'New account' : a.owner === c.default ? 'Last played' : ''})).concat(others.map(o=>({value:'none:'+o.owner,title:o.name,sub:(o.new ? 'New account' : 'On this PS5')+' · no GTA VI save yet',badge:'No save',badgeClass:'warn',disabled:true})));
     return heading('Choose a console user','Your saves are ready. Choose whose GTA VI saves to download.',stepOf(state))+`<div class="card-body choose-page"><div class="choose-card"><div class="ok-line">${icon('check')}<span>Save list received from your PS5 · ${c.accounts.length} ${c.accounts.length === 1 ? 'account' : 'accounts'} with GTA VI saves${others.length ? ` · ${others.length} without` : ''}</span></div>${others.length ? `<p class="muted small">New user not in the list yet? Sign in as them on the PS5, play GTA VI and save once, go back to the home screen, then download again.</p>` : ''}${dropdown('owner','Console user',options,chosenOwner,'pickOwner',pending)}<div class="actions">${button(`Download ${pick ? pick.name + '’s' : ''} saves →`,'confirmOwner','primary',pending)}</div></div><p class="muted small countdown-note">The PS5 shows “Preparing to transfer” while it waits.${def ? ` If nobody chooses, it continues with ${esc(def.name)} in ${left} s.` : ''}</p>${logs()}</div>`;
   }
   function runningView() {
@@ -5535,7 +5568,7 @@
     const phoneHint = (state.slots || []).some(s=>s.modified && (s.changes || []).some(c=>c && c.kind === 'phonecars')) ? `<div class="note phone-howto" id="phone-howto">${icon('car')}<span>${esc(t('vehPhoneHowTo'))}</span></div>` : '';
     // 2026-12-12 (audit): each save that went up, where to open it in the game, and how to wear an outfit it put in the wardrobe
     const mods = (state.slots || []).filter(s=>s.modified);
-    const open = mods.length ? `<div class="done-saves" id="done-saves"><ul>${mods.map(s=>{ const L = saveLabel(s.file); return `<li><b>${esc(L.name || s.subtitle || slotLabel(s.file))}</b>${gameWhere(s)}${wearDone(s)}</li>`; }).join('')}</ul>${syncTip()}</div>` : '';
+    const open = mods.length ? `<div class="done-saves" id="done-saves"><ul>${mods.map(s=>{ const L = saveLabel(s.file); return `<li><b>${esc(L.name || s.subtitle || slotLabel(s.file))}</b>${wearDone(s)}</li>`; }).join('')}</ul>${syncTip()}</div>` : '';
     return heading(t('completeTitle'),t('completeDesc'),3)+`<div class="card-body"><div class="status-center done-center">${hero}<p>${esc(t('completeNote'))}</p></div>${phoneHint}${open}<div class="success-line"></div>${ssKept()}<p class="muted small">${esc(t('restoreInfo'))}</p><div class="actions">${button(t('restore'),'restore','ghost',blocked())}${button(t('again'),'download','primary',blocked() || needKey())}</div>${logs()}</div>`;
   }
   // Retry of the job that failed. /api/account needs the account (entryId): a job this page started with an account switch
@@ -5618,7 +5651,8 @@
     finally { quitting = false; render(); }
   }
   // 2026-12-11 Edit page: while the tiles are out of view above the page's top edge, the category rail stands there (cats-rail on
-  // <html>, ui/cats.css); while no tile is in view their photos rest (cats-rest). Each class is set only when it changes.
+  // <html>, ui/cats.css); while no tile is in view the open tile's glow rests (cats-rest; the photos stand still since
+  // 2026-12-12). Each class is set only when it changes.
   // Presentation only; the geometry calls are optional-chained because the selftest DOM has none.
   const RAIL_H = 56;   // the rail's height, the same as in ui/cats.css
   let railOn = false, catsRest = false;
@@ -6094,6 +6128,7 @@
     if (action === 'jump') { if (root.querySelector('.dd-menu')) render(); const sec = document.getElementById(el.dataset.target || ''); const still = !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches; sec?.scrollIntoView?.({block:'start',behavior:still ? 'auto' : 'smooth'}); sec?.focus?.({preventScroll:true}); return; }   // presentation only
     if (action === 'ddToggle') { openDd = openDd === el.dataset.dd ? '' : el.dataset.dd; ddAnim = openDd; render(); ddAnim = ''; if (openDd) document.getElementById(`dd-${openDd}-0`)?.focus?.(); return; }
     if (action === 'pickSlot') { openDd = ''; if (!blocked()) selected = el.dataset.value; render(); return; }
+    if (action === 'tzOpen') { tzOpen = true; render(); document.getElementById('ps5tz-pick')?.focus?.(); return; }   // 2026-12-12: the PS5's time zone
     if (action === 'openCredit') { void openCredit(el.dataset.kind || '', el.dataset.id || '', el.textContent); return; }
     if (action === 'catShow' || action === 'catRetry') { void loadCatalog(el.dataset.kind, Number(el.dataset.inv) || 0, action === 'catRetry'); return; }
     // 2026-12-11 the Garage page: what opens a window or another page, or takes the car away, closes its card first (review:
@@ -6464,6 +6499,7 @@
       render(); return;
     }
     if (event.target.id === 'scenario') setScenario(event.target.value);
+    if (event.target.id === 'ps5tz-pick') { tzSet(event.target.value); tzOpen = false; render(); document.querySelector('#ps5tz [data-action="tzOpen"]')?.focus?.(); return; }   // 2026-12-12: kept for this PS5
     if (event.target.id === 'cm-q') { cm.q = event.target.value.slice(0, 60); cm.open = ''; void loadComm(); return; }
     if (event.target.id === 'ss-sure') { cm.sure = event.target.checked ? event.target.dataset.k : ''; render(); return; }
     if (event.target.id === 'cm-fix') { cm.share.fix = event.target.checked; return; }
