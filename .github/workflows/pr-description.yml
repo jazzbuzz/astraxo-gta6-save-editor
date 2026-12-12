@@ -27,6 +27,9 @@ jobs:
               pr = json.load(f).get('pull_request') or {}
           # the template's hints (<!-- ... -->) are not the contributor's words
           body = re.sub(r'<!--.*?(?:-->|$)', '', pr.get('body') or '', flags=re.S)
+          # a "# ..." line inside a code block is code, not a heading: its text still counts
+          body = re.sub(r'(?ms)^[ \t]{0,3}(`{3,}|~{3,}).*?(?:^[ \t]{0,3}\1[ \t]*$|\Z)',
+                        lambda m: re.sub(r'(?m)^([ \t]*)#', r'\1 ', m.group(0)), body)
           heads = [(m.start(), m.end(), m.group(1).strip().lower())
                    for m in re.finditer(r'(?m)^[ \t]{0,3}#{1,6}[ \t]+(.+?)[ \t#]*$', body)]
 
@@ -44,7 +47,9 @@ jobs:
               text = part(prefixes)
               if text is None:
                   missing.append(label)
-              elif sum(len(w) for w in re.findall(r'\w+', text)) < 10:   # letters or digits of any language
+                  continue
+              text = re.sub(r'(?m)^[ \t]*[-*+][ \t]+\[[ xX]\].*$', '', text)   # the checklist's boxes are not an answer
+              if sum(len(w) for w in re.findall(r'\w+', text)) < 8:   # letters or digits of any language ("Fixes #123")
                   empty.append(label)
 
           summary = os.environ.get('GITHUB_STEP_SUMMARY')

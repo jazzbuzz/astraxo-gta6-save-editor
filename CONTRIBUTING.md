@@ -111,6 +111,10 @@ It starts the editor's local server and opens `http://127.0.0.1:46606` in your b
 button at the top right of the page, or press **Ctrl+C** in the window where it runs. Running from source keeps its
 files in the `data` folder of the project, which Git ignores.
 
+> [!TIP]
+> Close the GTA app's editor first: both use port 46606, and if that one is open, you get its page instead of yours.
+> Or give yours another port for this window: `$env:GSE_PORT = '46700'`, then open `http://127.0.0.1:46700`.
+
 > [!WARNING]
 > Real PS5 transfers use your own GarlicSaves login and your own saves. Your original is always backed up first, but
 > test new save changes on a save you can lose, and keep the backup.
@@ -173,9 +177,11 @@ internet or a real save, so it can run on GitHub. Then add its name to `CI_TESTS
 > Some tests in `engine/` need real save files, which can't be shared. The maintainer runs those before each release.
 > They are not in the list, so they don't run on GitHub.
 
-**Build the app (optional).** To check that the `.exe` still builds:
+**Build the app (optional).** To check that the `.exe` still builds. The build calls `python`, so the first line
+makes it use the project's `.venv` (in this window only):
 
 ```powershell
+$env:Path = "$PWD\.venv\Scripts;$env:Path"
 powershell -ExecutionPolicy Bypass -File tools\build_editor.ps1 -Kind free
 ```
 
@@ -203,7 +209,8 @@ it only starts from that app. To try your change, run it from source (step 3). G
    contributors).
 5. The maintainer reviews your pull request and may ask questions or for changes. Please answer in the pull request.
 
-**Keeping your fork up to date:**
+**Keeping your fork up to date:** `main` here always has the newest code: every update of the editor brings its full
+source. Before you start a new change:
 
 ```powershell
 git fetch upstream
@@ -211,6 +218,10 @@ git checkout main
 git merge upstream/main
 git push origin main
 ```
+
+> [!NOTE]
+> If the page self-test fails at once in a copy you downloaded before December 2026, download a fresh copy: older
+> copies may have Windows line endings, which the checks don't expect.
 
 ## Fixing a bug, step by step
 
@@ -255,8 +266,9 @@ git push origin main
 
 ## Who can merge
 
-- The `main` branch is **protected**. Nobody can change it directly. Every change comes as a pull request, needs the
-  checks to pass, and needs the **maintainer's approval** ([@jazzbuzz](https://github.com/jazzbuzz)).
+- The `main` branch is **protected**. Contributors' changes come only as pull requests. Each one needs the checks
+  to pass and the **maintainer's approval** ([@jazzbuzz](https://github.com/jazzbuzz)). Only the maintainer changes
+  `main` (merges and releases).
 - **Only the maintainer merges.** Contributors work in their own forks and never get write or admin access to this
   project. That keeps the official editor safe for every player.
 

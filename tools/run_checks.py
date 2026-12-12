@@ -8,10 +8,13 @@
 
 None of it needs a PS5, a save file or an account. The tests in CI_TESTS run without private files; the other
 engine/test_*.py files need real saves, which cannot be shared, so the maintainer runs them before each release.
-Compiled files go to a temporary folder. Only --smoke goes online (the editor checks its own network at start, as it
-always does): it runs the editor from a temporary copy of the project on a free port, so it starts like a fresh
-install (no saves, no settings, no console to connect to), then asks it to quit (and stops that one process if not)."""
-import argparse, json, os, py_compile, re, shutil, socket, subprocess, sys, tempfile, time, urllib.request
+Each test runs with an empty home folder of its own (a temporary one), as on GitHub: it never sees this PC's saves or
+the editor's settings, so the result here is the result there. Compiled files go to a temporary folder.
+Only --smoke goes online (the editor checks its own network at start, as it always does): it runs the editor from a
+temporary copy of the project on a free port, with an empty home folder, so it starts like a fresh install (no saves,
+no settings, no console to connect to), then asks it to quit (and stops that one process if not). Like every start of
+the editor, it also ends helper processes left over by an editor that is gone."""
+import argparse, json, os, py_compile, re, shutil, site, socket, subprocess, sys, tempfile, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -19,13 +22,13 @@ ROOT = Path(__file__).resolve().parent.parent
 PY = sys.executable
 
 # The engine tests that need no private file (no real save, no PS5, no network): each one passed on a fresh clone with
-# an empty home folder (no Documents\GTA VI Saves, no editor data), as on GitHub. The longest come first, so they start
-# first. A new test that passes that way belongs here too. Each one runs as:  python -I -X utf8 engine/<name>.py
+# an empty home folder (no Documents\GTA VI Saves, no editor data), as on GitHub, and checks something there. A test
+# that only says SKIP without private files does not belong here. The longest come first, so they start first. A new
+# test that passes that way belongs here too. Each one runs as:  python -I -X utf8 engine/<name>.py
 CI_TESTS = [
     'test_derive', 'test_neon_catalog', 'test_compare_build', 'test_ipv6', 'test_parts_codes', 'test_lookcodes',
     'test_clothes_pics', 'test_share_files', 'test_page_types', 'test_whats_new', 'test_swap_labels',
-    'test_garlic_reach', 'test_upload_only', 'test_swap_two', 'test_stamp_saved', 'test_save_doctor', 'test_libedit',
-    'test_add_community', 'test_account_twins',
+    'test_garlic_reach', 'test_upload_only', 'test_stamp_saved', 'test_save_doctor', 'test_account_twins',
 ]
 
 # Folders that are not the project's code: Python environments, builds, the app and the editor's data
@@ -39,6 +42,28 @@ def say(text=''):
 def tail(text, lines=40):
     rows = (text or '').rstrip().splitlines()
     return '\n'.join(('    ' + r) for r in rows[-lines:])
+
+
+def empty_home(folder):
+    """The environment for a run with an empty home folder, as on GitHub: Windows programs find the user's Documents
+    and the editor's data through these variables. Astra XO's own variables (AXO_*) are left out too."""
+    folder = Path(folder)
+    for sub in ('Documents', 'AppData/Roaming', 'AppData/Local'):
+        (folder / sub).mkdir(parents=True, exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith('AXO_')}
+    env.setdefault('PYTHONUSERBASE', site.getuserbase())    # packages installed with --user stay importable
+    env.update(USERPROFILE=str(folder), HOME=str(folder), APPDATA=str(folder / 'AppData' / 'Roaming'),
+               LOCALAPPDATA=str(folder / 'AppData' / 'Local'))
+    return env
+
+
+def remove(folder, tries=20):
+    """Deletes a temporary folder. Windows may hold a file of a process that just ended for a few seconds."""
+    for _ in range(tries):
+        shutil.rmtree(folder, ignore_errors=True)
+        if not Path(folder).exists():
+            return
+        time.sleep(1)
 
 
 def check_compile():
@@ -68,8 +93,12 @@ def check_selftest():
     if not node:
         return False, 'page self-test: Node.js is missing. Install the LTS version from https://nodejs.org, then open a new window.'
     t = time.time()
-    r = subprocess.run([node, 'ui/selftest.cjs'], cwd=ROOT, capture_output=True, text=True, encoding='utf-8',
-                       errors='replace', timeout=900)
+    try:
+        r = subprocess.run([node, 'ui/selftest.cjs'], cwd=ROOT, capture_output=True, text=True, encoding='utf-8',
+                           errors='replace', timeout=1800)
+    except subprocess.TimeoutExpired as e:
+        out = e.stdout.decode('utf-8', 'replace') if isinstance(e.stdout, bytes) else (e.stdout or '')
+        return False, 'page self-test: FAILED: not finished after %ds:\n%s' % (time.time() - t, tail(out, 30))
     out = (r.stdout or '') + (r.stderr or '')
     if r.returncode:
         return False, 'page self-test: FAILED (node ui/selftest.cjs, exit %d):\n%s' % (r.returncode, tail(out, 30))
@@ -79,13 +108,17 @@ def check_selftest():
 
 def run_test(name, timeout):
     t = time.time()
+    home = tempfile.mkdtemp(prefix='gse-home-')
     try:
         r = subprocess.run([PY, '-I', '-X', 'utf8', str(ROOT / 'engine' / (name + '.py'))], cwd=ROOT,
-                           capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
+                           env=empty_home(home), capture_output=True, text=True, encoding='utf-8', errors='replace',
+                           timeout=timeout)
         return name, r.returncode, (r.stdout or '') + (r.stderr or ''), time.time() - t
     except subprocess.TimeoutExpired as e:
         out = e.stdout.decode('utf-8', 'replace') if isinstance(e.stdout, bytes) else (e.stdout or '')
         return name, 'timeout', out + '\n(stopped after %ds)' % timeout, time.time() - t
+    finally:
+        remove(home)
 
 
 def check_tests(names, jobs, timeout):
@@ -132,13 +165,13 @@ def project_copy(dest):
 
 def check_smoke():
     """Start the editor from source (python engine/main.py, as CONTRIBUTING.md says) in a temporary copy of the project
-    on a free port, check that it answers (/api/ping, /api/state and the page), then ask it to quit. Only this process
-    is stopped, by its own handle, if it does not quit by itself."""
+    on a free port, with an empty home folder, check that it answers (/api/ping, /api/state and the page), then ask it
+    to quit. If it does not quit by itself, this script stops only that process, by its own handle."""
     m = re.search(r"(?m)^VERSION = '([^']+)'", (ROOT / 'engine' / 'app.py').read_text('utf-8'))
     version = m.group(1) if m else None
     port = free_port()
-    env = dict(os.environ, GSE_PORT=str(port), GSE_NO_OPEN='1', PYTHONUTF8='1')
     home = Path(tempfile.mkdtemp(prefix='gse-smoke-'))
+    env = dict(empty_home(home / 'user'), GSE_PORT=str(port), GSE_NO_OPEN='1', PYTHONUTF8='1')
     copy = home / 'project'
     project_copy(copy)
     log = tempfile.TemporaryFile()
@@ -195,11 +228,7 @@ def check_smoke():
             proc.kill()
             proc.wait(10)
         log.close()
-        for _ in range(5):                  # Windows may hold a file of a process that just ended for a moment
-            shutil.rmtree(home, ignore_errors=True)
-            if not home.exists():
-                break
-            time.sleep(1)
+        remove(home)
 
 
 def main():

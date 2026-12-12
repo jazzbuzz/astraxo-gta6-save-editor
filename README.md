@@ -264,6 +264,9 @@ people who code with AI tools like **Claude, Codex or Copilot**. You don't need 
 - **First time?** Look for [good first issue](https://github.com/jazzbuzz/astraxo-gta6-save-editor/labels/good%20first%20issue)
   and [help wanted](https://github.com/jazzbuzz/astraxo-gta6-save-editor/labels/help%20wanted).
 
+**The full source is here:** this repository holds the complete source of the free editor, and every update brings its
+new source here first. So you always work on the newest code.
+
 **How changes get in:** every pull request is built and tested automatically, and the maintainer reviews it. Only the
 maintainer merges into `main`, and merged changes ship in the next release. [SOURCE.md](SOURCE.md) names the exact
 source of every release.

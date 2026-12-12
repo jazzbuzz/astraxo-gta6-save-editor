@@ -14,9 +14,11 @@ the free kind file it writes, and NOTICE.md gets the same cut. Then the source's
 compares the two: the code of every engine module, every data file byte for byte, the build kind and the neon data.
 Two differences are expected and named in the output: text files whose line endings differ (the release is built on
 Windows, where some files have CRLF; git keeps LF; the text is the same) and README.md (the editor carries its own;
-GitHub's is the repository's front page). Exit code 0 only when everything else matches. The zip, the source and this
-repository are not changed (only the temporary copies are), and nothing of the release is run."""
-import argparse, io, re, shutil, subprocess, sys, tarfile, tempfile, zipfile
+GitHub's is the repository's front page). It also checks that the exe holds none of the modules the free edition
+leaves out. The zip, the source and this repository are not changed (only the temporary copies are), and nothing of
+the release is run. Needs PyInstaller (python -m pip install -r requirements-dev.txt): it reads the exe's archive.
+Exit code: 0 the release holds exactly this source, 1 it does not, 2 the check could not run."""
+import argparse, importlib.util, io, re, shutil, subprocess, sys, tarfile, tempfile, zipfile
 from pathlib import Path, PurePosixPath
 
 HERE = Path(__file__).resolve().parent.parent
@@ -33,6 +35,28 @@ LEFT_OUT = ('engine/axo_limits.py', 'engine/members.py', 'engine/claude_lab.py',
             'engine/sgx/charlooks.py', 'engine/sgx/charlooksdata.py', 'engine/sgx/charlooksworn.py',
             'ui/playas-mandy.webp', 'ui/characters.js', 'ui/cats/characters.webp')         # $ownerOnlyUi
 FREE_KIND = b'OWNER_BUILD = False\nFREE_BUILD = True\nASTRAXO_ONLY = True\n'
+LEFT_OUT_MODULES = sorted(p[len('engine/'):-3].replace('/', '.') for p in LEFT_OUT if p.endswith('.py'))
+
+
+def cannot(why):
+    print('RESULT  : could not check: %s' % why)
+    return 2
+
+
+def stop(why):
+    sys.exit(cannot(why))
+
+
+def left_out_in_exe(exe):
+    """The left-out modules that are in the exe's archive (there must be none); None when it cannot be read."""
+    try:
+        from PyInstaller.archive.readers import CArchiveReader
+        car = CArchiveReader(str(exe))
+        pyz = car.open_embedded_archive([n for n, e in car.toc.items() if e[-1] == 'z'][0])
+        return [m for m in LEFT_OUT_MODULES if m in pyz.toc]
+    except Exception as e:
+        print('left out: cannot read %s: %s' % (exe, e))
+        return None
 
 
 def safe(name):
@@ -41,13 +65,14 @@ def safe(name):
 
 
 def source_of_tag(tag, dest):
-    """The files of <tag> as git stores them (no line-ending conversion), from this repository, into dest."""
+    """The files of <tag> from this repository, into dest (core.autocrlf off; a tag's .gitattributes still applies,
+    so .bat files come with CRLF: line endings are forgiven anyway)."""
     if not re.fullmatch(r'[A-Za-z0-9._/-]+', tag) or tag.startswith('-'):
-        sys.exit('not a tag name: %r' % tag)
+        stop('not a tag name: %r' % tag)
     r = subprocess.run(['git', '-C', str(HERE), '-c', 'core.autocrlf=false', 'archive', '--format=tar', tag + '^{commit}'],
                        capture_output=True)
     if r.returncode != 0:
-        sys.exit('git archive %s failed: %s\n(run "git fetch --tags" to get the tags, or "git fetch upstream --tags" in a fork)'
+        stop('git archive %s failed: %s\n(run "git fetch --tags" to get the tags, or "git fetch upstream --tags" in a fork)'
                  % (tag, r.stderr.decode('utf-8', 'replace').strip()))
     with tarfile.open(fileobj=io.BytesIO(r.stdout)) as t:
         members = [m for m in t.getmembers() if (m.isfile() or m.isdir()) and safe(m.name)]
@@ -63,6 +88,8 @@ def main():
     a = ap.parse_args()
     if a.tag and a.source:
         ap.error('give --tag or --source, not both')
+    if importlib.util.find_spec('PyInstaller') is None:
+        return cannot('PyInstaller is missing here (python -m pip install -r requirements-dev.txt)')
     tmp = Path(tempfile.mkdtemp(prefix='gse-release-'))
     try:
         if a.tag:
@@ -71,16 +98,16 @@ def main():
         else:
             src = Path(a.source or HERE).resolve()
         if not (src / 'engine' / 'app.py').is_file() or not (src / 'tools' / 'compare_build.py').is_file():
-            sys.exit('not a source folder of the editor: %s' % src)
+            stop('not a source folder of the editor: %s' % src)
         version = re.search(r"(?m)^VERSION = '([^']+)'", (src / 'engine' / 'app.py').read_text('utf-8'))
 
         with zipfile.ZipFile(a.zip) as z:
             names = [n for n in z.namelist() if n.startswith(EDITOR)]
             bad = [n for n in names if not safe(n)]
             if bad:
-                sys.exit('the zip has unsafe paths, not extracting: %s' % bad[:3])
+                stop('the zip has unsafe paths, not extracting: %s' % bad[:3])
             if EDITOR + 'GTA6SaveEditor.exe' not in names:
-                sys.exit('no %sGTA6SaveEditor.exe in %s: not a GTA app release with the editor' % (EDITOR, a.zip))
+                stop('no %sGTA6SaveEditor.exe in %s: not a GTA app release with the editor' % (EDITOR, a.zip))
             z.extractall(tmp / 'release', names)
         build = tmp / 'release' / 'AstraXoGta6Editor' / 'editor'
 
@@ -128,11 +155,26 @@ def main():
         print('note    : README.md %s' % ("not compared: the release carries the editor's own README.md; GitHub's is the "
                                           "repository's front page" if readme else 'is the same'))
         sys.stdout.flush()
-        r = subprocess.run([sys.executable, '-I', str(src / 'tools' / 'compare_build.py'), '--build', str(build),
-                            '--copy', str(snap), '--kind', 'free'])
-        print('RESULT  : the release holds exactly this source' if r.returncode == 0 else
-              'RESULT  : the release does NOT match this source (see the FAIL lines above)')
-        return r.returncode
+        p = subprocess.Popen([sys.executable, '-I', str(src / 'tools' / 'compare_build.py'), '--build', str(build),
+                              '--copy', str(snap), '--kind', 'free'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        checks = 0
+        for raw in p.stdout:
+            line = raw.decode('utf-8', 'replace').rstrip('\r\n')
+            checks += line.startswith('CHECK ')
+            print(line)
+        code = p.wait()
+        if checks == 0:
+            return cannot('tools/compare_build.py stopped before its checks (exit %s; see above)' % code)
+        found = left_out_in_exe(build / 'GTA6SaveEditor.exe')
+        if found is None:
+            return cannot('the exe\'s archive could not be read')
+        print('CHECK %-14s: %s' % ('left out', 'ok (none of the %d left-out modules is in the exe)' % len(LEFT_OUT_MODULES)
+                                    if not found else 'FAIL (in the exe: %s)' % ', '.join(found)))
+        if code == 0 and not found:
+            print('RESULT  : the release holds exactly this source')
+            return 0
+        print('RESULT  : the release does NOT match this source (see the FAIL lines above)')
+        return 1
     finally:
         if a.keep:
             print('kept    : %s' % tmp)

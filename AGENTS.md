@@ -20,8 +20,12 @@ py -3.13 -m venv .venv                                         # once
 .venv\Scripts\python tools\run_checks.py --only test_whats_new # one test
 .venv\Scripts\python tools\run_checks.py --smoke               # also start the editor once from source
 .venv\Scripts\python engine\main.py --open                     # run the editor from source
+$env:Path = "$PWD\.venv\Scripts;$env:Path"                    # the build calls `python`: use .venv's
 powershell -ExecutionPolicy Bypass -File tools\build_editor.ps1 -Kind free   # build the .exe (optional)
 ```
+
+If `engine\main.py` only opens a page and stops, the GTA app's editor already uses port 46606: close it, or set
+`$env:GSE_PORT` to another port.
 
 The page alone, with fake data and no engine: open `ui/index.html?mock=1` in a browser (demo mode).
 
