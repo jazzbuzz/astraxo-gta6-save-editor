@@ -95,7 +95,8 @@ others; a XenoKing one is used with XenoKing's permission, like the others. Used
 - The ammunition and healing icons (game-icons.net, CC BY 3.0), Neon Tide's logo, portraits and other artwork.
 - Nothing of Save Garage from Neon Tide. (Since 0.6.5 three files here hold facts from Save Garage 1.51.0, GPL-3.0,
   NotHGM: `wardrobe_ps5.json`, `police_variants.json` and `named_outfits.json`; since 2026-12-10 also
-  `garment_families.json`, from Save Garage 1.56.0; see the top-level NOTICE.md. Since 0.8.9
+  `garment_families.json`, from Save Garage 1.56.0, and since 2026-12-11 `story_looks.json`, from Save Garage 1.57.0;
+  see the top-level NOTICE.md. Since 0.8.9
   two more from Save Garage 1.56.0, GPL-3.0, NotHGM: `car_parts.json` and `car_looks.json`, made by
   `tools/car_parts_extract.py`; 3 of its stock part lists (caddy, caddy2, volatus) and 14 of its one-off part lists come
   from SaveRift's native vehicle catalog (Apache License 2.0 by Save Garage's `garagestock.py`; text:
@@ -103,7 +104,8 @@ others; a XenoKing one is used with XenoKing's permission, like the others. Used
   request #92) and Save Garage's `standoutdata.py` names the source of each: the XenoKing car library v1.11.0 (28), that
   SaveRift catalog (14), Save Garage's standout research collection (11) and a story-mode donor contributed by drip.zk (1);
   `standouts.json` (0.8.4) holds 53 of the same recipes, each with its `source` (27, 14, 11 and 1); and the
-  plate types in `car_parts.json` from DurtyFree's data dump.)
+  plate types in `car_parts.json` from DurtyFree's data dump. Since 2026-12-11 `car_parts.json` also holds parts of Save
+  Garage 1.57.0, GPL-3.0, NotHGM, added by `tools/car_parts_add157.py`; its `_meta.added` says which.)
 
 ## Source tags
 

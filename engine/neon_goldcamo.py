@@ -38,7 +38,7 @@ class GoldCamoError(money.SaveError):
     pass
 
 
-def _plan(b, ids):
+def _plan(b, ids, zero=False):
     ents, secs, gaps, head, tail = money._load(b)
     found = nv._lists(ents, secs)
     todo, unlisted = {}, []
@@ -47,8 +47,9 @@ def _plan(b, ids):
             unlisted.append(k)
             continue
         n, pos, old = found[k]
-        if old | OWNED != old:
-            todo[k] = (n, pos, old, old | OWNED)
+        new = (OWNED if old == 0 else old) if zero else old | OWNED
+        if new != old:
+            todo[k] = (n, pos, old, new)
     return (ents, secs, gaps, head, tail), todo, unlisted
 
 
@@ -65,12 +66,13 @@ def read(b):
             'listed': listed}
 
 
-def set_owned(b, ids):
-    """b -> (new bytes, [{'id', 'from', 'to'}]): every listed id of `ids` whose state lacks a bit of 15 gets state | 15.
-    Raises GoldCamoError('layout' | 'verify_failed'), writing nothing."""
+def set_owned(b, ids, zero=False):
+    """b -> (new bytes, [{'id', 'from', 'to'}]): every listed id of `ids` whose state lacks a bit of 15 gets state | 15;
+    with zero (2026-12-11, garments a character already owns, outfits_shown), only a listed id at state 0 gets 15 and any
+    other state stays. Raises GoldCamoError('layout' | 'verify_failed'), writing nothing."""
     ids = tuple(dict.fromkeys(int(k) & 0xffffffff for k in ids))
     try:
-        (ents, secs, gaps, head, tail), todo, _ = _plan(b, ids)
+        (ents, secs, gaps, head, tail), todo, _ = _plan(b, ids, zero)
     except money.SaveError:
         raise GoldCamoError('layout')
     if not todo:
@@ -92,7 +94,7 @@ def set_owned(b, ids):
             toks[pos] = b'%d' % new
         secs[n] = t[:a] + b','.join(toks) + t[z:]
     out = money._rebuild(head, [list(e) for e in ents], secs, gaps, tail)
-    _verify(old, ents, out, per, ids)
+    _verify(old, ents, out, per, ids, zero)
     return out, [{'id': '%08x' % k, 'from': o, 'to': new} for k, (_, _, o, new) in sorted(todo.items())]
 
 
@@ -133,7 +135,34 @@ def clothes_shown(before, out):
     return set_owned(out, sorted(new))
 
 
-def _verify(old, ents, out, per, ids):
+def outfits_shown(out, named):
+    """2026-12-11 (Trial; the lead's decision): the unlock state Save Garage 1.57.0 writes for the clothes of a ready outfit
+    a character already owns. When its Wardrobe adds the clothes an outfit needs, Save Garage raises every owned catalogue
+    garment at state 0 to 15 (engine/sgx weaponunlocks GARMENTS, after_edit; by NotHGM: the game shows no owned garment
+    listed at 0), as on save06 where Lucia's Cooties lifts her own 0e8a9c30 from 0 to 15. Here, only for the outfits a
+    'named' change wrote: named are its log entries that gave clothes ({'inv', 'slots'}); each piece of the records now in
+    those places that the character owns in `out` (Save Garage's reading: lockers too) and that is catalogue clothing, at
+    state 0, gets 15; any other state stays. (new bytes, log); raises GoldCamoError, writing nothing."""
+    import neon_outfits as no
+    from sgx import weaponunlocks as WU
+    try:
+        ents, secs, *_ = money._load(out)
+        i_inv, i_look = money._sec(ents, no.SEC_INV), money._sec(ents, no.SEC_LOOKS)
+        es = no._outfit_entries(secs[i_look])
+    except (money.SaveError, ValueError, KeyError, IndexError, TypeError):
+        raise GoldCamoError('layout')
+    ids = []
+    for x in named:
+        e, own = es.get(x.get('inv')), no._owned_by(secs, i_inv, x.get('inv'))
+        if e is None or not own:
+            continue
+        by = {'%08x' % s['key']: s for s in e['slots']}
+        for sl in x.get('slots') or ():
+            ids += [g for g, _ in (by[sl]['kits'] if sl in by else ()) if g in own and g in WU.GARMENTS and g not in ids]
+    return set_owned(out, ids, zero=True) if ids else (out, [])
+
+
+def _verify(old, ents, out, per, ids, zero=False):
     try:
         ents2, secs2, _, _, _ = money._load(out)
         if [e[0] for e in ents2] != [e[0] for e in ents] or len(secs2) != len(old):
@@ -148,7 +177,7 @@ def _verify(old, ents, out, per, ids):
                 data[pos] = new
             if json.loads(secs2[n]) != exp:
                 raise GoldCamoError('verify_failed')
-        _, todo2, _ = _plan(out, ids)
+        _, todo2, _ = _plan(out, ids, zero)
         if todo2:
             raise GoldCamoError('verify_failed')
     except GoldCamoError:

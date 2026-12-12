@@ -1,0 +1,381 @@
+/* 2026-12-11 The Money page (ui/money-page.js): BuckMe's card, the bank with its four boxes as glass tubes, one card per
+   balance. The look is ours (Vice City night: sunset, palms, neon green for money). What a thing shows comes in as a custom
+   property (--d a digit, --f how full, --p a ring, --h/--c the columns in front of a number), so a redraw changes a number
+   and the browser moves it there. Only transform, opacity and these properties move; nothing changes the size of the page
+   while he types. No pictures, no web address. */
+@property --d{syntax:"<number>";inherits:true;initial-value:0}
+@property --p{syntax:"<number>";inherits:true;initial-value:0}
+@property --fl{syntax:"<angle>";inherits:true;initial-value:0deg}
+@property --rx{syntax:"<angle>";inherits:true;initial-value:0deg}
+@property --ry{syntax:"<angle>";inherits:true;initial-value:0deg}
+.mny{--cash:#2EE59D;--cash-2:#0FB8A0;--cash-ink:#04261B;container:mny/inline-size;display:flex;flex-direction:column;gap:14px}
+.mny p{margin:0}
+.mny .ico{flex:none}
+.mny button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.mny button:disabled{cursor:default}
+
+/* ---- head: name, one line, Undo and Max all ---- */
+.mny .mny-head{margin:0}
+.mny-head>div:nth-child(2){flex:1;min-width:0}
+.mny-do{display:flex;gap:10px;flex:none}
+.mny .mny-btn,.mny .mny-all,.mny .mny-fix,.mny .mny-undo.word{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:13px;border:1px solid var(--line-2);background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.03));
+  font:700 14.5px/1 var(--font-ui);white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 6px 14px -8px rgba(0,0,0,.9);transition:transform var(--dur-2) var(--ease-spring),border-color var(--dur-2),background-color var(--dur-2),opacity var(--dur-2),filter var(--dur-2)}
+.mny .mny-btn:hover:not(:disabled){transform:translateY(-2px);border-color:color-mix(in srgb,var(--cash) 65%,transparent);background-color:rgba(46,229,157,.12)}
+.mny .mny-btn:active:not(:disabled),.mny .mny-all:active:not(:disabled),.mny .mny-fix:active:not(:disabled),.mny .mny-undo:active:not(:disabled){transform:translateY(1px) scale(.96)}
+.mny .mny-btn:disabled,.mny .mny-all:disabled{opacity:.42;box-shadow:none}
+.mny-btn .ico{width:17px;height:17px}
+.mny .mny-all{border:0;padding:0 22px;color:var(--cash-ink);background:linear-gradient(100deg,#B8FFE2,#4DF0AE 45%,#2BE4F0);box-shadow:0 10px 26px -10px rgba(46,229,157,.85),inset 0 1px 0 rgba(255,255,255,.65)}
+.mny .mny-all .ico{width:18px;height:18px}
+.mny .mny-all:hover:not(:disabled){transform:translateY(-2px);filter:brightness(1.07)}
+.mny button:focus-visible,.mny-why summary:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+
+/* ---- rolling digits: ten columns and three commas, always there; the row moves left over the empty ones ---- */
+.mny-roll{--w:.55em;--cw:.25em;--lh:1.16em;display:inline-flex;align-items:flex-start;height:var(--lh);line-height:var(--lh);font-family:var(--font-num);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;vertical-align:top}
+.mny-usd{margin-right:.08em;opacity:.78}
+.mny-ds{display:inline-flex;transform:translateX(calc((var(--h) * var(--w) + var(--c) * var(--cw)) * -1));transition:transform .5s var(--ease-out)}
+.mny-d,.mny-c{display:block;height:var(--lh);overflow:hidden;font-style:normal;text-align:center;transition:opacity .28s}
+.mny-d{width:var(--w);transition:opacity .28s,--d .62s cubic-bezier(.2,1.05,.35,1);transition-delay:0s,calc((var(--k) - 1) * 18ms)}
+.mny-d::before{content:"0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";display:block;white-space:pre;transform:translateY(calc(var(--d) * var(--lh) * -1))}
+.mny-c{width:var(--cw)}
+.mny-c::before{content:","}
+.mny-d.off,.mny-c.off{opacity:0}
+.mny-roll.end .mny-ds{transform:none}                                      /* at the right edge: the $ moves instead */
+.mny-roll.end .mny-usd{transform:translateX(calc(var(--h) * var(--w) + var(--c) * var(--cw)));transition:transform .5s var(--ease-out)}
+
+/* ---- top: BuckMe's card beside the bank ---- */
+.mny-top{display:grid;grid-template-columns:minmax(340px,35%) minmax(0,1fr);gap:14px}
+.mny-wallet,.mny-bank,.mny-card,.mny-why{position:relative;border-radius:20px;border:1px solid var(--line-2);background:linear-gradient(165deg,rgba(255,255,255,.055),rgba(255,255,255,.015) 60%),rgba(12,7,30,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.mny-wallet{--mx:72%;--my:10%;display:grid;place-content:start center;justify-items:center;grid-template-columns:min(100%,490px);padding:44px 24px 24px;overflow:hidden;isolation:isolate;transition:--rx .22s ease-out,--ry .22s ease-out;
+  background:radial-gradient(90% 60% at 50% 108%,rgba(255,122,61,.34),rgba(255,46,136,.17) 45%,transparent 75%),linear-gradient(180deg,rgba(24,12,56,.75),rgba(34,12,58,.6))}
+.mny-wallet::before{content:"";position:absolute;z-index:-1;left:-12%;right:-12%;bottom:-8px;height:38%;opacity:.5;background:repeating-linear-gradient(90deg,rgba(255,110,170,.34) 0 1px,transparent 1px 11%),repeating-linear-gradient(0deg,rgba(255,110,170,.3) 0 1px,transparent 1px 19px);
+  -webkit-mask-image:linear-gradient(0deg,#000,transparent);mask-image:linear-gradient(0deg,#000,transparent);transform:perspective(240px) rotateX(48deg);transform-origin:50% 100%}
+.mny-tilt{position:relative;z-index:2;width:100%;perspective:1100px;container:mnycard/inline-size}
+.mny .mny-flip{position:relative;display:block;width:100%;aspect-ratio:1.586;padding:0;border:0;background:none;text-align:left;transform-style:preserve-3d;transform:rotateX(var(--rx)) rotateY(calc(var(--ry) + var(--fl)));transition:--fl .8s cubic-bezier(.3,1.25,.45,1),scale var(--dur-2) var(--ease-spring);will-change:transform}
+.mny-flip.on{--fl:180deg}
+.mny-flip:active{scale:.975}
+.mny-face{position:absolute;inset:0;display:block;overflow:hidden;border-radius:20px;backface-visibility:hidden;-webkit-backface-visibility:hidden;color:var(--tx);background:var(--mat);box-shadow:0 26px 44px -20px rgba(0,0,0,.95),0 4px 12px -2px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.4),inset 0 -1px 0 rgba(0,0,0,.35)}
+.mny-rear{transform:rotateY(180deg)}
+.mny-face::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;background:var(--edge2);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none}
+.t-standard{--tx:#F3F5FB;--mat:linear-gradient(135deg,#596275 0%,#373E4E 38%,#232834 72%,#3B4252 100%);--sun:linear-gradient(180deg,#B9C4DA,#6F7C96);--pal:#151923;--edge2:linear-gradient(120deg,#8D98AF,transparent 40%,#6B7690);--tag:#C6CFDF}
+.t-silver{--tx:#171B27;--mat:linear-gradient(135deg,#F4F7FC 0%,#C2CBDA 34%,#98A4B8 66%,#DCE3EE 100%);--sun:linear-gradient(180deg,#FFFFFF,#A9B9D6);--pal:#4A566F;--edge2:linear-gradient(120deg,#fff,#8793AA 45%,#fff);--tag:#E4EAF4}
+.t-gold{--tx:#2E1B02;--mat:linear-gradient(135deg,#FFEBA6 0%,#F3C14B 34%,#D18A1E 68%,#FFDB7A 100%);--sun:linear-gradient(180deg,#FFF6D0,#FF9E4A);--pal:#6B3A05;--edge2:linear-gradient(120deg,#FFF3C4,#B87514 45%,#FFEFB8);--tag:#FFD568}
+.t-premium{--tx:#FFF5FA;--mat:linear-gradient(140deg,#1B1226 0%,#0A0610 46%,#06030B 72%,#1D0F26 100%);--sun:linear-gradient(180deg,#FFE08A 0%,#FF7A45 48%,#FF2E88 100%);--pal:#020104;--edge2:linear-gradient(115deg,#FFB45E,#FF2E88 45%,#8B5CF6 75%,#FFB45E);--tag:#FFB067}
+/* the picture on it: sun with its stripes, water, two palms */
+.mny-art{position:absolute;inset:0}
+.mny-sun{position:absolute;right:9%;top:13%;width:38%;aspect-ratio:1;border-radius:50%;background:var(--sun);opacity:.92;-webkit-mask-image:linear-gradient(180deg,#000 0 46%,transparent 46% 49%,#000 49% 59%,transparent 59% 63%,#000 63% 71%,transparent 71% 76%,#000 76% 83%,transparent 83% 90%);mask-image:linear-gradient(180deg,#000 0 46%,transparent 46% 49%,#000 49% 59%,transparent 59% 63%,#000 63% 71%,transparent 71% 76%,#000 76% 83%,transparent 83% 90%)}
+.mny-sea{position:absolute;left:0;right:0;bottom:0;height:31%;background:linear-gradient(180deg,color-mix(in srgb,var(--pal) 50%,transparent),color-mix(in srgb,var(--pal) 12%,transparent));-webkit-mask-image:linear-gradient(90deg,transparent 22%,#000 85%);mask-image:linear-gradient(90deg,transparent 22%,#000 85%)}
+.mny-palm{position:absolute;bottom:0;width:174px;height:202px;background:var(--pal);clip-path:var(--palm);transform-origin:61px 100%;opacity:.95;--s1:.98;--s2:.52}
+.mny-palm.p1{right:26px;transform:scale(var(--s1));animation:mnySway 7s ease-in-out infinite alternate}
+.mny-palm.p2{right:-46px;transform:scale(var(--s2)) scaleX(-1);animation:mnySway2 8.5s ease-in-out infinite alternate}
+@keyframes mnySway{from{transform:scale(var(--s1)) rotate(-.8deg)}to{transform:scale(var(--s1)) rotate(1.4deg)}}
+@keyframes mnySway2{from{transform:scale(var(--s2)) scaleX(-1) rotate(-1deg)}to{transform:scale(var(--s2)) scaleX(-1) rotate(1.5deg)}}
+.mny-sheen{position:absolute;inset:0;background:radial-gradient(60% 80% at var(--mx) var(--my),rgba(255,255,255,.34),transparent 70%);mix-blend-mode:soft-light}
+.mny-sheen::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:36%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.42),transparent);transform:translateX(-160%) skewX(-16deg);animation:mnySweep 7.5s ease-in-out infinite}
+@keyframes mnySweep{0%,58%{transform:translateX(-160%) skewX(-16deg)}86%,100%{transform:translateX(420%) skewX(-16deg)}}
+.mny-turn{position:absolute;right:3.6%;top:5.5%;z-index:2;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;color:var(--tx);background:color-mix(in srgb,var(--pal) 55%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tx) 30%,transparent);opacity:.72;transition:transform var(--dur-3) var(--ease-out),opacity var(--dur-2)}
+.mny-turn .ico{width:15px;height:15px}
+.mny-flip:hover .mny-turn,.mny-flip:focus-visible .mny-turn{opacity:1;transform:rotate(180deg)}
+.mny-brand{position:absolute;left:6.5%;top:7.5%;display:grid;gap:4px}
+.mny-brand b{font:italic 800 27px/1 var(--font-display);letter-spacing:.01em}
+.mny-brand em{font:700 12px/1 var(--font-display);letter-spacing:.16em;text-transform:uppercase;opacity:.82}
+.mny-chip{position:absolute;left:6.5%;top:37%;width:50px;height:38px;border-radius:9px;background:linear-gradient(135deg,#FFF0B5,#E0A636 48%,#FFD871 76%,#B67B1B);box-shadow:inset 0 0 0 1px rgba(90,52,0,.45),0 2px 5px rgba(0,0,0,.35)}
+.mny-chip::before,.mny-chip::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(rgba(90,52,0,.5),rgba(90,52,0,.5)) 0 33%/100% 1px no-repeat,linear-gradient(rgba(90,52,0,.5),rgba(90,52,0,.5)) 0 67%/100% 1px no-repeat}
+.mny-chip::after{background:linear-gradient(rgba(90,52,0,.5),rgba(90,52,0,.5)) 32% 0/1px 100% no-repeat,linear-gradient(rgba(90,52,0,.5),rgba(90,52,0,.5)) 68% 0/1px 100% no-repeat}
+.mny-chip i{position:absolute;inset:26% 32%;border-radius:4px;background:linear-gradient(135deg,#FFE9A0,#D79A2C);box-shadow:0 0 0 1px rgba(90,52,0,.5)}
+.mny-bal{position:absolute;left:6.5%;right:4%;bottom:8%;display:grid;gap:3px}
+.mny-bal small{font:600 13px/1.2 var(--font-ui);opacity:.86}
+.mny-roll.big{font-size:clamp(30px,9.8cqw,46px)}
+/* the back: magnetic strip and four lines */
+.mny-strip{position:absolute;left:0;right:0;top:11%;height:17%;background:linear-gradient(180deg,#07050C,#1C1726 50%,#07050C)}
+.mny-lines{position:absolute;left:6.5%;right:6.5%;top:34%;bottom:7%;display:grid;align-content:space-evenly}
+.mny-line{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font:600 14px/1.25 var(--font-ui)}
+.mny-line>span{opacity:.86}
+.mny-line b{font:700 18px/1.2 var(--font-num);font-variant-numeric:tabular-nums}
+.t-standard .mny-line.good b,.t-premium .mny-line.good b{color:#5BF7B8}
+.t-standard .mny-line.warn b,.t-premium .mny-line.warn b{color:#FFD066}
+/* a smaller card: smaller palms and chip */
+@container mnycard (max-width:430px){.mny-palm{--s1:.8;--s2:.43}.mny-palm.p1{right:0}.mny-palm.p2{right:-58px}}
+@container mnycard (max-width:345px){.mny-palm{--s1:.45;--s2:.31;opacity:.45}.mny-palm.p1{right:-40px}.mny-palm.p2{display:none}.mny-sun{opacity:.7}.mny-chip{width:38px;height:29px;top:38%;border-radius:7px}.mny-brand b{font-size:23px}.mny-bal{bottom:7%}.mny-bal small{font-size:12px}.mny-line{font-size:13px}.mny-line b{font-size:16px}}
+/* Family Savings, tucked behind: its lower edge looks out */
+.mny .mny-tuck{position:relative;z-index:1;display:flex;align-items:flex-end;justify-content:space-between;gap:10px;order:2;width:93%;height:96px;margin-top:-40px;padding:0 20px 13px;border:0;border-radius:18px;color:#FFF3F9;text-align:left;background:linear-gradient(120deg,#D21F6E,#8E2BB8 55%,#4B2BB0);
+  box-shadow:0 16px 30px -16px rgba(0,0,0,.9),inset 0 -1px 0 rgba(255,255,255,.25),inset 0 0 0 1px rgba(255,255,255,.14);transition:transform var(--dur-3) var(--ease-spring),filter var(--dur-2)}
+.mny-tuck>span:not(.mny-roll){flex:none;font:600 14px/1.45 var(--font-ui)}
+.mny-tuck .mny-roll{position:absolute;right:20px;bottom:12px;font-size:20px}
+.mny-tuck .mny-house{position:absolute;right:-14px;top:-16px;width:150px;height:150px;opacity:0;stroke:#fff;stroke-width:.7}
+.mny .mny-tuck:hover{transform:translateY(7px);filter:brightness(1.1)}
+.mny .mny-tuck:active{transform:translateY(3px)}
+
+/* ---- the bank ---- */
+.mny-bank{display:flex;flex-direction:column;gap:14px;padding:18px 20px 20px}
+.mny-bank::before,.mny-card::before{content:"";position:absolute;inset:-1px;z-index:0;border-radius:inherit;border:1.5px solid var(--cash);box-shadow:0 0 26px -4px color-mix(in srgb,var(--cash) 70%,transparent),inset 0 0 22px -10px var(--cash);opacity:0;transition:opacity var(--dur-3);pointer-events:none}
+.mny-bank.chg::before,.mny-card.chg::before{opacity:.85}
+.mny-bank.wrong::before,.mny-card.wrong::before{border-color:var(--bad);box-shadow:0 0 22px -6px var(--bad);opacity:1}
+.mny-bh{position:relative;z-index:1;display:flex;align-items:center;gap:12px;min-height:36px}
+.mny h3{margin:0;font:700 17px/1.25 var(--font-ui);color:var(--ink)}
+.mny-tier{padding:5px 11px;border-radius:999px;font:800 12px/1 var(--font-display);font-style:normal;letter-spacing:.09em;text-transform:uppercase;color:var(--tag);border:1px solid color-mix(in srgb,var(--tag) 60%,transparent);background:color-mix(in srgb,var(--tag) 13%,transparent)}
+.mny-now{color:var(--muted);font-size:13.5px;line-height:1.35;font-variant-numeric:tabular-nums}
+.mny-now b{color:var(--ink-2);font-weight:650}
+.mny-now .mny-to b{color:var(--good)}
+.mny-now .mny-to i{font-style:normal;color:var(--good);margin:0 2px}
+.mny-to{white-space:nowrap;animation:mnyIn .3s var(--ease-out)}
+@keyframes mnyIn{from{opacity:0}}
+.mny .mny-undo{display:inline-flex;align-items:center;justify-content:center;gap:7px;width:36px;height:36px;padding:0;border:1px solid var(--line-2);border-radius:11px;background:rgba(255,255,255,.06);color:var(--ink-2);transition:transform var(--dur-2) var(--ease-spring),opacity var(--dur-2),border-color var(--dur-2)}
+.mny .mny-undo .ico{width:17px;height:17px}
+.mny .mny-undo:disabled{opacity:0;transform:scale(.7);pointer-events:none}
+.mny .mny-undo:hover{border-color:var(--cash);color:#fff}
+.mny-short{display:none}
+.mny-bank .mny-box .mny-undo{top:7px;right:7px;width:44px;height:44px;border-radius:12px}
+.mny .mny-bank .mny-in{padding-right:58px}
+/* stuck money */
+.mny-notes{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr)}
+.mny-notes>*{grid-area:1/1}
+.mny-note{display:flex;align-items:center;gap:15px;padding:14px 16px;border-radius:16px;border:1px solid color-mix(in srgb,var(--warn) 55%,transparent);background:linear-gradient(100deg,rgba(255,200,87,.2),rgba(255,138,61,.08) 65%);line-height:1.42}
+.mny-note.ghost{visibility:hidden;pointer-events:none}
+.mny-note>div{flex:1;min-width:0}
+.mny-note strong{display:block;font:700 16.5px/1.35 var(--font-ui);color:#FFE7B4;font-variant-numeric:tabular-nums}
+.mny-note p{margin-top:2px;font-size:14px;color:var(--ink-2)}
+.mny-note b{white-space:nowrap}
+.mny-note strong span{font-weight:500;font-size:14.5px}
+.mny-note .mny-warn{display:flex;align-items:flex-start;gap:7px;margin-top:6px;color:#FFD27A;font-weight:600}
+.mny-note .mny-warn .ico{flex:none;width:16px;height:16px;margin-top:2px;color:var(--warn)}
+.mny-mark{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:13px;color:#2A1600;background:var(--g-power);box-shadow:0 8px 18px -8px rgba(255,170,70,.9)}
+.mny-mark .ico{width:23px;height:23px}
+.mny-note.ok{border-color:color-mix(in srgb,var(--good) 55%,transparent);background:linear-gradient(100deg,rgba(77,240,174,.2),rgba(43,228,240,.07) 65%)}
+.mny-note.ok:not(.ghost){animation:mnyOk .5s var(--ease-out)}
+.mny-note.ok strong{color:#B8FFE2}
+.mny-note.ok .mny-mark{color:var(--cash-ink);background:var(--g-good);box-shadow:0 8px 18px -8px rgba(46,229,157,.9)}
+@keyframes mnyOk{from{opacity:.2;transform:scale(.985)}}
+.mny .mny-fix{position:relative;flex:none;min-height:48px;border:0;color:#2A1600;background:var(--g-power);box-shadow:0 12px 26px -12px rgba(255,160,60,1),inset 0 1px 0 rgba(255,255,255,.6)}
+.mny .mny-fix .ico{width:18px;height:18px}
+.mny .mny-fix:hover{transform:translateY(-2px);filter:brightness(1.06)}
+.mny .mny-fix .trial-chip{margin:0;vertical-align:0}
+.mny .mny-undo.word{flex:none;width:auto;min-height:44px;padding:0 16px}
+/* the amount */
+.mny-enter{position:relative;z-index:1;display:flex;gap:12px;align-items:stretch}
+.mny-box{position:relative;flex:1;min-width:0;display:block}
+.mny-sign{position:absolute;left:14px;top:50%;transform:translateY(-50%);z-index:1;font:700 18px/1 var(--font-num);color:var(--cash);pointer-events:none}
+.mny .mny-in{width:100%;height:44px;padding:0 12px 0 32px;border-radius:13px;text-align:left;font:700 18px/1 var(--font-num);font-variant-numeric:tabular-nums;color:var(--ink);transition:border-color var(--dur-2),box-shadow var(--dur-2)}
+.mny .mny-in:focus{border-color:var(--cash);box-shadow:var(--well),0 0 0 3px rgba(46,229,157,.22)}
+.mny .mny-in[aria-invalid="true"]{border-color:var(--bad);color:var(--bad-hi);box-shadow:var(--well),0 0 0 3px rgba(255,92,122,.2)}
+.mny .mny-card .mny-in{padding-right:42px}
+.mny-box .mny-undo{position:absolute;right:4px;top:4px;z-index:1}
+.mny .mny-bank .mny-in{height:58px;padding-left:44px;font-size:28px;border-radius:15px}
+.mny-bank .mny-sign{left:19px;font-size:28px}
+.mny-quick{display:flex;gap:8px}
+.mny .mny-quick .mny-btn{min-height:58px;border-radius:15px;font-variant-numeric:tabular-nums}
+.mny .mny-max{border-color:color-mix(in srgb,var(--cash) 50%,transparent);color:#A9FFDD;background:linear-gradient(180deg,rgba(46,229,157,.24),rgba(46,229,157,.09))}
+.mny-quick .mny-max{min-width:92px}
+/* the safe maximum, and the switch for more */
+.mny-rules{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:12px}
+.mny-safe,.mny .mny-more.wide{display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 14px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.03);text-align:left}
+.mny-safe{border-color:transparent;background:none;padding-left:4px}
+.mny-rules small.mny-bad{color:var(--bad-hi,#FF8DA4);font-weight:650}
+.mny-safe>.ico.i-alert,.mny-bank.wrong .mny-safe>.ico{color:var(--bad)}
+.mny-safe>.ico{width:20px;height:20px;color:var(--good)}
+.mny-rules b{display:block;font:650 14.5px/1.35 var(--font-ui);color:var(--ink);font-variant-numeric:tabular-nums}
+.mny-rules small{display:block;font:400 12.5px/1.35 var(--font-ui);color:var(--muted)}
+.mny .mny-more{transition:transform var(--dur-2) var(--ease-spring),border-color var(--dur-2),background-color var(--dur-2)}
+.mny .mny-more.wide:hover{border-color:color-mix(in srgb,var(--amber) 60%,transparent);background:rgba(255,181,71,.07)}
+.mny .mny-more:active{transform:scale(.985)}
+.mny .mny-more.wide.on{border-color:color-mix(in srgb,var(--amber) 75%,transparent);background:rgba(255,181,71,.12)}
+.mny-track{position:relative;flex:none;width:44px;height:26px;border-radius:99px;background:rgba(255,255,255,.13);box-shadow:inset 0 1px 4px rgba(0,0,0,.6);transition:background-color var(--dur-3)}
+.mny-track i{position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:linear-gradient(180deg,#fff,#CFC3E6);box-shadow:0 2px 5px rgba(0,0,0,.5);transition:transform var(--dur-3) var(--ease-spring)}
+.mny-more.on .mny-track{background:var(--amber)}
+.mny-more.on .mny-track i{transform:translateX(18px)}
+/* the four boxes as glass tubes */
+.mny-hold{position:relative;z-index:1;flex:1;display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:18px;padding-top:2px}
+.mny-own,.mny-only{display:flex;flex-direction:column;gap:10px;min-width:0}
+.mny-sum{display:grid;justify-items:start;gap:3px;font:600 13.5px/1.3 var(--font-ui);color:var(--muted)}
+.mny-sum .mny-roll{font-size:21px;color:var(--ink)}
+.mny-sum.good .mny-roll{color:var(--good)}
+.mny .mny-tubes{flex:1;display:flex;gap:10px;margin:0;padding:0;list-style:none}
+.mny-tube{flex:var(--w) 1 0;min-width:68px;display:flex;flex-direction:column;gap:6px;font-size:12.5px;line-height:1.3}
+.mny-cap{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mny-cap em{display:block;font-style:normal;font-weight:650;color:var(--ink-2)}
+.mny-glass{position:relative;flex:1;min-height:104px;border-radius:16px;overflow:hidden;background:linear-gradient(90deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 18%,rgba(255,255,255,.02) 80%,rgba(255,255,255,.1)),rgba(6,3,18,.7)}
+.mny-glass::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.06) 70%,transparent) 8px 8px/5px calc(100% - 22px) no-repeat;box-shadow:inset 0 0 0 1.5px rgba(180,255,226,.26),inset 0 -10px 22px -10px rgba(0,0,0,.6);transition:box-shadow var(--dur-3)}
+.mny-liq{position:absolute;inset:0;transform:translateY(calc((1 - var(--f)) * 100%));background:linear-gradient(180deg,#8CFFD3 0,#34EBA5 12px,#14B98D 60%,#0B8A80);transition:transform .75s cubic-bezier(.25,1.15,.4,1);transition-delay:calc(var(--k) * 70ms)}
+.mny-liq::before,.mny-liq::after{content:"";position:absolute;left:0;bottom:calc(100% - 5px);width:612px;height:14px;background:#8CFFD3;clip-path:path("M0 6Q18 -2 36 6T72 6T108 6T144 6T180 6T216 6T252 6T288 6T324 6T360 6T396 6T432 6T468 6T504 6T540 6T576 6T612 6V14H0Z");animation:mnyWave 3.2s linear infinite}
+.mny-liq::after{z-index:-1;opacity:.4;bottom:calc(100% - 3px);animation-duration:5s;animation-direction:reverse}
+@keyframes mnyWave{to{transform:translateX(-72px)}}
+.mny-hold.fly .mny-liq{transition-delay:calc(620ms + var(--k) * 110ms);transition-duration:.9s}
+.mny-hold.fly .mny-d{transition-delay:0s,calc(620ms + (var(--k) - 1) * 30ms)}
+.mny-hold.fly .mny-clear{transition-delay:1.25s}                         /* "Nothing stuck" once the last bill has landed */
+.mny-tube.full .mny-glass{box-shadow:0 0 20px -6px rgba(46,229,157,.9)}
+.mny-tube.full .mny-glass::after{box-shadow:inset 0 0 0 1.5px rgba(150,255,216,.8)}
+.mny-tube.full .mny-liq::before,.mny-tube.full .mny-liq::after,.mny-tube:not(.full,.some) .mny-liq::before,.mny-tube:not(.full,.some) .mny-liq::after{display:none}
+.mny-held{color:var(--ink-2);font-weight:650;font-variant-numeric:tabular-nums}
+.mny-tube.full .mny-held{color:var(--good)}
+.mny-tube.shut .mny-held{color:var(--faint);font-weight:500}
+.mny-tube.shut .mny-glass{display:grid;place-items:center;background:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 8px,transparent 8px 16px),rgba(6,3,18,.6)}
+.mny-tube.shut .mny-glass::after{background:none;box-shadow:inset 0 0 0 1.5px rgba(160,143,203,.28)}
+.mny-tube.shut .ico{width:24px;height:24px;color:var(--faint)}
+/* the pile that is only shown */
+.mny-only{padding-left:18px;border-left:1px solid var(--line)}
+.mny-only .mny-sum .mny-roll{color:var(--faint);transition:color var(--dur-3)}
+.mny-only.on .mny-sum .mny-roll{color:var(--warn)}
+.mny-pile{position:relative;flex:1;min-height:126px;margin-bottom:calc(1.3em + 9px)}
+.mny-pile .mny-clear{position:absolute;left:0;bottom:14px;display:flex;align-items:center;gap:10px;font:600 13.5px/1.3 var(--font-ui);color:var(--good);transition:opacity var(--dur-3),transform var(--dur-4) var(--ease-spring)}
+.mny-clear .mny-okc{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--good) 45%,transparent);background:rgba(77,240,174,.09)}
+.mny-only.on .mny-pile .mny-clear{opacity:0;transform:scale(.6)}
+.mny-clear .ico{width:19px;height:19px}
+.mny-pile i{position:absolute;left:calc(6px + mod(var(--k),2) * 9px);bottom:calc(var(--k) * 19px);width:122px;height:20px;border-radius:5px;background:linear-gradient(90deg,transparent 41%,rgba(60,30,0,.55) 41% 59%,transparent 59%),repeating-linear-gradient(135deg,#FFD774 0 7px,#D4902C 7px 14px);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -2px 0 rgba(90,50,0,.45),0 4px 8px -3px rgba(0,0,0,.8);
+  opacity:0;transform:translateY(-34px) rotate(-3deg);transition:opacity .25s,transform .5s var(--ease-spring);transition-delay:calc(var(--k) * 45ms)}
+.mny-pile i.on{opacity:1;transform:none}
+.mny-pile::before{content:"";position:absolute;left:0;bottom:-6px;width:144px;height:5px;border-radius:9px;background:rgba(255,255,255,.12)}
+/* "Make it spendable": bills fly from the pile into the tubes */
+.mny-fly{position:absolute;inset:0;pointer-events:none;z-index:3;container-type:inline-size}
+.mny-fly i{position:absolute;right:70px;bottom:64px;width:38px;height:20px;display:grid;place-items:center;border-radius:4px;font:800 12px/1 var(--font-num);font-style:normal;color:#06462F;background:linear-gradient(180deg,#B8FFE2,#4DF0AE);box-shadow:inset 0 0 0 1.5px rgba(6,70,47,.5),0 5px 10px -4px rgba(0,0,0,.8);opacity:0;animation:mnyFly .95s cubic-bezier(.45,.05,.4,1) calc(var(--k) * 55ms) both}
+@keyframes mnyFly{0%{opacity:0;transform:none}12%{opacity:1}55%{opacity:1;transform:translate(calc((var(--to) - 84) * .55cqw),calc(-70px - var(--y) * 1px)) rotate(-190deg)}92%{opacity:1}100%{opacity:0;transform:translate(calc((var(--to) - 84) * 1cqw),-4px) rotate(-360deg)}}
+
+/* ---- one small card per balance ---- */
+.mny-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.mny-card{--a:#FF6FB0;display:grid;grid-template-columns:auto minmax(0,1fr);grid-row:span 3;grid-template-rows:subgrid;gap:12px;padding:16px 16px 12px;cursor:text;background:radial-gradient(120% 90px at 0 0,color-mix(in srgb,var(--a) 22%,transparent),transparent 75%),linear-gradient(165deg,rgba(255,255,255,.055),rgba(255,255,255,.015) 60%),rgba(12,7,30,.55);transition:transform var(--dur-3) var(--ease-spring),border-color var(--dur-2),box-shadow var(--dur-3)}
+.mny-card.k-pending{--a:#2BE4F0}.mny-card.k-stash{--a:#FFB547}.mny-card.who-l{--a:#FF6FB0}.mny-card.who-j{--a:#6FB4FF}
+.mny-card:hover{transform:translateY(-4px);border-color:color-mix(in srgb,var(--a) 62%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 20px 34px -22px color-mix(in srgb,var(--a) 90%,transparent)}
+.mny-card:active:not(:has(button:active,input:active)){transform:translateY(0) scale(.98)}
+.mny-card:focus-within{border-color:color-mix(in srgb,var(--a) 70%,transparent)}
+.mny-draw{display:grid;place-items:center;width:68px;height:58px}
+.mny-title{min-width:0;align-self:center}
+.mny .mny-card h3{font-size:15.5px;line-height:1.3}
+.mny .trial-chip{margin-left:4px;font-size:12px;letter-spacing:.06em;padding:3px 6px}
+.mny .mny-card>.trial-chip{position:absolute;right:14px;top:-9px;margin:0}                      /* on the edge, like the category tiles */
+.mny-card .mny-now{font-size:13px;min-height:2.7em}
+.mny-put{position:relative;z-index:1;grid-column:1/-1;display:flex;gap:8px}
+.mny .mny-put .mny-btn{padding:0 14px}
+.mny-foot{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:9px;border-top:1px solid var(--line);font-size:13px;line-height:1.4;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.mny-foot>span{min-width:0}
+.mny-card.k-savings .mny-foot>span,.mny-card.k-pending .mny-foot>span{display:flex;align-items:center;min-height:4.2em}   /* three lines kept for texts that change while he types */
+.mny-foot.hit>span,.mny-foot.warn>span{color:#FFDD9B;font-weight:650}
+.mny-foot.bad>span{color:var(--bad-hi,#FF8DA4);font-weight:650}
+.mny .mny-more.slim{position:relative;z-index:1;flex:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 2px;border:0;background:none;font:600 13px/1 var(--font-ui);color:var(--ink-2)}
+.mny-more.slim b{font-weight:600}
+.mny-more.slim .mny-track{width:36px;height:22px}
+.mny-more.slim .mny-track i{width:16px;height:16px}
+.mny-more.slim.on .mny-track i{transform:translateX(14px)}
+/* Jason has no cash row in this save */
+.mny-gap{grid-row:span 3;grid-column:span 2;display:flex;align-items:center;gap:14px;padding:16px;border-radius:20px;border:1.5px dashed var(--line-2);font-size:13.5px;line-height:1.5;color:var(--muted)}
+.mny-gap .who-face{flex:none;width:50px;height:50px;margin:0;border-radius:50%;overflow:hidden;filter:grayscale(.8);opacity:.7}
+.mny-gap .who-face .fa-pimg{width:100%;height:100%;display:block}
+/* savings: a ring that closes */
+.mny-ring{position:relative;display:grid;place-items:center;width:58px;height:58px;transition:--p .9s var(--ease-out)}
+.mny-ring::before,.mny-ring i{content:"";position:absolute;inset:0;border-radius:50%;-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));mask:radial-gradient(closest-side,transparent calc(100% - 7px),#000 calc(100% - 6px))}
+.mny-ring::before{background:rgba(255,255,255,.12)}
+.mny-ring i{background:conic-gradient(from 0deg,#FF2E88,#FF9A66 calc(var(--p) * 360deg),transparent 0)}
+.mny-house{width:30px;height:30px;fill:none;stroke:#FFD0E3;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+/* pending: coins on their way to the bank */
+.mny-belt{position:relative;display:block;width:68px;height:40px}
+.mny-belt::before{content:"";position:absolute;left:0;right:22px;bottom:8px;height:3px;border-radius:9px;background:repeating-linear-gradient(90deg,rgba(43,228,240,.75) 0 6px,rgba(43,228,240,.18) 6px 11px)}
+.mny-belt b{position:absolute;right:0;bottom:4px;display:grid;place-items:center;width:34px;height:34px;border-radius:11px;color:#04252A;background:linear-gradient(140deg,#8AF4FB,#1BB9C9);box-shadow:0 0 16px -4px rgba(43,228,240,.8)}
+.mny-belt b .ico{width:20px;height:20px}
+.mny-belt i{position:absolute;left:0;bottom:12px;width:15px;height:15px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#FFF3B8,#FFC14A 60%,#B97512);box-shadow:inset 0 0 0 1.5px rgba(110,62,0,.45);opacity:0}
+.mny-belt.on i{animation:mnyCoin 2.7s linear infinite}
+.mny-belt.on i:nth-child(2){animation-delay:-.9s}.mny-belt.on i:nth-child(3){animation-delay:-1.8s}
+@keyframes mnyCoin{0%{opacity:0;transform:translateX(-6px)}15%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateX(34px) scale(.6)}}
+/* stash: ten boxes under the bed */
+.mny-crates{display:grid;grid-template-columns:repeat(var(--n),11px);grid-auto-rows:20px;gap:3px;padding-top:9px;position:relative}
+.mny-crates::before{content:"";position:absolute;left:-2px;right:-2px;top:0;height:6px;border-radius:5px 5px 2px 2px;background:linear-gradient(90deg,#C98A43,#F2BE79,#C98A43)}
+.mny-crates i{position:relative;overflow:hidden;border-radius:3px;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,200,120,.42)}
+.mny-crates i::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#FFE29A,#FFB547);transform:translateY(calc((1 - var(--f)) * 100%));transition:transform .5s var(--ease-out);transition-delay:calc(var(--k) * 35ms)}
+/* cash: a face and a stack of bills */
+.mny-cash{position:relative;display:block;width:68px;height:58px}
+.mny-cash .who-face{position:absolute;left:0;top:4px;width:50px;height:50px;margin:0;border-radius:50%;overflow:hidden;box-shadow:0 0 0 2px color-mix(in srgb,var(--a) 75%,transparent)}
+.mny-cash .who-face .fa-pimg{width:100%;height:100%;display:block}
+.mny-stack{position:absolute;right:0;bottom:1px;width:30px;height:44px}
+.mny-stack i{position:absolute;left:calc(mod(var(--k),2) * 1.5px);bottom:calc(var(--k) * 4px);width:27px;height:5px;border-radius:1.5px;background:linear-gradient(90deg,#1FB57F,#7CFFCB 48%,#1FB57F);box-shadow:inset 0 0 0 .7px rgba(3,40,28,.8),0 1px 2px rgba(0,0,0,.6);opacity:0;transform:translateY(-12px);transition:opacity .2s,transform .4s var(--ease-spring);transition-delay:calc(var(--k) * 28ms)}
+.mny-stack i.on{opacity:1;transform:none}
+
+/* ---- why money might not show ---- */
+.mny-why summary{display:flex;align-items:center;gap:11px;min-height:52px;padding:0 18px;border-radius:inherit;list-style:none;cursor:pointer;font:650 15px/1.35 var(--font-ui);color:var(--ink-2)}
+.mny-why summary::-webkit-details-marker{display:none}
+.mny-why summary>.ico:first-child{width:20px;height:20px;color:var(--cyan)}
+.mny-why .mny-chev{margin-left:auto;width:18px;height:18px;transition:transform var(--dur-3) var(--ease-out)}
+.mny-why[open] .mny-chev{transform:rotate(180deg)}
+.mny-why summary:hover{color:#fff}
+.mny-why ul{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0;padding:2px 18px 18px;list-style:none}
+.mny-why li{display:flex;gap:11px;padding:13px 14px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.03);font-size:14px;line-height:1.45;color:var(--ink-2)}
+.mny-why li .ico{width:19px;height:19px;margin-top:1px;color:var(--cash)}
+.mny-none{display:flex;align-items:center;gap:12px;padding:26px 20px;border-radius:18px;border:1px dashed var(--line-2);color:var(--muted)}
+
+/* ---- narrower ---- */
+@container mny (max-width:1250px){
+  .mny-top{grid-template-columns:minmax(320px,35%) minmax(0,1fr)}
+  .mny-hold{grid-template-columns:minmax(0,1fr) 168px}
+  .mny-cards.n5{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .mny-cards.n5>*{grid-column:span 2}
+  .mny-cards.n5>:nth-child(n+4){grid-column:span 3}
+  .mny-cards.n4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mny-cards.n1,.mny-cards.n2,.mny-cards.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .mny-why ul{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container mny (max-width:1120px){                                           /* the cards side by side in a strip, the bank below */
+  .mny-top{grid-template-columns:minmax(0,1fr)}
+  .mny-wallet{grid-template-columns:minmax(0,320px) minmax(0,250px);place-content:center;align-items:center;padding:16px 26px}
+  .mny .mny-tuck{width:calc(100% + 34px);height:62%;margin:0 0 0 -34px;padding:0 20px 14px 52px}
+  .mny-tuck .mny-house{opacity:.2}
+  .mny .mny-tuck:hover{transform:translateX(7px)}
+  .mny .mny-tuck:active{transform:translateX(3px)}
+  .mny-wallet.alone{grid-template-columns:min(100%,340px)}
+}
+@container mny (max-width:820px){
+  .mny-cards,.mny-cards.n1,.mny-cards.n2,.mny-cards.n3,.mny-cards.n4,.mny-cards.n5{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mny-cards.n5>*,.mny-cards.n5>:nth-child(n+4){grid-column:auto}
+  .mny-gap{grid-column:auto}
+  .mny-cards.n5>:first-child,.mny-cards.n3>:first-child{grid-column:1/-1}
+}
+@container mny (max-width:700px){
+  .mny-wallet,.mny-wallet.alone{grid-template-columns:min(100%,400px);place-content:center;padding:20px 20px 18px}
+  .mny .mny-tuck{width:93%;height:86px;margin:-40px 0 0;padding:0 20px 12px}
+  .mny-tuck .mny-house{opacity:0}
+  .mny-enter{flex-direction:column}
+  .mny .mny-quick .mny-btn{flex:1;min-height:48px;padding:0 8px}
+  .mny-rules{grid-template-columns:minmax(0,1fr)}
+}
+@container mny (max-width:560px){
+  .mny .mny-head{flex-wrap:wrap}
+  .mny-do{width:100%}
+  .mny .mny-do .mny-all{flex:1;min-width:0;padding:0 12px;white-space:normal;line-height:1.15}
+  .mny-cards,.mny-cards.n1,.mny-cards.n2,.mny-cards.n3,.mny-cards.n4,.mny-cards.n5{grid-template-columns:minmax(0,1fr)}
+  .mny-wallet,.mny-wallet.alone{grid-template-columns:min(100%,280px);padding:14px 14px 12px}
+  .mny .mny-tuck{height:76px;margin-top:-42px;padding-bottom:10px}
+  .mny-tuck .mny-roll{bottom:9px;font-size:18px}
+  .mny-long{display:none}.mny-short{display:inline}
+  .mny-top:has(.mny-notes) .mny-wallet{order:1}                           /* stuck money: the bank and its fix first, on the first screen */
+  .mny-bank{padding:16px 14px}
+  .mny-bh{display:grid;grid-template-columns:auto 1fr;gap:6px 10px}
+  .mny-bh .mny-tier{justify-self:start}
+  .mny-bh .mny-now{grid-column:1/-1;white-space:nowrap}
+  .mny .mny-undo{width:44px;height:44px}
+  .mny-box .mny-undo{right:0;top:0;border-color:transparent;background:none}
+  .mny-bank .mny-box .mny-undo{top:7px;right:4px}
+  .mny-note{flex-wrap:wrap}
+  .mny-note>div{flex-basis:calc(100% - 52px)}
+  .mny-note{gap:12px;padding:14px 12px}
+  .mny-mark{align-self:flex-start;width:38px;height:38px}
+  .mny .mny-note .mny-fix,.mny .mny-note .mny-undo.word{width:100%;white-space:normal;line-height:1.2}
+  .mny .mny-quick{display:grid;grid-template-columns:1fr 1.2fr .75fr}
+  .mny .mny-quick .mny-btn{min-width:0;padding:0 2px;font-size:13px}
+  .mny-held{min-height:3.9em}
+  .mny-hold{grid-template-columns:minmax(0,1fr);gap:16px}
+  .mny .mny-tubes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.22fr);gap:7px}
+  .mny-tube{min-width:0}
+  .mny-cap{white-space:normal}
+  b.mny-held{font-size:12px;letter-spacing:-.02em;white-space:nowrap}
+  .mny-only{padding:14px 0 0;border:0;border-top:1px solid var(--line);flex-direction:row;align-items:flex-end;justify-content:space-between}
+  .mny-only .mny-sum{display:grid}
+  .mny-pile{flex:none;width:112px;min-height:84px;margin-bottom:6px}
+  .mny-pile i{width:96px;height:13px;bottom:calc(var(--k) * 12px)}
+  .mny-pile::before{width:112px}
+  .mny-pile .mny-clear{bottom:12px}
+  .mny-fly i{bottom:150px}
+  .mny-why ul{grid-template-columns:minmax(0,1fr)}
+  .mny-why summary{padding:8px 14px}
+  .mny-why ul{padding:2px 14px 14px}
+}
+@media (hover:none){.mny-card:hover,.mny .mny-btn:hover:not(:disabled),.mny .mny-all:hover:not(:disabled),.mny .mny-tuck:hover,.mny .mny-fix:hover{transform:none}}
+
+/* ---- calm: numbers and boxes are there at once, nothing flies, tilts or sways ---- */
+@media (prefers-reduced-motion:reduce){
+  .mny *,.mny *::before,.mny *::after{animation:none!important;transition:none!important}
+  .mny-fly,.mny-sheen::after{display:none}
+}

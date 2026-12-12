@@ -1,8 +1,10 @@
 """Uncensored outfits tab (2026-12-05, the owner's ask): the naked and underwear-only ready-made outfits carry
-uncensored=True in the outfits list (neon_outfits.UNCENSORED) and the page shows them in their own tab. Display only.
+uncensored=True in the outfits list (neon_outfits.UNCENSORED, and since 2026-12-11 an own outfit marked "adult" in
+rims/outfits.json) and the page shows them in a group of their own (ui/outfits.js). Display only.
 Uses saves on this PC read only. Run: python engine/test_uncensored.py"""
 import hashlib
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -27,6 +29,9 @@ check({i: names.get(i) for i in no.UNCENSORED} == want, 'UNCENSORED: Lucia Naked
 check(not any(n in ('Bikini', 'Beach', 'Swim shorts', 'Bathrobe') for i, (_, n) in names.items() if i in no.UNCENSORED),
       'swimwear and the bathrobe stay with the normal outfits')
 
+marked = {p['i'] for p in no.catalog()['presets'] if p.get('adult')}
+check(not marked & set(range(61)) and all(p.get('own') for p in no.catalog()['presets'] if p['i'] in marked),
+      'only an own outfit can carry the mark "adult", and none of the first five does', marked)
 done = 0
 seen = set()
 for root in (Path.home() / 'GTA6SaveEditor', HERE / 'testdata'):
@@ -50,7 +55,7 @@ for root in (Path.home() / 'GTA6SaveEditor', HERE / 'testdata'):
                     L = no.outfit_list(b, nth, body_sets=bs)
                     if not L['ok']:
                         continue
-                    check(all(x['uncensored'] is (x['i'] in no.UNCENSORED) for x in L['items'])
+                    check(all(x['uncensored'] is (x['i'] in no.UNCENSORED or x['i'] in marked) for x in L['items'])
                           and any(x['uncensored'] for x in L['items']),
                           'save %s character %d body_sets %s: each outfit says whether it is uncensored' % (h[:8], nth, bs))
                     check(bs or not any(x['i'] in (0, 27) for x in L['items']),
@@ -58,8 +63,13 @@ for root in (Path.home() / 'GTA6SaveEditor', HERE / 'testdata'):
             done += 1
 check(done >= 2, 'at least 2 saves read', done)
 
-js = (HERE.parent / 'ui' / 'app.js').read_text(encoding='utf-8')
-check("tabChip('uncensored', 'Uncensored (18+)', unc)" in js and "action === 'presetTab'" in js
-      and "presetUi.tab === 'uncensored' ? unc : norm" in js, 'the page shows them in their own tab "Uncensored (18+)"')
+# 2026-12-11: the Outfits page has groups in place of the tabs (ui/outfits.js). An outfit with the mark goes into the group
+# "adult" (an own one stays with the ready-made ones), and a photo named in photos.adult is blurred until the user asks
+js = (HERE.parent / 'ui' / 'outfits.js').read_text(encoding='utf-8')
+groups = re.search(r"const GROUPS = \[([^\]]*)\]", js)
+check(groups and "'adult'" in groups.group(1) and re.search(r"const hot = !!p\?\.uncensored\b", js) and re.search(r"\bown \? 'ready' : hot \? 'adult'", js),
+      'the page shows them in a group of their own, "adult"', groups and groups.group(1))
+check(re.search(r"blur = new Set\(ph\.adult \|\| \[\]\)", js) and re.search(r"const hidden = v => v\.blur && !S\.adult\b", js) and re.search(r"case 'ozAdult': S\.adult = !S\.adult", js),
+      'a photo the engine marks as 18+ is blurred until the user asks for it')
 print('%d passed, %d failed' % (len(PASS), len(FAIL)))
 sys.exit(1 if FAIL else 0)

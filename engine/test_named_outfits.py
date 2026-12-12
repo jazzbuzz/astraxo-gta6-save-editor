@@ -1,14 +1,16 @@
 """0.6.5: the game's Saved Outfits list (neon_outfits._put_named, named_state, the 'named' row and change), on the decrypted
 saves of testdata/outfits (test_neon_outfits.py says where each came from). Facts from Save Garage 1.51.0 (GPL-3.0,
-NotHGM): engine/neon/named_outfits.json, made by tools/sg_outfit_extract.py.
+NotHGM): engine/neon/named_outfits.json, made by tools/sg_outfit_extract.py. The looks of story_looks.json (2026-12-11) come
+after these and have their own test, engine/test_story_looks.py; so has the rule which clothes come with an outfit.
 
   python -I engine/test_named_outfits.py      exit 0 = every check passed
 """
-import json, os, re, sys
+import json, os, random, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import money as M
+import neon_goldcamo
 import neon_outfits as O
 
 sys.stdout.reconfigure(errors='replace')
@@ -73,7 +75,9 @@ def slot_text(b, n, key):
 saves = {f: open(os.path.join(DATA, f), 'rb').read() for f in sorted(os.listdir(DATA)) if f.endswith('.dat')}
 check(len(saves) >= 10, 'the test saves are there (%d)' % len(saves))
 cat = O.catalog()
-NAMED = cat['named']
+NAMED = [o for o in cat['named'] if o['set'] is None]           # the outfits of named_outfits.json and our presets
+check(cat['named'][:len(NAMED)] == NAMED and len(NAMED) == 84 and all(o['set'] and o['n'] >= 10000 for o in cat['named'][len(NAMED):]),
+      'the 84 of them come first in the list, as before; the looks of story_looks.json after them (n 10000 on)')
 
 # ======================================================================= A. the data and the constants
 print('A. data and constants', flush=True)
@@ -96,18 +100,21 @@ check(sorted(o['preset'] for o in FILE if o['preset'] is not None) == sorted(hav
 check({o['name'] for o in FILE if o['preset'] is not None} >= {'Dirt Bike', 'Football', 'Nudist', 'Lingerie', 'Stripper', 'Diver', 'Jumpsuit', 'Coming Home', 'Colossus', 'SWAT', 'Costume Party'},
       'those 20 now carry their game names (Dirt Bike, Nudist, Lingerie ...): before, they were only presets the wardrobe never listed')
 want_pre = [p for p in cat['presets'] if not p['bodySet'] and not p.get('ownTrial') and p['i'] not in O.BODY_SETS and (p['nth'], tuple(p['kits'])) not in {(o['nth'], tuple(o['kits'])) for o in FILE}]
-check(len(PRE) == len(want_pre) == 34 and [o['n'] for o in PRE] == [O.PRESET_N0 + p['i'] for p in want_pre]
+# 2026-12-11: more of our own come after number 60 (tools/add_community.py). One whose trial mark is gone is offered here too
+more = [sum(1 for p in want_pre if p['i'] > 60 and p['nth'] == n) for n in (0, 1)]
+check(len(PRE) == len(want_pre) == 34 + sum(more) and [o['n'] for o in PRE] == [O.PRESET_N0 + p['i'] for p in want_pre]
       and all(o['label'] == O.OUTFIT_LABEL == 0xcbe62f7c and o['flag'] == 0 and not o['ps5'] and o['variant'] is None
               and o['nth'] == p['nth'] and o['kits'] == [tuple(k) for k in p['kits']] and o['preset'] == p['i'] for o, p in zip(PRE, want_pre)),
       '0.6.5: our other 34 looks (3 new for Lucia, 2026-12-10) are in the list too, under the game\'s name "Outfit" (cbe62f7c), flag 0, their own kits, n = 1000 + preset')
 # 2026-12-11 (review): an own outfit marked "trial" (Blue Fur Mascot: from a share code, three pieces in no garment list, not
-# tried on a PS5) is offered on its own tile with its note only, not for the game's list (part C refuses its number too)
+# tried on a PS5) is offered on its own tile with its note only, not for the game's list (part C refuses its number too).
+# So is every other one with that mark
 OWN_TRIAL = [p for p in cat['presets'] if p.get('ownTrial')]
-check([(p['i'], p['nth'], p['name']) for p in OWN_TRIAL] == [(60, 1, 'Blue Fur Mascot')]
-      and not any(o['n'] == O.PRESET_N0 + 60 or o.get('preset') == 60 for o in NAMED)
-      and not any((o['nth'], [tuple(k) for k in o['kits']]) == (1, [tuple(k) for k in OWN_TRIAL[0]['kits']]) for o in NAMED)
-      and O.PRESET_N0 + 60 not in {o['n'] for o in O.named_offer(1)},
-      'an own outfit marked trial (Blue Fur Mascot, preset 60) is not offered for the game\'s list, by number or by its kits')
+check([(p['i'], p['nth'], p['name']) for p in OWN_TRIAL[:1]] == [(60, 1, 'Blue Fur Mascot')]
+      and not any(o['n'] == O.PRESET_N0 + p['i'] or o.get('preset') == p['i'] for o in NAMED for p in OWN_TRIAL)
+      and not any((o['nth'], [tuple(k) for k in o['kits']]) == (p['nth'], [tuple(k) for k in p['kits']]) for o in NAMED for p in OWN_TRIAL)
+      and not any(O.PRESET_N0 + p['i'] in {o['n'] for o in O.named_offer(n)} for n in (0, 1) for p in OWN_TRIAL),
+      'an own outfit marked trial (Blue Fur Mascot, preset 60, and any after it) is not offered for the game\'s list, by number or by its kits')
 check(not any(o['preset'] in O.BODY_SETS for o in PRE) and all(p['i'] not in {o['preset'] for o in PRE} for p in cat['presets'] if p['bodySet']),
       'no whole-body set (another player\'s body, tattoos and hair) goes into the list')
 check(len({(o['nth'], tuple(o['kits'])) for o in NAMED}) == len(NAMED), 'no look offered twice for a character')
@@ -118,9 +125,11 @@ check(len(set(bodies)) == len(bodies), 'no outfit twice')
 check(O.LABEL_ORDER == tuple(k for k in O.SLOT_KEYS if k in O.LABEL_SLOTS) and len(O.LABEL_ORDER) == 11
       and O.LABEL_ORDER[5] == O.HIDDEN_SLOT == 0xa1205245 and len(O.LISTED) == 10 and O.HIDDEN_SLOT not in O.LISTED
       and O.LIST_LIMIT == 10, '11 label slots in the save\'s order; the 6th (a1205245) hidden; 10 listed, limit 10')
-check(cat['labels'].get(0xcbe62f7c) is None and cat['labels'].get(0x6d7920f8) == 'Police' and len(cat['labels']) == 29,
-      'the game\'s text of 29 outfit names (display only)')
-check(all({'n', 'nth', 'name', 'variant', 'label', 'flag', 'src', 'ps5', 'kits', 'pic', 'preset'} == set(o) for o in NAMED), 'an outfit\'s fields')
+check(cat['labels'].get(0xcbe62f7c) is None and cat['labels'].get(0x6d7920f8) == 'Police' and len(O.named_labels()) == 29
+      and all(cat['labels'][k] == v for k, v in O.named_labels().items()) and cat['labels'] == {**O.story_looks()['labels'], **O.named_labels()},
+      'the game\'s text of 29 outfit names (display only), and those of story_looks.json')
+check(all({'n', 'nth', 'name', 'variant', 'label', 'flag', 'src', 'ps5', 'kits', 'pic', 'preset'} | set(O.NO_GROUP) == set(o) for o in NAMED)
+      and set(O.NO_GROUP) == {'set', 'group', 'chapter', 'mission', 'no', 'main', 'untested', 'ord'}, 'an outfit\'s fields')
 
 # ======================================================================= B. rows and state on every save
 print('B. rows and state', flush=True)
@@ -135,14 +144,15 @@ for name, b in saves.items():
               and st['room'] == max(0, min(sum(1 for s in st['slots'] if s['state'] != 'outfit' and not s['hidden']), 10 - st['inUse'])),
               '%s %s: the row = the state (in use %d, room %d)' % (name, O.WHO[n], st['inUse'], st['room']))
         L = O.outfit_list(b, n)['named']
-        check(len(L['items']) == (48, 36)[n] and all(x['trial'] == 'outfit' for x in L['items'])
-              and sum(1 for x in L['items'] if x['src'] == 'preset') == (18, 16)[n],
-              '%s %s: outfit_list offers the named ones and our looks (Lucia 30 + 18, Jason 20 + 16)' % (name, O.WHO[n]))
+        mine = [x for x in L['items'] if not x.get('set')]
+        check(len(mine) == (48, 36)[n] + more[n] and L['items'][:len(mine)] == mine and all(x['trial'] == 'outfit' for x in L['items'])
+              and sum(1 for x in mine if x['src'] == 'preset') == (18, 16)[n] + more[n] and [x['n'] for x in L['items']] == [o['n'] for o in O.named_offer(n)],
+              '%s %s: outfit_list offers the named ones and our looks (Lucia 30 + 18, Jason 20 + 16), then those of story_looks.json' % (name, O.WHO[n]))
 
 # ======================================================================= C. add, exactly, and undo
 print('C. add and undo', flush=True)
 b = saves['save02.dat']
-L0 = [o['n'] for o in O.named_offer(0)]
+L0 = [o['n'] for o in O.named_offer(0) if not o['set']]
 nb, part = put(b, 0, L0[:3])
 e0, e1 = entry(b, 0), entry(nb, 0)
 by = {x['key']: x for x in e1['slots']}
@@ -243,24 +253,53 @@ check(O.named_state(entry(ob, 0), 0)['slots'][0]['state'] == 'outfit', 'F3: a na
 print('G. the change, money.patch, trials', flush=True)
 ents, secs, gaps, head, tail = M._load(b)
 r = next(r for r in O.unlock_rows(ents, secs) if r['kind'] == 'named' and r['inv'] == 0)
-ch = {'src': 'named', 'inv': 0, 'idx': 0, 'value': r['value'], 'newValue': r['value'] + 2, 'pick': L0[:2]}
+# 2026-12-11: the clothes of the outfits she does not own come with them, so the change is two writes: _put_named's in the
+# appearance section, and the rows _add_garments makes for exactly those clothes (the same random numbers: the same bytes)
+rng, i_inv, i_look = M._RNG, M._sec(ents, O.SEC_INV), M._sec(ents, O.SEC_LOOKS)
+own, kits_of = O._closet(M._invs(secs[i_inv])[0], 0)['owned'], {o['n']: o['kits'] for o in NAMED}
+TWO = [i for i in L0 if O.look_clothes(0, kits_of[i], own)['give'] and not O.look_clothes(0, kits_of[i], own)['out']][:2]
+give = O.look_clothes(0, [k for i in TWO for k in kits_of[i]], own)['give']
+ch = {'src': 'named', 'inv': 0, 'idx': 0, 'value': r['value'], 'newValue': r['value'] + 2, 'pick': TWO}
 log = []
 secs2 = list(secs)
-done = O.apply_changes(ents, secs2, [ch], log)
+try:
+    M._RNG = random.Random(11)
+    done = O.apply_changes(ents, secs2, [ch], log)
+    M._RNG = random.Random(11)
+    clothed, rows = O._add_garments(secs[i_inv], 0, give, M._used_guids(M._invs(secs[i_inv])))
+finally:
+    M._RNG = rng
 cb = M._rebuild(head, ents, secs2, gaps, tail)
-check(cb == put(b, 0, L0[:2])[0] and log[-1]['what'] == 'named' and log[-1]['trial'] is True and len(log[-1]['added']) == 2,
-      'G1: the change writes what _put_named writes; the log says it')
+pb = put(b, 0, TWO)[0]
+check(len(TWO) == 2 and len(give) >= 2 and secs2[i_look] == looks(pb) and secs2[i_inv] == clothed and all(secs2[k] == secs[k] for k in range(len(secs)) if k not in (i_inv, i_look))
+      and log[-1]['what'] == 'named' and log[-1]['trial'] is True and len(log[-1]['added']) == 2 and log[-1]['clothes'] == len(rows['rows']) == len(give),
+      'G1: the change writes what _put_named writes, and the %d clothes of these outfits she lacks; the log says it' % len(give))
 check(O.undo(cb, json.loads(json.dumps(done[0][0]))) == b, 'G2: its record undoes it')
 check(refused('stale_item', O.apply_changes, ents, list(secs), [dict(ch, newValue=r['value'] + 1)], []), 'G3: newValue not value + picks - clears -> stale_item')
 check(refused('stale_item', O.apply_changes, ents, list(secs), [dict(ch, value=r['value'] + 1)], []), 'G4: a stale value -> stale_item')
 check(refused('stale_item', O.apply_changes, ents, list(secs), [dict(ch, pick=[], newValue=r['value'])], []), 'G5: nothing to do -> stale_item')
 check(refused('not_in_catalog', O.apply_changes, ents, list(secs), [dict(ch, clear=['x'])], []), 'G6: a bad clear -> not_in_catalog')
 pol = {'presets': True, 'outfitwear': True, 'garments': True}
-mb, mlog = M.patch(b, [ch], policy=pol)
-check(mb == cb and any(x.get('what') == 'named' for x in mlog), 'G7: through money.patch (what the page sends): the same bytes')
+try:
+    M._RNG = random.Random(11)
+    mb, mlog = M.patch(b, [ch], policy=pol)
+finally:
+    M._RNG = rng
+shown, slog = neon_goldcamo.set_owned(cb, give)               # what money.patch does for every garment it adds: shown in the unlock list
+# 2026-12-11 (the lead's decision): and as Save Garage 1.57.0 writes it when its Wardrobe adds an outfit's clothes (engine/sgx
+# weaponunlocks: every owned catalogue garment at state 0 becomes 15), the pieces of these outfits she already owned (Save
+# Garage's own reading, outfits._have) that are at state 0 get 15; no other state changes
+from sgx import outfits as SGO, weaponunlocks as WU   # noqa: E402
+_st, _sgh = neon_goldcamo.nv._lists(*M._load(shown)[:2]), SGO._have(cb, 'lucia')
+zero = sorted({g for i in TWO for g, _ in kits_of[i] if g in _sgh and g in WU.GARMENTS and g in _st and _st[g][2] == 0})
+shown, zlog = neon_goldcamo.set_owned(shown, zero)
+check(mb == shown and any(x.get('what') == 'named' for x in mlog) and not set(zero) & set(give) and all((x['from'], x['to']) == (0, 15) for x in zlog)
+      and [x['changes'] for x in mlog if x['what'] == 'clothesshown'] == ([slog + zlog] if slog or zlog else []),
+      'G7: through money.patch (what the page sends): the same bytes, the new clothes shown in the unlock list, and the %d pieces '
+      'of these outfits she owned at state 0 now at 15' % len(zero))
 check(refused('not_released', M.patch, b, [ch], policy={}) and refused('not_released', M.patch, b, [ch]),
       'G8: a build that has not released saved outfits refuses it (not_released)')
-check(O.trial_picks([dict(ch, clear=['563e915a'])]) == [('named', 0, L0[0], 'outfit'), ('named', 0, L0[1], 'outfit'), ('named', 0, 'clear:563e915a', 'outfit')],
+check(O.trial_picks([dict(ch, clear=['563e915a'])]) == [('named', 0, TWO[0], 'outfit'), ('named', 0, TWO[1], 'outfit'), ('named', 0, 'clear:563e915a', 'outfit')],
       'G9: every add and every clear is a trial')
 check(next(r for r in O.unlock_rows(*M._load(mb)[:2]) if r['kind'] == 'named' and r['inv'] == 0)['value'] == r['value'] + 2,
       'G10: the written save reads again, its row 2 up')
@@ -270,7 +309,7 @@ k = 0
 for name, sb in saves.items():
     for n in (0, 1):
         st = O.named_state(entry(sb, n), n)
-        offer = [o['n'] for o in O.named_offer(n) if o['n'] not in {s['named'] for s in st['slots']}]
+        offer = [o['n'] for o in O.named_offer(n) if not o['set'] and o['n'] not in {s['named'] for s in st['slots']}]
         if st['room'] and offer:
             nb, part = put(sb, n, offer[:1])
             k += check(len(part) == 1 and O.undo(nb, record(n, part)) == sb and only_looks(sb, nb), '%s %s: add one, undo' % (name, O.WHO[n]))

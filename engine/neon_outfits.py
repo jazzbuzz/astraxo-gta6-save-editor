@@ -41,7 +41,7 @@ FORMAT (evidence in notes/outfits.md: Neon Tide's source and the 149 distinct de
     PreferredActiveOutfitSlot $0x8272bc03. A kit is {KitName $0x65121749, StateName $0x3eaddcd7}, every hash written
     {"$data":"0x%08x"}, lowercase, no spaces (36,272 kits in 9,238 slots).
 """
-import bisect, hashlib, json, os, re, sys
+import bisect, hashlib, json, os, re, struct, sys
 
 import money as M      # engine/money.py; only its functions are called (nothing at import time, so money may import this)
 
@@ -120,6 +120,19 @@ SEEN_EXTRAS = frozenset((0x37327447, 0x1bf9d808, 0x33b8ad09, 0x7beb37b4, 0x48f18
 # their own, so that the release switch, the trial gate (trial_picks) and the Items policy see them; the 0.3.x 'wardrobe'
 # row (unlocks.json only, Max included) does not change.
 KINDS = ('presets', 'outfitwear', 'garments', 'named')     # 'named' (0.6.5): the game's Saved Outfits list
+# 2026-12-11 (the owner: all of Save Garage's outfits on the Outfits page): the looks of story_looks.json come after the named
+# outfits (n 0 to 49) and our presets (n 1000 on). n is what the page sends, so each set has a range of its own for good.
+LOOK_SETS = {'story': (10000, 20000), 'modded': (20000, 30000), 'costume': (30000, 40000)}
+# Body armour and the motocross chest guards: pieces of the game's item list that only an owner can wear in a saved outfit
+# (Save Garage 1.57.0, outfits.OWNED_ONLY: the vest aa9decef hid "The Cartel Heist" for players who had bought no armour, and
+# 39fc8baa did on its owner's PS5). An outfit never gives one; it is written without a piece of these the character does
+# not own (_kits_for). Both characters' vests in every colour, and the two chest guards (6ef3077f, c07229a3).
+ARMOUR = frozenset((0x03fc7fc1, 0x2a434c52, 0x39fc8baa, 0x3cb0712c, 0x4f08b5c2, 0x5c535057, 0x63eebfa8, 0x6ef3077f, 0x92501c6a,
+                    0xa51741f8, 0xaa9decef, 0xc07229a3, 0xcf6b169f, 0xe11d3a03))
+# 2026-12-11 (Trial; the owner: "when I go in game, I have to see them"): Jason's orange Mascot suit and its tail, which a
+# player's console never showed on the character (Save Garage 1.57.0, tryonpieces.NO_SHOW, GitHub #297): never written
+# (not_shown(): these and our copy of Save Garage's own list once it has one).
+NOT_SHOWN = frozenset((0x408405aa, 0x7fe398da))
 MASK = 0xffffffff
 _HASH = re.compile(r'\{"\$data":"0x([0-9a-f]{8})"\}')
 _KEY = re.compile(r'"0x([0-9a-f]{8})"')
@@ -194,13 +207,17 @@ def catalog():
         named = named_outfits()
         _photo_on(named, photos)
         named += preset_named(presets, named)
+        more = story_looks()                          # 2026-12-11 Trial: the story looks, the modded ones and the costumes
+        _photo_on(more['looks'], photos)
         _CAT.update(ok=True, garments=garments, by_item={x['item']: x for x in garments}, groups=groups, rank=rank,
-                    presets=presets, story=story, watch=watch, dropped=drop, named=named, labels=named_labels(),
-                    photos=photos)
+                    presets=presets, story=story, watch=watch, dropped=drop, named=_with_looks(named, more),
+                    labels={**more['labels'], **named_labels()}, photos=photos, lookNames=more['names'], masks=more['masks'],
+                    lookItems=more['items'], noItem=more['noItem'])
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         _CAT.clear()
         _CAT.update(ok=False, garments=[], by_item={}, groups={}, rank={}, presets=[], story=frozenset(), watch=frozenset(),
-                    dropped=frozenset(), named=[], labels={}, photos=[])
+                    dropped=frozenset(), named=[], labels={}, photos=[], lookNames={}, masks=frozenset(), lookItems=frozenset(),
+                    noItem=frozenset())
     return _CAT
 
 
@@ -276,6 +293,95 @@ def preset_named(presets, named):
     return out
 
 
+NO_GROUP = {'set': None, 'group': None, 'chapter': None, 'mission': None, 'no': None, 'main': [], 'untested': False, 'ord': None}
+PLAIN_GROUP = 'Story looks'     # the story looks no mission is known for: the last group of a character
+
+
+def story_looks():
+    """2026-12-11 (Trial; the owner: all of Save Garage's outfits on the Outfits page): engine/neon/story_looks.json
+    (tools/sg_looks_extract.py, Save Garage 1.57.0 facts by NotHGM): {'looks': entries of the named list, each with set
+    ('story' | 'modded' | 'costume'), group (the mission, or a name for a few looks that belong together), chapter (1..5, 'side'
+    or None: not known), mission, no (its number in the group), main (the places of its main pieces in kits), untested (a
+    modded or costume look whose mix nothing shows working); 'also': {n of an outfit we had: its group, chapter, mission,
+    no}; 'names': {8 hex: a piece's name no other table here has}; 'masks': the pieces the game takes off when an outfit is
+    worn from Saved Outfits; 'items': pieces of these outfits that the game keeps as items and no list here offers;
+    'noItem': pieces our garment list has and the game's item list does not (nobody can own one: an outfit never gives it);
+    'labels': {label: the game's text}}.
+    n is in its set's range (LOOK_SETS) and never changes for a look. One that is not the known shape is left out; a missing
+    or damaged file: none of them (the outfits of before stay as they are)."""
+    out = {'looks': [], 'also': {}, 'names': {}, 'masks': frozenset(), 'items': frozenset(), 'noItem': frozenset(), 'labels': {}}
+    try:
+        with open(os.path.join(_neon_dir(), 'story_looks.json'), encoding='utf-8') as f:
+            d = json.load(f)
+        hexes = lambda k: frozenset(int(h, 16) for h in d[k] if _HEX8.fullmatch(h))
+        masks, items, none = hexes('masks'), hexes('items'), hexes('noItem')
+        names = {h: v[:80] for h, v in d['names'].items() if _HEX8.fullmatch(h) and isinstance(v, str) and v.strip()}
+        labels = {int(h, 16): v[:60] for h, v in d['labels'].items() if _HEX8.fullmatch(h) and isinstance(v, str) and v.strip()}
+        also, rows = d['also'], d['looks']
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return out
+
+    def part(x):
+        g, c, m, no = x.get('group'), x.get('chapter'), x.get('mission'), x.get('no')
+        if not isinstance(g, str) or not 0 < len(g) <= 60 or not (c is None or c == 'side' or type(c) is int and 1 <= c <= 5) \
+                or not (m is None or isinstance(m, str) and 0 < len(m) <= 60) or not (no is None or type(no) is int and 0 < no < 1000):
+            raise ValueError(g)
+        return {'group': g, 'chapter': c, 'mission': m, 'no': no}
+    seen = set()
+    for x in rows if isinstance(rows, list) else []:
+        try:
+            kits, (lo, hi) = [(int(g, 16), int(st, 16)) for g, st in x['kits']], LOOK_SETS[x['set']]
+            if type(x['n']) is not int or not lo <= x['n'] < hi or x['n'] in seen or type(x['nth']) is not int or x['nth'] not in (0, 1) \
+                    or not 0 < len(kits) <= KITS_MAX or len({g for g, _ in kits}) != len(kits) \
+                    or not all(_HEX8.fullmatch(v) for k in x['kits'] for v in k) or not _HEX8.fullmatch(x['label']) or int(x['label'], 16) == 0 \
+                    or type(x['flag']) is not int or not 0 <= x['flag'] < 100 or not isinstance(x['name'], str) or not 0 < len(x['name']) <= 60:
+                continue
+            main = [i for i in x.get('main') or [] if type(i) is int and 0 <= i < len(kits)]
+            out['looks'].append(dict(NO_GROUP, n=x['n'], nth=x['nth'], name=x['name'], variant=None, label=int(x['label'], 16), flag=x['flag'],
+                                     src=x['set'], ps5=x.get('ps5') is True, kits=kits, pic=None, preset=None, set=x['set'], main=main,
+                                     untested=x.get('untested') is True, **(part(x) if x['set'] == 'story' else {})))
+            seen.add(x['n'])
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    for x in also if isinstance(also, list) else []:
+        try:
+            if type(x[0]) is int:
+                out['also'][x[0]] = part(x[1])
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError):
+            continue
+    out.update(names=names, masks=masks, items=items, noItem=none, labels=labels)
+    return out
+
+
+def _with_looks(named, more):
+    """The named outfits of before (named_outfits.json's and our presets) with their story group, and after them the looks
+    of story_looks.json. A look whose character and kits are offered already (an own outfit added later, say) is not
+    offered twice: the one we have gets its group. ord: a story outfit's place in its character's Story outfits: chapters 1
+    to 5, the side missions, then those whose chapter is not known; in a chapter its groups in the game's order (the
+    file's), the plain story looks last; in a group the outfits without a number first, then by number."""
+    named = [dict(NO_GROUP, **dict(o, **more['also'].get(o['n'], {}))) for o in named]
+    at = {(o['nth'], frozenset(o['kits'])): o for o in named}
+    for x in more['looks']:
+        o = at.get((x['nth'], frozenset(x['kits'])))
+        if o is None:
+            named.append(dict(x))
+        elif not o['group'] and x['group']:
+            o.update({k: x[k] for k in ('group', 'chapter', 'mission', 'no')})
+    place = {}
+    for k, x in enumerate(more['looks']):
+        if x['group']:
+            place.setdefault((x['nth'], x['group']), k)
+            place.setdefault((None, x['group']), k)
+    for nth in (0, 1):
+        mine = [o for o in named if o['nth'] == nth and o['group']]
+        chapter = lambda c: c if type(c) is int else 8 if c == 'side' else 9
+        where = lambda g: 1 << 30 if g == PLAIN_GROUP else place.get((nth, g), 100000 + place.get((None, g), 100000))
+        mine.sort(key=lambda o: (chapter(o['chapter']), where(o['group']), o['group'], o['no'] or 0, o['n']))
+        for k, o in enumerate(mine):
+            o['ord'] = k
+    return named
+
+
 def _engine_dir():
     base = getattr(sys, '_MEIPASS', None)
     return os.path.join(base, 'engine') if base else os.path.dirname(os.path.abspath(__file__))
@@ -302,7 +408,9 @@ def own_presets(first):
             out.append({'i': first + j, 'nth': x['character_index'], 'name': x['name'].strip()[:60], 'detail': None, 'summary': None,
                         'kits': kits, 'bodySet': False, 'pic': pic if ok_pic else None, 'picSha': sha if ok_pic else None, 'own': True,
                         # 0.8.9: an own outfit marked "trial" (a shared code's, not tried on a PS5) and its note, for the page
-                        'ownTrial': x.get('trial') is True, 'note': x['note'].strip()[:300] if isinstance(x.get('note'), str) else None})
+                        'ownTrial': x.get('trial') is True, 'note': x['note'].strip()[:300] if isinstance(x.get('note'), str) else None,
+                        # 2026-12-11: marked "adult" (naked or underwear only): grouped and blurred as the 18+ photos are
+                        'adult': x.get('adult') is True})
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
     return out
@@ -369,7 +477,8 @@ def _photo_on(looks, photos):
 
 
 def photo_info(nth):
-    """For the Outfits page: {'base': {pic, name} or None (the character's start picture), 'adult': [stems], 'game': the
+    """For the Outfits page: {'base': {pic, name} or None (the character's start picture), 'adult': [stems of the photos and
+    of our own outfits' pictures to blur], 'game': the
     game's own outfits with a photo [{n (its number in the game's list), name, pic, group, note, base}], 'names': {pic: the
     name of the outfit a Saved Outfits photo shows}}."""
     ph = catalog().get('photos') or []
@@ -381,7 +490,8 @@ def photo_info(nth):
             game.append({'n': x['game'], 'name': x['name'], 'pic': x['pic'], 'group': x['group'], 'note': x['note'],
                          'base': x['base']})
     names = {x['pic']: x['name'] for x in ph if x['nth'] == nth and x['fp']}   # 2026-12-07: a photo's outfit name (Dirt Bike ...)
-    return {'base': base, 'adult': sorted({x['pic'] for x in ph if x['adult']}), 'game': game, 'names': names}
+    own18 = {p['pic'] for p in catalog()['presets'] if p.get('adult') and p.get('pic')}
+    return {'base': base, 'adult': sorted({x['pic'] for x in ph if x['adult']} | own18), 'game': game, 'names': names}
 
 
 _PICS = {}
@@ -447,8 +557,15 @@ def look_of(nth, kits):
     by, out = catalog().get('by_item') or {}, []
     for k in kits:
         h, g = '%08x' % (k[0] & MASK), by.get(k[0] & MASK)
-        out.append([h, M.garment_names().get(h) or (g and g.get('name')) or families()['names'].get(h), _pic(g['code']) if g and g.get('code') else _item_pic(k[0] & MASK)])
+        out.append([h, piece_name(k[0]), piece_pic(k[0] & MASK, g)])
     return out
+
+
+def piece_name(item):
+    """The name of an outfit's piece for the page: the game's, else the one garments.json has, else Save Garage's name of it
+    (garment_families.json, story_looks.json), or None. Display only."""
+    h, g = '%08x' % (item & MASK), (catalog().get('by_item') or {}).get(item & MASK)
+    return M.garment_names().get(h) or (g and g.get('name')) or families()['names'].get(h) or (catalog().get('lookNames') or {}).get(h)
 
 
 def _pic(code):
@@ -456,6 +573,16 @@ def _pic(code):
     m = re.match(r'([a-z0-9]+)_(mr1|fr1)_(\d{3})', code or '')
     k = m and '%s_%s_%s' % m.groups()
     return k if k and pics().get(k) else None
+
+
+def piece_pic(item, g=None):
+    """2026-12-11: the picture stem of one piece of clothing, as the Outfit editor shows it: clothes_items.json lists every
+    piece with a picture; without that file by its code (g: our catalogue's row), else by its item id. Only the picture."""
+    from outfit_builder import item_pics       # it imports this module
+    known = item_pics()
+    if known:
+        return known.get('%08x' % (item & MASK))
+    return _pic(g['code']) if g and g.get('code') else _item_pic(item)
 
 
 def _item_pic(item):
@@ -613,7 +740,7 @@ def garment_catalog(nth):
                 'group': cat['groups'].get(slot, 'other'), 'style': g['style'] if g else None,
                 'colour': g['colour'] if g else None, 'cut': g['cut'] if g else None,
                 'trial': src == 'neon' and (item not in SEEN_EXTRAS or bool(g and g.get('extra'))), 'src': src,
-                'pic': _pic(g['code']) if g and g.get('code') else _item_pic(item),
+                'pic': piece_pic(item, g),
                 # 0.6.5: left out of "unlock all" (story: owning it early can stop a mission; watch: a hideout's luxury
                 # watch; dropped: the game deletes it at the next load, never written)
                 'story': item in cat.get('story', ()) or item in M.STORY_GARMENTS, 'watch': item in cat.get('watch', ()) or item in M.LUXURY_WATCHES,
@@ -1180,19 +1307,371 @@ def named_offer(nth):
     return [o for o in catalog().get('named') or [] if o['nth'] == nth]
 
 
+def _kits_for(o, owned=None):
+    """An outfit's kits as they are written for a character that owns the garments `owned`: without a piece of ARMOUR it does
+    not own (the game can hide the whole outfit for it), everything else as it is. owned None: nothing is left out."""
+    return [tuple(k) for k in o['kits'] if owned is None or k[0] not in ARMOUR or k[0] in owned]
+
+
+def _forms(o):
+    """The records (kits, label, flag) an outfit may be in a save as: as it is, and without its body armour (_kits_for)."""
+    return dict.fromkeys((tuple(kits), o['label'], o['flag']) for kits in (_kits_for(o), _kits_for(o, ())))
+
+
 def _named_at(nth, x):
-    """The named outfit a slot holds exactly (kits, label and flag), or None."""
-    return next((o for o in named_offer(nth) if (tuple(o['kits']), o['label'], o['flag']) == _rec(x)), None) if x['kits'] else None
+    """The named outfit a slot holds exactly (kits, label and flag, with or without its body armour: _forms), or None."""
+    cat = catalog()
+    if nth not in cat.setdefault('records', {}):             # both forms of each, the ones as they are first; kept in the catalogue
+        recs = {(tuple(o['kits']), o['label'], o['flag']): o for o in reversed(named_offer(nth))}
+        for o in named_offer(nth):
+            for rec in _forms(o):
+                recs.setdefault(rec, o)
+        cat['records'][nth] = recs
+    return cat['records'][nth].get(_rec(x)) if x['kits'] else None
 
 
-def _put_named(txt, nth, picks=(), clear=(), place=()):
+def _given(nth):
+    """The garments an outfit may give character nth (look_clothes): its garment list (garment_catalog) without the story
+    pieces (the Mud Club stall's too), the hideouts' luxury watches, the ones the game deletes, the body armour, and the
+    few the game's item list does not hold. Kept in the catalogue."""
+    cat = catalog()
+    if nth not in cat.setdefault('give', {}):
+        never = ARMOUR | M.STORY_GARMENTS | M.LUXURY_WATCHES | frozenset().union(*M.STALL_GARMENTS.values()) | cat['noItem']
+        cat['give'][nth] = frozenset(g['item'] for g in garment_catalog(nth)
+                                     if not (g['story'] or g['watch'] or g['dropped'] or g['item'] in never))
+    return cat['give'][nth]
+
+
+def _sg_place(g, nth):
+    """2026-12-11 (Trial; the owner's decision: every catalogue piece Save Garage gives with an outfit, we give the same way,
+    else the outfit is blocked): whether Save Garage's Wardrobe add path gives garment g (int) to character nth with a ready
+    outfit (engine/sgx outfits._catalog, by NotHGM: an items.ITEMS entry of this character's clothing, not gear; never a
+    piece only an owner wears, owner_only, as its 1.57.0 rule has it). None: it does not. Else the wardrobe place (int) of
+    the row it writes, or 0 when that row is not one our clothing writer (_add_garments) writes the same way: another list
+    than the clothing table, or under the phone. Kept in the catalogue."""
+    cache = catalog().setdefault('sgplace', {})
+    if (g, nth) not in cache:
+        try:
+            from sgx import items, outfits as SO, outfiteditor as OE
+            e = None if owner_only(g, nth) else SO._catalog('%08x' % (g & MASK), OE.WHO[nth])
+            p = None if not e else int(e['s'], 16) if e.get('l') == LIST_CLOTHING and e.get('k') not in items.PHONE_KINDS \
+                and isinstance(e.get('s'), str) and _HEX8.fullmatch(e['s']) else 0
+        except Exception:                # noqa: BLE001 - without Save Garage's list: ours (the rows are the same)
+            p = next((x['slot'] for x in garment_catalog(nth) if x['item'] == g), None) if g in _given(nth) else None
+        cache[(g, nth)] = p
+    return cache[(g, nth)]
+
+
+def look_clothes(nth, kits, owned):
+    """2026-12-11 (Trial): what an outfit (its kits) means for character nth's wardrobe, which holds the garments `owned`
+    (Save Garage's reading: _owned_by). As Save Garage's Wardrobe add path does it (_sg_place), by the owner's decisions:
+      give    the clothes it gets with the outfit: each piece Save Garage gives with it that is not owned, never a story or
+              stall piece or a hideout's watch. In the game an outfit with a piece of the game's item list that the
+              character does not own may not show (Save Garage's PS5 notes), so they go in with it;
+      slots   {item: wardrobe place} for the pieces of give outside our garment list (garment_catalog): their rows get
+              Save Garage's place (_add_garments' custom);
+      cannot  pieces Save Garage gives with it whose row our clothing writer does not write the same way (_sg_place 0):
+              the outfit is blocked (not_given, _blocked_of);
+      need    [[item, 'story' | 'watch' | 'item']]: pieces not owned that are never given: a story or Mud Club stall piece
+              (owned early it can stop a mission) and a hideout's watch (the outfit is blocked: story_pieces), and a piece
+              of the game's item list Save Garage does not give with an outfit either (it writes the outfit, so do we);
+      out     the body armour it does not own: the outfit is written without it (_kits_for).
+    Pieces without an item (costumes, most of the game's story wear) are in none: nobody owns them, the outfit has them."""
+    cat = catalog()
+    missing = [k for k in dict.fromkeys(g for g, _ in kits) if k not in owned]
+    give, slots, cannot, need, out = [], {}, [], [], []
+    stall = frozenset().union(*M.STALL_GARMENTS.values())
+    mine = _given(nth)
+    for k in missing:
+        if k in ARMOUR:
+            out.append(k)
+        elif k in cat['watch'] or k in M.LUXURY_WATCHES:
+            need.append([k, 'watch'])
+        elif k in cat['story'] or k in M.STORY_GARMENTS or k in stall:
+            need.append([k, 'story'])
+        elif (p := _sg_place(k, nth)) is None:
+            if k in cat['lookItems']:
+                need.append([k, 'item'])
+        elif k in mine:
+            give.append(k)
+        elif p:
+            give.append(k)
+            slots[k] = p
+        else:
+            cannot.append(k)
+    return {'give': give, 'slots': slots, 'cannot': cannot, 'need': need, 'out': out}
+
+
+def _owned_by(secs, i_inv, nth):
+    """The garments character nth owns, as Save Garage reads them (outfiteditor's _Evidence.owned, outfits._have: every row
+    of its clothing table, under the wardrobe, in a locker or elsewhere; the owner's decision, 2026-12-11: a vest kept in a
+    locker is owned), or None when its clothing table is not the known shape (_closet)."""
+    try:
+        invs = M._invs(secs[i_inv])
+        cl = _closet(invs[nth], nth) if nth < len(invs) and isinstance(invs[nth], dict) else None
+    except (M.SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return None
+    return None if cl is None else {x['item'] for x in cl['rows']}
+
+
+# ---------------------------------------------------------------------------------------------------- what may be added
+# 2026-12-11 (Trial; the owner: "when I go in game, I have to see them"; nothing unproven goes to users). A ready outfit of
+# the list is added only when (1) none of its pieces is one no console has shown on the character (not_shown), (2) Save
+# Garage's own check (engine/sgx outfiteditor.check, by NotHGM, as our Outfit editor runs it: no acknowledgement, no
+# allowUnwritten) takes the record the list writes, in the place it goes to, on the save with the outfit's clothes given
+# (sg_refused), (3) the character owns every story or Mud Club stall piece and hideout watch it holds: those never come
+# with an outfit, owned early they can stop a mission or a watch from counting (story_pieces; the owner's decision Q1), and
+# (4) every other piece Save Garage's Wardrobe add path gives with it is given the same way (look_clothes, _sg_place: the
+# same clothing row, Save Garage's wardrobe place), else not_given. Ownership is Save Garage's reading (_owned_by: lockers
+# too). Otherwise the page shows it with the reason (named_blocked) and apply_changes refuses it (outfit_blocked).
+def not_shown():
+    """The pieces a console never showed on a character: NOT_SHOWN, and tryonpieces.NO_SHOW_INT of our copy of Save Garage's
+    engine once it has it (1.57.0)."""
+    try:
+        from sgx import tryonpieces
+        return NOT_SHOWN | frozenset(x & MASK for x in getattr(tryonpieces, 'NO_SHOW_INT', ()) or ())
+    except Exception:                    # noqa: BLE001 - our own list stays
+        return NOT_SHOWN
+
+
+def owner_only(g, nth):
+    """Whether garment g (int) is a piece only an owner can wear in a saved outfit of character nth (Save Garage 1.57.0,
+    outfits.owned_only): body armour (ARMOUR, Save Garage's VEST_GARMENTS) and the game's items nobody can be given here
+    (lookcodes.needs_owning's rule, written out: importing lookcodes costs the Outfit studio's first answer 0.35 s). An
+    outfit holding one its character does not own did not show (Lucia's The Cartel Heist with a vest she had not bought):
+    the list writes it without (_kits_for), Create's ready looks leave it out (outfit_studio), and the Outfit editor
+    refuses it (app._oe_guard)."""
+    g &= MASK
+    if g in ARMOUR:
+        return True
+    try:
+        from sgx import gamewardrobeitems as GW, items, outfiteditor as OE
+        who, h = OE.WHO[nth], '%08x' % g
+        rule = getattr(OE.O, 'owned_only', None)                     # Save Garage 1.57.0's own, once our copy has it
+        return g in items.VEST_GARMENTS or g in (getattr(items, 'OWNER_ONLY', None) or ()) or bool(rule is not None and rule(g, who)) \
+            or (h in GW.GAME_ITEMS and (GW.NOT_OFFERED.get(h) or (None, None))[1] == 'garment' and OE.O._catalog(h, who) is None)
+    except Exception:                    # noqa: BLE001 - ARMOUR stays
+        return False
+
+
+def _probe(ents, secs):
+    """A save's bytes made of its sections, for Save Garage's check, which reads a save (outfiteditor.check): the sections as
+    they are, a head and the game's end of our own. Never written anywhere."""
+    n = len(secs)
+    out = bytearray(b'JSAV\0\0\0\0' + struct.pack('<II', n, 0) + bytes(20 * n))
+    for i, s in enumerate(secs):
+        e = list(ents[i])
+        e[3], e[4] = len(out), len(s)
+        struct.pack_into('<IIIII', out, 16 + 20 * i, *e)
+        out += s
+        out += b',' if i < n - 1 else M.TAIL
+    return bytes(out)
+
+
+def _sg_refusal(probe, nth, slot, kits, label, flag):
+    """Save Garage's check of the record (kits [(item, state)], label, flag) in outfit place `slot` (int) of character nth, on
+    the save bytes `probe`, as our Outfit editor runs it (no acknowledgement, no allowUnwritten): None when it would be
+    written, else (its code, ['%08x' pieces it names]). A check that cannot run refuses too."""
+    from sgx import outfiteditor as OE
+    who, sk = OE.WHO[nth], '%08x' % slot
+    edit = {who: {'slots': {sk: {'kits': [['%08x' % (g & MASK), '%08x' % (s & MASK)] for g, s in kits], 'label': '%08x' % label,
+                                 'flag': flag}}}}
+    try:
+        probs = OE.check(probe, edit)[who][sk]
+    except Exception as e:               # noqa: BLE001 - Save Garage's refusal, or a check that could not run
+        d = getattr(e, 'detail', None)
+        pieces = [d] if isinstance(d, str) and _HEX8.fullmatch(d) else []
+        if str(e) == 'slot_clash':       # it names no piece for two at one wardrobe place: the later one
+            try:
+                import lookcodes
+                p = lookcodes.clash(probe, who, edit[who]['slots'][sk]['kits'])
+                pieces = [p] if p else []
+            except Exception:            # noqa: BLE001 - the piece is for the words only
+                pass
+        return str(e) or type(e).__name__, pieces
+    if not probs:
+        return None
+    try:
+        each = OE.check_pieces(probe, edit)[who][sk]
+        pieces = [g for g, c in each.items() if probs[0] in c]
+    except Exception:                    # noqa: BLE001 - the piece is for the words only
+        pieces = []
+    return probs[0], pieces
+
+
+BLOCK_SAY = {
+    'not_shown': '%s is not added: no console has shown %s on the character.',
+    'sg_refused': "%s is not added: Save Garage's check refuses it on this save (%s).",
+    'story_pieces': '%s is not added until the character owns %s: story clothes and hideout watches come only in the game.',
+    'not_given': '%s is not added: %s can not be given here the way Save Garage gives them with the outfit.',
+}
+# Save Garage's refusals in a few words (app.OE_SAY says them for the Outfit editor)
+SG_SAY = {'unowned_garment': 'a costume piece the character does not own', 'unverified_garment': 'a piece not known for the character',
+          'garment_dropped': 'a piece the PS5 deletes', 'not_compatible': "the other character's piece", 'hides_outfit': 'a piece that hid outfits',
+          'bad_state': 'a way of wearing the game never uses', 'unknown_state': 'a way of wearing not seen yet', 'slot_clash': 'two pieces in one place',
+          'unknown_label': 'a name not seen yet', 'bad_label': 'a name the game does not have', 'unverified_flag': 'an outfit setting not known',
+          'slot_worn': 'the place is worn now', 'not_shown': 'a piece no console has shown',
+          'item_limit': "the character holds too many items for Save Garage to add the clothes it needs"}
+
+
+def _items_in(inv, nth):
+    """How many Items entries character nth's inventory (the inventory section's text) holds: the count Save Garage's item
+    cap reads (items.apply: its Items column), or None when it can not be read."""
+    try:
+        return len(M._data(M._invs(inv)[nth][K_ITEMS]))
+    except (M.SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return None
+
+
+def _sg_adds(nth, kits, own):
+    """The garments Save Garage's Wardrobe add path gives character nth with an outfit (kits), which owns `own`: each piece
+    it gives (_sg_place) that is not owned, story, stall and watch pieces too (one Items entry each: items._Plan.wear)."""
+    return [k for k in dict.fromkeys(g for g, _ in kits) if k not in own and _sg_place(k, nth) is not None]
+
+
+def _sg_item_over(n, add):
+    """Save Garage's item cap (engine/sgx items.item_over, its ITEM_MAX and ITEM_HEADROOM): whether adding `add` Items
+    entries to a character holding n is refused (item_limit)."""
+    from sgx import items
+    return items.item_over(n, add)
+
+
+def _block(code, pieces, o, why=None):
+    """A blocked entry: {code, pieces ['%08x'], text (one English sentence for the log)}."""
+    names = ', '.join(piece_name(k) or '%08x' % k for k in pieces[:4]) + (' and more' if len(pieces) > 4 else '')
+    name = o['name'] or 'This outfit'
+    if code == 'sg_refused':
+        text = BLOCK_SAY[code] % (name, ': '.join(x for x in (names, SG_SAY.get(why, why)) if x))
+    else:
+        text = BLOCK_SAY[code] % (name, names)
+    return {'code': code, 'pieces': ['%08x' % k for k in pieces], 'text': text}
+
+
+def _blocked_of(nth, o, have, probe, slot, items_now=None, adding=()):
+    """Why the ready outfit o can not be added to character nth's list (its blocked entry), or None. have: the garments the
+    character owns (_owned_by; None when they cannot be read: nothing counts as owned and nothing can be given). probe: the
+    save with the outfit's clothes given and `slot`, the place it goes to, as it was (None: Save Garage's check is not run).
+    In this order: not_shown, sg_refused, story_pieces, and not_given (a piece Save Garage gives with it that we can not
+    give the same way: look_clothes' cannot, or any it gives when the clothing table can not be read).
+    2026-12-11 (the lead's decision, Q2 read strictly): sg_refused also when Save Garage's Wardrobe add path would refuse
+    the clothes it gives with the outfit for its item cap (item_limit: items_now, the character's Items entries before the
+    change, plus the pieces it adds, `adding` being those of the outfits written before this one in the same change), as
+    on save01 with Lucia at 5,832 items. The users' own policy has no item cap; this is Save Garage's, for the outfit."""
+    own = have if have is not None else frozenset()
+    kits = _kits_for(o, own)
+    shy = not_shown()
+    ns = list(dict.fromkeys(k for k, _ in kits if k in shy))
+    if ns:
+        return _block('not_shown', ns, o)
+    if probe is not None and slot is not None:
+        r = _sg_refusal(probe, nth, slot, kits, o['label'], o['flag'])
+        if r:
+            return _block('sg_refused', [int(p, 16) for p in r[1]], o, r[0])
+    if items_now is not None and have is not None:
+        add = [k for k in _sg_adds(nth, o['kits'], own) if k not in adding]
+        if add and _sg_item_over(items_now, len(dict.fromkeys(adding)) + len(add)):
+            return _block('sg_refused', add, o, 'item_limit')
+    look = look_clothes(nth, o['kits'], own)
+    need = [k for k, why in look['need'] if why in ('story', 'watch')]
+    if need:
+        return _block('story_pieces', need, o)
+    cannot = look['cannot'] + (look['give'] if have is None else [])
+    return _block('not_given', cannot, o) if cannot else None
+
+
+_BLOCKED = {}                             # (sha1 of the save, nth) -> named_blocked's answer: the page asks at each visit
+
+
+def named_blocked(b, nth):
+    """{n: {code, pieces, text}} for the ready outfits of character nth that its list does not hold and that can not be added
+    on the save b (_blocked_of). Save Garage's check runs in the place the list fills first (its first free listed place),
+    on the save with the clothes of every such outfit given (the check of a record reads only its own pieces: the same as
+    with its own clothes alone); on a full list (LIST_LIMIT in use, the hidden place counts) in the first place in use
+    nobody wears, emptied (a replace, as _refuse_blocked checks one); with no such place, not at all. Kept for the last
+    few saves."""
+    key = (hashlib.sha1(b).hexdigest(), nth)
+    if key not in _BLOCKED:
+        ents, secs, *_ = M._load(b)
+        if len(_BLOCKED) >= 8:
+            _BLOCKED.pop(next(iter(_BLOCKED)))
+        _BLOCKED[key] = _blocked_on(ents, secs, nth)
+    return _BLOCKED[key]
+
+
+def _blocked_on(ents, secs, nth):
+    i_inv, i_look = M._sec(ents, SEC_INV), M._sec(ents, SEC_LOOKS)
+    e = _outfit_entries(secs[i_look]).get(nth)
+    if e is None:
+        return {}
+    owned = _owned_by(secs, i_inv, nth)                       # Save Garage's reading: the lockers too
+    have = owned or frozenset()
+    by_key = {x['key']: x for x in e['slots']}
+    held = {_rec(by_key[k]) for k in LABEL_ORDER if not _vacant(by_key[k])}
+    offer = [o for o in named_offer(nth) if not (held & set(_forms(o)))]
+    work, worn = list(secs), (e['active'], e['preferred'])
+    full = sum(not _vacant(by_key[k]) for k in LABEL_ORDER) >= LIST_LIMIT  # _put_named takes no pick then, only a replace
+    slot = None if full else next((k for k in LISTED if _vacant(by_key[k])), None)   # where _put_named puts one pick
+    if slot is None:
+        slot = next((k for k in LISTED if not _vacant(by_key[k]) and k not in worn), None)
+        if slot is not None:
+            try:
+                work[i_look], _ = _put_named(work[i_look], nth, (), ['%08x' % slot])
+            except M.SaveError:
+                slot = None
+    probe = None
+    if slot is not None:
+        give, places = [], {}
+        for o in offer if owned is not None else ():
+            look = look_clothes(nth, o['kits'], have)
+            give += [k for k in look['give'] if k not in give]
+            places.update(look['slots'])
+        try:
+            if give:
+                _garments_into(work, i_inv, i_look, nth, give, None, _record(nth), places)
+        except (M.SaveError, KeyError, IndexError, TypeError, ValueError):
+            work[i_inv] = secs[i_inv]      # the words only: apply_changes checks again with the clothes it gives
+        probe = _probe(ents, work)
+    out, n_items = {}, _items_in(secs[i_inv], nth)       # each outfit on its own, as Save Garage adds one
+    for o in offer:
+        x = _blocked_of(nth, o, owned, probe, slot, n_items)
+        if x:
+            out[o['n']] = x
+    return out
+
+
+def _refuse_blocked(ents, work, i_look, look0, nth, part, offer, have, clear=(), items_now=None):
+    """apply_changes' 'named' gate: each outfit the list writes (part) is checked as named_blocked checks it, in the place it
+    goes to, on the save with its clothes given and the places the change empties empty (look0: the appearance section
+    before the list's write; a record that goes is no proof for the one that comes). have: _owned_by's answer (None: not
+    readable). items_now: the character's Items entries before the change gave clothes (Save Garage's item cap counts the
+    clothes of all the outfits it adds at once). One that can not be added refuses the change whole: outfit_blocked,
+    nothing written, the detail says which and why (.blocked: its entry and n)."""
+    puts = [x for x in part if x['named'] is not None]
+    if not puts:
+        return
+    base = _put_named(look0, nth, (), list(clear))[0] if clear else look0
+    probe = _probe(ents, work[:i_look] + [base] + work[i_look + 1:])
+    adding, own = [], have if have is not None else frozenset()
+    for x in puts:
+        o = offer[x['named']]
+        why = _blocked_of(nth, o, have, probe, int(x['slot'], 16), items_now, adding)
+        if why:
+            err = M.SaveError('outfit_blocked')
+            err.detail, err.blocked = '%s: %s' % (WHO[nth], why['text']), dict(why, n=o['n'])
+            raise err
+        adding += [k for k in _sg_adds(nth, o['kits'], own) if k not in adding]
+
+
+def _put_named(txt, nth, picks=(), clear=(), place=(), owned=None):
     """0.6.5: character nth's Saved Outfits list (the label slots), as Save Garage 1.51.0 writes it (facts only; the code is
     our own). picks: named outfits (named_offer n) to add; clear: label slots ('%08x') to empty (the game's empty record);
     place: [[n, '%08x' slot]] an outfit put into that listed slot (free, or cleared in the same edit: a replace).
     Order: the places first, then the other picks in pick order, each into the first free listed slot in the save's
     order (never HIDDEN_SLOT); no more than LIST_LIMIT slots end up in use, except a replace (the count stays). Each
     written record: kits, label and flag, in place (the rest of the section byte for byte). Nothing else changes: not
-    Active / Preferred, not the other 20 slots, not the clothing table.
+    Active / Preferred, not the other 20 slots, not the clothing table (its clothes: apply_changes, look_clothes).
+    owned (2026-12-11): the garments the character owns: an outfit is written without the body armour it does not
+    (_kits_for; None: as it is). An outfit counts as in the list in either form (_forms).
     Refused: layout_changed (shape); not_in_catalog (unknown pick or one of the other character's, a bool / non-int, a bad
     place); stale_item (a pick twice or already in the list, a clear that is not a slot in use, twice, or a place into a
     slot that is not free); outfit_worn (a clear of the slot Active or Preferred points at); no_outfit_slot (no free
@@ -1229,8 +1708,8 @@ def _put_named(txt, nth, picks=(), clear=(), place=()):
     target = {k: None for k in clears}
     for i in [i for i in picks if i in places] + [i for i in picks if i not in places]:
         o = offer[i]
-        body = (tuple(o['kits']), o['label'], o['flag'])
-        if body in held:
+        bodies = _forms(o)
+        if held & set(bodies):
             raise M.SaveError('stale_item')                # already in the list: the page was out of date
         if i in places:
             k = places[i]
@@ -1243,14 +1722,14 @@ def _put_named(txt, nth, picks=(), clear=(), place=()):
             k = avail[0]
         free.remove(k)
         filled += 1
-        held.add(body)
+        held.update(bodies)
         target[k] = o
     edits, part, named = [], [], {}
     for k in LABEL_ORDER:
         if k not in target:
             continue
         x, o = by_key[k], target[k]
-        kits, label, flag = (list(o['kits']), o['label'], o['flag']) if o else ([], 0, 0)
+        kits, label, flag = (_kits_for(o, owned), o['label'], o['flag']) if o else ([], 0, 0)
         if (x['kits'], x['label'], x['order']) == (kits, label, flag):
             continue
         edits += [x['span'] + (_kits_text(kits),), x['label_span'] + (_hash_text(label),), x['order_span'] + (b'%d' % flag,)]
@@ -1270,7 +1749,7 @@ def named_state(e, nth):
     (outfits that may still be added), slots: [{slot, pos (1..11, the save's order), hidden, state empty | leftover |
     outfit, name, variant, named (n or None), pieces, worn, clear (may be emptied)}]}."""
     names = dict(catalog().get('labels') or {})
-    names.update({o['label']: o['name'] for o in catalog().get('named') or [] if o['name']})
+    names.update({o['label']: o['name'] for o in catalog().get('named') or [] if o['name'] and not o['set']})
     presets = [p for p in catalog()['presets'] if p['nth'] == nth]
     slots, in_use = [], 0
     for pos, k in enumerate(LABEL_ORDER):
@@ -1468,7 +1947,8 @@ def outfit_list(b, nth, body_sets=False, kinds=None):
     `kinds` allows (None: both; the user build passes the kinds its PS5 tests released); free = those slots in fill order
     [{slot, kind}]; each item {i, name, detail, pieces, bodySet, have (an allowed safe slot holds exactly it: a copy in a
     context slot does not count), slot, trial 'outfit' (Neon Tide tried it in the game, we have not yet), uncensored (a
-    naked or underwear-only look, UNCENSORED: shown in its own tab), wearing (the character wears exactly it now)}."""
+    naked or underwear-only look, UNCENSORED or an own outfit marked adult: a group of its own), wearing (the character
+    wears exactly it now)}."""
     ents, secs, *_ = M._load(b)
     e = _outfit_entries(secs[M._sec(ents, SEC_LOOKS)]).get(nth)
     if e is None:
@@ -1483,7 +1963,7 @@ def outfit_list(b, nth, body_sets=False, kinds=None):
         k = next((k for k in PRESET_SLOTS if held.get(k) == p['kits']), None)
         items.append({'i': p['i'], 'name': NAMES.get(p['i']) or p['name'] or _summary(nth, p['kits']), 'detail': p['detail'], 'pieces': len(p['kits']),
                       'bodySet': p['bodySet'], 'have': k is not None, 'slot': '%08x' % k if k is not None else None, 'trial': 'outfit',
-                      'uncensored': p['i'] in UNCENSORED, 'wearing': bool(worn) and worn == p['kits'], 'pic': p.get('pic'),
+                      'uncensored': p['i'] in UNCENSORED or bool(p.get('adult')), 'wearing': bool(worn) and worn == p['kits'], 'pic': p.get('pic'),
                       'own': bool(p.get('own')), 'look': look_of(nth, p['kits']), 'ownTrial': bool(p.get('ownTrial')), 'note': p.get('note'),
                       # 2026-12-05 outfit replace: drop = unticking it frees its spot for another pick; saved = the
                       # game's Outfits list (a label slot) holds it too
@@ -1493,13 +1973,32 @@ def outfit_list(b, nth, body_sets=False, kinds=None):
             'free': [{'slot': '%08x' % k, 'kind': SLOT_KIND[k]} for k in free],
             'active': '%08x' % e['active'], 'preferred': '%08x' % e['preferred'], 'main': '%08x' % MAIN_SLOT,
             'outfitwear': int(e['active'] in PRESET_SLOTS or e['preferred'] in PRESET_SLOTS), 'items': items,
-            'named': _named_list(e, nth), 'photos': photo_info(nth)}
+            'named': _with_blocked(b, nth, _named_list(e, nth, _owned_by(secs, next((k for k, x in enumerate(ents) if x[0] == SEC_INV), -1), nth))),
+            'photos': photo_info(nth)}
 
 
-def _named_list(e, nth):
+def _with_blocked(b, nth, st):
+    """2026-12-11 (Trial): the list part of outfit_list, each ready outfit it does not hold that can not be added on this save
+    with 'blocked' (named_blocked). A save it cannot work out leaves them unmarked: apply_changes checks each pick again."""
+    try:
+        bl = named_blocked(b, nth)
+    except (M.SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+        bl = {}
+    for x in st['items']:
+        if x['have'] is None and x['n'] in bl:
+            x['blocked'] = dict(bl[x['n']], pieces=list(bl[x['n']]['pieces']))     # a copy: the kept answer stays as it is
+    return st
+
+
+def _named_list(e, nth, owned=None):
     """0.6.5: the Saved Outfits list part of outfit_list: named_state plus the named outfits offered, each {n, name,
     variant, pieces, src, ps5 (listed and worn on a PS5 upstream, Save Garage's owner's), have (the list slot holding it,
-    or None), trial 'outfit' (until the owner's own PS5 test)}."""
+    or None), trial 'outfit' (until the owner's own PS5 test)}.
+    2026-12-11: and only where there is something to say (the list is asked for at every open of the tab): set 'story' |
+    'modded' | 'costume' (the looks of story_looks.json); group, chapter (1..5 | 'side'), mission, no, ord (its place in
+    the story: _with_looks); untested (a mix nothing shows working); mask (the game takes a mask off in a saved outfit);
+    and, for the garments `owned` (None: not known, then none of these): add (how many clothes come with it), need
+    [[piece's name, why]] and out [names] (look_clothes)."""
     st = named_state(e, nth)
     held = {'%08x' % x['key']: x['kits'] for x in e['slots']}
     for s in st['slots']:
@@ -1507,10 +2006,26 @@ def _named_list(e, nth):
     at = {s['named']: s['slot'] for s in st['slots'] if s['named'] is not None}
     st['items'] = [{'n': o['n'], 'name': o['name'], 'variant': o['variant'], 'pieces': len(o['kits']), 'src': o['src'],
                     'ps5': o['ps5'], 'have': at.get(o['n']), 'trial': 'outfit', 'pic': o.get('pic'),
-                    'preset': o.get('preset'), 'look': look_of(nth, o['kits']),
+                    'preset': o.get('preset'), 'look': look_of(nth, [o['kits'][i] for i in o['main']] + [k for i, k in enumerate(o['kits']) if i not in o['main']]),
                     # a story look: named after a mission, or built from the game's own outfit data
-                    'story': o['src'] == 'game' or o['name'] in families()['missions']} for o in named_offer(nth)]
+                    'story': o['src'] == 'game' or o['name'] in families()['missions'] or o['set'] == 'story' or bool(o['group']) and o['src'] != 'preset',
+                    **_look_fields(nth, o, owned)} for o in named_offer(nth)]
     return st
+
+
+def _look_fields(nth, o, owned):
+    """The fields of _named_list that an outfit only has when there is something to say."""
+    out = {k: o[k] for k in ('set', 'group', 'chapter', 'mission', 'no', 'ord') if o[k] is not None}
+    if o['untested']:
+        out['untested'] = True
+    if any(k in catalog()['masks'] for k, _ in o['kits']):
+        out['mask'] = True
+    if owned is not None:
+        w = look_clothes(nth, o['kits'], owned)
+        name = lambda k: piece_name(k) or '%08x' % k
+        out.update({k: v for k, v in (('add', len(w['give'])), ('need', [[name(k), why] for k, why in w['need']]),
+                                      ('out', [name(k) for k in w['out']])) if v})
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------- whole edits
@@ -1725,14 +2240,20 @@ def apply_changes(ents, secs, changes, log, body_sets=False, kinds=None, items_m
       {'src': 'garment', inv, idx: 0, value, newValue = value + len(pick), pick: [wardrobe_list i]}: the garments.json
           garments unlocks.json lacks (i from the row's 'first' on); items_max: refused (items_limit) above it.
       {'src': 'named', inv, idx: 0, value, newValue = value + len(pick) - len(clear), pick: [n], clear: ['%08x'],
-          place: [[n, '%08x']]}: 0.6.5 the game's Saved Outfits list (_put_named).
+          place: [[n, '%08x']]}: 0.6.5 the game's Saved Outfits list (_put_named). 2026-12-11 Trial: the character also gets
+          the clothes of the picked outfits it does not own, as Save Garage gives them (look_clothes: never a story, stall
+          or watch piece, never body armour; items_max as above), in the same record. An outfit put again into the slot that holds it
+          (clear + place) changes nothing but that: its missing clothes come. Taken last, so that a piece picked by hand
+          in the same edit counts as that pick. A clothing table that is not the known shape: the outfit without clothes.
+          2026-12-11 (Trial): an outfit written that can not be added on this save (not_shown, Save Garage's check in its
+          place, or a story / stall piece or hideout watch not owned: _refuse_blocked) refuses the change: outfit_blocked.
     Every value is checked against unlock_rows of the save as it was (stale_item), a pick that is already there is
     stale_item, nothing is capped. All or nothing: on a refusal secs and log are left as they were. Returns {character:
     [record, ...]}: undo() takes each one (latest first)."""
     rows = {(r['src'], r['inv']): r for r in unlock_rows(ents, secs)}
     i_inv, i_look, done = M._sec(ents, SEC_INV), M._sec(ents, SEC_LOOKS), {}
     work, said = list(secs), []
-    for ch in changes:
+    for ch in sorted(changes, key=lambda c: c.get('src') == 'named'):
         r = rows.get((ch.get('src'), ch.get('inv')))
         if r is None or ch.get('idx', 0) != 0 or r['value'] != ch.get('value'):
             raise M.SaveError('stale_item')
@@ -1744,14 +2265,23 @@ def apply_changes(ents, secs, changes, log, body_sets=False, kinds=None, items_m
                 raise M.SaveError('not_in_catalog')
             if (not pick and not clear) or ch.get('newValue') != r['value'] + len(pick) - len(clear):
                 raise M.SaveError('stale_item')
-            new, part = _put_named(work[i_look], n, pick, clear, place)
-            if not part:
-                raise M.SaveError('stale_item')            # nothing would change: the page was out of date
+            have = _owned_by(work, i_inv, n)               # Save Garage's reading; None: not readable, so no clothes, no body armour
+            look0, n_items = work[i_look], _items_in(work[i_inv], n)   # before its clothes: Save Garage's item cap (_refuse_blocked)
+            new, part = _put_named(work[i_look], n, pick, clear, place, have or frozenset())
             work[i_look], rec['outfits']['named'] = new, part
-            names = {o['n']: o['name'] or 'Outfit' for o in named_offer(n)}
-            rec['log'].append({'what': 'named', 'inv': n, 'added': [names[x['named']] for x in part if x['named'] is not None],
+            offer = {o['n']: o for o in named_offer(n)}
+            look = look_clothes(n, [k for i in pick for k in offer[i]['kits']], have or frozenset())
+            came = _garments_into(work, i_inv, i_look, n, look['give'], items_max, rec, look['slots']) \
+                if have is not None and look['give'] else []
+            _refuse_blocked(ents, work, i_look, look0, n, part, offer, have, clear, n_items)   # 2026-12-11: outfit_blocked
+            if not part and not came:
+                raise M.SaveError('stale_item')            # nothing would change: the page was out of date
+            rec['log'].append({'what': 'named', 'inv': n, 'added': [offer[x['named']]['name'] or 'Outfit' for x in part if x['named'] is not None],
                                'cleared': [x['slot'] for x in part if x['named'] is None], 'slots': [x['slot'] for x in part],
-                               'trial': True})
+                               'clothes': len(came), 'leftOut': ['%08x' % k for k in look['out']],
+                               'needs': ['%08x' % k for k, _ in look['need']], 'trial': True})
+            if have is None:
+                rec['log'][-1]['noWardrobe'] = True
             said.append(rec['log'][-1])
             done.setdefault(n, []).append(rec)
             continue
@@ -1818,6 +2348,25 @@ def apply_changes(ents, secs, changes, log, body_sets=False, kinds=None, items_m
     secs[:] = work
     log.extend(said)
     return done
+
+
+def named_say(x):
+    """A 'named' log entry of apply_changes in words, for Show details."""
+    names = lambda ids: ', '.join(piece_name(int(h, 16)) or h for h in ids)
+    bits = []
+    if x.get('added'):
+        bits.append('added %s' % ', '.join(x['added']))
+    if x.get('cleared'):
+        bits.append('%d taken out' % len(x['cleared']))
+    if x.get('clothes'):
+        bits.append('%d of the clothes put into the wardrobe' % x['clothes'])
+    if x.get('leftOut'):
+        bits.append('written without %s (only an owner can wear it)' % names(x['leftOut']))
+    if x.get('needs'):
+        bits.append('not owned and not given: %s (the outfit may not show before)' % names(x['needs']))
+    if x.get('noWardrobe'):
+        bits.append('the clothing list could not be read: no clothes were added')
+    return "%s's Saved Outfits (Trial): %s" % (WHO[x['inv']], '; '.join(bits))
 
 
 def trial_picks(changes):

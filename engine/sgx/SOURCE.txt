@@ -1,5 +1,5 @@
 Save Garage by NotHGM, https://github.com/NotHGM/save-garage, GPL-3.0 with the additional terms in
-NOTICE-SaveGarage. Commit: 1ce831edcaaba47e45a57733a44b97c83ffeb064 Version 1.56.0
+NOTICE-SaveGarage. Commit: 0962b68de5fd36df0a4a9c74e8023f5398702651 Version 1.57.0
 Found through Sidesave / GTA 6 Unlocks by JTA2K (github.com/Gabaniasty/sidesave).
-Copied by tools/vendor_savegarage.py: 111 modules, imports made relative, nothing else changed.
+Copied by tools/vendor_savegarage.py: 128 modules, imports made relative, nothing else changed.
 engine/vehiclecode.py (outside engine/sgx) is a MODIFIED part of 1.56.0's engine/vehicleshare.py (its header lists what was changed); it reads the frozen tables in vehicleshare_data.py.

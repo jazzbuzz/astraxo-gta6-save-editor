@@ -3,8 +3,9 @@
 // centre the page fills (opts.center: the real 3D body's card there; the owner, 2026-12-10: "i want real lucia and jason
 // body", so no drawn body any more). It is its own part with a small interface:
 //
-//   const st = OutfitStage.create({pic, esc, label, center})   pic(stem) -> picture markup (the page's picBox), esc,
-//                                 label(place), center(who, n) -> the centre column's markup (n: pieces in the look)
+//   const st = OutfitStage.create({pic, esc, label, center, art})   pic(stem, piece) -> picture markup (the page's picBox), esc,
+//                                 label(place), center(who, n) -> the centre column's markup (n: pieces in the look),
+//                                 art(place) -> an icon for a piece without a picture and for an empty place (optional)
 //   st.mount(el)                  draw into a DOM element (and redraw it on every change); st.dispose() lets it go
 //   st.setLook(who, pieces)       who 'lucia' | 'jason'; pieces [{item, code, slot, place?, name?, pic?}]
 //   st.setFocus(place)            soft highlight on the body place being edited ('' for none)
@@ -20,18 +21,18 @@
   const plain = s => String(s ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
 
   function create(opts = {}) {
-    const esc = opts.esc || plain, pic = opts.pic || (() => ''), label = opts.label || (p => NAMES[p] || p), center = opts.center || (() => '');
+    const esc = opts.esc || plain, pic = opts.pic || (() => ''), label = opts.label || (p => NAMES[p] || p), center = opts.center || (() => ''), art = opts.art || (() => '');
     let who = 'lucia', pieces = [], focus = '', el = null, seen = new Set(), fresh = new Set();
     const handlers = {loading:[], ready:[], failed:[]};
     const emit = (type, x) => { for (const fn of handlers[type] || []) try { fn(x); } catch { /* a listener's own problem */ } };
     const placeOf = p => PLACES.includes(p?.place) ? p.place : 'extras';
     function call(p) {
       const list = pieces.filter(x=>placeOf(x) === p), on = focus === p;
-      const thumbs = list.slice(0, 4).map(x=>`<span class="ost-thumb${fresh.has(x.item) ? ' ost-in' : ''}" title="${esc(x.name || x.item)}">${x.pic ? pic(x.pic) : `<span class="ost-noimg" aria-hidden="true">${esc((x.name || '?').trim().charAt(0).toUpperCase())}</span>`}</span>`).join('');
+      const thumbs = list.slice(0, 4).map(x=>`<span class="ost-thumb${fresh.has(x.item) ? ' ost-in' : ''}" title="${esc(x.name || x.item)}">${x.pic || x.shown ? pic(x.pic, x) : `<span class="ost-noimg" aria-hidden="true">${art(p) || esc((x.name || '?').trim().charAt(0).toUpperCase())}</span>`}</span>`).join('');
       const more = list.length > 4 ? `<span class="ost-more">+${list.length - 4}</span>` : '';
       const names = list.map(x=>x.name || x.item).join(', ');
-      return `<div class="ost-call ost-at-${p}${on ? ' on' : ''}${list.length ? ' has' : ''}"><button type="button" class="ost-call-h" data-action="ostPlace" data-place="${p}" aria-pressed="${on}"><b>${esc(label(p))}</b><small>${list.length || ''}</small></button>`
-        + `<div class="ost-call-pics"${names ? ` title="${esc(names)}"` : ''}>${thumbs}${more}${list.length ? '' : '<span class="ost-empty-slot" aria-hidden="true"></span>'}</div></div>`;
+      return `<div class="ost-call ost-at-${p}${on ? ' on' : ''}${list.length ? ' has' : ''}"><button type="button" class="ost-call-h" data-action="ostPlace" data-place="${p}" aria-pressed="${on}"><b>${esc(label(p))}</b><small>${list.length > 1 ? list.length : ''}</small></button>`
+        + `<div class="ost-call-pics${list.length > 1 ? ' many' : ''}"${names ? ` title="${esc(names)}"` : ''}>${thumbs}${more}${list.length ? '' : `<span class="ost-empty-slot" aria-hidden="true">${art(p)}</span>`}</div></div>`;
     }
     const api = {
       kind: 'flat',

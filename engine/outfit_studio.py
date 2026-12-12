@@ -20,7 +20,14 @@ READ ONLY. Everything the page's Outfit studio needs for one character in one ca
            pieces, and pieces the editor does not know for this character (unverified / unowned costume pieces).
   looks    ready-made whole looks, copied unchanged (garments and states as the game wrote them): what the character
            wears now, its saved outfits, the game's named outfits, the bundled Save Garage outfits and the presets.
+           2026-12-11 (Trial): and the looks of the Outfits page's new views (neon_outfits.story_looks): kind 'story' (with
+           group, its mission, in story order), 'modded' and 'costume'.
            A look that holds a costume piece or a dropped piece is copied whole; the check decides when one is changed.
+           2026-12-11 (Trial): but a ready look (not what the character wears, not its saved outfits) leaves out body armour
+           and the other pieces only an owner can wear that the character does not own, as Save Garage 1.57.0 writes it:
+           'leftOut' names them.
+  same     {'n' + the number of an outfit of the Outfits page that is not listed because a look with the same pieces is: that
+           look's id}: its "See it in 3D" asks for an outfit by its number, also when it is what the character wears.
   others   name, slot and place of the look pieces that are no catalogue garment (costume pieces)
   slots    the outfit slots a look can be saved into (the Outfit editor's 11 less the hidden a1205245 and the one worn),
            and the name labels it may use.
@@ -179,21 +186,31 @@ def build(b, nth):
     out['models'].sort(key=lambda m: (m['place'], m['slot'], all(v['why'] for v in m['v']), m['name'].lower()))
     known = {v['id'] for m in out['models'] for v in m['v']}
 
-    seen = set()
+    seen = {}
+    # 2026-12-11 (Trial; Save Garage 1.57.0, outfits.owned_only / OWNED_ONLY): a ready look of the game, the Outfits page or
+    # a preset leaves out body armour and the other pieces only an owner can wear (neon_outfits.owner_only) that this
+    # character does not own: an outfit with one did not show, and the Outfit editor refuses it. 'leftOut': those pieces.
+    # When the wardrobe can't be read, all of them stay out, as in Save Garage.
+    mine = {int(h, 16) for h in c['owned']} if c.get('owned') is not None else None
 
-    def look(lid, name, kind, kits, pic=None):
-        kits = [[_hex(g), _hex(st)] for g, st in kits]
+    def look(lid, name, kind, kits, pic=None, group=None, ready=False):
+        out_ = [g for g, _ in kits if ready and (mine is None or (g & 0xffffffff) not in mine) and N.owner_only(g, nth)] if kits else []
+        kits = [[_hex(g), _hex(st)] for g, st in kits if g not in out_]
         fp = frozenset(g for g, _ in kits)
-        if not kits or len(kits) > MAX_KITS or fp in seen:
+        if not kits or len(kits) > MAX_KITS:
             return
-        seen.add(fp)
+        if fp in seen:                          # the same clothes once more: the Outfits page may ask for them by this id
+            seen[fp].setdefault('also', []).append(lid)
+            return
+        seen[fp] = {'id': lid, 'name': name, 'kind': kind, 'kits': kits, 'pic': pic, **({'group': group} if group else {}),
+                    **({'leftOut': [_hex(g) for g in dict.fromkeys(out_)]} if out_ else {})}
         for g, st in kits:
             if g not in known and g not in out['others']:
                 x = ev.component(int(g, 16), int(st, 16))
                 slot = int(x['slot'], 16) if x.get('slot') else None
                 out['others'][g] = {'name': _label(x.get('label')) or _clean(x.get('name')) or 'Piece %s' % g,
                                     'slot': x.get('slot'), 'place': _place(slot)}
-        out['looks'].append({'id': lid, 'name': name, 'kind': kind, 'kits': kits, 'pic': pic})
+        out['looks'].append(seen[fp])
 
     cur = c.get('current') or {}
     look('worn', 'Wearing now', 'worn', [(int(k['id'], 16), int(k['state'], 16)) for k in cur.get('kits') or []])
@@ -202,15 +219,15 @@ def build(b, nth):
             look('s' + sl['slot'], sl.get('labelName') or 'Saved outfit %d' % (k + 1), 'saved',
                  [(int(x['id'], 16), int(x['state'], 16)) for x in sl['kits']])
     cat = N.catalog()
-    for x in cat.get('named') or []:
-        if x['nth'] == nth:
-            look('n%d' % x['n'], ' · '.join(v for v in (x.get('name'), x.get('variant')) if v) or 'Game outfit', 'game', x['kits'], x.get('pic'))
+    for x in sorted((x for x in cat.get('named') or [] if x['nth'] == nth), key=lambda x: (bool(x['set']), x['ord'] if x['set'] == 'story' else x['n'])):
+        look('n%d' % x['n'], ' · '.join(v for v in (x.get('name'), x.get('variant')) if v) or 'Game outfit', x['set'] or 'game', x['kits'], x.get('pic'), x['group'],
+             ready=True)
     for o in D.OUTFITS:
         if o['who'] == who and o.get('name'):
-            look('b' + o['id'], o['name'], 'game', [(int(g, 16), int(st, 16)) for g, st in o['kits']])
+            look('b' + o['id'], o['name'], 'game', [(int(g, 16), int(st, 16)) for g, st in o['kits']], ready=True)
     for p in cat.get('presets') or []:
-        if p['nth'] == nth and not p['bodySet'] and p['i'] not in N.UNCENSORED and p.get('name'):
-            look('p%d' % p['i'], p['name'], 'preset', p['kits'], p.get('pic'))
+        if p['nth'] == nth and not p['bodySet'] and p['i'] not in N.UNCENSORED and not p.get('adult') and p.get('name'):
+            look('p%d' % p['i'], p['name'], 'preset', p['kits'], p.get('pic'), ready=True)
 
     worn = (cur.get('slot') or '').lower()
     for k, sl in enumerate(c.get('slots') or []):

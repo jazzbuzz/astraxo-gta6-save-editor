@@ -5,9 +5,12 @@
    "H": [
     [
      "self._send(200, raw=f.read_bytes(), ctype=(mimetypes.guess_type(str(f))[0] or 'application/octet-stream') + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''))",
+     "if path == '/api/studio':            # Car Studio: the rims (families, labels) and the source label",
+     "'rims': [{'m': r['m'], 'h': '%08x' % r['hash'], 'l': r['label'], 'f': r['family']}",
      "changes = body['changes']",
      "return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes))})",
-     "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk))})"
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk))})",
+     "return self._send(200, outfit_editor_check(body.get('slot'), body.get('edit')))"
     ],
     [
      "def _send_share(self, stem):",
@@ -55,6 +58,8 @@
      "garlic_login_cancel()",
      "return self._send(200, public_state())",
      "IPV6['stop'] = True             # 0.9.2: an upload that waits for the user's answer to Windows",
+     "if path == '/api/studio':            # Car Studio: the rims (families, labels; 'n' the game's own name, 2026-12-11) and the source label",
+     "'rims': [dict({'m': r['m'], 'h': '%08x' % r['hash'], 'l': r['label'], 'f': r['family']}, **({'n': r['name']} if r['name'] else {}))",
      "if path == '/api/inspect':           # 2026-12-10: Inspect save, what a save holds (read only; {slot} or {source}; no PS5 needed",
      "# for a save of the Save Swap list)",
      "return self._send(200, inspect_api(body))",
@@ -70,10 +75,22 @@
      "return self._send(200, share_read(body.get('text')))",
      "if path == '/api/share_outfit_code':  # 0.8.9 Trial: an outfit of the open save as an SG1 code",
      "return self._send(200, share_outfit_code(body.get('slot'), body.get('who'), body.get('outfit')))",
+     "if path == '/api/share_look_code':   # 2026-12-11 Trial: an outfit of our own lists as an SG1 code (no save read)",
+     "return self._send(200, share_look_code(body.get('who'), body.get('look')))",
+     "if path == '/api/share_kits_code':   # 2026-12-11 Trial: the outfit on the page as an SG1 code (no save read)",
+     "return self._send(200, share_kits_code(body.get('who'), body.get('kits'), body.get('label'), body.get('flag')))",
+     "if path == '/api/share_apply':       # 2026-12-11 Trial: a pasted code for one outfit slot, nothing written",
+     "return self._send(200, share_apply(body.get('slot'), body.get('who'), body.get('outfit'), body.get('text'), body.get('pick')))",
      "if path == '/api/share_car_code':    # 0.8.9 Trial: a car of the open save as an SGV1 code",
      "return self._send(200, share_car_code(body.get('slot'), body.get('key')))",
      "if path == '/api/share_picks':       # 0.8.9 Trial: the ready shared builds",
      "return self._send(200, share_picks())",
+     "if path == '/api/share_parts_fit':   # 2026-12-11 Trial: a car parts code (SGP) on the cars of the open save",
+     "return self._send(200, share_parts_fit(body.get('slot'), body.get('code')))",
+     "if path == '/api/share_parts_code':  # 2026-12-11 Trial: the changed parts of a car as an SGP3 code",
+     "return self._send(200, share_parts_code(body.get('slot'), body.get('key')))",
+     "if path == '/api/share_file':        # 2026-12-11 Trial: a share file with several outfits or cars",
+     "return self._send(200, share_file(body.get('text')))",
      "cp = body.get('completion') or None",
      "tr = body.get('trophies') or None    # 2026-12-10 Trial: trophies by name (engine/trophies.py)",
      "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr))})",
@@ -85,8 +102,9 @@
      "return self._send(200, completion_tab.preview(_completion_raw(body.get('slot')), body.get('pick')))",
      "if path == '/api/trophies':          # 2026-12-10 Trial: the 55 trophies by name and their state, read only",
      "return self._send(200, trophies_read(body.get('slot')))",
+     "return self._send(200, outfit_editor_check(body.get('slot'), body.get('edit'), body.get('soft') is True))",
      "if path == '/api/outfit_studio':     # 2026-12-10 Trial: the Outfit studio's data for one character (read only)",
-     "return self._send(200, outfit_studio_read(body.get('slot'), body.get('who')))",
+     "return self._send(200, raw=json.dumps(outfit_studio_read(body.get('slot'), body.get('who')), ensure_ascii=False, separators=(',', ':')).encode('utf-8'))",
      "if path == '/api/backup_restore':    # 0.8.8 Trial: put a kept save back into the slot on the page, then Upload",
      "bid, slot = str(body['id']), str(body['slot'])",
      "return self._send(200, {'job': start_job('patch', lambda: job_backup_restore(bid, slot))})"
@@ -127,15 +145,20 @@
    ],
    "H.do_POST": [
     [
+     "if path == '/api/studio':            # Car Studio: the rims (families, labels) and the source label",
+     "'rims': [{'m': r['m'], 'h': '%08x' % r['hash'], 'l': r['label'], 'f': r['family']}",
      "changes = body['changes']",
      "return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes))})",
-     "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk))})"
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk))})",
+     "return self._send(200, outfit_editor_check(body.get('slot'), body.get('edit')))"
     ],
     [
      "if path == '/api/garlic_login_cancel':  # 0.8.9: \"Keep my old key\"",
      "garlic_login_cancel()",
      "return self._send(200, public_state())",
      "IPV6['stop'] = True             # 0.9.2: an upload that waits for the user's answer to Windows",
+     "if path == '/api/studio':            # Car Studio: the rims (families, labels; 'n' the game's own name, 2026-12-11) and the source label",
+     "'rims': [dict({'m': r['m'], 'h': '%08x' % r['hash'], 'l': r['label'], 'f': r['family']}, **({'n': r['name']} if r['name'] else {}))",
      "if path == '/api/inspect':           # 2026-12-10: Inspect save, what a save holds (read only; {slot} or {source}; no PS5 needed",
      "# for a save of the Save Swap list)",
      "return self._send(200, inspect_api(body))",
@@ -151,10 +174,22 @@
      "return self._send(200, share_read(body.get('text')))",
      "if path == '/api/share_outfit_code':  # 0.8.9 Trial: an outfit of the open save as an SG1 code",
      "return self._send(200, share_outfit_code(body.get('slot'), body.get('who'), body.get('outfit')))",
+     "if path == '/api/share_look_code':   # 2026-12-11 Trial: an outfit of our own lists as an SG1 code (no save read)",
+     "return self._send(200, share_look_code(body.get('who'), body.get('look')))",
+     "if path == '/api/share_kits_code':   # 2026-12-11 Trial: the outfit on the page as an SG1 code (no save read)",
+     "return self._send(200, share_kits_code(body.get('who'), body.get('kits'), body.get('label'), body.get('flag')))",
+     "if path == '/api/share_apply':       # 2026-12-11 Trial: a pasted code for one outfit slot, nothing written",
+     "return self._send(200, share_apply(body.get('slot'), body.get('who'), body.get('outfit'), body.get('text'), body.get('pick')))",
      "if path == '/api/share_car_code':    # 0.8.9 Trial: a car of the open save as an SGV1 code",
      "return self._send(200, share_car_code(body.get('slot'), body.get('key')))",
      "if path == '/api/share_picks':       # 0.8.9 Trial: the ready shared builds",
      "return self._send(200, share_picks())",
+     "if path == '/api/share_parts_fit':   # 2026-12-11 Trial: a car parts code (SGP) on the cars of the open save",
+     "return self._send(200, share_parts_fit(body.get('slot'), body.get('code')))",
+     "if path == '/api/share_parts_code':  # 2026-12-11 Trial: the changed parts of a car as an SGP3 code",
+     "return self._send(200, share_parts_code(body.get('slot'), body.get('key')))",
+     "if path == '/api/share_file':        # 2026-12-11 Trial: a share file with several outfits or cars",
+     "return self._send(200, share_file(body.get('text')))",
      "cp = body.get('completion') or None",
      "tr = body.get('trophies') or None    # 2026-12-10 Trial: trophies by name (engine/trophies.py)",
      "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr))})",
@@ -166,8 +201,9 @@
      "return self._send(200, completion_tab.preview(_completion_raw(body.get('slot')), body.get('pick')))",
      "if path == '/api/trophies':          # 2026-12-10 Trial: the 55 trophies by name and their state, read only",
      "return self._send(200, trophies_read(body.get('slot')))",
+     "return self._send(200, outfit_editor_check(body.get('slot'), body.get('edit'), body.get('soft') is True))",
      "if path == '/api/outfit_studio':     # 2026-12-10 Trial: the Outfit studio's data for one character (read only)",
-     "return self._send(200, outfit_studio_read(body.get('slot'), body.get('who')))",
+     "return self._send(200, raw=json.dumps(outfit_studio_read(body.get('slot'), body.get('who')), ensure_ascii=False, separators=(',', ':')).encode('utf-8'))",
      "if path == '/api/backup_restore':    # 0.8.8 Trial: put a kept save back into the slot on the page, then Upload",
      "bid, slot = str(body['id']), str(body['slot'])",
      "return self._send(200, {'job': start_job('patch', lambda: job_backup_restore(bid, slot))})"
@@ -283,15 +319,49 @@
     ]
    ],
    "_oe_apply": [
-    [],
     [
-     "_oe_guard(OE, data, oe)"
+     "def _oe_apply(data, oe):",
+     "\"\"\"(new bytes, number of outfit slots changed) for the Prepare's 'outfitEditor'; logs each slot.\"\"\"",
+     "OE, SE = _oe()",
+     "try:",
+     "out, olog = OE.apply(data, oe)",
+     "except SE as e:",
+     "raise _oe_fail(e)",
+     "n = 0",
+     "for x in olog:",
+     "if isinstance(x, dict) and x.get('what') == 'outfits':",
+     "n += 1",
+     "log('Outfit editor (Trial, Save Garage by NotHGM): %s, %s piece(s)' % (x.get('label'), x.get('garments')))",
+     "return out, n"
+    ],
+    [
+     "def _oe_apply(data, oe, before=None):",
+     "\"\"\"(new bytes, number of outfit slots changed) for the Prepare's 'outfitEditor'; logs each slot. before: _oe_write's.\"\"\"",
+     "out, olog = _oe_write(data, oe, before)",
+     "return out, _oe_say(olog)"
+    ]
+   ],
+   "_oe_fail": [
+    [
+     "slot = (' (outfit %s)' % where) if where else ''",
+     "return Fail('outfit_refused', ('Outfit editor%s:%s %s.' % (slot, piece, what)).replace(': ', ': ', 1))"
+    ],
+    [
+     "\"\"\"outfit_refused for a refusal of the Outfit editor: its code in the brackets, early (the page finds it there and says",
+     "it in the user's language, ui/app.js errorText; a job's detail is cut at 300 characters), then the piece and OE_SAY's",
+     "sentence: 'Outfit editor (outfit lucia:a1205245, hidden_place): the game never lists ...'.\"\"\"",
+     "head = ', '.join(x for x in (('outfit %s' % where) if where else '', code) if x)",
+     "return Fail('outfit_refused', 'Outfit editor (%s):%s %s.' % (head, piece, what))"
     ]
    ],
    "_patch_one": [
     [
      "def _patch_one(slot, changes, pol=None, oe=None, pocket=None):",
+     "try:",
      "data, plog = patch_save(raw, changes, money_policy(pol)) if changes else (raw, [])",
+     "except money.SaveError as e:",
+     "raise Fail(APP_CODES.get(str(e), 'save_' + str(e)), getattr(e, 'detail', '') or '')",
+     "data, oe_n = _oe_apply(data, oe)     # 0.7.6: the Outfit editor's slots, after the other changes (same upload)",
      "if not plog and not oe_n and not pk_n:",
      "if oe_n or pk_n:",
      "for c in changes if int(c['newValue']) != c['value']]",
@@ -300,6 +370,9 @@
     ],
     [
      "def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None):",
+     "own = []                             # 2026-12-11 Characters (Trial): own looks to keep on this PC before another one goes in",
+     "if own_looks is not None and any(_playas_change(c) for c in changes):",
+     "changes, own = own_looks.with_copies(DATA / 'own_looks', slot.get('account'), slot['file'], raw, changes)",
      "# 2026-12-10 the Completion tab's picks (Save Garage's, Trial) go first: they mark what is left AND raise its counter.",
      "# An older card for the same things (Collectibles, the challenge sets ...) marks them without the counter; after it,",
      "# nothing would be left to count and the 100% line would stay short for good.",
@@ -311,19 +384,40 @@
      "todo = _after_completion(raw, first, changes, mp) if cp_n else changes",
      "else:",
      "mp, todo = None, changes",
-     "data, plog = patch_save(first, todo, mp) if todo else (first, [])",
+     "# 0.7.6: the Outfit editor's slots after the other changes (same upload); 2026-12-11 (fourth review) when that order is",
+     "# refused, the editor's places the list does not write go first (_editor_first)",
+     "data, plog, oe_n, todo = _list_and_editor(first, todo, oe, mp)",
      "data, tr_n = _trophies_apply(data, trophies)   # 2026-12-10: trophies by name, Trial; last, so what is done already stays",
      "if not plog and not oe_n and not pk_n and not cp_n and not tr_n:",
      "if oe_n or pk_n or cp_n or tr_n:",
+     "for x in plog:                  # 2026-12-11: the clothes that came with a saved outfit, and what was left out of it",
+     "if isinstance(x, dict) and x.get('what') == 'named' and neon_outfits is not None:",
+     "log(neon_outfits.named_say(x))",
      "elif any(_explore_change(c) or _playas_change(c) for c in changes):",
      "_check_size(slot, data)         # 2026-12-10: the exploration pack adds up to about 25 KB (lists, pools), and so",
      "# does a \"Play as\" look (the head data that comes with it)",
-     "for c in todo if int(c['newValue']) != c['value']]     # todo: what was written after the Completion picks",
+     "for c in todo if int(c['newValue']) != c['value'] or c.get('repair') is True]     # todo: what was written after the Completion picks",
+     "# repair (2026-12-11, engine/bank.py): the bank's money moved to where shops spend it; the amount may be the same",
+     "if own:",
+     "try:",
+     "own_looks.keep(DATA / 'own_looks', slot.get('account'), slot['file'], own)",
+     "except OSError as e:             # no way back kept, so no look: the last prepared save stays as it was",
+     "raise Fail('look_not_kept', type(e).__name__)",
+     "log('Characters (Trial): the own look of %s is kept on this PC' % ' and '.join(own_looks.characters.NAME[i] for i, _ in own))",
      "# the History names each part once, in the order it was applied (2026-12-11: the Completion picks first)",
      "_import_slot(slot, data, ([{'kind': 'swap', 'from': 0, 'to': 1}] if slot.get('base') else [])",
      "+ ([{'kind': 'completion', 'from': 0, 'to': cp_n}] if cp_n else []) + done",
      "+ ([{'kind': 'pocket', 'from': 0, 'to': pk_n}] if pk_n else [])",
      "+ ([{'kind': 'trophies', 'from': 0, 'to': tr_n}] if tr_n else []))"
+    ]
+   ],
+   "_pocket_apply": [
+    [
+     "\"\"\"(new bytes, number of items raised) for the Prepare's 'pocket'; logs each one.\"\"\""
+    ],
+    [
+     "\"\"\"(new bytes, number of items raised) for the Prepare's 'pocket'; logs each one. An experimental item: refused.\"\"\"",
+     "_pocket_no_experiment(CN, FE, pocket)"
     ]
    ],
    "_save_key": [
@@ -468,7 +562,7 @@
     [
      "(save_not_in_catalog: the garments.json clothes go as the 'garment' pick; money.patch would drop it silently), and a",
      "\"Play as\" change under a policy that has no such card (trial_not_allowed, 'play as look').\"\"\"",
-     "if any(_playas_change(c) for c in changes) and not money_policy(pol).get('playas'):",
+     "if any(_playas_change(c) and not money_policy(pol).get(c['src']) for c in changes):",
      "raise Fail('trial_not_allowed', 'play as look')      # 2026-12-11: no card in this policy (a users' build, the",
      "if not pol['trials']:                                    # library editor): refused by name, before anything is made"
     ]
@@ -553,6 +647,13 @@
      "need_fresh()"
     ]
    ],
+   "job_download": [
+    [],
+    [
+     "if KEY_NONE.search(err):                    # the relay closed without a key: GarlicSaves gave none, the PS5 is fine",
+     "raise Fail('garlic_unreachable', KEY_NONE_MSG)"
+    ]
+   ],
    "job_friend_get": [
     [],
     [
@@ -570,6 +671,13 @@
      "raise Fail('bad_request')",
      "_patch_one(slot, changes, pol, oe, **({'pocket': pocket} if pocket else {}),",
      "**({'completion': completion} if completion else {}), **({'trophies': trophies} if trophies else {}))"
+    ]
+   ],
+   "job_refresh_users": [
+    [],
+    [
+     "if err and KEY_NONE.search(err):        # the relay closed without a key (as in job_download)",
+     "raise Fail('garlic_unreachable', KEY_NONE_MSG)"
     ]
    ],
    "job_swap": [
@@ -636,17 +744,31 @@
      "# Never in the library editor, whose copies can go to any PS5 user by Save Swap: its policy is the one",
      "# without Test mode (policy_now(test=False): testMode 'on' is False there, also on the day tested.json",
      "# opens trials for users). check_changes refuses the change by name wherever this is off",
-     "'playas': pol.get('owner') is True and pol.get('trials') is True and (pol.get('testMode') or {}).get('on') is True,"
+     "'playas': pol.get('owner') is True and pol.get('trials') is True and (pol.get('testMode') or {}).get('on') is True,",
+     "# 2026-12-11 Trial: the Characters category (engine/characters.py), the same rule as \"Play as Mandy\" above",
+     "'characters': pol.get('owner') is True and pol.get('trials') is True and (pol.get('testMode') or {}).get('on') is True,"
     ]
    ],
    "outfit_editor_check": [
     [
-     "return {'problems': OE.check(_slot_bytes(slot), oe)}"
+     "def outfit_editor_check(slot_file, oe):",
+     "\"\"\"/api/outfit_editor_check: {who: {slot: [codes]}} for an edit, nothing written; a refusal is outfit_refused.\"\"\"",
+     "return {'problems': OE.check(_slot_bytes(slot), oe)}",
+     "raise _oe_fail(e)"
     ],
     [
+     "def outfit_editor_check(slot_file, oe, soft=False):",
+     "\"\"\"/api/outfit_editor_check: {'problems': {who: {slot: [codes]}}} for an edit, nothing written; a refusal is",
+     "outfit_refused. soft (2026-12-11): a refusal is an answer, {'problems': {}, 'refused': {code, piece, who, slot, text}}",
+     "(piece: 8 hex or None, the one to take off; text: the sentence outfit_refused gives), so the page can say it in the",
+     "user's language; 'refused' is None when the check passes.\"\"\"",
      "b = _slot_bytes(slot)",
      "_oe_guard(OE, b, oe)",
-     "return {'problems': OE.check(b, oe)}"
+     "r = {'problems': OE.check(b, oe)}",
+     "if not soft:",
+     "raise _oe_fail(e)",
+     "return {'problems': {}, 'refused': _oe_refused(OE, b, oe, e)}",
+     "return dict(r, refused=None) if soft else r"
     ]
    ],
    "patch_save": [
@@ -655,6 +777,16 @@
     ],
     [
      "if _patch_policy(changes, mp):"
+    ]
+   ],
+   "pocket_read": [
+    [
+     "\"\"\"/api/pocket: each character's pocket items, how many it carries and the most (read only).\"\"\"",
+     "return CN.read(_slot_bytes(slot))"
+    ],
+    [
+     "\"\"\"/api/pocket: each character's pocket items, how many it carries and the most (read only); not the experimental ones.\"\"\"",
+     "return _pocket_offered(CN.read(_slot_bytes(slot)))"
     ]
    ],
    "power_reply_line": [
@@ -688,6 +820,7 @@
     [],
     [
      "v6 = ipv6_view()                            # outside LOCK too: it reads this PC's network adapters",
+     "s['characters'] = _characters_view(s['slots']) if own_looks is not None and money_policy(pol).get('characters') else None   # 2026-12-11",
      "s['downloadOld'] = download_old()      # 0.8.8: getting or putting back a save needs a new download first",
      "s['sgPics'] = sgpics is not None and sgpics.on()           # 2026-12-10: clothes pictures from savegarage.dev (off in a users' build)",
      "s['ipv6'] = v6                                             # 0.9.1: IPv6 on this PC, for the PS5s that need it"
@@ -731,9 +864,9 @@
      "0.3.3's call itself, with the same result (tools and tests that stand in for money work). The pack is always on in",
      "money_policy(), so it counts only for a money that has it (money.explore_items): an older money.py standing in gets",
      "0.3.3's call; the same holds for \"Play as\" (money.playas_items; on in the owner build only, never in its library",
-     "editor).\"\"\"",
+     "editor) and for the Characters category (money.npc_look_items, 2026-12-11).\"\"\"",
      "pack = mp.get('explore') and hasattr(money, 'explore_items')",
-     "playas = mp.get('playas') and hasattr(money, 'playas_items')",
+     "playas = mp.get('playas') and hasattr(money, 'playas_items') or mp.get('characters') and hasattr(money, 'npc_look_items')",
      "return money.scan(data, mp) if mp.get('phone') or mp.get('gangops') or pack or playas else money.scan(data)"
     ]
    ]
@@ -840,26 +973,76 @@
    ],
    "patch": [
     [
+     "i_inv, i_stat = _sec(ents, SEC_INV), _sec(ents, SEC_STAT)",
+     "",
+     "def stat(si, old, new):",
+     "secs[i_stat] = _set(secs[i_stat], _stat_span(secs[i_stat]), si, old, new)",
      "add_wardrobe.append((it['inv'], frozenset(int(i) for i in ch['pick'])))",
+     "if it['kind'] in ACCOUNTS:",
+     "secs[i_inv] = _set_account(secs[i_inv], it['inv'], it['kind'], nv)",
+     "else:",
+     "secs[i_inv] = _set(secs[i_inv], _qty_span(secs[i_inv], it['inv']), it['idx'], old, nv)",
+     "ids, chars, vals = info['statIds'], info['statChars'], info['stats']",
+     "if it['kind'] == 'bank':",
+     "for si, sid in enumerate(ids):                  # 统计区的角色 1 / 2 对应库存 0 / 1",
+     "if chars[si] != it['inv'] + 1:",
+     "continue",
+     "if sid == STAT_CHECKING and vals[si] == old:",
+     "stat(si, old, nv); log.append({'what': 'stat_bank'})",
+     "elif sid == STAT_CASH_PLUS_CHECKING and vals[si] >= old:",
+     "stat(si, vals[si], vals[si] - old + nv); log.append({'what': 'stat_bank'})",
+     "led = info['ledgers'].get(it['inv'])",
+     "if led:     # 流水最后一条的余额应当等于活期；以前只改库存留下的不一致也在这里一并改正",
+     "i_led = _sec(ents, SEC_LEDGER)",
+     "secs[i_led] = _ledger_set(secs[i_led], LEDGER_CHECKING, led['entry'], led['amount'], led['balance'], led['amount'] + nv - led['balance'], nv)",
+     "log.append({'what': 'ledger'})",
+     "else:",
+     "log.append({'what': 'ledger_skipped'})",
+     "elif it['kind'] == 'savings':",
+     "for si, sid in enumerate(ids):",
+     "if sid == STAT_SAVINGS and vals[si] == old:",
+     "stat(si, old, nv); log.append({'what': 'stat_savings'})",
+     "sav = info['savings']",
+     "if sav:",
+     "i_led = _sec(ents, SEC_LEDGER)",
+     "secs[i_led] = _ledger_set(secs[i_led], LEDGER_SAVINGS, sav['entry'], sav['amount'], sav['balance'], sav['amount'] + nv - sav['balance'], nv)",
+     "log.append({'what': 'savings_ledger'})",
+     "elif it['kind'] == 'cash':",
+     "for j, si in enumerate(STAT_CASH):",
+     "if info['statCash'][j] == old:",
+     "stat(si, old, nv); log.append({'what': 'stat_cash'})",
      "for start, n, sw in phone_groups:    # a car Replace takes off the phone list stays when its new car is left out",
      "kept = sum(1 for j in range(start, start + n) if j in kp)",
      "for x in sw[kept:]:",
      "swap_phone.remove(x)",
      "swap_pairs += list(zip([new_at[j] for j in range(p0, p0 + pn) if j in new_at], sw))",
      "secs[i_vt], tlog = neon_vehicles.patch_tune(secs[i_inv], secs[i_vt], add_tune, policy)",
-     "recorded = sum(1 for m in add_cars if {c['model']: c for c in unlocks()['cars']}[m].get('record') or _stock_build(m))   # stock cars: only with a catalog build"
+     "recorded = sum(1 for m in add_cars if {c['model']: c for c in unlocks()['cars']}[m].get('record') or _stock_build(m))   # stock cars: only with a catalog build",
+     "raise SaveError('upgrades_%s' % e)",
+     "if add_wardrobe or any(c.get('src') == 'garment' for c in neon_changes):"
     ],
     [
      "want_explore = []                            # 2026-12-10 Trial: exploration pack features (explore_trials.apply)",
      "want_playas = []                             # 2026-12-10 Trial: Play as an NPC: [(character, look id)] (play_as.apply)",
-     "look_on = {x['inv'] for x in info['items'] if x['kind'] == 'playas' and x['value'] == 1}   # ... who has a look on now",
+     "want_looks = []                              # 2026-12-11 Trial: the Characters category: one choice each (characters.apply)",
+     "want_money = []                              # 2026-12-11 Trial: money: [(row, new amount)] (bank.write)",
+     "look_on = {x['inv'] for x in info['items'] if x['kind'] == 'playas' and x['value'] == 1     # ... who has a look on now",
+     "or x['kind'] == 'characters' and x['now'] not in (None, 'own')}",
      "outfit_for = set()                           # ... whose saved outfits / worn outfit this edit changes",
+     "i_inv = _sec(ents, SEC_INV)",
      "if it['kind'] in ('presets', 'outfitwear'):      # 2026-12-10 Play as an NPC: saved outfits and \"wear it now\"",
      "if it['inv'] in look_on:         # write the look records and the worn-outfit slots that look fills. Never",
      "raise SaveError('playas_look_on')        # on a character who has the look on, and never in one edit",
-     "if any(n == it['inv'] for n, _ in want_playas):          # with the look. Clothes for the wardrobe",
-     "raise SaveError('playas_with_outfits')   # ('garments') and the game's outfit list ('named': only its",
+     "if it['inv'] in [n for n, _ in want_playas] + [w['inv'] for w in want_looks]:    # with a look. The wardrobe's",
+     "raise SaveError('playas_with_outfits')   # clothes ('garments') and the game's outfit list ('named': only its",
      "outfit_for.add(it['inv'])        # own label slots, neon_outfits._put_named) touch none of them: allowed",
+     "repair = ch.get('repair', False)         # 2026-12-11 the bank only: its money into the boxes shops spend from, also",
+     "if not isinstance(repair, bool) or (repair and it['kind'] != 'bank'):        # when the amount stays the same",
+     "raise SaveError('stale_item')",
+     "if it['kind'] in MONEY_KINDS:            # 2026-12-11 Trial: written last, on the finished save (bank)",
+     "if nv != old or (repair and (it['stuck'] or it['wrongBoxes'])):",
+     "want_money.append((it, nv))",
+     "continue",
      "ward_picks, ward_cat = frozenset(int(i) for i in ch['pick']), unlocks()['wardrobe'].get(str(it['inv']), [])",
      "# 2026-12-10: a Mud Club stall piece before Thrillbillies is refused, the whole change with it",
      "stall_refuse(ents, secs, it['inv'], [ward_cat[k][0] for k in ward_picks if 0 <= k < len(ward_cat)])",
@@ -879,7 +1062,20 @@
      "if ch['newValue'] > it['value']:",
      "if it['inv'] in outfit_for:      # the same refusal, the other way round (see OUTFIT_KINDS above)",
      "raise SaveError('playas_with_outfits')",
+     "if any(w['inv'] == it['inv'] for w in want_looks):       # two looks for one character in one go",
+     "raise SaveError('playas_unknown')",
      "want_playas.append((it['inv'], it['look']))",
+     "continue",
+     "if it['kind'] == 'characters':           # 2026-12-11 Trial: the same place and the same rules (characters)",
+     "if ch['newValue'] != 1 or ch.get('now') != it['now'] or not isinstance(ch.get('look'), str):",
+     "raise SaveError('stale_item')    # the choice was made on a save with another look",
+     "if it['inv'] in outfit_for:",
+     "raise SaveError('playas_with_outfits')",
+     "if any(n == it['inv'] for n, _ in want_playas):",
+     "raise SaveError('playas_unknown')",
+     "want_looks.append({'inv': it['inv'], 'look': ch['look'], 'clothes': ch.get('clothes', True), 'own': ch.get('own'),",
+     "'here': ch.get('here', True)})",
+     "secs[i_inv] = _set(secs[i_inv], _qty_span(secs[i_inv], it['inv']), it['idx'], old, nv)      # ammo, unnamed money",
      "for start, n, sw in phone_groups:    # a car Replace takes off the phone list stays when its OWN new car is left out",
      "for j, x in enumerate(sw):       # (swap[j] goes out for pick[j]; 2026-12-10: it was the last ones, the wrong car)",
      "if start + j not in kp:",
@@ -889,11 +1085,27 @@
      "recorded = sum(1 for m in add_cars if not _buildless({c['model']: c for c in unlocks()['cars']}[m]))   # stock cars: only with a catalog build",
      "if swap_phone:                       # 0.8.9: these cars go out after the add: a new car may keep the plate of one",
      "policy = dict(policy or {}, leaving=tuple(swap_phone))",
+     "x = SaveError('upgrades_%s' % e)",
+     "x.detail = getattr(e, 'detail', '')      # slot_in_use names the car",
+     "raise x",
+     "if add_wardrobe or any(c.get('src') == 'garment' for c in neon_changes) \\",
+     "or any(x.get('what') == 'named' and x.get('clothes') for x in log):      # 2026-12-11: clothes that came with a saved outfit",
+     "named = [x for x in log if x.get('what') == 'named' and x.get('clothes')]",
+     "if named:                            # 2026-12-11: and, as Save Garage writes it when it adds an outfit's",
+     "out, olog = neon_goldcamo.outfits_shown(out, named)     # clothes, the outfit's pieces the character",
+     "slog = slog + olog               # already owned at state 0 get 15 (neon_goldcamo.outfits_shown)",
      "if want_playas:                              # 2026-12-10 Trial: a character takes an NPC's look, on the finished",
      "import play_as                           # save (only the exploration pack comes after it, and that never touches",
      "try:                                     # PlayerAppearance); checks itself, all or nothing",
      "out, plog = play_as.apply(out, [look for _, look in want_playas])",
      "except play_as.PlayAsError as e:",
+     "raise SaveError('playas_%s' % e)",
+     "log.extend(plog)",
+     "if want_looks:                               # 2026-12-11 Trial: another character's look on Lucia or Jason, or the own",
+     "import characters                        # look back; checks itself, all or nothing, as play_as does",
+     "try:",
+     "out, plog = characters.apply(out, want_looks)",
+     "except characters.PlayAsError as e:",
      "raise SaveError('playas_%s' % e)",
      "log.extend(plog)",
      "if want_explore:                             # 2026-12-10 Trial: the exploration pack, after everything else, on the",
@@ -902,16 +1114,45 @@
      "out, xlog = explore_trials.apply(out, want_explore)",
      "except explore_trials.ExploreError as e:",
      "raise SaveError('explore_%s' % e)",
-     "log.append(dict(xlog, what='explore', trial=True))"
+     "log.append(dict(xlog, what='explore', trial=True))",
+     "if want_money:                               # 2026-12-11 Trial: money, on the finished save: the bank's own boxes first,",
+     "import bank                              # so shops can spend it; checks itself, all or nothing",
+     "try:",
+     "out, mlog = bank.write(out, info['items'], want_money)",
+     "except bank.BankError as e:",
+     "x = SaveError(str(e))",
+     "x.detail = e.detail",
+     "raise x",
+     "log.extend(mlog)"
     ]
    ],
    "scan": [
-    [],
     [
+     "for n in range(n_inv):",
+     "seen = set()",
+     "for kind in ('bank', 'savings'):",
+     "boxes = _account(v, kind)",
+     "rows = [x['money_row'] for x in boxes or [] if x['money_row'] is not None]",
+     "if not rows:",
+     "continue",
+     "seen |= {c for x in boxes for c, _ in x['rows']}          # every row of a box is this account's money",
+     "total = sum(x['qty'] for x in boxes)",
+     "items.append({'inv': n, 'idx': rows[0], 'type': v['slot'][rows[0]], 'kind': kind, 'value': total,",
+     "'max': max(ACCOUNT_MAX, total)})              # what the game shows can be above 999,999,999"
+    ],
+    [
+     "import bank                                  # 2026-12-11: bank, Family Savings, BuckMe pending and the bed stash, with",
+     "for n in range(n_inv):                       # what of it shops can spend",
+     "got, seen = bank.rows(v, n)              # 'value' is every row of an account's boxes, 'max' what the game can show",
+     "items += got",
      "if _kind_on(policy, 'playas'):               # 2026-12-10 Trial: Play as an NPC (play_as): Lucia as Mandy. Under the",
      "items += playas_items(b)                 # policy only (app.money_policy: the owner build, until he says otherwise)",
+     "if _kind_on(policy, 'characters'):           # 2026-12-11 Trial: the Characters category (characters), the same rule",
+     "items += npc_look_items(b)",
      "if _kind_on(policy, 'explore'):              # 2026-12-10 Trial: the exploration pack (explore_trials); it runs each",
-     "items += explore_items(b)                # feature on a copy to see what is left, so only the editor's scan asks"
+     "items += explore_items(b)                # feature on a copy to see what is left, so only the editor's scan asks",
+     "book = None",
+     "info['items'] = bank.with_queue(items, book)"
     ]
    ],
    "unlock_items": [
@@ -931,25 +1172,145 @@
     ]
    ]
   },
+  "neon_goldcamo.py": {
+   "_plan": [
+    [
+     "def _plan(b, ids):",
+     "if old | OWNED != old:",
+     "todo[k] = (n, pos, old, old | OWNED)"
+    ],
+    [
+     "def _plan(b, ids, zero=False):",
+     "new = (OWNED if old == 0 else old) if zero else old | OWNED",
+     "if new != old:",
+     "todo[k] = (n, pos, old, new)"
+    ]
+   ],
+   "_verify": [
+    [
+     "def _verify(old, ents, out, per, ids):",
+     "_, todo2, _ = _plan(out, ids)"
+    ],
+    [
+     "def _verify(old, ents, out, per, ids, zero=False):",
+     "_, todo2, _ = _plan(out, ids, zero)"
+    ]
+   ],
+   "set_owned": [
+    [
+     "def set_owned(b, ids):",
+     "\"\"\"b -> (new bytes, [{'id', 'from', 'to'}]): every listed id of `ids` whose state lacks a bit of 15 gets state | 15.",
+     "Raises GoldCamoError('layout' | 'verify_failed'), writing nothing.\"\"\"",
+     "(ents, secs, gaps, head, tail), todo, _ = _plan(b, ids)",
+     "_verify(old, ents, out, per, ids)"
+    ],
+    [
+     "def set_owned(b, ids, zero=False):",
+     "\"\"\"b -> (new bytes, [{'id', 'from', 'to'}]): every listed id of `ids` whose state lacks a bit of 15 gets state | 15;",
+     "with zero (2026-12-11, garments a character already owns, outfits_shown), only a listed id at state 0 gets 15 and any",
+     "other state stays. Raises GoldCamoError('layout' | 'verify_failed'), writing nothing.\"\"\"",
+     "(ents, secs, gaps, head, tail), todo, _ = _plan(b, ids, zero)",
+     "_verify(old, ents, out, per, ids, zero)"
+    ]
+   ]
+  },
   "neon_outfits.py": {
+   "_named_at": [
+    [
+     "\"\"\"The named outfit a slot holds exactly (kits, label and flag), or None.\"\"\"",
+     "return next((o for o in named_offer(nth) if (tuple(o['kits']), o['label'], o['flag']) == _rec(x)), None) if x['kits'] else None"
+    ],
+    [
+     "\"\"\"The named outfit a slot holds exactly (kits, label and flag, with or without its body armour: _forms), or None.\"\"\"",
+     "cat = catalog()",
+     "if nth not in cat.setdefault('records', {}):             # both forms of each, the ones as they are first; kept in the catalogue",
+     "recs = {(tuple(o['kits']), o['label'], o['flag']): o for o in reversed(named_offer(nth))}",
+     "for o in named_offer(nth):",
+     "for rec in _forms(o):",
+     "recs.setdefault(rec, o)",
+     "cat['records'][nth] = recs",
+     "return cat['records'][nth].get(_rec(x)) if x['kits'] else None"
+    ]
+   ],
    "_named_list": [
     [
+     "def _named_list(e, nth):",
+     "or None), trial 'outfit' (until the owner's own PS5 test)}.\"\"\"",
      "'preset': o.get('preset')} for o in named_offer(nth)]"
     ],
     [
+     "def _named_list(e, nth, owned=None):",
+     "or None), trial 'outfit' (until the owner's own PS5 test)}.",
+     "2026-12-11: and only where there is something to say (the list is asked for at every open of the tab): set 'story' |",
+     "'modded' | 'costume' (the looks of story_looks.json); group, chapter (1..5 | 'side'), mission, no, ord (its place in",
+     "the story: _with_looks); untested (a mix nothing shows working); mask (the game takes a mask off in a saved outfit);",
+     "and, for the garments `owned` (None: not known, then none of these): add (how many clothes come with it), need",
+     "[[piece's name, why]] and out [names] (look_clothes).\"\"\"",
      "held = {'%08x' % x['key']: x['kits'] for x in e['slots']}",
      "for s in st['slots']:",
      "s['look'] = look_of(nth, held.get(s['slot']) or [])",
-     "'preset': o.get('preset'), 'look': look_of(nth, o['kits']),",
+     "'preset': o.get('preset'), 'look': look_of(nth, [o['kits'][i] for i in o['main']] + [k for i, k in enumerate(o['kits']) if i not in o['main']]),",
      "# a story look: named after a mission, or built from the game's own outfit data",
-     "'story': o['src'] == 'game' or o['name'] in families()['missions']} for o in named_offer(nth)]"
+     "'story': o['src'] == 'game' or o['name'] in families()['missions'] or o['set'] == 'story' or bool(o['group']) and o['src'] != 'preset',",
+     "**_look_fields(nth, o, owned)} for o in named_offer(nth)]"
+    ]
+   ],
+   "_put_named": [
+    [
+     "def _put_named(txt, nth, picks=(), clear=(), place=()):",
+     "Active / Preferred, not the other 20 slots, not the clothing table.",
+     "body = (tuple(o['kits']), o['label'], o['flag'])",
+     "if body in held:",
+     "held.add(body)",
+     "kits, label, flag = (list(o['kits']), o['label'], o['flag']) if o else ([], 0, 0)"
+    ],
+    [
+     "def _put_named(txt, nth, picks=(), clear=(), place=(), owned=None):",
+     "Active / Preferred, not the other 20 slots, not the clothing table (its clothes: apply_changes, look_clothes).",
+     "owned (2026-12-11): the garments the character owns: an outfit is written without the body armour it does not",
+     "(_kits_for; None: as it is). An outfit counts as in the list in either form (_forms).",
+     "bodies = _forms(o)",
+     "if held & set(bodies):",
+     "held.update(bodies)",
+     "kits, label, flag = (_kits_for(o, owned), o['label'], o['flag']) if o else ([], 0, 0)"
     ]
    ],
    "apply_changes": [
     [
+     "place: [[n, '%08x']]}: 0.6.5 the game's Saved Outfits list (_put_named).",
+     "for ch in changes:",
+     "new, part = _put_named(work[i_look], n, pick, clear, place)",
+     "if not part:",
+     "work[i_look], rec['outfits']['named'] = new, part",
+     "names = {o['n']: o['name'] or 'Outfit' for o in named_offer(n)}",
+     "rec['log'].append({'what': 'named', 'inv': n, 'added': [names[x['named']] for x in part if x['named'] is not None],",
+     "'trial': True})",
      "if any(not r['first'] <= i < r['first'] + r['max'] for i in pick):"
     ],
     [
+     "place: [[n, '%08x']]}: 0.6.5 the game's Saved Outfits list (_put_named). 2026-12-11 Trial: the character also gets",
+     "the clothes of the picked outfits it does not own, as Save Garage gives them (look_clothes: never a story, stall",
+     "or watch piece, never body armour; items_max as above), in the same record. An outfit put again into the slot that holds it",
+     "(clear + place) changes nothing but that: its missing clothes come. Taken last, so that a piece picked by hand",
+     "in the same edit counts as that pick. A clothing table that is not the known shape: the outfit without clothes.",
+     "2026-12-11 (Trial): an outfit written that can not be added on this save (not_shown, Save Garage's check in its",
+     "place, or a story / stall piece or hideout watch not owned: _refuse_blocked) refuses the change: outfit_blocked.",
+     "for ch in sorted(changes, key=lambda c: c.get('src') == 'named'):",
+     "have = _owned_by(work, i_inv, n)               # Save Garage's reading; None: not readable, so no clothes, no body armour",
+     "look0, n_items = work[i_look], _items_in(work[i_inv], n)   # before its clothes: Save Garage's item cap (_refuse_blocked)",
+     "new, part = _put_named(work[i_look], n, pick, clear, place, have or frozenset())",
+     "work[i_look], rec['outfits']['named'] = new, part",
+     "offer = {o['n']: o for o in named_offer(n)}",
+     "look = look_clothes(n, [k for i in pick for k in offer[i]['kits']], have or frozenset())",
+     "came = _garments_into(work, i_inv, i_look, n, look['give'], items_max, rec, look['slots']) \\",
+     "if have is not None and look['give'] else []",
+     "_refuse_blocked(ents, work, i_look, look0, n, part, offer, have, clear, n_items)   # 2026-12-11: outfit_blocked",
+     "if not part and not came:",
+     "rec['log'].append({'what': 'named', 'inv': n, 'added': [offer[x['named']]['name'] or 'Outfit' for x in part if x['named'] is not None],",
+     "'clothes': len(came), 'leftOut': ['%08x' % k for k in look['out']],",
+     "'needs': ['%08x' % k for k, _ in look['need']], 'trial': True})",
+     "if have is None:",
+     "rec['log'][-1]['noWardrobe'] = True",
      "M.stall_refuse(ents, work, n, [int(x, 16) for x in pieces])   # 2026-12-10: nor worn (\"Wear it now\") before Thrillbillies",
      "# 2026-12-10: up to the list's end, not first + max. max leaves out the dropped ones, which sit among the",
      "# extras, so the last pieces of the list (PS5-kept ones: 9 Lucia, 5 Jason) could not be picked, and the",
@@ -964,7 +1325,10 @@
     [
      "garments += [dict(x, extra=True, cut=None) for x in json.load(f)['garments'] if _u32(x.get('item')) and _u32(x.get('slot'))",
      "and x.get('character') in WHO and x['item'] not in have]",
-     "pass"
+     "pass",
+     "presets=presets, story=story, watch=watch, dropped=drop, named=named, labels=named_labels(),",
+     "photos=photos)",
+     "dropped=frozenset(), named=[], labels={}, photos=[])"
     ],
     [
      "# 2026-12-10 Trial: its rows with src six.mics.dev (ids that site marks as in the character's wardrobe, owned in real",
@@ -978,7 +1342,14 @@
      "# never one a PS5 dropped (none at all without that list: fail closed); story pieces and watches keep their marks",
      "have = {x['item'] for x in garments}",
      "garments += [dict(x, extra=True, cut=None) for x in late if drop and _u32(x.get('item')) and _u32(x.get('slot'))",
-     "and x.get('character') in WHO and x['item'] not in have and x['item'] not in drop]"
+     "and x.get('character') in WHO and x['item'] not in have and x['item'] not in drop]",
+     "more = story_looks()                          # 2026-12-11 Trial: the story looks, the modded ones and the costumes",
+     "_photo_on(more['looks'], photos)",
+     "presets=presets, story=story, watch=watch, dropped=drop, named=_with_looks(named, more),",
+     "labels={**more['labels'], **named_labels()}, photos=photos, lookNames=more['names'], masks=more['masks'],",
+     "lookItems=more['items'], noItem=more['noItem'])",
+     "dropped=frozenset(), named=[], labels={}, photos=[], lookNames={}, masks=frozenset(), lookItems=frozenset(),",
+     "noItem=frozenset())"
     ]
    ],
    "garment_catalog": [
@@ -986,15 +1357,31 @@
      "'pic': _pic(g['code']) if g and g.get('code') else None,"
     ],
     [
-     "'pic': _pic(g['code']) if g and g.get('code') else _item_pic(item),"
+     "'pic': piece_pic(item, g),"
+    ]
+   ],
+   "named_state": [
+    [
+     "names.update({o['label']: o['name'] for o in catalog().get('named') or [] if o['name']})"
+    ],
+    [
+     "names.update({o['label']: o['name'] for o in catalog().get('named') or [] if o['name'] and not o['set']})"
     ]
    ],
    "outfit_list": [
     [
-     "'own': bool(p.get('own')),"
+     "naked or underwear-only look, UNCENSORED: shown in its own tab), wearing (the character wears exactly it now)}.\"\"\"",
+     "'uncensored': p['i'] in UNCENSORED, 'wearing': bool(worn) and worn == p['kits'], 'pic': p.get('pic'),",
+     "'own': bool(p.get('own')),",
+     "'named': _named_list(e, nth), 'photos': photo_info(nth)}"
     ],
     [
-     "'own': bool(p.get('own')), 'look': look_of(nth, p['kits']), 'ownTrial': bool(p.get('ownTrial')), 'note': p.get('note'),"
+     "naked or underwear-only look, UNCENSORED or an own outfit marked adult: a group of its own), wearing (the character",
+     "wears exactly it now)}.\"\"\"",
+     "'uncensored': p['i'] in UNCENSORED or bool(p.get('adult')), 'wearing': bool(worn) and worn == p['kits'], 'pic': p.get('pic'),",
+     "'own': bool(p.get('own')), 'look': look_of(nth, p['kits']), 'ownTrial': bool(p.get('ownTrial')), 'note': p.get('note'),",
+     "'named': _with_blocked(b, nth, _named_list(e, nth, _owned_by(secs, next((k for k, x in enumerate(ents) if x[0] == SEC_INV), -1), nth))),",
+     "'photos': photo_info(nth)}"
     ]
    ],
    "own_presets": [
@@ -1004,7 +1391,21 @@
     [
      "'kits': kits, 'bodySet': False, 'pic': pic if ok_pic else None, 'picSha': sha if ok_pic else None, 'own': True,",
      "# 0.8.9: an own outfit marked \"trial\" (a shared code's, not tried on a PS5) and its note, for the page",
-     "'ownTrial': x.get('trial') is True, 'note': x['note'].strip()[:300] if isinstance(x.get('note'), str) else None})"
+     "'ownTrial': x.get('trial') is True, 'note': x['note'].strip()[:300] if isinstance(x.get('note'), str) else None,",
+     "# 2026-12-11: marked \"adult\" (naked or underwear only): grouped and blurred as the 18+ photos are",
+     "'adult': x.get('adult') is True})"
+    ]
+   ],
+   "photo_info": [
+    [
+     "\"\"\"For the Outfits page: {'base': {pic, name} or None (the character's start picture), 'adult': [stems], 'game': the",
+     "return {'base': base, 'adult': sorted({x['pic'] for x in ph if x['adult']}), 'game': game, 'names': names}"
+    ],
+    [
+     "\"\"\"For the Outfits page: {'base': {pic, name} or None (the character's start picture), 'adult': [stems of the photos and",
+     "of our own outfits' pictures to blur], 'game': the",
+     "own18 = {p['pic'] for p in catalog()['presets'] if p.get('adult') and p.get('pic')}",
+     "return {'base': base, 'adult': sorted({x['pic'] for x in ph if x['adult']} | own18), 'game': game, 'names': names}"
     ]
    ],
    "preset_named": [
@@ -1029,6 +1430,30 @@
      "if g['item'] not in have and g['item'] in lock:",
      "x['locked'] = 'thrillbillies'",
      "x.update(family_fields(g['item']))         # 2026-12-10: family, colour name, rgb (display only), where the hash matches"
+    ]
+   ]
+  },
+  "neon_upgrades.py": {
+   "_cars": [
+    [
+     "if any(x != item for x in items):"
+    ],
+    [
+     "cp = nv.car_parts.load(nv._base())",
+     "key = {v['suffix']: k for k, v in cp['slots'].items()}",
+     "beside = {uid: cp['members'].get(key.get(UPGRADES[uid][3]), set()) for uid in ORDER}   # every word of each one's slot",
+     "if any(x != item for x in items) or word not in words and words & beside[uid]:"
+    ]
+   ],
+   "_picks": [
+    [
+     "is not offered) or 'slot_in_use' (a blocked one).\"\"\"",
+     "raise UpgradeError('slot_in_use')"
+    ],
+    [
+     "is not offered) or 'slot_in_use' (a blocked one; names the car, as the Car Studio's refusals do).\"\"\"",
+     "plate = by_key[k]['rec']['plate']",
+     "raise nv._named(UpgradeError('slot_in_use'), _label(by_key[k]) + (' (%s)' % plate if plate else ''))"
     ]
    ]
   },
@@ -1619,10 +2044,17 @@
     ]
    ],
    "rims_data": [
-    [],
     [
+     "\"\"\"engine\\\\rims\\\\rims.json, loaded once: {ok, rims {hash: rim}, liveries {model id: set}, families, source}.\"\"\"",
+     "rims = {r['hash']: r for r in d['rims'] if type(r.get('hash')) is int and r['hash'] == joaat(r['m'])}"
+    ],
+    [
+     "\"\"\"engine\\\\rims\\\\rims.json, loaded once: {ok, rims {hash: rim}, liveries {model id: set}, families, source}. A rim's 'name'",
+     "(2026-12-11) is the game's own (\"Sakiyama Cup Hero Rims\"), None for the 94 without one; 'label' is ours (\"Race 008\").\"\"\"",
+     "cp = car_parts.load(_base())",
+     "rims = {r['hash']: dict(r, name=cp['rim_names'].get(r['hash'])) for r in d['rims'] if type(r.get('hash')) is int and r['hash'] == joaat(r['m'])}",
      "# 0.8.9: every mod slot of every car, with the proof of each part (engine\\neon\\car_parts.json)",
-     "mods = car_parts.merged(car_parts.load(_base()), mods)"
+     "mods = car_parts.merged(cp, mods)"
     ]
    ],
    "stock_build": [
@@ -1691,18 +2123,30 @@
   "app.py": {
    "H._send_share": "0c56098d7a572e11164355a7ec8dccec7433efa411f2712ce3f5e52ac4c540b2",
    "_after_completion": "29039db0ccc146831ba7603159ac0a5fd034de0b6da3013ddceb83f046dd9b70",
+   "_characters_view": "4911b2cd10e0a72c6a9ae394334bcd35192eff6a3717b4b886688803e9aaea78",
    "_completion_apply": "0c09c9d5824798e4481c4789550b65cc99daa2c73b3feef7a0b355ce4a6364bd",
    "_completion_fail": "6d21deb4d0ff445b0fa603c2dc7ed872ba8d2885aafb4b62c9aa3202b4a705a6",
    "_completion_items": "3bd95bcabaef189c101201807e009902fe187b1913f76cc5dc401e9967b70277",
    "_completion_raw": "c94f71e4f5c72b19e3cd5042dc8b6e558189074e53fef66522d17bb9387dc92c",
+   "_editor_first": "700f8b5c2a632fa35d1f366f62729c851cd8513a5a25ebd96e9f33b639890df1",
+   "_editor_first_try": "22a8ebef7583e95f3d0524c7063355678431fca0e9cc1806a595c032753a579f",
    "_explore_change": "c920e09adf2e540fef02f5d8fbc14e75fa8b29b9bab8a0bf56e8cd12f4271d4e",
    "_file_sha": "961e3ae6358c65a601baf7ee92f56395b6f499bb234f7603a2249a0c939353ed",
    "_holds": "c944ecb2206c79a503b429970018a508bf7366be540dc84d9456a6525b1a7a61",
    "_items_note": "d8e00e0ceb0ba5558a7964758bedae0ef080383f813062c4a8937d0c01e20467",
    "_key_waits": "dc8f10406c87d3e54643cd016727282da48b73601f703467ec250d280b139704",
-   "_oe_guard": "480a898be8e8095a4a1ec2877c99934b1d4d5a6573c6f068b2273e43fcbcb518",
+   "_list_and_editor": "1bafe26323e8941acf324e9e8de70c90bce143f194d268457c104a972d128966",
+   "_list_then_editor": "bb7057fe2cfe69fcc7c03a1044b872a09c1807f96de4a9d18e84954e54ab6d2c",
+   "_oe_guard": "94bf944cec83ed869ab56e0b0ec9226143903588bf8b02ee1ca95cbd542d1099",
+   "_oe_places": "7f4189fa744b155b16386bd27a12fae2278d2b0ae74ce3e2e11c3ed9fb8c6df4",
+   "_oe_refused": "951e0c169ab2abbdb440e01c33a8216bdae611fa45756042b35b44681f4ff8bc",
+   "_oe_say": "3a268be7fb29a7ea3d38af198d605be70ad74d78ddd5f209cb01ed3ac5b6fdec",
+   "_oe_ten": "80115d98e5c728ee2de192407afc815349679c48fc14bf26dd46bea5cddbd6e8",
+   "_oe_write": "2c4fecba27fd3f0b358f72461784e92a379b4d773733cfd9d2e7cb302b02e3e7",
    "_patch_policy": "ec46343afecc9d25c6b04ac0ede894cc0937f7606e960eb1bbbc37dfaab8a862",
-   "_playas_change": "82a4ef87a1a07ecdfa8d087dbb11cfbe70af7abf1a1fa35537a4f2a56102fd28",
+   "_playas_change": "ed423c9b261cd4a4bdda88127c3dda64096f8d0d6d0b3f58753134df04a530e0",
+   "_pocket_no_experiment": "16fcc43cb74b9323a2e899825e7dd572e669b76495e4971629b268010886387c",
+   "_pocket_offered": "4f3815434432cfe0d4ba41a1f9bf72c65f01b608927d1f364a5184dab7d23105",
    "_prepared": "5cf8ff0f273b6996f44d357f1425ec64f361de7293866d7d686cc7768de61c96",
    "_safe_dir": "65ef577f613ce433b07477b9c14fb0d07778c829935179373542f2812dee7c70",
    "_safe_put": "7e44095eeb5965c32b467d192bdbcc9f58e85db28449f9b30aef3e798c2fab40",
@@ -1710,6 +2154,7 @@
    "_safe_trim": "3aef9e85c5232f3c33f4e16cb6122653077f20573523a815c3aed3c58599a377",
    "_share": "e572f6e116c86889d35347c8f151a57e7f68cc86400a4732645988b564791cfd",
    "_share_fail": "7e87f98d3e2db9908519a0d509c5f1c5a9ca0d90514e6dab780765243f457435",
+   "_share_parts": "c22b07a75d439ac106a26d3abd2aa69103b75f43de4929faa7fcca3987ea1187",
    "_take_place": "5093361f48c7832139fd06d3caf0a28e740b730e92d80f422c3f43cdcb3e525a",
    "_took": "895aceeb90f7168e50d7315a35b04baa4f4ec11d337933d50fadf1c99f2952e6",
    "_took_file": "3cff0e62e84177a3a00c2254cb1d62ba981a8744a413d78963de7382ece34b45",
@@ -1728,31 +2173,66 @@
    "need_fresh": "3fafd5dfbfbde47853943b05c509c75eab54595843f279fc1e474899dcc01305",
    "note_ipv6_need": "8e8c6e763e2b3faf23277d503dcd699ce7f382ae665891ebba5afbb7a4f617ac",
    "note_took": "60c08e03d2baa805ef7e351cc2b314f7dbfc52650a449218867f6524a8b70640",
-   "outfit_studio_read": "3b6f42af7e98b0676eb3028ff85742b3859dfe9516febfc65e583457b0279f4e",
+   "outfit_studio_read": "a5c83db57d7f85321ab0c23353684e10fe86900aae12af2c889620406764f21d",
    "safe_backup": "f0e92659aed9ca80ed22067c8fb3f4100a31e865ff02151dd881eb64b8c3024c",
    "safe_backups": "c6750c7ef07f10df715de7769374b4d71b2b0db377076c858285386496ee8bbe",
+   "share_apply": "5f2d21428e36ce1e34014952daf16669df7fcf55242cc3082a6dd39be26dc70d",
    "share_car_code": "d69d6d7a7de77f27c6d6a14492ab7624131b32bdd0d922414bafdb959bbbc040",
+   "share_file": "266727d4e1d1ef9bb95b3a5969ffa7d014bc63b5c34ca7805df02f8ba337849a",
+   "share_kits_code": "06af3ea26a3e6d99fbd0b70dee05f1a9761d09b79582ee7efb0f7fd10fc94d1f",
+   "share_look_code": "da496dbed8b899bf592712df283607ec26b91a12f5828971107cc3f5361f5ee5",
    "share_outfit_code": "906623fea47eb4543ac82b680b0b3e835f4338616a86c35e99976806e58b5bf6",
+   "share_parts_code": "7b0aee9b5647fb42d6eced3ce4c0802242bdf0807a5f54782ed4e400cdc69e7d",
+   "share_parts_fit": "3e83e57e120310e6c9870f085b2baa0cb552da3ae6e36662828a77674929da1a",
    "share_picks": "ad85a134d2bacaecb47acd78fca1dcb17a7506a22bf4adde05fc1afb94a5d24b",
    "share_read": "e3cf3a9a05cf5ad640da49de7027afd67c4bd51e6e9f6f94da8ecfee083ba6ab",
    "trophies_read": "0719a449d7ee03e52271787359fd68a48b8d03c9d5646f60aadbe6899c870c89"
   },
   "money.py": {
    "_buildless": "a219d719609b9427800c64c9740d30b7268e0c430d749d0ffacf189c55f4e1e1",
-   "_coll_gate": "0e196ef3ab1b888a9001834fb4e4db082c6cc9f38a946835b7d9a8aa07e16df6",
+   "_coll_gate": "ca7672c37782a5d3b3b6d4b2abcd2eb8c80a755d33206acdf51e9d8dfac81ba0",
    "_coll_guard": "45be5fba6f094b562da4a372c5a420b8fae349f8fcc18cadfd5b5c4414590bb6",
    "_story_parking": "b82fbf61aabc871b4e00b2445e9e34f9714975ee8dcef8ee7d1e8a2ea27c934a",
    "explore_items": "9181d1258313617dc2223b5b6269ec7907a5cdf68ddd44b8ecd66739b96cc7d1",
+   "npc_look_items": "5ed8871eba1ff077ad44a8a94c5bb45cf853c8746bdd7d304ae5430ba05e4328",
    "playas_items": "eb4db4d4da2cba9cb221ae98c70f49ae028d8d8cdf9823e4a3e13fbed2c5f3b1",
    "stall_lock": "66adffadc300f9e09d3f30a83f7c68144a5f1d5b07e57157783c1ff9a58618e6",
    "stall_refuse": "4debf150c64ecdb0b41dc84bd4e24c17446d33be1c3818bbe39d9989cdd82981"
   },
+  "neon_goldcamo.py": {
+   "outfits_shown": "965f9c2f27785a82711c38c899ee5bef0a4b69fc92da915e7c1f6d6953f0cefd"
+  },
   "neon_outfits.py": {
+   "_block": "775119a088a786b796c995f9f72fa582e6adc6b83d7897e6e7857308782b8324",
+   "_blocked_of": "afe6ff19e2e87fcfc9b3ed532f3274289e652e9acc2ab6bdbba4ee78db2ad5f1",
+   "_blocked_on": "e4b5b64eb757df89d94b6d32f8a49654da2611e37f6821388be5eb5a02b8b3ea",
+   "_forms": "93e704e1a50552cac3aa952b980b591ad037cfe4aab00374cefacfce22a11ad9",
+   "_given": "0d645ca93619d0ffa2926921a677a24786f8897006a5816f12f911c54e3224eb",
    "_item_pic": "0df6aebf020c81101c7efe495183ca3130257ef670b729f5776258eda7969f2f",
+   "_items_in": "bb06d3c9551640c844840c1c39016d9f3825259fb48380f34bc3f5be92e41e70",
+   "_kits_for": "ea465f3cc44d3e25a4f7c7ad2ec764026a77d8dc2a8ffc58982e81f0359f4287",
+   "_look_fields": "cc3b3c1c1e39f0fbe8ba165416469ce480a5229a37f219ade64476f9d010ca74",
+   "_owned_by": "f2e939f567a8dc66be98ae599684cf9a273c5080f2f75f1686814f99a85aec5b",
+   "_probe": "e3542b027aebca298df8c349ea436b0627a83297a87fc6448e21162e792f9860",
+   "_refuse_blocked": "5ec3ea81e56fb351f2ebd4602f61dbb9f875e1207bd9f6556630d878d25dd4e7",
+   "_sg_adds": "c8b98180510629d8d6748490cb40c48af95adfee582f98b664f83d564b335b22",
+   "_sg_item_over": "5ca7f8287f1ed778f2fdb1d0ca240228c3c210056a91c7a347c4640634712376",
+   "_sg_place": "eb47ef0b673af2e06bb5349b24ac6b0a86de4d37651d6e518b4e97e70f6cdb38",
+   "_sg_refusal": "d494b854727c27f753026db784ab4aa18b0764eb2c1aaa9062bcbe624f09ae15",
+   "_with_blocked": "bbe0487c128db101c69c8412dd9a6642127973c5374664f3fed37094a759d1b8",
+   "_with_looks": "ab2fa51bb55392762e55edb53db51928582ef171343a6abb3e456b70652537c3",
    "families": "fd4923cf58f17dfd0e98ab231e7566ccf4f77bcbf1ad28a1579adc22bd976fcc",
    "family_fields": "23cc67db51013a8872e9db39667fe662fab5e071fd8c5fb0e4159c916cd009da",
-   "look_of": "b3e5889399a2e404f7ef6533f4e05c3d3a18a3fb7dea2f8950e0ac5952a28c74",
-   "sg_codes": "ebe2078666af6af49cfededa0a5e69662880378cf7b185e85f711ea6b4ce52eb"
+   "look_clothes": "9fe541a15b33d376f1125df1cf0dba58cde7ea43bd51151d43f8b2c867b3cd73",
+   "look_of": "aa8002c85b90e82cbc226ef2eae795d3fb5ff88c9e9754ce39b55f619f982cca",
+   "named_blocked": "fa9ea834ef13fb342d0c4a19248c15f52e8901622e202fff03caf54bc67a8cfd",
+   "named_say": "ddad8dff1399ade58bbccf89ce04cbc54e290d50cd9fbfeed95ad4bc8b6acb99",
+   "not_shown": "2b19648f5fb6681f9f3a806b0bc93318769a779ac853ee0f07fd4c3ad19db21c",
+   "owner_only": "aa5c39595c41b971ab76f2029e75805836781fe8a1d51b03f4012c7ba84b91fe",
+   "piece_name": "940d1ff6c63934120db2ac93bad0530dab7c58824dee2a8fcede22849674b197",
+   "piece_pic": "c9f9374ba0c4d23c59e0d66b5e4c97fb1aa092ce7bb64a972eb29830c4889305",
+   "sg_codes": "ebe2078666af6af49cfededa0a5e69662880378cf7b185e85f711ea6b4ce52eb",
+   "story_looks": "c313a0dcb3b2c8584581eedab736e677a388923c8a2d0f2fe7164aced004e784"
   },
   "neon_vehicles.py": {
    "_card_name": "a5a5d8901d36a4f63a96d8e360dbc04eb47658ceb8aa784d7adc95221a651fbd",
@@ -1791,7 +2271,7 @@
    "air_kind": "a72c5f81a9bf0518be18900e73cafcc3a9437d96c1115486c4b8067ec7f5bf62",
    "looks_data": "cb1f0f057260b1bcd1c6b473c2fdffab302f3682a3a104dc6c39b0024df42b54",
    "pack_studio": "676f1c9513f98820b1a094acce36cef98332e84d2981f56ccb1de84d4b63aef3",
-   "plate_parts": "7460aade2f603dc4c216f8861f25d16781439d1cd0a7e343cf4071ff453b0235",
+   "plate_parts": "3fe5aeb94a7881a37bebace3e9dd1eff4aef3cceeb42b33d78b23955469f0529",
    "proof": "d212570fb9378b07b7c80e88acb1aa6d4991baf92e7f04ad171f0aeec2e0c752",
    "search_words": "13e1bf44cfc1ef10b1fda67eec4209ae45f3c83afedb80d4f06ff7374161904d"
   }
@@ -1816,6 +2296,10 @@
     "except ImportError:",
     "inspect_save = None",
     "try:",
+    "import own_looks                      # 2026-12-11 Trial: Characters: a kept copy of the own look (owner's build only)",
+    "except ImportError:",
+    "own_looks = None",
+    "try:",
     "import ipv6                           # 0.9.1: is IPv6 on for the PS5's network adapter, and the button that turns it on",
     "except ImportError:",
     "ipv6 = None",
@@ -1827,6 +2311,9 @@
     "LOGIN_RUN = {'n': 0}",
     "KEY_NOT_KEPT = 'The key could not be saved on this PC. Check the free disk space, then try again.'",
     "KEY_BUSY = 'A task is still running with the key you have now. Wait until it is done, then change the key.'",
+    "KEY_NONE = re.compile(r'connection closed after 0/40 bytes')",
+    "KEY_NONE_MSG = ('GarlicSaves (the service that makes the key for every PS5 transfer) did not send the key in time. The PS5 '",
+    "'is fine and nothing on it changed. Wait a few minutes, then try again.')",
     "COMPLETION_SAY = {'bad_request': 'the change was not understood', 'layout_changed': 'this save is not laid out as expected',",
     "'verify_failed': 'the check after the change did not match',",
     "'weapons_lost': 'a weapon would have been lost', 'inventory_damaged': \"this save's inventory is damaged\",",
@@ -1834,7 +2321,12 @@
     "'story_garment': 'is a story piece this character does not own yet. Take it off this outfit first: owning it early can stop the story',",
     "# 2026-12-11 review (save-safety-2): _oe_guard's refusal of a hideout watch, in words (the user saw the raw code)",
     "'hideout_watch': 'is a hideout watch this character does not own yet. Take it off this outfit first: owning it early can stop a gang hideout\\'s watch counting',",
-    "OE_FLAGS = ('allowUnwritten', 'allowUntested', 'acknowledgeUnverified')",
+    "# 2026-12-11 (Trial; the owner: \"when I go in game, I have to see them\"): _oe_guard's newer refusals",
+    "'not_shown': 'was never shown on this character by a console, so the outfit may not show. Take it off this outfit first',",
+    "'hidden_place': 'the game never lists this outfit place, so an outfit there does not show. It can only be emptied',",
+    "'list_full': 'the game shows 10 saved outfits at most (the hidden place counts). Empty one first',",
+    "OE_FLAGS = ('allowUntested', 'acknowledgeUnverified')",
+    "OE_ALLOW = 'allowUnwritten'",
     "SAFE_KEEP = 60",
     "_SAFE_SHA = {}",
     "IPV6 = {'host': None, 't': 0.0, 'v': None, 'busy': False, 'last': None, 'stop': False}",
@@ -1873,6 +2365,7 @@
     "0xfa7c816b, 0xfbb41b17, 0xfec167a3, 0xffb3151d,"
    ],
    [
+    "MONEY_KINDS = ('bank', 'savings', 'cash', 'pending', 'stash')",
     "AMBIENT_PARKING = joaat('slotid_garage_container_ambient')",
     "0x00663c84, 0x00e292b5, 0x00eb36e5, 0x02c11ce8, 0x03a335c5, 0x063f7dd9, 0x080c9f97, 0x0894970c, 0x0a233319,",
     "0x0c6e1c09, 0x0ca46b36, 0x0cb1ac53, 0x0e041161, 0x0e4ce3c3, 0x0e758813, 0x0eb4140c, 0x0ef64932, 0x14f5b874,",
@@ -1913,14 +2406,48 @@
     "0xa0159a4d, 0x50c8c888, 0x33c441b0, 0xcefaf090, 0x53c7ad65, 0xb02ce62e, 0xabd9fea9))",
     "COLL_HIDEOUT_WATCHES = frozenset((0xe3ac8044, 0xb24d97bb, 0x13495f7d, 0x5866552d, 0xd5795e0e, 0x1d3b4c56, 0x02a4a9ab,",
     "0x751a8e9d))",
+    "SCAN_GATE = 'unidentified'",
     "EXPLORE_KINDS = ('uniquecars', 'stunts', 'waink', 'activities', 'fishing', 'explore')"
    ]
   ],
   "neon_outfits.py": [
-   [],
    [
+    "import bisect, hashlib, json, os, re, sys"
+   ],
+   [
+    "import bisect, hashlib, json, os, re, struct, sys",
+    "LOOK_SETS = {'story': (10000, 20000), 'modded': (20000, 30000), 'costume': (30000, 40000)}",
+    "ARMOUR = frozenset((0x03fc7fc1, 0x2a434c52, 0x39fc8baa, 0x3cb0712c, 0x4f08b5c2, 0x5c535057, 0x63eebfa8, 0x6ef3077f, 0x92501c6a,",
+    "0xa51741f8, 0xaa9decef, 0xc07229a3, 0xcf6b169f, 0xe11d3a03))",
+    "NOT_SHOWN = frozenset((0x408405aa, 0x7fe398da))",
+    "NO_GROUP = {'set': None, 'group': None, 'chapter': None, 'mission': None, 'no': None, 'main': [], 'untested': False, 'ord': None}",
+    "PLAIN_GROUP = 'Story looks'",
     "_FAMS = {}",
-    "_SGC = {}"
+    "_SGC = {}",
+    "BLOCK_SAY = {",
+    "'not_shown': '%s is not added: no console has shown %s on the character.',",
+    "'sg_refused': \"%s is not added: Save Garage's check refuses it on this save (%s).\",",
+    "'story_pieces': '%s is not added until the character owns %s: story clothes and hideout watches come only in the game.',",
+    "'not_given': '%s is not added: %s can not be given here the way Save Garage gives them with the outfit.',",
+    "}",
+    "SG_SAY = {'unowned_garment': 'a costume piece the character does not own', 'unverified_garment': 'a piece not known for the character',",
+    "'garment_dropped': 'a piece the PS5 deletes', 'not_compatible': \"the other character's piece\", 'hides_outfit': 'a piece that hid outfits',",
+    "'bad_state': 'a way of wearing the game never uses', 'unknown_state': 'a way of wearing not seen yet', 'slot_clash': 'two pieces in one place',",
+    "'unknown_label': 'a name not seen yet', 'bad_label': 'a name the game does not have', 'unverified_flag': 'an outfit setting not known',",
+    "'slot_worn': 'the place is worn now', 'not_shown': 'a piece no console has shown',",
+    "'item_limit': \"the character holds too many items for Save Garage to add the clothes it needs\"}",
+    "_BLOCKED = {}"
+   ]
+  ],
+  "neon_upgrades.py": [
+   [
+    "* Another item already in that slot (a higher stage the game gave) blocks the upgrade: nothing is written there."
+   ],
+   [
+    "* Another item already in that slot (another stage, a blower) blocks the upgrade: nothing is written there. 2026-12-11:",
+    "another part of the slot without a row blocks it too (the Car Studio makes no row up): a slot holds one part. Of 3,590",
+    "car records in 331 saves none has two words of one of these slots. Six (an Elegy with a Level 2 gearbox, no row) were",
+    "offered Transmission before; the turbo and the nitrous of these saves stay as they were."
    ]
   ],
   "neon_vehicles.py": [

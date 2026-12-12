@@ -13,7 +13,8 @@ the one the user already lets through for the PS5 and GarlicSaves; (2) the page 
 Content-Security-Policy needs no outside origin; (3) every file is checked here before the page gets it; (4) the
 manifest is about 25 MB of JSON: it is read once here and the page gets a small index of one character.
 
-GET /api/stage3d/index/<who>     who: lucia or jason. {format, source, who, base, hair, layers, items}
+GET /api/stage3d/index/<who>     who: lucia or jason. {format, source, who, base, hair, layers, shapes, items}
+GET /api/stage3d/shape/<who>/<name>   a body shape (SHAPES; Save Garage's "poses"): {bones: {name: {t, r, s}}}, numbers only
 GET /api/stage3d/file/<path>     one .glb the manifest names for a character's body or hair or a garment (web or hd
                                  tier), checked: size, type, a self-contained glTF 2.0 binary (sgx.models3d.check_glb)
 
@@ -28,6 +29,7 @@ import functools
 import http.client
 import io
 import json
+import math
 import re
 import threading
 import time
@@ -49,10 +51,15 @@ DEADLINE = 120                                   # one whole download, its head 
 MANIFEST_WIRE = 16 << 20                         # the manifest as sent (gzip): about 3.5 MB today
 MANIFEST_MAX = 64 << 20                          # the manifest as JSON: about 25 MB today
 FILE_MAX = 32 << 20                              # one model (the largest hd garment is about 19 MB today)
+SHAPE_MAX = 1 << 20                              # one body shape (about 20 kB today)
+# the body shapes the page offers (2026-12-11; Save Garage's W3_POSES in its ui/app.js): our word -> its file
+SHAPES = {'thin': 'named_thin', 'regular': 'named_regular', 'toned': 'named_midmuscle', 'muscle': 'named_muscle', 'heavy': 'named_heavy'}
 MANIFEST_TTL = 3600                              # the manifest is read again after an hour (savegarage.dev: max-age=3600)
 CACHE_BYTES = 160 << 20                          # models kept in memory, newest last
 RATE = 4.0                                       # at most this many requests a second to savegarage.dev (a free host)
 FILE_RE = re.compile(r'(?!.*\.\.)(?!.*//)[A-Za-z0-9_][A-Za-z0-9_./-]{0,200}\.glb')
+SHAPE_RE = re.compile(r'(?!.*\.\.)(?!.*//)[A-Za-z0-9_][A-Za-z0-9_+./-]{0,200}\.json')
+BONE = re.compile(r'[A-Za-z0-9_.-]{1,64}')
 HEX8 = re.compile(r'[0-9a-f]{8}')
 HEX16 = re.compile(r'[0-9a-f]{16}')
 MASK = re.compile(r'[0-9a-f]{1,64}')
@@ -214,6 +221,7 @@ _STATE = {'t': 0.0, 'index': None, 'files': None, 'error': None, 'error_t': 0.0,
           'flight': None, 'gen': 0}                # 2026-12-11: the manifest read under way (Event); forget() counts up gen
 _CACHE = {}                                       # path -> bytes, newest last
 _CACHED = [0]
+_SHAPED = {}                                      # 'shape/<who>/<name>' -> a checked body shape
 _FLIGHT = {}                                      # path -> Event: a download under way (a second ask waits for it)
 
 
@@ -295,7 +303,8 @@ def _fits(item, g):
 
 def build_index(j):
     """(index, files) from the manifest's JSON: index[who] the page's view of one character, files {path: bytes} every
-    file the route may fetch. ValueError for a manifest of another format."""
+    file the route may fetch (a body shape under 'shape/<who>/<name>': its path). ValueError for a manifest of another
+    format."""
     if not isinstance(j, dict) or j.get('format') != 'save-garage-web3d/1':
         raise ValueError('format')
     files, index = {}, {}
@@ -314,7 +323,13 @@ def build_index(j):
         ml = (c.get('base') or {}).get('mesh_layers')
         layers = {g: l for g, l in list(ml.items())[:64] if isinstance(g, str) and HEX16.fullmatch(g)
                   and isinstance(l, str) and HEX8.fullmatch(l)} if isinstance(ml, dict) else {}
-        index[w] = {'base': base, 'hair': keep(_tiers(c.get('hair'))), 'layers': layers, 'items': {}}
+        poses, shapes = c.get('poses') if isinstance(c.get('poses'), dict) else {}, []
+        for name, key in SHAPES.items():
+            f = poses[key].get('file') if isinstance(poses.get(key), dict) else None
+            if isinstance(f, str) and SHAPE_RE.fullmatch(f):
+                files['shape/%s/%s' % (w, name)] = f
+                shapes.append(name)
+        index[w] = {'base': base, 'hair': keep(_tiers(c.get('hair'))), 'layers': layers, 'shapes': shapes, 'items': {}}
     G = j.get('garments') if isinstance(j.get('garments'), list) else []
     by = j.get('garments_by_item') if isinstance(j.get('garments_by_item'), dict) else {}
     for k, lst in by.items():
@@ -429,6 +444,44 @@ def model(path):
         mine.set()
 
 
+def clean_shape(j):
+    """A body shape's numbers and nothing else: {bones: {name: {t: 3, r: 4, s: 3 numbers}}}. ValueError when it has none."""
+    bones = j.get('bones') if isinstance(j, dict) and isinstance(j.get('bones'), dict) else {}
+    out = {}
+    for name, x in list(bones.items())[:2000]:
+        if not BONE.fullmatch(name) or not isinstance(x, dict):
+            continue
+        b = {k: x[k] for k, n in (('t', 3), ('r', 4), ('s', 3)) if isinstance(x.get(k), list) and len(x[k]) == n
+             and all(type(v) in (int, float) and math.isfinite(v) and abs(v) <= 100 for v in x[k])}
+        if b:
+            out[name] = b
+    if not out:
+        raise ValueError('no bones')
+    return {'bones': out}
+
+
+def shape(path):
+    """GET /api/stage3d/shape/<who>/<name>: one body shape of a character (kept in memory)."""
+    who, _, name = path.partition('/')
+    if who not in WHO or name not in SHAPES:
+        raise Refused('unknown', 404)
+    key = 'shape/%s/%s' % (who, name)
+    _, files = _manifest()
+    if key not in files:
+        raise Refused('missing', 404)
+    with _LOCK:
+        if key in _SHAPED:
+            return _SHAPED[key]
+    raw = _get(ASSETS + files[key], SHAPE_MAX, JSON_TYPES)
+    try:
+        out = clean_shape(json.loads(raw.decode('utf-8')))
+    except Exception:                                    # any hostile JSON: not a body shape
+        raise Refused('bad')
+    with _LOCK:
+        _SHAPED[key] = out                               # at most len(WHO) * len(SHAPES)
+    return out
+
+
 def _fetch_model(path, declared):
     data = _get(ASSETS + path, min(FILE_MAX, declared + max(4096, declared // 20)), GLB_TYPES)
     try:
@@ -452,6 +505,7 @@ def forget():
     with _LOCK:
         _STATE.update(t=0.0, index=None, files=None, error=None, error_t=0.0, gen=_STATE['gen'] + 1)
         _CACHE.clear()
+        _SHAPED.clear()
         _CACHED[0] = 0
 
 
@@ -477,7 +531,7 @@ def local_caller(client_ip, headers):
     return (get('X-Stage3D') or '').strip() == '1'
 
 
-ROUTE = re.compile(r'/api/stage3d/(index|file)/(.{1,240})')
+ROUTE = re.compile(r'/api/stage3d/(index|file|shape)/(.{1,240})')
 
 
 def answer(path, client_ip, headers):
@@ -492,6 +546,8 @@ def answer(path, client_ip, headers):
     try:
         if m.group(1) == 'index':
             return js(200, index(m.group(2)))
+        if m.group(1) == 'shape':
+            return js(200, shape(m.group(2)))
         return 200, model(m.group(2)), 'model/gltf-binary'
     except Refused as e:
         return js(e.status, {'error': 'stage3d_' + e.code})

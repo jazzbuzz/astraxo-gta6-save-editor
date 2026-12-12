@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 0962b68de5fd. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 """Local save reuse. Pin the received originals separately from the editable library."""
 import hashlib
@@ -11,6 +11,8 @@ import sqlite3
 import tempfile
 from contextlib import closing
 from pathlib import Path
+
+from . import winpath
 
 
 def digest(path):
@@ -65,6 +67,8 @@ def private_dir(path):
 def cache_scope(console, kind, *parts):
     # Older installations may have created these cache directories with the process umask.
     # Only change our cache tree, never the console or its parent directories.
+    # On Windows the folder comes back in the extended form (winpath.long_path): the files under it are 220 characters
+    # into the data folder (the re-signed cache's over 330), past MAX_PATH for most user names (1.57.0).
     root = console / kind
     target = root.joinpath('v2', *parts)
     path = console
@@ -77,7 +81,7 @@ def cache_scope(console, kind, *parts):
                 path.chmod(0o700)
         except OSError:
             break
-    return target
+    return winpath.long_path(target)
 
 
 def account_key(account):
@@ -91,6 +95,7 @@ def index_key(account, plain):
 
 def prune_cache(root):
     # Evict the oldest files first. An incomplete entry becomes a cache miss.
+    root = winpath.long_path(root)
     files = sorted((p for p in root.rglob('*') if p.is_file()),
                    key=lambda p: p.stat().st_mtime)
     total = sum(p.stat().st_size for p in files)
@@ -164,6 +169,7 @@ def scope(console, owner, title, name):
 
 
 def remember_pair(cache, image, folder, account):
+    cache = winpath.long_path(cache)
     if not (folder / 'chives.dat').is_file():
         return
     encrypted = digest(image)
@@ -194,6 +200,7 @@ def remember_pair(cache, image, folder, account):
 
 
 def cached_dec(cache, image, dest):
+    cache = winpath.long_path(cache)
     key = digest(image)
     folder = cache / key / 'dec'
     if not (folder / 'chives.dat').is_file() or not (folder.parent / 'proof').is_file() or dest.exists():
@@ -209,6 +216,7 @@ def cached_dec(cache, image, dest):
 
 
 def cached_image(cache, folder, account):
+    cache = winpath.long_path(cache)
     if not (folder / 'chives.dat').is_file():
         return None
     plain = tree_hash(folder)
@@ -227,5 +235,5 @@ def cached_image(cache, folder, account):
             image = cache / key / 'image'
             proof = image.parent / 'proof'
             if image.is_file() and proof.is_file() and proof.read_text('ascii') == plain and digest(image) == key:
-                return image
+                return winpath.usual(image)     # in its usual form when that fits: it goes to a PS5 tool
     return None

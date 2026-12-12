@@ -17,7 +17,9 @@ try every 0.3 s. Only a refused TCP connect is tried again; nothing else in the 
      own process (engine\main.py --mod; the PS5's ports moved to spare ones, its discovery answer made up), a fake PS5
      and a fake key service on 127.0.0.1: on time, 0.3.1's download files and this tree's give the same files, the same
      Show details and the same requests to the PS5; 5 s late, this tree downloads (two more lines in Show details) where
-     0.3.1 failed; never, both end as download_failed with the same detail; Cancel during the wait ends the helper
+     0.3.1 failed; never, both end as download_failed with the same detail; Cancel during the wait ends the helper;
+     the key service closing without a key (GarlicSaves gave none, 2026-12-12): the download and the user-list refresh
+     end as garlic_unreachable with app.KEY_NONE_MSG, not as download_failed ("Return to the PS5 home screen")
 
 --mutate=<name> runs C and L against a changed open_data_channel (in memory, no file is changed): every mutant in
 MUTANTS must fail. No PS5, no LAN, no GarlicSaves: the fake PS5 and the fake key service listen on 127.0.0.1 and ::1 on
@@ -123,7 +125,8 @@ def oracle_key(asked):
 
 
 class Oracle:
-    """Stands in for the editor's key relay on 127.0.0.1: 32 bytes in, 40 bytes out; `asked` counts the keys."""
+    """Stands in for the editor's key relay on 127.0.0.1: 32 bytes in, 40 bytes out; `asked` counts the keys. With
+    `give` False it closes without a byte, as the relay does when GarlicSaves gave no key."""
 
     def __init__(self):
         self.sock = socket.socket()
@@ -131,6 +134,7 @@ class Oracle:
         self.sock.listen(64)
         self.port = self.sock.getsockname()[1]
         self.asked = []
+        self.give = True
         threading.Thread(target=self._loop, daemon=True).start()
 
     def _loop(self):
@@ -147,7 +151,8 @@ class Oracle:
                 c.settimeout(10)
                 asked = recv_exact(c, 32)
                 self.asked.append(asked)
-                c.sendall(oracle_key(asked))
+                if self.give:
+                    c.sendall(oracle_key(asked))
             except (OSError, EOFError):
                 pass
 
@@ -920,6 +925,22 @@ def t_app(app, oracle, helpers):
     check(a5o['status'] == 'error' and err.get('code') == 'download_failed'
           and str(err.get('detail', '')).startswith('ConnectionRefusedError: '),
           'A5 control: with 0.3.1\'s files that refresh ends as download_failed (ConnectionRefusedError)', brief(a5o))
+
+    # 2026-12-12: GarlicSaves gave no key, so the relay closed without a byte ("connection closed after 0/40 bytes")
+    oracle.give = False
+    try:
+        a6, a7 = run(0), run(0, job='refresh')
+    finally:
+        oracle.give = True
+    want = {'code': 'garlic_unreachable', 'detail': app.KEY_NONE_MSG}
+    check(a6['status'] == 'error' and a6['error'] == want and not a6['files'] and not a6['loaded'] and a6['asked'] == 1
+          and a6['accepts'] == 0 and not a6['cmd'] and 'stage: need_power' not in a6['log'],
+          'A6 the key service closes without a key: the download ends as garlic_unreachable with KEY_NONE_MSG (not '
+          'download_failed); one key asked, nothing sent to the PS5, no power step, nothing downloaded', brief(a6))
+    check(a7['status'] == 'error' and a7['error'] == want and a7['asked'] == 1 and not a7['cmd'],
+          'A7 the same for the user-list refresh: garlic_unreachable with KEY_NONE_MSG', brief(a7))
+    check('home screen' not in app.KEY_NONE_MSG and app.KEY_NONE_MSG.startswith('GarlicSaves '),
+          'A6 KEY_NONE_MSG names GarlicSaves and never sends the user to the PS5 home screen', app.KEY_NONE_MSG)
 
 
 # ================= main =================

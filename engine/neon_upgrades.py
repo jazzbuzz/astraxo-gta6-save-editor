@@ -14,7 +14,10 @@ owner's PC, 2026-12-04, research in Desktop/Astra XO/research/upgrades-2026-12-0
     '_base_spec' (the catalog id is not always the same). The Emerus keeps its nitrous in 0x493f91ad (every save).
   * the upgrade's word in the car record's section 1 (the part words). A row never exists without its word in any save;
     the word without a row is common (then the upgrade counts as installed and nothing is written).
-  * Another item already in that slot (a higher stage the game gave) blocks the upgrade: nothing is written there.
+  * Another item already in that slot (another stage, a blower) blocks the upgrade: nothing is written there. 2026-12-11:
+    another part of the slot without a row blocks it too (the Car Studio makes no row up): a slot holds one part. Of 3,590
+    car records in 331 saves none has two words of one of these slots. Six (an Elegy with a Level 2 gearbox, no row) were
+    offered Transmission before; the turbo and the nitrous of these saves stay as they were.
 Only a car parked in a garage spot whose record is the game's garage form (length, 0, 10, 1; section 1 then the plate
 section, nothing else; its key on exactly one row and one record; its spec the model's base spec) is offered.
 Our own code; only those facts were taken.
@@ -111,6 +114,9 @@ def _cars(st):
     for rec in st['recs']:
         rec_count[rec['key']] = rec_count.get(rec['key'], 0) + 1
     names = _names()
+    cp = nv.car_parts.load(nv._base())
+    key = {v['suffix']: k for k, v in cp['slots'].items()}
+    beside = {uid: cp['members'].get(key.get(UPGRADES[uid][3]), set()) for uid in ORDER}   # every word of each one's slot
     cars, skipped = [], 0
     for i in range(st['rows']):
         k = keys[i]
@@ -133,7 +139,7 @@ def _cars(st):
             sl = slot_of(name, uid)
             items = [c[money.K_ITEM] & M32 for c in ch if c[money.K_SLOT] & M32 == sl]
             car['slots'][uid] = (sl, item in items)
-            if any(x != item for x in items):
+            if any(x != item for x in items) or word not in words and words & beside[uid]:
                 car['blocked'].append(uid)
             elif word in words:
                 car['installed'].append(uid)
@@ -164,7 +170,7 @@ def read(b):
 
 def _picks(picks, cars):
     """[(car, [uids to add])] in list order. 'all' = every upgrade each car can take. Raises 'unknown' (a key or id that
-    is not offered) or 'slot_in_use' (a blocked one)."""
+    is not offered) or 'slot_in_use' (a blocked one; names the car, as the Car Studio's refusals do)."""
     by_key = {c['key']: c for c in cars}
     if picks == 'all':
         return [(c, list(c['canAdd'])) for c in cars if c['canAdd']]
@@ -182,7 +188,8 @@ def _picks(picks, cars):
             if u not in UPGRADES:
                 raise UpgradeError('unknown')
             if u in by_key[k]['blocked']:
-                raise UpgradeError('slot_in_use')
+                plate = by_key[k]['rec']['plate']
+                raise nv._named(UpgradeError('slot_in_use'), _label(by_key[k]) + (' (%s)' % plate if plate else ''))
         want[k] = [u for u in ORDER if u in uids and u in by_key[k]['canAdd']]
     return [(c, want[c['key']]) for c in cars if want.get(c['key'])]
 

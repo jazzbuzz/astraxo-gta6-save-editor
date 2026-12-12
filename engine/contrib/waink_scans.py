@@ -4,6 +4,8 @@
 #   - force is refused (not_offered): the scan gate is never bypassed in this editor. The sweep can stop Wyman's
 #     Classic Car Collection for good on a save that is not through it (Save Garage, collectibles2.py);
 #   - the two percentage rows go to 100 only when all 146 keys are found after the edit, as Save Garage writes them.
+#   - 2026-12-11: the gate is Save Garage's 'unidentified' one (story AND Wyman's five cars), as this file says: its
+#     1.57.0 default ('scantargets') opens on the story alone.
 """Mark the 146-key scan family (WAiNK + underwater + other scans) found.
 
 THE BUG WE HIT
@@ -65,7 +67,7 @@ def read(b):
     s = fl.Save(b)
     tabs = coll._tables(s.text(coll.SEC))
     st = fl.Stats(s.text(fl.STATS))
-    gate = coll.scan_gate(tabs, st)
+    gate = coll.scan_gate(tabs, st, "unidentified")   # Astra XO: story AND Wyman (1.57.0's default: the story alone)
     found, _other, missing = coll._found(tabs, "U", coll.SCAN146)
     dr = discovery.read(b)
     by = {int(c["id"], 16) & fl.M32: c for c in dr.get("categories") or []}
@@ -119,7 +121,7 @@ def apply(b, choice=None):
     t = s.text(coll.SEC)
     tabs = coll._tables(t)
     st = fl.Stats(s.text(fl.STATS))
-    gate = coll.scan_gate(tabs, st)
+    gate = coll.scan_gate(tabs, st, "unidentified")   # Astra XO: story AND Wyman (1.57.0's default: the story alone)
     if not gate["open"] and not force:
         raise fl.FeatureError(
             "mission_scans",

@@ -53,10 +53,13 @@ def saves():
 # The page's rule, word for word: when one of these lines changes, the list this test builds (select_all) must follow it.
 PAGE = (Path(HERE).parent / 'ui' / 'app.js').read_text('utf-8')
 for line, what in (
-        ("const pieceOpen = (n, x) => !x.owned && !x.dropped && !x.locked && (x.i < wardFirst(n) || (!!rowOf('garments', n) && (!x.trial || trialsOpen())));", 'pieceOpen'),
-        ("const bulkOpen = (n, x) => pieceOpen(n, x) && !x.story && !x.watch;", 'bulkOpen'),
+        # 2026-12-11 the Clothes page: the same rule stands in wardRules (the save's rows are looked up once for a whole list)
+        ("const first = wardFirst(n), ga = !!rowOf('garments', n), trials = trialsOpen(), open = x => !x.owned && !x.dropped && !x.locked && (x.i < first || (ga && (!x.trial || trials)));", 'wardRules, open'),
+        ("return {open, bulk:x=>open(x) && !x.story && !x.watch};", 'wardRules, bulk'),
+        ("const pieceOpen = (n, x) => wardRules(n).open(x);", 'pieceOpen'),
+        ("const bulkOpen = (n, x) => wardRules(n).bulk(x);", 'bulkOpen'),
         ("for (const x of wardUi.data[wardKey(n)] || []) if (bulkOpen(n, x)) wardUi.sel[n].add(x.i);", 'Max everything (fillClothes)'),
-        ("for (const x of wardShown(list)) if (bulkOpen(n, x)) wardUi.sel[n].add(x.i);", 'the Clothing page\'s Select all'),
+        ("V.shown.flatMap(({r, f})=>f.pieces.filter(x=>V.R.bulk(x) && !wardUi.sel[V.n].has(x.i) && (!V.q || wardFits(r, x, V.q))));", 'the Clothes page\'s Add all (wardBulk)'),
         ("const wardExtras = n => { const lk = wardLocked(n); return [...wardUi.sel[n]].filter(i=>i >= wardFirst(n) && !lk?.has(i)).sort((a,b)=>a - b); };", 'wardExtras (the garment pick)')):
     check(PAGE.count(line) == 1, 'the page still has its %s rule as this test knows it' % what)
 

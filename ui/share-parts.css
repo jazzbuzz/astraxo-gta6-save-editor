@@ -1,0 +1,26 @@
+/* 2026-12-11 Car parts codes and share files (Trial): ui/share-parts.js. The cards are Share codes' own (share.css .shc-*)
+   with the page's tokens, tags and buttons; everything here is scoped to .shp-*. No files, no web addresses. */
+
+/* ---- a parts code: the car, what goes on, what is left out ---- */
+.shp-on{display:flex;flex-direction:column;gap:6px;max-width:460px}
+.shp-lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:10px;align-items:start}
+.shp-list{display:flex;flex-direction:column;gap:6px;min-width:0}
+.shp-list h5{margin:0;font-size:13.5px}
+.shp-list ul{display:flex;flex-direction:column;gap:4px;max-height:300px;margin:0;padding:0;overflow:auto;list-style:none}
+.shp-part{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:6px 10px;border-radius:var(--r-xs);background:rgba(255,255,255,.03);font-size:13px}
+.shp-part>span:first-child{color:var(--muted)}
+.shp-part b{min-width:0;font-weight:600;overflow-wrap:anywhere}
+.shp-part small{flex-basis:100%;color:#ffd58a}
+.shp-how{margin:0;line-height:1.4}
+
+/* ---- a file with several outfits or cars ---- */
+.shp-pack{display:flex;flex-direction:column;gap:12px}
+.shp-items{display:flex;flex-direction:column;gap:14px;margin:0;padding:0;list-style:none}
+.shp-item{display:flex;flex-direction:column;gap:6px;min-width:0}
+.shp-item>b{overflow-wrap:anywhere}
+
+/* ---- Open a file: the label is the button, the file box itself is hidden but keeps the keyboard ---- */
+.shp-file{cursor:pointer}
+.shp-file.off{opacity:.5;pointer-events:none}
+.shp-file .ico{width:16px;height:16px}
+#shp-file:focus-visible+.shp-file{box-shadow:var(--ring)}

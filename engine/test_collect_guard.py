@@ -283,15 +283,23 @@ if sim is not None:
     open_watches = sum(1 for (n, k), v in ent0.items() if k in WATCHES and not v[1])
     open_left = open_wyman + open_shells + open_watches
     real_gate = c2.scan_gate
+    asked = []                                        # 2026-12-11: the gate each call asks for (Save Garage 1.57.0 has two)
 
-    def boom(tabs, st):
+    def boom(tabs, st, category='scantargets'):
+        asked.append(category)
         raise KeyError('made up')
+
+    def says(x):
+        def fake(tabs, st, category='scantargets'):
+            asked.append(category)
+            return dict(x)
+        return fake
 
     for label, fake, want_open, want_wait in (
             ('cannot be read', boom, False, []),
-            ('answers open: 1 (not True)', lambda tabs, st: {'open': 1, 'waitingFor': []}, False, []),
-            ('is shut by the story alone', lambda tabs, st: {'open': False, 'waitingFor': ['story']}, False, ['story']),
-            ('says open', lambda tabs, st: {'open': True, 'waitingFor': []}, True, [])):
+            ('answers open: 1 (not True)', says({'open': 1, 'waitingFor': []}), False, []),
+            ('is shut by the story alone', says({'open': False, 'waitingFor': ['story']}), False, ['story']),
+            ('says open', says({'open': True, 'waitingFor': []}), True, [])):
         c2.scan_gate = fake
         try:
             gate = money._coll_gate(ents, secs)
@@ -317,6 +325,9 @@ if sim is not None:
             sc = [hex(k) for (n, k) in ent0 if k in SCANS and ent1[(n, k)] != ent0[(n, k)]]
             check(not sc, 'C. %s, a gate that %s: not one scan key is touched' % (t, label), sc[:5])
     check(c2.scan_gate is real_gate, "C. Save Garage's own gate is back in place")
+    # 2026-12-11: Save Garage 1.57.0's default gate ('scantargets') opens on the story alone; ours waits for Wyman too
+    check(asked and set(asked) == {'unidentified'} and c2.GATE_NEEDS['unidentified'] == ('story', 'wyman'),
+          "C. every gate asked is Save Garage's 'unidentified' one: the story and Wyman's five cars", sorted(set(asked)))
 
 if not ALL:
     check(got['held'] >= 1, 'the sample has a save with the gate shut and some left to the game', got)

@@ -80,12 +80,15 @@ _ALLOWED = {}
 
 
 def allowed(who):
-    """The item hashes of character `who` a picture may be asked for: the Clothing list and the offered outfits' pieces."""
+    """The item hashes of character `who` a picture may be asked for: the Clothing list, the offered outfits' pieces and the
+    Outfit editor's clothes."""
     if who not in _ALLOWED:
         n = WHO.index(who)
         own = {'%08x' % g['item'] for g in neon_outfits.garment_catalog(n)}
         for o in list(neon_outfits.preset_offer(n, True)) + list(neon_outfits.named_offer(n)):
             own.update('%08x' % (k[0] & 0xffffffff) for k in o['kits'])
+        import outfit_builder                              # 2026-12-11: and the Outfit editor's clothes (costume pieces, try-on pieces)
+        own.update(outfit_builder.ids(who))
         _ALLOWED[who] = frozenset(own)
     return _ALLOWED[who]
 

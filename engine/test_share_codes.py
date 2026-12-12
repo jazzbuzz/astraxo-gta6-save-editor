@@ -90,7 +90,11 @@ check(vc.encode(cb) == BIKE and vc.encode(cc) == CAR, 'A. both encode back to ex
 check(nv._model_id(0x2ef89e46) == 'sanchez' and nv._model_id(0xc189e231) == 'cometretro', 'A. both models are in our catalog')
 o = osh.decode(OUTFIT)
 check(o == {'character': 'jason', 'label': 'cbe62f7c', 'flag': 0, 'kits': OUTFIT_KITS}, 'A. outfit: Jason, label cbe62f7c, flag 0, the 8 kits', o)
-check(osh.encode('jason', o['kits'], o['label'], o['flag']) == OUTFIT, 'A. outfit: encodes back to the same text')
+# 2026-12-11: engine/sgx is Save Garage 1.57.0, whose encode writes the short SG2 code; its encode_sg1 writes the SG1 code
+# of 1.52.0 to 1.56.0, which the codes we hand out stay (engine/sharecodes.py, engine/lookcodes.py)
+_o2 = osh.encode('jason', o['kits'], o['label'], o['flag'])
+check(osh.encode_sg1('jason', o['kits'], o['label'], o['flag']) == OUTFIT and _o2.startswith('SG2-J-') and osh.decode(_o2) == o,
+      'A. outfit: encodes back to the same text (SG1); Save Garage 1.57.0\'s own encode writes SG2, which reads back the same', _o2)
 rb, rc, ro = S.read(BIKE), S.read(CAR), S.read(OUTFIT)
 check(rb['kind'] == 'vehicle' and rb['id'] == 'sanchez' and rb['n'] == 122 and rb['rows'] == 6 and rb['placeholder'] and rb['plate'] is None
       and rb['pick'] == 'sanchez|x=' + ''.join(cb['words']) and rb['notCarried'] == {'rows': 6, 'plate': True, 'plateWords': 1, 'name': False, 'preset': False}
@@ -245,10 +249,12 @@ check(_pk((_demo('SANCHEZ') or {}).get('partsCheck')) == _pk(rb['partsCheck']) a
       and 'partsCheck' not in (_demo('MASCOT') or {'partsCheck': 0}) and 'partsCheck' not in ro,
       'A. the demo answers in ui/mock.js carry the parts check of the two cars (words, parts of another car, the reason, ready)',
       [(_demo(c) or {}).get('partsCheck') for c in ('SANCHEZ', 'COMET')])
-# review 2026-12-11: the demo also holds hand copies of every ready build's note and source
-check(_demo('NOTE') == {b['id']: b['note'] for b in _SB} and _demo('SOURCE') == {b['id']: b['source'] for b in _SB} and len(_SB) == 2,
-      'A. the demo\'s copies of the ready builds\' notes and sources (ui/mock.js NOTE, SOURCE) are the data file\'s',
-      [k for k in ('NOTE', 'SOURCE') if _demo(k) != {b['id']: b[k.lower()] for b in _SB}])
+# review 2026-12-11: the demo also holds hand copies of the note and source of the two ready builds it shows. A car added
+# later (tools/add_community.py) is not in the demo and needs no copy there
+_two = [b for b in _SB if b['id'] in ('energy_drink_sanchez', 'noose_comet')]
+check(_demo('NOTE') == {b['id']: b['note'] for b in _two} and _demo('SOURCE') == {b['id']: b['source'] for b in _two} and len(_two) == 2,
+      'A. the demo\'s copies of its two ready builds\' notes and sources (ui/mock.js NOTE, SOURCE) are the data file\'s',
+      [k for k in ('NOTE', 'SOURCE') if _demo(k) != {b['id']: b[k.lower()] for b in _two}])
 # the piece names are for display only (engine/test_garment_names.py pins who may read them): with no names at all, and
 # with other names, the same codes give the same kits, the same Outfit editor target and the same picks
 _names_fn, _other_name = money.garment_names, '<b>other</b> "name"'
@@ -282,8 +288,11 @@ check(code_of(vc.decode, 'XYZ1-' + BIKE[5:]) == 'share_not_code' and code_of(vc.
       and code_of(S.read, 'hello there') == 'share_not_code', 'B. wrong prefix -> share_not_code')
 check(code_of(vc.decode, OUTFIT) == 'share_outfit_code' and code_of(osh.decode, BIKE) == 'share_not_code',
       'B. an outfit code as a vehicle -> share_outfit_code; a vehicle code as an outfit -> share_not_code')
+# 2026-12-11: Save Garage 1.57.0 reads SG2 outfit codes too, so SG3 is the outfit version it does not know; an SG1 body
+# behind the SG2 head fails SG2's own checksum
 check(code_of(vc.decode, 'SGV2-' + BIKE[5:]) == 'share_version' and code_of(S.read, 'SGV9-' + CAR[5:]) == 'share_version'
-      and code_of(osh.decode, 'SG2-J-' + OUTFIT[6:]) == 'share_version', 'B. another version -> share_version')
+      and code_of(osh.decode, 'SG3-J-' + OUTFIT[6:]) == 'share_version' and code_of(S.read, 'SG3-J-' + OUTFIT[6:]) == 'share_version'
+      and code_of(osh.decode, 'SG2-J-' + OUTFIT[6:]) == 'share_checksum', 'B. another version -> share_version')
 flip = lambda c, i: c[:i] + ('A' if c[i] != 'A' else 'B') + c[i + 1:]
 check(all(code_of(vc.decode, flip(c, i)) == 'share_checksum' for c in (BIKE, CAR) for i in range(5, len(c), 3)),
       'B. a flipped character anywhere -> share_checksum')
@@ -458,12 +467,16 @@ _tied, _known = S._tied_words(_mb), S._known_words()
 # the test's own reading of Save Garage's lists (garagemods.MODS): the models whose body slots hold a word. The ported
 # lists must be exactly that, and no build Save Garage holds for a model may have a wrong part on that model
 _shared_slots = {'rims', 'livery', 'aerials', 'aerial_mounts', 'towing'} | set(getattr(gm, 'SHARED', ()))
+# 2026-12-11: as Save Garage 1.57.0's _body_owners, not the upgrades' words (garage.UPGRADES, the same on every vehicle
+# class; its induction slot offers the turbo, 03b0dbd7)
+_upgrades = {u['word'] for u in g.UPGRADES.values()}
 _owners = {}
 for _mh, _sl in gm.MODS.items():
     for _s, (_op, _st, _) in _sl.items():
         if _s not in _shared_slots:
             for _w in gm.words(_op) + gm.words(_st):
-                _owners.setdefault(_w, set()).add(_mh)
+                if _w not in _upgrades:
+                    _owners.setdefault(_w, set()).add(_mh)
 _cat = sorted({m['hash'] for m in nv.catalog_data()['offer'].values()})
 _inv = [(nv._model_id(h), '%08x' % w[0]) for h in _cat for _, _, b in vc.bases(h) for w in [vc.wrong_parts(h, list(b))] if w]
 _own_bad = [nv._model_id(h) for h in _cat if not all(set(b) <= vc.own_words(h) for _, _, b in vc.bases(h))
@@ -605,14 +618,19 @@ check(len(_xa) >= 300 and len(_xb) >= 1 and all(x[1] in (None, 'share_wrong_part
       'added gets a pick for %d of %d cars tried (the others: a part Save Garage\'s lists name, or too few words tied to the '
       'Sanchez); so does a list of only 8 words' % (len(_xb), len(_xa)),
       [x for x in _xa if x[1] not in (None, 'share_wrong_part', 'share_not_this_car')][:3])
-_u5, _u80 = _rd(_real + _fake[:5]), _rd(_real + _fake[:80])
+# 2026-12-11: Save Garage 1.57.0's car lists know every one of the bike's own words (3 were in no table with 1.56.0's), so
+# 80 made-up words are 80 of 201, under 40%: the rule is the same, the count is the first one over it (_m), and one fewer
+# keeps the pick
+_m = next(m for m in range(1, len(_fake) + 1) if _pb['unknown'] + m > S.UNKNOWN_SHARE * (_pb['n'] + m))
+_u5, _u80, _u79 = _rd(_real + _fake[:5]), _rd(_real + _fake[:_m]), _rd(_real + _fake[:_m - 1])
 check(S.UNKNOWN_SHARE == 0.40 and _u5['pick'] == 'sanchez|x=' + ''.join(_real + _fake[:5]) and _u5['pickWhy'] is None
       and _u5['partsCheck']['unknown'] == _pb['unknown'] + 5 and _pb['unknown'] + 5 <= 0.40 * 126
-      and (_u80['pick'], _u80['pickWhy']) == (None, 'share_unknown_parts') and _u80['partsCheck']['unknown'] == _pb['unknown'] + 80
-      and _u80['partsCheck']['unknown'] > 0.40 * 201 and _u80['partsCheck']['tied'] == _pb['tied'],
-      'B. the real bike with 80 made-up words next to its parts: no pick (share_unknown_parts: over 40%% of the words are in no table). '
-      'KNOWN LIMIT: with 5 made-up words it keeps its pick, as in Save Garage (real cars hold such words too: %d of the bike\'s own %d)'
-      % (_pb['unknown'], _pb['n']), (_pk5(_u5), _pk5(_u80), _u80['partsCheck']))
+      and 60 <= _m <= 100 and (_u80['pick'], _u80['pickWhy']) == (None, 'share_unknown_parts') and _u80['partsCheck']['unknown'] == _pb['unknown'] + _m
+      and _u80['partsCheck']['unknown'] > 0.40 * (_pb['n'] + _m) and _u80['partsCheck']['tied'] == _pb['tied']
+      and _u79['pick'] == 'sanchez|x=' + ''.join(_real + _fake[:_m - 1]) and _u79['pickWhy'] is None,
+      'B. the real bike with %d made-up words next to its parts: no pick (share_unknown_parts: over 40%%%% of the words are in no table); '
+      'with %d it keeps its pick. KNOWN LIMIT: with 5 made-up words it keeps its pick, as in Save Garage (real cars hold such words too: '
+      '%%d of the bike\'s own %%d)' % (_m, _m - 1) % (_pb['unknown'], _pb['n']), (_m, _pk5(_u5), _pk5(_u80), _pk5(_u79), _u80['partsCheck']))
 # Save Garage's own word table of the code format (vehicleshare_data.WORDS: the words of the real cars it was made from)
 # counts as known. Without it a stranger's real car with parts our catalog has never seen would look made up (the break
 # run of 2026-12-11 showed that no check failed when the table was left out)
@@ -623,13 +641,13 @@ for _sl in S.gm.MODS.values():
         _kw.update(S.gm.words(_st))
 for _h in {m['hash'] for m in nv.catalog_data()['offer'].values() if isinstance(m.get('hash'), int)}:
     _kw.update(S._tied_words(_h))
-_vw = ['%08x' % w for w in sorted(set(S.vd.WORDS) - _kw) if w not in _never][:80]
+_vw = ['%08x' % w for w in sorted(set(S.vd.WORDS) - _kw) if w not in _never][:_m]
 _v80 = _rd(_real + _vw)
-check(len(_vw) == 80 and _v80['pick'] == 'sanchez|x=' + ''.join(_real + _vw) and _v80['pickWhy'] is None
+check(len(_vw) == _m and _v80['pick'] == 'sanchez|x=' + ''.join(_real + _vw) and _v80['pickWhy'] is None
       and _v80['partsCheck']['unknown'] == _pb['unknown'] and _v80['partsCheck']['wrong'] == 0
       and S._known_words() >= set(S.vd.WORDS) | _kw,
-      'B. words of Save Garage\'s own word table count as known: the real bike with 80 of them that no other list of ours holds '
-      'keeps its pick (80 made-up words do not)', (_pk5(_v80), _v80['partsCheck'], len(_vw)))
+      'B. words of Save Garage\'s own word table count as known: the real bike with %d of them that no other list of ours holds '
+      'keeps its pick (%d made-up words do not)' % (_m, _m), (_pk5(_v80), _v80['partsCheck'], len(_vw)))
 _c1, _c2 = _rd(cc['words'][:-1], cc), S.read(vc.encode(dict(cc, plate='BOB  RU\x00', rows=[])))
 check(rc['partsCheck']['ready'] and rc['pick'] and (_c1['pick'], _c1['pickWhy'], _c1['partsCheck']['ready']) == (None, 'share_wrong_part', False)
       and _c2['pick'] == rc['pick'] and _c2['pickWhy'] is None and _c2['partsCheck']['ready'] and _c2['partsCheck']['refused'] == 'share_wrong_part'
@@ -911,8 +929,22 @@ check(wrote >= 3, 'E. the preset on at least 3 real saves (%d)' % wrote)
 # ---------------------------------------------------------------------------------------------------------------- F
 print('F. routes', flush=True)
 builds = json.load(open(os.path.join(HERE, 'rims', 'shared_builds.json'), encoding='utf-8'))['builds']
-check([x['id'] for x in builds] == ['energy_drink_sanchez', 'noose_comet'] and [x['code'] for x in builds] == [BIKE, CAR]
-      and all(x['trial'] is True and x['kind'] == 'vehicle' and x['note'] for x in builds), 'F. shared_builds.json: the two builds, trial')
+check([x['id'] for x in builds[:2]] == ['energy_drink_sanchez', 'noose_comet'] and [x['code'] for x in builds[:2]] == [BIKE, CAR]
+      and all(x['trial'] is True and x['kind'] == 'vehicle' and x['note'] for x in builds[:2]), 'F. shared_builds.json: the first two builds, trial')
+# 2026-12-11 (the owner: "we need community made cars"): tools/add_community.py puts more behind them: every entry is checked
+for x in builds:
+    _r = S.read(x['code'])
+    _p = x.get('pic')
+    _b = open(os.path.join(HERE, 'rims', 'shared', x['id'] + '.webp'), 'rb').read() if _p else b''
+    check(re.fullmatch('[a-z0-9_]{1,48}', x['id']) and x['kind'] == 'vehicle' and isinstance(x['trial'], bool) and 0 < len(x['name']) <= 60
+          and 0 < len(x['note']) <= 400 and x['source'].get('given') and x['source'].get('picture'), 'F. ready build %s: its id, kind, trial mark, name, note and source' % x['id'], x)
+    check(_r['kind'] == 'vehicle' and _r['code'] == x['code'] and _r['id'] == x['model'] and _r['pick'] and _r['partsCheck']['ready'] is True,
+          'F. ready build %s: its code reads as its model, and it can be added' % x['id'], (_r.get('id'), _r.get('pickWhy')))
+    check(('pic' in x) == ('pic_sha256' in x) and (not _p or _p == x['id'] and hashlib.sha256(_b).hexdigest() == x['pic_sha256'] and S.pic_bytes(_p) == _b),
+          'F. ready build %s: its picture is there with the sha256 the file names (or it has none yet)' % x['id'], _p)
+check(len({x['id'] for x in builds}) == len(builds) == len({(y['model'], tuple(sorted(re.findall('.{8}', y['parts'])))) for y in (S.read(x['code']) for x in builds)})
+      and set(os.listdir(os.path.join(HERE, 'rims', 'shared'))) == {x['pic'] + '.webp' for x in builds if x.get('pic')},
+      'F. ready builds: no id twice, no car twice; rims/shared holds exactly the pictures the file names')
 _root = os.path.dirname(HERE)
 _ps = open(os.path.join(_root, 'update_app.ps1'), encoding='utf-8-sig').read()
 check('engine\\rims\\shared_builds.json;engine\\rims' in _ps and 'engine\\rims\\shared\\*.webp;engine\\rims\\shared' in _ps
@@ -923,8 +955,10 @@ check('`engine/vehiclecode.py`, a MODIFIED version' in _nt and '`engine/sgx/vehi
       and 'MODIFIED part of Save Garage 1.56.0' in open(os.path.join(HERE, 'vehiclecode.py'), encoding='utf-8').read(),
       'F. NOTICE.md, sgx/SOURCE.txt and the file\'s header say what was taken from Save Garage 1.56.0 and that it is modified')
 pk = S.picks()
-check([(p['id'], p['problem'], p['pic'], p['read']['id']) for p in pk] == [('energy_drink_sanchez', None, 'energy_drink_sanchez', 'sanchez'),
-                                                                            ('noose_comet', None, 'noose_comet', 'cometretro')], 'F. picks(): both read', pk)
+check([(p['id'], p['problem'], p['pic'], p['read']['id']) for p in pk[:2]] == [('energy_drink_sanchez', None, 'energy_drink_sanchez', 'sanchez'),
+                                                                                ('noose_comet', None, 'noose_comet', 'cometretro')], 'F. picks(): both read', pk[:2])
+check([(p['id'], p['name'], p['note'], p['trial'], p['problem'], p['pic'], (p['read'] or {}).get('id')) for p in pk]
+      == [(x['id'], x['name'], x['note'], x['trial'], None, x.get('pic'), x['model']) for x in builds], 'F. picks(): every ready build, in the file\'s order, read')
 from http.server import ThreadingHTTPServer  # noqa: E402
 import app  # noqa: E402
 TMP = tempfile.mkdtemp(prefix='share-codes-')
@@ -962,7 +996,7 @@ try:
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read() or b'{}')
 
-    for x in builds:
+    for x in (x for x in builds if x.get('pic')):
         s_, data = get('/pic/share/%s.webp' % x['pic'])
         check(s_ == 200 and hashlib.sha256(data).hexdigest() == x['pic_sha256'] and data[:4] == b'RIFF' and data[8:12] == b'WEBP',
               'F. GET /pic/share/%s.webp: its checked bytes' % x['pic'], s_)
@@ -992,7 +1026,7 @@ try:
           == ['share_checksum', 'share_empty', 'share_version', 'share_empty', 'share_too_long'], 'F. POST /api/share_read: refusals 409 {error}')
     s_, j = get('/api/share_picks')
     s2, j2 = post('/api/share_picks', {})
-    check(s_ == 200 and s2 == 200 and json.loads(j)['picks'] == j2['picks'] and [x['id'] for x in j2['picks']] == ['energy_drink_sanchez', 'noose_comet'],
+    check(s_ == 200 and s2 == 200 and json.loads(j)['picks'] == j2['picks'] and [x['id'] for x in j2['picks']] == [x['id'] for x in builds],
           'F. GET and POST /api/share_picks')
     k = next(c['k'] for c in nv.my_cars(sts) if c.get('k') and code_of(S.car_code, bs, c['k']) == 'ok')
     s_, j = post('/api/share_car_code', {'slot': 'sdimg_SAVEDATASARC0000', 'key': k})

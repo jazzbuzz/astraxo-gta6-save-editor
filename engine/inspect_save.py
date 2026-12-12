@@ -98,12 +98,21 @@ def _bal(led):
     return led.get('balance') if isinstance(led, dict) and isinstance(led.get('balance'), (int, float)) else 0
 
 
+MONEY_ROWS = {'pending': 'BuckMe pending', 'stash': 'Bed stash'}
+
+
 def _money(items, info=None):
     """No row: $0 (the game stores no zero balance; see the docstring), unless a last ledger record says there is money:
     then None (not known). The unsorted money rows are listed in 'other', as the money page lists them."""
     info = info or {}
-    one = lambda k: _one(items, k)
-    other = [{'who': WHO[i['inv']] if i.get('inv') in (0, 1) else str(i.get('inv')), 'v': i['value']} for i in _rows(items, 'other')]
+    # 2026-12-11: a bank with no money row has a row of its own now (engine/bank.py, 'empty': True, $0), so that money can be
+    # put in. For this report it is still no row: when the last ledger record says there is money, the bank is not known
+    one = lambda k: (lambda r: None if r and k == 'bank' and r.get('empty') else r)(_one(items, k))
+    # 2026-12-11: BuckMe's pending money and the cash under the safehouse bed have rows of their own (engine/bank.py); they
+    # were among the unnamed ones before. An account with nothing in it is not listed.
+    other = [dict({'who': WHO[i['inv']] if i.get('inv') in (0, 1) else str(i.get('inv')), 'v': i['value']},
+                  **({'name': MONEY_ROWS[i['kind']]} if i['kind'] in MONEY_ROWS else {}))
+             for i in items if not i.get('src') and (i['kind'] == 'other' or (i['kind'] in MONEY_ROWS and i['value']))]
     bank_left = any(_bal(x) > 0 for x in (info.get('ledgers') or {}).values()) or _bal(info.get('ledger')) > 0
     return {'bank': one('bank')['value'] if one('bank') else (None if bank_left else 0),
             'savings': one('savings')['value'] if one('savings') else (None if _bal(info.get('savings')) > 0 else 0),
@@ -127,7 +136,8 @@ def _cars(b, items, doc):
     up = _one(items, 'upgrades')
     upgrades = {c['key']: list(c.get('installed') or []) for c in (up or {}).get('cars') or []}
     trackers = {p['id'].split(':', 1)[1] for p in (doc or {}).get('problems') or [] if p['kind'] == 'tracker'}
-    rims = nv.rims_data().get('by_m') or {}
+    # the game's own name of a rim first (2026-12-11), ours behind it: "Sakiyama Cup Hero Rims (Race 008)"
+    rims = {m: '%s (%s)' % (r['name'], r['label']) if r.get('name') else r['label'] for m, r in (nv.rims_data().get('by_m') or {}).items()}
     cars = []
     for c in nv.my_cars(st):
         key = st['row_keys'][c['row']]
@@ -136,7 +146,7 @@ def _cars(b, items, doc):
         tid = k if key else 'g%s' % c['g']                      # save_doctor._cars' finding id: tracker:<key> or tracker:g<guid>
         cars.append({'name': c.get('app') or c['name'], 'model': c.get('game') or c['name'], 'where': c['where'],
                      'garage': c.get('propName'), 'plate': c.get('plate'), 'pending': c['pending'], 'cut': c['cut'],
-                     'rim': ((rims.get(t['rim']) or {}).get('label') or t['rim']) if t and t['rim'] else None, 'paintJob': bool(t and t['paint']),
+                     'rim': (rims.get(t['rim']) or t['rim']) if t and t['rim'] else None, 'paintJob': bool(t and t['paint']),
                      'parts': sorted(t['mods']) if t else [], 'upgrades': upgrades.get(k, []) if k else [],
                      'tracker': tid in trackers})
     gm = nv.garage_map(st)

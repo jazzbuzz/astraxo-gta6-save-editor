@@ -1,6 +1,6 @@
 # This fork — what we changed / added
 
-> Since editor 0.9.0 (app v1.6.64) these features are part of the main editor. The modules named below now live in `engine/contrib/` (they were in `engine/sgx/`), each with Whiteshark's name and a note of what Astra XO changed; `engine/sgx/` holds Save Garage 1.56.0's own modules again. They are wired in `engine/explore_trials.py`.
+> Since editor 0.9.0 (app v1.6.64) these features are part of the main editor. The modules named below now live in `engine/contrib/` (they were in `engine/sgx/`), each with Whiteshark's name and a note of what Astra XO changed; `engine/sgx/` holds Save Garage's own modules again (1.57.0 since editor 0.9.4). They are wired in `engine/explore_trials.py`.
 
 Fork of [jazzbuzz/astraxo-gta6-save-editor](https://github.com/jazzbuzz/astraxo-gta6-save-editor),
 based on **source tag `source-0.8.5`** (app release **v1.6.61**).

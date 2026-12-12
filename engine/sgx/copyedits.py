@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 0962b68de5fd. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Copy the edits made on one save to other saves (GitHub issue #27).
@@ -169,7 +169,7 @@ def _guns(dst, choice, skipped):
     copied = filter_bucket(choice.get('copy'), 'copyable', 'Copied guns (%s)', 'not_in_save')
     verified = filter_bucket(choice, 'offered', 'Guns (%s)', 'not_offered')
     exp = filter_bucket(choice.get('experimental'), 'experimental', 'Experimental guns (%s)', 'not_offered')
-    legend = filter_bucket(choice.get('legendary'), 'legendary', 'Legendary weapons (%s)', 'not_offered')
+    legend = filter_bucket(choice.get('legendary'), 'legendary', 'Standout weapons (%s)', 'not_offered')   # 1.57.0: one list (#271)
     out.update(verified)
     if legend:
         out['legendary'] = legend
@@ -232,7 +232,8 @@ def _consumables(dst, choice, skipped):
 
 def _missing_ammo(dst, choice, skipped):
     """A missingAmmo choice as that save can take it: per character, the ordinary ammo types it doesn't carry yet
-    ('all' as those ids); types already carried there are dropped, as ammo.py would leave them."""
+    ('all' as those ids, less the non-lethal ones, which ammo.py's 'all' leaves out too); types already carried there
+    are dropped, as ammo.py would leave them."""
     if not choice:
         return {}
     from . import ammo as ammo_add
@@ -248,7 +249,7 @@ def _missing_ammo(dst, choice, skipped):
             skipped.append({'part': 'missingAmmo', 'label': 'Missing ammo (%s)' % c['name'], 'why': c['problem']})
             continue
         ids = None if want == 'all' else {str(x).lower().replace('0x', '') for x in want} if isinstance(want, list) else set()
-        keep = [x['id'] for x in c['missing'] if ids is None or x['id'] in ids]
+        keep = [x['id'] for x in c['missing'] if (ids is None and not x.get('nonLethal')) or (ids is not None and x['id'] in ids)]
         if keep:
             out[c['key']] = keep
     return out

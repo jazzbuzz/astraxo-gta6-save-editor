@@ -165,6 +165,60 @@ def wardrobe_max_ok(x, y):
     return type(a) is int and type(b) is int and 0 <= b - a <= wardrobe_new_story(x.get('inv'))
 
 
+# 2026-12-11 (engine/bank.py, Trial: money that shops can spend; its own tests: engine/test_bank.py) changed the money rows
+# on purpose. A 'bank' or 'savings' row is BASE's row with more fields; a bank that holds $0 has a row too ('empty'); BuckMe's
+# pending money, which BASE listed with the unnamed money, and the cash under the safehouse bed, which BASE listed as more
+# 'cash' rows (in some saves as unnamed money), have one row each. Every dollar BASE listed is still listed, in the same inventory, and nothing more is
+# (money_same); every other row is compared as before.
+MONEY_KINDS = ('bank', 'savings', 'cash', 'other', 'pending', 'stash')
+MONEY_NEW = {'bank': frozenset(('safe', 'spend', 'stuck', 'tier', 'boxes', 'wrongBoxes', 'wrongLimit')), 'savings': frozenset(('safe', 'extraBoxes'))}
+MONEY_ROW = frozenset(('inv', 'idx', 'type', 'kind', 'value', 'max', 'safe'))
+MONEY_OWN = {'pending': MONEY_ROW | {'payment', 'waiting'}, 'stash': MONEY_ROW | {'count'}}
+
+
+def money_row(x):
+    return not x.get('src') and x.get('kind') in MONEY_KINDS
+
+
+def money_same(new, old):
+    """The money rows of money.scan (new) against BASE's (old): see MONEY_NEW."""
+    ints = lambda x, *ks: all(type(x.get(k)) is int and x[k] >= 0 for k in ks)
+    for n in {x['inv'] for x in new} | {y['inv'] for y in old}:
+        a, b = ({k: [x for x in rows if x['inv'] == n and x['kind'] == k] for k in MONEY_KINDS} for rows in (new, old))
+        for k, more in MONEY_NEW.items():
+            if len(a[k]) > 1 or len(b[k]) > 1 or len(a[k]) < len(b[k]):
+                return False
+            for x in a[k]:
+                if set(x) - {'empty'} != more | (MONEY_ROW - {'safe'}) or not ints(x, 'value', 'max', 'safe'):
+                    return False
+                if b[k] and ('empty' in x or {f: v for f, v in x.items() if f not in more} != b[k][0]):
+                    return False
+                if not b[k] and not (k == 'bank' and x.get('empty') is True and x['value'] == 0):
+                    return False
+        if a['bank'] and not (ints(a['bank'][0], 'spend', 'stuck', 'wrongBoxes', 'wrongLimit') and a['bank'][0]['spend'] + a['bank'][0]['stuck'] == a['bank'][0]['value']):
+            return False
+        left = {k: list(b[k]) for k in ('cash', 'other')}
+        for k in left:
+            for x in a[k]:                          # a row of the old kinds is BASE's, as it was
+                if x not in left[k]:
+                    return False
+                left[k].remove(x)
+        gone, got = left['cash'] + left['other'], 0
+        for k, own in MONEY_OWN.items():
+            if len(a[k]) > 1:
+                return False
+            for x in a[k]:
+                if set(x) - {'empty'} != own or not ints(x, *(own - {'kind'})) or x['max'] < x['value'] or 'empty' in x and (x['empty'] is not True or x['value']):
+                    return False
+                if 'empty' not in x and not any((y['idx'], y['type']) == (x['idx'], x['type']) for y in gone if k == 'stash' or y['kind'] == 'other'):
+                    return False                    # it stands where one of the rows gone stood
+                got += x['value']
+        if got != sum(y['value'] for y in gone) or (left['cash'] and not any('empty' not in x for x in a['stash'])) \
+                or len(gone) > sum(x.get('count', 1) for k in MONEY_OWN for x in a[k] if 'empty' not in x):
+            return False                            # the rows gone from there are the new rows' money, all of it
+    return True
+
+
 def tracker_row_new(x):
     """0.6.5: the 'tracker' row also comes for a save whose cars have a tracker while the unlock is not reachable yet
     (before Randy is met: BASE gave no row then); only such a row may be new."""
@@ -215,7 +269,7 @@ def scan_same(xn, xo, story=0):
     """money.scan's answer is BASE's but for exactly ROUND_SCAN's fields of its rows, a tracker row BASE did not
     give (tracker_row_new), a garagemove row BASE did not give (garagemove_row_new), and since 0.8.9 the Garage copies no
     build exists for (CAR_ROWS_GONE: they must be gone) and garageFree without a safehouse's story parking: BASE's less
-    exactly `story` (story_free) spots."""
+    exactly `story` (story_free) spots. The money rows: money_same."""
     if not isinstance(xn, dict) or not isinstance(xo, dict) or set(xn) != set(xo) \
             or any(xn[k] != xo[k] for k in xn if k not in ('items', 'garageFree')):
         return False
@@ -224,7 +278,9 @@ def scan_same(xn, xo, story=0):
         return False
     if any(car_row_gone(x) for x in xn['items']):
         return False
-    items, xo = list(xn['items']), dict(xo, items=[y for y in xo['items'] if not car_row_gone(y)])
+    if not money_same([x for x in xn['items'] if money_row(x)], [y for y in xo['items'] if money_row(y)]):
+        return False
+    items, xo = [x for x in xn['items'] if not money_row(x)], dict(xo, items=[y for y in xo['items'] if not car_row_gone(y) and not money_row(y)])
     if not any(y.get('src') == 'garagemove' for y in xo['items']):
         new = [x for x in items if x.get('src') == 'garagemove']
         if len(new) > 1 or (new and not garagemove_row_new(new[0])):
@@ -523,6 +579,30 @@ def t_census(saves, copies):
           and not scan_same({'items': [_r], 'garageFree': 6}, {'items': [_r], 'garageFree': 5})
           and not scan_same({'items': [_r], 'garageFree': 5}, {'items': [_r], 'garageFree': 5}, 2),     # review 2: story spots must go
           'P 0.8.9: only the two copies nothing can build may be gone (and must be), and garageFree goes down by exactly the story spots')
+    # 2026-12-11 the money rows (money_same): each on-purpose difference passes, each other one does not
+    _b = {'inv': 0, 'idx': 4, 'type': 9, 'kind': 'bank', 'value': 900, 'max': 999999999}
+    _bn = dict(_b, safe=500, spend=500, stuck=400, tier='gold', boxes=[], wrongBoxes=1, wrongLimit=0)
+    _be = dict(_bn, value=0, spend=0, stuck=0, wrongBoxes=0, empty=True)
+    _s = {'inv': 0, 'idx': 5, 'type': 9, 'kind': 'savings', 'value': 70, 'max': 999999999}
+    _sn = dict(_s, safe=2000000, extraBoxes=0)
+    _h, _h2, _o = ({'inv': 0, 'idx': i, 'type': 9, 'kind': k, 'value': v} for i, k, v in ((6, 'cash', 30), (7, 'cash', 40), (8, 'other', 50)))
+    _pn = {'inv': 0, 'idx': 8, 'type': 9, 'kind': 'pending', 'value': 50, 'max': 999999999, 'safe': 25000, 'payment': 250, 'waiting': 1}
+    _st = {'inv': 0, 'idx': 7, 'type': 9, 'kind': 'stash', 'value': 40, 'max': 200000, 'safe': 200000, 'count': 10}
+    _ms = lambda new, old: scan_same({'items': [_r] + new}, {'items': [_r] + old})
+    check(_ms([_bn, _sn, _h, _h2, _o], [_b, _s, _h, _h2, _o]) and _ms([_bn, _sn, _h, _st, _pn], [_b, _s, _h, _h2, _o]) and _ms([_be], [])
+          and _ms([_bn, dict(_st, value=0, empty=True), dict(_pn, value=0, empty=True)], [_b]) and _ms([_h, dict(_st, value=70)], [_h, _h2, _h])
+          and _ms([_bn, dict(_st, idx=8, value=50), dict(_pn, value=0, empty=True)], [_b, _o])
+          and not any(_ms(*p) for p in (
+              ([dict(_bn, value=901, stuck=401)], [_b]), ([dict(_bn, max=5)], [_b]), ([dict(_bn, idx=3)], [_b]), ([dict(_bn, inv=1)], [_b]),
+              ([dict(_bn, stuck=399)], [_b]), ([dict(_bn, more=1)], [_b]), ([_b], [_b]), ([], [_b]), ([_bn], []), ([_bn, _bn], [_b]),
+              ([dict(_bn, empty=True)], [_b]), ([_be], [_b]), ([dict(_be, value=5, spend=5)], []),
+              ([dict(_sn, value=71)], [_s]), ([_s], [_s]), ([], [_s]), ([_sn], []), ([dict(_sn, value=0, empty=True)], []),
+              ([], [_h]), ([dict(_h, value=31)], [_h]), ([_h, _h], [_h]), ([_st], []), ([_st], [_h]), ([_st, _h2], [_h2]),
+              ([dict(_st, count=1, value=70)], [_h, _h2]), ([dict(_st, empty=True)], [_h2]), ([dict(_st, more=1)], [_h2]),
+              ([_st, _st], [_h2, _h2]), ([_pn], []), ([], [_o]), ([dict(_pn, value=51)], [_o]), ([_pn, _o], [_o]),
+              ([dict(_pn, max=5)], [_o]), ([dict(_pn, waiting=None)], [_o]), ([_pn], [_h2, dict(_h, value=10)]),
+              ([dict(_st, idx=9)], [_h2]), ([dict(_pn, idx=7, value=40)], [_h2]), ([dict(_st, type=8)], [_h2]), ([dict(_st, value=50, empty=True)], [_o]))),
+          'P the money rows: the bank and Family Savings with their new fields only, an empty bank, pending and bed stash for exactly the money BASE listed; nothing else')
     _t = {'src': 'tracker', 'kind': 'tracker', 'inv': 0, 'idx': 0, 'name': 'Remove car trackers', 'value': 0, 'max': 1,
           'state': 'locked', 'cars': 2, 'fixable': 2, 'carNames': ['a', 'b']}
     check(scan_same({'items': [_t, _r], 'stats': 1}, {'items': [_r], 'stats': 1})

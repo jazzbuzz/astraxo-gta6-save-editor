@@ -571,8 +571,9 @@ def patched_money():
 def app_merged(src):
     """W's app.py after the 0.4.0 merge: it compiles, defines money_policy, and read_slot and _use_base read the save only
     through scan_save, _patch_one writes it only through patch_save, each given a policy made by money_policy() (the policy
-    itself, or a name the function sets from it); scan_save and patch_save hand their policy on to money.scan and
-    money.patch (app_save_calls checks when)."""
+    itself, or a name the function sets from it; for _patch_one also through the functions it hands that policy to, which
+    pass it on unchanged); scan_save and patch_save hand their policy on to money.scan and money.patch (app_save_calls
+    checks when)."""
     try:
         compile(src, 'app.py', 'exec')
         tree = ast.parse(src)
@@ -599,8 +600,166 @@ def app_merged(src):
         fn = fns.get(name)
         param = fn.args.args[-1].arg if fn is not None and fn.args.args else None
         return param is not None and any(c.args and getattr(c.args[-1], 'id', None) == param for c in money_calls(fn, method))
+
+    # 2026-12-12 (final join of 0.9.4): since 23afe34 _patch_one writes through _list_and_editor (the Outfit editor's order),
+    # which hands the policy on to patch_save: the list then the editor (_list_then_editor) and, when that order is refused,
+    # the editor first (_editor_first_try). The rule is the same, followed into each function the policy is handed to:
+    # - _patch_one makes the policy only as money_policy(pol) of its own pol (set only by "pol = pol or policy_now()"),
+    #   and has none (None) only in the else of "if changes:", when there is nothing else to write;
+    # - every patch_save there gets exactly that policy; every call on the way to a patch_save hands it on (by position,
+    #   no *args or **kw, never round in a circle); the parameter that takes it is never set to anything else or changed
+    #   in place;
+    # - each write stays a patch_save: two are reached when _patch_one hands the policy on (one when it writes itself);
+    # - nothing _patch_one runs writes the save another way (.patch of anything, the text 'patch' or 'patch_save', the
+    #   name patch_save bound), and a function it runs without the policy calls no way to patch_save;
+    # - in all of app.py, patch_save and the functions on the way to it are one plain def each (no decorator, never set,
+    #   redefined, captured, or named as text or as an attribute). They are only ever called by name (never stored, handed
+    #   on or aliased), and patch_save and the ones below _patch_one only from the functions the policy is handed to.
+    #   money_policy and policy_now are plain defs too, and .patch is used only in patch_save.
+    # It pins the shape of the code; it is not a sandbox: code run from text (eval, exec), frame tricks and a change to
+    # the policy dict through another name are not followed. (Three reviews fed it 74 edits of app.py or of the old inline
+    # shape: every harmful one fails, but for those kinds. The real code passes.)
+    calls_in = {k: {getattr(c.func, 'id', None) for c in ast.walk(f) if isinstance(c, ast.Call)} for k, f in fns.items()}
+    reach = set()                        # the functions from which a patch_save call can be reached
+    while True:
+        more = {k for k, v in calls_in.items() if k != 'patch_save' and ('patch_save' in v or v & reach)} - reach
+        if not more:
+            break
+        reach |= more
+    mutate = ('update', 'setdefault', 'pop', 'popitem', 'clear', '__setitem__', '__delitem__', '__ior__')
+
+    def bindings(g, p):
+        """The places where function g sets its name p to anything else or changes it in place: assignment, for, with,
+        del, except ... as, a def or class or import of that name, a lambda or inner function with that parameter, global
+        or nonlocal, a match capture, an item or attribute set on it, or one of its changing methods."""
+        own = g.args.posonlyargs + g.args.args + g.args.kwonlyargs + [a for a in (g.args.vararg, g.args.kwarg) if a]
+        return [x for x in ast.walk(g)
+                if isinstance(x, ast.Name) and x.id == p and not isinstance(x.ctx, ast.Load)
+                or isinstance(x, ast.ExceptHandler) and x.name == p
+                or isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and x is not g and x.name == p
+                or isinstance(x, ast.alias) and (x.asname or x.name.split('.')[0]) == p
+                or isinstance(x, ast.arg) and x.arg == p and not any(x is a for a in own)
+                or isinstance(x, (ast.Global, ast.Nonlocal)) and p in x.names
+                or isinstance(x, (ast.MatchAs, ast.MatchStar)) and x.name == p
+                or isinstance(x, ast.MatchMapping) and x.rest == p
+                or isinstance(x, (ast.Subscript, ast.Attribute)) and getattr(x.value, 'id', None) == p
+                and (not isinstance(x.ctx, ast.Load) or isinstance(x, ast.Attribute) and x.attr in mutate)]
+
+    def sly(f):
+        """Whether function f has a way to the save these rules can not follow: money.patch in any form (.patch of
+        anything, the text 'patch' or 'patch_save', a patch_save= keyword) or the name patch_save bound in it."""
+        return bool(bindings(f, 'patch_save')) or any(
+            isinstance(x, ast.Attribute) and x.attr == 'patch' or isinstance(x, ast.Constant) and x.value in ('patch', 'patch_save')
+            or isinstance(x, ast.keyword) and x.arg == 'patch_save' for x in ast.walk(f))
+
+    def alone(names):
+        """Each of names is one plain top-level def of app.py (no decorator), set or named nowhere else in the file (not
+        as text, an attribute, an argument, an import, a capture or a global either)."""
+        defs = [x for x in ast.walk(tree) if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and x.name in names]
+        return len(defs) == len(names) and all(x is fns.get(x.name) and not x.decorator_list for x in defs) and not any(
+            isinstance(x, ast.Name) and x.id in names and not isinstance(x.ctx, ast.Load)
+            or isinstance(x, ast.alias) and (x.asname or x.name.split('.')[0]) in names
+            or isinstance(x, (ast.arg, ast.keyword)) and x.arg in names
+            or isinstance(x, ast.Constant) and isinstance(x.value, str) and x.value in names
+            or isinstance(x, ast.Attribute) and x.attr in names
+            or isinstance(x, (ast.Global, ast.Nonlocal)) and set(x.names) & names
+            or isinstance(x, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and x.name in names
+            or isinstance(x, ast.MatchMapping) and x.rest in names for x in ast.walk(tree))
+
+    def runs(name):
+        """The functions of app.py that `name` runs (by name, itself included; patch_save is where they end)."""
+        out, todo = set(), [name]
+        while todo:
+            k = todo.pop()
+            if k not in out and k in fns and k != 'patch_save':
+                out.add(k)
+                todo += [c for c in calls_in[k] if c]
+        return out
+
+    def carried(fn, is_pol, seen, sites, handed_to):
+        """Whether every patch_save that fn reaches gets the policy (is_pol(fn, arg): whether arg is the policy in fn).
+        The patch_save calls reached go into sites, the functions the policy is handed to into handed_to."""
+        handed_to.add(fn.name)
+        called = {id(c.func) for c in ast.walk(fn) if isinstance(c, ast.Call)}
+        if money_calls(fn, 'patch') or any(isinstance(x, ast.Name) and x.id == 'patch_save' and id(x) not in called
+                                           for x in ast.walk(fn)):
+            return False                 # patch_save under another name (or handed somewhere) is not followed
+        for c in ast.walk(fn):
+            callee = getattr(c.func, 'id', None) if isinstance(c, ast.Call) else None
+            if callee == 'patch_save':
+                if (len(c.args) != 3 or c.keywords or any(isinstance(a, ast.Starred) for a in c.args)
+                        or not is_pol(fn, c.args[-1])):
+                    return False
+                sites.add(id(c))
+            elif callee in fns:
+                handed = [i for i, a in enumerate(c.args) if isinstance(a, ast.Name) and is_pol(fn, a)]
+                if (callee in reach or handed) and (any(isinstance(a, ast.Starred) for a in c.args)
+                                                    or any(k.arg is None for k in c.keywords)):
+                    return False         # *args or **kw: which parameter takes the policy can not be told
+                if callee in reach and (not handed or callee in seen):
+                    return False         # a way to patch_save that does not carry the policy (or goes round)
+                if callee in seen:
+                    continue
+                g = fns[callee]
+                params = g.args.posonlyargs + g.args.args
+                for i in handed:
+                    if i >= len(params):
+                        return False
+                    p = params[i].arg
+                    if bindings(g, p):
+                        return False     # the parameter set to something else inside: not the policy any more
+                    if not carried(g, lambda f, x, p=p: isinstance(x, ast.Name) and x.id == p, seen | {callee}, sites, handed_to):
+                        return False
+        return True
+
+    def writes(name):
+        fn = fns.get(name)
+        if fn is None or not alone(reach | {'patch_save', 'money_policy', 'policy_now'}):
+            return False
+        own = [a.arg for a in fn.args.args]
+        good = lambda x: (is_policy(x) and not x.keywords and all(isinstance(a, ast.Name) for a in x.args)   # noqa: E731
+                          and [a.id for a in x.args] == (['pol'] if 'pol' in own else []))
+        made = {t.id for a in ast.walk(fn) if isinstance(a, ast.Assign) and is_policy(a.value) for t in a.targets
+                if isinstance(t, ast.Name)}
+        pol_set = {id(t) for a in ast.walk(fn) if isinstance(a, ast.Assign) and ast.unparse(a) == 'pol = pol or policy_now()'
+                   for t in a.targets}
+        if any(id(x) not in pol_set for x in bindings(fn, 'pol')):
+            return False                 # pol set to something else than itself or policy_now()
+        no_changes = {id(st) for s in ast.walk(fn) if isinstance(s, ast.If) and isinstance(s.test, ast.Name)
+                      and s.test.id == 'changes' for st in s.orelse}
+        allowed = set()                  # p = money_policy(pol), and p set to None in a tuple assignment when no changes
+        for a in ast.walk(fn):
+            if isinstance(a, ast.Assign) and len(a.targets) == 1:
+                t, v = a.targets[0], a.value
+                if isinstance(t, ast.Name) and t.id in made and good(v):
+                    allowed.add(id(t))
+                elif isinstance(t, ast.Tuple) and isinstance(v, ast.Tuple) and len(t.elts) == len(v.elts) and id(a) in no_changes:
+                    allowed |= {id(te) for te, ve in zip(t.elts, v.elts) if isinstance(te, ast.Name) and te.id in made
+                                and isinstance(ve, ast.Constant) and ve.value is None}
+        if any(id(x) not in allowed for p in made for x in bindings(fn, p)):
+            return False                 # the policy made otherwise, or set to something else
+        is_pol = lambda f, x: good(x) or isinstance(x, ast.Name) and x.id in made     # noqa: E731
+        sites, handed_to = set(), set()
+        if not carried(fn, is_pol, {name}, sites, handed_to):
+            return False
+        ran, watched = runs(name), reach | {'patch_save'}
+        if any(sly(fns[k]) for k in ran) or any(calls_in[k] & watched for k in ran - handed_to):
+            return False
+        # in all of app.py: the ways to patch_save only ever called by name, patch_save and the functions below name only
+        # from the functions the policy is handed to, and .patch only in patch_save
+        called = {id(c.func) for c in ast.walk(tree) if isinstance(c, ast.Call)}
+        inside = {id(x) for k in handed_to for x in ast.walk(fns[k])}
+        in_ps = {id(x) for x in ast.walk(fns['patch_save'])}
+        below = ((handed_to & reach) - {name}) | {'patch_save'}   # not the ones that only read the policy
+        if any(isinstance(x, ast.Name) and x.id in watched and id(x) not in called
+               or isinstance(x, ast.Call) and getattr(x.func, 'id', None) in below and id(x) not in inside
+               or isinstance(x, ast.Attribute) and x.attr == 'patch' and id(x) not in in_ps for x in ast.walk(tree)):
+            return False
+        on = any(isinstance(c, ast.Call) and getattr(c.func, 'id', None) in reach
+                 and any(isinstance(a, ast.Name) and is_pol(fn, a) for a in c.args) for c in ast.walk(fn))
+        return len(sites) >= (2 if on else 1)
     return ('money_policy' in fns and passes('read_slot', 'scan_save', 'scan', 2) and passes('_use_base', 'scan_save', 'scan', 2)
-            and passes('_patch_one', 'patch_save', 'patch', 3) and hands_on('scan_save', 'scan') and hands_on('patch_save', 'patch'))
+            and writes('_patch_one') and hands_on('scan_save', 'scan') and hands_on('patch_save', 'patch'))
 
 
 def app_save_calls(b, ch):
@@ -1203,8 +1362,9 @@ def case_policy(saves):
               '_use_base and _patch_one')
     else:                                                        # after it: the plan's policy_now() / money_policy()
         check(app_merged(src), 'app.py after the 0.4.0 merge: compiles, and read_slot and _use_base read through scan_save, '
-              '_patch_one writes through patch_save, each with money_policy() (the plan\'s one policy in place of the notes\' '
-              'phone_policy), and both hand it to money.scan / money.patch')
+              '_patch_one writes through patch_save (itself or through the functions it hands the policy to), each with '
+              'money_policy() (the plan\'s one policy in place of the notes\' phone_policy), and both hand it to money.scan / '
+              'money.patch')
         check(app_save_calls(b, ch), 'app.scan_save / patch_save: the phonecars row and the phone car with a policy that turns '
               'the phone list on (as money.scan / money.patch with it); 0.3.3\'s calls otherwise')
         check(app_policy_matches(), 'app.money_policy() gives the phone switches of neon_vehicles.build_policy: users, and the '

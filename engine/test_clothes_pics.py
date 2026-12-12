@@ -6,7 +6,7 @@ import hashlib, io, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import neon_outfits as O
 import money as M, re
-from sgx import itemcatalog as _IC
+from sgx import itemcatalog as _IC, garmentfamilies as _F
 SGN = {int(x['id'], 16): x['n'] for x in _IC.ITEMS if isinstance(x.get('n'), str) and x['n'].startswith('garment_')}
 
 PASS, FAIL = [], []
@@ -18,7 +18,8 @@ def check(ok, name, detail=''):
 here = os.path.dirname(os.path.abspath(__file__))
 d = json.load(open(os.path.join(here, 'rims', 'clothes.json'), encoding='utf-8'))
 pics = d['pics']
-check(len(pics) == 566 and 'six.mics.dev' in d['source']['site'], 'clothes.json: 566 pictures from six.mics.dev')  # 2026-12-10: 545 + 15 + 1 + 5 (tools/mics_clothes_pictures.py)
+# 2026-12-10: 545 + 15 + 1 + 5; 2026-12-11: + 309 for the Outfit editor + 85 whole models (tools/mics_clothes_pictures.py)
+check(len(pics) == 960 and 'six.mics.dev' in d['source']['site'], 'clothes.json: 960 pictures from six.mics.dev', len(pics))
 ok = True
 for stem, h in pics.items():
     data = open(os.path.join(here, 'rims', 'clothes', stem + '.webp'), 'rb').read()
@@ -26,10 +27,54 @@ for stem, h in pics.items():
 check(ok, 'every picture is there, a WebP, with its sha256')
 files = {f[:-5] for f in os.listdir(os.path.join(here, 'rims', 'clothes')) if f.endswith('.webp')}
 check(files == set(pics), 'the folder holds exactly the pictures clothes.json names')
+# 2026-12-11: clothes_items.json {item id: picture stem}, for both characters (the Outfit editor's cards find their picture by it)
+raw = open(os.path.join(here, 'rims', 'clothes_items.json'), 'rb').read()
+items = json.loads(raw)
+check(len(items) == 4976 and all(re.fullmatch('[0-9a-f]{8}', h) for h in items), 'clothes_items.json: 4976 item ids', len(items))
+check(list(items) == sorted(items) and raw.count(b'\n') == len(items) + 2 and b'\r' not in raw, 'clothes_items.json: sorted, one item a line, LF')
+check(set(items.values()) <= set(pics), 'every picture clothes_items.json names is there', sorted(set(items.values()) - set(pics))[:5])
+check(all(re.fullmatch('[a-z0-9_]{1,48}', s) for s in pics), 'every picture name fits the route')
+check(len(d['too_small']) == 11 and not set(d['too_small']) & set(pics), 'the 11 pictures too small to see are not in the list')
+# 85 old pictures show a model cut away under a jacket or bent around something: the items get the whole model's picture
+check(len(d['part']) == 85 and all(s in pics and s + '_full' in pics and pics[s] != pics[s + '_full'] for s in d['part'])
+      and not set(d['part']) & set(items.values()) and {s for s in pics if s.endswith('_full')} == {s + '_full' for s in d['part']},
+      'no item gets one of the 85 pictures of a part of a piece; each has its whole picture beside it')
+check(not any(v == 'piercinginvearlobeshoop_mr1_001' for v in items.values()), 'the old picture that shows nothing on a card is given to no item')
+check(not any(re.search('_mr1_', items[h]) if k.startswith('L:') else re.search('_fr1_', items[h]) for k, f in _F.FAMILIES.items() for h in f[6]
+              if h in items and not re.match('hat|shades|glasses|goggles', items[h]) and re.search('_[mf]r1_', k) and k[2:].split(':')[0].split('_')[1] == ('fr1' if k[0] == 'L' else 'mr1')),
+      "a piece never has the other character's picture (hats and glasses may)")
+check('29c7452c' not in items and 'af27cfab' not in items and items['063f7dd9'] == 'basebottomssports_fr1_001',
+      'the bike shorts do not get the long leggings that share their number')
+# the way to a picture without clothes_items.json: by the code, else by the item id (neon_outfits.piece_pic falls back to it)
+before = lambda g: O._pic(g['code']) if g['code'] else O._item_pic(g['item'])
+# 2026-12-11: Save Garage 1.57.0's families (engine/sgx) list the body armour too: 5 colours more have a picture (3 of
+# Lucia's, 2 of Jason's), each a piece only an owner can wear (its items.OWNER_ONLY, our neon_outfits.ARMOUR)
+from sgx import items as _I
+ARMOUR_PICS = {'lucia': {'4f08b5c2', '5c535057', '6ef3077f'}, 'jason': {'c07229a3', 'e11d3a03'}}
+for who, n, styles, colours in (('lucia', 0, 1043, 2433), ('jason', 1, 1057, 2534)):
+    fams = [f for f in _F.FAMILIES.values() if f[0] == who]
+    got = (sum(any(h in items for h in f[6]) for f in fams), sum(h in items for f in fams for h in f[6]))
+    check(got == (styles, colours), '%s: %d styles and %d colours of the garment families have a picture' % (who, styles, colours), got)
+    check(ARMOUR_PICS[who] <= {h for f in fams for h in f[6] if h in items}
+          and all(int(h, 16) in O.ARMOUR and int(h, 16) in _I.OWNER_ONLY for h in ARMOUR_PICS[who]),
+          '%s: the %d armour colours of 1.57.0\'s families with a picture are owner-only pieces' % (who, len(ARMOUR_PICS[who])))
+    gc = O.garment_catalog(n)
+    lost = {'%08x' % g['item'] for g in gc if before(g) and '%08x' % g['item'] not in items}
+    check(lost == ({'29c7452c', 'af27cfab'}, {'1106ef81'})[n], '%s: every Clothing list piece with a picture has one here too, but the wrong leggings and the invisible earring' % who, lost)
+    # 2026-12-11: the Clothing list and the outfit cards show the same picture as the Outfit editor
+    check(all(g['pic'] == items.get('%08x' % g['item']) for g in gc), '%s: every piece of the Clothing list has the picture of clothes_items.json, or none' % who)
+    got = (sum(1 for g in gc if g['pic']), sum(1 for g in gc if g['pic'] and (O.catalog()['by_item'].get(g['item']) or {}).get('ps5')))
+    check(got == ((2036, 66), (2156, 78))[n], '%s: %d garments with a picture, %d of them PS5-kept clothes' % ((who,) + ((2036, 66), (2156, 78))[n]), got)
 loaded = {k: v for k, v in O.pics().items() if k}
 check(loaded == pics, 'neon_outfits.pics() loads them all')
+# the same list without clothes_items.json (a build that lacks it): the pictures of before 2026-12-11
+import outfit_builder as B
+keep, B.item_pics = B.item_pics, lambda: {}
+plain = [O.garment_catalog(n) for n in (0, 1)]
+B.item_pics = keep
 for n in (0, 1):
-    gc = O.garment_catalog(n)
+    gc = plain[n]
+    check(all(g['pic'] == before(g) for g in gc), 'character %d: without clothes_items.json by the code, else by the item id' % n)
     named = [g for g in gc if g['pic']]
     check(all(g['pic'] in pics for g in named), 'character %d: every named picture exists' % n)
     # 0.6.5: the PS5-kept clothes of wardrobe_ps5.json (Save Garage facts) share the pictures of their type and style

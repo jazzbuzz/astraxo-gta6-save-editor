@@ -32,6 +32,11 @@ window.CompletionTab = ctx => {
   const LINE_WHY = {story:'cxWhyStory', optionaltasks:'cxWhyTasks', gangs:'cxWhyGangs', waink:'cxWhyWaink', underwater:'cxWhyUnder', kenton:'cxWhyKenton',
     flamingos_or_playlists_1:'cxWhyFlam', flamingos_or_playlists_2:'cxWhyFlam'};
   const EXP_LINES = new Set(['bret']);                                             // offered as an experiment only
+  // 2026-12-11: Save Garage 1.57.0's Apply again also names the stunt ticks and the range rewards, which this Completion
+  // does not apply (yet), and Bret's decks, which it applies only as an experiment on their own row (EXP_LINES, with the
+  // label). Never an "Apply again" for any of them (engine/completion.py NOT_AGAIN leaves them out too)
+  const NOT_AGAIN = new Set(['stuntTicks', 'rangeRewards', 'bret']);
+  const againOf = lines => Object.fromEntries(Object.entries(lines).filter(([k])=>!NOT_AGAIN.has(k)));
   const EXP_COLL = ['bookswaps', 'magazinestyles', 'flamingos'];
   const ME_TESTED = new Set(['collab1010']);                                       // missed events tested on a PS5; any other that can be offered again is an experiment
   const meExp = k => !(ME_TESTED.has(k) || S.C?.missedEvents?.events?.find(e=>e.key === k)?.status === 'tested');
@@ -71,7 +76,7 @@ window.CompletionTab = ctx => {
     if (S !== me) return;
     render();
     if (!me.C) return;
-    try { me.again = (ctx.MOCK ? window.SaveDemo.completionAgain() : await ctx.request('completion_again', {slot:file}))?.lines || {}; } catch { me.again = {}; }   // no "Apply again" then
+    try { me.again = againOf((ctx.MOCK ? window.SaveDemo.completionAgain() : await ctx.request('completion_again', {slot:file}))?.lines || {}); } catch { me.again = {}; }   // no "Apply again" then
     if (S === me && Object.keys(me.again).length) render();
   }
 

@@ -60,8 +60,22 @@ finally:
 tree = ast.parse((HERE / 'neon_outfits.py').read_text(encoding='utf-8'))
 uses = {fn.name: {n.func.id for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)} for fn in tree.body if isinstance(fn, ast.FunctionDef)}
 who = lambda name: {k for k, v in uses.items() if name in v}  # noqa: E731
-check(who('families') <= {'family_fields', 'look_of', '_named_list'} and who('family_fields') == {'wardrobe_list'},
-      'families are read by the list functions only', (who('families'), who('family_fields')))
+# 2026-12-11: a piece's name is looked up in one place now (piece_name): for the lists, and for the words of the log
+# 2026-12-12 (final join of 0.9.4): a blocked ready outfit's sentence names its pieces too (_block's 'text'); the check
+# below the next one proves that the names change only those words
+check(who('families') <= {'family_fields', 'piece_name', '_named_list'} and who('family_fields') == {'wardrobe_list'}
+      and who('piece_name') <= {'look_of', '_look_fields', 'named_say', '_block'} and who('_look_fields') <= {'_named_list'} and not who('named_say'),
+      'families are read by the list functions only (and the log\'s words)', (who('families'), who('family_fields'), who('piece_name'), who('_look_fields'), who('named_say')))
+real_name, two = N.piece_name, [int(h, 16), free]
+try:
+    blocked = [N._block(c, two, {'name': 'An outfit'}, 'item_limit') for c in ('story_pieces', 'sg_refused')]
+    N.piece_name = lambda k: 'Another name'  # noqa: E731
+    renamed = [N._block(c, two, {'name': 'An outfit'}, 'item_limit') for c in ('story_pieces', 'sg_refused')]
+finally:
+    N.piece_name = real_name
+check(all(set(a) == set(b) == {'code', 'pieces', 'text'} and (a['code'], a['pieces']) == (b['code'], b['pieces'])
+          and a['text'] != b['text'] and 'Another name' in b['text'] for a, b in zip(blocked, renamed)),
+      'a blocked outfit: the pieces\' names change only its sentence (text), never its code or pieces', (blocked, renamed))
 check(who('look_of') <= {'outfit_list', '_named_list'}, 'look_of is called by the list functions only', who('look_of'))
 check(not [p.name for p in HERE.glob('*.py') if not p.name.startswith('test_') and p.name != 'neon_outfits.py' and 'garment_families' in p.read_text(encoding='utf-8', errors='replace')],
       'no other engine module reads the file')

@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 0962b68de5fd. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """What a save holds for each gun, item by item, with a Remove per item and "Reset to the standard kit" (1.56.0, GitHub
@@ -66,7 +66,8 @@ PUT BACK IN USE (1.56.0; notrockstargames on Discord, 8 Dec 2026: "lost all my g
   of the gun not), or fits a part (every other row of its slot under that kit not fitted).
 
 RISK: experimental. Nothing removed here has been tested in the game yet; the shapes it leaves are the ones the game
-writes. A removed weapon variant keeps its unlock state (owned, 15): the weapon locker may still list it.
+writes. Until 1.56.0 a removed weapon variant kept its unlock state (owned, 15); since 1.57.0 a variant no inventory
+holds any more goes back to the state of one nobody owns (weaponunlocks.after_removal; zymdog's Kalinga .50).
 """
 import copy
 import re
@@ -77,6 +78,7 @@ from . import guns
 from . import items
 from . import money
 from . import weaponawards
+from . import weaponunlocks
 
 FEATURE = 'gungear'
 SEC = money.SEC_INV
@@ -85,7 +87,7 @@ NTH, NAME, CHARACTERS = guns.NTH, guns.NAME, guns.CHARACTERS
 F = money.K_FLAG
 CAMO_SLOT = 0x06ff21b4
 # what the game itself writes for one gun (WHAT THE GAME WRITES): past these read() marks the gun 'odd'
-GAME_MAX_KITS, GAME_MAX_PARTS, GAME_MAX_PER_SLOT = 3, 34, 5
+GAME_MAX_KITS, GAME_MAX_PARTS, GAME_MAX_PER_SLOT = items.GAME_MAX_KITS, items.GAME_MAX_PARTS, items.GAME_MAX_PER_SLOT   # 3, 34, 5
 
 
 def _name(h):
@@ -504,5 +506,10 @@ def apply(b, choice):
                         'rows': len(drop), 'items': [n_old, n_old - len(drop)]})
     s.set_text(SEC, t2)
     out = s.build()
+    # 1.57.0 (zymdog, Discord: the Kalinga .50 still crashed after Reset): a weapon variant taken out here that no
+    # inventory holds any more stops being marked owned in the unlock lists (weaponunlocks.py A VARIANT NOBODY HOLDS ANY
+    # MORE), so Remove and Reset take out what Add all wrote for it there too
+    out, ulog = weaponunlocks.after_removal(out)
+    log += ulog
     log[0]['bytes'] = len(out) - len(b)
     return out, log

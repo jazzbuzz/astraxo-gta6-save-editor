@@ -3,7 +3,9 @@
 Runs on the decrypted saves on this PC (the roots test_story_clothes.saves() uses; read into memory only, nothing is written
 to any save file; a scratch copy for the app's slot lookup lives in a temporary folder and is deleted):
   A. shape: both characters, the body places, the 11 outfit places minus the hidden one and the worn one, the labels
-     ("Outfit" first), models with colour versions, ready-made looks;
+     ("Outfit" first), models with colour versions, ready-made looks; every outfit of the Outfits page is among them
+     (2026-12-11: the story looks, the modded ones and the costumes too), by its number or as the same look, less the body
+     armour the character does not own (named in leftOut; round 2 of the Outfits work);
   B. never offered: the hidden outfit place a1205245, pieces that hide the outfit (Lucia 39fc8baa, e54125f5; Jason
      d63d6549), pieces the PS5 drops (garmentdrops.DROPPED), the other character's pieces; marked: every story piece
      not owned (stall_locked when money.stall_lock still locks it, else story_garment), every hideout watch (watch, and hideout_watch when not owned);
@@ -143,6 +145,29 @@ try:
             check(all(len(l['kits']) <= OE.MAX_KITS and len({k[0] for k in l['kits']}) == len(l['kits']) for l in d['looks'])
                   and any(l['kind'] == 'worn' for l in d['looks']) == bool(c['current']['kits']),
                   'A. save %d %s: ready-made looks have at most %d pieces, none twice; "Wearing now" when something is worn' % (si, who, OE.MAX_KITS))
+            # 2026-12-11: an outfit of the Outfits page is found by its number ('n' + n, "See it in 3D"), as it is or as the look
+            # with the same pieces that is shown already; the story ones in story order, each with its group
+            at = {l['id']: l for l in d['looks']}
+            same = {k: l['id'] for l in d['looks'] for k in l.get('also', ())}
+            mine = neon_outfits.named_offer(nth)
+            # 2026-12-11 (round 2 of the Outfits work; G1, Save Garage 1.57.0's owned_only): a ready look leaves out the body
+            # armour and other pieces only an owner can wear that the character does not own (Save Garage's reading of what it
+            # owns: c['owned'], the lockers too), and its own look names them in leftOut; the rest is the outfit as it is
+            own, lost = set(c['owned'] or []), []
+            for o in mine:
+                lid = 'n%d' % o['n']
+                l = at.get(lid, at.get(same.get(lid)))
+                full = {'%08x' % k for k, _ in o['kits']}
+                want = {h for h in full if not (neon_outfits.owner_only(int(h, 16), nth) and h not in own)}
+                if l is None or l['kits'] is None or {k[0] for k in l['kits']} != want or (l['id'] == lid and set(l.get('leftOut', ())) != full - want):
+                    lost.append(o['n'])
+            check(not lost and all(v in at and k not in at for k, v in same.items()), 'A. save %d %s: each of the %d outfits of the Outfits page is in the studio (less the armour not owned, named in leftOut)' % (si, who, len(mine)), lost[:8])
+            by_n = {'n%d' % o['n']: o for o in mine}
+            for kind in ('story', 'modded', 'costume'):
+                want = sorted((o for o in mine if o['set'] == kind and 'n%d' % o['n'] in at), key=lambda o: o['ord'] if kind == 'story' else o['n'])
+                got = [l for l in d['looks'] if l['kind'] == kind]
+                check(got and [l['id'] for l in got] == ['n%d' % o['n'] for o in want] and all(l.get('group') == by_n[l['id']]['group'] and l['name'] == by_n[l['id']]['name'] for l in got),
+                      'A. save %d %s: %d looks of the kind %s, in their order' % (si, who, len(got), kind))
             ids = {v['id'] for _, v in vers}
             # B. never offered
             check(not (ids & HIDES[nth]) and not (ids & HIDES[1 - nth]), 'B. save %d %s: no piece that hides the outfit' % (si, who))
@@ -252,7 +277,8 @@ try:
             # E. the app route
             ra = app.outfit_studio_read('OST-test', nth)
             shown['size'] = max(shown['size'], len(str(ra)))
-            check(ra == d, 'E. save %d %s: /api/outfit_studio gives the module\'s data' % (si, who))
+            # 2026-12-11: the route adds the new Outfit editor's keys (engine/outfit_builder.py, test_outfit_builder.py)
+            check({k: ra.get(k) for k in d} == d, 'E. save %d %s: /api/outfit_studio gives the module\'s data' % (si, who))
         for bad in ('x', 2, None, True):
             try:
                 app.outfit_studio_read('OST-test', bad)

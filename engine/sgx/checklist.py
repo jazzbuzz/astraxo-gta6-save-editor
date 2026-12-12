@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 0962b68de5fd. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """The 100% checklist and the overall '100% COMPLETION' figure (Save Garage feature module).
@@ -98,7 +98,8 @@ LINES = (
     _l('drones', 'droneracesroutescompleted', 'DRONE TIME TRIALS COMPLETED', S_EXPLORE, 42, 1, ('droneracesroutescompleted', 0, ST), 'a', 'activities2'),
     _l('stunts', 'totalstunts', 'STUNTS COMPLETED', S_EXPLORE, 300, 1, ('uniquestuntscompleted', 'totalstunts', ST), 'done', 'savedit.stunt_edits'),
     _l('challenges', 'challengescompleted', 'CHALLENGES COMPLETED', S_EXPLORE, 70, 1, ('challengescompleted', 0, ST), 'done', 'challenges'),
-    _l('bret', 0xa49f352b, "BRET'S TARGET DECKS", S_EXPLORE, 15, 1, (0xa49f352b, 'cs_bret_vogel', ST), 'a', 'activities2'),
+    # the Total, no qualifier: the progress menu reads it, not Bret's per-contact row (GitHub #251, PS5)
+    _l('bret', 0xa49f352b, "BRET'S TARGET DECKS", S_EXPLORE, 15, 1, (0xa49f352b, 0, ST), 'a', 'activities2'),
     _l('vehicles', 'vehiclesdiscovered', 'BASE MODEL VEHICLES', S_DISCOVERY, 200, 1, ('studied', 0x2b12592f, ST), 'a', 'vehicles_compendium'),
     _l('weapons', 'weaponsdiscovered', 'STANDARD ISSUE WEAPONS', S_DISCOVERY, 50, 1, ('studied', 0x8dc8c123, ST), 'done', 'compendium'),
     _l('animals', 'animalsdiscovered', 'ANIMALS', S_DISCOVERY, 100, 1, ('studied', 'animals', ST), 'done', 'compendium'),
@@ -245,8 +246,9 @@ def _act(key):
 
 def _bret(p, ln):
     x = next(y for y in p['lines'] if y['key'] == 'bret')
-    decks, sold = x['done'], x['animalsSold']
-    return (None if decks is None or sold is None else decks * 3 <= sold), {'decks': decks, 'animalsSoldToBret': sold}
+    decks, sold = x['done'], x['animalsSold']                # decks: the Total, as the progress menu shows it (#251)
+    return (None if decks is None or sold is None else decks * 3 <= sold), {'decks': decks, 'contactPage': x.get('contact'),
+                                                                            'animalsSoldToBret': sold}
 
 
 def _hoops(p, ln):

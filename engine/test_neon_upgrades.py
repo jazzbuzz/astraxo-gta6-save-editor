@@ -3,7 +3,8 @@ read() never fails; giving every parked garage car every upgrade it can take giv
 installed, with exactly the game's shape (a child row under the car's vehicle row in the model's slot, the word in the
 record's section 1, length / section length / count / CRC right), new GUIDs under the save's prefix and unused before,
 every other record and section byte for byte, and a second apply changes nothing; blocked slots and unknown keys are
-refused; money.scan offers the row and money.patch writes it. Run: python engine/test_neon_upgrades.py"""
+refused; money.scan offers the row and money.patch writes it. A slot holds one part (2026-12-11): an upgrade beside another
+part of its slot, with or without a row, is never offered, and no car ends up with two. Run: python engine/test_neon_upgrades.py"""
 import hashlib, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import money
@@ -43,7 +44,13 @@ def saves():
                     yield p, b
 
 M32, M64 = 0xffffffff, 0xffffffffffffffff
-counts, gave, patched, blocked_seen, emerus = {}, 0, 0, 0, 0
+cp = nv.car_parts.load(nv._base())
+SLOT_WORDS = {u: next(cp['members'][k] for k, v in cp['slots'].items() if v['suffix'] == U.UPGRADES[u][3]) for u in U.ORDER}   # every part of its slot
+check(all(U.UPGRADES[u][2] in SLOT_WORDS[u] and len(SLOT_WORDS[u]) > 1 for u in U.ORDER), 'the parts of the three slots are known')
+def in_slot(rec, u):
+    return [w for w in U._words(rec['blob']) if w in SLOT_WORDS[u]]
+
+counts, gave, patched, blocked_seen, emerus, no_row = {}, 0, 0, 0, 0, 0
 for p, b in saves():
     try:
         ents, secs, *_ = money._load(b)
@@ -56,6 +63,10 @@ for p, b in saves():
     check(all(set(c['installed']) | set(c['canAdd']) | set(c['blocked']) == set(U.ORDER) and
               len(c['installed']) + len(c['canAdd']) + len(c['blocked']) == 3 for c in r['cars']), 'each upgrade in one group', p)
     blocked_seen += sum(len(c['blocked']) for c in r['cars'])
+    _, st0 = U._ctx(b)
+    alone = [(c, u) for c in U._cars(st0)[0] for u in U.ORDER if not c['slots'][u][1] and set(in_slot(c['rec'], u)) - {U.UPGRADES[u][2]}]
+    check(all(u in c['blocked'] for c, u in alone), 'another part of the slot blocks the upgrade, also without a row', (p, [(hex(c['key']), u) for c, u in alone]))
+    no_row += sum(not [x for x in nv._rows_under(st0, c['row'])[1] or [] if x[1] == c['slots'][u][0]] for c, u in alone)
     if not r['canAdd']:
         check(U.apply(b, 'all') == (b, []), 'nothing written when nothing to add', p)
         continue
@@ -91,6 +102,7 @@ for p, b in saves():
         ok = ok and c is not None and len(hit) == 1 and hit[0] in c['canAdd'] and x[money.K_QTY] == 1 and x.get(money.K_FLAG) is False
     check(ok, 'each new row: under its car, the model slot, the mod item', p)
     recs0, recs1 = {x['key']: x for x in st0['recs']}, {x['key']: x for x in st1['recs']}
+    check(not [(k, u) for k, z in recs1.items() for u in U.ORDER if len(in_slot(z, u)) > 1], 'no car has two parts in one slot', p)
     todo = {c['key']: c for c in cars0 if c['canAdd']}
     for k, a in recs0.items():
         z = recs1[k]
@@ -141,10 +153,12 @@ for p, b in saves():
                 U.apply(b, {c['key']: c['blocked'][:1]})
                 check(False, 'blocked slot refused', p)
             except U.UpgradeError as e:
-                check(str(e) == 'slot_in_use', 'blocked slot refused', p)
+                got = str(e), getattr(e, 'detail', None)
+                check(got == ('slot_in_use', 'Car: ' + c['name'] + (' (%s)' % c['plate'] if c['plate'] else '')), 'blocked slot refused, and the car is named', (p, got))
             break
 
 check(gave > 0, 'at least one save was given upgrades', counts)
-print('saves by state:', counts, 'given:', gave, 'blocked seen:', blocked_seen, 'emerus nitrous added:', emerus)
+check(no_row > 0, 'a car with another part of one of the slots and no row was among them')
+print('saves by state:', counts, 'given:', gave, 'blocked seen:', blocked_seen, 'another part, no row:', no_row, 'emerus nitrous added:', emerus)
 print('%d passed, %d failed' % (len(PASS), len(FAIL)))
 sys.exit(1 if FAIL else 0)

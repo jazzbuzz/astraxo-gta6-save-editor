@@ -52,6 +52,7 @@ ACCOUNTS = {
     'savings': (joaat('bank_savings'), ((0xcfefdcf1, joaat('slotid_currency_cash_5000'), 5000),
                                         (0xb84a2da6, joaat('slotid_currency_cash_95000'), 95000)) + BIG_BOXES),
 }
+MONEY_KINDS = ('bank', 'savings', 'cash', 'pending', 'stash')         # bank.KINDS: what patch leaves to bank.write
 # Experimental: above the normal limit, extra copies of the 1,000,000 box are added under the account.
 # Not yet verified on a PS5 that the game honours more than one box of the same kind.
 EXTRA_BOX = BIG_BOXES[2]
@@ -246,20 +247,13 @@ def scan(b, policy=None):
     inv_txt = secs[_sec(ents, SEC_INV)]
     n_inv = len(json.loads(inv_txt)['$0x7a47cb05']['$0xd3f59a5e']['$0x789bdd41'])
     items = []
-    for n in range(n_inv):
+    import bank                                  # 2026-12-11: bank, Family Savings, BuckMe pending and the bed stash, with
+    for n in range(n_inv):                       # what of it shops can spend
         v = _inventory(inv_txt, n)
         if not v['qty']:
             continue
-        seen = set()
-        for kind in ('bank', 'savings'):
-            boxes = _account(v, kind)
-            rows = [x['money_row'] for x in boxes or [] if x['money_row'] is not None]
-            if not rows:
-                continue
-            seen |= {c for x in boxes for c, _ in x['rows']}          # every row of a box is this account's money
-            total = sum(x['qty'] for x in boxes)
-            items.append({'inv': n, 'idx': rows[0], 'type': v['slot'][rows[0]], 'kind': kind, 'value': total,
-                          'max': max(ACCOUNT_MAX, total)})              # what the game shows can be above 999,999,999
+        got, seen = bank.rows(v, n)              # 'value' is every row of an account's boxes, 'max' what the game can show
+        items += got
         for k, q in enumerate(v['qty']):
             if v['item'][k] in AMMO:
                 items.append({'inv': n, 'idx': k, 'type': v['slot'][k], 'kind': 'ammo', 'name': AMMO[v['item'][k]], 'value': q,
@@ -307,6 +301,8 @@ def scan(b, policy=None):
     items += profile_items(b)
     if _kind_on(policy, 'playas'):               # 2026-12-10 Trial: Play as an NPC (play_as): Lucia as Mandy. Under the
         items += playas_items(b)                 # policy only (app.money_policy: the owner build, until he says otherwise)
+    if _kind_on(policy, 'characters'):           # 2026-12-11 Trial: the Characters category (characters), the same rule
+        items += npc_look_items(b)
     if _kind_on(policy, 'explore'):              # 2026-12-10 Trial: the exploration pack (explore_trials); it runs each
         items += explore_items(b)                # feature on a copy to see what is left, so only the editor's scan asks
     items.sort(key=lambda x: (x.get('src', 'inv'), x['inv'], x['idx']))
@@ -314,6 +310,7 @@ def scan(b, policy=None):
     stats = st['$0x450ce2f0']['$data']
     info = {'items': items, 'stats': stats, 'statIds': st['$0x92f37a48']['$data'], 'statChars': st['$0x46be9d78']['$data'],
             'statCash': [stats[i] for i in STAT_CASH], 'ledger': None, 'savings': None, 'ledgers': {}, 'garageFree': extra.get('garageFree')}
+    book = None
     try:
         book = json.loads(secs[_sec(ents, SEC_LEDGER)])['$0x24d043f2']['$0x6296c122']['$0x45a134ec']
         for l in book[LEDGER_CHECKING]:                     # 两位主角的活期流水混在一起，各取最后一条
@@ -323,6 +320,7 @@ def scan(b, policy=None):
         info['savings'] = {'entry': l[K_ENTRY], 'amount': l[K_DELTA], 'balance': l[K_BALANCE]}
     except Exception:
         pass
+    info['items'] = bank.with_queue(items, book)
     return info
 
 
@@ -2042,12 +2040,17 @@ def _coll_guard():
     return (frozenset(k & 0xffffffff for k in c2.SCAN146), frozenset(k & 0xffffffff for k in c2.WYMAN.values()))
 
 
+SCAN_GATE = 'unidentified'   # Save Garage's gate that waits for the story AND Wyman's five cars (collectibles2.GATE_NEEDS)
+
+
 def _coll_gate(ents, secs):
     """(open, waiting) of Save Garage's scan gate for this save: open only with the story at 100% and Wyman's five
-    cars collected; waiting = what is missing, of 'story' and 'wyman'. Shut when it cannot be told."""
+    cars collected; waiting = what is missing, of 'story' and 'wyman'. Shut when it cannot be told.
+    2026-12-11: Save Garage 1.57.0's gate opens its scan family ('scantargets', its default) on the story alone; its
+    'unidentified' gate still waits for both. We keep our rule, story and Wyman, for the whole family: that one."""
     try:
         from sgx import collectibles2 as c2, featurelib as fl
-        g = c2.scan_gate(c2._tables(secs[_sec(ents, SEC_COLL)]), fl.Stats(secs[_sec(ents, SEC_STAT)]))
+        g = c2.scan_gate(c2._tables(secs[_sec(ents, SEC_COLL)]), fl.Stats(secs[_sec(ents, SEC_STAT)]), SCAN_GATE)
         return g['open'] is True, [w for w in g['waitingFor'] if w in ('story', 'wyman')]
     except Exception:
         return False, []
@@ -2207,6 +2210,23 @@ def playas_items(b):
         return [{'src': 'playas', 'inv': r['inv'], 'idx': i, 'kind': 'playas', 'name': 'Play as %s' % r['name'],
                  'value': 1 if r['on'] else 0, 'max': 1, 'look': r['look'], 'who': r['who'], 'have': r['have'],
                  'all': r['all']} for i, r in enumerate(play_as.read(b))]
+    except Exception:                            # a missing module: no rows, the scan goes on
+        return []
+
+
+def npc_look_items(b):
+    """2026-12-11 Trial: the Characters category (engine/characters.py), one row for Lucia (inv 0) and one for Jason (1):
+    'now' is the look the save has ('own' | a look's id | 'mixed' | None), 'clothes' whether that look's clothes are on,
+    'problem' what stops a look here (None | 'layout'); 'game' and 'own' (which game the save is of, a mark of the own look
+    that is on) are for the app alone: it finds the kept copy with them (app._characters_view). The row says 0 and a change
+    sends 1, with 'look' (a look's id, or 'own' for the own look back), 'clothes' (True | False) and 'now' as the row had it.
+    While 'now' is another look, patch refuses saved outfits and "wear it now" for that character, as with playas_items. Only
+    in a scan whose policy has 'characters' on; no rows without the module (a build that does not have it)."""
+    try:
+        import characters
+        return [{'src': 'characters', 'inv': r['inv'], 'idx': 0, 'kind': 'characters', 'name': 'Look of %s' % characters.NAME[r['inv']],
+                 'value': 0, 'max': 1, 'now': r['now'], 'clothes': r['clothes'], 'problem': r['problem'], 'game': r['game'],
+                 'own': r['own']} for r in characters.read(b)]
     except Exception:                            # a missing module: no rows, the scan goes on
         return []
 
@@ -2481,7 +2501,10 @@ def patch(b, changes, policy=None):
     want_medals = False                          # 2026-12-05 Trial: Gold medals: shooting range (neon_medals.apply)
     want_explore = []                            # 2026-12-10 Trial: exploration pack features (explore_trials.apply)
     want_playas = []                             # 2026-12-10 Trial: Play as an NPC: [(character, look id)] (play_as.apply)
-    look_on = {x['inv'] for x in info['items'] if x['kind'] == 'playas' and x['value'] == 1}   # ... who has a look on now
+    want_looks = []                              # 2026-12-11 Trial: the Characters category: one choice each (characters.apply)
+    want_money = []                              # 2026-12-11 Trial: money: [(row, new amount)] (bank.write)
+    look_on = {x['inv'] for x in info['items'] if x['kind'] == 'playas' and x['value'] == 1     # ... who has a look on now
+               or x['kind'] == 'characters' and x['now'] not in (None, 'own')}
     outfit_for = set()                           # ... whose saved outfits / worn outfit this edit changes
     want_props = []                              # 2026-12-04 Trial: Garages & properties to give (neon_properties.apply)
     want_upgrades = {}                           # 2026-12-04 Trial: car upgrades to add {record key: [ids]} (neon_upgrades.apply)
@@ -2491,13 +2514,10 @@ def patch(b, changes, policy=None):
     add_spot = []                                # 2026-12-04 Garage planner: per Garage copy added, its chosen spot or None
     swap_phone = []                              # ... for a phone pick: out first only when the list has no room
     phone_groups, car_swaps = [], {}             # 0.6.2: which cars out belong to which picks (drop_duplicates below)
-    i_inv, i_stat = _sec(ents, SEC_INV), _sec(ents, SEC_STAT)
+    i_inv = _sec(ents, SEC_INV)
     char_edits = []                              # character features and stat-bar copies, written after the unlocks
     gun_kits, neon_changes = {}, []              # 0.4.0: {inv: gun picks} (neon_weapons); presets, outfitwear, garments
     gunrows = isinstance(policy, dict) and policy.get('gunrows') is True     # 0.4.0 Tier 1 rows and ammo as Neon Tide's
-
-    def stat(si, old, new):
-        secs[i_stat] = _set(secs[i_stat], _stat_span(secs[i_stat]), si, old, new)
 
     for ch in changes:
         if (ch.get('src') == 'phone' or ch.get('kind') == 'phonecars') and not _phone_on(policy):
@@ -2548,8 +2568,8 @@ def patch(b, changes, policy=None):
             if it['kind'] in ('presets', 'outfitwear'):      # 2026-12-10 Play as an NPC: saved outfits and "wear it now"
                 if it['inv'] in look_on:         # write the look records and the worn-outfit slots that look fills. Never
                     raise SaveError('playas_look_on')        # on a character who has the look on, and never in one edit
-                if any(n == it['inv'] for n, _ in want_playas):          # with the look. Clothes for the wardrobe
-                    raise SaveError('playas_with_outfits')   # ('garments') and the game's outfit list ('named': only its
+                if it['inv'] in [n for n, _ in want_playas] + [w['inv'] for w in want_looks]:    # with a look. The wardrobe's
+                    raise SaveError('playas_with_outfits')   # clothes ('garments') and the game's outfit list ('named': only its
                 outfit_for.add(it['inv'])        # own label slots, neon_outfits._put_named) touch none of them: allowed
             neon_changes.append(ch)
             continue
@@ -2559,6 +2579,13 @@ def patch(b, changes, policy=None):
         nv = min(nv, it.get('max', nv)); old = it['value']
         if it['kind'] == 'ammo' and gunrows:
             nv = max(1, nv)                      # the game drops an ammo row of 0 (Neon Tide save.rs with_edits "Ammunition")
+        repair = ch.get('repair', False)         # 2026-12-11 the bank only: its money into the boxes shops spend from, also
+        if not isinstance(repair, bool) or (repair and it['kind'] != 'bank'):        # when the amount stays the same
+            raise SaveError('stale_item')
+        if it['kind'] in MONEY_KINDS:            # 2026-12-11 Trial: written last, on the finished save (bank)
+            if nv != old or (repair and (it['stuck'] or it['wrongBoxes'])):
+                want_money.append((it, nv))
+            continue
         if nv == old:
             continue
         if it['kind'] == 'wardrobe':             # only adds; never takes clothes away
@@ -2651,7 +2678,19 @@ def patch(b, changes, policy=None):
             if ch['newValue'] > it['value']:
                 if it['inv'] in outfit_for:      # the same refusal, the other way round (see OUTFIT_KINDS above)
                     raise SaveError('playas_with_outfits')
+                if any(w['inv'] == it['inv'] for w in want_looks):       # two looks for one character in one go
+                    raise SaveError('playas_unknown')
                 want_playas.append((it['inv'], it['look']))
+            continue
+        if it['kind'] == 'characters':           # 2026-12-11 Trial: the same place and the same rules (characters)
+            if ch['newValue'] != 1 or ch.get('now') != it['now'] or not isinstance(ch.get('look'), str):
+                raise SaveError('stale_item')    # the choice was made on a save with another look
+            if it['inv'] in outfit_for:
+                raise SaveError('playas_with_outfits')
+            if any(n == it['inv'] for n, _ in want_playas):
+                raise SaveError('playas_unknown')
+            want_looks.append({'inv': it['inv'], 'look': ch['look'], 'clothes': ch.get('clothes', True), 'own': ch.get('own'),
+                               'here': ch.get('here', True)})
             continue
         if it['kind'] == 'medals':               # 2026-12-05 Trial: all 42 or nothing, on the finished save (neon_medals)
             if ch['newValue'] not in (it['value'], it['max']):
@@ -2682,40 +2721,8 @@ def patch(b, changes, policy=None):
             if nv > old:
                 char_edits.append((it, nv))
             continue
-        if it['kind'] in ACCOUNTS:
-            secs[i_inv] = _set_account(secs[i_inv], it['inv'], it['kind'], nv)
-        else:
-            secs[i_inv] = _set(secs[i_inv], _qty_span(secs[i_inv], it['inv']), it['idx'], old, nv)
+        secs[i_inv] = _set(secs[i_inv], _qty_span(secs[i_inv], it['inv']), it['idx'], old, nv)      # ammo, unnamed money
         log.append({'what': 'inventory', 'kind': it['kind'], 'from': old, 'to': nv})
-        ids, chars, vals = info['statIds'], info['statChars'], info['stats']
-        if it['kind'] == 'bank':
-            for si, sid in enumerate(ids):                  # 统计区的角色 1 / 2 对应库存 0 / 1
-                if chars[si] != it['inv'] + 1:
-                    continue
-                if sid == STAT_CHECKING and vals[si] == old:
-                    stat(si, old, nv); log.append({'what': 'stat_bank'})
-                elif sid == STAT_CASH_PLUS_CHECKING and vals[si] >= old:
-                    stat(si, vals[si], vals[si] - old + nv); log.append({'what': 'stat_bank'})
-            led = info['ledgers'].get(it['inv'])
-            if led:     # 流水最后一条的余额应当等于活期；以前只改库存留下的不一致也在这里一并改正
-                i_led = _sec(ents, SEC_LEDGER)
-                secs[i_led] = _ledger_set(secs[i_led], LEDGER_CHECKING, led['entry'], led['amount'], led['balance'], led['amount'] + nv - led['balance'], nv)
-                log.append({'what': 'ledger'})
-            else:
-                log.append({'what': 'ledger_skipped'})
-        elif it['kind'] == 'savings':
-            for si, sid in enumerate(ids):
-                if sid == STAT_SAVINGS and vals[si] == old:
-                    stat(si, old, nv); log.append({'what': 'stat_savings'})
-            sav = info['savings']
-            if sav:
-                i_led = _sec(ents, SEC_LEDGER)
-                secs[i_led] = _ledger_set(secs[i_led], LEDGER_SAVINGS, sav['entry'], sav['amount'], sav['balance'], sav['amount'] + nv - sav['balance'], nv)
-                log.append({'what': 'savings_ledger'})
-        elif it['kind'] == 'cash':
-            for j, si in enumerate(STAT_CASH):
-                if info['statCash'][j] == old:
-                    stat(si, old, nv); log.append({'what': 'stat_cash'})
     if gun_kits and add_guns:                    # a gun a gunkits pick builds is not also copied from the donor (Tier 1)
         import neon_weapons
         for nth, picks in gun_kits.items():
@@ -2895,7 +2902,9 @@ def patch(b, changes, policy=None):
         try:
             out, ulog = neon_upgrades.apply(out, want_upgrades)
         except neon_upgrades.UpgradeError as e:
-            raise SaveError('upgrades_%s' % e)
+            x = SaveError('upgrades_%s' % e)
+            x.detail = getattr(e, 'detail', '')      # slot_in_use names the car
+            raise x
         log.append({'what': 'upgrades', 'changes': ulog, 'trial': True})
     if want_variants:                            # 2026-12-04 Trial: on the finished save; checks itself, all or nothing
         import neon_variants
@@ -2926,10 +2935,15 @@ def patch(b, changes, policy=None):
         except neon_medals.MedalError as e:
             raise SaveError('medals_%s' % e)
         log.append(dict(mlog, what='medals', trial=True))
-    if add_wardrobe or any(c.get('src') == 'garment' for c in neon_changes):
+    if add_wardrobe or any(c.get('src') == 'garment' for c in neon_changes) \
+            or any(x.get('what') == 'named' and x.get('clothes') for x in log):      # 2026-12-11: clothes that came with a saved outfit
         import neon_goldcamo                     # 2026-12-04 Trial: clothes this patch added get unlock state 15 so the
         try:                                     # game shows them (neon_goldcamo.clothes_shown); all or nothing
             out, slog = neon_goldcamo.clothes_shown(b, out)
+            named = [x for x in log if x.get('what') == 'named' and x.get('clothes')]
+            if named:                            # 2026-12-11: and, as Save Garage writes it when it adds an outfit's
+                out, olog = neon_goldcamo.outfits_shown(out, named)     # clothes, the outfit's pieces the character
+                slog = slog + olog               # already owned at state 0 get 15 (neon_goldcamo.outfits_shown)
         except neon_goldcamo.GoldCamoError as e:
             raise SaveError('clothesshown_%s' % e)
         if slog:
@@ -2948,6 +2962,13 @@ def patch(b, changes, policy=None):
         except play_as.PlayAsError as e:
             raise SaveError('playas_%s' % e)
         log.extend(plog)
+    if want_looks:                               # 2026-12-11 Trial: another character's look on Lucia or Jason, or the own
+        import characters                        # look back; checks itself, all or nothing, as play_as does
+        try:
+            out, plog = characters.apply(out, want_looks)
+        except characters.PlayAsError as e:
+            raise SaveError('playas_%s' % e)
+        log.extend(plog)
     if want_explore:                             # 2026-12-10 Trial: the exploration pack, after everything else, on the
         import explore_trials                    # finished save; checks itself, all or nothing
         try:
@@ -2955,6 +2976,15 @@ def patch(b, changes, policy=None):
         except explore_trials.ExploreError as e:
             raise SaveError('explore_%s' % e)
         log.append(dict(xlog, what='explore', trial=True))
+    if want_money:                               # 2026-12-11 Trial: money, on the finished save: the bank's own boxes first,
+        import bank                              # so shops can spend it; checks itself, all or nothing
+        try:
+            out, mlog = bank.write(out, info['items'], want_money)
+        except bank.BankError as e:
+            x = SaveError(str(e))
+            x.detail = e.detail
+            raise x
+        log.extend(mlog)
     if log and all(x.get('what') == 'cars_skipped' for x in log):   # 0.6.2: every pick was a car the save already has:
         e = SaveError('phone_duplicate')                            # nothing to prepare, and the names say which
         e.detail = 'Already in this save: %s. Nothing else was picked, so nothing changed.' % ', '.join(n for x in log for n in x['cars'])

@@ -9,7 +9,10 @@ Runs on the decrypted saves on this PC (read only: every change is made in memor
      with clothes and no name, a game slot;
   E. the app: _oe_apply logs and counts, a refusal is outfit_refused with a plain sentence, no edit = no change.
   F. story garments (app._oe_guard): one the character lacks is refused on every app path, nothing written; owned ones
-     still go; the three flags the page never sends are refused; owned pieces = Save Garage's bytes, Save Doctor quiet.
+     still go; owned pieces = Save Garage's bytes, Save Doctor quiet. The flags: allowUntested and acknowledgeUnverified
+     are refused everywhere; allowUnwritten (2026-12-11, Trial) is taken in an outfit slot's target only, and only as true.
+     It lets costume pieces in and nothing else: story pieces, hideout watches, pieces that hide an outfit (body armour
+     the character does not own too) or are deleted by the PS5 and the other character's stay refused.
   F3. hideout watches (app._oe_guard, 2026-12-11): one the character lacks is refused like a story piece (hideout_watch),
      nothing written; owned ones still go; refused when the wardrobe can't be read.
 python engine/test_outfit_editor.py
@@ -157,7 +160,7 @@ if wrote:
 
 # F. 2026-12-10 story garments (app._oe_guard): an outfit naming a money.STORY_GARMENTS piece the character does not own
 # is refused on every app path (check endpoint, _oe_apply, /api/patch's _patch_one), nothing written; owned ones still go
-# through; the three flags the page never sends are refused; owned pieces give the same bytes as OE.apply. Saves from
+# through; the flags follow the rule above; owned pieces give the same bytes as OE.apply. Saves from
 # C:\Users\<you>\Documents\GTA VI Saves (files starting JSAV), read into memory only.
 import app
 import hashlib
@@ -308,13 +311,100 @@ if early:
     res, wrote_any = every_path(p, b, e4)
     check(raw_ok and all(c == 'outfit_refused' and 'story piece' in d for _, c, d in res) and not wrote_any,
           'F. a ch4 story piece (Hidden Charges set) not owned: Save Garage would write it, every app path refuses it', res)
-    # the three flags the page never sends (ui/app.js oeBody)
-    for flag, e2 in (('allowUnwritten', {who: {'slots': {free[0]: {'kits': kits, 'label': GEN, 'allowUnwritten': True}}}}),
-                     ('allowUntested', {who: {'slots': {free[0]: {'kits': kits, 'label': GEN}}, 'allowUntested': True}}),
-                     ('acknowledgeUnverified', {who: {'slots': {free[0]: {'kits': kits, 'label': GEN}}, 'acknowledgeUnverified': True}})):
+    # the flags (ui/app.js oeBody). Two are never sent by the page: refused wherever they stand, whatever they say. The third,
+    # allowUnwritten (2026-12-11, a share code's costume pieces), only as true and only in an outfit slot's target
+    plain = {'kits': kits, 'label': GEN}
+    put = lambda x, **c: {who: dict({'slots': {free[0]: x}}, **c)}
+    for flag, e2 in (('allowUntested on the character', put(plain, allowUntested=True)),
+                     ('allowUntested: false on the character', put(plain, allowUntested=False)),
+                     ('allowUntested in a slot', put(dict(plain, allowUntested=True))),
+                     ('acknowledgeUnverified on the character', put(plain, acknowledgeUnverified=True)),
+                     ('acknowledgeUnverified: false on the character', put(plain, acknowledgeUnverified=False)),
+                     ('acknowledgeUnverified in a slot', put(dict(plain, acknowledgeUnverified=True))),
+                     ('allowUnwritten on the character', put(plain, allowUnwritten=True)),
+                     ('allowUnwritten: false in a slot', put(dict(plain, allowUnwritten=False))),
+                     ('allowUnwritten: 1 in a slot', put(dict(plain, allowUnwritten=1))),
+                     ('allowUnwritten: "true" in a slot', put(dict(plain, allowUnwritten='true'))),
+                     ('allowUnwritten: null in a slot', put(dict(plain, allowUnwritten=None))),
+                     ('allowUntested next to allowUnwritten', put(dict(plain, allowUnwritten=True), allowUntested=True)),
+                     ('acknowledgeUnverified next to allowUnwritten', put(dict(plain, allowUnwritten=True), acknowledgeUnverified=True))):
         res, wrote_any = every_path(p, b, e2)
         check(all(c == 'outfit_refused' and 'not understood' in d for _, c, d in res) and not wrote_any,
               'F. an edit carrying %s is refused on every path' % flag, res)
+    # what allowUnwritten lets in: costume pieces, nothing else
+    from sgx import equip, featurelib as _fl, items, money as _sgm, tryonpieces
+    import lookcodes
+    _s = _fl.Save(b)
+    EV = OE._Evidence(_s.text(OE.SEC), _s.text(_sgm.SEC_INV), who)
+    other = 'jason' if who == 'lucia' else 'lucia'
+    ALLOW = dict(plain, allowUnwritten=True)
+    _quiet, app.log, _find = app.log, (lambda m: None), app._find_slot
+    app._find_slot = lambda n: {'base': p}
+    try:
+        got, n6 = app._oe_apply(b, put(ALLOW))
+        check(got == OE.apply(b, put(plain))[0] and n6 == 1, 'F. allowUnwritten on an outfit of owned clothes: the same bytes as without it')
+        costume = next(([g, st] for o in OE.BUNDLED[who] for g, st in o['kits'] if EV.garment(int(g, 16), int(st, 16)) == ['unowned_garment']
+                        and equip._kit_slot(int(g, 16), EV.rowmap) is None), None)
+        check(costume is not None, 'F. a costume piece %s can not be given' % who)
+        for what, k in (('a costume piece of the game\'s own outfits', costume), ('a piece of no list (the Blue Fur Mascot\'s)', ['5e478c3c', '44e21c90'])):
+            e6 = put(dict(ALLOW, kits=kits + [k]))
+            res, wrote_any = every_path(p, b, put(dict(plain, kits=kits + [k])))
+            check(all(c == 'outfit_refused' and k[0] in d for _, c, d in res) and not wrote_any, 'F. %s without allowUnwritten: refused on every path' % what, res)
+            pr = app.outfit_editor_check('F-test', e6)
+            got, n6 = app._oe_apply(b, e6)
+            back = next(x for c in OE.read(got)['characters'] if c['key'] == who for x in c['slots'] if x['slot'] == free[0])
+            check(pr == {'problems': {who: {free[0]: ['unwritten_garment']}}} and n6 == 1 and got == OE.apply(b, e6)[0]
+                  and [[x['id'], x['state']] for x in back['kits']] == kits + [k],
+                  'F. %s with allowUnwritten: the check names it (unwritten_garment), the slot holds exactly the outfit' % what, pr)
+            check(set(next(c for c in OE.read(got)['characters'] if c['key'] == who)['owned']) == {'%08x' % g for g in EV.owned},
+                  'F. %s is not added to the wardrobe' % what)
+        watch = next(('%08x' % w for w in sorted(money.LUXURY_WATCHES) if w not in own and EV.catalog(w) == 'mine'), None)
+        hides = '%08x' % sorted(equip.HIDES[who])[0]
+        drop = next('%08x' % g for g in sorted(garmentdrops.DROPPED) if g not in tryonpieces.DROPPED_OK and EV.garment(g, OE.BASE, True) == ['garment_dropped'])
+        theirs = next('%08x' % g for g in sorted(items.ITEMS) if EV.catalog(g) == 'other' and EV.garment(g, OE.BASE, True) == ['not_compatible'])
+        # a costume piece whose model is made for the other body (its name says so): no catalogue entry. Save Garage 1.56.0
+        # took it with allowUnwritten (unwritten_garment); 1.57.0 refuses it itself (OTHER BODY: not_compatible)
+        body = next('%08x' % int(g, 16) for o in OE.D.OUTFITS if o['who'] == other for g, _ in o['kits']
+                    if lookcodes.body_of(int(g, 16)) == other and int(g, 16) not in items.ITEMS
+                    and EV.garment(int(g, 16), OE.BASE, True) == ['not_compatible'])
+        # body armour: an item of the game's list nobody can be given here; worn unowned it hid whole outfits (Save Garage 1.57.0)
+        vest = next('%08x' % v for v in sorted(items.VEST_GARMENTS) if v not in own and lookcodes.body_of(v) in (None, who) and lookcodes.needs_owning(v, who))
+        for what, g, say in (('a stall piece not owned', '%08x' % stall[0], 'story piece'), ('a Hidden Charges story piece not owned', '%08x' % ch4[0], 'story piece'),
+                             ('a hideout watch not owned', watch, 'hideout watch'), ('a piece that hides an outfit', hides, 'disappear'),
+                             ('a piece the PS5 deletes', drop, 'deleted by the PS5'), ('the other character\'s piece', theirs, 'other character'),
+                             ('a costume piece made for the other body', body, 'other character'),
+                             ('body armour not owned', vest, 'disappear')):
+            res, wrote_any = every_path(p, b, put(dict(ALLOW, kits=[[g, '44e21c90']])))
+            check(all(c == 'outfit_refused' and g in d and say in d for _, c, d in res) and not wrote_any,
+                  'F. allowUnwritten does not let in %s (%s): refused on every path' % (what, g), res)
+        e7 = put(dict(ALLOW, kits=[[body, '44e21c90']]))
+        try:
+            OE.check(b, e7)
+            c7 = 'ok'
+        except _fl.FeatureError as e:
+            c7 = (str(e), getattr(e, 'detail', None))
+        check(c7[0] == 'not_compatible', 'F. control: Save Garage 1.57.0 alone refuses the costume piece made for the other body too (not_compatible)', c7)
+        # a save where this character has it on record already (as Save Garage 1.56.0 wrote it, with allowUnwritten): that
+        # outfit can still be changed. Written here as its apply wrote the record, without its 1.57.0 check
+        (free_i, (k7, l7, f7)), = OE._norm(e7)[who][0].items()
+        s7 = _fl.Save(b)
+        t7 = s7.text(OE.SEC)
+        a7, z7 = OE.O._layout(t7)[who][free_i]
+        r7 = OE.O.record_text(free_i, k7, l7, f7)
+        t7b = t7[:a7] + r7 + t7[z7:]
+        OE.O._verify(t7, t7b, {who: {free_i: r7}})
+        s7.set_text(OE.SEC, t7b)
+        held = s7.build()
+        check(any((g & 0xffffffff) == int(body, 16) for g, _ in OE._Evidence(_fl.Save(held).text(OE.SEC), _fl.Save(held).text(_sgm.SEC_INV), who).recs[free_i][0]),
+              'F. the save made for the next check holds the costume piece in that place')
+        try:
+            app._oe_guard(OE, held, put(dict(ALLOW, kits=[[body, '44e21c90']] + kits)))
+            ok7 = True
+        except savedit.SaveError as e:
+            ok7 = str(e)
+        check(ok7 is True, 'F. the same piece already in this character\'s own record: not refused', ok7)
+    finally:
+        app.log, app._find_slot = _quiet, _find
     # owned pieces: exactly Save Garage's bytes, and Save Doctor finds nothing new
     e5 = {who: {'slots': {free[0]: {'kits': kits, 'label': GEN}}}}
     want = OE.apply(b, e5)[0]
@@ -485,9 +575,16 @@ if watch_no:
         res, wrote_any = [('a path went on', repr(ex)[:80], '')], True
     check(all(c == 'outfit_refused' and '%s (%s)' % (h, name) in d for _, c, d in res) and not wrote_any and b == b0,
           'F3. the watch not owned is refused on the check, apply and /api/patch paths, naming it; nothing written', res)
-    # 2026-12-11 repair round (reviewer): the user reads a plain sentence (app.OE_SAY), never the code hideout_watch
-    check(all('hideout_watch' not in d and 'hideout watch' in d for _, c, d in res),
-          'F3. the refusal says in words that it is a hideout watch, no raw code', res[:1])
+    e_on = {who: {'slots': {slot: dict(e1[who]['slots'][slot], allowUnwritten=True)}}}
+    res_on, wrote_any = every_path(p, b, e_on)
+    check(all(c == 'outfit_refused' and '%s (%s)' % (h, name) in d for _, c, d in res_on) and not wrote_any and str(guard_error(b, e_on)) == 'hideout_watch',
+          'F3. the same with allowUnwritten in the slot: still refused on every path', res_on)
+    # 2026-12-11 repair round (reviewer): the user reads a plain sentence (app.OE_SAY), never only the code hideout_watch.
+    # Round 2 of the Outfits work (review point 4, the lead's decision): the code also goes in the brackets at the start,
+    # where the page finds it and says it in the user's language; the sentence after the colon has no code
+    check(all('hideout watch' in d and d.endswith(' %s.' % app.OE_SAY['hideout_watch']) and d.split('):', 1)[0].endswith(', hideout_watch')
+              and 'hideout_watch' not in d.split('):', 1)[1] for _, c, d in res),
+          'F3. the refusal says in words that it is a hideout watch; its code only in the brackets, for the page', res[:1])
 check(watch_yes is not None, 'F3. a save with an owned hideout watch that fits a free outfit')
 if watch_yes:
     p, b, who, slot, e1, h, st, want = watch_yes

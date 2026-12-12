@@ -104,9 +104,10 @@ def _mods():
 
 
 def _gate(m, b):
-    """Save Garage's scan gate for b: {'open', 'waitingFor', 'storyPercent', 'wymanCars'}."""
+    """Save Garage's scan gate for b: {'open', 'waitingFor', 'storyPercent', 'wymanCars'}. Ours: the story and Wyman's five
+    cars (money.SCAN_GATE; Save Garage 1.57.0's default gate waits for the story alone)."""
     s = m.fl.Save(b)
-    return m.coll.scan_gate(m.coll._tables(s.text(m.coll.SEC)), m.fl.Stats(s.text(m.fl.STATS)))
+    return m.coll.scan_gate(m.coll._tables(s.text(m.coll.SEC)), m.fl.Stats(s.text(m.fl.STATS)), 'unidentified')
 
 
 def _does(m, fid, b):

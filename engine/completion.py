@@ -98,9 +98,18 @@ def read(b):
     return out
 
 
+# 2026-12-11: Save Garage 1.57.0's Apply again (sgx/reapply.py) also names three things this Completion offers no "Apply
+# again" for. Two it does not apply (yet): the stunt challenge ticks ('stuntTicks', its /api/stunt-edits pick) and the
+# shooting range rewards ('rangeRewards', an experiment); an "Apply again" there would write nothing here. Bret's target
+# decks ('bret') it does apply, as an experiment: his counter, with unverified_ok (1.57.0's write raises the Total too),
+# picked on its own row with the Experimental label. Only its "Apply again" is left out: that would be the experiment
+# without its label
+NOT_AGAIN = frozenset(('stuntTicks', 'rangeRewards', 'bret'))
+
+
 def reapply(b):
     from sgx import reapply as again
-    return again.check(b)
+    return {k: v for k, v in again.check(b).items() if k not in NOT_AGAIN}
 
 
 def _edits(b, pick):
@@ -244,7 +253,7 @@ def _coll_verify(old, new, pick):
     found = lambda f: f in (c2.DONE, c2.RETURNED)
     scans, wyman = money._coll_guard()
     try:
-        gate = c2.scan_gate(to, so)['open'] is True
+        gate = c2.scan_gate(to, so, money.SCAN_GATE)['open'] is True   # story and Wyman (money._coll_gate), not 1.57.0's story alone
     except Exception:
         gate = False
     guarded = set(wyman) | {k & 0xffffffff for k in c2.WYMAN_SHELLS_ALL} | (set() if gate else set(scans))

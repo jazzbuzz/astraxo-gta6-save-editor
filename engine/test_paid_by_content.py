@@ -318,6 +318,12 @@ def first_need_key(src):
 
 def t_code():
     old_src, new_src = OLD_APP.read_text('utf-8'), NEW_APP.read_text('utf-8')
+    # 2026-12-12 (adversarial review of 0.9.4): the checks below compare lines as str.splitlines() cuts them. It also cuts
+    # at \x0b \x0c \x1c-\x1e \x85 \u2028 \u2029, where Python does not: behind a comment, code could hide on a line that
+    # looks unchanged. Neither file holds any of them.
+    hide = re.compile('[\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]')
+    check(not hide.search(new_src) and not hide.search(NEW_SOURCE.read_text('utf-8')),
+          'C0 app.py and dt_source.py: no character that splitlines() ends a line at and Python does not (code hidden behind it)')
     oa, na = defs(old_src)[0], defs(new_src)[0]
     same = ['job_upload', 'load_account', 'restore_session', 'settle_save', '_import_slot', 'start_job', 'kill_proc',
             'spawn', 'run_tool', 'vendor_env', 'read_slot', 'unlock_slots', 'use_console']
@@ -341,10 +347,25 @@ def t_code():
           'readyToUpload; as in %s, line for line' % test_pins.BASE_NAME, (add, rem, test_pins.diff_of('app.py', 'job_restore')))
     jd, had = first_need_key(na['job_download'])        # 0.3.2, the no-key rule: need_key() first (checked here, then left out)
     add, rem = added_removed(oa['job_download'], jd)
-    check(had and rem == [] and len(add) == 1 and add[0].strip().startswith('note_originals(sess, accounts)')
-          and jd.index("raise Fail('download_failed', 'no files')") < jd.index('note_originals(sess, accounts)') < jd.index("sess / 'pristine'"),
+    # 2026-12-12 (download-key-hint 9e3e6c4, in 0.9.4): two more lines, exactly these with their indent, in the error part
+    # right after the rate-limit check (garlic_busy) and right before the slow-key check; what they do is tested in
+    # engine\test_dl_port_retry.py (A6, A7). (The review of c0d8829: moved out of "if err:", under garlic_busy's raise,
+    # before the rate-limit check or first in "if err:", each fails here.) The lines are compared as str.splitlines()
+    # cuts them; it also cuts at \x0b \x0c \x1c-\x1e \x85 \u2028 \u2029, where Python does not, so behind a comment
+    # code could hide on lines that look unchanged (the adversarial review of ab017f0): job_download holds none of them.
+    # The 'no files' check is found as a whole line: a comment on the KEY_NONE lines may hold its text, and note_originals
+    # could then go before build_accounts (every download would stop; the adversarial review of fc8d279).
+    key = [x for x in add if 'KEY_NONE' in x]
+    add = [x for x in add if x not in key]
+    check(had and rem == [] and len(add) == 1 and add[0].split('#')[0].rstrip() == '    note_originals(sess, accounts)'
+          and jd.index("\n        raise Fail('download_failed', 'no files')\n") < jd.index('note_originals(sess, accounts)') < jd.index("sess / 'pristine'")
+          and not re.search('[\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]', na['job_download'])
+          and [x.split('#')[0].rstrip() for x in key] == ['        if KEY_NONE.search(err):', "            raise Fail('garlic_unreachable', KEY_NONE_MSG)"]
+          and "raise Fail('garlic_busy', LIMIT_DETAIL)\n%s\n        if KEY_SLOW.search(err) and" % '\n'.join(key) in jd,
           'C2 job_download: 0.3.1\'s plus one line, note_originals(sess, accounts), right after the files came over (before the '
-          'pristine copies), and the no-key rule\'s need_key() as its first statement', (had, add, rem))
+          'pristine copies), and the no-key rule\'s need_key() as its first statement; and 0.9.4\'s two lines that say '
+          'GarlicSaves gave no key, in the error part right after the rate-limit check and before the slow-key check',
+          (had, add, key, rem))
     add, rem = added_removed(oa['_send_upload'], na['_send_upload'])
     pro_rem = [x for x in rem if re.search(r'ps5Pro|DT_PS5_PRO', x)]
     pro_add = [x for x in add if re.search(r'DT_PS5_PRO|\[compat\] power request|power_reply_line\(', x)]

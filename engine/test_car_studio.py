@@ -273,6 +273,9 @@ def main():
         s = json.loads(b or b'{}')
         check(c == 200 and s.get('ok') and len(s.get('rims') or []) == 569 and s.get('label') == 'via six.mics.dev (Mic Scripts)',
               'D /api/studio: 569 rims and the label', (c, len(s.get('rims') or [])))
+        named = {r['l']: r['n'] for r in s.get('rims') or [] if 'n' in r}       # 2026-12-11: the game's own name, beside ours
+        check(len(named) == 475 and all(isinstance(n, str) and n.strip() for n in named.values()) and named.get('Race 008') == 'Sakiyama Cup Hero Rims'
+              and 'Retro 001' not in named, 'D /api/studio: the game\'s name of 475 rims, none made up for the others', len(named))
         check(app.credit_url('r', rims[0]['m']) == 'https://six.mics.dev/vehicles/wheels' and app.credit_url('r', 'rim_nope') is None,
               'D a rim\'s credit opens the source\'s wheels page')
         # F pictures (2026-12-03): a car's picture and a car with one tuning part, served only as listed (sha256)

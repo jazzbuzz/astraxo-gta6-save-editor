@@ -54,6 +54,10 @@ try:
 except ImportError:
     inspect_save = None
 try:
+    import own_looks                      # 2026-12-11 Trial: Characters: a kept copy of the own look (owner's build only)
+except ImportError:
+    own_looks = None
+try:
     import ipv6                           # 0.9.1: is IPv6 on for the PS5's network adapter, and the button that turns it on
 except ImportError:
     ipv6 = None
@@ -76,7 +80,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.9.3'
+VERSION = '0.9.4'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -1444,6 +1448,8 @@ def job_download(owner=None):
                                           'screen, then press Retry. If it keeps happening, restart the PS5.')
         if not entries and not reached_power and garlic_limited(300):
             raise Fail('garlic_busy', LIMIT_DETAIL)
+        if KEY_NONE.search(err):                    # the relay closed without a key: GarlicSaves gave none, the PS5 is fine
+            raise Fail('garlic_unreachable', KEY_NONE_MSG)
         if KEY_SLOW.search(err) and not entries and not reached_power:
             raise Fail('download_failed', KEY_SLOW_MSG)
         # 0x12: the PS5 waited its 5 minutes for the power-button press and gave up (nothing on the PS5 changed)
@@ -1477,6 +1483,13 @@ def garlic_limited(within=600):
     return time.time() - (getattr(G, 'rate_limited_at', 0) or 0) < within
 KEY_SLOW_MSG = ('GarlicSaves (the service that makes the key for every PS5 transfer) did not answer in time. It is busy '
                 'right now. Nothing on the PS5 changed: wait a minute, then press Retry.')
+# 2026-12-12, a user's download: GarlicSaves never answered the key job (4 tries of 30 s), the relay (garlic.OracleRelay)
+# closed without a key, and the page said "Download failed. Return to the PS5 home screen and retry." with "EOFError:
+# connection closed after 0/40 bytes", though the PS5 was fine. The relay closes without a key only when GarlicSaves gave
+# none (a refused key and a rate limit have their own errors first), at any stage: garlic_unreachable, as the upload's.
+KEY_NONE = re.compile(r'connection closed after 0/40 bytes')
+KEY_NONE_MSG = ('GarlicSaves (the service that makes the key for every PS5 transfer) did not send the key in time. The PS5 '
+                'is fine and nothing on it changed. Wait a few minutes, then try again.')
 FILE_LINE = re.compile(r'^\[file\] /user/home/([0-9a-fA-F]+)/\S+ \((\d+) bytes\)')
 CHOOSE_SECONDS = 120     # then continue with the account that played GTA last, so the PS5 is not left waiting
 
@@ -1618,6 +1631,8 @@ def job_refresh_users():
             m = (err or '').lower()
             if err and not reached_power and garlic_limited(300):
                 raise Fail('garlic_busy', LIMIT_DETAIL)
+            if err and KEY_NONE.search(err):        # the relay closed without a key (as in job_download)
+                raise Fail('garlic_unreachable', KEY_NONE_MSG)
             if err and KEY_SLOW.search(err) and not reached_power:
                 raise Fail('download_failed', KEY_SLOW_MSG)
             if err and EARLY_RESET.search(err):
@@ -1976,6 +1991,9 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
     pol = pol or policy_now()
     src = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])     # after a Save Swap: the swapped-in save
     raw = src.read_bytes()
+    own = []                             # 2026-12-11 Characters (Trial): own looks to keep on this PC before another one goes in
+    if own_looks is not None and any(_playas_change(c) for c in changes):
+        changes, own = own_looks.with_copies(DATA / 'own_looks', slot.get('account'), slot['file'], raw, changes)
     # 2026-12-10 the Completion tab's picks (Save Garage's, Trial) go first: they mark what is left AND raise its counter.
     # An older card for the same things (Collectibles, the challenge sets ...) marks them without the counter; after it,
     # nothing would be left to count and the 100% line would stay short for good.
@@ -1987,11 +2005,9 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
         todo = _after_completion(raw, first, changes, mp) if cp_n else changes
     else:
         mp, todo = None, changes
-    try:
-        data, plog = patch_save(first, todo, mp) if todo else (first, [])
-    except money.SaveError as e:
-        raise Fail(APP_CODES.get(str(e), 'save_' + str(e)), getattr(e, 'detail', '') or '')
-    data, oe_n = _oe_apply(data, oe)     # 0.7.6: the Outfit editor's slots, after the other changes (same upload)
+    # 0.7.6: the Outfit editor's slots after the other changes (same upload); 2026-12-11 (fourth review) when that order is
+    # refused, the editor's places the list does not write go first (_editor_first)
+    data, plog, oe_n, todo = _list_and_editor(first, todo, oe, mp)
     data, pk_n = _pocket_apply(data, pocket)   # 2026-12-08: pocket items (Adrenaline, Zombix ...), Save Garage's, Trial
     data, tr_n = _trophies_apply(data, trophies)   # 2026-12-10: trophies by name, Trial; last, so what is done already stays
     if not plog and not oe_n and not pk_n and not cp_n and not tr_n:
@@ -2001,6 +2017,9 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
     # 0.6.2 (the owner: "how can I know which car is added"): cars left out because the save already has them (or they were
     # picked twice); the Upload step names them. Each Prepare starts from the save as downloaded, so the list is this one's.
     skipped = [n for x in plog if isinstance(x, dict) and x.get('what') == 'cars_skipped' for n in x.get('cars') or []]
+    for x in plog:                  # 2026-12-11: the clothes that came with a saved outfit, and what was left out of it
+        if isinstance(x, dict) and x.get('what') == 'named' and neon_outfits is not None:
+            log(neon_outfits.named_say(x))
     with LOCK:
         if skipped:
             slot['skipped'] = skipped
@@ -2015,13 +2034,20 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
     kinds = {(x.get('src', 'inv'), x['inv'], x['idx']): x['kind'] for x in slot['items']}
     done = [{'kind': kinds.get((c.get('src', 'inv'), c['inv'], c['idx'])) or SRC_KIND.get(c.get('src')) or c.get('src') or 'other',
              'from': c['value'], 'to': int(c['newValue'])}
-            for c in todo if int(c['newValue']) != c['value']]     # todo: what was written after the Completion picks
+            for c in todo if int(c['newValue']) != c['value'] or c.get('repair') is True]     # todo: what was written after the Completion picks
+    # repair (2026-12-11, engine/bank.py): the bank's money moved to where shops spend it; the amount may be the same
     if slot.get('file') == LIBEDIT_FILE and slot.get('library'):
         if slot['library'].get('mode') == 'new':
             _libedit_save(slot, data, done, pol)
         else:
             _libedit_overwrite(slot, data, done, pol)
         return
+    if own:
+        try:
+            own_looks.keep(DATA / 'own_looks', slot.get('account'), slot['file'], own)
+        except OSError as e:             # no way back kept, so no look: the last prepared save stays as it was
+            raise Fail('look_not_kept', type(e).__name__)
+        log('Characters (Trial): the own look of %s is kept on this PC' % ' and '.join(own_looks.characters.NAME[i] for i, _ in own))
     # the History names each part once, in the order it was applied (2026-12-11: the Completion picks first)
     _import_slot(slot, data, ([{'kind': 'swap', 'from': 0, 'to': 1}] if slot.get('base') else [])
                  + ([{'kind': 'completion', 'from': 0, 'to': cp_n}] if cp_n else []) + done
@@ -2047,24 +2073,48 @@ def _pocket_mod():
     return consumables, featurelib.FeatureError
 
 
+# 2026-12-11: Save Garage 1.57.0 lists five more pocket items (the Trauma Kit, First Aid Kit, Energy Bar, Veterinary Pills
+# and Pet Snacks), marked 'experimental' (consumables.EXPERIMENTAL: never seen in a save). Its page shows them only behind
+# its Experimental switch and its 'all' never fills them. This editor has no such switch: they are not listed here, and a
+# Prepare that names one is refused (not_offered), never written.
+def _pocket_offered(r):
+    """consumables.read's answer without the items Save Garage marks experimental."""
+    for c in r.get('characters') or []:
+        c['consumables'] = [x for x in c.get('consumables') or [] if not x.get('experimental')]
+    return r
+
+
+def _pocket_no_experiment(CN, FE, pocket):
+    """Raises not_offered for a Prepare's 'pocket' that names an item Save Garage marks experimental (consumables.EXP)."""
+    for want in (pocket.values() if isinstance(pocket, dict) else ()):
+        for x in (want if isinstance(want, list) else ()):
+            try:
+                h = CN.items._hex(x)
+            except FE:
+                continue                         # Save Garage's own check refuses it (bad_request)
+            if h in CN.EXP:
+                raise FE('not_offered', x)
+
+
 def pocket_read(slot_file):
-    """/api/pocket: each character's pocket items, how many it carries and the most (read only)."""
+    """/api/pocket: each character's pocket items, how many it carries and the most (read only); not the experimental ones."""
     slot = _find_slot(slot_file)
     if not slot:
         raise Fail('bad_slot')
     CN, FE = _pocket_mod()
     try:
-        return CN.read(_slot_bytes(slot))
+        return _pocket_offered(CN.read(_slot_bytes(slot)))
     except FE as e:
         raise Fail('pocket_refused', 'Pocket items: %s.' % POCKET_SAY.get(str(e), str(e)))
 
 
 def _pocket_apply(data, pocket):
-    """(new bytes, number of items raised) for the Prepare's 'pocket'; logs each one."""
+    """(new bytes, number of items raised) for the Prepare's 'pocket'; logs each one. An experimental item: refused."""
     if not pocket:
         return data, 0
     CN, FE = _pocket_mod()
     try:
+        _pocket_no_experiment(CN, FE, pocket)
         out, plog = CN.apply(data, pocket)
     except FE as e:
         raise Fail('pocket_refused', 'Pocket items: %s.' % POCKET_SAY.get(str(e), str(e)))
@@ -2225,37 +2275,65 @@ OE_SAY = {
     'story_garment': 'is a story piece this character does not own yet. Take it off this outfit first: owning it early can stop the story',
     # 2026-12-11 review (save-safety-2): _oe_guard's refusal of a hideout watch, in words (the user saw the raw code)
     'hideout_watch': 'is a hideout watch this character does not own yet. Take it off this outfit first: owning it early can stop a gang hideout\'s watch counting',
+    # 2026-12-11 (Trial; the owner: "when I go in game, I have to see them"): _oe_guard's newer refusals
+    'not_shown': 'was never shown on this character by a console, so the outfit may not show. Take it off this outfit first',
+    'hidden_place': 'the game never lists this outfit place, so an outfit there does not show. It can only be emptied',
+    'list_full': 'the game shows 10 saved outfits at most (the hidden place counts). Empty one first',
 }
 # 2026-12-10 (an independent review): OE.apply adds every catalogue garment an outfit names to the wardrobe, and nothing
 # there checks money.STORY_GARMENTS, so 23 Mud Club stall pieces could be put into a save from before Thrillbillies with
 # one edit (Save Doctor: story stall 23, the softlock). The page only offers owned pieces (_oe_pieces), but /api/patch and
 # the two endpoints take any body: _oe_guard refuses it in the engine, before OE.check and OE.apply on every path. A story
-# piece the character already owns stays allowed (the game gave it; nothing is added). The flags that relax OE's own
-# checks are never sent by the page (ui/app.js oeBody): an edit carrying one is refused too.
-OE_FLAGS = ('allowUnwritten', 'allowUntested', 'acknowledgeUnverified')
+# piece the character already owns stays allowed (the game gave it; nothing is added). Of the three flags that relax OE's
+# own checks, two are never sent by the page: an edit carrying one is refused. The third, allowUnwritten, lets costume
+# pieces the character cannot be given into ONE outfit (2026-12-11, Trial; the owner, on pasting a share code into an outfit
+# slot: "it will get everything whats in code and apply it in this slot", as Save Garage does it): it is taken in an outfit
+# slot's target only, and only as true. Outfits like that were worn on a PS5, but the game may hide one or drop a piece.
+OE_FLAGS = ('allowUntested', 'acknowledgeUnverified')
+OE_ALLOW = 'allowUnwritten'
 
 
 def _oe_guard(OE, b, oe):
-    """Raises (a SaveError, as OE's own refusals) for an outfit edit the app never writes: one carrying a flag of OE_FLAGS
-    (bad_request), one naming a money.STORY_GARMENTS garment the character does not own (story_garment, with the
-    piece and the outfit), or one naming a money.LUXURY_WATCHES hideout watch it does not own (hideout_watch, the same
-    way). Nothing is read from the save unless the edit names a story garment or a hideout watch."""
+    """Raises (a SaveError, as OE's own refusals) for an outfit edit the app never writes: one carrying a flag of OE_FLAGS, or
+    OE_ALLOW anywhere but as true in a slot's target (bad_request), one naming a money.STORY_GARMENTS garment the character
+    does not own (story_garment, with the piece and the outfit), one naming a money.LUXURY_WATCHES hideout watch it does
+    not own (hideout_watch, the same way), with OE_ALLOW or without it, or, in a slot with OE_ALLOW, a piece made for the
+    other character's body (not_compatible, the same way; OE refuses that itself for the pieces its catalogue knows) or one
+    that hides the outfit of a character that does not own it (hides_outfit: lookcodes.needs_owning, body armour).
+    2026-12-11 (Trial; the owner: "when I go in game, I have to see them"; Save Garage 1.57.0's rules, by NotHGM, and two
+    stricter ones of our own), also refused, with OE_ALLOW or without it: a piece no console has shown on the character
+    (not_shown: neon_outfits.not_shown); body armour or another piece only an owner can wear (neon_outfits.owner_only) that
+    the character does not own, also in a whole outfit of the game (hides_outfit; a place whose record holds it already
+    keeps it, as in Save Garage); a record into the hidden place a1205245, which the game never lists (hidden_place: it may
+    only be emptied or left as it is). The 10 outfits are counted on the Prepare's result (_oe_ten), not here: the checks
+    of one place (outfit_editor_check, a pasted code) do not count, the same Prepare can empty another place. Nothing is
+    read from the save unless one of these can apply."""
     from sgx import featurelib, money as sgmoney
+    import lookcodes
     if isinstance(oe, dict):
         for c in oe.values():
             if not isinstance(c, dict):
                 continue
             slots = c.get('slots')
-            if any(f in c for f in OE_FLAGS) or (isinstance(slots, dict) and any(
-                    isinstance(x, dict) and any(f in x for f in OE_FLAGS) for x in slots.values())):
+            if any(f in c for f in OE_FLAGS + (OE_ALLOW,)) or (isinstance(slots, dict) and any(
+                    isinstance(x, dict) and (any(f in x for f in OE_FLAGS) or x.get(OE_ALLOW, True) is not True)
+                    for x in slots.values())):
                 raise featurelib.FeatureError('bad_request')
     plan = OE._norm(oe)                  # OE's own reading of the edit (ids parsed as apply parses them); raises as it does
+    allowed = OE._allowed(oe)            # the outfit slots with OE_ALLOW
+    N = neon_outfits
+    shy = N.not_shown() if N is not None else frozenset((0x408405aa, 0x7fe398da))
+    only = (lambda g, who: N.owner_only(g, OE.WHO.index(who))) if N is not None else lookcodes.needs_owning
     # 2026-12-11 review (save-safety-2): a hideout watch the character does not own is refused the same way (a gang hideout
     # gives it; owning it first can stop that watch counting, the 0.6.5 rule). The Outfit studio offered it as a plain
     # piece. No saved outfit in 584 saves here holds a watch its character does not own, so no slot gets stuck.
     story = [(who, si, g, st) for who, (slots, _ack, _unt) in plan.items() for si, (kits, _label, _flag) in slots.items()
-             for g, st in kits if (g & 0xffffffff) in money.STORY_GARMENTS or (g & 0xffffffff) in money.LUXURY_WATCHES]
-    if not story:
+             for g, st in kits if (g & 0xffffffff) in money.STORY_GARMENTS or (g & 0xffffffff) in money.LUXURY_WATCHES
+             or (g & 0xffffffff) in shy or only(g & 0xffffffff, who)
+             or (si in allowed.get(who, ()) and lookcodes.body_of(g) not in (None, who))]
+    hidden = getattr(OE.O, 'HIDDEN', 0xa1205245)
+    into = [(who, si, x) for who, (slots, _ack, _unt) in plan.items() for si, x in slots.items() if si == hidden and (x[0] or x[1])]
+    if not story and not into:
         return
     owned, evs = {}, {}
     s = featurelib.Save(b)
@@ -2272,7 +2350,17 @@ def _oe_guard(OE, b, oe):
                     evs[who], owned[who] = ev, {x & 0xffffffff for x in ev.owned}
             except (KeyError, ValueError, TypeError, StopIteration, IndexError):
                 pass                             # the wardrobe can't be read
-        if (g & 0xffffffff) not in owned[who]:
+        g32 = g & 0xffffffff
+        if g32 in shy:
+            code = 'not_shown'
+        else:
+            code = lookcodes.stays_out(who, evs[who], owned[who], g32)
+            if code is None and g32 not in owned[who] and only(g32, who):
+                code = 'hides_outfit'
+            if code == 'hides_outfit' and g32 not in owned[who] and only(g32, who) and evs[who] is not None \
+                    and any((k & 0xffffffff) == g32 for k, _ in evs[who].recs.get(si, ((), 0, 0))[0]):
+                code = None              # Save Garage 1.57.0: a place whose record holds it already keeps it
+        if code:
             # a slot the game filled can hold such a piece already (one save of 411 here: Peep Toe Stilettos in a saved
             # outfit, not owned). Any write of that slot would add it, so the message names the piece to take off.
             try:
@@ -2280,10 +2368,54 @@ def _oe_guard(OE, b, oe):
                 name = x.get('label') or x.get('name')
             except Exception:                    # noqa: BLE001 - a name for the message only
                 name = None
-            code = 'story_garment' if (g & 0xffffffff) in money.STORY_GARMENTS else 'hideout_watch'
             e = featurelib.FeatureError(code, '%08x%s' % (g & 0xffffffff, ' (%s)' % name if isinstance(name, str) and name else ''))
             e.part, e.field = 'outfitEditor', '%s:%08x' % (who, si)
             raise e
+    for who, si, (kits, label, flag) in into:            # the hidden place: emptied, or left as it is
+        try:
+            was = OE._Evidence(t, inv, who).recs.get(si) if t is not None else None
+        except (KeyError, ValueError, TypeError, StopIteration, IndexError):
+            was = None
+        if was is None or (tuple(was[0]), was[1], was[2]) != (tuple(kits), label, flag):
+            e = featurelib.FeatureError('hidden_place')
+            e.part, e.field = 'outfitEditor', '%s:%08x' % (who, si)
+            raise e
+
+
+def _oe_places(b):
+    """{character (0 Lucia, 1 Jason): {outfit place: whether it holds an outfit}} of the 11 places of the save b, or {} when
+    its outfits can not be read (OE.apply refuses a layout it can not read itself). A place holds an outfit unless it holds
+    the game's empty record or a leftover (neon_outfits._vacant, Save Garage's outfits._vacant): an empty record named
+    "Outfit" counts, as in Save Garage and on the page's list (the game writes it for an outfit the player saved with nothing
+    on, and lists it)."""
+    N = neon_outfits
+    if N is None:
+        return {}
+    try:
+        ents, secs, *_ = money._load(b)
+        E = N._outfit_entries(secs[money._sec(ents, N.SEC_LOOKS)])
+    except (money.SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return {}
+    return {n: {x['key']: not N._vacant(x) for x in e['slots'] if x['key'] in N.LABEL_SLOTS} for n, e in E.items()}
+
+
+def _oe_ten(before, out):
+    """2026-12-11 (Trial; the owner: "when I go in game, I have to see them"; Save Garage 1.57.0's rule, by NotHGM): raises
+    list_full (a SaveError, as OE's refusals) when, on the Prepare's result `out`, a character's 11 outfit places hold more
+    than LIST_LIMIT outfits and more than on `before`, the save as the Prepare got it: the game lists 10 a character, the
+    hidden place counts, a save that holds more already keeps them (never more than before). The places are counted as the
+    page counts them (_oe_places). The refusal names the first place that holds an outfit now and did not before."""
+    from sgx import featurelib
+    N = neon_outfits
+    was, now = _oe_places(before), _oe_places(out)
+    for n in sorted(now):
+        after, had = now[n], was.get(n)
+        if had is None or sum(after.values()) <= max(N.LIST_LIMIT, sum(had.values())):
+            continue
+        e = featurelib.FeatureError('list_full')
+        k = next((k for k in N.LABEL_ORDER if after.get(k) and not had.get(k)), None)
+        e.part, e.field = 'outfitEditor', ('%s:%08x' % (_oe()[0].WHO[n], k)) if k is not None else ''
+        raise e
 
 
 def _oe():
@@ -2292,13 +2424,16 @@ def _oe():
 
 
 def _oe_fail(e):
+    """outfit_refused for a refusal of the Outfit editor: its code in the brackets, early (the page finds it there and says
+    it in the user's language, ui/app.js errorText; a job's detail is cut at 300 characters), then the piece and OE_SAY's
+    sentence: 'Outfit editor (outfit lucia:a1205245, hidden_place): the game never lists ...'."""
     code = str(e) or 'bad_request'
     where = getattr(e, 'field', '') or ''
     detail = getattr(e, 'detail', None)
     what = OE_SAY.get(code, code)
     piece = (' Piece %s' % detail) if isinstance(detail, str) and detail else ''
-    slot = (' (outfit %s)' % where) if where else ''
-    return Fail('outfit_refused', ('Outfit editor%s:%s %s.' % (slot, piece, what)).replace(': ', ': ', 1))
+    head = ', '.join(x for x in (('outfit %s' % where) if where else '', code) if x)
+    return Fail('outfit_refused', 'Outfit editor (%s):%s %s.' % (head, piece, what))
 
 
 def outfit_editor_read(slot_file):
@@ -2347,18 +2482,35 @@ def _oe_pieces(OE, b, r):
     return r
 
 
-def outfit_editor_check(slot_file, oe):
-    """/api/outfit_editor_check: {who: {slot: [codes]}} for an edit, nothing written; a refusal is outfit_refused."""
+def outfit_editor_check(slot_file, oe, soft=False):
+    """/api/outfit_editor_check: {'problems': {who: {slot: [codes]}}} for an edit, nothing written; a refusal is
+    outfit_refused. soft (2026-12-11): a refusal is an answer, {'problems': {}, 'refused': {code, piece, who, slot, text}}
+    (piece: 8 hex or None, the one to take off; text: the sentence outfit_refused gives), so the page can say it in the
+    user's language; 'refused' is None when the check passes."""
     slot = _find_slot(slot_file)
     if not slot:
         raise Fail('bad_slot')
     OE, SE = _oe()
+    b = _slot_bytes(slot)
     try:
-        b = _slot_bytes(slot)
         _oe_guard(OE, b, oe)
-        return {'problems': OE.check(b, oe)}
+        r = {'problems': OE.check(b, oe)}
     except SE as e:
-        raise _oe_fail(e)
+        if not soft:
+            raise _oe_fail(e)
+        return {'problems': {}, 'refused': _oe_refused(OE, b, oe, e)}
+    return dict(r, refused=None) if soft else r
+
+
+def _oe_refused(OE, b, oe, e):
+    """A refusal of the Outfit editor as data (outfit_editor_check's soft)."""
+    import lookcodes
+    who, _, si = (getattr(e, 'field', None) or '').partition(':')
+    m = re.match(r'[0-9a-f]{8}\b', str(getattr(e, 'detail', None) or '')) if who else None
+    piece = m.group(0) if m else None
+    if who and str(e) == 'slot_clash':           # OE names no piece for two at one wardrobe place: the later one
+        piece = lookcodes.clash(b, who, OE._norm(oe)[who][0][int(si, 16)][0])
+    return {'code': str(e) or 'bad_request', 'piece': piece, 'who': who or None, 'slot': si or None, 'text': _oe_fail(e).detail}
 
 
 # 2026-12-10 Outfit studio (Trial; the owner: "like a dummy of Lucia and Jason ... mix and match items ... save the outfit as
@@ -2372,30 +2524,187 @@ def outfit_studio_read(slot_file, who):
         raise Fail('bad_slot')
     if type(who) is not int or who not in (0, 1):
         raise Fail('bad_request', 'Pick Lucia or Jason.')
-    import outfit_studio
+    import outfit_builder                # outfit_studio.studio and, 2026-12-11, the new Outfit editor's keys (read only)
     OE, SE = _oe()
     try:
-        return outfit_studio.studio(_slot_bytes(slot), who)
+        return outfit_builder.studio(_slot_bytes(slot), who)
     except SE as e:
         raise _oe_fail(e)
 
 
-def _oe_apply(data, oe):
-    """(new bytes, number of outfit slots changed) for the Prepare's 'outfitEditor'; logs each slot."""
-    if not oe:
-        return data, 0
+def _oe_write(data, oe, before=None):
+    """(new bytes, the editor's log) for the Prepare's 'outfitEditor', nothing logged yet; a refusal raises its Fail.
+    before (2026-12-11): the save as the Prepare got it, when this write is the Prepare's last: its result is held to the
+    10 outfits (_oe_ten). None: not counted (a write the list still comes after, or a test of the write alone)."""
     OE, SE = _oe()
     try:
         _oe_guard(OE, data, oe)
         out, olog = OE.apply(data, oe)
+        if before is not None:
+            _oe_ten(before, out)
+        return out, olog
     except SE as e:
         raise _oe_fail(e)
+
+
+def _oe_say(olog):
+    """Logs each outfit slot the editor wrote; returns how many."""
     n = 0
     for x in olog:
         if isinstance(x, dict) and x.get('what') == 'outfits':
             n += 1
-            log('Outfit editor (Trial, Save Garage by NotHGM): %s, %s piece(s)' % (x.get('label'), x.get('garments')))
-    return out, n
+            log('Outfit editor (Trial, Save Garage by NotHGM): %s, %s piece(s)%s' % (
+                x.get('label'), x.get('garments'), ', costume pieces allowed' if 'unwritten_garment' in (x.get('unverified') or ()) else ''))
+    return n
+
+
+def _oe_apply(data, oe, before=None):
+    """(new bytes, number of outfit slots changed) for the Prepare's 'outfitEditor'; logs each slot. before: _oe_write's."""
+    if not oe:
+        return data, 0
+    out, olog = _oe_write(data, oe, before)
+    return out, _oe_say(olog)
+
+
+def _list_then_editor(first, todo, oe, mp):
+    """(bytes, log, editor slots, todo): the other changes (patch_save, the list's among them), then the Outfit editor's
+    slots, the order since 0.7.6. The editor's write is the last: its result is held to the 10 outfits against `first`."""
+    try:
+        data, plog = patch_save(first, todo, mp) if todo else (first, [])
+    except money.SaveError as e:
+        raise Fail(APP_CODES.get(str(e), 'save_' + str(e)), getattr(e, 'detail', '') or '')
+    data, n = _oe_apply(data, oe, first)
+    return data, plog, n, todo
+
+
+def _list_and_editor(first, todo, oe, mp):
+    """_list_then_editor; when that is refused, _editor_first, and when that does not work either, the first refusal.
+    So an edit that was written before is written exactly as before."""
+    try:
+        return _list_then_editor(first, todo, oe, mp)
+    except Fail as e:
+        alt = _editor_first(first, todo, oe, mp) if todo and oe else None
+        if alt is None:
+            raise e
+        return alt
+
+
+# 2026-12-11 (fourth review of the Outfits work). The Outfit editor's proof that a character may wear a piece is the save it
+# is given (outfiteditor._whole: a copy of a whole outfit of the save passes). Written after the list ('named'), a copy lost
+# that proof when the list replaced the outfit it came from: Copy to, Empty, then an outfit of the list into the emptied
+# place (unowned_garment, 6 of 25 such moves on the test saves). And a place emptied in Create made no room for the list,
+# which counts it until the editor has run: the hidden place emptied to make room (no_outfit_slot, 40 of 40). So, when
+# the old order is refused: the editor's places the list does not write go first, on the save as downloaded; then the
+# list, with its count of now (value and newValue moved by the same number) and every pick in the place it would have
+# taken on the save as downloaded (neon_outfits._put_named's order), so nothing lands anywhere else than the page showed;
+# then the list's own places (its clears and the places its picks go to: an outfit of the list changed in Create needs
+# the clothes the list gives). A place emptied in Create stays for after the list when a place written after it uses one
+# of its pieces (its outfit is their proof). Not used (None): no list change, no editor place outside it, a save the
+# page did not see (its count), another row of the Prepare that the editor moved (a garment it gave), or any refusal.
+def _editor_first(raw, todo, oe, mp):
+    """(bytes, log, editor slots, todo) in the order above, or None, also for a request it cannot read (the old
+    refusal is what the page gets). todo is the page's own: the History shows the list's numbers as the old order does."""
+    try:
+        return _editor_first_try(raw, todo, oe, mp)
+    except Exception:                    # noqa: BLE001 (any doubt: the old order's refusal)
+        return None
+
+
+def _editor_first_try(raw, todo, oe, mp):
+    if neon_outfits is None or not isinstance(oe, dict):
+        return None
+    N = neon_outfits
+    named = [c for c in todo if isinstance(c, dict) and c.get('src') == 'named']
+    if not named:
+        return None
+    OE, SE = _oe()
+    from sgx import equip
+    try:
+        ents, secs, *_ = money._load(raw)
+        E = N._outfit_entries(secs[money._sec(ents, N.SEC_LOOKS)])
+    except (money.SaveError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return None
+    goes, places = {}, {}                # who -> the list's places; id(change) -> where each of its picks goes
+    for c in named:
+        n = c.get('inv')
+        e = E.get(n) if n in (0, 1) else None
+        pick, clear, place = c.get('pick') or [], c.get('clear') or [], c.get('place') or []
+        if e is None or OE.WHO[n] in goes or type(c.get('value')) is not int or type(c.get('newValue')) is not int \
+                or not all(isinstance(v, list) for v in (pick, clear, place)):
+            return None
+        try:
+            by_key = {x['key']: x for x in e['slots']}
+            clears = [N._key_of(x) for x in clear]
+            at = {x[0]: N._key_of(x[1]) for x in place}
+            if len(at) != len(place) or any(i not in pick for i in at):
+                return None              # a place for an outfit not picked, or twice: refused as always
+            free = [k for k in N.LABEL_ORDER if k != N.HIDDEN_SLOT and (k in clears or N._vacant(by_key[k]))
+                    and k not in at.values()]
+        except (money.SaveError, KeyError, IndexError, TypeError):
+            return None
+        auto = [i for i in pick if i not in at]
+        if len(auto) > len(free):
+            return None
+        at.update(zip(auto, free))
+        goes[OE.WHO[n]] = set(clears) | set(at.values())
+        places[id(c)] = [[i, '%08x' % at[i]] for i in pick]
+    pre, post = {}, {}
+    for who, c in oe.items():
+        if not isinstance(c, dict) or not isinstance(c.get('slots'), dict):
+            return None
+        mine, a, b = goes.get(who), {}, {}
+        for sk, x in c['slots'].items():
+            si = equip.parse_hash(sk) if isinstance(sk, str) else None
+            if si is None:
+                return None
+            (a if mine is not None and si not in mine else b)[sk] = x
+        if a:
+            pre[who] = dict(c, slots=a)
+        if b:
+            post[who] = dict(c, slots=b)
+    for who, c in list(pre.items()):     # an emptied place whose pieces a later place uses: after the list too
+        used = {g & 0xffffffff for x in ((post.get(who) or {}).get('slots') or {}).values() if isinstance(x, dict)
+                for k in (x.get('kits') or []) if isinstance(k, (list, tuple)) and k and isinstance(k[0], str)
+                for g in [equip.parse_hash(k[0])] if g is not None}
+        if not used:
+            continue
+        by_key = {x['key']: x for x in E[OE.WHO.index(who)]['slots']}
+        for sk, x in list(c['slots'].items()):
+            k = by_key.get(equip.parse_hash(sk))
+            if (x is None or (isinstance(x, dict) and not x.get('kits'))) and k is not None \
+                    and {g & 0xffffffff for g, _ in k['kits']} & used:
+                post[who]['slots'][sk] = c['slots'].pop(sk)
+        if not c['slots']:
+            del pre[who]
+    if not pre:
+        return None
+    key = lambda x: (x.get('src', 'inv'), x.get('inv'), x.get('idx'))
+    pol = mp if mp and _patch_policy(todo, mp) else None
+    try:
+        was = {key(x): x for x in money.scan(raw, pol)['items']}
+        if any((was.get(key(c)) or {}).get('value') != c['value'] for c in named):
+            return None                  # the page saw another save: refused as always
+        d0, log0 = _oe_write(raw, pre)                   # not counted yet: the list and the rest come after it
+        now = {key(x): x for x in money.scan(d0, pol)['items']}
+        out = []
+        for c in todo:
+            k = key(c) if isinstance(c, dict) else None
+            if id(c) in places and k in now:
+                d = now[k]['value'] - was[k]['value']
+                out.append(dict(c, value=c['value'] + d, newValue=c['newValue'] + d, place=places[id(c)]))
+            elif k is not None and k in was and (k not in now or now[k]['value'] != was[k]['value']):
+                return None
+            else:
+                out.append(c)
+        d1, plog = patch_save(d0, out, mp)
+        d2, log1 = _oe_write(d1, post, raw) if post else (d1, [])
+        if not post:
+            _oe_ten(raw, d2)                             # the result, held to the 10 outfits as in the old order
+    except (Fail, money.SaveError):
+        return None
+    log('Outfit editor (Trial): its places that the list does not write went first (a copy keeps the outfit it '
+        'comes from as its proof, an emptied place makes room)')
+    return d2, plog, _oe_say(log0) + _oe_say(log1), todo
 
 
 def _take_place(new, live, tries=30):
@@ -2713,6 +3022,7 @@ def car_look_delete(look_id):
 # ---- Share codes (0.8.9 Trial; the owner, 2026-12-10: "someone can share with others in our tool?"): Save Garage's SG1
 # outfit codes and SGV1 vehicle codes (engine/sharecodes.py, Save Garage by NotHGM, GPL-3.0). Nothing here writes a save:
 # a pasted outfit goes on through the Outfit editor (its checks and _oe_guard), a pasted car through the phone list.
+# 2026-12-11: the short codes of Save Garage 1.57.0 (SG2, SGV2) read the same way; both code routes give one as 'short'.
 def _share():
     import sharecodes
     from sgx import savedit
@@ -2747,6 +3057,55 @@ def share_outfit_code(slot_file, who, outfit):
         raise Fail('not_offered', 'this outfit cannot be read')
 
 
+def share_look_code(who, look):
+    """/api/share_look_code {who, look}: the SG1 code of an outfit of our own lists ('n57' of the game's outfit list, 'p12' a
+    "Wear now" preset), engine/lookcodes.py. No save is read."""
+    _, SE = _share()
+    import lookcodes
+    try:
+        return lookcodes.code(who, look)
+    except SE as e:
+        raise _share_fail(e)
+
+
+def share_kits_code(who, kits, label, flag):
+    """/api/share_kits_code {who, kits, label, flag}: the SG1 code of the outfit as it is on the page now, also before it is
+    saved (engine/lookcodes.py). No save is read."""
+    _, SE = _share()
+    import lookcodes
+    try:
+        return lookcodes.kits_code(who, kits, label, flag)
+    except SE as e:
+        raise _share_fail(e)
+
+
+def share_apply(slot_file, who, outfit, text, pick=None):
+    """/api/share_apply {slot, who, outfit, text, pick}: what a pasted share code, outfit file or piece number gives for one
+    outfit slot of the open save (lookcodes.apply), nothing written. 'problems' is the Outfit editor's own check of the
+    target (_oe_guard and OE.check, what its write goes through): a target it refuses is never handed out."""
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    _, SE = _share()
+    OE, _ = _oe()
+    import lookcodes
+    b = _slot_bytes(slot)
+    try:
+        r = lookcodes.apply(b, who, outfit, text, pick)
+    except SE as e:
+        raise _share_fail(e)
+    except (KeyError, IndexError, TypeError, ValueError, StopIteration) as e:
+        log('share code for an outfit slot: %r' % e)
+        raise Fail('not_offered', 'this outfit cannot be read')
+    if r.get('target'):
+        try:
+            _oe_guard(OE, b, lookcodes.edit(r))
+            r['problems'] = OE.check(b, lookcodes.edit(r))[r['who']][r['slot']]
+        except SE as e:
+            raise _oe_fail(e)
+    return r
+
+
 def share_car_code(slot_file, key):
     """/api/share_car_code {slot, key}: the SGV1 code of one car of the open save (read only)."""
     slot = _find_slot(slot_file)
@@ -2760,6 +3119,45 @@ def share_car_code(slot_file, key):
         raise _share_fail(e)
     except (KeyError, IndexError, TypeError, ValueError, struct.error):
         raise Fail('share_unsupported', 'this car cannot be read')
+
+
+def _share_parts(slot_file, fn, *a):
+    """2026-12-11 Trial: car parts codes (engine/partscode.py; the format is Save Garage's, NotHGM). Read only, as the other
+    share routes: the parts go on through the Car Studio's choices."""
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    import partscode
+    _, SE = _share()
+    b = _slot_bytes(slot)
+    try:
+        return getattr(partscode, fn)(b, *a)
+    except (SE, money.SaveError) as e:
+        raise _share_fail(e)
+    except (KeyError, IndexError, TypeError, ValueError, struct.error):
+        raise Fail('share_unsupported', 'these parts cannot be read')
+
+
+def share_parts_fit(slot_file, code):
+    """/api/share_parts_fit {slot, code}: an SGP code on every owned car the Car Studio can change and on the plain new car of
+    its model: what goes on, what is left out and why (partscode.fits)."""
+    return _share_parts(slot_file, 'fits', code)
+
+
+def share_parts_code(slot_file, key):
+    """/api/share_parts_code {slot, key}: the SGP3 code of an owned car's parts that differ from its plain build."""
+    return _share_parts(slot_file, 'car_code', key)
+
+
+def share_file(text):
+    """/api/share_file {text}: the outfits or cars of a Save Garage share file (engine/sharefiles.py), each read as
+    /api/share_read reads its code; nothing written."""
+    import sharefiles
+    _, SE = _share()
+    try:
+        return sharefiles.read(text)
+    except SE as e:
+        raise _share_fail(e)
 
 
 def share_picks():
@@ -4964,6 +5362,8 @@ def money_policy(pol=None):
             # without Test mode (policy_now(test=False): testMode 'on' is False there, also on the day tested.json
             # opens trials for users). check_changes refuses the change by name wherever this is off
             'playas': pol.get('owner') is True and pol.get('trials') is True and (pol.get('testMode') or {}).get('on') is True,
+            # 2026-12-11 Trial: the Characters category (engine/characters.py), the same rule as "Play as Mandy" above
+            'characters': pol.get('owner') is True and pol.get('trials') is True and (pol.get('testMode') or {}).get('on') is True,
             # 2026-12-03 Replace (a car out, the picked one in): a trial, so only where trials are open (the owner build)
             'replace': bool(pol['trials'] and rel['phonecars']),
             'preset_kinds': None if pol['testMode']['on'] else list(pol['presetKinds']), 'body_sets': pol['bodySets']}
@@ -4979,9 +5379,9 @@ def scan_save(data, mp):
     0.3.3's call itself, with the same result (tools and tests that stand in for money work). The pack is always on in
     money_policy(), so it counts only for a money that has it (money.explore_items): an older money.py standing in gets
     0.3.3's call; the same holds for "Play as" (money.playas_items; on in the owner build only, never in its library
-    editor)."""
+    editor) and for the Characters category (money.npc_look_items, 2026-12-11)."""
     pack = mp.get('explore') and hasattr(money, 'explore_items')
-    playas = mp.get('playas') and hasattr(money, 'playas_items')
+    playas = mp.get('playas') and hasattr(money, 'playas_items') or mp.get('characters') and hasattr(money, 'npc_look_items')
     return money.scan(data, mp) if mp.get('phone') or mp.get('gangops') or pack or playas else money.scan(data)
 
 
@@ -4992,8 +5392,10 @@ def _explore_change(c):
 
 
 def _playas_change(c):
-    """A change of a "Play as" row (money.playas_items; 2026-12-10 Trial, engine/play_as.py)."""
-    return isinstance(c, dict) and c.get('src') == 'playas'
+    """A change that puts a look on a character: a "Play as" row (money.playas_items; 2026-12-10 Trial, engine/play_as.py) or a
+    row of the Characters category (money.npc_look_items; 2026-12-11 Trial, engine/characters.py). Both have their own
+    switch in money_policy(), named as the change's src is."""
+    return isinstance(c, dict) and c.get('src') in ('playas', 'characters')
 
 
 def _patch_policy(changes, mp):
@@ -5118,7 +5520,7 @@ def check_changes(slot, changes, pol):
             pick = ch['pick']
             if not isinstance(pick, list) or any(type(i) is not int or not 0 <= i < size for i in pick):
                 raise Fail('save_not_in_catalog')
-    if any(_playas_change(c) for c in changes) and not money_policy(pol).get('playas'):
+    if any(_playas_change(c) and not money_policy(pol).get(c['src']) for c in changes):
         raise Fail('trial_not_allowed', 'play as look')      # 2026-12-11: no card in this policy (a users' build, the
     if not pol['trials']:                                    # library editor): refused by name, before anything is made
         found = _trial_picks(changes)
@@ -5473,6 +5875,28 @@ def _slot_title(d):
     return _TITLES[d]
 
 
+def _characters_view(slots):
+    """state.characters, the Characters category (2026-12-11 Trial; only where money_policy has it on): {'looks':
+    characters.looks(), each with 'pic' (its picture in ui/, when this build has the file), 'kept': {slot file: [Lucia's,
+    Jason's]}} with {'at', 'slot', 'here' (it is this slot's own), 'same' (the save has that very look on now)} of the own
+    look kept on this PC for this save (own_looks.find), or None. Told here and not in the rows: the page drops its picks when
+    a save's rows change, and a Prepare keeps a new copy. The copy itself stays here, and so do the two values of the rows
+    that find it, 'game' and 'own': they go out of `slots`, which is public_state's own copy."""
+    looks = []
+    for lk in own_looks.characters.looks():
+        pic = 'playas-mandy.webp' if lk['id'] == 'mandy' else 'characters/%s.webp' % lk['id']     # the owner's own photo: Mandy
+        looks.append(dict(lk, pic=pic if (UI / pic).is_file() else None))
+    kept = {}
+    for sl in slots:
+        for it in sl['items']:
+            if it.get('kind') == 'characters':                       # two rows or none, Lucia's first (money.npc_look_items)
+                game, mark = it.pop('game', None), it.pop('own', None)
+                k = own_looks.find(DATA / 'own_looks', sl.get('account'), sl['file'], it['inv'], game)
+                kept.setdefault(sl['file'], []).append({'at': k['at'], 'slot': k['slot'], 'here': k['here'],
+                                                        'same': k['here'] and k['mark'] == mark} if k else None)
+    return {'looks': looks, 'kept': kept}
+
+
 def public_state():
     cat = catalog_summary()                     # outside LOCK: the first call reads the catalog (main() warms it up)
     v6 = ipv6_view()                            # outside LOCK too: it reads this PC's network adapters
@@ -5484,6 +5908,7 @@ def public_state():
             hide.add('named')                                           # 0.6.5: the game's list goes with the saved outfits
         kinds = set(pol['presetKinds'])
         s = json.loads(json.dumps({k: v for k, v in STATE.items()}))
+        s['characters'] = _characters_view(s['slots']) if own_looks is not None and money_policy(pol).get('characters') else None   # 2026-12-11
         for sl in s['slots']:
             sl['title'] = _slot_title(sl.get('dir')); sl['region'] = REGIONS.get(sl['title']) if sl['title'] else None
             sl.pop('dir', None); sl.pop('account', None); sl.pop('base', None); sl.pop('policySig', None)
@@ -5801,11 +6226,11 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, phone_stop())
             if path == '/api/fs_list':            # the phone's folder browser (read only)
                 return self._send(200, fs_list(body.get('path') if isinstance(body, dict) else ''))
-            if path == '/api/studio':            # Car Studio: the rims (families, labels) and the source label
+            if path == '/api/studio':            # Car Studio: the rims (families, labels; 'n' the game's own name, 2026-12-11) and the source label
                 rd = neon_vehicles.rims_data() if neon_vehicles else {'ok': False}
                 return self._send(200, {'ok': bool(rd.get('ok')), 'families': rd.get('families') or [],
                                         'label': (rd.get('source') or {}).get('label'),
-                                        'rims': [{'m': r['m'], 'h': '%08x' % r['hash'], 'l': r['label'], 'f': r['family']}
+                                        'rims': [dict({'m': r['m'], 'h': '%08x' % r['hash'], 'l': r['label'], 'f': r['family']}, **({'n': r['name']} if r['name'] else {}))
                                                  for r in (rd.get('rims') or {}).values()]})
             if path == '/api/inspect':           # 2026-12-10: Inspect save, what a save holds (read only; {slot} or {source}; no PS5 needed
                                                  # for a save of the Save Swap list)
@@ -5914,10 +6339,22 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, share_read(body.get('text')))
             if path == '/api/share_outfit_code':  # 0.8.9 Trial: an outfit of the open save as an SG1 code
                 return self._send(200, share_outfit_code(body.get('slot'), body.get('who'), body.get('outfit')))
+            if path == '/api/share_look_code':   # 2026-12-11 Trial: an outfit of our own lists as an SG1 code (no save read)
+                return self._send(200, share_look_code(body.get('who'), body.get('look')))
+            if path == '/api/share_kits_code':   # 2026-12-11 Trial: the outfit on the page as an SG1 code (no save read)
+                return self._send(200, share_kits_code(body.get('who'), body.get('kits'), body.get('label'), body.get('flag')))
+            if path == '/api/share_apply':       # 2026-12-11 Trial: a pasted code for one outfit slot, nothing written
+                return self._send(200, share_apply(body.get('slot'), body.get('who'), body.get('outfit'), body.get('text'), body.get('pick')))
             if path == '/api/share_car_code':    # 0.8.9 Trial: a car of the open save as an SGV1 code
                 return self._send(200, share_car_code(body.get('slot'), body.get('key')))
             if path == '/api/share_picks':       # 0.8.9 Trial: the ready shared builds
                 return self._send(200, share_picks())
+            if path == '/api/share_parts_fit':   # 2026-12-11 Trial: a car parts code (SGP) on the cars of the open save
+                return self._send(200, share_parts_fit(body.get('slot'), body.get('code')))
+            if path == '/api/share_parts_code':  # 2026-12-11 Trial: the changed parts of a car as an SGP3 code
+                return self._send(200, share_parts_code(body.get('slot'), body.get('key')))
+            if path == '/api/share_file':        # 2026-12-11 Trial: a share file with several outfits or cars
+                return self._send(200, share_file(body.get('text')))
             if path == '/api/car_look_save':
                 return self._send(200, car_look_save(body.get('source'), body.get('k'), body.get('name')))
             if path == '/api/car_look_delete':
@@ -5961,9 +6398,9 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/outfit_editor':     # 0.7.6 Trial: Save Garage's Outfit editor reads the outfit slots (read only)
                 return self._send(200, outfit_editor_read(body.get('slot')))
             if path == '/api/outfit_editor_check':   # 0.7.6 Trial: checks an outfit edit, nothing written
-                return self._send(200, outfit_editor_check(body.get('slot'), body.get('edit')))
+                return self._send(200, outfit_editor_check(body.get('slot'), body.get('edit'), body.get('soft') is True))
             if path == '/api/outfit_studio':     # 2026-12-10 Trial: the Outfit studio's data for one character (read only)
-                return self._send(200, outfit_studio_read(body.get('slot'), body.get('who')))
+                return self._send(200, raw=json.dumps(outfit_studio_read(body.get('slot'), body.get('who')), ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
             if path == '/api/swap':              # Save Swap into the slot on the page; then Upload as after any edit
                 source, slot = str(body['source']), str(body['slot'])
                 return self._send(200, {'job': start_job('patch', lambda: job_swap(source, slot))})
@@ -6052,6 +6489,13 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.9.4': [   # 2026-12-11, the owner: "push it when make monbey spendable session is complete, then push all to users!"
+        ('New', 'Outfits (Trial): hundreds of ready outfits by story chapter and more. One that would not show in the game is greyed, with the reason.'),
+        ('New', 'My wardrobe and Create (Trial): change an outfit piece by piece, copy or remove it. Outfits follow Save Garage 1.57.0’s rules.'),
+        ('Improved', 'Share codes (Trial): paste a code from a friend or Save Garage, or copy one. It now says when a code is old or not everyone can add it.'),
+        ('Improved', 'New category tiles, a wider page and a new Clothes page. Cars: versions open under the card, the Car Studio has an Interior tab.'),
+        ('New', 'Money page (Trial): Max fills only what shops can spend; stuck money can be fixed. Garage page: move, swap, tune, share or upgrade a car.'),
+        ('Fixed', 'When GarlicSaves sends no transfer key, a download now says so, instead of telling you to go to the PS5 home screen.')],
     '0.9.3': [   # 2026-12-11, the owner: "fix them all"
         ('Improved', 'Edit save: a warning when this save still has prepared changes that the next Prepare would replace.'),
         ('Fixed', 'Outfit studio: "Check and add to changes" now says so when nothing is on yet.'),

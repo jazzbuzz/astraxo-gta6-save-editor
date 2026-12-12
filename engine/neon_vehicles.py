@@ -2041,12 +2041,14 @@ _RIMS = {}
 
 
 def rims_data():
-    """engine\\rims\\rims.json, loaded once: {ok, rims {hash: rim}, liveries {model id: set}, families, source}."""
+    """engine\\rims\\rims.json, loaded once: {ok, rims {hash: rim}, liveries {model id: set}, families, source}. A rim's 'name'
+    (2026-12-11) is the game's own ("Sakiyama Cup Hero Rims"), None for the 94 without one; 'label' is ours ("Race 008")."""
     if not _RIMS:
         try:
             with open(os.path.join(_base(), 'rims', 'rims.json'), 'rb') as f:
                 d = json.loads(f.read())
-            rims = {r['hash']: r for r in d['rims'] if type(r.get('hash')) is int and r['hash'] == joaat(r['m'])}
+            cp = car_parts.load(_base())
+            rims = {r['hash']: dict(r, name=cp['rim_names'].get(r['hash'])) for r in d['rims'] if type(r.get('hash')) is int and r['hash'] == joaat(r['m'])}
             mods = {}                                   # rims\mods.json: {model: {slot: {hex: part name}}}, each name = its hash
             try:
                 with open(os.path.join(_base(), 'rims', 'mods.json'), 'rb') as f:
@@ -2060,7 +2062,7 @@ def rims_data():
             except (OSError, ValueError, AttributeError, TypeError):
                 mods = {}
             # 0.8.9: every mod slot of every car, with the proof of each part (engine\neon\car_parts.json)
-            mods = car_parts.merged(car_parts.load(_base()), mods)
+            mods = car_parts.merged(cp, mods)
             _RIMS.update(ok=bool(rims), rims=rims, liveries={k: set(v) for k, v in (d.get('liveries') or {}).items()},
                          families=list(d.get('families') or []), source=d.get('source') or {}, by_m={r['m']: r for r in rims.values()},
                          mods=mods)
@@ -2143,23 +2145,27 @@ def plate_parts(m, parts):
     why). A car with a plate design or frame: its parts as they are. Else a design and a frame are added: the pair a
     car of the same model has in the game's own saves (why None), else the pair of its plain build, or the one most
     cars of its class have ('plate_unproven', a Trial). 'no_plate_parts' (ok False) for a model the game gives no plate
-    (aircraft, bicycles, boats, tanks ...) or with nothing to copy."""
+    (aircraft, bicycles, boats, tanks ...) or with nothing to copy. 2026-12-11: a design the list has since Save Garage
+    1.57.0 (plates.more: the "County Government" of a police car) is the car's design too, so no second one is put beside it;
+    what is said of the car (ok, why) is what it was."""
     pl = car_parts.load(_base())['plates']
-    both = pl['design'] | pl['frame']
+    both = (pl['design'] | pl['frame']) - pl['more']
     if not both or any(p in both for p in parts):
         return list(parts), True, None
     mid = m.get('base') or m['id']
     base = catalog_data()['by_id'].get(mid) or m
+    has = any(p in pl['more'] for p in parts)
+    with_ = lambda pair: list(parts) + ([] if has else list(pair))      # noqa: E731
     if mid in pl['pair']:
-        return list(parts) + list(pl['pair'][mid]), True, None
+        return with_(pl['pair'][mid]), True, None
     if mid and mid.endswith('_police') and mid[:-7] in pl['pair']:      # review 2: a police model (the Montagne's): its plain model's
-        return list(parts) + list(pl['pair'][mid[:-7]]), True, 'plate_unproven'      # pair, never seen on it: a Trial
+        return with_(pl['pair'][mid[:-7]]), True, 'plate_unproven'      # pair, never seen on it: a Trial
     own = [p for p in (base.get('build') or {}).get('parts') or () if p in both]
     if own:
-        return list(parts) + own, True, 'plate_unproven'
+        return with_(own), True, 'plate_unproven'
     if base.get('class') in pl['no_plate_class'] or mid in pl['no_plate'] or base.get('class') not in pl['class_pair']:
         return list(parts), False, 'no_plate_parts'
-    return list(parts) + list(pl['class_pair'][base['class']]), True, 'plate_unproven'
+    return with_(pl['class_pair'][base['class']]), True, 'plate_unproven'
 
 
 def _hex8(v):

@@ -25,7 +25,8 @@ for f in saves:
         continue
     if any(c['problem'] for c in r['characters']):
         continue
-    low = [(c['key'], x) for c in r['characters'] for x in c['consumables'] if x['state'] in ('add', 'raise')]
+    # 2026-12-11: Save Garage 1.57.0 lists 5 experimental items too (consumables.EXPERIMENTAL): never filled here
+    low = [(c['key'], x) for c in r['characters'] for x in c['consumables'] if x['state'] in ('add', 'raise') and not x['experimental']]
     if not low:
         continue
     try:
@@ -37,8 +38,9 @@ for f in saves:
     r2 = CN.read(new)
     after = {(c['key'], x['key']): x for c in r2['characters'] for x in c['consumables']}
     before = {(c['key'], x['key']): x for c in r['characters'] for x in c['consumables']}
-    check(n == len(low) and all(after[k]['value'] == max(v['value'], v['max']) for k, v in before.items()),
-          '%s: %d pocket items filled to the most, none lowered' % (os.path.basename(f), n))
+    check(n == len(low) and all(after[k]['value'] == (v['value'] if v['experimental'] else max(v['value'], v['max'])) for k, v in before.items()),
+          '%s: %d pocket items filled to the most, none lowered, none of the %d experimental ones written'
+          % (os.path.basename(f), n, sum(v['experimental'] for v in before.values())))
     import money
     money.scan(new)
     check(True, '%s: the filled save still reads (money.scan)' % os.path.basename(f))
@@ -51,6 +53,33 @@ for f in saves:
     if tried >= 2:
         break
 check(tried >= 1, 'tried on %d real saves' % tried)
+# 2026-12-11: the five items Save Garage 1.57.0 marks experimental (it shows them only behind its Experimental switch)
+exp = sorted(CN.EXP)
+check(len(exp) == 5 and not set(exp) & set(CN.ORDER) and {CN.LABEL[h] for h in exp} >= {'Trauma Kit', 'First Aid Kit', 'Energy Bar', 'Pet Snacks x10'},
+      'the 5 experimental items (Trauma Kit, First Aid Kit, Energy Bar, Veterinary Pills, Pet Snacks) are not in Save Garage\'s "all"')
+real_find = app._find_slot
+try:
+    app._find_slot = lambda n: {'base': saves[0]} if n == 'POCKET-test' else None
+    got = app.pocket_read('POCKET-test')
+finally:
+    app._find_slot = real_find
+whole = CN.read(open(saves[0], 'rb').read())
+check(all(len(c['consumables']) == len(CN.CONSUMABLES) and not any(x['experimental'] for x in c['consumables']) for c in got['characters'] if not c['problem'])
+      and [[x for x in c['consumables'] if not x['experimental']] for c in whole['characters']] == [c['consumables'] for c in got['characters']]
+      and any(x['experimental'] for c in whole['characters'] for x in c['consumables']),
+      '/api/pocket lists the %d items Save Garage fills, not its experimental ones' % len(CN.CONSUMABLES))
+b0 = open(saves[0], 'rb').read()
+for h in exp:
+    try:
+        app._pocket_apply(b0, {'lucia': ['%08x' % h], 'jason': 'all'})
+        check(False, 'an experimental item (%s) is refused' % CN.LABEL[h])
+    except app.Fail as e:
+        check(e.code == 'pocket_refused' and 'not offered' in e.detail, 'an experimental item (%s) is refused, not written (pocket_refused, not offered)' % CN.LABEL[h])
+try:
+    app._pocket_apply(b0, {'jason': ['0x%08X' % exp[0]]})
+    check(False, 'an experimental item written as 0x and capitals is refused too')
+except app.Fail as e:
+    check(e.code == 'pocket_refused' and 'not offered' in e.detail, 'an experimental item written as 0x and capitals is refused too')
 same, n0 = app._pocket_apply(b'xyz', None)
 check(same == b'xyz' and n0 == 0, 'no pocket pick: nothing done')
 try:

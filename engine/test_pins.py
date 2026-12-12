@@ -64,41 +64,85 @@ ROUND_0_6_4 = {   # 0.6.4's round (BASE 0.6.3), kept for the record: those lines
 # ROUND: a module that is not in BASE and not here, or whose bytes differ from the hash here, is a difference no test
 # expects. tools\pins_round.py leaves a module named here alone. Each next update (BASE moved): empty it.
 NEW_MODULES = {
+    # 2026-12-11 Trial: money that shops can spend: what the game keeps where, and the one writer of every money change. Calls
+    # Save Garage's money module (engine/sgx). Its own tests: engine/test_bank.py
+    'bank.py': '4bc83400cfd5bce37cf3270bc7ed5efe7a62369d5811237f9aafc955a3123fa4',
     # 2026-12-11, 0.9.1: is IPv6 on for the PS5's network adapter, and the button that turns it on (Windows asks the user).
     # Its own tests: engine/test_ipv6.py
     'ipv6.py': '26b2bbd77bc0b1cff76bf68eb4f0822afe8a545f9979083c3e54d00a00810b4e',
     # 2026-12-10 Trial: the editor's side of the exploration pack (engine/contrib, by Whiteshark): rows for money.scan and
     # the checked apply for money.patch. Its own tests: engine/test_explore_trials.py
-    'explore_trials.py': '34d434b3bcdf0f08d73775e6a218df2db61caf21ccf653b1f1d9aec4f4ab9158',
+    # 2026-12-11 (engine/sgx is all of Save Garage 1.57.0): the scan gate it asks for stays ours, story plus Wyman
+    # (money.SCAN_GATE); 1.57.0's default opens on the story alone
+    'explore_trials.py':'f77dbc4fe3147051b5eacea7e57e120490ce3a5cc5d12a5f964d863d5fd89441',
     # 2026-12-10 Trial: the owner build's clothes pictures from savegarage.dev. Its own tests: engine/test_sgpics.py
-    'sgpics.py': '1629e1fb150b9438bc6bf609ad3d65f92e6dfb2aef4264d8b37318289e86a93a',
+    'sgpics.py': '6f8a45b18485d79c60f30a20de1ceb70ff40e0361fc6f2638358cb0ffedcbaed',
     # 2026-12-10 Trial: Save Garage's Completion tab (engine/sgx does the writing). Its own tests: engine/test_completion.py
-    'completion.py': '7cdf4aa59cd12ff1e21613dacd47a51857d5a275ce25559e3c3bd3f0d7b78c7b',
+    # 2026-12-11 (1.57.0): no Apply again for the stunt ticks, the range rewards and Bret (NOT_AGAIN); the scan gate of its
+    # collectibles check stays story plus Wyman (money.SCAN_GATE)
+    'completion.py':'fe1b8bef610c7ffd846e49b7a17165f4c6c8e610bbb139b70f2a9fcffd51d717',
     # 2026-12-10 Inspect save (the owner's idea; read only): what a save holds, for its page and "Copy as text".
     # Reviewed twice (second check: safe to add). Its own tests: engine/test_inspect_save.py
-    'inspect_save.py': 'ae77d94f79d320c1bc481721acba6f8a6508262ae17e3201c672c6f87958b172',
+    # 2026-12-11: a rim is shown by the game's own name, ours behind it; BuckMe's pending money and the bed stash by name
+    # (engine/bank.py), an empty one is not listed; a bank without a money row (bank.py's 'empty' row) is still no row
+    # here: not known while its last ledger record has money
+    'inspect_save.py': '095162463f5c8e3ec0cf3b0296bc92d79be68b415945f0f97b233543a9da69c5',
     # 2026-12-10 Trial: Outfit studio (the owner's wish). outfit_studio.py only reads (the page's lists and rules);
     # stage3d.py is the guarded pass-through to savegarage.dev for the 3D models (security review, then a review of
     # the whole feature, fixes made). Their own tests: engine/test_outfit_studio.py, engine/test_stage3d.py
     # 2026-12-11: both as they are after the review of 0.8.9 (hideout watches in the studio data; one deadline for a
     # download, the manifest read outside the lock, models of another kind dropped), each fix reviewed twice
-    'outfit_studio.py': '75b3f527eaf36c520f2a2582771dd481a052a92de82e9b311bcd71f70b75b07b',
-    'stage3d.py': 'b4b67848300297cfef01675e5b8e503bae886f4952d2bdb71e0d90df1529a03a',
+    # 2026-12-11 Trial: the new Outfit editor's data (read only: styles with colours, categories, all 11 outfits). Its own
+    # tests: engine/test_outfit_builder.py
+    # 2026-12-11 (Trial, 1.57.0): no colour no console has shown on the character (neon_outfits.not_shown) or that 1.57.0
+    # no longer offers (tryonpieces.NOT_SHOWN); a piece gets only the ways 1.57.0's check takes for it
+    'outfit_builder.py':'e55e151479b4519527b46db461fccf2d871aee79e99359a94d64fe56da33e64d',
+    # 2026-12-11 (Trial): outfit_studio.py also lists the story looks, the modded ones and the costumes of the Outfits page
+    # (kinds 'story', 'modded', 'costume', the group of a story look); 'also' on a look: the numbers with the same clothes
+    # 2026-12-11 (Trial, 1.57.0): a ready look leaves out the owner-only pieces the character does not own ('leftOut')
+    'outfit_studio.py':'a45309912858e4d351c2debc305e246c678f8bfb25db31fec0892e5338cc4e00',
+    'stage3d.py': '4e9c81ac9c921e279c9c771b5a85b35ec2a0e7890a5dfc7e8828cf48921493f7',
     # 0.8.9 cars: which part fits which slot, its name and its shop item (data: neon/car_parts.json). Its own tests:
     # engine/test_car_parts.py
-    'car_parts.py': '97e88fd173609cd79f5a669a3fb843dfde3a877408af226c15c1ca6c4f8d2fcf',
+    # 2026-12-11: a car may name more than one shared list of parts, the game's names (parts, rims), one name once in a list
+    'car_parts.py': 'ef09cfcde0008bf9a1efe9828f9325987bcccbe913fc51a4ccdae3660bbb0edc',
     # 2026-12-10 Trial: trophies by name (the list and the writers for 11 of them). Its own tests: engine/test_trophies.py
     'trophies.py': 'f79bf20a601ff80e2b2cdfcd38f401554bf0247ffc93410cac1db9ce76ed4e84',
+    # 2026-12-11 Trial: car parts codes (the owner, 2026-12-11). partscode.py reads and makes Save Garage's SGP1, SGP2 and SGP3
+    # codes and says which parts go on which car of the open save; sharefiles.py reads its files with several outfits or
+    # cars. Both write nothing: parts go into a save through the Car Studio's own writer. Their own tests:
+    # engine/test_parts_codes.py, engine/test_share_files.py
+    # 2026-12-11 (engine/sgx is 1.57.0, whose outfitshare.encode writes SG2): sharefiles.py, sharecodes.py and lookcodes.py
+    # make the long outfit code with its encode_sg1, as before; vehiclecode.py: 1.57.0's standoutdata holds its new build
+    # (the SGV1 writer still leaves it out), and the upgrades' words are no model's own body part, as in 1.57.0
+    'partscode.py':'16fa61336b3912c61027b880833ede720f4802306592ebfc2f5d2a0844a99ac8',
+    'sharefiles.py': 'b61629258a06d52041605cc87109a2185148c850cc580f0da0c8e0475b532b17',
     # 0.8.9 Trial: share codes (the owner, 2026-12-10). sharecodes.py reads pasted SG1/SGV1 codes and makes the code of an
     # outfit or car of the open save (writes nothing); vehiclecode.py is a modified part of Save Garage 1.56.0's
     # vehicleshare.py (NotHGM, GPL-3.0). Their own tests: engine/test_share_codes.py
-    'sharecodes.py': '46f5f6b998bc3d6f95cba0c8ca6228e0818fe2a3f4395a8f4469d1b57ae8fa73',
-    'vehiclecode.py': '11a76ddecfc241c2431ff7cf45fb5207bcae343b4ba9a294b68ff9cbe7cb1a42',
+    # 2026-12-11: sharecodes.read hands a text with a parts code (and no car or outfit code) to partscode.py
+    # 2026-12-11: both read (and make) the short SG2 and SGV2 codes of Save Garage 1.57.0 too; the checks a code goes
+    # through and every answer for a long code stay as they were. Their tests: engine/test_share_short.py
+    # 2026-12-11, the review of the Share codes tab: a text with several codes gives the first that can be read and says how
+    # many others there are ('others'); a made code says who can't add it: 'mayRefuse' (outfit), 'pickWhy' and 'saveGarage'
+    # (car). The checks a code goes through stay as they were. Same test file
+    'sharecodes.py': 'c19b8cde5cdafb06e0adc500cdfb00acaa60fc6b0d653ca78c724e016eb9625f',
+    'vehiclecode.py': '0e5cc98b357fce8476891a56c7f4a971dfe7840b943ba9c39f16c78fdf39bd1c',
     # 2026-12-10 Trial, in the owner's build only: Play as Mandy. play_as.py writes the look into Lucia's entry of
     # PlayerAppearance and checks the result before it returns it; play_as_looks.py is its data (tools/gen_play_as.py
     # makes it from the two community saves). Reviewed four times, fixes made. Their own tests: engine/test_play_as.py
     'play_as.py': '3ff3dd9edfb791a08eae180a3eb53bf3ccf9f9a334b93e6afc5a15dc070e5f6c',
     'play_as_looks.py': '04c964469bf210259c7f055986f7b33160164ae0ed3a4928b7909d140154e781',
+    # 2026-12-11 Trial: an outfit's or a piece's share code for one place of the wardrobe (reads codes through
+    # sharecodes.py, writes nothing). Its own tests: engine/test_lookcodes.py
+    # 2026-12-11 (1.57.0): the pieces only an owner can wear by Save Garage's own rule (outfits.owned_only)
+    'lookcodes.py':'0cae60e11562654de634cd99155f3bb67280ef244a02ca5ebe1abc9bcc5c4850',
+    # 2026-12-11 Trial, in the owner's build only: the Characters category. characters.py puts the look of another
+    # character on Lucia or Jason (Save Garage 1.57.0's character looks in engine/sgx; Mandy through play_as.py) and takes
+    # it off again, with its own checks; own_looks.py keeps the own look in the app's data folder first. Their own tests:
+    # engine/test_characters.py
+    'characters.py': 'bd1df089a1424b8bf42060e5e4d20cfea3d685bf8848449e9189ab181cd0117c',
+    'own_looks.py': 'd7fb8643e7162176d78932d6446fc7ec43711c3d5ba5996d9d46d2719d52c903',
 }
 # module-level names an update changes on purpose every time (test_api040 and test_whats_new pin their values)
 RELEASE_NAMES = {'VERSION', 'WHATS_NEW'}

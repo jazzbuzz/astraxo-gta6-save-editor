@@ -311,7 +311,7 @@ check(len(P) == 56 and sum(p['nth'] == 0 for p in P) == 27 and sum(p['nth'] == 1
 # 9dc7a0b3, 8 kits), with his screenshot rims/outfits/jason_police.webp
 OWN = [p for p in cat['presets'] if p.get('own')]
 _jp = os.path.join(HERE, 'rims', 'outfits', 'jason_police.webp')
-check(len(OWN) == 5 and OWN[0]['i'] == 56 and OWN[0]['nth'] == 1 and OWN[0]['name'] == 'Jason Police' and len(OWN[0]['kits']) == 8
+check(len(OWN) >= 5 and OWN[0]['i'] == 56 and OWN[0]['nth'] == 1 and OWN[0]['name'] == 'Jason Police' and len(OWN[0]['kits']) == 8
       and not OWN[0]['bodySet'] and OWN[0]['pic'] == 'jason_police' and os.path.isfile(_jp)
       and hashlib.sha256(open(_jp, 'rb').read()).hexdigest() == OWN[0]['picSha'] == O.own_pic('jason_police') and O.own_pic('nope') is None,
       'own outfits: Jason Police is outfit 56 (Jason, 8 kits), its picture there with the sha256 outfits.json names')
@@ -321,11 +321,39 @@ _L3 = [(57, 'Checkered Racer', 'lucia_checkered_racer', 11, '4c68467ef980fd23'),
 check([(p['i'], p['name'], p['pic'], len(p['kits']), O.kits_fp(p['nth'], p['kits'])) for p in OWN[1:4]] == _L3 and all(p['nth'] == 0 and not p['bodySet'] for p in OWN[1:4]),
       "own outfits: Lucia's three (57-59) hold exactly the kits her saved outfits held")
 # 0.8.9 Trial, the owner 2026-12-10: "add it" (a shared SG1 code): Jason's Blue Fur Mascot, the code's kits as they are, marked trial
-check([(p['i'], p['name'], p['pic'], len(p['kits']), O.kits_fp(p['nth'], p['kits'])) for p in OWN[4:]] == [(60, 'Blue Fur Mascot', 'jason_blue_fur_mascot', 8, '32bd7294e906726b')]
+check([(p['i'], p['name'], p['pic'], len(p['kits']), O.kits_fp(p['nth'], p['kits'])) for p in OWN[4:5]] == [(60, 'Blue Fur Mascot', 'jason_blue_fur_mascot', 8, '32bd7294e906726b')]
       and OWN[4]['nth'] == 1 and not OWN[4]['bodySet'] and OWN[4]['ownTrial'] is True and OWN[4]['note'] and not any(p['ownTrial'] for p in OWN[:4]),
       "own outfits: Jason's Blue Fur Mascot (60, from a share code) holds the code's 8 kits, a trial with its note")
-check(all(hashlib.sha256(open(os.path.join(HERE, 'rims', 'outfits', p['pic'] + '.webp'), 'rb').read()).hexdigest() == p['picSha'] == O.own_pic(p['pic']) for p in OWN[1:]),
-      "own outfits: Lucia's three pictures are there with the sha256 outfits.json names")
+check(all(hashlib.sha256(open(os.path.join(HERE, 'rims', 'outfits', p['pic'] + '.webp'), 'rb').read()).hexdigest() == p['picSha'] == O.own_pic(p['pic']) for p in OWN[1:5]),
+      "own outfits: Lucia's three pictures (and the Mascot's) are there with the sha256 outfits.json names")
+# 2026-12-11 (the owner: "ill be adding more things on this single outfits with codes"): tools/add_community.py puts more of
+# them behind these five, so every entry of the file is checked, however many there are
+import sharecodes as _sc  # noqa: E402
+_RAW = json.load(open(os.path.join(HERE, 'rims', 'outfits.json'), encoding='utf-8'))
+_mine = [{g['item'] for g in O.garment_catalog(n)} for n in (0, 1)]
+check(len(OWN) == len(_RAW['presets']) and [p['i'] for p in OWN] == list(range(56, 56 + len(OWN))),
+      'own outfits: every entry of outfits.json is offered, numbered from 56 on in the file\'s order')
+for _x, _p in zip(_RAW['presets'], OWN):
+    _ks, _n = [(k['item'], k['state']) for k in _x['kits']], _x['character_index']
+    check(re.fullmatch('(lucia|jason)_[a-z0-9_]{1,42}', _x['id']) and _x['id'].startswith(('lucia_', 'jason_')[_n]) and 0 < len(_x['name']) <= 60
+          and (_p['nth'], _p['name'], _p['kits'], _p['bodySet'], _p['ownTrial'], _p['adult'], _p['note']) == (
+              _n, _x['name'], _ks, False, _x.get('trial') is True, _x.get('adult') is True, _x.get('note')) and (_x.get('note') or not _x.get('trial')),
+          'own outfit %s: its id is its character\'s, and the page gets its name, kits, trial mark (with a note) and 18+ mark' % _x['id'])
+    check(0 < len(_ks) <= O.KITS_MAX and len({i for i, _ in _ks}) == len(_ks) and all(i and s for i, s in _ks)
+          and not [i for i, _ in _ks if i in _mine[1 - _n] and i not in _mine[_n]],
+          'own outfit %s: 1 to 60 pieces, none twice, none that is the other character\'s' % _x['id'])
+    if 'code' in _x:
+        _r = _sc.read(_x['code'])
+        check(_r['kind'] == 'outfit' and _r['nth'] == _n and _r['code'] == _x['code'] and [(int(k['item'], 16), int(k['state'], 16)) for k in _r['kits']] == _ks,
+              'own outfit %s: its share code reads, and holds exactly these pieces and states' % _x['id'])
+    if _p['pic'] or 'pic' in _x or 'pic_sha256' in _x:
+        _b = open(os.path.join(HERE, 'rims', 'outfits', _x['id'] + '.webp'), 'rb').read()
+        check(_p['pic'] == _x['pic'] == _x['id'] and hashlib.sha256(_b).hexdigest() == _x['pic_sha256'] == _p['picSha'] == O.own_pic(_x['id']) and _b[:4] == b'RIFF' and _b[8:12] == b'WEBP',
+              'own outfit %s: its picture is there, with the sha256 the file names' % _x['id'])
+check(len({x['id'] for x in _RAW['presets']} | {x['id'] for x in _RAW['photos']}) == len(_RAW['presets']) + len(_RAW['photos'])
+      and len({(p['nth'], frozenset(i for i, _ in p['kits'])) for p in OWN}) == len(OWN), 'own outfits: no id twice (the photos\' ids too), no outfit twice')
+check({f for f in os.listdir(os.path.join(HERE, 'rims', 'outfits'))} == {x['pic'] + '.webp' for x in _RAW['presets'] + _RAW['photos'] if x.get('pic')},
+      'own outfits: rims/outfits holds exactly the pictures outfits.json names')
 _xg = next(g for g in cat['garments'] if g.get('extra') and g.get('name'))
 check(O._summary(_xg['character'] == 'Jason', [(_xg['item'], O.STATE_BASE)]) == _xg['name'],
       'an outfit holding one of the extra clothes (no group) is named, not a crash (2026-12-05 fix)')
@@ -347,7 +375,8 @@ check(len(PH) == 57 and [x['base'] for x in PH].count(True) == 1 and len([x for 
 # just that spot, no photo blurred (no 18+ list).
 check(not any(x['adult'] for x in PH) and [x['name'] for x in PH if x['base']] == ['Hawaiian Shirt, Tank & Pants']
       and O.photo_info(1)['names'] == {x['pic']: x['name'] for x in PH if x['fp']} and len(O.photo_info(1)['names']) == 8 and O.photo_info(1)['names']['jason_list_dirt_bike'] == 'Dirt Bike'
-      and {k: v for k, v in O.photo_info(1).items() if k not in ('game', 'names')} == {'base': {'pic': 'jason_base', 'name': 'Hawaiian Shirt, Tank & Pants'}, 'adult': []}
+      and {k: v for k, v in O.photo_info(1).items() if k not in ('game', 'names')} == {'base': {'pic': 'jason_base', 'name': 'Hawaiian Shirt, Tank & Pants'}, 'adult': sorted(p['pic'] for p in OWN if p['adult'] and p['pic'])}
+      and not any(p['adult'] for p in OWN[:5])
       and O.photo_info(0)['base'] is None,
       'photos: none blurred (18+ list empty); Jason starts in Hawaiian Shirt, Tank & Pants; Lucia has none yet')
 # 2026-12-07 Look book: the game's own outfits (his PS5 screenshots of Wardrobe -> Outfits, 2 to 50 of 50; 1 is the
@@ -384,8 +413,8 @@ check(_named_pics == {'Nudist': 'jason_list_nudist', 'Police': 'jason_list_polic
 _looks = [x for x in cat['presets'] + cat['named'] if x['pic'] in _byfp.values()]
 check(all(_byfp.get(O.kits_fp(x['nth'], x['kits'])) == x['pic'] for x in _looks)
       and sorted(p['i'] for p in cat['presets'] if p['pic'] in _byfp.values()) == list(range(48, 56))
-      and sorted({x['pic'] for x in cat['presets'] + cat['named'] if x['nth'] == 0 and x['pic']}) == sorted(x[2] for x in _L3),
-      'photos: every look showing one has exactly the photographed kits (Jason presets 48-55 too); Lucia: only her three own outfits have one')
+      and sorted({x['pic'] for x in cat['presets'] + cat['named'] if x['nth'] == 0 and x['pic']}) == sorted(p['pic'] for p in OWN if p['nth'] == 0 and p['pic']),
+      'photos: every look showing one has exactly the photographed kits (Jason presets 48-55 too); Lucia: only her own outfits have one')
 _k = OWN[0]['kits']
 check(O.kits_fp(1, _k) == O.kits_fp(1, list(reversed(_k))) and O.kits_fp(0, _k) != O.kits_fp(1, _k)
       and O.kits_fp(1, _k[:-1]) != O.kits_fp(1, _k) and O.kits_fp(1, [(_k[0][0], _k[0][1] ^ 1)] + _k[1:]) != O.kits_fp(1, _k),

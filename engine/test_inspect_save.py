@@ -125,7 +125,11 @@ def numbers(p, b, r, info, label):
     """B: every number of report r equals its reader's."""
     items = info['items']
     rows = lambda k, n=None: [i for i in items if i['kind'] == k and (n is None or i.get('inv') == n)]
-    one = lambda k, n=None: (rows(k, n) or [None])[0]
+    one = lambda k, n=None: ([i for i in rows(k, n) if not (k == 'bank' and i.get('empty'))] or [None])[0]   # an empty bank's row is no row here
+    # 'other': the unsorted rows, and BuckMe pending and the bed stash with their names when they hold money, in the save's order
+    named = {'pending': 'BuckMe pending', 'stash': 'Bed stash'}
+    others = [dict({'who': inspect_save.WHO[i['inv']] if i.get('inv') in (0, 1) else str(i.get('inv')), 'v': i['value']}, **({'name': named[i['kind']]} if i['kind'] in named else {}))
+              for i in items if not i.get('src') and (i['kind'] == 'other' or (i['kind'] in named and i['value']))]
     # money
     m = r['money']
     bal = lambda x: x.get('balance') or 0 if isinstance(x, dict) else 0
@@ -133,7 +137,7 @@ def numbers(p, b, r, info, label):
     check(m['bank'] == ((one('bank') or {}).get('value') if one('bank') else None if bank_left else 0)
           and m['savings'] == ((one('savings') or {}).get('value') if one('savings') else None if bal(info.get('savings')) > 0 else 0)
           and all(m['cash'][n]['v'] == sum(i['value'] for i in rows('cash', n)) for n in (0, 1))
-          and [x['v'] for x in m['other']] == [i['value'] for i in rows('other')],
+          and m['other'] == others,
           '%s: money equals money.scan' % label, (m, [(i['kind'], i.get('inv'), i['value']) for i in items if i['kind'] in ('bank', 'savings', 'cash')]))
     # basics: the doctor's missions, the overall % and save time as app.swap_info reads them, money.scan's rows
     d = save_doctor.scan(b)
@@ -202,6 +206,10 @@ def numbers(p, b, r, info, label):
               and cars['tuned'] == sum(1 for i in range(len(mine)) if parts[i] or paint[i] or ups[i]),
               '%s: tuned cars (parts, paint job or upgrades) equal neon_vehicles.own_copies and money.scan' % label,
               (cars['tuned'], sum(1 for i in range(len(mine)) if parts[i] or paint[i] or ups[i])))
+        by_m = neon_vehicles.rims_data()['by_m']          # 2026-12-11: a rim by the game's own name, ours behind it; ours alone for the 94 without one
+        rim = [by_m.get(cp[k]['rim'] or '') if k in cp else None for k in keys]
+        check([c['rim'] for c in cars['list']] == [None if x is None else x['label'] if not x['name'] else '%s (%s)' % (x['name'], x['label']) for x in rim],
+              '%s: each car\'s rim has the game\'s name and ours' % label, [c['rim'] for c in cars['list']][:6])
         tr = [p for p in d.get('problems') or [] if p['kind'] == 'tracker']
         check(sum(1 for c in cars['list'] if c['tracker']) == len(tr), '%s: every tracker Save Doctor finds is on its car' % label,
               ([c['name'] for c in cars['list'] if c['tracker']], [p['id'] for p in tr]))
@@ -307,6 +315,16 @@ def part_c():
     check(m['bank'] == 0 and m['other'] == [{'who': 'Lucia', 'v': 5}], 'an unsorted money row, every ledger at 0: bank $0, the row listed apart', m)
     m = inspect_save._money([], {'ledgers': {1: {'balance': 7800}}, 'savings': {'balance': 7}})
     check(m['bank'] is None and m['savings'] is None, 'no row but a last ledger record above 0: not known (None)', m)
+    # 2026-12-11 the rows of engine/bank.py: BuckMe pending and the bed stash are listed with their names when they hold money;
+    # a bank with no money row (its row says 'empty') counts as no row: $0, or not known when its last ledger record has money
+    m = inspect_save._money([{'kind': 'stash', 'inv': 0, 'value': 0}, {'kind': 'other', 'inv': 1, 'value': 9}, {'kind': 'pending', 'inv': 0, 'value': 1700},
+                             {'kind': 'stash', 'inv': 0, 'value': 2700}, {'kind': 'pending', 'inv': 0, 'value': 5, 'src': 'x'}], {})
+    check(m['other'] == [{'who': 'Jason', 'v': 9}, {'who': 'Lucia', 'v': 1700, 'name': 'BuckMe pending'}, {'who': 'Lucia', 'v': 2700, 'name': 'Bed stash'}],
+          'BuckMe pending and the bed stash: listed by name when they hold money, in the save\'s order; an empty one is not', m['other'])
+    empty = [{'kind': 'bank', 'inv': 0, 'value': 0, 'empty': True}]
+    m1, m2 = inspect_save._money(empty, {'ledgers': {1: {'balance': 798470}}}), inspect_save._money(empty, {'ledgers': {1: {'balance': 0}}})
+    m3 = inspect_save._money([{'kind': 'bank', 'inv': 0, 'value': 0}], {'ledgers': {1: {'balance': 798470}}})
+    check(m1['bank'] is None and m2['bank'] == 0 and m3['bank'] == 0, 'an empty bank row is no row: not known when the ledger has money, else $0; a real $0 row is $0', (m1['bank'], m2['bank'], m3['bank']))
     # two real saves (Documents, 2026-12-06 18-45): no bank row, the bank's last record says $798,470 and money.scan finds an
     # unsorted money row of $1,950,465: the bank is not known (named in missing), the row is listed as the money page lists it
     odd = sorted((Path.home() / 'Documents' / 'GTA VI Saves').glob('2026-12-06 18-45*/*/SARC000[49]'))

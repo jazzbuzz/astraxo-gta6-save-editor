@@ -67,7 +67,7 @@ check(cover[0] >= 2000 and cover[1] >= 1950, 'at least 2,000 of Lucia\'s and 1,9
 #    2026-12-11: and the share codes reader (sharecodes.py), which names the pieces of a pasted outfit code in its answer.
 #    engine/test_share_codes.py (section A, 'piece names are display only') shows on the code itself that the kits, the
 #    Outfit editor target and the picks are the same with no names and with other names.
-for f, allowed in (('money.py', {'garment_names', 'wardrobe_list'}), ('neon_outfits.py', {'wardrobe_list', 'look_of'}),     # look_of: the outfit cards (2026-12-10)
+for f, allowed in (('money.py', {'garment_names', 'wardrobe_list'}), ('neon_outfits.py', {'wardrobe_list', 'piece_name'}),     # piece_name (2026-12-11): the one look-up of the outfit cards and the log's words; who calls it: test_garment_families.py
                    ('sharecodes.py', {'_garment', '_outfit_info'})):
     src = (HERE / f).read_text(encoding='utf-8')
     fns, cur = set(), None
@@ -141,8 +141,12 @@ notice = (ROOT / 'NOTICE.md').read_text(encoding='utf-8')
 check('engine/garment_names.json' in notice and 'garmentnames.py' in notice and 'Save Garage' in notice,
       'NOTICE.md credits Save Garage for the names')
 js = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
-check("const pieceText = x => x.game ? String(x.game)" in js and '<span>${esc(pieceText(x))}' in js and "esc(tv(x.owned ? 'wardHave' : 'wardAdd',{name,piece}))" in js
-      and 'pieceBox(n, rowName(r), x, true)' in js and 'x.fam && !line ? colourText(x) : pieceText(x)' in js,
+# 2026-12-11 the Clothes page: the card has the garment's name (the game name when it is one piece), its colours panel a line
+# for every piece (the colour by name, else the piece text); each of them escaped, and the spoken name too
+check("const pieceText = x => x.game ? String(x.game)" in js and "esc(tv(x.owned ? 'wardHave' : 'wardAdd',{name,piece}))" in js
+      and "f.name = named ? named.famName : f.pieces.length === 1 && a.game ? String(a.game) :" in js and '<b class="bx-name">${clothesName(f.name)}</b>' in js and 'const clothesName = s => esc(s)' in js
+      and '<b>${esc(colourText(x))}</b>' in js and "x.colour != null ? tv('wdColour',{n:x.colour}) : pieceText(x)" in js
+      and "pieceBox(n, f.name, x, 'wq')" in js and 'const piece = x.fam ? colourText(x) : pieceText(x)' in js,
       'the page shows the game name as the piece text, escaped')
 check('...r.pieces.map(x=>x.game).filter(Boolean)]' in js, 'the search finds a row by the game names of its pieces')
 

@@ -1,7 +1,15 @@
 """0.8.9 Trial: share codes (the owner, 2026-12-10: "we cant add code format codes like him? someone can share with others
 in our tool?"). Save Garage's own two formats (Save Garage by NotHGM, GPL-3.0): SG1 outfit codes (engine/sgx/outfitshare.py,
-1.56.0) and SGV1 vehicle codes (engine/vehiclecode.py, a port of 1.56.0's vehicleshare.py), so a code made in Save Garage
-reads here and a code made here reads in Save Garage.
+1.57.0 since 2026-12-11: its encode_sg1, as its encode writes SG2) and SGV1 vehicle codes (engine/vehiclecode.py, a port of
+1.56.0's vehicleshare.py), so a code made in Save Garage reads here and a code made here reads in Save Garage.
+
+THE SHORT CODES (2026-12-11 Trial). Save Garage 1.57.0 writes SG2-L-/SG2-J- (outfits) and SGV2- (cars), the same outfit or
+car in fewer characters (engine/sgx/sharecode2.py, its file, and vehiclecode.decode2, a port). They read here too: what is
+in them goes through exactly the checks an SG1 or SGV1 code goes through, and read() gives the same answer for both, the
+long code in 'code'. A code of a later version or table set is share_version. outfit_code and car_code keep making the
+long codes (every version of both tools reads them) and give the short one beside it ('short'), where it is shorter. An
+SGP1-/SGP2-/SGP3- code (a preset of Save Garage's Car Editor Studio: parts for one model, no car) is told by name,
+share_preset_code: it is not read here.
 
 NOTHING HERE WRITES A SAVE. read() says what a pasted code holds and what the page can do with it: an outfit goes to the
 Outfit editor as its slot target (outfitshare.target; the Outfit editor's own checks and app._oe_guard decide), a car goes
@@ -49,6 +57,7 @@ import sys
 import money
 import neon_outfits
 import neon_vehicles as nv
+import partscode
 import vehiclecode as vc
 from sgx import featurelib as fl
 from sgx import garage as g
@@ -56,27 +65,34 @@ from sgx import garagemods as gm
 from sgx import garmentnames
 from sgx import outfiteditor as OE
 from sgx import outfitshare as osh
+from sgx import sharecode2 as sc2
 from sgx import vehiclenames as vn
 from sgx import vehicleshare_data as vd
 
 MAX_TEXT = vc.MAX_CODE * 4             # a pasted text, before anything else is done with it (32,000 characters)
 MAX_TRIES = 400                        # readings of a vehicle code wrapped over lines in a chat (shortest first)
+MAX_SG2 = 1500                         # characters of an SG2 outfit code: Save Garage 1.57.0's own cap (the longest is 1,331)
+MAX_READ = 10                          # codes tried in a text with more than one
+MIN_CUT = 10                           # characters after a head that make it a (cut) code there, not a word about codes
 WHO = ('lucia', 'jason')               # character index 0 and 1 (neon_outfits' nth, outfiteditor.WHO)
+WORN = 'worn'                          # outfit_code's slot for what the character has on
 M32 = 0xffffffff
-ERRORS = tuple(vc.ERRORS) + ('share_bad_file', 'share_empty_outfit', 'stale_item', 'record_shared', 'share_no_record',
-                             'share_unsupported', 'share_edition_car', 'model_held_back', 'garage_layout', 'bad_request',
-                             'not_offered')
+ERRORS = tuple(vc.ERRORS) + ('share_preset_code', 'share_bad_file', 'share_empty_outfit', 'stale_item', 'record_shared',
+                             'share_no_record', 'share_unsupported', 'share_edition_car', 'model_held_back', 'garage_layout',
+                             'bad_request', 'not_offered')
 # a vehicle code in a pasted chat text, found the way outfitshare.candidates finds an outfit code (its spaces, invisible
 # characters and phone dashes): SGV<n>- not inside a link or a word, then its pieces over spaces and line breaks
 HEAD_V = re.compile('(?<![A-Za-z0-9_/-])SGV' + osh.SPACE + '*(\\d{1,3})' + osh.SPACE + '*-', re.I)
 PIECE = re.compile(osh.SPACE + '*([A-Za-z0-9_-]+)')
+# a car preset code of Save Garage's Car Editor Studio (1.57.0: SGP1-, SGP2-, SGP3-), told by its head only
+HEAD_P = re.compile('(?<![A-Za-z0-9_/-])SGP' + osh.SPACE + '*(\\d{1,3})' + osh.SPACE + '*-', re.I)
 # a code set in chat markup: _italic_, __underline__ and ___both___ put underscores right before the head, where the head's
 # own rule lets no character of a code stand ('_' is one). Taken out only when the text has no head as it is, and only
 # there. What stood before them then stands before the head, so after a letter, a digit, '/' or '-' (a word, a link) the
 # head's own rule still makes the text no code. (?<!_): a run of underscores is tried from its first one only. From
 # any other one it could never match (the head would have to start with '_'), and trying them all made a pasted run of
 # 32,000 underscores take seconds, with the whole editor waiting (second review 2026-12-11).
-LEAD = re.compile('(?<!_)_+(?=SGV?' + osh.SPACE + '*\\d{1,3}' + osh.SPACE + '*-)', re.I)
+LEAD = re.compile('(?<!_)_+(?=SG[VP]?' + osh.SPACE + '*\\d{1,3}' + osh.SPACE + '*-)', re.I)
 STEM = re.compile(r'[a-z0-9_]{1,48}')
 
 
@@ -89,24 +105,38 @@ def _h(v):
 
 
 # ---------------------------------------------------------------- reading a pasted code
+def _pieces(t, at, cap):
+    """The pieces of a code from place `at` of a text on (the runs of its characters over spaces and line breaks): up to
+    MAX_TRIES, and none more once they are longer than `cap` together."""
+    out, size = [], 0
+    while len(out) < MAX_TRIES:
+        p = PIECE.match(t, at)
+        if not p:
+            break
+        out.append(p.group(1))
+        at, size = p.end(), size + len(p.group(1))
+        if size > cap:
+            break
+    return out
+
+
 def _vehicle_candidates(text):
     """The ways of reading a vehicle code in a pasted text, shortest first (as outfitshare.candidates for outfit codes):
     from SGV<n>- on, its pieces joined over spaces and line breaks (and without the underscores markdown's __bold__ puts
-    after it). None when the text has no SGV head."""
+    after it). None when the text has no SGV head. Of an SGV2 code only the one reading whose checksum adds up, or all
+    of it when none does (vehiclecode.first_reading: its checksum costs more to try than SGV1's)."""
     t = osh.DASHES.sub('-', osh.INVISIBLE.sub('', text))
     m = HEAD_V.search(t)
     if not m:
         return None
     head = 'SGV%s-' % m.group(1)
-    pieces, at, size = [], m.end(), 0
-    while len(pieces) < MAX_TRIES:
-        p = PIECE.match(t, at)
-        if not p:
-            break
-        pieces.append(p.group(1))
-        at, size = p.end(), size + len(p.group(1))
-        if size > vc.MAX_CODE:
-            break
+    pieces = _pieces(t, m.end(), vc.MAX_CODE)
+    if int(m.group(1)) == vc.VERSION2:
+        if sum(map(len, pieces)) > vc.MAX_CODE:
+            pieces.pop()                                # _pieces stops at the one that goes past the cap
+            if not pieces:
+                raise _err('share_too_long')
+        return [head + (vc.first_reading(pieces) or ''.join(pieces))]
     out = []
     for k in range(1, len(pieces) + 1):
         c = head + ''.join(pieces[:k])
@@ -117,11 +147,13 @@ def _vehicle_candidates(text):
 
 
 def _decode_vehicle(cands):
-    """The first reading whose checksum adds up, else the error of the longest (outfitshare.decode's rule)."""
+    """The first reading whose checksum adds up, else the error of the longest (outfitshare.decode's rule). SGV2 since
+    2026-12-11; a version after it is vehiclecode.decode's share_version."""
     err = None
     for t in cands:
+        m = re.match(r'(?i)SGV(\d{1,3})-', t)
         try:
-            return vc.decode(t)
+            return vc.decode2(t) if m and int(m.group(1)) == vc.VERSION2 else vc.decode(t)
         except fl.FeatureError as e:
             if str(e) != 'share_checksum':
                 raise
@@ -129,9 +161,38 @@ def _decode_vehicle(cands):
     raise err
 
 
+def _decode_outfit2(flat, m):
+    """The outfit of an SG2 code in a text (m: its head there, outfitshare.HEAD): outfitshare.decode's result, read as
+    Save Garage 1.57.0's outfitshare reads it. The first reading whose checksum adds up, its pieces joined one after the
+    other; nothing can follow a character that is in no SG2 code (a chat's markup)."""
+    letter = m.group(2).upper()
+    if letter not in osh.WHO:
+        raise _err('share_bad_code', 'character')
+    data = ''
+    for p in _pieces(flat, m.end(), MAX_SG2):
+        x = p.rstrip('_')
+        if not data and len(x) > MAX_SG2:
+            raise _err('share_too_long')
+        data += x
+        if len(data) > MAX_SG2 or '_' in x:
+            break
+        try:
+            label, flag, kits = sc2.decode_outfit(letter, data)
+        except fl.FeatureError as e:
+            if str(e) != 'share_checksum':
+                raise
+            if x != p:
+                break
+            continue
+        osh._check_outfit(kits, label, flag, 'share_bad_code')
+        return {'character': osh.WHO[letter], 'label': _h(label), 'flag': flag, 'kits': [[_h(a), _h(b)] for a, b in kits]}
+    raise _err('share_checksum')
+
+
 def _garment(nth, item, names, listed):
-    """{item, name, src, listed, known} of one garment: the game's name (garment_names.json), else our list's, else
-    Save Garage's garmentnames label, else six.mics.dev's id list (neon_outfits.known_ids)."""
+    """{item, name, src, listed, known, pic} of one garment: the game's name (garment_names.json), else our list's, else
+    Save Garage's garmentnames label, else six.mics.dev's id list (neon_outfits.known_ids). pic: our picture's stem, as the
+    Outfits page finds it (neon_outfits.look_of), or None; for the card only (2026-12-11)."""
     h = _h(item)
     name, src = names.get(h), 'game' if names.get(h) else None
     if not name and listed.get(item):
@@ -150,7 +211,11 @@ def _garment(nth, item, names, listed):
             k = None
         if k:
             name, src = k[2], 'sixmics'
-    return {'item': h, 'name': name, 'src': src, 'listed': item in listed, 'known': bool(name)}
+    try:
+        pic = neon_outfits.look_of(nth, [(item, 0)])[0][2]
+    except Exception:                            # noqa: BLE001 - display only
+        pic = None
+    return {'item': h, 'name': name, 'src': src, 'listed': item in listed, 'known': bool(name), 'pic': pic}
 
 
 def _label_name(label):
@@ -358,7 +423,8 @@ def _vehicle_info(car, code):
 
 
 def read(text):
-    """A pasted text -> what it holds (nothing written). {'kind': 'outfit', 'who', 'nth', 'label', 'labelName', 'flag',
+    """A pasted text -> what it holds (nothing written), the same for the long code (SG1, SGV1) and the short one (SG2, SGV2)
+    of one outfit or car: 'code' is always the long one. {'kind': 'outfit', 'who', 'nth', 'label', 'labelName', 'flag',
     'kits': [{item, state, name, src, listed, known}], 'unknown', 'target', 'code', 'trial'} or {'kind': 'vehicle', 'id',
     'name', 'game', 'class', 'model', 'n', 'parts', 'pick', 'pickWhy', 'plate', 'placeholder', 'appName', 'preset',
     'rows', 'base', 'baseKey', 'notCarried': {rows, plate, plateWords, name, preset}, 'partsCheck', 'saveGarage', 'code',
@@ -371,14 +437,45 @@ def read(text):
     car (partsCheck, _parts_check: 'share_wrong_part', 'share_not_this_car', 'share_unknown_parts'; not for a ready
     build of ours). saveGarage: Save Garage's own verdict on the car (_sg_verdict), None when it is not known. A car it
     refuses and this editor still adds (a ready build of ours: the N.O.O.S.E Comet; a word that is on our own catalog
-    build of that model: the Walton) keeps its pick, and the page says so."""
+    build of that model: the Walton) keeps its pick, and the page says so.
+    A text with more codes than one (review 2026-12-11: a car code won over an outfit code without a word, and a cut code
+    stopped the right one after it): the first that can be read, and 'others' (only there when there are any): how many
+    other codes stand in the text, a cut one too, but not this same outfit or car again (its long and its short code)."""
     if not isinstance(text, str) or not text.strip():
         raise _err('share_empty')
     if len(text) > MAX_TEXT:
         raise _err('share_too_long')
+    hit = partscode.find(text, (HEAD_V, osh.HEAD))             # 2026-12-11: car parts (SGP1, SGP2, SGP3) and no other code:
+    if hit is not None:                                        # {'kind': 'parts', ...}, see partscode.info; its own errors
+        return partscode.read_at(hit)
     flat = osh.DASHES.sub('-', osh.INVISIBLE.sub('', text))    # as both readers look at it
     if not HEAD_V.search(flat) and not osh.HEAD.search(flat):
-        text = LEAD.sub('', flat)                # chat markup before the head; a text with a head is never touched
+        text = flat = LEAD.sub('', flat)         # chat markup before the head; a text with a head is never touched
+    heads = sorted((*HEAD_V.finditer(flat), *osh.HEAD.finditer(flat)), key=lambda m: m.start())
+    if len(heads) < 2:
+        return _read_one(text, flat)
+    got, err, others = None, None, 0
+    for i, m in enumerate(heads):                # each code ends where the next one starts
+        one = flat[m.start():heads[i + 1].start() if i + 1 < len(heads) else len(flat)]
+        r = None
+        try:
+            r = _read_one(one, one) if i < MAX_READ else None
+        except fl.FeatureError as e:
+            err = err or e
+        if r and not got:
+            got = r
+        elif r:
+            others += r['code'] != got['code']
+        else:                                    # "SGV2- is new" is a word about codes
+            p = PIECE.match(one, m.end() - m.start())
+            others += p is not None and len(p.group(1)) >= MIN_CUT
+    if not got:
+        raise err
+    return dict(got, others=others) if others else got
+
+
+def _read_one(text, flat):
+    """read() for a text with one code, or none: its outfit or car. flat: the text as both readers look at it."""
     try:
         cands = _vehicle_candidates(text)
         if cands is not None:                    # an SGV head: a vehicle code (its own errors, never the outfit reader's)
@@ -388,18 +485,21 @@ def read(text):
         raise _err(str(e) if str(e) in ERRORS else 'share_bad_code', getattr(e, 'detail', None)) from e
     except Exception as e:                       # noqa: BLE001 - untrusted input: never a traceback
         raise _err('share_bad_code', type(e).__name__) from e
+    m = osh.HEAD.search(flat)
+    if m is None:
+        pre = HEAD_P.search(flat)                # no outfit or car in the text, but a car preset: said by name
+        if pre:
+            raise _err('share_preset_code', 'SGP%s' % pre.group(1))
     t = text
-    if len(t) > osh.MAX_CODE * 4:                # a long chat message: outfitshare.candidates stops at 4,000 characters,
-        t = osh.DASHES.sub('-', osh.INVISIBLE.sub('', t))     # so it gets the text from the code's SG<n>-<letter>- on
-        m = osh.HEAD.search(t)
-        t = t[m.start():m.start() + osh.MAX_CODE * 4] if m else text
+    if len(t) > osh.MAX_CODE * 4:                # a long chat message: outfitshare.candidates stops at 6,000 (1.57.0) characters,
+        t = flat[m.start():m.start() + osh.MAX_CODE * 4] if m else text     # so it gets the text from SG<n>-<letter>- on
     try:
-        o = osh.decode(t)
+        o = _decode_outfit2(flat, m) if m and int(m.group(1)) == sc2.OUTFIT_VERSION else osh.decode(t)
     except fl.FeatureError as e:
         raise _err(str(e) if str(e) in ERRORS else 'share_bad_code', getattr(e, 'detail', None)) from e
     except Exception as e:                       # noqa: BLE001 - untrusted input: never a traceback
         raise _err('share_bad_code', type(e).__name__) from e
-    return _outfit_info(o, osh.encode(o['character'], o['kits'], o['label'], o['flag']))
+    return _outfit_info(o, osh.encode_sg1(o['character'], o['kits'], o['label'], o['flag']))   # the long code, SG1
 
 
 # ---------------------------------------------------------------- codes of the open save
@@ -413,15 +513,87 @@ def _who(who):
     raise _err('bad_request', 'character')
 
 
+def short_outfit(code):
+    """The short SG2 code of an SG1 code (2026-12-11), or None. Never one that does not read back to the same outfit."""
+    try:
+        o = osh.decode(code)
+        c = sc2.encode_outfit(osh.LETTER[o['character']], [(int(a, 16), int(b, 16)) for a, b in o['kits']], int(o['label'], 16), o['flag'])
+        return c if _decode_outfit2(c, osh.HEAD.search(c)) == o else None
+    except Exception:                            # noqa: BLE001 - an extra beside the long code, which is there either way
+        return None
+
+
+def short_car(car):
+    """The short SGV2 code of a car dict (2026-12-11), or None. Never one that does not read back to the same car."""
+    try:
+        c = vc.encode2(car)
+        return c if vc.decode2(c) == car else None
+    except Exception:                            # noqa: BLE001 - an extra beside the long code, which is there either way
+        return None
+
+
+def _shorter(short, code):
+    """`short` when it saves characters, else None (2026-12-11). Letters and digits alone hold a little less per character
+    than SGV1's text, so a car with many parts in no table comes out longer: 3 of the 74 cars of 8 real saves, by 5."""
+    return short if short and len(short) < len(code) else None
+
+
+def _worn(b, w):
+    """What character w has on in save b, in the shape of outfiteditor.export (2026-12-11). A saved outfit that is worn is
+    that outfit place, with its name. Most players wear a look that is in none of the 11 outfit places (12 of the 16
+    characters of 8 real saves): it has no name in the save, and a code needs one, so it gets the game's own "Outfit"."""
+    c = next(x for x in OE.read(b)['characters'] if x['key'] == w)
+    cur = c['current']
+    if not cur:
+        raise _err('not_offered', 'this outfit cannot be read')
+    if any(x['slot'] == cur['slot'] for x in c['slots']):
+        return OE.export(b, w, cur['slot'])
+    return {'slot': cur['slot'], 'label': '%08x' % OE.GENERIC, 'labelName': 'Outfit', 'flag': 0, 'kits': [[k['id'], k['state']] for k in cur['kits']]}
+
+
+_NOTHING = {}                          # {who: _nothing's answer}
+
+
+def _nothing(who):
+    """The Outfit editor's own evidence (outfiteditor._Evidence) of a save in which `who` has no piece and has worn none."""
+    if who not in _NOTHING:
+        t = json.dumps({fl.CODE: {fl.key(OE.SEC): {OE.O.K_PLAYERS: [{'$key': '0x%08x' % OE.ENTRY[who], OE.O.K_OUTFITS: []}]}}}).encode()
+        ev = OE._Evidence(t, b'', who)
+        ev.inv_ok = True                         # a wardrobe without a row, not one that can't be read
+        _NOTHING[who] = ev
+    return _NOTHING[who]
+
+
+def _may_refuse(who, kits):
+    """The pieces of an outfit of `who` for which some saves refuse it, so its code does not work for everyone (review
+    2026-12-11). By the Outfit editor's own rules on a save where this character has and has worn nothing: a piece it would
+    have to have first, or one worn in a way nothing there shows. BASE by the slot rule alone (equip.state_for: every piece
+    seen at that slot is BASE) counts too, a save where one is worn another way refuses it. And the pieces this editor never
+    adds (app._oe_guard): a story piece, a hideout watch. Measured on the 172 different outfits of 88 real saves, each into
+    about 20 others: the 39 without such a piece went into all of them, 132 of the 133 with one were refused by some."""
+    ev, never = _nothing(who), money.STORY_GARMENTS | money.LUXURY_WATCHES
+    kits = [(int(a, 16), int(b, 16)) for a, b in kits]
+    whole, out = OE._whole(ev, 0, kits), []
+    for k, st in kits:
+        shown = (k, st) in OE.PS5_SEEN[who] or st == ev.family_state(k) \
+            or any(st in x for x in (ev.states.get(k, ()), ev.story_states.get(k, ()), ev.game_states(k), ev.kind_states(k)))
+        if k in never or not shown or ev.garment(k, st, whole=k in whole):
+            out.append(_h(k))
+    return out
+
+
 def outfit_code(b, who, slot):
-    """{'code', 'who', 'nth', 'slot', 'label', 'labelName', 'flag', 'kits'} of outfit slot `slot` (8 hex) of character
-    `who` ('lucia'/'jason' or 0/1) in save b, read through Save Garage's outfiteditor.export. An empty slot:
-    share_empty_outfit."""
+    """{'code', 'short', 'who', 'nth', 'slot', 'label', 'labelName', 'flag', 'kits', 'mayRefuse'} of outfit slot `slot` (8 hex,
+    or WORN: what the character has on) of character `who` ('lucia'/'jason' or 0/1) in save b, read through Save Garage's
+    outfiteditor.export. 'code' is the SG1 code, 'short' the SG2 code of the same outfit (None when it is not shorter).
+    'mayRefuse': [{item, name}], the pieces for which some saves refuse this outfit (_may_refuse).
+    An empty slot: share_empty_outfit."""
     w = _who(who)
-    if not isinstance(slot, str) or not re.fullmatch(r'(?:0x)?[0-9a-fA-F]{8}', slot.strip()):
+    worn = slot == WORN
+    if not worn and (not isinstance(slot, str) or not re.fullmatch(r'(?:0x)?[0-9a-fA-F]{8}', slot.strip())):
         raise _err('bad_request', 'slot')
     try:
-        x = OE.export(b, w, slot.strip())
+        x = _worn(b, w) if worn else OE.export(b, w, slot.strip())
     except fl.FeatureError:
         raise
     except money.SaveError as e:
@@ -431,11 +603,14 @@ def outfit_code(b, who, slot):
     if not x['kits']:
         raise _err('share_empty_outfit')
     try:
-        code = osh.encode(w, x['kits'], x['label'], x['flag'])
+        code = osh.encode_sg1(w, x['kits'], x['label'], x['flag'])   # 1.57.0's encode writes SG2: that one is 'short'
     except fl.FeatureError as e:
         raise _err('share_unsupported', getattr(e, 'detail', None) or 'outfit') from e
-    return {'code': code, 'who': w, 'nth': WHO.index(w), 'slot': x['slot'], 'label': x['label'],
-            'labelName': x.get('labelName'), 'flag': x['flag'], 'kits': x['kits'], 'length': len(code), 'trial': True}
+    no = _may_refuse(w, x['kits'])
+    named = _outfit_info(osh.decode(code), code)['kits'] if no else []
+    return {'code': code, 'short': _shorter(short_outfit(code), code), 'who': w, 'nth': WHO.index(w), 'slot': x['slot'],
+            'label': x['label'], 'labelName': x.get('labelName'), 'flag': x['flag'], 'kits': x['kits'], 'length': len(code), 'trial': True,
+            'mayRefuse': [{'item': k['item'], 'name': k['name']} for k in named if k['item'] in no]}
 
 
 def _below(st, guid):
@@ -465,8 +640,10 @@ def _below(st, guid):
 def car_code(b, key):
     """The SGV1 code of the car with record key `key` (8 hex) in save b, cleaned as Save Garage's export cleans it
     (vehicleshare.export): tracker words, the non-spawnable marker word, the plate_text words when the record holds its
-    own plate, tracker rows and the trunk's cargo left out. {'code', 'car', 'key', 'model', 'id', 'name', 'plate',
-    'appName', 'length', 'base', 'dropped': {trackerWords, marker, plateWords, trackerRows, cargoRows}}. Refuses:
+    own plate, tracker rows and the trunk's cargo left out. {'code', 'short' (the SGV2 code of the same car, None when it is
+    not shorter), 'car', 'key', 'model', 'id', 'name', 'plate', 'appName', 'length', 'base', 'dropped': {trackerWords,
+    marker, plateWords, trackerRows, cargoRows}, 'pickWhy' and 'saveGarage': what read() says of this very code (review
+    2026-12-11: why this editor does not add the car, None when it does; Save Garage's verdict)}. Refuses:
     bad_request, garage_layout, stale_item, record_shared, share_no_record, share_unknown_model, model_held_back,
     share_edition_car, share_unsupported ('record', 'plate', 'rows')."""
     k = nv._hex8(key.strip()) if isinstance(key, str) else None
@@ -549,11 +726,15 @@ def car_code(b, key):
         car['name'] = ['00000000', '00000000']          # a name value the game's lists don't have: not shared
     car = vc.check_car(car, 'share_unsupported')
     code = vc.encode(car)
+    try:
+        says = _vehicle_info(car, code)
+    except fl.FeatureError as e:                        # a model the car list does not offer: this editor cannot read it
+        says = {'pickWhy': str(e), 'saveGarage': _sg_verdict(car)}
     off = nv.catalog_data()['offer'].get(mid)
-    return {'code': code, 'car': car, 'key': _h(k), 'model': _h(mh), 'id': mid,
+    return {'code': code, 'short': _shorter(short_car(car), code), 'car': car, 'key': _h(k), 'model': _h(mh), 'id': mid,
             'name': nv._name(off) if off else mid, 'plate': None if p8 in vc.PLACEHOLDERS else p8.rstrip(),
             'appName': vn.text(cols['nick1'][r], cols['nick2'][r]), 'length': len(code), 'base': vc.code_base(code),
-            'dropped': dropped, 'trial': True}
+            'dropped': dropped, 'trial': True, 'pickWhy': says['pickWhy'], 'saveGarage': says['saveGarage']}
 
 
 # ---------------------------------------------------------------- the ready builds (engine/rims/shared_builds.json)

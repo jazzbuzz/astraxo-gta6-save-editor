@@ -78,7 +78,7 @@ CODE_FIELDS = ('co_argcount', 'co_posonlyargcount', 'co_kwonlyargcount', 'co_nlo
 # picture folders. Nothing else of engine/neon goes into a build: no tool, no test, no stray copy.
 NEON_FILES = ('NOTICE.md', 'vehicles.json', 'weapons.json', 'garments.json', 'garments_extra.json', 'clothes_ids.json', 'outfit_presets.json',
               # 2026-12-08: the Save Garage data files (0.6.5, 0.8.4); no build before 0.8.4 carried them
-              'police_variants.json', 'named_outfits.json', 'garment_families.json', 'wardrobe_ps5.json', 'standouts.json',
+              'police_variants.json', 'named_outfits.json', 'story_looks.json', 'garment_families.json', 'wardrobe_ps5.json', 'standouts.json',
               'car_parts.json', 'car_looks.json',          # 0.8.9: the Car Studio's parts and the one-off cars' part lists
               'LICENSE-Apache-2.0.txt',                    # the licence of the SaveRift rows in car_looks.json and standouts.json (NOTICE.md)
               'pictures/CREDITS.txt', 'pictures/weapons/CREDITS.txt', 'pictures/weapons/index.json')

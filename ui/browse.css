@@ -1,0 +1,103 @@
+/* 2026-12-11 One way to look through things (the owner: "super organized ... in columns and rows, nice text bar, amazing
+   navigation, very user friendly"). Clothes, Outfits, the Outfit studio and the car windows share it: groups on the left,
+   the search on top, small cards in even rows. The groups and the search stay in view while the cards scroll.
+     .bx            the two columns          .bx-side  the groups (.bx-cat buttons, .bx-h titles)
+     .bx-main       the right column         .bx-top   the bar with the search (.bx-search) and its filters (.bx-chip)
+     .bx-grid       the cards, even rows     .bx-card  one card: .bx-hit (the whole card is the button), .bx-pic, .bx-name, .bx-note
+     .bx-mark       a small round sign on the picture, never on the text     .bx-tag  a small word on the picture
+   --stick: how far from the top a sticky part stands (the category rail moves it, ui/cats.css). */
+:root{--stick:10px}
+.bx{--bx-side:214px;display:grid;grid-template-columns:var(--bx-side) minmax(0,1fr);gap:18px;align-items:start}
+.bx-main{min-width:0}
+
+/* the groups */
+.bx-side{position:sticky;top:var(--stick);display:flex;flex-direction:column;gap:3px;max-height:calc(100vh - var(--stick) - 92px);overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;padding:8px;border-radius:18px;background:linear-gradient(180deg,rgba(24,13,50,.92),rgba(13,8,32,.92));border:1px solid var(--line-2)}
+.bx-h{margin:12px 10px 5px;font:700 11.5px/1 var(--font-display);font-stretch:semi-condensed;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+.bx-h:first-child{margin-top:6px}
+.bx-cat{all:unset;box-sizing:border-box;flex:none;display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:42px;padding:5px 10px;border-radius:12px;cursor:pointer;color:var(--ink-2);font:600 14.5px/1.15 var(--font-ui);
+  transition:background-color .16s,color .16s,box-shadow .16s,transform .16s var(--ease-spring)}
+.bx-cat .ico{width:20px;height:20px;color:var(--cyan-hi);transition:color .16s,transform .2s var(--ease-spring)}
+.bx-cat small{font:700 12px/1 var(--font-num);font-variant-numeric:tabular-nums;color:var(--faint)}
+.bx-cat:hover{background:rgba(255,255,255,.07);color:var(--ink)}
+.bx-cat:hover .ico{transform:scale(1.12)}
+.bx-cat:active{transform:scale(.97)}
+.bx-cat.on{color:#fff;background:linear-gradient(100deg,rgba(255,46,136,.46),rgba(255,122,61,.26));box-shadow:inset 0 0 0 1px rgba(255,130,180,.6),0 10px 22px -14px rgba(255,46,136,.95)}
+.bx-cat.on .ico,.bx-cat.on small{color:#fff}
+:is(.bx-cat,.bx-chip):focus-visible{outline:3px solid var(--cyan);outline-offset:3px}   /* all:unset took the keyboard ring away */
+
+/* the bar on top: search, filters */
+.bx-top{position:sticky;top:var(--stick);z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px;padding:8px;border-radius:18px;background:linear-gradient(180deg,#1d1039,#150b2c);border:1px solid var(--line-2);box-shadow:0 16px 26px -20px #000}
+.bx-top::before{content:"";position:absolute;z-index:-1;inset:calc(-1 * var(--stick)) -1px 50%;background:linear-gradient(180deg,rgba(17,10,38,.96),rgba(17,10,38,.9));pointer-events:none;opacity:0}
+.bx-search{position:relative;flex:1 1 260px;display:flex;align-items:center;min-width:0}
+.bx-search>.ico{position:absolute;left:15px;width:20px;height:20px;color:var(--cyan-hi);pointer-events:none}
+.bx-search input{width:100%;min-height:48px;padding:0 16px 0 46px;border-radius:13px;border:1.5px solid var(--line-2);background:rgba(7,4,22,.75);color:var(--ink);font:500 16px/1.2 var(--font-ui);transition:border-color .16s,box-shadow .16s,background-color .16s}
+.bx-search input::placeholder{color:var(--faint)}
+.bx-search input:hover{border-color:var(--line-3)}
+.bx-search input:focus{outline:0;border-color:var(--cyan);background:rgba(7,4,22,.95);box-shadow:0 0 0 4px rgba(43,228,240,.16)}
+.bx-chip{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 15px;border-radius:13px;cursor:pointer;color:var(--ink-2);background:rgba(255,255,255,.05);border:1px solid var(--line-2);font:650 14px/1 var(--font-ui);white-space:nowrap;transition:background-color .16s,border-color .16s,color .16s,transform .16s var(--ease-spring)}
+.bx-chip .ico{width:17px;height:17px}
+.bx-chip small{font:700 12px/1 var(--font-num);opacity:.75}
+.bx-chip:hover{color:var(--ink);border-color:rgba(255,140,190,.55)}
+.bx-chip:active{transform:scale(.96)}
+.bx-chip.on{color:var(--dark);background:var(--pearl);border-color:transparent;box-shadow:0 8px 18px -12px rgba(255,46,136,.9)}
+.bx-head{display:flex;align-items:baseline;gap:10px;margin:0 2px 10px}
+.bx-head h3{margin:0;font-size:1.15rem}
+.bx-head small{color:var(--muted);font-size:13.5px}
+
+/* the cards */
+.bx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--bx-w,156px),1fr));gap:12px;margin:0;padding:0;list-style:none}
+.bx-card{position:relative;display:flex;flex-direction:column;min-width:0;border-radius:16px;overflow:hidden;background:linear-gradient(180deg,#1b1037,#120a28);border:1px solid var(--line-2);
+  transition:transform .24s var(--ease-spring),border-color .16s,box-shadow .24s}
+.bx-card:hover{transform:translateY(-4px);border-color:rgba(255,150,195,.65);box-shadow:0 18px 30px -18px rgba(255,46,136,.95)}
+.bx-card:active{transform:translateY(0) scale(.955);box-shadow:inset 0 0 0 1px rgba(255,150,195,.5),inset 0 10px 24px rgba(0,0,0,.55);transition-duration:.07s}   /* goes in under the finger, springs back out */
+.bx-card.on{border-color:#ffc86b;box-shadow:0 0 0 1.5px #ffc86b,0 16px 30px -16px rgba(255,200,107,.85)}
+.bx-card.off{opacity:.5}
+.bx-card.pop{animation:bxPop .42s var(--ease-spring)}
+@keyframes bxPop{0%{transform:scale(.94)}55%{transform:scale(1.035)}100%{transform:none}}
+.bx-hit{all:unset;position:absolute;inset:0;z-index:1;border-radius:inherit;cursor:pointer}   /* the whole card is the button; its own small buttons stand above it (z-index 2) */
+.bx-hit:disabled{cursor:default}
+.bx-card:has(.bx-hit:focus-visible){outline:2.5px solid var(--cyan);outline-offset:2px}
+.bx-pic{position:relative;flex:none;width:100%;aspect-ratio:var(--bx-ar,1/1);overflow:hidden;background:radial-gradient(90% 80% at 50% 18%,rgba(124,86,214,.42),transparent 70%),linear-gradient(180deg,#2a1a52,#160c30)}
+.bx-pic img,.bx-pic>svg,.bx-pic .pic-hit,.bx-pic .pic-box{position:absolute;inset:0;width:100%;height:100%}
+.bx-pic img{object-fit:cover}
+.bx-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:9px 11px 0;font:700 14px/1.32 var(--font-ui);color:var(--ink);overflow-wrap:anywhere}
+.bx-note{margin:0 11px 11px;font:500 12.5px/1.3 var(--font-ui);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bx-mark{position:absolute;top:8px;right:8px;z-index:2;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;pointer-events:none;color:#1a0b1f;background:#ffc86b;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+.bx-mark.ok{color:#04291b;background:var(--good)}
+.bx-mark .ico{width:15px;height:15px;stroke-width:3}
+.bx-tag{position:absolute;left:8px;top:8px;z-index:2;max-width:calc(100% - 46px);padding:4px 8px;border-radius:8px;pointer-events:none;background:rgba(9,5,24,.78);color:var(--cyan-hi);font:700 11px/1 var(--font-display);font-stretch:semi-condensed;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bx-none{display:grid;justify-items:center;gap:6px;padding:44px 16px;border-radius:18px;border:1.5px dashed var(--line-2);color:var(--muted);text-align:center}
+.bx-none .ico{width:30px;height:30px;color:var(--violet)}
+.bx-none b{color:var(--ink);font-size:16px}
+
+/* Show more (the owner: "make it more bigger glowing and shows arrows down animated! so they know they can click it") */
+.more-row{display:flex;justify-content:center;margin:26px 0 14px}
+.more-btn{position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;gap:20px;min-width:min(440px,100%);min-height:66px;padding:0 30px;border-radius:20px;border:2px solid transparent;cursor:pointer;color:#fff;
+  font:800 19px/1.1 var(--font-display);font-stretch:semi-condensed;letter-spacing:.05em;text-transform:uppercase;text-shadow:0 2px 10px rgba(0,0,0,.45);
+  background:linear-gradient(180deg,#3a1a63,#231041) padding-box,linear-gradient(100deg,#ff2e88,#ffb547 50%,#2be4f0) border-box;transition:transform .22s var(--ease-spring),filter .16s}
+.more-btn::before{content:"";position:absolute;z-index:-1;inset:-6px;border-radius:26px;background:linear-gradient(100deg,#ff2e88,#ffb547 50%,#2be4f0);filter:blur(18px);opacity:.42;animation:moreGlow 1.8s ease-in-out infinite alternate;pointer-events:none}
+.more-btn::after{content:"";position:absolute;z-index:-1;inset:0;border-radius:18px;background:linear-gradient(180deg,#3a1a63,#231041)}
+.more-btn:hover{transform:translateY(-3px);filter:brightness(1.14)}
+.more-btn:active{transform:scale(.97);transition-duration:.07s}
+.more-btn:focus-visible{outline:3px solid var(--cyan);outline-offset:5px}
+.more-arr{display:grid;justify-items:center;width:26px}
+.more-arr .ico{grid-area:1/1;width:26px;height:26px;stroke-width:3;color:#ffd27a;opacity:0;animation:moreDown 1.5s cubic-bezier(.4,0,.5,1) infinite}
+.more-arr .ico:nth-child(2){animation-delay:-1s}
+.more-arr .ico:nth-child(3){animation-delay:-.5s}
+@keyframes moreGlow{from{opacity:.3}to{opacity:.72}}
+@keyframes moreDown{0%{opacity:0;transform:translateY(-15px)}35%{opacity:1}65%{opacity:1}100%{opacity:0;transform:translateY(15px)}}
+
+@media (max-width:820px){
+  .bx{grid-template-columns:minmax(0,1fr);gap:10px}
+  .bx-side{position:static;flex-direction:row;max-height:none;overflow:auto hidden;scrollbar-width:none;padding:6px}
+  .bx-h{display:none}
+  .bx-cat{grid-template-columns:auto auto auto;min-height:40px;white-space:nowrap}
+  .bx-grid{grid-template-columns:repeat(auto-fill,minmax(min(var(--bx-w,156px),44vw),1fr));gap:9px}
+  .more-btn{min-height:58px;font-size:16px;gap:12px;padding:0 16px}
+}
+@media (prefers-reduced-motion:reduce){
+  .bx-cat,.bx-cat .ico,.bx-card,.bx-chip,.more-btn{transition:none}
+  .bx-card.pop,.more-btn::before,.more-arr .ico{animation:none}
+  .more-arr .ico:first-child{opacity:1}
+  .bx-card:hover,.bx-card:active,.more-btn:hover,.more-btn:active{transform:none}
+}

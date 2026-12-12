@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 0962b68de5fd. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # MY MODS: Save Garage 1.54.0 garagemods.py kept unchanged, only for the part swap slot test (_swap_changes),
 # so stacked My Mods parts come out as they did on 1.54 (1.55 counts the shop's shared parts as one-per-slot too).

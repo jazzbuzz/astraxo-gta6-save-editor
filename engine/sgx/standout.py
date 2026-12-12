@@ -1,5 +1,5 @@
 # Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,
-# https://github.com/NotHGM/save-garage), 1ce831edcaab. Copied unchanged into Astra XO's engine/sgx by
+# https://github.com/NotHGM/save-garage), 0962b68de5fd. Copied unchanged into Astra XO's engine/sgx by
 # tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Standout Vehicles (garage.py STANDOUT VEHICLES; pull request #92 by DKSus17): the recipe checksum, the tracker
@@ -106,7 +106,20 @@ def checksum(model, preset, recipe):
     return zlib.crc32(json.dumps(values, separators=(',', ':')).encode('ascii'))
 
 
+# WRONG_FACING_CAPTURES (GitHub #228): captures shot from the car's right, so the car faces the opposite way to every
+# other standout photo and to the carpics renders (which are all a 3/4 front LEFT view). Save Garage does not show these
+# two; the Garage falls back to the correctly oriented carpics render for them (ui/app.js gaPic). The files stay on disk
+# (DKSus17's own); they are simply not offered until a left-facing recapture replaces them.
+WRONG_FACING_CAPTURES = frozenset({
+    (0xd3be5f0c, 0x9cf77514),   # '97 Penumbra FF (Snapmatic)
+    (0x0bba2261, 0x0f7cea84),   # Yago's Elegy
+})
+
+
 def picture(model, preset):
-    """The capture's file name in ui/art/standouts (DKSus17's own, on his PS5), or None for the vehicle icon."""
+    """The capture's file name in ui/art/standouts (DKSus17's own, on his PS5), or None for the vehicle icon or a
+    carpics render (a capture in WRONG_FACING_CAPTURES is skipped, so the Garage shows the render instead)."""
+    if (model, preset) in WRONG_FACING_CAPTURES:
+        return None
     name = '%08x-%08x.webp' % (model, preset)
     return name if (ART / name).is_file() else None

@@ -52,11 +52,14 @@ $freeLeftOut = @('axo_limits.py', 'members.py', 'claude_lab.py')   # 0.7.1: comm
 # "Play as Mandy" (2026-12-10 Trial) is in the owner's build only until he says users get it (2026-12-11: "No, owner only").
 # Its card is off in every other build anyway (engine\app.py money_policy); leaving its modules out of their snapshots
 # makes sure of it, and the GitHub source leaves them out as well (github-export\export_source.py LEFT_OUT).
-$ownerOnly = @('play_as.py', 'play_as_looks.py')
+# 2026-12-11: the Characters category (be Mandy, Vicki and the others; engine\characters.py, own_looks.py and Save Garage
+# 1.57.0's character looks in engine\sgx) goes the same way, with its page file ui\characters.js. Since the whole of
+# 1.57.0 is in engine\sgx, its storyhair.py is the one charlooks.py imports; barber.py and others use it in every build.
+$ownerOnly = @('play_as.py', 'play_as_looks.py', 'characters.py', 'own_looks.py', 'sgx/charlooks.py', 'sgx/charlooksdata.py', 'sgx/charlooksworn.py')
 # 2026-12-11: so is the picture on its card (ui\playas-mandy.webp, cut from the owner's own photo of his game). The page
 # asks for it only where the card shows; ui\selftest.cjs, which runs in every snapshot, holds the rule that the file is
 # there exactly where these modules are. The GitHub source must leave it out as well (LEFT_OUT).
-$ownerOnlyUi = @('playas-mandy.webp')
+$ownerOnlyUi = @('playas-mandy.webp', 'characters.js', 'cats/characters.webp')
 $treeBytes = [Text.Encoding]::ASCII.GetBytes("OWNER_BUILD = False`n")
 
 # 1. The output folder: refuse one that already holds something (this never deletes a build it did not make).

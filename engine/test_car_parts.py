@@ -15,6 +15,10 @@ Documents\GTA VI Saves when they are there), every edit stays in memory.
   N names     review 2: every refusal about one car says which car ('Car: <name>')
   V review 2  a look without a wheel, the Trial label against 0.8.8 (96324d4), the police looks, service specs, a Boxville
               0.8.8 added, names by preset, the Montagne police plates (the owner's saves and 0.8.8's engine, git archive)
+  X added     2026-12-11: the parts of Save Garage 1.57.0 (tools\car_parts_add157.py): nothing taken out, no proof, no name twice;
+              each new slot written on cars of the saves, on a new car, refused where the list has no such part; the turbo, and
+              each upgrade of the Car upgrades card beside a Car Studio part; real codes; the table SEEN against the saves; whose
+              names the plate designs have
   A api       /api/catalog through app.py carries all of it
 """
 import json, os, re, sys
@@ -168,7 +172,7 @@ def case_slots():
                     or not d['label'].strip() or {'now', 'opts', 'pics', 'spots', 'label', 'ok', 'group'} - set(d):
                 bad.append((i, k))
     check(not bad, 'S every slot: label, group, options with a shown name, ok only of its options', bad[:5])
-    check(groups <= {'body', 'paint', 'wheels', 'performance', 'plate', 'stance', 'other'} and {'body', 'performance', 'plate', 'wheels', 'stance', 'paint'} <= groups, 'S groups', groups)
+    check(groups <= {'body', 'interior', 'paint', 'wheels', 'performance', 'plate', 'stance', 'other'} and {'body', 'performance', 'plate', 'wheels', 'stance', 'paint'} <= groups, 'S groups', groups)
     check(1000 < ok_n < all_n, 'S proven options (%d) are marked, the others are trials (%d in all)' % (ok_n, all_n))
     want = {'plate_front_rear', 'plate_base', 'bumper_f', 'wing_mirrors', 'Hood', 'roof', 'exhaust_vfx', 'wheel_rim_size', 'light_tint_front',
             'engine', 'transmission', 'boost', 'suspension'}
@@ -848,6 +852,313 @@ def case_review2():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+OLD_PARTS = '3ccff27'    # 0.9.3: the last car_parts.json without the parts of Save Garage 1.57.0
+# the slots of 1.57.0 a part was missing in or that were not there at all: our slot key, and its id in the game
+NEW_SLOTS = {'Canards': 'bumper_f_canards', 'Hood Pins': 'bonnet_catches', 'Induction': 'induction', 'sidesteps': 'sidesteps', 'steering': 'steering',
+             'interior_rollcage': 'interior_rollcage', 'interior_shifter_head': 'interior_shifter_head', 'plaques': 'plaques',
+             'tyres_sidewall_sticker': 'tyres_sidewall_sticker'}
+TURBO = 0x03b0dbd7, 0xd543d54b                             # its word and its shop item (neon_upgrades.py)
+
+
+def slot_cases(b, slots, need):
+    """(slot, table row, car key, the part on the car or None, a part to put in, kind) of the cars of b that can be changed
+    and have the slot in their list, while need[(slot, kind)] is above 0. Kind: 'row' (the part on the car has its row),
+    'word' (no row), 'empty' (no part)."""
+    import car_parts
+    st, rd = state(b), nv.rims_data()
+    cp = car_parts.load(str(HERE))
+    rows = set(st['row_keys'])
+    for r in range(st['rows']):
+        rec = st['by_key'].get(st['row_keys'][r]) if st['row_keys'][r] else None
+        mid = nv._model_id(rec['model']) if rec is not None else None
+        if not mid or not nv._tunable(rec, rows) or st['row_keys'].count(rec['key']) != 1 or nv._rows_under(st, r)[1] is None:
+            continue
+        mine, parts = rd['mods'].get(mid, {}), nv._parts_of(rec['blob'])
+        for s in [s for s in slots if s in mine]:
+            on = [p for p in parts if p in car_parts.members(cp, mine, s)]
+            sh = car_parts.slot_hash({'elegy_widebody': 'elegy'}.get(mid, mid), cp['slots'][s]['suffix'])
+            row = [x for x in under(st, r) if x[1] == sh]
+            kind = 'row' if on and row else 'word' if on else 'empty'
+            new = [h for h in sorted(mine[s]) if h not in parts and car_parts.item_of(cp, h)]
+            if len(on) > 1 or not on and row or not new or not need.get((s, kind)):
+                continue
+            need[(s, kind)] -= 1
+            yield s, r, rec['key'], on[0] if on else None, new[need[(s, kind)] % len(new)], kind
+
+
+def slot_tune(b, case):
+    """One case of slot_cases written and read back: '' or what is wrong."""
+    import car_parts
+    s, r, k, was, new, kind = case
+    cp, st = car_parts.load(str(HERE)), state(b)
+    mid = nv._model_id(st['by_key'][k]['model'])
+    out, _ = nv.tune_cars(b, ['%08x|m=%08x' % (k, new)])
+    s2 = state(out)
+    p1, p2 = nv._parts_of(st['by_key'][k]['blob']), nv._parts_of(s2['by_key'][k]['blob'])
+    if p2 != ([new if p == was else p for p in p1] if was else p1 + [new]):
+        return 'words'
+    if [p for p in p2 if p in car_parts.members(cp, nv.rims_data()['mods'][mid], s)] != [new]:
+        return 'two words'
+    if [x['blob'] for x in st['recs'] if x['key'] != k] != [x['blob'] for x in s2['recs'] if x['key'] != k]:
+        return 'another car'
+    a, z = under(st, r), under(s2, r)
+    gone, come = [x for x in a if x not in z], [x for x in z if x not in a]
+    if kind != 'row':
+        if gone or come or rows_of(st) != rows_of(s2):
+            return 'a row made up'
+    else:
+        sh = car_parts.slot_hash({'elegy_widebody': 'elegy'}.get(mid, mid), cp['slots'][s]['suffix'])
+        if len(gone) != 1 or len(come) != 1 or gone[0][0] != car_parts.item_of(cp, was) or come[0][:4] != (car_parts.item_of(cp, new), sh, 1, False) or come[0][4] == gone[0][4]:
+            return 'row %s %s' % (gone, come)
+        if [x for x in rows_of(st) if x[0] != gone[0][4]] != [x for x in rows_of(s2) if x[0] != come[0][4]]:
+            return 'another row'
+    m = nv.catalog_data()['by_id'].get(mid)
+    own = next((x for x in nv.own_copies(s2, m) if x['k'] == '%08x' % k), None) if m else None
+    return '' if own is None or own['mods'].get(s) == '%08x' % new else 'the Car Studio reads %s' % own['mods'].get(s)
+
+
+def case_added():
+    print('-- X the parts of Save Garage 1.57.0', flush=True)
+    import subprocess
+    import car_parts
+    new = json.loads((HERE / 'neon' / 'car_parts.json').read_text('utf-8'))
+    old = json.loads(subprocess.run(['git', '-C', str(HERE.parent), 'show', OLD_PARTS + ':engine/neon/car_parts.json'], capture_output=True, check=True, timeout=60).stdout)
+    hx = lambda t: [int(t[k:k + 8], 16) for k in range(0, len(t), 8)]
+
+    def opts(d, mid, s):
+        own, *refs = d['models'].get(mid, {}).get(s, '').split('|')
+        return hx(own) + [w for r in refs for w in hx(d['lists'][r])]
+    # 1: adds only
+    gone = [(m, s) for m, x in old['models'].items() for s in x if set(opts(old, m, s)) - set(opts(new, m, s))]
+    check(len(old['models']) > 290 and not gone, 'X 1: old minus new is empty: every part every car had is still in its list (%d lists)' % sum(map(len, old['models'].values())), gone[:5])
+    lost = [(t, k) for t in ('slots', 'lists', 'names', 'paint_names', 'extra') for k, v in old[t].items() if new[t].get(k) != v and (t, k) != ('slots', 'Canards')]
+    lost += [('members', k) for k, v in old['members'].items() if not new['members'].get(k, '').startswith(v)]
+    lost += [('plates', k) for k, v in old['plates'].items() if new['plates'].get(k) != v]
+    check(not lost and new['items'].startswith(old['items']) and new['slots']['Canards'] == dict(old['slots']['Canards'], suffix='bumper_f_canards')
+          and old['slots']['Canards']['suffix'] is None, 'X 1: every slot, name, shop item, member and plate part too; only the empty slot id of the canards was filled in', lost[:5])
+    A = new['_meta']['added']
+    check({k: v for k, v in new['_meta'].items() if k != 'added'} == old['_meta'] and A['source']['name'] == 'Save Garage' and A['source']['version'] == '1.57.0'
+          and 'GPL-3.0' in A['source']['licence'] and A['source']['by'] == 'NotHGM', 'X 1: _meta says what came from which version')
+    # 2: the numbers
+    per = {}
+    for m, x in new['models'].items():
+        for s in x:
+            d = set(opts(new, m, s)) - set(opts(old, m, s))
+            if d:
+                n = per.setdefault(s, [0, 0, set()])
+                n[0], n[1], n[2] = n[0] + 1, n[1] + len(d), n[2] | d
+    got = {s: {'models': n[0], 'options': n[1], 'different': len(n[2])} for s, n in per.items()}
+    check(got == A['numbers']['parts'] and set(NEW_SLOTS) <= set(got) and got['steering'] == {'models': 80, 'options': 7120, 'different': 89}
+          and got['tyres_sidewall_sticker'] == {'models': 136, 'options': 19176, 'different': 141}, 'X 2: the parts added are the ones _meta counts', got)
+    # 3: no proof came in: each new part is a Trial on the page
+    cp, rd = car_parts.load(str(HERE)), nv.rims_data()
+    check(new['proof'] == old['proof'] and not [(m, s) for m in old['models'] for s, d in nv._studio_slots(cp['extra'][int(m, 16)]['id'] if re.fullmatch('[0-9a-f]{8}', m) else m).items()
+                                                if {int(h, 16) for h in d['ok']} - set(opts(old, m, s))], 'X 3: none of them counts as proven')
+    # 4: names
+    same = [(m, s) for m, x in rd['mods'].items() for s, o in x.items() if len({n[1] for n in o.values()}) != len(o)]
+    check(not same, 'X 4: no list of parts shows one name twice', same[:5])
+    cls = {m: (nv.catalog_data()['by_id'].get(m) or {}).get('class') for m in rd['mods']}
+    kinds = {(cls[m] == 'Motorcycle', sum(n[1].endswith(' (bike)') for n in x['plate_front_rear'].values()), sum(n[1].endswith(' (car)') for n in x['plate_front_rear'].values()))
+             for m, x in rd['mods'].items() if 'plate_front_rear' in x}
+    check(kinds == {(False, 38, 0), (True, 0, 38)}, 'X 4: a plate design for the other kind of vehicle says so (38 for bikes on a car, 38 for cars on a bike)', kinds)
+    check(sum(1 for r in rd['rims'].values() if r['name']) == len(new['rim_names']) == 475 and rd['by_m']['rim_race_008']['name'] == 'Sakiyama Cup Hero Rims'
+          and rd['by_m']['rim_race_008']['label'] == 'Race 008' and all(r['name'] is None or r['name'].strip() for r in rd['rims'].values()), 'X 4: 475 of the 569 rims have the game\'s name')
+    # 5: the writer, on the saves, in memory: cars with the part and its row, with the word alone, and with nothing in the slot
+    need = {(s, k): 3 for s in NEW_SLOTS for k in ('row', 'word', 'empty')}
+    done, bad = {}, []
+    for f in [HERE / 'testdata' / d / ('save%02d.dat' % k) for d, n in (('vehicles', 10), ('learn', 8)) for k in range(1, n + 1)] + doc_saves():
+        left = [s for s in NEW_SLOTS if need[(s, 'row')]]
+        if not left and 'testdata' not in str(f):
+            break
+        b = f.read_bytes()
+        for c in slot_cases(b, NEW_SLOTS if 'testdata' in str(f) else left, need):
+            why = slot_tune(b, c)
+            done.setdefault(c[0], []).append(c[5])
+            if why:
+                bad.append((f.name, c[0], '%08x' % c[2], why))
+    n = {s: [done.get(s, []).count(k) for k in ('row', 'word', 'empty')] for s in NEW_SLOTS}
+    check(not bad and all(x[0] >= 2 and sum(x) >= 5 for s, x in n.items() if s != 'interior_rollcage') and n['interior_rollcage'][2] >= 2,
+          'X 5: a part of each slot goes in on cars of the saves: the old word goes, the row under the car names the new part (no row: none made up), nothing else changes, and it reads back ([row, word alone, empty]: %s)'
+          % ', '.join('%s %s' % (s, x) for s, x in n.items()), (bad[:4], n))
+    # a car has one roll cage to pick (one model has two), so none takes the place of another: with a look that has none, the
+    # row of a bought one goes out with its word
+    b = save(1)
+    st = state(b)
+    r, rec, cage = next((r, rec, p) for r in range(st['rows']) for rec in [st['by_key'].get(st['row_keys'][r])] if rec is not None and nv._tunable(rec, set(st['row_keys']))
+                        for p in nv._parts_of(rec['blob']) if p in cp['members']['interior_rollcage'] and cp['items'][p] in {x[0] for x in under(st, r)})
+    s2 = state(nv.tune_cars(b, ['%08x|x=%s' % (rec['key'], ''.join('%08x' % p for p in nv._parts_of(rec['blob']) if p != cage))])[0])
+    check(cage not in nv._parts_of(s2['by_key'][rec['key']]['blob']) and [x for x in under(st, r) if x[0] != cp['items'][cage]] == under(s2, r)
+          and len(under(s2, r)) == len(under(st, r)) - 1 and max(len(x.get('interior_rollcage', ())) for x in rd['mods'].values()) == 2,
+          'X 5: a bought roll cage goes out with its row')
+    # several at once: the car of the saves with the most of these slots
+    b = save(1)
+    st = state(b)
+    top = max((c for c in nv.my_cars(st) if c.get('k') and c['id'] and nv._tunable(st['by_key'][int(c['k'], 16)], set(st['row_keys']))),
+              key=lambda c: sum(s in NEW_SLOTS for s in rd['mods'].get(c['id'].split('_u_')[0], {})))
+    mine = rd['mods'][top['id'].split('_u_')[0]]
+    have = nv._parts_of(st['by_key'][int(top['k'], 16)]['blob'])
+    put = {s: next(h for h in sorted(mine[s]) if h not in have) for s in NEW_SLOTS if any(h not in have for h in mine.get(s, ()))}
+    out, log = nv.tune_cars(b, ['%s|m=%s' % (top['k'], ','.join('%08x' % h for h in put.values()))])
+    own = [x for i in nv.catalog(out)['items'] for x in i.get('own') or () if x['k'] == top['k']]
+    check(len(put) >= 5 and own and all(own[0]['mods'].get(s) == '%08x' % h for s, h in put.items()), 'X 5: %d of them in one change on one car (%s)' % (len(put), top['name']), (put, own))
+    # 6: the turbo is a part of the induction slot: a blower takes its place, word and row, and the turbo comes back the same way
+    hit = None
+    for f in doc_saves():
+        b = f.read_bytes()
+        st = state(b)
+        for r in range(st['rows']):
+            rec = st['by_key'].get(st['row_keys'][r]) if st['row_keys'][r] else None
+            mid = nv._model_id(rec['model']) if rec is not None else None
+            if TURBO[0] in rd['mods'].get(mid, {}).get('Induction', ()) and nv._tunable(rec, set(st['row_keys'])) and TURBO[0] in nv._parts_of(rec['blob']) \
+                    and [x for x in under(st, r) if x[0] == TURBO[1]]:
+                hit = b, st, r, '%08x' % rec['key'], mid
+                break
+        if hit:
+            break
+    check(hit is not None, 'X 6: a car with a bought turbo and other parts for its slot is in the saves')
+    if hit:
+        b, st, r, k, mid = hit
+        blower = next(h for h in sorted(rd['mods'][mid]['Induction']) if h != TURBO[0])
+        o1 = nv.tune_cars(b, ['%s|m=%08x' % (k, blower)])[0]
+        o2 = nv.tune_cars(o1, ['%s|m=%08x' % (k, TURBO[0])])[0]
+        s1, s2 = state(o1), state(o2)
+        sh = car_parts.slot_hash(mid, 'induction')
+        at = lambda s: [x[0] for x in under(s, r) if x[1] == sh]
+        check(at(st) == at(s2) == [TURBO[1]] and at(s1) == [cp['items'][blower]] and TURBO[0] not in nv._parts_of(s1['by_key'][int(k, 16)]['blob'])
+              and nv._parts_of(s2['by_key'][int(k, 16)]['blob']) == nv._parts_of(st['by_key'][int(k, 16)]['blob']), 'X 6: %s: turbo out, %s in, and back' % (mid, rd['mods'][mid]['Induction'][blower][1]))
+    # a blower put on a car with nothing in that slot has no row: the Upgrades card does not put the turbo beside it
+    import neon_upgrades
+    free = None
+    for f in doc_saves():
+        b = f.read_bytes()
+        free = next(((b, c['key'], h) for c in neon_upgrades.read(b)['cars'] if 'turbo' in c['canAdd'] for rec in [state(b)['by_key'][int(c['key'], 16)]]
+                     for h in sorted(rd['mods'].get(nv._model_id(rec['model']), {}).get('Induction', ())) if h != TURBO[0]), None)
+        if free:
+            break
+    check(free is not None, 'X 6: a garage car with an empty induction slot is in the saves')
+    if free:
+        b, k, blower = free
+        o1 = nv.tune_cars(b, ['%s|m=%08x' % (k, blower)])[0]
+        one = lambda x: next(c for c in neon_upgrades.read(x)['cars'] if c['key'] == k)
+        check('turbo' in one(o1)['blocked'] and one(o1)['canAdd'] == [u for u in one(b)['canAdd'] if u != 'turbo'] and code(neon_upgrades.apply, o1, {k: ['turbo']}) == 'slot_in_use',
+              'X 6: with a blower on it, no turbo is put in the same slot', one(o1))
+    # review: a Car Studio part and "Upgrade all parked cars" in one Prepare, for each of the three upgrades. With the upgrade of
+    # the same slot: refused, and it says which car. Without it (what the page sends): the part and all the others are written
+    def together(b, tune, picks):
+        row = {i['kind']: {f: i[f] for f in ('src', 'inv', 'idx', 'value')} for i in money.scan(b, POL)['items'] if i['kind'] in ('phonecars', 'upgrades')}
+        return money.patch(b, [dict(row['phonecars'], newValue=row['phonecars']['value'], pick=[], tune=[tune]),
+                               dict(row['upgrades'], newValue=row['upgrades']['value'] + sum(map(len, picks.values())), picks=picks)], POL)[0]
+    for u, s in (('turbo', 'Induction'), ('transmission', 'transmission'), ('nitrous', 'boost')):
+        hit = None
+        for f in [HERE / 'testdata' / d / ('save%02d.dat' % n) for d, m in (('learn', 8), ('vehicles', 10)) for n in range(1, m + 1)] + doc_saves():
+            b = f.read_bytes()
+            cars, by_key = neon_upgrades.read(b)['cars'], state(b)['by_key']
+            hit = next(((b, cars, c, h) for c in cars if u in c['canAdd'] and sum(map(len, (x['canAdd'] for x in cars))) > 1
+                        for h in sorted(rd['mods'].get(nv._model_id(by_key[int(c['key'], 16)]['model']), {}).get(s, ())) if h != neon_upgrades.UPGRADES[u][2]), None)
+            if hit:
+                break
+        check(hit is not None, 'X 6: a garage car that can take %s and another part of its slot is in the saves' % u)
+        if hit:
+            b, cars, c, h = hit
+            tune, picks = '%s|m=%08x' % (c['key'], h), {x['key']: list(x['canAdd']) for x in cars if x['canAdd']}
+            got = detail(together, b, tune, picks)
+            check(got == ('upgrades_slot_in_use', 'Car: ' + c['name'] + (' (%s)' % c['plate'] if c['plate'] else '')),
+                  'X 6: %s beside "%s" on one car in one Prepare: refused, and the car is named' % (u, cp['names'].get(h)), got)
+            picks[c['key']].remove(u)
+            out = together(b, tune, {k: x for k, x in picks.items() if x})
+            after, recs = {x['key']: x for x in neon_upgrades.read(out)['cars']}, state(out)['by_key']
+            check(all(sum(p in cp['members'][s2] for p in nv._parts_of(recs[int(k, 16)]['blob'])) < 2 for k in after for s2 in ('Induction', 'transmission', 'boost'))
+                  and h in nv._parts_of(recs[int(c['key'], 16)]['blob']) and u in after[c['key']]['blocked'] and all(set(x) <= set(after[k]['installed']) for k, x in picks.items()),
+                  'X 6: without it the part and the other %d upgrades are written, and no slot has two parts' % sum(map(len, picks.values())), after[c['key']])
+    # 7: a plate design no shop sells has no row: the old design's row goes
+    unsold = next(w for w in opts(new, 'elegy', 'plate_front_rear') if w not in cp['items'])
+    b = save(1)
+    st = state(b)
+    r, k, design = next((r, rec['key'], x) for r in range(st['rows']) for rec in [st['by_key'].get(st['row_keys'][r])] if rec is not None and nv._tunable(rec, set(st['row_keys']))
+                        for mid in [nv._model_id(rec['model'])] if unsold in rd['mods'].get(mid, {}).get('plate_front_rear', ())
+                        for x in under(st, r) if x[1] == car_parts.slot_hash(mid, 'plate_front_rear'))
+    s2 = state(nv.tune_cars(b, ['%08x|m=%08x' % (k, unsold)])[0])
+    check(unsold in nv._parts_of(s2['by_key'][k]['blob']) and [x for x in under(st, r) if x != design] == under(s2, r), 'X 7: a plate design no shop sells: the word goes in, the row of the old one goes out')
+    # 8: a new car takes a part of each slot; a part that is not on the model's list is refused, on a new car and an owned one
+    off, b, miss, wrong = nv.catalog_data()['offer'], save(8), [], []
+    owned = set(nv.owned_versions(b))
+    for s in NEW_SLOTS:
+        i = next(i for i, m in off.items() if i in rd['mods'] and s in rd['mods'][i] and not m['build'].get('air') and i not in owned and nv.trial(m) is not True and nv.pick_entry(i) and not nv.pick_entry(i).get('refused'))
+        h = next(h for h in sorted(rd['mods'][i][s]) if h not in off[i]['build']['parts'])
+        e = nv.pick_entry('%s|m=%08x' % (i, h))
+        ps = nv._parts_of(state(nv.add_phone_cars(b, ['%s|m=%08x' % (i, h)])[0])['recs'][-1]['blob'])
+        if e is None or [p for p in ps if p in car_parts.members(cp, rd['mods'][i], s)] != [h]:
+            miss.append((s, i, '%08x' % h))
+        j = next((j for j in off if j in rd['mods'] and not any(h in o for o in rd['mods'][j].values())), None)
+        if nv.pick_entry('%s|m=%08x' % (j, h)) is not None or code(nv.add_phone_cars, b, ['%s|m=%08x' % (j, h)]) != 'not_in_catalog':
+            wrong.append((s, j, '%08x' % h))
+    check(not miss, 'X 8: a new car comes with a part of each of the %d slots' % len(NEW_SLOTS), miss)
+    foreign = next(h for h in rd['mods']['caracara4x4']['sidesteps'])
+    c = next(c for c in nv.my_cars(st) if c.get('k') and nv._tunable(st['by_key'][int(c['k'], 16)], set(st['row_keys']))
+             and foreign not in {h for o in rd['mods'].get(nv._model_id(st['by_key'][int(c['k'], 16)]['model']), {}).values() for h in o})
+    check(not wrong and code(nv.tune_cars, save(1), ['%s|m=%08x' % (c['k'], foreign)]) == 'not_in_catalog', 'X 8: a part the model\'s list does not have is refused, on a new car and an owned one', wrong)
+    # 9: the parts of codes made on Save Garage's own page (1.57.0, 2026-12-11) are on our list of that car. One stitching is on
+    # no list of that car, not even in Save Garage: the game has no name for it; it is known as a stitching
+    codes = {'chavosxs': '4ef1b5ba 9bee0758 1d45008e dcdc7a31 71562087 f4948a10 26ad23a1 b46620d1 67a6bea5 704c82bc 26c0ab0b 3e0aa3be', 'tulip': '62c7f00a',
+             'impaler6': '13495d44 5a687841 81c0c69b 20d4dd0a 0200b1f1'}
+    out = [(m, w) for m, t in codes.items() for w in t.split() if not any(int(w, 16) in o for o in list(rd['mods'][m].values()) + [rd['rims'], rd['liveries'].get(m, ())])]
+    check(not out and nv._slot_of('chavosxs', 0x7eefcfb1)[0] == 'respray_int_stitching', 'X 9: every part of three real codes of Save Garage 1.57.0 is on our list of that car', out)
+    # 10: "City Government" and "County Government" are the plate design of police cars (known since 1.57.0's list): a typed
+    # plate puts no second design beside it (0.9.3 would, on 44 cars of 331 saves: the police Buffalo and the police Montagne).
+    # What is said of the car stays: the police Montagne's is a Trial (V 7)
+    more, plate = cp['plates']['more'], cp['members']['plate_front_rear']
+    check(len(more) == A['numbers']['designs'] == 65 and more < plate == cp['plates']['design'] and not more & set(hx(old['plates']['design'])), 'X 10: the plate designs 1.57.0 names are kept apart from the ones we had')
+    hits, wrong = {}, []
+    for f in doc_saves():
+        if hits.get('buffalo6') and 'montagne_police' in hits:
+            break
+        b = f.read_bytes()
+        st = state(b)
+        for r in range(st['rows']):
+            rec = st['by_key'].get(st['row_keys'][r]) if st['row_keys'][r] else None
+            ps = nv._parts_of(rec['blob']) if rec is not None else None
+            if ps is None or not more & set(ps) or (plate - more | cp['plates']['frame']) & set(ps):
+                continue
+            e = nv._plate_entry(rec)
+            if nv.plate_parts(e, ps) != (ps,) + nv.plate_parts(e, [p for p in ps if p not in more])[1:]:
+                wrong.append((f.name, r, e['id']))
+            hits.setdefault(e['id'], None)
+            if nv.plate_why(st, r) is None and hits[e['id']] is None and nv._model_id(rec['model']):
+                s2 = state(nv.tune_cars(b, ['%08x|p=QQQ 123' % rec['key']])[0])
+                new_rec = s2['by_key'][rec['key']]
+                hits[e['id']] = nv._parts_of(new_rec['blob']) == ps and under(st, r) == under(s2, r), nv._plate_raw(new_rec['blob'])
+    check(not wrong and {'buffalo6', 'montagne_police'} <= set(hits) and hits['buffalo6'] == (True, nv.plate_bytes('QQQ 123')),
+          'X 10: a plate typed on a police Buffalo: the text goes in, its one design stays, no part is added; the police Montagne gets no second design either', (wrong[:4], hits))
+    # 11: the table of tools\car_parts_add157.py (SEEN), 58 cars and slots Save Garage 1.57.0 does not list: each one is in the owner's
+    # saves, a part of the slot in a car's record and the row of that part under the car in this model's own slot. 88093e1b is the
+    # widebody Elegy (its slots are the Elegy's); it is built with its shifter: the word, no row
+    import ast
+    tree = ast.parse((HERE.parent / 'tools' / 'car_parts_add157.py').read_text('utf-8'))
+    seen = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == 'SEEN')
+    key = {v['suffix']: k for k, v in cp['slots'].items()}
+    pairs, word, row, other = {(m, s) for s, ms in seen.items() for m in ms.split()}, set(), set(), []
+    for f in doc_saves():
+        st = state(f.read_bytes())
+        for r, k in enumerate(st['row_keys']):
+            rec = st['by_key'].get(k) if k else None
+            mid = nv._model_id(rec['model']) if rec is not None else None
+            m, base = ('88093e1b', 'elegy') if mid == 'elegy_widebody' else (mid, mid)
+            for s in [s for s in seen if (m, s) in pairs]:
+                ws = [p for p in nv._parts_of(rec['blob']) or () if p in cp['members'][key[s]]]
+                got = [x[0] for x in under(st, r) if x[1] == car_parts.slot_hash(base, s)] if ws else []
+                word |= {(m, s)} if ws else set()
+                row |= {(m, s)} if got else set()
+                other += [(f.name, r, m, s)] if got and got != [cp['items'].get(p) for p in ws] else []
+    check(len(pairs) == 58 and not other and pairs == word and pairs - row <= {('88093e1b', 'interior_shifter_head')} and all(opts(new, m, key[s]) for m, s in pairs),
+          'X 11: each of the 58 cars and slots Save Garage does not list is in the saves: the word and the row of one part', (sorted(pairs - word), sorted(pairs - row), other[:3]))
+    # 12: the game has no name for a plate design no shop sells: the names are Save Garage's own words, and the credit says so (About:
+    # ui\selftest.cjs)
+    credit = (HERE.parent / 'NOTICE.md').read_text('utf-8')
+    check(all(cp['names'].get(w) for w in more) and not {'%08x' % w for w in more} & set(new['game_names'])
+          and all(x in credit for x in ('The plate designs no shop sells have no name in the game: their names', "are Save Garage's own words")),
+          'X 12: the names of the %d plate designs added are not given as the game\'s, and NOTICE.md says whose they are' % len(more))
+
+
 def unpack(d):
     """What app.js unpackCatalog does, in Python."""
     T = d.pop('studio')
@@ -941,7 +1252,7 @@ def case_api():
 
 
 if __name__ == '__main__':
-    for fn in (case_data, case_plates, case_slots, case_tune, case_garage, case_swap, case_rims, case_owned, case_looks, case_named, case_review2, case_api):
+    for fn in (case_data, case_plates, case_slots, case_tune, case_garage, case_swap, case_rims, case_owned, case_looks, case_named, case_review2, case_added, case_api):
         try:
             fn()
         except Exception as e:

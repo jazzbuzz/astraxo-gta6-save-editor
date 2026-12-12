@@ -327,7 +327,9 @@ def guard_units(b, tag):
     cases = {'a Wyman shell': [k for k in c2.WYMAN_SHELLS_ALL if unfound(k)][:1],
              'a Wyman car': [k for k in c2.WYMAN.values() if unfound(k)][:1],
              'a hideout watch whose slot is not taken': [c2.WATCHES[h['watch']] for h in hw if not h['taken'] and not h['found']][:1]}
-    if not c2.scan_gate(tabs, st)['open']:
+    # 2026-12-11: our gate (story and Wyman's five cars: money.SCAN_GATE, Save Garage's 'unidentified'), not 1.57.0's
+    # default, which opens on the story alone; on such a save a scan key marked found is refused too
+    if not c2.scan_gate(tabs, st, money.SCAN_GATE)['open']:
         cases['a scan family key with the gate shut'] = [k for k in c2.SCAN146 if unfound(k)][:1]
     for what, ks in cases.items():
         if ks:
