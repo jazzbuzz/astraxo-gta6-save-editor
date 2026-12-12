@@ -142,8 +142,11 @@
 .ost-look-empty{display:flex;align-items:center;gap:10px;padding:14px;border-radius:12px;border:1.5px dashed rgba(255,255,255,.16);color:var(--muted);font-size:13.5px;line-height:1.4}
 .ost-look-empty .ico{flex:none;width:22px;height:22px;color:rgb(var(--ost-c))}
 
-/* ---- the 3D stage's host (ui/stage3d.js, when it is on) ---- */
-.ost-stage-host{container:ost-host/inline-size;position:relative;height:clamp(236px,calc(var(--ost-fit,700px) * .42),520px);border-radius:18px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);
+/* ---- the 3D stage's host (ui/stage3d.js, when it is on) ----
+   2026-12-12 (the owner: "a bigger image of the dummy"): as tall as the window allows, leaving 400 px of the column for the
+   3D switch, what is on (its 150 px at least) and Save (was 42% of it: 268-338 px on common windows); never under the
+   stage's own 320 px, so its view buttons are never cut off (they were, in a window under about 860 px) */
+.ost-stage-host{container:ost-host/inline-size;position:relative;height:clamp(320px,calc(var(--ost-fit,700px) - 400px),600px);border-radius:18px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);
   background:radial-gradient(70% 34% at 50% 92%,rgba(var(--ost-c),.34),transparent 70%),linear-gradient(180deg,#1b1038,#0a0618)}
 .ost-3d{position:absolute;inset:0}
 @container ost-host (max-width:350px){   /* the stage's camera buttons with their words need 351 px */
@@ -392,6 +395,7 @@
   .ost-side{display:flex;flex-direction:column;gap:12px;min-width:0}
   .ost-left-col .ost-save{position:static}   /* the page scrolls here: Save would lie over the list */
   .ost-lookscroll{max-height:320px}
+  .ost-stage-host{height:clamp(320px,calc(var(--ost-fit,700px) * .6),560px)}   /* nothing under it in its column: taller */
 }
 @container ost (max-width:600px){
   .ost-outfits{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}

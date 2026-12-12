@@ -838,7 +838,18 @@
      "s['downloadOld'] = download_old()      # 0.8.8: getting or putting back a save needs a new download first",
      "s['uploaded'] = uploaded()             # 2026-12-12: this download went up already: a change needs a new download first",
      "s['sgPics'] = sgpics is not None and sgpics.on()           # 2026-12-10: clothes pictures from savegarage.dev (off in a users' build)",
+     "s['console']['tzGuess'] = tz_guess_view(s['console'].get('hostId'))     # 2026-12-12: the PS5's time zone, from the cache",
      "s['ipv6'] = v6                                             # 0.9.1: IPv6 on this PC, for the PS5s that need it"
+    ]
+   ],
+   "read_slot": [
+    [
+     "'locked': locked, 'garageFree': info.get('garageFree'), 'policySig': policy_sig(mp), 'progress': progress, 'gameSaved': game_saved}"
+    ],
+    [
+     "menu_saved, menu_title = menu_info(top)     # 2026-12-12: the time and name the game's Load menu shows (chives.dat), also after a Prepare",
+     "'locked': locked, 'garageFree': info.get('garageFree'), 'policySig': policy_sig(mp), 'progress': progress, 'gameSaved': game_saved,",
+     "'menuSaved': menu_saved, 'menuTitle': menu_title}"
     ]
    ],
    "restore_session": [
@@ -883,6 +894,34 @@
      "pack = mp.get('explore') and hasattr(money, 'explore_items')",
      "playas = mp.get('playas') and hasattr(money, 'playas_items') or mp.get('characters') and hasattr(money, 'npc_look_items')",
      "return money.scan(data, mp) if mp.get('phone') or mp.get('gangops') or pack or playas else money.scan(data)"
+    ]
+   ],
+   "swap_sources": [
+    [
+     "\"\"\"[{id, user, subtitle, file, where, saved, progress, gameSaved, path}] newest first, one per distinct save file.\"\"\"",
+     "'title': title, 'region': REGIONS.get(title) if title else None})"
+    ],
+    [
+     "\"\"\"[{id, user, subtitle, file, where, saved, progress, gameSaved, menuSaved, path}] newest first, one per distinct save file.\"\"\"",
+     "'title': title, 'region': REGIONS.get(title) if title else None,",
+     "'menuSaved': menu_time(d)})        # 2026-12-12: its folder's chives.dat or param.sfo; None for a bare file"
+    ]
+   ],
+   "use_console": [
+    [],
+    [
+     "tz_guess_view(c.get('hostId'))     # 2026-12-12 review: the PS5's time zone worked out beside the work below, so the page's first state has it"
+    ]
+   ]
+  },
+  "claude_lab.py": {
+   "send": [
+    [
+     "keep = {k: src.get(k) for k in ('user', 'subtitle', 'file', 'where', 'progress', 'gameSaved', 'path', 'title', 'region')}"
+    ],
+    [
+     "keep = {k: src.get(k) for k in ('user', 'subtitle', 'file', 'where', 'progress', 'gameSaved', 'menuSaved', 'path', 'title',",
+     "'region')}   # menuSaved (2026-12-12): the time the game's Load menu lists"
     ]
    ]
   },
@@ -2208,6 +2247,7 @@
   "app.py": {
    "H._send_share": "0c56098d7a572e11164355a7ec8dccec7433efa411f2712ce3f5e52ac4c540b2",
    "_after_completion": "29039db0ccc146831ba7603159ac0a5fd034de0b6da3013ddceb83f046dd9b70",
+   "_asav_time": "e3732a0ec970903603f3192f436815c4acd69a9a391797ba4ef7102ba5260642",
    "_characters_view": "4911b2cd10e0a72c6a9ae394334bcd35192eff6a3717b4b886688803e9aaea78",
    "_completion_apply": "0c09c9d5824798e4481c4789550b65cc99daa2c73b3feef7a0b355ce4a6364bd",
    "_completion_fail": "6d21deb4d0ff445b0fa603c2dc7ed872ba8d2885aafb4b62c9aa3202b4a705a6",
@@ -2222,6 +2262,8 @@
    "_key_waits": "dc8f10406c87d3e54643cd016727282da48b73601f703467ec250d280b139704",
    "_list_and_editor": "1bafe26323e8941acf324e9e8de70c90bce143f194d268457c104a972d128966",
    "_list_then_editor": "bb7057fe2cfe69fcc7c03a1044b872a09c1807f96de4a9d18e84954e54ab6d2c",
+   "_menu_saved": "c69d1c10ef6fc3c229936aac1f1de7d07a3c7ca28a2ff78d2269b274cd166c4a",
+   "_menu_time": "f23004608918f62b4e2a8ca77955dd86d59d0cf844fe190889e60e85a3e74c0a",
    "_oe_guard": "3ef265373ce7b819157763a878995464bcc66e34d4b05365de2cd9357ca35aa6",
    "_oe_look": "ecb9ff7525b319b9379dd06d3e60f6b4cd61f505738ba32ffa01517708ea17f8",
    "_oe_look_kits": "0285a514200042d81a24b712a50d98c74f8b04f94d09d27935bface43a896bd4",
@@ -2234,13 +2276,14 @@
    "_oe_without": "68bf95e1469e4907e5fb9165ab01c8bdbdac6f0157ac95badbd50bdddd77f0e5",
    "_oe_write": "2c4fecba27fd3f0b358f72461784e92a379b4d773733cfd9d2e7cb302b02e3e7",
    "_patch_policy": "ec46343afecc9d25c6b04ac0ede894cc0937f7606e960eb1bbbc37dfaab8a862",
+   "_pc_tz": "88d0f32eabda73472dbaf60937e543db1fcfe89130ff2a53948cd5a5fc4fcfad",
    "_playas_change": "ed423c9b261cd4a4bdda88127c3dda64096f8d0d6d0b3f58753134df04a530e0",
    "_pocket_no_experiment": "16fcc43cb74b9323a2e899825e7dd572e669b76495e4971629b268010886387c",
    "_pocket_offered": "4f3815434432cfe0d4ba41a1f9bf72c65f01b608927d1f364a5184dab7d23105",
    "_prepared": "5cf8ff0f273b6996f44d357f1425ec64f361de7293866d7d686cc7768de61c96",
    "_safe_dir": "65ef577f613ce433b07477b9c14fb0d07778c829935179373542f2812dee7c70",
-   "_safe_put": "7e44095eeb5965c32b467d192bdbcc9f58e85db28449f9b30aef3e798c2fab40",
-   "_safe_rows": "6abd78d795b0fa2dec2a7692c57e4a65e9dd0bc874826c01b19722c280165ea9",
+   "_safe_put": "cee3c6dd5822a3bb0497c024c61fc844c99c24a19a0a73273049ff44154f9e31",
+   "_safe_rows": "96f395b457e57ebceed6a05094a09b6961fcd6cfee7d71604541adc8b07773ca",
    "_safe_trim": "3aef9e85c5232f3c33f4e16cb6122653077f20573523a815c3aed3c58599a377",
    "_share": "e572f6e116c86889d35347c8f151a57e7f68cc86400a4732645988b564791cfd",
    "_share_fail": "7e87f98d3e2db9908519a0d509c5f1c5a9ca0d90514e6dab780765243f457435",
@@ -2250,6 +2293,9 @@
    "_took_file": "3cff0e62e84177a3a00c2254cb1d62ba981a8744a413d78963de7382ece34b45",
    "_took_key": "3acc883b342540a4e91bd09de86cac05f5a3e91e5b27b034bdf7932586b163b7",
    "_trophies_apply": "71c15a7d5c1d8067e8b0b36343853baf5e3bec3284d7107d60d306c13fb0cd03",
+   "_tz_caps": "87efacf2c305e7bd512ba4311a6d10c038b58db7900f42d4043a12f444b66bd0",
+   "_tz_from": "0bf802c95f349ce04d6c4289adb30cf46b94ba3fe986a223a2bc702d87c4c1d8",
+   "_tz_sessions": "8cd66154865181231e00d112cf3e7b32f16124298ff9464197b1d114d332621a",
    "_whose": "0c448d7a06c7d2b83ccbcaad3a0de920d0a021a30021f1d1f50cb96f2699a084",
    "_write_config": "017b679d616bc70e84eeb1ac3a5835d5307377a8056ca6bd5f3375fc2946afc1",
    "download_old": "e1bdea91e7f7835b1e4b416b5a46dfcd7082e7fe2a2e33a132fc7afb433f2512",
@@ -2260,11 +2306,14 @@
    "ipv6_view": "50cc6ce7e4aaf993836ba599664a216059992e910cce0a98efde7752bda8b0fb",
    "job_backup_restore": "527096ebc71e65004f7142759de76c2db94965ee2f0866229002bb8a7556a041",
    "mark_took": "a6fbaef294dc7ce1adf4f6306c444c44aebf6b606c88508d4a34044d0cdaa311",
+   "menu_info": "63ccb55e82589086ddef832c406639ef6e182cb082ba7da8457736540bd56c5c",
+   "menu_time": "cda331901d84228d98646add334fe915c9431532bbf093dc34430c1c7cc34cc4",
    "need_fresh": "3fafd5dfbfbde47853943b05c509c75eab54595843f279fc1e474899dcc01305",
    "need_new_download": "6c6a64bd495150523cf87828d45b3da85d06fc3cf34b34a4c20ac793afb649b4",
    "note_ipv6_need": "8e8c6e763e2b3faf23277d503dcd699ce7f382ae665891ebba5afbb7a4f617ac",
    "note_took": "60c08e03d2baa805ef7e351cc2b314f7dbfc52650a449218867f6524a8b70640",
    "outfit_studio_read": "a5c83db57d7f85321ab0c23353684e10fe86900aae12af2c889620406764f21d",
+   "ps5_tz_guess": "912a2980f89b09f1caae304262994e660aafac6d58d01d6fc65f1ca74bc0b628",
    "safe_backup": "f0e92659aed9ca80ed22067c8fb3f4100a31e865ff02151dd881eb64b8c3024c",
    "safe_backups": "c6750c7ef07f10df715de7769374b4d71b2b0db377076c858285386496ee8bbe",
    "share_apply": "5f2d21428e36ce1e34014952daf16669df7fcf55242cc3082a6dd39be26dc70d",
@@ -2278,6 +2327,7 @@
    "share_picks": "ad85a134d2bacaecb47acd78fca1dcb17a7506a22bf4adde05fc1afb94a5d24b",
    "share_read": "e3cf3a9a05cf5ad640da49de7027afd67c4bd51e6e9f6f94da8ecfee083ba6ab",
    "trophies_read": "0719a449d7ee03e52271787359fd68a48b8d03c9d5646f60aadbe6899c870c89",
+   "tz_guess_view": "a1396fd5a9af03a981e44022c714ea135393e0c931d4fe55b0776f0e73d6f2f5",
    "uploaded": "0097a06c548c6b3f62d9e8a8f359c0e1fad5a8866eb23bd538f6c13cbe8ed04b"
   },
   "money.py": {
@@ -2425,6 +2475,18 @@
     "OE_ALLOW = 'allowUnwritten'",
     "_OE_LOOKS_ON = {}",
     "_OE_LOOK_KITS = {}",
+    "MENU_EARLIEST, MENU_LATEST = 1577836800, 4102444800",
+    "MENU_HEAD = 1 << 16",
+    "MENU_MAX = 8 << 20",
+    "_MENU_TIME = {}",
+    "TZ_SESSIONS, TZ_MARGIN, TZ_WIDEST, TZ_RECHECK = 40, 15 * 60, 2 * 3600, 20",
+    "TZ_REAL = frozenset([h * 60 for h in range(-12, 15)] + [-570, -210, -150, 210, 270, 330, 345, 390, 525, 570, 630, 765, 825])",
+    "CAPTURE_RE = re.compile(r'(?:^|/)(\\d{8})_(\\d{6})_[0-9A-Fa-f]{8}\\.')",
+    "SESSION_RE = re.compile(r'\\d{8}-\\d{6}')",
+    "_TZ = {}",
+    "_TZ_CAPS = {}",
+    "_TZ_BUSY = set()",
+    "_TZ_LOCK = threading.Lock()",
     "SAFE_KEEP = 60",
     "_SAFE_SHA = {}",
     "IPV6 = {'host': None, 't': 0.0, 'v': None, 'busy': False, 'last': None, 'stop': False}",

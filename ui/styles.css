@@ -1073,6 +1073,12 @@ html:has(#power-dialog){overflow:hidden;scrollbar-gutter:auto}   /* a modal: the
 /* 10.1 pickers and the export strip */
 .pickers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
 .pickers>.account-note{grid-column:1/-1;grid-row:2;margin:0 4px}
+/* 2026-12-12: under Choose a save (a full row of the pickers), the PS5's time zone the save times are shown in; Change opens a list */
+.ps5tz{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 4px;font-size:13px;line-height:1.4;color:var(--muted)}
+.pickers>.ps5tz{grid-column:1/-1}
+.ps5tz .ico{width:15px;height:15px;flex:none}
+.ps5tz .btn.link-btn{font-size:13px}
+.ps5tz-pick{padding:4px 8px;border-radius:8px;background:var(--tile);color:inherit;border:1px solid var(--line-2);font-size:13px}
 .export-note{display:flex;align-items:center;gap:10px;margin-top:12px;padding:2px 4px;font-size:13.5px;color:var(--muted)}   /* a plain line: boxes are for things you choose */
 .export-note>.ico{color:var(--cyan-hi)}
 .export-note>span{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -3101,11 +3107,8 @@ html.phone .swap-src>.swap-pick{padding-bottom:50px}
 .clab-res{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .clab-res li{display:flex;align-items:center;gap:10px}.clab-res li span{display:flex;flex-direction:column}.clab-res small{color:var(--muted);font-size:12px}
 .clab-folder{font-size:12px;color:var(--muted);margin:0}
-/* 0.6.0: where to open an uploaded save in the game */
+/* 0.6.0: the prepared saves list (its "In the game" box is gone since 2026-12-12) */
 .prepared-saves li{flex-wrap:wrap}
-.game-where{flex-basis:100%;display:flex;align-items:flex-start;gap:8px;margin-top:2px;padding:7px 10px;border-radius:9px;background:rgba(43,228,240,.08);box-shadow:inset 0 0 0 1px rgba(43,228,240,.22);font-size:13px;color:var(--ink-2)}
-.game-where .ico{width:16px;height:16px;flex:none;color:#2BE4F0;margin-top:1px}
-.game-where b{color:#fff}
 /* 0.6.2: cars left out because the save already had them (slot.skipped) */
 .cars-skipped{flex-basis:100%;display:flex;align-items:flex-start;gap:8px;margin:2px 0 0;padding:7px 10px;border-radius:9px;background:rgba(255,196,64,.08);box-shadow:inset 0 0 0 1px rgba(255,196,64,.25);font-size:13px;color:var(--ink-2)}
 .cars-skipped .ico{width:16px;height:16px;flex:none;color:#FFC440;margin-top:1px}
@@ -3302,9 +3305,7 @@ html.phone .swap-src>.swap-pick{padding-bottom:50px}
 .prepared-saves li .swap-upload{flex-basis:100%;display:flex;align-items:center;gap:8px;margin:0;padding:0 2px;font-size:13.5px;line-height:1.4;color:var(--ink-2)}
 .prepared-saves li .swap-upload>.ico{width:22px;height:18px;padding:3px 5px}
 .prepared-saves li .swap-upload b{color:#fff}
-.game-where .gw-not{font-style:normal;opacity:.65}
-/* 2026-12-12 (audit): the Upload pages: the game's list may keep the old date; how to wear a new outfit; PS Plus auto-sync */
-.game-where .gw-date{display:block;margin-top:3px;font-size:12.5px;line-height:1.35;color:var(--muted)}
+/* 2026-12-12 (audit): the Upload pages: how to wear a new outfit; PS Plus auto-sync */
 .wear-how{flex-basis:100%;display:flex;align-items:flex-start;gap:8px;margin:0;padding:6px 10px;border-radius:9px;background:rgba(255,200,107,.07);box-shadow:inset 0 0 0 1px rgba(255,200,107,.22);font-size:13px;line-height:1.4;color:var(--ink-2)}
 .wear-how .ico{width:16px;height:16px;flex:none;margin-top:1px;color:#FFC86B}
 .wear-how b{color:#fff}

@@ -719,41 +719,41 @@ for (const [id, c] of Object.entries({
   fr:{autoWarnTitle:'C’est la sauvegarde automatique.',autoWarnBody:'Le jeu l’écrase pendant que vous jouez, et Continuer peut ne pas ouvrir vos modifications. Modifiez plutôt une sauvegarde normale, puis ouvrez-la dans le jeu avec Charger une partie.',autoWarnSwitch:'Passer à {name}',autoWarnNone:'Ce compte n’a pas encore de sauvegarde normale : sauvegardez une fois dans le jeu, puis téléchargez à nouveau.'},
   ru:{autoWarnTitle:'Это автосохранение.',autoWarnBody:'Игра перезаписывает его во время игры, а «Продолжить» может не открыть ваши правки. Лучше редактируйте обычное сохранение и открывайте его в игре через «Загрузить игру».',autoWarnSwitch:'Переключить на {name}',autoWarnNone:'У этого аккаунта пока нет обычного сохранения: сохранитесь один раз в игре и скачайте снова.'}
 })) Object.assign(window.UI_COPY[id], c);
-// 2026-12-12 (audit): where to open an uploaded save in the game, by its number as the game numbers them (SARC0000 is
-// Manual save 1), and how to wear an outfit saved into the wardrobe: it is not worn when the save loads, it is picked at a
-// wardrobe in the game. gwIn: {what} is the menu and the save. gwOldDate: only the save's own saved-at time is new, so the
-// game's list may still show the old date. gwSync: PS Plus auto-sync can put an older copy back (a known cause). wearOffLook,
+// 2026-12-12 (audit): where to open an uploaded save in the game, and how to wear an outfit saved into the wardrobe: it is
+// not worn when the save loads, it is picked at a wardrobe in the game (the "In the game" line, gwIn & co., is gone since
+// 2026-12-12, the owner: "remove this no need to always show it here"). gwSync: PS Plus
+// auto-sync can put an older copy back (a known cause). wearOffLook,
 // lookStays: a character with another character's look keeps it when the save loads (new outfits still go in), and
 // "Wear it now" is off for them
 for (const [id, c] of Object.entries({
-  en:{gwIn:'In the game: {what}',gwLoadWord:'Load Game',gwContWord:'Continue',gwNot:'(not {cont})',gwSaved:'saved {time}',gwOldDate:'The game’s list may still show the old date. Go by {slot}.',gwSync:'PS Plus auto-sync on? It can put an older copy back. Turn it off for GTA VI.',
+  en:{gwSync:'PS Plus auto-sync on? It can put an older copy back. Turn it off for GTA VI.',
     wearOne:'To wear it: in the game, open a wardrobe and pick it (Saved outfits, place {n}).',wearMany:'To wear one: in the game, open a wardrobe and pick it (Saved outfits, places {list}).',wearAny:'To wear a saved outfit: in the game, open a wardrobe and pick it (Saved outfits).',
     wearOffLook:'“{button}” is off while {who} has another character’s look.',lookStays:'New outfits still go into the wardrobe, but {who} keeps another character’s look when the save loads.'},
-  zh:{gwIn:'在游戏中：{what}',gwLoadWord:'载入游戏',gwContWord:'继续',gwNot:'（不是“{cont}”）',gwSaved:'保存于 {time}',gwOldDate:'游戏的列表可能仍显示旧日期。请认准 {slot}。',gwSync:'开启了 PS Plus 自动同步？它可能会放回较旧的副本。请为 GTA VI 关闭它。',
+  zh:{gwSync:'开启了 PS Plus 自动同步？它可能会放回较旧的副本。请为 GTA VI 关闭它。',
     wearOne:'要穿上它：在游戏里打开衣柜并选中它（保存的套装，位置 {n}）。',wearMany:'要穿上其中一套：在游戏里打开衣柜并选中它（保存的套装，位置 {list}）。',wearAny:'要穿上保存的套装：在游戏里打开衣柜并选中它（保存的套装）。',
     wearOffLook:'{who} 使用其他角色的外观时，“{button}”不可用。',lookStays:'新套装仍会放进衣柜，但读取存档时 {who} 仍是其他角色的外观。'},
-  'zh-TW':{gwIn:'在遊戲中：{what}',gwLoadWord:'載入遊戲',gwContWord:'繼續',gwNot:'（不是「{cont}」）',gwSaved:'儲存於 {time}',gwOldDate:'遊戲的清單可能仍顯示舊日期。請認明 {slot}。',gwSync:'開啟了 PS Plus 自動同步？它可能會放回較舊的副本。請為 GTA VI 關閉它。',
+  'zh-TW':{gwSync:'開啟了 PS Plus 自動同步？它可能會放回較舊的副本。請為 GTA VI 關閉它。',
     wearOne:'要穿上它：在遊戲裡打開衣櫃並選取它（儲存的套裝，位置 {n}）。',wearMany:'要穿上其中一套：在遊戲裡打開衣櫃並選取它（儲存的套裝，位置 {list}）。',wearAny:'要穿上儲存的套裝：在遊戲裡打開衣櫃並選取它（儲存的套裝）。',
     wearOffLook:'{who} 使用其他角色的外觀時，「{button}」無法使用。',lookStays:'新套裝仍會放進衣櫃，但讀取存檔時 {who} 仍是其他角色的外觀。'},
-  ja:{gwIn:'ゲームでは：{what}',gwLoadWord:'ロード',gwContWord:'コンティニュー',gwNot:'（「{cont}」ではありません）',gwSaved:'{time} に保存',gwOldDate:'ゲームの一覧には古い日付が出ることがあります。{slot} を目印にしてください。',gwSync:'PS Plus の自動同期がオンですか？古いコピーに戻されることがあります。GTA VI ではオフにしてください。',
+  ja:{gwSync:'PS Plus の自動同期がオンですか？古いコピーに戻されることがあります。GTA VI ではオフにしてください。',
     wearOne:'着るには：ゲームでワードローブを開いて選んでください（保存コーデ、枠 {n}）。',wearMany:'着るには：ゲームでワードローブを開いて1つ選んでください（保存コーデ、枠 {list}）。',wearAny:'保存したコーデを着るには：ゲームでワードローブを開いて選んでください（保存コーデ）。',
     wearOffLook:'{who} がほかのキャラクターの見た目の間は、「{button}」は使えません。',lookStays:'新しいコーデはワードローブに入りますが、セーブを読み込んでも {who} はほかのキャラクターの見た目のままです。'},
-  ko:{gwIn:'게임에서: {what}',gwLoadWord:'불러오기',gwContWord:'계속하기',gwNot:'({cont} 아님)',gwSaved:'{time} 저장',gwOldDate:'게임 목록에는 아직 예전 날짜가 보일 수 있어요. {slot}(으)로 찾으세요.',gwSync:'PS Plus 자동 동기화가 켜져 있나요? 예전 사본으로 되돌릴 수 있어요. GTA VI는 꺼 두세요.',
+  ko:{gwSync:'PS Plus 자동 동기화가 켜져 있나요? 예전 사본으로 되돌릴 수 있어요. GTA VI는 꺼 두세요.',
     wearOne:'입으려면: 게임에서 옷장을 열고 고르세요(저장 코디, 칸 {n}).',wearMany:'입으려면: 게임에서 옷장을 열고 하나를 고르세요(저장 코디, 칸 {list}).',wearAny:'저장한 코디를 입으려면: 게임에서 옷장을 열고 고르세요(저장 코디).',
     wearOffLook:'{who}이(가) 다른 캐릭터의 외형인 동안에는 “{button}”을(를) 쓸 수 없어요.',lookStays:'새 코디는 옷장에 들어가지만, 세이브를 불러와도 {who}은(는) 다른 캐릭터의 외형 그대로예요.'},
-  es:{gwIn:'En el juego: {what}',gwLoadWord:'Cargar partida',gwContWord:'Continuar',gwNot:'(no {cont})',gwSaved:'guardada: {time}',gwOldDate:'La lista del juego puede mostrar aún la fecha antigua. Guíate por {slot}.',gwSync:'¿Tienes activada la sincronización automática de PS Plus? Puede volver a poner una copia antigua. Desactívala para GTA VI.',
+  es:{gwSync:'¿Tienes activada la sincronización automática de PS Plus? Puede volver a poner una copia antigua. Desactívala para GTA VI.',
     wearOne:'Para ponértelo: en el juego, abre un armario y elígelo (Conjuntos guardados, lugar {n}).',wearMany:'Para ponerte uno: en el juego, abre un armario y elígelo (Conjuntos guardados, lugares {list}).',wearAny:'Para ponerte un conjunto guardado: en el juego, abre un armario y elígelo (Conjuntos guardados).',
     wearOffLook:'«{button}» no está disponible mientras {who} tenga el aspecto de otro personaje.',lookStays:'Los conjuntos nuevos van igualmente al armario, pero {who} conserva el aspecto de otro personaje al cargar la partida.'},
-  'pt-BR':{gwIn:'No jogo: {what}',gwLoadWord:'Carregar jogo',gwContWord:'Continuar',gwNot:'(não {cont})',gwSaved:'salvo em {time}',gwOldDate:'A lista do jogo ainda pode mostrar a data antiga. Procure por {slot}.',gwSync:'A sincronização automática da PS Plus está ligada? Ela pode trazer de volta uma cópia antiga. Desligue-a para o GTA VI.',
+  'pt-BR':{gwSync:'A sincronização automática da PS Plus está ligada? Ela pode trazer de volta uma cópia antiga. Desligue-a para o GTA VI.',
     wearOne:'Para vestir: no jogo, abra um guarda-roupa e escolha-o (Conjuntos salvos, lugar {n}).',wearMany:'Para vestir um: no jogo, abra um guarda-roupa e escolha-o (Conjuntos salvos, lugares {list}).',wearAny:'Para vestir um conjunto salvo: no jogo, abra um guarda-roupa e escolha-o (Conjuntos salvos).',
     wearOffLook:'“{button}” fica desligado enquanto {who} estiver com o visual de outro personagem.',lookStays:'Os conjuntos novos ainda vão para o guarda-roupa, mas {who} mantém o visual de outro personagem ao carregar o save.'},
-  de:{gwIn:'Im Spiel: {what}',gwLoadWord:'Spiel laden',gwContWord:'Fortsetzen',gwNot:'(nicht {cont})',gwSaved:'gespeichert {time}',gwOldDate:'Die Liste im Spiel zeigt vielleicht noch das alte Datum. Achte auf {slot}.',gwSync:'PS Plus Auto-Sync an? Es kann eine ältere Kopie zurückholen. Schalte es für GTA VI aus.',
+  de:{gwSync:'PS Plus Auto-Sync an? Es kann eine ältere Kopie zurückholen. Schalte es für GTA VI aus.',
     wearOne:'Zum Anziehen: Öffne im Spiel einen Kleiderschrank und wähle es (Gespeicherte Outfits, Platz {n}).',wearMany:'Zum Anziehen: Öffne im Spiel einen Kleiderschrank und wähle eins (Gespeicherte Outfits, Plätze {list}).',wearAny:'Ein gespeichertes Outfit anziehen: Öffne im Spiel einen Kleiderschrank und wähle es (Gespeicherte Outfits).',
     wearOffLook:'„{button}“ ist aus, solange {who} das Aussehen eines anderen Charakters hat.',lookStays:'Neue Outfits kommen trotzdem in den Kleiderschrank, aber {who} behält das Aussehen eines anderen Charakters, wenn du den Spielstand lädst.'},
-  fr:{gwIn:'Dans le jeu : {what}',gwLoadWord:'Charger une partie',gwContWord:'Continuer',gwNot:'(pas {cont})',gwSaved:'sauvegardée le {time}',gwOldDate:'La liste du jeu peut encore afficher l’ancienne date. Repérez-vous à {slot}.',gwSync:'Synchronisation automatique PS Plus activée ? Elle peut remettre une copie plus ancienne. Désactivez-la pour GTA VI.',
+  fr:{gwSync:'Synchronisation automatique PS Plus activée ? Elle peut remettre une copie plus ancienne. Désactivez-la pour GTA VI.',
     wearOne:'Pour la porter : dans le jeu, ouvrez une garde-robe et choisissez-la (Tenues enregistrées, place {n}).',wearMany:'Pour en porter une : dans le jeu, ouvrez une garde-robe et choisissez-la (Tenues enregistrées, places {list}).',wearAny:'Pour porter une tenue enregistrée : dans le jeu, ouvrez une garde-robe et choisissez-la (Tenues enregistrées).',
     wearOffLook:'« {button} » est désactivé tant que {who} a l’apparence d’un autre personnage.',lookStays:'Les nouvelles tenues vont quand même dans la garde-robe, mais {who} garde l’apparence d’un autre personnage au chargement de la sauvegarde.'},
-  ru:{gwIn:'В игре: {what}',gwLoadWord:'Загрузить игру',gwContWord:'Продолжить',gwNot:'(не «{cont}»)',gwSaved:'сохранено {time}',gwOldDate:'В списке игры может остаться старая дата. Ориентируйтесь на {slot}.',gwSync:'Включена автосинхронизация PS Plus? Она может вернуть старую копию. Выключите её для GTA VI.',
+  ru:{gwSync:'Включена автосинхронизация PS Plus? Она может вернуть старую копию. Выключите её для GTA VI.',
     wearOne:'Чтобы надеть: в игре откройте гардероб и выберите его (Сохранённые комплекты, место {n}).',wearMany:'Чтобы надеть один: в игре откройте гардероб и выберите его (Сохранённые комплекты, места {list}).',wearAny:'Чтобы надеть сохранённый комплект: в игре откройте гардероб и выберите его (Сохранённые комплекты).',
     wearOffLook:'«{button}» выключено, пока у {who} внешность другого персонажа.',lookStays:'Новые комплекты всё равно попадут в гардероб, но после загрузки сохранения у {who} останется внешность другого персонажа.'}
 })) Object.assign(window.UI_COPY[id], c);
@@ -1562,4 +1562,19 @@ for (const [id, c] of Object.entries({
   de:{ostWhy_look_garment:'Test: Teile vom Aussehen einer anderen Figur sind nicht die Kleidung von {who}. Das Spiel kann dieses Outfit verstecken.'},
   fr:{ostWhy_look_garment:'Essai : les pièces du look d’un autre personnage ne sont pas les vêtements de {who}. Le jeu peut masquer cette tenue.'},
   ru:{ostWhy_look_garment:'Проба: вещи из облика другого персонажа — не одежда {who}. Игра может скрыть этот наряд.'},
+})) Object.assign(window.UI_COPY[id], c);
+// 2026-12-12 (the owner: "the game save and in tool should show the same timing!"): save times are shown in the PS5's clock,
+// as the game's Load menu lists them. A small line under "Choose a save" names the zone; Change picks another one (tzPick: the
+// list's name), or Automatic (tzAuto: the editor's guess from the PS5, else this PC's zone). {zone}: UTC+4, UTC-3:30 ...
+for (const [id, c] of Object.entries({
+  en:{tzLine:'Times as on your PS5 ({zone})',tzChange:'Change',tzAuto:'Automatic ({zone})',tzPick:'Time zone of your PS5'},
+  zh:{tzLine:'时间与你的 PS5 一致（{zone}）',tzChange:'更改',tzAuto:'自动（{zone}）',tzPick:'你的 PS5 的时区'},
+  'zh-TW':{tzLine:'時間與你的 PS5 一致（{zone}）',tzChange:'變更',tzAuto:'自動（{zone}）',tzPick:'你的 PS5 的時區'},
+  ja:{tzLine:'時刻は PS5 と同じです（{zone}）',tzChange:'変更',tzAuto:'自動（{zone}）',tzPick:'PS5 のタイムゾーン'},
+  ko:{tzLine:'PS5와 같은 시간 ({zone})',tzChange:'변경',tzAuto:'자동 ({zone})',tzPick:'PS5 시간대'},
+  es:{tzLine:'Horas como en tu PS5 ({zone})',tzChange:'Cambiar',tzAuto:'Automático ({zone})',tzPick:'Zona horaria de tu PS5'},
+  'pt-BR':{tzLine:'Horários como no seu PS5 ({zone})',tzChange:'Alterar',tzAuto:'Automático ({zone})',tzPick:'Fuso horário do seu PS5'},
+  de:{tzLine:'Zeiten wie auf deiner PS5 ({zone})',tzChange:'Ändern',tzAuto:'Automatisch ({zone})',tzPick:'Zeitzone deiner PS5'},
+  fr:{tzLine:'Heures comme sur votre PS5 ({zone})',tzChange:'Modifier',tzAuto:'Automatique ({zone})',tzPick:'Fuseau horaire de votre PS5'},
+  ru:{tzLine:'Время как на вашей PS5 ({zone})',tzChange:'Изменить',tzAuto:'Автоматически ({zone})',tzPick:'Часовой пояс вашей PS5'},
 })) Object.assign(window.UI_COPY[id], c);

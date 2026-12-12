@@ -1,7 +1,8 @@
-/* 2026-12-11 The category tiles with moving photos, and the category rail on top (the owner: "better images with animated photos
+/* 2026-12-11 The category tiles with photos, and the category rail on top (the owner: "better images with animated photos
    of what they offer ... super organized and in line together", "make the buttons more premium look ... nice pop out").
+   2026-12-12 the photos stand still (the owner: "dont switch it keep it static man"): one photo per tile.
      .ecat-bar   the row: --ecat-n tiles, --ecat-h half of them, --ecat-c letters in the longest name (set in app.js, catBar)
-     .ecat-tile  one category, every one the same build and height: .ecat-pic (four .ecat-f, one strip ui/cats/<id>.webp),
+     .ecat-tile  one category, every one the same build and height: .ecat-pic (one .ecat-f: the first photo of ui/cats/<id>.webp),
                  .ecat-name on one line, .ecat-hint on one line; .ecat-rim is its edge, on top of the photo
      .cat-rail   the slim bar at the top of the page once the tiles have scrolled away (html.cats-rail, app.js spyChapter)
      .ecat-pane  the open category's panel
@@ -71,19 +72,9 @@
 .ecat-tile.on::after{content:"";position:absolute;z-index:3;left:50%;bottom:-8px;width:15px;height:15px;border-radius:3px;background:var(--c1);box-shadow:0 0 14px var(--c1);transform:translateX(-50%) rotate(45deg);clip-path:polygon(100% 0,100% 100%,0 100%)}
 @keyframes ecatGlow{from{opacity:.62}to{opacity:1}}
 
-/* ---- the moving photos: 3 s each, the next fades in over the one before, every photo comes closer slowly. The first one
-   lies under the others and never leaves; the last one fades out over it again. --d: no two neighbours change together */
-.ecat-pic .ecat-f{will-change:opacity,transform;transform-origin:50% 60%;animation:ecatShow 12s linear infinite;animation-delay:calc(var(--d,0s) + var(--k,0) * 3s)}
-.ecat-pic .ecat-f:nth-child(1){animation-name:ecatBase}
-.ecat-pic .ecat-f:nth-child(2){--k:1;transform-origin:34% 42%}
-.ecat-pic .ecat-f:nth-child(3){--k:2;transform-origin:66% 46%}
-.ecat-pic .ecat-f:nth-child(4){--k:3;transform-origin:50% 36%;animation-name:ecatLast}
-.ecat-tile:nth-child(2){--d:-1.4s}.ecat-tile:nth-child(3){--d:-.5s}.ecat-tile:nth-child(4){--d:-2.2s}.ecat-tile:nth-child(5){--d:-.9s}.ecat-tile:nth-child(6){--d:-1.9s}
-.ecat-tile:nth-child(7){--d:-.2s}.ecat-tile:nth-child(8){--d:-2.6s}.ecat-tile:nth-child(9){--d:-1.1s}.ecat-tile:nth-child(10){--d:-.7s}.ecat-tile:nth-child(11){--d:-1.7s}
-@keyframes ecatBase{0%{transform:scale(1.02)}33%{transform:scale(1.15)}33.1%,100%{transform:scale(1.02)}}
-@keyframes ecatShow{0%{opacity:0;transform:scale(1.02)}5.5%{opacity:1}33%{opacity:1;transform:scale(1.15)}33.1%,100%{opacity:0;transform:scale(1.02)}}
-@keyframes ecatLast{0%{opacity:0;transform:scale(1.02)}5.5%,26.5%{opacity:1}32%{opacity:0;transform:scale(1.15)}32.6%,100%{opacity:0;transform:scale(1.02)}}
-html.cats-rest .ecat-pic .ecat-f,html.cats-rest .ecat-tile.on::before{animation-play-state:paused}                         /* nobody sees the tiles: their photos rest */
+/* ---- the photo stands still (2026-12-12, the owner: "dont switch it keep it static man", "like dont switch images"): one
+   photo per tile, the first of its strip; no fading to the next one and no slow zoom. Only the open tile's edge glows */
+html.cats-rest .ecat-tile.on::before{animation-play-state:paused}                                                         /* nobody sees the tiles: the glow rests */
 
 /* ---- the rail. It stands in the page between the tiles and the panel but takes no room there: no height, and its margins
    give back what they take (the first lifts it above the tiles' lower edge, so it is at the very top when it shows) */
@@ -136,7 +127,7 @@ html.part-main .scene{left:0}                                              /* th
 @media (max-width:900px){html.phone .cat-rail{top:calc(60px + env(safe-area-inset-top))}html.phone.cats-rail{--stick:calc(126px + env(safe-area-inset-top))}}   /* under the phone's own bar */
 @media (prefers-reduced-motion:reduce){
   .ecat-tile,.ecat-tile::before,.ecat-pic::before,.ecat-rim::before,.cat-rail-in,html.cats-rail .cat-rail-in,.rail-btn{transition:none}
-  .ecat-pic .ecat-f,.ecat-tile.on::before,.ecat-pane{animation:none}        /* the first photo, still */
+  .ecat-tile.on::before,.ecat-pane{animation:none}        /* no glow, no slide-in (the photos stand still for everyone) */
   .ecat-tile:hover,.ecat-tile:active,.rail-btn:active{transform:none}
 }
 @media (forced-colors:active){.ecat-tile,.rail-btn{border:1px solid ButtonText}.ecat-tile.on,.rail-btn.on{outline:3px solid Highlight}}

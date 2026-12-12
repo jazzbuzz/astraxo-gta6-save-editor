@@ -652,9 +652,14 @@ check(len(_vw) == _m and _v80['pick'] == 'sanchez|x=' + ''.join(_real + _vw) and
       'B. words of Save Garage\'s own word table count as known: the real bike with %d of them that no other list of ours holds '
       'keeps its pick (%d made-up words do not)' % (_m, _m), (_pk5(_v80), _v80['partsCheck'], len(_vw)))
 _c1, _c2 = _rd(cc['words'][:-1], cc), S.read(vc.encode(dict(cc, plate='BOB  RU\x00', rows=[])))
+# 2026-12-12 (the owner: "add them to community cars!", "all these to community cars"): tools/add_community.py puts more
+# ready builds behind the Sanchez and the Comet. The ready parts are exactly those of the data file's cars, one each
+_rb = [x for x in json.load(open(os.path.join(HERE, 'rims', 'shared_builds.json'), encoding='utf-8'))['builds'] if x.get('kind') == 'vehicle']
+_rp = {(d['model'], tuple(d['words'])) for d in (vc.decode(x['code']) for x in _rb)}
 check(rc['partsCheck']['ready'] and rc['pick'] and (_c1['pick'], _c1['pickWhy'], _c1['partsCheck']['ready']) == (None, 'share_wrong_part', False)
       and _c2['pick'] == rc['pick'] and _c2['pickWhy'] is None and _c2['partsCheck']['ready'] and _c2['partsCheck']['refused'] == 'share_wrong_part'
-      and S._ready_parts() == {(cb['model'], tuple(cb['words'])), (cc['model'], tuple(cc['words']))},
+      and S._ready_parts() == _rp and len(_rp) == len(_rb) >= 2
+      and {(cb['model'], tuple(cb['words'])), (cc['model'], tuple(cc['words']))} <= _rp,
       'B. only the exact parts of a ready build of ours keep a pick the rules refuse: the Comet less one word has none '
       '(share_wrong_part); the Comet\'s parts with no plate and no rows are still the ready build', (_pk5(_c1), _pk5(_c2)))
 # MERGED CARS (2026-12-12, sharecodes.merged_on): in the OWNER BUILD (build_kind.OWNER_BUILD, as tools\build_editor.ps1
@@ -967,7 +972,11 @@ check(code_of(S.outfit_code, SAVES[0][1], 'nobody', '00000000') == 'bad_request'
 # ---------------------------------------------------------------------------------------------------------------- D
 print('D. a pasted code through the phone list', flush=True)
 PW = nv.PLATE_TEXT_WORDS
-for code, label in ((BIKE, 'bike'), (CAR, 'car')):
+# 2026-12-12 (the owner: "all these to community cars people can grab them to there app"): every other ready build of
+# the data file (tools/add_community.py; the merged Schutzen and Gauntlet among them) goes in the same way, in this build
+_more = [(x['code'], 'ready build ' + x['id']) for x in json.load(open(os.path.join(HERE, 'rims', 'shared_builds.json'), encoding='utf-8'))['builds']
+         if x.get('kind') == 'vehicle' and x['code'] not in (BIKE, CAR)]
+for code, label in ((BIKE, 'bike'), (CAR, 'car'), *_more):
     r = S.read(code)
     added = None
     for si, (f, b, st) in enumerate(SAVES):

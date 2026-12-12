@@ -80,7 +80,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.9.8'
+VERSION = '0.9.9'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -953,6 +953,7 @@ def discover():
 
 def use_console(c):
     """Make `c` the console in use: pairing state, its last session, remembered for the next start."""
+    tz_guess_view(c.get('hostId'))     # 2026-12-12 review: the PS5's time zone worked out beside the work below, so the page's first state has it
     with LOCK:
         STATE['console'] = {'host': c['host'], 'name': c['name'], 'hostId': c['hostId'], 'firmware': c['firmware'],
                             'ps5Pro': bool(console_settings(c['hostId']).get('ps5Pro'))}
@@ -1285,9 +1286,11 @@ def read_slot(name, top):
     except money.SaveError:             # newer saves use the encrypted ASAV format, which this editor cannot read
         info = {'items': [], 'ledger': None}; locked = True
     progress, game_saved = (None, None) if locked else swap_info(f)     # 2026-12-05: % and save time in the save list
+    menu_saved, menu_title = menu_info(top)     # 2026-12-12: the time and name the game's Load menu shows (chives.dat), also after a Prepare
     return {'file': name, 'inner': inner, 'subtitle': sfo.get('SUBTITLE', ''), 'revision': sfo.get('SAVEDATA_REVISION', b'').hex() if isinstance(sfo.get('SAVEDATA_REVISION'), bytes) else '',
             'dir': str(top), 'account': sfo['_account'], 'items': info['items'], 'ledger': info['ledger'], 'modified': False, 'changes': [],
-            'locked': locked, 'garageFree': info.get('garageFree'), 'policySig': policy_sig(mp), 'progress': progress, 'gameSaved': game_saved}
+            'locked': locked, 'garageFree': info.get('garageFree'), 'policySig': policy_sig(mp), 'progress': progress, 'gameSaved': game_saved,
+            'menuSaved': menu_saved, 'menuTitle': menu_title}
 
 
 RESTORE_HOURS = float(os.environ.get('GSE_RESTORE_HOURS', 6))
@@ -3011,8 +3014,259 @@ def swap_info(f):
     return _SWAP_INFO[key]
 
 
+# 2026-12-12 (the owner: "the game save and in tool should show the same timing! and recent saves etc"): the time the game's
+# Load menu shows for a save (menuSaved). The game reads it from the ASAV header in the save folder's chives.dat: b'SLAYER1\0',
+# then from offset 12 blocks of u32 name length, the name, u64 size and that many bytes; the block whose bytes start with
+# ASAV is the header: +0x20 the save time (UTC Unix seconds), +0x28 the title, +0x128 the slot name, +0x150 the autosave
+# flag, +0x158 the %. The editor never changes chives.dat and Upload sends it back as it was, so the game keeps listing an
+# edited save under its old time. Not swap_info's save time (gameSaved, the JSAV spawn time): Prepare sets that one to "now"
+# (money.stamp_saved). No readable chives.dat: the PS5's own save time in sce_sys\param.sfo, PARAMS +0x68 (sgx/savetimes.py;
+# the same second for a save made by hand, a few seconds later for the Autosave).
+# The title there is the name the game's Load menu lists (menuTitle, review 2026-12-12): param.sfo's SUBTITLE can be another
+# one (the owner's SARC0005: SUBTITLE "Das Ende des Weges", the header and his Load menu "The End of the Road").
+MENU_EARLIEST, MENU_LATEST = 1577836800, 4102444800      # 2020-01-01 and 2100-01-01 UTC: anything else is no save time
+MENU_HEAD = 1 << 16                                     # chives.dat is read this far first (the header sits at byte 32 or 34)
+MENU_MAX = 8 << 20                                      # and never further than this (real ones: 0.85 to 2.1 MB)
+_MENU_TIME = {}
+
+
+def _asav_time(b):
+    """(the save time in the ASAV header of chives.dat's first len(b) bytes or None, the title there or None; True when the
+    header may lie, or end, past them)."""
+    if b[:8] != b'SLAYER1\0':
+        return None, None, False
+    at = 12
+    while True:                                         # every block moves `at` on by 12 bytes at least: the walk ends
+        if at + 4 > len(b):
+            return None, None, True
+        at += 4 + struct.unpack_from('<I', b, at)[0]    # the block's name
+        if at + 8 > len(b):
+            return None, None, True
+        size = struct.unpack_from('<Q', b, at)[0]
+        at += 8
+        if at + 4 > len(b):
+            return None, None, True
+        if b[at:at + 4] == b'ASAV':
+            if size < 0x28:
+                return None, None, False
+            if at + min(size, 0x128) > len(b):          # the time, and the title when the block has room for it
+                return None, None, True
+            t = struct.unpack_from('<Q', b, at + 0x20)[0]
+            if not MENU_EARLIEST <= t < MENU_LATEST:
+                return None, None, False
+            title = b[at + 0x28:at + 0x128].decode('utf-16-le', 'replace').split('\0', 1)[0].strip()[:80] if size >= 0x128 else ''
+            return t, title or None, False
+        at += size
+
+
+def _menu_time(ch, sfo):
+    t = title = None
+    try:
+        with open(ch, 'rb') as fh:
+            b = fh.read(MENU_HEAD)
+            t, title, more = _asav_time(b)
+            if t is None and more and len(b) == MENU_HEAD:       # the header lies further in: read on, MENU_MAX in all
+                t, title, _more = _asav_time(b + fh.read(MENU_MAX - MENU_HEAD))
+    except (OSError, ValueError, struct.error):
+        t = title = None
+    if t is None:
+        title = None
+        try:
+            p = sfo_fields(sfo).get('PARAMS')
+            v = struct.unpack_from('<Q', p, 0x68)[0] if isinstance(p, bytes) and len(p) >= 0x70 else None
+            t = v if v is not None and MENU_EARLIEST <= v < MENU_LATEST else None
+        except Exception:                               # no param.sfo, or a damaged one
+            t = None
+    return t, title
+
+
+def menu_info(folder):
+    """(the save time the game's Load menu shows for a save folder, in UTC Unix seconds, the name it lists it with): the
+    ASAV header of its chives.dat; with none there, the time in its sce_sys\\param.sfo (PARAMS +0x68) and no name; else
+    (None, None). Read only, never raises; cached by the two files' path, size and time."""
+    try:
+        folder = Path(folder)
+        ch, sfo = folder / 'chives.dat', folder / 'sce_sys' / 'param.sfo'
+
+        def sig(p):
+            try:
+                st = p.stat()
+                return st.st_size, st.st_mtime_ns
+            except OSError:
+                return None
+        key = (str(folder), sig(ch), sig(sfo))
+        if key not in _MENU_TIME:
+            _MENU_TIME[key] = _menu_time(ch, sfo) if key[1] or key[2] else (None, None)
+        return _MENU_TIME[key]
+    except Exception:
+        return None, None
+
+
+def menu_time(folder):
+    """The save time the game's Load menu shows for a save folder (menu_info), in UTC Unix seconds, or None."""
+    return menu_info(folder)[0]
+
+
+def _menu_saved(v):
+    """`v` when it is a save time menu_time can give (kept in a backup's info.json), else None."""
+    return v if isinstance(v, int) and not isinstance(v, bool) and MENU_EARLIEST <= v < MENU_LATEST else None
+
+
+# The PS5's time zone (2026-12-12): the PS5 shows a save's time in its own time zone, and no save file holds it. The names of
+# its captures (each download's lib\Transfer-Metadata\metadata.db, capture_info_tbl.path: .../YYYYMMDD_HHMMSS_xxxxxxxx.jxr)
+# are in the PS5's own clock. A capture first listed in download k and not in the one before was made between the two, so
+# the PS5's offset from UTC lies in [its name - download k - 15 min, its name - download k-1); a download's moment is its
+# session folder's name read with this PC's own time rules (job_download names it with time.strftime). Every such capture of
+# the newest TZ_SESSIONS downloads narrows the interval. The answer (review 2026-12-12: not the 15-minute step nearest the
+# middle, which was off when two steps fit, UTC+3:45 for the owner once): this PC's own offset when it lies in the interval
+# (most users have the PS5 and the PC in one zone), else the one zone in use (TZ_REAL) in it, else none.
+# On the owner's PC (2026-12-12): the newest 40 downloads give [+3.75 h, +4.01 h), +240 minutes, as his PS5 shows.
+TZ_SESSIONS, TZ_MARGIN, TZ_WIDEST, TZ_RECHECK = 40, 15 * 60, 2 * 3600, 20
+TZ_REAL = frozenset([h * 60 for h in range(-12, 15)] + [-570, -210, -150, 210, 270, 330, 345, 390, 525, 570, 630, 765, 825])   # minutes
+CAPTURE_RE = re.compile(r'(?:^|/)(\d{8})_(\d{6})_[0-9A-Fa-f]{8}\.')
+SESSION_RE = re.compile(r'\d{8}-\d{6}')
+_TZ = {}                    # str(console folder) -> {'key', 'guess', 'at'}
+_TZ_CAPS = {}               # (str(metadata.db), size, mtime_ns) -> the capture times it lists (the PS5's clock read as UTC)
+_TZ_BUSY = set()
+_TZ_LOCK = threading.Lock()
+
+
+def _tz_sessions(console_dir):
+    """[(folder name, metadata.db, size, mtime_ns)] of the newest TZ_SESSIONS downloads that have a metadata.db, oldest first."""
+    root = Path(console_dir) / 'sessions'
+    try:
+        names = sorted((n for n in os.listdir(root) if SESSION_RE.fullmatch(n)), reverse=True)
+    except (OSError, ValueError):                       # ValueError: a name with a NUL in it
+        return []
+    out = []
+    for n in names:
+        db = root / n / 'lib' / 'Transfer-Metadata' / 'metadata.db'
+        try:
+            st = db.stat()
+        except OSError:
+            continue
+        if st.st_size:
+            out.append((n, db, st.st_size, st.st_mtime_ns))
+            if len(out) >= TZ_SESSIONS:
+                break
+    return out[::-1]
+
+
+def _tz_caps(db, size, mtime_ns):
+    """The capture times a download's metadata.db lists (its names read as UTC), cached; None when it does not read. The
+    database is opened read only (mode=ro): nothing is ever written next to it."""
+    import calendar
+    key = (str(db), size, mtime_ns)
+    if key in _TZ_CAPS:
+        return _TZ_CAPS[key]
+    try:
+        con = sqlite3.connect(Path(db).absolute().as_uri() + '?mode=ro', uri=True)
+    except (sqlite3.Error, ValueError):
+        return None
+    try:
+        out = set()
+        for (p,) in con.execute('SELECT path FROM capture_info_tbl'):
+            m = CAPTURE_RE.search(p) if isinstance(p, str) else None
+            if m:
+                try:
+                    out.add(calendar.timegm(time.strptime(m.group(1) + m.group(2), '%Y%m%d%H%M%S')))
+                except (ValueError, OverflowError):
+                    pass
+    except sqlite3.Error:                               # no capture table, or a download still writing it: not kept
+        return None
+    finally:
+        con.close()
+    _TZ_CAPS[key] = frozenset(out)
+    return _TZ_CAPS[key]
+
+
+def _tz_from(snaps):
+    """ps5_tz_guess's answer for [(folder name, metadata.db, size, mtime_ns)], oldest first."""
+    lo = hi = prev = seen = None
+    for n, db, size, mt in snaps:
+        try:
+            d = time.mktime(time.strptime(n, '%Y%m%d-%H%M%S'))     # this PC's clock, with its own time zone rules
+        except (ValueError, OverflowError):
+            continue
+        caps = _tz_caps(db, size, mt)
+        if not caps:                                    # no list, or an empty one: this download tells nothing
+            continue
+        if seen is not None:
+            for c in caps - seen:                       # made after download k-1 listed what was there, before download k did
+                lo = c - d - TZ_MARGIN if lo is None else max(lo, c - d - TZ_MARGIN)
+                hi = c - prev if hi is None else min(hi, c - prev)
+            seen |= caps
+        else:
+            seen = set(caps)
+        prev = d
+    if lo is None or lo >= hi or hi - lo > TZ_WIDEST:
+        return None
+    pc = _pc_tz()
+    if pc % 900 == 0 and lo <= pc < hi:                 # the PS5 can be on this PC's clock: then it is (the page's own default)
+        return pc // 60
+    fits = [m for m in sorted(TZ_REAL) if lo <= m * 60 < hi]
+    return fits[0] if len(fits) == 1 else None          # two zones in use fit (UTC+5:30 and +5:45, UTC+0 and +1): no guess
+
+
+def _pc_tz():
+    """This PC's offset from UTC now, in seconds, by its own time zone rules."""
+    import calendar
+    now = int(time.time())
+    return calendar.timegm(time.localtime(now)) - now
+
+
+def ps5_tz_guess(console_dir):
+    """The PS5's offset from UTC in minutes (a multiple of 15) as its captures tell it (see above), or None: no capture
+    appeared between two downloads, or they disagree, or they leave more than 2 hours open, or two zones in use and this
+    PC's is not one of them. Read only, never raises; cached by the newest downloads' folder names and their metadata.db's
+    size and time, and this PC's offset."""
+    try:
+        snaps = _tz_sessions(console_dir)
+        key = (_pc_tz(),) + tuple((n, size, mt) for n, _db, size, mt in snaps)
+        got = _TZ.get(str(console_dir))
+        guess = got['guess'] if got and got['key'] == key else _tz_from(snaps)
+        _TZ[str(console_dir)] = {'key': key, 'guess': guess, 'at': time.monotonic()}
+        if len(_TZ_CAPS) > 4 * TZ_SESSIONS:             # only the lists of the downloads in use stay
+            live = {(str(db), size, mt) for _n, db, size, mt in snaps}
+            for k in [k for k in list(_TZ_CAPS) if k not in live]:
+                _TZ_CAPS.pop(k, None)
+        return guess
+    except Exception:
+        return None
+
+
+def tz_guess_view(host_id):
+    """state.console.tzGuess: ps5_tz_guess of that PS5's folder, without the state call waiting for it. The answer comes from
+    the cache; the check for new downloads runs in the background, at most every TZ_RECHECK seconds (None until the first;
+    use_console starts one when a PS5 is chosen). Never raises: public_state calls it (a hostId that is no folder name: None)."""
+    try:
+        if not host_id:
+            return None
+        cdir = str(DATA / 'consoles' / host_id)
+        got = _TZ.get(cdir)
+        with _TZ_LOCK:
+            start = (got is None or time.monotonic() - got['at'] > TZ_RECHECK) and cdir not in _TZ_BUSY
+            if start:
+                _TZ_BUSY.add(cdir)
+        if start:
+            def run():
+                try:
+                    ps5_tz_guess(cdir)
+                finally:
+                    with _TZ_LOCK:
+                        _TZ_BUSY.discard(cdir)
+            try:
+                threading.Thread(target=run, daemon=True).start()
+            except Exception:                           # no thread now (the editor is stopping): the next state call tries again
+                with _TZ_LOCK:
+                    _TZ_BUSY.discard(cdir)
+        return got['guess'] if got else None
+    except Exception:
+        return None
+
+
 def swap_sources(limit=None):
-    """[{id, user, subtitle, file, where, saved, progress, gameSaved, path}] newest first, one per distinct save file."""
+    """[{id, user, subtitle, file, where, saved, progress, gameSaved, menuSaved, path}] newest first, one per distinct save file."""
     cands = []
     sessions = (console_dir() / 'sessions') if STATE.get('console') else None      # 0.6.0: Claude Lab can list with no PS5 paired
     for sess in sorted(sessions.glob('*'), reverse=True) if sessions else []:
@@ -3063,7 +3317,8 @@ def swap_sources(limit=None):
         progress, game_saved = swap_info(f)
         out.append({'id': hashlib.sha1(str(f).encode('utf-8')).hexdigest()[:16], 'user': who, 'subtitle': str(sub), 'file': f.name,
                     'where': where, 'saved': int(st.st_mtime), 'progress': progress, 'gameSaved': game_saved, 'path': str(f),
-                    'title': title, 'region': REGIONS.get(title) if title else None})
+                    'title': title, 'region': REGIONS.get(title) if title else None,
+                    'menuSaved': menu_time(d)})        # 2026-12-12: its folder's chives.dat or param.sfo; None for a bare file
     out.sort(key=lambda x: -x['saved'])
     return out if limit is None else out[:limit]
 
@@ -3450,6 +3705,9 @@ def _safe_rows():
                     log('safe swap: the backup %s is damaged, left out' % d.name)
                     continue
                 progress, game_saved = swap_info(f)
+                # 2026-12-12: the game's Load-menu time, kept when the backup was made (_safe_put); a backup from before that
+                # (or from Share with Friends) has the save's param.sfo beside it: the PS5's save time in it
+                menu = _menu_saved(info.get('menuSaved')) or menu_time(d)
             except (OSError, ValueError, AttributeError, TypeError, StopIteration):     # also: deleted while this list is made
                 continue
             uid, name = str(info.get('userId') or ''), str(info.get('user') or '')       # two PS5 users can have the same name
@@ -3459,7 +3717,7 @@ def _safe_rows():
             came = info.get('for') if isinstance(info.get('for'), dict) else {}
             rows.append({'id': d.name, 'save': str(info.get('save') or '')[:80], 'user': str(info.get('user') or '')[:80],
                          'userId': str(info.get('userId') or ''), 'slot': str(info.get('slot') or ''), 'when': when, 'size': size,
-                         'progress': progress, 'gameSaved': game_saved, 'edited': info.get('edited') is True,
+                         'progress': progress, 'gameSaved': game_saved, 'menuSaved': menu, 'edited': info.get('edited') is True,
                          'before': str(came.get('title') or '')[:80], 'sha': sha, 'path': f,
                          'at': info['at'] if isinstance(info.get('at'), int) and info['at'] // 10 ** 9 == when else when * 10 ** 9,
                          'whose': info.get('whose') if info.get('whose') in ('shared', 'was') else 'own', 'wasTitle': str(info.get('wasTitle') or '')[:80]})
@@ -3479,7 +3737,10 @@ def _safe_put(f, sce, slot, title, edited, holds=('own', '')):
     u, data = STATE.get('user') or {}, f.read_bytes()
     sha, uid = hashlib.sha256(data).hexdigest(), str(u.get('id') or '')
     info = {'v': 1, 'slot': slot['file'], 'save': slot.get('subtitle') or '', 'user': u.get('name') or '', 'userId': uid,
-            'when': int(time.time()), 'at': time.time_ns(), 'sha256': sha, 'edited': edited, 'for': {'title': title}, 'whose': holds[0], 'wasTitle': holds[1]}
+            'when': int(time.time()), 'at': time.time_ns(), 'sha256': sha, 'edited': edited, 'for': {'title': title}, 'whose': holds[0], 'wasTitle': holds[1],
+            # 2026-12-12: the time the game's Load menu shows for it, from the slot's own folder (its chives.dat is not kept here;
+            # an edited save is listed under that same time, the editor never changes chives.dat)
+            'menuSaved': menu_time(slot['dir'] if slot.get('dir') else sce.parent)}
     had = next((r for r in _safe_rows() if r['sha'] == sha and r['userId'] == uid and r['path'].parent.parent == _safe_dir()), None)
     if had:
         tmp = had['path'].parent / 'info.json.tmp'
@@ -6131,6 +6392,7 @@ def public_state():
         s['hasSession'] = bool(STATE['session'])
         if s['console']:
             s['console']['sameSubnet'] = same_subnet(s['console']['host'])
+            s['console']['tzGuess'] = tz_guess_view(s['console'].get('hostId'))     # 2026-12-12: the PS5's time zone, from the cache
         s['ipv6'] = v6                                             # 0.9.1: IPv6 on this PC, for the PS5s that need it
         s['job'] = json.loads(json.dumps(JOB)); s['job']['log'] = s['job']['log'][-40:]
         s['titles'] = GTA_TITLES
@@ -6662,6 +6924,12 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.9.9': [   # 2026-12-12, the owner: "the game save and in tool should show the same timing! and recent saves etc", "dont switch
+        # images", a bigger 3D dummy, "remove this no need to always show it here" (the In the game box), his community cars and outfits
+        ('Improved', 'Save times now match your PS5’s Load menu: the same time, in the PS5’s clock, and the newest saves come first.'),
+        ('Improved', 'Outfit studio: a bigger 3D model, and a Big view button that shows it in the whole window.'),
+        ('Improved', 'Category tiles show one still photo each, and the Upload pages no longer show the “In the game” box.'),
+        ('New', 'Community: 5 new cars and 3 new outfits you can add to your save.')],
     '0.9.8': [   # 2026-12-12, the owner's PS5 test: "i dont have both of them in the app" (3 cars out, 2 in, only the 3 out arrived)
         ('Fixed', 'Vehicles: cars you add to a full phone list after taking others out now really go in. Before, only the cars taken out did.')],
     '0.9.7': [   # 2026-12-12, the owner: "why save garage is mention there and why it says refused"
