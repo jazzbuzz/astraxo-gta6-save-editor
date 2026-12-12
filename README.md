@@ -26,7 +26,7 @@
 **The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
 Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 200 MB) and opens it.
 
-[Everything in the tool](#-everything-in-the-tool) · [Cars](#-cars-with-real-photos) · [Community saves](#-community-saves) · [Share with Friends](#-share-with-friends) · [How to use](#how-to-use) · [FAQ](#faq)
+[Everything in the tool](#-everything-in-the-tool) · [Cars](#-cars-with-real-photos) · [Community saves](#-community-saves) · [Share with Friends](#-share-with-friends) · [How to use](#how-to-use) · [FAQ](#faq) · [Contribute](#-community-contributions)
 
 <img src="docs/images/showcase.jpg" alt="Car Studio, Community saves, Share with Friends and Save Doctor" width="100%">
 
@@ -249,6 +249,24 @@ We found them through **[Sidesave / GTA 6 Unlocks](https://github.com/Gabaniasty
 
 News, updates and new features are posted first on **[Discord](https://discord.gg/vmpcVMerAN)**. Join to get
 help, suggest features and hear when a new version is out.
+
+## 🔧 Community contributions
+
+Astra XO is free and open source, and **anyone can help make it better**: experienced developers, beginners, and
+people who code with AI tools like **Claude, Codex or Copilot**. You don't need a PS5 for most changes.
+
+- **Found a bug or have an idea?** [Open an issue](https://github.com/jazzbuzz/astraxo-gta6-save-editor/issues/new/choose):
+  bug report, feature request or improvement.
+- **Want to change the code?** **[CONTRIBUTING.md](CONTRIBUTING.md)** explains every step: fork, install, run the
+  editor, test, and send a pull request.
+- **Using an AI coding tool?** You're welcome here. Give it **[AGENTS.md](AGENTS.md)** (the project's rules for AI
+  tools), and say in your pull request that you used one.
+- **First time?** Look for [good first issue](https://github.com/jazzbuzz/astraxo-gta6-save-editor/labels/good%20first%20issue)
+  and [help wanted](https://github.com/jazzbuzz/astraxo-gta6-save-editor/labels/help%20wanted).
+
+**How changes get in:** every pull request is built and tested automatically, and the maintainer reviews it. Only the
+maintainer merges into `main`, and merged changes ship in the next release. [SOURCE.md](SOURCE.md) names the exact
+source of every release.
 
 ## License, credit and rights
 
