@@ -1,0 +1,3 @@
+# Every change to this repository needs the maintainer's review. With the branch protection rule
+# "Require review from Code Owners", a pull request can only be merged after @jazzbuzz approves it.
+* @jazzbuzz
