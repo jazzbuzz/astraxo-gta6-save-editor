@@ -201,7 +201,8 @@ class FakeGarlicSaves:
     """GarlicSaves on 127.0.0.1, as far as this test needs it; every request is recorded (method, path, X-Worker-Key).
     `keys`: the worker keys it takes, any other key gets 401 {"error": "Invalid API key"} (as GarlicSaves answers a
     revoked or made-up one). A new job is a PS5 transfer key job, done at once; a made-up job id gets 404 "Job not found"
-    (how POST /api/garlic_key checks a pasted key); the device login hands out `device_key` at once; GET / says 200."""
+    (how POST /api/garlic_key checks a pasted key); the device login hands out `device_key` at once; GET / says 200, and
+    so do GarlicSaves' public statistics, GET /api/v1/stats (what reachable() asks since 0.9.5)."""
 
     def __init__(self, keys=()):
         self.keys, self.device_key, self.reqs, self.jobs, self.lock = set(keys), None, [], [], threading.Lock()
@@ -245,6 +246,8 @@ class FakeGarlicSaves:
             h.wfile.write(data)
         if path == '/' and method == 'GET':
             return answer(200, {})
+        if path == '/api/v1/stats' and method == 'GET':
+            return answer(200, {'queued': 0, 'workers_online': 1, 'health': 'online'})
         if path == '/api/v1/device/code' and method == 'POST':
             return answer(200, {'device_code': 'dc-1', 'user_code': 'WDJB-MJHT', 'interval': 1, 'expires_in': 60,
                                 'verification_uri_complete': DEVICE_URL})
@@ -354,8 +357,10 @@ def t_garlic(old):
         check(not fake.reqs and not said and 'garlic-derive' not in started,
               'G2 GarlicSaves was not asked, nothing waited or logged (no keys.log line), no derive thread', (fake.reqs, said, started))
         n = len(fake.reqs)
-        check(g.reachable() is True and len(fake.reqs) == n + 1 and fake.reqs[-1]['path'] == '/' and fake.reqs[-1]['key'] is None,
-              'G3 reachable() needs no key: still asks GarlicSaves (the page\'s network check), with no key in the request')
+        check(g.reachable() is True and len(fake.reqs) == n + 1 and fake.reqs[-1]['path'] == '/api/v1/stats'
+              and fake.reqs[-1]['key'] is None,
+              'G3 reachable() needs no key: still asks GarlicSaves (the page\'s network check; its public statistics since '
+              '0.9.5), one request, with no key in it')
     finally:
         fake.close()
     if old:
@@ -1028,7 +1033,7 @@ def curl_lines(mod, action, out_dir):
             with zipfile.ZipFile(cmd[cmd.index('-o') + 1], 'w') as zf:
                 zf.writestr(SLOT + '/SARC0001', b'JSAV' + bytes(0x1000))
             return subprocess.CompletedProcess(cmd, 0, b'', b'')
-        if url.endswith('/') and '%{http_code}' in cmd:       # reachable()
+        if url.endswith(('/', '/api/v1/stats')) and '%{http_code}' in cmd:       # reachable() (the statistics since 0.9.5)
             return subprocess.CompletedProcess(cmd, 0, b'200', b'')
         if 'POST' in cmd:
             body = {'job_id': jid, 'job_token': 'tok', 'status': 'queued'}
@@ -1074,6 +1079,9 @@ def t_with_key(old_src, old_garlic):
                    'reachable': lambda g, d: g.reachable()}
         for name, fn in actions.items():
             new, old = curl_lines(garlic, fn, work / 'out'), curl_lines(old_garlic, fn, work / 'out')
+            if name == 'reachable':     # 0.9.5: the same one request, to the public statistics instead of the front page
+                old = ([([a[:-1] + '/api/v1/stats' if a.startswith('http') and a.endswith('/') else a for a in c], t)
+                        for c, t in old[0]],) + tuple(old[1:])
             keyed = [c for c, _ in new[0] if any(a.startswith('X-Worker-Key') for a in c)]
             check(new[0] and new == old and all('X-Worker-Key: test-key' in c for c in keyed) and (keyed or name == 'reachable'),
                   'W1 %s with a key: the same curl command lines (%d), result and log lines as before' % (name, len(new[0])),

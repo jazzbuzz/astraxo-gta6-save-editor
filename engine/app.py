@@ -80,7 +80,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.9.4'
+VERSION = '0.9.5'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -6489,6 +6489,8 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.9.5': [   # 2026-12-12, the owner: "why everyone is getting this!" (GarlicSaves' front page behind Cloudflare's check)
+        ('Fixed', '"Cannot reach the decryption service" showed for everyone, even though GarlicSaves was working. Downloads work again.')],
     '0.9.4': [   # 2026-12-11, the owner: "push it when make monbey spendable session is complete, then push all to users!"
         ('New', 'Outfits (Trial): hundreds of ready outfits by story chapter and more. One that would not show in the game is greyed, with the reason.'),
         ('New', 'My wardrobe and Create (Trial): change an outfit piece by piece, copy or remove it. Outfits follow Save Garage 1.57.0’s rules.'),

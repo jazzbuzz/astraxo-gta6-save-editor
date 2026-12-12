@@ -308,14 +308,27 @@ class Garlic:
             self._wait_out(wait, cancel)
 
     def reachable(self):
+        """Does GarlicSaves answer? The page's network check and the first step of a download. Needs no key.
+        0.9.5 (2026-12-12): asks GarlicSaves' public statistics, /api/v1/stats (JSON, no key, the address GarlicTransfer
+        0.4.26 reads for its status), and 200 is an answer. Since 2026-12-12 the front page "/" asked before answers every
+        program with Cloudflare's browser check (403 "Just a moment..."), while the API answers as always: every user's
+        page said "Cannot reach the decryption service". The front page is asked second, only when the statistics gave
+        another HTTP answer (moved or closed); no answer at all (offline, timed out) asks nothing more, so an offline PC
+        waits no longer than before."""
+        cmd = [self.curl, '-sS', '-m', '10', '-o', os.devnull, '-w', '%{http_code}']
+        if self.proxy:
+            cmd += ['-x', self.proxy]
         try:
-            cmd = [self.curl, '-sS', '-m', '10', '-o', os.devnull, '-w', '%{http_code}']
-            if self.proxy:
-                cmd += ['-x', self.proxy]
-            r = subprocess.run(cmd + [self.server + '/'], capture_output=True, timeout=15, creationflags=NOWIN)
-            return r.stdout.strip() == b'200'
+            for path in ('/api/v1/stats', '/'):
+                r = subprocess.run(cmd + [self.server + path], capture_output=True, timeout=15, creationflags=NOWIN)
+                code = r.stdout.strip()
+                if code == b'200':
+                    return True
+                if not code.isdigit() or code == b'000':
+                    return False
         except Exception:
-            return False
+            pass
+        return False
 
     def _wait(self, job_id, timeout=600, on_status=None, on_log=None):
         t0 = time.time(); last = None; seen = 0
