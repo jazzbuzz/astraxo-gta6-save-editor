@@ -16,7 +16,7 @@
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
 
 [![PS5](https://img.shields.io/badge/PS5-no%20jailbreak-1f1530?style=flat-square)](#how-it-works)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-1f1530?style=flat-square)](#requirements)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-1f1530?style=flat-square)](#requirements)
 [![Languages](https://img.shields.io/badge/languages-10-1f1530?style=flat-square)](#faq)
 [![Auto update](https://img.shields.io/badge/updates-automatic-1f1530?style=flat-square)](#how-to-use)
 [![License](https://img.shields.io/badge/license-GPL--3.0-1f1530?style=flat-square)](LICENSE)
@@ -198,10 +198,15 @@ gold plating + camo, all 62 cheats, criminal profile **Professional**, locked re
 
 ## Requirements
 
-- Windows 10 or 11, or macOS
+- Windows 10 or 11, macOS, or Linux
 - PS5 with GTA VI (PPSA01547 or PPSA38500), current firmware, no jailbreak
 - PC and PS5 on the same router, and an internet connection
 - A free GarlicSaves account: log in once from the editor (your own login; no shared key)
+
+### Linux
+
+Run from source: `./start.sh` (it builds a `.venv` and opens the editor in your browser).  
+Build a standalone bundle: `./build.sh` → `build_out/dist/GTA6SaveEditor`. Data lives in `~/.local/share/GTA6SaveEditor` (or `$XDG_DATA_HOME/GTA6SaveEditor`), and GarlicTransfer pairings in `~/.local/share/garlic-transfer`.
 
 ## How it works
 

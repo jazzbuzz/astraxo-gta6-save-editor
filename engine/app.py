@@ -70,16 +70,27 @@ FROZEN = getattr(sys, 'frozen', False)
 ROOT = Path(getattr(sys, '_MEIPASS', None) or Path(__file__).resolve().parent.parent)
 VENDOR, UI = ROOT / 'vendor', ROOT / 'ui'
 MAC = sys.platform == 'darwin'
+LINUX = sys.platform.startswith('linux')
 # 打包后程序目录只读，运行数据放到用户目录
-APP_SUPPORT = Path.home() / 'Library' / 'Application Support' if MAC else Path(os.environ.get('LOCALAPPDATA', str(Path.home())))
+if MAC:
+    APP_SUPPORT = Path.home() / 'Library' / 'Application Support'
+elif LINUX:
+    APP_SUPPORT = Path(os.environ.get('XDG_DATA_HOME', str(Path.home() / '.local' / 'share')))
+else:
+    APP_SUPPORT = Path(os.environ.get('LOCALAPPDATA', str(Path.home())))
 # Windows: keep data in the home folder, not AppData. A process started from inside a packaged app (e.g. the Claude desktop
 # app) has its AppData writes silently redirected into that app's private folder, so a copy started from the desktop did not
 # see the GarlicSaves key or the pairing (2026-11-26). The home folder is never redirected.
-DATA = (APP_SUPPORT / 'GTA6SaveEditor' if MAC else Path.home() / 'GTA6SaveEditor') if FROZEN else ROOT / 'data'
+DATA = (APP_SUPPORT / 'GTA6SaveEditor' if (MAC or LINUX) else Path.home() / 'GTA6SaveEditor') if FROZEN else ROOT / 'data'
 if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
-GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
+if MAC:
+    GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer'
+elif LINUX:
+    GT_DIR = Path(os.environ.get('XDG_DATA_HOME', str(Path.home() / '.local' / 'share'))) / 'garlic-transfer'
+else:
+    GT_DIR = Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
 VERSION = '0.9.4'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
@@ -386,6 +397,7 @@ def _garlic_post(path, body):
     """POST JSON to GarlicSaves with curl (Cloudflare refuses Python's own HTTP client)."""
     cmd = [G.curl, '-sS', '-m', '30'] + (['-x', G.proxy] if G.proxy else []) + [
         '-X', 'POST', '-H', 'Content-Type: application/json', '-H', 'Accept: application/json',
+        '-H', 'User-Agent: ' + garlic.UA,
         '--data-binary', json.dumps(body), '-w', '\n%{http_code}', G.server + path]
     r = subprocess.run(cmd, capture_output=True, timeout=40, creationflags=NOWIN)
     out, _, code = r.stdout.decode('utf-8', 'replace').rpartition('\n')
@@ -459,7 +471,8 @@ def garlic_set_key(text):
     if G.key and JOB['status'] == 'running':
         raise Fail('busy', KEY_BUSY)
     cmd = [G.curl, '-sS', '-m', '20'] + (['-x', G.proxy] if G.proxy else []) + [
-        '-H', 'X-Worker-Key: ' + key, '-H', 'Accept: application/json', '-o', os.devnull, '-w', '%{http_code}',
+        '-H', 'X-Worker-Key: ' + key, '-H', 'Accept: application/json', '-H', 'User-Agent: ' + garlic.UA,
+        '-o', os.devnull, '-w', '%{http_code}',
         G.server + '/api/v1/jobs/00000000-0000-0000-0000-000000000000']
     try:
         code = int(subprocess.run(cmd, capture_output=True, timeout=30, creationflags=NOWIN).stdout.decode().strip() or 0)
@@ -7021,7 +7034,10 @@ def open_astraxo():
     except Exception:
         pass
     if exe and Path(exe).is_file() and Path(exe).name.lower() == 'astra xo.exe':
-        subprocess.Popen([exe, '--ps5'], cwd=str(Path(exe).parent), close_fds=True, creationflags=0x00000008 | 0x00000200)
+        kw = {'cwd': str(Path(exe).parent), 'close_fds': True}
+        if os.name == 'nt':
+            kw['creationflags'] = 0x00000008 | 0x00000200     # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        subprocess.Popen([exe, '--ps5'], **kw)
         return
     try:
         import ctypes
