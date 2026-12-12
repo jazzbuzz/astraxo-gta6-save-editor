@@ -3,6 +3,7 @@ import json, re, select, subprocess, time, urllib.request, shutil, os, socket, t
 from pathlib import Path
 
 DEFAULT_SERVER = 'https://garlicsaves.com'
+UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36'
 # Each PC needs its own GarlicSaves key (data/config.json workerKey: "Log in to GarlicSaves", or a key pasted on the page).
 # 0.3.2: there is no shared fallback key any more. GarlicTransfer's public key, used before when a PC had none, has been
 # refused by GarlicSaves since 2026-11-26, so such a PC got confusing failures after long waits. Without a key every call
@@ -172,7 +173,7 @@ class Garlic:
 
     def _curl(self, args, timeout=320, binary_out=None, connect=None):
         self.need_key()                 # every request that carries the key goes through here
-        cmd = [self.curl, '-sS', '-m', _secs(timeout - 10)]
+        cmd = [self.curl, '-sS', '-m', _secs(timeout - 10), '-H', 'User-Agent: ' + UA]
         if connect:                     # derive: a GarlicSaves that does not take the connection fails fast
             cmd += ['--connect-timeout', _secs(connect)]
         if self.proxy:
@@ -309,7 +310,8 @@ class Garlic:
 
     def reachable(self):
         try:
-            cmd = [self.curl, '-sS', '-m', '10', '-o', os.devnull, '-w', '%{http_code}']
+            cmd = [self.curl, '-sS', '-m', '10', '-o', os.devnull, '-w', '%{http_code}',
+                   '-H', 'User-Agent: ' + UA]
             if self.proxy:
                 cmd += ['-x', self.proxy]
             r = subprocess.run(cmd + [self.server + '/'], capture_output=True, timeout=15, creationflags=NOWIN)
