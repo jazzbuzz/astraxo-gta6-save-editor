@@ -1,0 +1,72 @@
+# Release matches source: every published release of the GTA app must hold exactly the editor built from the source
+# its tag names. It downloads the release's zip and runs tools/check_release.py (anyone can run that on their own PC).
+# It also runs by hand: Actions -> Release matches source -> Run workflow, with a tag such as v1.6.72.
+name: Release matches source
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release to check, for example v1.6.72 (empty: the latest release)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Release matches source
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Which release
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_EVENT: ${{ github.event.release.tag_name }}
+          TAG_INPUT: ${{ inputs.tag }}
+        run: |
+          $tag = if ($env:TAG_EVENT) { $env:TAG_EVENT } elseif ($env:TAG_INPUT) { $env:TAG_INPUT } else {
+            gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName }
+          if ($tag -notmatch '^v\d+(\.\d+){1,3}$') { Write-Output "::error::Not a release tag: $tag"; exit 1 }
+          Write-Output "Checking release $tag"
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Keep line endings as stored (LF), as the official builds have them
+        run: git config --global core.autocrlf false
+
+      - name: Get the checker (the newest, from the main branch)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: checker
+          persist-credentials: false
+
+      - name: Get the source of that release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.rel.outputs.tag }}
+          path: source
+          persist-credentials: false
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Download the release's app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern "AstraXoGta6Editor-*.zip" --dir "$env:RUNNER_TEMP\release"
+
+      - name: Compare the editor inside it with its source
+        run: |
+          $zip = @(Get-ChildItem "$env:RUNNER_TEMP\release\AstraXoGta6Editor-*.zip")
+          if ($zip.Count -ne 1) { Write-Output "::error::Expected one AstraXoGta6Editor zip, found $($zip.Count)"; exit 1 }
+          python checker\tools\check_release.py $zip[0].FullName --source source
