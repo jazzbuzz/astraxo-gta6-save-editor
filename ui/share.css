@@ -92,6 +92,35 @@
 .sc-text small:not(.sc-to){white-space:normal}
 .sc-acts{margin-left:auto}
 
+/* ---- one car's code in a small window over the page (2026-12-12: Share on a car in Vehicles or in the Garage page; share.js
+   dialog). Small and in the middle, over the pop-out card (z-index 58) and under the small messages (60), so "Code copied"
+   shows. The page behind stands still while it is open, as under the pop-out card */
+html:has(#shc-dlg){overflow:hidden}
+.shc-dlg-layer{position:fixed;inset:0;z-index:59;display:grid;padding:16px;overflow:auto;overscroll-behavior:contain}   /* margin:auto below centres it; a window taller than the screen starts at the top and scrolls */
+.shc-dlg-scrim{position:fixed;inset:0;background:radial-gradient(90% 80% at 50% 46%,rgba(44,18,78,.78),rgba(6,2,18,.9) 78%)}
+.shc-dlg{position:relative;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;width:min(480px,100%);min-width:0;margin:auto;padding:18px;border-radius:var(--r-xl);color:var(--ink);outline:0;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--c1) 18%,#1d1240),#130b2b 72%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c1) 42%,transparent),0 30px 70px -20px #000;animation:shcDlgIn .16s ease-out backwards}
+.shc-dlg p{margin:0}
+.shc-dlg-head{padding-right:46px}   /* the X stands in the corner */
+.shc-dlg-head h2{margin:0;font-size:1.15rem;line-height:1.25;overflow-wrap:anywhere}
+.shc-dlg-head small{color:var(--muted);overflow-wrap:anywhere}
+.shc-dlg-x{position:absolute;top:12px;right:12px;display:grid;place-items:center;width:40px;height:40px;margin:0;padding:0;border:1.5px solid var(--line-2);border-radius:50%;
+  background:rgba(255,255,255,.06);color:var(--ink);cursor:pointer}
+.shc-dlg-x .ico{width:18px;height:18px}
+.shc-dlg-x:hover{border-color:var(--line-3);background:rgba(255,255,255,.14)}
+.shc-dlg-x:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+.shc-dlg-body{display:flex;flex-direction:column;gap:8px;min-width:0}
+.shc-dlg .shc-code{min-height:96px}
+.shc-dlg>.shc-short-note{flex:none}   /* in the tab it shares a row with its button (flex:1 1 200px); here it is a line of its own */
+.shc-dlg-parts>:not(.btn){flex-basis:100%}   /* a parts code, or what its button says, under its button */
+@keyframes shcDlgIn{from{opacity:0;transform:translateY(10px) scale(.98)}}
+@media (prefers-reduced-motion:reduce){.shc-dlg{animation:none}}
+@media (max-width:480px){
+  .shc-dlg-layer{padding:10px}
+  .shc-dlg{padding:14px}
+  .shc-dlg-acts .btn{flex:1 1 auto}
+}
+
 @media (max-width:1180px){.shc-two{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:900px){.shc-paste:has(.shc-out){grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){

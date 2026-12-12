@@ -80,7 +80,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.9.5'
+VERSION = '0.9.6'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -1816,6 +1816,7 @@ def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophie
     slot = next((s for s in STATE['slots'] if s['file'] == slot_file), None)
     if not slot:
         raise Fail('bad_slot')
+    need_new_download()                 # 2026-12-12: after an Upload, a new download first (the library editor above is not a download)
     pol = policy_now()                  # 0.4.0: one policy for the whole Prepare
     check_changes(slot, changes, pol)
     _patch_one(slot, changes, pol, oe, **({'pocket': pocket} if pocket else {}),
@@ -1960,6 +1961,7 @@ def job_doctor(slot_file, ids):
     slot = _doctor_slot(slot_file)
     if not isinstance(ids, list) or not ids or len(ids) > 100 or not all(isinstance(x, str) and len(x) < 40 for x in ids):
         raise Fail('doctor_stale')
+    need_new_download()                 # 2026-12-12: after an Upload, a new download first
     stage('patching')
     try:
         raw = _doctor_src(slot).read_bytes()
@@ -2279,6 +2281,8 @@ OE_SAY = {
     'not_shown': 'was never shown on this character by a console, so the outfit may not show. Take it off this outfit first',
     'hidden_place': 'the game never lists this outfit place, so an outfit there does not show. It can only be emptied',
     'list_full': 'the game shows 10 saved outfits at most (the hidden place counts). Empty one first',
+    # 2026-12-12 (Trial): _oe_look's refusal (LOOK RECORDS below)
+    'look_garment': 'is a piece of another character\'s look, not this character\'s own clothes, so the game may hide this outfit. Take it off, or allow it (Trial)',
 }
 # 2026-12-10 (an independent review): OE.apply adds every catalogue garment an outfit names to the wardrobe, and nothing
 # there checks money.STORY_GARMENTS, so 23 Mud Club stall pieces could be put into a save from before Thrillbillies with
@@ -2306,8 +2310,10 @@ def _oe_guard(OE, b, oe):
     the character does not own, also in a whole outfit of the game (hides_outfit; a place whose record holds it already
     keeps it, as in Save Garage); a record into the hidden place a1205245, which the game never lists (hidden_place: it may
     only be emptied or left as it is). The 10 outfits are counted on the Prepare's result (_oe_ten), not here: the checks
-    of one place (outfit_editor_check, a pasted code) do not count, the same Prepare can empty another place. Nothing is
-    read from the save unless one of these can apply."""
+    of one place (outfit_editor_check, a pasted code) do not count, the same Prepare can empty another place. 2026-12-12
+    (Trial), after those: for a character with another character's look on, a piece of that look that only the look
+    proves (look_garment without OE_ALLOW, or the refusal it gets without the look; _oe_look, LOOK RECORDS below). Nothing
+    is read from the save unless one of these can apply."""
     from sgx import featurelib, money as sgmoney
     import lookcodes
     if isinstance(oe, dict):
@@ -2334,7 +2340,7 @@ def _oe_guard(OE, b, oe):
     hidden = getattr(OE.O, 'HIDDEN', 0xa1205245)
     into = [(who, si, x) for who, (slots, _ack, _unt) in plan.items() for si, x in slots.items() if si == hidden and (x[0] or x[1])]
     if not story and not into:
-        return
+        return _oe_look(OE, b, plan, allowed)
     owned, evs = {}, {}
     s = featurelib.Save(b)
     try:
@@ -2380,6 +2386,153 @@ def _oe_guard(OE, b, oe):
             e = featurelib.FeatureError('hidden_place')
             e.part, e.field = 'outfitEditor', '%s:%08x' % (who, si)
             raise e
+    _oe_look(OE, b, plan, allowed)
+
+
+# 2026-12-12 (Trial; an audit of the owner's save; Save Garage 1.57.0's rule UNOWNED, by NotHGM): LOOK RECORDS. A character
+# can have another character's look on, which an editor put there. Its pieces are in the look's records of the character's
+# entry (the look writer's FIVE: 3db5f65a, 2750d0b2, 13cbed55, a714bf1a and 9d26590d, the outfit worn); the game only saves them
+# again. The Outfit editor takes every record of the save as the game's own proof (outfiteditor._Evidence). So a whole copy
+# of what she wore (12 pieces on the owner's save: she owned none and none is in the catalogue) passed every check as a whole
+# outfit of the game, and with one piece less the rest were unowned_garment. Save Garage's notes say a Lucia outfit with
+# costume pieces she did not own was hidden on a PS5. So, for a character who has such a look on (the rule money.patch
+# refuses saved outfits by: its look_on), the pieces of the look in a place written with clothes are judged again on the
+# save without them. A piece of the look: in those records, a kit that only a look puts on (_oe_look_kits: the looks' own
+# data) and that she does not own and cannot own (OE's ownable). A piece the save does not prove then is look_garment,
+# which the place's OE_ALLOW (the page's "Allow", Trial) lets in as it lets in any costume piece, or the refusal it gets
+# without them when OE_ALLOW cannot lift that one (not_compatible, hides_outfit, garment_dropped, unknown_state ...). Her
+# own clothes in those records stay proof, costume pieces too: the game writes the outfit worn itself (a save here has
+# another look's face with her own clothes on, and the way she wears her necklace is in that record alone; a test save
+# with a look on without its clothes wears three costume pieces of her own there, one of them a piece the PS5 drops). A
+# character without such a look, and a build without the modules that read looks (no rows from money.playas_items and
+# npc_look_items), are checked exactly as before.
+_OE_LOOKS_ON = {}                        # save bytes -> _oe_looks_on's answer, the last few (the page checks one save often)
+
+
+def _oe_looks_on(b):
+    """frozenset of the characters (0 Lucia, 1 Jason) of save b that have another character's look on, by money.patch's
+    own rule (look_on: a look row that says 1, or a look that is not the own one; 'mixed' counts). Empty without those rows."""
+    memo = isinstance(b, bytes)
+    hit = _OE_LOOKS_ON.get(b) if memo else None
+    if hit is not None:
+        return hit
+    rows = money.playas_items(b) + money.npc_look_items(b)
+    on = frozenset(x['inv'] for x in rows if x.get('kind') == 'playas' and x.get('value') == 1
+                   or x.get('kind') == 'characters' and x.get('now') not in (None, 'own'))
+    if memo:
+        if len(_OE_LOOKS_ON) >= 4:
+            _OE_LOOKS_ON.clear()
+        _OE_LOOKS_ON[b] = on
+    return on
+
+
+def _oe_look_records():
+    """The records a look is written into (the look writer's FIVE), ints."""
+    try:
+        import characters
+        return frozenset(characters.FIVE)
+    except ImportError:                  # the rows came from the older module alone: the same five records
+        import play_as
+        return frozenset((play_as.BASE, play_as.LOOK2, play_as.BOTH, play_as.LOOK3, play_as.MAIN))
+
+
+_OE_LOOK_KITS = {}
+
+
+def _oe_look_kits(who):
+    """The kits that only another character's look puts on character who ('lucia' | 'jason'), ints: the face, hair and
+    body kits the look writer counts as a look's (its _MARKS: not the start look's, not what a barber or a salon
+    sells) and every look's clothes (Save Garage's looks: their outfit and worn record; the older module's: its three
+    records), less the start look's kits. None when those modules are not there as known: then every kit of the look's
+    records that she cannot own counts (the stricter rule)."""
+    if who not in _OE_LOOK_KITS:
+        try:
+            import characters
+            import play_as_looks
+            from sgx import charlooks as CL
+            inv = characters.WHO.index(who)
+            start = {k for g in CL.GROUPS for k in CL.OWN_LOOK[who][g]}
+            kits = {int(x, 16) for x in characters._MARKS[inv]}
+            for p in CL.PRESETS.values():
+                if p['who'] == who and p['id'] != 'own':
+                    kits |= {int(k, 16) for part in ('outfit', 'worn') for k, _ in p.get(part, ()) if k not in start}
+            for x in play_as_looks.LOOKS:
+                if x['who'] == inv:
+                    kits |= {k for part in ('base', 'both', 'worn') for k in x[part] if '%08x' % k not in start}
+            _OE_LOOK_KITS[who] = frozenset(kits)
+        except Exception:                # noqa: BLE001 - missing, or not laid out as known: the stricter rule
+            _OE_LOOK_KITS[who] = None
+    return _OE_LOOK_KITS[who]
+
+
+def _oe_without(OE, t, who, recs, drop):
+    """The PlayerAppearance text t without the garments `drop` in the records `recs` of character who's entry, for the
+    Outfit editor's evidence (it reads the text parsed, so it is parsed and written again; nothing is written to a save)."""
+    doc = json.loads(t)
+    for r in OE._entry(doc, who)[OE.O.K_OUTFITS]:
+        if int(r['$key'], 16) in recs:
+            r[OE.equip.K_KITS] = [k for k in r[OE.equip.K_KITS] if int(k[OE.equip.K_KIT]['$data'], 16) not in drop]
+    return json.dumps(doc, separators=(',', ':'))
+
+
+def _oe_look(OE, b, plan, allowed):
+    """LOOK RECORDS (above) for _oe_guard's plan (OE._norm's reading of the edit) and `allowed` (OE._allowed: the places
+    with OE_ALLOW): raises the first refusal, as _oe_guard does (its code, the piece and its name, the place). Reads
+    nothing unless a place gets clothes for a character, and judges again only the look's pieces, of a character with a
+    look on. A save whose outfits it cannot read is left to OE's own refusal."""
+    dressed = [who for who, (slots, _ack, _unt) in plan.items() if any(kits for kits, _label, _flag in slots.values())]
+    if not dressed:
+        return
+    on = _oe_looks_on(b)
+    who_on = [who for who in dressed if OE.WHO.index(who) in on]
+    if not who_on:
+        return
+    from sgx import featurelib, money as sgmoney
+    recs = _oe_look_records()
+
+    def fine(codes):                     # written as it is: no code, or only those the place's switch lets in
+        return all(c in OE.ALLOWED_CODES for c in codes)
+    for who in who_on:
+        slots, _ack, unt = plan[who]
+        try:
+            s = featurelib.Save(b)
+            t, inv = s.text(OE.SEC), s.text(sgmoney.SEC_INV)
+            ev = OE._Evidence(t, inv, who)                   # the proof OE.check and OE.apply take
+            only = _oe_look_kits(who)
+            look = {g for si, (kits, _label, _flag) in ev.recs.items() if si in recs for g, _ in kits
+                    if not ev.ownable(g) and (only is None or g in only)}
+            new = {g for kits, _label, _flag in slots.values() for g, _ in kits}
+            if not look & new:
+                continue                                     # no piece of the look in these places: as before
+            bare = OE._Evidence(_oe_without(OE, t, who, recs, look), inv, who)   # the same without the look's pieces
+        except (sgmoney.SaveError, KeyError, ValueError, TypeError, StopIteration, IndexError):
+            return                                           # OE.check refuses this layout itself
+        for si, (kits, _label, _flag) in slots.items():
+            if not look & {g for g, _ in kits}:
+                continue
+            mine = si in allowed.get(who, ())
+            whole, whole0 = OE._whole(ev, si, kits), OE._whole(bare, si, kits)
+            for g, st in kits:
+                if g not in look:
+                    continue                                 # her own clothes: judged by OE as before
+                alone = bare.garment(g, st, mine, g in whole0, unt)
+                if fine(alone):
+                    continue                                 # the save proves it without the look too
+                lift = alone if mine else bare.garment(g, st, True, g in whole0, unt)
+                if fine(lift):
+                    code = 'look_garment'                    # the place's switch lets it in (Trial)
+                elif fine(ev.garment(g, st, mine, g in whole, unt)):
+                    code = next(c for c in lift if c not in OE.ALLOWED_CODES)   # only the look proved it
+                else:
+                    continue                                 # refused with the look too: OE.check says why, as before
+                try:
+                    x = ev.component(g, st)
+                    name = x.get('label') or x.get('name')
+                except Exception:                # noqa: BLE001 - a name for the message only
+                    name = None
+                e = featurelib.FeatureError(code, '%08x%s' % (g & 0xffffffff, ' (%s)' % name if isinstance(name, str) and name else ''))
+                e.part, e.field = 'outfitEditor', '%s:%08x' % (who, si)
+                raise e
 
 
 def _oe_places(b):
@@ -3410,6 +3563,23 @@ def need_fresh():
         raise Fail('save_download_old', 'Download your saves from the PS5 again first, so nothing you played since is lost.')
 
 
+def uploaded():
+    """True when this download went up to the PS5 already (job_upload's 'uploaded' marker in the session folder)."""
+    if not STATE.get('session') or not STATE.get('slots'):
+        return False
+    return (Path(STATE['session']) / 'uploaded').exists()
+
+
+def need_new_download():
+    """2026-12-12 (the owner: an outfit change was gone after a second Upload from the same download): a Prepare, Save Swap
+    or Save Doctor fix after an Upload needs a new download first. Each of them starts from the downloaded saves and Upload
+    sends all saves of the download, so a second Upload took the first one's changes off again and put the other saves
+    (the autosave too) back as they were. Only the Upload counts here, not RESTORE_HOURS (need_fresh); Restore original
+    stays allowed."""
+    if uploaded():
+        raise Fail('save_download_old', 'Download your saves from the PS5 again first, so nothing you played since is lost.')
+
+
 def _took_file():
     return _safe_dir() / 'took.json'
 
@@ -3523,6 +3693,7 @@ def job_swap(source_id, slot_file, src=None):
     slot = next((s for s in STATE['slots'] if s['file'] == slot_file and not s.get('locked')), None)
     if not slot:
         raise Fail('bad_slot')
+    need_new_download()                           # 2026-12-12: after an Upload, a new download first
     src = src or next((s for s in swap_sources() if s['id'] == source_id), None)      # src: a kept save (job_backup_restore)
     if not src:
         raise Fail('save_stale_item', 'that save is no longer on this PC')
@@ -3581,6 +3752,7 @@ def job_swap_many(pairs):
     for _, slot in todo:                          # all targets checked before the first swap starts
         if not next((s for s in STATE['slots'] if s['file'] == slot and not s.get('locked')), None):
             raise Fail('bad_slot')
+    need_new_download()                           # 2026-12-12: after an Upload, a new download first (before the first swap)
     for n, (source, slot) in enumerate(todo, 1):
         log('save swap %d of %d' % (n, len(todo)))
         try:
@@ -5925,6 +6097,7 @@ def public_state():
         s['policy'] = pol
         s['uploadOnlyOk'] = bool(UPLOAD_ONLY_OK)
         s['downloadOld'] = download_old()      # 0.8.8: getting or putting back a save needs a new download first
+        s['uploaded'] = uploaded()             # 2026-12-12: this download went up already: a change needs a new download first
         if s.get('libedit'):             # the library slot: shown with the policy without Test mode, as it is edited
             lp = policy_now(test=False)
             lhide = {k for k, on in lp['release'].items() if not on}
@@ -6489,6 +6662,13 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '0.9.6': [   # 2026-12-12, the owner's asks (colours, tiles, X, stars, 3D, garage, trophies) and the outfit audit's fixes
+        ('Fixed', 'After an Upload, the editor asks you to download again before new changes. A second Upload from the old download took the first one off.'),
+        ('Improved', 'Outfits: the page says how to wear a saved outfit (pick it at a wardrobe) and which save to load. Save numbers match the game.'),
+        ('Fixed', 'Outfits: the colour dots work again. With no free place, a change of what is worn shows the places. No more holes in the 3D skin.'),
+        ('New', 'Garage: a Remove tracker button by each car (Trial), green upgrade icons you can click, and Share shows the car’s code in place.'),
+        ('Fixed', 'Trophies (Trial): a trophy the save only marks as given no longer counts as done. It keeps its button, so you can finish it.'),
+        ('Improved', 'Smaller category tiles in one line, Lucia and Jason on the Character & Skills tile, one star per save, a sturdier decryption check.')],
     '0.9.5': [   # 2026-12-12, the owner: "why everyone is getting this!" (GarlicSaves' front page behind Cloudflare's check)
         ('Fixed', '"Cannot reach the decryption service" showed for everyone, even though GarlicSaves was working. Downloads work again.')],
     '0.9.4': [   # 2026-12-11, the owner: "push it when make monbey spendable session is complete, then push all to users!"

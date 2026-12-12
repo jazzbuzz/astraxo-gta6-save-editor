@@ -130,7 +130,12 @@
   const dropsOf = (n, L) => (L?.items || []).filter(p=>p.have && p.slot && (p.drop || (p.dropWorn && basket.wear[n] != null && basket.wear[n] !== p.i)));
   const dropRoom = (n, L) => dropsOf(n, L).find(p=>p.drop && !basket.drops[n].has(p.slot) && basket.wear[n] !== p.i) || null;
   const presetCap = (n, L) => Math.max(0, Number(L?.room) || 0) + basket.drops[n].size;
-  function canPatch() { if (window.OutfitStudio?.blocked?.().length || window.OutfitStudio?.busy?.()) return false; const changes = getChanges(), oe = oeCount() + pkCount() + cxCount() + trCount() > 0; return (changes.length > 0 || oe) && changes.every(i=>i.newValue !== null) && (changes.some(i=>i.newValue !== i.value || keepsRow(i)) || !!tuneRow() || oe) && !catBlock(); }
+  // 2026-12-12 (the owner lost an outfit change): after an Upload this download is on the PS5. A Prepare, Save Swap or Save
+  // Doctor fix starts from the downloaded saves and Upload sends all of them, so a second Upload took the first one's
+  // changes off again. The engine refuses them now (save_download_old, engine need_new_download); the page shows "Get your
+  // newest saves first" with its download button (ssNoSave) and says why Prepare is off. The library editor is no download.
+  const upOld = () => !!state?.hasSession && state.uploaded === true && !libMode();
+  function canPatch() { if (upOld() || window.OutfitStudio?.blocked?.().length || window.OutfitStudio?.busy?.()) return false; const changes = getChanges(), oe = oeCount() + pkCount() + cxCount() + trCount() > 0; return (changes.length > 0 || oe) && changes.every(i=>i.newValue !== null) && (changes.some(i=>i.newValue !== i.value || keepsRow(i)) || !!tuneRow() || oe) && !catBlock(); }
   function button(label, action, style = '', disabled = false, extra = '') {
     return `<button type="button" class="btn ${style}" data-action="${action}" ${disabled ? 'disabled' : ''} ${extra}>${esc(label)}</button>`;
   }
@@ -227,6 +232,16 @@
   const LABELS_KEY = 'axo.saveLabels';
   let saveLabels = {}, renameOpen = false;
   try { saveLabels = JSON.parse(localStorage.getItem(LABELS_KEY) || '{}') || {}; } catch { saveLabels = {}; }
+  // 0.9.6 (the owner, 2026-12-12: "when i click favorite it click 2 saves in the same time"): the rows of "Choose a save"
+  // keep the order the list opened with (favorites first then) while it stays open. A star put meanwhile moved its row to
+  // the top at once, so the next click (a double click, or a second try) landed on the other save's star. null: closed
+  let saveDdOrder = null;
+  const ddOrder = rows => {
+    if (openDd !== 'save') { saveDdOrder = null; return rows; }
+    if (!saveDdOrder) saveDdOrder = rows.map(s=>s.file);
+    const at = new Map(saveDdOrder.map((f, i)=>[f, i])), rank = s => at.has(s.file) ? at.get(s.file) : at.size;
+    return [...rows].sort((a,b)=>rank(a) - rank(b));
+  };
   const labelId = file => `${state?.user?.id || 'local'}|${file}`;
   const saveLabel0 = file => saveLabels[labelId(file)] || {};
   // 2026-12-11 review (page-logic-7): also a star kept by the PSN user's name (one set in Save Swap on the newest copy of a
@@ -632,6 +647,7 @@
     const d = doc.data;
     ids = ids.filter(id=>(d?.problems || []).some(p=>p.id === id && p.fix));
     if (!ids.length || blocked() || !d) return;
+    if (upOld()) { upLead(); return; }   // 2026-12-12: after an Upload, a new download first (the card above says so)
     doc = {...doc,before:d,fixIds:ids,after:false};
     if (MOCK) {   // demo: the save is prepared at once, the scan again shows what is left
       doc.mockFixed = [...doc.mockFixed, ...ids];
@@ -792,7 +808,8 @@
     const picker = slots.length > 1 ? `<div class="doc-slots" role="radiogroup" aria-label="${esc(t('docPick'))}">${slots.map(s=>`<button type="button" class="doc-slot${s.file === slot ? ' on' : ''}" role="radio" aria-checked="${s.file === slot}" data-action="docSlot" data-slot="${esc(s.file)}" ${blocked() || doc.loading ? 'disabled' : ''}>${icon('save')}<span><b>${esc(s.subtitle || slotLabel(s.file))}</b><small>${esc(slotLabel(s.file))}${s.modified ? ' · ' + esc(t('docPrepared')) : ''}</small>${slotMeta(s) ? `<small class="doc-when">${esc(slotMeta(s))}</small>` : ''}</span></button>`).join('')}</div>` : '';   // 2026-12-05 (owner): which save, local date and time, %
     const dd = doc.slot === slot && doc.revealed && !doc.loading && doc.data?.ok ? doc.data : null;
     const tools = `<div class="actions toolbar">${back}${button(t('docRescan'),'docRescan','',blocked() || scanning)}${dd ? button(t('docCopy'),'docCopy','ghost') : ''}${button(t('insName'),'inspectOpen','ghost')}</div>`;   // 2026-12-10: Inspect save
-    const err = doc.error && doc.slot === slot ? `<div class="banner" role="alert"><span>${esc(copy().errors[doc.error] || doc.error)}</span></div>` : '';
+    const err = (doc.error && doc.slot === slot ? `<div class="banner" role="alert"><span>${esc(copy().errors[doc.error] || doc.error)}</span></div>` : '')
+      + (upOld() ? ssNoSave('edit') : '');   // 2026-12-12: after an Upload a fix needs a new download first
     let main = '';
     if (scanning) main = docScan();
     else if (d) {
@@ -1153,7 +1170,7 @@
   const ssPick = want => { const r = ssRank(); return (r.find(s=>s.file === want) || r[0])?.file || ''; };
   const ssMustTick = file => { const s = docSlots().find(x=>x.file === file); return !!s && ssMarks(s).length > 0; };
   // a shared save or a backup goes in only on top of a fresh download (the engine says the same: save_download_old)
-  const ssReady = () => state?.hasSession && docSlots().length > 0 && !state.downloadOld;
+  const ssReady = () => state?.hasSession && docSlots().length > 0 && !state.downloadOld && state.uploaded !== true;
   const ssKey = (id, slot) => `${id}|${slot}`;
   const ssName = file => { const s = docSlots().find(x=>x.file === file); return s ? saveLabel(s.file).name || s.subtitle || slotLabel(s.file) : ''; };
   function ssSteps() {
@@ -1184,8 +1201,17 @@
     const label = tv('ssSure',{name:ssName(slot)});
     return `<div class="ss-warn" role="alert">${icon('alert')}<div>${docSlots().length > 1 ? `<strong>${esc(t('ssMainT'))}</strong>` : ''}<label><input type="checkbox" id="ss-sure" data-k="${esc(key)}" aria-label="${esc(label)}" ${cm.sure === key ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span>${esc(label)}</span></label></div></div>`;
   }
-  const ssOldD = () => state?.hasSession && state.downloadOld === true;
+  const ssOldD = () => state?.hasSession && (state.downloadOld === true || state.uploaded === true);   // uploaded: 2026-12-12 (upOld)
   const ssNoSave = to => `<div class="cm-get none" id="cm-getbox">${icon('download')}<div><strong>${esc(t(ssOldD() ? 'ssOldT' : 'cmNeedSave'))}</strong><p>${esc(t(ssOldD() ? 'ssOldD' : to === 'back' ? 'bkNeed' : 'cmNeedSaveD'))}</p>${button(t('ssDownload'),'cmDownload','primary small-btn',blocked(),`data-to="${to}"`)}</div></div>`;
+  // 2026-12-12 (upOld): Save Swap or a Save Doctor fix after an Upload leads to that card (the edit page and Save Doctor show
+  // it), with the reason; nothing is sent
+  function upLead() {
+    if (!document.getElementById('cm-getbox')) { view = ''; editAgain = !!state?.readyToUpload; openDd = ''; render(); }
+    toast(t('upWhy'), 'error');
+    const box = document.getElementById('cm-getbox');
+    box?.scrollIntoView?.({block:'center',behavior:'smooth'});
+    box?.querySelector?.('[data-action="cmDownload"]')?.focus?.({preventScroll:true});
+  }
   // on the Upload screen and after it: the own save is kept, and where to find it
   function ssKept() {
     const s = (state?.slots || []).find(x=>x.modified && x.swappedFrom?.user && x.swappedFrom.user !== 'your backup');
@@ -1385,7 +1411,9 @@
       if (!state?.console || !state?.paired) { view = ''; render(); toast('Connect your PS5 first, then press Download from my PS5 again.'); return true; }
       if ((state.readyToUpload || changeCount() > 0) && !window.confirm('Download from your PS5 now? Changes you have not uploaded yet are dropped.')) return true;
       if (MOCK) { toast('Demo: your PS5 saves would be downloaded, then you come back here'); return true; }
-      cm.dlWant = ['get','back','friends'].includes(el.dataset.to) ? el.dataset.to : 'share'; editAgain = false; void perform('download'); return true;
+      if (el.dataset.to === 'edit') { cm.dlWant = false; view = ''; doc = {...DOC0}; }   // 2026-12-12 after an Upload (upOld): the edit page again, Save Doctor scans the new download
+      else cm.dlWant = ['get','back','friends'].includes(el.dataset.to) ? el.dataset.to : 'share';
+      editAgain = false; void perform('download'); return true;
     }
     if (action === 'cmLoginMode') { cm.login = {...cm.login,mode:el.dataset.k === 'make' ? 'make' : 'in',error:''}; render(); document.getElementById('cm-user')?.focus?.(); return true; }
     if (action === 'cmLoginGo') { void cmLogin(); return true; }
@@ -1972,8 +2000,10 @@
   // 2026-12-04 (a user's idea on Discord): one upload already sends every prepared save of this account; the page now shows
   // them and offers to change another save too, so nobody pairs again just to send a second save.
   // 0.6.0 (the owner: "I have 2 saves 100%, which one is the one I just updated? make it easy"): where to open each
-  // uploaded save in the game. The game's Continue opens the Autosave; a manual save is picked in Load Game. An edited
-  // save's own saved-at time is the edit time (engine money.stamp_saved, Trial), so it is the newest in the game's list.
+  // uploaded save in the game. The game's Continue opens the Autosave; a manual save is picked in Load Game, by its number
+  // (slotLabel: as the game numbers them). 2026-12-12 (audit): the engine sets only the save's own saved-at time (money.
+  // stamp_saved, Trial), not the time the PS5 keeps with the file, so the game's list may still show the old date. The
+  // line leads with the save's number and says so; it no longer shows the edit time for a manual save.
   // 0.6.4: a swapped save shows in the game with the name and % of the save swapped in (engine _import_slot: SUBTITLE),
   // not the old save's (the owner's screenshot said both). One short line.
   // 0.6.10 (the owner: "always warn them about the autosave ... say to switch it to the normal one"): the game writes the
@@ -1988,11 +2018,56 @@
     return `<div class="banner warn autosave-warn" role="alert">${icon('alert')}<span><strong>${esc(t('autoWarnTitle'))}</strong> ${esc(t('autoWarnBody'))}</span>${other ? `<button class="btn" data-action="pickSlot" data-value="${esc(other.file)}">${esc(tv('autoWarnSwitch',{name}))}</button>` : `<em class="muted small">${esc(t('autoWarnNone'))}</em>`}</div>`;
   }
   function gameWhere(s) {
-    const auto = /memory\.dat$/i.test(s.inner || '') || /sce_sdmemory/i.test(s.file || ''), at = s.editedAt || s.gameSaved, sw = s.swappedFrom;
+    const auto = /memory\.dat$/i.test(s.inner || '') || /sce_sdmemory/i.test(s.file || ''), sw = s.swappedFrom, at = auto ? s.editedAt || s.gameSaved : 0;
     const name = (sw && sw.subtitle) || s.subtitle || '', progress = sw ? sw.progress : s.progress;
     const time = at ? new Date(at * 1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : '';
-    const what = [name ? `“${name}”` : '', progress == null ? '' : pctText(progress), time ? `saved ${time}` : ''].filter(Boolean).join(' · ');
-    return `<div class="game-where">${icon('info')}<span>${auto ? `In the game: <b>Continue</b>${what ? ` · ${esc(what)}` : ''}` : `In the game: <b>Load Game</b> → ${esc(what || slotLabel(s.file))} <i class="gw-not">(not Continue)</i>`}${s.editedAt ? ' <em class="trial-chip">Trial</em>' : ''}</span></div>`;
+    const what = [name ? `“${name}”` : '', progress == null ? '' : pctText(progress), time ? tv('gwSaved',{time}) : ''].filter(Boolean).join(' · ');
+    const b = w => `<b>${esc(w)}</b>`, tail = `${what ? ` · ${esc(what)}` : ''}`, trial = s.editedAt ? ' <em class="trial-chip">Trial</em>' : '';
+    if (auto) return `<div class="game-where">${icon('info')}<span>${th('gwIn',{what:b(t('gwContWord'))})}${tail}${trial}</span></div>`;
+    const slot = slotLabel(s.file);
+    return `<div class="game-where">${icon('info')}<span>${th('gwIn',{what:`${b(t('gwLoadWord'))} → ${b(slot)}`})}${tail} <i class="gw-not">${th('gwNot',{cont:esc(t('gwContWord'))})}</i>${trial}<small class="gw-date">${esc(tv('gwOldDate',{slot}))}</small></span></div>`;
+  }
+  // 2026-12-12 (a known cause of "my edit is gone"): PS Plus auto-sync can put an older copy of the save back. One line
+  // under the list of saves that go up, and under the list on Upload complete
+  const syncTip = () => `<p class="gw-sync" role="note">${icon('info')}<span>${esc(t('gwSync'))}</span></p>`;
+  // 2026-12-12 (audit: "the page never says how to wear a saved outfit"): an outfit saved into a wardrobe place (an outfit of
+  // the game's list, or one made in Create) is not worn when the save loads, the character wears what was worn. In the game
+  // it is picked at a wardrobe. placeNum: a place's number as My wardrobe shows it (the list's; else the Outfit editor's own
+  // list of the places; 0: not known)
+  function placeNum(n, slot) {
+    const N = catGet('outfits', n)?.named;
+    if (N?.slots?.length) return placeNo(N, N.slots.find(x=>x.slot === slot));
+    const c = (aux.oedit?.data?.characters || [])[n];
+    return Array.isArray(c?.slots) ? c.slots.filter(x=>x.listed !== false).findIndex(x=>x.slot === slot) + 1 : 0;
+  }
+  // the numbers of the places that get a new outfit in this edit (null: none; []: some whose number is not known)
+  function wearPlaces(n) {
+    const N = catGet('outfits', n)?.named, slots = [...(N ? namedPlan(n, N).keys() : []), ...[...basket.oedit[n]].filter(([, x])=>x.kits.length).map(([s])=>s)];
+    if (!slots.length) return null;
+    const k = [...new Set(slots.map(s=>placeNum(n, s)))];
+    return k.includes(0) ? [] : k.sort((a, b)=>a - b);
+  }
+  const wearText = list => list.length === 1 ? tv('wearOne',{n:list[0]}) : list.length ? tv('wearMany',{list:list.join(', ')}) : t('wearAny');
+  const wearLine = (n, list, tag = 'p', cls = 'wear-how') => `<${tag} class="${cls}">${icon('shirt')}<span><b>${esc(WHO[n] || '')}</b> · ${esc(wearText(list))}</span></${tag}>`;
+  // the Upload pages: what the Prepare this page posted put into the wardrobe of a save (wearSent when it is posted, the
+  // picks cannot change while it runs; wearPrep once its job ended done, with the save's changes then, so a later Save Swap
+  // or fix of that save drops it), or one general line when a save's changes put outfits in and that is not known here (the
+  // page was opened again since)
+  let wearPrep = new Map(), wearSent = null;
+  const wearKey = (user, file) => `${user || ''}|${file}`, wearSig = s => JSON.stringify([s?.editedAt ?? null, s?.changes || []]);
+  const outfitIn = s => (s.changes || []).some(c=>c && (c.kind === 'outfit_editor' || (c.kind === 'named' && Number(c.to) > Number(c.from))));
+  function wearSend(body, result) {
+    const job = result?.job && typeof result.job === 'object' ? result.job.id : result?.job;
+    wearSent = body?.slot && body.slot !== LIB ? {job:job ?? null, file:body.slot, user:state?.user?.id, list:[0, 1].map(n=>[n, wearPlaces(n)]).filter(([, p])=>p)} : null;
+  }
+  function wearKeep(next) {
+    const s = (next.slots || []).find(x=>x.file === wearSent.file), key = wearKey(next.user?.id ?? wearSent.user, wearSent.file);
+    if (s?.modified && wearSent.list.length) wearPrep.set(key, {sig:wearSig(s), list:wearSent.list}); else wearPrep.delete(key);
+  }
+  function wearDone(s) {
+    const snap = wearPrep.get(wearKey(state?.user?.id, s.file));
+    if (snap && snap.sig === wearSig(s)) return snap.list.map(([n, list])=>wearLine(n, list)).join('');
+    return outfitIn(s) ? `<p class="wear-how">${icon('shirt')}<span>${esc(t('wearAny'))}</span></p>` : '';
   }
   // 0.6.2 (the owner: "how can I know which car is added, I have no idea! It should automatically remove it"): cars the save
   // already had (or picked twice) were left out by the engine and the rest went in; it names them (slot.skipped)
@@ -2002,8 +2077,8 @@
     if (!mods.length || !state.readyToUpload) return '';
     const row = s=>{ const L = saveLabel(s.file), n = (s.changes || []).length, sw = s.swappedFrom;
       const swapTo = sw ? `<p class="swap-upload">${icon('refresh')}<span>Replaced by <b>“${esc(sw.subtitle || slotLabel(sw.file))}”</b> from ${esc(sw.user || 'another user')}</span></p>` : '';
-      return `<li><span>${icon('save')}<b>${esc(L.name || s.subtitle || slotLabel(s.file))}</b><small>${esc(L.name ? (s.subtitle || slotLabel(s.file)) : slotLabel(s.file))}</small></span><span class="mono">${sw ? 'Swapped' : n ? `${money(n)} ${n === 1 ? 'change' : 'changes'}` : 'Changed'}</span>${swapTo}${gameWhere(s)}${skippedLine(s)}</li>`; };
-    return `<div class="prepared-saves"><div class="ps-head"><strong>${mods.length === 1 ? '1 save goes up' : `${money(mods.length)} saves go up together`}</strong>${button('+ Change another save too','editAgain','small-btn ghost',blocked(),`title="${esc(`Another save of ${state.user?.name || 'this user'} goes up in the same upload, no new pairing`)}"`)}</div><ul>${mods.map(row).join('')}</ul></div>`;
+      return `<li><span>${icon('save')}<b>${esc(L.name || s.subtitle || slotLabel(s.file))}</b><small>${esc(L.name ? (s.subtitle || slotLabel(s.file)) : slotLabel(s.file))}</small></span><span class="mono">${sw ? 'Swapped' : n ? `${money(n)} ${n === 1 ? 'change' : 'changes'}` : 'Changed'}</span>${swapTo}${gameWhere(s)}${wearDone(s)}${skippedLine(s)}</li>`; };
+    return `<div class="prepared-saves"><div class="ps-head"><strong>${mods.length === 1 ? '1 save goes up' : `${money(mods.length)} saves go up together`}</strong>${button('+ Change another save too','editAgain','small-btn ghost',blocked(),`title="${esc(`Another save of ${state.user?.name || 'this user'} goes up in the same upload, no new pairing`)}"`)}</div><ul>${mods.map(row).join('')}</ul>${syncTip()}</div>`;
   }
   // The step shown as current: Switch account belongs to Download, Back to edit to Edit save.
   function shownStep() {
@@ -2480,7 +2555,8 @@
     // 2026-12-05, the owner: say it is for advanced users only, so everyone else can ignore it
     return `<div class="export-note">${icon('folder')}<span><span class="adv-tag">Advanced users only</span> Decrypted copies of these saves: <b>${esc(shown)}</b><small class="adv-hint">For other save tools. Don’t know what this is? You can ignore it.</small></span>${button('Open folder','open_export','row-btn',blocked())}</div>`;
   }
-  function slotLabel(file) { const m = String(file || '').match(/SARC0*(\d+)/i); return m ? `Manual save ${m[1]}` : 'Autosave'; }
+  // 2026-12-12 (audit): a manual save is named as the game numbers it, from 1 (SARC0000 is Manual save 1, SARC0001 Manual save 2)
+  function slotLabel(file) { const m = String(file || '').match(/SARC0*(\d+)/i); return m ? `Manual save ${Number(m[1]) + 1}` : 'Autosave'; }
   // 2026-12-05 (owner): the save list shows the game's own completion and when the game saved it, in this PC's time
   function slotMeta(s) {
     const at = s.editedAt || s.gameSaved;      // 0.6.0: an edited save shows the time it was edited (its saved-at is now)
@@ -2736,6 +2812,12 @@
     if (pack.on.has('wardrobe')) fillOutfits(n);
   }
   const lookOffText = n => CH ? CH.offText(n) : copy().errors.save_playas_look_on;
+  // 2026-12-12 (audit): a character who keeps another character's look when the save loads (it is in the save and the way
+  // back is not picked, or a look is picked in this edit). New outfits still go into the wardrobe, but that look stays on.
+  // "Wear it now" stays off for that character; it is shown off, with why (wearOffWhy: key, the button's own name)
+  const lookStays = n => { const p = CH?.pick(n); return p ? p !== 'own' : lookFor(n); };
+  const lookStaysText = n => lookStays(n) ? tv('lookStays',{who:WHO[n]}) : '';
+  const wearOffWhy = (n, key) => rowOf('presets', n) && lookFor(n) ? tv('wearOffLook',{button:t(key), who:WHO[n]}) : '';
   // Search: the letters and digits of every script count; accents are dropped (NFD, then U+0300-036F), the rest is put
   // together again (NFC: Japanese voiced marks stay), and every other run becomes one space. Words are ANDed. A query with
   // no letter or digit left matches nothing. Keys hold the English and the current language's class words.
@@ -2861,7 +2943,7 @@
   const PW_KIND = {outfit_editor:'kindPresets', pocket:'pwPocket'};   // change kinds kindLabel does not name
   function picksWarnText() {   // [head, body]; the page's own change names when there are 1 to 3 of them
     const names = [...new Set(pwLost().map(c=>PW_KIND[c?.kind] ? t(PW_KIND[c.kind]) : kindLabel(c?.kind)))];
-    return [names.length && names.length <= 3 ? tv('pwHeadList',{list:names.join(', ')}) : t('pwHead'), tv('pwBody',{button:t('generate')})];
+    return [names.length && names.length <= 3 ? tv('pwHeadList',{list:names.join(', ')}) : t('pwHead'), upOld() ? t('pwBodyUp') : tv('pwBody',{button:t('generate')})];   // pwBodyUp: 2026-12-12, they are on the PS5 now
   }
   const picksWarn = () => { if (!picksWarnOn()) return ''; const [a, b] = picksWarnText(); return `<div class="banner warn picks-warn" id="picks-warn" role="alert">${icon('alert')}<span><strong>${esc(a)}</strong> ${esc(b)}</span></div>`; };
   const picksWarnLine = () => picksWarnOn() ? `<p class="picks-warn-line" id="picks-warn-review" role="note">${icon('alert')}<span>${esc(picksWarnText().join(' '))}</span></p>` : '';
@@ -3875,7 +3957,9 @@
     root.querySelectorAll?.('.gx-bay[data-tok]')?.forEach?.(el=>{ const a = before.get(el.dataset.tok), b = el.getBoundingClientRect?.();
       if (!a || !b || typeof el.animate !== 'function') return;
       const dx = a.left - b.left, dy = a.top - b.top;
-      if (Math.abs(dx) + Math.abs(dy) > 2) el.animate([{transform:`translate(${dx}px,${dy}px) scale(1.06)`, zIndex:5, boxShadow:'0 24px 50px -12px rgba(43,228,240,.6)'}, {transform:'none', zIndex:5}], {duration:560, easing:'cubic-bezier(.2,.9,.25,1.15)'}); });
+      // 2026-12-12 a frame with its lamp buttons over it (.gx-car) and its Remove tracker button under it (.gx-twin, both
+      // ui/garage-page.js): they fly together
+      if (Math.abs(dx) + Math.abs(dy) > 2) (el.closest?.('.gx-twin') || el.closest?.('.gx-car') || el).animate([{transform:`translate(${dx}px,${dy}px) scale(1.06)`, zIndex:5, boxShadow:'0 24px 50px -12px rgba(43,228,240,.6)'}, {transform:'none', zIndex:5}], {duration:560, easing:'cubic-bezier(.2,.9,.25,1.15)'}); });
   }
   // what may be done to a car, and why not (the rules of the Swap window and of Remove: scStreetOk, scDriveOk, scRemoveOk)
   function carRules(c) {
@@ -3891,7 +3975,11 @@
       placeOf, moved:g=>gmoves.has(g), swapOf:g=>repl.get(g) || null, swapStrip:rpStrip, gone:()=>[...gpGone, ...scGone], tuned:c=>!!c?.k && studio.has('own:' + c.k), newPlate:c=>c?.k ? studio.get('own:' + c.k)?.p || '' : '',
       upRow:()=>{ const r = upRow(); return r ? {...r, cars:upCars()} : null; }, upPick, upFree, upTip, canShare:k=>!!shareBtn('', k), propRow, propPick, rules:carRules, place:(g, to, k)=>{ if (gpPlace(g, to, k)) gpRender(); }, landed:tok=>gpLand.has(tok), moreBtn,
       changes:()=>gmoves.size + gpGone.size + scGone.size + gpNew.size + repl.size + upCount() + tunePicks().length,
-      undoable:()=>gmoves.size + gpGone.size + scGone.size + gpNew.size + repl.size + upCount(), undo:garageUndo});
+      undoable:()=>gmoves.size + gpGone.size + scGone.size + gpNew.size + repl.size + upCount(), undo:garageUndo,
+      // 2026-12-12 the switch "Remove car trackers" (FEATURES 'tracker'), read as its row under the garages reads it: on, can still
+      // do something, how many cars it takes the tracker out of and their names. The button under such a car (ui/garage-page.js
+      // trkBtn) turns it on and off the row's own way (toggleFeature), so the two always agree
+      tracker:()=>{ const f = FEATURES.find(x=>x.id === 'tracker'), r = rowOf('tracker'); return f && r && !featureLocked(f) ? {on:pack.on.has('tracker'), open:featureOpen(f), n:Number(r.fixable) || 0, names:Array.isArray(r.carNames) ? r.carNames.map(String) : []} : null; }});
   }
   // Undo all of the Garage page (it asks first, ui/garage-page.js): moves, removed and new cars, swaps and upgrade picks. The
   // Car Studio builds of the save's own cars stay: they are made in Car Studio, not on this page (review, 2026-12-11)
@@ -4718,7 +4806,9 @@
       garage:garageHost, ask:async (route, body)=>MOCK ? ozDemo[route](body) : request(route, body), codeError:code=>t('shcErr_' + code) || tv('shcErrOther',{code}),
       loadCars:()=>loadCatalog('vehicles'), addCar:shareAddCar, carIn:p=>{ const [id, x] = String(p).split('|x='); return basket.veh.has(id) && studio.get(id)?.x === x; }, carOut:p=>{ const id = String(p).split('|')[0]; dropShared(id); basket.veh.delete(id); },
       openOutfit:async (r, at, still)=>{ if (!hasOutfits()) return false; openCategory('outfits'); return window.OutfitsPage.openCode(outfitsHost(), r, at, still); },
-      canMake:()=>hasOutfits() && !!window.OutfitStudio?.paste, openPiece:code=>{ if (selected !== LIB) window.OutfitStudio.paste(code); window.OutfitsPage.goMake(); openCategory('outfits'); }};
+      canMake:()=>hasOutfits() && !!window.OutfitStudio?.paste, openPiece:code=>{ if (selected !== LIB) window.OutfitStudio.paste(code); window.OutfitsPage.goMake(); openCategory('outfits'); },
+      // 2026-12-12 (audit): how to wear a new outfit in the game; "Wear now" shown off with why, and that another look stays
+      wearText, wearOff:n=>wearOffWhy(n, 'ozWear'), lookStays:lookStaysText, ownFirst:n=>CH?.ownFirst?.(n) || ''};
   }
   // from another page or card into a category (its first tab), with its list read
   function openCategory(id) {
@@ -4799,7 +4889,9 @@
       // gone: ticked Remove; outs: how many are; snap, back, empty: a place as a whole; room: the hidden place went out for the outfit in slot
       fill:ozFill, snap:ozSnap, back:ozBack, empty:ozEmpty, gone:(n, slot)=>basket.nclear[n].has(slot), outs:()=>basket.nclear[0].size + basket.nclear[1].size, room:(n, slot, hid)=>{ if (basket.nclear[n].has(hid)) basket.out[n].set(slot, hid); },
       taken:n=>{ const N = catGet('outfits', n)?.named; return new Map(N ? [...namedPlan(n, N)].map(([s, k])=>[s, namedOf(n, k)?.name || '?']) : []); },
-      bar:()=>{ refreshBar(); return false; }};
+      bar:()=>{ refreshBar(); return false; },
+      // 2026-12-12 (audit): how to wear the outfit in the game; "Wear it now" shown off with why, and that another look stays
+      wearText, wearOff:n=>wearOffWhy(n, 'ostWear'), lookStays:lookStaysText, ownFirst:n=>CH?.ownFirst?.(n) || ''};
   }
   // "Wear it now" for the studio's pieces: the Clothing tab's own path (basket.pieces, canWearPiece), one piece per body slot
   async function studioWear(n, ids) {
@@ -4858,12 +4950,13 @@
       // a change picked here that the save does not have yet, so a code made now is without it: of a car (its record), of an
       // outfit place or of what the character has on (outfitWaits); picksGone: such changes are prepared, but which ones is forgotten
       carWaits:k=>studio.has('own:' + k) || !!upPick.get(k)?.size, picksGone:picksWarnOn, outfitWaits,
-      readClip:async()=>navigator.clipboard.readText(), scrollTo:id=>document.getElementById(id)?.scrollIntoView?.({block:'center', behavior:'auto'}),
+      readClip:async()=>navigator.clipboard.readText(),
       open:()=>{ edCat = 'share'; render(); show('ed-cats'); },
       goCars:()=>{ vehUi.side = 'mine'; edCat = catOf('vehicles'); unlockTab = 'vehicles'; render(); void loadCatalog('vehicles'); show('ecat-pane-' + edCat); },
       goOutfits:(n, slot)=>{ outfitsGo(n, slot); }, lib:selected === LIB ? t('ozLibNo') : '', openOutfit:r=>outfitsHost().openOutfit(r)};
   }
-  // a small "Share" on an own car: the tab opens with its code made and copied (a saved outfit has its Share in My wardrobe)
+  // a small "Share" on an own car: its code made and copied, in a small window right there (2026-12-12: the tab does not open
+  // any more; ui/share.js dialog). A saved outfit has its Share in My wardrobe
   const shareBtn = (cls, k) => window.ShareCodes && /^[0-9a-f]{8}$/.test(String(k || '')) ? `<button type="button" class="${cls}" data-action="shcShareCar" data-k="${k}" title="${esc(t('shcShareTitle'))}">${icon('share')}<span>${esc(t('shcShare'))}</span></button>` : '';
   // a shared car's pick '<id>|x=<parts>' into the phone list: '' when added, else why not (the checks carTile and studioTick
   // use). A list that takes no car for another reason than being full (no car out of a garage to put it beside, too many
@@ -4929,9 +5022,11 @@
   async function shareCopy(text) {
     try { await navigator.clipboard.writeText(text); }
     catch {
-      const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      // the hidden box takes the keyboard for a moment: it goes back where it was (2026-12-12: else it was left on nothing, and
+      // Escape no longer reached the window with a car's code)
+      const back = document.activeElement, ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
       document.body.appendChild(ta); ta.select();
-      let done = false; try { done = document.execCommand('copy'); } finally { ta.remove(); }
+      let done = false; try { done = document.execCommand('copy'); } finally { ta.remove(); back?.focus?.({preventScroll:true}); }
       if (!done) throw new Error('copy_failed');   // the caller then says it could not copy, never "copied"
     }
   }
@@ -4959,7 +5054,12 @@
   const trCount = () => basket.trophies.size;
   const trBody = () => { trClash(); return trCount() ? [...basket.trophies] : null; };   // a map typed in its row: not with it
   const trAll = () => aux.trophies?.for === selected ? aux.trophies.data?.trophies || [] : [];
-  const trDone = x => x.given === true || (x.settable && x.state === 'done' && !x.blocked);   // marked as the user's: done
+  // 2026-12-12 (the owner: "why they show not completed and i cant complete them?"): the save's own mark is not proof ("All
+  // trophies & challenges" and Max everything copy all 54 marks, not the progress). Done is the engine's state, as in
+  // trophies._finished: one the editor can set by its progress, the Platinum only with those 11 done too. Marked but not
+  // done (trHalf) says so, and one the editor can set keeps its button; marked and unknown says only what the mark says.
+  const trDone = x => x.state === 'done' && !x.blocked;
+  const trHalf = x => x.given === true && !trDone(x) && x.state !== 'unknown';
   // The Goodtime State leaves one area covered, so it never goes with the whole map: the map turned on (its card, its row,
   // Max everything) takes the trophy out again and says why. render() checks it; the server would refuse the Prepare.
   const trMapOn = () => (currentSlot()?.items || []).some(i=>i.kind === 'fog' && parseAmount(draft[itemKey(i)]) > i.value);
@@ -4967,8 +5067,8 @@
     if (!basket.trophies.has('the_goodtime_state') || !trMapOn()) return;
     basket.trophies.delete('the_goodtime_state'); toast(t('trMapUnpick'),'error');
   }
-  // the map card's note on a save that is open but for the area left for The Goodtime State
-  const trMapNote = () => { const x = trAll().find(y=>y.id === 'the_goodtime_state'); return x?.state === 'ready' && x.place && x.given !== true ? ' · ' + tv('trMapReady',{place:x.place}) : ''; };
+  // the map card's note on a save that is open but for the area left for The Goodtime State (marked or not: trDone)
+  const trMapNote = () => { const x = trAll().find(y=>y.id === 'the_goodtime_state'); return x?.state === 'ready' && x.place && !trDone(x) ? ' · ' + tv('trMapReady',{place:x.place}) : ''; };
   const trNum = (x, v) => x.unit === 'dollars' ? '$' + money(v) : x.unit === 'percent' ? pctText(v) : money(v);
   async function loadTrophies() {
     if (aux.trophies?.for === selected && (aux.trophies.loading || aux.trophies.data || aux.trophies.error)) return;
@@ -4985,9 +5085,9 @@
     if (!x || !x.settable || blocked()) return;
     if (basket.trophies.has(id)) basket.trophies.delete(id);
     else {
-      if (['done','ready','unknown'].includes(x.state) || x.blocked || x.given === true) return;
+      if (['done','ready','unknown'].includes(x.state) || x.blocked) return;
       if (x.leaves && trMapOn()) { toast(copy().errors.trophy_map_open,'error'); return; }   // Reveal the map is on
-      if (!window.confirm(tv(x.leaves ? 'trAskMap' : 'trAsk',{name:x.name}))) return;
+      if (!window.confirm((trHalf(x) ? t('trAskGiven') + '\n\n' : '') + tv(x.leaves ? 'trAskMap' : 'trAsk',{name:x.name}))) return;   // marked: the PS5 may have it
       basket.trophies.add(id);
     }
     syncPicks(); render();
@@ -4998,21 +5098,21 @@
     return `<span class="tr-prog"><span class="tr-bar" aria-hidden="true"><i style="width:${pct.toFixed(1)}%"></i></span><span class="tr-num">${on ? `${esc(trNum(x, x.value))} → ` : ''}<b>${esc(trNum(x, v))}</b> / ${esc(trNum(x, x.of))}</span></span>`;
   }
   function trLine(x) {
-    const veil = x.hidden && !trUi.spoil, on = basket.trophies.has(x.id), done = trDone(x), name = veil ? t('trHidden') : x.name;
+    const veil = x.hidden && !trUi.spoil, on = basket.trophies.has(x.id), done = trDone(x), half = trHalf(x), name = veil ? t('trHidden') : x.name;
     const grade = `<span class="tr-cup tr-${esc(x.grade)}" title="${esc(t('trG_' + x.grade))}"><span aria-hidden="true">${icon('star')}</span><span class="screen-reader">${esc(t('trG_' + x.grade))}</span></span>`;
-    const have = x.given === true ? `<span class="tr-have">${icon('check')}${esc(t('trGiven'))}</span>` : '';
-    const word = on ? t('trUndo') : t(x.leaves ? 'trSetMap' : 'trSet'), mine = x.settable && x.given === true;   // mine: the save marks it as the user's
-    const act = !x.settable || (mine && x.state !== 'done') ? ''
+    // the save's mark: marked but not done, a plain line that says so (trHalf); else what the mark says (done, or unknown)
+    const have = half ? `<span class="tr-why tr-part">${icon('info')}${esc(t('trGivenPart'))}</span>` : x.given === true ? `<span class="tr-have">${icon('check')}${esc(t('trGiven'))}</span>` : '';
+    const word = on ? t('trUndo') : t(x.leaves ? 'trSetMap' : 'trSet');
+    const act = !x.settable ? ''
       : x.blocked ? '' : x.state === 'ready' ? `<span class="tr-done tr-ready">${icon('check')}${esc(t('trReady'))}</span>`
       : x.state === 'done' ? `<span class="tr-done">${icon('check')}${esc(t('trDone'))}</span>`
       : x.state === 'unknown' ? `<span class="tr-cant">${esc(t('trCant'))}</span>`
       : `<button type="button" class="tr-set${on ? ' on' : ''}" data-action="trSet" data-id="${esc(x.id)}" aria-pressed="${on}" aria-label="${esc(`${word}: ${x.name}`)}" ${blocked() ? 'disabled' : ''}>${on ? icon('undo') : icon('bolt')}<span>${esc(word)}</span></button>`;
     // The Goodtime State: what stays covered (an island group, or a region on land), said once, in place of its trSets line
     const cover = x.leaves ? tv(x.island === false ? 'trCoveredLand' : 'trCovered',{place:x.place,n:money(x.leaves)}) : '';
-    const more = mine ? ''
-      : x.blocked ? `<span class="tr-why">${icon('lock')}${esc(t('trWhy_' + x.blocked))}</span>`
+    const more = x.blocked ? `<span class="tr-why">${icon('lock')}${esc(t('trWhy_' + x.blocked))}</span>`
       : x.state === 'ready' ? (cover ? `<span class="tr-why">${icon('map')}${esc(cover)}</span>` : '')
-      : x.settable && x.state !== 'done' ? `<span class="tr-more"><span>${esc(cover || t('trSets_' + x.id))}</span><span class="tr-proof tr-p-${esc(x.proof)}">${esc(t('trProof_' + x.proof) + (x.note ? ' ' + t('trNote_' + x.note) : ''))}</span></span>`
+      : x.settable && x.state !== 'done' ? `<span class="tr-more"><span>${esc(cover || t('trSets_' + x.id))}</span><span class="tr-proof tr-p-${esc(x.proof)}">${esc(t('trProof_' + x.proof) + (x.note ? ' ' + t('trNote_' + x.note) : '') + (half ? ' ' + t('trNote_given') : ''))}</span></span>`
       : !x.settable && !done ? `<span class="tr-why">${icon('lock')}${esc(t('trWhy_' + x.reason))}</span>` : '';
     return `<li class="tr-row${on ? ' on' : ''}${done ? ' done' : ''}${veil ? ' veil' : ''}${x.settable ? '' : ' game'}" data-trophy="${esc(x.id)}">${grade}<span class="tr-text"><span class="tr-name">${esc(name)}${x.settable && x.trial ? ` <em class="trial-chip">${esc(t('trialTag'))}</em>` : ''}</span><span class="tr-todo">${esc(veil ? t('trHiddenTodo') : x.todo)}</span>${veil ? '' : trBar(x, on)}${more}${have}</span>${act ? `<span class="tr-act">${act}</span>` : ''}</li>`;
   }
@@ -5193,7 +5293,9 @@
     const tr = [...basket.trophies].map(id=>trAll().find(x=>x.id === id)).filter(Boolean).map(x=>`<li><span>${esc(tv('trReview',{name:x.name}))} <small>· <span class="trial">${esc(t('reviewTrial'))}</span></small></span><span class="mono">${esc(trNum(x, x.value || 0))} → <b>${esc(trNum(x, x.of - (x.leaves || 0)))}</b></span></li>`).join('');
     // 2026-12-11 Outfit editor and Outfit studio (Trial): the outfit places that change were counted and sent, but had no line here
     const oe = [0, 1].map(n=>basket.oedit[n].size ? `<li><span>Outfit editor for ${esc(WHO[n])} <small>· ${basket.oedit[n].size === 1 ? '1 outfit place' : basket.oedit[n].size + ' outfit places'} <span class="trial">${esc(t('reviewTrial'))}</span></small></span><span class="mono"><b>${basket.oedit[n].size}</b></span></li>` : '').join('');
-    lines += oe + pk + tr;
+    // 2026-12-12 (audit): a new outfit in the wardrobe is not worn when the save loads; how to wear it, with its place
+    const wl = [0, 1].map(n=>{ const p = wearPlaces(n); return p ? wearLine(n, p, 'li', 'basket-wear') : ''; }).join('');
+    lines += oe + wl + pk + tr;
     if (cxCount()) lines += CX.review();   // 2026-12-10 Completion (Trial)
     if (!lines && !tl && !rl) return '';
     // the Items the new kinds add per character, when the engine says how many the save holds (Lucia: the phone object)
@@ -5254,6 +5356,7 @@
   }
   // 2026-12-11 (review): one outfit that can't be saved holds Prepare back on every page: which one it is, and the way there
   function barWhy() {
+    if (upOld()) return `${icon('alert')}<span>${esc(t('upWhy'))}</span>${button(t('ssDownload'), 'cmDownload', 'row-btn', blocked(), 'data-to="edit"')}`;   // 2026-12-12: after an Upload
     const b = window.OutfitStudio?.blocked?.()[0];
     return b ? `${icon('alert')}<span>${esc(tv('ozFixWhy', {who:WHO[b.who], place:b.name || t('ozOne')}))}</span>${button(t('ozFix'), 'oeFix', 'row-btn', blocked(), `data-who="${b.who}" data-slot="${esc(b.slot)}"`)}` : '';
   }
@@ -5274,7 +5377,7 @@
     const common = slot.items.filter(i=>i.kind !== 'other' && !HIDDEN_KINDS.has(i.kind)), advanced = slot.items.filter(i=>i.kind === 'other'), accs = state.accounts || [];
     // every account on the PS5 at the last download: pick one, then any of its saves; no-save accounts are shown, not pickable
     const accountDd = accs.length > 1 ? dropdown('account',`PSN accounts on ${state.console?.name || 'the PS5'}`,accs.map((a,i)=>a.noSave ? {value:'none:'+a.owner,title:a.name,sub:(a.new ? 'New account' : 'On this PS5')+' · no GTA VI save yet',badge:'No save',badgeClass:'warn',disabled:true} : {value:String(a.entryId),title:a.name,sub:(a.saved || accVer(a) ? accSaved(a) : '')+(a.downloaded === false ? ' · click to download' : ''),badge:a.new ? 'New account' : i === 0 ? 'Last played' : ''}),String(accs.find(accOpen)?.entryId ?? ''),'pickAccount',blocked())+`<p class="muted small account-note">${accs.length} ${accs.length === 1 ? 'account' : 'accounts'} on the PS5 at your last download. Added or removed one? ${button('Download again','download','link-btn',blocked() || needKey())} to refresh the list.</p>` : '';
-    const saveDd = dropdown('save',t('slots'),slots.filter(s=>!autoHidden(s)).sort((a,b)=>(saveLabel(b.file).fav ? 1 : 0) - (saveLabel(a.file).fav ? 1 : 0)).map(s=>{ const L = saveLabel(s.file); return {value:s.file,star:{on:!!L.fav,label:`${t(L.fav ? 'favRemove' : 'favAdd')}: ${L.name || s.subtitle || slotLabel(s.file)}`},title:(L.name || s.subtitle || s.file),titleClass:'slot-title',sub:[L.name ? s.subtitle || s.file : '', slotMeta(s) || `${t('revision')} ${s.revision}`].filter(Boolean).join(' · '),badge:s.locked ? 'Locked' : s.modified ? 'Prepared' : s.file === newest.file ? t('latest') : '',badgeClass:s.locked ? 'warn' : s.modified ? 'ok' : '',disabled:!!s.locked}; }),selected,'pickSlot',blocked());
+    const saveDd = dropdown('save',t('slots'),ddOrder(slots.filter(s=>!autoHidden(s)).sort((a,b)=>(saveLabel(b.file).fav ? 1 : 0) - (saveLabel(a.file).fav ? 1 : 0))).map(s=>{ const L = saveLabel(s.file); return {value:s.file,star:{on:!!L.fav,label:`${t(L.fav ? 'favRemove' : 'favAdd')}: ${L.name || s.subtitle || slotLabel(s.file)}`},title:(L.name || s.subtitle || s.file),titleClass:'slot-title',sub:[L.name ? s.subtitle || s.file : '', slotMeta(s) || `${t('revision')} ${s.revision}`].filter(Boolean).join(' · '),badge:s.locked ? 'Locked' : s.modified ? 'Prepared' : s.file === newest.file ? t('latest') : '',badgeClass:s.locked ? 'warn' : s.modified ? 'ok' : '',disabled:!!s.locked}; }),selected,'pickSlot',blocked());
     let n = 0;
     // 2026-12-04, the owner: less scrolling. A long group (Ammo, Skills: more than 6 rows) starts folded to one line that
     // still says how many rows are full and how many are changed; one click opens it. Rows stay on the page when folded.
@@ -5302,7 +5405,7 @@
     const pane = !cats.length ? (U.none ? carsCard(slot) : '') : cats.map(paneOf).join('');
     const catsBox = `<section class="cats" id="ed-cats" tabindex="-1"><div class="cats-head"><div><h2>${icon('bolt')}Edit your save</h2><div id="cats-line">${catsLine(U.picked)}</div></div>${button(t('maxAll'),'maxEverything','max-all',blocked())}</div>${catBar(cats, U.picked, partsOf)}</section>${catRail(cats)}${pane}`;
     const lib = slot.file === LIB;
-    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}</div>${picksWarn()}${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${catsBox}${lib ? '' : exportNote()}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${barWrong() ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<div class="bar-why" id="bar-why" role="status">${barWhy()}</div>${lib ? '' : picksWarnLine()}<details class="review" id="review"><summary><span id="review-sum">${esc(changeCount() ? 'Review: ' + countText(changeCount()) : 'Review changes')}</span></summary><ul class="review-list" id="review-list">${reviewItems() || '<li class="muted">Nothing changed yet.</li>'}</ul></details><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button('Undo all','resetAll','ghost small-btn',blocked() || !(changeCount() || anyWrong()))}${lib ? button('Save as new copy','patchNew','ghost small-btn',blocked() || !canPatch()) : ''}${button(lib ? 'Save (overwrite)' : t('generate')+' →','patch','primary',blocked() || !canPatch())}</span></div></div>`;
+    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${!lib && upOld() ? ssNoSave('edit') : ''}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}</div>${picksWarn()}${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${catsBox}${lib ? '' : exportNote()}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${barWrong() ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<div class="bar-why" id="bar-why" role="status">${barWhy()}</div>${lib ? '' : picksWarnLine()}<details class="review" id="review"><summary><span id="review-sum">${esc(changeCount() ? 'Review: ' + countText(changeCount()) : 'Review changes')}</span></summary><ul class="review-list" id="review-list">${reviewItems() || '<li class="muted">Nothing changed yet.</li>'}</ul></details><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button('Undo all','resetAll','ghost small-btn',blocked() || !(changeCount() || anyWrong()))}${lib ? button('Save as new copy','patchNew','ghost small-btn',blocked() || !canPatch()) : ''}${button(lib ? 'Save (overwrite)' : t('generate')+' →','patch','primary',blocked() || !canPatch())}</span></div></div>`;
   }
   function savesLine() {
     const l = limits();
@@ -5419,7 +5522,10 @@
     const twinkles = [[18,22,0],[82,18,0.6],[90,70,1.2],[12,74,1.8],[50,4,2.4]].map(([x,y,d])=>`<span class="twinkle" style="left:${x}%;top:${y}%;--d:${d}s"></span>`).join('');
     const hero = `<div class="done-hero ${play ? 'play' : ''}" ${off} aria-hidden="true"><div class="done-glow"></div>${sparks}${twinkles}<svg class="done-svg" viewBox="0 0 120 120"><circle class="done-disc" cx="60" cy="60" r="46"/><circle class="done-ring" cx="60" cy="60" r="46"/><path class="done-tick" d="M39 61.5 L54 76 L83 45.5"/></svg></div><div class="done-word ${play ? 'play' : ''}" ${off} role="status">${esc(t('doneWord') || '✓')}</div>`;
     const phoneHint = (state.slots || []).some(s=>s.modified && (s.changes || []).some(c=>c && c.kind === 'phonecars')) ? `<div class="note phone-howto" id="phone-howto">${icon('car')}<span>${esc(t('vehPhoneHowTo'))}</span></div>` : '';
-    return heading(t('completeTitle'),t('completeDesc'),3)+`<div class="card-body"><div class="status-center done-center">${hero}<p>${esc(t('completeNote'))}</p></div>${phoneHint}<div class="success-line"></div>${ssKept()}<p class="muted small">${esc(t('restoreInfo'))}</p><div class="actions">${button(t('restore'),'restore','ghost',blocked())}${button(t('again'),'download','primary',blocked() || needKey())}</div>${logs()}</div>`;
+    // 2026-12-12 (audit): each save that went up, where to open it in the game, and how to wear an outfit it put in the wardrobe
+    const mods = (state.slots || []).filter(s=>s.modified);
+    const open = mods.length ? `<div class="done-saves" id="done-saves"><ul>${mods.map(s=>{ const L = saveLabel(s.file); return `<li><b>${esc(L.name || s.subtitle || slotLabel(s.file))}</b>${gameWhere(s)}${wearDone(s)}</li>`; }).join('')}</ul>${syncTip()}</div>` : '';
+    return heading(t('completeTitle'),t('completeDesc'),3)+`<div class="card-body"><div class="status-center done-center">${hero}<p>${esc(t('completeNote'))}</p></div>${phoneHint}${open}<div class="success-line"></div>${ssKept()}<p class="muted small">${esc(t('restoreInfo'))}</p><div class="actions">${button(t('restore'),'restore','ghost',blocked())}${button(t('again'),'download','primary',blocked() || needKey())}</div>${logs()}</div>`;
   }
   // Retry of the job that failed. /api/account needs the account (entryId): a job this page started with an account switch
   // sends that account again (also a download, which /api/account starts for an account not on this PC yet); an 'account'
@@ -5659,10 +5765,14 @@
       return;
     }
     if (PARTS && PART === 'main') PARTS.postMessage({draw: 1});
-    if (!['edit', 'libedit'].includes(screenKey)) window.PopCard?.reset();   // 2026-12-11: the pop-out card belongs to the edit page
+    if (!['edit', 'libedit'].includes(screenKey)) { window.PopCard?.reset(); window.ShareCodes?.shut?.(); }   // 2026-12-11: the pop-out card belongs to the edit page (2026-12-12: a car's code window too)
+    // 2026-12-12 a car's code in a small window (ui/share.js dialog: Share on a car in Vehicles or in the Garage page). It is
+    // drawn at every draw, outside the page, its windows and the pop-out card (#shc-root), so a redraw keeps it; while it is
+    // open those three take no click and no Tab (inert), and the keyboard stays in it (below)
+    const shcDlg = !power && window.ShareCodes?.opened?.() ? window.ShareCodes.dialog(shareHost()) : '';
     const noNet = networkBanner && /class="(action-bar|mission-steps)/.test(body) ? ' no-net' : '';   // only Edit and Upload step back (styles.css)
     const keyBox = keyShown ? '' : keyCard(), needsKey = /^<section class="key-card (?!ready)/.test(keyBox) ? ' needs-key' : '';
-    paint(`<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout${PART === 'main' ? ' no-rail' : ''}" ${power || window.PopCard?.by() ? 'inert' : ''}>${PART === 'main' ? '' : `<aside class="sidebar">${PART === 'side' ? '' : `<div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div></div>${discordCard()}`}${membersCard()}${doctorCard()}${commCard()}${frCard()}${stepsNav(step)}${accountCard()}${toolsNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}<div class="content${noNet}${needsKey}">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${power ? '' : acctBar()}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyBox}${view && view !== 'accounts' && running() && !(view === 'friends' && frLive()) ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p class="foot-main">${esc(t('footer'))}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView() + discordWelcome() + membersView() + swapInfoView()}${power ? '' : membersPop()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : 'offline') : state ? copy().stages[state.job?.stage] || t('steps')[step] : t('loading'))}</div></div><div id="win-root" ${power ? 'inert' : ''}>${studioView()}${rpView()}${scPickView()}${gpAddView()}</div><div id="pop-root" ${power ? 'inert' : ''}>${window.PopCard ? window.PopCard.html(outfitsHost()) : ''}</div>`);
+    paint(`<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout${PART === 'main' ? ' no-rail' : ''}" ${power || window.PopCard?.by() || shcDlg ? 'inert' : ''}>${PART === 'main' ? '' : `<aside class="sidebar">${PART === 'side' ? '' : `<div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div></div>${discordCard()}`}${membersCard()}${doctorCard()}${commCard()}${frCard()}${stepsNav(step)}${accountCard()}${toolsNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}<div class="content${noNet}${needsKey}">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${power ? '' : acctBar()}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyBox}${view && view !== 'accounts' && running() && !(view === 'friends' && frLive()) ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p class="foot-main">${esc(t('footer'))}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView() + discordWelcome() + membersView() + swapInfoView()}${power ? '' : membersPop()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : 'offline') : state ? copy().stages[state.job?.stage] || t('steps')[step] : t('loading'))}</div></div><div id="win-root" ${power || shcDlg ? 'inert' : ''}>${studioView()}${rpView()}${scPickView()}${gpAddView()}</div><div id="pop-root" ${power || shcDlg ? 'inert' : ''}>${window.PopCard ? window.PopCard.html(outfitsHost()) : ''}</div><div id="shc-root">${shcDlg}</div>`);
     document.documentElement.lang = window.UI_LANGUAGES[lang].locale;
     document.documentElement.classList?.toggle('menu-open', PHONE && menuOpen && !power);
     const live = running() && pctTarget !== null ? `${Math.round(pctTarget)}% · ` : running() ? '… ' : state?.job?.stage === 'uploaded' && state.job.status === 'done' ? '✓ ' : '';
@@ -5682,6 +5792,8 @@
       if (selection && typeof nextFocus.setSelectionRange === 'function') try { nextFocus.setSelectionRange(...selection); } catch { /* Non-text input. */ }
     } else if (power) document.getElementById('power-dialog').focus({preventScroll:true});
     else if (focusId === 'power-dialog' || focus?.closest('.power-layout')) document.getElementById('screen-title')?.focus({preventScroll:true});
+    // 2026-12-12 a car's code window: the keyboard stays in it (also when a button in it is off while a code is made)
+    if (shcDlg) { const a = document.activeElement; if (!a || a.disabled || !a.closest?.('#shc-root')) document.getElementById('shc-dlg')?.focus?.({preventScroll:true}); }
     sgWatch();
     spyChapter();
     tick();
@@ -5702,6 +5814,10 @@
     if (state?.job?.id !== next.job?.id || state?.readyToUpload !== next.readyToUpload || state?.console?.host !== next.console?.host) deleted = false;
     if (state?.job?.id !== next.job?.id || state?.console?.host !== next.console?.host || state?.user?.id !== next.user?.id) editAgain = false;
     if (picksGone && next.job?.status === 'done' && ['patch','restore'].includes(next.job.kind) && (state?.job?.id !== next.job.id || state?.job?.status !== 'done')) picksGone = null;   // wave 3a: a new Prepare or Restore original (also for a save without a saved-at stamp)
+    // 2026-12-12 (audit): the Prepare this page posted has ended: done, the outfit places it wrote are the ones the Upload
+    // pages name for that save (wearPrep); refused, what was prepared before stays
+    if (wearSent && next.job?.kind === 'patch' && ['done','error','cancelled'].includes(next.job.status) && (wearSent.job == null || String(next.job.id) === String(wearSent.job))
+      && (state?.job?.id !== next.job.id || state?.job?.status !== next.job.status)) { if (next.job.status === 'done') wearKeep(next); wearSent = null; }
     { const was = state?.garlic, now = next.garlic;   // a login that started or finished since, or a key that arrived: the failed request is old news
       if (keyUi.error && now && ((['pending','done'].includes(now.login?.status) && now.login.status !== was?.login?.status) || (now.hasKey && was?.hasKey === false))) keyUi.error = ''; }
     if (state?.job && next.job && state.job.id === next.job.id && state.job.status === 'running' && ['error','cancelled'].includes(next.job.status) && next.job.kind === 'download') cm.dlWant = false;
@@ -5840,6 +5956,7 @@
     let result;
     try { result = action === 'quit' && response.ok ? {} : await response.json(); } catch { throw {code:'request_failed',detail:`HTTP ${response.status}`}; }
     if (!response.ok) throw {code:result.error || 'request_failed',detail:result.detail || ''};
+    if (action === 'patch') wearSend(body, result);   // 2026-12-12: the outfit places this Prepare writes (the Upload pages)
     return result;
   }
   async function readState() {
@@ -5882,6 +5999,7 @@
     if (pending || offline || exited || quitting) return;
     if (running() && !['cancel','choose_account','ipv6_on'].includes(action)) return;
     if (action === 'cancel' && protectedTransfer()) return;
+    if (['swap','swap_many'].includes(action) && upOld()) { upLead(); return; }   // 2026-12-12: after an Upload, a new download first (Save Doctor: doctorFix)
     if (!['network','discover','console','cancel','forget_account','ipv6_on'].includes(action) && state?.network?.ok !== true) return;
     if (action === 'upload' && (!deleted || subnetMismatch() || savesBlocked())) { localError = null; dismissedError = errorKey(); render(); return; }
     if (KEY_WAITS.includes(action) && needKey()) return;   // no GarlicSaves key yet: the key card comes first (the buttons say so)
@@ -5968,9 +6086,10 @@
     if (action === 'openCredit') { void openCredit(el.dataset.kind || '', el.dataset.id || '', el.textContent); return; }
     if (action === 'catShow' || action === 'catRetry') { void loadCatalog(el.dataset.kind, Number(el.dataset.inv) || 0, action === 'catRetry'); return; }
     // 2026-12-11 the Garage page: what opens a window or another page, or takes the car away, closes its card first (review:
-    // Remove went past it), and after Remove the keyboard goes to that car's "Keep it"
+    // Remove went past it), and after Remove the keyboard goes to that car's "Keep it". Its Share (2026-12-12) keeps the card:
+    // the car's code shows in a small window over it, and closing that window leaves the card where it was
     const gxCard = !!el.closest?.('.gx-pop');
-    if (gxCard && ['rpOpen', 'studioOpen', 'scGo', 'gpUnNew', 'shcShareCar'].includes(action)) window.GaragePage?.shut();
+    if (gxCard && ['rpOpen', 'studioOpen', 'scGo', 'gpUnNew'].includes(action)) window.GaragePage?.shut();
     if (scAction(action, el)) { if (gxCard && action === 'scGo') gxKeepFocus(el.dataset.g || ''); return; }
     if (window.OutfitStudio?.action(action, el, studioHost())) return;   // 2026-12-10 Outfit studio (Trial): its ost* actions
     if (window.ShareCodes?.action(action, el, shareHost())) return;      // 2026-12-11 Share codes (Trial): its shc* actions
@@ -6443,6 +6562,7 @@
     if (PHONE && menuOpen && event.key === 'Escape') { menuOpen = false; render(); return; }
     if (state?.whatsNew && !wnClosed && event.key === 'Escape') { void whatsNewSeen(); return; }
     if (mbOpen && event.key === 'Escape') { mbOpen = false; render(); return; }
+    if (window.ShareCodes?.opened?.() && window.ShareCodes.key(event, shareHost())) return;   // 2026-12-12 a car's code window: Escape; it stands over the card
     if (window.PopCard?.by() && window.PopCard.key(event, outfitsHost())) return;   // 2026-12-11 the pop-out card: Escape, the arrows
     if (event.key === 'Enter' && event.target?.id === 'fr-code') { event.preventDefault(); const b = root.querySelector('[data-action="frImport"]'); if (b && !b.disabled) void frImport(b.dataset.slot); return; }
     if (event.key === 'Enter' && (event.target?.id === 'cm-user' || event.target?.id === 'cm-pw')) { event.preventDefault(); void cmLogin(); return; }

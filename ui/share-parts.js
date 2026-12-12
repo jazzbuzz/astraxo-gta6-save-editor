@@ -9,7 +9,8 @@
 // nothing here writes a save. Everything from the engine, from a code or from a file is shown through esc().
 //
 // share.js asks takes() and read() for a text or a file that is read here, card() for its answer, item() for the car or
-// outfit of a file that an Add belongs to, fileBtn() beside its Read button and own() in a car's row of Make a code.
+// outfit of a file that an Add belongs to, fileBtn() beside its Read button and own() in a car's row of Make a code and in
+// its small window of one car's code; this file asks share.js dlgCar(), the car of that window, before it copies a parts code.
 // app.js calls action() and change() with partsHost(). No timers, no network of its own, no pictures.
 (() => {
   const HEX8 = /^[0-9a-f]{8}$/, MAX_FILE = 1024 * 1024;      // bytes: the engine's own limit (engine/sharefiles.py MAX_FILE)
@@ -156,10 +157,13 @@
     S.msg = {key:keyOf(c), name:c.name, why:h.setParts(c.k || '', c.id, c.set || {}, c.used.filter(x=>x.now && x.slot).map(x=>x.slot))};
     h.render();
   }
+  // the car of share.js's small window with one car's code, '' when none is open (or the page has no share.js)
+  const dlgCar = () => String(window.ShareCodes?.dlgCar?.() || '');
   async function make(h, k) {
     if (S.made.get(k)?.busy) return;
     S.made.set(k, {busy:true}); h.render();
     const sel = h.selected(), cat = h.carsState().data;      // the save this code is made from: another save's card must not get it
+    const by = dlgCar();                                     // who asked: the window of that car, '' the tab
     let m;
     try {
       const r = h.MOCK ? demo().partsCode({key:k}) : await h.request('share_parts_code', {slot:sel, key:k});
@@ -167,7 +171,11 @@
     } catch (e) { m = {error:String(e?.code || 'request_failed')}; }
     if (h.selected() !== sel || h.carsState().data !== cat) return;
     S.made.set(k, m); h.render();
-    if (m.code) await copy(h, m.code);
+    // copied only for the one who still waits for it, as share.js does it (wanted): the window of this car, or the tab when
+    // no window asked and none is open (review 2026-12-12: a parts code that came back after its window was closed went over
+    // the code the window of another car shows)
+    const now = dlgCar();
+    if (m.code && (now ? now === k : !by)) await copy(h, m.code);
   }
   async function copy(h, text) {
     try { await h.copy(text); h.toast(h.t('shcCopied')); } catch { h.toast(h.t('shcCopyFail'), 'error'); }

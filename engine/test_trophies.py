@@ -4,11 +4,14 @@ Run: python -I engine/test_trophies.py            (about ten minutes)
      python -I engine/test_trophies.py --quick    (C, D and E on one save only, about two minutes)
 
   A list       55 trophies as Save Garage names them, 11 to set, a reason for each other one, the order of the 54 marks
-  B read       every save: no byte changes, the states, the marks; a save whose marks are not known still reads
+  B read       every save: no byte changes, the states, the marks; a save whose marks are not known still reads; a mark
+               alone is not done, and apply sets a marked one (the marks of "All trophies & challenges", then Top Fun);
+               marked and blocked, ready or unknown is not done either; the Platinum is done only with the 11 done too
   C one        every trophy that is open, set alone: done after (and two or three of its values read straight from the
                saved stats rows and sections), its own sections only, everything else byte for byte, the story, Wyman's
                cars and the trophy marks as before, the save reads (money.scan), a second run changes nothing
-  D all        all 11 together, in any order the same; the counters agree with their items, as in saves the game wrote
+  D all        all 11 together, in any order the same; the counters agree with their items, as in saves the game wrote;
+               the Platinum after them (done on a save with its own marks, not where the map is open)
   E with       each feature that touches the same data (Gold medals, Races & drones, Stunts, Unique cars, the map, All
                trophies & challenges), before the trophies in one Prepare: nothing twice, nothing undone; and after them
   F values     what is written against what the game itself writes for it (finished saves read on 2026-12-10)
@@ -101,6 +104,11 @@ def is_set(x):
     return x['state'] == ('ready' if x['id'] == GT and x['leaves'] else 'done')
 
 
+def by_progress(x):
+    """A trophy that can be set is done by its progress, nothing blocking it (its mark alone is not proof, 2026-12-12)."""
+    return x['state'] == 'done' and not x.get('blocked')
+
+
 def unlocks(b):
     return M.act._unlock_states(fl.Save(b))[0]
 
@@ -180,8 +188,9 @@ tested = json.loads((HERE / 'tested.json').read_text('utf-8'))
 check('troph' not in json.dumps(tested).lower().replace('trophyset', ''), 'tested.json says nothing about a trophy: every one keeps its Trial label')
 
 part('B. read')
+READ = {}
 for k, b in DATA.items():
-    r = T.read(b)
+    r = READ[k] = T.read(b)
     check(hashlib.sha256(b).hexdigest() == HASH[k] and r == T.read(b), k + ': reading changes no byte and says the same twice')
     ok = all(x['state'] in ('done', 'partial', 'none') and (x['state'] == 'done') == (x['value'] >= x['of']) and x['value'] >= 0
              for x in r['trophies'] if x['settable'])
@@ -190,9 +199,19 @@ for k, b in DATA.items():
     want = {int(a['id'], 16): a['done'] for a in aw['awards']} if aw.get('awards') else {}
     got = {h: next(x['given'] for x in r['trophies'] if x['id'] == t) for t, h in T.AWARDS}
     check(want == got if want else r['summary']['given'] is not None, k + ': the marks are the save\'s own', (len(want), len(got)))
-    fin = lambda x: x['given'] is True or (x['state'] == 'done' and not x.get('blocked'))     # marked as given: done too
-    check(r['summary']['settableDone'] == sum(fin(x) for x in r['trophies'] if x['settable']) and r['summary']['done'] == sum(fin(x) for x in r['trophies'])
+    # done (2026-12-12): one that can be set by its progress; one only the game gives by its mark; the Platinum, which has no
+    # mark of its own, when the 54 are marked AND the 11 are done by their progress (the marks can be copied in)
+    mine, plat = [x for x in r['trophies'] if x['settable']], next(x for x in r['trophies'] if x['grade'] == 'platinum')
+    known = r['summary']['given'] is not None
+    marked = known and all(g is True for g in got.values())
+    earned = marked and all(by_progress(x) for x in mine)
+    fin = lambda x: by_progress(x) if x['settable'] else earned if x is plat else x['given'] is True
+    check(r['summary']['settableDone'] == sum(by_progress(x) for x in mine) and r['summary']['done'] == sum(fin(x) for x in r['trophies'])
           and r['summary']['given'] == sum(x['given'] is True for x in r['trophies']), k + ': the summary counts the rows')
+    check(all((x['state'] == 'done') == fin(x) for x in r['trophies'] if not x['settable']) and plat['given'] == (marked if known else None)
+          and plat['state'] == ('done' if earned else 'partial' if marked else 'none'),
+          k + ': one only the game gives reads done exactly when it is; the Platinum marked when the 54 are, done only with the 11 too',
+          (plat['given'], plat['state'], [x['id'] for x in mine if not by_progress(x)]))
 real = T.AWARDS
 try:
     T.AWARDS = real[:-1] + (('on_the_spot', 0x11111111),)
@@ -203,7 +222,8 @@ finally:
     T.AWARDS = real
 check(states(DATA['save05'])['stick_fiddler']['state'] == 'none' and stats(DATA['save05']).value(T.ARCADE_STARTED, 0, T.ARCADE_ANY) >= 1,
       'Stick Fiddler: games started are not games finished')
-# a trophy the save marks as given while its progress is part-way: counted as done (the page offers no button for it)
+# a trophy the save marks as given while its progress is part-way: not done (2026-12-12: the mark alone is not proof, the
+# page keeps its button); the summary counts the mark and nothing else
 real_marks = T._marks
 k = next(k for k, b in DATA.items() if real_marks(M, b).get('one_last_thing', (True,))[0] is False and states(b)['one_last_thing']['state'] != 'done')
 was = T.read(DATA[k])['summary']
@@ -211,10 +231,54 @@ try:
     T._marks = lambda m, b: {i: ((True, n) if i == 'one_last_thing' else (g, n)) for i, (g, n) in real_marks(m, b).items()}
     r = T.read(DATA[k])
     x = next(y for y in r['trophies'] if y['id'] == 'one_last_thing')
-    check(x['given'] is True and x['state'] != 'done' and r['summary']['settableDone'] == was['settableDone'] + 1 and r['summary']['done'] == was['done'] + 1,
-          k + ': One Last Thing marked as given, part-way: the summary counts it as done', (x['state'], r['summary'], was))
+    check(x['given'] is True and x['state'] != 'done' and r['summary']['settableDone'] == was['settableDone'] and r['summary']['done'] == was['done']
+          and r['summary']['given'] == was['given'] + 1, k + ': One Last Thing marked as given, part-way: not counted as done, its mark counted', (x['state'], r['summary'], was))
 finally:
     T._marks = real_marks
+# the owner's case (2026-12-12, Top Fun and Earn Cash, Not Kudos): "All trophies & challenges" copies the 54 marks in, not
+# the progress behind them. Marked and part-way is not done, and apply sets it (it never looks at the mark): done after,
+# the 54 marks as they were, the summary counts the two then
+pol = app.money_policy()
+ach = [i for i in money.scan(DATA['save06'], pol)['items'] if i['kind'] == 'trophyset' and i['name'] == 'Achievements' and i['value'] < i['max']]
+marked = money.patch(DATA['save06'], [{'src': 'trophyset', 'inv': i['inv'], 'idx': i['idx'], 'value': i['value'], 'newValue': i['max']} for i in ach], pol)[0] if ach else DATA['save06']
+PAIR = ['top_fun', 'earn_cash_not_kudos']
+s0, s1, m1 = T.read(DATA['save06'])['summary'], states(marked), T._marks(M, marked)
+check(len(ach) == 1 and len(m1) == 54 and all(g is True for g, _ in m1.values()) and not any(g for g, _ in T._marks(M, DATA['save06']).values())
+      and all(s1[t]['given'] is True and s1[t]['state'] in ('partial', 'none') for t in PAIR) and T.read(marked)['summary']['settableDone'] == s0['settableDone'],
+      'save06 with the 54 marks of "All trophies & challenges": Top Fun and Earn Cash are marked, part-way and not done', ([(t, s1[t]['state'], s1[t]['given']) for t in PAIR], s0))
+out, log = T.apply(marked, PAIR)
+s2 = states(out)
+check([x['id'] for x in log] == PAIR and all(s2[t]['state'] == 'done' and s2[t]['given'] is True for t in PAIR) and T._marks(M, out) == m1
+      and T.read(out)['summary']['settableDone'] == s0['settableDone'] + 2,
+      'save06 marked: apply sets Top Fun and Earn Cash done, the 54 marks as they were, the summary counts the two', ([(t, s2[t]['state'], s2[t]['value']) for t in PAIR], log))
+# the review of 2026-12-12: a mark next to the other states. The Platinum has no mark of its own: marked when the 54 are, done
+# only once the 11 are done by their progress. Marked and blocked (The Goodtime State with the map open), marked and ready (the
+# region left for the player), marked and unknown (a counter the save does not have): not done, not counted, no Platinum
+P = next(x['id'] for x in L if x['grade'] == 'platinum')
+GAME = sum(1 for x in L if not x['settable'] and x['grade'] != 'platinum')       # the 43 only the game gives
+r1 = T.read(marked)
+check(s1[P]['given'] is True and s1[P]['state'] == 'partial' and r1['summary']['done'] == GAME + r1['summary']['settableDone'] == GAME and r1['summary']['given'] == 55
+      and states(out)[P]['state'] == 'partial', 'save06 with the 54 marks: the Platinum is marked, not done and not counted, also with Top Fun and Earn Cash set', (s1[P], r1['summary']))
+rd = T.apply(marked, [GT])[0]
+g, r2 = states(rd), T.read(rd)
+check(g[GT]['given'] is True and g[GT]['state'] == 'ready' and not T._finished(g[GT]) and r2['summary']['settableDone'] == r1['summary']['settableDone'] and g[P]['state'] == 'partial',
+      'save06 marked, The Goodtime State set (ready: the region left for the player): not done, not counted', (g[GT]['state'], r2['summary']))
+h = fl.joaat('droneracesroutescompleted')
+un = with_stats(out, lambda x: re.sub(rb'(?<![0-9-])%d(?![0-9])' % h, b'195948557', x))     # Top Fun's counter renamed
+u, r3 = states(un), T.read(un)
+check(u['top_fun']['given'] is True and u['top_fun']['state'] == 'unknown' and not T._finished(u['top_fun']) and by_progress(u['earn_cash_not_kudos'])
+      and r3['summary']['settableDone'] == T.read(out)['summary']['settableDone'] - 1 == 1, 'save06 marked, Top Fun set, then its counter renamed (unknown): not done, not counted', (u['top_fun'], r3['summary']))
+blk = {k: {x['id']: x for x in r['trophies']} for k, r in READ.items()}
+blk = {k: s for k, s in blk.items() if s[GT]['given'] is True and s[GT].get('blocked') == 'mapopen'}
+check(len(blk) >= 3 and all(s[GT]['state'] != 'unknown' and not T._finished(s[GT]) and s[P]['state'] == 'partial' for s in blk.values()),
+      'marked and blocked (The Goodtime State with the map open: %s): not done; the Platinum not done' % ', '.join(blk), {k: s[GT]['state'] for k, s in blk.items()})
+k = next(k for k, r in READ.items() if all(x['given'] is True for x in r['trophies']) and by_progress(next(x for x in r['trophies'] if x['id'] == GT)))
+s, fill = states(DATA[k]), [t for t in T.IDS if not by_progress(states(DATA[k])[t])]
+o, log = T.apply(DATA[k], fill)
+so = states(o)
+check(s[P]['state'] == 'partial' and fill and [x['id'] for x in log] == fill and all(by_progress(so[t]) for t in T.IDS) and so[P]['state'] == 'done'
+      and T.read(o)['summary']['done'] == 55 and T._marks(M, o) == T._marks(M, DATA[k]),
+      '%s (its own 54 marks, The Goodtime State done): the Platinum is not done, then done once the other %d are set' % (k, len(fill)), (s[P]['state'], so[P]['state'], fill))
 
 part('C. one trophy alone')
 done_alone, tried = {t: 0 for t in T.IDS}, 0
@@ -260,13 +324,17 @@ for k, b in SOME.items():
 check(all(done_alone.values()), 'every trophy was really set on at least one save', done_alone)
 
 part('D. all together')
-ALL = {}
+ALL, PLAT = {}, {}
 for k, b in SOME.items():
     ids = can(b)
     out, log = T.apply(b, ids)
     ALL[k] = out
     s = states(out)
     check(all(is_set(s[t]) for t in ids) and len(log) == sum(not is_set(states(b)[t]) for t in ids), k + ': all %d read as set' % len(ids))
+    p, all11 = s[P], all(by_progress(s[t]) for t in T.IDS)
+    check(p['given'] == states(b)[P]['given'] and p['state'] == ('done' if p['given'] is True and all11 else 'partial' if p['given'] is True else 'none'),
+          k + ': after them the Platinum is done only when it is marked and the 11 are done', (p['given'], p['state'], [t for t in T.IDS if not by_progress(s[t])]))
+    PLAT.setdefault(p['state'], []).append(k)
     check(len(ids) >= 10 and (len(ids) == 11 or code(T.apply, b, list(T.IDS))[0] == 'map_open'), k + ': 11, or 10 with the map open')
     check(settle(out, None), k + ': a second run changes nothing')
     check(T.apply(b, list(reversed(ids)))[0] == out, k + ': the order they are picked in does not matter')
@@ -278,6 +346,10 @@ for k, b in SOME.items():
     check(st.value(T.ARCADE_DONE, 0, T.ARCADE_ANY) == sum(bool(st.value('completed', 0, g)) for g, _ in M.act.ARCADE), k + ': finished arcade games, counter in step')
     check(abs(st.value(*M.check.OVERALL) - stats(T.apply(out, ids)[0]).value(*M.check.OVERALL)) < 1e-9 and 0 < st.value(*M.check.OVERALL) <= 100,
           k + ': the completion stays between 0 and 100', st.value(*M.check.OVERALL))
+if not QUICK:                                              # the saves with their own 54 marks: the map open keeps it from done
+    check(PLAT.get('done') and PLAT.get('partial') and all(next(x for x in READ[k]['trophies'] if x['id'] == GT).get('blocked') == 'mapopen' for k in PLAT['partial']),
+          'all 11 on the saves with their own marks: the Platinum done on %s; not on %s (the map open: The Goodtime State cannot be set)'
+          % (', '.join(PLAT.get('done', [])), ', '.join(PLAT.get('partial', []))), PLAT)
 
 part('E. with the features that touch the same data')
 POL = app.money_policy()

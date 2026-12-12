@@ -106,23 +106,25 @@ def _clean(name):
 _CACHE = {}                               # (sha1 of the save, nth) -> result: the page asks again on each visit
 
 
-def studio(b, nth):
-    """The same as build(b, nth), kept for the last few saves asked (a copy each time: the caller may change it)."""
+def studio(b, nth, r=None):
+    """The same as build(b, nth), kept for the last few saves asked (a copy each time: the caller may change it). r: what
+    OE.read(b) gives, when the caller has read it already (2026-12-12: outfit_builder reads it once for both parts)."""
     key = (hashlib.sha1(b).hexdigest(), nth)
     if key not in _CACHE:
         if len(_CACHE) >= 4:
             _CACHE.pop(next(iter(_CACHE)))
-        _CACHE[key] = build(b, nth)
+        _CACHE[key] = build(b, nth, r)
     return copy.deepcopy(_CACHE[key])
 
 
-def build(b, nth):
+def build(b, nth, r=None):
     """The page's Outfit studio data for character nth (0 Lucia, 1 Jason) of save bytes b (see the module docstring).
-    Raises what OE.read raises; a save whose outfits can't be read returns {'problem': ...} as OE.read says."""
+    Raises what OE.read raises; a save whose outfits can't be read returns {'problem': ...} as OE.read says. r: what
+    OE.read(b) gives, when the caller has read it already (only read here)."""
     if nth not in (0, 1):
         raise fl.FeatureError('bad_request')
     who = WHO[nth]
-    r = OE.read(b)
+    r = OE.read(b) if r is None else r
     c = r['characters'][nth]
     out = {'who': who, 'n': nth, 'maxKits': MAX_KITS, 'warnPieces': WARN_PIECES, 'generic': GENERIC,
            'places': [{'id': p, 'name': name, 'slots': [{'slot': _hex(s), 'name': sn} for s, sn in ss]} for p, name, ss in PLACES],

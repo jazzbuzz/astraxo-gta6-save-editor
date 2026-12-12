@@ -314,21 +314,28 @@ class Garlic:
         program with Cloudflare's browser check (403 "Just a moment..."), while the API answers as always: every user's
         page said "Cannot reach the decryption service". The front page is asked second, only when the statistics gave
         another HTTP answer (moved or closed); no answer at all (offline, timed out) asks nothing more, so an offline PC
-        waits no longer than before."""
-        cmd = [self.curl, '-sS', '-m', '10', '-o', os.devnull, '-w', '%{http_code}']
-        if self.proxy:
-            cmd += ['-x', self.proxy]
+        waits no longer than before.
+        0.9.6 (the review of 0.9.5): a 429 from the statistics is an answer too (GarlicSaves is there, it only asks to be
+        asked less often; a refused job says so itself, garlic_busy). The second question goes to the jobs API, not the
+        front page (behind the browser check, so it could never say yes): a made-up job without a key, which GarlicSaves
+        answers itself with JSON 401 "Missing X-Worker-Key header" (or 404 "Job not found"). A route that is gone (HTML
+        404), Cloudflare's check (403) or a 5xx is no answer. No key is ever sent here."""
+        def ask(path, fmt):
+            cmd = [self.curl, '-sS', '-m', '10', '-o', os.devnull, '-w', fmt]
+            if self.proxy:
+                cmd += ['-x', self.proxy]
+            r = subprocess.run(cmd + [self.server + path], capture_output=True, timeout=15, creationflags=NOWIN)
+            return r.stdout.decode('latin-1').strip()
         try:
-            for path in ('/api/v1/stats', '/'):
-                r = subprocess.run(cmd + [self.server + path], capture_output=True, timeout=15, creationflags=NOWIN)
-                code = r.stdout.strip()
-                if code == b'200':
-                    return True
-                if not code.isdigit() or code == b'000':
-                    return False
+            code = ask('/api/v1/stats', '%{http_code}')
+            if code in ('200', '429'):
+                return True
+            if not code.isdigit() or code == '000':
+                return False
+            code, _, kind = ask('/api/v1/jobs/00000000-0000-0000-0000-000000000000', '%{http_code} %{content_type}').partition(' ')
+            return code in ('401', '404') and kind.strip().lower().startswith('application/json')
         except Exception:
-            pass
-        return False
+            return False
 
     def _wait(self, job_id, timeout=600, on_status=None, on_log=None):
         t0 = time.time(); last = None; seen = 0

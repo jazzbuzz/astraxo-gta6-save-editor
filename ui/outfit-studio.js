@@ -62,7 +62,7 @@
     const gone = [...was].filter(x=>!now.has(x)), came = [...now].filter(x=>!was.has(x));
     for (const t of new Set([...gone, ...came, ...also].map(x=>ix.get(x)?.t).filter(Boolean))) add(cardId(n, t), ()=>card(h, n, t, now));
     for (const l of looks) if (had.includes(l) !== lookOn(h, n, l)) add(lookId(n, l), ()=>lookCard(h, n, l));
-    const rest = () => { if (!ready(h)) return []; S.then = 'row'; return h.bar?.() ? [] : sideParts(h); };
+    const rest = () => { if (!ready(h)) return []; S.then = S.lead || 'row'; S.lead = ''; return h.bar?.() ? [] : sideParts(h); };
     if (parts.length) { draw(h, parts, rest); return; }
     const more = rest(); if (more.length) draw(h, more);
   }
@@ -221,7 +221,16 @@
     if (h.blocked()) return false;
     if (isHid(c)) return hidNo(h);   // the place the game hides: Empty or Move to, no pieces
     const to = c.o && !c.locked ? c.o : freePlace(h, n);
-    if (!to) { h.toast(h.tv('ostNoFree', {who:h.who[n]}), 'error'); return false; }
+    // 0.9.6 (the owner, 2026-12-12: "when i press X to remove i cant ... it should automatically lead u where to go!"): no
+    // free place for the copy, so the page asks which place takes the changed look (as for a ready outfit) and shows the
+    // places. Steps taken while it asks add up: each starts from the look waiting for its place
+    if (!to) {
+      const from = c.o ? c.o.slot : 'now', wait = S.place?.n === n && S.place.from === from ? S.place.t.kits : c.t.kits;
+      const kits = fn(wait); if (!kits) return false;
+      S.place = {n, from, name:c.o ? placeText(h, d, c.o) : h.t('ostKind_worn'), t:{kits, label:GENERIC, flag:0, allow:false}};
+      S.lead = '#ost-outfits';
+      return false;
+    }
     const kits = fn(c.t.kits); if (!kits) return false;
     if (to === c.o) return set(h, n, to.slot, {...c.t, kits});
     if (!set(h, n, to.slot, {kits, label:GENERIC, flag:0, allow:false})) return false;
@@ -854,7 +863,9 @@
     const c = cur(h, n), off = h.blocked(), x = c.x, f = x && faults(h, n, c.o.slot), bad = f?.bad || [], busy = !!f?.busy, total = h.oedit[0].size + h.oedit[1].size + (h.outs?.() || 0), others = blockedOutfits(h).filter(o=>o.who !== n || o.slot !== c.o?.slot), wait = [...S.checks.values()].some(y=>y.busy && h.oedit[y.n].has(y.slot));
     const state = busy ? ['busy', '', h.t('ostChecking')] : bad.length ? ['bad', 'alert', h.t('ostNotReady')] : x || c.gone ? ['ok', 'check', h.t('ostReady')] : total ? (others.length ? ['bad', 'alert', h.t('ostNotReady')] : ['ok', 'check', h.tv('ostInChanges', {n:total})]) : ['none', '', h.t('ostNothing')];
     const fix = p => { const i = p.id ? info(h, n, p.id) : null, v = i?.v, name = i ? (noName(i) ? `${kindText(h, i)} ${i.id}` : [i.name, i.tone].filter(Boolean).join(', ')) : '';
-      const can = !c.t.allow && (p.id ? v?.allow && (!p.code || p.code === 'unowned_garment' || p.code === 'unverified_garment') : ALLOWED.includes(p.code) && c.t.kits.some(([id])=>vOf(h, n, id)?.allow)), line = p.text && (!p.code || !h.t('ostWhy_' + p.code)) ? p.text : p.code ? why(h, n, p.code) : h.t('ostNoAnswer');
+      // 2026-12-12 (Trial): look_garment, a piece of another character's look the character has on (engine app._oe_look): the
+      // engine says it only when "Allow" lets it in; such a piece mostly has no tile, and set() keeps allow for one without
+      const can = !c.t.allow && (p.code === 'look_garment' ? !v || !!v.allow : p.id ? v?.allow && (!p.code || p.code === 'unowned_garment' || p.code === 'unverified_garment') : ALLOWED.includes(p.code) && c.t.kits.some(([id])=>vOf(h, n, id)?.allow)), line = p.text && (!p.code || !h.t('ostWhy_' + p.code)) ? p.text : p.code ? why(h, n, p.code) : h.t('ostNoAnswer');
       return `<li class="ost-bad">${i ? `<span class="ost-look-pic">${pict(h, n, i)}</span>` : h.icon('alert')}<span class="ost-look-t">${name ? `<b>${h.esc(name)}</b>` : ''}<small>${h.esc(line)}</small></span><span class="ost-fix">${can ? h.button(`${h.t('ostAllow')} · ${h.t('trialTag')}`, 'ostAllow', 'row-btn', off) : ''}${p.id ? h.button(h.t('ostTakeItOff'), 'ostDel', 'row-btn primary', off, `data-id="${h.esc(p.id)}"`) : p.code === 'unknown_label' || p.code === 'bad_label' ? h.button(h.t('ostUsePlain'), 'ostPlain', 'row-btn primary', off) : h.button(h.t('ostRetry'), 'ostRecheck', 'row-btn', off)}</span></li>`; };
     const go = others.map(o=>`<button type="button" class="bx-chip" data-action="ostGoto" data-who="${o.who}" data-slot="${h.esc(o.slot)}">${h.icon('alert')}${h.esc(`${h.who[o.who]} · ${o.name}`)}</button>`).join('');
     const msg = S.msg && S.msg.n === n && !S.msg.full ? `<p class="oe-check ${S.msg.kind}" role="status">${h.icon(S.msg.kind === 'ok' ? 'check' : S.msg.kind === 'info' ? 'info' : 'alert')}<span>${h.esc(S.msg.text)}</span></p>` : '';
@@ -862,12 +873,20 @@
     const full_ = fullNote(h, n, d, off) + hidNote(h, n, d, c, off);
     const list = c.t.kits.map(([id])=>info(h, n, id)), go1 = list.filter(i=>wearable(i.v)).map(i=>i.id), wearOn = !!c.o && h.canWear(n);
     const b = (label, action, ic, no) => `<button type="button" class="btn ghost small-btn" data-action="${action}" ${no ? 'disabled' : ''}>${ic}${h.esc(label)}</button>`;
+    // 2026-12-12 (audit): an outfit saved into a place is not worn when the save loads: how to wear it in the game (the place's
+    // number, as My wardrobe says it). With another character's look "Wear it now" is there, but off, with why; that look
+    // stays on when the save loads (and, where the page knows it, the way out)
+    const wearNo = !!c.o && !wearOn && h.wearOff ? h.wearOff(n) : '', stays = h.lookStays?.(n) || '', first = stays ? h.ownFirst?.(n) || '' : '', at = c.o && c.x?.kits.length && c.o.listed !== false ? numOf(d, c.o) : 0;
+    // the page's own wear line (.wear-how): not an .oe-check (those are what the outfit's checks say), not .ost-how (the How box)
+    const how = at > 0 && h.wearText ? `<p class="wear-how ost-wear-how" id="ost-wear-how" role="note">${h.icon('shirt')}<span>${h.esc(h.wearText([at]))}</span></p>` : '';
+    const keep = wearNo || stays ? `<p class="oe-check warn ost-look-keep" id="ost-look-keep" role="note">${h.icon('info')}<span>${h.esc([wearNo, stays].filter(Boolean).join(' '))}${first ? ` <b>${h.esc(first)}</b>` : ''}</span></p>` : '';
+    const wearBtn = wearOn ? b(h.t('ostWear'), 'ostWear', h.icon('shirt'), off || !go1.length) : wearNo ? `<button type="button" class="btn ghost small-btn" data-action="ostWear" disabled title="${h.esc(wearNo)}">${h.icon('shirt')}${h.esc(h.t('ostWear'))}</button>` : '';
     return `<section class="ost-save ${state[0]}" id="ost-save"><div class="ost-save-h"><i class="ost-no">3</i><b>${h.esc(h.t('ostStepSave'))}</b><span class="ost-state" role="status">${state[1] ? h.icon(state[1]) : ''}<span>${h.esc(state[2])}</span></span></div>`
       + (bad.length ? `<ul class="ost-bads">${bad.map(fix).join('')}</ul>` : '') + (go ? `<p class="ost-others"><span>${h.esc(h.t('ostAlsoNot'))}</span>${go}</p>` : '') + msg + warn + full_
       // wave 3a: this save is prepared, but the page holds no picks for it (the page's rule, app.js picksWarnOn)
       + ((w => w ? `<p class="ost-picks-warn" role="note">${h.icon('alert')}<span>${h.esc(w)}</span></p>` : '')(h.picksWarn ? h.picksWarn() : ''))
       + `<button type="button" class="btn primary ost-go" data-action="patch" ${off || wait || bad.length || others.length || !(h.canPatch ? h.canPatch() : total) ? 'disabled' : ''} title="${h.esc(h.t('ostSaveSub'))}">${h.esc(h.t('generate'))}</button>`
-      + `<div class="ost-acts">${b(h.tv('ozUndo'), 'ostUndo', h.icon('undo'), off || !S.hist[n].length)}${b(h.t('shcCopy'), 'ostCopy', glyph('copy'), off || !c.t.kits.length)}${wearOn ? b(h.t('ostWear'), 'ostWear', h.icon('shirt'), off || !go1.length) : ''}</div>`
+      + `<div class="ost-acts">${b(h.tv('ozUndo'), 'ostUndo', h.icon('undo'), off || !S.hist[n].length)}${b(h.t('shcCopy'), 'ostCopy', glyph('copy'), off || !c.t.kits.length)}${wearBtn}</div>` + how + keep
       // 2026-12-11 review (save-safety-3): before pressing, which worn pieces Wear it now leaves on (not again under its message)
       + (wearOn && list.length && !(S.msg && S.msg.n === n && S.msg.wear) ? (t => t ? `<p class="muted small ost-stays">${h.esc(t)}</p>` : '')(staysText(h, staysOn(h, n, go1))) : '') + `</section>`;
   }

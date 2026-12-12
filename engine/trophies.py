@@ -28,6 +28,11 @@ THE SAVE'S OWN TROPHY MARKS (found 2026-12-10)
     the five chapters   each has fewer saves than the one before it
   'given' says what the mark says. It is a mark, not proof: the card "All trophies & challenges" copies the whole set.
 
+PLATINUM ("Vice Got a Price!")
+  It has no mark of its own: 'given' is True when all 54 are. As those can be copied in, it reads 'done' only when the
+  11 that can be set are done by their progress as well; marked without them it reads 'partial' (the page: marked as
+  yours, not done yet). The game gives it when it has given every other trophy.
+
 WHAT THE MARKS SAY ABOUT SAVE GARAGE'S 12
   * Stick Fiddler ("Finish any one arcade game"): its line counts games STARTED. 375 saves have 2 or more started and no
     mark; the one real playthrough with a FINISHED game has it. So the state here is the count of finished games
@@ -62,7 +67,8 @@ PROOF (what we know, per trophy; the page says it in words)
   sg     Save Garage writes that the trophy came on a PS5        leave  the same, with an older version of this edit
   ('rule' and 'all' come from play: the mark has not been seen after the edit yet)
 
-A trophy the save marks as given counts as done in the summary (the page offers no button for it).
+A trophy the editor can set is done only when its progress is; its mark alone is not (the page keeps its button). The
+Platinum is done only with those 11 (PLATINUM above).
 
 Errors: TrophyError, nothing is written: 'unknown_trophy', 'not_settable', 'layout' (the save is not laid out as the
 writer knows it), 'map_open' (The Goodtime State: no region is left to walk into), 'verify_failed' (a check after
@@ -338,6 +344,9 @@ def read(b):
             row.update(value=n, of=COUNTED[tid], unit='count', state='partial')
         out.append(row)
     mine = [r for r in out if r['settable']]
+    plat = next((r for r in out if r['grade'] == 'platinum'), None)
+    if plat and plat['given'] is True and not all(_finished(r) for r in mine):
+        plat['state'] = 'partial'                         # marked, the 11 not all done: not earned (PLATINUM above)
     return {'trophies': out, 'summary': {'total': len(out), 'settable': len(mine),
                                          'settableDone': sum(_finished(r) for r in mine),
                                          'done': sum(_finished(r) for r in out),
@@ -345,8 +354,10 @@ def read(b):
 
 
 def _finished(r):
-    """Done for the summary (and the page): the save marks it as given, or its progress is done and nothing blocks."""
-    return r['given'] is True or (r['state'] == 'done' and not r.get('blocked'))
+    """Done for the summary and the page (which reads the same state): its state is 'done' and nothing blocks it. One
+    the editor can set: by its progress, its mark alone is not proof (THE SAVE'S OWN TROPHY MARKS above); one only the
+    game gives: read() says 'done' exactly when the save marks it, the Platinum only with the 11 done too (PLATINUM)."""
+    return r['state'] == 'done' and not r.get('blocked')
 
 
 def _goodtime(m, b, row, given):

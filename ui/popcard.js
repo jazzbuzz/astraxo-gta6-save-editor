@@ -51,8 +51,9 @@
     layer.classList.add('bye');
     setTimeout(()=>{ if (P.bye === run) shut(h); }, 170);   // the way out is short; a card opened meanwhile stays
   }
-  // the page behind takes no clicks and no Tab while a card is open (its place on the screen stays)
-  function hold(on) { const c = document.getElementById('page-content'); if (c && 'inert' in c && !document.getElementById('power-dialog')) c.inert = on; document.documentElement.classList?.toggle('pop-on', on); }
+  // the page behind takes no clicks and no Tab while a card is open (its place on the screen stays). The power dialog and a
+  // car's code window (ui/share.js, 2026-12-12: it can stand over this card) keep the page asleep as app.js drew it
+  function hold(on) { const c = document.getElementById('page-content'); if (c && 'inert' in c && !document.getElementById('power-dialog') && !document.getElementById('shc-dlg')) c.inert = on; document.documentElement.classList?.toggle('pop-on', on); }
   const after = () => hold(!!P.by);   // a whole redraw takes the mark off again
   function action(name, el, h) {
     if (name === 'popStay') return true;

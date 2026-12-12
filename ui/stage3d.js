@@ -409,6 +409,89 @@
     }
   }
 
+  // ---- the skin under small pieces (0.9.6; the owner, 2026-12-12: "when i let her wear thong ... look transperant! make
+  // her but looks complete"): a worn piece's game masks (hides) take away the skin of whole body regions, for the game's
+  // own way of drawing. A thong or a small bikini names regions it lies on only in part, and the viewer showed holes in
+  // the skin there. Here a region stays hidden only where the piece covers most of it: its surface within 1.6 cm of the
+  // skin, along the skin's normal, on a 5 mm grid. The other regions leave the mask: their skin is drawn, the piece over
+  // it. viewer3d.js (Save Garage's file) is unchanged; only the masks it is given change. Measured: each region a thong
+  // named was 0-52 % covered (the skin is whole again); thigh-high boots 93-100 % on the legs and a corset 100 % (hidden
+  // as before)
+  const COVER = {cell: 0.005, reach: 0.016, min: 0.75};
+  function maskOf(m) {                          // as viewer3d's maskBits: region n (1-255) is bit n-1 of the hex text
+    const out = new Uint8Array(256);
+    if (typeof m !== 'string' || !/^[0-9a-f]{1,64}$/i.test(m)) return out;
+    for (let n = 1; n < 256; n++) {
+      const b = n - 1, i = b >> 2;
+      if (i < m.length && (parseInt(m[m.length - 1 - i], 16) >> (b & 3)) & 1) out[n] = 1;
+    }
+    return out;
+  }
+  function maskText(bits) {
+    const d = new Array(64).fill(0);
+    for (let n = 1; n < 256; n++) if (bits[n]) d[(n - 1) >> 2] |= 1 << ((n - 1) & 3);
+    return d.map(x => x.toString(16)).reverse().join('').replace(/^0+/, '') || '0';
+  }
+  // every triangle of a mesh (also those a mask hides now) as its three vertex numbers
+  function eachTri(o, fn) {
+    const g = o.geometry, pos = g && g.getAttribute('position');
+    if (!pos) return;
+    const idx = o.userData.sgIndex || (g.index && g.index.array), n = idx ? idx.length : pos.count;
+    for (let t = 0; t + 2 < n; t += 3) fn(pos, idx ? idx[t] : t, idx ? idx[t + 1] : t + 1, idx ? idx[t + 2] : t + 2);
+  }
+  // hides: a piece's game masks; root: the piece; skin: the body's meshes (those with a layer). The masks for the viewer
+  function coverHides(THREE, hides, root, skin) {
+    if (!Array.isArray(hides) || !hides.some(h => Array.isArray(h) && typeof h[1] === 'string')) return hides;
+    const {cell: C, reach: D, min: MIN} = COVER, cells = new Set();
+    const P = new THREE.Vector3(), Q = new THREE.Vector3(), R = new THREE.Vector3(), M = new THREE.Vector3(),
+      N = new THREE.Vector3(), E = new THREE.Vector3(), X = new THREE.Vector3();
+    const key = p => (Math.floor(p.x / C) + 4096) * 67108864 + (Math.floor(p.y / C) + 4096) * 8192 + (Math.floor(p.z / C) + 4096);
+    const corners = (o, pos, a, b, c) => {
+      const m = o.matrixWorld;
+      P.fromBufferAttribute(pos, a).applyMatrix4(m); Q.fromBufferAttribute(pos, b).applyMatrix4(m); R.fromBufferAttribute(pos, c).applyMatrix4(m);
+    };
+    root.updateWorldMatrix(true, true);
+    root.traverse(o => {                        // the piece's surface: the 5 mm cells it passes through
+      if (!o.isMesh) return;
+      eachTri(o, (pos, a, b, c) => {
+        corners(o, pos, a, b, c);
+        const k = Math.min(64, Math.ceil(Math.max(P.distanceTo(Q), Q.distanceTo(R), R.distanceTo(P)) / (C / 2)));
+        for (let i = 0; i <= k; i++) for (let j = 0; j <= k - i; j++) {
+          const u = k ? i / k : 0, w = k ? j / k : 0;
+          cells.add(key(X.copy(P).multiplyScalar(1 - u - w).addScaledVector(Q, u).addScaledVector(R, w)));
+        }
+      });
+    });
+    const on = p => {                           // the piece lies on this skin point: a cell of it along the skin's normal
+      for (let t = -D; t <= D + 1e-9; t += C / 2) if (cells.has(key(X.copy(p).addScaledVector(N, t)))) return 1;
+      return 0;
+    };
+    return hides.map(h => {
+      if (!Array.isArray(h) || typeof h[1] !== 'string') return h;
+      const bits = maskOf(h[1]), area = new Float64Array(256), got = new Float64Array(256);
+      for (const o of skin) {
+        const reg = o.userData.sgLayer === h[0] && o.geometry.getAttribute('color_1');
+        if (!reg) continue;
+        const r = i => Math.round(reg.getX(i) * 255);
+        eachTri(o, (pos, a, b, c) => {
+          const n = r(a);
+          if (!bits[n] || !bits[r(b)] || !bits[r(c)]) return;       // the viewer hides it only with all three in the mask
+          corners(o, pos, a, b, c);
+          const s = N.subVectors(Q, P).cross(E.subVectors(R, P)).length() / 2;
+          if (!(s > 0)) return;
+          N.normalize();
+          M.copy(P).add(Q).add(R).multiplyScalar(1 / 3);
+          area[n] += s;
+          got[n] += s * (on(P) + on(Q) + on(R) + on(M)) / 4;
+        });
+      }
+      const keep = new Uint8Array(256);
+      let same = true;
+      for (let n = 1; n < 256; n++) if (bits[n]) { keep[n] = !(area[n] > 0) || got[n] >= MIN * area[n] ? 1 : 0; if (!keep[n]) same = false; }
+      return same ? h : [h[0], maskText(keep), ...h.slice(2)];
+    });
+  }
+
   // ---- the room behind them (2026-12-11; the owner: "in our theme"): a walk-in closet in our colours, drawn here by code:
   // no file, no download. It is a stage set: it turns with the camera, so it always stands behind the body, and it is
   // drawn first, on its own (its own scene and lights), and the body over it. So it can never cover the body, and its
@@ -1173,6 +1256,30 @@
       this.helpers();
       if (draw) { v.cull(false); this.frameAgain(); }
     }
+    // the skin under small pieces (see COVER): each worn piece's masks keep only the body regions it lies on, worked out
+    // once per piece and body. On any trouble the game's own masks stay
+    cover() {
+      const v = this.v, base = v && v.base && v.base.root;
+      if (!base || !this.THREE) return;
+      let skin = null;
+      for (const s of v.slots.values()) {
+        if (s.coverOf === s.root && s.coverBase === base) continue;
+        if (s.coverOf !== s.root) s.gameHides = s.hides;
+        s.coverOf = s.root; s.coverBase = base;
+        try {
+          const h = s.gameHides;
+          if (!Array.isArray(h) || !h.length) continue;
+          if (!skin) {
+            const worn = new Set([...v.slots.values()].map(x => x.root)), list = [];
+            const walk = o => { if (worn.has(o)) return; if (o.isMesh && o.userData.sgLayer) list.push(o); for (const c of o.children) walk(c); };
+            base.updateWorldMatrix(true, true);
+            walk(base);
+            skin = list;
+          }
+          s.hides = coverHides(this.THREE, h, s.root, skin);
+        } catch { s.hides = s.gameHides; }
+      }
+    }
     // clothes are made for the story's own body: on another shape the skin would show through them here and there. The
     // skin under clothes (the meshes with a layer) is then drawn a little behind its place (sink: 2.5 cm)
     skin() {
@@ -1557,6 +1664,7 @@
           }
           if (coming.length) this.helpers();
           this.applyHidden();
+          this.cover();
           v.cull(false);
           if (newBody) { if (first) this.pressed('full'); this.frameAgain(was); }
         });
@@ -1658,6 +1766,7 @@
       const g = j && id && Object.prototype.hasOwnProperty.call(j.items, id) ? j.items[id] : null;
       return g ? g.similar === true : undefined;
     },
+    _coverHides: coverHides,                  // the page test's view of the skin rule (COVER)
     _thumbHooks: hooks, _thumbWaiting: () => waiting.length,   // the page test's view of the picture queue
     _net: NET,                                // the page test's view of the download limits
     POSES,                                    // the pose numbers (the test page tunes them)

@@ -272,7 +272,7 @@
 .ost .bx-note span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ost .bx-note i{flex:none;margin-left:auto;font-style:normal;color:var(--faint)}
 .ost-sw{--dot:16px;position:relative;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:5px 4px;margin:auto 0 0;padding:0 9px 10px;pointer-events:none}   /* between the dots the card itself is clicked */
-.ost-sw>*{pointer-events:auto}
+.ost-sw>*,.ost-sw>:is(.ost-swatch,.ost-sw-more){pointer-events:auto}   /* 0.9.6: stronger than the all:unset of .ost-swatch and .ost-sw-more below, which gave them the pointer-events:none of .ost-sw, so every click on a colour fell through to the card (the owner, 2026-12-12: "i cant click colors") */
 .ost-swatch{all:unset;position:relative;flex:none;box-sizing:border-box;width:var(--dot);height:var(--dot);border-radius:50%;background:var(--sw);cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3),0 0 0 1px rgba(255,255,255,.42);transition:transform .16s var(--ease-spring),box-shadow .16s}
 .ost-swatch::after{content:"";position:absolute;inset:-4px -2px}
 .ost-swatch:hover{transform:scale(1.22)}
@@ -315,6 +315,7 @@
 .ost-others .bx-chip .ico{width:14px;height:14px;color:#ff9fb3}
 .ost-save .oe-check{align-items:flex-start;font-size:12.5px;line-height:1.4}
 .ost-save .oe-check.info{color:#bff4fb}
+.ost-save .wear-how{flex:none;font-size:12.5px}   /* 2026-12-12 (audit): how to wear it, the page's wear line, as small as the notes here */
 .ost-save .ost-picks-warn{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;line-height:1.4;color:#ffd58a}   /* wave 3a: this save is prepared, the page holds no picks for it */
 .ost-picks-warn .ico{flex:none;width:16px;height:16px;margin-top:1px}
 .ost .ost-go{width:100%;min-height:48px;font-size:17px;justify-content:center;transition:transform .16s var(--ease-spring),filter .16s}

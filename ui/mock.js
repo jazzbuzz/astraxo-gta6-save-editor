@@ -814,7 +814,8 @@ window.SaveDemo = (() => {
   }
   // 2026-12-10 Trophies by name (Trial): /api/trophies' shape (engine/trophies.py read); the list as the engine has it, demo states.
   // The trophy names, grades and texts are from Save Garage by NotHGM (GPL-3.0, its engine/trophydata.py), unchanged.
-  function trophies() {
+  // all (2026-12-12, the self-test): the same save after "All trophies & challenges", which copies in all 54 marks, not the progress
+  function trophies(all = false) {
     const G = {p:'platinum',g:'gold',s:'silver',b:'bronze'}, L = [
       ["vice_got_a_price","Vice Got a Price!","p",0,"Earn every other trophy in the game.","platinum",null],
       ["just_like_paradise","Just Like Paradise","b",1,"Finish the opening mission, Gone Fishing.","story",null],
@@ -872,11 +873,14 @@ window.SaveDemo = (() => {
       ["little_boxes","Little Boxes","b",0,"Buy every garage property on the map.","money",null],
       ["on_the_spot","On the Spot","b",0,"Register ten vehicles through Scooter Bros.","oneoff",null],
     ];
-    const given = {just_like_paradise:1, paradise_lost:1, trust:1, positive_mental_attitude:1, one_last_thing:1}, open = {actions_speak_louder:[212,500], strangers_and_freaks:[3,8], a_long_road:[62.4,100]};
-    const rows = L.map(([id, name, g, hidden, todo, reason, proof, v, of])=>{ const can = !!proof, o = open[id], have = !!given[id];
+    const given = all ? Object.fromEntries(L.map(([id])=>[id, 1])) : {just_like_paradise:1, paradise_lost:1, trust:1, positive_mental_attitude:1, one_last_thing:1}, open = {actions_speak_louder:[212,500], strangers_and_freaks:[3,8], a_long_road:[62.4,100]};
+    const rows = L.map(([id, name, g, hidden, todo, reason, proof, v, of])=>{ const can = !!proof, have = !!given[id], o = !have && open[id];   // marked: no count (the engine's)
       return {id, name, grade:G[g], hidden:!!hidden, todo, settable:can, state:can ? (v >= of ? 'done' : v ? 'partial' : 'none') : have ? 'done' : o ? 'partial' : 'none', value:can ? v : o ? o[0] : null, of:can ? of : o ? o[1] : null,
-        unit:id === 'dime_on_the_dollar' ? 'dollars' : id === 'a_long_road' ? 'percent' : can || o ? 'count' : null, reason, proof, trial:can, given:have, ...(id === 'the_goodtime_state' ? {place:'Saint Attaway Islands', leaves:151, island:true} : {}), ...(id === 'earn_cash_not_kudos' ? {note:'onerace'} : {})}; });
-    const mine = rows.filter(r=>r.settable), fin = r=>r.given || (r.state === 'done' && !r.blocked);   // marked as yours counts as done
+        unit:id === 'dime_on_the_dollar' ? 'dollars' : id === 'a_long_road' && o ? 'percent' : can || o ? 'count' : null, reason, proof, trial:can, given:have, ...(id === 'the_goodtime_state' ? {place:'Saint Attaway Islands', leaves:151, island:true} : {}), ...(id === 'earn_cash_not_kudos' ? {note:'onerace'} : {})}; });
+    const mine = rows.filter(r=>r.settable), fin = r=>r.state === 'done' && !r.blocked;   // the engine's _finished: a mark alone is not done
+    // the Platinum as the engine reads it (trophies.py PLATINUM): marked when all 54 others are, 'done' only with the 11 done too
+    const plat = rows.find(r=>r.grade === 'platinum'); plat.given = rows.every(r=>r === plat || r.given);
+    plat.state = plat.given ? mine.every(fin) ? 'done' : 'partial' : 'none';
     return {trophies:rows, summary:{total:rows.length, settable:mine.length, settableDone:mine.filter(fin).length, done:rows.filter(fin).length, given:rows.filter(r=>r.given).length}};
   }
   return Object.freeze({scenarios,stages,errors,create,history,health,swapSources,addSwapSource,swapCars,carLooks,catalog,wardrobe,lookup,testPolicy,phone,fsList,studio,doctor,community,lab,outfitEditor,pocket,inspect,inspectScene,completion,completionAgain,completionPreview,trophies});

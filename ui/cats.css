@@ -25,10 +25,11 @@
 .cats-head h2{display:flex;align-items:center;gap:10px;margin:0;font:800 23px/1.1 var(--font-display);font-stretch:semi-condensed;letter-spacing:.03em;text-transform:uppercase;background:var(--g-title);-webkit-background-clip:text;background-clip:text;color:transparent}
 .cats-head h2 .ico{width:22px;height:22px;color:var(--amber)}
 .cats-head p{margin:4px 0 0}
-/* one straight row while every tile keeps 108 px; below that two even rows (the middle value of clamp flips from one to the
-   other: far below zero on a wide row, far above 100% on a narrow one) */
-.ecat-bar{--g:12px;--one:calc((100% - (var(--ecat-n,8) - 1) * var(--g)) / var(--ecat-n,8) - .5px);--two:calc((100% - (var(--ecat-h,4) - 1) * var(--g)) / var(--ecat-h,4) - .5px);
-  display:grid;gap:16px var(--g);grid-template-columns:repeat(auto-fill,minmax(clamp(var(--one),(var(--ecat-n,8) * 108px + (var(--ecat-n,8) - 1) * var(--g) - 100%) * 999,var(--two)),1fr))}
+/* one straight row (2026-12-12 the owner: "make them smaller and all fit in one line! not like that on top of each other"): the
+   tiles get smaller with the page, down to 84 px each; only below that two even rows (the middle value of clamp flips from one
+   to the other: far below zero on a wide row, far above 100% on a narrow one). Was 108 px: on his page that gave two rows */
+.ecat-bar{--g:10px;--one:calc((100% - (var(--ecat-n,8) - 1) * var(--g)) / var(--ecat-n,8) - .5px);--two:calc((100% - (var(--ecat-h,4) - 1) * var(--g)) / var(--ecat-h,4) - .5px);
+  display:grid;gap:16px var(--g);grid-template-columns:repeat(auto-fill,minmax(clamp(var(--one),(var(--ecat-n,8) * 84px + (var(--ecat-n,8) - 1) * var(--g) - 100%) * 999,var(--two)),1fr))}
 
 /* ---- a tile */
 .ecat-tile{all:unset;box-sizing:border-box;position:relative;isolation:isolate;container-type:inline-size;display:flex;flex-direction:column;min-width:0;border-radius:18px;cursor:pointer;text-align:center;-webkit-user-select:none;user-select:none;
@@ -42,11 +43,17 @@
 .ecat-f:first-child{opacity:1}
 .ecat-rim{position:absolute;inset:0;z-index:2;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c1) 46%,rgba(255,255,255,.12)),inset 0 1.5px 0 rgba(255,255,255,.28)}
 .ecat-rim::before{content:"";position:absolute;inset:0;border-radius:inherit;opacity:0;box-shadow:inset 0 0 0 2px var(--c1),inset 0 16px 34px rgba(4,1,14,.85),inset 0 0 30px rgba(4,1,14,.6);transition:opacity .3s}   /* pressed in */
-.ecat-name{position:relative;display:block;margin-top:-5px;padding:0 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink);font-family:var(--font-display);font-weight:700;font-stretch:condensed;font-size:clamp(10.5px,calc((100cqi - 8px) / (var(--ecat-c,10) * .525)),21px);line-height:1.25;letter-spacing:.025em;text-transform:uppercase}
+.ecat-name{position:relative;display:block;margin-top:-5px;padding:0 3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink);font-family:var(--font-display);font-weight:700;font-stretch:condensed;font-size:clamp(9px,calc((100cqi - 6px) / (var(--ecat-c,10) * .525)),21px);line-height:1.25;letter-spacing:.025em;text-transform:uppercase}
 .ecat-hint{display:block;padding:1px 4px 11px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--muted);font-family:var(--font-ui);font-weight:500;font-size:clamp(10.5px,8.6cqi,13.5px);line-height:1.35}
 .ecat-hint b{color:var(--good)}
 .ecat-hint:has(b){color:#d9ffee}
 .ecat-tile .ecat-trial{position:absolute;top:9px;right:9px;z-index:3;margin:0}
+/* a small tile (the one row on a smaller page): the short line may take two lines rather than end in "...", every tile keeps
+   room for two, so the row stays even; the Trial chip gets smaller */
+@container (max-width:150px){
+  .ecat-hint{min-height:2.7em;padding:1px 3px 8px;white-space:normal;text-wrap:balance;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
+  .ecat-tile .ecat-trial{top:5px;right:5px;transform:scale(.8);transform-origin:100% 0}
+}
 
 .ecat-tile:hover{transform:translateY(-6px);transition-duration:.28s}
 .ecat-tile:hover::before{opacity:.62}

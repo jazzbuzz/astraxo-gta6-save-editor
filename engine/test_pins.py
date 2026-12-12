@@ -96,18 +96,24 @@ NEW_MODULES = {
     # tests: engine/test_outfit_builder.py
     # 2026-12-11 (Trial, 1.57.0): no colour no console has shown on the character (neon_outfits.not_shown) or that 1.57.0
     # no longer offers (tryonpieces.NOT_SHOWN); a piece gets only the ways 1.57.0's check takes for it
-    'outfit_builder.py':'e55e151479b4519527b46db461fccf2d871aee79e99359a94d64fe56da33e64d',
+    # 2026-12-12: a colour a save keeps at another wardrobe slot (the armour vest in a locker) is a tile of its own at that
+    # slot (_by_slot; test_outfit_builder B and H); faster first answer: the ways check only where there is a choice, and
+    # the save's outfits read once for outfit_studio's part and ours (test_outfit_builder F)
+    'outfit_builder.py':'468a492afaec5e5783f572f09df228aabed287aed6e82eb36122fdb0443ca454',
     # 2026-12-11 (Trial): outfit_studio.py also lists the story looks, the modded ones and the costumes of the Outfits page
     # (kinds 'story', 'modded', 'costume', the group of a story look); 'also' on a look: the numbers with the same clothes
     # 2026-12-11 (Trial, 1.57.0): a ready look leaves out the owner-only pieces the character does not own ('leftOut')
-    'outfit_studio.py':'a45309912858e4d351c2debc305e246c678f8bfb25db31fec0892e5338cc4e00',
+    # 2026-12-12: studio() and build() take the caller's OE.read of the save (r), so outfit_builder reads it once
+    'outfit_studio.py':'c46ab63354dd94992a50e17476639130630bebb1a667eeb4f1b137b76bd4ca34',
     'stage3d.py': '4e9c81ac9c921e279c9c771b5a85b35ec2a0e7890a5dfc7e8828cf48921493f7',
     # 0.8.9 cars: which part fits which slot, its name and its shop item (data: neon/car_parts.json). Its own tests:
     # engine/test_car_parts.py
     # 2026-12-11: a car may name more than one shared list of parts, the game's names (parts, rims), one name once in a list
     'car_parts.py': 'ef09cfcde0008bf9a1efe9828f9325987bcccbe913fc51a4ccdae3660bbb0edc',
     # 2026-12-10 Trial: trophies by name (the list and the writers for 11 of them). Its own tests: engine/test_trophies.py
-    'trophies.py': 'f79bf20a601ff80e2b2cdfcd38f401554bf0247ffc93410cac1db9ce76ed4e84',
+    # 2026-12-12: _finished: a trophy the editor can set is done only when its progress is (the save's mark alone is not);
+    # the Platinum only when the 54 are marked and those 11 are done
+    'trophies.py': '67f8ec6dc2dd557378d07a270ec0d3f5ddc435e9fd4b4bfe14149ad77d1f0ca6',
     # 2026-12-11 Trial: car parts codes (the owner, 2026-12-11). partscode.py reads and makes Save Garage's SGP1, SGP2 and SGP3
     # codes and says which parts go on which car of the open save; sharefiles.py reads its files with several outfits or
     # cars. Both write nothing: parts go into a save through the Car Studio's own writer. Their own tests:

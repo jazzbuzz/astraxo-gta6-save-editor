@@ -9,8 +9,10 @@ POST /api/outfit_studio {slot, who} (app.outfit_studio_read) keeps everything en
   tiles   one tile = one style of the game with its colours (Save Garage's garment families):
             k        its key, the same for every save            name       the game's name of the style
             cat, sub                                              words      what its model is (long sleeves, fingerless ...)
-            slot     the wardrobe slot, place its body place. slotGuess: true when no list says the slot and it is the one
-                     of the other clothes of its kind (the Outfit editor compares known slots only)
+            slot     the wardrobe slot of its colours in this save, place its body place. slotGuess: true when no list says
+                     the slot and it is the one of the other clothes of its kind (the Outfit editor compares known slots only).
+                     2026-12-12: colours a save keeps at another slot (the vest in an armour locker) are a tile of their own,
+                     k '<k>@<that slot>' (_by_slot)
             pic      the picture every one of its colours has (then no colour names one)
             npc      true: characters of the game wear it; by: their names (at most 8); find: more words a search finds it by
             v        its colours in the game's order: id, state (the way of wearing the Outfit editor would write), tone and rgb
@@ -371,33 +373,61 @@ def _items_count(inv, nth):
         return None
 
 
+def _by_slot(T, v, rowmap):
+    """A tile of static() in one save: [(key, slot, slotGuess, its colours)], one entry a wardrobe slot its colours v are at.
+    2026-12-12: a colour is at the slot the engine gives it in this save (equip._kit_slot: the character's wardrobe row for
+    it, else the catalogue's), the slot the Outfit editor checks (one piece a wardrobe slot) and outfit_studio files it
+    under. A save can keep one colour of a style at another slot than the rest (the armour vest in a locker,
+    slotid_locker_armor_01; a bangle on the other wrist): that colour gets a tile of its own, key '<key>@<slot>', and the
+    slot of most of the style's colours in the catalogue keeps the key (one wardrobe slot a tile, as static() joins styles).
+    A colour no list gives a slot stays in that first tile. When no colour has a slot: the one of the style's other
+    pieces, else the one of its kind (a guess)."""
+    at = {y['id']: equip._kit_slot(int(y['id'], 16), rowmap) for y in v}
+    known = list(dict.fromkeys(s for s in at.values() if s is not None))
+    if not known:
+        slots = {}
+        for h in T['ids']:
+            s = equip._kit_slot(int(h, 16), rowmap)
+            if s is not None:
+                slots[s] = slots.get(s, 0) + 1
+        slot = max(slots, key=slots.get) if slots else int(T['slot'], 16) if T['slot'] else None
+        return [(T['k'], slot, slot is not None and not slots, v)]
+    usual = [equip._kit_slot(int(h, 16), {}) for h in T['ids']]
+    first = max(known, key=lambda s: (usual.count(s), sum(x == s for x in at.values())))
+    return [(T['k'], first, False, [y for y in v if at[y['id']] in (first, None)])] \
+        + [('%s@%s' % (T['k'], ST._hex(s)), s, False, [y for y in v if at[y['id']] == s]) for s in known if s != first]
+
+
 _CACHE = {}
 
 
 def studio(b, nth):
     """What /api/outfit_studio answers: outfit_studio.studio(b, nth) with build()'s keys. The last few saves are kept; the
-    added part is the kept one itself (the route only sends it, nobody changes it)."""
-    d = ST.studio(b, nth)
+    added part is the kept one itself (the route only sends it, nobody changes it). 2026-12-12 (speed): the save's
+    outfits are read once (OE.read) for outfit_studio's part and ours; two reads were a sixth of a first answer."""
     key = (hashlib.sha1(b).hexdigest(), nth)
     add = _CACHE.get(key)
+    r = OE.read(b) if add is None and nth in (0, 1) else None
+    d = ST.studio(b, nth, r)
     if add is None:
-        add = build(b, nth, d)
+        add = build(b, nth, d, r)
         if len(_CACHE) >= 4:
             _CACHE.pop(next(iter(_CACHE)), None)
         _CACHE[key] = add
     return dict(d, **add)
 
 
-def build(b, nth, d=None):
-    """The new Outfit editor's keys (module docstring) for character nth of save bytes b. d: outfit_studio.studio's answer."""
-    d = ST.studio(b, nth) if d is None else d
+def build(b, nth, d=None, r=None):
+    """The new Outfit editor's keys (module docstring) for character nth of save bytes b. d: outfit_studio.studio's answer.
+    r: what OE.read(b) gives, when the caller has read it (only read here)."""
+    d = ST.studio(b, nth, r) if d is None else d
     who = WHO[nth]
     out = {'cats': [{'id': k, 'n': n} for k, n in CATS], 'subs': {}, 'tiles': [], 'outfits': [], 'now': None, 'pieces': {}, 'bare': None,
            'tips': {'mask': [], 'armour': [], 'trunk': [], 'bare': []}, 'space': {'outfits': None, 'clothes': None, 'bytes': len(b)},
            'states': [], 'ways': {}}
     if d.get('problem'):
         return out
-    r = OE.read(b)
+    r = OE.read(b) if r is None else r
     c = r['characters'][nth]
     out['states'] = [{'id': x['hash'], 'name': WAYS.get(x['name'])} for x in c.get('states') or []]
     s = fl.Save(b)
@@ -440,23 +470,18 @@ def build(b, nth, d=None):
         v = [x for x in map(colour, T['ids']) if x['why'] != 'not_compatible' and x['id'] not in shy]   # nor the other body's
         if not v:
             continue
-        slots = {}
-        for h in T['ids']:
-            x = equip._kit_slot(int(h, 16), ev.rowmap)
-            if x is not None:
-                slots[x] = slots.get(x, 0) + 1
-        slot = max(slots, key=slots.get) if slots else int(T['slot'], 16) if T['slot'] else None
-        x = {'k': T['k'], 'name': T['name'], 'cat': T['cat'], 'sub': T['sub'], 'slot': ST._hex(slot) if slot is not None else None,
-             'place': ST._place(slot), 'words': T['words'], 'v': v}
-        if slot is not None and not slots:
-            x['slotGuess'] = True
-        if len({y.get('pic') for y in v}) == 1 and v[0].get('pic'):          # one name for all of them: the answer is 50 kB less
-            x['pic'] = v[0]['pic']
-            for y in v:
-                del y['pic']
-        x.update((k, T[k]) for k in ('npc', 'by', 'find') if T[k])
-        subs.setdefault(T['cat'], set()).add(T['sub'])
-        out['tiles'].append(x)
+        for key, slot, slot_guess, vs in _by_slot(T, v, ev.rowmap):
+            x = {'k': key, 'name': T['name'], 'cat': T['cat'], 'sub': T['sub'], 'slot': ST._hex(slot) if slot is not None else None,
+                 'place': ST._place(slot), 'words': T['words'], 'v': vs}
+            if slot_guess:
+                x['slotGuess'] = True
+            if len({y.get('pic') for y in vs}) == 1 and vs[0].get('pic'):        # one name for all of them: the answer is 50 kB less
+                x['pic'] = vs[0]['pic']
+                for y in vs:
+                    del y['pic']
+            x.update((k, T[k]) for k in ('npc', 'by', 'find') if T[k])
+            subs.setdefault(T['cat'], set()).add(T['sub'])
+            out['tiles'].append(x)
     out['subs'] = {k: [{'id': x, 'n': SUB_NAME[x]} for x in CAT_SUBS[k] if x in subs[k]] + ([{'id': 'more', 'n': 'Other'}] if 'more' in subs[k] else [])
                    for k, _ in CATS if subs.get(k, set()) - {'more'}}
 
@@ -489,11 +514,13 @@ def build(b, nth, d=None):
     for h, st in [(v['id'], v['state']) for x in out['tiles'] for v in x['v']] + [(h, None) for h in out['pieces']]:
         g = int(h, 16)
         ws = {int(x, 16) for x in (shown.get(h) or []) + ([st] if st else [])}.union(ev.game_states(g), ev.kind_states(g), ev.story_states.get(g, ()))
+        if len(ws) < 2:                  # one way: nothing to offer. 2026-12-12 (speed): the check below only for the others;
+            continue                     # for every piece it was a third of a first answer (2.6 MB save: 2,905 checks, 65 needed)
         # 2026-12-11 (Save Garage 1.57.0): a piece its check takes alone in its own way (a costume piece a PS5 showed in that
         # way, outfiteditor.PS5_SEEN) gets only the ways its check takes alone too: its other story ways are unowned_garment
         # there (Jason's be0ca13f in 30f6ae8b). A piece only a whole game outfit takes keeps the ways a whole outfit takes
         alone = not ev.garment(g, int(st or (shown.get(h) or [ST._hex(OE.BASE)])[0], 16))
-        ws = [x for x in ws if not ev.garment(g, x, whole=not alone)] if len(ws) > 1 else []
+        ws = [x for x in ws if not ev.garment(g, x, whole=not alone)]
         if len(ws) > 1:
             out['ways'][h] = [ST._hex(x) for x in sorted(ws, key=lambda x: (x != OE.BASE, x))]
     known = {x['id'] for x in out['states']}                     # a way only the game's own outfits have: no name for it

@@ -647,6 +647,12 @@
      "need_fresh()"
     ]
    ],
+   "job_doctor": [
+    [],
+    [
+     "need_new_download()                 # 2026-12-12: after an Upload, a new download first"
+    ]
+   ],
    "job_download": [
     [],
     [
@@ -669,6 +675,7 @@
      "def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None):",
      "if oe or pocket or completion or trophies:   # these parts are for a PS5 user's own save: refused, never dropped",
      "raise Fail('bad_request')",
+     "need_new_download()                 # 2026-12-12: after an Upload, a new download first (the library editor above is not a download)",
      "_patch_one(slot, changes, pol, oe, **({'pocket': pocket} if pocket else {}),",
      "**({'completion': completion} if completion else {}), **({'trophies': trophies} if trophies else {}))"
     ]
@@ -693,6 +700,7 @@
     ],
     [
      "def job_swap(source_id, slot_file, src=None):",
+     "need_new_download()                           # 2026-12-12: after an Upload, a new download first",
      "src = src or next((s for s in swap_sources() if s['id'] == source_id), None)      # src: a kept save (job_backup_restore)",
      "try:",
      "lp = sfo_fields(Path(src['path']).parent / 'sce_sys' / 'param.sfo').get('SAVEDATA_LIST_PARAM')",
@@ -708,6 +716,12 @@
      "pass",
      "if src['user'] != 'your backup':              # job_backup_restore does it itself: the save just put back stays",
      "_safe_trim()"
+    ]
+   ],
+   "job_swap_many": [
+    [],
+    [
+     "need_new_download()                           # 2026-12-12: after an Upload, a new download first (before the first swap)"
     ]
    ],
    "job_upload": [
@@ -822,6 +836,7 @@
      "v6 = ipv6_view()                            # outside LOCK too: it reads this PC's network adapters",
      "s['characters'] = _characters_view(s['slots']) if own_looks is not None and money_policy(pol).get('characters') else None   # 2026-12-11",
      "s['downloadOld'] = download_old()      # 0.8.8: getting or putting back a save needs a new download first",
+     "s['uploaded'] = uploaded()             # 2026-12-12: this download went up already: a change needs a new download first",
      "s['sgPics'] = sgpics is not None and sgpics.on()           # 2026-12-10: clothes pictures from savegarage.dev (off in a users' build)",
      "s['ipv6'] = v6                                             # 0.9.1: IPv6 on this PC, for the PS5s that need it"
     ]
@@ -868,6 +883,76 @@
      "pack = mp.get('explore') and hasattr(money, 'explore_items')",
      "playas = mp.get('playas') and hasattr(money, 'playas_items') or mp.get('characters') and hasattr(money, 'npc_look_items')",
      "return money.scan(data, mp) if mp.get('phone') or mp.get('gangops') or pack or playas else money.scan(data)"
+    ]
+   ]
+  },
+  "garlic.py": {
+   "Garlic": [
+    [
+     "try:",
+     "cmd = [self.curl, '-sS', '-m', '10', '-o', os.devnull, '-w', '%{http_code}']",
+     "r = subprocess.run(cmd + [self.server + '/'], capture_output=True, timeout=15, creationflags=NOWIN)",
+     "return r.stdout.strip() == b'200'"
+    ],
+    [
+     "\"\"\"Does GarlicSaves answer? The page's network check and the first step of a download. Needs no key.",
+     "0.9.5 (2026-12-12): asks GarlicSaves' public statistics, /api/v1/stats (JSON, no key, the address GarlicTransfer",
+     "0.4.26 reads for its status), and 200 is an answer. Since 2026-12-12 the front page \"/\" asked before answers every",
+     "program with Cloudflare's browser check (403 \"Just a moment...\"), while the API answers as always: every user's",
+     "page said \"Cannot reach the decryption service\". The front page is asked second, only when the statistics gave",
+     "another HTTP answer (moved or closed); no answer at all (offline, timed out) asks nothing more, so an offline PC",
+     "waits no longer than before.",
+     "0.9.6 (the review of 0.9.5): a 429 from the statistics is an answer too (GarlicSaves is there, it only asks to be",
+     "asked less often; a refused job says so itself, garlic_busy). The second question goes to the jobs API, not the",
+     "front page (behind the browser check, so it could never say yes): a made-up job without a key, which GarlicSaves",
+     "answers itself with JSON 401 \"Missing X-Worker-Key header\" (or 404 \"Job not found\"). A route that is gone (HTML",
+     "404), Cloudflare's check (403) or a 5xx is no answer. No key is ever sent here.\"\"\"",
+     "def ask(path, fmt):",
+     "cmd = [self.curl, '-sS', '-m', '10', '-o', os.devnull, '-w', fmt]",
+     "r = subprocess.run(cmd + [self.server + path], capture_output=True, timeout=15, creationflags=NOWIN)",
+     "return r.stdout.decode('latin-1').strip()",
+     "try:",
+     "code = ask('/api/v1/stats', '%{http_code}')",
+     "if code in ('200', '429'):",
+     "return True",
+     "if not code.isdigit() or code == '000':",
+     "return False",
+     "code, _, kind = ask('/api/v1/jobs/00000000-0000-0000-0000-000000000000', '%{http_code} %{content_type}').partition(' ')",
+     "return code in ('401', '404') and kind.strip().lower().startswith('application/json')"
+    ]
+   ],
+   "Garlic.reachable": [
+    [
+     "try:",
+     "cmd = [self.curl, '-sS', '-m', '10', '-o', os.devnull, '-w', '%{http_code}']",
+     "r = subprocess.run(cmd + [self.server + '/'], capture_output=True, timeout=15, creationflags=NOWIN)",
+     "return r.stdout.strip() == b'200'"
+    ],
+    [
+     "\"\"\"Does GarlicSaves answer? The page's network check and the first step of a download. Needs no key.",
+     "0.9.5 (2026-12-12): asks GarlicSaves' public statistics, /api/v1/stats (JSON, no key, the address GarlicTransfer",
+     "0.4.26 reads for its status), and 200 is an answer. Since 2026-12-12 the front page \"/\" asked before answers every",
+     "program with Cloudflare's browser check (403 \"Just a moment...\"), while the API answers as always: every user's",
+     "page said \"Cannot reach the decryption service\". The front page is asked second, only when the statistics gave",
+     "another HTTP answer (moved or closed); no answer at all (offline, timed out) asks nothing more, so an offline PC",
+     "waits no longer than before.",
+     "0.9.6 (the review of 0.9.5): a 429 from the statistics is an answer too (GarlicSaves is there, it only asks to be",
+     "asked less often; a refused job says so itself, garlic_busy). The second question goes to the jobs API, not the",
+     "front page (behind the browser check, so it could never say yes): a made-up job without a key, which GarlicSaves",
+     "answers itself with JSON 401 \"Missing X-Worker-Key header\" (or 404 \"Job not found\"). A route that is gone (HTML",
+     "404), Cloudflare's check (403) or a 5xx is no answer. No key is ever sent here.\"\"\"",
+     "def ask(path, fmt):",
+     "cmd = [self.curl, '-sS', '-m', '10', '-o', os.devnull, '-w', fmt]",
+     "r = subprocess.run(cmd + [self.server + path], capture_output=True, timeout=15, creationflags=NOWIN)",
+     "return r.stdout.decode('latin-1').strip()",
+     "try:",
+     "code = ask('/api/v1/stats', '%{http_code}')",
+     "if code in ('200', '429'):",
+     "return True",
+     "if not code.isdigit() or code == '000':",
+     "return False",
+     "code, _, kind = ask('/api/v1/jobs/00000000-0000-0000-0000-000000000000', '%{http_code} %{content_type}').partition(' ')",
+     "return code in ('401', '404') and kind.strip().lower().startswith('application/json')"
     ]
    ]
   },
@@ -2137,11 +2222,16 @@
    "_key_waits": "dc8f10406c87d3e54643cd016727282da48b73601f703467ec250d280b139704",
    "_list_and_editor": "1bafe26323e8941acf324e9e8de70c90bce143f194d268457c104a972d128966",
    "_list_then_editor": "bb7057fe2cfe69fcc7c03a1044b872a09c1807f96de4a9d18e84954e54ab6d2c",
-   "_oe_guard": "94bf944cec83ed869ab56e0b0ec9226143903588bf8b02ee1ca95cbd542d1099",
+   "_oe_guard": "3ef265373ce7b819157763a878995464bcc66e34d4b05365de2cd9357ca35aa6",
+   "_oe_look": "ecb9ff7525b319b9379dd06d3e60f6b4cd61f505738ba32ffa01517708ea17f8",
+   "_oe_look_kits": "0285a514200042d81a24b712a50d98c74f8b04f94d09d27935bface43a896bd4",
+   "_oe_look_records": "dbd82a5f4fd4b1451a4012aea8fe5306175d946e7a1277642d30819c96c37f34",
+   "_oe_looks_on": "ac1e1b0600bb6c48a75509f5abd0ac6e8aa7f992c5eabc248c38cb425a067f0a",
    "_oe_places": "7f4189fa744b155b16386bd27a12fae2278d2b0ae74ce3e2e11c3ed9fb8c6df4",
    "_oe_refused": "951e0c169ab2abbdb440e01c33a8216bdae611fa45756042b35b44681f4ff8bc",
    "_oe_say": "3a268be7fb29a7ea3d38af198d605be70ad74d78ddd5f209cb01ed3ac5b6fdec",
    "_oe_ten": "80115d98e5c728ee2de192407afc815349679c48fc14bf26dd46bea5cddbd6e8",
+   "_oe_without": "68bf95e1469e4907e5fb9165ab01c8bdbdac6f0157ac95badbd50bdddd77f0e5",
    "_oe_write": "2c4fecba27fd3f0b358f72461784e92a379b4d773733cfd9d2e7cb302b02e3e7",
    "_patch_policy": "ec46343afecc9d25c6b04ac0ede894cc0937f7606e960eb1bbbc37dfaab8a862",
    "_playas_change": "ed423c9b261cd4a4bdda88127c3dda64096f8d0d6d0b3f58753134df04a530e0",
@@ -2171,6 +2261,7 @@
    "job_backup_restore": "527096ebc71e65004f7142759de76c2db94965ee2f0866229002bb8a7556a041",
    "mark_took": "a6fbaef294dc7ce1adf4f6306c444c44aebf6b606c88508d4a34044d0cdaa311",
    "need_fresh": "3fafd5dfbfbde47853943b05c509c75eab54595843f279fc1e474899dcc01305",
+   "need_new_download": "6c6a64bd495150523cf87828d45b3da85d06fc3cf34b34a4c20ac793afb649b4",
    "note_ipv6_need": "8e8c6e763e2b3faf23277d503dcd699ce7f382ae665891ebba5afbb7a4f617ac",
    "note_took": "60c08e03d2baa805ef7e351cc2b314f7dbfc52650a449218867f6524a8b70640",
    "outfit_studio_read": "a5c83db57d7f85321ab0c23353684e10fe86900aae12af2c889620406764f21d",
@@ -2186,7 +2277,8 @@
    "share_parts_fit": "3e83e57e120310e6c9870f085b2baa0cb552da3ae6e36662828a77674929da1a",
    "share_picks": "ad85a134d2bacaecb47acd78fca1dcb17a7506a22bf4adde05fc1afb94a5d24b",
    "share_read": "e3cf3a9a05cf5ad640da49de7027afd67c4bd51e6e9f6f94da8ecfee083ba6ab",
-   "trophies_read": "0719a449d7ee03e52271787359fd68a48b8d03c9d5646f60aadbe6899c870c89"
+   "trophies_read": "0719a449d7ee03e52271787359fd68a48b8d03c9d5646f60aadbe6899c870c89",
+   "uploaded": "0097a06c548c6b3f62d9e8a8f359c0e1fad5a8866eb23bd538f6c13cbe8ed04b"
   },
   "money.py": {
    "_buildless": "a219d719609b9427800c64c9740d30b7268e0c430d749d0ffacf189c55f4e1e1",
@@ -2325,8 +2417,12 @@
     "'not_shown': 'was never shown on this character by a console, so the outfit may not show. Take it off this outfit first',",
     "'hidden_place': 'the game never lists this outfit place, so an outfit there does not show. It can only be emptied',",
     "'list_full': 'the game shows 10 saved outfits at most (the hidden place counts). Empty one first',",
+    "# 2026-12-12 (Trial): _oe_look's refusal (LOOK RECORDS below)",
+    "'look_garment': 'is a piece of another character\\'s look, not this character\\'s own clothes, so the game may hide this outfit. Take it off, or allow it (Trial)',",
     "OE_FLAGS = ('allowUntested', 'acknowledgeUnverified')",
     "OE_ALLOW = 'allowUnwritten'",
+    "_OE_LOOKS_ON = {}",
+    "_OE_LOOK_KITS = {}",
     "SAFE_KEEP = 60",
     "_SAFE_SHA = {}",
     "IPV6 = {'host': None, 't': 0.0, 'v': None, 'busy': False, 'last': None, 'stop': False}",

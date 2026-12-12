@@ -15,6 +15,9 @@ written; a scratch copy for the app's slot lookup lives in a temporary folder an
   F. the app route gives the module's data, the first answer for a save takes well under a second, a later one is fast, small JSON;
   G. the categories of well known clothes (Save Garage's rules, and the names that say more), no code in a tile's name or
      colour, the try-on pieces, one tile for a style whose colours have no model name, and the page's demo data has the same keys.
+  H. (2026-12-12) on fixed saves of testdata/outfits, not the saves of this PC: a colour a save keeps at another wardrobe
+     slot than its style's others (the armour vest in a locker) is a tile of its own at that slot, and every tile's
+     colours are at the tile's slot (the B check, and the engine's own slot of each colour); which colours keep the key.
 python -I engine/test_outfit_builder.py
 """
 import collections
@@ -269,6 +272,39 @@ check(tryonpieces.NOT_SHOWN == {'jason': [], 'lucia': ['b9871841', 'fb74931b']} 
 mock = Path(HERE, '..', 'ui', 'mock.js').read_text('utf-8')
 demo = mock[mock.index('function outfitBuilder('):mock.index('window.SaveDemoOutfitStudio =')]
 check(all(k + ':' in demo or k + ',' in demo for k in KEYS), 'G. the demo data has the same keys')
+
+# H. 2026-12-12: test B failed on a user's save (save 3 of this PC: Lucia's armour vest aa9decef kept in a locker,
+# slotid_locker_armor_01 1d9bc810, filed under the style's slot 9fd13851). The same on fixed saves of testdata/outfits:
+# Jason's vest in save05.dat, Lucia's in owner_jason_police_SARC0002.dat
+from sgx import player as P
+LOCKER, ARMOUR = '1d9bc810', '9fd13851'
+for name, nth in (('save05.dat', 1), ('owner_jason_police_SARC0002.dat', 0)):
+    b, who = Path(HERE, '..', 'testdata', 'outfits', name).read_bytes(), B.WHO[nth]
+    at, vest = 'testdata %s %s' % (name, who), '%08x' % P.VEST[who]
+    ST._CACHE.clear(), B._CACHE.clear()
+    d, old = B.studio(b, nth), ST.studio(b, nth)
+    s = ST.fl.Save(b)
+    ev = OE._Evidence(s.text(OE.SEC), s.text(ST.sgmoney.SEC_INV), who)
+    vs = {v['id']: t for t in d['tiles'] for v in t['v']}
+    bad = [(t['k'], t['slot']) for t in d['tiles'] if t['slot'] and not t.get('slotGuess')            # test B, as above
+           and {m['slot'] for m in old['models'] for v in m['v'] if vs.get(v['id']) is t} - {t['slot']}]
+    bad += [(t['k'], v['id'], t['slot']) for t in d['tiles'] for v in t['v']                         # the engine's slot of each colour
+            if equip._kit_slot(int(v['id'], 16), ev.rowmap) is not None and ST._hex(equip._kit_slot(int(v['id'], 16), ev.rowmap)) != t['slot']]
+    t = vs.get(vest)
+    rest = t and next((x for x in d['tiles'] if x['k'] + '@' + LOCKER == t['k']), None)
+    check(ev.rowmap.get(P.VEST[who]) == int(LOCKER, 16) and not bad and t and t['slot'] == LOCKER and [v['id'] for v in t['v']] == [vest]
+          and rest and rest['slot'] == ARMOUR and len(rest['v']) > 1 and t['name'] == rest['name'] and (t['cat'], t['sub']) == (rest['cat'], rest['sub'])
+          and len({x['k'] for x in d['tiles']}) == len(d['tiles']),
+          'H. %s: the vest kept in an armour locker is a tile of its own there, every tile\'s colours are at its slot' % at,
+          (t and (t['k'], t['slot']), rest and (rest['k'], rest['slot']), bad[:5]))
+# which colours keep the style's key: those at the slot most of its colours have in the catalogue (a bangle on the other
+# wrist gets a tile of its own), and a colour no list gives a slot stays with them
+T = next(t for t in B.static(0)['tiles'] if t['k'] == 'L:braceletbangle_fr1_003:aba38e9c')
+got = [[(k, ST._hex(sl), guess, [y['id'] for y in xs]) for k, sl, guess, xs in B._by_slot(T, [{'id': h} for h in T['ids']], rm)]
+       for rm in ({}, {0xac9949e0: 0x0c065c44})]
+check(T['ids'] == ['ac9949e0', 'c80f00cb'] and got == [[(T['k'], '01add2ee', False, ['ac9949e0', 'c80f00cb'])],
+                                                       [(T['k'], '01add2ee', False, ['c80f00cb']), (T['k'] + '@0c065c44', '0c065c44', False, ['ac9949e0'])]],
+      'H. the style\'s key stays at the slot of most of its colours, a colour no list gives a slot stays with them', got)
 
 print('\n%d passed, %d failed (%.1f s)' % (passed, failed, time.time() - t0))
 sys.exit(1 if failed else 0)

@@ -184,14 +184,15 @@
     const all = N.slots || [], had = s => s.state === 'outfit', out = B.nclear[n], ed = s => B.oedit[n].get(s.slot);
     // an outfit of the editor in an empty place is new, in a filled one it takes the old one's place: the number stays
     const made = all.filter(s=>ed(s)?.kits.length && (!had(s) || out.has(s.slot))).length, emptied = all.filter(s=>ed(s) && !ed(s).kits.length && had(s) && !out.has(s.slot)).length;
-    return {used:all.filter(had).length, limit:N.limit || 10, coming:B.named[n].size + made, going:out.size + emptied};
+    // hid (0.9.6): used places the game never lists (its hidden place), so the bar can say why one more looks free
+    return {used:all.filter(had).length, limit:N.limit || 10, coming:B.named[n].size + made, going:out.size + emptied, hid:all.filter(s=>s.hidden && had(s) && !out.has(s.slot)).length};
   }
   function mineTab(h, n, M) {
     const L = h.data(n), B = h.basket, name = h.who[n], off = h.blocked() ? 'disabled' : '';
     const extra = extraPart(h, n, L);
     if (!M.N) { S.order = []; return `<div class="oz-mine"><div class="bx-none">${h.icon('hanger')}<b>${h.esc(h.t('ozNoList'))}</b></div>${extra}</div>`; }
     const c = count(h, n), plan = h.plan(n, M.N), after = Math.max(0, Math.min(c.limit, c.used + c.coming - c.going)), order = [], room = h.cap(n, M.N) - B.named[n].size, hid = room > 0 ? null : hiddenOut(h, n, M.N), freeNote = room > 0 ? h.t('ozPickOne') : hid ? h.tv('ozInstead', {name:h.t('ozHidden')}) : h.t('ozFreeFull');
-    const meter = `<div class="oz-meter${after >= c.limit ? ' full' : ''}"><b>${h.esc(h.tv('ozUsed', {n:after, max:c.limit}))}</b><span class="oz-pips" aria-hidden="true">${Array.from({length:c.limit}, (_, k)=>`<i class="${k < Math.min(c.used - c.going, after) ? 'in' : k < after ? 'new' : ''}"></i>`).join('')}</span>${c.coming || c.going ? `<span class="oz-change">${h.esc([c.coming ? h.tv('ozComing', {n:c.coming}) : '', c.going ? h.tv('ozGoing', {n:c.going}) : ''].filter(Boolean).join(' · '))}</span>` : ''}</div>`;
+    const meter = `<div class="oz-meter${after >= c.limit ? ' full' : ''}"><b>${h.esc(h.tv('ozUsed', {n:after, max:c.limit}))}${c.hid ? `<small class="oz-hidn">${h.esc(h.tv('ozHidCount', {n:c.hid}))}</small>` : ''}</b><span class="oz-pips" aria-hidden="true">${Array.from({length:c.limit}, (_, k)=>`<i class="${k < Math.min(c.used - c.going, after) ? 'in' : k < after ? 'new' : ''}"></i>`).join('')}</span>${c.coming || c.going ? `<span class="oz-change">${h.esc([c.coming ? h.tv('ozComing', {n:c.coming}) : '', c.going ? h.tv('ozGoing', {n:c.going}) : ''].filter(Boolean).join(' · '))}</span>` : ''}</div>`;
     const btn = (cls, ic, word, action, data, dis = off) => `<button type="button" class="oz-btn ${cls}" data-action="${action}" ${data} ${dis}${cls === 'ic' ? ` title="${h.esc(word)}" aria-label="${h.esc(word)}"` : ''}>${h.icon(ic)}${cls === 'ic' ? '' : `<span>${h.esc(word)}</span>`}</button>`;
     const place = s => {
       const gone = B.nclear[n].has(s.slot), pick = s.hidden ? undefined : plan.get(s.slot), ed = B.oedit[n].get(s.slot), num = `<span class="oz-num" aria-hidden="true">${h.placeNo(M.N, s)}</span>`, sl = `data-slot="${h.esc(s.slot)}"`;
@@ -212,7 +213,10 @@
     // in the game's order; the one it never lists last, and only while it holds an outfit
     const all = M.N.slots || [], list = [...all.filter(s=>!s.hidden), ...all.filter(s=>s.hidden && s.state === 'outfit')].map(place).join(''); S.order = [...new Set(order)];
     const undo = c.coming || c.going ? btn('', 'undo', h.t('ozUndoAll'), 'ozUndoAll', '') : '';
-    return `<div class="oz-mine"><div class="oz-mine-h">${meter}${undo}</div><ul class="bx-grid oz-grid oz-places">${list}</ul>${extra}</div>`;
+    // 2026-12-12 (audit): a new or changed outfit is not worn when the save loads; how to wear one, by its number here
+    const news = [...new Set(all.filter(s=>!s.hidden && (plan.has(s.slot) || B.oedit[n].get(s.slot)?.kits.length)).map(s=>h.placeNo(M.N, s)))].filter(k=>k > 0).sort((a, b)=>a - b);
+    const how = news.length ? `<p class="oz-how" id="oz-how" role="note">${h.icon('shirt')}<span>${h.esc(h.wearText(news))}</span></p>` : '';
+    return `<div class="oz-mine"><div class="oz-mine-h">${meter}${undo}</div><ul class="bx-grid oz-grid oz-places">${list}</ul>${how}${extra}</div>`;
   }
   // our "Wear now" outfits live in places the game's wardrobe does not list; here they can be seen, taken out and undone
   function extraPart(h, n, L) {
@@ -225,7 +229,10 @@
       .concat(mine.filter(p=>B.wear[n] !== p.i).map(p=>B.drops[n].has(p.slot) ? row(p, h.t('ozOut'), act(h.t('ozUndo'), 'ozDrop', `data-slot="${h.esc(p.slot)}" data-on="0"`)) : row(p, h.t('ozSaved'), act(h.t('ozRemove'), 'ozDrop', `data-slot="${h.esc(p.slot)}" data-on="1"`))));
     const main = h.mainRow(n) ? `<li class="${B.wearMain[n] ? 'on' : ''}"><b>${h.esc(h.tv('ozMain', {who:h.who[n]}))}</b><small>${h.esc(h.t('ozMainSub'))}</small><button type="button" class="oz-btn${B.wearMain[n] ? ' on' : ''}" data-action="ozMain" aria-pressed="${!!B.wearMain[n]}" ${off}><span>${h.esc(B.wearMain[n] ? h.t('ozUndo') : h.t('ozMainDo'))}</span></button></li>` : '';
     const no = h.lookOff(n) ? `<p class="oz-off" id="playas-off" role="status">${h.icon('info')}<span>${h.esc(h.lookOff(n))}</span></p>` : '';
-    return (lines.length || main ? `<section class="oz-extra">${lines.length ? `<h3>${h.esc(h.t('ozExtra'))}</h3><p>${h.esc(h.tv('ozExtraSub', {who:h.who[n]}))}</p>` : ''}<ul>${main}${lines.join('')}</ul></section>` : '') + no;
+    // 2026-12-12 (audit): that look stays on when the save loads, new outfits or not (and, where the page knows it, the way out)
+    const stays = h.lookStays?.(n) || '', first = stays ? h.ownFirst?.(n) || '' : '';
+    const keep = stays ? `<p class="oz-off oz-look-keep" id="oz-look-keep" role="note">${h.icon('shirt')}<span>${h.esc(stays)}${first ? ` <b>${h.esc(first)}</b>` : ''}</span></p>` : '';
+    return (lines.length || main ? `<section class="oz-extra">${lines.length ? `<h3>${h.esc(h.t('ozExtra'))}</h3><p>${h.esc(h.tv('ozExtraSub', {who:h.who[n]}))}</p>` : ''}<ul>${main}${lines.join('')}</ul></section>` : '') + no + keep;
   }
 
   // ---- Create ---------------------------------------------------------------------------------------------------------------
@@ -279,6 +286,10 @@
       .filter(Boolean).map(([c, ic, w])=>`<p class="oz-state ${c}" role="status">${h.icon(ic)}<span>${h.esc(w)}</span></p>`).join('');
     const act = (cls, ic, word, small, action, data = '', dis = off) => `<button type="button" class="oz-act ${cls}" data-action="${action}" ${data} ${dis}>${h.icon(ic)}<span><b>${h.esc(word)}</b>${small ? `<small>${h.esc(small)}</small>` : ''}</span></button>`;
     const id = `data-id="${v.id}"`, N = h.data(n)?.named, left = N ? h.cap(n, N) - h.basket.named[n].size : 0, acts = [], M = model(h, n);
+    // 2026-12-12 (audit): an outfit that goes into a wardrobe place is not worn when the save loads; how to wear it in the game
+    const planned = s.picked && N && !s.place ? [...h.plan(n, N)].find(([, k])=>k === x?.n)?.[0] : null;
+    const into = s.ed?.kits.length && s.place && !s.place.hidden ? s.place : code && S.code?.done ? (N?.slots || []).find(y=>y.slot === S.code.at) : planned ? (N.slots || []).find(y=>y.slot === planned) : null;
+    const num = into && N ? h.placeNo(N, into) : 0, how = num > 0 ? `<p class="oz-note oz-how" role="note">${h.icon('shirt')}<span>${h.esc(h.wearText([num]))}</span></p>` : '';
     // a pasted code: into the place that is picked here, a free one from the start when there is one
     const ask = code && !S.code.done && !h.lib ? spots(h, n, M) : [], to = ask.find(y=>y.slot === S.code.at) || null, stop = S.busy ? 'disabled' : off;
     if (code && h.lib) { /* a library save: no Add, the line below says why */ }
@@ -293,6 +304,8 @@
     else if (s.out) acts.push(act('', 'undo', h.t('ozUndo'), h.t('ozKeepSub'), 'ozKeep', `data-slot="${h.esc(s.place.slot)}"`));
     if (s.puts) acts.push(act('done', 'check', h.t('ozWillOn'), h.t('ozUndo'), 'ozWear', id)); else if (s.canWear) acts.push(act(s.canList || s.picked ? '' : 'main', 'user', h.t('ozWear'), h.tv('ozWearSub', {who:name}), 'ozWear', id));
     else if (s.block && v.p && !v.p.locked && !v.p.wearing && !h.lookOff(n)) acts.push(act(acts.length ? '' : 'main', 'user', h.t('ozWear'), h.tv('ozWearSub', {who:name}), 'ozWear', id, 'disabled'));
+    // 2026-12-12 (audit): with another character's look "Wear now" is there, but off, and says why (it was hidden)
+    else if (v.p && !v.p.locked && !v.p.wearing && h.wearOff?.(n)) acts.push(act(acts.length ? '' : 'main', 'user', h.t('ozWear'), h.wearOff(n), 'ozWear', id, 'disabled'));
     const made = S.made && S.made.key === n + v.id ? S.made : null, body = !!v.p?.bodySet, small = [];
     if (!v.g && !body && (v.x || v.p || v.place) && !code) small.push(act('ghost', made?.busy ? 'clock' : 'share', h.t('ozShare'), '', 'ozShare', id, made?.busy ? 'disabled' : ''));
     if (!v.g && !body && !code && h.canShow()) small.push(act('ghost', 'edit', h.t('ozEdit'), '', 'ozEdit', id));
@@ -311,7 +324,7 @@
     const note = (v.p?.ownTrial || v.own) && typeof v.p?.note === 'string' && v.p.note ? `<p class="oz-note">${h.esc(v.p.note)}</p>` : v.g ? `<p class="oz-note">${h.esc(h.tv('ozGameHow', {who:name, n:v.g.n}) + (v.g.note ? ' ' + v.g.note + '.' : ''))}</p>` : '';
     const offNote = v.p && !v.x && h.lookOff(n) ? `<p class="oz-note">${h.esc(h.lookOff(n))}</p>` : '';
     return {id:v.id, label:v.name, cls:`oz-pop ${n ? 'who-j' : 'who-l'}${v.pic && h.photos ? ' tall' : ''}`, pic, prev:at > 0 ? S.order[at - 1] : '', next:at >= 0 && at < S.order.length - 1 ? S.order[at + 1] : '',
-      body:`<p class="oz-eyebrow">${h.face(n)}<span>${h.esc(eyebrow)}</span></p><h3>${h.esc(v.name)}</h3>${v.sub || mission(v) ? `<p class="oz-sub">${h.esc([first(v.sub), mission(v)].filter(Boolean).join(' · '))}</p>` : ''}${tags ? `<div class="oz-tags">${tags}</div>` : ''}${note}${libNote}${state}${where}${acts.join('') ? `<div class="oz-acts">${acts.join('')}</div>` : ''}${room}${msg}${out}${small.length ? `<div class="oz-acts small">${small.join('')}</div>` : ''}${box}${offNote}${lines(h, n, v)}${parts}`};
+      body:`<p class="oz-eyebrow">${h.face(n)}<span>${h.esc(eyebrow)}</span></p><h3>${h.esc(v.name)}</h3>${v.sub || mission(v) ? `<p class="oz-sub">${h.esc([first(v.sub), mission(v)].filter(Boolean).join(' · '))}</p>` : ''}${tags ? `<div class="oz-tags">${tags}</div>` : ''}${note}${libNote}${state}${how}${where}${acts.join('') ? `<div class="oz-acts">${acts.join('')}</div>` : ''}${room}${msg}${out}${small.length ? `<div class="oz-acts small">${small.join('')}</div>` : ''}${box}${offNote}${lines(h, n, v)}${parts}`};
   }
   // the list is full, but only because the outfit the game hides counts too: that outfit, when it can make room for a new one
   function hiddenOut(h, n, N) {
@@ -364,7 +377,9 @@
     if (h.save() !== save || S.made?.key !== key) return;   // another save, or another outfit's code was asked for meanwhile
     S.made = m;
     repop(h);
-    if (m.code) await copy(h, m);
+    // the small window with one car's code (ui/share.js, 2026-12-12) is open by now: it shows that car's code, so this one is
+    // not copied over it and says nothing (review 2026-12-12); it stays on this outfit's card, with its Copy code
+    if (m.code && !window.ShareCodes?.opened?.()) await copy(h, m);
   }
   // the code of a place is made from the save (Share codes, review 2026-12-11): a change of that place picked here is not in it
   // (old), and the engine names the pieces for which some saves refuse it (mayRefuse). The card and the message say so, as the

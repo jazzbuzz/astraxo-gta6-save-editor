@@ -80,7 +80,14 @@
   // have: in the save; best: another part is in its place; studio: the Car Studio has a pick for that place; go: picked here
   const upState = (h, c, u, k) => u.installed.includes(k) ? 'have' : u.blocked.includes(k) ? 'best' : !u.canAdd.includes(k) ? 'no' : !h.upFree(u).includes(k) ? 'studio' : h.upPick.get(c.k)?.has(k) ? 'go' : 'can';
   const upWhy = (h, u, k, st) => { const s = st === 'best' || st === 'studio' ? h.upTip(u, k) : ''; return s ? ` title="${h.esc(s)}"` : ''; };
-  const lamps = (h, c, u) => !u ? '' : `<span class="gx-lamps">${UPS.map(k=>{ const st = upState(h, c, u, k); return `<span class="gx-lamp is-${st}" title="${te(h, k)}: ${te(h, 'up_' + st)}">${upIcon(k)}</span>`; }).join('')}</span>`;
+  // the three lamps right of a car's name. 2026-12-12 (the owner: "these green bottom make them look like they are clickable!
+  // they look plain"): real = buttons, one per part: a press opens the car's card at that part (gxPart). A button can't be inside
+  // the frame's own button, so in the frame the lamps only keep their place (unseen) and the buttons lie over it (bay(): .gx-over)
+  const lampKey = st => st === 'can' ? 'lampAdd' : st === 'go' ? 'lampGo' : 'lampSee';
+  const lamps = (h, c, u, real = false) => !u ? '' : `<span class="gx-lamps"${real ? '' : ' aria-hidden="true"'}>${UPS.map(k=>{ const st = upState(h, c, u, k);
+    if (!real) return `<span class="gx-lamp is-${st}">${upIcon(k)}</span>`;
+    const tip = te(h, lampKey(st), {part:tx(h, k), state:tx(h, 'up_' + st)});
+    return `<button type="button" class="gx-lamp is-${st}" id="gx-l-${ID(c.g)}-${k}" data-action="gxPart" data-tok="${h.esc(c.g)}" data-up="${k}" aria-haspopup="dialog" title="${tip}" aria-label="${tip}">${upIcon(k)}</button>`; }).join('')}</span>`;
   const tag = (cls, text) => `<span class="gx-tag ${cls}">${text}</span>`;
   const trial = h => tag('trial', h.esc(h.t('trialTag')));
   function tagsOf(h, M, s) {
@@ -88,6 +95,27 @@
     const c = h.mineOf(s.tok); if (!c) return '';
     const n = c.k ? h.upPick.get(c.k)?.size || 0 : 0;
     return h.swapOf(c.g) ? tag('swap', te(h, 'tagSwap')) + trial(h) : h.moved(c.g) ? tag('move', te(h, 'tagMoved')) + trial(h) : n ? tag('go', te(h, 'tagUps', {n})) + trial(h) : h.tuned(c) ? tag('go', te(h, 'tagChanged')) : c.pending ? tag('', te(h, 'tagNoBuild')) : '';
+  }
+
+  // ---- 2026-12-12 (the owner: "remove tracker please put it somewhere next to the car card and make it look like remove
+  // tracker"): the switch "Remove car trackers" (app.js FEATURES 'tracker'; its row under the garages stays as it was) is also a
+  // button under each car whose tracker it takes out, and in that car's card. One switch: both say the same and turn it on and
+  // off (toggleFeature). The engine's row names those cars (money.tracker_items carNames, the names my_cars gives them too)
+  // and takes the tracker out of all of them at once (save_doctor.untrack_all), so the button says "all n cars".
+  // may: a car Save Doctor can take one out of (one of your own out in the world, or parked in a garage of a property, with a
+  // record). A name more such cars have than the row lists: which of them has the tracker is not known, so none says so (the
+  // switch under the garages still does it). On every save of this PC the names find exactly the cars (620 of 620)
+  const may = x => !!x && !x.pending && (x.where === 'personal' || (x.where === 'garage' && !!x.prop));
+  function trkOf(h, c) {
+    const T = h.tracker?.(); if (!T || !T.n || !may(c)) return null;
+    const k = T.names.filter(n=>n === c.name).length;
+    return k && h.mine().filter(x=>may(x) && x.name === c.name).length <= k ? T : null;
+  }
+  const TRK = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1.8"/><path d="M8.6 8.6a4.8 4.8 0 0 0 0 6.8M15.4 8.6a4.8 4.8 0 0 1 0 6.8M5.7 5.7a8.9 8.9 0 0 0 0 12.6M18.3 5.7a8.9 8.9 0 0 1 0 12.6M3.6 3.6l16.8 16.8"/></svg>';
+  function trkBtn(h, T, id) {
+    const one = T.n === 1, sub = T.on ? tx(h, one ? 'trkOnOne' : 'trkOnAll', {n:T.n, button:h.t('generate')}) : tx(h, one ? 'trkOne' : 'trkAll', {n:T.n});
+    return `<button type="button" class="gx-trk${T.on ? ' on' : ''}" id="${id}" data-action="toggleFeature" data-feature="tracker" aria-pressed="${T.on}" ${h.blocked() || (!T.open && !T.on) ? 'disabled' : ''}>`
+      + `<span class="gx-trk-i">${T.on ? h.icon('check') : TRK}</span><span class="gx-trk-t"><span class="gx-trk-h"><b>${te(h, T.on ? 'trkOn' : 'trkRemove')}</b>${trial(h)}</span><small>${h.esc(sub)}</small></span>${T.on ? `<span class="gx-trk-x">${h.icon('undo')}<span>${te(h, 'trkUndo')}</span></span>` : ''}</button>`;
   }
 
   // the outline of a car on a free spot: drawn here, side view
@@ -102,8 +130,13 @@
     const c = carOf(h, s), it = entry(h, s), pic = picture(h, it), name = nameOf(h, s), mine = !isNew(s), u = mine ? M.upOf(c) : null, sw = mine && c ? h.swapOf(c.g) : null;
     const sub = [it?.cls ? h.clsWord(it.cls) : '', it?.maker || ''].filter(Boolean).join(' · ') || placeText(h, s);
     const drag = mine && s.G !== 'out' && !sw && !off ? ' draggable="true"' : '';
-    return `<button type="button" class="gx-bay car ${tone(s.i)}${changed(h, M, s) ? ' changed' : ''}${sw ? ' going' : ''}${mine ? '' : ' new'}${h.landed(s.tok) ? ' land' : ''}" id="${id}" style="--i:${i % FIRST}" data-action="${s.G === 'out' ? 'gxOpen' : 'gpSpot'}"${at}${mine ? ` data-g="${h.esc(s.tok)}"` : ''} data-tok="${h.esc(s.tok)}"${drag} aria-haspopup="dialog" aria-label="${h.esc([name, placeText(h, s), s.G === 'out' ? '' : tx(h, 'spot', {n:s.k + 1})].filter(Boolean).join(', '))}">`
-      + `<span class="gx-scene">${room}${pic.back}</span>${pic.ride}${no}<span class="gx-tags">${tagsOf(h, M, s)}</span>${plate(h, mine ? plateOf(h, c) : '', mine ? '' : ' wait')}<span class="gx-cap"><b>${h.esc(name)}</b><small>${h.esc(sub)}</small>${lamps(h, c, u)}</span><span class="gx-cta">${h.icon(mine ? 'edit' : 'info')}${te(h, mine ? 'change' : 'look')}</span></button>`;
+    // a car whose tracker the switch takes out: the frame and the button under it (a button can't be inside the frame's own)
+    const T = mine && !sw ? trkOf(h, c) : null, twin = html => T ? `<div class="gx-twin" style="--i:${i % FIRST}">${html}${trkBtn(h, T, 'gx-t-' + ID(s.tok))}</div>` : html;
+    // its lamps as buttons, over the frame in a copy of its build (the same scene, plate and caption, unseen; the caption's two
+    // lines are one line high, as the name's): they stand exactly where the frame keeps their place, and move with it (garage-page.css)
+    const lit = mine && u ? lamps(h, c, u, true) : '', over = html => lit ? `<div class="gx-car">${html}<span class="gx-over" style="--i:${i % FIRST}"><span class="gx-scene"></span><span class="gx-plate"></span><span class="gx-cap"><b>\u200b</b><small>\u200b</small>${lit}</span></span></div>` : html;
+    return twin(over(`<button type="button" class="gx-bay car ${tone(s.i)}${changed(h, M, s) ? ' changed' : ''}${sw ? ' going' : ''}${mine ? '' : ' new'}${h.landed(s.tok) ? ' land' : ''}" id="${id}" style="--i:${i % FIRST}" data-action="${s.G === 'out' ? 'gxOpen' : 'gpSpot'}"${at}${mine ? ` data-g="${h.esc(s.tok)}"` : ''} data-tok="${h.esc(s.tok)}"${drag} aria-haspopup="dialog" aria-label="${h.esc([name, placeText(h, s), s.G === 'out' ? '' : tx(h, 'spot', {n:s.k + 1})].filter(Boolean).join(', '))}">`
+      + `<span class="gx-scene">${room}${pic.back}</span>${pic.ride}${no}<span class="gx-tags">${tagsOf(h, M, s)}</span>${plate(h, mine ? plateOf(h, c) : '', mine ? '' : ' wait')}<span class="gx-cap"><b>${h.esc(name)}</b><small>${h.esc(sub)}</small>${lamps(h, c, u)}</span><span class="gx-cta">${h.icon(mine ? 'edit' : 'info')}${te(h, mine ? 'change' : 'look')}</span></button>`));
   }
 
   // ---- the street: one line of garages
@@ -208,7 +241,7 @@
   function upTiles(h, c, u) {
     if (!u) return '';
     return `<section class="gx-ups"><h4>${te(h, 'upTitle')} ${trial(h)}</h4><div>${UPS.map(k=>{ const st = upState(h, c, u, k), body = `${upIcon(k)}<b>${te(h, k)}</b><small>${te(h, 'up_' + st)}</small>`;
-      return st === 'can' || st === 'go' ? `<button type="button" class="gx-up is-${st}" data-action="upPick" data-key="${h.esc(c.k)}" data-up="${k}" aria-pressed="${st === 'go'}" ${h.blocked() ? 'disabled' : ''}>${body}</button>` : `<span class="gx-up is-${st}"${upWhy(h, u, k, st)}>${body}</span>`; }).join('')}</div></section>`;
+      return st === 'can' || st === 'go' ? `<button type="button" class="gx-up is-${st}" data-action="upPick" data-key="${h.esc(c.k)}" data-up="${k}" aria-pressed="${st === 'go'}" ${h.blocked() ? 'disabled' : ''}>${body}</button>` : `<span class="gx-up is-${st}" data-up="${k}"${upWhy(h, u, k, st)}>${body}</span>`; }).join('')}</div></section>`;
   }
   // Move: where the car can go is shown in its card, so the page behind stays where it is. The free spots first, then the cars
   // it can trade places with; its own garage first in both
@@ -228,11 +261,11 @@
     let body = '';
     if (!mine) body = line(h, 'ok', 'check', tx(h, 'newNote', {button:h.t('generate')})) + `<div class="oz-acts">${act(h, '', 'gpUnNew', 'undo', tx(h, 'takeOut'), '', `data-tok="${h.esc(s.tok)}"`)}</div>`;
     else {
-      const R = h.rules(c), sw = h.swapOf(c.g), g = `data-g="${h.esc(c.g)}"`, moved = h.moved(c.g);
+      const R = h.rules(c), sw = h.swapOf(c.g), g = `data-g="${h.esc(c.g)}"`, moved = h.moved(c.g), T = trkOf(h, c);
       const studio = R.studio ? act(h, 'main', 'studioOpen', 'sparkle', tx(h, h.tuned(c) ? 'studioOn' : 'studio'), tx(h, 'studioSub'), `data-id="${h.esc(c.id)}" data-own="${h.esc(c.k)}"`) : '';
       if (S.to === c.g && R.move) body = whereTo(h, M, s);
       else if (sw) body = h.swapStrip(c.g) + line(h, 'warn', 'swap', tx(h, 'swapNote', {button:h.t('generate')})) + `<div class="oz-acts">${act(h, '', 'rpUndo', 'undo', tx(h, 'undoSwap'), '', g)}</div>`;
-      else body = (moved ? line(h, 'ok', 'check', tx(h, 'movedNote', {button:h.t('generate')})) : '') + `<div class="oz-acts">${studio}</div>` + upTiles(h, c, M.upOf(c))
+      else body = (moved ? line(h, 'ok', 'check', tx(h, 'movedNote', {button:h.t('generate')})) : '') + `<div class="oz-acts">${studio}</div>` + (T ? trkBtn(h, T, 'gx-tc-' + ID(c.g)) : '') + upTiles(h, c, M.upOf(c))
         + `<div class="gx-acts">${moved ? act(h, '', 'gpBack', 'undo', tx(h, 'moveBack'), '', g) : ''}${R.move ? act(h, '', 'gxMove', 'swap', tx(h, 'move'), tx(h, 'moveSub'), g) : ''}${R.here ? act(h, '', 'rpOpen', 'car', tx(h, 'swapHere'), tx(h, 'swapHereSub'), g + ' data-way="garage"') : ''}${R.app ? act(h, '', 'rpOpen', 'phone', tx(h, 'swapApp'), tx(h, 'swapAppSub'), g + ' data-way="phone"') : ''}${h.canShare(c.k) ? act(h, '', 'shcShareCar', 'share', h.t('shcShare'), h.t('shcShareTitle'), `data-k="${h.esc(c.k)}"`) : ''}${R.remove ? act(h, S.ask === c.g ? 'bad sure' : 'bad', S.ask === c.g ? 'scGo' : 'gxAsk', S.ask === c.g ? 'alert' : 'trash', tx(h, S.ask === c.g ? 'sure' : 'remove'), tx(h, 'removeSub'), g) : ''}</div>`
         + (R.why ? `<p class="gx-why">${h.icon('lock')}<span>${te(h, 'why_' + R.why)}</span></p>` : '');
     }
@@ -250,6 +283,13 @@
   function open(tok, h, el) { go(tok); window.PopCard?.open(api, h, el); if (!window.PopCard) h.render(); }
   // the card shows something else now: from its top, and the keyboard stays in it
   function top() { const b = document.getElementById?.('pop-body'), c = document.getElementById?.('pop-card'); if (b) b.scrollTop = 0; if (c) { c.scrollTop = 0; c.focus?.({preventScroll:true}); } }
+  // the card at one part (a lamp of the frame was pressed): the part is brought into view, and its button there gets the
+  // keyboard; a part with no button in the card (fitted, or another part in its place) leaves the keyboard on the card
+  function partIn(k) {
+    const c = document.getElementById?.('pop-card'), b = c?.querySelector?.(`[data-action="upPick"][data-up="${k}"]`), at = b || c?.querySelector?.(`.gx-up[data-up="${k}"]`);
+    at?.scrollIntoView?.({block:'center', behavior:still() ? 'auto' : 'smooth'});
+    if (b && !b.disabled) b.focus?.({preventScroll:true});
+  }
   // another window opens in its place: that draw takes the card away
   function shut() { if (window.PopCard?.by() === api) { window.PopCard.reset(); closed(); } }
   // a new car stands in its garage: that garage is the picked one, and the car is brought into view if it is not
@@ -279,6 +319,7 @@
     if (name === 'gxWide') { S.wide = !S.wide; h.render(); return true; }
     if (name === 'gxSlide') { const row = h.find('#gx-doors'); row?.scrollBy?.({left:(Number(d.d) < 0 ? -1 : 1) * Math.max(200, row.clientWidth * .82), behavior:still() ? 'auto' : 'smooth'}); return true; }
     if (name === 'gxOpen') { open(String(d.tok || ''), h, el); return true; }
+    if (name === 'gxPart') { open(String(d.tok || ''), h, el); if (UPS.includes(d.up)) partIn(d.up); return true; }   // a lamp: the card, at that part
     if (name === 'gxAsk') { S.ask = String(d.g || ''); h.render(); return true; }
     if (name === 'gxMove') { S.to = S.to === d.g || h.blocked() ? '' : String(d.g || ''); S.ask = ''; h.render(); top(); return true; }
     if (name === 'gxTo') { const g = S.to; S.to = ''; if (g && g === S.pop) h.place(g, String(d.to || ''), Number(d.k)); h.render(); top(); return true; }

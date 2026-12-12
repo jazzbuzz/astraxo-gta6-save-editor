@@ -7,8 +7,10 @@
 // A category of its own (app.js CATS 'share'), page(h), four parts in this order: Paste a code (POST /api/share_read), My
 // cars (POST /api/share_car_code), My outfits (POST /api/share_outfit_code) and Ready builds (POST /api/share_picks, pictures
 // /pic/share/<stem>.webp through the page's picBox). Its old places, the bottom of Vehicles and of Clothing & Outfits, keep
-// one line with a button that opens the tab: zone(h, where). A "Share" button on a car or an outfit place elsewhere on the
-// page (shcShareCar) opens the tab with that code made and copied. A code is made from the save as it was opened: a car or
+// one line with a button that opens the tab: zone(h, where). A "Share" button on a car elsewhere on the page (shcShareCar: its
+// row in Vehicles, its card in the Garage page) shows that car's code in a small window right there, made and copied as the
+// tab's own Copy code does it: dialog(h), drawn by app.js outside the page (2026-12-12; before, it opened this tab). An outfit
+// place has its own Share in Outfits, My wardrobe (ui/outfits.js). A code is made from the save as it was opened: a car or
 // outfit with a change picked here says on its row and in the message of the copy that the code is without it (waits), and a
 // code that some can't add says who (limits).
 //
@@ -18,7 +20,8 @@
 // free place and its Undo, and the editor's own setter). Everything
 // from the engine or from a pasted text is shown through esc().
 //
-// app.js hands in a host object (shareHost there) and calls page(h), zone(h, where), action(name, el, h) and input(el, h).
+// app.js hands in a host object (shareHost there) and calls page(h), zone(h, where), action(name, el, h) and input(el, h), and
+// for the small window opened(), dialog(h), key(event, h) and shut(); ui/share-parts.js asks dlgCar(), the car of that window.
 // window.ShareParts (ui/share-parts.js: the car parts codes SGP1 to SGP3, files with several outfits or cars) is asked where
 // it has a part: its file button, a text or file that is its own, the card of its answer, its button in a car's row. A page
 // without that file works the same without them.
@@ -27,15 +30,17 @@
   const MAX_TEXT = 32000, FIRST = 8, WHO_KEY = ['lucia', 'jason'], HEX8 = /^[0-9a-f]{8}$/;
   const WORN = 'worn';          // the "outfit place" of what a character has on (engine/sharecodes.py WORN)
   const GENERIC = 'cbe62f7c';   // the game's own "Outfit" name (the Outfit editor's generic), used when its answer gives none
-  const S = {text:'', clip:'', reading:false, read:null, err:null, msgs:new Map(), busy:'', run:null, picks:null, all:false, made:new Map(), forSave:null, lang:''};
+  // dlg: the small window with one car's code, {k, key, name, el, pop} (dialog below), null when none is open
+  const S = {text:'', clip:'', reading:false, read:null, err:null, msgs:new Map(), busy:'', run:null, picks:null, all:false, made:new Map(), forSave:null, lang:'', dlg:null};
   // an Add that waits (for the car list, for the Outfit editor's check) is one run. A save change ends it; Clear text and a
   // new Read end the Add of the pasted code. What comes back after that adds nothing, says nothing and leaves a newer Add's
   // button alone (second review 2026-12-11)
   const endRun = () => { S.busy = ''; S.run = null; };
-  // another save (or this one read again) is open now: the messages and the codes made from the save before go
+  // another save (or this one read again) is open now: the messages and the codes made from the save before go, and so does
+  // the small window with one of those codes
   function sync(h) {
     const now = h.selected() + '|' + (h.rev ? h.rev() : '');
-    if (S.forSave !== now) { S.forSave = now; S.msgs.clear(); S.made.clear(); S.all = false; endRun(); }
+    if (S.forSave !== now) { S.forSave = now; S.msgs.clear(); S.made.clear(); S.all = false; S.dlg = null; endRun(); }
     const lang = h.lang ? h.lang() : '';   // what an Add said is kept as words: another language takes it away
     if (S.lang !== lang) { S.lang = lang; S.msgs.clear(); }
   }
@@ -195,6 +200,66 @@
     return `<section class="shc-line ecat-share" id="shc-zone" data-where="${where === 'clothing' ? 'clothing' : 'vehicles'}"><span class="shc-line-ico" aria-hidden="true">${h.icon('share')}</span><p><b>${h.esc(h.t('shcName'))} <em class="trial-chip">${h.esc(h.t('trialTag'))}</em></b><small>${h.esc(h.t('shcOldLine'))}</small></p>${h.button(h.t('shcOpen'), 'shcOpen', 'small-btn shc-open')}</section>`;
   }
 
+  // ---- one car's code in a small window ---------------------------------------------------------------------------------
+  // 2026-12-12 (the owner, about Share on a car: "should show at least the code of the item i press no need to send me to this
+  // page!"): Share on a car outside this tab (its row in Vehicles, its card in the Garage page) no longer opens this tab and
+  // its long list. A small window opens over the page, right where it was pressed: the car's name, its code made and copied
+  // by this tab's own Copy code (makeCar, S.made: the same code, message, notes and refusals as its row here), Copy code again,
+  // Copy short code and Copy parts where its row here offers them, and the way out: Close, Escape, a click beside it. The
+  // keyboard goes into it and back to the Share button after. app.js draws it at every draw of the page, outside the page and
+  // its windows (#shc-root), so a redraw keeps it; another save or another screen closes it (sync, shut). A code or parts
+  // code that comes back after its window was closed is not copied (wanted, share-parts.js make), nor is the code of an
+  // outfit place that comes back while a window is open (outfits.js share)
+  const opened = () => !!S.dlg;
+  function dialog(h) {
+    if (!S.dlg) return '';
+    sync(h);   // another save, or this one read again: the window goes with the codes of the save before
+    const d = S.dlg;
+    if (!d) return '';
+    const m = S.made.get(d.key), busy = !m || !!m.busy, c = ownCars(h).find(x=>x.k === d.k), x = c ? h.carText(c) : null;
+    const name = x?.name || d.name || d.k, sub = [x?.sub || '', String(c?.plate || '').trim()].filter(Boolean).join(' · ');
+    const old = waits(h, d.key), short = !busy && m.view === 'short' && !!m.short, limit = !busy && m.code ? limits(h, m) : '';
+    // while it is made, a refusal (the words its row here would show), or the code with the notes its row here has
+    const body = busy ? `<p class="muted small" id="shc-dlg-wait" role="status">${h.esc(h.t('shcDlgMaking'))}</p>` : m.error ? errHtml(h, m.error)
+      : `${limit ? warnHtml(h, limit, 'shc-limit') : ''}${!old && h.picksGone?.() ? warnHtml(h, h.t('shcMakeNow'), 'shc-gone') : ''}<label class="shc-label" for="shc-dlg-code">${h.esc(h.t(short ? 'shcShortLabel' : 'shcCodeLabel'))}</label>`
+        + `<textarea id="shc-dlg-code" class="text-input mono shc-code" rows="3" readonly spellcheck="false">${h.esc(short ? m.short : m.code)}</textarea>`;
+    const more = !busy && m.short ? h.button(h.t('shcCopyShort'), 'shcCopyShort', 'ghost small-btn', false, `id="shc-dlg-short" data-key="${h.esc(d.key)}"`) : '';
+    const parts = window.ShareParts?.own(h, d.k, 'ghost small-btn') || '';   // its Copy parts, as in its row here
+    return `<div class="shc-dlg-layer"><div class="shc-dlg-scrim" data-action="shcDlgClose"></div>`
+      + `<section class="shc-dlg ecat-share" id="shc-dlg" role="dialog" aria-modal="true" aria-labelledby="shc-dlg-title" tabindex="-1">`
+      + `<div class="shc-res-head shc-dlg-head"><span class="shc-res-ico" aria-hidden="true">${h.icon('car')}</span><div class="shc-res-t"><h2 id="shc-dlg-title">${h.esc(h.tv('shcDlgTitle', {name}))}</h2>${sub ? `<small>${h.esc(sub)}</small>` : ''}</div>${trial(h)}`
+      + `<button type="button" class="shc-dlg-x" id="shc-dlg-x" data-action="shcDlgClose" aria-label="${h.esc(h.t('shcDlgClose'))}" title="${h.esc(h.t('shcDlgClose'))}">${h.icon('x')}</button></div>`
+      + `<div class="shc-dlg-body">${old ? warnHtml(h, h.t('shcOldCode'), 'shc-old') : ''}${body}</div>`
+      + `<div class="shc-acts shc-dlg-acts">${h.button(h.t('shcCopy'), 'shcDlgCopy', 'primary small-btn', busy, `id="shc-dlg-copy" data-k="${h.esc(d.k)}"`)}${more}</div>`
+      + `${more ? `<p class="muted small shc-short-note">${h.esc(h.t('shcShortNote'))}</p>` : ''}${parts ? `<div class="shc-acts shc-dlg-parts">${parts}</div>` : ''}</section></div>`;
+  }
+  // el: the Share button that was pressed (the keyboard goes back to it); pop: it stands on a pop-out card (the Garage page's),
+  // which stays open under the window
+  function openDlg(h, k, el) {
+    sync(h);
+    const c = ownCars(h).find(x=>x.k === k);
+    S.dlg = {k, key:'c' + k, name:c ? h.carText(c).name : '', el:el || null, pop:!!el?.closest?.('#pop-card')};
+    h.render();
+    h.find('#shc-dlg')?.focus?.({preventScroll:true});
+    void makeCar(h, k);   // as Copy code in its row here: made and copied, or copied again when it was made before
+  }
+  // closed: the keyboard goes back to the Share button, the same one or the one drawn in its place
+  function close(h) {
+    const d = S.dlg;
+    if (!d) return;
+    S.dlg = null; h.render();
+    const sel = `[data-action="shcShareCar"][data-k="${d.k}"]`, same = b => !!b?.isConnected && b.getAttribute?.('data-action') === 'shcShareCar' && b.getAttribute?.('data-k') === d.k;
+    const back = same(d.el) ? d.el : h.find((d.pop ? '#pop-card ' : '#page-content ') + sel) || h.find(sel);
+    back?.focus?.({preventScroll:true});
+  }
+  // the keys while it is open: Escape closes it, and no key goes to the page or the card under it
+  function key(event, h) {
+    if (!S.dlg) return false;
+    if (event?.key === 'Escape') { event.preventDefault?.(); close(h); }
+    return true;
+  }
+  function shut() { S.dlg = null; }   // another screen: app.js draws no window there
+
   // ---- work -------------------------------------------------------------------------------------------------------------
   const later = fn => { Promise.resolve().then(fn); };   // asked while the page draws: it runs after that draw
   const demo = () => window.SaveDemoShare;
@@ -301,6 +366,12 @@
     } catch (e) { if (S.run !== run) return; S.msgs.set(key, {kind:'bad', text:h.tv('shcOeNo', {why:names(r, e?.detail || e?.code || e)})}); }
     endRun(); h.render();
   }
+  // a code that comes back is copied, with its message, only for the one who still waits for it: the small window of that
+  // car, or the tab when no window asked for it and none is open. A window closed while its code was made waits for nothing:
+  // the code stays in its row of the tab, and the clipboard and the messages are left alone, also when the window of another
+  // car is open now (review 2026-12-12: else that late code went over the code the open window shows, with a second "Code
+  // copied"). by: the key of the window that asked, '' the tab
+  const wanted = (key, by) => S.dlg ? S.dlg.key === key : !by;
   // the code of an own car or outfit, made from the save as it is and copied. Asked again it is copied at once (a browser
   // that lets a page copy only right on a click takes it the second time)
   async function make(h, key, route, body) {
@@ -308,7 +379,7 @@
     if (had?.busy) return;
     if (had?.code) { had.view = ''; h.render(); await copy(h, had.code, key); return; }
     S.made.set(key, {busy:true}); h.render();
-    const sel = h.selected(), at = S.forSave;   // the save this code is made from, and which read of it
+    const sel = h.selected(), at = S.forSave, by = S.dlg?.key || '';   // the save this code is made from, which read of it, and who asked
     let m;
     try {
       const r = h.MOCK ? demo()[route === 'share_car_code' ? 'carCode' : 'outfitCode'](body) : await h.request(route, body);
@@ -319,7 +390,7 @@
     // another save is open now, or this one was read again: a card with the same key must not get a code of the save before
     if (h.selected() !== sel || S.forSave !== at) return;
     S.made.set(key, m); h.render();
-    if (m.code) await copy(h, m.code, key);
+    if (m.code && wanted(key, by)) await copy(h, m.code, key);
   }
   // key: the row of a code made here. The message says in short what that row says
   async function copy(h, text, key = '') {
@@ -352,8 +423,11 @@
       case 'shcCopyShort': { const key = String(el.dataset.key || ''), m = S.made.get(key); if (m?.short) { m.view = 'short'; h.render(); void copy(h, m.short, key); } return true; }
       case 'shcMakeOutfit': if (HEX8.test(slot) || slot === WORN) void makeOutfit(h, n, slot); return true;
       case 'shcMakeCar': if (HEX8.test(k)) void makeCar(h, k); return true;
-      // "Share" on a car in Vehicles: the tab, that code made and copied, its row in view (a saved outfit: Outfits, My wardrobe)
-      case 'shcShareCar': if (HEX8.test(k)) { h.open(); if (ownCars(h).findIndex(c=>c.k === k) >= FIRST) S.all = true; void makeCar(h, k); h.scrollTo('shc-row-' + idOf('c' + k)); } return true;
+      // "Share" on a car in Vehicles or in the Garage page: its code in the small window, right there (a saved outfit: Outfits,
+      // My wardrobe). Its Copy code copies it again as the row's Copy code here does; Close, a click beside it
+      case 'shcShareCar': if (HEX8.test(k)) openDlg(h, k, el); return true;
+      case 'shcDlgCopy': if (HEX8.test(k) && S.dlg?.k === k) void makeCar(h, k); return true;
+      case 'shcDlgClose': close(h); return true;
       case 'shcGoCars': h.goCars(); return true;
       case 'shcGoOutfits': { const r = el?.dataset?.key ? readOf(String(el.dataset.key)) : null; if (r?.kind === 'outfit') void h.openOutfit(r); else h.goOutfits(n, HEX8.test(slot) ? slot : ''); return true; }
       default: return false;
@@ -367,6 +441,7 @@
     if (b) b.disabled = S.reading || !S.text.trim();
     return true;
   }
-  function reset() { clear(); S.msgs.clear(); S.made.clear(); S.all = false; endRun(); S.picks = null; }
-  window.ShareCodes = Object.freeze({page, zone, action, input, reset, _state:S});
+  function reset() { clear(); S.msgs.clear(); S.made.clear(); S.all = false; S.dlg = null; endRun(); S.picks = null; }
+  const dlgCar = () => S.dlg?.k || '';   // the car of the small window that is open, '' when none is (ui/share-parts.js asks it)
+  window.ShareCodes = Object.freeze({page, zone, action, input, reset, opened, dialog, key, shut, dlgCar, _state:S});
 })();

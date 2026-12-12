@@ -80,8 +80,9 @@ def old_cards(b):
 
 
 def trophy_ids(b):
-    """Every trophy the page offers a button for on this save."""
-    return [r['id'] for r in T.read(b)['trophies'] if r.get('settable') and not r.get('blocked') and not r.get('given')
+    """Every trophy the page offers a button for on this save (2026-12-12: one the save marks as given too, when its
+    progress is not done: the mark alone is not proof)."""
+    return [r['id'] for r in T.read(b)['trophies'] if r.get('settable') and not r.get('blocked')
             and r.get('state') not in ('done', 'unknown')]
 
 

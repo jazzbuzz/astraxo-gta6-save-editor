@@ -129,6 +129,7 @@
 .oz-mine-h{display:flex;align-items:stretch;gap:12px;margin:0 0 16px}
 .oz-meter{flex:1 1 auto;display:grid;grid-template-columns:auto minmax(120px,1fr) auto;align-items:center;gap:8px 20px;min-height:60px;padding:10px 20px;border-radius:18px;background:linear-gradient(100deg,rgba(var(--who),.20),rgba(255,255,255,.04) 58%),#1c1039;box-shadow:inset 0 0 0 1px var(--line-2)}
 .oz-meter b{font:800 17px/1.2 var(--font-ui);font-variant-numeric:tabular-nums}
+.oz-meter b .oz-hidn{display:block;margin-top:3px;font:600 12.5px/1.25 var(--font-ui);color:rgba(255,255,255,.74)}   /* 0.9.6: "1 of them hidden by the game" */
 .oz-pips{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
 .oz-pips i{height:12px;border-radius:6px;background:rgba(255,255,255,.12);box-shadow:inset 0 2px 4px rgba(0,0,0,.45);transition:background-color .2s}
 .oz-pips i.in{background:linear-gradient(90deg,#ff4d94,#ff8a45);box-shadow:0 0 12px -3px rgba(255,90,120,.9)}
@@ -181,6 +182,11 @@
 .oz-extra li.on{box-shadow:inset 0 0 0 1.5px var(--gold)}
 .oz-off{display:flex;align-items:flex-start;gap:10px;margin:14px 0 0;padding:12px 15px;border-radius:14px;color:#d8efff;background:var(--info-soft);box-shadow:inset 0 0 0 1px rgba(111,208,255,.35);font-size:14px;line-height:1.45}
 .oz-off .ico{margin-top:1px;color:var(--info)}
+/* 2026-12-12 (audit): how to wear a new outfit in the game (My wardrobe and the card); another look stays on at load */
+.oz-how{display:flex;align-items:flex-start;gap:10px;margin:14px 0 0;padding:11px 14px;border-radius:14px;color:var(--ink-2);background:rgba(255,200,107,.08);box-shadow:inset 0 0 0 1px rgba(255,200,107,.3);font-size:14px;line-height:1.45}
+.oz-how .ico{flex:none;margin-top:1px;color:#FFC86B}
+.pop-body .oz-how{margin:0}
+.oz-look-keep b{color:#fff;font-weight:700}
 
 /* ============================== Create ============================== */
 
