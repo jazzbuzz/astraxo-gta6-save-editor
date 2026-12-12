@@ -1,12 +1,14 @@
 # Every pull request says what it changes, why, and how it was tested: the three parts of the pull request template.
 # The check turns green as soon as each part has a few words, and runs again by itself when the description is edited.
 #
-# pull_request_target runs this file as it is on main, so a pull request cannot change the check itself. It is safe:
-# it never checks out or runs the pull request's code, it only reads the description, and its token has no rights.
+# It never checks out or runs the pull request's code: it only reads the description, and its token has no rights.
+# (It runs on pull_request, as the other checks do. GitHub keeps pull_request_target off for public repositories by
+# default, and that stays so. A pull request that changes this file changes its own check: the maintainer sees that in
+# the review.)
 name: Description
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions: {}
