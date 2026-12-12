@@ -5740,6 +5740,10 @@ async function catalogChecks() {
       name:k === 40 ? 'Hauners Brigade' : k === 41 ? 'Pegassi Tempesta (police slicktop, config 22)' : k === 7 ? 'HVY Rhino Tank' : k === 5 ? 'Grotti Jugular' : `Test car ${k}`,
       game:k === 40 ? 'Brigade' : k === 41 ? 'Tempesta' : k === 7 ? 'Rhino Tank' : k === 1 ? 'Buccaneer' : null, app:k === 1 ? 'Flying Machine' : null, ver:k === 41 ? 'police slicktop, config 22' : null}));
     cat.garages = []; cat.phone = {...cat.phone, rows:42, cars:41, pending:1, room:0, why:'full'};
+    // 2026-12-12: the save's phone-list row as the engine gives it on this full list (neon_vehicles.phone_items: value = rows,
+    // max = rows + room = 42). With the mock's own row (35 of 40) the Prepare check below passed while on a real full list
+    // the page cut the new car off (the owner: 3 cars out, 2 in by code, only the 3 out reached his PS5)
+    Object.assign(st.slots[0].items.find(i=>i.kind === 'phonecars'), {value:42, max:42, rows:42, cars:41, pending:1, room:0, why:'full'});
     const r7 = createHarness(false); await flush();
     r7.sandbox.fetch = async(url,options = {})=>{ if (options.method === 'POST') { const body = JSON.parse(options.body || '{}'); sent.push({url,body});
         return {ok:true,json:async()=>url === '/api/catalog' ? JSON.parse(JSON.stringify(body.kind === 'vehicles' ? cat : D.catalog(body.kind,body.inv,'vehicles',st.policy))) : url === '/api/patch' ? {job:'j-085d'} : {}}; }
@@ -5828,7 +5832,7 @@ async function catalogChecks() {
     r7.click('[data-action="studioDone"]'); await flush();
     r7.click('[data-action="patch"]'); await flush();
     { const b = sent.filter(x=>x.url === '/api/patch').at(-1)?.body, ph = b?.changes.find(c=>c.src === 'phone'), gm = b?.changes.find(c=>c.src === 'garagemove');
-      check(ph && JSON.stringify(ph.pick) === JSON.stringify(['akane|p=ABC 123']) && gm && gm.swap.length === 3,'Prepare: the new car goes with its plate (akane|p=ABC 123), the 3 cars out with it'); }
+      check(ph && ph.value === 42 && ph.newValue === 43 && JSON.stringify(ph.pick) === JSON.stringify(['akane|p=ABC 123']) && gm && gm.swap.length === 3,'Prepare: the new car goes with its plate (akane|p=ABC 123), the 3 cars out with it (phone 42 -> 43)'); }
     // owned cars: a plate the Trial lets through can be typed; any other reason still says why not
     { const own = {k:'0000beef',plate:'BOB  RU',plateWhy:'street_record',plateTrial:true,rim:null,paint:null,mods:{}}, locked = {...own, k:'0000dead', plateWhy:'layout', plateTrial:false};
       cat.items.find(x=>x.id === 'emerus').own = [own, locked];
@@ -5840,6 +5844,72 @@ async function catalogChecks() {
       r8.click('[data-action="studioClose"]'); await flush();
       r8.click('[data-action="studioOpen"][data-own="0000dead"]'); await flush(); r8.click('[data-action="studioTab"][data-tab="plate"]'); await flush();
       check(!r8.root.querySelector('#studio-plate') && deep(r8.root.querySelector('.st-plate-how')).includes('can’t be changed'),'Car Studio, a plate no Trial covers: no box, and it says why'); }
+  }
+  // 2026-12-12 (the owner's PS5 test, "i dont have both of them in the app"): on a FULL phone list (the engine's row: value =
+  // rows, max = rows + room = rows) cars taken out make room for cars added in the same Prepare. The page capped the phone
+  // row at max, so only the cars out were sent. P1 is his case (40 full, 3 out, 2 in), P2 undoes the removals (no room: nothing
+  // may go), P3 takes 2 garage cars out (Garage planner) and 1 other, P4 mixes Replace, Remove and an add, P5 keeps the Items
+  // ceiling. From the review's probes (they failed on the old page for P1, P3 and P4)
+  { const G = k => String(7700000000000 + k), pickOf = (b, src) => b?.changes.find(c=>c.src === src);
+    const scene = async ({rows = 40, garageKs = [], room = 0, why = 'full', itemsNow, itemsMax}) => {
+      const st = D.create('vehicles').state, cat = D.catalog('vehicles',0,'vehicles',st.policy), sent = [], base = cat.mine;
+      cat.mine = Array.from({length:rows}, (_, k)=>({...base[k % base.length], g:G(k), row:k, cut:k >= 40, k:'', drive:[], driveN:{}, last:false, spot:garageKs.includes(k),
+        street:k === 0, where:k === 0 ? 'personal' : garageKs.includes(k) ? 'garage' : 'exclusive', garage:garageKs.includes(k) ? 'Vinewood house' : null, swap:true, pending:false,
+        plateWhy:'not_parked', plateTrial:false, name:`Test car ${k}`, game:null, app:null, ver:null}));
+      cat.garages = garageKs.length ? [{g:'7700000000000001', prop:'a1b20000', name:'Vinewood house', spots:garageKs.length + 2, cars:Object.fromEntries(garageKs.map((k, j)=>[String(j), G(k)]))}] : [];
+      const extra = itemsMax !== undefined ? {itemsNow, itemsMax} : {};
+      cat.phone = {...cat.phone, rows, cars:rows, pending:0, room, why, ...extra};
+      Object.assign(st.slots[0].items.find(i=>i.kind === 'phonecars'), {value:rows, max:rows + room, rows, cars:rows, pending:0, room, why, ...extra});
+      const r = createHarness(false); await flush();
+      r.sandbox.fetch = async(url,options = {})=>{ if (options.method === 'POST') { const body = JSON.parse(options.body || '{}'); sent.push({url,body});
+          return {ok:true,json:async()=>url === '/api/catalog' ? JSON.parse(JSON.stringify(body.kind === 'vehicles' ? cat : D.catalog(body.kind,body.inv,'vehicles',st.policy))) : url === '/api/patch' ? {job:'j-full'} : {}}; }
+        return {ok:true,json:async()=>JSON.parse(JSON.stringify(st))}; };
+      await r.timeouts.pop().fn(); r.click('[data-action="edCat"][data-cat="vehicles"]'); await flush(); await flush();
+      const Q = s => r.root.querySelector(s), QA = s => r.root.querySelectorAll(s);
+      const count = () => `${deep(Q('.sc-count b')).trim()}/${(deep(Q('.sc-count')).match(/\/\s*(\d+)/) || [])[1]}`;
+      const go = async k => { r.dispatch('click', QA('[data-action="scGo"]').find(b=>b.attrs['data-g'] === G(k))); await flush(); };
+      const keep = async k => { r.dispatch('click', Q(`[data-action="scKeep"][data-g="${G(k)}"]`)); await flush(); };
+      const add = async id => { if (!Q('.sc-pick')) { r.click('[data-action="scOpen"]'); await flush(); } const b = Q(`[data-action="scAdd"][data-id="${id}"]`); if (b) { r.dispatch('click', b); await flush(); } return !!b; };
+      const close = async () => { if (Q('[data-action="scClose"]')) { r.click('[data-action="scClose"]'); await flush(); } };
+      const prepare = async () => { const n = sent.filter(x=>x.url === '/api/patch').length, b = Q('[data-action="patch"]'), dis = !b || 'disabled' in b.attrs;
+        r.click('[data-action="patch"]'); await flush(); const all = sent.filter(x=>x.url === '/api/patch'); return {disabled:dis, body:all.length > n ? all.at(-1).body : null}; };
+      return {r, Q, QA, count, go, keep, add, close, prepare};
+    };
+    { const s = await scene({rows:40});
+      for (const k of [5, 9, 10]) await s.go(k);
+      check(s.count().includes('37/40') && !!s.Q('[data-action="scOpen"]'), 'Full phone list, 3 cars out: 37/40 and Add car is back');
+      const a1 = await s.add('akane'), a2 = await s.add('avarus'); await s.close();
+      check(a1 && a2 && s.count().includes('39/40'), 'Full phone list, 3 out and 2 added: 39/40');
+      const p = await s.prepare(), ph = pickOf(p.body, 'phone'), gm = pickOf(p.body, 'garagemove');
+      check(!p.disabled && ph && ph.value === 40 && ph.newValue === 42 && JSON.stringify(ph.pick) === '["akane","avarus"]' && !('swap' in ph) && gm && JSON.stringify(gm.swap) === JSON.stringify([G(5), G(9), G(10)]),
+        'Full phone list, 3 out and 2 in (the owner\'s case): Prepare sends the phone change 40 -> 42 with both cars, and the 3 cars out');
+      for (const k of [5, 9, 10]) await s.keep(k);
+      const p2 = await s.prepare();
+      check(p2.disabled && !p2.body, 'The 3 cars kept again, the 2 adds still there (42 on a list of 40): Prepare is off and nothing is sent'); }
+    { const s = await scene({rows:40, garageKs:[5, 9]});
+      for (const k of [10, 5, 9]) await s.go(k);
+      const ok = [await s.add('akane'), await s.add('avarus'), await s.add('alvinov1')]; await s.close();
+      const p = await s.prepare(), ph = pickOf(p.body, 'phone'), gm = pickOf(p.body, 'garagemove');
+      check(ok.every(Boolean) && !p.disabled && ph && ph.newValue === 43 && ph.pick.length === 3 && gm && JSON.stringify(gm.swap) === JSON.stringify([G(5), G(9), G(10)]),
+        'Full phone list, 2 garage cars and 1 other out, 3 in: Prepare sends the phone change 40 -> 43 with the 3 cars'); }
+    { const s = await scene({rows:40});
+      for (const k of [9, 10]) await s.go(k);
+      s.r.click(`[data-action="rpOpen"][data-g="${G(2)}"]`); await flush(); await flush();
+      const pk = s.QA('.rp [data-action="rpIn"]')[0], inId = pk?.attrs['data-id'];
+      s.r.dispatch('click', pk); await flush();
+      s.r.click('[data-action="rpStep"][data-step="out"]'); await flush();
+      s.r.click('[data-action="rpStep"][data-step="in"]'); await flush();
+      s.r.dispatch('click', s.QA('.rp [data-action="rpIn"]').find(b=>b.attrs['data-id'] === inId)); await flush();
+      s.r.click('[data-action="rpDone"]'); await flush();
+      const other = ['akane','avarus','alvinov1'].find(x=>x !== inId), a = await s.add(other); await s.close();
+      const p = await s.prepare(), ph = pickOf(p.body, 'phone'), gm = pickOf(p.body, 'garagemove');
+      check(inId && a && !p.disabled && ph && ph.value === 40 && ph.newValue === 41 && JSON.stringify(ph.pick) === JSON.stringify([inId, other]) && JSON.stringify(ph.swap) === JSON.stringify([G(2)]) && gm && gm.swap.length === 2,
+        'Full phone list, 1 Replace, 2 out and 1 more added: Prepare sends the phone change 40 -> 41 (the Replace car in, then the added one) and the 2 cars out'); }
+    { const s = await scene({rows:30, room:2, why:null, itemsNow:5830, itemsMax:5832});
+      for (const k of [5, 9, 10]) await s.go(k);
+      await s.add('akane'); await s.add('avarus'); await s.add('alvinov1'); await s.close();
+      const p = await s.prepare(), ph = pickOf(p.body, 'phone');
+      check(!p.disabled && ph && ph.newValue === 32 && ph.pick.length === 2, 'Items room for 2: cars out do not open more than the Items ceiling allows (2 of 3 adds taken, phone 30 -> 32)'); }
   }
   // 0.6.5 the game's outfit list (Trial): Lucia 3 of 10 in use, Jason full (11 with the hidden 6th); add, Remove, replace
   { const sent = [], st6 = D.create('test_mode').state;

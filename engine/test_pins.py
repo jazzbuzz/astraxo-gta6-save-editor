@@ -132,7 +132,9 @@ NEW_MODULES = {
     # 2026-12-11, the review of the Share codes tab: a text with several codes gives the first that can be read and says how
     # many others there are ('others'); a made code says who can't add it: 'mayRefuse' (outfit), 'pickWhy' and 'saveGarage'
     # (car). The checks a code goes through stay as they were. Same test file
-    'sharecodes.py': 'c19b8cde5cdafb06e0adc500cdfb00acaa60fc6b0d653ca78c724e016eb9625f',
+    # 2026-12-12 Trial, in the owner's build only (merged_on): MERGED CARS. A car of its model with a few body parts of
+    # other cars (made by merging in the game) keeps its pick; partsCheck.merged counts them. Same test files
+    'sharecodes.py': 'e646ec5bbed6a48d64840180244610ea9ea192b0f98b0eb46617829b61a6e357',
     'vehiclecode.py': '0e5cc98b357fce8476891a56c7f4a971dfe7840b943ba9c39f16c78fdf39bd1c',
     # 2026-12-10 Trial, in the owner's build only: Play as Mandy. play_as.py writes the look into Lucia's entry of
     # PlayerAppearance and checks the result before it returns it; play_as_looks.py is its data (tools/gen_play_as.py

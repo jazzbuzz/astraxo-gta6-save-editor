@@ -26,6 +26,7 @@ sys.stdout.reconfigure(errors='replace')
 import money  # noqa: E402
 import neon_outfits as NO  # noqa: E402
 import neon_vehicles as nv  # noqa: E402
+import build_kind  # noqa: E402
 import sharecodes as S  # noqa: E402
 import vehiclecode as vc  # noqa: E402
 from sgx import featurelib as fl  # noqa: E402
@@ -328,6 +329,24 @@ check(all(a == b for a, b in res.values()) and all((b['pick'] is None) == (b['pi
       == {'as it is': None, 'a tracker word': 'share_tracker', 'the non-spawnable marker': 'share_tracker', 'a part of another car': 'share_wrong_part',
           'hardly a car': 'share_not_this_car', 'only a plate word': 'look_refused', 'an edition car': 'share_edition_car'},
       'C. a forged car as a short code gets exactly the answer of its long code, and no pick (%d cars)' % len(cars), whys)
+# MERGED CARS (sharecodes.merged_on, 2026-12-12): in the owner build a car of its model with one body part of another car
+# keeps its pick, as a short code too; one more than MERGED_MAX such parts does not. This tree (a users' build): as above
+_bm = int(bike['model'], 16)
+many = [w for w, ms in sorted(vc.body_owners().items()) if _bm not in ms and w not in S._tied_words(_bm) and w not in g.TRACKER_WORDS
+        and w not in nv.TRACKER_PARTS and w not in nv.PLATE_TEXT_WORDS and w not in (vc.MARKER, nv.OMITTED_PART)][:S.MERGED_MAX + 1]
+_ob = build_kind.OWNER_BUILD
+try:
+    build_kind.OWNER_BUILD = True
+    mo = {k: (S.read(vc.encode(c)), S.read(vc.encode2(c))) for k, c in
+          (('one', cars['a part of another car']), ('many', dict(bike, words=bike['words'] + ['%08x' % w for w in many])))}
+finally:
+    build_kind.OWNER_BUILD = _ob
+check(all(a == b for a, b in mo.values()) and len(many) == S.MERGED_MAX + 1 and not S.merged_on()
+      and mo['one'][1]['pick'] and (mo['one'][1]['pickWhy'], mo['one'][1]['partsCheck']['merged']) == (None, 1)
+      and (mo['many'][1]['pick'], mo['many'][1]['pickWhy'], mo['many'][1]['partsCheck']['merged']) == (None, 'share_wrong_part', 0)
+      and res['a part of another car'][1]['partsCheck']['merged'] == 0,
+      'C. MERGED CARS in the owner build, as a short code too: one body part of another car keeps the pick, %d do not; here '
+      '(a users\' build) it stays share_wrong_part' % len(many), {k: (b['pickWhy'], b['partsCheck']['merged']) for k, (a, b) in mo.items()})
 
 # ---------------------------------------------------------------------------------------------------------------- D
 print('D. every build and outfit Save Garage has here', flush=True)

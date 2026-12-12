@@ -26,6 +26,7 @@ sys.stdout.reconfigure(errors='replace')
 import money  # noqa: E402
 import neon_outfits as NO  # noqa: E402
 import neon_vehicles as nv  # noqa: E402
+import build_kind  # noqa: E402
 import sharecodes as S  # noqa: E402
 import vehiclecode as vc  # noqa: E402
 from sgx import featurelib as fl  # noqa: E402
@@ -122,13 +123,15 @@ check((rb['saveGarage'], rc['saveGarage']) == ((SG_BIKE, SG_CAR) if SG_HERE else
       (rb['saveGarage'], rc['saveGarage']))
 # 2026-12-11 (the lead's review of 80edcfd, F1): the parts check of a pasted car (read()'s partsCheck; part B forges codes).
 # The bike passes. The Comet holds four body parts Save Garage's lists know for other cars only: any other code like that
-# gets no pick, the Comet keeps its own because it is a ready build of ours (the lead: "leave it as it is for now")
+# gets no pick, the Comet keeps its own because it is a ready build of ours (the lead: "leave it as it is for now").
+# 'merged' (2026-12-12, MERGED CARS): 0 here, as in a users' build; part B switches the owner build on
 _pb, _pc = rb['partsCheck'], rc['partsCheck']
-check((_pb['n'], _pb['wrong'], _pb['refused'], _pb['detail'], _pb['ready']) == (121, 0, None, None, True)
+check((_pb['n'], _pb['wrong'], _pb['merged'], _pb['refused'], _pb['detail'], _pb['ready']) == (121, 0, 0, None, None, True)
       and _pb['tied'] >= 60 and _pb['unknown'] <= 24
-      and (_pc['n'], _pc['wrong'], _pc['refused'], _pc['detail'], _pc['ready']) == (204, 4, 'share_wrong_part', 'ea9e88a1', True)
+      and (_pc['n'], _pc['wrong'], _pc['merged'], _pc['refused'], _pc['detail'], _pc['ready']) == (204, 4, 0, 'share_wrong_part', 'ea9e88a1', True)
       and _pc['tied'] >= 60 and (_pb['wrongSg'], _pc['wrongSg']) == (0, 4) and _pb['only'] >= 1 and _pc['only'] >= 1
-      and set(_pb) == set(_pc) == {'n', 'tied', 'only', 'unknown', 'wrong', 'wrongSg', 'refused', 'detail', 'ready'}
+      and set(_pb) == set(_pc) == {'n', 'tied', 'only', 'unknown', 'wrong', 'wrongSg', 'merged', 'refused', 'detail', 'ready'}
+      and not S.merged_on() and S.MERGED_USERS is False
       and rc['pick'] and rc['pickWhy'] is None,
       'A. partsCheck: the bike passes (121 words, %d tied to the Sanchez, %d in no table); the Comet has 4 body parts of another car '
       '(the first: ea9e88a1) and keeps its pick as a ready build of ours' % (_pb['tied'], _pb['unknown']), (_pb, _pc))
@@ -243,7 +246,7 @@ check((_demo('SANCHEZ') or {}).get('saveGarage') == SG_BIKE and (_demo('COMET') 
       [(_demo(c) or {}).get('saveGarage') for c in ('SANCHEZ', 'COMET')])
 # partsCheck in the demo (2026-12-11): the counts tied and unknown come from the part lists and change with them, like the
 # names; the rest is fixed and compared
-_pk = lambda a: {k: (a or {}).get(k, '-') for k in ('n', 'wrong', 'wrongSg', 'refused', 'detail', 'ready')}   # noqa: E731
+_pk = lambda a: {k: (a or {}).get(k, '-') for k in ('n', 'wrong', 'wrongSg', 'merged', 'refused', 'detail', 'ready')}   # noqa: E731
 check(_pk((_demo('SANCHEZ') or {}).get('partsCheck')) == _pk(rb['partsCheck']) and _pk((_demo('COMET') or {}).get('partsCheck')) == _pk(rc['partsCheck'])
       and set((_demo('SANCHEZ') or {}).get('partsCheck') or ()) == set((_demo('COMET') or {}).get('partsCheck') or ()) == set(rb['partsCheck'])
       and 'partsCheck' not in (_demo('MASCOT') or {'partsCheck': 0}) and 'partsCheck' not in ro,
@@ -654,6 +657,83 @@ check(rc['partsCheck']['ready'] and rc['pick'] and (_c1['pick'], _c1['pickWhy'],
       and S._ready_parts() == {(cb['model'], tuple(cb['words'])), (cc['model'], tuple(cc['words']))},
       'B. only the exact parts of a ready build of ours keep a pick the rules refuse: the Comet less one word has none '
       '(share_wrong_part); the Comet\'s parts with no plate and no rows are still the ready build', (_pk5(_c1), _pk5(_c2)))
+# MERGED CARS (2026-12-12, sharecodes.merged_on): in the OWNER BUILD (build_kind.OWNER_BUILD, as tools\build_editor.ps1
+# -Kind owner writes it) a car of its model with up to MERGED_MAX body parts of other cars, and at most MERGED_SHARE of its
+# words, keeps its pick (players merge such parts onto a car in the game). Every answer above is this tree's, a users'
+# build: the same as before. The free build does not merge either; MERGED_USERS (False until the owner's PS5 test) gives
+# it to every build
+_fs = [w for w in ('%08x' % x for x in sorted(_owners)) if _mb not in _owners[int(w, 16)] and int(w, 16) not in _tied
+       and int(w, 16) not in _never][:S.MERGED_MAX + 1]
+_pm = lambda r: tuple(r['partsCheck'][k] for k in ('n', 'wrong', 'merged', 'refused'))   # noqa: E731
+# FREE_BUILD is put back as it was: the GitHub source's build_kind.py says FREE_BUILD = True (part F imports app after this)
+_NO = object()
+_ob0, _fb0, _mo = build_kind.OWNER_BUILD, getattr(build_kind, 'FREE_BUILD', _NO), {}
+_mu = [w for w in ('%08x' % (0x5eed0000 + i) for i in range(4000)) if int(w, 16) not in _known and int(w, 16) not in _never
+       and int(w, 16) not in _owners and int(w, 16) not in _tied][:90]                    # made-up words: in no table
+try:
+    build_kind.OWNER_BUILD = True
+    _mo['on'] = S.merged_on()
+    _mo['comet'], _mo['one'] = S.read(CAR), _rd(_real + [_foreign])
+    _mo['max'], _mo['over'] = _rd(_real + _fs[:S.MERGED_MAX]), _rd(_real + _fs)
+    _mo['k2'], _mo['k3'] = _rd(_t8 + _fs[:2]), _rd(_t8 + _fs[:3])
+    _mo['forged'], _mo['less'] = _rd(cc['words']), _rd(cc['words'][:-1], cc)
+    _mo['mix'] = [S._parts_check({'model': cb['model'], 'words': _real + _ps})['refused'] for _ps in (
+        ['%08x' % (p & 0xffffffff) for p in (_m.get('build') or {}).get('parts') or () if p != nv.OMITTED_PART]
+        for _mid, _m in sorted(nv.catalog_data()['offer'].items()) if _m['hash'] != _mb) if _ps]
+    # what the rule must not let in (the review, N5): a tracker or the marker word next to merged-size parts (read()'s own
+    # rule comes first), an edition or a held-back model, and merged-size parts with too many words in no table
+    _mo['tracker'] = [_rd(_real + [_foreign, '%08x' % _x]) for _x in (_tw, vc.MARKER)]
+    _mo['unknown'] = _rd(_real + _fs[:2] + _mu)
+    _mo['edition'] = []
+    for _c in EDITION:
+        try:
+            _x = S.read(_c)
+            _mo['edition'].append((_x['id'], _x['pick'], _x['pickWhy'], _x['kind'], _x['n']))
+        except fl.FeatureError as _e:
+            _mo['edition'].append((None, None, str(_e), 'vehicle', 122))
+    g.HELD_BACK[_mhb] = 'held back for this check'
+    try:
+        _mo['held'] = _rd(_real + [_foreign])
+    finally:
+        g.HELD_BACK.pop(_mhb, None)
+    build_kind.OWNER_BUILD, build_kind.FREE_BUILD = False, True
+    _mo['free'] = (S.merged_on(), _rd(_real + [_foreign]))
+    S.MERGED_USERS = True
+    _mo['users'] = (S.merged_on(), _rd(_real + [_foreign]))
+finally:
+    build_kind.OWNER_BUILD, S.MERGED_USERS = _ob0, False
+    if _fb0 is _NO:
+        build_kind.__dict__.pop('FREE_BUILD', None)
+    else:
+        build_kind.FREE_BUILD = _fb0
+_mix_on = sum(1 for x in _mo['mix'] if x is None)
+check(_mo['on'] is True and not S.merged_on() and build_kind.OWNER_BUILD is _ob0 and getattr(build_kind, 'FREE_BUILD', _NO) is _fb0
+      and len(_mo['tracker']) == 2 and all((x['pick'], x['pickWhy']) == (None, 'share_tracker') and x['partsCheck']['merged'] >= 1
+                                           for x in _mo['tracker'])
+      and len(_mu) == 90 and _mo['unknown']['partsCheck']['unknown'] >= 90
+      and (_mo['unknown']['pick'], _mo['unknown']['pickWhy'], _pm(_mo['unknown'])[1:]) == (None, 'share_wrong_part', (2, 0, 'share_wrong_part'))
+      and _mo['edition'] == _er and (_mo['held']['pick'], _mo['held']['pickWhy']) == (None, 'model_held_back') and _mhb not in g.HELD_BACK
+      and (S.MERGED_MAX, S.MERGED_SHARE) == (16, 0.20) and len(_fs) == S.MERGED_MAX + 1
+      and (_mo['comet']['pick'], _mo['comet']['pickWhy'], _pm(_mo['comet'])) == (rc['pick'], None, (204, 4, 4, None))
+      and _mo['one']['pick'] == 'sanchez|x=' + ''.join(_real + [_foreign]) and _mo['one']['pickWhy'] is None and _pm(_mo['one']) == (122, 1, 1, None)
+      and _mo['max']['pick'] == 'sanchez|x=' + ''.join(_real + _fs[:S.MERGED_MAX]) and _pm(_mo['max']) == (137, 16, 16, None)
+      and (_mo['over']['pick'], _mo['over']['pickWhy'], _pm(_mo['over'])) == (None, 'share_wrong_part', (138, 17, 0, 'share_wrong_part'))
+      and _mo['k2']['pick'] == 'sanchez|x=' + ''.join(_t8 + _fs[:2]) and _pm(_mo['k2']) == (10, 2, 2, None)
+      and (_mo['k3']['pick'], _mo['k3']['pickWhy'], _pm(_mo['k3'])) == (None, 'share_wrong_part', (11, 3, 0, 'share_wrong_part'))
+      and (_mo['forged']['pick'], _pm(_mo['forged'])[2:]) == (None, (0, 'share_wrong_part'))
+      and _mo['less']['pick'] == 'cometretro|x=' + ''.join(cc['words'][:-1]) and _mo['less']['pickWhy'] is None
+      and _mo['less']['partsCheck']['merged'] == _mo['less']['partsCheck']['wrong'] >= 3 and not _mo['less']['partsCheck']['ready']
+      and len(_mo['mix']) == len(_xm) and _mix_on >= len(_xk)
+      and _mo['free'][0] is False and _mo['free'][1]['pick'] is None and _pm(_mo['free'][1]) == (122, 1, 0, 'share_wrong_part')
+      and _mo['users'][0] is True and _mo['users'][1]['pick'] == _mo['one']['pick'] and _pm(_mo['users'][1]) == (122, 1, 1, None)
+      and (_f3['pick'], _f3['partsCheck']['merged']) == (None, 0) and (_c1['pick'], _c1['partsCheck']['merged']) == (None, 0),
+      'B. MERGED CARS in the owner build: the Comet and the real bike with one body part of another car keep their pick (merged 4 '
+      'and 1); 16 such parts keep it, 17 do not; 2 of 10 words keep it, 3 of 11 do not; the Comet\'s words as a Sanchez (no car '
+      'of that model) stay share_wrong_part; the Comet less one word is a merged car; a tracker or the marker word, an edition '
+      'or a held-back model, or too many words in no table next to such parts: no pick. The price, KNOWN LIMIT: the real bike with '
+      'another car\'s whole build added keeps its pick for %d of %d builds there (%d here). The free build does not merge, '
+      'MERGED_USERS gives it to every build, and this tree (users) answers as before' % (_mix_on, len(_mo['mix']), len(_xk)),
+      ({k: _pm(v) for k, v in _mo.items() if isinstance(v, dict)}, _mo['on'], _pm(_mo['free'][1]), _pm(_mo['users'][1]), _mix_on))
 FORGED_R = [_f1, _f2, _f3, _f4, _u5, _u80, _c1]
 FORGED = [x['code'] for x in FORGED_R]
 # F4 of the same review: neon_vehicles.look_parts itself refuses Save Garage's marker word (before, read() alone did), so no
@@ -750,6 +830,24 @@ _wp = [(si, k, r['partsCheck']['detail']) for si, k, r in _mr if r['partsCheck']
 check(len(_mr) >= 20 and not _odd and len(_wp) * 10 <= len(_mr),
       'C. the code of every real car here (%d) reads back with its pick, but for %d with a body part Save Garage\'s lists know for '
       'other cars only (share_wrong_part); none meets the limits of "a car of this model"' % (len(_mr), len(_wp)), (_odd[:3], _wp[:5]))
+# MERGED CARS (sharecodes.merged_on; the review of sg-merged, S3): as the owner build, the code of every real car here keeps
+# its pick, the ones with such a part too (merged == wrong, everything else of the parts check the same), and every other
+# one reads exactly as above
+_ob1 = build_kind.OWNER_BUILD
+try:
+    build_kind.OWNER_BUILD = True
+    _mo2 = [S.read(code) for _, _, code, _ in MADE]
+finally:
+    build_kind.OWNER_BUILD = _ob1
+_pc0 = lambda r: {k: v for k, v in r['partsCheck'].items() if k not in ('merged', 'refused')}   # noqa: E731
+_bad2 = [(si, k, r['pickWhy'], r['partsCheck']) for (si, k, r0), r in zip(_mr, _mo2)
+         if (r['pick'], r['pickWhy'], r['partsCheck']) != (r0['pick'], r0['pickWhy'], r0['partsCheck'])
+         and not (r0['partsCheck']['refused'] == 'share_wrong_part' and r['pick'] and r['pickWhy'] is None
+                  and r['partsCheck']['refused'] is None and r['partsCheck']['merged'] == r['partsCheck']['wrong'] >= 1
+                  and _pc0(r) == _pc0(r0))]
+check(len(_mo2) == len(_mr) >= 20 and not _bad2 and all(r['pick'] for r in _mo2) and not S.merged_on(),
+      'C. MERGED CARS in the owner build: the code of every real car here (%d) keeps its pick, the %d with a body part of another '
+      'car too (merged == wrong); the others read exactly as here' % (len(_mo2), len(_wp)), _bad2[:3])
 # where this engine/sgx carries Save Garage's own vehicleshare, its catalogue_check and the ported rule give the same
 # answer, and name the same word, on every one of these codes and on the forged ones of part B (rows left out: its rules
 # for rows are not ported, and no row of a code is written here)

@@ -42,11 +42,28 @@ pick (measured 2026-12-11 on the owner's saves):
     words are liveries, a slot the game shares between cars, so one of them is weak proof of the model. By chance
     it is rare: 26 of 7,796 whole parts lists of other real cars (before the "this model alone" rule 2,594 of them
     passed, and 5,503 of 10,922 whole catalog builds).
-What the game does with such a record is not tested. The other way round a real car can be refused: 4 of 280 real cars
-there hold a part Save Garage's lists give to another car (its import refuses them too), and a much changed car whose
-own parts our lists do not know gets share_not_this_car (none of the 280; 3 of them pass only by a special catalog
-build of ours). A refusal writes nothing. A ready build of engine/rims/shared_builds.json keeps its pick whatever the
-PARTS rules say (the tracker rule and the writer's own check still count): it is ours, and its note says what is known.
+What the game does with such a record is not tested. The other way round a real car can be refused: a much changed car
+whose own parts our lists do not know gets share_not_this_car (none of 280 real cars there; 3 of them pass only by a
+special catalog build of ours). A refusal writes nothing. A ready build of engine/rims/shared_builds.json keeps its pick
+whatever the PARTS rules say (the tracker rule and the writer's own check still count): it is ours, and its note says
+what is known.
+
+MERGED CARS (2026-12-12 Trial; the owner, on two players' cars whose codes Save Garage refuses: "one guy said it didnt
+work for him maybe we can fix them"). Players "merge" parts of other cars onto a car in the game: a Benefactor Schutzen
+with parts of three (a Dominator Buggy's bumper, bonnet, exhaust and more, a Windsor2's splitter and spoiler, a Neon's
+roof scoops), a Bravado Gauntlet Hellfire with parts of two (a police Buffalo's bull bar and bonnet, a Dominator Buggy's
+bumpers, exhaust and roof lights). Their codes hold body parts Save Garage's lists give to other cars only, and its
+import refuses them (share_wrong_part). So did this editor, and a few real cars on the owner's saves hold such a part
+too (5 of 219 on his 40 newest saves, 2026-12-12). In the OWNER BUILD a car that
+passes every other rule ("a car of this model", not too many words in no table) keeps its pick with up to MERGED_MAX
+such words, and at most MERGED_SHARE of its words: partsCheck.merged counts them, and the page says what Save Garage
+says about the code (its import refuses it). The two cars hold 9 of 184 and 6 of 195. Written into copies of 6 real
+saves on this PC, each came back word for word, Save Doctor found nothing new and Save Garage's reader read the saves.
+What the game shows is not tested on a PS5: the owner, 2026-12-12, "i want to test first". So the users' and the free
+edition's answers stay as before (merged_on: MERGED_USERS, False until he says) and only his own copy merges. More such
+parts, or such parts on what is no car of the model, stay share_wrong_part everywhere. The price, where it is on: a
+real car with another car's whole build added (a forged code, the second case above) keeps its pick wherever Save
+Garage's lists name a few of its parts too (in the test's mix with the real bike: all 463 builds, 227 where it is off).
 """
 import hashlib
 import json
@@ -54,6 +71,7 @@ import os
 import re
 import sys
 
+import build_kind
 import money
 import neon_outfits
 import neon_vehicles as nv
@@ -288,6 +306,24 @@ TIED_MIN, TIED_SHARE, UNKNOWN_SHARE = 8, 0.10, 0.40
 # limit cannot be 2), and so do the two cars the owner got from strangers (2 and 9). Every plain catalog model has 7 or
 # more such words. 0 turns the rule off.
 ONLY_MIN = 1
+# MERGED CARS (the docstring): the most body parts of other cars a car of the model may hold and keep its pick, in words
+# and as a share of its words. The two players' merged cars hold 9 (4.9%) and 6 (3.1%), real cars on the owner's saves 0
+# to 2 (5 of 219 on his 40 newest saves hold any); the limits sit at about twice and four times the most seen, so a code stuffed with parts of
+# many cars stays refused. They do NOT tell a merge from a forged mix: a real car with another car's whole build added
+# holds 0 to 8 such words (engine/test_share_codes.py, the KNOWN LIMIT of part B), and looks just like a merged car
+MERGED_MAX, MERGED_SHARE = 16, 0.20
+# Who gets merged cars: the owner's own copy (tools\build_editor.ps1 -Kind owner writes OWNER_BUILD = True into its
+# build_kind.py; the tree and the users' and free builds say False). MERGED_USERS True gives them to every build: only
+# when the owner says so, after his PS5 test (2026-12-12: "i want to test first")
+MERGED_USERS = False
+
+
+def merged_on():
+    """True where a merged car keeps its pick (MERGED CARS): the owner build, or every build once MERGED_USERS is True.
+    Asked at each read, as engine/sgpics.py asks build_kind, so a test can switch it."""
+    return MERGED_USERS is True or getattr(build_kind, 'OWNER_BUILD', False) is True
+
+
 _PARTS = {}
 
 
@@ -354,8 +390,11 @@ def _parts_check(car):
     words left out), 'tied': those our lists tie to the model, 'only': the different ones among them that our lists
     know for this model alone, 'unknown': those in no table at all, 'wrongSg': body parts of other models only by Save
     Garage's lists (what its import refuses, share_wrong_part), 'wrong': those of them that no catalog build of ours
-    has on this model either ('detail' is the first), 'refused': None, or why a pasted code gets no pick
-    (share_wrong_part; share_not_this_car: under TIED_MIN tied words, under TIED_SHARE of the words, or under ONLY_MIN
+    has on this model either ('detail' is the first), 'merged': how many of those a merged car keeps (MERGED CARS in
+    the docstring: 'wrong' when merged_on(), the car passes the other parts rules here and they are no more than
+    MERGED_MAX and MERGED_SHARE of the words, else 0; read() may still refuse the code for a reason of its own, a tracker
+    word or an edition model, so merged > 0 is no pick by itself), 'refused': None, or why a pasted code gets no pick (share_wrong_part: wrong parts that are
+    not a merged car's; share_not_this_car: under TIED_MIN tied words, under TIED_SHARE of the words, or under ONLY_MIN
     of this model alone; share_unknown_parts: over UNKNOWN_SHARE in no table), 'ready': a ready build of ours}."""
     mh = int(car['model'], 16)
     words = [int(w, 16) for w in car['words']]
@@ -368,11 +407,17 @@ def _parts_check(car):
     n, k = len(ws), sum(1 for w in ws if w in tied)
     o = len(set(ws) & _only_words(mh))
     u = sum(1 for w in ws if w not in tied and w not in known)
-    refused = 'share_wrong_part' if wrong else None
-    if refused is None and n:
-        refused = 'share_not_this_car' if k < TIED_MIN or k < TIED_SHARE * n or o < ONLY_MIN \
+    body = None
+    if n:
+        body = 'share_not_this_car' if k < TIED_MIN or k < TIED_SHARE * n or o < ONLY_MIN \
             else 'share_unknown_parts' if u > UNKNOWN_SHARE * n else None
-    return {'n': n, 'tied': k, 'only': o, 'unknown': u, 'wrong': len(wrong), 'wrongSg': len(theirs),
+    # a merged car: a car of this model with a few body parts of other cars (2026-12-12; the owner build only until he has
+    # tried one, merged_on). The reason stays share_wrong_part for any other code with such parts, as before and in Save
+    # Garage's order
+    merged = len(wrong) if wrong and body is None and len(wrong) <= MERGED_MAX and len(wrong) <= MERGED_SHARE * n \
+        and merged_on() else 0
+    refused = 'share_wrong_part' if wrong and not merged else body
+    return {'n': n, 'tied': k, 'only': o, 'unknown': u, 'wrong': len(wrong), 'wrongSg': len(theirs), 'merged': merged,
             'refused': refused, 'detail': _h(wrong[0]) if wrong else None,
             'ready': (car['model'], tuple(car['words'])) in _ready_parts()}
 
@@ -402,8 +447,8 @@ def _vehicle_info(car, code):
     # the writer leaves every plate text word out, so a code made of nothing else would give a car with no parts at all (no
     # other pick can do that: builds and saved looks come from real cars): no pick, look_refused (review 2026-12-11)
     ok = why is None and len(words) > plate_words and nv.look_parts(parts) is not None and nv.pick_entry(pick) is not None
-    # the parts of a pasted car (the docstring, _parts_check): a body part of another car, or no car of this model at
-    # all -> no pick. Not for a ready build of ours (the lead, 2026-12-11, on the N.O.O.S.E Comet: "leave it as it is
+    # the parts of a pasted car (the docstring, _parts_check): body parts of other cars that are not a merged car's, or no
+    # car of this model at all -> no pick. Not for a ready build of ours (the lead, 2026-12-11, on the N.O.O.S.E Comet: "leave it as it is
     # for now")
     check = _parts_check(car)
     parts_why = None if check['ready'] else check['refused']
@@ -437,7 +482,8 @@ def read(text):
     car (partsCheck, _parts_check: 'share_wrong_part', 'share_not_this_car', 'share_unknown_parts'; not for a ready
     build of ours). saveGarage: Save Garage's own verdict on the car (_sg_verdict), None when it is not known. A car it
     refuses and this editor still adds (a ready build of ours: the N.O.O.S.E Comet; a word that is on our own catalog
-    build of that model: the Walton) keeps its pick, and the page says so.
+    build of that model: the Walton; a merged car, partsCheck.merged, in the owner build since 2026-12-12) keeps its pick,
+    and the page says so.
     A text with more codes than one (review 2026-12-11: a car code won over an outfit code without a word, and a cut code
     stopped the right one after it): the first that can be read, and 'others' (only there when there are any): how many
     other codes stand in the text, a cut one too, but not this same outfit or car again (its long and its short code)."""

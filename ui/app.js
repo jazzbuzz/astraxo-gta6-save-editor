@@ -112,7 +112,15 @@
   }
   function getChanges() {
     // 2026-12-11: an amount nobody touched is no change, also when the save holds more than `max` (a bank with stuck money can)
-    return (currentSlot()?.items || []).map(i=>{ const d = draft[itemKey(i)], v = d === money(i.value) ? i.value : parseAmount(d); return {...i,newValue:v === null ? null : v === i.value ? v : Math.min(v, i.max ?? v)}; });
+    return (currentSlot()?.items || []).map(i=>{ const d = draft[itemKey(i)], v = d === money(i.value) ? i.value : parseAmount(d), top = capOf(i); return {...i,newValue:v === null ? null : v === i.value ? v : Math.min(v, top ?? v)}; });
+  }
+  // 2026-12-12 (the owner's PS5 test: "i dont have both of them in the app"): on a full phone list he took 3 cars out (Remove)
+  // and added 2 by code; Prepare sent the 3 out and no car in. The phone list's row max is its room BEFORE the changes (engine
+  // neon_vehicles.phone_items: rows + room), but each car taken out frees its place first (money.patch: swap_out, then
+  // patch_phone checks the room again), as phoneNow counts it. So those cars raise the row's cap, or the picks were cut off
+  function capOf(i) {
+    if (i?.kind !== 'phonecars' || i.inv !== 0 || !Number.isFinite(i.max)) return i?.max;
+    return i.max + gpGone.size + scGone.size;
   }
   // a change to a car already owned (Car Studio tune) is a change too: it rides on the phone list's row, whose count stays
   const tuneRow = () => tunePicks().length || replOut('phone').length ? rowOf('phonecars', 0) : null;
