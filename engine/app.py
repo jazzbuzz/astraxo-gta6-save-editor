@@ -2632,8 +2632,8 @@ BARBER_SAY = {'barber_layout': "this save's hair is not laid out as expected", '
 
 def _barber_mod():
     from sgx import barber, featurelib
-    import barber_more
-    barber_more.extend(barber)          # 2026-12-14 Jason's beards named by six.mics.dev (Mic's OK), offered as story beards are
+    # 2026-12-14: Jason's 56 more beards (barber_more.py) are no longer offered: on a PS5 the game dropped one (Full beard 04)
+    # and kept another (Full beard 05) without showing it on his face; story and barber beards show (the owner's tests)
     return barber, featurelib.FeatureError
 
 

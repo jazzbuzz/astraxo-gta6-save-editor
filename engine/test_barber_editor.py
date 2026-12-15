@@ -3,8 +3,7 @@ Part A needs no save, PS5 or network (it runs on GitHub, CI_TESTS): every refusa
 wrong request is refused as barber_refused and never dropped, the library editor refuses hair, both /api/patch routes
 hand it on, /api/barber is there. Part B runs only where the editor's own downloads are in this home folder (the
 maintainer's PC): on each real save, a story hairstyle and a story beard go on, are read back worn, twice = once, and
-nothing but the looks and the inventory changes; one of the 56 more beards (barber_more.py, six.mics.dev's ids) goes on,
-is read back by name, and the story beard goes back on over it."""
+nothing but the looks and the inventory changes. The 56 more beards (barber_more.py) are not offered (2026-12-14, PS5)."""
 import glob, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -44,18 +43,10 @@ src = open(os.path.join(HERE, 'app.py'), encoding='utf-8').read()
 check("path == '/api/barber'" in src and src.count("bb = body.get('barber') or None") == 1 and 'job_patch(slot, changes, oe, pk, cp, tr, tt, bb)' in src
       and 'job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt, bb)' in src, 'H: /api/barber is there and both /api/patch routes hand the hair on')
 
-import barber_more
-more = [o for o in BB.OFFER['jason']['beard'] if o['source'] == 'more']
+# 2026-12-14: the 56 more beards (barber_more.py) are not offered: on a PS5 they did not show on Jason's face
 app._barber_mod()
-check(len(more) == 56 and len(BB.OFFER['jason']['beard']) == 70 and len({o['name'] for o in more}) == 56, 'more beards: 56 offered once (asked twice), each with its own name', len(more))
-check(all(int(o['id'], 16) in BB.BEARD_KITS and not o['row'] and o['wears'] == o['id'] and o['group'] for o in more),
-      'more beards: only kits the Barber already reads as Jason\'s beards, worn as a story beard is (no inventory row), each with its group')
-check(not set(barber_more.BEARDS) & set(BB.BEARD_WORN.values()) and BB.BY_ID['jason']['beard']['dd236196']['source'] == 'story',
-      'more beards: none of the barber\'s 6 worn kits or the story beards twice')
-check(BB._norm({'jason': {'beard': '9690ea0f'}})[0][2]['name'] == 'Goatee 04 · straight' and BB.name(0x0e44a60a) == "Billy's goatee",
-      'more beards: the Barber takes one (Goatee 04) and names a worn one (Billy\'s goatee)')
-e = refused(lambda: app._barber_apply(b'x', {'lucia': {'beard': '9690ea0f'}}))
-check(e is not None and e.code == 'barber_refused', 'more beards: never for Lucia', e and e.detail)
+check(not [o for o in BB.OFFER['jason']['beard'] if o['source'] == 'more'] and not {'a9fd96f8', '7c1cedde', '9690ea0f'} & set(BB.BY_ID['jason']['beard'])
+      and BB.BY_ID['jason']['beard']['dd236196']['source'] == 'story', 'more beards: none offered (not shown on a PS5); the story beards still are')
 
 # B. real saves, where this PC has them (not on GitHub)
 saves = sorted(glob.glob(os.path.join(os.path.expanduser('~'), 'GTA6SaveEditor', 'consoles', '*', 'sessions', '*', 'dec', 'sdimg_SAVEDATASARC*', 'SARC*')),
@@ -82,11 +73,6 @@ for f in saves:
     s0, s1 = fl.Save(b), fl.Save(new)
     keep = {s0.index(BB.LOOKS), s0.index(sg_money.SEC_INV)}
     check(len(s0.secs) == len(s1.secs) and all(x == y for i, (x, y) in enumerate(zip(s0.secs, s1.secs)) if i not in keep), '%s: only the looks and the inventory change' % name)
-    g, n3 = app._barber_apply(new, {'jason': {'beard': '9690ea0f'}})
-    cur = {c['key']: c['current'] for c in BB.read(g)['characters']}['jason'].get('beard', {})
-    back, n4 = app._barber_apply(g, {'jason': {'beard': 'dd236196'}})
-    check(n3 == 1 and cur.get('id') == '9690ea0f' and cur.get('name') == 'Goatee 04 · straight' and n4 == 1 and back == new,
-          '%s: a more beard (Goatee 04) goes on and reads back by name; the full beard goes back on to the same bytes' % name, cur)
     tried += 1
     if tried >= 4:
         break
