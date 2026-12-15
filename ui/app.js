@@ -5472,8 +5472,9 @@
   const bbRank = o => o.pic ? 0 : o.alike?.length ? 1 : 2;   // the list: an exact picture first, then similar looks, then none
   function bbPic(d, o, kind) {      // a barber's style or beard: Game8's picture (pic/h, "via Game8.co" on it, its terms); a colour: its swatch; else the hair glyph
     // 2026-12-14 (the owner: "show both of them", GTA VI's cover art as the model): no exact picture, but looks it is most like:
-    // 2 or 3 tall panels side by side, rounded with a purple glow (catalog.css .bb-alike), the card says "similar look"
-    if (!o.pic && Array.isArray(o.alike) && o.alike.length) return `<span class="bb-alike n${Math.min(3, o.alike.length)}">${o.alike.slice(0, 3).map((x, k)=>/^[0-9a-f]{8}$/.test(x.pic) ? `<span class="bb-pane p${k}">${picBox('h', {pic:x.pic, credit:o.credit || 'via Game8.co'})}</span>` : '').join('')}</span>` + (o.credit ? `<span class="tt-credit">${esc(o.credit)}</span>` : '');
+    // the closest look-alike only, rounded with a purple glow (catalog.css .bb-alike), the card says "similar look" (the owner, 2026-12-14:
+    // three pictures looked like three options)
+    if (!o.pic && Array.isArray(o.alike) && o.alike.length) return `<span class="bb-alike n1">${o.alike.slice(0, 1).map((x, k)=>/^[0-9a-f]{8}$/.test(x.pic) ? `<span class="bb-pane p${k}">${picBox('h', {pic:x.pic, credit:o.credit || 'via Game8.co'})}</span>` : '').join('')}</span>` + (o.credit ? `<span class="tt-credit">${esc(o.credit)}</span>` : '');
     if (o.pic) return picBox('h', o) + (o.credit ? `<span class="tt-credit">${esc(o.credit)}</span>` : '');
     const sw = bbColour(kind) && Array.isArray(d.swatches?.[o.id]) ? d.swatches[o.id].filter(c=>/^#[0-9a-f]{6}$/i.test(c || '')) : [];
     return sw.length ? `<span class="bb-sw" style="background:${sw.length > 1 ? `linear-gradient(135deg,${sw[0]} 50%,${sw[1]} 50%)` : sw[0]}"></span>` : picBox('t', {id:o.id});
@@ -5482,7 +5483,7 @@
   function bbCard(d, o, kind, k, state, vars = []) {   // vars: the other beards of its type (barber_more.py), as a drop-down
     const say = tv(state === 'add' ? 'bbUnpick' : 'bbPickOne',{name:o.name}), untried = state !== 'now' && o.source !== 'barber' && !o.tested;   // what is worn already needs no such word
     const tag = state === 'add' ? `<span class="ch-tag tt-tag-new">${esc(t('ttNew'))}</span>` : state === 'now' ? `<span class="ch-tag">${esc(t('bbWearing'))}</span>` : '';
-    const mark = [t('bbK' + kind), t('bbS' + (o.source || 'barber')), untried ? t('bbNotTested') : '', o.worn?.length ? tv('bbWornBy',{who:o.worn.join(', ')}) : '', o.picOf ? tv('bbPicOf',{name:o.picOf}) : '', !o.pic && o.alike?.length ? tv('bbAlike',{names:o.alike.map(x=>x.name).join(' / ')}) : ''].filter(Boolean).join(' · ');   // picOf: the barber's style with the same hair, whose picture it shows
+    const mark = [t('bbK' + kind), t('bbS' + (o.source || 'barber')), untried ? t('bbNotTested') : '', o.worn?.length ? tv('bbWornBy',{who:o.worn.join(', ')}) : '', o.picOf ? tv('bbPicOf',{name:o.picOf}) : '', !o.pic && o.alike?.length ? tv('bbAlike',{names:o.alike[0].name}) : ''].filter(Boolean).join(' · ');   // picOf: the barber's style with the same hair, whose picture it shows
     return `<div class="ch-card tt-ch bb-ch${state === 'add' ? ' on' : ''}" style="--pc:${['#ff2e88','#2be4f0','#ffb547','#b46bff','#3df0b0','#ff5a4d'][k % 6]}">`
       + `<div class="ch-pic tt-ch-pic">${bbPic(d, o, kind)}${tag}${state === 'add' ? `<span class="ch-tick">${icon('check')}</span>` : ''}</div>`
       + `<span class="ch-name">${esc(o.name)}</span><span class="ch-mark">${esc(mark)}</span>`
