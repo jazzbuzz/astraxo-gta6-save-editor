@@ -5444,9 +5444,9 @@
   // Lucia. Prepare changes sends basket.hair as /api/patch's 'barber' {lucia|jason: {kind: id}}. Its own category,
   // Styles, with a Lucia / Jason switch (outfitUi.who, the Tattoo editor's). No pictures: a colour shows its swatch (the Barber's, approximate).
   const BB_WHO = ['lucia', 'jason'], BB_KINDS = {lucia:['style', 'colour', 'brows', 'lashes'], jason:['style', 'colour', 'beard', 'beardColour']}, bbUi = {q:'', open:new Set(), var:{}};
-  // 2026-12-14 (review): with another character's look, on in the save or picked in this edit (Characters), the hair picks of that
-  // character wait, as saved outfits do: the way back to the own look would undo them. They are back when the look is off again
-  const bbPicks = n => lookFor(n) ? new Map() : basket.hair[n];
+  // 2026-12-14: with another character's look picked in this edit (Characters), the hair picks of that character wait for an
+  // upload of their own (the engine refuses both together). A look already on in the save takes hair (the owner: "no matter what she has on")
+  const bbPicks = n => CH?.pick(n) ? new Map() : basket.hair[n];
   const bbCount = () => bbPicks(0).size + bbPicks(1).size;
   function bbBody() {
     const out = {}; [0, 1].forEach(n=>{ if (bbPicks(n).size) out[BB_WHO[n]] = Object.fromEntries(bbPicks(n)); });
@@ -5513,14 +5513,15 @@
     const sw = `<div class="unlock-row"><div class="segmented" role="group" aria-label="${esc(t('whoLabel'))}">${segs}</div></div>`;
     // 2026-12-14 (our review): the switch stays when one character cannot be changed, so the other one can still be reached;
     // no hair in any look is most often another character's look (Characters, e.g. Mandy on Lucia): say what to do
-    if (c.problem || lookFor(n)) return `<section class="group tt bb" id="hair">${head}${sw}<p class="muted small">${esc(c.problem === 'barber_no_hair' || lookFor(n) ? tv('bbNoHair',{who:WHO[n]}) : t('bbCantRead'))}${c.detail ? ` (${esc(c.detail)})` : ''}</p></section>`;
+    if (c.problem || CH?.pick(n)) return `<section class="group tt bb" id="hair">${head}${sw}<p class="muted small">${esc(!c.problem ? tv('bbLookWait',{who:WHO[n]}) : c.problem === 'barber_no_hair' ? tv('bbNoHair',{who:WHO[n]}) : t('bbCantRead'))}${c.detail ? ` (${esc(c.detail)})` : ''}</p></section>`;
+    const other = c.otherLook || lookFor(n) ? `<p class="muted small car-note">${esc(tv('bbOtherLook',{who:WHO[n]}))}</p>` : '';
     // what the character wears now, one card per kind; a pick takes its place, New, with Undo
     const now = bbKinds(c, n).map((kind, k)=>{ const id = basket.hair[n].get(kind), o = id ? bbOffer(d, n, kind).find(x=>x.id === id) : null, cur = c.current?.[kind];
       const known = cur ? bbOffer(d, n, kind).find(x=>x.id === cur.id) : null;   // its source (barber, story, other characters) when offered
       return o ? bbCard(d, o, kind, k, 'add') : bbCard(d, known || {id:cur?.id || '', name:cur?.name || t('bbUnknown'), source:'barber', tested:true}, kind, k, 'now'); }).join('');
     const tools = `${sw}<div class="unlock-tools">${button(t('catClear'),'bbClear','row-btn',blocked() || !basket.hair[n].size)}</div>`;
     const search = `<div class="gf-search">${icon('search')}<input class="text-input" id="bb-search" type="search" placeholder="${esc(t('bbSearch'))}" aria-label="${esc(t('bbSearch'))}" autocomplete="off" spellcheck="false" value="${esc(bbUi.q)}"></div>`;
-    return `<section class="group tt bb outfit-card" id="hair">${head}${tools}<h4 class="tt-h">${esc(tv('bbNow',{who:WHO[n]}))}</h4>${ttGrid(now)}<p class="muted small car-note">${esc(t('bbHow'))}</p>`
+    return `<section class="group tt bb outfit-card" id="hair">${head}${tools}<h4 class="tt-h">${esc(tv('bbNow',{who:WHO[n]}))}</h4>${other}${ttGrid(now)}<p class="muted small car-note">${esc(t('bbHow'))}</p>`
       + `<h4 class="tt-h">${esc(tv('bbChange',{who:WHO[n]}))}</h4>${search}<div id="bb-add-box">${bbAddList(d, n)}</div><div class="pk-foot"><small class="muted">${esc(t('bbTrial'))}</small></div></section>`;
   }
   // What this basket adds, per tab (the tab counts, and the panel's "Picked:" line).

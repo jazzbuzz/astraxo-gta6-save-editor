@@ -68,7 +68,7 @@ for f in saves:
     except FE:
         continue
     ch = {c['key']: c for c in r['characters']}
-    if any(c['problem'] for c in ch.values()) or app._barber_other_look(b):     # 2026-12-14: another character's look is on: refused, see C
+    if any(c['problem'] for c in ch.values()):     # 2026-12-14: another character's look on takes hair too, see C and E
         continue
     name = os.path.basename(f)
     pick = {'lucia': {'style': 'a187dec1'}, 'jason': {'beard': 'dd236196', 'style': 'f9b3548c'}}
@@ -114,8 +114,11 @@ for f in saves:
                     wrong.append((who, kind, o['id'], now(new)))
     check(not wrong, '%s: with each story look and other characters\u2019 hair on, the Characters page still reads the own look' % name, wrong[:4])
     on = C.apply(b, [{'inv': 0, 'look': 'vicki', 'clothes': True, 'own': C.own(b, 0)}])[0]
-    e = refused(lambda: app._barber_apply(on, {'lucia': {'style': 'a187dec1'}}))
-    check(now(on)[0] == 'vicki' and e is not None and e.code == 'barber_refused' and 'bring the own look back first' in e.detail, '%s: hair while Lucia wears Vicki\u2019s look: refused, and the words say what to do' % name, e and e.detail)
+    h, n = app._barber_apply(on, {'lucia': {'style': 'a187dec1'}})
+    check(n == 1 and now(h)[0] == 'vicki' and {c['key']: c['current'] for c in BB.read(h)['characters']}['lucia']['style']['id'] == 'a187dec1',
+          '%s: hair while Lucia wears Vicki\u2019s look: it goes on that look, and the Characters page still reads Vicki' % name, now(h))
+    e = refused(lambda: app._barber_apply(on, {'lucia': {'style': 'a187dec1'}}, b))
+    check(e is not None and e.code == 'barber_refused' and 'changes in this upload' in e.detail, '%s: hair and Vicki\u2019s look in one upload: refused, and the words say to upload the look first' % name, e and e.detail)
     j, n = app._barber_apply(on, {'jason': {'beard': 'dd236196'}})
     check(n == 1 and now(j) == ['vicki', 'own'], '%s: Jason\u2019s beard still goes on then, and Lucia keeps her look' % name)
     hair = app._barber_apply(b, {'lucia': {'style': '9b3c1601'}})[0]
@@ -135,11 +138,38 @@ for f in saves:
     done += 1
     # a look whose hair the Barber could change (Briana): left alone too, as the way back to the own look would undo the hair
     on = C.apply(b, [{'inv': 0, 'look': 'briana', 'clothes': True, 'own': C.own(b, 0)}])[0]
-    e = refused(lambda: app._barber_apply(on, {'lucia': {'style': 'a187dec1'}}))
-    check(now(on)[0] == 'briana' and e is not None and e.code == 'barber_refused' and 'bring the own look back first' in e.detail, '%s: hair while Lucia wears Briana\u2019s look: refused as well' % name, e and e.detail)
+    h, n = app._barber_apply(on, {'lucia': {'style': 'a187dec1'}})
+    check(n == 1 and now(h)[0] == 'briana', '%s: hair while Lucia wears Briana\u2019s look: it goes on as well' % name, now(h))
     if done >= 2:
         break
 print('C: %d real saves tried' % done)
+
+# E. (2026-12-14, the owner: "I should be able to edit no matter what she has on") a save with another character's look on
+# already: her hair is read and changes on that look, the Characters page still reads it, and her own look still comes back
+other = 0
+for f in saves:
+    b = open(f, 'rb').read()
+    try:
+        if 'lucia' not in app._barber_other_look(b) or any(c['problem'] for c in BB.read(b)['characters']):
+            continue
+    except (FE, app.money.SaveError, sg_money.SaveError):      # Save Garage's module has a SaveError of its own
+        continue
+    name, look = os.path.basename(f), now(b)[0]
+    check(bool({c['key']: c['current'] for c in BB.read(b)['characters']}['lucia'].get('style')), '%s: with %s\u2019s look on, her hair now is read' % (name, look))
+    for style in ('a187dec1', 'e5b081a3'):          # a story style (kits only) and a barber's (Straight Classic, its row too)
+        h, n = app._barber_apply(b, {'lucia': {'style': style}})
+        cur = {c['key']: c['current'] for c in BB.read(h)['characters']}['lucia']
+        back = C.apply(h, [{'inv': 0, 'look': 'own', 'clothes': True, 'own': C.own(h, 0)}])[0]
+        check(n == 1 and cur['style']['id'] == style and now(h)[0] == look and now(back)[0] == 'own',
+              '%s: %s on %s\u2019s look: read back worn, the look stays, and the own look still comes back' % (name, style, look), (now(h), cur.get('style')))
+    own = C.apply(b, [{'inv': 0, 'look': 'own', 'clothes': True, 'own': C.own(b, 0)}])[0]
+    e = refused(lambda: app._barber_apply(b, {'lucia': {'style': 'a187dec1'}}, own))      # as if the look went on in this upload
+    check(e is not None and e.code == 'barber_refused' and 'changes in this upload' in e.detail and app._barber_apply(b, {'jason': {'beard': 'dd236196'}}, own)[1] == 1,
+          '%s: hair for a character whose look changes in the same upload: refused; the other one’s still goes on' % name, e and e.detail)
+    other += 1
+    if other >= 2:
+        break
+print('E: %d real saves with another look tried' % other)
 
 # D. a look without brows or lashes (2 real saves here): the Barber leaves it as it is, so the pick is refused and never said to be done
 none = 0

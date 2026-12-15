@@ -2256,7 +2256,7 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
     data = _list_tattoos_wear(data, todo)
     data, pk_n = _pocket_apply(data, pocket)   # 2026-12-08: pocket items (Adrenaline, Zombix ...), Save Garage's, Trial
     data, tt_n = _tattoos_apply(data, tattoos, pol)   # 2026-12-13: tattoos by name, added or taken off, Save Garage's, Trial
-    data, bb_n = _barber_apply(data, barber)   # 2026-12-14: hair, beards, brows and lashes by name, Save Garage's Barber, Trial
+    data, bb_n = _barber_apply(data, barber, raw)   # 2026-12-14: hair, beards, brows and lashes by name, Save Garage's Barber, Trial
     data, tr_n = _trophies_apply(data, trophies)   # 2026-12-10: trophies by name, Trial; last, so what is done already stays
     if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n and not bb_n:
         if tt_why:                       # only the tattoo set was asked for, and none of it fits: say why
@@ -2623,7 +2623,8 @@ BARBER_SAY = {'barber_layout': "this save's hair is not laid out as expected", '
               'not_offered': 'that one is not offered', 'several_rows': 'the save holds more than one item in that place',
               'items_layout': "this save's items are not laid out as expected", 'item_limit': 'the save holds too many items',
               'guid_overflow': 'no room for a new item number', 'verify_failed': 'the check after the change did not match',
-              'bad_request': 'the change was not understood'}
+              'bad_request': 'the change was not understood',
+              'barber_look_change': 'their look (Characters) changes in this upload: upload that first, then change the hair'}
 
 
 def _barber_mod():
@@ -2685,21 +2686,34 @@ def barber_read(slot_file):
         r = BB.read(_slot_bytes(slot))
     except FE as e:
         raise _barber_fail(e)
-    for c in r['characters']:            # another character's look is on: some of them have hair the Barber could change
-        if not c['problem'] and c['key'] in _barber_other_look(_slot_bytes(slot)):
-            c['problem'] = 'barber_no_hair'
+    other = _barber_other_look(_slot_bytes(slot))
+    for c in r['characters']:            # another character's look is on: its hair changes, and the page says the own look has its own
+        c['otherLook'] = c['key'] in other
     return _barber_pics(r)
 
 
 def _barber_other_look(data):
-    """The characters who wear another character's look (Characters): their hair is left alone, as the way back to the own
-    look puts the hair of before back and the barber's inventory row would stay (review, 2026-12-14)."""
+    """The characters who wear another character's look (Characters). Their hair can be changed (the owner, 2026-12-14: "I
+    should be able to edit no matter what she has on"): it changes on that look, the Characters page still reads it, and the
+    way back to the own look puts the own hair back (a barber item's inventory row stays, as when she buys hair and changes)."""
     if own_looks is None:
         return set()
     try:
         return {('lucia', 'jason')[x['inv']] for x in own_looks.characters.read(data) if x['now'] not in (None, 'own', 'mixed')}
     except (money.SaveError, ValueError, KeyError, TypeError, IndexError):
         return set()
+
+
+def _barber_look_moves(raw, data):
+    """The characters whose look (Characters) changes between raw and data, this upload's other changes: their hair waits
+    for an upload of its own, as the own look kept on this PC is the one before (own_looks)."""
+    if raw is None or own_looks is None or raw == data:
+        return set()
+    try:
+        was, now = own_looks.characters.read(raw), own_looks.characters.read(data)
+    except (money.SaveError, ValueError, KeyError, TypeError, IndexError):
+        return set()
+    return {('lucia', 'jason')[a['inv']] for a, b in zip(was, now) if a['now'] != b['now']}
 
 
 def _barber_pics(r):
@@ -2724,15 +2738,16 @@ def _barber_pics(r):
     return dict(r, offer=offer)
 
 
-def _barber_apply(data, barber):
-    """(new bytes, number of hair pieces changed) for the Prepare's 'barber'; logs each one."""
+def _barber_apply(data, barber, raw=None):
+    """(new bytes, number of hair pieces changed) for the Prepare's 'barber'; logs each one. raw: the save before this
+    upload's other changes, to refuse hair for a character whose look (Characters) changes in the same upload."""
     if not barber:
         return data, 0
     BB, FE = _barber_mod()
     try:
         if isinstance(barber, dict):     # what is not understood, the Barber itself refuses below
-            for who in sorted(_barber_other_look(data) & {k for k, v in barber.items() if v}):
-                raise FE('barber_no_hair', BB.P.NAME[who])
+            for who in sorted(_barber_look_moves(raw, data) & {k for k, v in barber.items() if v}):
+                raise FE('barber_look_change', BB.P.NAME[who])
             if any(isinstance(v, dict) and ('brows' in v or 'lashes' in v) for v in barber.values()):
                 # the Barber leaves a look without brows or lashes as it is, and would still say it changed them
                 for c in BB.read(data)['characters']:
