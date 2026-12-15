@@ -1579,16 +1579,16 @@ async function charactersChecks() {
     if (prep) prep(q);
     q.scenario(scene); for (let k = 0; k < 6; k++) await flush(); return q; };
   const g = await withLook('edit'), CT = g.sandbox.CharactersTab.COPY, C = CT.en;
-  // 2026-12-14 Hair editor and Characters (review): a character with another look, picked here or on in the save, gets no new hair
+  // 2026-12-14 Hair editor and Characters: a look picked in this edit holds that character's hair picks back; a look on in the save does not (the owner)
   { const q = await withLook('edit'), hair = () => q.root.querySelector('#hair'), P = '[data-action="bbPick"]';
     go(q, 'styles'); q.click('[data-action="bbKind"][data-kind="style"]'); q.click(P + '[data-id="a187dec1"]');
     check(rl(q).includes('Hair for Lucia'), 'Hair: picked for Lucia, in the Review');
-    check(card(q, 'vicki') && !rl(q).includes('Hair for') && rl(q).includes('Vicki') && !hair().querySelector(P) && deep(hair()).includes('wears another character’s look'), 'Hair: with Vicki’s look picked for Lucia her hair pick waits, the page says why, and Prepare does not send it', rl(q).slice(0, 200));
+    check(card(q, 'vicki') && !rl(q).includes('Hair for') && rl(q).includes('Vicki') && !hair().querySelector(P) && deep(hair()).includes('changes in this edit'), 'Hair: with Vicki’s look picked for Lucia her hair pick waits, the page says why, and Prepare does not send it', rl(q).slice(0, 200));
     q.click('[data-action="outfitWho"][data-who="1"]'); check(hair().querySelectorAll('[data-action="bbKind"]').length === 4, 'Hair: Jason’s hair can be changed all the same');
     q.click('[data-action="outfitWho"][data-who="0"]');
     check(!card(q, 'vicki') && rl(q).includes('Hair for Lucia') && rl(q).includes('Chapter 2 waves'), 'Hair: the look taken off again: the hair pick is back', rl(q).slice(0, 200));
     const z = await withLook('edit', 'briana'); go(z, 'styles');
-    check(deep(z.root.querySelector('#hair')).includes('wears another character’s look') && !z.root.querySelector('#hair').querySelector('[data-action="bbKind"]'), 'Hair: a save with another look on: no hair to pick for her, and the page says what to do'); }
+    check(deep(z.root.querySelector('#hair')).includes('wears another character’s look now') && z.root.querySelector('#hair').querySelector('[data-action="bbKind"]'), 'Hair: a save with another look on: her hair can be picked, and the page says her own look keeps her own hair'); }
   const order = tiles(g);
   check(order[order.indexOf('character') + 1] === 'characters' && el(g, 'cat-characters').querySelector('.trial-chip') && deep(el(g, 'cat-characters')).includes('Characters') && deep(el(g, 'cat-characters')).includes(C.hint),'Characters: its own category right after Character & Skills, marked as a Trial');
   check(el(g, 'ecat-pane-characters') && !el(g, 'ecat-pane-characters').querySelector('.ch-card') && !g.root.querySelector('[data-feature="playas"]'),'Closed, the category draws no cards; there is no old card');
@@ -6746,13 +6746,13 @@ async function catalogChecks() {
       check(!!l && label(l).includes('via Game8.co'), 'Hair: the editor links Game8’s hairstyles page (its terms; the engine opens it, kind h)', l && label(l)); }
     h.click('[data-action="bbKind"][data-kind="beard"]');
     { const ids = hr().querySelectorAll('#bb-add-box [data-action="bbPick"][data-kind="beard"]').map(b=>b.attrs['data-id']), fb = hr().querySelector('#bb-add-box [data-action="bbPick"][data-id="dd236196"]')?.closest('.ch-card');
-      check(ids.join() === 'dd236196,9690ea0f,8580b9d6' && fb.querySelectorAll('.bb-alike.n2 .bb-pane image').length === 2 && fb.querySelector('.bb-alike .p0 image').attrs.href.startsWith('pic/h/6f7464d8.webp') && deep(fb.querySelector('.ch-mark')).includes('similar look: Shaped Full Beard / Woolly Full Beard') && label(fb.querySelector('.tt-credit')) === 'via Game8.co',
-        'Hair: a beard with no picture of its own shows its 2 look-alikes side by side, says “similar look”, and comes before one with nothing', ids.join()); }
+      check(ids.join() === 'dd236196,9690ea0f,8580b9d6' && fb.querySelectorAll('.bb-alike.n1 .bb-pane image').length === 1 && fb.querySelector('.bb-alike .p0 image').attrs.href.startsWith('pic/h/6f7464d8.webp') && deep(fb.querySelector('.ch-mark')).includes('similar look: Shaped Full Beard') && !deep(fb.querySelector('.ch-mark')).includes('Woolly') && label(fb.querySelector('.tt-credit')) === 'via Game8.co',
+        'Hair: a beard with no picture of its own shows its closest look-alike only (not 2, the owner: they looked like options), says “similar look”, and comes before one with nothing', ids.join()); }
     // 2026-12-14 more beards (barber_more.py, ids from six.mics.dev): one card per type with a drop-down of that type's beards
     { const card = () => hr().querySelector('#bb-add-box [data-bbvar]')?.closest('.ch-card'), sel = () => card().querySelector('[data-bbvar]');
       check(!!card() && sel().querySelectorAll('option').map(x=>x.attrs.value).join() === '9690ea0f,282cf3df,0e44a60a' && sel().attrs['aria-label'] === 'Which Goatee'
-        && deep(card().querySelector('.ch-mark')).includes('Game files (ids: six.mics.dev, Mic)') && deep(card().querySelector('.ch-mark')).includes('not tried on a PS5') && card().querySelectorAll('.bb-alike.n3 .bb-pane image').length === 3 && deep(card().querySelector('.ch-mark')).includes('similar look: Circle Beard & Goatee / Patchy Horseshoe & Goatee / Patchy Chevron & Goatee'),
-        'Hair: Jason’s more beards are one Goatee card with a drop-down of its 3, credited to six.mics.dev (Mic), not tried on a PS5, with Game8’s 3 goatees as similar looks', card() && deep(card()));
+        && deep(card().querySelector('.ch-mark')).includes('Game files (ids: six.mics.dev, Mic)') && deep(card().querySelector('.ch-mark')).includes('not tried on a PS5') && card().querySelectorAll('.bb-alike.n1 .bb-pane image').length === 1 && deep(card().querySelector('.ch-mark')).includes('similar look: Circle Beard & Goatee') && !deep(card().querySelector('.ch-mark')).includes('Patchy'),
+        'Hair: Jason’s more beards are one Goatee card with a drop-down of its 3, credited to six.mics.dev (Mic), not tried on a PS5, with the closest of Game8’s goatees as a similar look', card() && deep(card()));
       const s1 = sel(); s1.value = '282cf3df'; h.dispatch('change', s1);
       check(label(card().querySelector('.ch-name')) === 'Goatee 05 · straight' && card().querySelector('[data-action="bbPick"]').attrs['data-id'] === '282cf3df', 'Hair: the drop-down shows the goatee chosen, and Pick takes that one');
       h.click('[data-action="bbPick"][data-id="282cf3df"]');
@@ -6791,6 +6791,19 @@ async function catalogChecks() {
     check(box().querySelectorAll('[data-action="outfitWho"]').length === 2, 'Hair: the Lucia / Jason switch stays there');
     r.click('[data-action="outfitWho"][data-who="1"]');
     check(box().querySelectorAll('.ch-card').length === 4 && box().querySelectorAll('[data-action="bbKind"]').length === 4, 'Hair: Jason can still be reached and changed'); }
+  // 2026-12-14 (the owner: "I should be able to edit no matter what she has on"): Lucia wears another character's look: her hair
+  // now shows, with a note that her own look has its own hair, and it can be picked
+  { const J = x => JSON.parse(JSON.stringify(x)), r = createHarness(false), server = J(D.create('edit').state), hair = J(D.barber()); await flush();
+    hair.characters[0].otherLook = true;
+    r.sandbox.fetch = async (url, options = {}) => { if (options.method === 'POST') return {ok:true,json:async()=>url === '/api/barber' ? J(hair) : {}}; return {ok:true,json:async()=>J(server)}; };
+    await r.timeouts.pop().fn(); await flush();
+    r.click('[data-action="edCat"][data-cat="styles"]'); for (let k = 0; k < 4; k++) await flush();
+    const box = () => r.root.querySelector('#hair');
+    check(box() && deep(box()).includes('wears another character’s look now') && deep(box()).includes('Back to Lucia') && box().querySelectorAll('.ch-card').length === 4 && !deep(box()).includes('cannot be changed'),
+      'Hair: with another character’s look on, what Lucia wears now shows, and the page says her own look keeps her own hair', box() && deep(box()).slice(0, 300));
+    r.click('[data-action="bbKind"][data-kind="style"]'); const pick = box().querySelector('#bb-add-box [data-action="bbPick"]');
+    r.click(`[data-action="bbPick"][data-id="${pick?.attrs['data-id']}"]`);
+    check(!!pick && box().querySelector(`[data-action="bbPick"][data-id="${pick.attrs['data-id']}"]`)?.attrs['aria-pressed'] === 'true', 'Hair: and her hair can be picked'); }
   // 2026-12-14 (review): a look without brows: no such kind to pick
   { const J = x => JSON.parse(JSON.stringify(x)), r = createHarness(false), server = J(D.create('edit').state), hair = J(D.barber()), wait = []; await flush();
     delete hair.characters[0].current.brows;

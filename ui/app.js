@@ -5453,9 +5453,9 @@
   // Lucia. Prepare changes sends basket.hair as /api/patch's 'barber' {lucia|jason: {kind: id}}. Its own category,
   // Styles, with a Lucia / Jason switch (outfitUi.who, the Tattoo editor's). No pictures: a colour shows its swatch (the Barber's, approximate).
   const BB_WHO = ['lucia', 'jason'], BB_KINDS = {lucia:['style', 'colour', 'brows', 'lashes'], jason:['style', 'colour', 'beard', 'beardColour']}, bbUi = {q:'', open:new Set(), var:{}};
-  // 2026-12-14 (review): with another character's look, on in the save or picked in this edit (Characters), the hair picks of that
-  // character wait, as saved outfits do: the way back to the own look would undo them. They are back when the look is off again
-  const bbPicks = n => lookFor(n) ? new Map() : basket.hair[n];
+  // 2026-12-14: with another character's look picked in this edit (Characters), the hair picks of that character wait for an
+  // upload of their own (the engine refuses both together). A look already on in the save takes hair (the owner: "no matter what she has on")
+  const bbPicks = n => CH?.pick(n) ? new Map() : basket.hair[n];
   const bbCount = () => bbPicks(0).size + bbPicks(1).size;
   function bbBody() {
     const out = {}; [0, 1].forEach(n=>{ if (bbPicks(n).size) out[BB_WHO[n]] = Object.fromEntries(bbPicks(n)); });
@@ -5481,8 +5481,9 @@
   const bbRank = o => o.pic ? 0 : o.alike?.length ? 1 : 2;   // the list: an exact picture first, then similar looks, then none
   function bbPic(d, o, kind) {      // a barber's style or beard: Game8's picture (pic/h, "via Game8.co" on it, its terms); a colour: its swatch; else the hair glyph
     // 2026-12-14 (the owner: "show both of them", GTA VI's cover art as the model): no exact picture, but looks it is most like:
-    // 2 or 3 tall panels side by side, rounded with a purple glow (catalog.css .bb-alike), the card says "similar look"
-    if (!o.pic && Array.isArray(o.alike) && o.alike.length) return `<span class="bb-alike n${Math.min(3, o.alike.length)}">${o.alike.slice(0, 3).map((x, k)=>/^[0-9a-f]{8}$/.test(x.pic) ? `<span class="bb-pane p${k}">${picBox('h', {pic:x.pic, credit:o.credit || 'via Game8.co'})}</span>` : '').join('')}</span>` + (o.credit ? `<span class="tt-credit">${esc(o.credit)}</span>` : '');
+    // the closest look-alike only, rounded with a purple glow (catalog.css .bb-alike), the card says "similar look" (the owner, 2026-12-14:
+    // three pictures looked like three options)
+    if (!o.pic && Array.isArray(o.alike) && o.alike.length) return `<span class="bb-alike n1">${o.alike.slice(0, 1).map((x, k)=>/^[0-9a-f]{8}$/.test(x.pic) ? `<span class="bb-pane p${k}">${picBox('h', {pic:x.pic, credit:o.credit || 'via Game8.co'})}</span>` : '').join('')}</span>` + (o.credit ? `<span class="tt-credit">${esc(o.credit)}</span>` : '');
     if (o.pic) return picBox('h', o) + (o.credit ? `<span class="tt-credit">${esc(o.credit)}</span>` : '');
     const sw = bbColour(kind) && Array.isArray(d.swatches?.[o.id]) ? d.swatches[o.id].filter(c=>/^#[0-9a-f]{6}$/i.test(c || '')) : [];
     return sw.length ? `<span class="bb-sw" style="background:${sw.length > 1 ? `linear-gradient(135deg,${sw[0]} 50%,${sw[1]} 50%)` : sw[0]}"></span>` : picBox('t', {id:o.id});
@@ -5491,7 +5492,7 @@
   function bbCard(d, o, kind, k, state, vars = []) {   // vars: the other beards of its type (barber_more.py), as a drop-down
     const say = tv(state === 'add' ? 'bbUnpick' : 'bbPickOne',{name:o.name}), untried = state !== 'now' && o.source !== 'barber' && !o.tested;   // what is worn already needs no such word
     const tag = state === 'add' ? `<span class="ch-tag tt-tag-new">${esc(t('ttNew'))}</span>` : state === 'now' ? `<span class="ch-tag">${esc(t('bbWearing'))}</span>` : '';
-    const mark = [t('bbK' + kind), t('bbS' + (o.source || 'barber')), untried ? t('bbNotTested') : '', o.worn?.length ? tv('bbWornBy',{who:o.worn.join(', ')}) : '', o.picOf ? tv('bbPicOf',{name:o.picOf}) : '', !o.pic && o.alike?.length ? tv('bbAlike',{names:o.alike.map(x=>x.name).join(' / ')}) : ''].filter(Boolean).join(' · ');   // picOf: the barber's style with the same hair, whose picture it shows
+    const mark = [t('bbK' + kind), t('bbS' + (o.source || 'barber')), untried ? t('bbNotTested') : '', o.worn?.length ? tv('bbWornBy',{who:o.worn.join(', ')}) : '', o.picOf ? tv('bbPicOf',{name:o.picOf}) : '', !o.pic && o.alike?.length ? tv('bbAlike',{names:o.alike[0].name}) : ''].filter(Boolean).join(' · ');   // picOf: the barber's style with the same hair, whose picture it shows
     return `<div class="ch-card tt-ch bb-ch${state === 'add' ? ' on' : ''}" style="--pc:${['#ff2e88','#2be4f0','#ffb547','#b46bff','#3df0b0','#ff5a4d'][k % 6]}">`
       + `<div class="ch-pic tt-ch-pic">${bbPic(d, o, kind)}${tag}${state === 'add' ? `<span class="ch-tick">${icon('check')}</span>` : ''}</div>`
       + `<span class="ch-name">${esc(o.name)}</span><span class="ch-mark">${esc(mark)}</span>`
@@ -5522,14 +5523,15 @@
     const sw = `<div class="unlock-row"><div class="segmented" role="group" aria-label="${esc(t('whoLabel'))}">${segs}</div></div>`;
     // 2026-12-14 (our review): the switch stays when one character cannot be changed, so the other one can still be reached;
     // no hair in any look is most often another character's look (Characters, e.g. Mandy on Lucia): say what to do
-    if (c.problem || lookFor(n)) return `<section class="group tt bb" id="hair">${head}${sw}<p class="muted small">${esc(c.problem === 'barber_no_hair' || lookFor(n) ? tv('bbNoHair',{who:WHO[n]}) : t('bbCantRead'))}${c.detail ? ` (${esc(c.detail)})` : ''}</p></section>`;
+    if (c.problem || CH?.pick(n)) return `<section class="group tt bb" id="hair">${head}${sw}<p class="muted small">${esc(!c.problem ? tv('bbLookWait',{who:WHO[n]}) : c.problem === 'barber_no_hair' ? tv('bbNoHair',{who:WHO[n]}) : t('bbCantRead'))}${c.detail ? ` (${esc(c.detail)})` : ''}</p></section>`;
+    const other = c.otherLook || lookFor(n) ? `<p class="muted small car-note">${esc(tv('bbOtherLook',{who:WHO[n]}))}</p>` : '';
     // what the character wears now, one card per kind; a pick takes its place, New, with Undo
     const now = bbKinds(c, n).map((kind, k)=>{ const id = basket.hair[n].get(kind), o = id ? bbOffer(d, n, kind).find(x=>x.id === id) : null, cur = c.current?.[kind];
       const known = cur ? bbOffer(d, n, kind).find(x=>x.id === cur.id) : null;   // its source (barber, story, other characters) when offered
       return o ? bbCard(d, o, kind, k, 'add') : bbCard(d, known || {id:cur?.id || '', name:cur?.name || t('bbUnknown'), source:'barber', tested:true}, kind, k, 'now'); }).join('');
     const tools = `${sw}<div class="unlock-tools">${button(t('catClear'),'bbClear','row-btn',blocked() || !basket.hair[n].size)}</div>`;
     const search = `<div class="gf-search">${icon('search')}<input class="text-input" id="bb-search" type="search" placeholder="${esc(t('bbSearch'))}" aria-label="${esc(t('bbSearch'))}" autocomplete="off" spellcheck="false" value="${esc(bbUi.q)}"></div>`;
-    return `<section class="group tt bb outfit-card" id="hair">${head}${tools}<h4 class="tt-h">${esc(tv('bbNow',{who:WHO[n]}))}</h4>${ttGrid(now)}<p class="muted small car-note">${esc(t('bbHow'))}</p>`
+    return `<section class="group tt bb outfit-card" id="hair">${head}${tools}<h4 class="tt-h">${esc(tv('bbNow',{who:WHO[n]}))}</h4>${other}${ttGrid(now)}<p class="muted small car-note">${esc(t('bbHow'))}</p>`
       + `<h4 class="tt-h">${esc(tv('bbChange',{who:WHO[n]}))}</h4>${search}<div id="bb-add-box">${bbAddList(d, n)}</div><div class="pk-foot"><small class="muted">${esc(t('bbTrial'))}</small></div></section>`;
   }
   // What this basket adds, per tab (the tab counts, and the panel's "Picked:" line).
