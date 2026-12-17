@@ -242,6 +242,14 @@ GarlicSaves 为正在运行的任务解密（下载、切换账号、重启后�
 
 `logs\unlocks.log`：每次解密或加密记一行，例如 decrypt ok | 2 saves, 28.0 MB | 140.9 s | first: made 23.0, start 23.3, fetch 39.8, left 135.9 | backup: asked 102.5, made 124.5, start 125.1, fetch 128.7, work 132.3, return 135.9, done 135.9 | result 5.0 s。依次是：decrypt 或 encrypt 和结果（ok，或 failed: 加原因：job failed、timed out、no answer、key refused、rate limited、too large、job not made、result not fetched 即取结果本身失败、bad result 即取到的不是 ZIP、不安全或不是存档、no key、error），存档个数和大小，总用时；第一个任务和备用任务每一步第一次出现的时刻（从开始发文件算起的秒数：made、queued、start、fetch、work、return，然后 done 即用了它的结果、failed、lost 即连续 3 次且至少 60 秒没有可用回答、left 即不再查询）；备用任务一栏是 no、no 加不发的原因（still queued、slow line、too late、rate limit、recent backup、job left）、asked 时刻加 refused（GarlicSaves 或它前面的页面拒绝了）或 no answer（没有回答：GarlicSaves 可能已经建出了任务），或 asked 时刻加它的各步；最后是取结果用了多久。只记固定的词和数字：没有任务编号、密钥、路径、文件名、账号名，也没有 GarlicSaves 自己的文字。和 keys.log 一样每行前面是时间和 engine=<pid>，超过 1 MB 时改名为 .1 再重新写。没有 GarlicSaves 密钥时不记。
 
+## Velocity（可选的存档服务）
+
+默认仍是 GarlicSaves。POST /api/save_service，请求体写明 garlic 或 velocity，以及可选的 API 地址和管理器地址。有任务在跑时返回 409 busy。地址不对时返回 409 bad_request。选好后写入数据目录 config.json。
+
+GET /api/state 多一项 velocity，里面有当前服务、API 地址和管理器地址。管理器地址为空时不用管理器。
+
+选了 Velocity 时：配对、下载、刷新用户列表和上传仍先检查密钥，但不再要求本机有 GarlicSaves 密钥。解锁和加锁走 engine/velocity.py。有管理器地址且管理器的状态回答 contract 为 v1 时先问管理器，失败再走 API。配对密钥始终向 API 要 pairing-keys，结果是 80 个十六进制字符（40 字节），交给现有的本机密钥中转。/api/network 和启动时的网络检查问当前选中的服务。
+
 ## job.stage
 
 | kind | stage | 用户此刻该看到什么 |

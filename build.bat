@@ -12,7 +12,7 @@ python -m PyInstaller engine\main.py --name GTA6SaveEditor --noconsole --onedir 
   --paths engine ^
   --add-data "%~dp0vendor;vendor" --add-data "%~dp0ui;ui" --add-data "%~dp0engine\workers;engine\workers" --add-data "%~dp0engine\unlocks.json;engine" ^
   --add-data "%~dp0LICENSE;." --add-data "%~dp0README.md;." ^
-  --hidden-import app --hidden-import money --hidden-import garlic ^
+  --hidden-import app --hidden-import money --hidden-import garlic --hidden-import velocity ^
   --hidden-import sqlite3 --hidden-import ipaddress --hidden-import select --hidden-import uuid --hidden-import dataclasses ^
   --hidden-import tempfile --hidden-import argparse --hidden-import contextlib --hidden-import stat --hidden-import zipfile --hidden-import psutil ^
   --collect-all cryptography --icon "%~dp0assets\astraxo.ico"

@@ -2429,7 +2429,7 @@ function createHarness(mock = true, storage = new Map(), failStartup = false, qu
   const winListeners = {};
   sandbox.window = sandbox;
   const context = vm.createContext(sandbox);
-  for (const file of ['i18n.js','locales.js','ps5-paths.js','mock.js','completion.js','completion-127.locales.js','popcard.js','community.js','outfits.js','garage-page.locales.js','garage-page.js','money-page.locales.js','money-page.js','vehicles-127.locales.js','transfer-127.locales.js','world-127.locales.js','barber-127.locales.js','characters.js',...more,'testing.locales.js','testing.js','body-page.locales.js','body-page.js','app.js'].filter(f=>!late.includes(f) && (f !== 'characters.js' || fs.existsSync(path.join(here,f))))) new vm.Script(fs.readFileSync(path.join(here,file),'utf8'),{filename:file}).runInContext(context);
+  for (const file of ['i18n.js','locales.js','ps5-paths.js','mock.js','completion.js','completion-127.locales.js','popcard.js','community.js','outfits.js','garage-page.locales.js','garage-page.js','money-page.locales.js','money-page.js','vehicles-127.locales.js','transfer-127.locales.js','world-127.locales.js','barber-127.locales.js','characters.js',...more,'testing.locales.js','testing.js','body-page.locales.js','body-page.js','velocity.locales.js','app.js'].filter(f=>!late.includes(f) && (f !== 'characters.js' || fs.existsSync(path.join(here,f))))) new vm.Script(fs.readFileSync(path.join(here,file),'utf8'),{filename:file}).runInContext(context);
   function dispatch(type,target,extra = {}) { assert.ok(target,`Missing ${type} target`); if (target.disabled && type === 'click') return; for (const fn of root.listeners[type] || []) fn({target,preventDefault(){},...extra}); }
   function scenario(id) { const select = doc.getElementById('scenario'); select.value = id; dispatch('change',select); }
   function language(id) { const select = doc.getElementById('language'); select.value = id; dispatch('change',select); }
@@ -2880,6 +2880,15 @@ async function main() {
       .filter(m=>m[1].split(',').some(sel=>/(^|\s)\.ring-fg\b/.test(sel.trim()) && !/\.doc-(ring|monitor)\b/.test(sel)));
     check(shared.length > 0 && shared.every(m=>!/(^|;)\s*stroke(-dasharray|-dashoffset)?\s*:/.test(m[2])),'The download ring keeps its own colour and fill (no shared .ring-fg stroke / dasharray rule)', shared.map(m=>m[1].trim()).join(' | ')); }
   const h = createHarness();
+  { const keys = ['velTitle','velGarlic','velVelocity','velReady','velHint','velManager','velApi','velSave','velSaved'];
+    const langs = Object.keys(h.sandbox.UI_LANGUAGES);
+    check(langs.length === 10 && langs.every(l => keys.every(k => h.sandbox.UI_COPY[l][k] && (l === 'en' || h.sandbox.UI_COPY[l][k] !== h.sandbox.UI_COPY.en[k] || ['velGarlic','velVelocity'].includes(k)))), 'Velocity save service: its words in 10 languages');
+    h.language('en'); h.scenario('edit');
+    check(h.doc.getElementById('save-service') && h.root.innerHTML.includes(h.sandbox.UI_COPY.en.velTitle) && h.root.innerHTML.includes('GarlicSaves'), 'Save service picker is on the side card, GarlicSaves stays the default');
+    const pick = h.doc.getElementById('save-service'); pick.value = 'velocity'; h.dispatch('change', pick);
+    check(h.root.innerHTML.includes(h.sandbox.UI_COPY.en.velReady) && h.doc.getElementById('velocity-api') && !h.root.innerHTML.includes('undefined'), 'Demo mode can switch the side card to Velocity');
+    pick.value = 'garlic'; h.dispatch('change', h.doc.getElementById('save-service'));
+  }
   const scenarios = h.sandbox.SaveDemo.scenarios;
   for (const lang of Object.keys(h.sandbox.UI_LANGUAGES)) {
     h.language(lang);

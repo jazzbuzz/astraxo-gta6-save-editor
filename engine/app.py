@@ -3,7 +3,7 @@ import json, os, sys, zlib, subprocess, threading, time, shutil, struct, zipfile
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import money, garlic, build_kind
+import money, garlic, velocity, build_kind
 import same_user                       # 2026-12-12: without Astra XO's token, only this user's own programs (H._local_only)
 import completion as completion_tab    # 2026-12-10 Trial: the Completion tab (Save Garage, by NotHGM, engine/sgx)
 # 2026-12-06 (the owner: "remove all login"): the free edition's source (the GitHub repo, the GTA app's editor) leaves
@@ -187,6 +187,10 @@ try:
 except Exception:
     pass
 G = garlic.Garlic(CFG.get('serverUrl'), CFG.get('workerKey'), CFG.get('proxy'))
+try:
+    V = velocity.Velocity(CFG.get('velocityApiUrl'), CFG.get('velocityManagerUrl'))
+except velocity.VelocityError:
+    V = velocity.Velocity()
 
 # Mac and Linux: every user of the computer can read the command line of a running program (ps), and curl's held the
 # GarlicSaves key and a job's token. There curl reads these headers from its input instead ('-H', '@-': curl 7.55 or
@@ -287,10 +291,32 @@ def note(msg):
     log(msg)
 
 
+def save_service():
+    """'velocity' when this PC chose Velocity, else GarlicSaves."""
+    return 'velocity' if str(CFG.get('saveService') or '').strip().lower() == 'velocity' else 'garlic'
+
+
+def saves():
+    """The save service in use: Velocity, or GarlicSaves."""
+    return V if save_service() == 'velocity' else G
+
+
+def service_up():
+    return saves().reachable()
+
+
+def bind_console():
+    c = STATE.get('console') or {}
+    V.set_console(c.get('host'), c.get('hostId'))
+
+
 def relay():
     if RELAY['r'] is None:
         G.note = log                                    # GarlicSaves rate-limit waits show in the log
-        RELAY['r'] = garlic.OracleRelay(G, log)
+        V.note = log
+        RELAY['r'] = garlic.OracleRelay(saves(), log)
+    bind_console()
+    RELAY['r'].g = saves()
     return RELAY['r']
 
 
@@ -431,8 +457,31 @@ NO_KEY_HEALTH = ('No GarlicSaves key on this PC yet. Pairing, downloads and uplo
 
 def need_key():
     """Fail('no_key') when this PC has no GarlicSaves key (G.key: config.json workerKey, or the key just saved)."""
+    if save_service() == 'velocity':
+        return
     if not G.key:
         raise Fail('no_key', NO_KEY_DETAIL)
+
+
+def set_save_service(body):
+    """Choose GarlicSaves or Velocity. Saved in config.json. A job that is running keeps the service it started with."""
+    if JOB['status'] == 'running':
+        raise Fail('busy')
+    service = str(body.get('service') or '').strip().lower()
+    if service not in ('garlic', 'velocity'):
+        raise Fail('bad_request', 'Pick GarlicSaves or Velocity.')
+    try:
+        api = velocity.clean_api_url(body.get('apiUrl') if 'apiUrl' in body else CFG.get('velocityApiUrl'))
+        manager = velocity.clean_manager_url(body.get('managerUrl') if 'managerUrl' in body else CFG.get('velocityManagerUrl'))
+    except velocity.VelocityError as e:
+        raise Fail('bad_request', str(e))
+    cfg = dict(CFG)
+    cfg.update(saveService=service, velocityApiUrl=api, velocityManagerUrl=manager)
+    _write_config(cfg)
+    CFG.clear(); CFG.update(cfg)
+    V.set_urls(api, manager)
+    with LOCK:
+        STATE['network'] = None
 
 
 def start_job(kind, fn):
@@ -1557,7 +1606,7 @@ def unlock_slots(sess, todo):
                     live[key] = int(r.group(1)) - 1
                 progress()
         try:
-            return 'done', G.decrypt_many([str(f) for f in group], str(dec), on_status=lambda s: log('unlock %s: %s' % (label, s)),
+            return 'done', saves().decrypt_many([str(f) for f in group], str(dec), on_status=lambda s: log('unlock %s: %s' % (label, s)),
                                           on_log=on_log)
         except garlic.GarlicRateLimited as e:
             return 'rate', str(e)
@@ -1751,6 +1800,10 @@ def garlic_fail():
     """1.0.1 (2026-12-12, the owner: "add the GarlicSaves is down when server are down"): the error for a GarlicSaves check
     that said no. garlic_down when GarlicSaves' own server failed (garlic.py server_down: HTTP 5xx to both questions, so this
     PC reached it), else garlic_unreachable as before (no answer: this PC's internet, VPN or proxy)."""
+    if save_service() == 'velocity':
+        if getattr(V, 'server_down', False) is True:
+            return Fail('garlic_down', 'Velocity is down right now. Wait a few minutes, then try again.')
+        return Fail('garlic_unreachable', 'Velocity did not answer. Check the manager address, the API, or this PC’s internet.')
     if getattr(G, 'server_down', False) is True:
         return Fail('garlic_down')       # no detail: the page has its own text in 10 languages (GARLIC_DOWN_MSG: a pasted key)
     return Fail('garlic_unreachable')
@@ -1761,7 +1814,7 @@ def garlic_down_now():
     For a transfer that stopped because no key came (Upload, or a Download's key): _job_error then reports garlic_down, so
     its page says GarlicSaves is down, not "check your network". Never raises."""
     try:
-        return not G.reachable() and getattr(G, 'server_down', False) is True
+        return save_service() != 'velocity' and not G.reachable() and getattr(G, 'server_down', False) is True
     except Exception:
         return False
 
@@ -1770,8 +1823,9 @@ def net_state(ok):
     """STATE['network'] after a GarlicSaves check: {'ok', 'proxy'} as before, and 'down': True (1.0.1) when the check said no
     because GarlicSaves' own server failed (garlic_fail); the page's bar then says GarlicSaves is down, not "check your
     network". No 'down' key otherwise, so every other answer is as before."""
-    st = {'ok': ok, 'proxy': bool(G.proxy)}
-    if not ok and getattr(G, 'server_down', False) is True:
+    st = {'ok': ok, 'proxy': bool(G.proxy) and save_service() != 'velocity'}
+    down = V.server_down if save_service() == 'velocity' else getattr(G, 'server_down', False)
+    if not ok and down is True:
         st['down'] = True
     return st
 
@@ -1782,7 +1836,7 @@ def job_download(owner=None):
     c = STATE['console']
     if not STATE['paired']:
         raise Fail('not_paired')
-    if not G.reachable():
+    if not service_up():
         raise garlic_fail()
     sess = console_dir() / 'sessions' / time.strftime('%Y%m%d-%H%M%S'); lib = sess / 'lib'; lib.mkdir(parents=True)
     opts = {'oracleHost': '127.0.0.1', 'oraclePort': relay().port, 'clientHost': c['host'], 'output': str(lib), 'interface': '',
@@ -1993,7 +2047,7 @@ def job_refresh_users():
     c = STATE['console']
     if not STATE['paired']:
         raise Fail('not_paired')
-    if not G.reachable():
+    if not service_up():
         raise garlic_fail()
     out = console_dir() / 'refresh' / time.strftime('%Y%m%d-%H%M%S'); out.mkdir(parents=True)
     known = known_users()
@@ -4130,7 +4184,7 @@ def _import_slot(slot, data, changes, label=None, list_param=None):
     try:
         stage('encrypting')
         enc = sess / 'enc'; enc.mkdir(exist_ok=True)
-        out = G.encrypt(str(z), slot['account'], str(enc / slot['file']), on_status=lambda s: log('encrypt: ' + s))
+        out = saves().encrypt(str(z), slot['account'], str(enc / slot['file']), on_status=lambda s: log('encrypt: ' + s))
         stage('importing')
         run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), slot['file'], out])
     except BaseException:
@@ -6935,6 +6989,16 @@ def diagnose():
         res[cid] = {'id': cid, 'title': title, 'status': status, 'detail': detail, 'fix': fix}
 
     def internet():
+        if save_service() == 'velocity':
+            ok = V.reachable()
+            if not ok and getattr(V, 'server_down', False) is True:
+                put('internet', 'Velocity', 'fail', 'Velocity is down right now: its server answers with an error',
+                    'Wait a few minutes, then run the check again.')
+                return
+            where = V.manager_url or V.api_url
+            put('internet', 'Velocity', 'ok' if ok else 'fail', ('Velocity answers at %s' % where) if ok else 'Velocity did not answer',
+                '' if ok else 'Check the manager address, this PC’s internet, or the API, then run the check again.')
+            return
         ok = G.reachable()
         if not ok and getattr(G, 'server_down', False) is True:     # 1.0.1: GarlicSaves' own server fails (HTTP 5xx); this PC reached it
             put('internet', 'Internet and GarlicSaves', 'fail', 'GarlicSaves is down right now: its server answers with an error',
@@ -6993,6 +7057,8 @@ def diagnose():
         '' if has_key and KEY_BAD['job'] is None else 'Click “Log in to GarlicSaves” and approve the code in the browser, or paste your own worker key in the GarlicSaves card.')
     if not has_key:                                 # 0.3.2: no key yet: what it is for, and "Log in to GarlicSaves" first
         put('key', 'GarlicSaves key', 'fail', *NO_KEY_HEALTH)
+    if save_service() == 'velocity':
+        put('key', 'Velocity', 'ok', 'Velocity needs no GarlicSaves key on this PC', '')
     if c:
         put('paired', 'Paired with this PS5', 'ok' if STATE['paired'] else 'fail', 'Pairing saved' if STATE['paired'] else 'Not paired yet',
             '' if STATE['paired'] else 'Click Start pairing, then on the PS5 choose GarlicTransfer Pairing. Needed once, and again after a PS5 system update.')
@@ -7862,6 +7928,7 @@ def public_state():
         s['job'] = json.loads(json.dumps(JOB)); s['job']['log'] = s['job']['log'][-40:]
         s['titles'] = GTA_TITLES
         s['garlic'] = {'hasKey': bool(CFG.get('workerKey')), 'login': dict(LOGIN)}
+        s['velocity'] = {'service': save_service(), 'apiUrl': V.api_url, 'managerUrl': V.manager_url}
         s['outfitNames'] = outfit_names()
         s['version'] = VERSION
         s['host'] = 'astraxo' if AXO_TOKEN else 'standalone'
@@ -8122,8 +8189,11 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/garlic_login_cancel':  # 0.8.9: "Keep my old key"
                 garlic_login_cancel()
                 return self._send(200, public_state())
+            if path == '/api/save_service':
+                set_save_service(body if isinstance(body, dict) else {})
+                return self._send(200, public_state())
             if path == '/api/network':
-                ok = G.reachable()
+                ok = service_up()
                 with LOCK:
                     STATE['network'] = net_state(ok)
                 return self._send(200, STATE['network'])
@@ -9187,7 +9257,7 @@ def main():
     print('GTA6 Save Editor running: ' + url, flush=True)
 
     def check_network():    # the page blocks every button until this is known, so do it right away
-        ok = G.reachable()
+        ok = service_up()
         with LOCK:
             if STATE['network'] is None:
                 STATE['network'] = net_state(ok)

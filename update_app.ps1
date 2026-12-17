@@ -67,7 +67,7 @@ try {
         '--distpath', 'build_out\next', '--workpath', 'build_out\work_next', '--specpath', 'build_out\spec_next', '--paths', 'engine',
         '--add-data', "$root\vendor;vendor", '--add-data', "$root\ui;ui", '--add-data', "$root\engine\workers;engine\workers", '--add-data', "$root\engine\unlocks.json;engine",
         '--add-data', "$root\LICENSE;.", '--add-data', "$root\NOTICE-SaveGarage;.", '--add-data', "$root\README.md;.",
-        '--hidden-import', 'app', '--hidden-import', 'money', '--hidden-import', 'garlic', '--hidden-import', 'qr', '--hidden-import', 'sqlite3',
+        '--hidden-import', 'app', '--hidden-import', 'money', '--hidden-import', 'garlic', '--hidden-import', 'velocity', '--hidden-import', 'qr', '--hidden-import', 'sqlite3',
         '--hidden-import', 'ipaddress', '--hidden-import', 'select', '--hidden-import', 'uuid', '--hidden-import', 'dataclasses',
         '--hidden-import', 'tempfile', '--hidden-import', 'argparse', '--hidden-import', 'contextlib', '--hidden-import', 'stat',
         '--hidden-import', 'zipfile', '--hidden-import', 'psutil', '--collect-all', 'cryptography', '--icon', "$root\assets\astraxo.ico")

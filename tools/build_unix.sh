@@ -80,7 +80,7 @@ engine/garment_names.json:engine
 engine/range_medals.json:engine
 NOTICE.md:.
 '
-HIDDEN='app money garlic qr sqlite3 ipaddress select uuid dataclasses tempfile argparse contextlib stat zipfile psutil neon_catalog neon_vehicles neon_weapons neon_outfits save_doctor sgpics'
+HIDDEN='app money garlic velocity qr sqlite3 ipaddress select uuid dataclasses tempfile argparse contextlib stat zipfile psutil neon_catalog neon_vehicles neon_weapons neon_outfits save_doctor sgpics'
 EXCLUDE='PIL'
 
 if [ "$OS" = "Linux" ] && ! command -v objdump >/dev/null 2>&1; then

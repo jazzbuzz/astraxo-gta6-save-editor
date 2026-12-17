@@ -181,6 +181,9 @@ NEW_MODULES = {
     # 2026-12-12: without Astra XO's token only programs of the user who runs the editor may use its page (another user
     # account's programs get 403 other_user), and its GarlicSaves relay. Its own tests: engine/test_same_user.py
     'same_user.py': '271b06f5d73abccfce5b92810d2c442eb36c8d052d96062011fb53358e05b4ae',
+    # 2026-12-16: Velocity unlock, lock, and pairing keys. GarlicSaves stays the default. Its own tests:
+    # engine/test_velocity.py. Loopback only. Not confirmed on a real PS5 in this change.
+    'velocity.py': 'b3cbc1e4364e0e3f4be09ca7888250d55213dd4009611111e6e92daa79a3c2f7',
 }
 # module-level names an update changes on purpose every time (test_api040 and test_whats_new pin their values)
 RELEASE_NAMES = {'VERSION', 'WHATS_NEW'}

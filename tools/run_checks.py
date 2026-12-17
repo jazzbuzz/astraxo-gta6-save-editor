@@ -33,6 +33,7 @@ CI_TESTS = [
     'test_clothes_pics', 'test_tattoo_pics', 'test_barber_editor', 'test_hair_pics', 'test_whats_new', 'test_swap_labels',
     'test_playtime_rows', 'test_xbox_asav',
     'test_garlic_reach', 'test_upload_only', 'test_stamp_saved', 'test_save_doctor', 'test_account_twins',
+    'test_velocity',
 ]
 
 # Folders that are not the project's code: Python environments, builds, the app and the editor's data

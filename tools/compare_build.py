@@ -67,7 +67,7 @@ KIND_SOURCE = {'owner': b'OWNER_BUILD = True\nASTRAXO_ONLY = True\n', 'user': b'
                'free': b'OWNER_BUILD = False\nFREE_BUILD = True\nASTRAXO_ONLY = True\n'}   # 2026-12-06: the free edition (GitHub)
 TREE_SOURCE = b'OWNER_BUILD = False\n'
 NEON_MODULES = ('neon_catalog', 'neon_vehicles', 'neon_weapons', 'neon_outfits')     # 0.4.0; update_app.ps1 hidden-imports them
-ENGINE_NAMES = ('main', 'app', 'money', 'garlic', 'axo_limits', 'build_kind', 'qr', 'sgpics') + NEON_MODULES     # never loose files in a build
+ENGINE_NAMES = ('main', 'app', 'money', 'garlic', 'velocity', 'axo_limits', 'build_kind', 'qr', 'sgpics') + NEON_MODULES     # never loose files in a build
 IMPORTABLE = ('.py', '.pyw', '.pyc', '.pyd', '.so')
 CODE_FIELDS = ('co_argcount', 'co_posonlyargcount', 'co_kwonlyargcount', 'co_nlocals', 'co_stacksize', 'co_flags',
                'co_firstlineno', 'co_code', 'co_names', 'co_varnames', 'co_freevars', 'co_cellvars', 'co_name',

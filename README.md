@@ -273,7 +273,7 @@ gold plating + camo, all 62 cheats, criminal profile **Professional**, locked re
 - Windows 10 or 11, macOS ([guide](docs/MACOS.md)) or Linux ([guide](docs/LINUX.md))
 - PS5 with GTA VI (PPSA01547 or PPSA38500), current firmware, no jailbreak
 - PC and PS5 on the same router, and an internet connection
-- A free GarlicSaves account: log in once from the editor (your own login; no shared key)
+- A free GarlicSaves account: log in once from the editor (your own login; no shared key). Velocity can be chosen instead, from the save service card.
 
 ## How it works
 
@@ -281,6 +281,11 @@ PS5 saves are encrypted and the key stays on the console. The editor uses the PS
 Transfer to move the encrypted save to your PC, and the [GarlicSaves](https://garlicsaves.com) service
 decrypts and re-encrypts it. A copy of the save is uploaded to that service for this step. The edits
 themselves run on your PC, and the edited save is checked before it is written.
+
+GarlicSaves is the default. The save service card can switch unlock, lock, and pairing keys to
+[Velocity](https://api.vty.dev). If a Velocity manager address is set and that manager answers, the
+editor uses it. Otherwise it uses the Velocity API. Pairing keys always come from the API. This
+path is new and has not been confirmed on a real PS5 in this change.
 
 ## FAQ
 

@@ -443,10 +443,11 @@
   // call made without a key with the error code 'no_key'. Without a key the key card sits on top of every screen (inside
   // the error card for 'no_key'), and Download and Pair wait for it. A: log in through the browser (the card shows the code
   // to approve and turns green by itself when the poll sees hasKey); B: open the dashboard and paste a key already there.
-  const needKey = () => state?.garlic?.hasKey === false;
+  const needKey = () => state?.velocity?.service !== 'velocity' && state?.garlic?.hasKey === false;
   const KEY_WAITS = ['pair','download','refresh_users'];      // the steps that wait for the key (their buttons say why)
   function keyMode() {
     const g = state?.garlic, l = g?.login || {};
+    if (state?.velocity?.service === 'velocity') return '';
     if (!g || exited || offline) return '';
     if (PHONE && g.hasKey && (l.status === 'pending' || l.status === 'error')) return '';   // a new key is the PC's business: the phone cannot close that card
     if (l.status === 'pending') return 'wait';
@@ -2031,10 +2032,28 @@
     // the key's state only: getting a key happens in the key card on the page (keyCard)
     const g = state?.garlic;
     if (!g) return '';
+    const vel = state?.velocity || {}, onVel = vel.service === 'velocity';
+    const pick = `<label class="muted small" for="save-service">${esc(t('velTitle') || 'Save service')}</label><select id="save-service" ${pending || offline || running() ? 'disabled' : ''}><option value="garlic"${onVel ? '' : ' selected'}>${esc(t('velGarlic') || 'GarlicSaves')}</option><option value="velocity"${onVel ? ' selected' : ''}>${esc(t('velVelocity') || 'Velocity')}</option></select>`;
+    if (onVel) {
+      const urls = PHONE ? '' : `<label class="muted small" for="velocity-manager">${esc(t('velManager') || 'Manager address (optional)')}</label><input class="text-input" id="velocity-manager" value="${esc(vel.managerUrl || '')}" ${pending || offline || running() ? 'disabled' : ''}><label class="muted small" for="velocity-api">${esc(t('velApi') || 'API address')}</label><input class="text-input" id="velocity-api" value="${esc(vel.apiUrl || '')}" ${pending || offline || running() ? 'disabled' : ''}>${button(t('velSave') || 'Use this service','saveServiceGo','small-btn',pending || offline || running())}`;
+      return `<div class="side-group"><div class="side-title">${esc(t('velTitle') || 'Save service')}</div><div class="side-card">${pick}<span class="chip ok">${esc(t('velReady') || 'Velocity is selected')}</span><small class="muted">${esc(t('velHint') || '')}</small>${urls}</div></div>`;
+    }
     const chip = PHONE && g.hasKey ? `<span class="chip ok">${icon('key')}${esc(t('keyReady'))}</span>` : g.login?.status === 'pending' && !g.login.approved ? `<span class="chip warn"><span class="dot"></span>${esc(t('keyWaiting'))}</span>`
       : g.hasKey ? `<span class="chip ok">${icon('key')}${esc(t('keyReady'))}</span>` : `<span class="chip warn">${icon('key')}${esc(t('keyMissing'))}</span>`;
     const change = g.hasKey && !PHONE && !['wait','error'].includes(keyMode()) ? `${button(t('keyChange'),'garlicLogin','small-btn ghost',pending || offline || running(),'id="key-change"')}<small class="muted key-change-hint">${esc(t('keyChangeHint'))}</small>` : '';
-    return `<div class="side-group"><div class="side-title">GarlicSaves</div><div class="side-card">${chip}${change}</div></div>`;
+    return `<div class="side-group"><div class="side-title">GarlicSaves</div><div class="side-card">${pick}${chip}${change}</div></div>`;
+  }
+  async function saveService(service) {
+    if (MOCK) { state.velocity = {...(state.velocity || {}), service, apiUrl:state.velocity?.apiUrl || '', managerUrl:state.velocity?.managerUrl || ''}; render(); return; }
+    if (pending || offline || exited || quitting || running()) return;
+    pending = true; mutation++; render();
+    try {
+      const body = {service, apiUrl: document.getElementById('velocity-api')?.value, managerUrl: document.getElementById('velocity-manager')?.value};
+      const next = await request('save_service', body);
+      if (next && typeof next.paired === 'boolean') acceptState(next);
+      toast(t('velSaved') || 'Save service saved');
+    } catch (error) { toast(error.detail || error.code || t('networkBad'), 'error'); }
+    finally { pending = false; render(); }
   }
   // User account: who is being edited, and one button to switch (works on every step, also after Prepare).
   // 0.6.4, the owner: "why am I getting double account like that on same user". One PSN account can have saves of both
@@ -7096,6 +7115,8 @@
     if (action === 'download') { view = ''; editAgain = false; }   // the download page / progress replaces Switch account
     if (action === 'chooseAccount') { void perform('choose_account',{owner:el.dataset.owner}); return; }
     if (action === 'garlicLogin') { void startLogin(); return; }
+    if (action === 'saveService') { void saveService(el.value); return; }
+    if (action === 'saveServiceGo') { void saveService('velocity'); return; }
     if (action === 'garlicSite') { void openGarlicSite(); return; }
     if (action === 'openDiscord') { void openDiscord(); return; }
     if (action === 'keyReopen') { void reopenLogin(); return; }
@@ -7165,6 +7186,7 @@
       return; }
     if (event.target.name === 'lib-src') { libPick = event.target.value; render(); return; }
     if (event.target.dataset?.lib) { if (event.target.dataset.lib === 'all') libAll = event.target.checked; else { libHidden = event.target.checked; libPick = ''; } render(); return; }   // library list: the pick survives every redraw
+    if (event.target.id === 'save-service') { void saveService(event.target.value); return; }
     if (event.target.id === 'language' && Object.hasOwn(window.UI_COPY,event.target.value)) {
       lang = event.target.value;
       try { localStorage.setItem(LANGUAGE_KEY,lang); } catch { /* Keep the selection for this page. */ }
