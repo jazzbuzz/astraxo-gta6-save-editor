@@ -3661,6 +3661,31 @@ def _completion_apply(data, pick):
 # optional 'trophies' [ids] sets the progress behind the chosen ones, after every other change of the same Prepare, so
 # what another change already did is left as it is. The game gives the trophy, never the editor. All or nothing:
 # 'trophy_<code>' refuses the Prepare and names the trophy.
+def playtime_read(slot_file):
+    """/api/playtime: Total, Lucia and Jason hours played in this save (read only)."""
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    import playtime
+    try:
+        return playtime.read(_slot_bytes(slot))
+    except playtime.PlaytimeError as e:
+        raise Fail('playtime_' + str(e), e.detail)
+
+
+def _playtime_apply(data, edits):
+    if not edits:
+        return data, 0
+    import playtime
+    try:
+        out, plog = playtime.apply(data, edits)
+    except playtime.PlaytimeError as e:
+        raise Fail('playtime_' + str(e), e.detail)
+    for x in plog:
+        log('Playtime (Trial): owner %s %s ms -> %s ms' % (x['owner'], x['from_ms'], x['to_ms']))
+    return out, len(plog)
+
+
 def trophies_read(slot_file):
     """/api/trophies: every trophy by name with its state in this save (read only)."""
     slot = _find_slot(slot_file)
