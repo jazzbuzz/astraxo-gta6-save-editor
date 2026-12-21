@@ -228,9 +228,9 @@ try:
         vset({'on': False})
         check(not app.velocity_on() and not app.garlic_only() and ks.order() == [app.G, app.V], 'E: an old file {"on": false}: the smart order (GarlicSaves, then Velocity)')
         vfile.write_text('not json', 'utf-8')
-        check(not app.velocity_on() and not app.garlic_only(), 'E: a broken file: both off')
+        check(app.velocity_on() and not app.garlic_only(), 'E: a broken file: as no file (2.1.21: on, the owner\'s choice), GarlicSaves only off')
         vfile.unlink()
-        check(not app.velocity_on() and not app.garlic_only(), 'E: no file: both off')
+        check(app.velocity_on() and not app.garlic_only() and app.service_mode() == 'auto', 'E: no file: Automatic (2.1.23), GarlicSaves only off')
     finally:
         app._velocity_net = real_net
     fresh()
@@ -243,6 +243,7 @@ try:
 
     # C: a download whose every save GarlicSaves refuses that way
     sent = []
+    app.VELOCITY_FILE.write_text('{"on": false}', 'utf-8')          # GarlicSaves alone (with both services: engine/test_smart.py)
     def refuse(files, out, on_line, on_log):
         sent.append(len(files)); raise garlic.GarlicError(msg)
     app.unlock_files = refuse
@@ -265,7 +266,7 @@ try:
     # D: Velocity's certificate check: a refused first certificate list (a user's "certificate has expired") goes on with
     # the other list, which is kept; a refusal by both is Velocity's error, as before (no network: stand-in openers)
     import ssl, urllib.error
-    vv = velocity.Velocity()
+    vv = velocity.Velocity(base='http://127.0.0.1:9')
     good = lambda req, timeout=None: type('R', (), {'status': 200, 'read': lambda s: b'{}', '__enter__': lambda s: s, '__exit__': lambda s, *a: None})()
     def expired(req, timeout=None): raise urllib.error.URLError(ssl.SSLCertVerificationError(1, 'certificate verify failed: certificate has expired'))
     vv._opens = [expired, good]; vv._open = expired

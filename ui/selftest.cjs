@@ -2876,7 +2876,7 @@ function createHarness(mock = true, storage = new Map(), failStartup = false, qu
   const winListeners = {};
   sandbox.window = sandbox;
   const context = vm.createContext(sandbox);
-  for (const file of ['i18n.js','locales.js','outfit-studio.locales.js','ps5-paths.js','mock.js','completion.js','completion-127.locales.js','popcard.js','community.js','outfits.js','garage-page.locales.js','garage-page.js','money-page.locales.js','money-page.js','vehicles-127.locales.js','transfer-127.locales.js','world-127.locales.js','barber-127.locales.js','npcwear.locales.js','npcwear.js','maskwheel.locales.js','maskwheel.js','codes.locales.js','codes.js','characters.js',...more,'testing.locales.js','testing.js','body-page.locales.js','body-page.js','look-builder-data.js','look-builder.js','help.locales.js','help.js','mysaves.locales.js','mysaves.js','app.js'].filter(f=>!late.includes(f) && (f !== 'characters.js' || fs.existsSync(path.join(here,f))))) new vm.Script(fs.readFileSync(path.join(here,file),'utf8'),{filename:file}).runInContext(context);
+  for (const file of ['i18n.js','locales.js','outfit-studio.locales.js','ps5-paths.js','mock.js','completion.js','completion-127.locales.js','popcard.js','community.js','outfits.js','garage-page.locales.js','garage-page.js','money-page.locales.js','money-page.js','vehicles-127.locales.js','transfer-127.locales.js','world-127.locales.js','barber-127.locales.js','npcwear.locales.js','npcwear.js','maskwheel.locales.js','maskwheel.js','codes.locales.js','codes.js','characters.js',...more,'testing.locales.js','testing.js','body-page.locales.js','body-page.js','look-builder-data.js','look-builder.js','help.locales.js','help.js','services.locales.js','services.js','mysaves.locales.js','mysaves.js','app.js'].filter(f=>!late.includes(f) && (f !== 'characters.js' || fs.existsSync(path.join(here,f))))) new vm.Script(fs.readFileSync(path.join(here,file),'utf8'),{filename:file}).runInContext(context);
   function dispatch(type,target,extra = {}) { assert.ok(target,`Missing ${type} target`); if (target.disabled && type === 'click') return; for (const fn of root.listeners[type] || []) fn({target,preventDefault(){},...extra}); }
   function scenario(id) { const select = doc.getElementById('scenario'); select.value = id; dispatch('change',select); }
   function language(id) { const select = doc.getElementById('language'); select.value = id; dispatch('change',select); }
@@ -4173,7 +4173,7 @@ async function main() {
   await closeBlockChecks();   // 2.0.2 X closes Astra XO again
   await freeKeyGoneChecks();   // 2.1.2 the Free key (Save Garage by NotHGM) is gone from every build
   await sgNameGoneChecks();   // 2.1.11 no Save Garage, NotHGM or LotteWS word in the tool; About keeps only the licence block
-  await velocityCardChecks();   // 2.1.2 the big Velocity card (Trial) on Connect, Pair and Download
+  await smartConnectionChecks();   // 2.1.23 the smart connection (Trial): GarlicSaves and Velocity, one choice, what both do, the ways on
   await helpChecks();   // 2.1.5 Help & errors (ui/help.js), the key tip and the key chip
   await lanAccessChecks();   // 2.1.11 Allow local network access (Windows): the pairing error, Health check, Help & errors
   await lanAccessReviewChecks();   // 2.1.11 review: the notice of rules left from before, Health check's summary, a Public network, a source run
@@ -12953,7 +12953,7 @@ async function freeKeyGoneChecks() {
   { const t = await open('pair', st=>{ st.garlic = {hasKey:false, login:{status:null}}; st.sg = {...OLD}; }), bad = [];
     const card = Q(t, '.key-card'), side = Q(t, '.sidebar');
     check(none(t) && card && say(card).includes(t.r.sandbox.UI_COPY.en.keyTitle) && Q(t, '[data-action="garlicLogin"]') && Q(t, '[data-action="pair"]').disabled && say(t.r.root).includes('GarlicTransfer Pairing')
-      && say(side).includes(t.r.sandbox.UI_COPY.en.keyMissing) && Q(t, '#vty-hero') && Q(t, '#vty-switch'),
+      && say(side).includes(t.r.sandbox.UI_COPY.en.keyMissing) && Q(t, '#sv-hero') && Q(t, '#sv-side'),
       'Free key gone: a user who had it on and has no key of his own sees the key card ("Get your free GarlicSaves key"), as on Mac and Linux, GarlicTransfer\'s names, and Velocity');
     for (const l of LANGS) { t.r.language(l); await t.settle(); const x = say(t.r.root); if (!none(t) || PAGE.some(w=>x.includes(w))) bad.push(l); }
     t.r.language('en'); await t.settle();
@@ -12970,14 +12970,6 @@ async function freeKeyGoneChecks() {
       'Free key gone: the Upload page has the delete step and Upload as before; no "Get the save ready", no "more saves" on the edit page'); }
   console.log('PASS: 2.1.2 the Free key (Save Garage by NotHGM) is gone: its files, hooks, words in 10 languages and engine switch; an old state.sg draws nothing; the key card, GarlicTransfer and About as on Mac and Linux.');
 }
-// 2.1.2 (the owner, 2026-12-18: "we have a velocity ... it's hidden down ... I want ... visible for the people with on the
-// main page, and like people can toggle it on or off ... more like popped out, animated ... People can really know exactly
-// what is it"): the big Velocity card (app.js vtyHero) on top of Connect, Pair and Download on the PC, above the step strip
-// and the key card; not on the other pages, not on the phone. What it is, what it does when on, what GarlicSaves still does,
-// On or Off, the Trial mark, its words in the 10 languages. One switch with the small one in the left menu: one click on
-// either sends /api/velocity {on}, and both show the new state; both are off while a request waits and while a task runs.
-// The looks: a slow neon frame and an inviting pulse phase-locked with var(--t), one flash on a change, a calm glow when on,
-// nothing moving for who wants less movement; a real button with aria-pressed, never role="switch".
 // 2.1.5 Help & errors (ui/help.js; the owner: "a place so they can read everything ... all errors"): the page opens from the
 // left menu and from every error page ("What does this mean?" goes to the answer for that code); every error code the page
 // knows has its answer in every language; search and the code lookup find CE-112025-1, "certificate" and words of the log;
@@ -13067,13 +13059,12 @@ async function helpChecks() {
     'Help & errors: “What does this mean?” opens the page with the answer for that code on top, open, with its steps');
   h.click('[data-action="closeView"]');
   check(Q('#faq-why') && !Q('#faq-page'), 'Help & errors: Back goes to the error page again');
-  // the key tip on key errors: the line, Get a new key, Turn Velocity off only while Velocity is on
+  // the key tip on key errors: the line, Get a new key; 2.1.23: the smart connection's Automatic took the place of Turn Velocity off
   h.scenario('error:pair_failed');
-  check(Q('#faq-errtip') && say(Q('#faq-errtip')) === EN.faqErrTip && Q('#err-newkey')?.dataset.action === 'garlicLogin' && say(Q('#err-newkey')) === EN.keyChange && !Q('#err-vtyoff') && Q('#err-newkey').parent === Q('[data-action="recover"]').parent,
-    'Key tip: pair_failed says “turn Velocity off, get a new key” and has Get a new key next to Retry (Velocity off: no Turn Velocity off)');
-  h.click('#vty-switch');
-  check(Q('#err-vtyoff')?.dataset.action === 'velocityToggle' && say(Q('#err-vtyoff')) === EN.faqVtyOff, 'Key tip: while Velocity is on, “Turn Velocity off” stands there too');
-  h.click('#err-vtyoff'); check(!Q('#err-vtyoff') && Q('#vty-switch').attrs['aria-pressed'] === 'false', 'Key tip: it turns Velocity off (the same action as its switch)');
+  check(Q('#faq-errtip') && say(Q('#faq-errtip')) === EN.faqErrTip && Q('#err-newkey')?.dataset.action === 'garlicLogin' && say(Q('#err-newkey')) === EN.keyChange && Q('#err-newkey').parent === Q('[data-action="recover"]').parent,
+    'Key tip: pair_failed says “Automatic, and a new key” and has Get a new key next to Retry');
+  check(Q('#sv-use-auto')?.dataset.mode === 'auto' && say(Q('#sv-help')).includes(EN.svUseAutoD) && say(Q('#sv-use-auto')) === EN.svUseAuto, 'Key tip: while only GarlicSaves is used, “Switch to Automatic” stands there too');
+  h.click('#sv-use-auto'); check(!Q('#sv-use-auto') && Q('#sv-side-auto').attrs['aria-pressed'] === 'true', 'Key tip: it switches to Automatic (the same action as the choice in the left menu)');
   h.scenario('error:upload_failed'); check(!Q('#faq-errtip') && !Q('#err-newkey'), 'Key tip: not on other errors');
   h.scenario('error:key_rejected');
   check(Q('#faq-errtip') && !Q('#err-newkey') && Q('#key-here') && say(Q('#key-here')) === EN.faqKeyHere && Q('#key-card') && cls(Q('#key-card')).includes('key-glow') && say(Q('#key-chip')) === EN.faqKeyRefused && cls(Q('#key-chip')).includes('warn'),
@@ -13264,122 +13255,143 @@ async function lanAccessReviewChecks() {
     check(!bad.length, 'Local network access (review): the Public and source-run lines in all 10 languages: ' + bad); }
   console.log('PASS: 2.1.11 review: rules left from before: one notice (Remove it, close) and a yellow Health check; a Public network: how to make it Private, never "on" there; a source run: one line; 10 languages');
 }
-async function velocityCardChecks() {
+// 2.1.23 The smart connection (ui/services.js; the owner, 2026-12-21: "fix the garlic and velocity properly ... very smart. If
+// any error happens, it will fix itself. Don't let it go in a loop or get stuck ... make it super so it can detect the key").
+// It took the place of the Velocity card of 2.1.2 (its big switch, the small one, "GarlicSaves only"): one choice, Automatic,
+// Velocity or GarlicSaves, in the card on Connect, Pair and Download and small in the left menu; while a task runs at both
+// services what each one does; the login while it runs; a download that waits on this PC; the way on of an error page.
+async function smartConnectionChecks() {
   const read = f => fs.readFileSync(path.join(here,f),'utf8'), LANGS = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'];
   const raw = e => e ? e.textContent + ' ' + e.children.map(raw).join(' ') : '', say = e => raw(e).replace(/\s+/g,' ').replace(/ ([.,])/g,'$1').trim();
-  const cls = e => (e?.attrs.class || '').split(/\s+/), KEYS = ['vtyHeroLead','vtyHeroDoes','vtyHeroStays','vtyHeroOn','vtyHeroOff'];
-  { const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g,''), app = read('app.js');
-    check(/@property --vty-a\{/.test(css) && /\.vty-ring\{[^}]*animation:vtySpin 6s linear var\(--t\) infinite\}/.test(css) && /\.vty-big\[aria-pressed="false"\]:not\(:disabled\) \.vty-track\{animation:vtyCall 2s ease-in-out var\(--t\) infinite\}/.test(css)
-      && /\.vty-flip \[aria-pressed="true"\]>\.vty-track>\.vty-knob\{animation:vtyKnobOn /.test(css) && /\.vty-hero\.vty-flip::after\{animation:vtyFlash /.test(css) && /\.vty-hero\.on \.vty-ring\{[^}]*animation-duration:12s\}/.test(css)
-      && /@media \(prefers-reduced-motion:reduce\)\{\.vty-ring,[^{}]*\{animation:none!important\}/.test(css) && /@container content \(max-width:759px\)\{\s*\.vty-hero\{/.test(css),
-      'Velocity card looks: a slow neon frame and an inviting pulse (phase-locked with var(--t)), the knob slides and the card flashes once on a change, calm when on, one row on a narrow page, nothing moves for who wants less movement');
-    check(app.includes("const vtyBox = !power && ['connect','pair','download'].includes(screenKey) ? vtyHero() : '';") && app.includes('${power ? \'\' : acctBar()}${vtyBox}${progressHead(step)}') && !/role=\\?"switch/.test(app),
-      'Velocity card: drawn on Connect, Pair and Download only, above the step strip; a button, never role="switch"'); }
-  { const UI = createHarness().sandbox.UI_COPY, EN = UI.en;
-    const bad = LANGS.flatMap(l=>KEYS.concat(['vtyTitle','vtyTrial','vtyOn','vtyOff']).filter(k=>typeof UI[l][k] !== 'string' || !UI[l][k].trim() || /\{\w+\}|undefined/.test(UI[l][k]) || (l !== 'en' && KEYS.includes(k) && UI[l][k] === EN[k])).map(k=>l + ':' + k));
-    check(!bad.length && EN.vtyHeroDoes.includes('GarlicSaves key') && EN.vtyHeroStays.includes('GarlicSaves') && LANGS.every(l=>UI[l].vtyHeroDoes.includes('GarlicSaves') && UI[l].vtyHeroDoes.includes('Velocity') && UI[l].vtyHeroStays.includes('GarlicSaves')),
-      'Velocity card: its words in all 10 languages (what it does when on, what GarlicSaves still does, On and Off), each its own: ' + bad);
-    // 2.1.8 GarlicSaves only: its words, each language its own, short; the name GarlicSaves in the title and the small card's line, Velocity in the two that say "never"
-    const OK = ['vtyOnly','vtyOnlySub','vtyOnlyMini'], bad2 = LANGS.flatMap(l=>OK.filter(k=>typeof UI[l][k] !== 'string' || !UI[l][k].trim() || /\{\w+\}|undefined/.test(UI[l][k]) || (l !== 'en' && UI[l][k] === EN[k])
-      || (k !== 'vtyOnlySub' && !UI[l][k].includes('GarlicSaves')) || (k !== 'vtyOnly' && !UI[l][k].includes('Velocity')) || UI[l][k].length > (k === 'vtyOnly' ? 30 : k === 'vtyOnlySub' ? 70 : 100)).map(k=>l + ':' + k));
-    check(!bad2.length && EN.vtyOnly === 'GarlicSaves only' && /never/i.test(EN.vtyOnlySub) && /automatic/i.test(EN.vtyOnlySub),
-      'GarlicSaves only (2.1.8): its words in all 10 languages, short, each its own ("GarlicSaves only", "Never use Velocity, no automatic switch"): ' + bad2);
-    // the owner: one short tip, always in the card: not working? try the other one (Velocity off for GarlicSaves, or back on)
-    const bad3 = LANGS.filter(l=>typeof UI[l].vtyTip !== 'string' || !UI[l].vtyTip.trim() || /\{\w+\}|undefined/.test(UI[l].vtyTip) || (l !== 'en' && UI[l].vtyTip === EN.vtyTip)
-      || !UI[l].vtyTip.includes('Velocity') || !UI[l].vtyTip.includes('GarlicSaves') || UI[l].vtyTip.length > 110);
-    check(!bad3.length && /not working/i.test(EN.vtyTip) && /other/.test(EN.vtyTip), 'Velocity card tip: its words in all 10 languages, short, each its own, naming Velocity and GarlicSaves: ' + bad3); }
-  const h = createHarness(), Q = s => h.root.querySelector(s), EN = h.sandbox.UI_COPY.en;
-  const hero = () => Q('#vty-hero'), big = () => Q('#vty-hero-switch'), side = () => Q('#vty-switch');
-  const same = () => big() && side() && big().attrs['aria-pressed'] === side().attrs['aria-pressed'] && big().disabled === side().disabled;
+  const cls = e => (e?.attrs.class || '').split(/\s+/), J = x => JSON.stringify(x), marks = x => (String(x).match(/\{\w+\}/g) || []).sort().join();
+  const UI = createHarness().sandbox.UI_COPY, EN = UI.en, CODES = ['unlock_failed','lock_failed','service_failed','velocity_unreachable'];
+  { const css = read('services.css').replace(/\/\*[\s\S]*?\*\//g,''), js = read('services.js'), app = read('app.js'), html = read('index.html'), at = f => html.indexOf(`<script defer src="${f}"></script>`);
+    check(at('help.locales.js') > 0 && at('help.locales.js') < at('services.locales.js') && at('services.locales.js') < at('services.js') && at('services.js') < at('app.js') && html.includes('<link rel="stylesheet" href="services.css">'),
+      'Smart connection: index.html loads its words after the help page\'s (it changes some of them), its file and its styles before app.js');
+    check(!/fetch\(|XMLHttpRequest|setInterval|setTimeout|<img|https?:\/\/(?!github\.com\/jazzbuzz|discord\.gg)|\son[a-z]+=|localStorage|eval\(|new Function|role=\\?"switch/.test(js), 'Smart connection: no network, timer, picture or handler of its own; buttons, never role="switch"');
+    check(/@media \(prefers-reduced-motion:reduce\)\{\.sv-now\.go \.sv-mark\{animation:none\}\}/.test(css) && /@container content \(max-width:759px\)\{\.sv-hero\{/.test(css) && /\.sv-opt:focus-visible\{outline:/.test(css) && (css.match(/animation:/g) || []).length === 2,
+      'Smart connection looks: only the mark of a service at work moves (not for who wants less movement), one column on a narrow page, the keyboard\'s focus shows');
+    const files = fs.readdirSync(here).filter(f=>/\.(js|css|html)$/.test(f)), old = files.filter(f=>/vtyHero|vtyCard|vtyTitle|vtyOnly|vtyTip|faqVtyOff|velocityToggle|garlicOnlyToggle|\.vty-|class="vty/.test(read(f)));
+    check(!old.length, 'Smart connection: nothing is left of the old Velocity card and its switches (page, words, looks): ' + old);
+    // every word it asks for is there, each language has its own, the same marks
+    const keys = Object.keys(EN).filter(k=>/^sv[A-Zgv]/.test(k)), used = [...new Set([...(js + app).matchAll(/'(sv(?:[A-Z]|g[A-Z]|v[A-Z])\w*)'/g)].map(m=>m[1]))].filter(k=>!['svMode','svLogin','svUnlock'].includes(k) || EN[k]), acts = ['svMode','svUnlock'];
+    const miss = used.filter(k=>!acts.includes(k) && !EN[k]), bad = LANGS.flatMap(l=>keys.filter(k=>typeof UI[l][k] !== 'string' || !UI[l][k].trim() || marks(UI[l][k]) !== marks(EN[k]) || /undefined/.test(UI[l][k]) || (l !== 'en' && UI[l][k] === EN[k] && k !== 'svOnline')).map(k=>l + ':' + k));
+    const badE = LANGS.flatMap(l=>CODES.filter(c=>!UI[l].errors[c] || (l !== 'en' && UI[l].errors[c] === EN.errors[c])).map(c=>l + ':' + c));
+    check(keys.length >= 45 && !miss.length && !bad.length && !badE.length, `Smart connection: its ${keys.length} words and its 4 errors in all 10 languages, each its own, with the same {marks}: ` + [...miss, ...bad, ...badE].slice(0, 8));
+    // plain words: no error names, no "rate limit", no customer; the errors say that nothing is lost and what to do
+    check(!keys.concat(CODES.map(c=>'errors.' + c)).some(k=>/rate limit|exception|error \d|api|curl|customer|geometry/i.test(k.startsWith('errors.') ? EN.errors[k.slice(7)] : EN[k])) && /safe on this PC/.test(EN.errors.unlock_failed) && /not lost/.test(EN.errors.lock_failed) && /Nothing is lost/.test(EN.errors.service_failed),
+      'Smart connection: plain words, no program text; the errors say nothing is lost and what to press');
+    // Help & errors: no answer tells a user to turn Velocity off or on any more: they name Automatic, in every language
+    const H = ['faqR_newkey','faqA_fix_key','faqA_pair_how','faqA_pair_eof','faqA_vty_what','faqA_vty_cert','faqA_vty_down'], off = /turn(?:ed)? velocity (?:off|on)|velocity off|“Use Velocity”|velocity is on\?/i;
+    const hb = LANGS.flatMap(l=>H.filter(k=>!UI[l][k].split('\n').some(x=>x.includes(UI[l].svAuto) && x.includes(UI[l].svTitle))).map(k=>l + ':' + k));
+    check(!hb.length && !Object.keys(EN).some(k=>/^faq/.test(k) && off.test(EN[k])) && LANGS.every(l=>UI[l].faqErrTip.includes(UI[l].svAuto) && UI[l].faqQ_fix_key.includes(l === 'ja' ? '自動' : l === 'ko' ? '자동' : UI[l].svAuto)),
+      'Help & errors: the answers name Automatic in the smart connection, none says "turn Velocity off" any more: ' + hb); }
+  const h = createHarness(), Q = s => h.root.querySelector(s), hero = () => Q('#sv-hero'), pick = (at, m) => Q(`#sv-${at}-${m}`), MODES = ['auto','velocity','garlic'];
+  const now = at => MODES.filter(m=>pick(at, m)?.attrs['aria-pressed'] === 'true').join();
   const order = () => { const kids = hero().parent.children, at = e => kids.indexOf(e); return at(hero()) >= 0 && at(hero()) < at(Q('.stepper')) && (!Q('.key-card') || at(hero()) < at(Q('.key-card'))) && !hero().closest('.main-card'); };
   { const shown = [], gone = [];
-    for (const id of ['connect','empty','pair','download','key_connect','login','subnet_connect','subnet_download']) { h.scenario(id); if (!(hero() && order() && same() && !big().disabled && side().closest('.side-group') && say(side().closest('.side-group').querySelector('.side-title')) === 'GarlicSaves' && side().closest('.sidebar'))) shown.push(id); }
-    for (const id of ['edit','network','upload','history','pair_waiting_console','downloading','uploaded','offline']) { h.scenario(id); if (hero()) gone.push(id); }
-    check(!shown.length && !gone.length, `Velocity card: on top of Connect, Pair and Download (above the step strip and the key card, outside the step's card), with the small switch in the left menu's GarlicSaves card, both the same; not on Edit, Upload, a tool page, a running task, Upload complete or offline: ${shown} | ${gone}`); }
-  h.scenario('key_connect');
+    for (const id of ['connect','empty','pair','download','key_connect','login','subnet_connect','subnet_download','svc_home']) { h.scenario(id); if (!(hero() && order() && now('hero') && now('hero') === now('side') && MODES.every(m=>!pick('hero', m).disabled && pick('hero', m).tagName === 'BUTTON' && pick('hero', m).attrs.type === 'button') && Q('#sv-side').closest('.sidebar') && say(Q('#sv-side').closest('.side-group').querySelector('.side-title')) === EN.svTitle)) shown.push(id); }
+    for (const id of ['edit','network','upload','history','pair_waiting_console','downloading','uploaded','offline','svc_unlock']) { h.scenario(id); if (hero()) gone.push(id); }
+    check(!shown.length && !gone.length, `Smart connection: its card on top of Connect, Pair and Download (above the step strip and the key card), the same choice in the left menu; not on Edit, Upload, a tool page, a running task, Upload complete or offline: ${shown} | ${gone}`); }
+  h.scenario('svc_home');
   { const x = say(hero());
-    check(hero().tagName === 'SECTION' && hero().attrs['aria-labelledby'] === 'vty-hero-title' && say(Q('#vty-hero-title')).startsWith('Velocity') && hero().querySelector('.trial-chip') && say(hero().querySelector('.trial-chip')) === EN.vtyTrial && hero().querySelector('.vty-badge .ico')
-      && [EN.vtyHeroLead, EN.vtyHeroDoes, EN.vtyHeroStays, EN.vtyTitle, EN.vtyHeroOff, 'vty.dev'].every(w=>x.includes(w)) && !cls(hero()).includes('on'),
-      'Velocity card: "Velocity" with its lightning mark and Trial, what it is, what it does when on, what GarlicSaves still does, Off: ' + x.slice(0, 200));
-    check(big().tagName === 'BUTTON' && big().attrs.type === 'button' && big().attrs['aria-pressed'] === 'false' && big().attrs['aria-describedby'] === 'vty-hero-state' && say(Q('#vty-hero-state')) === EN.vtyHeroOff && !big().attrs.tabindex && !hero().querySelector('[role="switch"]'),
-      'Velocity card: its switch is a real button (aria-pressed, the keyboard works), its state line says Off'); }
-  h.click('#vty-hero-switch');
-  check(big().attrs['aria-pressed'] === 'true' && side().attrs['aria-pressed'] === 'true' && cls(hero()).includes('on') && cls(hero()).includes('vty-flip') && cls(Q('#vty')).includes('vty-flip') && say(Q('#vty-hero-state')) === EN.vtyHeroOn && say(Q('#vty')).includes(EN.vtyOn) && h.fetches.length === 0,
-    'Velocity card (demo): one click turns Velocity on: the card turns green and flashes once, its state line says On, the left menu\'s switch is on too');
-  h.click('#vty-switch');
-  check(big().attrs['aria-pressed'] === 'false' && side().attrs['aria-pressed'] === 'false' && !cls(hero()).includes('on') && say(Q('#vty-hero-state')) === EN.vtyHeroOff && say(Q('#vty')).includes(EN.vtyOff),
-    'Velocity card (demo): the small switch turns it off again, and the card says Off');
+    check(now('hero') === 'auto' && [EN.svTitle, EN.svLead, EN.svBest, 'GarlicSaves', 'Velocity', EN.svOut, '30 PS5s online', EN.svNoAcc, '38 in line', EN.svFast, EN.svLogin].every(w=>x.includes(w)) && say(hero().querySelector('#sv-row-velocity .trial-chip')) === EN.vtyTrial,
+      'Smart connection: Automatic is on; the card says how both services are doing (their PS5s, their line), that a free login makes it faster, and Trial at Velocity: ' + x);
+    check(!Q('.key-card') && !Q('[data-action="download"]').disabled && !Q('.need-key') && say(Q('#key-chip')) === EN.svKeyT && !cls(Q('#key-chip')).includes('warn') && say(Q('.sidebar')).includes(EN.svOut) && !say(Q('.sidebar')).includes(EN.keyMissing),
+      'Smart connection: with Automatic nobody needs a key: no key card in the way, Download is free, the chip only offers it'); }
+  h.click('#sv-hero-garlic');
+  check(now('hero') === 'garlic' && now('side') === 'garlic' && say(hero().querySelector('.sv-lead')) === EN.svGarD && cls(Q('#sv-row-velocity')).includes('out') && !Q('#sv-tip') && Q('.key-card') && Q('[data-action="download"]').disabled && h.fetches.length === 0,
+    'Smart connection (demo): GarlicSaves only: both places show it, Velocity steps back, and Download waits for the key as before');
+  h.click('#sv-side-velocity');
+  check(now('hero') === 'velocity' && now('side') === 'velocity' && say(hero().querySelector('.sv-lead')) === EN.svVelD && cls(Q('#sv-row-garlic')).includes('out') && !Q('.key-card') && !Q('[data-action="download"]').disabled, 'Smart connection (demo): Velocity only, from the left menu: no key needed');
+  h.click('#sv-hero-auto'); check(now('hero') === 'auto' && say(hero().querySelector('.sv-lead')) === EN.svLead, 'Smart connection (demo): and back to Automatic');
+  // the login is a wish here: its card says so and Not now puts it away
+  h.click('#sv-tip [data-action="svLogin"]');
+  check(Q('.key-card') && say(Q('#key-title')) === EN.svKeyT && say(Q('.key-card .key-head p')) === EN.svKeyD && say(Q('.key-code')) === 'WDJB-MJHT' && say(Q('[data-action="keyKeep"]')) === EN.svKeyLater && say(Q('#sv-tip')).includes('WDJB-MJHT') && !Q('[data-action="download"]').disabled,
+    'Smart connection: the login is optional ("Make it faster"), the code stands there, Download stays free');
+  h.click('[data-action="keyKeep"]'); check(!Q('.key-card') && hero() && now('hero') === 'auto', 'Smart connection: Not now puts the login away');
+  // what is wrong with the key: the card says it, and who works meanwhile
+  { const h2 = createHarness(false), st = J(h2.sandbox.SaveDemo.create('svc_home').state), bad = [];
+    for (const [trouble, key, btn] of [['daily','svDaily',false],['refused','svRefused',true]]) {
+      const t = await ozServer('svc_home', {live:false, state:s=>{ Object.assign(s, JSON.parse(st)); s.garlic = {hasKey:true, login:{status:null}, trouble}; }}), q = s => t.r.root.querySelector(s);
+      if (!say(q('#sv-tip')).includes(EN[key]) || !!q('#sv-tip [data-action="svLogin"]') !== btn || cls(q('#sv-row-garlic')).includes('ok') || say(q('#sv-side small')) !== EN[key] || q('[data-action="download"]').disabled) bad.push(trouble); }
+    check(!bad.length, 'Smart connection: the free jobs of today are used, or GarlicSaves refuses the key: the card says so and that Velocity works; a new login where that helps: ' + bad); }
+  // while a task runs at both services
+  h.scenario('svc_unlock');
+  { const L = Q('#sv-line'), g = Q('#sv-now-garlic'), v = Q('#sv-now-velocity');
+    check(L && !Q('#gs-line') && say(g).includes(EN.svgNoKey) && cls(g).includes('wait') && say(v).includes(EN.svvQueue) && say(v).includes('38 in line') && cls(v).includes('go') && say(L).includes(EN.svNormal) && say(Q('#sv-clock')) === '0:48' && say(Q('.sv-faster')).includes(EN.svFast) && Q('.sv-faster [data-action="svLogin"]') && Q('[data-action="cancel"]') && !Q('[data-action="cancel"]').disabled,
+      'Smart connection, a download: both services with what they do now, the clock, the login that makes it faster, and Cancel: ' + say(L));
+    check(MODES.every(m=>pick('side', m).disabled), 'Smart connection: the choice is off while a task runs (the engine says busy then)');
+    h.advance(3000); check(say(Q('#sv-clock')) === '0:51', 'Smart connection: the clock goes on every second: ' + say(Q('#sv-clock')));
+    h.click('.sv-faster [data-action="svLogin"]');
+    check(say(Q('.sv-faster')).includes('WDJB-MJHT') && Q('#sv-line') && say(Q('.sv-code')).startsWith(EN.svCode.split('{')[0].trim()), 'Smart connection: the login starts while the task runs: the code to approve stands there, the task goes on'); }
+  h.scenario('svc_limit');
+  { const g = () => say(Q('#sv-now-garlic')), a = g();
+    h.advance(5000); const b = g();
+    check(a.includes('1:15') && b.includes('1:10') && a.replace('1:15','') === b.replace('1:10','') && a.includes(EN.svgClosed.split('{')[0].trim()) && !Q('.sv-faster') && say(Q('#sv-now-velocity')).includes(EN.svvWork), `Smart connection: GarlicSaves' free line is full: when it is asked again, counted down; Velocity works meanwhile: ${a} | ${b}`); }
+  h.scenario('svc_lock');
+  check(say(Q('.coach')).includes(EN.svLead) && !say(Q('.coach')).includes('GarlicSaves is'), 'Smart connection: the hint on top names no single service while both work: ' + say(Q('.coach')));
+  check(say(Q('#sv-now-garlic')).includes('Number 3 of 40 in line') && say(Q('#sv-now-velocity')).includes(EN.svvFailed) && cls(Q('#sv-now-velocity')).includes('bad') && Q('[data-action="cancel"]'), 'Smart connection, Prepare: the place in GarlicSaves\' line, and that Velocity could not do it this time');
+  // a download that waits on this PC, and one save that did not come back
+  h.scenario('svc_wait');
+  check(say(Q('#sv-wait')).includes(EN.svWaitT) && say(Q('#sv-wait')).includes('6 saves are downloaded') && say(Q('#sv-wait [data-action="svUnlock"]')) === EN.svWaitGo && order(), 'Smart connection: a download that is not unlocked yet: "Unlock now", no PS5 needed: ' + say(Q('#sv-wait')));
+  h.click('#sv-wait [data-action="svUnlock"]'); check(Q('#sv-line') && !Q('#sv-wait'), 'Smart connection (demo): Unlock now starts it');
+  h.scenario('svc_some');
+  check(say(Q('#sv-miss')).includes('SARC0004') && Q('#sv-miss [data-action="svUnlock"]') && Q('[data-action="patch"]'), 'Smart connection: one save did not come back: it is named, Try again beside it, the others can be edited: ' + say(Q('#sv-miss')));
+  // both services full (2026-12-21, live): what is waited for, counted down; the way that is faster now; nothing looks broken
+  h.scenario('svc_full');
+  { const v = () => say(Q('#sv-now-velocity')), a = v(); h.advance(4000);
+    check(a.includes('0:28') && v().includes('0:24') && cls(Q('#sv-now-velocity')).includes('wait') && say(Q('.sv-faster')).includes('519 in line') && Q('.sv-faster [data-action="svLogin"]') && Q('[data-action="cancel"]') && say(Q('.run-grid') || h.root).includes('0 / 3'),
+      `Smart connection: Velocity has no room: counted down until it is sent again, how long its line is, and that the free login is much faster now: ${a} | ${v()}`); }
+  { const t = await ozServer('svc_home', {live:false, state:s=>{ s.services.velocity = {queued:519, claimed:12}; }}), tip = t.r.root.querySelector('#sv-tip');
+    check(say(tip).includes('519 in line') && cls(tip).includes('warn') && tip.querySelector('[data-action="svLogin"]'), 'Smart connection: a very long line at Velocity: the card says so before the download starts: ' + say(tip)); }
+  h.scenario('svc_later');
+  check(say(Q('#sv-later')).includes('Your newest saves are ready. 4 older ones are not opened yet.') && say(Q('#sv-later [data-action="svUnlock"]')) === EN.svLaterGo && !Q('#sv-miss') && Q('[data-action="patch"]'), 'Smart connection: the newest saves first: the others with one press, no word of a problem: ' + say(Q('#sv-later')));
   { const bad = [];
-    for (const l of LANGS) { h.language(l); h.scenario('download'); const C = h.sandbox.UI_COPY[l], off = say(hero());
-      h.click('#vty-hero-switch'); const on = say(hero());
-      if (!['vtyHeroLead','vtyHeroDoes','vtyHeroStays','vtyHeroOff','vtyTitle','vtyTrial'].every(k=>off.includes(C[k])) || !on.includes(C.vtyHeroOn) || /undefined|\{\w+\}/.test(off + on) || big().attrs['aria-pressed'] !== 'true' || !same()) bad.push(l);
-      h.click('#vty-hero-switch'); }
-    h.language('en');
-    check(!bad.length, 'Velocity card: in all 10 languages its words, Off and On, and the switch works: ' + bad); }
-  // 2.1.8 GarlicSaves only: a tick box at the bottom of the big card; on, Velocity is off (both switches) and the small card
-  // says so; Velocity on turns it off, and the reverse (the demo does as the engine does)
-  { const only = () => Q('#vty-only'), og = () => only()?.attrs['aria-pressed'] === 'true';
-    h.scenario('key_connect');
-    check(only() && only().tagName === 'BUTTON' && only().attrs.type === 'button' && only().closest('#vty-hero') && only().dataset.action === 'garlicOnlyToggle' && !og() && !only().disabled
-      && say(only()).includes(EN.vtyOnly) && say(only()).includes(EN.vtyOnlySub) && !cls(hero()).includes('only') && !hero().querySelector('[role="switch"]'),
-      'GarlicSaves only (demo): a real button in the big Velocity card, off by default, with its sub-line: ' + say(only()));
-    h.click('#vty-only');
-    check(og() && big().attrs['aria-pressed'] === 'false' && side().attrs['aria-pressed'] === 'false' && cls(hero()).includes('only') && !cls(hero()).includes('on') && say(Q('#vty-hero-state')) === EN.vtyHeroOff
-      && say(Q('#vty')).includes(EN.vtyOnlyMini) && cls(Q('#vty')).includes('only') && h.fetches.length === 0,
-      'GarlicSaves only (demo): ticked: Velocity Off in both switches, the small card says "GarlicSaves only"');
-    h.click('#vty-hero-switch');
-    check(!og() && big().attrs['aria-pressed'] === 'true' && side().attrs['aria-pressed'] === 'true' && !cls(hero()).includes('only') && say(Q('#vty')).includes(EN.vtyOn) && !say(Q('#vty')).includes(EN.vtyOnlyMini),
-      'GarlicSaves only (demo): Velocity on turns it off');
-    h.click('#vty-only');
-    check(og() && big().attrs['aria-pressed'] === 'false' && side().attrs['aria-pressed'] === 'false' && say(Q('#vty')).includes(EN.vtyOnlyMini), 'GarlicSaves only (demo): ticked again turns Velocity off');
-    h.click('#vty-switch');
-    check(!og() && big().attrs['aria-pressed'] === 'true' && side().attrs['aria-pressed'] === 'true', 'GarlicSaves only (demo): the small switch on turns it off too (the two switches stay in step)');
-    h.click('#vty-switch'); h.click('#vty-only'); h.click('#vty-only');
-    check(!og() && big().attrs['aria-pressed'] === 'false' && side().attrs['aria-pressed'] === 'false' && say(Q('#vty')).includes(EN.vtyOff), 'GarlicSaves only (demo): unticked: the smart order again, Velocity still Off');
-    const bad = [];
-    for (const l of LANGS) { h.language(l); h.scenario('download'); const C = h.sandbox.UI_COPY[l];
-      if (!only() || !say(only()).includes(C.vtyOnly) || !say(only()).includes(C.vtyOnlySub) || og()) { bad.push(l + ':card'); continue; }
-      if (!(Q('#vty-tip')?.closest('#vty-hero') && say(Q('#vty-tip')) === C.vtyTip)) bad.push(l + ':tip');
-      h.click('#vty-only');
-      if (!og() || !say(Q('#vty')).includes(C.vtyOnlyMini) || big().attrs['aria-pressed'] !== 'false' || /undefined|\{\w+\}/.test(say(hero()) + say(Q('#vty')))) bad.push(l + ':on');
-      if (!(Q('#vty-tip')?.closest('#vty-hero') && say(Q('#vty-tip')) === C.vtyTip)) bad.push(l + ':tip-only');
-      h.click('#vty-hero-switch');
-      if (!(Q('#vty-tip')?.closest('#vty-hero') && say(Q('#vty-tip')) === C.vtyTip)) bad.push(l + ':tip-velocity-on');
-      h.click('#vty-hero-switch'); }
-    h.language('en');
-    check(!bad.length, 'GarlicSaves only: in the card in all 10 languages, and the small card says so when ticked; the tip ("Not working? Try the other one") in the card in every language, with Velocity off, GarlicSaves only and Velocity on: ' + bad); }
-  h.scenario('pair_waiting_console');
-  check(!hero() && !Q('#vty-only') && side() && side().disabled, 'Velocity: while a task runs the card steps aside and the small switch is off (the engine says busy then)');
+    for (const l of LANGS) { h.language(l); const C = UI[l];
+      for (const [id, sel, keys] of [['svc_full','#sv-line',[]],['svc_later','#sv-later',['svLaterGo']],['svc_home','#sv-hero',['svTitle','svLead','svAuto','svBest','svOut','svNoAcc','svFast','svLogin']],['svc_unlock','#sv-line',['svTitle','svgNoKey','svvQueue','svNormal','svFast']],['svc_lock','#sv-line',['svvFailed']],['svc_wait','#sv-wait',['svWaitT','svWaitGo']],['svc_some','#sv-miss',['svAgain']]]) {
+        h.scenario(id); const x = say(Q(sel)); if (keys.some(k=>!x.includes(C[k])) || /undefined|\{\w+\}/.test(x)) bad.push(l + ':' + id); } }
+    h.language('en'); check(!bad.length, 'Smart connection: the card, the two lines, Unlock now and Try again in all 10 languages: ' + bad); }
+  // error pages: what a user can do, and never a page that leads nowhere
+  { const bad = [], wait = {count:6, name:'Player', saved:1795643199, why:'x'};
+    const fail = async (scene, code, more = ()=>{}) => { const t = await ozServer(scene, {live:false, state:s=>{ Object.assign(s, {velocity:{on:true,onlyGarlic:false,saves:true,mode:'auto'}, garlic:{hasKey:false,login:{status:null}}}); Object.assign(s.job, {id:9, status:'error', error:{code, detail:'Velocity: its consoles could not do it.'}}); more(s); }}); return [t, s=>t.r.root.querySelector(s)]; };
+    let [t, q] = await fail('decrypting', 'unlock_failed', s=>{ s.unlockWait = wait; });
+    check(say(q('#screen-title') || t.r.root).includes(EN.errorTitle) && say(t.r.root).includes(EN.errors.unlock_failed) && q('[data-action="recover"]').dataset.recovery === 'unlock_again' && say(q('[data-action="recover"]')) === EN.svAgain && q('#sv-help [data-action="svLogin"]') && !say(t.r.root).includes('Something went wrong with'),
+      'Smart connection, unlock_failed: the saves are safe on this PC, Try again unlocks them (no new download), the login is offered');
+    t.r.click('[data-action="recover"]'); await t.settle();
+    check(t.last('unlock_again') && !t.last('download'), 'Smart connection, unlock_failed: Try again sends /api/unlock_again, never a new download');
+    [t, q] = await fail('encrypting', 'lock_failed');
+    check(say(t.r.root).includes(EN.errors.lock_failed) && q('[data-action="recover"]').dataset.recovery === 'dismiss' && q('#sv-help'), 'Smart connection, lock_failed: the changes are not lost, the button goes back to them');
+    [t, q] = await fail('decrypting', 'garlic_busy', s=>{ s.velocity = {on:false,onlyGarlic:true,saves:true,mode:'garlic'}; s.garlic.hasKey = true; });
+    check(say(q('#sv-help')).includes(EN.svUseAutoD) && q('#sv-use-auto').dataset.mode === 'auto', 'Smart connection, GarlicSaves only and it fails: the page offers Automatic');
+    t.r.click('#sv-use-auto'); await t.settle(); check(J(t.last('velocity')) === '{"mode":"auto"}', 'Smart connection: that button sends /api/velocity {"mode":"auto"}');
+    for (const c of ['upload_failed','no_change','save_vehicle_not_found']) { [t, q] = await fail('edit', c); if (q('#sv-help')) bad.push(c); }
+    check(!bad.length, 'Smart connection: nothing of it on errors that have nothing to do with it: ' + bad); }
   { const ph = createHarness(true, new Map(), false, '&phone=1'), bad = [];
-    for (const id of ['connect','pair','download']) { ph.scenario(id); if (ph.root.querySelector('#vty-hero') || ph.root.querySelector('#vty-switch') || ph.root.querySelector('#vty-only') || !ph.root.querySelector('#screen-title')) bad.push(id); }
-    check(!bad.length, 'Velocity: not on the phone (the PC\'s switch): no card, no switch, the pages as before: ' + bad); }
-  // with the engine: one click sends /api/velocity {on}; while it waits both switches are off; then both show what came back
+    for (const id of ['connect','pair','download','svc_home']) { ph.scenario(id); if (ph.root.querySelector('#sv-hero') || ph.root.querySelector('#sv-side') || !ph.root.querySelector('#screen-title')) bad.push(id); }
+    ph.scenario('svc_unlock'); if (!ph.root.querySelector('#sv-line') || ph.root.querySelector('[data-action="svLogin"]')) bad.push('svc_unlock');
+    check(!bad.length, 'Smart connection on the phone: no choice there (the PC\'s), a running task shows both services, the login stays on the PC: ' + bad); }
+  // with the engine: one click sends /api/velocity {mode}; while it waits every choice is off; then the page shows what came back
   { let S = null, release = null;
-    const t = await ozServer('pair', {live:false, state:st=>{ S = st; st.garlic = {hasKey:false, login:{status:null}}; }, answer:{velocity:b=>new Promise(res=>{ release = () => { S.velocity = 'onlyGarlic' in b ? {on:false, onlyGarlic:b.onlyGarlic === true} : {on:b.on === true, onlyGarlic:b.on !== true && S.velocity?.onlyGarlic === true}; res(JSON.parse(JSON.stringify(S))); }; })}});
-    const q = s => t.r.root.querySelector(s);
-    check(q('#vty-hero') && q('#vty-hero-switch').attrs['aria-pressed'] === 'false' && !q('#vty-hero-switch').disabled && !q('#vty-switch').disabled && q('[data-action="pair"]').disabled, 'Velocity card (engine): on the Pair page of a PC with no key, Off, both switches on hand, Start pairing waits for the key');
-    t.r.click('#vty-hero-switch'); await t.settle();
-    check(JSON.stringify(t.last('velocity')) === '{"on":true}' && q('#vty-hero-switch').disabled && q('#vty-switch').disabled, 'Velocity card (engine): one click sends /api/velocity {"on":true}; while it waits both switches are off');
+    const t = await ozServer('pair', {live:false, state:st=>{ S = st; st.garlic = {hasKey:false, login:{status:null}}; st.velocity = {on:true,onlyGarlic:false,saves:true,mode:'auto'}; }, answer:{velocity:b=>new Promise(res=>{ release = () => { S.velocity = {on:b.mode !== 'garlic', onlyGarlic:b.mode === 'garlic', saves:true, mode:b.mode}; res(JSON.parse(J(S))); }; })}});
+    const q = s => t.r.root.querySelector(s), on = at => MODES.filter(m=>q(`#sv-${at}-${m}`)?.attrs['aria-pressed'] === 'true').join();
+    check(on('hero') === 'auto' && !q('[data-action="pair"]').disabled, 'Smart connection (engine): a PC with no key, Automatic: Start pairing is free');
+    t.r.click('#sv-hero-garlic'); await t.settle();
+    check(J(t.last('velocity')) === '{"mode":"garlic"}' && ['hero','side'].every(at=>MODES.every(m=>q(`#sv-${at}-${m}`).disabled)), 'Smart connection (engine): one click sends {"mode":"garlic"}; while it waits every choice is off');
     release(); await t.settle();
-    check(q('#vty-hero-switch').attrs['aria-pressed'] === 'true' && q('#vty-switch').attrs['aria-pressed'] === 'true' && !q('#vty-hero-switch').disabled && !q('#vty-switch').disabled && cls(q('#vty-hero')).includes('on')
-      && !q('[data-action="pair"]').disabled, 'Velocity card (engine): the answer turns both switches on, the card green; Start pairing needs no GarlicSaves key now');
-    t.r.click('#vty-switch'); await t.settle(); release(); await t.settle();
-    check(JSON.stringify(t.last('velocity')) === '{"on":false}' && q('#vty-hero-switch').attrs['aria-pressed'] === 'false' && q('#vty-switch').attrs['aria-pressed'] === 'false' && !cls(q('#vty-hero')).includes('on'),
-      'Velocity card (engine): the small switch sends {"on":false}, and the card says Off again');
-    // 2.1.8 GarlicSaves only: one click sends /api/velocity {"onlyGarlic":true} (nothing else); while it waits all three are off
-    t.r.click('#vty-only'); await t.settle();
-    check(JSON.stringify(t.last('velocity')) === '{"onlyGarlic":true}' && q('#vty-only').disabled && q('#vty-hero-switch').disabled && q('#vty-switch').disabled,
-      'GarlicSaves only (engine): one click sends /api/velocity {"onlyGarlic":true}; while it waits the choice and both switches are off');
-    release(); await t.settle();
-    check(q('#vty-only').attrs['aria-pressed'] === 'true' && q('#vty-hero-switch').attrs['aria-pressed'] === 'false' && q('#vty-switch').attrs['aria-pressed'] === 'false' && !q('#vty-only').disabled
-      && say(q('#vty')).includes(EN.vtyOnlyMini) && q('[data-action="pair"]').disabled, 'GarlicSaves only (engine): the answer ticks it, Velocity Off in both switches; Start pairing waits for the GarlicSaves key again');
-    t.r.click('#vty-hero-switch'); await t.settle(); release(); await t.settle();
-    check(JSON.stringify(t.last('velocity')) === '{"on":true}' && q('#vty-only').attrs['aria-pressed'] === 'false' && q('#vty-switch').attrs['aria-pressed'] === 'true',
-      'GarlicSaves only (engine): the Velocity switch sends {"on":true}; the answer unticks GarlicSaves only');
-    t.r.click('#vty-only'); await t.settle(); release(); await t.settle(); t.r.click('#vty-only'); await t.settle(); release(); await t.settle();
-    check(JSON.stringify(t.last('velocity')) === '{"onlyGarlic":false}' && q('#vty-only').attrs['aria-pressed'] === 'false' && q('#vty-hero-switch').attrs['aria-pressed'] === 'false',
-      'GarlicSaves only (engine): unticked sends {"onlyGarlic":false}; Velocity stays Off'); }
-  console.log('PASS: 2.1.2 the Velocity card (Trial): on top of Connect, Pair and Download on the PC, above the key card; what it is and does; one switch with the left menu\'s; /api/velocity; off while pending or a task runs; 10 languages; not on the phone; 2.1.8 the GarlicSaves only choice.');
+    check(on('hero') === 'garlic' && on('side') === 'garlic' && q('[data-action="pair"]').disabled && !q('#sv-hero-auto').disabled, 'Smart connection (engine): the answer shows GarlicSaves; Start pairing waits for its key');
+    t.r.click('#sv-side-auto'); await t.settle(); release(); await t.settle();
+    check(J(t.last('velocity')) === '{"mode":"auto"}' && on('hero') === 'auto' && !q('[data-action="pair"]').disabled, 'Smart connection (engine): and back to Automatic from the left menu');
+    const n = t.sent.length; t.r.click('#sv-side-auto'); await t.settle(); check(t.sent.length === n, 'Smart connection (engine): the choice that is on already sends nothing'); }
+  // no service answers: the banner says what to check and that the editor asks again by itself (engine network_watch)
+  { const bad = [];
+    for (const [mode, want] of [['auto', EN.errors.velocity_unreachable], ['garlic', EN.networkBad]]) { const t = await ozServer('download', {live:false, state:s=>{ s.network = {ok:false, proxy:false}; s.velocity = {on:mode === 'auto', onlyGarlic:mode === 'garlic', saves:true, mode}; }}); if (!say(t.r.root.querySelector('.banner')).includes(want) || !t.r.root.querySelector('[data-action="network"]')) bad.push(mode); }
+    check(!bad.length && /tries again by itself/.test(EN.errors.velocity_unreachable), 'Smart connection: no service answers: the banner says so, what to check, and that the editor tries again by itself: ' + bad); }
+  // the login while a task runs: /api/garlic_login goes out although the page is busy with the task, once
+  { const t = await ozServer('svc_unlock', {live:false, answer:{garlic_login:()=>({})}}), q = s => t.r.root.querySelector(s);
+    t.r.click('.sv-faster [data-action="svLogin"]'); await t.settle();
+    check(t.sent.filter(x=>x.route === 'garlic_login').length === 1 && q('#sv-line'), 'Smart connection (engine): the login is asked for while the task runs (the engine opens the browser)'); }
+  console.log('PASS: 2.1.23 the smart connection: one choice (Automatic, Velocity, GarlicSaves) on Connect, Pair and Download and in the left menu; how both services are doing; both lines, clock, login and Cancel while a task runs; Unlock now and Try again; error pages with a way on; 10 languages; the phone.');
 }
 async function ozServer(scene, {live = true, cat = ()=>{}, state = ()=>{}, answer = {}, more = []} = {}) {
   const flush = () => new Promise(resolve=>setImmediate(resolve)), settle = async (n = 8) => { for (let i = 0; i < n; i++) await flush(); }, copy = x => JSON.parse(JSON.stringify(x));

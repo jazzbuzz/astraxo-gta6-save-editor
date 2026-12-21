@@ -399,6 +399,11 @@ check(refused is None and answers == [b'ok'] * 60,
 
 # ---- H: the real page server ----
 import app
+# 2.1.23: Velocity is on by default since 2.1.21; these checks stand in for GarlicSaves, so Velocity is off here, in a switch
+# file of this test's own (as test_no_key; never the real api.vty.dev, never the project's data folder)
+import tempfile as _tf
+app.VELOCITY_FILE = __import__('pathlib').Path(_tf.mkdtemp(prefix='gse-vty-')) / 'velocity.json'
+app.VELOCITY_FILE.write_text('{"on": false}', 'utf-8')
 check(all('Server' in f.__code__.co_names and 'ThreadingHTTPServer' not in f.__code__.co_names for f in (app.main, app.phone_start)),
       'P5 the editor\'s page server (main) and its phone door (phone_start) are same_user.Server')
 srv = su.Server(('127.0.0.1', 0), app.H)

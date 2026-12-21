@@ -6,6 +6,11 @@ import glob, json, os, shutil, sys, tempfile
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import app, money
+# 2.1.23: Velocity is on by default since 2.1.21; these checks stand in for GarlicSaves, so Velocity is off here, in a switch
+# file of this test's own (as test_no_key; never the real api.vty.dev, never the project's data folder)
+import tempfile as _tf
+app.VELOCITY_FILE = __import__('pathlib').Path(_tf.mkdtemp(prefix='gse-vty-')) / 'velocity.json'
+app.VELOCITY_FILE.write_text('{"on": false}', 'utf-8')
 
 PASS, FAIL = [], []
 def check(ok, name, detail=''):

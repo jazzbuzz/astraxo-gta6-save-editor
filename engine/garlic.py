@@ -10,6 +10,7 @@ DEFAULT_SERVER = 'https://garlicsaves.com'
 # that would send one raises GarlicNoKey at once (need_key): no curl, no request, no wait.
 NO_KEY = 'no GarlicSaves key on this PC yet: log in to GarlicSaves first (nothing was sent)'
 NOWIN = 0x08000000 if os.name == 'nt' else 0
+OFFLINE = os.environ.get('GSE_OFFLINE') == '1'      # 2.1.23, tests: nothing but this PC itself (127.0.0.1) is ever asked
 
 
 class GarlicError(Exception):
@@ -26,12 +27,35 @@ class GarlicNoKey(Exception):
         super().__init__(msg)
 
 
+# 2.1.23, GarlicSaves' own rules since 2026-12-15 (read in GarlicTransfer 0.4.30, electron/free_queue.cjs, by earthonion and
+# Rival99900): a free account has 50 jobs a day; the free queue holds 200 waiting jobs, then it closes and opens again by
+# itself (the public statistics say in how many seconds); a priority account has neither limit. Up to 2.1.22 the editor
+# called every such refusal "rate limit exceeded".
+DAILY_WORDS = re.compile(r'\b(?:daily|per[- ]day|today|24 ?h(?:ours)?)\b[^\n]{0,60}\b(?:limit|quota|jobs?)\b'
+                         r'|\b(?:limit|quota)\b[^\n]{0,60}\b(?:daily|per[- ]day|today|24 ?h(?:ours)?)\b', re.I)
+CLOSED_WORDS = re.compile(r'\bsuspend(?:ed|s)?\b|until further notice|free (?:queue|tier|jobs|submissions)[^.]{0,40}\b(?:paused|disabled|'
+                          r'unavailable|not available|stopped|closed|full)\b|queue (?:is )?(?:full|closed)|(?:priority|supporters?|paid|'
+                          r'subscribers?)(?: members)? only|only (?:for )?(?:priority|supporters?|paid|subscribers?)', re.I)
+
+
+def refusal_kind(text):
+    """What a refused new job means: 'daily' (the free jobs of today are used), 'closed' (the free queue is full or closed),
+    else 'rate' (too many in a minute)."""
+    t = str(text or '')
+    return 'daily' if DAILY_WORDS.search(t) else 'closed' if CLOSED_WORDS.search(t) else 'rate'
+
+
 class GarlicRateLimited(GarlicError):
-    """GarlicSaves refused a new job: this key sent more than it takes in a minute. retry_after: the seconds it asked
-    to wait (Retry-After), or None."""
-    def __init__(self, msg, retry_after=None):
+    """GarlicSaves refused a new job: this key sent more than it takes in a minute, or (2.1.23, kind: refusal_kind) its free
+    jobs of today are used, or the free queue is closed. retry_after: the seconds it asked to wait (Retry-After), or None."""
+    def __init__(self, msg, retry_after=None, kind=None):
         super().__init__(msg)
         self.retry_after = retry_after
+        self.kind = kind or refusal_kind(msg)
+
+
+class GarlicStopped(GarlicError):
+    """2.1.23: nobody waits for this save job any more (Cancel, or Velocity was faster): GarlicSaves is not asked about it again."""
 
 
 class GarlicTooLarge(GarlicError):
@@ -58,6 +82,7 @@ DERIVE_JOBS = 3         # jobs per derive at most; one that failed or that Garli
 DERIVE_TRIES = 4        # attempts at making one per derive at most, also those that never reached GarlicSaves
 DERIVE_RUNNING = 2      # jobs of one derive at once at most
 READ_CONNECT = 6        # s: curl --connect-timeout of a status or result request,
+SMART_CONNECT = 10      # s: a new job of the smart connection (2.1.23): a server that takes no connection is given up after this
 READ_LIMIT = 12         # s: and its curl -m, so one stalled request cannot use up the PS5's wait;
 READ_LIMIT_MAX = 30     # s: after a curl timeout the next request of that job may take longer, -m growing to this (and
                         #    --connect-timeout to half of it), so a GarlicSaves that is slow but working still gets read
@@ -278,6 +303,8 @@ class Garlic:
 
     def _curl(self, args, timeout=320, binary_out=None, connect=None, speed=False):
         self.need_key()                 # every request that carries the key goes through here
+        if OFFLINE and not re.match(r'https?://(127\.0\.0\.1|localhost|\[::1\])[:/]', self.server + '/'):
+            raise GarlicError('network: offline')
         cmd = [self.curl, '-sS', '-m', _secs(timeout - 10)]
         if connect:                     # derive: a GarlicSaves that does not take the connection fails fast
             cmd += ['--connect-timeout', _secs(connect)]
@@ -328,7 +355,8 @@ class Garlic:
                         self._refused(retry)            # a page in front of GarlicSaves turned the new job down
                     raise GarlicError('bad response%s: %s' % (' (HTTP %d)' % code if code else '', out[:120].decode('utf-8', 'replace')))
                 j = None
-            if code == 429 or isinstance(j, dict) and 'rate limit' in str(j.get('error', '')).lower():
+            shut = isinstance(j, dict) and code in (403, 503) and '-X' in args and 'POST' in args and refusal_kind(j.get('error')) != 'rate'
+            if code == 429 or shut or isinstance(j, dict) and 'rate limit' in str(j.get('error', '')).lower():
                 if '-X' in args and 'POST' in args:      # a new job: GarlicSaves will not take it now, so say it at once
                     self.rate_limited_at = time.time()
                     self._refused(retry)
@@ -418,6 +446,8 @@ class Garlic:
             finally:
                 if sending:
                     sending(-1, got)
+            if refused.kind == 'daily':
+                raise refused                       # 2.1.23: today's free jobs are used: no wait of a minute helps
             wait = RATE_WINDOW if refused.retry_after is None else max(1, refused.retry_after)
             ready = time.monotonic() + wait
             if hold is not None:
@@ -426,6 +456,59 @@ class Garlic:
                     or may_wait is not None and not may_wait(wait)):
                 raise refused
             self._wait_out(wait, cancel)
+
+    def stats(self, max_age=15):
+        """2.1.23: how busy GarlicSaves is, from its public statistics (/api/v1/stats: no key, no job): {'workers', 'waiting',
+        'closed', 'reopen'} (consoles online, jobs waiting, the free queue closed, in how many seconds it opens again), or None
+        when it did not answer. Kept max_age s. Never raises."""
+        now, last = time.monotonic(), getattr(self, '_stats', None)
+        if last is not None and now - last[0] < max_age:
+            return last[1]
+        got = None
+        try:
+            if OFFLINE and '//127.0.0.1:' not in self.server:
+                raise GarlicError('network: offline')
+            cmd = [self.curl, '-sS', '-m', '10'] + (['-x', self.proxy] if self.proxy else []) + [self.server + '/api/v1/stats']
+            r = subprocess.run(with_revoke(cmd), capture_output=True, timeout=15, creationflags=NOWIN)
+            d = json.loads(r.stdout)
+
+            def n(k):
+                v = d.get(k)
+                return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
+            if n('workers_online') is not None:
+                got = {'workers': n('workers_online'), 'waiting': n('free_queued') if n('free_queued') is not None else n('queued'),
+                       'closed': d.get('free_queue_closed') is True, 'reopen': n('free_queue_reopen_in') or 0}
+        except Exception:                       # noqa: BLE001 - only a help for the page and the wait: never costs the saves
+            got = None
+        self._stats = (now, got)
+        return got
+
+    def priority(self):
+        """2.1.23: is this PC's GarlicSaves account a paying one (its priority queue: the free one may be closed)? Asked as
+        GarlicTransfer does (/api/v1/account), kept for an hour. None when it did not say. Never raises, sends no job."""
+        got = getattr(self, '_prio', None)
+        if got and got[0] == self.key and time.monotonic() - got[1] < 3600:
+            return got[2]
+        try:
+            d = json.loads(self._curl(['-H', 'Accept: application/json', self.server + '/api/v1/account'], timeout=22))
+            is_one = d['supporter'] if isinstance(d.get('supporter'), bool) else None
+        except Exception:                       # noqa: BLE001 - only decides who starts: never costs the saves
+            is_one = None
+        if is_one is not None:
+            self._prio = (self.key, time.monotonic(), is_one)
+        return is_one
+
+    @staticmethod
+    def _nap(seconds, abort=None):
+        """Sleep, but wake (and stop, GarlicStopped) as soon as nobody waits any more."""
+        if abort is None:
+            time.sleep(seconds)
+            return
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if abort():
+                raise GarlicStopped('stopped: nobody waits for this save job any more')
+            time.sleep(min(0.25, max(0.0, end - time.monotonic())))
 
     def reachable(self):
         """Does GarlicSaves answer? The page's network check and the first step of a download. Needs no key.
@@ -446,6 +529,8 @@ class Garlic:
         reached GarlicSaves and its side fails; False after a yes, for no answer at all (offline, timed out, a proxy that
         could not connect) and for every other answer (the browser check, a route that is gone), which may be this PC's VPN."""
         def ask(path, fmt):
+            if OFFLINE and '//127.0.0.1:' not in self.server:
+                raise GarlicError('network: offline')
             cmd = [self.curl, '-sS', '-m', '10', '-o', os.devnull, '-w', fmt]
             if self.proxy:
                 cmd += ['-x', self.proxy]
@@ -491,12 +576,15 @@ class Garlic:
             time.sleep(3)
         raise GarlicError('job timed out')
 
-    def _submit(self, fields, files, timeout=320, backup=False):
+    def _submit(self, fields, files, timeout=320, backup=False, abort=None, wait_out=True):
         """Create a job with one or more (path, file name) parts named "files", as GarlicTransfer does. backup: a decrypt's
         backup job (_backup): one request, never sent again; a refusal is not waited out (GarlicRateLimited at once, no
         page countdown) and leaves rate_limited_at as it was (app.py garlic_limited: a refused backup job is no limit the
         user ran into; refused_until still holds derive's second jobs). It costs at most that one job and never holds up
-        the job it backs up."""
+        the job it backs up. 2.1.23, the smart connection (engine/smart.py): abort() ends it between two requests
+        (GarlicStopped); wait_out False: a refusal is raised at once, never waited out here, and a request that failed is not
+        sent again here either, a server that takes no connection is left after SMART_CONNECT s (Velocity goes on meanwhile,
+        smart.Both asks GarlicSaves again itself)."""
         self.need_key()                 # before the pacing wait and the retries below
         args = ['-X', 'POST', self.server + '/api/v1/jobs']
         for k, v in fields.items():
@@ -504,9 +592,12 @@ class Garlic:
         for file_path, filename in files:
             args += ['-F', 'files=@%s;filename=%s;type=application/octet-stream' % (Path(file_path).as_posix(), filename)]
         last, was = None, getattr(self, 'rate_limited_at', None)
-        for attempt in range(1 if backup else 4):     # Cloudflare 偶发 5xx，重试 (a backup job: never)
+        for attempt in range(1 if backup or not wait_out else 4):     # Cloudflare 偶发 5xx，重试 (a backup job: never)
+            if abort is not None and abort():
+                raise GarlicStopped('stopped: nobody waits for this save job any more')
             try:
-                j = self._create(args, timeout, may_wait=(lambda s: False) if backup else None)
+                j = self._create(args, timeout, may_wait=(lambda s: False) if backup or not wait_out else None,
+                                 **({} if wait_out else {'connect': SMART_CONNECT}))
                 if j.get('job_id'):
                     self.tokens[j['job_id']] = j.get('job_token') or ''
                     return j['job_id']
@@ -521,12 +612,12 @@ class Garlic:
                 raise GarlicTooLarge(str(last)[:160])
             if 'invalid api key' in str(last).lower():
                 raise last
-            if backup:
+            if backup or not wait_out:
                 break                                 # one request: a backup job is never sent again
-            time.sleep(3 + attempt * 3)
+            self._nap(3 + attempt * 3, abort)
         raise last
 
-    def decrypt_many(self, image_paths, out_dir, on_status=None, on_log=None):
+    def decrypt_many(self, image_paths, out_dir, on_status=None, on_log=None, abort=None, wait_out=True):
         """Unlock several encrypted save images in ONE job (the GarlicSaves worker unlocks up to 64 per job, one folder
         per image named after it). Returns {file name: unlocked folder} for the images that came back.
         While GarlicSaves works on it (_watch): on_status and on_log get the job's statuses and its console's lines as
@@ -537,13 +628,13 @@ class Garlic:
         names = [os.path.basename(p) for p in image_paths]
         size = sum(os.path.getsize(p) for p in image_paths)
         fields, files = {'operation': 'decrypt', 'include_sce_sys': 'true', 'platform': 'ps5'}, list(zip(image_paths, names))
-        limit = max(320, 180 + size // (200 << 10))       # big uploads on a slow line
+        limit = max(320, 180 + size // ((200 if wait_out else 60) << 10))       # big uploads on a slow line (2.1.23, smart.Both: it watches the line itself)
         st = self._save_wait('decrypt', len(names), size)
         kept = _input_key('decrypt', image_paths)
         try:
-            jid = self._kept_job(kept, on_status) or self._submit(fields, files, timeout=limit)
+            jid = self._kept_job(kept, on_status) or self._submit(fields, files, timeout=limit, **_extra(abort, wait_out))
             jid = self._watch(st, jid, 600 + 60 * len(names), on_status, on_log,
-                              lambda cap: self._submit(fields, files, timeout=min(limit, cap), backup=True))
+                              lambda cap: self._submit(fields, files, timeout=min(limit, cap), backup=True), **_extra(abort))
             self._own_step(st, 'result')
             os.makedirs(out_dir, exist_ok=True)
             z = os.path.join(out_dir, '_unlock-%s.zip' % jid[:12])
@@ -576,7 +667,7 @@ class Garlic:
             return {names[0]: os.path.join(out_dir, tops[0])}
         return {n: os.path.join(out_dir, n) for n in names if n in tops and os.path.isdir(os.path.join(out_dir, n))}
 
-    def encrypt(self, workspace_zip, account_id_hex, out_path, on_status=None):
+    def encrypt(self, workspace_zip, account_id_hex, out_path, on_status=None, abort=None, wait_out=True):
         """Lock (encrypt) a workspace for one account into the save image out_path. While GarlicSaves works on it: the
         same timer as decrypt_many (_watch: on_status, on_job, logs\\unlocks.log), never a backup job."""
         self.need_key()
@@ -584,8 +675,9 @@ class Garlic:
         try:
             kept = _input_key('encrypt', [workspace_zip], account_id_hex)
             jid = (self._kept_job(kept, on_status)
-                   or self._submit({'operation': 'encrypt', 'account_id': account_id_hex, 'platform': 'ps5'}, [(workspace_zip, 'workspace.zip')]))
-            jid = self._watch(st, jid, 600, on_status, None, None)
+                   or self._submit({'operation': 'encrypt', 'account_id': account_id_hex, 'platform': 'ps5'}, [(workspace_zip, 'workspace.zip')],
+                                   **_extra(abort, wait_out)))
+            jid = self._watch(st, jid, 600, on_status, None, None, **_extra(abort))
             self._own_step(st, 'result')
             z = out_path + '.zip'
             self._fetch_result(jid, z, kept)
@@ -683,7 +775,7 @@ class Garlic:
         why = 'HTTP %d%s' % (http.get('code') or 0, ': ' + err[:80] if err else ', no status')
         return None, why, 'invalid api key' in err.lower()
 
-    def _watch(self, st, jid, timeout, on_status, on_log, again):
+    def _watch(self, st, jid, timeout, on_status, on_log, again, abort=None):
         """A save job's wait (st: _save_wait): _wait's loop (each job's status every 3 s, its new status to on_status and
         its console's new lines to on_log, as _wait) over the job and, for a decrypt, at most one backup job (_backup;
         again(cap): makes it, its upload limited to cap s, and gives its id, or raises; None: never one). Returns the id
@@ -705,6 +797,11 @@ class Garlic:
         live.append(first)
         self._own_step(st, None)
         while time.monotonic() < end:
+            if abort is not None and abort():                   # 2.1.23: Cancel, or Velocity was faster
+                st['cause'] = 'stopped'
+                for x in live:
+                    _mark(st, x, 'left')
+                raise GarlicStopped('stopped: nobody waits for this save job any more')
             for j in list(live):
                 two = len(st['jobs']) > 1
                 tag = j['tag'] + ': ' if two else ''
@@ -729,6 +826,7 @@ class Garlic:
                         % (j['tag'], _mmss(now - j['heard']), why, live[0]['tag']))
                     continue
                 j['unclear'], j['heard'] = 0, now
+                j['pos'], j['total'] = r.get('queue_position'), r.get('queue_total')      # 2.1.23: its place in GarlicSaves' queue
                 status = r['status']
                 if status != j['status']:
                     j['status'], j['at'] = status, now
@@ -783,7 +881,10 @@ class Garlic:
                 gain = min(now - tick, QUEUE_WAIT_MAX - queue_used)  # 1.2.7: no console has it yet: that time is not counted
                 end += gain; queue_used += gain
             tick = now
-            time.sleep(3)
+            try:
+                self._nap(3, abort)
+            except GarlicStopped:
+                continue                                        # said at the top of the loop
         st['cause'] = 'timed out'
         for x in live:
             _mark(st, x, 'left')
@@ -880,6 +981,8 @@ class Garlic:
                     'n': j['n'] if work else None, 'of': j['of'] if work else None,
                     'stepSince': round(st['since'] + at - st['t0'], 1),
                     'backup': 'sent' if st['backup'] == 'sent' and len(live) == 2 else None}
+            if not own and info['step'] == 'queued' and all(isinstance(j.get(k), int) and j[k] > 0 for k in ('pos', 'total')):
+                info['pos'], info['total'] = j['pos'], j['total']      # 2.1.23: "number 12 of 53"
         if info != st['page']:
             st['page'] = info
             try:
@@ -1374,6 +1477,11 @@ def _key_line(res, secs, st):
         'hedge no' + (' (%s)' % st['held'] if st['held'] else ''))
     jobs = '%d' % st['jobs'] + (' (+%d asked)' % st['asking'] if st['asking'] else '')
     return 'key %s | %.1f s | jobs %s | %s | queued %s' % (res, secs, jobs, second, queue)
+
+
+def _extra(abort, wait_out=True):
+    """The 2.1.23 arguments of a save job's steps, only when the caller gave any (tests stand in for those steps)."""
+    return dict({'abort': abort} if abort is not None else {}, **({} if wait_out else {'wait_out': False}))
 
 
 def _size(path):

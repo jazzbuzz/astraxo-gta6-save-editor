@@ -1,0 +1,59 @@
+/* 2.1.23 The smart connection (ui/services.js): the card on Connect, Pair and Download, its small twin in the left menu, the two
+   lines while a task runs, a download that waits on this PC, the way on of an error page. Everything stands still but the mark of
+   a service at work (off with prefers-reduced-motion). */
+.sv-pick{display:flex;gap:4px;padding:4px;border:1px solid var(--line-2);border-radius:var(--r-pill);background:rgba(8,4,22,.55);min-width:0}
+.sv-opt{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:36px;padding:0 14px;border:0;border-radius:var(--r-pill);background:none;color:var(--ink-2);font:700 13.5px/1.1 inherit;font-family:inherit;cursor:pointer;white-space:nowrap}
+.sv-opt b{overflow:hidden;text-overflow:ellipsis}
+.sv-opt em{padding:2px 7px;border-radius:var(--r-pill);background:rgba(6,40,27,.35);font-style:normal;font-size:10.5px;letter-spacing:.03em}
+.sv-opt:hover:not(:disabled):not(.on){background:var(--tile-2);color:var(--ink)}
+.sv-opt.on{background:var(--g-good);color:#06281B}
+.sv-opt:disabled{cursor:not-allowed;opacity:.6}
+.sv-opt:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.sv-hero{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px 20px;margin:0 0 14px;padding:18px 22px;border:1px solid rgba(77,240,174,.4);border-radius:var(--r-xl,22px);background:radial-gradient(60% 140% at 0 0,rgba(77,240,174,.16),transparent 62%),radial-gradient(55% 130% at 100% 100%,rgba(43,228,240,.12),transparent 64%),var(--panel)}
+.sv-hero.velocity,.sv-hero.garlic{border-color:var(--line-2);background:var(--panel)}
+.sv-badge{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;color:#06281B;background:var(--g-good)}
+.sv-badge .ico{width:28px;height:28px;fill:currentColor;stroke:currentColor;stroke-width:1}
+.sv-copy{min-width:0}
+.sv-copy h2{margin:0;font:700 24px/1.1 var(--font-display);font-stretch:condensed;font-style:italic;color:var(--ink)}
+.sv-lead{margin:5px 0 0;font-size:15px;line-height:1.45;color:var(--ink-2)}
+.sv-rows{list-style:none;display:flex;flex-wrap:wrap;gap:6px 20px;margin:9px 0 0;padding:0}
+.sv-row{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink-2)}
+.sv-row b{color:var(--ink)}
+.sv-row .dot{width:9px;height:9px;border-radius:50%;background:var(--amber);box-shadow:none}
+.sv-row.ok .dot{background:var(--good)}
+.sv-row .trial-chip{margin-left:0}
+.sv-row.out{opacity:.5}
+.sv-row.out .dot{background:var(--faint)}
+.sv-tip{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:4px 0 0;padding:10px 14px;border:1px solid var(--line-2);border-radius:var(--r-lg);background:rgba(43,228,240,.07);font-size:14px;line-height:1.45;color:var(--ink)}
+.sv-tip.warn{background:rgba(255,200,87,.09);border-color:rgba(255,200,87,.35)}
+.sv-tip>span:not(.dot),.sv-help>span,.sv-faster>span{flex:1 1 220px;min-width:0}
+.sv-tip .ico,.sv-help .ico,.sv-faster .ico{flex:none;width:17px;height:17px;color:var(--cyan)}
+.sv-tip.warn .ico{color:var(--amber)}
+.sv-code{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 9px;margin:0;font-weight:700;color:var(--ink)}
+.sv-side{flex:1 1 100%;display:grid;gap:8px;min-width:0;padding-top:8px;border-top:1px solid var(--line)}
+.sv-side .sv-pick{flex-direction:column;border-radius:var(--r-lg)}
+.sv-side .sv-opt{justify-content:flex-start;min-height:32px;border-radius:10px}
+.sv-side>small{font-size:12px;line-height:1.4}
+.sv-line{max-width:520px;margin:12px auto 0;padding:13px 16px;border:1px solid var(--line-2);border-radius:var(--r-lg);background:var(--panel);text-align:left}
+.sv-line-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sv-nows{list-style:none;display:grid;gap:8px;margin:10px 0 0;padding:0}
+.sv-now{display:flex;align-items:baseline;gap:9px;font-size:14px;line-height:1.4;color:var(--ink-2)}
+.sv-now b{flex:0 0 92px;color:var(--ink)}
+.sv-mark{flex:none;align-self:center;width:10px;height:10px;border-radius:50%;background:var(--faint)}
+.sv-now.go .sv-mark{background:var(--good);animation:svGo 1.4s ease-in-out infinite}
+.sv-now.wait .sv-mark{background:var(--amber)}
+.sv-now.bad .sv-mark{background:var(--bad,#ff5c7a)}
+@keyframes svGo{50%{opacity:.35;transform:scale(.8)}}
+.sv-faster,.sv-help{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:11px 0 0;padding:10px 13px;border:1px solid rgba(43,228,240,.3);border-radius:var(--r-lg);background:rgba(43,228,240,.07);font-size:13.5px;line-height:1.45;color:var(--ink);text-align:left}
+.sv-help{max-width:640px;margin:14px auto 0}
+.sv-note{margin:10px 0 0;font-size:12.5px;line-height:1.45;color:var(--muted)}
+.sv-wait{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0 0 14px;padding:15px 18px;border:1px solid rgba(255,200,87,.45);border-radius:var(--r-xl,20px);background:rgba(255,200,87,.08)}
+.sv-wait>div{flex:1 1 260px;min-width:0}
+.sv-wait strong{font-size:16px}
+.sv-wait strong small{font-weight:600;color:var(--muted)}
+.sv-wait p{margin:3px 0 0;font-size:14px;line-height:1.45;color:var(--ink-2)}
+.sv-wait .ico{flex:none;width:24px;height:24px;color:var(--amber)}
+.sv-wait.some{padding:10px 14px}
+@container content (max-width:759px){.sv-hero{grid-template-columns:auto minmax(0,1fr);padding:15px 16px}.sv-hero .sv-pick{grid-column:1/-1;width:100%}.sv-hero .sv-opt{padding:0 8px}}
+@media (max-width:640px){.sv-now{flex-wrap:wrap}.sv-now b{flex-basis:auto}}
+@media (prefers-reduced-motion:reduce){.sv-now.go .sv-mark{animation:none}}

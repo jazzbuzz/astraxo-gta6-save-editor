@@ -1,5 +1,5 @@
 """GTA6 Save Editor 本地服务：http://127.0.0.1:46606  —— UI 只跟这里的 /api 说话。接口说明见 docs/API.md。"""
-import json, os, sys, zlib, subprocess, threading, time, shutil, struct, zipfile, sqlite3, mimetypes, re, traceback, hashlib, hmac
+import json, os, sys, zlib, subprocess, threading, time, shutil, struct, zipfile, sqlite3, mimetypes, re, traceback, hashlib, hmac, queue
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -7,6 +7,7 @@ import money, garlic, build_kind
 import same_user                       # 2026-12-12: without Astra XO's token, only this user's own programs (H._local_only)
 import sgbridge                        # 2026-12-14 Trial: the user's own Save Garage does the transfer (2026-12-17: every build, Windows)
 import velocity                       # 2.1.1 Trial: Velocity (vty.dev), a free save service with no account, in GarlicSaves' place
+import smart                          # 2.1.23: the smart connection: both services do a save task together (engine/smart.py)
 import sginstall                       # 2026-12-17 Trial: the Free key switch gets the official Save Garage from NotHGM's GitHub releases
 import completion as completion_tab    # 2026-12-10 Trial: the Completion tab (Save Garage, by NotHGM, engine/sgx)
 # 2026-12-06 (the owner: "remove all login"): the free edition's source (the GitHub repo, the GTA app's editor) leaves
@@ -105,7 +106,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.1.22'
+VERSION = '2.1.23'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -245,6 +246,18 @@ def velocity_on():
     return v.get('on', True) is True and v.get('only_garlic') is not True
 
 
+def velocity_only():
+    """2.1.23: "Velocity only" (velocity.json {"on": true, "mode": "velocity"}): GarlicSaves is never asked, also not as the
+    backup. "on" without it is Automatic: both services, each one where it is best, the other one its backup."""
+    return velocity_on() and _velocity_cfg().get('mode') == 'velocity'
+
+
+def service_mode():
+    """What the page's choice shows: 'auto' (both), 'velocity' or 'garlic' (one of them only), or 'off' (a file of before 2.1.23
+    with Velocity turned off: GarlicSaves, and Velocity as the second chance for transfer keys only; main() makes it 'auto')."""
+    return 'garlic' if garlic_only() else 'velocity' if velocity_only() else 'auto' if velocity_on() else 'off'
+
+
 def svc():
     """The save service that works now: Velocity while its switch is on, else GarlicSaves."""
     return V if velocity_on() else G
@@ -256,7 +269,7 @@ def service_reachable():
     "Cannot reach the decryption service" while Velocity worked."""
     if svc().reachable():
         return True
-    return velocity_on() and G.reachable()
+    return velocity_on() and not velocity_only() and G.reachable()
 
 # Mac and Linux: every user of the computer can read the command line of a running program (ps), and curl's held the
 # GarlicSaves key and a job's token. There curl reads these headers from its input instead ('-H', '@-': curl 7.55 or
@@ -310,9 +323,11 @@ if os.name == 'posix':
 
 STATE = {'console': None, 'paired': False, 'session': None, 'user': None, 'entryId': None, 'title': None, 'accounts': [],
          'slots': [], 'readyToUpload': False, 'network': None, 'exportDir': None,
+         'unlockWait': None, 'notUnlocked': None,     # 2.1.23: a download on this PC that is not unlocked yet; saves of the open one that are not
          'libedit': None}     # library editor (owner build): the library save open for editing, or None
 JOB = {'id': 0, 'kind': None, 'status': 'idle', 'stage': None, 'needPower': False, 'progress': None, 'error': None, 'hint': None, 'waitUntil': None, 'log': [],
-       'choice': None, 'started': None, 'garlicJob': None}     # garlicJob (0.3.3): while GarlicSaves works on a save job (garlic_job)
+       'choice': None, 'started': None, 'garlicJob': None,     # garlicJob (0.3.3): while GarlicSaves works on a save job (garlic_job)
+       'svc': None}                                            # 2.1.23: both services on one save task (smart.Both), what each one does
 PROC = {'p': None}
 RELAY = {'r': None}
 SESSION_FIELDS = ('session', 'slots', 'user', 'entryId', 'title', 'readyToUpload', 'exportDir')
@@ -380,6 +395,7 @@ KEYSRC_FILE = None                       # None: DATA\keysource.json of the data
 KEYSRC_PAUSE = 20 * 60                   # s: a failed service waits this long before it is asked first again
 KEYSRC_SLOW = 5                          # s: a GarlicSaves slow-down this long or longer: Velocity takes over (2.1.7)
 KEYSRC_FIRST = 75                        # s: the first try's most, when there is a second service to ask
+KEYSRC_HEDGE = 12                        # s without a key: the second service is asked as well, the first key wins (2.1.23)
 KEYSRC = {'bad': None, 'last': None}     # bad: {'velocity' | 'garlic': [until, why]}; last: (job id, plain words)
 
 
@@ -444,6 +460,8 @@ class _KeySource:
     def order():
         if garlic_only():                        # 2.1.8: GarlicSaves only: Velocity is never asked, also not as a second chance
             return [G] if G.key else []
+        if velocity_only():                      # 2.1.23: Velocity only: the same the other way round
+            return [V]
         first = V if velocity_on() else G
         srcs = [first, G if first is V else V]
         bad = _ks_bad()
@@ -454,55 +472,91 @@ class _KeySource:
         return [s for s in srcs if (s is V and (on or G.key)) or (s is G and G.key)]
 
     def derive(self, client_hex, server_hex, timeout=None, abort=None):
+        """The PS5 transfer key from the first service in order(); when it fails, or (2.1.23) has none after KEYSRC_HEDGE s, the
+        second one is asked too: the first key wins and the other one stops. The PS5 waits meanwhile, so nobody waits for a
+        slow service to give up. A transfer side that hung up is no failure of a service: nothing is remembered then."""
         srcs, t0, said = self.order(), time.monotonic(), []
         only, failed = garlic_only(), None        # 2.1.8 GarlicSaves only: its own error goes on, as before 2.1.4
-        for i, s in enumerate(srcs):
-            name, tag = ('Velocity', 'velocity') if s is V else ('GarlicSaves', 'garlic')
-            left = None if timeout is None else timeout - (time.monotonic() - t0)
-            if i and ((left is not None and left < 3) or (abort is not None and abort())):
-                break                            # too late for a second try: the PS5 would not wait
-            cap = left
+        won, answers, live, nxt, at = threading.Event(), queue.Queue(), 0, 0, 0.0
+        names = [('Velocity', 'velocity') if s is V else ('GarlicSaves', 'garlic') for s in srcs]
+        left = lambda: None if timeout is None else timeout - (time.monotonic() - t0)
+        gone = lambda: abort is not None and abort()
+
+        def ask(i):
+            s, cap = srcs[i], left()
             if i + 1 < len(srcs):                # leave time for the next one
-                cap = KEYSRC_FIRST if left is None else min(left * 0.6, KEYSRC_FIRST)
+                cap = KEYSRC_FIRST if cap is None else min(cap * 0.6, KEYSRC_FIRST)
             # 2.1.7 (a user's upload waited 60 s and more for "GarlicSaves asked this PC to slow down", the owner: "U said
             # everything automated"): while Velocity comes next, a slow-down from GarlicSaves ends GarlicSaves' try at once
             # and Velocity makes the key, instead of the PS5 waiting (and giving up)
-            slowed = []
-            stop = abort
-            if s is G and i + 1 < len(srcs) and srcs[i + 1] is V:
-                stop = lambda: bool(slowed) or (abort is not None and abort())
-            was_wait = G.on_wait
-            if stop is not abort:
+            slowed, was_wait = [], G.on_wait
+            hand_over = s is G and i + 1 < len(srcs) and srcs[i + 1] is V
+            if hand_over:
                 def on_wait(seconds, _was=was_wait):
                     if seconds and seconds >= KEYSRC_SLOW:
                         slowed.append(seconds)
                     elif _was:
                         _was(seconds)
                 G.on_wait = on_wait
-            try:
-                key = s.derive(client_hex, server_hex, timeout=cap, abort=stop)
-            except (velocity.VelocityError, garlic.GarlicError, garlic.GarlicNoKey, OSError, ValueError) as e:
-                if slowed and not (abort is not None and abort()):
-                    e = garlic.GarlicRateLimited('GarlicSaves asked this PC to slow down (%d s)' % slowed[0], slowed[0])
-                said.append(_ks_words(name, e))
-                failed = e
-                _ks_store(tag, str(e))
-                if abort is not None and abort():
-                    raise
-                if i + 1 < len(srcs):
-                    nxt = 'Velocity (free, no account)' if srcs[i + 1] is V else 'GarlicSaves'
-                    log('%s could not make the PS5 transfer key (%s): %s makes it instead' % (name, said[-1], nxt))
-                    continue
-                break
-            finally:
-                if stop is not abort:
+
+            def run():
+                key = err = None
+                try:
+                    key = s.derive(client_hex, server_hex, timeout=cap, abort=lambda: won.is_set() or bool(slowed) or gone())
+                except Exception as e:           # noqa: BLE001 - handed to the loop below, which knows them
+                    err = e
+                if hand_over:
                     G.on_wait = was_wait
                     if was_wait:
-                        was_wait(0)                  # the page's countdown, if one began, ends
-            _ks_store(tag)
-            if i:
-                log('%s made the PS5 transfer key' % name)
-            return key
+                        was_wait(0)              # the page's countdown, if one began, ends
+                answers.put((i, key, err, slowed))
+            threading.Thread(target=run, daemon=True, name='key-' + names[i][1]).start()
+
+        def more():
+            """The next service, while there is one and time for it (under 3 s the PS5 would not wait)."""
+            nonlocal live, nxt, at
+            if nxt >= len(srcs) or gone() or nxt and left() is not None and left() < 3:
+                return False
+            ask(nxt)
+            live, nxt, at = live + 1, nxt + 1, time.monotonic()
+            return True
+        more()
+        while live:
+            try:
+                i, key, e, slowed = answers.get(timeout=0.2)
+            except queue.Empty:
+                if gone():
+                    won.set()
+                    raise garlic.GarlicError('derive stopped: the transfer side no longer waits for the key')
+                if nxt < len(srcs) and time.monotonic() - at >= KEYSRC_HEDGE:
+                    first = names[nxt - 1][0]
+                    if more():
+                        log('no PS5 transfer key from %s yet: %s is asked as well, the first key is used' % (first, names[nxt - 1][0]))
+                    else:
+                        nxt = len(srcs)          # too late for it
+                continue
+            live -= 1
+            name, tag = names[i]
+            if key is not None:
+                won.set()
+                _ks_store(tag)
+                if i:
+                    log('%s made the PS5 transfer key' % name)
+                return key
+            if not isinstance(e, (velocity.VelocityError, garlic.GarlicError, garlic.GarlicNoKey, OSError, ValueError)):
+                won.set()
+                raise e
+            if gone():
+                won.set()
+                raise e
+            if slowed:
+                e = garlic.GarlicRateLimited('GarlicSaves asked this PC to slow down (%d s)' % slowed[0], slowed[0])
+            said.append(_ks_words(name, e))
+            failed = e
+            _ks_store(tag, str(e))
+            if more():
+                nxt_name = 'Velocity (free, no account)' if srcs[nxt - 1] is V else 'GarlicSaves'
+                log('%s could not make the PS5 transfer key (%s): %s makes it instead' % (name, said[-1], nxt_name))
         if not srcs:
             said.append('no GarlicSaves key on this PC' + (' (GarlicSaves only is on)' if only else ', and Velocity is not usable'))
         plain = 'No PS5 transfer key: ' + '; '.join(said or ['no service answered in time']) + '. ' + (
@@ -658,7 +712,7 @@ class Fail(Exception):
 
 # When GarlicSaves refuses the key, jobs fail with misleading errors (pairing "TimeoutError", decrypt failures). Note it
 # in log() and report it plainly, with what to do.
-KEY_BAD = {'job': None}
+KEY_BAD = {'job': None, 'smart': False}      # smart (2.1.23): when GarlicSaves refused the key (time.monotonic()), smart.key_bad
 # 2.1.4: the words GarlicSaves uses when it refuses this PC's key (2026-12-18 a user: "API job creation is disabled for
 # this worker key" on every save; the download then ended in no_story_slot, "No story save found")
 KEY_REFUSED = ('invalid api key', 'api job creation is disabled', 'disabled for this worker key')
@@ -689,7 +743,7 @@ def need_key(keys_only=False):
     Velocity is on, not for a task that needs PS5 transfer keys only (keys_only: pairing, Refresh from PS5, Upload: Velocity
     makes those), nor once Velocity unlocked a save in this run (V.saves_ok); a download needs the key otherwise, as GarlicSaves
     unlocks its saves while Velocity takes no save files from apps."""
-    if velocity_on() and (keys_only or V.saves_ok or V.saves_open()):      # 2.1.21: Velocity unlocks and locks too
+    if velocity_on() and (keys_only or V.saves_ok or V.saves_open()):      # 2.1.21: Velocity unlocks and locks too (2.1.23: open until it refuses)
         return
     if not G.key:
         raise Fail('no_key', NO_KEY_DETAIL)
@@ -701,7 +755,7 @@ def start_job(kind, fn):
             raise Fail('busy')
         CANCEL.clear()
         JOB.update(id=JOB['id'] + 1, kind=kind, status='running', stage='starting', needPower=False, progress=None, error=None, hint=None, waitUntil=None, log=[],
-                   choice=None, friend=None, sg=None, started=round(time.time(), 1))      # started: the page shows the elapsed time
+                   choice=None, friend=None, sg=None, svc=None, started=round(time.time(), 1))      # started: the page shows the elapsed time
 
     def run():
         result = None
@@ -718,7 +772,7 @@ def start_job(kind, fn):
                 result = {'status': 'error', 'error': _job_error(e.code, str(e.detail), e)}
         except Exception as e:
             log(traceback.format_exc()[-600:])
-            result = {'status': 'error', 'error': _job_error('garlic_busy', LIMIT_DETAIL, e) if isinstance(e, garlic.GarlicRateLimited) else _job_error('internal', repr(e), e)}
+            result = {'status': 'error', 'error': _service_error(e) or _job_error('internal', repr(e), e)}
         finally:
             # The job's helper is gone before the job stops being 'running': a Retry can never meet the old helper on the
             # PS5 ports. A BaseException (none expected) still ends the job instead of leaving it 'running' for ever.
@@ -741,6 +795,7 @@ def start_job(kind, fn):
 # approved: the new key is here and waits for the running task to end.
 LOGIN = {'status': None, 'code': None, 'url': None, 'error': None, 'replaced': None, 'approved': False}
 LOGIN_RUN = {'n': 0}        # the login that counts: a newer one, a pasted key or a cancel ends the wait of every older one
+LOGIN_EVERY = 3             # s between two questions about a login
 KEY_NOT_KEPT = 'The key could not be saved on this PC. Check the free disk space, then try again.'
 KEY_BUSY = 'A task is still running with the key you have now. Wait until it is done, then change the key.'
 
@@ -797,15 +852,23 @@ def _write_config(cfg):
         tmp.unlink(missing_ok=True)
 
 
+def _garlic_idle():
+    """2.1.23: an unlock or a lock runs at both services, and GarlicSaves has no job of it: it refused this PC's key, its free
+    jobs of today are used, it wants a pause, or it failed (smart.Both shows that in job.svc)."""
+    g = (JOB.get('svc') or {}).get('garlic')
+    return isinstance(g, dict) and g.get('state') in ('nokey', 'refused', 'daily', 'limit', 'closed', 'failed')
+
+
 def _save_key(r, run=None):
     """Keep the key and use it from now on. run: the login it came from (LOGIN_RUN), None for a pasted key. A task that
     runs keeps the key it started with (GarlicSaves knows its jobs by it): a login's key waits for its end, a pasted one is
-    refused. Returns False, with nothing changed, when that login no longer counts."""
+    refused. 2.1.23: unless GarlicSaves does nothing for that task right now (_garlic_idle): the new key is what it waits for.
+    Returns False, with nothing changed, when that login no longer counts."""
     while True:
         with LOCK:
             if run is not None and run != LOGIN_RUN['n']:
                 return False
-            if G.key and JOB['status'] == 'running':
+            if G.key and JOB['status'] == 'running' and not _garlic_idle():
                 if run is None:
                     raise Fail('busy', KEY_BUSY)
                 LOGIN['approved'] = True
@@ -824,6 +887,9 @@ def _save_key(r, run=None):
                     raise Fail('login_failed', KEY_NOT_KEPT)
                 replaced = None if not G.key else 'same' if G.key == r['worker_key'] else 'new'
                 CFG.update(cfg); G.key = r['worker_key']; KEY_BAD['job'] = None
+                KEY_BAD['smart'] = False                # 2.1.23: a refused key is forgotten with the key
+                smart.REST['until'] = 0                 # and so is a pause GarlicSaves asked of it, or its used free jobs
+                _ks_store('garlic')
                 if replaced == 'new':                   # a "slow down" was for the old key
                     G.refused_until = G.rate_limited_at = 0
                 LOGIN_RUN['n'] += 1
@@ -842,7 +908,7 @@ def garlic_set_key(text):
     key = re.sub(r'\s+', '', str(text or ''))
     if not re.fullmatch(r'[A-Za-z0-9_\-]{16,200}', key):
         raise Fail('login_failed', 'That does not look like a GarlicSaves worker key. Copy the whole key and paste it again.')
-    if G.key and JOB['status'] == 'running':
+    if G.key and JOB['status'] == 'running' and not _garlic_idle():
         raise Fail('busy', KEY_BUSY)
     cmd = [G.curl, '-sS', '-m', '20'] + (['-x', G.proxy] if G.proxy else []) + [
         '-H', 'X-Worker-Key: ' + key, '-H', 'Accept: application/json', '-o', os.devnull, '-w', '%{http_code}',
@@ -861,6 +927,7 @@ def garlic_set_key(text):
         raise Fail('garlic_unreachable', 'GarlicSaves did not answer (%s). Check the internet connection and try again.' % (code or 'no reply'))
     _save_key({'worker_key': key})
     log('GarlicSaves key pasted on the page and saved on this PC')
+    key_arrived()
 
 
 CF_CHECK_MSG = ('GarlicSaves\' protection page (Cloudflare\'s browser check) answered instead of GarlicSaves, so the key could '
@@ -890,6 +957,19 @@ def _key_refused_by_garlic(key):
         return isinstance(json.loads(body), dict)
     except ValueError:
         return False                    # a page, not GarlicSaves' JSON
+
+
+def key_arrived():
+    """2.1.23: a GarlicSaves key was just saved. A download that waits on this PC because nobody could unlock it is unlocked
+    now by itself; a task that runs uses the key at once (smart.Both)."""
+    with LOCK:
+        go = bool(UNLOCK_WAIT.get('acc')) and JOB['status'] != 'running' and (JOB.get('error') or {}).get('code') in ('unlock_failed', 'no_key', 'key_rejected')
+    if go:
+        try:
+            log('the GarlicSaves key is here: unlocking your saves')
+            unlock_again()
+        except Fail:
+            pass                                    # another task started meanwhile: the page's button stays
 
 
 def _key_waits():
@@ -946,32 +1026,77 @@ def garlic_login():
     except Exception:
         pass
 
+    threading.Thread(target=lambda: _login_poll(run, c), daemon=True).start()
+
+
+LOGIN_CODES = 3             # 2.1.23: a code that ran out is replaced by a new one by itself, this many codes in all
+LOGIN_DENIED = re.compile(r'denied|rejected|declined|not allowed', re.I)
+LOGIN_OVER = re.compile(r'expired|invalid[ _](?:device[ _])?(?:code|grant)|unknown[ _]code|not found', re.I)
+
+
+def _login_poll(run, c):
+    """Ask GarlicSaves for the key of the code `c` until the user approved it. 2.1.23 (the owner's screenshot of 2026-12-20:
+    "The login did not finish ... timeout", though the page had been opened): up to 2.1.22 the first answer that was not
+    "pending" ended the login, also a time-out or an error of GarlicSaves' server, and a request that got no answer at all
+    (curl: status 0). Now only a clear No ends it (denied); a code that ran out is replaced by a new one (LOGIN_CODES; the
+    card shows it, the browser is not opened again by itself); everything else is asked again."""
     def failed(why):
         with LOCK:
             if run == LOGIN_RUN['n']:
-                LOGIN.update(status='error', error=why)
-
-    def poll():
-        deadline = time.time() + min(int(c.get('expires_in') or 600), 900)
-        while time.time() < deadline:
-            time.sleep(max(3, int(c.get('interval') or 3)))
+                LOGIN.update(status='error', error=why, approved=False)
+    for n in range(LOGIN_CODES):
+        deadline, over = time.time() + min(int(c.get('expires_in') or 600), 900), 0
+        while time.time() < deadline and over < 2:
+            time.sleep(max(LOGIN_EVERY, int(c.get('interval') or 0)))
             if run != LOGIN_RUN['n']:
                 return
             try:
                 st, r = _garlic_post('/api/v1/device/token', {'device_code': c['device_code']})
             except Exception:
                 continue
-            if st in (202, 429) or r.get('status') == 'authorization_pending':
-                continue
-            if st < 300 and r.get('status') == 'authorized' and r.get('worker_key'):
+            if 200 <= st < 300 and r.get('status') == 'authorized' and r.get('worker_key'):
                 try:
-                    _save_key(r, run)
+                    if _save_key(r, run):
+                        key_arrived()
                 except Fail as e:
                     failed(e.detail)
                 return
-            return failed(str(r.get('error') or r.get('status') or st))
-        failed('the code expired; click the button again')
-    threading.Thread(target=poll, daemon=True).start()
+            said = '%s %s' % (r.get('error') or '', r.get('status') or '')
+            if 400 <= st < 500 and st not in (408, 425, 429) and LOGIN_DENIED.search(said):
+                return failed('GarlicSaves says the code was not approved. Press the button and approve it.')
+            over = over + 1 if 400 <= st < 500 and LOGIN_OVER.search(said) else 0      # twice in a row: that code is gone
+        if run != LOGIN_RUN['n']:
+            return
+        if n + 1 < LOGIN_CODES:
+            try:
+                st, new = _garlic_post('/api/v1/device/code', {'name': 'GTA6 Save Editor'})
+            except Exception:
+                st, new = 0, {}
+            url = new.get('verification_uri_complete') or new.get('verification_uri') or ''
+            if not (200 <= st < 300 and new.get('device_code') and new.get('user_code') and url.startswith('https://garlicsaves.com/')):
+                break
+            c = new
+            with LOCK:
+                if run != LOGIN_RUN['n']:
+                    return
+                LOGIN.update(status='pending', code=c['user_code'], url=url, error=None)
+            log('the GarlicSaves login code ran out: a new code is on the page')
+    failed('The code ran out before it was approved. Press the button to get a new one.')
+
+
+def _service_error(e):
+    """2.1.23: a failure of a save service that reached the end of a task, as an error the page has plain words and a way on
+    for; None for anything else. Never the Python text ("VelocityError('Velocity could not do it: PS5 encrypt needs saved
+    image geometry /data/velocity/...')", a user's Prepare on 2026-12-20)."""
+    if isinstance(e, garlic.GarlicRateLimited):
+        return _job_error('garlic_busy', {'daily': 'GarlicSaves: your free jobs of today are used (50 a day). Try again tomorrow, or choose '
+                                                   'Automatic: Velocity (free, no account) then takes over.',
+                                          'closed': 'GarlicSaves: its free queue is full right now. Wait a few minutes, or choose Automatic: '
+                                                    'Velocity (free, no account) then takes over.'}.get(e.kind, LIMIT_DETAIL), e)
+    if not isinstance(e, garlic.GarlicError):
+        return None
+    words = smart.velocity_words(e) if isinstance(e, velocity.VelocityError) else smart.garlic_words(e)
+    return _job_error({'encrypting': 'lock_failed', 'decrypting': 'unlock_failed'}.get(JOB.get('stage'), 'service_failed'), words + '.', e)
 
 
 def _job_error(code, detail, exc):
@@ -1730,11 +1855,11 @@ def fingerprint(f):
 
 
 def unlock_files(files, out_dir, on_status, on_log):
-    """Unlock save images (2.1.1): with Velocity while its switch is on and it takes save files, else with GarlicSaves as
-    before. Whether Velocity takes save files is asked first with a 5-byte file (V.saves_open: no save leaves this PC while it
-    does not; on 2026-12-17 it took them only from its own operators); a refusal on the way (velocity.VelocityClosed) makes
-    GarlicSaves do it too. GarlicSaves' own failures (no key, busy) are raised as before."""
-    if velocity_on() and V.saves_open():          # asked with 5 bytes first: no save goes out while Velocity refuses them
+    """Unlock save images with one service (2.1.1): with Velocity while its switch is on and it takes save files, else with
+    GarlicSaves as before; a refusal of Velocity's (VelocityClosed: said at the job, before any file goes out) makes
+    GarlicSaves do it too. GarlicSaves' own failures (no key, busy) are raised as before. 2.1.23: the page's own unlock with
+    both services is smart.unlock (unlock_slots); this is GarlicSaves only, and the tools."""
+    if velocity_on() and V.saves_open():
         try:
             log('unlocking with Velocity (Trial)')
             return V.decrypt_many(files, out_dir, on_status=on_status, on_log=on_log, abort=CANCEL.is_set)
@@ -1763,31 +1888,37 @@ def unlock_files(files, out_dir, on_status, on_log):
     return out
 
 
-def lock_save(z, account, out, tree):
-    """Lock the prepared save (the zip z) for `account` into the save image `out` (2.1.1): with Velocity when Velocity
-    unlocked it (its .velocity folder is in the save's unlocked folder `tree`), also when its switch was turned off since
-    (GarlicSaves would lock a save without the geometry file its own unlock leaves: not tried), else with GarlicSaves as
-    before."""
-    side = Path(tree) / velocity.SIDE_DIR
-    if velocity.can_lock(side):
-        log('locking with Velocity (Trial)')
-        return V.encrypt(str(z), account, str(out), on_status=lambda m: log('encrypt: ' + m), sidecars=side)
-    return G.encrypt(str(z), account, str(out), on_status=lambda m: log('encrypt: ' + m))
+def lock_save(z, account, out, tree, image=None):
+    """Lock the prepared save (the zip z) for `account` into the save image `out`. tree: the save's unlocked folder; image:
+    the locked save as the PS5 gave it (None: the session's orig, beside its dec). 2.1.23: whoever unlocked it, either service can lock it, and the
+    other one takes over when the first cannot (smart.lock; before, a save Velocity unlocked was locked by Velocity only, one
+    try, and a worker that failed ended the Prepare with a code error). GarlicSaves only: GarlicSaves, as before."""
+    image = image or Path(tree).parent.parent / 'orig' / Path(out).name
+    if smart.services(sys.modules[__name__]) == ['garlic']:
+        if not velocity.twin(tree, Path(tree).name) and velocity.can_lock(Path(tree) / velocity.SIDE_DIR):
+            log('locking with Velocity: GarlicSaves has no use of this save\'s files')      # an unlock of 2.1.21 or 2.1.22 without its container
+            return V.encrypt(str(z), account, str(out), on_status=lambda m: log('encrypt: ' + m), folder=tree, image=image, abort=CANCEL.is_set)
+        return G.encrypt(str(z), account, str(out), on_status=lambda m: log('encrypt: ' + m))
+    velocity.twin(tree, Path(tree).name)
+    return smart.lock(sys.modules[__name__], z, account, out, tree, image)
 
 
 def _unlocked(name, fp):
-    # 2.1.1: Velocity's unlocked copies apart from GarlicSaves' (only Velocity's carry what Velocity needs to lock them again)
-    return UNLOCKED / ('%s-%s%s' % (fp, name, '.v' if velocity_on() else ''))
+    return UNLOCKED / ('%s-%s' % (fp, name))       # 2.1.23: one copy, whoever unlocked it (velocity.twin); up to 2.1.22 Velocity's had '.v'
 
 
 def from_cache(name, fp, top):
-    """Copy the unlocked folder of this exact save file to `top` when it was unlocked before."""
+    """Copy the unlocked folder of this exact save file to `top` when it was unlocked before. 2.1.23: also one that Velocity
+    unlocked with 2.1.21 or 2.1.22 ('.v'), completed for both services."""
     src = _unlocked(name, fp)
     if not src.is_dir():
-        return False
+        src = src.with_name(src.name + '.v')
+        if not src.is_dir():
+            return False
     try:
         shutil.copytree(src, top)
         os.utime(src)                               # entries in use stay
+        velocity.twin(top, name)
         return True
     except OSError:
         shutil.rmtree(top, ignore_errors=True)
@@ -1831,11 +1962,77 @@ def unlock_groups(files):
     return [sorted(g[1]) for g in groups]
 
 
-def unlock_slots(sess, todo):
+# 2.1.23: the save files the last unlock did not open, why (plain words), and later: nothing went wrong, they were not asked for yet
+LAST_UNLOCK = {'left': [], 'why': '', 'later': False}
+
+
+def not_unlocked():
+    """STATE['notUnlocked'] after an unlock: the saves of the open download that are not open, or None."""
+    return {'files': list(LAST_UNLOCK['left']), 'why': LAST_UNLOCK['why'], 'later': LAST_UNLOCK['later']} if LAST_UNLOCK['left'] else None
+
+
+move_dir = velocity.move_dir
+
+
+def smart_unlock(dec, left, fps, slots, locked, read, total, every=False):
+    """2.1.23: unlock the save images `left` with both services (smart.unlock) into dec\\<name>; the newest save first, as the
+    PS5 wrote them. What came back goes to `slots` (locked: one that is empty or damaged) and to the cache."""
+    A = sys.modules[__name__]
+
+    def take(f, folder):
+        try:
+            V._open_inner(folder)                   # still in its ASAV container: some GarlicSaves consoles leave it so
+        except velocity.VelocityError as e:
+            log('%s: %s' % (f.name, e))
+        velocity.twin(folder, f.name)
+        try:
+            (folder / velocity.SIDE_DIR / 'PS5IMAGE').unlink()       # the download keeps that very file (orig): 8 - 21 MB a save
+        except OSError:
+            pass
+        top = dec / f.name
+        move_dir(folder, top)
+        s = read(f, top)
+        if not s:
+            return False
+        if s['locked']:
+            locked[f.name] = s                      # shown locked if no try can read it
+            if s.get('damaged'):                    # 1.2.7: empty or damaged, not encrypted: another try changes nothing
+                log('%s is %s: not sent again' % (f.name, 'empty, the game never wrote it' if s['damaged'] == 'empty' else 'damaged'))
+            return bool(s.get('damaged'))
+        slots[f.name] = s
+        locked.pop(f.name, None)
+        to_cache(f.name, fps[f.name], top)
+        return True
+    when = save_times(left)
+    order = sorted(left, key=lambda f: (-when.get(f.name, 0), f.name))
+    names, why, later = smart.unlock(A, dec, order, take, base=(total - len(left), total), every=every)
+    LAST_UNLOCK.update(left=names, why='' if later or not names else why, later=later)
+    if names:
+        log('the newest saves are open; not opened yet: %s' % ', '.join(names) if later else 'not unlocked: %s (%s)' % (', '.join(names), why))
+
+
+def save_times(files):
+    """{file name: when the PS5 last wrote that save} from the transfer's own list (manifest.json: each file's header holds
+    the PS5's file times), 0 when it is not there. Only the order of the unlock hangs on it."""
+    out = {}
+    try:
+        for m in {f.parents[3] / 'Transfer-Metadata' / 'manifest.json' for f in files if len(f.parents) > 3}:
+            for e in json.loads(m.read_text('utf-8')).values():
+                for x in (e.get('files') or []) if isinstance(e, dict) else []:
+                    h = bytes.fromhex(str(x.get('header') or ''))
+                    t = struct.unpack_from('<Q', h, 0xD0)[0] if len(h) >= 0xD8 else 0
+                    out[str(x.get('file'))] = t if 1600000000 < t < 4000000000 else 0
+    except (OSError, ValueError, AttributeError, TypeError, struct.error):
+        pass
+    return out
+
+
+def unlock_slots(sess, todo, every=False):
     """Unlock (GarlicSaves decrypt) and read the story slots `todo`. A save file unlocked before comes from the cache, with
     no job; the rest go to GarlicSaves together, one job per ~64 MB instead of one per slot, one job at a time. A file a shared job did not
     bring back, or a shared job that failed, is unlocked on its own, the old way. A slot that comes back still in the
-    locked ASAV form (some workers do that) goes again, 3 tries in all, as before."""
+    locked ASAV form (some workers do that) goes again, 3 tries in all, as before. 2.1.23, every: all of them, also where
+    Velocity alone would open the newest ones first (smart.unlock)."""
     dec = sess / 'dec'; dec.mkdir(parents=True, exist_ok=True)
     total, slots, locked, live, tries = len(todo), {}, {}, {}, {f.name: 0 for f in todo}
 
@@ -1866,7 +2063,7 @@ def unlock_slots(sess, todo):
             shutil.rmtree(top, ignore_errors=True)
         left.append(f)
     if slots:
-        log('%d of %d save(s) were unlocked before: no GarlicSaves job needed for them' % (len(slots), total))
+        log('%d of %d save(s) were unlocked before: no job needed for them' % (len(slots), total))
     progress()
 
     def run(group):
@@ -1904,6 +2101,10 @@ def unlock_slots(sess, todo):
     def groups_of(files):                           # 2.1.23: Velocity takes them all in one go (velocity.AT_ONCE at a time)
         return ([sorted(files)] if files else []) if velocity_on() else unlock_groups(files)
 
+    LAST_UNLOCK.update(left=[], why='', later=False)
+    if left and smart.services(sys.modules[__name__]) != ['garlic']:         # 2.1.23: both services (or Velocity only)
+        smart_unlock(dec, left, fps, slots, locked, read, total, every)
+        left = []
     groups = groups_of(left)
     while groups:
         if CANCEL.is_set():
@@ -2038,12 +2239,20 @@ def xbox_install_keys(data):
 def xbox_fetch_keys():
     """Download the published key file (HTTPS, at most 256 KiB) and keep its values when it matches."""
     import urllib.request
-    req = urllib.request.Request(xboxsave.KEYS_SOURCE_URL, headers={'User-Agent': 'GTA6SaveEditor/%s' % VERSION})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            data = r.read(xboxsave.MAX_KEY_FILE + 1)
-    except OSError as e:                # no network, GitHub refused or timed out
-        raise Fail('xbox_keys_download', '%s: %s' % (type(e).__name__, str(e)[:120]))
+    # 2.1.23: a save from Velocity needs this list too, and some networks block raw.githubusercontent.com: the same file (its
+    # sha256 is checked below) from jsDelivr, a public mirror of GitHub, when GitHub does not give it
+    m = re.fullmatch(r'https://raw\.githubusercontent\.com/([^/]+/[^/]+)/([0-9a-f]{40})/(.+)', xboxsave.KEYS_SOURCE_URL)
+    data = err = None
+    for url in [xboxsave.KEYS_SOURCE_URL] + (['https://cdn.jsdelivr.net/gh/%s@%s/%s' % m.groups()] if m else []):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'GTA6SaveEditor/%s' % VERSION}), timeout=30) as r:
+                data = r.read(xboxsave.MAX_KEY_FILE + 1)
+            if hashlib.sha256(data).hexdigest() == xboxsave.KEYS_SOURCE_SHA256:
+                break
+        except OSError as e:            # no network, GitHub refused or timed out
+            err = err or e
+    if data is None:
+        raise Fail('xbox_keys_download', '%s: %s' % (type(err).__name__, str(err)[:120]))
     if len(data) > xboxsave.MAX_KEY_FILE:
         raise Fail('xbox_keys_download', 'file too large')
     if hashlib.sha256(data).hexdigest() != xboxsave.KEYS_SOURCE_SHA256:
@@ -2123,7 +2332,7 @@ def xbox_status():
 NEED_PS5 = {'/api/choose_account', '/api/ps5pro', '/api/ipv6_on', '/api/pair', '/api/download', '/api/refresh_users',
             '/api/forget_account', '/api/account', '/api/test_mode', '/api/upload', '/api/upload_only', '/api/sg_ready',
             '/api/sg_own', '/api/sg_slot'}
-XBOX_PS5_ONLY = {'/api/discover', '/api/console', '/api/pair', '/api/download', '/api/refresh_users', '/api/choose_account',
+XBOX_PS5_ONLY = {'/api/discover', '/api/console', '/api/pair', '/api/download', '/api/unlock_again', '/api/refresh_users', '/api/choose_account',
                  '/api/account', '/api/forget_account', '/api/upload', '/api/upload_only', '/api/sg_ready', '/api/sg_own',
                  '/api/sg_slot', '/api/test_mode', '/api/ps5pro', '/api/swap', '/api/swap_many', '/api/swap_folder',
                  '/api/friend_get', '/api/comm_get', '/api/backup_restore', '/api/libedit_open'}
@@ -2189,6 +2398,8 @@ def session_opened():
     with LOCK:
         RESTORE['gen'] += 1
         RESTORE['reading'] = None
+        UNLOCK_WAIT.update(sess=None, acc=None)
+        STATE['unlockWait'] = STATE['notUnlocked'] = None
 
 
 def restore_ticket():
@@ -2355,6 +2566,12 @@ def _restore_install(t, got):
         sess = got['sess']
         session_opened()
         if 'resume' in got:         # downloaded but decrypt did not finish: decrypt again from the files on disk
+            mark = _unlock_mark(sess)
+            if mark['state'] in ('failed', 'cancelled') or mark['tries'] >= 2:      # 2.1.23: never again by itself: the page asks
+                STATE.update(accounts=got['accounts'])
+                _unlock_waits(sess, got['resume'])
+                log('the saves of the last download are on this PC, not unlocked yet: the page asks before trying again')
+                return
             STATE.update(session=str(sess), accounts=got['accounts'], slots=[], user=None)
             log('resuming decrypt of ' + sess.name)
             start_job('account', lambda: load_account(sess, got['resume']))
@@ -2371,13 +2588,15 @@ GARLIC_DOWN_MSG = ('GarlicSaves (the service that makes the key for every PS5 tr
 
 
 def garlic_fail():
-    if velocity_on():               # 2.1.1: the check was Velocity's
-        return Fail('velocity_unreachable', VELOCITY_GONE)
+    if velocity_on():               # 2.1.1: the check was Velocity's (2.1.23: and GarlicSaves' too, unless it is Velocity only)
+        return Fail('velocity_unreachable', VELOCITY_GONE if velocity_only() else SERVICES_GONE)
     return _garlic_fail()
 
 
-VELOCITY_GONE = ('Velocity (vty.dev) did not answer. Check this PC\'s internet, VPN or proxy, or turn Velocity off to use '
-                 'GarlicSaves. Nothing was sent to the PS5.')
+VELOCITY_GONE = ('Velocity (vty.dev) did not answer. Check this PC\'s internet, VPN or proxy, or choose Automatic, so GarlicSaves '
+                 'can help. Nothing was sent to the PS5.')
+SERVICES_GONE = ('Neither Velocity nor GarlicSaves answered. Check this PC\'s internet connection, VPN or proxy, then try again. '
+                 'Nothing was sent to the PS5.')
 
 
 def _garlic_fail():
@@ -2417,7 +2636,7 @@ def job_download(owner=None):
     c = STATE['console']
     if not STATE['paired']:
         raise Fail('not_paired')
-    if not svc().reachable():
+    if not service_reachable():
         raise garlic_fail()
     sess = console_dir() / 'sessions' / time.strftime('%Y%m%d-%H%M%S'); lib = sess / 'lib'; lib.mkdir(parents=True)
     opts = {'oracleHost': '127.0.0.1', 'oraclePort': relay().port, 'clientHost': c['host'], 'output': str(lib), 'interface': '',
@@ -2632,7 +2851,7 @@ def job_refresh_users():
     c = STATE['console']
     if not STATE['paired']:
         raise Fail('not_paired')
-    if not svc().reachable():
+    if not service_reachable():
         raise garlic_fail()
     out = console_dir() / 'refresh' / time.strftime('%Y%m%d-%H%M%S'); out.mkdir(parents=True)
     known = known_users()
@@ -2811,8 +3030,94 @@ def export_saves(sess, acc, slots):
         log('copies not saved in Documents: %r' % e)
 
 
+# 2.1.23: a download whose saves are not unlocked yet. They are on this PC, so trying again never needs the PS5: unlock_again
+# (the page's "Unlock now", or a key that arrived). unlock.json in the session says how the last try ended: at the next
+# start a try that was cut off (the app closed, the PC crashed) goes on by itself, once; one that failed or that the user
+# cancelled waits for him. Up to 2.1.22 every start began it again: a user could not leave "Decrypting your save"
+# (2026-12-20). acc: that download's account; sess: its folder.
+UNLOCK_WAIT = {'sess': None, 'acc': None}
+
+
+def _unlock_mark(sess, state=None):
+    """{'state', 'tries'} of the session's last unlock; state given: written ('running' counts a try; 'done': removed)."""
+    f = Path(sess) / 'unlock.json'
+    try:
+        d = json.loads(f.read_text('utf-8'))
+        d = {'state': str(d.get('state')), 'tries': int(d.get('tries') or 0)}
+    except (OSError, ValueError, TypeError, AttributeError):
+        d = {'state': None, 'tries': 0}
+    if state is None:
+        return d
+    try:
+        if state == 'done':
+            f.unlink(missing_ok=True)
+        else:
+            f.write_text(json.dumps({'state': state, 'tries': d['tries'] + (1 if state == 'running' else 0)}), 'utf-8')
+    except OSError:
+        pass
+    return d
+
+
+def _unlock_waits(sess, acc, why=''):
+    """The page says: these saves are on this PC, not unlocked yet."""
+    n = sum(1 for f in (Path(sess) / 'lib' / 'Saves' / acc['owner'] / acc['title']).glob('sdimg_*') if SLOT_RE.fullmatch(f.name))
+    with LOCK:
+        UNLOCK_WAIT.update(sess=str(sess), acc=acc)
+        STATE['unlockWait'] = {'count': n, 'name': acc.get('name') or '', 'saved': acc.get('saved') or 0, 'why': why}
+
+
+def unlock_again():
+    """POST /api/unlock_again: unlock the download that waits, or the saves of the open one that nobody unlocked. No PS5."""
+    with LOCK:
+        sess, acc = UNLOCK_WAIT['sess'], UNLOCK_WAIT['acc']
+        more = bool((STATE.get('notUnlocked') or {}).get('files')) and bool(STATE['session'])
+    if acc and Path(sess).is_dir():
+        return start_job('account', lambda: load_account(Path(sess), acc))
+    if more:
+        return start_job('account', job_unlock_more)
+    raise Fail('no_session')
+
+
+def job_unlock_more():
+    """The saves of the open download that nobody unlocked the first time. The others, and what is prepared, stay as they are."""
+    with LOCK:
+        sess = Path(STATE['session'])
+        have = {s['file'] for s in STATE['slots']}
+        want = [n for n in (STATE.get('notUnlocked') or {}).get('files') or [] if n not in have]
+        owner, title = (STATE.get('user') or {}).get('id'), STATE.get('title')
+    folder = sess / 'lib' / 'Saves' / str(owner) / str(title)
+    todo = [folder / n for n in want if (folder / n).is_file()]
+    stage('decrypting')
+    new = unlock_slots(sess, todo, every=True) if todo else []
+    with LOCK:
+        if STATE.get('session') != str(sess):
+            return
+        STATE['slots'] = sorted(STATE['slots'] + [s for s in new if s['file'] not in have], key=lambda s: s['file'])
+        STATE['notUnlocked'] = not_unlocked()
+    if not new and LAST_UNLOCK['left']:
+        raise Fail('unlock_failed', LAST_UNLOCK['why'])
+    stage('ready')
+
+
 def load_account(sess, acc):
-    """Decrypt one account's GTA saves from a downloaded session and make them the editable slots."""
+    """Decrypt one account's GTA saves from a downloaded session and make them the editable slots. 2.1.23: how it ended is
+    kept (_unlock_mark), and saves that nobody could unlock now wait on the page (_unlock_waits)."""
+    _unlock_mark(sess, 'running')
+    with LOCK:
+        UNLOCK_WAIT.update(sess=None, acc=None)
+        STATE['unlockWait'] = None
+    try:
+        _load_account(sess, acc)
+    except BaseException as e:
+        code = getattr(e, 'code', '')
+        _unlock_mark(sess, 'cancelled' if code == 'cancelled' else 'failed')
+        if code != 'no_story_slot' and (sess / 'orig').is_dir():
+            _unlock_waits(sess, acc, str(getattr(e, 'detail', '') or '') if code != 'cancelled' else '')
+        raise
+    _unlock_mark(sess, 'done')
+
+
+def _load_account(sess, acc):
     if bridge_note(sess):                           # a Save Garage download holds the one account it was made for
         raise Fail('sg_not_here')
     lib = sess / 'lib'; owner = acc['owner']
@@ -2836,6 +3141,8 @@ def load_account(sess, acc):
     with LOCK:
         JOB['progress'] = {'done': 0, 'total': len(todo), 'percent': 0.0}
     slots = unlock_slots(sess, todo)        # slots this editor cannot read are skipped instead of failing the download
+    if not slots and LAST_UNLOCK['left']:
+        raise Fail('unlock_failed', LAST_UNLOCK['why'])     # 2.1.23: the saves are here, nobody could unlock them now
     if not slots:
         raise Fail('no_story_slot')
     slots.sort(key=lambda s: s['file'])
@@ -2843,7 +3150,8 @@ def load_account(sess, acc):
     (sess / 'decrypted').write_text(owner, 'utf-8')    # lets a restart know this account finished decrypting
     with LOCK:
         session_opened()                            # 2.1.17: a restore still reading never replaces it
-        STATE.update(session=str(sess), user={'id': owner, 'name': uname}, entryId=e['id'], title=e['title'], slots=slots, readyToUpload=False)
+        STATE.update(session=str(sess), user={'id': owner, 'name': uname}, entryId=e['id'], title=e['title'], slots=slots, readyToUpload=False,
+                     notUnlocked=not_unlocked())
     export_saves(sess, acc, slots)
     stage('ready')
 
@@ -5304,6 +5612,7 @@ def _import_slot(slot, data, changes, label=None, list_param=None):
     if bridge_note(sess) and slot['file'] == sgbridge.AUTOSAVE and len(data.rstrip(b'\0')) + 16 > sgbridge.AUTOSAVE_MAX:
         # 2026-12-14: Save Garage would refuse it at "Get the save ready": said now, before anything is built
         raise Fail('sg_autosave_big', '%d bytes, at most %d' % (len(data), sgbridge.AUTOSAVE_MAX))
+    velocity.twin(slot['dir'], slot['file'])              # 2.1.23: a save unlocked by 2.1.21 or 2.1.22 gets GarlicSaves' two files too
     live = sess / 'mod' / Path(slot['dir']).name          # the prepared folder: what Inspect save and Save Doctor read
     mod = sess / 'mod' / '.new' / live.name               # the one this call builds (same folder name: the zip's paths)
     note = sess / 'mod' / (slot['file'] + '.json')        # 0.8.8: what the library holds for this slot (safe_backup asks)
@@ -7140,6 +7449,14 @@ def _find_saves(root):
     return imgs, plain, [z for z in zips if len(Path(z).relative_to(top).parts) <= 2]
 
 
+def _source_missing(folder):
+    """2.1.23: saves of an added folder that no service could open that day (its source.json): adding it again asks again."""
+    try:
+        return bool(json.loads((Path(folder) / 'source.json').read_text('utf-8')).get('missing'))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def job_swap_folder(text):
     """Add the GTA VI saves of a folder, ZIP or file to the Save Swap list."""
     path = _clean_path(text)
@@ -7167,7 +7484,7 @@ def job_swap_folder(text):
                                         '(sdimg_SAVEDATASARC0000, sdimg_sce_sdmemory …) or decrypted saves (memory.dat, SARC0000 …).')
         key = hashlib.sha1('|'.join(sorted('%s:%s' % (f.name, fingerprint(f)) for f in imgs + plain)).encode('utf-8')).hexdigest()[:12]
         dest = SWAP_LIB / ('%s-%s' % (_file_name(label, 'folder')[:40], key))
-        if not (dest / 'source.json').is_file():
+        if not (dest / 'source.json').is_file() or _source_missing(dest):
             log('%d save image(s) and %d decrypted save(s) in %s' % (len(imgs), len(plain), label))
             tmp = SWAP_LIB / ('.new-' + key)
             shutil.rmtree(tmp, ignore_errors=True)
@@ -7176,9 +7493,11 @@ def job_swap_folder(text):
             groups = {}
             for f in imgs:
                 groups.setdefault(str(f.parent), []).append(f)
-            made = 0
+            made, missing = 0, []
             for k, (folder, files) in enumerate(sorted(groups.items())):
-                for s in unlock_slots(work / ('unlock-%d' % k), files):
+                opened = unlock_slots(work / ('unlock-%d' % k), files, every=True)
+                missing += LAST_UNLOCK['left']
+                for s in opened:
                     if s.get('locked'):
                         log('%s is in the locked form, skipped' % s['file'])
                         continue
@@ -7197,13 +7516,15 @@ def job_swap_folder(text):
                 except (money.SaveError, ValueError, IndexError, KeyError, TypeError, struct.error) as e:
                     log('%s is not a save this editor can read (%r), skipped' % (f.name, e))
                     shutil.rmtree(d, ignore_errors=True)
+            if not made and missing:
+                raise Fail('service_failed', LAST_UNLOCK['why'])         # 2.1.23: no service could open them now: not the saves' fault
             if not made:
                 raise Fail('no_story_slot', 'The saves there could not be unlocked. Download the saves again, or ask who gave them to you.')
-            (tmp / 'source.json').write_text(json.dumps({'label': label, 'path': str(path), 'added': int(time.time())}), 'utf-8')
+            (tmp / 'source.json').write_text(json.dumps(dict({'label': label, 'path': str(path), 'added': int(time.time())}, **({'missing': missing} if missing else {}))), 'utf-8')
             shutil.rmtree(dest, ignore_errors=True)
             os.rename(tmp, dest)
         else:
-            log('this folder was added before: no GarlicSaves job needed')
+            log('this folder was added before: no job needed')
         os.utime(dest)
         old = sorted((d for d in SWAP_LIB.glob('*') if d.is_dir() and not d.name.startswith('.')), key=lambda d: d.stat().st_mtime, reverse=True)
         for d in old[FOLDER_KEEP:]:
@@ -8037,8 +8358,11 @@ def sg_setup_view():
 
 
 def velocity_request(body):
-    """POST /api/velocity: exactly one of {"on": true | false} (the Velocity switch) or {"onlyGarlic": true | false} (2.1.8,
-    the GarlicSaves only choice). The page is not trusted: any other body is bad_request and changes nothing."""
+    """POST /api/velocity: exactly one of {"on": true | false} (the Velocity switch), {"onlyGarlic": true | false} (2.1.8, the
+    GarlicSaves only choice) or {"mode": "auto" | "velocity" | "garlic"} (2.1.23, the page's three choices). The page is not
+    trusted: any other body is bad_request and changes nothing."""
+    if isinstance(body, dict) and len(body) == 1 and isinstance(body.get('mode'), str) and body['mode'] in smart.MODES:
+        return velocity_set(body['mode'] != 'garlic', only_garlic=body['mode'] == 'garlic', mode=body['mode'])
     if not isinstance(body, dict) or len(body) != 1 or not isinstance(next(iter(body.values())), bool) \
             or next(iter(body)) not in ('on', 'onlyGarlic'):
         raise Fail('bad_request', 'velocity: send {"on": true|false} or {"onlyGarlic": true|false}')
@@ -8048,7 +8372,7 @@ def velocity_request(body):
         velocity_set(body['on'])
 
 
-def velocity_set(on, only_garlic=None):
+def velocity_set(on, only_garlic=None, mode=None):
     """POST /api/velocity {on} (2.1.1 Trial): the Velocity switch. Refused while a task runs ('busy'). On turns the Free key
     (the Save Garage bridge) off first: the two are never on together. A download made while the other service was on keeps
     its saves as that service unlocked them: with Velocity on, such a save is locked only after a new download (RELOCK).
@@ -8057,7 +8381,9 @@ def velocity_set(on, only_garlic=None):
     with LOCK:
         if JOB['status'] == 'running':
             raise Fail('busy')
-    if only_garlic is None:
+    if mode is not None:                        # 2.1.23: the three choices of the page
+        on, only = mode != 'garlic', mode == 'garlic'
+    elif only_garlic is None:
         on, only = bool(on), (False if on else garlic_only())
     else:
         on, only = False, bool(only_garlic)
@@ -8067,9 +8393,12 @@ def velocity_set(on, only_garlic=None):
         if JOB['status'] == 'running':
             raise Fail('busy')
         DATA.mkdir(parents=True, exist_ok=True)
-        VELOCITY_FILE.write_text(json.dumps({'on': on, 'only_garlic': only}), 'utf-8')
+        VELOCITY_FILE.write_text(json.dumps(dict({'on': on, 'only_garlic': only}, **({'mode': mode} if mode else {}))), 'utf-8')
         STATE['network'] = None                 # the page asks again which service answers (check_network)
-    if only_garlic is None:
+    if mode is not None:
+        log('save services: %s' % {'auto': 'Automatic (GarlicSaves and Velocity, each the other one\'s backup)', 'velocity': 'Velocity only',
+                                   'garlic': 'GarlicSaves only'}[mode])
+    elif only_garlic is None:
         log('Velocity (Trial): %s' % ('on: Velocity makes the transfer keys and unlocks and locks the saves' if on else 'off: GarlicSaves as before'))
     else:
         log('GarlicSaves only: %s' % ('on: GarlicSaves makes every PS5 transfer key, Velocity is never asked' if only
@@ -8082,6 +8411,63 @@ def _velocity_net():
     with LOCK:
         if STATE['network'] is None:
             STATE['network'] = net_state(ok)
+
+
+def services_migrate():
+    """2.1.23, at the start: a switch file of before (Velocity on, or off) becomes Automatic; GarlicSaves only stays. Off meant
+    "GarlicSaves, Velocity as the second chance": Automatic is that for the saves too, with the key this PC has."""
+    try:
+        if VELOCITY_FILE.is_file() and 'mode' not in _velocity_cfg():
+            only = garlic_only()
+            VELOCITY_FILE.write_text(json.dumps({'on': not only, 'only_garlic': only, 'mode': 'garlic' if only else 'auto'}), 'utf-8')
+    except OSError:
+        pass
+
+
+NET_AGAIN = 10              # s: no service answered: asked again this often, until one does (2.1.23)
+LOOK_EVERY = 180            # s: how busy both services are is read again (their public pages), while the page is open
+
+
+SERVICES = {'garlic': None, 'velocity': None}     # (when, what each service says about itself), read by services_look
+
+
+def services_look():
+    """How busy both services are, from their public pages (no key, no job): kept for the page (services_view)."""
+    for k, ask in (('garlic', G.stats), ('velocity', V.health)):
+        x = ask(LOOK_EVERY - 5)
+        if x:
+            SERVICES[k] = (time.monotonic(), x)
+
+
+def services_view():
+    """state.services (2.1.23): what both services say about themselves, as last read: {'garlic': {workers, waiting, closed,
+    reopen} or None, 'velocity': {queued, claimed} or None}. Nothing is asked here."""
+    now = time.monotonic()
+    return {k: x[1] if x and now - x[0] < 900 else None for k, x in SERVICES.items()}
+
+
+def network_watch():
+    """2.1.23: the page blocks every button until a save service answered, and up to 2.1.22 it was asked once: a PC whose
+    internet came up a moment later stayed blocked until the user pressed Check again. Now it is asked until one answers.
+    The key list a save from Velocity needs (xbox/keys.json) is fetched here too, before anybody waits for it."""
+    looked = None
+    while True:
+        with LOCK:
+            net = STATE['network']
+        if net and net.get('ok') and time.time() - LAST_SEEN['t'] < 30 and (looked is None or time.monotonic() - looked > LOOK_EVERY):
+            looked = time.monotonic()
+            services_look()
+        if not net or not net.get('ok'):
+            ok = service_reachable()
+            with LOCK:
+                if ok or STATE['network'] is None:
+                    STATE['network'] = net_state(ok)
+            if ok and not garlic_only() and xbox_keys() is None:
+                try:
+                    xbox_fetch_keys()
+                except Exception as e:           # noqa: BLE001 - fetched again when a save needs it
+                    log_line('helpers.log', 'the save key list is not here yet: %s' % (getattr(e, 'detail', None) or repr(e))[:160])
+        time.sleep(NET_AGAIN)
 
 
 def sg_switch(on, again=False):
@@ -9155,10 +9541,19 @@ def diagnose():
         res[cid] = {'id': cid, 'title': title, 'status': status, 'detail': detail, 'fix': fix}
 
     def internet():
+        if service_mode() == 'auto':            # 2.1.23: both, with what they say about themselves (public pages: no key, no job)
+            h, st, ok = V.health(0), G.stats(0), V.reachable()
+            good = ok or st is not None or G.reachable()
+            put('internet', 'Internet, GarlicSaves and Velocity', 'ok' if good else 'fail', '. '.join([
+                'GarlicSaves: ' + ('%d consoles online, %d jobs wait%s' % (st['workers'], st['waiting'] or 0, ', its free queue is full right now' if st['closed'] else '')
+                                   if st else 'no answer'),
+                'Velocity: ' + ('%d consoles at work, %d jobs wait' % (h['claimed'], h['queued']) if h else 'answers' if ok else 'no answer')]),
+                '' if good else 'Check this PC’s internet, VPN or proxy, then run the check again.')
+            return
         if velocity_on():           # 2.1.1: the service that works now
             ok = V.reachable()
             put('internet', 'Internet and Velocity', 'ok' if ok else 'fail', 'api.vty.dev answers' if ok else 'api.vty.dev did not answer',
-                '' if ok else 'Check this PC’s internet, VPN or proxy, or turn Velocity off to use GarlicSaves, then run the check again.')
+                '' if ok else 'Check this PC’s internet, VPN or proxy, or choose Automatic, so GarlicSaves can help, then run the check again.')
             return
         ok = G.reachable()
         if not ok and getattr(G, 'server_down', False) is True:     # 1.0.1: GarlicSaves' own server fails (HTTP 5xx); this PC reached it
@@ -9218,8 +9613,11 @@ def diagnose():
         '' if has_key and KEY_BAD['job'] is None else 'Click “Log in to GarlicSaves” and approve the code in the browser, or paste your own worker key in the GarlicSaves card.')
     if not has_key:                                 # 0.3.2: no key yet: what it is for, and "Log in to GarlicSaves" first
         put('key', 'GarlicSaves key', 'fail', *NO_KEY_HEALTH)
-    if velocity_on():                               # 2.1.1: Velocity has no key: nothing to fix here
-        put('key', 'Save service', 'ok', 'Velocity (Trial) is on: no GarlicSaves key needed')
+    if velocity_only():                             # 2.1.1: Velocity has no key: nothing to fix here
+        put('key', 'Save service', 'ok', 'Velocity only: no GarlicSaves key needed')
+    elif velocity_on() and not has_key:             # 2.1.23: Automatic works without one, slower
+        put('key', 'GarlicSaves key', 'warn', 'No key on this PC: Velocity (free, no account) does it alone, which takes longer',
+            'Click “Log in to GarlicSaves” (free, once per PC): your saves then usually unlock in less than a minute.')
     if c:
         put('paired', 'Paired with this PS5', 'ok' if STATE['paired'] else 'fail', 'Pairing saved' if STATE['paired'] else 'Not paired yet',
             '' if STATE['paired'] else 'Click Start pairing, then on the PS5 choose GarlicTransfer Pairing. Needed once, and again after a PS5 system update.')
@@ -10138,7 +10536,11 @@ def public_state():
         s['job'] = json.loads(json.dumps(JOB)); s['job']['log'] = s['job']['log'][-40:]
         s['titles'] = GTA_TITLES
         s['garlic'] = {'hasKey': bool(CFG.get('workerKey')), 'login': dict(LOGIN)}
-        s['velocity'] = {'on': velocity_on(), 'onlyGarlic': garlic_only(), 'saves': V.saves_known()}   # 2.1.21 saves: Velocity unlocks and locks (None: not asked yet)   # 2.1.1 Trial: the Velocity switch; 2.1.8 GarlicSaves only
+        why = smart.trouble(sys.modules[__name__])
+        if why:
+            s['garlic']['trouble'] = why                           # 2.1.23: the card says what is wrong with the key
+        s['velocity'] = {'on': velocity_on(), 'onlyGarlic': garlic_only(), 'saves': V.saves_open(), 'mode': service_mode()}   # 2.1.21 saves: Velocity unlocks and locks   # 2.1.1 Trial: the Velocity switch; 2.1.8 GarlicSaves only; 2.1.23 mode
+        s['services'] = services_view()
         s['outfitNames'] = outfit_names()
         s['version'] = VERSION
         s['host'] = 'astraxo' if AXO_TOKEN else 'standalone'
@@ -10649,6 +11051,8 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/forget_account':    # take a user off the list now (deleted on the PS5)
                 forget_account(body.get('owner'))
                 return self._send(200, public_state())
+            if path == '/api/unlock_again':          # 2.1.23: the saves are on this PC: unlock them again, no PS5
+                return self._send(200, {'job': unlock_again()})
             if path == '/api/account' and bridge_on():
                 raise Fail('sg_not_here')
             if path == '/api/account':
@@ -10849,6 +11253,14 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.1.23': [   # 2026-12-21 (the owner: "fix the garlic and velocity properly ... very smart ... it will fix itself. Don't let it go in a loop or get stuck")
+        ('New', 'Smart connection (Trial): GarlicSaves and Velocity work together. If one is slow, full or fails, the other takes over by itself.'),
+        ('New', 'No login needed: your 3 newest saves open first, the others with one press. The free GarlicSaves login makes it faster.'),
+        ('Fixed', 'Prepare no longer stops with “PS5 encrypt needs saved image geometry”: either service can lock any save.'),
+        ('Improved', 'Services full? The editor waits for room, shows how long the line is, and goes on by itself. You can cancel at any time.'),
+        ('Fixed', 'GarlicSaves login: a short time-out no longer ends it, and a code that ran out is replaced by itself.'),
+        ('Improved', 'Saves that could not be unlocked stay on this PC: “Unlock now” goes on without the PS5, and nothing loops.'),
+    ],
     '2.1.22': [   # 2026-12-20 (the owner: "demon and lord demon ... we need them exactly!", PS5-tested by him that night; the car codes: "Fix it now", "Add everything")
         ('New', 'Characters: Demon (Lucia) and Lord Demon (Jason), copied piece for piece from a player\'s save. Tested on PS5.'),
         ('Improved', 'Velocity unlocks your saves much faster: all of them at once, 8 at a time, and the progress bar moves after every save.'),
@@ -11741,14 +12153,8 @@ def main():
         members.start(_members_fetch, DATA / 'members_seen.json')
     print('GTA6 Save Editor running: ' + url, flush=True)
 
-    def check_network():    # the page blocks every button until this is known, so do it right away
-        ok = service_reachable()
-        with LOCK:
-            if STATE['network'] is None:
-                STATE['network'] = net_state(ok)
-        if ok and velocity_on():        # 2.1.21: whether Velocity unlocks and locks too (state.velocity.saves, the key card)
-            V.saves_open()
-    threading.Thread(target=check_network, daemon=True).start()
+    services_migrate()                          # 2.1.23: Automatic
+    threading.Thread(target=network_watch, daemon=True).start()      # the page blocks every button until this is known, so right away
     threading.Thread(target=auto_connect, daemon=True).start()
     if FROZEN:
         threading.Thread(target=idle_watch, daemon=True).start()

@@ -490,7 +490,7 @@
     // a login that did not finish: the engine's own (l.error) or a request the engine refused (keyUi.error), also on a PC that
     // has a key (GarlicSaves rejected it: the key_rejected recovery, the Health check row): the card says so, with both routes
     if (l.status === 'error' || keyUi.error) return 'error';
-    if (!g.hasKey) return 'need';
+    if (!g.hasKey) return needKey() ? 'need' : '';   // 2.1.23: with Automatic or Velocity only a key is no must: the login stands in the smart connection's card
     return l.status === 'done' && keyUi.readyOn !== 'gone' ? 'ready' : '';   // green on the screen where the key arrived
   }
   // 0.8.9, a new key for a PC that has one (a GarlicSaves account that became a priority one): "Get a new key" in the left
@@ -509,7 +509,7 @@
     if (xbOn()) return '';   // Xbox (Trial): no GarlicSaves key needed
     const g = state?.garlic;
     if (PHONE || !g || exited || offline) return '';   // the phone shows the key's state in its menu (garlicCard)
-    const bad = !g.hasKey || keyRefused(), label = !g.hasKey ? t('keyMissing') : keyRefused() ? t('faqKeyRefused') : t('keyReady');
+    const bad = needKey() || keyRefused(), label = !g.hasKey ? t(needKey() ? 'keyMissing' : 'svKeyT') : keyRefused() ? t('faqKeyRefused') : t('keyReady');
     return `<div class="key-row"><button type="button" class="key-chip ${bad ? 'warn' : 'ok'}" id="key-chip" data-action="keyChip" title="${esc(t('faqKeyChip'))}">${icon('key')}<span>${esc(label)}</span></button></div>`;
   }
   // the chip pressed: the key card (or the left menu's GarlicSaves card) comes into view and glows; with no key, or a key
@@ -556,7 +556,8 @@
     const b = `<div class="key-opt b">${top('B',t('keyHaveTitle'))}<p>${esc(t('keyHaveDesc'))}</p>${button(t('keyDashboard'),'garlicSite','small-btn ghost',off)}<form class="key-form" id="garlic-key-form"><label class="screen-reader" for="garlic-key">${esc(t('keyLabel'))}</label><input class="text-input" id="garlic-key" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(t('keyPaste'))}" value="${esc(keyUi.value)}" ${off || running() ? 'disabled' : ''}><button class="btn" type="submit" ${off || running() ? 'disabled' : ''}>${esc(t('keySave'))}</button></form><p class="inline-error" id="garlic-key-error" role="alert">${esc(keyUi.keyError)}</p><small>${esc(t('keyKept'))}</small></div>`;
     const same = l.replaced === 'same';    // bought priority, yet the login gave the key this PC had: the paste box is the way on
     if (mode === 'ready') return `<section class="key-card ready" role="status"><span class="key-plate" aria-hidden="true">${icon('check')}</span><div><strong>${esc(t('keyReady'))}</strong><p>${esc(t({new:'keyNewDesc',same:'keySameDesc'}[state.garlic.login?.replaced] || 'keyReadyDesc'))}</p></div></section>${same ? `<section class="key-card same"><div class="key-options">${b}</div></section>` : ''}`;
-    return `<section class="key-card ${mode}${keyGlow()}" id="key-card" aria-labelledby="key-title"><div class="key-head"><span class="key-plate" aria-hidden="true">${icon('key')}</span><div><h2 id="key-title">${esc(t(keySwap() ? 'keyNewTitle' : 'keyTitle'))}</h2><p>${esc(t(keySwap() ? 'keyNewIntro' : 'keyIntro'))}</p></div>${keySwap() && !PHONE && !force && !(l.approved && l.status === 'pending') ? button(t('keyKeepOld'),'keyKeep','small-btn ghost key-keep',off) : ''}</div><div class="key-options">${a}${b}</div></section>`;
+    const wish = !keySwap() && !needKey();   // 2.1.23: the smart connection works without a key: this login only makes it faster, and Not now puts the card away
+    return `<section class="key-card ${mode}${keyGlow()}" id="key-card" aria-labelledby="key-title"><div class="key-head"><span class="key-plate" aria-hidden="true">${icon('key')}</span><div><h2 id="key-title">${esc(t(wish ? 'svKeyT' : keySwap() ? 'keyNewTitle' : 'keyTitle'))}</h2><p>${esc(t(wish ? 'svKeyD' : keySwap() ? 'keyNewIntro' : 'keyIntro'))}</p></div>${(keySwap() || wish) && !PHONE && !force && !(l.approved && l.status === 'pending') ? button(t(wish ? 'svKeyLater' : 'keyKeepOld'),'keyKeep','small-btn ghost key-keep',off) : ''}</div><div class="key-options">${a}${b}</div></section>`;
   }
   // the visible reason beside a Download or Start pairing that waits for the key (the button points at it)
   const keyFirst = () => `<span class="need-key" id="key-first">${icon('key')}${esc(t('keyFirst'))}</span>`;
@@ -1884,9 +1885,9 @@
       reading_list:['clock','The PS5 is preparing the save list','“Preparing to transfer” on the TV is normal and can take a minute.'],
       choose_account:['user','Choose the console user','Pick whose GTA VI saves to download, then press the download button.'],
       downloading:['download','Downloading the saves','Don’t use the PS5. It restarts by itself when this finishes.'],
-      decrypting:['key','Unlocking the saves','GarlicSaves, a free service, is decrypting them.'],
+      decrypting:['key','Unlocking the saves',j.svc ? t('svLead') : 'GarlicSaves, a free service, is decrypting them.'],   // 2.1.23: both services
       patching:['edit','Applying your changes','A few seconds.'],
-      encrypting:['key','Locking the saves again','GarlicSaves is re-encrypting them.'],
+      encrypting:['key','Locking the saves again',j.svc ? t('svLead') : 'GarlicSaves is re-encrypting them.'],
       importing:['save','Packing for upload','A few seconds.'],
       preparing:['upload','Getting the upload ready','A few seconds.'],
       waiting_console:['console','Start the transfer on the PS5',`${PS5} → choose this PC (“AstraXO”).`],
@@ -2132,49 +2133,24 @@
     if (!c) return `<div class="side-group"><div class="side-title">${esc(t('device'))}</div><div class="side-card"><span class="muted small">No PS5 selected yet</span></div></div>`;
     return `<div class="side-group"><div class="side-title">${esc(t('device'))}</div><div class="side-card"><div class="console-row">${icon('console')}<div><strong>${esc(c.name)}</strong><small class="mono">${esc(c.host)}</small></div></div><span class="chip ${state.paired ? 'ok' : ''}"><span class="dot"></span>${esc(state.paired ? t('paired') : t('unpaired'))}</span>${button('Change PS5','changeConsole','small-btn ghost',pending || running())}</div></div>`;
   }
-  // 2.1.1 Velocity (Trial; the owner, 2026-12-17: "put an option also for this velocity ... like a tick"): a free save service
-  // with no account (engine/velocity.py, vty.dev). Its small switch sits in the GarlicSaves card of the left menu (vtyCard);
-  // while it is on, Velocity makes the PS5 transfer keys, so pairing and Refresh need no GarlicSaves key (keyFreeFor). The
-  // PC's switch: not on the phone (PHONE_ONLY_PC).
-  // 2.1.2 (the owner, 2026-12-18: "visible for the people ... on the main page ... popped out, animated, like very nice. People
-  // can really know exactly what is it"): the big Velocity card (vtyHero) on top of Connect, Pair and Download, the pages a
-  // user starts on: what it is, what it does when on, what GarlicSaves still does, On or Off, and one big switch. The two
-  // switches are one: one action (velocityToggle), one state (state.velocity), both off while a request is pending, the page
-  // is offline or a task runs (the engine says busy then). A change of the switch slides the knobs and flashes the card once
-  // (vtyFlip: the class vty-flip for 1.2 s, the same on every redraw then, so the morph keeps its animation running), then
-  // the card glows calmly.
-  // 2.1.8 (the owner: "users have to have an option only GarlicSaves if they want. If they don't want all of this automation"):
-  // the choice "GarlicSaves only" (#vty-only, garlicOnlyToggle, state.velocity.onlyGarlic) at the bottom of the big card: on,
-  // Velocity is off and never asked, not even when GarlicSaves fails; the small card says so. Velocity on turns it off and the
-  // reverse (the engine decides: velocity_request; the demo does the same).
-  // The owner: one short tip, always shown (#vty-tip, vtyTip): not working? try the other one (Velocity off for GarlicSaves, or on).
-  let vtyWas = null, vtyAt = -1e9, vtyAge = -1;
-  function vtyFlip() {                  // once per draw: ms since the switch changed, -1 when that is not new
-    const on = state?.velocity ? state.velocity.on === true : null;
-    if (on !== null && vtyWas !== null && on !== vtyWas) vtyAt = Date.now();
-    if (on !== null) vtyWas = on;
-    const age = Date.now() - vtyAt;
-    return age >= 0 && age < 1200 ? age : -1;
+  // 2.1.23 The smart connection (ui/services.js, by the owner's word of 2026-12-21): one choice, Automatic, Velocity only or
+  // GarlicSaves only, in a card on Connect, Pair and Download and small in the left menu. Automatic uses both services: each
+  // where it is best, the other one its backup. It took the place of the Velocity card and its switches of 2.1.1 - 2.1.22.
+  let svBusy = false;
+  // the user logs in to GarlicSaves, also while a task runs: the task uses the key the moment it is here (engine/smart.py)
+  async function svLogin() {
+    if (PHONE) { toast(t('keyOnPc')); return; }
+    if (svBusy || offline || exited || quitting) return;
+    if (!running()) { if (state?.garlic?.login?.status === 'pending') await reopenLogin(); else await startLogin(); return; }
+    if (MOCK) { state.garlic = {...state.garlic,login:{status:'pending',code:'WDJB-MJHT',url:'',error:null,replaced:null}}; render(); return; }
+    svBusy = true; render();
+    try { const next = await request('garlic_login'); if (next && typeof next.paired === 'boolean') acceptState(next); }
+    catch (error) { toast(error.detail || error.code || t('keyNoBrowser'), 'error'); }
+    finally { svBusy = false; render(); }
   }
-  const vtyFx = () => vtyAge >= 0 ? ' vty-flip' : '';
-  function vtyCard() {
-    const v = state?.velocity;
-    if (!v || PHONE) return '';
-    const on = v.on === true, og = v.onlyGarlic === true && !on, off = pending || offline || running();
-    return `<div class="vty-mini${on ? ' on' : ''}${og ? ' only' : ''}${vtyFx()}" id="vty"><div class="vty-mini-row"><button type="button" class="vty-mini-switch" id="vty-switch" data-action="velocityToggle" aria-pressed="${on}" ${off ? 'disabled' : ''}><span class="vty-track" aria-hidden="true"><span class="vty-knob"></span></span><span class="vty-mini-name">${esc(t('vtyTitle'))}</span></button><span class="vty-mini-trial">${esc(t('vtyTrial'))}</span></div><small class="muted">${esc(t(on ? 'vtyOn' : og ? 'vtyOnlyMini' : 'vtyOff'))}</small></div>`;
-  }
-  function vtyHero() {
-    if (xbOn()) return '';   // Xbox (Trial): Velocity and GarlicSaves are the PS5's
-    const v = state?.velocity;
-    if (!v || PHONE) return '';
-    const on = v.on === true, og = v.onlyGarlic === true && !on, off = pending || offline || running();
-    const fact = (cls, ico, key) => `<li class="${cls}">${icon(ico)}<span>${esc(t(key))}</span></li>`;
-    return `<section class="vty-hero${on ? ' on' : ''}${og ? ' only' : ''}${vtyFx()}" id="vty-hero" aria-labelledby="vty-hero-title"><i class="vty-ring" aria-hidden="true"></i><span class="vty-badge" aria-hidden="true">${icon('bolt')}</span>`
-      + `<div class="vty-copy"><h2 class="vty-title" id="vty-hero-title"><span class="vty-name">Velocity</span><em class="trial-chip">${esc(t('vtyTrial'))}</em><span class="vty-site mono">vty.dev</span></h2><p class="vty-lead">${esc(t('vtyHeroLead'))}</p>`
-      + `<ul class="vty-facts">${fact('vty-does', 'check', 'vtyHeroDoes')}${fact('vty-stays', 'key', 'vtyHeroStays')}</ul><p class="vty-tip" id="vty-tip">${esc(t('vtyTip'))}</p></div>`
-      + `<div class="vty-act"><button type="button" class="vty-big" id="vty-hero-switch" data-action="velocityToggle" aria-pressed="${on}" aria-describedby="vty-hero-state" ${off ? 'disabled' : ''}><span class="vty-track" aria-hidden="true"><span class="vty-knob">${icon('bolt')}</span></span><span class="vty-big-name">${esc(t('vtyTitle'))}</span></button>`
-      + `<p class="vty-state" id="vty-hero-state"><span class="dot" aria-hidden="true"></span>${esc(t(on ? 'vtyHeroOn' : 'vtyHeroOff'))}</p></div>`
-      + `<div class="vty-only-row"><button type="button" class="vty-only" id="vty-only" data-action="garlicOnlyToggle" aria-pressed="${og}" ${off ? 'disabled' : ''}><span class="vty-box" aria-hidden="true">${icon('check')}</span><span class="vty-only-words"><b>${esc(t('vtyOnly'))}</b><small>${esc(t('vtyOnlySub'))}</small></span></button></div></section>`;
+  function svHost() {
+    return {t, tv, esc, icon, button, phone:PHONE, state:()=>state, running, off:()=>pending || offline || exited || quitting || running(), dead:()=>svBusy || offline || exited || quitting,
+      elapsed:since=>elapsedText({started:Number(since) || 0}), gsStep:gsStepText, perform, login:svLogin};
   }
   function garlicCard() {
     // the key's state only: getting a key happens in the key card on the page (keyCard)
@@ -2182,9 +2158,9 @@
     const g = state?.garlic;
     if (!g) return '';
     const chip = PHONE && g.hasKey ? `<span class="chip ok">${icon('key')}${esc(t('keyReady'))}</span>` : g.login?.status === 'pending' && !g.login.approved ? `<span class="chip warn"><span class="dot"></span>${esc(t('keyWaiting'))}</span>`
-      : g.hasKey ? `<span class="chip ok">${icon('key')}${esc(t('keyReady'))}</span>` : `<span class="chip warn">${icon('key')}${esc(t('keyMissing'))}</span>`;
-    const change = g.hasKey && !PHONE && !['wait','error'].includes(keyMode()) ? `${button(t('keyChange'),'garlicLogin','small-btn ghost',pending || offline || running(),'id="key-change"')}<small class="muted key-change-hint">${esc(t('keyChangeHint'))}</small>` : '';
-    return `<div class="side-group"><div class="side-title">GarlicSaves</div><div class="side-card${keyGlow()}">${chip}${change}${vtyCard()}</div></div>`;
+      : g.hasKey ? `<span class="chip ok">${icon('key')}${esc(t('keyReady'))}</span>` : `<span class="chip ${needKey() ? 'warn' : ''}">${icon('key')}${esc(t(needKey() ? 'keyMissing' : 'svOut'))}</span>`;
+    const change = (g.hasKey || !needKey()) && !PHONE && !['wait','error'].includes(keyMode()) ? !g.hasKey ? `${button(t('svLogin'),'garlicLogin','small-btn primary',pending || offline || running(),'id="key-change"')}` : `${button(t('keyChange'),'garlicLogin','small-btn ghost',pending || offline || running(),'id="key-change"')}<small class="muted key-change-hint">${esc(t('keyChangeHint'))}</small>` : '';
+    return `<div class="side-group"><div class="side-title">${esc(t('svTitle'))}</div><div class="side-card${keyGlow()}">${chip}${change}${window.Services?.side(svHost()) || ''}</div></div>`;
   }
   // User account: who is being edited, and one button to switch (works on every step, also after Prepare).
   // 0.6.4, the owner: "why am I getting double account like that on same user". One PSN account can have saves of both
@@ -6929,8 +6905,9 @@
     const backup = g.backup === 'sent';   // only the step text is a live region: the ticking clock is not read out every second
     return `<div class="gs-line" id="gs-line"><div class="gs-top"><p class="gs-step" role="status">${icon('key')}<span>${esc(gsStepText(g))}</span></p><span class="chip">${icon('clock')}<span class="screen-reader">${esc(t('gsClock'))}</span><span id="gs-clock" class="mono">${gsClock(g)}</span></span></div><p class="gs-quiet" id="gs-quiet">${esc(gsQuiet(g))}</p><p class="gs-note${backup ? ' backup' : ''}">${esc(t(backup ? 'gsBackupSent' : 'gsUsual'))}</p></div>`;
   }
-  // /api/cancel ends the task's PS5 helper; none runs while GarlicSaves works on a save job, so Cancel would do nothing then
-  function cancelButton() { return protectedTransfer() || garlicJob() || /^xbox-/.test(state?.job?.kind || '') ? '' : button(t('cancel'),'cancel','ghost',pending || offline); }   // Xbox (Trial): its tasks end by themselves
+  // /api/cancel ends the task's PS5 helper, and (2.1.23) an unlock or a lock at both services (job.svc); with GarlicSaves only none
+  // of that runs while it works on a save job, so Cancel would do nothing then
+  function cancelButton() { return protectedTransfer() || (garlicJob() && !state.job.svc) || /^xbox-/.test(state?.job?.kind || '') ? '' : button(t('cancel'),'cancel','ghost',pending || offline); }   // Xbox (Trial): its tasks end by themselves
   function chooseView(j) {
     // Like other tools' "Choose a console user": the PS5 waits on "Preparing to transfer" until we say whose saves to send.
     const c = j.choice, left = Math.max(0, Math.round(c.deadline - Date.now() / 1000)), def = c.accounts.find(a=>a.owner === c.default);
@@ -6951,7 +6928,7 @@
     // ipv6_router (0.9.2): every address failed once. The engine clears the hint when the PS5 connects again, and the banner goes too
     const hints = `${j.hint === 'console_has_save' ? `<div class="banner" role="alert"><div><strong>${esc(t('consoleHasSave'))}</strong>${esc(t('consoleHasSaveDesc'))}</div></div>` : ''}${ipv6Box(true,waiting)}${['ipv6_no_data','ipv6_router'].includes(j.hint) ? `<div class="banner warn" id="ipv6-no-data" role="alert"><div><strong>${esc(t(j.hint === 'ipv6_router' ? 'v6RouterT' : 'v6NoData'))}</strong>${esc(t(j.hint === 'ipv6_router' ? 'v6Router' : 'v6NoDataDesc'))}</div></div>` : ''}${j.hint === 'garlic_wait' ? `<div class="banner info" role="status"><div><strong>${esc(t('garlicWait'))}</strong>${esc(t('garlicWaitDesc'))} ${esc(t('garlicWaitLeft'))} <b id="garlic-wait" data-until="${Number(j.waitUntil) || 0}">${waitLeft(j.waitUntil)}</b></div></div>` : ''}`;
     const todo = pairing || waiting ? `<div class="instruction"><strong>${esc(t('consoleSteps'))}</strong><span class="route">${crumbs(pairing ? t('pairPath') : t('transferPath'))}</span></div>${pairing ? `<div class="note">${esc(t('pairNormal'))}</div>` : `<div class="note">${uploadOnlyOn() ? 'Only the changed saves are sent. On the PS5 delete only those; keep all the others.' : esc(t('deleteWhy'))}<span class="route">${crumbs(t('deletePath'))}</span></div>`}` : '';
-    return heading(stageText,protectedTransfer() ? t('dontClose') : t('wait'),stepOf(state))+`<div class="card-body${protectedTransfer() ? ' run-protect' : ''}">${hints}${todo}<div class="run-grid"><div class="status-center">${STAGE_ART[j.stage] ? ps5Art(STAGE_ART[j.stage]) : ''}${prog || '<div class="status-orb running" aria-hidden="true"></div>'}${garlicLine()}<p>${esc(protectedTransfer() ? t('dontCloseDesc') : j.kind === 'download' ? t('restartInfo') : '')}</p></div>${timeline(j)}</div><div class="actions">${cancelButton()}</div>${logs()}</div>`;
+    return heading(stageText,protectedTransfer() ? t('dontClose') : t('wait'),stepOf(state))+`<div class="card-body${protectedTransfer() ? ' run-protect' : ''}">${hints}${todo}<div class="run-grid"><div class="status-center">${STAGE_ART[j.stage] ? ps5Art(STAGE_ART[j.stage]) : ''}${prog || '<div class="status-orb running" aria-hidden="true"></div>'}${window.Services?.line(svHost()) || garlicLine()}<p>${esc(protectedTransfer() ? t('dontCloseDesc') : j.kind === 'download' ? t('restartInfo') : '')}</p></div>${timeline(j)}</div><div class="actions">${cancelButton()}</div>${logs()}</div>`;
   }
   function completeView() {
     // A green tick that draws itself in a glowing ring, sparkles bursting out, then "Done!". It plays once per upload:
@@ -6997,7 +6974,8 @@
     if (['saves_off','saves_none','saves_old_loader','saves_signin'].includes(code)) return ['dismiss','returnEdit'];   // retrying cannot help: the owner or Astra XO has to change something
     if (/^trophy_/.test(code)) return ['dismiss','returnEdit'];   // 2026-12-10: a trophy refused; take it off in the editor
     if (/^save_(explore|playas)_|^look_not_kept$/.test(code)) return ['dismiss','returnEdit'];   // 2026-12-10: a Trial card refused; turn it off in the editor
-    if (code === 'garlic_unreachable' || code === 'garlic_down') return ['network','networkRetry'];   // 1.0.1: garlic_down, GarlicSaves' own server fails
+    if (code === 'unlock_failed' && state.unlockWait && !['patch','swap_folder'].includes(state.job?.kind)) return ['unlock_again','svAgain'];   // 2.1.23: the saves are on this PC: no new download
+    if (['garlic_unreachable','garlic_down','velocity_unreachable'].includes(code)) return ['network','networkRetry'];   // 1.0.1: garlic_down, GarlicSaves' own server fails
     if (code === 'key_rejected') return state.garlic?.login?.status === 'done' ? retryJob() : ['garlic_login','keyLogin'];
     if (code === 'no_key' && !state.garlic?.hasKey) return ['garlic_login','keyLogin'];   // with the key ready, a plain retry below
     if (['no_console','console_not_found'].includes(code)) return ['discover','searchAgain'];
@@ -7030,9 +7008,9 @@
     return text && who ? tv('ozPrepWhy', {who, why:text}) : copy().errors.outfit_refused;
   }
   // 2.1.5 Help & errors: every error page links to the answer for its code (ui/help.js, "What does this mean?"). And (the
-  // owner, from users) Velocity off and a new GarlicSaves key fix most pairing failures: an error of the transfer key or of
-  // the GarlicSaves key says so in one line, with "Get a new key" (garlicLogin) and, while Velocity is on, "Turn Velocity off"
-  // (velocityToggle) next to Retry. Existing actions only
+  // owner, from users) a new GarlicSaves key fixes most pairing failures: an error of the transfer key or of the GarlicSaves
+  // key says so in one line, with "Get a new key" (garlicLogin) next to Retry. 2.1.23: the smart connection's own way on
+  // (Services.help: Automatic, or the login) took the place of "Turn Velocity off"
   const keyFixErr = e => ['pair_failed','key_rejected','no_key'].includes(e?.code) || /^No PS5 transfer key:/.test(String(e?.detail || ''));
   function errHelp(error) {
     const tip = keyFixErr(error) ? `<p class="faq-errtip" id="faq-errtip">${icon('sparkle')}<span>${esc(t('faqErrTip'))}</span></p>` : '';
@@ -7041,7 +7019,7 @@
   function keyFixButtons(error, action) {
     if (!keyFixErr(error)) return '';
     const off = pending || offline || running() || exited || quitting;
-    return (action === 'garlic_login' ? '' : button(t('keyChange'),'garlicLogin','ghost',off,'id="err-newkey"')) + (state?.velocity?.on === true ? button(t('faqVtyOff'),'velocityToggle','ghost',off,'id="err-vtyoff"') : '');
+    return (action === 'garlic_login' ? '' : button(t('keyChange'),'garlicLogin','ghost',off,'id="err-newkey"'));   // 2.1.23: no "Turn Velocity off" any more: Services.help offers Automatic
   }
   const keyFixRow = (error, action) => { const b = keyFixButtons(error, action); return b ? `<div class="actions">${b}</div>` : ''; };
   // 2.1.11 (a user: pairing timed out until GarlicTransfer's "Allow local network access" let the PS5 in): one button lets the
@@ -7102,7 +7080,7 @@
     // a folder's saves: swap_folder), and a Download of the guide that failed (restoreFail) offer the guide
     const rsJob = !localError && state?.job?.id != null && state.job.id === restoreFail && error === state.job.error;
     const rs = error.code === 'no_gta_save' || (error.code === 'no_story_slot' && state?.job?.kind !== 'swap_folder') || (restoreFail != null && (error === restoreFail || rsJob));
-    return heading(changed ? t('uploadChangedTitle') : t('errorTitle'),noSave ? t('uploadChangedNoSave') : errorText(error),stepOf(state))+`<div class="card-body"><div class="status-orb error-title" aria-hidden="true">!</div>${detail && !MOCK ? `<p class="error-detail">${esc(detail)}</p>` : ''}${errHelp(error)}${error.code === 'pair_failed' ? lanBox('err') : ''}<div class="actions">${changed && !noSave ? button(t('restore'),'restore','ghost',blocked()) : ''}${rs ? button(t('restoreBtn'),'restoreOpen','ghost') : ''}${button(t(label) || label,'recover','primary',pending || offline || running() || keyWait || (action === 'upload' && subnetMismatch()),`data-recovery="${esc(action)}"`)}${keyFixButtons(error,action)}</div>${keyRefused(error) && !keyShown ? keyHere() + keyCard(false,'need') : ''}${logs()}</div>`;
+    return heading(changed ? t('uploadChangedTitle') : t('errorTitle'),noSave ? t('uploadChangedNoSave') : errorText(error),stepOf(state))+`<div class="card-body"><div class="status-orb error-title" aria-hidden="true">!</div>${detail && !MOCK ? `<p class="error-detail">${esc(detail)}</p>` : ''}${window.Services?.help(svHost(), error) || ''}${errHelp(error)}${error.code === 'pair_failed' ? lanBox('err') : ''}<div class="actions">${changed && !noSave ? button(t('restore'),'restore','ghost',blocked()) : ''}${rs ? button(t('restoreBtn'),'restoreOpen','ghost') : ''}${button(t(label) || label,'recover','primary',pending || offline || running() || keyWait || (action === 'upload' && subnetMismatch()),`data-recovery="${esc(action)}"`)}${keyFixButtons(error,action)}</div>${keyRefused(error) && !keyShown ? keyHere() + keyCard(false,'need') : ''}${logs()}</div>`;
   }
   function powerView() {
     return `<section class="power-layout" id="power-dialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="power-title"><div class="power-card">${topControls()}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}<div class="eyebrow">${esc(t('step'))} 02 · ${esc(t('consoleSteps'))}</div><h1 id="power-title">${esc(t('powerTitle'))}</h1><div class="power-grid">${ps5Art('power','power-svg',t('powerDrawing'))}<div class="power-copy"><p class="power-button-label">&#x23FB; ${esc(t('powerLabel'))}</p><h2>${esc(t('powerRelease'))}</h2><p><strong>${esc(t('powerNotPad'))}</strong></p><p class="muted">${esc(t('powerRestart'))}</p><p class="small muted">${esc(t('powerDrawing'))}</p></div></div><div class="power-footer"><div><span class="small muted">${esc(t('countdown'))}</span><span class="timer" id="countdown">05:00</span><span class="small muted" id="timer-note">${esc(t('timerNote'))}</span></div>${cancelButton()}</div><p class="small muted" style="margin-top:15px">${esc(t('powerWait'))}</p></div></section>`;
@@ -7258,7 +7236,6 @@
     else if (keyUi.readyOn !== screenKey) keyUi.readyOn = 'gone';
     keyShown = false;
     const keyNew = !exited && !offline && !!state && keyAuto();   // 2.1.5 a new key error page: its card comes into view, glowing
-    vtyAge = vtyFlip();   // 2.1.2: the Velocity switch changed just now: both switches play its short flash (vtyHero, vtyCard)
     let body;
     if (exited || offline) body = astraxoLocked && !exited && PHONE ? `<header class="card-head"><h1 id="screen-title" tabindex="-1" role="status">Scan the QR code again</h1><p>This phone is not connected to the editor any more. On your PC: GTA VI Save Editor → Tools → Use on phone, then scan the code with this phone.</p></header>` : astraxoLocked && !exited ? `<header class="card-head"><h1 id="screen-title" tabindex="-1" role="status">Sign in to Astra XO</h1><p>The GTA VI Save Editor works inside a signed-in Astra XO only. Open Astra XO, sign in, then choose PS5 Save Mods → GTA VI Save Editor.</p></header>` : `<header class="card-head"><h1 id="screen-title" tabindex="-1" role="status">${esc(t(exited ? 'quitDone' : engineBusy ? 'engineBusy' : 'offline'))}</h1></header>${!exited && engineBusy ? '<div class="card-body"><div class="status-orb running"></div></div>' : ''}`;   // 2.1.17: busy, one moment (stateLost)
     else if (!state) body = heading(t('loading'),t('wait'),0)+`<div class="card-body"><div class="status-orb running"></div></div>`;
@@ -7289,7 +7266,7 @@
     else if (!state.paired && !offEdit()) body = pairView();
     else if (!state.hasSession) body = downloadView();
     else body = state.readyToUpload && !editAgain ? uploadView() : editView();
-    const networkBanner = !exited && !offline && state && state.network?.ok !== true && !xbOn() ? `<div class="banner ${state.network == null ? 'info' : ''}" role="alert"><span>${esc(state.network == null ? t('networkUnknown') : t(state.network.down ? 'networkDown' : 'networkBad'))}</span>${button(state.network == null ? t('networkCheck') : t('networkRetry'),'network','small-btn',pending || offline || running())}</div>` : '';
+    const networkBanner = !exited && !offline && state && state.network?.ok !== true && !xbOn() ? `<div class="banner ${state.network == null ? 'info' : ''}" role="alert"><span>${esc(state.network == null ? t('networkUnknown') : state.velocity?.mode === 'auto' ? copy().errors.velocity_unreachable : t(state.network.down ? 'networkDown' : 'networkBad'))}</span>${button(state.network == null ? t('networkCheck') : t('networkRetry'),'network','small-btn',pending || offline || running())}</div>` : '';
     if (screenKey !== lastScreen) { lastScreen = screenKey; enterAt = Date.now(); }
     let entering = Date.now() - enterAt;
     if (entering < 0) { enterAt = 0; entering = Infinity; }   // the clock was set back: the entrance counts as played
@@ -7308,8 +7285,8 @@
     const noNet = networkBanner && /class="(action-bar|mission-steps)/.test(body) ? ' no-net' : '';   // only Edit and Upload step back (styles.css)
     const keyBox = keyShown ? '' : keyCard(), needsKey = /^<section class="key-card (?!ready)/.test(keyBox) ? ' needs-key' : '';
     // 2.1.2 the big Velocity card: on top of the pages a user starts on (Connect, Pair, Download), above the key card
-    const vtyBox = !power && ['connect','pair','download'].includes(screenKey) ? vtyHero() : '';
-    paint(`<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout${PART === 'main' ? ' no-rail' : ''}" ${power || window.PopCard?.by() || shcDlg || shxDlg || window.CarEditor?.isOpen() ? 'inert' : ''}>${PART === 'main' ? '' : `<aside class="sidebar">${PART === 'side' ? '' : `<div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div></div>${discordCard()}`}${consoleSwitch()}${membersCard()}${stepsNav(step)}${accountCard()}${sideNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}<div class="content${noNet}${needsKey}">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${power ? '' : lanNotice(screenKey)}${power ? '' : keyChip()}${power ? '' : window.ShareHub?.bar?.(hubHost()) || ''}${power ? '' : acctBar()}${vtyBox}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyBox}${view && view !== 'accounts' && running() && !(view === 'friends' && frLive()) && !(view === 'testing' && window.TestingPage?.mine()) ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}${screenKey === 'testing' ? testingMenu() : ''}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p class="foot-us">Astra XO by JazzBuzz · discord.gg/vmpcVMerAN</p><p class="foot-main">${esc(t('footer'))}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView() + discordWelcome() + membersView() + swapInfoView()}${power ? '' : membersPop()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : engineBusy ? 'engineBusy' : 'offline') : state ? (restoringNow() && !running() ? t('readingLast') : copy().stages[state.job?.stage] || t('steps')[step]) : t('loading'))}</div></div><div id="win-root" ${power || shcDlg || shxDlg ? 'inert' : ''}>${studioView()}${rpView()}${scPickView()}${gpAddView()}</div><div id="pop-root" ${power || shcDlg || shxDlg ? 'inert' : ''}>${window.PopCard ? window.PopCard.html(outfitsHost()) : ''}</div><div id="shc-root" ${shxDlg ? 'inert' : ''}>${shcDlg}</div><div id="shx-root">${shxDlg}</div>`);
+    const svBox = power || xbOn() ? '' : (['connect','pair','download','edit','upload'].includes(screenKey) ? window.Services?.waiting(svHost()) || '' : '') + (['connect','pair','download'].includes(screenKey) ? window.Services?.hero(svHost()) || '' : '');   // 2.1.23: saves that wait on this PC, and the smart connection's card
+    paint(`<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout${PART === 'main' ? ' no-rail' : ''}" ${power || window.PopCard?.by() || shcDlg || shxDlg || window.CarEditor?.isOpen() ? 'inert' : ''}>${PART === 'main' ? '' : `<aside class="sidebar">${PART === 'side' ? '' : `<div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div></div>${discordCard()}`}${consoleSwitch()}${membersCard()}${stepsNav(step)}${accountCard()}${sideNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}<div class="content${noNet}${needsKey}">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${power ? '' : lanNotice(screenKey)}${power ? '' : keyChip()}${power ? '' : window.ShareHub?.bar?.(hubHost()) || ''}${power ? '' : acctBar()}${svBox}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyBox}${view && view !== 'accounts' && running() && !(view === 'friends' && frLive()) && !(view === 'testing' && window.TestingPage?.mine()) ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}${screenKey === 'testing' ? testingMenu() : ''}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p class="foot-us">Astra XO by JazzBuzz · discord.gg/vmpcVMerAN</p><p class="foot-main">${esc(t('footer'))}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView() + discordWelcome() + membersView() + swapInfoView()}${power ? '' : membersPop()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : engineBusy ? 'engineBusy' : 'offline') : state ? (restoringNow() && !running() ? t('readingLast') : copy().stages[state.job?.stage] || t('steps')[step]) : t('loading'))}</div></div><div id="win-root" ${power || shcDlg || shxDlg ? 'inert' : ''}>${studioView()}${rpView()}${scPickView()}${gpAddView()}</div><div id="pop-root" ${power || shcDlg || shxDlg ? 'inert' : ''}>${window.PopCard ? window.PopCard.html(outfitsHost()) : ''}</div><div id="shc-root" ${shxDlg ? 'inert' : ''}>${shcDlg}</div><div id="shx-root">${shxDlg}</div>`);
     document.documentElement.lang = window.UI_LANGUAGES[lang].locale;
     document.documentElement.classList?.toggle('menu-open', PHONE && menuOpen && !power);
     const live = running() && pctTarget !== null ? `${Math.round(pctTarget)}% · ` : running() ? '… ' : state?.job?.stage === 'uploaded' && state.job.status === 'done' ? '✓ ' : '';
@@ -7440,6 +7417,7 @@
     const gw = document.getElementById('garlic-wait');
     if (gw) gw.textContent = waitLeft(gw.dataset.until);
     const gc = document.getElementById('gs-clock'), gq = document.getElementById('gs-quiet'), g = garlicJob();   // 0.3.3: the GarlicSaves wait
+    window.Services?.tick(svHost());   // 2.1.23: the smart connection's clock
     if (gc && g) gc.textContent = gsClock(g);
     if (gq && g) gq.textContent = gsQuiet(g);
     sgAgain();
@@ -7566,7 +7544,8 @@
   // Save Doctor: the scan has shown long enough (on the page's one-second tick, demo too)
   function docTick() { if (doc.data && !doc.revealed && !doc.loading && Date.now() - doc.at >= DOC_MIN) { doc.revealed = true; doc.shownAt = Date.now(); render(); } }
   function mockAction(action, body = {}) {
-    if (action === 'velocity') { state.velocity = 'onlyGarlic' in body ? {on:false,onlyGarlic:body.onlyGarlic === true} : {on:body.on === true,onlyGarlic:body.on !== true && state.velocity?.onlyGarlic === true}; render(); return; }   // 2.1.1 Trial: the Velocity switch; 2.1.8 GarlicSaves only (one turns the other off, as the engine does)
+    if (action === 'velocity') { state.velocity = {on:body.mode !== 'garlic',onlyGarlic:body.mode === 'garlic',saves:true,mode:body.mode}; render(); return; }
+    if (action === 'unlock_again') { state.unlockWait = null; state.notUnlocked = null; setScenario('svc_unlock'); return; }   // 2.1.23: the smart connection's choice, and Unlock now
     if (action === 'forget_account') { state.accounts = (state.accounts || []).filter(a=>a.owner !== body.owner); render(); return; }
     if (action === 'libedit_hide') { const s = new Set(state.libeditHidden || []); for (const id of body.ids || []) { if (body.hide === false) s.delete(id); else s.add(id); } state.libeditHidden = [...s]; render(); return; }   // 2.1.11 the demo hides in its own list too
     const map = {discover:'connect',console:'pair',pair:'pair_waiting_console',download:'connecting',refresh_users:'connecting',patch:'patching',swap:'patching',swap_many:'patching',upload:'preparing',restore:'restore',account:'edit'};
@@ -8054,8 +8033,7 @@
     if (action === 'download') { view = ''; editAgain = false; }   // the download page / progress replaces Switch account
     if (action === 'chooseAccount') { void perform('choose_account',{owner:el.dataset.owner}); return; }
     if (action === 'garlicLogin') { void startLogin(); return; }
-    if (action === 'velocityToggle') { void perform('velocity', {on:state?.velocity?.on !== true}); return; }   // 2.1.1 Trial
-    if (action === 'garlicOnlyToggle') { void perform('velocity', {onlyGarlic:state?.velocity?.onlyGarlic !== true}); return; }   // 2.1.8 GarlicSaves only
+    if (/^sv[A-Z]/.test(action) && window.Services?.action(action, el, svHost())) return;   // 2.1.23 the smart connection (ui/services.js)
     if (action === 'garlicSite') { void openGarlicSite(); return; }
     if (action === 'openDiscord') { void openDiscord(); return; }
     if (action === 'keyReopen') { void reopenLogin(); return; }

@@ -212,14 +212,14 @@ decrypted and encrypted again by the GarlicSaves service (https://garlicsaves.co
 
 ## Velocity (2.1.1, Trial)
 
-Velocity (https://vty.dev) by InertiaUX is a free save service with no account, an option beside GarlicSaves: a switch in
-the GarlicSaves card ("Use Velocity"). While it is on, Velocity's API makes the PS5 transfer keys for pairing, downloads and
-uploads. Velocity unlocks and locks the saves too where it takes save files from apps; on 2026-12-17 it did not, so
-GarlicSaves still does that. The client (`engine/velocity.py`) is our own code, written from the calls of Velocity's
+Velocity (https://vty.dev) by InertiaUX is a free save service with no account. Since 2.1.23 the editor's smart connection
+uses it together with GarlicSaves ("Automatic", the standard): whichever of the two is free unlocks and locks the saves and
+makes the PS5 transfer keys, and the other one takes over when it is slow or fails. "Velocity" or "GarlicSaves" alone can be
+chosen on the first pages. The client (`engine/velocity.py`) is our own code, written from the calls of Velocity's
 open-source Desktop app (https://github.com/InertiaUX/velocity-desktop, MIT); none of Velocity's code is in the editor.
 Velocity is not GarlicSaves, not Sony, and not part of Astra XO; it does not make, check or support this editor.
 What goes to Velocity: for a transfer key, the two values of the PS5's handshake with the PS5's local address and host
-id; for a save Velocity unlocks or locks, that save's file. Nothing else of this PC.
+id; for a save Velocity unlocks or locks, that save's file and its PSN account id. Nothing else of this PC.
 
 ## Neon Tide 0.5.18
 

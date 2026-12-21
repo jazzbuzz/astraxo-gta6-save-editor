@@ -101,16 +101,30 @@ def j2_5(tmp):
             return out
         return dm
     try:
-        # J2
+        # J2 (2.1.23: the smart connection asks Velocity save by save, smart.V_AT_ONCE at a time; engine/test_smart.py has the rest)
         app.VELOCITY_FILE.unlink(missing_ok=True)
         app.V.saves_open = lambda: True
-        app.V.decrypt_many = fake('V')
-        app.G.decrypt_many = fake('G')
+        app.G.decrypt_many, app.G.key = fake('G'), ''
+        now, most, one_lock = [0], [0], threading.Lock()
+
+        def one(path, out_dir, on_status, abort=None, end=None, on_step=None):
+            with one_lock:
+                now[0] += 1; most[0] = max(most[0], now[0]); calls.append(('V', os.path.basename(path)))
+            time.sleep(0.05)
+            d = Path(out_dir) / os.path.basename(path); d.mkdir(parents=True, exist_ok=True)
+            with one_lock:
+                now[0] -= 1
+                bar.append((app.JOB.get('progress') or {}).get('done'))
+            return str(d)
+        real_one, app.V._decrypt_one = app.V._decrypt_one, one
         sess = tmp / 's2'; sess.mkdir()
-        got = app.unlock_slots(sess, files)
-        check(calls == [('V', 13)], 'J2: Velocity gets all 13 saves in one call (GarlicSaves would make 2 groups)', calls)
+        try:
+            got = app.unlock_slots(sess, files, every=True)      # all of them (2.1.23: without that, Velocity opens the 3 newest first; test_smart F)
+        finally:
+            app.V._decrypt_one, app.G.key = real_one, real['gkey']
+        check(len(calls) == 13 and all(c[0] == 'V' for c in calls) and 1 < most[0] <= app.smart.V_AT_ONCE, 'J2: Velocity gets all 13 saves, several at the same time, GarlicSaves\' groups play no part', (len(calls), most[0]))
         check(len(got) == 13, 'J2: all 13 saves read', len(got))
-        check(bar == list(range(1, 14)), 'J2: the % bar moves after every save (it sat at 0% before)', bar)
+        check(bar == sorted(bar) and len(set(bar)) >= 3, 'J2: the % bar moves with the saves that come back (it sat at 0% before)', bar)
         check((app.JOB.get('progress') or {}).get('done') == 13, 'J2: the bar ends at 13 of 13', app.JOB.get('progress'))
 
         # J3
@@ -118,7 +132,7 @@ def j2_5(tmp):
         app.VELOCITY_FILE.write_text('{"on": false}', 'utf-8')
         shutil_rm(tmp / 'cache')
         sess = tmp / 's3'; sess.mkdir()
-        got = app.unlock_slots(sess, files)
+        got = app.unlock_slots(sess, files, every=True)      # all of them (2.1.23: without that, Velocity opens the 3 newest first; test_smart F)
         want = [('G', len(g)) for g in app.unlock_groups(files)]
         check(len(want) > 1 and calls == want and len(got) == 13, 'J3: Velocity off: GarlicSaves groups one at a time, as before', (calls, want))
 

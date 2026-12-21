@@ -66,7 +66,7 @@
     {id: 'ux_update', sec: 'unix', logs: ['mac', 'linux'], see: ['net_mac', 'net_linux']}
   ];
   const TOPIC = Object.fromEntries(TOPICS.map(x => [x.id, x]));
-  // 2.1.5 (the owner, from users): Velocity off and a new GarlicSaves key fix most pairing failures. These answers carry that
+  // 2.1.5 (the owner, from users): a new GarlicSaves key fixes most pairing failures (2.1.23: with Automatic). These answers carry that
   // tip in a box of its own (faqTipT, faqR_newkey); the topic fix_key says it in full
   const TIP = new Set(['t-pair_how', 't-pair_eof', 't-pair_again', 't-key_what', 't-key_off', 't-vty_what', 't-vty_cert', 't-vty_down', 't-ce112025',
     'c-pair_failed', 'c-key_rejected', 'c-no_key', 'c-login_failed', 'c-velocity_unreachable', 'c-console_rejected']);
@@ -83,6 +83,7 @@
     garlic_busy: ['key', 'wait', 'key_down'], key_rejected: ['key', 'key', 'fix_key', 'key_off'], garlic_unreachable: ['key', 'net', 'key_down', 'net_vpn'],
     garlic_down: ['key', 'wait', 'key_down'], no_key: ['key', 'key', 'fix_key', 'key_what'], login_failed: ['key', 'key', 'fix_key', 'key_what'],
     velocity_unreachable: ['key', 'net', 'fix_key', 'vty_down', 'vty_cert'],
+    unlock_failed: ['dl', 'wait', 'key_down', 'vty_what'], lock_failed: ['edit', 'wait', 'key_down', 'vty_what'], service_failed: ['key', 'wait', 'key_down', 'vty_what'],   // 2.1.23: the smart connection's
     no_gta_save: ['dl', 'game', 'sv_manual', 'sv_restore'], no_story_slot: ['dl', 'game', 'dl_nostory', 'key_off'], download_failed: ['dl', 'home', 'dl_how', 'tips'],
     save_layout_changed: ['dl', 'update'], save_verify_failed: ['dl', 'update'], unexpected_save_layout: ['dl', 'update'], save_stale_item: ['dl', 'again'],
     save_tracker_stale_item: ['dl', 'again'], save_vehicle_not_found: ['dl', 'again'], save_download_old: ['dl', 'again'], no_session: ['dl', 'again', 'dl_how'],

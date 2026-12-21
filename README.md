@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-2.1.22-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.1.23-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -31,6 +31,15 @@ Or use the green **Code** button: in that download, double-click **start.bat**. 
 </div>
 
 ---
+
+## 🆕 New in 2.1.23
+
+- 🧠 **Smart connection** *(Trial)*: GarlicSaves and Velocity work together. If one is slow, full or fails, the other one takes over
+  by itself, for downloads, Prepare and pairing. No login needed; the free GarlicSaves login makes it faster.
+- 📂 Without a login your 3 newest saves open first, the others with one press. Services full? The editor waits for room and goes on.
+- 🔧 Fixed: Prepare stopped with "PS5 encrypt needs saved image geometry". Either service can lock any save now.
+- 🔑 The GarlicSaves login survives a time-out, renews a code that ran out, and the new key is used at once.
+- 💾 Saves that could not be unlocked wait on your PC: **Unlock now** goes on without the PS5.
 
 ## 🆕 New in 2.1.13
 
@@ -389,18 +398,20 @@ gold plating + camo, all 62 cheats, criminal profile **Professional**, locked re
 - Windows 10 or 11, macOS ([guide](docs/MACOS.md)) or Linux ([guide](docs/LINUX.md))
 - PS5 with GTA VI (PPSA01547 or PPSA38500), current firmware, no jailbreak
 - PC and PS5 on the same router, and an internet connection
-- A free GarlicSaves account: log in once from the editor (your own login; no shared key)
+- Optional: a free GarlicSaves account (log in once from the editor; your own login, no shared key). Your saves then unlock faster
 
 ## How it works
 
 PS5 saves are encrypted and the key stays on the console. The editor uses the PS5's built-in Data
-Transfer to move the encrypted save to your PC, and the [GarlicSaves](https://garlicsaves.com) service
-decrypts and re-encrypts it. A copy of the save is uploaded to that service for this step. The edits
-themselves run on your PC, and the edited save is checked before it is written.
+Transfer to move the encrypted save to your PC, and a free save service decrypts and re-encrypts it:
+[GarlicSaves](https://garlicsaves.com) or [Velocity](https://vty.dev) *(Trial)*. A copy of the save is uploaded to the
+service that does this step, or to both when one of them is slow. The edits themselves run on your PC, and the edited save
+is checked before it is written.
 
-With **Use Velocity** *(Trial)* on, the PS5 transfer keys come from [Velocity](https://vty.dev) (a free service with no account) instead:
-for one key, the two values of the PS5's handshake and the PS5's local address and host id go to it, nothing else. Velocity
-unlocks and locks saves only where it takes save files from apps; until it does, GarlicSaves does that, and no save is sent to Velocity.
+**Smart connection** (the standard, "Automatic"): the likely faster service starts and the other one takes over when it is slow
+or fails. The PS5 transfer keys come from either one: for one key, the two values of the PS5's handshake and the PS5's local
+address and host id go to it, nothing else. You can choose **Velocity** only or **GarlicSaves** only instead: the other one then
+gets nothing.
 
 ## FAQ
 

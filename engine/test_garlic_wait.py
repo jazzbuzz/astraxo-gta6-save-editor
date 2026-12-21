@@ -120,6 +120,11 @@ subprocess.run, subprocess.Popen = _no_run, _no_popen
 import garlic                                       # the real engine/garlic.py
 garlic.DEFAULT_SERVER = 'http://127.0.0.1:9'        # nothing here may reach the real GarlicSaves, not even by mistake
 import app
+# 2.1.23: Velocity is on by default since 2.1.21; these checks stand in for GarlicSaves, so Velocity is off here, in a switch
+# file of this test's own (as test_no_key; never the real api.vty.dev, never the project's data folder)
+import tempfile as _tf
+app.VELOCITY_FILE = __import__('pathlib').Path(_tf.mkdtemp(prefix='gse-vty-')) / 'velocity.json'
+app.VELOCITY_FILE.write_text('{"on": false}', 'utf-8')
 sys.stdout.reconfigure(errors='replace')
 A1_AT_IMPORT = (getattr(app.G, 'on_job', None) is getattr(app, 'garlic_job', 0),
                 getattr(app.G, 'unlock_log', None) is getattr(app, 'unlock_line', 0), app.JOB.get('garlicJob', 0) is None)
@@ -889,7 +894,7 @@ def t_code():
           [k for k in kept if not (k in dn and k in do and dn[k] == do[k])])
     sub = [x for x in difflib.unified_diff(do['Garlic._submit'].splitlines(), dn['Garlic._submit'].splitlines(), lineterm='', n=0)
            if x[:1] in '+-' and not x.startswith(('+++', '---'))]
-    check(len([x for x in sub if x.startswith('-')]) == 5, '_submit: 5 lines replaced (signature, docstring, last/was, the loop, _create), the rest added', sub)
+    check(len([x for x in sub if x.startswith('-')]) == 6, '_submit: 6 lines replaced (signature, docstring, last/was, the loop, _create; 2.1.23 the pause between two tries: it ends with the task), the rest added', sub)
 
 
 # ================= A app.py =================
@@ -969,8 +974,10 @@ def t_app():
           'A4 app.py: garlic_job and unlock_line are new against backups\\before-0.3.3, and every definition is as in %s, line for '
           'line (but for this update\'s pinned lines)' % test_pins.BASE_NAME, drifted)
     lit_new, lit_old = job_literal(src_new), job_literal(src_old)
-    check(lit_new.get('garlicJob', 0) is None and 'garlicJob' not in lit_old and {k: v for k, v in lit_new.items() if k != 'garlicJob'} == lit_old,
-          'A4 app.py: the JOB literal holds \'garlicJob\': None, its other keys as before', (lit_new, lit_old))
+    # 2.1.23: and 'svc': None, what both services do for a save task (engine/smart.py; its checks: test_smart.py)
+    check(lit_new.get('garlicJob', 0) is None and lit_new.get('svc', 0) is None and not {'garlicJob', 'svc'} & set(lit_old)
+          and {k: v for k, v in lit_new.items() if k not in ('garlicJob', 'svc')} == lit_old,
+          'A4 app.py: the JOB literal holds \'garlicJob\': None and \'svc\': None, its other keys as before', (lit_new, lit_old))
     check(src_new.count('G.on_job = garlic_job') == 1 and src_new.count('G.unlock_log = unlock_line') == 1,
           'A4 app.py: "G.on_job = garlic_job" and "G.unlock_log = unlock_line" each appear once',
           (src_new.count('G.on_job = garlic_job'), src_new.count('G.unlock_log = unlock_line')))

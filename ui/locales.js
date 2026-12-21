@@ -2012,50 +2012,18 @@ for (const [id, words] of Object.entries({
 "ru":{"mnLabel":"Категории","mnPlayer":"Игрок","mnLooks":"Внешность","mnWardrobe":"Гардероб","mnGarage":"Дома и гаражи","mnProgress":"Прогресс","mnSkills":"Навыки и здоровье","mnWorld":"Уровни и мир","mnBody":"Ползунки тела","mnHair":"Волосы и бороды","mnMyCars":"Мои машины","mnAddCars":"Добавить машины","mnReplay":"Повтор миссий","mnCommunity":"Сообщество","mnFix":"Починка и восстановление","mnMore":"Ещё"}
 })) Object.assign(window.UI_COPY[id], words);
 
-// 2.1.1 Velocity (Trial): the switch in the GarlicSaves card (vtyCard) and its error. Every language, so no key is missing.
-for (const [id,copy,errors] of [
-  ["en",{vtyTitle:"Use Velocity",vtyTrial:"Trial",vtyOff:"Free, no account: Velocity (vty.dev) makes the PS5 transfer keys for pairing, downloads and uploads. It is new and not proven yet.",vtyOn:"Velocity is on: it makes the PS5 transfer keys. GarlicSaves still unlocks your saves, because Velocity does not take save files from apps yet."},{velocity_unreachable:"Velocity (vty.dev) did not answer. Check this PC’s internet, VPN or proxy, or turn Velocity off to use GarlicSaves. Nothing was sent to the PS5."}],
-  ["zh",{vtyTitle:"使用 Velocity",vtyTrial:"试用",vtyOff:"免费，无需账号：由 Velocity（vty.dev）为配对、下载和传回生成 PS5 传输密钥。它是新服务，还没有经过验证。",vtyOn:"Velocity 已开启：由它生成 PS5 传输密钥。存档仍由 GarlicSaves 解锁，因为 Velocity 目前还不接收应用发来的存档文件。"},{velocity_unreachable:"Velocity（vty.dev）没有回应。请检查这台电脑的网络、VPN 或代理，或者关闭 Velocity 改用 GarlicSaves。没有向 PS5 发送任何内容。"}],
-  ["zh-TW",{vtyTitle:"使用 Velocity",vtyTrial:"試用",vtyOff:"免費、不需帳號：由 Velocity（vty.dev）為配對、下載和傳回產生 PS5 傳輸金鑰。它是新服務，還沒有經過驗證。",vtyOn:"Velocity 已開啟：由它產生 PS5 傳輸金鑰。存檔仍由 GarlicSaves 解鎖，因為 Velocity 目前還不接收應用程式傳來的存檔檔案。"},{velocity_unreachable:"Velocity（vty.dev）沒有回應。請檢查這台電腦的網路、VPN 或 Proxy，或關閉 Velocity 改用 GarlicSaves。沒有傳送任何內容到 PS5。"}],
-  ["ja",{vtyTitle:"Velocity を使う",vtyTrial:"試用",vtyOff:"無料・アカウント不要：Velocity（vty.dev）がペアリング、ダウンロード、アップロード用の PS5 転送キーを作ります。新しいサービスで、まだ実績がありません。",vtyOn:"Velocity がオン：PS5 転送キーを Velocity が作ります。Velocity はまだアプリからのセーブファイルを受け付けないため、セーブのロック解除は引き続き GarlicSaves が行います。"},{velocity_unreachable:"Velocity（vty.dev）から応答がありません。この PC のインターネット、VPN、プロキシを確認するか、Velocity をオフにして GarlicSaves を使ってください。PS5 には何も送られていません。"}],
-  ["ko",{vtyTitle:"Velocity 사용",vtyTrial:"체험판",vtyOff:"무료, 계정 필요 없음: Velocity(vty.dev)가 페어링, 다운로드, 업로드용 PS5 전송 키를 만들어요. 새 서비스라 아직 검증되지 않았어요.",vtyOn:"Velocity 켜짐: PS5 전송 키를 Velocity가 만들어요. Velocity가 아직 앱에서 보낸 세이브 파일을 받지 않아서, 세이브 잠금 해제는 계속 GarlicSaves가 해요."},{velocity_unreachable:"Velocity(vty.dev)가 응답하지 않았어요. 이 PC의 인터넷, VPN, 프록시를 확인하거나 Velocity를 끄고 GarlicSaves를 사용하세요. PS5로는 아무것도 보내지 않았어요."}],
-  ["es",{vtyTitle:"Usar Velocity",vtyTrial:"Prueba",vtyOff:"Gratis y sin cuenta: Velocity (vty.dev) crea las claves de transferencia de la PS5 para vincular, descargar y subir. Es nuevo y aún no está probado.",vtyOn:"Velocity está activado: crea las claves de transferencia de la PS5. GarlicSaves sigue desbloqueando tus partidas, porque Velocity aún no acepta archivos de guardado de otras apps."},{velocity_unreachable:"Velocity (vty.dev) no respondió. Revisa la conexión a internet, la VPN o el proxy de este PC, o desactiva Velocity para usar GarlicSaves. No se envió nada a la PS5."}],
-  ["pt-BR",{vtyTitle:"Usar o Velocity",vtyTrial:"Teste",vtyOff:"Grátis e sem conta: o Velocity (vty.dev) cria as chaves de transferência do PS5 para parear, baixar e enviar. É novo e ainda não foi comprovado.",vtyOn:"Velocity ligado: ele cria as chaves de transferência do PS5. O GarlicSaves continua desbloqueando seus saves, porque o Velocity ainda não aceita arquivos de save de apps."},{velocity_unreachable:"O Velocity (vty.dev) não respondeu. Verifique a internet, a VPN ou o proxy deste PC, ou desligue o Velocity para usar o GarlicSaves. Nada foi enviado ao PS5."}],
-  ["de",{vtyTitle:"Velocity verwenden",vtyTrial:"Test",vtyOff:"Kostenlos, ohne Konto: Velocity (vty.dev) erstellt die PS5-Übertragungsschlüssel fürs Koppeln, Herunterladen und Hochladen. Es ist neu und noch nicht erprobt.",vtyOn:"Velocity ist an: Es erstellt die PS5-Übertragungsschlüssel. Deine Spielstände entsperrt weiter GarlicSaves, weil Velocity noch keine Spielstand-Dateien von Apps annimmt."},{velocity_unreachable:"Velocity (vty.dev) hat nicht geantwortet. Prüfe Internet, VPN oder Proxy dieses PCs, oder schalte Velocity aus, um GarlicSaves zu nutzen. An die PS5 wurde nichts gesendet."}],
-  ["fr",{vtyTitle:"Utiliser Velocity",vtyTrial:"Essai",vtyOff:"Gratuit, sans compte : Velocity (vty.dev) crée les clés de transfert de la PS5 pour l’association, les téléchargements et les envois. C’est nouveau et pas encore éprouvé.",vtyOn:"Velocity est activé : il crée les clés de transfert de la PS5. GarlicSaves déverrouille toujours vos sauvegardes, car Velocity n’accepte pas encore les fichiers de sauvegarde des applications."},{velocity_unreachable:"Velocity (vty.dev) n’a pas répondu. Vérifiez la connexion internet, le VPN ou le proxy de ce PC, ou désactivez Velocity pour utiliser GarlicSaves. Rien n’a été envoyé à la PS5."}],
-  ["ru",{vtyTitle:"Использовать Velocity",vtyTrial:"Тест",vtyOff:"Бесплатно и без аккаунта: Velocity (vty.dev) создаёт ключи передачи PS5 для сопряжения, скачивания и загрузки. Сервис новый и ещё не проверен.",vtyOn:"Velocity включён: он создаёт ключи передачи PS5. Сохранения по-прежнему разблокирует GarlicSaves, потому что Velocity пока не принимает файлы сохранений от приложений."},{velocity_unreachable:"Velocity (vty.dev) не ответил. Проверьте интернет, VPN или прокси этого ПК или выключите Velocity, чтобы использовать GarlicSaves. На PS5 ничего не отправлено."}]
-]) { Object.assign(window.UI_COPY[id],copy); Object.assign(window.UI_COPY[id].errors,errors); }
-
-// 2.1.2 the big Velocity card (vtyHero) on top of Connect, Pair and Download: what Velocity is, what it does when on, what
-// GarlicSaves still does, On or Off. Short and simple: many users are no native speakers. "Velocity" and "vty.dev" are names
-// and stay as they are. Every language, so no key is missing.
+// 2.1.1 Velocity: the word of its Trial chip (its other words: services.locales.js since 2.1.23)
 for (const [id,copy] of [
-  ["en",{vtyHeroLead:"Free PS5 transfer keys. No account.",vtyHeroDoes:"When on: pairing, Refresh from PS5 and Upload need no GarlicSaves key. Velocity makes their keys.",vtyHeroStays:"GarlicSaves still unlocks and locks your saves for now.",vtyHeroOn:"On",vtyHeroOff:"Off"}],
-  ["zh",{vtyHeroLead:"免费的 PS5 传输密钥，无需账号。",vtyHeroDoes:"开启后：配对、从 PS5 刷新和传回都不需要 GarlicSaves 密钥，这些密钥由 Velocity 生成。",vtyHeroStays:"目前你的存档仍由 GarlicSaves 解锁和加锁。",vtyHeroOn:"已开启",vtyHeroOff:"已关闭"}],
-  ["zh-TW",{vtyHeroLead:"免費的 PS5 傳輸金鑰，不需帳號。",vtyHeroDoes:"開啟後：配對、從 PS5 重新整理和傳回都不需要 GarlicSaves 金鑰，這些金鑰由 Velocity 產生。",vtyHeroStays:"目前你的存檔仍由 GarlicSaves 解鎖和上鎖。",vtyHeroOn:"已開啟",vtyHeroOff:"已關閉"}],
-  ["ja",{vtyHeroLead:"無料の PS5 転送キー。アカウント不要。",vtyHeroDoes:"オンのとき：ペアリング、PS5 からの更新、アップロードに GarlicSaves キーは不要です。キーは Velocity が作ります。",vtyHeroStays:"セーブのロック解除とロックは、当面は GarlicSaves が行います。",vtyHeroOn:"オン",vtyHeroOff:"オフ"}],
-  ["ko",{vtyHeroLead:"무료 PS5 전송 키. 계정 필요 없음.",vtyHeroDoes:"켜면: 페어링, PS5에서 새로고침, 업로드에 GarlicSaves 키가 필요 없어요. 그 키는 Velocity가 만들어요.",vtyHeroStays:"세이브 잠금 해제와 잠금은 당분간 GarlicSaves가 해요.",vtyHeroOn:"켜짐",vtyHeroOff:"꺼짐"}],
-  ["es",{vtyHeroLead:"Claves de transferencia de la PS5 gratis. Sin cuenta.",vtyHeroDoes:"Activado: no necesitas clave de GarlicSaves para vincular, actualizar desde la PS5 ni subir. Velocity crea esas claves.",vtyHeroStays:"Por ahora, GarlicSaves sigue desbloqueando y bloqueando tus partidas.",vtyHeroOn:"Activado",vtyHeroOff:"Desactivado"}],
-  ["pt-BR",{vtyHeroLead:"Chaves de transferência do PS5 grátis. Sem conta.",vtyHeroDoes:"Ligado: você não precisa de chave do GarlicSaves para parear, atualizar pelo PS5 e enviar. O Velocity cria essas chaves.",vtyHeroStays:"Por enquanto, o GarlicSaves continua desbloqueando e bloqueando seus saves.",vtyHeroOn:"Ligado",vtyHeroOff:"Desligado"}],
-  ["de",{vtyHeroLead:"Kostenlose PS5-Übertragungsschlüssel. Kein Konto nötig.",vtyHeroDoes:"Wenn an: Fürs Koppeln, Aktualisieren von der PS5 und Hochladen brauchst du keinen GarlicSaves-Schlüssel. Velocity erstellt diese Schlüssel.",vtyHeroStays:"Deine Spielstände entsperrt und sperrt vorerst weiter GarlicSaves.",vtyHeroOn:"An",vtyHeroOff:"Aus"}],
-  ["fr",{vtyHeroLead:"Clés de transfert PS5 gratuites. Sans compte.",vtyHeroDoes:"Activé : pas besoin de clé GarlicSaves pour l’association, l’actualisation depuis la PS5 et l’envoi. Velocity crée ces clés.",vtyHeroStays:"Pour l’instant, GarlicSaves déverrouille et verrouille toujours vos sauvegardes.",vtyHeroOn:"Activé",vtyHeroOff:"Désactivé"}],
-  ["ru",{vtyHeroLead:"Бесплатные ключи передачи PS5. Без аккаунта.",vtyHeroDoes:"Когда включено: для сопряжения, обновления с PS5 и загрузки ключ GarlicSaves не нужен. Эти ключи делает Velocity.",vtyHeroStays:"Сохранения пока по-прежнему разблокирует и блокирует GarlicSaves.",vtyHeroOn:"Включено",vtyHeroOff:"Выключено"}]
-]) Object.assign(window.UI_COPY[id],copy);
-
-// 2.1.8 "GarlicSaves only" in the big Velocity card (vtyHero, #vty-only) and its line in the small one (vtyCard): Velocity is
-// never used, also not as the automatic second chance. vtyTip (the owner): the card's always-shown tip to try the other
-// service. Short and plain. Every language, so no key is missing.
-for (const [id,copy] of [
-  ["en",{vtyOnly:"GarlicSaves only",vtyOnlySub:"Never use Velocity, no automatic switch.",vtyOnlyMini:"GarlicSaves only: Velocity is never used, not even when GarlicSaves fails.",vtyTip:"Not working? Try the other one: turn Velocity off to use GarlicSaves, or back on."}],
-  ["zh",{vtyOnly:"仅用 GarlicSaves",vtyOnlySub:"从不使用 Velocity，不自动切换。",vtyOnlyMini:"仅用 GarlicSaves：从不使用 Velocity，GarlicSaves 出错时也不用。",vtyTip:"用不了？换另一个试试：关闭 Velocity 改用 GarlicSaves，或者重新打开。"}],
-  ["zh-TW",{vtyOnly:"只用 GarlicSaves",vtyOnlySub:"永不使用 Velocity，不自動切換。",vtyOnlyMini:"只用 GarlicSaves：永不使用 Velocity，GarlicSaves 出錯時也不用。",vtyTip:"用不了？換另一個試試：關閉 Velocity 改用 GarlicSaves，或者重新開啟。"}],
-  ["ja",{vtyOnly:"GarlicSaves のみ",vtyOnlySub:"Velocity を使わず、自動で切り替えません。",vtyOnlyMini:"GarlicSaves のみ：Velocity は使いません。GarlicSaves が失敗しても使いません。",vtyTip:"うまくいかない？もう一方を試して：Velocity をオフにして GarlicSaves を使うか、またオンにしてください。"}],
-  ["ko",{vtyOnly:"GarlicSaves만 사용",vtyOnlySub:"Velocity를 쓰지 않고, 자동으로 바꾸지 않아요.",vtyOnlyMini:"GarlicSaves만 사용: Velocity는 쓰지 않아요. GarlicSaves가 실패해도 쓰지 않아요.",vtyTip:"안 되나요? 다른 쪽을 써 보세요: Velocity를 끄고 GarlicSaves를 쓰거나, 다시 켜세요."}],
-  ["es",{vtyOnly:"Solo GarlicSaves",vtyOnlySub:"Nunca usar Velocity, sin cambio automático.",vtyOnlyMini:"Solo GarlicSaves: Velocity nunca se usa, ni siquiera si GarlicSaves falla.",vtyTip:"¿No funciona? Prueba el otro: desactiva Velocity para usar GarlicSaves, o vuelve a activarlo."}],
-  ["pt-BR",{vtyOnly:"Só GarlicSaves",vtyOnlySub:"Nunca usar o Velocity, sem troca automática.",vtyOnlyMini:"Só GarlicSaves: o Velocity nunca é usado, nem quando o GarlicSaves falha.",vtyTip:"Não funciona? Tente o outro: desligue o Velocity para usar o GarlicSaves, ou ligue de novo."}],
-  ["de",{vtyOnly:"Nur GarlicSaves",vtyOnlySub:"Velocity nie nutzen, kein automatischer Wechsel.",vtyOnlyMini:"Nur GarlicSaves: Velocity wird nie genutzt, auch nicht, wenn GarlicSaves scheitert.",vtyTip:"Klappt es nicht? Probier das andere: Schalte Velocity aus, um GarlicSaves zu nutzen, oder wieder an."}],
-  ["fr",{vtyOnly:"GarlicSaves uniquement",vtyOnlySub:"Ne jamais utiliser Velocity, pas de bascule automatique.",vtyOnlyMini:"GarlicSaves uniquement : Velocity n’est jamais utilisé, même si GarlicSaves échoue.",vtyTip:"Ça ne marche pas ? Essayez l’autre : désactivez Velocity pour utiliser GarlicSaves, ou réactivez-le."}],
-  ["ru",{vtyOnly:"Только GarlicSaves",vtyOnlySub:"Никогда не использовать Velocity, без автопереключения.",vtyOnlyMini:"Только GarlicSaves: Velocity не используется никогда, даже если GarlicSaves не сработал.",vtyTip:"Не работает? Попробуйте другой: выключите Velocity, чтобы использовать GarlicSaves, или включите снова."}]
+  ["en",{vtyTrial:"Trial"}],
+  ["zh",{vtyTrial:"试用"}],
+  ["zh-TW",{vtyTrial:"試用"}],
+  ["ja",{vtyTrial:"試用"}],
+  ["ko",{vtyTrial:"체험판"}],
+  ["es",{vtyTrial:"Prueba"}],
+  ["pt-BR",{vtyTrial:"Teste"}],
+  ["de",{vtyTrial:"Test"}],
+  ["fr",{vtyTrial:"Essai"}],
+  ["ru",{vtyTrial:"Тест"}]
 ]) Object.assign(window.UI_COPY[id],copy);
 
 // 2.1.17: the page could not read the editor's state 3 times in a row, but the editor still answers (/api/ping): it is busy,
@@ -2088,16 +2056,3 @@ for (const [id,text] of [
   ["ru","Не записано, потому что не подходит этой машине: {list}. Всё остальное подготовлено."]
 ]) { window.UI_COPY[id].tfLeft = text; }
 
-// 2.1.21: Velocity unlocks and locks too (the owner: "Only use velocity"): the switch's words
-for (const [id,off,on] of [
-  ["en","Free, no account: Velocity (vty.dev) unlocks and locks your saves and makes the PS5 transfer keys. GarlicSaves is only the backup.","Velocity is on: it unlocks and locks your saves and makes the PS5 transfer keys, free and with no account. GarlicSaves is only the backup."],
-  ["zh","免费，无需账号：由 Velocity（vty.dev）解锁和加锁你的存档，并生成 PS5 传输密钥。GarlicSaves 只作备用。","Velocity 已开启：由它解锁和加锁你的存档并生成 PS5 传输密钥，免费且无需账号。GarlicSaves 只作备用。"],
-  ["zh-TW","免費、不需帳號：由 Velocity（vty.dev）解鎖和加鎖你的存檔，並產生 PS5 傳輸金鑰。GarlicSaves 只作備用。","Velocity 已開啟：由它解鎖和加鎖你的存檔並產生 PS5 傳輸金鑰，免費且不需帳號。GarlicSaves 只作備用。"],
-  ["ja","無料・アカウント不要：Velocity（vty.dev）がセーブのロック解除と再ロック、PS5 転送キーの作成を行います。GarlicSaves は予備です。","Velocity がオン：セーブのロック解除と再ロック、PS5 転送キーの作成を無料・アカウント不要で行います。GarlicSaves は予備です。"],
-  ["ko","무료, 계정 필요 없음: Velocity(vty.dev)가 세이브 잠금 해제와 잠금, PS5 전송 키를 맡아요. GarlicSaves는 예비용이에요.","Velocity 켜짐: 세이브 잠금 해제와 잠금, PS5 전송 키를 무료로, 계정 없이 맡아요. GarlicSaves는 예비용이에요."],
-  ["es","Gratis y sin cuenta: Velocity (vty.dev) desbloquea y bloquea tus partidas y crea las claves de transferencia de la PS5. GarlicSaves queda de reserva.","Velocity está activado: desbloquea y bloquea tus partidas y crea las claves de la PS5, gratis y sin cuenta. GarlicSaves queda de reserva."],
-  ["pt-BR","Grátis e sem conta: o Velocity (vty.dev) desbloqueia e bloqueia seus saves e cria as chaves de transferência do PS5. O GarlicSaves fica de reserva.","Velocity ligado: desbloqueia e bloqueia seus saves e cria as chaves do PS5, grátis e sem conta. O GarlicSaves fica de reserva."],
-  ["de","Kostenlos, ohne Konto: Velocity (vty.dev) entsperrt und sperrt deine Spielstände und erstellt die PS5-Übertragungsschlüssel. GarlicSaves ist nur die Reserve.","Velocity ist an: Es entsperrt und sperrt deine Spielstände und erstellt die PS5-Schlüssel, kostenlos und ohne Konto. GarlicSaves ist nur die Reserve."],
-  ["fr","Gratuit, sans compte : Velocity (vty.dev) déverrouille et reverrouille vos sauvegardes et crée les clés de transfert de la PS5. GarlicSaves sert de secours.","Velocity est activé : il déverrouille et reverrouille vos sauvegardes et crée les clés de la PS5, gratuitement et sans compte. GarlicSaves sert de secours."],
-  ["ru","Бесплатно и без аккаунта: Velocity (vty.dev) разблокирует и блокирует ваши сохранения и создаёт ключи передачи PS5. GarlicSaves — только запасной вариант.","Velocity включён: разблокирует и блокирует сохранения и создаёт ключи PS5, бесплатно и без аккаунта. GarlicSaves — только запасной вариант."]
-]) { window.UI_COPY[id].vtyOff = off; window.UI_COPY[id].vtyOn = on; }

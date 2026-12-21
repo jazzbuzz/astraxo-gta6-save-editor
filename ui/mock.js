@@ -7,7 +7,7 @@ window.SaveDemo = (() => {
     patch: ['patching', 'encrypting', 'importing', 'ready_to_upload'],
     upload: ['preparing', 'waiting_console', 'console_connected', 'transferring', 'uploaded']
   };
-  const errors = ['completion_refused','garlic_unreachable','garlic_down','not_paired','power_timeout','console_rejected','no_gta_save','no_story_slot','pair_failed','save_layout_changed','save_verify_failed','save_stale_item','no_change','port_in_use','upload_failed','download_failed','tool_failed','internal','busy','no_console','no_session','nothing_to_upload','console_not_found','request_failed','saves_off','saves_none','saves_offline','saves_bad_answer','saves_old_loader','saves_signin','saves_not_ready','no_key','key_rejected','save_unreadable','upload_changed',
+  const errors = ['completion_refused','unlock_failed','lock_failed','service_failed','garlic_unreachable','garlic_down','not_paired','power_timeout','console_rejected','no_gta_save','no_story_slot','pair_failed','save_layout_changed','save_verify_failed','save_stale_item','no_change','port_in_use','upload_failed','download_failed','tool_failed','internal','busy','no_console','no_session','nothing_to_upload','console_not_found','request_failed','saves_off','saves_none','saves_offline','saves_bad_answer','saves_old_loader','saves_signin','saves_not_ready','no_key','key_rejected','save_unreadable','upload_changed',
     // 0.4.0 (notes\contract-0.4.0.md sections 8 and 9): the save writer's codes that reach the page (save_ + code) and the
     // engine's own; save_phone_not_enabled, save_trial_not_allowed and save_catalog_missing arrive as the engine's codes
     'save_not_in_catalog','save_phone_duplicate','save_phone_full','save_items_limit','save_no_flying_name','save_no_street_vehicle','save_pool_untested','save_no_spare_item','save_slot_twice','save_duplicate_pick','save_too_many','save_wear_unclear','save_kit_layout','save_owned_parts','save_no_outfit_slot','save_plate_not_editable','save_plate_taken','save_garment_dropped',
@@ -210,6 +210,7 @@ window.SaveDemo = (() => {
   const scenarios = ['offline','quit_done','quit_busy','connect','empty','network','network_down','unchecked','pair','subnet_connect','download','subnet_download','edit','empty_slots','upload','subnet_upload','subnet_unknown','subnet_waiting','subnet_retry'].map(id=>({id,type:'screen'}));
   for (const [kind,list] of Object.entries(stages)) for (const stage of list) scenarios.push({id:stage,type:'stage',kind});
   scenarios.push({id:'hint',type:'screen'},{id:'garlic_wait',type:'screen'},{id:'unknown_progress',type:'screen'},{id:'restore',type:'screen'},{id:'choose',type:'screen'},{id:'login',type:'screen'},{id:'key_connect',type:'screen'},{id:'key_wait',type:'screen'},{id:'key_error',type:'screen'},{id:'key_ready',type:'screen'},{id:'key_change',type:'screen'},{id:'key_changed',type:'screen'},{id:'saves_none',type:'screen'},{id:'saves_off',type:'screen'},{id:'saves_free',type:'screen'},{id:'saves_off_free',type:'screen'},{id:'no_limits',type:'screen'},{id:'no_ipv6',type:'screen'},{id:'ipv6_off',type:'screen'},{id:'ipv6_asks',type:'screen'},{id:'ipv6_no_data',type:'screen'},{id:'ipv6_router',type:'screen'},{id:'history',type:'screen'},{id:'upload_changed_none',type:'screen'},{id:'account_error',type:'screen'},{id:'garlic_slow',type:'screen'},{id:'garlic_backup',type:'screen'});
+  scenarios.push(...['svc_home','svc_unlock','svc_limit','svc_lock','svc_wait','svc_some','svc_full','svc_later'].map(id=>({id,type:'screen'})));   // 2.1.23 the smart connection (ui/services.js)
   // 0.4.0 catalog scenes: the phone list (room 5; full), a weapon's parts & finish, saved outfits, clothes by name, a list
   // that could not be read, a user build with nothing released yet, the owner's Test mode (on; the Tools page), About &
   // credits, and the Done page after vehicles went to the phone list
@@ -621,6 +622,23 @@ window.SaveDemo = (() => {
         s = stageState('download','decrypting'); const now = Math.floor(Date.now() / 1000); s.job.started = now - 180;
         s.job.garlicJob = id === 'garlic_slow' ? {op:'decrypt',since:now - 99,step:'fetch',n:null,of:null,stepSince:now - 83,backup:null}
           : {op:'decrypt',since:now - 140,step:'work',n:1,of:2,stepSince:now - 4,backup:'sent'};
+      }
+      // 2.1.23 the smart connection, as the engine reports it: a start page with Automatic and no login; both services on a
+      // download (no login yet, Velocity's line is long; GarlicSaves' free line full) and on Prepare; a download that waits on
+      // this PC, and one save of the open download that did not come back
+      if (id.startsWith('svc_')) {
+        const now = Math.floor(Date.now() / 1000), auto = {on:true,onlyGarlic:false,saves:true,mode:'auto'}, busy = {garlic:{workers:30,waiting:18,closed:false,reopen:null},velocity:{queued:38,claimed:2}};
+        s = ['svc_unlock','svc_limit','svc_full'].includes(id) ? stageState('download','decrypting') : id === 'svc_lock' ? stageState('patch','encrypting') : base(['svc_some','svc_later'].includes(id) ? 'edit' : 'download');
+        Object.assign(s,{velocity:auto,services:busy});
+        if (['svc_home','svc_unlock','svc_wait','svc_full'].includes(id)) s.garlic = noKey(null);
+        // both services full, as on 2026-12-21: Velocity has no room, its line is long; and the newest saves first
+        if (id === 'svc_full') { s.services = {garlic:{workers:35,waiting:279,closed:true,reopen:0},velocity:{queued:519,claimed:12}}; Object.assign(s.job,{garlicJob:null,progress:{done:0,total:3,percent:2},svc:{op:'unlock',since:now - 95,done:0,total:3,garlic:{state:'nokey'},velocity:{state:'full',until:now + 28}}}); }
+        if (id === 'svc_later') s.notUnlocked = {files:['sdimg_SAVEDATASARC0001','sdimg_SAVEDATASARC0003','sdimg_SAVEDATASARC0004','sdimg_SAVEDATASARC0006'],why:'',later:true};
+        if (id === 'svc_unlock') Object.assign(s.job,{garlicJob:null,progress:{done:1,total:6,percent:31.5},svc:{op:'unlock',since:now - 48,done:1,total:6,garlic:{state:'nokey'},velocity:{state:'run',step:'queue',queued:38,claimed:2}}});
+        if (id === 'svc_limit') Object.assign(s.job,{garlicJob:null,progress:{done:0,total:6,percent:22},svc:{op:'unlock',since:now - 21,done:0,total:6,garlic:{state:'closed',until:now + 75},velocity:{state:'run',step:'work',queued:38,claimed:2}}});
+        if (id === 'svc_lock') Object.assign(s.job,{garlicJob:{op:'encrypt',since:now - 14,step:'queued',pos:3,total:40,n:null,of:null,stepSince:now - 6,backup:null},svc:{op:'lock',since:now - 14,done:0,total:1,garlic:{state:'run'},velocity:{state:'failed'}}});
+        if (id === 'svc_wait') s.unlockWait = {count:6,name:'Player',saved:1795643199,why:'GarlicSaves: this PC is not logged in. Velocity: no free console in time.'};
+        if (id === 'svc_some') s.notUnlocked = {files:['sdimg_SAVEDATASARC0004'],why:'Velocity: its consoles could not do it.'};
       }
       // 0.4.0 catalog scenes: the tab they open, the lists they read (as a tab click does) and the picks they start with
       const user = policyFor('user');

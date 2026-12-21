@@ -1354,6 +1354,11 @@ def main():
     t0 = time.monotonic()
     keep = '--keep' in sys.argv[1:]
     import app
+    # 2.1.23: Velocity is on by default since 2.1.21; these checks stand in for GarlicSaves, so Velocity is off here, in a switch
+    # file of this test's own (as test_no_key; never the real api.vty.dev, never the project's data folder)
+    import tempfile as _tf
+    app.VELOCITY_FILE = __import__('pathlib').Path(_tf.mkdtemp(prefix='gse-vty-')) / 'velocity.json'
+    app.VELOCITY_FILE.write_text('{"on": false}', 'utf-8')
     app.DATA = TMP / 'data'                             # never the editor's real data folder
     app.DATA.mkdir(parents=True)
     app.HISTORY_FILE = app.DATA / 'history.jsonl'
