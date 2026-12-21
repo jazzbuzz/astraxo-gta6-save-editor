@@ -408,6 +408,11 @@ gold plating + camo, all 62 cheats, criminal profile **Professional**, locked re
 > [!TIP]
 > Changed your mind? **Restore** on the Upload page puts your original save back.
 
+## Guides
+
+- [Edit your Xbox save](docs/XBOX.md) *(Trial)*: Xbox Series X|S, Windows only
+- [Import a save](docs/IMPORT-A-SAVE.md): put a save from a folder or ZIP into your own game (PS5)
+
 ## Requirements
 
 - Windows 10 or 11, macOS ([guide](docs/MACOS.md)) or Linux ([guide](docs/LINUX.md))
