@@ -14289,7 +14289,7 @@ async function garage215Checks() {
   const read = f => fs.readFileSync(path.join(here,f),'utf8'), flush = () => new Promise(resolve=>setImmediate(resolve)), settle = async (n = 6) => { for (let i = 0; i < n; i++) await flush(); };
   const LANGS = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'], box0 = createHarness().sandbox, W = box0.GARAGE_COPY, UI = box0.UI_COPY;
   const say = (k, v = {}, l = 'en') => Object.entries(v).reduce((s, [a, b])=>s.split('{' + a + '}').join(b), W[l][k]);
-  { const js = read('garage-page.js'), sh = read('share.js'), keys = ['codeTitle','codeLead','codeWhere','codeRoom','whTitle','whAppText','whSpotText','whPs5Text','keepTitle','keepWhy','trkNote','airTitle','airWhere','airName','airFuel','airTracker','airCrash','airSeen','airArmed','airNo','armedAdd','armedOn','armedCard','armedTip','armedTipCar','armedFind','flyName','putKeep','listNote'];
+  { const js = read('garage-page.js'), sh = read('share.js'), keys = ['codeTitle','codeLead','codeWhere','codeRoom','whTitle','whAppText','whSpotText','whPs5Text','keepTitle','keepWhy','trkNote','airTitle','airWhere','airName','airFuel','airTracker','airCrash','airSeen','airArmed','airNo','armedAdd','armedOn','armedCard','armedTip','armedTipCar','armedFind','armedHow','flyName','putKeep','listNote'];
     check(keys.every(k=>LANGS.every(l=>typeof W[l][k] === 'string' && W[l][k] && (l === 'en' || W[l][k] !== W.en[k]))) && /function box\(h, w = \{\}\)/.test(sh) && /\{page, zone, box, /.test(sh) && /airGuide, isAir, isMil\}/.test(js),
       '2.1.5: the code box, where cars go, the spot that stays empty, the tracker line, the aircraft guide and Armed have their words in 10 languages; share.js gives the box, the Garage page the guide'); }
   // ---- the demo, as in a browser
@@ -14324,7 +14324,7 @@ async function garage215Checks() {
   { const t = await ozServer('vehicles', {state:st=>{ st.policy.trials = true; }}), {r, oz:z} = t;
     r.click('[data-action="edCat"][data-cat="vehicles"]'); await t.settle(); r.click('#veh-side-app'); await t.settle(); r.click('[data-action="scOpen"]'); await t.settle(); r.click('[data-action="scCls"][data-k="plane"]'); await t.settle();
     const g = z.Q('#sc-pick-air'), gt = z.text(g);
-    check(g && [W.en.airTitle, W.en.airWhere, W.en.airName, W.en.airFuel, W.en.airTracker, W.en.airCrash, say('airSeen', {list:'Buckingham Police Maverick'}), W.en.airNo].every(x=>gt.includes(x)) && !gt.includes(W.en.airArmed.split('{')[0].trim()) && g.querySelector('.gx-tag.trial'),
+    check(g && [W.en.airTitle, W.en.airWhere, W.en.airName, W.en.airFuel, W.en.airTracker, W.en.airCrash, say('airSeen', {list:'Buckingham Police Maverick'}), W.en.airNo].every(x=>gt.includes(x)) && !z.Q('[data-action="scCls"][data-k="armed"]') && !gt.includes(W.en.airArmed.split('{')[0].trim()) && g.querySelector('.gx-tag.trial'),
       'Add a car, Planes: the Aircraft & military guide first: where to call, the "Flying" name, a full tank, the tracker, what crashes, what was tested on a PS5, what is not possible (no Armed line: the demo has none)', gt);
     const wrong = []; for (const l of LANGS) { r.language(l); await t.settle(2); const x = z.text(z.Q('#sc-pick-air')); if (!x.includes(W[l].airTitle) || !x.includes(W[l].airWhere) || /undefined|NaN|\{\w+\}/.test(x)) wrong.push(l); } r.language('en'); await t.settle(2);
     check(!wrong.length,'The guide speaks all 10 languages, nothing left over: ' + wrong);
@@ -14440,6 +14440,61 @@ async function garage215Checks() {
     check(sw && swCard && named && JSON.stringify(viaSwap) === JSON.stringify(['dodo|x=' + XB]),
       'Turret builds in Swap: "turret" finds their cards among the new cars; picked, the window names "' + NB + '"; Swap then Prepare sends its whole part list: ' + [!!sw, !!swCard, named, JSON.stringify(viaSwap)]);
     await t2.settle(); }
+  // 2.1.24 (Trial; a user asked how to arm vehicles, the owner, 2026-12-20: "just keep it on the list. We'll do it"): the Armed
+  // card of a land vehicle (the Brigade), and a car that comes armed as it is (airInfo.stock, engine/garage_air.py STOCK: the
+  // Ridgway): its own card has the Armed name and the weapon wheel line, there is no second one, and it goes in as the plain car
+  { const X = 'f6e7ab4d0a1b2c3d'.repeat(2), BR = say('armedCard', {car:'Brigade'}), RW = say('armedCard', {car:'Ridgway'});
+    const open = async () => { const t = await ozServer('vehicles', {state:st=>{ st.policy.trials = true; }, cat:c=>{ if (c.kind !== 'vehicles') return; const d = c.items.find(x=>x.id === 'dodo');
+        for (const [id, game, cls, clsData] of [['brigade','Brigade','work','Commercial'], ['ridgway','Ridgway','military','Military']])
+          c.items.push({...d, id, fam:id, name:'Hauners ' + game, game, maker:'Hauners', cls, clsData, group:null, air:null, search:'', owned:false, garage:null});
+        c.airInfo = {armed:{brigade:{x:X, weapons:1}}, stock:['ridgway'], tracker:{}, seen:[], fuel:1}; }}), {r} = t;
+      r.click('[data-action="edCat"][data-cat="vehicles"]'); await t.settle(); r.click('#veh-side-app'); await t.settle(); return t; };
+    const t = await open(), {r, oz:z} = t; r.click('[data-action="scOpen"]'); await t.settle();
+    const find = async v => { const i = z.Q('#sc-q'); i.value = v; r.dispatch('input', i); await t.settle(); return z.QA('.sc-opt').map(x=>z.text(x)); };
+    const brig = () => z.Q('[data-action="scAddArmed"][data-id="brigade"]'), ridg = () => z.Q('[data-action="scAdd"][data-id="ridgway"]');
+    const sum = () => z.text(z.Q('.vf-sum')), counts = (n, v) => UI.en.vfSum.replace('{n}', n).replace('{v}', v), byArmed = await find('armed'), sumArmed = sum() === counts(2, 2), cards = [brig(), ridg()], tips = cards.map(x=>z.text(x?.querySelector('.sc-arm-tip')));
+    const whole = cards.every(x=>x && z.has(x, 'sc-armed') && x.querySelector('.tag.trial') && (x.attrs.title || '').includes(W.en.armedSub)) && z.text(cards[0]).includes(BR) && z.text(cards[1]).includes(RW) && tips.every(x=>x.includes(W.en.armedTipCar));
+    const same = JSON.stringify([await find('turret'), await find('guns'), await find('hauners armed')].map(x=>x.length)), alone = await find('ridgway'), sumAlone = sum() === counts(1, 1), pair = await find('brigade'), sumPair = sum() === counts(1, 2);
+    check(sumArmed && sumAlone && sumPair,'The line over the list counts the Armed cards too: "armed" 2 cars, 2 versions; the Ridgway 1 and 1; the Brigade 1 car, 2 versions: ' + [sumArmed, sumAlone, sumPair, sum()]);
+    check(byArmed.length === 2 && whole && same === '[2,2,2]' && alone.length === 1 && alone[0].includes(RW) && !z.Q('[data-action="scAddArmed"][data-id="ridgway"]') && pair.length === 2 && pair.some(x=>x.includes(BR)) && pair.some(x=>!x.includes(BR)),
+      'Add a car (2.1.24): "armed", "turret" and "guns" find the Brigade\'s Armed card and the Ridgway\'s own card, named "' + RW + '", each with its Trial label and the weapon wheel line; the Ridgway has one card, the Brigade its plain one too: ' + [byArmed.length, whole, same, alone, pair]);
+    const wrong = []; for (const l of LANGS) { r.language(l); await t.settle(2); const word = W[l].armedFind.split(' ')[0], got = await find(word), all = got.join(' | ');
+      if (got.length !== 2 || !['Brigade','Ridgway'].every(c=>all.includes(say('armedCard', {car:c}, l))) || !all.includes(W[l].armedTipCar) || !cards.every(Boolean) || /undefined|NaN|\{\w+\}/.test(all)) wrong.push([l, word, all]); }
+    r.language('en'); await t.settle(2);
+    check(!wrong.length,'Both cards are named in all 10 languages, and that language\'s own word for "armed" finds them: ' + JSON.stringify(wrong));
+    // the type "Armed version" (the owner, 2026-12-21: "I don't understand how people will find this"): right after All, every armed
+    // vehicle and nothing else, under one line that says how it works; it goes when a search finds none, and comes back after it
+    await find(''); const chip = () => z.Q('[data-action="scCls"][data-k="armed"]'), ids = () => z.QA('.sc-opt').map(x=>x.attrs['data-id']).sort().join();
+    const all0 = ids(), second = z.QA('[data-action="scCls"]').map(x=>x.attrs['data-k']).slice(0, 2).join(), named2 = z.text(chip()).includes(W.en.armedAdd) && /2$/.test(z.text(chip()).trim());
+    r.dispatch('click', chip()); await t.settle(); const only = ids(), on = chip()?.attrs['aria-pressed'] === 'true', head = z.text(z.Q('.sc-gh')).includes(W.en.armedAdd), how = z.text(z.Q('.sc-arm-how')) === W.en.armedHow, plain = !z.Q('.vf-sum') && !z.Q('#sc-pick-air');
+    const lang = []; for (const l of LANGS) { r.language(l); await t.settle(2); if (!W[l].armedHow || !z.text(chip()).includes(W[l].armedAdd) || z.text(z.Q('.sc-arm-how')) !== W[l].armedHow || ids() !== only || (l !== 'en' && W[l].armedHow === W.en.armedHow)) lang.push(l); }
+    r.language('en'); await t.settle(2); await find('cheetah'); const none = !chip() && z.QA('.sc-opt').length > 0 && !z.Q('.sc-arm-how'); await find(''); const back = ids() === only && !!z.Q('.sc-arm-how');
+    r.click('[data-action="scCls"][data-k="all"]'); await t.settle(); const allAgain = ids() === all0 && !z.Q('.sc-arm-how');
+    check(second === 'all,armed' && named2 && only === 'brigade,ridgway' && on && head && how && plain && !lang.length && none && back && allAgain,
+      'Add a car: "Armed version" is the type right after All, with its number; it shows the armed vehicles only, under one line that says the guns are built in and how to use them, in 10 languages; a search without one hides it: ' + JSON.stringify([second, named2, only, on, head, how, plain, lang, none, back, allAgain]));
+    await find(''); r.click('[data-action="scCls"][data-k="military"]'); await t.settle();
+    check(z.text(z.Q('#sc-pick-air')).includes(say('airArmed', {list:'Brigade, Ridgway'})) && ridg() && z.text(ridg()).includes(RW),'Military: the guide names both armed vehicles, the Ridgway\'s card stands there');
+    r.click('[data-action="scCls"][data-k="all"]'); await t.settle(); r.dispatch('click', ridg()); await t.settle(2); const toast = z.toast().includes(RW);
+    r.dispatch('click', brig()); await t.settle(2); r.click('[data-action="scClose"]'); await t.settle();
+    const row = id => z.Q(`[data-action="scRemove"][data-id="${id}"]`)?.closest('.sc-car'), rr = row('ridgway'), br = row('brigade');
+    const says = !!rr?.querySelector('.sc-stock') && z.text(rr.querySelector('.sc-stock')).includes(W.en.armedAdd) && !rr.querySelector('[data-action="scArmed"]') && !br?.querySelector('.sc-stock') && br?.querySelector('[data-action="scArmed"]')?.attrs['aria-pressed'] === 'true';
+    const pick = (await t.prepare())?.changes.find(c=>c.src === 'phone')?.pick;
+    check(toast && says && JSON.stringify([...(pick || [])].sort()) === JSON.stringify(['brigade|x=' + X, 'ridgway']),
+      'One Add each: the message and the row say Armed version (no switch on the Ridgway: its gun is always on); Prepare sends the Brigade\'s whole armed part list, and the Ridgway as the plain car it is: ' + [toast, says, JSON.stringify(pick)]);
+    await t.settle();
+    // Swap's new cars name it the same way, and send the plain car
+    const t2 = await open(), z2 = t2.oz, sw = z2.QA('[data-action="rpOpen"][data-way="phone"]').find(b=>b.attrs['data-g'] && !('disabled' in b.attrs)); if (sw) t2.r.dispatch('click', sw); await t2.settle();
+    const chip2 = z2.Q('[data-action="rpCls"][data-k="armed"]'), next2 = z2.QA('[data-action="rpCls"]').map(x=>x.attrs['data-k']).slice(0, 2).join(); if (chip2) t2.r.dispatch('click', chip2); await t2.settle();
+    const byType = z2.QA('[data-action="rpIn"]').map(b=>b.attrs['data-id'] + (b.attrs['data-armed'] || '')).sort().join(), how2 = z2.text(z2.Q('.sc-arm-how')) === W.en.armedHow; t2.r.click('[data-action="rpCls"][data-k="all"]'); await t2.settle();
+    check(next2 === 'all,armed' && byType === 'brigade1,ridgway' && how2 && /\.rp-list \.pic-tile small\.sc-arm-tip\{[^}]*white-space:normal/.test(read('garage-page.css')),
+      'Swap: the same type "Armed version" right after All, the same vehicles and line; the Ridgway\'s tip is never cut: ' + JSON.stringify([next2, byType, how2]));
+    const q2 = z2.Q('#rp-q'); if (q2) { q2.value = 'armed'; t2.r.dispatch('input', q2); await t2.settle(); }
+    const both = z2.QA('[data-action="rpIn"]').map(b=>b.attrs['data-id'] + (b.attrs['data-armed'] || '')), card2 = z2.Q('[data-action="rpIn"][data-id="ridgway"]'), text2 = z2.text(card2);
+    if (card2) t2.r.dispatch('click', card2); await t2.settle(); const named = z2.text(z2.Q('.rp-pair')).includes(RW), done = z2.Q('[data-action="rpDone"]'); if (done) t2.r.dispatch('click', done); await t2.settle(2);
+    const viaSwap = (await t2.prepare())?.changes.find(c=>c.src === 'phone')?.pick;
+    check(sw && JSON.stringify(both.sort()) === JSON.stringify(['brigade1','ridgway']) && text2.includes(RW) && text2.includes(W.en.armedTipCar) && named && JSON.stringify(viaSwap) === JSON.stringify(['ridgway']),
+      'Swap: "armed" finds the Brigade\'s Armed card and the Ridgway\'s own; picked, the window names "' + RW + '"; Swap then Prepare sends the plain Ridgway: ' + [!!sw, both, text2.slice(0, 80), named, JSON.stringify(viaSwap)]);
+    await t2.settle(); }
   // a Garage copy players report a crash with (the phone list's proof 'crash', as the Marshall has it) says so in Put a car here
   { const t = await ozServer('vehicles', {cat:c=>{ if (c.kind === 'vehicles') for (const x of c.items) if (x.id === 'cheetah2') x.proof = 'crash'; }}), {r, oz:z} = t;
     if (!z.Q('.gx-bay')) { r.click('[data-action="edCat"][data-cat="vehicles"]'); await t.settle(); }
@@ -14448,7 +14503,7 @@ async function garage215Checks() {
     check(tiles.length > 1 && bad.length === 1 && name(bad[0]).includes('Cheetah') && z.text(bad[0].querySelector('.vf-crash')).includes(UI.en.vfCrash) && bad[0].querySelector('.vf-crash').attrs.title === UI.en.vfCrashWhy,
       'Put a car here: a car players report a crash with says so on its tile, as it does in Add a car (a warning; the others have none)', tiles.map(name));
     await t.settle(); }
-  console.log('PASS: 2.1.5 Garage page (Trial): the Paste a car code box (ready builds, a whole message, Ctrl+V into it, Add, Clear; Ctrl+V elsewhere as before), where new cars go, the spot that stays empty (on the page and in Put a car here), the Aircraft & military guide (Add a car; 10 languages), Armed on and off and what Prepare sends; a Garage copy players report a crash with says so.');
+  console.log('PASS: 2.1.5 Garage page (Trial): the Paste a car code box (ready builds, a whole message, Ctrl+V into it, Add, Clear; Ctrl+V elsewhere as before), where new cars go, the spot that stays empty (on the page and in Put a car here), the Aircraft & military guide (Add a car; 10 languages), Armed on and off and what Prepare sends, the Brigade\'s Armed card and the Ridgway that comes armed as it is (2.1.24, 10 languages); a Garage copy players report a crash with says so.');
 }
 // 2026-12-12 (audit: "the page never says how to wear a saved outfit"). An outfit saved into a wardrobe place is not worn when
 // the save loads, so the page says how to wear it, with the place's number as My wardrobe shows it: in Create, My wardrobe,

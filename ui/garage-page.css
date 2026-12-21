@@ -578,4 +578,6 @@ button.gx-up:active{transform:translateY(4px);box-shadow:0 0 0 #0e0620,inset 0 4
 /* 2.1.8 an Armed version's own card in Add a car (ui/app.js scArmCard): its one line (how to pick the weapon) is readable,
    bold and white with a soft glow on the dark page, never the small grey hint text; the whole line, wrapped, never cut */
 .sc-opt.sc-armed small.sc-arm-tip{margin-top:5px;font:700 13.5px/1.3 var(--font-ui);letter-spacing:0;color:#fff;text-shadow:0 0 6px rgba(255,255,255,.45),0 0 1px rgba(255,255,255,.6);white-space:normal;overflow:visible;text-overflow:clip}
-@media (forced-colors:active){.sc-opt.sc-armed small.sc-arm-tip{color:CanvasText;text-shadow:none}}
+/* 2.1.24: the same on the Ridgway's own card in Swap (a picture tile there, whose small line is cut) */
+.rp-list .pic-tile small.sc-arm-tip{margin-top:5px;font:700 13.5px/1.3 var(--font-ui);letter-spacing:0;color:#fff;text-shadow:0 0 6px rgba(255,255,255,.45),0 0 1px rgba(255,255,255,.6);white-space:normal;overflow:visible;text-overflow:clip}
+@media (forced-colors:active){.sc-opt.sc-armed small.sc-arm-tip,.rp-list .pic-tile small.sc-arm-tip{color:CanvasText;text-shadow:none}}

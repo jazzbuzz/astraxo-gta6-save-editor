@@ -18,6 +18,9 @@
 .rp-list .mine-h:first-child{margin-top:0}
 .rp-list>.vf-sum+.sc-gh{margin-top:12px}
 .vf-sum{margin:0 0 8px;color:var(--muted);font-size:13px}
+/* 2.1.24: how the armed vehicles work, one line over the type "Armed version" (ui/app.js armHow) */
+.sc-arm-how{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:10px 13px;border:1px solid rgba(255,122,61,.38);border-radius:12px;background:rgba(255,122,61,.10);color:#fff;font-size:14px;line-height:1.45}
+.sc-arm-how svg{flex:none;width:20px;height:20px}
 
 /* both cars are picked: no list any more, the two cars are large */
 .rp-go .rp-cols{flex:none}

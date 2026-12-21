@@ -13,6 +13,11 @@ memory, nothing is written back; never config.json or a .secrets folder):
   E  2.1.10 turret builds (garage_air.EXTRA, Whiteshark's find): the Caracara 4x4 with the APC turret mount, and with the
      Armed APC's whole list, on saves without a Caracara and beside a plain one (a second car of that model); the same
      armed car twice, a plain second Caracara and its plain look stay refused; Trials off as before.
+  F  2.1.24 the Armed Brigade (garage_air.MORE), the Ridgway that comes armed as it is (STOCK) and the Garda that stays out: the
+     turrets are the Car Editor's own of each model, by the game's own names; the Brigade's list is a whole car of that model;
+     a damaged entry is left out; both cars go into all the saves the way the page sends them (money.patch), read back with
+     their turret, bring Save Doctor nothing new, and Undo gives each save back byte for byte; the Armed Brigade beside a
+     plain one, never twice; a Garda is refused.
 Run: python -I -B -X utf8 engine/test_garage_air.py"""
 import glob
 import hashlib
@@ -27,6 +32,7 @@ import money  # noqa: E402
 import neon_vehicles as nv  # noqa: E402
 import save_doctor as sd  # noqa: E402
 import vehicle_doctor as vdoc  # noqa: E402
+import car_editor as ce  # noqa: E402
 import garage_air as ga  # noqa: E402
 from sgx import garagearmed  # noqa: E402
 
@@ -35,7 +41,8 @@ T0 = time.time()
 M32 = 0xffffffff
 SAVE_GLOB = str(Path.home() / 'GTA6SaveEditor' / 'consoles' / '*' / 'sessions' / '*' / 'dec' / 'sdimg_SAVEDATASARC*' / 'SARC*')
 POL = {'phone': True, 'phone_rule': 'rows', 'phone_trials': True, 'items_max': None, 'replace': True}
-ARMED = ('apc', 'buzzard', 'patriot3', 'seasparrow', 'valkyrie')
+ARMED = ('apc', 'brigade', 'buzzard', 'patriot3', 'seasparrow', 'valkyrie')      # 2.1.24: the Brigade is ours (garage_air.MORE)
+SRC = {**ga.MORE, **garagearmed.ARMED}
 WANT_SAVES = 20
 
 
@@ -68,18 +75,20 @@ def words_of(d):
 cat = nv.catalog_data()
 info = ga.page_info()
 arm = ga.armed()
-check(set(info) == {'armed', 'extra', 'tracker', 'seen', 'fuel'} and info['fuel'] == 1.0 and info['seen'] == ['polmav', 'rhino'],
-      'A page_info: armed, extra (2.1.10, E), tracker, seen (Police Maverick, Rhino Tank), a full tank', sorted(info))
-check(sorted(arm) == list(ARMED) and sorted(info['armed']) == list(ARMED), 'A the five Armed versions check', sorted(arm))
+check(set(info) == {'armed', 'extra', 'stock', 'tracker', 'seen', 'fuel'} and info['fuel'] == 1.0 and info['seen'] == ['polmav', 'rhino'],
+      'A page_info: armed, extra (2.1.10, E), stock (2.1.24, F), tracker, seen (Police Maverick, Rhino Tank), a full tank', sorted(info))
+check(sorted(arm) == list(ARMED) and sorted(info['armed']) == list(ARMED), 'A the six Armed versions check', sorted(arm))
+check(len(garagearmed.ARMED) == 5 and len(ga.MORE) == 1 and not set(ga.MORE) & set(garagearmed.ARMED),
+      'A five are Save Garage\'s own list, unchanged; ours has only a model that list has not')
 for i in ARMED:
     a, m = arm.get(i) or {}, cat['offer'].get(i) or {}
-    d = garagearmed.ARMED.get(m.get('hash'))
+    d = SRC.get(m.get('hash'))
     game = words_of(d) if d else None
     e = nv.pick_entry(i + '|x=' + nv.look_hex(game or []))
     check(game is not None and a.get('parts') == game and info['armed'][i]['x'] == nv.look_hex(game)
           and info['armed'][i]['weapons'] == len(d['weapons']) and set(w & M32 for w in d['weapons']) <= set(game)
           and m['build']['spec'] & M32 == d['spec'] & M32,
-          'A %s: Save Garage\'s configuration %s word for word (%d words, %d weapon mounts), on our build\'s spec'
+          'A %s: the game\'s configuration %s word for word (%d words, %d weapon mounts), on our build\'s spec'
           % (i, d and d['configNumber'], len(game or []), len(d['weapons']) if d else 0))
     check(e is not None and not e.get('refused') and e['build']['parts'] == game and e['custom'] == {'look': True},
           'A %s: pick_entry takes the Armed list as it is' % i, e and e.get('refused'))
@@ -159,7 +168,7 @@ for n, (f, b) in enumerate(saves):
         k = ga.tracker_kind({'build': {'parts': want}})
         check(('miltrack:%08x' % key in found) == bool(k), 'B save %02d %s: Save Doctor lists its tracker word exactly when it has one (%s)' % (n, pick, k))
         if pick in arm:
-            check(all(w in nv._parts_of(rec['blob']) for w in garagearmed.ARMED[m['hash']]['weapons']), 'B save %02d %s: the weapon mounts are in' % (n, pick))
+            check(all(w in nv._parts_of(rec['blob']) for w in SRC[m['hash']]['weapons']), 'B save %02d %s: the weapon mounts are in' % (n, pick))
         done[pick] = done.get(pick, 0) + 1
     check(len(money._garage_spots(st2['invs'][0])) == spots0, 'B save %02d: no garage spot taken (the phone list is not a garage)' % n)
     back, _ = nv.remove_phone_cars(b2, list(by_key))
@@ -330,6 +339,97 @@ try:
           'E save09 with the turret Caracara (preset 1220ebb7, as 2.1.10): a second Truth & Justice Caracara is refused, as in 2.1.10')
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
+
+# ---------------------------------------------------------------- F: 2.1.24 the Armed Brigade, the Ridgway as it is, no Garda
+BRIG, RIDG, GARDA = 0x5a9ec131, 0x45990315, 0xf0e46aee
+GUN = {'brigade': 0x4dabe7f6, 'ridgway': 0x341de5d4}
+turrets = lambda h: set(ce.load()['cars'][h].get('turret') or ())
+check(turrets(BRIG) == {GUN['brigade']} and turrets(RIDG) == {GUN['ridgway'], 0xdf4d406f} and turrets(GARDA) == {0xf412faf2},
+      'F the turrets are the ones the Car Editor lists for each model')
+check([nv.joaat(n) for n in ('brigade_turret_1mod', 'ridgway_turret_mod', 'coastguard_base_turret1')] == [GUN['brigade'], GUN['ridgway'], 0xf412faf2],
+      'F and their numbers are the game\'s own names of them')
+bp, plain = arm['brigade']['parts'], [p & M32 for p in cat['offer']['brigade']['build']['parts']]
+places = [ce.place_of(w) for w in bp]
+check(GUN['brigade'] in bp and not turrets(BRIG) & set(plain) and places.count('turret') == 1 and {'rims', 'tyres'} <= set(places) and len(set(bp)) == len(bp) == 117
+      and not nv.places_twice(bp, bp) and not {0x41c9fac3, *nv.TRACKER_PARTS, *vdoc.MIL_WORDS} & set(bp) and info['armed']['brigade']['weapons'] == 1,
+      'F the Armed Brigade: one turret, which the normal one lacks, its wheels, one word per place, no marker, no tracker')
+check(hashlib.sha1(bytes.fromhex(ga.MORE[BRIG]['parts_hex'])).hexdigest() == 'add3a2d86885f75b612039edb82dc16cddca12f0',
+      'F the Armed Brigade: the list as it was read from the game\'s configuration 2 (2026-12-21), nothing changed since')
+foreign = [w for w in bp if ce.place_of(w) in ('turret', 'chassis', 'bodyshell', 'bumper_f', 'bonnet', 'grill', 'cargo', 'livery', 'badges_sticker') and not ce.own(BRIG, w)]
+check(not foreign, 'F the Armed Brigade: its body parts are the Brigade\'s own', ['%08x' % w for w in foreign])
+check(ga.stock() == info['stock'] == ['ridgway'] and 'ridgway' not in arm and GUN['ridgway'] in [p & M32 for p in cat['offer']['ridgway']['build']['parts']],
+      'F the Ridgway comes with its gun turret as it is: named as armed, no second card with the same car')
+# fails closed: a damaged list, a car's tracker word in it, or a Ridgway build without its gun is never offered as armed
+keep, more, st0 = dict(ga._ARMED), dict(ga.MORE), dict(ga.STOCK)
+try:
+    for what, d in (('a word too few', {'parts_hex': more[BRIG]['parts_hex'][:-8]}), ('another spec', {'spec': 0x12345678}), ('no turret in it', {'weapons': (0x07b616d2,)}),
+                    ('another car\'s hash', {'model': RIDG})):
+        ga.MORE = {BRIG: dict(more[BRIG], **d)}
+        ga._ARMED.clear()
+        check('brigade' not in ga.armed() and len(ga.armed()) == 5, 'F a damaged Brigade entry (%s) is left out, the other five stay' % what, sorted(ga.armed()))
+    ga.STOCK = {'ridgway': 0xdf4d406f, 'coastguard': 0xf412faf2, 'brigade': GUN['brigade']}
+    check(ga.stock() == [], 'F only a build that holds the gun is named as armed', ga.stock())
+finally:
+    ga.MORE, ga.STOCK = more, st0
+    ga._ARMED.clear()
+    ga._ARMED.update(keep)
+# the Garda: a boat without a build in our catalog; the editor offers no boat (Scooter Bros does not deliver them)
+g = cat['by_hash'][GARDA]
+check(g['id'] == 'coastguard' and g['class'] == 'Boat' and 'coastguard' not in cat['offer'] and not [i for i, m in cat['offer'].items() if m.get('class') == 'Boat']
+      and nv.pick_entry('coastguard') is None and raises('not_in_catalog', nv.add_phone_cars, saves[0][1], ['coastguard']),
+      'F the Garda is a boat: no boat is on the list, and the writer refuses it')
+f_n = {'brigade': 0, 'ridgway': 0}
+for n, (f, b) in enumerate(saves):
+    owned = set(nv.owned_ids(b))
+    ids = [i for i in ('brigade', 'ridgway') if i not in owned]
+    ph = next((x for x in money.scan(b, POL)['items'] if x['kind'] == 'phonecars'), None)
+    if not ids or not ph:
+        continue
+    pick = [i + ('|x=' + info['armed'][i]['x'] if i in info['armed'] else '') for i in ids]        # what the page sends (ui/app.js scAddArmed, scAdd)
+    try:
+        nb, _ = money.patch(b, [{'src': 'phone', 'inv': 0, 'idx': 0, 'value': ph['value'], 'newValue': ph['value'] + len(ids), 'pick': pick}], POL)
+    except money.SaveError as e:
+        check(False, 'F save %02d: %s added as the page sends them' % (n, ids), e)
+        continue
+    s0, s1 = state(b), state(nb)
+    old = {r['key'] for r in s0['recs']}
+    new = [r for r in s1['recs'] if r['key'] not in old]
+    check(len(new) == len(ids) and s1['rows'] == s0['rows'] + len(ids) and all(r['key'] in s1['row_keys'] for r in new)
+          and all(s1['by_key'][r['key']]['blob'] == r['blob'] for r in s0['recs']), 'F save %02d: %d new car(s), every other car as it was' % (n, len(ids)))
+    for i in ids:
+        r = next((x for x in new if x['model'] == cat['offer'][i]['hash']), None)
+        p = [w & M32 for w in nv._parts_of(r['blob'])] if r else []
+        want = nv._no_plate_words(bp) if i == 'brigade' else [w & M32 for w in cat['offer'][i]['build']['parts'] if w != nv.OMITTED_PART]
+        check(p == want and p.count(GUN[i]) == 1 and [ce.place_of(w) for w in p].count('turret') == 1 and ga.fuel_of(r['blob']) == 1.0, 'F save %02d %s: read back with its turret, whole and in order, a full tank' % (n, i))
+        f_n[i] += 1
+    new_ids = {'%08x' % r['key'] for r in new}
+    worse = {p['id'] for p in sd.scan(nb)['problems']} - {p['id'] for p in sd.scan(b)['problems']}
+    check(not [x for x in worse if any(k in x for k in new_ids)], 'F save %02d: Save Doctor has nothing to say about them' % n, sorted(worse)[:4])
+    check(nv.remove_phone_cars(nb, [r['key'] for r in new])[0] == b, 'F save %02d: taken out again, the save is as it was, byte for byte' % n)
+check(f_n['brigade'] >= 15 and f_n['ridgway'] >= 15, 'F tried on 15 or more real saves each', f_n)
+# beside a plain Brigade the save has already: the Armed one is a second car of that model (as a turret Caracara, E), never twice
+pair = 0
+for f in sorted(glob.glob(SAVE_GLOB)):
+    if '.secrets' in f or pair >= 3:
+        continue
+    b = Path(f).read_bytes()
+    h = hashlib.sha1(b).hexdigest()
+    if h in seen or len(b) < 100000:
+        continue
+    seen.add(h)
+    try:
+        if 'brigade' not in nv.owned_ids(b) or (nv.phone_state(b, 'rows', None, True).get('room') or 0) < 1 \
+                or any(GUN['brigade'] in (nv._parts_of(r['blob']) or ()) for r in state(b)['recs'] if r['model'] == BRIG):
+            continue
+    except (money.SaveError, ValueError, KeyError, IndexError, TypeError):
+        continue
+    look = 'brigade|x=' + info['armed']['brigade']['x']
+    nb, log = nv.add_phone_cars(b, [look])
+    two = [r for r in state(nb)['recs'] if r['model'] == BRIG]
+    check(len([r for r in two if GUN['brigade'] in nv._parts_of(r['blob'])]) == 1 and raises('phone_duplicate', nv.add_phone_cars, nb, [look])
+          and nv.remove_phone_cars(nb, [v['key'] for v in log['vehicles']])[0] == b, 'F %s: the Armed Brigade beside a plain one, never twice, and out again' % Path(f).name)
+    pair += 1
+print('F: brigade on %d saves, ridgway on %d, beside a plain Brigade on %d' % (f_n['brigade'], f_n['ridgway'], pair))
 
 print('%d passed, %d failed (%.1f s)' % (len(PASS), len(FAIL), time.time() - T0))
 sys.exit(1 if FAIL else 0)

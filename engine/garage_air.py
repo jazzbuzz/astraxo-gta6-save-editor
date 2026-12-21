@@ -17,7 +17,10 @@ car of a share code goes in) through the phone list's own writer, checks and rea
           Patriot 6), less the marker and the advanced and integrated tracker words. Offered only when it checks against our
           catalog: an offered entry of that model, the same spec as our build, every weapon mount in the list, a list
           pick_entry takes as it is (no tracker word of a car, no marker, no place twice, a wheel where a road car needs one;
-          an aircraft's words are the game's own: neon_vehicles.air_foreign knows these lists since 2.1.5).
+          an aircraft's words are the game's own: neon_vehicles.air_foreign knows these lists since 2.1.5). 2.1.24: the
+          Brigade too, by the same rule (MORE below).
+ stock    2.1.24: a vehicle whose normal build on our list already is the game's armed one (STOCK below: the Ridgway). It has no
+          second card, which would send the very same car: its own card says Armed (ui/app.js scStockArmed).
  tracker  The military_tracker / aircraft_tracker word in a build (vehicle_doctor.MIL_WORDS): the page names it, and the
           Remove car trackers switch takes it out of such a vehicle in the save (save_doctor.tracker_cars, 2.1.5).
  fuel     Every vehicle the phone list adds has a full tank: its record's section 5, 1.0 (neon_vehicles.build_record).
@@ -36,12 +39,50 @@ SEEN = ('polmav', 'rhino')                                        # see 'seen' a
 FUEL_FULL = 1.0
 _ARMED = {}
 
+# 2.1.24 (Trial; a user asked how to arm vehicles, the owner, 2026-12-20: "just keep it on the list. We'll do it"): the Armed
+# versions garagearmed.ARMED has not got, in its shape and by its rule (that file is Save Garage's and stays as it is): the
+# game's configuration of the model with the most weapon mounts, less the marker 41c9fac3 and the advanced and integrated
+# tracker words. The parts are the game's own, as Save Garage's 3D data lists them (savegarage.dev/assets3d, by NotHGM; read
+# 2026-12-21 through engine/stage3d.py): the same rule on the same data gives all five lists of garagearmed.ARMED word for word.
+#   Brigade   of its 6 configurations only number 2 has a turret: 4dabe7f6 (brigade_turret_1mod), the turret the Car Editor lists
+#             for this model, on the mount the APC's sits on (neckring_r). 119 words, less the marker and bcd8a25f: 117.
+#   Ridgway   its normal build is the armed one already: STOCK.
+#   Garda     left out: a boat (coastguard f0e46aee, turret f412faf2). Our catalog has no build of it, and Scooter Bros does not
+#             deliver boats (the page's guide says so: garage-page.locales.js airNo).
+# NOT tested on a PS5: a Trial until the owner has seen it fire.
+MORE = {
+    0x5a9ec131: {   # brigade
+        'model': 0x5a9ec131,
+        'spec': 0x96948428,
+        'words': 117,
+        'note': "the game's configuration 2 of the model, with its weapon mounts (vehicle data)",
+        'configNumber': 2,
+        'weapons': (0x4dabe7f6,),
+        'parts_hex': (
+            '8a044cd1d5f1998b7c25e7faa182aae7596d2cfe44366ef3e6f30a6327a8e2ad6c708d7d3b1a790ce0fb99fee0bd9e34'
+            '8538778c9dcc05f8f012435fb2232b50710ff5058d3db5e45612ad0969fc524b05a4df137a5671173f4ccf5eb38af889'
+            'a81a4d67cd51f1bc8e04992a0241e519d45fb0b5bb86a678f97a5d78cf06a3807707bf9d8ae62b2333afa8eaf223071a'
+            'f6e7ab4d840e095367a179aeffccafab4d8f24b71f3d588d5d6cf1991648031c008425672c33cbbbb5f7642e72aeeabe'
+            '107f1faf165abe1d8d6a1b8e490f77a8049341d7b883ee82c1d9f5def00ced82d5a21a15d40401a7fb6aaa2cb705f277'
+            '7ad1f4697522c939fdfbf942ef47ddf396d2061c6065a8d200e7a0cbd2de62707f1cf6d82a1adc86f0996c8f3c88ceb0'
+            '84e6e8c0ab039ac5956f4b0d765707a4de23e04b926dda4c1da27e7f5fe362fa17a61e8b07707ca48f3bbc68e53bac0e'
+            '19835e41e32b2c9f7237254b668b22f335dc2f6f4708077388f6a09af5472c2bf381dd94f2b94de0157e4701186d6f87'
+            '7b9bf4196174f183b66d6cde2b5b6b3d0c9c1d95caa2604240acf2eddc22935a0883caeb8fed0fd1b32e5bf903c32c17'
+            '143e0df20b54f9b61f5b841db89bb03c620867746144d558566e7568ead010f8c393a33f'
+        ),
+    },
+}
+# {catalog id: its turret}: the vehicles whose normal build is the game's armed one. The game has two Ridgways: configuration 1
+# is our build word for word, with the gun turret (341de5d4, ridgway_turret_mod); 0 has a flat cover over the hatch (df4d406f)
+# and no gun (Save Garage's own Ridgway is that one).
+STOCK = {'ridgway': 0x341de5d4}
+
 
 def _raw():
-    """{model hash: (words, weapon mounts, configuration number)} of garagearmed.ARMED (its parts_hex is the record's own
-    bytes, little-endian words); a damaged entry is left out."""
+    """{model hash: (words, weapon mounts, configuration number)} of garagearmed.ARMED and MORE (parts_hex is the record's own
+    bytes, little-endian words); a damaged entry is left out. A model both have is Save Garage's."""
     out = {}
-    for mh, d in garagearmed.ARMED.items():
+    for mh, d in {**MORE, **garagearmed.ARMED}.items():
         try:
             b = bytes.fromhex(d['parts_hex'])
             if not b or len(b) % 4:
@@ -86,6 +127,13 @@ def armed():
             out[e['id']] = {'parts': list(words), 'hex': hexs, 'weapons': len(weapons), 'config': config, 'tracker': kind}
         _ARMED['ok'] = out
     return _ARMED['ok']
+
+
+def stock():
+    """The ids of STOCK that check: an offered vehicle whose own build holds that turret. [] without a catalog."""
+    import neon_vehicles as nv
+    offer = nv.catalog_data().get('offer') or {}
+    return [i for i, w in STOCK.items() if i in offer and w in {p & M32 for p in offer[i]['build']['parts']}]
 
 
 def weapon_mounts():
@@ -168,8 +216,8 @@ def tracker_kind(m):
 
 def page_info():
     """What the page's guide and its Armed buttons need (app.py _vehicles_answer 'airInfo'): {'armed': {id: {'x': part
-    list hex, 'weapons': n}}, 'extra': {key: {'id', 'name', 'x', 'weapons'}} (2.1.10, EXTRA), 'tracker': {id: kind} for
-    every offered entry whose build holds a military or aircraft
+    list hex, 'weapons': n}}, 'extra': {key: {'id', 'name', 'x', 'weapons'}} (2.1.10, EXTRA), 'stock': [ids that come armed
+    as they are] (2.1.24, STOCK), 'tracker': {id: kind} for every offered entry whose build holds a military or aircraft
     tracker, 'seen': SEEN (ids delivered in a PS5 test), 'fuel': FUEL_FULL}. Fails closed: {} when the catalog or the data
     does not read."""
     try:
@@ -179,6 +227,7 @@ def page_info():
             return {}
         return {'armed': {i: {'x': a['hex'], 'weapons': a['weapons']} for i, a in armed().items()},
                 'extra': {k: {'id': e['id'], 'name': e['name'], 'x': e['hex'], 'weapons': e['weapons']} for k, e in extra().items()},
+                'stock': stock(),
                 'tracker': {i: k for i, k in ((i, tracker_kind(m)) for i, m in sorted(cat['offer'].items())) if k},
                 'seen': [i for i in SEEN if i in cat['offer']], 'fuel': FUEL_FULL}
     except (KeyError, TypeError, ValueError, AttributeError, struct.error):

@@ -211,7 +211,7 @@
   const isMil = c => !!c && (c.cls === 'military' || c.clsData === 'Military');
   function airGuide(h, {id = 'gx-air'} = {}) {
     const I = (h.airInfo && h.airInfo()) || {}, nm = i => { const c = h.vehById(i); return c ? c.game || c.name : ''; };
-    const seen = (I.seen || []).map(nm).filter(Boolean), armed = Object.keys(I.armed || {}).map(nm).filter(Boolean);
+    const seen = (I.seen || []).map(nm).filter(Boolean), armed = [...Object.keys(I.armed || {}), ...(I.stock || [])].map(nm).filter(Boolean);   // 2.1.24 stock: comes armed as it is
     const li = (ic, k, v) => `<li><span class="gx-air-i" aria-hidden="true">${h.icon(ic)}</span><span>${te(h, k, v)}</span></li>`;
     const rows = li('map', 'airWhere') + li('phone', 'airName') + (I.fuel === 1 ? li('bolt', 'airFuel') : '') + li('siren', 'airTracker') + li('alert', 'airCrash')
       + (seen.length ? li('check', 'airSeen', {list:seen.join(', ')}) : '') + (armed.length ? li('weapon', 'airArmed', {list:armed.join(', ')}) : '') + li('lock', 'airNo');

@@ -572,7 +572,7 @@ def part_s(tmp, src, m):
     class Own:
         key = 'made-up'
 
-        def encrypt(self, z, account, out, on_status=None):
+        def encrypt(self, z, account, out, on_status=None, **k):          # **k: abort and wait_out of the real one (2.1.23, engine/smart.py)
             with zipfile.ZipFile(z) as zf:
                 packed.append((account, {n: zf.read(n) for n in zf.namelist()}))
             Path(out).write_bytes(b'locked')

@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-2.1.23-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.1.24-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -31,6 +31,13 @@ Or use the green **Code** button: in that download, double-click **start.bat**. 
 </div>
 
 ---
+
+## 🆕 New in 2.1.24
+
+- 🎯 **Armed version** *(Trial)*: a new button in **Add a car** and **Swap** shows every vehicle with guns in one place: APC, Buzzard,
+  Valkyrie, Sea Sparrow, '92 Patriot, Brigade, Ridgway and two builds of the Caracara 4x4.
+- 🚛 **Brigade** with a gun turret is new *(Trial)*. The Ridgway comes with its turret too, and its card now says so.
+- 🎮 The guns are built into the vehicle: call it with the Scooter Bros app in the game, get in and pick the weapon on the weapon wheel.
 
 ## 🆕 New in 2.1.23
 

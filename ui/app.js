@@ -1823,7 +1823,7 @@
       + sec('Fonts', [esc('The fonts Archivo and Onest are under the SIL Open Font License 1.1 (ui/fonts).')])
       + sec('GTA 6 hash database', [esc('The names of the item and slot IDs of the save (its save tables data/save/items.tsv and slots.tsv) come from GTA 6 hash database, under the MIT licence (the licence text is in engine/hashdb_save.py). Add clothing by item ID and Build from IDs use them to name game IDs the other lists lack.')])
       + sec('Bulletproof cars (Trial)', [esc('The armor parts and the rules for putting them on a car are by LeeXDA21, with the Car Studio row by RH-J3. Found and tested in the game by RH-J3, LeeXDA21, KillerBoy001, fmla9 and ViolenTech.')])
-      + sec('Armed versions (Trial)', [esc('The armed builds of the Buzzard, Valkyrie, Sea Sparrow, APC and \'92 Patriot are the game\'s own configuration with its weapon mounts (engine/garage_air.py checks them). First seen working on an Xbox by bruhmometum.')])
+      + sec('Armed versions (Trial)', [esc('The armed builds of the Buzzard, Valkyrie, Sea Sparrow, APC, \'92 Patriot and Brigade are the game\'s own configuration with its weapon mounts (engine/garage_air.py checks them); the Ridgway comes with its gun as it is. First seen working on an Xbox by bruhmometum.')])
       + sec('Tattoo editor (Trial)', [esc('Written by lm3dptfy (github.com/lm3dptfy), GPL-3.0, and adapted for this editor.'), esc('The tattoo pictures and their places on the body come from Game8’s list of all GTA 6 tattoos, used with their permission and shown with “via Game8.co”: they are not under the GPL and not part of this editor’s source licence.'), '<span class="mono">via Game8.co (game8.co/games/GTA-6/archives/640512)</span>'])
       + sec('Hair editor (Trial)', [esc('Written by lm3dptfy (github.com/lm3dptfy), GPL-3.0, the Tattoo editor’s twin.'), esc('The pictures of the barbers’ hairstyles and beards come from Game8’s list of all GTA 6 hairstyles, used with their permission and shown with “via Game8.co”: they are not under the GPL and not part of this editor’s source licence.'), '<span class="mono">via Game8.co (game8.co/games/GTA-6/archives/640779)</span>', esc('Jason’s 51 more beards (engine/barber_more.py): their item ids and model names come from Mic’s GTA VI Explorer (six.mics.dev, its street peds’ pieces), used with Mic’s permission.')])
       + sec('Exploration pack (Trial)', [esc('Unique cars, stunts, WAiNK scans, races / ranges / drones, the fishing log and Explore everything were written by Whiteshark (github.com/whiteshark-1975), GPL-3.0, and adapted for this editor (engine/contrib).')])
@@ -3871,7 +3871,7 @@
   const clsWord = k => word('vehClass', k);
   // a car's search words: name, maker, id, class (English and the page's language), group; helicopters by that word too.
   // 0.8.5: Add car searches the same way the old whole list did
-  const vehKey = c => searchKey(c,()=>[c.name,c.game,c.maker,c.id,c.clsData,c.group,c.ver,c.search,...bothWords('vehClass',c.cls),...(c.air || c.sub === 'air' ? bothWords('vehClass',c.air || 'helicopter') : [])]);
+  const vehKey = c => searchKey(c,()=>[c.name,c.game,c.maker,c.id,c.clsData,c.group,c.ver,c.search,...bothWords('vehClass',c.cls),...(c.air || c.sub === 'air' ? bothWords('vehClass',c.air || 'helicopter') : []),...(scStockArmed(c) ? [scArmWords(c)] : [])]);
   // 2026-12-10 (a user could not find the P-996 Lazer): an aircraft is under its own class and under planes / helicopters
   const inCls = (c, k) => c.cls === k || (!!c.air && c.air === k);
   function carsShownPhone() {
@@ -4414,7 +4414,7 @@
   // 2.1.13: the model's own card is "the normal one" only when it is no one-off (the engine gives a one-off a unique: the
   // Truth & Justice Caracara is the Caracara 4x4's card, the list has no plain one)
   const isNormal = (c, f) => c === f.base && !c.unique;
-  const verName = c => !c ? 'Car' : c.ver && c.id !== famOf(c) ? `${c.game || c.name} (${c.ver})` : carTitle(c);
+  const verName = c => !c ? 'Car' : scStockArmed(c) ? scArmName(c) : c.ver && c.id !== famOf(c) ? `${c.game || c.name} (${c.ver})` : carTitle(c);
   function verWhat(c, f) {               // what is special about a version, in one line
     if (isNormal(c, f)) return t('vfNormal');
     if (c.unique) return c.unique.about || t('vfUnique');
@@ -4447,7 +4447,9 @@
   }
   const famOne = f => f.vis.length === 1 && !isCrash(f.vis[0]);      // one version and safe: one tap, as before
   const famTitle = f => famOne(f) ? carTitle(f.vis[0]) : (f.base || f.vis[0]).game || (f.base || f.vis[0]).name;
-  const famSum = list => `<p class="vf-sum" role="status">${esc(tv('vfSum',{n:money(list.length),v:money(list.reduce((n, f)=>n + f.vis.length, 0))}))}</p>`;
+  // arms, exs (2.1.24): the Armed and turret cards beside them, each one version more ("armed" finds the Ridgway's own card, so
+  // the line stands over a list of mostly Armed cards)
+  const famSum = (list, arms = [], exs = []) => `<p class="vf-sum" role="status">${esc(tv('vfSum',{n:money(new Set([...list.map(f=>f.id), ...arms.map(famOf), ...exs.map(x=>famOf(x.c))]).size),v:money(list.reduce((n, f)=>n + f.vis.length, 0) + arms.length + exs.length)}))}</p>`;
   function famOpenId(list) {             // the open car: the one pressed, else the first one a search finds inside a car
     if (vfUi.open !== null) return vfUi.open;
     const inside = list.filter(f=>f.partial && !famOne(f));
@@ -4479,11 +4481,12 @@
     // a car none of whose versions is proven says so on its card, open or closed
     const fresh = f.vis.filter(x=>!x.owned), worst = fresh.length && fresh.every(isTrial) ? proofTag(fresh.find(x=>!isCrash(x)) || fresh[0]) : '';
     const n = f.vis.length, marks = famOne(f) ? proofTag(c) : (n > 1 ? `<span class="tag vf-n">${esc(tv('vfVersions',{n}))}</span>` : '') + worst + (f.vis.some(x=>basket.veh.has(x.id)) ? `<span class="tag ok">${esc(t('vfPicked'))}</span>` : '');
-    const open = !famOne(f) && openId === f.id, title = famTitle(f);
-    const attrs = famOne(f) ? `data-action="${add ? 'scAdd' : 'rpIn'}" data-id="${esc(c.id)}" ${add && shut ? 'disabled' : ''}` : `id="vf-b-${esc(f.id)}" data-action="vfOpen" data-fam="${esc(f.id)}" aria-expanded="${open}" ${open ? `aria-controls="vf-p-${esc(f.id)}"` : ''}`;
+    const armed = famOne(f) && scStockArmed(c), open = !famOne(f) && openId === f.id, title = armed ? scArmName(c) : famTitle(f);
+    const attrs = famOne(f) ? `data-action="${add ? 'scAdd' : 'rpIn'}" data-id="${esc(c.id)}" ${add && shut ? 'disabled' : ''}${armed ? ` title="${esc(`${title} · ${gxWord('armedSub')}`)}"` : ''}` : `id="vf-b-${esc(f.id)}" data-action="vfOpen" data-fam="${esc(f.id)}" aria-expanded="${open}" ${open ? `aria-controls="vf-p-${esc(f.id)}"` : ''}`;
     const sign = `<span class="sc-plus${famOne(f) ? '' : ' vf-more'}" aria-hidden="true">${icon(famOne(f) ? 'plus' : 'chevron')}</span>`;      // on the name's line: the line under it has the whole width
-    const card = add ? `<button type="button" class="sc-opt${famOne(f) ? '' : ' vf-card'}" ${attrs}>${picBox('v', c, '', marks)}<span class="sc-opt-t"><b>${esc(title)}</b><small>${esc(line)}</small>${sign}</span></button>`
-      : `<button type="button" class="pic-tile rp-pick${(famOne(f) ? c.id === rpUi.inId : f.vis.some(x=>x.id === rpUi.inId)) ? ' on' : ''}${famOne(f) ? '' : ' vf-card'}" ${attrs}>${picBox('v', c, '', marks)}<span class="pic-main"><span class="pic-text"><span class="pic-name">${esc(title)}</span><small>${esc(line)}</small></span>${famOne(f) ? '' : sign}</span></button>`;
+    const under = armed ? `<small class="sc-arm-tip">${esc(gxWord(window.GaragePage?.isAir(c) ? 'armedTip' : 'armedTipCar'))}</small>` : `<small>${esc(line)}</small>`;      // 2.1.24: comes armed as it is (scStockArmed)
+    const card = add ? `<button type="button" class="sc-opt${famOne(f) ? '' : ' vf-card'}${armed ? ' sc-armed' : ''}" ${attrs}>${picBox('v', c, '', marks)}<span class="sc-opt-t"><b>${esc(title)}</b>${under}${sign}</span></button>`
+      : `<button type="button" class="pic-tile rp-pick${(famOne(f) ? c.id === rpUi.inId : f.vis.some(x=>x.id === rpUi.inId)) ? ' on' : ''}${famOne(f) ? '' : ' vf-card'}" ${attrs}>${picBox('v', c, '', marks)}<span class="pic-main"><span class="pic-text"><span class="pic-name">${esc(title)}</span>${under}</span>${famOne(f) ? '' : sign}</span></button>`;
     if (famOne(f)) return card;
     famDrawn.set(f.id, {f, mode, shut});
     if (!open) return `<div class="vf-wrap" id="vf-w-${esc(f.id)}">${card}</div>`;
@@ -4530,7 +4533,7 @@
   // ---- the three car windows (Add a car, Swap, Put a car here), 2026-12-11. The owner: "search by car has to always be there
   // even if im scrolling down!": the search on top and the car types on the left stay, only the cards scroll (ui/cars.css)
   const carType = (action, now, k, label, n, ic) => `<button type="button" class="car-chip bx-cat${now === k ? ' on' : ''}" data-action="${action}" data-k="${esc(k)}" aria-pressed="${now === k}">${icon(ic)}<span>${esc(label)}</span><small>${n}</small></button>`;
-  const carTypes = (action, now, all, counts) => carType(action, now, 'all', t('catAll'), all, 'grid') + Object.keys(counts).sort((a, b)=>clsWord(a).localeCompare(clsWord(b))).map(k=>carType(action, now, k, clsWord(k), counts[k], CLASS_ICON[k] || 'car')).join('');
+  const carTypes = (action, now, all, counts, armed = 0) => carType(action, now, 'all', t('catAll'), all, 'grid') + (armed ? carType(action, now, 'armed', gxWord('armedAdd'), armed, 'weapon') : '') + Object.keys(counts).sort((a, b)=>clsWord(a).localeCompare(clsWord(b))).map(k=>carType(action, now, k, clsWord(k), counts[k], CLASS_ICON[k] || 'car')).join('');
   const carFind = (id, q, hint, extra = '') => `<label class="bx-search">${icon('search')}<input class="text-input" id="${id}" type="search" ${extra} placeholder="${esc(hint)}" value="${esc(q)}" autocomplete="off" spellcheck="false" aria-label="${esc(hint)}"></label>`;
   const carCols = (bar, parts, typesId, listId) => `<div class="rp-cols${parts.types ? '' : ' one'}"><div class="rp-bar">${bar}</div>${parts.types ? `<div class="rp-types" id="${typesId}" role="group" aria-label="${esc(t('vehClassLabel'))}">${parts.types}</div>` : ''}<div class="rp-list" id="${listId}">${parts.list}</div></div>`;
   const carTop = () => { const l = root.querySelector('.rp-list'); if (l) l.scrollTop = 0; };      // another type or search starts at the top
@@ -4617,7 +4620,7 @@
         + (c.pending && !gone && !rp ? `<em class="sc-tag sc-nobuild" title="No build is saved for this car. Such cars come out without wheels. Remove it to free a place.">No build</em>` : '')
         + (rp && inPlace && !cut ? `<em class="sc-tag sc-place" title="The game keeps only the first ${P.limit} cars of this list: the new car takes this car’s place, number ${posOf.get(c.g)}, so it is in your game.">${icon('check')}Keeps place #${posOf.get(c.g)}</em>` : '');
       return `<li class="sc-car${rp ? ' out' : ''}${gone ? ' gone' : ''}${cut ? ' cut' : ''}" style="--i:${i % 20}">${pic}<span class="sc-text"><b>${esc(scName(c))}</b>${tags}<small>${esc([c.app ? (c.game || c.name) : '', clsWord(it.cls || 'other'), scVer(c), placeWord(c)].filter(Boolean).join(' · '))}${c.plate ? ` · <span class="rp-plate">${esc(String(c.plate).trim())}</span>` : ''}</small>${!rp && modded && studio.get('own:' + c.k)?.p ? `<small class="sc-to">${icon('sparkle')} <span>${esc(t('stPlate'))}</span>${plateChip(null, 'own:' + c.k)}</small>` : ''}${rp ? `<small class="sc-to">${icon('swap')} <span>Swaps to <b>${esc(inCar ? carTitle(inCar) : 'new car')}</b></span>${plateChip(inCar)} <em class="trial-chip">${esc(t('trialTag'))}</em></small>` : ''}${gone ? `<small class="sc-to sc-leaves">${icon('x')} <span>Leaves your save</span> <em class="trial-chip">${esc(t('trialTag'))}</em></small>` : ''}</span><span class="sc-acts">${acts}</span></li>`; };
-    const add = (c, i) => `<li class="sc-car new" style="--i:${i % 20}"><span class="sc-pic">${picBox('v', c, '', '')}</span><span class="sc-text"><b>${esc(carTitle(c))}</b>${proofTag(c)}${!isTrial(c) && !isCrash(c) && twinPick(c) ? trialTag(c.trial) : ''}<small>${esc([clsWord(c.cls), scVer(c), c.maker].filter(Boolean).join(' · '))}</small><small class="sc-to">${icon('plus')} New in your app${plateChip(c)}</small>${scFly(c)}</span><span class="sc-acts">${scArmBtn(c)}${c.studio ? `<button type="button" class="sc-btn sc-mod${studio.has(c.id) ? ' on' : ''}" data-action="carEditor" data-id="${esc(c.id)}" title="${esc(t('stModTitle'))}" ${blocked() ? 'disabled' : ''}>${icon('sparkle')}<span>${studio.has(c.id) ? 'Modified' : 'Modify'}</span></button>` : ''}<button type="button" class="sc-btn" data-action="scRemove" data-id="${esc(c.id)}" title="Take ${esc(carTitle(c))} out of this change">${icon('x')}<span>Remove</span></button></span></li>`;
+    const add = (c, i) => `<li class="sc-car new" style="--i:${i % 20}"><span class="sc-pic">${picBox('v', c, '', '')}</span><span class="sc-text"><b>${esc(carTitle(c))}</b>${proofTag(c)}${!isTrial(c) && !isCrash(c) && twinPick(c) ? trialTag(c.trial) : ''}<small>${esc([clsWord(c.cls), scVer(c), c.maker].filter(Boolean).join(' · '))}</small><small class="sc-to">${icon('plus')} New in your app${plateChip(c)}</small>${scFly(c)}${scStockLine(c)}</span><span class="sc-acts">${scArmBtn(c)}${c.studio ? `<button type="button" class="sc-btn sc-mod${studio.has(c.id) ? ' on' : ''}" data-action="carEditor" data-id="${esc(c.id)}" title="${esc(t('stModTitle'))}" ${blocked() ? 'disabled' : ''}>${icon('sparkle')}<span>${studio.has(c.id) ? 'Modified' : 'Modify'}</span></button>` : ''}<button type="button" class="sc-btn" data-action="scRemove" data-id="${esc(c.id)}" title="Take ${esc(carTitle(c))} out of this change">${icon('x')}<span>Remove</span></button></span></li>`;
     const shown = all.filter(c=>!lq || normText(`${scName(c)} ${c.game || ''} ${c.name} ${c.plate || ''} ${placeWord(c)}`).includes(lq));
     const pct = Math.min(100, Math.round(100 * count / Math.max(1, P.limit)));
     const head = `<header class="sc-head"><span class="sc-logo" aria-hidden="true">${icon('car')}</span><div class="sc-title"><small>Scooter Bros app</small><h3>My Scooter Bros App Cars</h3></div><span class="sc-count${full ? ' full' : ''}" title="Cars in the app / the most it holds"><b>${count}</b>/${P.limit}</span></header><div class="sc-meter" aria-hidden="true"><i style="width:${pct}%"></i></div>`;
@@ -4634,6 +4637,11 @@
   // with Remove, or when the car's own changes replace it (Modify). The guide card stands where they are added
   const scArmed = c => (vehCat()?.airInfo?.armed || {})[c?.id] || null;
   const scIsArmed = c => { const a = scArmed(c); return !!a && studio.get(c.id)?.x === a.x; };
+  // 2.1.24 (Trial): a car whose normal build already is the game's armed one (engine/garage_air.py STOCK: the Ridgway has its
+  // gun turret as it is). A second card would send the very same car, so its own card has the Armed name and the weapon wheel
+  // line, the words of the Armed cards find it, and it goes in as the plain car it is; its row says so until its parts change
+  const scStockArmed = c => !!c && (vehCat()?.airInfo?.stock || []).includes(c.id);
+  const scStockLine = c => scStockArmed(c) && !studio.get(c.id)?.f && !studio.get(c.id)?.x ? `<small class="sc-to sc-stock">${icon('weapon')} <span>${esc(gxWord('armedAdd'))}</span></small>` : '';
   const scFly = c => window.GaragePage?.isAir(c) ? `<small class="sc-to sc-fly">${icon('plane')} <span>${esc(gxWord('flyName'))}</span></small>` : '';
   function scArmBtn(c) {
     const a = scArmed(c); if (!a || !basket.veh.has(c.id)) return '';
@@ -4646,7 +4654,8 @@
   // "armed", "rocket", "guns". One Add puts the car in with its Armed version on: the very studio {x} that Add and then the
   // Armed button give (scArmed above), so the same '<id>|x=<parts>' goes to the engine. A car coming in plain takes it too
   const scArmName = c => gxWord('armedCard', {car:c.game || c.name});
-  const scArmKey = c => normText(`${vehKey(c)} ${scArmName(c)} ${gxWord('armedFind')} armed version weapons guns rockets`);
+  const scArmWords = c => `${scArmName(c)} ${gxWord('armedFind')} armed version weapons guns rockets${window.GaragePage?.isAir(c) ? '' : ' turret'}`;   // 2.1.24: a land one has a turret
+  const scArmKey = c => normText(`${vehKey(c)} ${scArmWords(c)}`);
   const scArmCls = c => new Set([c.cls, ...(c.air ? [c.air] : [])]);
   const ARM_PIC = {buzzard:'vehicles/buzzard-armed.webp'};      // the owner's own picture of the flying armed Buzzard (2026-12-19); the others show their car's
   const scArmHits = q => Object.keys(vehCat()?.airInfo?.armed || {}).map(vehById)
@@ -4686,6 +4695,11 @@
     const marks = trialTag('') + (on ? `<span class="tag ok">${esc(t('vfPicked'))}</span>` : '');
     return `<button type="button" class="sc-opt sc-armed sc-extra rp-armed${on ? ' on' : ''}" data-action="rpIn" data-id="${esc(x.c.id)}" data-extra="${esc(x.k)}" aria-pressed="${on}" title="${esc(`${x.e.name} · ${gxWord('armedSub')}`)}" ${blocked() ? 'disabled' : ''}>${picBox('v', plainLook(x.c), '', marks)}<span class="sc-opt-t"><b>${esc(x.e.name)}</b><small class="sc-arm-tip">${esc(gxWord('armedTipCar'))}</small><span class="sc-plus" aria-hidden="true">${icon(on ? 'check' : 'plus')}</span></span></button>`;
   }
+  // 2.1.24 (the owner, 2026-12-21: "I don't understand how people will find this"): a type of its own, "Armed version", right after
+  // All in Add a car and in Swap: every vehicle with guns in one place (the Armed cards, the turret builds and the cars that come
+  // armed as they are), under one line that says how it works. The cards are the same ones as in their own types
+  const armStock = fams => fams.filter(f=>famOne(f) && scStockArmed(f.vis[0]));
+  const armHow = () => `<p class="sc-arm-how" role="note">${icon('weapon')}<span>${esc(gxWord('armedHow'))}</span></p>`;
   // the types and the list of Add car (0.8.5: typing repaints only these, so the search box keeps its focus)
   function scPickParts() {
     const P = phoneNow(), q = scUi.q.trim(); famDrawn.clear();
@@ -4693,16 +4707,17 @@
     for (const c of arms) for (const k of scArmCls(c)) counts[k] = (counts[k] || 0) + 1;
     for (const x of exs) for (const k of scArmCls(x.c)) counts[k] = (counts[k] || 0) + 1;
     const order = Object.keys(counts).sort((a,b)=>clsWord(a).localeCompare(clsWord(b)));
-    const cls = scUi.cls !== 'all' && counts[scUi.cls] ? scUi.cls : 'all', list = cls === 'all' ? all : carFams(q, cls).filter(f=>f.classes.has(cls));
-    const armIn = cls === 'all' ? arms : arms.filter(c=>scArmCls(c).has(cls)), exIn = cls === 'all' ? exs : exs.filter(x=>scArmCls(x.c).has(cls));
+    const stock = armStock(all), nArm = arms.length + exs.length + stock.length, guns = scUi.cls === 'armed' && nArm > 0;
+    const cls = guns ? 'armed' : scUi.cls !== 'all' && counts[scUi.cls] ? scUi.cls : 'all', list = cls === 'all' ? all : guns ? stock : carFams(q, cls).filter(f=>f.classes.has(cls));
+    const armIn = cls === 'all' || guns ? arms : arms.filter(c=>scArmCls(c).has(cls)), exIn = cls === 'all' || guns ? exs : exs.filter(x=>scArmCls(x.c).has(cls));
     const shut = P.left <= 0 || blocked(), openId = famOpenId(list);
     const groups = (cls === 'all' ? order : [cls]).map(k=>{ const g = cls === 'all' ? list.filter(f=>f.home === k) : list, ga = cls === 'all' ? armIn.filter(c=>c.cls === k) : armIn, gx = cls === 'all' ? exIn.filter(x=>x.c.cls === k) : exIn; if (!g.length && !ga.length && !gx.length) return '';
       const cards = ga.filter(c=>!g.some(f=>f.id === famOf(c))).map(c=>scArmCard(c, shut)).join('') + gx.filter(x=>!g.some(f=>f.id === famOf(x.c))).map(x=>scExCard(x, shut)).join('')
         + g.map(f=>famCard(f, 'add', shut, openId) + ga.filter(c=>famOf(c) === f.id).map(c=>scArmCard(c, shut)).join('') + gx.filter(x=>famOf(x.c) === f.id).map(x=>scExCard(x, shut)).join('')).join('');
-      return `<h3 class="unlock-sub sc-gh">${icon(CLASS_ICON[k] || 'car')}${esc(clsWord(k))} <small>${g.length + ga.length + gx.length}</small></h3><div class="sc-grid vf-grid">${cards}</div>`; }).join('');
+      return `<h3 class="unlock-sub sc-gh">${icon(guns ? 'weapon' : CLASS_ICON[k] || 'car')}${esc(guns ? gxWord('armedAdd') : clsWord(k))} <small>${g.length + ga.length + gx.length}</small></h3>${guns ? armHow() : ''}<div class="sc-grid vf-grid">${cards}</div>`; }).join('');
     // 2.1.5: planes, helicopters or military picked: the guide card first (where to call them, name, fuel, tracker, crashes)
     const air = ['plane', 'helicopter', 'military'].includes(cls) && window.GaragePage?.airGuide ? window.GaragePage.airGuide(garageHost(), {id:'sc-pick-air'}) : '';
-    return {types:carTypes('scCls', cls, all.length + arms.length + exs.length, counts), list:air + (groups ? (list.length ? famSum(list) : '') + groups : `<p class="muted small">${esc(t('catNone'))}</p>`)};
+    return {types:carTypes('scCls', cls, all.length + arms.length + exs.length, counts, nArm), list:air + (groups ? (list.length && !guns ? famSum(list, armIn, exIn) : '') + groups : `<p class="muted small">${esc(t('catNone'))}</p>`)};
   }
   function scPickView() {
     if (!scUi.pick) return '';
@@ -4946,11 +4961,12 @@
     const all = carFams(rpUi.q), counts = famCounts(all), arms = scArmHits(rpUi.q.trim()), exs = scExHits(rpUi.q.trim());   // 2.1.10: the Armed versions too (rpArmCard), and the turret builds (rpExCard)
     for (const c of arms) for (const k of scArmCls(c)) counts[k] = (counts[k] || 0) + 1;
     for (const x of exs) for (const k of scArmCls(x.c)) counts[k] = (counts[k] || 0) + 1;
-    const k0 = rpUi.cls && counts[rpUi.cls] ? rpUi.cls : 'all';
-    const cars = k0 === 'all' ? all : carFams(rpUi.q, k0).filter(f=>f.classes.has(k0)), openId = famOpenId(cars), armIn = k0 === 'all' ? arms : arms.filter(c=>scArmCls(c).has(k0));
-    const exIn = k0 === 'all' ? exs : exs.filter(x=>scArmCls(x.c).has(k0));
+    const stock = armStock(all), nArm = arms.length + exs.length + stock.length, guns = rpUi.cls === 'armed' && nArm > 0;      // 2.1.24: the type "Armed version", as in Add a car
+    const k0 = guns ? 'armed' : rpUi.cls && counts[rpUi.cls] ? rpUi.cls : 'all';
+    const cars = k0 === 'all' ? all : guns ? stock : carFams(rpUi.q, k0).filter(f=>f.classes.has(k0)), openId = famOpenId(cars), armIn = k0 === 'all' || guns ? arms : arms.filter(c=>scArmCls(c).has(k0));
+    const exIn = k0 === 'all' || guns ? exs : exs.filter(x=>scArmCls(x.c).has(k0));
     const cards = armIn.map(c=>rpArmCard(c)).join('') + exIn.map(x=>rpExCard(x)).join('') + cars.slice(0, max).map(f=>famCard(f, 'swap', blocked(), openId)).join('');
-    return {types:carTypes('rpCls', k0, all.length + arms.length + exs.length, counts), list:cars.length || armIn.length || exIn.length ?`${cars.length ? famSum(cars) : ''}<div class="pic-grid rp-grid vf-grid">${cards}</div>${more(cars.length - max)}` : none};
+    return {types:carTypes('rpCls', k0, all.length + arms.length + exs.length, counts, nArm), list:cars.length || armIn.length || exIn.length ?`${guns ? armHow() : cars.length ? famSum(cars, armIn, exIn) : ''}<div class="pic-grid rp-grid vf-grid">${cards}</div>${more(cars.length - max)}` : none};
   }
   function rpView() {
     if (!rpUi.open) return '';

@@ -106,7 +106,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.1.23'
+VERSION = '2.1.24'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -11253,6 +11253,11 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.1.24': [   # 2026-12-21 (the owner: "just release them ... I don't understand how people will find this")
+        ('New', 'Armed version (Trial): a new button in Add a car and Swap shows every vehicle with guns in one place.'),
+        ('New', 'Brigade with a gun turret (Trial). The Ridgway has a turret too, and its card now says so. Credit: NotHGM.'),
+        ('Improved', 'The guns are built in: call the vehicle with the Scooter Bros app, get in and pick the weapon on the weapon wheel.'),
+    ],
     '2.1.23': [   # 2026-12-21 (the owner: "fix the garlic and velocity properly ... very smart ... it will fix itself. Don't let it go in a loop or get stuck")
         ('New', 'Smart connection (Trial): GarlicSaves and Velocity work together. If one is slow, full or fails, the other takes over by itself.'),
         ('New', 'No login needed: your 3 newest saves open first, the others with one press. The free GarlicSaves login makes it faster.'),
