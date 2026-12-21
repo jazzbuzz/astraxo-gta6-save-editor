@@ -106,7 +106,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.1.24'
+VERSION = '2.1.25'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -11253,6 +11253,11 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.1.25': [   # 2026-12-21 (the owner: "I can add like weapons and stuff on the car studio on any car ... Build it next")
+        ('New', 'Guns on any vehicle (Trial): Car Editor > Guns puts the gun of an armed vehicle on a car, a motorcycle or a bicycle.'),
+        ('New', 'The 3D view shows where the gun goes and how much of it is hidden inside the vehicle.'),
+        ('New', 'Share codes carry the guns too, so a friend gets the same vehicle.'),
+    ],
     '2.1.24': [   # 2026-12-21 (the owner: "just release them ... I don't understand how people will find this")
         ('New', 'Armed version (Trial): a new button in Add a car and Swap shows every vehicle with guns in one place.'),
         ('New', 'Brigade with a gun turret (Trial). The Ridgway has a turret too, and its card now says so. Credit: NotHGM.'),

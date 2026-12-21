@@ -1584,7 +1584,7 @@ async function carEditorChecks() {
   // nothing may go on that the engine refuses
   const plates = Object.keys(D.cars).flatMap(h=>D.cars[h].plate_front || []); X.E.id = 'air'; X.E.own = ''; X.E.base.set('air', w0.join('')); const air = X.car(); check(air && X.mayNot(air, hood[1], air.at) === 'own_only','an aircraft keeps its own parts');
   check(['SGP9-AAAAAAAAAA','hello',''].every(t=>X.readCode(t, {}).err === 'codeNot') && X.readCode('SGP1-AAAAAAAAAAAA', {}).err === 'codeBad','a wrong code says so');
-  check(X.TABS.length === 10 && Object.values(X.GROUPS).flat().every(g=>C.en['g_' + g] || C.en[g]),'10 tabs, every group has its title');
+  check(X.TABS.length === 11 && Object.values(X.GROUPS).flat().every(g=>C.en['g_' + g] || C.en[g]),'11 tabs (2.1.25: Guns), every group has its title');
   // the page: the tile after Vehicles, closed at first; a build without the file has no tile and no error
   const tiles = q => menuCats(q), garage = q => q.root.querySelectorAll('#mn-sub-garage .mn-stab').map(x=>x.id), bare = createHarness(); bare.scenario('edit'); check(!bare.root.querySelector('#ce-root'),'no editor before a click');
   const h = createHarness(); withEditor(h, ['careditor.locales.js','careditor.js']); h.scenario('edit'); for (const l of L) { h.language(l); check(tiles(h)[tiles(h).indexOf('vehicles') + 1] === 'careditor' && garage(h)[garage(h).indexOf('veh-side-app') + 1] === 'cat-careditor','the Car Editor sub tab stands in Garage, after Add cars (' + l + ')'); }
@@ -1622,7 +1622,7 @@ async function carEditorPageChecks() {
     const b = k.Q('.sc-car [data-action="carEditor"][data-own]'), own = b.attrs['data-own'], id = b.attrs['data-id']; k.h.doc.activeElement = b;
     await k.open(b);
     check(k.ce() && !k.Q('.studio') && k.at() === `${id}|${own}` && k.C('[data-ce="car"].on')?.attrs['data-own'] === own && k.ce().attrs.role === 'dialog' && k.ce().attrs['aria-modal'] === 'true','My Scooter Bros, Modify on your car: the Car Editor opens on that very copy (not the old dialog), a dialog for screen readers');
-    check(text(k.C('.ce-head')).includes('Emerus') && k.CA('[data-ce="tab"]').length === 10 && k.C('[data-ce="tab"][data-v="car"]').attrs['aria-selected'] === 'true','its head names the car, ten tabs, the Car tab first');
+    check(text(k.C('.ce-head')).includes('Emerus') && k.CA('[data-ce="tab"]').length === 11 && k.C('[data-ce="tab"][data-v="car"]').attrs['aria-selected'] === 'true','its head names the car, eleven tabs, the Car tab first');
     await k.close(); const back = k.h.doc.activeElement;
     check(!k.ce() && back && back !== b && back.attrs['data-action'] === 'carEditor' && back.attrs['data-own'] === own && back.closest('.sc-car'),'Close: the page is gone and the keyboard is back on the same Modify button (drawn again)');
     // a new car on the list
@@ -1787,6 +1787,52 @@ async function carEditor215Checks() {
 // 2.1.8 Car Editor (Trial): Any part on any car (the owner, 2026-12-18: "Even like parts that doesn't go on the car, people still
 // can add them, but they say like not tested yet"), each part behind its own warning, marked in the changes and the Review, sent as
 // a= beside f=; what is known to break stays refused with why; the honest line; the fit preview's words (3D view and chip)
+// 2.1.25 Guns on any vehicle (Trial; the owner, 2026-12-21: "I can add like weapons and stuff on the car studio on any car ... Build it
+// next"): the Car Editor's Guns tab with the demo's Toros: ten cards, one warning a visit, one gun a place, off, Undo, the tune the page
+// sends; the 3D view's words for a gun; planes; the Armed version list says where the guns for other vehicles are; 10 languages
+async function carEditorGunsChecks() {
+  const flush = () => new Promise(resolve=>setImmediate(resolve)), settle = async (n = 8) => { for (let k = 0; k < n; k++) await flush(); };
+  const deep = el => el ? el.textContent + ' ' + el.children.map(deep).join(' ') : '', text = el => deep(el).replace(/\s+/g,' ').trim(), J = x => JSON.stringify(x);
+  const L = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'];
+  const h = withEditor(createHarness(), ['garage-page.locales.js','garage-page.js','carfit.locales.js','carfit.js','careditor.locales.js','careditor.js']);
+  h.scenario('car_studio'); await settle();
+  const ce = () => h.doc.body.querySelector('#ce-root'), C = s=>ce()?.querySelector(s) || null, CA = s=>ce() ? ce().querySelectorAll(s) : [];
+  const fire = (el) => { assert.ok(el, 'Guns: no target'); for (const fn of ce().listeners.click || []) fn({target:el, preventDefault(){}, stopPropagation(){}}); };
+  const press = async sel => { fire(typeof sel === 'string' ? C(sel) : sel); await settle(); };
+  const X = h.sandbox.CarEditor._test, CO = h.sandbox.CAREDITOR_COPY, W = CO.en, F = h.sandbox.CarFit, pick = () => X.E.h.studio.get(X.E.own ? 'own:' + X.E.own : X.E.id) || null, D = X.data();
+  const read = n => fs.readFileSync(path.join(here, n), 'utf8').replace(/\r\n/g, '\n');
+  const KEYS = ['t_guns','gunsIntro','gunsTell','gunsWhere','gunsAir','gunWarn','gunVerdict','gunOwn','gunSwap','gun_roof','gun_turret','gun_machine','gun_pods','gun_nose','gun_rockets'];
+  check(L.every(l=>KEYS.every(k=>CO[l][k] && (l === 'en' || CO[l][k] !== W[k])) && CO[l].gunSwap.includes('{gun}')),'Guns: the words in 10 languages of their own', J(L.filter(l=>!KEYS.every(k=>CO[l][k] && (l === 'en' || CO[l][k] !== W[k])))));
+  check(D.guns.length === 10 && D.guns.every(g=>D.home.get(g.w) === g.p && W['gun_' + g.what]),'Guns: the page has the engine\'s ten guns, each with its place and a name');
+  await h.sandbox.CarEditor.open(X.E.h, 'toros', '', 'guns'); await settle();
+  const c0 = X.car(), cards = () => CA('.ce-gun'), g = k => D.guns.find(x=>x.k === k), on = () => cards().filter(x=>x.attrs['aria-pressed'] === 'true').map(x=>x.attrs['data-v']).join();
+  check(X.E.tab === 'guns' && cards().length === 10 && !on() && text(C('.ce-body')).includes(W.gunsIntro) && text(C('.ce-body')).includes(W.gunsWhere) && text(C('.ce-gun-tell')) === W.gunsTell && /Discord/.test(W.gunsTell) && C('.ce-body .trial-chip') && text(C('.ce-body')).includes('Scooter Bros'),'Guns: the tab opens with ten cards, Trial, not tested on a PS5, where the game puts a gun, how to use it, and where to tell us if it shoots', text(C('.ce-body')).slice(0, 300));
+  check(D.guns.every(x=>X.mayNot(c0, x.w, c0.at) && !X.mayNot(c0, x.w, c0.at, true)) && D.guns.every(x=>X.mayNot({...c0, kind:'plane'}, x.w, c0.at, true) === 'own_only' && X.mayNot({...c0, kind:'boat'}, x.w, c0.at, true)) && D.guns.every(x=>!X.mayNot({...c0, kind:'bicycle'}, x.w, c0.at, true)),
+    'Guns: as the engine: only with the yes, on road vehicles and bicycles, never on a plane or a boat', J(D.guns.map(x=>[x.k, X.mayNot(c0, x.w, c0.at), X.mayNot(c0, x.w, c0.at, true), X.mayNot({...c0, kind:'plane'}, x.w, c0.at, true), X.mayNot({...c0, kind:'boat'}, x.w, c0.at, true), X.mayNot({...c0, kind:'bicycle'}, x.w, c0.at, true)])));
+  await press('#ce-gun-ridgway');
+  check(C('.ce-anyask') && text(C('.ce-anyask')).includes(W.gunWarn) && C('#ce-gun-yes') && !pick(),'Guns: the first one asks: what may go wrong, Put it on, Cancel; nothing is picked yet');
+  await press('[data-ce="gunNo"]'); check(!C('.ce-anyask') && !pick(),'Guns: Cancel: no gun');
+  await press('#ce-gun-ridgway'); await press('#ce-gun-yes');
+  const r = g('ridgway'), b = g('buzzard'), a = g('apc');
+  check(pick()?.f?.[r.p] === r.w && pick()?.a?.[r.p] === r.w && on() === 'ridgway' && !C('.ce-anyask'),'Guns: Put it on: the gun is on, marked as untested (a)', J(pick()));
+  await press('#ce-gun-buzzard'); check(!C('.ce-anyask') && on() === 'ridgway,buzzard' && pick()?.a?.[b.p] === b.w,'Guns: a second gun in another place goes on too, without asking again', on());
+  check(text(C('#ce-gun-apc')).includes(W.gunSwap.split('{gun}')[0].trim()) && !text(C('#ce-gun-valkyrie')).includes(W.gunSwap.split('{gun}')[0].trim()),'Guns: a card says which gun it would take the place of', text(C('#ce-gun-apc')));
+  await press('#ce-gun-apc'); check(on() === 'apc,buzzard' && pick()?.f?.[a.p] === a.w && Object.keys(pick().f).length === 2,'Guns: another gun of the same place takes it: never two in one', on());
+  check(!X.car().places.some(p=>D.gunPlaces.has(p)) && C('#ce-t-guns i') && !C('#ce-t-body i') && !C('#ce-t-more i'),'Guns: the picks stand in this tab only (a dot on it, none on Body or More)');
+  check(J(X.partVerdict(X.car(), a.p, a.w)) === J(['unknown', W.gunVerdict]) && h.sandbox.CarEditor.summary(X.E.h, pick()).some(x=>x.includes(W.gun_turret)),'Guns: the Review names the gun; what the game will show: not tested', J(h.sandbox.CarEditor.summary(X.E.h, pick())));
+  await press('#ce-gun-apc'); check(on() === 'buzzard' && !pick()?.f?.[a.p] && !pick()?.a?.[a.p],'Guns: a second press takes it off, mark and all', J(pick()));
+  await press('[data-ce="undo"]'); check(on() === 'apc,buzzard' && pick()?.a?.[a.p] === a.w,'Guns: Undo puts it back');
+  { const src = fs.readFileSync(path.join(here,'app.js'),'utf8'), fn = /function studioPick\(id, as = id\) \{[\s\S]*?\n  \}/.exec(src)?.[0], box = {studio:new Map([['toros', pick()]])}; vm.createContext(box); new vm.Script(fn + '\nout = studioPick("toros");').runInContext(box);
+    const f = /\|f=([^|]*)/.exec(box.out)?.[1].split(',').sort().join(), m = /\|a=([^|]*)/.exec(box.out)?.[1].split(',').sort().join(); check(f === [a.w, b.w].sort().join() && m === f,'Guns: the page sends both guns as parts with the yes to the warning (f= and a=)', box.out); }
+  check(X.TAB.guns({...X.car(), kind:'helicopter'}).includes(W.gunsAir.slice(0, 30)) && !X.TAB.guns({...X.car(), kind:'plane'}).includes('ce-gun"'),'Guns: a plane or a helicopter gets the line that it takes only its own');
+  { const own = {...X.car(), hash:'45990315', at:new Map([[r.p, r.w]]), now:new Map([[r.p, r.w]]), factory:new Map([[r.p, r.w]]), ours:new Map(), kind:'military'}, t = X.TAB.guns(own); check(t.includes(W.gunOwn) && !t.includes(W.gunsWhere.slice(0, 30)) && /id="ce-gun-ridgway"[^>]*disabled/.test(t),'Guns: the Ridgway: its own gun is named and stays, no word about the middle of the vehicle'); }
+  // the 3D view: a gun is never fitted; how much of it shows, in words
+  check(F.isGun(r.w) && !F.isGun('00000001') && L.every(l=>new Set([0, 40, 100].map(n=>F.gunText({v:'gun', n}, l))).size === 3) && F.gunText({v:'gun', n:42}) === 'About 40% of it is hidden inside' && F.gunText({v:'off', n:42}) === '','Guns: how much of a gun shows: all, about a part, nothing; in 10 languages', J([0, 42, 100].map(n=>F.gunText({v:'gun', n}))));
+  { const c3 = read('car3d.js'), at = c3.indexOf("j: {v: 'gun', why: lost.has(w) ? 'noMount' : 'onMount'"), fit = c3.indexOf('if (FT && k0) {'); check(at > 0 && fit > at && /CF\.isGun && CF\.isGun\(w\)/.test(c3) && /k\.fitG && !\(window\.CarFit\?\.isGun/.test(c3),'Guns: the 3D view leaves a gun where the game puts it (measured before the fit, no "Fit to this car" for it)'); }
+  // Add a car, Armed version: where the guns for every other vehicle are
+  { const tx = (l, k) => h.sandbox.GaragePage.tx({lang:l}, k); check(L.every(l=>tx(l, 'armedMore') && tx(l, 'armedMore') !== 'armedMore' && (l === 'en' || tx(l, 'armedMore') !== tx('en', 'armedMore')) && tx(l, 'armedMore').includes('Modify')) && /gxWord\('armedMore'\)/.test(read('app.js')),'Add a car, Armed version: a line says where the guns for other vehicles are, in 10 languages'); }
+  console.log('PASS: 2.1.25 Guns on any vehicle (Trial): the Car Editor\'s Guns tab (ten cards, one warning, one gun a place, off, Undo, the tune, planes, the Ridgway\'s own), how much of a gun shows in the 3D view, and the line in the Armed version list, in 10 languages.');
+}
 async function carEditor218Checks() {
   const flush = () => new Promise(resolve=>setImmediate(resolve)), settle = async (n = 8) => { for (let k = 0; k < n; k++) await flush(); };
   const deep = el => el ? el.textContent + ' ' + el.children.map(deep).join(' ') : '', text = el => deep(el).replace(/\s+/g,' ').trim(), J = x => JSON.stringify(x);
@@ -4186,6 +4232,7 @@ async function main() {
   await carEditorChecks();   // 2026-12-14 the Car Editor: a category of its own
   await carEditorPageChecks();   // 1.2.7 one car editor: every Modify opens it; what the old Car Studio dialog did, it does
   await carEditor215Checks();   // 2.1.5 (Trial): what the game will show, quick setups, police, tail lights, Stance presets
+  await carEditorGunsChecks();   // 2.1.25 (Trial): the Guns tab
   await carEditor218Checks();   // 2.1.8 (Trial): Any part on any car, the fit preview's words
   await phoneFull218Checks();   // 2.1.8: the phone list full words, the room with Garage copies, Swap past 40 (place_swapped)
   await moneyPageChecks();
@@ -14289,7 +14336,7 @@ async function garage215Checks() {
   const read = f => fs.readFileSync(path.join(here,f),'utf8'), flush = () => new Promise(resolve=>setImmediate(resolve)), settle = async (n = 6) => { for (let i = 0; i < n; i++) await flush(); };
   const LANGS = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'], box0 = createHarness().sandbox, W = box0.GARAGE_COPY, UI = box0.UI_COPY;
   const say = (k, v = {}, l = 'en') => Object.entries(v).reduce((s, [a, b])=>s.split('{' + a + '}').join(b), W[l][k]);
-  { const js = read('garage-page.js'), sh = read('share.js'), keys = ['codeTitle','codeLead','codeWhere','codeRoom','whTitle','whAppText','whSpotText','whPs5Text','keepTitle','keepWhy','trkNote','airTitle','airWhere','airName','airFuel','airTracker','airCrash','airSeen','airArmed','airNo','armedAdd','armedOn','armedCard','armedTip','armedTipCar','armedFind','armedHow','flyName','putKeep','listNote'];
+  { const js = read('garage-page.js'), sh = read('share.js'), keys = ['codeTitle','codeLead','codeWhere','codeRoom','whTitle','whAppText','whSpotText','whPs5Text','keepTitle','keepWhy','trkNote','airTitle','airWhere','airName','airFuel','airTracker','airCrash','airSeen','airArmed','airNo','armedAdd','armedOn','armedCard','armedTip','armedTipCar','armedFind','armedHow','armedMore','flyName','putKeep','listNote'];
     check(keys.every(k=>LANGS.every(l=>typeof W[l][k] === 'string' && W[l][k] && (l === 'en' || W[l][k] !== W.en[k]))) && /function box\(h, w = \{\}\)/.test(sh) && /\{page, zone, box, /.test(sh) && /airGuide, isAir, isMil\}/.test(js),
       '2.1.5: the code box, where cars go, the spot that stays empty, the tracker line, the aircraft guide and Armed have their words in 10 languages; share.js gives the box, the Garage page the guide'); }
   // ---- the demo, as in a browser
@@ -14466,8 +14513,8 @@ async function garage215Checks() {
     // vehicle and nothing else, under one line that says how it works; it goes when a search finds none, and comes back after it
     await find(''); const chip = () => z.Q('[data-action="scCls"][data-k="armed"]'), ids = () => z.QA('.sc-opt').map(x=>x.attrs['data-id']).sort().join();
     const all0 = ids(), second = z.QA('[data-action="scCls"]').map(x=>x.attrs['data-k']).slice(0, 2).join(), named2 = z.text(chip()).includes(W.en.armedAdd) && /2$/.test(z.text(chip()).trim());
-    r.dispatch('click', chip()); await t.settle(); const only = ids(), on = chip()?.attrs['aria-pressed'] === 'true', head = z.text(z.Q('.sc-gh')).includes(W.en.armedAdd), how = z.text(z.Q('.sc-arm-how')) === W.en.armedHow, plain = !z.Q('.vf-sum') && !z.Q('#sc-pick-air');
-    const lang = []; for (const l of LANGS) { r.language(l); await t.settle(2); if (!W[l].armedHow || !z.text(chip()).includes(W[l].armedAdd) || z.text(z.Q('.sc-arm-how')) !== W[l].armedHow || ids() !== only || (l !== 'en' && W[l].armedHow === W.en.armedHow)) lang.push(l); }
+    r.dispatch('click', chip()); await t.settle(); const only = ids(), on = chip()?.attrs['aria-pressed'] === 'true', head = z.text(z.Q('.sc-gh')).includes(W.en.armedAdd), howBoth = l => `${W[l].armedHow} ${W[l].armedMore}`, how = z.text(z.Q('.sc-arm-how')).replace(/\s+/g, ' ') === howBoth('en'), plain = !z.Q('.vf-sum') && !z.Q('#sc-pick-air');
+    const lang = []; for (const l of LANGS) { r.language(l); await t.settle(2); if (!W[l].armedHow || !z.text(chip()).includes(W[l].armedAdd) || z.text(z.Q('.sc-arm-how')).replace(/\s+/g, ' ') !== howBoth(l) || W[l].armedMore === undefined || ids() !== only || (l !== 'en' && W[l].armedHow === W.en.armedHow)) lang.push(l); }
     r.language('en'); await t.settle(2); await find('cheetah'); const none = !chip() && z.QA('.sc-opt').length > 0 && !z.Q('.sc-arm-how'); await find(''); const back = ids() === only && !!z.Q('.sc-arm-how');
     r.click('[data-action="scCls"][data-k="all"]'); await t.settle(); const allAgain = ids() === all0 && !z.Q('.sc-arm-how');
     check(second === 'all,armed' && named2 && only === 'brigade,ridgway' && on && head && how && plain && !lang.length && none && back && allAgain,
@@ -14485,7 +14532,7 @@ async function garage215Checks() {
     // Swap's new cars name it the same way, and send the plain car
     const t2 = await open(), z2 = t2.oz, sw = z2.QA('[data-action="rpOpen"][data-way="phone"]').find(b=>b.attrs['data-g'] && !('disabled' in b.attrs)); if (sw) t2.r.dispatch('click', sw); await t2.settle();
     const chip2 = z2.Q('[data-action="rpCls"][data-k="armed"]'), next2 = z2.QA('[data-action="rpCls"]').map(x=>x.attrs['data-k']).slice(0, 2).join(); if (chip2) t2.r.dispatch('click', chip2); await t2.settle();
-    const byType = z2.QA('[data-action="rpIn"]').map(b=>b.attrs['data-id'] + (b.attrs['data-armed'] || '')).sort().join(), how2 = z2.text(z2.Q('.sc-arm-how')) === W.en.armedHow; t2.r.click('[data-action="rpCls"][data-k="all"]'); await t2.settle();
+    const byType = z2.QA('[data-action="rpIn"]').map(b=>b.attrs['data-id'] + (b.attrs['data-armed'] || '')).sort().join(), how2 = z2.text(z2.Q('.sc-arm-how')).includes(W.en.armedHow); t2.r.click('[data-action="rpCls"][data-k="all"]'); await t2.settle();
     check(next2 === 'all,armed' && byType === 'brigade1,ridgway' && how2 && /\.rp-list \.pic-tile small\.sc-arm-tip\{[^}]*white-space:normal/.test(read('garage-page.css')),
       'Swap: the same type "Armed version" right after All, the same vehicles and line; the Ridgway\'s tip is never cut: ' + JSON.stringify([next2, byType, how2]));
     const q2 = z2.Q('#rp-q'); if (q2) { q2.value = 'armed'; t2.r.dispatch('input', q2); await t2.settle(); }

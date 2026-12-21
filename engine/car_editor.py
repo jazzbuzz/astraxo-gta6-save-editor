@@ -25,9 +25,12 @@ No save of the game holds a part of another car, so all of it is a Trial. Whethe
                       car ..."): only the refusals nobody tested go for them (may anyway), never what is known to break.
 Where a part sits is never in the save: a car's record holds the words of its parts and nothing else about them (tag 1 is a
 count and the words; 255 records of 20 saves read again on 2026-12-18), so the game places a part of another car by its own
-model data. The page's 3D view only previews it fitted (ui/carfit.js fitPart) and says so."""
+model data. The page's 3D view only previews it fitted (ui/carfit.js fitPart) and says so.
+GUNS (2.1.25, Trial): a gun of an armed vehicle (car_guns.GUNS) may go on any road vehicle, bicycles too, as a word of f= that
+is in a= (the page's warning), though its place is never one for parts of other models (NEVER_FOREIGN)."""
 import functools, json, os, re, sys
 
+import car_guns
 import car_parts
 from sgx import garagepaint, garagepartswap
 
@@ -353,6 +356,8 @@ def may(model, kind, word, parts=(), factory=(), anyway=False):
         return 'police_kit'                         # the car holds a police kit word there: it stays (even for an own word)
     if own(model, word):
         return None
+    if anyway and car_guns.may(kind, word):          # 2.1.25 Guns on any vehicle (Trial): the one exception to the rules below
+        return 'too_many' if parts and len([p for p in parts if place_of(p) != s]) + 1 > MAX_WORDS else None
     if kind in OWN_ONLY:
         return 'own_only'
     if NOT_FOREIGN.match(s) or NEVER_FOREIGN.match(s):
@@ -598,6 +603,7 @@ def _fit_page(d):
            'maxWords': MAX_WORDS, 'proven': sorted(proven_places()), 'neverForeign': NEVER_FOREIGN.pattern, 'policeKit': {'%08x' % w: s for w, s in police_kit().items() if s},
            # 2.1.8 Any part on any car (Trial): where the page may offer a part nobody tried on this car, behind its warning (may
            # anyway); anyBike: of those, the places only motorcycles have (never on a car); anyAir: the parts only aircraft have (never)
+           'guns': car_guns.page(),               # 2.1.25 Guns on any vehicle (Trial)
            'anyPlaces': sorted(any_places()), 'anyBike': sorted(_bike_places() & any_places()), 'anyAir': ''.join('%08x' % w for w in sorted(air_only()))}
     for h, w in sorted(kept() | seen()['pairs']):                 # 2.1.5: the seen pairs go on as kept ones (may, has_place)
         out['kept'][hx(h)] = out['kept'].get(hx(h), '') + hx(w)

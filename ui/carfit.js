@@ -44,6 +44,9 @@
     panel: {gap: 2, side: 5, below: 1, attach: 5, height: 5, middle: 5},
   };
   let RULES = {kinds: BASE, places: {}}, LACKS = null;
+  // 2.1.25 the guns of armed vehicles (engine car_guns.py): on another vehicle the game puts one in the middle (no vehicle has their
+  // joints), so it is never fitted to the car in the 3D view: only how much of it the body hides is measured and said
+  let GUNS = new Set();
   const setRules = r => { if (r && r.kinds) RULES = {kinds: Object.assign({}, BASE, r.kinds), places: r.places || {}}; return RULES; };
   // 2026-12-16 live check: the share inside the car is taken per place only (own hood scoops and roll cages are inside by nature:
   // over all add-ons 97 of 100 allowed 100 %, and roof bars buried in a roof passed); a place without its own number keeps BASE's
@@ -286,13 +289,15 @@
     return {v: bad.every(x => x.close) ? 'close' : 'off', why: w.why, n: w.n, all: bad.map(x => x.why)};
   }
   // the words of a verdict: T(key, {n}) from the page; without T the English ones
-  const EN = {fits: 'Fits this car', close: 'Close ({n} cm)', notChecked: 'Not checked yet', noMount: 'No mount point on this car: the game puts it in the middle of the car', tooMany: 'This car has too many parts. The game never wrote more than 211.', wheels: 'Fits your wheels',
+  const EN = {gunShows: 'You see all of it', gunPart: 'About {n}% of it is hidden inside', gunHidden: 'Hidden inside: you do not see it', fits: 'Fits this car', close: 'Close ({n} cm)', notChecked: 'Not checked yet', noMount: 'No mount point on this car: the game puts it in the middle of the car', tooMany: 'This car has too many parts. The game never wrote more than 211.', wheels: 'Fits your wheels',
     fitted: 'Fitted to this car in 3D', inGame: 'In the game: {why}',
     underGround: '{n} cm under the ground', apart: 'Not on the car', tooLow: '{n} cm too low', tooHigh: '{n} cm too high', toSide: '{n} cm to the side', offAttach: '{n} cm out of line',
     hidden: 'Hidden inside the car', floats: 'Floats {n} cm', noOwnPanel: 'Not checked yet', setting: 'Setting', damaged: 'Damaged part', noPlace: 'This car has no place for this part'};
+  const gunSay = (j, tr) => (j.n <= 8 ? tr('gunShows') : j.n >= 92 ? tr('gunHidden') : tr('gunPart', {n: Math.round(j.n / 5) * 5}));
   function say(j, T) {
     const tr = (k, v) => { const s = T ? T('fit_' + k, v) : null; const t = s && s !== 'fit_' + k ? s : EN[k] || k; return String(t).replace(/\{(\w+)\}/g, (a, x) => (v && x in v ? v[x] : a)); };
     if (!j) return tr('notChecked');
+    if (j.v === 'gun') return j.why === 'noMount' ? `${tr('noMount')} · ${gunSay(j, tr)}` : gunSay(j, tr);
     if (j.v === 'close') return tr('close', {n: j.n}) + (j.why ? ': ' + tr(j.why, {n: j.n}) : '');
     if (j.v === 'fits') return tr(j.why === 'wheels' ? 'wheels' : 'fits');
     return tr(j.why, {n: j.n});
@@ -822,6 +827,9 @@
   // the chip over the 3D car after a part is put on: the true result, and for "off" the offer to take it off
   // host: the stage's element; d: the stage's 'fit' event; name(w): the part's name; onOff(w): take it off; 2.1.8 twin(w): this car's
   // own part of that place that fits in the game ({name, same}: the same name, or a look-alike) and onTwin(w): put that one on
+  api.setGuns = l => { GUNS = new Set((l || []).map(g => g.w)); };
+  api.isGun = w => GUNS.has(w);
+  api.gunText = (j, lang = 'en') => (j && j.v === 'gun' ? gunSay(j, (k, v) => { const s = api.T(lang)('fit_' + k, v); return s && s !== 'fit_' + k ? s : String(EN[k]).replace('{n}', v ? v.n : ''); }) : '');
   api.chip = (host, d, {lang = 'en', name = w => w, onOff = null, only = '', twin = null, onTwin = null} = {}) => {
     if (!host || typeof document === 'undefined') return null;
     let el = host.querySelector('.cf-chip');
@@ -852,7 +860,7 @@
     const s = document.createElement('style');
     s.id = 'cf-style';
     s.textContent = '.cf-chip{position:absolute;left:50%;top:58px;transform:translateX(-50%);z-index:5;max-width:min(92%,560px);display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px 10px;border-radius:10px;background:rgba(14,16,22,.86);color:#fff;font:13px/1.35 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35)}'
-      + '.cf-chip[data-v=fitted]{border-left:4px solid #ffb84d}.cf-chip[data-v=fits]{border-left:4px solid #3fbf6f}.cf-chip[data-v=close]{border-left:4px solid #e0b030}.cf-chip[data-v=off]{border-left:4px solid #e05050}.cf-chip[data-v=unknown]{border-left:4px solid #8a8f99}'
+      + '.cf-chip:is([data-v=fitted],[data-v=gun]){border-left:4px solid #ffb84d}.cf-chip[data-v=fits]{border-left:4px solid #3fbf6f}.cf-chip[data-v=close]{border-left:4px solid #e0b030}.cf-chip[data-v=off]{border-left:4px solid #e05050}.cf-chip[data-v=unknown]{border-left:4px solid #8a8f99}'
       + '.cf-chip button{font:inherit;border:0;border-radius:7px;padding:3px 9px;cursor:pointer}.cf-chip .cf-off{background:#e05050;color:#fff}.cf-chip .cf-x{background:transparent;color:#ccc;font-size:16px;padding:0 4px}'
       + '.cf-chip .cf-twin-row{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:#c8f5d6}.cf-chip .cf-twin{background:#3fbf6f;color:#06210f;font-weight:700}'
       + '.cf-chip .cf-trial{font-style:normal;font-size:11px;opacity:.75;border:1px solid rgba(255,255,255,.4);border-radius:6px;padding:0 5px}';

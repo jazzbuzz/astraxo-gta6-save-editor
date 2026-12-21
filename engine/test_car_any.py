@@ -75,6 +75,9 @@ def case_rules():
     for i, m in cat.items():
         picks.setdefault(m['hash'] & 0xffffffff, m)
     lifted, kept, total = collections.Counter(), collections.Counter(), 0
+    import car_guns
+    GUNS, guns = set(car_guns.WORDS), collections.Counter()
+    check(len(GUNS) == 10 and all(ce.may(0x1044926f, 'super', w) and ce.may(0x1044926f, 'super', w ^ 1, anyway=True) == 'unknown' for w in GUNS), 'A ten guns, none without the yes')
     for h in (0xf3a5f200, 0x1044926f, 0x2ef89e46, 0x2f03547b):
         m = picks.get(h)
         if m is None:
@@ -86,6 +89,10 @@ def case_rules():
                     a = ce.may(h, kind, w, fac, fac)
                     z = ce.may(h, kind, w, fac, fac, anyway=True)
                     total += 1
+                    if a and w in GUNS:                 # 2.1.25 Guns on any vehicle: the one exception, the ten guns by name, never on an aircraft
+                        guns[(kind, z is None)] += 1
+                        check((z is None) == (kind not in ce.AIR + ('boat',)), 'A a gun of an armed vehicle goes on every road vehicle with the yes, never on an aircraft', (hx(h), s, hx(w), a, z))
+                        continue
                     if a and not z:
                         lifted[a] += 1
                         check(a in ce.ANY_WHY and s in ce.any_places() and kind not in ce.AIR + ce.OWN_ONLY and w not in ce.air_only(),

@@ -1565,6 +1565,13 @@ ${kind === 3 ? `  vec2 g = p / ${size} / 2.6, c = floor(g); float best = 9.0, v 
           const home = list.find(k => k.home)?.home || null;
           const m = lost.has(w) ? null : CF.measure({pts: v.trisAs(list, 'game'), place, home: home && home.map((x, i) => x + (i % 3 === 1 ? ride : 0))}, body, own ? {box: own} : null, {ground: v.ground});
           const x = lost.has(w) ? lost.get(w) : {part: w, place, m, j: CF.judge(m)};
+          // 2.1.25 a gun of an armed vehicle (engine car_guns.py) stays where the game puts it, never fitted: in the middle of the car,
+          // or on the joint of that name when the car has it (the APC's gun on a Brigade); only how much of it the body hides is said
+          if (CF.isGun && CF.isGun(w)) {
+            const g = CF.measure({pts: v.trisAs(list, 'game'), place, home: null}, body, null, {ground: v.ground});
+            out.push({part: w, place, m: g, joints: x.joints, j: {v: 'gun', why: lost.has(w) ? 'noMount' : 'onMount', n: Math.round((g.inside || 0) * 100)}});
+            continue;
+          }
           // the part fitted to this car's body (ui/carfit.js fitPart), measured the same way: shown only where it is the better one
           // 2.1.8: a part of several files (a pair of side pipes, a bumper and its brackets) is fitted as one: the box of them all
           // and the points of them all, the same move for each (one file alone gave the others its move: a pipe under the car)
@@ -1591,14 +1598,14 @@ ${kind === 3 ? `  vec2 g = p / ${size} / 2.6, c = floor(g); float best = 9.0, v 
         }
       }
       if (n !== this.fitSeq || this.disposed) return;
-      for (const x of out) CF.remember?.(car.hash, x.part, x.j);
+      for (const x of out) if (x.j.v !== 'gun') CF.remember?.(car.hash, x.part, x.j);
       this.fit = out;
       this.fitMarks();
       this.emit('fit', {hash: car.hash, id: car.id, parts: out, focus: (this.look && this.look.focus) || '', fitted: !!(this.v && this.v.fitOn), fitOn: this.opt.fit !== false});
     }
     // 2.1.8 the fit preview's switch, shown while a part of another car is on the stage; its line is the first of the note under the car
     fitMarks() {
-      const v = this.v, any = !!v && [...v.kids.values()].some(k => k.fitG);
+      const v = this.v, any = !!v && [...v.kids.values()].some(k => k.fitG && !(window.CarFit?.isGun && window.CarFit.isGun(k.f.part)));      // 2.1.25: a gun is never fitted
       if (v) v.fitShow(any && this.opt.fit !== false);
       if (this.fitBtn) { this.fitBtn.hidden = !any; this.fitBtn.setAttribute('aria-pressed', String(this.opt.fit !== false)); }
       if (this.noteWas) this.note(...this.noteWas);

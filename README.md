@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-2.1.24-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.1.25-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -31,6 +31,14 @@ Or use the green **Code** button: in that download, double-click **start.bat**. 
 </div>
 
 ---
+
+## 🆕 New in 2.1.25
+
+- 🔫 **Guns on any vehicle** *(Trial)*: **Car Editor > Guns** puts the gun of an armed vehicle on a car, a motorcycle or even a bicycle:
+  10 guns from the Ridgway, '92 Patriot, Brigade, APC, Rhino, Buzzard, Valkyrie and Sea Sparrow.
+- 👀 The 3D view shows where the gun goes and how much of it is hidden inside: all of it shows on a bike, most is hidden in a closed car.
+- 🔗 Share codes carry the guns too.
+- 🧪 Nobody has tested this on a PS5 yet. Keep a backup of your save, and tell us on Discord which gun shoots on which vehicle.
 
 ## 🆕 New in 2.1.24
 

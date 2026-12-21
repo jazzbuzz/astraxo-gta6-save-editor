@@ -32,23 +32,23 @@
     respray_eng_cage: 'Cage finish', respray_eng_exh_muffler: 'Muffler finish', respray_eng_exh_tips: 'Exhaust tip finish', respray_eng_cover: 'Engine cover finish', respray_ext_bedliner: 'Truck bed liner', respray_int_carpet: 'Carpet color', respray_int_roof_lining: 'Roof lining', respray_int_stitching: 'Stitching', respray_wheel_brake_caliper: 'Brake caliper color', respray_wheel_rim_lip: 'Rim lip finish', respray_ext_roof_colour: 'Roof colour', respray_ext_roof_vinyl: 'Vinyl roof', respray_ext_roof_softtop: 'Soft top color', respray_ext_spoiler_body: 'Spoiler finish',
     seat_lf: 'Driver seat', seat_rf: 'Passenger seat', sidestep_l: 'Left side step', sidestep_r: 'Right side step', sidesteps: 'Side steps', sign_mesh: 'Sign', sirens_ext: 'Sirens', skidplate: 'Skid plate', skirts: 'Side skirts', steering: 'Steering wheel', sticker: 'Stickers', stickers_body_main: 'Body stickers', tyres: 'Tires', tyres_rear: 'Rear tires', tyres_sidewall_sticker: 'Tire lettering', wheel_camber: 'Camber', wheel_camber_front: 'Front camber', wheel_camber_rear: 'Rear camber', wheel_rim_offset: 'Rim offset', wheel_rim_size: 'Rim size',
     wheel_rim_size_front: 'Front rim size', wheel_rim_size_rear: 'Rear rim size', wheel_size: 'Whole wheel size', wheel_size_rear: 'Rear wheel size', wheel_spacing: 'Wheel spacing', wheel_spacing_front: 'Front wheel spacing', wheel_spacing_rear: 'Rear wheel spacing', wing_l: 'Left fender', wing_r: 'Right fender', wings: 'Fenders', wing_mirrors: 'Mirrors', rims_front: 'Front rims', rims_rear: 'Rear rims', towing: 'Towing', truckbed: 'Truck bed',
-    '3b15e7e2': 'Police light bar', '2964c66a': 'Police lights', '6bb95519': 'Police siren', '4c41a65e': 'Steering angle', fb1f80ff: 'Grip and drag', '40665bb5': 'Tire grip type', '46268fee': 'Stripes and stickers', '050257b2': 'Hitch ornament', '7bd41e6f': 'Sissy bar', '11480fe5': 'Sump guard', '8fa5bfc6': 'Window tint', '90c4ff07': 'Tire brand', '983ba8fd': 'Bike rear', '707a6c65': 'Propeller'};
+    '9a9019bc': 'Guns', ae14c0c5: 'Side guns', c057654a: 'Rockets', '3b15e7e2': 'Police light bar', '2964c66a': 'Police lights', '6bb95519': 'Police siren', '4c41a65e': 'Steering angle', fb1f80ff: 'Grip and drag', '40665bb5': 'Tire grip type', '46268fee': 'Stripes and stickers', '050257b2': 'Hitch ornament', '7bd41e6f': 'Sissy bar', '11480fe5': 'Sump guard', '8fa5bfc6': 'Window tint', '90c4ff07': 'Tire brand', '983ba8fd': 'Bike rear', '707a6c65': 'Propeller'};
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
   const placeName = s => NAMES[s] || (HEX.test(s) ? '' : cap(s.replace(/^respray_(ext|int|eng|chs|wheel|truckbed)_/, (m, k) => ({int: 'interior ', chs: 'chassis ', truckbed: 'truck bed ', wheel: 'wheel '}[k] || '')).replace(/bumper_f/, 'front bumper').replace(/bumper_r/, 'rear bumper').replace(/bonnet/, 'hood').replace(/\bboot/, 'trunk').replace(/grill/, 'grille').replace(/_/g, ' ')) + (/^respray_/.test(s) ? ' finish' : ''));
   // a place -> [tab, group]
-  const WHERE = [[/^livery/, 'paint', 'livery'], [/^respray_int_/, 'interior', 'intcol'], [/^respray_wheel_/, 'wheels', 'wheels'], [/^(respray_|paint_|manufacturer_paint|main_trim)/, 'paint', 'finish'], [/^(4c41a65e|fb1f80ff|40665bb5)$/, 'car', 'handling'], [/^(engine|intakes|induction|boost|transmission|suspension|aero$|subframe)/, 'car', 'handling'],
+  const WHERE = [[/^(9a9019bc|ae14c0c5|c057654a)$/, 'guns', 'guns'], [/^livery/, 'paint', 'livery'], [/^respray_int_/, 'interior', 'intcol'], [/^respray_wheel_/, 'wheels', 'wheels'], [/^(respray_|paint_|manufacturer_paint|main_trim)/, 'paint', 'finish'], [/^(4c41a65e|fb1f80ff|40665bb5)$/, 'car', 'handling'], [/^(engine|intakes|induction|boost|transmission|suspension|aero$|subframe)/, 'car', 'handling'],
     [/^wheel_/, 'wheels', 'fit'], [/^(rims|tyres|calipers|brakediscs|lights_rims|spare_wheels|sprocket|90c4ff07)/, 'wheels', 'wheels'], [/^(bike_|fuel_tank|7bd41e6f|983ba8fd|11480fe5)/, 'body', 'bike'], [/^(seat|interior|steering|doorcard|plaques|radio|horn)/, 'interior', 'interior'],
     [/^(3b15e7e2|2964c66a|6bb95519|lights|headlights|sirens|searchlight|exhaust_vfx|light_tint|indicator)/, 'lights', 'lights'], [/^plate/, 'plate', 'plate'], [/^(bumper|splitter|diffuser|grill|bullbars|skidplate|spoiler|050257b2)/, 'body', 'front'], [/^(roof|bonnet|snorkel|aerial|windows|8fa5bfc6)/, 'body', 'top'],
     [/^(truckbed|towing|exhaust|cargo|utility|turret|drag_chute|wheelie_bar|707a6c65)/, 'body', 'rear'], [/^(doors|boot|bodyshell|heli_body|wing|sidestep|mudflaps|arch_covers|curbfeelers|badges|sticker|flag|kits|body_kit|chassis|skirt|sign_mesh|46268fee)/, 'body', 'sides']];
   const whereOf = s => { const x = WHERE.find(([re]) => re.test(s)); return x ? [x[1], x[2]] : ['more', 'other']; };
-  const TABS = [['car', 'car'], ['presets', 'star'], ['paint', 'brush'], ['wheels', 'wheel'], ['body', 'body'], ['lights', 'bulb'], ['interior', 'seat'], ['plate', 'plate'], ['merge', 'merge'], ['more', 'more']];
+  const TABS = [['car', 'car'], ['presets', 'star'], ['paint', 'brush'], ['wheels', 'wheel'], ['body', 'body'], ['guns', 'gun'], ['lights', 'bulb'], ['interior', 'seat'], ['plate', 'plate'], ['merge', 'merge'], ['more', 'more']];
   const GROUPS = {paint: ['livery', 'finish'], wheels: ['wheels', 'fit'], body: ['front', 'sides', 'top', 'rear', 'bike'], lights: ['lights'], interior: ['interior', 'intcol'], plate: ['plate'], car: ['handling'], more: ['other', 'unseen']};
   const LOOK_GROUPS = ['work', 'police', 'air', 'road'];
   const LOOK_NAMES = {tow: ['Tow truck', "'70 Reclaimer Tow: the tow rig"], mixer: ['Cement mixer', 'Rubble: the cement drum'], tanker: ['Fuel tanker', 'Fuel trailer: the whole tank'], police: ['Police car', "'19 Buffalo: light bar, siren, push bar, police paint job"], slicktop: ['Unmarked police', "'19 Buffalo: hidden lights and siren, no light bar"], searchlight: ['Police spotlight', 'Stanier G2: the spotlight on the pillar'],
     clarion: ['Clarion top part', 'Clarion: its top part'], mast: ['Sailboat mast', 'Marquis: the mast and its ropes'], airboat: ['Airboat fan', 'Airgator: the big fan in its cage'], rollcage: ['Roll cage', 'V-STR: the cage'], swamproof: ['Swamp buggy roof', 'Swamp buggy: the roof'], snorkel: ['Snorkel (big)', 'Sandking XL'], snorkel2: ['Snorkel (Rancher)', "'86 Rancher"], snorkel3: ['Snorkel (Bison)', 'Bison 1800'],
     stacks: ['Smoke stacks (monster truck)', 'Marshall: two tall pipes'], stacks2: ['Smoke stacks in the bed', 'Kamacho: two pipes'], stack1: ['One tall smoke stack', "'82 Crawler"], mammatus1: ['Glitched tires 1', 'Mammatus paint job 1'], mammatus2: ['Glitched tires 2', 'Mammatus paint job 2'], mammatus3: ['Glitched tires 3', 'Mammatus paint job 3'], mammatus4: ['Glitched tires 4', 'Mammatus paint job 4'], mammatus5: ['Glitched tires 5', 'Mammatus paint job 5']};
   const I = d => `<svg class="ce-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-  const IC = {car: I('<path d="M3 16.5v-4l2.4-.9L8 7.5h7l3.5 4 2.5 1v4h-2"/><path d="M9.3 16.5h5.4M3 16.5h1.7"/><circle cx="7" cy="16.7" r="2"/><circle cx="17" cy="16.7" r="2"/>'), star: I('<path d="m12 4 2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8L7 19l1.1-5.5L4 9.7 9.6 9z"/>'), brush: I('<path d="M19.5 4.5c-4 1-8 4.6-10 8.5l2 2c3.900-2 7.2-6.3 8-10.5z"/><path d="M9 14c-2.600 0-3.3 1.8-3.5 4-.1.9-.9 1.5-1.5 1.5 3 1 7.3.2 7-3.5"/>'),
+  const IC = {gun: I('<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.2"/><path d="M12 2.500v4M12 17.500v4M2.500 12h4M17.500 12h4"/>'), car: I('<path d="M3 16.5v-4l2.4-.9L8 7.5h7l3.5 4 2.5 1v4h-2"/><path d="M9.3 16.5h5.4M3 16.5h1.7"/><circle cx="7" cy="16.7" r="2"/><circle cx="17" cy="16.7" r="2"/>'), star: I('<path d="m12 4 2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8L7 19l1.1-5.5L4 9.7 9.6 9z"/>'), brush: I('<path d="M19.5 4.5c-4 1-8 4.6-10 8.5l2 2c3.900-2 7.2-6.3 8-10.5z"/><path d="M9 14c-2.600 0-3.3 1.8-3.5 4-.1.9-.9 1.5-1.5 1.5 3 1 7.3.2 7-3.5"/>'),
     wheel: I('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5.4"/><circle cx="12" cy="12" r="1.3"/><path d="M12 6.6v4M17 10.3l-3.8 1.300M15.2 16.3l-2.4-3.2M8.8 16.3l2.4-3.2M7 10.300l3.800 1.300"/>'), body: I('<path d="M4 17v-4.500l2-5A2.400 2.400 0 0 1 8.200 6h7.600A2.400 2.400 0 0 1 18 7.500l2 5V17M4 12.500h16M4 17h16"/><path d="M7 14.800h1.500M15.500 14.800H17"/>'), bulb: I('<path d="M4 7c5-2.500 9 0 9 5s-4 7.500-9 5z"/><path d="M16 8.500l4-1M16.500 12H21M16 15.500l4 1"/>'),
     seat: I('<path d="M8 4c2 0 2.500 1 2.700 3l.8 6h3.500c1.600 0 2 .8 2 2v1.500H9.500C8 16.500 7.300 15.800 7 14.500L5.800 7C5.500 5 6.300 4 8 4z"/><path d="M9 16.500V20M15.500 16.500V20M7.500 20h10"/>'), plate: I('<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 14v-4l2 2.500L11 10v4M14 10h3l-3 4h3"/>'), merge: I('<path d="M12 5v14M5 12h14"/>'), more: I('<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="1.800"/><circle cx="9" cy="12" r="1.800"/><circle cx="17" cy="17" r="1.800"/>'),
     x: I('<path d="m6 6 12 12M18 6 6 18"/>'), undo: I('<path d="M8 5 4 9l4 4"/><path d="M4 9h10a5 5 0 0 1 0 10H9"/>'), redo: I('<path d="m16 5 4 4-4 4"/><path d="M20 9H10a5 5 0 0 0 0 10h5"/>'), down: I('<path d="m7 10 5 5 5-5"/>'), check: I('<path d="m5 12.500 4.500 4.500L19 7.500"/>'), search: I('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.500-4.500"/>'), copy: I('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>'), bin: I('<path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/>'), room: I('<path d="M3 20V9l9-5 9 5v11M7 20v-7h10v7M7 16.500h10"/>'), parts: I('<path d="M14.500 6.500a4 4 0 0 0-5 5L4 17l3 3 5.500-5.500a4 4 0 0 0 5-5L15 12l-3-3z"/>')};
@@ -71,12 +71,14 @@
         anyPlaces: new Set(raw.anyPlaces || []), anyBike: new Set(raw.anyBike || []), anyAir: new Set(chunk(raw.anyAir || ''))},   // 2.1.8 Any part on any car
       // 2.1.5 (Trial): what the real saves hold per place (engine car_seen_data.py), the game's police versions of each model, the
       // ground gap of the measured models (engine/neon/stance.json); each one may be missing: then the page says less, never more
+      // 2.1.25 Guns on any vehicle (Trial; engine car_guns.page): [key, word, place, its own vehicle, what it is, its box]
+      guns: (raw.guns || []).map(([k, w, p, own, what, box]) => ({k, w, p, own, what, box})), gunOf: new Map((raw.guns || []).map(g => [g[1], g[0]])), gunPlaces: new Set((raw.guns || []).map(g => g[2])),
       seen: raw.seen && raw.seen.records > 0 ? raw.seen : null, police: raw.police || {}, gaps: raw.gaps || {}, stanceShop: raw.stanceShop || null};
   }
   function load(h) {
     if (D) return Promise.resolve();
     return busy ||= (async () => {
-      try { const raw = await h.request('careditor', {}); if (!raw || !raw.ok) throw new Error(raw?.error || 'data'); D = index(raw); why = ''; window.CarFit?.setGeo(raw.geo); window.CarFit?.setSkeleton(raw.bones, raw.bonehash);   /* HOOK fit */ }
+      try { const raw = await h.request('careditor', {}); if (!raw || !raw.ok) throw new Error(raw?.error || 'data'); D = index(raw); why = ''; window.CarFit?.setGeo(raw.geo); window.CarFit?.setSkeleton(raw.bones, raw.bonehash); window.CarFit?.setGuns?.(D.guns);   /* HOOK fit */ }
       catch (e) { why = String(e?.detail || e?.message || e); }
       busy = null;
     })();
@@ -125,6 +127,7 @@
     if (AIR.includes(c.kind)) return 'own_only';
     if ([...at.values()].some(x => x !== w && (D.fit.policeKit || {})[x] === s)) return 'police_kit';   // engine car_editor.may: a police car keeps its kit
     if ((D.cars[c.hash]?.[s] || []).includes(w) || ownMore(c.hash, s, w)) return '';
+    if (any && D.gunOf.has(w) && c.kind !== 'boat') return D.fit.maxWords && [...at.keys()].filter(p => p !== s).length + 1 > D.fit.maxWords ? 'too_many' : '';   // 2.1.25 Guns on any vehicle (engine car_guns.may)
     if (OWN_ONLY.includes(c.kind)) return 'own_only';
     if (NOT_FOREIGN.test(s)) return 'not_foreign';
     if ((D.fit.policeKit || {})[w]) return 'police_kit';                 // 2.1.5: another model's light bar or marker, also without carfit.js (engine may)
@@ -165,6 +168,7 @@
     // the places of the car with something to pick, and which of them the Car Studio has (place -> [its name there, its list])
     c.ours = new Map(); for (const [k, d] of Object.entries(item.studio?.mods || {})) { const p = D.places[k] || (d.opts[0] && D.home.get(d.opts[0][0])); if (p && !c.ours.has(p)) c.ours.set(p, [k, d]); }
     c.places = [...new Set(c.air ? c.ours.keys() : [...Object.keys(D.cars[c.hash] || {}), ...c.ours.keys(), ...Object.keys(s.f || {}), ...[...now.keys()].filter(p => !isOwn(c, now.get(p)) && donorsOf(now.get(p)).length)])].filter(p => !HIDE.test(p));
+    c.places = c.places.filter(p => !D.gunPlaces.has(p) || (D.cars[c.hash]?.[p] || []).length);      // 2.1.25: a place only a gun of another vehicle made: the Guns tab has it
     // a list with nothing to change is no choice: its one part is on the car, and no other car's may go there
     c.places = c.places.filter(p => canOther(c, p) || (D.cars[c.hash]?.[p] || []).some(w => w !== c.now.get(p)) || (c.ours.get(p)?.[1].opts || []).some(o => o[0] !== c.now.get(p)) || c.at.get(p) !== c.factory.get(p));
     return c;
@@ -177,7 +181,8 @@
   const nameOf = (c, w) => (c && E.h.partOf(c.item, w)) || carbon(D.names[w]) || (c && isOwn(c, w) ? T('option', {n: D.cars[c.hash][D.home.get(w)].indexOf(w) + 1}) : '');
   const carName = h => { if (!D.called) { const by = new Map(E.h.items().map(i => [i.id, i.game || i.name])); D.called = new Map([...Object.entries(D.models), ...[...D.byHash].filter(([, id]) => by.get(id)).map(([x, id]) => [x, by.get(id)])]); } return D.called.get(h) || ''; };
   const wrapName = w => { for (const p of (E.wrapsData && E.wrapsData.places) || []) for (const r of [...(p[3] || []), ...(p[4] || [])]) if (r[0] === w && r[1]) return r[1]; return ''; };   // HOOKS wraps
-  const fullName = (c, w) => nameOf(c, w) || wrapName(w) || (carName(donorsOf(w)[0]) ? T('fromCar', {car: carName(donorsOf(w)[0])}) : T('otherPart'));
+  const gunName = w => { const g = D.guns.find(x => x.w === w), i = g && itemOf(g.own); return g ? `${T('gun_' + g.what)} (${i ? i.game || i.name : g.own})` : ''; };      // 2.1.25
+  const fullName = (c, w) => gunName(w) || nameOf(c, w) || wrapName(w) || (carName(donorsOf(w)[0]) ? T('fromCar', {car: carName(donorsOf(w)[0])}) : T('otherPart'));
   function sorted(c, ws) {                                            // numbers in order, the rest as the game lists them
     const rows = ws.map((w, i) => { const n = String(nameOf(c, w) || ''); return {w, i, k: n.replace(/[-+]?\d+(\.\d+)?/g, '#'), v: (n.match(/[-+]?\d+(\.\d+)?/g) || []).map(Number)}; }), first = new Map(); for (const r of rows) if (!first.has(r.k)) first.set(r.k, r.i);
     return rows.sort((a, b) => first.get(a.k) - first.get(b.k) || a.v.reduce((r, x, i) => r || x - (b.v[i] || 0), 0) || a.i - b.i).map(x => x.w);
@@ -417,6 +422,18 @@
         ${picksHtml(c)}<div class="ce-acts">${btn('carbon', 'brush', T('carbonAll'), '', c.air || !carbonOf(c).length ? 'disabled' : '')}${btn('stock', 'car', T('allFactory'), '', c.air ? 'disabled' : '')}${btn('reset', 'undo', T('resetCar'), '', changes(key()) ? '' : 'disabled')}</div>
         ${arm}${perfHtml(c)}${bars ? `<h3>${esc(T('drives'))}</h3><div class="ce-card">${bars}${hint('drivesNote')}</div>` : ''}${groupsHtml(c, 'car')}`;
     },
+    // 2.1.25 Guns (Trial; the owner, 2026-12-21: "I can add like weapons and stuff on the car studio on any car"): the guns of the
+    // game's armed vehicles as cards, one press on, one press off; one gun a place (another one takes it). A gun this car never has
+    // asks once a visit (gunWarn). Where the game puts it: engine car_guns.py; the 3D view shows that very place (car3d.js fitCheck)
+    guns(c) {
+      if (!D.guns.length) return none('emptyTab');
+      if (AIR.includes(c.kind) || c.kind === 'boat') return `<p class="ce-hint">${esc(T('gunsAir'))}</p>`;
+      const own = D.guns.some(g => isOwn(c, g.w)), how = window.GaragePage?.tx ? window.GaragePage.tx({lang: E.h.lang}, 'armedHow') : '';
+      const card = g => { const on = c.at.get(g.p) === g.w, fac = c.factory.get(g.p) === g.w, x = itemOf(g.own), out = !on && D.guns.find(o => o.p === g.p && c.at.get(o.p) === o.w), seen = on && (E.gunSeen || new Map()).get(c.hash + g.w);
+        return `<button type="button" class="ce-look ce-gun${on ? ' on' : ''}" id="ce-gun-${g.k}" data-ce="gun" data-v="${g.k}" aria-pressed="${on}" ${on && fac ? 'disabled' : ''}><span class="ce-pic" aria-hidden="true">${x ? pic(x) : ''}</span><span class="ce-gun-t"><b>${esc(T('gun_' + g.what))}</b><small>${esc(T('fromCar', {car: x ? x.game || x.name : g.own}))}</small>${fac ? `<small class="ce-gun-o">${esc(T('gunOwn'))}</small>` : ''}${seen ? `<small class="ce-gun-s">${esc(seen)}</small>` : ''}${out ? `<small class="ce-gun-x">${esc(T('gunSwap', {gun: gunName(out.w)}))}</small>` : ''}</span><i aria-hidden="true">${IC.check}</i></button>`; };
+      const g = E.gunAsk && D.guns.find(x => x.k === E.gunAsk), ask = g ? `<div class="ce-anyask" role="alertdialog" aria-labelledby="ce-gunask-t" aria-describedby="ce-gunask-d"><b id="ce-gunask-t">${esc(gunName(g.w))}</b><p id="ce-gunask-d">${esc(T('gunWarn'))}</p><div class="ce-acts">${btn('gunYes', 'check', T('anyYes'), '', 'id="ce-gun-yes"')}${btn('gunNo', 'x', T('anyNo'))}</div></div>` : '';
+      return `<h3>${esc(T('t_guns'))} ${chip()}</h3><p class="ce-hint warn">${esc(T('gunsIntro'))}</p>${how ? `<p class="ce-hint">${esc(how)}</p>` : ''}${ask}<div class="ce-looks ce-guns" role="group" aria-label="${esc(T('t_guns'))}">${D.guns.map(card).join('')}</div><p class="ce-hint ce-gun-tell"><b>${esc(T('gunsTell'))}</b></p>${own ? '' : `<p class="ce-hint">${esc(T('gunsWhere'))}</p>`}`;
+    },
     // 2.1.5: the police card and the tail lights first, then the places of the lights
     lights(c) {
       if (!E.wrapsColours && !colNo && (D.police[c.hash] || []).length && window.CarWraps && !colTry) void coloursKnown(c).then(() => { if (E.el && E.wrapsColours && E.tab === 'lights') draw('body'); });
@@ -494,7 +511,7 @@
   //   preview  only in the 3D view: a colour tried there (never saved)
   const V_ORDER = ['yes', 'likely', 'unknown', 'no', 'preview'], HEIGHT = /^suspension(_front|_rear)?$/, WINDOW_TINT = '8fa5bfc6';
   function fitOf(c, p, w) {                                           // the fit check's word on a part of another car, or null
-    const F = window.CarFit; if (!F) return null;
+    const F = window.CarFit; if (!F || D.gunOf.has(w)) return null;
     if (F.kindOf(p) === 'wheel') return {v: 'fits', why: 'wheels'};
     const joints = (D.mount.get(w) || []).map(i => (D.fit.bonehash || [])[i]).filter(Boolean);
     try { return F.verdict(c.hash, w) || F.estimateFor(c.hash, w, p, {model: (D.fit.made || {})[w], joints}) || null; } catch { return null; }
@@ -503,6 +520,7 @@
     const fac = c.factory.get(p) || '', seen = D.seen ? D.seen.places[p] || 0 : null, hand = (D.fit.handlingPlaces || []).includes(p), stance = HEIGHT.test(p) || /^wheel_/.test(p);
     if (p === WINDOW_TINT) return ['no', T('vw_window')];
     if (w === fac) return ['yes', T('vw_back')];
+    if (D.gunOf.has(w) && !isMine(c, w)) return ['unknown', T('gunVerdict')];      // 2.1.25
     if ((c.s.a || {})[p] === w) return ['unknown', T('anyWarn')];         // 2.1.8 Any part on any car: on after its warning
     if ((D.fit.drops || {})[p] && !isMine(c, w)) return ['no', T('vw_dropped')];
     if (D.fit.dmg && D.fit.dmg.has(w)) return ['unknown', T('vw_damaged')];          // engine car_names.json: a damaged version
@@ -664,8 +682,8 @@
     return donorMemo.l;
   }
   const tabHtml = c => (TAB[E.tab] ? TAB[E.tab](c) : groupsHtml(c, E.tab)) || none('emptyTab');
-  const moved = (c, t) => [...new Set([...c.at.keys(), ...c.now.keys()])].some(p => (whereOf(p)[0] === t || (t === 'wheels' && /^suspension/.test(p) && !!window.CarStance)) && !HIDE.test(p) && c.at.get(p) !== c.now.get(p));
-  const tabSet = (c, t) => (t === 'plate' && !!c.s.p) || (t === 'car' && !!c.s.b) || (t === 'paint' && !!c.s.t) || (t === 'wheels' && !!c.s.r) || (t === 'merge' ? Object.entries(c.s.f || {}).some(([p, w]) => !isMine(c, w) && w !== c.factory.get(p)) : moved(c, t));
+  const moved = (c, t) => [...new Set([...c.at.keys(), ...c.now.keys()])].some(p => !(D.gunPlaces.has(p) && !(D.cars[c.hash]?.[p] || []).length) && (whereOf(p)[0] === t || (t === 'wheels' && /^suspension/.test(p) && !!window.CarStance)) && !HIDE.test(p) && c.at.get(p) !== c.now.get(p));
+  const tabSet = (c, t) => (t === 'plate' && !!c.s.p) || (t === 'car' && !!c.s.b) || (t === 'paint' && !!c.s.t) || (t === 'wheels' && !!c.s.r) || (t === 'merge' ? Object.entries(c.s.f || {}).some(([p, w]) => !isMine(c, w) && w !== c.factory.get(p)) : t === 'guns' ? D.guns.some(g => (c.at.get(g.p) === g.w) !== (c.now.get(g.p) === g.w)) : moved(c, t));
 
   // ---- the page itself
   const box = sel => E.el.querySelector(sel);
@@ -738,6 +756,11 @@
       st.on('off', () => { if (E.stage !== st) return; E.h.off3d(); show(); });
       st.on('colour', d => { E.colour = d.colour; });
       st.on('ready', () => { if (E.stage === st) tools(); });
+      st.on('fit', d => {                                              // 2.1.25: how much of a gun shows on this car, on its card too
+        if (E.stage !== st || !D || !window.CarFit?.gunText) return;
+        const was = JSON.stringify([...(E.gunSeen ||= new Map())]); for (const x of d.parts || []) if (D.gunOf.has(x.part)) { const s = window.CarFit.gunText(x.j, E.h.lang); if (s) E.gunSeen.set(d.hash + x.part, s); }
+        if (E.tab === 'guns' && was !== JSON.stringify([...E.gunSeen])) draw('body');
+      });
       st.on('fit', d => { if (E.stage === st) window.CarFit?.chip(E.stageEl, d, {lang: E.h.lang, name: w => { const c = car(); return c ? fullName(c, w) : w; }, onOff: w => { const c = car(), p = D.home.get(w); if (c && p && c.at.get(p) === w) edit(s => setPart(c, p, c.at.get(p) === c.now.get(p) ? '' : null, s), {whole: true}); },
         // 2.1.8: this car's own part that fits in the game (the same name, or the nearest look-alike), one button
         twin: w => { const c = car(), p = D.home.get(w), t = c && p && c.at.get(p) === w ? twinOf(c, p, w) : null; return t ? {name: nameOf(c, t.w), same: t.same} : null; },
@@ -786,10 +809,10 @@
     const on = !!E.stage?.v, room = !!E.stage?.opt?.room, c = D && car();
     el.innerHTML = on ? `<button type="button" data-ce="only" aria-pressed="${E.only}" ${c && Object.keys(c.s).length ? '' : 'disabled'}>${IC.parts}<span>${esc(T('partsOnly'))}</span></button><button type="button" data-ce="room" aria-pressed="${room}">${IC.room}<span>${esc(T('workshop'))}</span></button>` : '';
   }
-  const VIEW = {wheels: 'wheels', interior: 'inside', plate: 'back', lights: 'front', body: 'front', paint: 'front'};
+  const VIEW = {wheels: 'wheels', interior: 'inside', plate: 'back', lights: 'front', body: 'front', paint: 'front', guns: 'front'};
 
   async function pickCar(id, own) {
-    Object.assign(E, {id, own, open: '', q: '', page: 1, donor: '', foreign: '', colour: '', down: E.down === 'none' ? '' : E.down, code: '', said: '', ask: null});
+    Object.assign(E, {id, own, open: '', q: '', page: 1, donor: '', foreign: '', colour: '', down: E.down === 'none' ? '' : E.down, code: '', said: '', ask: null, gunAsk: ''});
     draw();
     if (!D) { await load(E.h); if (!E.el) return; draw(); }
     if (D && !own && !E.base.has(id) && D.ids[id]) {
@@ -824,6 +847,7 @@
     return pickCar(...at);
   }
   function close() {
+    E.gunYes = false; E.gunAsk = '';                                    // 2.1.25: the guns ask again on the next visit
     if (!E.el) return;
     E.stage?.dispose(); E.stage = null; E.stageEl = null;
     clearTimeout(E.syncT); E.el.remove(); E.el = null; document.documentElement.classList.remove('ce-on');
@@ -868,6 +892,7 @@
     if (e.defaultPrevented) return;
     const id = e.target.id || '', text = /^(INPUT|TEXTAREA)$/.test(e.target.tagName || '');
     e.stopPropagation();
+    if (e.key === 'Escape' && E.gunAsk) { e.preventDefault(); box('[data-ce="gunNo"]')?.click(); return; }
     if (e.key === 'Escape' && E.ask) { e.preventDefault(); E.ask = null; draw('body'); return; }
     if (e.key === 'Escape') { e.preventDefault(); if (E.open) { const p = E.open; E.open = ''; draw('body'); document.getElementById('ce-r-' + ({'#rims': 'rims', '#finish': 'fin'}[p] || p))?.focus?.({preventScroll: true}); } else close(); return; }
     if ((e.ctrlKey || e.metaKey) && !text && /^[zy]$/i.test(e.key)) { e.preventDefault(); step(!(e.shiftKey || /y/i.test(e.key))); return; }
@@ -888,7 +913,7 @@
     if (a === 'car') { if ((b.dataset.own ? 'own:' + b.dataset.own : b.dataset.id) !== key()) void pickCar(b.dataset.id, b.dataset.own || ''); return; }
     if (a === 'on3d') { E.down = ''; E.h.on3d(); return show('', true); }
     const c = D && car(); if (!c) return;
-    if (a === 'tab') { const was = E.tab; Object.assign(E, {tab: v, open: '', q: '', page: 1, donor: '', foreign: '', said: '', ask: null}); draw('body'); box('.ce-body').scrollTop = 0; if (E.stage?.shown && v !== was) { if (VIEW[v]) E.stage.view(VIEW[v]); else if (VIEW[was]) E.stage.view('front'); } return; }
+    if (a === 'tab') { const was = E.tab; Object.assign(E, {tab: v, open: '', q: '', page: 1, donor: '', foreign: '', said: '', ask: null, gunAsk: ''}); draw('body'); box('.ce-body').scrollTop = 0; if (E.stage?.shown && v !== was) { if (VIEW[v]) E.stage.view(VIEW[v]); else if (VIEW[was]) E.stage.view('front'); } return; }
     if (a === 'open') {
       Object.assign(E, {open: E.open === p ? '' : p, foreign: '', q: '', page: 1}); draw('body'); if (!E.open) return;
       const el = document.getElementById(b.id), y = box('.ce-body'), r = el?.getBoundingClientRect?.(), z = y?.getBoundingClientRect?.(); if (r && z && (r.top > z.bottom - 180 || r.top < z.top)) y.scrollTop += r.top - z.top - 8;
@@ -899,6 +924,16 @@
     if (a === 'page') { E.page++; return draw('body'); }
     if (a === 'donor') { Object.assign(E, {donor: v, open: '', q: '', page: 1, ask: null}); draw('body'); box('.ce-body').scrollTop = 0; return; }
     if (a === 'fit') { E.fit = !E.fit; return draw('body'); }
+    // 2.1.25 Guns (Trial): on, off, another one in its place; the first gun this vehicle never has asks (gunWarn)
+    if (a === 'gun' || a === 'gunYes') {
+      const g = D.guns.find(x => x.k === (a === 'gun' ? v : E.gunAsk)); if (a === 'gunYes') E.gunYes = true; E.gunAsk = ''; if (!g) return draw('body');
+      if (a === 'gun' && c.at.get(g.p) === g.w) return void edit(s => setPart(c, g.p, c.now.get(g.p) === g.w ? '' : null, s), {whole: true});
+      const other = !!mayNot(c, g.w, c.at); if (mayNot(c, g.w, c.at, true)) { draw('body'); return say(T('noneFit')); }
+      if (other && !E.gunYes) { E.gunAsk = g.k; draw('body'); box('#ce-gun-yes')?.focus({preventScroll: false}); return; }
+      if (!edit(s => { setPart(c, g.p, g.w, s); if (other && (s.f || {})[g.p] === g.w) (s.a ||= {})[g.p] = g.w; }, {focus: D.draws.has(g.w) ? g.w : ''})) draw('body');
+      return void document.getElementById('ce-gun-' + g.k)?.focus?.({preventScroll: true});
+    }
+    if (a === 'gunNo') { const k = E.gunAsk; E.gunAsk = ''; draw('body'); document.getElementById('ce-gun-' + k)?.focus?.({preventScroll: true}); return; }
     if (a === 'any') { E.any = !E.any; E.ask = null; return draw('body'); }       // 2.1.8 Any part on any car (Trial)
     if (a === 'anyNo') { E.ask = null; draw('body'); return; }
     if (a === 'anyYes' && E.ask) { const {p: p2, w: w2} = E.ask; E.ask = null; return void edit(s => { setPart(c, p2, w2, s); if ((s.f || {})[p2] === w2) (s.a ||= {})[p2] = w2; }, {focus: D.draws.has(w2) ? w2 : ''}); }
@@ -956,7 +991,7 @@
     E.h = E.h || h;
     if (!D) { const n = Object.keys(s.f || {}).length + Object.keys(s.d || {}).length + (s.t ? 1 : 0); return n ? [T('parts', {n})] : []; }
     const at = p => placeName(p) || T('list', {n: p.slice(0, 4).toUpperCase()});
-    return [...Object.entries(s.f || {}).map(([p, w]) => { const n = carbon(D.names[w]) || carName(donorsOf(w)[0]); return at(p) + (n ? ': ' + n : '') + ((s.a || {})[p] === w ? ` (${T('anyTag')})` : ''); }), ...Object.keys(s.d || {}).map(p => `${at(p)}: ${T('takeOff')}`), ...(s.t ? [`${T('finish')}: ${D.finishes.find(f => f.h === s.t)?.n || ''}`] : [])];
+    return [...Object.entries(s.f || {}).map(([p, w]) => { const n = gunName(w) || carbon(D.names[w]) || carName(donorsOf(w)[0]); return at(p) + (n ? ': ' + n : '') + ((s.a || {})[p] === w ? ` (${T('anyTag')})` : ''); }), ...Object.keys(s.d || {}).map(p => `${at(p)}: ${T('takeOff')}`), ...(s.t ? [`${T('finish')}: ${D.finishes.find(f => f.h === s.t)?.n || ''}`] : [])];
   }
   // the place of a slot of the Car Studio; one without a name of its own there (Wheelie Bar): where its first part goes
   const placeOf = slot => { if (!D) return ''; if (D.places[slot] || slot === 'livery') return D.places[slot] || slot;
