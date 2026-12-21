@@ -266,6 +266,7 @@ import look_hair as LH
 import money
 import new_looks
 import play_as as PA
+import save_looks
 import worn_marks as WM
 from play_as import PlayAsError
 from sgx import barberdata as BD, charlooksdata as CD, featurelib as fl, guns, items, jsonedit as je, levels as LV
@@ -389,15 +390,25 @@ for _k in new_looks.same_head():
     if not _NOT.search(CL.PRESETS[_k]['name']):
         del CL.PRESETS[_k]
 _TABLE += tuple((WHO.index(who), i, i, name, '') for who, i, name, *_ in new_looks.D.NEW)      # 2026-12-16: the alien and the others
+# 2.1.21 (the owner, 2026-12-20, a friend's save: "demon and lord demon ... we need them exactly!"): two looks copied from that save kit
+# for kit, after same_head above, which would take them out (they share their heads with demon_fast and demon_slow): save_looks.py
+# They take the place of the two demon looks of the same heads (one card a head): Fast Demon and Slow Demon leave his table, as same_head
+# does it, so every reader names the look that is on; a save an older version wrote with one of them reads as the new one and is put
+# right by the next pick. Their old names stay words to find them by (save_looks.REPLACES, _AKA below).
+save_looks.register()
+for _k in save_looks.REPLACES:
+    CL.PRESETS.pop(_k, None)
+_TABLE = tuple(x for x in _TABLE if (WHO[x[0]], x[1]) not in save_looks.REPLACES)
 # 2.1.8 JOH HOSTESS: tested by the owner on his PS5 ('ps5'). Before _more(): her head is that of Save Garage's Tourist Vacation Shopping
 # (F), which leaves the cards then (one look a head), as his own 1.65.0 tells the two apart by their share of kits
 _TABLE += ((HO.INV, HO.ID, HO.ID, HO.NAME, 'ps5'),)
+_TABLE += tuple((inv, i, i, name, 'ps5') for inv, i, name in save_looks.LOOKS)      # 2.1.22: the owner's PS5 test, 2026-12-20 (his photos); after JOH Hostess, the first card
 _TABLE += _more()
 # 2.1.9 (the owner, 2026-12-19, his PS5 photo of it: "This is Hulk ... Name him Hulk"): Jason's look kyle_monster, Save Garage's "Farm
 # Monster Man", is Hulk on its card, in the log and in every other line; its old name and "monster" stay words to find it by (_AKA).
 # His own photo is its card's picture (app.characters_looks: ui/characters/hulk.webp), with no credit line. Lucia's Farm Monster stays
 _RENAME = {(1, 'kyle_monster'): 'Hulk'}
-_AKA = {(1, 'kyle_monster'): 'Farm Monster Man monster'}
+_AKA = {(1, 'kyle_monster'): 'Farm Monster Man monster', **save_looks.AKA}
 _TABLE = tuple((inv, i, sg, _RENAME.get((inv, i), name), seen) for inv, i, sg, name, seen in _TABLE)
 _SG = {(inv, i): sg for inv, i, sg, _, _ in _TABLE}          # our id -> his preset id
 _OURS = {(inv, sg): i for inv, i, sg, _, _ in _TABLE}

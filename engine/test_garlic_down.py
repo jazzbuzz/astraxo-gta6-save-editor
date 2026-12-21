@@ -19,6 +19,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 import app  # noqa: E402
+import tempfile  # noqa: E402
+
+# 2.1.23: Velocity is on by default since 2.1.21; these checks are of GarlicSaves' "down" path, so Velocity is off here, in a
+# switch file of this test's own (as test_no_key; never the real api.vty.dev, never the project's data folder)
+app.VELOCITY_FILE = Path(tempfile.mkdtemp(prefix='gse-gdown-')) / 'velocity.json'
+app.VELOCITY_FILE.write_text('{"on": false}', 'utf-8')
 
 ok = bad = 0
 

@@ -4132,9 +4132,9 @@
     if (Object.keys(s).length) studio.set(id, s); else studio.delete(id);
     render();
   }
-  function studioTick(c) {                 // Done: the car goes on the list as the checkbox would put it there
-    if (!c || blocked() || basket.veh.has(c.id)) return;
-    if (phoneOpen() && rpCanIn(c) && !isCrash(c) && phoneNow().left > 0) { basket.veh.add(c.id); syncPicks(); }
+  function studioTick(c, sure = false) {   // Done: the car goes on the list as the checkbox would put it there (sure: "Add anyway"
+    if (!c || blocked() || basket.veh.has(c.id)) return;   // pressed for a car players report a crash with, 2.1.21)
+    if (phoneOpen() && rpCanIn(c) && (sure || !isCrash(c)) && phoneNow().left > 0) { basket.veh.add(c.id); syncPicks(); }
   }
   function studioSummary(c, key = c.id) {
     const s = studio.get(key) || {}, rim = s.r && (studioData?.rims || []).find(r=>r.h === s.r);
@@ -5954,7 +5954,11 @@
   // a shared car's pick '<id>|x=<parts>' into the phone list: '' when added, else why not (the checks carTile and studioTick
   // use). A list that takes no car for another reason than being full (no car out of a garage to put it beside, too many
   // items) says so in its own words, {text}: "full, remove a car" would be wrong there (a new save has no car at all)
-  function shareAddCar(pick) {
+  // 2.1.21 (the owner, 2026-12-20: a Marshall code said "This save has no phone car list"; then "Add everything ... Who cares?"): a
+  // code's car that players report a crash with (isCrash) goes in like any other, marked Trial and "Can crash the game" as in Review;
+  // a car that cannot go in for another reason says that reason, never 'phone' (that is only for a save without a phone car list).
+  // sure: kept for share.js's "Add anyway" (no longer asked)
+  function shareAddCar(pick, sure = false) {
     const m = /^([a-z0-9_]{1,64})\|x=((?:[0-9a-f]{8})+)$/.exec(String(pick || ''));
     if (!m) return 'bad';
     if (blocked()) return 'blocked';
@@ -5965,14 +5969,15 @@
     if (c.owned) return 'owned';
     if (c.locked || (isTrial(c) && !trialsOpen())) return 'locked';
     if (c.garage !== null && c.garage !== undefined && garageTicked(c.garage)) return 'garage';
+    if (famShut(c)) return 'owned';                                // another version of this car is in the save or picked
     const st = phoneNow();
     if (st.left <= 0) return ['full','over','picks'].includes(st.why) ? 'full' : {text:phoneText(st)};
     if (studio.has(c.id) && !studio.get(c.id).x) return 'build';   // your own Car Studio build of this car stays
     const was = studio.get(c.id);
-    studio.set(c.id, {x:m[2]}); studioTick(c);
+    studio.set(c.id, {x:m[2]}); studioTick(c, true);           // the owner, 2026-12-20: "Add everything": a code's car on the crash list goes in too (Trial)
     if (basket.veh.has(c.id)) return '';
     if (was) studio.set(c.id, was); else studio.delete(c.id);
-    return 'phone';
+    return rpCanIn(c) ? 'phone' : 'locked';
   }
   // ---- 2026-12-11 Car parts codes (Trial): ui/share-parts.js. The parts of a code go into this car's own Car Studio
   // choices (studio: 'own:<record>' or '<id>'), beside the choices made there before. The Car Studio shows them and can

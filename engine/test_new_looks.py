@@ -36,6 +36,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import characters as C  # noqa: E402
+import save_looks  # noqa: E402
 import colour_rows as CR  # noqa: E402
 import money  # noqa: E402
 import new_looks as N  # noqa: E402
@@ -135,15 +136,21 @@ def part1():
     check(json.dumps([{'%s/%s' % k: v for k, v in CL.PRESETS.items()}, CL.ROLES, sorted(CL.WORN_KITS), {k: v for k, v in CL._PRESET_KITS.items()}], sort_keys=True, default=str) == snap,
           'register() a second time changes nothing')
     mon = sorted(i for (inv, i), x in looks.items() if x['kind'] == 'monster')
-    check(len(mon) == 16 and {'alien', 'demon_boss', 'demon_slow', 'demon_exploder', 'demon_fast', 'farm_monster', 'ghost', 'ghost_2', 'ghost_3', 'mister_mangrove', 'merman',
+    # 2.1.21 (save_looks.py): Demon and Lord Demon, copied from a player's save, take the cards of demon_fast and demon_slow (same heads)
+    check(len(mon) == 16 and {'alien', 'demon_boss', 'lord_demon', 'demon_exploder', 'demon_save', 'farm_monster', 'ghost', 'ghost_2', 'ghost_3', 'mister_mangrove', 'merman',
                               'kyle_monster', 'beelzebub', 'the_destroyer', 'firewitch', 'swamp_witch'} == set(mon), 'The page gets 16 monsters', mon)
     own_body = sorted(i for (inv, i), x in looks.items() if x.get('ownBody'))
-    check(own_body == ['alien', 'demon_boss', 'demon_exploder', 'demon_slow'] and all(looks[(1, i)]['clothes'] and looks[(1, i)]['try'] for i in own_body),
-          'A body of its own: the alien and three demons, each with a switch for it, as clothes nobody has tried', own_body)
+    check(own_body == ['alien', 'demon_boss', 'demon_exploder'] and all(looks[(1, i)]['clothes'] and looks[(1, i)]['try'] for i in own_body)
+          and looks[(1, 'lord_demon')]['clothes'] and not looks[(1, 'lord_demon')].get('ownBody') and not looks[(1, 'lord_demon')].get('try'),
+          'A body of its own: the alien and two demons, each with a switch for it, as clothes nobody has tried (2.1.21: Lord Demon wears his save\'s clothes)', own_body)
     check(all(looks[(1, i)]['body'] is False for i in ('ghost', 'ghost_2', 'ghost_3', 'kent_paul')) and 'extraterrestrial' in (looks[(1, 'alien')].get('aka') or '').lower(),
           'The ghosts and Kent Paul are a face and hair; the alien can be found by other words too')
-    check([x[1] for x in C._TABLE[33:60]] == [x[1] for x in D.NEW] and len(C._TABLE) == len({x[:2] for x in C._TABLE}) and all(C._TABLE[k][1] == C._TABLE[k][2] for k in range(33, 60)),
-          'Every look once in the table; the new ones after the first 33, by their own ids')
+    gone = {i for _, i in save_looks.REPLACES}                # 2.1.21: their cards are Demon's and Lord Demon's (save_looks.py)
+    new = [x[1] for x in D.NEW if x[1] not in gone]
+    check([x[1] for x in C._TABLE[33:33 + len(new)]] == new and len(C._TABLE) == len({x[:2] for x in C._TABLE})
+          and all(C._TABLE[k][1] == C._TABLE[k][2] for k in range(33, 33 + len(new))) and not gone & {x[1] for x in C._TABLE}
+          and [x[1] for x in C._TABLE if x[1] in ('demon_save', 'lord_demon')] == ['lord_demon', 'demon_save'],
+          'Every look once in the table; the new ones after the first 33, by their own ids (and Demon, Lord Demon in place of two)')
 
 
 # ---- PART 2 ----

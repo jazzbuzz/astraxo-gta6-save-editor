@@ -77,7 +77,8 @@
     if (!m) return '';
     const go = m.go === 'cars' ? h.button(h.tv('shcGo', {tab:h.t('tabVehicles')}), 'shcGoCars', 'row-btn shc-go')
       : m.go ? h.button(h.tv('shcGo', {tab:h.t('tabOutfits')}), 'shcGoOutfits', 'row-btn shc-go', false, `data-who="${m.go.who === 1 ? 1 : 0}" data-slot="${h.esc(m.go.slot || '')}"${m.go.key ? ` data-key="${h.esc(m.go.key)}"` : ''}`) : '';
-    return `<div class="shc-said"><p class="oe-check ${m.kind} shc-msg" role="status">${h.icon(m.kind === 'ok' ? 'check' : 'alert')}<span>${h.esc(m.text)}</span></p>${go}</div>`;
+    const sure = m.sure ? h.button(`${h.t('vfCrashAdd')} (${h.t('trialTag')})`, 'shcAddCarSure', 'row-btn shc-go', false, `data-key="${h.esc(key)}"`) : '';   // 2.1.21
+    return `<div class="shc-said"><p class="oe-check ${m.kind} shc-msg" role="status">${h.icon(m.kind === 'ok' ? 'check' : 'alert')}<span>${h.esc(m.text)}</span></p>${go}${sure}</div>`;
   }
   const trial = h => `<span class="tag trial">${h.esc(h.t('trialTag'))}</span>`;
   const whoName = (h, n) => h.who[n === 1 ? 1 : 0];
@@ -463,15 +464,16 @@
   // a car: into the phone list basket, the way a saved look gets there (app.js shareAddCar). These answers have their car, or
   // the one to take out, in Vehicles: the message has a button that goes there
   const IN_CARS = new Set(['already', 'picked', 'owned', 'garage', 'full', 'build']);
-  async function addCar(h, key, r) {
+  async function addCar(h, key, r, sure = false) {      // sure: "Add anyway" for a car players report a crash with (2.1.21)
     if (!r?.pick || S.busy) return;
     const run = S.run = {}; S.busy = key; S.msgs.delete(key); h.render();
     const sel = h.selected();   // the save this car goes to: another save picked while its car list loads gets nothing
     try { await h.loadCars(); } catch { /* its error shows as a why below */ }
     if (S.run !== run) return;   // ended while its car list loaded (endRun): it adds nothing and says nothing
     if (h.selected() !== sel) { S.msgs.set(key, {kind:'bad', text:h.t('shcWait')}); endRun(); h.render(); return; }
-    const why = h.addCar(r.pick), own = why && typeof why === 'object' ? String(why.text || '') : '';   // own: a reason in the car list's words
-    S.msgs.set(key, why ? {kind:why === 'already' ? 'ok' : 'bad', text:own || h.t('shcCarWhy_' + why) || h.tv('shcWhyOther', {code:why}), go:IN_CARS.has(why) ? 'cars' : ''}
+    const why = h.addCar(r.pick, sure), own = why && typeof why === 'object' ? String(why.text || '') : '';   // own: a reason in the car list's words
+    const crash = why === 'crash' ? `${h.t('vfCrash')}. ${h.t('vfCrashWhy')}` : '';      // 2.1.21: the Vehicles list's own words for it
+    S.msgs.set(key, why ? {kind:why === 'already' ? 'ok' : 'bad', text:own || crash || h.t('shcCarWhy_' + why) || h.tv('shcWhyOther', {code:why}), go:IN_CARS.has(why) ? 'cars' : '', sure:why === 'crash'}
       : {kind:'ok', added:true, text:h.tv('shcCarAdded', {name:r.game || r.name || r.id, button:h.t('generate')}), go:'cars'});   // 2.1.8 HOOK: 'added' (Paste a code's Undo)
     endRun(); h.render();
   }
@@ -647,6 +649,7 @@
       case 'shcDlgCopy': if (HEX8.test(k) && S.dlg?.k === k) void makeCar(h, k); return true;
       case 'shcDlgClose': close(h); return true;
       case 'shcGoCars': h.goCars(); return true;
+      case 'shcAddCarSure': { const key = String(el.dataset.key || ''), r = readOf(key); if (r?.kind === 'vehicle') void addCar(h, key, r, true); return true; }
       case 'shcGoOutfits': { const r = el?.dataset?.key ? readOf(String(el.dataset.key)) : null; if (r?.kind === 'outfit') void h.openOutfit(r); else h.goOutfits(n, HEX8.test(slot) ? slot : ''); return true; }
       default: return false;
     }

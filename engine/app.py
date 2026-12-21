@@ -105,7 +105,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.1.21'
+VERSION = '2.1.22'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -164,6 +164,7 @@ def py_cmd(mod, *args):
     head = [PY, '--mod'] if FROZEN else [PY, '-u', str(ROOT / 'engine' / 'main.py'), '--mod']
     return head + [mod, *map(str, args)]
 LOCK = threading.RLock()
+CANCEL = threading.Event()   # 2.1.23: Cancel pressed during this job (a Velocity unlock stops; it has no helper process to end)
 
 def migrate_data():
     """Copy the key, pairing, console choice and learned vehicles from the old AppData folders (the real one and any
@@ -247,6 +248,15 @@ def velocity_on():
 def svc():
     """The save service that works now: Velocity while its switch is on, else GarlicSaves."""
     return V if velocity_on() else G
+
+
+def service_reachable():
+    """2.1.23: the page's network check. Velocity while it is on, and GarlicSaves too when Velocity does not answer (it is the
+    backup); up to 2.1.22 the bar's Check again asked GarlicSaves only, so a slow GarlicSaves blocked every button with
+    "Cannot reach the decryption service" while Velocity worked."""
+    if svc().reachable():
+        return True
+    return velocity_on() and G.reachable()
 
 # Mac and Linux: every user of the computer can read the command line of a running program (ps), and curl's held the
 # GarlicSaves key and a job's token. There curl reads these headers from its input instead ('-H', '@-': curl 7.55 or
@@ -689,6 +699,7 @@ def start_job(kind, fn):
     with LOCK:
         if JOB['status'] == 'running':
             raise Fail('busy')
+        CANCEL.clear()
         JOB.update(id=JOB['id'] + 1, kind=kind, status='running', stage='starting', needPower=False, progress=None, error=None, hint=None, waitUntil=None, log=[],
                    choice=None, friend=None, sg=None, started=round(time.time(), 1))      # started: the page shows the elapsed time
 
@@ -701,7 +712,10 @@ def start_job(kind, fn):
             result = {'status': 'done'}
         except Fail as e:
             log('FAIL %s %s' % (e.code, e.detail))
-            result = {'status': 'error', 'error': _job_error(e.code, str(e.detail), e)}
+            if e.code == 'cancelled':           # 2.1.23: the user's Cancel: no error screen, the page is back where it was
+                result = {'status': 'cancelled', 'error': None}
+            else:
+                result = {'status': 'error', 'error': _job_error(e.code, str(e.detail), e)}
         except Exception as e:
             log(traceback.format_exc()[-600:])
             result = {'status': 'error', 'error': _job_error('garlic_busy', LIMIT_DETAIL, e) if isinstance(e, garlic.GarlicRateLimited) else _job_error('internal', repr(e), e)}
@@ -1704,6 +1718,7 @@ UNLOCK_JOB_BYTES = 64 << 20         # per job: GarlicSaves sits behind Cloudflar
 UNLOCKED = DATA / 'cache' / 'unlocked'      # unlocked copies by fingerprint, so the same save file is never unlocked twice
 UNLOCKED_DAYS = 7
 DECRYPTING = re.compile(r'Decrypting \S+ \((\d+)/(\d+)\)')
+VELOCITY_DONE = re.compile(r'^Unlocked \d+ of \d+ \((\d+)/(\d+)\)')     # 2.1.23: velocity.decrypt_many, one line per save back
 
 
 def fingerprint(f):
@@ -1722,7 +1737,9 @@ def unlock_files(files, out_dir, on_status, on_log):
     if velocity_on() and V.saves_open():          # asked with 5 bytes first: no save goes out while Velocity refuses them
         try:
             log('unlocking with Velocity (Trial)')
-            return V.decrypt_many(files, out_dir, on_status=on_status, on_log=on_log)
+            return V.decrypt_many(files, out_dir, on_status=on_status, on_log=on_log, abort=CANCEL.is_set)
+        except velocity.VelocityCancelled:
+            raise Fail('cancelled', 'you cancelled the unlock')
         except velocity.VelocityClosed as e:
             V.saves_closed = True
             log('%s: GarlicSaves unlocks the saves, as before' % e)
@@ -1730,7 +1747,20 @@ def unlock_files(files, out_dir, on_status, on_log):
             if not G.key:
                 raise
             log('Velocity could not unlock (%s): GarlicSaves unlocks the saves' % str(e)[:160])
-    return G.decrypt_many(files, out_dir, on_status=on_status, on_log=on_log)
+    if CANCEL.is_set():
+        raise Fail('cancelled', 'you cancelled the unlock')
+    groups = unlock_groups([Path(f) for f in files]) if len(files) > 1 else [list(files)]
+    if len(groups) == 1:
+        return G.decrypt_many(files, out_dir, on_status=on_status, on_log=on_log)
+    out = {}                                      # 2.1.23: Velocity has all of them in one go; GarlicSaves wants ~64 MB a job
+    for g in groups:
+        try:
+            out.update(G.decrypt_many([str(f) for f in g], out_dir, on_status=on_status, on_log=on_log))
+        except garlic.GarlicError:
+            if not out:
+                raise
+            break                                 # what came back is used; the rest go again on their own (unlock_slots)
+    return out
 
 
 def lock_save(z, account, out, tree):
@@ -1847,6 +1877,12 @@ def unlock_slots(sess, todo):
             tries[f.name] += 1
 
         def on_log(m):
+            r = VELOCITY_DONE.search(m)
+            if r:                                   # 2.1.23: Velocity's saves back so far (the bar moves after each one)
+                with LOCK:
+                    live[key] = int(r.group(1))
+                progress()
+                return
             log('GarlicSaves worker: ' + m[:200])
             r = DECRYPTING.search(m)
             if r:
@@ -1865,9 +1901,17 @@ def unlock_slots(sess, todo):
             with LOCK:
                 live.pop(key, None)
 
-    groups = unlock_groups(left)
+    def groups_of(files):                           # 2.1.23: Velocity takes them all in one go (velocity.AT_ONCE at a time)
+        return ([sorted(files)] if files else []) if velocity_on() else unlock_groups(files)
+
+    groups = groups_of(left)
     while groups:
-        log('unlocking %d save(s) with %d GarlicSaves job(s), one at a time' % (sum(len(g) for g in groups), len(groups)))
+        if CANCEL.is_set():
+            raise Fail('cancelled', 'you cancelled the unlock')
+        if velocity_on():
+            log('unlocking %d save(s) with Velocity, %d at a time' % (sum(len(g) for g in groups), velocity.AT_ONCE))
+        else:
+            log('unlocking %d save(s) with %d GarlicSaves job(s), one at a time' % (sum(len(g) for g in groups), len(groups)))
         done = []
         for group in groups:                        # one job at a time: GarlicSaves blocks bursts
             done.append((group, run(group)))
@@ -1909,7 +1953,7 @@ def unlock_slots(sess, todo):
                         groups.append([f])              # the shared job did not bring it back: on its own
                     elif not top:
                         log('skipped %s: GarlicSaves did not unlock it' % f.name)
-                groups += unlock_groups(again)
+                groups += groups_of(again)
         progress()
         if limited:
             raise Fail('garlic_busy', LIMIT_DETAIL)
@@ -8034,7 +8078,7 @@ def velocity_set(on, only_garlic=None):
 
 
 def _velocity_net():
-    ok = svc().reachable()
+    ok = service_reachable()
     with LOCK:
         if STATE['network'] is None:
             STATE['network'] = net_state(ok)
@@ -10365,7 +10409,7 @@ class H(BaseHTTPRequestHandler):
                 garlic_login_cancel()
                 return self._send(200, public_state())
             if path == '/api/network':
-                ok = G.reachable()
+                ok = service_reachable()
                 with LOCK:
                     STATE['network'] = net_state(ok)
                 return self._send(200, STATE['network'])
@@ -10373,6 +10417,7 @@ class H(BaseHTTPRequestHandler):
                 IPV6['stop'] = True             # 0.9.2: an upload that waits for the user's answer to Windows
                 BRIDGE['stop'] = True           # 2026-12-14: a job Save Garage does: cancelled there too
                 kill_proc()
+                CANCEL.set()                    # 2.1.22: a Velocity unlock stops too (it kept running: the page stayed on Decrypting)
                 return self._send(200, {'ok': True})
             if path == '/api/quit':
                 if body.get('whenIdle') and JOB['status'] == 'running':     # Astra XO closing / signing out mid-job
@@ -10804,6 +10849,12 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.1.22': [   # 2026-12-20 (the owner: "demon and lord demon ... we need them exactly!", PS5-tested by him that night; the car codes: "Fix it now", "Add everything")
+        ('New', 'Characters: Demon (Lucia) and Lord Demon (Jason), copied piece for piece from a player\'s save. Tested on PS5.'),
+        ('Improved', 'Velocity unlocks your saves much faster: all of them at once, 8 at a time, and the progress bar moves after every save.'),
+        ('Fixed', 'Cancel now stops a Velocity unlock, and the network check asks Velocity when it is on.'),
+        ('Fixed', 'Car codes: every car can be added now, also ones marked “Can crash the game”; a car that can’t go in says why.'),
+    ],
     '2.1.21': [   # 2026-12-20 (the owner: "Only use velocity", "we need to finish velocity and push"; the car fix: "Yes, build it")
         ('New', 'Velocity (Trial): unlocks and locks your saves and makes the PS5 transfer keys, free and with no account. GarlicSaves is the backup.'),
         ('Improved', 'Car changes: a part that does not fit its car is now left out by name, and every other change is written.'),
@@ -11691,7 +11742,7 @@ def main():
     print('GTA6 Save Editor running: ' + url, flush=True)
 
     def check_network():    # the page blocks every button until this is known, so do it right away
-        ok = svc().reachable()
+        ok = service_reachable()
         with LOCK:
             if STATE['network'] is None:
                 STATE['network'] = net_state(ok)

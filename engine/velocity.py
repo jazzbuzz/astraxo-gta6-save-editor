@@ -32,7 +32,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from garlic import GarlicError
@@ -59,7 +59,8 @@ MAX_BYTES = 512 << 20                                      # Velocity's own limi
 MAX_FILES = 256                                            # its limit for the files of one save it locks
 TREE_MAX_BYTES = 2 << 30                                   # an unlocked save, unpacked
 TREE_MAX_FILES = 4096
-AT_ONCE = 3                                                # save images unlocked at the same time
+AT_ONCE = 8                                                # save images unlocked at the same time (2.1.23: was 3; its limits
+                                                           # are 600 jobs and 4000 requests a minute per address: docs/contract.md)
 PROBE_EVERY = 3600                                         # saves_open() asks Velocity again after this many seconds
 RELOCK = ('This save was unlocked by GarlicSaves, so Velocity cannot lock it again. With Velocity on, download it again '
           '(Velocity unlocks it then), make the changes, and prepare it again. Nothing was sent.')
@@ -67,6 +68,10 @@ RELOCK = ('This save was unlocked by GarlicSaves, so Velocity cannot lock it aga
 
 class VelocityError(GarlicError):
     pass
+
+
+class VelocityCancelled(VelocityError):
+    """2.1.23: the user pressed Cancel: the jobs still waiting are cancelled at Velocity, none is started."""
 
 
 class VelocityClosed(VelocityError):
@@ -300,7 +305,7 @@ class Velocity:
         while True:
             if abort is not None and abort():
                 self._cancel(jid, token)
-                raise VelocityError('nobody waits for this Velocity job any more')
+                raise VelocityCancelled('nobody waits for this Velocity job any more')
             if time.monotonic() >= end:
                 self._cancel(jid, token)
                 raise VelocityError('Velocity did not finish the job in time (no free worker, or it is slow). Try again later.')
@@ -347,7 +352,7 @@ class Velocity:
             last = 'HTTP %s' % code
         raise VelocityError('Velocity\'s %s did not download (%s)' % (name, last))
 
-    def _job(self, op, name, data, options=None, on_status=None, timeout=JOB_TIMEOUT):
+    def _job(self, op, name, data, options=None, on_status=None, timeout=JOB_TIMEOUT, abort=None):
         """One save job: made, its file sent, waited for -> (job id, read token, result)."""
         if len(data) > MAX_BYTES:
             raise VelocityError('the file is bigger than Velocity takes (%d MB)' % (MAX_BYTES >> 20))
@@ -359,7 +364,7 @@ class Velocity:
         jid, token = self._submit(body)
         self._upload(jid, token, name, data)
         words = {'queued': 'waiting for a free Velocity worker', 'work': 'a Velocity worker is on it'}
-        res = self._result(jid, token, time.monotonic() + timeout, on_phase=lambda p: say(words.get(p, 'Velocity: ' + p)))
+        res = self._result(jid, token, time.monotonic() + timeout, abort=abort, on_phase=lambda p: say(words.get(p, 'Velocity: ' + p)))
         say('getting the result from Velocity')
         return jid, token, res
 
@@ -456,13 +461,13 @@ class Velocity:
             except OSError:
                 pass
 
-    def _decrypt_one(self, path, out_dir, on_status):
+    def _decrypt_one(self, path, out_dir, on_status, abort=None):
         name = os.path.basename(str(path))
         t0 = time.monotonic()
         with open(path, 'rb') as f:
             data = f.read()
         try:
-            jid, token, res = self._job('decrypt', name, data, on_status=on_status)
+            jid, token, res = self._job('decrypt', name, data, on_status=on_status, abort=abort)
             raw = self._output(jid, token, res, 'save-tree')
             folder = Path(out_dir) / name
             self._unpack(raw, folder)
@@ -474,7 +479,7 @@ class Velocity:
             self._line('unlock failed after %.0fs: %s' % (time.monotonic() - t0, str(e)[:160]))
             raise
 
-    def decrypt_many(self, image_paths, out_dir, on_status=None, on_log=None):
+    def decrypt_many(self, image_paths, out_dir, on_status=None, on_log=None, abort=None):
         """Unlock save images (as garlic.Garlic.decrypt_many): {file name: unlocked folder} for those that came back.
         One Velocity job per image, AT_ONCE at a time. With one image its failure is raised; with several, the ones that
         failed are left out (app.py tries those again on their own), and when none came back the first failure is raised."""
@@ -488,20 +493,26 @@ class Velocity:
             def status(m):
                 with lock:
                     say('%s: %s' % (n, m) if len(paths) > 1 else m)
-            return n, self._decrypt_one(p, out_dir, status)
+            if abort is not None and abort():        # 2.1.23: Cancel pressed: no new job starts
+                raise VelocityCancelled('cancelled')
+            return n, self._decrypt_one(p, out_dir, status, abort=abort)
 
         if len(paths) == 1:
             n, folder = one(paths[0])
             return {n: folder}
         out, errors = {}, []
+        tell = on_log or (lambda m: None)
         with ThreadPoolExecutor(max_workers=min(AT_ONCE, len(paths))) as pool:
-            for fut in [pool.submit(one, p) for p in paths]:
+            for fut in as_completed([pool.submit(one, p) for p in paths]):    # 2.1.23: each one as it comes back
                 try:
                     n, folder = fut.result()
                     out[n] = folder
                 except VelocityError as e:
                     errors.append(e)
                     say('one save did not come back: %s' % str(e)[:160])
+                tell('Unlocked %d of %d (%d/%d)' % (len(out) + len(errors), len(paths), len(out) + len(errors), len(paths)))   # app.py: the % bar
+        if abort is not None and abort():            # 2.1.23: Cancel pressed: said as a cancel, never as a failure
+            raise VelocityCancelled('cancelled')
         if not out and errors:
             closed = [e for e in errors if isinstance(e, VelocityClosed)]
             raise (closed or errors)[0]
