@@ -22,9 +22,17 @@
 .bd-sec .bd-spin{display:inline-block;width:14px;height:14px;vertical-align:-2px}
 .bd-spin{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid rgba(255,255,255,.18);border-top-color:var(--bd-a);animation:bdSpin .9s linear infinite}
 @keyframes bdSpin{to{transform:rotate(360deg)}}
-.bd-views,.bd-tools{position:absolute;top:12px;z-index:2;display:flex;flex-direction:column;gap:6px}
-.bd-views{left:12px}
-.bd-tools{right:12px;align-items:flex-end}
+/* at the top: the view bar (Free view, quick views, Reset view), under it the framings; clicks between them reach the figure */
+.bd-top{position:absolute;top:12px;left:12px;right:62px;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none}
+.bd-top>*{pointer-events:auto}
+.bd-vbar{display:flex;flex-wrap:wrap;gap:4px;max-width:100%;padding:4px;border-radius:20px;background:rgba(10,5,26,.66);border:1px solid var(--line-2);backdrop-filter:blur(6px)}
+.bd-quickv{display:flex;flex-wrap:wrap;gap:2px}
+.bd-vbar .bd-chip{min-height:32px;padding:0 10px}
+.bd-vbar .bd-chip:not(.on){background:transparent;border-color:transparent}
+.bd-vbar .bd-chip:hover:not([disabled],.on){background:rgba(255,255,255,.1)}
+.bd-vbar .bd-freesw:not(.on){border-color:var(--line-2)}
+.bd-views,.bd-tools{display:flex;flex-direction:column;gap:6px}
+.bd-tools{position:absolute;top:12px;right:12px;z-index:2;align-items:flex-end}
 .bd-bottom{position:absolute;left:12px;right:12px;bottom:28px;z-index:2;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px;pointer-events:none}
 .bd-bottom>*{pointer-events:auto}
 .bd-cmp,.bd-sws{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:999px;background:rgba(10,5,26,.66);border:1px solid var(--line-2);backdrop-filter:blur(6px)}
@@ -52,7 +60,19 @@
 .bd-pose select option{color:var(--ink);background:#1b1036}
 .bd-pose select[disabled]{opacity:.45}
 .bd-credit3d{position:absolute;right:14px;bottom:7px;z-index:2;margin:0;font-size:11px;color:rgba(231,220,246,.55);pointer-events:none}
-.bd-hint{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:2;margin:0;padding:6px 12px;border-radius:999px;font-size:12.5px;color:var(--ink);background:rgba(10,5,26,.7);border:1px solid var(--line-2);pointer-events:none}
+.bd-how{position:absolute;left:14px;bottom:7px;z-index:2;margin:0;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:rgba(231,220,246,.72);pointer-events:none}
+/* the slider card beside the figure (a dot was clicked): the stage places it, never over the part (body3d/view.js placeCard) */
+.bd-pop{position:absolute;left:0;top:0;z-index:3;width:196px;max-width:calc(100% - 20px);touch-action:manipulation;opacity:0;pointer-events:none;color:var(--ink)}
+.bd-pop.placed{opacity:1;pointer-events:auto}
+.bd-pop.moved{transition:transform .18s ease-out}
+.bd-pop-in{padding:8px 12px 10px;border-radius:14px;background:linear-gradient(160deg,rgba(40,22,78,.94),rgba(14,8,32,.96));box-shadow:0 0 0 1px rgba(255,255,255,.14),0 12px 32px -12px rgba(0,0,0,.95),inset 0 0 0 1px rgba(255,46,136,.28)}
+.bd-pop-h{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px}
+.bd-pop-h label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 14px/1.2 var(--font-ui)}
+.bd-pop-h output{grid-row:2;grid-column:1/-1;margin-top:-4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 14px var(--font-num);color:var(--pink-hi)}
+.bd-pop-x{all:unset;box-sizing:border-box;display:grid;place-items:center;width:32px;height:32px;margin-right:-6px;border-radius:9px;cursor:pointer;color:var(--ink-2)}
+.bd-pop-x:hover{color:#fff;background:rgba(255,255,255,.1)}
+.bd-pop-x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.bd-pop .bd-range{touch-action:none}
 .bd-tape{position:absolute;right:12px;bottom:84px;z-index:2;min-width:190px;padding:10px 12px;border-radius:14px;background:rgba(10,5,26,.72);border:1px solid var(--line-2);backdrop-filter:blur(6px)}
 .bd-tape p{margin:0 0 6px;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
 .bd-tape ul{margin:0;padding:0;list-style:none;display:grid;gap:3px}
@@ -262,14 +282,16 @@ html.keys .bd-range:focus-visible::-webkit-slider-thumb,.bd-range:focus-visible:
 .bd-credits .trial{color:var(--amber)}
 
 /* focus only after a key (html.keys, as the rest of the app) */
-.bd-page :is(button,select,.bd-chip,.bd-ibtn,.bd-tab,.bd-qs,.bd-pre,.bd-hcard,.bd-swatch,.bd-grp-h):focus-visible{outline:2px solid #fff;outline-offset:2px}
+.bd-page :is(button,select,.bd-chip,.bd-ibtn,.bd-pop-x,.bd-tab,.bd-qs,.bd-pre,.bd-hcard,.bd-swatch,.bd-grp-h):focus-visible{outline:2px solid #fff;outline-offset:2px}
 
 /* the page's own width decides (the app's side bar takes a part of the window) */
 @container bd (max-width:1180px){.bd-quick{grid-template-columns:repeat(3,minmax(0,1fr))}.bd-acts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container bd (max-width:860px){
   .bd-grid{grid-template-columns:minmax(0,1fr)}
   .bd-left{height:46vh;min-height:320px;max-height:560px}
-  .bd-views{flex-direction:row;flex-wrap:wrap;right:58px;gap:4px}
+  .bd-top{right:56px;gap:5px}
+  .bd-views{gap:4px}
+  .bd-vbar .bd-chip{min-height:30px;padding:0 8px;font-size:11.5px}
   .bd-views .bd-chip{min-height:28px;padding:0 9px;font-size:11.5px}
   .bd-tools{gap:4px}
   .bd-tools .bd-ibtn{width:34px;height:34px}
@@ -316,4 +338,19 @@ html.keys .bd-range:focus-visible::-webkit-slider-thumb,.bd-range:focus-visible:
 @container bdstage (max-width:700px){
   .bd-bottom .bd-sws{position:absolute;right:0;bottom:0;flex-direction:column;align-items:stretch;border-radius:16px}
   .bd-bottom .bd-cmp .bd-chip,.bd-bottom .bd-sws .bd-chip{min-height:30px;padding:0 9px;font-size:12px}
+}
+/* a small stage: the credit line goes, so the line that says how to move the view fits */
+@container bdstage (max-width:620px){
+  .bd-credit3d{display:none}
+  .bd-how{max-width:calc(100% - 28px)}
+}
+/* a phone has no room beside the figure: two rows at the top that slide sideways; Free view and Reset view come first */
+@container bdstage (max-width:460px){
+  .bd-top{top:8px;left:8px;right:52px;gap:4px}
+  .bd-views{flex-direction:row}
+  .bd-vbar,.bd-views{flex-wrap:nowrap;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;touch-action:pan-x}
+  .bd-vbar{padding:2px;border-radius:999px}
+  .bd-vbar>*,.bd-quickv,.bd-top .bd-chip{flex:none}
+  .bd-quickv{flex-wrap:nowrap;order:2}
+  .bd-tools{top:8px;right:8px}
 }
