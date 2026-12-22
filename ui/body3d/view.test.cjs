@@ -1,4 +1,6 @@
 'use strict';
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 // Body Editor, issue 32 part 0: the user's view always wins, and a dot changes only its own slider.
 //   node ui/body3d/view.test.cjs          or, from ui/selftest.cjs:  await require(path.join(here, 'body3d', 'view.test.cjs'))({check});
 // No packages, browser or network: the real view (view.js) and the real page (body-page.js) with a small stand-in for the document,

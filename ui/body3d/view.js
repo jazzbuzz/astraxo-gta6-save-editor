@@ -1,4 +1,6 @@
-// Body Editor: the view of the figure (the camera), without any drawing, so it can be tested in Node. Astra XO, GPL-3.0.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
+// Body Editor: the view of the figure (the camera), without any drawing, so it can be tested in Node.
 // The owner (issue 32): "he turns the figure to look at one part, and then the page moves the view away again". So: once the user
 // moved the view it is held, and nothing but the user moves it. The page asks with auto, and a held view says no.
 //
