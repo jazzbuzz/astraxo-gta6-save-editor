@@ -3,34 +3,32 @@
   background:radial-gradient(120% 90% at 50% 45%,#2b1552 0%,#120a26 55%,#07041a 100%);touch-action:none;user-select:none;-webkit-user-select:none;
   font-family:inherit;--b3-pink:#ff2e88;--b3-violet:#b79bff;--b3-cyan:#8af4fb;--b3-ink:#fff5fa}
 .b3-cv{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;cursor:grab}
-.b3-cv:active{cursor:grabbing}
+.b3-cv:active,.b3-dot:active{cursor:grabbing}
 .b3.b3-sculpt .b3-cv{cursor:ns-resize}
 .b3-cv:focus-visible{box-shadow:inset 0 0 0 2px rgba(43,228,240,.7)}
 .b3-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .b3-line{fill:none;stroke:rgba(255,255,255,.85);stroke-width:1.25;opacity:0;transition:opacity .18s;filter:drop-shadow(0 0 3px rgba(255,46,136,.9))}
 .b3-line.on{opacity:1}
 .b3-line.is-far{stroke-dasharray:3 4}
-.b3-line.on.is-far{opacity:.6}
+.b3-line.on.is-far{opacity:0}
 .b3-dots,.b3-tapes{position:absolute;inset:0;pointer-events:none}
 
-/* a dot on the body: a soft core and ring, bigger when it is the slider in use */
-.b3-dot{position:absolute;left:0;top:0;width:26px;height:26px;margin:-13px 0 0 -13px;padding:0;border:0;border-radius:50%;background:none;
-  pointer-events:auto;cursor:pointer;will-change:transform;transition:opacity .2s}
-.b3-dot i{position:absolute;inset:8px;border-radius:50%;background:rgba(255,255,255,.18);box-shadow:0 0 0 1.5px rgba(255,255,255,.85),0 0 8px rgba(255,46,136,.55);
-  transition:transform .2s cubic-bezier(.2,.8,.2,1),background .2s,box-shadow .2s}
+/* a dot on the body: small, with a big place to hit (48 px for a finger). Only the dots on the side that is seen are there, and none
+   while a size changes (.b3-live), so the part stays in sight. The one in use is a thin open ring */
+.b3-dot{position:absolute;left:0;top:0;width:38px;height:38px;margin:-19px 0 0 -19px;padding:0;border:0;border-radius:50%;background:none;
+  pointer-events:auto;cursor:grab;touch-action:none;will-change:transform;transition:opacity .16s,visibility 0s}
+@media (pointer:coarse){.b3-dot{width:48px;height:48px;margin:-24px 0 0 -24px}}
+.b3-dot i{position:absolute;left:50%;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:rgba(255,255,255,.22);box-shadow:0 0 0 1.5px rgba(255,255,255,.9),0 0 8px rgba(255,46,136,.6);
+  transition:transform .16s cubic-bezier(.2,.8,.2,1),background .16s,box-shadow .16s}
 .b3-dot.is-on i{background:radial-gradient(circle,#fff 0 28%,var(--b3-pink) 34% 100%);box-shadow:0 0 0 1.5px rgba(255,255,255,.95),0 0 10px rgba(255,46,136,.9)}
-.b3-dot:hover i,.b3-dot:focus-visible i{transform:scale(1.35)}
-.b3-dot:focus-visible{outline:2px solid var(--b3-cyan);outline-offset:1px}
-.b3-dot.is-far{opacity:.32}
-.b3-dot.is-far i{transform:scale(.72)}
-.b3-dot.is-focus{opacity:1;z-index:2}
-.b3-dot.is-focus i{transform:scale(1.25);background:radial-gradient(circle,#fff 0 30%,var(--b3-pink) 36% 100%)}
-.b3-dot.is-focus::before,.b3-dot.is-focus::after{content:"";position:absolute;inset:4px;border-radius:50%;border:1.5px solid rgba(255,46,136,.9);
-  animation:b3-pulse 1.6s cubic-bezier(.2,.8,.2,1) infinite;pointer-events:none}
-.b3-dot.is-focus::after{animation-delay:.8s}
-.b3-dot.is-focus.is-far i{transform:scale(.9)}
+.b3-dot:hover i,.b3-dot:focus-visible i{transform:scale(1.4)}
+.b3-dot:focus-visible{outline:2px solid var(--b3-cyan);outline-offset:-4px}
+.b3-dot.is-far{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .16s,visibility 0s .16s}
+.b3-dot.is-focus{z-index:2}
+.b3-dot.is-focus i{transform:scale(1.3);background:transparent;box-shadow:0 0 0 1.5px #fff,0 0 0 3px rgba(255,46,136,.85)}
 .b3-dot.is-temp:not(.is-focus){display:none}
-@keyframes b3-pulse{0%{transform:scale(.7);opacity:.95}100%{transform:scale(2.3);opacity:0}}
+.b3.b3-live .b3-dot{opacity:0;pointer-events:none}
+.b3.b3-live .b3-line.on{opacity:.3}
 
 /* the label beside the figure: the slider's name and its live value */
 .b3-label{position:absolute;left:0;top:0;min-width:120px;max-width:min(230px,44%);padding:8px 12px 9px;border-radius:12px;pointer-events:none;
@@ -67,11 +65,7 @@
 .b3-split[hidden]{display:none}
 
 /* reduced motion: the system setting, or the app's own option (the stage sets .b3-reduced) */
-.b3.b3-reduced .b3-dot.is-focus::before{animation:none;transform:scale(1.5);opacity:.6}
-.b3.b3-reduced .b3-dot.is-focus::after{display:none}
-.b3.b3-reduced .b3-line,.b3.b3-reduced .b3-label,.b3.b3-reduced .b3-dot,.b3.b3-reduced .b3-dot i{transition:none}
+.b3.b3-reduced .b3-line,.b3.b3-reduced .b3-label,.b3.b3-reduced .b3-dot,.b3.b3-reduced .b3-dot i,.b3.b3-reduced .bd-pop{transition:none}
 @media (prefers-reduced-motion:reduce){
-  .b3:not(.b3-motion) .b3-dot.is-focus::before{animation:none;transform:scale(1.5);opacity:.6}
-  .b3:not(.b3-motion) .b3-dot.is-focus::after{display:none}
   .b3:not(.b3-motion) .b3-line,.b3:not(.b3-motion) .b3-label,.b3:not(.b3-motion) .b3-dot,.b3:not(.b3-motion) .b3-dot i{transition:none}
 }

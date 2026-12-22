@@ -6,12 +6,16 @@
 //   stage.el, mount(parent), who(0|1), set(values, {now}), before(values|null), compare('off'|'ghost'|'split'),
 //   hair(spec), beard(spec), brows(spec), view(name, {now}), turn(deg), spin(on), pose(name), dots(list), focus(name, {turn}),
 //   value(name, text), tape(on), measure(), sculpt(on), snapshot(opts) -> Promise<Blob>, on(event, fn), stats(), dispose()
+//   the view (./view.js): free(on), side('front'|'back'|'left'|'right'), reset(); view(name, {auto}): auto is the page's own wish,
+//   and it never moves a view the user chose. card(el, name): the page's slider card beside the figure, avoid(fn): what it must
+//   not cover, pad(px): the buttons at the top, live(on): a size is changing (the dots and the light go away). Events: pick, hover, sculpt, dot (a click on a dot), moved, lost, ready
 // Units: decimetres (the body file's own), y up, z to the figure's front, x to the figure's left. The feet stand at y = 0.
 import {load, Shape} from './core.js';
 import {Ink} from './ink.js';
+import {View, placeCard, spread, spring, clamp, wrapPi, DEG} from './view.js';
 
 let THREE = null;
-const DEG = Math.PI / 180, WHO = ['lucia', 'jason'], POSES = ['relaxed', 'strong', 'proud', 'open'];
+const WHO = ['lucia', 'jason'], POSES = ['relaxed', 'strong', 'proud', 'open'];
 // What is put on a figure, from the skin outwards. A layer: dress(geometry, who) adds its attributes to the skin, patch(shader) its lines,
 // mount(figure) its meshes; follow(shape) after the body changed; step(dt, t) -> true while it moves; dispose(). Static none(shader): the same names, doing nothing.
 const LAYERS = {ink: Ink};   // 1.2.7: tattoos; make-up, clothes and things come with Lucia's extras
@@ -28,16 +32,7 @@ const HAIR_KINDS = ['hair', 'beard', 'brows', 'lashes'], LASHES = {id: 'default.
 const BOX_BONES = ['head', 'hand_l', 'hand_r', 'foot_l', 'foot_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'pelvis'];
 const SIDES = [['l', 1, 0], ['r', -1, 1]];
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = t => t * t * (3 - 2 * t);
-// a critically damped spring for one number: s = {x, v}; returns true while it moves
-function spring(s, to, w, dt) {
-  const y = s.x - to, j = s.v + w * y, e = Math.exp(-w * dt);
-  s.x = to + (y + j * dt) * e; s.v = (s.v - w * j * dt) * e;
-  if (Math.abs(s.x - to) < 1e-4 && Math.abs(s.v) < 1e-3) { s.x = to; s.v = 0; return false; }
-  return true;
-}
-const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // ---------------------------------------------------------------------------------------------------------------------
 // GLSL pieces
@@ -1116,13 +1111,13 @@ class Stage {
   constructor(data, opts) {
     this.data = data; this.words = Object.assign({}, WORDS, opts.words || {}); this.base = opts.base;
     this.ev = {}; this.cur = 'lucia'; this.vals = {lucia: {}, jason: {}}; this.beforeVals = {lucia: null, jason: null};
-    this.mode = 'off'; this.splitX = 0.5; this.dotList = null; this.focusName = null; this.tapeOn = false; this.sculptOn = false;
+    this.mode = 'off'; this.splitX = 0.5; this.dotList = null; this.focusName = null; this.cardEl = null; this.cardName = null; this.home = 'full'; this.tapeOn = false; this.sculptOn = false;
     this.poseName = 'relaxed'; this.viewName = 'full'; this.spinOn = false; this.disposed = false; this.lost = false;
     this.specs = {hair: {}, beard: {}, brows: {}};
     this.reducedOpt = opts.reduced ?? null;
     this.mq = matchMedia('(prefers-reduced-motion: reduce)');
     this.reduced = this.reducedOpt ?? this.mq.matches;
-    this.onMQ = () => { if (this.reducedOpt == null) { this.reduced = this.mq.matches; this.markReduced?.(); this.kick(); } };
+    this.onMQ = () => { if (this.reducedOpt == null) { this.reduced = this.mq.matches; if (this.cam) this.cam.reduced = this.reduced; this.markReduced?.(); this.kick(); } };
     this.mq.addEventListener?.('change', this.onMQ);
 
     // DOM
@@ -1168,7 +1163,7 @@ class Stage {
 
     this.t0 = performance.now(); this.last = this.t0; this.time = 0;
     this.perf = {ms: 0, n: 0, fps: 60, gap: 16.7, slow: 0, good: 0, lastStep: 0};
-    this.resize(); this.view('full', {now: true}); this.frame(performance.now(), true);
+    this.resize(); this.view('full', {now: true, auto: true}); this.frame(performance.now(), true);
     setTimeout(() => { if (this.disposed) return; this.emit('ready', {}); this.snapWarm(); }, 0);
   }
   build() {
@@ -1177,7 +1172,7 @@ class Stage {
     this.camera = new THREE.PerspectiveCamera(22, 1, 0.5, 400);
     this.U0 = {uTime: {value: 0}, uGlowCol: {value: new THREE.Color(0xff2e88)}, uScanT: {value: 0}};
     this.figs = {lucia: null, jason: null};
-    this.cam = {yaw: {x: 0, v: 0}, pitch: {x: 0, v: 0}, dist: {x: 30, v: 0}, ty: {x: 9, v: 0}, tyT: 9, yawT: 0, pitchT: 0, distT: 30, vel: 0};
+    this.cam = new View(this.camera.fov); this.cam.reduced = this.reduced;
     this.glow = {amt: {x: 0, v: 0}, mix: {x: 0, v: 0}, name: [null, null], slot: 0, scan: 0};
     this.ghost = [ghostMaterial(false), ghostMaterial(true)];
     this.tapeMats = [tapeMaterial(false), tapeMaterial(true)];
@@ -1215,12 +1210,12 @@ class Stage {
     if (this.disposed) return;
     const who = WHO[i] || (WHO.includes(i) ? i : 'lucia');
     if (who === this.cur) return;
-    const old = this.figs[this.cur], f = this.fig(who), a = this.frameFor(this.viewName, this.aspect, old || f);
-    this.cur = who;
+    const old = this.figs[this.cur], f = this.fig(who), a = this.framed(this.viewName, this.aspect, old || f);
+    this.cur = who; this.measureTall();
     f.group.visible = true; f.setFade(1, this.reduced); f.setPose(this.poseName, true); if (old) old.setFade(0, this.reduced);
     this.syncBefore(); this.setGlowTarget(); this.renderDots();
-    // the user's turn and zoom stay; only the framing follows the other figure's height
-    this.refit(a, this.frameFor(this.viewName, this.aspect, f)); this.kick();
+    // the user's turn and zoom stay; only the framing glides to the other figure's height
+    this.refit(a, this.framed(this.viewName, this.aspect, f), false); this.kick();
   }
   set(values, o = {}) {
     this.vals[this.cur] = Object.assign({}, values || {});
@@ -1241,29 +1236,30 @@ class Stage {
     const f = this.fig(this.cur);
     return Promise.resolve().then(() => fn(f)).then(said => { if (!this.disposed) { if (this.reduced) for (let i = 0; i < 40 && Object.values(f.layers).some(l => l.step?.(1, 0)); i++); f.armsDirty = true; this.kick(); } return said; });
   }
-  // the camera goes to a tattoo of the figure shown
-  seeInk(id) {
-    if (this.disposed) return false;
+  // the camera goes to a tattoo of the figure shown (auto: the page's own wish, never over a view the user chose)
+  seeInk(id, o = {}) {
+    if (this.disposed || (o.auto && this.cam.held)) return false;
     const f = this.fig(this.cur), s = f.layers.ink.spot(id); if (!s) return false;
     const C = this.cam, p = f.skin(s.point, new THREE.Vector3()), up = f.floor, q = new THREE.Vector3(...s.out), yaw = Math.atan2(q.x, q.z);
-    C.vel = 0; this.spinOn = false; C.yawT = C.yaw.x + wrapPi(yaw - C.yaw.x); C.tyT = p.y - up; C.distT = Math.min(C.distT, (f.b.mark.head - up) * 1.15); C.pitchT = 4 * DEG;
-    if (this.reduced) { C.yaw.x = C.yawT; C.ty.x = C.tyT; C.dist.x = C.distT; C.pitch.x = C.pitchT; } this.kick(); return true;
+    this.spinOn = false; C.frame({ty: p.y - up, dist: Math.min(C.distT, (f.b.mark.head - up) * 1.15), yaw, pitch: 4 * DEG}, {auto: !!o.auto}); this.moved(null); this.kick(); return true;
   }
   view(name, o = {}) {
     if (this.disposed) return;
     if (!VIEWS.includes(name)) name = 'full';
-    const was = this.viewName; this.viewName = name; if (name !== was) this.spinOn = false;
-    const C = this.cam, F = this.frameFor(name, this.aspect);
-    C.tyT = F.ty; C.distT = F.dist; C.pitchT = F.pitch; C.yawT = C.yaw.x + wrapPi(F.yaw - C.yaw.x); C.fullDist = F.full; C.vel = 0;
-    if (o.now || this.reduced) { C.yaw.x = C.yawT; C.pitch.x = C.pitchT; C.dist.x = C.distT; C.ty.x = C.tyT; C.yaw.v = C.pitch.v = C.dist.v = C.ty.v = 0; }
-    this.kick();
+    this.measureTall(); if (o.auto) this.home = name;                                                      // where Reset view goes
+    if (!this.cam.frame(this.framed(name), o)) return false;             // a view the user chose stays
+    if (name !== this.viewName) this.spinOn = false;
+    this.viewName = name; this.moved(name); this.kick(); return true;
   }
+  measureTall() { const f = this.fig(this.cur); this.cam.tall = f.b.mark.head - f.floor; }
+  free(on) { this.cam.free = !!on; this.el.classList.toggle('b3-free', !!on); this.kick(); }
+  side(name) { if (this.disposed || !this.cam.side(name)) return false; this.spinOn = false; this.moved(this.name); this.kick(); return true; }
+  reset() { if (this.disposed) return; this.cam.held = false; this.spinOn = false; this.view(this.home, {auto: true}); }
+  // the page hears which framing is shown (null: the user's own)
+  moved(name) { if (this.name === name && this.heldSaid === this.cam.held) return; this.name = name; this.heldSaid = this.cam.held; this.emit('moved', {name, held: this.cam.held}); }
   turn(deg) {
     deg = Number(deg); if (this.disposed || !Number.isFinite(deg)) return;
-    const C = this.cam; C.vel = 0; C.yawT -= clamp(deg, -720, 720) * DEG;
-    // never more than a turn and a half away from where the camera is
-    C.yawT = C.yaw.x + clamp(C.yawT - C.yaw.x, -3 * Math.PI, 3 * Math.PI);
-    if (this.reduced) C.yaw.x = C.yawT; this.kick();
+    this.cam.turn(-clamp(deg, -720, 720) * DEG); this.moved(this.name); this.kick();
   }
   spin(on) { this.spinOn = !!on && !this.reduced; this.kick(); }
   pose(name) { if (!POSES.includes(name)) return; this.poseName = name; for (const w of WHO) this.figs[w]?.setPose(name, this.reduced || w !== this.cur); this.kick(); }
@@ -1271,7 +1267,8 @@ class Stage {
   focus(name, o = {}) {
     name = name || null;
     if (name === this.focusName && !o.turn) return;
-    this.focusName = name; this.focusTurn = !!o.turn && !!name; this.setGlowTarget(); this.renderDots(); this.kick();
+    this.focusName = name; this.glowOff = false; this.focusTurn = !!o.turn && !!name && !this.cam.free;       // turn: only after a click, never with Free view
+    this.setGlowTarget(); this.renderDots(); this.kick();
   }
   value(name, text) {
     const t = text == null ? '' : String(text);
@@ -1280,6 +1277,17 @@ class Stage {
     if (this.dotEls) for (const b of this.dotEls.values()) if (b.dataset.name === name) b.setAttribute('aria-label', (b._d?.label || name) + (t ? ', ' + t : ''));
   }
   tape(on) { this.tapeOn = !!on; this.tapeLayer.classList.toggle('on', this.tapeOn); if (!this.tapeOn && this.tapeEls) for (const e of this.tapeEls.values()) e.hidden = true; this.kick(); }
+  // a size is changing: the dots go away, and the light on the part too (until another part is pointed at), so its real shape is seen
+  live(on) { on = !!on; if (this.liveOn === on) return; this.liveOn = on; if (on) this.glowOff = true; this.el.classList.toggle('b3-live', on); this.kick(); }
+  lit() { return this.glow.name[this.glow.slot] && !this.glowOff ? 1 : 0; }
+  // the page's own small card (a slider) beside the figure, with a line to the dot of that slider; it stays where it opened
+  card(el, name) {
+    if (this.cardEl && this.cardEl !== el) this.cardEl.remove();
+    this.cardEl = el || null; this.cardName = el ? name : null;
+    if (el) { if (el.parentNode !== this.el) this.el.append(el); this.cardAt = null; this.cardDirty = true; }
+    this.renderDots(); this.kick();
+  }
+  avoid(fn) { this.avoidFn = fn; }
   sculpt(on) { this.sculptOn = !!on; this.el.classList.toggle('b3-sculpt', this.sculptOn); }
   measure() {
     const f = this.fig(this.cur), m = (vals) => {
@@ -1387,7 +1395,7 @@ class Stage {
   }
   renderDots() {
     const list = (this.dotList || []).slice(), f = this.figs[this.cur];
-    if (this.focusName && !list.some(d => d.name === this.focusName) && f?.shape.at.has(this.focusName)) list.push({name: this.focusName, label: this.focusName, side: 0, on: true, temp: true});
+    for (const nm of [this.focusName, this.cardName]) if (nm && !list.some(d => d.name === nm) && f?.shape.at.has(nm)) list.push({name: nm, label: nm, side: 0, on: true, temp: true});
     this.dotEls ||= new Map();
     const keep = new Set();
     for (const d of list) {
@@ -1396,103 +1404,113 @@ class Stage {
       let b = this.dotEls.get(key);
       if (!b) {
         b = document.createElement('button'); b.type = 'button'; b.className = 'b3-dot'; b.innerHTML = '<i></i>';
-        b.addEventListener('click', e => { e.stopPropagation(); this.emit('pick', {name: b.dataset.name, part: b.dataset.part || null}); });
+        // the keyboard's click (Enter, Space, a screen reader) has detail 0; the mouse and fingers go through the stage's own drag below
+        b.addEventListener('click', e => { e.stopPropagation(); if (!e.detail) this.emit('dot', {name: b.dataset.name, part: b.dataset.part || null, key: true}); });
+        b.addEventListener('pointerdown', e => { e.preventDefault(); this.h.down(e, this.nearDot(e) || b); });
         b.addEventListener('pointerenter', () => { this.hoverName = b.dataset.name; this.emit('hover', {name: b.dataset.name, part: b.dataset.part || null}); });
         b.addEventListener('pointerleave', () => { this.hoverName = null; this.emit('hover', {name: null, part: null}); });
         b.addEventListener('focus', () => this.emit('hover', {name: b.dataset.name, part: b.dataset.part || null}));
         b.addEventListener('wheel', e => this.h.wheel(e), {passive: false});
         this.dotLayer.append(b); this.dotEls.set(key, b);
       }
-      b.dataset.name = d.name; b.dataset.side = d.side ? 1 : 0; b.dataset.part = this.partOf(d.name) || ''; b._n = String(d.name); b._s = !!d.side; b._st ||= {x: 0.5, y: 0.5, far: false, arm: false};
-      b.classList.toggle('is-on', d.on !== false); b.classList.toggle('is-focus', d.name === this.focusName); b.classList.toggle('is-temp', !!d.temp);
+      b.dataset.name = d.name; b.dataset.side = d.side ? 1 : 0; b.dataset.part = this.partOf(d.name) || ''; if (b._n !== String(d.name)) { b._n = String(d.name); b._s = !!d.side; } b._st ||= {x: 0.5, y: 0.5, far: false, arm: false};
+      b.classList.toggle('is-on', d.on !== false); b.classList.toggle('is-focus', d.name === this.focusName || d.name === this.cardName); b.classList.toggle('is-temp', !!d.temp);
       b.setAttribute('aria-label', (d.label || d.name) + (d.value ? ', ' + d.value : ''));
       b._d = d; b._st.arm = false;
     }
     for (const [k, b] of this.dotEls) if (!keep.has(k)) { b.remove(); this.dotEls.delete(k); }
-    const fd = list.find(d => d.name === this.focusName);
+    const fd = this.cardEl ? null : list.find(d => d.name === this.focusName);            // with the card open there is no second label
     this.label.classList.toggle('on', !!fd);
     if (fd) { this.label.querySelector('.b3-label-n').textContent = fd.label || fd.name; this.label.querySelector('.b3-label-v').textContent = fd.value ?? ''; this.labelSize = null; }
-    this.line.classList.toggle('on', !!fd);
+    this.line.classList.toggle('on', !!fd || !!this.cardEl);
     this.dotsDirty = true;
   }
   partOf(name) { const f = this.figs[this.cur]; if (!f) return null; const i = f.dotAt(name, false); return i < 0 ? null : this.regionAt(f, i); }
   regionAt(f, i) { const R = f.st.region, names = f.b.region; let best = 0, bi = 0; for (let k = 0; k < 12; k++) if (R[i * 12 + k] > best) { best = R[i * 12 + k]; bi = k; } return best ? names[bi] : null; }
+  // the dot nearest to the pointer: two dots close together are still easy to hit
+  nearDot(e) {
+    const r = this.canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let best = null, bd = 32 * 32;
+    for (const b of this.dotEls.values()) { const s = b._st; if (b.hidden || s.far) continue; const d = (s.x - x) ** 2 + (s.y - y) ** 2; if (d < bd) { bd = d; best = b; } }
+    return best;
+  }
   // ------------------------------------------------------------------ input
   bindEvents() {
     const cv = this.canvas, C = this.cam, ptrs = new Map();
     let drag = null, pinch = null;
     this.pointer = {x: 0.5, y: 0.5, in: false};
     const local = e => { const r = cv.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height}; };
-    const startDrag = p => { drag = {x: p.x, y: p.y, x0: p.x, y0: p.y, t: performance.now(), moved: 0, sculpt: null}; this.dragOn = true; C.vel = 0; };
-    // zoom to a distance, toward the height on the figure under a point of the stage (py, h: css pixels)
-    const zoom = (to, py, h) => {
-      const before = C.distT; C.distT = clamp(to, 2.6, C.fullDist || 40);
-      const f = this.figs[this.cur], H = f.b.mark.head - f.floor;
-      if (C.distT < before) { const ndcY = 1 - 2 * py / (h || 1), wy = C.ty.x + ndcY * Math.tan(this.camera.fov * DEG / 2) * C.dist.x; C.tyT = clamp(C.tyT + (wy - C.tyT) * (1 - C.distT / before) * 1.2, 0.6, H * 0.97); }
-      else if (C.distT > before) { const full = H * 0.515, t = clamp((C.distT - before) / Math.max(0.01, (C.fullDist || 40) - before), 0, 1); C.tyT += (full - C.tyT) * t * 0.9; }
-      if (this.reduced) { C.dist.x = C.distT; C.ty.x = C.tyT; }
-      this.kick();
-    };
+    const startDrag = (p, o = {}) => { drag = {x: p.x, y: p.y, x0: p.x, y0: p.y, t: performance.now(), moved: 0, sculpt: null, dot: null, pan: false, ...o}; this.dragOn = true; };
+    // a size changed by dragging: away from the figure's middle or up is bigger. The side is decided once, where the drag starts
+    const sculptOn = (p, name, part) => { const cx = this.figScreen?.cx ?? p.w / 2; drag.sculpt = {name, part, total: 0, out: p.x < cx - 12 ? -1 : 1}; this.focus(name); };
+    const sculptEnd = () => { const q = drag?.sculpt; if (q) { this.live(false); this.emit('sculpt', {name: q.name, part: q.part, delta: 0, total: q.total, done: true}); } };
+    const ended = () => { drag = null; this.dragOn = false; if (this.cardEl) this.cardDirty = true; this.kick(); };
+    const zoom = (to, at, now) => { C.zoom(to, at, now); this.moved(null); this.kick(); };
+    const middle = () => { const [a, b] = [...ptrs.values()]; return {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, w: a.w, h: a.h, d: Math.hypot(a.x - b.x, a.y - b.y)}; };
     this.h = {
-      down: e => {
-        if (e.button > 0) return;
+      down: (e, dot) => {
+        const pan = e.button === 2 && C.free;
+        if (e.button > 0 && !pan) return;
         cv.focus({preventScroll: true});
+        if (e.isPrimary) { sculptEnd(); ptrs.clear(); pinch = drag = null; }          // the first finger or the mouse: nothing old is left over
         ptrs.set(e.pointerId, local(e)); try { cv.setPointerCapture(e.pointerId); } catch { /* a pointer the browser does not know */ }
-        this.spinOn = false;
-        if (ptrs.size === 2) {
-          if (drag?.sculpt) this.emit('sculpt', {name: drag.sculpt.name, part: drag.sculpt.part, delta: 0, total: drag.sculpt.total, done: true});
-          const [a, b] = [...ptrs.values()]; pinch = {d: Math.hypot(a.x - b.x, a.y - b.y), dist: C.distT}; drag = null; this.dragOn = false; return;
-        }
-        const p = local(e); startDrag(p);
-        if (this.sculptOn) { const hit = this.pick(p.x, p.y); if (hit?.name) { drag.sculpt = {name: hit.name, part: hit.part, total: 0, cx: this.figScreen?.cx ?? p.w / 2}; this.focus(hit.name); } }
+        this.spinOn = false; C.grab();                                               // no jump: the view stays as it is on the screen now
+        if (ptrs.size === 2) { sculptEnd(); const m = middle(); pinch = {d: m.d, dist: C.distT, x: m.x, y: m.y}; drag = null; this.dragOn = false; return; }
+        if (ptrs.size > 2) return;
+        const p = local(e); startDrag(p, {pan, dot: pan ? null : dot || null});
+        if (this.sculptOn && !pan && !dot) { const hit = this.pick(p.x, p.y); if (hit?.name) sculptOn(p, hit.name, hit.part); }
       },
       move: e => {
         const p = local(e);
         this.pointer.x = p.x / (p.w || 1); this.pointer.y = p.y / (p.h || 1); this.pointer.in = true;
         if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, p);
-        if (pinch && ptrs.size === 2) {
-          const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
-          zoom(pinch.dist * pinch.d / (d || 1), (a.y + b.y) / 2, p.h); return;
+        if (pinch) {
+          if (ptrs.size < 2) return;
+          const m = middle(); C.move(m.x - pinch.x, m.y - pinch.y, m.h); pinch.x = m.x; pinch.y = m.y;
+          zoom(pinch.dist * pinch.d / (m.d || 1), m, true); return;
         }
         if (!drag) { if (e.pointerType !== 'touch') { this.hoverAt = p; this.hoverDirty = true; this.kick(); } return; }
         const dx = p.x - drag.x, dy = p.y - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy);
         const now = performance.now(), dt = Math.max(1, now - drag.t);
-        if (drag.sculpt) {
-          const out = p.x >= drag.sculpt.cx ? 1 : -1, d = (dx * out - dy) / 260; drag.sculpt.total += d;
-          if (d) this.emit('sculpt', {name: drag.sculpt.name, part: drag.sculpt.part, delta: d, total: drag.sculpt.total, done: false});
-        } else {
-          const k = 0.45 * DEG;
-          C.yawT -= dx * k; C.yaw.x -= dx * k; C.yaw.v = 0;
-          C.pitchT = clamp(C.pitchT + dy * k * 0.6, -10 * DEG, 38 * DEG); C.pitch.x = C.pitchT; C.pitch.v = 0;
-          C.vel = C.vel * 0.6 + (-dx * k / dt * 1000) * 0.4;
+        if (drag.dot && !drag.sculpt) {                                              // a dot: a small shake of the hand is still a click
+          if (Math.hypot(p.x - drag.x0, p.y - drag.y0) < 6) return;
+          sculptOn({x: drag.x0, w: p.w}, drag.dot.dataset.name, drag.dot.dataset.part || null); this.live(true); drag.x = p.x; drag.y = p.y; return;   // from here on, so the size does not start with a step
         }
+        if (drag.sculpt) {
+          const d = (dx * drag.sculpt.out - dy) / 260; drag.sculpt.total += d;
+          if (d) { this.live(true); this.emit('sculpt', {name: drag.sculpt.name, part: drag.sculpt.part, delta: d, total: drag.sculpt.total, done: false}); }
+        } else if (drag.pan) { C.move(dx, dy, p.h); this.moved(null); }
+        else if (drag.moved >= 3) { C.drag(dx, dy); C.vel = C.free ? 0 : C.vel * 0.6 + (-dx * 0.45 * DEG / dt * 1000) * 0.4; this.moved(this.name); }
         drag.x = p.x; drag.y = p.y; drag.t = now; this.kick();
       },
       up: e => {
         ptrs.delete(e.pointerId);
         // after a pinch, the finger that stays on the stage turns the figure again
-        if (pinch) { if (ptrs.size < 2) pinch = null; if (ptrs.size === 1) { startDrag([...ptrs.values()][0]); drag.moved = 99; } return; }
-        if (!drag) return;
-        if (drag.sculpt) this.emit('sculpt', {name: drag.sculpt.name, part: drag.sculpt.part, delta: 0, total: drag.sculpt.total, done: true});
-        else if (drag.moved < 6 && e.type === 'pointerup') { const p = local(e), hit = this.pick(p.x, p.y); if (hit?.name) this.emit('pick', {name: hit.name, part: hit.part}); C.vel = 0; }
+        if (pinch) { if (ptrs.size < 2) pinch = null; if (ptrs.size === 1) startDrag([...ptrs.values()][0], {moved: 99}); else if (!ptrs.size) ended(); return; }
+        if (!drag || ptrs.size) return;
+        const click = e.type === 'pointerup' && !drag.pan, dot = drag.dot;
+        if (drag.sculpt) sculptEnd();
+        else if (dot) { if (click) this.emit('dot', {name: dot.dataset.name, part: dot.dataset.part || null, key: false}); }
+        else if (drag.moved < 6 && click) { const p = local(e), hit = this.pick(p.x, p.y); if (hit?.name) this.emit('pick', {name: hit.name, part: hit.part}); C.vel = 0; }
         else if (performance.now() - drag.t > 80 || this.reduced) C.vel = 0;
-        drag = null; this.dragOn = false; this.kick();
+        ended();
       },
       leave: () => { this.pointer.in = false; this.hoverAt = null; this.hoverDirty = false; if (this.hoverName) { this.hoverName = null; this.emit('hover', {name: null, part: null}); } this.kick(); },
       wheel: e => {
-        const p = local(e), k = Math.exp(clamp(e.deltaY, -120, 120) * 0.0016), lo = 2.6, hi = C.fullDist || 40;
+        const p = local(e), k = Math.exp(clamp(e.deltaY, -120, 120) * 0.0016), lo = C.least(C.pitchT, C.tyT), hi = C.fullDist || 40;
         // at the limit the page scrolls as usual
         if (!e.deltaY || (k < 1 && C.distT <= lo + 1e-3) || (k > 1 && C.distT >= hi - 1e-3)) return;
-        e.preventDefault(); zoom(C.distT * k, p.y, p.h);
+        e.preventDefault(); zoom(C.distT * k, p);
       },
+      menu: e => { if (C.free) e.preventDefault(); },                                // the right button moves the view here
       key: e => {
-        const k = e.key; let used = true;
-        if (k === 'ArrowLeft') this.turn(-20); else if (k === 'ArrowRight') this.turn(20);
-        else if (k === 'ArrowUp') C.pitchT = clamp(C.pitchT + 6 * DEG, -10 * DEG, 38 * DEG); else if (k === 'ArrowDown') C.pitchT = clamp(C.pitchT - 6 * DEG, -10 * DEG, 38 * DEG);
-        else if (k === '+' || k === '=') C.distT = clamp(C.distT / 1.18, 2.6, C.fullDist || 40); else if (k === '-' || k === '_') C.distT = clamp(C.distT * 1.18, 2.6, C.fullDist || 40);
-        else if (k === '0' || k === 'Home') this.view('full');
+        const k = e.key, pan = e.shiftKey && C.free, step = 40; let used = true;
+        if (pan && /^Arrow/.test(k)) { C.move(k === 'ArrowLeft' ? -step : k === 'ArrowRight' ? step : 0, k === 'ArrowUp' ? -step : k === 'ArrowDown' ? step : 0, this.cssH); this.moved(null); }
+        else if (k === 'ArrowLeft') this.turn(-20); else if (k === 'ArrowRight') this.turn(20);
+        else if (k === 'ArrowUp') { C.tilt(6 * DEG); this.moved(this.name); } else if (k === 'ArrowDown') { C.tilt(-6 * DEG); this.moved(this.name); }
+        else if (k === '+' || k === '=') zoom(C.distT / 1.18); else if (k === '-' || k === '_') zoom(C.distT * 1.18);
+        else if (k === '0' || k === 'Home') this.reset();
         else used = false;
-        if (used) { e.preventDefault(); if (this.reduced) { C.pitch.x = C.pitchT; C.dist.x = C.distT; } this.kick(); }
+        if (used) { e.preventDefault(); this.kick(); }
       },
       split: e => {
         e.preventDefault(); const h = this.splitEl.querySelector('.b3-split-h'); try { h.setPointerCapture(e.pointerId); } catch { /* as above */ }
@@ -1504,6 +1522,7 @@ class Stage {
     };
     cv.addEventListener('pointerdown', this.h.down); cv.addEventListener('pointermove', this.h.move); cv.addEventListener('pointerup', this.h.up); cv.addEventListener('pointercancel', this.h.up);
     cv.addEventListener('pointerleave', this.h.leave); cv.addEventListener('wheel', this.h.wheel, {passive: false}); cv.addEventListener('keydown', this.h.key);
+    cv.addEventListener('contextmenu', this.h.menu); this.dotLayer.addEventListener('contextmenu', this.h.menu);
     const sh = this.splitEl.querySelector('.b3-split-h'); sh.addEventListener('pointerdown', this.h.split); sh.addEventListener('keydown', this.h.splitKey);
   }
   // what is under a point of the stage: {name (slider), part (region), i (point)}
@@ -1555,8 +1574,8 @@ class Stage {
     this.world.bg.material.uniforms.uA.value = w / h;
     this.svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
     // the user's own turn and zoom stay: only the distance follows the new shape of the stage
-    if (this.sizeOnce && oldAsp && Math.abs(oldAsp - this.aspect) > 1e-3) this.refit(this.frameFor(this.viewName, oldAsp), this.frameFor(this.viewName, this.aspect));
-    this.sizeOnce = true;
+    if (this.sizeOnce && oldAsp && Math.abs(oldAsp - this.aspect) > 1e-3) this.refit(this.framed(this.viewName, oldAsp), this.framed(this.viewName), true);
+    this.sizeOnce = true; if (this.cardEl) this.cardDirty = true;
     this.kick();
   }
   kick() { if (this.disposed || this.lost) return; if (!this.raf) this.raf = requestAnimationFrame(t => { this.raf = 0; this.frame(t); }); }
@@ -1590,15 +1609,8 @@ class Stage {
     }
     // camera
     if (this.spinOn) { C.yawT += realDt * 16 * DEG; busy = true; }
-    if (Math.abs(C.vel) > 0.002 && !this.reduced) { C.yawT += C.vel * realDt; C.vel *= Math.exp(-4.5 * realDt); busy = true; } else C.vel = 0;
-    const cw = this.reduced ? 80 : 7.5;
-    if (spring(C.yaw, C.yawT, cw, realDt)) busy = true;
-    if (spring(C.pitch, C.pitchT, cw, realDt)) busy = true;
-    if (spring(C.dist, C.distT, cw, realDt)) busy = true;
-    if (spring(C.ty, C.tyT, cw, realDt)) busy = true;
-    const cam = this.camera, cp = Math.cos(C.pitch.x), tz = 0.25;
-    cam.position.set(Math.sin(C.yaw.x) * cp * C.dist.x, C.ty.x + Math.sin(C.pitch.x) * C.dist.x, tz + Math.cos(C.yaw.x) * cp * C.dist.x);
-    cam.lookAt(0, C.ty.x, tz); cam.updateMatrixWorld();
+    if (C.step(realDt)) busy = true;
+    const cam = this.camera; C.place(cam); cam.updateMatrixWorld();
     this.world.rig.rotation.y = C.yaw.x;
     // pose and life
     const idle = !this.reduced;
@@ -1626,9 +1638,9 @@ class Stage {
     // glow
     const G = this.glow;
     if (cur) {
-      const want = G.name[G.slot] ? 1 : 0;
+      const want = this.lit();
       if (spring(G.mix, G.slot, this.reduced ? 80 : 14, realDt)) busy = true;
-      if (spring(G.amt, want || (G.name[1 - G.slot] && G.mix.x !== G.slot ? 1 : 0), this.reduced ? 80 : 10, realDt)) busy = true;
+      if (spring(G.amt, want || (!this.glowOff && G.name[1 - G.slot] && G.mix.x !== G.slot ? 1 : 0), this.reduced ? 80 : 10, realDt)) busy = true;
       cur.U.uGlowMix.value = G.mix.x; cur.U.uGlowAmt.value = G.amt.x;
       if (G.amt.x > 0.001) { G.scan = this.reduced ? 0.5 : (T * 0.42) % 1; busy = busy || !this.reduced; }
       this.U0.uScanT.value = G.scan; this.U0.uTime.value = T;
@@ -1715,19 +1727,16 @@ class Stage {
     O.camL.copy(cam.position); f.group.worldToLocal(O.camL);
     const occl = ((this.fc || 0) & 3) === 0 || this.dotsDirty, fa = O.fa; fa.on = false;
     let ai = 0;
-    if (this.dotEls?.size && (occl || this.focusName)) {
+    if (this.dotEls?.size && (occl || this.focusName || this.cardName)) {
       for (let si = 0; si < 2; si++) { const list = f.st.arms[si ? 'r' : 'l']; for (let k = 0; k < list.length; k += 3) { const p = (O.arm[ai] ||= {x: 0, y: 0, z: 0, v: new V()}); f.skin(list[k], p.v); this.proj(p.v, p); ai++; } }
     }
-    if (this.dotEls) for (const b of this.dotEls.values()) this.overlayDot(f, b, occl, ai, H);
+    if (this.dotEls) { for (const b of this.dotEls.values()) this.overlayDot(f, b, occl, ai, H); this.spreadDots(fa); }
     this.dotsDirty = false;
-    // the camera turns to a dot that cannot be seen
-    if (this.focusTurn && fa.on) {
-      this.focusTurn = false;
-      // join, 2026-12-16: only as far as needed (the dot ends 50 degrees off the camera, not straight on: a three-quarter view, no close side or back view of hips or butt)
-      if (fa.behind) { const a = Math.atan2(fa.nx, fa.nz), C = this.cam, d = wrapPi(a - C.yaw.x), t = Math.sign(d) * Math.max(0, Math.abs(d) - 50 * DEG); C.vel = 0; C.yawT = C.yaw.x + t; if (this.reduced) C.yaw.x = C.yawT; this.kick(); }
-    }
+    // Free view off: after a click on a slider the camera shows its part, when it cannot be seen
+    if (this.focusTurn && fa.on) { this.focusTurn = false; if (this.cam.show({nx: fa.nx, nz: fa.nz, y: fa.wy, behind: fa.behind, out: fa.y < H * 0.06 || fa.y > H * 0.94 || fa.x < W * 0.04 || fa.x > W * 0.96})) { this.moved(null); this.kick(); } }
     // the line and the label: beside the figure on the dot's own side; the other side only when the label does not fit there
-    if (fa.on && this.label.classList.contains('on')) {
+    if (this.cardEl) this.overlayCard(fa, fs, hp, headR, W, H);
+    else if (fa.on && this.label.classList.contains('on')) {
       if (!this.labelSize) this.labelSize = {w: this.label.offsetWidth || 150, h: this.label.offsetHeight || 46};
       const lw = this.labelSize.w, lh = this.labelSize.h;
       const right = fa.x >= fs.cx, xR = fs.x1, xL = fs.x0 - lw, fitR = xR + lw <= W - 10, fitL = xL >= 10;
@@ -1747,30 +1756,70 @@ class Stage {
         this.line._dx = dx; this.line._dy = dy; this.line._ex = ex; this.line._ey = ey;
         this.line.setAttribute('points', `${dx},${dy} ${kx},${ey} ${ex},${ey}`);
       }
-      if (L._far !== fa.behind) { L.classList.toggle('is-far', fa.behind); this.line.classList.toggle('is-far', fa.behind); L._far = fa.behind; }
+      if (L._far !== fa.behind) { L._far = fa.behind; L.classList.toggle('is-far', fa.behind); }
+      this.lineFar(fa.behind);
       this.focusRight = !left;
     } else { if (this.line._dx !== undefined) { this.line.setAttribute('points', ''); this.line._dx = undefined; } this.focusRight = false; }
     this.overlayTapes(f, W);
   }
-  // one dot: its place, whether it is turned away or behind an arm
+  lineFar(far) { if (this.line._far !== far) { this.line._far = far; this.line.classList.toggle('is-far', far); } }
+  // the page's slider card: it finds its place once (and again after the user moved the view, only when it covers its dot or has none)
+  overlayCard(fa, fs, hp, headR, W, H) {
+    const c = this.cardEl; if (!fa.on) return;
+    if (this.cardDirty && !this.dragOn) {
+      const w = c.offsetWidth, h = c.offsetHeight, at = this.cardAt; this.cardDirty = false;
+      const bad = !at || at.x + w > W - 4 || at.y + h > H - 4 || (!fa.behind && fa.x > at.x - 24 && fa.x < at.x + w + 24 && fa.y > at.y - 24 && fa.y < at.y + h + 24);
+      if (w && h && bad) {
+        const p = this.cardAt = placeCard({W, H, w, h, dot: {x: clamp(fa.x, 0, W), y: clamp(fa.y, 0, H)}, fig: {x0: fs.x0, x1: fs.x1, y0: fs.y0, y1: fs.y1},
+          face: {x0: hp.x - headR * 0.8, x1: hp.x + headR * 0.8, y0: hp.y - headR, y1: hp.y + headR * 0.9}, off: this.avoidFn?.() || []});
+        c.classList.toggle('moved', !!at); c.style.transform = `translate3d(${p.x}px,${p.y}px,0)`; c.classList.add('placed');
+      }
+      this.cardBox = {w, h};
+    }
+    if (!this.cardAt) return;
+    const {x, y} = this.cardAt, {w, h} = this.cardBox, ex = clamp(fa.x, x, x + w), L = this.line;
+    const dx = Math.round(fa.x * 2) / 2, dy = Math.round(fa.y * 2) / 2, ey = clamp(fa.y, y, y + h);
+    if (L._dx !== dx || L._dy !== dy || L._ex !== ex || L._ey !== ey) { L._dx = dx; L._dy = dy; L._ex = ex; L._ey = ey; L.setAttribute('points', `${dx},${dy} ${ex},${ey}`); }
+    this.lineFar(fa.behind); this.focusRight = x > fa.x;
+  }
+  // one dot: its place, whether it is turned away or behind an arm. The body has two sides: the dot stands on the one that is seen
   overlayDot(f, b, occl, ai, H) {
     const O = this.ov, v = O.v, n = O.n, sp = O.s, fa = O.fa, cam = this.camera;
-    const name = b._n, i = f.dotAt(name, b._s), st = b._st;
-    if (i < 0) { if (!b.hidden) b.hidden = true; return; }
-    f.skin(i, v, n); v.addScaledVector(n, 0.03);
-    const facing = n.dot(O.c.copy(O.camL).sub(v).normalize());
-    const s = this.proj(v, sp), isF = name === this.focusName;
-    if (isF || occl) {
-      st.arm = false;
-      if (facing >= 0.05) { const lim = 0.2 * H / (2 * Math.tan(cam.fov * DEG / 2) * O.camL.distanceTo(v)); for (let k = 0; k < ai; k++) { const p = O.arm[k]; const ex = p.x - s.x, ey = p.y - s.y; if (p.z < s.z - 0.0008 && ex * ex + ey * ey < lim * lim) { st.arm = true; break; } } }
+    const name = b._n, st = b._st, isF = name === (this.cardName || this.focusName);
+    if (f.dotAt(name, b._s) < 0) { if (!b.hidden) b.hidden = true; return; }
+    let s = null, behind = true;
+    for (let k = 0; k < 2; k++) {
+      const right = k ? !b._s : b._s, i = f.dotAt(name, right);
+      if (k && (!behind || (!isF && !occl) || i < 0 || i === f.dotAt(name, b._s))) break;
+      f.skin(i, v, n); v.addScaledVector(n, 0.03);
+      const facing = n.dot(O.c.copy(O.camL).sub(v).normalize()), q = this.proj(v, sp), edge = st.far ? -0.12 : -0.2;   // the edge of the body counts (the butt from the side); in two steps, so nothing flickers
+      let arm = k ? false : st.arm;
+      if (isF || occl) {
+        arm = false;
+        if (facing >= edge) { const lim = (st.far ? 0.26 : 0.2) * H / (2 * Math.tan(cam.fov * DEG / 2) * O.camL.distanceTo(v)); for (let j = 0; j < ai; j++) { const p = O.arm[j]; const ex = p.x - q.x, ey = p.y - q.y; if (p.z < q.z - 0.0008 && ex * ex + ey * ey < lim * lim) { arm = true; break; } } }
+      }
+      const far = facing < edge || arm || q.z > 1;
+      if (k && far) break;                                                             // neither side can be seen: it stays where it is
+      if (k) b._s = right;
+      st.arm = arm; behind = far; s = O.dot ||= {}; s.x = q.x; s.y = q.y; s.z = q.z; s.nx = n.x; s.nz = n.z; s.wy = v.y - f.floor;
     }
-    const behind = facing < 0.05 || st.arm, hid = s.z > 1;
+    const hid = s.z > 1;
     if (b.hidden !== hid) b.hidden = hid;
-    const X = Math.round(s.x * 2) / 2, Y = Math.round(s.y * 2) / 2;
-    if (st.x !== X || st.y !== Y) { st.x = X; st.y = Y; b.style.transform = `translate3d(${X}px,${Y}px,0)`; }
+    st.px = s.x; st.py = s.y;
     if (st.far !== behind) { b.classList.toggle('is-far', behind); st.far = behind; }
-    // a slider with two dots: the label goes to the one that can be seen
-    if (isF && (!fa.on || (fa.behind && !behind))) { fa.on = true; fa.x = s.x; fa.y = s.y; fa.behind = behind; fa.nx = n.x; fa.nz = n.z; }
+    if (isF && !fa.on) { fa.on = true; fa.st = st; fa.x = s.x; fa.y = s.y; fa.behind = behind; fa.nx = s.nx; fa.nz = s.nz; fa.wy = s.wy; }
+  }
+  // the dots that are seen keep apart, so each is easy to hit; a shift comes and goes softly
+  spreadDots(fa) {
+    const L = this.spL ||= []; L.length = 0; for (const b of this.dotEls.values()) if (!b.hidden && !b._st.far) L.push(b);
+    const gap = (this.coarse ??= matchMedia('(pointer: coarse)').matches) ? 36 : 25, o = spread(L.map(b => ({x: b._st.px, y: b._st.py})), gap);
+    for (const b of this.dotEls.values()) {
+      const st = b._st, k = L.indexOf(b), tx = k < 0 ? 0 : o[k].x, ty = k < 0 ? 0 : o[k].y, e = this.reduced || st.ox === undefined ? 1 : 0.25;
+      st.ox = (st.ox || 0) + (tx - (st.ox || 0)) * e; st.oy = (st.oy || 0) + (ty - (st.oy || 0)) * e;
+      const X = Math.round((st.px + st.ox) * 2) / 2, Y = Math.round((st.py + st.oy) * 2) / 2;
+      if (st.x !== X || st.y !== Y) { st.x = X; st.y = Y; b.style.transform = `translate3d(${X}px,${Y}px,0)`; }
+    }
+    if (fa.on) { fa.x = fa.st.x; fa.y = fa.st.y; }
   }
   // the tape values beside their rings
   overlayTapes(f, W) {
@@ -1818,15 +1867,17 @@ class Stage {
     else V = [(y(m.head) - 0.9) / 2, fit(Ht + 1.5, 9.5), -14, 5];
     return {ty: V[0], dist: V[1], yaw: V[2] * DEG, pitch: V[3] * DEG, full: fit(Ht * 1.04, 9.5) * 1.35};
   }
-  // a new framing (other stage shape, other figure): the distance and height scale with it, the turn stays
-  refit(a, b) {
-    const C = this.cam, k = b.dist / (a.dist || b.dist);
-    C.fullDist = b.full;
-    C.distT = clamp(C.distT * k, 2.6, b.full); C.dist.x = clamp(C.dist.x * k, 2.6, b.full * 1.3);
-    if (a.ty > 0.01) { const t = b.ty / a.ty; C.tyT *= t; C.ty.x *= t; }
-    if (this.reduced) { C.dist.x = C.distT; C.ty.x = C.tyT; }
-    this.kick();
+  // the same for the stage itself: the page's buttons at the top (pad) never lie over the head
+  framed(name, asp = this.aspect, f = this.fig(this.cur)) {
+    const F = this.frameFor(name, asp, f), t = Math.min(0.28, (this.padTop || 0) / (this.cssH || 1)), k = 1 / (1 - t);
+    return {...F, dist: F.dist * k, full: F.full * k, ty: F.ty + t * this.cam.tan * F.dist * k};
   }
+  pad(px) {                                                                            // how many pixels at the top the page's buttons take
+    px = Math.max(0, Math.round(px) || 0); if (this.disposed || Math.abs(px - (this.padTop || 0)) < 4) return;
+    const a = this.framed(this.viewName); this.padTop = px; if (!this.cam.held) this.refit(a, this.framed(this.viewName), !this.padOnce); this.padOnce = true;
+  }
+  // a new framing (other stage shape, other figure): the distance and height scale with it, the turn stays
+  refit(a, b, now) { this.cam.refit(a, b, now); this.kick(); }
   proj(p, out) { const c = this.ov.c; c.copy(p).applyMatrix4(this.ov.mw).project(this.camera); out.x = (c.x + 1) / 2 * this.cssW; out.y = (1 - c.y) / 2 * this.cssH; out.z = c.z; return out; }
   // the dots, the line and label, the tape labels: placed over the canvas (no new objects per picture)
   snapPrep(who) {
