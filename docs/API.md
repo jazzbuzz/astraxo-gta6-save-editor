@@ -339,3 +339,10 @@ state.garlic：`{"hasKey": false, "login": {"status": null | "pending" | "done" 
 0.8.7 换新密钥：已有密钥时也可以 POST /api/garlic_login（页面左栏的 Get a new key，例如 GarlicSaves 账号升级为 priority 之后）。新密钥到手之前一直用旧密钥；有任务在运行时，等任务结束才换。POST /api/garlic_login_cancel（Keep my old key，手机页面不可用）：停止等待或收起失败的登录，密钥不变。有任务在运行时 /api/garlic_key 以 HTTP 409 busy 拒绝更换。state.garlic.login.replaced：null（之前没有密钥）| "new" | "same"（GarlicSaves 又给了同一把）。login.approved：新密钥已经批准，等正在运行的任务结束后启用。config.json 一步写成：写失败时旧密钥原样保留。
 
 登录等待确认时（state.garlic.login.status 为 pending）再 POST /api/garlic_login（0.3.2 复查）：不向 GarlicSaves 要新代码，只在浏览器里再打开同一个代码页面，返回最新 state；代码页面不在 garlicsaves.com 上时什么都不打开。页面上的“重新打开页面”按钮用它：Astra XO 放编辑器页面的 iframe 没有 allow-popups，页面里的链接打不开新窗口。登录请求被拒绝时（HTTP 409，例如 login_failed，或请求出错），页面在 GarlicSaves 密钥卡片上写“登录没有完成”和原因，再给登录和粘贴密钥两条路；电脑上已经有密钥（被 GarlicSaves 拒绝，key_rejected 的恢复按钮或健康检查那一项的按钮）时也一样。
+
+## 2026-12-23：Stats（试用）
+
+- POST /api/stats {slot}：读这个槽位（改过的槽位读准备好的文件），不改任何东西。返回 {groups: [{id, tables: [{id, n?, cols, rows}]}], f: [[键, 值, 单位, {…}?]…], most: {单位: 上限}, others: 其余统计的个数}。rows 里的 c 是每一列在 f 里的位置（没有就是 null）。键是“名称.限定.归属”三个八位十六进制哈希。单位：ms、s、pts、n、money、pct、kg、mps、dist、far、num，末尾的 ? 表示单位是猜的，数字本身是准的。附加项：x 自己的上限，e 示例，g 为 1 表示做完了但没有成绩，map 是地图自己那份的值（只有 13 个比赛挑战有），l 和 p 说明它跟着哪些数字变。
+- POST /api/stats {slot, find, from}：按英文名找其余的统计，一次 60 行，返回 {total, start, rows, f}。
+- /api/patch 的 stats：{set: [{k, from, to}], fill?: true}。from 必须是存档里的旧值；to 等于 from 表示“别的数字变时，这个不跟着变”（13 个比赛挑战还会把地图那份写成同一个值）。fill：这次 Prepare 里刚完成、还没有成绩的比赛和特技填上示例，写在奖杯之后。
+- 引擎只改存档里已有的行，从不新增；写之前核对旧值和上限，写完把整个存档读回来逐行比较，有一处不对就什么都不写。拒绝时错误码是 stats_refused，detail 是英文，会写出是哪个统计。图书馆存档没有这一页（bad_request）。完整说明在 engine/stats_page.py 开头。
