@@ -243,9 +243,9 @@
     if (!w || !j || Number(j.id) <= Number(w.before) || j.kind !== (w.job || KINDS[w.kind]) || j.status === 'running') return '';
     S.wait = null; S.at = 0; if (!h.mock) S.data = null;
     if (j.status !== 'done') return '';
-    if (w.kind === 'open') { h.toast(h.t(w.back ? 'msBackDone' : w.mode === 'send' ? 'msReady' : 'msOpened')); return w.mode === 'send' ? 'upload' : 'edit'; }
+    if (w.kind === 'open') { h.fresh?.(); h.toast(h.t(w.back ? 'msBackDone' : w.mode === 'send' ? 'msReady' : 'msOpened')); return w.mode === 'send' ? 'upload' : 'edit'; }
     if (w.kind === 'check') return 'upload';
-    if (w.kind === 'edit') return 'libedit';                  // 2.1.11: a save file or profile open in the library editor
+    if (w.kind === 'edit') { h.fresh?.(); return 'libedit'; }                  // 2.1.11: a save file or profile open in the library editor
     S.glow = 'files'; S.focus = 'ms-sec-files'; return 'mysaves';
   }
   async function run(h, kind, body, extra = {}) {
@@ -257,7 +257,8 @@
   // ---- clicks -------------------------------------------------------------------------------------------------------------------
   function openCopy(h, el, mode, back = false) {
     const id = el?.dataset?.id || '', ver = el?.dataset?.ver || '';   // 2.1.11 review: ver, exactly the version just sent
-    if (!id || h.blocked() || !h.leaveOk()) return;
+    // 2026-12-23 (the owner, after his upload: "I press yes, nothing"): the page's own window answers later, its yes comes back here
+    if (!id || h.blocked() || !h.leaveOk(()=>openCopy(h, {dataset:{id, ver}}, mode, back))) return;
     if (h.mock) {
       const chain = back || ver ? kept().find(k=>k.id === (ver || id) || (k.versions || []).some(v=>v.id === (ver || id))) : chainOf(id);
       h.scenario(mode === 'send' ? 'upload' : 'edit');
@@ -322,7 +323,7 @@
   // 2.1.11: Edit on a save file or a profile: the library editor opens it (no PS5, no download); Prepare keeps a new copy
   async function editFile(h, el) {
     const id = el?.dataset?.source || '';
-    if (!id || h.blocked() || !h.leaveOk()) return;
+    if (!id || h.blocked() || !h.leaveOk(()=>{ void editFile(h, {dataset:{source:id}}); })) return;
     if (h.mock) { h.toast(h.t('msDemoEdit')); return; }
     const r = await h.perform('libedit_open', {source:id, from:'mysaves'});     // review: a new copy in every build (engine)
     const job = Number(r?.job && typeof r.job === 'object' ? r.job.id : r?.job);

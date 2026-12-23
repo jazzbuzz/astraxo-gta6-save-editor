@@ -20,8 +20,9 @@ def check(ok, name, detail=''):
 here = os.path.dirname(os.path.abspath(__file__))
 d = json.load(open(os.path.join(here, 'rims', 'clothes.json'), encoding='utf-8'))
 pics = d['pics']
-# 2026-12-10: 545 + 15 + 1 + 5; 2026-12-11: + 309 for the Outfit editor + 85 whole models (tools/mics_clothes_pictures.py)
-check(len(pics) == 960 and 'six.mics.dev' in d['source']['site'], 'clothes.json: 960 pictures from six.mics.dev', len(pics))
+# 2026-12-10: 545 + 15 + 1 + 5; 2026-12-11: + 309 for the Outfit editor + 85 whole models (tools/mics_clothes_pictures.py); 2026-12-22: + 978 for the
+# Character Studio's boxes
+check(len(pics) == 1938 and 'six.mics.dev' in d['source']['site'], 'clothes.json: 1,938 pictures from six.mics.dev', len(pics))
 ok = True
 for stem, h in pics.items():
     data = open(os.path.join(here, 'rims', 'clothes', stem + '.webp'), 'rb').read()

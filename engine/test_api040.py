@@ -124,7 +124,7 @@ def main():
     try:
         # ---------------------------------------------------------------------------------------- A policy
         print('A. policy', flush=True)
-        check(app.VERSION == '2.1.26', 'VERSION is 2.1.26')
+        check(app.VERSION == '2.2.0', 'VERSION is 2.2.0')
         on_disk = json.loads(app.tested_path().read_text('utf-8'))
         check(not any(on_disk['release'].values()) and on_disk['trials_for_users'] is False and on_disk['items'] == {'rule': 'new', 'max': 5832}
               and on_disk['preset_kinds'] == [] and on_disk['body_sets'] is False
@@ -184,7 +184,7 @@ def main():
         rows = st['slots'][0]['items']
         kinds = {i['kind'] for i in rows}
         check(NEW <= kinds, 'Test mode: the rows of the new kinds (read again under the new policy)', kinds & NEW)
-        check(st['catalog']['ok'] and st['catalog']['version'] and st['catalog']['vehicles'] == 194 and st['version'] == '2.1.26'
+        check(st['catalog']['ok'] and st['catalog']['version'] and st['catalog']['vehicles'] == 194 and st['version'] == '2.2.0'
               and 'policySig' not in st['slots'][0], 'state: catalog summary, version; no policySig', st['catalog'])
         pr = next(i for i in rows if i['kind'] == 'presets' and i['inv'] == 0)
         check(pr['free'] == sum(pr['freeByKind'].values()) and pr['max'] == pr['value'] + pr['free'], 'presets row: free counts both kinds in Test mode', pr)
@@ -252,7 +252,7 @@ def main():
                   # 2.1.13: the tempesta's card is the Gold Rush Tempesta: its standout photo (pic kind s), the model's picture kept
                   and all(pv[i]['credit'] == 'via GTA Wiki' for i in ('tempesta_police', 'buffalo6_police'))
                   and (pv['tempesta']['pic'], pv['tempesta']['credit'], pv['tempesta']['pk'], pv['tempesta']['plainPic']) == ('so_1044926f_6a3806d9', 'DKSus17', 's', ['tempesta', 'via GTA Wiki'])
-                  and pv['tempesta_police']['name'] == 'Tempesta (police)' and pv['buffalo6_police']['name'] == "'19 Buffalo (police)",
+                  and pv['tempesta_police']['name'] == 'Pegassi Tempesta (police)' and pv['buffalo6_police']['name'] == "'19 Bravado Buffalo (police)",   # 2026-12-23: with its maker, as every car's card (neon_vehicles); the game's own word is checked above
                   'vehicles: the 2 police versions and the tempesta are locked trials for users, with their model\'s picture and label', pv)
             check(all(x['locked'] == bool(x['trial']) for x in v['items']) and sum(1 for x in v['items'] if x['trial']) >= 80
                   and not next(x for x in v['items'] if x['id'] == 'akane')['locked'], 'trials locked for users, with their badge')

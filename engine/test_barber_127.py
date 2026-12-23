@@ -258,6 +258,57 @@ def main():
     sel = {o['id']: o for o in BB.OFFER['jason']['beard'] if o.get('source') == 'barber'}
     check(all((sel[s].get('tested') is False) == (len(k) > 1) for s, k in BS.WORN.items() if s in sel) and len([s for s in sel if sel[s].get('tested') is False]) == 5,
           'join-127: the five several-piece beards (one game only) say "not tested", the others do not')
+    # 2.2.0 A BEARD AND ITS COLOUR IN ONE GO (barber_shop._in_order): on a save where one of Jason's looks has neither, they go in after
+    # the same kit; the Barber's writer turned them round and refused the edit. All four picks together, each look in the planned order
+    # (style, colour, beard, beard colour, its four shades), the same pick again changes nothing, and one after the other gives the same looks
+    bare = []
+    for f in sorted(good):
+        if len(bare) == 6:
+            break
+        if good[f]['ok'] and not any(k in PIECES for L_ in looks(load(f)) for k in L_) and any(
+                not x['by'].get('beard') and not x['by'].get('shade') and not x['by'].get('beardColour') and x['by'].get('style') and not x['odd']
+                for x in BB._records(C._section(load(f)), 'jason')):
+            bare.append(f)
+    turned, B_ = [], BB.BY_ID['jason']
+    for n, f in enumerate(bare):
+        b = load(f)
+        pick = {'style': ('6a8a0aab', '0666cda6', '645aa814')[n % 3], 'colour': ('6b5d21de', '9ceefe09')[n % 2], 'beard': ('33f2e31e', 'd09f1c74', 'b90973e9')[n % 3],
+                'beardColour': ('0a583c2e', '0f893530', '4c110104')[n % 3]}
+        pick = {k: v if v in B_[k] else next(iter(B_[k])) for k, v in pick.items()}
+        try:
+            new, _ = app._barber_apply(b, {'jason': pick})
+        except app.Fail as e:
+            turned.append((os.path.basename(f), pick, e.detail))
+            continue
+        parts = b
+        for k, v in pick.items():
+            parts, _ = app._barber_apply(parts, {'jason': {k: v}})
+        want = [int(B_['beard'][pick['beard']]['wears'], 16)] + [int(k, 16) for k in (B_['beard'][pick['beard']].get('pieces') or [])[1:]] \
+            + [int(B_['beardColour'][pick['beardColour']]['wears'], 16)] + [int(k, 16) for k in B_['beardColour'][pick['beardColour']]['shades']]
+        before = {x['slot']: x for x in BB._records(C._section(b), 'jason')}
+        for x in BB._records(C._section(new), 'jason'):
+            o = before[x['slot']]
+            if x['odd'] or not x['by'].get('style') or any(o['by'].get(k) for k in ('beard', 'shade', 'beardColour')):
+                continue
+            kits = [k[0] for k in x['kits']]
+            if x['by'].get('beard') and kits[x['by']['beard'][0]:][:len(want)] != want:
+                turned.append((os.path.basename(f), 'order', ['%08x' % k for k in kits]))
+        if app._barber_apply(new, {'jason': pick})[0] != new or looks(new) != looks(parts):
+            turned.append((os.path.basename(f), 'again, or one after the other'))
+    check(len(bare) >= 4 and not turned, '2.2.0: hair, hair colour, beard and beard colour together on a Jason with a look that has no beard: written in the '
+          'planned order, the same again changes nothing, and it is what the four one after the other give (%d saves)' % len(bare), turned)
+    # 2.2.0: the empty entries a car Replace before 2.1.19 left in Lucia's inventory no longer refuse her hair and tattoos (app._homes_first)
+    old = [f for f in good if C._homes(load(f)) is not None][:3]
+    TT, wrong = app._tattoo_mod()[0], []
+    for f in old:
+        b = load(f)
+        hair, _ = app._barber_apply(b, {'lucia': {'style': 'e5b081a3'}})
+        ink = next(o['id'] for o in TT.OFFER.values() if o['who'] == 'lucia')
+        inked, n = app._tattoos_apply(b, {'add': [{'owner': 'lucia', 'item': ink}]})
+        if C._homes(hair) is not None or C._homes(inked) is not None or app._barber_apply(hair, {'lucia': {'style': 'e5b081a3'}})[0] != hair \
+                or app._barber_apply(b, {'jason': {'style': '0666cda6'}})[0] == b or app._homes_first(b, None) is not b:
+            wrong.append(os.path.basename(f))
+    check(not wrong, '2.2.0: hair and tattoos for Lucia on saves with the leftover of an old car change (%d saves), healed as the game does it' % len(old), wrong)
     print('%d passed, %d failed' % (ok, bad))
     return 1 if bad else 0
 

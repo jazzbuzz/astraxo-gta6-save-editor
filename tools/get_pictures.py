@@ -12,14 +12,17 @@ them where the editor looks for them. Without them the editor works too, it show
   python -I tools/get_pictures.py --all          exit code 1 when one of them is still missing at the end (for a build that is published)
   python -I tools/get_pictures.py --check        changes nothing; exit code 1 when a picture is missing
 
-tools/pictures.json lists each picture with its sha256: only a file on the list with exactly that content is written."""
+tools/pictures.json lists each picture with its sha256: only a file on the list with exactly that content is written.
+2026-12-23 (2.2.0): the same way it brings the other files the source leaves out (tools/export_source.py): the lists of others
+(engine/others/*.json, credited in NOTICE.md), AI Detection's face models (ui/detect/*.bin) and the 3D figure's body (ui/body3d/*.bin)."""
 import hashlib, json, os, re, ssl, sys, tempfile, urllib.request, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIST = os.path.join(ROOT, 'tools', 'pictures.json')
 SITE = 'https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/'
 INSIDE = 'AstraXoGta6Editor/editor/_internal/'
-NAME = re.compile(r'(?:engine|ui)/(?:[A-Za-z0-9_-][A-Za-z0-9_. -]*/)*[A-Za-z0-9_-][A-Za-z0-9_. -]*\.(?:webp|png|jpg)')
+NAME = re.compile(r'(?:engine|ui)/(?:[A-Za-z0-9_-][A-Za-z0-9_. -]*/)*[A-Za-z0-9_-][A-Za-z0-9_. -]*\.(?:webp|png|jpg)'
+                  r'|engine/others/[A-Za-z0-9_-]+\.json|ui/(?:detect|body3d)/[A-Za-z0-9_-]+\.bin')   # 2.2.0: see above
 
 
 def wanted():

@@ -1,0 +1,27 @@
+/* Astra XO by JazzBuzz, GPL-3.0 */
+/* 2026-12-22 Take from this NPC (ui/npc-parts.js): the row of four ticks under a picked Character Swap card. The look of the page's own
+   chips (styles.css .ch-kinds): the character's colours (--pc, --g-sunset), outline only when off */
+.np-row{margin:10px 0 4px;padding:10px 12px 8px;border:1px solid var(--line-2);border-radius:14px;background:var(--tile-2);min-width:0}
+.np-row legend{padding:0 6px;font-weight:800;font-size:13.5px;color:var(--ink)}
+.np-ticks,.np-quick{display:flex;flex-wrap:wrap;gap:6px}
+.np-quick{margin-top:8px}
+.np-tick,.np-chip{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:7px 14px;border-radius:999px;font-weight:700;font-size:13px;line-height:1.5;color:var(--ink-2);background:transparent;border:1.5px solid var(--line-2);cursor:pointer}
+.np-tick .np-ico{width:18px;height:18px;flex:none}
+.np-tick:hover,.np-chip:hover{border-color:var(--pc);color:var(--ink)}
+.np-tick.on,.np-chip.on{color:#fff;border-color:transparent;background:var(--g-sunset)}
+.ch-who-1 .np-tick.on,.ch-who-1 .np-chip.on{background:var(--pc)}
+.np-tick.on::after{content:'\2713';font-weight:900}
+.np-tick:disabled{opacity:.45;cursor:not-allowed;border-style:dashed}
+.np-tick:disabled:hover{border-color:var(--line-2);color:var(--ink-2)}
+.np-tick.np-none span{text-decoration:line-through}
+.np-tick:focus-visible,.np-chip:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.np-line{margin:8px 0 0;font-weight:700;font-size:13.5px;color:var(--ink)}
+.np-why{margin:4px 0 0}
+@media (forced-colors:active){.np-tick.on,.np-chip.on{outline:2px solid Highlight}}
+.np-skin-row{margin:8px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+/* 2026-12-23 Match body to face: the two colours (the body, the face) in the button; it shines while the face's colour is far from the body's */
+.np-tones{display:inline-flex;flex:none}
+.np-tones i{width:16px;height:16px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1.5px rgba(255,255,255,.75)}
+.np-tones i + i{margin-left:-5px}
+.np-skin-row.far .np-skin{border-color:var(--cyan);color:var(--ink);box-shadow:0 0 0 3px rgba(85,220,231,.18)}
+.np-skin-row.far .small{color:var(--ink)}

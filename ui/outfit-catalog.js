@@ -392,7 +392,7 @@
   // From styles that can be saved (owned only when "Mine" is on): a base (top + bottoms, or a dress or one-piece) and shoes;
   // then with chance a jacket or a hoodie (never both), a hat, glasses, one or two pieces of jewellery. One colour family
   // leads (2-3 pieces), the rest is neutral. Never masks, armour, gear, costume or story pieces, two pieces at one wardrobe
-  // slot, a pair the game never wears (d.fit.never), or two collections (no police shirt with beach shorts). lock: ids that
+  // slot, a pair the game never wears (d.fit.never, d.fit.one), or two collections (no police shirt with beach shorts). lock: ids that
   // stay as keep has them. rand: a function like Math.random, so a test can repeat a result
   const NEUTRAL = new Set(['black', 'white', 'grey', 'beige']), NEUTRAL_WORDS = /\b(navy|denim|indigo|charcoal|khaki|midnight)\b/i;
   const THEMED = new Set(['police', 'heist', 'beach', 'biker', 'gym', 'formal', 'medical', 'western', 'winter', 'work']);
@@ -435,7 +435,7 @@
     const rand = typeof opt.rand === 'function' ? opt.rand : Math.random, R = n => Math.min(n - 1, Math.floor(rand() * n)), pickOne = a => a[R(a.length)];
     const keep = new Map((Array.isArray(opt.keep) ? opt.keep : []).filter(k=>Array.isArray(k)).map(k=>[k[0], k[1]]));
     const lock = [...new Set(Array.isArray(opt.lock) || opt.lock instanceof Set ? opt.lock : [])], never = new Set(opt.never ? [...opt.never] : []);
-    const pairs = (C?.fit?.never || []).filter(x=>x && x.a && x.b), clash = (a, b) => a && b && pairs.some(x=>(x.a === a && x.b === b) || (x.a === b && x.b === a));
+    const pairs = [...(C?.fit?.never || []), ...(C?.fit?.one || [])].filter(x=>x && x.a && x.b), clash = (a, b) => a && b && pairs.some(x=>(x.a === a && x.b === b) || (x.a === b && x.b === a));
     const d = C?.d || {}, slotOf = id => C.map.get(id)?.t.slot || d.pieces?.[id]?.slot || null;
     // the pool: per role, the styles and their colours that may go in
     const pool = {};

@@ -230,7 +230,7 @@ module.exports = async ({check, load} = {}) => {
         if (x.t.col?.length) themes.push(x.t.col);
         if (r !== 'jewel' && !neutral(x.v)) fams.push(K.family(x.v));
       }
-      for (const n of d.fit.never) if (slots.has(n.a) && slots.has(n.b)) fail('never a pair the game never wears (fit.never)', {n, out});
+      for (const n of [...d.fit.never, ...(d.fit.one || [])]) if (slots.has(n.a) && slots.has(n.b)) fail('never a pair the game never wears (fit.never, fit.one)', {n, out});
       const one = roles.one || 0, top = roles.top || 0, bottom = roles.bottom || 0;
       if (!(out.length === lock.length && onlyLock) && !((one === 1 && !top && !bottom) || (!one && top === 1 && bottom === 1))) fail('a base: top and bottoms, or one dress or one-piece', {roles, out});
       if ((roles.shoes || 0) !== 1 && !(out.length === lock.length)) fail('shoes, once', roles);

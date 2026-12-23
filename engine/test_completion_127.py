@@ -386,7 +386,7 @@ def missions_export():
         x = C.export(b, fmt, '1.2.7')
         txt = x['text']
         check(x['name'].startswith('astra-xo-progress-') and x['name'].endswith('.' + fmt) and 'GTA6SaveEditor' not in txt and 'SARC' not in txt
-              and 'BC33296FC6A8' not in txt and 'consoles' not in txt, 'export %s: a plain file name, nothing of the PC or the console in it' % fmt)
+              and not any(p.name in txt for p in (Path.home() / 'GTA6SaveEditor' / 'consoles').glob('*')) and 'consoles' not in txt, 'export %s: a plain file name, nothing of the PC or the console in it' % fmt)
     doc = json.loads(C.export(b, 'json', '1.2.7')['text'])
     ck = C.read(b)['checklist']
     want = round(ck['overall'].get('stored') if ck['overall'].get('stored') is not None else ck['overall']['computed'], 2)

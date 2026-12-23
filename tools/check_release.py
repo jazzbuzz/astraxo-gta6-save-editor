@@ -17,7 +17,7 @@ the free kind file it writes, and NOTICE.md gets the same cut where that script 
 compares the two: the code of every engine module, every data file byte for byte, the build kind and the neon data.
 Two differences are expected and named in the output: text files whose line endings differ (the release is built on
 Windows, where some files have CRLF; git keeps LF; the text is the same) and README.md (the editor carries its own;
-GitHub's is the repository's front page). Since 2.1.26 the source has no pictures, only the list of them with each
+GitHub's is the repository's front page). Since 2.1.26 the source has no pictures (since 2.2.0 the lists of others and the models neither), only the list of them with each
 one's sha256 (tools/pictures.json): a picture of the release that is on that list with exactly that content is taken into
 the temporary copy; every other one stays a difference. It also checks that the exe holds none of the modules the free edition
 leaves out. The zip, the source and this repository are not changed (only the temporary copies are), and nothing of
@@ -112,7 +112,7 @@ def listed_pictures(src, z, snap):
         return 0, 0
     names, put, lost = set(z.namelist()), 0, 0
     for rel, sha in json.loads(f.read_text('utf-8')).items():
-        if not safe(rel) or not re.fullmatch(r'(?:engine|ui)/.+\.(?:webp|png|jpg)', rel):
+        if not safe(rel) or not re.fullmatch(r'(?:engine|ui)/.+\.(?:webp|png|jpg)|engine/others/[A-Za-z0-9_-]+\.json|ui/(?:detect|body3d)/[A-Za-z0-9_-]+\.bin', rel):
             stop('tools/pictures.json names no picture of the editor: %r' % rel)
         to = snap / rel
         if to.is_file():
@@ -209,7 +209,7 @@ def main():
         print('note    : README.md %s' % ("not compared: the release carries the editor's own README.md; GitHub's is the "
                                           "repository's front page" if readme else 'is the same'))
         if put or lost:
-            print('note    : %d pictures are not in this source, only their list (tools/pictures.json): the release has them, exactly as listed%s'
+            print('note    : %d pictures, lists and models are not in this source, only their list (tools/pictures.json): the release has them, exactly as listed%s'
                   % (put, '; %d of the list are NOT in the release like that' % lost if lost else ''))
         sys.stdout.flush()
         p = subprocess.Popen([sys.executable, '-I', str(src / 'tools' / 'compare_build.py'), '--build', str(build),

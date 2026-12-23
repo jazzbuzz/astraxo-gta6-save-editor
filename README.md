@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-2.1.26-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.2.0-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -23,14 +23,34 @@
 
 <a href="https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20DOWNLOAD%20THE%20APP-Windows%20.exe-ff4f9a?style=for-the-badge" alt="Download the app for Windows" height="50"></a>
 
-**The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
-Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 200 MB) and opens it.
+**The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor-2.2.0.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
+Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 260 MB) and opens it.
 
-[New in 1.2.7](#-new-in-127) · [Everything in the tool](#-everything-in-the-tool) · [Body Sliders](#-body-sliders-trial) · [Car Editor](#-car-editor-trial) · [Testing & Radio](#-testing-radio-and-more) · [Easy sharing](#-easy-sharing-trial) · [Community saves](#-community-saves) · [How to use](#how-to-use) · [FAQ](#faq) · [Contribute](#-community-contributions)
+[New in 2.2.0](#-new-in-220-the-character-studio) · [Everything in the tool](#-everything-in-the-tool) · [Body Sliders](#-body-sliders-trial) · [Car Editor](#-car-editor-trial) · [Testing & Radio](#-testing-radio-and-more) · [Easy sharing](#-easy-sharing-trial) · [Community saves](#-community-saves) · [How to use](#how-to-use) · [FAQ](#faq) · [Contribute](#-community-contributions)
 
 </div>
 
 ---
+
+## 🆕 New in 2.2.0: the Character Studio
+
+- 🧍 **Character Studio** *(Trial)*: everything Lucia and Jason wear on **one 3D figure**: clothes, outfits, hair, eyes, teeth, nails,
+  make-up, tattoos, monsters and animals. **Every pick counts at once**: **Review changes** shows what you picked, **Prepare changes** puts it
+  into your save. It takes the place of the Look builder and the Wardrobe pages (they are still there under **Old pages**).
+- 🔎 **One search bar** finds clothes, ready-made outfits, people, hair and tattoos. Paste any code there (an XO or SG code, an item ID, a hash
+  code) and press Enter: it goes on the right person and in the right place.
+- 🎨 **Match body to face** *(Trial)*: one button beside the face gives the body the skin colour of that face.
+- 🙂 **Faces & heads** *(Trial)*: 805 heads for Jason and 531 for Lucia in a category of their own; the ones nobody has checked in the game yet
+  carry a "?". **Eyes** have their own category too.
+- 🖋️ **Hair, beards, tattoos and make-up of other people** *(Trial)*, one piece at a time; the game's **teeth, nail polish and piercings** *(Trial)*.
+- 🔗 **The whole look in one code** *(Trial)*: clothes, hair, eyes, tattoos, shop items and the body. What can't go on is named.
+- 🔁 **Character Swap** *(Trial)*: swap again on the same save; take only the face, hair, body or clothes of a person. Every card says whether
+  the person is checked.
+- 🔧 **The new face shows** *(Trial)*: Lucia's shop make-up and the headband of her braids no longer lie over the person you swap to.
+- 📷 **AI Detection** *(Trial)*: put in a picture from the game. It names the NPC and the clothes, on your own PC. It is not always right.
+- 🛠️ **Fix it for me** *(Trial)*: when Prepare stops, one button repairs the problem and says in one line what it did.
+- 📦 **The source on GitHub is code only now.** The lists other people made or let us use (`engine/others/*.json`) and the face and body models are
+  not in it, like the pictures since 2.1.26. The program has them, and `python tools/get_pictures.py` takes them out of the newest release.
 
 ## 🆕 New in 2.1.26
 
@@ -262,7 +282,7 @@ Shape the real Lucia and Jason in 3D. Each change shows at once and goes into yo
 - **Quick shapes** like Slim or Fit, a few **easy sliders**, or all 35 body controls of the game, part by part.
 - **Free view:** turn, move and zoom the figure, drag the dots on the body, type an exact number, and compare with Before.
 - **Saved:** keep your bodies and share them as one line of text (Save Garage body codes work too).
-- Hair, beards and tattoos are in **Looks > Look builder**.
+- Hair, beards and tattoos are in **Looks > Character Studio**.
 
 Turn on **3D** on the page first: the 3D models of Lucia and Jason load live from savegarage.dev by NotHGM and are not part of this source.
 What you see is a preview. The game may show a body a little differently.
@@ -479,6 +499,13 @@ his release signature) and ran it in the background. It was not changed and not 
 people have, and how a piece of another character goes on, are from [VIce Studio](https://github.com/Loomirr/VIceStudio) by
 Loomirr (GPL-3.0); who wears what is also from Save Garage by NotHGM and [Kerosene](https://github.com/ACDevkit/Kerosene) by
 ACDevkit (MIT). See [NOTICE.md](NOTICE.md).
+
+**Character Studio** *(Trial, 2.2.0)*: its design and flow, and its numbered ready-made looks, are from XENO Custom Build by Xeno, used with
+his permission, redone in our own code and theme. The names of NPC models and the animal pieces are from XenoKing. Item IDs, clothes data and
+clothes pictures are from [GTA VI Explorer](https://six.mics.dev) by Mic Scripts. The looks and the 3D models are Save Garage's by NotHGM (the models
+load live from savegarage.dev, only after you turn 3D on). Where a piece sits on the body is from [VIce Studio](https://github.com/Loomirr/VIceStudio)
+by Loomirr; the crowd people are from "Saved NPCs" lists players made with [Kerosene](https://github.com/ACDevkit/Kerosene) by ACDevkit. Character
+pictures: GTABase.com and PowerPyx. AI Detection uses YuNet and SFace from the [OpenCV Zoo](https://github.com/opencv/opencv_zoo).
 
 **Look builder** *(Trial)*: the page's design and flow and its numbered ready-made looks are from XENO Custom Build by Xeno, used with
 his permission (2026-12-17), redone in our own code and theme. Its 3D models are Save Garage's by NotHGM, downloaded from savegarage.dev

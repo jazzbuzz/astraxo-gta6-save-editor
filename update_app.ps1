@@ -60,7 +60,9 @@ $neonData = @('engine\neon\NOTICE.md;engine\neon', 'engine\neon\vehicles.json;en
     'engine\rims\hair.json;engine\rims', 'engine\rims\hair\CREDITS.txt;engine\rims\hair', 'engine\rims\hair\*.webp;engine\rims\hair',   # 2026-12-14 Trial: hairstyle pictures (via Game8.co)
     'engine\rims\shared_builds.json;engine\rims', 'engine\rims\shared\*.webp;engine\rims\shared',   # 0.8.9 Trial: shared builds (share codes)
     'engine\standouts\CREDITS.txt;engine\standouts', 'engine\standouts\*.webp;engine\standouts',   # 0.8.4: standout photos (DKSus17 via Save Garage)
-    'engine\neon_catalog_pins.json;engine', 'engine\tested.json;engine', 'engine\gun_kits.json;engine', 'engine\garment_names.json;engine', 'engine\range_medals.json;engine', 'NOTICE.md;.')
+    'engine\neon_catalog_pins.json;engine', 'engine\tested.json;engine', 'engine\gun_kits.json;engine', 'engine\garment_names.json;engine', 'engine\range_medals.json;engine', 'NOTICE.md;.',
+    # 2026-12-23 (2.2.0): the lists of others, data beside the program (engine/others_data.py)
+    'engine\others\*.json;engine\others')
 $missing = @($neonData | ForEach-Object { ($_ -split ';')[0] } | Where-Object { -not (Test-Path (Join-Path $root $_)) })
 if ($missing.Count) { Say "BUILD FAILED: $($missing -join ', ') missing (0.4.0 data); the running app was not touched"; exit 1 }
 if (Test-Path $next) { Remove-Item $next -Recurse -Force }

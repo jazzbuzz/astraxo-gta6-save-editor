@@ -27,7 +27,8 @@ READ ONLY. Everything the page's Outfit studio needs for one character in one ca
            A look that holds a costume piece or a dropped piece is copied whole; the check decides when one is changed.
            2026-12-11 (Trial): but a ready look (not what the character wears, not its saved outfits) leaves out body armour
            and the other pieces only an owner can wear that the character does not own, as Save Garage 1.57.0 writes it:
-           'leftOut' names them.
+           'leftOut' names them. Every ready look has 'unsure' (pieces no saved outfit can hold, they stay out) and maybe
+           'allow' (the place's "costume pieces" switch has to be on for the rest), 2026-12-23.
   same     {'n' + the number of an outfit of the Outfits page that is not listed because a look with the same pieces is: that
            look's id}: its "See it in 3D" asks for an outfit by its number, also when it is what the character wears.
   others   name, slot and place of the look pieces that are no catalogue garment (costume pieces)
@@ -202,6 +203,45 @@ def build(b, nth, r=None):
     # When the wardrobe can't be read, all of them stay out, as in Save Garage.
     mine = {int(h, 16) for h in c['owned']} if c.get('owned') is not None else None
 
+    # 2026-12-23 (lead; EVERY's full round: "Sunrise Tac" was refused whole for one piece; measured on one save: 56 of 106 ready outfits
+    # of the game and the presets): what the Outfit editor's own check (OE._Evidence.garment) says to a ready outfit, asked here, so the
+    # page never puts one in that Prepare refuses. A piece in a way of wearing nobody saw goes in as this save, a PS5 or the game's own
+    # outfits show it (never a made-up way); a piece no saved outfit can hold is named in 'unsure' and stays out, as 'story' and 'watch';
+    # 'allow': the rest holds a costume piece, so the place's own "costume pieces" switch (Trial) goes on with it.
+    LET = {'unwritten_garment', 'untested_state'}
+
+    def fits(kits, off):
+        """({piece: its proven way} for those that need another one, [pieces that can't go in], allow) of a ready outfit without `off`."""
+        ks = [(int(g, 16) & 0xffffffff, int(st, 16) & 0xffffffff) for g, st in kits if g not in off]
+        ways, bad, allow = {}, [], False
+        for _ in range(len(ks) + 1):                 # a piece out may end "a whole outfit of the game", so the rest is asked again
+            now = [(g, ways.get(g, st)) for g, st in ks if g not in bad]
+            whole, more, allow = OE._whole(ev, -1, now), None, False
+            for g, st in now:
+                if not ev.garment(g, st, False, g in whole):
+                    continue
+                h = _hex(g)
+                for w in [st] + [int(x, 16) for x in ((shown.get(h) or [None])[0], model.get(h)) if x] + list(ev.game_states(g)) + list(ev.kind_states(g)):
+                    if not set(ev.garment(g, w, True, g in whole)) - LET:
+                        if w != st:
+                            ways[g] = w
+                        allow = allow or bool(ev.garment(g, w, False, g in whole))
+                        break
+                else:
+                    more = g
+                    break
+            if more is None:
+                at = []
+                for g, st in now:                    # two pieces at one wardrobe place: the later one stays out
+                    if OE.slot_clash(at + [(g, OE.equip._kit_slot(g, ev.rowmap))]):
+                        more = g
+                        break
+                    at.append((g, OE.equip._kit_slot(g, ev.rowmap)))
+            if more is None:
+                break
+            bad.append(more)
+        return {_hex(g): _hex(w) for g, w in ways.items() if g not in bad}, [_hex(g) for g in bad], allow
+
     def look(lid, name, kind, kits, pic=None, group=None, ready=False):
         out_ = [g for g, _ in kits if ready and (mine is None or (g & 0xffffffff) not in mine) and N.owner_only(g, nth)] if kits else []
         kits = [[_hex(g), _hex(st)] for g, st in kits if g not in out_]
@@ -211,8 +251,17 @@ def build(b, nth, r=None):
         if fp in seen:                          # the same clothes once more: the Outfits page may ask for them by this id
             seen[fp].setdefault('also', []).append(lid)
             return
-        seen[fp] = {'id': lid, 'name': name, 'kind': kind, 'kits': kits, 'pic': pic, **({'group': group} if group else {}),
-                    **({'leftOut': [_hex(g) for g in dict.fromkeys(out_)]} if out_ else {})}
+        # 2026-12-23 ONEFIG (EVERY round 2, cause 7: a ready outfit with a story piece the character does not own was refused whole by Prepare,
+        # story_garment): 'story' names those pieces (they stay in kits; the page leaves them out by name, the card says so before the press)
+        story = [g for g, _ in kits if ready and (mine is None or (int(g, 16) & 0xffffffff) not in mine) and (int(g, 16) & 0xffffffff) in M.STORY_GARMENTS]
+        watch = [g for g, _ in kits if ready and (mine is None or (int(g, 16) & 0xffffffff) not in mine) and (int(g, 16) & 0xffffffff) in M.LUXURY_WATCHES]   # (and a hideout's watch: refused the same way)
+        extra = {}
+        if ready:
+            ways, bad, allow = fits(kits, set(story) | set(watch))
+            kits = [[g, ways.get(g, st)] for g, st in kits]
+            extra = {'unsure': bad, **({'allow': True} if allow else {})}
+        seen[fp] = {'id': lid, 'name': name, 'kind': kind, 'kits': kits, 'pic': pic, **extra, **({'group': group} if group else {}),
+                    **({'leftOut': [_hex(g) for g in dict.fromkeys(out_)]} if out_ else {}), **({'story': list(dict.fromkeys(story))} if story else {}), **({'watch': list(dict.fromkeys(watch))} if watch else {})}
         for g, st in kits:
             if g not in known and g not in out['others']:
                 x = ev.component(int(g, 16), int(st, 16))

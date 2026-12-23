@@ -29,7 +29,7 @@ memory only: nothing is written to a file.
 
   python -I -X utf8 -B engine/test_outfit_anyway.py [--pin <commit>]      exit 0 = every check passed
 """
-import atexit, glob, io, json, os, random, shutil, subprocess, sys, tarfile, tempfile
+import atexit, glob, io, json, os, random, re, shutil, subprocess, sys, tarfile, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -247,6 +247,14 @@ else:
         THEIRS = None
     check(THEIRS is not None and os.path.dirname(os.path.abspath(THEIRS['file'])) == os.path.abspath(main_engine),
           'main\'s engine (commit %s) answered from its own folder' % PIN, (p.returncode, p.stderr[-800:]))
+# 2.2.0: five pieces have a name now that main's engine of then could only call by their number: its sentences, with these names in
+NAMED = {'1aaa794b': 'Black Cat mask', '41102f7b': 'Briefs', 'b86d267c': 'Briefs', 'b2613700': 'Bra', 'b577082f': 'Bathrobe'}
+named = lambda t: re.sub('|'.join(NAMED), lambda m: NAMED[m[0]], t) if isinstance(t, str) else t   # noqa: E731
+says = lambda v: dict(v, text=named(v['text'])) if isinstance(v, dict) and 'text' in v else v   # noqa: E731
+if THEIRS is not None:
+    THEIRS['refuse'] = [r and [r[0], named(r[1]), says(r[2])] for r in THEIRS['refuse']]
+    THEIRS['blocked'] = {f: {n: {k: says(v) for k, v in x.items()} for n, x in y.items()} for f, y in THEIRS['blocked'].items()}
+NEWER = {'20023', '20024'}                          # SWAT gear, added after main's commit: no entry there to compare with
 MAIN_A = dict(zip([(a, b, c) for a, b, c, _ in A_REFUSE], (THEIRS or {}).get('refuse', [])[:len(A_REFUSE)]))
 MAIN_C = dict(zip([(a, b, c) for a, b, c, _ in C_REFUSE], (THEIRS or {}).get('refuse', [])[len(A_REFUSE):]))
 
@@ -446,6 +454,7 @@ if THEIRS is not None:
         for n in (0, 1):
             ours, theirs = plain({str(k): v for k, v in OURS[name][n].items()}), THEIRS['blocked'][name][str(n)]
             bare = lambda v: {kk: vv for kk, vv in v.items() if kk != 'allow'}   # noqa: E731
+            ours = {k: v for k, v in ours.items() if k in theirs or k not in NEWER}
             off = [k for k in ours if k not in theirs or ('allow' in ours[k] and (ours[k]['allow'] is not True or bare(ours[k]) != bare(theirs[k])))
                    or ('allow' not in ours[k] and ours[k] != theirs[k])] + [k for k in theirs if k not in ours]
             total += len(ours)

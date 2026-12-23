@@ -62,7 +62,7 @@ jobs:
           echo 'net.ipv4.ip_unprivileged_port_start=1004' | sudo tee /etc/sysctl.d/90-astraxo.conf
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=1004
           python3 -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 1004)); print('a normal user may listen on port 1004 now')"
-      - name: "The pictures (not in the source): from the newest release"
+      - name: "The pictures and the lists of others (not in the source): from the newest release"
         run: python3 -I tools/get_pictures.py || python3 -I tools/get_pictures.py
       - name: "Started with sudo: the launcher refuses, and makes nothing as root"
         run: |
@@ -137,9 +137,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      - name: "The pictures (not in the source): from the newest release"
+      - name: "The pictures and the lists of others (not in the source): from the newest release"
         env:
-          TAG: ${{ github.event.release.tag_name }}     # a published release: its own pictures, all of them
+          TAG: ${{ github.event.release.tag_name }}     # a published release: its own pictures and lists, all of them
         run: |
           if [ -n "$TAG" ]; then set -- --tag "$TAG" --all; else set --; fi
           python3 -I tools/get_pictures.py "$@" || python3 -I tools/get_pictures.py "$@"

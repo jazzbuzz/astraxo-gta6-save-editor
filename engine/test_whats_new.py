@@ -33,4 +33,12 @@ check(shown and not [x for x in shown if re.search(r'Credit|NotHGM|\bMic\b|(?i:x
 real, app.WHATS_NEW[app.VERSION] = app.WHATS_NEW[app.VERSION], [('New', 'A new thing for the test. Credit: Somebody (their.site).'), ('Fixed', 'No credit at the end of this one.')]
 check([i['text'] for i in app.whats_new()['notes'][0]['items']] == ['A new thing for the test.', 'No credit at the end of this one.'], 'a closing credit is left out, the rest stays as it is')
 app.WHATS_NEW[app.VERSION] = real
+# 2026-12-23 APPTEXT (first-time users): the notes of this version in the other nine languages, line for line, shown by the page
+LANGS9 = ['zh', 'zh-TW', 'ja', 'ko', 'es', 'pt-BR', 'de', 'fr', 'ru']
+fresh(['app.json']); app._whats_new_start(); w = app.whats_new()
+items = w['notes'][0]['items'] if w else []
+check(items and all(sorted(i['texts']) == sorted(LANGS9) and all(10 < len(x) < 160 and x.rstrip()[-1] in '.!?。！？)' for x in i['texts'].values()) for i in items),
+      'this version: every note in nine more languages, short, ending as a sentence')
+check(not [x for i in items for x in i['texts'].values() if re.search(r'Credit|NotHGM|\bMic\b|(?i:xeno)|Look builder', x)] and not [i for i in items if 'Look builder' in i['text']],
+      'the notes name nobody and no old tab name (Look builder is the Character Studio now)')
 print(f'{ok} passed, {bad} failed'); sys.exit(1 if bad else 0)

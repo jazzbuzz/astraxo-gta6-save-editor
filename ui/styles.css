@@ -2345,6 +2345,10 @@ html.phone .swap-folder-row [type=submit]{grid-column:1/-1}
 .ch-steps{margin:0 0 12px;padding:10px 14px 12px;border-radius:12px;background:var(--field);border:1px solid var(--line-2)}
 .ch-steps .ch-bsub{margin:0 0 4px}
 .ch-steps ol{margin:0;padding-inline-start:20px;font-size:13px;line-height:1.5;color:var(--ink-2)}
+/* 2026-12-22: the steps after a swap (load the save two times) stand out, right under the name; the credit of a card's picture */
+.ch-twice{border-color:var(--amber);background:rgba(255,190,70,.08)}.ch-twice .ch-bsub{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--ink)}
+.ch-twice ol{font-size:14px;color:var(--ink)}.ch-twice .ch-tw-ok{margin:6px 0 0;color:var(--ink-2)}
+.ch-credit{font-size:10px;line-height:1.2;color:var(--ink-3,var(--ink-2));opacity:.8}
 .ch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:10px}
 .ch-card{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;gap:3px;min-width:0;padding:8px 8px 11px;border-radius:18px;cursor:pointer;background:rgba(13,8,32,.66);border:1px solid var(--line-2);transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
 .ch-card:hover:not(:disabled){transform:translateY(-3px);border-color:var(--pc);box-shadow:0 14px 28px -14px var(--pc)}
@@ -2371,7 +2375,22 @@ html.phone .swap-folder-row [type=submit]{grid-column:1/-1}
 .ch-mark{display:flex;align-items:flex-start;gap:5px;padding:0 4px;font-size:12px;line-height:1.35;color:var(--faint)}
 .ch-mark .ico{flex:none;width:13px;height:13px;margin-top:1px;stroke-width:3}
 .ch-mark.ch-ps5{color:var(--good)}.ch-mark.ch-saves,.ch-mark.ch-players,.ch-mark.ch-one{color:var(--cyan-hi)}.ch-mark.ch-bare,.ch-mark.ch-fault{color:var(--warn)}
+/* 2026-12-22 (helper PROOF): is this exactly the NPC (ui/characters.js sure): a pill, apart from the line of what was seen working */
+.ch-sure{display:inline-flex;align-self:flex-start;align-items:center;gap:4px;margin:0 4px;padding:2px 8px;border-radius:999px;font:800 11px/1.3 var(--font-ui);letter-spacing:.02em;border:1px solid transparent}
+.ch-sure .ico{flex:none;width:12px;height:12px;stroke-width:3}
+.ch-sure-game{color:#06220f;background:var(--good)}.ch-sure-code{color:var(--good);border-color:var(--good)}.ch-sure-none{padding:0;font-weight:400;color:var(--faint);border:0}
+.ch-dress{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:10px 0}.ch-dress .ch-more{display:inline-flex;align-items:center;gap:8px;margin:0}.ch-dress .ico{width:16px;height:16px}
+.ch-many{margin:6px 0;font-weight:700;color:var(--amber)}
+.ch-loose p{margin:0}
+.ch-folk{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.ch-folk-h{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:9px;min-height:44px;padding:8px 14px;border-radius:var(--r-md);cursor:pointer;font-weight:750;color:var(--ink);background:var(--tile-2);border:1px solid var(--line-2)}
+.ch-folk-h>span{flex:1;min-width:0}.ch-folk-h>b{color:var(--muted)}.ch-folk-h>.ico{width:18px;height:18px}
+.ch-folk-h>.ico:last-child{transition:transform .16s}.ch-folk-h[aria-expanded="true"]>.ico:last-child{transform:rotate(180deg)}
+.ch-folk-h:hover{border-color:var(--pc)}.ch-folk-h:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+@media (forced-colors:active){.ch-sure{border-color:CanvasText;color:CanvasText;background:Canvas}}
 /* 2.1.9: the barber's hair a look gets (ui/characters.js hairLine): one line, bold and white with a soft glow (the owner's rule) */
+/* 2026-12-23 the look that is on, while another one is picked: a press takes the pick out */
+.ch-out{display:block;padding:0 4px;font-size:12px;line-height:1.35;color:var(--warn);overflow-wrap:anywhere}
 .ch-hair{display:block;padding:0 4px;font:700 12.5px/1.3 var(--font-ui);letter-spacing:0;color:#fff;text-shadow:0 0 6px rgba(255,255,255,.45),0 0 1px rgba(255,255,255,.6);overflow-wrap:anywhere}
 .ch-beard{display:block}
 .ch-cline{display:block;margin-top:2px;font-size:12px;font-weight:400;line-height:1.35;opacity:.85}   /* 2.1.9: what the clothes switch means, one line */
@@ -2417,6 +2436,143 @@ html.phone .swap-folder-row [type=submit]{grid-column:1/-1}
 @media (max-width:560px){.ch-part{padding:12px}.ch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ch-switch{width:100%}}
 @media (prefers-reduced-motion:reduce){.ch-card,.ch-switch input,.ch-switch input::before{transition:none}.ch-card:hover:not(:disabled){transform:none}}
 @media (forced-colors:active){.ch-card.on,.ch-back.on{outline:2px solid Highlight}.ch-card.now{outline:1px dashed Highlight}.ch-kinds button[aria-pressed="true"]{outline:2px solid Highlight}.ch-switch input{appearance:auto;-webkit-appearance:auto}.ch-switch input::before{display:none}}
+/* 2026-12-23 SWAP PAGE (the owner: "why I have to get all these texts ... and then I will see the characters"): Character Swap (ui/characters.js pane):
+   the page's title, the switch Lucia | Jason and the small tabs in one line, then one row, then the cards; the person picked in one slim bar that
+   stays in view. Everything here is of that page only (.ecat-characters, .ch-page): the cards of the other pages stay as they are */
+.ecat-characters:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 14px 14px}
+.ecat-characters>*{flex:1 0 100%;min-width:0;box-sizing:border-box}
+.ecat-characters>.ecat-pane-head{flex:0 1 auto;gap:10px;margin:0}
+.ecat-characters>.ecat-pane-head .ecat-ic{width:36px;height:36px;border-radius:11px}.ecat-characters>.ecat-pane-head .ecat-ic .ico{width:19px;height:19px}
+.ecat-characters>.ecat-pane-head h2{white-space:nowrap}
+.ecat-characters>.ecat-pane-head p,.ecat-characters>.shx-lookbar{display:none}   /* (their words are in the small tabs) */
+.ch-page,.ch-page>.it{display:contents}
+.ch-page>.it>.it-row{flex:1 1 auto;min-width:0}
+.ch-page>.it>.it-body{flex:1 0 100%;max-width:none;margin:0}
+.ch-page>.it>.it-body .ch-steps,.ch-page>.it>.it-body .ch-warn{margin:0;padding:0;border:0;background:none}
+.ch-page>.it>.it-body .ch-back{margin:10px 0 0}
+.ch-page .ch-legend{display:flex;flex-direction:column;gap:6px;margin:0}
+.ch-leg{display:flex;align-items:center;gap:8px}.ch-leg>span:last-child{min-width:0}
+/* who is in view, who is on, who is picked, and the x that takes them off */
+.ch-sides{flex:0 1 auto;display:flex;gap:6px;min-width:0}
+.ch-side{--pc:#FF5C9A;display:flex;align-items:center;min-width:0;border-radius:14px;background:var(--tile-2);border:1.5px solid var(--line-2)}
+.ch-side.ch-who-1{--pc:#4CA8FF}
+.ch-side.on{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 20%,transparent);box-shadow:0 0 16px -6px var(--pc)}
+.ch-side-b{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:9px;min-width:0;min-height:44px;padding:4px 12px 4px 6px;border-radius:13px;cursor:pointer}
+.ch-side-b .who-face{flex:none;width:32px;height:32px;margin:0;box-shadow:0 0 0 2px var(--pc)}
+.ch-side-t{display:flex;flex-direction:column;min-width:0;line-height:1.2}
+.ch-side-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 15px/1.25 var(--font-display,inherit);color:var(--ink-2)}
+.ch-side.on .ch-side-t b,.ch-side-b:hover .ch-side-t b{color:var(--ink)}
+.ch-side-t small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:230px;font-size:12px;color:var(--ink-2)}
+.ch-next{font-style:normal;color:var(--amber)}
+.ch-side-b:focus-visible,.ch-x:focus-visible,.ch-go:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.ch-page .ch-x{all:unset;box-sizing:border-box;flex:none;display:grid;place-items:center;width:32px;height:32px;margin:0 6px 0 0;border-radius:50%;cursor:pointer;color:var(--ink);background:rgba(255,255,255,.09);border:1px solid var(--line-2)}
+.ch-page .ch-x .ico{width:14px;height:14px;stroke-width:3}
+.ch-page .ch-x:hover:not(:disabled){color:#fff;border-color:transparent;background:var(--bad,#ff5c7a)}
+.ch-page .ch-x:disabled{opacity:.45;cursor:not-allowed}
+.ch-page .ch-x.on{color:var(--dark);border-color:transparent;background:var(--amber)}
+.ch-page .ch-x:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+/* the character in view: one row, then the cards */
+.ch-page>.ch-part{container:chp/inline-size;flex:1 0 100%;min-width:0;margin:0;padding:0;border:0;border-radius:0;background:none}
+.ch-page>.ch-part[hidden]{display:none}
+.ch-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 10px}
+.ch-tools .ch-find{display:contents}
+.ch-tools .ch-q{flex:1 1 150px;max-width:230px;min-height:34px;font-size:13.5px}
+.ch-tools .ch-kinds button{min-height:32px;padding:5px 12px;font-size:12.5px;line-height:1.4}
+.ch-tools .ch-count{margin-right:auto}
+.ch-page .ch-switch{gap:8px;min-height:34px;padding:4px 12px 4px 6px;font-size:13px}
+.ch-page .ch-switch input{width:36px;height:22px}.ch-page .ch-switch input::before{top:2px;left:2px;width:15px;height:15px}.ch-page .ch-switch input:checked::before{transform:translateX(14px)}
+.ch-page .ch-go{display:inline-flex;align-items:center;gap:7px;width:auto;min-height:34px;margin:0;padding:5px 13px}.ch-page .ch-go .ico{flex:none;width:15px;height:15px}
+.ch-page .ch-held{margin:0 0 10px;padding:7px 12px;font-size:13px}
+.ch-page .ch-other{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}.ch-page .ch-other .ch-more,.ch-page .ch-fell .ch-more{width:auto;min-height:34px;margin:0;padding:5px 13px}
+.ch-page .ch-keptrow{margin:0 0 6px}.ch-page .ch-keptrow+.ch-grid{margin-bottom:10px}
+.ch-fold .ch-body{margin:0;padding:0;border:0}.ch-fold .ch-body h4{display:none}
+/* a card: the picture, the name, one short line. What else is known (players saw it work, the barber's hair) shows on the mouse over the picture,
+   and in the bar for the one picked; the credit of a photo stays, small */
+.ch-page .ch-grid{grid-template-columns:repeat(auto-fill,minmax(146px,1fr));gap:9px}
+.ch-page .ch-card{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:min-content;gap:0;padding:6px 6px 8px;border-radius:15px}
+.ch-page .ch-card>.ch-pic{grid-area:1/1;margin:0 0 6px;border-radius:11px}
+.ch-page .ch-card .ch-letter{font-size:46px}
+.ch-page .ch-card>.ch-credit{grid-area:1/1;align-self:end;justify-self:end;z-index:3;max-width:100%;box-sizing:border-box;margin:0 0 6px;padding:1px 6px;border-radius:6px 0 11px;font-size:9.5px;line-height:1.35;color:rgba(255,255,255,.86);background:rgba(9,5,22,.62);opacity:1}
+.ch-page .ch-card>.ch-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 3px;font-size:14px;line-height:1.25}
+.ch-one{display:flex;align-items:center;gap:5px;min-width:0;margin-top:3px;padding:0 3px}
+.ch-page .ch-one .ch-sure{min-width:0;margin:0;padding:1px 7px;font-size:10.5px}.ch-page .ch-one .ch-sure-none{padding:0;font-size:11px}
+.ch-page .ch-one .ch-sure span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-ok{flex:none;display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;color:var(--cyan-hi);background:rgba(85,220,231,.14)}
+.ch-ok .ico{width:11px;height:11px;stroke-width:3.2}
+.ch-ok.ch-ps5{color:var(--good);background:rgba(77,240,174,.16)}.ch-ok.ch-fault{color:var(--warn);background:rgba(255,200,87,.16)}
+.ch-info{position:absolute;z-index:4;top:calc(100% + 3px);left:0;right:0;box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:6px 9px 8px;border-radius:11px;background:#160c2f;border:1px solid var(--line-2);box-shadow:0 12px 26px rgba(0,0,0,.65);opacity:0;pointer-events:none;transition:opacity .14s ease}   /* (under the card: the face stays in view) */
+.ch-info>small{flex:none;max-width:100%;font-size:11.5px;line-height:1.35}
+.ch-page .ch-card:hover,.ch-page .ch-card:focus-visible{z-index:3}
+.ch-page .ch-card:hover .ch-info,.ch-page .ch-card:focus-visible .ch-info,.ch-info:has(.ch-out){opacity:1}
+/* whoever is on, somebody else picked: how that one is taken out again stands over the picture */
+.ch-info:has(.ch-out){top:6px;left:6px;right:6px;aspect-ratio:1;min-height:0;overflow:hidden;justify-content:flex-end;padding:5px;border:0;background:none;box-shadow:none}
+.ch-info>.ch-out{box-sizing:border-box;padding:3px 7px;border-radius:7px;background:rgba(9,5,22,.86)}.ch-info>.ch-out~small{display:none}
+@media (hover:none){.ch-page .ch-card:hover .ch-info:not(:has(.ch-out)){opacity:0}}
+.ch-page .ch-card .ch-tag{top:10px;left:10px;max-width:calc(100% - 20px)}.ch-page .ch-card .ch-tick{top:10px;right:10px;width:24px;height:24px}
+.ch-page .ch-card.on .ch-tag{max-width:calc(100% - 50px)}
+/* the person picked: one slim bar over the page's own bar at the bottom of the window (.action-bar) */
+.ch-bar{position:sticky;bottom:78px;z-index:4;margin-top:12px;padding:7px 10px;border-radius:16px;background:linear-gradient(100deg,color-mix(in srgb,var(--pc) 26%,#150b2c),#170c30 60%);border:1.5px solid var(--pc);box-shadow:0 14px 34px rgba(0,0,0,.55)}
+.ch-b-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px 14px}
+.ch-b-who{flex:1 1 260px;display:flex;align-items:center;gap:10px;min-width:0}
+.ch-b-who .ch-pic{flex:none;width:42px;height:42px;margin:0;border-radius:10px}.ch-b-who .ch-letter{font-size:19px}
+.ch-b-who .who-face{flex:none;width:38px;height:38px;margin:0;box-shadow:0 0 0 2px var(--pc)}
+.ch-b-text{flex:0 1 auto;min-width:0;margin:0;line-height:1.3}
+.ch-b-text strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 15.5px/1.25 var(--font-display,inherit)}
+.ch-b-sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2)}
+.ch-b-sub small{display:inline;padding:0;font-size:12px}.ch-b-sub .ch-mark .ico{display:inline-block;vertical-align:-2px;margin-right:3px}.ch-b-sub .ch-beard{display:inline;margin-left:6px}
+.ch-bar.own .ch-b-sub{white-space:normal}
+.ch-page .ch-b-who .ch-x{margin:0}
+.ch-b-go{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ch-b-notes{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;margin-top:6px}
+.ch-b-notes:not(:has(>:not(.sr-only))){margin:0}
+.ch-note{margin:0;font-size:12.5px;line-height:1.4;color:#FFE6B0}
+.ch-keeps{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.ch-keeps>.ico{flex:none;width:15px;height:15px}.ch-page .ch-keeps .ch-go{min-height:30px;padding:3px 11px;font-size:12.5px}
+.ch-b-notes .ch-dress,.ch-b-notes .ch-own{margin:0}.ch-b-notes .ch-own{padding:2px 12px}.ch-b-notes .ch-try{min-height:32px}.ch-b-notes .ch-cline{display:inline;margin:0 0 0 8px;font-size:12px}
+.ch-b-notes .ch-note .ch-cline{margin:0;font-size:12.5px;opacity:1}
+/* ... and "Take from this NPC" in it (ui/npc-parts.js): its choices in the bar's one line; what it says stands under them, only where not everything
+   comes along (::after ends the first line) */
+.ch-bar .np-row{display:contents}
+.ch-bar .np-row legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ch-bar .np-quick{order:1;flex:0 0 auto;margin:0}.ch-bar .np-ticks{order:2;flex:0 1 auto}.ch-bar .ch-b-go{order:3}
+.ch-b-row:has(.np-skin-row,.np-why,.np-all:not(.on))::after{content:"";order:4;flex:0 0 100%;height:0;margin-top:-7px}
+.ch-bar .np-skin-row{order:5;flex:0 1 auto;margin:0;font-size:12.5px;line-height:1.35}.ch-bar .np-skin-row .np-chip{min-height:30px}
+.ch-bar .np-line{order:6;flex:0 1 auto;margin:0;font-size:12.5px;line-height:1.35;color:#FFE6B0}
+.ch-bar .np-why{order:7;flex:0 1 auto;margin:0;font-size:12.5px;line-height:1.35}
+.ch-bar .np-tick,.ch-bar .np-chip{min-height:32px;padding:4px 11px;font-size:12.5px;line-height:1.4}.ch-bar .np-tick .np-ico{width:16px;height:16px}
+.ch-bar .np-row:has(.np-all.on) .np-line,.ch-bar .np-row:not(:has(.np-all)) .np-line{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@container chp (max-width:1290px){
+  .ch-tools{gap:8px}.ch-tools .ch-kinds{gap:5px}.ch-tools .ch-kinds button{padding:5px 10px}
+  .ch-bar .np-tick .np-ico{display:none}.ch-b-who{flex-basis:200px}
+  .ch-bar .ch-b-go [data-short]{font-size:0}.ch-bar .ch-b-go [data-short]::after{content:attr(data-short);font-size:13px}   /* "Dress"; the whole words stay for a screen reader and on the mouse */
+  .ch-bar .ch-b-go [data-action="shxShareLook"] span{display:none}
+  .ch-bar .np-row:has(.np-skin-row) .np-line{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}   /* (the ticks and the line about the colour say it) */
+}
+@container chp (max-width:620px){
+  .ch-tools .ch-q{flex:1 1 130px;max-width:none;min-height:40px;font-size:16px}
+  .ch-tools .ch-count{order:1;flex:none;margin:0}
+  .ch-tools .ch-kinds{order:2;flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0;padding:3px 0}.ch-tools .ch-kinds button{flex:none;min-height:36px}
+  .ch-tools .ch-switch{order:3;width:auto;min-height:40px}.ch-tools .ch-go{order:4;min-height:40px}
+  .ch-tools [data-short]{font-size:0}.ch-tools [data-short]::after{content:attr(data-short);font-size:13px}
+  .ch-part:has(.ch-bar .np-ticks) .ch-tools .ch-switch{display:none}   /* (the bar's tick "Clothes" is the same) */
+  .ch-page .ch-grid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:7px}
+  .ch-page .ch-card{padding:5px 5px 7px}.ch-page .ch-card>.ch-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;font-size:12.5px}
+  .ch-page .ch-card .ch-letter{font-size:32px}.ch-page .ch-one .ch-sure{padding:0;border:0;background:none;color:var(--good);font-size:10.5px}.ch-page .ch-one .ch-sure .ico{display:none}.ch-page .ch-one .ch-sure-none{color:var(--faint)}
+  .ch-info:has(.ch-out){top:5px;left:5px;right:5px;padding:3px}.ch-info>.ch-out{padding:2px 5px;font-size:10.5px;line-height:1.2}
+  .ch-page .ch-card .ch-tag{font-size:10px;padding:2px 6px;top:7px;left:7px;max-width:calc(100% - 14px)}.ch-page .ch-card .ch-tick{top:8px;right:8px;width:21px;height:21px}
+  .ch-bar{padding:6px 8px}.ch-b-row{gap:6px}.ch-b-who{flex:1 1 0;gap:8px}.ch-b-who .ch-pic{width:36px;height:36px}
+  .ch-bar .ch-b-go{flex-wrap:nowrap}.ch-bar .ch-b-go .ch-go{width:36px;min-width:36px;padding:0;justify-content:center}.ch-bar .ch-b-go .ch-go span,.ch-bar .ch-b-go [data-short]::after{display:none}
+  .ch-bar .ch-b-go{order:1}.ch-bar .np-quick{display:none}   /* (its two are the four ticks at once) */
+  .ch-bar .np-ticks{order:2;flex:1 0 100%;gap:5px}.ch-bar .np-tick{flex:1 1 auto;justify-content:center;gap:4px;padding:4px 7px}
+}
+@media (max-width:760px){
+  .ecat-characters:not([hidden]){gap:8px;padding:10px}
+  .ch-sides{flex:1 0 100%}.ch-side{flex:1 1 0}.ch-side-b{flex:1 1 auto;gap:7px;padding-right:4px}
+  .ch-side-b .who-face{width:27px;height:27px}.ch-page .ch-side .ch-x{width:28px;height:28px;margin-right:4px}
+  .ch-next{display:block;overflow:hidden;text-overflow:ellipsis;font-size:13px}.ch-side-t:has(.ch-next) small{display:none}
+}
+@media (prefers-reduced-motion:reduce){.ch-info{transition:none}}
+@media (forced-colors:active){.ch-side.on{outline:2px solid Highlight}.ch-info{background:Canvas}.ch-bar{border-color:Highlight}}
+/* SWAP PAGE end */
 /* 0.5.1: the group folds. Closed for each loaded save; the head is a button with an Open / Hide pill that calls softly while closed */
 .tz-title{display:block;min-width:0}
 .trial-zone-head:hover{background:rgba(255,255,255,.04)}
@@ -3402,6 +3558,11 @@ html.phone .swap-src>.swap-pick{padding-bottom:50px}
 .wear-how b{color:#fff}
 .gw-sync{display:flex;align-items:flex-start;gap:8px;margin:10px 0 0;font-size:13px;line-height:1.4;color:var(--muted)}
 .gw-sync .ico{width:16px;height:16px;flex:none;margin-top:1px}
+/* 2026-12-23 HOOKS (EDITAGAIN): the lines behind the small More of the Upload pages, and the one line of a set that is prepared already */
+.more-line{display:flex;align-items:flex-start;gap:8px;margin:10px 0 0;font-size:13px;line-height:1.4;color:var(--muted)}
+.more-line .ico{width:16px;height:16px;flex:none;margin-top:1px}
+.note.up-twice-line{margin:12px 0 0}
+.picks-warn>span>strong{display:inline}
 .review-list li.basket-wear{justify-content:flex-start;align-items:flex-start;gap:8px;font-size:13.5px;color:var(--ink-2)}
 .review-list li.basket-wear .ico{width:16px;height:16px;flex:none;margin-top:2px;color:#FFC86B}
 .review-list li.basket-wear b{color:#fff}
@@ -4032,3 +4193,55 @@ html.phone .swx-cur-text span{max-width:180px}
 .ch-what svg{flex:none;width:15px;height:15px;margin-top:2px;color:#b99bff}
 /* 2.1.8 (the owner: one short line under the tabs, bold, white, popping out): what the open tab is for (ui/app.js menuHtml) */
 .mn-say{display:table;margin:12px auto 0;padding:8px 16px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);font-weight:700;font-size:.98rem;line-height:1.35;color:#fff;text-align:center;text-shadow:0 0 10px rgba(255,255,255,.45);box-shadow:0 0 14px rgba(255,255,255,.08)}
+/* 2026-12-23 HOOKS by FRAME (testers at 390x844: "REVIEW CHANGES" on four lines; the bar and "This save already has prepared changes" took a
+   quarter of the screen). On a phone: one low bar, the Review's toggle and Prepare side by side (the toggle's words in one line); Undo all
+   shows while the Review is open; the prepared-changes warning once (the page's banner; folded to two lines, whole on a tap); Prepare's
+   reason above the button, not over the toggle */
+@media (max-width:560px){
+  .action-bar>details.review{flex:1 1 0;min-width:0}   /* (wins over the 480 px rule below) */
+  .action-bar>.review>summary{white-space:nowrap;justify-content:flex-start}
+  .action-bar>.review>summary>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .action-bar .bar-actions [data-action="resetAll"]{display:none}
+  .action-bar:has(.review[open]) .bar-actions [data-action="resetAll"]{display:inline-flex}
+  .action-bar .bar-actions .prep-wrap{flex:0 0 auto}
+  .action-bar .bar-actions .btn.primary{flex:0 0 auto;max-width:none;min-height:38px;padding:3px 12px}
+  .action-bar>.picks-warn-line{display:none}
+  .picks-warn{cursor:pointer}
+  .picks-warn>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .picks-warn:is(:focus,:focus-within)>span{display:block;overflow:visible}
+  .action-bar .prep-cover.idle .prep-say{top:auto;bottom:calc(100% + 6px);right:0;transform:none;max-width:80vw}   /* (over prep-check.css, which loads later) */
+}
+/* 2026-12-23 APPTEXT (fault 30, first-time users on a 390 px phone frame and a 1280 px laptop): */
+/* the left menu folds into one Menu button below 820 px (the steps stay), so the Edit page comes first (app.js sideOpen) */
+.side-fold{display:none}
+@media (max-width:820px){
+  html:not(.phone) .side-fold{display:inline-flex;align-items:center;gap:6px;margin-left:auto;min-height:40px;padding:0 14px;border-radius:12px;color:var(--ink);
+    background:rgba(255,255,255,.07);border:1px solid var(--line-2);font:700 14px/1 var(--font-display,inherit);letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
+  html:not(.phone) .side-fold .ico{width:18px;height:18px}
+  html:not(.phone) .sidebar>.brand{grid-column:1/-1}
+  html:not(.phone) .sidebar:not(.open)>:not(.brand):not(nav.side-group){display:none}
+}
+/* words are never broken in the middle ("CONN/ECT", "REVIE/W CHANG/ES"): the steps go two by two on a phone, the bar's words wrap only between words */
+@media (max-width:480px){
+  html:not(.phone) .steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .step-name,.review>summary>span,.bar-actions .btn{overflow-wrap:normal;word-break:normal;hyphens:none}
+  .action-bar>.review{flex:1 1 100%}
+  .bar-actions .btn{max-width:none}
+}
+/* the message box (toast) never sits over the work area's boxes and buttons: on a wide window it stands at the foot of the left menu */
+@media (min-width:821px){
+  html:not(.phone):has(aside.sidebar) .toasts{left:12px;right:auto;bottom:16px;align-items:stretch;width:calc(var(--rail-w) - 24px)}
+  html:not(.phone):has(aside.sidebar) .toast{max-width:none}
+}
+/* the sticky bar of the Edit page: a long language (de, ru, fr, es, pt-BR) keeps its last tab on a 1280 px screen; a mouse can scroll it too */
+@media (max-width:1440px){html:is([lang="de"],[lang="ru"],[lang="fr"],[lang="es"],[lang="pt-BR"]) .rail-sub{padding:0 8px;gap:6px;font-size:13px;letter-spacing:0}}
+@media (hover:hover){html .cat-rail-in{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}}
+/* 2026-12-23 APPTEXT (#41): the page's own question window (app.js askBox) instead of the browser's grey confirm box */
+.ask-scrim{position:fixed;inset:0;z-index:90;background:rgba(6,3,18,.62);backdrop-filter:blur(3px)}
+.ask-card{position:fixed;left:50%;top:50%;z-index:91;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 28px));padding:22px 22px 18px;border-radius:var(--r-lg);
+  background:var(--pop);border:1px solid var(--line-2);box-shadow:0 30px 80px -20px rgba(0,0,0,.7);display:grid;gap:12px}
+.ask-ico{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;color:var(--amber,#FFB547);background:rgba(255,181,71,.12)}
+.ask-ico .ico{width:22px;height:22px}
+#ask-text{margin:0;font-size:16px;line-height:1.45;color:var(--ink);white-space:pre-line}
+.ask-card .actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin:4px 0 0}
+@media (max-width:480px){.ask-card .actions .btn{flex:1 1 auto}}

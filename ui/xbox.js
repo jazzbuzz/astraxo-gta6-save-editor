@@ -86,11 +86,14 @@
   }
   function connectPage(h) {
     const c = X(h.state()), off = h.blocked(), games = c.games || [];
-    const before = ['xbB1', 'xbB2', 'xbB3', 'xbB4'].map(k=>`<li>${h.esc(h.t(k))}</li>`).join('');
+    // 2026-12-23 SMALL TABS (the owner: "Why don't you make them like very like in a small tabs? We can click them, they will show"): the two things to do
+    // first stay, the two to know are a press away (ui/info-tabs.js)
+    const say = L => L.map(k=>`<li>${h.esc(h.t(k))}</li>`).join(''), know = `<ul>${say(['xbB3', 'xbB4'])}</ul>`;
+    const before = `<ul>${say(['xbB1', 'xbB2'])}</ul>${window.InfoTabs ? window.InfoTabs.html('xbox', [{k:'good', icon:h.icon('shield'), title:h.t('tsWarn'), body:know}], {label:h.t('tsWarn')}) : know}`;
     const ack = `<label class="checklist xb-ack"><input type="checkbox" id="xb-ack" ${acked() ? 'checked' : ''} ${off ? 'disabled' : ''}><span><strong>${h.esc(h.t('xbAck'))}</strong><small>${h.esc(h.t('xbTested'))}</small></span></label>`;
     const account = !c.identity ? '' : `<section class="xb-account" id="xb-account" aria-labelledby="xb-acc-t"><div class="xb-acc-row"><span class="xb-acc-ic" aria-hidden="true">${h.icon('user')}</span><div><small id="xb-acc-t">${h.esc(h.t('xbAccount'))}</small><strong>${h.esc(c.identity.gamertag || '—')}</strong></div></div>`
       + (games.length ? `<p class="muted small">${h.esc(h.t('xbAccountNote'))}</p><div class="actions">${h.button(h.t('xbUse') + ' →', 'xbConfirm', 'primary', off)}</div>` : line(h, 'alert', 'xbNoGame', 'xb-warn')) + `</section>`;
-    return h.heading(h.t('xbConnectTitle'), h.t('xbConnectDesc'), 0) + `<div class="card-body xb-page"><div class="instruction xb-before"><strong>${h.esc(h.t('xbBefore'))}</strong><ul>${before}</ul></div>${ack}`
+    return h.heading(h.t('xbConnectTitle'), h.t('xbConnectDesc'), 0) + `<div class="card-body xb-page"><div class="instruction xb-before"><strong>${h.esc(h.t('xbBefore'))}</strong>${before}</div>${ack}`
       + `<div class="actions">${h.button(h.t('xbOpenApp'), 'xbApp', 'ghost', off)}${h.button(h.t(c.identity ? 'xbSigninAgain' : 'xbSignin'), 'xbSignin', c.identity ? 'ghost' : 'primary', off || !acked(), acked() ? '' : 'aria-describedby="xb-ack-why"')}${acked() ? '' : `<span class="muted small" id="xb-ack-why">${h.esc(h.t('xbAckFirst'))}</span>`}</div>${account}${h.logs()}</div>`;
   }
   function downloadPage(h) {
@@ -172,13 +175,15 @@
     if (a === 'xbApp') go(h, {action:'app'});
     else if (a === 'xbSignin') { if (acked()) { S.view = 'connect'; S.chain = ''; go(h, {action:'signin'}); } }
     else if (a === 'xbConfirm') { S.chain = 'open'; go(h, {action:'confirm', titleId:String(c.games?.[0]?.id || '')}); }
-    else if (a === 'xbDownload') { if (!st.readyToUpload || sent(st) || window.confirm(h.t('xbDropAsk'))) { S.view = ''; S.chain = 'open'; go(h, {action:'download'}); } }
+    else if (a === 'xbDownload') { const yes = () => { S.view = ''; S.chain = 'open'; go(h, {action:'download'}); };   // 2026-12-23 HOOK (APPTEXT #41): the page's own window
+      if (!st.readyToUpload || sent(st)) yes(); else if (window.AskBox) window.AskBox.ask({text:h.t('xbDropAsk'), ok:h.t('askDlOk')}, yes); else if (window.confirm(h.t('xbDropAsk'))) yes(); }
     else if (a === 'xbOpen') { S.view = ''; go(h, {action:'editor', fetchKeys:true}); }
     else if (a === 'xbBackEdit') { S.view = ''; h.toEdit(false); }
     else if (a === 'xbFolder') go(h, {action:'folder', which:'download'});
     else if (a === 'xbCopy') go(h, {action:'backup'});
     else if (a === 'xbSend') { if (banOk() || S.banTick) { if (!banOk()) { S.ban = true; put(BAN, '1'); } go(h, {action:'upload', confirmed:true}); } }
-    else if (a === 'xbRestore') { if (window.confirm(h.t('xbRestoreAsk'))) go(h, {action:'restore', confirmed:true}); }
+    else if (a === 'xbRestore') { const yes = () => go(h, {action:'restore', confirmed:true});
+      if (window.AskBox) window.AskBox.ask({text:h.t('xbRestoreAsk'), ok:h.t('askRestoreOk')}, yes); else if (window.confirm(h.t('xbRestoreAsk'))) yes(); }
     else if (a === 'xbUndo') { if (h.mock) { const next = window.SaveDemoXbox?.undo(st); if (next) h.setState(next); } else void h.perform('restore'); }   // the engine: xbox_undo
     else return false;
     return true;

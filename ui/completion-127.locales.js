@@ -11,6 +11,8 @@
 (() => {
   const COPY = {
     en: {
+      // 2026-12-23 SMALL TABS: the one short line that stays of a long warning (the whole text is in the tab beside it)
+      cxZTrophyS: 'A full line can give its trophy. That can’t be undone.', cxZCollS: 'What you mark can be gone from the game world. Keep a backup.', cxZCardS: 'With every card marked, Don’t Touch My Deck is no longer possible in this save.',
       cxZCardHint: "Marking every card found makes Don’t Touch My Deck impossible on this save: the game counts a set only when your own pickup completes it. For the trophy, use “Leave one player per set” under Collectibles, or keep a copy of your save.",
       cxZKcards2: "Marking them found fills the checklist line. The pocket option gives you each card’s item to hold or sell, as a pickup does. It does not bring the trophy: on a PS5 it stayed at 0 of 3.",
       cxZGiveD: "One card item per card found, the way the game holds a card you picked up. Cards you hold or sold stay as they are. Not tested on a PS5: keep a copy of your save.",
@@ -118,6 +120,7 @@
       cxZExBad: "The export didn’t work.",
     },
     zh: {
+      cxZTrophyS: '完成一项后，游戏可能会给出奖杯，奖杯无法收回。', cxZCollS: '标记后，物品可能不再出现在游戏世界中。请保留备份。', cxZCardS: '标记所有卡片后，这个存档就再也拿不到 Don’t Touch My Deck。',
       cxZCardHint: "把所有卡片标记为已找到，这个存档就再也拿不到 Don’t Touch My Deck：只有你自己拾取补全一套时，游戏才算这一套。想要这个奖杯，请在“收集品”里用“每套留一名球员”，或保留存档副本。",
       cxZKcards2: "标记为已找到会填满清单这一行。口袋选项会像拾取一样给你每张卡的物品，可以留着或卖掉。它不会带来奖杯：在 PS5 上仍是 0/3。",
       cxZGiveD: "每张已找到的卡一个卡片物品，就像游戏保存你拾取的卡一样。你持有或卖掉的卡保持不变。未在 PS5 上测试：请保留存档副本。",
@@ -225,6 +228,7 @@
       cxZExBad: "导出失败。",
     },
     'zh-TW': {
+      cxZTrophyS: '完成一項後，遊戲可能會給出獎杯，獎杯無法收回。', cxZCollS: '標記後，物品可能不再出現在遊戲世界中。請保留備份。', cxZCardS: '標記所有卡片後，這個存檔就再也拿不到 Don’t Touch My Deck。',
       cxZCardHint: "把所有卡片標記為已找到，這個存檔就再也拿不到 Don’t Touch My Deck：只有你自己撿起補齊一套時，遊戲才算這一套。想要這個獎盃，請在「收集品」裡用「每套留一名球員」，或保留存檔副本。",
       cxZKcards2: "標記為已找到會填滿清單這一行。口袋選項會像撿起一樣給你每張卡的物品，可以留著或賣掉。它不會帶來獎盃：在 PS5 上仍是 0/3。",
       cxZGiveD: "每張已找到的卡一個卡片物品，就像遊戲保存你撿起的卡一樣。你持有或賣掉的卡保持不變。未在 PS5 上測試：請保留存檔副本。",
@@ -332,6 +336,7 @@
       cxZExBad: "匯出失敗。",
     },
     ja: {
+      cxZTrophyS: '項目が埋まるとトロフィーが出ることがあります。取り消せません。', cxZCollS: '発見済みにすると、ゲーム内に出なくなることがあります。バックアップを残してください。', cxZCardS: 'すべてのカードを発見済みにすると、このセーブでは Don’t Touch My Deck が取れなくなります。',
       cxZCardHint: "すべてのカードを発見済みにすると、このセーブでは Don’t Touch My Deck が取れなくなります。ゲームがセットを数えるのは、自分で拾ってセットがそろったときだけです。トロフィーが欲しいなら「コレクション」の「各セットに 1 人残す」を使うか、セーブのコピーを残してください。",
       cxZKcards2: "発見済みにするとチェックリストの行が埋まります。ポケットのオプションは、拾ったときと同じように各カードのアイテムを渡し、持つことも売ることもできます。トロフィーは来ません。PS5 では 0/3 のままでした。",
       cxZGiveD: "発見したカード 1 枚につきアイテム 1 つ。ゲームが拾ったカードを持つのと同じ形です。持っているカードや売ったカードはそのままです。PS5 では未テスト：セーブのコピーを残してください。",
@@ -439,6 +444,7 @@
       cxZExBad: "書き出せませんでした。",
     },
     ko: {
+      cxZTrophyS: '항목이 다 차면 트로피가 나올 수 있어요. 되돌릴 수 없어요.', cxZCollS: '표시한 것은 게임 세계에서 사라질 수 있어요. 백업을 보관하세요.', cxZCardS: '모든 카드를 표시하면 이 세이브에서는 Don’t Touch My Deck를 얻을 수 없어요.',
       cxZCardHint: "모든 카드를 찾음으로 표시하면 이 세이브에서는 Don’t Touch My Deck를 얻을 수 없습니다. 게임은 직접 주워서 세트를 채울 때만 세트를 셉니다. 트로피를 원하면 수집품의 “세트마다 선수 한 명 남기기”를 쓰거나 세이브 사본을 보관하세요.",
       cxZKcards2: "찾음으로 표시하면 체크리스트 줄이 채워집니다. 주머니 옵션은 주웠을 때처럼 각 카드의 아이템을 주며, 가지고 있거나 팔 수 있습니다. 트로피는 오지 않습니다. PS5에서 0/3 그대로였습니다.",
       cxZGiveD: "찾은 카드마다 카드 아이템 하나. 게임이 주운 카드를 보관하는 방식과 같습니다. 가지고 있거나 판 카드는 그대로입니다. PS5에서 테스트되지 않음: 세이브 사본을 보관하세요.",
@@ -546,6 +552,7 @@
       cxZExBad: "내보내기에 실패했습니다.",
     },
     es: {
+      cxZTrophyS: 'Una línea completa puede dar su trofeo. No se puede deshacer.', cxZCollS: 'Lo que marques puede desaparecer del mundo del juego. Guarda una copia.', cxZCardS: 'Con todas las cartas marcadas, Don’t Touch My Deck ya no es posible en esta partida.',
       cxZCardHint: "Marcar todas las cartas como encontradas hace imposible Don’t Touch My Deck en esta partida: el juego cuenta una colección solo cuando tu propia recogida la completa. Para el trofeo, usa «Dejar un jugador por colección» en Coleccionables, o guarda una copia de tu partida.",
       cxZKcards2: "Marcarlas como encontradas llena la línea de la lista. La opción del bolsillo te da el objeto de cada carta para guardarlo o venderlo, como al recogerla. No trae el trofeo: en una PS5 se quedó en 0 de 3.",
       cxZGiveD: "Un objeto por carta encontrada, como el juego guarda una carta recogida. Las cartas que tienes o vendiste se quedan como están. No probado en PS5: guarda una copia de tu partida.",
@@ -653,6 +660,7 @@
       cxZExBad: "La exportación no funcionó.",
     },
     'pt-BR': {
+      cxZTrophyS: 'Uma linha completa pode dar o troféu dela. Não dá para desfazer.', cxZCollS: 'O que você marcar pode sumir do mundo do jogo. Guarde um backup.', cxZCardS: 'Com todas as cartas marcadas, Don’t Touch My Deck não é mais possível neste save.',
       cxZCardHint: "Marcar todas as cartas como encontradas torna Don’t Touch My Deck impossível neste save: o jogo conta uma coleção só quando a sua própria coleta a completa. Para o troféu, use “Deixar um jogador por coleção” em Colecionáveis, ou guarde uma cópia do seu save.",
       cxZKcards2: "Marcá-las como encontradas preenche a linha da lista. A opção do bolso dá o item de cada carta para guardar ou vender, como numa coleta. Ela não traz o troféu: num PS5 ficou em 0 de 3.",
       cxZGiveD: "Um item por carta encontrada, como o jogo guarda uma carta coletada. Cartas que você tem ou vendeu ficam como estão. Não testado no PS5: guarde uma cópia do seu save.",
@@ -760,6 +768,7 @@
       cxZExBad: "A exportação não funcionou.",
     },
     de: {
+      cxZTrophyS: 'Eine volle Zeile kann ihre Trophäe geben. Das lässt sich nicht zurücknehmen.', cxZCollS: 'Was du markierst, kann aus der Spielwelt verschwinden. Behalte eine Sicherung.', cxZCardS: 'Sind alle Karten markiert, ist Don’t Touch My Deck in diesem Spielstand nicht mehr möglich.',
       cxZCardHint: "Alle Karten als gefunden zu markieren macht Don’t Touch My Deck in diesem Spielstand unmöglich: Das Spiel zählt ein Set nur, wenn deine eigene Aufnahme es vervollständigt. Für die Trophäe nimm „Pro Set einen Spieler liegen lassen“ unter Sammelobjekte, oder behalte eine Kopie deines Spielstands.",
       cxZKcards2: "Als gefunden markiert füllen sie die Zeile der Checkliste. Die Taschen-Option gibt dir zu jeder Karte ihr Item zum Behalten oder Verkaufen, wie beim Aufheben. Die Trophäe bringt sie nicht: Auf einer PS5 blieb sie bei 0 von 3.",
       cxZGiveD: "Ein Karten-Item pro gefundener Karte, so wie das Spiel eine aufgehobene Karte hält. Karten, die du hast oder verkauft hast, bleiben, wie sie sind. Nicht auf einer PS5 getestet: Behalte eine Kopie deines Spielstands.",
@@ -867,6 +876,7 @@
       cxZExBad: "Der Export hat nicht geklappt.",
     },
     fr: {
+      cxZTrophyS: 'Une ligne complète peut donner son trophée. C’est définitif.', cxZCollS: 'Ce que vous marquez peut disparaître du monde du jeu. Gardez une copie.', cxZCardS: 'Avec toutes les cartes marquées, Don’t Touch My Deck n’est plus possible sur cette sauvegarde.',
       cxZCardHint: "Marquer toutes les cartes comme trouvées rend Don’t Touch My Deck impossible sur cette sauvegarde : le jeu ne compte un set que quand votre propre ramassage le complète. Pour le trophée, utilisez « Laisser un joueur par set » dans Objets à collectionner, ou gardez une copie de votre sauvegarde.",
       cxZKcards2: "Les marquer comme trouvées remplit la ligne de la liste. L’option poche vous donne l’objet de chaque carte, à garder ou vendre, comme un ramassage. Elle n’apporte pas le trophée : sur une PS5, il est resté à 0 sur 3.",
       cxZGiveD: "Un objet par carte trouvée, comme le jeu garde une carte ramassée. Les cartes que vous avez ou que vous avez vendues restent comme elles sont. Pas testé sur PS5 : gardez une copie de votre sauvegarde.",
@@ -974,6 +984,7 @@
       cxZExBad: "L’export n’a pas marché.",
     },
     ru: {
+      cxZTrophyS: 'Полная строка может выдать трофей. Отменить это нельзя.', cxZCollS: 'Отмеченное может пропасть из мира игры. Храните резервную копию.', cxZCardS: 'Если отметить все карточки, Don’t Touch My Deck в этом сохранении уже не получить.',
       cxZCardHint: "Если отметить все карточки найденными, Don’t Touch My Deck в этом сохранении станет недостижимым: игра засчитывает набор, только когда его завершает ваша собственная находка. Для трофея используйте «Оставить одного игрока в каждом наборе» в разделе «Коллекционные предметы» или сохраните копию.",
       cxZKcards2: "Отметка «найдено» заполняет строку списка. Опция кармана даёт предмет каждой карточки, чтобы хранить или продать, как при подборе. Трофей она не приносит: на PS5 он остался на 0 из 3.",
       cxZGiveD: "Один предмет на каждую найденную карточку, как игра хранит подобранную. Карточки, которые у вас есть или проданы, не меняются. Не проверено на PS5: сохраните копию.",

@@ -14,7 +14,8 @@
 //   window.LookParts.input(el, host)      typing in its search (true: handled)
 //   window.LookParts.body()               /api/patch's 'parts', or null
 //   window.LookParts.count(), countOf(n) (2.0.2: of one character), review(host), reset()
-// host: {t, tv, esc, icon, blocked, slot, request, render}. All state is here; text from the engine goes through esc().
+//   window.LookParts.title(host, e), partWord(host, e), sortWord(host, e)   (2026-12-23) what a card is called
+// host: {t, tv, esc, icon, blocked, slot, request, render, whole(n): the name of a whole character picked for n, ''}. All state is here; text from the engine goes through esc().
 (() => {
   const WHO = ['lucia', 'jason'], NAMES = ['Lucia', 'Jason'], SHOW = 24;
   const S = {for:null, data:null, loading:false, error:'', q:'', kind:['hair', 'hair'], open:false, more:0,
@@ -38,10 +39,20 @@
   const entries = n => S.data?.offer?.[WHO[n]] || [];
   const byId = (n, id) => entries(n).find(e=>e.id === id);
   const charOf = n => (S.data?.characters || []).find(c=>c.who === WHO[n]);
-  // "Raul's hair and 3 others"
+  // 2026-12-23 tattoos and make-up by what the game itself says a piece is (engine/tattoo_places.py: e.what, e.parts), not by the engine's
+  // kind, which only says how a piece is written: the women's 'tattoos' are make-up, their tattoos are kind 'skin'
+  const SETS = ['tattoos', 'skin'], WHAT = {makeup:'makeup', tattoo:'tattoos'};
+  const kindWord = (h, n, kind) => h.t('lpK' + (n || !SETS.includes(kind) ? kind : kind === 'skin' ? 'tattoos' : 'makeup'));
+  const sortWord = (h, e) => h.t('lpK' + (!SETS.includes(e.kind) ? e.kind : WHAT[e.what] || 'tattoos'));
+  // the body part, or the make-up, of a piece that is an entry of its own: 'right forearm', 'lipstick'; '' for a set or a place not known
+  const partWord = (h, e) => e.kits?.length === 1 && /^[a-z]+$/.test(e.parts?.[0] || '') ? h.t('lpP_' + e.parts[0]) : '';
+  // "Raul's hair and 3 others", "Bones's tattoo: upper body"; 2026-12-23 a style whose own name is known (engine: e.called, English like the
+  // barber's own names) says that first: "Thick Wicks · San4San and 1 other", "Goatee, wavy · Andrés"
   function title(h, e) {
-    const base = h.tv('lpOf' + e.kind, {name:e.names[0]});
-    return e.names.length > 1 ? h.tv('lpOthers', {what:base, n:e.names.length - 1}) : base;
+    const name = e.names[0], part = partWord(h, e);
+    const base = e.called ? (e.called.includes(name) ? e.called : `${e.called} · ${name}`) : part ? h.tv(e.what === 'tattoo' ? 'lpOneTattoo' : 'lpOne', {name, part})
+      : h.tv('lpOf' + (SETS.includes(e.kind) ? 'what' in e ? WHAT[e.what] || 'marks' : 'tattoos' : e.what === 'chops' ? 'chops' : e.kind), {name});
+    return e.names.length > 2 ? h.tv('lpOthers', {what:base, n:e.names.length - 1}) : e.names.length > 1 ? h.tv('lpOther1', {what:base}) : base;
   }
   function seen(h, e) {
     if (e.seen === 'look') return h.tv('lpSeenLook', {name:e.seenWith});
@@ -50,7 +61,7 @@
   }
   function card(h, n, e, state, now) {
     const on = S.on[n].has(e.id), off = S.off[n].has(e.id), dis = h.blocked() ? 'disabled' : '';
-    const marks = [h.t('lpK' + e.kind), e.kits.length > 1 ? h.tv('lpPieces', {n:e.kits.length}) : '', seen(h, e), e.guess ? h.t('lpGuess') : '']
+    const marks = [sortWord(h, e), e.kits.length > 1 ? h.tv('lpPieces', {n:e.kits.length}) : '', seen(h, e)]
       .filter(Boolean).join(' · ');
     const model = Object.values(e.models || {})[0];
     let btn = '';
@@ -68,8 +79,8 @@
   }
   function list(h, n) {
     const q = S.q.trim().toLowerCase(), kind = S.kind[n];
-    const wearing = new Set((charOf(n)?.on || []).map(x=>x.id));
-    const all = entries(n).filter(e=>!wearing.has(e.id) && (q ? e.names.some(x=>x.toLowerCase().includes(q)) || Object.values(e.models || {}).some(m=>m.includes(q)) : e.kind === kind));
+    const c = charOf(n), wearing = new Set([...(c?.on || []).map(x=>x.id), ...(c?.also || [])]);   // (also: on as a part of a set that is on)
+    const all = entries(n).filter(e=>!wearing.has(e.id) && (q ? e.names.some(x=>x.toLowerCase().includes(q)) || partWord(h, e).toLowerCase().includes(q) || Object.values(e.models || {}).some(m=>m.includes(q)) : e.kind === kind));
     const top = all.filter(e=>S.on[n].has(e.id)).concat(all.filter(e=>!S.on[n].has(e.id)));
     const shown = top.slice(0, SHOW + S.more);
     if (!shown.length) return `<p class="muted small">${h.esc(h.t('lpNone'))}</p>`;
@@ -85,9 +96,10 @@
     const c = charOf(n);
     const about = `<p class="muted small car-note">${h.esc(h.tv('lpAbout', {who:NAMES[n]}))}</p>`;
     if (!c || c.problem) return wrap(about + `<p class="muted small">${h.esc(h.t('lpCantRead'))}</p>`);
+    if (h.whole?.(n) && !S.on[n].size && !S.off[n].size) return wrap(about + `<p class="muted small">${h.esc(h.tv('wnWhole', {name:h.whole(n)}))}</p>`);   // 2.2.0 (picked before: shown, to be taken back)
     const nowCards = (c.on || []).map(x=>{ const e = byId(n, x.id); return e ? card(h, n, e, x.look ? 'look' : 'now', x) : ''; }).join('');
     const now = nowCards ? `<h4 class="tt-h">${h.esc(h.tv('lpNow', {who:NAMES[n]}))}</h4><div class="ch-grid lp-grid">${nowCards}</div>` : '';
-    const kinds = (S.data.kinds?.[WHO[n]] || []).map(k=>`<button type="button" class="seg ${S.kind[n] === k && !S.q ? 'on' : ''}" data-action="lpKind" data-n="${n}" data-kind="${k}" aria-pressed="${S.kind[n] === k}">${h.esc(h.t('lpK' + k))}</button>`).join('');
+    const kinds = (S.data.kinds?.[WHO[n]] || []).map(k=>`<button type="button" class="seg ${S.kind[n] === k && !S.q ? 'on' : ''}" data-action="lpKind" data-n="${n}" data-kind="${k}" aria-pressed="${S.kind[n] === k}">${h.esc(kindWord(h, n, k))}</button>`).join('');
     const search = `<div class="gf-search">${h.icon('search')}<input class="text-input" id="lp-search" type="search" placeholder="${h.esc(h.t('lpSearch'))}" aria-label="${h.esc(h.t('lpSearch'))}" autocomplete="off" spellcheck="false" value="${h.esc(S.q)}"></div>`;
     return wrap(about + now + `<h4 class="tt-h">${h.esc(h.tv('lpAdd', {who:NAMES[n]}))}</h4>${search}<div class="segmented" role="group">${kinds}</div><div id="lp-list">${list(h, n)}</div>`
       + `<div class="pk-foot"><small class="muted">${h.esc(h.t('lpTrial'))}</small></div>`);
@@ -104,7 +116,7 @@
       if (!e) return true;
       if (S.on[n].has(id)) S.on[n].delete(id);
       else {
-        if (['hair', 'beard', 'brows', 'lashes'].includes(e.kind)) for (const k of [...S.on[n].keys()]) if (byId(n, k)?.kind === e.kind) S.on[n].delete(k);
+        if (['hair', 'beard', 'brows', 'lashes', 'eyes', 'nails'].includes(e.kind)) for (const k of [...S.on[n].keys()]) if (byId(n, k)?.kind === e.kind) S.on[n].delete(k);
         S.on[n].set(id, e.kind === 'hair' ? 'its' : null);
       }
     } else if (a === 'lpColour') { if (S.on[n].has(id)) S.on[n].set(id, el.dataset.colour === 'own' ? 'own' : 'its'); }
@@ -127,7 +139,7 @@
     });
     return Object.keys(out).length ? out : null;
   }
-  const count = () => [0, 1].reduce((a, n)=>a + S.on[n].size + S.off[n].size, 0);
+  const count = k => (k === 0 || k === 1 ? [k] : [0, 1]).reduce((a, n)=>a + S.on[n].size + S.off[n].size, 0);   // (2026-12-23 BRIDGE #8: count(n) of one character)
   function review(h) {
     return [0, 1].map(n=>{
       if (!S.on[n].size && !S.off[n].size) return '';
@@ -144,10 +156,14 @@
     const e = byId(n, id);
     if (!e) return false;
     if (!on) { S.on[n].delete(id); return true; }
-    if (['hair', 'beard', 'brows', 'lashes'].includes(e.kind)) for (const k of [...S.on[n].keys()]) if (byId(n, k)?.kind === e.kind) S.on[n].delete(k);
+    if (['hair', 'beard', 'brows', 'lashes', 'eyes', 'nails'].includes(e.kind)) for (const k of [...S.on[n].keys()]) if (byId(n, k)?.kind === e.kind) S.on[n].delete(k);
     S.on[n].set(id, e.kind === 'hair' ? (colour === 'own' ? 'own' : 'its') : null);
     return true;
   }
+  // 2026-12-22 (Character Studio, Look builder's Eyes "Mine"): a worn part of others taken off (Prepare's 'parts' off), or back on
+  function off(n, id, on) { if (!byId(n, id)) return false; if (on) S.off[n].add(id); else S.off[n].delete(id); return true; }
   const picked = n => new Map(S.on[n]);
-  window.LookParts = {html, click, input, body, count, review, reset, ensure, set, picked, kinds:n=>[...S.on[n].keys()].map(id=>byId(n, id)?.kind).filter(Boolean), countOf:n=>S.on[n].size + S.off[n].size};
+  // title(h, e), partWord(h, e), sortWord(h, e): the same names for every page that shows these parts (the studio, the paste box)
+  window.LookParts = {html, click, input, body, count, review, reset, ensure, set, off, picked, nameOf:(n, id, h)=>{ const e = byId(n, id); return e ? title(h, e) : ''; }, kitName:(n, kit, h)=>{ const e = entries(n).find(x=>x.kits?.length === 1 && x.kits[0] === kit); return e ? title(h, e) : ''; }, title,   // nameOf: 2026-12-23 HOOK (REVIEW2)
+    partWord, sortWord, kinds:n=>[...S.on[n].keys()].map(id=>byId(n, id)?.kind).filter(Boolean), countOf:n=>S.on[n].size + S.off[n].size};
 })();

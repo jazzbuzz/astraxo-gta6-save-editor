@@ -125,12 +125,37 @@ NPC_LOOKS = 4000                                 # looks of one character at mos
 NPC_ID = re.compile(r'[a-z0-9_]{1,64}')          # a look id: the same ids as our Characters looks (engine/characters.py)
 NPC_FILE = re.compile(r'(?!.*\.\.)npc/(?:hd/)?(lucia|jason)/[A-Za-z0-9_][A-Za-z0-9_.-]{0,160}\.glb')
 WORD = re.compile(r'[a-z_]{1,24}')               # a look's kind ('people', 'cast') and the roles it lists
+HAIR_ROLES = ('hair', 'beard', 'brows', 'lashes')   # 2.2.0 the parts of a look's hair file, by the names of its nodes (hair_0, beard_1 ...)
+# 2.2.0 hair the site's export has next to nothing of: a tuft or a bun on a bare head (all of its hair looked through, 2026-12-22).
+# The nearest whole hairstyle of the barber's is drawn in its place, by the game's own model names; '' = a shaved head, whose
+# stubble is in the skin's picture. Only while the file's own count of strands is under THIN, so a repaired export wins
+THIN = 900
+HAIR_AS = {'lucia': {'979f39ea': '1b4a8b04', '96aa2f0d': '1b4a8b04',        # the top knot without the hair under it
+                     '655ef880': 'acbf2958',                                 # the pixie cut
+                     '44cb5cfa': '09ceab10'},                                # the second bob wig: the first
+           'jason': {'ae893a57': '5b6e6ff1'}}                                # the slick back
+HAIR_BAD = {('lucia', '44cb5cfa'): 9548,         # all of its strands are there, but pressed together in the middle of the head: while it has this count
+            ('lucia', 'ped_3ef8cce7'): 1922}     # a look: only the hair at the edges of a bare head and a small knot
+LOOK_AS = {'lucia': {'ped_3ef8cce7': '1b4a8b04'}, 'jason': dict(
+    [(k, '4bccdd45') for k in ('a_m_x_aa_junkie_mixed_mixed_low_00', 'homeowner', 'lc_racer_06', 'ped_06376b54', 'ped_224a9b68')]
+    + [(k, '5b6e6ff1') for k in ('porn_actor', 's_m_x_aa_kitchenstaffcasual_00', 's_m_x_aa_restaurantstaffcasual_00')]
+    + [('ped_7c42cd4f', '98834a42'), ('ped_cef235b2', 'a16f66bc'), ('the_president', '2800ef5a')]
+    + [(k, '') for k in ('a_m_x_aa_trailerpark_mixed_mixed_low_00', 'chart_bachelor', 'dealergoon_milton', 'dj_sj_manager',
+                         'g_m_m_m7mara_00', 'gustavo_herrera', 'ped_a0159619', 's_m_x_aa_landscaperlow_00',
+                         's_m_x_aa_pawnshopstaffmid_00', 's_m_x_aa_shootingrangeworker_00', 's_m_x_aa_shopkeeperbodega_00',
+                         's_m_x_aa_shopkeeperconveniencestoremarket_00', 'terro')])}
+# 2026-12-23 (a first-time user: "Vicki is bald"): 11 women and 24 men have brows or a beard in their file, but no hair at all. They get the
+# barber's hairstyle nearest to their own (look_hair_data LOOKS, the one their card names), see build_npc
+PLAIN_HAIR = ['#3a2a20', None]                   # a person without a name whose colour nothing says: their files are white, brows too
 SKIN = ('upper', 'lower')                        # the whole body skins a look's base may carry (viewer-npc.js SKIN_SLOTS)
 # the faces of those people (Save Garage 1.61.0's ui/npcfaces.js): thumbs/manifest.json lists them ("npc", or items.npc),
 # else the faces' own thumbs/npc/manifest.json ("items"); a picture is thumbs/npc/<model hash>.webp
 FACES = (ASSETS + 'thumbs/manifest.json', ASSETS + 'thumbs/npc/manifest.json')
 FACES_MAX = 8 << 20                              # one list as JSON (thumbs/manifest.json lists the garments' pictures too)
 FACES_MOST = 20000                               # hashes in a list at most (npcfaces.js MAX)
+# 2026-12-22 (helper PROOF, look_proof_data.NO_FACE_PIC): face pictures that show no face (Arnica's): her look gets no hash, so no page
+# shows a face picture for her (the card stays plain), and the faces list never names it
+NO_FACE = {('lucia', 'arnica'): '62a2299a'}
 FACE_MAX = 256 << 10                             # one face picture (256 x 256 pixels: about 4 kB today)
 FACE_KEEP = 16 << 20                             # face pictures kept in memory, newest last
 WEBP_TYPES = ('image/webp', 'application/octet-stream', 'binary/octet-stream')
@@ -416,7 +441,7 @@ def build_index(j):
                 shapes.append(name)
         index[w] = {'base': base, 'hair': keep(_tiers(c.get('hair'))), 'layers': layers, 'shapes': shapes, 'items': {}}
     G = j.get('garments') if isinstance(j.get('garments'), list) else []
-    by = j.get('garments_by_item') if isinstance(j.get('garments_by_item'), dict) else {}
+    by, thin = j.get('garments_by_item') if isinstance(j.get('garments_by_item'), dict) else {}, set()
     for k, lst in by.items():
         w, _, item = str(k).partition(':')
         if w not in index or not HEX8.fullmatch(item) or not isinstance(lst, list):
@@ -438,6 +463,13 @@ def build_index(j):
         index[w]['items'][item] = {'src': t, 'slot': slot[:40], 'layer': layer, 'hides': hides,
                                    'tint': rgb if g.get('colours_baked') is False else None,
                                    'hair': g.get('strand_hair') is True, 'similar': g.get('stand_in') is True}
+        if type(g.get('strands')) is int and (g['strands'] < THIN or g['strands'] == HAIR_BAD.get((w, item))):
+            thin.add((w, item))
+    for w, like in HAIR_AS.items():
+        items = index[w]['items'] if w in index else {}
+        for a, b in like.items():
+            if (w, a) in thin and a in items and b in items and (w, b) not in thin:
+                items[a] = dict(items[b], similar=True)
     if not index:
         raise ValueError('no characters')
     return index, files
@@ -908,10 +940,54 @@ class _Doc:
             mine.set()
 
 
+_TONES = {}
+
+
+def style(who, look):
+    """The barber's hairstyle nearest to a look's own hair (look_hair_data LOOKS: the one written with it, and named on its card), or ''."""
+    tones(who, look)
+    return _TONES['style'].get('%s/%s' % (who, look)) or ''
+
+
+def tones(who, look):
+    """2.2.0 {'hair': [root '#rrggbb', tip or None], 'beard': the same}: the real colours of another person's hair, as far as they are
+    known, else {}. Their hair files have a default colour only (looked at 2026-12-22: 'Bleach Blonde' Bailey is dark brown in hers, and
+    47 of 47 people without a name are white, brows too). Known are the barber's colours that come nearest to the game's own of each
+    person (new_looks_data SHADE and BEARD_SHADE, look_hair_data LOOKS), as the page's colour dots show them (barber.swatch)."""
+    if not _TONES:
+        got = {}
+        styles = _TONES['style'] = {}
+        try:
+            import characters
+            import look_hair_data
+            import new_looks_data
+            from sgx164 import barber
+            same = {}                            # some looks have another id in our list
+            for inv, ours, theirs in (r[:3] for r in characters._TABLE + characters._HEAD_ROWS):
+                same['%s/%s' % (WHO[inv], ours)] = '%s/%s' % (WHO[inv], theirs)
+
+            def dot(kit):
+                t = barber.swatch(kit) if kit else None
+                return list(t) if t else None
+            for k, (cut, hair, _, beard) in look_hair_data.LOOKS.items():
+                styles[k] = styles[same.get(k, k)] = cut
+                x = {'hair': dot(hair), 'beard': dot(beard)}
+                got[k] = got[same.get(k, k)] = {r: t for r, t in x.items() if t}
+            for part, table, pre in (('hair', new_looks_data.SHADE, ''), ('beard', new_looks_data.BEARD_SHADE, WHO[1] + '/')):
+                for kit, names in table.items():
+                    t = dot(kit)
+                    for k in names.split() if t else ():
+                        got.setdefault(pre + k, {})[part] = t
+        except Exception:                        # (a picture's colour is never a reason to fail)
+            pass
+        _TONES['all'] = got
+    return _TONES['all'].get('%s/%s' % (who, look)) or ({'hair': PLAIN_HAIR} if look.startswith('ped_') else {})
+
+
 def build_npc(j):
-    """({who: {id: look}}, files {path: bytes}) from npc/index.json's JSON: a look {hash, kind, base: {web, hd}, hair: {web} |
-    None, layers, skin, own}, only with a base file in its own character's folder (web; hd when it has one). ValueError for
-    a file of another format or one without a look."""
+    """({who: {id: look}}, files {path: bytes}) from npc/index.json's JSON: a look {hash, kind, base: {web, hd}, hair: {web,
+    roles: which of hair, beard, brows, lashes its file has (2.2.0), as: LOOK_AS's hairstyle or '', or style() when its file has no hair, tones: tones() when known} | None, layers, skin, own}, only with a base file in its
+    own character's folder (web; hd when it has one). ValueError for a file of another format or one without a look."""
     if not isinstance(j, dict) or j.get('format') != 'save-garage-npc3d/1':
         raise ValueError('format')
     looks = j.get('looks') if isinstance(j.get('looks'), dict) else {}
@@ -939,9 +1015,19 @@ def build_npc(j):
             hd, hair = one(b.get('hd'), w), one(x.get('hair'), w)
             ml = b.get('mesh_layers')
             h, kind = x.get('hash'), x.get('kind')
-            mine[k] = {'hash': h if isinstance(h, str) and HEX8.fullmatch(h) else '',
+            pc = x['hair'].get('pieces') if hair else None
+            pc = [p for p in (pc if isinstance(pc, list) else [])[:64] if isinstance(p, dict)]
+            roles = words([p.get('slot') for p in pc], lambda r: r in HAIR_ROLES, 64)
+            mine_ = [p.get('strands') for p in pc if p.get('slot') == 'hair']
+            few = {'as': LOOK_AS[w][k]} if k in LOOK_AS.get(w, ()) and all(type(n) is int for n in mine_) and (sum(mine_) < THIN or sum(mine_) == HAIR_BAD.get((w, k))) else {}
+            if roles and 'hair' not in roles and k not in LOOK_AS.get(w, ()) and style(w, k):
+                few = {'as': style(w, k)}
+            real = tones(w, k) if hair else None
+            if real:
+                few['tones'] = real
+            mine[k] = {'hash': h if isinstance(h, str) and HEX8.fullmatch(h) and (w, k) not in NO_FACE else '',
                        'kind': kind if isinstance(kind, str) and WORD.fullmatch(kind) else '',
-                       'base': {'web': web, 'hd': hd}, 'hair': {'web': hair} if hair else None,
+                       'base': {'web': web, 'hd': hd}, 'hair': dict({'web': hair, 'roles': roles}, **few) if hair else None,
                        'layers': {g: l for g, l in _items(ml, 64) if HEX16.fullmatch(g) and isinstance(l, str) and HEX8.fullmatch(l)},
                        'skin': words(x.get('skin'), lambda r: r in SKIN, 8),
                        'own': words(x.get('own'), lambda r: WORD.fullmatch(r) is not None, 16)}
@@ -980,7 +1066,7 @@ def face_list(j):
     for x in (lst if isinstance(lst, list) else [])[:FACES_MOST]:
         h = x.strip().lower() if isinstance(x, str) else ''
         h = h[2:] if h.startswith('0x') else h
-        if HEX8.fullmatch(h):
+        if HEX8.fullmatch(h) and h not in NO_FACE.values():
             out.add(h)
     return frozenset(out)
 

@@ -619,8 +619,8 @@ def t_census(saves, copies):
     _n0, _n1 = wardrobe_new_story(0), wardrobe_new_story(1)
     WORN.clear()        # 1.2.5: the made-up rows below belong to no save: no worn outfit
     _ws = lambda new, old: scan_same({'items': [new], 'stats': 1}, {'items': [old], 'stats': 1})
-    check((_n0, _n1) == (22, 20), 'P the catalog has 22 (Lucia) and 20 (Jason) wardrobe pieces that are story pieces since 0.8.7', (_n0, _n1))
-    check(_ws(_w, _w) and _ws(dict(_w, max=2000 - 1), _w) and _ws(dict(_w, max=2000 - _n0), _w)
+    check((_n0, _n1) == (0, 0), 'P no wardrobe piece of the catalog became a story piece since 2.1.26 (22 and 20 did in 0.8.7)', (_n0, _n1))      # (2.2.0: the base moved)
+    check(_ws(_w, _w) and _ws(dict(_w, max=2000 - 1), _w) is (_n0 > 0) and _ws(dict(_w, max=2000 - _n0), _w)
           and not _ws(dict(_w, max=2000 - _n0 - 1), _w) and not _ws(dict(_w, max=2001), _w)
           and not _ws(dict(_w, max=1999, value=4), _w) and not _ws(dict(_w, max=1999, name='d'), _w)
           and _ws(dict(_w, inv=1, max=2000 - _n1), dict(_w, inv=1)) and not _ws(dict(_w, inv=1, max=2000 - _n1 - 1), dict(_w, inv=1)),

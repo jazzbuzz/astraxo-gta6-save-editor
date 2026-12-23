@@ -64,6 +64,21 @@ html.ce-on .shx-float{display:none}
 .shx-x:hover{background:rgba(255,255,255,.12)}
 .shx-box{display:flex;flex-direction:column;gap:10px;min-width:0}
 .shx-label{font-size:13px;color:var(--muted)}
+/* 2.2.0 "Share outfit" of the Look builder: what is shared, which code, its name, the character that comes along */
+.shx-worn{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.shx-worn .shx-mini>*{width:100%;height:100%;object-fit:contain}
+.shx-worn .shx-mini{background:radial-gradient(circle at 50% 42%,rgba(255,255,255,.3),rgba(255,46,136,.2) 50%,rgba(24,14,48,.96) 100%)}
+.shx-worn .shx-mini .ico{width:46%;height:46%}
+.shx-mini.more{font:800 14px/1 var(--font-ui,inherit);color:var(--muted);background:rgba(255,255,255,.06)!important}
+.shx-ways{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.shx-ways small{flex:1 1 100%;font-size:12.5px}
+.shx-seg{min-height:34px;padding:0 14px;border:0;border-radius:10px;font:700 13px/1.1 var(--font-ui,inherit);color:var(--ink,#fff);background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);cursor:pointer}
+.shx-seg:hover:not(:disabled){background:rgba(255,255,255,.13)}
+.shx-seg.on{color:#062A2E;background:var(--cyan,#2BE4F0);box-shadow:none}
+.shx-seg:disabled{opacity:.45;cursor:default}
+.shx-seg:focus-visible{outline:2px solid var(--cyan-hi,#8AF4FB);outline-offset:2px}
+.shx-tick{display:flex;align-items:center;gap:9px;font-size:14px;cursor:pointer}
+.shx-tick input{flex:none;width:19px;height:19px;margin:0}
 .shx-text,.shx-code{width:100%;min-height:84px;padding:12px;resize:vertical;font:14px/1.45 var(--font-mono,ui-monospace,monospace);word-break:break-all;border-radius:14px}
 .shx-text{box-shadow:inset 0 0 0 1.5px rgba(255,120,181,.45)}
 .shx-text:focus{box-shadow:inset 0 0 0 2px var(--pink-hi),0 0 0 4px rgba(255,46,136,.18)}
@@ -144,6 +159,10 @@ html.ce-on .shx-float{display:none}
 .shx-pg{color:var(--pink-hi);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
 .shx-pn{min-width:0;overflow-wrap:anywhere}
 .shx-pc{font:12px var(--font-mono,ui-monospace,monospace);color:var(--muted)}
+.shx-pieces.pics li{grid-template-columns:40px minmax(0,1fr) auto auto;padding:5px 10px 5px 6px}
+.shx-pieces.pics .shx-mini{width:40px;height:40px;background:radial-gradient(circle at 50% 42%,rgba(255,255,255,.3),rgba(255,46,136,.2) 50%,rgba(24,14,48,.96) 100%)}
+.shx-pieces.pics .shx-mini>*{width:100%;height:100%;object-fit:contain}
+.shx-pieces.pics .shx-mini .ico{width:46%;height:46%}
 .shx-carparts .shx-pieces li{grid-template-columns:minmax(80px,auto) minmax(0,1fr) auto}
 
 /* ---- Characters: Share a look ---- */
@@ -193,11 +212,22 @@ html.ce-on .shx-float{display:none}
   .shx-float,html.cats-rail .shx-float{top:auto;bottom:96px;right:10px;transform:none}
   .shx-float .shx-go{width:48px;height:48px}
   .shx-pieces li{grid-template-columns:minmax(0,1fr) auto}.shx-pg,.shx-pc{display:none}
+  .shx-pieces.pics li{grid-template-columns:40px minmax(0,1fr) auto}
 }
+/* 2026-12-22 Paste anything: a piece named without its colour (sharehub.js chips): one button a colour */
+.shx-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+.shx-chip{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:3px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:inherit;font:inherit;font-size:12px;cursor:pointer}
+.shx-chip:hover,.shx-chip:focus-visible{border-color:rgba(255,255,255,.45);background:rgba(255,255,255,.1)}
+.shx-chip.shows{border-color:rgba(80,220,150,.55)}
+.shx-chip svg{width:13px;height:13px}
+.shx-dot{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.35)}
+.shx-dot+.shx-dot{margin-left:-7px}
 @media (prefers-reduced-motion:reduce){
   .shx-paste,.shx-btn.glow,[data-action="ozShare"],[data-action="ozShareAt"],[data-action="shcShareCar"],.shx-car,.shx-dlg,.shx-card,.shx-hint,.shx-wait i{animation:none!important}
   .shx-float,.shx-go{transition:none}
 }
 @media (forced-colors:active){
-  .shx-go,.shx-btn,.shx-card,.shx-dlg,.shx-top,.shx-hint,.shx-oc{border:1px solid CanvasText}
+  .shx-seg.on{outline:2px solid Highlight}
+  .shx-go,.shx-btn,.shx-seg,.shx-card,.shx-dlg,.shx-top,.shx-hint,.shx-oc,.shx-chip{border:1px solid CanvasText}
+  .shx-dot{forced-color-adjust:none}
 }

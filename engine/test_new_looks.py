@@ -117,8 +117,8 @@ def part1():
     his = CC.entries()
     check(not set(moved) & set(D.DRAW_SHA) and all(hashlib.sha256(his[k].encode()).hexdigest() == v and CL.ALL_CACHE[k] == his[k].encode() for k, v in moved.items()),
           'The 13 records that are Save Garage 1.64.0’s now are exactly the ones this file had (2.1.4)')
-    check(len(D.NEW) == 27 and len({x[1] for x in D.NEW}) == 27 and D.NEW[-1][1] == 'bella',
-          '27 new looks, each id once: 26 of VIce Studio and Bella of Mic Scripts (2.1.3), the last')
+    check(len(D.NEW) == 34 and len({x[1] for x in D.NEW}) == 34 and D.NEW[-1][1] == 'bella',      # (2026-12-22: 7 people of the story more)
+          '34 new looks, each id once: 33 of VIce Studio and Bella of Mic Scripts (2.1.3), the last')
     looks = {(x['inv'], x['id']): x for x in C.looks()}
     every = {k for (w, i), p in CL.PRESETS.items() if (C.WHO.index(w), i) in C._OURS for g in (*CL.GROUPS, 'outfit', 'worn') for k, _ in p.get(g) or ()}
     check(not every & CHILD, 'No look the page offers has the head of a child', sorted(every & CHILD))

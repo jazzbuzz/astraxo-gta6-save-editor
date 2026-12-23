@@ -23,6 +23,7 @@ that they work TOGETHER, through the app's own function:
 
 Saves are read from engine/testdata/vehicles and changed in memory only. No network, no PS5.
 """
+import re
 import sys
 import time
 from pathlib import Path
@@ -261,8 +262,12 @@ for label, part in (('the Outfit editor', dict(oe={'lucia': {'slots': {}}})), ('
 src = (HERE / 'app.py').read_text('utf-8')
 check('job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt, bb, lp)' in src, 'H: the library route hands all six parts on (2026-12-14: hair), so job_patch can refuse them')
 lib = src[src.index("if path == '/api/patch' and body.get('slot') == LIBEDIT_FILE:"):src.index('job_patch(LIBEDIT_FILE, changes')]
-after = lib.split('if nw:', 1)[1].split('\n', 2) if 'if nw:' in lib else []          # the rest of that line (its comment), then the next line
-check("body.get('npcWear') or None" in lib and len(after) > 1 and after[1].strip() == "raise Fail('bad_request')",
+# 2026-12-22: the line grew ('if nw or body.get('npcDress') or body.get('wearNow'):', 2.1.8 and Wear it now): any parts after nw, and
+# the very next line is the refusal (before: only 'if nw:' was looked for, so the check failed although the route refuses them)
+refuse = re.search(r"\n[ ]*if nw((?: or body\.get\('\w+'\))*):[^\n]*\n[ ]*raise Fail\('bad_request'\)", lib)
+check("body.get('npcWear') or None" in lib and refuse is not None,
       'H: the library route refuses clothes of characters itself (2026-12-16), like Take out, the radio and Player & World: never dropped')
+check(refuse is not None and set(re.findall(r"'(\w+)'", refuse.group(1))) >= {'npcDress', 'wearNow'},
+      'H: and Wear now over a look and Wear it now in the same line (2.1.8, 2026-12-22)', refuse and refuse.group(1))
 print('%d passed, %d failed (%.0f s)' % (len(PASS), len(FAIL), time.time() - T0))
 sys.exit(1 if FAIL else 0)

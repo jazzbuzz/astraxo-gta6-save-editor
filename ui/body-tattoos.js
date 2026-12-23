@@ -47,6 +47,14 @@
     return ids.map(id => tat(host, n, id)).filter(pictured).map(o => ({id: o.id, zone: o.zone}));
   }
 
+  // 2026-12-22: what is worn (after this edit) and has no picture or no body part, so no figure can show it. 42 of the 100 tattoos seen
+  // worn in game-written saves are such (all 17 of Lucia's in testdata learn/save01): the figure showed none of them and said nothing.
+  // -> [{id, name}]; null: not read yet
+  function unseen(host, n) {
+    const c = me(host, n); if (!c) return null;
+    return after(host, n).map(id => tat(host, n, id)).filter(o => !pictured(o)).map(o => ({id: o.id, name: full(host, o)}));
+  }
+
   // ---- drawing
   const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
   const EYE = 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z';
@@ -171,5 +179,5 @@
   // another character or another tab: nothing is tried on, the list starts again
   const leave = () => { clearTimeout(tryT); Object.assign(S, {show: STEP, tryOn: '', go: ''}); };
 
-  window.BodyTattoos = {tab, ink, after, count, rows, action, input, drawn, hook, reset, leave, has: (host, n, id) => offer(host, n).has(id), ready: host => !!data(host), name: (host, n, id) => full(host, tat(host, n, id))};
+  window.BodyTattoos = {tab, ink, unseen, after, count, rows, action, input, drawn, hook, reset, leave, has: (host, n, id) => offer(host, n).has(id), ready: host => !!data(host), name: (host, n, id) => full(host, tat(host, n, id))};
 })();

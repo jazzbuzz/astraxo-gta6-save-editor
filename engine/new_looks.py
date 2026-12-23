@@ -11,7 +11,8 @@ WHERE IT IS FROM
   are here, the colours of the barber and everything in this module is Astra XO's own.
 
 WHAT register() DOES TO THE TABLES OF charlooks.py (his files stay as he wrote them; only the tables in memory change)
-  NEW      26 looks more. They are made like his own generated looks, so his writer puts them on: the drawn pieces go into the
+  NEW      33 looks more (2026-12-22: seven of them people of the story that had only a street look with their head: Chuck, Club
+           VIP Guest, Dirty Cop, Jasir). They are made like his own generated looks, so his writer puts them on: the drawn pieces go into the
            outfit worn and into the render cache too. 'monster' is a kind of its own. 'ownBody': the character has a whole body
            to show without clothes (the alien, three demons).
   SAME HEAD (2.1.4) his looks whose head a look of NEW has (same_head): Save Garage 1.62.0 added Kordell, Francisco, Nate and
@@ -140,6 +141,14 @@ def same_head():
     mine = {(row[0], x) for row in D.NEW for x, _ in kits(row[7]) if role(row[0], x) == 'head'}
     return [(w, sg) for (w, sg), p in CL.PRESETS.items() if not p.get('new') and sg != 'own'
             and any((w, x) in mine for x, _ in p.get('face') or () if role(w, x) == 'head')]
+
+
+def same_head_to():
+    """2026-12-22: {(who, his id): our id of the look of NEW whose head it has} for the looks of same_head() (characters.py keeps it as
+    _TAKEN: the 3D list of npc_card still names some of them, and its card is the one of the look that took the head)."""
+    role = lambda who, k: CD.OWN[who].get(k) or CL.ROLES.get(k)                    # noqa: E731
+    mine = {(row[0], x): row[1] for row in D.NEW for x, _ in kits(row[7]) if role(row[0], x) == 'head'}
+    return {(w, sg): next(mine[(w, x)] for x, _ in CL.PRESETS[(w, sg)]['face'] if (w, x) in mine) for w, sg in same_head()}
 
 
 def register():

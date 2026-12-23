@@ -36,7 +36,7 @@ export class GameInk extends Ink {
     if (!skin.length || joint.some(j => !j)) throw new Error('stage3d-ink: not a body with the known joints');
     const hip = joint[bones.indexOf('thigh_l')][1], long = joint[bones.indexOf('neck_01')][1] - hip, y = k => hip + long * MARKS[who][k];
     const all = skin.map(o => {
-      const p = o.geometry.attributes.position, n = o.geometry.attributes.normal, P = new Float32Array(p.count * 3), N = new Float32Array(p.count * 3);
+      const H = globalThis.Stage3DFit?.home || (a => a), p = H(o.geometry.attributes.position), n = H(o.geometry.attributes.normal), P = new Float32Array(p.count * 3), N = new Float32Array(p.count * 3);   // (the rest points: the body sliders move the skin, ui/stage3d-body.js)
       for (let i = 0; i < p.count; i++) { P.set([p.getX(i) * DM, p.getY(i) * DM, p.getZ(i) * DM], i * 3); N.set([n.getX(i), n.getY(i), n.getZ(i)], i * 3); }
       o.geometry.setAttribute('inkAt', new this.T.BufferAttribute(P, 3));
       for (const m of [].concat(o.material)) { m.onBeforeCompile = s => this.paint(s); m.customProgramCacheKey = () => 'stage3d-ink'; m.needsUpdate = true; }
@@ -45,6 +45,28 @@ export class GameInk extends Ink {
     const join = k => { const out = new Float32Array(all.reduce((a, x) => a + x[k].length, 0)); let i = 0; for (const x of all) { out.set(x[k], i); i += x[k].length; } return out; };
     this.data = {bones, bodies: {[who]: {joint, mark: {waist: y('waist'), tip: [0, y('tip'), 0]}}}};
     this.places.clear(); this.bases.set(who, {P: join('P'), N: join('N')}); this.root = root;
+  }
+  // 2026-12-22: 'legs' (both legs) and 'lleg'/'rleg' share the places of a leg. ink.js counts each body part on its own, so a tattoo on both
+  // legs was drawn on the very spot of the first one on the left and on the right leg (seen: two drawings on one thigh). Here each leg
+  // place is given once, in the order of the list; what finds no place is 'more' as before.
+  slots(who, zone) { return zone.startsWith('@') ? [this.one[zone]] : super.slots(who, zone); }
+  async set(who, list) {
+    this.one = {}; const free = {l: [...super.slots(who, 'lleg')], r: [...super.slots(who, 'rleg')]}, out = [], more = [];
+    // 2026-12-23 a leg tattoo keeps the place it had (as ink.js set): the ones that had a place take it again first, then the new ones
+    const had = new Map(); if (this.who === who) for (const x of this.list) if (/^(legs|lleg|rleg)$/.test(x.zone)) had.set(x.id, [...(had.get(x.id) || []), x.at.point]);
+    const take = (x, sides, old) => {
+      const at = sides.map(k => old ? free[k].findIndex(a => old.includes(a.point)) : free[k].length ? 0 : -1);
+      if (at.some(i => i < 0)) return false;
+      sides.forEach((k, j) => { const z = '@' + k + out.length; this.one[z] = free[k].splice(at[j], 1)[0]; out.push({id: x.id, zone: z, was: x.zone}); });
+      return true;
+    };
+    const sidesOf = x => x.zone === 'legs' ? ['l', 'r'] : x.zone === 'lleg' ? ['l'] : x.zone === 'rleg' ? ['r'] : null, again = new Set();
+    for (const x of list) { const sides = sidesOf(x); if (sides && had.has(x.id) && take(x, sides, had.get(x.id))) again.add(x); }
+    for (const x of list) { const sides = sidesOf(x); if (!sides) out.push(x); else if (!again.has(x) && !take(x, sides)) more.push(x.id); }
+    const r = await super.set(who, out), back = new Map(out.filter(x => x.was).map(x => [x.zone, x.was]));
+    for (const x of this.list) if (back.has(x.zone)) x.zone = back.get(x.zone);         // the body part again for whoever reads the list
+    if (r) { for (const id of more) if (!r.more.includes(id)) r.more.push(id); r.drawn = list.map(x => x.id).filter((id, i, a) => r.drawn.includes(id) && a.indexOf(id) === i); }
+    return r;
   }
   paint(s) { this.patch(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = inkOn(diffuseColor.rgb);'); }
 }

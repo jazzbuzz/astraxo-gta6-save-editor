@@ -327,6 +327,24 @@ try:
     check(it['kind'] == 'unknown' and it['go'] == 'create' and it['problem'] == 'unknown_id', 'B. an id nobody knows: Create\'s ID box, which has Use anyway', it)
     it = one(b, '0xDEAD1234 0xDEAD5678 0xDEAD9ABC')
     check(it['kind'] == 'unknown' and it['problem'] == 'ids_none' and it['go'] == 'lookbuilder' and it['n'] == 3, 'B. a list nobody knows: Build from IDs (Use anyway there)', it)
+    # 2.2.0: an NPC's own hash code or name in the game (engine/npc_code.py) is that person's card
+    for text, who_, look in (('0xFDADEBBB', 1, 'dook'), ('cs_dook', 1, 'dook'), ('0xC2BDC94330BA6E27', 1, 'dook'), ('0x0036FEBB', 0, 'ped_0036febb'), ('npc.22=cs_vicki|look:1', 0, 'vicki')):
+        it = one(b, text)
+        check(it['kind'] == 'look' and it['who'] == who_ and it['go'] == 'characters' and (it['read'] or {}).get('card') == look and not it['problem'], 'B. the NPC code %s is the card of %s' % (text, look), it)
+    # 2026-12-23 (review REVIEW1, codes-in): one piece id beside a model name keeps its piece card; the NPC's own number alone gives the card alone
+    kinds = lambda t: [x['kind'] for x in R.detect(b, t)['items']]
+    got = {t: kinds(t) for t in ('0x12510f45 from cs_mandy', 'is 0x12510f45 the shirt cs_mandy wears?', 'cs_mandy', '0xD7C0CDFF', '0x95460BFDB3907738', '0xFDADEBBB', '0x0036FEBB')}
+    check([got[t] for t in got][:2] == [['look', 'piece']] * 2 and all(got[t] and set(got[t]) == {'look'} for t in list(got)[2:]), 'B. a piece id beside an NPC\'s name: the piece and the look; the NPC\'s own code: the look alone', got)
+    whole = R.detect(b, 's_f_y_aa_dancernine1nine_00')
+    got = whole['items']
+    cards = [x for x in got if (x['read'] or {}).get('card') and not x['read'].get('crowd')]
+    import crowd                                         # 2026-12-22: and every person players exported for it (engine/crowd.py)
+    posted = [p['id'] for p in crowd.by_model('s_f_y_aa_dancernine1nine_00') if p['offer']]
+    check(len(cards) == 8 and len({x['read']['card'] for x in cards}) == 8 and whole['n'] + whole['more'] == 8 + len(posted)
+          and [x['read']['crowd'] for x in got if x['read'].get('crowd')] == posted[:len(got) - 8],
+          'B. a crowd\'s code: all eight cards of it, then the people players exported for it', (len(got), whole['more'], len(posted)))
+    check(one(b, '0xFDADEBBB', looks=False)['problem'] == 'looks_off', 'B. an NPC code with Characters off: told, never offered')
+    check(one(b, 'cs_rafanavarro')['kind'] == 'bad', 'B. an NPC nobody has the face of: nothing to put in')
     for nth in (0, 1):
         x = next((y for y in NO.wardrobe_list(b, 1 - nth) if y.get('owned') and y.get('name') and y.get('slot')), None)
         if x:
@@ -461,6 +479,24 @@ try:
         except app.Fail as e:
             check(e.code in ('share_no_parts', 'share_unsupported'), 'E. /api/share_car_parts: a car without parts of its own says why', e.code)
     check(raised(app.share_car_parts, 'ANY-test', None, 5) != 'none', 'E. /api/share_car_parts: a pick that is no text is refused')
+    # 2026-12-23: one id of NPC clothes: read 'npc' (the page offers "Wear it now", not "Add to wardrobe", whose row would draw nothing);
+    # one id of an animal's piece of the game: named, and the reason it can't go on (never 'unknown' with Use anyway)
+    import npcwear as NW
+    import animals_data as AD
+    for nth in (0, 1):
+        npk = [k for k, x in sorted(NW.PIECES.items()) if x.get('body') == R.WHO[nth]][:6]
+        got = [R._one_id(b, k, nth) for k in npk]
+        check(all(x['kind'] != 'piece' or x['who'] != nth or (x.get('read') or {}).get('npc') is True for x in got) and any((x.get('read') or {}).get('npc') for x in got),
+              'E. an id of NPC clothes is read as an NPC piece (read.npc)', [(x['kind'], (x.get('read') or {}).get('npc')) for x in got])
+    shop = one(b, '0x' + next(k for k in ('00da247c', '002530c0') if k not in NW.PIECES).upper(), 0)
+    check(shop and not (shop.get('read') or {}).get('npc'), 'E. a shop piece is no NPC piece', shop and shop.get('read'))
+    import npc_ids
+    every = [npc_ids.piece(w, k) for _, _, _, cs in AD.XENO_PARTS for k in cs for w in R.WHO]
+    check(len(every) == 2480 and all(x['why'] == 'animal' and not x['ok'] and x['name'] and 'anyway' not in x for x in every),
+          'E. all 1,240 animal codes: named, refused as an animal piece, no Use anyway', [x for x in every if x['why'] != 'animal'][:2])
+    ani = [one(b, '0x' + cs[0].upper(), 0) for _, _, _, cs in AD.XENO_PARTS[::60]]
+    check(all(x and x['kind'] == 'item' and x['problem'] == 'animal' and x['name'] and x['go'] == '' for x in ani), 'E. an animal piece is named and says why it can\'t go on',
+          [(x or {}).get('kind') for x in ani][:5])
 finally:
     app._find_slot, app.log = real_find, real_log
     shutil.rmtree(tmp, ignore_errors=True)

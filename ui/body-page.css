@@ -5,7 +5,8 @@
 .ecat-bodyed{--bd-a:#ff2e88;--bd-b:#b46bff;--bd-track:rgba(255,255,255,.12)}
 .bd-page{display:flex;flex-direction:column;gap:14px;container-type:inline-size;container-name:bd}
 .bd-head h2{margin:0;font:800 22px/1.2 var(--font-display);letter-spacing:.02em;color:var(--ink)}
-.bd-head p{margin:4px 0 0;max-width:70ch;line-height:1.45}
+/* 2026-12-23 the small tabs (ui/info-tabs.js) stand on the title's line; the opened text goes under it, over the whole width */
+.bd-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}.bd-head .it{display:contents}.bd-head .it-body{flex:1 1 100%;max-width:none;margin:0}
 .bd-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(360px,1fr);gap:18px;align-items:start}
 .bd-left{position:sticky;top:var(--stick,10px);z-index:3;height:calc(100vh - var(--stick,10px) - 100px);min-height:440px;max-height:1000px}
 .bd-right{display:flex;flex-direction:column;gap:12px;min-width:0}
@@ -15,7 +16,15 @@
   background:radial-gradient(120% 80% at 50% 38%,#3a1f6e 0%,#24134a 38%,#140a2c 72%,#0c0620 100%);
   border:1px solid rgba(183,155,255,.22);box-shadow:var(--sh-card),inset 0 0 120px rgba(255,46,136,.06)}
 .bd-stagebox::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
-.bd-stage-host{position:absolute;inset:0}
+.bd-stage-host{position:absolute;inset:var(--bd-top,0) 0 0 0}   /* 2026-12-23 the figure under the view buttons (body-page.js fitTop) */
+.bd-stagebox:has(.bd-real) .bd-views{visibility:hidden}
+/* 2026-12-23 one set of camera buttons (the lead, live 1536x864: three sets over each other). The figure may be the studio's own (lent): the page
+   has its own Front / Back / turn and part chips, so the stage's camera row and its hint go; Big view, Closet and View settings stay, together at
+   the top right of the figure, where nothing of the page stands */
+#bd-stage-host .s3d-cams,#bd-stage-host .s3d-hint{display:none!important}
+#bd-stage-host .s3d-top{display:flex!important;top:10px;right:10px;left:auto}
+#bd-stage-host .s3d-top.s3d-tl{top:60px}
+#bd-stage-host .s3d.is-narrow .s3d-top.s3d-tl{top:56px}   /* 2026-12-23 the 3D question card covered these buttons (they do nothing before 3D is on) */
 .bd-stage-host>*{position:absolute;inset:0}
 .bd-stagebox.peek .bd-stage-host{filter:saturate(.75)}
 .bd-msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:10px;max-width:min(80%,420px);margin:0;padding:12px 16px;border-radius:14px;
@@ -26,6 +35,7 @@
 /* at the top: the view bar (Free view, quick views, Reset view), under it the framings; clicks between them reach the figure */
 .bd-top{position:absolute;top:12px;left:12px;right:62px;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none}
 .bd-top>*{pointer-events:auto}
+.bd-sportnote{margin:-2px 0 0 4px;font-size:11.5px;line-height:1.3;color:rgba(231,220,246,.85);text-shadow:0 1px 2px rgba(0,0,0,.6)}
 .bd-vbar{display:flex;flex-wrap:wrap;gap:4px;max-width:100%;padding:4px;border-radius:20px;background:rgba(10,5,26,.66);border:1px solid var(--line-2);backdrop-filter:blur(6px)}
 .bd-quickv{display:flex;flex-wrap:wrap;gap:2px}
 .bd-vbar .bd-chip{min-height:32px;padding:0 10px}
@@ -60,7 +70,7 @@
   border:1px solid var(--line-2);backdrop-filter:blur(6px);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
 .bd-pose select option{color:var(--ink);background:#1b1036}
 .bd-pose select[disabled]{opacity:.45}
-.bd-how{position:absolute;left:14px;bottom:7px;z-index:2;margin:0;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:rgba(231,220,246,.72);pointer-events:none}
+.bd-how{position:absolute;left:14px;bottom:7px;z-index:2;margin:0;max-width:calc(100% - 28px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:rgba(231,220,246,.72);pointer-events:none}
 /* the slider card beside the figure (a dot was clicked): the stage places it, never over the part (body3d/view.js placeCard) */
 .bd-pop{position:absolute;left:0;top:0;z-index:3;width:196px;max-width:calc(100% - 20px);touch-action:manipulation;opacity:0;pointer-events:none;color:var(--ink)}
 .bd-pop.placed{opacity:1;pointer-events:auto}
@@ -167,6 +177,8 @@ html.bd-big-on .bd-left{z-index:900}
 .bd-qs[disabled]{opacity:.5;cursor:default}
 .bd-qs-pic{display:block;width:100%;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:radial-gradient(90% 70% at 50% 45%,#3a2170,#170c32)}
 .bd-qs-pic img{display:block;width:100%;height:100%;object-fit:contain;transform:scale(1.32);transform-origin:50% 42%}
+.bd-qs-svg{display:block;width:100%;height:100%;padding:10% 18% 6%;box-sizing:border-box;fill:rgba(255,190,225,.78);stroke:rgba(255,255,255,.35);stroke-width:.6;stroke-linejoin:round}
+.bd-qs.on .bd-qs-svg{fill:#ffd0e6}
 .bd-qs-ph{display:block;width:100%;height:100%;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.06) 50%,transparent 70%) 0 0/200% 100%;animation:bdShine 1.4s linear infinite}
 @keyframes bdShine{to{background-position:-200% 0}}
 .bd-qs-name{font:700 12px/1.2 var(--font-ui);color:var(--ink-2);text-align:center}
@@ -294,6 +306,7 @@ html.keys .bd-range:focus-visible::-webkit-slider-thumb,.bd-range:focus-visible:
 @container bd (max-width:860px){
   .bd-grid{grid-template-columns:minmax(0,1fr)}
   .bd-left{height:46vh;min-height:320px;max-height:560px}
+  .bd-left{height:calc(46vh + var(--bd-top-h,0px));max-height:calc(560px + var(--bd-top-h,0px))}   /* 2026-12-23 the view buttons above the figure take no room from it */
   .bd-top{right:56px;gap:5px}
   .bd-views{gap:4px}
   .bd-vbar .bd-chip{min-height:30px;padding:0 8px;font-size:11.5px}
@@ -328,11 +341,6 @@ html.keys .bd-range:focus-visible::-webkit-slider-thumb,.bd-range:focus-visible:
 .bd-adv.on .bd-adv-ic{width:34px;height:34px;border-radius:11px;color:var(--ink);background:rgba(255,255,255,.08);box-shadow:none}
 .bd-adv.on .bd-adv-t b{font-size:14.5px}
 /* "Good to know": the notes, closed in the simple view */
-.bd-gtk{border-radius:14px;background:rgba(183,155,255,.05);border:1px solid var(--line)}
-.bd-gtk>summary{cursor:pointer;padding:9px 12px;font:700 13px/1.2 var(--font-ui);color:var(--ink-2);list-style-position:inside}
-.bd-gtk>summary small{margin-left:4px;padding:1px 6px;border-radius:8px;font:800 11px var(--font-num);color:var(--ink-2);background:rgba(255,255,255,.08)}
-.bd-gtk[open]>summary{border-bottom:1px solid var(--line)}
-.bd-gtk>.bd-notes{padding:10px 12px 10px 30px}
 /* the Hair editor's picture box fills the card (it was sized for the Hair editor's own rows) */
 .bd-hpic .pic-box{position:absolute;inset:0;width:auto;height:auto;aspect-ratio:auto;margin:0;border-radius:0;background:none}
 .bd-hpic .pic-hit{position:absolute;inset:0;width:auto;height:auto}
@@ -353,10 +361,11 @@ html.keys .bd-range:focus-visible::-webkit-slider-thumb,.bd-range:focus-visible:
 @container bdstage (max-width:460px){
   .bd-top{top:8px;left:8px;right:52px;gap:4px}
   .bd-views{flex-direction:row}
-  .bd-vbar,.bd-views{flex-wrap:nowrap;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;touch-action:pan-x}
+  .bd-views{flex-wrap:wrap;max-width:100%}   /* 2026-12-23 Legs and Arms were cut off at 390 (a row that scrolled): it wraps, the figure starts under it */
+  .bd-vbar{flex-wrap:wrap;max-width:100%}   /* 2026-12-23 Right and Face were off the phone's screen: the bar wraps, the figure starts under it */
   .bd-vbar{padding:2px;border-radius:999px}
-  .bd-vbar>*,.bd-quickv,.bd-top .bd-chip{flex:none}
-  .bd-quickv{flex-wrap:nowrap;order:2}
+  .bd-vbar>*,.bd-top .bd-chip{flex:none}
+  .bd-quickv{flex-wrap:wrap;order:2}
   .bd-tools{top:8px;right:8px}
   .bd-tape{left:8px;right:auto;bottom:70px;min-width:0;padding:6px 8px;border-radius:12px}
   .bd-tape p{margin:0 0 3px;font-size:10px}

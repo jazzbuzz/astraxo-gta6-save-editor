@@ -1,0 +1,75 @@
+/* Astra XO by JazzBuzz. GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps this line. */
+/* 2026-12-22 The smart Review (ui/prep-check.js): the broken rows first (red, picture, name, place, reason, buttons), the x of
+   every other row, the groups, the bar's lines and the "not ready" press over Prepare changes. Long lists stay readable, also
+   at a phone's width (the drawer scrolls; the buttons wrap under the words) */
+.prep-wrap{position:relative;display:inline-flex}
+.prep-cover{position:absolute;inset:0;z-index:2;width:100%;margin:0;padding:0;border:0;border-radius:inherit;background:transparent;cursor:pointer}
+.prep-cover::after{content:attr(data-n);position:absolute;top:-8px;right:-8px;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--bad);color:#fff;
+  font:800 12px/22px var(--font-display, inherit);text-align:center;box-shadow:0 0 0 2px rgba(18,10,38,.9),0 0 12px rgba(255,92,122,.7)}
+.prep-cover.wait::after{background:var(--warn);color:var(--dark)}
+.prep-cover:focus-visible{outline:2px solid var(--bad-hi);outline-offset:3px}
+.bar-why>.bar-line{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.bar-why>.bar-line>.ico{flex:none;width:16px;height:16px;color:var(--warn)}
+/* the list */
+.review-list li.rev-fixhead{position:sticky;top:-8px;z-index:1;flex-wrap:wrap;align-items:center;margin:0 -16px;padding:8px 16px;background:rgba(40,12,30,.96);border-bottom:1px solid rgba(255,92,122,.45);color:var(--bad-hi);font-weight:700}
+.rev-fixsay{display:flex;align-items:center;gap:8px;min-width:0}
+.rev-fixsay>.ico{flex:none;width:16px;height:16px}
+.review-list li.rev-bad{justify-content:flex-start;align-items:flex-start;gap:12px;margin:6px 0;padding:10px 12px;border:1px solid rgba(255,92,122,.55);border-radius:var(--r-md, 10px);background:var(--bad-soft);box-shadow:inset 3px 0 0 var(--bad)}
+.review-list li.rev-bad:focus{outline:2px solid var(--bad-hi);outline-offset:1px}
+.review-list li.rev-bad.rev-wait{border-color:rgba(255,200,87,.5);background:var(--warn-soft);box-shadow:inset 3px 0 0 var(--warn)}
+.rev-pic{flex:none;display:flex;gap:4px;max-width:132px}
+.rev-pic>*{width:60px;min-width:0}
+.rev-ic{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:10px;background:rgba(255,92,122,.16);color:var(--bad-hi)}
+.rev-wait .rev-ic{background:rgba(255,200,87,.14);color:var(--warn)}
+.rev-ic>.ico{width:22px;height:22px}
+.rev-body{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 auto}
+.rev-name{color:var(--ink);font-size:15px;overflow-wrap:anywhere}
+.review-list .rev-place{color:var(--muted)}
+.rev-why{color:var(--ink-2);overflow-wrap:anywhere}
+.rev-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.rev-btns .row-btn{min-height:32px}
+.review-list li.rev-group{justify-content:flex-start;padding:12px 0 4px;border-bottom:1px solid var(--line-2);color:var(--cyan, #2BE4F0);font:800 12px/1.2 var(--font-display, inherit);letter-spacing:.08em;text-transform:uppercase}
+.review-list li[data-rev]{align-items:center}
+.review-list li[data-rev]>.mono{margin-left:auto}
+.rev-x{flex:none;display:grid;place-items:center;width:28px;height:28px;margin:-4px -6px -4px 0;padding:0;border:1px solid transparent;border-radius:999px;background:transparent;color:var(--muted);cursor:pointer;
+  transition:background-color .15s,color .15s,border-color .15s}
+.rev-x:hover,.rev-x:focus-visible{color:var(--bad-hi);background:var(--bad-soft);border-color:rgba(255,92,122,.45)}
+.rev-x:disabled{opacity:.4;cursor:default}
+.rev-x>.ico{width:14px;height:14px}
+/* pieces that show now and may come off after the next save in the game */
+.review-list li.rev-late{justify-content:flex-start;align-items:flex-start;gap:8px;margin-top:6px;padding:8px 10px;border:1px solid rgba(255,200,87,.35);border-radius:var(--r-md, 10px);background:var(--warn-soft)}
+.rev-late>.ico{flex:none;width:16px;height:16px;margin-top:2px;color:var(--warn)}
+.rev-late>span{min-width:0;overflow-wrap:anywhere}
+/* the error page of a refused Prepare: which item */
+.rev-err{display:flex;align-items:flex-start;gap:12px;margin:12px 0;padding:12px 14px;border:1px solid rgba(255,92,122,.55);border-radius:var(--r-md, 10px);background:var(--bad-soft)}
+.rev-err small{color:var(--muted)}
+@media (max-width:640px){
+  .review-list{width:100%}
+  .review-list li.rev-bad{flex-wrap:nowrap;gap:10px;padding:10px}
+  .rev-ic{width:34px;height:34px}
+  .rev-pic{max-width:96px}
+  .rev-pic>*{width:44px}
+  .rev-btns{width:100%}
+  .rev-btns .row-btn{flex:1 1 auto}
+  .review-list li.rev-fixhead .rev-leave{width:100%}
+}
+/* 2026-12-22 Fix it for me (ui/fixit.js): the main button with its small line, the choices (pictures), the lines of what was done with Undo */
+.fx{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px;flex-basis:100%}
+.fx-plan{flex-basis:100%;color:var(--muted);font-size:.86em}
+.fx-pick{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%}
+.fx-choice{display:inline-flex;align-items:center;gap:6px}
+.fx-pic{display:inline-flex;max-width:48px;max-height:48px;overflow:hidden}
+.fx-done{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-left:3px solid var(--good,#3c9)}
+.fx-said{display:inline-flex;align-items:center;gap:6px}
+.prep-cover .prep-say{position:absolute;top:calc(100% + 4px);right:0;white-space:nowrap;color:var(--bad-hi,var(--bad));font-size:.86em;font-weight:600;pointer-events:none}
+.prep-cover.wait .prep-say{color:var(--warn)}
+/* 2026-12-23 (LIVE F10): "No picture yet" in the small picture of a Review row: whole, on two lines, never over the next word */
+.rev-pic .pic-none{position:static;display:block;font-size:9px;line-height:1.15;white-space:normal;overflow-wrap:anywhere;text-align:center;letter-spacing:0;text-transform:none;padding:2px}
+.rev-pic>*{overflow:hidden}
+.prep-cover.idle{cursor:default}.prep-cover.idle::after{display:none}.prep-cover.idle .prep-say{color:var(--muted,#aab)}   /* 2026-12-23 round 4: why Prepare is off, in words */
+/* 2026-12-23 (USERTEST2): under the button the line went past the screen's edge (1536x864 and the phone): above it, on the bar's own colour */
+.prep-cover .prep-say{top:auto;bottom:calc(100% + 6px);padding:2px 8px;border-radius:8px;background:var(--panel,rgba(20,10,35,.92));white-space:normal;width:max-content;max-width:min(360px,80vw);text-align:right}
+/* 2026-12-23 HOOKS by FRAME (the lead's walk: "Nothing to prepare yet: pick something first." stood under the bottom bar, cut by the window):
+   the reason stands in the bar, left of the greyed Prepare button it explains; Undo all, greyed too then (nothing to undo), gives it its place */
+.bar-actions:has(.prep-cover.idle)>[data-action="resetAll"]:disabled{display:none}
+.prep-cover.idle .prep-say{top:50%;bottom:auto;right:calc(100% + 12px);transform:translateY(-50%);width:max-content;max-width:min(46vw,420px);white-space:normal;text-align:right;line-height:1.25}

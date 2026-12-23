@@ -233,6 +233,14 @@ def per_save(path, k):
     check(own is not None, '%s: Lucia’s own look can be kept' % name)
     if own is None:
         return
+    clean = C._homes(b)                                      # 2.2.0 SWAP AGAIN: what an old car change left in her inventory goes out
+    if clean is not None:                                    # with the look: the same save as the look on the save without it
+        want = [{'inv': 0, 'look': 'bella', 'clothes': True, 'own': own}]
+        got, glog = C.apply(b, want)
+        check(lucia_bad(b) and [x.get('homes') for x in glog] == [True] and not lucia_bad(got) and got == C.apply(clean, want)[0]
+              and money.patch(b, [change(0, 'bella', own=own, here=True)], ROWS)[0] == got,
+              '%s: the empty garage of an old car change goes out with the look, the rest is the look on the save without it (2.2.0)' % name, glog)
+        b = clean
     groups, outfit = card_kits(0, 'bella')
     bh = C._barber_of(0, 'bella')                            # 2.1.9 BARBER HAIR (module text, A): the barber's hair, not her own
     hers = {x for x, _ in groups['hair']} - set(C.CD.OWN['lucia']) - LH.kits(0, 'bella') if bh else set()
@@ -426,7 +434,17 @@ def texts():
           'her 8 clothes are clothes for Lucia', rd['counts'])
     check(by['932b8c0a']['state'] == 'ed8cf9c6' and by['2e08e739']['state'] == 'c259c4d2', 'the choker and the piercings keep their states')
     check(by['a392aad2']['cat'] == 'face' and by['9e2dd625']['cat'] == 'hair' and by['3fb179c9']['cat'] == 'body' and by['f9b17643']['cat'] == 'skin'
-          and by['39ea9a83']['cat'] == 'tattoos', 'each piece in its part of the page')
+          and by['39ea9a83']['cat'] == 'skin', 'each piece in its part of the page')     # (2026-12-23: 39ea9a83, role 'tattoo', is make-up by its place in the game: tattoo_places)
+    # 2026-12-23: tattoos and make-up by their place in the game (tattoo_places.what): the women's role 'tattoo' is make-up, 'decal' tattoos;
+    # only the category shown changes, not where the piece goes in the look
+    import tattoo_places as TP
+    from sgx164 import charlooks as CLX
+    kinds = [(w, k) for w in ('lucia', 'jason') for k in sorted(CLX.ALL_CACHE) if N._role(w, k) in ('tattoo', 'decal') and TP.what(k) in ('tattoo', 'makeup')]
+    check(len(kinds) > 400 and all(N.piece(w, k)['cat'] == {'tattoo': 'tattoos', 'makeup': 'skin'}[TP.what(k)] for w, k in kinds),
+          'a tattoo shows under tattoos, make-up under skin, by its place in the game', [(w, k, N.piece(w, k)['cat'], TP.what(k)) for w, k in kinds if N.piece(w, k)['cat'] != {'tattoo': 'tattoos', 'makeup': 'skin'}[TP.what(k)]][:4])
+    mk = [k for w, k in kinds if w == 'lucia' and N._role(w, k) == 'tattoo' and TP.what(k) == 'makeup'][:3]
+    nm = N.read('lucia', '\n'.join('0x' + k for k in ['a392aad2'] + mk))['npc']
+    check(mk and all(any(k == x for x, _ in nm[CLX.group_of('lucia', k)]) for k in mk), 'make-up goes into the look where its group says, as before', {g: nm[g] for g in CLX.GROUPS})
     card = C._preset(0, 'bella')
     got = {g: {k for k, _ in rd['npc'][g]} for g in CL.GROUPS}
     want = {g: {k for k, _ in card[g]} for g in CL.GROUPS}
@@ -596,7 +614,9 @@ def clean_refusal(paths):
     Lucia whose clothes can show (Bella's list from IDs with a shirt that has a drawing record: its rows make characters._check_side
     read her inventory) is refused with 'inventory' (money.patch: playas_inventory, words in 10 languages on the page), and so is
     Bella's card (the Barber's part: until then 'layout'); nothing is written; until then a FeatureError items_layout got out of
-    characters.apply and money.patch (2.1.16 too). The same look goes in on the save before the damage."""
+    characters.apply and money.patch (2.1.16 too). The same look goes in on the save before the damage.
+    2.2.0 SWAP AGAIN: where the only thing wrong is the empty garage an old car change left (characters._homes: those SARC0001), it goes
+    out first and all three go in; the entry put in here is another row of hers, so there the refusal stays."""
     import npcwear as NW
     shirt = '60fe8202'                                      # Casual shirt, style 7 (Lucia's): a piece with a drawing record
     rd = N.read('lucia', BELLA_TEXT)
@@ -617,6 +637,12 @@ def clean_refusal(paths):
         got = [raised(money.patch, b, [change(0, 'npc', npc=npc, own=own, here=True)], ROWS),
                raised(C.apply, b, [{'inv': 0, 'look': 'npc', 'npc': npc, 'clothes': True, 'own': own}], items_max=None),
                raised(C.apply, b, [{'inv': 0, 'look': 'bella', 'clothes': True, 'own': own}])]
+        if C._homes(b) is not None:                          # 2.2.0
+            out = C.apply(b, [{'inv': 0, 'look': 'npc', 'npc': npc, 'clothes': True, 'own': own}], items_max=None)[0]
+            check(path and why == 'inventory_damaged' and got == ['none'] * 3 and lucia_bad(out) is None and C.read(out)[0]['now'] != 'own'
+                  and Path(path).read_bytes() == b,
+                  '%s: Lucia\'s inventory can\'t be read (%s) for what an old car change left: it goes out, the looks go on (2.2.0)' % (name, why), got)
+            continue
         check(why in ('inventory_damaged', 'guns_layout') and got == ['playas_inventory', 'inventory', 'inventory']
               and (path is None or Path(path).read_bytes() == b),
               '%s: Lucia\'s inventory can\'t be read (%s): a look whose clothes can show and Bella\'s card are refused cleanly (money.patch '

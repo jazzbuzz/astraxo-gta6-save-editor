@@ -209,6 +209,14 @@ def pieces(out, inv, look, clothes=False, prev=(), had=frozenset()):
     return bad
 
 
+def undrawn(b, inv, look):
+    """The clothes of that look (those that can show) that the outfit worn has without a drawing record in the save."""
+    p, t = C._preset(inv, look), C._section(b)
+    mine = {x for x, _ in (C._fit(inv, look)[0] if C._tried(p) else C._worn_too(inv, look))}
+    drawn = set(map(CL._kitid, (CL.worn_state(t, C.WHO[inv])['cache'] or (None, []))[1]))
+    return sorted((mine & {x for x, _ in C._state(t, inv)['kits'].get(PA.MAIN, [])}) - drawn)
+
+
 def one(path, inv, look, clothes):
     """One look on one save, back with the copy (module text, PART B): [] or what failed; None when the save has no own look."""
     b = Path(path).read_bytes()
@@ -224,7 +232,14 @@ def one(path, inv, look, clothes):
     except PA.PlayAsError as e:                              # (2.1.9: a refusal is a failure of its job, the other jobs still run)
         return [('refused', str(e))]
     r = C.read(out)[inv]
-    if (r['now'], r['again'], r['fell']) != (look, False, None):
+    if not clothes and r['clothes'] and r['again'] and r['now'] == look and undrawn(out, inv, look):
+        # 2026-12-23: the save's own outfit wears the look's clothes already (Yolanda's scrubs trousers), put on by an older version without
+        # their drawing data: to ask for the look once more is right, and doing so puts the data in and ends it
+        o2, _ = C.apply(out, [{'inv': inv, 'look': look, 'clothes': True, 'own': own}])
+        r2 = C.read(o2)[inv]
+        if (r2['now'], r2['again'], r2['fell'], undrawn(o2, inv, look)) != (look, False, None, []):
+            bad.append(('put on once more and still asked for', r2['now'], r2['again'], r2['fell'], undrawn(o2, inv, look)))
+    elif (r['now'], r['again'], r['fell']) != (look, False, None):
         bad.append(('reads', r['now'], r['again'], r['fell']))
     if C.apply(out, [{'inv': inv, 'look': look, 'clothes': clothes, 'own': own}]) != (out, []):
         bad.append('the same again changes something')
@@ -324,16 +339,19 @@ def part_a():
         styled = any(CL.is_style_kit(who, k) for k, _ in q['hair'])
         bh, why = LH.of(inv, i), LH.D.LEFT.get('%s/%s' % (who, i))
         if bh is None:                                       # left out only with why (look_hair_data LEFT): its hair is not drawn,
-            if styled and not (why == 'hidden' and q.get('hidden') or why == 'recipe' and q.get('whole') or why == 'writer'):
+            # 2026-12-22 'ps5': the two demons of 2.1.21, proven on the PS5 with their own hair (tools/gen_look_hair.py PS5_OWN)
+            if styled and not (why == 'hidden' and q.get('hidden') or why == 'recipe' and q.get('whole') or why == 'writer'
+                               or why == 'ps5' and '%s/%s' % (who, i) in ('jason/lord_demon', 'lucia/demon_save')):
                 miss.append('%s/%s' % (who, i))              # Niko Bellic's recipe, or the writer could not leave the hair out
             continue
         for kind, item in bh.items():
             o = BB.BY_ID[who][kind].get(item) or {}
             if o.get('source') != 'barber' or not o.get('row') or kind == 'beard' and len(o.get('pieces') or [o['wears']]) != 1:
                 wrong.append(('%s/%s' % (who, i), kind, item))
-    check(not miss and not wrong and sorted(set(LH.D.LEFT.values())) == ['hidden', 'recipe', 'writer'] and list(LH.D.LEFT.values()).count('writer') == 1,
+    check(not miss and not wrong and sorted(set(LH.D.LEFT.values())) == ['hidden', 'ps5', 'recipe', 'writer'] and list(LH.D.LEFT.values()).count('writer') == 1
+          and sorted(k for k, v in LH.D.LEFT.items() if v == 'ps5') == ['jason/lord_demon', 'lucia/demon_save'],
           'A5 every look with hair of its own gets the barber\'s hair, each a barber item with a row (beards: of one piece); left out only the '
-          'hidden ones, Niko Bellic, and Donnie 2 (the writer)', (miss[:6], wrong[:6], LH.D.LEFT))
+          'hidden ones, Niko Bellic, Donnie 2 (the writer) and the two demons the PS5 showed with their own hair', (miss[:6], wrong[:6], LH.D.LEFT))
     bella = LH.of(0, 'bella')
     st = LH.D.STYLES.get(bella['style'], ('', ''))[1]
     check(st.startswith('hairlob_fr1_') and '_straight_l0' in st and int(st[-2:]) >= 8 and 'blonde' in BB.name(bella['colour']).lower()

@@ -81,7 +81,8 @@ for f, allowed in (('money.py', {'garment_names', 'wardrobe_list'}), ('neon_outf
             fns.add(cur)
     fns.discard(None)
     check(fns <= allowed, '%s: the names are read only in %s' % (f, ', '.join(sorted(allowed))), fns)
-other = [p.name for p in HERE.glob('*.py') if p.name not in ('money.py', 'neon_outfits.py', 'sharecodes.py') and not p.name.startswith('test_')
+# (2.2.0: fig_left.py too: the words of a worn piece the 3D figure can't draw)
+other = [p.name for p in HERE.glob('*.py') if p.name not in ('money.py', 'neon_outfits.py', 'sharecodes.py', 'fig_left.py') and not p.name.startswith('test_')
          and 'garment_names' in p.read_text(encoding='utf-8', errors='replace')]
 check(not other, 'no other engine module reads the names', other)
 

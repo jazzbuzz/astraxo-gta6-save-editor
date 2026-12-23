@@ -2,7 +2,7 @@
 // Clothing codes on the Clothes page (2026-12-04 Trial; 2026-12-16 its own file, the words in ui/codes.locales.js).
 // Uses data from Save Garage by NotHGM (https://github.com/NotHGM/save-garage, GPL-3.0): the NPC pieces of its 1.63.1
 // (engine/sgx163) and the list of garments a PS5 deletes. Based on Save Garage by NotHGM. Also data from Kerosene (MIT,
-// ACDevkit and the Kerosene contributors; notice in engine/npcindexdata.py) and six.mics.dev (Mic Scripts).
+// ACDevkit and the Kerosene contributors; notice in NOTICE.md and engine/others/npcindex.json) and a list credited in NOTICE.md.
 //   card(n)  a code typed into the search: what it is (POST /api/wardrobe_lookup). A code no list knows can still be added
 //            by hand into a place the user picks ("Add code", Trial), now with the warning that the game deleted every such
 //            code we have seen. A piece only other characters wear ('npc', Dook's jeans C3EEC7E4) gets an honest card and no

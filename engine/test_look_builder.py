@@ -12,7 +12,7 @@ This test builds looks the way the page does and writes them in Prepare's order,
      look, the Barber reads the picks as worn; the same Prepare again changes nothing new; the save still reads everywhere
      (money.scan, the Barber, Characters, Parts from other characters, the Fitting room) with the same sections.
   B. on a few saves: a face (Characters) for Lucia with the clothes in the same Prepare, and Jason's hair beside it: the face is
-     on, the clothes are in their place, Jason's hair is his pick; Lucia's hair is not sent (the page never sends it with a face).
+     on, the clothes are in their place, Jason's hair is his pick; 2.2.0: a hairstyle for Lucia goes on with her new face too.
 Runs only where the editor's own downloads are in this home folder (the maintainer's PC). Never contacts a PS5."""
 import glob, os, random, re, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -200,19 +200,24 @@ for f in picked[:12]:
     if jh:
         aj = {c['key']: {k: (v or {}).get('id') for k, v in (c.get('current') or {}).items()} for c in BB.read(new)['characters']}['jason']
         check(all(aj.get(k) in worn_as('jason', k, v) for k, v in jh.items()), '%s: Jason’s hair beside Lucia’s face' % name, (jh, aj))
-    e = None
+    # 2.2.0 (a player: "whenever I add hair from other npcs it removes my character swap"): a hairstyle goes on together with the new
+    # face (until 2.1.25 refused); the face stays, and it is the same save as the hairstyle in a Prepare of its own after the face's
+    pick = next(o['id'] for o in BB.OFFER['lucia']['style'] if o.get('source') == 'barber' and o.get('model'))
+    e = both = later = None
     try:
-        app._barber_apply(new, {'lucia': {'style': BB.OFFER['lucia']['style'][0]['id']}}, b)
+        both, later = app._barber_apply(new, {'lucia': {'style': pick}}, b)[0], app._barber_apply(new, {'lucia': {'style': pick}}, new)[0]
     except app.Fail as x:
         e = x
-    check(e is not None, '%s: hair for Lucia in the same Prepare as her face is refused (the page never sends it)' % name)
+    al = {c['key']: {k: (v or {}).get('id') for k, v in (c.get('current') or {}).items()} for c in BB.read(both)['characters']}['lucia'] if both else {}
+    check(e is None and both == later and {x['inv']: x for x in characters.read(both)}[0].get('now') == look['id'] and al.get('style') in worn_as('lucia', 'style', pick),
+          '%s: a hairstyle goes on in the same Prepare as the face of %s, which stays on' % (name, look.get('name')), (e and (e.code, e.detail), both == later, al.get('style')))
     check(reads_everywhere(new, name), '%s: with a face, the save still reads everywhere' % name)
     faces += 1
 
 # C. the parts of other characters (2.0.1 v2: ui/look-parts.js's set, Prepare's 'parts') beside the barber and a costume piece:
 #    Lucia another character's hair, Jason a tattoo set and a barber beard, an outfit with a piece only others wear (allowUnwritten);
-#    Prepare's order (the editor's places, the hair, the parts); the engine's own refusals the page never sends: a part hair with
-#    barber hair of the same character, parts while that character's face changes
+#    Prepare's order (the editor's places, the hair, the parts); the engine's own refusal the page never sends: a part hair with
+#    barber hair of the same character; 2.2.0: parts together with a new face of that character go on (until 2.1.25 refused)
 LPO = look_parts.offer()
 lp_hair = [e for e in LPO['lucia'] if e['kind'] == 'hair' and not ADULT.search(' '.join(e.get('names') or []))]
 lp_ink = [e for e in LPO['jason'] if e['kind'] == 'tattoos']
@@ -270,10 +275,14 @@ for f in picked[:10]:
     try:
         look = next(l for l in characters.looks() if l['inv'] == 0 and l.get('seen'))
         faced = characters.apply(b, [{'inv': 0, 'look': look['id'], 'clothes': False}])[0]
-        app._parts_apply(faced, {'lucia': {'on': [{'id': eh['id'], 'colour': 'its'}]}}, b, {'account': 'lbtest', 'file': 'x'}, None)
+        two = app._parts_apply(faced, {'lucia': {'on': [{'id': eh['id'], 'colour': 'its'}]}}, b, {'account': 'lbtest', 'file': 'x'}, None)[0]
     except app.Fail as x:
         e2 = x
-    check(e1 is not None and e2 is not None, '%s: the engine refuses part hair with barber hair, and parts with a new face (the page never sends them)' % name, (e1 and e1.code, e2 and e2.code))
+    check(e1 is not None and e1.code == 'parts_refused', '%s: the engine refuses part hair with barber hair (the page never sends them)' % name, e1 and e1.code)
+    # 2.2.0: another character's hair goes on together with a new face, and the face stays (until 2.1.25 refused; test_look_parts F)
+    check(e2 is None and look_parts.looks(two)['lucia'] == look['id'] and any((x.get('id') if isinstance(x, dict) else x) == eh['id']
+          for c in look_parts.read(two)['characters'] if c['who'] == 'lucia' for x in c.get('on') or []),
+          "%s: another character's hair goes on together with the face of %s, which stays on" % (name, look.get('name')), e2 and (e2.code, e2.detail))
     parts_done += 1
 check(parts_done >= 5, 'C: parts tried on at least 5 saves', parts_done)
 print('looks written: %d saves, %d outfits refused by the check (the page says why), %d characters with no free place; faces: %d; parts: %d; %.0f s' % (wrote, refused, full, faces, parts_done, time.time() - t0))

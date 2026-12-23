@@ -28,9 +28,9 @@ def main():
                 continue
             raise SystemExit('%s: a new module (not in %s): record it by hand (test_pins.NEW_MODULES)' % (f, P.BASE_NAME))
         o, n = P.defs(P._src(f, True)), P.defs(P._src(f, False))
-        gone = sorted(set(o) - set(n))
+        gone = sorted(set(o) - set(n) - set(P.GONE.get(f, ())))
         if gone:
-            raise SystemExit('%s: removed since %s: %s' % (f, P.BASE_NAME, ', '.join(gone)))
+            raise SystemExit('%s: removed since %s: %s (on purpose? name them in test_pins.GONE)' % (f, P.BASE_NAME, ', '.join(gone)))
         for k in sorted(set(n)):
             if k not in o:
                 out['new'].setdefault(f, {})[k] = hashlib.sha256(n[k].encode('utf-8')).hexdigest()

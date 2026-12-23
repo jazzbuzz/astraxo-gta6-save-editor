@@ -114,14 +114,14 @@ window.RadioTab = ctx => {
       : PARTS.every(k=>part(k)?.on) ? `<span class="rd-allon">${icon('check')}<span>${esc(say('allOn'))}</span></span>` : '';
     const story = Number(R.story), early = R.early && R.vault && !R.vault.on && !R.vault.problem
       ? `<p class="rd-early" role="note">${icon('alert')}<span>${esc(say('early', {n:Number.isFinite(story) ? story.toLocaleString(ctx.lang(), {maximumFractionDigits:1}) : '?', name:R.vault.name || 'The Vault Radio'}))}</span></p>` : '';
+    // 2026-12-23 SMALL TABS (the owner: "why I have to get all these texts ... Why don't you make them like very like in a small tabs? We can click them, they will show"): ui/info-tabs.js, closed
+    const tabs = [{k:'how', icon:icon('info'), title:say('how'), body:`<p>${esc(say('lead'))}</p><p><b>${esc(say('q'))}</b> ${esc(say('a'))}</p>`}, {k:'good', icon:icon('alert'), title:say('good'), body:`<p>${esc(say('honest'))}</p>`}];
     return `<div class="rd" id="radio">
-      <header class="rd-head"><span class="rd-ic">${icon('radio')}</span><div class="rd-title"><h3>${esc(say('name'))}${trial()}</h3><p>${esc(say('lead'))}</p></div>${dial(lit)}</header>
+      <header class="rd-head"><span class="rd-ic">${icon('radio')}</span><div class="rd-title"><h3>${esc(say('name'))}${trial()}</h3>${window.InfoTabs ? window.InfoTabs.html('radio', tabs, {label:say('how')}) : tabs.map(y=>y.body).join('')}</div>${dial(lit)}</header>
       ${early}
       <div class="rd-bar-line"><p class="rd-count" role="status">${o.length ? esc(say('picked', {n:money(count()), of:money(o.length)})) : ''}</p>${btn}</div>
       <div class="rd-cards">${PARTS.map(card).join('')}</div>
       ${stations()}
-      <div class="rd-foot"><div class="rd-qa">${icon('headphones')}<div><p class="rd-q">${esc(say('q'))}</p><p class="rd-a">${esc(say('a'))}</p></div></div>
-      <p class="rd-honest">${icon('info')}<span>${esc(say('honest'))}</span></p></div>
     </div>`;
   }
 

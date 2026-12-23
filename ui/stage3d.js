@@ -36,10 +36,19 @@
 //                                    2.1.3: such a look is worn on the player's own skeleton (npcBones), so the clothes fit it.
 //                                    opts.tones {hair, beard}: [root '#rrggbb', tip '#rrggbb' | null] or null (the file's own),
 //                                    the barber's colour on the hair and beard pieces (toneHair); toned: the pieces coloured,
-//                                    untoned: those whose model has no colour of its own to change (mesh hair)
+//                                    untoned: those whose model has no colour of its own to change (mesh hair).
+//                                    2026-12-22 opts.hair {hair, beard, brows, lashes: look ids} (or one look id: the hair): these parts
+//                                    from other people on this head (the player's, or the one of opts.npc); hair: those drawn. A piece
+//                                    worn for a part (a barber's style) comes first; every other part stays the face's own
+//                                    2026-12-23 opts.eyes {look, drawing} (look_parts' eye3d) or null: those eyes on this face (the player's
+//                                    or the look's), else the face's own; eyes: true when drawn, false when they could not be had, null not asked
+//                                    2026-12-23 opts.cos: the shops' cosmetics worn ([{id, kind, name, group, colour}], engine/cosmetics.py rows), drawn by
+//                                    ui/stage3d-cosmetics.js when it is loaded; cos {shown, missing, why, ms} in the answer. View 'teeth': close to the mouth
+//                                    2026-12-23 opts.skin '#rrggbb' or {upper, lower} (Match body to face): the colour the game gives the body's skin (stage3d-fit.js
+//                                    skin); none: the look's own, from its face down. skin: how many parts were drawn in it
 //     .photo({w, h, caption})        a PNG Blob of what is shown (w x h, default the stage's size), caption small at the bottom
 //                                    (while a new body loads it waits; failure code 'busy' when it is still loading after 30 s)
-//     .view(name)                    'full', 'face', 'top', 'legs', 'feet', 'hands' or 'back' (a smooth camera move)
+//     .view(name)                    'full', 'face', 'eyes' (2026-12-23, close), 'top', 'legs', 'feet', 'hands' or 'back' (a smooth camera move)
 //     .big(on)                       the stage over the whole window (a modal <dialog>) or back in its place; its own
 //                                    button does the same, and Esc or the button's X takes it back (2026-12-12)
 //     .turn(dir)                     -1 | 1: 45 degrees to the left or right, smoothly
@@ -50,6 +59,10 @@
 //     .setInk(who, [{id, zone}])     2026-12-17 (the Look builder): tattoos on that character's skin, kept for the next bodies too;
 //                                    only with mount's opts.ink {load: () => import of stage3d-ink.js, url: id => its picture}.
 //                                    'stage3d-ink' {who, drawn, more} when they are on (more: no room or no picture)
+//     .setBody(who, values)          2026-12-22: the body sliders on this figure (ui/stage3d-body.js, loaded after this file): values
+//                                    {slider name as in ui/body3d/moves.js: -1..1} or null (the game's own body). Kept per character over every
+//                                    later setLook. Resolves {ok, ms, moved}; 'stage3d-body' {who, ok, ms}. While it moves the body the fixed shape
+//                                    of View settings is left out (applyPose). Tattoos follow by themselves (their places are the rest points)
 //     .dispose()
 // The stage draws its own buttons (2026-12-11): the camera row with the two turn buttons, View settings and the room switch;
 // 2026-12-12 the big view (the whole window).
@@ -65,7 +78,7 @@
 //   (2026-12-17, the Look builder) the looks of the game's other people the site has whole (Save Garage's npc/index.json):
 //   npcLooks(who)                    Promise<Map id -> {hash, kind}>, loaded once per character (an empty Map while the switch
 //                                    is off or when it can't be had); hasNpc(who, id) true / false, null while not loaded;
-//                                    npcInfo(who, id) {hash, kind} | null (not loaded, or no such look)
+//                                    npcInfo(who, id) {hash, kind, hair: the parts its hair file has} | null (not loaded, or no such look)
 //   faceUrl(hash)                    at once: that look's face picture (hash: its 8 hex digits, npcInfo) as a blob: URL of this
 //                                    page for <img> or <svg image> when it is here, else '' (switch off, not a hash, not on the
 //                                    site's list, trouble, or still on its way: asking starts the download). The pictures
@@ -74,7 +87,7 @@
 //                                    header the server asks for, so the picture comes like the models do and stays in memory.
 //                                    Ask for the faces on screen: two load at a time, the newest asked first
 //   (2026-12-16, Outfit Studio 2) how the clothes sit on the body is in ui/stage3d-fit.js (window.Stage3DFit, loaded after this
-//   file): hair under hats, clothes over clothes, shoes never taken away, the heels stand, the grey stand-in. Without it the stage
+//   file): hair under hats, clothes over clothes, shoes never taken away, the feet in shoes with a heel, the grey stand-in. Without it the stage
 //   draws as before. mount/create opts.notes false: the stage writes no note of its own about pieces without a model.
 //   Events on el (CustomEvent, detail): 'stage3d-loading' {who, done, total}; 'stage3d-ready' {who, shown, missing,
 //   similar, failed, drawn, bare, seconds, bytes, npc, underSkin}; 'stage3d-miss' {item, code, slot, reason: 'none' | 'bad' | 'offline'} per piece without a
@@ -89,18 +102,32 @@
   const WHO = ['lucia', 'jason'];
   const BYTES_KEEP = 96 << 20;
   const MAX_PIECES = 60;                        // the studio's own limit (outfit-studio.js MAX_LOOK); game sets hold up to 60
+  const HAIR = () => window.Stage3DHair || null;   // ui/stage3d-hair.js (2.2.0): the strands over the skin, their light and sway
   const FIT = () => window.Stage3DFit || null;  // ui/stage3d-fit.js, when the page loaded it
-  const HATS = new Set(['hat', 'mask']);        // the index's slots whose pieces hide the hair under them
-  const HOODS = new Set(['top', 'outer', 'full']);   // and the ones that may have a hood up (only what is above the head counts)
+  // 2026-12-22 the parts of a hair file, by the names of its nodes (hair_0, beard_1, brows_2, lashes_3), and the slots of the files: the
+  // face's own, and one for each other person whose parts are worn
+  const ROLES = ['hair', 'beard', 'brows', 'lashes'], ROLE = /^(hair|beard|brows|lashes)_/, HAIR_OF = 'hair-of:';
+  const hairFile = k => k === 'base-hair' || k.startsWith(HAIR_OF), roleOf = o => { const m = ROLE.exec(o.name || ''); return m ? m[1] : 'hair'; };
+  const HATS = new Set(['hat', 'mask']);        // the index's slots whose pieces have the hair under them
+  // 2026-12-22 and what it files under 'accessory' though it is worn on the head, by layer: ski masks, helmets (hers, his); and
+  // bandanas (hers, his) and neck gaiters: the hair lies on those, only a beard is under them. Hair came right through them all
+  const HEADWEAR = new Set(['26b75895', 'f2b3d930', 'f0acedc1']), NECKWEAR = new Set(['9effca68', '2aa6e3e0', 'ec3364d2']);
+  const TOPS = new Set(['top', 'outer', 'full']);   // long hair lies on these
+  const HOODS = new Set(['top', 'outer', 'full', 'accessory']);   // and the ones that may go over the head (a hood, an animal suit: only what covers it counts)
   // the depth of clothes over clothes (metres): each layer under another INSET deeper, at most MOST; jackets (Save Garage part
   // 'outer') OUTER nearer, as since 2026-12-11. Tuned on the fit test's probe outfits (2026-12-16, part E report: Save Garage's
   // 0.6 cm a layer left a hoodie through a jacket on 9-20 % of the jacket, 2 cm on 1.4 %)
-  // heels: Lucia's heels stand (stage3d-fit.js heels) is OFF: tried 2026-12-16 with the clip's leg bones only, the high-heel
-  // sandal 7010c858 and the foot came apart (part E report); kept for a later try with the whole stance
-  const DEPTH = {inset: 0.02, most: 0.04, outer: 0.035, heels: false};
+  const DEPTH = {inset: 0.02, most: 0.04, outer: 0.035};
   // 2.1.11: the index's slots of small pieces that sit on the skin (glasses, earrings and rings are 'accessory'; a chain, a bracelet, a
   // watch): never drawn deeper for a piece over them (stage3d-fit.js layers, opt.flat), or 2 cm put a pair of glasses behind the face
-  const ON_SKIN = new Set(['accessory', 'neck', 'bracelet', 'watch']);
+  // 2.2.0: nor hair, beard, brows and lashes. A top's masks name the hair's layer, and 2 cm deeper the skin of the head was drawn over
+  // the hair: only the tail behind the head showed (the owner, 2026-12-22). What a hat covers is taken away by hats() instead
+  // 2026-12-23 the most a file of brows or lashes may measure (metres: across, high, deep); the real ones of both are under 12 x 2.5 x 4 cm
+  const FACE_HAIR = {brows: [0.16, 0.06, 0.08], lashes: [0.16, 0.05, 0.06]};
+  const onFace = (THREE, obj, most) => { const b = new THREE.Box3().setFromObject(obj); if (b.isEmpty()) return false; const d = b.getSize(new THREE.Vector3()); return d.x <= most[0] && d.y <= most[1] && d.z <= most[2]; };
+  const CLOTH_RANK = {bottom: 1, top: 2, full: 3, outer: 4};
+  const STAND_COVER = {bottom: ['e0622b84'], top: ['b4d9d470'], outer: ['b4d9d470'], full: ['b4d9d470', 'e0622b84']};   // (the upper and lower body's layers)
+  const ON_SKIN = new Set(['accessory', 'neck', 'bracelet', 'watch', 'hair', 'beard', 'brows', 'lashes']), SKIN_LAYER = 'b4d9d470';   // (the upper body's own)
   // the relaxed stand: the upper arm's direction (x outwards, y down, z forwards), the elbow's bend (inwards,
   // forwards), how far the shoulder drops and the share of the arm's turn the shoulder helpers take (share: the upper
   // arm's side, inner: the neck's side; with more there a T-shirt's collar stood up in two spikes, 2026-12-11 review); worked out on the
@@ -378,6 +405,21 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   // items ui/npcwear-art.js names for it (window.NpcWearArt.d3[who][kit], tools/gen_npcwear_art.py): another colour of the same
   // model, else the nearest model of its kind; the first of them this index has. Its own colour (tint) where that item takes a
   // colour; same false: it counts as a similar model (the page says so). The file comes from his server like any other piece.
+  // 2026-12-23 a piece whose file has neither a picture nor a colour (Save Garage's stand-in model for Jason's Tactical Cargos (Earthy
+  // Green) aae07af0) was drawn plain white: it takes the colour its name says, the first one named ("Black & White" -> black), else stays as it is
+  const COLOURS = {black: [28, 28, 30], white: [226, 226, 222], gray: [120, 120, 122], grey: [120, 120, 122], charcoal: [55, 55, 58], silver: [190, 190, 195],
+    green: [74, 92, 52], olive: [86, 86, 42], khaki: [150, 136, 96], camo: [92, 96, 66], brown: [92, 62, 42], tan: [172, 132, 92], beige: [204, 184, 152],
+    cream: [232, 222, 196], sand: [192, 172, 132], red: [160, 32, 36], burgundy: [96, 26, 36], maroon: [96, 26, 36], pink: [222, 152, 172], orange: [212, 112, 42],
+    yellow: [222, 192, 52], gold: [202, 162, 72], blue: [42, 72, 142], navy: [26, 36, 72], denim: [72, 96, 132], teal: [32, 122, 122], purple: [102, 52, 122]};
+  function nameTint(name) {
+    const m = /\(([^)]*)\)\s*$/.exec(String(name || '')), words = (m ? m[1] : '').toLowerCase().split(/[^a-z]+/);
+    const i = words.findIndex(w => hasKey(COLOURS, w)); if (i < 0) return null;
+    const pre = words.slice(Math.max(0, i - 2), i), c = COLOURS[words[i]].slice();
+    if (pre.some(w => w === 'light' || w === 'pale' || w === 'pastel')) for (let k = 0; k < 3; k++) c[k] = Math.round(c[k] + (255 - c[k]) * 0.4);
+    if (pre.some(w => w === 'dark' || w === 'deep')) for (let k = 0; k < 3; k++) c[k] = Math.round(c[k] * 0.6);
+    return c;
+  }
+  const unpainted = obj => { let any = false, bare = true; obj.traverse(o => { if (!o.isMesh || o.isLineSegments2) return; any = true; for (const m of [].concat(o.material || [])) if (m && (m.map || (m.color && (m.color.r < 0.98 || m.color.g < 0.98 || m.color.b < 0.98)))) bare = false; }); return any && bare; };
   const hasKey = (o, k) => !!o && typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
   const rgbOk = t => Array.isArray(t) && t.length === 3 && t.every(v => Number.isInteger(v) && v >= 0 && v < 256);
   function npcWear(j, who, id) {
@@ -408,10 +450,13 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     }
     return shapes.get(key);
   }
+  const ahead = new Map();   // 2026-12-23 the files prepare() is fetching: a figure asking for one meanwhile waits for it (it was fetched twice)
   async function bytesOf(file, stats, signal, first) {
     const hit = bytesKept.get(file);
     if (hit) { bytesKept.delete(file); bytesKept.set(file, hit); return hit; }
-    const buf = await api('file/' + file, signal, 'arrayBuffer', first);
+    if (signal && ahead.has(file)) { try { const b = await ahead.get(file); if (b) { if (signal.aborted) throw aborted(); return b; } } catch (e) { if (e && e.name === 'AbortError') throw e; } }
+    if (!signal) { const p = api('file/' + file, null, 'arrayBuffer', first); ahead.set(file, p); p.then(() => ahead.delete(file), () => ahead.delete(file)); }
+    const buf = await (!signal && ahead.get(file) || api('file/' + file, signal, 'arrayBuffer', first));
     stats.bytes += buf.byteLength;
     if (buf.byteLength <= BYTES_KEEP / 4) {
       bytesKept.set(file, buf); kept += buf.byteLength;
@@ -438,7 +483,9 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   const SKIN_SLOTS = {upper: 'body upper', lower: 'body lower'};   // the outfit's body skin pieces a whole skin stands for
   const NPC_OFF = Symbol('npc off');            // setLook's own second try: the player's own model this time
   const npcIndexes = new Map(), npcLoaded = new Map(), npcBad = new Map();   // who -> Promise<Map>; who -> Map; 'who/id' -> ms
-  // the editor's answer read and checked again: Map id -> {hash, kind, base: {web, hd}, hair: {web} | null, layers, skin};
+  // the editor's answer read and checked again: Map id -> {hash, kind, base: {web, hd}, hair: {web, roles, as, tones} | null, layers, skin}
+  // (as: the site has next to nothing of this hair: the hairstyle drawn in its place, '' a shaved head, null: its own file;
+  // tones: the real colours of the hair and beard where they are known, engine/stage3d.py tones);
   // null when it is not one
   function readNpc(j, who) {
     if (!j || typeof j !== 'object' || j.format !== 'astra-npc3d/1' || j.who !== who || !j.looks || typeof j.looks !== 'object' || Array.isArray(j.looks)) return null;
@@ -455,7 +502,8 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       const hair = x.hair && typeof x.hair === 'object' ? file(x.hair.web) : null;
       out.set(id, {hash: typeof x.hash === 'string' && /^[0-9a-f]{8}$/.test(x.hash) ? x.hash : '',
         kind: typeof x.kind === 'string' && /^[a-z_]{1,24}$/.test(x.kind) ? x.kind : '',
-        base: {web, hd: file(x.base.hd)}, hair: hair ? {web: hair} : null, layers,
+        base: {web, hd: file(x.base.hd)}, hair: hair ? {web: hair, roles: Array.isArray(x.hair.roles) ? ROLES.filter(r => x.hair.roles.includes(r)) : ['hair'],
+          as: typeof x.hair.as === 'string' && /^(?:[0-9a-f]{8})?$/.test(x.hair.as) ? x.hair.as : null, tones: tonesOf(x.hair.tones)} : null, layers,
         skin: [...new Set((Array.isArray(x.skin) ? x.skin : []).filter(r => typeof r === 'string' && Object.prototype.hasOwnProperty.call(SKIN_SLOTS, r)))]});
     }
     return out;
@@ -688,13 +736,15 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   const TONE = {low: 0.2, high: 3, tipFrom: 0.35};
   const HEX6 = /^#[0-9a-f]{6}$/i;
   const toneOf = x => (Array.isArray(x) && HEX6.test(x[0] || '') ? [x[0].toLowerCase(), HEX6.test(x[1] || '') ? x[1].toLowerCase() : null] : null);
-  function toneHair(THREE, root, tone) {
+  const tonesOf = x => ({hair: toneOf(x && x.hair), beard: toneOf(x && x.beard)});
+  function toneHair(THREE, root, tone, role = '') {          // role: only that part of a hair file (2026-12-22)
     const out = {strands: 0, mesh: false};
     const a = tone ? new THREE.Color(tone[0]) : null, b = tone && tone[1] ? new THREE.Color(tone[1]) : a, c = new THREE.Color();
     root.traverse(o => {
+      if (role && o.isMesh && roleOf(o) !== role) return;
       const g = o.geometry, cs = o.isLineSegments2 && g && g.attributes && g.attributes.instanceColorStart;
       if (!cs) { if (o.isMesh && !o.isLineSegments2 && !/brow|lash/i.test(o.name || '')) out.mesh = true; return; }
-      if (/brow|lash/i.test(o.name || '') || !cs.data || !g.attributes.instanceStart) return;
+      if (/brow|lash/i.test(o.name || '') && role !== 'brows' || !cs.data || !g.attributes.instanceStart) return;
       out.strands++;
       const key = tone ? tone.join() : '';
       if ((o.userData.s3dToneKey || '') === key) return;          // as it is already: nothing to send to the graphics card
@@ -726,26 +776,46 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     return out;
   }
 
+  // 2026-12-22 the colour of a hair file's own hair as a tone (its average; toneHair keeps the light and dark of the strands it is put on)
+  function ownTone(THREE, root, role = 'hair') {
+    const a = [0, 0, 0];
+    let n = 0;
+    root.traverse(o => {
+      const cs = o.isLineSegments2 && roleOf(o) === role && o.geometry && o.geometry.attributes.instanceColorStart, own = cs && cs.data && (o.userData.s3dTone || cs.data.array);
+      for (let i = 0; own && i + 2 < own.length; i += 3, n++) for (let j = 0; j < 3; j++) a[j] += own[i + j];
+    });
+    return n ? ['#' + new THREE.Color(a[0] / n, a[1] / n, a[2] / n).getHexString(), null] : null;
+  }
+  // ... and of the brows (and of a beard whose colour nobody knows) beside it: white in the files of the people without a name, so there
+  // they take the hair's colour, the brows a darker shade of it; the file's own in all others (null)
+  function besideTone(THREE, root, role, hair) {
+    const own = hair && ownTone(THREE, root, role), c = own && new THREE.Color(own[0]);
+    if (!c || Math.min(c.r, c.g, c.b) < 0.5) return null;
+    return role === 'brows' ? ['#' + new THREE.Color(hair[0]).multiplyScalar(0.45).getHexString(), null] : hair;
+  }
+
   // ---- the faces of those people (Save Garage 1.61.0's npcfaces: thumbs/npc/<model hash>.webp), through GET
   // /api/stage3d/face/<hash>. An <img> can't send the X-Stage3D header the server asks for (and the server makes no exception
   // for one), so each picture comes like the models do and is handed out as a blob: URL of this page (kept in memory, never
   // written). faceUrl(hash) answers at once, for a page that draws its cards as text: the URL when the picture is here, else
   // '' (and asking starts its download); the pictures that came are told on window ('stage3d-faces' {hashes}, at most one
-  // event every FACE.batch ms), so the page draws its cards again. face(hash): a Promise of the same answer. Two download at
-  // a time, the newest asked first (the cards on screen now); at most FACE.wait wait, the oldest of more are dropped (asked
+  // event every FACE.batch ms), so the page draws its cards again. face(hash): a Promise of the same answer. FACE.open download at
+  // a time: the newest drawing of the page first (the cards on screen now), and in it the first card first (2026-12-23, seen live: the
+  // top rows of Character Swap got theirs last); at most FACE.wait wait, of more the last cards of the oldest drawing are dropped (asked
   // again when drawn again). A face the site's list hasn't: '' for good; other trouble: '' and asked again after FACE.again ms
-  const FACE = {open: 2, wait: 200, again: 60000, batch: 150};
+  const FACE = {open: 4, wait: 200, again: 60000, batch: 150};
   const faces = new Map(), faceQueue = [], faceNews = [];     // faces: hash -> {h, url (null: not known yet), p, resolve}
-  let facesOpen = 0, faceTimer = 0;
+  let facesOpen = 0, faceTimer = 0, faceTurn = 0, faceTick = 0;      // faceTurn: one number for all asked in one go (one drawing of the page)
   const faceKey = hash => { const h = String(hash == null ? '' : hash).trim().toLowerCase().replace(/^0x/, ''); return /^[0-9a-f]{8}$/.test(h) ? h : ''; };
   function faceJob(h) {
     let job = faces.get(h);
     if (job) return job;
-    job = {h, url: null};
+    if (!faceTick) faceTick = setTimeout(() => { faceTick = 0; faceTurn++; }, 0);
+    job = {h, url: null, turn: faceTurn};
     job.p = new Promise(r => { job.resolve = r; });
     faces.set(h, job);
     faceQueue.push(job);
-    while (faceQueue.length > FACE.wait) faceDone(faceQueue.shift(), '', 0);
+    while (faceQueue.length > FACE.wait) { const n = faceQueue.findIndex(x => x.turn !== faceQueue[0].turn); faceDone(faceQueue.splice((n < 0 ? faceQueue.length : n) - 1, 1)[0], '', 0); }
     faceNext();
     return job;
   }
@@ -767,20 +837,146 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   }
   function faceNext() {
     while (facesOpen < FACE.open && faceQueue.length) {
-      const job = faceQueue.pop();
+      const last = faceQueue[faceQueue.length - 1].turn, [job] = faceQueue.splice(faceQueue.findIndex(x => x.turn === last), 1);
       facesOpen++;
       faceGet(job).finally(() => { facesOpen--; faceNext(); });
     }
+  }
+  // 2026-12-23 the hair on the small picture in the colour the game gives this person (ui/stage3d-hair.js face(): the pictures have the
+  // hair files' default colour, black or white). Which look a picture is comes from the lists that are loaded (npcLooks); no list, no known
+  // colour, no canvas or any trouble: the picture as it is
+  function faceLook(h) {
+    for (const who of WHO) for (const x of (npcLoaded.get(who) || new Map()).values()) if (x.hash === h && x.hair && x.hair.tones && (x.hair.tones.hair || x.hair.tones.beard)) return {tones: x.hair.tones, man: who === 'jason'};
+    return null;
+  }
+  async function faceHair(h, blob) {
+    try {
+      if (npcIndexes.size) await Promise.allSettled([...npcIndexes.values()]);      // the lists on their way: they come first
+      const x = faceLook(h), H = HAIR();
+      if (!x || !H || !H.face || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return null;
+      const im = await createImageBitmap(blob), w = im.width, k = im.height;
+      if (!(w > 31 && k > 31 && w <= 512 && k <= 512)) return null;
+      const c = new OffscreenCanvas(w, k), g = c.getContext('2d', {willReadFrequently: true});
+      g.drawImage(im, 0, 0);
+      const d = g.getImageData(0, 0, w, k);
+      if (!H.face(d.data, w, k, x.tones, x.man)) return null;
+      g.putImageData(d, 0, 0);
+      const out = await c.convertToBlob({type: 'image/webp', quality: 0.9});
+      return out && out.size > 0 ? out : null;
+    } catch { return null; }
   }
   async function faceGet(job) {
     if (!enabled()) return faceDone(job, '', 0);
     try {
       const b = await api('face/' + job.h, null, 'blob');
       if (!b || !(b.size > 0) || !enabled()) return faceDone(job, '', 0);
-      faceDone(job, URL.createObjectURL(b), 0);
+      const c = await faceHair(job.h, b);
+      if (!enabled()) return faceDone(job, '', 0);
+      faceDone(job, URL.createObjectURL(c || b), 0);
     } catch (e) {
       faceDone(job, '', e && e.code === 'none' ? -1 : FACE.again);
     }
+  }
+
+  // ---- 2026-12-23 the eyes of others on the figure (the owner: "And what about the eyes? Like to change their eyes"). Each base file
+  // (the player's, every look's) draws both eyes with ONE material, named '<drawing>/shader00_89a1cf72', whose colour map is the eye
+  // picture (engine/look_parts.py eye3d: the Lucia look whose base file has the wanted picture, and its drawing). Every Jason file has
+  // the same grey stand-in, so his eyes come from Lucia's files too (same game picture, EYES report). Only the picture is read from
+  // that file (its JSON and the image's bytes; no meshes are made): kept here once per eye (512 x 512, about 1 MB each), the file
+  // through the same server path and download queue as the looks (bytesOf). On the figure the own map is cloned with the new picture
+  // in it (offset, repeat and the rest of the map stay the file's own); "Mine" or another face gives the own map back.
+  const EYE = {mat: /\/shader00_89a1cf72$/, draw: /^[0-9a-f]{16}$/, most: 2048, tile: 64, crop: 0.5};
+  const eyeOk = x => (x && typeof x === 'object' && typeof x.look === 'string' && NPC_ID.test(x.look) && typeof x.drawing === 'string' && EYE.draw.test(x.drawing)
+    ? {look: x.look, drawing: x.drawing} : null);
+  const eyeKey = x => x.look + '/' + x.drawing;
+  const eyeSrcs = new Map(), eyeOwn = new WeakMap();      // 'look/drawing' -> Promise<{bitmap, w, h, source, url} | null>; material -> its own map
+  // the eye picture of a base file's bytes: the image of the material named '<drawing>/...89a1cf72', as the browser decodes it for
+  // three.js (GLTFLoader's ImageBitmapLoader: no flip, no premultiplied alpha). null when the file has none
+  async function eyeImage(buf, drawing) {
+    const j = glbJson(buf);
+    if (!j || !Array.isArray(j.materials)) return null;
+    const m = j.materials.find(x => x && typeof x.name === 'string' && x.name.startsWith(drawing + '/') && EYE.mat.test(x.name));
+    const ti = m && m.pbrMetallicRoughness && m.pbrMetallicRoughness.baseColorTexture && m.pbrMetallicRoughness.baseColorTexture.index;
+    const t = Number.isInteger(ti) && Array.isArray(j.textures) ? j.textures[ti] : null;
+    const si = t && (Number.isInteger(t.source) ? t.source : t.extensions && t.extensions.EXT_texture_webp && t.extensions.EXT_texture_webp.source);
+    const im = Number.isInteger(si) && Array.isArray(j.images) ? j.images[si] : null, bv = im && Number.isInteger(im.bufferView) && j.bufferViews[im.bufferView];
+    if (!bv || bv.extensions || !/^image\/(webp|png|jpeg)$/.test(im.mimeType || '')) return null;
+    const dv = new DataView(buf), at = 20 + dv.getUint32(12, true);                     // the BIN chunk after the JSON one
+    if (at + 8 > buf.byteLength || dv.getUint32(at + 4, true) !== 0x004e4942) return null;
+    const from = at + 8 + (bv.byteOffset || 0), len = bv.byteLength;
+    if (!(len > 0) || from + len > Math.min(buf.byteLength, at + 8 + dv.getUint32(at, true))) return null;
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array(buf, from, len)], {type: im.mimeType}), {imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none'});
+    if (!(bitmap.width > 0 && bitmap.width <= EYE.most && bitmap.height > 0 && bitmap.height <= EYE.most)) { try { bitmap.close(); } catch { /* gone */ } return null; }
+    return {bitmap, w: bitmap.width, h: bitmap.height, source: null, url: ''};
+  }
+  // the picture of one eye of others, loaded once (a look the site hasn't, or a file without it: null, kept; trouble: asked again)
+  function eyePicture(x) {
+    const k = eyeKey(x);
+    if (!eyeSrcs.has(k)) {
+      const p = (async () => {
+        const looks = await npcIndex('lucia'), n = looks && looks.get(x.look), f = n && n.base && n.base.web;
+        if (!f) return null;
+        return eyeImage(await bytesOf(f.file, {bytes: 0}, null), x.drawing);
+      })();
+      eyeSrcs.set(k, p);
+      p.catch(() => { if (eyeSrcs.get(k) === p) eyeSrcs.delete(k); });
+    }
+    return eyeSrcs.get(k);
+  }
+  // the eye picture r on every eye material under root, or (null) the file's own picture again. The new map is a clone of the own one (its
+  // offset, repeat, wrap and colour space) holding the other picture; one THREE.Source per picture, so every figure and body that wears
+  // it shares one upload. Answers how many eye materials it found (0: this body has none)
+  function eyeMaps(THREE, root, r) {
+    if (r && !r.source) r.source = new THREE.Source(r.bitmap);
+    const mats = new Set();
+    root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material || [])) if (m && EYE.mat.test(m.name || '')) mats.add(m); });
+    for (const m of mats) {
+      if (!eyeOwn.has(m)) eyeOwn.set(m, m.map || null);
+      const own = eyeOwn.get(m), cur = m.map;
+      if (r ? cur && cur !== own && cur.source === r.source : cur === own) continue;
+      let t = own;
+      if (r) {
+        t = own ? own.clone() : Object.assign(new THREE.Texture(), {flipY: false, colorSpace: THREE.SRGBColorSpace});
+        t.userData = {}; t.source = r.source; t.name = 's3d-eyes';
+        if (own) { t.offset.copy(own.offset); t.repeat.copy(own.repeat); }
+        t.needsUpdate = true;
+      }
+      m.map = t;
+      if (!cur !== !t) m.needsUpdate = true;
+      if (cur && !(cur.userData && cur.userData.sgCached)) cur.dispose();   // (its picture leaves the graphics card; the own one comes back by itself)
+    }
+    return mats.size;
+  }
+  // a small round picture of its iris (the middle of the picture) for the page's cards: a blob: URL at once when it is here, else ''
+  // (asking starts it: one picture at a time, the newest asked first); 'stage3d-eyes' on window when one came
+  const eyeAsk = [];
+  let eyeBusy = false;
+  function eyePic(x0) {
+    const x = eyeOk(x0);
+    if (!x || !enabled()) return '';
+    const p = eyeSrcs.get(eyeKey(x)), r = p && p.done;
+    if (r) return r.url || '';
+    if (!eyeAsk.includes(eyeKey(x))) { eyeAsk.push(eyeKey(x)); if (eyeAsk.length > 40) eyeAsk.shift(); }
+    void eyePicNext();
+    return '';
+  }
+  async function eyePicNext() {
+    if (eyeBusy || !eyeAsk.length) return;
+    eyeBusy = true;
+    const k = eyeAsk.pop(), [look, drawing] = k.split('/'), p = eyePicture({look, drawing});
+    try {
+      const r = await p;
+      if (r && !r.url) {
+        const c = document.createElement('canvas'), s = EYE.tile, g = c.getContext('2d'), cw = r.w * EYE.crop, ch = r.h * EYE.crop;
+        c.width = c.height = s;
+        g.beginPath(); g.arc(s / 2, s / 2, s / 2, 0, Math.PI * 2); g.clip();
+        g.drawImage(r.bitmap, (r.w - cw) / 2, (r.h - ch) / 2, cw, ch, 0, 0, s, s);
+        const b = await new Promise(res => c.toBlob(res, 'image/png'));
+        if (b) r.url = URL.createObjectURL(b);
+      }
+      p.done = r || {url: ''};
+      if (r && r.url) { try { window.dispatchEvent(new CustomEvent('stage3d-eyes', {detail: {look, drawing}})); } catch { /* no page */ } }
+    } catch { /* asked again when drawn again */ } finally { eyeBusy = false; void eyePicNext(); }
   }
 
   const hexItem = item => {
@@ -860,7 +1056,13 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   // it. viewer3d.js (Save Garage's file) is unchanged; only the masks it is given change. Measured: each region a thong
   // named was 0-52 % covered (the skin is whole again); thigh-high boots 93-100 % on the legs and a corset 100 % (hidden
   // as before)
-  const COVER = {cell: 0.005, reach: 0.016, min: 0.75};
+  // 2026-12-22 (the owner: "whenever you put clothes on ... nothing is cut"): a region can end below a hem, in a slit or beside an open
+  // front, so what a mask hides is asked point by point too (lies): only what the piece really lies on is left out (stage3d-fit.js
+  // cull), of the skin and of the clothes under it. deep: a piece further inside than reach (a foot in a tight shoe) counts as
+  // lying on that point, so nothing comes through it. loose: the same for clothes under the piece: a wide shirt whose jacket runs
+  // up to 8 cm further inside came out through it. over: skin up to 5 mm outside the piece still counts as under it (the depth offsets
+  // hide that much)
+  const COVER = {cell: 0.005, reach: 0.016, min: 0.75, deep: 0.035, loose: 0.08, over: 0.005};
   function maskOf(m) {                          // as viewer3d's maskBits: region n (1-255) is bit n-1 of the hex text
     const out = new Uint8Array(256);
     if (typeof m !== 'string' || !/^[0-9a-f]{1,64}$/i.test(m)) return out;
@@ -875,40 +1077,93 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     for (let n = 1; n < 256; n++) if (bits[n]) d[(n - 1) >> 2] |= 1 << ((n - 1) & 3);
     return d.map(x => x.toString(16)).reverse().join('').replace(/^0+/, '') || '0';
   }
+  // 2026-12-23 closed shoes whose item has no masks (Lucia's ankle boots 8f060446 and fab5de32, her knit trainers 02233ebf: the toes came out):
+  // the regions of the foot that lie under them for the most part (COVER.min), as the masks of the other closed shoes name them, also of
+  // tights, socks and toenails. Open shoes: null, they stay as they are
+  function footHides(THREE, skin, cells, lift) {
+    const P = new THREE.Vector3(), Q = new THREE.Vector3(), R = new THREE.Vector3(), N = new THREE.Vector3(), E = new THREE.Vector3(), X = new THREE.Vector3(), all = new Float64Array(256), got = new Float64Array(256);
+    for (const o of skin) {
+      const up = o.userData.sgLayer === FOOT_SKIN && lift(o), reg = up && o.geometry.getAttribute('color_1');
+      if (reg) eachTri(o, (pos, a, b, c) => {
+        P.fromBufferAttribute(pos, a).applyMatrix4(o.matrixWorld); Q.fromBufferAttribute(pos, b).applyMatrix4(o.matrixWorld); R.fromBufferAttribute(pos, c).applyMatrix4(o.matrixWorld);
+        const n = Math.round(reg.getX(a) * 255), s = N.subVectors(Q, P).cross(E.subVectors(R, P)).length() / 2;
+        all[n] += s;
+        if (!(s > 0) || !(up.foot[a] && up.foot[b] && up.foot[c])) return;
+        N.normalize(); P.add(Q).add(R).multiplyScalar(1 / 3);
+        for (let t = -COVER.reach / 2; t <= 0.09; t += COVER.cell / 2) if (cells.has(cellKey(X.copy(P).addScaledVector(N, t)))) { got[n] += s; return; }   // (wide boots, and Jason's claw slippers: up to 9 cm around the foot)
+      }, up.pos);
+    }
+    const bits = new Uint8Array(256);
+    for (let n = 1; n < 256; n++) if (got[n] > 0 && got[n] >= COVER.min * all[n]) bits[n] = 1;
+    const foot = [FOOT_SKIN, maskText(bits)];
+    return toesIn([foot], skin, lift) ? [foot, [TIGHTS, foot[1]], [SOCKS, foot[1]], [NAILS, TOENAILS]] : null;
+  }
+  // is it closed over the toes: do its masks name them? (sandals: no)
+  function toesIn(hides, skin, lift) {
+    const h = hides.find(x => x[0] === FOOT_SKIN && realHide(x)), bits = h && maskOf(h[1]);
+    let all = 0, hid = 0;
+    for (const o of bits ? skin : []) {
+      const up = o.userData.sgLayer === FOOT_SKIN && lift(o), reg = up && o.geometry.getAttribute('color_1');
+      if (reg) for (let i = 0; i < reg.count; i++) if (up.foot[i] === 2) { all++; hid += bits[Math.round(reg.getX(i) * 255)]; }
+    }
+    return all > 0 && hid >= all * 0.8;
+  }
   // every triangle of a mesh (also those a mask hides now) as its three vertex numbers
-  function eachTri(o, fn) {
-    const g = o.geometry, pos = g && g.getAttribute('position');
+  // now: other points for it (the feet as they stand in a shoe with a heel: stage3d-fit.js lifted)
+  function eachTri(o, fn, now = null) {
+    const g = o.geometry, at = g && g.getAttribute('position'), F = window.Stage3DFit, pos = now || (at && F && F.home ? F.home(at) : at);
     if (!pos) return;
     const idx = o.userData.sgIndex || (g.index && g.index.array), n = idx ? idx.length : pos.count;
     for (let t = 0; t + 2 < n; t += 3) fn(pos, idx ? idx[t] : t, idx ? idx[t + 1] : t + 1, idx ? idx[t + 2] : t + 2);
   }
-  // hides: a piece's game masks; root: the piece; skin: the body's meshes (those with a layer). The masks for the viewer
-  function coverHides(THREE, hides, root, skin) {
+  const cellKey = p => (Math.floor(p.x / COVER.cell) + 4096) * 67108864 + (Math.floor(p.y / COVER.cell) + 4096) * 8192 + (Math.floor(p.z / COVER.cell) + 4096);
+  // the 5 mm cells a piece's surface passes through (the piece at rest, as its file has it)
+  function cellsOf(THREE, root) {
+    const C = COVER.cell, cells = new Set(), P = new THREE.Vector3(), Q = new THREE.Vector3(), R = new THREE.Vector3(), X = new THREE.Vector3();
+    root.updateWorldMatrix(true, true);
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      eachTri(o, (pos, a, b, c) => {
+        const m = o.matrixWorld;
+        P.fromBufferAttribute(pos, a).applyMatrix4(m); Q.fromBufferAttribute(pos, b).applyMatrix4(m); R.fromBufferAttribute(pos, c).applyMatrix4(m);
+        const k = Math.min(64, Math.ceil(Math.max(P.distanceTo(Q), Q.distanceTo(R), R.distanceTo(P)) / (C / 2)));
+        for (let i = 0; i <= k; i++) for (let j = 0; j <= k - i; j++) {
+          const u = k ? i / k : 0, w = k ? j / k : 0;
+          cells.add(cellKey(X.copy(P).multiplyScalar(1 - u - w).addScaledVector(Q, u).addScaledVector(R, w)));
+        }
+      });
+    });
+    return cells;
+  }
+  // the layers of what lies tight on the foot: the body's lower skin (legs and feet), tights, socks (the closed shoes name the same regions
+  // of all three) and nail sets (TOENAILS: the ten toenails, as every closed shoe of the game names them)
+  const FOOT_SKIN = 'e0622b84', TIGHTS = '9583343f', SOCKS = 'fe838e0e', NAILS = 'edf746ae', SNUG = [FOOT_SKIN, TIGHTS, SOCKS, NAILS], TOENAILS = '3ff00000';
+  const realHide = h => Array.isArray(h) && typeof h[1] === 'string' && /[1-9a-f]/i.test(h[1]);
+  // hides: a piece's game masks; root: the piece; skin: the body's meshes (those with a layer). The masks for the viewer.
+  // cells: the piece's (cellsOf); lies: a Map that takes, for each mesh, 1 or 2 per vertex the piece lies on. whole false (clothes under
+  // the piece): only lies is made, the masks stay as the game has them. lift(mesh): the mesh with its feet in this shoe with a heel, or
+  // null (stage3d-fit.js lifted): what the shoe's masks name of the foot itself is under it, also a toe wider than a narrow toe box
+  function coverHides(THREE, hides, root, skin, cells = null, lies = null, whole = true, lift = null) {
     if (!Array.isArray(hides) || !hides.some(h => Array.isArray(h) && typeof h[1] === 'string')) return hides;
-    const {cell: C, reach: D, min: MIN} = COVER, cells = new Set();
+    const {cell: C, reach: D, min: MIN} = COVER;
+    if (!cells) cells = cellsOf(THREE, root);
     const P = new THREE.Vector3(), Q = new THREE.Vector3(), R = new THREE.Vector3(), M = new THREE.Vector3(),
       N = new THREE.Vector3(), E = new THREE.Vector3(), X = new THREE.Vector3();
-    const key = p => (Math.floor(p.x / C) + 4096) * 67108864 + (Math.floor(p.y / C) + 4096) * 8192 + (Math.floor(p.z / C) + 4096);
     const corners = (o, pos, a, b, c) => {
       const m = o.matrixWorld;
       P.fromBufferAttribute(pos, a).applyMatrix4(m); Q.fromBufferAttribute(pos, b).applyMatrix4(m); R.fromBufferAttribute(pos, c).applyMatrix4(m);
     };
-    root.updateWorldMatrix(true, true);
-    root.traverse(o => {                        // the piece's surface: the 5 mm cells it passes through
-      if (!o.isMesh) return;
-      eachTri(o, (pos, a, b, c) => {
-        corners(o, pos, a, b, c);
-        const k = Math.min(64, Math.ceil(Math.max(P.distanceTo(Q), Q.distanceTo(R), R.distanceTo(P)) / (C / 2)));
-        for (let i = 0; i <= k; i++) for (let j = 0; j <= k - i; j++) {
-          const u = k ? i / k : 0, w = k ? j / k : 0;
-          cells.add(key(X.copy(P).multiplyScalar(1 - u - w).addScaledVector(Q, u).addScaledVector(R, w)));
-        }
-      });
-    });
-    const on = p => {                           // the piece lies on this skin point: a cell of it along the skin's normal
-      for (let t = -D; t <= D + 1e-9; t += C / 2) if (cells.has(key(X.copy(p).addScaledVector(N, t)))) return 1;
+    const deep = whole ? COVER.deep : COVER.loose;
+    const on = p => {                           // the piece lies on this skin point: a cell of it along the skin's normal. 1: over
+      for (let t = -COVER.over; t <= D + 1e-9; t += C / 2) if (cells.has(cellKey(X.copy(p).addScaledVector(N, t)))) return 1;
+      for (let t = COVER.over + C / 2; t <= D + 1e-9; t += C / 2) if (cells.has(cellKey(X.copy(p).addScaledVector(N, -t)))) return 2;
+      return 0;                                 // it, 2: a little inside it
+    };
+    const inside = p => {                       // or the piece runs further inside: the point would come through it
+      for (let t = D; t <= deep; t += C / 2) if (cells.has(cellKey(X.copy(p).addScaledVector(N, -t)))) return 1;
       return 0;
     };
+    const mark = (at, i, x, p) => { if (x === 3 || at[i] === 3) at[i] = 3; else if (x === 2 || !x && at[i] !== 2 && inside(p)) at[i] = 2; else if (x && !at[i]) at[i] = 1; };
     return hides.map(h => {
       if (!Array.isArray(h) || typeof h[1] !== 'string') return h;
       const bits = maskOf(h[1]), area = new Float64Array(256), got = new Float64Array(256);
@@ -916,18 +1171,38 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         const reg = o.userData.sgLayer === h[0] && o.geometry.getAttribute('color_1');
         if (!reg) continue;
         const r = i => Math.round(reg.getX(i) * 255);
+        let at = lies && lies.get(o);
+        if (lies && !at) lies.set(o, at = new Uint8Array(o.geometry.getAttribute('position').count));
+        const up = lift && lift(o), now = up && up.pos, foot = up && SNUG.includes(o.userData.sgLayer) ? up.foot : null;
         eachTri(o, (pos, a, b, c) => {
           const n = r(a);
           if (!bits[n] || !bits[r(b)] || !bits[r(c)]) return;       // the viewer hides it only with all three in the mask
           corners(o, pos, a, b, c);
           const s = N.subVectors(Q, P).cross(E.subVectors(R, P)).length() / 2;
-          if (!(s > 0)) return;
+          if (!(s > 0)) { if (at) at[a] = at[b] = at[c] = 1; return; }
           N.normalize();
+          let p = on(P), q = on(Q), w = on(R);
+          if (foot) { if (foot[a] && p !== 1) p = 3; if (foot[b] && q !== 1) q = 3; if (foot[c] && w !== 1) w = 3; }   // (3: a point of the foot out of the shoe)
+          if (at) { mark(at, a, p, P); mark(at, b, q, Q); mark(at, c, w, R); }
+          if (!whole) return;
           M.copy(P).add(Q).add(R).multiplyScalar(1 / 3);
           area[n] += s;
-          got[n] += s * (on(P) + on(Q) + on(R) + on(M)) / 4;
-        });
+          got[n] += s * (!!p + !!q + !!w + !!(foot && foot[a] && foot[b] && foot[c] || on(M))) / 4;
+        }, now);
+        const F = window.Stage3DFit;              // at a hem the skin goes on one triangle further under the cloth
+        const all = o.userData.sgIndex || o.geometry.index && o.geometry.index.array;
+        if (at && (whole || foot) && all && F && F.hem) {
+          const pos = now || o.geometry.getAttribute('position');
+          F.hem(o.geometry, all, at, (a, b, c) => {
+            if (bits[r(a)] && bits[r(b)] && bits[r(c)]) return false;                   // the mask names it, and the piece is not on it
+            corners(o, pos, a, b, c);
+            if (!(N.subVectors(Q, P).cross(E.subVectors(R, P)).length() > 0)) return true;
+            N.normalize();
+            return !!(on(P) && on(Q) && on(R));
+          });
+        }
       }
+      if (!whole) return h;
       const keep = new Uint8Array(256);
       let same = true;
       for (let n = 1; n < 256; n++) if (bits[n]) { keep[n] = !(area[n] > 0) || got[n] >= MIN * area[n] ? 1 : 0; if (!keep[n]) same = false; }
@@ -1195,7 +1470,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
 
   // ---- pictures from the models (phase 2): one piece alone on a see-through background, the same light and angle for
   // every piece, posed like the stage. One at a time (a queue), each after an idle moment, so the stage never waits;
-  // kept in memory as blob: URLs (never written to disk); only while the 3D switch is on.
+  // kept in memory as blob: URLs, and on this PC (KEPT PICTURES below); only while the 3D switch is on.
   // Polite to savegarage.dev (a free host; review of 2026-12-10): at most THUMB_WAIT pictures wait (the newest win, the
   // oldest waiting are dropped), one starts at most every THUMB_GAP ms, a picture whose card left the page or the view
   // (opts.alive() false) is skipped just before it starts, thumbCancel() empties the queue, a picture made once is kept.
@@ -1206,6 +1481,36 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   // being drawn then stops after its next step, so no new hidden viewer is made after the close
   let thumbGen = 0, thumbCtl = null;
   const hooks = {draw: (...a) => drawThumb(...a), now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms))};   // tests replace these
+  // 2026-12-22 KEPT PICTURES: a picture made once stays on this PC (the browser's own storage: nothing of the save, nothing leaves the PC), so the
+  // next time a shelf has its pictures at once, and savegarage.dev is asked for a model once, not on every visit. The PICS_KEEP newest; without
+  // that storage (a private window) it is as before. PICS_V goes up when drawThumb() draws a piece in another way.
+  const PICS_V = 1, PICS_KEEP = 4000;
+  let picsDb = null, picsN = -1;
+  const pics = () => picsDb ||= new Promise(res => {
+    try {
+      const r = indexedDB.open('axo-piece-pictures', 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore('p', {keyPath: 'k'}).createIndex('t', 't'); };
+      r.onsuccess = () => res(r.result); r.onerror = r.onblocked = () => res(null);
+    } catch { res(null); }
+  });
+  const inPics = async (mode, fn) => { const db = await pics(); return db ? new Promise(res => { try { const q = fn(db.transaction('p', mode).objectStore('p')); q.onsuccess = () => res(q.result); q.onerror = () => res(null); } catch { res(null); } }) : null; };
+  hooks.kept = {
+    on: () => { try { return typeof indexedDB !== 'undefined' && !!indexedDB; } catch { return false; } },
+    get: async k => (await inPics('readonly', s => s.get(k)))?.b || null,
+    async put(k, b) {
+      await inPics('readwrite', s => s.put({k, b, t: Date.now()}));
+      picsN = picsN < 0 ? await inPics('readonly', s => s.count()) || 0 : picsN + 1;
+      if (picsN <= PICS_KEEP + 200) return;
+      for (const x of await inPics('readonly', s => s.index('t').getAllKeys(null, picsN - PICS_KEEP)) || []) await inPics('readwrite', s => s.delete(x));   // the oldest go
+      picsN = PICS_KEEP;
+    }
+  };
+  // (the file and the colour are in its name: a new model on the server or another colour makes a new picture)
+  const picName = (who, id, size, g) => [PICS_V, who, id, size, JSON.stringify(g.src?.web || ''), (g.tint || []).join('.')].join(':');
+  async function fromKept(job) {
+    const g = itemOf(await charIndex(job.who), job.who, job.id), b = g ? await hooks.kept.get(picName(job.who, job.id, job.size, g)) : null;
+    return b ? URL.createObjectURL(b) : '';
+  }
   const idle = () => new Promise(r => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => r(), {timeout: 1200}) : setTimeout(r, 50)));
   function thumb(who, piece, size = 256, opts = {}) {
     if (!enabled()) return Promise.reject(failure('off'));
@@ -1220,11 +1525,11 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     const p = new Promise((resolve, reject) => { job = {who, id, size, gen: thumbGen, resolve, reject, alive: typeof opts.alive === 'function' ? opts.alive : () => true}; });
     thumbs.set(key, p);
     p.catch(() => { if (thumbs.get(key) === p) thumbs.delete(key); });
-    waiting.push(job);
-    while (waiting.length > THUMB_WAIT) waiting.shift().reject(failure('dropped'));
-    void pump();
+    const queue = () => { waiting.push(job); while (waiting.length > THUMB_WAIT) waiting.shift().reject(failure('dropped')); void pump(); };
+    if (hooks.kept.on()) void fromKept(job).then(url => { if (url) job.resolve(url); else queue(); }, queue); else queue();
     return p;
   }
+  const here = job => { const idx = indexLoaded.get(job.who), g = idx ? itemOf(idx, job.who, job.id) : null; return !!g && bytesKept.has(g.src?.web?.file); };
   async function pump() {
     if (pumping) return;
     pumping = true;
@@ -1233,15 +1538,30 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         const job = waiting.pop();               // the newest first
         const ok = () => { try { return job.gen === thumbGen && enabled() && job.alive() !== false; } catch { return false; } };
         if (!ok()) { job.reject(failure('gone')); continue; }
-        const wait = lastThumb + THUMB_GAP - hooks.now();
+        const own = here(job), wait = own ? 0 : lastThumb + THUMB_GAP - hooks.now();   // (2.2.0: a model that is here already asks nobody: no wait)
         if (wait > 0) {
           await hooks.sleep(wait);
           if (!ok()) { job.reject(failure('gone')); continue; }
         }
-        lastThumb = hooks.now();
+        if (!own) lastThumb = hooks.now();
         try { job.resolve(await hooks.draw(job.who, job.id, job.size, job.gen)); } catch (e) { job.reject(e); }
       }
-    } finally { pumping = false; }
+    } finally { pumping = false; thumbRest(); }
+  }
+  // 2026-12-23 ONEFIG (one 3D context on the graphics card, wholly): the hidden picture viewer is a WebGL context of its own beside the figure.
+  // Once no picture was asked for THUMB_IDLE ms it goes (its context is given back); the next picture makes it again (pictures made stay)
+  const THUMB_IDLE = 6000;
+  let thumbIdleT = 0;
+  function thumbRest() {
+    clearTimeout(thumbIdleT);
+    if (!thumbV) return;
+    thumbIdleT = setTimeout(() => {
+      thumbIdleT = 0;
+      if (pumping || waiting.length || !thumbV) return;
+      try { thumbV.dispose(); } catch { /* gone */ }
+      try { if (thumbHost) thumbHost.remove(); } catch { /* gone */ }
+      thumbV = null; thumbHost = null;
+    }, THUMB_IDLE);
   }
   function thumbCancel() { while (waiting.length) waiting.shift().reject(failure('dropped')); }
   // the studio closed: the queue goes and the hidden picture viewer frees its WebGL context
@@ -1276,6 +1596,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       host.setAttribute('aria-hidden', 'true');
       Object.assign(host.style, {position: 'fixed', left: '-10000px', top: '0', width: '512px', height: '512px', pointerEvents: 'none'});
       document.body.append(host);
+      clearTimeout(thumbIdleT); thumbIdleT = 0;   // (ONEFIG: it is in use again)
       thumbV = new V.Viewer(host, {view: [0.42, 0.14, 1], quality: 'web', floor: false, backdrop: null, lights: 'studio'});
       thumbV.ro.disconnect();
       thumbV.renderer.setPixelRatio(1);
@@ -1293,6 +1614,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       const c = new THREE.Color().setRGB(g.tint[0] / 255, g.tint[1] / 255, g.tint[2] / 255, THREE.SRGBColorSpace);
       obj.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material || [])) if (m && m.color) { m.color.copy(c); m.needsUpdate = true; } });
     }
+    if (g.hair && HAIR()) { try { HAIR().comb(THREE, v, obj, false); HAIR().light(THREE, v, obj); } catch (e) { try { console.warn('3D hair picture:', e); } catch { /* no console */ } } }
     const bones = new Map();
     obj.traverse(o => { if (o.isBone && !bones.has(o.name)) bones.set(o.name, o); });
     const r = relaxArms(THREE, bones, obj, POSES.relaxed);
@@ -1304,6 +1626,8 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     const all = new THREE.Box3().setFromObject(obj, true), cx = all.getCenter(new THREE.Vector3()).x;
     obj.traverse(o => {
       if (!o.isMesh || !o.visible) return;
+      // 2.2.0: strand hair is one small ribbon drawn many times: its position is that ribbon's, not the hair's (the picture was a dot)
+      if (o.isLineSegments2) { o.geometry.computeBoundingBox(); if (o.geometry.boundingBox) box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); return; }
       const n = o.geometry.getAttribute('position')?.count || 0;
       for (let i = 0; i < n; i++) {
         o.getVertexPosition(i, p); p.applyMatrix4(o.matrixWorld);
@@ -1323,6 +1647,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     v.clear();
     goOn();                                     // closed while the picture was made: no blob: URL is handed out
     if (!blob) throw failure('bad');
+    if (hooks.kept.on()) void hooks.kept.put(picName(who, id, size, g), blob).catch(() => {});
     return URL.createObjectURL(blob);
   }
 
@@ -1555,6 +1880,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       b.append(t, k);
       b.addEventListener('click', () => this.set({room: !this.settings().room}));
       P.append(b);
+      if (window.Stage3DBreathe) window.Stage3DBreathe.panel(this, P);   // 2026-12-23 (COSFIG) its switch
     }
     // the buttons show what is set
     marks() {
@@ -1577,7 +1903,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       if (this.v && !this.disposed) {
         if (now.room !== was.room || now.light !== was.light) { const done = this.snap(260); this.lightUp(); this.roomShow(); this.draw(); done(); }
         if (now.shape !== was.shape) void this.reshape();
-        if (now.quality !== was.quality && this.look) void this.setLook(this.look.who, this.look.pieces, {npc: this.look.npc, tones: this.look.tones});
+        if (now.quality !== was.quality && this.look) void this.setLook(this.look.who, this.look.pieces, {npc: this.look.npc, tones: this.look.tones, hair: this.look.hair, eyes: this.look.eyes, cos: this.look.cos, skin: this.look.skin});
       }
       return now;
     }
@@ -1585,6 +1911,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     async start() {
       try {
         const {THREE, V} = await modules();
+        await new Promise(r => setTimeout(r));                              // (the page shows its cards first: the 3D view takes a moment to make)
         if (this.disposed) return false;
         this.THREE = THREE; this.V = V;
         this.v = new V.Viewer(this.$('.s3d-canvas'), {view: [0.32, 0.06, 1], quality: lowEnd() ? 'web' : 'hd',
@@ -1602,7 +1929,8 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
           if (now === this.sizeKey) return;
           this.sizeKey = now;
           clearTimeout(this.reframe);
-          this.reframe = setTimeout(() => { if (this.v && this.v.base && !this.disposed) this.frameAgain(); }, 120);
+          // (2026-12-23: a camera the user put somewhere stays there; a card opening beside the stage changed its size and the view jumped back)
+          this.reframe = setTimeout(() => { if (!this.v || !this.v.base || this.disposed) return; if (this.mine) { try { this.v.resize(); } catch { /* the viewer's own */ } this.draw(); } else this.frameAgain(); }, 120);
         });
         this.ro.observe(this.root);
         this.sizeMark();
@@ -1633,16 +1961,16 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       const c = v.controls;
       c.enableDamping = true; c.dampingFactor = 0.085; c.rotateSpeed = 0.75; c.zoomSpeed = 0.9;
       c.minPolarAngle = 0.5; c.maxPolarAngle = Math.PI / 2 + 0.02;       // never over the top, never under the floor
-      c.addEventListener('start', () => { this.drag = true; this.tween = null; this.goal = null; this.spin = null; this.loop(); this.$('.s3d-hint').classList.add('is-gone'); });
+      c.addEventListener('start', () => { this.drag = true; this.mine = true; this.tween = null; this.goal = null; this.spin = null; this.loop(); this.$('.s3d-hint').classList.add('is-gone'); });
       c.addEventListener('end', () => { this.drag = false; });
-      this.root.addEventListener('wheel', () => { this.tween = null; this.goal = null; this.loop(); }, {passive: true});
+      this.root.addEventListener('wheel', () => { this.mine = true; this.tween = null; this.goal = null; this.loop(); }, {passive: true});
       // every picture goes through here: the lights and the room turn with the camera (the body turns on the spot, as on a
       // turntable, always lit from the same side), then the room, then the body over it
       const plain = v.render.bind(v);
       this.base0 = new THREE.Spherical().setFromVector3(v.view).theta;
       this.sph = new THREE.Spherical(); this.off = new THREE.Vector3();
       v.render = () => {
-        if (this.mute) return;
+        if (this.mute || (this.shown && this.who === '')) return;   // (who '': the body in the viewer has no clothes on yet, see undressed)
         const r = v.renderer;
         if (!r || !r.capabilities || v.lost) { plain(); return; }
         this.sph.setFromVector3(this.off.copy(v.camera.position).sub(v.controls.target));
@@ -1700,11 +2028,53 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       this.contact.visible = true;
       if (this.room) this.room.place(g.position.x, g.position.y, g.position.z);
     }
+    // 2026-12-23 other shoes on the same body: the floor goes under their soles (it stayed where the first shoes had it: a high heel, 7 cm lower
+    // than a flat shoe, stood in the floor), and by more than 2 cm the view goes with it: the way the camera was going, or the same turn framed
+    // again. Once the user has put the camera somewhere it stays there
+    soles() {
+      const {THREE} = this, v = this.v, g = v && v.base && v.ground, box = this.framed;
+      if (!g || !g.visible || !v.home || !box) return;
+      const low = this.lowest(), by = low - box.min.y;
+      if (!(Math.abs(by) > 0.0005 && Math.abs(by) < 0.5)) return;
+      box.min.y = low; g.position.y = low - 0.002;
+      this.floor();
+      const c = v.controls, at = v.camera.position.clone(), to = c.target.clone();
+      this.homeAt(box.getCenter(new THREE.Vector3()), box.getSize(new THREE.Vector3()));
+      v.camera.position.copy(at); c.target.copy(to); c.update();
+      if (this.mine || this.drag || this.spin || Math.abs(by) <= 0.02) return;
+      if (this.tween && this.goal) { this.view(this.viewName || 'full', 'auto'); return; }
+      const pose = this.viewPose(this.viewName || 'full') || this.viewPose('full'), s = new THREE.Spherical().setFromVector3(at.sub(to));
+      s.radius = pose.position.distanceTo(pose.target);
+      c.target.copy(pose.target); v.camera.position.copy(pose.target).add(new THREE.Vector3().setFromSpherical(s)); c.update();
+    }
+    // the lowest point of the figure that is drawn (metres). Only the points under the ankle at rest are worked out, so it is quick
+    lowest() {
+      const v = this.v, root = v.base.root, p = new this.THREE.Vector3(), foot = v.base.bones.get('SKEL_L_Foot');
+      let low = Infinity;
+      root.updateMatrixWorld(true);
+      const ankle = foot ? foot.getWorldPosition(p).y : Infinity;
+      const look = o => {
+        if (!o.visible) return;                    // (a piece the eye switched off, with all that hangs on it)
+        const g = o.isMesh && !o.isLineSegments2 && o.geometry, pos = g && g.getAttribute('position'), e = o.matrixWorld.elements;
+        if (pos && typeof o.getVertexPosition === 'function') {
+          const ix = g.index && g.index.array, n = ix ? Math.min(ix.length, g.drawRange.count) : pos.count, done = new Uint8Array(pos.count);
+          for (let q = 0; q < n; q++) {
+            const i = ix ? ix[q] : q;
+            if (done[i]) continue;
+            done[i] = 1;
+            if (e[1] * pos.getX(i) + e[5] * pos.getY(i) + e[9] * pos.getZ(i) + e[13] < ankle) low = Math.min(low, o.getVertexPosition(i, p).applyMatrix4(o.matrixWorld).y);
+          }
+        }
+        o.children.forEach(look);
+      };
+      root.children.forEach(look);
+      return low < Infinity ? low : this.framed.min.y;
+    }
     // a still picture of the stage over the live one; done() fades it out over the changed stage, so nothing ever
     // flashes and no piece is see-through on the way. Not while the camera moves (the still would lag behind)
     snap(ms) {
       const v = this.v, none = () => {};
-      if (!(this.shown || (this.room && this.room.on)) || REDUCED() || this.drag || this.tween || this.mute) return none;
+      if (!(this.shown || (this.room && this.room.on)) || REDUCED() || this.drag || this.tween || this.mute || (this.shown && this.who === '')) return none;
       try {
         const live = v.renderer.domElement, c = document.createElement('canvas');
         this.draw();
@@ -1728,14 +2098,24 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         this.raf = 0;
         if (!this.v || this.disposed) return;
         if (this.tween) this.tween();
-        const moved = this.v.controls.update();
+        const moved = this.v.controls.update(), sways = this.sway();
         if (this.pulse) this.pulse();
-        if (!moved && (this.tween || this.pulse)) this.v.render();
-        still = moved || this.tween || this.pulse ? 0 : still + 1;
+        if (!moved && (this.tween || this.pulse) || sways) this.v.render();
+        still = moved || this.tween || this.pulse || sways ? 0 : still + 1;
         if (still < 12) this.raf = requestAnimationFrame(step);
         else this.v.render();
       };
       this.raf = requestAnimationFrame(step);
+    }
+    // 2.2.0 the loose hair stays a little behind while she is turned, and swings back (stage3d-hair.js turned): true while it moves
+    sway() {
+      const H = HAIR(), v = this.v;
+      if (!H || !v.base || REDUCED()) return false;
+      const now = this.off.copy(v.camera.position).sub(v.controls.target), turn = Math.atan2(now.x, now.z);
+      let by = this.turnAt == null ? 0 : turn - this.turnAt;
+      this.turnAt = turn;
+      if (by > Math.PI) by -= 2 * Math.PI; else if (by < -Math.PI) by += 2 * Math.PI;
+      return H.turned(v, Math.abs(by) < 1 ? by : 0, performance.now());
     }
     key(e) {
       if (e.key === 'Escape' && this.panelOpen) { this.panel(false); this.setBtn.focus?.(); e.preventDefault(); e.stopPropagation?.(); return; }
@@ -1745,12 +2125,12 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       if (/^[1-7]$/.test(k)) { this.view(KEY_VIEWS[Number(k) - 1]); e.preventDefault(); return; }
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', '_'].includes(k)) return;
       e.preventDefault();
-      this.tween = null; this.goal = null;
-      if (k === 'ArrowLeft' || k === 'ArrowRight') this.v.rotate(k === 'ArrowLeft' ? -0.18 : 0.18);
+      this.mine = true; this.tween = null; this.goal = null;
+      if (k === 'ArrowLeft' || k === 'ArrowRight') { this.sway(); this.v.rotate(k === 'ArrowLeft' ? -0.18 : 0.18); this.loop(); }
       else if (k === 'ArrowUp' || k === 'ArrowDown') this.v.rotate(0, k === 'ArrowUp' ? 0.12 : -0.12);
       else this.v.zoom(k === '+' || k === '=' ? 0.88 : 1.14);
     }
-    pressed(name) { this.viewName = name; for (const b of this.camBtns || []) b.setAttribute('aria-pressed', String(b.dataset.view === name)); }
+    pressed(name) { this.viewName = name; for (const b of this.camBtns || []) b.setAttribute('aria-pressed', String(b.dataset.view === name)); if (window.Stage3DCos) window.Stage3DCos.viewed(this, name); }   // (COSFIG: the teeth picture)
 
     // ---- the pose (2026-12-10, phase 2). The files' bodies stand in the game's rest pose, arms out. 'relaxed' turns
     // each upper arm down beside the body and bends the elbow a little, by code, on the body's own bones: the clothes
@@ -1763,7 +2143,9 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     }
     // this.body: the body shape chosen (shapeOf's numbers), or null for the story's own body
     applyPose(draw = true) {
-      const v = this.v, body = this.body && this.body.who === this.who ? this.body.shape : null;
+      // 2026-12-22: while the body sliders move this body (setBody, ui/stage3d-body.js) the fixed shape of View settings is left out: the sliders are the
+      // save's own body, the five shapes only a rough stand-in for it. Back to the game's own body (setBody null), the fixed shape is on again
+      const v = this.v, body = this.body && this.body.who === this.who && !(window.Stage3DBody && window.Stage3DBody.active(this)) ? this.body.shape : null;
       if (!v || !v.base) return;
       v.setPose(body, false);                   // the body first, its arms out: the relaxed stand is worked out from it
       let pose = this.pose === 'rest' ? null : this.relaxedPose(v.base.bones, v.base.root);
@@ -1772,19 +2154,10 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         for (const [n, x] of Object.entries(pose.bones)) both[n] = Object.assign({}, both[n], x);
         pose = {bones: both};
       }
-      // 2026-12-16 (fit audit G): Lucia in mid or high heels in the game's heels idle (its legs only), when DEPTH.heels is on.
-      // The legs turn from their rest (or the body shape's) as the clip says
-      const heel = this.heelPose();
-      if (heel) {
-        const Q = this.THREE.Quaternion, out = {bones: Object.assign({}, (pose || body || {}).bones || {})};
-        for (const [n, d] of Object.entries(heel.bones)) {
-          const r = v.base.rest.get(n);
-          if (!r) continue;
-          const had = out.bones[n] && Array.isArray(out.bones[n].r) ? new Q().fromArray(out.bones[n].r) : r[1].clone();
-          out.bones[n] = Object.assign({}, out.bones[n], {r: had.multiply(new Q().fromArray(d)).normalize().toArray()});
-        }
-        pose = out;
-      }
+      // 2026-12-23 (the user: "all the high heels have a problem"): in shoes with a heel the feet go down and the toes back, as the shoe worn is
+      // made (stage3d-fit.js raised, stand); the shoe itself stays. In any pose, over the body shape's own change of those bones
+      this.heel = this.heelPose();
+      if (this.heel) pose = {bones: FIT().stand(this.THREE, v, this.heel, (pose || body || {}).bones || {})};
       v.setPose(pose || body, false);
       this.under = body ? this.skin() : null;
       this.depthAgain();
@@ -1792,15 +2165,21 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       this.helpers();
       if (draw) { v.cull(false); this.frameAgain(); }
     }
-    // the heels idle's legs when a worn, shown feet piece is one of the heels models (stage3d-fit.js HEELS), else null
+    // 2026-12-23 (clicking fast through the faces): a newer look came while the body of this one was set up. That body stands in the viewer
+    // without its clothes until the newer look is on, and the breathing drew it: a bare figure for up to 3 seconds. Nothing draws it now (who ''),
+    // the last picture stays; and never bare: the grey stand-in is on it, for whatever draws the scene by itself
+    undressed(who) {
+      const v = this.v, F = FIT();
+      this.who = '';
+      if (!v || !v.base || !F || !F.standIn) return;
+      try { v.s3dWho = who; this.bare = {chest: who !== 'jason', hips: true}; F.standIn(this.THREE, v, this.bare); } catch (e) { this.fitFail(e); }
+    }
+    // how far the feet go down in the shoes worn and shown (radians, stage3d-fit.js raised); 0: flat shoes or none
     heelPose() {
-      const F = FIT(), idx = indexLoaded.get(this.who);
-      if (!F || !idx || this.pose === 'rest' || !DEPTH.heels) { this.heel = ''; return null; }
-      const files = [];
-      for (const [k, s] of this.v.slots) { const g = itemOf(idx, this.who, k); if (!s.hidden && g && g.slot === 'feet') files.push(this.files.get(k) || ''); }
-      const h = F.heels(this.who, files);
-      this.heel = h ? 'heels' : '';
-      return h;
+      const F = FIT(), v = this.v;
+      let a = 0;
+      if (F && F.raised) for (const [k, x] of v.slots) if (!x.hidden && x.root && this.slotOf(k) === 'feet') { try { a = Math.max(a, F.raised(this.THREE, v, x.root)); } catch (e) { this.fitFail(e); } }
+      return a;
     }
     // the fit (ui/stage3d-fit.js) after any change of what is worn, hidden or posed: the cull (the game's masks; a piece taken
     // away whole cuts nothing; shoes stay), hair under hats, the depth of each layer and the grey stand-in. Without the file,
@@ -1816,11 +2195,16 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
           this.fitFail(e); this.gone = new Set();
           // 2026-12-16 review: the fit cull's own index and draw range go back to whole meshes first, then viewer3d's own cull
           try { v.base?.root?.traverse?.(o => { const U = o.userData, g = o.geometry; if (!o.isMesh || !g || !U || !U.sgIndex) return; if (U.s3dCount != null || (g.index && g.index.array.length !== U.sgIndex.length)) { g.setIndex(new this.THREE.BufferAttribute(U.sgIndex.slice(), 1)); g.setDrawRange(0, Infinity); U.s3dCount = null; } }); for (const s of v.slots.values()) s.root?.traverse?.(o => { const U = o.userData, g = o.geometry; if (o.isMesh && g && U && U.sgIndex && U.s3dCount != null) { g.setIndex(new this.THREE.BufferAttribute(U.sgIndex.slice(), 1)); g.setDrawRange(0, Infinity); U.s3dCount = null; } }); } catch { /* as it is */ }
-          plain(false); try { F.standIn(this.THREE, v, this.bare || {}); } catch { /* none made */ }
+          plain(false); v.s3dWho = this.who; try { F.standIn(this.THREE, v, this.bare || {}); } catch { /* none made */ }
         }
         if (draw) v.render();
       };
     }
+    onHead(k) { const g = itemOf(indexLoaded.get(this.who), this.who, k); return !!g && (HATS.has(g.slot) || g.slot === 'accessory' && HEADWEAR.has(g.layer)); }
+    onNeck(k) { const g = itemOf(indexLoaded.get(this.who), this.who, k); return !!g && g.slot === 'accessory' && NECKWEAR.has(g.layer); }
+    // what is never drawn deeper for a piece over it: what sits on the skin, and a mask the game files with the skin itself. Every top names
+    // that layer, and 2 cm deeper the ends of the wooden demon mask were gone behind the skin, with a bare band in the hair
+    onSkin(k) { return ON_SKIN.has(this.slotOf(k)) || this.onHead(k) && itemOf(indexLoaded.get(this.who), this.who, k).layer === SKIN_LAYER; }
     slotOf(k) { const g = itemOf(indexLoaded.get(this.who), this.who, k); return g ? g.slot : ''; }   // 2.1.11: an NPC clothes piece's too
     // a fit error is kept (fitError) and said once in the console, so it is never silent
     fitFail(e) { this.fitError = e; if (!this.fitSaid) { this.fitSaid = true; try { console.warn('3D fit:', e); } catch { /* no console */ } } }
@@ -1830,20 +2214,23 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       if (!F) { v.cull(false); return; }
       this.fitCull();   // the fit file came after the viewer was made: its cull from now on (review nit)
       try {
-        const was = this.heel || '';
-        this.heelPose();
-        if ((this.heel || '') !== was) this.applyPose(false);
+        if (this.heelPose() !== (this.heel || 0)) this.applyPose(false);
         const roots = test => [...v.slots].filter(([k, s]) => !s.hidden && test(k, s)).map(([, s]) => s.root);
         // a hood up is a hat too: the tops are looked at above the middle of the head only (hats() hoods)
-        F.hats(THREE, v, {hats: roots(k => HATS.has(this.slotOf(k))), hoods: roots(k => HOODS.has(this.slotOf(k))),
-          hair: roots((k, s) => k === 'base-hair' || s.hair), centre: F.headCentre(THREE, v)});
+        const hairy = (k, s) => hairFile(k) || s.hair || this.slotOf(k) === 'beard', hair = roots(hairy), beards = new Set();
+        for (const [k, s] of v.slots) if (hairy(k, s)) s.root.traverse(o => { if (o.isLineSegments2 && (this.slotOf(k) === 'beard' || roleOf(o) === 'beard')) beards.add(o); });
+        F.hats(THREE, v, {hats: roots(k => this.onHead(k)), hoods: roots(k => HOODS.has(this.slotOf(k)) && !this.onHead(k) && !this.onNeck(k)), faces: roots(k => this.onNeck(k)),
+          hair, beards, centre: F.headCentre(THREE, v), lie: this.hairLies()});
         if (F.coverNow) F.coverNow(THREE, v);   // 2026-12-16 review: never the cover of pieces taken off or hidden
         v.cull(false);
-        this.layerDepth = F.layers(v, Object.assign({}, DEPTH, {flat: k => ON_SKIN.has(this.slotOf(k))}));   // 2.1.11: pieces on the skin stay in front
+        this.layerDepth = F.layers(v, Object.assign({}, DEPTH, {flat: k => this.onSkin(k)}));   // 2.1.11: pieces on the skin stay in front
         this.depthAgain();
         // never bare: what nothing drawn covers gets the grey stand-in. By the slots, the masks and the cover pass (a teddy in
         // the slot 'accessory' covers the chest). Jason's chest is no matter: bare in his game looks (diving, swim shorts)
-        const drawn = [...v.slots].filter(([k, s]) => !s.hidden && !(this.gone && this.gone.has(k))).map(([k, s]) => ({slot: this.slotOf(k), s}));
+        // 2026-12-23 a stand-in without masks (coverOnly) covers only by what its shape hides, never by its slot: Lucia's 'trousers' 02dad88b,
+        // 5a98b754, 6d3b06ac are Save Garage's model 5631b8cd, a 1 m strap at chest height, and the figure stood bare under it
+        const drawn = [...v.slots].filter(([k, s]) => !s.hidden && !(this.gone && this.gone.has(k))).map(([k, s]) => ({slot: s.coverOnly ? '' : this.slotOf(k), s}));
+        v.s3dWho = this.who;                         // (2026-12-23 TATTOO: the stand-in's band heights by the body: stage3d-fit bands)
         this.bare = F.bare(THREE, v, {pieces: drawn, parts: this.who === 'jason' ? ['hips'] : ['chest', 'hips']});
         F.standIn(THREE, v, this.bare);
       } catch (e) { this.fitFail(e); try { v.cull(false); } catch { /* viewer3d's own */ } }
@@ -1875,13 +2262,16 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       const v = this.v, base = v && v.base && v.base.root;
       if (!base || !this.THREE) return;
       let skin = null;
-      for (const s of v.slots.values()) {
+      const F = FIT();
+      for (const [k, s] of v.slots) {
         if (s.coverOf === s.root && s.coverBase === base) continue;
         if (s.coverOf !== s.root) s.gameHides = s.hides;
-        s.coverOf = s.root; s.coverBase = base;
+        s.coverOf = s.root; s.coverBase = base; s.lift = null;
         try {
-          const h = s.gameHides;
-          if (!Array.isArray(h) || !h.length) continue;
+          let h = s.gameHides;
+          s.lies = null; s.cells = null;
+          const shoe = !!(F && F.raised) && this.slotOf(k) === 'feet', heel = shoe ? F.raised(this.THREE, v, s.root) : 0;   // (2026-12-23 a shoe with a heel: the foot as it stands in it)
+          if (!shoe && (!Array.isArray(h) || !h.length)) continue;
           if (!skin) {
             const worn = new Set([...v.slots.values()].map(x => x.root)), list = [];
             const walk = o => { if (worn.has(o)) return; if (o.isMesh && o.userData.sgLayer) list.push(o); for (const c of o.children) walk(c); };
@@ -1889,9 +2279,33 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
             walk(base);
             skin = list;
           }
-          s.hides = coverHides(this.THREE, h, s.root, skin);
-        } catch { s.hides = s.gameHides; }
+          const lift = o => F.lifted(this.THREE, v, o, heel);
+          if (heel) s.lift = lift;
+          if (shoe && !(h || []).some(realHide)) {
+            const mine = footHides(this.THREE, skin, s.cells = cellsOf(this.THREE, s.root), lift);
+            if (mine) { h = mine; s.lift = lift; } else if (!Array.isArray(h) || !h.length) { s.cells = null; continue; }
+          } else if (heel && !h.some(x => x[0] === SOCKS)) {              // (socks in it: under the closed ones, and under the straps of the open ones)
+            const foot = h.find(x => x[0] === FOOT_SKIN && realHide(x));
+            if (foot && toesIn(h, skin, lift)) h = [...h, [SOCKS, foot[1]]]; else s.coverOnly = [SOCKS];
+          } else if (shoe && !heel && toesIn(h, skin, lift)) {            // (a flat closed shoe: its masks hide the toes whole, also a big toe that stands out of a narrow or thin tip)
+            s.lift = o => { const up = lift(o); return up && {pos: up.pos, foot: up.foot.map(x => x === 2 ? 2 : 0)}; };
+          }
+          if (h.some(realHide)) { s.cells = s.cells || cellsOf(this.THREE, s.root); s.lies = new Map(); }
+          s.hides = coverHides(this.THREE, h, s.root, skin, s.cells, s.lies, true, s.lift);
+          if (heel) { const shut = toesIn(s.hides, skin, lift); s.root.traverse(o => { if (o.isMesh) o.userData.s3dShut = shut; }); }
+        } catch { s.hides = s.gameHides; s.lies = null; }
       }
+      // and the clothes a piece's masks hide: once per pair of pieces
+      const list = [...v.slots.values()].filter(s => s.lies && s.cells);
+      for (const s of list) for (const u of v.slots.values()) {
+        if (u === s || !u.layer || !s.hides.some(h => realHide(h) && h[0] === u.layer)) continue;
+        const under = [];
+        u.root.traverse(o => { if (o.isMesh && o.geometry && o.geometry.index && o.userData.sgLayer === u.layer && !s.lies.has(o)) under.push(o); });
+        if (!under.length) continue;
+        try { u.root.updateWorldMatrix(true, true); coverHides(this.THREE, s.hides, s.root, under, s.cells, s.lies, false, s.lift); } catch { s.lies = null; break; }
+      }
+      // pieces taken off are let go
+      for (const s of list) if (s.lies) for (const o of [...s.lies.keys()]) { let p = o; while (p && p !== base) p = p.parent; if (!p) s.lies.delete(o); }
     }
     // clothes are made for the story's own body: on another shape the skin would show through them here and there. The
     // skin under clothes (the meshes with a layer) is then drawn a little behind its place (sink: 2.5 cm)
@@ -1902,7 +2316,8 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       return mats;
     }
     sink() {
-      const c = this.v.camera, d = this.sph.radius, unit = c.near / (d * d) * (1 << 24);      // one metre, at the body's distance
+      const v = this.v, c = v.camera, d = this.sph.radius, unit = c.near / (d * d) * (1 << 24);      // one metre, at the body's distance
+      v.s3dFront = this.over ? 2 * DEPTH.outer * c.near / (d * d) : 0;                   // the hair on a jacket goes with it (stage3d-hair.js)
       if (this.depth) for (const [m, metres] of this.depth) { m.polygonOffset = metres !== 0; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = Math.round(metres * unit); }
     }
     // a jacket over a T-shirt: both are made for the bare body, so the shirt came through the jacket in big patches
@@ -1949,13 +2364,33 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       return new THREE.Box3().setFromObject(root, true);
     }
     // the share of the stage's height the camera buttons take
+    // 2026-12-23 the shares of the stage's height that bars take at its top and its bottom: whatever lies over the middle of the stage near
+    // its top or bottom edge (the stage's own buttons, the page's: Closet, Big view, View settings, the camera row), measured, no fixed
+    // numbers; texts and cards further in do not count. A stage not on show: the old guess for the bottom
+    bars() {
+      const R = this.root, r = R && R.getBoundingClientRect ? R.getBoundingClientRect() : null, H = r ? r.height : 0, W = r ? r.width : 0;
+      if (!(H > 60 && W > 60) || typeof getComputedStyle !== 'function') return {top: 0, bottom: this.foot()};
+      let scope = R; for (let k = 0; k < 3 && scope.parentElement && scope.parentElement !== document.body; k++) scope = scope.parentElement;   // (the Look builder's camera row sits three levels up)
+      const x0 = r.left + W * 0.3, x1 = r.left + W * 0.7, edge = H * 0.15;
+      let top = 0, low = 0;
+      for (const el of scope.querySelectorAll('*')) {
+        if (el === R || el.contains(R) || el.closest('.s3d-canvas, .s3d-veil, .s3d-set, .s3d-hint, .s3d-note, .s3d-credit, .s3d-bar, .s3d-wait') || el.tagName === 'CANVAS') continue;
+        const q = el.getBoundingClientRect();
+        if (q.width < 4 || q.height < 4 || q.height > H * 0.4 || q.right < x0 || q.left > x1 || q.bottom <= r.top || q.top >= r.bottom) continue;
+        const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+        if (q.top - r.top < edge) top = Math.max(top, q.bottom - r.top);
+        else if (r.bottom - q.bottom < edge) low = Math.max(low, r.bottom - q.top);
+      }
+      const gap = 6;                                                                  // (a little air between a bar and the figure)
+      return {top: Math.min(0.35, top ? (top + gap) / H : 0), bottom: Math.min(0.35, low ? (low + gap) / H : 0.02)};
+    }
     foot() { return Math.min(0.3, (this.root.clientWidth < 520 ? 74 : 90) / Math.max(160, this.root.clientHeight || 0)); }
     // full body: room above the head and more at the feet (the view buttons sit there), the same at any width
     frameBody() {
       const v = this.v;
       if (!v || !v.base) return;
       v.frame();                                // the floor, the shadow camera, near and far
-      const box = this.bodyBox();
+      const box = this.framed = this.bodyBox();
       if (box.isEmpty()) return;
       this.homeAt(box.getCenter(new this.THREE.Vector3()), box.getSize(new this.THREE.Vector3()));
       this.floor();
@@ -1966,10 +2401,12 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       const t = Math.tan(THREE.MathUtils.degToRad(v.camera.fov) / 2), a = v.camera.aspect;
       // the view buttons take the bottom of the stage: the body is fitted, with 3% room each end, in what is left
       // (2026-12-12, "a bigger image of the dummy": was 5%; the depth term below keeps the feet clear of the buttons)
-      const frac = this.foot();
-      const dist = Math.max(size.y * FIT_H / (t * (1 - frac)), size.x * 0.62 / (t * a)) + size.z / 2;
+      // 2026-12-23 (the owner: "nothing on the dummy is cut"): the bars over the stage (the page's and the stage's own, measured: bars())
+      // at the top and at the bottom are left free; the body is fitted and centred in the part between them
+      const {top: ft, bottom: fb} = this.bars();
+      const dist = Math.max(size.y * FIT_H / (t * (1 - ft - fb)), size.x * 0.62 / (t * a)) + size.z / 2;
       const target = centre.clone();
-      target.y -= frac * dist * t;              // the body centred in the part above the buttons
+      target.y -= (fb - ft) * dist * t;         // the body centred in the part between the bars
       v.camera.near = Math.max(dist / 60, 0.02); v.camera.far = dist * 20; v.camera.updateProjectionMatrix();
       v.controls.minDistance = dist * 0.1; v.controls.maxDistance = dist * 3;
       v.controls.target.copy(target);
@@ -2004,16 +2441,17 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       // the part of the stage above the view buttons: a close view is centred there too. A part h metres high and w wide:
       // its height fits that part, its width the stage's width (2026-12-12: was h / (the aspect, under 1) / (1 - frac),
       // up to 15% farther than needed in a narrow stage, and Legs farther than Full body in the tall stage of a wide window)
-      const frac = this.foot(), t = Math.tan(THREE.MathUtils.degToRad(v.camera.fov) / 2);
-      const fit = (h, w = h) => Math.max(h / 2 / (t * (1 - frac)), w / 2 / (t * v.camera.aspect));
+      const {top: ft, bottom: fb} = this.bars(), t = Math.tan(THREE.MathUtils.degToRad(v.camera.fov) / 2);   // (2026-12-23 both bars, see homeAt)
+      const fit = (h, w = h) => Math.max(h / 2 / (t * (1 - ft - fb)), w / 2 / (t * v.camera.aspect));
       const wide = () => (box.max.x - box.min.x) * 1.12;   // Top and Legs: the arms beside them, seen a little from the side
       const put = (target, dir, dist) => {
         const d = new THREE.Vector3(...dir).normalize(), tg = target.clone();
-        tg.y -= frac * dist * t;
+        tg.y -= (fb - ft) * dist * t;
         return {target: tg, position: tg.clone().addScaledVector(d, dist)};
       };
       const mid = (a, b) => a.clone().add(b).multiplyScalar(0.5);
       const head = at('SKEL_Head'), hips = at('SKEL_Pelvis'), l = at('SKEL_L_Foot'), r = at('SKEL_R_Foot');
+      const own = window.Stage3DCos && window.Stage3DCos.viewPose(this, name, put, fit); if (own) return own;   // 2026-12-23 (COSFIG) 'teeth'
       if (name === 'full') return {target: v.home.target.clone(), position: v.home.position.clone()};
       if (name === 'back') {
         const d = v.home.position.distanceTo(v.home.target), T = v.home.target;
@@ -2023,6 +2461,13 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         if (!head) return null;
         const top = Math.max(box.max.y, head.y + 0.12);
         return put(new THREE.Vector3(head.x, (head.y + top) / 2 - 0.02, head.z + 0.02), [0.18, 0.04, 1], fit(0.46));
+      }
+      // 2026-12-23 the eyes, close (the eyes slot of the Look builder): the middle of the eye meshes, else the face view
+      if (name === 'eyes') {
+        const e = new THREE.Box3();
+        v.base.root.traverse(o => { if (o.isMesh && o.visible && [].concat(o.material || []).some(m => m && EYE.mat.test(m.name || ''))) e.union(new THREE.Box3().setFromObject(o, true)); });
+        if (e.isEmpty() || e.max.x - e.min.x > 0.3) return this.viewPose('face');
+        return put(e.getCenter(new THREE.Vector3()), [0.14, 0.03, 1], fit(0.2, 0.26));
       }
       if (name === 'top') {
         if (!head || !hips) return null;
@@ -2054,16 +2499,22 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     spot() { return new this.THREE.Spherical().setFromVector3(this.v.camera.position.clone().sub(this.v.controls.target)); }
     here() { if (this.goal) return this.goal; const s = this.spot(); return {target: this.v.controls.target.clone(), radius: s.radius, phi: s.phi, theta: s.theta}; }
     // a smooth camera move to a view of the body
-    view(name) {
+    // 2026-12-23 how: 'user' (a camera button, the default), 'page' (the page opens a part: Shoes -> the feet) or 'auto' (after a pick: the
+    // piece's part). Testers: "Head view, then a pick: the view goes back to Body or Top". Once the user has put the camera somewhere (a
+    // button, a drag, the wheel, a key) an 'auto' one moves nothing until the page opens another part; answers true when it moves
+    view(name, how = 'user') {
       const v = this.v;
       name = PARTS[name] || name;
-      if (!v || !v.base || !v.home) return;
+      if (how === 'auto' && this.mine) return false;
+      if (!v || !v.base || !v.home) return false;
       const to = this.viewPose(name);
-      if (!to) return;
+      if (!to) return false;
+      if (how !== 'auto') this.mine = how === 'user';
       this.pressed(name);
       this.$('.s3d-hint').classList.add('is-gone');
       const s1 = new this.THREE.Spherical().setFromVector3(to.position.clone().sub(to.target)), s0 = this.spot(), dt = s1.theta - s0.theta;
       this.go({target: to.target, radius: s1.radius, phi: s1.phi, theta: s0.theta + Math.atan2(Math.sin(dt), Math.cos(dt))}, 720, ease);   // the short way round
+      return true;
     }
     // the camera to a goal, from wherever it is now; how: the easing
     go(goal, ms, how) {
@@ -2119,23 +2570,51 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     // ---- pieces not drawn, and the piece a row points at
     hide(ids) {
       const now = new Set((Array.isArray(ids) ? ids : ids instanceof Set ? [...ids] : []).map(hexItem).filter(Boolean));
-      const same = now.size === this.hidden.size && [...now].every(k => this.hidden.has(k));
-      const was = this.hidden, v = this.v;
+      const same = now.size === this.hidden.size && [...now].every(k => this.hidden.has(k)), v = this.v;
       this.hidden = now;
       if (same || !v || !this.look) return;
       this.hideSeq = (this.hideSeq || 0) + 1;                                   // a cover pass still running stops (coverLater)
       if (v.base && !this.basing) {                                             // a body on its way takes them along
         const done = this.snap(140);
-        this.quietly(() => { this.applyHidden(); this.fitNow(); });
+        this.quietly(() => { this.applyHidden(); this.fitNow(); this.soles(); });
         this.draw();
         done();
         void this.coverLater(this.seq);
       }
-      // worn hair hidden: the body's own hair instead, and away again when the worn hair is back
-      const idx = indexLoaded.get(this.look.who), hair = p => { const g = itemOf(idx, this.look.who, p.id); return !!g && g.hair === true && g.slot === 'hair'; };
-      if (this.look.pieces.some(p => hair(p) && now.has(p.id) !== was.has(p.id))) void this.setLook(this.look.who, this.look.pieces, {npc: this.look.npc, tones: this.look.tones});
     }
-    applyHidden() { for (const k of this.v.slots.keys()) this.v.setHidden(k, this.hidden.has(k), false); this.over = DEPTH.outer ? this.outer() : null; this.depthAgain(); }
+    // 2.2.0 the strands as curves over the skin of the head that is on show and over the top at its neck, in the stage's light
+    // (stage3d-hair.js); done once per hair file, body and top. On any trouble the strands stay as the file has them
+    // what the hair lies on: the tops, and what is around the neck
+    hairOn() {
+      const of = test => [...this.v.slots].filter(([k, s]) => test(k, s)).map(([, s]) => s.root);
+      return {tops: of(k => TOPS.has(this.slotOf(k))), neck: of((k, s) => this.onNeck(k) && !s.hidden)};
+    }
+    // the same for a ponytail that hangs down the neck from under a hat (hats() lie): null without ui/stage3d-hair.js
+    hairLies() {
+      const H = HAIR(), {tops, neck} = this.hairOn(), S = H ? H.skin(this.THREE, this.v, neck.length ? [...tops, ...neck] : tops) : null;
+      return S && {
+        push: (p, low) => { const d = H.over(S, p.x, p.y, p.z); if (d < low) { const c = S.n, N = S.hit.N, up = low - d; p.x += N[c] * up; p.y += N[c + 1] * up; p.z += N[c + 2] * up; } },
+        front: (x, y, z) => !!S.front && S.front(x, y, z)
+      };
+    }
+    combHair() {
+      const H = HAIR(), v = this.v;
+      if (!H || !v || !v.base) return;
+      const {tops, neck} = this.hairOn(), front = new Set([...v.slots].filter(([k]) => this.slotOf(k) === 'outer').map(([, s]) => s.root));
+      for (const [k, s] of v.slots) if (hairFile(k) || s.hair || this.slotOf(k) === 'beard' || this.slotOf(k) === 'brows' || this.slotOf(k) === 'lashes') { try { H.comb(this.THREE, v, s.root, true, tops, this.slotOf(k) === 'beard' ? [] : neck, front); H.light(this.THREE, v, s.root); } catch (e) { this.fitFail(e); } }
+    }
+    applyHidden() { for (const k of this.v.slots.keys()) this.v.setHidden(k, this.hidden.has(k), false); this.hairParts(); this.over = DEPTH.outer ? this.outer() : null; this.depthAgain(); }
+    // 2026-12-22 which file each part of the hair is drawn from: the piece worn for it (not a hidden one), else the other person's
+    // asked for, else the face's own. Until now a hairstyle worn took the whole file away, and the brows, lashes and beard with it.
+    // What is not drawn is marked for the culls too (sgHidden)
+    hairParts() {
+      const v = this.v, idx = indexLoaded.get(this.who), from = {};
+      for (const [k, s] of v.slots) for (const r of k.startsWith(HAIR_OF) && s.roles || []) from[r] = k;
+      const few = v.slots.get(from.hair || 'base-hair');       // a file with next to nothing of its hair: the hairstyle in its place, or none
+      if (few && few.thin && (few.thin === 'none' || v.slots.has(few.thin))) from.hair = few.thin;
+      for (const [k, s] of v.slots) { const g = s.hidden || hairFile(k) ? null : itemOf(idx, this.who, k); if (g && g.hair && ROLES.includes(g.slot)) from[g.slot] = k; }
+      for (const [k, s] of v.slots) if (hairFile(k)) s.root.traverse(o => { if (o.isMesh) o.visible = !(o.userData.sgHidden = (from[roleOf(o)] || 'base-hair') !== k) && !o.userData.s3dNone; });
+    }
     glow(id) {
       const k = id == null ? '' : hexItem(id);
       if (k === this.lit) return;
@@ -2175,30 +2654,43 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       this.$('.s3d-bar i').style.width = total ? `${Math.round(done / total * 100)}%` : '0';
       this.$('.s3d-veil p').textContent = total > 1 ? fill(this.W.loadingN, {n: done, m: total}) : this.W.loading;
     }
-    // a new piece's pictures go to the graphics card before it is shown, so the change itself is one quick picture
-    warm(objs) {
-      const r = this.v.renderer, seen = new Set();
+    // a new piece's pictures go to the graphics card before it is shown, so the change itself is one quick picture. 2026-12-22: a few
+    // at a time (a new body has some 20 of them, 0.8 seconds in one go on a busy PC: the page stood still); alive() false: the rest later
+    async warm(objs, alive = () => true) {
+      const r = this.v && this.v.renderer, seen = new Set();
       if (!r || !r.initTexture) return;
       for (const o of objs) o.traverse(m => {
         if (!m.isMesh) return;
-        for (const x of [].concat(m.material || [])) for (const t of Object.values(x)) if (t && t.isTexture && !seen.has(t)) { seen.add(t); try { r.initTexture(t); } catch { /* drawn later */ } }
+        for (const x of [].concat(m.material || [])) for (const t of Object.values(x)) if (t && t.isTexture) seen.add(t);
       });
+      let since = performance.now();
+      for (const t of seen) {
+        try { r.initTexture(t); } catch { /* drawn later */ }
+        if (performance.now() - since > 12) { await this.rest(); if (!alive()) return; since = performance.now(); }
+      }
     }
+    // lets the page answer clicks and draw before the work goes on
+    rest() { const F = FIT(); return F && F.pause ? F.pause() : new Promise(r => setTimeout(r)); }
 
     async setLook(who, pieces, opts) {
       const seq = ++this.seq, t0 = performance.now(), stats = {bytes: 0};
-      const out = {ok: false, who, shown: [], missing: [], similar: [], failed: [], drawn: 0, bare: null, seconds: 0, bytes: 0, npc: false, underSkin: [],
-        toned: [], untoned: []};
+      const out = {ok: false, who, shown: [], missing: [], similar: [], failed: [], drawn: 0, bare: null, seconds: 0, bytes: 0, npc: false, hair: [], underSkin: [],
+        toned: [], untoned: [], eyes: null};
       if (this.failed) return Object.assign(out, {reason: this.failed});
       if (!WHO.includes(who)) throw new TypeError("who must be 'lucia' or 'jason'");
-      const list = (Array.isArray(pieces) ? pieces : []).slice(0, MAX_PIECES).map(p => ({item: p && p.item, code: p && p.code, slot: p && p.slot, id: hexItem(p && p.item)}));
+      const list = (Array.isArray(pieces) ? pieces : []).slice(0, MAX_PIECES).map(p => ({item: p && p.item, code: p && p.code, slot: p && p.slot, id: hexItem(p && p.item), name: p && typeof p.name === 'string' ? p.name.slice(0, 160) : ''}));
       // 2026-12-17: another person's look (opts.npc), kept with the look, so a redraw (hidden hair, Sharp) keeps it. Not tried
       // when its own body failed in the last minute (npcBad) or on the second try after such a failure (NPC_OFF)
       const npcId = opts && typeof opts.npc === 'string' && NPC_ID.test(opts.npc) ? opts.npc : '';
       const npcTry = !!npcId && !(opts && opts[NPC_OFF]) && !((npcBad.get(who + '/' + npcId) || 0) > Date.now() - 60000);
       // 2.1.3: the hair and beard colour (opts.tones {hair, beard}: [root '#rrggbb', tip '#rrggbb' | null] or null, toneHair)
       const T0 = opts && opts.tones && typeof opts.tones === 'object' ? opts.tones : {}, tones = {hair: toneOf(T0.hair), beard: toneOf(T0.beard)};
-      this.look = {who, pieces: list, npc: npcId, tones};
+      const H0 = opts && typeof opts.hair === 'string' ? {hair: opts.hair} : opts && opts.hair, hair = {};      // 2026-12-22 the parts from other people
+      for (const r of ROLES) if (H0 && typeof H0 === 'object' && typeof H0[r] === 'string' && NPC_ID.test(H0[r])) hair[r] = H0[r];
+      const eyes = eyeOk(opts && opts.eyes);      // 2026-12-23 the eyes of others (eyePicture), null: the face's own
+      const cos = window.Stage3DCos ? window.Stage3DCos.want(opts && opts.cos) : null;   // 2026-12-23 (COSFIG) the shops' cosmetics worn (ui/stage3d-cosmetics.js)
+      const S0 = opts && opts.skin, skin = !S0 ? null : typeof S0 === 'string' ? S0 : {upper: String(S0.upper || ''), lower: String(S0.lower || '')};   // 2026-12-23 Match body to face
+      this.look = {who, pieces: list, npc: npcId, tones, hair, eyes, cos: opts && opts.cos, skin};
       const stale = () => seq !== this.seq || this.disposed;
       const signal = this.ctl.signal;
       // 2026-12-11 review: this look's downloads stop when a newer look comes (its waiting ones leave the queue unsent),
@@ -2208,24 +2700,32 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       let unveil = null;
       try {
         if (!(await this.ready) || stale()) return Object.assign(out, {reason: this.failed || 'stale'});
+        const eyeP = eyes ? eyePicture(eyes).catch(() => null) : null;
         // C: the character drawn. The player's own, or (2026-12-17) another person's look: its base, hair and mesh layers
         // when the site has it (charFor), else the player's own (npc false). Its index comes with the character's, not after
-        const npcP = npcTry ? npcIndex(who).catch(() => null) : null;
+        const npcP = npcTry || Object.keys(hair).length ? npcIndex(who).catch(() => null) : null;
         const v = this.v, idx = await charIndex(who, signal);
         if (stale()) return Object.assign(out, {reason: 'stale'});
         let C = idx;
+        const others = new Map();                   // look id -> {src: its hair file, roles: the parts drawn from it}
         if (npcP) {
           const looks = await npcP;
           if (stale()) return Object.assign(out, {reason: 'stale'});
-          C = charFor(idx, looks && looks.get(npcId), npcId) || idx;
+          if (npcTry) C = charFor(idx, looks && looks.get(npcId), npcId) || idx;
+          out.npc = C !== idx;
+          for (const r of Object.keys(hair)) {
+            const x = looks && looks.get(hair[r]);
+            if (!x || !x.hair || !x.hair.roles.includes(r)) continue;
+            if (!others.has(hair[r])) others.set(hair[r], {src: x.hair, roles: []});
+            others.get(hair[r]).roles.push(r); out.hair.push(r);
+          }
         }
-        out.npc = C !== idx;
         // 'face': the body (face, skin) from the hd files, the clothes from the web ones; View settings, Sharp: all hd
         const tier = this.opt.quality === 'sharp' ? 'hd' : this.tier;
         const tierOf = (t, body) => (t ? ((tier === 'hd' || (body && tier === 'face')) && t.hd) || t.web : null);
-        // what to wear: each piece with a model, by item id (the slot key, as in Save Garage); the body's own hair
-        // unless strand hair is worn (and not hidden from view). Another person's look: its own hair, never the player's,
-        // and no body skin piece where its own whole skin stands for it
+        // what to wear: each piece with a model, by item id (the slot key, as in Save Garage); the body's own hair file and those of
+        // the other people asked for (hairParts: which part of the hair is drawn from which). Another person's look: its own hair,
+        // never the player's, and no body skin piece where its own whole skin stands for it
         const want = new Map();
         for (const p of list) {
           const g = itemOf(idx, who, p.id);         // 2.1.11: an NPC clothes piece with the item ui/npcwear-art.js names for it
@@ -2233,7 +2733,16 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
           if (underSkin(C, g)) { out.underSkin.push(p.item); continue; }
           if (!want.has(p.id)) want.set(p.id, {g, p});
         }
-        if (C.hair && ![...want].some(([k, x]) => x.g.hair && x.g.slot === 'hair' && !this.hidden.has(k))) want.set('base-hair', {g: {src: C.hair, layer: '', hides: []}});
+        if (cos) for (const id of cos.models) { const g = itemOf(idx, who, hexItem(id)); if (g && !want.has(hexItem(id))) want.set(hexItem(id), {g}); }   // (COSFIG: a piercing the index has a model of)
+        if (C.hair) want.set('base-hair', {g: {src: C.hair, layer: '', hides: []}});
+        for (const [id, x] of others) want.set(HAIR_OF + id, {g: {src: x.src, layer: '', hides: []}, roles: x.roles, tones: x.src.tones});
+        if (C.hair) want.get('base-hair').tones = C.hair.tones;
+        for (const [k, h] of [['base-hair', C.hair], ...[...others].map(([id, x]) => [HAIR_OF + id, x.src])]) {
+          if (!h || typeof h.as !== 'string') continue;
+          const g = h.as && itemOf(idx, who, h.as), like = g ? HAIR_OF + '=' + h.as : '';
+          want.get(k).thin = like || (h.as ? '' : 'none');
+          if (g) want.set(like, {g: {src: g.src, layer: '', hides: []}, like: k});
+        }
         // 2026-12-11 review: the body in the viewer is known only after loadBase. While an older call's body is still on
         // its way (bodyFor), this call loads its own body too, so the latest call always wins (Lucia -> Jason -> Lucia)
         const bodyFile = tierOf(C.base, true).file, fileOf = x => tierOf(x.g.src).file;
@@ -2263,7 +2772,10 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
             // strand hair throws no shadow: the shadow pass doesn't know its lines and drew one big dark rectangle
             obj.traverse(o => { if (o.isLineSegments2) o.castShadow = false; });
             tick();
-            return [k, x, obj, k === 'base-hair' && out.npc ? glbJson(buf) : null];     // the look's own hair: its file's joints too
+            // 2026-12-23 brows and lashes whose file has no brows or lashes in it (Lucia's Cat-eye lashes da4d2c04: a 28 cm bun of hair
+            // above and behind the head; her brows 2e50b2e8, Jason's brows 025f155a): not drawn, named as not on the figure; the face keeps its own
+            if (x.p && FACE_HAIR[x.g.slot] && !onFace(this.THREE, obj, FACE_HAIR[x.g.slot])) { out.missing.push({item: x.p.item, code: x.p.code, slot: x.p.slot, reason: 'bad'}); return null; }
+            return [k, x, obj, hairFile(k) && !x.like && (out.npc || k !== 'base-hair') ? glbJson(buf) : null];     // a look's own hair: its file's joints too
           } catch (e) {
             if (e && e.name === 'AbortError') throw e;
             tick();
@@ -2274,64 +2786,118 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         if (newBody) bodyBuf = await bodyP;
         const ref = refP && await refP;
         const body = shapeP && await shapeP;
+        const eyeR = eyeP && await eyeP;
         if (stale() || !this.v) return Object.assign(out, {reason: 'stale'});
         const coming = got.filter(Boolean), first = !this.shown;
         let was = null;
-        this.warm(coming.map(x => x[2]));
+        await this.warm(coming.map(x => x[2]), () => !stale() && this.v === v);
+        if (stale() || !this.v) return Object.assign(out, {reason: 'stale'});
         // the change itself is one picture: the old stage stays on show (a still of it, for a new body) until everything
         // new is in its place, then the new one shows through in a moment. The camera does not move, the turn stays
         if (newBody) {
           // one body load at a time: an older one still running ends first, so the newest body is the one left on show
           if (this.basing) { await this.basing.catch(() => {}); if (stale()) return Object.assign(out, {reason: 'stale'}); }
+          while (this.changing) await this.changing;                       // (and no change under way on the old body: the four steps below)
+          if (stale() || !this.v) return Object.assign(out, {reason: 'stale'});
           unveil = this.snap(first ? 420 : 300);
           if (!first) was = this.here();            // the viewer frames a new body from the front: the turn is kept here
+          let npcFit = null;
           this.mute++;
           try {
-            const load = this.basing = v.loadBase(asSrc(bodyBuf), {meshLayers: C.layers || {}});
+            const load = this.basing = (async () => {
+              await v.loadBase(asSrc(bodyBuf), {meshLayers: C.layers || {}});
+              if (stale() || !out.npc) return;
+              // 2.1.3: another person's look on the player's own skeleton (npcBones), before the pose and the clothes
+              npcFit = ref ? npcBones(this.THREE, v, ref, glbJson(bodyBuf)) : null;
+              // 2026-12-22: and its body whole, in one skin colour (stage3d-fit.js whole; the player's own body from the file asked for above)
+              const F = FIT();
+              if (F && F.whole) {
+                try { await F.whole(this.THREE, v, {layers: idx.layers || {}, alive: () => !stale() && this.v === v,
+                  own: refFile ? async () => v.parse(await bytesOf(refFile, stats, look.signal), {meshopt: true}) : null}); }
+                catch (e) { if (!(e && e.name === 'AbortError')) this.fitFail(e); }
+              }
+            })();
             try { await load; } finally { if (this.basing === load) this.basing = null; }
+            if (!stale() && v.base) await this.warm([v.base.root], () => !stale() && this.v === v);
           } finally { this.mute--; }
           this.files.clear();
           this.bodyFile = '';
           // a newer call came meanwhile: the viewer holds a body no current call asked for, so the next call loads its own
-          if (stale()) { this.who = ''; return Object.assign(out, {reason: 'stale'}); }
+          if (stale()) { this.undressed(who); return Object.assign(out, {reason: 'stale'}); }
           this.who = who; this.bodyFile = bodyFile; this.body = {who, shape: body || null};
           if (this.bodyFor === seq) this.bodyFor = 0;
-          // 2.1.3: another person's look on the player's own skeleton (npcBones), before the pose and the clothes
-          this.npcFit = out.npc && ref ? npcBones(this.THREE, v, ref, glbJson(bodyBuf)) : null;
+          this.npcFit = npcFit;
         } else if (todo.length || [...v.slots.keys()].some(k => !want.has(k))) unveil = this.snap(150);
-        this.quietly(() => {
+        // 2026-12-22: in four steps with a breath between them (0.9 seconds in one go on a busy PC). Nothing is drawn meanwhile (mute), and
+        // one change runs at a time: a newer look waits for the one that has begun
+        while (this.changing) await this.changing;
+        if (stale() || !this.v) { if (newBody) this.undressed(who); return Object.assign(out, {reason: 'stale'}); }
+        let ended = null;
+        this.changing = new Promise(r => { ended = r; });
+        this.mute++;
+        try {
           if (newBody) this.applyPose(false);
           for (const k of [...v.slots.keys()]) if (!want.has(k)) { v.removeSlot(k, false); this.files.delete(k); }
           for (const [k, x, obj, json] of coming) {
             // the look's own hair on the same skeleton as its body (its file may carry the look's own skeleton too)
-            if (json && this.npcFit && v.base) {
+            if (json && (this.npcFit || k !== 'base-hair') && v.base) {
               try { const base = v.base; rebind(this.THREE, obj, json, base.bones, c => restWorld(this.THREE, base, c), base.root.matrixWorld); }
               catch (e) { try { console.warn('3D look hair:', e); } catch { /* no console */ } }
             }
-            v.putSlot(k, obj, {layer: x.g.layer, hides: x.g.hides, tint: x.g.tint, defer: true});
+            v.putSlot(k, obj, {layer: x.g.layer, hides: x.g.hides, tint: (window.Stage3DCos && window.Stage3DCos.tint ? window.Stage3DCos.tint(who, k, x.g.tint) : x.g.tint) || (x.p && unpainted(obj) ? nameTint(x.p.name) : null), defer: true});   // (2026-12-23 COSFIG: 16 tints against their name)
             const s = v.slots.get(k);
             if (s) s.hair = x.g.hair === true && x.g.slot === 'hair';
-            if (s && !s.bound && k !== 'base-hair' && x.g.slot !== 'hair' && x.g.slot !== 'beard') { try { holdRigid(this.THREE, v, s.root); } catch (e) { this.fitFail(e); } }   // 2.1.11: a plain piece at an arm follows it
+            // 2026-12-23 a stand-in model (Save Garage: 'similar') without any mask of its own: 45 of Jason's (28 tops, 17 trousers: Tactical Cargos
+            // (Earthy Green) showed his thighs through big holes) and 21 of Lucia's. The skin right under it is hidden by its shape (stage3d-fit.js
+            // cover, coverOnly), never by a mask: what it does not cover stays
+            if (s) s.coverOnly = x.g.similar === true && STAND_COVER[x.g.slot] && !(x.g.hides || []).some(h => Array.isArray(h) && /[1-9a-f]/i.test(String(h[1] || ''))) ? STAND_COVER[x.g.slot] : null;
+            if (s) s.rank = CLOTH_RANK[x.g.slot] || 0;   // (2026-12-23 stage3d-fit.js overOf: which piece lies over which)
+            if (s && s.coverOnly && x.g.slot === 'bottom') s.root.traverse(o => { if (o.isMesh) o.userData.s3dLoose = true; });   // (stage3d-fit.js covered: loose)
+            if (s && !s.bound && !hairFile(k) && x.g.slot !== 'hair' && x.g.slot !== 'beard') { try { holdRigid(this.THREE, v, s.root); } catch (e) { this.fitFail(e); } }   // 2.1.11: a plain piece at an arm follows it
             this.files.set(k, fileOf(x));
           }
+          for (const [k, x] of want) { const s = hairFile(k) && v.slots.get(k); if (s) Object.assign(s, {roles: x.roles || null, thin: x.thin || '', like: x.like || '', tones: x.tones || null}); }
           if (coming.length) this.helpers();
+          await this.rest();
+          if (this.disposed || !this.v) return Object.assign(out, {reason: 'stale'});
+          this.combHair();
           // 2.1.3: the hair colour on the hair (the barber's style or the character's own) and the beard colour on a beard;
-          // another person's look keeps its own
+          // another person's hair has its real colour (2026-12-22; its file has a default one) unless one is asked for
+          const theirs = C.hair && C.hair.tones || {};
           for (const [k, s] of v.slots) {
-            const g = itemOf(idx, who, k), kind = k === 'base-hair' ? (out.npc ? '' : 'hair') : g && (g.slot === 'hair' || g.slot === 'beard') ? g.slot : '';
+            if (hairFile(k)) {                                                // (each part its own colour)
+              const of = s.like && v.slots.get(s.like), its = (of || s).tones || {};       // a hairstyle in another one's place: that one's colour
+              const hue = tones.hair || its.hair || (of ? ownTone(this.THREE, of.root) : null), dark = hue || theirs.hair;
+              toneHair(this.THREE, s.root, hue, 'hair');
+              toneHair(this.THREE, s.root, tones.beard || its.beard || besideTone(this.THREE, s.root, 'beard', dark), 'beard');
+              toneHair(this.THREE, s.root, besideTone(this.THREE, s.root, 'brows', dark), 'brows');
+              continue;
+            }
+            const g = itemOf(idx, who, k), kind = g && (g.slot === 'hair' || g.slot === 'beard') ? g.slot : '';
             if (!kind) continue;
-            const r = toneHair(this.THREE, s.root, tones[kind]);
-            if (tones[kind] && k !== 'base-hair') (r.strands ? out.toned : r.mesh ? out.untoned : []).push(k);
+            const r = toneHair(this.THREE, s.root, tones[kind] || theirs[kind] || null);
+            if (tones[kind]) (r.strands ? out.toned : r.mesh ? out.untoned : []).push(k);
           }
+          await this.rest();
+          if (this.disposed || !this.v) return Object.assign(out, {reason: 'stale'});
           this.applyHidden();
           this.cover();
+          const eyeN = this.eyesOn(eyeR || null);           // 2026-12-23 the eyes asked for, else the face's own again
+          out.eyes = eyes ? !!eyeR && eyeN > 0 : null;
+          if (FIT() && FIT().skin) { try { out.skin = FIT().skin(this.THREE, v, skin); } catch (e) { this.fitFail(e); } }   // 2026-12-23 the body's skin as the game has it
+          if (window.Stage3DCos) { try { out.cos = window.Stage3DCos.on(this, cos); } catch (e) { this.fitFail(e); } }   // (COSFIG: teeth, nails, piercings)
+          await this.rest();
+          if (this.disposed || !this.v) return Object.assign(out, {reason: 'stale'});
           this.fitNow();
-          if (newBody) { if (first) this.pressed('full'); this.frameAgain(was); }
-        });
+          if (newBody) { if (first) this.pressed('full'); this.frameAgain(was); } else this.soles();
+        } finally { this.mute--; this.changing = null; ended(); }
+        // 2026-12-22: the body sliders (setBody) on the new meshes too, before the new look shows (at most a few seconds)
+        if (window.Stage3DBody) { try { await window.Stage3DBody.again(this); } catch (e) { this.fitFail(e); } if (stale() || !this.v) return Object.assign(out, {reason: 'stale'}); }
         if (this.lit || v.lit != null) this.shine();
         v.render();
         if (newBody) void this.inkNow();
         if (unveil) { unveil(); unveil = null; }
+        if (window.Stage3DBreathe) window.Stage3DBreathe.start(this);   // 2026-12-23 (COSFIG) the figure breathes a little (ui/stage3d-breathe.js; once a stage)
         if (!this.shown) { this.shown = true; this.root.classList.add('is-shown'); setTimeout(() => this.$('.s3d-hint').classList.add('is-gone'), 5000); }
         this.busy(total, total);
         this.$('.s3d-veil p').textContent = '';   // the model shows: no left-over "Loading … 5 of 5" for screen readers
@@ -2366,8 +2932,12 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         if (this.bodyFor === seq) this.bodyFor = 0;
       }
     }
+    // 2026-12-23 the eye picture r (eyePicture) on the eye material of the body on show, or (null) the file's own again (eyeMaps)
+    eyesOn(r) { const v = this.v; return v && v.base ? eyeMaps(this.THREE, v.base.root, r) : 0; }
     // tattoos (2026-12-17, ui/stage3d-ink.js): what is wanted is kept; a body that comes later gets them when it is on show
     setInk(who, list) { this.inkWant = {who, list: Array.isArray(list) ? list : []}; return this.inkNow(); }
+    // 2026-12-22 the body sliders on this figure (ui/stage3d-body.js): values {slider name: -1..1} or null; kept over every later setLook
+    setBody(who, values) { const B = window.Stage3DBody; return B ? B.set(this, who, values) : Promise.resolve({ok: false, reason: 'off', ms: 0, moved: 0}); }
     async inkNow() {
       const want = this.inkWant, run = this.inkRun = (this.inkRun || 0) + 1, root = this.v && this.v.base && this.v.base.root;
       const on = () => run === this.inkRun && !this.disposed && this.v && this.v.base && this.v.base.root === root && this.who === want.who;
@@ -2433,6 +3003,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       try { for (const m of [this.halo, this.contact]) if (m) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); } } catch { /* gone */ }
       try { if (this.room) this.room.dispose(); } catch { /* gone */ }
       try { this.ink?.dispose(); } catch { /* gone */ }
+      try { window.Stage3DBody?.drop(this); } catch { /* gone */ }
       this.room = this.ink = null;
       try { this.v && this.v.dispose(); } catch { /* gone */ }
       this.v = null;
@@ -2448,7 +3019,43 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     if (st && st.__stage) st.__stage.fail('webgl');
   });
 
+  // 2026-12-23 ONEFIG: the figures of create() (see there); but: the one that is coming, never let go here
+  const LIVE = new Set();
+  function freeParked(but) { for (const x of [...LIVE]) if (x !== but && !x.seen()) { try { x.drop(); } catch { /* gone */ } LIVE.delete(x); } }
+
+  // 2026-12-23 (FIGURE-10, the first show took 5.4 s: 2 s of it the character's index, which the server builds the first time, then the
+  // base body behind it): what the first figure needs anyway is asked for beforehand, in an idle moment once a save is open (its Edit page
+  // or a figure page is there): three.js and the viewer's code, the index and other people's list of the character, the base body and its
+  // hair (kept in bytesKept). No renderer, nothing drawn; never while the 3D switch is off. Lucia first, Jason after her
+  const prepared = new Set();
+  function prepare(who) {
+    if (!enabled() || !WHO.includes(who) || prepared.has(who)) return Promise.resolve(false);
+    prepared.add(who);
+    return (async () => {
+      await modules();
+      const j = await charIndex(who);
+      npcIndex(who).catch(() => {});
+      const files = [j.base && (j.base.hd || j.base.web), j.hair && (j.hair.web || j.hair.hd)].map(t => t && t.file).filter(f => typeof f === 'string' && f);
+      for (const f of files) await bytesOf(f, {bytes: 0}, null, false);
+      return true;
+    })().catch(() => { prepared.delete(who); return false; });
+  }
+  (function soon() {
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function' || typeof setTimeout !== 'function') return;
+    let tries = 0;
+    const later = (f, ms) => { const t = setTimeout(f, ms); if (t && typeof t.unref === 'function') t.unref(); };   // (never keeps a test's process alive)
+    const look = () => { try { lookNow(); } catch { /* a page without it */ } };
+    const lookNow = () => {
+      try { if (sessionStorage.getItem('astra.stage3d.noAhead') === '1') return; } catch { /* none */ }   // (the measurement of the time without it)
+      if (!enabled()) { if (++tries < 900) later(look, 2000); return; }   // (the switch may be turned on later)
+      if (!document.querySelector('[data-cat="lookbuilder"], #lkb-app, #bd-page')) { if (++tries < 900) later(look, 2000); return; }
+      const go = () => prepare('lucia').then(() => prepare('jason'));
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(go, {timeout: 3000}); else later(go, 300);
+    };
+    later(look, 1500);
+  })();
   window.Stage3D = {
+    prepare,
     enabled, setEnabled, switchEl,
     mount(el, opts) {
       if (!el || !el.append) throw new TypeError('mount needs an element');
@@ -2458,23 +3065,32 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     },
     // the page's way in (ui/outfit-studio.js): create() now, mount(el) when its element exists; on(name, fn) for
     // 'failed', 'ready', 'loading', 'miss' and 'ink' (fn gets the event's detail). Nothing loads while the switch is off.
+    // 2026-12-23 ONEFIG (the owner's PC stopped at 1:20 AM: "graphics driver out of resources", many figures at once): ONE live figure.
+    // opts.owner names the page, opts.drop() is how that page lets its figure go. Before a new one mounts, every other figure that is
+    // not in view (parked: its element out of the page or under [hidden]) is let go; the one in view is never touched. free() does the
+    // same for a 3D view of another kind (the Car Studio's car), live() counts them (the page checks)
     create(opts = {}) {
-      let st = null, heard = [];                // heard: the stage's events this page listens to, until dispose
+      let st = null, heard = [], el0 = null;    // heard: the stage's events this page listens to, until dispose
       const subs = {}, held = {};               // held: what the page asked before the stage was mounted
       const relay = name => e => { for (const fn of subs[name] || []) { try { fn(e.detail || {}); } catch { /* the page's own */ } } };
-      return {
+      const me = {owner: String(opts.owner || ''), seen: () => !!el0 && el0.isConnected !== false && !(el0.closest && el0.closest('[hidden]')),
+        drop: () => { if (typeof opts.drop === 'function') opts.drop(); if (st || LIVE.has(me)) h.dispose(); }};
+      const h = {
         on(name, fn) { (subs[name] ||= []).push(fn); return this; },
         mount(el) {
           if (st) return this;
-          heard = ['failed', 'ready', 'loading', 'miss', 'ink'].map(n => { const fn = relay(n); el.addEventListener('stage3d-' + n, fn); return () => el.removeEventListener('stage3d-' + n, fn); });
+          freeParked(me); LIVE.add(me); el0 = el;
+          heard = ['failed', 'ready', 'loading', 'miss', 'ink', 'body'].map(n => { const fn = relay(n); el.addEventListener('stage3d-' + n, fn); return () => el.removeEventListener('stage3d-' + n, fn); });
           st = window.Stage3D.mount(el, opts);
           if (held.hide) st.hide(held.hide);
           if (held.glow != null) st.glow(held.glow);
+          for (const [who, x] of Object.entries(held.body || {})) void st.setBody(who, x);
           return this;
         },
         setLook(who, pieces, o) { return st ? st.setLook(who, pieces, o) : Promise.resolve({ok: false, reason: 'off'}); },
         setInk(who, list) { return st ? st.setInk(who, list) : Promise.resolve(); },
-        view(name) { if (st) st.view(name); },
+        setBody(who, values) { (held.body ||= {})[who] = values; return st ? st.setBody(who, values) : Promise.resolve({ok: false, reason: 'off', ms: 0, moved: 0}); },
+        view(name, how) { return st ? st.view(name, how) : false; },
         big(on) { if (st) st.big(on); },
         turn(dir) { if (st) st.turn(dir); },
         hide(ids) { held.hide = ids; if (st) st.hide(ids); },
@@ -2483,10 +3099,12 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         settings() { return st ? st.settings() : viewSettings(); },
         setPose(name) { if (st) st.setPose(name); },
         photo(o) { return st ? st.photo(o) : Promise.reject(failure('off')); },
-        dispose() { if (st) st.dispose(); st = null; for (const off of heard) off(); heard = []; },
+        dispose() { LIVE.delete(me); if (st) st.dispose(); st = null; for (const off of heard) off(); heard = []; },
         get stage() { return st; },
       };
+      return h;
     },
+    free: () => freeParked(null), live: () => ({all: LIVE.size, seen: [...LIVE].filter(x => x.seen()).length, owners: [...LIVE].map(x => x.owner)}),
     words, choice, lang: pageLang,
     // 2026-12-13: what the Car Studio's 3D view (ui/car3d.js) shares with this stage: the server calls with their places and
     // limits, the models kept for this page, three.js with the viewer, and the stage's styles
@@ -2526,15 +3144,19 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     },
     // at once, never a request: true / false, or null while that character's looks are not loaded
     hasNpc(who, id) { const m = npcLoaded.get(who); return m ? typeof id === 'string' && m.has(id) : null; },
-    npcInfo(who, id) { const m = npcLoaded.get(who), x = m && typeof id === 'string' ? m.get(id) : null; return x ? {hash: x.hash, kind: x.kind} : null; },
+    npcInfo(who, id) { const m = npcLoaded.get(who), x = m && typeof id === 'string' ? m.get(id) : null; return x ? {hash: x.hash, kind: x.kind, hair: x.hair ? x.hair.roles.slice() : []} : null; },
     faceUrl, face,
+    // 2026-12-23 a small round picture of the iris of eyes of others ({look, drawing}: look_parts' eye3d) as a blob: URL at once, or ''
+    // (asking starts it, one at a time; 'stage3d-eyes' on window when one came). Nothing is asked while the switch is off
+    eyePic,
+    _eyes: {eyeOk, eyeImage, eyePicture, eyeMaps, EYE},   // the page test's view of the eye rules
     _npc: {read: readNpc, charFor, underSkin, FACE},   // the page test's view of the look rules and the face queue
-    _bones: {glbJson, skeletonFrom, rebind, npcBones, restWorld, toneHair, toneOf, TONE, holdRigid},   // 2.1.3: and of the skeleton and hair colour rules (2.1.11: a plain piece at an arm)
+    _bones: {glbJson, skeletonFrom, rebind, npcBones, restWorld, toneHair, toneOf, ownTone, besideTone, TONE, holdRigid},   // 2.1.3: and of the skeleton and hair colour rules (2.1.11: a plain piece at an arm)
     _npcWear: {npcWear, itemOf},              // 2.1.11: the page test's view of the NPC clothes rule
     MAX_PIECES,
     _depth: DEPTH,                            // the fit test tunes these
     _coverHides: coverHides,                  // the page test's view of the skin rule (COVER)
-    _thumbHooks: hooks, _thumbWaiting: () => waiting.length,   // the page test's view of the picture queue
+    _thumbHooks: hooks, _thumbWaiting: () => waiting.length, _thumbOpen: () => !!thumbV,   // the page test's view of the picture queue (ONEFIG: and of the hidden viewer)
     _net: NET,                                // the page test's view of the download limits
     POSES,                                    // the pose numbers (the test page tunes them)
     forget() {
@@ -2543,6 +3165,8 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       while (faceQueue.length) faceQueue.pop().resolve('');
       for (const j of faces.values()) if (j.url) URL.revokeObjectURL(j.url);
       faces.clear(); faceNews.length = 0;
+      for (const p of eyeSrcs.values()) p.then(r => { if (r && r.url) URL.revokeObjectURL(r.url); }, () => {});
+      eyeSrcs.clear(); eyeAsk.length = 0;
     }
   };
 })();

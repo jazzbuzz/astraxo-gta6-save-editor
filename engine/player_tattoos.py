@@ -20,6 +20,17 @@ TATTOOS = {
 ZONE = {k: v[2] for k, v in TATTOOS.items()}
 
 
+def by_group(offer, zone):
+    """2026-12-23: the body part of tattoos without a picture, from the game itself. It sorts its tattoos into groups (the offer's 'group'),
+    and all tattoos of one group whose part is known (zone: {id: part}) sit on the same part: 112 groups of both characters, no exception
+    (test_tattoo_pics checks it). -> {id: part} of the others of those groups; a group nobody knows a tattoo of stays without a part."""
+    seen = {}
+    for o in offer:
+        if o.get('group') and zone.get(o['id']):
+            seen.setdefault(o['group'], set()).add(zone[o['id']])
+    return {o['id']: next(iter(seen[o['group']])) for o in offer if not zone.get(o['id']) and len(seen.get(o.get('group'), ())) == 1}
+
+
 def extend(TT):
     """Adds TATTOOS to the tattoo module TT's OFFER (once; a tattoo it offers already stays as it is). -> how many were added."""
     n = 0

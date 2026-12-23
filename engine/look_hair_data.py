@@ -27,8 +27,9 @@ STYLES, BEARDS: the barber's hairstyles and beards that may be picked, with thei
 LEFT: a look with hair of its own that keeps the old way (characters.py: its own hair, the barber's rows out), and why:
   'hidden' its hair is not drawn, 'recipe' Niko Bellic's, 'writer' a drawn piece of
   its face that the writer's table files under the hair (Donnie 2's head, Donnie's second head of an older version: without
-  the hair the writer would move it at every write), 'no name' its hair model has no name.
-COUNTS: 1268 looks; left out: 13 hidden, 1 recipe, 1 writer.
+  the hair the writer would move it at every write), 'no name' its hair model has no name, 'ps5' proven on the PS5 with
+  its own hair and without the barber's rows (the two demons of 2.1.21).
+COUNTS: 1270 looks; left out: 18 hidden, 2 ps5, 1 recipe, 1 writer.
 """
 LOOKS = {
     'jason/a_f_y_frankel_02': ('cce8414e', '', '', ''),
@@ -225,6 +226,8 @@ LOOKS = {
     'jason/ian_billysgang': ('a16f66bc', '302259c5', '33f2e31e', '30808f68'),
     'jason/jackson_strap': ('db488b59', 'ca00e972', '', ''),
     'jason/jalen_wang': ('ae893a57', '474b29d9', '673142a6', '4c110104'),
+    'jason/jasir': ('cc9f8ab2', 'ca00e972', '8b570c29', '0f893530'),
+    'jason/jasir_2': ('cc9f8ab2', 'ca00e972', '8b570c29', '0f893530'),
     'jason/jeff': ('c8c8b6d7', '8f2d6608', '195a26f5', 'ff32a24a'),
     'jason/jeremy': ('ff092f84', 'f9eb6d74', '96d6a1f0', '4c110104'),
     'jason/jermaine_dukes': ('cce8414e', 'ca00e972', '33f2e31e', '0f893530'),
@@ -1826,9 +1829,14 @@ MODELS = {
 }
 LEFT = {
     'jason/alien': 'hidden',
+    'jason/chuck': 'hidden',
+    'jason/club_vip_guest': 'hidden',
+    'jason/club_vip_guest_2': 'hidden',
     'jason/demon_boss': 'hidden',
     'jason/demon_exploder': 'hidden',
     'jason/demon_slow': 'hidden',
+    'jason/dirtycop_01': 'hidden',
+    'jason/dirtycop_01_2': 'hidden',
     'jason/donnie_2': 'writer',
     'jason/francisco': 'hidden',
     'jason/ghost': 'hidden',
@@ -1837,8 +1845,10 @@ LEFT = {
     'jason/hitman': 'recipe',
     'jason/kent_paul': 'hidden',
     'jason/kent_paul_2': 'hidden',
+    'jason/lord_demon': 'ps5',
     'jason/mangrove_hunter': 'hidden',
     'jason/papa_audacity': 'hidden',
+    'lucia/demon_save': 'ps5',
     'lucia/farm_monster': 'hidden',
 }
 STYLES = {
@@ -1911,7 +1921,7 @@ STYLES = {
     'ae3d0233': ('jason', 'hairflow_mr1_009_straight_l03'),  # Messy Fringe Side Swept, 16 looks
     'c25487c9': ('jason', 'hairquiff_mr1_005_straight_l03'),  # Straight Quiff, 53 looks
     'c81a2fcb': ('jason', 'hairbob_mr1_014_straight_l06'),  # Long Slick Back, 4 looks
-    'cc9f8ab2': ('jason', 'hairbuzzcut_mr1_009_straight_l03'),  # Crew Cut, 24 looks
+    'cc9f8ab2': ('jason', 'hairbuzzcut_mr1_009_straight_l03'),  # Crew Cut, 26 looks
     'e2e1e38b': ('jason', 'hairflow_mr1_000_wavy_l05'),  # Shaggy Side Fringe, 3 looks
     '3cf07332': ('jason', 'hairspiky_mr1_009_straight_l03'),  # Backswept Spiky, 12 looks
     '963f2722': ('jason', 'hairflow_mr1_024_wavy_l06'),  # Flowing Off-Center Part, 7 looks
@@ -1973,6 +1983,6 @@ BEARDS = {
     'df1c327e': ('7b5b5658', 'beardfull_mr1_007_straight_l05_n'),  # Medium Growth, 6 looks
     '33f2e31e': ('54c2f03c', 'beardgoatee_mr1_001_straight_l02_n'),  # Royale, 142 looks
     'b5a160bd': ('a2793f3a', 'beardgoatee_mr1_018_straight_l02_m'),  # Patchy Chevron & Goatee, 7 looks
-    '8b570c29': ('d4d4a60c', 'beardgoatee_mr1_010_straight_l02_m'),  # Wispy Horseshoe & Growth, 10 looks
+    '8b570c29': ('d4d4a60c', 'beardgoatee_mr1_010_straight_l02_m'),  # Wispy Horseshoe & Growth, 12 looks
     '6f655a02': ('bb2786a7', 'beardvandyke_mr1_002_wavy_l05_n'),  # Garibaldi, 4 looks
 }

@@ -65,6 +65,13 @@ try:
     app.FRIENDS = app.DATA / 'friends'
     app.FRIEND_SENT, app.FRIEND_BACKUPS = app.FRIENDS / 'sent.json', app.FRIENDS / 'backups'
     saves = real_saves(6)
+    # 2.2.0 (test_no_key K5): the zero bytes after a Prepare (app._padded)
+    def padded(raw, data):
+        try: return app._padded(raw, data)
+        except Exception as ex: return type(ex).__name__
+    check(bool(saves) and all(padded(b, b + bytes(18)) == app._repad(b)[0] for b in saves), 'Prepare: after the save the zero bytes the game writes', len(saves))
+    check(padded(b'made up', b'made up edited') == b'made up edited', 'Prepare: a save that could never be read that way stays as it was written')
+    check(bool(saves) and isinstance(padded(saves[0], saves[0][:-60] + b'}' * 20 + saves[0][-40:]), str), 'Prepare: a save that a writer broke is never handed out')
     os.environ['GSE_DOCUMENTS'] = str(tmp / 'docs')
     imports, tools, REAL_IMPORT = [], [], app._import_slot
 

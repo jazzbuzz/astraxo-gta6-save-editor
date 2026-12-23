@@ -11,12 +11,34 @@
 // always say the same. ui/selftest.cjs (helpChecks) checks that every code the page knows has an entry in every language.
 (() => {
   // the sections, in their order, with their icon (app.js ICONS)
-  const SECS = [['first', 'bolt'], ['pair', 'key'], ['dl', 'download'], ['edit', 'edit'], ['up', 'upload'], ['key', 'key'], ['vty', 'sparkle'],
+  const SECS = [['first', 'bolt'], ['look', 'users'], ['pair', 'key'], ['dl', 'download'], ['edit', 'edit'], ['up', 'upload'], ['key', 'key'], ['vty', 'sparkle'],
     ['net', 'plug'], ['ps5', 'console'], ['saves', 'save'], ['unix', 'info'], ['codes', 'alert']];
   // the topics: id, section, the PS5's own codes, words of the log or of the PS5 that point here (lower case), see also
   const TOPICS = [
     {id: 'tips', sec: 'first', see: ['order', 'net_private', 'key_off']},
     {id: 'order', sec: 'first', see: ['ce112025']},
+    // 2026-12-22 Characters and outfits (Character Studio, Character Swap, AI Detection): words: the page's own words each answer names
+    // (UI_COPY keys; ch: CharactersTab.COPY, np: NPC_PARTS_COPY, SH: SHARE_HUB_COPY, lb: the Look builder's own, rev: the Review's name), checked by helpChecks
+    {id: 'look_where', sec: 'look', logs: ['where code', 'where do i put', 'enter the code', 'outfit code', 'paste', 'ctrl+v', 'xo1-', 'sg2-'], see: ['look_code', 'look_id', 'look_order'], words: ['SH:bLook', 'SH:title', 'apOk', 'apWearSet', 'ch:name', 'csName', 'csSearch', 'generate']},
+    {id: 'look_npc', sec: 'look', logs: ['character swap', 'could not be applied', 'nothing spawns'], see: ['look_kinds', 'look_twice', 'look_parts', 'look_photo'], words: ['ch:clothesOf', 'ch:fChecked', 'ch:name', 'ch:search', 'generate', 'mnLooks', 'upload']},
+    {id: 'look_kinds', sec: 'look', logs: ['face only', 'only the face', 'body sliders'], see: ['look_npc', 'look_parts', 'look_skin'], words: ['ch:name', 'csName', 'mnBody', 'np:faceOnly', 'np:title']},
+    {id: 'look_twice', sec: 'look', logs: ['start face', 'load the save twice', 'load two times', 'took the look off', 'still see lucia', 'still see jason'], see: ['look_npc', 'look_trial'], words: ['ch:name', 'ch:putAgain', 'ch:st1', 'ch:st2', 'ch:st3', 'ch:tw1']},
+    {id: 'look_order', sec: 'look', logs: ['order', 'many changes', 'body sliders do not save', 'do not save', 'slider', 'chains after'], see: ['look_twice', 'look_back', 'look_trial'], words: ['ch:name', 'csK_ids', 'csName', 'download', 'generate', 'mnBody', 'upload']},
+    {id: 'look_parts', sec: 'look', logs: ['take from', 'come alone', 'only whole', 'tick face', 'tick body'], see: ['look_kinds', 'look_npc'], words: ['ch:name', 'generate', 'np:all', 'np:faceOnly', 'np:t_body', 'np:t_clothes', 'np:t_face', 'np:t_hair', 'np:title', 'upload']},
+    {id: 'look_code', sec: 'look', logs: ['xo1-', 'sg1-', 'sg2-', 'axnpc1', 'axbody1', 'not a code we know', 'share code', 'is for lucia', 'is for jason'], see: ['look_id', 'look_prepare'], words: ['SH:lkShare', 'SH:sCopy', 'SH:sSg', 'SH:sXo', 'apOk', 'apYes', 'ch:name', 'csName', 'csSearch', 'csShare', 'generate']},
+    {id: 'look_friend', sec: 'look', logs: ['friend\u2019s save', "friend's save", 'someone else', 'other save', 'out of a save'], see: ['look_code'], words: ['msName', 'msOpenFile', 'msEditFile', 'msEdit', 'csName', 'csShare', 'lb:cyPut', 'apWearSet', 'generate']},   // 2026-12-23 SHARE: a look out of a friend's save
+    {id: 'look_id', sec: 'look', logs: ['item id', 'this colour', 'this color', 'codes we do not know', 'nothing found'], see: ['look_code', 'look_clothes'], words: ['apOk', 'apShop', 'apWearUse', 'csName', 'csSearch', 'generate', 'upload']},
+    {id: 'look_photo', sec: 'look', logs: ['no face found', 'very likely', 'closest faces', 'detector', 'ai detection'], see: ['look_npc', 'look_trial'], words: ['adChoose', 'adName', 'adPut', 'adSureHigh', 'adSureLow', 'adSureMid', 'generate', 'mnLooks']},
+    {id: 'look_clothes', sec: 'look', logs: ['may come off', 'drawing places', 'no drawing data', 'npc piece', 'can show', 'don\'t show', 'not showing'], see: ['look_prepare', 'look_twice', 'ed_npcclothes'], words: ['ch:name', 'csC_shop', 'csName', 'generate', 'rev']},
+    {id: 'look_camo', sec: 'look', logs: ['camo', 'cargo shorts', 'pants', 'jeans', 'changes back', 'chrome'], see: ['look_clothes', 'look_twice'], words: ['apNpc', 'csName', 'generate', 'rev']},
+    {id: 'look_mask', sec: 'look', logs: ['disappears', 'disappear', 'mask', 'helmet', 'vest', 'trunk'], see: ['look_clothes', 'look_twice'], words: ['csName', 'generate']},
+    {id: 'look_tattoo', sec: 'look', logs: ['tattoo'], see: ['look_back', 'look_trial'], words: ['ch:back', 'ch:name', 'csC_tattoos', 'csK_saved', 'csName', 'generate']},
+    {id: 'look_face', sec: 'look', logs: ['teeth', 'grill', 'make-up', 'makeup', 'nail', 'piercing', 'eyes of'], see: ['look_prepare', 'look_trial'], words: ['csC_ears', 'csC_face', 'csC_nails', 'csName', 'generate', 'lbxS_eyes', 'lbxS_makeup', 'lbxS_nails', 'lbxS_piercings', 'lbxS_teeth', 'lbxS_toenails', 'lpKnails']},
+    {id: 'look_skin', sec: 'look', logs: ['skin colour', 'skin color', 'body colour', 'body color', 'body stays white', 'match body', 'same skin'], see: ['look_npc', 'look_kinds', 'look_trial'], words: ['csName', 'generate', 'np:csSkinMatch']},   // 2026-12-23
+    {id: 'look_animals', sec: 'look', logs: ['animal', 'monster', 'mascot', 'mask list', 'demon'], see: ['look_npc', 'look_trial'], words: ['ch:fMonsters', 'ch:name', 'csC_monsters', 'csName', 'generate', 'lbxS_animals']},
+    {id: 'look_prepare', sec: 'look', logs: ['not ready', 'to fix', 'fix these first', 'leave these out', 'prepare changes', 'saved-outfit slot', 'no free place', 'nothing was changed'], see: ['ed_refused', 'look_clothes', 'look_back'], words: ['csName', 'faqWhy', 'generate', 'pcKeepOne', 'pcLeave', 'pcRemove']},
+    {id: 'look_back', sec: 'look', logs: ['back to lucia', 'back to jason', 'own look', 'start look'], see: ['look_tattoo', 'sv_restore'], words: ['ch:back', 'ch:name', 'csName', 'csUndo', 'generate', 'restoreBtn', 'upload']},
+    {id: 'look_trial', sec: 'look', logs: ['trial'], see: ['ed_trial', 'sv_restore', 'look_back'], words: ['restoreBtn']},
     {id: 'fix_key', sec: 'pair', also: ['key', 'vty'], logs: ['no ps5 transfer key'], see: ['key_what', 'vty_what', 'pair_how']},
     {id: 'pair_how', sec: 'pair', see: ['order', 'key_what', 'vty_what']},
     {id: 'pair_eof', sec: 'pair', logs: ['eoferror', '0/40', 'pairing stopped'], see: ['key_off', 'vty_cert', 'key_down']},
@@ -89,8 +111,10 @@
     save_tracker_stale_item: ['dl', 'again'], save_vehicle_not_found: ['dl', 'again'], save_download_old: ['dl', 'again'], no_session: ['dl', 'again', 'dl_how'],
     bad_slot: ['dl', 'again'], save_unreadable: ['dl', 'choose', 'sv_restore'], backup_failed: ['dl', 'space'], backup_gone: ['dl', 'choose', 'sv_restore'],
     no_export: ['dl', 'again'], no_folder_dialog: ['dl', 'folder'], not_offered: ['dl', 'again'], doctor_stale: ['dl', 'reload'],
+    cancelled: ['dl', 'again'], libedit_in_use: ['edit', 'choose'],   // 2026-12-23 (REVIEW2): their words are in error-words.locales.js
     no_change: ['edit', 'change'], file_too_big: ['edit', 'pick'], look_not_kept: ['edit', 'space'], not_released: ['edit', 'later', 'ed_trial'],
     trial_not_allowed: ['edit', 'pick', 'ed_trial'], catalog_missing: ['edit', 'update'], bad_kind: ['edit', 'reload'], bad_request: ['edit', 'reload'],
+    barber_no_hair: ['edit', 'ownhair', 'look_npc', 'look_prepare'],   // 2026-12-23 the words are in fixit.locales.js
     no_credit_page: ['edit', 'choose'], no_test_account: ['edit', 'again'], share_unsupported: ['edit', 'choose'], bad_ids: ['edit', 'pick'], no_choice: ['edit', 'choose'],
     save_no_street_vehicle: ['edit', 'game'], save_vehicle_active: ['edit', 'game'], save_pool_untested: ['edit', 'game'], save_car_out: ['edit', 'game'],
     save_explore_locked: ['edit', 'game'], save_stall_locked: ['edit', 'game'],
@@ -103,7 +127,11 @@
     mysaves_stale: ['up', 'reload']   // 2.1.10 Skip the check: the page showed another copy or time than the engine has: reload, look, press again
   };
   // codes by their kind (a new code of these kinds has its entry at once)
-  const RULES = [[/^comm_login/, 'comm', 'login'], [/^(comm|friend)_too_many/, 'comm', 'later'], [/^(comm|friend)_/, 'comm', 'comm'], [/^saves_/, 'axo', 'axo'],
+  // 2026-12-22 the shop's teeth, nails, make-up and piercings (engine/cosmetics.py raises Fail('cosmetics_<code>'), the page has no words
+  // for them: the error page says "Something went wrong"): one meaning (faqE_cosmetics) and its steps (faqR_cosmetics) for all of them
+  const COS = ['cosmetics_layout', 'cosmetics_bad_request', 'cosmetics_not_offered', 'cosmetics_two_of_kind', 'cosmetics_look_face', 'cosmetics_several_rows',
+    'cosmetics_verify_failed', 'cosmetics_guid_overflow', 'cosmetics_items_limit', 'cosmetics_kit_state', 'cosmetics_worn_unknown'];
+  const RULES = [[/^cosmetics_/, 'edit', 'cosmetics', 'look_face', 'look_prepare'], [/^comm_login/, 'comm', 'login'], [/^(comm|friend)_too_many/, 'comm', 'later'], [/^(comm|friend)_/, 'comm', 'comm'], [/^saves_/, 'axo', 'axo'],
     [/^phone_/, 'other', 'phone'], [/^(save|trophy|oz|wear)_|_refused$/, 'edit', 'pick', 'ed_refused']];
   // engine codes with no words on the error page (it says "Something went wrong" and shows the engine's detail): their own
   // meaning here (faqE_). Not here: the owner copy's own pages (Claude Lab, library saves) and the switched-off bridge (sg_*)
@@ -112,12 +140,12 @@
   const TS = ['ngplus_empty', 'no_point', 'plan_changed', 'testing_other'];   // the Testing page's codes: its own words (tsErr_)
   const S = {q: '', look: '', sec: '', code: '', detail: '', go: ''};
   const info = code => { const c = String(code || ''); if (Object.hasOwn(CODE, c)) return CODE[c]; const r = RULES.find(([re]) => re.test(c)); return r ? r.slice(1) : null; };
-  const meaning = (C, code) => (C.errors || {})[code] || (TS.includes(code) ? C['tsErr_' + code] : '') || (OWN.includes(code) ? C['faqE_' + code] : '') || '';
+  const meaning = (C, code) => (C.errors || {})[code] || (TS.includes(code) ? C['tsErr_' + code] : '') || (OWN.includes(code) ? C['faqE_' + code] : '') || (COS.includes(code) ? C.faqE_cosmetics : '') || '';
   const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
   const first = s => (/^[\s\S]*?(?:[.!?](?=\s|$)|[。！？])/.exec(String(s)) || [String(s)])[0];   // the first sentence (CJK: no space after it)
   // every code that has an entry: the page's error words, the engine codes with words here, the Testing codes
   function codesOf(C) {
-    const all = new Set([...Object.keys(C.errors || {}), ...OWN, ...TS]);
+    const all = new Set([...Object.keys(C.errors || {}), ...OWN, ...TS, ...COS]);
     return [...all].filter(c => info(c) && meaning(C, c)).sort((a, b) => GROUPS.indexOf(info(a)[0]) - GROUPS.indexOf(info(b)[0]) || a.localeCompare(b));
   }
   // one entry in the words of a language: a topic ('t-<id>') or a code ('c-<code>')
@@ -204,8 +232,12 @@
       + `<div class="faq-field faq-lookf"><label for="faq-look">${h.icon('alert')}<span>${h.esc(C.faqLook)}</span></label><input class="text-input" id="faq-look" type="text" autocomplete="off" spellcheck="false" placeholder="${h.esc(C.faqLookPh)}" value="${h.esc(S.look)}"></div></div>`
       + `<div class="faq-look-out" id="faq-look-out" aria-live="polite">${lookHtml(h)}</div><div class="faq-chips" role="group" aria-label="${h.esc(C.faqSections)}">${chips}</div><div class="faq-list" id="faq-list">${listHtml(h)}</div></div>`;
   }
-  // from the menu: open(''); from an error page: open(code, detail), the answer for it on top
-  function open(code, detail) { Object.assign(S, {code: String(code || ''), detail: String(detail || ''), go: '', q: '', look: '', sec: ''}); }
+  // from the menu: open(''); from an error page: open(code, detail), the answer for it on top; from a page's help link (2026-12-22):
+  // open('', '', to) with to a section id (that section alone) or a topic key 't-<id>' (all sections, that answer open and in view)
+  function open(code, detail, to) {
+    const t = String(to || ''), sec = SECS.some(([id]) => id === t) ? t : '', go = /^t-/.test(t) && TOPIC[t.slice(2)] ? t : '';
+    Object.assign(S, {code: String(code || ''), detail: String(detail || ''), go, q: '', look: '', sec});
+  }
   function action(a, el, h) {
     if (a === 'faqSec') { S.sec = el.dataset.sec || ''; S.q = ''; S.go = ''; h.render(); return true; }
     if (a === 'faqGo') { S.go = el.dataset.key || ''; S.q = ''; S.sec = ''; h.render(); return true; }
@@ -225,5 +257,6 @@
     S.go = '';
   }
   const state = () => ({...S});
-  window.HelpPage = Object.freeze({tips: [...TIP], page, open, action, input, after, state, info, keys, entry, search, lookup, codesOf, sections: SECS.map(s => s[0]), topics: TOPICS.map(x => x.id)});
+  window.HelpPage = Object.freeze({tips: [...TIP], page, open, action, input, after, state, info, keys, entry, search, lookup, codesOf, sections: SECS.map(s => s[0]), topics: TOPICS.map(x => x.id),
+    words: id => [...(TOPIC[id]?.words || [])], cosmetics: [...COS]});
 })();

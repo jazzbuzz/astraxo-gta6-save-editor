@@ -153,7 +153,19 @@ def main():
         check(unused(old) and nv.empty_homes(old) == 1 and lucia_ok(old) == 'inventory_damaged',
               '%s repair: the 2.1.18 result keeps the empty garage\'s entry (unused %s, %s)' % (name, unused(old), lucia_ok(old)))
         if look:
-            check(look_on(old, look) == 'layout', '%s repair: there the Characters writer refuses Lucia (%s)' % (name, look_on(old, look)))
+            # 2.2.0 SWAP AGAIN: until 2.1.25 the Characters writer refused Lucia there ('layout'); now it takes the leftover out first
+            import characters
+            want = [{'inv': 0, 'look': look, 'clothes': True, 'own': characters.own(old, 0)}]
+            try:
+                characters._apply(old, want, None)
+                raw = 'ok'
+            except Exception as e:                              # noqa: BLE001 - its code
+                raw = str(e)
+            check(raw == 'layout', '%s repair: without the repair the Characters writer refuses Lucia there (%s)' % (name, raw))
+            got, glog = characters.apply(old, want)
+            check([x.get('homes') for x in glog] == [True] and not unused(got) and lucia_ok(got) == 'ok',
+                  '%s repair: the look goes on, the leftover goes out with it (%s)' % (name, glog))
+            check(got == characters.apply(out, want)[0], '%s repair: the same save as with the fixed Remove' % name)
         fixed, flog = nv.drop_empty_homes(old)
         check(flog and flog.get('homes') == 1 and inv_text(fixed) == inv_text(out) and not unused(fixed),
               '%s repair: gives the fixed Remove\'s inventory byte for byte' % name)

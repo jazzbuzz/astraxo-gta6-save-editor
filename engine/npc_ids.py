@@ -344,6 +344,9 @@ def piece(who, kit, state=None, deco=None):
         return dict(out, cat='tattoos' if e['k'] == 'tattoo' else 'skin', role=e['k'], seen='game', why='shop')
     if role or (group and (kit in k['by'] or kit in k['other'] or _barber(who, kit))):
         cat = CAT.get(role or '') or {'face': 'face', 'hair': 'hair', 'body': 'body'}.get(group, '')
+        if role in ('tattoo', 'decal'):                      # 2026-12-23: what it is by its place in the game (tattoo_places): the women's role
+            import tattoo_places as TP                       # 'tattoo' is make-up, their 'decal' real tattoos. Only the category shown; where
+            cat = {'tattoo': 'tattoos', 'makeup': 'skin'}.get(TP.what(kit), cat)     # it goes in the look stays its group's
         x = dict(out, cat=cat, role=role or group, name=_name(who, kit, role))
         by = k['by'].get(kit, [])
         x['seen'] = 'own' if kit in CD.OWN[who] else 'looks' if by else 'game' if (kit in k['other'] or _barber(who, kit)) else ''
@@ -381,12 +384,31 @@ def piece(who, kit, state=None, deco=None):
     mine = _known(other)
     if kit in CD.OWN[other] or kit in mine['by'] or kit in mine['other']:
         return dict(out, cat=CAT.get(_role(other, kit) or '', ''), role=_role(other, kit) or '', why='other')
+    ani = _animal(kit)                                       # 2026-12-23: an animal's piece of the game (animals_data.XENO_PARTS): named, never
+    if ani:                                                  # 'Use anyway' (no drawing record of it here: it would draw nothing, animals.py)
+        return dict(out, cat='animal', role=ani[1], name=ani[0], why='animal')
     kind = _hashdb_kind(kit)                                 # 2.1.4: a weapon, a car part, a phone item ... by the hash database
     if kind:
         return dict(out, role=kind, name=item_id.hashdb(int(kit, 16))[1], why='item')
     if kit in CHILD or _private(kit):
         return dict(out, why='unknown')
     return dict(out, why='unknown', **_never(ANYWAY))         # 2.1.4: nothing knows it: Use anyway as any part (USE ANYWAY)
+
+
+_ANIMALS = {}
+
+
+def _animal(kit):
+    """(name, part) of an animal's piece of the game's animal models (animals_data.XENO_PARTS: 1,240 codes), or None."""
+    if not _ANIMALS:
+        import animals
+        import animals_data
+        got = {}
+        for model, part, _, codes in animals_data.XENO_PARTS:
+            for k in codes:
+                got.setdefault(k.lower(), (animals._xeno_name(model, part), part))
+        _ANIMALS.update(got or {'': None})
+    return _ANIMALS.get(kit.lower())
 
 
 # ---------------------------------------------------------------- USE ANYWAY (2.1.4, Trial)
@@ -464,6 +486,8 @@ def match(who, look):
         if not cid:
             continue
         p = CH._preset(inv, cid)
+        if (inv, cid) in CH._ONLY:                           # 2.2.0 FACES AND HEADS: the card is that face and nothing else
+            p = dict(p, hair=(), body=(), outfit=())
         mine, got = _plain(p, who), _plain(look, who)
         share = len(mine & got) / len(mine) if mine else 0.0
         if best is None or share > best['share']:
@@ -603,6 +627,18 @@ def _eyes_put(who, pieces, kit, used):
     return out
 
 
+def _any_lines(text):
+    """2026-12-22 Paste anything (engine/anypiece.py lines): a text with a form the list reader does not read (a six.mics.dev link
+    or line, a number, 16 hex digits, item/state, a model's name) is read as the ids it names, one '0x<id>[.0x<state>]' a line;
+    any other text as it is."""
+    try:
+        import anypiece
+        got = anypiece.lines(text)
+    except Exception:                                        # noqa: BLE001 - the new reader never takes the old one away
+        got = None
+    return text if got is None else got
+
+
 def read(who, text, anyway=None, pick=None, eyes=None):
     """The pasted text read for character who (module text, READING): {'who', 'pieces', 'counts' {cat: n}, 'npc', 'problems',
     'match', 'left' (how many ids were past MAX_IDS: 0)}. anyway (2.1.4 USE ANYWAY): {id: part} the user picked for never-seen
@@ -625,7 +661,7 @@ def read(who, text, anyway=None, pick=None, eyes=None):
             raise NpcError('bad_request')
         got = [(k, s, None) for k, s in folks[pick]['kits']]
     else:
-        got = parse(text)
+        got = parse(_any_lines(text))
     pieces, n, used = [], 0, {}
     for kit, state, deco in got:
         x = piece(who, kit, state, deco)
@@ -651,6 +687,11 @@ def read(who, text, anyway=None, pick=None, eyes=None):
     out = {'who': who, 'pieces': pieces, 'counts': counts, 'npc': npc, 'problems': _problems(who, look, used), 'match': match(who, look)}
     if face:                                                 # 2.1.17 EYES
         out['eyes'] = {'now': eyes or own_eyes, 'own': own_eyes, 'choices': [dict(c) for c in eye_choices(who)['choices']]}
+        import look_skin                                     # 2026-12-23 MATCH BODY TO FACE: a list without a body skin of its own: the
+        if not any(look_skin.fits(who, k) for k, _ in look.get('body') or ()):      # colour of its face (the page shows the switch)
+            sk = look_skin.by_face(WHO.index(who), look.get('face') or ())
+            if sk and sk.get('tone'):
+                out['skinTone'] = sk['tone']
     if folks:                                                # 2.1.10 SAVED NPCS
         out.update(people=[{'n': f['n'], 'model': f['model'], 'label': f['label'], 'look': f['look'], 'name': f['name'],
                             'count': len(f['kits'])} for f in folks], pick=pick, src=folks[pick]['src'])
@@ -711,6 +752,10 @@ def custom(who, npc):
     if not any(_role(who, k) == 'eyes' or extra.get(k) == 'eyes' for k, _ in look['face']):
         eyes = next(k for g in CL.GROUPS for k in CL.OWN_LOOK[who][g] if CD.OWN[who].get(k) == 'eyes')
         look['face'].append((eyes, BASE))                    # (as the looks of VIce Studio without eyes get them)
+    # 2.2.0: a body without hands and feet (a list with body shapes only) keeps the character's own two: the look's body takes the
+    # place of the whole one, and no look of the game is without them
+    if look['body'] and not any((_role(who, k) or extra.get(k)) in ('hands', 'feet') for k, _ in look['body']):
+        look['body'] += [(k, BASE) for k in CL.OWN_LOOK[who]['body'] if CD.OWN[who].get(k) in ('hands', 'feet')]
     bad = _problems(who, look, extra)
     if bad:
         raise NpcError('refused', bad[0])

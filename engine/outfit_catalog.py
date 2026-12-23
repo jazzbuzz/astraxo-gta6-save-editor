@@ -10,7 +10,7 @@ save (the Outfit editor's own check does, as before).
   plain_words(types, name) -> [words] the plain words of a piece's type its name lacks ('balaclava', 'cargo'): more search words
   number_tones(vs)                    two colours of one style never have the same word: 'Black', 'Black 2', 'Black 3'
   lay(h) -> 'tights' | 'undies' | None   Lucia's fishnet tights and the underwear the Outfit editor lets share one wardrobe slot
-  fit(nth) -> {never, maybe}          wardrobe slots the game never wears together (fit audit, rules.json), for the page's tips
+  fit(nth) -> {never, maybe, one}     wardrobe slots the game never wears together (fit audit, rules.json), for the page's tips
   vest(h), head(h), PHOTO_LABELS      Save Garage 1.61.0's VEST TIP, HEAD TIP and PHOTO LOCK, for the page's tips
   fallback_name(h, row)               a name for a piece the game's text has none for: our catalogue's, else the item database's
 
@@ -199,12 +199,17 @@ def lay(h, tights, undies):
 _NEVER = (('106d71ba', '022bd537', 'hoodieJacket', (0, 1)), ('f3c4b861', '106d71ba', 'hoodieShirt', (0, 1)),
           ('025dd593', '3edc3c10', 'braTop', (0,)))
 _MAYBE = (('a037e99f', '54c8d2be', 'hatHelmet', (0, 1)),)
+# 2.2.0, pieces that cover the same part of the body from two places (870 different outfits in 557 saves of this PC, 2026-12-22): a
+# one-piece (1023711e: dress, boiler suit) never with a top or bottoms (14 outfits), Lucia's bodysuit or swimsuit (2d09b655) never with
+# a top (19 outfits, 9 would be chance; often with bottoms). No tip: the page and engine/wear_now.py take the other piece off
+_ONE = (('1023711e', '025dd593', (0, 1)), ('1023711e', '7b3af719', (0, 1)), ('1023711e', '2d09b655', (0,)), ('2d09b655', '025dd593', (0,)))
 
 
 def fit(nth):
-    """{never: [{a, b, k}], maybe: [{a, b, k}]} for character nth (0 Lucia, 1 Jason)."""
+    """{never: [{a, b, k}], maybe: [{a, b, k}], one: [{a, b}]} for character nth (0 Lucia, 1 Jason)."""
     return {'never': [{'a': a, 'b': b, 'k': k} for a, b, k, who in _NEVER if nth in who],
-            'maybe': [{'a': a, 'b': b, 'k': k} for a, b, k, who in _MAYBE if nth in who]}
+            'maybe': [{'a': a, 'b': b, 'k': k} for a, b, k, who in _MAYBE if nth in who],
+            'one': [{'a': a, 'b': b} for a, b, who in _ONE if nth in who]}
 
 
 # ---------------------------------------------------------------- Save Garage 1.61.0's tips

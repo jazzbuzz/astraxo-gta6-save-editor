@@ -14,15 +14,16 @@
 //   layers(v)        each piece drawn a little deeper for every layer of clothing over it, the skin one step more (fault D;
 //                    the stage turns the metres into a depth offset for the camera's distance)
 //   hats(v, opt)     strand hair (and mesh hair) under hats, helmets and masks is not drawn (fault A)
-//   heels(who, files) Lucia's stand in mid and high heels: the game's heels idle for the legs (fault G)
-//   standIn(v, THREE, need)  never bare: a plain grey vest and shorts drawn on the body where nothing covers chest or hips
+//   raised(THREE, v, root)  shoes with a heel: how far the foot goes down in them (2026-12-23, see there); stand() turns the feet into them
+//   whole(v, opt)    another person's look: its body whole and in one skin colour (2026-12-22, see there)
+//   skin(v, tone)    the body's skin in the colour the game gives it (2026-12-23 Match body to face, see there); null: as whole() left it
+//   standIn(v, THREE, need)  never bare: a plain top and shorts drawn on the body where nothing covers chest or hips
 //   bare(v, opt)     which of chest and hips nothing drawn covers (by slot, by the masks, by the cover pass)
 //
-// cover(), layers() and the heels data come from Save Garage by NotHGM (https://github.com/NotHGM/save-garage), GPL-3.0 with
+// cover() and layers() come from Save Garage by NotHGM (https://github.com/NotHGM/save-garage), GPL-3.0 with
 // the terms in NOTICE-SaveGarage, changed: ui/wardrobe/viewer.js coverAll / shellOf / covered and layering() of 1.63.1
-// (here on our viewer3d.js 1.56, which has no sgCover in its cull, and with a depth offset instead of a shader inset), and
-// ui/wardrobe/viewer-stances.js HEELS and the heels idle's leg bones (made by its tools/gen_wardrobe_stances.py from the
-// game's own clip). ui/sg3d/viewer3d.js stays byte for byte as Save Garage wrote it.
+// (here on our viewer3d.js 1.56, which has no sgCover in its cull, and with a depth offset instead of a shader inset).
+// ui/sg3d/viewer3d.js stays byte for byte as Save Garage wrote it.
 // Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
 // GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 (function () {
@@ -62,7 +63,7 @@
     const whole = typeof opt.whole === 'function' ? opt.whole : () => true;
     const owners = [];
     if (v.base && v.base.root) owners.push({root: v.base.root, base: true, hides: [], meshes: null});
-    for (const [k, s] of v.slots) if (!s.hidden) owners.push({root: s.root, key: k, hides: Array.isArray(s.hides) ? s.hides.filter(Array.isArray) : [], meshes: null});
+    for (const [k, s] of v.slots) if (!s.hidden) owners.push({root: s.root, key: k, hides: Array.isArray(s.hides) ? s.hides.filter(Array.isArray) : [], lies: s.lies instanceof Map ? s.lies : null, meshes: null});
     // the grey stand-in hangs under the body but is not skin: standIn() alone shows or hides it (a cull after a pose or a
     // body shape change showed it again under the clothes, review 2026-12-16)
     for (const o of owners) o.meshes = meshesOf(o.root).filter(m => m.geometry && m.geometry.index && !m.userData.s3dStandIn);
@@ -74,6 +75,17 @@
         for (let n = 1; n < 256; n++) hide[n] |= b[n];
       }
       return hide;
+    };
+    // 2026-12-22: the points of a mesh that a piece whose mask names it really lies on (stage3d.js cover): only there it is left
+    // out. null: a piece without that answer is among them, so its masks count whole, as the game has them
+    const liesOn = (own, o, layer, from) => {
+      let all = null, one = null;
+      for (const x of from) if (x !== own && !(skip.has(x) && skip.get(x).has(own)) && x.hides.some(h => h[0] === layer && realMask(h))) {
+        const l = x.lies && x.lies.get(o);
+        if (!l) return null;
+        if (!one) one = l; else { if (!all) all = one.slice(); for (let i = 0; i < l.length; i++) all[i] |= l[i]; }
+      }
+      return all || one;
     };
     // two pieces that mask each other (boots and trousers: the boots' shaft under the trousers, the trousers' leg under the
     // boots): both masks together cut a hole through both, and the skin shows (fit audit C, Jason's tactical outfit). The
@@ -124,16 +136,17 @@
         const r = layer ? regions(g) : null, hide = r ? maskFor(own, layer, from) : null;
         const c1 = U.s3dCover instanceof Uint8Array && U.s3dCover.length === g.getAttribute('position').count ? U.s3dCover : null;
         const c2 = U.s3dHat instanceof Uint8Array && U.s3dHat.length === g.getAttribute('position').count ? U.s3dHat : null;
-        o.visible = U.sgHidden !== true && !own.gone;
+        o.visible = U.sgHidden !== true && U.s3dNone !== true && !own.gone;   // s3dNone: stage3d-hair.js
+        tuckOn(g, c1 && c1.tuck || null);          // (the body: only the foot in a shoe with a heel, footIn)
         if (!hide && !c1 && !c2) {
           if (U.s3dCount != null) { g.index.array.set(all); g.index.needsUpdate = true; g.setDrawRange(0, Infinity); U.s3dCount = null; }
           continue;
         }
-        const keep = g.index.array, cov = c1 && c2 ? c1.map((x, i) => x | c2[i]) : c1 || c2;
+        const keep = g.index.array, cov = c1 && c2 ? c1.map((x, i) => x | c2[i]) : c1 || c2, lies = hide ? liesOn(own, o, layer, from) : null;
         let k = 0, byMask = 0;
         for (let t = 0; t < all.length; t += 3) {
           const a = all[t], b = all[t + 1], c = all[t + 2];
-          if (hide && hide[r[a]] && hide[r[b]] && hide[r[c]]) { byMask++; continue; }
+          if (hide && hide[r[a]] && hide[r[b]] && hide[r[c]] && (!lies || (lies[a] && lies[b] && lies[c]))) { byMask++; continue; }
           if (cov && cov[a] && cov[b] && cov[c]) continue;
           keep[k++] = a; keep[k++] = b; keep[k++] = c;
         }
@@ -156,8 +169,8 @@
   // (a hem, a cuff, an open front). A triangle with all three covered isn't drawn (cull). See-through outer pieces never
   // hide. Changed here: the face and head (layer HEAD) are never covered (Save Garage marks them in its own body files;
   // ours have no such mark), and hair is left to hats().
-  const COVER = Object.freeze({cell: 0.02, near: 0.03, side: 0.012, under: 0.02, facing: 0.5});
-  const HEAD = 'c31870ed';
+  const COVER = Object.freeze({cell: 0.02, near: 0.03, side: 0.012, under: 0.02, facing: 0.5, over: 0.005});
+  const HEAD = 'c31870ed', LOOSE = Object.freeze({cell: 0.06, near: 0.12, side: 0.06, under: 0.02, facing: 0.3, top: 0.03, low: 0.02});
   const coverCache = new Map();
   const ids = new WeakMap();
   let idNext = 0;
@@ -177,8 +190,8 @@
   })();
   function shellOf(THREE, m, Rinv) {
     const g = m.geometry, mm = new THREE.Matrix4().multiplyMatrices(Rinv, m.matrixWorld), key = mm.elements.map(x => x.toFixed(5)).join(',');
-    const pos = g.getAttribute('position');
-    if (pos.s3dShell && pos.s3dShell.key === key) return pos.s3dShell;
+    const at0 = g.getAttribute('position'), pos = home(at0);
+    if (at0.s3dShell && at0.s3dShell.key === key) return at0.s3dShell;
     const nor = g.getAttribute('normal'), n = pos.count, P = new Float32Array(n * 3), N = new Float32Array(n * 3);
     const p = new THREE.Vector3(), q = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(mm);
     const weld = new Map(), id = new Int32Array(n);
@@ -202,20 +215,186 @@
     }
     const edge = new Uint8Array(n);
     for (let i = 0; i < n; i++) edge[i] = open[id[i]];
-    return (pos.s3dShell = {key, P, N, edge, cells, normals: !!nor});
+    const loose = !!m.userData.s3dLoose, cellsL = loose ? new Map() : null;
+    let ylo = Infinity, yhi = -Infinity;
+    if (loose) for (let i = 0; i < n; i++) { const y = P[i * 3 + 1]; if (!edge[i]) { if (y < ylo) ylo = y; if (y > yhi) yhi = y; }
+      const h = hk(Math.floor(P[i * 3] / LOOSE.cell), Math.floor(y / LOOSE.cell), Math.floor(P[i * 3 + 2] / LOOSE.cell)); let l = cellsL.get(h); if (!l) cellsL.set(h, l = []); l.push(i); }
+    return (at0.s3dShell = {key, P, N, edge, cells, normals: !!nor, loose, cellsL, ylo, yhi});
   }
-  function covered(S, x, y, z, nx, ny, nz) {
-    const C = COVER.cell, cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C);
-    let best = -1, d2 = COVER.near * COVER.near;
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
-      const l = S.cells.get(hk(cx + i, cy + j, cz + k));
+  const hit = {d: 0, x: 0, y: 0, z: 0};       // of the last covered(): how far out of the cloth (under it: below 0), and the cloth's normal there
+  // rim: at the edge of the cloth too, what stands out of it right beside the edge (the foot in a closed shoe with a heel)
+  function covered(S, x, y, z, nx, ny, nz, rim = false) {
+    // 2026-12-23 loose: a stand-in model without masks (stage3d.js coverOnly), a little narrower than the body it is drawn on: the skin
+    // up to 12 cm out of it counts as under it, between its waist and its hems (Jason's thighs came through Tactical Cargos (Earthy Green) in
+    // big patches); only trousers: a top's sleeves end on the arm, and the skin beside them must stay
+    if (S.loose && (y > S.yhi - LOOSE.top || y < S.ylo + LOOSE.low)) return 0;
+    // 2026-12-23 (the owner: "we don't see any skin"): inside the trousers' own tube all skin goes: the cloth lies round the point on at least
+    // three of four sides at its height (within 3 cm up or down, 18 cm out); below the hem, above the waist (2-3 cm rims) and beside a leg it stays
+    if (S.loose) {
+      const C = LOOSE.cell, cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C); let side = 0;
+      for (let i = -3; i <= 3; i++) for (let j = -1; j <= 1; j++) for (let k = -3; k <= 3; k++) {
+        const l = S.cellsL.get(hk(cx + i, cy + j, cz + k));
+        if (l) for (const v of l) { const dx = S.P[v * 3] - x, dy = S.P[v * 3 + 1] - y, dz = S.P[v * 3 + 2] - z; if (Math.abs(dy) > 0.03 || dx * dx + dz * dz > 0.0324) continue; side |= Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 2) : (dz > 0 ? 4 : 8); }
+      }
+      if (((side & 1) + (side >> 1 & 1) + (side >> 2 & 1) + (side >> 3 & 1)) >= 3) { hit.d = 0; hit.x = nx; hit.y = ny; hit.z = nz; return 1; }
+    }
+    const L = S.loose ? LOOSE : COVER, C = L.cell || COVER.cell, cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C), r = S.loose ? 2 : 1, cells = S.loose ? S.cellsL : S.cells;
+    let best = -1, d2 = L.near * L.near;
+    for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (let k = -r; k <= r; k++) {
+      const l = cells.get(hk(cx + i, cy + j, cz + k));
       if (l) for (const v of l) { const e = (S.P[v * 3] - x) ** 2 + (S.P[v * 3 + 1] - y) ** 2 + (S.P[v * 3 + 2] - z) ** 2; if (e < d2) { d2 = e; best = v; } }
     }
-    if (best < 0 || S.edge[best] || !S.normals) return false;
+    if (best < 0 || (S.edge[best] && !S.loose && !rim) || !S.normals) return 0;   // (loose: its seams too, the y range above keeps the waist and the hems)
     const dx = x - S.P[best * 3], dy = y - S.P[best * 3 + 1], dz = z - S.P[best * 3 + 2];
     const d = dx * S.N[best * 3] + dy * S.N[best * 3 + 1] + dz * S.N[best * 3 + 2];
-    if (nx * S.N[best * 3] + ny * S.N[best * 3 + 1] + nz * S.N[best * 3 + 2] < COVER.facing) return false;
-    return d > -COVER.under && d2 - d * d < COVER.side * COVER.side;
+    if (nx * S.N[best * 3] + ny * S.N[best * 3 + 1] + nz * S.N[best * 3 + 2] < L.facing) return 0;
+    if (d <= -L.under || d2 - d * d >= L.side * L.side) return 0;
+    if (S.edge[best] && !S.loose && !(d > 0 && d2 - d * d < 6.4e-5)) return 0;   // (rim: within 8 mm)
+    hit.d = d; hit.x = S.N[best * 3]; hit.y = S.N[best * 3 + 1]; hit.z = S.N[best * 3 + 2];
+    return d > COVER.over ? 2 : 1;               // 2: it stands out of the cloth
+  }
+  // 2026-12-22: along a hem the skin goes on one triangle further under the cloth: a triangle beside open skin stays drawn. Without
+  // it a line of the open body was seen under a short shirt, a skirt, at a boot's edge. marks: 1 or 2 per point the cloth covers (2:
+  // it stands out of the cloth); a point marked 2 is let go only beside a wide piece of open skin (HEM triangles), not beside a
+  // small spot in the middle of the cloth; one marked 3 never (a foot in a narrow shoe with a heel). shut(a, b, c): the cloth covers a triangle that has a point without a mark
+  const HEM = 60;
+  // a mesh's points as its file has them (tuckOn moves a few of the drawn ones)
+  const home = pos => pos.s3dTuck ? pos.s3dTuck.home : pos;
+  function places(g) {                          // the points that stand at one place (a seam of the picture), as one number
+    const pos = g.getAttribute('position'), n = pos.count, from = home(pos);
+    let id = pos.s3dPlaces;
+    if (!id) {
+      const at = new Map(); id = new Uint32Array(n);
+      for (let i = 0; i < n; i++) {
+        const k = `${Math.round(from.getX(i) * 1e4)},${Math.round(from.getY(i) * 1e4)},${Math.round(from.getZ(i) * 1e4)}`;
+        let w = at.get(k); if (w == null) at.set(k, w = at.size);
+        id[i] = w;
+      }
+      pos.s3dPlaces = id;
+    }
+    return id;
+  }
+  // the same for clothes under clothes: their triangles beside a hem of the outer piece stay drawn, and from there on the points it
+  // covers go in under its surface (TUCK). A thick racing suit under a short-sleeved shirt began only below the sleeve, and the arm
+  // looked cut; drawn where it is, the suit came out through the shirt. A point beside open cloth stays in its place: moved too, a
+  // shoe's own lining came out at the trousers' hem. by: how far each point has to move (the mesh's own space).
+  // Answers {at: points, by: x, y, z of each} or null; the marks of the triangles that stay are taken off
+  const TUCK = 0.004;
+  function tuck(g, all, marks, by) {
+    const id = places(g), n = id.length, open = new Uint8Array(n), move = new Uint8Array(n), far = new Float32Array(n), best = new Int32Array(n).fill(-1);
+    for (let t = 0; t < all.length; t += 3) {
+      const a = all[t], b = all[t + 1], c = all[t + 2];
+      if (!(marks[a] && marks[b] && marks[c])) open[id[a]] = open[id[b]] = open[id[c]] = 1;
+    }
+    for (let t = 0; t < all.length; t += 3) {
+      const a = all[t], b = all[t + 1], c = all[t + 2];
+      if (open[id[a]] || open[id[b]] || open[id[c]]) for (const i of [a, b, c]) if (marks[i] && !open[id[i]]) move[id[i]] = 1;
+    }
+    for (let i = 0; i < n; i++) if (marks[i] && move[id[i]]) {
+      const l = by[i * 3] ** 2 + by[i * 3 + 1] ** 2 + by[i * 3 + 2] ** 2;
+      if (l > far[id[i]]) { far[id[i]] = l; best[id[i]] = i; }
+    }
+    const at = [], to = [];
+    for (let i = 0; i < n; i++) {
+      const w = best[id[i]];
+      if (w >= 0) { at.push(i); to.push(by[w * 3], by[w * 3 + 1], by[w * 3 + 2]); }
+      if (marks[i] && open[id[i]]) marks[i] = 0;
+    }
+    return at.length ? {at: Uint32Array.from(at), by: Float32Array.from(to)} : null;
+  }
+  // 2026-12-23 the foot in a closed shoe with a heel (and a sock in any): its points that stand out of the shoe go in under it (the ball of the foot and the little toe
+  // beside a narrow toe box, up to 1 cm). by: how far each point has to move (the mesh's own space, at rest). The points of one place go together,
+  // and with their neighbours: a point the cloth gave no answer for, among moved ones, stood out as a spike
+  function footIn(g, all, by) {
+    const id = places(g), n = id.length, move = new Map(), at = [], to = [], len = m => m[0] ** 2 + m[1] ** 2 + m[2] ** 2;
+    for (let i = 0; i < n; i++) { const m = [by[i * 3], by[i * 3 + 1], by[i * 3 + 2]], l = len(m), had = move.get(id[i]); if (l > 0 && !(had && len(had) >= l)) move.set(id[i], m); }
+    if (!move.size) return null;
+    for (let pass = 0; pass < 2; pass++) {
+      const near = new Map();                    // place -> [x, y, z of the moves beside it, how many, how many of them move]
+      for (let t = 0; t < all.length; t += 3) {
+        const p = [id[all[t]], id[all[t + 1]], id[all[t + 2]]];
+        if (!move.has(p[0]) && !move.has(p[1]) && !move.has(p[2])) continue;
+        for (let j = 0; j < 3; j++) { let s = near.get(p[j]); if (!s) near.set(p[j], s = [0, 0, 0, 0, 0]); for (let k = 1; k < 3; k++) { const m = move.get(p[(j + k) % 3]); s[3]++; if (m) { s[0] += m[0]; s[1] += m[1]; s[2] += m[2]; s[4]++; } } }
+      }
+      for (const [w, s] of near) {
+        const m = move.get(w);
+        if (m) move.set(w, [0, 1, 2].map(c => (m[c] + s[c] / s[3]) / 2)); else if (s[4] >= s[3] * 0.6) move.set(w, [0, 1, 2].map(c => s[c] / s[4]));
+      }
+    }
+    for (let i = 0; i < n; i++) { const m = move.get(id[i]); if (m) { at.push(i); to.push(m[0], m[1], m[2]); } }
+    return {at: Uint32Array.from(at), by: Float32Array.from(to)};
+  }
+  // the tights on such a foot go where its skin goes (footIn): each point as the nearest point of the skin, at rest. Moved on their own, a net
+  // with its large meshes was under the skin at the arch, and left where it was, it hung out beside the toe box
+  function withFoot(THREE, m, lift, cov, skin, Rinv) {
+    const t = skin && skin.userData.s3dCover && skin.userData.s3dCover.tuck;
+    if (!t || !lift) return;
+    const C = 0.012, cell = (x, y, z) => `${Math.floor(x / C)},${Math.floor(y / C)},${Math.floor(z / C)}`, p = new THREE.Vector3(), d = new THREE.Vector3(), near = new Map(), move = new Map();
+    const A = new THREE.Matrix4().multiplyMatrices(Rinv, skin.matrixWorld), a3 = new THREE.Matrix3().setFromMatrix4(A), from = home(posOf(skin));
+    t.at.forEach((i, k) => move.set(i, k));
+    const low = new Float32Array(from.count * 3);
+    for (let i = 0; i < from.count; i++) {
+      p.fromBufferAttribute(from, i).applyMatrix4(A).toArray(low, i * 3);
+      const c = cell(p.x, p.y, p.z), L = near.get(c); if (L) L.push(i); else near.set(c, [i]);
+    }
+    const B = new THREE.Matrix4().multiplyMatrices(Rinv, m.matrixWorld), back = new THREE.Matrix3().setFromMatrix4(B).invert(), pos = home(posOf(m)), own = new Map();
+    if (cov.tuck) cov.tuck.at.forEach((i, k) => own.set(i, [cov.tuck.by[k * 3], cov.tuck.by[k * 3 + 1], cov.tuck.by[k * 3 + 2]]));
+    for (let i = 0; i < pos.count; i++) if (lift.foot[i]) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(B);
+      let best = -1, far = C * C;
+      for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) for (const j of near.get(cell(p.x + x * C, p.y + y * C, p.z + z * C)) || []) {
+        const l = (low[j * 3] - p.x) ** 2 + (low[j * 3 + 1] - p.y) ** 2 + (low[j * 3 + 2] - p.z) ** 2;
+        if (l < far) { far = l; best = j; }
+      }
+      const k = best < 0 ? undefined : move.get(best);
+      if (k === undefined) own.delete(i); else own.set(i, d.fromArray(t.by, k * 3).applyMatrix3(a3).applyMatrix3(back).toArray());
+    }
+    cov.tuck = own.size ? {at: Uint32Array.from(own.keys()), by: Float32Array.from([...own.values()].flat())} : null;
+  }
+  // t: a tuck() answer or null. The points moved before go back first
+  function tuckOn(g, t) {
+    const pos = g.getAttribute('position'), was = pos.s3dTuck;
+    if ((was ? was.now : null) === t) return;
+    const T = was || (pos.s3dTuck = {home: pos.clone(), now: null}), H = T.home, B = T.body;   // (B: the body sliders' move, body() below)
+    if (T.now) for (const i of T.now.at) pos.setXYZ(i, H.getX(i) + (B ? B[i * 3] : 0), H.getY(i) + (B ? B[i * 3 + 1] : 0), H.getZ(i) + (B ? B[i * 3 + 2] : 0));
+    if (t) for (let k = 0; k < t.at.length; k++) { const i = t.at[k]; pos.setXYZ(i, H.getX(i) + t.by[k * 3] + (B ? B[i * 3] : 0), H.getY(i) + t.by[k * 3 + 1] + (B ? B[i * 3 + 1] : 0), H.getZ(i) + t.by[k * 3 + 2] + (B ? B[i * 3 + 2] : 0)); }
+    T.now = t; pos.needsUpdate = true;
+  }
+  // 2026-12-22 the body sliders on the figure (ui/stage3d-body.js): a mesh's points moved by B (x, y, z a point, the mesh's own space; null: the
+  // file's own place again) and its normals set to N (null: the file's own). The file's own positions and normals stay in home(), so the cover,
+  // the hats and the tattoos keep working from the body at rest; a tuck (tuckOn) goes on top
+  const plain = a => !a.isInterleavedBufferAttribute && a.itemSize === 3 && !a.normalized && a.array instanceof Float32Array && a.array.length === a.count * 3;
+  function body(pos, B, nor, N) {
+    if (pos && (B || (pos.s3dTuck && pos.s3dTuck.body))) {
+      const T = pos.s3dTuck || (pos.s3dTuck = {home: pos.clone(), now: null}), H = T.home; T.body = B || null;
+      if (plain(pos) && plain(H)) { const a = pos.array, h = H.array; if (B) for (let i = 0; i < a.length; i++) a[i] = h[i] + B[i]; else a.set(h); }   // (a slider drag: as quick as it can be)
+      else for (let i = 0; i < pos.count; i++) pos.setXYZ(i, H.getX(i) + (B ? B[i * 3] : 0), H.getY(i) + (B ? B[i * 3 + 1] : 0), H.getZ(i) + (B ? B[i * 3 + 2] : 0));
+      if (T.now) { const t = T.now; for (let k = 0; k < t.at.length; k++) { const i = t.at[k]; pos.setXYZ(i, pos.getX(i) + t.by[k * 3], pos.getY(i) + t.by[k * 3 + 1], pos.getZ(i) + t.by[k * 3 + 2]); } }
+      pos.needsUpdate = true;
+    }
+    if (nor && (N || nor.s3dTuck)) {
+      const U = nor.s3dTuck || (nor.s3dTuck = {home: nor.clone(), now: null}), H = U.home;
+      if (plain(nor) && plain(H)) nor.array.set(N || H.array);
+      else for (let i = 0; i < nor.count; i++) if (N) nor.setXYZ(i, N[i * 3], N[i * 3 + 1], N[i * 3 + 2]); else nor.setXYZ(i, H.getX(i), H.getY(i), H.getZ(i));
+      nor.needsUpdate = true;
+    }
+  }
+  function hem(g, all, marks, shut = null) {
+    const id = places(g), n = id.length;
+    const mine = new Uint8Array(n), up = new Int32Array(n).fill(-1), size = new Uint32Array(n);
+    let some = false;
+    for (let i = 0; i < n; i++) if (marks[i]) { mine[id[i]] = 1; some = true; }
+    if (!some) return;
+    const top = x => { while (up[x] !== x) x = up[x] = up[up[x]]; return x; };
+    for (let t = 0; t < all.length; t += 3) {   // the open triangles, and which of them hang together
+      const a = all[t], b = all[t + 1], c = all[t + 2], x = id[a], y = id[b], z = id[c];
+      if (marks[a] && marks[b] && marks[c] || shut && (mine[x] || mine[y] || mine[z]) && shut(a, b, c)) continue;
+      for (const w of [x, y, z]) if (up[w] < 0) { up[w] = w; size[w] = 0; }
+      const r = top(x);
+      for (const w of [top(y), top(z)]) { const q = top(r); if (w !== q) { up[w] = q; size[q] += size[w]; } }
+      size[top(x)]++;
+    }
+    for (let i = 0; i < n; i++) if (marks[i] && marks[i] !== 3 && up[id[i]] >= 0 && (marks[i] === 1 || size[top(id[i])] >= HEM)) marks[i] = 0;
   }
   // run.alive(): false when a newer look came (the job stops). Answers true when what is covered changed
   // the inner meshes and, for each, the meshes over it and the cache key of that pair (cover and coverNow share it)
@@ -227,16 +406,37 @@
       if (!skipHair) walk(root);
       return out;
     };
-    const pieces = [...v.slots.values()].filter(x => !x.hidden && x.layer).map(x => ({layer: x.layer, hides: (x.hides || []).filter(realMask).map(h => h[0]), meshes: under(x.root, x.hair)}));
+    const pieces = [...v.slots.values()].filter(x => !x.hidden && x.layer).map(x => ({layer: x.layer, rank: x.rank || 0, hides: [...(x.hides || []).filter(realMask).map(h => h[0]), ...(x.coverOnly || [])], meshes: under(x.root, x.hair)}));   // (2026-12-23 coverOnly: stage3d.js, a stand-in without masks)
     const inner = [...pieces.flatMap(pc => pc.meshes.map(m => ({m, layer: pc.layer, self: pc}))),
       ...under(v.base.root).map(m => ({m, layer: m.userData.sgLayer, self: null, body: true}))];
     for (const it of inner) {
-      it.outers = it.layer && !(it.body && it.layer === HEAD)
-        ? pieces.filter(pc => pc !== it.self && pc.hides.includes(it.layer)).flatMap(pc => pc.meshes).filter(m => m.visible !== false && !seeThrough(m)) : [];
-      it.key = it.outers.length ? `${aid(it.m.geometry.getAttribute('position'))}|${it.body ? 'b' : ''}|${it.outers.map(m => aid(m.geometry.getAttribute('position'))).sort().join(',')}` : '';
+      const o = overOf(it, pieces); it.outers = o.outers;
+      it.key = it.outers.length ? pairKey(it, it.outers, o.soft, inner) : '';
     }
     return inner;
   }
+  // the cover's cache: an inner mesh, the meshes over it (s: only by its kind, h: with a heel on this body) and, for tights in a closed shoe
+  // with a heel, the feet in them
+  const TIGHTS = '9583343f', SOCKS = 'fe838e0e', posOf = m => m.geometry.getAttribute('position');
+  const footOf = inner => (inner.find(x => x.body && x.layer === LOWER) || {}).m || null;
+  function pairKey(it, outers, soft, inner) {
+    const foot = it.layer === TIGHTS && outers.some(m => m.userData.s3dShut) ? footOf(inner) : null;
+    return `${aid(posOf(it.m))}|${it.body ? 'b' : ''}${foot ? 'f' + aid(posOf(foot)) : ''}|${outers.map(m => aid(posOf(m)) + (soft.has(m) ? 's' : '') + (m.userData.s3dHeel ? 'h' : '')).sort().join(',')}`;
+  }
+  // 2026-12-23 (FIGURE-1, inner clothes through outer ones at the slider ends: 301 points Lucia, 550 Jason): besides the pieces whose masks
+  // name a layer, a piece of an outer kind (a jacket over a top, a top over trousers: rank, stage3d.js) covers the part of an inner piece
+  // that lies right under it (within 2 cm, facing the same way: covered() 1), so the sliders cannot push it out; what stands out stays
+  const OPT = {rank: false};   // OFF: measured 2026-12-23 on Lucia (4 outfits x 8 bodies): inner points out of an outer one 307 -> 286 only; kept for a later try (_opt)
+  const overOf = (it, pieces) => {
+    const outers = [], soft = new Set();
+    if (!it.layer || (it.body && it.layer === HEAD)) return {outers, soft};
+    for (const pc of pieces) {
+      if (pc === it.self) continue;
+      const named = pc.hides.includes(it.layer), ranked = !named && OPT.rank && !it.body && !!it.self && it.self.rank > 0 && pc.rank > it.self.rank;
+      if (named || ranked) for (const m of pc.meshes) if (m.visible !== false && !seeThrough(m)) { outers.push(m); if (ranked) soft.add(m); }
+    }
+    return {outers, soft};
+  };
   // 2026-12-16 review (must-fix): at once, before a picture is drawn: each mesh gets the cover of what is over it NOW where
   // that pair is cached, else none. Old marks of a piece taken off or hidden never cut holes while cover() works it out
   function coverNow(THREE, v) {
@@ -255,33 +455,46 @@
     };
     v.base.root.updateMatrixWorld(true);
     const Rinv = v.base.root.matrixWorld.clone().invert();
-    const pieces = [...v.slots.values()].filter(x => !x.hidden && x.layer).map(x => ({layer: x.layer, hides: (x.hides || []).filter(realMask).map(h => h[0]), meshes: under(x.root, x.hair)}));
-    const inner = [...pieces.flatMap(pc => pc.meshes.map(m => ({m, layer: pc.layer, self: pc}))),
-      ...under(v.base.root).map(m => ({m, layer: m.userData.sgLayer, self: null, body: true}))];
-    const p = new THREE.Vector3(), mm = new THREE.Matrix4(), nv = new THREE.Vector3();
+    const pieces = [...v.slots.values()].filter(x => !x.hidden && x.layer).map(x => ({layer: x.layer, rank: x.rank || 0, hides: [...(x.hides || []).filter(realMask).map(h => h[0]), ...(x.coverOnly || [])], meshes: under(x.root, x.hair)}));   // (2026-12-23 coverOnly: stage3d.js, a stand-in without masks)
+    const inner = [...under(v.base.root).map(m => ({m, layer: m.userData.sgLayer, self: null, body: true})),      // (the body first: the tights go with its feet)
+      ...pieces.flatMap(pc => pc.meshes.map(m => ({m, layer: pc.layer, self: pc})))];
+    const p = new THREE.Vector3(), mm = new THREE.Matrix4(), nv = new THREE.Vector3(), lp = new THREE.Vector3(), ln = new THREE.Vector3(), AXIS = new THREE.Vector3(1, 0, 0);
     let changed = false, t0 = performance.now();
     const put = (m, c) => { if (m.userData.s3dCover !== c) { m.userData.s3dCover = c; changed = true; } };
     const breathe = async () => { if (performance.now() - t0 > 12) { await pause(); t0 = performance.now(); } return alive(); };
     for (const it of inner) {
-      const outers = it.layer && !(it.body && it.layer === HEAD)
-        ? pieces.filter(pc => pc !== it.self && pc.hides.includes(it.layer)).flatMap(pc => pc.meshes).filter(m => m.visible !== false && !seeThrough(m)) : [];
+      const {outers, soft} = overOf(it, pieces);
       if (!outers.length) { put(it.m, null); continue; }
-      const g = it.m.geometry, key = `${aid(g.getAttribute('position'))}|${it.body ? 'b' : ''}|${outers.map(m => aid(m.geometry.getAttribute('position'))).sort().join(',')}`;
+      const g = it.m.geometry, key = pairKey(it, outers, soft, inner);
       let cov = coverCache.get(key);
       if (!cov) {
-        const shells = [];
-        for (const m of outers) { shells.push(shellOf(THREE, m, Rinv)); if (!(await breathe())) return false; }
-        const pos = g.getAttribute('position'), nor = g.getAttribute('normal');
+        const shells = [], softs = [];
+        let lift = null;                          // (2026-12-23 a shoe with a heel: the foot, the tights, the trousers as they are in it)
+        for (const m of outers) { shells.push(shellOf(THREE, m, Rinv)); softs.push(soft.has(m)); if (m.userData.s3dHeel) lift = lift || lifted(THREE, v, it.m, m.userData.s3dHeel); if (!(await breathe())) return false; }
+        const pos = home(g.getAttribute('position')), nor = g.getAttribute('normal');
         if (!nor) { put(it.m, null); continue; }
         cov = new Uint8Array(pos.count);
         mm.multiplyMatrices(Rinv, it.m.matrixWorld);
-        const nm = new THREE.Matrix3().getNormalMatrix(mm);
+        const nm = new THREE.Matrix3().getNormalMatrix(mm), shut = !!lift && outers.some(m => m.userData.s3dShut), sock = !!lift && it.layer === SOCKS,
+          by = it.body && !shut ? null : new Float32Array(pos.count * 3), back = new THREE.Matrix3().setFromMatrix4(mm).invert();
         for (let i = 0; i < pos.count; i++) {
+          let out = 0;
           p.fromBufferAttribute(pos, i).applyMatrix4(mm);
           nv.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
-          for (const S of shells) if (covered(S, p.x, p.y, p.z, nv.x, nv.y, nv.z)) { cov[i] = 1; break; }
+          const x = nv.x, y = nv.y, z = nv.z;
+          if (lift) { lp.fromBufferAttribute(lift.pos, i).applyMatrix4(mm); if (lift.nor) ln.fromBufferAttribute(lift.nor, i).applyMatrix3(nm).normalize(); else ln.copy(nv); }
+          for (let q = 0; q < shells.length; q++) {
+            const S = shells[q], up = lift && outers[q].userData.s3dHeel, c = up ? covered(S, lp.x, lp.y, lp.z, ln.x, ln.y, ln.z, sock || it.body && !!outers[q].userData.s3dShut) : covered(S, p.x, p.y, p.z, x, y, z);
+            if (softs[q]) { if (c === 1 && !cov[i]) cov[i] = 1; continue; }   // (an outer by its kind only: what lies under it goes, nothing is moved)
+            if (c > cov[i]) cov[i] = c;
+            if (c && by && (!it.body || up && outers[q].userData.s3dShut) && hit.d + TUCK > out) { out = hit.d + TUCK; nv.set(hit.x, hit.y, hit.z).multiplyScalar(-out); if (up) nv.applyAxisAngle(AXIS, -lift.turn[i]); nv.applyMatrix3(back).toArray(by, i * 3); }
+            if (c === 2 && !by) break;
+          }
           if ((i & 1023) === 1023 && !(await breathe())) return false;
         }
+        const all = it.m.userData.sgIndex || g.index.array;
+        if (it.body || sock) { hem(g, all, cov); cov.tuck = by && footIn(g, all, by); } else cov.tuck = tuck(g, all, cov, by);
+        if (shut && it.layer === TIGHTS) withFoot(THREE, it.m, lift, cov, footOf(inner), Rinv);
         if (coverCache.size > 96) coverCache.delete(coverCache.keys().next().value);
         coverCache.set(key, cov);
       }
@@ -324,162 +537,516 @@
     return out;
   }
 
-  // ---- hair under hats (fault A: strand hair through every cap, 12-14 % of its points under caps and bucket hats). The
-  // game hides hair under a hat in its own way (no layer mask names the hair). Here: seen from the middle of the head,
-  // the hat's crown (its surfaces that face away from the head, not a brim or a visor) gives, per direction, how far out
-  // it reaches; a hair point in a direction the crown covers and not more than OUT beyond it is under the hat. A strand
-  // segment with a point under the hat is not drawn; mesh hair gets the same per vertex (s3dHat, used by cull()).
-  // opt: {hats: [piece roots], hoods: [roots of tops that may have a hood], hair: [hair roots], centre: THREE.Vector3 in the
-  // body's space or null}. Answers how many hair points were taken away.
-  // Review 2026-12-16: a hood up (a top, not a hat) let the hair through, and under a helmet or a cap the ponytail came out
-  // through the back of the shell. Now a top counts as a hat when it has a crown over the head (hoodUp above the middle of
-  // the head; then its surfaces from hoodLow up count, never its shoulders or a hood lying down), and when the crown closes
-  // the back of the head (back: half of the directions behind, down to 25 degrees under the middle), a strand that goes
-  // under it and hangs behind the head is not drawn at all, as the game's short hair under hats has none there
-  // az x el directions of 4 degrees (7 mm at 10 cm from the middle of the head), the crown sampled every 4 mm; a direction
-  // the samples missed takes its neighbours' reach (near the top of the head a direction is narrow and easily missed)
-  const HAT = Object.freeze({az: 90, el: 45, reach: 0.3, facing: 0.55, out: 0.03, step: 0.004, hoodUp: 0.06, hoodLow: -0.08, back: 0.5});
-  function hats(THREE, v, opt = {}) {
-    const hatRoots = (opt.hats || []).filter(Boolean), hoodRoots = (opt.hoods || []).filter(Boolean), hairRoots = (opt.hair || []).filter(Boolean);
-    if (!v.base || !v.base.root || !hairRoots.length) return 0;
-    v.base.root.updateMatrixWorld(true);
-    const Rinv = v.base.root.matrixWorld.clone().invert(), c = opt.centre;
-    const lines = [], meshes = [];
-    for (const r of hairRoots) r.traverse(o => { if (o.isLineSegments2 && o.geometry.getAttribute('instanceStart')) lines.push(o); else if (o.isMesh && o.geometry && o.geometry.index && !o.geometry.isInstancedBufferGeometry) meshes.push(o); });
-    // the crown, per direction: the farthest point of a surface facing away from the head
-    let R = null, closed = false;
-    if (c && (hatRoots.length || hoodRoots.length)) {
-      const P = new THREE.Vector3(), Q = new THREE.Vector3(), S = new THREE.Vector3(), N = new THREE.Vector3(), E = new THREE.Vector3(), X = new THREE.Vector3(), mm = new THREE.Matrix4();
-      R = new Float32Array(HAT.az * HAT.el);
-      let any = false;
-      for (const root of [...hatRoots, ...hoodRoots]) {
-        const hood = !hatRoots.includes(root), mine = hood ? new Float32Array(HAT.az * HAT.el) : R;
-        let up = !hood;
-        for (const o of meshesOf(root)) {
-          if (!o.geometry || !o.geometry.index) continue;
-          const pos = o.geometry.getAttribute('position'), all = o.userData.sgIndex || o.geometry.index.array;
-          mm.multiplyMatrices(Rinv, o.matrixWorld);
-          for (let t = 0; t + 2 < all.length; t += 3) {
-            P.fromBufferAttribute(pos, all[t]).applyMatrix4(mm); Q.fromBufferAttribute(pos, all[t + 1]).applyMatrix4(mm); S.fromBufferAttribute(pos, all[t + 2]).applyMatrix4(mm);
-            if (hood && Math.max(P.y, Q.y, S.y) - c.y < HAT.hoodLow) continue;      // a top's body and sleeves: quick no
-            N.subVectors(Q, P).cross(E.subVectors(S, P));
-            const area2 = N.length();
-            if (!(area2 > 0)) continue;
-            N.multiplyScalar(1 / area2);
-            const k = Math.min(40, Math.ceil(Math.max(P.distanceTo(Q), Q.distanceTo(S), S.distanceTo(P)) / HAT.step));
-            for (let i = 0; i <= k; i++) for (let j = 0; j <= k - i; j++) {
-              const u = k ? i / k : 1 / 3, w = k ? j / k : 1 / 3;
-              X.copy(P).multiplyScalar(1 - u - w).addScaledVector(Q, u).addScaledVector(S, w).sub(c);
-              const d = X.length();
-              if (!(d > 0.02) || d > HAT.reach) continue;
-              if (Math.abs(N.dot(X) / d) < HAT.facing) continue;          // a brim, a visor, a strap: not the crown
-              if (hood && X.y < HAT.hoodLow) continue;
-              if (X.y > HAT.hoodUp) up = true;
-              const b = bin(X.x / d, X.y / d, X.z / d);
-              if (mine[b] < d) { mine[b] = d; if (!hood) any = true; }
-            }
-          }
-        }
-        if (hood && up) for (let b = 0; b < mine.length; b++) if (mine[b] > R[b]) { R[b] = mine[b]; any = true; }
-      }
-      if (!any) R = null;
-      else for (let pass = 0; pass < 2; pass++) {
-        const was = R.slice();
-        for (let e = 0; e < HAT.el; e++) {
-          const lat = Math.cos((e + 0.5) / HAT.el * Math.PI - Math.PI / 2), w = Math.min(HAT.az >> 1, Math.ceil(1 / Math.max(0.05, lat)));
-          for (let a = 0; a < HAT.az; a++) {
-            if (was[e * HAT.az + a] > 0) continue;
-            let best = 0, n = 0;
-            for (let de = -1; de <= 1; de++) {
-              const ee = e + de;
-              if (ee < 0 || ee >= HAT.el) continue;
-              for (let da = -w; da <= w; da++) { const x = was[ee * HAT.az + (a + da + HAT.az) % HAT.az]; if (x > 0) { n++; if (x > best) best = x; } }
-            }
-            if (n >= 3) R[e * HAT.az + a] = best;    // inside the crown, not past its edge (an edge has neighbours on one side only)
-          }
-        }
-      }
-      if (R) {                                    // the back of the head, from the middle down to 25 degrees: closed?
-        const e0 = Math.floor((Math.PI / 2 - 25 * Math.PI / 180) / Math.PI * HAT.el), e1 = Math.floor(HAT.el / 2), wa = Math.round(HAT.az * 40 / 360);
-        let all = 0, on = 0;
-        for (let e = e0; e < e1; e++) for (let a = -wa; a < wa; a++) { all++; if (R[e * HAT.az + (a + HAT.az) % HAT.az] > 0) on++; }
-        closed = all > 0 && on >= all * HAT.back;
+  // ---- hair under hats (fault A, 2026-12-11: strand hair came through every cap). 2.2.0, written anew (the owner, 2026-12-22: "her
+  // hair, why is it missing", "even these small details ... someone wearing a hat", "like we don't see any skin"): until then a hat
+  // took away every strand it touched, and with them the ponytail and the hair at the back of the head.
+  // Nothing that could be seen is taken away any more. Seen from the middle of the head, in directions of one degree: how far out the skin
+  // is, how far out the hat is. Hair stays press under the hat; where the hat ends it comes out from under the rim bit by bit (skirt),
+  // never into the skin; the hole at the back of a cap is closed like the rest, so the hair shows in it and does not bulge out of it; the
+  // opening of a mask or a hood at the face and the top of a visor are open. A ponytail (strands that go far out through the back of the
+  // hat, gathered at one place) comes out as one through the hole of the cap, or from under its rim at the neck when it has none.
+  // Hair that comes to the hat from outside (long hair beside a mask, a ponytail over the strap of a visor) and is over it stays over it.
+  // A mask that is closed all around down to the neck has all the hair inside: none of it is drawn, nor what hangs down inside a hood.
+  // A top counts as a hat when it has a crown over the head; then all of it behind the head counts (the hair is inside the top), and in
+  // front only what is above hoodLow (hair that comes out of a hood lies on the chest). Mesh hair can't be pressed: what would come
+  // through is hidden per vertex (s3dHat, cull()).
+  // opt: {hats: [piece roots], hoods: [roots of tops that may have a hood], faces: [bandanas and neck gaiters: only a beard goes under
+  // them, the hair lies on them (stage3d-hair.js)], beards: Set of the strands that are a beard, hair: [hair roots], centre: THREE.Vector3
+  // in the body's space or null, lie: {push(p, low): p out of the neck and the clothes, front(x, y, z): over a top that is drawn nearer} or
+  // null}. Answers how many points of the hair were moved, or hidden.
+  // HAT, in metres: az x el: the directions; reach: farther out is no hat; skin: farther out is no head (the chest); inner: a surface
+  // deeper in the head than this share of the skin is the inside of a mask; press, lie: under the hat, over the skin; flat, skirt: from the
+  // rim on the hair is as flat as under it for so long (a strap is narrower than a piece of a strand), and rises over so long; over: this
+  // far outside the hat when it comes to it, a strand lies over it; buckle: a strap with its knot is at most this thick, a tail hangs
+  // over it; strands, long, gather, behind: a part of so many
+  // strands, most of them so long, that all begin within this of one place (the second when there are over 1000) behind this, is a tail
+  // or a bun; under: its tie lies so far under the hat; tiny, hole: an opening smaller than this (steradians) anywhere, or behind the
+  // head, is closed; low: below this (the sine) is the neck; roof: a hat that covers less than this share of the top of the head is a
+  // visor, a band or the straps of a mask: what is between them stays open, and a tail hangs over them; tight: a hood that lies closer
+  // over the head than this has all the hair inside; side: a tail beside the middle by more than this is one of two; tail: it reaches this
+  // far, or it is a bun; bend: what of it is turned down where it comes out at the neck
+  const HAT = Object.freeze({az: 360, el: 180, poke: 30, reach: 0.3, skin: 0.16, inner: 0.8, press: 0.003, lie: 0.0015, flat: 0.008, skirt: 0.035, over: 0.035, buckle: 0.045, long: 0.08, tiny: 0.02, hole: 0.9, hoodUp: 0.4, hoodLow: -0.08, low: -0.35, strands: 20, gather: [0.0175, 0.024], behind: -0.045, under: 0.015, roof: 0.6, tight: 0.006, side: 0.03, tail: 0.12, bend: 0.14});
+  const TURN = 2 * Math.PI, SKY = (() => {
+    const o = {sa: new Float64Array(HAT.az), ca: new Float64Array(HAT.az), se: new Float64Array(HAT.el), ce: new Float64Array(HAT.el)};
+    for (let a = 0; a < HAT.az; a++) { const t = (a + 0.5) / HAT.az * TURN - Math.PI; o.sa[a] = Math.sin(t); o.ca[a] = Math.cos(t); }
+    for (let e = 0; e < HAT.el; e++) { const t = (e + 0.5) / HAT.el * Math.PI - Math.PI / 2; o.se[e] = Math.sin(t); o.ce[e] = Math.cos(t); }
+    return o;
+  })();
+  // the direction (x, y, z), d long, as a number: rows of az from straight down to straight up
+  function bin(x, y, z, d = 1) {
+    const a = Math.min(HAT.az - 1, Math.floor((Math.atan2(x, z) + Math.PI) / TURN * HAT.az));
+    return Math.min(HAT.el - 1, Math.max(0, Math.floor((Math.asin(Math.max(-1, Math.min(1, y / d))) + Math.PI / 2) / Math.PI * HAT.el))) * HAT.az + a;
+  }
+  // the triangles of the meshes near the head, nine numbers each, seen from its middle; keep(x, y, z) of a triangle's middle says if it counts
+  function near(THREE, meshes, Rinv, c, keep) {
+    const out = [], M = new THREE.Matrix4(), V = new THREE.Vector3();
+    for (const o of meshes) {
+      const g = o.geometry, at = g && g.getAttribute('position');
+      if (!at || !g.index) continue;
+      const pos = home(at), n = pos.count, P = new Float32Array(n * 3), all = o.userData.sgIndex || g.index.array, far = HAT.reach * HAT.reach;
+      M.multiplyMatrices(Rinv, o.matrixWorld);
+      for (let i = 0; i < n; i++) { V.fromBufferAttribute(pos, i).applyMatrix4(M); P[i * 3] = V.x - c.x; P[i * 3 + 1] = V.y - c.y; P[i * 3 + 2] = V.z - c.z; }
+      for (let t = 0; t + 2 < all.length; t += 3) {
+        const i = all[t] * 3, j = all[t + 1] * 3, k = all[t + 2] * 3, x = (P[i] + P[j] + P[k]) / 3, y = (P[i + 1] + P[j + 1] + P[k + 1]) / 3, z = (P[i + 2] + P[j + 2] + P[k + 2]) / 3;
+        if (x * x + y * y + z * z > far || keep && !keep(x, y, z)) continue;
+        out.push(P[i], P[i + 1], P[i + 2], P[j], P[j + 1], P[j + 2], P[k], P[k + 1], P[k + 2]);
       }
     }
-    const under = (x, y, z) => {
-      const dx = x - c.x, dy = y - c.y, dz = z - c.z, d = Math.hypot(dx, dy, dz);
-      if (!(d > 0)) return false;
-      const r = R[bin(dx / d, dy / d, dz / d)];
-      return r > 0 && d < r + HAT.out;
+    return out;
+  }
+  // hit(direction, how far out, facing out) for every direction each triangle covers
+  function rays(T, hit) {
+    const A = [0, 0, 0], X = new Float64Array(9), half = Math.PI / 2, up = HAT.el / Math.PI, round = HAT.az / TURN;
+    for (let i = 0; i < T.length; i += 9) {
+      const ax = T[i], ay = T[i + 1], az = T[i + 2], bx = T[i + 3], by = T[i + 4], bz = T[i + 5], cx = T[i + 6], cy = T[i + 7], cz = T[i + 8];
+      const px = ay * bz - az * by, py = az * bx - ax * bz, pz = ax * by - ay * bx, qx = by * cz - bz * cy, qy = bz * cx - bx * cz, qz = bx * cy - by * cx, rx = cy * az - cz * ay, ry = cz * ax - cx * az, rz = cx * ay - cy * ax;
+      const det = ax * qx + ay * qy + az * qz;
+      if (Math.abs(det) < 1e-13) continue;                                // seen edge-on
+      let lo = half, hi = -half;
+      for (let k = 0; k < 3; k++) { const x = T[i + k * 3], y = T[i + k * 3 + 1], z = T[i + k * 3 + 2], e = Math.asin(Math.max(-1, Math.min(1, y / (Math.hypot(x, y, z) || 1)))); A[k] = Math.atan2(x, z); if (e < lo) lo = e; if (e > hi) hi = e; }
+      // a side seen from the middle of the head is an arc: it may go higher or lower than both its ends
+      X[0] = px; X[1] = py; X[2] = pz; X[3] = qx; X[4] = qy; X[5] = qz; X[6] = rx; X[7] = ry; X[8] = rz;
+      for (let k = 0; k < 3; k++) {
+        const nx = X[k * 3], ny = X[k * 3 + 1], nz = X[k * 3 + 2], n2 = nx * nx + ny * ny + nz * nz;
+        if (!(n2 > 0)) continue;
+        const f = i + k * 3, s = i + (k + 1) % 3 * 3, ux = -nx * ny, uy = n2 - ny * ny, uz = -nz * ny;
+        const one = (T[f + 1] * uz - T[f + 2] * uy) * nx + (T[f + 2] * ux - T[f] * uz) * ny + (T[f] * uy - T[f + 1] * ux) * nz, two = (uy * T[s + 2] - uz * T[s + 1]) * nx + (uz * T[s] - ux * T[s + 2]) * ny + (ux * T[s + 1] - uy * T[s]) * nz;
+        const most = Math.acos(Math.min(1, Math.abs(ny) / Math.sqrt(n2)));
+        if (one > 0 && two > 0) hi = Math.max(hi, most); else if (one < 0 && two < 0) lo = Math.min(lo, -most);
+      }
+      A.sort((x, y) => x - y);
+      const g0 = A[1] - A[0], g1 = A[2] - A[1], g2 = TURN - (A[2] - A[0]), gap = Math.max(g0, g1, g2);
+      let from = gap === g0 ? A[1] : gap === g1 ? A[2] : A[0], span = TURN - gap;
+      if (gap < Math.PI) { from = -Math.PI; span = TURN; if (ay + by + cy > 0) hi = half; else lo = -half; }     // straight up (or down) goes through it
+      const e0 = Math.max(0, Math.ceil((lo + half) * up - 0.52)), e1 = Math.min(HAT.el - 1, Math.floor((hi + half) * up - 0.48));
+      const a0 = Math.ceil((from + Math.PI) * round - 0.52), a1 = Math.min(a0 + HAT.az - 1, Math.floor((from + span + Math.PI) * round - 0.48));
+      for (let e = e0; e <= e1; e++) for (let a = a0; a <= a1; a++) {
+        const w = (a % HAT.az + HAT.az) % HAT.az, x = SKY.sa[w] * SKY.ce[e], y = SKY.se[e], z = SKY.ca[w] * SKY.ce[e];
+        const s = x * px + y * py + z * pz, t = x * qx + y * qy + z * qz, u = x * rx + y * ry + z * rz, sum = s + t + u;
+        if (sum === 0 || s / sum < -0.002 || t / sum < -0.002 || u / sum < -0.002) continue;
+        const d = det / sum;
+        if (d > 0.02 && d < HAT.reach) hit(e * HAT.az + w, d, sum > 0);
+      }
+    }
+  }
+  function bodyOf(v) {                          // the meshes of the body itself, without what is worn
+    const worn = new Set([...v.slots.values()].map(s => s.root)), out = [];
+    const walk = o => { if (worn.has(o)) return; if (o.isMesh && !o.userData.s3dStandIn && !o.isLineSegments2 && o.geometry) out.push(o); for (const x of o.children) walk(x); };
+    walk(v.base.root);
+    return out;
+  }
+  // the hat as the hair knows it: {at, top: how far out its inner and its outer side are (0: none there), on: 1 hat, 2 a hole that is
+  // closed, 0 open, most: how far out the hair may be, skin, hole: the hole for a tail or null, shut: 1 where no hair can be seen, or
+  // null, whole: a whole head of an animal (no hair can be seen anywhere), brim {r, y}: how far the hat reaches in each azimuth and how
+  // high that is, roof: how much of the top of the head it covers}; null: no hat over the head
+  function crown(THREE, v, hatRoots, hoodRoots, c, Rinv) {
+    const N = HAT.az * HAT.el, base = v.base.root, body = bodyOf(v);
+    const key = body.map(o => o.id).join(), had = base.userData.s3dHead;
+    let skin = had && had.key === key ? had.skin : null;
+    if (!skin) {
+      skin = new Float32Array(N);
+      rays(near(THREE, body, Rinv, c), (k, d, out) => { if (out && d < HAT.skin && d > skin[k]) skin[k] = d; });
+      base.userData.s3dHead = {key, skin};
+    }
+    const at = new Float32Array(N), top = new Float32Array(N), sides = (inn, out) => (k, d) => { if (d > skin[k] * HAT.inner) { if (!inn[k] || d < inn[k]) inn[k] = d; if (d > out[k]) out[k] = d; } };
+    let any = false, inside = null;                // inside: what lies in a top with its hood up
+    const cloth = new Float32Array(N);             // the outer side of the other tops: hair lies on a collar, not inside it
+    for (const r of hatRoots) { const T = near(THREE, meshesOf(r), Rinv, c); if (T.length) any = true; rays(T, sides(at, top)); }
+    const lie = r => rays(near(THREE, meshesOf(r), Rinv, c), (k, d, out) => { if (out && d > skin[k] - 0.005 && d < (skin[k] || 0.14) + 0.07 && d > cloth[k]) cloth[k] = d; });
+    for (const r of hoodRoots) {                  // up: over the head, from 50 degrees up
+      const mine = new Float32Array(N), far = new Float32Array(N), T = near(THREE, meshesOf(r), Rinv, c, (x, y, z) => y > HAT.hoodLow || z < -0.01);
+      if (!T.some((y, i) => i % 3 === 1 && y > 0.06)) { lie(r); continue; }
+      rays(T, sides(mine, far));
+      let all = 0, on = 0;
+      for (let e = Math.round(HAT.el * 140 / 180); e < HAT.el; e++) for (let a = 0; a < HAT.az; a++) { all += SKY.ce[e]; if (mine[e * HAT.az + a] > 0) on += SKY.ce[e]; }
+      if (on < all * HAT.hoodUp) { lie(r); continue; }
+      any = true;
+      inside ||= new Uint8Array(N);
+      const gap = [];                              // a tight one (a hazmat suit's, half of it at most 6 mm over the skin; a hoodie's is 9): nothing hangs out of it
+      for (let k = 0; k < N; k += 7) if (mine[k] > 0 && skin[k] && SKY.se[(k - k % HAT.az) / HAT.az] > HAT.low) gap.push(mine[k] - skin[k]);
+      const tight = gap.sort((x, y) => x - y)[gap.length >> 1] < HAT.tight;
+      if (tight) rays(near(THREE, meshesOf(r), Rinv, c, (x, y) => y > 1.8 * HAT.hoodLow), sides(mine, far));     // (the chin too: the beard)
+      for (let k = 0; k < N; k++) if (mine[k] > 0) {
+        if (!at[k] || mine[k] < at[k]) at[k] = mine[k];
+        if (far[k] > top[k]) top[k] = far[k];
+        const a = k % HAT.az, e = (k - a) / HAT.az;
+        if (tight || SKY.se[e] < HAT.low && SKY.ca[a] < 0) inside[k] = 1;
+      }
+    }
+    if (!any || !at.some(x => x > 0)) return null;
+    let roof = 0, sky = 0;
+    for (let e = Math.round(HAT.el * 5 / 6); e < HAT.el; e++) for (let a = 0; a < HAT.az; a++) { sky += SKY.ce[e]; if (at[e * HAT.az + a] > 0) roof += SKY.ce[e]; }
+    roof /= sky;
+    // a strap that lies inside the head (the end of a mask's loop) presses no hair; a tight ski mask lies as close and does
+    // 2026-12-23 (lead, seen live: Dre'Quan's nose and lips through a bandana made for Jason's face): where the face is out through the mask and the
+    // mask is all around that place, it goes in under it (pokes): poke = how far out the mask is there. A strap has nothing over or under it
+    let poke = null;
+    if (roof < HAT.roof) {
+      const sunk = [];
+      for (let k = 0; k < N; k++) if (top[k] && top[k] < skin[k] + HAT.lie) { sunk.push(k, top[k]); at[k] = top[k] = 0; }
+      const seen = (k, da, de) => { const a = k % HAT.az, e = (k - a) / HAT.az; for (let i = 1; i <= HAT.poke; i++) { const f = e + de * i; if (f < 0 || f >= HAT.el) return false; if (at[f * HAT.az + (a + da * i + HAT.az) % HAT.az] > 0) return true; } return false; };
+      for (let q = 0; q < sunk.length; q += 2) { const k = sunk[q]; if (seen(k, 1, 0) && seen(k, -1, 0) && seen(k, 0, 1) && seen(k, 0, -1)) (poke ||= new Float32Array(N))[k] = sunk[q + 1]; }
+    } else {
+      // a thin strap at the nape, well below the hat (a campaign hat's): the hair falls over it, so what is below the brim presses none.
+      // end: where the hat ends in each azimuth (at the ears the strap begins at the brim: there it is where its neighbours end)
+      const end = new Int16Array(HAT.az).fill(-1), is = (e, a) => at[e * HAT.az + a] > 0;
+      let low = 0;
+      for (let a = 0; a < HAT.az; a++) if (SKY.ca[a] < 0.35) {
+        let e = HAT.el - 1;
+        while (e >= 0 && !is(e, a)) e--;
+        while (e >= 0 && is(e, a)) e--;
+        end[a] = e;
+        for (let open = 0, from = -1; e >= 0; e--) {
+          if (is(e, a)) { if (from < 0) from = e; } else if (from < 0) open++; else { if (open >= 9 && from - e <= 14 && SKY.se[from] < -0.42) low++; from = -1; open = 1; }
+        }
+      }
+      if (low > 20) for (let a = 0; a < HAT.az; a++) if (end[a] >= 0) {
+        const l = [];
+        for (let i = -12; i <= 12; i++) { const b = end[(a + i + HAT.az) % HAT.az]; if (b >= 0) l.push(b); }
+        const m = l.sort((x, y) => x - y)[l.length >> 1];
+        for (let e = end[a] < m - 4 ? m : end[a]; e >= 0; e--) at[e * HAT.az + a] = top[e * HAT.az + a] = 0;
+      }
+    }
+    if (!at.some(x => x > 0)) return null;
+    // the openings: what is not covered and hangs together
+    const on = new Uint8Array(N), seen = new Uint8Array(N), stack = [], cell = TURN / HAT.az * Math.PI / HAT.el, step = Math.PI / HAT.el;
+    for (let k = 0; k < N; k++) if (at[k] > 0) on[k] = 1;
+    let hole = null;
+    for (let k0 = 0; k0 < N; k0++) {
+      if (on[k0] === 1 || seen[k0]) continue;
+      const part = [], rim = new Set();
+      let size = 0, x = 0, y = 0, z = 0, low = false, top = false;
+      seen[k0] = 1; stack.push(k0);
+      const go = k => { if (on[k] === 1) rim.add(k); else if (!seen[k]) { seen[k] = 1; stack.push(k); } };
+      while (stack.length) {
+        const k = stack.pop(), a = k % HAT.az, e = (k - a) / HAT.az, w = SKY.ce[e] * cell;
+        part.push(k); size += w; x += w * SKY.sa[a] * SKY.ce[e]; y += w * SKY.se[e]; z += w * SKY.ca[a] * SKY.ce[e];
+        go(e * HAT.az + (a + 1) % HAT.az); go(e * HAT.az + (a + HAT.az - 1) % HAT.az);
+        if (e) go(k - HAT.az); else if (!low) { low = true; for (let i = 0; i < HAT.az; i++) go(i); }
+        if (e < HAT.el - 1) go(k + HAT.az); else if (!top) { top = true; for (let i = 0; i < HAT.az; i++) go(e * HAT.az + i); }
+      }
+      const l = Math.hypot(x, y, z) || 1;
+      if (!rim.size || !(size < HAT.tiny || roof > HAT.roof && !low && !top && size < HAT.hole && z / l < -0.25)) continue;
+      const R = [...rim].map(k => { const a = k % HAT.az, e = (k - a) / HAT.az; return [SKY.sa[a] * SKY.ce[e], SKY.se[e], SKY.ca[a] * SKY.ce[e], at[k]]; });
+      let sum = 0;
+      for (const k of part) {
+        const a = k % HAT.az, e = (k - a) / HAT.az, X = SKY.sa[a] * SKY.ce[e], Y = SKY.se[e], Z = SKY.ca[a] * SKY.ce[e];
+        let w = 0, d = 0;
+        for (const r of R) { const q = 1 / ((r[0] - X) ** 2 + (r[1] - Y) ** 2 + (r[2] - Z) ** 2); w += q; d += q * r[3]; }
+        at[k] = d / w; on[k] = 2; sum += at[k];
+      }
+      if (size > 0.04 && z / l < -0.25 && (!hole || size > hole.size)) hole = {size, x: x / l, y: y / l, z: z / l, d: sum / part.length};
+    }
+    // how far every direction is from the nearest one that from() names (radians), and how far out the hat is there
+    const spread = from => {
+      const away = new Float32Array(N).fill(9), rim = new Float32Array(N);
+      for (let k = 0; k < N; k++) if (from(k)) { away[k] = 0; rim[k] = at[k]; }
+      for (let turn = 0; turn < 4; turn++) {
+        const back = turn & 1, s = back ? 1 : -1;
+        for (let i = 0; i < HAT.el; i++) {
+          const e = back ? HAT.el - 1 - i : i, da = SKY.ce[e] * TURN / HAT.az, dd = Math.hypot(da, step), ee = e + s;
+          for (let j = 0; j < HAT.az; j++) {
+            const a = back ? HAT.az - 1 - j : j, k = e * HAT.az + a;
+            if (!away[k]) continue;
+            const q = e * HAT.az + (a + s + HAT.az) % HAT.az;
+            if (away[q] + da < away[k]) { away[k] = away[q] + da; rim[k] = rim[q]; }
+            if (ee < 0 || ee >= HAT.el) continue;
+            for (let b = -1; b <= 1; b++) { const p = ee * HAT.az + (a + b + HAT.az) % HAT.az, d = away[p] + (b ? dd : step); if (d < away[k]) { away[k] = d; rim[k] = rim[p]; } }
+          }
+        }
+      }
+      return {away, rim};
     };
-    const p = new THREE.Vector3(), mm = new THREE.Matrix4();
-    let taken = 0;
+    const {away, rim} = spread(k => on[k]), most = new Float32Array(N);
+    for (let k = 0; k < N; k++) {
+      // tight on the skin: half way between the two; in the hole of a cap the hair shows, so there it keeps some height
+      if (on[k]) { most[k] = on[k] === 2 ? Math.max(skin[k] + 0.006, at[k] + 0.002) : at[k] - Math.min(HAT.press, Math.max(0.0008, (at[k] - skin[k]) / 2)); continue; }
+      const d = Math.max(0, away[k] * rim[k] - HAT.flat);
+      most[k] = d < HAT.skirt ? Math.max(skin[k] + HAT.lie, rim[k] - HAT.press + 0.8 * d + d * d / 0.012, cloth[k] && cloth[k] + 0.004) : Infinity;
+    }
+    // under a wide brim the hair comes out from where the brim begins, in the same way as from under a rim: not at once as far as the
+    // brim reaches (it came through it)
+    for (let a = 0; a < HAT.az; a++) for (let e = HAT.el - 2, from = 0, d = -1; e >= 0; e--) {
+      const k = e * HAT.az + a, up = k + HAT.az;
+      if (d < 0) { if (on[k] === 2 || on[up] !== 1 || most[k] < most[up] + 0.004) continue; from = most[up]; d = 0; }
+      d += step * from;
+      const m = from + 0.8 * d + d * d / 0.012;
+      if (d > HAT.skirt || m >= most[k]) d = -1; else most[k] = Math.max(skin[k] + HAT.lie, m);
+    }
+    // its brim: the farthest it reaches in every azimuth, and how high that is (the farthest of 10 degrees to each side)
+    const brim = {r: new Float32Array(HAT.az), y: new Float32Array(HAT.az)}, r0 = new Float32Array(HAT.az), y0 = new Float32Array(HAT.az);
+    for (let k = 0; k < N; k++) if (on[k] === 1) { const a = k % HAT.az, e = (k - a) / HAT.az, r = top[k] * SKY.ce[e]; if (r > r0[a]) { r0[a] = r; y0[a] = top[k] * SKY.se[e]; } }
+    for (let a = 0; a < HAT.az; a++) for (let i = -10; i <= 10; i++) { const b = (a + i + HAT.az) % HAT.az; if (r0[b] > brim.r[a]) { brim.r[a] = r0[b]; brim.y[a] = y0[b]; } }
+    // closed all around, over the head and at the neck: everything under it is out of sight, but for the edge of a hole. Or a whole
+    // animal's head over the face and the nape whose neck piece lies open on the shoulders (a helmet reaches less far down)
+    const share = (low, high, side = 0, wide = 180) => {
+      let n = 0, all = 0;
+      for (let e = Math.round((low + 90) * HAT.el / 180); e < Math.round((high + 90) * HAT.el / 180); e++) for (let i = -wide; i < wide; i++, all++) if (on[e * HAT.az + Math.round((side + i + 360) % 360 * HAT.az / 360)]) n++;
+      return n / all;
+    };
+    let shut = inside;
+    const neck = share(60, 90) > 0.9 ? share(-72, -50) : 0, whole = neck <= 0.9 && neck > 0.44 && share(-42, -30, 0, 100) > 0.95 && share(-20, 30, 180, 50) > 0.9;
+    if (neck > 0.9 || whole) {
+      const edge = hole ? spread(k => on[k] === 2).away : null;
+      shut ||= new Uint8Array(N);
+      for (let k = 0; k < N; k++) if (on[k] === 1 && !(edge && edge[k] * at[k] < 0.015)) shut[k] = 1;
+    }
+    return {at, top, on, most, skin, hole, shut, whole, brim, roof, poke};
+  }
+  // what of the head itself comes out through a hat (the ears through a ski mask) goes in under its outer side; H null: back to its place
+  function pokes(THREE, v, H, c, Rinv) {
+    const M = new THREE.Matrix4(), p = new THREE.Vector3(), turn = new THREE.Matrix3();
+    for (const o of bodyOf(v)) {
+      const g = o.geometry, pos = g.getAttribute('position'), from = home(pos), at = [], by = [];
+      if (H) {
+        M.multiplyMatrices(Rinv, o.matrixWorld);
+        turn.setFromMatrix4(M).invert();
+        for (let i = 0; i < pos.count; i++) {
+          p.fromBufferAttribute(from, i).applyMatrix4(M).sub(c);
+          const d = p.length();
+          if (!(d > 0.02) || d > HAT.skin) continue;
+          const k = bin(p.x, p.y, p.z, d), t = H.on[k] === 1 ? H.top[k] : H.poke ? H.poke[k] : 0;
+          if (!t || d < t - 0.001 || d > t + 0.03) continue;
+          p.multiplyScalar((t - 0.002) / d - 1).applyMatrix3(turn);
+          at.push(i); by.push(p.x, p.y, p.z);
+        }
+      }
+      if (at.length || pos.s3dTuck) tuckOn(g, at.length ? {at: Uint32Array.from(at), by: Float32Array.from(by)} : null);
+    }
+  }
+  // how much of the step in front of a jacket (3.5 cm) a point of the hair may take under the hat's brim (k: its direction, r: how far it is
+  // from the head's middle line, y: its height): not more than it is below the brim, or it would show through a visor
+  const beside = (H, k, r, y) => { const a = k % HAT.az; return Math.min(1, Math.max(0, (H.brim.y[a] - y) / 0.035, (r - H.brim.r[a]) / 0.01)); };
+  function hats(THREE, v, opt = {}) {
+    const hatRoots = (opt.hats || []).filter(Boolean), hoodRoots = (opt.hoods || []).filter(Boolean), hairRoots = (opt.hair || []).filter(Boolean);
+    if (!v.base || !v.base.root) return 0;
+    v.base.root.updateMatrixWorld(true);
+    const Rinv = v.base.root.matrixWorld.clone().invert(), c = opt.centre, lines = [], meshes = [];
+    // what is not shown (the own hair while another hairstyle is on) has no part in it: its ponytail would decide where the tie is
+    const walk = o => { if (o.visible === false || o.userData.sgHidden === true) return; if (o.isLineSegments2 && o.geometry.getAttribute('instanceStart')) lines.push(o); else if (o.isMesh && o.geometry && o.geometry.index && !o.geometry.isInstancedBufferGeometry) meshes.push(o); for (const x of o.children) walk(x); };
+    for (const r of hairRoots) walk(r);
+    const over = (opt.faces || []).filter(Boolean), beards = opt.beards || new Set();
+    const hat = c && (hatRoots.length || hoodRoots.length) ? crown(THREE, v, hatRoots, hoodRoots, c, Rinv) : null;
+    const mask = c && over.length ? crown(THREE, v, [...hatRoots, ...over], hoodRoots, c, Rinv) : hat;    // what the face and a beard are under
+    pokes(THREE, v, mask, c, Rinv);
+    const p = new THREE.Vector3(), mm = new THREE.Matrix4(), plans = [];
+    let moved = 0;
     for (const l of lines) {
-      const g = l.geometry, a = g.getAttribute('instanceStart'), data = a.data, U = l.userData;
+      const g = l.geometry, a = g.getAttribute('instanceStart'), data = a.data, U = l.userData, H = beards.has(l) ? mask : hat;
       if (!U.s3dPos || U.s3dPos.length !== data.array.length) {
         U.s3dPos = data.array.slice();
         const ca = g.getAttribute('instanceColorStart');
         U.s3dCol = ca ? ca.data.array.slice() : null;
+        U.s3dMore = null;
       }
+      // (what stage3d-hair.js knows of each piece: how it sways and how wide it is; how far it is drawn in front of a jacket)
+      const more = ['s3dLoose', 's3dAhead'].map(n => g.getAttribute(n)).filter(Boolean), kept = U.s3dMore || (U.s3dMore = more.map(a => a.array.slice()));
       const ca = g.getAttribute('instanceColorStart'), src = U.s3dPos, col = U.s3dCol, stride = data.stride, segs = src.length / stride;
-      if (!R) {                                   // no hat: every strand again
-        if (U.s3dKept != null) { data.array.set(src); data.needsUpdate = true; if (ca && col) { ca.data.array.set(col); ca.data.needsUpdate = true; } g.instanceCount = Infinity; U.s3dKept = null; }
+      if (!H) {                                   // no hat: every strand again
+        if (U.s3dKept != null) { data.array.set(src); data.needsUpdate = true; if (ca && col) { ca.data.array.set(col); ca.data.needsUpdate = true; } more.forEach((a, i) => { a.array.set(kept[i]); a.needsUpdate = true; }); g.instanceCount = Infinity; U.s3dKept = U.cosGeo = null; }   // (cosGeo: stage3d-cosmetics.js takes its copy of a beard from here again)
         continue;
       }
-      mm.multiplyMatrices(Rinv, l.matrixWorld);
-      const dst = data.array, cd = ca && col ? ca.data.array : null, cs = ca ? ca.data.stride : 0, eo = g.getAttribute('instanceEnd').offset;
-      const gone = new Uint8Array(segs);
-      for (let s = 0; s < segs; s++) {
-        const o = s * stride;
-        p.set(src[o + a.offset], src[o + a.offset + 1], src[o + a.offset + 2]).applyMatrix4(mm);
-        let hide = under(p.x, p.y, p.z);
-        if (!hide) { p.set(src[o + eo], src[o + eo + 1], src[o + eo + 2]).applyMatrix4(mm); hide = under(p.x, p.y, p.z); }
-        gone[s] = hide ? 1 : 0;
-      }
-      if (closed) {                               // a strand: segments in a row, each starting where the one before ended
-        for (let s0 = 0; s0 < segs;) {
-          let s1 = s0 + 1;
-          while (s1 < segs && src[s1 * stride + a.offset] === src[(s1 - 1) * stride + eo] && src[s1 * stride + a.offset + 1] === src[(s1 - 1) * stride + eo + 1]
-            && src[s1 * stride + a.offset + 2] === src[(s1 - 1) * stride + eo + 2]) s1++;
-          let touch = false, behind = false;
-          for (let s = s0; s < s1; s++) {
-            if (gone[s]) { touch = true; continue; }
-            const o = s * stride;
-            p.set(src[o + eo], src[o + eo + 1], src[o + eo + 2]).applyMatrix4(mm);
-            if (p.z < c.z) behind = true;
+      const to = new THREE.Matrix4().multiplyMatrices(Rinv, l.matrixWorld), so = a.offset, eo = g.getAttribute('instanceEnd').offset;
+      // its strands: pieces in a row, each starting where the one before ended; starts: where each begins, and the end
+      const starts = [0];
+      for (let q = 1; q < segs; q++) if (src[q * stride + so] !== src[(q - 1) * stride + eo] || src[q * stride + so + 1] !== src[(q - 1) * stride + eo + 1] || src[q * stride + so + 2] !== src[(q - 1) * stride + eo + 2]) starts.push(q);
+      starts.push(segs);
+      plans.push({name: l.name || '', g, so, eo, data, U, H, ca, src, col, stride, segs, more, kept, to, back: to.clone().invert(), starts, hid: new Uint8Array(segs), front: new Float32Array(segs * 2).fill(1), at: null, tie: null, over: null, move: null, free: false});   // hid: a piece that is out of sight, front: how much of s3dAhead each end may keep
+    }
+    // a ponytail or a bun, and what the hat does with it: over (its tie is in the open, or this is a visor, a band, the straps of a
+    // mask), or it comes out at the back (move)
+    for (const x of hat && !hat.shut ? plans : []) {
+      const T = x.H === hat && !/beard/i.test(x.name) ? tieOf(x, c, p) : null;
+      if (!T) continue;
+      if (hat.roof < HAT.roof) x.over = swing(x, hat, T, c, p); else if (hat.on[bin(T.x, T.y, T.z)]) {
+        x.move = tailTo(THREE, hat, T);
+        x.through = !!hat.hole && Math.abs(T.x) <= HAT.side;
+        if (x.move && !x.through && opt.lie) { x.droop = droop(x, T, p); if (x.droop) { x.droop.by = x.move; x.move = null; } }
+      } else x.free = true;
+      x.tie = T;
+    }
+    const X = [], Y = [], Z = [], D = [], K = [], state = [];
+    for (const plan of plans) {
+      if (plan.droop) { moved += hang(plan, hat, c, p, opt.lie); continue; }
+      if (plan.move) continue;
+      const {src, stride, so, eo, H, starts, segs, back, over: S, free} = plan, at = plan.at = new Float32Array(segs * 6);    // each piece's start and end as they go under the hat
+      for (let q = 0; q + 1 < starts.length; q++) {
+        const s0 = starts[q], n = starts[q + 1] - s0;
+        for (let i = 0; i <= n; i++) {
+          const o = i < n ? (s0 + i) * stride + so : (s0 + n - 1) * stride + eo;
+          p.set(src[o], src[o + 1], src[o + 2]).applyMatrix4(plan.to);
+          const x = X[i] = p.x - c.x, y = Y[i] = p.y - c.y, z = Z[i] = p.z - c.z, d = D[i] = Math.hypot(x, y, z) || 1e-6;
+          K[i] = bin(x, y, z, d);
+        }
+        // where each point is: 0 on the head, under the hat; 1 in the open; 2 over the hat. From the open it is decided where the hat
+        // begins, not at the skirt around it
+        let now = H.most[K[0]] === Infinity ? 1 : 0, open = 0, run = 0;
+        for (let i = 0; i <= n; i++) {
+          const k = K[i], on = H.on[k];
+          if (S) now = 2;
+          else if (free) now = on === 1 ? 0 : 1;        // (a low tail beside a hat: only a brim over it matters)
+          else if (H.most[k] === Infinity) { now = 1; open = i + 1; } else if (now === 1 && on) {
+            now = D[i] > (on === 1 ? H.top[k] : H.most[k]) + HAT.over || Z[i] > 0 && Y[i] < HAT.low * D[i] ? 2 : 0;
+            state.fill(now, open, i);
           }
-          if (touch && behind) gone.fill(1, s0, s1);
-          s0 = s1;
+          state[i] = now;
+        }
+        let gone = false, was = false, off = 1;     // off: how much of the step in front of a jacket it may take, from the rim of the hat on
+        for (let i = 0; i <= n; i++) {
+          const k = K[i], d = D[i], o = i < n ? (s0 + i) * stride + so : (s0 + n - 1) * stride + eo;
+          let u = !state[i] && d > H.most[k] ? H.most[k] / d : 1, side = 0;
+          const l = i ? Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1], Z[i] - Z[i - 1]) : 0;
+          run += l;
+          off = !state[i] && H.on[k] === 1 ? -0.5 : Math.min(1, off + l / 0.02);
+          if (S) {                                 // the same way out for all of the tail at this height, from the tie on
+            const b = Math.max(0, Math.min(S.by.length - 1, (Y[i] - S.y0) / S.step)), e = Math.floor(b), f = Math.min(1, run / 0.025);
+            side = (S.by[e] + ((S.by[e + 1] ?? S.by[e]) - S.by[e]) * (b - e)) * f * f * (3 - 2 * f);
+          }
+          const ahead = off > 0 ? off * beside(H, k, Math.hypot(X[i], Z[i]), Y[i]) : 0;
+          if (u !== 1 || side) { p.set(c.x + X[i] * u + side * (S ? S.x : 0), c.y + Y[i] * u, c.z + Z[i] * u + side * (S ? S.z : 0)).applyMatrix4(back); moved++; } else p.set(src[o], src[o + 1], src[o + 2]);
+          if (i < n) { const e = (s0 + i) * 6; at[e] = p.x; at[e + 1] = p.y; at[e + 2] = p.z; plan.front[(s0 + i) * 2] = ahead; }
+          if (i) { const e = (s0 + i) * 6 - 3; at[e] = p.x; at[e + 1] = p.y; at[e + 2] = p.z; plan.front[(s0 + i) * 2 - 1] = ahead; }
+          if (H.whole || H.shut && !state[i] && H.shut[k]) gone = true;     // in a closed mask, and so is the rest of it
+          if (i && gone && was) plan.hid[s0 + i - 1] = 1;
+          was = gone;
         }
       }
+    }
+    // a point of the tail in its new place; when it does not go through a hole of the hat it comes out from under the rim, so there it stays under it
+    const put = (dst, i, src, j, d, M, back, through) => {
+      dst[i] = src[j] + d.x; dst[i + 1] = src[j + 1] + d.y; dst[i + 2] = src[j + 2] + d.z;
+      if (through) return;
+      p.set(dst[i], dst[i + 1], dst[i + 2]).applyMatrix4(M).sub(c);
+      const far = p.length() || 1e-6, most = hat.most[bin(p.x, p.y, p.z, far)];
+      if (far <= most) return;
+      p.multiplyScalar(most / far).add(c).applyMatrix4(back);
+      dst[i] = p.x; dst[i + 1] = p.y; dst[i + 2] = p.z;
+    };
+    for (const {g, so, eo, data, U, ca, src, col, stride, segs, more, kept, hid, front, at, back, to, move, through, ahead} of plans) {
+      const dst = data.array, cd = ca && col ? ca.data.array : null, cs = ca ? ca.data.stride : 0, d = move && move.clone().applyMatrix3(new THREE.Matrix3().setFromMatrix4(back));
       let k = 0;
       for (let s = 0; s < segs; s++) {
-        const o = s * stride;
-        if (gone[s]) { taken++; continue; }
-        if (k !== s || U.s3dKept != null) {        // from the kept copy: an earlier hat left other strands here
-          dst.set(src.subarray(o, o + stride), k * stride);
-          if (cd) cd.set(col.subarray(s * cs, s * cs + cs), k * cs);
-        }
+        if (hid[s]) continue;
+        // from the kept copy: an earlier hat left other strands here
+        const o = s * stride, x = k * stride + so, y = k * stride + eo;
+        if (d) { put(dst, x, src, o + so, d, to, back, through); put(dst, y, src, o + eo, d, to, back, through); }
+        else for (let e = 0; e < 3; e++) { dst[x + e] = at[s * 6 + e]; dst[y + e] = at[s * 6 + 3 + e]; }
+        if (cd) cd.set(col.subarray(s * cs, s * cs + cs), k * cs);
+        more.forEach((a, i) => { const w = a.itemSize; for (let e = 0; e < w; e++) a.array[k * w + e] = w === 2 && ahead ? ahead[s * 2 + e] : kept[i][s * w + e] * (w === 2 ? front[s * 2 + e] : 1); });   // (what is under the hat is never drawn in front)
         k++;
       }
       data.needsUpdate = true;
       if (cd) ca.data.needsUpdate = true;
+      for (const a of more) a.needsUpdate = true;
       g.instanceCount = k;
-      U.s3dKept = k;
+      U.s3dKept = k; U.cosGeo = null;
     }
     for (const m of meshes) {
-      if (!R) { if (m.userData.s3dHat) m.userData.s3dHat = null; continue; }
+      const H = hat;
+      if (!H) { if (m.userData.s3dHat) m.userData.s3dHat = null; continue; }
       const pos = m.geometry.getAttribute('position'), cov = new Uint8Array(pos.count);
       mm.multiplyMatrices(Rinv, m.matrixWorld);
-      for (let i = 0; i < pos.count; i++) { p.fromBufferAttribute(pos, i).applyMatrix4(mm); if (under(p.x, p.y, p.z)) { cov[i] = 1; taken++; } }
+      for (let i = 0; i < pos.count; i++) { p.fromBufferAttribute(pos, i).applyMatrix4(mm).sub(c); const d = p.length() || 1e-6, k = bin(p.x, p.y, p.z, d); if (H.on[k] && d > H.most[k] || H.shut && H.shut[k]) { cov[i] = 1; moved++; } }
       m.userData.s3dHat = cov;
     }
-    return taken;
+    return moved;
   }
-  function bin(x, y, z) {
-    const az = Math.min(HAT.az - 1, Math.floor((Math.atan2(x, z) + Math.PI) / (2 * Math.PI) * HAT.az));
-    const el = Math.min(HAT.el - 1, Math.max(0, Math.floor((Math.asin(Math.max(-1, Math.min(1, y))) + Math.PI / 2) / Math.PI * HAT.el)));
-    return el * HAT.az + az;
+  // a ponytail, a bun: in the files each is a part of its own whose strands all begin at one place behind the crown (so in 42 of
+  // Lucia's 107 hairstyles; the roots of loose hair are all over the head). Answers that place from the head's middle, or null
+  function tieOf({src, stride, so, starts, segs, eo, to}, c, p) {
+    const n = starts.length - 1;
+    if (n < HAT.strands) return null;
+    let x = 0, y = 0, z = 0, sq = 0, long = 0;
+    for (let q = 0; q < n; q++) {
+      const o = starts[q] * stride + so;
+      p.set(src[o], src[o + 1], src[o + 2]).applyMatrix4(to).sub(c);
+      x += p.x; y += p.y; z += p.z; sq += p.lengthSq();
+      let l = 0;
+      for (let k = starts[q]; k < starts[q + 1]; k++) l += Math.hypot(src[k * stride + eo] - src[k * stride + so], src[k * stride + eo + 1] - src[k * stride + so + 1], src[k * stride + eo + 2] - src[k * stride + so + 2]);
+      if (l > HAT.long) long++;
+    }
+    const wide = Math.sqrt(Math.max(0, (sq - (x * x + y * y + z * z) / n) / n));
+    return wide <= HAT.gather[n > 1000 ? 1 : 0] && z / n < HAT.behind && long >= n * 0.4 ? {x: x / n, y: y / n, z: z / n, wide, n} : null;
+  }
+  // a tail that hangs over straps: how far it goes out for them, one number for each height (by, from y0 up in steps), away from the head
+  // (x, z), so the strands stay in their order; up to the tie it grows quickly, below a strap the tail falls back slowly
+  function swing({src, stride, so, segs, to}, H, T, c, p) {
+    const step = 0.005, y0 = -0.4, by = new Float32Array(120), l = Math.hypot(T.x, T.z) || 1, x = T.x / l, z = T.z / l;
+    for (let s = 0; s < segs; s++) {
+      p.set(src[s * stride + so], src[s * stride + so + 1], src[s * stride + so + 2]).applyMatrix4(to).sub(c);
+      const d = p.length() || 1e-6, k = bin(p.x, p.y, p.z, d), t = H.top[k] + 0.003, cos = (p.x * x + p.z * z) / d, b = Math.floor((p.y - y0) / step);
+      if (H.on[k] !== 1 || d > t || d < H.at[k] - 0.03 || H.top[k] > H.at[k] + HAT.buckle || cos < 0.5 || b < 0 || b >= by.length) continue;
+      by[b] = Math.max(by[b], Math.min(0.045, (t - d) / cos));
+    }
+    for (let b = by.length - 2; b >= 0; b--) by[b] = Math.max(by[b], by[b + 1] - 0.12 * step);
+    for (let b = 1; b < by.length; b++) by[b] = Math.max(by[b], by[b - 1] - 0.7 * step);
+    return {x, z, y0, step, by};
+  }
+  // a tail that comes out at the neck, from under the rim, hangs down there: from its tie on it is turned down, less and less over the
+  // first HAT.bend, so the rest of it hangs as before. null: a bun (it ends near its tie). Answers {x, z: the way out, turn: how far, radians}
+  function droop({src, stride, so, eo, starts, to}, T, p) {
+    const n = starts.length - 1, l = Math.hypot(T.x, T.z) || 1, x = T.x / l, z = T.z / l;
+    let out = 0, up = 0, far = 0, m = 0;
+    for (let q = 0; q < n; q += 1 + (n >> 9)) {
+      const o = starts[q] * stride + so;
+      p.set(src[o], src[o + 1], src[o + 2]).applyMatrix4(to);
+      const x0 = p.x, y0 = p.y, z0 = p.z;
+      let run = 0, ax = x0, ay = y0, az = z0, done = false;
+      for (let k = starts[q]; k < starts[q + 1]; k++) {
+        p.set(src[k * stride + eo], src[k * stride + eo + 1], src[k * stride + eo + 2]).applyMatrix4(to);
+        run += Math.hypot(p.x - ax, p.y - ay, p.z - az); ax = p.x; ay = p.y; az = p.z;
+        if (!done && run > 0.06) { out += (ax - x0) * x + (az - z0) * z; up += ay - y0; done = true; }
+      }
+      far += Math.hypot(ax - x0, ay - y0, az - z0); m++;
+    }
+    return m && far / m > HAT.tail ? {x, z, turn: Math.max(0, Math.min(1.7, Math.atan2(up, Math.max(1e-6, out)) + 1.1))} : null;
+  }
+  // each strand of it again from its tie, piece after piece, over the neck and the clothes (lie) and under the brim
+  function hang(plan, H, c, p, lie) {
+    const {src, stride, so, eo, to, back, starts, segs, droop: B} = plan, at = plan.at = new Float32Array(segs * 6), ahead = plan.ahead = new Float32Array(segs * 2);
+    let moved = 0;
+    for (let q = 0; q + 1 < starts.length; q++) {
+      const s0 = starts[q], n = starts[q + 1] - s0, low = 0.002 + 0.007 * (q * 0.618034 % 1);
+      let x = 0, y = 0, z = 0, ax = 0, ay = 0, az = 0, run = 0;
+      for (let i = 0; i <= n; i++) {
+        const o = i < n ? (s0 + i) * stride + so : (s0 + n - 1) * stride + eo;
+        p.set(src[o], src[o + 1], src[o + 2]).applyMatrix4(to);
+        const px = p.x, py = p.y, pz = p.z;
+        if (!i) { x = px + B.by.x; y = py + B.by.y; z = pz + B.by.z; } else {
+          const dx = px - ax, dy = py - ay, dz = pz - az;
+          run += Math.hypot(dx, dy, dz);
+          const f = Math.min(1, run / HAT.bend), a = B.turn * (1 - f * f * (3 - 2 * f)), C = Math.cos(a), S = Math.sin(a), out = dx * B.x + dz * B.z, w = dz * B.x - dx * B.z, o2 = out * C + dy * S;
+          x += o2 * B.x - w * B.z; y += dy * C - out * S; z += o2 * B.z + w * B.x;
+        }
+        ax = px; ay = py; az = pz;
+        p.set(x, y, z);
+        lie.push(p, low);
+        p.sub(c);
+        const d = p.length() || 1e-6, k = bin(p.x, p.y, p.z, d), front = Math.min(1, run / 0.02) * beside(H, k, Math.hypot(p.x, p.z), p.y);
+        if (d > H.most[k]) p.multiplyScalar(H.most[k] / d);
+        p.add(c); x = p.x; y = p.y; z = p.z;
+        const over = front > 0 && lie.front(x, y, z) ? front : 0;
+        p.applyMatrix4(back);
+        if (i < n) { const e = (s0 + i) * 6; at[e] = p.x; at[e + 1] = p.y; at[e + 2] = p.z; ahead[(s0 + i) * 2] = over; }
+        if (i) { const e = (s0 + i) * 6 - 3; at[e] = p.x; at[e + 1] = p.y; at[e + 2] = p.z; ahead[(s0 + i) * 2 - 1] = over; }
+        moved++;
+      }
+    }
+    return moved;
+  }
+  // how far a tail moves to come out at the back of the hat; null: there is no way out. Its tie (t) lies under the hat (HAT.under), so
+  // no cut ends are seen: in the hole of a cap, or above the rim at the neck
+  function tailTo(THREE, H, {x, y, z}) {
+    const to = (X, Y, Z, d) => new THREE.Vector3(X * d - x, Y * d - y, Z * d - z), side = Math.abs(x) > HAT.side;
+    if (H.hole && !side) { const {hole} = H, k = bin(hole.x, hole.y, hole.z); return to(hole.x, hole.y, hole.z, Math.max(H.skin[k] + 0.004, hole.d - HAT.under)); }
+    const mid = side ? Math.round((Math.atan2(x, z) + Math.PI) / TURN * HAT.az) : 0;      // (the azimuths begin behind the head: bin())
+    let low = 0, n = 0;                            // the rim there
+    for (let a = mid - 16; a < mid + 16; a++) for (let e = Math.floor(HAT.el * 0.15); e < HAT.el; e++) if (H.on[e * HAT.az + (a + HAT.az * 2) % HAT.az]) { low += e; n++; break; }
+    if (n < 16) return null;
+    const el = (low / n) / HAT.el * Math.PI - Math.PI / 2 + HAT.under / 0.1, l = Math.hypot(x, z) || 1;
+    if (el < -1.2) return null;
+    const Y = Math.sin(el), X = side ? x / l * Math.cos(el) : 0, Z = (side ? z / l : -1) * Math.cos(el), k = bin(X, Y, Z);
+    return to(X, Y, Z, Math.min(H.most[k], H.skin[k] + 0.02));
   }
   // the middle of the head in the body's space: the head bone, a little up and forward (where the skull's middle is)
   function headCentre(THREE, v) {
@@ -491,30 +1058,301 @@
   }
   const HEAD_UP = 0.07, HEAD_FWD = 0.015;
 
-  // ---- heels (Save Garage 1.63.1 ui/wardrobe/viewer-stances.js, changed): the feet models (the drawable's id in the
-  // model's file name) with a mid or a high heel, and the leg bones of Lucia's heels idle from the game's own clip
-  // (gameplay@locomotion@female_character@lucia@normal@standing_heels@idle, frame by Save Garage's generator): r is the
-  // turn from the rest pose (posed = rest x r). Only the legs: the stage's own relaxed arms stay
-  const HEELS = Object.freeze({mid: ['1acd5dd3', '8f060446', 'fab5de32'], high: ['1e16c225', '4aa6edb4', '6255fc16', '7e82764eaed2740f', '8d9aa1eef77da673', '9604d300',
-    '99757c688c35dead', 'b9185725', 'bd413dc59f6608bb', 'dd815cab', 'e8a6b03e', 'f85a9129fb75bf7e']});
-  const HEEL_LEGS = Object.freeze({
-    SKEL_L_Thigh: [-0.23385, 0.01702, 0.15054, 0.9604], SKEL_L_Calf: [-0.01041, 0.01691, -0.01725, 0.99965], SKEL_L_Foot: [0.0889, 0.0097, 0.07899, 0.99286], SKEL_L_Toe0: [-0.01896, -0.02312, 0.00004, 0.99955],
-    SKEL_R_Thigh: [0.11269, 0.18252, 0.07857, 0.97356], SKEL_R_Calf: [-0.00349, -0.13833, 0.01714, 0.99023], SKEL_R_Foot: [0.07619, 0.00799, 0.08764, 0.9932], SKEL_R_Toe0: [0.01896, -0.02312, 0.00018, 0.99955]});
-  const HEEL_SET = new Set([...HEELS.mid, ...HEELS.high]);
-  const guidOf = file => (/(?:^|[_/])([0-9a-f]{8,16})\.[a-z0-9.]*glb$/i.exec(String(file || '')) || [])[1] || '';
-  // who, the model files of the worn feet pieces -> {bones: {name: [x, y, z, w]}} (a turn from rest) or null
-  function heels(who, files) {
-    if (who !== 'lucia' || !Array.isArray(files) || !files.some(f => HEEL_SET.has(guidOf(f).toLowerCase()))) return null;
-    return {bones: HEEL_LEGS};
+  // ---- shoes with a heel (2026-12-23, the user: "I see all the high heels have a problem": the foot lay flat over the shoe, the strap hung
+  // beside the ankle). The body's file has flat feet. A shoe with a heel is made for a raised foot and stands right as it is, its sole 4 to 12 cm
+  // lower. Each shoe says itself which foot it is made for: its file has a helper bone at the ball of the raised foot (MH_L_HiToe or MH_L_MidToe;
+  // a flat shoe has MH_L_Toe at the body's own toe joint). The line from the ankle to that bone against the line from the ankle to the toe joint
+  // is how far the foot goes down: 39.8 degrees in 20 of Lucia's models, 24.2 in 2 (112 models measured, the other 90 are flat). The toes bend
+  // back, so that they lie on the inner sole, the foot goes a little forward and up, and the back of the heel in and down (its own bone,
+  // MH_L_HeelFoot: turned with the foot only, it stood 13 mm out of every heel cup). HEEL: measured on the inner soles and heel cups of 16 models.
+  // Only the bones that carry the foot's skin turn (BM_: bare feet, tights, socks, nails and tattoos hang on them), never SKEL_L_Foot: the shoe
+  // hangs on that one, and with it turned (tried 2026-12-16) shoe and foot came apart
+  const RAISED = /^MH_([LR])_(?:Hi|Mid)Toe$/, HEEL = Object.freeze({least: 0.14, most: 1.05, toes: 0.7, up: 0.0058, fwd: 0.0216, heel: [-0.36, -0.0246, 0.0288]});   // (radians; metres a radian)
+  const FEET = /^(?:BM_[LR]_(?:Foot|Toe|ToeCrease|AnkleCounter)|MH_[LR]_HeelFoot)$/;       // the bones stand() turns; what hangs on them goes with them
+  const bonesOf = root => { const out = new Set(); root.traverse(o => { if (o.isSkinnedMesh && o.skeleton) for (const b of o.skeleton.bones) out.add(b); }); return out; };
+  const high = root => { for (const b of bonesOf(root)) if (RAISED.test(b.name)) return true; return false; };
+  // a bone's place at rest in the body's space, whatever the pose is (a piece's own bones too)
+  function restAt(THREE, base, b) {
+    const M = new THREE.Matrix4(), L = new THREE.Matrix4();
+    for (let o = b; o && o !== base.root; o = o.parent) {
+      const r = base.bones.get(o.name) === o ? base.rest.get(o.name) : o.userData.sgRest;
+      M.premultiply(r ? L.compose(r[0], r[1], r[2]) : L.compose(o.position, o.quaternion, o.scale));
+    }
+    return M;
   }
+  // how far the foot goes down in this shoe (radians), 0: a flat one. A raised shoe gets its own unturned copies of the foot bones it hangs on
+  // (the two ankle boots with a middle heel do): it stays as it is while the foot turns
+  function raised(THREE, v, root) {
+    const U = root.userData, base = v.base;
+    if (!base || !base.bones) return 0;
+    if (U.s3dHeel != null && U.s3dHeelOf === base.root) return U.s3dHeel;
+    let a = 0;
+    const at = b => new THREE.Vector3().setFromMatrixPosition(restAt(THREE, base, b));
+    for (const b of bonesOf(root)) {
+      const side = RAISED.exec(b.name), foot = side && base.bones.get(`BM_${side[1]}_Foot`), toe = side && base.bones.get(`BM_${side[1]}_Toe`);
+      if (!foot || !toe) continue;
+      const A = at(foot), down = p => Math.atan2(A.y - p.y, p.z - A.z);
+      a = Math.max(a, down(at(b)) - down(at(toe)));
+    }
+    if (!(a > HEEL.least && a < HEEL.most)) a = 0;
+    if (a) apart(THREE, base, root);
+    root.traverse(o => { if (o.isMesh) o.userData.s3dHeel = a; });
+    U.s3dHeelOf = base.root;
+    return (U.s3dHeel = a);
+  }
+  function apart(THREE, base, root) {
+    const mine = new Map(), own = root.userData.sgGrafted || (root.userData.sgGrafted = []);
+    const turns = b => { for (let o = b; o && o !== base.root; o = o.parent) if (FEET.test(o.name)) return true; return false; };
+    const copy = b => {
+      if (!turns(b)) return b;
+      if (mine.has(b)) return mine.get(b);
+      const r = (base.bones.get(b.name) === b ? base.rest.get(b.name) : b.userData.sgRest) || [b.position, b.quaternion, b.scale], c = new THREE.Bone();
+      c.name = 'shoe:' + b.name;                 // (another name: viewer3d's poseGrafted turns a piece's own bones by their names)
+      c.position.copy(r[0]); c.quaternion.copy(r[1]); c.scale.copy(r[2]);
+      c.userData.sgRest = [c.position.clone(), c.quaternion.clone(), c.scale.clone()];
+      mine.set(b, c); copy(b.parent).add(c); own.push(c);
+      return c;
+    };
+    root.traverse(o => {
+      if (!o.isSkinnedMesh) return;
+      const was = o.skeleton.bones, now = was.map(copy);
+      if (now.some((b, i) => b !== was[i])) o.bind(new THREE.Skeleton(now, o.skeleton.boneInverses.map(m => m.clone())), o.bindMatrix);
+    });
+  }
+  // where the foot's bones go in shoes raised by a (radians): Map(name -> the move, in the body's space at rest)
+  function footMoves(THREE, base, a) {
+    const out = new Map(), at = n => { const b = base.bones.get(n); return b ? new THREE.Vector3().setFromMatrixPosition(restAt(THREE, base, b)) : null; };
+    const about = (p, by, to) => new THREE.Matrix4().makeTranslation(to.x, to.y, to.z).multiply(new THREE.Matrix4().makeRotationX(by)).multiply(new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
+    const back = a * HEEL.toes, d = new THREE.Vector3(0, HEEL.up * a, HEEL.fwd * a);
+    for (const s of ['L', 'R']) {
+      const A = at(`BM_${s}_Foot`), T = at(`BM_${s}_Toe`), C = at(`BM_${s}_ToeCrease`), H = at(`MH_${s}_HeelFoot`);
+      if (!A || !T) continue;
+      const M = about(A, a, A.clone().add(d));
+      out.set(`BM_${s}_Foot`, M);
+      out.set(`BM_${s}_Toe`, about(T, a - back, T.clone().applyMatrix4(M)));
+      if (C) out.set(`BM_${s}_ToeCrease`, about(C, a - back / 2, C.clone().applyMatrix4(M)));
+      if (H) out.set(`MH_${s}_HeelFoot`, about(H, a * (1 + HEEL.heel[0]), H.clone().applyMatrix4(M).add(new THREE.Vector3(0, HEEL.heel[1] * a, HEEL.heel[2] * a))));
+      out.set(`BM_${s}_AnkleCounter`, about(A, a / 2, A.clone().addScaledVector(d, 0.5)));
+    }
+    return out;
+  }
+  // by name: a piece that came while the feet were turned has copies of these bones under the same names (viewer3d bindToBase), which turn alike
+  const moveOf = (moves, base, b) => { for (let o = b; o && o !== base.root; o = o.parent) if (moves.has(o.name)) return moves.get(o.name); return null; };
+  // the pose's bones with the feet standing in shoes raised by a: bones {name: {t, r, s}} as viewer3d setPose takes them
+  function stand(THREE, v, a, bones) {
+    const base = v.base, out = Object.assign({}, bones), moves = a ? footMoves(THREE, base, a) : new Map();
+    for (const [n, M] of moves) {
+      const b = base.bones.get(n), r = base.rest.get(n);
+      if (!b || !r) continue;
+      const P = restAt(THREE, base, b.parent), up = moveOf(moves, base, b.parent), D = P.clone().invert();
+      if (up) D.multiply(up.clone().invert());
+      D.multiply(M).multiply(P);                 // the move as the bone's parent sees it
+      const t = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), had = out[n] || {};
+      D.decompose(t, q, s);
+      const t0 = Array.isArray(had.t) ? new THREE.Vector3().fromArray(had.t) : r[0].clone(), q0 = Array.isArray(had.r) ? new THREE.Quaternion().fromArray(had.r) : r[1].clone();
+      out[n] = Object.assign({}, had, {t: t0.applyQuaternion(q).add(t).toArray(), r: q.multiply(q0).normalize().toArray()});
+    }
+    return out;
+  }
+  // a mesh's points and normals at rest, but with the feet in shoes raised by a (0: flat ones): {pos, nor, foot: 1 for each point of the foot, 2 of the toes, turn:
+  // how far each point is turned about the x axis}. The cover (what of the skin, the tights, the
+  // trousers lies under the shoe) is worked out from these. null: nothing of the mesh is at the feet
+  function lifted(THREE, v, m, a) {
+    const g = m.geometry, base = v.base, pos = home(g.getAttribute('position')), nor = g.getAttribute('normal'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
+    if (!base || !m.isSkinnedMesh || !si || !sw) return null;
+    const had = pos.s3dLift; if (had && had.a === a && had.of === base.root) return had.r;
+    const moves = footMoves(THREE, base, a), of = m.skeleton.bones.map(b => moveOf(moves, base, b));
+    let r = null;
+    if (of.some(Boolean)) {
+      const mm = new THREE.Matrix4().multiplyMatrices(base.root.matrixWorld.clone().invert(), m.matrixWorld), back = mm.clone().invert(), n = pos.count, P = new Float32Array(n * 3), N = nor ? new Float32Array(n * 3) : null, foot = new Uint8Array(n), turn = new Float32Array(n);
+      const mine = of.map(M => M && back.clone().multiply(M).multiply(mm)), by = of.map(M => M ? Math.atan2(M.elements[6], M.elements[5]) : 0), toe = m.skeleton.bones.map(b => /_Toe\d*$/.test(b.name)), p = new THREE.Vector3(), q = new THREE.Vector3(), sum = new THREE.Vector3();
+      for (let i = 0; i < n; i++) {
+        let w = 0; for (let k = 0; k < 4; k++) if (mine[si.getComponent(i, k)]) w += sw.getComponent(i, k);
+        if (w > 0.5) { let t = 0; for (let k = 0; k < 4; k++) if (toe[si.getComponent(i, k)]) t += sw.getComponent(i, k); foot[i] = t > 0.5 ? 2 : 1; }
+        if (w > 0) for (let k = 0; k < 4; k++) turn[i] += by[si.getComponent(i, k)] * sw.getComponent(i, k);
+        p.fromBufferAttribute(pos, i);
+        if (w > 0) { sum.copy(p).multiplyScalar(1 - w); for (let k = 0; k < 4; k++) { const M = mine[si.getComponent(i, k)], x = M ? sw.getComponent(i, k) : 0; if (x) sum.addScaledVector(q.copy(p).applyMatrix4(M), x); } sum.toArray(P, i * 3); }
+        else p.toArray(P, i * 3);
+        if (!N) continue;
+        p.fromBufferAttribute(nor, i);
+        if (w > 0) { sum.copy(p).multiplyScalar(1 - w); for (let k = 0; k < 4; k++) { const M = mine[si.getComponent(i, k)], x = M ? sw.getComponent(i, k) : 0; if (x) sum.addScaledVector(q.copy(p).transformDirection(M), x); } sum.normalize().toArray(N, i * 3); }
+        else p.toArray(N, i * 3);
+      }
+      r = {pos: new THREE.BufferAttribute(P, 3), nor: N && new THREE.BufferAttribute(N, 3), foot, turn};
+    }
+    pos.s3dLift = {a, of: base.root, r};
+    return r;
+  }
+  const guidOf = file => (/(?:^|[_/])([0-9a-f]{8,16})\.[a-z0-9.]*glb$/i.exec(String(file || '')) || [])[1] || '';
 
-  // ---- never bare: a plain grey vest and shorts, made from the body's own skin meshes (the same skeleton, so they follow
+  // ---- the body is always whole (the owner, 2026-12-22: "in the dummy, nothing is cut ... the dummy have to be like fully"). The
+  // look of another person brings its own body skin. Measured on the files:
+  //   - 92 of Lucia's 512 looks (the story's people) have a body the game cut to that person's own clothes: a strip under the
+  //     chest is missing all around, chest and arms have no picture (one flat colour, far lighter than face and legs), and the
+  //     vertices have no region numbers, so no piece's mask hides any of it;
+  //   - the background people (420 of hers, 584 of Jason's) have the whole body, but under names the index gives no layer for (no
+  //     masks, no stand-in, no tattoos on it), and in one light default colour, also under a dark face.
+  // So here: a body part without its layer gets it (by the bones that move it); a part that is cut, or has no picture, makes way
+  // for the player's own whole one, on the look's skeleton (the look is worn on the player's skeleton in the game too); and the
+  // skin's colour goes on from the face: each part is multiplied so that both sides of the seam above it match (head to upper
+  // body at the neck, upper to lower at the waist). opt: {own: () => Promise of the player's own body as viewer3d parses it,
+  // layers: its meshes' layers (the index), alive: () => bool}. Answers {named, filled: ['upper', 'lower'], tone: {upper, lower}}
+  const UPPER = 'b4d9d470', LOWER = 'e0622b84', SKIN = /(?:^|[/_])210fbc6a$/i, FACE = /(?:^|[/_])379efcef$/i;
+  const WHOLE = Object.freeze({regions: 60, near: 0.012, pairs: 8, same: 0.04, low: 0.06, high: 6, px: 256});   // a whole part has 151-229 region numbers, a cut one none
+  const matOf = o => [].concat(o.material || [])[0] || null;
+  const isSkin = o => o.isSkinnedMesh && !o.userData.s3dStandIn && o.geometry && o.geometry.index && SKIN.test((matOf(o) || {}).name || '');
+  // the bone that moves vertex i most
+  function mainBone(o, i) {
+    const si = o.geometry.getAttribute('skinIndex'), sw = o.geometry.getAttribute('skinWeight');
+    if (!si || !sw) return '';
+    let best = 0, w = -1;
+    for (let k = 0; k < 4; k++) { const x = sw.getComponent(i, k); if (x > w) { w = x; best = si.getComponent(i, k); } }
+    return (o.skeleton.bones[best] && o.skeleton.bones[best].name) || '';
+  }
+  // which part of the body a skin mesh is: legs or arms move most of it ('' the head's, or nothing of either)
+  function partOf(o) {
+    const n = o.geometry.getAttribute('position').count, step = Math.max(1, Math.floor(n / 1500));
+    let up = 0, low = 0, head = 0;
+    for (let i = 0; i < n; i += step) {
+      const b = mainBone(o, i);
+      if (/Thigh|Calf|Foot|Toe/i.test(b)) low++; else if (/Arm|Hand|Finger|Thumb|Clavicle/i.test(b)) up++; else if (/Head|Neck|Jaw|FACIAL|FB_/i.test(b)) head++;
+    }
+    return head > up + low ? '' : low > up ? LOWER : up > 0 ? UPPER : '';
+  }
+  const marksOf = o => { const r = regions(o.geometry); if (!r) return 0; const s = new Set(r); s.delete(0); return s.size; };
+  const isWhole = o => marksOf(o) >= WHOLE.regions && !!(matOf(o) || {}).map;
+  // a picture's colours, small; null where there is no canvas or the picture can't be read
+  function pixels(map) {
+    try {
+      const W = WHOLE.px, c = typeof document !== 'undefined' && document.createElement ? document.createElement('canvas') : new OffscreenCanvas(W, W);
+      c.width = c.height = W;
+      const g = c.getContext('2d', {willReadFrequently: true});
+      g.drawImage(map.image, 0, 0, W, W);
+      const d = g.getImageData(0, 0, W, W).data;
+      return d && d.length === W * W * 4 ? d : null;
+    } catch { return null; }
+  }
+  const linear = x => (x /= 255) <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+  const wrap = x => Math.min(WHOLE.px - 1, Math.max(0, Math.floor((x - Math.floor(x)) * WHOLE.px)));
+  // the colour of a mesh at vertex i (its picture and its material's own colour), in linear light
+  function colours(THREE, o) {
+    const m = matOf(o), map = m && m.map, uv = map && o.geometry.getAttribute(map.channel ? 'uv' + map.channel : 'uv'), d = uv && pixels(map);
+    if (!d) return null;
+    if (map.matrixAutoUpdate !== false && map.updateMatrix) map.updateMatrix();
+    const t = new THREE.Vector2(), k = m.color || {r: 1, g: 1, b: 1};
+    return i => {
+      t.set(uv.getX(i), uv.getY(i));
+      if (map.matrix) t.applyMatrix3(map.matrix);
+      const at = (wrap(t.y) * WHOLE.px + wrap(t.x)) * 4;
+      return [linear(d[at]) * k.r, linear(d[at + 1]) * k.g, linear(d[at + 2]) * k.b];
+    };
+  }
+  // what the colour of `low` is multiplied by so it goes on from `high` where the two meet: the pairs of vertices at one place
+  // (in the bind space both files share), the middle of their ratios. null: too few pairs, or a picture that can't be read
+  function seam(THREE, high, low) {
+    const ca = colours(THREE, high), cb = colours(THREE, low);
+    if (!ca || !cb) return null;
+    const C = WHOLE.near, grid = new Map(), p = new THREE.Vector3(), q = new THREE.Vector3();
+    const pa = high.geometry.getAttribute('position'), pb = low.geometry.getAttribute('position');
+    const cell = (x, y, z) => hk(Math.floor(x / C), Math.floor(y / C), Math.floor(z / C));
+    for (let i = 0; i < pb.count; i++) { p.fromBufferAttribute(pb, i).applyMatrix4(low.bindMatrix); const k = cell(p.x, p.y, p.z), a = grid.get(k); if (a) a.push(i); else grid.set(k, [i]); }
+    const R = [[], [], []];
+    for (let i = 0; i < pa.count; i++) {
+      p.fromBufferAttribute(pa, i).applyMatrix4(high.bindMatrix);
+      let best = -1, near = C;
+      for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) for (const j of grid.get(cell(p.x + x * C, p.y + y * C, p.z + z * C)) || []) {
+        const d = q.fromBufferAttribute(pb, j).applyMatrix4(low.bindMatrix).distanceTo(p);
+        if (d < near) { near = d; best = j; }
+      }
+      if (best < 0) continue;
+      const a = ca(i), b = cb(best);
+      for (let c = 0; c < 3; c++) if (b[c] > 0.002) R[c].push(a[c] / b[c]);
+    }
+    if (R.some(r => r.length < WHOLE.pairs)) return null;
+    return R.map(r => Math.min(WHOLE.high, Math.max(WHOLE.low, r.sort((x, y) => x - y)[r.length >> 1])));
+  }
+  async function whole(THREE, v, opt = {}) {
+    const base = v.base && v.base.root, out = {named: 0, filled: [], tone: {}};
+    if (!base) return out;
+    const alive = typeof opt.alive === 'function' ? opt.alive : () => true;
+    for (const o of meshesOf(base)) if (isSkin(o) && !o.userData.sgLayer) { const l = partOf(o); if (l) { o.userData.sgLayer = l; out.named++; } }
+    const list = l => meshesOf(base).filter(o => isSkin(o) && o.userData.sgLayer === l);
+    const need = [UPPER, LOWER].filter(l => { const a = list(l); return a.length && !a.some(isWhole); });
+    if (need.length && typeof opt.own === 'function') {
+      const obj = await opt.own();
+      if (!obj || !alive() || !v.base || v.base.root !== base) return out;
+      const layers = opt.layers || {}, mine = new Map();
+      for (const o of meshesOf(obj)) {
+        const k = Object.keys(layers).find(g => o.name.startsWith(g)), l = isSkin(o) ? (k && layers[k]) || partOf(o) : '';
+        if (need.includes(l) && isWhole(o) && !mine.has(l)) mine.set(l, o); else if (o.parent) { o.parent.remove(o); free(o); }
+      }
+      if (mine.size && v.bindToBase(obj)) {
+        // the bones the look's file lacks (viewer3d copies them under their parent) belong to the body from now on: poses, shapes and clothes find them
+        for (const b of (obj.userData && obj.userData.sgGrafted) || []) if (!v.base.bones.has(b.name)) { v.base.bones.set(b.name, b); v.base.rest.set(b.name, [b.position.clone(), b.quaternion.clone(), b.scale.clone()]); }
+        for (const [l, o] of mine) {
+          for (const was of list(l)) { was.parent.remove(was); free(was); }
+          obj.updateMatrixWorld(true);
+          o.parent.remove(o);
+          o.userData.sgLayer = l; o.userData.s3dOwn = true;
+          base.add(o);
+          out.filled.push(l === UPPER ? 'upper' : 'lower');
+        }
+      }
+    }
+    // one skin: from the face down
+    const face = meshesOf(base).find(o => o.isSkinnedMesh && o.geometry && FACE.test((matOf(o) || {}).name || ''));
+    let above = face || null;
+    for (const [l, name] of [[UPPER, 'upper'], [LOWER, 'lower']]) {
+      const here = list(l), main = here.find(isWhole) || here[0];
+      const k = above && main ? seam(THREE, above, main) : null;
+      if (k && k.some(x => Math.abs(x - 1) > WHOLE.same)) { for (const o of here) for (const m of [].concat(o.material)) if (m.color) { m.color.r *= k[0]; m.color.g *= k[1]; m.color.b *= k[2]; } out.tone[name] = k; }
+      if (main) above = main;
+    }
+    base.userData.s3dWhole = out;
+    return out;
+  }
+  // 2026-12-23 MATCH BODY TO FACE (the owner: "you put a face of a black dude, but the body stays white"). whole() lets the skin go on from the
+  // face, but the game does not: with only the face of a person the body keeps its own skin (the player's), or one of the game's body skins put
+  // on with it (engine/look_skin.py). So the page says which colour the body has (tone: '#rrggbb', or {upper, lower}), and each part of the
+  // body's skin is multiplied so that the middle of its picture is that colour. null: as the look's file and whole() have it. Answers how many
+  // parts are in that colour
+  function skin(THREE, v, tone) {
+    const base = v && v.base && v.base.root, HEX = /^#[0-9a-f]{6}$/i;
+    let n = 0;
+    if (!base) return n;
+    for (const [l, name] of [[UPPER, 'upper'], [LOWER, 'lower']]) {
+      const t = tone && (typeof tone === 'string' ? tone : tone[name]), want = HEX.test(t || '') ? new THREE.Color(t) : null;
+      for (const o of meshesOf(base)) {
+        if (!isSkin(o) || o.userData.sgLayer !== l) continue;
+        for (const m of [].concat(o.material)) {
+          if (!m || !m.color) continue;
+          const U = m.userData || (m.userData = {}), was = U.s3dSkinWas || (U.s3dSkinWas = [m.color.r, m.color.g, m.color.b]);
+          if (!want) { m.color.r = was[0]; m.color.g = was[1]; m.color.b = was[2]; continue; }
+          const mid = U.s3dSkinMid || (U.s3dSkinMid = middle(THREE, o, m));
+          m.color.r = want.r / mid[0]; m.color.g = want.g / mid[1]; m.color.b = want.b / mid[2];
+          n++;
+        }
+      }
+    }
+    return n;
+  }
+  // the middle colour of a skin's own picture where the mesh uses it (in linear light); a part without a picture: white
+  function middle(THREE, o, m) {
+    const at = m.map ? colours(THREE, {geometry: o.geometry, material: {map: m.map, color: null}}) : null, R = [[], [], []];
+    if (at) { const n = o.geometry.getAttribute('position').count, step = Math.max(1, Math.floor(n / 900)); for (let i = 0; i < n; i += step) at(i).forEach((x, c) => R[c].push(x)); }
+    return R.map(r => r.length ? Math.max(0.004, r.sort((x, y) => x - y)[r.length >> 1]) : 1);
+  }
+  const free = o => { try { o.geometry.dispose(); for (const m of [].concat(o.material || [])) { for (const x of Object.values(m)) if (x && x.isTexture) x.dispose(); m.dispose(); } } catch { /* a part never drawn */ } };
+
+  // ---- never bare: a plain top and shorts, made from the body's own skin meshes (the same skeleton, so they follow
   // the pose and a body shape), drawn a little in front of the skin. need {chest, hips}: which of the two to show. Made
-  // once per body, then only shown or hidden. Answers true when one is shown
+  // once per body, then only shown or hidden. Answers true when one is shown. 2026-12-22: cut to shape per pixel, by the place on the
+  // body (coverMat): straight hems, a neckline and two straps, where whole triangles gave torn edges with skin between them
   // by place in the body's own space (measured on both bodies: the pelvis bone, the upper arm's joint): the vest from a hand
   // under the breasts to the shoulders, inside the arm joints; the shorts from the waist to the upper thigh. Never the arms,
   // hands, neck or head (a vertex goes by the bone that moves it most)
-  const BAND = {never: /Arm|Hand|Finger|Thumb|Neck|Head|Calf|Foot|Toe/i, chestLow: 0.19, chestTop: 0.005, chestIn: 0.01, hipsLow: 0.21, hipsTop: 0.12, hipsX: 0.26};
+  const BAND = {never: /Arm|Hand|Finger|Thumb|Neck|Head|Calf|Foot|Toe/i, chestLow: 0.19, chestTop: 0.005, chestIn: 0.01, hipsLow: 0.21, hipsTop: 0.12, hipsTopJason: 0.03, hipsX: 0.26,
+    strap: [0.062, 0.092, 0.14], scoop: 0.03, hem: 0.012, out: 0.0024};   // the straps' inner and outer edge and how far up they go; the neckline's depth; the hem's height; how far off the skin
   // the skin's triangles of the two bands, once per body: [{o: skin mesh, chest: [index triples], hips: [...]}], or null
   function bands(THREE, v) {
     const base = v.base && v.base.root;
@@ -527,30 +1365,57 @@
     const Rinv = base.matrixWorld.clone().invert(), at = n => { const b = v.base.bones.get(n); return b ? b.getWorldPosition(new THREE.Vector3()).applyMatrix4(Rinv) : null; };
     const pelvis = at('SKEL_Pelvis'), arm = at('SKEL_L_UpperArm') || at('SKEL_R_UpperArm');
     if (!pelvis || !arm) return (base.userData.s3dBands = null);
-    const chest = [pelvis.y + BAND.chestLow, arm.y - BAND.chestTop, Math.abs(arm.x) - BAND.chestIn], hips = [pelvis.y - BAND.hipsLow, pelvis.y + BAND.hipsTop, BAND.hipsX];
+    const chest = [pelvis.y + BAND.chestLow, arm.y - BAND.chestTop, Math.abs(arm.x) - BAND.chestIn], hips = [pelvis.y - BAND.hipsLow, pelvis.y + (v.s3dWho === 'jason' ? BAND.hipsTopJason : BAND.hipsTop), BAND.hipsX];   // (2026-12-23 TATTOO: Jason's grey shorts end below his stomach, so its tattoos show; covered front and back to the upper thigh)
     const out = [];
     for (const o of skin) {
       const g = o.geometry, si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), pos = g.getAttribute('position');
       if (!si || !sw || !pos) continue;
       const mm = new THREE.Matrix4().multiplyMatrices(Rinv, o.matrixWorld), p = new THREE.Vector3();
-      const part = new Int8Array(pos.count);           // 1 chest, 2 hips, 0 neither
+      const part = new Int8Array(pos.count), at = new Float32Array(pos.count * 2), limb = new Uint8Array(pos.count);   // part: 1 chest, 2 hips, 0 neither
       for (let i = 0; i < pos.count; i++) {
-        let best = 0, w = -1;
-        for (let k = 0; k < 4; k++) { const x = sw.getComponent(i, k); if (x > w) { w = x; best = si.getComponent(i, k); } }
-        const name = (o.skeleton.bones[best] && o.skeleton.bones[best].name) || '';
-        if (BAND.never.test(name)) continue;
         p.fromBufferAttribute(pos, i).applyMatrix4(mm);
+        at[i * 2] = p.x; at[i * 2 + 1] = p.y;
+        if (BAND.never.test(mainBone(o, i))) { limb[i] = 1; continue; }
         const x = Math.abs(p.x);
         part[i] = p.y >= chest[0] && p.y <= chest[1] && x <= chest[2] ? 1 : p.y >= hips[0] && p.y < hips[1] && x <= hips[2] ? 2 : 0;
       }
-      const all = o.userData.sgIndex || g.index.array, one = {o, chest: [], hips: []};
+      // chest, hips: the skin of each, for bare(); top, shorts: every triangle that touches it, for the cover (its shader cuts it to shape)
+      const all = o.userData.sgIndex || g.index.array, one = {o, at, chest: [], hips: [], top: [], shorts: []};
+      const touch = (a, b, c, lo, hi, side) => {
+        const y = [at[a * 2 + 1], at[b * 2 + 1], at[c * 2 + 1]], x = [at[a * 2], at[b * 2], at[c * 2]].map(Math.abs);
+        return Math.max(...y) >= lo && Math.min(...y) <= hi && Math.min(...x) <= side;
+      };
       for (let t = 0; t < all.length; t += 3) {
-        const n = part[all[t]];
-        if (n && part[all[t + 1]] === n && part[all[t + 2]] === n) one[n === 1 ? 'chest' : 'hips'].push(all[t], all[t + 1], all[t + 2]);
+        const a = all[t], b = all[t + 1], c = all[t + 2], n = part[a];
+        if (n && part[b] === n && part[c] === n) one[n === 1 ? 'chest' : 'hips'].push(a, b, c);
+        if (limb[a] && limb[b] && limb[c]) continue;
+        if (touch(a, b, c, chest[0], chest[1] + BAND.strap[2], chest[2])) one.top.push(a, b, c);
+        if (touch(a, b, c, hips[0], hips[1], hips[2])) one.shorts.push(a, b, c);
       }
       if (one.chest.length || one.hips.length) out.push(one);
     }
+    out.chest = chest; out.hips = hips;
     return (base.userData.s3dBands = out);
+  }
+  // the cover's cloth. band: [low, high, side, 1 the top (neckline and straps) | 0 the shorts], in the body's own place at rest (s3dAt)
+  function coverMat(THREE, band) {
+    const mat = new THREE.MeshStandardMaterial({color: 0x3a3745, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6});
+    mat.userData.s3dStandIn = true;
+    mat.onBeforeCompile = s => {
+      s.uniforms.s3dBand = {value: new THREE.Vector4(...band)};
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 s3dAt;\nvarying vec2 vS3dAt;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\nvS3dAt = s3dAt;\ntransformed += normal * ${BAND.out.toFixed(4)};`);
+      const [a, b, up] = BAND.strap.map(x => x.toFixed(3)), hem = BAND.hem.toFixed(3);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 s3dBand;\nvarying vec2 vS3dAt;')
+        .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  float s3dX = abs(vS3dAt.x), s3dTop = s3dBand.y - s3dBand.w * ${BAND.scoop.toFixed(3)} * (1.0 - smoothstep(0.0, ${a}, s3dX));
+  if (s3dBand.w > 0.5 && s3dX > ${a} && s3dX < ${b}) s3dTop += ${up};
+  float s3dIn = min(vS3dAt.y - s3dBand.x, s3dTop - vS3dAt.y);
+  if (s3dIn < 0.0 || s3dX > s3dBand.z) discard;`)
+        .replace('#include <color_fragment>', `#include <color_fragment>\n  diffuseColor.rgb *= 1.0 + 0.55 * (1.0 - smoothstep(${hem} - 0.0015, ${hem}, s3dIn));`);
+    };
+    mat.customProgramCacheKey = () => 's3d-cover-2';
+    return mat;
   }
   function standIn(THREE, v, need = {}) {
     const base = v.base && v.base.root;
@@ -560,15 +1425,15 @@
       const list = bands(THREE, v);
       if (!list) return false;
       made = base.userData.s3dStandIn = {chest: [], hips: []};
-      const mat = new THREE.MeshStandardMaterial({color: 0x8a8a94, roughness: 0.92, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6});
-      mat.userData.s3dStandIn = true;
+      const mats = {chest: coverMat(THREE, [...list.chest, 1]), hips: coverMat(THREE, [...list.hips, 0])};
       for (const one of list) for (const key of ['chest', 'hips']) {
-        const o = one.o, g = o.geometry;
-        if (!one[key].length) continue;
+        const o = one.o, g = o.geometry, tri = one[key === 'chest' ? 'top' : 'shorts'];
+        if (!tri.length) continue;
         const g2 = new THREE.BufferGeometry();
         for (const a of ['position', 'normal', 'skinIndex', 'skinWeight']) if (g.getAttribute(a)) g2.setAttribute(a, g.getAttribute(a));
-        g2.setIndex(one[key]);
-        const m = new THREE.SkinnedMesh(g2, mat);
+        g2.setAttribute('s3dAt', new THREE.BufferAttribute(one.at, 2));
+        g2.setIndex(tri);
+        const m = new THREE.SkinnedMesh(g2, mats[key]);
         m.bind(o.skeleton, o.bindMatrix);
         m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale);
         m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.visible = false;
@@ -615,6 +1480,6 @@
     return out;
   }
 
-  window.Stage3DFit = Object.freeze({cull, cover, coverNow, layers, hats, headCentre, heels, standIn, bare, guidOf, COVERS, BARE_MIN, HEELS, COVER, HAT, INSET, INSET_MAX,
-    _maskBits: maskBits, _bin: bin});
+  window.Stage3DFit = Object.freeze({_opt: OPT, cull, cover, coverNow, pause, hem, tuck, tuckOn, body, home, layers, hats, headCentre, high, raised, stand, lifted, whole, skin, standIn, bare, guidOf, COVERS, BARE_MIN, HEEL, COVER, HAT, INSET, INSET_MAX,
+    WHOLE, _maskBits: maskBits, _bin: bin, _rays: rays, _crown: crown, _seam: seam, _partOf: partOf});
 })();

@@ -1002,6 +1002,9 @@ _more = [(x['code'], 'ready build ' + x['id']) for x in json.load(open(os.path.j
 for code, label in ((BIKE, 'bike'), (CAR, 'car'), *_more):
     r = S.read(code)
     ids = (r['id'], r['id'] + nv.POLICE_SUFFIX)   # 2026-12-12: a police build (the Vice Beach Police Buffalo) is listed as '<id>_police'
+    # 2026-12-22: since 2.1.13 a plain car of a model with a one-off beside it (nv.PLAIN_BESIDE: the Caracara 4x4 and its Truth &
+    # Justice card) is listed as '<id>_plain' in a save without the one-off (nv._plain_entries): Big Gun Caracara is such a plain car
+    ids += (r['id'] + nv.PLAIN_SUFFIX,) if r['id'] in nv.PLAIN_BESIDE else ()
     added = None
     for si, (f, b, st) in enumerate(SAVES):
         try:

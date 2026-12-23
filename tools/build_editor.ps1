@@ -148,8 +148,10 @@ try {
     if ($r.Code -ne 0) { throw "py_compile failed: $(($r.Out | Select-Object -Last 8) -join ' | ')" }
     Say "py_compile     : $($r.Out[-1]) files compile"
     Push-Location $snap
-    try { $r = Invoke-Native $node @('ui\selftest.cjs') } finally { Pop-Location }
-    if ($r.Code -ne 0) { throw "ui\selftest.cjs failed: $(($r.Out | Select-Object -First 12) -join ' | ')" }
+    # (2026-12-23: its checks run side by side, ten at once: one after the other they take half an hour. The same file, the same checks)
+    try { $r = Invoke-Native $node @((Join-Path $root 'tools\page_parts.cjs'), $snap, '10') } finally { Pop-Location }
+    # (2026-12-23: the lines that are not a PASS: the first 12 lines are all PASS, and the check that failed was not named)
+    if ($r.Code -ne 0) { throw "ui\selftest.cjs failed: $(($r.Out | Where-Object { $_ -notlike 'PASS*' -and "$_".Trim() } | Select-Object -First 12) -join ' | ')" }
     $line = [string]($r.Out | Where-Object { $_ -like '*assertions*' } | Select-Object -First 1)
     if ($line -match '(\d+) scenarios\D+(\d+) languages; (\d+) assertions') { Say ("ui selftest    : pass ({0} scenarios x {1} languages, {2} assertions)" -f $Matches[1], $Matches[2], $Matches[3]) }
     else { Say 'ui selftest    : pass' }

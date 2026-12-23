@@ -43,7 +43,7 @@ import app  # noqa: E402
 
 PASSED, FAILED, SKIPPED = [], [], []
 T0 = time.monotonic()
-CONSOLE = Path.home() / 'GTA6SaveEditor' / 'consoles' / 'BC33296FC6A8'          # the owner's PS5: read only
+CONSOLE = next(iter((Path.home() / 'GTA6SaveEditor' / 'consoles').glob('*')), Path('none'))          # the owner's PS5: read only
 PIN = '20261212-124259'                         # the owner's download of 2026-12-12 12:42 (this PC's clock)
 D = CONSOLE / 'sessions' / PIN
 REAL = {'sdimg_SAVEDATASARC0000': ('SARC0000', 1796766460, '12/09/26 01:47', 'The End of the Road'),

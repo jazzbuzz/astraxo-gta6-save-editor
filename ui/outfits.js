@@ -20,9 +20,10 @@
   const GROUP_WORD = {ready:'ozReady', story:'ozStory', uniform:'ozUniform', modded:'ozModded', everyday:'ozEveryday', adult:'ozAdult', game:'ozGame'};
   const HEX8 = /^[0-9a-f]{8}$/, WHO_KEY = ['lucia', 'jason'];
   const UNIFORM = /police|swat|soldier|diver|diving|scuba|jumpsuit|boiler|hazmat|mascot|costume|football|colossus|dirt bike|hidden charges|uniform|racer/i;
-  const ADULT = /\+ ?18|\b18\+|naked|nude|nudist|lingerie|stripper|xxx|thong|g-string|underwear|boxers$/i;
+  // (2026-12-22, LIVE F1: "Skinny Thong Flip Flops" and "Wedge Buckle Thong Sandals" are shoes, not 18+; as ui/look-builder.js f473dd5)
+  const ADULT = /\+ ?18|\b18\+|naked|nude|nudist|lingerie|stripper|xxx|thong(?!\s+(?:flip|sandal))|g-string|underwear|boxers$/i;
   const S = {cols:7};
-  function reset() { Object.assign(S, {tab:'looks', group:'all', part:'', q:'', tested:false, adult:false, shown:PAGE, id:'', room:false, every:false, order:[], made:null, msg:null, code:null, busy:null, dbusy:null, pop:'', back:new Map(), forSave:null}); }
+  function reset() { Object.assign(S, {tab:'looks', group:'all', part:'', q:'', tested:false, adult:false, shown:PAGE, id:'', room:false, every:false, order:[], made:null, msg:null, code:null, busy:null, dbusy:null, pop:'', back:new Map(), forSave:null, fix:null, did:null, worn:[null, null]}); }
   reset();
   const who = h => { const list = h.chars(), n = h.who0(); return list.includes(n) ? n : list[0] ?? 0; };
 
@@ -104,11 +105,13 @@
   // list blocked only by costume pieces nobody can own (the engine's blocked.allow). "Add anyway" puts it in with them as they
   // are (app.js ozPick; the Prepare sends allow:[n]). Never by the quick + of a tile, never Wear now
   const anyway = v => !!(v?.x?.blocked?.allow && !v.x.locked && !v.x.have);
+  // 2026-12-23 BRIDGE: one piece, one name everywhere: the Look builder's (as the share window has it), this page's own only as the fallback
+  const pieceName = (n, id, old) => { let x = ''; try { x = window.LookBuilder?.pieceName?.(n, id) || ''; } catch { x = ''; } return x || old || ''; };
   const blockText = (h, b, n) => { const w = whyOf(b)[0], k = w && WHY_WORDS[w[0]]?.[0];
     return k ? h.tv(k, {who:h.who[n]}) : w && !w[1].some(x=>HEX8.test(String(x).toLowerCase())) ? h.t('ozBlockOther') : h.t(BLOCK_WORD[b.code] || 'ozBlockOther'); };
   function blockLine(h, n, v, b) {   // the reason, and the pieces by name where the card knows them
     const M = model(h, n), hex = a => (Array.isArray(a) ? a : []).map(x=>String(x).toLowerCase()).filter(x=>HEX8.test(x));
-    const nameOf = id => String((v.look.find(y=>y[0] === id) || M?.pieces.get(id) || [])[1] || '');
+    const nameOf = id => pieceName(n, id, String((v.look.find(y=>y[0] === id) || M?.pieces.get(id) || [])[1] || ''));
     const why = whyOf(b), by = new Map();   // each reason with all its pieces (two reasons with the same words: one line)
     for (const [code, ps] of why) { const k = WHY_WORDS[code]?.[1] || 'ozWhyOther'; by.set(k, [...(by.get(k) || []), ...hex(ps)]); }
     const lines = [...by].map(([k, all])=>{   // the pieces by name; those no list names are counted, never shown as codes
@@ -122,13 +125,21 @@
     return [blockText(h, b, n), names.length ? h.tv(b.code === 'story_pieces' ? 'ozBlockMissing' : 'ozBlockPieces', {list:names.join(', ')}) : ''].filter(Boolean).join('. ');
   }
   // what is so now: in the wardrobe, on its way in or out, worn, to be worn
+  // 2026-12-23 BRIDGE (ROUND5 B3): in the Character Studio a greyed outfit of the game's list goes on the figure piece by piece (Wear it
+  // now), when what can go on dresses the character (h.figLeft: engine/fig_left.py); the pieces that can't are named. Elsewhere: as before
+  const lookOf = v => v?.x && (!v.p || blockOf(v)) ? 'n' + v.x.n : v?.p ? 'p' + v.p.i : '';
+  const figRaw = (h, n, v) => !v?.x || !h.fig?.(n) || !blockOf(v) ? null : h.figLeft?.(n, v.x.n) || null;
+  const figLeft = (h, n, v) => { const L = figRaw(h, n, v); return L?.dress ? L : null; };
+  // ... one it can't dress: what to do instead, by why its pieces stay off (wear_now's codes): story clothes come in the game; a piece no
+  // longer in the game: the closest in the Clothes shop; pieces only others wear: Create your outfit saves it with them (its Allow)
+  const todoOf = L => { const w = L?.why || []; return !L || L.dress ? '' : w.some(x=>/story_garment|unowned_garment|stall_locked|hideout_watch/.test(x)) ? 'brgDoGame' : w.includes('garment_dropped') ? 'brgDoClosest' : w.some(x=>/npc_only|not_shown|hides_outfit/.test(x)) ? 'brgDoCreate' : 'brgDoClosest'; };
   function status(h, n, v) {
-    const B = h.basket, N = h.data(n)?.named, slots = N?.slots || [], block = blockOf(v);
+    const B = h.basket, N = h.data(n)?.named, slots = N?.slots || [], fl = figLeft(h, n, v), block = fl ? null : blockOf(v);
     const place = v.place || (v.x?.have ? slots.find(s=>s.slot === v.x.have) : null) || null, ed = place && B.oedit[n].get(place.slot) || null, out = !!place && !ed && B.nclear[n].has(place.slot);
     // 2.1.8 (Trial): with another character's look on, "Wear now" puts the outfit on over that look (dress: h.dressOn, its pick B.dress)
     const dress = h.dressOn?.(n) || null, over = !!dress && !!v.p && B.dress?.[n]?.preset === v.p.i;
-    return {place, out, ed, block, inList:!!place && !out && !ed && !place.hidden, picked:!!v.x && B.named[n].has(v.x.n), wears:!!(place?.worn || v.p?.wearing), puts:!!v.p && B.wear[n] === v.p.i || over, dress, over,
-      canList:!!v.x && !place && !v.x.locked && !block && h.listRow(n), canWear:!!v.p && !v.p.locked && !v.p.wearing && !block && (!h.lookOff(n) || !!dress), locked:!!(v.x?.locked || (!v.x && v.p?.locked))};
+    return {place, out, ed, block, inList:!!place && !out && !ed && !place.hidden, picked:!!v.x && B.named[n].has(v.x.n), wears:!!(place?.worn || v.p?.wearing), puts:!!v.p && B.wear[n] === v.p.i || !!h.figOn?.(n, lookOf(v)) || over, dress, over, fl, todo:todoOf(figRaw(h, n, v)),
+      canList:!!v.x && !place && !v.x.locked && !block && h.listRow(n), canWear:!!fl || !!v.p && !v.p.locked && !v.p.wearing && !block && (!h.lookOff(n) || !!dress || !!h.fig?.(n)), locked:!!(v.x?.locked || (!v.x && v.p?.locked))};
   }
 
   // ---- pictures -----------------------------------------------------------------------------------------------------------
@@ -149,7 +160,7 @@
 
   // ---- one small card -----------------------------------------------------------------------------------------------------
   function card(h, n, v) {   // a blocked one: greyed (off), its reason as the small line
-    const s = status(h, n, v), on = s.picked || s.puts, g = v.g, note = s.block ? blockText(h, s.block, n) : g ? h.tv('ozNumber', {n:g.n}) : first(v.sub) || mission(v) || pieces(h, v.count);
+    const s = status(h, n, v), on = s.picked || s.puts, g = v.g, note = s.block ? [blockText(h, s.block, n), s.todo && !(s.todo === 'brgDoGame' && s.block.code === 'story_pieces') ? h.t(s.todo) : ''].filter(Boolean).join('. ') : s.fl?.off.length ? h.tv('brgStayOff', {n:s.fl.off.length}) : g ? h.tv('ozNumber', {n:g.n}) : first(v.sub) || mission(v) || pieces(h, v.count);
     const mark = s.inList ? `<span class="bx-mark ok">${h.icon('check')}</span>` : '';
     const tag = s.wears ? `<span class="bx-tag oz-worn">${h.esc(h.t('ozWornTag'))}</span>` : '';
     const label = [v.name, note, s.inList ? h.tv('ozIn', {who:h.who[n]}) : s.picked ? h.t('ozAdded') : ''].filter(Boolean).join(', ');
@@ -162,7 +173,12 @@
   const title = (h, g) => g === 'all' ? h.t('ozAll') : h.t(GROUP_WORD[g]);
   const partOf = x => !x?.group || !x.chapter && !x.mission ? 'plain' : x.chapter === 'side' ? 'side' : x.chapter ? 'c' + x.chapter : 'other';
   const partName = (h, p) => p === 'side' ? h.t('ozSide') : p === 'other' ? h.t('ozOther') : p === 'plain' ? h.t('ozMore') : h.tv('ozChapter', {n:p.slice(1)});
-  const poolOf = (h, M) => { const q = S.q.trim(); return M.looks.filter(v=>(!S.tested || v.x?.ps5) && (!q || h.matches(v.words, q))); };
+  // 2026-12-22 HOOK (SEARCH): ui/search-words.js finds what players call things, the best first (without it: every word inside v.words)
+  // 2026-12-23: what can go on comes first, one with a reason against it (greyed) after the others, in the order of the list otherwise: the
+  // first cards a user saw were exactly the three of 26 that can't be put on
+  const okFirst = list => [...list.filter(v=>!blockOf(v)), ...list.filter(v=>blockOf(v))];
+  const poolOf = (h, M) => { const q = S.q.trim(), SW = window.SearchWords, all = okFirst(M.looks.filter(v=>!S.tested || v.x?.ps5)); return !q ? all : SW ? SW.rank(all, q, {name:v=>v.name, text:v=>v.words}) : all.filter(v=>h.matches(v.words, q)); };
+  const nearOf = (h, n) => { const q = S.q.trim(), SW = window.SearchWords; return q && SW ? SW.none(q, SW.near(model(h, n)?.looks || [], q, {name:v=>v.name}), h.esc, h.t, 'oz-q') : ''; };
   function sidePart(h, M, pool) {
     const size = g => g === 'all' ? pool.length : pool.filter(v=>v.group === g).length, has = new Set(M.looks.map(v=>v.group));
     if (S.group !== 'all' && !has.has(S.group)) S.group = 'all';
@@ -177,9 +193,9 @@
   }
   function listPart(h, n, pool) {
     const q = S.q.trim();
-    const head = (g, k, sub, all) => `<div class="bx-head oz-head"><h3>${h.icon(GROUP_ICON[g])}${h.esc(title(h, g))}${g === 'ready' ? ` <em>${h.esc(h.t('ozReadyBy'))}</em>` : ''}</h3><small>${h.money(k)}</small>${all ? `<button type="button" class="oz-all" data-action="ozGroup" data-g="${g}">${h.esc(h.tv('ozSeeAll', {n:h.money(k)}))}${h.icon('chevron')}</button>` : ''}${sub ? `<p>${h.esc(sub)}</p>` : ''}</div>`;
+    const head = (g, k, sub, all) => `<div class="bx-head oz-head"${sub ? ` title="${h.esc(sub)}"` : ''}><h3>${h.icon(GROUP_ICON[g])}${h.esc(title(h, g))}${g === 'ready' ? ` <em>${h.esc(h.t('ozReadyBy'))}</em>` : ''}</h3><small>${h.money(k)}</small>${all ? `<button type="button" class="oz-all" data-action="ozGroup" data-g="${g}">${h.esc(h.tv('ozSeeAll', {n:h.money(k)}))}${h.icon('chevron')}</button>` : ''}${sub ? `<p>${h.esc(sub)}</p>` : ''}</div>`;
     const sub = g => h.tv(GROUP_WORD[g] + 'Sub', {who:(g === 'story' && h.real ? h.real : h.who)[n]});   // the story's outfits are the character's own
-    if (!pool.length) { S.order = []; return `<div class="bx-none">${h.icon('search')}<b>${h.esc(h.t('ozNone'))}</b><span>${h.esc(h.t('ozNoneSub'))}</span></div>`; }
+    if (!pool.length) { S.order = []; return `<div class="bx-none">${h.icon('search')}<b>${h.esc(h.t('ozNone'))}</b><span>${h.esc(h.t('ozNoneSub'))}</span></div>${nearOf(h, n)}`; }
     if (S.group === 'all') {
       const shown = [];
       const out = GROUPS.map(g=>{ const list = pool.filter(v=>v.group === g); if (!list.length) return '';
@@ -223,6 +239,8 @@
     const c = count(h, n), plan = h.plan(n, M.N), after = Math.max(0, Math.min(c.limit, c.used + c.coming - c.going)), order = [], room = h.cap(n, M.N) - B.named[n].size, hid = room > 0 ? null : hiddenOut(h, n, M.N), freeNote = room > 0 ? h.t('ozPickOne') : hid ? h.tv('ozInstead', {name:h.t('ozHidden')}) : h.t('ozFreeFull');
     const meter = `<div class="oz-meter${after >= c.limit ? ' full' : ''}"><b>${h.esc(h.tv('ozUsed', {n:after, max:c.limit}))}${c.hid ? `<small class="oz-hidn">${h.esc(h.tv('ozHidCount', {n:c.hid}))}</small>` : ''}</b><span class="oz-pips" aria-hidden="true">${Array.from({length:c.limit}, (_, k)=>`<i class="${k < Math.min(c.used - c.going, after) ? 'in' : k < after ? 'new' : ''}"></i>`).join('')}</span>${c.coming || c.going ? `<span class="oz-change">${h.esc([c.coming ? h.tv('ozComing', {n:c.coming}) : '', c.going ? h.tv('ozGoing', {n:c.going}) : ''].filter(Boolean).join(' · '))}</span>` : ''}</div>`;
     const btn = (cls, ic, word, action, data, dis = off) => `<button type="button" class="oz-btn ${cls}" data-action="${action}" ${data} ${dis}${cls === 'ic' ? ` title="${h.esc(word)}" aria-label="${h.esc(word)}"` : ''}>${h.icon(ic)}${cls === 'ic' ? '' : `<span>${h.esc(word)}</span>`}</button>`;
+    // 2026-12-22: the outfit worn now has its Remove too: it asks what to wear instead (Trial); with another look on, why not
+    const wornBtn = s => B.oedit[n].has(s.slot) ? '' : h.lookOff(n) ? `<span class="oz-why" title="${h.esc(h.tv('ozWornWhy', {who:name}))}">${h.esc(h.tv('ozWornWhy', {who:name}))}</span>` : btn('bad', 'trash', h.t('ozRemove'), 'ozWornOut', `data-slot="${h.esc(s.slot)}" title="${h.esc(h.tv('dbWornSub', {who:name}))}"`);
     const place = s => {
       const gone = B.nclear[n].has(s.slot), pick = s.hidden ? undefined : plan.get(s.slot), ed = B.oedit[n].get(s.slot), num = `<span class="oz-num" aria-hidden="true">${h.placeNo(M.N, s)}</span>`, sl = `data-slot="${h.esc(s.slot)}"`;
       const shell = (cls, v, tag, note, acts) => { if (v.id) order.push(v.id);
@@ -233,10 +251,10 @@
       if (ed) { const kits = ed.kits, look = rows(h, n, kits, M), v = {id:'', name:kits.length ? h.oe.labelName(n, ed.label) || h.t('ozOne') : h.t('ozFree'), look:kits.length ? look : null, pic:''};
         return shell('on', v, `<span class="bx-tag oz-new">${h.esc(h.t(was ? 'ozChanged' : 'ozNew'))}</span>`, kits.length ? (was ? h.tv('ozInstead', {name:was.name}) : pieces(h, kits.length)) : '', btn('', 'undo', h.t('ozUndo'), 'ozUnedit', sl)); }
       if (s.hidden) return shell(gone ? 'hid gone' : 'hid', {...was, name:h.t('ozHidden')}, `<span class="bx-tag oz-hid">${h.icon('eyeoff')}</span>`, gone ? h.t('ozOut') : h.tv('ozHiddenSub', {max:c.limit}),
-        gone ? btn('', 'undo', h.t('ozUndo'), 'ozKeep', sl) : s.clear ? btn('bad', 'trash', h.t('ozRemove'), 'ozRemove', sl) : `<span class="oz-why">${h.esc(h.tv('ozWornWhy', {who:name}))}</span>`);
+        gone ? btn('', 'undo', h.t('ozUndo'), 'ozKeep', sl) : s.clear ? btn('bad', 'trash', h.t('ozRemove'), 'ozRemove', sl) : wornBtn(s));
       if (was && gone) return shell('gone', was, '', h.t('ozOut'), btn('', 'undo', h.t('ozUndo'), 'ozKeep', sl));
       if (was) return shell(s.worn ? 'worn' : '', was, s.worn ? `<span class="bx-tag oz-worn">${h.esc(h.t('ozWornTag'))}</span>` : '', pieces(h, was.count),
-        (s.clear ? btn('bad', 'trash', h.t('ozRemove'), 'ozRemove', sl) : s.worn ? `<span class="oz-why" title="${h.esc(h.tv('ozWornWhy', {who:name}))}">${h.esc(h.tv('ozWornWhy', {who:name}))}</span>` : '') + btn('ic', 'share', h.t('ozShare'), 'ozShareAt', `id="oz-sh-${h.esc(s.slot)}" data-id="${was.id}"`, ''));
+        (s.clear ? btn('bad', 'trash', h.t('ozRemove'), 'ozRemove', sl) : s.worn ? wornBtn(s) : '') + btn('ic', 'share', h.t('ozShare'), 'ozShareAt', `id="oz-sh-${h.esc(s.slot)}" data-id="${was.id}"`, ''));
       return `<li class="bx-card oz-place free" id="oz-s-${h.esc(s.slot)}"><button type="button" class="bx-hit" data-action="ozTab" data-tab="looks" aria-label="${h.esc(h.t('ozFree') + '. ' + freeNote)}"></button>${num}<span class="oz-plus">${h.icon('plus')}</span><b class="bx-name">${h.esc(h.t('ozFree'))}</b><small class="bx-note">${h.esc(freeNote)}</small>${!h.lib && (room > 0 || hid) ? `<span class="oz-place-acts">${btn('', 'plus', h.t('ozPaste'), 'ozPasteAt', `id="oz-p-${h.esc(s.slot)}" ${sl}`)}</span>` : ''}</li>`;
     };
     // in the game's order; the one it never lists last, and only while it holds an outfit
@@ -286,16 +304,17 @@
   function inner(h) {
     const n = who(h);
     const pane = S.tab === 'make' ? makeTab(h, n) : h.gate(n, L=>L.ok === false ? `<p class="inline-error cat-state">${h.esc(h.t('catFailed'))}</p>` : S.tab === 'mine' ? mineTab(h, n, model(h, n)) : looksTab(h, n, model(h, n)));
-    return `${bar(h, n)}${what(h, n)}<div class="oz-pane" id="oz-pane" role="tabpanel" aria-labelledby="oz-tab-${S.tab}">${pane}</div>`;
+    return `${bar(h, n)}${what(h, n)}${S.id ? '' : fixLine(h, n, false)}<div class="oz-pane" id="oz-pane" role="tabpanel" aria-labelledby="oz-tab-${S.tab}">${pane}</div>`;
   }
   // 2.1.8 (the owner: users always understand what they change): one plain line under the bar, what an outfit is and what the
   // two buttons do; with another character's look on, that the look stays
   function what(h, n) {
     const w = h.what?.(n);
-    return w ? `<p class="oz-what" id="oz-what" role="note">${h.icon('info')}<span>${h.esc(w.line)}${w.look ? ` <b>${h.esc(w.look)}</b>` : ''}</span></p>` : '';
+    return w ? `<p class="oz-what" id="oz-what" role="note" tabindex="0" title="${h.esc(w.line)}">${h.icon('info')}<span>${h.esc(w.line)}${w.look ? ` <b>${h.esc(w.look)}</b>` : ''}</span></p>` : '';
   }
   function page(h) {
-    if (S.forSave !== h.save()) { S.forSave = h.save(); S.id = ''; S.made = null; S.msg = null; S.code = null; S.busy = null; S.dbusy = null; S.back.clear(); }
+    if (S.forSave !== h.save()) { S.forSave = h.save(); S.id = ''; S.made = null; S.msg = null; S.code = null; S.busy = null; S.dbusy = null; S.back.clear(); S.fix = null; S.did = null; S.worn = [null, null]; }
+    host = h; register();   // 2026-12-22: the repairs for the Review (FixIt) work with this page's own rules
     return `<div class="oz ${who(h) ? 'who-j' : 'who-l'}" id="oz-page">${inner(h)}</div>`;
   }
   const draw = h => { h.paint('oz-page', page(h), true); after(h); };
@@ -323,7 +342,7 @@
     const pic = v.pic && h.photos ? `<div class="oz-full${hidden(v) ? ' pic-adult' : ''}">${h.picBox('o', {pic:v.pic, credit:'own'}, '', '', true)}</div>${hidden(v) ? `<button type="button" class="oz-show18" data-action="ozAdult">${h.icon('lock')}<span>${h.esc(h.t('ozShow18'))}</span></button>` : ''}` : `<div class="oz-full mos">${mosaic(h, n, v.look, 6)}</div>`;
     const x = v.x, eyebrow = code ? h.t('ozFromCode') : v.group === 'mine' ? (v.place.hidden ? h.t('ozHidden') : h.tv('ozPlace', {n:h.placeNo(h.data(n)?.named, v.place)})) : v.group === 'ready' ? `${h.t('ozReady')} · ${h.t('ozReadyBy')}` : [title(h, v.group), x?.chapter ? partName(h, partOf(x)) : ''].filter(Boolean).join(' · ');
     const tags = (v.g || v.group === 'mine' ? '' : h.trialTag(v.p?.ownTrial ? 'untried' : 'outfit', s.locked)) + (x?.ps5 ? `<span class="tag of-sg" title="${h.esc(h.t('ozTestedSub'))}">${h.esc(h.t('ozTestedBy'))}</span>` : '') + (v.p?.bodySet ? `<span class="tag">${h.esc(h.t('ozBody'))}</span>` : '');
-    const state = [s.block ? ['warn', s.block.code === 'not_shown' ? 'eyeoff' : 'lock', blockLine(h, n, v, s.block)] : null, s.wears ? ['ok', 'user', h.tv('ozWears', {who:name})] : null, s.place?.hidden && !s.out && !s.ed ? ['warn', 'eyeoff', h.tv('ozHiddenSub', {max:h.data(n)?.named?.limit || 10})] : s.inList ? ['ok', 'check', h.tv('ozIn', {who:name})] : s.ed ? ['warn', 'edit', h.t(s.ed.kits.length ? 'ozChanged' : 'ozOut')] : s.out ? ['warn', 'trash', h.t('ozOut')] : s.picked ? ['new', 'check', h.tv('ozWill', {who:name, button:h.t('generate')})] : null, s.puts ? ['new', 'check', h.tv('ozWillWear', {who:name, button:h.t('generate')})] : null]
+    const state = [s.fl?.off.length ? ['warn', 'info', h.tv('brgStayOffNames', {list:s.fl.names.slice(0, 8).join(', ') + (s.fl.names.length > 8 ? ` +${s.fl.names.length - 8}` : '')})] : null, s.block ? ['warn', s.block.code === 'not_shown' ? 'eyeoff' : 'lock', blockLine(h, n, v, s.block)] : null, s.wears ? ['ok', 'user', h.tv('ozWears', {who:name})] : null, s.place?.hidden && !s.out && !s.ed ? ['warn', 'eyeoff', h.tv('ozHiddenSub', {max:h.data(n)?.named?.limit || 10})] : s.inList ? ['ok', 'check', h.tv('ozIn', {who:name})] : s.ed ? ['warn', 'edit', h.t(s.ed.kits.length ? 'ozChanged' : 'ozOut')] : s.out ? ['warn', 'trash', h.t('ozOut')] : s.picked ? ['new', 'check', h.tv('ozWill', {who:name, button:h.t('generate')})] : null, s.puts ? ['new', 'check', h.tv('ozWillWear', {who:name, button:h.t('generate')})] : null]
       .filter(Boolean).map(([c, ic, w])=>`<p class="oz-state ${c}" role="status">${h.icon(ic)}<span>${h.esc(w)}</span></p>`).join('');
     const act = (cls, ic, word, small, action, data = '', dis = off) => `<button type="button" class="oz-act ${cls}" data-action="${action}" ${data} ${dis}>${h.icon(ic)}<span><b>${h.esc(word)}</b>${small ? `<small>${h.esc(small)}</small>` : ''}</span></button>`;
     const id = `data-id="${v.id}"`, N = h.data(n)?.named, left = N ? h.cap(n, N) - h.basket.named[n].size : 0, acts = [], M = model(h, n);
@@ -344,6 +363,10 @@
     else if (s.ed) acts.push(act('', 'undo', h.t('ozUndo'), h.t('ozKeepSub'), 'ozUnedit', `data-slot="${h.esc(s.place.slot)}"`));
     else if (s.place && !s.out && s.place.clear) acts.push(act('bad', 'trash', h.t('ozRemove'), h.t('ozRemoveSub'), 'ozRemove', `data-slot="${h.esc(s.place.slot)}"`));
     else if (s.out) acts.push(act('', 'undo', h.t('ozUndo'), h.t('ozKeepSub'), 'ozKeep', `data-slot="${h.esc(s.place.slot)}"`));
+    else if (s.place?.worn && s.place.state === 'outfit' && !s.ed && !h.lookOff(n) && !h.lib) acts.push(act('bad', 'trash', h.t('ozRemove'), h.tv('dbWornSub', {who:name}), 'ozWornOut', `data-slot="${h.esc(s.place.slot)}"`));   // 2026-12-22 (Trial)
+    // 2026-12-22: refused for some of its pieces: Create opens with it without them, and its own check says the rest
+    const wo = s.block && !s.place && !code && h.canShow() ? withoutIds(v, s.block) : [];
+    if (wo.length && wo.length < v.look.length) acts.push(act(acts.length ? '' : 'main', 'edit', h.t('dbWithout'), h.tv('dbWithoutSub', {n:wo.length}), 'ozWithout', id));
     if (s.puts) acts.push(act('done', 'check', h.t('ozWillOn'), h.t('ozUndo'), 'ozWear', id)); else if (s.canWear && S.dbusy === v.id) acts.push(act(s.canList || s.picked ? '' : 'main', 'clock', h.t('ozChecking'), h.tv('ozWearSub', {who:name}), 'ozWear', id, 'disabled'));
     else if (s.canWear) acts.push(act(s.canList || s.picked ? '' : 'main', 'user', h.t('ozWear'), h.tv('ozWearSub', {who:name}), 'ozWear', id));
     else if (s.block && v.p && !v.p.locked && !v.p.wearing && !h.lookOff(n)) acts.push(act(acts.length ? '' : 'main', 'user', h.t('ozWear'), h.tv('ozWearSub', {who:name}), 'ozWear', id, 'disabled'));
@@ -357,19 +380,20 @@
     const box = made?.code ? `<div class="oz-made">${madeLines(h, made)}<label for="oz-made-code">${h.esc(h.t('ozCode'))}</label><textarea id="oz-made-code" class="mono" rows="2" readonly spellcheck="false">${h.esc(made.code)}</textarea><button type="button" class="oz-btn" data-action="ozCopy">${h.icon('check')}<span>${h.esc(h.t('ozCopyAgain'))}</span></button>${window.ShareHub?.post?.(h, {kind:'outfit', who:n, name:v.name, code:made.code}) || ''}</div>` : made?.error ? `<p class="oz-state bad" role="alert">${h.icon('alert')}<span>${h.esc(made.error)}</span></p>` : '';
     // full: which outfit makes room
     const hid = hiddenOut(h, n, N), free = S.room && (s.canList || (anyway(v) && !s.place && h.listRow(n))) && !s.picked && left <= 0 ? (N?.slots || []).filter(y=>y.hidden ? y === hid : y.clear && !h.basket.nclear[n].has(y.slot) && !h.basket.oedit[n].has(y.slot)).sort((a, b)=>(b.hidden ? 1 : 0) - (a.hidden ? 1 : 0)) : null;
-    const room = free ? `<div class="oz-room"><b>${h.esc(free.length ? h.t('ozRoomAsk') : h.t('ozRoomNone'))}</b><ul>${free.map(y=>{ const w = ofPlace(h, n, M, y); return `<li><button type="button" data-action="ozSwap" data-slot="${h.esc(y.slot)}" data-id="${v.id}" ${off}><span class="oz-mini">${thumb(h, n, w)}</span><span>${h.esc(y.hidden ? h.t('ozHidden') : w.name)}</span></button></li>`; }).join('')}</ul></div>` : '';
+    const newer = free && !free.length ? [...h.basket.named[n]].filter(k=>k !== x?.n).slice(-6).reverse() : [];   // 2026-12-22: no saved one can make room, another new one can
+    const room = free && !free.length && newer.length ? `<div class="oz-room"><b>${h.esc(h.tv('dbRoomNewAsk', {name:v.name}))}</b><ul>${newer.map(k=>{ const w = M.byId.get('n' + k); return `<li><button type="button" data-action="ozRoomNew" data-k="${k}" data-id="${v.id}" ${off}><span class="oz-mini">${w ? thumb(h, n, w) : h.icon('hanger')}</span><span><small>${h.esc(h.t('ozNew'))}</small><b>${h.esc(h.tv('dbRoomNew', {name:nameOfPick(h, n, k)}))}</b></span></button></li>`; }).join('')}</ul></div>` : free ? `<div class="oz-room"><b>${h.esc(free.length ? h.t('ozRoomAsk') : h.t('ozRoomNone'))}</b><ul>${free.map(y=>{ const w = ofPlace(h, n, M, y); return `<li><button type="button" data-action="ozSwap" data-slot="${h.esc(y.slot)}" data-id="${v.id}" ${off}><span class="oz-mini">${thumb(h, n, w)}</span><span>${h.esc(y.hidden ? h.t('ozHidden') : w.name)}</span></button></li>`; }).join('')}</ul></div>` : '';
     const out = code && S.code.done && S.code.left?.length ? `<p class="oz-state warn" role="status">${h.icon('alert')}<span>${h.esc([h.tv('ozLeftOut', {list:S.code.left.join(', ')}), ...S.code.why || []].join(' '))}</span></p>` : '';
     const msg = S.msg && S.msg.id === v.id ? `<p class="oz-state ${S.msg.kind}" role="status">${h.icon(S.msg.kind === 'ok' ? 'check' : 'alert')}<span>${h.esc(S.msg.text)}</span></p>` : '';
     const libNote = code && h.lib ? `<p class="oz-state warn" role="status">${h.icon('info')}<span>${h.esc(h.lib)}</span></p>` : '';
     const list = v.look, most = list.length > 12 && !S.every ? 10 : list.length;
-    const part = y => `<li><span class="oz-pp" aria-hidden="true">${cloth(h, n, y)}</span><span>${h.esc(y[1] || h.t('ozNameless'))}</span>${window.ShareHub?.piece?.(h, n, y[0], y[1]) || ''}</li>`;   // 2.1.8 HOOK: each piece's own code, Copy all, Copy for Discord (ui/sharehub.js)
+    const part = y => `<li><span class="oz-pp" aria-hidden="true">${cloth(h, n, y)}</span><span>${h.esc(pieceName(n, y[0], y[1]) || h.t('ozNameless'))}</span>${window.ShareHub?.piece?.(h, n, y[0], pieceName(n, y[0], y[1])) || ''}</li>`;   // 2.1.8 HOOK: each piece's own code, Copy all, Copy for Discord (ui/sharehub.js)
     const parts = list.length ? `<div class="oz-parts-h"><b>${h.esc(pieces(h, v.count))}</b>${window.ShareHub?.pieces?.(h, n, list) || ''}</div><ul class="oz-pieces">${list.slice(0, most).map(part).join('')}</ul>${most < list.length ? `<button type="button" class="oz-btn" data-action="ozEvery"><span>${h.esc(h.tv('ozSeeAll', {n:list.length}))}</span></button>` : ''}` : '';
     const note = (v.p?.ownTrial || v.own) && typeof v.p?.note === 'string' && v.p.note ? `<p class="oz-note">${h.esc(v.p.note)}</p>` : v.g ? `<p class="oz-note">${h.esc(h.tv('ozGameHow', {who:name, n:v.g.n}) + (v.g.note ? ' ' + v.g.note + '.' : ''))}</p>` : '';
     const offNote = v.p && !v.x && h.lookOff(n) ? `<p class="oz-note">${h.esc(h.lookOff(n))}</p>` : '';
     // 2.1.8 (Trial): "Wear now" here goes on over another character's look; it says so, with the look's name
     const over = v.p && s.dress && (s.canWear || s.over) ? `<p class="oz-note oz-dress-note" role="note">${h.icon('flask')}<span>${h.esc(h.dressNote(n))}</span></p>` : '';
     return {id:v.id, label:v.name, cls:`oz-pop ${n ? 'who-j' : 'who-l'}${v.pic && h.photos ? ' tall' : ''}`, pic, prev:at > 0 ? S.order[at - 1] : '', next:at >= 0 && at < S.order.length - 1 ? S.order[at + 1] : '',
-      body:`<p class="oz-eyebrow">${h.whoFace ? h.whoFace(n) : h.face(n)}<span>${h.esc(eyebrow)}</span></p><h3>${h.esc(v.name)}</h3>${v.sub || mission(v) ? `<p class="oz-sub">${h.esc([first(v.sub), mission(v)].filter(Boolean).join(' · '))}</p>` : ''}${tags ? `<div class="oz-tags">${tags}</div>` : ''}${note}${libNote}${state}${how}${where}${acts.join('') ? `<div class="oz-acts">${acts.join('')}</div>` : ''}${over}${room}${msg}${out}${small.length ? `<div class="oz-acts small">${small.join('')}</div>` : ''}${box}${offNote}${lines(h, n, v)}${parts}`};
+      body:`<p class="oz-eyebrow">${h.whoFace ? h.whoFace(n) : h.face(n)}<span>${h.esc(eyebrow)}</span></p><h3>${h.esc(v.name)}</h3>${v.sub || mission(v) ? `<p class="oz-sub">${h.esc([first(v.sub), mission(v)].filter(Boolean).join(' · '))}</p>` : ''}${tags ? `<div class="oz-tags">${tags}</div>` : ''}${note}${libNote}${state}${how}${where}${acts.join('') ? `<div class="oz-acts">${acts.join('')}</div>` : ''}${over}${room}${fixLine(h, n, true)}${msg}${out}${small.length ? `<div class="oz-acts small">${small.join('')}</div>` : ''}${box}${offNote}${lines(h, n, v)}${parts}`};
   }
   // the list is full, but only because the outfit the game hides counts too: that outfit, when it can make room for a new one
   function hiddenOut(h, n, N) {
@@ -467,7 +491,7 @@
     const N = h.data(n)?.named, at = N ? spots(h, n, model(h, n)).find(x=>x.slot === c.at)?.slot : null;
     const spot = at && spots(h, n, model(h, n)).find(x=>x.slot === at) || null;
     const s = (me.slots || []).find(x=>x.slot !== me.current?.slot && x.listed !== false && HEX8.test(String(x.slot)) && (N ? x.slot === at : !B.oedit[n].has(x.slot) && !(x.kits || []).length)), was = s && B.oedit[n].get(s.slot);
-    if (!s) return say('bad', h.tv('ozCodeFull', {who:name}));
+    if (!s) { if (codeFix(h, n)) { S.busy = null; redraw(h, ''); return; } stuck(h, n, h.tv('ozCodeFull', {who:name})); return say('bad', h.tv('ozCodeFull', {who:name})); }   // 2026-12-22: a new outfit can give its place
     const word = k => h.t('ostWhy_' + k) ? h.tv('ostWhy_' + k, {who:name}) : String(k).replace(/_/g, ' '), no = why => say('bad', h.tv('shcOeNo', {why:why.length ? [...new Set(why.map(word))].join(' ').slice(0, 400) : '?'}));
     try {
       const r = await h.ask('share_apply', {slot:h.selected(), who:key, outfit:s.slot, text:c.r.code});
@@ -514,6 +538,145 @@
     S.pop = r.ok ? id : ''; h.done(); redraw(h, r.ok ? '' : id); S.pop = '';   // on: the whole list (the outfit it replaced is off again)
   }
 
+  // 2026-12-23 BRIDGE: in the Character Studio "Wear now" puts the outfit on the figure beside this page, into the changes at once (h.figWear:
+  // app.js ozFig); a second press takes it off again. The card says "Checking…" meanwhile, a refusal or a line to know stays on it
+  async function figWear(h, n, v) {
+    if (S.dbusy) return;
+    const id = v.id, save = h.save(), on = !(h.figOn?.(n, lookOf(v)) || (v.p && (h.basket.wear[n] === v.p.i || h.basket.dress?.[n]?.preset === v.p.i)));
+    S.dbusy = id; S.msg = null; redraw(h, id);
+    let r; try { r = await h.figWear(n, lookOf(v), on, v.name); } catch (e) { r = {ok:false, why:h.errorText?.(e) || String(e?.message || e || '')}; }
+    S.dbusy = null;
+    if (h.save() !== save) return;
+    S.msg = !r?.ok ? {id, kind:'bad', text:r?.why || ''} : r.said ? {id, kind:'ok', text:r.said} : null;
+    h.done(); redraw(h, id);
+    if (S.msg?.text) h.toast(S.msg.text, r?.ok ? undefined : 'error');   // (the card's line shows only while it is open)
+  }
+
+  // ---- 2026-12-22 No dead ends (the owner: "We have to have a smart tool: if anything, it can fix it ... I don't want errors
+  // where people get stuck"). Where a step can't be done, the page offers the press that does it (S.fix: a line with buttons,
+  // pictures where they help), and after it one plain line of what was done, with Undo (S.did). Nothing picked is lost: a pick
+  // that has to make room is taken out only by the user's own press, and Undo puts it back. Each repair goes through app.js's
+  // own rules (h.pick, h.clear, h.wear), so the engine's checks at Prepare stay as they are
+  const offer = (n, text, acts, opt = {}) => { S.fix = {n, text, acts, ...opt}; S.did = null; };
+  const tidy = () => { S.fix = null; };
+  // 2026-12-23 BRIDGE (REVIEW-7: every place worn, new or changed, nothing here can make room): never words alone. The line says why, and
+  // one press opens My wardrobe of that character, where each place has its own Remove / Undo
+  const stuck = (h, n, text) => offer(n, text, [{main:true, icon:'hanger', label:h.t('brgShowMine'), run:h=>{ h.setWho(n); S.tab = 'mine'; S.id = ''; window.PopCard?.close?.(h); return null; }}]);
+  function did(h, n, r) {   // r: what a repair answered: {said, undo} or {why}
+    if (!r) return;
+    if (r.why) { S.did = null; stuck(h, n, r.why); return; }
+    S.fix = null; S.did = {n, said:r.said, undo:r.undo || null, trial:!!r.trial}; h.done();
+  }
+  function fixLine(h, n, inPop) {
+    const off = h.blocked() ? 'disabled' : '', F = S.fix?.n === n ? S.fix : null, D = !F && S.did?.n === n ? S.did : null, idA = inPop ? '' : ' id="oz-fix"', idD = inPop ? '' : ' id="oz-did"';
+    if (F) {
+      const acts = F.acts.map((a, k)=>`<li><button type="button" class="${a.main ? 'on' : ''}" data-action="ozFixGo" data-k="${k}" ${off}>${a.v ? `<span class="oz-mini">${thumb(h, n, a.v)}</span>` : `<span class="oz-mini">${h.icon(a.icon || 'check')}</span>`}<span>${a.small ? `<small>${h.esc(a.small)}</small>` : ''}<b>${h.esc(a.label)}</b>${a.trial ? ` <em class="trial-chip">${h.esc(h.t('trialTag'))}</em>` : ''}</span></button></li>`).join('');
+      return `<div class="oz-room oz-fix"${idA} role="group" aria-label="${h.esc(F.text)}"><b>${h.esc(F.text)}</b>${acts ? `<ul>${acts}</ul>` : ''}<button type="button" class="oz-btn oz-fix-x" data-action="ozFixNo"><span>${h.esc(h.t('ostCancel'))}</span></button></div>`;
+    }
+    if (D) return `<p class="oz-state ok oz-did"${idD} role="status">${h.icon('check')}<span>${h.esc(D.said)}${D.trial ? ` <em class="trial-chip">${h.esc(h.t('trialTag'))}</em>` : ''}</span>${D.undo ? `<button type="button" class="oz-btn" data-action="ozFixUndo" ${off}>${h.icon('undo')}<span>${h.esc(h.t('ozUndo'))}</span></button>` : ''}</p>`;
+    return '';
+  }
+  const nameOfPick = (h, n, k) => model(h, n)?.byId.get('n' + k)?.name || h.t('ozOne');
+  // (1) the outfit worn now goes out: the character wears another outfit in the same Prepare (Trial). The engine writes the
+  // Wear-now outfit first (apply_changes: presets before the list), so Active / Preferred no longer point at that place when it
+  // is emptied (_put_named's outfit_worn). Outfits already in a hidden save place come first: then only what is worn changes
+  function wearChoices(h, n) {
+    const M = model(h, n);
+    if (!M || h.lookOff(n)) return [];
+    const ok = v => v.p && !v.p.locked && !v.p.wearing && !v.p.bodySet && !blockOf(v) && v.group !== 'adult' && (!v.p.trial || !!v.p.have);
+    const now = h.basket.wear[n], first = v => v.p.i === now ? 2 : v.p.have ? 1 : 0;   // the one already picked to wear comes first: then nothing else changes
+    return M.looks.filter(v=>v.p?.i === now || ok(v)).sort((a, b)=>first(b) - first(a) || (a.group === 'everyday' ? 0 : 1) - (b.group === 'everyday' ? 0 : 1)).slice(0, 6);
+  }
+  function wornOut(h, n, slot, v) {   // v: the outfit to wear instead (a Wear-now outfit of the list)
+    const B = h.basket, N = h.data(n)?.named, s = (N?.slots || []).find(y=>y.slot === slot && y.worn && y.state === 'outfit'), M = model(h, n);
+    if (!s || !v?.p || B.oedit[n].has(slot)) return {why:h.tv('ozWornWhy', {who:h.who[n]})};
+    if (B.pieces[n].size) return {why:h.t('outfitNoMix')};   // single clothes picked to wear: they would be lost
+    const old = ofPlace(h, n, M, s).name, was = B.wear[n], r = was === v.p.i ? {why:'', made:''} : h.wear(n, v.p.i, true);
+    if (r.why) return {why:r.why};
+    B.nclear[n].add(slot); B.cut[n].delete(slot); S.worn[n] = {slot, i:v.p.i, was};
+    return {trial:true, said:h.tv('dbWornDone', {old, name:v.name, who:h.who[n]}) + (r.made ? ' ' + h.tv('ozMadeRoom', {old:r.made}) : ''),
+      undo:h=>{ B.nclear[n].delete(slot); S.worn[n] = null; if (was !== v.p.i) { h.wear(n, v.p.i, false); if (was != null) h.wear(n, was, true); } }};
+  }
+  function askWorn(h, n, slot) {
+    const N = h.data(n)?.named, s = (N?.slots || []).find(y=>y.slot === slot), M = model(h, n), list = wearChoices(h, n), who_ = h.who[n];
+    if (!s || !M) return;
+    const old = ofPlace(h, n, M, s).name;
+    if (!list.length) { offer(n, h.lookOff(n) || h.tv('dbWornNone', {who:who_, name:old}), [{label:h.t('ozName'), icon:'hanger', run:h=>{ S.tab = 'looks'; return null; }}]); return; }
+    offer(n, h.tv('dbWornAsk', {who:who_, name:old}), list.map((v, k)=>({v, main:k === 0, trial:true, small:k === 0 ? h.t('dbBest') : '', label:h.tv('dbWearThis', {name:v.name}), run:h=>wornOut(h, n, slot, v)})));
+  }
+  // a worn place ticked out by (1) while nothing else is worn any more (Undo elsewhere, another look picked in Characters): the
+  // tick goes too, so Prepare never meets outfit_worn. app.js syncPicks calls this (HOOKS)
+  function heal(h) {
+    const B = h?.basket; if (!B) return;
+    for (const n of [0, 1]) {
+      const N = h.data?.(n)?.named; if (!N || B.wear[n] != null) continue;
+      for (const s of N.slots || []) if (s.worn && B.nclear[n].has(s.slot)) { B.nclear[n].delete(s.slot); if (S.worn[n]?.slot === s.slot) S.worn[n] = null; }
+    }
+  }
+  // (2) Undo of a Remove (or of a code put in a place) while a new outfit of the list needs that place: one press takes the
+  // newest new outfit out again and keeps the old one. Undo puts both back as they were
+  function keepFix(h, n, slot, again) {
+    const B = h.basket, k = [...B.named[n]].at(-1), N = h.data(n)?.named, s = (N?.slots || []).find(y=>y.slot === slot), M = model(h, n);
+    if (!s || !M) { stuck(h, n, h.t('ozKeepNo')); return; }
+    const old = s.state === 'outfit' ? ofPlace(h, n, M, s).name : h.t('ozOne'), acts = [];
+    if (k != null) { const name = nameOfPick(h, n, k); acts.push({v:M.byId.get('n' + k), main:true, label:h.tv('dbKeepDo', {name, old}), run:h=>{
+      const anyw = !!namedAllowed(h, n, k); h.pick(n, k, false);
+      if (again(h)) { h.pick(n, k, true, anyw); return {why:h.t('ozKeepNo')}; }
+      return {said:h.tv('dbKeepDone', {name, old}), undo:h=>{ again(h, true); h.pick(n, k, true, anyw); }};
+    }}); }
+    // an outfit of Create or of a code in another place needs the room: that one goes back to what the save has, then this one is kept
+    for (const [o, ed] of B.oedit[n]) { const y = (N.slots || []).find(x=>x.slot === o); if (o === slot || !y || y.hidden || !ed?.kits?.length || acts.length >= 4) continue;
+      const name = h.oe.labelName(n, ed.label) || h.tv('ozPlace', {n:h.placeNo(N, y)});
+      acts.push({v:{look:rows(h, n, ed.kits, M), pic:''}, label:h.tv('dbKeepDo', {name, old}), small:h.tv('ozPlace', {n:h.placeNo(N, y)}), run:h=>{
+        const snap = h.snap(n, o); if (h.back(n, o, {ed:null, gone:B.cut[n].get(o) === true, out:''})) return {why:h.t('ozKeepNo')};
+        if (again(h)) { h.back(n, o, snap); return {why:h.t('ozKeepNo')}; }
+        return {said:h.tv('dbKeepDone', {name, old}), undo:h=>{ again(h, true); h.back(n, o, snap); }};
+      }}); }
+    if (!acts.length) { stuck(h, n, h.t('ozKeepNo')); return; }
+    offer(n, h.tv('dbKeepAsk', {old}), acts);
+  }
+  const namedAllowed = (h, n, k) => { const v = model(h, n)?.byId.get('n' + k); return v && blockOf(v) && anyway(v); };
+  // (3) no place can make room for a new outfit (each one is worn, new or changed): another new one makes room, by the user's press
+  function roomFix(h, n, v) {
+    const B = h.basket, M = model(h, n), others = [...B.named[n]].filter(k=>k !== v.x.n);
+    if (!others.length) return false;
+    offer(n, h.tv('dbRoomNewAsk', {name:v.name}), others.slice(-6).reverse().map(k=>({v:M.byId.get('n' + k), label:h.tv('dbRoomNew', {name:nameOfPick(h, n, k)}), run:h=>{
+      const aw = !!namedAllowed(h, n, k); h.pick(n, k, false);
+      const why = h.pick(n, v.x.n, true, anyway(v));
+      if (why) { h.pick(n, k, true, aw); return {why:h.t('ozRoomNone')}; }
+      return {said:h.tv('dbRoomDone', {name:v.name, old:nameOfPick(h, n, k)}), undo:h=>{ h.pick(n, v.x.n, false); h.pick(n, k, true, aw); }};
+    }})));
+    return true;
+  }
+  // (4) a pasted code with no place: a new outfit of the list gives its place, then the code goes in there
+  function codeFix(h, n) {
+    const B = h.basket, M = model(h, n), list = [...B.named[n]];
+    if (!list.length || !M) return false;
+    offer(n, h.tv('dbCodeAsk', {who:h.who[n]}), list.slice(-6).reverse().map(k=>({v:M.byId.get('n' + k), label:h.tv('dbRoomNew', {name:nameOfPick(h, n, k)}), run:async h=>{
+      const aw = !!namedAllowed(h, n, k); h.pick(n, k, false);
+      const at = spots(h, n, M).find(x=>!x.full)?.slot;
+      if (!at || !S.code) { h.pick(n, k, true, aw); return {why:h.tv('ozCodeFull', {who:h.who[n]})}; }
+      S.code.at = at; await addCode(h);
+      if (!S.code?.done) { h.pick(n, k, true, aw); return null; }   // the code's own answer says why
+      return {said:h.tv('dbRoomDone', {name:S.code.v.name, old:nameOfPick(h, n, k)}), undo:h=>{ giveBack(h, n, at); if (S.code) { S.code.done = false; S.code.left = []; } h.pick(n, k, true, aw); }};
+    }})));
+    return true;
+  }
+  // a ready outfit refused for some of its pieces: Create opens with it, without those pieces (its own check says the rest)
+  function withoutIds(v, b) { return [...new Set(whyOf(b).flatMap(([, ps])=>ps.map(x=>String(x).toLowerCase())).filter(x=>HEX8.test(x)))].filter(id=>v.look.some(y=>y[0] === id)); }
+  // the repairs for the Review and Prepare (ui/fixit.js, CONTRACTS C7): registered once FixIt is there; without it the old words show
+  let host = null, reg = false;
+  function register() {
+    const F = window.FixIt; if (reg || !F?.add) return; reg = true;
+    const nOf = d => d?.who === 'jason' || d?.who === 1 || d?.n === 1 ? 1 : 0;
+    // outfit_worn: the worn outfit was ticked out (data {who, slot}); the best outfit to wear instead goes on (Trial)
+    F.add('outfit_worn', {can:d=>{ const n = nOf(d); return !!host && wearChoices(host, n).length > 0 && !!(host.data(n)?.named?.slots || []).some(s=>s.worn && s.state === 'outfit' && (!d?.slot || s.slot === d.slot)); },
+      run:async d=>{ const n = nOf(d), s = (host.data(n)?.named?.slots || []).find(y=>y.worn && y.state === 'outfit' && (!d?.slot || y.slot === d.slot)), v = wearChoices(host, n)[0];
+        const r = s && v ? wornOut(host, n, s.slot, v) : {why:host.t('ozWornWhy')}; if (r.why) return {ok:false, said:r.why}; host.done(); return {ok:true, said:r.said, undo:()=>{ r.undo(host); host.done(); }}; }});
+    // no_outfit_slot / outfit room: My wardrobe of that character opens with its places, where one press makes room
+    F.add('outfit_room', {can:()=>!!host, run:async d=>{ const n = nOf(d); host.setWho(n); S.tab = 'mine'; S.id = ''; host.render(); return {ok:true, said:host.tv('dbRoomGo', {who:host.who[n]})}; }});
+  }
+
   // ---- clicks --------------------------------------------------------------------------------------------------------------
   function action(name, el, h) {
     if (!name || !/^oz[A-Z]/.test(name)) return false;
@@ -553,16 +716,35 @@
       case 'ozSwap': { const v = find(h, n, id); if (!v?.x || h.blocked()) return true;
         if (blockOf(v) && !anyway(v)) { h.toast(blockText(h, blockOf(v), n), 'error'); return true; }
         S.room = false; S.pop = h.swap(n, v.x.n, d.slot, anyway(v)) ? '' : id;   // it could not go in: the old one stays
-        picked(S.pop ? '' : h.t('ozRoomNone')); redraw(h, id); S.pop = ''; return true; }
+        if (!S.pop) stuck(h, n, h.t('ozRoomNone')); picked(); redraw(h, id); S.pop = ''; return true; }
       case 'ozUnpick': { const v = find(h, n, id); if (v?.x && !h.blocked()) { h.pick(n, v.x.n, false); if (d.slot) h.clear(n, d.slot, false); picked(); } redraw(h, ''); return true; }
-      case 'ozRemove': case 'ozKeep': picked(h.clear(n, d.slot, name === 'ozRemove') === 'full' ? h.t('ozKeepNo') : ''); redraw(h, popOpen ? S.id : ''); return true;
-      case 'ozUnedit': if (!h.blocked()) { const no = giveBack(h, n, d.slot); if (!no && S.code?.at === d.slot) { S.code.done = false; S.code.left = []; S.msg = null; } picked(no); } redraw(h, ''); return true;
+      case 'ozRemove': case 'ozKeep': { tidy(); const slot = String(d.slot || '');
+        if (name === 'ozKeep' && S.worn[n]?.slot === slot) { const w = S.worn[n]; B.nclear[n].delete(slot); S.worn[n] = null; if (B.wear[n] === w.i && w.was !== w.i) { h.wear(n, w.i, false); if (w.was != null) h.wear(n, w.was, true); } S.did = null; picked(); redraw(h, popOpen ? S.id : ''); return true; }   // the worn one ticked out by (1): its Undo there too
+        if (h.clear(n, slot, name === 'ozRemove') === 'full') keepFix(h, n, slot, (h, back)=>back ? (h.clear(n, slot, true), false) : h.clear(n, slot, false) === 'full');   // 2026-12-22: one press makes room
+        picked(); redraw(h, popOpen ? S.id : ''); return true; }
+      case 'ozUnedit': if (!h.blocked()) { tidy(); const slot = String(d.slot || ''), before = h.snap(n, slot), no = giveBack(h, n, slot); if (!no && S.code?.at === slot) { S.code.done = false; S.code.left = []; S.msg = null; }
+        if (no) keepFix(h, n, slot, (h, back)=>back ? (h.back(n, slot, before), false) : !!giveBack(h, n, slot)); picked(); } redraw(h, popOpen ? S.id : ''); return true;
+      // 2026-12-22 No dead ends: the repairs' buttons, their Undo, and the ways in
+      case 'ozFixGo': { const a = S.fix?.n === n ? S.fix.acts[Number(d.k)] : null; if (!a || h.blocked()) return true;
+        void Promise.resolve(a.run(h)).then(r=>{ if (r === null) tidy(); else did(h, n, r); redraw(h, popOpen && S.id ? S.id : ''); }); return true; }
+      case 'ozFixNo': tidy(); redraw(h, popOpen && S.id ? S.id : ''); return true;
+      case 'ozFixUndo': { const x = S.did?.n === n ? S.did : null; S.did = null; if (x?.undo && !h.blocked()) { x.undo(h); picked(); } redraw(h, popOpen && S.id ? S.id : ''); return true; }
+      case 'ozWornOut': if (!h.blocked()) { askWorn(h, n, String(d.slot || '')); } redraw(h, popOpen && S.id ? S.id : ''); return true;
+      case 'ozRoomNew': { const v = find(h, n, id), k = Number(d.k); if (!v?.x || h.blocked() || !h.basket.named[n].has(k)) return true;
+        const aw = !!namedAllowed(h, n, k), old = nameOfPick(h, n, k); h.pick(n, k, false);
+        if (h.pick(n, v.x.n, true, anyway(v))) { h.pick(n, k, true, aw); stuck(h, n, h.t('ozRoomNone')); picked(); }
+        else { S.room = false; did(h, n, {said:h.tv('dbRoomDone', {name:v.name, old}), undo:h=>{ h.pick(n, v.x.n, false); h.pick(n, k, true, aw); }}); }
+        redraw(h, id); return true; }
+      case 'ozWithout': { const v = find(h, n, id), b = v && blockOf(v), wo = b ? withoutIds(v, b) : []; if (!wo.length) return true;
+        window.PopCard?.close(h); S.tab = 'make'; window.OutfitStudio?.show?.(n, v.x ? 'n' + v.x.n : 'p' + v.p.i, false, wo); h.render(); toTop(h); return true; }
       case 'ozUndoAll': if (!h.blocked()) { for (const k of ['named', 'nclear', 'swap', 'out', 'cut']) B[k][n].clear(); for (const s of h.data(n)?.named?.slots || []) { B.oedit[n].delete(s.slot); S.back.delete(n + s.slot); } window.OutfitStudio?.forget?.(n); picked(); } redraw(h, ''); return true;
-      case 'ozWear': { const v = find(h, n, id); if (!v?.p || h.blocked()) return true;
+      case 'ozWear': { const v = find(h, n, id); if (!(v?.p || status(h, n, v || {}).fl) || h.blocked()) return true;
+        if (h.fig?.(n)) { if (!status(h, n, v).puts && status(h, n, v).block) { h.toast(blockText(h, blockOf(v), n), 'error'); return true; } void figWear(h, n, v); return true; }   // 2026-12-23 BRIDGE: on the studio's figure
         if (h.dressOn?.(n) || B.dress?.[n]?.preset === v.p.i) { void wearOver(h, n, v); return true; }   // 2.1.8 (Trial): over another character's look
         if (B.wear[n] !== v.p.i && blockOf(v)) { h.toast(blockText(h, blockOf(v), n), 'error'); return true; }   // blocked: never worn; taking it off again stays possible
         const r = h.wear(n, v.p.i, B.wear[n] !== v.p.i); S.pop = r.why ? '' : id; picked(r.why || ''); if (r.made) h.toast(h.tv('ozMadeRoom', {old:r.made})); redraw(h, id); S.pop = ''; return true; }
-      case 'ozUnwear': if (!h.blocked()) { h.wear(n, Number(d.i), false); picked(); } redraw(h, ''); return true;
+      case 'ozUnwear': if (h.fig?.(n)) { const v = find(h, n, 'p' + Number(d.i)) || {id:'', p:{i:Number(d.i)}}; if (!h.blocked() && status(h, n, v).puts) { void figWear(h, n, v); return true; } }   // 2026-12-23 BRIDGE: worn on the studio's figure
+        if (!h.blocked()) { h.wear(n, Number(d.i), false); picked(); } redraw(h, ''); return true;
       case 'ozUndress': if (!h.blocked()) void h.wearOver(n, null).then(()=>{ picked(); redraw(h, ''); }); return true;   // 2.1.8 (Trial)
       case 'ozDrop': picked(h.drop(n, d.slot, d.on === '1')); redraw(h, ''); return true;
       case 'ozMain': h.main(n, !B.wearMain[n]); picked(); redraw(h, ''); return true;
@@ -600,6 +782,6 @@
     h.oe.set(n, s, next); had.set = B.oedit[n].get(s.slot) || null; keepBack(n + s.slot, had); h.done(); return '';
   }
 
-  const api = Object.freeze({page, after, action, input, reset, pop, go, closed, openCode, goTo, goMake, show, titleOf, freeSpot, put, _state:S, _model:model});
+  const api = Object.freeze({page, after, action, input, reset, pop, go, closed, openCode, goTo, goMake, show, titleOf, freeSpot, put, heal, wearChoices, _state:S, _model:model});
   window.OutfitsPage = api;
 })();

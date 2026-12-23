@@ -57,7 +57,7 @@
   // so the clicked card answers at once, on a slow PC too. What also changes the page outside keeps h.render()
   const draw = (h, parts, rest) => h.redraw ? h.redraw(parts || [['#ost-app', page(h)]], rest) : h.render();
   const ready = h => { const d = dataOf(h, S.n)?.d; return d && !d.problem ? d : null; };
-  const boardPart = h => use3d(h) ? [] : [['#ost-board', board(h, S.n)]];   // the 3D stage draws itself (after)
+  const boardPart = h => use3d(h) || inCs(h) ? [] : [['#ost-board', board(h, S.n)]];   // the 3D stage draws itself (after); in the studio its figure
   const drawSay = h => { const d = ready(h); if (d && h.find('#ost-say')) draw(h, [['#ost-say', sayLine(h, S.n, d)]]); };
   function pickParts(h) {   // the categories, the cards and the flat board, which lights the open place
     const d = ready(h), V = d && view(h, S.n, d);
@@ -132,6 +132,9 @@
   const shot = (h, n) => ({sel:S.sel[n], kits:cur(h, n).t.kits.map(k=>[k[0], k[1]])});
   const nameOf = (h, n, id) => { const i = info(h, n, id); return noName(i) ? `${kindText(h, i)} ${i.id}` : i.own || i.name; };
   // a costume or mission piece: nobody owns it, the place's "allow" lets it in (Trial)
+  // which piece keeps the place's switch on: one no card has, a costume piece, and one the character can't own by the engine's rule (2026-12-23:
+  // 12 story looks and pasted codes lost the switch on the way and were refused, "a costume piece ... can't own")
+  const needsAllow = v => !v || !!v.allow || v.why === 'unowned_garment' || v.why === 'unverified_garment';
   const costume = (h, n, id) => { const v = vOf(h, n, id); return v ? !!v.allow : S.data[n]?.d?.pieces?.[id]?.allow === true; };
   const noModel = (h, n, id) => use3d(h) && window.Stage3D?.hasModel?.(WHO_KEY[n], id3(info(h, n, id))) === false;
   function answer(h, n, was) {
@@ -290,7 +293,12 @@
   }
   const target = (h, n) => { const c = cur(h, n); return c.o && !c.locked && c.o.listed !== false ? c.o : freePlace(h, n); };   // where a pasted code goes
   // an outfit picked on the Outfits page goes into this place, or the list has no room for one more: why nothing changed
-  const noRoom = (h, n, slot, word) => { const name = takenBy(h, n).get(slot); return tell(n, 'bad', null, [h=>name ? h.tv('ostTaken', {name}) : h.t(word)]); };
+  // 2026-12-22 (No dead ends): the outfit picked there can be taken out by one press (h.untake), and the step is done then;
+  // its Undo puts that outfit back too (hist .took). step: {slot, next, stay} of set(), kept as S.say.again
+  const noRoom = (h, n, slot, word, step) => { const name = takenBy(h, n).get(slot); return tell(n, 'bad', null, [h=>name ? h.tv('ostTaken', {name}) : h.t(word)], name && h.untake ? {again:step, fix:[{act:'ostUntake', data:{slot}, label:h=>h.tv('dbTookOut', {name})}]} : {}); };
+  // the list is full: outfits that can go out to make room, each one press (emptied first, then the step: one Undo)
+  const emptyFix = (h, n, d, o) => { const taken = takenBy(h, n); return d.outfits.filter(x=>x !== o && !x.lock && x.listed !== false && !taken.has(x.slot) && busy(holds(h, n, x))).slice(0, 4)
+    .map(x=>({act:'ostEmptyFor', data:{slot:x.slot}, label:h=>h.tv('dbEmptyThis', {name:x.name || h.t('ozOne'), place:placeText(h, d, x)})})); };
   // 2026-12-11 (the owner: every outfit must show in the game). The place the game hides (listed false) is only emptied or
   // moved out, never given pieces (the engine refuses a record there: hidden_place). And the game shows 10 outfits: a step
   // that would make one more (the hidden one counted, and the outfits picked on the Outfits page) is not done, unless the
@@ -314,12 +322,12 @@
   // list can do that (h.empty). stay: the picked outfit stays picked
   function set(h, n, slot, next, stay) {
     const d = S.data[n].d, o = own(d, slot), was = h.snap(n, slot), from = S.sel[n];
-    const t = next.kits.length ? {...next, label:!next.label || next.label === NONE ? GENERIC : next.label, allow:!!next.allow && next.kits.some(([id])=>{ const v = vOf(h, n, id); return !v || !!v.allow; })} : full(null);
+    const t = next.kits.length ? {...next, label:!next.label || next.label === NONE ? GENERIC : next.label, allow:!!next.allow && next.kits.some(([id])=>needsAllow(vOf(h, n, id)))} : full(null);
     const same = kitsEq(t.kits, o.kits) && (t.label === o.label || (o.label === NONE && t.label === GENERIC)) && t.flag === (o.flag || 0);
     if (!same && t.kits.length && o.listed === false) return hidNo(h, n);
-    if (oneMore(h, n, o, t)) { const max = listedOf(d), hid = !!hidOut(h, n, d); return tell(n, 'bad', null, [h=>h.tv(hid ? 'ostListFullHid' : 'ostListFull', {max})], {full:{slot, next, stay:!!stay}, cls:'ost-full', fix:hid ? [{act:'ostHidOut', label:h=>h.t('ostFullGo')}] : []}); }
-    if (same) { if (h.back(n, slot, {ed:null, gone:false, out:''})) return noRoom(h, n, slot, 'ozKeepNo'); }
-    else if (t.kits.length || !h.empty(n, slot)) { if (h.fill(n, slot)) return noRoom(h, n, slot, 'ozFreeFull'); h.oedit[n].set(slot, lean(t)); }
+    if (oneMore(h, n, o, t)) { const max = listedOf(d), hid = !!hidOut(h, n, d); return tell(n, 'bad', null, [h=>h.tv(hid ? 'ostListFullHid' : 'ostListFull', {max})], {full:{slot, next, stay:!!stay}, cls:'ost-full', fix:hid ? [{act:'ostHidOut', label:h=>h.t('ostFullGo')}] : emptyFix(h, n, d, o).length ? emptyFix(h, n, d, o) : [{act:'ozTab', data:{tab:'mine'}, label:h=>h.t('brgShowMine')}]}   /* (2026-12-23 HOOKS BRIDGE, REVIEW-7: nothing to empty here: My wardrobe, never words alone) */); }
+    if (same) { if (h.back(n, slot, {ed:null, gone:false, out:''})) return noRoom(h, n, slot, 'ozKeepNo', {slot, next, stay:!!stay}); }
+    else if (t.kits.length || !h.empty(n, slot)) { if (h.fill(n, slot)) return noRoom(h, n, slot, 'ozFreeFull', {slot, next, stay:!!stay}); h.oedit[n].set(slot, lean(t)); }
     S.hist[n].push({slot, was, now:edOf(h, n, slot), sel:from}); if (S.hist[n].length > 80) S.hist[n].shift();
     S.redo[n] = []; if (!stay) S.sel[n] = slot;
     S.place = null; h.syncPicks(); check(h, n, slot); return true;
@@ -385,6 +393,7 @@
     const then = group.map(y=>h.snap(n, y.slot)), no = putBack(h, n, group.map(y=>({slot:y.slot, to:y.was})));
     if (no) return noRoom(h, n, no, 'ozKeepNo');   // an outfit picked or pasted meanwhile needs the room: the step waits
     H.length -= group.length; S.redo[n].push({group, then, sel:S.sel[n], left:group.map(y=>edOf(h, n, y.slot))});
+    for (const y of group) if (y.took) h.retake?.(n, y.took.k, y.took.aw);   // 2026-12-22: the outfit taken out for this step is back
     stepTo(h, n, x.sel); h.syncPicks(); for (const y of group) check(h, n, y.slot);
     return stepTell(n, 'ostSayUndo', far);
   }
@@ -403,7 +412,13 @@
   // replace. One of the game's own goes as the game wrote it (the engine knows those); another with costume pieces sets "allow"
   function useLook(h, n, l, apart) {
     const d = S.data[n].d, c = cur(h, n), to = !apart && c.o && !c.locked && c.o.listed !== false ? c.o : freePlace(h, n);   // never into the one the game hides
-    const t = {kits:copied(l.kits), label:(d.labels || []).find(x=>x.name === l.name)?.hash || GENERIC, flag:0, allow:l.kind !== 'game' && l.kind !== 'preset' && l.kits.some(([id])=>costume(h, n, id))};
+    // 2026-12-23 ONEFIG (EVERY round 2, cause 7): story pieces the character does not have yet (the engine's l.story) can't be saved and made
+    // Prepare refuse the whole outfit: the outfit goes in without them, and the answer line names them (the card said so before the press)
+    // (and a hideout's watch not owned; 2026-12-23: and l.unsure, what the Outfit editor's own check would refuse; l.allow: the rest holds a costume piece)
+    const story = new Set([...(l.story || []), ...(l.watch || []), ...(l.unsure || [])]), kits = l.kits.filter(([id])=>!story.has(id));
+    if (!kits.length) { tell(n, 'bad', null, [h=>h.tv('ostLookStory', {n:l.kits.length})]); return false; }
+    const t = {kits:copied(kits), label:(d.labels || []).find(x=>x.name === l.name)?.hash || GENERIC, flag:0, allow:!!l.allow || (l.kind !== 'game' && l.kind !== 'preset' && kits.some(([id])=>costume(h, n, id)))};
+    if (kits.length < l.kits.length) S.left = l.kits.filter(([id])=>story.has(id)).map(k=>k[0]);
     S.pop = {id:l.id, at:Date.now()};
     if (!to) { waitFor(h, n, ()=>l.name, t); return true; }
     if (!set(h, n, to.slot, t)) return false;
@@ -528,13 +543,32 @@
   // a check still runs for an outfit in the changes: the page's Prepare changes waits for it (busy). Before the page drew
   // the editor (no host yet) every running check counts
   const checking = h => [...S.checks.values()].some(y=>y.busy && (!h || h.oedit[y.n].has(y.slot)));
-  // the outfits in the changes that can't be saved as they are: [{who, slot, name}] (Prepare would refuse them)
+  // the outfits in the changes that can't be saved as they are: [{who, slot, name, bad}] (Prepare would refuse them). 2026-12-22 the
+  // smart Review (ui/prep-check.js) names each piece: bad [{id, code, text, name}] (id null: the outfit as a whole)
   function blockedOutfits(h) {
-    return [0, 1].flatMap(n=>[...h.oedit[n].keys()].filter(s=>faults(h, n, s)?.bad.length).map(slot=>{ const d = S.data[n]?.d, o = own(d, slot); return {who:n, slot, name:o ? placeText(h, d, o) : ''}; }));
+    return [0, 1].flatMap(n=>[...h.oedit[n].keys()].filter(s=>faults(h, n, s)?.bad.length).map(slot=>{ const d = S.data[n]?.d, o = own(d, slot);
+      return {who:n, slot, name:o ? placeText(h, d, o) : '', bad:faults(h, n, slot).bad.map(p=>({id:p.id || null, code:p.code || '', text:p.text || '', name:p.id ? nameOf(h, n, p.id) : ''}))}; }));
+  }
+  // 2026-12-22 the smart Review: the same piece twice in one outfit of the changes, and two pieces at one wardrobe place and layer
+  // (the Look builder's rule, wearOn: a second piece at the same place takes the place of the first; tights and underwear layer).
+  // Both are refused by the engine; here they are named before Prepare. Before the studio was drawn (no host yet: an outfit the
+  // Look builder put in) only the first: the places of the pieces come from the studio's lists. [{who, slot, place, twice, a, b}]
+  function twins(h0) {
+    const h = S.h || h0, out = [];
+    if (!h?.oedit) return out;
+    for (const n of [0, 1]) for (const [slot, x] of h.oedit[n]) {
+      const d = S.data[n]?.d, o = own(d, slot), place = S.h && o ? placeText(S.h, d, o) : '', seen = new Map();
+      const one = id => { const i = S.h ? info(S.h, n, id) : null; return {id, name:i && !noName(i) ? i.name : h0?.pieceName?.(n, id) || `Piece ${id}`, slot:i?.t ? i.slot : null, lay:i?.lay || null, t:i?.t || null}; };
+      for (const [id] of x?.kits || []) { if (seen.has(id)) out.push({who:n, slot, place, twice:true, a:seen.get(id)}); else seen.set(id, one(id)); }
+      const known = [...seen.values()].filter(p=>p.slot);
+      known.forEach((p, i)=>known.slice(i + 1).forEach(q=>{ if ((p.slot === q.slot && !(p.lay && q.lay && p.lay !== q.lay)) || (p.t && p.t === q.t)) out.push({who:n, slot, place, a:p, b:q}); }));
+    }
+    return out;
   }
   // the demo (?mock=1) has no engine: the same answers for its made-up pieces
   function demo(h, route, b) {
     if (route === 'outfit_item_id') return demoId(h, b);
+    if (route === 'any_piece') return window.SaveDemoAnyPiece?.(b) || null;
     if (route === 'outfit_editor_check') {
       const [who, e] = Object.entries(b.edit)[0], [slot, x] = Object.entries(e.slots)[0], m = WHO_KEY.indexOf(who), p = (x?.kits || []).find(([id])=>/^un(owned|verified)_/.test(vOf(h, m, id)?.why || '') && !x.allowUnwritten);
       return {problems:{[who]:{[slot]:[]}}, refused:p ? {code:vOf(h, m, p[0]).why, piece:p[0], who, slot, text:''} : null}; }
@@ -575,7 +609,8 @@
     return (S.data[n]?.d?.now?.kits || []).map(([id])=>info(h, n, id)).filter(i=>!on.has(i.id) && !(i.slot && used.has(i.slot)));
   }
   const staysText = (h, list) => list.length ? h.tv('ostStaysOn', {list:listText(h, list.map(i=>i.name)), wear:h.t('ostWear')}) : '';
-  async function wear(h) {
+  async function wear(h, old = false) {
+    if (!old && inCs(h) && h.lbh && typeof window.LookBuilder?.take === 'function') return figWear(h);   // ONEFIG: the studio's figure
     // the answer says what was left out and why (the page's studioWear leaves out a story piece or hideout watch its Clothing
     // list marks, too)
     const n = S.n, rows = ids(h, n).map(id=>info(h, n, id)), go = rows.filter(i=>wearable(i.v)).map(i=>i.id), left = {story:0, watch:0};
@@ -602,6 +637,28 @@
     h.render();
   }
 
+  // 2026-12-23 ONEFIG: inside the studio "Wear it now" goes the Look builder's way: onto the one figure and into the changes at once, with its Undo.
+  // Only the pieces that can be worn go (EVERY, Dec 23: whole outfits with pieces only NPCs wear were refused by Prepare 14 times in 15); the rest is
+  // named. First BRIDGE's 'outfit' (it takes the place of the clothes picked before), else 'set' (it leaves out by name what it can't take)
+  async function figWear(h) {
+    const n = S.n, c = cur(h, n), d = S.data[n]?.d, LB = window.LookBuilder, sel = h.selected();
+    const rows = c.t.kits.map(([id, state])=>({i:info(h, n, id), state})), list = rows.filter(r=>wearable(r.i.v)).map(r=>({id:r.i.id, state:r.state, name:r.i.name})), left = rows.filter(r=>!wearable(r.i.v)).map(r=>r.i.name);
+    S.say = null; S.cmp = false;
+    if (!list.length) { tell(n, 'bad', h=>h.t('ostWearNone'), [], {wear:true}); h.render(); return; }
+    const name = (d && labelName(d, c.t, c.o)) || c.o?.name || h.t('ozOne'), H = h.lbh();
+    S.dbusy = true;
+    let r = null;
+    try {
+      if (typeof LB.tagged === 'function') r = await LB.take(H, n, 'outfit', {list, left:[], name, tag:'ost:' + (c.o?.slot || '')});
+      if (!r || r.old) r = await LB.take(H, n, 'set', {list, left:[], ids:list.map(x=>x.id), look:'', name});
+    } catch (e) { r = {ok:false, why:String(e?.detail || e?.message || e || '')}; }
+    S.dbusy = false;
+    if (h.selected() !== sel || S.n !== n) { h.render(); return; }
+    const said = r?.ok ? String(LB._state?.msg?.text || '') : '', skip = left.length ? [h=>h.tv('ostWearSkip', {n:left.length}) + ' ' + listText(h, left)] : [];
+    tell(n, r?.ok ? 'ok' : 'bad', r?.ok ? h=>said || h.t('ostWear') : h=>r?.why || h.t('ostWearNone'), r?.ok ? skip : [], {wear:true});
+    h.render();
+  }
+
   // ---- codes --------------------------------------------------------------------------------------------------------------
   const errText = (h, e) => h.t('shcErr_' + e?.code) || e?.detail || h.tv('shcErrOther', {code:e?.code || '?'});
   const nOf = x => x === 1 || x === 'jason' ? 1 : x === 0 || x === 'lucia' ? 0 : -1;
@@ -615,7 +672,8 @@
     const n = S.n, d = ready(h), text = S.paste.text.trim(), bad = (text, more) => codeSay(h, {kind:'bad', text, ...more});
     if (!d || h.blocked() || S.paste.busy) return;
     if (!text) { bad(h.t('shcErr_share_empty')); h.find('#ost-code-in')?.focus?.(); return; }
-    const to = target(h, n); if (!to) { bad(h.tv('ostNoFree', {who:h.who[n]})); return; }
+    // 2026-12-22 (No dead ends): no free place: each place that can take it is one press (the outfit there makes room, Undo brings it back)
+    const to = target(h, n); if (!to) { bad(h.tv('ostNoFree', {who:h.who[n]}), {fix:d.outfits.filter(o=>!o.lock && o.listed !== false).slice(0, 10).map(o=>({act:'ostIntoPlace', slot:o.slot, label:h=>h.tv(busy(holds(h, n, o)) ? 'dbIntoPlace' : 'dbIntoFree', {place:placeText(h, d, o), name:o.name || h.t('ozOne')})}))}); return; }
     const sel = h.selected(), mine = S.data[n], was = S.sel[n], had = h.oedit[n].get(to.slot), gone = h.gone?.(n, to.slot), me = {};
     S.paste = {...S.paste, busy:true, res:null, run:me}; draw(h, [['#ost-code', codeLine(h, n, d)]]); h.bar?.();   // Prepare changes waits for the answer (busy)
     let r; try { r = await ask(h, 'share_apply', {slot:sel, who:n, outfit:to.slot, text, ...(Number.isInteger(pick) ? {pick} : {})}); } catch (e) { r = {error:e}; }
@@ -630,22 +688,22 @@
     if (for_ !== n && for_ >= 0) { codeSay(h, {kind:'ask', go:for_, text:h.tv(piece ? 'ostPieceOf' : 'ostOther', {who:h.who[for_]})}); return; }
     // 2026-12-18 (Trial; the lead: the same check as "Add clothing by item ID"): one piece's number the engine refuses is said in
     // that box's words and nothing changes; one no save showed waits for "Add anyway · Trial", under the same warning
-    if (piece && r.ok === false) { bad(idWhy(h, n, {...r, kind:r.what})); return; }
+    if (piece && r.ok === false) { bad(idWhy(h, n, {...r, kind:r.what}), {more:r.xoMore}); return; }
     if (piece && r.ok === true && r.allow === true && r.seen === false && HEX8.test(r.id || '') && HEX8.test(r.state || '')) { codeSay(h, {kind:'warn', text:h.t('ostIdUnseen'), anyway:{...r}, n, sel, src:text}); return; }
     const good = k => Array.isArray(k) && HEX8.test(k[0]) && HEX8.test(k[1]), kits = piece ? [] : (r?.target?.kits || []).filter(good).map(k=>[k[0], k[1]]);
-    if (piece ? !HEX8.test(r.id) : !kits.length) { const p = (Array.isArray(r?.problems) ? r.problems : []).find(x=>h.t('ostWhy_' + x)); bad(p && !r?.left?.length ? why(h, n, p) : h.t('ostNothingFits'), {left:r?.left}); return; }
+    if (piece ? !HEX8.test(r.id) : !kits.length) { const p = (Array.isArray(r?.problems) ? r.problems : []).find(x=>h.t('ostWhy_' + x)); bad(p && !r?.left?.length ? why(h, n, p) : h.t('ostNothingFits'), {left:r?.left, more:r?.xoMore}); return; }
     const left = S.paste.text.trim() === text ? '' : S.paste.text;   // what was typed meanwhile stays
     const no = () => S.say?.n === n && S.say.kind !== 'on' ? [S.say.head, ...S.say.body].filter(Boolean).map(f=>f(h)).join(' ') : '';   // why nothing went on: the line by the figure says it too, with its button
     tap(h, ()=>{
       if (piece) {
         const x = index(h, n).get(r.id), name = x?.t.name || String(r.name || r.id), on = ids(h, n).includes(r.id);
         if (!x && r.ok === true) byId(d, r);   // 2026-12-18: a piece no card has goes in as the ID box puts it (its place, Allow)
-        if (!put(h, n, r.id, HEX8.test(r.state || '') ? r.state : x?.v.state || BASE, info(h, n, r.id).slot)) { S.paste = {...S.paste, text:on ? left : S.paste.text, res:{kind:on ? 'tip' : 'bad', text:no() || h.t('ostNothingFits')}}; return; }
-        S.pop = {id:r.id, at:Date.now()}; S.paste = {text:left, busy:false, res:{kind:'ok', text:h.tv('ostPutOn', {name, place:placeText(h, d, to)})}};
+        if (!put(h, n, r.id, HEX8.test(r.state || '') ? r.state : x?.v.state || BASE, info(h, n, r.id).slot)) { S.paste = {...S.paste, text:on ? left : S.paste.text, res:{kind:on ? 'tip' : 'bad', text:no() || h.t('ostNothingFits'), more:r.xoMore}}; return; }
+        S.pop = {id:r.id, at:Date.now()}; S.paste = {text:left, busy:false, res:{kind:'ok', text:h.tv('ostPutOn', {name, place:placeText(h, d, to)}), more:r.xoMore}};
       } else {
         if (!set(h, n, to.slot, {kits, label:r.target.label, flag:Number(r.target.flag) || 0, allow:r.target.allow === true})) { S.paste = {...S.paste, res:{kind:'bad', text:no() || h.t('ozFreeFull')}}; return; }
         if (was !== to.slot) S.copied = to;
-        S.paste = {text:left, busy:false, res:{kind:'ok', text:h.tv('ostApplied', {place:placeText(h, d, to), pieces:piecesText(h, kits.length)}), left:r.left, notes:r.notes, file:Array.isArray(r.outfits) && r.outfits.length > 1 ? {text, at:r.pick, list:r.outfits} : null}};
+        S.paste = {text:left, busy:false, res:{kind:'ok', text:h.tv('ostApplied', {place:placeText(h, d, to), pieces:piecesText(h, kits.length)}), left:r.left, notes:r.notes, more:r.xoMore, file:Array.isArray(r.outfits) && r.outfits.length > 1 ? {text, at:r.pick, list:r.outfits} : null}};
       }
     });
   }
@@ -673,8 +731,8 @@
   }
 
   // ---- add clothing by item ID (2026-12-18, Trial; the owner: "Yes, do that"; a user: "The item id bro like we used to") --
-  // Save Garage (by NotHGM) has a box for it ("Clothing item ID"). Users find a piece on GTA VI Explorer (six.mics.dev, by Mic:
-  // its clothes pages list "Item ids (save files)") and paste its id; Mic's list is not copied into the page. Find shows what
+  // Save Garage (by NotHGM) has a box for it ("Clothing item ID"). Users find a piece on six.mics.dev (credit in NOTICE.md;
+  // its clothes pages list "Item ids (save files)") and paste its id; that list is not copied into the page. Find shows what
   // the id is before anything changes; Add puts it into the outfit the way a picked card goes in. A card's id is that card
   // (Create's own data: Add is a tap on its colour, ostPut). Any other id is the engine's to say (POST /api/outfit_item_id,
   // engine/item_id.py, read only): a piece it knows goes in as a piece of Create's own 'pieces' does (its state and place;
@@ -695,9 +753,10 @@
   const idGood = (r, id) => !!r && typeof r === 'object' && !r.error && r.id === id && typeof r.ok === 'boolean' && (r.why === null || typeof r.why === 'string')
     && (!r.ok || (HEX8.test(r.state || '') && (r.slot === null || HEX8.test(r.slot || '')) && typeof r.allow === 'boolean'));
   async function idFind(h) {
-    const n = S.n, d = ready(h), B = S.idbox;
-    if (!d || B.busy) return;
-    const p = idOf(B.text), say = res => { S.idbox = {...S.idbox, busy:false, run:null, res, anyMsg:''}; drawId(h); };
+    const n = S.n, d = ready(h);
+    if (!d || S.idbox.busy) return;
+    if (window.XOCodes?.looks(S.idbox.text) && !await idOfCode(h, n)) return;   // 2.2.0 a piece's own XO code, as its friend copied it: its ID first
+    const B = S.idbox, p = idOf(B.text), say = res => { S.idbox = {...S.idbox, busy:false, run:null, res, anyMsg:''}; drawId(h); };
     if (p.bad) { say({bad:p.bad}); h.find('#ost-id-in')?.focus?.(); return; }
     if (index(h, n).has(p.id)) { say({id:p.id, card:true}); return; }   // a card: Create's own data says everything
     const me = {}, sel = h.selected(), mine = S.data[n];
@@ -706,6 +765,16 @@
     if (S.idbox.run !== me) return;
     if (h.selected() !== sel || S.data[n] !== mine || S.n !== n) { S.idbox = {...S.idbox, busy:false, run:null}; return; }   // another save or character: it says nothing
     say(idGood(r, p.id) ? {...r, id:p.id} : {id:p.id, fail:String(r?.error?.detail || r?.error?.code || '')});
+  }
+  // a code of one piece (XO1-): its ID goes into the box; false: another save or character meanwhile. Anything else stays as typed (idOf says it is no ID)
+  async function idOfCode(h, n) {
+    const me = {}, sel = h.selected(), mine = S.data[n], text = S.idbox.text;
+    S.idbox = {...S.idbox, busy:true, run:me, res:null, anyMsg:''}; drawId(h);
+    let r = null; try { r = await ask(h, 'any_piece', {text, who:n, limit:2, save:sel}); } catch { r = null; }
+    if (S.idbox.run !== me) return false;
+    const it = Array.isArray(r?.items) && r.items.length === 1 && !r.outfits?.length ? r.items[0] : null;
+    S.idbox = {...S.idbox, busy:false, run:null, text:HEX8.test(it?.id || '') ? '0x' + it.id.toUpperCase() : text};
+    return h.selected() === sel && S.data[n] === mine && S.n === n;
   }
   // what the preview shows of the piece: the card's own, or the engine's piece as info() shows a piece
   function idInfo(h, n, r) {
@@ -768,7 +837,7 @@
     const B = S.idbox, off = h.blocked();
     return `<section class="ost-idbox" id="ost-idbox" aria-labelledby="ost-id-h"><div class="ost-idbox-h"><b id="ost-id-h">${glyph('code')}${h.esc(h.t('ostIdTitle'))}</b><em class="trial-chip">${h.esc(h.t('trialTag'))}</em>`
       + `<button type="button" class="tt-src ost-idbox-link" data-action="openCredit" data-kind="g" data-id="mics">${h.esc(h.t('ostIdLink'))}${h.icon('share')}</button></div>`
-      + `<div class="ost-idbox-in"><input id="ost-id-in" type="text" maxlength="40" placeholder="0x54C397B0" aria-label="${h.esc(h.t('ostIdLabel'))}" aria-describedby="ost-id-tip" autocomplete="off" spellcheck="false" value="${h.esc(B.text)}" ${off ? 'disabled' : ''}>`
+      + `<div class="ost-idbox-in"><input id="ost-id-in" type="text" maxlength="60" placeholder="0x54C397B0" aria-label="${h.esc(h.t('ostIdLabel'))}" aria-describedby="ost-id-tip" autocomplete="off" spellcheck="false" value="${h.esc(B.text)}" ${off ? 'disabled' : ''}>`
       + h.button(B.busy ? h.t('ostIdLooking') : h.t('ostIdFind'), 'ostIdFind', 'ghost small-btn', off || B.busy) + `</div>`
       + `<small class="ost-idbox-tip" id="ost-id-tip">${h.esc(h.t('ostIdTip'))}</small>${idRes(h, n)}</section>`;
   }
@@ -796,11 +865,13 @@
   // 2.1.4 Use anyway (Trial; the owner: "say like never seen, but use anyways ... you can confirm"): the place the user picked, the
   // warning, then the engine's own answer for that id at that place (POST /api/outfit_item_id with 'place': item_id.anyway checks
   // the id and the place again); the piece then goes in as Add puts one no save showed (Allow, marked "never seen" in Review)
-  async function idAnyway(h) {
-    const n = S.n, d = ready(h), B = S.idbox, r = B.res, place = h.find('#ost-id-place')?.value || '';
+  async function idAnyway(h, sure = false, picked = '') {
+    const n = S.n, d = ready(h), B = S.idbox, r = B.res, place = picked || h.find('#ost-id-place')?.value || '';
     if (!d || !r?.id || B.busy || h.blocked() || r.anyway !== true) return;
     if (!HEX8.test(place)) { S.idbox = {...B, anyMsg:h.t('ostIdPlaceFirst')}; drawId(h); return; }
-    if (!window.confirm(h.t('ostIdAnywayWarn'))) return;
+    if (!sure) { const again = () => { void idAnyway(h, true, place); };   // 2026-12-23 HOOK (APPTEXT #41): the page's own window, then this again
+      if (window.AskBox) window.AskBox.ask({text:h.t('ostIdAnywayWarn')}, again); else if (window.confirm(h.t('ostIdAnywayWarn'))) again();
+      return; }
     const me = {}, sel = h.selected(), mine = S.data[n];
     S.idbox = {...B, busy:true, run:me, anyMsg:''}; drawId(h);
     let q; try { q = await ask(h, 'outfit_item_id', {slot:sel, who:n, id:r.id, place}); } catch (e) { q = {error:e}; }
@@ -906,6 +977,22 @@
     return c === true || (c == null && (h.owner?.() === true || USERS_3D === 'on'));
   }
   const use3d = h => !S.failed3d && on3d(h);
+  // 2026-12-23 ONEFIG (the owner's PC stopped with several 3D figures at once; he wants ONE figure for everything): inside the Character Studio
+  // this page makes no figure of its own. The studio's figure shows the outfit made here while the page is open (LookBuilder.preview: a look
+  // only, nothing goes into the changes until Wear it now or Save), and what is worn again when the page is left. fig(h): the figure in use
+  const inCs = h => h?.inStudio?.() === true && typeof window.LookBuilder?.preview === 'function';
+  const fig = h => inCs(h) ? window.LookBuilder.fig?.() || null : S.stage3d;
+  let onFig = false;
+  function toFig(h) {
+    if (!ready(h)) { unpreview(); return; }   // (still loading, or the save has no outfits: the figure shows what is worn)
+    const all = stagePieces(h, S.n), off = all.filter(p=>S.hide[S.n].has(p.id));
+    onFig = true; window.LookBuilder.preview(S.n, {pieces:all.map(({item, code, slot, name, state})=>({item, code, slot, name, state})), hide:off.map(p=>p.item)});
+  }
+  function unpreview() {
+    if (!onFig) return; onFig = false;
+    if (S.lit3d) { S.lit3d = ''; try { window.LookBuilder?.fig?.()?.glow?.(null); } catch { /* the stage's own problem */ } }
+    try { window.LookBuilder?.preview?.(null); } catch { /* the Look builder's own */ }
+  }
   const W3 = () => window.Stage3D?.words?.() || {};
   const fill3 = (s, o) => String(s || '').replace(/\{(\w+)\}/g, (m, k)=>k in o ? o[k] : m);
   // 2.1.11 (the owner: "make the 3D like of the jeans on him ... Make him fit him"): NPC clothes picked for this character (ui/npcwear.js:
@@ -955,16 +1042,17 @@
   // a card picture drawn from a stand-in model gets a small mark (Stage3D.isSimilar, when the 3D stage has it)
   const simMark = (h, who, id) => window.Stage3D?.isSimilar?.(who, id) === true ? `<span class="ost-card-sim">${h.esc(simWord())}</span>` : '';
   function board(h, n) {
+    if (inCs(h)) return `<p class="ost-board ost-figline" id="ost-board" role="note">${h.icon('info')}<span>${h.esc(h.tv('ostFigNote', {wear:h.t('ostWear')}))}</span></p>`;   // (ONEFIG: the studio's figure)
     if (use3d(h)) return `<div class="ost-board d3" id="ost-board"><div class="ost-stage-host" id="ost-stage-host" data-who="${WHO_KEY[n]}"></div>${missNote(h)}</div>`;
     const st = stage(h);
     if (!st) return '<div class="ost-board" id="ost-board"></div>';
     st.setLook(WHO_KEY[n], stagePieces(h, n)); st.setFocus(Object.keys(PLACE_CAT).find(p=>PLACE_CAT[p] === S.cat) || '');
     return `<div class="ost-board" id="ost-board">${st.html()}</div>`;
   }
-  function drop3d() {
+  function drop3d(close = true) {   // (close false: another figure starts, ONEFIG; the card pictures stay)
     try { S.stage3d?.dispose?.(); } catch { /* gone */ }
     S.stage3d = null; S.el3d = null; S.key3d = S.hid3d = ''; S.miss3d = []; S.sim3d = [];
-    stopThumbs(true);
+    stopThumbs(close);
   }
   // the card pictures still waiting go (another category, a search, paging, Lucia/Jason, closing); close also frees the
   // hidden picture viewer (its WebGL context)
@@ -977,17 +1065,18 @@
   // sent again only when it changed (a page redraw is not a new look). Full screen holds the page behind it still
   function after(root, h) {
     const top = document.documentElement;
-    if (!root?.querySelector?.('#ost-app')) { leave(); top?.classList?.remove('ost-full'); if (S.stage3d && !root?.querySelector?.('.oz')) drop3d(); return; }   // another page: the 3D stage, its WebGL context and the pictures are freed; the other tabs of Outfits keep it
+    if (!root?.querySelector?.('#ost-app')) { leave(); unpreview(); top?.classList?.remove('ost-full'); if (S.stage3d && !root?.querySelector?.('.oz')) drop3d(); return; }   // another page: the 3D stage, its WebGL context and the pictures are freed; the other tabs of Outfits keep it
     S.h = h; listen(root); foot(root); toTab(h); top?.classList?.toggle('ost-full', S.big);
     const then = S.then; S.then = '';
     if (then === 'top') toTop(h); else if (then === 'row') toRow(h); else if (then.startsWith('#')) h.find(then)?.scrollIntoView?.({block:'center'});
+    if (inCs(h)) { if (S.stage3d) drop3d(false); toFig(h); if (use3d(h)) thumbs3d(root, h); return; }   // ONEFIG: the studio's figure, no second one
     if (!use3d(h)) return;
     const host = root?.querySelector?.('#ost-stage-host');
     if (!host) return;
     try {
       if (!S.stage3d) {
         if (window.Stage3D.choice?.() == null) window.Stage3D.setEnabled(true);   // on by default here: kept like a click
-        S.stage3d = window.Stage3D.create({tier:'face', notes:false});
+        S.stage3d = window.Stage3D.create({owner:'outfit', drop:()=>drop3d(false), tier:'face', notes:false});
         S.stage3d.on?.('failed', ()=>{ S.failed3d = true; drop3d(); (S.h || h).render(); });
         S.stage3d.on?.('ready', d=>{
           const H = S.h || h, name = m => { const k = m && typeof m === 'object' ? m.item : m; return S.names3d.get(k) || String(k); };
@@ -1057,7 +1146,7 @@
   }
   function point(h, el) {
     const n = S.n, id = el?.closest?.('.ost-card .ost-swatch')?.dataset.id || '', row = el?.closest?.('.ost-look-row')?.dataset.id || '';
-    if (row !== S.lit3d) { S.lit3d = row; try { S.stage3d?.glow?.(row ? id3(info(h, n, row)) : null); } catch { /* the stage's own problem */ } }
+    if (row !== S.lit3d) { S.lit3d = row; try { fig(h)?.glow?.(row ? id3(info(h, n, row)) : null); } catch { /* the stage's own problem */ } }
     if (id === S.peek) return;
     const was = S.peek; S.peek = id;
     if (!ready(h)) return;
@@ -1068,7 +1157,7 @@
   // ---- extras: Surprise me, a photo of the look ------------------------------------------------------------------------
   // a photo (1080 x 1350, the stage's own camera) in a window of its own, made here: Save, Copy, Close
   async function photo(h) {
-    const st = S.stage3d, n = S.n; if (!st?.photo) { tellNow(h, 'bad', null, [h=>h.t('ostPhotoNo')]); return; }
+    const st = fig(h), n = S.n; if (!st?.photo) { tellNow(h, 'bad', null, [h=>h.t('ostPhotoNo')]); return; }
     let blob; try { blob = await st.photo({w:1080, h:1350, caption:`${h.who[n]} · Astra XO by JazzBuzz`}); } catch { tellNow(h, 'bad', null, [h=>h.t('ostPhotoNo')]); return; }
     const url = URL.createObjectURL(blob), dlg = document.createElement('dialog'), im = document.createElement('img'), bar = document.createElement('div');
     dlg.className = 'ost-photo'; im.src = url; im.alt = h.t('ostPhoto'); bar.className = 'ost-photo-b';
@@ -1114,7 +1203,7 @@
     const leftOut_ = Array.isArray(R?.left) && R.left.length ? `<p>${h.esc(h.t('ostLeft'))}</p><ul>${R.left.slice(0, 60).map(x=>`<li><b>${h.esc(bareName(x?.name) ? h.tv('ostBareId', {id:String(x?.id || '?')}) : x.name)}</b> ${h.esc(why(h, n, String(x?.why || '')))}</li>`).join('')}</ul>` : '';
     const notes = (Array.isArray(R?.notes) ? R.notes : []).filter(k=>h.t('ostNote_' + k)).map(k=>`<p>${h.esc(h.t('ostNote_' + k))}</p>`).join('');
     const many = R?.file ? `<p class="ost-filemany"><span>${h.esc(h.t('ostFileMany'))}</span>${R.file.list.slice(0, 24).map((x, i)=>i === R.file.at ? '' : `<button type="button" class="bx-chip" data-action="ostFilePick" data-i="${i}" ${off ? 'disabled' : ''}>${h.esc([x?.name || 'Outfit', h.who[nOf(x?.who)] || ''].filter(Boolean).join(' · '))} <small>${Number(x?.pieces) || 0}</small></button>`).join('')}</p>` : '';
-    const res = !R ? '' : `<div class="ost-res ${R.kind}" role="status">${h.icon({ok:'check', ask:'user', tip:'info'}[R.kind] || 'alert')}<div><b>${h.esc(R.text)}</b>${leftOut_}${notes}${many}</div>${R.kind === 'ask' ? h.button(h.tv('ostOtherGo', {who:h.who[R.go]}), 'ostOtherGo', 'primary small-btn', off, `data-who="${R.go}"`) : ''}${R.anyway ? h.button(`${h.t('ostIdAddAnyway')} · ${h.t('trialTag')}`, 'ostCodeAnyway', 'ghost small-btn', off) : ''}<button type="button" class="ost-x" data-action="ostResX" aria-label="${h.esc(h.t('ostClose'))}">${h.icon('x')}</button></div>`;
+    const res = !R ? '' : `<div class="ost-res ${R.kind}" role="status">${h.icon({ok:'check', ask:'user', tip:'info'}[R.kind] || 'alert')}<div><b>${h.esc(R.text)}</b>${leftOut_}${notes}${many}${R.more ? window.LookBuilder?.xoRow?.(h, R.more, off, 'ost-xo') || '' : ''}</div>${R.kind === 'ask' ? h.button(h.tv('ostOtherGo', {who:h.who[R.go]}), 'ostOtherGo', 'primary small-btn', off, `data-who="${R.go}"`) : ''}${R.anyway ? h.button(`${h.t('ostIdAddAnyway')} · ${h.t('trialTag')}`, 'ostCodeAnyway', 'ghost small-btn', off) : ''}${Array.isArray(R.fix) ? `<span class="ost-res-fix">${R.fix.map(f=>h.button(f.label(h), f.act, 'ghost small-btn', off, `data-slot="${h.esc(f.slot)}"`)).join('')}</span>` : ''}<button type="button" class="ost-x" data-action="ostResX" aria-label="${h.esc(h.t('ostClose'))}">${h.icon('x')}</button></div>`;
     return `<div class="ost-code" id="ost-code"><div class="ost-code-in">${glyph('code')}<input id="ost-code-in" type="text" maxlength="70000" placeholder="${h.esc(h.tv('ozPaste'))}" aria-label="${h.esc(h.tv('ozPaste'))}" autocomplete="off" spellcheck="false" value="${h.esc(P.text)}" ${off ? 'disabled' : ''}><label class="ost-file" title="${h.esc(h.t('ostFile'))}">${h.icon('folder')}<input id="ost-file" type="file" accept=".txt,.json,.code,text/plain,application/json" aria-label="${h.esc(h.t('ostFile'))}" ${off ? 'disabled' : ''}></label></div>`
       + h.button(P.busy ? h.t('ostChecking') : where, 'ostApply', 'primary small-btn ost-apply', off || P.busy || !to) + `${res}</div>`;
   }
@@ -1165,9 +1254,10 @@
   const lookId = (n, l) => `ost-l${n}-${S.data[n].d.looks.indexOf(l)}`;
   const lookOn = (h, n, l) => kitsEq(cur(h, n).t.kits, l.kits);
   function lookCard(h, n, l) {   // one tap puts all of it into the picked place
-    const on = lookOn(h, n, l), no = l.kits.filter(([id])=>{ const v = vOf(h, n, id); return !!v && !!v.why && !v.allow; }).length, lock = no ? h.tv('ostLookLocked', {n:no}) : '';
-    return `<div class="ost-lookcard bx-card${on ? ' on' : ''}${on && popped(l.id) ? ' pop' : ''}${no ? ' part' : ''}" id="${lookId(n, l)}"><button type="button" class="bx-hit" data-action="ostLook" data-id="${h.esc(l.id)}" aria-pressed="${on}" aria-label="${h.esc([l.name, piecesText(h, l.kits.length), lock].filter(Boolean).join(', '))}" ${h.blocked() ? 'disabled' : ''}></button>`
-      + `<span class="bx-pic">${mosaic(h, n, l.kits)}<span class="ost-card-marks"><span class="bx-tag wearing">${h.icon('check')}${h.esc(h.t('ostOnNow'))}</span>${no ? `<span class="bx-tag warn">${h.icon('lock')}${h.esc(lock)}</span>` : ''}</span></span>`
+    const st = (l.story || []).length, on = lookOn(h, n, {kits:l.kits.filter(([id])=>![l.story, l.watch, l.unsure].some(x=>x?.includes(id)))}), no = Array.isArray(l.unsure) ? l.unsure.length + (l.watch || []).length : l.kits.filter(([id])=>{ const v = vOf(h, n, id); return !!v && !!v.why && !v.allow && !(l.story || []).includes(id); }).length;
+    const lock = [st ? h.tv('ostLookStory', {n:st}) : '', no ? h.tv('ostLookLocked', {n:no}) : ''].filter(Boolean).join(' · ');   // (2026-12-23 ONEFIG: story pieces said before the press)
+    return `<div class="ost-lookcard bx-card${on ? ' on' : ''}${on && popped(l.id) ? ' pop' : ''}${lock ? ' part' : ''}" id="${lookId(n, l)}"><button type="button" class="bx-hit" data-action="ostLook" data-id="${h.esc(l.id)}" aria-pressed="${on}" aria-label="${h.esc([l.name, piecesText(h, l.kits.length), lock].filter(Boolean).join(', '))}" ${h.blocked() ? 'disabled' : ''}></button>`
+      + `<span class="bx-pic">${mosaic(h, n, l.kits)}<span class="ost-card-marks"><span class="bx-tag wearing">${h.icon('check')}${h.esc(h.t('ostOnNow'))}</span>${lock ? `<span class="bx-tag warn">${h.icon('lock')}${h.esc(lock)}</span>` : ''}</span></span>`
       + `<b class="bx-name">${h.esc(l.name)}</b><small class="bx-note"><span>${h.esc([lookKindName(h, l.kind), piecesText(h, l.kits.length)].filter(Boolean).join(' · '))}</span></small></div>`;
   }
   // the categories: tiles beside the cards (above them on a narrow page), each with how many styles it holds that can be saved
@@ -1308,7 +1398,7 @@
       return `<li class="ost-bad many"><span class="ost-bad-pics">${list.slice(0, 3).map(i=>`<span class="ost-look-pic">${pict(h, n, i)}</span>`).join('')}</span><span class="ost-look-t"><b>${h.esc(listText(h, list.map(i=>i.name)))}</b><small>${h.esc(lineOf(p))}</small></span><span class="ost-fix">${can(p) ? h.button(`${h.t('ostKeepThem')} · ${h.t('trialTag')}`, 'ostAllow', 'row-btn', off) : ''}${h.button(h.t('ostTakeThemOff'), 'ostDelAll', 'row-btn primary', off, `data-ids="${h.esc(g.list.map(y=>y.id).join(' '))}"`)}</span></li>`; };
     const go = others.map(o=>`<button type="button" class="bx-chip" data-action="ostGoto" data-who="${o.who}" data-slot="${h.esc(o.slot)}">${h.icon('alert')}${h.esc(`${h.who[o.who]} · ${o.name}`)}</button>`).join('');
     const warn = (x || c.wait) && !bad.length ? soft(h, n, d, c) : '';
-    const list = c.t.kits.map(([id])=>info(h, n, id)), go1 = list.filter(i=>wearable(i.v)).map(i=>i.id), wearOn = !!c.o && !c.wait && h.canWear(n), over = wearOn && h.dressNote ? h.dressNote(n) : '';   // over: 2.1.8 (Trial), the clothes go on over another character's look
+    const list = c.t.kits.map(([id])=>info(h, n, id)), go1 = list.filter(i=>wearable(i.v)).map(i=>i.id), wearOn = !!c.o && !c.wait && (inCs(h) || h.canWear(n)), over = wearOn && !inCs(h) && h.dressNote ? h.dressNote(n) : '';   // over: 2.1.8 (Trial), the clothes go on over another character's look
     const b = (label, action, ic, no) => `<button type="button" class="btn ghost small-btn" data-action="${action}" ${no ? 'disabled' : ''}>${ic}${h.esc(label)}</button>`;
     // 2026-12-12 (audit): an outfit saved into a place is not worn when the save loads: how to wear it in the game (the place's
     // number, as My wardrobe says it). With another character's look "Wear it now" is there, but off, with why; that look
@@ -1359,18 +1449,19 @@
   }
   // the tools over the figure: Surprise me, Before, a photo, 3D off, full screen
   function tools(h, n, d) {
-    const off = h.blocked(), c = cur(h, n), on3 = use3d(h), b = (action, label, ic, more = '', cls = '') => `<button type="button" class="ost-tool${cls}" data-action="${action}" title="${h.esc(label)}" ${more}>${ic}<span>${h.esc(label)}</span></button>`;
+    const off = h.blocked(), c = cur(h, n), cs = inCs(h), on3 = use3d(h) && (!cs || !!fig(h)), b = (action, label, ic, more = '', cls = '') => `<button type="button" class="ost-tool${cls}" data-action="${action}" title="${h.esc(label)}" ${more}>${ic}<span>${h.esc(label)}</span></button>`;
     const can = !off && !isHid(c) && c.o?.lock !== 'unknown', cmp = S.cmp, was = !!(c.x || c.gone || c.wait);
     return `<div class="ost-tools" id="ost-tools" role="toolbar" aria-label="${h.esc(h.t('ostStepClothes'))}">`
       + b('ostSurprise', h.t(S.sur ? 'ostAgain' : 'ostSurprise'), h.icon('sparkle'), can ? '' : 'disabled')
       + b('ostCompare', h.t(cmp ? 'ostAfter' : 'ostBefore'), glyph('compare'), `aria-pressed="${cmp}" ${was || cmp ? '' : 'disabled'}`, cmp ? ' on' : '')
       + (on3 ? b('ostPhoto', h.t('ostPhoto'), glyph('camera')) : '')
-      + (on3 ? `<button type="button" class="ost-3d-switch on" data-action="ost3d" data-go="0" aria-pressed="true"><span class="ost-3d-knob" aria-hidden="true"></span><b>${h.esc(W3().switchLabel || '3D')}</b></button>` : '')
-      + b('ostBig', h.t(S.big ? 'ostBigX' : 'ostBig'), glyph(S.big ? 'small' : 'big'), `aria-pressed="${S.big}"`, S.big ? ' on' : '') + `</div>`;
+      + (on3 && !cs ? `<button type="button" class="ost-3d-switch on" data-action="ost3d" data-go="0" aria-pressed="true"><span class="ost-3d-knob" aria-hidden="true"></span><b>${h.esc(W3().switchLabel || '3D')}</b></button>` : '')
+      + (cs ? '' : b('ostBig', h.t(S.big ? 'ostBigX' : 'ostBig'), glyph(S.big ? 'small' : 'big'), `aria-pressed="${S.big}"`, S.big ? ' on' : '')) + `</div>`;   // (the studio: its figure has its own 3D switch and big view)
   }
 
   function page(h) {
     if (S.forSave !== h.selected()) { reset(); S.forSave = h.selected(); }
+    if (S.big && inCs(h)) S.big = false;   // (ONEFIG: full screen was for this page's own figure)
     if (S.wish) { leave(); S.paste = {text:S.wish, busy:false, res:{kind:'tip', text:h.t('ozPieceCode')}}; S.wish = ''; S.then = '#ost-code'; }
     wanted(h);
     const n = S.n, x = dataOf(h, n), trial = `<em class="trial-chip">${h.esc(h.t('trialTag'))}</em>`; let k = 0;
@@ -1380,7 +1471,7 @@
     const howBox = S.how ? `<ol class="ost-how">${[h.t('ostHowA'), h.t('ostHowB'), h.t('ostHowC'), h.tv('ostHowD', {button:h.t('generate')})].map(s=>`<li>${h.esc(s)}</li>`).join('')}</ol>` : '';
     // full screen: the page's own Lucia/Jason switch is behind it, so it has its own, and a way out
     const bigBar = S.big ? `<div class="ost-bigbar"><span class="ost-bigwho" role="group" aria-label="${h.esc(h.t('ostWho'))}">${[0, 1].map(m=>`<button type="button" class="bx-chip${m === n ? ' on' : ''}" data-action="ostWho" data-who="${m}" aria-pressed="${m === n}">${h.esc(h.who[m])}</button>`).join('')}</span></div>` : '';   // its way out: the tools' own button (Esc too)
-    const wrap = html => `<div class="ost embed ${n ? 'who-j' : 'who-l'}${S.big ? ' big' : ''}" id="ost-app">${bigBar}${howBox}${html}</div>`;   // no title: the first step says Trial
+    const wrap = html => `<div class="ost embed ${n ? 'who-j' : 'who-l'}${S.big ? ' big' : ''}${inCs(h) ? ' cs' : ''}" id="ost-app">${bigBar}${howBox}${html}</div>`;   // no title: the first step says Trial
     if (!x || x.loading) return wrap(`<div class="ost-loading" role="status">${h.skeleton(3)}<span class="muted small">${h.esc(h.tv('ostLoading', {who:h.who[n]}))}</span></div>`);
     // 2026-12-16: what went wrong in words first, the engine's own words small under it
     if (x.error) return wrap(`<div class="inline-error ost-err" role="alert">${h.icon('alert')}<span><b>${h.esc(h.tv('ostLoadErr', {who:h.who[n]}))}</b> ${h.esc(h.t('ostLoadErrTip'))}<small>${h.esc(x.error)}</small></span>${h.button(h.t('ostRetry'), 'ostRetry', 'row-btn')}</div>`);
@@ -1403,7 +1494,8 @@
   // place). Only a wish: the caller draws, the draw does it (wanted), once the clothes are there. It goes with the save it was
   // made for. The page's own switch must stand on n too
   // place: the place itself, whatever is in it now
-  function show(n, id, place) { S.want = {n:n === 1 ? 1 : 0, id:String(id ?? ''), sel:null, place:!!place}; }
+  // without (2026-12-22, No dead ends): pieces of a refused outfit that stay out, so the rest can be saved; the answer line names them
+  function show(n, id, place, without) { S.want = {n:n === 1 ? 1 : 0, id:String(id ?? ''), sel:null, place:!!place, without:Array.isArray(without) ? without.filter(x=>HEX8.test(String(x))).slice(0, 40) : []}; }
   // a code that only the editor can put on (a piece's number 0x...): the text stands in the box, Apply puts it on
   function paste(text) { S.wish = String(text || '').slice(0, 200).trim(); }
   // 2026-12-16: another page's search ("Find it in Create", the Clothing tab): the studio on character n, all categories,
@@ -1427,6 +1519,8 @@
     if (o && l && l.id !== w.id && !kitsEq(holds(h, w.n, o).kits, l.kits)) o = null;   // that place is changed by now: the outfit asked for goes into a free one
     S.say = null;
     if (id === 'worn' || o) { S.sel[w.n] = o ? o.slot : 'now'; S.hide[w.n].clear(); }
+    else if (l && w.without?.length) { const out = l.kits.filter(k=>w.without.includes(k[0])), keep = l.kits.filter(k=>!w.without.includes(k[0]));   // 2026-12-22
+      if (!h.blocked() && keep.length && useLook(h, w.n, {...l, kits:keep}, true)) tell(w.n, 'ok', h=>h.tv('dbWithoutDone', {name:l.name, list:out.map(k=>nameOf(h, w.n, k[0])).join(', ')})); }
     else if (l) { if (!h.blocked()) useLook(h, w.n, l, true); }
     else tell(w.n, 'bad', null, [h=>h.t('ostCantOpen')]);   // more pieces than the editor takes, or not in this save
   }
@@ -1438,7 +1532,7 @@
     // another category, kind or filter; a pressed tile lights up at once, its cards follow
     const go = (to, tile) => { stopThumbs(); Object.assign(S, to); S.page = 1; S.cols = S.peek = ''; const rest = () => { S.then = 'top'; return pickParts(h); };
       if (tile && d) draw(h, [['#ost-areas', areas(h, n, view(h, n, d))]], rest); else draw(h, d ? rest() : null); };
-    const cat = (c, sub = '') => { const to = CAT_VIEW[c] || SUB_VIEW[sub]; go({cat:c, sub, tray:''}, true); try { if (to) S.stage3d?.view?.(to); } catch { /* the stage's own problem */ } };
+    const cat = (c, sub = '') => { const to = CAT_VIEW[c] || SUB_VIEW[sub]; go({cat:c, sub, tray:''}, true); try { if (to) fig(h)?.view?.(to); } catch { /* the stage's own problem */ } };
     const pickOut = s => { leave(); S.sel[n] = s; S.menu = ''; S.hide[n].clear(); };
     const c = d ? cur(h, n) : null, mine = c?.o && !c.locked && !isHid(c) && !c.wait && !off;   // the picked place can be changed itself
     switch (name) {
@@ -1466,7 +1560,7 @@
       case 'ostGoto': { const w = Number(el.dataset.who) === 1 ? 1 : 0, slot = el.dataset.slot; if (w !== n) { h.setWho(w); turn(w); } leave(); S.say = null; if (own(S.data[w]?.d, slot)) S.sel[w] = slot; if (w !== n) h.render(); else draw(h); return true; }
       case 'ostCat': cat(CATS.includes(el.dataset.cat) ? el.dataset.cat : 'all'); return true;
       case 'ostPlace': cat(PLACE_CAT[el.dataset.place] || 'all'); return true;
-      case 'ostSub': { const s = el.dataset.sub || ''; go({sub:s}); try { if (SUB_VIEW[s]) S.stage3d?.view?.(SUB_VIEW[s]); } catch { /* the stage's own problem */ } return true; }
+      case 'ostSub': { const s = el.dataset.sub || ''; go({sub:s}); try { if (SUB_VIEW[s]) fig(h)?.view?.(SUB_VIEW[s]); } catch { /* the stage's own problem */ } return true; }
       case 'ostOwned': go({owned:!S.owned, costume:false}); return true;
       case 'ostOwnedGo': go({owned:true, costume:false}); return true;   // the save's list has no room for new pieces: the owned ones
       case 'ostCostume': go({costume:!S.costume, owned:false}); return true;   // nobody owns a costume piece: one filter or the other
@@ -1519,6 +1613,20 @@
         const f = d && S.say?.n === n ? S.say.full : null, hid = f && !off ? hidOut(h, n, d) : null;
         if (hid) tap(h, ()=>{ if (hidFirst(h, n, hid, ()=>set(h, n, f.slot, f.next, f.stay))) h.room?.(n, f.slot, hid.slot); }); return true;
       }
+      case 'ostUntake': {   // 2026-12-22: the outfit picked on the Outfits page for this place goes out, then the step is done
+        const f = d && !off && S.say?.n === n ? S.say : null, slot = String(el.dataset.slot || ''); if (!f || !h.untake) return true;
+        tap(h, ()=>{ const r = h.untake(n, slot); if (!r) return;
+          if (!f.again) { tell(n, 'ok', h=>h.tv('dbTookDone', {name:r.name})); return; }
+          if (set(h, n, f.again.slot, f.again.next, f.again.stay)) { const x = S.hist[n].at(-1); if (x) x.took = r; tell(n, 'ok', h=>h.tv('dbTookDone', {name:r.name})); }
+          else h.retake?.(n, r.k, r.aw); });
+        return true;
+      }
+      case 'ostEmptyFor': {   // 2026-12-22: one outfit too many: the one picked is emptied, then the step is done (one Undo for both)
+        const f = d && S.say?.n === n ? S.say.full : null, o = f && !off ? own(d, el.dataset.slot) : null;
+        if (o && !o.lock && o.listed !== false) tap(h, ()=>{ if (hidFirst(h, n, o, ()=>set(h, n, f.slot, f.next, f.stay))) tell(n, 'ok', h=>h.tv('dbEmptyDone', {name:o.name || h.t('ozOne'), place:placeText(h, d, o)})); });
+        return true;
+      }
+      case 'ostIntoPlace': { const o = d && !off ? own(d, el.dataset.slot) : null; if (o && !o.lock && o.listed !== false) { leave(); S.sel[n] = o.slot; void apply(h); } return true; }   // 2026-12-22
       case 'ostHidMove': { const to = c && isHid(c) && !off ? own(d, el.dataset.slot) : null; if (to) tap(h, ()=>moveOut(h, n, to)); return true; }   // the hidden place's outfit into a free place the game shows
       case 'ostOrig': if ((c?.x || c?.gone) && !c.wait && !off) tap(h, ()=>{ S.head = h=>h.t('ostSayOrig'); set(h, n, c.o.slot, full(c.o)); }); return true;
       case 'ostBareAll': if (d?.bare && !off) tap(h, ()=>useLook(h, n, {id:'bare', name:h.t('ostBareAll'), kits:d.bare.kits})); return true;
@@ -1573,7 +1681,7 @@
   function input(el, h) {
     if (el?.id === 'ost-code-in') { S.paste.text = String(el.value || '').slice(0, 70000); return true; }   // kept here: a redraw writes it back
     if (el?.id === 'ost-id-in') {   // 2026-12-18: the item ID; another one: the answer about the old one goes (the box itself stays)
-      S.idbox.text = String(el.value || '').slice(0, 40);
+      S.idbox.text = String(el.value || '').slice(0, 60);
       if (S.idbox.res && !S.idbox.busy) { S.idbox.res = null; const r = h.find('#ost-idres'); if (r) r.outerHTML = idRes(h, S.n); }   // no redraw: the typing goes on
       return true;
     }
@@ -1597,5 +1705,5 @@
   // 2026-12-11 (third review, N3): "Undo all" (the bar's, or My wardrobe's for one character) ends Create's steps. Its Undo is off
   // then and never brings back what "Undo all" took away (an "Empty" is a Remove tick, which the steps' own check can't see)
   function forget(n) { for (const k of n === 0 || n === 1 ? [n] : [0, 1]) { S.hist[k] = []; S.redo[k] = []; if (S.place?.n === k) S.place = null; } }
-  window.OutfitStudio = Object.freeze({embed, show, paste, find, action, input, change, after, reset, reload, blocked:()=>S.h ? blockedOutfits(S.h) : [], busy:()=>!!S.paste.run || checking(S.h), leave, forget, unseen, _state:S, _look:n=>S.h && S.data[n]?.d ? ids(S.h, n) : []});
+  window.OutfitStudio = Object.freeze({embed, show, paste, find, action, input, change, after, reset, reload, blocked:()=>S.h ? blockedOutfits(S.h) : [], twins, piece:(n, id)=>S.h ? info(S.h, n, id) : null, busy:()=>!!S.paste.run || checking(S.h), leave:()=>{ leave(); unpreview(); }, forget, unseen, _state:S, _look:n=>S.h && S.data[n]?.d ? ids(S.h, n) : []});
 })();

@@ -87,10 +87,11 @@ def find(folder, account, slot, inv, game):
     return dict((mine or got)[-1], here=bool(mine)) if got else None
 
 
-def with_copies(folder, account, slot, raw, changes):
+def with_copies(folder, account, slot, raw, changes, under=None):
     """(the changes with the kept copy in each 'characters' change: 'own' and 'here', and 'rest' where this save has no copy
     of its own; [(inv, own look, or {'game', 'rest'})] to keep before the new save is made). raw is the save the edit starts
-    from: its own look is taken only while no other look is on."""
+    from: its own look is taken only while no other look is on. under (2.2.0): raw without the parts of other characters that were on
+    the own look (look_parts.under): the own look is taken from there then."""
     out, new = [], []
     for c in changes:
         if isinstance(c, dict) and c.get('src') == 'characters':
@@ -99,6 +100,8 @@ def with_copies(folder, account, slot, raw, changes):
             if type(inv) is int and inv in (0, 1):
                 tat = c.get('look') == characters.HOSTESS       # 2.1.8: that card takes the tattoo rows out: they are kept too
                 mine = characters.own(raw, inv, tattoos=tat) if c.get('look') != 'own' else None
+                if not mine and under is not None and c.get('look') != 'own':
+                    mine = characters.own(under, inv, tattoos=tat)
                 g = characters.game(raw, inv)
                 kept = find(folder, account, slot, inv, g)
                 if mine and kept and kept['here'] and characters.fell(raw, inv):

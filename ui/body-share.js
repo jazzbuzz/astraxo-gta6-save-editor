@@ -102,7 +102,7 @@
       + `<div class="bd-row"><button type="button" class="btn primary small-btn" id="bc-copy" data-action="bdCopy" data-how="ax" ${code ? '' : 'disabled'}>${x(host, 'bdCopy')}</button>`
       + (post ? `<button type="button" class="btn small-btn" id="bc-post" data-action="bdPost" ${code ? '' : 'disabled'}>${host.esc(window.SharePost.word(host, 'postBtn'))}</button>` : '')
       + `<button type="button" class="btn small-btn" id="bc-sg" data-action="bdCopy" data-how="sg" ${sg ? '' : 'disabled'}>${x(host, 'bcCopySG')}</button></div>`
-      + (S.said?.at === 'mine' ? `<p class="bd-ok small" role="status">${host.esc(S.said.text)}</p>` : '') + (odd ? `<p class="bd-note small">${x(host, 'bcOdd', {n: odd})}</p>` : '')
+      + (S.said?.at === 'mine' ? `<p class="bd-ok small" role="status">${host.esc(S.said.text)}</p>` : '') + (odd ? `<p class="bd-note small">${x(host, odd === 1 ? 'bcOdd1' : 'bcOdd', {n: odd})}</p>` : '')
       + `<p class="muted small">${x(host, 'bcSGNote')}</p></section>`;
     const g = S.got, own = g && (g.who === null || g.who === n), err = S.err ? `<p class="ch-held small" role="alert">${x(host, 'bcErr_' + S.err)}</p>` : '';
     let card = '';

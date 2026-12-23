@@ -33,7 +33,7 @@ const INDEX = who => ({format: 'astra-stage3d/1', who, base: {web: {file: `body_
     [ITEM.skin]: {src: {web: {file: `${who}_skinup.glb`}}, slot: 'body upper', layer: '', hides: [], hair: false, similar: false}}});
 const NPC = who => ({format: 'astra-npc3d/1', who, source: {}, looks: {
   vicki: {hash: '13ee48c8', kind: 'cast', base: {web: {file: `npc/${who}/vicki.n1.glb`, bytes: 10}, hd: {file: `npc/hd/${who}/vicki.n1.glb`, bytes: 20}},
-    hair: {web: {file: `npc/${who}/vicki_hair.glb`, bytes: 5}}, layers: {bbbbbbbbbbbbbbbb: '22222222'}, skin: ['lower', 'upper'], own: ['eyecaps']},
+    hair: {web: {file: `npc/${who}/vicki_hair.glb`, bytes: 5}, roles: ['brows', 'hair', 'nose'], tones: {hair: ['#E6D8B8', null], beard: ['red', null]}}, layers: {bbbbbbbbbbbbbbbb: '22222222'}, skin: ['lower', 'upper'], own: ['eyecaps']},
   bald: {hash: '0000abcd', kind: 'people', base: {web: {file: `npc/${who}/bald.n1.glb`, bytes: 10}, hd: null}, hair: null, layers: {}, skin: [], own: ['upper']},
   broken: {hash: '0000beef', kind: 'people', base: {web: {file: `npc/${who}/broken.n1.glb`, bytes: 10}, hd: null},
     hair: {web: {file: `npc/${who}/broken_hair.glb`, bytes: 5}}, layers: {}, skin: [], own: []}}});
@@ -50,10 +50,11 @@ function page(S = {}) {
     querySelector: s => { if (!kids.has(s)) kids.set(s, el()); return kids.get(s); }, querySelectorAll: () => [], dispatchEvent(ev) { e.events.push(ev); return true; }, getContext: () => any(), clientWidth: 400, clientHeight: 600};
     return e; };
   class Viewer {
-    constructor(host) { made.push(this); this.host = host; this.slots = new Map(); this.base = null; this.ground = null; this.loads = [];
+    constructor(host) { made.push(this); this.host = host; this.slots = new Map(); this.base = null; this.ground = null; this.loads = []; this.drawn = 0;
       this.renderer = {setPixelRatio() {}, setSize() {}, domElement: {toBlob: cb => cb({size: 1})}};
       return new Proxy(this, {get: (t, k) => k in t || k === 'then' || typeof k === 'symbol' ? t[k] : (t[k] = any())}); }
-    async parse(buf) { const o = any(); o.file = buf.file; return o; }
+    render() { this.drawn++; }                                             // (the stage's own drawing rules stand in front of it)
+    async parse(buf) { const o = S.nodes && S.nodes[buf.file] || any(); o.file = buf.file; return o; }     // S.nodes: a file's meshes by name
     async loadBase(src, opts = {}) {
       this.loads.push({file: src.file, layers: opts.meshLayers, state: 'start'});
       await (gates.get(src.file) || Promise.resolve());
@@ -134,8 +135,11 @@ const failed = host => host.events.filter(e => e.type === 'stage3d-failed');
     check(m instanceof Map && [...m.keys()].join() === 'vicki,bald,broken', 'readNpc: the looks by id, in order', m && [...m.keys()]);
     const vk = m.get('vicki');
     check(JSON.stringify(vk) === JSON.stringify({hash: '13ee48c8', kind: 'cast', base: {web: {file: 'npc/lucia/vicki.n1.glb', bytes: 10},
-      hd: {file: 'npc/hd/lucia/vicki.n1.glb', bytes: 20}}, hair: {web: {file: 'npc/lucia/vicki_hair.glb', bytes: 5}}, layers: {bbbbbbbbbbbbbbbb: '22222222'},
-    skin: ['lower', 'upper']}), 'readNpc: a look keeps its hash, kind, base (web, hd), hair, mesh layers and whole skins', JSON.stringify(vk));
+      hd: {file: 'npc/hd/lucia/vicki.n1.glb', bytes: 20}}, hair: {web: {file: 'npc/lucia/vicki_hair.glb', bytes: 5}, roles: ['hair', 'brows'], as: null, tones: {hair: ['#e6d8b8', null], beard: null}},
+    layers: {bbbbbbbbbbbbbbbb: '22222222'}, skin: ['lower', 'upper']}), 'readNpc: a look keeps its hash, kind, base (web, hd), hair (its parts and real colours), mesh layers and whole skins', JSON.stringify(vk));
+    const as = x => { const n = NPC('lucia'); Object.assign(n.looks.vicki.hair, x); return R(n, 'lucia').get('vicki').hair; };
+    check(as({as: ''}).as === '' && as({as: '1b4a8b04'}).as === '1b4a8b04' && as({as: '../x'}).as === null && as({as: 5}).as === null && as({roles: 'hair'}).roles.join() === 'hair' && JSON.stringify(as({tones: 7}).tones) === '{"hair":null,"beard":null}',
+      'readNpc: the hairstyle in the place of an empty one is an id, or none for a shaved head; odd parts and colours are dropped');
     check(m.get('bald').hair === null && m.get('bald').base.hd === null, 'readNpc: no hair, no hd: null');
     const j = NPC('lucia'), f = (file, bytes = 10) => ({web: {file, bytes}, hd: null}), L = j.looks;
     Object.assign(L, {Vicki: L.vicki, 'a-b': L.vicki, ['x'.repeat(65)]: L.vicki, other: {base: f('npc/jason/o.glb')}, climb: {base: f('npc/lucia/../x.glb')},
@@ -192,11 +196,12 @@ const failed = host => host.events.filter(e => e.type === 'stage3d-failed');
     check(P.asked('npc/lucia') === 1 && P.asked('file/npc/lucia/vicki.n1.glb') === 1 && P.asked('file/npc/lucia/vicki_hair.glb') === 1,
       'the looks of Lucia asked once, then the look\'s base and hair files', P.net.calls);
     check(P.T.hasNpc('lucia', 'vicki') === true && P.T.hasNpc('lucia', 'nobody') === false && P.T.hasNpc('jason', 'vicki') === null
-      && JSON.stringify(P.T.npcInfo('lucia', 'vicki')) === '{"hash":"13ee48c8","kind":"cast"}' && P.T.npcInfo('lucia', 'nobody') === null,
+      && JSON.stringify(P.T.npcInfo('lucia', 'vicki')) === '{"hash":"13ee48c8","kind":"cast","hair":["hair","brows"]}' && JSON.stringify(P.T.npcInfo('lucia', 'bald').hair) === '[]' && P.T.npcInfo('lucia', 'nobody') === null,
     'hasNpc / npcInfo answer at once from the loaded looks');
     const r2 = await st.setLook('lucia', [{item: ITEM.strand}, {item: ITEM.top}], {npc: 'vicki'});
-    check(r2.ok && r2.npc && JSON.stringify(P.slots(v())) === JSON.stringify({[ITEM.top]: 'lucia_top.glb', [ITEM.strand]: 'lucia_strand.glb'}),
-      'a strand hair piece worn replaces the look\'s own hair', JSON.stringify(P.slots(v())));
+    // (2.2.0: the look's own hair file stays, for its brows and lashes: only the hair in it is hidden, section 11)
+    check(r2.ok && r2.npc && JSON.stringify(P.slots(v())) === JSON.stringify({[ITEM.top]: 'lucia_top.glb', 'base-hair': 'npc/lucia/vicki_hair.glb', [ITEM.strand]: 'lucia_strand.glb'}),
+      'a strand hair piece worn beside the look\'s own hair file, which has her brows too', JSON.stringify(P.slots(v())));
     const r3 = await st.setLook('lucia', [{item: ITEM.skin}, {item: ITEM.top}], {npc: 'vicki'});
     check(r3.ok && JSON.stringify(r3.underSkin) === JSON.stringify([ITEM.skin]) && !r3.missing.length && JSON.stringify(r3.shown) === JSON.stringify([ITEM.top])
       && !P.slots(v())[ITEM.skin], 'a body skin piece under the look\'s own whole skin: not drawn, listed in underSkin, not missing', JSON.stringify(r3));
@@ -248,6 +253,29 @@ const failed = host => host.events.filter(e => e.type === 'stage3d-failed');
     const p3 = st.setLook('lucia', []), p4 = st.setLook('lucia', [], {npc: 'vicki'});
     const [r3, r4] = await Promise.all([p3, p4]);
     check(r3.reason === 'stale' && r4.ok && r4.npc && v().base.root.file === 'npc/lucia/vicki.n1.glb', 'and the other way round: the look ends on show');
+    st.dispose();
+  }
+
+  // 5b. 2026-12-23 (clicking fast through the faces): the body of a look that a newer one overtook stands without clothes until the newer look is
+  // on: nothing draws it in that time, and the grey stand-in is on it at once
+  for (const [who, chest] of [['lucia', true], ['jason', false]]) {
+    const P = page(), {st, v} = P.mount(), need = [];
+    P.sb.Stage3DFit = {standIn: (T, w, n) => { need.push([w.base.root.file, n.chest, n.hips]); return true; }, bare: () => ({chest: false, hips: false}), cull: () => ({gone: []}), cover: async () => false, hats() {}, layers: () => new Map(), headCentre: () => null};
+    await st.setLook(who, [{item: ITEM.top}]);
+    const plain = v().drawn; v().render(); check(v().drawn > plain, who + ': dressed, a picture is drawn');
+    let open1, open2; const own = 'body_' + who + '.glb', other = 'npc/' + who + '/vicki.n1.glb';
+    P.gates.set(other, new Promise(r => { open1 = r; }));
+    const p1 = st.setLook(who, [{item: ITEM.top}], {npc: 'vicki'});
+    check(await P.until(() => v().loads.some(x => x.file === other)), who + ': the body of the other person is set up');
+    P.gates.set(own, new Promise(r => { open2 = r; }));
+    const p2 = st.setLook(who, [{item: ITEM.top}]);
+    need.length = 0; open1(); const r1 = await p1, n = v().drawn;
+    check(r1.reason === 'stale' && v().base.root.file === other && !v().slots.size, who + ': overtaken: that body is in the viewer, without clothes');
+    for (let i = 0; i < 3; i++) v().render();
+    check(v().drawn === n, who + ': it is never drawn', String(v().drawn - n));
+    check(need.length === 1 && need[0][0] === other && need[0][1] === chest && need[0][2] === true, who + ': and the grey stand-in is on it', JSON.stringify(need));
+    open2(); const r2 = await p2, m = v().drawn; v().render();
+    check(r2.ok && v().base.root.file === own && v().slots.size > 0 && m > n && v().drawn > m, who + ': the newer look is on and drawn again');
     st.dispose();
   }
 
@@ -333,28 +361,52 @@ const failed = host => host.events.filter(e => e.type === 'stage3d-failed');
     check(T.faceUrl('13ee48c8') === u1, 'the switch on again: the picture kept');
     check(T.thumbImg(u1).includes(`src="${u1}"`), "a face URL works with thumbImg (the page's markup for blob: pictures)");
   }
+  // 9b. 2026-12-23 the small picture in the game's own hair colour (Mandy's card had black hair, the figure beside it blonde): the lists of
+  // the people come first, the picture goes through ui/stage3d-hair.js face() once; no list, no known colour, no change or no canvas: as it came
+  {
+    const draw = (P, n, broken) => { const calls = []; P.sb.Stage3DHair = {face: (d, w, h, t, man) => { calls.push([d.length, w, h, JSON.stringify(t), man]); return n; }};
+      P.sb.createImageBitmap = async b => { if (broken) throw new Error('no picture'); return {width: 256, height: 256, of: b}; };
+      P.sb.OffscreenCanvas = class { constructor(w, h) { this.w = w; this.h = h; } getContext() { return {drawImage() {}, getImageData: (x, y, w, h) => ({data: new Uint8ClampedArray(w * h * 4)}), putImageData: () => { calls.push('put'); }}; }
+        async convertToBlob(o) { calls.push(o.type); return {size: 9, face: 'coloured'}; } }; return calls; };
+    const P = page({faces: {'13ee48c8': 'ok', '0000abcd': 'ok'}}), calls = draw(P, 700);
+    void P.T.npcLooks('lucia');
+    const u = await P.T.face('13ee48c8');
+    check(/\/coloured$/.test(u) && calls.length === 3 && JSON.stringify(calls[0]) === JSON.stringify([262144, 256, 256, '{"hair":["#e6d8b8",null],"beard":null}', false]) && calls[1] === 'put' && calls[2] === 'image/webp',
+      'a face picture of a person whose hair colour is known: coloured once, with that colour', [u, calls]);
+    check(P.T.faceUrl('13ee48c8') === u && calls.length === 3 && P.asked('face/13ee48c8') === 1 && P.asked('npc/lucia') === 1, 'then it is kept: not drawn or asked again');
+    check(/\/0000abcd$/.test(await P.T.face('0000abcd')) && calls.length === 3, 'a picture of nobody in the lists: as it came');
+    const Q = page({faces: {'13ee48c8': 'ok'}}), same = draw(Q, 0); await Q.T.npcLooks('lucia');
+    check(/\/13ee48c8$/.test(await Q.T.face('13ee48c8')) && same.length === 1, 'nothing to colour (that colour already, a bald head): the picture as it came');
+    const X = page({faces: {'13ee48c8': 'ok'}}); draw(X, 700, true); await X.T.npcLooks('lucia');
+    check(/\/13ee48c8$/.test(await X.T.face('13ee48c8')), 'trouble while drawing: the picture as it came');
+    const Z = page({faces: {'13ee48c8': 'ok'}}), none = draw(Z, 700);
+    check(/\/13ee48c8$/.test(await Z.T.face('13ee48c8')) && !none.length && !Z.asked('npc/lucia'), 'no list loaded: the picture as it came, no list asked for it');
+  }
   {
     const hs = Array.from({length: 6}, (_, i) => 'f000000' + i), P = page({faces: Object.fromEntries(hs.map(h => [h, 'ok']))}), T = P.T;
     for (const h of hs) P.net.hold.set('face/' + h, []);
-    T._npc.FACE.wait = 3;
-    const got = {};
-    hs.forEach(h => T.face(h).then(u => { got[h] = u; }));
+    check(T._npc.FACE.open === 4, 'faces: four at a time on the page');
+    T._npc.FACE.wait = 3; T._npc.FACE.open = 2;
+    const got = {}, ask = h => T.face(h).then(u => { got[h] = u; });
+    hs.slice(0, 5).forEach(ask);                                                                   // one drawing of the page: five cards ...
+    await wait(10);
+    ask(hs[5]);                                                                                     // ... and a later one with a new card
     await P.until(() => P.net.open === 2);
     await wait(20);
     const first = P.net.calls.filter(c => c.startsWith('face/'));
     check(P.net.open === 2 && first.join() === 'face/f0000000,face/f0000001', 'faces: two at a time', first);
-    check(got.f0000002 === '' && Object.keys(got).length === 1 && T.faceUrl('f0000003') === '', "faces: past FACE.wait waiting, the oldest waiting is dropped ('')", JSON.stringify(got));
+    check(got.f0000004 === '' && Object.keys(got).length === 1 && T.faceUrl('f0000003') === '', "faces: past FACE.wait waiting, the last card of the oldest drawing is dropped ('')", JSON.stringify(got));
     for (const h of hs) for (const go of P.net.hold.get('face/' + h).splice(0)) go();            // the first two answer
     const order = () => P.net.calls.filter(c => c.startsWith('face/'));
     await until(() => order().length >= 4);
-    check(order().slice(2, 4).join() === 'face/f0000005,face/f0000004' && P.net.most <= 2, 'faces: then the newest asked first (the cards on screen now)', order());
+    check(order().slice(2, 4).join() === 'face/f0000005,face/f0000002' && P.net.most <= 2, 'faces: then the newest drawing first (the cards on screen now), in each the first card first', order());
     const held = [...P.net.hold.values()].flat();
     P.net.hold.clear();                                                                            // from now on every face answers
     held.forEach(go => go());
     await until(() => Object.keys(got).length === 6);
-    check(Object.keys(got).length === 6 && hs.filter(h => h !== 'f0000002').every(h => /^blob:/.test(got[h])) && P.net.most <= 2,
-      'faces: the others come, never more than two at a time', JSON.stringify(got));
-    check(T.faceUrl('f0000002') === '' && /^blob:/.test(await T.face('f0000002')) && P.asked('face/f0000002') === 1 && /^blob:/.test(T.faceUrl('f0000002')),
+    check(Object.keys(got).length === 6 && hs.filter(h => h !== 'f0000004').every(h => /^blob:/.test(got[h])) && P.net.most <= 2 && order()[4] === 'face/f0000003',
+      'faces: the others come, never more than FACE.open at a time', JSON.stringify(got));
+    check(T.faceUrl('f0000004') === '' && /^blob:/.test(await T.face('f0000004')) && P.asked('face/f0000004') === 1 && /^blob:/.test(T.faceUrl('f0000004')),
       'faces: the one dropped is asked again when drawn again');
   }
   {
@@ -551,8 +603,115 @@ const failed = host => host.events.filter(e => e.type === 'stage3d-failed');
     check(F && before.get(glasses.m) === 0.02 && !after.has(glasses.m) && !before.has(tee.m) && !after.has(tee.m),
       'layers: a piece another one covers is drawn 2 cm deeper, except one on the skin (opt.flat: glasses stay in front of the face)', JSON.stringify([before.get(glasses.m), after.get(glasses.m)]));
     const src = fs.readFileSync(path.join(here, 'stage3d.js'), 'utf8');
-    check(/F\.layers\(v, Object\.assign\(\{\}, DEPTH, \{flat: k => ON_SKIN\.has\(this\.slotOf\(k\)\)\}\)\)/.test(src) && /const ON_SKIN = new Set\(\['accessory', 'neck', 'bracelet', 'watch'\]\)/.test(src),
-      'the stage keeps glasses, earrings, rings, chains, bracelets and watches in front (ON_SKIN)');
+    // 2.2.0: the hair, beard, brows and lashes too: a top's masks name the hair's layer, and 2 cm deeper the skin of the head was
+    // painted over the hair (the owner: "her hair, why is it missing"); and a mask the game files with the skin itself
+    check(/F\.layers\(v, Object\.assign\(\{\}, DEPTH, \{flat: k => this\.onSkin\(k\)\}\)\)/.test(src) && /const ON_SKIN = new Set\(\['accessory', 'neck', 'bracelet', 'watch', 'hair', 'beard', 'brows', 'lashes'\]\)/.test(src)
+      && /onSkin\(k\) \{ return ON_SKIN\.has\(this\.slotOf\(k\)\) \|\| this\.onHead\(k\) && /.test(src),
+      'the stage keeps glasses, earrings, rings, chains, bracelets, watches and hair in front (ON_SKIN)');
+  }
+
+  // 11. 2.2.0 whose hair: each part of it (hair, beard, brows, lashes) comes from where it was asked, and only that part
+  {
+    const nodes = {}, file = (f, ...names) => { const list = names.map(name => ({name, isMesh: true, userData: {}, visible: true})); nodes[f] = {list, traverse: fn => list.forEach(fn)}; };
+    file('hair_lucia.glb', 'hair_0', 'hair_1', 'brows_2', 'lashes_3'); file('npc/lucia/vicki_hair.glb', 'hair_0', 'brows_1'); file('lucia_strand.glb', 'strands');
+    const P = page({nodes}), {st, v} = P.mount(), seen = f => nodes[f].list.filter(o => o.visible).map(o => o.name).join(), own = () => seen('hair_lucia.glb'), hers = () => seen('npc/lucia/vicki_hair.glb');
+    await st.setLook('lucia', [{item: ITEM.top}]);
+    check(own() === 'hair_0,hair_1,brows_2,lashes_3', 'the player\'s own: all of it', own());
+    await st.setLook('lucia', [{item: ITEM.strand}, {item: ITEM.top}]);
+    check(own() === 'brows_2,lashes_3' && seen('lucia_strand.glb') === 'strands', 'a hairstyle of the barber\'s: the own hair goes, the own brows and lashes stay (they went with it before)', own());
+    const r = await st.setLook('lucia', [{item: ITEM.top}], {hair: 'vicki'});
+    check(own() === 'brows_2,lashes_3' && hers() === 'hair_0' && JSON.stringify(r.hair) === '["hair"]' && Object.keys(P.slots(v())).includes('hair-of:vicki'), 'the hair of another person on the own face: only her hair', [own(), hers(), r.hair]);
+    await st.setLook('lucia', [{item: ITEM.top}], {hair: {brows: 'vicki'}});
+    check(own() === 'hair_0,hair_1,lashes_3' && hers() === 'brows_1', 'only her brows', [own(), hers()]);
+    const n = await st.setLook('lucia', [{item: ITEM.top}], {hair: {hair: 'nobody', beard: 'vicki', lashes: 'bald'}});
+    check(own() === 'hair_0,hair_1,brows_2,lashes_3' && JSON.stringify(n.hair) === '[]' && !Object.keys(P.slots(v())).some(k => k.startsWith('hair-of:')), 'somebody the site hasn\'t, or a part that person hasn\'t: the own one stays', [own(), n.hair, P.slots(v())]);
+    await st.setLook('lucia', [{item: ITEM.top}], {npc: 'vicki'});
+    check(hers() === 'hair_0,brows_1' && !Object.values(P.slots(v())).includes('hair_lucia.glb'), 'as Vicki: all of hers, none of the player\'s', [hers(), P.slots(v())]);
+    await st.setLook('lucia', [{item: ITEM.top}, {item: ITEM.strand}], {npc: 'vicki'});
+    check(hers() === 'brows_1', 'as Vicki with a hairstyle of the barber\'s: her brows stay', hers());
+  }
+  // the colours beside a known hair colour: white brows become a darker shade of it, others stay as they are
+  {
+    const THREE = await import(require('node:url').pathToFileURL(path.join(here, 'vendor', 'three', 'build', 'three.module.min.js')).href), K = page().T._bones;
+    const part = (name, ...rgb) => { const n = 4, data = {array: Float32Array.from({length: n * 6}, (_, i) => rgb[i % 3]), needsUpdate: false}, at = {array: Float32Array.from({length: n * 6}, (_, i) => i)};
+      return {name, isMesh: true, isLineSegments2: true, userData: {}, geometry: {attributes: {instanceColorStart: {data}, instanceStart: {data: at}}}}; };
+    const tree = (...list) => ({traverse: f => list.forEach(f)}), of = o => o.geometry.attributes.instanceColorStart.data.array, bright = x => 0.2126 * x[0] + 0.7152 * x[1] + 0.0722 * x[2];
+    const white = part('brows_1', 1, 1, 1), dark = part('brows_1', 0.02, 0.015, 0.01), brown = ['#6b4a33', null];
+    const w = K.besideTone(THREE, tree(white), 'brows', brown), b = K.besideTone(THREE, tree(part('beard_0', 0.66, 0.66, 0.66)), 'beard', brown);
+    check(w && b === brown && K.besideTone(THREE, tree(dark), 'brows', brown) === null && K.besideTone(THREE, tree(white), 'brows', null) === null && K.besideTone(THREE, tree(white), 'beard', brown) === null,
+      'white brows and beards take the hair\'s colour; dark ones, a file without that part, or no known hair colour: their own', [w, b]);
+    K.toneHair(THREE, tree(white, dark), w, 'brows');
+    const c = new THREE.Color(brown[0]);
+    check(bright(of(white)) > 0.005 && bright(of(white)) < bright([c.r, c.g, c.b]) * 0.6, 'the brows a darker shade of it', Array.from(of(white)).slice(0, 3));
+    K.toneHair(THREE, tree(white), null, 'brows');
+    check(of(white).every(x => x === 1), 'and no tone gives the file\'s own back');
+    const hair = part('hair_0', 0.2, 0.2, 0.2), lash = part('lashes_2', 1, 1, 1);
+    K.toneHair(THREE, tree(hair, white, lash), brown, 'hair');
+    check(of(white).every(x => x === 1) && of(lash).every(x => x === 1) && Math.abs(of(hair)[0] - c.r) < 0.01, 'the hair\'s colour colours the hair, never the brows or lashes of the same file', Array.from(of(hair)).slice(0, 3));
+    check(K.ownTone(THREE, tree(part('hair_0', 1, 0, 0), white))[0] === '#ff0000' && K.ownTone(THREE, tree(white)) === null, 'the colour of a file\'s own hair, not of its brows');
+  }
+
+  // 12. 2026-12-23 the eyes of others (setLook opts.eyes {look, drawing}): the picture read once from that Lucia look's base file (its
+  // image bytes only), on the eye material '<drawing>/shader00_89a1cf72' of the body on show (a clone of the own map), and back
+  {
+    const THREE = await import(require('node:url').pathToFileURL(path.join(here, 'vendor', 'three', 'build', 'three.module.min.js')).href);
+    const E = page().T._eyes, DR = '0123456789abcdef';
+    check(JSON.stringify(E.eyeOk({look: 'vicki', drawing: DR, x: 1})) === JSON.stringify({look: 'vicki', drawing: DR}) && E.eyeOk(null) === null && E.eyeOk({look: '../x', drawing: DR}) === null
+      && E.eyeOk({look: 'vicki', drawing: 'abc'}) === null && E.eyeOk('vicki') === null, 'eyeOk: a look id and a drawing of 16 hex digits, nothing else');
+    // a base file in small: JSON (materials, textures, images, bufferViews) and BIN (the image's bytes)
+    const glb = (mats, img = [1, 2, 3, 4, 5], view = {}) => {
+      const j = {asset: {version: '2.0'}, nodes: [], skins: [], materials: mats, textures: [{source: 0}], images: [{bufferView: 0, mimeType: 'image/webp'}], bufferViews: [Object.assign({buffer: 0, byteOffset: 0, byteLength: img.length}, view)]};
+      let t = Buffer.from(JSON.stringify(j)); t = Buffer.concat([t, Buffer.alloc((4 - t.length % 4) % 4, 32)]);
+      const b = Buffer.concat([Buffer.from(img), Buffer.alloc((4 - img.length % 4) % 4)]), out = Buffer.alloc(12 + 8 + t.length + 8 + b.length);
+      out.writeUInt32LE(0x46546c67, 0); out.writeUInt32LE(2, 4); out.writeUInt32LE(out.length, 8); out.writeUInt32LE(t.length, 12); out.writeUInt32LE(0x4e4f534a, 16); t.copy(out, 20);
+      out.writeUInt32LE(b.length, 20 + t.length); out.writeUInt32LE(0x004e4942, 24 + t.length); b.copy(out, 28 + t.length);
+      return out.buffer.slice(out.byteOffset, out.byteOffset + out.length);
+    };
+    const eyeMat = (name, idx = 0) => ({name, pbrMetallicRoughness: {baseColorTexture: {index: idx}}});
+    const P = page(), got = [];
+    P.sb.Blob = class { constructor(parts, o) { this.bytes = Buffer.from(parts[0]); this.type = o && o.type; } };
+    P.sb.createImageBitmap = async (b, o) => { got.push([[...b.bytes].join(), b.type, JSON.stringify(o)]); return {width: 512, height: 512, close() {}}; };
+    const r1 = await P.T._eyes.eyeImage(glb([eyeMat('ffffffffffffffff/shader00_210fbc6a'), eyeMat(DR + '/shader00_89a1cf72')]), DR);
+    check(r1 && r1.w === 512 && got.length === 1 && got[0][0] === '1,2,3,4,5' && got[0][1] === 'image/webp' && /"imageOrientation":"none"/.test(got[0][2]) && /"premultiplyAlpha":"none"/.test(got[0][2]),
+      'eyeImage: the image of the material named <drawing>/...89a1cf72, its own bytes, decoded as three.js does (no flip, no premultiplied alpha)', [r1, got]);
+    check(await P.T._eyes.eyeImage(glb([eyeMat('ffffffffffffffff/shader00_89a1cf72')]), DR) === null && await P.T._eyes.eyeImage(glb([eyeMat(DR + '/shader00_210fbc6a')]), DR) === null
+      && await P.T._eyes.eyeImage(glb([eyeMat(DR + '/shader00_89a1cf72')], [1, 2], {extensions: {EXT_meshopt_compression: {}}}), DR) === null
+      && await P.T._eyes.eyeImage(glb([eyeMat(DR + '/shader00_89a1cf72')], [1, 2], {byteLength: 999}), DR) === null && await P.T._eyes.eyeImage(new ArrayBuffer(8), DR) === null && got.length === 1,
+      'eyeImage: another drawing, not the eye material, packed bytes, bytes past the file or no file: null, nothing decoded', got.length);
+    P.sb.createImageBitmap = async () => ({width: 4096, height: 512, close() { this.closed = true; }});
+    check(await P.T._eyes.eyeImage(glb([eyeMat(DR + '/shader00_89a1cf72')]), DR) === null, 'eyeImage: a picture larger than 2048: null');
+    // the eye maps: a clone of the own one with the other picture; the own one back, the clone let go
+    const own = new THREE.Texture({width: 512, height: 512}); own.offset.set(0.0068359375, 0.0048828125); own.repeat.set(3.96, 3.96); own.wrapS = THREE.RepeatWrapping; own.colorSpace = THREE.SRGBColorSpace; own.flipY = false;
+    const eye = new THREE.MeshStandardMaterial({name: 'aaaaaaaaaaaaaaaa/shader00_89a1cf72', map: own}), skin = new THREE.MeshStandardMaterial({name: 'bbbbbbbbbbbbbbbb/shader00_210fbc6a', map: new THREE.Texture()});
+    const root = new THREE.Group(); root.add(new THREE.Mesh(new THREE.BufferGeometry(), eye), new THREE.Mesh(new THREE.BufferGeometry(), [skin, eye]));
+    const pic = {bitmap: {width: 512, height: 512}, w: 512, h: 512, source: null}, pic2 = {bitmap: {width: 256, height: 256}, w: 256, h: 256, source: null};
+    let gone = 0; own.addEventListener('dispose', () => gone++);
+    const skinMap = skin.map;
+    check(E.eyeMaps(THREE, root, pic) === 1 && eye.map !== own && eye.map.source === pic.source && pic.source.data === pic.bitmap && eye.map.offset.equals(own.offset) && eye.map.repeat.equals(own.repeat)
+      && eye.map.wrapS === own.wrapS && eye.map.colorSpace === own.colorSpace && eye.map.flipY === false && own.source.data.width === 512 && skin.map === skinMap,
+      'eyeMaps: one eye material (twice in the body), its map a clone of the own one holding the picture: offset, repeat, wrap and colour space kept, the skin left alone');
+    const first = eye.map; let firstGone = 0; first.addEventListener('dispose', () => firstGone++);
+    E.eyeMaps(THREE, root, pic);
+    check(eye.map === first && firstGone === 0, 'the same eyes again: nothing changes');
+    E.eyeMaps(THREE, root, pic2);
+    check(eye.map.source === pic2.source && pic2.source !== pic.source && firstGone === 1 && eye.map.offset.equals(own.offset), 'other eyes: a new clone, the last one let go');
+    E.eyeMaps(THREE, root, null);
+    check(eye.map === own && own.source.data.width === 512 && E.eyeMaps(THREE, new THREE.Group(), pic) === 0, '"Mine": the own map back, untouched; a body without eye material: 0');
+    // end to end on the stand-in viewer: asked once per eye (the npc index of Lucia, then that look's web base file), for Jason too
+    const Q = page();
+    Q.sb.Blob = P.sb.Blob; Q.sb.createImageBitmap = async () => ({width: 512, height: 512, close() {}});
+    const f0 = Q.sb.fetch, file = glb([eyeMat(DR + '/shader00_89a1cf72')]);
+    Q.sb.fetch = (url, o) => (String(url).endsWith('file/npc/lucia/vicki.n1.glb') ? (Q.net.calls.push('file/npc/lucia/vicki.n1.glb'), Promise.resolve({ok: true, status: 200, arrayBuffer: async () => file})) : f0(url, o));
+    const {st, host} = Q.mount();
+    const a = await st.setLook('jason', [{item: ITEM.top}], {eyes: {look: 'vicki', drawing: DR}});
+    const b = await st.setLook('jason', [{item: ITEM.top}], {eyes: {look: 'vicki', drawing: DR}, npc: 'vicki'});
+    const c = await st.setLook('lucia', [{item: ITEM.top}], {eyes: {look: 'bald', drawing: DR}});
+    const d = await st.setLook('lucia', [{item: ITEM.top}]);
+    const e = await st.setLook('lucia', [{item: ITEM.top}], {eyes: {look: 'nobody', drawing: DR}});
+    check(a.ok && a.eyes === false && b.eyes === false && c.eyes === false && d.eyes === null && e.eyes === false && Q.asked('npc/lucia') === 1 && Q.asked('file/npc/lucia/vicki.n1.glb') === 1 && Q.asked('file/npc/lucia/bald.n1.glb') === 1,
+      'setLook eyes: Jason\'s too come from Lucia\'s look; each file asked once; the stand-in body has no eye material (false), none asked (null), a look the site hasn\'t (false)', [a.eyes, b.eyes, c.eyes, d.eyes, e.eyes, Q.net.calls]);
+    check(st.look.eyes && st.look.eyes.look === 'nobody' && ready(host).length === 5 && ready(host)[0].eyes === false, 'the look keeps its eyes for a redraw; ready says eyes');
+    check(Q.T.eyePic({look: 'vicki', drawing: DR}) === '' && Q.T.eyePic({look: '../x', drawing: DR}) === '' && Q.T.eyePic(null) === '', 'eyePic: at once, \'\' first (the picture is made later), \'\' for no eyes');
   }
 
   console.log(`${ok} of ${ok + bad} passed`);

@@ -567,11 +567,18 @@ def look_of(nth, kits):
     return out
 
 
+# Names of our own, for clothes no list here has a word for (2026-12-22). Each is worn in the ready outfit that carries its name (Bathrobe,
+# Underwear, Black Cat, Swim shorts, second colour), at the wardrobe place that fits it (wear_places_data). 1b7ebd54: a skin layer worn in one
+# mission only, Bird in the Hand, together with the night vision goggles: the camouflage on Jason's face there (not proven outside it).
+OWN_NAMES = {'b577082f': 'Bathrobe', 'b2613700': 'Bra', 'b86d267c': 'Briefs', '41102f7b': 'Briefs', '1aaa794b': 'Black Cat mask',
+             '1b7ebd54': 'Camo face paint (Bird in the Hand)'}
+
+
 def piece_name(item):
-    """The name of an outfit's piece for the page: the game's, else the one garments.json has, else Save Garage's name of it
-    (garment_families.json, story_looks.json), or None. Display only."""
+    """The name of an outfit's piece for the page: the game's, else the one garments.json has, else our own (OWN_NAMES), else Save
+    Garage's name of it (garment_families.json, story_looks.json), or None. Display only."""
     h, g = '%08x' % (item & MASK), (catalog().get('by_item') or {}).get(item & MASK)
-    return M.garment_names().get(h) or (g and g.get('name')) or families()['names'].get(h) or (catalog().get('lookNames') or {}).get(h)
+    return M.garment_names().get(h) or (g and g.get('name')) or OWN_NAMES.get(h) or families()['names'].get(h) or (catalog().get('lookNames') or {}).get(h)
 
 
 def _pic(code):

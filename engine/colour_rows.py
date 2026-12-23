@@ -218,6 +218,24 @@ def cut(t, who):
     return t2, c, None
 
 
+def one(t, who, kits):
+    """2.2.0 (characters.py SWAP AGAIN): the inventory text with one hair colour row where the character has several: the first whose
+    colour is among kits (8 hex digits: the look records' kits), else the first; the others go, the write and the checks of cut().
+    t as it is with one row or none, or when one of them has rows under it."""
+    top, invs = guns._inventories(t)
+    st = BB._state(invs, who)
+    rows_ = BB._rows(st, COLOUR_SLOT)
+    if len(rows_) < 2 or any(st.kids.get(r['guid']) for r in rows_):
+        return t
+    stay = next((r for r in rows_ if '%08x' % (r['item'] & fl.M32) in kits), rows_[0])
+    pos, inv = [r['pos'] for r in rows_ if r is not stay], invs[guns.NTH[who]]
+    t2 = items._remove_edit(t, guns.NTH[who], inv, pos)
+    if not BB._same_outside(t, t2, who):
+        raise fl.FeatureError('verify_failed')
+    items._remove_verify(inv, guns._inventories(t2)[1][guns.NTH[who]], who, pos)
+    return t2
+
+
 def put_back(t, who, c, also=()):
     """The inventory text with the kept colour row back in its place, every token as it was (the way back of cut), or t when that
     very row is there. fl.FeatureError('restore_mismatch') when another colour row is there or the inventory changed. also: kept

@@ -137,7 +137,7 @@ git checkout -b fix-money-input
 | `engine/*.py` | Save reading and writing: `money.py`, `neon_vehicles.py` (cars), `neon_weapons.py`, `neon_outfits.py`, `save_doctor.py`, `inspect_save.py`, and more. Each file says at the top what it does. |
 | `engine/contrib/` | Community features (the Exploration pack by Whiteshark). |
 | `engine/sgx/` | Save Garage's own modules, copied unchanged (see `engine/sgx/SOURCE.txt`). |
-| `engine/neon/`, `engine/rims/` | Data: cars, weapons and clothes. The pictures are not in the source: get them once with `python tools/get_pictures.py`. |
+| `engine/neon/`, `engine/rims/` | Data: cars, weapons and clothes. The pictures, the lists of others (`engine/others/`) and the models are not in the source: get them once with `python tools/get_pictures.py`. |
 | `engine/test_*.py` | The tests. Each one is a small Python script. |
 | `ui/` | The page: `index.html`, `app.js`, styles, and the texts in 10 languages (`i18n.js`, `locales.js`, `*.locales.js`). `mock.js` holds the demo data and `selftest.cjs` the page's self-test. |
 | `vendor/poc/` | The PS5 transfer code (GarlicTransfer by earthonion). Change it only when you must, and list the change in `vendor/README.md`. |
@@ -184,7 +184,7 @@ makes it use the project's `.venv` (in this window only):
 
 ```powershell
 $env:Path = "$PWD\.venv\Scripts;$env:Path"
-python -I tools\get_pictures.py          # once: the pictures are not in the source
+python -I tools\get_pictures.py          # once: the pictures, the lists of others and the models are not in the source
 powershell -ExecutionPolicy Bypass -File tools\build_editor.ps1 -Kind free
 ```
 

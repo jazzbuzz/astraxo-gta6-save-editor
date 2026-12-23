@@ -152,12 +152,16 @@
       <g class="ts-a-rails"><path d="M30 32H130M30 60H130M30 88H130"/></g><g class="ts-a-knobs"><circle cx="96" cy="32" r="8"/><circle cx="54" cy="60" r="8"/><circle cx="114" cy="88" r="8"/></g>
       <circle class="ts-a-dial" cx="176" cy="60" r="28" stroke="url(#ts-g-mode)"/><path class="ts-a-needle" d="M176 60l14-16"/><circle class="ts-a-hub" cx="176" cy="60" r="4.5"/></svg>`
   };
+  function howTabs(h) {
+    // 2026-12-23 SMALL TABS (the owner: "why I have to get all these texts ... Why don't you make them like very like in a small tabs? We can click them, they will show"): ui/info-tabs.js, closed
+    const steps = `<p>${h.esc(h.t('tsIntro'))}</p><ol class="ts-how">${['tsHow1','tsHow2','tsHow3'].map(k=>`<li>${h.esc(h.t(k))}</li>`).join('')}</ol>`;
+    return window.InfoTabs ? window.InfoTabs.html('testing', [{k:'how', icon:h.icon('info'), title:h.t('tsHowL'), body:steps}], {label:h.t('tsHowL')}) : steps;
+  }
   function home(h) {
     const none = !S.loading && !S.error && S.data && !mains().length, off = h.blocked() || S.loading || !!S.error || none;
-    const how = `<ol class="ts-how" aria-label="${h.esc(h.t('tsHowL'))}">${['tsHow1','tsHow2','tsHow3'].map((k, i)=>`<li><span aria-hidden="true">${i + 1}</span>${h.esc(h.t(k))}</li>`).join('')}</ol>`;
     const feat = ([id, name, line], i) => `<article class="ts-feat ts-f-${id}" style="--i:${i}" aria-labelledby="ts-fn-${id}"><div class="ts-feat-art">${ART[id]}</div><div class="ts-feat-t">${chip(h)}<h2 id="ts-fn-${id}">${h.esc(h.t(name))}</h2><p>${h.esc(h.t(line))}</p></div><button type="button" class="ts-go" id="ts-go-${id}" data-action="tsOpen" data-k="${id}" aria-describedby="ts-fn-${id}" ${off ? 'disabled' : ''}><span>${h.esc(h.t('tsStart'))}</span><span class="ts-go-arr" aria-hidden="true">→</span></button></article>`;
     const state = S.error ? errBox(h, S.error, 'tsErrLoad', 'tsReload') : none ? h.noSaves() : '';
-    return `<div class="ts-home">${how}${state}<div class="ts-feats">${FEATS.map(feat).join('')}</div>${tests(h)}</div>`;
+    return `<div class="ts-home">${state}<div class="ts-feats">${FEATS.map(feat).join('')}</div>${tests(h)}</div>`;
   }
   const featName = (h, id) => h.t((FEATS.find(f=>f[0] === id) || FEATS[0])[1]);
   function tests(h) {
@@ -260,8 +264,8 @@
   function page(h) {
     follow(h);
     if (S.feature) return `<div class="card-body ts-page ts-in" id="ts-page" data-step="${h.esc(S.made ? 'done' : S.making ? 'making' : stepId())}">${flow(h)}</div>`;
-    const head = `<header class="card-head ts-head"><div class="eyebrow ts-eyebrow">${FLASK}<span>${h.esc(h.t('tsTag'))}</span></div><h1 id="screen-title" tabindex="-1">${h.esc(h.t('tsTitle'))}</h1><p>${h.esc(h.t('tsIntro'))}</p></header>`;
-    return `${head}<div class="card-body ts-page" id="ts-page" data-step="home"><div class="actions toolbar">${`<button type="button" class="btn ghost back-btn" data-action="closeView">${h.esc(h.t('toolBack'))}</button>`}</div>${home(h)}</div>`;
+    const head = `<header class="card-head ts-head"><div class="eyebrow ts-eyebrow">${FLASK}<span>${h.esc(h.t('tsTag'))}</span></div><h1 id="screen-title" tabindex="-1">${h.esc(h.t('tsTitle'))}</h1></header>`;
+    return `${head}<div class="card-body ts-page" id="ts-page" data-step="home"><div class="actions toolbar">${`<button type="button" class="btn ghost back-btn" data-action="closeView">${h.esc(h.t('toolBack'))}</button>`}${howTabs(h)}</div>${home(h)}</div>`;
   }
   // after a redraw: a new step (or the start page) gets the focus on its title once, at the top of the page
   function after(h) {

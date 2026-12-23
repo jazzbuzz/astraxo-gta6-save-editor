@@ -175,12 +175,19 @@ def rest_on(C, b, txt, pick, keep=frozenset()):
 
 def on(C, b, s):
     """The look is on as the game keeps it (module text, WHAT THE GAME DID): head, eyes and lashes in every look record with a face,
-    and the two barber rows of the card."""
-    if not s['faces'] or any(not set(DRAWN) <= {x for x, _ in s['kits'][k]} for k in s['faces']):
+    and the two barber rows of the card. 2.2.0 (characters.py HAIR OVER A LOOK): another hairstyle, hair colour or lashes put on over
+    her since is no fault: the barber's, its row with the same hair as the look records, or another character's, which has no row."""
+    def kind(ks, *what):
+        return {x for x in ks if BB._kind(WHO, int(x, 16)) in what or C._role(WHO, x) in what}
+    kits = [{x for x, _ in s['kits'][k]} for k in s['faces']]
+    if not kits or any(not set(DRAWN[:2]) <= ks or not kind(ks, 'lashes') for ks in kits):
         return False
     t = C._text_of(b, C.INV) or b''
-    row = C._style(t, WHO)
-    return bool(row) and row['item'] == STYLE and CR.rows(t, WHO).get('colour', {}).get('item') == COLOUR
+    row, colour = (C._style(t, WHO) or {}).get('item'), CR.rows(t, WHO).get('colour', {}).get('item')
+    sold = lambda x: (BB.BY_ID[WHO]['style'].get(x) or {}).get('rowItem') or x      # noqa: E731
+    hair, tint = [{sold(x) for x in kind(ks, 'style', 'hair')} for ks in kits], [kind(ks, 'colour') for ks in kits]
+    return (row == STYLE or all(x and STYLE not in x and row in (None, *x) for x in hair)) \
+        and (colour == COLOUR or all(COLOUR not in x and (not x or colour in (None, *x)) for x in tint))
 
 
 # ---- the tattoo rows of the kept copy ----

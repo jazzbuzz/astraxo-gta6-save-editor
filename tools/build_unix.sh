@@ -82,6 +82,7 @@ engine/gun_kits.json:engine
 engine/garment_names.json:engine
 engine/range_medals.json:engine
 NOTICE.md:.
+engine/others/*.json:engine/others
 engine/xbox_cloud/windows:xbox_cloud/windows
 '
 # 2.1.10 Xbox (Trial): the same modules and data as the Windows build (update_app.ps1); its broker scripts only run on

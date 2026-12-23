@@ -9,9 +9,13 @@ contrib.*). stage3d and neon_outfits load those inside try/except, so a build wi
   2 compare compare_build.main() on a stand-in exe (no build is made or run: CArchiveReader is a fake whose PYZ holds a
             hand-made list of names, each compiled from this source): the complete list passes, a list without
             sgx.models3d fails and names it, a stale sgx.itemcatalog is named as different
+  3 paths   (2026-12-22) frozen_paths(): on a made-up engine the paths made from __file__ without sys._MEIPASS that a build
+            lacks are named (not sys.path, not the ones the build has, not of a module nothing imports); compare_build.main()
+            names a data file right in engine and a new data folder the build lacks; this tree passes against a stand-in of its
+            build's layout (folder links to the source; only the links are removed)
 Nothing is written outside the temp folder; nothing leaves this PC.
 Run: python -I engine/test_compare_build.py"""
-import contextlib, io, json, marshal, os, sys, tempfile
+import contextlib, io, json, marshal, os, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -115,6 +119,120 @@ code, rep = run([m for m in full if m != 'contrib.fishing_log'])
 c = mod_check(rep)
 check(c is not None and not c['ok'] and 'contrib.fishing_log' in c['summary'], 'without a contrib module the app imports: FAIL, named',
       c and c['summary'])
+
+
+# ---- 3 (2026-12-22, Character Studio build check) paths from __file__, and data the build lacks ----
+# In a build a module's __file__ is _internal\<name>.py: a path made from it without sys._MEIPASS points at another folder
+# (1.2.0's Car Editor; animals.py, npc_card.py and item_id.py until 2026-12-22). And every data file or data folder of engine
+# is compared, so one that update_app.ps1 does not bundle is named.
+MADE = {
+    'engine/main.py': 'import a\nimport good\nimport pk.m\n',
+    'engine/app.py': "VERSION = '0.0.0'\n",                       # compare_build.main() reads the version of the copy
+    'engine/a.py': ("import os, sys\nHERE = os.path.dirname(os.path.abspath(__file__))\n"
+                    "UI = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ui')\n"                    # 3: wrong in a build
+                    "sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))\n"                              # 4: no data
+                    "def _here():\n    return os.path.dirname(os.path.abspath(__file__))\n"                       # 6: _internal, no rims there
+                    "def load():\n    return open(os.path.join(HERE, 'rims', 'x.json')).read()\n"                # 8: _internal/rims/x.json
+                    "def gone():\n    return os.path.join(HERE, 'nothing.json')\n"                               # not beside the source either
+                    "def listed():\n    return os.listdir(os.path.dirname(__file__))\n"),                       # a folder handed on: no data path
+    'engine/good.py': ("import os, sys\n"
+                       "def base():\n    b = getattr(sys, '_MEIPASS', None)\n"
+                       "    return os.path.join(b, 'engine') if b else os.path.dirname(os.path.abspath(__file__))\n"
+                       "def ui():\n    return os.path.join(getattr(sys, '_MEIPASS', None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'ui')\n"),
+    'engine/lone.py': "import os\nUI = os.path.join(os.path.dirname(__file__), '..', 'ui')\n",                  # nothing imports it
+    'engine/pk/__init__.py': '',
+    'engine/pk/m.py': ("from pathlib import Path\nSCRIPTS = Path(__file__).parent / 'windows'\n"               # the build has it there
+                       "TABLE = Path(__file__).resolve().parent / 'table.json'\n"),                           # 3: the build has not
+    'engine/pk/windows/s.ps1': '', 'engine/pk/table.json': '{}', 'engine/rims/x.json': '{}', 'engine/new.json': '{}',
+    'engine/newdata/y.bin': 'y', 'ui/index.html': '<p>',
+}
+BUILT = ('_internal/pk/windows/s.ps1', '_internal/engine/rims/x.json', '_internal/ui/index.html')
+with tempfile.TemporaryDirectory(prefix='gse-cb-fp-') as tmp:
+    copy, build = Path(tmp, 'copy'), Path(tmp, 'build')
+    for rel, text in MADE.items():
+        p = copy / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding='utf-8')
+    for rel in BUILT:
+        p = build / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes((copy / ('engine/' + rel[len('_internal/'):] if rel.startswith('_internal/pk') else rel[len('_internal/'):])).read_bytes())
+    eng, internal = str(copy / 'engine'), str(build / '_internal')
+    need_made = cb.app_modules(eng, ['main', 'a', 'good', 'lone'])
+    got = cb.frozen_paths(eng, need_made, internal)
+    where = sorted(x.split(':')[0] for x in got)
+    want = ['a.py line 3 (<module>)', 'a.py line 6 (_here)', 'a.py line 8 (load)', 'pk/m.py line 3 (<module>)']
+    check(where == want, 'made-up engine: the paths from __file__ a build lacks are named (not sys.path, not with sys._MEIPASS, '
+          'not one the build has, not of a module nothing imports)', got)
+    check(any('_internal/rims/x.json' in x for x in got) and any('lacks' in x and 'rims' in x for x in got), 'they say where the build looks', got)
+
+    def run_made():
+        class Pyz:
+            toc = {n: (0, 0, 0) for n in need_made - {'main'}}
+            def extract(self, n):
+                p = cb.package_modules(eng).get(n) or os.path.join(eng, n + '.py')
+                return cb.compile_src(open(p, 'rb').read(), p)
+        class Car:
+            def __init__(self, exe):
+                self.toc = {'PYZ.pyz': (0, 0, 0, 0, 0, 'z'), 'main': (0, 0, 0, 0, 0, 's')}
+            def open_embedded_archive(self, n):
+                return Pyz()
+            def extract(self, n):
+                return marshal.dumps(cb.compile_src(open(os.path.join(eng, 'main.py'), 'rb').read(), os.path.join(eng, 'main.py')))
+        keep = cb.CArchiveReader, sys.argv
+        out = os.path.join(tmp, 'report.json')
+        open(build / cb.EXE, 'wb').close()
+        try:
+            cb.CArchiveReader = Car
+            sys.argv = ['compare_build.py', '--build', str(build), '--copy', str(copy), '--json', out]
+            with contextlib.redirect_stdout(io.StringIO()):
+                cb.main()
+        finally:
+            cb.CArchiveReader, sys.argv = keep
+        with open(out, encoding='utf-8') as f:
+            return json.load(f)
+    rep = run_made()
+    files = {k.replace(os.sep, '/'): v for k, v in rep['files'].items()}
+    fp = next((c for c in rep['checks'] if c['check'] == 'frozen paths'), None)
+    check(files.get('engine/new.json') == 'ONLY IN COPY' and files.get('engine/newdata/y.bin') == 'ONLY IN COPY'
+          and files.get('engine/rims/x.json') == 'identical', 'a data file right in engine and a new data folder the build lacks are named', files)
+    check(fp is not None and not fp['ok'] and len(fp['details']) == 4, 'compare_build.main() runs the frozen paths check and fails it', fp)
+    for rel in ('engine/new.json', 'engine/newdata/y.bin'):
+        (build / '_internal' / rel).parent.mkdir(parents=True, exist_ok=True)
+        (build / '_internal' / rel).write_bytes((copy / rel).read_bytes())
+    rep = run_made()
+    files = {k.replace(os.sep, '/'): v for k, v in rep['files'].items()}
+    check('ONLY IN COPY' not in files.values() and all(files.get(f) == 'identical' for f in ('engine/new.json', 'engine/newdata/y.bin', 'engine/rims/x.json', 'ui/index.html')),
+          'with them in the build: no data file of the copy is missing (the fixed names the made-up copy has not are on neither side)', files)
+
+# this tree against a stand-in of its build's layout: _internal\engine, ui, vendor and xbox_cloud are links to the source
+# folders (a directory junction on Windows). Only the links are removed afterwards; the folder is left if one cannot be.
+tmp = Path(tempfile.mkdtemp(prefix='gse-cb-tree-'))
+internal, links = tmp / '_internal', []
+internal.mkdir()
+for name, target in (('engine', ROOT / 'engine'), ('ui', ROOT / 'ui'), ('vendor', ROOT / 'vendor'), ('xbox_cloud', ROOT / 'engine' / 'xbox_cloud')):
+    try:
+        os.symlink(target, internal / name, target_is_directory=True)
+        links.append(internal / name)
+    except OSError:
+        if os.name == 'nt' and subprocess.run(['cmd', '/c', 'mklink', '/J', str(internal / name), str(target)], capture_output=True).returncode == 0:
+            links.append(internal / name)
+if len(links) == 4:
+    got = cb.frozen_paths(ENG, need, str(internal))
+    check(not got, "this tree: every path a module the app imports makes from __file__ is there in a build's layout", got)
+else:
+    print('NOTE this tree: the folder links could not be made here, so the tree part of 3 did not run')
+left = []
+for p in links:
+    try:
+        os.rmdir(p) if os.name == 'nt' else os.unlink(p)        # the link only, never what it points at
+    except OSError:
+        left.append(str(p))
+if left:
+    print('NOTE left in place (remove the links by hand, then the folder):', ', '.join(left))
+else:
+    os.rmdir(internal)
+    os.rmdir(tmp)
 
 print('%d passed, %d failed' % (len(PASS), len(FAIL)))
 sys.exit(1 if FAIL else 0)

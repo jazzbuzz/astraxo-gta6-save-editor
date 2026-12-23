@@ -423,7 +423,7 @@ if __name__ == '__main__':
     src = (HERE / 'app.py').read_text('utf-8')
     body = src[src.index('def _patch_one('):src.index('# 2026-12-08 Pocket items')]
     check(src.count("body.get('npcDress')") == 2 and "more['npcdress'] = body['npcDress']" in src and "'/api/npc_dress_check'" in src
-          and body.index('_list_and_editor(first, todo, oe, mp)') < body.index('_npcdress_apply(data, npcdress, pol)') < body.index('_takeout_apply(')
+          and body.index('_list_and_editor(first, todo, oe, mp, two)') < body.index('_npcdress_apply(data, npcdress, pol)') < body.index('_takeout_apply(')
           and body.index('held = _look_hold(data)') < body.index('_npcwear_apply(data, npcwear, pol)') < body.index('data = _look_keep(data, held)')
           and "'kind': 'npcdress'" in body and "'dress': _dress_state(slot, b, nth, pol)" in src,
           'A: /api/patch hands npcDress on, after the looks and before Take out; the guard around Clothes of characters; the outfits list says the state')
@@ -498,7 +498,7 @@ if __name__ == '__main__':
     mix_j = {'face': [list(x) for x in fg['face']], 'hair': [list(x) for x in hg['hair']], 'body': [list(x) for x in fg['body']], 'outfit': [], 'name': 'Mix'}
     with_clothes = {(x['inv'], x['id']): x['clothes'] for x in C.looks()}
     L0 = ['mandy', 'vicki', 'sexyy_red', 'valentina', 'andrea', 'nicole', 'nastydimez_roxyrashad', 'viper', 'bella', 'raina', 'shanese',
-          'demon_fast', 'farm_monster', 'firewitch', 'briana', 'brittney_billysgang', 'a_f_x_aa_activewear_casual_mixed_mid_00', 's_f_x_aa_airlineattendant_00']
+          'demon_save', 'farm_monster', 'firewitch', 'briana', 'brittney_billysgang', 'a_f_x_aa_activewear_casual_mixed_mid_00', 's_f_x_aa_airlineattendant_00']
     L1 = ['drequan', 'hitman', 'cal', 'bones', 'tal_kb', 'raul', 'andres', 'dook', 'alien', 'demon_boss', 'ghost', 'merman', 'mister_mangrove',
           'cal_2', 'kent_paul', 'francisco', 'kordell', 'nate', 'anchor_bartender', 'a_m_x_aa_activewear_casual_mixed_mid_00', 's_m_x_aa_airplanepilot_00']
     looks = [(0, 'mandy', False, 'Lucia as mandy, without her clothes')]
@@ -657,7 +657,7 @@ if __name__ == '__main__':
           % (n_f, len(pool_f), ', '.join('%s %d' % (kind, len(v)) for kind, v in every.items()), ready_n))
 
     # ------------------------------------------------------------------------------------------------- G
-    G0 = ['mandy', 'bella', 'sexyy_red', 'valentina', 'nicole', 'viper', 'raina', 'demon_fast', 'farm_monster', 'firewitch']
+    G0 = ['mandy', 'bella', 'sexyy_red', 'valentina', 'nicole', 'viper', 'raina', 'demon_save', 'farm_monster', 'firewitch']
     G1 = ['drequan', 'hitman', 'cal', 'bones', 'alien', 'demon_boss', 'ghost', 'merman', 'mister_mangrove', 'raul']
     looks_g = [(0, i, with_clothes[(0, i)], 'Lucia as %s' % i) for i in G0] + [(1, i, with_clothes[(1, i)], 'Jason as %s' % i) for i in G1]
     pool_g = own_both[6:26] or own_both

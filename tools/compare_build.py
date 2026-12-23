@@ -255,6 +255,162 @@ def app_modules(eng, mods):
     return need
 
 
+# ---- 2026-12-22 (Character Studio build check): paths made from a module's __file__. In a build a module's __file__ is
+# _internal\<name>.py (_internal\<pkg>\<name>.py in a package; PyInstaller 6.22, seen in a built exe), not engine\<name>.py, so a path made from it without
+# sys._MEIPASS points at another folder there: 1.2.0's Car Editor found no parts that way, the Character Studio's animals.py,
+# npc_card.py and the older item_id.py too. Read from the source only (nothing is run). ----
+PATH_CALLS = {'abspath', 'realpath', 'normpath', 'dirname', 'join', 'Path', 'PurePath', 'resolve', 'absolute'}
+SKIP_DATA = {'__pycache__', 'testdata', 'test_data'}
+
+
+def _func_name(f):
+    return f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else None
+
+
+def _path_ops(node, base):
+    """The path steps of an expression made from `base` (a test for the node __file__ starts from, or a name standing for
+    such a folder): [('up',), ('join', parts or None)] from the start outwards, or None when it is no such path."""
+    if base(node):
+        return []
+    if isinstance(node, ast.Attribute) and node.attr in ('resolve', 'absolute'):
+        return _path_ops(node.value, base)     # Path(__file__).resolve: the method, called just above it
+    if isinstance(node, ast.Call):
+        name = _func_name(node.func)
+        if name in ('resolve', 'absolute') and isinstance(node.func, ast.Attribute):
+            return _path_ops(node.func, base)
+        if name not in PATH_CALLS or not node.args:
+            return None
+        inner = _path_ops(node.args[0], base)
+        if inner is None:
+            return None
+        if name == 'dirname':
+            return inner + [('up',)]
+        if name == 'join':
+            rest = node.args[1:]
+            ok = all(isinstance(a, ast.Constant) and isinstance(a.value, str) for a in rest)
+            return inner + [('join', [a.value for a in rest] if ok else None)]
+        return inner
+    if isinstance(node, ast.Attribute) and node.attr == 'parent':
+        inner = _path_ops(node.value, base)
+        return None if inner is None else inner + [('up',)]
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        inner = _path_ops(node.left, base)
+        if inner is None:
+            return None
+        r = node.right
+        return inner + [('join', [r.value] if isinstance(r, ast.Constant) and isinstance(r.value, str) else None)]
+    return None
+
+
+def _walk_path(start, ops):
+    """(path, resolved): start (a file) taken through ops; resolved False when a part is not a plain text."""
+    p, ok = start, True
+    for op in ops:
+        if op[0] == 'up':
+            p = os.path.dirname(p)
+        elif op[1] is None:
+            ok = False
+            break
+        else:
+            p = os.path.join(p, *op[1])
+    return os.path.normpath(p), ok
+
+
+def _data_names(folder):
+    """What a folder holds besides code: the files and folders a module may look for there (no .py, no package, no test)."""
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    out = []
+    for n in sorted(names):
+        full = os.path.join(folder, n)
+        if n in SKIP_DATA or n.startswith(('test_', 'page040_')) or n.endswith(('.py', '.pyc')):
+            continue
+        if os.path.isdir(full) and os.path.isfile(os.path.join(full, '__init__.py')):
+            continue
+        out.append(n)
+    return out
+
+
+def frozen_paths(eng, need, internal):
+    """Problems of the modules the app imports (need), against the build's _internal: a path made from __file__ in a function
+    (or at module level) that does not ask sys._MEIPASS, and that finds a file or folder beside the source where the build
+    has none. A folder alone from __file__ in a function (a helper such as item_id._here) counts when what lies beside the
+    source is not beside the module in the build (checked where the helper gives it back). sys.path entries do not count.
+    Module-level names of such a folder (HERE = os.path.dirname(__file__)) are followed into the paths made from them."""
+    files = {m: os.path.join(eng, m + '.py') for m in need if os.path.isfile(os.path.join(eng, m + '.py'))}
+    files.update({m: p for m, p in package_modules(eng).items() if m in need})
+    is_file = lambda n: isinstance(n, ast.Name) and n.id == '__file__'
+    folder = lambda ops: ops is not None and ops and all(o == ('up',) for o in ops)
+    problems = []
+    for mod in sorted(files):
+        src = files[mod]
+        rel = os.path.relpath(src, eng)
+        frozen = os.path.join(internal, rel)       # the module's __file__ in a build (no such file: the code is in the exe)
+        try:
+            tree = ast.parse(open(src, 'rb').read(), src)
+        except (OSError, SyntaxError) as e:
+            problems.append('%s: cannot be read (%s)' % (rel, e))
+            continue
+        aliases = {}                         # module-level NAME = <folder of __file__>
+        for n in tree.body:
+            if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and folder(_path_ops(n.value, is_file)):
+                aliases[n.targets[0].id] = _path_ops(n.value, is_file)
+        start = lambda n: [] if is_file(n) else aliases.get(n.id) if isinstance(n, ast.Name) else None
+        scopes = [('<module>', None, [x for x in tree.body if not isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))])]
+        scopes += [(n.name, n, [n]) for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        for sname, snode, parts in scopes:
+            nodes = [x for p in parts for x in ast.walk(p)]
+            if snode is not None:            # the function's own nodes, not those of a function inside it
+                inner = {id(y) for x in nodes if x is not snode and isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
+                         for y in ast.walk(x) if y is not x}
+                nodes = [x for x in nodes if id(x) not in inner]
+            if any((isinstance(x, ast.Attribute) and x.attr == '_MEIPASS') or (isinstance(x, ast.Constant) and x.value == '_MEIPASS') for x in nodes):
+                continue                     # the build's folder is asked for here: the __file__ path is the source's fallback
+            parent = {id(c): x for x in nodes for c in ast.iter_child_nodes(x)}
+            seen = set()
+            for x in nodes:
+                st = start(x)
+                if st is None or id(x) in seen:
+                    continue
+                top, ops = x, list(st)
+                while id(top) in parent:     # the largest path expression around it
+                    o = _path_ops(parent[id(top)], lambda n, t=top: n is t)
+                    if o is None:
+                        break
+                    top, ops = parent[id(top)], ops + o
+                seen.update(id(y) for y in ast.walk(top))
+                up = parent.get(id(top))
+                if isinstance(up, ast.Call) and _func_name(up.func) in ('insert', 'append') and 'sys.path' in ast.unparse(up.func):
+                    continue                 # where modules are imported from, no data
+                if top is x and not is_file(x):
+                    continue                 # a name of the folder used as it is: no path is made here
+                joined = [i for i, o in enumerate(ops) if o[0] == 'join']
+                if not joined and snode is None:
+                    continue                 # HERE = os.path.dirname(__file__) at module level: checked where it is used
+                if not joined and not isinstance(up, (ast.Return, ast.Assign)):
+                    continue                 # a folder handed straight to something else (e.g. os.listdir): no data path
+                line = '%s line %d (%s)' % (rel.replace(os.sep, '/'), getattr(top, 'lineno', 0), sname)
+                s_path, ok = _walk_path(src, ops)
+                f_path = _walk_path(frozen, ops)[0]
+                if joined and ok:
+                    if os.path.exists(s_path) and not os.path.exists(f_path):
+                        problems.append('%s: finds %s beside its source, but the build has nothing at <build>/%s: ask sys._MEIPASS first '
+                                        '(as car_editor.py)' % (line, os.path.relpath(s_path, os.path.dirname(eng)).replace(os.sep, '/'),
+                                                               os.path.relpath(f_path, os.path.dirname(internal)).replace(os.sep, '/')))
+                    continue
+                cut = ops[:joined[0]] if joined else ops
+                s_dir, f_dir = _walk_path(src, cut)[0], _walk_path(frozen, cut)[0]
+                gone = [n for n in _data_names(s_dir) if not os.path.exists(os.path.join(f_dir, n))]
+                if gone:
+                    problems.append('%s: a folder from __file__ without sys._MEIPASS: in the build it is <build>/%s, which lacks %s (beside the '
+                                    'source): ask sys._MEIPASS first (as car_editor.py)' % (
+                                        line, os.path.relpath(f_dir, os.path.dirname(internal)).replace(os.sep, '/'),
+                                        ', '.join(gone[:6]) + (' and %d more' % (len(gone) - 6) if len(gone) > 6 else '')))
+    return problems
+
+
 # ================= 0.4.0: the neon data =================
 def at(root, rel):
     """A '/'-path below root as a path of this system."""
@@ -652,7 +808,10 @@ def main():
     # ---- data files: byte for byte, both ways ----
     if a.copy:
         pairs = {}
-        for sub in ('ui', 'vendor', os.path.join('engine', 'workers'), os.path.join('engine', 'rims'), os.path.join('engine', 'standouts')):     # rims: Car Studio, 2026-12-02; standouts: 0.8.4
+        # rims: Car Studio, 2026-12-02; standouts: 0.8.4. 2026-12-22 (Character Studio): every data folder of engine (a folder that
+        # is no package, but engine/neon: below), so a new one can not be left out of update_app.ps1 unseen
+        subs = ['ui', 'vendor'] + [os.path.join('engine', d) for d in _data_names(eng) if d != 'neon' and os.path.isdir(os.path.join(eng, d))]
+        for sub in subs:
             for rel, full in walk(os.path.join(a.copy, sub)).items():
                 pairs.setdefault(os.path.join(sub, rel), [None, None])[0] = full
             for rel, full in walk(os.path.join(internal, sub)).items():
@@ -677,6 +836,13 @@ def main():
             c, b = at(a.copy, r), at(internal, r)
             if os.path.isfile(c) or os.path.isfile(b):
                 pairs[os.path.join(*r.split('/'))] = [c if os.path.isfile(c) else None, b if os.path.isfile(b) else None]
+        # 2026-12-22 (Character Studio): every data file right in engine (no .py, no test): a module reads it from
+        # _MEIPASS\engine in the build, so one update_app.ps1 does not bundle is missing there
+        for f in _data_names(eng):
+            c, b = os.path.join(eng, f), os.path.join(internal, 'engine', f)
+            if os.path.isfile(c):
+                pairs.setdefault(os.path.join('engine', f), [None, None])[0] = c
+                pairs[os.path.join('engine', f)][1] = b if os.path.isfile(b) else None
         for rel, full in walk(os.path.join(internal, 'engine')).items():     # anything else in the build's engine folder
             pairs.setdefault(os.path.join('engine', rel), [None, full])
         counts, lines = {}, []
@@ -697,6 +863,11 @@ def main():
                          % ', '.join('engine/neon/' + r for r in copy_other[:10]) + (' ...' if len(copy_other) > 10 else ''))
         lines.append('__pycache__ files (not compared): build %d, copy %d' % (len(report['caches']['build']), len(report['caches']['copy'])))
         check('data files', set(counts) == {'identical'}, ', '.join('%s %d' % kv for kv in sorted(counts.items())), lines)
+        # 2026-12-22 (Character Studio): every module the app imports finds its data in the build where it finds it in the source
+        fp = frozen_paths(eng, need, internal)
+        report['frozen_paths'] = fp
+        check('frozen paths', not fp, 'every path a module makes from __file__ is there in the build too (%d modules read)' % len(need)
+              if not fp else '%d path(s) the build has not: in a build __file__ is _internal\\<module>.py' % len(fp), fp)
 
     # ---- the Astra XO flag: the editor runs inside a signed-in Astra XO only ----
     flag = os.path.join(internal, 'astraxo_only.flag')

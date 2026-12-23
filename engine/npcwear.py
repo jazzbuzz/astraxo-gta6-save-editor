@@ -143,6 +143,7 @@ ROOM (2.1.11; a user's tab: "No room left on Jason: all 10 places for drawing da
   other character, in no row marked worn (the rows this edit unmarks counted off), in no locker, in the inventory only
   as its own wardrobe rows, in no other section of the save, and those rows' guids are named nowhere else. Its wardrobe
   rows go out with it (else the game could pick the piece without its record: it draws in camo then). The log says
+  'gave' and 'gaveName' (2.2.0 SPARE: the list was full, that record gave its place: stay_on.spare);
   'reused', 'over' and 'overName' (that piece); the page says "Made room: <piece> taken out. Put it on here again any
   time."; the way back puts the record and the rows back. read()'s 'free' counts those places, and each piece on says
   'frees' (its place is free once a piece of its slot goes on instead: the page counts it). In the 425 different saves
@@ -649,8 +650,8 @@ def _state(t, inv_txt, nth):
     # which only that list places); a kit no list places (a look's face, hair, body) is never taken out
     slots = dict(_typed_slots(nth))
     slots.update(NO._piece_slots(nth))
-    for x in cl['rows']:
-        slots[x['item']] = x['slot']
+    for x in sorted(cl['rows'], key=lambda x: x['where'] == 'wardrobe'):       # 2.2.0: a piece in a locker too (the black body armour
+        slots[x['item']] = x['slot']                                           # vests 63eebfa8 of Jason, aa9decef of Lucia, in up to 3): its wardrobe place counts
     for k, p in PIECES.items():
         slots[int(k, 16)] = int(p['slot'], 16)
     return {'worn': st['kits'], 'cache': st['cache'], 'spans': spans, 'ptr': ptr, 'pspans': pspans, 'closet': cl, 'slots': slots}
@@ -772,11 +773,13 @@ _OURS = {}
 
 
 def _ours(kit, e):
-    """True when the cache entry e is a record of ours for this piece: as written(), as its source has it, or either one
-    as the game writes it back (each hide list's rows sorted by their layer: the owner's PS5, 2026-12-19)."""
+    """True when the cache entry e is a record of ours for this piece: as written(), as its source has it, as the look writer has
+    it (2.2.0: charlooks.ALL_CACHE; it writes its own for Niko's cargo pants 0e88fd75 and sneakers c13e6c56 when a look goes on
+    over them, and the same Prepare sent once more was refused: 'cache_conflict'), or any of them as the game writes it back (each
+    hide list's rows sorted by their layer: the owner's PS5, 2026-12-19)."""
     if kit not in _OURS:
         texts = set()
-        for rec in {written()[kit], records()[kit]}:
+        for rec in {written()[kit], records()[kit], CL.ALL_CACHE.get(kit)} - {None}:
             texts.add(rec)
             out = rec
             for _, _, (a, z), rows in sorted(hide_lists(rec), key=lambda x: -x[2][0]):
@@ -908,7 +911,7 @@ def _plan_one(t, inv_txt, nth, mine, recs, others=None, busy=()):
                 del kits[same[0]]
             kits.append((kit, state))
         swaps.append(replaced)
-    reuse, take, n0 = None, [], len(entries)          # ROOM, read only when no empty place is left; n0: the cache's length
+    reuse, take, n0, gave = None, [], len(entries), None          # ROOM, read only when no empty place is left; n0: the cache's length
     for (_, kit, state, slot), replaced in zip(mine, swaps):
         # the drawing record (2.1.9: in the game's own part, 0..11 or 22, only as the exact text of ours: then it stays;
         # 2.1.10: past 22 too, so only an entry in 12..21 is ever written over; 2.1.17 PAST ENTRY 22: and past 22 a record of
@@ -935,12 +938,18 @@ def _plan_one(t, inv_txt, nth, mine, recs, others=None, busy=()):
                 elif len(entries) < CACHE_MAX:         # 2.1.17 PAST ENTRY 22: a new entry after the last one, in the order
                     entries.append(BLANK)              # the pieces go on (the place is filled just below)
                     at, how = [len(entries) - 1], 'new'
-                else:
-                    raise NpcWearError('no_cache_room', kit)
+                else:                                  # 2.2.0 SPARE (stay_on.py): the record the order puts last gives way
+                    import stay_on
+                    i = stay_on.spare(t, s, nth, entries, {k for _, k, _, _ in mine})
+                    if i is None:
+                        raise NpcWearError('no_cache_room', kit)
+                    gave = (_kitid(entries[i]), stay_on.say(nth, _kitid(entries[i])))
+                    at, how = [i], 'gave'
         entries[at[0]] = recs[kit]
         pieces.append(dict({'kit': kit, 'state': state, 'name': PIECES[kit]['name'], 'slot': slot, 'record': how, 'at': at[0],
                             'replaced': None if replaced is None or replaced[0] == kit else '%s@%s' % replaced},
-                           **({'over': over, 'overName': PIECES[over]['name']} if over else {})))
+                           **({'over': over, 'overName': PIECES[over]['name']} if over else {}),
+                           **({'gave': gave[0], 'gaveName': gave[1]} if how == 'gave' else {})))
     if len(kits) > KITS_MAX:
         raise NpcWearError('too_many', WHO[nth])
     edits = []

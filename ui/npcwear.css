@@ -64,3 +64,4 @@
 .nw-place .nw-free{flex:none}
 .nw-place.on .nw-free{border-color:var(--amber);box-shadow:0 0 0 1.5px var(--amber)}
 .nw-place-none{margin:8px 0 0;font-weight:700;font-size:13.5px;color:#fff}
+@media (max-width:820px){.nwp-top{flex-wrap:wrap}.nwp-top .bx-search{order:9;flex:1 1 100%}}   /* a phone: the search in its own line */

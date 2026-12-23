@@ -58,6 +58,7 @@ GENERIC = '%08x' % OE.GENERIC                       # the game's own "Outfit"
 LOOK = re.compile(r'([np])(0|[1-9][0-9]{0,5})')     # one way to write each number: no sign, no space, no leading zero
 HEX8 = re.compile(r'(?:0[xX])?([0-9a-fA-F]{8})')
 PIECE = re.compile(r'(?<![0-9A-Za-z])0[xX]([0-9a-fA-F]{8})(?![0-9A-Za-z])')     # a piece's number in a chat line
+PAIR = re.compile(r'(?<![0-9A-Za-z])0[xX]([0-9a-fA-F]{8})(?:\.0[xX]([0-9a-fA-F]{8}))?(?![0-9A-Za-z])')   # ... with the way it is worn
 
 
 # ---------------------------------------------------------------- making a code
@@ -289,6 +290,16 @@ def _read(text, nth, pick):
         ids = {x.lower() for x in PIECE.findall(text[:sharecodes.MAX_TEXT])} if str(e) == 'share_not_code' else ()
         if len(ids) == 1:                           # "Mascot head: 0x5E478C3C"
             return {'kind': 'piece', 'item': int(next(iter(ids)), 16)}
+        # 2026-12-23 (lead, seen live: "Copy all" pasted into the code box of Create your outfit said "Nothing in this code fits here"): several
+        # pieces' numbers in one text are an outfit; each goes in the way it says, or the usual way (_fit)
+        kits = {}
+        for g, st in PAIR.findall(text[:sharecodes.MAX_TEXT]) if ids else ():
+            if int(g, 16) and len(kits) < OE.MAX_KITS:
+                kits.setdefault(g.lower(), st.lower() if st and int(st, 16) else '%08x' % OE.BASE)
+        if len(kits) > 1:
+            r = sharecodes.read(kits_code(WHO[nth], [[g, st] for g, st in kits.items()])['code'])
+            if any(k['known'] for k in r['kits']):
+                return r
         raise
 
 

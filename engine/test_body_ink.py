@@ -55,6 +55,11 @@ for (const who of ['lucia', 'jason']) {
   let bad = ''; try { new GameInk(G, id => id).wear({userData: {}, children: []}, who); } catch (e) { bad = e.message; }
   out.game[who] = {skin: !!skin.geometry.inkAt && !!skin.material.onBeforeCompile, shirt: !!shirt.geometry.inkAt || !!shirt.material.onBeforeCompile, once: own.length, bad, zones: {}};
   for (const z of ['larm', 'rarm', 'torso', 'back', 'lleg', 'rleg', 'legs', 'head']) out.game[who].zones[z] = ink.slots(who, z).map(p => ({c: p.c, n: p.n, skin: [...s.nor.slice(p.point * 3, p.point * 3 + 3)]}));
+  // 2026-12-22: both legs and one leg share the places of a leg (before, a tattoo on both legs was drawn on the first one of each leg)
+  ink.pic = async () => ({bytes: new Uint8Array(192 * 192 * 4), w: 100, h: 100});
+  const legs = [{id: 'b0', zone: 'legs'}, ...Array.from({length: 9}, (_, i) => ({id: 'l' + i, zone: 'lleg'})), {id: 'b1', zone: 'legs'}, {id: 'r0', zone: 'rleg'}, {id: 'a0', zone: 'larm'}];
+  const r = await ink.set(who, legs);
+  out.game[who].legs = {drawn: r.drawn, more: r.more, at: ink.list.map(x => [x.id, x.zone, x.at.point, x.at.c[0]]), left: ink.slots(who, 'lleg').length, right: ink.slots(who, 'rleg').length};
 }
 process.stdout.write(JSON.stringify(out));
 '''
@@ -86,6 +91,13 @@ for who in ('lucia', 'jason'):
 for who, g in got['game'].items():
     ok(who + ' (Look builder): the skin takes tattoos, the clothes hanging in the body do not', g['skin'] and not g['shirt'] and g['once'] == 1, g)
     ok(who + ' (Look builder): a body without the known joints is refused, not drawn wrong', 'joints' in g['bad'], g['bad'])
+    L = g['legs']
+    pts = [x[2] for x in L['at']]
+    ok(who + ' (Look builder): no two tattoos on the same place of a leg', len(pts) == len(set(pts)), L['at'])
+    ok(who + ' (Look builder): a tattoo on both legs is on the left and on the right leg', sorted(x[3] > 0 for x in L['at'] if x[0] == 'b0') == [False, True], L['at'])
+    ok(who + ' (Look builder): one leg is full, the rest is named as not shown, in the order picked', len([x for x in L['at'] if x[3] > 0 and x[1] != 'larm']) == L['left'] and 'b1' in L['more'] and 'r0' in L['drawn'] and 'a0' in L['drawn']
+       and L['drawn'] + L['more'] and set(L['drawn']) | set(L['more']) == {'b0', 'b1', 'r0', 'a0'} | {'l%d' % i for i in range(9)} and not set(L['drawn']) & set(L['more']), L)
+    ok(who + ' (Look builder): the list keeps the body part picked', {x[0][0]: x[1] for x in L['at']} == {'b': 'legs', 'l': 'lleg', 'r': 'rleg', 'a': 'larm'}, L['at'])
     for zone, S in g['zones'].items():
         ok('%s (Look builder) %s has its places' % (who, zone), len(S) >= (4 if zone == 'head' else 5), len(S))
         for i, p in enumerate(S):

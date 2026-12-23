@@ -65,6 +65,11 @@ window.PlayerPage = ctx => {
   const warn = html => `<div class="cx-warn">${icon('alert')}<div>${html}</div></div>`;
   const check = (id, on, label, sub, data, off = false) => `<label class="cx-check" for="${id}"><input type="checkbox" id="${id}" ${Object.entries(data).map(([k, v])=>`data-${k}="${esc(v)}"`).join(' ')} ${on ? 'checked' : ''} ${off || ctx.blocked() ? 'disabled' : ''}><span>${label}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
   const nothing = () => `<p class="cx-note">${x('pwNothing')}</p>`;
+  // 2026-12-23 SMALL TABS (the owner: "why I have to get all these texts ... Why don't you make them like very like in a small tabs? We can click them, they will show"): ui/info-tabs.js, closed
+  function info(id, ...how) {
+    const body = how.filter(Boolean).map(s=>`<p>${s}</p>`).join('');
+    return window.InfoTabs ? window.InfoTabs.html('pw-' + id, [{k:'how', icon:icon('info'), title:tv('ostHow'), body}], {label:tv('ostHow')}) : body;
+  }
   const cant = part => `<p class="cx-note">${x('pwCant')}${S.D?.[part]?.problem ? ` <span class="mono">(${esc(S.D[part].problem)})</span>` : ''}</p>`;
   function fold(key, ic, title, state, picked, draw, his = true) {   // his: the part runs Save Garage's code (its credit beside it)
     const open = ui.open.has(key);
@@ -88,7 +93,7 @@ window.PlayerPage = ctx => {
         ${who === 'jason' ? `<small class="cx-why">${x('pwJasonTop', {n:topOf('jason', 'muscle') + 1})}</small>` : ''}${top && c.weight ? `<small class="cx-why">${x('pwTopWeight')}</small>` : ''}</div>`; }).join('');
     const repair = L.repair ? `${warn(`<p>${stuck.map(c=>x('pwStuck', {who:WHO[c.key]})).join(' ') || x('pwStuckAny')}</p>`)}
       ${check('pw-repair', !!P().repair, x('pwRepair'), x('pwRepairD') + ' ' + x('pwRepairOr'), {pw:'repair'}, !!P().levels)}` : '';
-    return `${repair}<div class="pw-chars">${cards}</div><p class="cx-note">${x('pwBodyNote')}</p>`;
+    return `${info('body', x('pwBodyNote'))}${repair}<div class="pw-chars">${cards}</div>`;
   }
   // Bars whose four copies disagree (growth.py 1.63.1 OUT OF STEP): Line them up
   const oosBars = () => (S.D?.growth?.characters || []).flatMap(c=>BARS.filter(q=>c.capacities?.[q]?.outOfStep && c.capacities[q].canLineUp).map(q=>({who:c.key, q, c:c.capacities[q]})));
@@ -109,7 +114,7 @@ window.PlayerPage = ctx => {
       const areas = [...new Set(T.spots.map(s=>s.area))];
       const name = s => `${t('pwSpot')}${s.what ? ': ' + s.what : ''}${s.n ? ' ' + s.n : ''}`;
       out.push(`<div class="pw-row"><b>${x('pwPlace')}</b><select id="pw-place" data-pw="place" ${ctx.blocked() ? 'disabled' : ''}><option value="">${x('pwPlaceKeep')}</option>${areas.map(a=>`<optgroup label="${esc(a)}">${T.spots.filter(s=>s.area === a).map(s=>`<option value="${esc(s.id)}" ${P().teleport === s.id ? 'selected' : ''}>${esc(name(s))}</option>`).join('')}</optgroup>`).join('')}</select>
-        <small class="cx-why">${x('pwPlaceNow', {area:T.area, who:WHO[T.character] || T.character})} ${x('pwPlaceNote', {who:WHO[T.character] || T.character})}</small></div>`);
+        <small class="cx-why">${x('pwPlaceNow', {area:T.area, who:WHO[T.character] || T.character})}</small>${info('place', x('pwPlaceNote', {who:WHO[T.character] || T.character}))}</div>`);
     } else out.push(cant('teleport'));
     return out.join('');
   }

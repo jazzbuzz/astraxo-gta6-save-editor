@@ -43,6 +43,24 @@ const TRUNK = {
 };
 const NECK = {lucia: [[78, .42, .58, .8], [282, .42, .58, .8], [180, .4, .8, .85], [0, .3, .5, .55]], jason: [[78, .45, .78, 1], [282, .45, .78, 1], [180, .4, 1, .95], [0, .02, .65, .6]]};
 
+// 2026-12-23 a picture whose ink is all in one brownish hue (T: the ink as worked out in pic(), 1 = paper): the hue of each coloured ink
+// point in the plane (red - green, yellow - blue); 0 degrees is yellow, 63 red
+export function sepia(T, n) {
+  const ang = []; let ink = 0;
+  for (let y = 18; y < n - 18; y++) for (let x = 18; x < n - 18; x++) {
+    const i = (y * n + x) * 3, r = T[i], g = T[i + 1], b = T[i + 2];
+    if (Math.min(r, g, b) >= .85) continue;
+    ink++; const a = r - g, c = (r + g) / 2 - b;
+    if (Math.hypot(a, c) > .08) ang.push(Math.atan2(a, c) * 180 / Math.PI);
+  }
+  if (ink < 50) return false;
+  if (ang.length < 20) return true;
+  const dom = ang.slice().sort((p, q) => p - q)[ang.length >> 1];
+  if (dom < -15 || dom > 30) return false;
+  let near = 0; for (const h of ang) if (Math.abs(((h - dom + 540) % 360) - 180) < 30) near++;
+  return near > ang.length * .92;
+}
+
 export class Ink {
   constructor(THREE, data, url) {
     this.T = THREE; this.data = data; this.url = url; this.who = ''; this.list = []; this.pics = new Map(); this.places = new Map(); this.bases = new Map(); this.run = 0; this.trunk = TRUNK;   // trunk: another figure's own places (ui/stage3d-ink.js)
@@ -172,6 +190,10 @@ vec3 inkOn(vec3 skin) {
       if (ARROWS.has(id)) wipe(.07, .63, .28, .955);
       if (DOLLAR.has(id)) wipe(.655, .62, .885, .935);
       if (YELLOW.has(id)) wipe(.08, .07, .27, .25);
+      // 2026-12-23 most pictures are a brown (sepia) photo of black ink: 348 of the 588 have all their colour in one hue between yellow and
+      // orange. Drawn as they are, the pale brown of a shaded part came out as a tan square on the skin (Anime Girl 7bb27b5b, the chair
+      // behind her). Those are drawn in black ink; a picture with real colours (a green helmet, a red rose) keeps them
+      if (sepia(T, n)) for (let i = 0; i < T.length; i += 3) { const l = .3 * T[i] + .59 * T[i + 1] + .11 * T[i + 2]; T[i] = T[i + 1] = T[i + 2] = l; }
       // a drawing in thin pale lines gets darker lines: its darkest hundredth is made dark
       const hist = new Uint32Array(256); for (let y = 12; y < n - 12; y++) for (let x = 12; x < n - 12; x++) { const i = (y * n + x) * 3; hist[Math.floor(Math.min(T[i], T[i + 1], T[i + 2]) * 255)]++; }
       let d0 = 0, seen = 0; while (d0 < 255 && (seen += hist[d0]) < n * n * .01) d0++;
@@ -203,8 +225,24 @@ vec3 inkOn(vec3 skin) {
 
   // ---- put on, take off -------------------------------------------------------------------------------------------------------
   async set(who, list) {
-    const run = ++this.run, want = [], used = {}, more = [];
-    for (const x of list) { const s = this.slots(who, x.zone), k = used[x.zone] || 0, both = x.zone === 'legs' ? 2 : 1; if (k + both > s.length || want.length + both > MOST) { more.push(x.id); continue; } for (let j = 0; j < both; j++) want.push({id: x.id, zone: x.zone, at: s[k + j]}); used[x.zone] = k + both; }
+    const run = ++this.run, want = [], more = [];
+    // 2026-12-23 each tattoo keeps the place it had: before, the places went by the order of the list, and taking one off moved the
+    // ones after it (Baby Tomas off: Blooming Floral jumped from the upper arm to the forearm). New ones take the first free places
+    const had = new Map(), taken = {}, blocks = [];
+    if (this.who === who) for (const x of this.list) had.set(x.id + '|' + x.zone, [...(had.get(x.id + '|' + x.zone) || []), x.at.point]);
+    const free = (z, b) => !(taken[z] ||= new Set()).has(b);
+    list.forEach((x, i) => {                                         // (a block: the places one tattoo takes, two for both legs)
+      const s = this.slots(who, x.zone), both = x.zone === 'legs' ? 2 : 1, old = had.get(x.id + '|' + x.zone) || [];
+      const b = Math.floor(s.findIndex(a => old.includes(a.point)) / both);
+      if (b >= 0 && b * both + both <= s.length && free(x.zone, b)) { taken[x.zone].add(b); blocks[i] = b; }
+    });
+    list.forEach((x, i) => {
+      const s = this.slots(who, x.zone), both = x.zone === 'legs' ? 2 : 1;
+      let b = blocks[i];
+      if (b == null) { b = 0; while ((b + 1) * both <= s.length && !free(x.zone, b)) b++; if ((b + 1) * both > s.length) { more.push(x.id); return; } taken[x.zone].add(b); }
+      if (want.length + both > MOST) { more.push(x.id); taken[x.zone].delete(b); return; }
+      for (let j = 0; j < both; j++) want.push({id: x.id, zone: x.zone, at: s[b * both + j]});
+    });
     const pics = await Promise.all(want.map(x => this.pic(x.id)));
     if (run !== this.run) return null;                               // a newer pick is on its way
     const old = new Map(this.list.map(x => [x.key, x.k])), drawn = [], same = this.who === who, U = this.uniforms, n = SIZE * SIZE * 4;

@@ -25,3 +25,7 @@ venv/
 /ui/**/*.webp
 /ui/**/*.png
 /ui/**/*.jpg
+# the lists of others and the models: not in the source since 2.2.0 (tools/get_pictures.py puts them here for a build)
+/engine/others/
+/ui/detect/*.bin
+/ui/body3d/*.bin

@@ -16,7 +16,7 @@ temporary folder, deleted at the end. Nothing is written to any save file, nothi
      character's card (other_body), the template ids of other characters' outfits (no Use anyway), and the route with a bad place.
   B. Looks. An id no table places: 'unknown', 'never' and the parts it may be; with a part picked (read(..., anyway)): it goes in as
      that part, in that part's group. Written the editor's way (Prepare's money.patch with the Characters row and the kept copy): every
-     record with a face holds it (a face part), the outfit worn holds it (clothes); the same again changes nothing; the readers read the
+     record with a face holds it (a face part); as clothes it is left out (2.1.17: no drawing record, it cannot show); the same again changes nothing; the readers read the
      save and Save Doctor finds the same; Undo ("back" with the kept copy) gives the save back byte for byte. Refused: a part not
      offered for it, a state, a pick for a piece that is known, nine picks, a weapon id (item), a piece of the other character (other),
      the parts of a piece whose role our tables know as another part, and Use anyway while another look is on and no copy is kept.
@@ -322,9 +322,13 @@ for k, path in enumerate(look_saves(20)):
         check(False, 'B. %s: the look with two never-seen pieces goes in' % name, e)
         continue
     s = C._state(C._section(out), 0)
-    holds = s['faces'] and all(u1 in {x for x, _ in s['kits'][r]} for r in s['faces']) and u2 in {x for x, _ in s['kits'].get(PA.MAIN, [])}
+    # 2026-12-22: since 2.1.17 (characters.py LOOK CLOTHES THAT SHOW) a look built from ids puts on only the clothes that have a
+    # drawing record; a never-seen garment has none, so it is left out (in no record: her own piece stays) and the log says no
+    # clothes went on. Before, this check wanted u2 in the outfit worn, which 2.1.17 stopped on purpose (it showed as something else)
+    holds = s['faces'] and all(u1 in {x for x, _ in s['kits'][r]} for r in s['faces']) and not any(u2 in {x for x, _ in v} for v in s['kits'].values())
     again = C.apply(out, [{'inv': 0, 'look': 'npc', 'npc': npc, 'clothes': True, 'own': own}]) == (out, [])
-    written += check(holds and again and log and log[0].get('npc'), 'B. %s: every record with a face holds the brows, the outfit worn the clothes; again changes nothing' % name, (holds, again))
+    written += check(holds and again and log and log[0].get('npc') and log[0].get('clothes') is False,
+                     'B. %s: every record with a face holds the brows; the never-seen garment, which cannot show, is left out (2.1.17); again changes nothing' % name, (holds, again, log and log[0].get('clothes')))
     if k < 8:
         check(doctor(out) == doctor(b) and C.read(out)[1] == C.read(b)[1], 'B. %s: Save Doctor finds the same, Jason reads as before' % name, (doctor(b), doctor(out)))
     back, blog = C.apply(out, [{'inv': 0, 'look': 'own', 'own': own}])

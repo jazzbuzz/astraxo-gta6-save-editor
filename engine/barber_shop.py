@@ -79,12 +79,29 @@ def _i(x):
     return int(x, 16)
 
 
+def _in_order(write):
+    """2.2.0 A BEARD AND ITS COLOUR IN ONE GO: where a look of Jason's has no beard and no beard colour (or no hair colour), the Barber
+    plans two or three pieces after the very same kit, and its writer (_write_looks) then puts the later one in front of the one before.
+    Its own check sees that and refuses the edit ('verify_failed'), so such a pick, Surprise me's among them, never went on. The pieces
+    of one place now go in together, in the planned order; every other write, and the check after it, is as it was."""
+    def write_looks(t, plans):
+        out = {}
+        for who, p in plans.items():
+            at = {}
+            for place, kits in p['inserts']:
+                at.setdefault(place, []).extend(kits)
+            out[who] = dict(p, inserts=list(at.items()))
+        return write(t, out)
+    return write_looks
+
+
 def extend(BB, CL, more=None):
     """Adds the beards to Save Garage's Barber (BB, engine/sgx164/barber.py) and its look code (CL, charlooks.py), once
     and thread-safe; then more.extend(BB) (barber_more.py), whose beards a barber beard wears are taken out again."""
     with _ONCE:
         if getattr(BB, '_shop_beards', False):
             return
+        BB._write_looks = _in_order(BB._write_looks)
         names = dict(BD.BEARDS)
         new = {_i(k) for k in PIECES}
         BB.BEARD_KITS = frozenset(BB.BEARD_KITS | new)
@@ -156,6 +173,13 @@ def read(BB, b):
     ws = worn_set(first, row[0] if len(row) == 1 else None) if first else None
     if ws and '%08x' % first['kits'][first['by']['beard'][0]][0] == c['current']['beard']['id']:
         c['current']['beard'] = dict(c['current']['beard'], name=dict(BD.BEARDS)[ws[0]], shop=ws[0])
+    elif 'shop' not in c['current']['beard']:
+        # 2026-12-23 (EVERY: vehicles/save04, Jason's 'df1c327e' Medium Growth read as its kit 7b5b5658 with no shop): a one-piece barber beard
+        # the Barber wears by another kit (BEARD_WORN), whose row the character has, is named by that row's shop id
+        now = c['current']['beard']['id']
+        shop = [h for h in row if BB.BEARD_WORN.get(h) == now] or [h for h, w in BB.BEARD_WORN.items() if w == now and not row]
+        if len(shop) == 1:
+            c['current']['beard'] = dict(c['current']['beard'], shop=shop[0])
     sets = {v for v in WORN.values() if len(v) > 1}
     c['doubled'] = [x for x in c.get('doubled') or [] if not (x['kind'] == 'beard' and tuple(x['kits']) in sets)]
     if c.get('beardStuck') is not None or any(x['kind'] == 'beard' for x in c['doubled']):
@@ -167,6 +191,17 @@ def read(BB, b):
 
 # ---------------------------------------------------------------- writing
 def apply(BB, b, edit):
+    """_apply(), then (2.2.0 THE NEW FACE SHOWS, game_face.py) the second piece of the hairstyle that went out: Lucia's Dutch Braids are two
+    kits, and the bandana headband stayed beside the new hairstyle, which the game then did not draw. Only when the edit is about her.
+    -> (bytes, log)."""
+    out, log = _apply(BB, b, edit)
+    if out != b and (edit or {}).get('lucia'):
+        import game_face
+        out = game_face.hair_off(out)
+    return out, log
+
+
+def _apply(BB, b, edit):
     """BB.apply(b, edit), then in each of Jason's look records the Barber changed: the further pieces of a several-piece
     barber beard right after its first piece (a beard picked, or Beard reset of a look that held one whole), and a beard
     colour's item kit before its four shades where the look held only those. -> (bytes, log)."""
@@ -282,6 +317,35 @@ def _finish(BB, out, before, beard, colour, reset):
         if colour is not None and r['by'].get('shade') and not r['by'].get('beardColour'):
             raise fl.FeatureError('verify_failed')
     return new, len(plan['changed'])
+
+
+_GROOM = {}
+
+
+def groom(BB, C):
+    """2.2.0 (hair over a look picked in the same edit): {'brows': [ids], 'lashes': [ids]}, the looks of Characters (C) for Lucia with
+    brows, and those with lashes, that the barber can change. BB changes the two only where a look wears one of its own (BROW_IDS,
+    LASH_IDS); of the 498 looks each one says the same after a swap as here (2026-12-22; test_barber_editor.py F tries some).
+    2026-12-23 'colour': {'lucia': [ids], 'jason': [ids]}, the looks on which a hair colour ALONE goes on (no hairstyle picked with it):
+    BB refuses barber_look_hair where the look's hair is only a Character looks hair kit with no barber colour kit (_look_hair_only:
+    Demon, the alien, Donnie 2 ...), as read()'s 'lookHair' {'recolour': False} says for the look a save wears."""
+    if not _GROOM:
+        for kind, own in (('brows', BB.BROW_IDS), ('lashes', BB.LASH_IDS)):
+            _GROOM[kind] = [i for inv, i, *_ in C._TABLE if inv == 0
+                            and any(int(k, 16) in own for g in ('face', 'hair', 'body') for k, _ in C._preset(inv, i).get(g) or ())]
+        _GROOM['colour'] = {who: [i for inv, i, *_ in C._TABLE if inv == n and recolour(BB, C, inv, i)] for n, who in enumerate(('lucia', 'jason'))}
+    return _GROOM
+
+
+def recolour(BB, C, inv, look):
+    """Whether a hair colour alone goes on this look of Characters (C): not when its hair is only Character looks hair kits and it holds no
+    hair colour kit the Barber writes (BB._look_hair_only on the kits the look brings)."""
+    who = ('lucia', 'jason')[inv]
+    if (C._barber_of(inv, look) or {}).get('style'):          # the look gets the barber's hairstyle (characters BARBER HAIR): it takes colours
+        return True
+    kits = [int(k, 16) for g in ('face', 'hair', 'body') for k, _ in C._preset(inv, look).get(g) or ()]
+    style = [h for h in kits if BB._kind(who, h) == 'style']
+    return not (style and all(BB._look_hair(h) for h in style) and not any(BB._kind(who, h) == 'colour' for h in kits))
 
 
 def pics(o):

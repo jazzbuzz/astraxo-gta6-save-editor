@@ -317,7 +317,13 @@ window.CompletionTab = ctx => {
   const pill = (text, cls = '') => `<span class="cx-pill ${cls}">${cls.includes('good') ? icon('check') : ''}${text}</span>`;
   const note = (text, cls = '') => `<p class="cx-note ${cls}">${text}</p>`;
   const warn = html => `<div class="cx-warn">${icon('alert')}<div>${html}</div></div>`;
-  const more = (id, html) => `<details class="cx-more" id="cx-more-${id}"><summary>${x('cxMoreHelp')}</summary><div>${html}</div></details>`;
+  // 2026-12-23 SMALL TABS (the owner: "why I have to get all these texts ... Why don't you make them like very like in a small tabs? We can click
+  // them, they will show"): ui/info-tabs.js, all closed. how: what this part does, good: what to know before it; each a list of html texts
+  function info(id, how, good = []) {
+    const body = list => [].concat(list).filter(Boolean).map(s=>`<p>${s}</p>`).join('');
+    const list = [{k:'how', icon:icon('info'), title:t('ostHow'), body:body(how)}, {k:'good', icon:icon('alert'), title:t('tsWarn'), body:body(good)}];
+    return window.InfoTabs ? window.InfoTabs.html('cx-' + id, list, {label:t('ostHow')}) : list.map(y=>y.body).join('');
+  }
   const tested = () => `<span class="cx-tested">${icon('check')}${x('cxSgTested')}</span>`;
   // the one control of a row: picked (what will happen, Undo), done and still updatable, done, or its button
   function control({id, picked, will, undo, add, data, label, vars, done, doneText, again, exp, raise}) {
@@ -329,7 +335,7 @@ window.CompletionTab = ctx => {
     return (exp ? pill(x('cxExpTag'), 'exp') : '') + btn(x(label, vars), add, data, '', false, key);
   }
   // done (2.1.8): whether the row is done, for the Show filter (left out: a row that is neither, always shown)
-  const row = (name, help, ctl, extra = '', on = false, done) => hide(done) ? '' : `<div class="cx-row${on ? ' on' : ''}"><div class="cx-row-t"><b>${name}</b>${help ? `<small>${help}</small>` : ''}</div><div class="cx-row-c">${ctl}</div>${extra}</div>`;
+  const row = (name, help, ctl, extra = '', on = false, done, tabs = '') => hide(done) ? '' : `<div class="cx-row${on ? ' on' : ''}"><div class="cx-row-t"><b>${name}</b>${help ? `<small>${help}</small>` : ''}${tabs}</div><div class="cx-row-c">${ctl}</div>${extra}</div>`;
   // a list the Show filter emptied says so (2.1.8)
   const none = () => note(x(ui.show === 'left' ? 'cxYNoLeft' : 'cxYNoDone'), 'cx-empty');
   const rows = html => !html && ui.show ? none() : `<div class="cx-rows">${html}</div>`;
@@ -348,14 +354,14 @@ window.CompletionTab = ctx => {
     const ck = S.C.checklist, V = viewNow(), n = count(), now = ck?.overall ? ck.overall.stored ?? ck.overall.computed : null;
     const after = n && V?.ok ? V.overall?.computed : null, on = lines().filter(l=>linePicked(l.key)).length;
     const other = n > new Set(lines().filter(l=>linePicked(l.key)).map(l=>({rob:LINE_PICK[l.key][1], coll:'collectibles', act:'activities2', comp:'compendium', stunts:'stunts'}[LINE_PICK[l.key][0]] || LINE_PICK[l.key][1]))).size;
-    const busy = n > 0 && !V && (S.view.busy || S.view.sig !== S.view.want);
+    const busy = n > 0 && !V && (S.view.busy || S.view.sig !== S.view.want), off = (ck?.items?.disagree || []).length;
     const refused = n && V && V.ok === false ? `<div class="cx-warn bad" role="alert" id="cx-refused">${icon('alert')}<div>${V.part ? `<p>${x('cxRefused')} <b>${x(PART_NAME[V.part] || 'cxTab')}</b>${V.detail || V.code ? ` <small class="mono">${esc([V.code, V.detail].filter(Boolean).join(' · '))}</small>` : ''}</p>${btn(x('cxUndoThis'), 'cxUndoPart', {f:V.part}, 'quiet', false, 'cx-b-undopart')}` : `<p>${x('cxRefusedAll')}</p>`}</div></div>` : '';
     return `<section class="cx-hero"><div class="cx-hero-top"><div class="cx-nums"><div class="cx-num"><small>${x('cxNow')}</small><b>${pct(now)}</b></div><span class="cx-arrow" aria-hidden="true">→</span><div class="cx-num after${after != null ? ' on' : ''}" id="cx-after"><small>${x('cxAfter')}</small><b>${!n ? '–' : busy ? '…' : pct(after)}</b>${busy ? `<em>${x('cxWorking')}</em>` : ''}</div></div>
       <div class="cx-hero-b">${btn(x(ui.exp ? 'cxAllExp' : 'cxAll'), 'cxAll', {}, 'main', false, 'cx-all')}${n ? btn(x('cxClear'), 'cxClear', {}, 'quiet', false, 'cx-clear') : ''}<label class="cx-check"><input type="checkbox" id="cx-exp" data-cx="exp" ${ui.exp ? 'checked' : ''} ${ctx.blocked() ? 'disabled' : ''}><span>${x('cxExp')}</span></label></div></div>
       ${bar(now || 0, after ?? (now || 0))}
       <p class="cx-state${n ? ' on' : ''}" role="status">${n ? `${on ? x('cxLinesPicked', {n:money(on)}) + ' ' : ''}${other ? x('cxOther') + ' ' : ''}${x('cxApply', {button:t('generate')})}` : x('cxNothing')}</p>
       ${refused}
-      <p class="cx-note">${x('cxSafe')} ${ui.exp ? x('cxExpRisk') : ''}</p>${warn(`<p>${x('cxTrophy')}</p>`)}${more('hero', `<p>${x('cxHow')}</p><p>${x('cxYAgainAll')}</p><p>${x('cxHigher')}</p>`)}</section>`;
+      ${ui.exp ? `<p class="cx-note" id="cx-exp-risk">${x('cxExpRisk')}</p>` : ''}${info('hero', [x('cxHow'), x('cxYAgainAll'), x('cxHigher')], [x('cxSafe'), x('cxTrophy'), off ? (off === 1 ? x('cxDisagree1') : x('cxDisagreeN', {n:off})) : ''])}<p class="cx-note" id="cx-trophy" role="note">${x('cxZTrophyS')}</p></section>`;
   }
   // 2.1.8 (a user: hide the lines already done): one Show filter for every list of the tab; a card's own buttons still
   // pick for that card alone
@@ -365,25 +371,27 @@ window.CompletionTab = ctx => {
   // 2.1.8: the race series the game has not opened yet (engine/complete_more.py), by their names
   const shutRaces = () => [...new Set((S.C?.more?.records || []).filter(r=>r && r.open === false).map(r=>r.stage ? `${r.label} (${r.stage})` : r.label))];
   const raceShut = () => { const n = shutRaces(); return n.length ? `${x('cxYRaceShut', {names:n.join(', ')})} ${x('cxRecWhy')}` : ''; };
+  const actOf = l => { const p = LINE_PICK[l.key]; return p?.[0] === 'act' ? actLine(p[1]) : null; };
+  const lineAgain = l => lineFull(l) && !canRaise(actOf(l)) && lineReady(l.key) && S.again?.[l.key];
   function lineRow(l, a) {
-    const p = LINE_PICK[l.key], full = lineFull(l), picked = linePicked(l.key), exp = EXP_LINES.has(l.key), al = p?.[0] === 'act' ? actLine(p[1]) : null;
-    const raise = full && canRaise(al), again = full && !raise && lineReady(l.key) && S.again?.[l.key], moved = a && a.value !== l.value;
+    const p = LINE_PICK[l.key], full = lineFull(l), picked = linePicked(l.key), exp = EXP_LINES.has(l.key), al = actOf(l);
+    const raise = full && canRaise(al), again = lineAgain(l), moved = a && a.value !== l.value;
     const absent = l.key !== 'races' && Array.isArray(al?.records) ? al.records.filter(r=>r && r.present === false).length : 0;
     let ctl, extra = '';
-    if (!p) ctl = full ? pill(x('cxDone'), 'good') : `<span class="cx-why">${x(LINE_WHY[l.key] || 'cxReadOnly')}</span>`;
+    const how = [], good = [], whyNot = LINE_WHY[l.key] || 'cxReadOnly', longWhy = t(whyNot).length > 100;
+    if (!p) { ctl = full ? pill(x('cxDone'), 'good') : `<span class="cx-why">${x(longWhy ? 'cxReadOnly' : whyNot)}</span>`; if (!full && longWhy) how.push(x(whyNot)); }
     else if (!full && (!lineReady(l.key) || lineHeld(l.key))) ctl = `<span class="cx-why">${x(lineHeld(l.key) === 'bret' ? 'cxYBretLock' : 'cxUnread')}</span>`;
     else ctl = control({id:'line-' + l.key, picked:picked && (!full || raise || !!again), will:again ? 'cxWillComp' : 'cxPicked', undo:'cxLine', add:'cxLine', data:{k:l.key}, label:exp ? 'cxTry' : 'cxDo', done:full, again:!!again, raise, exp:exp && !full});
-    if (absent && (full || picked)) extra += `<p class="cx-row-x">${x(absent === 1 ? 'cxRec1' : 'cxRecN', {n:money(absent), of:money(al.records.length)})} ${x('cxRecWhy')}</p>`;
-    if (l.key === 'races' && raceShut()) extra += `<p class="cx-row-x">${raceShut()}</p>`;
-    if (l.key === 'cardsets' && !full) extra += `<p class="cx-row-x">${x('cxZCardHint')}</p>`;         // 1.2.7: the advice that was wrong (#453, #482)
-    if (again && !picked) extra += `<p class="cx-row-x">${x('cxAgainWhy')}</p>`;
+    if (absent && (full || picked)) good.push(`${x(absent === 1 ? 'cxRec1' : 'cxRecN', {n:money(absent), of:money(al.records.length)})} ${x('cxRecWhy')}`);
+    if (l.key === 'races' && raceShut()) good.push(raceShut());
+    if (l.key === 'cardsets' && !full) { extra += `<p class="cx-row-x" role="note">${x('cxZCardS')}</p>`; good.push(x('cxZCardHint')); }         // 1.2.7: the advice that was wrong (#453, #482)
     const facts = [`<span class="cx-v">${esc(of(l.value, l.of))}${moved ? ` <b>→ ${esc(of(a.value, a.of))}</b>` : ''}</span>`, `<span>${x('cxWorth', {p:l.weight + '%'})}</span>`, l.grade === 'partial' ? `<span>${x('cxPartOnly')}</span>` : '', l.itemsAgree === false ? `<span class="bad">${x('cxNoItems')}</span>` : ''].join('');
-    return `<li class="cx-line${picked ? ' on' : ''}${full ? ' done' : ''}" data-cx-line="${esc(l.key)}"><div class="cx-row-t"><b>${esc(phrase(sentence(l.label)))}</b>${bar(l.percent ?? (full ? 100 : 0), moved ? a.percent ?? 0 : undefined)}<small class="cx-facts">${facts}</small></div><div class="cx-row-c">${ctl}</div>${extra}</li>`;
+    return `<li class="cx-line${picked ? ' on' : ''}${full ? ' done' : ''}" data-cx-line="${esc(l.key)}"><div class="cx-row-t"><b>${esc(phrase(sentence(l.label)))}</b>${bar(l.percent ?? (full ? 100 : 0), moved ? a.percent ?? 0 : undefined)}<small class="cx-facts">${facts}</small>${info('line-' + l.key, how, good)}</div><div class="cx-row-c">${ctl}</div>${extra}</li>`;
   }
   function checklist() {
     const ck = S.C.checklist;
     if (!ck?.lines) return warn(`<p>${x('cxLoadBad')}</p>`);
-    const V = viewNow(), after = V?.ok ? Object.fromEntries((V.lines || []).map(l=>[l.key, l])) : {}, off = (ck.items?.disagree || []).length;
+    const V = viewNow(), after = V?.ok ? Object.fromEntries((V.lines || []).map(l=>[l.key, l])) : {};
     const card = ([key, title, text, ic]) => {
       const list = ck.lines.filter(l=>catOf(l) === key), n = list.length;
       if (!n) return '';
@@ -395,10 +403,10 @@ window.CompletionTab = ctx => {
       // 2.1.8: on every card (it was only on cards of more than five lines), the Show filter by default
       const seg = `<div class="cx-seg" role="group" aria-label="${x('cxWhich')}">${SHOW.map(([v, k])=>`<button type="button" id="cx-seg-${key}-${v || 'all'}" data-action="cxFilter" data-k="${key}" data-v="${v}" aria-pressed="${f === v}">${x(k)}</button>`).join('')}</div>`;
       const shownLines = list.filter(l=>!f || f === (lineFull(l) ? 'done' : 'left'));
-      return `<section class="cx-card${picked.length ? ' on' : ''}${shown ? ' open' : ''}" id="cx-card-${key}"><div class="cx-card-h"><span class="cx-ic" aria-hidden="true">${icon(ic)}</span><h4>${x(title)}${key === 'story' ? '' : trial()}</h4><span class="cx-of">${x('cxOfDone', {n:done, of:n})}</span></div><p class="cx-card-d">${x(text)}</p>${bar(now, aft)}${key === 'collect' ? warn(`<p>${x('cxCollWarn')}</p>`) : ''}${doneA > done ? `<p class="cx-gain">${x('cxAfterN', {n:doneA, of:n})}</p>` : ''}<div class="cx-card-a">${act}${picked.length ? `<span class="cx-will">${icon('check')}${x('cxPickedN', {n:picked.length})}</span>` : ''}</div>
-        <button type="button" class="cx-see" id="cx-see-${key}" data-action="cxFold" data-k="cat-${key}" aria-expanded="${shown}">${icon('chevron')}<span>${x('cxSee', {n})}</span></button>${shown ? `${seg}${shownLines.length ? `<ul class="cx-lines">${shownLines.map(l=>lineRow(l, after[l.key])).join('')}</ul>` : note(x(f === 'left' ? 'cxYNoLeft' : 'cxYNoDone'), 'cx-empty')}` : ''}</section>`;
+      return `<section class="cx-card${picked.length ? ' on' : ''}${shown ? ' open' : ''}" id="cx-card-${key}"><div class="cx-card-h"><span class="cx-ic" aria-hidden="true">${icon(ic)}</span><h4>${x(title)}${key === 'story' ? '' : trial()}</h4><span class="cx-of">${x('cxOfDone', {n:done, of:n})}</span></div><p class="cx-card-d">${x(text)}</p>${bar(now, aft)}${key === 'collect' ? `<p class="cx-note" role="note">${x('cxZCollS')}</p>` : ''}${doneA > done ? `<p class="cx-gain">${x('cxAfterN', {n:doneA, of:n})}</p>` : ''}<div class="cx-card-a">${act}${picked.length ? `<span class="cx-will">${icon('check')}${x('cxPickedN', {n:picked.length})}</span>` : ''}</div>
+        <button type="button" class="cx-see" id="cx-see-${key}" data-action="cxFold" data-k="cat-${key}" aria-expanded="${shown}">${icon('chevron')}<span>${x('cxSee', {n})}</span></button>${shown ? `${seg}${info('again-' + key, shownLines.some(l=>lineAgain(l) && !linePicked(l.key)) ? [x('cxAgainWhy')] : [])}${shownLines.length ? `<ul class="cx-lines">${shownLines.map(l=>lineRow(l, after[l.key])).join('')}</ul>` : note(x(f === 'left' ? 'cxYNoLeft' : 'cxYNoDone'), 'cx-empty')}` : ''}</section>`;
     };
-    return (off ? warn(`<p>${off === 1 ? x('cxDisagree1') : x('cxDisagreeN', {n:off})}</p>`) : '') + `<div class="cx-cards">${CATS.map(card).join('')}</div>`;
+    return `<div class="cx-cards">${CATS.map(card).join('')}</div>`;
   }
 
   // ---- missed events (his socialposts.py): a post event is offered again by marking its post read; No Paws Clause by
@@ -412,12 +420,12 @@ window.CompletionTab = ctx => {
       const text = post && ['missed', 'unopened'].includes(st) ? t('cxEp_' + st) : t('cxE_' + st) || t('cxE_unknown');
       const radio = (m, a, b) => `<label class="cx-check"><input type="radio" name="cx-me-${esc(e.key)}" id="cx-me-${esc(e.key)}-${m}" data-cx="mode" data-k="${esc(e.key)}" data-v="${m}" ${(D[e.key] || C.default) === m ? 'checked' : ''}><span>${x(a)}<small>${x(b)}</small></span></label>`;
       const help = t('cxH_' + e.key);
-      const bodyHtml = can ? `<label class="cx-check big"><input type="checkbox" id="cx-ev-${esc(e.key)}" data-cx="event" data-k="${esc(e.key)}" data-v="${post ? 'post' : 'record'}" ${on ? 'checked' : ''} ${ctx.blocked() ? 'disabled' : ''}><span>${x('cxMeOffer')}</span></label>${on ? `<p class="cx-will">${icon('check')}${x('cxMeWill')}</p>${e.murals > 0 ? note(x('cxMeMurals', {n:e.murals}) + ' ' + trial()) : ''}${post ? `<div class="cx-radios">${radio('read', 'cxMeRead', 'cxMeReadD')}${radio('delivered', 'cxMeDel', 'cxMeDelD')}</div>` : ''}` : ''}${e.key === 'noPawsClause' ? ['cxMePaws1', 'cxMePaws2', 'cxMePaws3'].map(k=>note(x(k))).join('') : ''}`
+      const bodyHtml = can ? `<label class="cx-check big"><input type="checkbox" id="cx-ev-${esc(e.key)}" data-cx="event" data-k="${esc(e.key)}" data-v="${post ? 'post' : 'record'}" ${on ? 'checked' : ''} ${ctx.blocked() ? 'disabled' : ''}><span>${x('cxMeOffer')}</span></label>${on ? `<p class="cx-will">${icon('check')}${x('cxMeWill')}</p>${e.murals > 0 ? note(x('cxMeMurals', {n:e.murals}) + ' ' + trial()) : ''}${post ? `<div class="cx-radios">${radio('read', 'cxMeRead', 'cxMeReadD')}${radio('delivered', 'cxMeDel', 'cxMeDelD')}</div>` : ''}` : ''}${e.key === 'noPawsClause' ? info('me-paws', ['cxMePaws1', 'cxMePaws2', 'cxMePaws3'].map(k=>x(k))) : ''}`
         : st === 'missed' && !post ? note(x(e.alreadyOn && e.key === 'noPawsClause' ? 'cxMePawsAgain' : 'cxMeNoWay')) : '';
       return `<article class="cx-event${on ? ' on' : ''}${can ? ' can' : ''}" data-cx-event="${esc(e.key)}"><div class="cx-event-h"><h4>${esc(e.name)}</h4>${can ? (ME_TESTED.has(e.key) || e.status === 'tested' ? tested() : pill(x('cxExpTag'), 'exp')) : ''}</div>${help ? note(esc(help)) : ''}<p class="cx-ev-st ${st === 'missed' ? 'bad' : ''}">${esc(st === 'done' && e.key === 'noPawsClause' ? t('cxMePawsDone') : text)}</p>${bodyHtml}</article>`;
     };
     const cards = (C.events || []).map(card).join('');
-    return `${note(x('cxMeD'))}${more('me', `<p>${x('cxMeMore')}</p>`)}${cards || !ui.show ? `<div class="cx-events">${cards}</div>` : none()}${note(x('cxMeFoot'))}`;
+    return `${info('me', [x('cxMeD'), x('cxMeMore'), x('cxMeFoot')])}${cards || !ui.show ? `<div class="cx-events">${cards}</div>` : none()}`;
   }
 
   // ---- cheats: one pick unlocks them all (his engine does them as a set); the names are the game's own
@@ -433,8 +441,7 @@ window.CompletionTab = ctx => {
     const act = control({id:'cheats', picked:cheatsAll() && !has, will:'cxChWill', undo:'cxCheatsUndo', add:'cxCheats', data:{}, done:has, doneText:'cxChHas', label:'cxChAll'}).replace('{n}', money(n));
     const cf = ui.cf || (ui.show === 'left' ? 'locked' : ui.show === 'done' ? 'open' : '');
     const seg = [['', 'cxFAll'], ['locked', 'cxChLocked'], ['open', 'cxUnlocked']].map(([v, k])=>`<button type="button" id="cx-chf-${v || 'all'}" data-action="cxCheatF" data-v="${v}" aria-pressed="${cf === v}">${x(k)}</button>`).join('');
-    return `<div class="cx-intro">${note(x('cxChD'))}${tested()}</div><div class="cx-cheat-a">${act}${C.storyFlag?.set ? '' : `<label class="cx-check"><input type="checkbox" id="cx-flag" data-cx="flag" ${S.P.cheats?.story_flag ? 'checked' : ''} ${ctx.blocked() ? 'disabled' : ''}><span>${x('cxChFlag')}<small>${x('cxChFlagD')}</small></span></label>`}</div>
-      ${warn(`<p>${x('cxChWarn')}</p>`)}<p class="cx-note how">${x('cxChHow')}</p>
+    return `<div class="cx-intro">${info('cheats', [x('cxChD'), x('cxChHow')], [x('cxChWarn')])}${tested()}</div><div class="cx-cheat-a">${act}${C.storyFlag?.set ? '' : `<label class="cx-check"><input type="checkbox" id="cx-flag" data-cx="flag" ${S.P.cheats?.story_flag ? 'checked' : ''} ${ctx.blocked() ? 'disabled' : ''}><span>${x('cxChFlag')}<small>${x('cxChFlagD')}</small></span></label>`}</div>
       <div class="cx-find"><label class="cx-search">${icon('search')}<span class="screen-reader">${x('cxChQ')}</span><input class="text-input" type="search" id="cx-cheat-q" data-cx="cq" placeholder="${x('cxChQ')}" value="${esc(ui.cq)}" autocomplete="off" spellcheck="false"></label><div class="cx-seg" role="group">${seg}</div></div>
       <ul class="cx-cheats" id="cx-cheats">${cheatList()}</ul>`;
   }
@@ -442,7 +449,7 @@ window.CompletionTab = ctx => {
   // ---- every option, part by part
   function stunts(C) {
     const on = new Set(S.P.stunts?.groups || []), left = C.groups.filter(g=>g.done < g.count && !on.has(g.id)).length;
-    return `${note(x('cxStuntsD', {n:money(C.for100), u:C.uniqueTotal == null ? '–' : money(C.uniqueTotal)}) + ' ' + x('cxStuntsMore'))}${left > 1 ? btn(x('cxStuntsAll'), 'cxStunt', {g:'all'}, '', false, 'cx-b-stunt-all') : ''}${rows(C.groups.map(g=>row(esc(phrase(g.label)), x('cxInSave', {n:money(g.done), of:money(g.count)}),
+    return `${info('stunts', [x('cxStuntsD', {n:money(C.for100), u:C.uniqueTotal == null ? '–' : money(C.uniqueTotal)}), x('cxStuntsMore')])}${left > 1 ? btn(x('cxStuntsAll'), 'cxStunt', {g:'all'}, '', false, 'cx-b-stunt-all') : ''}${rows(C.groups.map(g=>row(esc(phrase(g.label)), x('cxInSave', {n:money(g.done), of:money(g.count)}),
       control({id:'stunt-' + g.id, picked:on.has(g.id) && !S.tk.has(g.id), will:'cxWillComp', undo:'cxStuntUndo', add:'cxStunt', data:{g:g.id}, label:'cxMarkAll', done:g.done >= g.count, doneText:'cxAllDone'}), '', on.has(g.id) && !S.tk.has(g.id), g.done >= g.count)).join(''))}${ticks(C)}`;
   }
   // 1.2.7 his stunt challenges on the map (savedit STUNT_OPTIONS; #231, tested on a PS5 by a player): the stunt jumps'
@@ -454,22 +461,22 @@ window.CompletionTab = ctx => {
     const one = g => { const left = g.count - g.doneExtra, on = ticked(g.id), tAgain = again && (again.groups || []).includes(g.id);
       return row(`${x(g.id === 'jumps' ? 'cxZTickJ' : 'cxZTickB', {n:money(g.doneExtra), of:money(g.count)})} ${trial()}`, '', control({id:'tick-' + g.id, picked:on, will:'cxZTickWill', undo:'cxTickUndo', add:'cxTick', data:{g:g.id},
         label:'cxZTickDo', vars:{n:money(left)}, done:!left && !tAgain, doneText:'cxAllDone', again:!left && !!tAgain}), '', on, !left); };
-    return `<div class="cx-sub"><h5>${x('cxZTickH')}</h5>${note(x('cxZTickD'))}${rows(list.map(one).join(''))}</div>`;
+    return `<div class="cx-sub"><h5>${x('cxZTickH')}</h5>${info('ticks', [x('cxZTickD')])}${rows(list.map(one).join(''))}</div>`;
   }
   const compTypes = C => (C.types || []).filter(q=>q.group === 'animals' || q.group === 'weapons');
   function compendium(C) {
     const on = new Set(S.P.compendium?.groups || []);
-    return `${note(x('cxCompD'))}${rows(compTypes(C).map(q=>row(x(q.group === 'animals' ? 'cxAnimals' : 'cxWeapons'), x('cxDiscN', {n:money(q.discovered), of:money(q.candidates)}),
+    return `${info('compendium', [x('cxCompD')])}${rows(compTypes(C).map(q=>row(x(q.group === 'animals' ? 'cxAnimals' : 'cxWeapons'), x('cxDiscN', {n:money(q.discovered), of:money(q.candidates)}),
       control({id:'comp-' + q.group, picked:on.has(q.group), will:'cxWillDisc', undo:'cxUndo', add:'cxAdd', data:{f:'compendium', v:q.group}, label:'cxMarkDisc', done:q.discovered >= q.candidates, doneText:'cxAllDisc'}), '', on.has(q.group), q.discovered >= q.candidates)).join(''))}`;
   }
   function discovery() {
     const list = places(), left = list.filter(p=>p.state !== 'complete');
-    return `<div class="cx-intro">${note(x('cxDiscD', {n:list.length - left.length, of:list.length}) + ' ' + x('cxDiscMore'))}${tested()}</div>${rows(row(x('cxEvery'), left.length ? '' : x('cxAllDone'), control({id:'discovery', picked:!!S.P.discovery, will:'cxWillPlaces', undo:'cxUndo', add:'cxAdd', data:{f:'discovery', v:'all'}, label:'cxDiscAll', done:!left.length, doneText:'cxAllDisc'}),
+    return `<div class="cx-intro">${info('discovery', [x('cxDiscD', {n:list.length - left.length, of:list.length}), x('cxDiscMore')])}${tested()}</div>${rows(row(x('cxEvery'), left.length ? '' : x('cxAllDone'), control({id:'discovery', picked:!!S.P.discovery, will:'cxWillPlaces', undo:'cxUndo', add:'cxAdd', data:{f:'discovery', v:'all'}, label:'cxDiscAll', done:!left.length, doneText:'cxAllDisc'}),
       left.length ? `<ul class="cx-chips">${left.map(p=>`<li>${esc(p.label)} <b>${money(p.found)}/${money(p.locations)}</b></li>`).join('')}</ul>` : '', !!S.P.discovery, !left.length))}`;
   }
   function challenges(C) {
     const on = new Set(chalPicked());
-    return `${note(x('cxChalD', {n:money(C.done ?? 0)}) + ' ' + x('cxChalMore'))}${C.categories.some(c=>c.done < c.of && !on.has(c.key)) ? btn(x('cxChalAll'), 'cxAdd', {f:'challenges', v:'all'}, '', false, 'cx-b-chal-all') : ''}${rows(C.categories.map(c=>row(esc(phrase(c.label)), x('cxCompleted', {n:c.done, of:c.of}),
+    return `${info('challenges', [x('cxChalD', {n:money(C.done ?? 0)}), x('cxChalMore')])}${C.categories.some(c=>c.done < c.of && !on.has(c.key)) ? btn(x('cxChalAll'), 'cxAdd', {f:'challenges', v:'all'}, '', false, 'cx-b-chal-all') : ''}${rows(C.categories.map(c=>row(esc(phrase(c.label)), x('cxCompleted', {n:c.done, of:c.of}),
       control({id:'chal-' + c.key, picked:on.has(c.key), will:'cxWillComp', undo:'cxUndo', add:'cxAdd', data:{f:'challenges', v:c.key}, label:'cxDo', done:c.done >= c.of, doneText:'cxAllDone'}), singles(c, on.has(c.key)), on.has(c.key), c.done >= c.of)).join(''))}`;
   }
   // 1.2.7: a kind's open challenges one by one (his #308), with their names where the game's text has one
@@ -481,28 +488,28 @@ window.CompletionTab = ctx => {
   }
   function gyms(C) {
     const list = C.gyms || [], n = list.filter(g=>g.owned).length;
-    return `<div class="cx-intro">${note(x('cxGymsD', {n}) + ' ' + x('cxGymsMore'))}${tested()}</div>${rows(row(x('cxGymsAll'), x('cxOf', {n, of:list.length}), control({id:'gyms', picked:!!S.P.gyms, will:'cxWillAdd', undo:'cxUndo', add:'cxAdd', data:{f:'gyms', v:'all'}, label:'cxAddAll', done:n >= list.length, doneText:'cxAllOwned'}),
+    return `<div class="cx-intro">${info('gyms', [x('cxGymsD', {n}), x('cxGymsMore')])}${tested()}</div>${rows(row(x('cxGymsAll'), x('cxOf', {n, of:list.length}), control({id:'gyms', picked:!!S.P.gyms, will:'cxWillAdd', undo:'cxUndo', add:'cxAdd', data:{f:'gyms', v:'all'}, label:'cxAddAll', done:n >= list.length, doneText:'cxAllOwned'}),
       `<ul class="cx-chips">${list.filter(g=>!hide(!!g.owned)).map(g=>`<li class="${g.owned ? 'good' : ''}">${esc(g.label)}${g.owned ? ` <small>${x('cxOwned')}</small>` : g.grade !== 'confirmed' ? ` <small>${x('cxNotSeen')}</small>` : ''}</li>`).join('')}</ul>`, !!S.P.gyms, n >= list.length))}`;
   }
   function meditation(C) {
     const m = C.meditation;
     // 2.1.8: what the game shows after (the spots are kept on the map for more meditations)
-    return `${note(x('cxMedD', {n:m.done, of:m.total}) + ' ' + x('cxMedMore') + ' ' + x('cxYMedMap'))}${rows(row(x('cxMedEvery'), x('cxOfDone', {n:m.done, of:m.total}), control({id:'activities', picked:!!S.P.activities, will:'cxWillComp', undo:'cxUndo', add:'cxAdd', data:{f:'activities', v:'all'}, label:'cxDoAll', done:m.done >= m.total, doneText:'cxAllDone'}), '', !!S.P.activities, m.done >= m.total))}`;
+    return `${info('meditation', [x('cxMedD', {n:m.done, of:m.total}), x('cxMedMore'), x('cxYMedMap')])}${rows(row(x('cxMedEvery'), x('cxOfDone', {n:m.done, of:m.total}), control({id:'activities', picked:!!S.P.activities, will:'cxWillComp', undo:'cxUndo', add:'cxAdd', data:{f:'activities', v:'all'}, label:'cxDoAll', done:m.done >= m.total, doneText:'cxAllDone'}), '', !!S.P.activities, m.done >= m.total))}`;
   }
   // robberies and fencing: each line marked as the game records it
   function robLines(feat, C, intro) {
     const on = new Set(S.P[feat]?.lines || []), open = C.lines.filter(l=>!l.done && !on.has(l.key));
     return `${intro}${open.length > 1 ? btn(x('cxDoAll'), 'cxRob', {f:feat, v:'all'}, '', false, `cx-b-${feat}-all`) : ''}${rows(C.lines.map(l=>row(esc(phrase(sentence(l.label))), esc(of(l.value, l.of)), control({id:`${feat}-${l.key}`, picked:on.has(l.key), will:'cxWillComp', undo:'cxRobUndo', add:'cxRob', data:{f:feat, v:l.key}, label:'cxDo', done:l.done, again:!!S.again?.[feat === 'fencing' && l.key === 'vehicles' ? 'vehiclesfenced' : l.key]}), '', on.has(l.key), !!l.done)).join(''))}`;
   }
-  const robberies = C => robLines('robberies', C, note(x('cxRobD')) + more('rob', `<p>${x('cxRobMore', {n:C.vaultBanks?.length ?? 5, of:C.lines.find(l=>l.key === 'vaults')?.of ?? 8, v:C.likelyVaults?.length ?? 13})}</p>`));
-  const fencing = C => robLines('fencing', C, note(x('cxFenceD') + ' ' + x('cxFenceMore')));
+  const robberies = C => robLines('robberies', C, info('rob', [x('cxRobD'), x('cxRobMore', {n:C.vaultBanks?.length ?? 5, of:C.lines.find(l=>l.key === 'vaults')?.of ?? 8, v:C.likelyVaults?.length ?? 13})]));
+  const fencing = C => robLines('fencing', C, info('fencing', [x('cxFenceD'), x('cxFenceMore')]));
   function courses(l) {
     const on = srPicked(), below = new Set(belowGold()), n = [...below].filter(id=>on.has(id)).length, open = ui.open.has('courses');
     const course = i => { const gold = (i.medal || 0) >= 4, tick = gold || on.has(i.id);
       if (hide(gold)) return '';                                                   // 2.1.8 Show: a course at gold is done
       return `<li><label class="cx-course${gold ? ' gold' : tick ? ' on' : ''}"><input type="checkbox" id="cx-sr-${esc(i.id.replace('/', '-'))}" data-cx="sr" data-k="${esc(i.id)}" ${tick ? 'checked' : ''} ${gold || ctx.blocked() ? 'disabled' : ''}><span>${x('cxT_' + i.tier)}</span><small class="m-${esc(i.medalName || 'none')}">${x('cxM_' + (i.medalName || 'none'))}</small></label></li>`; };
     const range = r => { const list = l.items.filter(i=>i.range === r), li = list.map(course).join(''); return li ? `<div class="cx-range"><h6>${esc(list[0].rangeLabel || r)}</h6><ul>${li}</ul></div>` : ''; };
-    return `<div class="cx-courses"><button type="button" class="cx-see" id="cx-courses" data-action="cxFold" data-k="courses" aria-expanded="${open}">${icon('chevron')}<span>${x('cxCourses')}</span>${n ? ` <b>${x('cxPickedN', {n})}</b>` : ''}</button>${open ? `${note(x('cxCoursesD'))}<div class="cx-acts">${btn(x('cxPickAll'), 'cxSrAll', {}, '', !below.size || n >= below.size, 'cx-sr-all')}${btn(x('cxNone'), 'cxSrNone', {}, 'quiet', !n, 'cx-sr-none')}</div>${(l.venues || []).map(v=>{ const r = [...new Set(l.items.filter(i=>i.venue === v.id).map(i=>i.range))].map(range).join(''); return r ? `<h5>${esc(v.label)}</h5><div class="cx-ranges">${r}</div>` : ''; }).join('') || (ui.show ? none() : '')}` : ''}</div>`;
+    return `<div class="cx-courses"><button type="button" class="cx-see" id="cx-courses" data-action="cxFold" data-k="courses" aria-expanded="${open}">${icon('chevron')}<span>${x('cxCourses')}</span>${n ? ` <b>${x('cxPickedN', {n})}</b>` : ''}</button>${open ? `${info('courses', [x('cxCoursesD')])}<div class="cx-acts">${btn(x('cxPickAll'), 'cxSrAll', {}, '', !below.size || n >= below.size, 'cx-sr-all')}${btn(x('cxNone'), 'cxSrNone', {}, 'quiet', !n, 'cx-sr-none')}</div>${(l.venues || []).map(v=>{ const r = [...new Set(l.items.filter(i=>i.venue === v.id).map(i=>i.range))].map(range).join(''); return r ? `<h5>${esc(v.label)}</h5><div class="cx-ranges">${r}</div>` : ''; }).join('') || (ui.show ? none() : '')}` : ''}</div>`;
   }
   function activities(C) {
     const on = new Set(S.P.activities2?.lines || []), open = C.lines.filter(l=>!l.done_line && l.counter < l.of && !on.has(l.key) && (l.key !== 'bret' || bretOpen()));
@@ -517,20 +524,21 @@ window.CompletionTab = ctx => {
         : control({id:'act-' + k, picked:on.has(k), will:'cxWillComp', undo:'cxActUndo', add:'cxAct', data:{v:k}, label:'cxDo', done:l.counter >= l.of, again:!!S.again?.[k], raise:canRaise(l)});
       if (on.has(k) && some) ctl = ctl.replace(x('cxWillComp'), some === 1 ? x('cxCourse1') : x('cxCourseN', {n:some}));
       const shut = k === 'races' ? raceShut() : '';
-      return row(esc(phrase(sentence(l.label))), `<span class="cx-v">${esc(of(l.counter, l.of))}</span> · ${help(l).map(h=>x(h)).join(' ')}${k === 'shootingranges' ? cheatsNow(l) : ''}${oldSilver(l) ? ' ' + x('cxSilver') : ''}${shut ? ' ' + shut : ''}`, ctl, k === 'shootingranges' && (l.items || []).length ? courses(l) : '', on.has(k), l.counter >= l.of) + (k === 'races' ? vc() : ''); };
+      return row(esc(phrase(sentence(l.label))), `<span class="cx-v">${esc(of(l.counter, l.of))}</span>`, ctl, k === 'shootingranges' && (l.items || []).length ? courses(l) : '', on.has(k), l.counter >= l.of,
+        info('act-' + k, [...help(l).map(h=>x(h)), k === 'shootingranges' ? cheatsNow(l) : '', oldSilver(l) ? x('cxSilver') : ''], [shut])) + (k === 'races' ? vc() : ''); };
     const vc = () => { const v = C.vc; return !v ? '' : row(esc(v.label), `<span class="cx-v">${esc(of(v.counter, v.of))}</span> · ${x('cxReward')} ${esc(v.reward)}${v.available ? '' : '. ' + x('cxUnread')}`, !v.available ? '' : control({id:'act-vc', picked:on.has('vc') && !v.done_line, will:'cxWillComp', undo:'cxActUndo', add:'cxAct', data:{v:'vc'}, label:'cxDo', done:v.done_line}), '', on.has('vc'), !!v.done_line); };
-    return `${note(x('cxActsD'))}${open.length > 1 ? btn(x('cxDoAll'), 'cxAct', {v:'all'}, '', false, 'cx-b-act-all') : ''}${rows(C.lines.map(line).join(''))}`;
+    return `${info('acts', [x('cxActsD')])}${open.length > 1 ? btn(x('cxDoAll'), 'cxAct', {v:'all'}, '', false, 'cx-b-act-all') : ''}${rows(C.lines.map(line).join(''))}`;
   }
   function hoops(C) {
     const all = C.scored >= C.total;
-    return `<div class="cx-intro">${note(x('cxHoopsD', {f:C.found, s:C.scored}))}${tested()}</div>${more('hoops', `<p>${x('cxHoopsMore')}</p>`)}${rows(row(x('cxHoopsEvery'), x('cxScored', {n:C.scored, of:C.total}) + (all && C.mapToComplete ? ' ' + x('cxHoopsMap', {n:C.mapToComplete}) : ''),
+    return `<div class="cx-intro">${info('hoops', [x('cxHoopsD', {f:C.found, s:C.scored}), x('cxHoopsMore')])}${tested()}</div>${rows(row(x('cxHoopsEvery'), x('cxScored', {n:C.scored, of:C.total}) + (all && C.mapToComplete ? ' ' + x('cxHoopsMap', {n:C.mapToComplete}) : ''),
       control({id:'hoops', picked:!!S.P.hoops, will:'cxWillScore', undo:'cxUndo', add:'cxAdd', data:{f:'hoops', v:'all'}, label:all ? 'cxMapDo' : 'cxScoreAll', done:all && !C.mapToComplete, doneText:'cxAllScored'}), '', !!S.P.hoops, all && !C.mapToComplete))}`;
   }
   function vehicles(C) {
     const adds = C.min ? C.min.adds : C.needed, can = C.min ? C.min.adds : C.candidates, on = !!S.P.vehicles;
     const ctl = on ? control({id:'vehicles', picked:true, will:'cxWillPlaces', undo:'cxUndo', data:{f:'vehicles'}})
       : `${!C.needed ? pill(x('cxDone'), 'good') : !can ? pill(x('cxNoCand')) : btn(x('cxVehDo'), 'cxAdd', {f:'vehicles', v:'min'}, '', false, 'cx-b-vehicles')}${C.all?.adds ? btn(x('cxDiscAll'), 'cxAdd', {f:'vehicles', v:'all'}, '', false, 'cx-b-vehicles-all') : pill(x('cxAllDisc'), 'good')}`;
-    return `${note(x('cxVehD', {n:money(C.checklist.value), of:money(C.checklist.of)}))}${more('veh', `<p>${x('cxVehMore')}</p>`)}${rows(row(x('cxVehN', {n:money(adds)}), x('cxVehR', {n:money(C.min ? C.min.reaches : C.checklist.value + C.needed), of:money(C.checklist.of), c:money(C.candidates)}), ctl, '', on, !C.needed))}`;
+    return `${info('veh', [x('cxVehD', {n:money(C.checklist.value), of:money(C.checklist.of)}), x('cxVehMore')])}${rows(row(x('cxVehN', {n:money(adds)}), x('cxVehR', {n:money(C.min ? C.min.reaches : C.checklist.value + C.needed), of:money(C.checklist.of), c:money(C.candidates)}), ctl, '', on, !C.needed))}`;
   }
   // collectibles: the proven kinds and the experimental ones
   const COLL = ['magazines', 'bookswaps', 'cards', 'watches', 'magazinestyles', 'flamingos'];
@@ -538,24 +546,25 @@ window.CompletionTab = ctx => {
   const collFull = c => c.found + (c.hideoutHeld || 0) >= c.entries;
   function collectibles(C) {
     const on = new Set(S.P.collectibles?.categories || []), o = cardOpt();
-    const help = c => { const v = {e:money(c.entries), f:money(c.found), n:c.line?.value ?? '?', of:c.line?.of ?? (c.key === 'watches' ? 70 : 30)}; return x('cxK' + c.key, v)
-      + (c.key === 'cards' ? (c.turnedIn ? ' ' + (c.turnedIn === 1 ? x('cxTurned1') : x('cxTurnedN', {n:money(c.turnedIn)})) : '') + ' ' + x('cxZKcards2') : '')
-      + (c.key === 'watches' && c.hideoutHeld ? ' ' + (c.hideoutHeld === 1 ? x('cxHeld1') : x('cxHeldN', {n:c.hideoutHeld})) : '') + (EXP_COLL.includes(c.key) ? ' ' + x('cxCounts') : ''); };
+    const help = c => { const v = {e:money(c.entries), f:money(c.found), n:c.line?.value ?? '?', of:c.line?.of ?? (c.key === 'watches' ? 70 : 30)}; return info('coll-' + c.key, [x('cxK' + c.key, v),
+      c.key === 'cards' && c.turnedIn ? (c.turnedIn === 1 ? x('cxTurned1') : x('cxTurnedN', {n:money(c.turnedIn)})) : '', c.key === 'cards' ? x('cxZKcards2') : '',
+      c.key === 'cards' && c.setsButOne ? `<b>${x('cxZSets')}:</b> ${x('cxZSetsD')}` : '', c.key === 'cards' ? `<b>${x('cxGive')}:</b> ${x('cxZGiveD')}` : '',
+      c.key === 'watches' && c.hideoutHeld ? (c.hideoutHeld === 1 ? x('cxHeld1') : x('cxHeldN', {n:c.hideoutHeld})) : '', EXP_COLL.includes(c.key) ? x('cxCounts') : '']); };
     const cards = (C.categories || []).find(c=>c.key === 'cards'), left = (cards?.setsButOne?.teams || []).filter(q=>q.player), shown = ui.open.has('setsleft');
     // 1.2.7 his CARD SETS (#403, tested on an Xbox): one player per set stays on the map for Don't Touch My Deck
-    const sets = cards?.setsButOne ? `<label class="cx-check"><input type="checkbox" id="cx-sets" data-cx="sets" ${o.sets ? 'checked' : ''} ${ctx.blocked() ? 'disabled' : ''}><span>${x('cxZSets')} ${trial()}<small>${x('cxZSetsD')}</small></span></label>${left.length ? `<button type="button" class="cx-see" id="cx-setsleft" data-action="cxFold" data-k="setsleft" aria-expanded="${shown}">${icon('chevron')}<span>${x('cxZSetsLeft')}</span></button>${shown ? `<ul class="cx-chips">${left.map(q=>`<li>${esc(q.name)}: ${esc((q.leftOut || []).join(', '))}</li>`).join('')}</ul>` : ''}` : ''}` : '';
-    const pocket = `<div class="cx-pocket">${sets}<label class="cx-check"><input type="checkbox" id="cx-give" data-cx="give" ${o.give || o.sets ? 'checked' : ''} ${ctx.blocked() || o.sets ? 'disabled' : ''}><span>${x('cxGive')}<small>${x('cxZGiveD')}</small></span></label><label class="cx-who"><span>${x('cxWho')}</span><select id="cx-who" data-cx="who" ${ctx.blocked() ? 'disabled' : ''}>${['lucia', 'jason'].map(w=>`<option value="${w}" ${o.who === w ? 'selected' : ''}>${w === 'lucia' ? 'Lucia' : 'Jason'}</option>`).join('')}</select></label></div>`;
-    return `${note(x('cxCollD'))}${warn(`<p>${x('cxCollWarn')}</p>`)}${rows(collCats(C).map(c=>row(x('cxK_' + c.key), help(c), c.blocked ? pill(x('cxUnread')) : control({id:'coll-' + c.key, picked:on.has(c.key), will:'cxWillFound', undo:'cxCollUndo', add:'cxColl', data:{v:c.key}, label:'cxMarkFound', done:collFull(c), doneText:'cxAllFound', exp:EXP_COLL.includes(c.key)}), c.key === 'cards' ? pocket : '', on.has(c.key), collFull(c))).join('') + repairRows(C))}${flamingos(C)}`;
+    const sets = cards?.setsButOne ? `<label class="cx-check"><input type="checkbox" id="cx-sets" data-cx="sets" ${o.sets ? 'checked' : ''} ${ctx.blocked() ? 'disabled' : ''}><span>${x('cxZSets')} ${trial()}</span></label>${left.length ? `<button type="button" class="cx-see" id="cx-setsleft" data-action="cxFold" data-k="setsleft" aria-expanded="${shown}">${icon('chevron')}<span>${x('cxZSetsLeft')}</span></button>${shown ? `<ul class="cx-chips">${left.map(q=>`<li>${esc(q.name)}: ${esc((q.leftOut || []).join(', '))}</li>`).join('')}</ul>` : ''}` : ''}` : '';
+    const pocket = `<div class="cx-pocket">${sets}<label class="cx-check"><input type="checkbox" id="cx-give" data-cx="give" ${o.give || o.sets ? 'checked' : ''} ${ctx.blocked() || o.sets ? 'disabled' : ''}><span>${x('cxGive')} ${trial()}</span></label><label class="cx-who"><span>${x('cxWho')}</span><select id="cx-who" data-cx="who" ${ctx.blocked() ? 'disabled' : ''}>${['lucia', 'jason'].map(w=>`<option value="${w}" ${o.who === w ? 'selected' : ''}>${w === 'lucia' ? 'Lucia' : 'Jason'}</option>`).join('')}</select></label></div>`;
+    return `${info('coll', [x('cxCollD')], [x('cxCollWarn')])}<p class="cx-note" role="note">${x('cxZCollS')}</p>${rows(collCats(C).map(c=>row(x('cxK_' + c.key), esc(of(c.found, c.entries)), c.blocked ? pill(x('cxUnread')) : control({id:'coll-' + c.key, picked:on.has(c.key), will:'cxWillFound', undo:'cxCollUndo', add:'cxColl', data:{v:c.key}, label:'cxMarkFound', done:collFull(c), doneText:'cxAllFound', exp:EXP_COLL.includes(c.key)}), c.key === 'cards' ? pocket : '', on.has(c.key), collFull(c), help(c))).join('') + repairRows(C))}${flamingos(C)}`;
   }
   // his undo repairs: a row each, only with "Include experiments" on and only when his read reports something to undo
   function repairRows(C) {
     if (!ui.exp) return '';
     const R = {wyman_shells:C.repairs?.wymanShells?.swept || [], hideout_watches:C.repairs?.hideoutWatches?.stuck || []}, on = new Set(S.P.collectibles?.repair || []);
-    const one = (k, title, help, label) => !R[k].length ? '' : row(`${x(title)} ${pill(x('cxExpTag'), 'exp')}`, `${help} ${x('cxRepN', {n:money(R[k].length)})}`,
-      control({id:'rep-' + k, picked:on.has(k), will:'cxRepWill', undo:'cxRepairUndo', add:'cxRepair', data:{v:k}, label}), '', on.has(k));
+    const one = (k, title, help, risk, label) => !R[k].length ? '' : row(`${x(title)} ${pill(x('cxExpTag'), 'exp')}`, x('cxRepN', {n:money(R[k].length)}),
+      control({id:'rep-' + k, picked:on.has(k), will:'cxRepWill', undo:'cxRepairUndo', add:'cxRepair', data:{v:k}, label}), '', on.has(k), undefined, info('rep-' + k, help, [risk]));
     const n = R.wyman_shells.length;
-    return one('wyman_shells', 'cxRepW', `${x('cxRepWD')} ${x(n === 1 ? 'cxRepW1' : 'cxRepWN', {n:money(n), of:15})} ${x('cxRepWRisk')}`, 'cxRepWDo')
-      + one('hideout_watches', 'cxRepH', `${x('cxRepHD')} ${esc(R.hideout_watches.map(h=>h.name || h.owner).join(', '))}. ${x('cxRepHWhy')} ${x('cxRepHRisk')}`, 'cxRepHDo') + cardsBack(C, on) + magRows(C, on);
+    return one('wyman_shells', 'cxRepW', [x('cxRepWD'), x(n === 1 ? 'cxRepW1' : 'cxRepWN', {n:money(n), of:15})], x('cxRepWRisk'), 'cxRepWDo')
+      + one('hideout_watches', 'cxRepH', [`${x('cxRepHD')} ${esc(R.hideout_watches.map(h=>h.name || h.owner).join(', '))}.`, x('cxRepHWhy')], x('cxRepHRisk'), 'cxRepHDo') + cardsBack(C, on) + magRows(C, on);
   }
   // 2026-12-18 his MAGAZINE STYLES repairs (1.57.0, f04a4d8): the salon styles of the groups an older edit marked found, or the tattoo
   // magazines a bulk edit marked put back on the map (his default group). One at a time, never with the magazine styles marked
@@ -563,8 +572,8 @@ window.CompletionTab = ctx => {
     const M = C.repairs?.magazineStyles || {}, n = Number(M.toUnlock) || 0, back = (M.swept?.tattoo || []).length, marking = (S.P.collectibles?.categories || []).includes('magazinestyles');
     const ctl = (k, other, label, vars) => on.has(k) ? control({id:'rep-' + k, picked:true, will:'cxRepWill', undo:'cxRepairUndo', data:{v:k}})
       : (on.has(other) || (k === 'magazine_styles_back' && marking)) ? `<span class="cx-why">${x('cxZMagNot')}</span>` : btn(x(label, vars), 'cxRepair', {v:k}, '', false, 'cx-b-rep-' + k);
-    return (n && !M.problem ? row(`${x('cxZMagU')} ${pill(x('cxExpTag'), 'exp')}`, `${x('cxZMagUD')} ${x('cxZMagRisk')}`, ctl('magazine_styles_unlock', 'magazine_styles_back', 'cxZMagUDo', {n:money(n)}), '', on.has('magazine_styles_unlock')) : '')
-      + (back ? row(`${x('cxZMagB')} ${pill(x('cxExpTag'), 'exp')}`, `${x('cxZMagBD', {n:money(back)})} ${x('cxZMagRisk')}`, ctl('magazine_styles_back', 'magazine_styles_unlock', 'cxZMagBDo'), '', on.has('magazine_styles_back')) : '');
+    return (n && !M.problem ? row(`${x('cxZMagU')} ${pill(x('cxExpTag'), 'exp')}`, '', ctl('magazine_styles_unlock', 'magazine_styles_back', 'cxZMagUDo', {n:money(n)}), '', on.has('magazine_styles_unlock'), undefined, info('rep-magu', [x('cxZMagUD')], [x('cxZMagRisk')])) : '')
+      + (back ? row(`${x('cxZMagB')} ${pill(x('cxExpTag'), 'exp')}`, '', ctl('magazine_styles_back', 'magazine_styles_unlock', 'cxZMagBDo'), '', on.has('magazine_styles_back'), undefined, info('rep-magb', [x('cxZMagBD', {n:money(back)})], [x('cxZMagRisk')])) : '');
   }
   // 1.2.7 his CARDS BACK (#121): for each set ticked, one player's bulk-marked cards back to never found
   function cardsBack(C, on) {
@@ -574,7 +583,7 @@ window.CompletionTab = ctx => {
     const boxes = `<ul class="cx-chips">${ready.map(q=>`<li><label class="cx-check"><input type="checkbox" id="cx-cb-${esc(q.team)}" data-cx="cback" data-k="${esc(q.team)}" ${S.cb.has(q.team) ? 'checked' : ''} ${picked || ctx.blocked() ? 'disabled' : ''}><span>${esc(q.name)}<small>${esc((q.cards || []).join(', '))}</small></span></label></li>`).join('')}</ul>`;
     const ctl = withCards ? `<span class="cx-why">${x('cxZBackNot')}</span>` : picked ? control({id:'rep-cards_back', picked:true, will:'cxRepWill', undo:'cxRepairUndo', data:{v:'cards_back'}})
       : btn(x(S.cb.size ? 'cxZBackDo' : 'cxZBackPick'), 'cxRepair', {v:'cards_back'}, '', !S.cb.size, 'cx-b-rep-cards_back');
-    return row(`${x('cxZBack')} ${pill(x('cxExpTag'), 'exp')}`, `${x('cxZBackD')} ${x('cxZBackRisk')}`, ctl, boxes, picked);
+    return row(`${x('cxZBack')} ${pill(x('cxExpTag'), 'exp')}`, '', ctl, boxes, picked, undefined, info('rep-cards', [x('cxZBackD')], [x('cxZBackRisk')]));
   }
   const FL_STATES = ['recorded_found', 'zero', 'unknown', 'missing', 'duplicate'], flState = s => x('cxS_' + (FL_STATES.includes(s) ? s : 'unknown'));
   const flItems = () => (S.C?.collectibles?.categories || []).find(c=>c.key === 'flamingos')?.items;
@@ -587,7 +596,7 @@ window.CompletionTab = ctx => {
     const items = flItems(), open = ui.open.has('flamingos');
     if (!Array.isArray(items)) return '';
     const draw = () => { const r = flRows(), counts = FL_STATES.map(s=>`<li>${flState(s)} <b>${money(items.filter(i=>i.state === s).length)}</b></li>`).join('');
-      return `${note(x('cxFlD') + ' ' + x('cxFlMore'))}<ul class="cx-chips">${counts}</ul><div class="cx-find"><label class="cx-search">${icon('search')}<span class="screen-reader">${x('cxFlQ')}</span><input class="text-input" type="search" id="cx-fl-q" data-cx="fq" placeholder="${x('cxFlQ')}" value="${esc(ui.fq)}" autocomplete="off" spellcheck="false"></label><label class="cx-who"><span>${x('cxFlState')}</span><select id="cx-fl-s" data-cx="fs"><option value="">${x('cxFlAny')}</option>${FL_STATES.map(s=>`<option value="${s}" ${ui.fs === s ? 'selected' : ''}>${flState(s)}</option>`).join('')}</select></label></div>
+      return `${info('fl', [x('cxFlD'), x('cxFlMore')])}<ul class="cx-chips">${counts}</ul><div class="cx-find"><label class="cx-search">${icon('search')}<span class="screen-reader">${x('cxFlQ')}</span><input class="text-input" type="search" id="cx-fl-q" data-cx="fq" placeholder="${x('cxFlQ')}" value="${esc(ui.fq)}" autocomplete="off" spellcheck="false"></label><label class="cx-who"><span>${x('cxFlState')}</span><select id="cx-fl-s" data-cx="fs"><option value="">${x('cxFlAny')}</option>${FL_STATES.map(s=>`<option value="${s}" ${ui.fs === s ? 'selected' : ''}>${flState(s)}</option>`).join('')}</select></label></div>
         <p class="cx-note" id="cx-fl-n" role="status">${x('cxFlShow', {n:r.n, of:items.length})}</p><div class="cx-table" tabindex="0" role="region" aria-label="${x('cxFl')}"><table><thead><tr><th>${x('cxFlId')}</th><th>${x('cxFlState')}</th><th>${x('cxFlFlags')}</th><th>${x('cxFlTime')}</th><th>${x('cxFlIdx')}</th></tr></thead><tbody id="cx-fl-rows">${r.html}</tbody></table></div>`; };
     return `<div class="cx-sub"><button type="button" class="cx-see" id="cx-f-flamingos" data-action="cxFold" data-k="flamingos" aria-expanded="${open}">${icon('chevron')}<span>${x('cxFl')}</span>${pill(x('cxReadOnly'))}</button>${open ? draw() : ''}</div>`;
   }
@@ -602,7 +611,7 @@ window.CompletionTab = ctx => {
   function gangs(C) {
     const left = gangLeft(C), name = Object.fromEntries((C.gangs || []).map(g=>[g.key, g.name]));
     // 2.1.8 Show: the operations left (none of them is done)
-    return `${note(x('cxGangsD', {n:money(C.checklist.value), of:money(C.checklist.of)}) + ' ' + x('cxWhyGangs'))}${left.length && !hide(false) ? `<p class="cx-note"><b>${x('cxGangsLeft', {n:left.length})}</b></p><div class="cx-table" tabindex="0" role="region" aria-label="${x('cxGangs')}"><table><thead><tr><th>${x('cxGOp')}</th><th>${x('cxGGang')}</th><th>${x('cxFlState')}</th></tr></thead><tbody>${left.map(l=>`<tr><td>${esc(l.label || l.owner || l.id)}${l.hint ? `<small>${esc(l.hint)}</small>` : ''}</td><td>${esc(name[l.gang] || l.gang || '')}</td><td>${esc(phrase(l.state || ''))}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+    return `${note(x('cxGangsD', {n:money(C.checklist.value), of:money(C.checklist.of)}))}${info('gangs', [x('cxWhyGangs')])}${left.length && !hide(false) ? `<p class="cx-note"><b>${x('cxGangsLeft', {n:left.length})}</b></p><div class="cx-table" tabindex="0" role="region" aria-label="${x('cxGangs')}"><table><thead><tr><th>${x('cxGOp')}</th><th>${x('cxGGang')}</th><th>${x('cxFlState')}</th></tr></thead><tbody>${left.map(l=>`<tr><td>${esc(l.label || l.owner || l.id)}${l.hint ? `<small>${esc(l.hint)}</small>` : ''}</td><td>${esc(name[l.gang] || l.gang || '')}</td><td>${esc(phrase(l.state || ''))}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
   }
 
   // ---- 1.2.7: the extras of Save Garage 1.58 to 1.63.1, each a Trial (sgx/storyfixes, heistprep, rangerewards, encounters,
@@ -614,15 +623,15 @@ window.CompletionTab = ctx => {
     const D = S.P.storyFixes || {};
     return rows((C.fixes || []).map(f=>{ const raul = f.key === 'raulCall', st = SF_STATES.includes(f.state) ? f.state : 'unknown', on = !!D[f.key];
       const ctl = f.canFix ? control({id:'sf-' + f.key, picked:on, will:'cxPicked', undo:'cxSfUndo', add:'cxSf', data:{k:f.key}, label:'cxZSfDo'}) : '';
-      return row(`${raul ? x('cxZSfRaul') : esc(f.name)} ${trial()}`, `${raul ? x('cxZSfRaulD') + ' ' : ''}${x('cxZSf_' + st)}`, ctl, on ? note(x('cxZSfAfter')) : '', on, !f.canFix); }).join(''));
+      return row(`${raul ? x('cxZSfRaul') : esc(f.name)} ${trial()}`, x('cxZSf_' + st), ctl, on ? note(x('cxZSfAfter')) : '', on, !f.canFix, raul ? info('sf-raul', [x('cxZSfRaulD')]) : ''); }).join(''));
   }
   const HP_WHY = ['heist_done', 'not_active', 'no_missing_link', 'out_of_step', 'no_towers', 'all_towers'], hpWhy = w => x('cxZHpW_' + (HP_WHY.includes(w) ? w : 'not_active'));
   function heistPrep(C) {
     const I = C.intel, T = C.towers, P = S.P.heistPrep || {};
-    const intel = !I ? '' : row(`${x('cxZIntel')} ${trial()}`, `${x('cxZIntelD')} ${I.have || I.why === 'has_intel' ? x('cxZIntelHas') : I.canAdd ? '' : hpWhy(I.why)}`,
-      I.canAdd ? control({id:'hp-intel', picked:!!P.intel, will:'cxPicked', undo:'cxHpUndo', add:'cxHp', data:{k:'intel'}, label:'cxZIntelDo'}) : '', '', !!P.intel, !I.canAdd);
-    const towers = !T ? '' : row(`${x('cxZTowers', {n:T.count, of:T.of})} ${pill(x('cxExpTag'), 'exp')}`, `${x('cxZTowersD')} ${T.canRaise ? '' : hpWhy(T.why)}`,
-      !T.canRaise ? '' : !ui.exp && !P.towers ? onlyExp() : control({id:'hp-towers', picked:!!P.towers, will:'cxPicked', undo:'cxHpUndo', add:'cxHp', data:{k:'towers'}, label:'cxZTowersDo'}), '', !!P.towers, !T.canRaise);
+    const intel = !I ? '' : row(`${x('cxZIntel')} ${trial()}`, I.have || I.why === 'has_intel' ? x('cxZIntelHas') : I.canAdd ? '' : hpWhy(I.why),
+      I.canAdd ? control({id:'hp-intel', picked:!!P.intel, will:'cxPicked', undo:'cxHpUndo', add:'cxHp', data:{k:'intel'}, label:'cxZIntelDo'}) : '', '', !!P.intel, !I.canAdd, info('hp-intel', [x('cxZIntelD')]));
+    const towers = !T ? '' : row(`${x('cxZTowers', {n:T.count, of:T.of})} ${pill(x('cxExpTag'), 'exp')}`, T.canRaise ? '' : hpWhy(T.why),
+      !T.canRaise ? '' : !ui.exp && !P.towers ? onlyExp() : control({id:'hp-towers', picked:!!P.towers, will:'cxPicked', undo:'cxHpUndo', add:'cxHp', data:{k:'towers'}, label:'cxZTowersDo'}), '', !!P.towers, !T.canRaise, info('hp-towers', [x('cxZTowersD')]));
     return rows(intel + towers);
   }
   const srWhole = () => !!S.P.activities2?.lines?.includes('shootingranges') && !S.P.activities2.courses && !S.P.activities2.medals;
@@ -630,7 +639,7 @@ window.CompletionTab = ctx => {
     const on = !!S.P.rangeRewards, goldAll = C.gold >= C.courses || srWhole();
     const ctl = !C.missing ? pill(x('cxAllDone'), 'good') : on ? control({id:'rr', picked:true, will:'cxPicked', undo:'cxUndo', data:{f:'rangeRewards'}})
       : !ui.exp ? onlyExp() : !goldAll ? `<span class="cx-why">${x('cxZRrGold', {n:C.gold, of:C.courses})}</span>` : control({id:'rr', add:'cxRr', data:{}, label:'cxZRrDo', vars:{n:C.missing}, exp:true});
-    return `${note(x('cxZRrD'))}${rows(row(x('cxZRrN', {n:C.given, of:C.total}), '', ctl, `<ul class="cx-chips">${(C.rewards || []).filter(r=>!hide(!!r.given)).map(r=>`<li class="${r.given ? 'good' : ''}">${esc(r.name || r.id)}${r.given ? ` <small>${x('cxDone')}</small>` : ''}</li>`).join('')}</ul>`, on, !C.missing))}`;
+    return `${info('rr', [x('cxZRrD')])}${rows(row(x('cxZRrN', {n:C.given, of:C.total}), '', ctl, `<ul class="cx-chips">${(C.rewards || []).filter(r=>!hide(!!r.given)).map(r=>`<li class="${r.given ? 'good' : ''}">${esc(r.name || r.id)}${r.given ? ` <small>${x('cxDone')}</small>` : ''}</li>`).join('')}</ul>`, on, !C.missing))}`;
   }
   function encounters(C) {
     const picked = new Set(S.P.encounters?.families || []), o = C.others || {};
@@ -638,13 +647,13 @@ window.CompletionTab = ctx => {
       const ctl = !f.canReset ? (f.records ? `<span class="cx-why">${x('cxZEncFree')}</span>` : '') : on ? control({id:'enc-' + f.id, picked:true, will:'cxPicked', undo:'cxEncUndo', data:{k:f.id}})
         : !ui.exp ? onlyExp() : control({id:'enc-' + f.id, add:'cxEnc', data:{k:f.id}, label:'cxZEncDo', exp:true});
       return row(`${esc(encName(f.id))} ${pill(x('cxExpTag'), 'exp')}`, `${f.records ? x('cxZEncRec', {n:f.records, m:f.never}) : x('cxZEncNone')} ${tested}`, ctl, '', on, !f.canReset); };
-    return `${note(x('cxZEncD'))}${rows((C.families || []).map(one).join(''))}${o.families ? note(x('cxZEncOthers', {n:o.families})) : ''}`;
+    return `${info('enc', [x('cxZEncD'), o.families ? x('cxZEncOthers', {n:o.families}) : ''])}${rows((C.families || []).map(one).join(''))}`;
   }
   function awards(C) {
     const on = !!S.P.awards, full = C.done >= C.of;
     const ctl = full ? pill(x('cxAllDone'), 'good') : on ? control({id:'awards', picked:true, will:'cxPicked', undo:'cxUndo', data:{f:'awards'}}) : !ui.exp ? onlyExp()
       : control({id:'awards', add:'cxAw', data:{}, label:'cxZAwDo', vars:{n:C.of}, exp:true});
-    return `${warn(`<p>${x('cxTrophy')}</p>`)}${rows(row(`${x('cxZAw')} ${pill(x('cxExpTag'), 'exp')}`, `${x('cxOf', {n:C.done, of:C.of})} · ${x('cxZAwD', {of:C.of})}`, ctl, '', on, full))}`;
+    return `${warn(`<p>${x('cxTrophy')}</p>`)}${rows(row(`${x('cxZAw')} ${pill(x('cxExpTag'), 'exp')}`, x('cxOf', {n:C.done, of:C.of}), ctl, '', on, full, info('awards', [x('cxZAwD', {of:C.of})])))}`;
   }
   const otOffered = C => (C.tasks || []).filter(q=>q.state === 'offered');
   function sidemissions(C) {
@@ -652,7 +661,7 @@ window.CompletionTab = ctx => {
     // 2.1.8 Show: the tasks offered are all left to do
     const list = !offered.length ? note(x('cxZOtNone')) : hide(false) ? none() : !ui.exp ? onlyExp()
       : `<div class="cx-acts">${btn(x('cxZOtAll', {n:offered.length}), 'cxOtAll', {}, '', picked.size >= offered.length, 'cx-ot-all')}${btn(x('cxNone'), 'cxOtNone', {}, 'quiet', !picked.size, 'cx-ot-none')}</div><ul class="cx-chips">${offered.map(q=>`<li><label class="cx-check"><input type="checkbox" id="cx-ot-${esc(q.id)}" data-cx="ot" data-k="${esc(q.id)}" ${picked.has(q.id) ? 'checked' : ''} ${ctx.blocked() ? 'disabled' : ''}><span>${esc(q.title || tv('cxZOtUnnamed', {id:q.id}))}</span></label></li>`).join('')}</ul>`;
-    return `<div class="cx-intro">${note(x('cxZOtD'))}${pill(x('cxExpTag'), 'exp')}</div>${note(x('cxZOtN', {n:offered.length}))}${list}`;
+    return `<div class="cx-intro">${info('ot', [x('cxZOtD')])}${pill(x('cxExpTag'), 'exp')}</div>${note(x('cxZOtN', {n:offered.length}))}${list}`;
   }
   function missions(C) {                                                          // read only: the story, chapter by chapter
     const next = (C.missions || []).find(m=>m.id === C.upNext);

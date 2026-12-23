@@ -1,0 +1,390 @@
+/* 2026-12-22 Character Studio (Trial): ui/studio.js. Astra XO by JazzBuzz, GPL-3.0. One frame round the pages it holds: the bar on top
+   (who, the one search, Undo, Redo, Share, the doors), the Look builder's figure on the left (its own parts are laid out here: its rail is
+   not shown, the studio's categories take its place), the categories in four groups, the kinds and the cards on the right. The Look
+   builder's colours: pink for Lucia, blue for Jason. Wide: figure | categories | cards; 1100 px: the categories go into one row above;
+   760 px: one column. Calm motion, none for who wants less; forced colours keep every frame. */
+.sto{--lkb-c:255,79,154;--sto-fig:clamp(400px,calc(100vh - 350px),880px);container:sto/inline-size;display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:var(--r-xl,22px);
+  background:linear-gradient(170deg,rgba(var(--lkb-c),.09),rgba(255,255,255,.01) 38%),var(--card,#150D2C);box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08)),var(--sh-card,none);
+  font:500 13px/1.45 var(--font-ui,system-ui);color:var(--ink,#FFF5FA)}
+.sto[data-who="jason"]{--lkb-c:63,169,255}
+.sto .ico{width:16px;height:16px;flex:none}.sto .lkb-ph .ico{width:36%;height:36%}   /* (2026-12-23: a drawn icon in place of a picture keeps its size) */
+.sto button{font:inherit;color:inherit}
+.sto :focus-visible{outline:2px solid var(--cyan-hi,#8AF4FB);outline-offset:2px}
+
+/* ---- the bar ---- */
+.sto-top{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;padding:2px 2px 10px;border-bottom:1px solid var(--line,rgba(255,255,255,.08))}
+.sto-trial{cursor:help;border:0;font:800 10.5px/1 var(--font-ui)}
+.sto .sto-apply{min-height:38px;padding:0 14px;white-space:nowrap;font-size:13px}
+.sto-more{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-4px 2px 0}
+.sto-more[hidden]{display:none}
+.sto-title{display:flex;align-items:center;gap:7px;margin:0 6px 0 2px;font:800 18px/1 var(--font-display,var(--font-ui));letter-spacing:-.01em;white-space:nowrap}
+.sto-title span{background:var(--g-title,linear-gradient(96deg,#FFE7B8,#FF3D9A));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sto-title .ico{width:22px;height:22px;color:rgb(var(--lkb-c))}
+.sto-segs{display:flex;padding:3px;border-radius:12px;background:var(--field,#0D0820);box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.14))}
+.sto-seg{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:2px 12px 2px 3px;border-radius:9px;cursor:pointer;font:700 13px/1 var(--font-ui);color:var(--muted,#BBAEDB);transition:background-color .16s,color .16s}
+.sto-seg .face,.sto-seg svg{width:28px;height:28px;border-radius:50%;flex:none}
+.sto-seg.on{color:var(--ink,#fff);background:linear-gradient(160deg,rgba(var(--lkb-c),.55),rgba(var(--lkb-c),.22));box-shadow:0 6px 16px -8px rgba(var(--lkb-c),.9)}
+.sto-find{flex:1 1 260px;display:flex;align-items:center;gap:8px;min-width:160px;min-height:40px;padding:0 12px;border-radius:12px;background:var(--field,#0D0820);
+  box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.14));transition:box-shadow .16s}
+.sto-find:focus-within{box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.85),0 0 0 3px rgba(var(--lkb-c),.18)}
+.sto-find .ico{color:rgb(var(--lkb-c))}
+.sto-q{all:unset;flex:1;min-width:0;font:600 14px/1 var(--font-ui);color:var(--ink,#fff)}
+.sto-q::placeholder{color:var(--faint,#A08FCB)}
+.sto-q::-webkit-search-cancel-button{filter:invert(1) opacity(.6)}
+.sto-acts{display:flex;align-items:center;gap:6px;flex:none}
+.sto-btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 11px;border-radius:var(--r-sm,10px);cursor:pointer;
+  font:650 12.5px/1 var(--font-ui,system-ui);color:var(--ink-2,#E7DCF6);background:var(--tile-2,rgba(255,255,255,.06));box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.14));transition:background-color .16s,box-shadow .16s,color .16s}
+.sto-btn .ico{color:rgb(var(--lkb-c))}
+.sto-btn:hover{color:var(--ink,#fff);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.7)}
+.sto-btn.ic{width:36px;padding:0}
+.sto-btn.ic span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sto-btn.small{min-height:30px;font-size:12px}
+.sto-btn.hot{color:var(--dark,#1B0714);background:rgb(var(--lkb-c));box-shadow:none}
+.sto-btn.hot .ico{color:inherit}
+.sto-btn.on{color:var(--ink,#fff);background:rgba(var(--lkb-c),.3);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.8)}
+.sto-btn.door{background:linear-gradient(160deg,rgba(var(--lkb-c),.16),rgba(255,255,255,.03))}
+.sto-link{all:unset;cursor:pointer;padding:4px 6px;border-radius:6px;font:600 12px/1 var(--font-ui);color:var(--muted,#BBAEDB);text-decoration:underline;text-underline-offset:3px}
+.sto-link:hover{color:var(--ink,#fff)}
+.sto-also{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:-2px 2px 0;font:600 12.5px/1.3 var(--font-ui);color:var(--muted,#BBAEDB)}
+.sto-also[hidden]{display:none}
+.sto-also.code{padding:7px 10px;border-radius:var(--r-sm,10px);color:var(--ink,#fff);background:rgba(var(--lkb-c),.12);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.4)}
+.sto-chip{all:unset;cursor:pointer;padding:6px 10px;border-radius:999px;font:650 12px/1 var(--font-ui);color:var(--ink-2,#E7DCF6);background:var(--tile-2,rgba(255,255,255,.06));box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.14))}
+.sto-chip:hover{box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.7)}
+
+/* ---- the work area: the Look builder's own parts and the studio's, in one grid ---- */
+/* 2026-12-23 FRAME (first-time users #18): "Your look" never slides under the sticky figure. A window of 860 px and more: the figure and the list
+   under it share the window's height, both stay in view, the list scrolls inside itself. A lower window: the list goes under the cards
+   (its own column, never under the figure). The figure stops above the page's bottom bar (about 84 px) */
+/* 2026-12-23 SIZES (the owner: "make the hair icons a bit smaller ... because we need more space for the dummy"): ONE card size for every shelf, set
+   here and nowhere else (hair, clothes, shoes, people, tattoos, make-up, and the Outfits, Clothes shop and NPC clothes pages): --sto-card is the
+   least width of a card, --sto-n how many stand in a row; the shelf is just that wide, the figure gets all the rest */
+.sto-work{--sto-card:112px;--sto-n:5;--sto-shelf:calc(var(--sto-n)*(var(--sto-card) + 7px) + 17px)}
+@container sto (max-width:1559px){.sto-work{--sto-n:4}}
+@container sto (max-width:1279px){.sto-work{--sto-n:3}}
+@container sto (max-width:1100px){.sto-work{--sto-card:108px}}
+@container sto (max-width:900px){.sto-work{--sto-card:96px}}
+.sto .lkb-pick small,.sto-page .bx-card .bx-name{-webkit-line-clamp:3}            /* (small cards: a long name takes a third line, so it is read whole) */
+.sto .lkb-grid,.sto-page .bx-grid{grid-template-columns:repeat(var(--sto-n),minmax(0,1fr));gap:7px}
+@container sto (max-width:760px){.sto .lkb-grid,.sto-page .bx-grid{grid-template-columns:repeat(auto-fill,minmax(min(var(--sto-card),31%),1fr))}}   /* one column: as many as fit, three on a phone */
+/* the pages it holds: the same small cards as the Look builder's (less space round them, the words of a card and its buttons smaller, none cut) */
+.sto-page>.ecat-pane{margin:0;padding:10px}
+.sto-page .oz-g-ready{margin:14px 8px 0}.sto-page .oz-g-ready::before{inset:-9px -8px -10px;border-radius:16px}.sto-page .oz-sec:not(.oz-g-ready){margin-left:8px;margin-right:8px}
+.sto-page .bx-card{border-radius:12px}
+.sto-page .bx-card .bx-name{margin:6px 7px 0;font-size:12px;line-height:1.25}.sto-page .bx-card .bx-note{margin:1px 7px 7px;font-size:11px}
+.sto-page .oz-num{left:5px;top:5px;width:23px;height:23px;font-size:12px}.sto-page .oz-quick{top:5px;right:5px;width:30px;height:30px}.sto-page .oz-quick .ico{width:16px;height:16px}
+.sto-page .oz-plus .ico{width:52px;height:52px;padding:13px}
+.sto-page .oz-place-acts{flex-wrap:wrap;justify-content:center;gap:4px;margin:auto 6px 7px}
+.sto-page .oz-place-acts .oz-btn{flex:1 1 0;min-width:min-content;min-height:30px;padding:2px 4px;border-radius:9px;font-size:11.5px}.sto-page .oz-place-acts .oz-btn.ic{flex:none;width:28px;min-width:0}
+.sto-page .oz-place-acts .oz-btn:not(.ic)>.ico{display:none}.sto-page .oz-place-acts .oz-btn>span{overflow:visible;white-space:normal;line-height:1.12}   /* (two lines where one is too short) */
+@container sto (max-width:760px){.sto .lkb-pick small,.sto-page .bx-card .bx-name{-webkit-line-clamp:4}
+  .sto-page .cl-dots{margin:1px 4px 5px}.sto-page .cl-dot{min-width:9px}.sto-page .cl-dot i{width:9px;height:9px}.sto-page .cl-more{margin-left:1px;padding:0 2px}
+  .sto .lkb-cfoot .lkg-raw{gap:1px;max-width:100%}.sto .lkb-cfoot .lkg-raw code{min-width:0;overflow:hidden;font-size:10px}.sto .lkb-cfoot .lkg-rawcopy{flex:none;width:18px}
+  .sto-page .nwp-card .nwp-code{white-space:normal}}                               /* (a phone's card: the dots, "+4" and the code whole) */
+.sto-page .nwp-card .nwp-code{margin-top:-5px;font-size:10.5px}
+.sto-page :is(.nwp-btn,.nwp-on){gap:4px;min-height:30px;margin:auto 6px 7px;padding:0 5px;border-radius:9px;font-size:12px}.sto-page :is(.nwp-btn,.nwp-on) .ico{flex:none;width:14px;height:14px}
+.sto-work{container:lkb/inline-size;display:grid;gap:0 12px;grid-template-columns:minmax(500px,1fr) 168px var(--sto-shelf);grid-template-rows:auto auto auto auto auto 1fr auto;
+  grid-template-areas:"tools tools tools" "paste paste paste" "kept kept kept" "fig cats khead" "fig cats cards" "fig cats build" "warn warn warn";align-items:start;
+  --sto-top:72px;--sto-room:calc(100vh - var(--sto-top) - 84px)}
+.sto-figcol,.sto-figcol>.ecat-pane,.sto-figcol .lkb,.sto-figcol .lkb-main{display:contents}
+.sto-figcol .lkb>*,.sto-figcol .lkb-main>*{grid-column:1 / -1;min-width:0}   /* anything new of the Look builder: a row of its own, never lost */
+/* 2026-12-23 FRAME (wish LOOKBUILDER-6): the ideas are seen at once, not behind More: Start from now, Build from IDs, Surprise me, Non-stop,
+   Wild ideas, My looks, Look #, Photo in one calm row of small buttons (it wraps on a laptop, moves sideways on a phone) */
+.sto-figcol .lkb-bar{grid-area:tools;gap:5px;padding:6px 8px;border:0;border-radius:var(--r-md,14px);background:var(--tile-1,rgba(255,255,255,.03));box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08))}
+.sto-figcol .lkb-bar .lkb-btn{min-height:30px;padding:0 10px;font-size:12px}
+.sto-figcol .lkb-bar .lkb-lookno input{field-sizing:content;width:auto;min-width:9ch;max-width:16ch;min-height:30px;padding:0 10px}   /* (the lead, 1536 and 1920: "Lool": its words whole at every width) */
+.sto-figcol .lkb-bar .lkb-title,.sto-figcol .lkb-bar .lkb-segs{display:none}   /* the studio's bar has them */
+.sto-figcol .lkb-bar .lkb-make{display:none}                                     /* the studio's bar has Apply */
+.sto-figcol .lkb-trialnote{display:none}                                         /* the Trial chip of the bar says it */
+.sto-figcol .lkb-keeps{grid-area:kept;display:flex;flex-direction:column;gap:6px;margin:0 0 8px}   /* 2026-12-23 BRIDGE (OLD-1): "Put them back", "a newer save: Download", above the figure */
+.sto-figcol .lkb-keeps:empty{display:none}
+.sto-figcol .ap-bar{grid-area:paste}
+.sto:not([data-paste="1"]) .sto-figcol .ap-bar{display:none}                       /* "Paste anything" opens from the bar (the search takes codes too) */
+.sto-figcol .lkb-rail{display:none}                                              /* the studio's categories take its place */
+.sto-figcol .lkb-stagebox{grid-area:fig;position:sticky;top:var(--sto-top);z-index:1;height:var(--sto-fig);border-radius:var(--r-lg,16px);box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08))}
+.sto-figcol .lkb-shelf{grid-area:cards;overflow:visible;border:0;border-radius:var(--r-lg,16px);box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08));min-height:420px}
+.sto-figcol .lkb-shelf .lkb-q{display:none}                                       /* one search bar: the studio's */
+.sto-figcol .lkb-build{grid-area:build;overflow:visible;border:0;border-radius:var(--r-lg,16px);box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08));margin-top:12px}
+.sto-figcol .lkb-foot{position:static}                                          /* nothing of the list ever lies under it (LIVE F4) */
+.sto-figcol .lkb-foot .lkb-apply,.sto-figcol .lkb-foot .lkb-next{display:none}    /* the studio's bar has Review changes (and the page's bottom bar): once is enough */
+.sto[data-mode="page"] .sto-figcol .lkb-shelf{display:none}
+/* the boxes beside the figure, never over it (the owner: "next to him a box of glasses, on top a box of hat"); every box keeps its name;
+   Share is the studio's (its bar), not over the face. A narrow figure room: one box column a side, the boxes a little smaller.
+   The scene behind the figure goes over the whole room, under the boxes (ui/look-wear.css): a strip between two black sides looked cut */
+.sto .lkb-stagebox{--b:clamp(40px,calc((var(--sto-fig) - 120px)/11 - 16px),54px)}   /* a little smaller boxes, so the figure gets about 300 px at 1720 */
+.sto #lkb-share-fig{display:none}
+.sto .lkg{margin-top:52px}
+/* one box column a side only where all rows fit above the camera row (LIVE F11: a lower room keeps two columns, so the Shoes box is never cut); the
+   cards and the notes start beside that one column. 2026-12-23 SIZES: --rows: eleven boxes, twelve with Jason's beard */
+.sto .lkb-stagebox{--rows:11;--rowgap:3px}
+.sto .lkb-stagebox:has(.lkg>.lkg-box:nth-child(12)){--rows:12;--rowgap:1px}
+@container lkbstage (max-width:520px) and (min-height:800px){
+  .sto .lkg{--b:clamp(34px,calc((100cqh - 121px)/var(--rows) - 22px),54px);grid-template-columns:calc(var(--b) + 12px);grid-auto-rows:calc(var(--b) + 19px);max-height:calc(100% - 52px - 56px)}
+  .sto .lkg-b small{display:block;font-size:9.5px}
+  .sto .lkg-card,.sto .lkb-stage{--side:calc(clamp(34px,calc((100cqh - 121px)/var(--rows) - 22px),54px) + 26px)}
+}
+.sto-page{grid-area:cards;min-width:0;container:stopage/inline-size}
+.sto-page .cl .bx-cat{flex:0 0 auto}
+/* 2026-12-23 FRAME (the lead's walk at 1366x768: under "Paste a code" the info line and the list of kinds hid every outfit picture): in the
+   studio the line is a small "i" (its words on pointing or focus, and as its title), the kinds one line of chips that moves sideways */
+.sto-page .oz-paste{--h:40px;min-height:40px;font-size:14px}.sto-page .oz .bx-top{gap:6px;margin-bottom:8px;padding:6px}.sto-page .oz .bx-search input{min-height:38px;font-size:14px}
+.sto-page .oz-g-ready+.oz-sec{margin-top:26px}
+/* (the lead: at 1366 and 1280 the first outfit cards 24 px under the bottom bar) the search and its filter in one line, a group's header in
+   one line (its sentence as the title of the header, the name, the number, See all), so the first cards come up */
+.sto-page .oz .bx-top{flex-wrap:nowrap}.sto-page .oz .bx-top .bx-search{flex:1 1 auto;min-width:0}.sto-page .oz .bx-top>*{flex-shrink:1}
+.sto-page .oz-head{flex-wrap:nowrap;gap:5px 6px;margin-bottom:8px}.sto-page .oz-head h3{gap:6px;font-size:16px;flex-wrap:nowrap;min-width:0}.sto-page .oz-head h3 em{font-size:11px;padding:3px 7px}
+.sto-page .oz-head p{display:none}.sto-page .oz-head .oz-all{margin-left:auto;white-space:nowrap;flex:none}
+.sto-page .oz-head h3{display:flex;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sto-page .oz-head h3 em{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sto-page .oz-head:has(.oz-all) small{display:none}   /* 2026-12-23 (the lead's walk): "See all 8" says the number; with both the button stood past the box's edge */   /* (the first outfits come up: lower bars above them) */
+.sto-page .oz-what{display:flex;align-items:flex-start;gap:6px;max-width:100%;margin:8px 2px 6px;cursor:help;border-radius:8px}
+.sto-page .oz-what>span{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px}   /* one line of it (the lone sign looked like a leftover); the whole sentence with the pointer or the keyboard on it */
+.sto-page .oz-what:is(:hover,:focus,:focus-within)>span{white-space:normal}
+.sto-page .oz-what:focus-visible{outline:2px solid var(--cyan-hi,#8AF4FB);outline-offset:2px}.sto-page .cl .bx-cat span{overflow:visible}   /* (the lead's walk: the Clothes shop's groups were bare icons with numbers: their words stay) */
+/* 2026-12-23 (the lead's walk): Create your outfit has its own code box and "How it works": the page's paste button and the lone "i" above them go */
+.sto-page .oz:has(>.oz-pane>.oz-make)>:is(.oz-bar,.oz-what){display:none}
+/* 2026-12-23 FRAME (#28): Outfits, the Clothes shop and NPC clothes use the whole width of the shelf: where it is narrow their groups go
+   above the cards as pills that wrap (all in view), never a side column that leaves the cards 90 px */
+@container stopage (max-width:820px){
+  .sto-page .bx{grid-template-columns:minmax(0,1fr);gap:10px}
+  .sto-page .bx-side{position:static;flex-direction:row;flex-wrap:wrap;max-height:none;overflow:visible;padding:6px}
+  .sto-page .oz .bx-side{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;padding-right:30px;
+    -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent)}
+  .sto-page .oz .bx-cat{flex:none}
+  .sto-page .bx-h{display:none}
+  .sto-page .bx-cat{grid-template-columns:auto auto auto;min-height:36px;white-space:nowrap}
+}
+/* 2026-12-23 (the lead's walk on a phone): the search box was 75 px beside "Tested on a PS5", and the group names were cut */
+@container stopage (max-width:340px){
+  .sto-page .oz .bx-top{flex-wrap:wrap}.sto-page .oz .bx-top .bx-search{flex:1 1 100%}
+  .sto-page .oz-head h3{font-size:15px;line-height:1.15;white-space:normal}.sto-page .oz-head h3 em{display:none}
+}
+.sto[data-mode="lb"] .sto-page{display:none}
+.sto-page .ecat-pane-head{display:none}                                           /* the studio's title says it */
+.sto-page .oz-people,.sto-page .oz-tabs,.sto-page .cl-who{display:none}           /* who and the tabs: the studio's bar and kinds */
+.sto-host{padding:12px;border-radius:var(--r-lg,16px);background:var(--lkb-panel,rgba(16,9,34,.55));box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08))}
+
+/* the categories */
+.sto-cats{grid-area:cats;position:sticky;top:var(--sto-top);display:flex;flex-direction:column;gap:12px;max-height:var(--sto-room);overflow-y:auto;padding:10px 8px;border-radius:var(--r-lg,16px);
+  background:var(--rail,#0D081E);box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08));scrollbar-width:thin}
+.sto-grp{display:flex;flex-direction:column;gap:2px}
+.sto-gh{margin:0 0 4px;padding:0 8px;font:800 10.5px/1 var(--font-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--faint,#A08FCB)}
+.sto-cat{all:unset;box-sizing:border-box;position:relative;display:flex;align-items:center;gap:9px;min-height:38px;padding:6px 10px;border-radius:10px;cursor:pointer;
+  font:650 13px/1.2 var(--font-ui);color:var(--ink-2,#E7DCF6);transition:background-color .14s,color .14s,box-shadow .14s}
+.sto-cat .ico{width:18px;height:18px;color:var(--muted,#BBAEDB)}
+.sto-cat:hover{background:rgba(var(--lkb-c),.1);color:var(--ink,#fff)}
+.sto-cat.on{color:var(--ink,#fff);background:linear-gradient(160deg,rgba(var(--lkb-c),.42),rgba(var(--lkb-c),.14));box-shadow:inset 3px 0 0 rgb(var(--lkb-c))}
+.sto-cat.on .ico{color:rgb(var(--lkb-c))}
+.sto-cn{flex:1;min-width:0}
+.sto-badge{min-width:18px;height:18px;padding:0 5px;border-radius:9px;display:inline-grid;place-items:center;font:800 11px/1 var(--font-num,inherit);color:var(--dark,#1B0714);background:rgb(var(--lkb-c))}
+.sto-dot{display:none;position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:rgb(var(--lkb-c));box-shadow:0 0 8px rgba(var(--lkb-c),.9)}
+.sto-cat.dot .sto-dot{display:block}
+.sto-cat.dot .sto-badge+.sto-dot{display:none}
+
+/* the open category: its title, one plain line, its kinds */
+.sto-khead{grid-area:khead;display:flex;flex-direction:column;gap:9px;min-width:0}
+.sto-khead.none{display:none}
+.sto-kt h3{display:flex;align-items:center;gap:8px;margin:0;font:800 17px/1.15 var(--font-display,var(--font-ui))}
+.sto-kt h3 .ico{width:20px;height:20px;color:rgb(var(--lkb-c))}
+.sto-kt p{margin:3px 0 0;font:500 12.5px/1.35 var(--font-ui);color:var(--muted,#BBAEDB)}
+.sto-kinds{display:flex;flex-wrap:wrap;gap:6px}
+.sto-kind{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:999px;cursor:pointer;font:650 12.5px/1 var(--font-ui);
+  color:var(--ink-2,#E7DCF6);background:var(--tile-2,rgba(255,255,255,.06));box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.14));transition:background-color .14s,box-shadow .14s,color .14s}
+.sto-kind small{font:700 11px/1 var(--font-num,inherit);color:var(--faint,#A08FCB)}
+.sto-kind:hover{box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.7)}
+.sto-kind.on{color:var(--dark,#1B0714);background:rgb(var(--lkb-c));box-shadow:none}
+.sto-kind.on small{color:inherit;opacity:.75}
+
+/* the doors back, above Body sliders and Character Swap, and the bar of the old pages */
+.sto-door{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 10px;padding:8px 10px;border-radius:var(--r-md,14px);font:600 12.5px/1.35 var(--font-ui);color:var(--muted,#BBAEDB);
+  background:var(--card,#150D2C);box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08));--lkb-c:255,79,154}
+.sto-door .ico{width:16px;height:16px;color:rgb(var(--lkb-c))}
+
+/* 1100 px and less: the categories in one row above the cards */
+@container sto (max-width:1180px){.sto-title span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.sto-seg{padding-right:9px}}
+/* 2026-12-23 FRAME (the lead's walk at 1536x864, 1366x768, 1280x800: the categories stood as a block of lines over the figure, only its upper
+   half was in view): from 861 to 1100 px the same three columns as on a big screen, smaller: the categories a narrow column (icon and word),
+   the figure as high as the window leaves between the page's bars and the studio's own (the whole figure and its view bar in view), the shelf */
+@container sto (max-width:1100px){
+  .sto-work{grid-template-columns:118px minmax(0,1fr) var(--sto-shelf);gap:0 10px;grid-template-rows:auto;grid-template-areas:"tools tools tools" "paste paste paste" "kept kept kept" "cats fig khead" "cats fig cards" "cats fig build" "warn warn warn"}
+  .sto-work{--sto-fig:clamp(370px,calc(100vh - 281px),880px)}                     /* (193 px of bars above it, the page's bar below: 20 px free) */
+  .sto-cats{gap:4px;padding:6px 5px;overflow-y:auto;overscroll-behavior:contain}
+  .sto-grp{gap:1px}.sto-grp+.sto-grp{padding-top:4px;border-top:1px solid var(--line,rgba(255,255,255,.08))}
+  .sto-gh{display:none}                                                            /* (the lines between the groups say it; the words are on the big screen) */
+  .sto-cat{min-height:30px;padding:3px 6px;gap:6px;font-size:11.5px;line-height:1.15}
+  .sto-cat .ico{width:16px;height:16px}
+  .sto-cn{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+  .sto-badge{min-width:16px;height:16px;font-size:10px;padding:0 4px}
+  .sto-figcol .lkb-bar{padding:4px 6px}.sto-figcol .lkb-bar .lkb-btn{min-height:28px;padding:0 8px}.sto-figcol .lkb-bar .lkb-lookno input{min-height:28px}
+}
+/* 761 to 800 px: two columns, the categories one line above that moves sideways (wheel or finger), the figure whole */
+@container sto (max-width:800px){
+  .sto-work{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-areas:"tools tools" "paste paste" "kept kept" "cats cats" "fig khead" "fig cards" "fig build" "warn warn"}
+  .sto-work{--sto-fig:clamp(380px,calc(100vh - 338px),880px)}
+  .sto-cats{position:static;flex-direction:row;flex-wrap:nowrap;gap:6px 12px;max-height:none;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;padding:6px 30px 6px 8px;
+    -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent)}
+  .sto-grp{flex-direction:row;flex-wrap:nowrap;align-items:center;gap:3px;flex:none;max-width:none}.sto-grp+.sto-grp{padding-top:0;border-top:0}
+  .sto-gh{display:block;margin:0 2px 0 0;padding:0 4px}
+  .sto-cat{min-height:32px;padding:4px 9px;gap:6px;font-size:12.5px;white-space:nowrap}
+  .sto-cn{display:inline;overflow:visible}
+  .sto-cat.on{box-shadow:inset 0 -3px 0 rgb(var(--lkb-c))}
+}
+/* 760 px and less: one column, the figure first */
+@container sto (max-width:760px){
+  .sto{padding:8px}
+  .sto-work{grid-template-columns:minmax(0,1fr);grid-template-areas:"tools" "paste" "kept" "cats" "fig" "khead" "cards" "build" "warn"}
+  .sto-figcol .lkb-stagebox{position:relative;top:auto;height:min(62vh,560px)}
+  .sto-top{flex-wrap:wrap}
+  .sto-find{flex-basis:100%;order:9}
+  /* 2026-12-23 FRAME (#31): the phone. The buttons of the bar wrap, Review changes gets a line of its own (never off the screen); a finger
+     on the figure moves the page up and down (turning stays sideways) */
+  .sto-acts{flex:1 1 100%;flex-wrap:wrap}
+  /* the phone: the categories in one line that moves sideways (finger or wheel), its end fades so more is seen to be there */
+  .sto-cats{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;padding-right:30px;
+    -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent)}
+  .sto-grp{flex-wrap:nowrap;max-width:none}
+  .sto-figcol .lkb-bar{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;padding-right:30px;
+    -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent)}
+  .sto-figcol .lkb-bar>*{flex:none}.sto-figcol .lkb-bar .lkb-grow{display:none}
+  .sto .sto-apply{flex:1 1 100%;justify-content:center}
+  .sto-figcol .lkb-stage canvas{touch-action:pan-y}
+}
+/* a phone's narrow figure room: one small box column a side when the rows fit (the figure keeps the middle), the boxes and their x
+   above the camera row, the x in the corner of its box (its middle stays free to press) */
+@container lkbstage ((max-width:430px) and (min-height:480px) and (max-height:799.9px)) or ((max-width:339.9px) and (max-height:799.9px)){
+  .sto .lkg{--b:clamp(21px,calc((100cqh - 118px)/var(--rows) - 6px - var(--rowgap)),44px);grid-template-columns:calc(var(--b) + 12px);grid-auto-rows:calc(var(--b) + 6px);row-gap:var(--rowgap);max-height:calc(100% - 52px - 56px)}   /* (the last box whole) */
+  .sto .lkg-card,.sto .lkb-stage{--side:calc(clamp(21px,calc((100cqh - 118px)/var(--rows) - 6px - var(--rowgap)),44px) + 26px)}
+}
+@container lkbstage ((min-width:340px) and (max-width:430px) and (max-height:479.9px)) or ((min-width:430px) and (max-height:459.9px)){.sto .lkg{--b:32px}.sto .lkg-card,.sto .lkb-stage{--side:102px}}   /* (2026-12-23 SIZES: a low laptop window: the figure keeps the middle) */
+.sto .lkb-views{flex-wrap:nowrap;max-width:calc(100% - 6px)}.sto .lkb-views .lkb-cam{padding:0 5px}   /* the view buttons in one line under the figure */
+@container lkbstage (max-width:460px){.sto .lkb-cam-photo{display:none}}   /* (a narrow room: Photo stays in the tool row only, the camera row keeps one line) */
+/* 2026-12-23 SIZES: "Lock view", the last of the camera row: its word where there is room, else its lock alone (its title and the reader's name say it) */
+.sto .lkb-cam-lock{display:inline-flex;align-items:center;gap:4px}.sto .lkb-cam-lock .ico{width:14px;height:14px}
+@container lkbstage (max-width:560px){.sto .lkb-cam-lock>span{display:none}}
+/* the narrowest rooms (a phone, a 1280 window): smaller words, still one line; a longer language moves it sideways, the lock stays in view */
+@container lkbstage (max-width:400px){
+  .sto .lkb-stagebox .lkb-views{justify-content:flex-start;gap:1px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+  .sto .lkb-views .lkb-cam{flex:none;padding:0 4px;font-size:11px}
+  .sto .lkb-cam-lock{position:sticky;right:0}.sto .lkb-cam-lock:not(.on){background:#170d33}
+}
+@container lkbstage (max-width:300px){.sto .lkb-views .lkb-cam{padding:0 3px}}
+@container lkbstage (max-width:430px){.sto .lkg-x{top:-7px;right:-3px;width:18px;height:18px;font-size:12px}}
+/* #32 finger-sized on touch screens: at least about 32 px to press; the box's x goes (its card has Take off, a finger hits the box) */
+@media (pointer:coarse){
+  .sto .lkg-x{display:none}
+  .sto .lkb-cam{min-height:36px;line-height:36px}
+  .sto .sto-btn,.sto .sto-seg{min-height:40px}.sto .sto-btn.ic{width:40px}
+  .sto .sto-cat{min-height:44px}.sto .sto-kind{min-height:38px}
+  .sto .lkb-sw{width:28px;height:28px}.sto .lkb-nowrow .lkb-sw{width:26px;height:26px}.sto .lkb-dot{width:30px;height:30px}
+  .sto .lkb-swatches{max-height:none;gap:6px}
+  .sto .lkb-arrow{width:34px;height:32px}.sto .lkb-acts .lkb-act{height:34px;padding:0 11px 0 9px}
+  .sto .lkb .lkg-close{width:36px;height:36px}.sto .lkb-mine{min-height:32px;line-height:32px}
+}
+@media (prefers-reduced-motion:reduce){.sto *{transition:none!important;animation:none!important}}
+@media (forced-colors:active){.sto-cat.on,.sto-kind.on,.sto-seg.on{outline:2px solid Highlight}.sto-cats,.sto-find{outline:1px solid CanvasText}}
+
+/* the rows that may be empty (the folded tools, the paste box) leave no gap: each part keeps its own space below */
+.sto-figcol .lkb-bar,.sto-figcol .ap-bar,.sto-khead,.sto-figcol .lkb-stagebox,.sto-cats{margin-bottom:12px}
+/* 2026-12-23 SIZES: "Your look" is a slim strip under the figure, in the room that the bars above leave free once the page is scrolled: the figure
+   gets nearly the whole window (639 px high before in a window of 1100, 804 now) and stands whole above the page's bottom bar as the studio opens.
+   In the strip: its pieces two in a row, small; how it stands and Keep in My looks in a column of their own beside them; it scrolls inside itself */
+@media (min-height:720px){@container sto (min-width:801px){
+  .sto-figcol{--sto-look:113px;--sto-fig:calc(var(--sto-room) - var(--sto-look) - 12px)}
+  .sto-figcol .lkb-build{grid-area:fig;align-self:start;position:sticky;top:calc(var(--sto-top) + var(--sto-fig) + 12px);z-index:2;box-sizing:border-box;height:var(--sto-look);max-height:var(--sto-look);margin-top:calc(var(--sto-fig) + 12px);
+    overflow-y:auto;overscroll-behavior:contain;
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto clamp(160px,24%,200px);grid-template-rows:repeat(10,auto);gap:0 10px;align-content:start;padding:8px 10px}
+  .sto-figcol .lkb-build>*{grid-column:1 / 4;min-width:0;margin:0 0 6px}
+  .sto-figcol .lkb-buildhead{display:contents}
+  .sto-figcol .lkb-buildhead h3{grid-area:1 / 1;align-self:center;margin-bottom:6px;font-size:14px}
+  .sto-figcol .lkb-count{grid-area:1 / 2;align-self:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px}
+  .sto-figcol .lkb-headacts{grid-area:1 / 3;align-self:center;margin-bottom:6px}
+  .sto-figcol .lkb-headacts .lkb-btn,.sto-figcol .lkb-nowhead .lkb-btn{min-height:24px;padding:0 9px;font-size:11.5px}
+  /* the pieces first, then the hair colours in one line, then what is worn besides */
+  .sto-figcol .lkb-picks,.sto-figcol .lkb-now{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:5px}
+  .sto-figcol .lkb-picks{order:1}.sto-figcol .lkb-picks:empty{display:none}
+  .sto-figcol .lkb-hairrow{order:2;flex-wrap:nowrap;min-height:30px;overflow-x:auto;scrollbar-width:none;padding:4px 8px}.sto-figcol .lkb-hairrow>*{flex:none}
+  .sto-figcol .lkb-note{order:2}.sto-figcol .lkb-nowhead{order:3}.sto-figcol .lkb-now{order:4}.sto-figcol .lkb-onetone{order:5}
+  .sto-figcol .lkb-row{grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:0 7px;padding:3px 4px}
+  .sto-figcol .lkb-row:has(.lkb-dress){grid-column:1 / -1}
+  .sto-figcol .lkb-nowrow{grid-template-columns:36px minmax(0,1fr) auto;gap:7px;padding:3px 5px 3px 4px}.sto-figcol .lkb-nowrow.bare{grid-template-columns:minmax(0,1fr) auto}
+  .sto-figcol :is(.lkb-row,.lkb-nowrow) .lkb-rart{width:36px;height:36px}
+  /* a row in three short lines: what it is and its style | the name | its colours and where it goes */
+  .sto-figcol .lkb-rtext{display:flex;flex-wrap:wrap;align-items:center;gap:1px 6px;min-width:0}.sto-figcol .lkb-rtext>*{order:5;margin:0;min-width:0}
+  .sto-figcol .lkb-rslot{order:1;flex:1 1 auto;font-size:9.5px}.sto-figcol .lkb-step{order:2;flex:none;gap:3px;font-size:10.5px}.sto-figcol .lkb-step .lkb-arrow{width:20px;height:16px;font-size:12px}
+  .sto-figcol .lkb-rtext .lkb-rname{order:3;flex:1 0 100%;max-width:100%}.sto-figcol .lkb-dress,.sto-figcol .lkb-dress-say{flex:1 0 100%}
+  .sto-figcol .lkb-rname,.sto-figcol .lkb-nowt b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;line-height:1.3}
+  .sto-figcol .lkb-build .lkb-swatches{order:4;flex:0 1 auto;flex-wrap:nowrap;max-height:none;margin:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.sto-figcol .lkb-build .lkb-sw{width:14px;height:14px}
+  .sto-figcol .lkb-row .lkb-tag{flex:1 1 70px;padding:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;box-shadow:none;font-size:10px;line-height:1.3}
+  .sto-figcol .lkb-row .lkb-acts{grid-column:3;display:grid;grid-template-columns:repeat(2,22px);gap:2px}
+  .sto-figcol .lkb-row .lkb-act{justify-content:center;width:22px;height:20px;padding:0}.sto-figcol .lkb-row .lkb-act>span{display:none}   /* (their words: the title and the reader's name of each) */
+  /* how it stands, Good to know, Save as an outfit, Keep in My looks: beside the pieces, always in view; wider while they have more to say */
+  .sto-figcol .lkb-foot{grid-area:1 / 4 / -1 / 5;position:sticky;top:0;align-self:start;box-sizing:border-box;height:calc(var(--sto-look) - 16px);margin:0 0 calc(16px - var(--sto-look));padding:0 0 0 10px;gap:3px;overflow-y:auto;scrollbar-width:thin;
+    border:0;border-left:1px solid var(--line,rgba(255,255,255,.08));background:none}
+  .sto-figcol .lkb-foot{flex-flow:row wrap;align-items:center;align-content:flex-start}.sto-figcol .lkb-foot>*{flex:1 0 100%;min-width:0}
+  .sto-figcol .lkb-foot .lkb-state{flex:1 1 0;justify-content:flex-start;gap:5px;min-height:24px;text-align:left;font-size:11.5px;line-height:1.2}
+  .sto-figcol .lkb-foot .lkb-clash{flex:1 0 100%}
+  .sto-figcol .lkb-foot .lkb-btn{justify-content:center;gap:5px;min-height:24px;padding:0 6px;font-size:11.5px}
+  .sto-figcol .lkb-foot>.lkb-btn{flex:none}.sto-figcol .lkb-goodbtn>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.sto-figcol .lkb-goodbtn .lkb-chev{display:none}   /* Good to know: its sign beside the line */
+  .sto-figcol .lkb-foot .lkb-footrow{flex-direction:column;gap:3px;margin:0}.sto-figcol .lkb-foot .lkb-keepnote{display:none}
+  .sto-figcol .lkb-build:has(.lkb-goodlist:not([hidden]),.lkb-clash,.lkb-late){grid-template-columns:auto minmax(0,1fr) auto minmax(160px,46%)}
+  .sto-figcol .lkb-stagebox{margin-bottom:calc(var(--sto-look) + 24px)}           /* at the page end both go up together: the list never slides over the figure */
+}
+@container sto (min-width:1101px){.sto-figcol{--sto-look:clamp(116px,calc(var(--sto-room)*.136),190px)}}
+/* a laptop's narrower strip: Undo and Redo as signs (their words stay for the reader), the last column as wide as its words need */
+@container sto (min-width:801px) and (max-width:1100px){
+  .sto-figcol .lkb-build{grid-template-columns:auto minmax(0,1fr) auto minmax(112px,34%)}
+  .sto-figcol :is(#lkb-undo,#lkb-redo){position:relative;width:28px;padding:0;font-size:0}
+  .sto-figcol :is(#lkb-undo,#lkb-redo)::before{content:'↶';font:700 16px/1 var(--font-ui)}.sto-figcol #lkb-redo::before{content:'↷'}
+}
+@container sto (min-width:801px) and (max-width:1000px){
+  .sto-figcol .lkb-build{grid-template-columns:minmax(0,auto) minmax(0,1fr) auto minmax(132px,34%)}.sto-figcol .lkb-buildhead h3{min-width:0;overflow:hidden;text-overflow:ellipsis}.sto-figcol .lkb-count{visibility:hidden}.sto-figcol .lkb-foot{padding-left:8px}
+  .sto-figcol .lkb-foot .lkb-btn{padding:0 4px;font-size:11px}.sto-figcol .lkb-foot .lkb-state{font-size:11px}.sto-figcol .lkb-foot .lkb-state .ico{display:none}
+}
+}
+/* a finger: the small signs of the strip as big as the others on a touch screen (#32) */
+@media (min-height:720px) and (pointer:coarse){@container sto (min-width:801px){
+  .sto-figcol .lkb-row .lkb-acts{grid-template-columns:repeat(4,32px)}.sto-figcol .lkb-row .lkb-act{width:32px;height:34px}
+  .sto-figcol .lkb-step .lkb-arrow{width:34px;height:30px}.sto-figcol .lkb-build .lkb-sw{width:26px;height:26px}.sto-figcol .lkb-headacts .lkb-btn,.sto-figcol .lkb-foot .lkb-btn{min-height:32px}
+}}
+/* 2026-12-23 FRAME (plan part 4): the kinds of people under the kinds of Characters, a little smaller */
+.sto-pk{gap:5px}.sto-pk .sto-kind{min-height:28px;padding:0 10px;font-size:12px}
+/* 2026-12-23 FRAME (the lead's walk: at 1920x1080 "Monsters and animals" under the bottom bar, at 1366x768 everything from Shoes on): lower rows
+   and smaller group words, so all 16 stand in the window; where they still can't, the column scrolls by itself and its lower edge fades */
+.sto-cats{gap:6px;padding:8px 6px 22px;-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 22px),transparent)}
+.sto-gh{margin:0 0 2px;font-size:9.5px;letter-spacing:.07em}
+.sto-cat{min-height:32px;padding:4px 10px}
+@container sto (min-width:1101px){.sto-cat{padding:4px 8px;gap:7px;font-size:12.5px}}
+@container sto (max-width:1100px){.sto-cat{min-height:30px;padding:3px 6px}}
+@container sto (max-width:800px){.sto-cats{padding:6px 30px 6px 8px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent)}.sto-cat{min-height:32px;padding:4px 9px}}
+@media (pointer:coarse){.sto .sto-cat{min-height:44px}}
+/* the narrow column ends with the figure (its soft edge above the page's bottom bar), its rows a little lower */
+@container sto (max-width:1100px) and (min-width:801px){.sto-cats{max-height:var(--sto-fig);gap:1px}.sto-cat{min-height:28px;padding:2px 6px;font-size:11px}}
+/* 2026-12-23 FRAME (the lead: the short lines on the figure must not lie over the face or chin with the Head camera): at the room's lower
+   edge above the view buttons, two lines at most (whole on pointing or focus), their x to close */
+.sto .lkb-lines{bottom:54px}
+.sto .lkb-say{max-height:none;overflow:visible;padding:6px 30px 6px 10px}
+.sto .lkb-say .lkb-msg,.sto .lkb-lines>p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:1.3}
+.sto .lkb-say:is(:hover,:focus-within) .lkb-msg,.sto .lkb-lines>p:is(:hover,:focus-within){display:block;overflow:visible}
+@media (min-height:800px){.sto .lkb-say .lkb-msg{-webkit-line-clamp:3}}   /* (a window with room: "In the game, load the save twice" is read without pointing) */
+/* 2026-12-23 SIZES (a bigger figure): the camera fits the body between what lies over the middle of the room at its top and its bottom. So the name
+   of who is on, the way back and Match body stand in the line of Big view, Closet and View settings (their signs alone where the room is narrow), and
+   the notes in the free corner under the left boxes, never over the feet: the figure stands about a sixth higher for it */
+.sto .lkb-stage.flat:has(>:is(.lkb-facebar,.lkb-facechip)){padding-top:96px}         /* (before 3D is on: its question stands under the names, not behind them) */
+@container lkbstage (min-width:370px){
+  .sto .lkb-stage.flat:has(>:is(.lkb-facebar,.lkb-facechip)){padding-top:56px}
+  .sto .lkb-stage .lkb-facebar{top:12px;left:59px;right:147px;align-items:center}
+  .sto .lkb-stage>.lkb-facechip{top:12px;left:59px;max-width:min(calc(100% - 206px),180px)}
+}
+@container lkbstage (min-width:370px) and (max-width:739.9px){.sto .s3d-top button{padding:0 11px}.sto .s3d-top button b{display:none}}
+@container lkbstage (min-width:740px){
+  .sto .lkb-stage .lkb-facebar{left:147px;right:293px}
+  .sto .lkb-stage>.lkb-facechip{left:147px;max-width:180px}
+}
+@container lkbstage (max-width:559.9px){.sto .lkb-lines>p{-webkit-line-clamp:1}}   /* (no free corner in a narrow room: one line under the feet, the whole of it on pointing) */
+@container lkbstage (min-width:560px) and (min-height:560px){
+  .sto .lkb-stage .lkb-lines{left:12px;bottom:54px;width:calc(30% - 20px);max-width:none;align-items:stretch}
+  .sto .lkb-say .lkb-msg,.sto .lkb-lines>p{-webkit-line-clamp:4}
+}
+@container lkbstage (min-width:740px) and (min-height:700px){.sto .lkb-say .lkb-msg,.sto .lkb-lines>p{-webkit-line-clamp:7}}
+/* the narrow column (801-1100): the kinds of a category in one line that moves sideways, so the cards start higher (1280: the first outfits) */
+@container sto (max-width:1100px) and (min-width:801px){.sto-khead>.sto-kinds:not(.sto-pk){flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;padding-right:26px;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent)}.sto-khead>.sto-kinds>.sto-kind{flex:none}}
+.sto .lkb-lines>p{padding-top:5px;padding-bottom:0;border-bottom:5px solid rgba(10,6,24,.7);background-clip:padding-box}   /* (no third line peeks out under the two) */

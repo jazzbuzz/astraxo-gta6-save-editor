@@ -25,10 +25,13 @@
 //     piece(h, n, id, name) / pieces(h, n, list) / post(h, spec) the outfit card's hooks     carParts(h, k) the car window's hook
 //     words(lang) its words (ui/sharehub.locales.js)      text(spec, lang) the Discord text, a pure function
 //     outfitsBar(h, n, list) Share codes' My outfits: Copy all my outfits and Pick outfits (2.1.19)   outfitsText(spec, lang)
+//     wearShare(h, spec, el) the Look builder's "Share outfit" (2.2.0): one code with everything worn    take(h, text) Paste a code with
+//     this text read     why(h, code) a refused code's reason in words
 (() => {
   const MAX_TEXT = 32000, HEX8 = /^[0-9a-f]{8}$/, WHO_KEY = ['lucia', 'jason'], HINT = 'axo.shareHub.hint.v1';
-  // a text worth reading at once on Ctrl+V: a code head of ours or of Save Garage, or an id of 8 hex digits
-  const LOOKS = /(?:^|[^A-Za-z0-9_/-])(?:SG(?:V|P)?\s?\d{1,3}\s?[-‐-―−]|(?:SG|AX)BODY\d[-‐-―−]|AXNPC\d{1,3}-)|(?:^|[^0-9A-Za-z])(?:0[xX])?[0-9a-fA-F]{8}(?![0-9A-Za-z])/;
+  // a text worth reading at once on Ctrl+V: a code head of ours or of Save Garage, or an id of 8 hex digits; 2026-12-22 Paste
+  // anything (engine/anypiece.py): also a six.mics.dev link, a clothes model's name (<type>_<body>_<3 digits>) and 16 hex digits
+  const LOOKS = /(?:^|[^A-Za-z0-9_/-])(?:SG(?:V|P)?\s?\d{1,3}\s?[-‐-―−]|(?:SG|AX)BODY\d[-‐-―−]|AXNPC\d{1,3}-)|(?:^|[^0-9A-Za-z])(?:0[xX])?(?:[0-9a-fA-F]{16}|[0-9a-fA-F]{8})(?![0-9A-Za-z])|six\.mics\.dev\/|[a-z0-9]_(?:fr1|mr1|fb1|mb1|fo1|mo1)_\d{3}(?![0-9])|(?:^|[^0-9A-Za-z_])(?:cs|hc)_[a-z0-9_]{2,}|(?:^|[^0-9A-Za-z_])[a-z]_[a-z]_[a-z]_[a-z0-9_]{4,}/;
   // win: 'paste' | 'share' | ''. run: the number of the read on screen (a key of share.js's Add carries it). msgs: card -> what
   // its button did {kind, text, undo, go}. sh: the share window {kind, who, name, what, code, short, pieces, parts, all, busy, error}
   const S = {win:'', text:'', reading:false, res:null, err:'', clip:'', run:0, msgs:new Map(), busy:-1, sh:null, back:'', forSave:null, hint:null, made:new Map(), parts:new Map(), oc:new Map()};
@@ -101,7 +104,7 @@
     h.render();
   }
   // an item of the engine's answer, as this page uses it (anything else is dropped; texts are drawn with esc())
-  const KINDS = new Set(['outfit', 'pieces', 'piece', 'car', 'parts', 'look', 'body', 'item', 'unknown', 'bad']);
+  const KINDS = new Set(['outfit', 'pieces', 'piece', 'car', 'parts', 'look', 'body', 'item', 'unknown', 'choose', 'bad', 'whole']);   // (2026-12-23 whole: our XO2 look with hair, tattoos ...)
   function clean(it) {
     const s = (v, n = 200) => typeof v === 'string' ? v.slice(0, n) : '';
     return {kind:KINDS.has(it.kind) ? it.kind : 'bad', who:it.who === 0 || it.who === 1 ? it.who : null, name:s(it.name, 80), n:Number.isFinite(Number(it.n)) ? Math.max(0, Math.floor(Number(it.n))) : 0,
@@ -131,29 +134,43 @@
       case 'body': return [it.name || say(h, 'kBody'), say(h, 'kBody'), ''];
       case 'item': return [it.name || it.code, words(langOf(h))['w_' + it.detail] ? say(h, 'w_' + it.detail) : say(h, 'kItem'), it.code];
       case 'unknown': return [say(h, 'kUnknown'), it.n > 1 ? say(h, 'nPieces', {n:it.n}) : it.code, ''];
+      case 'choose': return [it.name || it.code, say(h, 'kChoose'), say(h, 'nColours', {n:it.n})];
+      case 'whole': return [it.name || say(h, 'kWhole', {who}), it.name ? say(h, 'kWhole', {who}) : '', wholeIn(h, r)];
       default: return [say(h, 'kBad'), '', ''];
     }
   }
-  const ICON = {outfit:'hanger', pieces:'hanger', piece:'shirt', car:'car', parts:'car', look:'users', body:'user', item:'search', unknown:'help', bad:'alert'};
+  // 2026-12-23 what a whole look holds, in the share window's own words ("3 clothes, hair, eyes, 1 tattoos ...")
+  function wholeIn(h, r) {
+    const k = r.kinds || {}, out = [];
+    if (k.wear) out.push(say(h, 'sInWear', {n:k.wear})); if (k.look) out.push(String(k.look).slice(0, 60)); if (k.npc) out.push(say(h, 'sInNpc', {name:''}).replace(/[:：]\s*$/, ''));
+    if (k.skin) out.push(window.NpcParts?.say?.({lang:()=>langOf(h)}, 'csSkinMatch') || '');
+    if (k.hair) out.push(say(h, 'sInHair')); if (k.eyes) out.push(say(h, 'sInEyes')); if (k.cos) out.push(say(h, 'sInCos', {n:k.cos})); if (k.ink) out.push(say(h, 'sInInk', {n:k.ink})); if (k.body) out.push(say(h, 'sInBody'));
+    return out.join(', ');
+  }
+  const ICON = {whole:'users', outfit:'hanger', pieces:'hanger', piece:'shirt', car:'car', parts:'car', look:'users', body:'user', item:'search', unknown:'help', choose:'shirt', bad:'alert'};
   function pic(h, it) {
     const r = it.read || {}, face = it.who !== null && ['outfit', 'pieces', 'piece', 'look'].includes(it.kind) && h.face ? h.face(it.who) : '';
     if (it.kind === 'car' && r.id && h.carPic) { const p = h.carPic(r.id, true); if (p) return `<div class="shx-pic shx-pic-car">${p}</div>`; }
     if ((it.kind === 'outfit' || it.kind === 'pieces') && Array.isArray(r.kits) && h.piecePic) {
       const strip = r.kits.slice(0, 4).map(k=>h.piecePic(it.who, {item:String(k.item || ''), pic:k.pic})).filter(Boolean);
-      if (strip.length) return `<div class="shx-pic shx-strip">${face ? `<span class="shx-face">${face}</span>` : ''}${strip.map(p=>`<span class="shx-mini">${p}</span>`).join('')}</div>`;
+      // 2026-12-23 APPTEXT (fault 37, a first-time user: "7 pieces, only 4 small pictures and no +3"): how many more the code holds
+      const more = r.kits.length - Math.min(4, r.kits.length), plus = more > 0 ? `<span class="shx-mini more" aria-label="+${more}">+${more}</span>` : '';
+      if (strip.length) return `<div class="shx-pic shx-strip">${face ? `<span class="shx-face">${face}</span>` : ''}${strip.map(p=>`<span class="shx-mini">${p}</span>`).join('')}${plus}</div>`;
     }
     if (it.kind === 'piece' && h.piecePic && r.id) { const p = h.piecePic(it.who, {item:String(r.id), pic:r.pic}); if (p) return `<div class="shx-pic shx-one">${p}</div>`; }
+    if (it.kind === 'choose' && h.piecePic && /^[a-z0-9_]{1,48}$/.test(String(r.pic || ''))) { const p = h.piecePic(it.who === 1 ? 1 : 0, {item:String(r.choices?.[0]?.id || ''), pic:r.pic}); if (p) return `<div class="shx-pic shx-one">${p}</div>`; }
     return `<div class="shx-pic shx-ico">${face || h.icon(ICON[it.kind] || 'help')}</div>`;
   }
   // the main button (and the second one) of a card: [label, action] each; null where nothing can be done here
   function buttons(h, it) {
-    if (it.kind === 'bad') return [];
+    if (it.kind === 'bad' || it.kind === 'choose') return [];   // (choose: its colours are its buttons, chips())
     if (it.problem && it.kind === 'look' && it.go === 'lookbuilder') return [['bBuilder', 'shxIds']];
     if (it.problem && it.kind === 'piece' && it.go === 'create') return [['bCreate', 'shxCreate']];
     if (it.problem && !['item', 'unknown'].includes(it.kind)) return [];
     switch (it.kind) {
       case 'outfit': case 'pieces': return [['bOutfits', 'shxAdd'], ['bWear', 'shxWear']];
-      case 'piece': return [['bWardrobe', 'shxWard'], ['bWear', 'shxWear']];
+      case 'whole': return [['bWear', 'shxWear']];
+      case 'piece': return it.read?.npc ? [['bWear', 'shxWear']] : [['bWardrobe', 'shxWard'], ['bWear', 'shxWear']];   // 2026-12-23: a wardrobe row of NPC clothes would draw nothing
       case 'car': return [['bCars', 'shxAdd']];
       case 'parts': { const ed = h.carEd?.(); return ed ? [['bPartsHere', 'shxPartsHere', {name:ed.name || say(h, 'kCar')}]] : [['bParts', 'shxParts']]; }
       case 'look': return [['bLook', 'shxLook']];
@@ -176,15 +193,28 @@
   function card(h, it, i) {
     const [t, kind, sub] = title(h, it), m = msgOf(h, i, it), busy = S.busy === i || !!(h.addBusy && h.addBusy(keyOf(i)));
     const off = h.blocked?.() || busy || (m && m.kind === 'ok' && m.undo !== undefined && m.done), list = buttons(h, it);
-    const why = it.problem ? `<p class="shx-why" role="note">${h.icon('alert')}<span>${h.esc(errText(h, it.problem, {other:whoName(h, it.who === 1 ? 0 : 1)}))}</span></p>` : '';
+    // 2026-12-23 (SHARE, CODES-6) a code players named: their word for it and why it can't go on yet, the paste box's own words (engine PLAYERS_SAID)
+    const H = h.tv && it.kind === 'unknown' && it.read?.heard && ['norecord', 'typo', 'misread'].includes(it.read.heard.why) ? it.read.heard : null;
+    const heard = H ? [typeof H.said === 'string' && H.said ? h.tv('apHeard', {code:it.code, said:H.said.slice(0, 80)}) : '', h.tv({norecord:'apHeardNo', typo:'apHeardTypo', misread:'apHeardPhoto'}[H.why], {like:/^0x[0-9A-F]{8}$/.test(H.like || '') ? H.like : ''})].filter(Boolean).join(' ') : '';
+    const wl = it.kind === 'whole' && Array.isArray(it.read?.left) && it.read.left.length ? `<p class="shx-why" role="note">${h.icon('info')}<span>${h.esc(say(h, 'sLeft', {list:it.read.left.slice(0, 6).map(v=>String(v).slice(0, 60)).join(', ')}))}</span></p>` : '';
+    const why = wl ? wl : heard ? `<p class="shx-why shx-heard" role="note">${h.icon('help')}<span>${h.esc(heard)}</span></p>` : it.problem ? `<p class="shx-why" role="note">${h.icon('alert')}<span>${h.esc(errText(h, it.problem, {other:whoName(h, it.who === 1 ? 0 : 1)}))}</span></p>` : '';
     const acts = list.map(([w, a, v], k) => `<button type="button" class="shx-btn${k ? ' second' : ' main'}" id="shx-${a}-${i}" data-action="${a}" data-i="${i}" ${off || (m && m.done) ? 'disabled' : ''}>${h.icon(k ? 'user' : a === 'shxAdd' || a === 'shxWard' ? 'plus' : a === 'shxLook' ? 'users' : 'check')}<span>${h.esc(busy && !k ? say(h, 'adding') : say(h, w, v))}</span></button>`).join('');
     const said = m ? `<div class="shx-said ${m.kind}" role="status">${h.icon(m.kind === 'ok' ? 'check' : 'alert')}<span>${h.esc(m.text)}</span>`
       + `${m.undo && m.kind !== 'bad' && !m.undone ? `<button type="button" class="shx-link" id="shx-undo-${i}" data-action="shxUndo" data-i="${i}">${h.icon('undo')}<span>${x(h, 'undo')}</span></button>` : ''}`
       + `${m.go && !m.undone ? `<button type="button" class="shx-link" id="shx-show-${i}" data-action="shxShow" data-i="${i}">${x(h, 'show')}</button>` : ''}</div>` : '';
     return `<article class="shx-card shx-k-${it.kind}${it.problem ? ' has-why' : ''}" id="shx-card-${i}" data-kind="${it.kind}">${pic(h, it)}`
       + `<div class="shx-card-t"><small class="shx-kind">${h.esc(kind)}</small><b>${h.esc(t)}</b>${sub ? `<small class="shx-sub">${h.esc(sub)}</small>` : ''}</div>`
-      + `${['outfit', 'pieces', 'piece', 'car', 'look', 'parts'].includes(it.kind) && !it.problem ? trial(h) : ''}`
-      + `${why}${acts ? `<div class="shx-acts">${acts}</div>` : ''}${said}</article>`;
+      + `${['outfit', 'pieces', 'piece', 'car', 'look', 'parts', 'choose'].includes(it.kind) && !it.problem ? trial(h) : ''}`
+      + `${why}${it.kind === 'choose' ? chips(h, it, i, off) : ''}${acts ? `<div class="shx-acts">${acts}</div>` : ''}${said}</article>`;
+  }
+  // 2026-12-22 a piece named without its colour (a model's name, a picture or a link of six.mics.dev): one button a colour, its
+  // colour dots and its name; a pick reads its id again (then it is a piece like any other). A colour that shows in the game as it
+  // is (our shops' piece, an NPC piece with its drawing data) has a tick
+  function chips(h, it, i, off) {
+    const list = (Array.isArray(it.read?.choices) ? it.read.choices : []).filter(c=>HEX8.test(String(c?.id || ''))).slice(0, 24);
+    const dot = c => (Array.isArray(c.c) ? c.c : []).filter(v=>/^#[0-9a-f]{6}$/i.test(String(v))).slice(0, 2).map(v=>`<i class="shx-dot" style="background:${v}"></i>`).join('');
+    return list.length ? `<div class="shx-chips" role="group" aria-label="${x(h, 'kChoose')}">${list.map((c, k)=>`<button type="button" class="shx-chip${c.way === 'shop' || c.way === 'npc' ? ' shows' : ''}" id="shx-pick-${i}-${k}" data-action="shxPick" data-i="${i}" data-k="${k}" ${off ? 'disabled' : ''} title="${x(h, 'pickColour', {name:String(c.name || '0x' + String(c.id).toUpperCase())})}">`
+      + `${dot(c)}<span>${h.esc(String(c.name || '0x' + String(c.id).toUpperCase()).slice(0, 24))}</span>${c.way === 'shop' || c.way === 'npc' ? h.icon('check') : ''}</button>`).join('')}</div>` : '';
   }
   function pasteWin(h) {
     const R = S.res, items = R?.items || [], more = Number(R?.more) > 0 ? Math.floor(Number(R.more)) : 0;
@@ -214,14 +244,28 @@
   }
   async function doWear(h, i, it) {
     const n = it.who === 1 ? 1 : 0, r = it.read || {};
+    if (it.kind === 'whole') {                    // 2026-12-23 the whole look goes on in the Character Studio, as pasted there (its tip: what went on, what stays off, Undo)
+      if (h.blocked?.()) return said(h, i, 'bad', say(h, 'wait'));
+      if (!h.wearHere || !it.code) return said(h, i, 'bad', say(h, 'wearNo'));
+      S.win = ''; h.render(); return void h.wearHere(it.code);
+    }
     const ids = it.kind === 'piece' ? [String(r.id || '').toLowerCase()] : (Array.isArray(r.kits) ? r.kits.map(k=>String(k.item || '')) : []).filter(y=>HEX8.test(y));
     if (!ids.length) return said(h, i, 'bad', say(h, 'wearNo'));
     if (h.blocked?.()) return said(h, i, 'bad', say(h, 'wait'));
+    if (h.wearHere) {                             // 2026-12-23: the Character Studio puts it on (all of it, NPC pieces too), on its figure
+      const own = k => '0x' + String(k.item || k.id || '').toUpperCase() + (HEX8.test(String(k.state || '')) && k.state !== '44e21c90' ? '.0x' + String(k.state).toUpperCase() : '');
+      const text = it.kind === 'outfit' && (r.code || it.code) ? String(r.code || it.code) : it.kind === 'piece' ? own(r) : r.kits.filter(k=>HEX8.test(String(k.item || ''))).map(own).join('\n');
+      S.win = ''; h.render();
+      return void h.wearHere(text);
+    }
     S.busy = i; h.render();
     let got;
     try { got = await h.wearNow(n, ids); } catch (e) { return said(h, i, 'bad', String(e?.detail || say(h, 'wearNo'))); }
     if (!got?.added) return said(h, i, 'bad', say(h, 'wearNo'));
-    said(h, i, 'ok', say(h, 'okWear', {who:whoName(h, n), button:gen(h)}), {undo:got.undo, go:'wear', done:true});
+    // 2026-12-22 (players: "the code drops pieces"): the pieces the Clothes list can't put on this way are named, never dropped without a word
+    const on = new Set((got.ids || ids).map(y=>String(y).toLowerCase())), left = ids.filter(y=>!on.has(y)), nameOf = y => window.LookBuilder?.pieceName?.(n, y) || (Array.isArray(r.kits) ? r.kits.find(k=>String(k.item || '') === y)?.name : r.name) || y.toUpperCase();
+    const more = left.length ? ' ' + say(h, 'wearLeft', {n:left.length, list:left.slice(0, 8).map(nameOf).join(', ') + (left.length > 8 ? ', …' : '')}) : '';
+    said(h, i, left.length ? 'warn' : 'ok', say(h, 'okWear', {who:whoName(h, n), button:gen(h)}) + more, {undo:got.undo, go:'wear', done:true});
   }
   async function doWard(h, i, it) {
     const n = it.who === 1 ? 1 : 0, id = String(it.read?.id || '').toLowerCase();
@@ -259,25 +303,91 @@
 
   // ---- the share window: a look of the Characters page, the car in the Car Editor ------------------------------------------
   // spec: {kind: 'look' | 'car' | 'outfit', who, name, code, short, pieces: [{id, name, group, code}], all, busy, error, tag}
-  const TAG = {outfit:'tagOutfit', look:'tagLook', car:'tagCar'};
+  // 2.2.0 worn (wearShare): kits, look {id, name}, withLook, way ('xo' our own code, 'sg' Save Garage's, clothes only), sg {code, short}
+  const TAG = {outfit:'tagOutfit', look:'tagLook', car:'tagCar'}, WAY = 'axo.shareHub.way.v1';
   function text(spec, lang = 'en') {               // the Discord text: pure, the name in bold, the code in a code box, how to use it
     const w = words(lang), what = spec.kind === 'car' ? w.sCar : fill(spec.kind === 'look' ? w.sLook : w.sOutfit, {who:spec.whoName || ''});
     const name = String(spec.name || '').replace(/[*_`~|>\r\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
     return `**${name || what}**${name ? ' · ' + what : ''}\n\`${String(spec.code || '')}\`\n${w.dHow}`;
   }
+  // ---- 2.2.0 "Share outfit" in the Look builder (the owner: "he can give him the full outfit, what he's wearing, copy ... the other guy will
+  // get everything"): one code with every piece worn and the character it is worn on. Ours (XO1, ui/xo-codes.js) is made here and copied at
+  // once with the click; Save Garage's is made by the engine and holds the clothes only. The name typed goes into our code
+  // 2026-12-23 the whole look (XO2): hair, eyes, tattoos, the shop's items, the body and an NPC from IDs come along (s.parts, s.npc); Save
+  // Garage's code holds the clothes only, so then those are named under "Not in the code"
+  const wornKits = s => s.pieces.filter(p=>!p.part).map(p=>[p.id, p.state]);
+  const wornParts = s => [...s.pieces.filter(p=>p.part && (p.part.how !== 'skin' || (s.withLook && s.look) || s.npc)).map(p=>p.part), ...(s.withLook && s.look ? s.without || [] : []).map(id=>({how:'without', id}))];   // (Take from this NPC: only with the look)   // (Match body to face only with a face)
+  const wornKitsOf = L => L.filter(p=>!p.part);
+  const wornCode = s => s.way === 'sg' ? s.sg?.short || s.sg?.code || '' : window.XOCodes?.make(s.who, wornKits(s), {name:s.name, look:s.withLook && s.look ? s.look.id : '', parts:wornParts(s), npc:s.npc}) || '';
+  function wornPieces(s) { for (const p of s.pieces) p.code = p.part ? (s.way === 'sg' ? '' : window.XOCodes?.make(s.who, [], {parts:[p.part]}) || '') : s.way === 'sg' ? '0x' + p.id.toUpperCase() + (p.state !== '44e21c90' ? '.0x' + p.state.toUpperCase() : '') : window.XOCodes?.make(s.who, [[p.id, p.state]]) || ''; }
+  // ... in plain words: what is in the code, and by name what is not
+  function wornIn(h, s) {
+    if (s.way === 'sg') return [];
+    const P = wornParts(s), k = f => P.filter(f).length, out = [];
+    if (wornKits(s).length) out.push(x(h, 'sInWear', {n:wornKits(s).length}));
+    if (s.withLook && s.look) out.push(s.look.name || s.look.id);
+    if (s.npc) out.push(x(h, 'sInNpc', {name:s.npc.name || ''}));
+    if (k(p=>p.how === 'bb' || (p.how === 'lp' && ['hair', 'beard', 'brows', 'lashes'].includes(p.kind)))) out.push(x(h, 'sInHair'));
+    if (k(p=>p.how === 'lp' && p.kind === 'eyes')) out.push(x(h, 'sInEyes'));
+    if (k(p=>p.how === 'cos')) out.push(x(h, 'sInCos', {n:k(p=>p.how === 'cos')}));
+    if (k(p=>p.how === 'lp' && p.kind === 'nails')) out.push(h.t?.('lpKnails') || 'Long nails');   // (another character's long nails: no shop item)
+    if (k(p=>p.how === 'ink' || (p.how === 'lp' && ['tattoos', 'skin'].includes(p.kind)))) out.push(x(h, 'sInInk', {n:k(p=>p.how === 'ink' || (p.how === 'lp' && ['tattoos', 'skin'].includes(p.kind)))}));
+    if (k(p=>p.how === 'body')) out.push(x(h, 'sInBody'));
+    if (k(p=>p.how === 'skin')) out.push(window.NpcParts?.say?.({lang:()=>langOf(h)}, 'csSkinMatch') || '');   // 2026-12-23 Match body to face
+    return out.filter(Boolean);
+  }
+  const wornLeft = s => [...(s.left || []), ...(s.way === 'sg' ? [...s.pieces.filter(p=>p.part).map(p=>p.name), ...(s.npc ? [s.npc.name || ''] : [])].filter(Boolean) : [])];
+  function wearShare(h, spec, el) {
+    const n = spec?.who === 1 ? 1 : 0, ok = p => HEX8.test(String(p?.id || '')) && HEX8.test(String(p?.state || ''));
+    const pieces = (Array.isArray(spec?.pieces) ? spec.pieces : []).filter(ok).slice(0, 24).map(p=>({id:p.id, state:p.state, name:String(p.name || ''), pic:String(p.pic || ''), group:'', label:''})), look = spec?.look?.id ? {id:String(spec.look.id), name:String(spec.look.name || '')} : null;
+    const parts = (Array.isArray(spec?.parts) ? spec.parts : []).filter(p=>p && typeof p.how === 'string' && (p.how === 'skin' || p.how === 'without' || window.XOCodes?.make(n, [], {parts:[p]}))).slice(0, 160)
+      .map((p, i)=>({id:'part-' + i, state:'', name:String(p.name || ''), pic:String(p.pic || ''), group:'', label:'', part:{how:p.how, kind:p.kind, id:p.id, ...(p.how === 'body' ? {kits:p.kits, whole:!!p.whole} : {})}}));
+    const npc = spec?.npc && typeof spec.npc === 'object' && window.XOCodes?.make(n, [], {npc:spec.npc}) ? spec.npc : null;
+    const without = parts.filter(p=>p.part.how === 'without').map(p=>p.part.id);   // 2026-12-23 Take from this NPC: no row of its own (the look's name says it)
+    pieces.push(...parts.filter(p=>p.part.how !== 'without'));
+    if ((!pieces.length && !look && !npc) || !window.XOCodes) return;
+    let way = 'xo'; try { if (pieces.length && localStorage.getItem(WAY) === 'sg') way = 'sg'; } catch { /* ours */ }
+    S.back = el?.id || ''; S.win = 'share'; later(() => h.find('#shx-dlg')?.focus?.({preventScroll:true}));
+    if (!wornKitsOf(pieces).length) way = 'xo';
+    const s = S.sh = {kind:'outfit', worn:true, who:n, name:'', pieces, look, withLook:!!look, way, left:(spec.left || []).map(String).slice(0, 40), npc, without, sg:null, sgBusy:false, sgErr:''};
+    wornPieces(s); s.code = wornCode(s);
+    if (way === 'sg') void wornSg(h, s); else if (s.code) void copy(h, s.code, say(h, 'sWorn'));
+    h.render();
+  }
+  async function wornSg(h, s) {                     // Save Garage's code of the same clothes (POST /api/share_kits_code, as Create's)
+    if (s.sg || s.sgBusy) return;
+    s.sgBusy = true; s.sgErr = '';
+    const body = {who:s.who === 1 ? 'jason' : 'lucia', kits:wornKits(s), label:'cbe62f7c', flag:0};
+    let r = null;
+    try { r = h.MOCK ? window.SaveDemoShare?.kitsCode?.(body) : await h.request('share_kits_code', body); } catch (e) { s.sgErr = String(e?.code || 'failed').slice(0, 60); }
+    s.sgBusy = false;
+    if (typeof r?.code === 'string' && /^SG\d/.test(r.code)) s.sg = {code:r.code, short:typeof r.short === 'string' && /^SG\d/.test(r.short) ? r.short : ''}; else if (!s.sgErr) s.sgErr = 'share_bad_code';
+    if (S.sh !== s || S.win !== 'share') return;
+    if (s.way === 'sg') { s.code = wornCode(s); h.render(); if (s.code) void copy(h, s.code, say(h, 'sWorn')); }
+  }
+  function wornBox(h, s) {
+    const seg = (id, k) => `<button type="button" class="shx-seg${s.way === id ? ' on' : ''}" id="shx-way-${id}" data-action="shxWay" data-way="${id}" aria-pressed="${s.way === id}"${id === 'sg' && !wornKits(s).length ? ' disabled' : ''}>${x(h, k)}</button>`;
+    const strip = s.pieces.slice(0, 6).map(p=>p.pic).filter(Boolean), more = s.pieces.length - strip.length;
+    return `<div class="shx-worn"><span class="shx-face">${h.face ? h.face(s.who) : ''}</span>${strip.map(p=>`<span class="shx-mini">${p}</span>`).join('')}${strip.length && more > 0 ? `<span class="shx-mini more">+${more}</span>` : ''}</div>`
+      + `<div class="shx-ways" role="group" aria-label="${x(h, 'sWay')}"><span>${x(h, 'sWay')}</span>${seg('xo', 'sXo')}${seg('sg', 'sSg')}<small>${x(h, s.way === 'sg' ? 'sSgSay' : 'sXoSay')}</small></div>`
+      + (s.way === 'sg' ? '' : `<label class="shx-label" for="shx-name">${x(h, 'sName')}</label><input type="text" id="shx-name" class="text-input" maxlength="32" autocomplete="off" spellcheck="false" placeholder="${x(h, 'sNamePh')}" value="${h.esc(s.name)}">`
+        + (s.look ? `<label class="shx-tick" for="shx-with"><input type="checkbox" id="shx-with" data-action="shxWith"${s.withLook ? ' checked' : ''}${s.pieces.length || s.npc ? '' : ' disabled'}><span>${x(h, 'sWith', {name:s.look.name || s.look.id})}</span></label>` : ''));
+  }
+  function wornChange(h, s) { s.code = wornCode(s); h.render(); }
   function shareWin(h) {
-    const s = S.sh || {}, busy = !!s.busy, code = s.short || s.code || '', what = s.kind === 'car' ? say(h, 'sCar') : say(h, s.kind === 'look' ? 'sLook' : 'sOutfit', {who:whoName(h, s.who)});
+    const s = S.sh || {}, busy = !!s.busy || (s.worn && s.way === 'sg' && s.sgBusy), code = s.short || s.code || '', what = s.kind === 'car' ? say(h, 'sCar') : say(h, s.kind === 'look' ? 'sLook' : 'sOutfit', {who:whoName(h, s.who)});
     const head = `<header class="shx-head"><span class="shx-badge share" aria-hidden="true">${h.icon('share')}</span><div class="shx-head-t"><h2 id="shx-title">${x(h, 'sTitle')} ${trial(h)}</h2><p>${h.esc([s.name, what].filter(Boolean).join(' · '))}</p></div>`
       + `<button type="button" class="shx-x" id="shx-x" data-action="shxClose" aria-label="${x(h, 'close')}" title="${x(h, 'close')}">${h.icon('x')}</button></header>`;
-    const body = busy ? `<div class="shx-wait" role="status"><i></i><i></i><i></i><span>${x(h, 'sMaking')}</span></div>`
-      : s.error ? `<p class="shx-said bad" role="alert">${h.icon('alert')}<span>${h.esc(errText(h, s.error))}</span></p>`
+    const err = s.worn && s.way === 'sg' ? s.sgErr : '';
+    const body = (s.worn ? wornBox(h, s) : '') + (busy ? `<div class="shx-wait" role="status"><i></i><i></i><i></i><span>${x(h, 'sMaking')}</span></div>`
+      : err ? `<p class="shx-said bad" role="alert">${h.icon('alert')}<span>${h.esc(errText(h, err))}</span></p>` : s.error ? `<p class="shx-said bad" role="alert">${h.icon('alert')}<span>${h.esc(errText(h, s.error))}</span></p>`
       : `<label class="shx-label" for="shx-code">${x(h, 'label')}</label><textarea id="shx-code" class="text-input shx-code" rows="3" readonly spellcheck="false">${h.esc(code)}</textarea>`
         + `<div class="shx-acts"><button type="button" class="shx-btn main glow" id="shx-copy" data-action="shxCopy">${h.icon('check')}<span>${x(h, 'sCopy')}</span></button>`
         + `<button type="button" class="shx-btn discord" id="shx-discord" data-action="shxDiscord">${h.icon('discord')}<span>${x(h, 'sDiscord')}</span></button></div>`
-        + `<p class="shx-tag">${h.icon('info')}<span>${x(h, 'sTag', {tag:say(h, TAG[s.kind] || 'tagOutfit')})}</span></p>${s.note ? `<p class="shx-said warn">${h.icon('alert')}<span>${h.esc(s.note)}</span></p>` : ''}`;
+        + `<p class="shx-tag">${h.icon('info')}<span>${x(h, 'sTag', {tag:say(h, TAG[s.kind] || 'tagOutfit')})}</span></p>${s.note ? `<p class="shx-said warn">${h.icon('alert')}<span>${h.esc(s.note)}</span></p>` : ''}${s.worn && wornIn(h, s).length ? `<p class="shx-said ok" id="shx-in">${h.icon('check')}<span>${x(h, 'sIn', {list:wornIn(h, s).join(', ')})}</span></p>` : ''}${(L => L.length ? `<p class="shx-said warn" id="shx-left">${h.icon('info')}<span>${x(h, 'sLeft', {list:L.slice(0, 6).join(', ') + (L.length > 6 ? ` +${L.length - 6}` : '')})}</span></p>` : '')(s.worn ? wornLeft(s) : s.left || [])}`);
     const list = !busy && !s.error && Array.isArray(s.pieces) && s.pieces.length ? `<div class="shx-pieces-h"><b>${x(h, s.kind === 'car' ? 'sParts' : 'sPieces')}</b><button type="button" class="shx-link" id="shx-all" data-action="shxCopyAll">${h.icon('check')}<span>${x(h, 'sAll')}</span></button></div>`
-      + `<ul class="shx-pieces">${s.pieces.map((p, i)=>`<li><span class="shx-pg">${h.esc(p.group ? say(h, 'g_' + p.group) : p.label || '')}</span><span class="shx-pn">${h.esc(p.name || '')}</span>`
-        + `<code class="shx-pc">${h.esc(p.code.length > 26 ? p.code.slice(0, 24) + '…' : p.code)}</code><button type="button" class="shx-link" id="shx-one-${i}" data-action="shxCopyOne" data-i="${i}" aria-label="${x(h, 'copyPiece', {name:p.name || p.code})}">${x(h, 'sCopyOne')}</button></li>`).join('')}</ul>` : '';
+      + `<ul class="shx-pieces${s.worn ? ' pics' : ''}">${s.pieces.map((p, i)=>`<li>${s.worn ? `<span class="shx-mini">${p.pic || ''}</span>` : `<span class="shx-pg">${h.esc(p.group ? say(h, 'g_' + p.group) : p.label || '')}</span>`}<span class="shx-pn">${h.esc(p.name || '')}</span>`
+        + (p.code ? `<code class="shx-pc">${h.esc(p.code.length > 26 ? p.code.slice(0, 24) + '…' : p.code)}</code><button type="button" class="shx-link" id="shx-one-${i}" data-action="shxCopyOne" data-i="${i}" aria-label="${x(h, 'copyPiece', {name:p.name || p.code})}">${x(h, 'sCopyOne')}</button>` : '') + `</li>`).join('')}</ul>` : '';
     return `<div class="shx-layer"><div class="shx-scrim" data-action="shxClose"></div><section class="shx-dlg shx-sharewin" id="shx-dlg" role="dialog" aria-modal="true" aria-labelledby="shx-title" tabindex="-1">${head}<div class="shx-box">${body}</div>${list}</section></div>`;
   }
   async function shareLook(h, n, el) {
@@ -458,6 +568,8 @@
       case 'shxClear': S.run++; S.text = ''; S.res = null; S.err = ''; S.clip = ''; S.msgs.clear(); S.busy = -1; S.reading = false; h.render(); h.find('#shx-text')?.focus?.(); return true;
       case 'shxAll': { const t = S.text; S.win = ''; h.render(); h.partsTake?.(t); return true; }
       case 'shxAdd': if (it) void doAdd(h, i, it); return true;
+      case 'shxPick': { const c = it?.read?.choices?.[Number(el?.dataset?.k)], id = String(c?.id || ''), st = String(c?.state || '');   // 2026-12-22: the colour picked, read again
+        if (HEX8.test(id)) { S.text = '0x' + id.toUpperCase() + (HEX8.test(st) && st !== '44e21c90' ? '.0x' + st.toUpperCase() : ''); void read(h); } return true; }
       case 'shxWear': if (it) void doWear(h, i, it); return true;
       case 'shxWard': if (it) void doWard(h, i, it); return true;
       case 'shxLook': if (it) doLook(h, i, it); return true;
@@ -472,8 +584,12 @@
       case 'shxShareLook': void shareLook(h, Number(el?.dataset?.who) === 1 ? 1 : 0, el); return true;
       case 'shxCopy': if (S.sh?.code) void copy(h, S.sh.short || S.sh.code, say(h, 'sCopied')); return true;
       case 'shxDiscord': if (S.sh?.code) void copy(h, text({...S.sh, code:S.sh.short || S.sh.code, whoName:whoName(h, S.sh.who)}, langOf(h)), say(h, 'sDiscordOk')); return true;
-      case 'shxCopyAll': if (S.sh) void copy(h, S.sh.kind === 'car' ? S.sh.all || S.sh.code : (S.sh.pieces || []).map(p=>p.code + (p.name ? ' · ' + p.name : '')).join('\n'), say(h, 'sAllOk')); return true;
-      case 'shxCopyOne': { const p = S.sh?.pieces?.[Number(el?.dataset?.i)]; if (p) void copy(h, p.code, say(h, 'sOneOk', {name:p.name || p.label || p.code})); return true; }
+      case 'shxWay': { const s = S.sh, way = el?.dataset?.way === 'sg' ? 'sg' : 'xo'; if (!s?.worn || s.way === way || (way === 'sg' && !s.pieces.some(p=>!p.part))) return true;   // 2.2.0 our code or Save Garage's
+        s.way = way; try { localStorage.setItem(WAY, way); } catch { /* this window only */ }
+        wornPieces(s); s.code = wornCode(s); if (way === 'sg' && !s.sg) void wornSg(h, s); h.render(); later(() => h.find('#shx-way-' + way)?.focus?.({preventScroll:true})); return true; }
+      case 'shxWith': { const s = S.sh; if (s?.worn && s.pieces.length) { s.withLook = !s.withLook; wornChange(h, s); } return true; }
+      case 'shxCopyAll': if (S.sh) void copy(h, S.sh.kind === 'car' ? S.sh.all || S.sh.code : (S.sh.pieces || []).filter(p=>p.code).map(p=>p.code + (p.name ? ' · ' + p.name : '')).join('\n'), say(h, 'sAllOk')); return true;
+      case 'shxCopyOne': { const p = S.sh?.pieces?.[Number(el?.dataset?.i)]; if (p?.code) void copy(h, p.code, say(h, 'sOneOk', {name:p.name || p.label || p.code})); return true; }
       case 'shxPiece': { const id = String(el?.dataset?.id || ''); if (HEX8.test(id)) void copy(h, hexOf(id), say(h, 'sOneOk', {name:el.dataset.name || hexOf(id)})); return true; }
       case 'shxPieces': { const ids = String(el?.dataset?.ids || '').split(',').filter(y=>HEX8.test(y)); if (ids.length) void copy(h, ids.map(hexOf).join('\n'), say(h, 'sAllOk')); return true; }
       case 'shxPost': { const m = S.made.get('post'); if (m?.code) void copy(h, text({...m, whoName:whoName(h, m.who)}, langOf(h)), say(h, 'sDiscordOk')); return true; }
@@ -493,6 +609,11 @@
   }
   // typing changes no markup: only the Check button's state (the box keeps its focus and caret)
   function input(el, h) {
+    if (el?.id === 'shx-name' && S.sh?.worn) {      // 2.2.0 the name in our code: the code in the box follows, the field keeps its caret
+      S.sh.name = String(el.value || '').slice(0, 32); S.sh.code = wornCode(S.sh);
+      const c = h.find('#shx-code'); if (c) { c.value = S.sh.code; c.textContent = S.sh.code; }
+      return true;
+    }
     if (el?.id !== 'shx-text') return false;
     S.text = String(el.value || '').slice(0, MAX_TEXT);
     const b = h.find('#shx-read');
@@ -513,7 +634,7 @@
     const t = event.target, cd = event.clipboardData, mine = t?.id === 'shx-text' || (S.win === 'paste' && !field(t));   // the window's box, or the window open
     const txt = String(cd?.getData?.('text/plain') || cd?.getData?.('text') || '');
     if (!mine && (field(t) || S.win || h.find('[aria-modal="true"]'))) return false;
-    if (!mine && !LOOKS.test(txt)) return false;
+    if (!mine && !LOOKS.test(txt) && !window.XOCodes?.looks(txt)) return false;
     if (!txt.trim()) return false;
     event.preventDefault?.();
     S.text = txt.slice(0, MAX_TEXT);
@@ -530,5 +651,5 @@
     return S.win === 'share' ? shareWin(h) : pasteWin(h);
   }
   function reset() { Object.assign(S, {win:'', text:'', reading:false, res:null, err:'', clip:'', busy:-1, sh:null, back:''}); S.run++; S.msgs.clear(); S.made.clear(); S.parts.clear(); S.oc.clear(); }
-  window.ShareHub = Object.freeze({bar, html, opened, action, carClick, input, key, pasted, reset, lookBar, carBtn, piece, pieces, post, carParts, outfitsBar, outfitsText, text, words, _state:S});
+  window.ShareHub = Object.freeze({bar, html, opened, action, carClick, input, key, pasted, reset, lookBar, carBtn, piece, pieces, post, carParts, outfitsBar, outfitsText, text, words, wearShare, take:(h, text)=>open(h, text), why:(h, code)=>errText(h, code), _state:S});
 })();

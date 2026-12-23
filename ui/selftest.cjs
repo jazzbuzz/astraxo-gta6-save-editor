@@ -19,6 +19,24 @@ const OUR_LINES = new Set(['// Astra XO by JazzBuzz (https://github.com/jazzbuzz
   '// Started from gta6-save-editor by CoreyLyu76 (https://github.com/CoreyLyu76/gta6-save-editor), GPL-3.0; changed and extended by Astra XO since November 2026.']);
 const noCredit = s => s.split('\n').filter(l => !OUR_LINES.has(l.replace(/^\uFEFF/, '').trimEnd())).join('\n');
 function check(value,message) { assertions++; assert.ok(value,message); }
+// 2026-12-23 in the Look builder every pick counts at once: a moment after it (a timer; this harness runs none) it goes into the changes by
+// itself, and before Prepare. Here by hand, where a user only waits
+const handOver = async (g, settle) => { await g.sandbox.LookBuilder.settle(); await settle(); await settle(); };
+const prepCheckChecks = () => require('./selftest.prep-check.cjs')({createHarness, check});
+const fixItChecks = () => require('./selftest.fixit.cjs')({createHarness, check});   // 2026-12-22 Fix it for me (ui/selftest.fixit.cjs)   // 2026-12-22 the smart Review (ui/selftest.prep-check.cjs)
+const characterStudioChecks = () => require('./selftest.studio.cjs')({createHarness, check, Element, STUDIO_JS});
+const studioNothingLostChecks = () => require('./selftest.studio.cjs').nothingLost({createHarness, check, Element, STUDIO_JS, report:process.env.AXO_LOST ? rows=>require('fs').writeFileSync(process.env.AXO_LOST, JSON.stringify(rows, null, 1)) : null});   // 2026-12-23 FRAME: plan part 9, read from the old pages themselves
+const swapPageChecks = () => require('./selftest.swap2.cjs')({createHarness, check, Element, STUDIO_JS});   // 2026-12-23 SWAP PAGE: the small tabs (ui/info-tabs.js) and Character Swap built around the cards (ui/selftest.swap2.cjs)
+const studioFaceChecks = () => require('./selftest.studio2.cjs')({createHarness, check, Element, STUDIO_JS, handOver});   // 2026-12-23 boxes without a pop-up, Lock view, the x for a person, Faces (ui/selftest.studio2.cjs)
+const matchSkinChecks = () => require('./selftest.skin.cjs')({createHarness, check, Element, STUDIO_JS});   // 2026-12-23 Match body to face (ui/selftest.skin.cjs)
+const textsChecks = () => require('./selftest.texts.cjs')({createHarness, check, withEditor});   // 2026-12-23 the texts of the pages in small tabs (ui/selftest.texts.cjs)
+const lookBuilderAtOnceChecks = () => require('./selftest.atonce.cjs')({createHarness, check, Element, STUDIO_JS, handOver});   // 2026-12-23 BRIDGE: every Wear now of the studio on its figure (ui/selftest.atonce.cjs)   // 2026-12-22 Character Studio (ui/selftest.studio.cjs)
+const searchWordsChecks = () => require('./selftest.search.cjs')({check, createHarness, Element, STUDIO_JS});   // 2026-12-22 the one search: real phrases of players (ui/selftest.search.cjs)
+const editAgainChecks = () => require('./selftest.again.cjs')({createHarness, check, ozServer});   // 2026-12-23 Edit again after an Upload, every question window, the short texts of the Upload pages (ui/selftest.again.cjs)
+const codesChecks = () => require('./selftest.codes.cjs')({check});   // 2026-12-23 (REVIEW-4) every code of the engine has words and a next step (ui/selftest.codes.cjs)
+// 2026-12-22 AI Detection (ui/ai-detect.js): its own checks in ui/selftest.ai-detect.cjs, counted here
+const aiDetectChecks = () => require('./selftest.ai-detect.cjs')(check);
+const anyPieceChecks = () => require('./selftest.any-piece.cjs')({createHarness, check, Element});   // 2026-12-22 Paste anything (ui/selftest.any-piece.cjs)
 // 2.0.0 the menu (app.js menuHtml): the categories of its sub tabs in their order, each once (Vehicles has one sub tab for each
 // side of its page, Outfits two: Outfits and Create your outfit)
 const menuCats = q => [...new Set(q.root.querySelectorAll('.mn-stab[data-action="edCat"]').map(x=>x.attrs['data-cat']))];
@@ -34,7 +52,10 @@ class Element {
   get id() { return this.attrs.id || ''; }
   get parentNode() { return this._pn ?? this.parent; }   // 2026-12-16: the studio's arrow keys read a tab's parentNode
   set parentNode(v) { this._pn = v; }
-  get dataset() { return Object.fromEntries(Object.entries(this.attrs).filter(([k])=>k.startsWith('data-')).map(([k,v])=>[k.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase()),v])); }
+  // (2026-12-23: as in a browser, a mark the page writes itself - el.dataset.mode = 'lb' - is an attribute; before, it was lost here)
+  get dataset() { const at = this.attrs, name = k => 'data-' + String(k).replace(/[A-Z]/g,c=>'-' + c.toLowerCase());
+    return new Proxy(Object.fromEntries(Object.entries(at).filter(([k])=>k.startsWith('data-')).map(([k,v])=>[k.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase()),v])),
+      {set(o,k,v) { o[k] = at[name(k)] = String(v); return true; }, deleteProperty(o,k) { delete o[k]; delete at[name(k)]; return true; }}); }
   get value() { return this._value ?? this.attrs.value ?? (this.tagName === 'SELECT' ? (this.children.find(c=>'selected' in c.attrs) || this.children[0])?.value : ''); }
   set value(value) { this._value = value; }
   get disabled() { return 'disabled' in this.attrs; }
@@ -837,7 +858,7 @@ async function explorePackChecks() {
   h.scenario('about');
   // 2026-12-14 the Tattoo editor names who wrote it, Save Garage and Game8 (the pictures themselves carry no label: the owner, 2026-12-03)
   { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Tattoo editor (Trial)') && a.includes('Written by lm3dptfy (github.com/lm3dptfy), GPL-3.0') && a.includes('used with their permission and shown with “via Game8.co”: they are not under the GPL') && a.includes('via Game8'),'About & credits names lm3dptfy, Save Garage and Game8 for the Tattoo editor'); }
-  { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Hair editor (Trial)') && a.includes('the Tattoo editor’s twin') && !a.includes('engine/sgx/barber.py') && !a.includes('come from Save Garage by NotHGM') && !/six\.mics|\bMic\b/.test(a) && a.includes('game8.co/games/GTA-6/archives/640779'),'About & credits names lm3dptfy and Game8’s hairstyle pictures for the Hair editor, not Mic, and no Save Garage paragraph');
+  { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Hair editor (Trial)') && a.includes('the Tattoo editor’s twin') && !a.includes('engine/sgx/barber.py') && !a.includes('come from Save Garage by NotHGM') && a.includes('come from Game8’s list of all GTA 6 hairstyles') && !/engine\/barber_more\.py|\bMic\b|six\.mics/i.test(a) && a.includes('game8.co/games/GTA-6/archives/640779'),'About & credits names lm3dptfy and Game8’s hairstyle pictures for the Hair editor; no Save Garage paragraph, and no Mic paragraph (2.1.26, the owner: credits of Mic Scripts on GitHub only)');
     // 2026-12-22 (the owner): the credit of Jason's more beards stands on GitHub, not in the tool
     const row = fs.readFileSync(path.join(here, '..', 'NOTICE.md'), 'utf8').split('\n').find(l=>l.includes('Jason\'s 56 more beards')) || ''; check(row.includes('https://six.mics.dev') && row.includes('used with Mic\'s permission') && row.includes('engine/barber_more.py'),'... and NOTICE.md on GitHub credits Mic for Jason’s more beards', row); }
   { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Bulletproof cars (Trial)') && !a.includes('Save Garage 1.61.0') && ['RH-J3','LeeXDA21','KillerBoy001'].every(n=>a.includes(n)) && !a.includes('github.com/NotHGM/save-garage/issues/370'),'About & credits names the players who tested the bulletproof cars, no Save Garage paragraph'); }
@@ -1171,6 +1192,19 @@ async function stage3dStudioChecks() {
     await R.until(()=>out[b] !== undefined, 300); await new Promise(r=>setTimeout(r, 120));
     check(/^blob:/.test(out[a]) && out[b] === 'gone' && made === 1 && R.made.length === made && R.sb.document.body.children.every(x=>x.removed),
       '3D card pictures: closing the studio while a picture waits its turn stops it; no hidden viewer is made after that (second ' + out[b] + ', viewers made after the close ' + (R.made.length - made) + ')'); }
+  // 2026-12-22 KEPT PICTURES (stage3d.js): a picture made once is on this PC the next time, without the model and without a viewer; each
+  // piece, character and size has its own; storage that fails is as none
+  { const box = new Map(), store = {on:()=>true, get:async k=>box.get(k) || null, put:async (k, b)=>{ box.set(k, b); }}, files = R=>R.net.calls.filter(c=>c.startsWith('file/')).length;
+    const soon = p=>Promise.race([p, new Promise(r=>setTimeout(()=>r('hung'), 30000))]), visit = s=>{ const R = real3d(); R.T._thumbHooks.kept = s; R.T._thumbHooks.sleep = async ()=>{}; return R; }, A = visit(store);
+    const u1 = await soon(A.T.thumb('lucia', A.hex(1), 192)); await flush();
+    check(/^blob:/.test(u1) && box.size === 1 && files(A) === 1 && A.made.length === 1,'3D card pictures: a picture that was made is kept on this PC');
+    const B = visit(store), u2 = await soon(B.T.thumb('lucia', B.hex(1), 192));
+    check(/^blob:/.test(u2) && files(B) === 0 && B.made.length === 0,'3D card pictures: the next visit has it at once: no model is asked for, no viewer is made (files ' + files(B) + ', viewers ' + B.made.length + ')');
+    await soon(B.T.thumb('lucia', B.hex(2), 192)); await soon(B.T.thumb('jason', B.hex(1), 192)); await soon(B.T.thumb('lucia', B.hex(1), 256)); await flush();
+    check(box.size === 4 && files(B) === 3 && new Set(box.keys()).size === 4,'3D card pictures: another piece, the other character and another size have pictures of their own (' + [...box.keys()].join(' ') + ')');
+    const C = visit({on:()=>true, get:()=>Promise.reject(new Error('no')), put:()=>Promise.reject(new Error('no'))}), u3 = await soon(C.T.thumb('lucia', C.hex(1), 192)); await flush();
+    check(/^blob:/.test(u3) && C.made.length === 1,'3D card pictures: storage that fails: the picture is made as before');
+    for (const R of [A, B, C]) R.T.thumbClose(); }
   // the model downloads: at most 3 open at a time, the body first; a download that never answers ends as 'offline'
   // after the time limit and frees its place; a newer look is not held up by the old one's queue
   const race = (p, ms)=>Promise.race([p, new Promise(r=>setTimeout(()=>r({hung:true}), ms))]);
@@ -2018,9 +2052,10 @@ async function charactersChecks() {
   const CODES = ['save_playas_layout','save_playas_with_outfits','save_playas_verify_failed','save_playas_unknown','save_playas_look_on','look_not_kept','save_playas_inventory'];
   for (const lang of Object.keys(h.sandbox.UI_LANGUAGES)) { const T = h.sandbox.UI_COPY[lang];
     check(CODES.every(k=>typeof T.errors[k] === 'string' && T.errors[k].trim() && !/Play as|Mandy/.test(T.errors[k]) && (lang === 'en' || T.errors[k] !== EN.errors[k])) && T.kindCharacters && (lang === 'en' || T.kindCharacters !== EN.kindCharacters),`${lang}: the Characters error texts and its name in History are there and translated`); }
-  check(EN.errors.save_playas_with_outfits === 'The look of another character cannot go into one save together with saved outfits or “Wear it now” for the same person. Turn one of them off and prepare again. Nothing was changed.'
+  // 2026-12-23 (DEADA, no dead ends): the two refusals that Fix it for me repairs say what is wrong, without "turn one off and come back"
+  check(EN.errors.save_playas_with_outfits === 'A look and saved outfits for the same person can’t go in one step as picked.'
     && EN.errors.save_playas_layout === 'This save keeps the look of Lucia or Jason in a way this editor does not know. Nothing was changed.'
-    && EN.errors.save_playas_look_on === 'In this save, Lucia or Jason has the look of another character. Saved outfits and “Wear it now” would mix their own look into it, so they are off for that person here. Nothing was changed.'
+    && EN.errors.save_playas_look_on === 'Another character’s look is on, so this outfit can’t be worn as picked.'
     && EN.errors.look_not_kept === 'Their own look could not be kept on this PC first, so nothing was changed. Check the free space on this PC and try again.'
     && EN.errors.save_playas_inventory === 'This save’s inventory can’t be read, so its looks can’t change. Nothing was changed.','The Characters error texts in English, as written');
   // About & credits: no line in a users' build
@@ -2039,18 +2074,19 @@ async function charactersChecks() {
     if (prep) prep(q);
     q.scenario(scene); for (let k = 0; k < 6; k++) await flush(); return q; };
   const g = await withLook('edit'), CT = g.sandbox.CharactersTab.COPY, C = CT.en;
-  // 2026-12-14 Hair editor and Characters: a look picked in this edit holds that character's hair picks back; a look on in the save does not (the owner).
+  // 2.2.0 Hair editor and Characters: hair goes on over a look picked in this edit, in the same upload (Prepare writes the look first; until 2.1.25
+  // the hair picks waited: "whenever I add hair from other npcs it removes my character swap"), as over a look on in the save (2026-12-14).
   // 2026-12-22: the hair is picked in the Look builder (its own checks); the basket's rule is checked here with a pick already in the edit
-  { const q = await withLook('edit', '', {}, null, 1, STUDIO_JS); go(q, 'lookbuilder'); await settle(); q.click('#lkb-s-hair'); await settle(); q.click('#lkb-c-bb-a187dec1'); await settle(); q.click('#lkb-apply'); await settle(); q.click('#lkb-put'); await settle(); await settle(); q.click('#lkb-close'); await settle();
+  { const q = await withLook('edit', '', {}, null, 1, STUDIO_JS); go(q, 'lookbuilder'); await settle(); q.click('#lkb-s-hair'); await settle(); q.click('#lkb-c-bb-a187dec1'); await settle(); await handOver(q, settle);
     check(!el(q, 'cat-styles') && rl(q).includes('Hair for Lucia'), 'Hair: picked for Lucia in the Look builder (no Hair page of its own), in the Review', rl(q).slice(0, 200));
-    check(card(q, 'vicki') && !rl(q).includes('Hair for') && rl(q).includes('Vicki'), 'Hair: with Vicki’s look picked for Lucia her hair pick waits, and Prepare does not send it', rl(q).slice(0, 200));
+    check(card(q, 'vicki') && rl(q).includes('Hair for Lucia') && rl(q).includes('Chapter 2 waves') && rl(q).includes('Vicki'), 'Hair: with Vicki’s look picked for Lucia her hair pick stays: both go into the same upload', rl(q).slice(0, 200));
     check(!card(q, 'vicki') && rl(q).includes('Hair for Lucia') && rl(q).includes('Chapter 2 waves'), 'Hair: the look taken off again: the hair pick is back', rl(q).slice(0, 200)); }
   const order = tiles(g);
   check(order.includes('characters') && g.root.querySelectorAll('#mn-sub-looks .mn-stab').at(-1)?.id === 'cat-characters' && el(g, 'cat-characters').querySelector('.trial-chip') && deep(el(g, 'cat-characters')).includes('Character Swap') && el(g, 'cat-characters').attrs.title === C.hint,'Characters: its own sub tab, the last of Looks, marked as a Trial, its line on the mouse');
   check(el(g, 'ecat-pane-characters') && !el(g, 'ecat-pane-characters').querySelector('.ch-card') && !g.root.querySelector('[data-feature="playas"]'),'Closed, the category draws no cards; there is no old card');
   go(g, 'characters');
   const pane = () => el(g, 'ecat-pane-characters'), grid = n => g.root.querySelectorAll('.ch-part')[n], cards = n => grid(n).querySelectorAll('.ch-card');
-  check(g.root.querySelectorAll('.ch-part').length === 2 && deep(el(g, 'ch-h-0')).startsWith('On Lucia') && deep(el(g, 'ch-h-1')).startsWith('On Jason') && [0, 1].every(n=>el(g, `ch-h-${n}`).querySelector('.trial-chip') && grid(n).querySelector('.who-face')),'Two parts, On Lucia and On Jason, each with a face and a Trial chip');
+  check(g.root.querySelectorAll('.ch-part').length === 2 && deep(el(g, 'ch-h-0')).startsWith('On Lucia') && deep(el(g, 'ch-h-1')).startsWith('On Jason') && [0, 1].every(n=>el(g, `ch-h-${n}`).querySelector('.trial-chip') && el(g, `ch-side-${n}`).querySelector('.who-face')),'Two parts, On Lucia and On Jason, each with a Trial chip and its face (2026-12-23: on the switch Lucia | Jason)');
   check(cards(0).length === 12 && cards(1).length === 21 && g.root.querySelectorAll('.ch-card').length === 33 && [...cards(0), ...cards(1)].every(c=>c.tagName === 'BUTTON' && c.attrs['aria-pressed'] === 'false' && !c.disabled) && deep(grid(0)).includes('Mandy') && deep(grid(1)).includes('DJ TipDollaz') && !deep(grid(1)).includes('Mandy'),'A card for each look: 12 for Lucia, 21 for Jason, none picked');
   check(pane().querySelectorAll('.banner').length === 1 && deep(pane().querySelector('.ch-warn')).includes('New: keep a backup of your save.') && ['Only the look changes. The voice and the story stay Lucia’s and Jason’s.','load the save as Jason first, then switch to Lucia','load the save once more'].every(x=>deep(pane().querySelector('.ch-warn')).includes(x)) && deep(pane()).includes(C.intro),'One warning: the backup, the voice and the story, how to load it in the game');
   check(deep(el(g, 'ch-now-0')).includes('Now: Lucia’s own look') && deep(el(g, 'ch-now-1')).includes('Now: Jason’s own look') && !el(g, 'ch-0-own') && !el(g, 'ch-1-own') && !pane().querySelector('.ch-back'),'Both have their own look, and this save has no copy of its own: nothing to take back yet (a copy of another save is not named here)');
@@ -2101,7 +2137,7 @@ async function charactersChecks() {
   g.scenario('edit'); slot(g, B); go(g, 'characters');
   { const M = el(g, 'ch-0-mandy'), b = el(g, 'ch-0-own');
     check(deep(el(g, 'ch-now-0')).includes('Now: Mandy, with their clothes') && M.disabled && classes(M).includes('now') && deep(M).includes(C.onNow) && !el(g, 'ch-0-vicki').disabled,'A save with the look on: the part says Mandy, and her card is "On now"');
-    check(b && b.tagName === 'BUTTON' && !b.disabled && b.attrs['aria-pressed'] === 'false' && deep(b).includes('Back to Lucia') && deep(b).includes('Lucia’s own look was kept on this PC on') && deep(b).includes('It comes back exactly, clothes too.') && b.querySelector('.who-face'),'"Back to Lucia" is there and says that the kept copy comes back exactly');
+    check(b && b.tagName === 'BUTTON' && !b.disabled && b.attrs['aria-pressed'] === 'false' && deep(b).includes('Back to Lucia') && deep(b).includes('Lucia’s own look was kept on this PC on') && deep(b).includes('It comes back exactly, clothes too.') && g.root.querySelectorAll('.ch-side')[0].querySelector('.ch-x') === b,'"Back to Lucia" is there and says that the kept copy comes back exactly (2026-12-23: the x beside whoever is on)');
     check(deep(el(g, 'ch-now-1')).includes(C.nowMixed) && deep(el(g, 'ch-1-own')).includes('Jason’s own look is not kept on this PC. Jason gets the look the game starts with and keeps the clothes worn now.'),'Parts of another look, no copy: "Back to Jason" says that he gets the game’s start look');
     g.click('[data-action="maxEverything"]'); await settle();
     check(/→/.test(rl(g)) && !rl(g).includes('Back to') && !rl(g).includes('new look') && !rl(g).includes('Saved outfits for Lucia') && !rl(g).includes('Saved outfits for Jason'),'A save with a look on: Max everything fills the Review, without a look and without saved outfits for the two');
@@ -2112,15 +2148,27 @@ async function charactersChecks() {
     check(!el(g, 'ch-0-mandy').disabled && deep(el(g, 'ch-0-mandy')).includes(C.undress),'The switch off: the look that is on can give its clothes back');
     g.click('#ch-0-mandy'); check(on(g, 'mandy') && rl(g).includes('Lucia → Mandy'),'... and is picked');
     const sw2 = el(g, 'ch-clothes-0'); sw2.checked = true; g.dispatch('change', sw2);
-    check(el(g, 'ch-0-mandy').disabled && !on(g, 'mandy') && !rl(g).includes('Lucia → Mandy'),'The switch on again: that pick would change nothing, so it goes'); }
+    check(el(g, 'ch-0-mandy').disabled && !on(g, 'mandy') && !rl(g).includes('Lucia → Mandy'),'The switch on again: that pick would change nothing, so it goes');
+    // 2026-12-23 (the lead's live try): "Back to Lucia" or another look picked, then the look that is on: its card did nothing and the other
+    // pick went into the save. Now it says so and takes that pick out
+    for (const [id, name] of [['own', '“Back to Lucia”'], ['vicki', 'Vicki']]) {
+      g.click('#ch-0-' + id); const m = el(g, 'ch-0-mandy');
+      check(m && !m.disabled && deep(m).includes(C.takeOut.replace('{name}', name)) && deep(m).includes(C.onNow), `Mandy is on, ${name} is picked: her card can be pressed and says what it takes out`);
+      g.click('#ch-0-mandy');
+      check(el(g, 'ch-0-own').attrs['aria-pressed'] === 'false' && !on(g, 'vicki') && !on(g, 'mandy') && !rl(g).includes('Back to') && !rl(g).includes('Vicki') && el(g, 'ch-0-mandy').disabled, '... pressed: that pick is out, and the save keeps Mandy');
+    } }
   // her own look is on and this save's own copy is kept: the card is there. With that very look on there is nothing to pick;
   // with another own look on (a save from before, or only a piece is another one) the kept one can come back
   { const own = same => withLook('edit', '', {}, x=>{ const D = x.sandbox.SaveDemo; x.sandbox.SaveDemo = {...D, create:id=>{ const f = D.create(id), k = f.state.characters?.kept?.[A]; if (k) k[0] = {at:1795332060, slot:A, here:true, same}; return f; }}; });
     const q = await own(true); go(q, 'characters'); const b = el(q, 'ch-0-own');
     check(b && b.tagName === 'BUTTON' && b.disabled && classes(b).includes('now') && deep(b).includes('Back to Lucia') && deep(b).includes('Lucia’s own look was kept on this PC on') && deep(b).includes('This save has it now.') && deep(b.querySelector('.ch-tag')).includes(C.onNow) && !b.querySelector('.feature-check') && !el(q, 'ch-1-own'),'Her own look is on and its copy is kept: "Back to Lucia" is there, and says that this save has it now');
     q.dispatch('click', b); check(el(q, 'ch-0-own').attrs['aria-pressed'] === 'false' && !rl(q).includes('Back to Lucia'),'... and it cannot be picked');
+    // 2026-12-23 (first-time users: with Mandy picked it stayed grey and did nothing): with a pick it takes the pick out, and says so
+    q.click('#ch-0-mandy'); const bm = el(q, 'ch-0-own');
+    check(on(q, 'mandy') && bm && !bm.disabled && deep(bm).includes(C.takeOut.replace('{name}', 'Mandy')) && deep(bm.querySelector('.ch-tag')).includes(C.onNow),'... with Mandy picked, it can be pressed and says it takes Mandy out');
+    q.click('#ch-0-own'); check(!on(q, 'mandy') && !rl(q).includes('Mandy') && !rl(q).includes('Back to Lucia') && el(q, 'ch-0-own').disabled,'... pressed: Mandy is out of the edit, the card is as before');
     const p = await own(false); go(p, 'characters'); const c = el(p, 'ch-0-own');
-    check(c && !c.disabled && !classes(c).includes('now') && deep(el(p, 'ch-now-0')).includes('Now: Lucia’s own look') && deep(c).includes('It comes back exactly, clothes too.') && !c.querySelector('.ch-tag') && c.querySelector('.feature-check'),'Another own look is on than the kept one: "Back to Lucia" offers the kept one');
+    check(c && !c.disabled && !classes(c).includes('now') && deep(el(p, 'ch-now-0')).includes('Now: Lucia’s own look') && deep(c).includes('It comes back exactly, clothes too.') && !c.querySelector('.ch-tag') && p.root.querySelectorAll('.ch-side')[0].querySelector('.ch-x') === c,'Another own look is on than the kept one: "Back to Lucia" offers the kept one');
     p.click('#ch-0-own'); check(el(p, 'ch-0-own').attrs['aria-pressed'] === 'true' && rl(p).includes('Back to Lucia') && rl(p).includes('own look'),'... and is picked, with its Review line'); }
   // a copy of another save of the account, a save that keeps the look in another way, names from the state as plain text
   { const q = await withLook('edit', 'castro_x', {}, x=>{ const D = x.sandbox.SaveDemo; x.sandbox.SaveDemo = {...D, create:id=>{ const f = D.create(id), s = f.state; if (!s.characters) return f;
@@ -2246,9 +2294,9 @@ async function charactersChecks() {
   // look's clothes went on and which were left out (slot 'lookFit', engine/characters.py LOOK CLOTHES THAT SHOW)
   { go(g, 'characters'); const ht = el(g, 'ch-howto'), li = ht ? ht.querySelectorAll('li') : [], U = g.sandbox.UI_COPY;
     check(ht && deep(ht.querySelector('.ch-bsub')).trim() === C.howTitle && li.length === 5 && ['how1', 'how2', 'how3', 'how4', 'how5'].every((k, i)=>deep(li[i]).trim() === C[k])
-      && C.how1.includes(C.name) && C.how3.includes(C.clothesOf.replace('{name}', 'Dook')) && C.how4.includes(U.en.generate) && C.how4.includes(U.en.upload) && /Load Game/.test(C.how5),
-      'Characters: the How to box on top: 5 steps with the real names (Character Swap, the switch as it reads with a look picked: With Dook\u2019s clothes, Prepare changes, Start upload), the game\'s step last', ht && deep(ht));
-    const bad = Object.keys(g.sandbox.UI_LANGUAGES).filter(l=>!(CT[l].how1.includes(CT[l].name) && CT[l].how3.includes(CT[l].clothesOf.replace('{name}', 'Dook')) && CT[l].how4.includes(U[l].generate) && CT[l].how4.includes(U[l].upload)));
+      && C.how1.includes(C.name) && C.how3.includes(C.clothes) && C.how3.includes(C.clothesOf.replace('{name}', 'Vicki')) && !/Tick/.test(C.how3) && C.how4.includes(U.en.generate) && C.how4.includes(U.en.upload) && /Load Game/.test(C.how5),
+      'Characters: the How to box on top: 5 steps with the real names (Character Swap, the switch as it reads before a pick, With their clothes, kept on, and with one: With Vicki\u2019s clothes, Prepare changes, Start upload), the game\'s step last', ht && deep(ht));
+    const bad = Object.keys(g.sandbox.UI_LANGUAGES).filter(l=>!(CT[l].how1.includes(CT[l].name) && CT[l].how3.includes(CT[l].clothes) && CT[l].how3.includes(CT[l].clothesOf.replace('{name}', 'Vicki')) && CT[l].how4.includes(U[l].generate) && CT[l].how4.includes(U[l].upload)));
     check(!bad.length, 'Characters: the How to steps name the page\'s own buttons in every language', bad.join());
     const u = createHarness(); u.scenario('upload'); const lf = u.root.querySelector('.prepared-saves .look-fit'), fit = u.sandbox.SaveDemo.create('upload').state.slots.find(x=>x.lookFit)?.lookFit[0];
     const fillU = (s, v) => Object.entries(v).reduce((a, [k, x])=>a.split('{' + k + '}').join(String(x)), s), E = u.sandbox.UI_COPY.en;
@@ -2331,7 +2379,7 @@ async function charactersChecks() {
     go(q, 'characters');
     check([0, 1].every(n=>qc(n).length === 36 && count(n) === `${all(n).length} looks` && deep(el(q, `ch-more-${n}`)).trim() === 'Show 72 more') && ids(0)[0] === 'mandy' && ids(0).slice(0, 4).join() === 'mandy,vicki,sexyy_red,valentina','A long list: 36 cards, the best known first, how many there are, and "Show 72 more"');
     q.click('#ch-more-1'); check(qc(1).length === 108 && qc(0).length === 36,'Show more: 72 more for Jason, Lucia’s list as it was');
-    type(1, 'freddie g'); check(ids(1).join() === 'freddie' && count(1) === '1 looks' && !el(q, 'ch-more-1') && el(q, 'ch-q-1').attrs.value === 'freddie g' && qc(0).length === 36,'The search finds a look by its other name too, and only in its own part');
+    type(1, 'freddie g'); check(ids(1).join() === 'freddie' && count(1) === '1 look' && !el(q, 'ch-more-1') && el(q, 'ch-q-1').attrs.value === 'freddie g' && qc(0).length === 36,'The search finds a look by its other name too, and only in its own part');
     type(1, 'CESAR'); check(ids(1).join() === 'cesar','... whatever the case and the accents');
     type(1, 'dre’q'); check(ids(1).join() === 'drequan','... and the apostrophes');
     type(1, '<img src=x onerror=alert(1)>'); check(!qc(1).length && deep(q.root.querySelectorAll('.ch-part')[1]).includes(C.none) && !q.root.querySelector('img'),'Nothing found says so, and what is typed stays text');
@@ -2437,6 +2485,13 @@ async function charactersChecks() {
     check(deep(el(a, 'ch-again-0')).includes('Celine') && !el(a, 'ch-0-celine').disabled && deep(el(a, 'ch-0-celine')).includes(C.again) && deep(el(a, 'ch-now-0')).includes('Now: Celine'),'A look an older version wrote: the part says what to do, and its card says "Put it on again"');
     a.click('#ch-0-celine'); check(on(a, 'celine') && rl(a).includes('Lucia → Celine'),'... and it is picked');
     check(!el(b, 'ch-again-0') && el(b, 'ch-0-celine').disabled && deep(el(b, 'ch-0-celine')).includes(C.onNow),'The same look written by this version: on now, nothing to pick');
+    // 2026-12-23: on as an older version wrote it, and the next save in the game would take pieces off ('risk' of the engine): the same button, and their names
+    { const at = risk => withLook('edit', '', {}, r=>{ const D = r.sandbox.SaveDemo; r.sandbox.SaveDemo = {...D, create:id2=>{ const f = D.create(id2); Object.assign(f.state.slots[0].items.find(i=>i.kind === 'characters' && i.inv === 0), {now:'celine',clothes:true,again:false,risk}); return f; }}; }, 2);
+      const f = await at(['', 'Cargo Pants', 'Demon Horns']), g = await at(['']), h0 = await at([]); go(f, 'characters'); go(g, 'characters'); go(h0, 'characters');
+      check(deep(el(f, 'ch-again-0')).includes('Celine') && deep(el(f, 'ch-again-0')).includes('(Cargo Pants, Demon Horns)') && !el(f, 'ch-0-celine').disabled && deep(el(f, 'ch-0-celine')).includes(C.again),'A look with pieces at risk: the part names them, and its card says "Put it on again"', deep(el(f, 'ch-again-0')));
+      check(!!el(g, 'ch-again-0') && !deep(el(g, 'ch-again-0')).includes('(') && !deep(el(g, 'ch-again-0')).includes('{') && !el(g, 'ch-0-celine').disabled,'... a piece without a name: the same words without a list', deep(el(g, 'ch-again-0')));
+      f.click('#ch-0-celine'); check(on(f, 'celine') && rl(f).includes('Lucia → Celine'),'... and it is picked');
+      check(!el(h0, 'ch-again-0') && el(h0, 'ch-0-celine').disabled,'Nothing at risk: on now, nothing to pick'); }
     // 2.1.9: on without its clothes, a look with a body of its own offers them (the app's default), until the switch says otherwise
     // (2.1.17: on Andrea, one of whose clothes can show; until 2.1.16 this was Celine)
     check(!el(c, 'ch-again-0') && !el(c, 'ch-0-andrea').disabled && deep(el(c, 'ch-0-andrea')).includes(C.dress),'2.1.9: the same look on without its clothes: its card offers to add them (a body of its own comes with its clothes)');
@@ -2472,6 +2527,127 @@ async function charactersChecks() {
     fail = false; await turn(6000); check(asks === 2 && cards() === 33,'... but again ten seconds later, and then the cards are the engine’s looks', asks);
     await turn(60000); await r.timeouts.pop().fn(); for (let k = 0; k < 12; k++) await flush(); check(asks === 2,'It is not asked for again while the key is the same', asks);
     srv.characters.key = 'k2'; await r.timeouts.pop().fn(); for (let k = 0; k < 12; k++) await flush(); check(asks === 3,'Another key (an update): once more', asks); }
+  // 2026-12-22 C4 (helper PROOF): is this exactly the NPC (the engine's 'sure'): a pill on every card, a filter "Checked", ten languages;
+  // the search takes a hash code or a model name and shows exactly the looks the engine names; "Many people share this code"
+  { const CT = (await withLook('edit')).sandbox.CharactersTab.COPY, C = CT.en, L = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'], marks = t => [...String(t).matchAll(/\{\w+\}/g)].map(m=>m[0]).sort().join();
+    const K = ['search','sureGame','fChecked','sureGameTip','sureCode','sureCodeTip','sureNone','sureNoneTip','codeMany','codeNone'];
+    check(L.every(l=>K.every(k=>typeof CT[l]?.[k] === 'string' && CT[l][k].trim() && marks(CT[l][k]) === marks(C[k]))) && L.slice(1).every(l=>K.filter(k=>CT[l][k] === C[k]).length === 0),'Proof words: all ten languages, translated, same placeholders');
+    check(C.search === 'Name or code' && L.every(l=>!/hash|ハッシュ|해시|哈希|雜湊|хеш/i.test(CT[l].search)) && C.sureGame === 'Checked' && C.sureGameTip === 'The code, the face and a real game picture show the same person.' && C.sureCode === 'Face checked' && C.codeMany === 'Many people share this code. Pick the face.','Proof words in English as agreed');
+    check(!L.some(l=>K.some(k=>/Save Garage|NotHGM|LotteWS|customer/i.test(CT[l][k]))),'... no maker names, no "customer"');
+    const q = await withLook('edit', '', {}, r=>{ const D = r.sandbox.SaveDemo; r.sandbox.SaveDemo = {...D, create:id=>{ const f = D.create(id); for (const l of f.state.characters.looks) l.sure = l.id === 'mandy' || l.id === 'hitman' ? 'game' : l.id === 'vicki' ? 'code' : ''; return f; }}; }, 2);
+    go(q, 'characters');
+    const pill = (n, id) => el(q, `ch-${n}-${id}`)?.querySelector('.ch-sure'), cls = (n, id) => String(pill(n, id)?.attrs.class || '');
+    check(cls(0, 'mandy').includes('ch-sure-game') && deep(pill(0, 'mandy')).trim() === C.sureGame && pill(0, 'mandy').attrs.title === C.sureGameTip && pill(0, 'mandy').querySelector('svg'),'A checked look: a green pill "Checked" with its tip');
+    check(cls(0, 'vicki').includes('ch-sure-code') && deep(pill(0, 'vicki')).trim() === C.sureCode && pill(0, 'vicki').attrs.title === C.sureCodeTip,'Face checked: its own pill and tip');
+    check(cls(0, 'valentina').includes('ch-sure-none') && deep(pill(0, 'valentina')).trim() === C.sureNone && !pill(0, 'valentina').querySelector('svg'),'Not proven: a faint "Not checked yet", no icon');
+    check(el(q, 'ch-0-mandy').querySelector('.ch-mark') && !String(el(q, 'ch-0-mandy').querySelector('.ch-mark').attrs.class).includes('ch-sure'),'... the line of what was seen working stays apart from it');
+    const ids = n => q.root.querySelectorAll('.ch-part')[n].querySelectorAll('.ch-card').map(c=>c.attrs['data-look']);
+    q.click('#ch-kind-0-fChecked'); check(ids(0).join() === 'mandy' && el(q, 'ch-kind-0-fChecked').attrs['aria-pressed'] === 'true' && deep(el(q, 'ch-kind-0-fChecked')).trim() === C.fChecked,'Filter "Checked": only the checked looks');
+    q.click('#ch-kind-1-fChecked'); check(ids(1).join() === 'hitman','... on Jason too'); q.click('#ch-kind-0-fAll'); q.click('#ch-kind-1-fAll');
+    check(el(q, 'ch-q-0').attrs.placeholder === C.search && el(q, 'ch-q-0').attrs.maxlength === '200','The search field says "Name or code" and takes a long code');
+    // the code search on its own (the demo has no engine): what is asked, and what shows
+    let answer = null; const asks = [], flush = () => new Promise(r=>setImmediate(r));
+    const looks = q.sandbox.SaveDemo.create('edit').state.characters.looks;
+    const T = q.sandbox.CharactersTab({esc:v=>String(v).replace(/[&<>"']/g, c=>'&#' + c.charCodeAt(0) + ';'), icon:()=>'', face:()=>'', who:['Lucia','Jason'], blocked:()=>false, lang:()=>'en', trial:()=>'Trial', trialTag:()=>'Trial',
+      looks:()=>looks, body:()=>null, redraw:()=>{}, row:n=>({inv:n, now:'own', clothes:false, problem:null}), kept:()=>null, marks:()=>false, slotName:x=>x, seen:()=>false, hold:()=>{}, release:()=>{}, held:()=>false, changed:()=>{},
+      request:(a, b)=>{ asks.push([a, b]); return Promise.resolve(answer); }});
+    const cardsOf = () => [...String(T.pane()).matchAll(/data-look="([^"]+)"/g)].map(m=>m[1]).filter((v, i, a)=>a.indexOf(v) === i);
+    answer = {ok:true, found:{list:[{who:'lucia', look:'vicki'}, {who:'lucia', look:'andrea'}, {who:'jason', look:'hitman'}], code:{kind:'npc'}}};
+    T.input({id:'ch-q-0', value:'0x08DF843E0D78A193'}); await flush(); await flush();
+    let h = String(T.pane());
+    check(asks.length === 1 && asks[0][0] === 'npc_card' && asks[0][1].find === '0x08DF843E0D78A193' && asks[0][1].who === 'lucia','A typed code asks the engine (npc_card find) for this character', JSON.stringify(asks));
+    check(/id="ch-0-vicki"/.test(h) && /id="ch-0-andrea"/.test(h) && !/id="ch-0-mandy"/.test(h) && h.includes(C.codeMany),'... shows exactly the looks it names, and says that many people share the code');
+    answer = {ok:true, found:{list:[{who:'lucia', look:'vicki'}], code:{kind:'face'}}}; T.input({id:'ch-q-0', value:'cs_vicki'}); await flush(); await flush(); h = String(T.pane());
+    check(/id="ch-0-vicki"/.test(h) && !h.includes(C.codeMany) && !/id="ch-0-andrea"/.test(h),'A model name with one look: that look only, no "many people" line');
+    answer = {ok:true, found:{list:[]}}; T.input({id:'ch-q-0', value:'deadbeef'}); await flush(); await flush(); h = String(T.pane());
+    check(h.includes(C.codeNone) && !h.includes(C.none),'An unknown code: one plain line');
+    // 2026-12-23 (first-time users: Dook's code on Lucia's side said only "No look with this code here"): the code of the other character says whose
+    // it is, and its button goes there and picks him
+    answer = {ok:true, found:{list:[{who:'jason', look:'hitman'}], code:{kind:'npc'}}}; T.input({id:'ch-q-0', value:'0xFDADEBBB'}); await flush(); await flush(); h = String(T.pane());
+    const hm = looks.find(l=>l.inv === 1 && l.id === 'hitman').name;
+    check(h.includes('id="ch-other-0"') && h.includes(C.otherOn.replace('{name}', hm).replace('{other}', 'Jason')) && h.includes(C.otherGo.replace('{name}', hm).replace('{other}', 'Jason')) && !h.includes(C.codeNone),'A code of the other character: one line says whose it is and where it goes, with a button', h.slice(h.indexOf('ch-other'), h.indexOf('ch-other') + 300));
+    T.click('chOther', {dataset:{who:'0'}}); h = String(T.pane());
+    check(T.pick(1) === 'hitman' && T.pick(0) === null && /id="ch-q-1"[^>]*value="0xFDADEBBB"/.test(h) && /id="ch-1-hitman"/.test(h),'... the button picks him on Jason\u2019s side and shows him there', String(T.pick(1)));
+    answer = {ok:true, found:{list:[{who:'jason', look:'hitman'}, {who:'jason', look:'cal'}], code:{kind:'npc'}}}; T.input({id:'ch-q-0', value:'0xFDADEBBC'}); await flush(); await flush(); h = String(T.pane());
+    check(h.includes(C.otherMany.replace('{other}', 'Jason').replace('{n}', '2')) && h.includes(C.otherShow.replace('{other}', 'Jason')),'... several looks of the other character: says how many, the button shows them there');
+    check(/id="ch-legend-0"/.test(h) && [C.sureGame, C.sureCode, C.sureNone, C.legGame, C.legCode, C.legNone, C.legWork].every(w=>h.slice(h.indexOf('id="ch-legend-0"')).split('</p>')[0].includes(w)),'One visible line says what Checked, Face checked and Not checked yet mean, and that working in the game is the line under them');
+    const NK = ['found1','takeOut','otherOn','otherGo','otherMany','otherShow','legGame','legCode','legNone','legWork','keptRow'];
+    check(L.every(l=>NK.every(k=>typeof CT[l]?.[k] === 'string' && CT[l][k].trim() && marks(CT[l][k]) === marks(C[k]))) && L.slice(1).every(l=>NK.every(k=>CT[l][k] !== C[k])),'2026-12-23 words: all ten languages, translated, same placeholders');
+    const before = asks.length; T.input({id:'ch-q-0', value:'vicki'}); h = String(T.pane());
+    check(asks.length === before && /id="ch-0-vicki"/.test(h),'A name is searched on the page, as before (nothing asked)');
+    const tw = q.sandbox.CharactersTab.twice('de', 'Lucia', 'Vicki');
+    check(tw.title === CT.de.twTitle && tw.steps.length === 3 && tw.steps[2].includes('Lucia') && tw.done.includes('Vicki'),'"Load it two times": the words for the Upload step, in the language asked'); }
+  // 2026-12-22 (plan v4) "Dress this character": the person picked here, or on now, goes on the Look builder's figure (ctx.dress)
+  { const z = await withLook('edit'), CT = z.sandbox.CharactersTab.COPY, L = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'], looks = z.sandbox.SaveDemo.create('edit').state.characters.looks, sent = [];
+    check(L.every(l=>['dressBtn','dressTip'].every(k=>typeof CT[l][k] === 'string' && CT[l][k].trim() && (l === 'en' || CT[l][k] !== CT.en[k])) && CT[l].dressTip.includes('{name}')),'Dress this character: its words in ten languages');
+    let now = 'own', stop = false, ticks = null; const keep = z.sandbox.NpcParts;
+    const T = z.sandbox.CharactersTab({esc:v=>String(v).replace(/[&<>"']/g, c=>'&#' + c.charCodeAt(0) + ';'), icon:()=>'', face:()=>'', who:['Lucia','Jason'], blocked:()=>stop, lang:()=>'en', trial:()=>'Trial', trialTag:()=>'Trial',
+      looks:()=>looks, body:()=>null, redraw:()=>{}, row:n=>({inv:n, now:n ? 'own' : now, clothes:false, problem:null}), kept:()=>null, marks:()=>false, slotName:x=>x, seen:()=>false, hold:()=>{}, release:()=>{}, held:()=>false, changed:()=>{},
+      dress:(n, id, o)=>{ sent.push([n, id, o]); }});
+    const btn = n => new RegExp(`id="ch-dress-${n}"`).test(String(T.pane())), tap = n => T.click('chDress', {dataset:{who:String(n)}}), pick = (n, id) => T.click('chPick', {dataset:{who:String(n), look:id}});
+    tap(0); check(!btn(0) && !btn(1) && !sent.length,'Dress this character: no button while nobody is picked and the own look is on');
+    now = 'vicki'; check(btn(0) && !btn(1),'... with another person on in the save it is there'); tap(0);
+    check(sent.length === 1 && sent[0][0] === 0 && sent[0][1] === 'vicki' && sent[0][2].name === looks.find(l=>l.id === 'vicki').name,'... and a click hands over who and whom', JSON.stringify(sent));
+    now = 'own'; pick(1, 'andres'); check(btn(1) && !btn(0),'... a person picked for Jason: on his side only'); tap(1);
+    check(sent.length === 2 && sent[1][0] === 1 && sent[1][1] === 'andres','... Jason’s pick goes on Jason’s figure', JSON.stringify(sent[1]));
+    z.sandbox.NpcParts = {...(keep || {}), value:()=>ticks, row:()=>'', clear:()=>{}, now:()=>'', review:()=>''};
+    ticks = ['face', 'hair']; tap(1); check(sent.length === 3 && sent[2][2].only === 'face','Take from this NPC without the clothes: only the face goes on the figure', JSON.stringify(sent[2]));
+    ticks = ['body']; check(!btn(1),'... without the face there is nothing to dress as them: no button'); tap(1); check(sent.length === 3,'... and no click does it');
+    ticks = null; stop = true; tap(1); check(sent.length === 3 && /id="ch-dress-1"[^>]*disabled/.test(String(T.pane())),'... while something runs it is off'); z.sandbox.NpcParts = keep; }
+  // 2026-12-23 (players: "her face, but the body of ..."): the face of one person and the body shape of another in one press (ui/characters.js mixOf)
+  { const z = await withLook('edit', '', {}, null, 1, ['npc-parts.locales.js','npc-parts.js']), NP = z.sandbox.NpcParts, W = z.sandbox.NPC_PARTS_COPY, L = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'];
+    check(!!NP && L.every(l=>['mixLine','mixBtn','mixNow'].every(k=>typeof W[l]?.[k] === 'string' && W[l][k].trim() && (l === 'en' || W[l][k] !== W.en[k])) && ['{a}','{b}'].every(v=>W[l].mixBtn.includes(v) && W[l].mixNow.includes(v)) && W[l].mixNow.includes('{button}')),'Two people mixed: the words in ten languages');
+    const K = k => 'c' + String(k).padStart(7, '0'), S1 = 'a0000001', S2 = 'a0000002', T0 = {sliders:[{id:S1, name:'Weight: belly', opts:[[-1, K(1)], [1, K(2)]]}, {id:S2, name:'Muscle: chest', opts:[[-1, K(3)], [1, K(4)]]}], presets:[]};
+    const who = (id, name, shape, more = {}) => ({id, inv:1, name, aka:'', kind:'story', seen:'ps5', sure:'code', clothes:true, body:!!shape, has:['face', 'hair', ...(shape ? ['body'] : []), 'clothes'], shape:shape || {}, alone:{hair:'x', clothes:3}, ...more});
+    const list = [who('ray_t', 'Ray', {[S1]:K(1)}), who('kor_t', 'Kor', {[S1]:K(2), [S2]:K(4)}), who('thin_t', 'Thin', null), who('mon_t', 'Mon', {[S2]:K(4)}, {needs:{clothes:'body'}}), who('whole_t', 'Whole', {[S1]:K(2)}, {split:false})];
+    let calls = 0; const T = z.sandbox.CharactersTab({esc:v=>String(v).replace(/[&<>"']/g, c=>'&#' + c.charCodeAt(0) + ';'), icon:()=>'', face:()=>'', who:['Lucia','Jason'], blocked:()=>false, lang:()=>'en', trial:()=>'Trial', trialTag:()=>'Trial',
+      looks:()=>list, folk:()=>[], body:()=>T0, redraw:()=>{}, row:n=>({inv:n, now:'own', clothes:false, problem:null, shape:{[S1]:K(1)}, lookShape:{}}), kept:()=>null, marks:()=>false, slotName:x=>x, seen:()=>false, hold:()=>{}, release:()=>{}, held:()=>false, changed:()=>{ calls++; }});
+    const html = ()=>String(T.pane()), pick = id => T.click('chPick', {dataset:{who:'1', look:id}}), part = p => { html(); T.click('npcParts', {dataset:{action:'npcParts', who:'1', part:p}}); }, btn = ()=>/id="ch-mix-1"/.test(html()), J = v=>JSON.stringify(v);
+    pick('ray_t'); part('faceOnly'); check(!btn(),'... one person alone: nothing to mix'); pick('kor_t');
+    check(btn() && html().includes('Ray’s face with Kor’s body shape'),'... only the face of one, then another person: the page offers both, by name', html().slice(html().indexOf('ch-mix-row-1') - 20).slice(0, 300));
+    calls = 0; T.click('chMix', {dataset:{who:'1'}}); let c = T.change(1);
+    check(T.pick(1) === 'ray_t' && J(c.take) === J(['face']) && J(c.shape) === J({[S1]:K(2), [S2]:K(4)}) && calls === 1,'... one press: the first one’s face, the other one’s body shape, one change', J(c) + calls);
+    check(!btn() && /id="ch-mixed-1"/.test(html()) && html().includes('Ray’s face with Kor’s body shape: it goes on with the next'),'... and the page says so instead of the button');
+    T.body.set(1, {[S1]:K(1)}); check(!/id="ch-mixed-1"/.test(html()),'... until a slider is moved: then it is no longer that body');
+    T.clear(); pick('kor_t'); part('clothes'); part('face'); part('hair'); check(J(T.change(1).take) === J(['body']),'... the other way round: only the body of one', J(T.change(1))); pick('ray_t');
+    check(html().includes('Ray’s face with Kor’s body shape'),'... then a whole other person: the new one’s face with the first one’s body'); T.click('chMix', {dataset:{who:'1'}}); c = T.change(1);
+    check(T.pick(1) === 'ray_t' && J(c.take) === J(['face', 'hair', 'clothes']) && c.shape[S2] === K(4),'... the new one keeps face, hair and clothes', J(c));
+    T.clear(); pick('ray_t'); pick('kor_t'); check(!btn(),'... two whole people one after the other: no offer, the second one is simply picked');
+    T.clear(); pick('ray_t'); part('faceOnly'); pick('thin_t'); check(!btn(),'... somebody without a body of their own: no offer');
+    T.clear(); pick('mon_t'); part('body'); check(J(T.change(1).take || null) === 'null','... (their clothes are their body: Body stays ticked)'); T.clear(); pick('whole_t'); check(!btn(),'... somebody who comes only whole: no offer'); T.clear(); check(!btn() && T.pick(1) === null,'... Undo all forgets it'); }
+  // 2026-12-23 the exact street people of the players' lists (engine/crowd.py cards()): cards of their own, folded, found by name and by the model's code
+  { const z = await withLook('edit'), CT = z.sandbox.CharactersTab.COPY, L = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'], looks = z.sandbox.SaveDemo.create('edit').state.characters.looks;
+    check(L.every(l=>['folkTitle','folkSub','folkSure','folkTip','folkNoPic'].every(k=>typeof CT[l][k] === 'string' && CT[l][k].trim() && (l === 'en' || CT[l][k] !== CT.en[k]))),'Street people of the lists: their words in ten languages');
+    const P = (id, n, name, code) => ({id, inv:0, n, name, aka:'', codes:[code, 's_f_y_dancer_00'], npc:{face:[['0000000' + n % 10, '44e21c90']], hair:[['000000a' + n % 10, '44e21c90']], body:[['000000b' + n % 10, '44e21c90']], name}});
+    const people = [P('x_778938c0_4', 4, 'Club dancer 4', '778938c0'), P('x_778938c0_7', 7, 'Club dancer 7', '778938c0'), P('x_0036febb_2', 2, 'Tattoo artist 2', '0036febb')];
+    let on = null, back = 0;
+    const T = z.sandbox.CharactersTab({esc:v=>String(v).replace(/[&<>"']/g, c=>'&#' + c.charCodeAt(0) + ';'), icon:()=>'', face:()=>'', who:['Lucia','Jason'], blocked:()=>false, lang:()=>'en', trial:()=>'Trial', trialTag:()=>'Trial',
+      looks:()=>looks, folk:()=>people, body:()=>null, redraw:()=>{ back++; }, row:n=>({inv:n, now:!n && on ? 'mixed' : 'own', crowd:n ? null : on, clothes:false, problem:null}), kept:()=>null, marks:()=>false, slotName:x=>x, seen:()=>false, hold:()=>{}, release:()=>{}, held:()=>false, changed:()=>{}});
+    const cards = () => (String(T.pane()).match(/id="ch-0-x_[0-9a-z]+_\d+"/g) || []).length, tap = id => T.click('chFolk', {dataset:{who:'0', look:id}});
+    check(cards() === 0 && /id="ch-folk-b-0"[^>]*aria-expanded="false"/.test(String(T.pane())) && !/id="ch-folk-1"/.test(String(T.pane())),'... folded at first, only for the character that has some');
+    T.click('chFolkOpen', {dataset:{who:'0'}, getAttribute:()=>'false'}); check(cards() === 3,'... one press opens them', String(cards()));
+    tap('x_778938c0_7'); const npc = T.npcOf(0);
+    check(T.pick(0) === 'npc' && npc?.name === 'Club dancer 7' && npc.crowd === 'x_778938c0_7' && npc.outfit.length === 0 && !npc.dressed && npc.face[0][0] === '00000007','... a click picks exactly this person: their pieces, no clothes', JSON.stringify(npc));
+    check(!('crowd' in (T.change(0).npc || {})) && T.change(0).npc.face.length === 1,'... and Prepare gets the pieces, nothing it does not know', JSON.stringify(T.change(0).npc));
+    tap('x_778938c0_7'); check(T.pick(0) === null,'... the same card once more takes the pick out');
+    on = 'x_0036febb_2'; check(/id="ch-now-0">[^<]*Tattoo artist 2/.test(String(T.pane())) && /id="ch-0-x_0036febb_2"[^>]*disabled/.test(String(T.pane())),'... the one on in the save is named, not "a mix", and its card says it is on'); tap('x_0036febb_2'); check(T.pick(0) === null,'... a click on it changes nothing'); on = null;
+    if (looks.filter(l=>l.inv === 0).length > 36) { T.input({id:'ch-q-0', value:'0x778938C0', dataset:{}}); check(cards() === 2,'... the model’s code shows its people', String(cards())); T.input({id:'ch-q-0', value:'0x778938C0|look:4', dataset:{}}); check(cards() === 1,'... with the look number: exactly the one'); T.input({id:'ch-q-0', value:'tattoo', dataset:{}}); check(cards() === 1,'... and so does a name'); } }
+  // 2026-12-23 the owner: the people nothing proves yet are in one closed tab "Not checked yet" at the end of the list; a press drops them down
+  // (twice: without and with the one search of ui/search-words.js)
+  for (const more of [undefined, ['search-names.js','search-words.locales.js','search-words.js']]) { const z = await withLook('edit', '', {}, null, 1, more), CT = z.sandbox.CharactersTab.COPY, L = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'];
+    check(L.every(l=>typeof CT[l].looseWhy === 'string' && CT[l].looseWhy.trim() && (l === 'en' || CT[l].looseWhy !== CT.en.looseWhy)),'People not checked yet: their words in ten languages');
+    const any = z.sandbox.SaveDemo.create('edit').state.characters.looks.find(l=>l.inv === 0 && !l.hostess), row = (id, name, kind, sure, seen = '')=>({...any, id, name, kind, sure, seen, aka:''});
+    const list = [...Array.from({length:40}, (_, k)=>row('story_' + k, 'Story ' + k, 'story', 'code')), row('bones_t', 'Bones T', 'story', '', 'players'), row('ghost_t', 'Ghost T', 'monster', ''), ...Array.from({length:5}, (_, k)=>row('ped_a' + k, 'Walker ' + k, 'people', 'code')), ...Array.from({length:50}, (_, k)=>row('ped_b' + k, 'Pilot ' + k, 'people', ''))];
+    let now = 'own'; const T = z.sandbox.CharactersTab({esc:v=>String(v).replace(/[&<>"']/g, c=>'&#' + c.charCodeAt(0) + ';'), icon:()=>'', face:()=>'', who:['Lucia','Jason'], blocked:()=>false, lang:()=>'en', trial:()=>'Trial', trialTag:()=>'Trial', looks:()=>list, folk:()=>[], body:()=>null,
+      redraw:()=>{}, row:n=>({inv:n, now:n ? 'own' : now, clothes:false, problem:null}), kept:()=>null, marks:()=>false, slotName:x=>x, seen:()=>false, hold:()=>{}, release:()=>{}, held:()=>false, changed:()=>{}});
+    const html = ()=>String(T.pane()), has = id=>html().includes(`id="ch-0-${id}"`), count = ()=>Number((html().match(/id="ch-count-0"[^>]*>(\d+)/) || [])[1]), tap = (a, d)=>T.click(a, {dataset:{who:'0', ...d}});
+    const tab = ()=>(html().match(/id="ch-loose-b-0"[^>]*aria-expanded="(true|false)"[^>]*>.*?<span>([^<]*)<\/span><b>(\d+)<\/b>/) || []).slice(1).join('|');
+    check(count() === 46 && tab() === 'false|Not checked yet|51' && !has('ghost_t') && !has('ped_b0'),'... 51 of them wait in the closed tab, the list counts only the others', `${count()} ${tab()}`);
+    tap('chLoose', {}); check(tab().startsWith('true|') && has('ghost_t') && has('ped_b0') && html().indexOf('id="ch-0-ghost_t"') < html().indexOf('id="ch-0-ped_b0"') && /id="ch-loose-more-0"[^>]*>[^<]*15/.test(html()) && count() === 46,'... one press drops them down, monsters and story people first'); tap('chLooseMore', {}); check(has('ped_b49') && !/id="ch-loose-more-0"/.test(html()),'... to the last one'); tap('chLoose', {}); check(tab().startsWith('false|') && !has('ped_b0'),'... and one press closes it');
+    tap('chKind', {kind:'fSeen'}); check(has('bones_t') && !tab(),'... one that players saw working stays in the list'); tap('chKind', {kind:'fMonsters'}); check(tab() === 'false|Not checked yet|1','... the tab follows the filter', tab()); tap('chKind', {kind:'fAll'});
+    T.input({id:'ch-q-0', value:'pilot', dataset:{}}); check(count() === 0 && tab() === 'true|Not checked yet|50' && has('ped_b0') && !/id="ch-none-0"/.test(html()),'... a name that only they have opens the tab by itself', tab()); T.input({id:'ch-q-0', value:'story', dataset:{}}); check(!tab(),'... and a name none of them has shows no tab'); T.input({id:'ch-q-0', value:'', dataset:{}}); check(tab().startsWith('false|'),'... an empty search closes it again');
+    now = 'ped_b5'; check(has('ped_b5'),'... the one that is on in the save is always there'); now = 'own'; tap('chPick', {look:'ped_b4'}); check(T.pick(0) === 'ped_b4' && has('ped_b4'),'... and so is a pick from another page (AI Detection)', String(T.pick(0)));
+    if (more) { check(z.sandbox.SearchWords && list.length,'... the search words are loaded'); T.input({id:'ch-q-0', value:'pilto 7', dataset:{}}); check(tab() === 'true|Not checked yet|1' && has('ped_b7') || /class="sw-|ch-none-0/.test(html()),'... a typing mistake: the tab with the one meant, or the nearest names', tab() + html().slice(html().indexOf('ch-none'), html().indexOf('ch-none') + 300)); T.input({id:'ch-q-0', value:'zzqx', dataset:{}}); check(count() === 0 && !tab() && /id="ch-none-0"/.test(html()),'... nobody fits: the plain line, no tab'); } }
   check(asked.length === 0,'... and no question on the way', asked.join(' | '));
   console.log('PASS: 2026-12-11 Characters (Trial): own category (two parts, 33 looks, marks, pictures or letters, the clothes switch, the way back), one pick each, Review, Max everything and saved picks leave it alone, saved outfits and “Wear it now” out and back again, the Outfit studio, what Prepare sends, 10 languages, About & credits; a build without it has no tile and asks for nothing. 2026-12-14: the long list (search, filters, Show more, clothes nobody has tried, Niko and how to load him, a look of an older version repaired as it is), fetched once by its key.');
 }
@@ -2910,7 +3086,7 @@ function createHarness(mock = true, storage = new Map(), failStartup = false, qu
   if (!live) { doc.body = new Kind('body',{},doc); doc.documentElement.classList; doc.createElement = tag=>new Kind(tag,{},doc); }
   if (late.length) { doc.asked = []; doc.createElement = tag=>new Element(tag,{},doc); doc.head = {append:e=>{ doc.asked.push(e); }}; }
   let fetches = [], intervals = [], timeouts = [], now = 1795400000000;
-  const sandbox = {localStorage:{getItem:k=>storage.get(k) ?? null,setItem:(k,v)=>storage.set(k,v)},navigator:{language:'zh-CN'},confirm:()=>true,document:doc,location:{search:mock ? '?mock=1' + query : query.replace('&','?')},URLSearchParams,AbortSignal,console,
+  const sandbox = {localStorage:{getItem:k=>storage.get(k) ?? null,setItem:(k,v)=>storage.set(k,v)},navigator:{language:'zh-CN'},confirm:()=>true,document:doc,location:{search:mock ? '?mock=1' + query : query.replace('&','?')},URLSearchParams,TextEncoder,AbortSignal,console,
     Date:class extends Date { static now() { return now; } },
     setTimeout:(fn,ms)=>{timeouts.push({fn,ms});},setInterval:(fn,ms)=>{intervals.push({fn,ms});},clearTimeout:()=>{},      // 1.2.7: the Car Editor page clears its own timers
     fetch:async(url,options = {})=>{
@@ -2924,8 +3100,15 @@ function createHarness(mock = true, storage = new Map(), failStartup = false, qu
   const winListeners = {};
   sandbox.window = sandbox;
   const context = vm.createContext(sandbox);
-  for (const file of ['i18n.js','locales.js','outfit-studio.locales.js','ps5-paths.js','mock.js','completion.js','completion-127.locales.js','popcard.js','community.js','outfits.js','garage-page.locales.js','garage-page.js','money-page.locales.js','money-page.js','vehicles-127.locales.js','transfer-127.locales.js','world-127.locales.js','barber-127.locales.js','npcwear.locales.js','npcwear.js','maskwheel.locales.js','maskwheel.js','codes.locales.js','codes.js','characters.js',...more,'testing.locales.js','testing.js','body-page.locales.js','body-page.js','look-builder-data.js','look-builder.js','help.locales.js','help.js','services.locales.js','services.js','mysaves.locales.js','mysaves.js','app.js'].filter(f=>!late.includes(f) && (f !== 'characters.js' || fs.existsSync(path.join(here,f))))) new vm.Script(fs.readFileSync(path.join(here,file),'utf8'),{filename:file}).runInContext(context);
-  function dispatch(type,target,extra = {}) { assert.ok(target,`Missing ${type} target`); if (target.disabled && type === 'click') return; for (const fn of root.listeners[type] || []) fn({target,preventDefault(){},...extra}); }
+  for (const file of ['i18n.js','locales.js','outfit-studio.locales.js','ps5-paths.js','mock.js','completion.js','completion-127.locales.js','info-tabs.js','popcard.js','community.js','outfits.js','garage-page.locales.js','garage-page.js','money-page.locales.js','money-page.js','vehicles-127.locales.js','transfer-127.locales.js','world-127.locales.js','barber-127.locales.js','npcwear.locales.js','npcwear.js','maskwheel.locales.js','maskwheel.js','codes.locales.js','codes.js','characters.js',...more,'testing.locales.js','testing.js','body-page.locales.js','body-page.js','look-builder-data.js','look-wear.locales.js','look-builder.locales.js','look-wear.js','look-builder.js','xo-codes.js','any-piece.locales.js','any-piece.js','ai-detect.locales.js','prep-check.locales.js','fixit.locales.js','fixit.js','prep-check.js','help.locales.js','help.js','services.locales.js','services.js','mysaves.locales.js','mysaves.js','error-words.locales.js','app.js'].filter(f=>!late.includes(f) && (f !== 'characters.js' || fs.existsSync(path.join(here,f))))) new vm.Script(fs.readFileSync(path.join(here,file),'utf8'),{filename:file}).runInContext(context);
+  function dispatch(type,target,extra = {}) { assert.ok(target,`Missing ${type} target`); if (target.disabled && type === 'click') return; for (const fn of root.listeners[type] || []) fn({target,preventDefault(){},...extra}); answerAsk(); }
+  // 2026-12-23 APPTEXT (#41): the page asks in its own window (app.js askBox), not with the browser's confirm(). A check still answers with
+  // sandbox.confirm (it gets the window's text, as before); the harness then presses the window's own button, Yes (#ask-yes) or Cancel
+  function answerAsk() {
+    const a = sandbox.AskBox?.open?.(); if (!a) return;
+    const box = root.querySelector('#ask-box'); assert.ok(box && box.querySelector('#ask-yes') && box.querySelector('.btn[data-action="askNo"]'), 'the page draws its own window with Yes and Cancel: ' + a.text);
+    const yes = !!sandbox.confirm(a.text); dispatch('click', box.querySelector(yes ? '#ask-yes' : '.btn[data-action="askNo"]'));
+  }
   function scenario(id) { const select = doc.getElementById('scenario'); select.value = id; dispatch('change',select); }
   function language(id) { const select = doc.getElementById('language'); select.value = id; dispatch('change',select); }
   const click = selector=>dispatch('click',root.querySelector(selector));
@@ -3011,7 +3194,9 @@ async function catsChecks() {
     'Category rail: the main tabs, a line, then the open one’s sub tabs; the open ones marked');
   check(ids.every(id=>Q(`[data-action="edCat"][data-cat="${id}"]`)?.closest('.mn-sub')), 'Category rail: it stands after the menu in the page');
   check(!QA('.edit-jump').length && !QA('.jump').length && !Q('.action-bar').querySelectorAll('[data-action="edCat"]').length
-    && Q('.action-bar').querySelectorAll('[data-action]').map(b=>b.attrs['data-action']).join() === 'resetAll,patch' && Q('.action-bar').querySelector('#review'), 'The bottom bar: Review, Undo all and Prepare changes, no strip of categories');
+    // (2026-12-23: nothing is picked here, so Prepare is grey, and the line that says why lies over it: never grey without words)
+    && Q('.action-bar').querySelectorAll('[data-action]').map(b=>b.attrs['data-action']).join() === 'resetAll,patch,prepWhy' && Q('#prep-cover').querySelectorAll('[data-action="prepWhy"]').length === 1 && say(Q('#prep-cover').querySelector('.prep-say')).length > 10
+    && Q('.action-bar').querySelector('#review'), 'The bottom bar: Review, Undo all and Prepare changes with the line why it is grey, no strip of categories');
   // scrolled past the menu the rail shows; one click there opens a main tab with its panel just under the rail; the menu never scrolls
   const P = Object.getPrototypeOf(h.root), on = new Set(), flips = [], went = []; let bar = {top:200,bottom:400}, box = {top:90,bottom:420};
   // (join 2026-12-16: one-editor gave the test Element a classList getter, so the stand-in is defined, not assigned)
@@ -3688,9 +3873,10 @@ async function main() {
   check(!h.root.querySelector('[data-swap]') && h.root.querySelector('[data-action="swapLoad"]'),'Save Swap: list loads on demand');
   // 2.1.10 (the owner: a big "Import a save" button): Save Swap's first button, primary, with one line under it; one press
   // opens Save Swap and then the folder dialog (real transport: swap_sources, then pick_folder)
-  { const txt = el => !el ? '' : (el.textContent || '') + ' ' + el.children.map(txt).join(' '), bs = h.root.querySelector('#swap-box .swap-hero-btns')?.children || [];
-    check(bs.length === 2 && bs[0].attrs['data-action'] === 'swapImport' && /(^| )primary( |$)/.test(bs[0].attrs.class) && txt(bs[0]).includes('Import a save') && bs[1].attrs['data-action'] === 'swapLoad'
-      && !/(^| )primary( |$)/.test(bs[1].attrs.class) && txt(h.root.querySelector('.swap-import-say')).includes('folder or ZIP'),
+  // 2026-12-23 APPTEXT: Save Swap speaks the page's language (Russian here)
+  { const RU = h.sandbox.UI_COPY[h.doc.getElementById('language').value], txt = el => !el ? '' : (el.textContent || '') + ' ' + el.children.map(txt).join(' '), bs = h.root.querySelector('#swap-box .swap-hero-btns')?.children || [];
+    check(bs.length === 2 && bs[0].attrs['data-action'] === 'swapImport' && /(^| )primary( |$)/.test(bs[0].attrs.class) && txt(bs[0]).includes(RU.atImport) && bs[1].attrs['data-action'] === 'swapLoad'
+      && !/(^| )primary( |$)/.test(bs[1].attrs.class) && txt(h.root.querySelector('.swap-import-say')).includes(RU.atFriend.replace('{button}', RU.atImport)),
       'Save Swap 2.1.10: Import a save is its first, big button, with one line under it; Choose a save to swap in beside it');
     const SW = JSON.parse(JSON.stringify(createHarness().sandbox.SaveDemo.swapSources()));
     const t = await ozServer('edit', {answer:{swap_sources:()=>SW, pick_folder:()=>({path:''})}}); await t.settle();
@@ -3854,19 +4040,20 @@ async function main() {
     check(go.length === slots.filter(x=>x.modified).length && stay.length === slots.length - go.length && go.length > 0 && stay.length > 0,
           'Upload only changed: changed saves lit (Sent), the others greyed (Stays on PS5)', go.length + '/' + stay.length);
     check(stay.every(x=>x.getAttribute('aria-disabled') === 'true' && !x.querySelector('input,button')), 'Upload only changed: the other saves cannot be clicked');
-    check(dp(h.root).includes('I deleted only these saves on my PS5'), 'Upload only changed: step 1 says delete only those saves');
+    const LW = h.sandbox.UI_COPY[h.doc.getElementById('language').value], only1 = LW.atDelOnly.split('{list}')[0].trim();   // 2026-12-23 APPTEXT: in the page's language
+    check(dp(h.root).includes(only1), 'Upload only changed: step 1 says delete only those saves');
     const s2 = h.root.querySelector('#upload-only-on'); s2.checked = false; h.dispatch('change', s2);
-    check(!h.root.querySelector('.uo-list') && !dp(h.root).includes('I deleted only these saves'), 'Upload only changed: off again = the normal upload');
+    check(!h.root.querySelector('.uo-list') && !dp(h.root).includes(only1), 'Upload only changed: off again = the normal upload');
   }
   { // 2026-12-04 (a user's idea): the Upload page lists every prepared save and offers to change another one too
     const dp = el => el ? el.textContent + ' ' + el.children.map(dp).join(' ') : '';
-    const ps = h.root.querySelector('.prepared-saves');
-    check(ps && ps.querySelectorAll('li').length >= 1 && /go(es)? up/.test(dp(ps)),'Upload page lists the prepared saves');
-    check(ps.querySelector('[data-action="editAgain"]') && /Change another save too/.test(dp(ps)),'Upload page offers Change another save too');
+    const ps = h.root.querySelector('.prepared-saves'), LW = h.sandbox.UI_COPY[h.doc.getElementById('language').value];   // 2026-12-23 APPTEXT: the words in the page's language (Chinese here)
+    check(ps && ps.querySelectorAll('li').length >= 1 && (dp(ps).includes(LW.atOneUp) || dp(ps).includes(LW.atManyUp.split('{n}')[1].trim())),'Upload page lists the prepared saves');
+    check(ps.querySelector('[data-action="editAgain"]') && dp(ps).includes(LW.atAnother),'Upload page offers Change another save too');
     // 0.6.4, the owner: "many texts and not very clear here?". The swap is said inside the save's own card, in one short
     // line. 2026-12-12, the owner (a screenshot of the "In the game" box): "remove this no need to always show it here"
     { const li = ps.querySelectorAll('li').find(x=>x.querySelector('.swap-upload')), sw = h.sandbox.SaveDemo.create('upload').state.slots.find(x=>x.modified && x.swappedFrom);
-      check(li && sw && /Replaced by/.test(dp(li.querySelector('.swap-upload'))) && dp(li.querySelector('.swap-upload')).includes(sw.swappedFrom.subtitle) && dp(li.querySelector('.swap-upload')).includes(sw.swappedFrom.user),
+      check(li && sw && LW.atReplaced.split(/\{\w+\}/).map(x=>x.trim()).filter(Boolean).every(x=>dp(li.querySelector('.swap-upload')).includes(x)) && dp(li.querySelector('.swap-upload')).includes(sw.swappedFrom.subtitle) && dp(li.querySelector('.swap-upload')).includes(sw.swappedFrom.user),
         'Upload page: the swapped save\'s card says what replaces it and from whom');
       check(ps.querySelectorAll('li').length >= 1 && !['.game-where', '.gw-not', '.gw-time'].some(c=>ps.querySelector(c)) && !/In the game|Load Game|not Continue/.test(dp(ps)),
         'Upload page: no "In the game" box on the save cards any more (the owner: no need to always show it)', dp(ps).slice(0, 300));
@@ -3876,7 +4063,7 @@ async function main() {
     { const cs = ps.querySelector('.cars-skipped'), txt = cs ? dp(cs) : '';   // the page is in Chinese here (language switch above)
       check(cs && /Banshee, Schafter V12/.test(txt) && !/\{names\}/.test(txt) && txt.length > 'Banshee, Schafter V12'.length + 4,'Upload page names the cars left out because the save already has them'); }
     h.click('.prepared-saves [data-action="editAgain"]');
-    check(/Pick another save to change it too/.test(dp(h.root)),'Change another save too goes back to edit and says every prepared save goes up together');
+    check(dp(h.root).includes(LW.atAgainT) && LW.atAgain.split(/\{\w+\}/).map(x=>x.trim()).filter(Boolean).every(x=>dp(h.root).includes(x)),'Change another save too goes back to edit and says every prepared save goes up together');
     check(!h.root.querySelector('.prepared-saves') && h.root.querySelector('[data-action="toUpload"]'),'Back on the edit page, with Go to upload');
     h.click('[data-dd="save"]'); check(/Prepared/.test(dp(h.root.querySelector('.dd-menu'))),'The save list marks a prepared save'); h.click('[data-dd="save"]');
     h.click('[data-action="toUpload"]'); check(h.root.querySelector('.prepared-saves'),'Go to upload shows the prepared saves again');
@@ -4128,8 +4315,9 @@ async function main() {
   check(real.doc.getElementById('advanced').open,'Polling preserves expanded details');
   real.click('[data-action="patch"]');
   await new Promise(resolve=>setImmediate(resolve));
-  const patch = memoryRequests.find(r=>r.options.method === 'POST');
-  check(patch.url === '/api/patch','Patch adapter selects documented endpoint (memory only)');
+  // 2026-12-22 the smart Review: the engine's check of the very same edit goes first (an answer it does not know: Prepare goes on)
+  const posts = memoryRequests.filter(r=>r.options.method === 'POST'), patch = posts.find(r=>r.url === '/api/patch');
+  check(posts.map(r=>r.url).join() === '/api/prepare_check,/api/patch' && posts[0].options.body === patch.options.body,'Patch adapter selects documented endpoint (memory only), after the check of the same edit');
   const payload = JSON.parse(patch.options.body);
   check(payload.slot === 'sdimg_SAVEDATASARC0001','Patch targets selected latest slot');
   check(payload.changes.length === 1,'Patch only includes the balance typed by hand');
@@ -4211,6 +4399,11 @@ async function main() {
   await lookBuilderChecks();   // 2.0.1 the Look builder (Trial): a look piece by piece, handed to Characters, the Hair editor and the Outfit editor
   await lookBuilderFoldChecks();   // 2.1.11 the Look builder's rail folds out: closed but the open slot's section, kept for the session, search
   await lookBuilderCardChecks();   // 2.1.11 the picked look's card: its box named with the look, Apply to my save by the look, Keep in My looks
+  await lookBuilderWearNowLookChecks();   // 2026-12-22 Wear it now for a look nobody has tried (Kent Paul): its card, the box ticked at first, what goes on
+  await lookBuilderBoxesChecks();   // 2026-12-22 Character Studio: the boxes, the rail's groups, eyes, teeth, nails, make-up, piercings, one search
+  await studioWordsChecks();   // 2026-12-22 WORDS: the Look builder's words in ten languages, one word for Apply, the panel in de/ja/ru
+  await anyPieceChecks();   // 2026-12-22 Paste anything (Trial): cards, colours, the open save's own pieces, both characters, Catch what I copy, a drop, 10 languages
+  await aiDetectChecks();   // 2026-12-22 AI Detection (Trial): photo in, boxes, own box, each sure, the card, copy, use, wear, errors, 10 languages
   await npcBuildChecks();   // 2.1.3 Bella and Build from IDs (Trial): a card, a pasted list of ids, my NPCs
   await shareCodesChecks();
   await sharePostChecks();   // 2026-12-16 Easy sharing (Trial): paste anything, Ctrl+V anywhere, Copy for Discord, Make a picture
@@ -4251,10 +4444,24 @@ async function main() {
   await saveTimeChecks();   // 2026-12-12 (the owner: "the game save and in tool should show the same timing!"): times and order as the game lists them
   await takeOutChecks();   // 1.2.7 (a user: "Option to get rid of some items in wardrobe"): Take out on the Clothes page
   await radioChecks();   // 1.2.7 (a user: "Be able to inject radio stations"): the Radio page
+  await textsChecks();   // 2026-12-23 the texts of the pages stand in small tabs, closed at first
   await require(path.join(here,'body3d','view.test.cjs'))({check});   // Body Editor: the user's view, the dots and their slider cards
   await require(path.join(here,'body3d','rig.test.cjs'))({check});   // Body Editor: the real Lucia and Jason; each of the 35 sliders moves its own part
+  await require(path.join(here,'body3d','ink.test.cjs'))({check});   // 2026-12-23 tattoos keep their place when one is taken off; a brown photo of black ink is drawn black
   console.log('PASS: 0.6.4 one PSN account with saves of both GTA VI versions: Choose a console user lists it once (with its 2 versions); the account list, the account menu and the bar name each version; the other version can be opened.');
   console.log('PASS: 0.6.3 Join our Discord welcome (once, after What’s new, Join / Maybe later, 10 languages), new members (owner copy: bell, popup, 7 days, Seen), account bar on top + sidebar card under the steps.');
+  await prepCheckChecks();   // 2026-12-22 the smart Review: what stops Prepare, item by item, and the engine's check before it
+  await fixItChecks();   // 2026-12-22 Fix it for me: a repair for every problem that stops Prepare, Fix all, Undo exact
+  await restChecks();   // 2026-12-22 the page rests: the decorations stand still when nobody touches it, signs of work never do
+  await swapPageChecks();   // 2026-12-23 SWAP PAGE: the texts in small tabs, the cards first, one bar for whoever is picked
+  await studioFaceChecks();
+  await matchSkinChecks();   // 2026-12-23 Match body to face: the button, the figure's colour, what Prepare sends
+  await lookBuilderAtOnceChecks();   // 2026-12-23 BRIDGE: every pick of the whole Character Studio on its one figure and in the changes at once
+  await characterStudioChecks();   // 2026-12-22 Character Studio: one tab, every old function and way in
+  await studioNothingLostChecks();   // 2026-12-23 every function of the five old pages is in the studio
+  await searchWordsChecks();   // 2026-12-22 the one search (ui/search-words.js): 203 real phrases, before and after
+  await editAgainChecks();   // 2026-12-23 Edit again (ui/selftest.again.cjs)
+  await codesChecks();   // 2026-12-23 every 'no' of the engine has its own words in 10 languages and a next step
   console.log(`PASS: ${scenarios.length} scenarios × 10 languages; ${assertions} assertions.`);
   console.log('PASS: HTML structure, JavaScript parsing, mock isolation, controls, validation, countdown, and normal GET-only startup.');
   console.log('NOT CHECKED: browser layout and real-console operations. No network requests were made.');
@@ -4740,7 +4947,7 @@ async function testingChecks() {
       }
       h.scenario('testing');
       const feats = h.root.querySelectorAll('.ts-feat');
-      check(feats.length === 3 && [T.tsReplay, T.tsNgplus, T.tsModes].every((x, i)=>deep(feats[i]).includes(x)) && feats.every(f=>f.querySelector('.ts-art') && f.querySelector('.ts-chip') && f.querySelector('h2') && f.querySelectorAll('p').length === 1 && f.querySelector('[data-action="tsOpen"]')) && deep(h.root.querySelector('.ts-how')).includes(T.tsHow2) && deep(h.root.querySelector('.card-head')).includes(T.tsIntro),`${lang}: start page: one line, 1 2 3, three cards each with its own drawing, a name, one line, the Testing chip and a button`);
+      check(feats.length === 3 && [T.tsReplay, T.tsNgplus, T.tsModes].every((x, i)=>deep(feats[i]).includes(x)) && feats.every(f=>f.querySelector('.ts-art') && f.querySelector('.ts-chip') && f.querySelector('h2') && f.querySelectorAll('p').length === 1 && f.querySelector('[data-action="tsOpen"]')) && deep(h.root.querySelector('.ts-how')).includes(T.tsHow2) && deep(h.root.querySelector('#it-testing-how-p')).includes(T.tsIntro) && h.root.querySelector('#it-testing-how-p').querySelectorAll('.ts-how li').length === 3,`${lang}: start page: its line and 1 2 3 in the small tab "How it works" (2026-12-23, ui/info-tabs.js), three cards each with its own drawing, a name, one line, the Testing chip and a button`);
     }
     h.language('en');
     h.scenario('testing_nosaves');
@@ -5047,13 +5254,17 @@ async function memberChecks() {
     return r;
   };
   { const sent = [], server = {...h.sandbox.SaveDemo.create('download').state,news:{phone:true,discord:false},whatsNew:{version:'0.6.3',notes:[{v:'0.6.3',items:[{tag:'New',text:'Join our Discord'}]}]}};
-    const r = await realPage(server, sent), q = s => r.root.querySelector(s);
+    let r = await realPage(server, sent), q = s => r.root.querySelector(s);
     check(q('.wn-card') && !q('.dcw-card'), "Real: What's new comes first, the Discord welcome waits");
     // 0.6.3, the owner: "all the new pop up it flashes like 2 times": a redraw must not start a popup's entrance again
     check(q('.wn-card')?.attrs.style === '--pop:-0.00s' && q('.wn-scrim')?.attrs.style === '--pop:-0.00s', "Real: What's new starts its entrance (--pop 0)", q('.wn-card')?.attrs.style);
     r.advance(400); server.limits = {...(server.limits || {}),left:5}; await r.poll();      // the state changes: the page draws again
     check(q('.wn-card')?.attrs.style === '--pop:-0.40s' && q('.wn-scrim')?.attrs.style === '--pop:-0.40s', "Real: a redraw 0.4 s later continues What's new's entrance (--pop -0.4 s), no second flash", q('.wn-card')?.attrs.style);
     r.click('.wn-card [data-action="wnClose"]'); await flush(); await r.poll();
+    // 2026-12-23 APPTEXT (fault 30, a first-time user: "GOT IT on What's new opens the Discord popup at once"): one window at a start;
+    // the Discord welcome waits for the next start (the engine has not marked it seen)
+    check(!q('.wn-card') && !q('.dcw-card') && !sent.some(p=>p.url === '/api/news_seen' && p.body?.id !== 'whatsnew'), "Real: one window at a start: after What's new no Discord welcome until the next start");
+    server.whatsNew = null; r = await realPage(server, sent);
     const card = q('.dcw-card');
     check(card && card.attrs.role === 'dialog' && card.attrs['aria-modal'] === 'true' && q('#dcw-title')?.textContent === EN.dcwTitle
       && r.root.querySelectorAll('.dcw-list li').length === 4 && [EN.dcwHelp,EN.dcwBugs,EN.dcwSoon,EN.dcwSaves,EN.dcwOnce].every(x=>deep(card).includes(x))
@@ -5108,10 +5319,13 @@ async function memberChecks() {
     check(!r2.root.querySelector('.dcw-card'), 'Reminder: not on the next start either');
   }
   { const sent = [], server = {...h.sandbox.SaveDemo.create('download').state,news:{phone:true,discord:true,discord2:false},whatsNew:{version:'2.1.15',notes:[{v:'2.1.15',items:[{tag:'New',text:'x'}]}]}};
-    const r = await realPage(server, sent, both(server)), q = s => r.root.querySelector(s);
+    let r = await realPage(server, sent, both(server)); const q = s => r.root.querySelector(s);
     check(q('.wn-card') && !q('.dcw-card'), "Reminder: What's new comes first, the reminder waits");
     r.click('.wn-card [data-action="wnClose"]'); await flush(); await r.poll();
-    check(q('#dcw-title')?.textContent === EN.dcwTitleAgain, "Reminder: then the reminder, after What's new", q('#dcw-title')?.textContent);
+    // 2026-12-23 APPTEXT (fault 30): one window at a start; the reminder comes at the next start
+    check(!q('.wn-card') && !q('.dcw-card'), "Reminder: after What's new no second window at this start");
+    server.whatsNew = null; r = await realPage(server, sent, both(server));
+    check(q('#dcw-title')?.textContent === EN.dcwTitleAgain, "Reminder: then the reminder, at the next start", q('#dcw-title')?.textContent);
     const n0 = sent.length;
     r.click('.dcw-later'); await flush(); await flush(); await flush();
     check(JSON.stringify(posted(sent, n0)) === JSON.stringify(['/api/news_seen:discord','/api/news_seen:discord2']) && !q('.dcw-card'),
@@ -6455,6 +6669,23 @@ async function shareHubChecks() {
     check(cnt() === was,'Paste a code: Undo takes the look back');
     r.click('#shx-shxLook-0'); await settle(); r.click('#shx-show-0'); await settle();
     check(!RQ('#shx-dlg') && r.doc.getElementById('ecat-pane-characters') && !('hidden' in r.doc.getElementById('ecat-pane-characters').attrs),'Paste a code: Show me opens Characters, where the look is picked'); }
+  // 2026-12-23 SHARE (CODES-6): a code players named says, in "Paste a code" too, what they call it and why it can't go on yet (the paste box's words)
+  { const sb = load(createHarness(), ['sharehub.locales.js', 'sharehub.js']).sandbox, SH = sb.ShareHub, S = SH._state, U = sb.UI_COPY.en;
+    const host = {esc:s=>String(s).replace(/[&<>"']/g, c=>'&#' + c.charCodeAt(0) + ';'), icon:()=>'', t:k=>U[k] || '', tv:(k, v)=>fill(U[k], v), who:['Lucia', 'Jason'], lang:()=>'en', render:()=>{}, find:()=>null, here:()=>true, blocked:()=>false, selected:()=>'s', rev:()=>'1'};
+    const it = (code, heard) => ({kind:'unknown', who:0, name:'', n:1, go:'create', also:'', code, read:{id:code.slice(2).toLowerCase(), ...(heard ? {heard} : {})}, problem:'unknown_id', detail:''});
+    S.win = 'paste'; S.res = {items:[it('0x99D36C78', {said:'spider web chest tattoos', why:'norecord', like:''}), it('0xC3EEC734', {said:'', why:'typo', like:'0xC3EEC7E4'}), it('0x12345678', null), it('0x12345679', {said:'<b>x</b>', why:'norecord', like:''})]}; S.msgs?.clear?.();
+    const page = SH.html(host);
+    check(page.includes(fill(U.apHeard, {code:'0x99D36C78', said:'spider web chest tattoos'}).replace(/“|”/g, m=>m)) && page.includes(U.apHeardNo) && page.includes(fill(U.apHeardTypo, {like:'0xC3EEC7E4'})) && !page.includes('<b>x</b>') && (page.match(/shx-heard/g) || []).length === 3,
+      'Paste a code: a code players named says what they call it and why it can’t go on yet; one nobody named stays as before; their words are text only', page.slice(0, 400));
+    // 2026-12-23 (review) our whole look (hair, tattoos, an NPC ...) is ONE card that says what it holds and what stays out; its button puts it all on in the studio
+    const SC = sb.SHARE_HUB_COPY.en, worn = [];
+    S.win = 'paste'; S.res = {items:[{kind:'whole', who:1, name:'', n:3, go:'lookbuilder', also:'', code:'XO2-J-TEST', read:{kinds:{wear:1, hair:1, ink:1}, left:['Gilet <b>Tactical</b>']}, problem:'', detail:''}]}; S.msgs?.clear?.();
+    const hw = {...host, blocked:()=>false, wearHere:async t=>{ worn.push(t); }}, pg = SH.html(hw);
+    check(pg.includes(fill(SC.kWhole, {who:'Jason'})) && pg.includes(fill(SC.sInWear, {n:1})) && pg.includes(SC.sInHair) && pg.includes(fill(SC.sInInk, {n:1})) && pg.includes('Gilet &#60;b&#62;Tactical') && pg.includes('data-action="shxWear"') && !pg.includes('shxAdd'),
+      'Paste a code: our whole look is ONE card: what it holds, what stays out by name, one button to wear it all', pg.slice(0, 600));
+    SH.action('shxWear', {dataset:{i:'0'}}, hw); await flush();
+    check(worn.join() === 'XO2-J-TEST' && S.win === '', 'Paste a code: its button hands the WHOLE code to the Character Studio (the same as pasting it there)', worn);
+    S.win = ''; }
   // what each button hands on, and to which writer (a stand-in page, so every way is seen)
   { const SH = load(createHarness(), ['sharehub.locales.js', 'sharehub.js']).sandbox.ShareHub, S = SH._state, log = [];
     const host = {esc:s=>String(s).replace(/[&<>"']/g, c=>'&#' + c.charCodeAt(0) + ';'), icon:()=>'', t:k=>({trialTag:'Trial', generate:'Prepare changes'})[k] || '', who:['Lucia', 'Jason'], lang:()=>'en', render:()=>{}, find:()=>null, here:()=>true, blocked:()=>false, selected:()=>'s', rev:()=>'1',
@@ -6467,6 +6698,13 @@ async function shareHubChecks() {
     check(JSON.stringify(log.at(-1)) === JSON.stringify(['wear', 1, ['0000000a', '0000000b']]) && m?.kind === 'ok' && m.text.includes('Jason'),'Wear now (an outfit): its pieces go to "Wear it now" for that character');
     S.msgs.get(0).undo(); check(log.at(-1)[0] === 'wearUndo','Wear now: Undo puts back what was worn');
     m = await run([it('piece', {read:{id:'0000ABCD'}})], 'shxWear'); check(JSON.stringify(log.at(-1)) === JSON.stringify(['wear', 0, ['0000abcd']]),'Wear now (one piece): that piece alone');
+    // 2026-12-23: with the Character Studio on the page (wearHere) the whole code goes there, NPC pieces and other ways of wearing too
+    host.wearHere = async text => { log.push(['here', text]); };
+    await run([it('outfit', {who:1, code:'XO1-J-15GQ', read:{kits:[{item:'0000000a'}]}})], 'shxWear'); check(JSON.stringify(log.at(-1)) === '["here","XO1-J-15GQ"]' && !S.win,'Wear now with the Character Studio: the whole code goes to it and the window closes');
+    await run([it('piece', {read:{id:'0000ABCD', state:'44e21c90'}})], 'shxWear'); check(JSON.stringify(log.at(-1)) === '["here","0x0000ABCD"]','Wear now with the Character Studio (one piece): its code');
+    await run([it('pieces', {read:{kits:[{item:'0000000a', state:'44e21c90'}, {item:'0000000b', state:'1e2f0834'}, {item:'bad'}]}})], 'shxWear'); check(log.at(-1)[1] === '0x0000000A\n0x0000000B.0x1E2F0834','Wear now with the Character Studio (several pieces): each with the way it is worn', log.at(-1));
+    { const n = log.length; await run([it('piece', {read:{id:'0000abcd'}})], 'shxWear'); host.blocked = () => true; await run([it('piece', {read:{id:'0000abce'}})], 'shxWear'); host.blocked = () => false; check(log.length === n + 1,'Wear now with the Character Studio: not while the page is busy'); }
+    delete host.wearHere;
     m = await run([it('piece', {read:{id:'00000002'}})], 'shxWard'); check(log.at(-1)[0] === 'ward' && m.kind === 'ok' && m.text === fill(W.okWard, {who:'Lucia', button:'Prepare changes'}),'Add to wardrobe: the Clothes page\'s own pick, and it says so');
     m = await run([it('piece', {read:{id:'00000001'}})], 'shxWard'); check(m.kind === 'warn' && m.text === fill(W.wardOwned, {who:'Lucia'}),'Add to wardrobe: a piece the character has already says to wear it now');
     await run([it('parts', {code:'SGP3-X'})], 'shxParts'); check(JSON.stringify(log.at(-1)) === '["parts","SGP3-X"]' && !S.win,'Car parts: Choose a car takes the code to Share codes (its "Put on this car")');
@@ -6491,6 +6729,50 @@ async function shareHubChecks() {
     const page = SH.html(host2);
     check(!page.includes('id="shx-undo-0"') && page.includes('id="shx-undo-1"') && page.includes('id="shx-show-0"'),'Paste a code: Undo only for what this paste added (an outfit that was there already gets none, so nothing older is taken back)');
     S.win = ''; }
+  // 2.2.0 "Share outfit" of the Look builder: our own code copied with the click, its name, the character along or not, the other
+  // tools' code (clothes only), each piece its own code, what stays out by name, Copy for Discord
+  { const kept = new Map(), sb = load(createHarness(true, kept), ['xo-codes.js', 'sharehub.locales.js', 'sharehub.js']).sandbox, SH = sb.ShareHub, S = SH._state, X = sb.XOCodes, log = [], sent = [], E = '44e21c90';
+    let answer = async () => ({code:'SG2-L-LONG', short:'SG2-L-SHORT'}), focus = '';
+    const host = {esc:s=>String(s).replace(/[&<>"']/g, c=>'&#' + c.charCodeAt(0) + ';'), icon:()=>'', t:k=>({trialTag:'Trial'})[k] || '', who:['Lucia', 'Jason'], face:()=>'', lang:()=>'en', render:()=>log.push(['render']), find:q=>({focus:()=>{ focus = q; }, value:'', textContent:''}), here:()=>true, blocked:()=>false,
+      copy:async s=>log.push(['copy', s]), toast:(m, k)=>log.push(['toast', m, k || 'ok']), MOCK:false, request:async (p, b)=>{ sent.push([p, b]); return answer(); }};
+    const kits = [['0b505823', E], ['2c18c2c9', '1e2f0834']], spec = {who:0, pieces:[{id:'0b505823', state:E, name:'Fur ' + HOSTILE, pic:'<i class="p0"></i>'}, {id:'2c18c2c9', state:'1e2f0834', name:'Rook 5', pic:'<i class="p1"></i>'}, {id:'bad', state:E, name:'x'}], look:{id:'mandy', name:'Mandy'}, left:['Dark Suit']};
+    const wait = async () => { for (let k = 0; k < 8; k++) await flush(); }, last = k => log.filter(x=>x[0] === k).at(-1)?.[1];
+    SH.wearShare(host, spec, {id:'lkb-share-fig'}); await wait();
+    const all = X.make(0, kits, {name:'', look:'mandy'}), page = () => SH.html(host);
+    check(S.win === 'share' && last('copy') === all && last('toast') === W.sWorn && page().includes(all) && !sent.length, 'Share outfit: one click makes our code of everything worn, with the character, and copies it; nothing is asked of the engine');
+    check(page().includes('class="p0"') && !page().includes('<img') && page().includes(X.make(0, [kits[1]])) && page().includes(X.make(0, [kits[0]])) && !page().includes('>x<'), 'Share outfit: every piece with its picture and its own code; names are text only; a broken piece is left out');
+    check(page().includes(fill(W.sLeft, {list:'Dark Suit'})) && page().includes(fill(W.sWith, {name:'Mandy'})) && /id="shx-with"[^>]* checked/.test(page()), 'Share outfit: what stays out is named, and the character comes along with a tick box');
+    SH.input({id:'shx-name', value:'Beach night'}, host); check(S.sh.code === X.make(0, kits, {name:'Beach night', look:'mandy'}), 'Share outfit: the name typed goes into the code (the field keeps its place)');
+    SH.action('shxWith', {dataset:{}}, host); check(S.sh.code === X.make(0, kits, {name:'Beach night', look:''}) && !/id="shx-with"[^>]* checked/.test(page()), 'Share outfit: without the tick the code holds the clothes alone');
+    SH.action('shxDiscord', {dataset:{}}, host); await wait(); check(last('copy') === `**Beach night** · Outfit for Lucia\n\`${S.sh.code}\`\n` + W.dHow, 'Share outfit: Copy for Discord: the name, whose it is, the code', last('copy'));
+    SH.action('shxCopyOne', {dataset:{i:'1'}}, host); await wait(); check(last('copy') === X.make(0, [kits[1]]), 'Share outfit: one piece, its own code');
+    SH.action('shxWay', {dataset:{way:'sg'}}, host); await wait();
+    check(sent.length === 1 && sent[0][0] === 'share_kits_code' && JSON.stringify(sent[0][1]) === JSON.stringify({who:'lucia', kits, label:'cbe62f7c', flag:0}) && last('copy') === 'SG2-L-SHORT' && kept.get('axo.shareHub.way.v1') === 'sg' && page().includes(W.sSgSay) && !page().includes('id="shx-name"'),
+      "Share outfit: the other tools' code: the engine makes it of the same clothes, it is copied, and the choice is kept on this PC", sent);
+    check(page().includes('0x0B505823') && page().includes('0x2C18C2C9.0x1E2F0834'), "Share outfit: with the other tools' code each piece shows the ID those tools read");
+    SH.action('shxWay', {dataset:{way:'xo'}}, host); SH.action('shxWay', {dataset:{way:'sg'}}, host); await wait(); check(sent.length === 1 && S.sh.code === 'SG2-L-SHORT', 'Share outfit: back and forth asks the engine once');
+    answer = async () => { throw Object.assign(new Error('no'), {code:'share_kits'}); }; SH.wearShare(host, {...spec, look:null}, null); await wait();
+    check(S.sh.sgErr === 'share_kits' && page().includes('role="alert"') && !page().includes('id="shx-code"'), 'Share outfit: a refusal of the engine is said, and no code is shown'); SH.action('shxWay', {dataset:{way:'xo'}}, host);
+    check(!S.sh.sgErr.length === false && page().includes(X.make(0, kits)) && !page().includes('id="shx-with"'), 'Share outfit: our own code still works then; no character on, no tick box');
+    const before = S.sh; SH.wearShare(host, {who:0, pieces:[], look:null}, null); check(S.sh === before, 'Share outfit: with nothing on there is nothing to share');
+    SH.wearShare(host, {who:1, pieces:[], look:{id:'dook', name:'Dook'}}, null); await wait(); check(S.sh.code === X.make(1, [], {name:'', look:'dook'}) && /id="shx-way-sg"[^>]* disabled/.test(page()), 'Share outfit: only a character on: our code holds it; the other tools have no code for that');
+    // 2026-12-23 SHARE: the whole look (XO2): hair, tattoos, the body come along in our code, each with its own code; the window says what is in it, and
+    // with the other tools' code (clothes only) names them under "Not in the code"
+    { const P = [{how:'bb', kind:'style', id:'1a89f2ea', name:'Wavy Cut', pic:''}, {how:'ink', id:'b18cfc9a', name:'Abstract Line', pic:''}, {how:'body', kits:['76dc7729'], whole:true, id:'body', name:'Body shape', pic:''}, {how:'lp', id:'l-hair-12345678', name:'wrong side'}];
+      answer = async () => ({code:'SG2-J-LONG', short:'SG2-J-SHORT'});
+      try { sb.localStorage?.setItem?.('axo.shareHub.way.v1', 'xo'); } catch { /* the harness keeps it in kept */ } kept.set('axo.shareHub.way.v1', 'xo');
+      SH.wearShare(host, {who:1, pieces:[{id:'0b505823', state:E, name:'Fur', pic:''}], look:null, left:[], parts:P, npc:null}, null); await wait();
+      const want = X.make(1, [['0b505823', E]], {name:'', look:'', parts:[{how:'bb', kind:'style', id:'1a89f2ea'}, {how:'ink', id:'b18cfc9a'}, {how:'body', kits:['76dc7729'], whole:true}]});
+      check(/^XO2-J-/.test(want) && S.sh.code === want && page().includes(want) && page().includes('id="shx-in"') && page().includes(fill(W.sInHair, {})) && page().includes(fill(W.sInInk, {n:1})) && page().includes(fill(W.sInBody, {})) && !page().includes('wrong side'),
+        'Share outfit: the whole look: clothes, hair, tattoos and the body in one code; the window says what is in it (a part of the other character is never in it)', S.sh.code);
+      check(page().includes(X.make(1, [], {parts:[{how:'bb', kind:'style', id:'1a89f2ea'}]})) && page().includes('Wavy Cut') && page().includes('Abstract Line'), 'Share outfit: each part with its name and its own code');
+      SH.action('shxWay', {dataset:{way:'sg'}}, host); await wait();
+      check(/id="shx-left"/.test(page()) && /Wavy Cut/.test(page().slice(page().indexOf('id="shx-left"'))) && !page().includes('id="shx-in"'), "Share outfit: the other tools' code holds the clothes only: hair, tattoos and body are named under Not in the code");
+      SH.action('shxWay', {dataset:{way:'xo'}}, host);
+      check(X.make(0, kits, {name:'see https://evil.com/x now'}) === X.make(0, kits, {name:'see now'}) && X.make(0, kits, {name:'<b>Beach</b> discord.gg/abc'}) === X.make(0, kits, {name:'b Beach /b'}), 'Share outfit: a name goes into a code as plain words: no markup, no address'); }
+    for (const l of LANGS) { const p = SH.html({...host, lang:()=>l}); check(!/undefined|null|NaN|\{\w+\}/.test(p.replace(/data-[a-z]+="[^"]*"/g, '')), `Share outfit (${l}): every word there`); }
+    check(typeof SH.why(host, 'share_checksum') === 'string' && SH.why(host, 'share_checksum').length > 10 && !/share_checksum/.test(SH.why(host, 'share_checksum')), 'A refused code: its reason in words, for the tip of the Look builder too');
+    SH.take(host, 'look at this ' + COM); check(S.win === 'paste' && S.text === 'look at this ' + COM, 'Paste a code: another part of the page can hand a text over'); S.win = ''; }
   // a clothing id: Add to wardrobe or Wear now; a bad text: a plain reason and no button; hostile text is only text
   await typeIt('0x404D9E19');
   check(cards().length === 1 && cards()[0].attrs['data-kind'] === 'piece' && say(cards()[0].querySelector('[data-action="shxWard"]')) === W.bWardrobe && say(cards()[0].querySelector('[data-action="shxWear"]')) === W.bWear,'Paste a code: one clothing id (as six.mics.dev lists it) is a piece: "Add to wardrobe" or "Wear now"');
@@ -6672,7 +6954,7 @@ async function copyOutfitsChecks() {
   check(C4.every(c=>/^SG2-L-/.test(c)) && h.copied.at(-1) === all0,'Copy all my outfits: one press copies the code of every saved outfit (the short code Copy for Discord takes), one line each with its number and name, ready for Discord: ' + JSON.stringify(String(h.copied.at(-1)).slice(0, 140)));
   check(h.asked.length === 1 && h.asked[0].who === 'lucia' && h.asked[0].outfits === null && h.asked[0].slot === h.sandbox.SaveDemo.create('edit').state.slots[0].file,'Copy all my outfits: one ask for all of that character\'s codes (the open save, the character, all)', h.asked);
   check(toasts().includes(fill(W.ocDone, {n:4})) && Q('#shx-oc-text-0')?.textContent === all0 && 'readonly' in Q('#shx-oc-text-0').attrs && say(Q('#shx-oc-0')).includes(fill(W.ocLabel, {n:4})) && !QA('img').length,
-    'Copy all my outfits: it says "4 outfit codes copied" and shows the text it copied in a read-only box; a hostile name is only text');
+    'Copy all my outfits: it says how many outfit codes it copied and shows the text it copied in a read-only box; a hostile name is only text');
   h.click('#shx-oc-all-0'); await settle();
   check(h.asked.length === 1 && h.copied.length === 2 && h.copied[1] === all0,'Copy all my outfits again: the same text is copied at once, nothing is asked again');
   // pasted back: one card per outfit, as several codes pasted at once today
@@ -7236,6 +7518,34 @@ async function engine032Checks() {
   const deep = el => el ? el.textContent + ' ' + el.children.map(deep).join(' ') : '';
   const cls = el => (el?.attrs.class || '').split(/\s+/);
   const h = createHarness(), D = h.sandbox.SaveDemo;
+  // 2026-12-23 APPTEXT (the lead): every kind the engine logs for a Prepare (engine/app.py, {'kind': x, 'from': 0 ...}) has a word in the
+  // History (kindLabel: NEW_KIND_LABEL, its own map or its own if), and NEW_KIND_LABEL's words exist in all ten languages
+  { const py = fs.readFileSync(path.join(here, '..', 'engine', 'app.py'), 'utf8'), app = fs.readFileSync(path.join(here, 'app.js'), 'utf8');
+    const kinds = [...new Set([...py.matchAll(/\{'kind': '([a-z_]+)', 'from': 0/g)].map(m=>m[1]))], nk = /const NEW_KIND_LABEL = \{([^}]*)\}/.exec(app)?.[1] || '', kl = /function kindLabel\(kind\) \{[^\n]*/.exec(app)?.[0] || '';
+    const U = h.sandbox.UI_COPY, KW = new Set([...(/const KIND_WORD = new Set\(\[([^\]]*)\]/.exec(app)?.[1] || '').matchAll(/'([a-z_]+)'/g)].map(m=>m[1]));   // (its older names: kd_<kind>)
+    const has = k => new RegExp(`\\b${k}:'`).test(nk) || (KW.has(k) && !!U.en['kd_' + k]) || new RegExp(`[{,]${k}:'|kind === '${k}'`).test(kl), miss = kinds.filter(k=>!has(k));
+    const untr = Object.keys(U).filter(l=>U[l] && typeof U[l] === 'object' && l.length <= 5).flatMap(l=>[...[...nk.matchAll(/:'(\w+)'/g)].map(m=>m[1]), ...[...KW].map(k=>'kd_' + k)].filter(k=>typeof U[l][k] !== 'string' || !U[l][k]).map(k=>l + ':' + k));
+    check(kinds.length > 10 && kinds.includes('cosmetics') && !miss.length && !untr.length, 'History: every kind a Prepare logs has its word, in all ten languages', {miss, untr}); }
+  // 2026-12-23 APPTEXT (ROUND4 5): the History's older kind names (KIND_WORD, kd_<kind>) in ten languages, translated
+  { const app = fs.readFileSync(path.join(here, 'app.js'), 'utf8'), U = h.sandbox.UI_COPY, ks = JSON.parse((/const KIND_WORD = new Set\((\[[^\]]*\])\)/.exec(app)?.[1] || '[]').replace(/'/g, '"'));
+    const bad = Object.keys(h.sandbox.UI_LANGUAGES).flatMap(l=>ks.filter(k=>typeof U[l]['kd_' + k] !== 'string' || !U[l]['kd_' + k] || (['zh', 'ja', 'ru', 'ko'].includes(l) && U[l]['kd_' + k] === U.en['kd_' + k])).map(k=>l + ':' + k));
+    check(ks.length >= 40 && !bad.length && !/\{named:'Outfit list'/.test(app), 'History: the older kind names too speak the page\'s language', bad); }
+  // 2026-12-23 APPTEXT (#41): no browser confirm box in app.js; the own window's words in all ten languages; it opens, Cancel keeps, Escape is Cancel
+  { const app = fs.readFileSync(path.join(here, 'app.js'), 'utf8'), U = h.sandbox.UI_COPY, K = ['askOk', 'askCancel', 'askDlText', 'askDlOk', 'askLeaveOk', 'askQuitOk', 'askTakeOk', 'askTurnOn', 'askRestoreOk'];
+    check(!/\bconfirm\(/.test(app) && Object.keys(h.sandbox.UI_LANGUAGES).every(l=>K.every(k=>typeof U[l][k] === 'string' && U[l][k] && (l === 'en' || k === 'askCancel' || U[l][k] !== U.en[k] || ['pt-BR', 'fr', 'de'].includes(l)))), 'Own window: no confirm() in app.js, its words in ten languages');
+    const q = createHarness(); q.scenario('edit');
+    { q.sandbox.AskBox.ask({text:'x'}, ()=>{}); const box = q.root.querySelector('#ask-box'); check(box && box.attrs.role === 'alertdialog' && box.querySelector('#ask-yes') && q.root.querySelector('.ask-scrim'), 'Own window: drawn as a dialog with its Yes button and a dark scrim');
+      q.dispatch('keydown', q.root.querySelector('#ask-yes'), {key:'Escape'}); check(!q.root.querySelector('#ask-box'), 'Own window: Escape closes it as Cancel'); } }
+  // 2026-12-23 APPTEXT (#37 / CODES-9): one name for one piece: the Share codes card and the paste window ask the studio's name first
+  // (LookBuilder.pieceName: name and colour, as the studio's cards and the share window say it); the paste window's box shows how a code looks
+  { const sj = fs.readFileSync(path.join(here, 'share.js'), 'utf8'), hj = fs.readFileSync(path.join(here, 'sharehub.js'), 'utf8'), lb = fs.readFileSync(path.join(here, 'look-builder.js'), 'utf8');
+    const hub = createHarness(); new vm.Script(fs.readFileSync(path.join(here, 'sharehub.locales.js'), 'utf8'), {filename:'sharehub.locales.js'}).runInContext(hub.sandbox);   // (the page's harness does not load the share window's words)
+    const W = Object.keys(h.sandbox.UI_LANGUAGES).map(l=>hub.sandbox.SHARE_HUB_COPY?.[l]?.ph || '');
+    check(typeof h.sandbox.LookBuilder?.pieceName === 'function' && h.sandbox.LookBuilder.pieceName(0, 'zzzz') === '' && /LookBuilder\?\.pieceName\?\.\(n, k\.item\)/.test(sj) && /LookBuilder\?\.pieceName\?\.\(n, y\)/.test(hj)
+      && /const pieceName = .*full\(about\(/.test(lb) && W.length === 10 && W.every(x=>x.includes('XO1-') && x.includes('0x')), 'One name for one piece: Share codes and the paste window use the studio\'s name; the paste box shows XO1-…, SG2-…, 0x…', W); }
+  // 2026-12-23 APPTEXT (EVERYTHING-18): the make-up box says why its cards have no picture, in ten languages; look-builder.js uses it there
+  { const U = h.sandbox.UI_COPY, lb = fs.readFileSync(path.join(here, 'look-builder.js'), 'utf8');
+    check(Object.keys(h.sandbox.UI_LANGUAGES).every(l=>/locked|锁|鎖|鍵|잠가|llave|tranca|verschlossen|verrouill|закрыт/.test(U[l].lbxMakeupNote || '')) && /s\.ck === 'makeup' \? 'MakeupNote'/.test(lb), 'Make-up box: one line says the game keeps those pictures locked, ten languages'); }
   check(D.errors.includes('save_unreadable') && D.errors.includes('upload_changed'),'Demo errors include save_unreadable and upload_changed (docs/API.md backticks them)');
   check(D.create('error:save_unreadable').state.job.kind === 'patch' && D.create('error:upload_changed').state.job.kind === 'upload','Demo: save_unreadable comes from Save Swap (a patch job), upload_changed from an upload');
   check(!D.create('error:upload_changed').state.slots.some(s=>s.modified),'Demo: upload_changed follows a free upload (nothing edited here)');
@@ -7269,7 +7579,9 @@ async function engine032Checks() {
       check(box && box.getAttribute('role') === 'status' && box.querySelector('strong').textContent === T.v6AutoT && deep(box).includes(T.v6Auto) && !deep(box).includes(T.noIpv6),`${lang}/ipv6_off: the Upload page says that the upload turns it on by itself`);
       check(!btn() && !h.doc.getElementById('v6-hand'),`${lang}/ipv6_off: nothing to press and nothing to do by hand`);
       check(h.root.innerHTML.indexOf('id="no-ipv6"') < h.root.innerHTML.indexOf('class="mission-steps"') && h.doc.getElementById('deleted'),`${lang}/ipv6_off: before the step that deletes the save on the PS5`);
-      check(deep(h.root.querySelector('.coach')).includes('Delete, then upload') && !deep(h.root.querySelector('.coach')).includes(T.v6Btn),`${lang}/ipv6_off: the Next line goes on as always`); }
+      check(deep(h.root.querySelector('.coach')).includes(T.atDelT) && !deep(h.root.querySelector('.coach')).includes(T.v6Btn),`${lang}/ipv6_off: the Next line goes on as always`);
+      // 2026-12-23 APPTEXT (fault 29): the Next line, its button word and the side menu in the page's language, not English
+      check(h.root.querySelector('.coach small')?.textContent === T.atNext && deep(h.root.querySelector('.coach')).includes(T.upload) && (lang === 'en' || !deep(h.root.querySelector('.coach')).includes('Delete, then upload')) && deep(h.doc.getElementById('nav-history')).includes(T.atHistory) && deep(h.doc.getElementById('nav-health')).includes(T.atHealth),`${lang}/ipv6_off: Next, its button word, History and Health check in the page's language`); }
     h.scenario('ipv6_asks');
     { const box = h.doc.getElementById('no-ipv6');
       check(box && box.getAttribute('role') === 'alert' && box.querySelector('strong').textContent === T.noIpv6 && deep(box).includes(T.v6Busy) && !btn() && h.root.querySelector('[data-action="cancel"]'),`${lang}/ipv6_asks: the upload asked Windows: choose Yes; Cancel stays`); }
@@ -7332,7 +7644,7 @@ async function engine032Checks() {
     // History: 1 save used; changed outside the editor; lines without paid show as before
     h.scenario('history');
     const items = h.root.querySelectorAll('.hist-item'), tags = items.map(i=>i.querySelector('.tag'));
-    check(h.doc.getElementById('screen-title').textContent === 'History' && items.length === 5,`${lang}/history: the History page, five lines`);
+    check(h.doc.getElementById('screen-title').textContent === T.atHistory && items.length === 5,`${lang}/history: the History page, five lines`);
     check(tags[0]?.textContent === T.histSaveUsed && cls(tags[0]).includes('paid') && deep(items[0].querySelector('.hist-outside')).includes(T.histOutside) && deep(items[0].querySelector('.hist-outside')).includes('sdimg_SAVEDATASARC0003') && !items[0].querySelector('.hist-changes'),`${lang}/history: paid with no change here: 1 save used, changed outside the editor: the file`);
     check(tags[1]?.textContent === T.histSaveUsed && items[1].querySelectorAll('.hist-changes li').length === 2 && items[1].querySelectorAll('.tag').length === 1 && !items[1].querySelector('.hist-outside'),`${lang}/history: paid with changes: 1 save used and the changes, no change count`);
     check(tags[2]?.textContent === '4 changes' && tags[3]?.textContent === '1 change' && tags[4]?.textContent === 'Originals restored' && cls(tags[4]).includes('warn') && !items.slice(1).some(i=>i.querySelector('.hist-outside')),`${lang}/history: lines without paid show as before`);
@@ -8395,7 +8707,7 @@ async function catalogChecks() {
   check((app.match(/PT_FILES = new Set\(\[([^\]]*)\]\)/) || [])[1] === "'dyln-lucia.webp','dyln-jason.webp'" && (app.match(/ptImg\('/g) || []).length === 2 && (app.match(/ptImg\(/g) || []).length === 4 && !/\bpic:'|playas-mandy/.test(app),'ptImg shows only the two dyln paintings (owner got the artist’s permission 2026-12-05; credit in About & credits)');
   // 2026-12-11 the pictures of the Characters cards: one place in ui/characters.js, and only files of this build by their name
   if (fs.existsSync(path.join(here,'characters.js'))) { const ch = fs.readFileSync(path.join(here,'characters.js'),'utf8');
-    check((ch.match(/<image\b/g) || []).length === 1 && !/<img\b|https?:/.test(noCredit(ch)) && ch.includes('<image href="${pic}"') && ch.includes("pic = PIC.test(l.pic || '') ? l.pic : ''") && ch.includes('const PIC = /^(?:playas-mandy|characters\\/[a-z0-9_]{2,24})\\.webp$/;'),'ui/characters.js draws its pictures in one place, and only playas-mandy.webp (the owner’s own photo of his game) or characters/<id>.webp'); }
+    check((ch.match(/<image\b/g) || []).length === 1 && !/<img\b|https?:/.test(noCredit(ch)) && ch.includes('<image href="${pic}"') && ch.includes("file = PIC.test(l.pic || '') ? l.pic : '', pic = file || sgFace(n, l);") && ch.includes("return /^blob:/.test(url) ? url : '';") && ch.includes('const PIC = /^(?:playas-mandy|characters\\/[a-z0-9_]{2,24})\\.webp$/;'),'ui/characters.js draws its pictures in one place, and only playas-mandy.webp (the owner’s own photo of his game) or characters/<id>.webp, else the 3D view’s own face picture (a blob: this page made)'); }
   check(/by dyln \(@houseofdyln\)/.test(app),'About & credits names dyln for the Lucia and Jason paintings');
   check(app.includes("const FACES = ['dyln-lucia.webp','dyln-jason.webp'];") && app.includes('const face = n => FACES[n] ? `<span class="who-face" aria-hidden="true">${ptImg(FACES[n])}</span>` : ' + "'';") && ['aria-pressed="${cur === n}">${face(n)}${esc(WHO[n])} <small>','aria-pressed="${armory.who === n}">${face(n)}${esc(WHO[n] ||','data-action="wardWho" data-who="${w}" aria-pressed="${w === n}">${face(w)}${esc(WHO[w])} <small>','data-action="outfitWho" data-who="${w}" aria-pressed="${w === n}">${face(w)}${esc(WHO[w])} <small>','<div class="gh-who">${face(n)}<span><h3 class="gh-name">${esc(WHO[n])}</h3>'].every(x=>app.includes(x)),'a small Lucia / Jason face (the dyln paintings, through ptImg) sits next to every Lucia / Jason switch (owner, 2026-12-05)');
   check(!/role=\\?"switch/.test(app) && !/\bcust[o]mers?\b/i.test(app + fs.readFileSync(path.join(here,'locales.js'),'utf8')),'no switch role; the word is user');
@@ -8484,12 +8796,17 @@ async function catalogChecks() {
   // owner): the credits of XenoKing, XENO and Mic Scripts stand on GitHub (NOTICE.md, README), so no text of the page names them (comments and
   // the demo's data, mock.js, are not the page). The link to six.mics.dev stays where ids are looked up or pasted: LINK_IN
   { h.scenario('about'); const a = deep(q('.main-card')); check(['via GTA Wiki','(c) GTABase.com','The full list of credits is on our GitHub page'].every(l=>a.includes(l)) && !/six\.mics|\bMic\b|xeno/i.test(a),'About & credits: GTA Wiki, GTABase and where the full list of credits is; not XenoKing, XENO or Mic Scripts'); h.scenario('vehicles');
-    const named = [], LINK_IN = ['look-builder.js', 'outfit-studio.locales.js', 'sharehub.locales.js'], dirs = [here, path.join(here, 'body3d')], files = dirs.flatMap(d=>fs.readdirSync(d).filter(f=>f.endsWith('.js') && f !== 'mock.js').map(f=>path.join(d, f)));
+    const named = [], LINK_IN = ['look-builder.js', 'outfit-studio.locales.js', 'sharehub.locales.js', 'any-piece.js', 'any-piece.locales.js'], dirs = [here, path.join(here, 'body3d')], files = dirs.flatMap(d=>fs.readdirSync(d).filter(f=>f.endsWith('.js') && f !== 'mock.js').map(f=>path.join(d, f)));
     for (const f of files) { const s = fs.readFileSync(f, 'utf8');
       for (const m of s.matchAll(/six\.mics|mic scripts|\bMic\b|xeno/gi)) { const line = s.slice(s.lastIndexOf('\n', m.index) + 1, m.index);
         if (!(m[0] === 'six.mics' && LINK_IN.includes(path.basename(f))) && !/(?:^|\s)\/\//.test(line) && s.lastIndexOf('/*', m.index) <= s.lastIndexOf('*/', m.index)) named.push(path.basename(f) + ': ' + s.slice(Math.max(0, m.index - 40), m.index + 30).replace(/\s+/g, ' ')); } }
     const notice = fs.readFileSync(path.join(here, '..', 'NOTICE.md'), 'utf8');
     check(files.length > 60 && !named.length,'No text of the page names XenoKing, XENO or Mic Scripts, in no language', named.slice(0, 5));
+    // 2026-12-23 (PAPERS): not in their comments either, nor in the demo's data (mock.js); a picture's label "via XenoKing" stays
+    const inNotes = [];
+    for (const f of files.concat([path.join(here, 'mock.js')])) { const s = fs.readFileSync(f, 'utf8').replace(/via XenoKing/g, '');
+      for (const m of s.matchAll(/Mic Scripts|\bMic\b|Mic's|XenoKing|\bXENO\b|\bXeno\b/g)) inNotes.push(path.basename(f) + ': ' + s.slice(Math.max(0, m.index - 40), m.index + 30).replace(/\s+/g, ' ')); }
+    check(!inNotes.length, 'No comment of the page and nothing in the demo names Mic Scripts, XENO or XenoKing (only NOTICE.md and the README do)', inNotes.slice(0, 5));
     check(['**XenoKing** (https', 'XENO Custom Build by Xeno', 'Mic Scripts', 'https://six.mics.dev'].every(w=>notice.includes(w)),'... and NOTICE.md on GitHub credits all three'); }
   { // 0.8.5 (owner: "remove all this save cars look trial"): no saved looks on the page, no Save look anywhere
     h.scenario('vehicles');
@@ -8796,7 +9113,7 @@ async function catalogChecks() {
       if (!T.errors?.save_npc_not_kept || !T.ostWhy_npc_only_outfit || lang !== 'en' && (T.errors.save_npc_not_kept === EN.errors.save_npc_not_kept || T.cdNpcNoRow === EN.cdNpcNoRow)) bad.push(lang + ':refusals'); }
     check(keys.length >= 50 && !bad.length && !/\bcust[o]mers?\b/i.test(fs.readFileSync(path.join(here,'codes.locales.js'),'utf8')),'Codes: every word in the 10 languages, with the same {places}, the two refusals translated; the word is user', bad.slice(0, 8));
     const html = fs.readFileSync(path.join(here,'index.html'),'utf8'), at = f => html.indexOf(f);
-    check(at('codes.locales.js') > at('locales.js') && at('codes.locales.js') < at('codes.js"') && at('codes.js"') < at('app.js"') && html.includes('<link rel="stylesheet" href="codes.css">'),'Codes: index.html loads its words, its page and its looks before app.js');
+    check(at('"codes.locales.js') > at('locales.js') && at('"codes.locales.js') < at('"codes.js"') && at('"codes.js"') < at('app.js"') && html.includes('<link rel="stylesheet" href="codes.css">'),'Codes: index.html loads its words, its page and its looks before app.js');
     const cs = fs.readFileSync(path.join(here,'codes.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
     check(![...cs.matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g)].some(m=>Number(m[1]) < 12) && !/http|url\(|@import/i.test(cs),'Codes: codes.css has no text under 12px and no web address');
     // 2.0.0 (review): the Worn by list (codes.css) and Clothes of characters (npcwear.css) load in the same page: no class name of
@@ -8990,8 +9307,8 @@ async function catalogChecks() {
       'Tattoos: each tattoo worn is a card with its picture (pic/t/<id>.webp, by picBox), "via Game8.co" on it, an Owned tag and a Remove button', chips().map(pic).join(' '));
     { const l = tt().querySelector('[data-action="openCredit"][data-kind="t"][data-id="game8"]');
       check(!!l && label(l).includes('via Game8.co'), 'Tattoos: the editor links Game8’s tattoo page (its terms; the engine opens it, kind t)', l && label(l)); }
-    check(zones().length === 6 && label(zones()[0]).startsWith('Chest & stomach') && label(zones()[5]).startsWith('No picture yet') && !adds().length,
-      'Tattoos: the 8 Lucia can add sit in 6 closed body-part drop-downs (Chest & stomach first, No picture yet last), no card drawn yet', zones().map(label).join('|'));
+    check(zones().length === 6 && label(zones()[0]).startsWith('Chest & stomach') && label(zones()[5]).startsWith('Place not known') && !adds().length,
+      'Tattoos: the 8 Lucia can add sit in 6 closed body-part drop-downs (Chest & stomach first, Place not known last), no card drawn yet', zones().map(label).join('|'));
     h.click('[data-action="ttZone"][data-zone="back"]');
     check(adds().length === 1 && pic(tt().querySelector('.tt-zone .tt-ch')) === 'pic/t/57581772.webp?v=t1' && deep(tt()).includes('Amphiptere') && zones()[1].attrs['aria-expanded'] === 'true',
       'Tattoos: Back opens: Amphiptere with its picture and its Add button', adds().length);
@@ -9545,8 +9862,15 @@ async function catalogChecks() {
     { const c = oz6.card('n0'); oz6.open('n0'); check(c.querySelector('.bx-mark.ok') && !c.querySelector('.oz-quick') && !oz6.btn('ozPick') && oz6.pop().includes('In Lucia’s wardrobe') && oz6.btn('ozRemove','[data-slot="563e915a"]'),'An outfit the save holds: marked, not to be added again, with its own Remove');
       oz6.force('ozPick',{id:'n0'}); check(!rl().includes('Police'),'and a forced click adds nothing'); oz6.shut(); }
     toOutfits(r6, 'mine');
-    check(!oz6.place('880274e1').querySelector('[data-action="ozRemove"]') && oz6.text(oz6.place('880274e1')).includes('Worn now') && oz6.text(oz6.place('880274e1')).includes(say('ozWornWhy',{who:'Lucia'})) && oz6.place('6d89bedc').querySelector('[data-action="ozRemove"]'),'The place worn now has no Remove and says why; another outfit in use has one');
+    // 2026-12-22 (No dead ends): the worn one has its own Remove, which asks what Lucia wears instead (Trial); the plain Remove stays refused
+    check(!oz6.place('880274e1').querySelector('[data-action="ozRemove"]') && oz6.text(oz6.place('880274e1')).includes('Worn now') && oz6.place('880274e1').querySelector('[data-action="ozWornOut"]')?.attrs.title === say('dbWornSub',{who:'Lucia'}) && oz6.place('6d89bedc').querySelector('[data-action="ozRemove"]'),'The place worn now has a Remove that asks what to wear instead; another outfit in use has the plain one');
     oz6.force('ozRemove',{slot:'880274e1'}); check(!rl().includes('removed') && !oz6.has(oz6.place('880274e1'),'gone'),'A forced Remove of the worn one is refused');
+    { const B = r6.sandbox.OutfitsPage, before = rl(); r6.click('#oz-s-880274e1 [data-action="ozWornOut"]'); const ask = oz6.Q('#oz-fix'), go = oz6.QA('#oz-fix [data-action="ozFixGo"]');
+      check(!!ask && oz6.text(ask).includes(say('dbWornAsk',{who:'Lucia', name:oz6.text(oz6.place('880274e1').querySelector('.bx-name'))})) && go.length > 0 && oz6.text(go[0]).includes(EN.trialTag) && rl() === before,'D1 the worn one: Remove asks which outfit Lucia wears instead, with pictures and the Trial mark; nothing changes yet');
+      r6.dispatch('click', go[0]); await flush(); const did = oz6.Q('#oz-did'), w = B._state.worn[0];
+      check(!!did && oz6.has(oz6.place('880274e1'),'gone') && w?.slot === '880274e1' && rl().includes('removed') && !!did.querySelector('[data-action="ozFixUndo"]'),'D1 one press: it goes out, Lucia wears the picked outfit, one line says so, with Undo');
+      r6.click('#oz-did [data-action="ozFixUndo"]'); await flush();
+      check(!oz6.has(oz6.place('880274e1'),'gone') && rl() === before && !oz6.Q('#oz-did') && !B._state.worn[0],'D1 Undo: as before'); }
     toOutfits(r6);
     { r6.click('#oz-c-n10 .oz-quick'); check(oz6.on('n10') && rl().includes('Dealer'),'The + on a card: the pick is in the Review'); toOutfits(r6, 'mine'); check(oz6.text(Q('.oz-change')) === '+1 new' && oz6.text(oz6.place('9c0b9d3b')).startsWith("4 New Dealer's Choice"),'My wardrobe: it comes into the first free place');
       r6.click('[data-action="ozUndoAll"]'); check(!rl().includes('Dealer') && !Q('[data-action="ozUndoAll"]'),'Undo all takes it out again');
@@ -9574,7 +9898,13 @@ async function catalogChecks() {
       r6.click('#pop-card [data-action="ozPick"]'); check(!oz6.on('n6'),'(SWAT out again)'); oz6.shut(); }
     r6.click('#oz-c-n13 .oz-quick'); check(oz6.on('n13'),'(picks back: The Cartel Heist)');
     toOutfits(r6, 'mine'); check(oz6.text(oz6.place('563e915a')).includes('The Cartel Heist') && oz6.text(oz6.place('563e915a')).includes(say('ozInstead',{name:'Soldier'})),'My wardrobe: it goes into the place that is cleared');
-    oz6.force('ozKeep',{slot:'563e915a'}); check(oz6.toast() === '! ' + EN.ozKeepNo && oz6.text(oz6.place('563e915a')).includes('The Cartel Heist') && rl().includes('Jason’s outfit list: removed'),'A forced undo of that Remove is refused while the list is full, and it says why');
+    // 2026-12-22 (No dead ends): the undo of that Remove while the list is full offers to take the new one out, one press, with Undo
+    { const before = rl(); oz6.force('ozKeep',{slot:'563e915a'}); const ask = oz6.Q('#oz-fix');
+      check(!!ask && oz6.text(ask).includes(say('dbKeepAsk',{old:'Soldier'})) && oz6.text(oz6.place('563e915a')).includes('The Cartel Heist') && rl() === before,'An undo of that Remove while the list is full changes nothing and offers to take The Cartel Heist out');
+      r6.dispatch('click', oz6.Q('#oz-fix [data-action="ozFixGo"]')); await flush();
+      check(!oz6.on('n13') && !oz6.text(oz6.place('563e915a')).includes('The Cartel Heist') && oz6.text(oz6.Q('#oz-did')).includes(say('dbKeepDone',{name:'The Cartel Heist', old:'Soldier'})),'D2 one press: The Cartel Heist out, Soldier stays, one line says so');
+      r6.click('#oz-did [data-action="ozFixUndo"]'); await flush(); toOutfits(r6, 'mine');
+      check(rl() === before && oz6.text(oz6.place('563e915a')).includes('The Cartel Heist'),'D2 Undo: The Cartel Heist goes in there again'); }
     r6.click('[data-action="patch"]'); await flush();
     const chs = sent.find(p=>p.url === '/api/patch')?.body.changes || [], l = chs.find(c=>c.src === 'named' && c.inv === 0), j = chs.find(c=>c.src === 'named' && c.inv === 1);
     check(l && l.value === 3 && l.newValue === 4 && JSON.stringify(l.pick) === '[5]' && !l.clear && !l.place && Object.keys(l).sort().join() === 'idx,inv,newValue,pick,src,value','Prepare sends Lucia’s {src: named, pick: [5]}, 3 -> 4');
@@ -9790,7 +10120,20 @@ async function outfitStudioChecks() {
   { await cat('looks'); const g = D.looks.find(l=>l.kind === 'game'), ready = D.looks.filter(l=>l.kind === 'game' || l.kind === 'preset');
     check(QA('.ost-lookcard').length === ready.length && ready.every(l=>deep(Q('#ost-main')).includes(l.name)),'Outfit editor: Ready outfits lists the game and preset outfits (the worn and saved ones are in step 2)');
     h.click(`[data-action="ostLook"][data-id="${g.id}"]`); await settle();
-    check(JSON.stringify(look()) === JSON.stringify(g.kits.map(k=>k[0])) && S.sel[0] === listed[0].slot && has(QA('.ost-lookcard').find(c=>deep(c).includes(g.name)), 'on'),'Outfit editor: a ready outfit goes on whole and unchanged, into the picked place, and its card says it is on'); await cat('all'); }
+    check(JSON.stringify(look()) === JSON.stringify(g.kits.map(k=>k[0])) && S.sel[0] === listed[0].slot && has(QA('.ost-lookcard').find(c=>deep(c).includes(g.name)), 'on'),'Outfit editor: a ready outfit goes on whole and unchanged, into the picked place, and its card says it is on');
+    // 2026-12-23 (EVERY's full round: "Sunrise Tac" was refused whole for one piece): the engine's l.unsure (a piece no saved outfit can hold)
+    // stays out and is named, l.allow (a costume piece in the rest) turns the place's switch on; one Undo takes the outfit out again
+    { const L2 = S.data[0].d.looks.find(l=>(l.kind === 'game' || l.kind === 'preset') && l.id !== g.id && l.kits.length > 2), [[off], [cos]] = L2.kits, v = V.get(cos)?.v, was = v?.allow, before = JSON.stringify(look());
+      L2.unsure = [off]; L2.allow = true; if (v) v.allow = true; { const x = (S.data[0].d.tiles || []).flatMap(m=>m.v).find(y=>y.id === cos); if (x) x.why = 'unowned_garment'; }
+      await cat('all'); await cat('looks'); const card = QA('.ost-lookcard').find(c=>deep(c).includes(L2.name));
+      check(deep(card).includes(tvx(EN.ostLookLocked, {n:1})),'Outfit editor: the card of a ready outfit says before the press that one piece can\'t go in', deep(card));
+      h.click(`[data-action="ostLook"][data-id="${L2.id}"]`); await settle();
+      const sent = S.h?.oedit?.[0]?.get(S.sel[0]) || S.checks.get('0' + S.sel[0]);
+      check(!look().includes(off) && look().length === L2.kits.length - 1 && look().includes(cos) && /"allow":true/.test(JSON.stringify(sent)),'Outfit editor: a ready outfit goes on without the piece no saved outfit can hold, and with the costume pieces\' switch on', [look(), off, sent]);
+      const nm = V.get(off)?.t.name; check(!nm || deep(Q('#ost-say')).includes(nm),'Outfit editor: the piece left out is named in the answer line', deep(Q('#ost-say')));
+      h.click('[data-action="ostUndo"]'); await settle(); check(JSON.stringify(look()) === before,'Outfit editor: one Undo takes it out again', look());
+      { const x = (S.data[0].d.tiles || []).flatMap(m=>m.v).find(y=>y.id === cos); if (x) x.why = null; } delete L2.unsure; delete L2.allow; if (v) { if (was === undefined) delete v.allow; else v.allow = was; } }
+    await cat('all'); }
   // Jason
   { h.click('[data-action="ozWho"][data-who="1"]'); await settle();
     check(has(Q('.ost'), 'who-j') && deep(Q('.ost-fig-who')).includes('Jason') && JSON.stringify(look(1)) === JSON.stringify(h.sandbox.SaveDemoOutfitStudio(1).now.kits.map(k=>k[0])) && has(Q('#ost-o1-now'), 'on'),'Outfit editor: Jason has his own stage and outfits');
@@ -9909,7 +10252,7 @@ async function outfitStudioChecks() {
 
   // ---- codes: a pasted code goes into the picked outfit; the names in it come from other people
   { const [a, b] = P, out = (list, more = {}) => ({kind:'outfit', who:0, other:false, name:HOSTILE, pieces:list.length, target:{kits:list.map(kit), label:GENERIC, flag:0, allow:false}, left:[], notes:[], problems:[], ...more}); let on = false;
-    const share = q => q.text === 'ONE' ? out([a, b], {left:[{id:'0badc0de', name:HOSTILE, why:'story_garment'}], notes:['way']}) : q.text === 'CAR' ? {kind:'vehicle'} : q.text === 'NONE' ? out([]) : q.text === 'JASON' ? {...out([a]), who:1, other:q.who !== 1, target:{kits:[['11000016', BASE]], label:GENERIC, flag:0, allow:false}}
+    const share = q => q.text === 'ONE' ? out([a, b], {left:[{id:'0badc0de', name:HOSTILE, why:'story_garment'}], notes:['way']}) : q.text === 'CAR' ? {kind:'vehicle'} : q.text === 'NONE' ? out([]) : q.text === 'MORE' ? out([a], {xoMore:[{code:'XO1-L-17P2-ARPJ-T64', kinds:{ink:1}}]}) : q.text === 'BARE' ? out([], {xoMore:[{code:'XO1-L-17P2-ARPJ-T64', kinds:{ink:1}}]}) : q.text === 'ONEMORE' ? {kind:'piece', id:b.v.id, name:HOSTILE, who:['lucia'], state:b.v.state, why:null, xoMore:[{code:'XO1-L-17P2-ARPJ-T64', kinds:{ink:1}}]} : q.text === 'JASON' ? {...out([a]), who:1, other:q.who !== 1, target:{kits:[['11000016', BASE]], label:GENERIC, flag:0, allow:false}}
       : q.text === 'FILE' ? out([q.pick ? b : a], {outfits:[{name:HOSTILE, who:0, pieces:1}, {name:'Second outfit', who:0, pieces:1}], pick:q.pick || 0}) : q.text === '0x' + b.v.id ? {kind:'piece', id:b.v.id, name:HOSTILE, who:['lucia'], state:b.v.state, why:null} : {error:'share_not_code', detail:''};
     const t = await real({share, hold:url=>on && url === '/api/share_apply'}), asks = () => t.posts('/api/share_apply'); let copied = ''; t.r.sandbox.navigator.clipboard = {writeText:async x=>{ copied = x; }};
     await t.open(); await t.pick(F1); await t.paste('');
@@ -9919,6 +10262,11 @@ async function outfitStudioChecks() {
     await t.paste(' ONE '); const html = t.r.root.innerHTML;
     check(JSON.stringify(asks().at(-1).body) === JSON.stringify({slot:t.A, who:0, outfit:F1, text:'ONE'}) && deep(t.Q('.ost-apply')).includes(tvx(EN.ostApplyTo, {place:oz('ozPlace', {n:1})})) && JSON.stringify(t.staged(F1)) === JSON.stringify({kits:[kit(a), kit(b)], label:GENERIC}) && has(t.Q('.ost-res'), 'ok') && t.res().includes(tvx(EN.ostApplied, {place:oz('ozPlace', {n:1}), pieces:tvx(EN.ostPieces, {n:2})})) && t.Q('#ost-code-in').value === '' && t.state() === 'ok','Outfit editor: a pasted outfit code goes to /api/share_apply for the picked place, fills it, is checked by itself and empties the box', asks().at(-1).body);
     check(t.res().includes(HOSTILE) && t.res().includes(tvx(EN.ostWhy_story_garment, {who:'Lucia'})) && t.res().includes(EN.ostNote_way) && !t.r.root.querySelector('img') && html.includes('&lt;img src=x onerror=alert(1)&gt;'),'Outfit editor: the pieces left out are named with the reason; a name with markup in it shows as text');
+    // 2026-12-23 (SHARE, lead): a whole-look code: its clothes go in here, and the box says that it holds more, with one press for all of it
+    for (const f of ['look-builder.locales.js', 'look-builder.js']) new vm.Script(fs.readFileSync(path.join(here,f),'utf8'),{filename:f}).runInContext(t.r.sandbox);
+    { const plain = !!t.Q('#ost-xo'), was = t.look().join(), rows = []; for (const x of ['ONEMORE', 'MORE', 'BARE']) { await t.paste(x); const go = t.Q('#ost-xo-go'); rows.push([!!t.Q('#ost-xo'), go?.attrs['data-code'], go?.attrs['data-action'], has(t.Q('.ost-res'), x === 'BARE' ? 'bad' : x === 'MORE' ? 'ok' : 'tip')].join()); }
+      check(!plain && rows.every(x=>x === 'true,XO1-L-17P2-ARPJ-T64,lkbXoOpen,true'),'Outfit editor: a code that holds more than clothes says so in the code box, with the press that opens all of it in the studio, also when it has one piece only, or none that fits', [plain, rows]);
+      await t.paste(' ONE '); if (t.look().join() !== was) check(false,'Outfit editor: the first code again after them', [t.look(), was]); }
     // the other character's code; a file with several outfits; one piece by its code, with Enter
     await t.paste('JASON'); const ask = [has(t.Q('.ost-res'), 'ask'), t.res().includes(tvx(EN.ostOther, {who:'Jason'})), t.look().length]; t.r.click('[data-action="ostOtherGo"]'); await settle();
     check(ask.join() === 'true,true,2' && t.S.n === 1 && asks().at(-1).body.who === 1 && t.look(1).join() === '11000016' && t.staged(t.S.sel[1], 1),'Outfit editor: Jason\'s code on Lucia says so and offers "Switch to Jason and apply", which puts it on him', [ask, t.S.n, t.look(1)]);
@@ -10069,7 +10417,7 @@ async function outfitStudioChecks() {
   { const t = await real({studio:withLook([SP, WP, P1], [storyM, watchM, model(P1)])});
     await t.open(); await t.tryOn('nRv');
     const bad = t.QA('.ost-bad'), m = t.save();
-    check(!t.posts('/api/outfit_editor_check').length && bad.length === 2 && [SP, WP].every(x=>m.includes('Review piece ' + x.i) && bad.some(b=>b.querySelector('[data-action="ostDel"]')?.attrs['data-id'] === x.item)) && m.includes(tvx(EN.ostWhy_story_garment, {who:'Lucia'})) && m.includes(EN.ostWhy_hideout_watch) && t.state() === 'bad' && t.bar().disabled && JSON.stringify(t.own.blocked()) === JSON.stringify([{who:0, slot:F1, name:oz('ozPlace', {n:1})}]),
+    check(!t.posts('/api/outfit_editor_check').length && bad.length === 2 && [SP, WP].every(x=>m.includes('Review piece ' + x.i) && bad.some(b=>b.querySelector('[data-action="ostDel"]')?.attrs['data-id'] === x.item)) && m.includes(tvx(EN.ostWhy_story_garment, {who:'Lucia'})) && m.includes(EN.ostWhy_hideout_watch) && t.state() === 'bad' && t.bar().disabled && JSON.stringify(t.own.blocked().map(({who, slot, name})=>({who, slot, name}))) === JSON.stringify([{who:0, slot:F1, name:oz('ozPlace', {n:1})}]) && t.own.blocked()[0].bad.map(p=>p.id).sort().join() === [SP.item, WP.item].sort().join(),   // 2026-12-22: and its pieces (bad), for the smart Review
       'Outfit editor (review): an outfit with an unowned story piece and hideout watch is refused before the engine is asked; the page names them and offers to take them off, and blocked() lists the place', [m, t.own.blocked()]);
     await t.pick(F2); await t.put(P[0].v.id);
     check(t.state() === 'ok' && t.bar().disabled && !t.Q('#ost-save-how') && t.Q('.ost-others [data-action="ostGoto"]'),'Outfit editor (review): another outfit that is ready still names the one that is not, and Prepare changes waits (the card says nothing of pressing it)');
@@ -10615,7 +10963,7 @@ async function itemIdChecks() {
   // ---- the box: over the clothes in step 2, Trial, the field, Find, the tip, the link
   { const t = await demo(), {box, inp, res} = ui(t), head = box?.querySelector('.ost-idbox-h'), link = box?.querySelector('[data-action="openCredit"]');
     check(box && t.Q('.ost-sec2 .ost-pick #ost-idbox') && t.Q('.ost-pick').children[0] === box && head.querySelector('.trial-chip') && say(head.querySelector('.trial-chip')) === EN.trialTag && say(head).includes(EN.ostIdTitle)
-      && inp && inp.attrs['aria-label'] === EN.ostIdLabel && inp.attrs.placeholder === '0x54C397B0' && inp.attrs.maxlength === '40' && inp.attrs['aria-describedby'] === 'ost-id-tip' && t.Q('#ost-idbox [data-action="ostIdFind"]')
+      && inp && inp.attrs['aria-label'] === EN.ostIdLabel && inp.attrs.placeholder === '0x54C397B0' && inp.attrs.maxlength === '60' && inp.attrs['aria-describedby'] === 'ost-id-tip' && t.Q('#ost-idbox [data-action="ostIdFind"]')
       && say(t.Q('#ost-id-tip')) === EN.ostIdTip && link && link.attrs['data-kind'] === 'g' && link.attrs['data-id'] === 'mics' && !('href' in link.attrs) && say(link) === EN.ostIdLink && res && !res.children.length && !say(res),
       'Add clothing by item ID: a box over the clothes in step 2 with its Trial chip, the field (its label, 0x54C397B0 as the example), Find, the tip and the link "Find item IDs on six.mics.dev"; nothing shown yet');
     // the link: in the demo it says what would open; the page holds no web address for it
@@ -10638,6 +10986,9 @@ async function itemIdChecks() {
         && !!im && String(im.attrs.href || '').includes(C.v.pic) && !!add && say(add) === EN.ostIdAdd); }
     check(shown.every(Boolean) && JSON.stringify(t.look()) === look0 && staged(t) === was && t.h.fetches.length === f0,
       'Add clothing by item ID: 8 hex digits with or without 0x, any case, spaces around them (Find or Enter) show the card: its name, picture, body slot and id, and Add; nothing changes before Add', shown);
+    // 2.2.0 a piece's own XO code (a friend's "Copy code") is read into its ID first; an outfit's code is no ID
+    await find(t, 'XO1-L-107C-YV7J-P79'); check(t.S.idbox.text === '0x9D37F3EF' && !t.S.idbox.busy && t.S.idbox.res && !t.S.idbox.res.bad, 'Add clothing by item ID: our own code of one piece becomes its ID', [t.S.idbox.text, t.S.idbox.res]);
+    await find(t, 'XO1-L-9447-CWHD-Z847-5JZ0-PM2R-4CYX-5MC0-4XHQ-ED25'); check(say(ui(t).res) === EN.ostIdFormat && staged(t) === was, "Add clothing by item ID: an outfit's code is not an ID, and it says what one looks like");
     // typing again takes the old answer away (the field stays)
     { const i = t.Q('#ost-id-in'); i.value = C.v.id.slice(0, 7); t.h.dispatch('input', i); await flush(); }
     check(t.S.idbox.res === null && t.S.idbox.text === C.v.id.slice(0, 7),'Add clothing by item ID: typing again takes the old answer away'); }
@@ -11093,6 +11444,9 @@ async function lookBuilderChecks() {
     'Look builder: the ready-made look numbers are a plain table of more than 1,500 of our looks');
   const storage = new Map(), g = createHarness(true, storage, false, '&ch=1', false, [], STUDIO_JS), W = g.sandbox.LookBuilder.words();
   check(!Object.values(W).some(v=>/xeno|nothgm|whiteshark|loomirr/i.test(v)), 'Look builder: none of its words names a maker');
+  // 2026-12-23 TATTOO: why a tattoo is not on the figure, in its own words: no room left there, or no picture yet (BodyTattoos.unseen)
+  check(W.inkNoRoom.includes('{list}') && W.inkNoPic.includes('{list}') && /w\('inkNoRoom', \{list:andMore\(room, 5\)\}\)/.test(js) && /w\('inkNoPic', \{list:andMore\(unseen, 5\)\}\)/.test(js)
+    && /BodyTattoos\?\.unseen\?\.\(inkHost\(h, n\), n\)/.test(js) && !/S\.missInk\.map[^;]*no3d/.test(js), 'Look builder figure: a tattoo with no room on the figure and one with no picture yet are named in their own lines, not as "not on the figure"');
   g.scenario('edit'); await settle();
   const subs = g.root.querySelectorAll('#mn-sub-looks .mn-stab').map(x=>x.id);
   check(subs[0] === 'cat-bodyed' && subs.at(-2) === 'cat-lookbuilder' && subs.at(-1) === 'cat-characters' && el(g, 'cat-lookbuilder').querySelector('.trial-chip') && deep(el(g, 'cat-lookbuilder')).includes(W.name),
@@ -11105,13 +11459,63 @@ async function lookBuilderChecks() {
     'Look builder: the bar: Lucia | Jason, Start from now, Surprise me, Non-stop, Wild ideas, My looks, Look #, Photo, Put in my save, How it works');
   check(app().querySelector('.lkb-rail') && app().querySelector('.lkb-shelf') && app().querySelector('.lkb-stagebox') && app().querySelector('.lkb-build') && deep(app()).includes(W.trial),
     'Look builder: four panels (slots, parts, figure, your look) and the Trial line');
-  check(['Head', 'Tops'].every(x=>secs().includes(x)) && ['face', 'hair', 'brows', 'lashes'].every(k=>slotKeys().includes(k)) && !slotKeys().includes('beard') && slotKeys().some(k=>k.startsWith('w:tops:')) && slotEl('hair')?.attrs['aria-current'] === 'true',
+  // 2026-12-22 the rail in seven groups (Head, Body, ...): the tops are one slot 'w:tops:' of Body, no longer a section 'Tops' of their own
+  check(['Head', 'Body'].every(x=>secs().includes(x)) && !secs().includes('Tops') && ['face', 'hair', 'brows', 'lashes'].every(k=>slotKeys().includes(k)) && !slotKeys().includes('beard') && slotKeys().includes('w:tops:') && slotEl('hair')?.attrs['aria-current'] === 'true',
     'Look builder: the slot rail: Head (faces, hair, brows, lashes; no beard for Lucia), the clothes by kind; Hair is open', secs().join('|'));
   // pieces that may not show in the game (costume pieces of other characters, written only with "allow") are not offered unless asked for
   check(!slotKeys().some(k=>k.startsWith('n:')) && el(g, 'lkb-f-cos')?.attrs['aria-pressed'] === 'false', 'Look builder: costume pieces are not offered at first');
   g.click('#lkb-f-cos'); await settle();
   check(slotKeys().some(k=>k.startsWith('n:')) && el(g, 'lkb-f-cos').attrs['aria-pressed'] === 'true' && deep(app().querySelector('.lkb-shelf')).includes(W.costumeHelp), 'Look builder: the Costume pieces chip shows them, with what to know');
   g.click('#lkb-f-cos'); await settle(); check(!slotKeys().some(k=>k.startsWith('n:')), 'Look builder: and hides them again');
+  // 2026-12-23 SHELF (#14, first-time users found no SWAT vest): a search finds costume pieces too, with their mark ("All" is all); the clothes come before hair and faces
+  { const LB0 = g.sandbox.LookBuilder, S0 = LB0._state, tileOf = b => g.root.querySelectorAll('#lkb-grid .lkb-tile').find(t=>t.querySelector('.lkb-pick') === b);
+    LB0.input({id:'lkb-q', value:'combat'}, S0.h); await settle();
+    const hits = grid(), hb = hits.find(b=>deep(b).includes('High-heeled combat boots'));
+    check(hits.length === 2 && hb && tileOf(hb)?.querySelector('.lkb-costume') && el(g, 'lkb-f-cos').attrs['aria-pressed'] === 'false', 'Look builder: a search finds costume pieces without the chip, marked as such', hits.map(b=>deep(b).trim()).join('|'));
+    LB0.input({id:'lkb-q', value:'high'}, S0.h); await settle();
+    const hi = grid().map(b=>b.attrs.id);
+    check(hi.length >= 2 && hi[0].startsWith('lkb-c-w-') && hi.includes('lkb-c-bb-254bc70b') && hi.slice(1).every(x=>!x.startsWith('lkb-c-w-')), 'Look builder: a search shows the clothes before the hair and faces', hi.join());
+    LB0.input({id:'lkb-q', value:''}, S0.h); await settle(); check(!slotKeys().some(k=>k.startsWith('n:')), 'Look builder: the search emptied: costume pieces are not offered again'); }
+  // 2026-12-23 SHELF (#24): the chip shows ONLY costume pieces (it added them at the end of all tops), opens a slot that has them, and is off after a change of character
+  { const S0 = g.sandbox.LookBuilder._state, tileOf = b => g.root.querySelectorAll('#lkb-grid .lkb-tile').find(t=>t.querySelector('.lkb-pick') === b);
+    open('hair'); await settle(); g.click('#lkb-f-cos'); await settle();
+    const only = grid();
+    check(S0.costume && only.length >= 1 && only.every(b=>tileOf(b)?.querySelector('.lkb-costume')) && S0.slot !== 'hair', 'Look builder: Costume pieces shows only costume pieces, in a slot that has them', [S0.slot, only.map(b=>deep(b).trim()).join('|')]);
+    // 2026-12-23 (lead, seen live: a pasted outfit left the switch on and Hair stood empty, "No costume pieces here"): a shelf without them shows all it has
+    open('w:tops:'); await settle(); const tops = grid().length, chip = el(g, 'lkb-f-cos').attrs['aria-pressed'];
+    check(tops >= 1 && chip === 'false' && !deep(app().querySelector('.lkb-shelf')).includes(W.costumeNone), 'Look builder: with the switch on, a slot without costume pieces shows all its pieces, not an empty shelf', [tops, chip]);
+    g.click('#lkb-f-cos'); await settle(); check(S0.slot !== 'w:tops:' && el(g, 'lkb-f-cos').attrs['aria-pressed'] === 'true' && grid().every(b=>tileOf(b)?.querySelector('.lkb-costume')), 'Look builder: the chip pressed there opens a slot that has costume pieces', S0.slot);
+    g.click('#lkb-who-1'); await settle(); check(!S0.costume && el(g, 'lkb-f-cos').attrs['aria-pressed'] === 'false', 'Look builder: the chip is off after a change of character');
+    g.click('#lkb-who-0'); await settle(); open('hair'); await settle(); }
+  // 2026-12-23 SHELF (the owner's wish FRAME-10): a chip "I own it" shows only the clothes the save owns
+  { open('w:tops:'); await settle(); const all0 = grid().length; g.click('#lkb-f-own'); await settle(); const S2 = g.sandbox.LookBuilder._state;
+    check(el(g, 'lkb-f-own') && S2.filt === 'own' && grid().length > 0 && grid().length <= all0 && el(g, 'lkb-f-own').attrs['aria-pressed'] === 'true', 'Look builder: the chip “I own it” shows the owned clothes only', [all0, grid().length]);
+    g.click('#lkb-f-all'); await settle(); check(S2.filt === 'all' && grid().length === all0, 'Look builder: All shows all again'); }
+  // 2026-12-23 SHELF (EVERYTHING-1/14): under a clothes slot, folded, the colours that can't go on, greyed, each with why in words (they vanished before)
+  { open('w:tops:'); await settle(); const f = el(g, 'lkb-others'), rowsO = f ? f.querySelectorAll('.lkb-anino-row') : [], UIe = g.sandbox.UI_COPY.en;
+    const whys = new Set(rowsO.map(r=>deep(r.querySelector('small')).trim())), known = Object.keys(UIe).filter(k=>k.startsWith('lbxOw_')).map(k=>UIe[k]);
+    check(f && f.tagName === 'DETAILS' && !f.attrs.open && rowsO.length > 0 && deep(f.querySelector('summary')).includes(UIe.lbxOthers.replace('{n}', rowsO.length)) && [...whys].every(x=>known.includes(x)),
+      'Look builder: a clothes slot folds the colours that can’t go on under “Show the others (N)”, each with why in words', [rowsO.length, [...whys].join('|')]);
+    // (EVERYTHING-17: under it, the pieces known only by name and code, read when that fold opens, never pickable)
+    const S3 = g.sandbox.LookBuilder._state; S3.unseen = [{tops:{n:500, list:[['abcd1234', 'Sample tee'], ['abcd1235', 'Sample tank']]}}, null];
+    g.click('#lkb-others summary'); await settle(); check(el(g, 'lkb-others')?.attrs.open !== undefined && el(g, 'lkb-unseen'), 'Look builder: “Show the others” stays open and has “Known only by name and code”', el(g, 'lkb-others')?.attrs);
+    g.click('#lkb-unseen summary'); await settle(); const us = el(g, 'lkb-unseen');
+    check(us && deep(us).includes('Sample tee') && deep(us).includes('0xABCD1234') && us.querySelectorAll('[data-action="lkbCopyId"]').length === 2 && !us.querySelector('.lkb-pick') && deep(us).includes(UIe.lbxUnseenMore.replace('{n}', '500')),
+      'Look builder: the pieces only known by name and code: name, code, copy, why, how many in all; none can be picked', us ? deep(us).slice(0, 300) : 'none');
+    S3.unseen = null; S3.unseenOpen = ''; S3.othersOpen = '';
+    // (round 5: the search finds them too: one folded line at the end of the hits, never first, never pickable)
+    S3.unseenQ = {key:'lucia|tee', r:{n:3, list:[['abcd1236', 'Sample tee 2', 'tops'], ['abcd1237', 'Sample tee 3', 'tops'], ['abcd1238', 'Sample tee 4', 'tops']]}};
+    g.sandbox.LookBuilder.input({id:'lkb-q', value:'tee'}, S3.h); await settle(); const uq = el(g, 'lkb-unseenq'), shelfKids = app().querySelector('.lkb-shelf');
+    check(uq && deep(uq.querySelector('summary')).includes(UIe.lbxUnseenFound.replace('{n}', '3')) && !uq.querySelector('.lkb-pick') && deep(shelfKids).indexOf('Sample tee 2') < 0, 'Look builder: a search shows “Also known by name and code: 3”, folded, after the hits', uq ? deep(uq).slice(0, 120) : 'none');
+    g.click('#lkb-unseenq summary'); await settle(); check(deep(el(g, 'lkb-unseenq') || {textContent:'', children:[]}).includes('0xABCD1237'), 'Look builder: opened, it lists them with their codes');
+    S3.unseenQ = null; S3.unseenOpen = ''; g.sandbox.LookBuilder.input({id:'lkb-q', value:''}, S3.h); await settle();
+    // (round 5, wish #5: a card has at most one mark, in its foot under the name; the others are in its title; the tick sits in the picture)
+    { open('w:tops:'); await settle(); const T = g.root.querySelectorAll('#lkb-grid .lkb-tile');
+      check(T.length && T.every(t=>t.querySelectorAll('.lkb-mark').length <= 1 && !t.querySelector('.lkb-pick .lkb-mark') && t.querySelectorAll('.lkb-npcmark, .lkb-costume, .lkb-no3d, .lkb-versions, .lkb-anitag, .lkb-grey, .lkb-seen').every(m=>m.attrs.class.includes('lkb-mark') && t.querySelector('.lkb-cfoot')?.children.includes(m))),
+        'Look builder: every card has at most one mark, in its foot under the name', T.length);
+      const many = T.find(t=>t.querySelector('.lkb-versions'));
+      check(!many || (many.querySelector('.lkb-pick').attrs.title || '').length >= deep(many.querySelector('.lkb-pick small')).trim().length, 'Look builder: the card’s title holds its name and the other marks'); }
+    g.click('#lkb-f-cos'); await settle(); check(!el(g, 'lkb-others'), 'Look builder: the fold is not there with the Costume pieces chip'); g.click('#lkb-f-cos'); await settle(); open('hair'); await settle(); }
   check(el(g, 'lkb-cam-face').disabled && el(g, 'lkb-cam-spin').disabled && el(g, 'lkb-photo').disabled && app().querySelector('.lkb-3d-card'),
     'Look builder: no 3D here: the figure’s card in its place, the camera bar and Photo wait');
   check(!rows(g).length && deep(app()).includes(W.empty) && el(g, 'lkb-clear').disabled && el(g, 'lkb-save').disabled, 'Look builder: nothing picked: Your look says what to do');
@@ -11127,6 +11531,21 @@ async function lookBuilderChecks() {
   const first = grid()[0], id0 = first.attrs['data-id']; g.click('#' + first.attrs.id); await settle();
   const topRow = () => rows(g).find(r=>r.querySelector('[data-action="lkbStyle"]') || r.querySelector('.lkb-swatches'));
   check(rows(g).length === 2 && g.sandbox.LookBuilder._state.look[0].wear.some(k=>k[0] === id0), 'Look builder: a top picked: two pieces on');
+  // 2026-12-23 SHELF (EVERYTHING-12): the picked card shows the code of the picked colour, with a copy button, under its name
+  { const tl = g.root.querySelectorAll('#lkb-grid .lkb-tile').find(t=>t.querySelector('.lkb-pick')?.attrs['data-id'] === id0), raw = tl?.querySelector('.lkb-raw');
+    check(raw && deep(raw.querySelector('code')).trim() === '0x' + id0.toUpperCase() && raw.querySelector('[data-action="lkbCopyId"]')?.attrs['data-id'] === '0x' + id0.toUpperCase() && !tl.querySelector('.lkb-pick .lkb-raw'),
+      'Look builder: the picked card shows its code (0x…) and a copy button beside the name, not on it', tl ? deep(tl).slice(0, 200) : 'no tile');
+    check(grid().filter(b=>b.attrs['aria-pressed'] !== 'true').every(b=>!g.root.querySelectorAll('#lkb-grid .lkb-tile').find(t=>t.querySelector('.lkb-pick') === b)?.querySelector('.lkb-raw')), 'Look builder: only the picked cards show a code (quiet)'); }
+  // 2026-12-23 SHELF (the owner's wish FRAME-2): the box card of a picked piece has its colours (when it has more) and Lock, as Your look. The same day
+  // (the owner: "Whenever I click on something, I get this like copy code, take off, lock ... how can we fix it so it doesn't keep popping out"): a click
+  // on the box opens its shelf and no card; the card comes with the dots of the box, Lock stands there beside Copy code and Take off
+  { const bx = g.root.querySelectorAll('#lkb-app .lkg-b').find(b=>(b.attrs.title || '').includes(first.attrs.title)), dots = '#lkg-m-' + bx?.attrs['data-g']; if (bx) g.click('#' + bx.attrs.id); await settle();
+    check(bx && !el(g, 'lkg-card') && g.root.querySelector(dots), 'Look builder: a click on a box opens no card; its dots are there', bx?.attrs.id); if (g.root.querySelector(dots)) g.click(dots); await settle();
+    const card = el(g, 'lkg-card'), ex = card?.querySelector('.lkg-acts [data-action="lkbLock"]'), S1 = g.sandbox.LookBuilder._state;
+    check(card && ex && (card.querySelectorAll('.lkg-extra [data-action="lkbTone"]').length !== 1), 'Look builder: the box card of the picked top has Lock (and the colours of a piece of many)', card ? deep(card).slice(0, 200) : 'no card');
+    if (ex) { g.click('#lkg-card [data-action="lkbLock"]'); await settle(); check([...S1.locks[0]].some(k=>k.startsWith('w:')), 'Look builder: Lock in the box card locks the piece', [...S1.locks[0]]);
+      g.click('#lkg-card [data-action="lkbLock"]'); await settle(); }
+    if (el(g, 'lkg-card') && bx) { g.click(dots); await settle(); } }
   if (topRow()?.querySelector('[data-action="lkbStyle"]')) {
     g.click('#lkb-picks [data-action="lkbStyle"][data-dir="1"]'); await settle();
     check(!g.sandbox.LookBuilder._state.look[0].wear.some(k=>k[0] === id0) && /style 2 of \d+/.test(deep(el(g, 'lkb-picks'))), 'Look builder: the style stepper puts the next colour of the piece on');
@@ -11141,8 +11560,11 @@ async function lookBuilderChecks() {
     const S2 = k.sandbox.LookBuilder._state, M = () => S2.wear[0]?.C?.map, keys = () => k.root.querySelectorAll('#lkb-rail .lkb-slot').map(b=>b.attrs['data-slot']).filter(Boolean);
     const openK = key => k.click(`#lkb-s-${key.replace(/[^a-z0-9_-]/gi, '-')}`), cards = () => el(k, 'lkb-app').querySelectorAll('#lkb-grid .lkb-pick'), ids = () => S2.look[0].wear.map(x=>x[0]);
     const one = l => l.filter((c, i)=>l.findIndex(x=>M().get(x.attrs['data-id']).t === M().get(c.attrs['data-id']).t) === i);   // one card a piece
+    // 2026-12-22 (2.2.0) other characters' pieces stand on the shelf too, and a saved outfit can't hold them (v.o 'no', as outfitOf): this
+    // test of one piece a place in an outfit takes only pieces an outfit holds
+    const holds = c => { const v = M()?.get(c.attrs['data-id'])?.v; return !!v && v.o !== 'no' && !(v.why && !v.allow); };
     const nm = id => M().get(id).t.name, onShelf = async (slot, need) => {   // the first tops shelf with `need` pieces at that wardrobe place
-      for (const key of keys().filter(x=>x.startsWith('w:tops:'))) { openK(key); await settle(); const l = one(cards().filter(c=>M()?.get(c.attrs['data-id'])?.t.slot === slot)); if (l.length >= need) return l; }
+      for (const key of keys().filter(x=>x.startsWith('w:tops:'))) { openK(key); await settle(); const l = one(cards().filter(c=>M()?.get(c.attrs['data-id'])?.t.slot === slot && holds(c))); if (l.length >= need) return l; }
       return []; };
     for (let k2 = 0; k2 < 20 && !keys().some(x=>x.startsWith('w:tops:')); k2++) await settle();   // the clothes come in a moment later
     const two = (await onShelf('025dd593', 2)).slice(0, 2);
@@ -11156,10 +11578,16 @@ async function lookBuilderChecks() {
     check(SH && ids().includes(B) && ids().includes(SH) && !deep(el(k, 'lkb-msg')).includes('took the place of'),
       'Look builder: a shirt (upper layer 3) over that top (upper layer 2): both stay, as the game layers them; no line', ids());
     S2.look[0].wear = [[A, '44e21c90'], [B, '44e21c90'], [SH, '44e21c90']];          // two at one place, as a draft of before holds them
-    k.click('#lkb-make'); await settle(); k.click('#lkb-put'); await settle(); await settle();
+    // (2026-12-23 every pick counts at once: "Save as an outfit" is a button of its own beside that; this check is about its outfit place)
+    k.click('#lkb-outfit'); await settle(); await settle();
     check(deep(el(k, 'lkb-msg')).includes(W2.putSame.replace('{list}', nm(A))) && /Outfit editor for Lucia/.test(rl(k)),
-      'Look builder: Put in my save sends one piece a place (the one picked last) and says which one stayed out', deep(el(k, 'lkb-msg')).slice(0, 300));
-    k.click('#lkb-close'); await settle(); }
+      'Look builder: Save as an outfit keeps one piece a place (the one picked last) and says which one stayed out', deep(el(k, 'lkb-msg')).slice(0, 300));
+    // 2026-12-22 the same with Wear it now (the default way since 2.2.0): one piece a place goes to Wear now too, the one picked last, and
+    // the other is named (the engine refuses two pieces at one place: wear_now.py slot_twice)
+    S2.look[0].wear = [[A, '44e21c90'], [B, '44e21c90'], [SH, '44e21c90']]; k.sandbox.LookBuilder.touch(0); await handOver(k, settle);
+    const wn = () => (rl(k).replace(/\s+/g, ' ').match(/Wear now: Lucia ·([^·]*)/) || [])[1] || '', foot = () => deep(el(k, 'lkb-state')).replace(/\s+/g, ' ');
+    check(S2.way === 'now' && wn().includes(nm(B)) && wn().includes(nm(SH)) && !wn().includes(nm(A)), 'Look builder (Wear it now): one piece a place goes to Wear now (the one picked last)', wn());
+    check(foot().includes(W2.stPart.replace('{list}', nm(A))) && !foot().includes(nm(B)) && !foot().includes(nm(SH)), 'Look builder (Wear it now): the line under Your look says which one stayed out', foot()); }
   // search every part; favourites
   const q = el(g, 'lkb-q'); q.value = 'high bun'; g.dispatch('input', q); await settle();
   check(deep(app().querySelector('.lkb-shelf-h')).includes(W.results) && grid().some(c=>c.attrs.id === 'lkb-c-bb-254bc70b'), 'Look builder: the search finds parts of every slot');
@@ -11181,16 +11609,62 @@ async function lookBuilderChecks() {
   g.click('#lkb-clear'); await settle(); g.click('#lkb-mine'); await settle();
   check(el(g, 'lkb-pop') && el(g, 'lkb-pop').querySelector('[data-action="lkbUse"]'), 'Look builder: My looks opens with the saved look');
   g.click('#lkb-pop [data-action="lkbUse"]'); await settle(); check(!el(g, 'lkb-pop') && rows(g).length >= 3, 'Look builder: Use puts it on again and closes the panel');
+  // 2026-12-23 SHARE: My looks: the name says Character Studio, the code of the look is kept with it (Copy code), Rename inline (Enter keeps it)
+  { const M0 = JSON.parse(storage.get('axo.lookBuilder.mine.v1') || '[]')[0], csn = g.sandbox.UI_COPY?.en?.csName;
+    check(M0 && M0.name.includes(W.mineDefault) && W.mineDefault === (csn || W.mineDefault) && !M0.name.includes(W.name) && M0.share && Array.isArray(M0.share.kits) && Array.isArray(M0.share.parts), 'My looks: a kept look is named with the Character Studio and keeps what its code holds', M0);
+    let copiedM = ''; g.sandbox.navigator.clipboard = {writeText:async t=>{ copiedM = t; }};
+    g.click('#lkb-mine'); await settle();
+    const pop = () => el(g, 'lkb-pop'), at = M0.at;
+    check(pop()?.querySelector('#lkb-mine-ren-' + at) && pop()?.querySelector('#lkb-mine-code-' + at), 'My looks: each look has Copy code and Rename');
+    g.click('#lkb-mine-code-' + at); await settle();
+    check(/^XO[12]-L-[0-9A-Z-]+$/.test(copiedM) && g.sandbox.XOCodes && copiedM === g.sandbox.XOCodes.make(0, M0.share.kits, {name:M0.name, look:M0.share.look, parts:M0.share.parts, npc:M0.share.npc}), 'My looks: Copy code copies the code of that look, with its name', copiedM);
+    g.click('#lkb-mine-ren-' + at); await settle();
+    const inp = el(g, 'lkb-ren');
+    check(inp && inp.attrs.value === M0.name && !pop()?.querySelector('#lkb-mine-ren-' + at), 'My looks: Rename opens a field with the name in the card');
+    inp.value = '  Beach <b>night</b>  '; g.click('#lkb-ren-ok'); await settle();
+    const M1 = JSON.parse(storage.get('axo.lookBuilder.mine.v1') || '[]')[0];
+    check(M1.name === 'Beach b night /b' && !el(g, 'lkb-ren') && deep(pop()).includes('Beach b night /b'), 'My looks: Save keeps the new name (as plain text), on this PC', M1.name);
+    g.click('#lkb-mine-ren-' + at); await settle(); el(g, 'lkb-ren').value = ''; g.click('#lkb-ren-ok'); await settle();
+    check(JSON.parse(storage.get('axo.lookBuilder.mine.v1') || '[]')[0].name === 'Beach b night /b', 'My looks: an empty name changes nothing');
+    g.click('#lkb-worked-' + at); await settle();
+    check(JSON.parse(storage.get('axo.lookBuilder.mine.v1') || '[]')[0].worked === true && el(g, 'lkb-worked-' + at)?.attrs['aria-pressed'] === 'true' && deep(el(g, 'lkb-worked-' + at)).includes(W.worked), 'My looks: the user marks a look "Worked in my game" himself (on this PC only)');
+    g.click('#lkb-worked-' + at); await settle(); check(!JSON.parse(storage.get('axo.lookBuilder.mine.v1') || '[]')[0].worked, 'My looks: ... and takes the mark away again');
+    g.click('#lkb-close'); await settle(); }
+  // 2026-12-23 KEEP-1 (SHARE): picks taken away (here: another save opened and this one again, as a new download does) are kept on this PC; a line at the top
+  // offers them back, Put them back puts them on again, x hides it
+  { const before = rows(g).length;
+    g.scenario('vehicles'); await settle(); g.scenario('edit'); await settle(); g.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle();
+    const K = JSON.parse(storage.get('axo.lookBuilder.kept.v1') || 'null');
+    check(before >= 3 && !rows(g).length && K && K.sides?.length >= 1 && K.sides.every(v=>v.count > 0 && typeof v.code === 'string'), 'KEEP-1: the picks that go are kept on this PC, as the whole-look code', K);
+    check(el(g, 'lkb-kept') && deep(el(g, 'lkb-kept')).includes(W.kpBack.split('{n}')[0].trim()) && el(g, 'lkb-kept-go') && el(g, 'lkb-kept-x'), 'KEEP-1: one line at the top says the picks from before are still here, with Put them back and x', deep(el(g, 'lkb-kept')));
+    g.click('#lkb-kept-go'); await settle();
+    check(rows(g).length >= Math.min(3, before) && !el(g, 'lkb-kept') && JSON.parse(storage.get('axo.lookBuilder.kept.v1') || 'null') === null, 'KEEP-1: Put them back puts them on again (into the changes), and the line goes', rows(g).length);
+    g.scenario('vehicles'); await settle(); g.scenario('edit'); await settle(); g.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle(); check(el(g, 'lkb-kept'), 'KEEP-1: ... the next time too');
+    g.click('#lkb-kept-x'); await settle(); check(!el(g, 'lkb-kept') && JSON.parse(storage.get('axo.lookBuilder.kept.v1') || 'null') === null, 'KEEP-1: x hides it for good');
+    check(!el(g, 'lkb-up'), 'KEEP-1: no line about an Upload when nothing was uploaded');
+    // a look shared while another save (a friend's file) was open: offered at the top of his own save; Put it on opens its card in the paste tip
+    const code = g.sandbox.XOCodes.make(0, [['0b505823', '44e21c90']], {name:'From Bella'});
+    storage.set('axo.lookBuilder.carry.v1', JSON.stringify({code, who:0, at:1})); g.click('#lkb-surprise'); await settle();
+    check(el(g, 'lkb-carry') && deep(el(g, 'lkb-carry')).includes(W.cyLine) && el(g, 'lkb-carry-go') && !el(g, 'lkb-carry-go').disabled, 'Another save: a look shared there is offered at the top of his own save', deep(el(g, 'lkb-carry')));
+    g.click('#lkb-carry-go'); await settle(); await settle();
+    check(!el(g, 'lkb-carry') && JSON.parse(storage.get('axo.lookBuilder.carry.v1') || 'null') === null, 'Another save: Put it on hands the code to the paste tip and the line goes');
+    storage.set('axo.lookBuilder.carry.v1', JSON.stringify({code, who:0, at:1})); g.click('#lkb-surprise'); await settle(); g.click('#lkb-carry-x'); await settle();
+    check(!el(g, 'lkb-carry') && JSON.parse(storage.get('axo.lookBuilder.carry.v1') || 'null') === null, 'Another save: x forgets it');
+    g.click('#lkb-clear'); await settle(); g.click('#lkb-mine'); await settle(); g.click('#lkb-pop [data-action="lkbUse"]'); await settle(); }   // (the look of before again, for the checks that follow)
   g.click('#lkb-ideas'); await settle(); check(el(g, 'lkb-pop') && deep(el(g, 'lkb-pop')).includes(W.ideasHead), 'Look builder: Wild ideas opens'); g.click('#lkb-close'); await settle();
   g.click('#lkb-help'); await settle(); check(deep(el(g, 'lkb-pop')).includes(W.help4), 'Look builder: How it works says the steps'); g.click('#lkb-close'); await settle();
-  // Put in my save: the plan and what is good to know, then the hair as the Hair editor's pick and the clothes as one outfit place
-  g.click('#lkb-make'); await settle();
-  check(deep(el(g, 'lkb-pop')).includes(W.putHair) && /outfit place/.test(deep(el(g, 'lkb-pop'))) && deep(el(g, 'lkb-pop')).includes(W.w_trial), 'Look builder: Put in my save shows what goes in and what is good to know');
-  g.click('#lkb-put'); await settle(); await settle();
-  check(deep(el(g, 'lkb-msg')).includes('In your changes now') && rl(g).includes('High Bun & MyMy Clip') && /Outfit editor for Lucia/.test(rl(g)), 'Look builder: put in: the Review has the hair (Hair editor) and the clothes (an outfit place)', deep(el(g, 'lkb-msg')).slice(0, 160));
-  g.click('#lkb-put'); await settle(); await settle();
+  // 2026-12-23 every pick counts at once (the first users thought they were done and nothing had counted): no list to confirm. The hair is the
+  // Hair editor's pick and the clothes are worn now, by themselves; the line under Your look says so; what is good to know is folded there
+  check(!rl(g).includes('High Bun & MyMy Clip') && deep(el(g, 'lkb-state')).includes(W.stWait), 'Look builder: right after a pick the line says it is being added', deep(el(g, 'lkb-state')));
+  await handOver(g, settle);
+  check(rl(g).includes('High Bun & MyMy Clip') && /Wear now: Lucia/.test(rl(g)) && [W.stOk, W.stPart.split('{')[0]].some(x=>deep(el(g, 'lkb-state')).includes(x)), 'Look builder: a moment later the hair and the clothes are in the changes, without another click, and the line says so', [deep(el(g, 'lkb-state')), rl(g).slice(0, 200)]);
+  check(el(g, 'lkb-goodlist').attrs.hidden !== undefined && el(g, 'lkb-good').attrs['aria-expanded'] === 'false', 'Look builder: what is good to know is folded at first'); g.click('#lkb-good'); await settle();
+  check(el(g, 'lkb-goodlist').attrs.hidden === undefined && el(g, 'lkb-good').attrs['aria-expanded'] === 'true' && deep(el(g, 'lkb-goodlist')).includes(W.w_trial), 'Look builder: a click shows what is good to know', deep(el(g, 'lkb-goodlist')));
+  // Save as an outfit (beside that): one outfit place; again while nothing changed: the same place
+  g.click('#lkb-outfit'); await settle(); await settle();
+  check(deep(el(g, 'lkb-msg')).includes('In your changes now') && rl(g).includes('High Bun & MyMy Clip') && /Outfit editor for Lucia/.test(rl(g)), 'Look builder: Save as an outfit puts the clothes in an outfit place too', deep(el(g, 'lkb-msg')).slice(0, 160));
+  g.click('#lkb-outfit'); await settle(); await settle();
   check(/Outfit editor for Lucia\s+·\s+1 outfit place\b/.test(rl(g).replace(/\s+/g, ' ')) && !/\d+ outfit places/.test(rl(g)), 'Look builder: a second time the same outfit place is used again');
-  g.click('#lkb-close'); await settle();
   // Look #: a ready-made look by its number opens our look of that character; an unknown number says so
   const no = el(g, 'lkb-lookno'); no.value = '99999'; g.dispatch('input', no); g.click('#lkb-lookgo'); await settle();
   check(deep(el(g, 'lkb-msg')).includes('No ready-made look 99999'), 'Look builder: Look # with an unknown number says so');
@@ -11206,11 +11680,15 @@ async function lookBuilderChecks() {
     check(on() === false && say() === NW.dressKeepBody, 'Look builder: ... off: the line says your clothes stay and may not fit this body', say());
     const c2 = el(g, 'lkb-dress'); c2.checked = true; g.dispatch('click', c2); await settle();
     check(on() === true && say() === NW.dressBodyShe, 'Look builder: ... on again: her own clothes, made for her body', say()); }
-  // a face: hair, beards, brows and lashes wait (the face brings its own); put in, it is Characters' own pick
-  check(slotEl('hair').attrs.class.includes('locked') && !rows(g).some(r=>deep(r).includes('High Bun')), 'Look builder: with a face, the hair slots wait and the hair is no longer picked');
-  open('hair'); await settle(); check(deep(app().querySelector('.lkb-shelf')).includes(W.faceRule) && grid().every(c=>c.disabled), 'Look builder: the hair cards say why they wait');
-  g.click('#lkb-make'); await settle(); g.click('#lkb-put'); await settle(); await settle();
-  check(rl(g).includes('Lucia → Andy'), 'Look builder: the face goes in as Characters’ own pick'); g.click('#lkb-close'); await settle();
+  // a face from its number comes as it is (the hair picked before goes). 2.2.0: hair goes on over a face, in the same upload (until 2.1.25 the
+  // hair cards waited: "a face brings its own hair", and a player lost the swap): the hair cards are free, the pick and the face both stay,
+  // and both go in: Characters' own pick and the Hair editor's
+  check(!slotEl('hair').attrs.class.includes('locked') && !rows(g).some(r=>deep(r).includes('High Bun')), 'Look builder: with a face from its number the hair picked before is gone, and the hair slots are open');
+  open('hair'); await settle(); check(grid().length > 0 && !grid().some(c=>c.disabled) && !grid().some(c=>c.attrs['aria-pressed'] === 'true'), 'Look builder: the hair cards can be picked over a face, and none counts as worn');
+  g.click('#lkb-c-bb-254bc70b'); await settle();
+  check(g.sandbox.LookBuilder._state.look[0].face === 'andy' && rows(g).some(r=>deep(r).includes('High Bun')) && rows(g).some(r=>deep(r).includes('Andy')), 'Look builder: hair picked over the face: both stay on');
+  await handOver(g, settle);
+  check(rl(g).includes('Lucia → Andy') && rl(g).includes(g.sandbox.UI_COPY.en.bbReview.replace('{who}', 'Lucia')) && rl(g).includes('High Bun'), 'Look builder: the face goes in as Characters’ own pick, and the hair with it', rl(g).slice(0, 300));
   // Jason: a Beards slot, no Lashes, his own draft
   g.click('#lkb-who-1'); await settle();
   check(el(g, 'lkb-who-1').attrs['aria-pressed'] === 'true' && slotKeys().includes('beard') && !slotKeys().includes('lashes') && !rows(g).length, 'Look builder: Jason: his own draft, a Beards slot, no Lashes');
@@ -11222,17 +11700,17 @@ async function lookBuilderChecks() {
     k.click('#lkb-s-tt-back'); await settle();
     check(deep(el(k, 'lkb-c-tt-57581772')).includes('Amphiptere') && deep(el(k, 'lkb-grid')).includes('via Game8.co') && el(k, 'lkb-shelf').querySelector('[data-action="openCredit"][data-kind="t"]'), 'Look builder: a tattoo’s card has its picture with "via Game8.co", and the shelf links Game8’s list');
     k.click('#lkb-c-tt-57581772'); await settle();
-    check(ink().add.join() === '57581772' && el(k, 'lkb-c-tt-57581772').attrs['aria-pressed'] === 'true' && deep(rows(k)[0]).includes('Amphiptere') && !rl(k).includes('Amphiptere'), 'Look builder: a tattoo picked is in Your look only, nothing in the changes yet');
+    check(ink().add.join() === '57581772' && el(k, 'lkb-c-tt-57581772').attrs['aria-pressed'] === 'true' && deep(rows(k)[0]).includes('Amphiptere') && !rl(k).includes('Amphiptere'), 'Look builder: a tattoo picked is in Your look at once');
+    await handOver(k, settle); check(/\+ Amphiptere/.test(rl(k)) && !/Barbed Rose/.test(rl(k)), 'Look builder: ... and a moment later in the changes, without another click', rl(k).slice(0, 200));
     k.click('#lkb-s-tt-rarm'); await settle();
     check(el(k, 'lkb-c-tt-573121bc').attrs['aria-pressed'] === 'true', 'Look builder: a tattoo she wears is marked as on');
     k.click('#lkb-c-tt-573121bc'); await settle();
     check(ink().off.join() === '573121bc' && el(k, 'lkb-c-tt-573121bc').attrs['aria-pressed'] === 'false' && rows(k).some(r=>deep(r).includes('Barbed Rose') && deep(r).includes(EN2.ttGone)), 'Look builder: a click takes a worn tattoo off, and Your look says so');
-    k.click('#lkb-make'); await settle(); k.click('#lkb-put'); await settle(); await settle();
-    check(/\+ Amphiptere, − Barbed Rose/.test(rl(k)) && deep(el(k, 'lkb-msg')).includes('In your changes now'), 'Look builder: put in: the tattoos are the Tattoo editor’s picks in the Review', deep(el(k, 'lkb-msg')));
-    k.click('#lkb-close'); await settle(); k.click('#lkb-undo'); await settle();
-    k.click('#lkb-make'); await settle(); k.click('#lkb-put'); await settle(); await settle();
-    check(rl(k).includes('+ Amphiptere') && !rl(k).includes('Barbed Rose'), 'Look builder: undone and put in again: the tattoo stays on, the other pick is kept');
-    k.click('#lkb-close'); await settle(); k.click('#lkb-save'); await settle(); k.click('#lkb-clear'); await settle();
+    await handOver(k, settle);
+    check(/\+ Amphiptere, − Barbed Rose/.test(rl(k)) && deep(el(k, 'lkb-state')).includes(k.sandbox.LookBuilder.words().stOk), 'Look builder: the tattoos are the Tattoo editor’s picks in the Review, and the line says it is all in', deep(el(k, 'lkb-state')));
+    k.click('#lkb-undo'); await settle(); await handOver(k, settle);
+    check(rl(k).includes('+ Amphiptere') && !rl(k).includes('Barbed Rose'), 'Look builder: undone: the tattoo stays on and is out of the changes, the other pick is kept');
+    k.click('#lkb-save'); await settle(); k.click('#lkb-clear'); await settle();
     check(!ink().add.length && !rows(k).length, 'Look builder: Clear takes the tattoos out of the draft');
     k.click('#lkb-mine'); await settle(); k.click('#lkb-pop [data-action="lkbUse"]'); await settle(); check(ink().add.join() === '57581772', 'Look builder: My looks keeps the tattoos of a look');
     const num = el(k, 'lkb-lookno'); num.value = '614'; k.dispatch('input', num); k.click('#lkb-lookgo'); await settle();
@@ -11249,8 +11727,12 @@ async function lookBuilderChecks() {
     check(deep(el(k, 'lkb-miss')).includes('Amphiptere'), 'Look builder: a tattoo the figure has no room for is named under it');
     // clothes come off the figure, not out of the look, while a tattoo shelf is open (as at the parlour in the game)
     k.click('#lkb-fromnow'); await settle();
-    const on3 = () => Number((deep(el(k, 'lkb-app')).match(/(\d+) pieces? on/) || [])[1] || 0), had = on3(), bare = worn.at(-1), say = () => deep(el(k, 'lkb-miss'));
+    // (2026-12-22, 2.2.0: Start from now drafts no clothes when the save tells what is worn now: those are the rows of "Lucia is wearing"
+    // (#lkb-now, not taken off), no longer "n pieces on")
+    const on3 = () => el(k, 'lkb-app').querySelectorAll('#lkb-now .lkb-nowrow').filter(r=>!/\b(gone|bare)\b/.test(r.attrs.class || '')).length, had = on3(), bare = worn.at(-1), say = () => deep(el(k, 'lkb-miss'));
     check(had > 0 && say().includes('They stay in your look'), 'Look builder: at the tattoos the figure is without clothes, and says the look keeps them', [had, worn, say()].join('|'));
+    // (2026-12-22, 2.2.0: the line is only about tattoos just picked, and Start from now took the draft's tattoos out: one is picked again)
+    k.click('#lkb-s-tt-back'); await settle(); k.click('#lkb-c-tt-57581772'); await settle(); check(ink().add.join() === '57581772' && worn.at(-1) === bare, 'Look builder: a tattoo picked at the parlour: the figure stays without clothes', worn.join());
     k.click('#lkb-s-hair'); await settle();
     check(worn.at(-1) === bare + had && on3() === had && say().includes('Tattoos under clothes'), 'Look builder: away from the tattoos the clothes are back on, with a line that they hide tattoos', [had, on3(), worn, say()].join('|')); }
   console.log('PASS: Look builder (Trial): four panels, the bar, slots, costume pieces only on request, cards, hair colour, styles and colours, search, favourites, lock, Clear, Undo / Redo, Surprise me, My looks, Wild ideas, Look #, Put in my save (hair, outfit place, face), Jason, the parlours’ tattoos (put on, taken off, on the figure)');
@@ -11293,13 +11775,16 @@ async function lookBuilderChecks() {
     g4.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle();
     const E4 = id => g4.doc.getElementById(id), last = () => told.at(-1) || {}, J = x => JSON.stringify(x);
     g4.click('#lkb-c-bb-254bc70b'); await settle();
-    check(last().items?.includes('254bc70b') && J(last().tones) === J({hair:null, beard:null}), 'Look builder 2.1.3: a hairstyle on the figure, in its own colour while Mine is on', J(last()));
-    g4.click('#lkb-hc-colour [data-id="02851771"]'); await settle();
-    check(last().items?.includes('254bc70b') && J(last().tones) === J({hair:['#7d3f22', null], beard:null}), 'Look builder 2.1.3: a hair colour picked: the figure gets it (the barber’s swatch, root and tip)', J(last()));
+    // 2026-12-22 (2.2.0): without a pick (Mine) the figure gets the save's own hair colour (the demo's Lucia: Copper Brown 02851771,
+    // #7d3f22), no longer none; so the first colour picked is another one (Jet Black), else a pick and Mine could not be told apart
+    const own = J({hair:['#7d3f22', null], beard:null});
+    check(last().items?.includes('254bc70b') && J(last().tones) === own, 'Look builder 2.1.3: a hairstyle on the figure, in its own colour while Mine is on', J(last()));
+    g4.click('#lkb-hc-colour [data-id="09002d44"]'); await settle();
+    check(last().items?.includes('254bc70b') && J(last().tones) === J({hair:['#1c1714', null], beard:null}), 'Look builder 2.1.3: a hair colour picked: the figure gets it (the barber’s swatch, root and tip)', J(last()));
     g4.click('#lkb-hc-colour [data-id="b9691420"]'); await settle();
     check(J(last().tones) === J({hair:['#2a1d16', null], beard:null}), 'Look builder 2.1.3: another colour: the figure gets that one', J(last()));
     g4.click('#lkb-hc-colour [data-id=""]'); await settle();
-    check(J(last().tones) === J({hair:null, beard:null}), 'Look builder 2.1.3: Mine: the hair in its own colour again', J(last()));
+    check(J(last().tones) === own, 'Look builder 2.1.3: Mine: the hair in its own colour again', J(last()));
     g4.click('#lkb-hc-colour [data-id="02851771"]'); await settle();
     subs.ready?.({ok:true, missing:[], untoned:['254bc70b']}); await settle();
     check(deep(E4('lkb-miss')).includes(W.noTone.replace('{list}', 'High Bun & MyMy Clip')), 'Look builder 2.1.3: hair the figure can’t colour is named under it, never shown as coloured', deep(E4('lkb-miss')));
@@ -11316,6 +11801,37 @@ async function lookBuilderChecks() {
     check(dotsRow() && !dotsRow().querySelector('.lkb-same3d'), 'Look builder 2.1.3: a piece whose colours are different models on the figure: no such line');
   }
 console.log('PASS: Look builder (Trial): four panels, the bar, slots, costume pieces only on request, looks without a 3D model (2.1.1), cards, hair colour, styles and colours, search, favourites, lock, Clear, Undo / Redo, Surprise me, My looks, Wild ideas, Look #, Put in my save (hair, outfit place, face), Jason; 2.1.3 the hair colour on the figure, hair it can’t colour named, colours that look the same on the figure said');
+}
+// 2026-12-22 Wear it now (the default way since 2.2.0) for a look nobody has tried (Kent Paul on Jason): its clothes are read from its
+// card (engine/npc_card.py; this harness has no card, so a stand-in answers in the shape of his real card: a piece the game can't show
+// with the same style beside it, one the save can show, one with nothing like it). The box is ticked at first (a body of his own), its
+// line counts what goes on, Apply puts on those pieces by Wear it now and never the one the game can't show; off: none of them
+async function lookBuilderWearNowLookChecks() {
+  const flush = () => new Promise(resolve=>setImmediate(resolve)), settle = async ()=>{ for (let k = 0; k < 16; k++) await flush(); };
+  const deep = x => x ? x.textContent + ' ' + x.children.map(deep).join(' ') : '', txt = x => deep(x).replace(/\s+/g, ' ').trim(), fill = (s, o) => s.replace(/\{(\w+)\}/g, (m, k)=>o[k] ?? m);
+  const g = createHarness(true, new Map(), false, '&ch=3&lbface=1', false, [], STUDIO_JS); g.scenario('edit'); await settle();
+  const LB = g.sandbox.LookBuilder, S = LB._state, EN = LB.npcWords().en, UI = g.sandbox.UI_COPY.en, el = id => g.doc.getElementById(id), rl = () => txt(el('review-list'));
+  g.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle(); g.click('#lkb-who-1'); await settle();
+  for (let k = 0; k < 20 && !S.wear[1]?.C?.map; k++) await settle();
+  const M = S.wear[1]?.C?.map, pick = slot => M && [...M.keys()].find(id=>M.get(id).t.slot === slot && M.get(id).v.o !== 'no' && !M.get(id).v.why), nm = id => M.get(id).t.name;
+  const top = pick('025dd593'), legs = pick('7b3af719'), asked = [];
+  check(top && legs, 'Look builder (Wear it now): Jason’s demo has a top and trousers the stand-in card can name', [top, legs]);
+  g.sandbox.SaveDemoDetect = {card:async q=>{ asked.push(JSON.stringify(q)); return q.id !== 'kent_paul' ? null : {card:{wears:[
+    {id:'123cc9e4', state:'f656c40f', name:'Cuban shirt', place:'top', slot:'025dd593', can:'no', like:[{id:top, state:'44e21c90', name:nm(top), slot:'025dd593', how:'same'}]},
+    {id:legs, state:'44e21c90', name:nm(legs), place:'bottoms', slot:'7b3af719', can:'npc'}, {id:'abcdef12', state:'44e21c90', name:'Loafers', place:'shoes', slot:'85fc2386', can:'no'}]}}; }};
+  g.click('#lkb-s-face'); await settle(); g.click('#lkb-c-ch-kent_paul'); await settle(); await settle();
+  const want = EN.dressBodyHe + ' ' + fill(UI.wnFit, {n:2, m:3, list:[fill(UI.wnFitOwn, {n:1}), fill(UI.wnFitSame, {n:1})].join(', ')}) + ' ' + fill(UI.wnMissing, {list:'Loafers'});
+  check(S.way === 'now' && asked.join() === JSON.stringify({who:'jason', id:'kent_paul'}) && S.look[1].face === 'kent_paul' && S.look[1].dressed === true && el('lkb-dress')?.checked && !el('lkb-dress').disabled && txt(el('lkb-dress-say')) === want,
+    'Look builder (Wear it now): Kent Paul, a look nobody has tried, is ticked at first; his card is read, and the line counts what goes on (his own piece, the same style for one) and names the one with nothing like it', [asked, txt(el('lkb-dress-say'))]);
+  await handOver(g, settle);
+  const wn = () => (rl().match(/Wear now: Jason ·([^·]*)/) || [])[1] || '';
+  check(/Jason → Kent Paul/.test(rl()) && wn().includes(nm(top)) && wn().includes(nm(legs)) && !/Cuban shirt|Loafers/.test(rl()),
+    'Look builder (Wear it now): Characters puts Kent Paul on, Wear now his own piece and the closest one; never the piece the game can’t show', rl().slice(0, 400));
+  const box = el('lkb-dress'); box.checked = false; g.click('#lkb-dress'); await settle();
+  check(S.look[1].dressed === false && txt(el('lkb-dress-say')).startsWith(EN.dressKeepBody), 'Look builder (Wear it now): not ticked, your clothes stay', txt(el('lkb-dress-say')));
+  await handOver(g, settle);
+  check(/Jason → Kent Paul/.test(rl()) && !wn().includes(nm(top)) && !wn().includes(nm(legs)), 'Look builder (Wear it now): put in off: none of his clothes go on', rl().slice(0, 400));
+  console.log('PASS: Look builder 2.2.0 Wear it now for a look nobody has tried: its card read, ticked at first, the line counts own, same style and missing pieces, they go on by themselves, off wears none');
 }
 // 2.1.11 the Look builder's rail folds out (the owner: "this have to have like drop downs, like an arrow for everyone. Like everything is
 // closed ... People can close it and open it like drop downs. Very very professional, very nice with the frames"): each section is a
@@ -11334,25 +11850,28 @@ async function lookBuilderFoldChecks() {
   const el = id => g.doc.getElementById(id), folds = () => el('lkb-rail').querySelectorAll('.lkb-fold'), secs = () => folds().map(f=>f.attrs.id.slice(6));
   const head = sec => el('lkb-gh-' + sec), body = sec => el('lkb-gb-' + sec), isOpen = sec => el('lkb-g-' + sec).attrs.class.split(/\s+/).includes('open');
   const num = x => Number(deep(x).trim()), count = sec => num(head(sec).querySelector('.lkb-fold-n')), kept = () => JSON.parse(session.get(KEY) || '{}');
-  check(folds().length >= 5 && folds().every(f=>{ const s = f.attrs.id.slice(6), b = head(s), x = body(s);
+  // 2026-12-22 (BOXES 8494742, on purpose): the rail is in groups (look-builder.js SECTIONS: Head, Body, Jewellery and hands, Gear and bags,
+  // Tattoos and skin, Other characters' clothes, Monsters and animals; an empty one is left out): the clothes are one group 'body', no
+  // section 'tops' of its own. This demo shows exactly these four, in that order
+  check(secs().join() === 'head,body,hands,bodies' && folds().every(f=>{ const s = f.attrs.id.slice(6), b = head(s), x = body(s);
     return b?.tagName === 'BUTTON' && b.attrs.type === 'button' && b.attrs['data-action'] === 'lkbFold' && b.attrs['data-sec'] === s && b.attrs['aria-controls'] === 'lkb-gb-' + s && b.parent?.tagName === 'H3'
       && b.querySelector('.lkb-sec') && b.querySelector('.lkb-fold-n') && b.querySelector('.lkb-chev') && x?.attrs.role === 'group' && x.attrs['aria-labelledby'] === 'lkb-gh-' + s; }),
     'Look builder 2.1.11: every section of the rail is a fold-out: a heading with a button (its name, its count, an arrow) that controls its own list', secs().join());
   check(opened(g) === 'head' && head('head').attrs['aria-expanded'] === 'true' && !('inert' in body('head').attrs) && el('lkb-s-hair').attrs['aria-current'] === 'true'
     && secs().filter(s=>s !== 'head').every(s=>head(s).attrs['aria-expanded'] === 'false' && 'inert' in body(s).attrs),
     'Look builder 2.1.11: everything is closed at first but Head, the section of the open slot (Hair); a closed list is inert', opened(g));
-  check(body('tops').querySelectorAll('.lkb-slot').some(b=>/^w:tops:/.test(b.attrs['data-slot'] || '')) && !body('tops').querySelector('[data-slot="hair"]')
+  check(body('body').querySelectorAll('.lkb-slot').some(b=>/^w:tops:/.test(b.attrs['data-slot'] || '')) && !body('body').querySelector('[data-slot="hair"]')
     && el('lkb-rail').querySelectorAll('.lkb-slot').length === folds().reduce((a, f)=>a + f.querySelectorAll('.lkb-slot').length, 0) + (el('lkb-s-favs') ? 1 : 0),
     'Look builder 2.1.11: the slots of a closed section stay in the page, in their own section, only folded away');
   check(secs().every(s=>count(s) > 0 && count(s) === body(s).querySelectorAll('.lkb-slot').reduce((a, b)=>a + num(b.querySelector('.lkb-n')), 0) && head(s).querySelector('.lkb-fold-n').attrs.title === EN.foldN.replace('{n}', count(s))),
     'Look builder 2.1.11: each header shows its count: the parts of its slots together (in words on the count)', secs().map(s=>s + ':' + count(s)).join());
   // a click opens and closes; the open slot's section too, and it still shows it holds the slot
-  g.click('#lkb-gh-tops'); await settle();
-  check(isOpen('tops') && head('tops').attrs['aria-expanded'] === 'true' && !('inert' in body('tops').attrs) && isOpen('head'), 'Look builder 2.1.11: a click opens Tops (aria-expanded, its list no longer inert); Head stays open');
-  g.click('#lkb-gh-tops'); await settle();
-  check(!isOpen('tops') && head('tops').attrs['aria-expanded'] === 'false' && 'inert' in body('tops').attrs, 'Look builder 2.1.11: a second click closes it again');
+  g.click('#lkb-gh-body'); await settle();
+  check(isOpen('body') && head('body').attrs['aria-expanded'] === 'true' && !('inert' in body('body').attrs) && isOpen('head'), 'Look builder 2.1.11: a click opens Body (aria-expanded, its list no longer inert); Head stays open');
+  g.click('#lkb-gh-body'); await settle();
+  check(!isOpen('body') && head('body').attrs['aria-expanded'] === 'false' && 'inert' in body('body').attrs, 'Look builder 2.1.11: a second click closes it again');
   g.click('#lkb-gh-head'); await settle();
-  check(opened(g) === '' && el('lkb-s-hair').attrs['aria-current'] === 'true' && el('lkb-g-head').attrs.class.split(/\s+/).includes('here') && !el('lkb-g-tops').attrs.class.split(/\s+/).includes('here'),
+  check(opened(g) === '' && el('lkb-s-hair').attrs['aria-current'] === 'true' && el('lkb-g-head').attrs.class.split(/\s+/).includes('here') && !el('lkb-g-body').attrs.class.split(/\s+/).includes('here'),
     'Look builder 2.1.11: the open slot’s section closes too when asked, and still shows it holds the slot', opened(g));
   // the keyboard: headers are buttons (Enter and Space press them); the arrows go from header to header (round), Home and End
   const press = (target, key) => { for (const fn of g.doc.listeners.keydown || []) fn({key, target, preventDefault() {}}); }, at = () => g.doc.activeElement?.attrs['data-sec'];
@@ -11360,32 +11879,32 @@ async function lookBuilderFoldChecks() {
   for (const key of ['ArrowDown', 'End', 'ArrowDown', 'ArrowUp', 'Home']) { press(g.doc.activeElement, key); went.push(at()); }
   check(went.join() === [S0[1], S0.at(-1), S0[0], S0.at(-1), S0[0]].join() && opened(g) === '', 'Look builder 2.1.11: ArrowDown and ArrowUp go to the next and the previous header (round), Home and End to the first and the last; they open nothing', went.join());
   // kept for the session: away and back, the page opened again in the same session, a new session
-  g.click('#lkb-gh-tops'); await settle();
-  check(kept().tops === true && kept().head === false && opened(g) === 'tops', 'Look builder 2.1.11: what is open is kept for the session (sessionStorage)', JSON.stringify(kept()));
+  g.click('#lkb-gh-body'); await settle();
+  check(kept().body === true && kept().head === false && opened(g) === 'body', 'Look builder 2.1.11: what is open is kept for the session (sessionStorage)', JSON.stringify(kept()));
   g.click('[data-action="edCat"][data-cat="characters"]'); await settle(); g.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle();
-  check(opened(g) === 'tops', 'Look builder 2.1.11: away and back, the sections are as they were', opened(g));
+  check(opened(g) === 'body', 'Look builder 2.1.11: away and back, the sections are as they were', opened(g));
   const g2 = await make(session), g3 = await make(new Map());
-  check(opened(g2) === 'head,tops' && opened(g3) === 'head', 'Look builder 2.1.11: opened again in the same session: Tops as kept, and Head again (it holds the open slot); a new session: Head only', opened(g2) + ' | ' + opened(g3));
+  check(opened(g2) === 'head,body' && opened(g3) === 'head', 'Look builder 2.1.11: opened again in the same session: Body as kept, and Head again (it holds the open slot); a new session: Head only', opened(g2) + ' | ' + opened(g3));
   // the open slot changes (Costume pieces off takes it back to Hair): its section opens again, so the user never loses the place
   g.click('#lkb-f-cos'); await settle();
-  check(el('lkb-g-npc') && !isOpen('npc'), 'Look builder 2.1.11: Costume pieces brings its own section, closed');
-  g.click('#lkb-gh-npc'); await settle(); g.click('#' + body('npc').querySelectorAll('.lkb-slot')[0].attrs.id); await settle();
-  check(isOpen('npc') && !isOpen('head') && body('npc').querySelector('.lkb-slot.on'), 'Look builder 2.1.11: a costume slot opened in its section');
+  // (2026-12-23 SHELF #24: the chip shows only costume pieces, so it opens a slot that has them, in its section)
+  check(el('lkb-g-npc') && isOpen('npc') && body('npc').querySelector('.lkb-slot.on'), 'Look builder 2.1.11: Costume pieces brings its own section and opens a slot of it that has them', opened(g));
+  check(!isOpen('head') || !body('head').querySelector('.lkb-slot.on'), 'Look builder 2.1.11: a costume slot opened in its section');
   g.click('#lkb-f-cos'); await settle();
   check(isOpen('head') && el('lkb-s-hair').attrs['aria-current'] === 'true' && kept().head === true, 'Look builder 2.1.11: the open slot is Hair again: Head opens by itself', opened(g));
   // a search opens the sections with hits and closes the others; the counts are its hits; a header still works, without changing what is kept
   const q = el('lkb-q'); q.value = 'High Bun'; g.dispatch('input', q); await settle();
   const res = Number((deep(g.root.querySelector('.lkb-shelf-h small')).match(/\d+/) || [])[0] || 0), hitN = s => count(s);
   check(res > 0 && secs().every(s=>isOpen(s) === hitN(s) > 0 && head(s).querySelector('.lkb-fold-n').attrs.class.split(/\s+/).includes('hit') === hitN(s) > 0 && head(s).querySelector('.lkb-fold-n').attrs.title === EN.foldHits.replace('{n}', hitN(s)))
-    && secs().reduce((a, s)=>a + hitN(s), 0) === res && isOpen('head') && !isOpen('tops') && !el('lkb-s-hair').attrs.class.includes('nohit') && el('lkb-s-brows').attrs.class.split(/\s+/).includes('nohit'),
+    && secs().reduce((a, s)=>a + hitN(s), 0) === res && isOpen('head') && !isOpen('body') && !el('lkb-s-hair').attrs.class.includes('nohit') && el('lkb-s-brows').attrs.class.split(/\s+/).includes('nohit'),
     'Look builder 2.1.11: a search opens the sections with hits and closes the others; the counts are the hits (together, the results; marked where there are some); slots without hits are dimmed', secs().map(s=>s + ':' + hitN(s)).join());
   g.click('#lkb-gh-head'); await settle();
-  check(!isOpen('head') && kept().head === true && kept().tops === true, 'Look builder 2.1.11: during a search a header still opens and closes its section, without changing what is kept');
+  check(!isOpen('head') && kept().head === true && kept().body === true, 'Look builder 2.1.11: during a search a header still opens and closes its section, without changing what is kept');
   q.value = ''; g.dispatch('input', q); await settle();
-  check(opened(g) === 'head,tops' && !el('lkb-rail').querySelector('.lkb-fold-n.hit') && !el('lkb-rail').querySelector('.lkb-slot.nohit'), 'Look builder 2.1.11: the search cleared, the sections are as kept again', opened(g));
+  check(opened(g) === 'head,body' && !el('lkb-rail').querySelector('.lkb-fold-n.hit') && !el('lkb-rail').querySelector('.lkb-slot.nohit'), 'Look builder 2.1.11: the search cleared, the sections are as kept again', opened(g));
   // a closed section with a pick in it has a dot (an open one shows the dots of its slots)
   g.click('#lkb-c-bb-254bc70b'); await settle(); g.click('#lkb-gh-head'); await settle();
-  check(!isOpen('head') && head('head').querySelector('.lkb-fold-dot') && !head('tops').querySelector('.lkb-fold-dot'), 'Look builder 2.1.11: a closed section with a pick in it has a dot; one without, none');
+  check(!isOpen('head') && head('head').querySelector('.lkb-fold-dot') && !head('body').querySelector('.lkb-fold-dot'), 'Look builder 2.1.11: a closed section with a pick in it has a dot; one without, none');
   g.click('#lkb-gh-head'); await settle(); check(isOpen('head') && !head('head').querySelector('.lkb-fold-dot') && el('lkb-s-hair').querySelector('.lkb-ico.dot'), 'Look builder 2.1.11: open, the slot has its own dot');
   // the look: a rounded frame each, a soft glow on the open one, the arrow turns, the list opens and closes smoothly; no motion when asked
   const css = read('look-builder.css');
@@ -11400,30 +11919,321 @@ async function lookBuilderFoldChecks() {
 // a look with a body of its own (body kits, a monster) is ticked at first, a face with hair only is not; Characters gets that (its own
 // body, or its clothes with "Also clothes nobody has tried"); Lock / Remove / Favourite have words; "Apply to my save" by the look (the
 // bar's says the same) is the main button with the next step under it in bold; "Keep in My looks" the small one with its line; ten languages
+// 2026-12-22 Character Studio (helper BOXES): the boxes beside the figure (21: hair, beard, eyes, teeth, earrings and earbuds apart,
+// tattoos, the body), the rail in groups with icons, the new sections (Eyes, Hair colour, Teeth, Make-up, Nails, Piercings) on the demo's
+// data in the engine's shape (look_parts kind 'eyes', POST /api/cosmetics), one search over all, and what Apply hands to Prepare
+async function lookBuilderBoxesChecks() {
+  const ck = (v, m, d) => { if (!v) console.log('DETAIL', m, '::', d); check(v, m); };   // (the detail of a failure is printed)
+  const flush = () => new Promise(resolve=>setImmediate(resolve)), settle = async ()=>{ for (let k = 0; k < 16; k++) await flush(); };
+  const deep = x => x ? x.textContent + ' ' + x.children.map(deep).join(' ') : '', read = f => fs.readFileSync(path.join(here,f),'utf8'), txt = x => deep(x).replace(/\s+/g, ' ').trim();
+  const html = read('index.html'), at = f => html.indexOf(`<script defer src="${f}"></script>`), loc = read('look-builder.locales.js');
+  ck(at('look-wear.locales.js') > 0 && at('look-wear.locales.js') < at('look-builder.locales.js') && at('look-builder.locales.js') < at('look-builder.js'), 'Look builder boxes: index.html loads its words before the page');
+  ck(!/save garage|nothgm|lottews|xeno/i.test(loc), 'Look builder boxes: its words name no maker');
+  const g = createHarness(true, new Map(), false, '&ch=1', false, [], STUDIO_JS); g.scenario('edit'); await settle();
+  const LB = g.sandbox.LookBuilder, S = LB._state, UI = g.sandbox.UI_COPY, langs = Object.keys(g.sandbox.UI_LANGUAGES), marks = s => (String(s).match(/\{\w+\}/g) || []).sort().join();
+  const KEYS = Object.keys(UI.en).filter(k=>/^lbx|^wnG_(hair|beard|eyes|teeth|earrings|earbuds|tattoos|body)$|^wnNotYet$|^wnEmptyPart$/.test(k));
+  const same = l => KEYS.filter(k=>l !== 'en' && !/^lbxFind_/.test(k) && UI[l][k] === UI.en[k]).length;   // (a few words are the same: "Piercings", "Tattoos", "violet")
+  ck(KEYS.length > 60 && langs.length === 10 && langs.every(l=>KEYS.every(k=>UI[l][k] && marks(UI[l][k]) === marks(UI.en[k])) && same(l) <= 5),
+    'Look builder boxes: every new word in the ten languages, translated, with the same {places}', langs.filter(l=>KEYS.some(k=>!UI[l][k] || marks(UI[l][k]) !== marks(UI.en[k]))).join());
+  g.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle(); await settle();
+  const el = id => g.doc.getElementById(id), app = () => el('lkb-app'), keys = () => g.root.querySelectorAll('#lkb-rail .lkb-slot').map(b=>b.attrs['data-slot']).filter(Boolean);
+  const boxIds = () => g.root.querySelectorAll('#lkb-app .lkg-box').map(b=>b.attrs.id.slice(4)), box = id => el('lkg-' + id), L = () => S.look[S.n];
+  const open = key => g.click(`#lkb-s-${key.replace(/[^a-z0-9_-]/gi, '-')}`), rows = () => g.root.querySelectorAll('#lkb-picks .lkb-row');
+  for (let k = 0; k < 20 && !keys().includes('cos:teeth'); k++) await settle();
+  // the rail: seven groups from the head down, each with its icon; the new slots in the head's order
+  const secs = g.root.querySelectorAll('#lkb-rail .lkb-fold').map(f=>f.attrs.id.slice(6)), order = ['head', 'body', 'hands', 'gear', 'skin', 'npc', 'bodies'];
+  ck(secs.length >= 3 && secs.every((s, i)=>i === 0 || order.indexOf(s) > order.indexOf(secs[i - 1])) && g.root.querySelectorAll('#lkb-rail .lkb-fold-h').every(b=>b.querySelector('.lkb-secico')?.children.some(c=>c.tagName === 'SVG')),
+    'Look builder boxes: the rail in groups (Head, Body, Jewellery and hands, Gear and bags, Tattoos and skin ...), each with its icon', secs.join());
+  ck(g.root.querySelectorAll('#lkb-rail .lkb-sec').map(x=>txt(x)).slice(0, 2).join() === [UI.en.lbxSec_head, UI.en.lbxSec_body].join(), 'Look builder boxes: the groups are named in plain words');
+  const K = keys(), pos = k => K.indexOf(k);
+  // (2026-12-23 the owner: "Faces have to be faces, no? ... We put the masks in faces": masks are apart from hats; the shelf "only the face" needs Take from this NPC, ui/selftest.studio2.cjs)
+  ck(['face', 'hair', 'haircolour', 'brows', 'eyes', 'lashes', 'cos:makeup', 'cos:teeth', 'w:masks:', 'w:hats:', 'w:glasses:'].every((k, i, a)=>pos(k) >= 0 && (i === 0 || pos(k) > pos(a[i - 1]))),
+    'Look builder boxes: Head holds Characters, Hair, Hair colour, Brows, Eyes, Lashes, Make-up, Teeth, Masks, Hats, Glasses, in that order', K.join(' '));
+  ck(['w:tops:', 'w:jackets:', 'w:bottoms:', 'w:shoes:'].every(k=>K.includes(k)) && ['w:jewellery:neck', 'w:jewellery:earrings', 'w:jewellery:earbuds', 'cos:nails', 'cos:piercings'].every(k=>K.includes(k)) && !K.some(k=>/^w:(hats|tops):\w/.test(k)),
+    'Look builder boxes: Body has one slot a kind of clothes, Jewellery and hands the game’s places (earrings, earbuds apart), nails and piercings', K.join(' '));
+  // the boxes: 20 for Lucia (no beard), the order from the head down, two columns a side; each a button with its name for screen readers
+  // (2026-12-23 SHELF, the owner's wish FRAME-1: a Make-up box, where the save has the shops' make-up: 21 for Lucia)
+  // (2026-12-23 the owner: "Easy way to remove any NPC we switched": the box Face is first, who is on with its x: 22 for Lucia, eleven a side)
+  const LUCIA = ['face', 'hat', 'hair', 'mask', 'glasses', 'eyes', 'teeth', 'makeup', 'earrings', 'earbuds', 'neck', 'jacket', 'top', 'tattoos', 'body', 'gear', 'hands', 'wrist', 'rings', 'legs', 'under', 'shoes'];
+  ck(boxIds().join() === LUCIA.join() && g.root.querySelectorAll('#lkb-app .lkg-b').every(b=>b.attrs['aria-label'] && b.attrs.title), 'Look builder boxes: Lucia’s 22 boxes from the head down, each named', boxIds().join());
+  const side = c => g.root.querySelectorAll('#lkb-app .lkg').find(x=>x.attrs.class.split(' ').includes(c))?.querySelectorAll('.lkg-box').length;
+  ck(side('l') === 11 && side('r') === 11, 'Look builder boxes: eleven a side for Lucia (six rows of two at most)', [side('l'), side('r')]);
+  const lw = read('look-wear.js'), lwc = read('look-wear.css');
+  ck(/'earrings', 'l', 'earring', \['5f8d7725'\]/.test(lw) && /'earbuds', 'l', 'headphones', \['1078a25f'\]/.test(lw) && !/\['ears', /.test(lw), 'Look builder boxes: earrings (5f8d7725) and earbuds (1078a25f) are two boxes, as the game has two places');
+  ck(/container:lkbstage\/size/.test(lwc) && /--b:clamp\(/.test(lwc) && /grid-template-columns:repeat\(2,/.test(lwc), 'Look builder boxes: their size follows the figure’s room, two columns a side (all fit without scrolling)');
+  // Eyes: round dots, "Mine" and the others' eyes by name; a pick turns the camera to the face, is a row of Your look and marks its box
+  open('eyes'); await settle();
+  const dots = g.root.querySelectorAll('#lkb-dots .lkb-dotpick');
+  ck(S.cam === 'eyes' && dots.length === 7 && txt(dots[0]).includes(g.sandbox.UI_COPY.en.lbxEyesMine.replace('{who}', 'Lucia')) && dots.every(b=>b.attrs['aria-pressed'] && b.attrs.title) && txt(dots[1]).includes('Sam Billysgang’s eyes'),
+    'Look builder boxes: Eyes shows round dots: Lucia’s own and six others by name; the camera turns close to the eyes (2026-12-23)', dots.map(txt).join('|'));
+  g.click('#lkb-c-eye-l-eyes-56fa904d'); await settle();
+  // 2026-12-23 (EYE3D) the figure wears the picked eyes (Stage3D setLook's eyes: the Lucia look and drawing of their picture); "Mine", none
+  // picked, eyes without a picture or another person's face (their own eyes): none
+  const fe = () => { const f = LB.figure(null, 0); return JSON.stringify(f && 'eyes' in f ? f.eyes : 'none'); };
+  ck(fe() === JSON.stringify({look:'sam_billysgang', drawing:'de2dca1bdbc6ac2d'}), 'Look builder eyes on the figure: the pick’s picture goes to the figure', fe());
+  ck(L().eyes === 'l-eyes-56fa904d' && rows().some(r=>txt(r).includes('Sam Billysgang’s eyes')) && box('eyes').attrs.class.includes(' new') && box('eyes').querySelector('.lkg-new'),
+    'Look builder boxes: an eye pick is in the draft, in Your look, and its box is marked as not in the save yet');
+  g.click('#lkg-eyes .lkg-x'); await settle();
+  ck(L().eyes === '' && !box('eyes').attrs.class.includes(' new'), 'Look builder boxes: the x of the Eyes box takes the pick off');
+  ck(fe() === 'null', 'Look builder eyes on the figure: no pick, none worn: the figure’s own eyes', fe());
+  g.click('#lkb-undo'); await settle(); ck(L().eyes === 'l-eyes-56fa904d', 'Look builder boxes: Undo brings the eyes back');
+  g.click('#lkb-c-eye-l-eyes-5ef19adc'); await settle();
+  ck(L().eyes === 'l-eyes-5ef19adc' && fe() === 'null' && rows().some(r=>txt(r).includes('Demon’s eyes') && txt(r).includes(UI.en.lbxTagNoFig)), 'Look builder eyes on the figure: eyes without a 3D picture stay off the figure and say so', fe());
+  g.click('#lkb-c-eye-l-eyes-5ef19adc'); await settle();
+  const sam = L(); sam.face = 'vicki'; ck(fe() === 'null', 'Look builder eyes on the figure: another person’s face keeps its own eyes when none are picked'); sam.face = '';
+  g.click('#lkb-c-eye-l-eyes-56fa904d'); await settle(); ck(L().eyes === 'l-eyes-56fa904d', 'Look builder eyes on the figure: Sam’s eyes picked again');
+  // Teeth (the shops' grillz): the worn one, a new one takes its place; one that can't be offered is greyed with why
+  open('cos:teeth'); await settle();
+  const teeth = () => g.root.querySelectorAll('#lkb-grid .lkb-pick');
+  // (2026-12-23 SHELF #35: the ones that can go in first; the rest folded below in "Show the others", each with why)
+  ck(teeth().length === 3 && !el('lkb-c-cos-14a3ed98') && txt(el('lkb-others')).includes('Full Grill Set (Gold Panels)') && txt(el('lkb-others')).includes(UI.en.lbxWhy.replace('{why}', '').trim()) && txt(el('lkb-others')).includes(UI.en.lbxOthers.replace('{n}', '1')) && S.cam === 'teeth',
+    'Look builder boxes: Teeth: the shop’s grills that can go in; the one that can’t is under “Show the others” with why; the camera close at the mouth (2026-12-23)', teeth().map(txt).join('|'));
+  ck(txt(app().querySelector('.lkb-note')) === UI.en.lbxCosNoteFig, 'Look builder boxes: Teeth: the note says the grill shows on the figure (2026-12-23 COSFIG)', txt(app().querySelector('.lkb-note')));
+  const was = txt(box('teeth')); g.click('#lkb-c-cos-e267091f'); await settle();
+  ck(L().cos.on.join() === 'e267091f' && box('teeth').attrs.class.includes(' new') && txt(el('lkg-b-teeth')) && rows().some(r=>txt(r).includes('Gold & Diamond')), 'Look builder boxes: a grill picked: in the draft, the box shows it as new', was);
+  { const f = LB.figure(null, S.n), c = (f?.cos || []).find(x=>x.id === 'e267091f');   // 2026-12-23 (COSFIG) what the figure gets: the worn cosmetics after the picks
+    ck(c && c.kind === 'teeth' && c.name === 'Full Grill Set (Gold & Diamond Bejeweled)' && !(f.cos || []).some(x=>x.kind === 'teeth' && x.id !== 'e267091f') && rows().some(r=>txt(r).includes(UI.en.lbxTagNoFig)),
+      'Look builder boxes: the picked grill goes to the figure in place of the worn one; without a figure its row says it is not on the figure', JSON.stringify(f?.cos)); }
+  g.click('#lkg-m-teeth'); await settle();   // (2026-12-23: the dots of the box, a click on the box itself opens the Teeth shelf)
+  ck(el('lkg-card') && txt(el('lkg-card')).includes('Full Grill Set (Gold & Diamond Bejeweled)') && el('lkg-card').querySelector('[data-action="lkbCosDrop"]') && el('lkg-more'),
+    'Look builder boxes: the Teeth box opens a card: its name, Take off, Pick another');
+  g.click('#lkg-card [data-action="lkbCosDrop"]'); await settle(); ck(!L().cos.on.length, 'Look builder boxes: Take off in the card takes the pick out');
+  // piercings: three at most together (the game was seen to wear three); they sit in the Earrings box with the earrings
+  open('cos:piercings'); await settle();
+  for (const id of ['01c26b79', '0e31cc9f']) { g.click(`#lkb-c-cos-${id}`); await settle(); }
+  ck(L().cos.on.length === 2 && box('earrings').attrs.class.includes(' new'), 'Look builder boxes: two piercings picked; they show in the Earrings box');
+  // 2026-12-23 SHELF (#4): one piercing a place (the row's group, engine cosmetics._zone; the engine refuses two of one place): a new one takes
+  // the place of the old one and says so; never more than three; a worn one of the place shows as taken off
+  { const D = S.cos.d, Lr = D.offer.lucia, pr = (id, name, group) => ({id, kind:'piercings', name, group, colour:null, seen:'', ok:true, why:null}), was = JSON.stringify(D);
+    Lr.find(r=>r.id === '01c26b79').group = 'nose'; Lr.find(r=>r.id === '0e31cc9f').group = 'nose';
+    Lr.push(pr('aa000001', 'Medusa Stud', 'lips'), pr('aa000002', 'Left Brow Bar', 'browL'), pr('aa000003', 'Left Upper Ear Stud', 'earL'), pr('aa000004', 'Left Beauty Mark Stud', 'lips'));
+    L().cos = {on:[], off:[]}; open('cos:piercings'); await settle();
+    g.click('#lkb-c-cos-01c26b79'); await settle(); g.click('#lkb-c-cos-0e31cc9f'); await settle();
+    ck(L().cos.on.join() === '0e31cc9f' && S.msg?.text === LB.words('en').samePlace.replace('{name}', 'Septum Ring & Studs').replace('{list}', 'Nose Ring'), 'Look builder boxes: a second nose piercing takes the place of the first and says so', JSON.stringify([L().cos, S.msg]));
+    ck(rows().some(r=>txt(r).includes(UI.en.lbxPierceAt.replace('{place}', UI.en.lbxPz_nose))) && txt(el('lkb-c-cos-0e31cc9f')?.parent || {textContent:'', children:[]}).includes(UI.en.lbxPz_nose),
+      'Look builder boxes (#27): a piercing says its place in Your look and on its card', rows().map(txt).join('|'));
+    g.click('#lkb-c-cos-aa000001'); await settle(); g.click('#lkb-c-cos-aa000002'); await settle(); g.click('#lkb-c-cos-aa000003'); await settle();
+    ck(L().cos.on.join() === 'aa000001,aa000002,aa000003' && S.msg?.text.includes('Septum Ring & Studs') && S.msg.text.includes(' 3 '), 'Look builder boxes: a fourth piercing: the oldest pick goes (three at most) and the page says so', JSON.stringify([L().cos, S.msg]));
+    g.click('#lkb-c-cos-aa000004'); await settle();
+    ck(L().cos.on.join() === 'aa000002,aa000003,aa000004' && S.msg?.text.includes('Medusa Stud'), 'Look builder boxes: a second lip piercing takes the place of the first', JSON.stringify([L().cos, S.msg]));
+    const have = D.characters.lucia.have; for (const id of ['aa000001', 'aa000002', 'aa000003']) have[id] = {owned:true, worn:true};
+    L().cos = {on:[], off:[]}; open('cos:piercings'); await settle();
+    g.click('#lkb-c-cos-01c26b79'); await settle();
+    ck(!L().cos.on.length && S.msg?.text === LB.words('en').pierceFull.replace('{n}', '3'), 'Look builder boxes: three worn: no fourth goes on, the page says to take one off first', JSON.stringify([L().cos, S.msg]));
+    g.click('#lkb-c-cos-aa000004'); await settle();
+    ck(L().cos.on.join() === 'aa000004' && el('lkb-c-cos-aa000001')?.attrs['aria-pressed'] === 'false' && el('lkb-c-cos-aa000004')?.attrs['aria-pressed'] === 'true' && S.msg?.text.includes('Medusa Stud'),
+      'Look builder boxes: a pick in the place of a worn piercing: the worn one shows as off', JSON.stringify([L().cos, S.msg, el('lkb-c-cos-aa000001')?.attrs]));
+    g.click('#lkb-c-cos-aa000001'); await settle(); ck(!L().cos.on.length && !L().cos.off.length, 'Look builder boxes: a click on the worn one brings it back (the pick of its place goes)', JSON.stringify(L().cos));
+    Object.assign(D, JSON.parse(was)); L().cos = {on:[], off:[]}; open('cos:piercings'); await settle(); }
+  // Nails: dots by colour group; Make-up: cards
+  open('cos:nails'); await settle();
+  ck(g.root.querySelectorAll('#lkb-dots .lkb-dotgroup').length >= 2 && S.cam === 'hands', 'Look builder boxes: Nails as colour dots by their colour group; the camera at the hands (2026-12-23: the hands view)');
+  g.click('#lkb-c-cos-0356053f'); await settle(); ck(L().cos.on.includes('0356053f'), 'Look builder boxes: a nail colour picked');
+  ck(box('hands')?.attrs.class.includes(' new') && (el('lkg-b-hands').attrs.title || '').includes('Mocha Gel'), 'Look builder boxes (FRAME-1): the nail colour picked is in the Gloves box', el('lkg-b-hands')?.attrs.title);
+  open('cos:makeup'); await settle(); g.click('#lkb-c-cos-ee5091b3'); await settle();
+  ck(box('makeup')?.attrs.class.includes(' new') && (el('lkg-b-makeup').attrs.title || '').includes('Everyday'), 'Look builder boxes (FRAME-1): the make-up picked is in the Make-up box', el('lkg-b-makeup')?.attrs.title);
+  open('brows'); await settle(); const brow = g.root.querySelectorAll('#lkb-grid .lkb-pick').find(b=>b.attrs['data-src'] === 'bb' && b.attrs['aria-pressed'] === 'false');
+  if (brow) { g.click('#' + brow.attrs.id); await settle(); ck(box('hair')?.attrs.class.includes(' new'), 'Look builder boxes (FRAME-1): brows picked are in the Hair box', el('lkg-b-hair')?.attrs.title); }
+  // one search over all: words, colours, kinds; a click on a hit's slot goes there
+  const search = async s => { LB.input({id:'lkb-q', value:s}, S.h); await settle(); return g.root.querySelectorAll('#lkb-grid .lkb-pick').map(txt); };   // (as typing in the search)
+  const gold = await search('gold teeth');
+  // (2026-12-23 HOOKS SEARCH2, the owner's rule: what can't go on this save is folded behind "Show the others" in a search too: the four are counted there)
+  const goldNo = g.root.querySelectorAll('#lkb-others li').map(txt);
+  ck(gold.length === 3 && goldNo.length === 1 && [...gold, ...goldNo].every(x=>/Grill/.test(x)) && txt(el('lkb-others') || {textContent:'', children:[]}).includes('Full Grill Set (Gold Panels)') && g.root.querySelectorAll('.lkb-jump').some(b=>txt(b).startsWith(UI.en.lbxS_teeth)), 'Look builder boxes: “gold teeth” finds the grills (the one that can’t go in under Show the others), with a way to Teeth', gold.join('|') + ' / folded: ' + goldNo.join('|'));
+  const blue = await search('blue eyes');
+  ck(blue.length === 1 && blue[0].includes('Sam Billysgang'), 'Look builder boxes: “blue eyes” finds the blue eyes', blue.join('|'));
+  const cap = await search('cap');
+  ck(cap.length >= 1 && cap.every(x=>/cap/i.test(x)), 'Look builder boxes: “cap” finds caps', cap.join('|'));
+  // 2026-12-23 SHELF (#15, first-time users: "Tops 1" opened all 409 tops): a FOUND IN chip keeps the words and shows only that slot's hits;
+  // the chip again shows all hits; emptying the search leaves the slot open
+  const jb = () => g.root.querySelectorAll('.lkb-jump'), capAll = (await search('cap')).length, hatChip = jb().find(b=>b.attrs['data-slot'] === 'w:hats:');
+  g.click('.lkb-jump[data-slot="w:hats:"]'); await settle();
+  const inHats = g.root.querySelectorAll('#lkb-grid .lkb-pick').map(txt);
+  ck(hatChip && S.q === 'cap' && S.qIn === 'w:hats:' && S.slot === 'w:hats:' && inHats.length === Number(txt(hatChip).split(' ').at(-1)) && inHats.length <= capAll && inHats.every(x=>/cap/i.test(x))
+    && jb().find(b=>b.attrs['data-slot'] === 'w:hats:')?.attrs['aria-pressed'] === 'true' && txt(g.root.querySelector('.lkb-shelf-h')).includes(UI.en.lbxS_hats || 'Hat'),
+    'Look builder boxes: a FOUND IN chip keeps the words and shows only the hits of its slot', [S.q, S.qIn, inHats.join('|'), txt(g.root.querySelector('.lkb-shelf-h'))]);
+  g.click('.lkb-jump[data-slot="w:hats:"]'); await settle(); ck(!S.qIn && g.root.querySelectorAll('#lkb-grid .lkb-pick').length === capAll, 'Look builder boxes: the same chip again shows all hits');
+  await search(''); ck(S.q === '' && !S.qIn && S.slot === 'w:hats:', 'Look builder boxes: the search emptied, the hit’s slot is open');
+  // a merged slot's kinds as filters
+  const subs = g.root.querySelectorAll('.lkb-sub');
+  const count = () => Number(/\((\d+)\)/.exec(txt(g.root.querySelector('.lkb-shelf-h')))?.[1] || 0), want = Number(txt(subs[1] || {textContent:'', children:[]}).split(' ').at(-1));
+  if (subs.length > 2) { const n0 = count(); g.click(`[data-action="lkbSub"][data-sub="${subs[1].attrs['data-sub']}"]`); await settle();
+    ck(count() < n0 && count() === want && S.sub === subs[1].attrs['data-sub'], 'Look builder boxes: a kind of the slot filters its cards to exactly that kind', [n0, count(), want]); }
+  // a group of the rail opened: the camera turns to that part
+  S.cam = 'face'; const hd = g.root.querySelector('#lkb-gh-body'); if (hd?.attrs['aria-expanded'] === 'true') { g.click('#lkb-gh-body'); await settle(); }
+  g.click('#lkb-gh-body'); await settle(); ck(S.cam === 'face' || S.cam === 'top', 'Look builder boxes: opening a group of the rail (no 3D here: the camera stays where it may)');
+  // Lock and Clear; the cosmetics go to Prepare ('cosmetics') by themselves and are named in the Review
+  g.click('#lkb-picks [data-key="eyes"]'); await settle(); g.click('#lkb-clear'); await settle();
+  ck(L().eyes === 'l-eyes-56fa904d' && !L().cos.on.length, 'Look builder boxes: Clear leaves the locked eyes and takes the rest');
+  open('cos:teeth'); await settle(); g.click('#lkb-c-cos-e267091f'); await settle(); open('cos:teeth'); await settle(); g.click('#lkb-c-cos-2d949f89'); await settle();
+  ck(L().cos.on.join() === '' && !L().cos.off.length, 'Look builder boxes: a click on the worn grill brings it back (the pick goes)');
+  g.click('#lkb-c-cos-e267091f'); await settle();
+  const named = rows().map(txt).join(' | ');
+  ck(named.includes('Sam Billysgang’s eyes') && named.includes('Full Grill Set (Gold & Diamond Bejeweled)'), 'Look builder boxes: Your look names the eyes and the grill', named);
+  await handOver(g, settle);
+  ck(txt(el('lkb-state')) === LB.words().stOk, 'Look builder boxes: the line under Your look says it is all in the changes', txt(el('lkb-state')));
+  ck(JSON.stringify(LB.cosmetics()) === JSON.stringify({lucia:{on:['e267091f'], off:[]}}) && LB.cosCount() === 1, 'Look builder boxes: the grill is in Prepare’s cosmetics by itself', JSON.stringify(LB.cosmetics()));
+  ck(deep(el('review-list')).includes(UI.en.lbxReview.replace('{who}', 'Lucia')), 'Look builder boxes: the Review has the line of the shop items');
+  // 2026-12-23 SHELF (engine look_parts one by one): Tattoos of others = the tattoos of both kinds (sets first, then single pieces, the skin
+  // marks last), with body-part chips; Make-up of others apart; a piece of a picked set is on as part of it; never the same kit twice
+  { const was = S.lp, E = (id, kind, what, kits, zones, parts, names = ['Bones']) => ({id, kind, what, kits, zones, parts, names, looks:[], seen:''});
+    const OFF = [E('skin-t1', 'skin', 'tattoo', ['a1a1a1a1', 'a2a2a2a2'], ['rarm', 'torso'], ['rforearm', 'chest']), E('skin-t1a', 'skin', 'tattoo', ['a1a1a1a1'], ['rarm'], ['rforearm']),
+      E('skin-t1b', 'skin', 'tattoo', ['a2a2a2a2'], ['torso'], ['chest']), E('tat-m1', 'tattoos', 'makeup', ['b1b1b1b1'], ['head'], ['lipstick'], ['Camila Fuentes']), E('skin-x1', 'skin', '', ['c1c1c1c1'], [''], [''], ['Tyrone'])];
+    const lpWas = g.sandbox.LookParts; if (!lpWas) g.sandbox.LookParts = {ensure:()=>new Promise(()=>{}), title:(h, e)=>e.names[0] + (e.kits.length === 1 && e.parts[0] ? ': ' + e.parts[0] : ''), partWord:(h, e)=>e.parts?.[0] || '', sortWord:()=>'',
+      count:()=>0, countOf:()=>0, picked:()=>[], kinds:()=>[], review:()=>'', set:()=>false, off:()=>false, reset:()=>{}, body:()=>null, html:()=>'', click:()=>false, input:()=>false};   // (this page check has no ui/look-parts.js)
+    S.lp = {for:S.h.selected(), d:{offer:{lucia:OFF, jason:[]}, characters:[{who:'lucia', on:[], also:[]}]}, error:''}; g.click('#lkb-who-0'); await settle();
+    ck(keys().includes('tattoos') && keys().includes('lpmakeup') && !keys().includes('skin') && keys().indexOf('lpmakeup') === keys().indexOf('cos:makeup') + 1, 'Look builder boxes (parts of others): Tattoos of others and Make-up of others (by the make-up), no Skin details', keys().join(' '));
+    open('tattoos'); await settle(); const ids = () => g.root.querySelectorAll('#lkb-grid .lkb-pick').map(b=>b.attrs.id.replace('lkb-c-lp-', ''));
+    ck(ids().join() === 'skin-t1,skin-t1a,skin-t1b,skin-x1' && g.root.querySelectorAll('.lkb-sub').length >= 3, 'Look builder boxes (parts of others): the set first, its single pieces, the skin mark last; body-part chips', [ids().join(), g.root.querySelectorAll('.lkb-sub').map(txt).join('|')]);
+    open('lpmakeup'); await settle(); ck(ids().join() === 'tat-m1', 'Look builder boxes (parts of others): Lucia’s make-up (her kind “tattoos”) is in Make-up of others', ids().join());
+    open('tattoos'); await settle(); g.click('#lkb-c-lp-skin-t1'); await settle();
+    ck(L().sets.skin.join() === 'skin-t1' && el('lkb-c-lp-skin-t1a').attrs['aria-pressed'] === 'true' && g.root.querySelectorAll('.lkb-sub').some(b=>(b.attrs['data-sub'] || '') === 'set:skin-t1'), 'Look builder boxes (parts of others): a set picked: its pieces are on as part of it, a chip “One by one”', L().sets.skin.join());
+    g.click('.lkb-sub[data-sub="set:skin-t1"]'); await settle(); ck(ids().join() === 'skin-t1a,skin-t1b', 'Look builder boxes (parts of others): “One by one” shows just its pieces', ids().join()); g.click('.lkb-sub[data-sub=""]'); await settle();
+    g.click('#lkb-c-lp-skin-t1a'); await settle(); ck(L().sets.skin.join() === 'skin-t1b', 'Look builder boxes (parts of others): one piece of a picked set taken off: the set becomes its other pieces', L().sets.skin.join());
+    g.click('#lkb-c-lp-skin-t1'); await settle(); ck(L().sets.skin.join() === 'skin-t1', 'Look builder boxes (parts of others): the set picked again takes the place of its picked pieces (never one kit twice)', L().sets.skin.join());
+    ck(rows().some(r=>txt(r).includes('Bones')) && (el('lkg-b-tattoos').attrs.title || '').includes('Bones'), 'Look builder boxes (parts of others): in Your look and in the Tattoos box', el('lkg-b-tattoos').attrs.title);
+    open('lpmakeup'); await settle(); g.click('#lkb-c-lp-tat-m1'); await settle();
+    ck(L().sets.tattoos.join() === 'tat-m1' && (el('lkg-b-makeup').attrs.title || '').includes('Camila') && !(el('lkg-b-tattoos').attrs.title || '').includes('Camila'), 'Look builder boxes (parts of others): make-up of others is in the Make-up box, not the Tattoos box', [el('lkg-b-makeup')?.attrs.title, el('lkg-b-tattoos')?.attrs.title]);
+    const tr = keys().find(k=>k === 'tt:rarm'); if (tr) { open(tr); await settle(); ck(g.root.querySelectorAll('#lkb-grid .lkb-pick').some(b=>b.attrs.id === 'lkb-c-lp-skin-t1a'), 'Look builder boxes (parts of others): the parlour’s right arm shelf shows the others’ single right-arm tattoos too'); }
+    L().sets.skin = []; L().sets.tattoos = []; S.lp = was; if (!lpWas) delete g.sandbox.LookParts; g.click('#lkb-who-0'); await settle(); }
+  // 2026-12-23 (COSFIG) long nails and the shop's polish never meet, and ONE Undo gives back exactly the state before the press, both ways:
+  // a polish picked while long nails are worn takes them off (the draft's nailsOff, handed to LookParts.off); long nails picked while a polish
+  // is worn take it off (cos.off)
+  { const was = S.lp, NID = 'l-nails-614a8cef', calls = [], lpWas = g.sandbox.LookParts, cosWas = JSON.stringify(S.cos?.d?.characters?.lucia?.have || {});
+    g.sandbox.LookParts = {ensure:async ()=>({data:S.lp.d}), title:(h, e)=>e.names[0] + '’s long nails', partWord:()=>'', sortWord:()=>'', count:()=>0, countOf:()=>0, picked:()=>new Map(), kinds:()=>[], review:()=>'',
+      set:()=>true, off:(n, id, on)=>{ calls.push([n, id, !!on]); return true; }, reset:()=>{}, body:()=>null, html:()=>'', click:()=>false, input:()=>false};
+    S.lp = {for:S.h.selected(), d:{offer:{lucia:[{id:NID, kind:'nails', kits:['614a8cef'], names:['Vicki'], looks:['vicki'], seen:'look'}], jason:[]}, characters:[{who:'lucia', on:[{id:NID, kind:'nails'}], also:[]}]}, error:''};
+    g.click('#lkb-who-0'); await settle(); const C0 = JSON.stringify(L().cos || {on:[], off:[]}), N0 = JSON.stringify(L().nailsOff || []);
+    open('cos:nails'); await settle(); g.click('#lkb-c-cos-0c4ce88b'); await settle();
+    ck((L().nailsOff || []).join() === NID && L().cos.on.includes('0c4ce88b') && /Vicki/.test(txt(app())), 'Long nails: a polish picked while long nails are worn takes them off, and says it took their place', [L().nailsOff, txt(app()).slice(0, 200)]);
+    await handOver(g, settle); ck(calls.some(c=>c[1] === NID && c[2] === true), 'Long nails: the worn ones go off in the changes (LookParts.off)', calls);
+    g.click('#lkb-undo'); await settle(); await handOver(g, settle);
+    ck(JSON.stringify(L().cos || {on:[], off:[]}) === C0 && JSON.stringify(L().nailsOff || []) === N0 && calls.at(-1)?.[1] === NID && calls.at(-1)?.[2] === false, 'Long nails: one Undo: the polish pick gone, the worn long nails on again', [L().cos, L().nailsOff, calls.at(-1)]);
+    S.lp.d.characters[0].on = []; S.cos.d.characters.lucia.have['0c4ce88b'] = {owned:true, worn:true}; g.click('#lkb-who-0'); await settle();
+    open('nails'); await settle(); g.click('#lkb-c-lp-' + NID); await settle();
+    ck(L().sets.nails.join() === NID && L().cos.off.includes('0c4ce88b'), 'Long nails picked while a polish is worn: the polish comes off', [L().sets.nails, L().cos]);
+    g.click('#lkb-undo'); await settle(); ck(!(L().sets.nails || []).length && !L().cos.off.includes('0c4ce88b'), 'Long nails: one Undo: the pick gone, the worn polish on again', [L().sets.nails, L().cos]);
+    S.cos.d.characters.lucia.have = JSON.parse(cosWas); S.lp = was; if (lpWas) g.sandbox.LookParts = lpWas; else delete g.sandbox.LookParts; g.click('#lkb-who-0'); await settle(); }
+  // 2026-12-23 SHELF: one place finds a look's picture: a photo of ui/characters with no credit line (the owner's own, JOH Hostess) shows too,
+  // and the cards with a picture come first in their run of the same proof
+  { const LL = (S.h.chLooks?.() || []).filter(l=>l && l.inv === 0 && !l.kind?.includes?.('monster')), x = LL[LL.length - 1], was = x?.pic;
+    if (x) { x.pic = 'characters/joh_hostess.webp'; g.click('#lkb-who-0'); await settle(); open('face'); await settle();
+      const b = g.root.querySelectorAll('#lkb-grid .lkb-pick').find(y=>y.attrs['data-id'] === x.id), img = b?.querySelector('image');
+      ck(img && img.attrs.href === 'characters/joh_hostess.webp', 'Look builder boxes: a face card shows its own photo of ui/characters, also one without a credit line', b ? deep(b).slice(0, 120) : 'no card ' + x.id);
+      x.pic = was; open('hair'); await settle(); } }
+  // 2026-12-23 (ATONCE): a look whose own hair takes no colour alone: the hair colours wait for a hairstyle, with the Hair editor's words
+  { const B0 = S.h.barber?.()?.data, cl = B0?.characters?.find(c=>c.key === 'lucia'), keep = cl?.lookHair, hairWas = L().hair.hair; if (cl) { cl.lookHair = {recolour:false}; delete L().hair.hair;
+      open('haircolour'); await settle(); const dl = g.root.querySelectorAll('#lkb-dots .lkb-dotpick');
+      ck(dl.length > 1 && !dl[0].disabled && dl.slice(1).every(b=>b.disabled) && txt(el('lkb-hcwait') || {textContent:'', children:[]}).length > 10, 'Look builder boxes: hair colours wait for a hairstyle where the look’s own hair takes none', dl.map(b=>b.disabled).join());
+      cl.lookHair = keep; if (hairWas) L().hair.hair = hairWas; open('hair'); await settle(); } }
+  // Jason: 22 boxes with the beard (2026-12-23: and the Face box); another save: the cosmetics handed over go
+  g.click('#lkb-who-1'); await settle(); await settle();
+  ck(boxIds().length === 22 && boxIds()[6] === 'beard' && boxIds()[0] === 'face', 'Look builder boxes: Jason’s 22 boxes, the beard by the eyes', boxIds().join());
+  ck(boxIds().includes('eyes') && keys().includes('eyes'), 'Look builder boxes (#27): Jason has the Eyes box and the Eyes slot too', keys().join(' '));
+  // 2026-12-23 SHELF (#26): the save holds the worn beard kit and the shop beard it is (engine barber_shop.read: id ca49803a, shop 673142a6
+  // "Chevron Mustache" in test saves 3 and 5): the Beard box names it and the figure gets that beard, as the Hair box does
+  { const BJ = S.h.barber?.()?.data, cj = BJ?.characters?.find(c=>c.key === 'jason'), was = JSON.stringify(cj?.current?.beard || null);
+    cj.current.beard = {id:'ca49803a', name:'Heavy Stubble', shop:'43987b75'}; g.click('#lkb-who-1'); await settle();
+    ck(box('beard')?.attrs.class.includes(' on') && txt(el('lkg-b-beard')).length >= 0 && (el('lkg-b-beard').attrs.title || '').includes('Heavy Stubble') && LB.figure?.(1)?.some?.(x=>x.item === '43987b75') !== false,
+      'Look builder boxes (#26): the Beard box names the beard he wears when the save holds its worn kit', [box('beard')?.attrs.class, el('lkg-b-beard')?.attrs.title]);
+    cj.current.beard = JSON.parse(was); g.click('#lkb-who-1'); await settle(); }
+  // Monsters and animals (engine/animals.py's sample): what can go on first, by its own way; what can't, folded and greyed with why
+  for (let k = 0; k < 20 && !keys().includes('animals'); k++) await settle();
+  open('animals'); await settle();
+  const ani = g.root.querySelectorAll('#lkb-grid .lkb-pick'), wolf = 'wheel-jason-b6f2da7a', mascot = 'outfit-1-4', no = el('lkb-anino');
+  ck(keys().indexOf('animals') > keys().indexOf('tt:none') && ani.length >= 3 && ani.some(b=>b.attrs['data-action'] === 'lkbLook') && no && /dog/i.test(txt(no)) && !no.querySelectorAll('button').length,
+    'Look builder boxes: Monsters and animals: the ones that can go on as cards (a monster look as its face card), the rest folded, greyed and never clickable', ani.map(txt).join('|'));
+  g.click(`[data-action="lkbAni"][data-id="${wolf}"]`); await settle(); g.click(`[data-action="lkbAni"][data-id="${mascot}"]`); await settle();
+  ck(L().ani.join() === [wolf, mascot].join() && rows().some(r=>txt(r).includes('Wolf mascot head')), 'Look builder boxes: the wolf head and the Mascot outfit are picks of the draft, in Your look');
+  await handOver(g, settle);
+  const rowsA = LB.aniMerge({changes:[], maskWheel:[]});
+  ck(JSON.stringify(rowsA.maskWheel) === JSON.stringify([{inv:'jason', put:'b6f2da7a'}]) && rowsA.changes.length === 1 && rowsA.changes[0].src === 'named' && JSON.stringify(rowsA.changes[0].pick) === '[4]' && LB.aniCount() === 2,
+    'Look builder boxes: each row’s own way goes to Prepare unchanged (maskWheel, changes)', JSON.stringify(rowsA));
+  ck(deep(el('review-list')).includes(UI.en.lbxAniReview.replace('{who}', 'Jason')), 'Look builder boxes: the Review names the animals');
+  LB.reset(); ck(LB.cosmetics() === null && LB.cosCount() === 0, 'Look builder boxes: another save: nothing of them is left');
+  // the live tester's faults (LIVE F3-F7, 2026-12-22): a dress is in the Top box, nail polish on the hands, trousers still at the legs; the
+  // open card is solid and keeps off the camera row; Your look scrolls clear of its sticky Apply panel by the panel's measured height; a box
+  // with costume pieces only still leads to them
+  const BO = g.sandbox.LookWear.boxOf, lbjs = read('look-builder.js');
+  ck(BO({slot:'7b3af719', cat:'full', sub:'dresses'}) === 'top' && BO({slot:'7b3af719', cat:'bottoms', sub:''}) === 'legs' && BO({cat:'gear', sub:'more', name:'Fingernails Beauty'}) === 'hands' && BO({slot:'908ce235'}) === 'hands' && BO({cat:'gear', sub:'more', name:'Ankle monitor'}) === 'gear',
+    'Look builder boxes: a dress goes to the Top box, nails to the hands, trousers stay at the legs, other gear at Gear');
+  ck(/\.lkg-card\{[^}]*background:linear-gradient\(170deg,#26164C,#0E0820\)/.test(lwc) && /\.lkg-card\.up\{--up:max\(62px,[^}]*bottom:var\(--up\);max-height:min\(420px,calc\(100% - 8px - var\(--up\)\)\)/.test(lwc)
+    && /--at:clamp\(8px,calc\(60px \+ var\(--i\)\*var\(--step\)\),max\(8px,calc\(100% - 322px\)\)\)/.test(lwc) && /max-height:min\(420px,calc\(100% - 70px - var\(--at\)\)\)/.test(lwc),
+    'Look builder boxes: an open card is solid, never lies on the camera row and is never cut at the top of the figure (FRAME #17: moved up when its row is too low)');
+  ck(/scrollPaddingBottom = \(F\.offsetHeight \|\| 0\) \+ 12/.test(lbjs) && /gearAny\(h, n, slots\(h, n\)\)\[g\]/.test(lbjs) && /if \(s\.costume\) S\.costume = true/.test(lbjs),
+    'Look builder boxes: Your look keeps rows above the Apply panel by its height; a costume-only box opens its pieces with the chip on');
+  // no cosmetics route (an engine without it): no section, no Teeth box, no error
+  S.cos = {for:S.h.selected(), d:null}; g.click('#lkb-who-0'); await settle();
+  ck(!keys().some(k=>k.startsWith('cos:')) && !boxIds().includes('teeth') && !app().querySelector('.lkb-msg.bad'), 'Look builder boxes: without the shop’s list the sections and the Teeth box are not there, and nothing says an error');
+}
+// 2026-12-22 WORDS: the Look builder's own words (look-builder.js EN) in the ten languages (ui/look-builder.locales.js LookBuilderWords) with the
+// same {places}; one word for the way on (Review changes); the panel, the foot under Your look and How it works in German, Japanese and Russian show no English sentence of EN
+async function studioWordsChecks() {
+  const ck = (v, m, d) => { if (!v) console.log('DETAIL', m, '::', d); check(v, m); };
+  const flush = () => new Promise(resolve=>setImmediate(resolve)), settle = async ()=>{ for (let k = 0; k < 16; k++) await flush(); };
+  const deep = x => x ? x.textContent + ' ' + x.children.map(deep).join(' ') : '', txt = x => deep(x).replace(/\s+/g, ' ').trim();
+  const g = createHarness(true, new Map(), false, '&ch=3&lbface=1', false, [], STUDIO_JS); g.scenario('edit'); await settle();
+  const LB = g.sandbox.LookBuilder, EN = LB.words(), LW = g.sandbox.LookBuilderWords || {}, UI = g.sandbox.UI_COPY, NW = LB.npcWords(), langs = Object.keys(g.sandbox.UI_LANGUAGES);
+  const marks = s => (String(s).match(/\{\w+\}/g) || []).sort().join(), keys = Object.keys(EN);
+  const SAME = /^(Lucia|Jason|Photo|Look \{n\}: \{name\}\.|\{n\} styles|Tattoo: \{place\}|commando)$/;   // (names, and words that are the same in some languages)
+  const bad = l => keys.filter(k=>typeof LW[l]?.[k] !== 'string' || !LW[l][k].trim() || marks(LW[l][k]) !== marks(EN[k]) || (LW[l][k] === EN[k] && !SAME.test(EN[k])) || LB.words(l)[k] !== LW[l][k]);
+  ck(keys.length >= 149 && langs.length === 10 && langs.filter(l=>l !== 'en').every(l=>!bad(l).length && Object.keys(LW[l]).every(k=>k in EN)),
+    'Studio words: every word of the Look builder in the ten languages, translated, with the same {places} (words(lang) hands them on)', langs.map(l=>l + ':' + (l === 'en' ? 0 : bad(l).slice(0, 4).join('/'))).join(' '));
+  ck(LB.words() === EN && LB.words('en') === EN && EN.stOk === 'It is all in your changes.' && EN.apply === undefined, 'Studio words: words() and words("en") stay the English words');
+  if (!UI.en.csName) new vm.Script(fs.readFileSync(path.join(here, 'studio.locales.js'), 'utf8'), {filename:'studio.locales.js'}).runInContext(g.sandbox);   // (the studio bar's words: not in this harness)
+  // 2026-12-23 every pick counts at once: the old Apply step's words are gone everywhere, and the way on is the Review's own button
+  const OLD = /^(putHead|putNote|putIn|putGo|putting)$/;
+  ck(langs.every(l=>!('apply' in NW[l]) && !('csApply' in UI[l]) && !Object.keys(LB.words(l)).some(k=>OLD.test(k))) && langs.every(l=>UI[l].barReview && (l === 'en' || UI[l].barReview !== UI.en.barReview)),
+    'Studio words: no word of the old Apply step is left; the way on is “Review changes” in every language', langs.filter(l=>'apply' in NW[l] || 'csApply' in UI[l]).join());
+  // English sentences of EN: their parts between the {places} of three words and more
+  const SENT = [...new Set(Object.values(EN).flatMap(s=>s.split(/\{\w+\}/)).map(x=>x.replace(/[“”()]/g, ' ').replace(/\s+/g, ' ').trim()).filter(x=>x.split(' ').length >= 3))];
+  g.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle(); await settle();
+  const el = id => g.doc.getElementById(id), app = () => el('lkb-app'), english = t => SENT.filter(x=>t.includes(x));
+  for (const l of ['de', 'ja', 'ru']) {
+    g.language(l); await settle(); await settle();
+    const W = LB.words(l), panel = txt(app());
+    ck(app() && panel.includes(W.yours) && !english(panel).length,
+      `Studio words: the panel in ${l} shows no English sentence`, english(panel).slice(0, 5).join(' | '));
+    g.click('#lkb-s-face'); await settle(); g.click('#lkb-c-ch-andy'); await settle();
+    const wait = txt(el('lkb-state')); await handOver(g, settle); g.click('#lkb-good'); await settle();
+    const foot = txt(el('lkb-foot'));
+    ck(wait === W.stWait && txt(el('lkb-state')) === W.stOk && [el('lkb-apply'), el('lkb-make')].every(b=>txt(b) === UI[l].barReview) && foot.includes(W.putWarn) && foot.includes(W.w_face) && !english(foot).length,
+      `Studio words: under Your look in ${l} (${W.stWait} ${W.stOk} ${UI[l].barReview}, ${W.putWarn}) no English sentence`, english(foot).slice(0, 5).join(' | ') || [wait, foot.slice(0, 300)]);
+    g.click('#lkb-good'); await settle();
+    LB.action('lkbHelp', {dataset:{}}, LB._state.h || null); await settle();
+    if (LB._state.pop !== 'help') { g.click('#lkb-help'); await settle(); }
+    const help = txt(el('lkb-pop'));
+    ck(LB._state.pop === 'help' && ['helpHead', 'help1', 'help4', 'help5'].every(k=>help.includes(W[k])) && help.includes(UI[l].generate) && !english(help).length,
+      `Studio words: How it works in ${l} in its own words (Prepare changes as the page names it)`, english(help).slice(0, 5).join(' | ') || help.slice(0, 200));
+    g.click('#lkb-close'); await settle(); g.click('#lkb-clear'); await settle();
+  }
+  g.language('en'); await settle();
+}
 async function lookBuilderCardChecks() {
   const flush = () => new Promise(resolve=>setImmediate(resolve)), settle = async ()=>{ for (let k = 0; k < 16; k++) await flush(); };
   const deep = x => x ? x.textContent + ' ' + x.children.map(deep).join(' ') : '', read = f => fs.readFileSync(path.join(here,f),'utf8'), txt = x => deep(x).replace(/\s+/g, ' ').trim();
   const g = await (async () => { const k = createHarness(true, new Map(), false, '&ch=3&lbface=1', false, [], STUDIO_JS); k.scenario('edit'); await settle(); return k; })();
   const LB = g.sandbox.LookBuilder, NW = LB.npcWords(), EN = NW.en, W = LB.words(), UI = g.sandbox.UI_COPY, CHW = g.sandbox.CharactersTab.COPY.en;
   const el = id => g.doc.getElementById(id), rl = () => deep(el('review-list')), L = n => LB._state.look[n], fill = (s, o) => s.replace(/\{(\w+)\}/g, (m, k)=>o[k] ?? m);
-  const NEW = ['apply', 'applyNext', 'keep', 'keepNote', 'dressWith', 'dressWithBody', 'dressBodyHe', 'dressBodyShe', 'dressOwnHe', 'dressOwnShe', 'dressFaceHe', 'dressFaceShe', 'dressKeepBody', 'dressKeepFace',
+  const NEW = ['applyNext', 'keep', 'keepNote', 'dressWith', 'dressWithBody', 'dressBodyHe', 'dressBodyShe', 'dressOwnHe', 'dressOwnShe', 'dressFaceHe', 'dressFaceShe', 'dressKeepBody', 'dressKeepFace',
     'aLock', 'aLocked', 'aRemove', 'aFav', 'foldN', 'foldHits', 'dressFitAll', 'dressFitSome', 'dressFitNone'];   // (2.1.17: the clothes line's count)
   const langs = Object.keys(g.sandbox.UI_LANGUAGES), marks = s => (String(s).match(/\{\w+\}/g) || []).sort().join();
   check(langs.length === 10 && langs.every(l=>NEW.every(k=>NW[l]?.[k] && (l === 'en' || NW[l][k] !== EN[k]) && marks(NW[l][k]) === marks(EN[k]))),
-    'Look builder 2.1.11: the new words (the box, its lines, Apply to my save and its next step, Keep in My looks, Lock / Remove / Favourite, the counts) in the ten languages, translated',
+    'Look builder 2.1.11: the new words (the box, its lines, the next step, Keep in My looks, Lock / Remove / Favourite, the counts) in the ten languages, translated',
     langs.filter(l=>NEW.some(k=>!NW[l]?.[k] || (l !== 'en' && NW[l][k] === EN[k]) || marks(NW[l][k]) !== marks(EN[k]))).join());
   const js = read('look-builder.js');
-  check(!/'Save this look'|'Put in my save'/.test(js) && EN.apply === 'Apply to my save' && EN.keep === 'Keep in My looks', 'Look builder 2.1.11: Save this look and Put in my save are gone: Apply to my save and Keep in My looks');
+  check(!/'Save this look'|'Put in my save'|'Apply to my save'|'Put it in'/.test(js) && EN.apply === undefined && EN.keep === 'Keep in My looks', 'Look builder 2.1.11: Save this look, Put in my save and (2026-12-23) Apply to my save are gone: every pick counts at once; Keep in My looks');
   g.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle();
   const app = () => el('lkb-app'), dress = () => el('lkb-dress'), label = () => txt(dress()?.parent), say = () => txt(el('lkb-dress-say'));
   const tick = async on => { dress().checked = on; g.click('#lkb-dress'); await settle(); };
-  // nothing picked: the two buttons wait; the main one by Your look, the bar's says the same; the next step under it; Keep the small one
+  // nothing picked: the line says so, Keep waits; the main button by Your look is the way to the Review, the bar's says the same; the next step
+  // under it; Keep the small one (2026-12-23: nothing to apply any more: every pick is in the changes at once)
   const foot = el('lkb-foot'), order = foot ? foot.children.map(c=>c.attrs.id) : [];
-  check(foot && foot.closest('#lkb-build') && el('lkb-apply').disabled && el('lkb-save').disabled && el('lkb-apply').attrs['data-action'] === 'lkbMake' && el('lkb-apply').attrs.class.split(/\s+/).includes('primary')
-    && !el('lkb-save').attrs.class.split(/\s+/).includes('primary') && order.join() === 'lkb-apply,lkb-next,lkb-save,lkb-keepnote'
-    && txt(el('lkb-apply')) === EN.apply && txt(el('lkb-make')) === EN.apply && txt(el('lkb-next')) === fill(EN.applyNext, {button:UI.en.generate}) && txt(el('lkb-save')) === EN.keep && txt(el('lkb-keepnote')) === EN.keepNote
-    && !/Save this look|Put in my save/.test(deep(app())),
-    'Look builder 2.1.11: under Your look the main button Apply to my save (the bar’s says the same), the next step under it, then the small Keep in My looks with its line; with nothing picked they wait', order.join());
+  check(foot && foot.closest('#lkb-build') && txt(el('lkb-state')) === W.stIdle && !el('lkb-apply').disabled && el('lkb-save').disabled && !el('lkb-outfit') && !el('lkb-good') && el('lkb-apply').attrs['data-action'] === 'lkbReview' && el('lkb-apply').attrs.class.split(/\s+/).includes('primary')
+    && !el('lkb-save').attrs.class.split(/\s+/).includes('primary') && order.join() === 'lkb-state,lkb-apply,lkb-next,,lkb-keepnote'
+    && txt(el('lkb-apply')) === UI.en.barReview && txt(el('lkb-make')) === UI.en.barReview && el('lkb-make').attrs['data-action'] === 'lkbReview' && txt(el('lkb-next')) === fill(EN.applyNext, {button:UI.en.generate}) && txt(el('lkb-save')) === EN.keep && txt(el('lkb-keepnote')) === EN.keepNote
+    && !/Save this look|Put in my save|Apply to my save|Put it in/.test(deep(app())),
+    'Look builder 2.1.11: under Your look the line how it stands, the main button Review changes (the bar’s says the same), the next step under it, then the small Keep in My looks with its line (it waits with nothing picked)', order.join());
   check(/\.lkb-next\{[^}]*font:800 [^}]*color:#fff/.test(read('look-builder.css')), 'Look builder 2.1.11: the next step is one bold white line');
   // Lucia: Andy brings a body (body kits): ticked at first, the box named with her, her own clothes; off: the player's that may not fit
   g.click('#lkb-s-face'); await settle(); g.click('#lkb-c-ch-andy'); await settle();
@@ -11443,34 +12253,36 @@ async function lookBuilderCardChecks() {
   check(L(0).face === 'face_only_rio' && L(0).dressed === false && !dress()?.checked && label() === fill(EN.dressWith, {name:'Rio'}) && say() === EN.dressKeepFace && txt(row().querySelector('.lkb-tag')) === W.tagFaceOnly,
     'Look builder 2.1.11: a face with hair only is not ticked at first: only face and hair, your clothes stay', label() + ' | ' + say());
   await tick(true); check(L(0).dressed === true && say() === EN.dressFaceShe, 'Look builder 2.1.11: ticked, her own clothes go on too');
-  // the main button by the look does what the bar's does: Apply to my save
+  // the main button by the look takes the last pick along, and has no list of its own to confirm
   check(!el('lkb-apply').disabled && !el('lkb-save').disabled, 'Look builder 2.1.11: with a look picked, both buttons can be pressed');
-  g.click('#lkb-apply'); await settle();
-  check(LB._state.pop === 'put' && el('lkb-pop') && deep(el('lkb-pop')).includes(W.putHead) && el('lkb-put'), 'Look builder 2.1.11: the button by the look opens Apply to my save (as the bar’s)');
-  g.click('#lkb-close'); await settle();
+  check(LB.waits() && !/Lucia → Rio/.test(rl()), 'Look builder: (a moment after the pick it is not handed over yet)');
+  g.click('#lkb-apply'); await settle(); await settle();
+  check(!LB.waits() && /Lucia → Rio/.test(rl()) && LB._state.pop === '' && !el('lkb-pop') && txt(el('lkb-state')) === W.stOk, 'Look builder 2026-12-23: Review changes takes the last pick along, without a list to confirm', [txt(el('lkb-state')), rl().replace(/\s+/g, ' ').slice(0, 200)]);
+  // 2026-12-22 (2.2.0) Wear it now is the default way, and there a look nobody has tried (Kent Paul) gets the closest pieces instead (its
+  // box's line counts those). The checks below are about Characters writing the look's own clothes: Save as an outfit. So does a save
+  // where Wear it now can't be told (wayOf); here the way is set by hand (S.way)
+  check(LB._state.way === 'now', 'Look builder 2.2.0: Wear it now is the way at first'); LB._state.way = 'outfit';
   // Jason: Kent Paul (body kits, clothes nobody has tried) ticked at first; put in, Characters wears his clothes (also the untried ones)
   g.click('#lkb-who-1'); await settle(); g.click('#lkb-s-face'); await settle(); g.click('#lkb-c-ch-kent_paul'); await settle();
   check(L(1).face === 'kent_paul' && L(1).dressed === true && label() === fill(EN.dressWith, {name:'Kent Paul'}) && say() === EN.dressBodyHe, 'Look builder 2.1.11: Kent Paul (a body of his own) ticked at first: his own clothes, made for his body', label() + ' | ' + say());
-  g.click('#lkb-make'); await settle(); g.click('#lkb-put'); await settle(); await settle();
+  await handOver(g, settle);
   const line = name => (rl().replace(/\s+/g, ' ').match(new RegExp('Jason → ' + name + '[^·]*·([^·]*)')) || [])[1] || '';
   check(line('Kent Paul').includes(CHW.dressed) && !line('Kent Paul').includes(CHW.undressed), 'Look builder 2.1.11: put in, Characters has Kent Paul with his clothes (clothes nobody has tried too)', rl().replace(/\s+/g, ' ').slice(0, 300));
-  g.click('#lkb-close'); await settle();
   // Farm Monster Man, a monster with a body of its own: ticked at first (its own body, without Jason's clothes), with what to know; off: in Jason's clothes
   g.click('#lkb-s-monster'); await settle(); g.click('#lkb-c-ch-npc_hulk'); await settle();
   check(L(1).face === 'npc_hulk' && L(1).dressed === true && dress()?.checked && label() === fill(EN.dressWithBody, {name:'Farm Monster Man'}) && say() === EN.dressOwnHe,
     'Look builder 2.1.11: Farm Monster Man (a body of his own) ticked at first: “With Farm Monster Man’s own body”, without your clothes', label() + ' | ' + say());
-  g.click('#lkb-make'); await settle();
-  check(deep(el('lkb-pop')).includes(W.w_body), 'Look builder 2.1.11: Apply to my save says what to know of a body of its own without clothes');
-  g.click('#lkb-put'); await settle(); await settle();
+  check(deep(el('lkb-goodlist')).includes(W.w_body), 'Look builder 2.1.11: Good to know says what to know of a body of its own without clothes');
+  await handOver(g, settle);
   check(line('Farm Monster Man').includes(CHW.ownBody), 'Look builder 2.1.11: put in, Characters shows his own body', rl().replace(/\s+/g, ' ').slice(0, 300));
-  g.click('#lkb-close'); await settle(); await tick(false);
+  await tick(false);
   check(say() === EN.dressKeepBody, 'Look builder 2.1.11: off: your clothes stay, they may not fit this body');
-  g.click('#lkb-make'); await settle(); g.click('#lkb-put'); await settle(); await settle();
+  await handOver(g, settle);
   check(line('Farm Monster Man').includes(fill(CHW.inClothes, {who:'Jason'})), 'Look builder 2.1.11: put in off, Characters keeps Jason’s clothes on him', rl().replace(/\s+/g, ' ').slice(0, 300));
-  g.click('#lkb-close'); await settle(); await tick(true);
+  await tick(true);
   // the language of the page: the buttons, the next step, the box and its line, the row's words
   g.language('de'); await settle();
-  check(txt(el('lkb-apply')) === NW.de.apply && txt(el('lkb-make')) === NW.de.apply && txt(el('lkb-next')) === fill(NW.de.applyNext, {button:UI.de.generate}) && txt(el('lkb-save')) === NW.de.keep
+  check(txt(el('lkb-apply')) === UI.de.barReview && txt(el('lkb-make')) === UI.de.barReview && txt(el('lkb-state')) === LB.words('de').stWait && txt(el('lkb-next')) === fill(NW.de.applyNext, {button:UI.de.generate}) && txt(el('lkb-save')) === NW.de.keep
     && label() === fill(NW.de.dressWithBody, {name:'Farm Monster Man'}) && say() === NW.de.dressOwnHe && txt(bt('lkb-x')) === NW.de.aRemove,
     'Look builder 2.1.11: in German the buttons, the next step (with the German Prepare button), the box and its line', txt(el('lkb-next')) + ' | ' + label());
   g.language('en'); await settle();
@@ -11479,6 +12291,9 @@ async function lookBuilderCardChecks() {
   // is off and cannot be ticked; Dook all 7
   { const k = createHarness(true, new Map(), false, '&ch=2', false, [], STUDIO_JS); k.scenario('edit'); await settle();
     const e2 = id => k.doc.getElementById(id), say2 = () => txt(e2('lkb-dress-say')), L2 = () => k.sandbox.LookBuilder._state.look[1];
+    // (2026-12-22, 2.2.0: these numbers are the engine's, for Characters writing the look's clothes: Save as an outfit, as above; with Wear
+    // it now a look nobody has tried counts the closest pieces instead)
+    check(k.sandbox.LookBuilder._state.way === 'now', 'Look builder 2.2.0: Wear it now at first (a new editor)'); k.sandbox.LookBuilder._state.way = 'outfit';
     k.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle(); k.click('#lkb-who-1'); await settle(); k.click('#lkb-s-face'); await settle();
     k.click('#lkb-c-ch-bush'); await settle();
     check(L2().face === 'bush' && L2().dressed === true && e2('lkb-dress')?.checked && say2() === EN.dressBodyHe + ' ' + fill(EN.dressFitSome, {n:2, m:7, left:5}),
@@ -11519,11 +12334,19 @@ async function bodyEditorChecks() {
   check(order.includes('bodyed') && g.root.querySelectorAll('#mn-sub-looks .mn-stab')[0]?.id === 'cat-bodyed' && el(g, 'cat-bodyed').querySelector('.trial-chip') && deep(el(g, 'cat-bodyed').querySelector('.mn-sname')).trim() === EN.mnBody && el(g, 'cat-bodyed').attrs.title === EN.bdHint,
     'Body Editor: its own sub tab, the first of Looks (Body), a Trial, its line on the mouse');
   // 2.1.3 (the owner: "so they understand ... body sliders adjust ... not only body"): the sub tab says Body sliders, in every language
-  { const SAY = {en:'Body sliders', zh:'身体滑块', 'zh-TW':'身體滑桿', ja:'体のスライダー', ko:'몸 슬라이더', es:'Controles del cuerpo', 'pt-BR':'Controles do corpo', de:'Körperregler', fr:'Curseurs du corps', ru:'Ползунки тела'};
+  // 2026-12-23 APPTEXT (fault 11, first-time users: "Body Editor" heading, "Body sliders" tab): ONE name for tab and heading, "Body Sliders"
+  { const SAY = {en:'Body Sliders', zh:'身体滑块', 'zh-TW':'身體滑桿', ja:'ボディスライダー', ko:'몸 슬라이더', es:'Controles del cuerpo', 'pt-BR':'Controles do corpo', de:'Körper-Regler', fr:'Curseurs du corps', ru:'Ползунки тела'};
     const L = Object.keys(g.sandbox.UI_LANGUAGES);
-    check(L.length === 10 && L.every(l=>g.sandbox.UI_COPY[l].mnBody === SAY[l]) && deep(el(g, 'cat-bodyed').querySelector('.mn-sname')).trim() === 'Body sliders',
+    check(L.length === 10 && L.every(l=>g.sandbox.UI_COPY[l].mnBody === SAY[l] && g.sandbox.UI_COPY[l].bdName === SAY[l]) && deep(el(g, 'cat-bodyed').querySelector('.mn-sname')).trim() === 'Body Sliders',
       '2.1.3 Body Editor: its sub tab says Body sliders (what its sliders change), in all 10 languages', L.map(l=>g.sandbox.UI_COPY[l].mnBody).join('|')); }
   check(el(g, 'ecat-pane-bodyed') && !el(g, 'bd-page'), 'Body Editor: closed, the category draws nothing');
+  // 2026-12-22 (the owner: "whatever he put on the guy, it will show in the body slider"): My look / Sports clothes, in every language; the dressed
+  // figure is the Look builder's (LookBuilder.figure) on the outfit stage with setBody; the page's figure goes when the page is left
+  { const L = Object.keys(g.sandbox.UI_LANGUAGES), js = read('body-page.js');
+    check(L.every(l=>['bdMode', 'bdMode_look', 'bdMode_sport', 'bdModeSay'].every(k=>typeof g.sandbox.UI_COPY[l][k] === 'string' && g.sandbox.UI_COPY[l][k].length > 1)) && L.filter(l=>l !== 'en').every(l=>g.sandbox.UI_COPY[l].bdMode_look !== EN.bdMode_look || l === 'es'),
+      '2026-12-22 Body Editor: the words of My look / Sports clothes in all 10 languages');
+    check(/LookBuilder\?\.figure\?\.\(null, n\)/.test(js) && /st\.setBody\(WHO_KEY\[n\], values\)/.test(js) && /if \(!box\) \{ dropStage\(\);/.test(js) && /localStorage\.setItem\(MODE_KEY, m\)/.test(js),
+      '2026-12-22 Body Editor: My look shows the Look builder\'s figure with setBody; the choice is kept; the figure goes when the page is left'); }
   go(g, 'bodyed'); await settle();
   const page = () => el(g, 'bd-page');
   check(page() && el(g, 'bd-stage-host') && el(g, 'bd-who-0').attrs['aria-pressed'] === 'true' && el(g, 'bd-tab-body').attrs['aria-selected'] === 'true' && g.root.querySelectorAll('.bd-tab').map(b=>b.attrs['data-tab']).join() === 'body,saved',
@@ -11538,13 +12361,28 @@ async function bodyEditorChecks() {
     check(g.root.querySelectorAll('.bd-easy').length === 8 && EASY0.every(k=>el(g, 'bd-m-' + k) && deep(el(g, 'bd-row-m-' + k)).includes(EN['bdE_' + k])) && g.root.querySelectorAll('.bd-qs').length === 6
       && !g.root.querySelector('.bd-grp') && !g.root.querySelector('.bd-pre') && !el(g, 'bd-code-out') && adv && adv.attrs['aria-pressed'] === 'false' && deep(adv).includes(EN.bdAdv) && deep(adv).includes(EN.bdAdvSub_body),
       'Body Editor: it opens simple: six quick shapes, eight easy sliders with everyday names, the big Advanced editing button; no part groups, no game bodies');
+    { const bp = read('body-page.js'), css = read('body-page.css'), qs = [...g.root.querySelectorAll('.bd-qs')];
+      check(qs.length === 6 && qs.every(b => b.querySelector('img') || b.querySelector('.bd-qs-svg')) && !g.root.querySelector('.bd-qs-ph'), '2026-12-23 Body Editor: no Quick shape tile is an empty box: each draws its shape until a picture comes');
+      check(/root\.addEventListener\('wheel', e => \{ if \(!wheelOn && e\.target\?\.closest\?\.\('#bd-stage-host'\)/.test(bp) && /'pointerdown', e => \{ wheelOn = !!e\.target\?\.closest\?\.\('#bd-stage-host'\)/.test(bp)
+        && ['Click the figure, then the wheel zooms.', 'Erst auf die Figur klicken, dann zoomt das Mausrad.', 'Нажмите на фигуру, и колесо будет приближать.', '先点一下人物，滚轮即可缩放。'].every(w => (read('body-page.locales.js').split(w).length - 1) === 2),
+        '2026-12-23 Body Editor: the wheel over the figure scrolls the page until the figure is clicked, and the hint says so');
+      check(/function fitTop\(\)/.test(bp) && /fitTop\(\);/.test(bp) && /\.bd-stage-host\{position:absolute;inset:var\(--bd-top,0\) 0 0 0\}/.test(css) && /\.bd-stagebox:has\(\.bd-real\) \.bd-views\{visibility:hidden\}/.test(css),
+        '2026-12-23 Body Editor: the figure starts under the view buttons (never under them), the 3D question card hides no button');
+      check(/const was = document\.getElementById\('bd-adv'\)/.test(bp) && /keepAt\(to, was\)/.test(bp) && !/b\?\.scrollIntoView\?\.\(\{block: 'nearest'/.test(bp), '2026-12-23 Body Editor: Advanced editing keeps the page where the user is');
+      check(/ui\.mode === 'sport' \? `<p class="bd-sportnote" id="bd-sportnote">\$\{x\(host, 'bdSportNote'\)\}<\/p>`/.test(bp) && EN.bdSportNote === 'Body only: hair and clothes are in My look.', '2026-12-23 Body Editor: Sports clothes says the figure shows the body only (its hair is not the chosen one)'); }
+    check(el(g, 'bd-mode-look') && el(g, 'bd-mode-sport') && el(g, 'bd-mode-look').attrs['aria-pressed'] === 'true' && deep(el(g, 'bd-mode-look')).trim() === EN.bdMode_look && deep(el(g, 'bd-mode-sport')).trim() === EN.bdMode_sport,
+      '2026-12-22 Body Editor: over the figure the switch My look (on first) / Sports clothes');
+    g.click('#bd-mode-sport'); await settle();
+    check(g.storage.get('axo.bodyEditor.mode.v1') === 'sport' && el(g, 'bd-mode-sport').attrs['aria-pressed'] === 'true' && el(g, 'bd-mode-look').attrs['aria-pressed'] === 'false', '2026-12-22 Body Editor: Sports clothes chosen, kept on this PC');
+    g.click('#bd-mode-look'); await settle();
+    check(g.storage.get('axo.bodyEditor.mode.v1') === 'look' && el(g, 'bd-mode-look').attrs['aria-pressed'] === 'true', '2026-12-22 Body Editor: back to My look');
     check(el(g, 'bd-turnl') && el(g, 'bd-view-face') && el(g, 'bd-before') && !el(g, 'bd-pose') && !el(g, 'bd-big') && !el(g, 'bd-cmp-ghost') && !el(g, 'bd-dots') && !el(g, 'bd-tape') && !el(g, 'bd-sculpt') && !bar.includes(EN.bdCmp_split),
       'Body Editor: simple: over the figure only turning, the camera views and Before');
     const m = el(g, 'bd-m-chest'); m.value = '0.43'; g.dispatch('input', m); check(deep(el(g, 'bd-v-m-chest')).trim() === '+0.4' && !rl(g).includes('Body of Lucia'), 'Body Editor: an easy slider moving: its number, nothing picked yet');
     g.dispatch('change', m); await settle();
-    check(rl(g).includes('Body of Lucia: 2 sliders') && deep(el(g, 'bd-ba')).includes('Chest: size') && deep(el(g, 'bd-v-m-chest')).trim() === '+0.4',
+    check(rl(g).includes('Body of Lucia: 1 slider') && el(g, 'bd-ba').querySelectorAll('li').length === 2 && deep(el(g, 'bd-ba')).includes('Chest: size') && deep(el(g, 'bd-v-m-chest')).trim() === '+0.4',
       'Body Editor: let go, the easy Chest slider sets both chest controls (each +0.4)', rl(g).slice(0, 120));
-    const h = el(g, 'bd-m-hips'); await key(g, h, 'ArrowRight'); check(rl(g).includes('Body of Lucia: 3 sliders') && deep(el(g, 'bd-v-m-hips')).trim() === '+0.1', 'Body Editor: an easy slider with the arrow keys: one game step');
+    const h = el(g, 'bd-m-hips'); await key(g, h, 'ArrowRight'); check(rl(g).includes('Body of Lucia: 2 sliders') && deep(el(g, 'bd-v-m-hips')).trim() === '+0.1', 'Body Editor: an easy slider with the arrow keys: one game step');
     g.click('#bd-undo'); g.click('#bd-undo'); check(!rl(g).includes('Body of Lucia'), 'Body Editor: Undo takes the easy steps back');
     g.click('#bd-adv'); check(g.storage.get('axo.bodyEditor.advanced.v1') === '1' && el(g, 'bd-adv').attrs['aria-pressed'] === 'true' && deep(el(g, 'bd-adv')).includes(EN.bdSimple) && el(g, 'bd-cmp-ghost') && el(g, 'bd-sculpt') && el(g, 'bd-pose'),
       'Body Editor: Advanced editing opens; the choice is kept on this PC; the same button now says Simple view'); }
@@ -11582,7 +12420,7 @@ async function bodyEditorChecks() {
   // the whole-body sliders: every part moves, each keeps its difference
   g.click('#bd-gh-waist'); await slide(g, WBELLY, 0.5);
   { const m = el(g, 'bd-m-weight'); m.value = '0.3'; g.dispatch('input', m); g.dispatch('change', m); await settle();
-    check(out(g, WBELLY) === '+0.8' && deep(el(g, 'bd-v-79e3b7fc')) && el(g, 'bd-gb-waist').querySelectorAll('.bd-sl').filter(r=>!(r.attrs.class || '').includes('unset')).length >= 2 && rl(g).includes('Body of Lucia: 12 sliders'),
+    check(out(g, WBELLY) === '+0.8' && deep(el(g, 'bd-v-79e3b7fc')) && el(g, 'bd-gb-waist').querySelectorAll('.bd-sl').filter(r=>!(r.attrs.class || '').includes('unset')).length >= 2 && rl(g).includes('Body of Lucia: 8 sliders') && deep(el(g, 'bd-ba')).includes(EN.bdMoreN.replace('{n}', '4')),
       'Body Editor: Body weight moves the 12 weight sliders together; the belly keeps its own +0.5 more', out(g, WBELLY) + ' ' + rl(g).slice(0, 120)); }
   // a quick shape: the whole body, pressed
   g.click('#bd-qs-hourglass');
@@ -11654,7 +12492,7 @@ async function bodyEditorChecks() {
   { const q = await mk(); go(q, 'bodyed'); await settle(); const head = () => q.root.querySelector('.bd-head'), foot = () => deep(q.root.querySelector('.bd-foot'));
     check(head() && !head().querySelector('.trial-chip') && !foot().includes(EN.trialTag) && !foot().includes(EN.bdN_backup), 'Body Editor 2.0.0: the Body tab has no Trial mark (title, notes, credits)', foot().slice(0, 160));
     q.click('#bd-tab-saved'); await settle();
-    check(!!head().querySelector('.trial-chip') && foot().includes(EN.trialTag) && foot().includes(EN.bdN_backup), 'Body Editor 2.0.0: the Saved tab is still a Trial (title, notes, credits)');
+    check(!!head().querySelector('.trial-chip') && foot().includes(EN.reviewTrial) && EN.reviewTrial.toLowerCase().includes('trial') && deep(head().querySelector('#it-body-good-p')).includes(EN.bdN_backup), 'Body Editor 2.0.0: the Saved tab is still a Trial (title, notes in the small tab "Good to know", credits)');
     q.click('#bd-tab-body'); await settle(); q.click('#bd-adv'); await settle(); q.click('#bd-gh-chest'); await slide(q, VOL, 0.73);
     const line = () => (q.doc.getElementById('review-list')?.querySelectorAll('li') || []).find(li=>deep(li).includes('Body of Lucia'));
     check(line() && !line().querySelector('.trial') && !deep(line()).includes(EN.trialTag) && !q.doc.getElementById('review-list').querySelector('.basket-trial'),
@@ -11666,6 +12504,23 @@ async function bodyEditorChecks() {
     if (look) { q.dispatch('click', look); await settle(); }
     const picked = q.doc.getElementById('review-list')?.querySelector('.basket-trial');
     check(look && picked && /Trial picks: 1\./.test(deep(picked)), 'Characters 2.0.0: with a look picked too, only the look counts as a Trial pick', picked && deep(picked)); }
+  // 2026-12-23 (lead, #8 / #38): one number of changed sliders everywhere. Vicki brings her own body (two layers, mock CH_SHAPES): picked
+  // alone, nothing counts; two easy sliders moved: 2 on the Body tab, the card, Before -> after, the save bar (BodyPage.count) and the Review
+  { const q = await mk(); go(q, 'characters'); await settle();
+    const vicki = q.root.querySelectorAll('[data-action="chPick"][data-who="0"]').find(b=>b.attrs['data-look'] === 'vicki' && !b.disabled);
+    if (vicki) { q.dispatch('click', vicki); await settle(); }
+    go(q, 'bodyed'); await settle();
+    const host = {ch: () => q.sandbox.window?.__chForTest?.() || null}, tabN = () => deep(el(q, 'bd-tab-body')?.querySelector('small')).trim(), card = () => deep(el(q, 'bd-who-0')), ba = () => deep(el(q, 'bd-ba-h'));
+    const line = () => (q.doc.getElementById('review-list')?.querySelectorAll('li') || []).map(deep).find(t=>t.includes('Body of Lucia')) || '';
+    check(vicki && tabN() === '' && !line() && !el(q, 'bd-ba').querySelectorAll('li').length, '2026-12-23 Body Editor: a person with her own body picked: no slider counts yet (was: all her layers)', [tabN(), line(), deep(el(q, 'bd-ba'))].join(' | ').slice(0, 300));
+    for (const k of ['chest', 'hips']) { const m = el(q, 'bd-m-' + k); m.value = '0.43'; q.dispatch('input', m); q.dispatch('change', m); await settle(); }
+    const count = q.sandbox.BodyPage?.count?.({ch: () => q.sandbox.CH || null}), two = q.sandbox.UI_COPY.en.tabPicked?.replace('{n}', '2') || '2';
+    check(tabN() === '2' && card().includes(two) && ba().includes(q.sandbox.UI_COPY.en.bdNSliders.replace('{n}', '2')) && line().includes('Body of Lucia: 2 sliders'),
+      '2026-12-23 Body Editor: two easy sliders moved over her body: 2 on the tab, the card, Before -> after and in the Review', [tabN(), card(), ba(), line(), count].join(' | ').slice(0, 400));
+    q.click('#bd-reset'); await settle();
+    check(!line().includes('sliders') && tabN() !== '2', '2026-12-23 Body Editor: Reset body: the two are gone', [tabN(), line()].join(' | '));
+    go(q, 'characters'); await settle(); const own = q.root.querySelectorAll('[data-action="chPick"][data-who="0"]').find(b=>b.attrs['data-look'] === 'own' && !b.disabled); if (own) { q.dispatch('click', own); await settle(); }
+    go(q, 'bodyed'); await settle(); check(!line().includes('sliders') && (tabN() === '1') === line().includes('Body of Lucia: reset') && (tabN() === '' || tabN() === '1'), '2026-12-23 Body Editor: back to her own look: no slider counts; a reset still asked for is one, in the Review too', [tabN(), line()].join(' | ')); }
   // ---- the words: every language has every word, no em dash; the tile line fits
   for (const lang of Object.keys(g.sandbox.UI_LANGUAGES)) { const T = g.sandbox.UI_COPY[lang], keys = Object.keys(EN).filter(k=>/^bd[A-Z]/.test(k));
     check(keys.length > 150 && keys.every(k=>typeof T[k] === 'string' && T[k].trim() && !/—/.test(T[k]) && JSON.stringify((EN[k].match(/\{\w+\}/g) || []).sort()) === JSON.stringify((T[k].match(/\{\w+\}/g) || []).sort())) && T.bdHint.length <= 22 && (lang === 'en' || T.bdIntro !== EN.bdIntro),
@@ -11718,7 +12573,7 @@ async function lookTabsChecks() {
     r.sandbox.fetch = async (url, options = {})=>{ if (options.method !== 'POST') return {ok:true,json:async()=>J(srv)}; const body = JSON.parse(options.body || '{}'); sent.push({url, body});
       const ans = {'/api/barber':()=>J(D.barber()), '/api/tattoos':()=>J(D.tattoos()), '/api/patch':()=>({job:'j-x'})}[url]; return {ok:true,json:async()=>ans ? ans() : {}}; };
     await r.timeouts.pop().fn(); const R = kit(r), num = id => say(R.el(id)?.querySelector('.mn-n b')); await R.go('lookbuilder');
-    r.click('#lkb-s-hair'); await settle(); r.click('#lkb-c-bb-a187dec1'); await settle(); r.click('#lkb-s-tt-back'); await settle(); r.click('#lkb-c-tt-57581772'); await settle(); r.click('#lkb-apply'); await settle(); r.click('#lkb-put'); await settle(); await settle(); r.click('#lkb-close'); await settle(); await settle();
+    r.click('#lkb-s-hair'); await settle(); r.click('#lkb-c-bb-a187dec1'); await settle(); r.click('#lkb-s-tt-back'); await settle(); r.click('#lkb-c-tt-57581772'); await settle(); await handOver(r, settle);
     check(num('cat-lookbuilder') === '2' && !num('cat-bodyed'), 'Looks: a hairstyle and a tattoo put in count on the Look builder’s tab, not on Body sliders', num('cat-lookbuilder') + '|' + num('cat-bodyed'));
     await R.go('bodyed'); r.click('#bd-qs-slim'); await settle(); const body = num('cat-bodyed'); r.click('#bd-undo'); await settle();
     check(Number(body) > 0 && !num('cat-bodyed') && num('cat-lookbuilder') === '2' && R.rl().includes('Hair for Lucia'), 'Body Editor: its Undo takes the body back and leaves the hair and the tattoo', [body, num('cat-bodyed'), num('cat-lookbuilder')].join('|'));
@@ -12898,6 +13753,26 @@ async function shareCodesChecks() {
 // languages), and About & credits in every language, the users' and the owner's build: there exactly ONE section names them,
 // the licence block that NOTICE-SaveGarage terms 1 and 2 require (SG_LINE and its copyright and modified-version note), nothing
 // more. Credits stay on GitHub (README, NOTICE.md, NOTICE-SaveGarage).
+async function restChecks() {
+  const js = fs.readFileSync(path.join(here, 'rest.js'), 'utf8'), css = fs.readdirSync(here).filter(f=>f.endsWith('.css')).map(f=>fs.readFileSync(path.join(here, f), 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  let now = 1e6, tick = null; const on = {}, cls = new Set(), list = [], A = (animationName, playState = 'running') => { const a = {animationName, playState, pause() { this.playState = 'paused'; }, play() { this.playState = 'running'; }}; list.push(a); return a; };
+  const doc = {hidden:false, getAnimations:()=>list.slice(), documentElement:{classList:{add:c=>cls.add(c), remove:c=>cls.delete(c), contains:c=>cls.has(c)}}}, D = {now:()=>now};
+  const load = d => { const w = {document:d, addEventListener:(e, f)=>{ (on[e] ||= []).push(f); }, setInterval:(f, ms)=>{ tick = f; w.ms = ms; }}; vm.runInNewContext(js, {window:w, Date:D, Set}); return w; };
+  const w = load(doc), glow = A('sdGlow'), shine = A('maxSheen'), wheel = A('s3dspin'), bar = A('indet'), fresh = A('somethingNew'), done = A('sdBeat', 'finished'), off = A('sdPing', 'paused'), st = l => l.map(a=>a.playState).join();
+  now += 19000; tick(); check(!cls.has('resting') && st([glow, shine]) === 'running,running','Rest: under 20 seconds nothing stands still');
+  now += 1500; tick(); check(cls.has('resting') && st([glow, shine]) === 'paused,paused' && w.PageRest.state().held === 2,'Rest: after 20 seconds without a touch the decorations stand still');
+  check(st([wheel, bar, fresh, done]) === 'running,running,running,finished','Rest: a loading wheel, a progress bar and an animation it does not know go on');
+  const late = A('shxGlow'), late2 = A('skel'); now += w.ms; tick(); check(st([late, late2]) === 'paused,running','Rest: what the page draws meanwhile rests too, its loading signs do not');
+  on.pointermove[0](); check(!cls.has('resting') && st([glow, shine, late, off]) === 'running,running,running,paused','Rest: the first move starts them again, one that stood still before stays so');
+  now += 25000; doc.hidden = true; tick(); check(!cls.has('resting'),'Rest: a hidden window is left alone'); doc.hidden = false;
+  check(['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'focus'].every(e=>on[e]?.length === 1),'Rest: mouse, keys, wheel, touch and coming back wake the page');
+  tick = null; load({...doc, getAnimations:undefined}); check(tick === null,'Rest: a browser without getAnimations keeps the page as it was');
+  const names = [...w.PageRest.LOOK], frames = new Set([...css.matchAll(/@keyframes\s+([\w-]+)/g)].map(m=>m[1])), use = {};
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) for (const n of m[2].matchAll(/animation(?:-name)?\s*:\s*([^;}]+)/g)) for (const x of n[1].split(/[\s,]+/)) if (frames.has(x)) (use[x] ||= []).push(m[1].trim());
+  check(names.length > 80 && names.every(n=>frames.has(n)),'Rest: every decoration it names is in the style sheets', names.filter(n=>!frames.has(n)));
+  const work = names.filter(n=>(use[n] || []).some(s=>/wait|load|busy|skelet|indeterm|progress|\.go\b|spinner/i.test(s))); check(!work.length,'Rest: none of them shows that something is at work', work);
+  check(/root\.classList\.contains\('resting'\)/.test(fs.readFileSync(path.join(here, 'galaxy.js'), 'utf8')) && fs.readFileSync(path.join(here, 'index.html'), 'utf8').includes('<script defer src="rest.js"></script>'),'Rest: the night sky rests too, and the page loads the file');
+}
 async function sgNameGoneChecks() {
   const BAD = /save ?garage|savegarage|nothgm|lottews/i, LANGS = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'];
   const SG_COPY = 'Copyright (C) 2026 NotHGM. GPL-3.0 with the additional terms in NOTICE-SaveGarage. This is a modified version, not the official Save Garage; NotHGM does not make, check or support it.';
@@ -13086,6 +13961,56 @@ async function helpChecks() {
   h.scenario('error:no_key'); h.click('#key-chip');
   check(Q('.key-card.wait') && cls(Q('#key-card')).includes('key-glow'), 'Key chip: pressed with no key, the GarlicSaves login starts at once (the key card waits for the code), glowing');
   { const ph = createHarness(true, new Map(), false, '&phone=1'); ph.scenario('edit'); check(!ph.root.querySelector('#key-chip'), 'Key chip: not on the phone page (its menu shows the key)'); }
+  // 2026-12-22 Characters and outfits (the owner: "People don't know how to add outfits to the tool ... they want to get help"): its own
+  // section right after Try these first, 12 or more answers of 3-6 steps, every button an answer names written as the page writes it in
+  // each language (UI_COPY; ch: Character Swap's words; np: Take from this NPC; SH: share codes; lb: the Look builder's own; rev: the
+  // Review's name), the load-two-times answer word for word Character Swap's own box, no maker's name, pasted lines of our own messages
+  // find their answer, the cosmetics codes (no words on the error page) have one, and the help links of Character Swap and How it works
+  // (the words of Character Studio, Take from this NPC and share codes: their files of index.html into a harness of its own)
+  { const S0 = createHarness().sandbox, fill = v => String(v ?? '').replace(/\{who\}/g, 'Lucia').replace(/\{name\}/g, 'Mandy').replace(/\{n\}|\{count\}/g, '2');
+    const page = (l, ref) => { const [p, k] = ref.includes(':') ? ref.split(':') : ['', ref];
+      const v = ref === 'rev' ? String(S0.UI_COPY_SHELL?.[l]?.barReviewN ?? '').split(/\s*[:：]/)[0] : p === 'ch' ? S0.CharactersTab?.COPY?.[l]?.[k] : p === 'np' ? S0.NPC_PARTS_COPY?.[l]?.[k]
+        : p === 'SH' ? S0.SHARE_HUB_COPY?.[l]?.[k] : p === 'lb' ? S0.LookBuilder?.words?.(l)?.[k] : S0.UI_COPY[l]?.[k];
+      return v ? fill(v) : ''; };
+    for (const f of ['studio.locales.js', 'npc-parts.locales.js', 'sharehub.locales.js', 'look-parts.locales.js']) new vm.Script(read(f), {filename:f}).runInContext(S0);
+    const LOOK = HP.topics.filter(id=>HP.entry(EN, 't-' + id)?.sec === 'look'), bad = [], miss = [], maker = /save ?garage|nothgm|lottews|xeno|mic scripts|six\.mics/i;
+    check(HP.sections[0] === 'first' && HP.sections[1] === 'look' && LOOK.length >= 12 && LOOK.every(id=>HP.words(id).length), `Help & errors: “${EN.faqS_look}” is the section after “${EN.faqS_first}”, with ${LOOK.length} answers, each naming the page's buttons`);
+    for (const l of LANGS) for (const id of LOOK) {
+      const e = HP.entry(UI[l], 't-' + id), a = UI[l]['faqA_' + id];
+      if (!e || e.steps.length < 3 || e.steps.length > 6 || maker.test(e.title + e.meaning + a)) bad.push(l + ':' + id);
+      for (const ref of HP.words(id)) { const w = page(l, ref); if (!w || !a.includes(w)) miss.push(`${l}:${id}:${ref}${w ? '' : '(no page word)'}`); }
+    }
+    check(!bad.length, 'Help & errors: every answer of Characters and outfits has 3 to 6 steps and no maker’s name, in all 10 languages: ' + bad.slice(0, 12).join(' '));
+    check(!miss.length, 'Help & errors: every button an answer of Characters and outfits names is the very word the page shows, in all 10 languages: ' + miss.slice(0, 12).join(' '));
+    // 2026-12-23 (SWAP2, FRAME-5; the studio files nails, toenails and long nails under "Gloves and nails", piercings beside the earrings): the answer sends them there
+    check(LANGS.every(l=>['csC_nails', 'lbxS_nails', 'lbxS_toenails', 'lpKnails', 'lbxS_piercings', 'csC_ears'].every(k=>page(l, k) && UI[l].faqA_look_face.includes(page(l, k)))), 'Help & errors: nails and toenails are in “' + page('en', 'csC_nails') + '”, piercings in “' + page('en', 'csC_ears') + '”, in every language');
+    const twice = LANGS.filter(l=>{ const st = HP.entry(UI[l], 't-look_twice').steps; return ['tw1', 'st1', 'st2', 'st3'].some((k, i)=>st[i] !== fill(S0.CharactersTab.COPY[l][k])); });
+    // 2026-12-23 (about 13,000 player messages read: "where do I put the code?" asked 34 times in a week): that answer first; the players' own
+    // short words find their answer by the search box, in every language (an answer's English words count in every language)
+    const S5 = {'where code': 't-look_where', 'camo shorts': 't-look_camo', 'pants': 't-look_camo', 'mask disappears': 't-look_mask', 'chain not showing': 't-look_clothes'};
+    const lost = LANGS.flatMap(l=>Object.entries(S5).filter(([q, k])=>!HP.search(UI[l], q).includes(k)).map(([q])=>l + ':' + q));
+    check(LOOK[0] === 'look_where' && ['look_camo', 'look_mask', 'look_order'].every(id=>LOOK.includes(id)) && !lost.length,
+      'Help & errors: “' + EN.faqQ_look_where + '” is the first answer of Characters and outfits; camo shorts, masks that disappear and the order of many changes have one; the search finds “where code”, “camo shorts”, “pants”, “mask disappears”, “chain not showing” in every language: ' + lost.slice(0, 8).join(' '));
+    check(!twice.length, 'Help & errors: “I still see Lucia or Jason” has Character Swap’s own load-two-times steps, word for word, in every language: ' + twice);
+    const L = t => HP.lookup(EN, t).hits, P = HP.cosmetics;
+    check(L(EN.errors.save_playas_unknown).includes('t-look_npc') && L(fill(EN.pcLate)).includes('t-look_clothes') && L(fill(EN.pcNotReady)).includes('t-look_prepare')
+      && L(fill(S0.NPC_PARTS_COPY.en.w_hairAlone)).includes('t-look_parts') && L('XO1-L-17P2-ARPJ-T64').includes('t-look_code') && L(EN.adErr_no_face).includes('t-look_photo') && L(fill(EN.lbxAniWhy_animal_rig)).includes('t-look_animals'),
+      'Help & errors: a pasted line of our own messages finds its answer (a look not applied, may come off, Not ready, Take from, an XO code, no face found, an animal)');
+    const cos = [];
+    for (const l of LANGS) for (const c of P) { const e = HP.entry(UI[l], 'c-' + c); const own = UI[l].errors[c]; if (!e || !own || own === UI[l].faqE_cosmetics || (l !== 'en' && own === EN.errors[c]) || e.meaning !== own || e.steps.length !== 3 || !HP.codesOf(UI[l]).includes(c)) cos.push(l + ':' + c); }   // (2026-12-23: each has its own words now, ui/fixit.locales.js)
+    const engine = [...new Set([...fs.readFileSync(path.join(here, '..', 'engine', 'cosmetics.py'), 'utf8').matchAll(/CosmeticsError\('([a-z_]+)'/g)].map(m=>'cosmetics_' + m[1]))].sort();
+    check(!cos.length && engine.length && engine.join() === [...P].sort().join() && L('Shop cosmetics: two of kind. code cosmetics_two_of_kind').includes('c-cosmetics_two_of_kind'),
+      `Help & errors: the ${P.length} codes of the shop’s teeth, nails and make-up (engine/cosmetics.py) have words of their own and an answer in every language: ` + cos.slice(0, 6).join(' ') + (engine.join() === [...P].sort().join() ? '' : ' engine: ' + engine));
+    const c = createHarness(true, new Map(), false, '&ch=1'), CQ = s=>c.root.querySelector(s), CA = s=>c.root.querySelectorAll(s), flush = () => new Promise(r=>setImmediate(r));   // the demo with Characters on
+    c.scenario('edit'); await flush(); c.click('[data-action="edCat"][data-cat="characters"]'); await flush();
+    check(CQ('#ch-help-more')?.dataset.faq === 't-look_npc' && say(CQ('#ch-help-more')) === EN.faqNav + ': ' + EN.faqQ_look_npc, 'Help & errors: Character Swap’s How to box links to “' + EN.faqQ_look_npc + '”');
+    c.click('#ch-help-more'); await flush();
+    check(CQ('#faq-page') && CA('.faq-sec').length === HP.sections.length && CQ('#faq-l-t-look_npc')?.attrs.open !== undefined && c.sandbox.HelpPage.state().go === '', 'Help & errors: that link opens the page with that answer open (and in view)');
+    c.click('[data-action="closeView"]'); await flush(); c.click('[data-action="edCat"][data-cat="lookbuilder"]'); await flush(); c.click('#lkb-help'); await flush();
+    check(CQ('#lkb-help-more')?.dataset.faq === 'look' && say(CQ('#lkb-help-more')) === EN.faqNav + ': ' + EN.faqS_look, 'Help & errors: How it works (Look builder, Character Studio) links to Characters and outfits');
+    c.click('#lkb-help-more'); await flush();
+    check(CQ('#faq-page') && CA('.faq-sec').length === 1 && CQ('#faq-s-look') && CA('#faq-s-look .faq-item').length === LOOK.length, 'Help & errors: that link opens Characters and outfits alone, all its answers');
+    check(c.fetches.length === 0, 'Help & errors: the links ask the engine nothing'); }
   check(h.fetches.length === 0, 'Help & errors: no request in the demo');
   console.log('PASS: 2.1.5 Help & errors: the page from the menu and from every error page, every error code in 10 languages, search and code lookup, no Save Garage word; the key tip and buttons on key errors; the key chip on top; a key error brings the key card into view.');
 }
@@ -13838,8 +14763,12 @@ async function undoLimitChecks() {
       const say = l => l.map(c=>`${c.src} ${c.who}: ${c.pick.length}`).join(', ') || 'none', full = [0, 1].every(n=>sent[1].some(c=>c.who === n && c.pick.length)); if (!full || J(sent[0]) !== J(sent[1])) tell(bad, scene, 'not opened:', say(sent[0]), '| opened:', say(sent[1])); }
     check(!bad.length,'3. Max everything without opening Clothes: both characters get the same clothes as with Clothes opened first: ' + bad.join(' / ')); }
   { // 4. a Remove taken back after a code has used the room it made: that would be 11 outfits
-    const t = await start(TEN, 'mine'), {r, oz} = t; r.click(`#oz-s-${P1} [data-action="ozRemove"]`); await put(t, A, '', `#oz-p-${P10}`); const inn = oz.btn('ozUnedit')?.attrs['data-slot']; mine(t); r.click(`#oz-s-${P1} [data-action="ozKeep"]`); const stays = oz.has(oz.place(P1),'gone'), said = oz.toast(), tab = mine(t), b = await t.prepare();
-    check(inn === P10 && stays && said.startsWith('! ') && named(b)?.clear?.join() === P1 && after(TEN, b) === 10 && /^My wardrobe 10\/10( |$)/.test(tab),`4. Remove, a code into the free place, Undo of the Remove: it stays removed and says why, never 11 outfits: ${after(TEN, b)} ${said} ${tab} ${J(named(b))}`);
+    const t = await start(TEN, 'mine'), {r, oz} = t; r.click(`#oz-s-${P1} [data-action="ozRemove"]`); await put(t, A, '', `#oz-p-${P10}`); const inn = oz.btn('ozUnedit')?.attrs['data-slot']; mine(t); r.click(`#oz-s-${P1} [data-action="ozKeep"]`); const stays = oz.has(oz.place(P1),'gone'), said = oz.text(oz.Q('#oz-fix')), tab = mine(t), b = await t.prepare();
+    // 2026-12-22 (No dead ends): it says why and offers the press that makes room (the code's place goes back as the save has it)
+    check(inn === P10 && stays && said.includes(EN.dbKeepAsk.split('{old}')[0]) && !!oz.Q('#oz-fix [data-action="ozFixGo"]') && named(b)?.clear?.join() === P1 && after(TEN, b) === 10 && /^My wardrobe 10\/10( |$)/.test(tab),`4. Remove, a code into the free place, Undo of the Remove: it stays removed, says why and offers the press, never 11 outfits: ${after(TEN, b)} ${said} ${tab} ${J(named(b))}`);
+    r.dispatch('click', oz.Q('#oz-fix [data-action="ozFixGo"]')); await t.settle(); const kept = !oz.has(oz.place(P1),'gone') && !!oz.Q('#oz-did'), b2 = await t.prepare();
+    r.click('#oz-did [data-action="ozFixUndo"]'); await t.settle(); const back = oz.has(oz.place(P1),'gone'), b3 = await t.prepare();
+    check(kept && !named(b2) && !b2?.outfitEditor?.lucia?.slots?.[P10] && after(TEN, b2) <= 10 && back && named(b3)?.clear?.join() === P1 && J(b3?.outfitEditor) === J(b?.outfitEditor),`4b. One press keeps the removed one (the code's place as the save has it), one line says so; Undo puts both back: ${kept} ${J(named(b2))} ${J(b2?.outfitEditor)} ${back} ${J(named(b3))}`);
     toOutfits(r, 'mine'); r.click(`#oz-s-${P10} [data-action="ozUnedit"]`); r.click(`#oz-s-${P1} [data-action="ozKeep"]`); check(oz.review() === NONE && !oz.has(oz.place(P1),'gone'),'4. With the code out again the Remove can be taken back: ' + oz.review()); }
   { // 5. a code in the place of "Police": that place is changed now, and Police's own card must not empty it once more
     const t = await start(TEN), {r, oz} = t; await put(t, A, P1); const said = oz.btn('ozUnedit'), tab = mine(t), one = oz.place(P1), shows = oz.text(one).includes(EN.ozChanged) && oz.text(one).includes('Instead of Police') && !one.querySelector('[data-action="ozRemove"]'), meter = oz.text(oz.Q('.oz-meter'));
@@ -13909,7 +14838,7 @@ async function undoLimitChecks() {
       if (way === 'Create made the room') { await create(t, P10); await wear(t); await press(t, 'ostHidOut'); } else await put(t, A, '', `#oz-p-${P10}`);
       mine(t); const inn = oz.has(oz.place(HID),'gone') && oz.text(oz.Q('.oz-meter')).startsWith('10 of 10'); let no = true;
       if (way === 'as in the save' || way === 'Empty') { await create(t, P10); await press(t, way === 'Empty' ? 'ostEmpty' : 'ostOrig'); }
-      else { if (way === 'changed, Undo') { await create(t, P10); await wear(t); } if (way === 'asked first') { await undoAt(t, HID, 'ozKeep'); no = oz.toast() === '! ' + EN.ozKeepNo && oz.has(oz.place(HID),'gone'); } await undoAt(t, P10); }
+      else { if (way === 'changed, Undo') { await create(t, P10); await wear(t); } if (way === 'asked first') { await undoAt(t, HID, 'ozKeep'); no = oz.text(oz.Q('#oz-fix')).includes(EN.dbKeepAsk.split('{old}')[0]) && !!oz.Q('#oz-fix [data-action="ozFixGo"]') && oz.has(oz.place(HID),'gone'); /* 2026-12-22: says why, offers the press */ } await undoAt(t, P10); }
       const rv = oz.review(), tab = mine(t), same = oz.Q('.oz-places').outerHTML === was, b = await t.prepare(); if (!inn || !no || rv !== NONE || tab !== 'My wardrobe 10/10' || !same || b) tell(bad, way, inn, no, rv, tab, same, J(b?.changes || null)); }
     check(!bad.length,'S1. The hidden outfit that made room comes back when the new outfit goes out again (both buttons in Create, Undo in My wardrobe, also after a change in Create): Prepare sends nothing: ' + bad.join(' / '));
     const t = await make([0,1,2], 'mine'), {r} = t; r.click(`#oz-s-${P1} [data-action="ozRemove"]`); await put(t, A, P1); await create(t, P1); await wear(t); await undoAt(t, P1); const b = await t.prepare(); check(J(named(b)) === list(3, 2, [P1]) && !b.outfitEditor,'S1. A Remove the user had set on the place himself comes back too: ' + J(named(b)) + ed(b)); }
@@ -13940,8 +14869,8 @@ async function undoLimitChecks() {
     // Also where the list can't empty that place itself. Either way the Outfit editor empties it (third review, N1: a place emptied
     // in Create that no outfit of the list goes into is the editor's empty outfit, as in the version before the second review)
     const bad = []; for (const can of [true, false]) { const t = await make(TEN, 'make', {}, can ? {} : {cat:(c, b)=>{ fill(TEN)(c, b); if (b.kind === 'outfits' && !b.inv) c.named.slots[0].clear = false; }}), {r, oz} = t; await create(t, P1); await press(t, 'ostEmpty'); await create(t, P10); await wear(t); const note = sayBad(t) ? notes(t) : ''; await undoAt(t, P1, can ? 'ozKeep' : 'ozUnedit');
-      const said = oz.toast(), tab = mine(t), b = await t.prepare(); if (note || said !== '! ' + EN.ozKeepNo || !/^My wardrobe 10\/10( |$)/.test(tab) || after(TEN, b) !== 10 || J(named(b)) !== 'null' || ed(b) !== `${P1},${P10}` || b.outfitEditor.lucia.slots[P1] !== null) tell(bad, can, note, said, tab, after(TEN, b), J(named(b)), ed(b)); }
-    check(!bad.length,'S5. Undo in My wardrobe never makes 11 outfits, it says why not: ' + bad.join(' / ')); }
+      const said = oz.text(oz.Q('#oz-fix')), tab = mine(t), b = await t.prepare(); if (note || !said.includes(EN.dbKeepAsk.split('{old}')[0]) || !/^My wardrobe 10\/10( |$)/.test(tab) || after(TEN, b) !== 10 || J(named(b)) !== 'null' || ed(b) !== `${P1},${P10}` || b.outfitEditor.lucia.slots[P1] !== null) tell(bad, can, note, said, tab, after(TEN, b), J(named(b)), ed(b)); }
+    check(!bad.length,'S5. Undo in My wardrobe never makes 11 outfits, it says why not and offers the press that makes room (2026-12-22): ' + bad.join(' / ')); }
   { // S6. an outfit that can't be saved holds Prepare back on every page: the bar says which one, and "Fix it" opens it
     let fail = true; const same = want => b => { const X = studio(want)(b); if (!b.who) X.looks[0].also = ['s' + P1]; return X; }, t = await make([0,1,2], 'make', {outfit_studio:same([0,1,2]), outfit_editor_check:b=>{ if (fail) throw {code:'busy', detail:''}; return fine(b); }}), {r, oz} = t, bar = () => oz.text(oz.Q('#bar-why')), off = () => oz.Q('.action-bar [data-action="patch"]').disabled;
     const before = bar(); await create(t, P1); await wear(t); await create(t, P2); r.click('[data-action="edCat"][data-cat="money"]'); await t.settle(); const said = bar(), no = off(), line = `Lucia · Place 1: ${EN.ozFixWhy.split(': ')[1]} ${EN.ozFix}`; fail = false; r.click('#bar-why [data-action="oeFix"]'); await t.settle();
@@ -14543,7 +15472,7 @@ async function outfitGuideChecks() {
       'In the game box (2026-12-12, the owner: "no need to always show it"): its texts are gone from all 10 languages, and its code and style from the page'); }
 
   // ---- save numbers as the game numbers them: SARC0000 is Manual save 1 (the page's one producer, slotLabel)
-  { const src = read('app.js').match(/function slotLabel\(file\) \{[^\n]*\}/)?.[0], slotLabel = src ? new Function(src + '; return slotLabel;')() : null;
+  { const src = read('app.js').match(/function slotLabel\(file\) \{[^\n]*\}/)?.[0], slotLabel = src ? new Function('t', 'tv', src + '; return slotLabel;')(k=>UI.en[k], (k, v)=>UI.en[k].replace(/\{(\w+)\}/g, (m, x)=>v[x])) : null;   // 2026-12-23: in the page's language (here English)
     check(slotLabel && slotLabel('sdimg_SAVEDATASARC0000') === 'Manual save 1' && slotLabel('sdimg_SAVEDATASARC0001') === 'Manual save 2' && slotLabel('SAVEDATASARC0009') === 'Manual save 10' && slotLabel('sdimg_SAVEDATASARC0014') === 'Manual save 15' && slotLabel('sdimg_sce_sdmemory') === 'Autosave' && slotLabel('') === 'Autosave',
       'Save numbers: SARC0000 is Manual save 1, SARC0009 Manual save 10; the Autosave stays "Autosave"'); }
 
@@ -14552,9 +15481,11 @@ async function outfitGuideChecks() {
   { const slot = (st, re) => (st.slots || []).find(s=>re.test(s.file)) || {}, box = r => ['.game-where', '.gw-not', '.gw-time', '.gw-date'].filter(c=>r.root.querySelector(c));
     const autoUp = (st, id) => { if (id !== 'upload') return; Object.assign(slot(st, /sce_sdmemory/), {modified:true, changes:[{kind:'gunkits', from:1, to:2}], editedAt:1795500000, menuSaved:1797075756}); slot(st, /SARC0002$/).menuSaved = 1796982662; };
     const q = await page('upload', {mod:autoUp}), bad = [];
-    for (const l of LANGS) { q.language(l); const T = UI[l], rows = q.root.querySelectorAll('.prepared-saves li'), man = rows.find(li=>say(li).includes('Manual save 3')), auto = rows.find(li=>say(li).includes('(Autosave) Fresh Start'));
+    for (const l of LANGS) { q.language(l); const T = UI[l], rows = q.root.querySelectorAll('.prepared-saves li'), man = rows.find(li=>say(li).includes(T.atSlotManual.replace('{n}', 3))), auto = rows.find(li=>say(li).includes('(Autosave) Fresh Start'));
       if (!(man && auto && !box(q).length && !/In the game|Load Game|not Continue/.test(say(q.root.querySelector('.prepared-saves'))) && q.root.querySelectorAll('.gw-sync').length === 1 && say(q.root.querySelector('.prepared-saves .gw-sync')) === T.gwSync)) bad.push(l + ': ' + J([!!man, !!auto, box(q), say(q.root.querySelector('.gw-sync'))])); }
     check(!bad.length,'Upload page, 10 languages: a manual save and the edited Autosave go up with no "In the game" box, no old-date line; PS Plus auto-sync once under the list: ' + bad.join(' / '));
+    // 2026-12-23 APPTEXT (fault 22): no look change (a gun kit only): no "load it two times" line
+    check(!q.root.querySelector('#up-twice'),'Upload page: a gun kit alone gets no "load this save two times" line');
     q.language('en'); check(say(q.root.querySelectorAll('.prepared-saves li').find(li=>say(li).includes('Back to the Coast'))?.querySelector('small')) === 'Manual save 3','Upload page: the save swapped into SARC0002 is named Manual save 3');
     const d = await page('done_phone', {mod:(st, id)=>{ if (id !== 'done_phone') return; slot(st, /SARC0001$/).menuSaved = 1796766460; slot(st, /SARC0002$/).menuSaved = 1796982662; }}), bad2 = [];
     for (const l of LANGS) { d.language(l); const T = UI[l], rows = d.root.querySelectorAll('#done-saves li');
@@ -14563,6 +15494,14 @@ async function outfitGuideChecks() {
     const p = await page('uploaded', {mod:st=>{ slot(st, /SARC0002$/).menuSaved = 1796982662; }});
     check(p.root.querySelectorAll('#done-saves li').length === 1 && !box(p).length && p.root.querySelectorAll('.gw-sync').length === 1,
       'Upload complete after a Save Swap: one save, no "In the game" box, PS Plus auto-sync once: ' + say(p.root.querySelector('#done-saves'))); }
+  { // 2026-12-23 APPTEXT (fault 22, the owner: "sometimes you need to load 2 times. It has to be mentioned"): tattoos, clothes or a
+    // body change in a prepared save: one line on the Upload page, in the page's language
+    const bad = [];
+    for (const kind of ['tattoos', 'npcwear', 'wearnow', 'barber', 'outfit_editor']) {
+      const q = await page('upload', {mod:(st, id)=>{ if (id === 'upload') Object.assign((st.slots || []).find(s=>/SARC0002$/.test(s.file)) || {}, {modified:true, changes:[{kind, from:0, to:2}], editedAt:1795500000}); }});
+      for (const l of LANGS) { q.language(l); const T = UI[l], el = q.root.querySelector('#up-twice');
+        if (!(el && say(el).includes(T.atTwice) && say(el).includes(T.atTwiceWhy) && q.root.querySelectorAll('#up-twice').length === 1)) bad.push(kind + '/' + l + ': ' + (el ? say(el) : 'none')); } }
+    check(!bad.length,'Upload page, 10 languages: tattoos, NPC clothes, Wear now, hair or outfits in the save: one line says to load it two times in the game: ' + bad.join(' / ')); }
 
   // ---- how to wear a new outfit: an outfit of the game's list added (its card, My wardrobe, the Review), in 10 languages
   { const q = await page('test_mode'), z = ozKit(q), news = () => q.root.querySelectorAll('.oz-place.on').map(p=>Number(say(p.querySelector('.oz-num')) || 0)).sort((a, b)=>a - b);
@@ -15268,8 +16207,8 @@ async function npcRoomChecks() {
       'FREE A PLACE: its 19 words in all 10 languages (2.1.17: and the 9 of the steps), the same {name}/{n}/{m}/{who} in each, translated');
     const CT = createHarness(false).sandbox.CharactersTab?.COPY, APP = fs.readFileSync(path.join(here, 'app.js'), 'utf8');
     const own = l => { const c = C[l], ch = CT?.[l]; return c.nwRoomHow1.includes(c.nwFree) && c.nwRoomHow3.includes(c.nwPut) && (!ch || [c.nwRoomHow2, c.nwRoomHowLook].every(x=>x.includes(ch.back) && x.includes(ch.name)))
-      && c.nwFitRoom1.includes('← Back to edit') && c.nwFitRoom1.includes(c.nwTab) && c.nwFitRoom2.includes(c.nwPut) && c.nwFitRoom2.includes(c.nwFree) && c.nwFitRoom3.includes(c.generate); };
-    check(APP.includes("button('← Back to edit','editAgain'") && LANGS.every(own) && !/keep your backup/i.test(LANGS.map(l=>KEYS.map(k=>C[l][k]).join(' ')).join(' ')),
+      && c.nwFitRoom1.includes(c.atBackEdit) && c.nwFitRoom1.includes(c.nwTab) && c.nwFitRoom2.includes(c.nwPut) && c.nwFitRoom2.includes(c.nwFree) && c.nwFitRoom3.includes(c.generate); };
+    check(APP.includes("button(t('atBackEdit'),'editAgain'") && LANGS.every(own) && !/keep your backup/i.test(LANGS.map(l=>KEYS.map(k=>C[l][k]).join(' ')).join(' ')),
       'No room left (2.1.17): the steps name the page’s own buttons in every language (Free this place, Put it on, Back to {who}, Character Swap, ← Back to edit, NPC clothes, Prepare changes); no "keep your backup" line', LANGS.filter(l=>!own(l)).join());
   }
   console.log('PASS: 2.1.15 FREE A PLACE (Trial): with no room left, what uses the 10 places in plain words; "Free this place" only where safe; pressed: counted, reviewed, sent as {inv, free}; nothing to free: one plain line; 10 languages. 2.1.17 CACHE ROOM: the same room for Lucia and Jason, the places past 22 listed, the numbered steps with the real button names.');
@@ -15469,6 +16408,11 @@ async function npcBuildChecks() {
     'Build from IDs: the ids no table places say "Never seen" (with Use anyway), a decoration why it stays out; no piece is named 18+ (the pasted text stays as typed)');
   check(deep(el(g, 'lkb-ids-match')).includes('This is Bella, Jack of Hearts dancer.') && el(g, 'lkb-ids-card') && !el(g, 'lkb-ids-npc') && deep(el(g, 'lkb-ids-sum')).includes('37 of 46 IDs can go in for Lucia'),
     'Build from IDs: the list IS Bella’s card: it offers her card (no NPC of its own)', deep(el(g, 'lkb-ids-sum')));
+  // 2026-12-22 (2.2.0) Wear it now is the default way, and there a look nobody has tried gets the closest pieces instead (the box counts
+  // those, from her card's rows; this demo has no card of Bella). The 2.1.17 line below is the one of Characters writing her own clothes:
+  // the way of a save where Wear it now can't be told (S.way); the same for the NPC from IDs below (with Wear it now it goes in with its
+  // clothes, as their closest pieces: lkbIdsNpc), until My NPCs
+  check(LB._state.way === 'now', 'Build from IDs: Wear it now is the way at first'); LB._state.way = 'outfit';
   g.click('#lkb-ids-card'); await settle();
   const L = () => LB._state.look[0];
   // (2.1.17 LOOK CLOTHES THAT SHOW: none of Bella's 8 clothes has drawing data ('fit' 0 of 8, as the engine says), so her card goes in
@@ -15476,9 +16420,8 @@ async function npcBuildChecks() {
   check(!pop() && L().face === 'bella' && L().dressed === false && !L().npc && el(g, 'lkb-dress')?.checked === false && el(g, 'lkb-dress').disabled
     && deep(el(g, 'lkb-dress-say')).replace(/\s+/g, ' ').includes(EN.dressFitNone.replace('{m}', '8')) && g.root.querySelectorAll('#lkb-app .lkb-row').some(r=>deep(r).includes('Bella, Jack of Hearts dancer')),
     'Build from IDs: Use Bella: her card is the face of the draft (2.1.17: none of her clothes can show: the box is off, its line says why)', deep(el(g, 'lkb-dress-say')));
-  g.click('#lkb-make'); await settle(); g.click('#lkb-put'); await settle(); await settle();
-  check(rl(g).includes('Lucia → Bella, Jack of Hearts dancer') && g.sandbox.LookBuilder && deep(el(g, 'lkb-msg')).includes('In your changes now'), 'Build from IDs: put in, Bella is Characters’ own pick', rl(g).slice(0, 200));
-  g.click('#lkb-close'); await settle();
+  await handOver(g, settle);
+  check(rl(g).includes('Lucia → Bella, Jack of Hearts dancer') && deep(el(g, 'lkb-state')).includes(LB.words().stOk), 'Build from IDs: a moment later Bella is Characters’ own pick, in the changes', rl(g).slice(0, 200));
   // a list that is no card: an NPC of its own (Bella without her skin, named)
   g.click('#lkb-ids'); await settle();
   ta().value = BELLA_TEXT.replace(/- Skin [^\n]*\n/, ''); g.dispatch('input', ta()); await settle(); g.click('#lkb-ids-read'); await settle();
@@ -15498,28 +16441,26 @@ async function npcBuildChecks() {
   check(el(g, 'lkb-dress').disabled && !el(g, 'lkb-dress').checked && deep(el(g, 'lkb-dress-say')).replace(/\s+/g, ' ').includes(EN.dressFitNone.replace('{m}', '8'))
     && LB._state.ids.res?.pieces.filter(x=>x.cat === 'clothes').every(x=>x.shows === false),
     'Build from IDs 2.1.17: each clothes piece read says whether it can show; none of the NPC’s 8 can: the switch is off and its line says why', deep(el(g, 'lkb-dress-say')));
-  g.click('#lkb-make'); await settle();
-  check(deep(pop()).includes('the NPC Neon Bella') && !deep(pop()).includes('the NPC Neon Bella (with their clothes)') && deep(pop()).includes(EN.npcWarn),
-    'Build from IDs: Put in my save says the NPC goes in (2.1.17: not "with their clothes": none of them can show), and what to know', deep(pop()).slice(0, 300));
-  g.click('#lkb-put'); await settle(); await settle();
+  check(deep(el(g, 'lkb-goodlist')).includes(EN.npcWarn), 'Build from IDs: Good to know says what to know of an NPC from IDs', deep(el(g, 'lkb-goodlist')).slice(0, 300));
+  await handOver(g, settle);
   const CH = () => g.sandbox.CharactersTab;
-  check(rl(g).includes('Lucia → Neon Bella') && rl(g).includes('NPC from IDs') && !rl(g).includes('Lucia → Bella, Jack of Hearts dancer'),
+  // 2026-12-23 (DEADA): an NPC put on says it in one sentence, with the clothes that come along or without clothes
+  check([g.sandbox.UI_COPY.en.fxLookWithout, g.sandbox.UI_COPY.en.fxLookWith].some(w=>rl(g).includes(w.replace('{who}', 'Lucia').replace('{name}', 'Neon Bella').split(',')[0])) && rl(g).includes('NPC from IDs') && !rl(g).includes('Lucia → Bella, Jack of Hearts dancer'),
     'Build from IDs: put in, the NPC takes the card’s place as Characters’ own pick, in the Review', rl(g).slice(0, 300));
   // review of 69080f3: none of its clothes can show, so the Review says "without their clothes" (not "with"), and the card counts no clothes
   { const said = rl(g).replace(/\s+/g, ' ');
-    check(said.includes('Lucia → Neon Bella · NPC from IDs · without their clothes') && !said.includes('Neon Bella · NPC from IDs · with their clothes'),
+    check(said.includes(g.sandbox.UI_COPY.en.fxLookWithout.replace('{who}', 'Lucia').replace('{name}', 'Neon Bella') + ' · NPC from IDs') && !said.includes('Neon Bella, with '),   // 2026-12-23 (DEADA): one sentence
       'Build from IDs: the Review says the NPC goes in without its clothes (none of them can show)', said.slice(0, 300)); }
   const NK = L().npc.face.length + L().npc.hair.length + L().npc.body.length;   // (review of 69080f3: what Characters' card counts, no clothes)
-  g.click('#lkb-close'); await settle();
   // Characters: the NPC is its pick there, with the way to take it out; the change it sends
   g.click('[data-action="edCat"][data-cat="characters"]'); await settle();
   check(el(g, 'ch-npc-0') && deep(el(g, 'ch-npc-0')).includes('Lucia → Neon Bella, an NPC from IDs') && el(g, 'ch-npc-off-0'), 'Build from IDs: Characters shows the NPC picked for Lucia, and Take it out of this edit');
-  check(deep(el(g, 'ch-npc-0')).replace(/\s+/g, ' ').includes('Built in the Look builder from ' + NK + ' pieces.'), 'Build from IDs: Characters\' card of the NPC counts its face, hair and body, no clothes (none can show: ' + NK + ')', deep(el(g, 'ch-npc-0')));
+  check(deep(el(g, 'ch-npc-0')).replace(/\s+/g, ' ').includes('Built in the Character Studio from ' + NK + ' pieces.'), 'Build from IDs: Characters\' card of the NPC counts its face, hair and body, no clothes (none can show: ' + NK + ')', deep(el(g, 'ch-npc-0')));
   check(!g.root.querySelector('#ch-npc-1'), 'Build from IDs: nothing for Jason');
   g.click('#ch-npc-off-0'); await settle();
   check(!el(g, 'ch-npc-0') && !rl(g).includes('Neon Bella'), 'Build from IDs: taken out, the Review has no NPC any more');
-  // My NPCs: the code, made and read back; a code pasted; a typo; not a code
-  g.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle(); g.click('#lkb-mine'); await settle();
+  // My NPCs: the code, made and read back; a code pasted; a typo; not a code (2026-12-22: from here on the default way again, Wear it now)
+  LB._state.way = 'now'; g.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle(); g.click('#lkb-mine'); await settle();
   check(deep(pop()).includes(EN.myNpcs) && pop().querySelector('[data-action="lkbNpcUse"]') && el(g, 'lkb-npc-code'), 'My NPCs: under My looks, with Use, Copy code, Delete and Add a code');
   g.click('#lkb-pop [data-action="lkbNpcCode"]'); await settle();
   const code = (el(g, 'lkb-npc-out')?.textContent || '').trim(), back = LB.npcCode.read(code);
@@ -15561,7 +16502,7 @@ async function npcBuildChecks() {
     const nm3 = el(g, 'lkb-ids-name'); nm3.value = 'Bella Plus'; g.dispatch('input', nm3); g.click('#lkb-ids-npc'); await settle();
     check(L().face === 'npc' && L().npc?.anyway?.deadbeef === 'brows' && L().npc.face.some(k=>k[0] === 'deadbeef' && k[1] === '44e21c90') && kept()[0]?.npc.anyway?.deadbeef === 'brows',
       'Use anyway (Build from IDs): the NPC holds the piece in its face and the pick, also in My NPCs', JSON.stringify(L().npc?.anyway));
-    g.click('#lkb-make'); await settle(); g.click('#lkb-put'); await settle(); await settle(); g.click('#lkb-close'); await settle();
+    await handOver(g, settle);
     const C2 = LB._state.h?.ch?.(), ch2 = C2?.change(0);   // the page's own Characters (the Look builder's host hands it over)
     check(C2?.npcOf(0)?.anyway?.deadbeef === 'brows' && ch2?.npc?.anyway?.deadbeef === 'brows' && rl(g).includes('Bella Plus') && rl(g).includes('1 never seen (used anyway)'),
       'Use anyway (Build from IDs): Characters keeps the pick, Prepare\'s change sends it (the engine checks it again), the Review says 1 never seen', [JSON.stringify(ch2?.npc?.anyway), rl(g).slice(0, 300)]);
@@ -15668,12 +16609,14 @@ async function npcBuildChecks() {
     check(!('open' in el(g, 'lkb-howto-eyes').attrs) && !('open' in el(g, 'lkb-howto-ker').attrs) && ['eyes', 'ker'].every(id=>el(g, 'lkb-howto-' + id).querySelector('summary')?.attrs['data-action'] === 'lkbHowTo'),
       'How to: both closed at first, each summary tells the page it was opened');
     const GAME = 'In the game, open “Load Game” and pick this save by hand.';
-    // (the review of 2.1.17: the Kerosene steps also say where Build from IDs is, in Look builder: W2.name is asked of both now)
-    const real = (l, t) => { const a = U[l]['faqA_' + t], T = NW[l]; return [T.ids, T.idsRead, T.useNpc, T.apply, U[l].generate, U[l].upload, W2.putGo, W2.name].every(x=>x && a.includes(x)) && (t !== 'ed_eyes' || [T.r_eyes, T.eyesBlue].every(x=>a.includes(x))); };
+    // (the review of 2.1.17: the Kerosene steps also say where Build from IDs is: its page's name is asked of both now)
+    // 2026-12-23: the page is the Character Studio, and every pick counts at once: no Apply step to name any more
+    if (!U.en.csName) new vm.Script(fs.readFileSync(path.join(here, 'studio.locales.js'), 'utf8'), {filename:'studio.locales.js'}).runInContext(g.sandbox);
+    const real = (l, t) => { const a = U[l]['faqA_' + t], T = NW[l]; return [T.ids, T.idsRead, T.useNpc, U[l].generate, U[l].upload, U[l].csName].every(x=>x && a.includes(x)) && !a.includes(W2.name) && (t !== 'ed_eyes' || [T.r_eyes, T.eyesBlue].every(x=>a.includes(x))); };
     const badHow = langs.flatMap(l=>['ed_eyes', 'ed_kerosene'].filter(t=>{ const s = steps(l, t); return s.length < 3 || s.length > 6 || s.some(x=>!x.trim()) || !real(l, t) || s.at(-1) !== steps(l, 'ed_eyes').at(-1); }).map(t=>l + ':' + t));
     check(!badHow.length && steps('en', 'ed_eyes').at(-1) === GAME && steps('en', 'ed_kerosene').at(-1) === GAME && steps('en', 'ed_kerosene')[0].includes('“Save Person You\'re Facing”') && steps('en', 'ed_kerosene')[1].includes('saved_npcs.ini')
-      && steps('en', 'ed_kerosene')[2].includes('“Build from IDs” (in “Look builder”)'),
-      'How to: 3 to 6 steps, each with the real button names of its language (Look builder, Build from IDs, Read the IDs, Use as my NPC, Apply to my save, Put it in, Prepare changes, Start upload; Eyes and Blue for the eyes), the game step last (Load Game, by hand)', badHow.join());
+      && steps('en', 'ed_kerosene')[2].includes('“Build from IDs” (in “Character Studio”)'),
+      'How to: 3 to 6 steps, each with the real button names of its language (Character Studio, Build from IDs, Read the IDs, Use as my NPC, Prepare changes, Start upload; Eyes and Blue for the eyes), the game step last (Load Game, by hand)', badHow.join());
     for (const lang of langs) {
       g.language(lang); await settle(); g.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle(); g.click('#lkb-ids'); await settle();
       const T = NW[lang], c = chipsE();
@@ -15710,8 +16653,7 @@ async function npcBuildChecks() {
     const asked = sent.find(x=>x.url === '/api/npc_ids');
     check(asked && asked.body.who === 'lucia' && asked.body.text === t2.value && el(r, 'lkb-ids-npc'), 'Build from IDs: the list goes to the engine as it was typed, for Lucia');
     const nm2 = el(r, 'lkb-ids-name'); nm2.value = 'Neon Bella'; r.dispatch('input', nm2); r.click('#lkb-ids-npc'); await settle();
-    r.click('#lkb-make'); await settle(); r.click('#lkb-put'); await settle(); await settle(); r.click('#lkb-close'); await settle();
-    r.click('[data-action="patch"]'); await settle();
+    r.click('[data-action="patch"]'); await settle(); await settle();   // (2026-12-23: Prepare right after the pick: it takes what was just picked along)
     const ch = (sent.find(x=>x.url === '/api/patch')?.body.changes || []).find(c=>c.src === 'characters' && c.inv === 0);
     // (review of 69080f3, on purpose: none of the NPC's 8 clothes can show, so it is sent without them: clothes false; its list of
     // clothes still goes with it, as every NPC's; until then clothes was true here and the engine put none of them on)
@@ -15741,8 +16683,7 @@ async function npcBuildChecks() {
     check(asks.length === 2 && !('eyes' in asks[0].body) && asks[1].body.eyes === '56fa904d' && asks[1].body.text === t4.value && asks[1].body.who === 'lucia',
       'Eyes: the first read sends no eyes; the pick goes to the engine as eyes 56fa904d, with the text as typed', JSON.stringify(asks.map(x=>x.body.eyes)));
     const nm6 = el(r, 'lkb-ids-name'); nm6.value = 'Blue Bella'; r.dispatch('input', nm6); r.click('#lkb-ids-npc'); await settle();
-    r.click('#lkb-make'); await settle(); r.click('#lkb-put'); await settle(); await settle(); r.click('#lkb-close'); await settle();
-    r.click('[data-action="patch"]'); await settle();
+    r.click('[data-action="patch"]'); await settle(); await settle();   // (2026-12-23: Prepare right after the pick: it takes what was just picked along)
     const ch = (sent.find(x=>x.url === '/api/patch')?.body.changes || []).find(c=>c.src === 'characters' && c.inv === 0);
     check(ch && ch.look === 'npc' && ch.npc?.name === 'Blue Bella' && ch.npc.face.length === 6 && ch.npc.face.some(k=>k[0] === '56fa904d' && k[1] === '44e21c90') && !ch.npc.face.some(k=>k[0] === '9489247f'),
       'Eyes: Prepare sends the NPC with the eyes picked (56fa904d in the place of 9489247f)', JSON.stringify(ch?.npc?.face)); }

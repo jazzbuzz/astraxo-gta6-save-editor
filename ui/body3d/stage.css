@@ -81,3 +81,7 @@
   .b3:not(.b3-motion) .b3-wait::before{animation:none}
   .b3:not(.b3-motion) .b3-line,.b3:not(.b3-motion) .b3-label,.b3:not(.b3-motion) .b3-dot,.b3:not(.b3-motion) .b3-dot i{transition:none}
 }
+
+/* 2026-12-22 the dressed figure on the Body Sliders page (body-page.js, "My look"): the page has its own buttons over the figure, so the outfit stage's own rows are not shown there */
+.bd-dressed { position: absolute; inset: 0; }
+.bd-dressed .s3d-top, .bd-dressed .s3d-cams, .bd-dressed .s3d-hint { display: none !important; }

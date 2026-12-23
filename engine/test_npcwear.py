@@ -53,7 +53,8 @@ PART C, refused with no change: a full cache, a save without the cache, the data
   2.1.17 PAST ENTRY 22 (npcwear's module text): with no empty place 12..21 and no place of ROOM left, a record goes in as a new
   entry after the last one, in the order the pieces go on, never more than CACHE_MAX (45) entries: so the cases that expected
   'no_cache_room' for a full zone now expect that, exactly (the entries after the last one, read back, the same again nothing,
-  the way back takes exactly them out), and a cache at the cap still gives 'no_cache_room'. ROOM's own cases are built at the
+  the way back takes exactly them out), and a cache at the cap gives 'no_cache_room' only when nothing may give way (2.2.0 SPARE: else
+  the record stay_on ranks last gives its place, named: at_cap). ROOM's own cases are built at the
   cap (build(): no place after the last entry there), so ROOM alone decides them as before; one more case without the cap: the
   jeans after the last entry, no record of ROOM's touched. A record of ours past 22 in another of its texts (VIce's) is
   written again there ('refreshed'); another text than ours past 22 is still cache_conflict.
@@ -137,6 +138,25 @@ def refused(fn):
     except N.NpcWearError as e:
         return e.code
     return None
+
+
+def at_cap(b, kit, keep=(), inv=1, never=()):
+    """2.2.0 SPARE (stay_on.py; until then 'no_cache_room' at the cap): the piece takes the place of the record stay_on ranks last: 'gave',
+    the piece that gave way named, at 12..21 or past 22 (never 0..11, 22 or a place in keep), the list as long as before, every other entry
+    byte for byte; or no_cache_room, nothing written, when only the face, clothes worn or pieces of this step are left."""
+    try:
+        out, log = N.apply(b, [{'inv': inv, 'kit': kit}])
+    except N.NpcWearError as e:                       # (refused only when stay_on.spare finds nothing that may give way)
+        import stay_on as SO
+        if e.code != 'no_cache_room':
+            return False
+        _, s_, ia_, ii_ = parts(b)
+        st = N._state(s_[ia_], s_[ii_], inv)
+        return SO.spare(s_[ia_], st, inv, st['cache'][1], {kit}) is None
+    cache = lambda x: CL.worn_state(parts(x)[1][parts(x)[2]], N.WHO[inv])['cache'][1]      # noqa: E731
+    old, new, p = cache(b), cache(out), log[0]['pieces'][0]
+    return (p['record'] == 'gave' and p.get('gave') not in never and p['at'] >= 12 and p['at'] != 22 and p['at'] not in keep and bool(p.get('gaveName')) and p.get('gave') == N._kitid(old[p['at']])
+            and len(new) == len(old) and new[p['at']] == W[kit] and all(x == y for i, (x, y) in enumerate(zip(old, new)) if i != p['at']))
 
 
 JEANS, BASE, BOTTOMS = 'c3eec7e4', '44e21c90', '7b3af719'
@@ -242,7 +262,8 @@ check(len(jv) == 21 and not any(legs(rows) for *_, rows in jv) and len(nk) == 21
       "the Niko recipe's cargo pants (the game's own text, PS5-confirmed) in all 21")
 check(all(len(legs(rows)) == 1 and legs(rows) == legs(nk[st]) and sum(bin(w).count('1') for w in legs(rows)[0][1:]) >= 150
           for st, _, _, rows in jw), 'A: the jeans as written hide (most of) the legs skin in every state, as the cargo pants of that state do')
-RESAVE = Path(os.path.expanduser('~')) / 'GTA6SaveEditor' / 'consoles' / 'BC33296FC6A8' / 'sessions' / '20261219-095953' / 'dec' / 'sdimg_SAVEDATASARC0001' / 'SARC0001'
+CONSOLE = next(iter((Path(os.path.expanduser('~')) / 'GTA6SaveEditor' / 'consoles').glob('*')), Path('none'))
+RESAVE = CONSOLE / 'sessions' / '20261219-095953' / 'dec' / 'sdimg_SAVEDATASARC0001' / 'SARC0001'
 if RESAVE.exists():
     e0, s0, *_ = M._load(RESAVE.read_bytes())
     gj = [e for e in CL.worn_state(s0[M._sec(e0, N.SEC_LOOKS)], 'jason')['cache'][1] if CL._kitid(e) == JEANS]
@@ -277,7 +298,7 @@ check(e is not None and e.code == 'bad_request', 'A: the library editor refuses 
 src = (HERE / 'app.py').read_text('utf-8')
 check(src.count("body.get('npcWear')") == 2 and src.count("'/api/npcwear'") == 1 and 'npcwear=None' in src
       and "data, nw_n, nw_room, nw_legs = _npcwear_apply(data, npcwear, pol)" in src
-      and src.index('_npcwear_apply(data, npcwear') > src.index('_list_and_editor(first, todo, oe, mp)'),
+      and src.index('_npcwear_apply(data, npcwear') > src.index('_list_and_editor(first, todo, oe, mp'),
       'A: both /api/patch routes hand npcWear on, after money.patch and the Outfit editor; the read route is there')
 # 2.1.11 ROOM: the pieces taken out to make room reach the Upload step (slot.madeRoom) in the page's words, 10 languages
 js, loc = (HERE.parent / 'ui' / 'app.js').read_text('utf-8'), (HERE.parent / 'ui' / 'npcwear.locales.js').read_text('utf-8')
@@ -712,9 +733,9 @@ fcs, fce = CL.worn_state(full, 'jason')['cache'][0]
 capped = with_app(full[:fce - 1] + b''.join(b',' + filler for _ in range(N.CACHE_MAX - n_full)) + full[fce - 1:])
 check(N.CACHE_MAX == 45 and len(CL.worn_state(parts(capped)[1][ia], 'jason')['cache'][1]) == N.CACHE_MAX
       and {x['inv']: x for x in N.read(capped)}[1]['past'] == 0 and {x['inv']: x for x in N.read(with_app(full))}[1]['past'] == N.CACHE_MAX - n_full
-      and refused(lambda: N.apply(capped, [{'inv': 1, 'kit': JEANS}])) == 'no_cache_room',
-      "C: 12..21 full and the cache at 45 entries (the cap, Nicole's PS5-seen cache): no_cache_room, nothing written; read()'s 'past' says "
-      "how many can still go after the last entry")
+      and refused(lambda: N.apply(capped, [{'inv': 1, 'kit': JEANS}])) != 'no_cache_room' and at_cap(capped, JEANS),
+      "C: 12..21 full and the cache at 45 entries (the cap, Nicole's PS5-seen cache): 2.2.0 SPARE: the jeans take the place of the "
+      "record ranked last, named, nothing else written (before: no_cache_room); read()'s 'past' says how many can still go after the last entry")
 cspan = st['cache'][0]
 short = M._splice(t, [(st['spans'][22][0] - 1, st['spans'][22][1], b'')])          # entry 22 and its comma gone: 22 entries
 check(refused(lambda: N.apply(with_app(short), [{'inv': 1, 'kit': JEANS}])) == 'layout', 'C: a cache of 22 entries: layout')
@@ -997,8 +1018,8 @@ def room_checks():
 
     def cb():  # every record named by the saved outfit: nothing to take over, refused (at the cap)
         fb, _ = build(t0, [W[k] for k in R] + [W[k] for k in G[:n - len(R)]], saved_kits=R + G[:n - len(R)])
-        check(jas(fb)[0]['free'] == 0 and refused(lambda: N.apply(fb, [{'inv': 1, 'kit': JEANS}])) == 'no_cache_room',
-              'C ROOM: every record named by a saved outfit: free 0, no_cache_room, nothing written')
+        check(jas(fb)[0]['free'] == 0 and at_cap(fb, JEANS),
+              'C ROOM: every record named by a saved outfit: free 0 (ROOM takes none), at the cap SPARE or no_cache_room')
 
     def cb2():  # 2.1.17 PAST ENTRY 22: the same without the cap: ROOM takes nothing, the jeans' record goes after the last entry
         fb, _ = build(t0, [W[k] for k in R] + [W[k] for k in G[:n - len(R)]], saved_kits=R + G[:n - len(R)], cap=False)
@@ -1018,22 +1039,22 @@ def room_checks():
 
     def cd():  # a record of ours nothing uses in the game's own part (entry 5): never taken
         fd, _ = build(t0, [W[k] for k in G[:n]], saved_kits=G[:n], at5=W[R[0]])
-        check(jas(fd)[0]['free'] == 0 and refused(lambda: N.apply(fd, [{'inv': 1, 'kit': JEANS}])) == 'no_cache_room',
-              'C ROOM: a record of ours nothing uses in entry 5 (the game\'s part): never taken, no_cache_room')
+        check(jas(fd)[0]['free'] == 0 and at_cap(fd, JEANS, keep=range(12)),
+              'C ROOM: a record of ours nothing uses in entry 5 (the game\'s part): never taken (ROOM nor SPARE), at the cap SPARE or no_cache_room')
 
     def ce():  # a text that is not one of ours (the game's own, here one space more): never taken
         fe, _ = build(t0, [W[R[0]][:-1] + b' }'] + [W[k] for k in G[:n - 1]], saved_kits=G[:n - 1])
-        check(jas(fe)[0]['free'] == 0 and refused(lambda: N.apply(fe, [{'inv': 1, 'kit': JEANS}])) == 'no_cache_room',
-              'C ROOM: a record of that piece in another text than ours: never taken, no_cache_room')
+        check(jas(fe)[0]['free'] == 0 and at_cap(fe, JEANS),
+              'C ROOM: a record of that piece in another text than ours: never taken by ROOM, at the cap SPARE or no_cache_room')
 
     def cg():  # review 2026-12-19: a record that is the game's own bytes, named by nothing, no row, then a stored row: never taken
         fg, _ = build(t0, [W[k] for k in G[:n]], saved_kits=G[1:n])
         fg2, _ = build(t0, [W[k] for k in G[:n]], saved_kits=G[1:n], inv=stored(s0[ii0], 1, G[0]))
-        check(jas(fg)[0]['free'] == 0 and refused(lambda: N.apply(fg, [{'inv': 1, 'kit': JEANS}])) == 'no_cache_room'
+        check(jas(fg)[0]['free'] == 0 and at_cap(fg, JEANS)
               and len(rows_kit(fg2, G[0])) == 1 and jas(fg2)[0]['free'] == 0
-              and refused(lambda: N.apply(fg2, [{'inv': 1, 'kit': JEANS}])) == 'no_cache_room',
+              and at_cap(fg2, JEANS),
               "C ROOM: a record that is the game's own bytes (%s; the game writes it for a cap bought in a shop too), named by "
-              "nothing, with no row or a stored row: never taken" % G[0])
+              "nothing, with no row or a stored row: never taken by ROOM, at the cap SPARE or no_cache_room" % G[0])
 
     def ch():  # review: the item wheel (ScriptOutfits) names pieces by SIGNED ids; one of ours there blocks its place (here
         # the jeans' record, c3eec7e4 past 0x80000000, and a top asked)
@@ -1045,15 +1066,15 @@ def room_checks():
         fh0, blanks = build(t0, [W[JEANS]] + [W[k] for k in G[:n - 1]], saved_kits=G[:n - 1])
         o0, l0 = N.apply(fh0, [{'inv': 1, 'kit': '41e002f4'}])
         check(jas(fh0)[0]['free'] == 1 and [(p['record'], p['at'], p.get('over')) for p in l0[0]['pieces']] == [('reused', blanks[0], JEANS)]
-              and jas(fh)[0]['free'] == 0 and refused(lambda: N.apply(fh, [{'inv': 1, 'kit': '41e002f4'}])) == 'no_cache_room',
-              'C ROOM: a piece of ours on the item wheel as a signed id (%d): its place is not free, no_cache_room (free and taken '
+              and jas(fh)[0]['free'] == 0 and at_cap(fh, '41e002f4'),
+              'C ROOM: a piece of ours on the item wheel as a signed id (%d): its place is not free, at the cap SPARE or no_cache_room (free and taken '
               'without it)' % (int(JEANS, 16) - 2 ** 32))
 
     def ci():  # review: a row of the piece in the other character's (Lucia's) clothing table, not worn: its place is not free
         fi, _ = build(t0, [W[R[0]]] + [W[k] for k in G[:n - 1]], saved_kits=G[:n - 1], inv=stored(s0[ii0], 0, R[0]))
         check(any(x['item'] == int(R[0], 16) for x in rows_of(fi, 0)) and jas(fi)[0]['free'] == 0
-              and refused(lambda: N.apply(fi, [{'inv': 1, 'kit': JEANS}])) == 'no_cache_room',
-              "C ROOM: Lucia's stored row of the piece blocks Jason's place: free 0, no_cache_room")
+              and at_cap(fi, JEANS),
+              "C ROOM: Lucia's stored row of the piece blocks Jason's place: free 0, at the cap SPARE or no_cache_room")
 
     def cj():  # review: two pieces in one step take two places, in order; every check of B, the way back exact
         two = R[:2]
@@ -1068,9 +1089,9 @@ def room_checks():
     def cl():  # review 2: a story outfit's piece (8f35d980, The Cartel Heist dress trousers) with a stored row: never taken
         fl_, _ = build(t0, [W['8f35d980']] + [W[k] for k in G[:n - 1]], saved_kits=G[:n - 1], inv=stored(s0[ii0], 1, '8f35d980'))
         check(len(rows_kit(fl_, '8f35d980')) == 1 and jas(fl_)[0]['free'] == 0
-              and refused(lambda: N.apply(fl_, [{'inv': 1, 'kit': JEANS}])) == 'no_cache_room',
+              and at_cap(fl_, JEANS),
               "C ROOM: a story outfit's piece (8f35d980, The Cartel Heist dress trousers), its record and a stored row, named by "
-              "nothing else: never taken, no_cache_room")
+              "nothing else: never taken by ROOM, at the cap SPARE or no_cache_room")
 
     def ck():  # review: the piece whose place is taken has a stored row: the row goes out with it, named; the way back puts both
         fk, blanks = build(t0, [W[R[0]]] + [W[k] for k in G[:n - 1]], saved_kits=G[:n - 1], inv=stored(s0[ii0], 1, R[0]))
@@ -1145,10 +1166,10 @@ def room_real():
             took = [(p['record'], p['at'], p.get('over')) for x in log for p in x['pieces']]
         except N.NpcWearError as e:
             took = e.code
-        want = 'no_cache_room' if cap else [('new', len(spans), None)]
-        check(len(caps) == 2 and len(blanks) <= len(fill) and {x['inv']: x for x in N.read(fb)}[1]['free'] == 0 and took == want,
+        want = [('new', len(spans), None)]
+        check(len(caps) == 2 and len(blanks) <= len(fill) and {x['inv']: x for x in N.read(fb)}[1]['free'] == 0 and (at_cap(fb, JEANS) if cap else took == want),
               'C ROOM: save 004debe2ddcd000a, every place used: neither cap on the item wheel (b29f5921, bc91451d) is taken, free 0, %s'
-              % ('at the cap: no_cache_room' if cap else "no cap: the jeans' record after the last entry (2.1.17)"), (caps, took))
+              % ('at the cap: SPARE (2.2.0; before no_cache_room)' if cap else "no cap: the jeans' record after the last entry (2.1.17)"), (caps, took))
 
 
 try:
@@ -1163,7 +1184,7 @@ except Exception as e:  # noqa: BLE001 - one FAIL, the rest of the test goes on
 # ------------------------------------------------------------------------------------------------- D
 # real saves where Jason wears a saved outfit (2026-12-19, the owner: "just wear it and it will show"): the owner's two
 # slots of 20261219-014009 first, then every other such save read in B; and the game's own wardrobe step they copy
-SESS = Path(H) / 'GTA6SaveEditor' / 'consoles' / 'BC33296FC6A8' / 'sessions'
+SESS = CONSOLE / 'sessions'
 OWNER = [SESS / '20261219-014009' / 'dec' / ('sdimg_SAVEDATA' + s) / s for s in ('SARC0005', 'SARC0000')]
 dsaves = [('%s of 20261219-014009' % p.name, p.read_bytes()) for p in OWNER if p.exists()]
 first = {hashlib.sha256(b).hexdigest()[:10] for _, b in dsaves}
@@ -1857,12 +1878,12 @@ def cache_room_both():
         only_mine(tag + ', at the cap', near, o2, nth)
         got, pl = refused(lambda: put(o2, [{'inv': nth, 'kit': B}])), r2['places']
         fills = [p for p in pl if p['kit'] == '12345678']
-        check(got == 'no_cache_room' and r2['free'] == 0 and [p['at'] for p in pl] == list(range(12, 22)) + list(range(23, N.CACHE_MAX))
+        check(got != 'no_cache_room' and at_cap(o2, B, inv=nth, never={A}) and r2['free'] == 0 and [p['at'] for p in pl] == list(range(12, 22)) + list(range(23, N.CACHE_MAX))
               and [(p['kit'], p['kind'], p['free']) for p in pl if p['at'] == N.CACHE_MAX - 1] == [(A, 'worn', True)]
               and len(fills) == sum(1 for e in cache_of(near, nth) if e == filler) and all(p['kind'] == 'game' and not p['free'] for p in fills)
               and not any(p['at'] < 12 or p['at'] == 22 for p in pl),
-              "%s: at the cap no_cache_room, nothing written; read()'s places: 12..21 and the 22 entries past 22 (never 0..11 or 22), "
-              "%s's place freeable, another piece's records never" % (tag, A), (got, [(p['at'], p['kind'], p['free']) for p in pl][-3:]))
+              "%s: at the cap (2.2.0 SPARE; before no_cache_room) another piece's record gives way, never %s's, named; read()'s places: 12..21 and the 22 entries past 22 (never 0..11 or 22), "
+              "%s's place freeable, another piece's records never" % (tag, A, A), (got, [(p['at'], p['kind'], p['free']) for p in pl][-3:]))
         # "Free this place" past 22: that piece comes off, the new one takes its place (ROOM: its rows go with it); the way back exact
         o3, l3 = put(o2, [{'inv': nth, 'free': A}, {'inv': nth, 'kit': B}])
         m3 = [x for x in l3 if x['inv'] == nth]

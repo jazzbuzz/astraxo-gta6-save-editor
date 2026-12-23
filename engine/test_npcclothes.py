@@ -515,7 +515,11 @@ for h, b in lng[:2]:
     r = {x['inv']: x for x in N.read(b)}[0]
     n_c = len(CL.worn_state(parts(b)[1][parts(b)[2]], 'lucia')['cache'][1])
     inside = {CL._kitid(e) for e in CL.worn_state(parts(b)[1][parts(b)[2]], 'lucia')['cache'][1]}
-    w = [{'inv': 0, 'kit': k, 'state': BASE} for k in [p['kit'] for p in D2.PIECES if p['body'] == 'lucia' and p['kit'] not in inside][:2]]
+    two = {}                                                 # two pieces for two places (one place twice in one go is refused: slot_twice)
+    for p in D2.PIECES:
+        if p['body'] == 'lucia' and p['kit'] not in inside and len(two) < 2:
+            two.setdefault(p['slot'], p['kit'])
+    w = [{'inv': 0, 'kit': k, 'state': BASE} for k in two.values()]
     check(r['past'] == max(0, N.CACHE_MAX - n_c), "C: save %s: read() says how many records can still go after Lucia's last entry (%d)" % (h, r['past']))
     if r['free'] + r['past'] >= len(w):
         got = full_check("C: save %s, Lucia's cache of %d entries" % (h, n_c), b, w, items_max=None)    # (as the refusal below: the owner build)

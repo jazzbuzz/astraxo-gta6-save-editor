@@ -75,13 +75,29 @@ def guard(b, edit):
     return None
 
 
+SENT = [0]          # how many files an editor sent were found (real_saves leaves them out)
+
+
 def real_saves():
     """Every distinct decrypted save of this PC that an editor did not send (no mod/ folder; read only). Only the folders that
     hold saves: GTA6SaveEditor/consoles/*/sessions/*/dec and Documents/GTA VI Saves (never the rest of GTA6SaveEditor, never
     config.json, community_login.bin or a .secrets folder)."""
     home = os.path.expanduser('~')
     roots = sorted(glob.glob(os.path.join(home, 'GTA6SaveEditor', 'consoles', '*', 'sessions', '*', 'dec'))) + [os.path.join(home, 'Documents', 'GTA VI Saves')]
+    # 2026-12-23 (PAPERS, G2): a file an editor sent can come back byte for byte in a later session's dec/ (downloaded again before the
+    # game loaded it): nine such files held Dook's jeans in a clothing row, and the game never wrote any of them. A save equal to a sent
+    # file (any mod/ folder of a session) is the editor's, not the game's: it does not count here.
     seen = set()
+    for p in glob.glob(os.path.join(home, 'GTA6SaveEditor', 'consoles', '*', 'sessions', '*', '**', 'mod', '**', '*'), recursive=True):
+        try:
+            if '.secrets' not in p and os.path.isfile(p) and os.path.getsize(p) >= 100000:
+                with open(p, 'rb') as fh:
+                    b = fh.read()
+                if b[:4] == b'JSAV':
+                    seen.add(hashlib.sha1(b).hexdigest())
+        except OSError:
+            continue
+    SENT[0] = len(seen)
     for root in roots:
         for dp, _, fn in os.walk(root):
             if '.secrets' in dp or os.sep + 'mod' in dp or dp.endswith('mod'):   # mod/: what an editor sent, not what the game wrote
@@ -361,7 +377,7 @@ for b in real_saves():
                 bad_look.append(tag(b))
         except Exception as e:           # noqa: BLE001
             bad_look.append((tag(b), repr(e)))
-check(n_saves >= 50, 'G1 real saves read: %d' % n_saves)
+check(n_saves >= 50, 'G1 real saves read: %d (files an editor sent, left out: %d)' % (n_saves, SENT[0]))
 check(not bad_rows, 'G2 no clothing row of %d (%d saves) holds a code of the index: the game keeps none' % (n_rows, n_saves), bad_rows[:5])
 check(not bad_look, 'G3 C3EEC7E4 looks up as npc on every 25th real save', bad_look[:3])
 odd = sorted((w, k, len(v)) for (w, k), v in in_outfit.items() if (SEEN or {}).get(k) != w)

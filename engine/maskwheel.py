@@ -1,5 +1,5 @@
 # Uses data from Save Garage: Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage), GPL-3.0: the names of
-# the game's clothes (engine/garment_names.json, garment_families.json, through neon_outfits.piece_name) and the facts about
+# the game's clothes (its name and family lists, read only through neon_outfits.piece_name) and the facts about
 # the black surgical mask (Save Garage docs/outfit-notes.md). The code is our own.
 # Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
 # GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.

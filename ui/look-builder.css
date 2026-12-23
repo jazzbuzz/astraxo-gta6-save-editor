@@ -1,7 +1,7 @@
 /* 2.0.1 Look builder (Trial): ui/look-builder.js. Astra XO by JazzBuzz, GPL-3.0. Four panels as the look tool it follows
    (slots | parts | figure | your look) under one bar, in this app's colours, frames and type: pink for Lucia, blue for Jason;
    three panels and then one on smaller windows; soft motion, none for who wants less; forced colours keep every frame. */
-.lkb{--lkb-c:255,79,154;--lkb-panel:linear-gradient(170deg,rgba(40,24,80,.42),rgba(16,9,34,.55));container:lkb/inline-size;display:flex;flex-direction:column;gap:10px;
+.lkb{scroll-margin-top:76px;--lkb-c:255,79,154;--lkb-h:clamp(590px,calc(100vh - 346px),980px);--lkb-panel:linear-gradient(170deg,rgba(40,24,80,.42),rgba(16,9,34,.55));container:lkb/inline-size;display:flex;flex-direction:column;gap:10px;
   padding:12px;border-radius:var(--r-xl,22px);background:linear-gradient(170deg,rgba(var(--lkb-c),.09),rgba(255,255,255,.01) 38%),var(--card,#150D2C);
   box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08)),var(--sh-card,none);font:500 13px/1.45 var(--font-ui,system-ui);color:var(--ink,#FFF5FA)}
 .lkb[data-who="jason"]{--lkb-c:63,169,255}
@@ -34,17 +34,21 @@
 .lkb-lookno input{all:unset;box-sizing:border-box;width:74px;min-height:34px;padding:0 10px;border-radius:var(--r-sm,10px);font:600 12.5px/1 var(--font-num,var(--font-ui));color:var(--ink);background:var(--field,#0D0820);box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.14))}
 .lkb-lookno input::placeholder{color:var(--faint,#A08FCB)}
 .lkb .lkb-make{min-height:34px;padding:0 12px;font-size:12.5px}
+/* 2.2.0: wide, the same button is always in view at the foot of "Your look": one is enough, and the bar stays one line */
+@container lkb (min-width:1061px){.lkb .lkb-make{display:none}}
 .lkb-bar .lkb-btn .ico{width:14px;height:14px}
 .lkb-warn{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;padding:5px 6px 5px 11px;border-radius:var(--r-sm,10px);font:600 12.5px/1.35 var(--font-ui);color:var(--sun,#FFE7A3);background:var(--warn-soft,rgba(255,200,87,.10));box-shadow:inset 0 0 0 1px rgba(255,200,87,.28)}
 .lkb-warn p{display:flex;align-items:center;gap:8px;margin:0}
 .lkb-warn .ico{color:var(--warn,#FFC857)}
+/* 2026-12-23 (seen live in the narrow code box: the button's words stood in four lines): the button on a line of its own where it is narrow */
+.lkb-ids-xo{flex-wrap:wrap}.lkb-ids-xo p{flex:1 1 190px;min-width:0}.lkb-ids-xo>.lkb-btn{flex:none;margin-left:auto;white-space:nowrap}
 .lkb-q-mark{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;font:800 11px/1 var(--font-ui);color:var(--dark,#1B0714);background:var(--sun,#FFE7A3)}
 
 /* ---- the four panels ---- */
-.lkb-main{display:grid;grid-template-columns:178px 300px minmax(300px,1fr) 272px;height:min(80vh,900px);min-height:640px;border-radius:var(--r-lg,16px);overflow:hidden;
+.lkb-main{display:grid;grid-template-columns:170px minmax(250px,.8fr) minmax(400px,1.5fr) minmax(244px,.7fr);height:var(--lkb-h);border-radius:var(--r-lg,16px);overflow:hidden;
   box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08))}
 .lkb-main>*{min-width:0;min-height:0}
-@container lkb (max-width:1060px){.lkb-main{grid-template-columns:186px minmax(0,1fr) minmax(300px,1fr);height:auto;min-height:0}.lkb-rail,.lkb-shelf,.lkb-stagebox{height:min(78vh,820px)}.lkb-build{grid-column:1 / -1;border-left:0;border-top:1px solid var(--line)}}
+@container lkb (max-width:1060px){.lkb-main{grid-template-columns:176px minmax(0,1fr) minmax(380px,1.5fr);height:auto}.lkb-rail,.lkb-shelf,.lkb-stagebox{height:var(--lkb-h)}.lkb-build{grid-column:1 / -1;border-left:0;border-top:1px solid var(--line)}}
 @container lkb (max-width:760px){.lkb-main{grid-template-columns:minmax(0,1fr)}.lkb-stagebox{order:-1;height:62vh}.lkb-rail{height:auto;max-height:200px}.lkb-shelf{height:auto;max-height:70vh}}
 
 /* the slot rail */
@@ -56,10 +60,10 @@
 .lkb-fold.open{background:linear-gradient(170deg,rgba(var(--lkb-c),.14),rgba(255,255,255,.02) 70%);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.55),0 0 20px -8px rgba(var(--lkb-c),.8)}
 .lkb-fold.here:not(.open){box-shadow:inset 3px 0 0 rgb(var(--lkb-c)),inset 0 0 0 1px rgba(var(--lkb-c),.32)}
 .lkb-fold-hd{margin:0;font:inherit}
-.lkb-fold-h{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:7px;width:100%;min-height:38px;padding:8px 9px 8px 11px;border-radius:13px;cursor:pointer}
+.lkb-fold-h{all:unset;box-sizing:border-box;position:relative;display:flex;align-items:center;gap:7px;width:100%;min-height:38px;padding:8px 9px 8px 11px;border-radius:13px;cursor:pointer}
 .lkb .lkb-fold-h:focus-visible{outline:2px solid var(--cyan-hi,#8AF4FB);outline-offset:-2px}
 .lkb-sec{flex:1;min-width:0;margin:0;font:800 10.5px/1.2 var(--font-ui);letter-spacing:.09em;text-transform:uppercase;color:var(--amber,#FFB547);overflow-wrap:anywhere}
-.lkb-fold-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--cyan,#2BE4F0);box-shadow:0 0 7px var(--cyan,#2BE4F0)}
+.lkb-fold-dot{position:absolute;top:7px;right:29px;width:7px;height:7px;border-radius:50%;background:var(--cyan,#2BE4F0);box-shadow:0 0 7px var(--cyan,#2BE4F0)}
 .lkb-fold-n{flex:none;min-width:22px;padding:2px 7px;border-radius:999px;text-align:center;font:700 10.5px/1.3 var(--font-num,var(--font-ui));color:var(--faint,#A08FCB);background:rgba(255,255,255,.06);transition:background-color .24s,color .24s}
 .lkb-fold.open .lkb-fold-n{color:var(--ink-2,#E7DCF6);background:rgba(var(--lkb-c),.26)}
 .lkb-fold .lkb-fold-n.hit{color:var(--dark,#1B0714);background:var(--cyan,#2BE4F0)}
@@ -105,7 +109,14 @@
 .lkb-pick:disabled{cursor:default;opacity:.5}
 .lkb-art{position:relative;display:grid;place-items:center;aspect-ratio:1;width:100%;overflow:hidden;background:radial-gradient(circle at 50% 38%,rgba(var(--lkb-c),.30),rgba(24,14,48,.95) 76%)}
 .lkb-art .pic-box,.lkb-art svg,.lkb-art img{width:100%;height:100%;object-fit:contain}
-.lkb-art .tt-credit{position:absolute;left:4px;bottom:3px;font-size:8.5px;opacity:.7}
+.lkb-art .tt-credit{position:absolute;left:4px;right:auto;bottom:3px;max-width:calc(100% - 8px);padding:1px 5px;font-size:8.5px;opacity:.85}
+/* 2026-12-23 SIZES (the owner: "some hair with the small little icon, small tiny"): a style without a photo of its own shows its closest look-alike:
+   as big as any picture (4 px wide until now: its size stood only in the old hair page's styles), in its purple frame, with "≈" on it: like this */
+:is(.lkb-art,.lkb-rart,.lkg-pic) .bb-alike{position:relative;box-sizing:border-box;display:block;width:100%;height:100%;background:#140a24}
+.lkb-art .bb-alike{padding:3px}
+:is(.lkb-art,.lkb-rart,.lkg-pic) .bb-alike .bb-pane{box-sizing:border-box;display:block;width:100%;height:100%}
+:is(.lkb-art,.lkb-rart,.lkg-pic) .bb-alike .pic-box{inset:0;width:100%;height:100%;aspect-ratio:auto;transform:none}
+.lkb-art .bb-alike::after{content:'≈';position:absolute;left:8px;top:8px;display:grid;place-items:center;width:20px;height:20px;border-radius:7px;font:800 15px/1 var(--font-ui);color:#fff;background:rgba(9,5,24,.82);box-shadow:inset 0 0 0 1px #9b6bff}
 .lkb-pick small{padding:4px 5px 0;font:600 11.5px/1.25 var(--font-ui);text-align:center;color:var(--ink-2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .lkb-ph{display:grid;place-items:center;width:100%;height:100%}
 .lkb-ph .ico{width:36%;height:36%;color:rgba(var(--lkb-c),.7)}
@@ -117,6 +128,7 @@
 .lkb-versions{position:absolute;left:4px;top:4px;padding:2px 6px;border-radius:8px;font:600 10px/1.2 var(--font-ui);color:var(--muted);background:rgba(10,6,24,.72);pointer-events:none}
 .lkb-costume{position:absolute;left:4px;bottom:36px;font-size:12px;color:var(--amber,#FFB547);pointer-events:none}
 .lkb-seen{position:absolute;left:4px;bottom:36px;width:17px;height:17px;border-radius:50%;display:grid;place-items:center;font:800 10px/1 var(--font-ui);color:var(--dark);background:var(--good,#4DF0AE);pointer-events:none}
+.lkb-seen.lkb-raw{color:var(--text,#fff);background:rgba(255,255,255,.22);pointer-events:auto}
 .lkb-more{align-self:center;flex:none}
 .lkb-face{position:relative;display:grid;place-items:center;width:100%;height:100%;background:linear-gradient(150deg,rgba(var(--lkb-c),.48),rgba(30,18,57,.95))}
 .lkb-face b{position:absolute;font:800 24px/1 var(--font-display,var(--font-ui));color:rgba(255,255,255,.85)}
@@ -136,13 +148,40 @@
 .lkb-cam:hover:not(:disabled){color:var(--ink);background:var(--tile-3,rgba(255,255,255,.09))}
 .lkb-cam.on{color:var(--dark,#1B0714);background:rgb(var(--lkb-c))}
 .lkb-cam:disabled{opacity:.4;cursor:default}
-.lkb-facechip{position:absolute;left:12px;top:62px;z-index:3;display:flex;align-items:center;gap:8px;max-width:calc(100% - 120px);padding:4px 12px 4px 4px;border-radius:999px;
+.lkb-facechip{position:absolute;left:12px;top:62px;z-index:3;display:flex;align-items:center;gap:8px;max-width:min(calc(100% - 120px),150px);padding:4px 12px 4px 4px;border-radius:999px;
   background:rgba(10,6,24,.78);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.6)}
 .lkb-facechip .lkb-face{width:32px;height:32px;border-radius:50%;overflow:hidden;flex:none}
 .lkb-facechip .lkb-face b{font-size:12px}
 .lkb-facechip strong{display:block;font:700 12.5px/1.2 var(--font-ui)}
 .lkb-facechip small{display:block;font:500 11px/1.2 var(--font-ui);color:var(--muted)}
-.lkb-miss{position:absolute;left:10px;bottom:56px;z-index:3;margin:0;max-width:calc(100% - 20px);padding:5px 9px;border-radius:9px;font:500 11.5px/1.3 var(--font-ui);color:var(--muted);background:rgba(10,6,24,.7)}
+/* 2026-12-23 Match body to face: right beside the face it is about (above the figure's head, never over it), the body's colour and the face's in it; it
+   shines while they are far apart */
+.lkb-facebar{position:absolute;left:12px;right:12px;top:62px;z-index:3;display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px;pointer-events:none}
+.lkb-facebar>*{pointer-events:auto}
+.lkb-facebar .lkb-facechip{position:static;flex:0 1 auto;min-width:0;max-width:none;box-sizing:border-box;min-height:40px}
+.lkb-facebar .lkb-facechip>span:last-child{min-width:0;overflow-wrap:anywhere}
+.lkb-skin{all:unset;box-sizing:border-box;flex:0 0 auto;display:flex;align-items:center;gap:6px;max-width:122px;min-height:40px;padding:3px 7px;border-radius:12px;cursor:pointer;color:var(--ink);background:rgba(10,6,24,.84);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.6);transition:background-color .14s,box-shadow .14s}
+.lkb-skin:hover:not(:disabled){background:rgba(34,20,62,.94);box-shadow:inset 0 0 0 1.5px rgb(var(--lkb-c))}
+.lkb button.lkb-skin{font:700 11px/1.2 var(--font-ui)}
+.lkb-skin:focus-visible{outline:2px solid var(--cyan-hi,#8AF4FB);outline-offset:2px}
+.lkb-skin.far{box-shadow:inset 0 0 0 2px var(--cyan,#55DCE7),0 0 14px rgba(85,220,231,.45)}
+.lkb-skin.on{box-shadow:inset 0 0 0 2px var(--good,#4DF0AE)}
+.lkb-skin .ico{width:13px;height:13px;margin-left:-2px;flex:none;color:var(--good,#4DF0AE)}
+.lkb-own:not(.on) .ico{margin-left:0;color:var(--muted)}
+.lkb-skin:disabled{opacity:.6;cursor:default}
+.lkb-skin .np-tones i{width:14px;height:14px}
+.lkb-skinrow{margin:0 0 10px}
+.lkb-lines{position:absolute;left:10px;bottom:56px;z-index:4;max-width:calc(100% - 20px);display:flex;flex-direction:column;align-items:flex-start;gap:6px;pointer-events:none}   /* what the last press did, and what the figure can't show: over the view buttons */
+.lkb-lines > *{pointer-events:auto}
+.lkb-miss{position:relative;margin:0;padding:5px 30px 5px 9px;border-radius:9px;font:500 11.5px/1.3 var(--font-ui);color:var(--muted);background:rgba(10,6,24,.7)}
+.lkb-say{position:relative;padding:8px 32px 9px 11px;border-radius:12px;max-height:min(210px,42cqh);overflow:auto;background:rgba(14,9,32,.95);box-shadow:inset 0 0 0 1px rgba(77,240,174,.45),0 8px 26px rgba(0,0,0,.4)}
+.lkb-say.bad{box-shadow:inset 0 0 0 1px rgba(255,92,122,.6),0 8px 26px rgba(0,0,0,.4)}
+.lkb-say .lkb-msg,.lkb-say .lkb-msg:is(.ok,.bad){padding:0;background:none;box-shadow:none}   /* (2026-12-23 FRAME, USERTEST2 F3: the message's own frame inside the line's frame, with no room, looked like clipped text) */
+.lkb-say .lkb-msgact{justify-content:flex-start;margin-top:7px}
+.lkb .lkb-say-x{all:unset;box-sizing:border-box;position:absolute;top:4px;right:4px;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;cursor:pointer;color:var(--muted)}
+.lkb .lkb-miss .lkb-say-x{top:0;right:1px}
+.lkb .lkb-say-x:hover,.lkb .lkb-say-x:focus-visible{color:#fff;background:rgba(255,255,255,.12)}
+.lkb .lkb-say-x:focus-visible{outline:2px solid var(--cyan-hi,#8AF4FB);outline-offset:-2px}
 /* a look the figure can't show: its picture as the main view, with one line (2.1.1) */
 .lkb-nomodel{position:absolute;inset:0;z-index:6;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 50% 30%,rgba(var(--lkb-c),.30),rgba(var(--lkb-c),0) 70%),#0C0820}   /* solid: nothing of the figure behind it shows */
 .lkb-nm-card{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:340px;text-align:center;animation:lkb-in .3s var(--ease-out,ease)}
@@ -162,11 +201,18 @@
 /* your look */
 .lkb-build{display:flex;flex-direction:column;gap:8px;padding:11px;overflow-y:auto;background:var(--lkb-panel);border-left:1px solid var(--line,rgba(255,255,255,.08));scrollbar-width:thin}
 .lkb-buildhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.lkb-buildhead h3{margin:0;font:800 15px/1.2 var(--font-display,var(--font-ui))}
+.lkb-buildhead h3{margin:0;font:800 15px/1.2 var(--font-display,var(--font-ui));white-space:nowrap}
 .lkb-headacts{display:flex;gap:4px}
 .lkb-count{margin:0;color:var(--muted);font-size:12.5px}
 .lkb-hairrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:7px 8px;border-radius:11px;background:var(--field,#0D0820);box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08))}
-.lkb-hairrow>span{flex:1 0 100%;font:700 11px/1.2 var(--font-ui);letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.lkb-hairrow-h{all:unset;box-sizing:border-box;flex:1 0 100%;display:flex;align-items:center;gap:8px;min-height:20px;cursor:pointer}
+.lkb-hairrow-h>span{flex:1;font:700 11px/1.2 var(--font-ui);letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.lkb-hairrow-h>em{font:650 11.5px/1.2 var(--font-ui);font-style:normal;color:var(--ink-2)}
+.lkb-hairrow-h .lkb-chev{width:16px;height:16px;color:var(--faint);transition:transform .16s}
+.lkb-hairrow-h[aria-expanded="true"] .lkb-chev{transform:rotate(180deg)}
+.lkb-hairrow-h:focus-visible{outline:2px solid var(--cyan,#2BE4F0);outline-offset:3px;border-radius:7px}
+.lkb-dotnow{width:18px;height:18px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
+.lkb-hairrow.shut .lkb-dot,.lkb-hairrow.shut .lkb-mine{display:none}
 .lkb-mine{all:unset;box-sizing:border-box;min-height:22px;padding:0 9px;border-radius:999px;cursor:pointer;font:650 11.5px/22px var(--font-ui);color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line-2)}
 .lkb-mine.on{color:var(--dark);background:var(--cyan,#2BE4F0);box-shadow:none}
 .lkb-dot{all:unset;box-sizing:border-box;width:20px;height:20px;border-radius:50%;cursor:pointer;background:var(--c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.4);transition:transform .12s}
@@ -202,11 +248,24 @@
 .lkb-acts .lkb-heart.on{color:var(--amber,#FFB547)}
 /* 2.1.11 the main button by the look, the next step under it in bold white; Keep in My looks the small one (stays in view) */
 .lkb-foot{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin:auto -11px -11px;padding:11px;border-top:1px solid var(--line,rgba(255,255,255,.08));
-  background:linear-gradient(180deg,rgba(26,15,54,.97),rgba(14,8,30,.98))}
+  background:linear-gradient(180deg,#1A0F36,#0E081E)}
 @container lkb (min-width:1061px){.lkb-foot{position:sticky;bottom:-11px;z-index:2}}
 .lkb .lkb-apply{align-self:center;width:100%;max-width:460px;min-height:46px;font-size:15.5px}
 .lkb-next{margin:0;text-align:center;font:800 12.5px/1.35 var(--font-ui);color:#fff}
-.lkb-keep{align-self:center;margin-top:5px;flex:none}
+/* 2026-12-23 HOOKS: every pick counts at once: how the look stands with the changes, what is good to know (folded), the small buttons */
+.lkb-state{display:flex;align-items:center;justify-content:center;gap:7px;margin:0;min-height:20px;text-align:center;font:700 12.5px/1.35 var(--font-ui);color:var(--muted)}
+.lkb-state .ico{width:15px;height:15px;flex:none}
+.lkb-state.ok{color:var(--good,#4DF0AE)}
+.lkb-state.part{color:var(--warn,#FFC857)}
+.lkb-state.bad{color:var(--bad,#FF5C7A)}
+.lkb-footrow{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:5px}
+.lkb-goodbtn{align-self:center}
+.lkb-goodbtn .lkb-chev{width:12px;height:12px;transition:transform .16s}
+.lkb-goodbtn[aria-expanded="true"] .lkb-chev{transform:rotate(180deg)}
+.lkb-goodlist{max-height:220px;overflow:auto;font:600 12.5px/1.4 var(--font-ui);color:var(--muted)}
+.lkb-goodlist[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.lkb-goodbtn .lkb-chev{transition:none}}
+.lkb-keep{flex:none}
 .lkb-keep .ico{width:14px;height:14px}
 .lkb-keepnote{text-align:center;font:600 11px/1.35 var(--font-ui);color:var(--muted)}
 .lkb-msg{margin:0;padding:8px 10px;border-radius:10px;font:600 12.5px/1.4 var(--font-ui)}
@@ -223,6 +282,12 @@
 .lkb-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:9px;margin-top:10px}
 .lkb-card{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;align-items:stretch;padding:8px;border-radius:12px;cursor:pointer;text-align:center;background:var(--field,#0D0820);box-shadow:inset 0 0 0 1px var(--line-2)}
 div.lkb-card{cursor:default}
+/* 2026-12-23 SHARE: My looks: its small picture, the inline rename, the user's own mark "Worked in my game" */
+.lkb-minepic{display:block;width:72px;height:96px;margin:0 auto;border-radius:9px;overflow:hidden;background:rgba(255,255,255,.04)}
+.lkb-ren{width:100%;box-sizing:border-box}
+.lkb-worked{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:3px 8px;border-radius:999px;font-size:12px;color:var(--muted,#9aa4b2);cursor:pointer}
+.lkb-worked .ico{width:13px;height:13px}.lkb-worked:hover,.lkb-worked:focus-visible{color:var(--ink,#fff);box-shadow:inset 0 0 0 1px var(--line-2)}
+.lkb-worked.on{color:#0B2A1B;background:var(--good,#5BE49B)}
 .lkb-card .lkb-face{aspect-ratio:1;border-radius:9px;overflow:hidden}
 .lkb-card strong{font:700 12.5px/1.3 var(--font-ui)}
 .lkb-card small{color:var(--muted)}
@@ -269,3 +334,41 @@ button.lkb-card:hover:not(:disabled){box-shadow:inset 0 0 0 2px rgb(var(--lkb-c)
 @keyframes lkb-fade{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.lkb *,.lkb-pop{transition:none!important;animation:none!important}.lkb-tile:hover{transform:none}}
 @media (forced-colors:active){.lkb-tile.chosen,.lkb-slot.on,.lkb-seg.on,.lkb-cam.on,.lkb-chip.on,.lkb-btn.on{outline:2px solid Highlight}.lkb-fold{outline:1px solid CanvasText}.lkb-fold.open{outline:2px solid Highlight}}
+
+/* ---- 2026-12-22 Character Studio: the rail's groups with their icons; a slot's kinds as filters; the search's hits by slot; round colour
+   dots (eyes, hair colour, nails) by their group, each with its name; the shops' cosmetics that can't be offered: greyed, with why ---- */
+.lkb-secico{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:8px;color:rgb(var(--lkb-c));background:rgba(var(--lkb-c),.16)}
+.lkb-secico .ico{width:15px;height:15px}
+.lkb-fold.open .lkb-secico{color:var(--dark,#1B0714);background:rgb(var(--lkb-c))}
+.lkb-subs{margin-top:-2px}
+.lkb-chip b,.lkb-jump b{margin-left:3px;font:700 10.5px/1 var(--font-num,var(--font-ui));opacity:.75}
+.lkb-jumps{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 4px}
+.lkb-jumps>span{font:700 10.5px/1.2 var(--font-ui);letter-spacing:.06em;text-transform:uppercase;color:var(--faint,#A08FCB)}
+.lkb-dotshelf{display:flex;flex-direction:column;gap:6px;padding-bottom:12px}
+.lkb-dotgroup{margin:6px 0 0;font:800 10.5px/1.2 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--amber,#FFB547)}
+.lkb-dotgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px}
+.lkb .lkb-dotpick{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;min-height:86px;padding:8px 4px 6px;border-radius:12px;cursor:pointer;
+  background:var(--field,#0D0820);box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08));transition:box-shadow .16s,background-color .16s}
+.lkb .lkb-dotpick:hover:not(:disabled){box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.8)}
+.lkb .lkb-dotpick:focus-visible{outline:2px solid var(--cyan-hi,#8AF4FB);outline-offset:1px}
+.lkb .lkb-dotpick.on{background:linear-gradient(160deg,rgba(var(--lkb-c),.26),rgba(var(--lkb-c),.06));box-shadow:inset 0 0 0 2px rgb(var(--lkb-c))}
+.lkb .lkb-dotpick:disabled{opacity:.45;cursor:default}
+.lkb-dotpick small{max-width:100%;font:600 10.5px/1.2 var(--font-ui);text-align:center;color:var(--ink-2,#E7DCF6);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lkb-dotnow-tag{position:absolute;top:4px;right:4px;padding:1px 5px;border-radius:6px;font:700 9px/1.3 var(--font-ui);font-style:normal;color:var(--dark,#1B0714);background:var(--cyan,#2BE4F0)}
+.lkb-cdot{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:var(--c,#777);box-shadow:inset 0 0 0 2px rgba(255,255,255,.28),inset 0 -6px 10px rgba(0,0,0,.35),0 4px 12px -4px rgba(0,0,0,.8)}
+.lkb-cdot.mine{font:800 10px/1 var(--font-ui);color:var(--ink,#fff);background:repeating-conic-gradient(rgba(255,255,255,.14) 0 25%,rgba(255,255,255,.04) 0 50%) 50%/12px 12px,var(--field,#0D0820);box-shadow:inset 0 0 0 2px rgba(var(--lkb-c),.7)}
+.lkb-art .lkb-cdot{width:56%;height:auto;aspect-ratio:1}
+.lkg-pic .lkb-cdot,.lkb-rart .lkb-cdot{width:62%;height:auto;aspect-ratio:1}
+.lkb-tile.grey .lkb-art{opacity:.45;filter:grayscale(1)}
+.lkb-grey{position:absolute;left:4px;right:4px;bottom:30px;padding:2px 5px;border-radius:7px;font:650 9.5px/1.25 var(--font-ui);color:var(--ink-2,#E7DCF6);background:rgba(10,6,24,.86);box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.14));pointer-events:none}
+@media (forced-colors:active){.lkb-cdot,.lkb-dotpick{outline:1px solid CanvasText}.lkb-dotpick.on{outline:2px solid Highlight}}
+.lkb-fold-h .lkb-sec{font-size:11px;letter-spacing:.03em;text-transform:none;font-weight:800;overflow-wrap:normal;word-break:normal;hyphens:auto}   /* (2026-12-22: whole words, two lines at most) */
+/* 2026-12-22 Monsters and animals: a card's Trial and what was seen; the folded list of what can't go on, greyed, with why */
+.lkb-anitag{position:absolute;left:4px;top:4px;max-width:calc(100% - 34px);padding:1px 6px;border-radius:7px;font:700 9.5px/1.3 var(--font-ui);color:var(--dark,#1B0714);background:var(--amber,#FFB547);pointer-events:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lkb-anino{margin:10px 0 14px;border-radius:12px;background:var(--field,#0D0820);box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08))}
+.lkb-anino>summary{cursor:pointer;padding:9px 11px;font:700 12px/1.3 var(--font-ui);color:var(--muted,#BBAEDB)}
+.lkb-anino>summary:focus-visible{outline:2px solid var(--cyan-hi,#8AF4FB);outline-offset:-2px;border-radius:12px}
+.lkb-anino ul{list-style:none;margin:0;padding:0 10px 10px;display:flex;flex-direction:column;gap:4px;max-height:320px;overflow:auto}
+.lkb-anino-row{display:flex;flex-direction:column;gap:1px;padding:5px 8px;border-radius:9px;opacity:.6;background:rgba(255,255,255,.03)}
+.lkb-anino-row b{font:650 12px/1.3 var(--font-ui);color:var(--ink-2,#E7DCF6)}
+.lkb-anino-row small{font:500 11px/1.3 var(--font-ui);color:var(--muted,#BBAEDB)}

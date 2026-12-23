@@ -158,7 +158,7 @@ _NAMES = {}
 def look_name(inv, look):
     """The short name of a look of the Characters page ('Bella' of "Bella, Jack of Hearts dancer"), or None ('mixed', unknown)."""
     if not _NAMES:
-        _NAMES.update({(x['inv'], x['id']): str(x.get('name') or '') for x in characters.looks()})
+        _NAMES.update({(x['inv'], x['id']): str(x.get('name') or '') for x in characters.looks() + characters.heads()})
     name = _NAMES.get((inv, look)) or ('Mandy' if (inv, look) == (0, 'mandy') else '')
     return name.split(',')[0].strip() or None
 

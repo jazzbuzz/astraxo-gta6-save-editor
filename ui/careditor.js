@@ -985,7 +985,10 @@
   function tile(h) {
     E.h = h;
     const mine = h.mine(), n = keys().length, off = h.ready() ? '' : 'disabled';
-    return `<div class="ce-intro"><div class="ce-intro-pic" aria-hidden="true"></div><div class="ce-intro-t"><h2>${esc(T('title'))} ${chip()}</h2><p>${esc(T('intro'))}</p><ul>${['i1', 'i2', 'i3', 'i4'].map(k => `<li>${IC.check}<span>${esc(T(k))}</span></li>`).join('')}</ul><div class="ce-acts"><button type="button" class="ce-btn go big" id="ce-open" data-action="carEditor" ${off}>${IC.car}<span>${esc(T('openIt'))}</span></button>${n ? `<em class="ce-edited">${esc(T('carsChanged', {n}))}</em>` : ''}</div></div></div>
+    // 2026-12-23 SMALL TABS (the owner: "why I have to get all these texts ... Why don't you make them like very like in a small tabs? We can click them, they will show"): ui/info-tabs.js, closed
+    const can = `<p>${esc(T('intro'))}</p><ul>${['i1', 'i2', 'i3', 'i4'].map(k => `<li>${IC.check}<span>${esc(T(k))}</span></li>`).join('')}</ul>`;
+    const tabs = window.InfoTabs ? window.InfoTabs.html('careditor', [{k: 'can', icon: IC.check, title: T('canDo'), body: can}], {label: T('canDo')}) : can;
+    return `<div class="ce-intro"><div class="ce-intro-pic" aria-hidden="true"></div><div class="ce-intro-t"><h2>${esc(T('title'))} ${chip()}</h2><div class="ce-acts"><button type="button" class="ce-btn go big" id="ce-open" data-action="carEditor" ${off}>${IC.car}<span>${esc(T('openIt'))}</span></button>${n ? `<em class="ce-edited">${esc(T('carsChanged', {n}))}</em>` : ''}</div>${tabs}</div></div>
       ${mine.length ? `<h3 class="ce-h">${esc(T('yourCars'))} <small>${mine.length}</small></h3><div class="ce-mine">${mine.map(m => `<button type="button" class="ce-card-b${changes('own:' + m.k) ? ' set' : ''}" id="ce-m-${esc(m.k)}" data-action="carEditor" data-id="${esc(m.item.id)}" data-own="${esc(m.k)}" ${off}><span class="ce-pic">${h.pic(m.item)}</span><b>${esc(m.name)}</b><small>${esc([m.plate, m.where].filter(Boolean).join(' · '))}</small></button>`).join('')}</div>` : ''}<p class="ce-hint">${esc(T('credit'))}</p>`;
   }
   // the words of the picks f, d and t for the Review list

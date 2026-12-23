@@ -21,6 +21,9 @@ reads it today (nothing new reads a share code), and every answer names the exis
             hair, make-up, a tattoo)                      styles / tattoos / ''
   unknown   ids no list here knows                        create / lookbuilder   Create's "Add clothing by item ID" or Build from
                                                                                  IDs: both have Use anyway (Trial)
+  choose    a piece of clothing named without its colour    '' (2026-12-22)      the page re-reads the colour picked ('0x<id>'): then
+            (a model's name or file hash, a picture or a                                 'piece'; 'read': {'choices': [{'id', 'state', 'name',
+            link of six.mics.dev: engine/anypiece.py)                                    'c', 'way', 'use'}], 'model', 'pic', 'way', 'use', ...}
   bad       nothing we can read                           ''                     none: 'problem' says why
 
 detect(b, text, who=None, looks=True) -> {'kind': 'paste', 'trial': True, 'n', 'more', 'items': [item, ...]}
@@ -63,6 +66,7 @@ NAME_MAX = 40
 AX_HEAD = re.compile(r'(?<![A-Za-z0-9_/-])AXNPC(\d{1,3})-', re.I)
 AX_CODE = re.compile(r'AXNPC(\d{1,3})-([0-9A-Za-z-]+)', re.I)
 HEX8 = re.compile(r'[0-9a-f]{8}')
+ID_ONLY = re.compile(r'(?:0[xX])?[0-9a-fA-F]{8}')
 # where the page opens an id that is no clothing (item_id.not_clothing's kinds)
 ITEM_GO = {'weapon': 'weapons', 'vehicle': 'vehicles', 'hair': 'styles', 'makeup': 'styles', 'tattoo': 'tattoos'}
 ERRORS = ('share_empty', 'share_too_long', 'share_not_code', 'share_checksum', 'share_bad_code', 'share_version', 'bad_request',
@@ -203,9 +207,11 @@ def card_code(who, look):
     if who not in WHO:
         raise _err('bad_request', 'who')
     inv = WHO.index(who)
-    if not isinstance(look, str) or not any(x['id'] == look and x['inv'] == inv for x in CH.looks()):
+    if not isinstance(look, str) or not any(x['id'] == look and x['inv'] == inv for x in CH.looks() + CH.heads()):
         raise _err('not_in_catalog', 'look')
     p = CH._preset(inv, look)
+    if (inv, look) in CH._ONLY:                              # 2.2.0 FACES AND HEADS: the code of that card is its face alone
+        p = {'face': p['face']}
     npc = {g: [[k, s] for k, s in p.get(g) or ()] for g in ('face', 'hair', 'body')}
     out = [[k, s] for k, s in p.get('outfit') or ()]
     dressed = 0 < len(out) <= NPC_MAX['outfit']
@@ -286,17 +292,48 @@ def _ax_codes(flat, pos):
     return out
 
 
+def _heard(kit):
+    """2026-12-23 (SHARE, CODES-6): what players call a code nobody has a record of (anypiece.PLAYERS_SAID, the one list), for the card's words."""
+    import anypiece
+    x = anypiece.PLAYERS_SAID.get(kit.lower())
+    return {'heard': {'said': x[0], 'why': x[1], 'like': '0x' + x[2].upper() if x[2] else ''}} if x else {}
+
+
+def wholes(text):
+    """2026-12-23 (SHARE, review): our XO2 codes that hold more than clothes (hair, tattoos, make-up, nails, body, an NPC): one 'whole' card each,
+    read as Paste anything reads it (anypiece._set), so nothing of it is cut; its button puts the whole look on in the Character Studio."""
+    import anypiece
+    import xo_codes
+    out = []
+    for x in xo_codes.find(text if isinstance(text, str) else ''):
+        if x.get('problem') or not (x.get('parts') or x.get('npc')):
+            continue
+        s = anypiece._set(x['nth'], x['kits'], x['code'], x['name'], x['look'], x['lookName'], x['lookGone'], parts=x['parts'], npc=x['npc'])
+        rows = [p['rows'][0] for p in s['parts']]
+        kinds = {'wear': len(s['items']), 'hair': sum(r['how'] == 'bb' or r['how'] == 'lp' and r['kind'] in ('hair', 'beard', 'brows', 'lashes') for r in rows),
+                 'eyes': sum(r['how'] == 'lp' and r['kind'] == 'eyes' for r in rows), 'cos': sum(r['how'] == 'cos' for r in rows),
+                 'ink': sum(r['how'] == 'ink' or r['how'] == 'lp' and r['kind'] in ('tattoos', 'skin', 'nails') for r in rows), 'body': sum(r['how'] == 'body' for r in rows),
+                 'npc': bool(s['npc']), 'look': (s['look'] or {}).get('name') or '', 'skin': bool(s.get('skin')), 'without': list(s.get('without') or [])}
+        out.append(_item('whole', who=x['nth'], name=s['name'], n=len(s['items']) + len(rows) + bool(s['npc']) + bool(s['look']), go='lookbuilder', code=x['code'],
+                         read={'kinds': kinds, 'left': [g.get('name') or g.get('id') or g.get('kind') for g in s['leftNames']] + (['+%d' % s['left']] if s['left'] else []),
+                               'items': [{'id': i['id'], 'name': i['name']} for i in s['items']]}))
+    return out
+
+
 def _one_id(b, kit, who):
     """One id: a clothing piece (for the character whose body it fits), or what else it is."""
     import item_id
     if b is None:
-        return _item('unknown', name='', code='0x' + kit.upper(), go='create', problem='unknown_id', read={'id': kit})
+        return _item('unknown', name='', code='0x' + kit.upper(), go='create', problem='unknown_id', read=dict({'id': kit}, **_heard(kit)))
     tries = [who] if who in (0, 1) else []
     tries += [n for n in (0, 1) if n not in tries]
     got = [(n, item_id.lookup(b, n, kit)) for n in tries]
     ok = [(n, r) for n, r in got if r['ok']]
     if ok:
         n, r = ok[0]
+        import npcwear as NW
+        if (NW.PIECES.get(kit) or {}).get('body') == WHO[n]:       # 2026-12-23: a piece of NPC clothes (its drawing data is npcwear's): the
+            r = dict(r, npc=True)                                  # page offers "Wear it now", not a wardrobe row that would draw nothing
         return _item('piece', who=n, name=r.get('name') or '', n=1, go='wardrobe', also='wear', code='0x' + kit.upper(), read=r)
     n, r = got[0]
     if r['why'] == 'not_clothing':
@@ -309,10 +346,12 @@ def _one_id(b, kit, who):
                      problem=str(r2.get('why') or 'other_body'))
     if r['why'] == 'unknown_id':                         # nobody knows it: Create's ID box has Use anyway (Trial)
         part = npc_ids.piece(WHO[n], kit)
+        if part.get('why') == 'animal':                      # 2026-12-23: an animal's piece of the game: named, and why it can't go on
+            return _item('item', who=n, name=part.get('name') or '', code='0x' + kit.upper(), go='', read=part, problem='animal', detail=part.get('role') or '')
         if part.get('cat') in ('face', 'hair', 'body') and part.get('ok'):
             return _item('item', who=n, name=part.get('name') or '', code='0x' + kit.upper(), go='lookbuilder', read=part,
                          problem='look_part', detail=part.get('cat'))
-        return _item('unknown', who=n, code='0x' + kit.upper(), go='create', read=r, problem='unknown_id')
+        return _item('unknown', who=n, code='0x' + kit.upper(), go='create', read=dict(r, **_heard(kit)), problem='unknown_id')
     return _item('piece', who=n, name=r.get('name') or '', n=1, go='create', code='0x' + kit.upper(), read=r,
                  problem=str(r.get('why') or 'not_offered'))
 
@@ -350,6 +389,54 @@ def _id_list(b, text, ids, who, looks, title):
     return _item('pieces', who=n, name=title, n=len(kits), go='outfits', also='wear', code=rd['code'], read=dict(rd, left=len(ids) - len(kits)))
 
 
+def _any(text, who):
+    """2026-12-22 Paste anything: (the text for npc_ids.parse, [(plain, a 'choose' item) for each model the text names]). A text with none
+    of the new forms (anypiece._new_forms) is read exactly as before: (text, []). plain: a bare id that stands for a colour pattern: in a
+    list of ids (an NPC's) the list readers read it, so it asks nothing here (our tester: 397 of our 1,284 NPCs have one)."""
+    try:
+        import anypiece
+        if not anypiece._new_forms(text[:anypiece.MAX_TEXT]):
+            return text, []
+        plain = anypiece.lines(text)
+        plain = text if plain is None else plain
+        got = anypiece.read(text, who=who, limit=MAX_ITEMS)
+    except Exception:                                    # noqa: BLE001 - the new reader never takes the old ones away
+        return text, []
+    pick = []
+    for it in got['items']:
+        if it['as'] in ('model', 'file', 'picture', 'name', 'template') or (it['as'] == 'link' and it['model'] and 'customize' not in it['in']):
+            choices = [dict(c, use=it['use'] if c['way'] not in ('shop', 'npc') else None) for c in it['colours']] or (
+                [{'id': it['use']['id'], 'state': it['use']['state'], 'name': it['use']['name'], 'c': it['use']['c'], 'way': it['use']['src']}] if it['use'] else [])
+            pick.append((bool(it['as'] == 'template' and ID_ONLY.fullmatch(it['in'])),
+                         _item('choose', who=it['who'], name=it['name'], n=len(choices), go='', code=it['model'] or '',
+                               read={'choices': choices[:24], 'model': it['model'], 'pic': it['pic'], 'way': it['way'], 'use': it['use'],
+                                     'credit': it['credit'], 'url': it['url']},
+                               problem='' if choices else 'unknown_id')))
+    return plain, pick
+
+
+def _npc_code(text, looks, b=None, who=None, seen=None):
+    """2.2.0 An NPC's own hash code or model name (engine/npc_code.py): the looks it leads to, each as its AXNPC1 code, so the card it IS goes
+    in; [] when the text holds none. 2026-12-22 ONE MODEL, MANY PEOPLE (engine/crowd.py): the people players exported for that model too,
+    each as the list of their pieces ("NPC from IDs"), so a model's code gives every face to pick from and model|look:N exactly that one."""
+    import npc_code
+    c = npc_code.read(text)
+    if seen is not None:
+        seen['c'] = c
+    rows = [r for r in c['rows'] if r.get('look')] if c and c['kind'] == 'npc' else []
+    out = [_axnpc(card_code(r['who'], r['look'])['code'], r['name'], looks) for r in rows]
+    if c and c['kind'] == 'npc' and c.get('people'):
+        import crowd
+        for p in c['people']:
+            got = crowd.npc(p['id'])
+            if got:
+                plain = '\n'.join('0x%s.0x%s' % (k.upper(), st.upper()) for g in ('face', 'hair', 'body') for k, st in got[g])
+                it = _id_list(b, plain, npc_ids.parse(plain), who, looks, p['name'])
+                it['read'] = dict(it.get('read') or {}, crowd=p['id'], many=bool(c.get('many')))
+                out.append(it)
+    return out
+
+
 def detect(b, text, who=None, looks=True):
     """What a pasted text is, and where each thing in it goes (the module text). Nothing written."""
     if not isinstance(text, str) or not text.strip():
@@ -365,18 +452,29 @@ def detect(b, text, who=None, looks=True):
         items += [(int(x.get('at') or 0), _from_scan(x, looks)) for x in got['items']]
         more = int(got.get('more') or 0)
     elif not ax:
+        # 2026-12-22 Paste anything (anypiece.lines): what the new forms name (a site link or line, a number, 16 hex digits,
+        # item/state, a model's name) is written as the ids these readers read, and a model (several colours) asks for its colour
+        plain, pick = _any(text, who)
         try:
-            ids = npc_ids.parse(text)
+            ids = npc_ids.parse(plain)
         except npc_ids.NpcError:
             ids = []
-        if len(ids) == 1:
+        seen = {}
+        npc = _npc_code(text, looks, b, who, seen) if len(ids) < 2 else []        # (several pieces: that very person is built of them, below)
+        if npc:
+            items += [(0, x) for x in npc]
+            c = seen.get('c') or {}                      # 2026-12-23: one piece id beside a model name keeps its piece card (not the NPC's own number)
+            if len(ids) == 1 and ids[0][0] not in (c.get('h8'), (c.get('h16') or '')[:8]):
+                items.append((0, _one_id(b, ids[0][0], who)))
+        elif len(ids) == 1:
             items.append((0, _one_id(b, ids[0][0], who)))
         elif ids:
             title = ''
             first = text.strip().splitlines()[0] if text.strip() else ''
-            if first and not HEX8.search(first.lower()):
+            if first and not HEX8.search(first.lower()) and plain is text:
                 title = sharescan.clean(first)
-            items.append((0, _id_list(b, text, ids, who, looks, title)))
+            items.append((0, _id_list(b, plain, ids, who, looks, title)))
+        items += [(1 + k, x) for k, (plain, x) in enumerate(pick) if not plain or not ids]
     for at, title, code in ax:
         items.append((at, _axnpc(code, title, looks)))
     items = [x for _, x in sorted(items, key=lambda y: y[0])]

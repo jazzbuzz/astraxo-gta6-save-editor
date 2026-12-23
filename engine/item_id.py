@@ -47,6 +47,7 @@ Astra XO by JazzBuzz, GPL-3.0."""
 import json
 import os
 import re
+import sys
 
 import neon_outfits as N
 import outfit_builder as B
@@ -135,7 +136,8 @@ def parse(text):
 
 
 def _here():
-    return os.path.dirname(os.path.abspath(__file__))
+    base = getattr(sys, '_MEIPASS', None)        # 2026-12-22: a built program keeps the data under _MEIPASS\engine (as car_editor._base)
+    return os.path.join(base, 'engine') if base else os.path.dirname(os.path.abspath(__file__))
 
 
 def _ints(x, out):

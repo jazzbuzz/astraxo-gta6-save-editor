@@ -56,6 +56,20 @@ try:
 finally:
     app._find_slot, app._slot_bytes, app._tattoo_mod = real
 
+# 2026-12-23: a tattoo without a picture gets the body part of the game's own group (player_tattoos.by_group)
+import collections                                                                                          # noqa: E402
+import player_tattoos                                                                                       # noqa: E402
+offer = list(app._tattoo_mod()[0].OFFER.values())
+parts = collections.defaultdict(set)
+for o in offer:
+    if o['id'] in zone:
+        parts[o['group']].add(zone[o['id']])
+check(len(parts) >= 112 and all(len(v) == 1 for v in parts.values()), 'every group of the game sits on one body part only', [k for k, v in parts.items() if len(v) > 1])
+more = player_tattoos.by_group(offer, zone)
+check(len(more) == 67 and not set(more) & set(zone) and set(more.values()) <= set(app.TATTOO_ZONES), '67 more tattoos have their body part by their group', len(more))
+check(all(more[o['id']] in parts[o['group']] for o in offer if o['id'] in more), 'each has the part of its own group')
+check(all(o['id'] not in more for o in offer if o['group'] not in parts), 'a group nobody knows a tattoo of stays without a part')
+
 root = os.path.dirname(here)
 ps1 = open(os.path.join(root, 'update_app.ps1'), encoding='utf-8').read()
 unix = open(os.path.join(root, 'tools', 'build_unix.sh'), encoding='utf-8').read()

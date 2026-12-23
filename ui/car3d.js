@@ -1433,6 +1433,7 @@ ${kind === 3 ? `  vec2 g = p / ${size} / 2.6, c = floor(g); float best = 9.0, v 
         const m = await modules();
         if (this.disposed) return false;
         this.m = m;
+        try { S3().free?.(); } catch { /* an older stage */ }   // 2026-12-23 ONEFIG: a figure parked by another page goes first (one 3D view on the graphics card), the Car Studio's and the car editor's
         this.v = new m.Room(this.$('.s3d-canvas'), {quality: this.opt.quality === 'sharp' && !lowEnd() ? 'hd' : 'web'});
         const v = this.v, c = v.controls, gone = () => this.$('.s3d-hint').classList.add('is-gone');
         v.mirrorOn = !lowEnd() && v.quality !== 'simple';

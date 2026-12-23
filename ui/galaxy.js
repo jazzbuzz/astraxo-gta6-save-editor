@@ -15,7 +15,7 @@
   const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const FILLS = ['rgb(255,255,255)', 'rgb(255,214,236)', 'rgb(200,236,255)', 'rgb(255,226,180)'];
   const root = document.documentElement;
-  const embedded = () => root.classList.contains('embedded');
+  const embedded = () => root.classList.contains('embedded') || root.classList.contains('resting');   // rest.js: nobody touches the page
   let w = 0, h = 0, hz = 84, stars = [], meteor = null, nextMeteor = 4, last = 0, dirty = true, looping = false;
 
   function build() {                         // sizes, then a fresh star field above the horizon

@@ -1,0 +1,36 @@
+/* 2026-12-22 The one search (ui/search-words.js): the line under an empty result. Astra XO by JazzBuzz, GPL-3.0.
+   "Did you mean:" and the nearest names as small buttons (a click searches for that name), "Paste a code" when the text is one */
+.sw-none{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 4px;font-size:13px;color:var(--muted)}
+.sw-near{font:inherit;font-size:13px;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line-2);border-radius:999px;padding:3px 10px;cursor:pointer;max-width:26ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sw-near:hover,.sw-near:focus-visible{border-color:var(--line-3);background:rgba(255,255,255,.12)}
+.sw-near:focus-visible{outline:2px solid var(--ink-2);outline-offset:1px}
+.sw-paste{font-weight:600}
+@media (forced-colors:active){.sw-near{border:1px solid ButtonText}}
+/* 2026-12-23 SEARCH2: the studio's one search finds everything (ui/search-all.js): a strip of small groups under the bar, a group a column,
+   three cards each (picture, name, Wear now) and Show all; the strip keeps its place and size while letters are typed (no jump) */
+.sto-also.sa-on{align-items:flex-start}
+.sa{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;min-width:0}
+.sa-g{display:flex;flex-direction:column;gap:4px;min-width:0;padding:8px;border-radius:var(--r-sm,10px);background:var(--tile-2,rgba(255,255,255,.04));box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.12))}
+.sa-h{display:flex;align-items:center;gap:6px;margin:0 0 2px;font:700 12.5px/1.2 var(--font-ui);color:var(--ink,#fff)}
+.sa-h svg{width:14px;height:14px;flex:none}
+.sa-h small{margin-left:auto;font-weight:600;color:var(--muted,#BBAEDB)}
+.sa-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.sa-card{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:44px}
+.sa-pic{width:40px;height:40px;border-radius:8px;overflow:hidden;display:grid;place-items:center;background:rgba(255,255,255,.05);color:var(--muted,#BBAEDB)}
+.sa-pic > *{width:100%;height:100%;max-width:40px;max-height:40px}
+.sa-pic svg{width:20px;height:20px}
+.sa-pic img,.sa-pic .pic,.sa-pic .feature-pic{width:40px;height:40px;object-fit:cover}
+.sa-txt{display:flex;flex-direction:column;min-width:0}
+.sa-txt b{font:650 12.5px/1.25 var(--font-ui);color:var(--ink,#fff);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sa-txt small{font:500 11.5px/1.25 var(--font-ui);color:var(--muted,#BBAEDB);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sa-wear{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;padding:6px 9px;border-radius:999px;font:650 12px/1 var(--font-ui);color:var(--ink,#fff);background:rgba(var(--lkb-c,255,79,154),.18);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c,255,79,154),.55);white-space:nowrap}
+.sa-wear svg{width:12px;height:12px}
+.sa-wear:hover{background:rgba(var(--lkb-c,255,79,154),.3)}
+.sa-wear:focus-visible,.sa-all:focus-visible{outline:2px solid var(--ink-2,#E7DCF6);outline-offset:2px}
+.sa-all{all:unset;cursor:pointer;align-self:flex-start;margin-top:2px;padding:3px 6px;border-radius:6px;font:600 12px/1.2 var(--font-ui);color:var(--muted,#BBAEDB);text-decoration:underline;text-underline-offset:3px}
+.sa-all:hover{color:var(--ink,#fff)}
+.sa-ask{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 0;flex:1 1 100%;font-size:13px;color:var(--muted)}
+@container sto (max-width:760px){.sa{grid-template-columns:minmax(0,1fr)}}
+@media (forced-colors:active){.sa-g,.sa-wear{border:1px solid ButtonText}}
+/* 2026-12-23 a lead: a thing that comes only with a ready outfit (camouflage face paint: Bird in the Hand), one line first */
+.sa-lead{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 2px;font:600 13px/1.35 var(--font-ui);color:var(--ink,#fff)}

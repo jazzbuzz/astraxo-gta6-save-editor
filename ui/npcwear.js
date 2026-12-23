@@ -62,12 +62,14 @@ window.NpcWearTab = ctx => {
   // slightly slimmer, said in one bold line; with the slimmer legs on and no long NPC pants worn ('legsBack') one button gives
   // his own legs back ({inv:1, legs:'own'})
   const slimPick = n => n === 1 && [...pick[1].keys()].some(k=>piece(k)?.slims);
-  const slimOk = () => save(1)?.legsOk !== false;           // a look on (or his sliders differ): the legs stay, so no line
+  const slimOk = () => save(1)?.legsOk !== false;           // a look on (or his sliders differ): the legs stay (legsStay says so)
   const legsOn = () => S.legs && !!save(1)?.legsBack && !slimPick(1);
   const legsLine = () => `<p class="nw-legs" role="note">${trial()}<b>${x('nwLegsSlim', {who:WHO[1]})}</b></p>`;
+  // 2026-12-22 (players: "skin comes through the jeans"): with another look on, or other body sliders, the legs stay as they are: said, never silent
+  const legsStay = () => `<p class="nw-legs nw-legs-stay" role="note">${icon('info')}<span>${x('nwLegsStay', {who:WHO[1]})}</span></p>`;
   function legsHtml(n) {
     if (n !== 1) return '';
-    if (slimPick(1)) return slimOk() ? legsLine() : '';
+    if (slimPick(1)) return slimOk() ? legsLine() : legsStay();
     if (!save(1)?.legsBack) return '';
     return `<p class="nw-legsback"><button type="button" class="row-btn${legsOn() ? ' on' : ''}" data-action="nwLegs" aria-pressed="${legsOn()}" ${ctx.blocked() ? 'disabled' : ''}>${icon(legsOn() ? 'check' : 'user')}<span>${x('nwLegsBack', {who:WHO[1]})}</span></button></p>`;
   }
@@ -76,9 +78,17 @@ window.NpcWearTab = ctx => {
   // stop the picks, each with its own words
   const why = n => { const c = save(n); return !c ? '' : c.problem ? t('nwCantRead') : c.why === 'saved_differs' ? tv('nwDiffers', {who:WHO[n]})
     : c.why || (!c.worn && !c.saved) ? tv('nwNotWorn', {who:WHO[n]}) : ''; };
-  const took = n => !why(n) && save(n)?.saved ? `<p class="muted small nw-saved">${esc(tv('nwSaved', {who:WHO[n]}))}</p>` : '';
+  const took = n => !why(n) && save(n)?.saved ? `<p>${esc(tv('nwSaved', {who:WHO[n]}))}</p>` : '';
+  // 2026-12-23 SMALL TABS (the owner: "why I have to get all these texts ... Why don't you make them like very like in a small tabs? We can click
+  // them, they will show"): ui/info-tabs.js, closed: the steps, and what is good to know (the save's places, a saved outfit worn now)
+  function tabsHtml(n) {
+    const list = [{k:'how', icon:icon('info'), title:t('ostHow'), body:howTo()}, {k:'good', icon:icon('alert'), title:t('tsWarn'), body:`<p>${x('nwRoomWhy', {m:placesOf(n)})}</p>${took(n)}`}];
+    return window.InfoTabs ? window.InfoTabs.html('nw', list, {label:t('nwHowTitle')}) : list.map(y=>y.body).join('');
+  }
   // the character the tab shows: the one picked here, else the one the Clothes page shows
-  const whoNow = () => S.who === 0 || S.who === 1 ? S.who : Number(ctx.who?.()) === 0 ? 0 : 1;
+  // 2026-12-23 BRIDGE (OLD-2): in the Character Studio its Lucia / Jason switch decides (ctx.fixed), so the header, the figure, the places, the
+  // picks and the buttons speak of one person; elsewhere this tab's own choice, else the Clothes page's
+  const whoNow = () => { const f = ctx.fixed?.(); return f === 0 || f === 1 ? f : S.who === 0 || S.who === 1 ? S.who : Number(ctx.who?.()) === 0 ? 0 : 1; };
   // 2.1.11 (the owner: "put a picture of it"): the picture ui/npcwear-art.js names for a piece (tools/gen_npcwear_art.py): Save
   // Garage's of the piece, or of its own model in the colour nearest its own, copied into ui/npcwear ({ui}); or our own of its
   // model ({stem}); null: none (the card keeps the group's drawn icon). The page draws it its way (ctx.pic: picBox), no label
@@ -109,12 +119,17 @@ window.NpcWearTab = ctx => {
     const text = [p.name, p.kit, ...(p.wearers || []), t('nwS' + (p.slotName || 'Piece')), t('nwG_' + p.group)].map(norm).join(' ');
     return words.every(w=>text.includes(w));
   }
-  const found = n => offers(n).filter(p=>hits(p, S.q));
+  // 2026-12-22 HOOK (SEARCH): ui/search-words.js finds what players call things, the best first (without it: hits() as before)
+  const SW_HOW = {name:p=>p.name, text:p=>[p.kit, ...(p.wearers || [])].join(' '), codes:p=>p.kit, kind:p=>`${t('nwS' + (p.slotName || 'Piece'))} ${t('nwG_' + p.group)}`};
+  const found = n => { const SW = window.SearchWords; return S.q.trim() && SW ? SW.rank(offers(n), S.q, SW_HOW) : offers(n).filter(p=>hits(p, S.q)); };
 
   // ---- the tab (2.1.9)
+  // 2026-12-23 HOOKS (BRIDGE): in the Character Studio the figure beside this page is the one way to wear: ctx.onFig(n, kit) true/false
+  // (null elsewhere) is on it now, ctx.fig(n, [{kit, state}], name) puts it there (or off) and into the changes at once
+  const figOf = (n, kit) => { const f = ctx.onFig?.(n, kit); return typeof f === 'boolean' ? f : null; };
   function card(n, p) {
-    const on = pick[n].has(p.kit), now = onNow(n, p.kit), stop = stopWhy(n, on, now, p);
-    const btn = now && !on ? `<span class="nwp-on">${icon('check')}<span>${x('nwOn')}</span></span>`
+    const f = figOf(n, p.kit), on = f ?? pick[n].has(p.kit), now = onNow(n, p.kit), stop = f === null ? stopWhy(n, on, now, p) : ctx.blocked() ? t('nwBusy') : '';
+    const btn = now && !on && f === null ? `<span class="nwp-on">${icon('check')}<span>${x('nwOn')}</span></span>`
       : `<button type="button" class="nwp-btn${on ? ' on' : ''}" data-action="nwPick" data-kit="${esc(p.kit)}" data-who="${n}" aria-pressed="${on}" aria-label="${esc(tv(on ? 'nwUnpick' : 'nwPickOne', {name:p.name}))}"${stop && !on ? ` disabled title="${esc(stop)}"` : ''}>${icon(on ? 'undo' : 'plus')}<span>${x(on ? 'nwBack' : 'nwPut')}</span></button>`;
     const note = [t('nwS' + (p.slotName || 'Piece')), tv('nwWornBy', {who:wornBy(p)})].join(' · ');
     return `<article class="bx-card nwp-card${on ? ' on' : ''}${now ? ' now' : ''}"><div class="bx-pic${artOf(p.kit) ? ' nw-art' : ''}">${picOf(n, p, GROUP_ICON[p.group] || 'shirt')}${p.seen ? `<span class="bx-tag">${x('nwSeenTag')}</span>` : ''}</div>`
@@ -123,7 +138,7 @@ window.NpcWearTab = ctx => {
   function outfits(n) {
     const list = (S.data?.offers?.outfits || []).filter(o=>o.inv === n);
     return list.map(o=>{
-      const all = o.pieces.every(p=>pick[n].get(p.kit) === p.state || (onNow(n, p.kit)?.state === p.state && !pick[n].has(p.kit)));
+      const all = o.pieces.every(p=>figOf(n, p.kit) ?? (pick[n].get(p.kit) === p.state || (onNow(n, p.kit)?.state === p.state && !pick[n].has(p.kit))));
       const name = t('nwO_' + o.id) || o.name;
       return `<button type="button" class="row-btn nw-fit${all ? ' on' : ''}" data-action="nwOutfit" data-id="${esc(o.id)}" data-who="${n}" aria-pressed="${all}" ${ctx.blocked() || why(n) ? 'disabled' : ''}>${icon(all ? 'check' : 'hanger')}<span>${esc(name)} <small>${x('nwPieces', {n:o.pieces.length})}${o.seen ? ' · ' + x('nwSeen') : ''}</small></span></button>`;
     }).join('');
@@ -139,7 +154,7 @@ window.NpcWearTab = ctx => {
     const shown = found(n).filter(p=>S.group === 'all' || p.group === S.group);
     const fits = S.group === 'all' && !S.q.trim() ? outfits(n) : '';
     const list = shown.length ? `<div class="bx-grid nwp-grid">${shown.map(p=>card(n, p)).join('')}</div>`
-      : `<div class="bx-none">${icon('search')}<b>${x('nwNoHit')}</b>${S.q || S.group !== 'all' ? `<button type="button" class="row-btn" data-action="nwQClear">${x('nwShowAll')}</button>` : ''}</div>`;
+      : `<div class="bx-none">${icon('search')}<b>${x('nwNoHit')}</b>${S.q || S.group !== 'all' ? `<button type="button" class="row-btn" data-action="nwQClear">${x('nwShowAll')}</button>` : ''}</div>${S.q.trim() && window.SearchWords ? window.SearchWords.none(S.q, window.SearchWords.near(offers(n), S.q), esc, t, 'nw-q') : ''}`;
     return `${fits ? `<div class="nw-fits nwp-fits">${fits}</div>` : ''}${list}<p class="muted small nwp-credit">${x('nwCredit')}</p>`;
   }
   // 2.1.15 FREE A PLACE (the owner: no dead end): with no room left, what uses each place in plain words, and one button
@@ -190,7 +205,7 @@ window.NpcWearTab = ctx => {
   }
   // 2.1.17 (the owner, 2026-12-20: "we need explanation ... do this, then do this"): the steps, the real button names in quotes,
   // the game's step last (Help & errors has the same: faqA_ed_npcclothes)
-  const howTo = () => `<div class="ch-steps nw-howto" id="nw-howto"><p class="ch-bsub">${x('nwHowTitle')}</p><ol>${['nwHow1', 'nwHow2', 'nwHow3', 'nwHow4', 'nwHow5'].map(k=>`<li>${x(k)}</li>`).join('')}</ol></div>`;
+  const howTo = () => `<div class="nw-howto" id="nw-howto"><p class="ch-bsub">${x('nwHowTitle')}</p><ol>${['nwHow1', 'nwHow2', 'nwHow3', 'nwHow4', 'nwHow5'].map(k=>`<li>${x(k)}</li>`).join('')}</ol></div>`;
   function pane() {
     fresh();
     if (!ctx.file()) return '';
@@ -201,7 +216,7 @@ window.NpcWearTab = ctx => {
     const n = whoNow();
     const who = [0, 1].map(w=>`<button type="button" class="cl-w${w === n ? ' on' : ''}" data-action="nwWho" data-who="${w}" aria-pressed="${w === n}">${ctx.face ? ctx.face(w) : ''}${esc(WHO[w])} <small>${pick[w].size ? '+' + pick[w].size : ''}</small></button>`).join('');
     const search = `<div class="bx-search">${icon('search')}<input id="nw-q" type="search" placeholder="${x('nwSearch')}" aria-label="${x('nwSearch')}" autocomplete="off" spellcheck="false" value="${esc(S.q)}">${S.q ? `<button type="button" class="cl-x" data-action="nwQClear" aria-label="${x('nwQClear')}">${icon('x')}</button>` : ''}</div>`;
-    return `<div class="nwp" id="nw-page"><div class="bx-top cl-top nwp-top"><div class="cl-who" role="group" aria-label="${esc(t('whoLabel'))}">${who}</div>${search}</div>${sayHtml(n)}${roomHowHtml(n)}${took(n)}${legsHtml(n)}${placesHtml(n)}${howTo()}`
+    return `<div class="nwp" id="nw-page"><div class="bx-top cl-top nwp-top"><div class="cl-who" role="group" aria-label="${esc(t('whoLabel'))}">${who}</div>${search}</div>${tabsHtml(n)}${sayHtml(n)}${roomHowHtml(n)}${legsHtml(n)}${placesHtml(n)}`
       + `<div class="bx nwp-bx"><div class="bx-side nwp-side" id="nw-groups" role="group" aria-label="${x('nwGroups')}">${groupsHtml(n)}</div><div class="bx-main" id="nw-main">${mainHtml(n)}</div></div></div>`;
   }
   // its group among the Clothes page's groups (the page's own look: an icon, the name, how many pieces): it opens the tab
@@ -218,7 +233,7 @@ window.NpcWearTab = ctx => {
     if (!S.data) { if (ctx.shown()) load(); return ''; }
     const p = piece(kit);
     if (!p) return '';
-    const mine = offers(n).some(o=>o.kit === kit), on = pick[n].has(kit), now = onNow(n, kit), stop = ctx.blocked() || !!why(n) || (!on && !now && roomFor(n, p) < 1);
+    const f = figOf(n, kit), mine = offers(n).some(o=>o.kit === kit), on = f ?? pick[n].has(kit), now = f === null && onNow(n, kit), stop = ctx.blocked() || (f === null && (!!why(n) || (!on && !now && roomFor(n, p) < 1)));
     // 2.1.8 (a user on Lucia searched Dook's jeans): one button switches to the character the piece is made for (the page's own wardWho)
     const act = !mine ? `<p class="muted small">${x('nwSwitch', {who:WHO[1 - n]})}</p><div class="code-row"><button type="button" class="row-btn primary" data-action="wardWho" data-who="${1 - n}">${icon('user')}<span>${x('nwToWho', {who:WHO[1 - n]})}</span></button></div>`
       : now && !on ? `<p class="nw-onsave">${icon('check')}<span>${x('nwOnSave', {who:WHO[n]})}</span></p>`   // 2.1.10 (the owner): said plainly
@@ -237,7 +252,7 @@ window.NpcWearTab = ctx => {
     if (!S.data) { load(); return S.error ? `<p class="inline-error">${esc(S.error)}</p>` : `<p class="muted small" aria-busy="true">${x('nwLoading')}</p>`; }
     const p = piece(kit);
     if (!p || !offers(n).some(o=>o.kit === kit)) return null;
-    const on = pick[n].has(kit), now = onNow(n, kit), stop = stopWhy(n, on, now, p);
+    const f = figOf(n, kit), on = f ?? pick[n].has(kit), now = f === null && onNow(n, kit), stop = f === null ? stopWhy(n, on, now, p) : ctx.blocked() ? t('nwBusy') : '';
     if (now && !on) return `<p class="nw-onsave">${icon('check')}<span>${x('nwOnSave', {who:WHO[n]})}</span></p>`;
     const say = on ? `<p class="nw-picked">${icon('check')}<span>${x('nwPickedSay')}</span></p>` : stop ? `<p class="inline-error">${esc(stop)}</p>` : took(n);
     return `<div class="code-row nw-idrow"><button type="button" class="row-btn${on ? '' : ' primary'}" data-action="nwPick" data-kit="${esc(kit)}" data-who="${n}" aria-pressed="${on}" ${stop && !on ? 'disabled' : ''}>${icon(on ? 'undo' : 'plus')}${x(on ? 'nwBack' : 'nwPut')}</button></div>${say}${n === 1 && p.slims && slimOk() ? legsLine() : ''}`;
@@ -258,6 +273,11 @@ window.NpcWearTab = ctx => {
     if (action !== 'nwPick' && action !== 'nwOutfit') return false;
     const n = Number(el.dataset.who) === 0 ? 0 : 1;
     if (ctx.blocked() || !S.data) return true;
+    if (ctx.fig) {   // 2026-12-23 HOOKS (BRIDGE): the studio's figure (false: not in the studio, as before)
+      const o = action === 'nwOutfit' ? (S.data.offers?.outfits || []).find(f=>f.id === el.dataset.id && f.inv === n) : null, kit = String(el.dataset.kit || '').toLowerCase();
+      const kits = o ? o.pieces.map(q=>({kit:q.kit, state:q.state})) : action === 'nwPick' && piece(kit) ? [{kit, state:'44e21c90'}] : [];
+      if (kits.length && ctx.fig(n, kits, o ? t('nwO_' + o.id) || o.name : piece(kit)?.name || '')) return true;
+    }
     if (action === 'nwPick') {
       const kit = el.dataset.kit;
       if (pick[n].has(kit)) pick[n].delete(kit);
@@ -281,7 +301,8 @@ window.NpcWearTab = ctx => {
     if (ctx.part) { ctx.part('nw-groups', groupsHtml(n)); ctx.part('nw-main', mainHtml(n)); } else ctx.render();
     return true;
   }
-  const count = () => pick[0].size + pick[1].size + (legsOn() ? 1 : 0) + frees[0].size + frees[1].size;
+  // (2026-12-23 BRIDGE #8: count(n) of one character, for the studio that shows one at a time; count() both)
+  const count = n => n === 0 || n === 1 ? pick[n].size + (n === 1 && legsOn() ? 1 : 0) + frees[n].size : pick[0].size + pick[1].size + (legsOn() ? 1 : 0) + frees[0].size + frees[1].size;
   const body = () => [...[0, 1].flatMap(n=>[...pick[n]].map(([kit, state])=>({inv:n, kit, state}))), ...(legsOn() ? [{inv:1, legs:'own'}] : []),
     ...[0, 1].flatMap(n=>[...frees[n]].map(kit=>({inv:n, free:kit})))];
   function review() {
@@ -302,5 +323,9 @@ window.NpcWearTab = ctx => {
     const kit = String(hex || '').toLowerCase(), p = piece(kit) || {kit, pic:null};
     return /^[0-9a-f]{8}$/.test(kit) && artOf(kit) ? picOf(n === 0 ? 0 : 1, p, GROUP_ICON[p.group] || 'shirt') : '';
   }
-  return {pane, chip, codeCard, idLine, click, input, count, body, review, clear, reset, picks, name, pic};
+  // 2026-12-22 HOOK for Fix it for me (ui/fixit.js, app.js): the picks as they are, and back exactly so (its Undo); piece(kit): {slot, states, free?} or null
+  const state = () => ({pick:pick.map(m=>[...m]), frees:frees.map(f=>[...f]), legs:!!S.legs});
+  function restore(v) { if (!v) return; [0, 1].forEach(n=>{ pick[n].clear(); for (const [k, st] of v.pick?.[n] || []) pick[n].set(k, st); frees[n].clear(); for (const k of v.frees?.[n] || []) frees[n].add(k); }); S.legs = !!v.legs; }
+  const info = kit => { const p = piece(String(kit || '').toLowerCase()); return p ? {...p} : null; };
+  return {pane, chip, codeCard, idLine, click, input, count, body, review, clear, reset, picks, name, pic, state, restore, info, offers, load};   // (offers, load: 2026-12-23 HOOKS, the studio's one search, ui/search-all.js)
 };

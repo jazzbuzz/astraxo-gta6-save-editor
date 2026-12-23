@@ -2541,6 +2541,13 @@ def playas_items(b):
         return []
 
 
+# 2026-12-23 (whole rounds played live): what the page reads of characters.read() since 2026-12-22 and never got (only the demo had it):
+# 'took' (only these parts of a person are on), 'crowd' (an exact street person), 'clothesAlone' (why a person's clothes can't go on alone
+# in this save), 'skin' (Match body to face), 'pieces' (of face, hair and body on now), 'risk' (what comes off after the next save in the
+# game unless the look is put on once more). engine/test_look_rows.py: a field read() tells and this row does not is a failure there
+LOOK_ROW_MORE = ('took', 'crowd', 'clothesAlone', 'skin', 'pieces', 'risk')
+
+
 def npc_look_items(b):
     """2026-12-11 Trial: the Characters category (engine/characters.py), one row for Lucia (inv 0) and one for Jason (1):
     'now' is the look the save has ('own' | a look's id | 'mixed' | None), 'clothes' whether that look's clothes are on,
@@ -2562,7 +2569,7 @@ def npc_look_items(b):
                  'value': 0, 'max': 1, 'now': r['now'], 'clothes': r['clothes'], 'problem': r['problem'], 'game': r['game'],
                  'own': r['own'], 'again': r['again'], 'fell': r.get('fell'), 'shape': r.get('shape', {}), 'shapeSame': r.get('shapeSame', True),
                  'wornShape': r.get('wornShape', {}), 'lookShape': r.get('lookShape'), 'build': r.get('build'),
-                 'hairRows': r.get('hairRows', [])} for r in characters.read(b)]
+                 'hairRows': r.get('hairRows', []), **{k: r.get(k) for k in LOOK_ROW_MORE}} for r in characters.read(b)]
     except Exception:                            # a missing module: no rows, the scan goes on
         return []
 
@@ -3068,7 +3075,9 @@ def patch(b, changes, policy=None):
             want_looks.append({'inv': it['inv'], 'look': ch['look'], 'clothes': ch.get('clothes', True), 'own': ch.get('own'),
                                'here': ch.get('here', True), 'rest': ch.get('rest'),        # rest: own_looks.py
                                **({'shape': ch['shape']} if body else {}),
-                               **({'npc': ch.get('npc')} if ch.get('look') == 'npc' else {})})   # 2.1.3 Build from IDs (characters.py)
+                               **({'npc': ch.get('npc')} if ch.get('look') == 'npc' else {}),    # 2.1.3 Build from IDs (characters.py)
+                               **({'take': ch['take']} if ch.get('take') is not None else {}),  # 2026-12-22 Take from this NPC (characters.py)
+                               **({'colourPick': True} if ch.get('colourPick') is True else {})})  # 2026-12-23: a Hair editor colour too (characters.take_route)
             continue
         if it['kind'] == 'medals':               # 2026-12-05 Trial: all 42 or nothing, on the finished save (neon_medals)
             if ch['newValue'] not in (it['value'], it['max']):
@@ -3375,7 +3384,9 @@ def patch(b, changes, policy=None):
         try:                                     # (2.1.17: a look's clothes add rows under the same item rule as NPC clothes)
             out, plog = characters.apply(out, want_looks, items_max=(policy if isinstance(policy, dict) else {}).get('items_max_new'))
         except characters.PlayAsError as e:
-            raise SaveError('playas_%s' % e)
+            x = SaveError('playas_%s' % e)
+            x.detail = getattr(e, 'detail', '')      # 2.2.0: the check that said no, for the log and the page
+            raise x from e
         log.extend(plog)
     if want_explore:                             # 2026-12-10 Trial: the exploration pack, after everything else, on the
         import explore_trials                    # finished save; checks itself, all or nothing

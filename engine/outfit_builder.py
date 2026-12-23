@@ -295,6 +295,8 @@ def _own_name(h, label, style):
 def _not_clothes(h, label):
     if h in items.TRY_ON:
         return False
+    if h in OC.NO_TILE:                                          # 2026-12-23: Jason's two armours only an owner can wear, named by the item data now too
+        return True
     return bool(_NO_TILE_NAME.search(label or 'Piece ' + h) or _item(h).get('cat') == 'cosmetics'
                 or (_NO_TILE_TYPE.match(type_word(h)) and not _item(h).get('cat')))
 
@@ -409,6 +411,8 @@ def _static(nth):
     other = frozenset(h for h in every if lookcodes.body_of(int(h, 16)) not in (None, who))
     only = frozenset(h for h in every if N.owner_only(int(h, 16), nth))
     names = {h: n for t in tiles for h in t['ids'] for n in [_own_name(h, look[h]['label'], t['name'])] if n}
+    import same_names   # 2026-12-22 HOOK (SEARCH): the same name and colour name, other code: ", style 6" (the model's number) / "Navy 2"
+    same_names.tiles(tiles, look)
     return {'tiles': tiles, 'look': look, 'own': own, 'other': other, 'only': only, 'names': names}
 
 

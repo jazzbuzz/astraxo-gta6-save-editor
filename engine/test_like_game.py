@@ -150,13 +150,17 @@ def one(job):
 
 
 # What may still differ from the game's base look (pinned; each with why). Key: (character, kind) -> how many pairs. 14 pairs of
-# 157 on 2026-12-16 (before 1.2.7: 27 in the base look alone, 15 of them Jason's beards the Hair editor didn't offer or wrote
+# 157 on 2026-12-16 (15 of 171 on 2026-12-22) (before 1.2.7: 27 in the base look alone, 15 of them Jason's beards the Hair editor didn't offer or wrote
 # beside the old pieces). In each the game took something OFF or put rows back to the start's, which no pick of a barber
 # does (the Hair editor has no "take off"), so the editor can't be given that pick:
 #   Jason, beard colour 9 (and its four shades 2): the game took the beard colour kits off. 6 pairs are the story giving
 #     Jason his own look back (style and colour rows to cce8414e and ca00e972, Short stubble 1f9f4954), 2 more put his beard
 #     colour row back to the start's Dark Chestnut Brown 0f893530 without a kit (20261209-171807), 1 came with Heavy Growth
 #     (20261128-073016, a single purchase: not enough to say the game always does that);
+#     2026-12-22, the 10th, the other way round: 20261220-150507 SARC0002 -> SARC0003, Jason bought style 1037c777 and colour
+#     09002d44 only; his base look had no beard colour kit since SARC0002 (a story step took it off, the row stayed 922b201d) and
+#     the game's barber put the kit 922b201d back with the visit. The editor writes only what is picked (beard colour was not:
+#     its row and 'current' were the same before and after), so its base look stays without the kit, as the save was before;
 #   Jason, hair colour 2: the colour kit and its row went with White Dotted Faux Hawk 4471cc0f and Surf Center Part d7c5362a
 #     (20261208-115107, 20261208-230315); in other saves Surf Center Part has a colour, so no rule is known;
 #   Jason, beard row 1: 20261128-014146, the row of Medium Growth df1c327e with the story stubble 1f9f4954 (the story's kit
@@ -164,7 +168,7 @@ def one(job):
 #   Lucia, brows and lashes 1: 20261207-191307, the game's next save holds no brows or lashes in her base look at all;
 #   Lucia, colour row 1: 20261209-171807, Story dark b9691420 with the row of Intense Dark Brown afa8b4c2 (the story's
 #     colour; the row the game put back), where the editor keeps her row as it was.
-EXPLAINED = {('jason', 'beardColour'): 9, ('jason', 'shade'): 2, ('jason', 'colour'): 2, ('jason', 'row beard'): 1,
+EXPLAINED = {('jason', 'beardColour'): 10, ('jason', 'shade'): 2, ('jason', 'colour'): 2, ('jason', 'row beard'): 1,
              ('lucia', 'brows'): 1, ('lucia', 'lashes'): 1, ('lucia', 'row colour'): 1}
 
 

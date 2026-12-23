@@ -456,3 +456,6 @@ html.pop-on{overflow:hidden}   /* ui/popcard.js sets it: the page behind stands 
 .oz-what{display:flex;align-items:flex-start;gap:8px;margin:12px 2px 0;color:var(--ink-2);font-size:14px;line-height:1.45}
 .oz-what svg{flex:none;width:16px;height:16px;margin-top:2px;color:#b99bff}
 .oz-what b{color:#ffd58a;font-weight:700}
+/* 2026-12-22 No dead ends: the press that does it, and the line of what was done */
+.oz-fix{margin:10px 0}.oz-fix .oz-fix-x{margin-top:10px}.oz-fix button.on{box-shadow:inset 0 0 0 1.5px rgba(77,240,174,.75)}.oz-fix small{display:block;opacity:.75;font-weight:600}
+.oz-did{margin:10px 0;align-items:center}.oz-did>span{flex:1}.oz-did .oz-btn{flex:none}.ost-res-fix{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}

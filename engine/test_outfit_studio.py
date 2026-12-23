@@ -109,7 +109,7 @@ check(bool(early), 'at least one save before Thrillbillies (stall pieces locked)
 tmp = tempfile.mkdtemp(prefix='ost-test-')
 real_find, real_log = app._find_slot, app.log
 shown = {'build': 0.0, 'n': 0, 'size': 0}
-wrote = refused_story = refused_state = refused_drop = 0
+wrote = refused_story = refused_state = refused_drop = filled = 0
 story_unowned = watch_unowned = watch_owned = refused_watch = story_stall = 0
 try:
     app.log = lambda m: None
@@ -232,6 +232,38 @@ try:
                     check(len(o) == 2 and all(len(x['outfits']['slots']) == 31 for x in o) and dr['ok'] and kinds(dr) == kinds(d0),
                           'C. save %d %s: neon_outfits and Save Doctor still read it, nothing new' % (si, who), (kinds(d0), kinds(dr)))
                     wrote += 1
+            # F. 2026-12-23 (EVERY's full round: "Sunrise Tac" was refused whole for one piece; 56 of 106 ready outfits of the game and the
+            # presets were): every ready look as the page puts it into a place (ui/outfit-studio.js useLook: without its story, watch and
+            # unsure pieces, allow as the engine says) passes the check Prepare makes; no piece in a way of wearing nobody saw
+            place = (free or slots)[0]
+            no, held, most = [], 0, None
+            for l in d['looks']:
+                if l['kind'] not in ('game', 'preset', 'costume', 'story', 'modded'):
+                    continue
+                out = set(l.get('story') or []) | set(l.get('watch') or []) | set(l['unsure'])
+                kits = [k for k in l['kits'] if k[0] not in out]
+                if not kits:
+                    continue
+                allow = bool(l.get('allow'))
+                edit = {who: {'slots': {place: dict({'kits': kits, 'label': OUTFIT}, **({'allowUnwritten': True} if allow else {}))}}}
+                try:
+                    app._oe_guard(OE, b, edit)
+                    app._oe_room(OE, b, edit)
+                    probs = [x for x in OE.check(b, edit)[who][place] if not (allow and x in OE.ALLOWED_CODES)]
+                except app._oe()[1] as e:
+                    probs = [str(e)]
+                held += 1
+                if probs:
+                    no.append((l['id'], l['name'], probs))
+                elif allow and (most is None or len(kits) > len(most[1]['slots'][place]['kits'])):
+                    most = (l, edit[who])
+            check(held > 50 and not no, 'F. save %d %s: all %d ready outfits pass the check as the page puts them in' % (si, who, held), (len(no), no[:3]))
+            if most:
+                nb, n = app._oe_apply(b, copy.deepcopy({who: most[1]}))
+                s2 = next(s for s in OE.read(nb)['characters'][nth]['slots'] if s['slot'] == place)
+                check(n == 1 and sorted([k['id'], k['state']] for k in s2['kits']) == sorted(most[1]['slots'][place]['kits']),
+                      'F. save %d %s: the biggest one with costume pieces (%s, %d pieces) is written and read back the same' % (si, who, most[0]['name'], len(s2['kits'])))
+                filled += 1
             # D. refusals, nothing written
             base = look[:1] if look else []
             slot = (free or slots or [None])[0]
@@ -301,6 +333,7 @@ finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
 check(wrote >= 3, 'C. looks written and read back on at least 3 characters', wrote)
+check(filled >= 3, 'F. ready outfits with costume pieces written and read back on at least 3 characters', filled)
 check(refused_story >= 1, 'D. at least one story / stall piece refusal tested', refused_story)
 check(refused_watch >= 1, 'D. at least one hideout watch refusal tested', refused_watch)
 check(refused_state >= 1 and refused_drop >= 1, 'D. never-seen-worn and dropped refusals tested', (refused_state, refused_drop))

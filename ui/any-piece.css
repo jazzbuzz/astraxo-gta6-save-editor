@@ -1,0 +1,107 @@
+/* Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+   GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
+   2026-12-22 Paste anything (ui/any-piece.js): the box, its cards, colours and questions. Loads nothing. */
+.ap-bar{display:grid;gap:10px;margin:0 0 14px;padding:14px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:linear-gradient(180deg,rgba(120,90,255,.10),rgba(255,255,255,.03))}
+.ap-bar.drop-over{border-color:rgba(160,130,255,.7)}
+.ap-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ap-badge{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgba(150,120,255,.22)}
+.ap-badge svg{width:18px;height:18px}
+.ap-head-t{flex:1 1 220px;min-width:0}
+.ap-head-t h3{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}
+.ap-head-t p{margin:2px 0 0;font-size:12px;opacity:.75}
+.ap-site{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.16);color:inherit;text-decoration:none;font-size:12px}
+.ap-site:hover,.ap-site:focus-visible{border-color:rgba(255,255,255,.4);background:rgba(255,255,255,.06)}
+.ap-site small{opacity:.65}
+.ap-site svg{width:14px;height:14px}
+.ap-box{display:grid;gap:6px}
+.ap-label{font-size:12px;opacity:.75}
+.ap-text{width:100%;min-height:44px;resize:vertical;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.ap-acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ap-btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:5px 12px;border-radius:9px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.ap-btn.main{background:rgba(140,110,255,.32);border-color:rgba(170,145,255,.55)}
+.ap-btn.ghost{background:transparent}
+.ap-btn:hover:not(:disabled),.ap-btn:focus-visible{border-color:rgba(255,255,255,.45)}
+.ap-btn:disabled{opacity:.5;cursor:default}
+.ap-btn svg{width:14px;height:14px}
+.ap-catch{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:12px;cursor:pointer}
+.ap-hint{margin:0;font-size:11px;opacity:.6}
+.ap-said,.ap-note,.ap-way{display:flex;align-items:flex-start;gap:6px;margin:0;font-size:12px}
+.ap-said svg,.ap-note svg,.ap-way svg{flex:0 0 14px;width:14px;height:14px;margin-top:1px}
+.ap-said.ok,.ap-way.ok{color:#7ee2a8}
+.ap-said.warn,.ap-way.warn{color:#ffd27a}
+.ap-said.bad,.ap-way.bad{color:#ff9a9a}
+.ap-more{margin:0;font-size:12px;opacity:.7}
+.ap-allrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ap-allrow small{font-size:12px;opacity:.8}
+.ap-cards{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.ap-card{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(0,0,0,.18)}
+.ap-card.ap-w-shop,.ap-card.ap-w-npc{border-color:rgba(80,220,150,.35)}
+.ap-pic{width:96px;height:96px;border-radius:10px;overflow:hidden;background:rgba(255,255,255,.04)}
+.ap-pic>*{width:100%;height:100%}
+.ap-body{display:grid;gap:5px;min-width:0;align-content:start}
+.ap-name{font-size:14px;line-height:1.25;overflow-wrap:anywhere}
+.ap-sub{font-size:12px;opacity:.7}
+.ap-cols{display:flex;flex-wrap:wrap;gap:4px}
+.ap-col{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:24px;padding:0 4px;border-radius:999px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.04);cursor:pointer}
+.ap-col.on{border-color:#fff;box-shadow:0 0 0 1px #fff inset}
+.ap-col.shows{border-color:rgba(80,220,150,.7)}
+.ap-col:disabled{opacity:.5}
+.ap-dot{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.35);background:rgba(255,255,255,.2)}
+.ap-dot+.ap-dot{margin-left:-6px}
+.ap-like{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.ap-like small{font-size:11px;opacity:.65}
+.ap-lk{padding:2px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.15);background:transparent;color:inherit;font:inherit;font-size:11px;cursor:pointer}
+.ap-code{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:8px;border:1px dashed rgba(255,255,255,.25);background:transparent;color:inherit;cursor:pointer}
+.ap-code code{font-size:12px}
+.ap-code svg{width:12px;height:12px;opacity:.7}
+.ap-ask{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px;border-radius:10px;background:rgba(255,210,122,.12);border:1px solid rgba(255,210,122,.4)}
+.ap-ask p{flex:1 1 100%;margin:0;font-size:13px}
+.ap-credit{font-size:11px;opacity:.65;color:inherit}
+a.ap-credit:hover,a.ap-credit:focus-visible{opacity:1}
+.ap-wait{display:flex;align-items:center;gap:6px;font-size:12px}
+.ap-wait i{width:6px;height:6px;border-radius:50%;background:currentColor;animation:apDot 1s infinite ease-in-out}
+.ap-wait i:nth-child(2){animation-delay:.15s}.ap-wait i:nth-child(3){animation-delay:.3s}
+@keyframes apDot{0%,100%{opacity:.25}50%{opacity:1}}
+/* 2.2.0 an outfit's code: one card with its pieces, the character it was made on, one button */
+.ap-sets{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.ap-set{display:grid;gap:9px;align-content:start;padding:12px;border-radius:14px;border:1px solid rgba(80,220,150,.35);background:rgba(0,0,0,.2)}
+.ap-set.bad{border-color:rgba(255,154,154,.45)}
+.ap-seth{display:flex;align-items:center;gap:10px}
+.ap-setf{flex:none;width:44px;height:44px;border-radius:12px;overflow:hidden;background:rgba(255,255,255,.06)}
+.ap-setf>*{width:100%;height:100%;margin:0;border-radius:0;object-fit:cover}
+.ap-sett{display:grid;gap:1px;min-width:0}
+.ap-person{margin:0 0 10px}
+.ap-prows{display:grid;gap:8px 18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.ap-prow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ap-prow .ap-name{flex:1 1 90px;min-width:0;overflow-wrap:anywhere}
+.ap-tiles{list-style:none;margin:0;padding:0;display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(62px,1fr))}
+.ap-tile{display:grid;gap:3px;justify-items:center;min-width:0;text-align:center}
+.ap-tpic{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:1/1;border-radius:11px;overflow:hidden;background:radial-gradient(circle at 50% 42%,rgba(255,255,255,.3),rgba(150,120,255,.24) 50%,rgba(24,14,48,.96) 100%);box-shadow:inset 0 0 0 1px rgba(80,220,150,.55)}
+.ap-tpic>*{width:100%;height:100%;object-fit:contain}
+.ap-tpic .pic-box{background:none;border:0;box-shadow:none}
+.ap-tpic .lkb-ph{display:grid;place-items:center}
+.ap-tpic .ico{width:44%;height:44%}
+.ap-ico{display:grid;place-items:center;color:#cfc4ff}
+.ap-ico .ico{width:44%;height:44%}
+.ap-tile small{max-width:100%;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:10.5px;line-height:1.2;opacity:.85;overflow-wrap:anywhere}
+.ap-tile.near .ap-tpic{box-shadow:inset 0 0 0 1px rgba(255,210,122,.75)}
+.ap-tile.no .ap-tpic{box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.ap-tile.no .ap-tpic>*{opacity:.3}
+.ap-tile.no small{text-decoration:line-through;opacity:.55}
+.ap-with{display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer}
+.ap-with input{flex:none;width:18px;height:18px;margin:0}
+.ap-wface{flex:none;width:30px;height:30px;border-radius:50%;overflow:hidden;background:rgba(255,255,255,.06)}
+.ap-wface>*{width:100%;height:100%;object-fit:cover}
+/* the small paste field in an open box by the figure */
+.ap-mini{display:flex;gap:6px;margin:0 0 8px}
+.ap-mini .ap-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.ap-mini input{flex:1 1 auto;min-width:0;height:34px;padding:0 10px;font-size:12.5px}
+.ap-mini .ap-btn{flex:none}
+@media (max-width:560px){.ap-card{grid-template-columns:72px minmax(0,1fr)}.ap-pic{width:72px;height:72px}.ap-catch{margin-left:0}}
+/* 2026-12-23 SHARE: the user's own mark on a pasted look, and the choice Everything / Only the clothes */
+.ap-worked{font-size:12px;opacity:.85}.ap-worked.on{opacity:1;color:#0B2A1B;background:var(--good,#5BE49B)}
+.ap-segs .ap-seg{flex:1}
+/* 2026-12-23 SHARE: a picture's credit on a small tile is one small line at its lower edge, as on the shelf cards */
+.ap-tpic{position:relative;overflow:hidden}.ap-tpic .tt-credit{position:absolute;left:0;right:0;bottom:0;width:auto;height:auto;margin:0;padding:0 2px;font:600 7px/1.3 var(--font-ui,system-ui);letter-spacing:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:rgba(255,255,255,.85);background:rgba(0,0,0,.55);pointer-events:none}
+@media (prefers-reduced-motion:reduce){.ap-wait i{animation:none}}
+@media (forced-colors:active){.ap-set,.ap-tpic,.ap-bar,.ap-card,.ap-btn,.ap-col,.ap-ask{border:1px solid CanvasText}.ap-dot{forced-color-adjust:none}}

@@ -116,23 +116,25 @@
   function outfitCard(h, r, key, first = '', tag = true) {
     const n = r.nth === 1 || r.who === 'jason' ? 1 : 0, kits = Array.isArray(r.kits) ? r.kits : [];
     const unknown = Number(r.unknown) > 0 ? Math.floor(Number(r.unknown)) : 0, busy = S.busy === key;
-    const pieces = kits.map(k=>`<li class="shc-piece${k.known ? '' : ' unknown'}"><span class="shc-piece-pic" aria-hidden="true">${h.piecePic(n, k) || h.icon('hanger')}</span><span class="shc-piece-t">${h.esc(k.name || h.tv('shcPieceUnknown', {id:String(k.item || '?')}))}</span>${k.known ? '' : `<span class="tag warn">${h.esc(h.t('shcNoList'))}</span>`}</li>`).join('');
+    const pieces = kits.map(k=>`<li class="shc-piece${k.known ? '' : ' unknown'}"><span class="shc-piece-pic" aria-hidden="true">${h.piecePic(n, k) || h.icon('hanger')}</span><span class="shc-piece-t">${h.esc(window.LookBuilder?.pieceName?.(n, k.item) || k.name || h.tv('shcPieceUnknown', {id:String(k.item || '?')}))}</span>${k.known ? '' : `<span class="tag warn">${h.esc(h.t('shcNoList'))}</span>`}</li>`).join('');
     const name = r.labelName || h.t('shcOutfit');
     return `<article class="shc-res shc-outfit ${n ? 'who-j' : 'who-l'}" data-kind="outfit"><div class="shc-res-head"><span class="shc-res-ico" aria-hidden="true">${h.face(n) || h.icon('hanger')}</span><div class="shc-res-t"><b>${h.esc(name)}</b><small>${h.esc(h.tv('shcOutfitOf', {who:whoName(h, n)}) + ' · ' + h.tv('shcPieces', {n:kits.length}))}</small></div>${tag ? trial(h) : ''}</div>`
       + `<ul class="shc-pieces">${pieces}</ul>${gotHtml(h, h.tv('shcGotOutfit', {n:kits.length, who:whoName(h, n)}))}${unknown ? `<p class="oe-check warn">${h.icon('alert')}<span>${h.esc(h.tv('shcUnknown', {n:unknown}))}</span></p>` : ''}${Number(r.flag) ? `<p class="muted small">${h.esc(h.t('shcFlag'))}</p>` : ''}`
       + `<div class="shc-acts">${first}${h.button(busy ? h.t('shcChecking') : h.t('shcAddOutfit'), 'shcAddOutfit', 'primary small-btn', busy || h.blocked() || !(r.target || r.code), `data-key="${h.esc(key)}"`)}</div>${msgHtml(h, key)}</article>`;
   }
 
+  // 2026-12-23 SMALL TABS (the owner: "why I have to get all these texts ... Why don't you make them like very like in a small tabs? We can click them, they will show"): ui/info-tabs.js, closed. id: the row; lines: the texts of its one tab
+  const infoRow = (h, id, k, ico, title, lines) => { const body = lines.filter(Boolean).map(s=>`<p>${h.esc(s)}</p>`).join(''); return window.InfoTabs ? window.InfoTabs.html(id, [{k, icon:h.icon(ico), title:h.t(title), body}], {label:h.t(title)}) : body; };
   // ---- the four parts ---------------------------------------------------------------------------------------------------
   const part = (h, id, ico, title, body) => `<section class="shc-sec shc-sec-${id}" id="shc-sec-${id}"><h3>${h.icon(ico)}<span>${h.esc(h.t(title))}</span></h3>${body}</section>`;
   function pastePart(h) {
     const r = S.read, more = Number(r?.others) > 0 ? Math.floor(Number(r.others)) : 0;   // other codes in the same text (engine: sharecodes.read)
     const clip = S.clip ? `<p class="oe-check warn shc-clip" role="status">${h.icon('alert')}<span>${h.esc(S.clip === 'empty' ? h.t('shcClipEmpty') : h.tv('shcClipNo', {button:h.t('shcRead')}))}</span></p>` : '';
-    const box = `<label class="shc-label" for="shc-text">${h.esc(h.t('shcPasteLabel'))}</label><textarea id="shc-text" class="text-input shc-text" rows="4" maxlength="${MAX_TEXT}" spellcheck="false" autocomplete="off" placeholder="SG2-… / SGV2-… / SG1-… / SGV1-… / SGP3-…">${h.esc(S.text)}</textarea>`
+    const box = `<label class="shc-label" for="shc-text">${h.esc(h.t('shcPasteLabel'))}</label><textarea id="shc-text" class="text-input shc-text" rows="4" maxlength="${MAX_TEXT}" spellcheck="false" autocomplete="off" placeholder="XO1-… / SG2-… / SGV2-… / SG1-… / SGP3-…">${h.esc(S.text)}</textarea>`
       + `<div class="shc-acts">${h.button(h.t('shcPaste'), 'shcPaste', 'primary small-btn', S.reading)}${h.button(S.reading ? h.t('shcReading') : h.t('shcRead'), 'shcRead', 'small-btn', S.reading || !S.text.trim())}${S.text || r || S.err || S.clip ? h.button(h.t('shcClearText'), 'shcClearText', 'ghost small-btn') : ''}${window.ShareParts?.fileBtn(h, {S, endRun, read, pic:(x, f)=>fromPicture(x, f, true)}) || ''}</div>`
-      + `${clip}${S.err ? errHtml(h, S.err) : ''}${more ? warnHtml(h, h.tv('shcMore', {n:more, button:h.t('shcRead')}), 'shc-more') : ''}${pw(h, 'pasteTip') ? `<p class="muted small shc-tip">${h.icon('info')}<span>${h.esc(pw(h, 'pasteTip'))}</span></p>` : ''}<p class="muted small shc-safe">${h.esc(h.tv('shcSafe', {button:h.t('generate')}))}</p>`;
+      + `${clip}${S.err ? errHtml(h, S.err) : ''}${more ? warnHtml(h, h.tv('shcMore', {n:more, button:h.t('shcRead')}), 'shc-more') : ''}`;
     const res = S.err ? '' : r?.kind === 'many' ? manyCard(h, r) : r?.kind === 'vehicle' ? carCard(h, r, 'paste') : r?.kind === 'outfit' ? outfitCard(h, r, 'paste') : window.ShareParts?.card(h, r, {carCard, outfitCard}) || '';
-    return part(h, 'paste', 'download', 'shcTabPaste', `<p class="muted small">${h.esc(h.t('shcSub'))}</p><div class="shc-paste"><div class="shc-box">${box}</div>${res ? `<div class="shc-out">${res}</div>` : ''}</div>`);
+    return part(h, 'paste', 'download', 'shcTabPaste', `${infoRow(h, 'share', 'how', 'info', 'ostHow', [h.t('shcSub'), pw(h, 'pasteTip'), h.tv('shcSafe', {button:h.t('generate')})])}<div class="shc-paste"><div class="shc-box">${box}</div>${res ? `<div class="shc-out">${res}</div>` : ''}</div>`);
   }
   // ---- many codes in one text (2026-12-16 Easy sharing): every code its card, in the order of the text ----------------------
   // r: {kind:'many', id, items:[{title, kind, code, read | problem}], more} (POST /api/share_scan, engine/sharescan.py)
@@ -241,7 +243,7 @@
     sync(h);
     if (!S.picks) void loadPicks(h);
     later(()=>{ void h.loadCars(); void h.oeLoad(); });
-    return `<div class="shc-page" id="shc-page"><p class="shc-trial">${trial(h)}<span class="muted small">${h.esc(h.t('shcZoneNote'))}</span></p>${pastePart(h)}<div class="shc-own" id="shc-own"><p class="muted small shc-own-note">${h.esc(h.t('shcMakeIntro'))} ${h.esc(h.t('shcMakeNow'))}</p><div class="shc-two">${carsPart(h)}${outfitsPart(h)}</div></div>${readyPart(h)}</div>`;
+    return `<div class="shc-page" id="shc-page"><p class="shc-trial">${trial(h)}<span class="muted small">${h.esc(h.t('shcZoneNote'))}</span></p>${pastePart(h)}<div class="shc-own" id="shc-own">${infoRow(h, 'share-own', 'good', 'alert', 'tsWarn', [h.t('shcMakeIntro'), h.t('shcMakeNow')])}<div class="shc-two">${carsPart(h)}${outfitsPart(h)}</div></div>${readyPart(h)}</div>`;
   }
   // ---- 2.1.5 the Garage page's "Paste a car code" box (ui/garage-page.js codeBox). The owner, via the lead, after Save Garage's
   // Discord #vehicle-support, where "where do I paste an SGV2 code?" is asked every day: "one big, impossible-to-miss Paste a
@@ -443,7 +445,9 @@
     if ((field(t) && !box) || !h.find('#cat-share')) return false;     // a text field of the page, or no Share codes here
     const text = String(cd?.getData?.('text/plain') || cd?.getData?.('text') || '');
     if (file && !LOOKS(text)) { event.preventDefault?.(); void fromPicture(h, file, box || onTab(h), t?.id === 'gx-code-text'); return true; }
-    if (!LOOKS(text) && !window.ShareParts?.takes(text)) return false;
+    // 2026-12-23 APPTEXT (fault 37, a first-time user: "after pasting into the box nothing happens"): an XO code is read at once too, and
+    // anything pasted into the box itself is read (a wrong one then says why, and stays in the box to be mended)
+    if (!LOOKS(text) && !window.XOCodes?.looks?.(text) && !window.ShareParts?.takes(text) && !(box && text.trim())) return false;
     event.preventDefault?.();
     if (!onTab(h) && t?.id !== 'gx-code-text') h.open();       // 2.1.5: pasted into the Garage page's box, it is read there
     clear(); S.text = text.slice(0, MAX_TEXT);

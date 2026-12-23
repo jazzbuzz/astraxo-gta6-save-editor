@@ -276,7 +276,10 @@ for h, p, b in saves():
           'apply: the file is the save rebuilt by the engine’s own writer with that one section replaced', p)
     if sample_src is None and not r['on'] and third:
         sample_src = (p, b)
-    if len(cands) < 14 and not r['on']:
+    # 2026-12-22: the newest 14 saves of this PC all have Lucia's saved outfits full (29 of 29), so no saved-outfit check found a save
+    # and "every outfit check really ran" failed (also in 2.1.25). Up to 6 more saves where a saved outfit for Lucia still fits
+    if not r['on'] and (len(cands) < 14 or len(cands) < 20 and any(x.get('inv') == 0 and x['kind'] == 'presets' and x['max'] > x['value']
+                                                                    for x in money.scan(b, OPOL)['items'])):
         cands.append((p, b, out))
     # the heavy checks: about 20 saves (the first 12 and the first ones with the third look record filled)
     if n_heavy < 12 or (third and n_heavy < 20):
@@ -707,6 +710,15 @@ else:
         sb = SAVE.read_bytes()
         want_out = P.apply(sb, ['mandy'])[0]
         check(want_out != sb and not P.read(sb)[0]['on'], 'the save copy can take the look (it is off there)')
+        # 2.2.0 STAYS ON: Prepare then gives the drawing records the 10 places the game keeps (stay_on.order: the very same records of
+        # Lucia, in another order; nothing else of the save). So the file expected is that order of what apply() writes, to the byte
+        import stay_on
+        from sgx164 import charlooks as CL
+        look_out, want_out = want_out, stay_on.order(want_out, [0])[0]
+        recs = lambda x: sorted(CL.worn_state(money._load(x)[1][[e[0] for e in money._load(x)[0]].index(P.SEC)], 'lucia')['cache'][1])  # noqa: E731
+        check(P.read(want_out)[0]['on'] and P.read(want_out)[0]['have'] == P.read(look_out)[0]['have'] and recs(want_out) == recs(look_out)
+              and ped(want_out, 1) == ped(look_out, 1) and stay_on.order(want_out, [0]) == (want_out, []),
+              '2.2.0: the look in the order that stays: still on, the same drawing records, Jason as he was, and the same again changes nothing')
         check(app._playas_change(CH) and not app._playas_change({'src': 'preset'}) and not app._playas_change('playas'), 'app._playas_change knows the row’s change')
         # the users' build: no row, and the card's change is refused by name (app.check_changes, 2026-12-11)
         app.OWNER_BUILD = False
@@ -731,8 +743,8 @@ else:
         del sized[:]
         code = job(ow, [CH])
         check(code == 'none' and len(made) == 1 and made[0][1] == want_out and made[0][2] == [{'kind': 'playas', 'from': 0, 'to': 1}],
-              'the owner’s build: Prepare writes exactly what apply() writes and names the change', (code, made and made[0][2]))
-        check(sized == [len(want_out)], 'Prepare checks the new file’s size against the save slot (the look adds about 24 KB)', (sized, len(want_out) - len(sb)))
+              'the owner’s build: Prepare writes exactly what apply() writes, in the order that stays, and names the change', (code, made and made[0][2]))
+        check(sized == [len(want_out)] * len(sized) and len(sized) in (1, 2), 'Prepare checks the new file’s size against the save slot (the look adds about 24 KB)', (sized, len(want_out) - len(sb)))
         check(SAVE.read_bytes() == sb, 'the save copy on disk is unchanged')
         # 2026-12-11 the look and an Outfit editor edit for Lucia in one Prepare (the editor's part is applied after the
         # look, and nothing reads the look again after it): nothing is refused, the file that is made is the look with
@@ -750,7 +762,7 @@ else:
             code = job(ow, [CH], oe1)
             got = made[0][1] if len(made) == 1 else b''
             rg = P.read(got)[0] if got else {}
-            check(code == 'none' and got == OE.apply(want_out, oe1)[0] and got != want_out and rg.get('on') and rg.get('have') == 48
+            check(code == 'none' and got == stay_on.order(OE.apply(look_out, oe1)[0], [0])[0] and got != want_out and rg.get('on') and rg.get('have') == 48
                   and look_part(got) == look_part(want_out) and ped(got, 1) == ped(sb, 1) and [c['kind'] for c in made[0][2]] == ['playas', 'outfit_editor'],
                   'the owner’s build: the look and an Outfit editor edit for Lucia in one Prepare: both are written, and in the file '
                   'that is made the look reads as on and keeps every byte', (code, made and made[0][2]))

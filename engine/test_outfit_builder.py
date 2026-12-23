@@ -62,6 +62,8 @@ t0 = time.time()
 import app
 import money
 import neon_outfits
+import npc_card                    # noqa: E402
+import wear_now
 import outfit_builder as B
 import outfit_studio as ST
 from sgx import equip, garmentdrops, items, tryonpieces
@@ -115,9 +117,24 @@ try:
             # A
             old = ST.studio(b, nth)
             check(KEYS <= set(d) and {k: d[k] for k in old} == old and not KEYS & set(old), 'A. %s: the new keys are there, every key of before is unchanged' % at, sorted(d))
-            check(again == d == dict(old, **B.build(b, nth)), 'F. %s: the route gives the module\'s data, from the cache too' % at)
+            w = wear_now.read(b)[nth]
+            check(again == d == dict(old, **B.build(b, nth), wear=dict(w, names=wear_now.names(w, d, d['npcw'])), npcw=wear_now.npc_cards(nth)),
+                  'F. %s: the route gives the module\'s data (2.2.0: and what is worn now, wear_now.read, and the NPC clothes as cards), from the cache too' % at)
             # B
             vs = {v['id']: (t, v) for t in d['tiles'] for v in t['v']}
+            # 2.2.0: every piece worn now has a name on the page: its tile, the pieces list, an NPC card, or the names for the rest;
+            # only an 18+ piece and one no list names have none
+            others = set(vs) | set(d['pieces']) | {v['id'] for t in d['npcw'] for v in t['v']}
+            bad = []
+            for k, _, _ in w['on']:
+                if k in others:
+                    bad += [k] if k in d['wear']['names'] else []
+                elif k not in d['wear']['names']:
+                    try:
+                        bad += [k] if npc_card.piece_card(k, who)['name'] else []
+                    except npc_card.CardError as e:
+                        bad += [] if e.code == 'npc_hidden' else [k]
+            check(not bad and all(x['name'] and set(x) == {'name', 'slot', 'pic'} for x in d['wear']['names'].values()), 'F. %s: every piece worn now is named' % at, bad)
             check(len(vs) == sum(len(t['v']) for t in d['tiles']) and len({t['k'] for t in d['tiles']}) == len(d['tiles']) and all(t['v'] for t in d['tiles']),
                   'B. %s: %d colours in %d tiles, each in one tile only' % (at, len(vs), len(d['tiles'])))
             # 2026-12-16 (Outfit Studio 2, fit audit): a piece made on the other body's model the character neither owns nor

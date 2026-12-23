@@ -15,7 +15,7 @@ E  refusals: never a write, always a named part.
 
     python -I -B -X utf8 engine/test_player_127.py
 """
-import glob, hashlib, json, os, sys
+import glob, hashlib, json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.stdout.reconfigure(errors='replace')
@@ -55,7 +55,8 @@ check("path == '/api/player'" in src  # join-127: 'player' rides with takeout/ra
       and src.count("for k in ('takeout', 'radio', 'player') if body.get(k)}") == 1
       and 'job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, **more))' in src
       and src.count("if body.get('takeout') or body.get('radio') or body.get('player'):") == 1
-      and "or takeout or radio or player:   # these parts" in src and "data, pw_n = _player_apply(data, player)" in src
+      # 2026-12-22: later parts (npcdress, wearnow) stand after player in the same refusal line: player is still one of them
+      and re.search(r"(?m)^\s+if oe or [\w ]* or takeout or radio or player( or \w+)*:   # these parts", src) and "data, pw_n = _player_apply(data, player)" in src
       and "{'kind': 'player', 'from': 0, 'to': pw_n}" in src, 'A: /api/player is there, both /api/patch routes hand it on, the library editor refuses it')
 import app  # noqa: E402
 e = None

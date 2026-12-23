@@ -16,14 +16,17 @@ PART C, on real saves through characters.apply: 'shapeRead' is what read() says 
 PART D, random whole wishes through the editor's own Prepare (app.job_patch, the /api/patch handler: rows from app.scan_save, the kept
   copy in a data folder of its own, the hair in the same Prepare), at least 400 over at least 12 saves: body sliders (0 to 35, ends, 0.0,
   unset, reset), a look and the way back, hair, hair colour, beard, beard colour, brows, lashes, on Lucia, Jason or both. For each:
-  - a refusal is only where the rules say so (hair while the look changes, reset on parts of a look ...), and then nothing is made;
+  - a refusal is only where the rules say so (reset on parts of a look, hair for Niko Bellic ...), and then nothing is made;
+  - hair together with another character's look (2.2.0; refused before): the same save as the look first and the hair in a Prepare of its
+    own after it, and refused only where that second one is, for the same reason;
   - read back: the look, the clothes, every slider and every hair pick are as wanted;
   - only PlayerAppearance changed (and the inventory for a hairstyle row or a look, the director rows for Niko Bellic): every changed
     section is named; the other character's entry byte for byte; without a look only the look records' kits (and for hair the render
     cache) changed; the changed sections are valid JSON; the file length is a multiple of 16; money._load, app.scan_save and Save Doctor
     read it, and Save Doctor finds nothing new;
   - in every record with a face no slider kit after the first hair or beard kit of the barber; no kit twice that was not twice before;
-  - the same Prepare again: 'no_change';
+  - the same Prepare again: 'no_change'; a look with its hair picked once more may write the same save again: every section, piece and
+    row the same, but for the order of the pieces and the item number of the Barber's row (it is bought again);
   - undo (a second Prepare: the own look back with the kept copy, or reset / the old sliders, and the old hair): the first bytes back
     exactly. The one difference allowed and counted apart: the hairstyle row's item number (the Barber gives a bought row a new one).
 PART E, Save Garage's own newer code (1.63.1, by NotHGM; run from a temporary copy of its engine folder, with -I -B), ONLY when asked for
@@ -137,9 +140,11 @@ def part_a():
     check(len(bled['shapeRead']) == 25, 'A: Bledar: 25 controls read back (the 25 Save Garage #506 counted)', len(bled['shapeRead']))
     pres = C.body_presets()
     old9 = ['mandy', 'vicki', 'sexyy_red', 'valentina', 'nicole', 'nastydimez_roxyrashad', 'cal', 'bones', 'viper']
-    check([p['id'] for p in pres[:9]] == old9 and all(p['tried'] for p in pres[:9]) and not any(p['tried'] for p in pres[9:]),
-          'A: presets: the 9 known to show first, in the order of 1.2.6, then the ones never tried', [p['id'] for p in pres[:10]])
-    check(125 <= len(pres) <= 145 and len({(p['inv'], p['id']) for p in pres}) == len(pres), 'A: presets: %d game bodies, each once' % len(pres))
+    # 2026-12-23: the owner's Hostess (seen on his PS5) stands before the 9 of 1.2.6; with the story people of 2.2.0 there are 152 bodies (125 to 145 before)
+    old9 = ['joh_hostess'] + old9
+    check([p['id'] for p in pres[:10]] == old9 and all(p['tried'] for p in pres[:10]) and not any(p['tried'] for p in pres[10:]),
+          'A: presets: the 10 known to show first (the Hostess, then the order of 1.2.6), then the ones never tried', [p['id'] for p in pres[:11]])
+    check(145 < len(pres) <= 165 and len({(p['inv'], p['id']) for p in pres}) == len(pres), 'A: presets: %d game bodies, each once' % len(pres))
     check(all(p['shape'] == C.look_shape(p['inv'], p['id']) and p['shape'] and set(p['shape']) <= set(table) for p in pres),
           'A: every preset is a look’s own slider kits, one per control, nothing made up')
     check(not ({p['id'] for p in pres} & {x['id'] for x in two}), 'A: none of the 15 two-kit looks is a preset')
@@ -370,16 +375,68 @@ def _predict(C, rows, wish, bread):
             return 'save_playas_unknown'
     for who, picks in (wish.get('hair') or {}).items():
         inv = C.WHO.index(who)
-        w = wish.get('body', {}).get(str(inv)) or {}
-        if w.get('look') is not None and w.get('look') != rows[inv]['now']:
-            return 'barber_refused'                          # the look changes in this upload: hair in an upload of its own
-        if inv == 1 and rows[1]['now'] == 'hitman':
+        look = (wish.get('body', {}).get(str(inv)) or {}).get('look')
+        if inv == 1 and (rows[1]['now'] if look is None else look) == 'hitman':
             return 'barber_refused'                          # Niko Bellic's recipe holds the hair
+        # a hair colour alone on a look whose own hair takes no barber colour (Demon): refused, as the Hair editor's page says before (1.61.0, read()'s 'lookHair')
+        lh = next((c.get('lookHair') for c in bread['characters'] if c['key'] == who), None)
+        if look is None and 'colour' in picks and 'style' not in picks and lh and lh.get('recolour') is False:
+            return 'barber_refused'
     same_body = all(w.get('look') is None and _expect_shape(C, int(i), rows[int(i)], w, None)[0] == rows[int(i)]['shape']
                     for i, w in wish.get('body', {}).items())
     cur = {c['key']: c['current'] for c in bread['characters']}
     same_hair = all(cur[who].get(kind, {}).get('id') in (i, WEARS.get((who, kind, i))) for who, picks in (wish.get('hair') or {}).items() for kind, i in picks.items())
     return 'no_change' if same_body and same_hair else None
+
+
+def _hair_with_look(C, rows, wish):
+    """The characters whose look and hair both change in this wish."""
+    return [who for who in (wish.get('hair') or {})
+            if (wish.get('body', {}).get(str(C.WHO.index(who))) or {}).get('look') not in (None, rows[C.WHO.index(who)]['now'])]
+
+
+def _in_two(b, data_dir, changes, hair):
+    """The same wish in two Prepares, the looks and sliders first, the hair after them, on a PC of its own -> (code, save, reason)."""
+    d = data_dir / 'two'
+    d.mkdir()
+    _W['why'] = ''
+    code, out, _ = _job(b, d, changes, None)
+    if code == 'none':
+        code, out, _ = _job(out, d, [], hair)
+    return code, out, _W.get('why', '')
+
+
+def _alike(x, y):
+    """The same save, but for the order of the drawing records inside the 10 places the game keeps, and past them (as in test_look_parts:
+    where a look has more records than places, the same ones are in the 10 places after one Prepare and after two)."""
+    import look_parts as LP
+    from sgx164 import charlooks as CL
+    if x.rstrip(b'\0') == y.rstrip(b'\0'):
+        return True
+    (s1, t1), (s2, t2) = LP._texts(x), LP._texts(y)
+    if [bytes(q) for q in s1.secs if bytes(q) != bytes(t1)] != [bytes(q) for q in s2.secs if bytes(q) != bytes(t2)]:
+        return False
+    got = []
+    for t in (t1, t2):
+        caches = sorted((CL.worn_state(t, who)['cache'] for who in ('lucia', 'jason')), key=lambda c: c[0][0])
+        rest, at = b'', 0
+        for (i, j), _ in caches:
+            rest, at = rest + bytes(t[at:i]) + b'|', j
+        got.append((rest + bytes(t[at:]), [(c[:12], sorted(c[12:22]), c[22:23], sorted(c[23:])) for _, c in caches]))
+    return got[0] == got[1]
+
+
+def _same_again(x, y):
+    """A look with its hair picked once more: the same save but for the order of the pieces and of their drawing records (stay_on.same) and
+    the item numbers of the Barber's rows."""
+    import characters as C
+    import stay_on
+    tx, ty = C._text_of(x, C.INV), C._text_of(y, C.INV)
+    if tx != ty:
+        if _outside_barber(tx, ty) or [c['rows'] for c in _barber_read(x)['characters']] != [c['rows'] for c in _barber_read(y)['characters']]:
+            return False
+        y = C._file(y, {C.INV: tx})
+    return stay_on.same(x, y, True)
 
 
 def w_combo(task):
@@ -410,7 +467,18 @@ def w_combo(task):
         changes = _changes(rows, wish)
         hair = wish.get('hair') or None
         want = _predict(C, rows, wish, bread)
+        both = _hair_with_look(C, rows, wish)
+        two = _in_two(b, data_dir, changes, hair) if both and not want else None
+        _W['why'] = ''
         code, out, slot = _job(b, data_dir, changes, hair)
+        if two:                                              # 2.2.0: a look and its hair in one Prepare
+            res['both'] = two[0]
+            if two[0] != 'none':
+                want = two[0]                                # (a look without brows or lashes that could be changed ...)
+                if _W.get('why', '') != two[2]:
+                    bad('hair and look in one Prepare: another reason than in two', (_W.get('why', ''), two[2]))
+            elif code == 'none' and not _alike(out, two[1]):
+                bad('hair and look in one Prepare: not the save of two')
         res['outcome'] = code
         if want:
             if code != want or out is not None:
@@ -442,6 +510,7 @@ def w_combo(task):
                 bad('records with a face hold different sliders', inv)
             if w.get('look') not in (None, 'own') and C._dressed(inv, w['look'], w.get('clothes', False)) and not got['clothes']:
                 bad('the look’s clothes', inv)
+        looks_moved = any(w.get('look') is not None for w in wish.get('body', {}).values())
         if hair:
             now = {c['key']: c for c in _barber_read(out)['characters']}
             for who, picks in hair.items():
@@ -462,7 +531,8 @@ def w_combo(task):
                     bad('the bought hairstyle’s row', (style, rows_now))
                 if not row and rows_now and why not in ('kids', 'layout'):
                     bad('a bought hairstyle row left beside a story hairstyle', (style, rows_now, why))
-            note = _outside_barber(C._text_of(b, C.INV), C._text_of(out, C.INV))
+            # (with a look in the same Prepare its clothes and rows move too: there the save is the one of two Prepares, checked above)
+            note = None if looks_moved else _outside_barber(C._text_of(b, C.INV), C._text_of(out, C.INV))
             if note:
                 bad('the inventory changed outside the Barber’s rows', note)
         # --- what changed
@@ -474,7 +544,6 @@ def w_combo(task):
         changed = ['%08x' % n0[k] for k in range(len(n0)) if s0[k] != s1[k]]
         res['sections'] = changed
         allowed = {'%08x' % PA.SEC}
-        looks_moved = any(w.get('look') is not None for w in wish.get('body', {}).values())
         if hair or looks_moved:
             allowed.add('%08x' % money.SEC_INV)
         if any(C._niko(int(i), w.get('look'), rows[int(i)]['now']) for i, w in wish.get('body', {}).items() if w.get('look')):
@@ -530,7 +599,7 @@ def w_combo(task):
         rows2 = _rows(_items(out))
         again = _changes(rows2, wish)
         code2, out2, _ = _job(out, data_dir, again, hair)
-        if code2 != 'no_change':
+        if code2 != 'no_change' and not (both and code2 == 'none' and out2 != out and _same_again(out, out2)):
             bad('the same Prepare again', code2)
         # --- undo
         undo, uhair = [], {}
@@ -573,10 +642,18 @@ def w_combo(task):
         if code3 != 'none':
             bad('undo refused', (code3, _W.get('why', '')[:120]))
             return res
-        if back == b or back == rebuilt(b):
+        import money
+        import stay_on                                           # 2.2.0 STAYS ON: a Prepare with a look also puts the drawing records into
+        looks = sorted({c['inv'] for c in undo if c['look'] is not None}  # the places the game keeps (the same records, another order:
+                       | {int(i) for i, w in wish.get('body', {}).items() if w.get('look') is not None})      # test_stay_on); sliders and
+        try:                                                     # hair alone leave the order as it is: then the first bytes themselves
+            first = stay_on.order(b, looks)[0] if looks else b
+        except money.SaveError:                                  # a list the game never writes: Prepare leaves its order too
+            first = b
+        if back == b or back == rebuilt(b) or back in (first, rebuilt(first)):
             res['undo'] = 'exact'
         else:
-            res['undo'] = undo_kind(b, back, rows, bread, uhair)
+            res['undo'] = undo_kind(first, back, rows, bread, uhair)
             if not res['undo'].startswith(('exact', 'same')):
                 bad('undo is not the first bytes', res['undo'])
         return res
@@ -1237,6 +1314,9 @@ def main():
             hr = sum(len(p) for r in results for p in r['wish']['hair'].values())
             both = sum(1 for r in results if len(r['wish']['body']) + len(set(r['wish']['hair']) - {('lucia', 'jason')[int(i)] for i in r['wish']['body']}) >= 2)
             print('  %-56s %d / %d / %d / %d' % ('slider wishes / looks / hair picks / both characters', sl, lk, hr, both))
+            joint = collections.Counter(r['both'] for r in results if 'both' in r)
+            print('  %-56s %s' % ('hair together with a look, as two Prepares give', dict(joint)))
+            check(joint.get('none', 0) >= 20, 'D: hair together with a look went in, the same as in two Prepares (%d wishes)' % joint.get('none', 0))
             check(len(results) >= 400 and len(used) >= 12, 'D: at least 400 wishes over at least 12 saves (%d over %d)' % (len(results), len(used)))
             check(not fails, 'D: every wish: refused only by the rules, read back as wanted, only the allowed sections, valid, the same again '
                   'changes nothing, undo gives the first bytes (%d of %d)' % (len(results) - len(fails), len(results)), [r['fails'][:2] for r in fails[:3]])

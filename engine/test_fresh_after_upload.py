@@ -305,9 +305,13 @@ def main():
         return sorted(k for k, f in funcs.items() if k != name and calls(f, {name}))
     check(callers('_import_slot') == ['_patch_one', '_variants_other_saves', 'job_doctor', 'job_swap'],
           'F the functions that build a file for Upload (_import_slot) are known ones', callers('_import_slot'))
-    check(callers('_patch_one') == ['job_patch'] and callers('_variants_other_saves') == ['job_patch'],
-          'F _patch_one and _variants_other_saves run only inside job_patch', (callers('_patch_one'), callers('_variants_other_saves')))
-    jp = funcs['job_patch']
+    # 2.2.0 (Fix it for me): job_patch hands everything on to _job_patch, the steps, and only adds the repair to a refusal (_fix_on)
+    check(callers('_patch_one') == ['_job_patch'] and callers('_variants_other_saves') == ['_job_patch'] and callers('_job_patch') == ['job_patch'],
+          'F _patch_one and _variants_other_saves run only inside job_patch', (callers('_patch_one'), callers('_variants_other_saves'), callers('_job_patch')))
+    outer = funcs['job_patch']
+    check(not calls(outer, {'_import_slot', '_encrypt', 'write_bytes', 'need_new_download'}) and len(calls(outer, {'_job_patch'})) == 1
+          and [type(n).__name__ for n in outer.body] == ['Expr', 'Assign', 'Try'], 'F job_patch itself only hands on: no step of its own', [type(n).__name__ for n in outer.body])
+    jp = funcs['_job_patch']
     libif = next(n for n in jp.body if isinstance(n, ast.If) and 'LIBEDIT_FILE' in ast.unparse(n.test))
     g = calls(jp, {'need_new_download'}, libif)
     check(len(g) == 1 and not calls(libif, {'need_new_download'}) and g[0] > libif.end_lineno

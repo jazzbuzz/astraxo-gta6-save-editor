@@ -218,7 +218,9 @@ check("{id:'medals',name:'Gold medals: shooting range',icon:'star',kinds:['medal
 check("const MAX_LEAVE_OUT = ['medals','uniquecars','stunts','waink','activities','fishing','explore','playas'];" in js
       and '!MAX_LEAVE_OUT.includes(f.id)' in js,
       'Max everything leaves the medals out (0.8.5: the tiers are gone)')
-check("if (id === 'medals' && !pack.on.has(id) && !window.confirm(MEDAL_WARN)) return;" in js and 'The Shootist' in js
+# 2.2.0: asked in the editor's own window (askBox), as for races, ranges & drones; it goes on only after the yes
+check("const warn = pack.on.has(id) ? '' : id === 'medals' ? MEDAL_WARN : ACT_WARN[id] || '';" in js
+      and "if (warn) { askBox({text:warn, ok:t('askTurnOn')}, ()=>{ setFeature(id, !pack.on.has(id)); render(); }); return; }" in js and 'The Shootist' in js
       and 'cannot be taken back' in js, 'turning it on asks first: the trophy The Shootist cannot be taken back')
 
 # 6. 2.1.9 (a user on Discord: "I used the Shooting Range All Gold and it didn't work in the save files and I

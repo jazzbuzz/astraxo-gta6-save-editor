@@ -14,36 +14,9 @@ import threading
 CREDIT = 'Item ids: GTA VI Explorer by Mic (six.mics.dev)'
 
 # kit id -> the beard's model file in the game (six.mics.dev street ped pieces)
-BEARDS = {
-    'e2732b43': 'beardbandholz_mr1_000_straight_l05_n', '8196da4d': 'beardbox_mr1_000_curly_l02_m',
-    '3b5f82c5': 'beardbox_mr1_000_curly_l04_n', 'ce2f0e77': 'beardbox_mr1_001_straight_l03_n',
-    'f79c3c72': 'beardbox_mr1_003_straight_l03_n', 'f6da3b55': 'beardbox_mr1_004_curly_l04_n',
-    '1f3d58e4': 'beardchops_mr1_000_straight_l02_n', '03f525d9': 'beardchops_mr1_001_curly_l02_m',
-    'c845a4df': 'beardducktail_mr1_000_straight_l04_n', '006072ef': 'bearddutch_mr1_001_straight_l03_n',
-    '119d2204': 'beardfull_mr1_000_straight_l04_m', 'aea95cf0': 'beardfull_mr1_000_straight_l04_m',
-    '5feee44b': 'beardfull_mr1_000_straight_l06_m', '890c09a6': 'beardfull_mr1_001_wavy_l05_m',
-    'a9fd96f8': 'beardfull_mr1_004_straight_l03_m', '7c1cedde': 'beardfull_mr1_005_wavy_l05_n',
-    'a82b6467': 'beardfull_mr1_006_curly_l04_m', '121e4c56': 'beardfull_mr1_012_curly_l04_n',
-    'f3b1c4c8': 'beardfull_mr1_014_curly_l05_n', '8c39328b': 'beardfull_mr1_015_curly_l07_n',
-    '505e2cdc': 'beardfull_mr1_016_straight_l03_m', 'c768ba2d': 'beardfull_mr1_021_straight_l05_m',
-    '0ac765dd': 'beardgoatee_mr1_000_wavy_l04_m', '54c2f03c': 'beardgoatee_mr1_001_straight_l02_n',
-    '9690ea0f': 'beardgoatee_mr1_004_straight_l04_m', '282cf3df': 'beardgoatee_mr1_005_straight_l04_n',
-    '860f28c2': 'beardgoatee_mr1_007_wavy_l02_m', '5397e557': 'beardgoatee_mr1_008_straight_l02_n',
-    '1adac792': 'beardgoatee_mr1_009_curly_l02_n', 'd504f07a': 'beardgoatee_mr1_011_wavy_l04_n',
-    '36e0cee5': 'beardgoatee_mr1_013_straight_l03_m', '42597cf3': 'beardgoatee_mr1_014_straight_l04_n',
-    '0ca83c85': 'beardgoatee_mr1_015_curly_l03_m', 'ec60a18c': 'beardgoatee_mr1_021_straight_l01_n',
-    '0d89aa50': 'beardpencil_mr1_000_straight_l01_n', '9ce0fb76': 'beardpencil_mr1_001_straight_l02_n',
-    '1071ee71': 'beardsoulpatch_mr1_000_straight_l02_n', '9d63a2c2': 'beardstache_mr1_000_straight_l02_n',
-    'f3f5a5a6': 'beardstache_mr1_001_straight_l04_n', '3abdf0e7': 'beardstache_mr1_002_straight_l03_n',
-    '9aa1c6e6': 'beardstache_mr1_004_straight_l02_n', 'e7500cbd': 'beardstache_mr1_005_wavy_l01_m',
-    'ca49803a': 'beardstache_mr1_009_straight_l04_n', '545616ca': 'beardstache_mr1_011_straight_l03_n',
-    'f62e4ddb': 'beardstrip_mr1_000_straight_l03_n', 'f5c74a48': 'beardstubble_mr1_000_straight_l02_m',
-    'ad47cbfb': 'beardstubble_mr1_002_straight_l02_n', '29cc4614': 'beardstubble_mr1_005_straight_l03_n',
-    'f7ca2b30': 'beardvandyke_mr1_001_straight_l04_n', 'bb2786a7': 'beardvandyke_mr1_002_wavy_l05_n',
-    '0e44a60a': 'cs_billy_beardgoatee_mr1_000_straight_l02_n', '06633054': 'cs_cal_beardstubble_mr1_000_straight_l04_m',
-    'f201ec08': 'cs_danny_beardstache_mr1_000_straight_l02_n', 'ec5416fc': 'cs_morris_beardgoatee_mr1_000_wavy_l03_n',
-    '3da96383': 'u_m_m_tower_able_00_bearddutch_mr1_000_curly_l05_n', '97901d39': 'u_m_m_tower_able_00_bearddutch_mr1_000_curly_l05_n',
-}
+# 2026-12-23 (2.2.0): the list is engine/others/barber_more.json, data beside the program, not in the public source (engine/others_data.py)
+from others_data import load as _load  # noqa: E402
+BEARDS = _load('barber_more', BEARDS={})['BEARDS']
 TYPES = {'bandholz': 'Bandholz beard', 'box': 'Box beard', 'chops': 'Mutton chops', 'ducktail': 'Ducktail beard',
          'dutch': 'Dutch beard', 'full': 'Full beard', 'goatee': 'Goatee', 'pencil': 'Pencil moustache',
          'soulpatch': 'Soul patch', 'stache': 'Moustache', 'strip': 'Chin strip', 'stubble': 'Stubble', 'vandyke': 'Van Dyke'}

@@ -538,7 +538,7 @@
   /* the answer line under the clothes, kept at the bottom of the window over the page's bar; nothing sticks under it */
   .ost-body{--stick:var(--ost-stick)}
   .ost-body>:is(.ost-left-col,.ost-pick){grid-row:auto}
-  .ost-say{grid-row:auto;top:auto;bottom:calc(var(--ost-foot,96px) - 18px);height:auto;min-height:56px;flex-wrap:wrap}
+  .ost-say{grid-row:auto;top:auto;bottom:calc(var(--ost-foot,96px) - 18px);z-index:4;height:auto;min-height:56px;flex-wrap:wrap}
   .ost-say-t{-webkit-line-clamp:4}
   .ost-say-fix{max-width:none;flex:1 1 100%;order:3}
 }
@@ -591,3 +591,12 @@ html.ost-full,html.ost-full body{overflow:hidden}
 .ost-look-row.nwp{background:rgba(61,240,176,.07);box-shadow:inset 0 0 0 1px rgba(61,240,176,.35)}
 .ost-look-row.nwp .trial-chip{vertical-align:1px}
 .ost-look-row.nwunder>.ost-look-pic,.ost-look-row.nwunder>.ost-look-t{opacity:.42}
+/* 2026-12-23 ONEFIG: inside the Character Studio no figure of its own (the studio's figure shows the outfit made here): one line in its place, then the list and Save beside the clothes */
+.ost.cs .ost-figline{display:flex;gap:8px;align-items:flex-start;height:auto;margin:0;padding:9px 12px;border-radius:12px;background:rgba(150,120,255,.08);box-shadow:inset 0 0 0 1px rgba(150,120,255,.22);font:500 12.5px/1.4 var(--font-ui);color:var(--ink-2,inherit)}
+.ost.cs .ost-figline .ico{flex:none;width:16px;height:16px;margin-top:1px}
+@container ost (min-width:1100px){
+  .ost.cs .ost-body{grid-template-columns:clamp(300px,34%,400px) minmax(0,1fr)}
+  .ost.cs .ost-left-col{grid-template-columns:minmax(0,1fr);gap:10px}
+  .ost.cs .ost-board{height:auto;max-height:none}
+  .ost.cs .ost-side{height:min(calc(var(--ost-fit) - 44px),890px)}
+}

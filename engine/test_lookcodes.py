@@ -451,9 +451,13 @@ v = apply(p1, who, free, S.picks()[0]['code'])
 check(v == {'kind': 'vehicle', 'trial': True, 'name': S.picks()[0]['read']['name'], 'code': S.picks()[0]['code']}, 'G. a car code: {kind: vehicle}, for the page to say so')
 x = apply(p1, who, free, MASCOT)
 check((x['kind'], x['who'], x['other'], x['target'], x['left'], x['notes'], x['problems'], len(x['pieces'])) == ('outfit', other, True, None, [], [], [], 8), 'G. the other character\'s outfit: other, nothing for this slot')
-text = [code_of(apply, p1, who, free, t) for t in ('', '   ', None, 5, ['x'], 'hello', '0x0DB60FAF 0x5E478C3C', 'SG1-L-AAAA', 'SG9-L-AAAA', 'x' * 40000, osh.encode(who, [], GEN, 0))]
-check(text == ['share_empty', 'share_empty', 'share_empty', 'share_empty', 'share_empty', 'share_not_code', 'share_not_code', 'share_checksum', 'share_version', 'share_too_long', 'share_empty_outfit'],
+text = [code_of(apply, p1, who, free, t) for t in ('', '   ', None, 5, ['x'], 'hello', 'SG1-L-AAAA', 'SG9-L-AAAA', 'x' * 40000, osh.encode(who, [], GEN, 0))]
+check(text == ['share_empty', 'share_empty', 'share_empty', 'share_empty', 'share_empty', 'share_not_code', 'share_checksum', 'share_version', 'share_too_long', 'share_empty_outfit'],
       'G. no code, a broken, newer or too long one, an empty outfit: the reader\'s own refusals', text)
+# 2.2.0: several numbers in one text are one outfit (until then share_not_code): what is this character's goes in, the rest is named with its reason
+two = apply(p1, who, free, '0x0DB60FAF 0x5E478C3C')
+check((two['kind'], two['who'], two['other'], two['target']['kits'], [(x['id'], x['why']) for x in two['left']], two['problems']) == ('outfit', who, False, [['0db60faf', '44e21c90']], [('5e478c3c', 'not_compatible')], []),
+      'G. two numbers at once: this character\'s piece goes in, the other one is left out with its reason', two)
 where = [code_of(apply, p1, w, s_, PLAIN[0]) for w, s_ in ((who, None), (who, ''), (who, 'worn'), (who, 5), (who, '9d26590d'), (who, 'ffffffff'), (None, free), ('mandy', free), (2, free))]
 check(where == ['bad_request'] * 4 + ['not_offered'] * 2 + ['bad_request'] * 3 and code_of(app.share_apply, 'nope', who, free, PLAIN[0]) == 'bad_slot', 'G. a slot or a character that is none: bad_request, a game slot: not_offered, no such save: bad_slot', where)
 junk = []
@@ -525,8 +529,8 @@ try:
     s_, j = post('/api/outfit_editor_check', {'slot': SL, 'edit': bad, 'soft': True})
     s2, j2 = post('/api/outfit_editor_check', {'slot': SL, 'edit': bad})
     s3, j3 = post('/api/outfit_editor_check', {'slot': SL, 'edit': fine})
-    check(s_ == 200 and j['refused']['piece'] == h8(story) and (s2, j2) == (409, {'error': 'outfit_refused', 'detail': j['refused']['text'], 'why': 'story_garment', 'piece': h8(story)}) and (s3, j3) == (200, {'problems': {who: {free: []}}}),
-          'I. POST /api/outfit_editor_check: soft answers with the refusal, without it 409 outfit_refused as before, with why and piece (2026-12-16)', (s_, j, s2, j2, s3, j3))
+    check(s_ == 200 and j['refused']['piece'] == h8(story) and (s2, j2) == (409, {'error': 'outfit_refused', 'detail': j['refused']['text'], 'why': 'story_garment', 'piece': h8(story), 'who': who, 'slot': free, 'kind': 'outfit'}) and (s3, j3) == (200, {'problems': {who: {free: []}}}),
+          'I. POST /api/outfit_editor_check: soft answers with the refusal, without it 409 outfit_refused as before, with why and piece (2026-12-16), and which outfit (2.2.0, the Review names the row)', (s_, j, s2, j2, s3, j3))
     check(open(os.path.join(TMP, 'SARC0000'), 'rb').read() == b1 and os.listdir(TMP) == ['SARC0000'], 'I. the routes wrote nothing')
 finally:
     if srv:
