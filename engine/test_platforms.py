@@ -984,7 +984,9 @@ if listing:
 else:
     FILES = [str(p.relative_to(ROOT)).replace(os.sep, '/') for top in ('engine', 'ui', 'vendor') for p in (ROOT / top).rglob('*')
              if p.is_file() and '__pycache__' not in p.parts]
-FILES = [f for f in FILES if f.split('/')[0] in ('engine', 'ui', 'vendor')]
+# since 2.1.26 the public source has no program pictures: git does not know them, tools/pictures.json names each one
+PICTURES = json.loads((ROOT / 'tools' / 'pictures.json').read_text('utf-8')) if (ROOT / 'tools' / 'pictures.json').is_file() else {}
+FILES = sorted(f for f in {*FILES, *PICTURES} if f.split('/')[0] in ('engine', 'ui', 'vendor'))
 NAMES = {part for f in FILES for part in f.split('/')}
 LOWER = {}
 for n in NAMES:
