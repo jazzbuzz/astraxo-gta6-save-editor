@@ -10,4 +10,8 @@ one of its files would make its "copied unchanged" header untrue. So: new module
 2026-12-10: the exploration pack by Whiteshark (github.com/whiteshark-1975): standout_discovery, stunt_completion,
 waink_scans, activities_complete, fishing_log, explore_unlock, and the list standout_table. What Astra XO changed in
 each is listed at the top of the file and marked "Astra XO" in the code.
+
+2026-12-23: stats_data, tables only: the names of the races, drone routes, base jumps, stunt jumps and knife flights, example
+times, and the keys of the map's copy of the race times, from Whiteshark's GTA-VI-Editor-for-DEVS. engine/stats_page.py
+(the Stats tab, Trial) reads it.
 """

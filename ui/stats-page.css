@@ -1,0 +1,257 @@
+/* Astra XO by JazzBuzz. GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps this line. */
+/* Stats (Trial, 2026-12-23): ui/stats-page.js. It wears the Completion page's looks (.cx in catalog.css); only these are its own.
+   A box (.sp-c) keeps its size in every state: a new number moves up a little and the old one slides in under it. */
+.sp{position:relative;gap:16px;--sp-in:rgba(6,10,24,.5);--sp-line:rgba(255,255,255,.1)}
+.sp .ico{flex:none;width:18px;height:18px}
+.sp button{font:inherit;cursor:pointer}
+.sp button:disabled{cursor:default}
+/* the row of tools */
+.sp-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px}
+.sp-tools .cx-search{flex:1 1 230px;max-width:none}
+.sp .sp-find .text-input{padding-right:44px;text-overflow:ellipsis}
+.sp .sp-find .text-input:placeholder-shown{padding-right:10px}                /* empty: no button to make room for, so its hint fits on a small phone */
+.sp .sp-find input::-webkit-search-cancel-button{display:none}
+.sp-find .sp-x{position:absolute;top:0;right:4px;bottom:0;display:grid;place-items:center;width:32px;height:32px;margin:auto 0;padding:0;border:0;border-radius:9px;color:var(--muted);background:none;transition:background-color .16s ease,color .16s ease}
+.sp-find .sp-x:hover{color:var(--ink);background:rgba(255,255,255,.1)}
+.sp .sp-find .sp-x .ico{width:15px;height:15px}
+.sp-find input:placeholder-shown~:is(.sp-x,.sp-hit){display:none}
+.sp-hit{position:absolute;top:50%;right:42px;color:var(--muted);font:500 .8rem/1 var(--font-num);font-variant-numeric:tabular-nums;white-space:nowrap;transform:translateY(-50%);pointer-events:none}
+.sp-hit b{color:#8fe9ff;font-weight:700}
+.sp .sp-find.has .text-input{padding-right:112px}
+.sp mark{border-radius:3px;color:#c6f5ff;background:linear-gradient(rgba(143,233,255,.2),rgba(143,233,255,.2)) 0 55%/100% 1.25em no-repeat}
+.sp-tools .cx-seg{flex:none;flex-wrap:nowrap;gap:2px;padding:3px;border-radius:14px;background:var(--sp-in);box-shadow:inset 0 0 0 1px var(--sp-line)}
+.sp-tools .cx-seg button{min-height:38px;padding:6px 13px;border:0;border-radius:11px;background:none;color:var(--muted);white-space:nowrap;transition:background-color .16s ease,color .16s ease}
+.sp-tools .cx-seg button:hover{color:var(--ink);background:rgba(255,255,255,.06)}
+.sp-tools .cx-seg button[aria-pressed="true"]{background:#E9FFF8;color:#05312a}
+.sp-tools .cx-seg b{display:inline-block;min-width:3ch;margin-left:3px;text-align:left;font-family:var(--font-num);font-weight:650;opacity:.75;font-variant-numeric:tabular-nums}
+.sp-steps{display:flex;gap:6px}
+.sp-step{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:13px;color:var(--ink);background:rgba(255,255,255,.09);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);transition:background-color .16s ease,opacity .16s ease,transform .12s ease}
+.sp-step:hover:not(:disabled){background:rgba(255,255,255,.17)}
+.sp-step:active:not(:disabled){transform:scale(.94)}
+.sp-step:disabled{opacity:.32}
+.sp-step.next .ico{transform:scaleX(-1)}
+/* the groups */
+.sp-groups{display:flex;flex-wrap:wrap;gap:7px}
+.sp-groups button{display:inline-flex;align-items:center;position:relative;gap:6px;min-height:42px;padding:8px 10px 8px 9px;border:0;border-radius:13px;color:var(--ink-2);background:rgba(255,255,255,.055);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09);font-size:.88rem;font-weight:600;white-space:nowrap;transition:background-color .16s ease,color .16s ease,box-shadow .16s ease}
+.sp-groups button .ico{color:#8fe9ff;transition:color .16s ease}
+.sp-groups button:hover{background:rgba(255,255,255,.11);color:var(--ink)}
+.sp-groups button.on{color:#05312a;background:linear-gradient(100deg,#E9FFF8,#CFF7FF);box-shadow:0 6px 18px -8px rgba(143,233,255,.7)}
+.sp-groups button.on .ico{color:#0A7C6B}
+.sp-groups em{display:inline-grid;place-items:center;min-width:calc(var(--d)*1ch + 13px);height:21px;padding:0 6px;border-radius:99px;font:650 .76rem/1 var(--font-num);font-variant-numeric:tabular-nums;color:#FFC985;background:rgba(255,170,60,.16)}
+.sp-groups em.full{color:#86F5C6;background:rgba(46,229,157,.16)}
+.sp-groups em .ico,.sp-groups button.on em .ico{width:12px;height:12px;color:inherit}
+.sp-groups button.on em{color:#7A3E00;background:rgba(255,150,40,.24)}
+.sp-groups button.on em.full{color:#05664F;background:rgba(10,140,110,.2)}
+.sp-groups strong{position:absolute;z-index:1;top:-7px;right:-5px;display:grid;place-items:center;min-width:21px;height:21px;padding:0 6px;border-radius:99px;font:700 .75rem/1 var(--font-num);font-variant-numeric:tabular-nums;color:#2b1a00;background:#FFD447;box-shadow:0 0 0 2.5px #1d1235;animation:sp-pop .22s var(--ease-spring)}
+/* the overview */
+.sp-hero .cx-hero-top{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px 34px;align-items:center}
+.sp-hero .cx-num b{font-family:var(--font-num);font-weight:650}
+.sp-why{display:grid;gap:4px;padding-left:28px;border-left:1px solid rgba(255,255,255,.13)}
+.sp-why p{color:var(--muted);font-size:.92rem;line-height:1.5;max-width:62ch}
+.sp-hero .cx-hero-b{gap:10px 16px}
+.sp-best{--fs:1.34rem;--pad:20px;--pad2:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px}
+.sp-best li{display:grid;grid-template-rows:1fr auto;gap:8px;min-width:0;padding:13px;border-radius:16px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+.sp-best .sp-n b{color:var(--muted);font-size:.9rem;font-weight:600}
+.sp-best .sp-c{height:54px}
+.sp-best .sp-c input{padding:0 5px 0 14px;text-align:left}
+.sp-best .sp-c small{right:auto;left:14px;font-size:.78rem}
+/* cards */
+.sp-body{display:grid;align-content:start;gap:16px;min-width:0}
+.sp-cols{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:16px;align-items:start}
+.sp-cols>div{display:grid;gap:16px;min-width:0}
+.sp-card.halves .sp-cols{gap:0 30px}
+.sp-card{--in:18px;display:grid;gap:12px;min-width:0;padding:var(--in);border-radius:20px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.1)}
+.sp-card>header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:32px}
+.sp-card h4{font-size:1.1rem;line-height:1.3}
+.sp-card>header>small{padding:2px 9px;border-radius:99px;background:rgba(255,255,255,.08);color:var(--muted);font:650 .78rem/1.5 var(--font-num);font-variant-numeric:tabular-nums}
+.sp-acts{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.sp-acts:empty{display:none}
+/* a list with a search bar: its head stays in sight while the list is scrolled, under the rail (56 px, --stick has 10 more), and the
+   columns' names stay right under it. --h, --y: how high it is then and what of it goes under the rail (heads() in stats-page.js) */
+.sp-card.seek{--h:58px;container:sp-list/inline-size}
+.sp-card.seek>header{position:sticky;z-index:3;top:calc(var(--stick,10px) - 10px - var(--y,0px));margin:calc(-1*var(--in)) calc(-1*var(--in)) 0;padding:9px var(--in);border-radius:19px 19px 0 0;background:#20163c;box-shadow:0 1px 0 rgba(255,255,255,.1),0 16px 20px -18px #000}
+.sp-card .sp-find{flex:0 1 330px;min-width:170px;margin-left:8px}
+.sp .sp-card .sp-find .text-input{min-height:40px;padding-left:38px;border-radius:12px;font-size:.94rem}
+.sp .sp-card .sp-find>.ico{left:12px;width:17px;height:17px}
+.sp-none{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-height:54px}
+.sp-card.old :is(.sp-tb,.sp-list){opacity:.55;transition:opacity .14s ease .1s}
+.sp-mini{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:4px 12px 4px 9px;border:0;border-radius:10px;color:#9DF5D8;background:rgba(61,232,192,.12);font-size:.86rem;font-weight:650;transition:background-color .16s ease}
+.sp-mini:hover:not(:disabled){background:rgba(61,232,192,.22)}
+.sp-mini.back{color:#FFE08A;background:rgba(255,212,71,.12)}
+.sp-mini.back:hover:not(:disabled){background:rgba(255,212,71,.2)}
+.sp-mini:disabled{opacity:.5}
+.sp-mini .ico{width:15px;height:15px}
+.sp-mini b{display:none;font-family:var(--font-num);font-variant-numeric:tabular-nums}
+@container sp-list (max-width:760px){                                      /* two cards side by side, a tablet: title, search bar and buttons stay on one line; the buttons show their number only */
+  .sp-card.seek>header{flex-wrap:nowrap}
+  .sp-card.seek h4{max-width:46%;font-size:1.05rem;line-height:1.14}         /* two lines are no higher than the search bar */
+  .sp-card .sp-find{flex:1 9999 200px;min-width:120px;margin:0 0 0 4px}      /* a button that comes in takes its room from the search bar, not from the title */
+  .sp-card.seek .sp-acts{flex-wrap:nowrap;margin:0}
+  .sp-acts .sp-mini{gap:5px;padding:4px 9px 4px 8px}
+  .sp-acts .sp-mini span{display:none}.sp-acts .sp-mini b{display:inline}
+}
+@container sp-list (max-width:420px){                                      /* a phone: the search bar has a line of its own, the one that stays in sight */
+  .sp-card.seek>header{flex-wrap:wrap}
+  .sp-card.seek h4{max-width:none;font-size:1.1rem;line-height:1.3}
+  .sp-card .sp-find{order:1;flex:1 0 100%;margin:3px 0 0}
+  .sp-card.seek>header>small{margin-right:auto}                              /* the button at the right end, or left under the title when it does not fit */
+  .sp-acts .sp-mini span{display:inline}.sp-acts .sp-mini b{display:none}
+  .sp-acts .sp-mini.back{display:none}                                       /* it would push the list down with the first number typed; every box has its own, and the page */
+}
+.sp-h{margin-top:6px!important;font-size:1.12rem}
+.sp-more{display:flex;justify-content:center}
+.sp-unsure{font-size:.86rem}
+/* names */
+.sp-name{display:flex;align-items:center;gap:11px;min-width:0}
+.sp-n{display:grid;gap:1px;min-width:0}
+.sp-n b{font-size:.96rem;font-weight:600;line-height:1.3;color:var(--ink);overflow-wrap:anywhere}
+.sp-s,.sp-of{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;color:var(--muted);font-size:.83rem;font-weight:400;line-height:1.45}
+.sp-s em{font-style:normal;color:#FFC985}
+.sp-s button{padding:1px 0;border:0;background:none;color:#7CF7D8;font-size:inherit;font-weight:650;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:3px;transition:text-decoration-color .16s ease}
+.sp-s button.back{color:#FFE08A}
+.sp-s button:hover:not(:disabled){text-decoration-color:currentColor}
+.sp-s button:disabled{opacity:.5}
+.sp-medal,.sp-done{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.16)}
+.sp-medal.m2{background:linear-gradient(150deg,#F2B68A,#A65F31);box-shadow:inset 0 0 0 3px rgba(80,36,10,.34)}
+.sp-medal.m3{background:linear-gradient(150deg,#FFFFFF,#9FB0C8);box-shadow:inset 0 0 0 3px rgba(40,54,80,.3)}
+.sp-medal.m4{background:linear-gradient(150deg,#FFF0B0,#F0A81C);box-shadow:inset 0 0 0 3px rgba(120,66,0,.3)}
+.sp-done.yes{background:rgba(46,229,157,.18);box-shadow:none;color:#86F5C6}
+.sp-done .ico{width:13px;height:13px}
+.sp-stars{color:#FFD447;letter-spacing:.12em}
+.sp-stars i{font-style:normal;color:rgba(255,255,255,.2)}
+/* a box */
+.sp-c{position:relative;contain:layout size style;display:block;height:42px;min-width:0;border-radius:11px;background:var(--sp-in);box-shadow:inset 0 0 0 1px var(--sp-line);transition:background-color .18s ease,box-shadow .18s ease;scroll-margin:calc(var(--h,0px) + var(--cols,43px)) 0 130px}
+.sp-c:hover{box-shadow:inset 0 0 0 1px rgba(255,255,255,.26)}
+.sp-c input{display:block;width:100%;height:100%;padding:0 12px 0 5px;border:0;border-radius:inherit;background:none;color:var(--ink);font-family:var(--font-num);font-size:var(--fs,1rem);font-variant-numeric:tabular-nums;text-align:right;text-overflow:ellipsis;caret-color:#8fe9ff;scroll-margin:calc(var(--h,0px) + var(--cols,43px)) 0 130px;transition:padding .2s var(--ease-out),color .18s ease}
+.sp-c input::placeholder{color:var(--faint);opacity:.65}
+.sp-c input:disabled{opacity:.6;cursor:default}
+.sp-c small{position:absolute;right:12px;bottom:4px;max-width:calc(100% - 20px);overflow:hidden;color:var(--muted);font:500 .75rem/1.2 var(--font-num);font-variant-numeric:tabular-nums;white-space:nowrap;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .18s ease,transform .22s var(--ease-out)}
+.sp-c.two input{padding-bottom:14px}
+.sp-c.two small{opacity:.85;transform:none}
+.sp-c.on{background:rgba(255,212,71,.1);box-shadow:inset 0 0 0 1px rgba(255,212,71,.58)}
+.sp-c.on input{color:#FFE08A;font-weight:650}
+.sp-c.two.on small,.sp-c.two.goes small{text-decoration:line-through;text-decoration-color:rgba(255,255,255,.45)}
+.sp-c.goes{background:rgba(255,212,71,.05);box-shadow:inset 0 0 0 1px rgba(255,212,71,.26)}
+.sp-c.goes input{color:#FFEBBB}
+.sp-c.nil input,.sp-c.zero input{color:var(--faint)}
+.sp-c.two.nil small{color:#7CF7D8;opacity:.62}
+.sp-c.bad{background:rgba(255,80,110,.12);box-shadow:inset 0 0 0 1px rgba(255,110,135,.75)}
+.sp-c.bad input{color:#FFC4CF}
+.sp .sp-c input:focus-visible{outline:0}
+.sp-c:focus-within{background:rgba(8,16,36,.86);box-shadow:inset 0 0 0 1.5px #8fe9ff,0 0 0 4px rgba(143,233,255,.18)}
+.sp-c.bad:focus-within{box-shadow:inset 0 0 0 1.5px #FF7A93,0 0 0 4px rgba(255,92,122,.2)}
+.sp-c.on:focus-within{box-shadow:inset 0 0 0 1.5px #FFD447,0 0 0 4px rgba(255,212,71,.18)}
+/* a long number gets smaller until its box holds it. --w, --o: how wide it and the one under it are, in ems (stats-page.js); --pad, --pad2: what of the box is not theirs */
+.sp-c.fit{container-type:inline-size}
+.sp-c.fit input{font-size:clamp(9px,calc((100cqw - var(--pad,18px))/var(--w)),var(--fs,1rem))}
+.sp-c.fit small{max-width:none;font-size:clamp(8px,calc((100cqw - var(--pad2,18px))/var(--o)),.75rem)}
+.sp-do{position:absolute;z-index:1;top:-10px;right:-10px;display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;color:#2b1a00;background:#FFD447;box-shadow:0 3px 9px rgba(0,0,0,.5);opacity:0;transform:scale(.7);pointer-events:none;transition:opacity .14s ease,transform .18s var(--ease-spring)}
+.sp-do::after{content:"";position:absolute;inset:-6px}
+.sp-do[hidden]{display:none}
+.sp-do[data-action="spFill1"]{color:#04231d;background:#5DEBC8}
+.sp .sp-do .ico{width:12px;height:12px}
+.sp-c:hover .sp-do,.sp-c:focus-within .sp-do{opacity:1;transform:none;pointer-events:auto}
+@media (hover:none){.sp-do[data-action="spUndo"]{opacity:1;transform:none;pointer-events:auto}}   /* a finger: Undo stays there, Fill is under the name */
+html.phone .sp :is(.sp-c input:focus,.sp-find .text-input){font-size:16px}   /* a smaller one makes a phone zoom in */
+/* lists: one number for each name */
+.sp-list{display:grid}
+.sp-list li{display:grid;grid-template-columns:minmax(0,1fr) 138px;align-items:center;gap:14px;min-height:54px;padding:6px 0;border-top:1px solid rgba(255,255,255,.065)}
+.sp-list li:first-child{border-top:0}
+.sp-card.tiles .sp-list{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:0 28px}
+.sp-card.tiles .sp-list li{border-top:0;border-bottom:1px solid rgba(255,255,255,.065)}
+/* tables */
+.sp-tb{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+.sp-tb thead th,.sp-tb thead td{--at:calc(var(--stick,10px) - 10px);position:sticky;z-index:2;top:var(--at);height:44px;padding:0 4px;background:#20163c;border-bottom:1px solid rgba(255,255,255,.13);text-align:right;vertical-align:middle}
+.sp-tb.two{--cols:73px}
+.sp-list{--cols:6px}
+.sp-tb.two thead tr:first-child>*{height:34px}
+.sp-tb.two thead tr:last-child>*{top:calc(var(--at) + 34px);height:40px}
+.sp-card.seek .sp-tb thead :is(th,td){--at:calc(var(--stick,10px) - 10px + var(--h))}
+.sp-tb thead [scope="colgroup"]{text-align:center;color:var(--muted);font-size:.83rem;font-weight:650;border-bottom-color:rgba(255,255,255,.07)}
+.sp-tb thead td:first-child{border-radius:12px 0 0 0}.sp-tb thead tr:first-child>:last-child{border-radius:0 12px 0 0}
+.sp-tb thead button{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:0 5px;width:100%;padding:6px 8px;border:0;border-radius:9px;background:none;color:var(--ink-2);font-size:.85rem;font-weight:650;line-height:1.2;text-align:right;transition:background-color .16s ease,color .16s ease}
+.sp-tb thead button span{overflow-wrap:break-word;hyphens:auto}
+.sp-tb thead button small{color:var(--muted);font-size:.76rem;font-weight:500}
+.sp-tb thead button:hover{background:rgba(255,255,255,.08);color:var(--ink)}
+.sp-tb thead button.on{color:#8fe9ff}
+.sp .sp-tb .sp-ar{position:absolute;right:2px;bottom:-7px;left:0;width:12px;height:12px;margin:auto;opacity:0;transition:opacity .16s ease,transform .18s ease}
+.sp-tb thead button.on .sp-ar{opacity:1}
+.sp-tb thead button.up .sp-ar{transform:rotate(180deg)}
+.sp-tb thead th>span{display:block;padding:6px 8px;color:var(--ink-2);font-size:.85rem;font-weight:650}
+.sp-tb tbody th,.sp-tb tbody td{height:54px;padding:5px 4px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left;vertical-align:middle}
+.sp-tb tbody th{padding:6px 14px 6px 6px;font-weight:400}
+.sp-tb tbody tr:last-child>*{border-bottom:0}
+.sp-tb tbody tr{transition:background-color .12s ease}
+.sp-tb tbody tr:not(.sp-part):hover>*{background:rgba(255,255,255,.028)}
+.sp-tb tbody tr:not(.sp-part)>:first-child{border-radius:10px 0 0 10px}.sp-tb tbody tr:not(.sp-part)>:last-child{border-radius:0 10px 10px 0}
+.sp-tb .sp-part th{height:46px;padding:16px 6px 6px;color:#8fe9ff;font-size:.88rem;font-weight:700}
+.sp-of{display:block}
+.sp-tb.tight{--fs:.93rem;--pad:14px;--pad2:14px}
+.sp-tb.tight .sp-c input{padding-left:4px;padding-right:9px}
+.sp-tb.tight .sp-c small{right:9px}
+.sp-tb.tight thead button{padding:6px 4px;font-size:.8rem}
+/* race challenges: what the map shows */
+.sp-map{display:flex;align-items:center;justify-content:flex-end;gap:7px;padding:0 6px;color:var(--muted);font-family:var(--font-num);font-size:.92rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sp-map.ok{color:#86F5C6}
+.sp-map.on{color:#FFE08A}
+.sp-map.off{color:#FFC985}
+.sp-map button{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:10px;color:#FFC985;background:rgba(255,170,60,.16);transition:background-color .16s ease}
+.sp-map button:hover:not(:disabled){background:rgba(255,170,60,.3)}
+/* why a number is not right, or why it moves by itself: over or under the box, never pushing anything */
+.sp-tip{position:absolute;z-index:14;width:max-content;max-width:min(320px,92%);padding:8px 13px;border-radius:12px;color:var(--ink);background:#232b4d;box-shadow:0 14px 34px -8px rgba(0,0,0,.75),inset 0 0 0 1px rgba(255,255,255,.15);font-size:.88rem;line-height:1.45;transform:translate(-50%,9px);pointer-events:none;animation:sp-in .16s var(--ease-out)}
+.sp-tip.up{transform:translate(-50%,calc(-100% - 9px))}
+.sp-tip.bad{color:#fff;background:#7c1f3a;box-shadow:0 14px 34px -8px rgba(0,0,0,.75),inset 0 0 0 1px rgba(255,140,160,.5)}
+.sp-tip[hidden]{display:none}
+@keyframes sp-in{from{opacity:0}}
+@keyframes sp-pop{from{opacity:0;transform:scale(.4)}}
+/* narrow: a table becomes a card for each row */
+@container cx (max-width:800px){
+  .sp-card.many .sp-tb thead{display:none}
+  .sp-card.many .sp-tb,.sp-card.many .sp-tb tbody{display:block}
+  .sp-card.many .sp-tb tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;gap:8px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+  .sp-card.many .sp-tb tbody :is(th,td){display:block;height:auto;padding:0;border:0;background:none!important}
+  .sp-card.many .sp-tb tbody th{grid-column:1/-1}
+  .sp-card.many .sp-tb tbody td.none{display:none}
+  .sp-card.many .sp-tb td[data-l]::before{content:attr(data-l);display:block;margin-bottom:4px;color:var(--muted);font-size:.78rem;line-height:1.25}
+  .sp-card.many .sp-tb .sp-do{top:calc(50% - 11px);right:auto;left:6px;color:#FFE08A;background:rgba(255,212,71,.2);box-shadow:none}   /* the word is above the box now: the small button goes inside, where the number never is */
+  .sp-card.many .sp-tb .sp-do[data-action="spFill1"]{color:#7CF7D8;background:rgba(93,235,200,.18)}
+  .sp-card.many .sp-tb .sp-c:is(.on,.bad){--pad:42px;--pad2:42px}
+}
+@container cx (max-width:640px){
+  .sp-groups{flex-wrap:nowrap;margin:0 -4px;padding:2px 4px 8px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+  .sp-groups::-webkit-scrollbar{display:none}
+  .sp-tools{gap:9px}
+  .sp-tools .cx-search{flex:1 1 0;min-width:140px}
+  .sp-tools .cx-seg button{padding:6px 9px;font-size:.84rem}
+  .sp-step{width:40px}
+  .sp-tools .sp-steps{order:1}.sp-tools .cx-seg{order:2}
+  .sp-hero .cx-hero-top{grid-template-columns:minmax(0,1fr)}
+  .sp-why{padding:14px 0 0;border-left:0;border-top:1px solid rgba(255,255,255,.13)}
+  .sp-best{--fs:1.12rem;--pad:17px;--pad2:17px;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .sp-best li{padding:11px}
+  .sp-best .sp-c input{padding-left:11px}.sp-best .sp-c small{left:11px}
+  .sp-cols{grid-template-columns:minmax(0,1fr)}
+  .sp-card{--in:13px}
+  .sp-card:not(.seek)>header>.sp-acts{margin-left:0}
+  .sp-card:not(.seek)>header>:nth-last-child(2){margin-right:auto}
+  .sp-list li{grid-template-columns:minmax(0,1fr) 128px}
+  .sp-tb thead{display:none}
+  .sp-tb,.sp-tb tbody{display:block}
+  .sp-tb tr,.sp-card.many .sp-tb tr{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(22%,104px),1fr));align-items:end;gap:8px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+  .sp-tb tbody :is(th,td){display:block;height:auto;padding:0;border:0;background:none!important}
+  .sp-tb tbody th{grid-column:1/-1}
+  .sp-tb tbody td.none{display:none}
+  .sp-tb.three tr{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .sp-tb.three{--fs:.88rem;--pad:12px;--pad2:12px}
+  .sp-tb.three .sp-c input{padding-left:4px;padding-right:7px}.sp-tb.three .sp-c small{right:7px}
+  .sp-tb tbody .sp-part th{height:auto;padding:4px 0 0}
+  .sp-tb td[data-l]::before{content:attr(data-l);display:block;margin-bottom:4px;color:var(--muted);font-size:.78rem;line-height:1.25}
+  :is(.sp-tb,.sp-list) .sp-do{top:calc(50% - 11px);right:auto;left:6px;color:#FFE08A;background:rgba(255,212,71,.2);box-shadow:none}
+  :is(.sp-tb,.sp-list) .sp-do[data-action="spFill1"]{color:#7CF7D8;background:rgba(93,235,200,.18)}
+  :is(.sp-tb,.sp-list) .sp-c:is(.on,.bad){--pad:42px;--pad2:42px}
+  .sp-tb.three .sp-do{left:3px;width:20px;height:20px;top:calc(50% - 10px)}.sp-tb.three .two .sp-do{top:auto;bottom:3px}   /* beside the old number: the new one may be long */
+  .sp-tb.three .sp-c:is(.on,.bad){--pad:32px;--pad2:32px}.sp-tb.three .sp-c.two:is(.on,.bad){--pad:12px}
+  .sp-tb.three .sp-c.fit:not(.two):focus-within .sp-do{opacity:0;pointer-events:none}      /* while a long number is typed the whole box is its */
+  .sp-map{justify-content:flex-start;min-height:42px;padding:0}
+}
+@media (prefers-reduced-motion:reduce){.sp-tip,.sp-groups strong{animation:none}}

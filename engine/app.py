@@ -3159,11 +3159,13 @@ def _load_account(sess, acc):
     stage('ready')
 
 
-def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None, npcdress=None):
+def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None, npcdress=None, stats=None):
     """Patch the chosen slot only: one GarlicSaves lock job per Prepare changes, since GarlicSaves blocks bursts of jobs.
     The page opens the autosave, which is what Continue loads."""
     if slot_file == LIBEDIT_FILE:       # library editor: edits a library save into a new library copy, no upload
         if oe or pocket or completion or trophies or tattoos or barber or npcwear or maskwheel or parts or takeout or radio or player or npcdress:   # these parts are for a PS5 user's own save: refused, never dropped
+            raise Fail('bad_request')
+        if stats:                                   # 2026-12-23 Stats (Trial) too: refused, never dropped
             raise Fail('bad_request')
         slot = STATE.get('libedit')                 # 2.1.11: every build (a users' one: a new copy only, see _patch_one)
         if not slot:
@@ -3185,7 +3187,8 @@ def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophie
                **({'player': player} if player else {}),
                **({'npcwear': npcwear} if npcwear else {}),
                **({'maskwheel': maskwheel} if maskwheel else {}),   # 2026-12-16 mask wheel (Trial)
-               **({'npcdress': npcdress} if npcdress else {}))      # 2.1.8 Wear now over a look (Trial)
+               **({'npcdress': npcdress} if npcdress else {}),      # 2.1.8 Wear now over a look (Trial)
+               **({'stats': stats} if stats else {}))               # 2026-12-23 Stats (Trial)
     if any(isinstance(c, dict) and c.get('src') == 'variants' and int(c.get('newValue') or 0) > int(c.get('value') or 0)
            for c in changes):
         _variants_other_saves(slot)
@@ -3357,7 +3360,7 @@ APP_CODES = {'not_released': 'not_released', 'phone_not_enabled': 'not_released'
 FILE_WARN = 2334928                     # the largest save file the game wrote on this PC (plan, engine_changes F)
 
 
-def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None, npcdress=None):
+def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None, npcdress=None, stats=None):
     stage('patching')
     pol = pol or policy_now()
     src = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])     # after a Save Swap: the swapped-in save
@@ -3387,7 +3390,7 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
     data, nd_n = _npcdress_apply(data, npcdress, pol)
     # 1.2.7 Trial: clothes out of the wardrobe, after everything that adds, wears or saves a piece: what another change of the
     # same Prepare needs stays and is named, and "All clothing" does not bring a piece back
-    data, to_n, stayed = _takeout_apply(data, takeout, bool(changes or oe or pocket or completion or trophies or tattoos or barber or parts or radio or player or npcdress),
+    data, to_n, stayed = _takeout_apply(data, takeout, bool(changes or oe or pocket or completion or trophies or tattoos or barber or parts or radio or player or npcdress or stats),
                                         _own_wear(slot, data, own) if takeout else None)
     data, pk_n = _pocket_apply(data, pocket)   # 2026-12-08: pocket items (Adrenaline, Zombix ...), Save Garage's, Trial
     data, tt_n = _tattoos_apply(data, tattoos, pol)   # 2026-12-13: tattoos by name, added or taken off, Save Garage's, Trial
@@ -3395,19 +3398,21 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
     data, lp_n, lp_keep = _parts_apply(data, parts, raw, slot, barber)   # 1.2.7: parts of other characters (engine/look_parts.py), Trial
     data, rd_n = _radio_apply(data, radio)   # 1.2.7: the radio's two locked sources of music and the story's songs, Trial
     data, pw_n = _player_apply(data, player)    # 1.2.7: Player & World (Trial), engine/player_world.py; before the trophies
+    data, st_n = _stats_apply(data, stats, raw)    # 2026-12-23: Stats (Trial), engine/stats_page.py: the numbers set by hand
     npcwear, legs = _legs_wants(npcwear, changes, slot, raw)   # 2.1.11 THE LEGS: the Body editor's layers, his kept sliders
     held = _look_hold(data) if npcwear else {}   # 2.1.8: Save Garage's guard around a part that writes the outfit worn and is no look part
     data, nw_n, nw_room, nw_legs = _npcwear_apply(data, npcwear, pol)   # 2026-12-16: clothes of characters with their drawing data (VIce Studio's way), Trial
     data = _look_keep(data, held)
     data, mw_n = _maskwheel_apply(data, maskwheel)   # 2026-12-16: mascot heads and masks on the item wheel, Trial
     data, tr_n = _trophies_apply(data, trophies)   # 2026-12-10: trophies by name, Trial; last, so what is done already stays
+    data, sf_n = _stats_fill(data, stats, raw)          # 2026-12-23: example times for the medals of this Prepare, trophies included
     # 2.1.11 THE LEGS: Jason's own legs back once he no longer wears long NPC pants (not when the Body editor sets his sliders now)
     data, lg_n, lg_how = (data, 0, None) if legs['body'] else _legs_after(raw, data, legs['mine'])
-    if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n and not bb_n and not lp_n and not to_n and not rd_n and not pw_n and not nw_n and not mw_n and not nd_n:
+    if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n and not bb_n and not lp_n and not to_n and not rd_n and not pw_n and not nw_n and not mw_n and not nd_n and not st_n and not sf_n:
         if tt_why:                       # only the tattoo set was asked for, and none of it fits: say why
             raise Fail('tattoo_refused', 'Tattoo set: %s.' % '; '.join(tt_why))
         raise Fail('no_change')
-    if oe_n or pk_n or cp_n or tr_n or tt_n or bb_n or lp_n or to_n or rd_n or pw_n or nw_n or mw_n or nd_n or lg_n or _list_tattoos(todo):      # the tattoo set writes looks too since 2026-12-14
+    if oe_n or pk_n or cp_n or tr_n or tt_n or bb_n or lp_n or to_n or rd_n or pw_n or nw_n or mw_n or nd_n or st_n or sf_n or lg_n or _list_tattoos(todo):      # the tattoo set writes looks too since 2026-12-14
         _check_size(slot, data)
     # 0.6.2 (the owner: "how can I know which car is added"): cars left out because the save already has them (or they were
     # picked twice); the Upload step names them. Each Prepare starts from the save as downloaded, so the list is this one's.
@@ -3515,6 +3520,7 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
                  + ([{'kind': 'takeout', 'from': 0, 'to': to_n}] if to_n else [])
                  + ([{'kind': 'radio', 'from': 0, 'to': rd_n}] if rd_n else [])
                  + ([{'kind': 'player', 'from': 0, 'to': pw_n}] if pw_n else [])
+                 + ([{'kind': 'stats', 'from': 0, 'to': st_n + sf_n}] if st_n or sf_n else [])
                  + ([{'kind': 'npcwear', 'from': 0, 'to': nw_n}] if nw_n else [])
                  + ([{'kind': 'maskwheel', 'from': 0, 'to': mw_n}] if mw_n else [])
                  + ([{'kind': 'trophies', 'from': 0, 'to': tr_n}] if tr_n else []))
@@ -4229,6 +4235,70 @@ def _player_apply(data, player):
         log('Player & World (Trial): %s: %s -> %s' % (
             x.get('label') or x.get('what'), x.get('from') if x.get('from') not in (None, '') else '-', x.get('to')))
     return out, len(done)
+
+
+# 2026-12-23 Stats (Trial; the owner: "when people finish shooting, it have like 0 seconds or race, so they can adjust it ...
+# a very professional tab with everything, and people can edit"; asked for by Whiteshark too):
+# engine/stats_page.py. Race and mission times, shooting range scores, drone routes, stunt jumps, sports, fishing, driving,
+# combat, wanted levels, money history: the numbers a story save keeps about itself. /api/stats reads (read only) and
+# searches; /api/patch's optional 'stats' {'set': [{'k', 'from', 'to'}], 'fill'} goes in after Player & World. The numbers
+# set by hand come before the trophies (one that needs 50 of something counts up from yours), 'fill' after them: a medal or
+# a finished stunt of this same Prepare that has no time yet gets the page's example. A refusal names the stat.
+STATS_SAY = {'bad_request': 'the change was not understood', 'not_offered': 'this number cannot be changed here',
+             'stale_item': 'the save holds another number than the page shows, open the page again', 'bad_value': 'the game cannot hold that there',
+             'out_of_range': 'the number is out of range', 'layout_changed': "this save's stats are not laid out as expected",
+             'verify_failed': 'the check after the change did not match'}
+STATS_HOW = {'example': ' (example)', 'along': ' (goes along)'}
+STATS_LOG = 60                          # lines of one Prepare in the log; the rest is counted
+
+
+def _stats_fail(e):
+    code = str(e)
+    return Fail('stats_refused', 'Stats%s: %s.' % ((', ' + e.detail) if e.detail and code != 'layout_changed' else '', STATS_SAY.get(code, code.replace('_', ' '))))
+
+
+def stats_read(slot_file, find=None, start=0):
+    """/api/stats: every number of the Stats page for this save, or with 'find' the other stats of that name (read only)."""
+    slot = _find_slot(slot_file)
+    if not slot or slot.get('file') == LIBEDIT_FILE:
+        raise Fail('bad_slot')
+    import stats_page
+    raw = _slot_bytes(slot)
+    try:
+        return stats_page.read(raw) if find is None else stats_page.find(raw, find, start)
+    except stats_page.StatsError as e:
+        raise _stats_fail(e)
+
+
+def _stats_write(data, choice, **more):
+    import stats_page
+    try:
+        out, done = stats_page.apply(data, choice, **more)
+    except stats_page.StatsError as e:
+        raise _stats_fail(e)
+    for x in done[:STATS_LOG]:
+        log('Stats (Trial): %s: %s -> %s%s' % (x['label'], x['from'], x['to'], STATS_HOW.get(x['how'], '')))
+    if len(done) > STATS_LOG:
+        log('Stats (Trial): and %d more' % (len(done) - STATS_LOG))
+    return out, len(done)
+
+
+def _stats_apply(data, stats, raw):
+    """(new bytes, number of changes) for the numbers set by hand in the Prepare's 'stats'; raw: the save the page read. The
+    whole choice is checked here, 'fill' too. All or nothing (stats_page.apply)."""
+    if not stats:
+        return data, 0
+    if not isinstance(stats, dict) or set(stats) - {'set', 'fill'} or not isinstance(stats.get('fill', False), bool) or not (stats.get('set') or stats.get('fill')):
+        raise Fail('stats_refused', 'Stats: %s.' % STATS_SAY['bad_request'])
+    return _stats_write(data, {'set': stats['set']}, raw=raw) if stats.get('set') else (data, 0)
+
+
+def _stats_fill(data, stats, raw):
+    """(new bytes, number of changes) for 'fill', after everything of this Prepare that gives medals or finishes stunts: an
+    example for each of those, not for what was empty in raw already."""
+    if not stats or not stats.get('fill'):
+        return data, 0
+    return _stats_write(data, {'fill': True}, raw=raw, kept=[x['k'] for x in stats.get('set') or []])
 
 
 # 2026-12-16 Clothes of characters (Trial; a user's case: Dook's "cross patch" jeans C3EEC7E4 showed as camo shorts): a piece
@@ -10904,6 +10974,8 @@ class H(BaseHTTPRequestHandler):
                 lp = body.get('parts') or None       # 1.2.7 Trial: refused here (job_patch)
                 if body.get('takeout') or body.get('radio') or body.get('player'):     # 1.2.7: these three as well (Player & World too): refused, never dropped
                     raise Fail('bad_request')
+                if body.get('stats'):                # 2026-12-23 Trial: Stats as well
+                    raise Fail('bad_request')
                 if nw or body.get('npcDress'):       # 2026-12-16 Trial: clothes of characters as well, 2.1.8 Wear now over a look too
                     raise Fail('bad_request')            # (job_patch refuses them too)
                 if body.get('maskWheel'):        # 2026-12-16 mask wheel (Trial): job_patch refuses it for the library save
@@ -11089,6 +11161,8 @@ class H(BaseHTTPRequestHandler):
                     more['npcwear'] = nw             # 2026-12-16: they go with the others, never dropped
                 if body.get('npcDress'):             # 2.1.8 Trial: clothes worn now over a look (engine/npc_dress.py), never dropped
                     more['npcdress'] = body['npcDress']
+                if body.get('stats'):                # 2026-12-23 Trial: Stats (engine/stats_page.py)
+                    more['stats'] = body['stats']
                 if body.get('maskWheel'):            # 2026-12-16 Trial: mascot heads and masks on the item wheel (engine/maskwheel.py)
                     return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel'], **more))})
                 if more:
@@ -11115,6 +11189,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, tattoos_read(body.get('slot')))
             if path == '/api/player':            # 1.2.7 Trial: Player & World, every part of the page, read only
                 return self._send(200, player_read(body.get('slot')))
+            if path == '/api/stats':             # 2026-12-23 Trial: Stats, every number of the page or its search, read only
+                return self._send(200, stats_read(body.get('slot'), body.get('find'), body.get('from') or 0))
             if path == '/api/barber':            # 2026-12-14 Trial: Save Garage's Barber, each character's hair by name, read only
                 return self._send(200, barber_read(body.get('slot')))
             if path == '/api/look_parts':        # 1.2.7 Trial: parts of other characters, what is offered and worn (read only)
