@@ -156,7 +156,7 @@
       draftVersion = version;
       pack = {tier:'',money:0,on:new Set()};
       trialOpen = false;   // 0.5.1 (owner: "when we load any save should be minimzae"): another save, or this one read again
-      resetBasket(); CX?.reset(); RD?.reset(); PW?.reset(); cat.data = {}; cat.error = {}; wardUi.synced = {0:false,1:false};   // 0.4.0: picks of another save (or of this one before a change) go
+      resetBasket(); CX?.reset(); RD?.reset(); PW?.reset(); SP?.reset(); cat.data = {}; cat.error = {}; wardUi.synced = {0:false,1:false};   // 0.4.0: picks of another save (or of this one before a change) go
       wardUi.again = edCat === 'clothing' && Object.keys(wardUi.data).length > 0; wardUi.data = {}; wardUi.runs = {}; wardUi.loading = '';   // 2026-12-11 (review): another PS5 user's save can have the same file name: never the first one's clothes
       window.PopCard?.reset(); window.MoneyPage.reset();
       window.OutfitStudio?.reload?.();   // 2026-12-11 review (page-logic-3): the studio asks for this save's data again
@@ -202,7 +202,7 @@
   // changes off again. The engine refuses them now (save_download_old, engine need_new_download); the page shows "Get your
   // newest saves first" with its download button (ssNoSave) and says why Prepare is off. The library editor is no download.
   const upOld = () => !!state?.hasSession && state.uploaded === true && !libMode();
-  function canPatch() { if (upOld() || window.OutfitStudio?.blocked?.().length || window.OutfitStudio?.busy?.()) return false; const changes = getChanges(), oe = oeCount() + pkCount() + ttCount() + bbCount() + cxCount() + trCount() + rdCount() + tkCount() + pwCount() + nwCount() + mwCount() + ndCount() > 0; return (changes.length > 0 || oe) && changes.every(i=>i.newValue !== null) && (changes.some(i=>i.newValue !== i.value || keepsRow(i)) || !!tuneRow() || oe) && !catBlock(); }
+  function canPatch() { if (upOld() || window.OutfitStudio?.blocked?.().length || window.OutfitStudio?.busy?.()) return false; const changes = getChanges(), oe = oeCount() + pkCount() + ttCount() + bbCount() + cxCount() + trCount() + rdCount() + tkCount() + pwCount() + spCount() + nwCount() + mwCount() + ndCount() > 0; return (changes.length > 0 || oe) && changes.every(i=>i.newValue !== null) && (changes.some(i=>i.newValue !== i.value || keepsRow(i)) || !!tuneRow() || oe) && !catBlock(); }
   function button(label, action, style = '', disabled = false, extra = '') {
     return `<button type="button" class="btn ${style}" data-action="${action}" ${disabled ? 'disabled' : ''} ${extra}>${esc(label)}</button>`;
   }
@@ -287,7 +287,8 @@
     gem:'<path d="M6 4h12l3 5-9 11L3 9zM3 9h18M9 9l3 11 3-11"/>',
     glove:'<path d="M7.5 21v-5L4 11l2-1 2 2V5a1.5 1.5 0 0 1 3 0v5-6a1.5 1.5 0 0 1 3 0v6-5a1.5 1.5 0 0 1 3 0v9l-1 7z"/>',
     list:'<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
-    flask:'<path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 14h9"/>'
+    flask:'<path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 14h9"/>',
+    chart:'<path d="M4 4v16h16M8.5 16v-5M13 16V7M17.5 16v-3"/>'
   };
   const icon = (name, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
   // Custom dropdown: one open at a time (openDd), kept open across re-renders; options carry data-value.
@@ -432,7 +433,7 @@
       styles > 0 && `${money(styles)} style ${styles === 1 ? 'magazine' : 'magazines'}: scan them with WAiNK, so the game unlocks their tattoos and styles`].filter(Boolean);
     return `${money(held)} left for the game${cards + styles < held ? ' to keep missions safe' : ''}: ${parts.length > 2 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts.join(' and ')}`;
   }
-  function kindLabel(kind) { if (NEW_KIND_LABEL[kind]) return t(NEW_KIND_LABEL[kind]); if (kind === 'pending' || kind === 'stash') return t(kind === 'stash' ? 'mnyStash' : 'mnyPending'); if (kind === 'tattoos') return t('ttTitle'); if (kind === 'barber') return t('bbTitle'); if (kind === 'takeout' && TK) return TK.kind(); if (kind === 'radio' && RD) return RD.name(); if (kind === 'player') return t('pwTab'); return ({named:'Outfit list',skill:'Skill',ammo:'Ammo',ammotypes:'Ammo types',wardrobe:'Clothing',gun:'Weapon',car:'Car',fog:'Map',tracker:'Trackers',variants:'Weapon variants',goldcamo:'Gold + camo',medals:'Medals',clothesshown:'Clothes shown',properties:'Garages',upgrades:'Car upgrades',profile:'Criminal profile',rellock:'Relationship',health:'Health',armour:'Body armor',focus:'Focus meter',relationship:'Relationship',record:'Clean record',gangops:'Gang operations',clean:'Scars & grime',collect:'Collectibles',carfix:'Car repair',swap:'Save swap',outfit:'Outfit',trophyset:'Trophies & challenges',uniquecars:'Unique cars',stunts:'Stunts',waink:'WAiNK scans',activities:'Activities',fishing:'Fishing log',explore:'Explore everything',completion:'Completion',trophies:'Trophies by name',pocket:'Pocket items',outfit_editor:'Outfit editor',playas:'Play as'})[kind] || t(kind === 'bank' ? 'mnyBank' : kind === 'savings' ? 'mnySavings' : kind === 'cash' ? 'cash' : 'other'); }   // 2026-12-11 the Money page's names
+  function kindLabel(kind) { if (NEW_KIND_LABEL[kind]) return t(NEW_KIND_LABEL[kind]); if (kind === 'pending' || kind === 'stash') return t(kind === 'stash' ? 'mnyStash' : 'mnyPending'); if (kind === 'tattoos') return t('ttTitle'); if (kind === 'barber') return t('bbTitle'); if (kind === 'takeout' && TK) return TK.kind(); if (kind === 'radio' && RD) return RD.name(); if (kind === 'player') return t('pwTab'); if (kind === 'stats') return t('spTab'); return ({named:'Outfit list',skill:'Skill',ammo:'Ammo',ammotypes:'Ammo types',wardrobe:'Clothing',gun:'Weapon',car:'Car',fog:'Map',tracker:'Trackers',variants:'Weapon variants',goldcamo:'Gold + camo',medals:'Medals',clothesshown:'Clothes shown',properties:'Garages',upgrades:'Car upgrades',profile:'Criminal profile',rellock:'Relationship',health:'Health',armour:'Body armor',focus:'Focus meter',relationship:'Relationship',record:'Clean record',gangops:'Gang operations',clean:'Scars & grime',collect:'Collectibles',carfix:'Car repair',swap:'Save swap',outfit:'Outfit',trophyset:'Trophies & challenges',uniquecars:'Unique cars',stunts:'Stunts',waink:'WAiNK scans',activities:'Activities',fishing:'Fishing log',explore:'Explore everything',completion:'Completion',trophies:'Trophies by name',pocket:'Pocket items',outfit_editor:'Outfit editor',playas:'Play as'})[kind] || t(kind === 'bank' ? 'mnyBank' : kind === 'savings' ? 'mnySavings' : kind === 'cash' ? 'cash' : 'other'); }   // 2026-12-11 the Money page's names
   const histAmount = (kind, n) => (['bank','savings','cash','pending','stash'].includes(kind) ? '$' : '') + money(n);   // 2026-12-11 money in History has its $, as in the Review
   function rowMaxValue(item) { return item.kind === 'other' ? null : item.max ?? ({ammo:9999,skill:100,bank:999999999,savings:999999999,cash:20000})[item.kind] ?? null; }
   // Toasts: short confirmations; they expire on the existing one-second tick (no extra timers).
@@ -1830,6 +1831,7 @@
       + sec('Hair editor (Trial)', [esc('Written by lm3dptfy (github.com/lm3dptfy), GPL-3.0, the Tattoo editor’s twin.'), esc('The pictures of the barbers’ hairstyles and beards come from Game8’s list of all GTA 6 hairstyles, used with their permission and shown with “via Game8.co”: they are not under the GPL and not part of this editor’s source licence.'), '<span class="mono">via Game8.co (game8.co/games/GTA-6/archives/640779)</span>'])
       + sec('Exploration pack (Trial)', [esc('Unique cars, stunts, WAiNK scans, races / ranges / drones, the fishing log and Explore everything were written by Whiteshark (github.com/whiteshark-1975), GPL-3.0, and adapted for this editor (engine/contrib).')])
       + sec('Trophies (Trial)', [esc('All stunts and the race and drone lines use Whiteshark’s modules (engine/contrib).')])
+       + sec('Stats (Trial)', [esc('The names of the races, jump places and drone spots, some example times and the find that the map keeps its own copy of the race times come from Whiteshark (github.com/whiteshark-1975), GPL-3.0 (engine/contrib/stats_data.py).')])
       + (state?.characters ? sec('Character Swap (Trial)', [esc('Nicole is from a community save by 1djj.'), esc('The alien, the monsters and more people of the story come from VIce Studio by Loomirr, GPL-3.0 (engine/new_looks_data.py).'), '<span class="mono">github.com/Loomirr/VIceStudio</span>']) : '')
       + sec('Share codes (Trial)', [esc('The cars in Community cars and the outfits marked as made by the community are shared codes that were sent to us, some with a picture. Where no name stands with one, we do not know who made the code or took the picture. The pictures show game content © Rockstar Games.')])
       + sec('Outfit studio 3D view (Trial)', [esc('The 3D models are downloaded from the internet only after you turn on “Show in 3D”, and are never part of this editor. three.js and meshoptimizer are MIT.')])
@@ -2755,6 +2757,8 @@
     {id:'character', icon:'heart', get name() { return t('mnSkills'); }, get hint() { return t('catHint_character'); }, groups:['skills','character','more'], feats:['skills','health','focus','relationship','record','clean','profile','rellock']},
     // 1.2.7 Player & World (Trial): levels and body, time, where the save loads in, missables, standout weapons (ui/player-page.js)
     {id:'player', icon:'heart', trial:true, get name() { return t('mnWorld'); }, get hint() { return t('pwHint'); }},
+    // 2026-12-23 Stats (Trial): race times, scores, jump records and the story's other numbers, typed in by hand (ui/stats-page.js). Not in a library copy
+    {id:'stats', icon:'chart', trial:true, get name() { return t('spTab'); }, get hint() { return t('spHint'); }},
     // 2026-12-11 Characters (Trial; every build since 1.0.5): be Mandy, Vicki and the others, and go back (ui/characters.js)
     {id:'characters', icon:'users', trial:true, get name() { return CH?.name() || ''; }, get hint() { return CH?.hint() || ''; }},
     // 2026-12-16 Body Editor (Trial, 1.2.7): the body on a live 3D figure, hair and beard too (ui/body-page.js); the same picks as Characters and Styles
@@ -2802,6 +2806,9 @@
   // 1.2.7 Player & World (Trial): ui/player-page.js; its picks go as /api/patch's 'player'. Not in a library copy
   const PW = typeof window.PlayerPage === 'function' ? window.PlayerPage({esc, icon, t, tv:(k, v)=>tv(k, v), money, skeleton, render, request, blocked, root, MOCK, lang:()=>lang, file:()=>selected === LIB ? '' : selected}) : null;
   const pwCount = () => PW && selected !== LIB ? PW.count() : 0;
+  // 2026-12-23 Stats (Trial): ui/stats-page.js; its numbers go as /api/patch's 'stats'. Not in a library copy
+  const SP = typeof window.StatsPage === 'function' ? window.StatsPage({esc, icon, t, tv:(k, v)=>tv(k, v), money, skeleton, render, request, blocked, root, MOCK, lang:()=>lang, file:()=>selected === LIB ? '' : selected, paint:(id, html)=>paintPart(id, html, true), bar:()=>refreshBar()}) : null;
+  const spCount = () => SP && selected !== LIB ? SP.count() : 0;
   // 2026-12-16 Clothes of characters (Trial, ui/npcwear.js, VIce Studio's way): its code card and its picks ('npcWear'); 2.1.9 NPC
   // clothes: its own Wardrobe tab (the category 'npcclothes', NW.pane()), the Clothes page's group opens it (go). pic: a piece's
   // picture the Clothes page's way (our own, else Save Garage's where the build shows them, else the group's icon)
@@ -2927,7 +2934,7 @@
     if (c.id === 'lookbuilder') return {rows, tabs, feats, xfeats:[], any:!!window.LookBuilder && tabsHere.has('presets') && slot.file !== LIB};   // 2.0.1 Look builder
     if (c.id === 'npcclothes') return {rows, tabs, feats, xfeats:[], any:!!NW && slot.file !== LIB && (tabsHere.has('wardrobe') || tabsHere.has('presets'))};   // 2.1.9 NPC clothes: where the save has clothes
     const xfeats = catFeats({feats:c.pack?.feats});   // 2026-12-10: the category's own Trial group (Exploration pack)
-    return {rows, tabs, feats, xfeats, any:(c.id === 'completion' && !!CX && slot.file !== LIB) || (c.id === 'radio' && !!RD && slot.file !== LIB) || (c.id === 'player' && !!PW && slot.file !== LIB) || (c.id === 'characters' && !!CH && slot.file !== LIB && !!(rowOf('characters', 0) || rowOf('characters', 1))) || rows.length > 0 || tabs.length > 0 || feats.length > 0 || xfeats.length > 0};
+    return {rows, tabs, feats, xfeats, any:(c.id === 'completion' && !!CX && slot.file !== LIB) || (c.id === 'radio' && !!RD && slot.file !== LIB) || (c.id === 'player' && !!PW && slot.file !== LIB) || (c.id === 'stats' && !!SP && slot.file !== LIB) || (c.id === 'characters' && !!CH && slot.file !== LIB && !!(rowOf('characters', 0) || rowOf('characters', 1))) || rows.length > 0 || tabs.length > 0 || feats.length > 0 || xfeats.length > 0};
   }
   // 2026-12-10: a category's own Trial group (Trophies & Map: the Exploration pack), titled, below its other cards
   function xpackBlock(c, Q) {
@@ -2937,7 +2944,7 @@
   function catPicked(c, picked, rows) {
     const tabN = (c.tabs || []).reduce((a,t)=>a + (picked[t] || 0), 0);
     const rowN = rows.filter(i=>{ const v = parseAmount(draft[itemKey(i)]); return v !== null && (v !== i.value || i.kind === 'bank' && keepsRow(i)); }).length;
-    return tabN + rowN + (c.id === 'completion' ? cxCount() : c.id === 'characters' ? chCount() : c.id === 'radio' ? rdCount() : c.id === 'player' ? pwCount() : c.id === 'bodyed' ? bdCount() : c.id === 'lookbuilder' ? lbCount() : c.id === 'npcclothes' ? nwCount() : 0);
+    return tabN + rowN + (c.id === 'completion' ? cxCount() : c.id === 'characters' ? chCount() : c.id === 'radio' ? rdCount() : c.id === 'player' ? pwCount() : c.id === 'stats' ? spCount() : c.id === 'bodyed' ? bdCount() : c.id === 'lookbuilder' ? lbCount() : c.id === 'npcclothes' ? nwCount() : 0);
   }
   // 2026-12-11 the category photos (the owner: "better images ... super organized and in line together"): the first of a strip
   // ui/cats/<id>.webp (made by tools/make_cat_pics.py); 2026-12-12 it stands still (the owner: "dont switch it keep it static
@@ -2959,7 +2966,7 @@
     {id:'garage', photo:'vehicles', word:'mnGarage', subs:[{cat:'vehicles', veh:'garage', icon:'car', word:'mnMyCars'}, {cat:'vehicles', veh:'app', icon:'phone', word:'mnAddCars'}, {cat:'careditor', icon:'edit'},
       {cat:'vehicles', veh:'ups', icon:'bolt'}, {cat:'vehicles', veh:'props', icon:'key'}, {cat:'vehicles', veh:'comm', icon:'sparkle'}]},
     {id:'weapons', photo:'weapons', word:'cat_weapons', subs:[{cat:'weapons', icon:'weapon'}]},
-    {id:'progress', photo:'trophies', word:'mnProgress', subs:[{cat:'completion', icon:'check'}, {cat:'trophies', icon:'star'}, {view:'testing', icon:'refresh', word:'mnReplay'}, {cat:'radio', icon:'radio'}]},
+    {id:'progress', photo:'trophies', word:'mnProgress', subs:[{cat:'completion', icon:'check'}, {cat:'trophies', icon:'star'}, {cat:'stats', icon:'chart'}, {view:'testing', icon:'refresh', word:'mnReplay'}, {cat:'radio', icon:'radio'}]},
   ];
   const menuLast = {};                     // the sub tab each main tab had open last: a main tab opens there again
   let mnRun = null;                       // 2.0.2 the intro playing: {id: its main tab, d, e} (menuIntro)
@@ -3590,7 +3597,7 @@
     aux.oedit = null; aux.pocket = null; aux.tattoos = null; tatUi.q = ''; aux.barber = null; bbUi.q = ''; window.LookParts?.reset(); basket.trophies.clear(); aux.trophies = null;
     wardUi.code = {key:'',hex:'',n:0,res:null,loading:false,err:'',slot:''}; wardUi.f = ''; wardUi.pop = null;
     gunUi.kit = null;
-    CX?.clear(); CH?.clear(); RD?.clear(); TK?.clear(); PW?.clear(); MW?.clear(); window.BodyPage?.reset(); window.LookBuilder?.reset();   // 2026-12-10 Completion, 2026-12-11 Characters, 1.2.7 Radio, the clothes taken out, Player & World and 2026-12-16 Mask wheel: their picks go with the others
+    CX?.clear(); CH?.clear(); RD?.clear(); TK?.clear(); PW?.clear(); SP?.clear(); MW?.clear(); window.BodyPage?.reset(); window.LookBuilder?.reset();   // 2026-12-10 Completion, 2026-12-11 Characters, 1.2.7 Radio, the clothes taken out, Player & World and 2026-12-16 Mask wheel: their picks go with the others
     NW?.reset();   // 2026-12-16 Clothes of characters: its picks go too, and what it read of the save is read again
     window.OutfitStudio?.forget?.();   // Create's Undo steps too: they would bring back what was taken away here (third review, N3)
     picksGoneSet();   // wave 3a: picks emptied while the engine holds this save prepared
@@ -6448,7 +6455,7 @@
     const x = plateClash();              // one taken plate stops the whole Prepare in the engine (plate_taken): say it here, with the car
     return x ? tv('stPlateClash',x) : '';
   }
-  function changeCount() { return getChanges().filter(i=>i.newValue !== null && (i.newValue !== i.value || keepsRow(i))).length + tunePicks().length + replOut('phone').length + oeCount() + pkCount() + ttCount() + bbCount() + cxCount() + trCount() + rdCount() + tkCount() + pwCount() + nwCount() + mwCount() + ndCount(); }
+  function changeCount() { return getChanges().filter(i=>i.newValue !== null && (i.newValue !== i.value || keepsRow(i))).length + tunePicks().length + replOut('phone').length + oeCount() + pkCount() + ttCount() + bbCount() + cxCount() + trCount() + rdCount() + tkCount() + pwCount() + spCount() + nwCount() + mwCount() + ndCount(); }
   // 2026-12-16 (part G, live audit B8): another save drops the changes that are not prepared yet (resetBasket): ask first, only when there are any
   function leaveOk(file) { const n = file === selected ? 0 : changeCount(); return !n || window.confirm(n === 1 ? t('leaveOne') : tv('leaveMany', {n})); }
   function countText(n) { return n ? tv(n === 1 ? 'barOne' : 'barMany', {n}) : t('barNone'); }   // 2026-12-16 (part G): in the page's language
@@ -6573,6 +6580,7 @@
     if (tkCount()) lines += TK.review();   // 1.2.7 clothes taken out (Trial)
     if (rdCount()) lines += RD.review();   // 1.2.7 Radio (Trial)
     if (pwCount()) lines += PW.review();   // 1.2.7 Player & World (Trial)
+    if (SP && selected !== LIB) lines += SP.review();   // 2026-12-23 Stats (Trial): also its switch and the numbers it could not read
     if (nwCount()) lines += NW.review();   // 2026-12-16 Clothes of characters (Trial)
     // 2.1.8 Wear now over a look (Trial): the outfit each character wears now over another character's look
     const ndName = n => basket.dress[n] ? basket.dress[n].name || t('ozOne') : [...basket.dpieces[n].values()].map(i=>{ const x = pieceOf(n, i); return x ? (x.game ? String(x.game) : [x.name, pieceText(x)].filter(Boolean).join(' · ')) : String(i); }).join(', ');
@@ -6585,7 +6593,7 @@
     const trials = [...basket.veh].filter(id=>{ const x = (vehCat()?.items || []).find(v=>v.id === id); return x && carTrial(x); }).length
       + [0, 1].reduce((a,n)=>a + [...basket.guns[n]].filter(([id,p])=>gunTrial(gunOf(n, id) || {}, p)).length + [...basket.presets[n]].filter(k=>presetOf(n, k)?.trial).length + basket.pieces[n].size + basket.drops[n].size + basket.named[n].size + basket.nclear[n].size + wardExtras(n).filter(k=>(wardUi.data[wardKey(n)] || []).find(x=>x.i === k)?.trial).length, 0);
     const test = testOn() && pol()?.testMode?.available === true ? `<li class="basket-test">${icon('flask')}<span>${esc(t('reviewTest'))}</span></li>` : '';   // only with a Test mode switch (none while trials are always open)
-    const newTrials = mwCount() + oeCount() + pkCount() + ttCount() + bbCount() + ttListOn(0).length + ttListOn(1).length + trCount() + cxCount() + chTrials() + rdCount() + tkCount() + pwCount() + nwCount() + ndCount() + window.MoneyPage.trials(moneyHost());   // 2026-12-11: the Outfit editor, pocket items, trophies by name, Completion and Characters picks, and the Money page's Trial rows are Trial picks too
+    const newTrials = mwCount() + oeCount() + pkCount() + ttCount() + bbCount() + ttListOn(0).length + ttListOn(1).length + trCount() + cxCount() + chTrials() + rdCount() + tkCount() + pwCount() + spCount() + nwCount() + ndCount() + window.MoneyPage.trials(moneyHost());   // 2026-12-11: the Outfit editor, pocket items, trophies by name, Completion and Characters picks, and the Money page's Trial rows are Trial picks too
     return test + lines + rl + tl + items + (trials + tunedCars.length + repl.size + newTrials ? `<li class="basket-trial">${icon('alert')}<span>${esc(tv('trialPicked',{n:trials + tunedCars.length + repl.size + newTrials}))}</span></li>` : '');
   }
 
@@ -6783,7 +6791,7 @@
       if (c.id === 'radio') return `<section class="ecat-pane ecat-radio" id="ecat-pane-radio" role="tabpanel" aria-labelledby="cat-radio" ${on ? '' : 'hidden'}>${on ? RD.pane() : ''}</section>`;   // 1.2.7 (ui/radio.js draws all of it)
       if (c.id === 'money') return `<section class="ecat-pane ecat-money" id="ecat-pane-money" role="tabpanel" aria-labelledby="cat-money" ${on ? '' : 'hidden'}>${window.MoneyPage.pane(moneyHost())}</section>`;   // and so is Money (ui/money-page.js)
       if (c.id === 'clothing') return `<section class="ecat-pane ecat-clothing" id="ecat-pane-clothing" role="tabpanel" aria-labelledby="cat-clothing" ${on ? '' : 'hidden'}>${Q.tabs.map(id=>`<div class="unlock-pane ecat-tabpane" role="tabpanel" id="pane-${id}" aria-labelledby="cat-clothing" ${tabNow === id ? '' : 'hidden'}>${U.body(id)}</div>`).join('')}</section>`;
-      return `<section class="ecat-pane ecat-${c.id}" id="ecat-pane-${c.id}" role="tabpanel" aria-labelledby="${tabbed ? 'veh-side-' + vehSide() : 'cat-' + c.id}" ${on ? '' : 'hidden'}>${tabbed ? '' : `<div class="ecat-pane-head"><span class="ecat-ic" aria-hidden="true">${icon(c.icon)}</span><div><h2>${esc(c.name)}${c.trial ? ` <em class="trial-chip">${esc(t('trialTag'))}</em>` : ''}</h2><p class="muted small">${c.id === 'completion' ? esc(t('cxIntro')) : c.id === 'player' ? esc(t('pwIntro')) : c.id === 'characters' ? CH.intro() : c.id === 'vehicles' ? 'Your cars first. Swap or modify any of them; the garages are below.' : Q.feats.length ? 'Get all in one click, or pick exactly what you want below.' : esc(c.intro || 'Pick exactly what you want.')}</p>${c.id === 'characters' ? `<p class="ch-what" id="ch-what" role="note">${icon('info')}<span>${esc(t('chWhat'))}</span></p>` : ''}</div></div>`}${c.id === 'completion' && on && CX ? CX.pane() : c.id === 'player' && on && PW ? PW.pane() : c.id === 'characters' && on ? (window.ShareHub?.lookBar?.(hubHost()) || '') + CH.pane() : ''}${c.id === 'vehicles' ? '' : (Q.feats.length ? `<div class="ecat-feats">${Q.feats.map(featureCard).join('')}</div>` : '') + xpackBlock(c, Q) + extra}${Q.rows.length ? `<div class="money-head"><span>${esc(t('item'))}</span><span>${esc(t('current'))}</span><span></span><span>${esc(t('target'))}</span><span></span></div>${(c.groups || []).map(g=>rowsOf(g).length ? groupMap[g] : '').join('')}` : ''}${Q.tabs.length ? `${subTabs}${Q.tabs.map(id=>`<div class="unlock-pane ecat-tabpane" role="tabpanel" id="pane-${id}" aria-labelledby="tab-${id}" ${tabNow === id ? '' : 'hidden'}>${U.body(id)}</div>`).join('')}` : ''}${tabbed ? extra : c.id === 'vehicles' && (Q.feats.length || extra) ? `<section class="veh-more"><h3 class="veh-h">${icon('sparkle')}<span>More for your cars</span><small>Garages to buy, upgrades, trackers</small></h3>${Q.feats.length ? `<div class="ecat-feats">${Q.feats.map(featureCard).join('')}</div>` : ''}${extra}</section>` : ''}</section>`; };
+      return `<section class="ecat-pane ecat-${c.id}" id="ecat-pane-${c.id}" role="tabpanel" aria-labelledby="${tabbed ? 'veh-side-' + vehSide() : 'cat-' + c.id}" ${on ? '' : 'hidden'}>${tabbed ? '' : `<div class="ecat-pane-head"><span class="ecat-ic" aria-hidden="true">${icon(c.icon)}</span><div><h2>${esc(c.name)}${c.trial ? ` <em class="trial-chip">${esc(t('trialTag'))}</em>` : ''}</h2><p class="muted small">${c.id === 'completion' ? esc(t('cxIntro')) : c.id === 'player' ? esc(t('pwIntro')) : c.id === 'stats' ? esc(t('spIntro')) : c.id === 'characters' ? CH.intro() : c.id === 'vehicles' ? 'Your cars first. Swap or modify any of them; the garages are below.' : Q.feats.length ? 'Get all in one click, or pick exactly what you want below.' : esc(c.intro || 'Pick exactly what you want.')}</p>${c.id === 'characters' ? `<p class="ch-what" id="ch-what" role="note">${icon('info')}<span>${esc(t('chWhat'))}</span></p>` : ''}</div></div>`}${c.id === 'completion' && on && CX ? CX.pane() : c.id === 'player' && on && PW ? PW.pane() : c.id === 'stats' && on && SP ? SP.pane() : c.id === 'characters' && on ? (window.ShareHub?.lookBar?.(hubHost()) || '') + CH.pane() : ''}${c.id === 'vehicles' ? '' : (Q.feats.length ? `<div class="ecat-feats">${Q.feats.map(featureCard).join('')}</div>` : '') + xpackBlock(c, Q) + extra}${Q.rows.length ? `<div class="money-head"><span>${esc(t('item'))}</span><span>${esc(t('current'))}</span><span></span><span>${esc(t('target'))}</span><span></span></div>${(c.groups || []).map(g=>rowsOf(g).length ? groupMap[g] : '').join('')}` : ''}${Q.tabs.length ? `${subTabs}${Q.tabs.map(id=>`<div class="unlock-pane ecat-tabpane" role="tabpanel" id="pane-${id}" aria-labelledby="tab-${id}" ${tabNow === id ? '' : 'hidden'}>${U.body(id)}</div>`).join('')}` : ''}${tabbed ? extra : c.id === 'vehicles' && (Q.feats.length || extra) ? `<section class="veh-more"><h3 class="veh-h">${icon('sparkle')}<span>More for your cars</span><small>Garages to buy, upgrades, trackers</small></h3>${Q.feats.length ? `<div class="ecat-feats">${Q.feats.map(featureCard).join('')}</div>` : ''}${extra}</section>` : ''}</section>`; };
     const pane = !cats.length ? (U.none ? carsCard(slot) : '') : cats.map(paneOf).join('');
     const M = menuHtml({cats, partsOf, picked:U.picked});
     const catsBox = `<section class="cats" id="ed-cats" tabindex="-1"><div class="cats-head"><div><h2>${icon('bolt')}Edit your save</h2><div id="cats-line">${catsLine(U.picked)}</div></div>${button(t('maxAll'),'maxEverything','max-all',blocked())}</div>${M.menu}</section>${M.rail}${pane}`;
@@ -7594,7 +7602,7 @@
     if (KEY_WAITS.includes(action) && needKey() && !keyFreeFor(action)) return;   // no GarlicSaves key yet: the key card comes first (the buttons say so)
     if (action === 'patch') {
       if (!canPatch()) return;
-      body = {slot:selected,...(selected === LIB ? {libName:(root.querySelector('#lib-name')?.value || '').trim(),libMode:libSaveMode === 'new' ? 'new' : 'overwrite'} : {}),changes:getChanges().filter(i=>i.newValue !== i.value || keepsRow(i) || (i.kind === 'phonecars' && !!tuneRow())).map(i=>{ const {src,inv,idx,value,newValue} = i; return {src,inv,idx,value,newValue,...changePick(src, inv, value, newValue),...garageSwap(i),...(i.kind === 'bank' && keepsRow(i) ? {repair:true} : {})}; }).filter(c=>!c.byEditor),...(selected !== LIB && oeBody() ? {outfitEditor:oeBody()} : {}),...(selected !== LIB && pkBody() ? {pocket:pkBody()} : {}),...(selected !== LIB && ttBody() ? {tattoos:ttBody()} : {}),...(selected !== LIB && bbBody() ? {barber:bbBody()} : {}),...(selected !== LIB && mwCount() ? {maskWheel:MW.body()} : {}),...(selected !== LIB && window.LookParts?.body() ? {parts:window.LookParts.body()} : {}),...(cxCount() ? {completion:CX.body()} : {}),...(selected !== LIB && trBody() ? {trophies:trBody()} : {}),...(pwCount() ? {player:PW.body()} : {}),...(tkCount() ? {takeout:TK.body()} : {}),...(rdCount() ? {radio:RD.body()} : {}),...(selected !== LIB && nwCount() ? {npcWear:NW.body()} : {}),...(selected !== LIB && ndCount() ? {npcDress:ndBody()} : {})};
+      body = {slot:selected,...(selected === LIB ? {libName:(root.querySelector('#lib-name')?.value || '').trim(),libMode:libSaveMode === 'new' ? 'new' : 'overwrite'} : {}),changes:getChanges().filter(i=>i.newValue !== i.value || keepsRow(i) || (i.kind === 'phonecars' && !!tuneRow())).map(i=>{ const {src,inv,idx,value,newValue} = i; return {src,inv,idx,value,newValue,...changePick(src, inv, value, newValue),...garageSwap(i),...(i.kind === 'bank' && keepsRow(i) ? {repair:true} : {})}; }).filter(c=>!c.byEditor),...(selected !== LIB && oeBody() ? {outfitEditor:oeBody()} : {}),...(selected !== LIB && pkBody() ? {pocket:pkBody()} : {}),...(selected !== LIB && ttBody() ? {tattoos:ttBody()} : {}),...(selected !== LIB && bbBody() ? {barber:bbBody()} : {}),...(selected !== LIB && mwCount() ? {maskWheel:MW.body()} : {}),...(selected !== LIB && window.LookParts?.body() ? {parts:window.LookParts.body()} : {}),...(cxCount() ? {completion:CX.body()} : {}),...(selected !== LIB && trBody() ? {trophies:trBody()} : {}),...(pwCount() ? {player:PW.body()} : {}),...(selected !== LIB && SP?.body() ? {stats:SP.body()} : {}),...(tkCount() ? {takeout:TK.body()} : {}),...(rdCount() ? {radio:RD.body()} : {}),...(selected !== LIB && nwCount() ? {npcWear:NW.body()} : {}),...(selected !== LIB && ndCount() ? {npcDress:ndBody()} : {})};
     }
     if (MOCK) { mockAction(action,body); return; }
     pending = true; localError = null; dismissedError = errorKey(); mutation++; render();
@@ -7659,7 +7667,7 @@
     if (['ptSplit','ptUse','ptReset'].includes(action)) return playEdit(action);
     if (/^lkb[A-Z0-9]/.test(action) && window.LookBuilder && window.LookBuilder.action(action, el, lbHost())) return;   // 2.0.1 Look builder
     if (/^bd[A-Z]/.test(action) && window.BodyPage && CH?.body && window.BodyPage.action(action, el, bodyHost())) return;   // 2026-12-16 Body Editor
-    if (CX?.click(action, el) || CH?.click(action, el) || RD?.click(action, el) || TK?.click(action, el) || PW?.click(action, el) || MW?.click(action, el)) return;   // 2026-12-10 Completion tab, 2026-12-11 Characters, 1.2.7 Radio, Take out, Player & World
+    if (CX?.click(action, el) || CH?.click(action, el) || RD?.click(action, el) || TK?.click(action, el) || PW?.click(action, el) || SP?.click(action, el) || MW?.click(action, el)) return;   // 2026-12-10 Completion tab, 2026-12-11 Characters, 1.2.7 Radio, Take out, Player & World
     if (NW?.click(action, el)) return;   // 2026-12-16 Clothes of characters (Trial): nwPick, nwOutfit
     if (CODES?.click(action, el)) return;   // 2026-12-16 the codes of the Clothes page (ui/codes.js)
     if (action === 'lan_allow' || action === 'lan_remove') { void lanPress(action); return; }   // 2.1.11 local network access
@@ -8111,7 +8119,7 @@
   }
   root.addEventListener('change',event=>{
     if (/^bd-/.test(event.target?.id || '') && window.BodyPage && CH?.body && window.BodyPage.change(event.target, bodyHost())) return;   // 2026-12-16 Body Editor: a slider let go, its switches
-    if (CX?.change(event.target) || CH?.toggled(event.target) || TK?.change(event.target) || PW?.change(event.target)) return;   // 2026-12-10 Completion tab, 2026-12-11 Characters (its switch)
+    if (CX?.change(event.target) || CH?.toggled(event.target) || TK?.change(event.target) || PW?.change(event.target) || SP?.change(event.target)) return;   // 2026-12-10 Completion tab, 2026-12-11 Characters (its switch)
     if (/^ost-/.test(event.target.id || '') && window.OutfitStudio?.change(event.target, studioHost())) return;   // 2026-12-10 Outfit studio: place and name
     if (/^shp-/.test(event.target.id || '') && window.ShareParts?.change(event.target, partsHost())) return;   // 2026-12-11 Car parts codes: the car, a file
     if (/^spo-/.test(event.target.id || '') && window.ShareCodes?.change?.(event.target, shareHost())) return;   // 2026-12-16 Copy for Discord: its screenshot, its switch
@@ -8177,7 +8185,7 @@
     const el = event.target;
     if (/^lkb-/.test(el?.id || '') && window.LookBuilder && window.LookBuilder.input(el, lbHost())) return;   // 2.0.1 Look builder: its search and its Look # box
     if (/^bd-/.test(el?.id || '') && window.BodyPage && CH?.body && window.BodyPage.input(el, bodyHost())) return;   // 2026-12-16 Body Editor: a slider moving (no draw), its boxes
-    if (CX?.input(el) || CH?.input(el) || PW?.input(el)) return;   // 2026-12-10 Completion tab: its two searches, 2026-12-14 Characters: its two
+    if (CX?.input(el) || CH?.input(el) || PW?.input(el) || SP?.input(el)) return;   // 2026-12-10 Completion tab: its two searches, 2026-12-14 Characters: its two
     if (NW?.input(el)) return;   // 2.1.9 NPC clothes: its search
     if (el.id === 'garlic-key') { keyUi.value = el.value; return; }
     if (el.id === 'ts-q' && window.TestingPage?.input(el, testingHost())) return;   // 2026-12-16 Testing: the mission search
@@ -8243,8 +8251,10 @@
     }
     window.MoneyPage.input(el, moneyHost());   // 2026-12-11: its cards follow while he types
   });
+  root.addEventListener('focusin',event=>{ SP?.enter(event.target); });   // 2026-12-23 Stats: the box takes its whole number
   root.addEventListener('focusout',event=>{
     const el = event.target;
+    if (SP?.leave(el)) return;   // 2026-12-23 Stats: the number as the page writes it
     if (el.dataset.money && parseAmount(el.value) !== null) { draft[el.dataset.money] = money(parseAmount(el.value)); el.value = draft[el.dataset.money]; }
     if (el.dataset.money) window.MoneyPage.leave(el, moneyHost());   // 2026-12-11: an empty box is wrong once he leaves it
   });
@@ -8260,6 +8270,7 @@
   root.addEventListener('keydown',event=>{
     if (PHONE && menuOpen && event.key === 'Escape') { menuOpen = false; render(); return; }
     if (edCat === 'bodyed' && window.BodyPage && CH?.body && window.BodyPage.key(event, bodyHost())) return;   // 2026-12-16 Body Editor: sliders amount by amount, Escape
+    if (edCat === 'stats' && SP?.key(event)) return;   // 2026-12-23 Stats: the next box, Undo and Redo, Escape
     if (state?.whatsNew && !wnClosed && event.key === 'Escape') { void whatsNewSeen(); return; }
     if (mbOpen && event.key === 'Escape') { mbOpen = false; render(); return; }
     if (window.ShareHub?.opened?.() && window.ShareHub.key(event, hubHost())) return;   // 2.1.8 HOOK: Paste a code and Share: Escape, Ctrl+Enter

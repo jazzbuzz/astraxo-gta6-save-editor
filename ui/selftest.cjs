@@ -4251,6 +4251,7 @@ async function main() {
   await saveTimeChecks();   // 2026-12-12 (the owner: "the game save and in tool should show the same timing!"): times and order as the game lists them
   await takeOutChecks();   // 1.2.7 (a user: "Option to get rid of some items in wardrobe"): Take out on the Clothes page
   await radioChecks();   // 1.2.7 (a user: "Be able to inject radio stations"): the Radio page
+  await statsChecks();   // 2026-12-23 (the owner: "when people finish shooting, it have like 0 seconds"): the Stats page
   await require(path.join(here,'body3d','view.test.cjs'))({check});   // Body Editor: the user's view, the dots and their slider cards
   await require(path.join(here,'body3d','rig.test.cjs'))({check});   // Body Editor: the real Lucia and Jason; each of the 35 sliders moves its own part
   console.log('PASS: 0.6.4 one PSN account with saves of both GTA VI versions: Choose a console user lists it once (with its 2 versions); the account list, the account menu and the bar name each version; the other version can be opened.');
@@ -15032,6 +15033,81 @@ async function radioChecks() {
   console.log('PASS: 1.2.7 Radio (Trial): the last category: a station, a playlist and the songs of the story, picked one by one or all at once; what is on already, half on, or cannot be read; the early warning; where the later songs stand; what Prepare sends; another save; the library editor; History; hostile names; 10 languages.');
 }
 //</radio>
+//<stats>
+// 2026-12-23 Stats (ui/stats-page.js, Trial; the owner: "when people finish shooting, it have like 0 seconds"): where the editor and
+// the page meet: the files, the sub tab, the counts and the Review, the keys, what Prepare sends, Undo all, another save, the
+// library editor, History. What the page does by itself (numbers, what goes along, every group): engine/test_stats_page.cjs
+async function statsChecks() {
+  const read = f => fs.readFileSync(path.join(here,f),'utf8'), LANGS = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'], FILES = ['stats-page.locales.js','stats-page.js'], DEMO = [...FILES,'stats-demo.js'];
+  const settle = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise(resolve=>setImmediate(resolve)); }, J = JSON.stringify, copy = x => JSON.parse(J(x));
+  const deep = el => el ? (el.textContent + ' ' + el.children.map(deep).join(' ')).replace(/\s+/g,' ').trim() : '', D = createHarness(true, new Map(), false, '', false, [], DEMO).sandbox, READ = D.SaveDemoStats.read, UI = D.UI_COPY, EN = UI.en;
+  // two numbers of the demo: Lucia's shots, whose Total goes along, and the best time of a race challenge
+  const who = (tid, id, col) => { const tb = READ.groups.flatMap(g=>g.tables).find(x=>x.id === tid); return READ.f[tb.rows.find(r=>(r.id || r.n) === id).c[tb.cols.indexOf(col)]]; };
+  const shots = who('fight','shots','l'), total = who('fight','shots','t'), oval = who('trials','Mud Club Oval','best');
+  function kit(h) {
+    const Q = s=>h.root.querySelector(s), QA = s=>h.root.querySelectorAll(s), k = {h, Q, QA, tab:()=>Q('#cat-stats'), rv:()=>deep(h.doc.getElementById('review-list')),
+      box:key=>QA('#stats input').find(b=>b.attrs['data-k'] === key), go:async g=>{ if (!Q('#stats')) h.click('#cat-stats'); await settle(); if (g) h.click('#sp-g-' + g); await settle(2); },
+      type:(key, text, leave = true)=>{ const b = k.box(key); h.dispatch('focusin', b); b.value = text; h.dispatch('input', b); if (leave) h.dispatch('focusout', b); return b; }};
+    return k;
+  }
+  const demo = async () => { const h = createHarness(true, new Map(), false, '', true, [], DEMO); h.scenario('edit'); await settle(); return kit(h); };
+
+  const L = LiveElement.prototype; Object.assign(L, {getBoundingClientRect:()=>({top:0,bottom:0,left:0,right:1000,x:0,y:0,width:1000,height:0}), scrollIntoView() {}});
+  try {
+  { // the files: words and looks of their own, loaded before app.js; the made-up numbers only when the demo opens the page
+    const html = read('index.html'), at = f => html.indexOf(`<script defer src="${f}"></script>`), js = noCredit(read('stats-page.js')), css = read('stats-page.css').replace(/\/\*[\s\S]*?\*\//g,'');
+    check(at(FILES[0]) > at('locales.js') && at(FILES[0]) < at(FILES[1]) && at(FILES[1]) < at('app.js') && html.includes('<link rel="stylesheet" href="stats-page.css">') && !html.includes('stats-demo.js') && /if \(!window\.SaveDemoStats\)/.test(js),'Stats: index.html loads its words, its code and its looks before app.js, and not the demo’s numbers');
+    check(!/fetch\(|XMLHttpRequest|setInterval|<img|<image|https?:\/\/(?!github\.com\/jazzbuzz)|\son[a-z]+=["']|eval\(|new Function|console\./.test(js) && !/url\(|@import|https?:|expression/i.test(css),'Stats: no network, picture or handler of its own');
+    check(/@media \(prefers-reduced-motion:reduce\)/.test(css) && /@media \(hover:none\)/.test(css) && [...css.matchAll(/font(?:-size)?:[^;}]*?(\d*\.?\d+)rem/g)].every(m=>Number(m[1]) >= .75),'Stats: calm for who asks for it, Undo in reach of a finger, no text under 12 px');
+    check(LANGS.every(l=>['spTab','spHint','spIntro'].every(x=>UI[l][x] && (l === 'en' || UI[l][x] !== EN[x] || x === 'spTab')) && UI[l].errors.stats_refused && (l === 'en' || UI[l].errors.stats_refused !== EN.errors.stats_refused)),'Stats: its tab, its line and its refusal have their words in 10 languages'); }
+
+  { // the sub tab: in Progress after Trophies, a Trial; without the file the menu is the old one; nothing is read before it is opened
+    const old = createHarness(true, new Map(), false, '', true); old.scenario('edit'); const ids = h => h.root.querySelectorAll('#mn-sub-progress .mn-stab').map(b=>b.id).join(), k = await demo();
+    check(ids(old) === 'cat-completion,cat-trophies,nav-testing' && ids(k.h) === 'cat-completion,cat-trophies,cat-stats,nav-testing' && k.tab().querySelector('.trial-chip') && k.tab().querySelector('svg') && deep(k.tab()).startsWith(EN.spTab),'Stats: one sub tab more in Progress, after Trophies, with its icon and its Trial chip', [ids(old), ids(k.h)]);
+    await k.go('combat'); check(k.Q('#stats') && k.QA('#sp-groups button').length === READ.groups.length + 2 && k.box(shots[0]).attrs.value === shots[1].toLocaleString('en-US') && !k.QA('.mn-stab .mn-n').length,'Stats: a click opens it, with a button for each group, and the numbers of the save in their boxes; nothing counted yet');
+
+    // a number typed: the Total goes along; the counts, the Review with its Trial, Undo all
+    const bar = () => k.Q('.action-bar [data-action="patch"]'); check(bar().disabled || 'disabled' in bar().attrs,'(nothing to prepare yet)');
+    k.type(shots[0], String(shots[1] + 10)); check(k.box(total[0]).value === (total[1] + 10).toLocaleString('en-US') && k.box(shots[0]).value === (shots[1] + 10).toLocaleString('en-US'),'Stats: a number typed in: the Total goes along at once, the number stands there as the page writes it', [k.box(shots[0]).value, k.box(total[0]).value]);
+    check(k.rv().includes(`${EN.spTab}: ${EN.spW.combat}: ${EN.spW.fight}`) && k.rv().includes((shots[1] + 10).toLocaleString('en-US')) && k.rv().includes(EN.reviewTrial) && !(bar().disabled || 'disabled' in bar().attrs),'Stats: the Review names the table, the number and the Trial; Prepare can be pressed', k.rv());
+    k.h.dispatch('keydown', k.box(total[0]), {key:'z', ctrlKey:true}); check(k.box(shots[0]).value === shots[1].toLocaleString('en-US') && k.box(total[0]).value === total[1].toLocaleString('en-US') && !k.rv().includes(EN.spTab + ':'),'Stats: Ctrl+Z takes it back, with its Total', k.rv());
+    k.h.dispatch('keydown', k.box(total[0]), {key:'y', ctrlKey:true}); check(k.rv().includes((shots[1] + 10).toLocaleString('en-US')),'Stats: Ctrl+Y brings it again');
+    k.h.click('#cat-money'); await settle(2); check(/1/.test(deep(k.tab().querySelector('.mn-n'))) && /1/.test(deep(k.Q('#mn-progress .mn-n'))),'Stats: its sub tab and its main tab count it while another page is open', deep(k.tab()));
+    k.h.click('#cat-stats'); await settle(2); check(k.box(shots[0]).attrs.value === (shots[1] + 10).toLocaleString('en-US'),'Stats: opened again: the number is still there');
+    for (const l of LANGS) { k.h.language(l); await settle(2); const text = deep(k.Q('#stats')) + deep(k.tab()) + k.rv(); check(text.includes(UI[l].spW.combat) && deep(k.tab()).includes(UI[l].spTab) && !/\{\w+\}|undefined|\[object|NaN/.test(text) && k.box(shots[0]).attrs.value === (shots[1] + 10).toLocaleString('en-US'),`${l}: the Stats page, its tab and its line in the Review; the number typed stays`, k.rv()); }
+    k.h.language('en'); await settle(2); k.type(shots[0], 'abc'); check(k.rv().includes(EN.spBadN.replace('{n}','1')) && (bar().disabled || 'disabled' in bar().attrs),'Stats: a text that is no number: the Review says it is left out, and it alone is nothing to prepare', k.rv());
+    k.type(shots[0], '5'); k.h.click('[data-action="resetAll"]'); await settle(2); check(k.box(shots[0]).attrs.value === shots[1].toLocaleString('en-US') && !k.rv().includes(EN.spTab + ':') && (bar().disabled || 'disabled' in bar().attrs),'Stats: "Undo all" takes everything back');
+
+    // a list's own search bar ("I want a search bar ... For everything, put search bar"): the letters, Enter into the first box found, the button that empties it, Escape
+    const list = READ.groups.flatMap(g=>g.tables).find(x=>x.id === 'ranges').rows, word = list.at(-1).n.split(' ')[0], hit = list.filter(r=>r.n.includes(word)), bar9 = () => k.Q('#sp-f-ranges'), rows = () => k.QA('#sp-t-ranges [data-i="0"]').length;
+    await k.go('ranges'); const all = rows(); bar9().value = word; k.h.dispatch('input', bar9()); k.h.dispatch('keydown', bar9(), {key:'Enter'}); await settle(2);
+    check(all === list.length && hit.length < all && rows() === hit.length && k.h.doc.activeElement?.attrs['data-k'] === READ.f[hit[0].c[0]][0] && k.Q('#sp-t-ranges .sp-hit b').textContent === String(hit.length) && deep(k.Q('#sp-t-ranges .sp-hit')).startsWith(`/ ${all}`) && k.QA('#sp-t-ranges mark').length >= hit.length,'Stats: a list has its own search bar: only what was looked for, how many of how many, and Enter goes into the first box', [all, rows(), hit.length, deep(k.Q('#sp-t-ranges .sp-hit')), k.h.doc.activeElement?.id]);
+    k.type(READ.f[hit[0].c[0]][0], '1'); check(rows() === hit.length && k.rv().includes(`${EN.spTab}: ${EN.spW.ranges}`),'Stats: ... a number typed there counts, and the list stays as it was', k.rv());
+    k.h.click('#sp-t-ranges [data-action="spClear"]'); await settle(2); check(rows() === all && !deep(k.Q('#sp-t-ranges .sp-hit')) && !k.QA('#sp-t-ranges mark').length,'Stats: ... the button in the bar brings the whole list back', rows());
+    bar9().value = word; k.h.dispatch('input', bar9()); k.h.dispatch('keydown', bar9(), {key:'Escape'}); await settle(2); check(rows() === all && bar9().value === '','Stats: ... and Escape too', rows()); }
+
+  { // the real page: asked once when it is opened, with the save's name alone; what Prepare sends; another save; an answer that fails
+    let mode = 'ok'; const t = await ozServer('edit', {more:FILES, answer:{stats:async b=>{ if (mode === 'bad') throw {code:'layout_changed', detail:'<img src=x>'}; return copy(READ); }}}), r = t.r, p = kit(r), asks = () => t.sent.filter(x=>x.route === 'stats');
+    r.language('en'); check(!asks().length,'Stats, the real page: nothing is asked before it is opened'); await p.go('times'); await settle(8);
+    check(asks().length === 1 && J(Object.keys(asks()[0].body)) === '["slot"]' && p.box(oval[0]),'Stats, the real page: asked once, with the save’s name and nothing else', asks());
+    const first = asks()[0].body.slot, other = ['sdimg_SAVEDATASARC0001','sdimg_SAVEDATASARC0002'].find(x=>x !== first), show = async g => { if (!p.Q('#stats')) await p.go(); await settle(8); if (g) { r.click('#sp-g-' + g); await settle(2); } };
+    p.type(oval[0], '0:18.5'); let b = await t.prepare();
+    check(J(Object.keys(b).sort()) === J(['changes','slot','stats']) && !b.changes.length && b.slot === first && J(b.stats) === J({set:[{k:oval[0], from:oval[1], to:18500}]}),'Stats: Prepare sends the numbers typed, each with the one it replaces, and no other change', J(b));
+    await show('overview'); const sw = p.Q('#sp-go'); sw.checked = true; r.dispatch('change', sw); await settle(2); b = await t.prepare(); check(b.stats?.fill === true && b.stats.set.length === 1,'Stats: ... and the switch "Also fill what I complete" with them', J(b));
+    mode = 'bad'; await t.other(other); await show(); check(asks().at(-1).body.slot === other && p.Q('[data-action="spRetry"]') && !p.QA('#stats img').length && !p.rv().includes(EN.spTab + ':'),'Stats: another save is read anew, without the numbers of the first; an error is told as text, with a button', deep(p.Q('#stats')).slice(0, 200));
+    const n = asks().length; await settle(8); check(asks().length === n,'Stats: and not asked over and over'); mode = 'ok'; r.click('[data-action="spRetry"]'); await settle(8); check(asks().length === n + 1 && p.Q('#sp-groups'),'Stats: "Try again" asks once more and draws the page');
+    await t.other(first); await show('times'); check(p.box(oval[0]).attrs.value === '0:19.417' && !p.rv().includes(EN.spTab + ':'),'Stats: back on the first save: read again, nothing typed', p.box(oval[0]).attrs.value); }
+
+  { // a library copy is open: no tab there, no line in its Review, and the numbers of the save are not sent with it
+    const lib = st => { const s = copy(st.slots.find(x=>/SARC0001/.test(x.file))); Object.assign(s, {file:'LIBRARY', modified:false, changes:[], library:{user:'Demo', subtitle:'copy'}}); delete s.editedAt; Object.assign(st, {libedit:s, libeditAvailable:true}); st.policy.owner = true; };
+    const t = await ozServer('edit', {more:FILES, state:lib, answer:{stats:()=>copy(READ)}}), r = t.r, p = kit(r); r.language('en'); await p.go('combat'); await settle(8); p.type(shots[0], '1'); const had = p.rv().includes(EN.spTab + ':'), asked = t.sent.filter(x=>x.route === 'stats').length; r.click('[data-view="libedit"]'); await settle(20);
+    check(had && p.QA('.mn-stab').length > 3 && !p.tab() && !p.Q('#stats') && !p.rv().includes(EN.spTab + ':') && t.sent.filter(x=>x.route === 'stats').length === asked,'The library editor has no Stats, and takes no number of the save along', [had, p.QA('.mn-stab').map(b=>b.attrs['data-cat']), p.rv()]); }
+  { const g = createHarness(true, new Map(), false, '', true, [], DEMO), S = g.sandbox.SaveDemo; g.sandbox.SaveDemo = Object.freeze({...S, history:(...a)=>{ const H = S.history(...a); H.items.find(x=>x.slots.length).slots[0].changes = [{kind:'stats',from:0,to:4}]; return H; }}); g.scenario('history'); await settle();
+    check(g.root.querySelectorAll('.hist-changes li').some(x=>deep(x).startsWith(EN.spTab) && x.querySelector('b').textContent === '4'),'History calls it Stats: ' + g.root.querySelectorAll('.hist-changes li').map(deep).join(' | ').slice(0, 300)); }
+  } finally { delete L.getBoundingClientRect; delete L.scrollIntoView; }
+  console.log('PASS: 2026-12-23 Stats (Trial): its sub tab in Progress; a number typed with its Total; Ctrl+Z and Ctrl+Y; the counts, the Review and Undo all; the search bar of a list; what Prepare sends; another save; an answer that fails; the library editor; History; 10 languages.');
+}
+//</stats>
 
 // 2.1.11 NPC clothes: pictures and the 3D figure (the owner, 2026-12-19: "put a picture of it and make the 3D like of the jeans on him
 // ... Make him fit him ... I want all the pictures"). ui/npcwear-art.js (tools/gen_npcwear_art.py) names each piece's picture (Save
