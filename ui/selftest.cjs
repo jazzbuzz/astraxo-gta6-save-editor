@@ -33,6 +33,7 @@ const textsChecks = () => require('./selftest.texts.cjs')({createHarness, check,
 const lookBuilderAtOnceChecks = () => require('./selftest.atonce.cjs')({createHarness, check, Element, STUDIO_JS, handOver});   // 2026-12-23 BRIDGE: every Wear now of the studio on its figure (ui/selftest.atonce.cjs)   // 2026-12-22 Character Studio (ui/selftest.studio.cjs)
 const searchWordsChecks = () => require('./selftest.search.cjs')({check, createHarness, Element, STUDIO_JS});   // 2026-12-22 the one search: real phrases of players (ui/selftest.search.cjs)
 const editAgainChecks = () => require('./selftest.again.cjs')({createHarness, check, ozServer});   // 2026-12-23 Edit again after an Upload, every question window, the short texts of the Upload pages (ui/selftest.again.cjs)
+const sideMenuChecks = () => require('./selftest.side.cjs')({check});   // 2026-12-23 the left menu inside Astra XO's sidebar (ui/selftest.side.cjs)
 const codesChecks = () => require('./selftest.codes.cjs')({check});   // 2026-12-23 (REVIEW-4) every code of the engine has words and a next step (ui/selftest.codes.cjs)
 // 2026-12-22 AI Detection (ui/ai-detect.js): its own checks in ui/selftest.ai-detect.cjs, counted here
 const aiDetectChecks = () => require('./selftest.ai-detect.cjs')(check);
@@ -4460,6 +4461,7 @@ async function main() {
   await characterStudioChecks();   // 2026-12-22 Character Studio: one tab, every old function and way in
   await studioNothingLostChecks();   // 2026-12-23 every function of the five old pages is in the studio
   await searchWordsChecks();   // 2026-12-22 the one search (ui/search-words.js): 203 real phrases, before and after
+  sideMenuChecks();
   await editAgainChecks();   // 2026-12-23 Edit again (ui/selftest.again.cjs)
   await codesChecks();   // 2026-12-23 every 'no' of the engine has its own words in 10 languages and a next step
   console.log(`PASS: ${scenarios.length} scenarios × 10 languages; ${assertions} assertions.`);

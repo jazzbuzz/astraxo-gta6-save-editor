@@ -100,20 +100,22 @@ def check_compile():
 
 
 def check_selftest():
-    """The page's own self-test (ui/selftest.cjs): every demo scene in every language."""
+    """The page's own self-test (ui/selftest.cjs): every demo scene in every language. Its checks run side by side
+    (tools/page_parts.cjs, the same checks): one after the other they took more than 50 minutes on GitHub in 2.2.0."""
     node = shutil.which('node')
     if not node:
         return False, 'page self-test: Node.js is missing. Install the LTS version from https://nodejs.org, then open a new window.'
     t = time.time()
     try:
-        r = subprocess.run([node, 'ui/selftest.cjs'], cwd=ROOT, capture_output=True, text=True, encoding='utf-8',
-                           errors='replace', timeout=3000)      # it took 24 minutes on GitHub (its job may take 60)
+        r = subprocess.run([node, 'tools/page_parts.cjs', '.', str(min(8, os.cpu_count() or 4))], cwd=ROOT, capture_output=True,
+                           text=True, encoding='utf-8', errors='replace', timeout=3000)      # its job on GitHub may take 60 minutes
     except subprocess.TimeoutExpired as e:
         out = e.stdout.decode('utf-8', 'replace') if isinstance(e.stdout, bytes) else (e.stdout or '')
         return False, 'page self-test: FAILED: not finished after %ds:\n%s' % (time.time() - t, tail(out, 30))
     out = (r.stdout or '') + (r.stderr or '')
     if r.returncode:
-        return False, 'page self-test: FAILED (node ui/selftest.cjs, exit %d):\n%s' % (r.returncode, tail(out, 30))
+        bad = ''.join('    ' + l[:1500] + '\n' for l in out.splitlines() if l.startswith('FAILED'))      # the parts that failed, by name
+        return False, 'page self-test: FAILED (node tools/page_parts.cjs, exit %d):\n%s%s' % (r.returncode, bad, tail(out, 12))
     line = next((l for l in out.splitlines() if 'assertions' in l), '').strip()
     return True, 'page self-test: passed in %ds%s' % (time.time() - t, (' (' + line + ')') if line else '')
 

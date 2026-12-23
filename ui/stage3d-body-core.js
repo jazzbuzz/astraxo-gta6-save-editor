@@ -1,4 +1,5 @@
-// Astra XO by JazzBuzz, GPL-3.0
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 // The 35 body sliders on the dressed figure of ui/stage3d.js (2026-12-22, the owner: "whatever he put on the guy, it will show in the body slider,
 // so they can also adjust their body"). No drawing and no three.js in here: ui/stage3d-body.js uses it on the page, ui/stage3d-body-worker.js in a
 // worker, ui/stage3d-body.test.cjs in node.

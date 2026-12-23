@@ -109,7 +109,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.2.0'
+VERSION = '2.2.1'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -12684,6 +12684,10 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.2.1': [   # 2026-12-23 (the owner's picture: the left menu inside Astra XO showed only the steps, two by two)
+        ('Fixed', 'The left menu in Astra XO is complete again: My saves, Community, Save Doctor, Restore, your account and the language.'),
+        ('Fixed', 'Body Sliders: the first slider no longer runs out of its box.'),
+    ],
     '2.2.0': [   # 2026-12-23 the Character Studio (the owner: "super easy", "any user understands it at once"; "match body to face")
         ('New', 'Character Studio (Trial): everything Lucia and Jason wear on one 3D figure. Every pick counts at once.'),
         ('New', 'One search bar finds everything, and any code can be pasted there. One code shares a whole look (Trial).'),
@@ -13171,6 +13175,17 @@ WHATS_NEW = {
 # 2026-12-23 (first-time users: the What's new window stayed English in every language): the notes of a version in the page's
 # other nine languages, line for line as in WHATS_NEW (no credits). A version without them shows its English notes.
 WHATS_NEW_WORDS = {
+    '2.2.1': {
+        'zh': ['Astra XO 左侧菜单恢复完整：我的存档、社区、存档医生、恢复我的存档、用户账号和语言都回来了。', '身体滑块：第一个滑块不再超出边框。'],
+        'zh-TW': ['Astra XO 左側選單恢復完整：我的存檔、社群、存檔醫生、恢復我的存檔、使用者帳號和語言都回來了。', '身體滑桿：第一個滑桿不再超出邊框。'],
+        'ja': ['Astra XO の左メニューが元どおりになりました：マイセーブ、コミュニティ、セーブドクター、セーブデータを復元、ユーザーアカウント、言語。', 'ボディスライダー：最初のスライダーが枠からはみ出さなくなりました。'],
+        'ko': ['Astra XO 왼쪽 메뉴가 다시 모두 보여요: 내 세이브, 커뮤니티, 세이브 닥터, 내 저장 데이터 복원, 사용자 계정, 언어.', '몸 슬라이더: 첫 번째 슬라이더가 더 이상 칸 밖으로 나가지 않아요.'],
+        'es': ['El menú izquierdo de Astra XO vuelve a estar completo: Mis partidas, Comunidad, Doctor de partidas, Recuperar, tu cuenta y el idioma.', 'Controles del cuerpo: el primer control ya no se sale de su recuadro.'],
+        'pt-BR': ['O menu esquerdo do Astra XO está completo de novo: Meus saves, Comunidade, Doutor do Save, Recuperar, sua conta e o idioma.', 'Controles do corpo: o primeiro controle não sai mais da sua caixa.'],
+        'de': ['Das linke Menü in Astra XO ist wieder vollständig: Meine Spielstände, Community, Spielstand-Doktor, Zurückholen, Konto und Sprache.', 'Körper-Regler: Der erste Regler ragt nicht mehr aus seinem Kasten.'],
+        'fr': ['Le menu de gauche dans Astra XO est complet : Mes sauvegardes, Communauté, Docteur de sauvegarde, Récupérer, votre compte et la langue.', 'Curseurs du corps : le premier curseur ne sort plus de son cadre.'],
+        'ru': ['Левое меню в Astra XO снова полное: Мои сохранения, Сообщество, Доктор сохранений, восстановление, ваш аккаунт и язык.', 'Ползунки тела: первый ползунок больше не выходит за рамку.'],
+    },
     '2.2.0': {
         'zh': ['角色工作室（试用）：Lucia 和 Jason 穿戴的一切都在一个 3D 人物上。你选的每一样都会马上加入修改。', '一个搜索栏就能找到一切，任何代码也都粘贴在那里。一个代码就能分享整个外观（试用）。', 'AI 识别（试用）：放入一张游戏图片，它会说出 NPC 和衣服的名字，但不一定每次都对。', '“身体肤色匹配脸部”（试用）：身体变成新脸的肤色。“帮我修好”会修好挡住“生成修改”的问题（试用）。', '1,300 多张脸和头部，还有其他人物的头发、胡子、纹身和化妆。商店的牙齿、指甲和穿孔也能选（试用）。', '角色互换（试用）：Lucia 的商店化妆和头带不再盖住新的脸。可以只取脸、头发、身体或衣服。'],
         'zh-TW': ['角色工作室（試用）：Lucia 和 Jason 穿戴的一切都在一個 3D 人物上。你選的每一樣都會馬上加入修改。', '一個搜尋列就能找到一切，任何代碼也都貼在那裡。一個代碼就能分享整個外觀（試用）。', 'AI 辨識（試用）：放入一張遊戲圖片，它會說出 NPC 和衣服的名字，但不一定每次都對。', '「身體膚色配合臉部」（試用）：身體變成新臉的膚色。「幫我修好」會修好擋住「產生修改」的問題（試用）。', '1,300 多張臉和頭部，還有其他人物的頭髮、鬍子、刺青和化妝。商店的牙齒、指甲和穿孔也能選（試用）。', '角色互換（試用）：Lucia 的商店化妝和頭帶不再蓋住新的臉。可以只取臉、頭髮、身體或衣服。'],

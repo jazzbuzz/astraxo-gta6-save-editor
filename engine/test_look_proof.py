@@ -105,7 +105,12 @@ check(stage3d.NO_FACE == {('lucia', k): v for k, v in D.NO_FACE_PIC.items()} and
 # ---- E: what characters_looks() sends
 import app  # noqa: E402
 rows = app.characters_looks()['looks']
-check(len(rows) == len(LOOKS) and all(r['sure'] == D.PROOF[(C.WHO[r['inv']], r['id'])] for r in rows), 'E: every row has its sure')
+# 2.2.0 FACES AND HEADS: the heads that only a left-out look has are cards of their own, a face and nothing else. Nobody proved who they are, so
+# they have no proof row and say '' (the page: "Not checked yet"); every other row still has exactly its verdict
+only = [r for r in rows if r.get('only')]
+check(len(rows) == len(LOOKS) + len(only) and all(r['sure'] == D.PROOF[(C.WHO[r['inv']], r['id'])] for r in rows if not r.get('only')), 'E: every row has its sure')
+check(sorted((r['inv'], r['id']) for r in only) == sorted(C._ONLY) and len(C._ONLY) == 72 and {r['only'] for r in only} == {'face'}
+      and all(r['sure'] == '' and (C.WHO[r['inv']], r['id']) not in D.PROOF for r in only), 'E: the 72 faces of 2.2.0 have no proof row and say so', len(only))
 f3 = {r['id']: r.get('face3d') for r in rows if r.get('face3d')}
 check(f3.get('andres') == 'andres_deleon' and f3.get('celine') == 'hotel_widow' and len(f3) == 9 and 'maleek_rivers' not in f3, 'E: face3d where the 3D figures know a look by another id', f3)
 check(not [r['id'] for r in rows if r['id'] in gone and r['pic']], 'E: no row of a bad or unclear picture has a picture')

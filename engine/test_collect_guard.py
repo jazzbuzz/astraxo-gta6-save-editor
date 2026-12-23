@@ -26,7 +26,8 @@ PASS, FAIL = [], []
 ALL = '--all' in sys.argv[1:]
 T0 = time.time()
 M32 = 0xffffffff
-REL_MONEY_PY = test_pins.BASE / 'money.py'             # 0.8.6, the last published engine: the control
+# 0.8.6, the engine before the guard: the control (its own folder: test_pins.BASE moves on with every release)
+REL_MONEY_PY = HERE.parent / 'backups' / 'before-0.8.7' / 'engine' / 'money.py'
 
 
 def check(ok, name, detail=''):

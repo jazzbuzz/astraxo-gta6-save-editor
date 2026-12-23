@@ -221,8 +221,23 @@ for f in picked[:12]:
 LPO = look_parts.offer()
 lp_hair = [e for e in LPO['lucia'] if e['kind'] == 'hair' and not ADULT.search(' '.join(e.get('names') or []))]
 lp_ink = [e for e in LPO['jason'] if e['kind'] == 'tattoos']
+# (2026-12-23: the newest ten saves WITHOUT another look on, out of all of them. Nine of the ten newest saves of this PC had a person on, so
+# parts were tried on one save only)
+plain, seen = [], set()
+for f in saves:
+    b = open(f, 'rb').read()
+    if b in seen:
+        continue
+    seen.add(b)
+    try:
+        if not any(c.get('problem') for c in BB.read(b)['characters']) and all(r.get('now') in (None, 'own') for r in characters.read(b)):
+            plain.append(f)
+    except Exception:
+        continue
+    if len(plain) >= 10:
+        break
 parts_done = 0
-for f in picked[:10]:
+for f in plain:
     name = 'C ' + os.path.basename(f)
     b = open(f, 'rb').read()
     try:

@@ -325,6 +325,12 @@ html.keys .bd-range:focus-visible::-webkit-slider-thumb,.bd-range:focus-visible:
 .bd-easybox .bd-sl{margin-bottom:6px;padding:8px 12px 4px;gap:0}
 .bd-easybox .bd-sl.bd-easy .bd-sl-top label{flex:0 1 auto;font-size:15px}
 .bd-easybox .bd-sl-top .bd-help{flex:1 1 auto;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--faint)}
+/* 2.2.1 the first slider's help line got a second sentence in 2.2.0: it pushed the slider and its number off the page (the app's window, six languages).
+   A row is never wider than its box now, and that help line stands under the name, whole */
+.bd-sl{grid-template-columns:minmax(0,1fr)}
+.bd-easybox #bd-row-m-weight .bd-sl-top{flex-wrap:wrap}
+.bd-easybox #bd-row-m-weight .bd-sl-top output{margin-left:auto}
+.bd-easybox #bd-row-m-weight .bd-sl-top .bd-help{order:1;flex:1 1 100%;overflow:visible;white-space:normal}
 .bd-easybox .bd-sl.unset .bd-sl-top output{color:var(--faint);background:rgba(255,255,255,.05)}
 .bd-adv{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:14px;width:100%;min-height:68px;padding:12px 16px;border-radius:18px;cursor:pointer;
   color:var(--ink);background:linear-gradient(100deg,rgba(255,46,136,.20),rgba(180,107,255,.18)),var(--panel);border:1px solid rgba(255,120,181,.45);

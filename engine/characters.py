@@ -440,7 +440,7 @@ _OURS = {(inv, sg): i for inv, i, sg, _, _ in _TABLE}
 
 def _heads_more():
     """2.2.0 FACES AND HEADS (2026-12-23, the owner: "we don't have faces and heads ... put everything"): the heads that only looks the page
-    leaves out by their name (_NOT) have: 38 for Lucia, 25 for Jason, all with the game's own drawing record. ONLY THE FACE goes on (_only):
+    leaves out by their name (_NOT) have: 39 for Lucia, 33 for Jason, all with the game's own drawing record. ONLY THE FACE goes on (_only):
     never their body or clothes, and they are no people of Character Swap, of the AI Detection or of Build from IDs. Same columns as _TABLE;
     the name is the game's own without the words of _NOT, "Street woman" or "Street man" where nothing is left."""
     taken, used, out = {(inv, k) for inv, i, sg, *_ in _TABLE for k in _heads_of(WHO[inv], CL.PRESETS[(WHO[inv], sg)])}, {}, []

@@ -29,6 +29,8 @@ memory, nothing is written back or sent, no PS5 is contacted.
      back to Lucia and Lucia to Vicki with the copy, from Mandy, and from Mandy with a cap from NPC clothes on top (G's saves).
      Skipped (said) where git or that commit is not there. 2.1.17 CLEAN REFUSAL: a look on a save whose inventory of that character
      sgx's reader refuses is refused by both, now with 'inventory' where 2.1.16 said 'layout' (exactly that may differ).
+     2.2.0 THE NEW FACE SHOWS (on purpose, game_face.py): a choice has one more step at its end. What is compared is what 2.1.16
+     writes with exactly that step on it (faced), byte for byte, so nothing but that step may differ.
   F  the app's words for the Upload step (app._fit_said), with the piece a refusal named.
   G  the review of 69080f3: each row a look's clothes add has the GUID made from the game, the character, the piece and its slot
      (characters._fit_guid); back with the copy and a look switch take out only such rows: a cap from NPC clothes (one the game
@@ -542,7 +544,7 @@ sys.path.insert(0, sys.argv[1])
 import characters as C
 import money as M
 out = {}
-for path in sys.argv[3:]:
+for path in sys.argv[4:]:
     b = open(path, 'rb').read()
     for inv, look, clothes in json.loads(sys.argv[2]):
         key = '%s|%d|%s|%s' % (path, inv, look, clothes)
@@ -551,6 +553,7 @@ for path in sys.argv[3:]:
             copy = C.own(b, inv)
             got, log = C.apply(b, [{'inv': inv, 'look': look, 'clothes': clothes, 'own': copy}])
             out[key] = hashlib.sha256(got).hexdigest()
+            open(sys.argv[3] + '/' + out[key], 'wb').write(got)
         except Exception as e:
             out[key] = 'refused:%s:%s' % (type(e).__name__, e)
 print(json.dumps(out))
@@ -575,11 +578,11 @@ def old_engine():
     return tmp
 
 
-def hashes(engine, paths):
+def hashes(engine, paths, keep):
     tmp = Path(tempfile.mkdtemp(prefix='lookfit-run-'))
     try:
         (tmp / 'run.py').write_text(RUN, 'utf-8')
-        got = subprocess.run([sys.executable, '-I', '-B', '-X', 'utf8', str(tmp / 'run.py'), str(engine), json.dumps(CASES)] + paths,
+        got = subprocess.run([sys.executable, '-I', '-B', '-X', 'utf8', str(tmp / 'run.py'), str(engine), json.dumps(CASES), str(keep)] + paths,
                              capture_output=True, timeout=3000, text=True, encoding='utf-8')
         return json.loads(got.stdout.strip().splitlines()[-1]) if got.returncode == 0 and got.stdout.strip() else {'error': got.stderr[-600:]}
     finally:
@@ -597,22 +600,45 @@ for key, path, inv, look, clothes, cpath in json.loads(open(sys.argv[2], encodin
         copy = json.loads(open(cpath, encoding='utf-8').read())
         got, log = C.apply(b, [{'inv': inv, 'look': look, 'clothes': clothes, 'own': copy}])
         out[key] = hashlib.sha256(got).hexdigest()
+        open(sys.argv[3] + '/' + out[key], 'wb').write(got)
     except Exception as e:
         out[key] = 'refused:%s:%s' % (type(e).__name__, e)
 print(json.dumps(out))
 '''
 
 
-def hashes2(engine, cases):
+def hashes2(engine, cases, keep):
     """RUN2 with one engine: {case: the result's hash} for [[key, save file, inv, look, clothes, the copy's file]] (review of 69080f3)."""
     tmp = Path(tempfile.mkdtemp(prefix='lookfit-run2-'))
     try:
         (tmp / 'run.py').write_text(RUN2, 'utf-8')
-        got = subprocess.run([sys.executable, '-I', '-B', '-X', 'utf8', str(tmp / 'run.py'), str(engine), str(cases)],
+        got = subprocess.run([sys.executable, '-I', '-B', '-X', 'utf8', str(tmp / 'run.py'), str(engine), str(cases), str(keep)],
                              capture_output=True, timeout=3000, text=True, encoding='utf-8')
         return json.loads(got.stdout.strip().splitlines()[-1]) if got.returncode == 0 and got.stdout.strip() else {'error': got.stderr[-600:]}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def faced(keep, was, path, want):
+    """2.2.0 THE NEW FACE SHOWS: the hash of what the old engine wrote (keep/was) with exactly the new last step of a choice on it
+    (characters._face_shows, itself checked by test_game_face.py); a refusal as it is. path: the save before the choice, want: the choice."""
+    if str(was).startswith('refused'):
+        return was
+    got = (Path(keep) / was).read_bytes()
+    txt = {C.SEC: C._text_of(got, C.SEC)}
+    b0 = {C.SEC: txt[C.SEC], C.INV: C._text_of(got, C.INV)}
+    C._face_shows(got, txt, C._wants(Path(path).read_bytes(), [want])[0])
+    return hashlib.sha256(C._file(got, txt)).hexdigest() if any(txt[k] != b0[k] for k in txt) else was
+
+
+def copy_2116(copy):
+    """The copy of the own look as 2.1.16 makes it: without the keys that came later (the make-up's mark of 2.2.0, the own outfit). 2.1.16
+    refuses a copy with a key it does not know and then goes back without one, which is not the way that is compared here."""
+    c = json.loads(json.dumps(copy))
+    for k in ('makeup', 'outfit'):
+        c.get('more', {}).pop(k, None)
+    c['sum'] = C._sum(c)
+    return c
 
 
 def inv_unread(path, inv):
@@ -627,12 +653,17 @@ def inv_unread(path, inv):
 
 
 old = old_engine()
+keep = Path(tempfile.mkdtemp(prefix='lookfit-keep-'))            # what both engines wrote, by its hash
 if old is None:
     print('E: git or commit %s is not here: not compared with editor 2.1.16' % OLD)
 else:
     try:
         paths = [f for _, f, _ in S[:2]]
-        a, z = hashes(old / 'engine', paths), hashes(HERE, paths)
+        a, z = hashes(old / 'engine', paths, keep), hashes(HERE, paths, keep)
+        if 'error' not in a:
+            for k in a:                                      # 2.2.0: 2.1.16's result with the new last step on it
+                f, inv, look, cl = k.rsplit('|', 3)
+                a[k] = faced(keep, a[k], f, {'inv': int(inv), 'look': look, 'clothes': cl == 'True', 'own': C.own(Path(f).read_bytes(), int(inv))})
         same = [k for k in a if a.get(k) == z.get(k) and not str(a[k]).startswith('refused')]
         # 2.1.17 CLEAN REFUSAL (engine/characters.py _INV_CODES, on purpose): a look on a save whose inventory of that character sgx's
         # reader refuses (the owner's SARC0001 downloads of 2026-12-20 are among these saves) is refused as by 2.1.16, now with the
@@ -653,12 +684,17 @@ else:
             cases = []
             for h, (m, tab0, copy0) in list(TAB.items())[:2]:
                 (tmp / (h + '.copy.json')).write_text(json.dumps(copy0), 'utf-8')
+                (tmp / (h + '.copy.2116.json')).write_text(json.dumps(copy_2116(copy0)), 'utf-8')
                 for tag, sv in (('mandy', m), ('mandy+npc', tab0)):
                     (tmp / ('%s.%s.dat' % (h, tag))).write_bytes(sv)
                     for look in ('own', 'vicki'):
                         cases.append(['%s|%s|%s' % (h, tag, look), str(tmp / ('%s.%s.dat' % (h, tag))), 0, look, True, str(tmp / (h + '.copy.json'))])
             (tmp / 'cases.json').write_text(json.dumps(cases), 'utf-8')
-            a2, z2 = hashes2(old / 'engine', tmp / 'cases.json'), hashes2(HERE, tmp / 'cases.json')
+            (tmp / 'cases.2116.json').write_text(json.dumps([[*x[:5], x[5].replace('.copy.json', '.copy.2116.json')] for x in cases]), 'utf-8')
+            a2, z2 = hashes2(old / 'engine', tmp / 'cases.2116.json', keep), hashes2(HERE, tmp / 'cases.json', keep)
+            if 'error' not in a2:
+                for k, f, inv, look, cl, cp in cases:        # 2.2.0: as above
+                    a2[k] = faced(keep, a2[k], f, {'inv': inv, 'look': look, 'clothes': cl, 'own': json.loads(Path(cp).read_text('utf-8'))})
             ok2 = [k for k in a2 if a2.get(k) == z2.get(k) and not str(a2[k]).startswith('refused')]
             check(cases and 'error' not in a2 and 'error' not in z2 and len(a2) == len(cases) and a2 == z2,
                   'E: back to Lucia and Lucia to Vicki with the copy, from Mandy and from Mandy with a piece of NPC clothes: byte for byte what '
@@ -668,6 +704,7 @@ else:
             shutil.rmtree(tmp, ignore_errors=True)
     finally:
         shutil.rmtree(old, ignore_errors=True)
+shutil.rmtree(keep, ignore_errors=True)
 
 # ------------------------------------------------------------------------------------------------- F
 import app  # noqa: E402
