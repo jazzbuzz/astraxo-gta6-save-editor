@@ -1,3 +1,6 @@
+# Written by lm3dptfy (https://github.com/lm3dptfy), GPL-3.0; changed by Astra XO.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2026-12-13 Tattoo editor (Trial): Save Garage's tattoos (engine/sgx/tattoos.py, by NotHGM) through the app:
 /api/tattoos reads each character's tattoos by name, /api/patch's 'tattoos' adds and takes off by name, twice = once.
 Needs real saves (the editor's own downloads in this home folder), so it is not in CI_TESTS."""

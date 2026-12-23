@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Adds the garage cars of a game-written donor save to engine/unlocks.json, keeping every car already in the catalog.
 Each car is copied as the game wrote it: its car-list row, its vehicle record when it has one (a car with tuning/paint),
 or none for a stock car (the game keeps those with link 0), and the rows under it. Names come from matching the car's

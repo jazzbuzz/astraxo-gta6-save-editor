@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Build engine/range_medals.json: the shooting-range stats of a game-written save with all 42 gold medals, as the text
 tokens that save holds, for engine/neon_medals.py (Trial "Gold medals: shooting range", 2026-12-05).
 

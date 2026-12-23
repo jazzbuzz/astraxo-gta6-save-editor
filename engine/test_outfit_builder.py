@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2026-12-11 the new Outfit editor's data (Trial): engine/outfit_builder.py and the keys POST /api/outfit_studio got from it.
 
 Runs on the decrypted saves on this PC (found as engine/test_outfit_studio.py finds them, read into memory only, nothing is

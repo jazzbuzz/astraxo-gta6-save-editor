@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2.1.11: the engine's JSON answers never name Save Garage (the owner's rule, 2026-12-19); the words of the vendored
 modules (engine/sgx164, pinned byte for byte) become "the editor". Run: python -I engine/test_no_sg_name.py"""
 import json, sys

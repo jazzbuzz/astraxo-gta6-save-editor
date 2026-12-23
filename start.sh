@@ -1,4 +1,6 @@
 #!/bin/sh
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 # Astra XO GTA VI Save Editor: run from source on Linux and macOS (on a Mac, start.command calls this file).
 #
 #   ./start.sh               get the newest version (a git clone only), then start; the page opens in your browser
@@ -364,6 +366,11 @@ main() {
       say "If it keeps happening, delete the environment and start again:  rm -rf \"$PWD/.venv\""
       exit 1
     fi
+  fi
+
+  # The public source has no pictures (2.1.26): they come out of the newest release, once. Without them the editor works too.
+  if [ -f tools/get_pictures.py ] && [ "$RUNNING" = "0" ] && ! .venv/bin/python -I tools/get_pictures.py --check >/dev/null 2>&1; then
+    .venv/bin/python -I tools/get_pictures.py || true
   fi
 
   # 4. Linux: the PS5 connects to ports 1004-1006 on this computer (pairing and Upload), and Linux keeps the ports below

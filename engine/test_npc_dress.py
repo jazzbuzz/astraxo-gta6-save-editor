@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2.1.8 Wear now over a look (Trial, engine/npc_dress.py with Save Garage 1.64.0's npcdress in engine/sgx164, by NotHGM). Real
 saves of this PC are only read (testdata and the editor's own downloads under ~/GTA6SaveEditor/consoles; config.json and a
 .secrets folder are never opened); every edit is made in memory, nothing is written back or sent, no PS5 is contacted.

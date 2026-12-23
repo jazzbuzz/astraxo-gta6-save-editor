@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Unlock tracker removal (neon_tracker, 2026-12-05): on every distinct decrypted save on this PC (read only, edits in
 memory): read() never fails; apply() on an 'available' save gives a save that loads, reads 'unlocked', keeps every other
 section byte for byte, changes only the planned values, and a second apply() changes nothing; 'done', 'unlocked' and

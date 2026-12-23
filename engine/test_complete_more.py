@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """2.1.8, engine/complete_more.py and what the Completion tab sends now (a user on Discord: "it doesn't remove/complete
 the meditation and the deck, and all races"). Every check runs on REAL saves of this PC, read only, copies in memory;
 nothing is written back, nothing is sent anywhere. The page's "Complete everything" is built here the way

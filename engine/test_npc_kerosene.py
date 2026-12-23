@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Saved NPCs in Build from IDs (editor 2.1.10, Trial: engine/npc_ids.py people() and read(pick)): a Kerosene saved_npcs.ini (or
 some of its lines) and a PS5 menu's NPC dump read as one person's kits. Uses the real saves of this PC that test_npc_build.py uses
 (newest first; a .secrets folder and config.json are never opened), READ ONLY: every edit is made in memory, nothing is written back

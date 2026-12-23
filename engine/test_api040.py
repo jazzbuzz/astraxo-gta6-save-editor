@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 r"""0.4.0 engine and API (engine\app.py, engine\money.py; notes\contract-0.4.0.md): a plain script, PASS/FAIL counts,
 exit 0 only when every check passes. No network, no PS5, no browser: one OS-chosen 127.0.0.1 port for app.H, a data folder
 under testdata\api040 that is removed at the end, tested.json documents made up in memory.
@@ -122,7 +124,7 @@ def main():
     try:
         # ---------------------------------------------------------------------------------------- A policy
         print('A. policy', flush=True)
-        check(app.VERSION == '2.1.25', 'VERSION is 2.1.25')
+        check(app.VERSION == '2.1.26', 'VERSION is 2.1.26')
         on_disk = json.loads(app.tested_path().read_text('utf-8'))
         check(not any(on_disk['release'].values()) and on_disk['trials_for_users'] is False and on_disk['items'] == {'rule': 'new', 'max': 5832}
               and on_disk['preset_kinds'] == [] and on_disk['body_sets'] is False
@@ -182,7 +184,7 @@ def main():
         rows = st['slots'][0]['items']
         kinds = {i['kind'] for i in rows}
         check(NEW <= kinds, 'Test mode: the rows of the new kinds (read again under the new policy)', kinds & NEW)
-        check(st['catalog']['ok'] and st['catalog']['version'] and st['catalog']['vehicles'] == 194 and st['version'] == '2.1.25'
+        check(st['catalog']['ok'] and st['catalog']['version'] and st['catalog']['vehicles'] == 194 and st['version'] == '2.1.26'
               and 'policySig' not in st['slots'][0], 'state: catalog summary, version; no policySig', st['catalog'])
         pr = next(i for i in rows if i['kind'] == 'presets' and i['inv'] == 0)
         check(pr['free'] == sum(pr['freeByKind'].values()) and pr['max'] == pr['value'] + pr['free'], 'presets row: free counts both kinds in Test mode', pr)

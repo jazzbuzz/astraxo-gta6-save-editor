@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """The checks GitHub runs on every pull request, on your own PC (Windows, Python 3.13, Node.js LTS).
 
     python tools/run_checks.py                 compile every .py, the page self-test, the engine tests in CI_TESTS
@@ -105,7 +107,7 @@ def check_selftest():
     t = time.time()
     try:
         r = subprocess.run([node, 'ui/selftest.cjs'], cwd=ROOT, capture_output=True, text=True, encoding='utf-8',
-                           errors='replace', timeout=1800)
+                           errors='replace', timeout=3000)      # it took 24 minutes on GitHub (its job may take 60)
     except subprocess.TimeoutExpired as e:
         out = e.stdout.decode('utf-8', 'replace') if isinstance(e.stdout, bytes) else (e.stdout or '')
         return False, 'page self-test: FAILED: not finished after %ds:\n%s' % (time.time() - t, tail(out, 30))

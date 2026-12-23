@@ -6,6 +6,8 @@
 # records of its charlooks (engine/sgx164: built from the game's data, and working saves' own) and of its Niko Bellic recipe,
 # and who wears each piece (engine/npcindexdata.py, with Kerosene's list, MIT). Both GPL-3.0; see NOTICE.md and
 # NOTICE-SaveGarage. Records with source 'game' are the game's own bytes from real saves. The names are Astra XO's own.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """The data of engine/npcwear.py's NPC clothes beyond its 17 pieces (Trial, 2.1.9). RECORDS_Z: the records, each the exact
 text it has at its source, joined by a newline, zlib-compressed and base64; ORDER their kits in that order; RECORD_SHA: sha256
 of each record's text. PIECES: kit, name, model ('' when no list names it), body ('lucia' | 'jason'), slot (the wardrobe slot,

@@ -4,6 +4,8 @@
 # Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
 # Owned garage layout from Save Garage's engine/garage.py (properties.give).
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Garages & properties (Trial, 2026-12-04): list every garage the game sells or gives, show which ones the save owns,
 and give the ones it does not own, by name or all at once.
 

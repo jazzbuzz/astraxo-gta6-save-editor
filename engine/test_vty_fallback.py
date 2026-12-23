@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """2.1.4: Velocity -> GarlicSaves by itself, and GarlicSaves' "this key may not make jobs" said as such.
 
 A. app._KeySource.derive with Velocity on: Velocity's key when it makes one; when Velocity fails, GarlicSaves makes the key

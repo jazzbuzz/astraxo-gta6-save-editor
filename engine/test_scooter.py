@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """My Scooter Bros App Cars (2026-12-08, owner: "make it work in game ... when we swap, it swaps the cars inside").
 On the test saves in testdata/vehicles, exactly what the page sends (one phone change: pick = new cars, swap = row guids
 of the cars going out) is written with money.patch and the finished save is read again:

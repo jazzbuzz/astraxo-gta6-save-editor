@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """The 1010 mission and its five murals (murals1010.py, 2026-12-14). Saves on this PC are read only, edits in memory.
 Run: python engine/test_murals1010.py [how many saves, 60]"""
 import os, sys

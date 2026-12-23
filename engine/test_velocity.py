@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Velocity (Trial, 2.1.1, engine/velocity.py and its switch in app.py): every call against a stand-in of Velocity's API on
 127.0.0.1 (a spare port; nothing leaves this PC, no PS5). python -I engine/test_velocity.py
   A  the PS5 transfer key: 40 bytes, the job as Velocity's Desktop sends it (address, host id), keys.log

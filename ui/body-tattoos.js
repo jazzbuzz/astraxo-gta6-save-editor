@@ -1,6 +1,4 @@
 'use strict';
-// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
-// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 //
 // 2026-12-16 Body Editor, its Tattoos tab (Trial; the owner: "add with it the hairs beards tattoos how they really work in
 // game"). What a character wears, what the parlours sell, and the figure with all of it on: a tattoo picked here shows on the
@@ -10,6 +8,8 @@
 // Save Garage's reading by NotHGM). Prepare changes sends them with the existing code. Nothing here keeps a copy.
 // The pictures are Game8's ("via Game8.co" on each one, the link to its list on top). The body part is known, the exact spot is
 // not in the game's files: the page says so (btSpot), ui/body3d/ink.js picks a place on that part.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
 //   window.BodyTattoos.tab(host, n, page)       the tab's HTML         .ink(host, n, saved)  what the figure shows: [{id, zone}]
 //   .after(host, n)  ids worn after this edit   .count(host, n)        .rows(host, n)  lines for "Before -> after"
@@ -57,16 +57,17 @@
       + `<span class="bd-hpic bt-pic">${pic(host, o)}${on ? `<em class="bd-tag new">${host.esc(host.t('ttNew'))}</em>` : ''}</span><b>${host.esc(o.name || host.tv('ttNoName', {id: o.id}))}</b><small>${host.esc([o.style, place(host, o)].filter(Boolean).join(' · '))}</small></button>`;
   }
   // one the character has. state: '' worn, 'add' picked now, 'off' taken off now, 'idle' in the save but not on the body
-  function row(host, n, id, state, dis) {
+  function row(host, n, id, state, dis, shown) {
     const o = tat(host, n, id), name = full(host, o), i = host.esc(id), on = state === '' || state === 'add', can = !!me(host, n)?.have?.[id];
-    const note = state === 'off' ? host.t('ttGone') : state === 'idle' ? host.t('ttNotWorn') : !pictured(o) ? say(host, 'btNoPic') : S.more.has(id) ? say(host, 'btNoRoom') : '';
+    const note = state === 'off' ? host.t('ttGone') : state === 'idle' ? host.t('ttNotWorn') : !shown ? '' : !pictured(o) ? say(host, 'btNoPic') : S.more.has(id) ? say(host, 'btNoRoom') : '';
     const btn = (action, word, label, key = 'm') => `<button type="button" class="ch-more bt-btn" id="bt-${key}-${i}" data-action="${action}" data-id="${i}" aria-label="${host.esc(label)}" ${dis ? 'disabled' : ''}>${host.esc(word)}</button>`;
     const main = state === 'add' ? btn('bdTat', host.t('ttBtnUndo'), host.tv('ttUnpick', {name})) : state === 'off' ? btn('bdTatOff', host.t('ttBtnUndo'), host.tv('ttKeep', {name})) : btn('bdTatOff', host.t('ttBtnRemove'), host.tv('ttTakeOff', {name}));
     return `<li class="bt-row${state ? ' is-' + state : ''}" id="bt-r-${i}"><span class="bt-mini" aria-hidden="true">${host.picBox('t', o)}</span><span class="bt-t"><b>${host.esc(name)}</b><small>${host.esc([place(host, o), state === 'add' ? host.t('ttNew') : ''].filter(Boolean).join(' · '))}</small>${note ? `<small class="bt-note">${host.esc(note)}</small>` : ''}</span>`
-      + (on && pictured(o) && !S.more.has(id) ? `<button type="button" class="bd-ibtn small" id="bt-s-${i}" data-action="bdTatSee" data-id="${i}" aria-label="${x(host, 'btSee', {name})}" title="${x(host, 'btSee', {name})}">${svg(EYE)}</button>` : '')
+      + (on && shown && pictured(o) && !S.more.has(id) ? `<button type="button" class="bd-ibtn small" id="bt-s-${i}" data-action="bdTatSee" data-id="${i}" aria-label="${x(host, 'btSee', {name})}" title="${x(host, 'btSee', {name})}">${svg(EYE)}</button>` : '')
       + (state === 'idle' && can ? btn('bdTatOn', host.t('ttBtnPut'), host.tv('ttPutOn', {name}), 'o') : '') + main + '</li>';
   }
-  function tab(host, n) {
+  function tab(host, n, page) {
+    const shown = page?.picksShow?.() !== false;
     const a = host.tats?.(), who = host.who[n], dis = host.blocked();
     const head = `<p class="muted small bd-credit">${host.esc(host.t('ttCredit'))} <button type="button" class="tt-src" data-action="openCredit" data-kind="t" data-id="game8">${host.esc(host.t('ttG8Link'))}</button></p>`;
     // 2.0.2 the tattoo set (Max everything's switch, the Tattoos page's card): app.js draws its card, its click is the app's own
@@ -76,13 +77,13 @@
     if (a.error || !c) return head + `<p class="bd-why">${host.esc(a.error || host.t('ttCantRead'))}</p>` + setBox;
     const p = host.tatSnap(n), add = new Set(p.add), off = new Set(p.off), has = worn(c), rest = idle(c).filter(id => !add.has(id)), own = new Set(each(c).map(([id]) => id));
     const notes = (host.tatNotes?.(n) || []).map(t => `<p class="bd-why small" role="note">${host.esc(t)}</p>`).join('');
-    const on = has.map(id => row(host, n, id, off.has(id) ? 'off' : add.has(id) ? 'add' : '', dis)).concat([...add].filter(id => !has.includes(id)).map(id => row(host, n, id, 'add', dis))).join('');
+    const on = has.map(id => row(host, n, id, off.has(id) ? 'off' : add.has(id) ? 'add' : '', dis, shown)).concat([...add].filter(id => !has.includes(id)).map(id => row(host, n, id, 'add', dis, shown))).join('');
     const wearing = `<section class="bd-sec" aria-labelledby="bt-w-h"><h3 id="bt-w-h">${host.esc(host.tv('ttWearing', {who}))} <small class="muted">${after(host, n).length}</small></h3>`
       + (on ? `<ul class="bt-rows">${on}</ul>` : `<p class="muted small">${host.esc(host.tv(rest.length ? 'ttNoneWorn' : 'ttNone', {who}))}</p>`)
       + (add.size + off.size > 1 ? `<button type="button" class="bd-link" id="bt-clear" data-action="bdTatClear" ${dis ? 'disabled' : ''}>${x(host, 'btUndoAll')}</button>` : '') + '</section>';
     // 2.0.2 the Tattoos page's "Put all on" (each one in the save and not on the body, as one step of Undo)
     const canOn = rest.filter(id => c.have?.[id] && !off.has(id)).length;
-    const idles = rest.length ? `<section class="bd-sec" aria-labelledby="bt-i-h"><h3 id="bt-i-h">${host.esc(host.tv('ttIdle', {who}))}</h3><p class="muted small">${host.esc(host.t('ttIdleHow'))}</p><ul class="bt-rows">${rest.map(id => row(host, n, id, off.has(id) ? 'off' : 'idle', dis)).join('')}</ul>`
+    const idles = rest.length ? `<section class="bd-sec" aria-labelledby="bt-i-h"><h3 id="bt-i-h">${host.esc(host.tv('ttIdle', {who}))}</h3><p class="muted small">${host.esc(host.t('ttIdleHow'))}</p><ul class="bt-rows">${rest.map(id => row(host, n, id, off.has(id) ? 'off' : 'idle', dis, shown)).join('')}</ul>`
       + `<button type="button" class="ch-more bt-more" id="bt-on-all" data-action="bdTatOnAll" ${dis || !canOn ? 'disabled' : ''}>${host.esc(host.tv('ttPutAll', {n: canOn}))}</button></section>` : '';
     // the parlours' tattoos: by body part, by name; those with a picture first, then by name. A pick never moves a card
     const q = S.q.trim().toLowerCase(), all = [...offer(host, n).values()].filter(o => !own.has(o.id)), zones = ZONES.filter(z => all.some(o => zoneOf(o) === z));
@@ -92,7 +93,7 @@
     const search = `<input type="search" class="ch-q bd-q" id="bd-tat-q" maxlength="40" autocomplete="off" spellcheck="false" value="${host.esc(S.q)}" placeholder="${host.esc(host.t('ttSearch'))}" aria-label="${host.esc(host.t('ttSearch'))}">`;
     const chips = `<div class="bd-filters bt-zones" role="group" aria-label="${x(host, 'btPlace')}">${chip('all', say(host, 'btAll'))}${zones.map(z => chip(z, host.t('ttZ' + (z || 'none')))).join('')}</div>`;
     const cards = list.length ? `<div class="bd-hgrid">${list.slice(0, S.show).map(o => card(host, o, add.has(o.id), dis)).join('')}</div>${list.length > S.show ? `<button type="button" class="ch-more bt-more" id="bt-more" data-action="bdTatMore">${x(host, 'btMore', {n: Math.min(STEP, list.length - S.show)})}</button>` : ''}` : `<p class="muted small">${host.esc(host.t('ttNoMatch'))}</p>`;
-    return head + `<p class="bd-note small">${x(host, 'btIntro')} ${x(host, 'btSpot')}</p>` + notes + wearing + idles + setBox
+    return head + `<p class="bd-note small">${!shown ? x(host, 'bdNotYet') : `${x(host, 'btIntro')} ${x(host, 'btSpot')}`}</p>` + notes + wearing + idles + setBox
       + `<section class="bd-sec" aria-labelledby="bt-a-h"><h3 id="bt-a-h">${host.esc(host.tv('ttAdd', {who}))} <small class="muted">${list.length}</small></h3>${search}${chips}${cards}</section>`;
   }
 

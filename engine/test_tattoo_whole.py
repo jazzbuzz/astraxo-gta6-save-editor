@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2026-12-14 The Tattoo editor (Trial) next to the rest of the editor, on the real saves in engine/testdata/vehicles (read
 only; a save made here goes through a temporary folder; no network, no PS5):
   A  /api/tattoos says how many things each character carries, and the most the game was seen saving;

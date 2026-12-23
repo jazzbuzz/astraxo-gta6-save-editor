@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """2.1.12: at start, the PS5 reconnect (auto_connect) never runs over Xbox saves open in the editor.
 Run: python -I engine/test_xbox_autoconnect.py (no network: probe_host and use_console are faked)."""
 import json, sys, tempfile

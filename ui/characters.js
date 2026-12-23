@@ -12,6 +12,8 @@
 // 2026-12-14 (the owner: "Yes, add them"): Save Garage's other looks too, 482 for Lucia and 764 for Jason. A long list
 // gets a search, four filters and "Show more" (STEP cards at a time, the best known first); the look that is on and the one
 // picked are always drawn. Clothes that nobody has seen work ('try') go on only with the second switch, off at first.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 // 2026-12-15 (1.2.6, Trial; the owner: "Make it better then him and more advanced!"): a Body part under the looks, Save Garage's
 // Body sliders by NotHGM (credit on the page): the game's 35 body controls, body presets of looks known to show, Reset body,
 // Undo per slider and for all, Before -> after, his body codes (SGBODY1-), and notes where a look and the sliders meet.

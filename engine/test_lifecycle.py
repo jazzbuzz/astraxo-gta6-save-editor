@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""Offline tests of the helper lifecycle (app.py E1-E9, main.py M1-M3, dt_source.py S1-S3, dt_pair.py P1): helpers end
 with their engine, one owner per PS5 port, no crash dialog, cleanup before each transfer.
 

@@ -48,6 +48,9 @@ jobs:
       - name: Install what the editor needs
         run: python -m pip install -r requirements-dev.txt
 
+      - name: Get the pictures (not in the source, from the newest release)
+        run: python -I tools/get_pictures.py
+
       - name: Compile, page self-test, engine tests, start the editor once
         run: python tools/run_checks.py --smoke
 
@@ -80,6 +83,9 @@ jobs:
 
       - name: Install what the editor needs, and PyInstaller
         run: python -m pip install -r requirements-dev.txt
+
+      - name: Get the pictures (not in the source, from the newest release)
+        run: python -I tools/get_pictures.py
 
       - name: Build the free editor and check the build against its source
         # tools/build_editor.ps1: snapshot, compile, page self-test, data checks, PyInstaller build, then

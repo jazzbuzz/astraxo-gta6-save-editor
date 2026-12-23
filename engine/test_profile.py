@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Criminal profile: Professional (neon_profile, 2026-12-05), on every distinct decrypted save on this PC (read only,
 edits in memory): read() works; apply() raises the chosen characters to TARGET, changes only PlayerCharacter and only
 those values (checked parsed and byte for byte elsewhere), 0.6.9: frees a character held at Irredeemable (level 0, score

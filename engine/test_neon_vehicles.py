@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Offline test of engine/neon_vehicles.py (0.4.0 phone-list vehicles) on copies of real saves. No PS5, no GarlicSaves, no
 network, no ports: it reads the copies in testdata\\vehicles (save01.dat ..., listed in MANIFEST.json with their sha256),
 the tested.json fixtures there (switches-*\\tested.json) and the patches in notes\\vehicles.md, and writes nothing anywhere.

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Learn a car by plate (0.4.0): find the record of a vehicle the game itself wrote into a save, by its licence plate,
 and turn it into a build the phone list can add (engine\\neon_vehicles.py). Our own Python, written from the save
 format. Read only: nothing here writes a save, a file or anything else, and no byte of the save is changed (the bytes

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""Offline test of IPv6 for the upload (0.9.1; automatic since 0.9.2): engine\ipv6.py, the way each try takes in
 vendor\poc\dt_source.py, and app.py's ipv6_for_upload, state.ipv6, its hints and POST /api/ipv6_on.
 

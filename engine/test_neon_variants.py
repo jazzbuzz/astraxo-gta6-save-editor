@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Weapon variants shown in game (neon_variants, 2026-12-04): on every distinct decrypted save on this PC (read only,
 edits in memory): read() never fails; apply() on a 'hidden' save gives a save that loads, reads 'shown', keeps every
 other section byte for byte, changes only states of owned variants (each to old | 15), and a second apply() changes

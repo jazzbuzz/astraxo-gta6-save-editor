@@ -16,6 +16,7 @@ by a Python engine (`engine/`) on `http://127.0.0.1:46606`.
 ```powershell
 py -3.13 -m venv .venv                                         # once
 .venv\Scripts\python -m pip install -r requirements-dev.txt    # once
+.venv\Scripts\python -I tools\get_pictures.py                  # once: the pictures are not in the source
 .venv\Scripts\python tools\run_checks.py                       # the checks GitHub runs on every pull request
 .venv\Scripts\python tools\run_checks.py --only test_whats_new # one test
 .venv\Scripts\python tools\run_checks.py --smoke               # also start the editor once from source
@@ -37,7 +38,8 @@ The page alone, with fake data and no engine: open `ui/index.html?mock=1` in a b
   `save_doctor.py`, `inspect_save.py`, ...). Each file explains itself at the top.
 - `engine/contrib/`: community features (Whiteshark's Exploration pack). `engine/sgx/`: Save Garage's own modules,
   copied unchanged (`engine/sgx/SOURCE.txt`): do not edit them; change how they are used instead.
-- `engine/neon/`, `engine/rims/`, `engine/standouts/`: data and pictures with their credit files.
+- `engine/neon/`, `engine/rims/`, `engine/standouts/`: data with its credit files (the pictures are not in the source:
+  `tools/get_pictures.py` puts them there).
 - `ui/`: `index.html`, `app.js` and the page modules, styles, texts in 10 languages (`i18n.js`, `locales.js`,
   `*.locales.js`), demo data (`mock.js`), the page self-test (`selftest.cjs`).
 - `vendor/poc/`: GarlicTransfer (PS5 transfer). Change it only when needed, and list each change in `vendor/README.md`.
@@ -60,8 +62,8 @@ The page alone, with fake data and no engine: open `ui/index.html?mock=1` in a b
 7. **Don't touch** `VERSION` in `engine/app.py`, `engine/build_kind.py`, `LICENSE`, the credit and copyright notices
    (`NOTICE.md`, `NOTICE-SaveGarage`, the notes at the top of files) or the Save Garage files in `engine/sgx/`.
 8. **Licenses and credit.** The project is GPL-3.0 with extra terms (credit required, no use of the Astra XO name or
-   logo). Code or data from elsewhere needs a compatible license and a credit. Pictures only with the owner's
-   permission. No new Python package without a clear reason (say it in the pull request).
+   logo). Code or data from elsewhere needs a compatible license and a credit. No pictures: they are
+   not part of the source. No new Python package without a clear reason (say it in the pull request).
 9. **Keep changes small and focused**, in the style of the code around them. No mass reformatting or renaming.
 10. **Pull requests** fill in the template: *What did you change? · Why? · How did you test it?*, and tick the box that
     says an AI tool helped. The human contributor must understand and stand behind every line.

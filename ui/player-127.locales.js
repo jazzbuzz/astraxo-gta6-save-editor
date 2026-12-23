@@ -4,6 +4,8 @@
 // {n} {of}: numbers; {who}: Lucia or Jason; {time}: 14:30; {area}: a map area (English, the game's map); {name}: a contact;
 // {bar}: a bar's name; {copies}: numbers. Lucia, Jason, PS5, NotHGM, Rusty Anchor, Bargain World,
 // Delights, Key Lento and Port Gellhorn keep their names in every language.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 (() => {
   const COPY = {
     en: {

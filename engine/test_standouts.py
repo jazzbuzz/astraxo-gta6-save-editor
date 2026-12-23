@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """0.8.4: Save Garage's standout vehicles on the phone list (engine/neon/standouts.json, tools/sg_standout_extract.py).
 Offline, on copies in memory of testdata/vehicles (nothing is written to a save file).
 

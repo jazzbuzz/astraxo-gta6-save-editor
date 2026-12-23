@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """0.6.9 (a Discord user: "unlock all the gun variants" did not work): variant finishes added through the Armory's
 gunkits picks (the "all variants" button) are shown in game without the separate "Weapon variants shown in game" row:
 money.patch raises them to unlock state 15 on the finished save. On distinct decrypted saves on this PC (read only, edits

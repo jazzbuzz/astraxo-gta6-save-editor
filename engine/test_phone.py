@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""Use on phone (owner's ask 2026-12-02): the phone's own door into the editor. A plain script, PASS/FAIL counts, exit 0
 only when every check passes. No PS5, no GarlicSaves, no home network: the phone door is opened on 127.0.0.1 (the test
 switch PHONE_TEST_LOOPBACK; the real one binds this PC's home-network address), every folder is under testdata\phone.

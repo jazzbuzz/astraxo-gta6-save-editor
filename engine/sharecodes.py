@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """0.8.9 Trial: share codes (the owner, 2026-12-10: "we cant add code format codes like him? someone can share with others
 in our tool?"). Save Garage's own two formats (Save Garage by NotHGM, GPL-3.0): SG1 outfit codes (engine/sgx/outfitshare.py,
 1.57.0 since 2026-12-11: its encode_sg1, as its encode writes SG2) and SGV1 vehicle codes (engine/vehiclecode.py, a port of

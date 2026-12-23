@@ -1,0 +1,17 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+cff-version: 1.2.0
+message: "If you use this editor or a part of it, keep this line: Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN"
+title: "Astra XO GTA VI Save Editor"
+type: software
+authors:
+  - name: "JazzBuzz (Astra XO)"
+repository-code: "https://github.com/jazzbuzz/astraxo-gta6-save-editor"
+url: "https://discord.gg/vmpcVMerAN"
+license: GPL-3.0-only
+references:
+  - type: software
+    title: "gta6-save-editor"
+    authors:
+      - name: "CoreyLyu76"
+    repository-code: "https://github.com/CoreyLyu76/gta6-save-editor"
+    notes: "The first version this editor started from (GPL-3.0)."

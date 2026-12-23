@@ -3,6 +3,8 @@
 // ui/locales.js, added to window.UI_COPY, read with t() and tv(). Short and simple: many users are no native speakers.
 // {n} {m}: numbers; {who}: Lucia or Jason; {x} {y}: amounts with their $; {m} in w127ShopSteps / w127KentonNo: mission
 // names (the game's English titles). "Credit: NotHGM." stays as it is in every language (Save Garage's author).
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 (() => {
   const C = '';
   const COPY = {

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""Load-menu save times and the PS5's time zone (2026-12-12, the owner: "the game save and in tool should show the same
 timing! and recent saves etc"). A plain script: PASS / FAIL / SKIP lines, a summary line, exit 1 when a check fails. No
 network, no PS5: made-up files and copies of real saves in a temp folder. The editor's own data folder is only read (the

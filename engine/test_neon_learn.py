@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Offline test of engine/neon_learn.py (0.4.0 "Learn a car by plate") on COPIES of real decrypted saves: the files in
 engine\\testdata\\learn (save01.dat ... save08.dat, listed in MANIFEST.json with their sha256). No PS5, no GarlicSaves, no
 network, no ports, and nothing is written anywhere: every check reads (the changed and broken saves live in memory).

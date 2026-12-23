@@ -1,4 +1,5 @@
 @charset "UTF-8";
+/* Astra XO by JazzBuzz. GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps this line and every other credit in this file. */
 /* 0.4.0 catalog tabs (Vehicles, Weapons, Clothing, Outfits, Tattoos): picture tiles with their credit label, trial badges,
    the phone list's meters, the weapon kit panel, saved-outfit tiles, clothing type rows, the Test mode and About pages.
    Loaded after styles.css and made only from its tokens. No external file of any kind: the pictures are SVG image

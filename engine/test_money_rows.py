@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """0.5.6 (2026-12-05), the owner: "my save have 1 billion something, but on the app it's showing 998 million ... It have to
 be exact the same amount in the game." A money box can hold more than one money row (the game's box 0xdb44180c does); the
 game counts every row. Read and write must both count them all.

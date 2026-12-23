@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """The own looks the Characters category keeps on this PC (Trial, 2026-12-11; engine/characters.py writes the looks).
 
 Before another character's look goes into a save, Lucia's or Jason's own look is kept here, so that "Back to Lucia" puts the

@@ -4,6 +4,8 @@
 # Modified by Astra XO (JazzBuzz), 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
 # Reads Save Garage's engine/garagemods.py, garagevariants.py, garagestock.py and standoutdata.py as text.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 r"""Make engine\neon\car_parts.json (the Car Studio's mod slots, with the proof of every part) and
 engine\neon\car_looks.json (the real part lists of the game's one-off cars, and the models whose stock build was missing).
 0.8.9. Facts only: model ids, slot names, part hashes, the game's own names, proof. No code of Save Garage is run

@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 // Body Editor (Trial, 2026-12-16): the body itself, without any drawing. Astra XO, GPL-3.0.
 // The two figures are made from MakeHuman's base mesh and shapes (CC0, makehumancommunity.org), dressed and reworked by
 // tools/body3d; nothing here comes from the game's files. One shape for each of the game's 35 body sliders.
@@ -28,13 +30,14 @@ export function parse(buf) {
 const OMEGA = 17;                                                                    // how fast a slider's shape follows: about 0.25 s
 export class Shape {
   constructor(data, who) {
+    if (!data) return;                                                               // the live figure's shape (live.js) fills in its own arrays
     const b = data.bodies[who], n = data.nb, raw = data.get(who + '.pos');
     this.data = data; this.who = who; this.info = b; this.n = n;
     this.base = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) this.base[i] = raw[i] * b.scale;
     this.sum = new Float32Array(n * 3); this.pos = new Float32Array(this.base); this.nor = new Float32Array(n * 3);
     const lim = data.get(who + '.limit'); this.inv = new Float32Array(n); for (let i = 0; i < n; i++) this.inv[i] = 128 / lim[i];
     this.names = Object.keys(b.shape); this.at = new Map(); this.glows = new Map();
-    for (const name of this.names) this.at.set(name, {x: 0, to: 0, v: 0, side: b.shape[name].map(s => s && {i: data.get(s[0] + '.i'), d: data.get(s[0] + '.d'), k: s[1]})});
+    for (const name of this.names) this.at.set(name, {x: 0, to: 0, v: 0, side: data.sides?.[who]?.[name] || b.shape[name].map(s => s && {i: data.get(s[0] + '.i'), d: data.get(s[0] + '.d'), k: s[1]})});   // (sides: weighted by tune.js)
     this.dirty = 0; this.finish();
   }
   value(name) { return this.at.get(name)?.to ?? 0; }

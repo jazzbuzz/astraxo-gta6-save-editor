@@ -1,3 +1,6 @@
+# Written by lm3dptfy (https://github.com/lm3dptfy), GPL-3.0; changed by Astra XO.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Hair pictures (2026-12-14, Trial): engine/rims/hair.json names every picture with its sha256 (Game8's list of all
 hairstyles, on the terms of its tattoo pictures); each file is there, a real WebP of its bytes, named by a barber's style or
 beard of Save Garage's Barber; /pic/h takes only 8 hex; /api/barber gives a barber's style its picture and credit, never a

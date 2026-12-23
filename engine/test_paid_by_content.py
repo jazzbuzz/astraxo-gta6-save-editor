@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""Offline test of item paid-by-content (GTA6 Save Editor 0.3.2): in the user build an upload is free only when every save
 file it sends is byte for byte (SHA-256) the PS5's own file of that download; anything else holds a save before anything
 goes to the PS5 ("finding 11": Restore original, then an edited save copied into the transfer library by hand, went free).

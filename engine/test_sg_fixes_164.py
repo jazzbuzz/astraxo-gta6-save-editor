@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Fixes Save Garage (by NotHGM, GPL-3.0, https://github.com/NotHGM/save-garage) made up to 1.64.0 that the editor still
 had (2026-12-18, branch f213-sg-fixes). Each part runs the editor's own write path on the real saves in
 engine/testdata (copies, in memory; nothing is written to disk, nothing is sent anywhere) and checks what the save holds

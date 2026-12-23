@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 'use strict';
 // 1.2.7 Radio (Trial; a user on Discord, 2026-12-15: "Be able to inject radio stations"). A save only says WHICH music is
 // open; the music itself is in the game's files, so no song or station of one's own can go in. What can be done: switch on

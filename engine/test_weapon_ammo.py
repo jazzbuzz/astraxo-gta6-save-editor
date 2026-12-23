@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """2026-12-08 (a user on Discord: "no ammo for coil shocker when I added it"): the Coil Shocker, the Arras Flasher (flare
 gun) and the Molotov come with their ammo row when the editor adds them, as grenades and sticky bombs always did."""
 import glob, os, sys

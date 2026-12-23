@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 // Body Editor (Trial, 2026-12-16): tattoos on the figure. Astra XO, GPL-3.0.
 // The editor has a picture of most parlour tattoos (via Game8.co) and knows the body part, not the exact spot: the game's files
 // do not say it. So a tattoo is drawn on that part at a place made for it, and the page says so. The picture stays a picture:

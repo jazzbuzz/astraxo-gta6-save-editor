@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Build gun_kits.json (the stock kits, parts and finishes as the GAME writes them) from the decrypted saves on this PC.
 A build tool, not part of the editor: at the merge it moves to tools/build_gun_kits.py (synthesize.json G) and its
 output to engine/gun_kits.json.

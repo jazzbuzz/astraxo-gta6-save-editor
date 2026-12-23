@@ -1,3 +1,6 @@
+# Started from gta6-save-editor by CoreyLyu76 (https://github.com/CoreyLyu76/gta6-save-editor), GPL-3.0; changed and extended by Astra XO since November 2026.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """程序入口。平时启动本地服务；带 --mod 时在同一个解释器/同一个 exe 里运行某个模块（打包后没有独立的 python.exe 可用）。"""
 import os, sys, runpy, re, threading, time, traceback
 

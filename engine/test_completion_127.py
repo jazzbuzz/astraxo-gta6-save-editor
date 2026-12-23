@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """1.2.7, the Completion package: Save Garage 1.63.1's Completion modules (engine/sgx, tools/vendor_savegarage.py
 --update) and what engine/completion.py and engine/neon_medals.py offer with them. Every check runs on REAL saves of this
 PC (read only, copies in memory; nothing is written back, nothing is sent anywhere) where the fault or the feature can be

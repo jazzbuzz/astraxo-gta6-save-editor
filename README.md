@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-2.1.25-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.1.26-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -26,11 +26,19 @@
 **The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
 Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 200 MB) and opens it.
 
-[New in 1.2.7](#-new-in-127) · [Everything in the tool](#-everything-in-the-tool) · [Body Editor](#-body-editor-trial) · [Car Editor](#-car-editor-trial) · [Testing & Radio](#-testing-radio-and-more) · [Easy sharing](#-easy-sharing-trial) · [Community saves](#-community-saves) · [How to use](#how-to-use) · [FAQ](#faq) · [Contribute](#-community-contributions)
+[New in 1.2.7](#-new-in-127) · [Everything in the tool](#-everything-in-the-tool) · [Body Sliders](#-body-sliders-trial) · [Car Editor](#-car-editor-trial) · [Testing & Radio](#-testing-radio-and-more) · [Easy sharing](#-easy-sharing-trial) · [Community saves](#-community-saves) · [How to use](#how-to-use) · [FAQ](#faq) · [Contribute](#-community-contributions)
 
 </div>
 
 ---
+
+## 🆕 New in 2.1.26
+
+- 💪 **Body Sliders with the real Lucia and Jason** *(Trial)*: all 35 sliders of the game shape them live in 3D. Turn them freely, zoom in,
+  drag the dots on the body or type a number. Turn on **3D** on that page first: the models load from the internet.
+- 🧭 Body Sliders have only **Body** and **Saved** now. Hair, beards and tattoos are in **Looks > Look builder**.
+- 🇫🇷 French and Russian texts speak to you politely everywhere.
+- 📦 The program's pictures are no longer in the source on GitHub. You find them in the program (see [Pictures](#pictures)).
 
 ## 🆕 New in 2.1.25
 
@@ -174,8 +182,6 @@ One version number from now on: the app and the editor are both **2.0.0**.
 
 ## 🆕 New in 1.2.7
 
-<p align="center"><img src="docs/images/body-editor.gif" alt="Body Editor: move a slider and the 3D figure changes live" width="100%"></p>
-
 - 💪 **Body Editor** *(Trial)*: shape Lucia and Jason on a live 3D figure, with hair, beards and tattoos. Share a body as a code.
 - 🔧 **Car Editor** *(Trial)*: see which parts of other cars fit your car, set ride height and wheels, add wraps and stickers.
 - 🧪 **Testing** *(Trial)*: play any mission again, New Game Plus and game modes.
@@ -224,7 +230,7 @@ https://github.com/user-attachments/assets/3b0b79bf-4908-40a2-9a97-c661b6725521
 | 👕 **Clothing & outfits** | 4,000+ clothing pieces for Lucia and Jason, ready-made outfits with photos, and an Outfit editor to build your own. | [Outfits](#-outfits--outfit-editor) |
 | 📈 **Stats & story** | Max skills, 240 health, full armor and Focus. Hot Together, clean record, scars and grime removed. | [Packages](#-packages) |
 | 🗺️ **World** | Full map revealed, all collectibles, all trophies and challenges, all 62 cheats. | [Packages](#-packages) |
-| 💪 **Body Editor** *(Trial)* | **New.** Shape Lucia and Jason on a live 3D figure: quick shapes, easy sliders and all 35 body controls. Hair, beards and tattoos on the figure. Body codes to share; Save Garage's work too. Credit: NotHGM. | [Body Editor](#-body-editor-trial) |
+| 💪 **Body Sliders** *(Trial)* | **New.** Shape the real Lucia and Jason in 3D: quick shapes, easy sliders and all 35 body controls. Body codes to share; Save Garage's work too. Credit: NotHGM. | [Body Sliders](#-body-sliders-trial) |
 | 🔧 **Car Editor** *(Trial)* | Its own page for your cars, in 3D: every part, parts of other cars, one-click looks, paint finishes, wheel fit, presets, share codes. **New:** a fit check for parts of other cars, ride height and wheels, wraps and stickers, 20 more cars. Data and ideas from [Save Garage](https://github.com/NotHGM/save-garage) by NotHGM and its Car Editor Studio by [expcodes](https://github.com/expcodes/save-garage). | [Car Editor](#-car-editor-trial) |
 | 🧪 **Testing** *(Trial)* | **New.** Play any mission again, New Game Plus, and game modes that change how the game plays. Credit: NotHGM. | [Testing](#-testing-radio-and-more) |
 | 📻 **Radio** *(Trial)* | **New.** Switch on The Vault Radio, The Sniper of La Perle and the songs the story keeps locked. Credit: NotHGM. | [Radio](#-testing-radio-and-more) |
@@ -249,19 +255,19 @@ https://github.com/user-attachments/assets/3b0b79bf-4908-40a2-9a97-c661b6725521
 
 ---
 
-## 💪 Body Editor (Trial)
+## 💪 Body Sliders (Trial)
 
-Shape Lucia and Jason on a live 3D figure. Each change shows at once and goes into your save with **Prepare changes**.
-Also: a **Tattoos** tab that shows the tattoos on the figure, and **body codes** to keep your bodies and share them as one line of text (Save Garage body codes work too).
+Shape the real Lucia and Jason in 3D. Each change shows at once and goes into your save with **Prepare changes**.
 
-<table>
-<tr><td width="50%"><img src="docs/images/body-editor.jpg" alt="Body Editor: Lucia on the 3D figure, with quick shapes and easy sliders"></td><td width="50%"><img src="docs/images/body-shapes.gif" alt="Jason: pick a quick shape, then turn the figure all around"></td></tr>
-<tr><td><b>Simple view:</b> pick a quick shape like Slim or Fit, or move the easy sliders.</td><td><b>Every side:</b> turn the figure, compare with Before, and undo a change.</td></tr>
-<tr><td><img src="docs/images/body-advanced.jpg" alt="Advanced editing: all 35 body controls, part by part"></td><td><img src="docs/images/hair-editor.jpg" alt="Hair on the 3D figure: hairstyles, hair colour, brows and lashes"></td></tr>
-<tr><td><b>Advanced editing:</b> all 35 body controls of the game, part by part.</td><td><b>Hair:</b> hairstyles, hair colour, brows and lashes on the figure. Beards for Jason.</td></tr>
-</table>
+- **Quick shapes** like Slim or Fit, a few **easy sliders**, or all 35 body controls of the game, part by part.
+- **Free view:** turn, move and zoom the figure, drag the dots on the body, type an exact number, and compare with Before.
+- **Saved:** keep your bodies and share them as one line of text (Save Garage body codes work too).
+- Hair, beards and tattoos are in **Looks > Look builder**.
 
-Credit: NotHGM ([Save Garage](https://github.com/NotHGM/save-garage)). The 3D figure is made from MakeHuman (CC0), with no game files.
+Turn on **3D** on the page first: the 3D models of Lucia and Jason load live from savegarage.dev by NotHGM and are not part of this source.
+What you see is a preview. The game may show a body a little differently.
+
+Credit: NotHGM ([Save Garage](https://github.com/NotHGM/save-garage)).
 
 ## 🔧 Car Editor (Trial)
 
@@ -531,8 +537,8 @@ Our code is free under GPL-3.0 with the additional terms in [NOTICE.md](NOTICE.m
   (GPL-3.0 section 7(e)). A changed copy must not be called Astra XO or look like the official app.
 - **Not for sale.** Nobody may sell or hand out a copy as "Astra XO" or as the official app. Get Astra XO only
   from the official [Discord](https://discord.gg/vmpcVMerAN) or this page's [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest).
-- **In this repository but not under the GPL, all rights reserved:** the Astra XO logo, app icon and artwork,
-  and every picture (see [Pictures](#pictures)). They are here to show what the editor looks like.
+- **Not under the GPL, all rights reserved:** the Astra XO logo, app icon and artwork,
+  and every picture (see [Pictures](#pictures)). This page's screenshots are here to show what the editor looks like.
 
 **Rockstar Games.** Grand Theft Auto, GTA VI, and all related names, characters and content are
 trademarks and copyright of Rockstar Games and Take-Two Interactive. All rights reserved. This is an
@@ -544,7 +550,8 @@ Editing saves carries risk. Keep your backup.
 ### Pictures
 
 Used with their owners' permission, in this editor only. Not under the GPL: do not reuse them elsewhere.
-Every picture shows its credit label in the editor.
+Every source is credited here and in [NOTICE.md](NOTICE.md).
+Since 2.1.26 they are not in this source: the program has them, and `python tools/get_pictures.py` takes them out of the newest release when you build it yourself.
 
 *The screenshots on this page show the editor in demo mode (sample data). Car photos in them: via GTA Wiki and via XenoKing; Car Studio pictures: via six.mics.dev; weapon photos: (c) GTABase.com; standout car photos: DKSus17 via Save Garage; Lucia and Jason paintings: by dyln; the 3D figure: MakeHuman (CC0).*
 

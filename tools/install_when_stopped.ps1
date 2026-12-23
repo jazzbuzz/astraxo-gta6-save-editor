@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 # Installs the editor that waits in build_out\next the moment no GTA6SaveEditor runs (Astra XO closed, or Setup -> Stop).
 # Astra XO runs as administrator, so its editor cannot be stopped from here; this never stops anything. It just renames
 # folders in the short gap: a rename fails while the editor runs (its files are in use), so it can never break a running

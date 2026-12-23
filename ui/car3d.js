@@ -7,6 +7,8 @@
 // unchanged) works out which files make up a car with the picked parts. MODIFIED from its v1.60.1 ui/viewer3d.js and written
 // anew here: the car paint and glass materials (dress) and how wheels and parts of another car are put on this car's own
 // spots (place, wheels). This is a modified version, not the official Save Garage. See NOTICE.md.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
 // THE MODELS are Save Garage's, exported from the game's files and hosted at https://savegarage.dev/assets3d/. They are never
 // part of this app. Nothing is fetched while the 3D switch (ui/stage3d.js, the same one as the Outfit studio's) is off; the

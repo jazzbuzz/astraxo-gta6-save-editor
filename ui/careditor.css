@@ -1,3 +1,4 @@
+/* Astra XO by JazzBuzz. GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps this line. */
 /* 2026-12-14 Car Editor (Trial, ui/careditor.js). The page lies over the editor (.ce, a fixed box of its own): the head, the cars
    on the left, the 3D car in the middle, the parts on the right. Below 1180 px the cars go into a strip above the car, below
    820 px everything stands in one column. Motion: opacity and transform only. --c1 / --c2: its two colours, as its tile. */

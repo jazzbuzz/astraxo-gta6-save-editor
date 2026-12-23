@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 # Data only: no imports, no file access. Written by tools/gen_play_as.py: do not change it by hand.
 """Looks for engine/play_as.py (Trial): what a character's entry in PlayerAppearance takes to look like another one.
 

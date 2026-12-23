@@ -1,9 +1,10 @@
-# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
 # Contains material adapted from Save Garage: Copyright (C) 2026 NotHGM (Save Garage, GPL-3.0, with the
 # additional terms in NOTICE-SaveGarage), https://github.com/NotHGM/save-garage
 # Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 # Modified by Astra XO (JazzBuzz), 2026-12. This is a modified version, not the official Save Garage; NotHGM does not
 # make, check or support it. See NOTICE.md.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2.1.5 Aircraft & military (Trial). The owner, 2026-12-18, after the lead read Save Garage's Discord #vehicle-support
 (1,320 messages; aircraft and military vehicles were the most asked and the most broken): "do them all, make our tool
 perfect, easy for beginners". What this editor knows about putting a plane, a helicopter, a tank or the APC on the Scooter

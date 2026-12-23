@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Pictures of clothes from savegarage.dev (engine/sgpics.py): the switch per build, the guard, the checks, the cache. A
 loopback server plays the site: the real one is never contacted. Run: python engine/test_sgpics.py"""
 import hashlib

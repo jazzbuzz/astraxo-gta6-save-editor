@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Offline test of engine/neon_outfits.py (0.4.0 outfits) on copies of real saves. No PS5, no GarlicSaves, no network, no
 ports; nothing is written anywhere (every changed save stays in memory). The copies are testdata/outfits/save01..10.dat
 (decrypted saves from this PC, given neutral names; where each came from is in SAVES below, by session id only, never by

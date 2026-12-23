@@ -3,6 +3,8 @@
 # Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 # Modified by Astra XO (JazzBuzz), 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """What the Completion tab writes beyond Save Garage 1.63.1/1.64.0 for races, race challenges and Bret's target decks
 (Trial, 2.1.8, 2026-12-18; a user on Discord: "it doesn't remove/complete the meditation and the deck, and all races";
 the owner: "Can't we just fix them ourselves?").

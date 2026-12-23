@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """The network check asks GarlicSaves' API, not its front page (0.9.5, 2026-12-12; sturdier in 0.9.6).
 
 Since 2026-12-12 garlicsaves.com answers its front page "/" with Cloudflare's browser check (403, text/html "Just a

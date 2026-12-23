@@ -4,6 +4,8 @@
 # Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
 # Uses Save Garage's itemnames list as a word source.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Builds engine/unlocks.json, the catalog behind unlock features, from a game-written save
 that has them (the user's "super cars" save, 2026-11-28). Every row is copied as the game wrote it:
   map: every revealed region {id, type} of the FogOfWar section (version 9);

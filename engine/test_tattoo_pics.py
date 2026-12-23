@@ -1,3 +1,6 @@
+# Written by lm3dptfy (https://github.com/lm3dptfy), GPL-3.0; changed by Astra XO.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Tattoo pictures (2026-12-13, Trial): engine/rims/tattoos.json names every picture with its sha256 and gives each tattoo's
 place on the body (Game8's list, used with permission); each file is there, a real WebP of its bytes, named by a tattoo of
 the parlours' stock; /pic/t takes only 8 hex; /api/tattoos gives each offered tattoo its picture, credit and body part; both

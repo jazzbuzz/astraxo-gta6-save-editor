@@ -21,11 +21,13 @@
 // the parts that changed (h.redraw). The steps, the categories, the crop of the pictures and the words of the share line
 // follow Save Garage 1.57.0's Outfit editor, the vest, head and photo tips its 1.61.0 (its ui/app.js and outfits.py,
 // Copyright (C) 2026 NotHGM, github.com/NotHGM/save-garage, GPL-3.0 with the additional terms in NOTICE-SaveGarage), changed.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 (() => {
   const PAGE = 36, DOTS = 9, MAX_LOOK = 60;                           // 36: whole rows of 2, 3, 4 and 6 cards
   const GENERIC = 'cbe62f7c', NONE = '00000000', BASE = '44e21c90';   // the name "Outfit", no name, the usual way of wearing
   const BRA = '3edc3c10', TOP = '025dd593', SWIM = '2d09b655';        // Lucia never wears a bra with a top in 145 game-written outfits (data)
-  const HEX8 = /^[0-9a-f]{8}$/, WHO_KEY = ['lucia', 'jason'], CREDIT = 'via six.mics.dev (Mic Scripts)';
+  const HEX8 = /^[0-9a-f]{8}$/, WHO_KEY = ['lucia', 'jason'], CREDIT = 'cloth';
   const OC = window.OutfitCatalog, CATS = OC?.CATS || ['all'], FAV = 'astra.outfit.favs';
   // what belongs to one save: another save (reset) starts it again
   const blank = () => ({data:[null, null], cata:[null, null], sel:['now', 'now'], hist:[[], []], redo:[[], []], pick:[new Map(), new Map()], checks:new Map(), run:null, hide:[new Set(), new Set()], strict:new Set(),

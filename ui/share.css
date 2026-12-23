@@ -1,3 +1,4 @@
+/* Astra XO by JazzBuzz. GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps this line. */
 /* 2026-12-11 Share codes (Trial): ui/share.js, a category of its own (paste a code, my cars, my outfits, ready builds) and
    the one line its old places keep. Uses the page's tokens (styles.css :root) and its tags, chips, buttons and check lines
    (.oe-check); everything here is scoped to .shc-* but the small Share button of a car row, with the room it needs there.

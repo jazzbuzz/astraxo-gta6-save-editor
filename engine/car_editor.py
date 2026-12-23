@@ -4,6 +4,8 @@
 # expcodes (https://github.com/expcodes/save-garage).
 # Modified by Astra XO (JazzBuzz), 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Car Editor (Trial, 2026-12-14; the owner: "i want same a section only for car editor ... add all of these"): every part list of
 a car, parts of other cars, one-click looks and the paint finish.
 

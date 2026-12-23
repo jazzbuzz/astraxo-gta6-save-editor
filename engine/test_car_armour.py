@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""2026-12-14 Bulletproof cars and the aircraft check (1.1.0, both Trials). A plain script, PASS/FAIL counts, exit 0 only
 when every check passes. No network, no PS5; the saves (engine/testdata/vehicles, and the owner's decrypted ones when this
 PC has them) are only read, every edit stays in memory.

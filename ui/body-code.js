@@ -1,6 +1,8 @@
 'use strict';
 // 2026-12-16 Body codes (Trial; the owner: "we can add body codes for us and also should support Save Garage", "add with it the
 // hairs beards tattoos"). A body as one line of text, in two formats, both made and both read here:
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
 //   AXBODY1-…   our own. Short (a body with all 35 sliders set is 65 characters, where the other one needs 322), holds for whom
 //               it was made and, when wanted, the hair and beard, the tattoos and a name, and knows when it was typed wrong.

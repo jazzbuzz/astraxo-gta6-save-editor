@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 'use strict';
 // 1.2.7 "Take out" on the Clothes page (Trial; a user on Discord, 2026-12-15: "Option to get rid of some items in wardrobe").
 // The engine says of every owned piece whether it can go: 'out' of /api/wardrobe_list is 'ok', or why it stays ('worn',

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """2026-12-12 (Trial): a saved outfit copied from another character's look must not pass as a normal outfit (engine/app.py
 _oe_look, LOOK RECORDS). A plain script: PASS/FAIL counts, exit 0 only when every check passes. No network, no PS5; the
 saves are read into memory only and nothing on disk changes.

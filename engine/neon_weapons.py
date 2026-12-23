@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Weapons for 0.4.0 (the Neon Tide port): read a character's guns with their kits, parts, finishes and ammo; add catalog
 guns built from their stock kit with picked parts and named finishes; add or wear a finish on a gun the character has;
 raise ammo; undo exactly what an edit added. A new module: engine/money.py is used (its _load, _rebuild, _sec, _sk,

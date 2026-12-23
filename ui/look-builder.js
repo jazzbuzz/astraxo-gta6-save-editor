@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 'use strict';
 // 2.0.1 Look builder (Trial; the owner, 2026-12-17: "exactly the same, just in our theme", "very clean, very organized, very
 // smooth", the figure "not a cheap dummy, something really really nice"). Astra XO by JazzBuzz, GPL-3.0. A sub tab of Looks.
@@ -35,7 +37,7 @@
 (() => {
   const WHO_KEY = ['lucia', 'jason'], HEX8 = /^[0-9a-f]{8}$/, GENERIC = 'cbe62f7c', BASE = '44e21c90', MAX_LOOK = 60, SHOW = 45, HIST = 80;
   const FAV = 'axo.lookBuilder.favs.v1', MINE = 'axo.lookBuilder.mine.v1', MINE_MOST = 40, FOLDS = 'axo.lookBuilder.folds.v1';
-  const PIC = /^(?:playas-mandy|characters\/[a-z0-9_]{2,24})\.webp$/, CREDIT = 'via six.mics.dev (Mic Scripts)';
+  const PIC = /^(?:playas-mandy|characters\/[a-z0-9_]{2,24})\.webp$/, CREDIT = 'cloth';
   const ADULT = /\b(nud(e|ist)|naked|g-?string|thong|lingerie|strip(per|tease)|pasties|topless|bra|bikini|underwear|briefs|panties|boxers)\b/i;
   const ALLOWED = ['unwritten_garment', 'untested_state'];       // what the Outfit editor writes when a place allows costume pieces
   const EN = {name:'Look builder', hint:'Build a look piece by piece on the 3D figure',
@@ -369,7 +371,7 @@
   const NPC_CATS = ['face', 'hair', 'body', 'skin', 'tattoos', 'clothes'];
   const NPC_COPY = {
     en:{ids:'Build from IDs', idsNote:'Paste the piece IDs of a character, as players share them (a whole message is fine). Each ID goes into its part: Face, Hair, Body, Skin, Tattoos or Clothes.',
-      idsFind:'How to find IDs:', byMic:'by Mic', idsPaste:'Paste IDs here, like 0x9E2DD625', idsRead:'Read the IDs', idsReading:'Reading…', idsNone:'No ID found. An ID has 8 letters and numbers, like 0x9E2DD625.',
+      idsFind:'How to find IDs:', idsPaste:'Paste IDs here, like 0x9E2DD625', idsRead:'Read the IDs', idsReading:'Reading…', idsNone:'No ID found. An ID has 8 letters and numbers, like 0x9E2DD625.',
       idsFailed:'The IDs could not be read.', idsSum:'{ok} of {all} IDs can go in for {who}.', c_face:'Face', c_hair:'Hair', c_body:'Body', c_skin:'Skin', c_tattoos:'Tattoos', c_clothes:'Clothes', c_out:'Can’t use',
       known:'Known: {list}', own:'{who}’s own', game:'In the game’s data', never:'Never seen in a look', wear:'Clothes',
       why_unknown:'Not known here: it stays out', why_other:'Made for {other}', why_item:'Not a body or clothes piece', why_shop:'Sold in shops: use the Tattoo editor', why_state:'A state no look uses',
@@ -383,7 +385,7 @@
       kerNote:'Saved NPCs from Kerosene (PC) or an NPC dump (PS5 menus) work too: paste the whole file.', kerOne:'Saved NPC: {name}', kerMany:'{n} saved NPCs here. Pick one:', npcCodeBad:'This is not an NPC code.', npcCodeTypo:'This code has a typo.', npcAdded:'Added to My NPCs.', npcFor:'For {who}', trial:'Trial',
       r_head:'Head', r_eyes:'Eyes', r_eyecaps:'Eye caps', r_teeth:'Teeth', r_brows:'Brows', r_lashes:'Lashes', r_hair:'Hairstyle', r_haircolour:'Hair colour', r_hands:'Hands', r_feet:'Feet', r_build:'Build', r_shape:'Body shape', r_complexion:'Skin tone', r_overlay:'Skin detail', r_decal:'Make-up or mark', r_skinset:'Skin', r_bodydecal:'Body mark', r_tattoo:'Tattoo', r_garment:'Clothes'},
     zh:{ids:'用 ID 制作', idsNote:'粘贴一个角色的部件 ID，就像玩家分享的那样（整条消息也可以）。每个 ID 会放进它的部分：脸、头发、身体、皮肤、纹身或衣服。',
-      idsFind:'去哪里找 ID：', byMic:'Mic 制作', idsPaste:'在这里粘贴 ID，例如 0x9E2DD625', idsRead:'读取 ID', idsReading:'正在读取…', idsNone:'没有找到 ID。ID 有 8 个字母和数字，例如 0x9E2DD625。',
+      idsFind:'去哪里找 ID：', idsPaste:'在这里粘贴 ID，例如 0x9E2DD625', idsRead:'读取 ID', idsReading:'正在读取…', idsNone:'没有找到 ID。ID 有 8 个字母和数字，例如 0x9E2DD625。',
       idsFailed:'无法读取这些 ID。', idsSum:'{all} 个 ID 中有 {ok} 个可以用在 {who} 身上。', c_face:'脸', c_hair:'头发', c_body:'身体', c_skin:'皮肤', c_tattoos:'纹身', c_clothes:'衣服', c_out:'不能用',
       known:'已知：{list}', own:'{who} 自己的', game:'在游戏数据里', never:'没有在任何外观里见过', wear:'衣服',
       why_unknown:'这里不认识：不放进去', why_other:'为 {other} 制作', why_item:'不是身体或衣服部件', why_shop:'商店有卖：请用纹身编辑器', why_state:'没有外观用这个状态',
@@ -397,7 +399,7 @@
       kerNote:'Kerosene（PC）保存的 NPC 或 NPC 导出文件（PS5 菜单）也可以：粘贴整个文件。', kerOne:'保存的 NPC：{name}', kerMany:'这里有 {n} 个保存的 NPC。选一个：', npcCodeBad:'这不是 NPC 代码。', npcCodeTypo:'这个代码有错字。', npcAdded:'已添加到我的 NPC。', npcFor:'给 {who}', trial:'试用',
       r_head:'头部', r_eyes:'眼睛', r_eyecaps:'眼部', r_teeth:'牙齿', r_brows:'眉毛', r_lashes:'睫毛', r_hair:'发型', r_haircolour:'发色', r_hands:'手', r_feet:'脚', r_build:'体格', r_shape:'身体形状', r_complexion:'肤色', r_overlay:'皮肤细节', r_decal:'妆容或痕迹', r_skinset:'皮肤', r_bodydecal:'身体痕迹', r_tattoo:'纹身', r_garment:'衣服'},
     'zh-TW':{ids:'用 ID 製作', idsNote:'貼上一個角色的部件 ID，就像玩家分享的那樣（整則訊息也可以）。每個 ID 會放進它的部分：臉、頭髮、身體、皮膚、刺青或衣服。',
-      idsFind:'去哪裡找 ID：', byMic:'Mic 製作', idsPaste:'在這裡貼上 ID，例如 0x9E2DD625', idsRead:'讀取 ID', idsReading:'正在讀取…', idsNone:'沒有找到 ID。ID 有 8 個字母和數字，例如 0x9E2DD625。',
+      idsFind:'去哪裡找 ID：', idsPaste:'在這裡貼上 ID，例如 0x9E2DD625', idsRead:'讀取 ID', idsReading:'正在讀取…', idsNone:'沒有找到 ID。ID 有 8 個字母和數字，例如 0x9E2DD625。',
       idsFailed:'無法讀取這些 ID。', idsSum:'{all} 個 ID 中有 {ok} 個可以用在 {who} 身上。', c_face:'臉', c_hair:'頭髮', c_body:'身體', c_skin:'皮膚', c_tattoos:'刺青', c_clothes:'衣服', c_out:'不能用',
       known:'已知：{list}', own:'{who} 自己的', game:'在遊戲資料裡', never:'沒有在任何外觀裡見過', wear:'衣服',
       why_unknown:'這裡不認識：不放進去', why_other:'為 {other} 製作', why_item:'不是身體或衣服部件', why_shop:'商店有賣：請用刺青編輯器', why_state:'沒有外觀用這個狀態',
@@ -411,7 +413,7 @@
       kerNote:'Kerosene（PC）儲存的 NPC 或 NPC 匯出檔（PS5 選單）也可以：貼上整個檔案。', kerOne:'儲存的 NPC：{name}', kerMany:'這裡有 {n} 個儲存的 NPC。選一個：', npcCodeBad:'這不是 NPC 代碼。', npcCodeTypo:'這個代碼有錯字。', npcAdded:'已加入我的 NPC。', npcFor:'給 {who}', trial:'試用',
       r_head:'頭部', r_eyes:'眼睛', r_eyecaps:'眼部', r_teeth:'牙齒', r_brows:'眉毛', r_lashes:'睫毛', r_hair:'髮型', r_haircolour:'髮色', r_hands:'手', r_feet:'腳', r_build:'體格', r_shape:'身體形狀', r_complexion:'膚色', r_overlay:'皮膚細節', r_decal:'妝容或痕跡', r_skinset:'皮膚', r_bodydecal:'身體痕跡', r_tattoo:'刺青', r_garment:'衣服'},
     ja:{ids:'ID から作る', idsNote:'キャラクターのパーツ ID を貼り付けます。プレイヤーが共有する形のままで大丈夫です（メッセージ全体も OK）。各 ID は顔、髪、体、肌、タトゥー、服に分けられます。',
-      idsFind:'ID の探し方：', byMic:'Mic 作', idsPaste:'ここに ID を貼り付け（例：0x9E2DD625）', idsRead:'ID を読む', idsReading:'読み込み中…', idsNone:'ID が見つかりません。ID は 0x9E2DD625 のような 8 文字の英数字です。',
+      idsFind:'ID の探し方：', idsPaste:'ここに ID を貼り付け（例：0x9E2DD625）', idsRead:'ID を読む', idsReading:'読み込み中…', idsNone:'ID が見つかりません。ID は 0x9E2DD625 のような 8 文字の英数字です。',
       idsFailed:'ID を読めませんでした。', idsSum:'{all} 個の ID のうち {ok} 個を {who} に使えます。', c_face:'顔', c_hair:'髪', c_body:'体', c_skin:'肌', c_tattoos:'タトゥー', c_clothes:'服', c_out:'使えない',
       known:'既知：{list}', own:'{who} 自身のもの', game:'ゲームのデータにある', never:'どのルックにもない', wear:'服',
       why_unknown:'ここでは不明：入れません', why_other:'{other} 用', why_item:'体や服のパーツではありません', why_shop:'店で売っています：タトゥーエディターで', why_state:'どのルックも使わない状態',
@@ -425,7 +427,7 @@
       kerNote:'Kerosene（PC）の保存 NPC や NPC ダンプ（PS5 メニュー）も使えます：ファイルごと貼り付けてください。', kerOne:'保存された NPC：{name}', kerMany:'保存された NPC が {n} 人います。1 人選んでください：', npcCodeBad:'NPC コードではありません。', npcCodeTypo:'このコードには打ち間違いがあります。', npcAdded:'自分の NPC に追加しました。', npcFor:'{who} 用', trial:'お試し',
       r_head:'頭', r_eyes:'目', r_eyecaps:'目のパーツ', r_teeth:'歯', r_brows:'眉', r_lashes:'まつげ', r_hair:'髪型', r_haircolour:'髪の色', r_hands:'手', r_feet:'足', r_build:'体格', r_shape:'体の形', r_complexion:'肌の色', r_overlay:'肌の細部', r_decal:'メイクや跡', r_skinset:'肌', r_bodydecal:'体の跡', r_tattoo:'タトゥー', r_garment:'服'},
     ko:{ids:'ID로 만들기', idsNote:'캐릭터의 부품 ID를 붙여 넣으세요. 플레이어가 공유한 그대로 괜찮아요(메시지 전체도 돼요). 각 ID는 얼굴, 머리, 몸, 피부, 문신, 옷으로 나뉘어요.',
-      idsFind:'ID 찾는 곳:', byMic:'Mic 제작', idsPaste:'여기에 ID를 붙여 넣으세요 (예: 0x9E2DD625)', idsRead:'ID 읽기', idsReading:'읽는 중…', idsNone:'ID를 찾지 못했어요. ID는 0x9E2DD625처럼 글자와 숫자 8개예요.',
+      idsFind:'ID 찾는 곳:', idsPaste:'여기에 ID를 붙여 넣으세요 (예: 0x9E2DD625)', idsRead:'ID 읽기', idsReading:'읽는 중…', idsNone:'ID를 찾지 못했어요. ID는 0x9E2DD625처럼 글자와 숫자 8개예요.',
       idsFailed:'ID를 읽을 수 없어요.', idsSum:'ID {all}개 중 {ok}개를 {who}에게 쓸 수 있어요.', c_face:'얼굴', c_hair:'머리', c_body:'몸', c_skin:'피부', c_tattoos:'문신', c_clothes:'옷', c_out:'쓸 수 없음',
       known:'알려짐: {list}', own:'{who} 본인 것', game:'게임 데이터에 있음', never:'어떤 룩에도 없음', wear:'옷',
       why_unknown:'여기서 모름: 넣지 않아요', why_other:'{other}용', why_item:'몸이나 옷 부품이 아니에요', why_shop:'상점에서 팔아요: 문신 편집기를 쓰세요', why_state:'어떤 룩도 쓰지 않는 상태',
@@ -439,7 +441,7 @@
       kerNote:'Kerosene(PC)의 저장된 NPC나 NPC 덤프(PS5 메뉴)도 돼요: 파일 전체를 붙여 넣으세요.', kerOne:'저장된 NPC: {name}', kerMany:'저장된 NPC가 {n}명 있어요. 한 명을 고르세요:', npcCodeBad:'NPC 코드가 아니에요.', npcCodeTypo:'이 코드에 오타가 있어요.', npcAdded:'내 NPC에 추가했어요.', npcFor:'{who}용', trial:'시험판',
       r_head:'머리', r_eyes:'눈', r_eyecaps:'눈 부품', r_teeth:'치아', r_brows:'눈썹', r_lashes:'속눈썹', r_hair:'헤어스타일', r_haircolour:'머리 색', r_hands:'손', r_feet:'발', r_build:'체격', r_shape:'몸 모양', r_complexion:'피부색', r_overlay:'피부 디테일', r_decal:'메이크업이나 자국', r_skinset:'피부', r_bodydecal:'몸 자국', r_tattoo:'문신', r_garment:'옷'},
     es:{ids:'Crear con IDs', idsNote:'Pega los IDs de las piezas de un personaje, tal como los comparten los jugadores (un mensaje entero vale). Cada ID va a su parte: Cara, Pelo, Cuerpo, Piel, Tatuajes o Ropa.',
-      idsFind:'Dónde encontrar IDs:', byMic:'de Mic', idsPaste:'Pega aquí los IDs, como 0x9E2DD625', idsRead:'Leer los IDs', idsReading:'Leyendo…', idsNone:'No hay ningún ID. Un ID tiene 8 letras y números, como 0x9E2DD625.',
+      idsFind:'Dónde encontrar IDs:', idsPaste:'Pega aquí los IDs, como 0x9E2DD625', idsRead:'Leer los IDs', idsReading:'Leyendo…', idsNone:'No hay ningún ID. Un ID tiene 8 letras y números, como 0x9E2DD625.',
       idsFailed:'No se pudieron leer los IDs.', idsSum:'{ok} de {all} IDs pueden ir en {who}.', c_face:'Cara', c_hair:'Pelo', c_body:'Cuerpo', c_skin:'Piel', c_tattoos:'Tatuajes', c_clothes:'Ropa', c_out:'No se puede usar',
       known:'Conocido: {list}', own:'Propio de {who}', game:'En los datos del juego', never:'No visto en ningún look', wear:'Ropa',
       why_unknown:'No se conoce aquí: se queda fuera', why_other:'Hecho para {other}', why_item:'No es una pieza de cuerpo ni de ropa', why_shop:'Se vende en tiendas: usa el editor de tatuajes', why_state:'Un estado que ningún look usa',
@@ -453,7 +455,7 @@
       kerNote:'También sirven los NPC guardados de Kerosene (PC) o un volcado de NPC (menús de PS5): pega el archivo entero.', kerOne:'NPC guardado: {name}', kerMany:'Hay {n} NPC guardados. Elige uno:', npcCodeBad:'No es un código de NPC.', npcCodeTypo:'Este código tiene un error.', npcAdded:'Añadido a Mis NPC.', npcFor:'Para {who}', trial:'Prueba',
       r_head:'Cabeza', r_eyes:'Ojos', r_eyecaps:'Párpados', r_teeth:'Dientes', r_brows:'Cejas', r_lashes:'Pestañas', r_hair:'Peinado', r_haircolour:'Color de pelo', r_hands:'Manos', r_feet:'Pies', r_build:'Complexión', r_shape:'Forma del cuerpo', r_complexion:'Tono de piel', r_overlay:'Detalle de piel', r_decal:'Maquillaje o marca', r_skinset:'Piel', r_bodydecal:'Marca del cuerpo', r_tattoo:'Tatuaje', r_garment:'Ropa'},
     'pt-BR':{ids:'Criar com IDs', idsNote:'Cole os IDs das peças de um personagem, do jeito que os jogadores compartilham (uma mensagem inteira serve). Cada ID vai para a sua parte: Rosto, Cabelo, Corpo, Pele, Tatuagens ou Roupas.',
-      idsFind:'Onde achar IDs:', byMic:'do Mic', idsPaste:'Cole os IDs aqui, como 0x9E2DD625', idsRead:'Ler os IDs', idsReading:'Lendo…', idsNone:'Nenhum ID encontrado. Um ID tem 8 letras e números, como 0x9E2DD625.',
+      idsFind:'Onde achar IDs:', idsPaste:'Cole os IDs aqui, como 0x9E2DD625', idsRead:'Ler os IDs', idsReading:'Lendo…', idsNone:'Nenhum ID encontrado. Um ID tem 8 letras e números, como 0x9E2DD625.',
       idsFailed:'Não deu para ler os IDs.', idsSum:'{ok} de {all} IDs podem ir em {who}.', c_face:'Rosto', c_hair:'Cabelo', c_body:'Corpo', c_skin:'Pele', c_tattoos:'Tatuagens', c_clothes:'Roupas', c_out:'Não dá para usar',
       known:'Conhecido: {list}', own:'Da própria {who}', game:'Nos dados do jogo', never:'Nunca visto em um visual', wear:'Roupas',
       why_unknown:'Não é conhecido aqui: fica de fora', why_other:'Feito para {other}', why_item:'Não é peça de corpo nem de roupa', why_shop:'Vendido em lojas: use o editor de tatuagens', why_state:'Um estado que nenhum visual usa',
@@ -467,7 +469,7 @@
       kerNote:'NPCs salvos do Kerosene (PC) ou um dump de NPC (menus de PS5) também servem: cole o arquivo inteiro.', kerOne:'NPC salvo: {name}', kerMany:'Há {n} NPCs salvos aqui. Escolha um:', npcCodeBad:'Isto não é um código de NPC.', npcCodeTypo:'Este código tem um erro de digitação.', npcAdded:'Adicionado a Meus NPCs.', npcFor:'Para {who}', trial:'Teste',
       r_head:'Cabeça', r_eyes:'Olhos', r_eyecaps:'Pálpebras', r_teeth:'Dentes', r_brows:'Sobrancelhas', r_lashes:'Cílios', r_hair:'Penteado', r_haircolour:'Cor do cabelo', r_hands:'Mãos', r_feet:'Pés', r_build:'Porte', r_shape:'Forma do corpo', r_complexion:'Tom de pele', r_overlay:'Detalhe da pele', r_decal:'Maquiagem ou marca', r_skinset:'Pele', r_bodydecal:'Marca no corpo', r_tattoo:'Tatuagem', r_garment:'Roupas'},
     de:{ids:'Aus IDs bauen', idsNote:'Füge die Teile-IDs eines Charakters ein, so wie Spieler sie teilen (eine ganze Nachricht geht auch). Jede ID kommt in ihren Teil: Gesicht, Haare, Körper, Haut, Tattoos oder Kleidung.',
-      idsFind:'Wo es IDs gibt:', byMic:'von Mic', idsPaste:'IDs hier einfügen, z. B. 0x9E2DD625', idsRead:'IDs lesen', idsReading:'Wird gelesen…', idsNone:'Keine ID gefunden. Eine ID hat 8 Buchstaben und Ziffern, z. B. 0x9E2DD625.',
+      idsFind:'Wo es IDs gibt:', idsPaste:'IDs hier einfügen, z. B. 0x9E2DD625', idsRead:'IDs lesen', idsReading:'Wird gelesen…', idsNone:'Keine ID gefunden. Eine ID hat 8 Buchstaben und Ziffern, z. B. 0x9E2DD625.',
       idsFailed:'Die IDs konnten nicht gelesen werden.', idsSum:'{ok} von {all} IDs passen zu {who}.', c_face:'Gesicht', c_hair:'Haare', c_body:'Körper', c_skin:'Haut', c_tattoos:'Tattoos', c_clothes:'Kleidung', c_out:'Nicht nutzbar',
       known:'Bekannt: {list}', own:'Von {who} selbst', game:'In den Daten des Spiels', never:'In keinem Look gesehen', wear:'Kleidung',
       why_unknown:'Hier unbekannt: bleibt draußen', why_other:'Für {other} gemacht', why_item:'Kein Körper- oder Kleidungsteil', why_shop:'Im Laden zu kaufen: nimm den Tattoo-Editor', why_state:'Ein Zustand, den kein Look nutzt',
@@ -481,7 +483,7 @@
       kerNote:'Gespeicherte NPCs aus Kerosene (PC) oder ein NPC-Dump (PS5-Menüs) gehen auch: füge die ganze Datei ein.', kerOne:'Gespeicherter NPC: {name}', kerMany:'Hier sind {n} gespeicherte NPCs. Wähle einen:', npcCodeBad:'Das ist kein NPC-Code.', npcCodeTypo:'Dieser Code hat einen Tippfehler.', npcAdded:'Zu Meine NPCs hinzugefügt.', npcFor:'Für {who}', trial:'Test',
       r_head:'Kopf', r_eyes:'Augen', r_eyecaps:'Augenlider', r_teeth:'Zähne', r_brows:'Augenbrauen', r_lashes:'Wimpern', r_hair:'Frisur', r_haircolour:'Haarfarbe', r_hands:'Hände', r_feet:'Füße', r_build:'Statur', r_shape:'Körperform', r_complexion:'Hautton', r_overlay:'Hautdetail', r_decal:'Make-up oder Mal', r_skinset:'Haut', r_bodydecal:'Körpermal', r_tattoo:'Tätowierung', r_garment:'Kleidung'},
     fr:{ids:'Créer avec des ID', idsNote:'Collez les ID des pièces d’un personnage, tels que les joueurs les partagent (un message entier convient). Chaque ID va dans sa partie : Visage, Cheveux, Corps, Peau, Tatouages ou Vêtements.',
-      idsFind:'Où trouver des ID :', byMic:'par Mic', idsPaste:'Collez les ID ici, comme 0x9E2DD625', idsRead:'Lire les ID', idsReading:'Lecture…', idsNone:'Aucun ID trouvé. Un ID a 8 lettres et chiffres, comme 0x9E2DD625.',
+      idsFind:'Où trouver des ID :', idsPaste:'Collez les ID ici, comme 0x9E2DD625', idsRead:'Lire les ID', idsReading:'Lecture…', idsNone:'Aucun ID trouvé. Un ID a 8 lettres et chiffres, comme 0x9E2DD625.',
       idsFailed:'Les ID n’ont pas pu être lus.', idsSum:'{ok} ID sur {all} peuvent aller sur {who}.', c_face:'Visage', c_hair:'Cheveux', c_body:'Corps', c_skin:'Peau', c_tattoos:'Tatouages', c_clothes:'Vêtements', c_out:'Inutilisable',
       known:'Connu : {list}', own:'À {who}', game:'Dans les données du jeu', never:'Jamais vu dans un look', wear:'Vêtements',
       why_unknown:'Inconnu ici : reste dehors', why_other:'Fait pour {other}', why_item:'Pas une pièce de corps ni de vêtement', why_shop:'Vendu en boutique : utilisez l’éditeur de tatouages', why_state:'Un état qu’aucun look n’utilise',
@@ -495,7 +497,7 @@
       kerNote:'Les PNJ enregistrés de Kerosene (PC) ou un dump de PNJ (menus PS5) marchent aussi : collez le fichier entier.', kerOne:'PNJ enregistré : {name}', kerMany:'{n} PNJ enregistrés ici. Choisissez-en un :', npcCodeBad:'Ce n’est pas un code de PNJ.', npcCodeTypo:'Ce code contient une faute.', npcAdded:'Ajouté à Mes PNJ.', npcFor:'Pour {who}', trial:'Essai',
       r_head:'Tête', r_eyes:'Yeux', r_eyecaps:'Paupières', r_teeth:'Dents', r_brows:'Sourcils', r_lashes:'Cils', r_hair:'Coiffure', r_haircolour:'Couleur des cheveux', r_hands:'Mains', r_feet:'Pieds', r_build:'Carrure', r_shape:'Forme du corps', r_complexion:'Teint', r_overlay:'Détail de peau', r_decal:'Maquillage ou marque', r_skinset:'Peau', r_bodydecal:'Marque du corps', r_tattoo:'Tatouage', r_garment:'Vêtements'},
     ru:{ids:'Собрать из ID', idsNote:'Вставьте ID деталей персонажа так, как ими делятся игроки (можно целое сообщение). Каждый ID попадёт в свою часть: лицо, волосы, тело, кожа, тату или одежда.',
-      idsFind:'Где найти ID:', byMic:'от Mic', idsPaste:'Вставьте ID сюда, например 0x9E2DD625', idsRead:'Прочитать ID', idsReading:'Читаем…', idsNone:'ID не найдено. ID — это 8 букв и цифр, например 0x9E2DD625.',
+      idsFind:'Где найти ID:', idsPaste:'Вставьте ID сюда, например 0x9E2DD625', idsRead:'Прочитать ID', idsReading:'Читаем…', idsNone:'ID не найдено. ID — это 8 букв и цифр, например 0x9E2DD625.',
       idsFailed:'Не удалось прочитать ID.', idsSum:'Для {who} подходит {ok} из {all} ID.', c_face:'Лицо', c_hair:'Волосы', c_body:'Тело', c_skin:'Кожа', c_tattoos:'Тату', c_clothes:'Одежда', c_out:'Нельзя использовать',
       known:'Известно: {list}', own:'Своё у {who}', game:'Есть в данных игры', never:'Не встречалось ни в одном образе', wear:'Одежда',
       why_unknown:'Здесь неизвестно: не добавляется', why_other:'Сделано для {other}', why_item:'Не деталь тела или одежды', why_shop:'Продаётся в магазинах: используйте редактор тату', why_state:'Состояние, которое не использует ни один образ',
@@ -704,7 +706,7 @@
     const e = h.esc, X = S.ids, R = X.res && X.n === n ? X.res : null, off = h.blocked(), who = w(WHO_KEY[n]), other = w(WHO_KEY[1 - n]);
     let out = head(nw(h, 'ids')) + `<p class="lkb-popnote"><em class="trial-chip">${e(nw(h, 'trial'))}</em> ${e(nw(h, 'idsNote'))}</p>`
       + `<p class="lkb-popnote" id="lkb-ids-ker">${e(nw(h, 'kerNote'))}</p>`   // 2.1.10 Saved NPCs (engine/npc_ids.py people)
-      + `<p class="lkb-popnote lkb-idsfind">${e(nw(h, 'idsFind'))} <button type="button" class="lkb-link" id="lkb-ids-site" data-action="openCredit" data-kind="i" data-id="mics">six.mics.dev</button> (${e(nw(h, 'byMic'))})</p>`
+      + `<p class="lkb-popnote lkb-idsfind">${e(nw(h, 'idsFind'))} <button type="button" class="lkb-link" id="lkb-ids-site" data-action="openCredit" data-kind="i" data-id="mics">six.mics.dev</button></p>`
       + howTo(h, 'eyes', 'ed_eyes') + howTo(h, 'ker', 'ed_kerosene')   // 2.1.17 How to: other eyes; a character from Kerosene (PC)
       + `<p class="lkb-popnote">${e(nw(h, 'npcFor', {who}))}</p><textarea id="lkb-ids-text" class="lkb-idstext" rows="5" maxlength="64000" spellcheck="false" placeholder="${e(nw(h, 'idsPaste'))}" aria-label="${e(nw(h, 'idsPaste'))}">${e(X.text)}</textarea>`
       + `<div class="lkb-cardrow"><button type="button" class="btn primary" id="lkb-ids-read" data-action="lkbIdsRead"${X.busy || !X.text.trim() ? ' disabled' : ''}>${h.icon(X.busy ? 'refresh' : 'check')}<span>${e(X.busy ? nw(h, 'idsReading') : nw(h, 'idsRead'))}</span></button></div>`;

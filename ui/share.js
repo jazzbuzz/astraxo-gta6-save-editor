@@ -3,6 +3,8 @@
 // code format codes like him? someone can share with others in our tool?", then "maybe we have to have its own tab and it
 // works properly"). Save Garage's own formats (Save Garage by NotHGM, GPL-3.0), so users of both tools can swap codes: SG1
 // and SG2 for outfits, SGV1 and SGV2 for vehicles (the 2s are the short codes of its 1.57.0).
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
 // A category of its own (app.js CATS 'share'), page(h), four parts in this order: Paste a code (POST /api/share_read), My
 // cars (POST /api/share_car_code), My outfits (POST /api/share_outfit_code) and Ready builds (POST /api/share_picks, pictures

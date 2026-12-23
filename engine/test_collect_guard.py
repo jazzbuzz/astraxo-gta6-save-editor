@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """All collectibles leaves Wyman's cars and the locked scan keys to the game (2026-12-10, the owner with Whiteshark:
 "the wynants cars need also to be excluded"; engine/money.py: _coll_guard, _coll_gate, _coll_open, collectible_items,
 _apply_collectibles). 1.2.4: Kenton's treasures wait for his two missions (money.kenton_held, Save Garage 1.60.0 by

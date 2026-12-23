@@ -18,3 +18,10 @@ venv/
 .vscode/
 .idea/
 .DS_Store
+# the pictures: not in the source since 2.1.26 (tools/get_pictures.py puts them here for a build)
+/engine/**/*.webp
+/engine/**/*.png
+/engine/**/*.jpg
+/ui/**/*.webp
+/ui/**/*.png
+/ui/**/*.jpg

@@ -4,6 +4,8 @@
 # Modified by Astra XO (JazzBuzz), 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
 # Reads Save Garage's engine/garmentfamilies.py, engine/garmentnames.py and engine/outfitdata.py.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 r"""Make engine\neon\garment_families.json from Save Garage's garment families (the owner, 2026-12-10: the Clothing page
 like Save Garage's, with credit). Display only: the page groups the colours of one garment on one card and draws each
 colour as a round dot. Nothing that checks or writes a save reads it.

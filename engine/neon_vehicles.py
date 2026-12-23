@@ -4,6 +4,8 @@
 # Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
 # TRACKER_PARTS / TRACKER_ROWS, police configurations and plate layout from Save Garage's engine/garage.py.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Vehicles for the phone list (0.4.0): what a save has, catalog vehicles added to the list the in-game phone (Scooter
 Bros) delivers from, and the undo of that. Our own Python, written from the save format. Every idea taken from Neon Tide
 0.5.18 (GPL-3.0-or-later, Desktop\\neon-tide-0.5.18\\neon-save-editor\\src) names its file and function in a comment, for

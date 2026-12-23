@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2.1.9 NPC clothes (Trial, engine/npcwear.py with engine/npcclothes_data.py): pieces only other characters of the game wear,
 for Lucia and Jason, each with its drawing record. Saves are only read; nothing is written back or sent.
 

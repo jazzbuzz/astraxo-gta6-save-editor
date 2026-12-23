@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2026-12-16 Outfit studio 2 (Trial): the room in a character's list of things (Items) for the clothes an outfit adds, and one
 more place rule. Nothing here writes a save by itself.
 

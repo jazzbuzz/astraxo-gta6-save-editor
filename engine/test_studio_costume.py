@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2026-12-13 (Trial): costume pieces in the Outfit editor (the owner, 2026-12-12: "add the missing pieces to the studio
 outfit", so he can build outfits like the community ones himself, piece by piece). engine/outfit_builder.py: a colour is a
 costume piece (its flag allow; the page marks it "Costume · Trial") when Save Garage's check (by NotHGM, GPL-3.0) refuses it

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Only programs of the user who runs the editor may use its page and its GarlicSaves relay (engine/same_user.py, 2026-12-12).
 
 A  the Linux table's addresses as the kernel writes them (IPv4, IPv6, IPv4 in IPv6 form)

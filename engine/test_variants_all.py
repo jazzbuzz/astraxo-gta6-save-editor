@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Weapon variants on every save of the account (2026-12-05 Trial): after the variants fix on the picked save,
 app._variants_other_saves fixes every other unlocked save of the same PS5 account that still hides variants (autosave
 too), starting from what is already prepared for it, and leaves the rest alone. Uses saves on this PC read only; the

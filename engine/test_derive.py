@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Offline test of the PS5 transfer key: garlic.Garlic.derive and garlic.OracleRelay, and how long the pairing side
 (vendor/poc/dt_pair.py) waits for it. No GarlicSaves, no PS5, no network: a fake GarlicSaves on a spare 127.0.0.1 port
 answers curl, scenario by scenario, and records every request.

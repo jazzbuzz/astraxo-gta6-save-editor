@@ -1,6 +1,8 @@
 # Own-user protected IPC. Native credentials stay inside the Xbox package process.
 # Signs and sends only: GETs of this account's Title Hub history, and requests under GTA VI's Connected Storage for this
 # account. Exits when Save Garage closes the pipe, or after a minute if nothing connects.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 param([Parameter(Mandatory=$true)][ValidatePattern('^[^"\r\n]+$')][string]$Metadata,
       [Parameter(Mandatory=$true)][ValidatePattern('^XboxSaveTransfer-[0-9a-f]{32}$')][string]$PipeName,
       [Parameter(Mandatory=$true)][ValidatePattern('^[^"\r\n]+$')][string]$ReadyFile)

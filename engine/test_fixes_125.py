@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """1.2.5 (2026-12-15): two fixes from the Save Garage audit. Uses saves on this PC read only; nothing is written back.
 - Ocean Beach Garage (1d285cdb, Save Garage 1.62.0 by NotHGM): no garage of the game. Never offered, never given
   (neon_properties), its spots never take a car (money._garage_spots), and a save that has it says so.

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Build from IDs (Trial, editor 2.1.3; the owner: "I want my users to be ... very smooth to find other, to build their own like [NPC]",
 "when they add like the hashes", "the same editors we are using ... not a new editor"). A list of piece ids as players share them
 (Mic Scripts' lists on their Discord, a whole message pasted as it is) read into the look of another character for Lucia or Jason:

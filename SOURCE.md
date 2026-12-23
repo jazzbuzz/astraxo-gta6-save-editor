@@ -1,12 +1,13 @@
 # Source code of each release
 
 The GTA app on the [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases) page carries the free
-editor in its `editor` folder. This table says which source each one is built from. Build it yourself with
-`tools/build_editor.ps1 -Kind free` (Windows, Python 3.13, PyInstaller); `tools/compare_build.py` checks a build
-against its source.
+editor in its `editor` folder. This table says which source each one is built from. Build it yourself (Windows, Python
+3.13, PyInstaller) with `tools/build_editor.ps1 -Kind free`; since 2.1.26 run `python -I tools/get_pictures.py` once before
+it, because the pictures are not in the source. `tools/compare_build.py` checks a build against its source.
 
 | GTA app release | Free editor inside | Source (tag or commit) | Checked |
 |---|---|---|---|
+| v2.1.26 | 2.1.26 | tag `source-2.1.26` | built from it; the pictures are listed in `tools/pictures.json`, not in the source |
 | v2.1.25 | 2.1.25 | tag `source-2.1.25` | built from it |
 | v2.1.24 | 2.1.24 | tag `source-2.1.24` | built from it |
 | v2.1.23 | 2.1.23 | tag `source-2.1.23` | built from it |

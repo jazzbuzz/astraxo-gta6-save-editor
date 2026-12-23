@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """JOH Hostess (blonde, fit): one card of Character Swap (Trial, editor 2.1.8). The owner, 2026-12-19: the look he tested and liked on
 his PS5 that night ("BELLA TEST 5"). One pick writes the whole look; "Back" gives the save back as it was, with the copy of the own
 look this editor keeps (characters.py THE WAY BACK).

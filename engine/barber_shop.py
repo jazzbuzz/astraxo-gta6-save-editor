@@ -3,6 +3,8 @@
 # Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 # Modified by Astra XO (JazzBuzz), 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """The barber's beards as the game wears them (1.2.7, Trial; package "barber"). Save Garage's Barber (engine/sgx164/barber.py,
 1.61.0, by NotHGM, GPL-3.0, unchanged) offers a bought beard only when it knows the look piece the game wears for it
 (BEARD_WORN: 6 of the 42 the barbers sell). The game's own saves on this PC show ten more, read only on 2026-12-16

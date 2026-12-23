@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2026-12-18 Trial: "Add clothing by item ID" in Create your outfit (ui/outfit-studio.js). The owner: "Yes, do that", on a
 user's "The item id bro like we used to" and the box Save Garage (by NotHGM) has for it ("Clothing item ID: use hex with or
 without 0x. Item IDs are not model or texture hashes"). Users find a piece on GTA VI Explorer (six.mics.dev, by Mic

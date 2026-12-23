@@ -11,6 +11,8 @@
 //   worn(n)  a name typed into the search ("Dook", "Mandy", "police"): a short list "Worn by Dook" under the normal results
 //            (POST /api/npc_pieces): each piece with its code, its kind, a copy button and the same badge. Display only.
 // app.js gives its helpers (ctx) and the Clothes page's state (wardUi), draws card(n) and worn(n), and asks click() first.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 window.CodesCard = ctx => {
   const {esc, icon, t, tv, button, picBox, wardUi, wardCode} = ctx;
   const x = (key, vars) => esc(tv(key, vars));
@@ -42,7 +44,7 @@ window.CodesCard = ctx => {
     const body = r.made ? tv('cdNpcBody', {who:r.made}) + (r.made !== who(n) ? ' ' + tv('cdNpcNotHers', {who:who(n)}) : '') : r.other ? t('cdNpcBodyOther') : '';
     // outfitSeen: real saves hold it in Lucia's or Jason's saved outfits, so "the game swaps it out" is not said for it
     const lines = [by, body, t('cdNpcNoShop'), seen(r.console, true, r.tryon), t('cdNpcNoRow'), r.outfitSeen ? tv('cdNpcOutfitSeen', {who:r.outfitSeen}) : t('cdNpcOutfit')].filter(Boolean);
-    const pic = r.pic ? `<span class="type-pic">${picBox('g', {pic:r.pic, credit:'via six.mics.dev (Mic Scripts)', square:true})}</span>` : `<span class="code-i" aria-hidden="true">${icon('lock')}</span>`;
+    const pic = r.pic ? `<span class="type-pic">${picBox('g', {pic:r.pic, credit:'cloth', square:true})}</span>` : `<span class="code-i" aria-hidden="true">${icon('lock')}</span>`;
     return `<div class="code-card on code-npc">${pic}<div class="code-main"><b>${esc(r.name || tv('cdCode', {code:H}))} <em class="code-npc-tag">${esc(t('cdNpcTag'))}</em> ${trial()}</b><small>${x('cdCodeOf', {code:H})}</small>`
       + `<ul class="code-facts">${lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`
       /* npcwear */
@@ -72,7 +74,7 @@ window.CodesCard = ctx => {
     const opts = (r.slots || []).map(z=>`<option value="${esc(z.slot)}" ${c.slot === z.slot ? 'selected' : ''}>${esc(z.label)}${z.slot === r.suggest ? ' ' + esc(t('cdSuggested')) : ''}</option>`).join('');
     const known = r.state === 'known';
     const about = known ? x('cdKnown', {made:r.made}) + (r.made !== who(n) ? ' ' + x('cdNotBody', {who:who(n)}) : '') : x('cdUnknown');
-    const pic = known && r.pic ? `<span class="type-pic">${picBox('g', {pic:r.pic, credit:'via six.mics.dev (Mic Scripts)', square:true})}</span>` : `<span class="code-i" aria-hidden="true">${icon('hanger')}</span>`;
+    const pic = known && r.pic ? `<span class="type-pic">${picBox('g', {pic:r.pic, credit:'cloth', square:true})}</span>` : `<span class="code-i" aria-hidden="true">${icon('hanger')}</span>`;
     return picked + `<div class="code-card on">${pic}<div class="code-main"><b>${esc(known && r.name ? r.name : tv('cdCode', {code:H}))} ${trial()}</b><small>${known && r.name ? x('cdCodeOf', {code:H}) + ' · ' : ''}${about}</small>
       <p class="code-warn">${icon('alert')}<span>${x('cdWarn')}</span></p>
       <div class="code-row"><select class="text-input code-slot" id="ward-code-slot" aria-label="${x('cdWhere')}">${c.slot ? '' : `<option value="" selected>${x('cdPickWhere')}</option>`}${opts}</select>${button(t('cdAdd'),'wardCodeAdd','row-btn primary',ctx.blocked() || !c.slot)}</div></div></div>`;

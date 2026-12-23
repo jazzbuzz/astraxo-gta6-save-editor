@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2.1.19 (the owner's SARC0001, 2026-12-20): a Replace or a Remove of a car that stood alone in its garage left that garage's
 ParentGuids entry with nothing under it; guns._view (Save Garage) then refused Lucia's inventory (inventory_damaged), and the
 Characters writer said 'layout' for her (also Wardrobe and gear, guns, consumables, ammo and garage parts were closed).

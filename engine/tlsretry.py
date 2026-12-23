@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """2.1.15: HTTPS for the 3D models and pictures (engine/stage3d.py, engine/sgpics.py) on every system.
 
 A Linux user (2026-12-19): "3D view is not available right now" for everything but the body sliders, and only some NPC

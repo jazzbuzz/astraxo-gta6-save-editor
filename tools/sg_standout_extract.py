@@ -4,6 +4,8 @@
 # Modified by Astra XO (JazzBuzz), 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
 # Reads Save Garage's engine/standoutdata.py and ui/art/standouts/.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 r"""Make engine\neon\standouts.json and engine\standouts\*.webp from Save Garage's standout vehicles (0.8.4, the
 owner's ask 2026-12-08: "Sure with their pictures as well"). Facts only: model, spec, item and preset hashes, the parts
 (the game's own words, in its order), the name, and DKSus17's photo of each car on his PS5. Save Garage's code is never

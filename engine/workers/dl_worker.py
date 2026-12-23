@@ -1,3 +1,6 @@
+# Started from gta6-save-editor by CoreyLyu76 (https://github.com/CoreyLyu76/gta6-save-editor), GPL-3.0; changed and extended by Astra XO since November 2026.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """下载子进程：连上 PS5，只下载指定游戏的存档，然后断开。stdout 每行一个 JSON 事件（poc 自己的日志行原样混在里面）。
 
 Only one PSN account is downloaded: `owner` if the app asks for one, otherwise the account that saved a GTA game

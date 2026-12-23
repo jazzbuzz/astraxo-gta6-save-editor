@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Get a per-installation GarlicSaves worker key (device authorization, same flow as GarlicTransfer v0.4.0).
 
 GarlicSaves revoked the shared key; each installation now asks for its own key and the user approves it once

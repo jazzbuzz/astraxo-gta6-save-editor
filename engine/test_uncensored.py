@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Uncensored outfits tab (2026-12-05, the owner's ask): the naked and underwear-only ready-made outfits carry
 uncensored=True in the outfits list (neon_outfits.UNCENSORED, and since 2026-12-11 an own outfit marked "adult" in
 rims/outfits.json) and the page shows them in a group of their own (ui/outfits.js). Display only.

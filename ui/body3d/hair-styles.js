@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 // Body Editor (Trial, 2026-12-16): what every barber style looks like, as numbers for hair.js. Astra XO, GPL-3.0.
 // Made by hair/gen_styles.py from the hair list (hairmap/styles.json: every style's picture, looked at, or its model name).
 // Hair: lengths in cm (top, sides, back), reach (how far long hair falls), fringe, part (the figure's own left/right),

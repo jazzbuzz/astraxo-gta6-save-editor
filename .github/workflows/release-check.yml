@@ -72,4 +72,5 @@ jobs:
         run: |
           $zip = @(Get-ChildItem "$env:RUNNER_TEMP\release\AstraXoGta6Editor-*.zip")
           if ($zip.Count -ne 1) { Write-Output "::error::Expected one AstraXoGta6Editor zip, found $($zip.Count)"; exit 1 }
+          if (Test-Path source\tools\get_pictures.py) { python -I source\tools\get_pictures.py --zip $zip[0].FullName }   # since 2.1.26 the source lists its pictures (sha256), the zip has them
           python checker\tools\check_release.py $zip[0].FullName --source source

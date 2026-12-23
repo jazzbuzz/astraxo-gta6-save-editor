@@ -6,6 +6,8 @@
 // to the body's bones by name and hides what other pieces cover (the game's layer masks); the way a look is put
 // together here (body, garments by item id, the body's own hair unless strand hair is worn, cull, frame) follows its
 // ui/app.js w3dApply. three.js 0.170 and meshoptimizer's decoder (MIT) are in ui/vendor, unchanged. See NOTICE.md.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
 // THE MODELS are Save Garage's, exported from the game's files and hosted at https://savegarage.dev/assets3d/. They
 // are never part of this app. Nothing is fetched until the switch (Stage3D.switchEl) is on: a user turns it on, under a

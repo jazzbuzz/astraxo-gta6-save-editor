@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 // Tattoos on the game's own figure (the Look builder, Trial, 2026-12-17). Astra XO, GPL-3.0.
 // The Body Editor's tattoo layer (body3d/ink.js: what is ink in a picture, the places on each body part, the shader) on
 // the body ui/stage3d.js shows. ink.js takes the figure's points, joints and marks from its own body file; here they are read from

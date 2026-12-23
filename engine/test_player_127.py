@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """1.2.7 Player & World (Trial): engine/player_world.py and its hooks in app.py.
 
 A  no save needed: the places offered, the hooks (/api/player, both /api/patch routes, the library editor refuses it),

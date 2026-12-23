@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Offline test of Community saves in the editor (engine/community.py and app.py's comm_* glue). No PS5, no Astra XO, no
 network: one fake server on a spare 127.0.0.1 port plays both Astra XO's loopback bridge (POST /community/pass) and the
 Astra XO server (/api/community/*). The full three-way run (the REAL worker + the REAL loader bridge) is the server's

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 # Says which kind a built editor folder is and exits 0 only when it is the kind asked for and every other check of
 # tools\compare_build.py passes too. compare_build.py reads the kind from the exe without running anything from it
 # (read-only). install_when_stopped.ps1 and update_app.ps1 run this (-Kind owner) before they put anything into

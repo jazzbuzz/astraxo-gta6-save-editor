@@ -1,3 +1,6 @@
+# Written by lm3dptfy (https://github.com/lm3dptfy), GPL-3.0; changed by Astra XO.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2026-12-14 Hair editor (Trial): Save Garage's Barber (engine/sgx/barber.py, by NotHGM, unchanged) through the app.
 Part A needs no save, PS5 or network (it runs on GitHub, CI_TESTS): every refusal of the Barber has words, a broken or
 wrong request is refused as barber_refused and never dropped, the library editor refuses hair, both /api/patch routes

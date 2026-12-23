@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Garages & properties (neon_properties, 2026-12-04): on every distinct decrypted save on this PC (read only, edits in
 memory): read() never fails; giving every garage the save lacks gives a save that loads and reads all 17 owned, with
 exactly the game's shape for each new garage (property under property_storage, container +1, garage_0N +2, the same

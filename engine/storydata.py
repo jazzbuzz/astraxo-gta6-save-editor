@@ -1,6 +1,8 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE-SaveGarage; see LICENSE.
 # https://github.com/NotHGM/save-garage, version 1.63.1. MODIFIED: only two tables of it, written here as plain data by Astra XO
 # (2026-12-16): engine/missions.py MISSIONS (id, title, chapter, optional, parts) and engine/storyblock.py GEARUP_GUNS.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """The story's missions in play order, and the long guns the mission Gear Up sells. Data only.
 
 MISSIONS: (mission id, title, chapter 1-5, optional, parts). A part is (completion record ids, stats owner): done when the

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2026-12-18 Trial: "Add clothing by item ID" in Create your outfit (engine/item_id.py, POST /api/outfit_item_id).
 
 Runs on about 20 decrypted saves of this PC (found as engine/test_outfit_studio.py finds them: ~/GTA6SaveEditor and

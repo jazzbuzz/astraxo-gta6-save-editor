@@ -2,6 +2,8 @@
 #
 # Contains data from Save Garage 1.63.1 by NotHGM (https://github.com/NotHGM/save-garage, GPL-3.0 with the additional
 # terms in NOTICE-SaveGarage): engine/sgx163/npcpiecedata.py. Based on Save Garage by NotHGM.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 #
 # Contains data from Kerosene (https://github.com/ACDevkit/Kerosene, tools/re/wardrobe_audit/npc_kit_items.json):
 #   MIT License

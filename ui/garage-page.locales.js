@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 'use strict';
 // 2026-12-11 The words of the Garage page (ui/garage-page.js) in the ten languages of ui/locales.js. {n}, {u}: numbers;
 // {car}: a car's name; {button}: the words on the Prepare changes button. Every language has every key (ui/selftest.cjs).

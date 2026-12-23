@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Max everything and the Clothing page's "all" buttons (2026-12-10 fix). The page ticks every piece its bulkOpen rule
 allows (ui/app.js: not owned, not dropped, not locked, no story piece, no hideout watch; trials are open) and sends the
 ticked 'more clothing' pieces as one 'garment' pick. The engine refused that list whole (not_in_catalog, the page's "A pick

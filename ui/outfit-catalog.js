@@ -13,6 +13,8 @@
 // a last pass, and the best matches first. The categories and the order of a style's colours follow Save Garage 1.57.0's
 // Outfit editor (Save Garage by NotHGM (https://github.com/NotHGM/save-garage), GPL-3.0 with the terms in
 // NOTICE-SaveGarage, changed).
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 (() => {
   // the page's categories, in the order of its tabs; the engine's eleven become fourteen (jackets, masks, gloves and gear
   // got their own place: nobody looked for gloves under "Other")

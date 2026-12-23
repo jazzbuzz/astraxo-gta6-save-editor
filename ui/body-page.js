@@ -1,8 +1,10 @@
 'use strict';
 // 2026-12-16 Body Editor (Trial, 1.2.7; the owner: "butter smooth dummy that can be customized and can go in save", "better than
 // Save Garage's", "a dot on the body so we can see what we are adjusting, something advanced"). A category of its own after
-// Characters. Left: the live 3D figure (ui/body3d/stage.js, loaded when the page opens; our own MakeHuman figure, CC0). Right:
+// Characters. Left: the live 3D figure (ui/body3d/stage.js, loaded when the page opens; the real Lucia and Jason, or an empty stage). Right:
 // Lucia | Jason, and the tabs Body, Hair, Beard (Jason), Saved.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
 // One truth: the body is Characters' own picks (ui/characters.js, CH.body: its small API) and the hair is the Hair editor's
 // basket.hair (through the host); nothing here keeps a copy of them. Prepare changes sends them with the existing code.
@@ -12,6 +14,9 @@
 // Butter smooth: while a slider is dragged the page is not drawn again; the figure follows every input event (stage.set,
 // soft springs in core.js) and the number shows the amount that will be written. On release the thumb glides to that amount
 // and only then is it picked (one draw of the page, a morph: scroll, focus and the stage stay).
+//
+// The user's view always wins (issue 32): the page asks the stage for a view only with {auto: true}, which never moves a view the
+// user chose; the mouse over a slider only lights its part. A click on a dot opens its slider beside the figure (ui.pop).
 //
 //   window.BodyPage.pane(host)            the category's HTML      .after(root, host)  after each draw: mount and feed the stage
 //   .action(action, el, host) -> bool     its bd* buttons          .input / .change(el, host), .key(event, host) -> bool
@@ -31,8 +36,10 @@
   ];
   // the figure's own regions (data.bodies[who].region) and the group a click on each opens
   const REGION = {back: 'back', belly: 'waist', butt: 'hips', calf: 'legs', chest: 'chest', forearm: 'arms', hip: 'hips', neck: 'back', obliques: 'waist', shoulder: 'arms', thigh: 'legs', 'upper arm': 'arms'};
+  // the engine's table got names for these three later: the figure, the groups and the words here know them by the game's own number, found by the slider's id
+  const LATE = {e6ddd8d7: '2651eb30', '7adb761f': '7de8f05d', '1f4b44fb': 'b0eae798'}, LATE_NAME = {'2651eb30': 'bdLate1', '7de8f05d': 'bdLate2', 'b0eae798': 'bdLate3'};
   const LIKELY = {'2651eb30': 'bdLikely1', '7de8f05d': 'bdLikely2', 'b0eae798': 'bdLikely3'};
-  const VIEWS = ['full', 'face', 'upper', 'waist', 'legs', 'arms', 'back'], POSES = ['relaxed', 'strong', 'proud', 'open'];
+  const VIEWS = ['full', 'face', 'upper', 'waist', 'legs', 'arms', 'back'], CHIPS = ['full', 'upper', 'waist', 'legs', 'arms'], SIDES = ['front', 'back', 'left', 'right'], POSES = ['relaxed', 'strong', 'proud', 'open'];
   const WEIGHTS = ['back', 'belly', 'butt', 'calf', 'chest', 'forearm', 'hip', 'neck', 'obliques', 'shoulder', 'thigh', 'upper arm'].map(p => 'Weight: ' + p);
   const MUSCLES = ['back', 'belly', 'biceps', 'butt', 'calf', 'chest', 'forearm', 'hip', 'neck', 'obliques', 'shoulder', 'thigh', 'triceps', 'upper arm'].map(p => 'Muscle: ' + p);
   // The simple view (the owner, 2026-12-16: "too many customizations at once is too much ... like in advanced, they can press
@@ -50,7 +57,7 @@
       E('legs', ['Weight: thigh', 'Weight: calf', 'Muscle: thigh', 'Muscle: calf'], 'Weight: thigh'), E('back', ['Weight: back', 'Muscle: back'], 'Weight: back')]
   ];
   const md = (n, key) => EASY[n].find(e => e.key === key) || null;                // a slider that moves many: 'weight' and 'muscle' are the whole body
-  const ADV_KEY = 'axo.bodyEditor.advanced.v1';
+  const ADV_KEY = 'axo.bodyEditor.advanced.v1', FREE_KEY = 'axo.bodyEditor.freeView.v1', DOTS_KEY = 'axo.bodyEditor.dots.v1';
   // Quick shapes: our own picks, inside the game's steps (each is snapped to an amount the game has); checked by picture
   const W = (v, more = {}) => ({...Object.fromEntries(WEIGHTS.map(n => [n, v])), ...more}), M = (v, more = {}) => ({...Object.fromEntries(MUSCLES.map(n => [n, v])), ...more});
   const QUICK = [
@@ -70,21 +77,19 @@
   // the figure and its words stay for everybody (the plan's rule): a preset whose name in the engine's data is not, is not offered here
   const ROUGH = /booty|boob|thicc|\u{1F351}|\u{1F346}/iu;
   // Lucia's own hair of before the story's haircut: the style and the colour the game itself gives her there (385 saves read)
-  const ORIG = {style: 'c3705dc9', colour: 'afa8b4c2'};
-  const FILTERS = ['all', 'short', 'medium', 'long', 'tied', 'braids', 'curly'];
-  // a style's length and kind: from its numbers in hair-styles.js (cm; gather, rows, curl), else from its name
-  const BRAIDS = new Set(['cornrows', 'twobraids', 'boxbraids', 'braid', 'locs', 'dutch']);
-  const byName = [[/buzz|crew|crop|fade|shav|bald|pixie|undercut|flat ?top|faux ?hawk|quiff|short|slick|side ?part|caesar|clean/i, 'short'], [/bob|mullet|curtain|shag|medium|mid|shoulder/i, 'medium'],
-    [/long|waist|very long/i, 'long'], [/pony|bun|knot|tied|half ?up|up ?do|updo|clip|top ?knot|space bun/i, 'tied'], [/braid|cornrow|loc|twist|plait/i, 'braids'], [/curl|afro|coil|wav|kink|frizz|perm/i, 'curly']];
 
   // ---- this page's own state (the picks themselves are Characters' and the Hair editor's)
-  const ui = {who: 0, tab: 'body', open: new Set(), view: 'full', bodyView: 'full', pose: 'relaxed', compare: 'off', dots: true, tape: false, sculpt: false, big: false, presetsAll: false, presetQ: '',
-    hairQ: '', hairF: 'all', hairPic: false, beardQ: '', more: {hair: 0, beard: 0}, code: '', codeBad: false, codeOk: '', mineName: '', mineGone: null, saySaved: '', peek: false};
-  const TABS = ['body', 'hair', 'beard', 'tattoos', 'saved'], MORE = 48;   // MORE: the cards "Show more" adds (2.0.2: every style and beard can be reached without a search)
+  const ui = {who: 0, tab: 'body', open: new Set(), view: 'full', home: 'full', free: true, pop: null, pose: 'relaxed', compare: 'off', dots: true, tape: false, sculpt: false, big: false, presetsAll: false, presetQ: '',
+    code: '', codeBad: false, codeOk: '', mineName: '', mineGone: null, saySaved: '', peek: false};
+  // 2026-12-22 (the owner: "Remove them. Just keep the body slider"): hair, beard and tattoos are the Look builder's only (app.js bodyFor)
+  const TABS = ['body', 'saved'];
   try { ui.adv = localStorage.getItem(ADV_KEY) === '1'; } catch { ui.adv = false; }   // the simple view first; the choice is kept on this PC
+  try { ui.free = localStorage.getItem(FREE_KEY) !== '0'; ui.dots = localStorage.getItem(DOTS_KEY) !== '0'; } catch { /* Free view and the dots start on */ }
+  const keep = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* this page only */ } };
   const hist = [[], []], fut = [[], []];
-  let stage = null, stageErr = '', stageLoading = false, stageSent = {}, styles = null, stylesAsked = false, hooked = false, hostNow = null;
-  const pics = new Map(), picQueue = [];   // quick shape pictures: `${who}:${id}` -> blob URL
+  let stage = null, stageErr = '', stageLoading = false, stageSent = {}, hooked = false, hostNow = null;
+  const pics = new Map(), picQueue = [];   // quick shape pictures: `${who}:${id}:${figure}` -> blob URL
+  const picKey = (n, id) => n + ':' + id + ':' + (stage?.shows?.() || '');
   let live = null;                         // a slider being dragged: {id | master, n, values (figure), start}
   let glide = 0, glideStop = null;                                                   // a thumb gliding to its amount, and how to stop it
 
@@ -99,11 +104,14 @@
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const reduced = () => { try { return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 
+  const touch = () => { try { return !!window.matchMedia?.('(pointer: coarse)').matches; } catch { return false; } };
+
   let tcache = null;                                                                  // the table of this draw (a slider moving reads it each frame)
   function table(host) {
     const B = api(host); if (!B) return [];
     if (tcache && tcache.lang === host.lang() && tcache.B === B) return tcache.list;
-    const list = B.table().map(s => {
+    const list = B.table().map(s0 => {
+      const late = LATE[s0.id], s = late ? {...s0, name: 'Other: control ' + late, label: say(host, LATE_NAME[late])} : s0;
       const am = s.opts.map(o => o[0]), lo = Math.min(0, ...am), hi = Math.max(...am), g = GROUPS.find(y => y.names.includes(s.name))?.id || 'extra';
       return {...s, lo, hi, group: g, fig: figName(s.name), likely: LIKELY[(/([0-9a-f]{8})$/.exec(s.name) || [])[1]] || ''};
     });
@@ -129,19 +137,24 @@
     const before = snapNow(host, n), was = fut[n].splice(0);                         // remembered first: the change draws the page (Undo on)
     hist[n].push(before);
     const done = fn();
+    if (done) { const now = snapNow(host, n); for (const k of ['hair', 'ink']) if (JSON.stringify(now[k]) === JSON.stringify(before[k])) delete before[k]; }   // a body code may bring hair and tattoos; else Undo leaves them alone (the Look builder's picks)
     if (!done) { hist[n].pop(); fut[n].push(...was); } else if (hist[n].length > 60) hist[n].shift();
     return done;
   }
   function back(host, n, from, to) {
     const s = from[n].pop(); if (!s) return false;
-    to[n].push(snapNow(host, n));
-    host.hairAll(n, s.hair); if (s.ink) host.tatAll?.(n, s.ink); api(host).restore(n, s.body);
+    const cur = snapNow(host, n); for (const k of ['hair', 'ink']) if (!s[k]) delete cur[k];
+    to[n].push(cur);
+    if (s.hair) host.hairAll(n, s.hair); if (s.ink) host.tatAll?.(n, s.ink); api(host).restore(n, s.body);
     return true;
   }
   // the tabs with files of their own (ui/body-tattoos.js, ui/body-share.js), and what they get from this page
   const TAT = () => window.BodyTattoos || null, SHARE = () => window.BodyShare || null;
-  const PAGE = {who: () => ui.who, step, off, stage: () => stage, redraw: host => (host.paint || host.render)(), again: () => redraw(hostNow), soft: host => (host.soft || host.render)(),
-    feed: () => { if (hostNow) feed(hostNow); }, view: v => { if (VIEWS.includes(v)) { ui.view = v; stageSent.view = null; } }};
+  const PAGE = {who: () => ui.who, picksShow: () => picksShow(), step, off, stage: () => stage && {seeInk: id => stage.seeInk?.(id, {auto: !askedInk})}, redraw: host => (host.paint || host.render)(), again: () => redraw(hostNow), soft: host => (host.soft || host.render)(),
+    feed: () => { if (hostNow) feed(hostNow); }, view: v => { if (VIEWS.includes(v)) goHome(v); }};
+  // the view this tab would like (Reset view goes there); the stage takes it only while the user has not chosen one
+  const goHome = v => { ui.home = v; stageSent.view = null; };
+  let askedInk = false;                                                               // "Show it on the body" was clicked: the user asks for that view
 
   // ---- the stage (ui/body3d/stage.js), made once and kept; the page's HTML is drawn again often, the stage never
   function stageWords(host) {                                                          // the stage's own keys (stage.js WORDS), and ours
@@ -150,16 +163,24 @@
     for (const k of ['bdStageLabel', 'bdDrag', 'bdLoading']) out[k] = say(host, k);
     return out;
   }
+  // the real Lucia and Jason (issue 32): the stage loads them the way the Look builder does (ui/stage3d.js), only while the user has that 3D
+  // switch on. Until then, and when they cannot load, the stage is empty and says why: the old dummy is never shown (the owner, 2026-12-22)
+  const live3d = () => { try { return window.Stage3D?.enabled?.() === true ? window.Stage3D.tools || null : null; } catch { return null; } };
+  const isReal = n => !!stage && (!stage.shows || stage.shows(n) === 'real');            // the real figure of this character stands there
+  const picksShow = () => !!stage && stage.picks !== false;                                    // may the figure wear a hair style, a beard or a tattoo that is only picked?
+  let bad3d = {};                                                                     // whose real figure could not be had: {lucia, jason}
+  function newStage() { bad3d = {}; if (!stage) return; closePop(); try { stage.dispose?.(); } catch { /* gone */ } stage = null; stageErr = ''; stageSent = {}; redraw(hostNow); }
   async function makeStage(host) {
     if (stage || stageLoading || stageErr) return;
     stageLoading = true;
     try {
+      if (host.owner?.() && window.Stage3D?.tools && window.Stage3D.choice?.() === null) window.Stage3D.setEnabled(true);   // the owner's build: on from the start, as in the Look builder (kept like a click)
       const base = host.base();
       if (!base && typeof window.BODY_STAGE_CREATE !== 'function') throw new Error('module');
       const make = typeof window.BODY_STAGE_CREATE === 'function' ? window.BODY_STAGE_CREATE : (await import(window.BODY_STAGE_URL || new URL('body3d/stage.js', base).href)).create;
-      const s = await make({base, words: stageWords(host), reduced: reduced() ? true : null, tattoo: id => hostNow?.tatUrl?.(id) || ''});
+      const s = await make({base, words: stageWords(host), reduced: reduced() ? true : null, tattoo: id => hostNow?.tatUrl?.(id) || '', live: live3d()});
       stage = s; stageSent = {};
-      s.on?.('pick', e => onPick(e)); s.on?.('hover', e => onHover(e)); s.on?.('sculpt', e => onSculpt(e)); s.on?.('lost', () => { stageSent = {}; });
+      s.on?.('pick', e => onPick(e)); s.on?.('hover', e => onHover(e)); s.on?.('sculpt', e => onSculpt(e)); s.on?.('dot', e => onDot(e)); s.on?.('moved', e => onMoved(e)); s.avoid?.(covered); s.on?.('lost', () => { stageSent = {}; }); s.on?.('live', e => { if (e?.who) bad3d[e.who] = e.ok === false; redraw(hostNow); });
     } catch (e) {
       const m = String(e?.message || e); stageErr = m === 'webgl' || m === 'data' ? m : 'module';
     }
@@ -176,12 +197,16 @@
     send('place', [n, ui.tab, ui.adv], () => { if (!live) stage.focus(null); });      // another figure, tab or view: no label of the last one stays
     const cmp = ui.adv ? ui.compare : 'off', tape = ui.adv && ui.tape, sculpt = ui.adv && ui.sculpt && !off(host, n);
     send('compare', cmp, () => stage.compare(cmp));
-    send('view', ui.view, () => stage.view(ui.view));
+    stage.pad?.(topPad);
+    send('free', ui.free, () => stage.free?.(ui.free));
+    send('view', ui.home, () => stage.view(ui.home, {auto: true}));
     send('pose', ui.pose, () => stage.pose(ui.pose));
-    const dl = (ui.dots || !ui.adv) && ui.tab === 'body' ? dotList(host) : null;      // the dots are the body's: not on the hair tabs
+    const dl = ui.dots && ui.tab === 'body' ? dotList(host) : null;      // the dots are the body's: not on the hair tabs
     send('dots', dl, () => stage.dots(dl));
+    stage.live?.(!!live); feedPop(host);
     send('tape', tape, () => stage.tape(tape));
     send('sculpt', sculpt, () => stage.sculpt(sculpt));
+    if (!picksShow()) return;
     const h = hairSpec(host, n);
     send('hair', h.hair, () => stage.hair(h.hair)); send('beard', h.beard, () => stage.beard(h.beard)); if (h.brows) send('brows', h.brows, () => stage.brows(h.brows));
     const ink = TAT()?.ink(host, n, ui.peek); if (ink) send('ink', [n, ink], () => { stage.ink?.(ink)?.then?.(r => TAT()?.drawn(r, PAGE), () => {}); });
@@ -226,26 +251,83 @@
       const y = easyOf(ui.who, e); if (!y) return;
       if (ui.tab !== 'body') { ui.tab = 'body'; redraw(host); }
       const el = document.getElementById('bd-m-' + y.key);
-      if (el) { el.focus({preventScroll: true}); el.closest('.bd-sl')?.scrollIntoView?.({block: 'nearest', behavior: reduced() ? 'auto' : 'smooth'}); if (y.dot) stage?.focus(figName(y.dot), {turn: true}); }
+      if (el) { closePop(); el.focus({preventScroll: true}); el.closest('.bd-sl')?.scrollIntoView?.({block: 'nearest', behavior: reduced() ? 'auto' : 'smooth'}); if (y.dot) stage?.focus(figName(y.dot)); }   // the part was clicked, so it is in sight: no turn
       return;
     }
     const s = e?.name ? table(host).find(y => y.fig === e.name || y.name === e.name) : null, g = GROUPS.find(y => y.id === (s?.group || REGION[e?.part]));
     if (!g) return;
-    ui.tab = 'body'; ui.open.add(g.id);
+    ui.tab = 'body'; ui.open.add(g.id); closePop();
     const t = s || table(host).find(y => y.name === g.main) || table(host).find(y => y.group === g.id);
     redraw(host);
     const el = t && document.getElementById('bd-sl-' + t.id);
-    if (el) { el.focus({preventScroll: true}); el.closest('.bd-sl')?.scrollIntoView?.({block: 'nearest', behavior: reduced() ? 'auto' : 'smooth'}); stage?.focus(t.fig, {turn: true}); }
+    if (el) { el.focus({preventScroll: true}); el.closest('.bd-sl')?.scrollIntoView?.({block: 'nearest', behavior: reduced() ? 'auto' : 'smooth'}); stage?.focus(t.fig); }
   }
+  // Sculpt, or a dot being dragged. Simple view: the easy slider of that part. Past the end there is no dead way back
   function onSculpt(e) {
-    const host = hostNow; if (!host || !e?.name || off(host, ui.who)) return;
-    const s = table(host).find(y => y.fig === e.name || y.name === e.name); if (!s) return;
-    if (!live || live.id !== s.id) live = {id: s.id, n: ui.who, start: amountNow(host, ui.who, s) ?? 0, values: figValues(host, ui.who), acc: 0};
-    live.acc = Number.isFinite(Number(e.total)) ? Number(e.total) : (live.acc || 0) + (Number(e.delta) || 0);   // the stage sends each step (delta) and the sum so far (total)
-    const v = clamp(live.start + live.acc, s.lo, s.hi), o = nearest(s, v);
+    const host = hostNow, n = ui.who; if (!host || !e?.name || off(host, n)) return;
+    const m = ui.adv ? null : easyOf(n, e), s = m ? null : table(host).find(y => y.fig === e.name || y.name === e.name); if (!m && !s) return;
+    const by = Number(e.delta) || 0;
+    if (m) {
+      if (live?.master !== m.key) live = null;
+      const start = live?.start || startOf(host, n, m), acc = clamp(start.mean + (live?.acc || 0) + by, m.lo, m.hi) - start.mean;
+      if (!e.done || live) { liveMaster(host, n, m.key, start.mean + acc); live.acc = acc; }
+      if (e.done) { live = null; const kits = Math.abs(acc) >= 0.05 ? masterKits(host, n, m.key, start.mean + acc, start) : {}; if (!Object.keys(kits).length || !commit(host, n, kits)) { stageSent.set = null; redraw(host); } }
+      return;
+    }
+    if (!live || live.id !== s.id) live = {id: s.id, n, start: amountNow(host, n, s) ?? 0, values: figValues(host, n), acc: 0};
+    const v = clamp(live.start + live.acc + by, s.lo, s.hi), o = nearest(s, v); live.acc = v - live.start;
     live.values[s.fig] = v; stage.set(live.values); stage.value(s.fig, o ? amt(o[0]) : '');
     showValue(host, s, v);
-    if (e.done) { const moved = Math.abs(live.acc) >= 0.05; live = null; if (moved && o) commit(host, ui.who, {[s.id]: o[1]}); else { stageSent.set = null; feed(host); } }   // a click without a drag changes nothing
+    if (e.done) { const moved = Math.abs(live.acc) >= 0.05; live = null; if (!(moved && o && commit(host, n, {[s.id]: o[1]}))) { stageSent.set = null; redraw(host); } }   // a click without a drag changes nothing
+  }
+  // the view changed: which framing is shown (none after the user's own zoom or move)
+  function onMoved(e) {
+    ui.view = e?.name || '';
+    for (const b of qa('.bd-top [data-view]')) { const on = b.dataset.view === ui.view; b.classList?.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  }
+  // a dot was clicked: its slider opens beside the figure; the view and the page stay where they are
+  function onDot(e) {
+    const host = hostNow; if (!host || !stage?.card) { onPick(e); return; }
+    const n = ui.who, m = ui.adv ? null : easyOf(n, e), s = m ? null : table(host).find(y => y.fig === e?.name || y.name === e?.name); if (!m && !s) return;
+    const id = m ? 'm-' + m.key : s.id;
+    ui.pop = {id, n, adv: ui.adv, name: e.name, key: !!e.key}; feedPop(host); stage.focus(e.name);
+    popEl?.querySelector?.('input')?.focus?.({preventScroll: true});
+  }
+  let popEl = null, popSig = '';
+  function closePop() { if (!ui.pop) return; ui.pop = null; popSig = ''; stage?.card?.(null); }
+  // what the slider of a card (or of a row) is: its range, its amount and its words; id: 'm-<key>' for one that moves many
+  function popNow(host, id, n) {
+    const m = /^m-/.test(id) ? md(n, id.slice(2)) : null, s = m ? null : byId(host, id), B = api(host);
+    if (m) { const v = masterValue(host, n, m.key); return v === null ? null : {label: say(host, 'bdE_' + m.key), v, lo: m.lo, hi: m.hi, text: amt(Math.round(v * 10) / 10), at: `data-bd-master="${m.key}"`}; }
+    if (!s) return null;
+    const kit = B.kit(n, s.id); return {label: s.label, v: kit ? B.amountOf(s.id, kit) ?? 0 : 0, lo: s.lo, hi: s.hi, text: kit ? B.text(s.id, kit) : say(host, 'bdAsGame'), at: `data-bd-sl="${s.id}"`};
+  }
+  function feedPop(host) {                                                             // the card follows the picks; it is drawn anew only for another slider
+    const p = ui.pop; if (!p) return;
+    if (!ui.dots || ui.tab !== 'body' || p.n !== ui.who || p.adv !== ui.adv || !stage?.card) { closePop(); return; }
+    if (live) return;
+    const c = popNow(host, p.id, p.n); if (!c) { closePop(); return; }
+    const dis = off(host, p.n), sig = [p.id, p.n, host.lang(), dis].join('|'), pct = v => ((v - c.lo) / (c.hi - c.lo)).toFixed(4);
+    if (popSig !== sig) {
+      popSig = sig; popEl ||= document.createElement('div'); popEl.className = 'bd-pop';
+      popEl.innerHTML = `<div class="bd-pop-in" role="group" aria-label="${host.esc(c.label)}" data-bd-row="${p.id}"><div class="bd-pop-h"><label for="bd-pop-r">${host.esc(c.label)}</label><output id="bd-pop-v" for="bd-pop-r"></output>`
+        + `<button type="button" class="bd-pop-x" id="bd-pop-x" data-action="bdPopClose" aria-label="${x(host, 'bdPopClose')}" title="${x(host, 'bdPopClose')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`
+        + `<input type="range" class="bd-range big" id="bd-pop-r" ${c.at} min="${c.lo}" max="${c.hi}" step="any" value="${c.v}" style="--z:${pct(0)};--p:${pct(c.v)}" ${dis ? 'disabled' : ''}></div>`;
+      stage.card(popEl, p.name);
+    }
+    const r = popEl.querySelector?.('input'), out = popEl.querySelector?.('output');
+    if (r) { r.value = String(c.v); r.style?.setProperty?.('--p', pct(c.v)); r.setAttribute('aria-valuetext', c.text); } if (out) out.textContent = c.text;
+  }
+  // how much of the stage's top the buttons take: the view bar, and the framings when they stand in a row that reaches the head (a
+  // phone). From the layout, not from the screen: the page may just be sliding in
+  function topPad() {
+    const top = qa('.bd-top')[0], b = qa('.bd-vbar')[0], v = qa('.bd-views')[0], w = stage?.el?.offsetWidth; if (!w || !b?.offsetHeight) return 0;
+    const last = v && top.offsetLeft + v.offsetWidth > w * 0.42 ? v : b; return top.offsetTop + last.offsetTop + last.offsetHeight;
+  }
+  // the places over the figure the card must keep free: the buttons (in the stage's own pixels)
+  function covered() {
+    const o = stage?.el?.getBoundingClientRect?.(); if (!o) return [];
+    return qa('.bd-top>*,.bd-tools,.bd-bottom>*,.bd-tape').map(e => e.getBoundingClientRect()).filter(r => r.width && r.height).map(r => ({x0: r.left - o.left - 6, y0: r.top - o.top - 6, x1: r.right - o.left + 6, y1: r.bottom - o.top + 6}));
   }
 
   // ---- drawing
@@ -254,36 +336,46 @@
     const B = api(host);
     if (!B) return `<p class="muted">${x(host, 'bdNone')}</p>`;
     const n = ui.who, T = table(host);
-    if (n === 1 && ui.tab === 'brows') ui.tab = 'hair';
-    if (n === 0 && ui.tab === 'beard') ui.tab = 'body';
-    // 2.0.0: the Body tab (the sliders) is no Trial any more (the owner tried them on his PS5); hair, beard, tattoos and saved bodies are
+    // 2.0.0: the Body tab (the sliders) is no Trial any more (the owner tried them on his PS5); saved bodies are
     const head = `<div class="bd-head"><div><h2>${x(host, 'bdName')}${trialTab() ? ` <em class="trial-chip">${host.esc(host.trial())}</em>` : ''}</h2><p class="muted small">${x(host, 'bdIntro')}</p></div></div>`;
     // 2.0.2 (the owner, 2026-12-17: "jason and lucia their photos are so small make the tabs premium"): two character cards, a big
     // photo in a ring, the name and what is picked for that one; the open one glows in its colour (Lucia pink, Jason blue)
     const who = `<div class="bd-who" role="group" aria-label="${x(host, 'bdWho')}">${[0, 1].map(w => { const k = whoCount(host, w);
       return `<button type="button" class="bd-wcard bd-w${w}${w === n ? ' on' : ''}" id="bd-who-${w}" data-action="bdWho" data-who="${w}" aria-pressed="${w === n}"><span class="bd-wpic">${host.face(w)}</span>`
         + `<span class="bd-wt"><b>${host.esc(host.who[w])}</b>${k ? `<small>${host.esc(host.tv('tabPicked', {n: k}))}</small>` : ''}</span></button>`; }).join('')}</div>`;
-    const tabs = TABS.filter(k => k !== 'beard' || n === 1).filter(k => k !== 'tattoos' || TAT());
-    const tabBar = `<div class="bd-tabs" role="tablist" aria-label="${x(host, 'bdTabs')}">${tabs.map(k => `<button type="button" role="tab" class="bd-tab${ui.tab === k ? ' on' : ''}" id="bd-tab-${k}" data-action="bdTab" data-tab="${k}" aria-selected="${ui.tab === k}" aria-controls="bd-panel"><span>${x(host, 'bdTab_' + k)}</span>${k === 'body' && B.changes(n).length ? `<small>${B.changes(n).length}</small>` : k === 'tattoos' ? (TAT().count(host, n) ? `<small>${TAT().count(host, n)}</small>` : '') : k !== 'body' && k !== 'saved' && hairCount(host, n, k) ? `<small>${hairCount(host, n, k)}</small>` : ''}</button>`).join('')}</div>`;
-    const body = ui.tab === 'hair' ? hairTab(host, n, 'hair') : ui.tab === 'beard' ? hairTab(host, n, 'beard') : ui.tab === 'tattoos' && TAT() ? TAT().tab(host, n, PAGE) : ui.tab === 'saved' ? savedTab(host, n) : bodyTab(host, n, T);
+    const tabBar = `<div class="bd-tabs" role="tablist" aria-label="${x(host, 'bdTabs')}">${TABS.map(k => `<button type="button" role="tab" class="bd-tab${ui.tab === k ? ' on' : ''}" id="bd-tab-${k}" data-action="bdTab" data-tab="${k}" aria-selected="${ui.tab === k}" aria-controls="bd-panel"><span>${x(host, 'bdTab_' + k)}</span>${k === 'body' && B.changes(n).length ? `<small>${B.changes(n).length}</small>` : ''}</button>`).join('')}</div>`;
+    const body = ui.tab === 'saved' ? savedTab(host, n) : bodyTab(host, n, T);
     return `<div class="bd-page${ui.big ? ' is-big' : ''}" id="bd-page"><div class="bd-grid"><div class="bd-left">${stageBox(host, n)}</div>`
       + `<div class="bd-right">${head}${who}${tabBar}<div class="bd-panel" id="bd-panel" role="tabpanel" aria-labelledby="bd-tab-${ui.tab}">${body}</div>${footer(host, n)}</div></div></div>`;
+  }
+  // the real figure is asked for once, with what it means: its models come from the internet. The words and the switch are ui/stage3d.js's own.
+  // Nothing else stands there until then, so this card cannot be closed
+  function real3d(host, n) {                                                          // (the page is drawn before the stage changes to the other character: ask for this one)
+    if (stage?.shows?.(n) !== 'none') return '';
+    const S3 = window.Stage3D, W = S3?.tools && S3.words?.(host.lang()); if (!W?.show) return `<p class="bd-msg" role="status">${x(host, 'bdNoFigure')}</p>`;
+    const t = s => host.esc(String(s).replace(/\{who\}/g, host.who[n])), on = S3.enabled?.() === true; if (on && !bad3d[WHO_KEY[n]]) return '';
+    return `<div class="bd-real" role="group" aria-label="${t(W.show)}"><p>${t(on ? W.failed : W.askNote)}</p><button type="button" class="btn primary" id="bd-real-go" data-action="bdReal">${t(on ? W.retry : W.show)}</button></div>`;
   }
   function stageBox(host, n) {
     const msg = stageErr ? `<p class="bd-msg" role="status">${x(host, stageErr === 'webgl' ? 'bdNoWebgl' : 'bdNoFigure')}</p>` : !stage ? `<p class="bd-msg bd-wait" role="status"><span class="bd-spin" aria-hidden="true"></span>${x(host, 'bdLoading')}</p>` : '';
     const dis = stage ? '' : 'disabled';
-    const views = `<div class="bd-views" role="group" aria-label="${x(host, 'bdCamera')}">${VIEWS.map(v => `<button type="button" class="bd-chip${ui.view === v ? ' on' : ''}" id="bd-view-${v}" data-action="bdView" data-view="${v}" aria-pressed="${ui.view === v}" ${dis}>${x(host, 'bdView_' + v)}</button>`).join('')}</div>`;
+    const chip = v => `<button type="button" class="bd-chip${ui.view === v ? ' on' : ''}" id="bd-view-${v}" data-action="bdView" data-view="${v}" aria-pressed="${ui.view === v}" ${dis}>${x(host, 'bdView_' + v)}</button>`;
+    const views = `<div class="bd-views" role="group" aria-label="${x(host, 'bdCamera')}">${CHIPS.map(chip).join('')}</div>`;
+    // the view bar: Free view, the quick views, Reset view (issue 32)
+    const bar = `<div class="bd-vbar" role="group" aria-label="${x(host, 'bdViewBar')}"><button type="button" class="bd-chip bd-sw bd-freesw${ui.free ? ' on' : ''}" id="bd-free" data-action="bdFree" aria-pressed="${ui.free}" title="${x(host, 'bdFreeSay')}" ${dis}><i aria-hidden="true"></i>${x(host, 'bdFree')}</button>`
+      + `<span class="bd-quickv">${SIDES.map(v => `<button type="button" class="bd-chip" id="bd-side-${v}" data-action="bdSide" data-side="${v}" ${dis}>${x(host, 'bdSide_' + v)}</button>`).join('')}${chip('face')}</span>`
+      + `<button type="button" class="bd-chip bd-resetv" id="bd-resetv" data-action="bdResetView" ${dis}>${x(host, 'bdResetView')}</button></div>`;
     const ico = (action, icon, label, more = '', on = null) => `<button type="button" class="bd-ibtn${on ? ' on' : ''}" id="bd-${action.slice(2).toLowerCase()}" data-action="${action}" ${more} aria-label="${host.esc(label)}" title="${host.esc(label)}"${on === null ? '' : ` aria-pressed="${!!on}"`} ${dis}>${icon}</button>`;
     const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
     const tools = `<div class="bd-tools">${ico('bdTurnL', svg('M9 7H4V2M4.6 7A9 9 0 1 1 3 12'), say(host, 'bdTurnL'))}${ico('bdTurnR', svg('M15 7h5V2M19.4 7A9 9 0 1 0 21 12'), say(host, 'bdTurnR'))}`
       + (!ui.adv ? '</div>' : '') + (!ui.adv ? '' : `<label class="bd-pose"><span class="sr">${x(host, 'bdPose')}</span><select id="bd-pose" data-bd-pose="1" aria-label="${x(host, 'bdPose')}" ${dis}>${POSES.map(p => `<option value="${p}" ${ui.pose === p ? 'selected' : ''}>${x(host, 'bdPose_' + p)}</option>`).join('')}</select></label>`
       + `${ico('bdBig', svg(ui.big ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'), say(host, ui.big ? 'bdBigOff' : 'bdBig'), '', ui.big)}</div>`);
-    const sw = (action, key, on) => `<button type="button" class="bd-chip bd-sw${on ? ' on' : ''}" id="bd-${key}" data-action="${action}" aria-pressed="${!!on}" ${dis}><i aria-hidden="true"></i>${x(host, 'bdSw_' + key)}</button>`;
+    const sw = (action, key, on, id = key) => `<button type="button" class="bd-chip bd-sw${on ? ' on' : ''}" id="bd-${id}" data-action="${action}" aria-pressed="${!!on}" ${dis}><i aria-hidden="true"></i>${x(host, 'bdSw_' + key)}</button>`;
     const cmp = `<div class="bd-cmp" role="group" aria-label="${x(host, 'bdCompare')}"><button type="button" class="bd-chip bd-before" id="bd-before" data-action="bdBefore" aria-pressed="${ui.peek}" title="${x(host, 'bdBeforeHold')}" ${dis}>${x(host, 'bdBefore')}</button>${(ui.adv ? ['off', 'ghost', 'split'] : []).map(k => `<button type="button" class="bd-chip${ui.compare === k ? ' on' : ''}" id="bd-cmp-${k}" data-action="bdCompare" data-cmp="${k}" aria-pressed="${ui.compare === k}" ${dis}>${x(host, 'bdCmp_' + k)}</button>`).join('')}</div>`;
-    const bottom = `<div class="bd-bottom">${cmp}${ui.adv ? `<div class="bd-sws" role="group" aria-label="${x(host, 'bdShow')}">${sw('bdDots', 'dots', ui.dots)}${sw('bdTape', 'tape', ui.tape)}${sw('bdSculpt', 'sculpt', ui.sculpt)}</div>` : ''}</div>`;
-    const tape = ui.tape && ui.adv && stage ? `<div class="bd-tape" id="bd-tapebox" aria-live="polite">${tapeHtml(host)}</div>` : '';
-    return `<div class="bd-stagebox${ui.big ? ' big' : ''}${ui.adv ? ' adv' : ''}" id="bd-stagebox" role="region" aria-label="${x(host, 'bdStageLabel')}"><div class="bd-stage-host" id="bd-stage-host"></div>${msg}${views}${tools}${tape}${bottom}`
-      + `<p class="bd-credit3d">${x(host, 'bdFigCredit')}</p>${ui.sculpt && ui.adv && stage ? `<p class="bd-hint">${x(host, 'bdSculptHint')}</p>` : ''}</div>`;
+    const bottom = `<div class="bd-bottom">${cmp}${ui.adv ? `<div class="bd-sws" role="group" aria-label="${x(host, 'bdShow')}">${sw('bdDots', 'dots', ui.dots)}${sw('bdTape', 'tape', ui.tape)}${sw('bdSculpt', 'sculpt', ui.sculpt)}</div>` : ui.tab === 'body' ? `<div class="bd-sws">${sw('bdDots', 'dots', ui.dots, 'dotsw')}</div>` : ''}</div>`;
+    const tape = ui.tape && ui.adv && isReal(n) ? `<div class="bd-tape" id="bd-tapebox" aria-live="polite"></div>` : '';            // (after() fills it)
+    return `<div class="bd-stagebox${ui.big ? ' big' : ''}${ui.adv ? ' adv' : ''}" id="bd-stagebox" role="region" aria-label="${x(host, 'bdStageLabel')}"><div class="bd-stage-host" id="bd-stage-host"></div>${msg}<div class="bd-top">${bar}${views}</div>${tools}${tape}${real3d(host, n)}${bottom}`
+      + `<p class="bd-how">${x(host, ui.sculpt && ui.adv && stage ? 'bdSculptHint' : !ui.free ? 'bdDrag' : touch() ? 'bdHowTouch' : 'bdHow')}</p></div>`;
   }
   function tapeHtml(host) {
     let m = null; try { m = stage?.measure?.(); } catch { m = null; }
@@ -305,7 +397,7 @@
   function advButton(host, tab) {
     const a = ui.adv, ico = a ? 'M4 6h16M4 12h10M4 18h6' : 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4';
     return `<button type="button" class="bd-adv${a ? ' on' : ''}" id="bd-adv" data-action="bdAdv" aria-pressed="${a}"><span class="bd-adv-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${ico}"/></svg></span>`
-      + `<span class="bd-adv-t"><b>${x(host, a ? 'bdSimple' : 'bdAdv')}</b><small>${x(host, a ? 'bdSimpleSub' : 'bdAdvSub_' + (tab === 'hair' || tab === 'beard' ? 'more' : tab))}</small></span><svg class="bd-adv-go" viewBox="0 0 24 24" aria-hidden="true"><path d="${a ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'}"/></svg></button>`;
+      + `<span class="bd-adv-t"><b>${x(host, a ? 'bdSimple' : 'bdAdv')}</b><small>${x(host, a ? 'bdSimpleSub' : 'bdAdvSub_' + tab)}</small></span><svg class="bd-adv-go" viewBox="0 0 24 24" aria-hidden="true"><path d="${a ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'}"/></svg></button>`;
   }
   // a slider: name, what it does, the live amount, a mark at 0, its own Undo; filled from 0 towards the amount
   function slider(host, n, s) {
@@ -337,8 +429,8 @@
     const B = api(host), dis = off(host, n), q = QUICK[n];
     const kitsOf = v => { const out = {}; for (const s of T) if (Object.hasOwn(v, s.name)) { const o = nearest(s, v[s.name]); if (o) out[s.id] = o[1]; } return out; };
     const same = kits => T.every(s => (kits[s.id] || '') === B.kit(n, s.id));
-    const quick = `<section class="bd-sec" aria-labelledby="bd-q-h"><h3 id="bd-q-h">${x(host, 'bdQuick')}</h3><div class="bd-quick">${q.map(y => { const on = same(kitsOf(y.v)), pic = pics.get(n + ':' + y.id);
-      return `<button type="button" class="bd-qs${on ? ' on' : ''}" id="bd-qs-${y.id}" data-action="bdQuick" data-id="${y.id}" aria-pressed="${on}" ${dis ? 'disabled' : ''}><span class="bd-qs-pic" aria-hidden="true">${pic ? `<img src="${pic}" alt="">` : `<span class="bd-qs-ph"></span>`}</span><span class="bd-qs-name">${x(host, 'bdQ_' + y.id)}</span></button>`; }).join('')}</div></section>`;
+    const quick = `<section class="bd-sec" aria-labelledby="bd-q-h"><h3 id="bd-q-h">${x(host, 'bdQuick')}</h3><div class="bd-quick">${q.map(y => { const on = same(kitsOf(y.v)), pic = pics.get(picKey(n, y.id));
+      return `<button type="button" class="bd-qs${on ? ' on' : ''}" id="bd-qs-${y.id}" data-action="bdQuick" data-id="${y.id}" aria-pressed="${on}" ${dis ? 'disabled' : ''}>${stage?.shows?.() === 'none' ? '' : `<span class="bd-qs-pic" aria-hidden="true">${pic ? `<img src="${pic}" alt="">` : `<span class="bd-qs-ph"></span>`}</span>`}<span class="bd-qs-name">${x(host, 'bdQ_' + y.id)}</span></button>`; }).join('')}</div></section>`;
     const P = B.presets(n).filter(p => !p.sameAs && !ROUGH.test(p.name)), qq = ui.presetQ.trim().toLowerCase(), hit = P.filter(p => !qq || p.name.toLowerCase().includes(qq)), show = ui.presetsAll || qq ? hit : hit.slice(0, 10);
     const presets = P.length ? `<section class="bd-sec" aria-labelledby="bd-p-h"><h3 id="bd-p-h">${x(host, 'bdGame')} <small class="muted">${P.length}</small></h3><p class="muted small">${x(host, 'bdGameNote')}</p>`
       + (P.length > 10 ? `<input type="search" class="ch-q bd-q" id="bd-preset-q" maxlength="40" autocomplete="off" spellcheck="false" value="${host.esc(ui.presetQ)}" placeholder="${x(host, 'bdSearchBody')}" aria-label="${x(host, 'bdSearchBody')}">` : '')
@@ -354,78 +446,13 @@
     return advButton(host, 'body') + whyLine(host, n) + fit + quick + presets + whole + `<section class="bd-sec" aria-labelledby="bd-parts-h"><h3 id="bd-parts-h">${x(host, 'bdParts')}</h3><p class="muted small">${x(host, 'bdPartsNote')}</p>${groups}</section>`;
   }
 
-  // ---- Hair and Beard: the Hair editor's picks (basket.hair), the same offer and pictures (/api/barber)
-  const KINDS = {hair: [['style', 'colour'], ['style', 'colour']], beard: [[], ['beard', 'beardColour']]};
+  // ---- the hair of the save and what is picked for it (/api/barber), for the figure
   const charOf = (d, n) => Array.isArray(d?.characters) ? d.characters.find(c => c.key === ['lucia', 'jason'][n]) || null : null;
-  const offer = (d, n, kind) => Array.isArray(d?.offer?.[['lucia', 'jason'][n]]?.[kind]) ? d.offer[['lucia', 'jason'][n]][kind] : [];
-  const KIND_OF = {hair: ['style', 'colour', 'brows', 'lashes'], beard: ['beard', 'beardColour']};
-  function hairCount(host, n, tab) {                                                  // the Hair tab: with the parts from other characters (2.0.2)
-    const m = host.hair(n); if (!m) return 0;
-    return KIND_OF[tab === 'beard' ? 'beard' : 'hair'].filter(k => m.has(k)).length + (tab === 'beard' ? 0 : host.partsCount?.(n) || 0);
-  }
-  // what is picked for one character on this page: the body, hair and beard, tattoos, parts from other characters (its card says it)
+  // what is picked for one character on this page: its body (its card says it)
   function whoCount(host, n) {
     const s = api(host)?.sent(n);
-    return (s === 'reset' ? 1 : s ? Object.keys(s).length : 0) + (host.hair(n)?.size || 0) + (TAT()?.count(host, n) || 0) + (host.partsCount?.(n) || 0);
+    return s === 'reset' ? 1 : s ? Object.keys(s).length : 0;
   }
-  function kindOfStyle(o) {
-    const st = styles?.[o.id], set = new Set();
-    if (st && !st.kind) {
-      const g = st.gather && typeof st.gather === 'object' ? st.gather : null, len = Math.max(Number(st.top) || 0, Number(st.sides) || 0, Number(st.back) || 0, Number(g?.length) || 0);
-      const braided = BRAIDS.has(st.family) || BRAIDS.has(g?.type) || !!st.rows;
-      set.add(len <= 9 ? 'short' : len <= 25 && !/chest|midback|waist/.test(st.reach || '') ? 'medium' : 'long');
-      if (braided) set.add('braids'); else if (g || st.family === 'halfup') set.add('tied');
-      if ((Number(st.curl) || 0) >= 0.55 || st.family === 'afro') set.add('curly');
-      return set;
-    }
-    for (const [re, k] of byName) if (re.test(o.name || '')) set.add(k);
-    return set;
-  }
-  function swatch(d, id) { const sw = (d?.swatches?.[id] || []).filter(v => HEX6.test(v || '')); return sw.length ? sw : null; }
-  function hairTab(host, n, tab) {
-    if (!stylesAsked && host.base()) { stylesAsked = true; try { import(new URL('body3d/hair-styles.js', host.base()).href).then(m => { styles = m.STYLES || null; redraw(hostNow); }, () => {}); } catch { /* no modules here: names decide the filters */ } }
-    const a = host.barber(), who = host.who[n];
-    // 2.0.2 what the Hair page had: the link to Game8's list (its terms) and, in the Hair tab, the parts from other characters (ui/look-parts.js)
-    const head = `<p class="muted small bd-credit">${x(host, 'bdHairCredit')} <button type="button" class="tt-src" data-action="openCredit" data-kind="h" data-id="game8">${host.esc(host.t('bbG8Link'))}</button></p>`;
-    const lp = tab === 'hair' ? host.parts?.(n) || '' : '', parts = lp ? `<section class="bd-sec bd-parts">${lp}</section>` : '';
-    if (!a || a.loading || (!a.data && !a.error)) { host.loadBarber(); return head + `<p class="muted">${x(host, 'bdHairLoading')}</p>` + parts; }
-    const d = a.data, c = charOf(d, n);
-    if (a.error || !c || !d?.offer) return head + `<p class="bd-why">${host.esc(a.error || say(host, 'bdHairCant'))}</p>` + parts;
-    const stop = host.hairWhy(n);
-    if (stop) return head + `<p class="bd-why" role="status">${host.esc(stop)}</p>` + parts;
-    const dis = host.blocked(), pick = host.hair(n) || new Map(), sketch = `<p class="bd-note small">${x(host, 'bdSketch')}</p>`;
-    const other = host.lookOn(n) ? `<p class="bd-note small">${host.esc(host.t('bbOtherLook') ? host.tv('bbOtherLook', {who}) : '')}</p>` : '';
-    const [kStyle, kColour] = tab === 'beard' ? ['beard', 'beardColour'] : ['style', 'colour'];
-    const now = kind => pick.get(kind) || c.current?.[kind]?.id || '';
-    // the cards: search, filters (hair), with picture
-    const q = (tab === 'beard' ? ui.beardQ : ui.hairQ).trim().toLowerCase();
-    let list = offer(d, n, kStyle).filter(o => o && typeof o.id === 'string');
-    const filt = tab === 'hair' && ui.adv ? `<div class="bd-filters" role="group" aria-label="${x(host, 'bdFilter')}">${FILTERS.map(f => `<button type="button" class="bd-chip${ui.hairF === f ? ' on' : ''}" id="bd-hf-${f}" data-action="bdHairF" data-f="${f}" aria-pressed="${ui.hairF === f}">${x(host, 'bdF_' + f)}</button>`).join('')}</div>` : '';
-    if (tab === 'hair' && ui.adv && ui.hairF !== 'all') list = list.filter(o => kindOfStyle(o).has(ui.hairF));
-    if (ui.hairPic && ui.adv) list = list.filter(o => o.pic || o.alike?.length);
-    if (q) list = list.filter(o => String(o.name).toLowerCase().includes(q));
-    list.sort((p, r) => (p.id === now(kStyle) ? -1 : 0) - (r.id === now(kStyle) ? -1 : 0) || (p.pic ? 0 : p.alike?.length ? 1 : 2) - (r.pic ? 0 : r.alike?.length ? 1 : 2));
-    const card = o => { const on = now(kStyle) === o.id, picked = pick.get(kStyle) === o.id, worn = c.current?.[kStyle]?.id === o.id;
-      const pic = o.pic ? host.picBox('h', o) : o.alike?.length && HEX8.test(o.alike[0].pic || '') ? host.picBox('h', {pic: o.alike[0].pic, credit: o.credit || ''}) : `<span class="bd-hair-ph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3c-5 0-7 4-7 8v6h2v-5c0-2 2-4 5-4s5 2 5 4v5h2v-6c0-4-2-8-7-8Z"/></svg></span>`;
-      const tag = picked ? `<em class="bd-tag new">${x(host, 'bdNew')}</em>` : worn ? `<em class="bd-tag">${x(host, 'bdWearing')}</em>` : '';
-      return `<button type="button" class="bd-hcard${on ? ' on' : ''}" id="bd-h-${host.esc(kStyle)}-${host.esc(o.id)}" data-action="bdHair" data-kind="${host.esc(kStyle)}" data-id="${host.esc(o.id)}" aria-pressed="${on}" ${dis || worn && !picked ? 'disabled' : ''}><span class="bd-hpic">${pic}${o.credit && (o.pic || o.alike?.length) ? `<span class="tt-credit">${host.esc(o.credit)}</span>` : ''}${tag}</span><b>${host.esc(o.name)}</b>${!o.pic && o.alike?.length ? `<small>${x(host, 'bdAlike')}</small>` : o.source !== 'barber' && !o.tested && !worn ? `<small>${x(host, 'bdUntried')}</small>` : ''}</button>`; };
-    const search = `<div class="bd-hsearch"><input type="search" class="ch-q bd-q" id="bd-${tab}-q" maxlength="40" autocomplete="off" spellcheck="false" value="${host.esc(tab === 'beard' ? ui.beardQ : ui.hairQ)}" placeholder="${x(host, tab === 'beard' ? 'bdSearchBeard' : 'bdSearchHair')}" aria-label="${x(host, tab === 'beard' ? 'bdSearchBeard' : 'bdSearchHair')}">${ui.adv ? `<label class="ch-switch bd-picsw"><input type="checkbox" id="bd-hpic" data-bd-hpic="1" ${ui.hairPic ? 'checked' : ''}><span>${x(host, 'bdF_pic')}</span></label>` : ''}</div>`;
-    const colours = offer(d, n, kColour).filter(o => o && typeof o.id === 'string');
-    const dots = colours.length ? `<section class="bd-sec" aria-labelledby="bd-c-h"><h3 id="bd-c-h">${x(host, tab === 'beard' ? 'bdBeardColour' : 'bdHairColour')}</h3><div class="bd-swatches">${colours.map(o => { const sw = swatch(d, o.id), on = now(kColour) === o.id, worn = c.current?.[kColour]?.id === o.id;
-      return `<button type="button" class="bd-swatch${on ? ' on' : ''}" id="bd-c-${host.esc(kColour)}-${host.esc(o.id)}" data-action="bdHair" data-kind="${host.esc(kColour)}" data-id="${host.esc(o.id)}" aria-pressed="${on}" aria-label="${host.esc(o.name)}" title="${host.esc(o.name)}" style="--a:${sw ? sw[0] : '#555'};--b:${sw ? sw[1] || sw[0] : '#555'}" ${dis || worn && pick.get(kColour) !== o.id ? 'disabled' : ''}><i aria-hidden="true"></i></button>`; }).join('')}</div><p class="muted small" id="bd-c-name">${host.esc(colours.find(o => o.id === now(kColour))?.name || c.current?.[kColour]?.name || '')}</p></section>` : '';
-    const small = kind => { const L = offer(d, n, kind).filter(o => o && typeof o.id === 'string'); if (!L.length || !c.current?.[kind]) return '';
-      return `<section class="bd-sec" aria-labelledby="bd-k-${kind}"><h3 id="bd-k-${kind}">${host.esc(host.t('bbK' + kind) || kind)}</h3><div class="bd-presets">${L.map(o => { const on = now(kind) === o.id, worn = c.current?.[kind]?.id === o.id;
-        return `<button type="button" class="bd-pre${on ? ' on' : ''}" id="bd-k-${kind}-${host.esc(o.id)}" data-action="bdHair" data-kind="${kind}" data-id="${host.esc(o.id)}" aria-pressed="${on}" ${dis || worn && pick.get(kind) !== o.id ? 'disabled' : ''}><b>${host.esc(o.name)}</b></button>`; }).join('')}</div></section>`; };
-    const many = (ui.adv ? 60 : 24) + ui.more[tab];
-    const isOrig = Object.entries(ORIG).every(([k, id]) => now(k) === id), hasOrig = tab === 'hair' && n === 0 && Object.entries(ORIG).every(([k, id]) => offer(d, n, k).some(o => o.id === id));
-    const orig = hasOrig ? `<section class="bd-sec bs-orig" id="bd-orig-box"><span><b>${x(host, 'bsOrig')}</b><small>${x(host, 'bsOrigNote')}</small></span><button type="button" class="btn small-btn" id="bd-orig" data-action="bdOrig" ${dis || isOrig ? 'disabled' : ''}>${x(host, isOrig ? 'bdWearing' : 'bsOrigOn')}</button></section>` : '';
-    // 2.0.2 the Hair page's "Clear": every hair (or beard) pick of this character back, one step of Undo
-    const undoAll = KIND_OF[tab].some(k => pick.has(k)) ? `<button type="button" class="bd-link bd-undoall" id="bd-${tab}-undo" data-action="bdHairClear" data-tab="${tab}" ${dis ? 'disabled' : ''}>${x(host, tab === 'beard' ? 'bdBeardUndoAll' : 'bdHairUndoAll')}</button>` : '';
-    return (ui.adv ? advButton(host, tab) : '') + head + sketch + other + orig + `<section class="bd-sec" aria-labelledby="bd-s-h"><h3 id="bd-s-h">${x(host, tab === 'beard' ? 'bdBeards' : 'bdStyles')} <small class="muted">${list.length}</small></h3>${search}${filt}`
-      + (list.length ? `<div class="bd-hgrid">${list.slice(0, many).map(card).join('')}</div>${list.length > many ? `<button type="button" class="ch-more bt-more" id="bd-${tab}-more" data-action="bdHairMore" data-tab="${tab}">${x(host, 'btMore', {n: Math.min(MORE, list.length - many)})}</button>` : ''}` : `<p class="muted small">${x(host, 'bdNoMatch')}</p>`) + undoAll + `</section>`
-      + dots + (tab === 'hair' && n === 0 && ui.adv ? small('brows') + small('lashes') : '') + parts + (ui.adv ? '' : advButton(host, tab));
-  }
-
   // ---- Saved: My bodies (this PC), the body code, a picture
   function mine() { try { const v = JSON.parse(localStorage.getItem(MINE_KEY) || '[]'); return Array.isArray(v) ? v.filter(b => b && typeof b.id === 'string' && typeof b.name === 'string' && (b.who === 0 || b.who === 1) && typeof b.code === 'string') : []; } catch { return []; } }
   function keepMine(list) { try { localStorage.setItem(MINE_KEY, JSON.stringify(list.slice(0, MINE_MOST))); return true; } catch { return false; } }
@@ -437,7 +464,7 @@
       + `<span class="bd-mine-t"><input type="text" class="bd-mine-name" id="bd-mine-name-${host.esc(b.id)}" data-bd-mine="${host.esc(b.id)}" maxlength="40" value="${host.esc(b.name)}" aria-label="${x(host, 'bdRename')}"><small>${host.esc(when(b.at))}${b.code ? host.esc(mineAbout(host, b)) : ' · ' + x(host, 'bdAllGame')}</small></span>`
       + `<span class="bd-mine-b"><button type="button" class="ch-more" id="bd-mine-load-${host.esc(b.id)}" data-action="bdMineLoad" data-id="${host.esc(b.id)}" ${dis ? 'disabled' : ''}>${x(host, 'bdLoad')}</button><button type="button" class="bd-ibtn small" id="bd-mine-del-${host.esc(b.id)}" data-action="bdMineDel" data-id="${host.esc(b.id)}" aria-label="${x(host, 'bdDelete', {name: b.name})}" title="${x(host, 'bdDelete', {name: b.name})}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span></li>`).join('');
     const save = `<div class="bd-row"><input type="text" class="ch-q" id="bd-mine-new" maxlength="40" autocomplete="off" value="${host.esc(ui.mineName)}" placeholder="${x(host, 'bdNameIt', {who: host.who[n]})}" aria-label="${x(host, 'bdNameIt', {who: host.who[n]})}"><button type="button" class="ch-more" id="bd-mine-save" data-action="bdMineSave">${x(host, 'bdKeep')}</button></div>`;
-    const pic = `<section class="bd-sec" aria-labelledby="bd-pic-h"><h3 id="bd-pic-h">${x(host, 'bdPicture')}</h3><p class="muted small">${x(host, 'bdPictureNote')}</p><button type="button" class="ch-more" id="bd-pic" data-action="bdPicture" aria-busy="${!!ui.picBusy}" ${stage && !ui.picBusy ? '' : 'disabled'}>${ui.picBusy ? '<span class="bd-spin" aria-hidden="true"></span> ' : ''}${x(host, 'bdSavePic')}</button></section>`;
+    const pic = `<section class="bd-sec" aria-labelledby="bd-pic-h"><h3 id="bd-pic-h">${x(host, 'bdPicture')}</h3><p class="muted small">${x(host, 'bdPictureNote')}</p><button type="button" class="ch-more" id="bd-pic" data-action="bdPicture" aria-busy="${!!ui.picBusy}" ${isReal(n) && !ui.picBusy ? '' : 'disabled'}>${ui.picBusy ? '<span class="bd-spin" aria-hidden="true"></span> ' : ''}${x(host, 'bdSavePic')}</button></section>`;
     return (ui.adv ? advButton(host, 'saved') : '') + `<section class="bd-sec" aria-labelledby="bd-mine-h"><h3 id="bd-mine-h">${x(host, 'bdMine')}</h3><p class="muted small">${x(host, 'bdMineNote')}</p>${save}${ui.saySaved ? `<p class="bd-ok small" role="status">${host.esc(ui.saySaved)}</p>` : ''}${gone}${items ? `<ul class="bd-mines">${items}</ul>` : `<p class="muted small">${x(host, 'bdMineNone')}</p>`}</section>`
       + (SHARE() ? SHARE().html(host, n, PAGE) + pic + (ui.adv ? '' : advButton(host, 'saved')) : ''
       + (!ui.adv ? pic + advButton(host, 'saved') : `<section class="bd-sec" aria-labelledby="bd-code-h"><h3 id="bd-code-h">${x(host, 'bdCode')}</h3><p class="muted small">${x(host, 'bdCodeNote')}</p>`
@@ -450,12 +477,10 @@
   // ---- under every tab: Undo, Redo, Surprise me, Reset body; Before -> after; the notes that matter
   const trialTab = () => ui.tab !== 'body';     // 2.0.0: the tabs that are still Trial
   function footer(host, n) {
-    const B = api(host), dis = off(host, n), ch = B.changes(n), T = table(host), d = host.barber()?.data, c = charOf(d, n), pick = host.hair(n) || new Map();
+    const B = api(host), dis = off(host, n), ch = B.changes(n), T = table(host);
     const btn = (action, key, ok, more = '') => `<button type="button" class="ch-more bd-act" id="bd-${key}" data-action="${action}" ${ok ? '' : 'disabled'} ${more}>${x(host, 'bdA_' + key)}</button>`;
     const acts = `<div class="bd-acts">${btn('bdUndo', 'undo', !host.blocked() && hist[n].length > 0)}${btn('bdRedo', 'redo', !host.blocked() && fut[n].length > 0)}${btn('bdRandom', 'random', !dis)}${btn('bdReset', 'reset', !dis && B.canReset(n), `title="${host.esc(B.resetText(n))}"`)}</div>`;
-    const hairRows = [...pick].map(([kind, id]) => { const name = offer(d, n, kind).find(o => o.id === id)?.name || id, was = c?.current?.[kind]?.name || '';
-      return `<li><span>${host.esc(host.t('bbK' + kind) || kind)}</span><span class="mono">${host.esc(was || '?')} → ${host.esc(name)}</span></li>`; });
-    const rows = ch.map(y => { const s = T.find(z => z.id === y.id); return s ? `<li><span>${host.esc(s.label)}</span><span class="mono">${host.esc(y.from ? B.text(s.id, y.from) : say(host, 'bdAsGame'))} → ${host.esc(y.to ? B.text(s.id, y.to) : say(host, 'bdAsGame'))}</span></li>` : ''; }).concat(hairRows).filter(Boolean);
+    const rows = ch.map(y => { const s = T.find(z => z.id === y.id); return s ? `<li><span>${host.esc(s.label)}</span><span class="mono">${host.esc(y.from ? B.text(s.id, y.from) : say(host, 'bdAsGame'))} → ${host.esc(y.to ? B.text(s.id, y.to) : say(host, 'bdAsGame'))}</span></li>` : ''; }).filter(Boolean);
     const list = rows.length ? `<ul class="bd-ba">${rows.slice(0, 8).join('')}${rows.length > 8 ? `<li class="muted">${x(host, 'bdMoreN', {n: rows.length - 8})}</li>` : ''}</ul>` : `<p class="muted small">${x(host, 'bdNoChange')}</p>`;
     const notes = [...(trialTab() ? [say(host, 'bdN_backup')] : []), say(host, 'bdN_load'), say(host, 'bdN_model')];
     const look = B.look(n), lookNow = B.lookNow(n);
@@ -463,7 +488,7 @@
     for (const t of B.notes(n)) if (!(why(host, n) === 'own' && t === B.notes(n)[0])) notes.push(t);
     const noteList = `<ul class="bd-notes">${notes.map(t => `<li>${host.esc(t)}</li>`).join('')}</ul>`;
     return `<div class="bd-foot">${acts}<section class="bd-sec bd-ba-box" id="bd-ba" aria-labelledby="bd-ba-h" aria-live="polite"><h3 id="bd-ba-h">${x(host, 'bdBA')} <small class="muted">${host.esc(host.who[n])}</small></h3>${list}</section>`
-      + (ui.adv ? noteList : `<details class="bd-gtk" id="bd-gtk"${ui.gtk ? ' open' : ''}><summary>${x(host, 'bdGtk')} <small>${notes.length}</small></summary>${noteList}</details>`) + `<p class="bd-credits small">${x(host, 'bdFigCredit')}${trialTab() ? ` · <span class="trial">${host.esc(host.trialTag())}</span>` : ''}</p></div>`;
+      + (ui.adv ? noteList : `<details class="bd-gtk" id="bd-gtk"${ui.gtk ? ' open' : ''}><summary>${x(host, 'bdGtk')} <small>${notes.length}</small></summary>${noteList}</details>`) + (trialTab() ? `<p class="bd-credits small"><span class="trial">${host.esc(host.trialTag())}</span></p>` : '') + '</div>';
   }
 
   // ---- changing: one step, remembered for Undo
@@ -474,10 +499,16 @@
     return done;
   }
   function showValue(host, s, v) {                                                   // a moving slider's number, fill and label: no draw of the page
-    const o = nearest(s, v), el = document.getElementById('bd-sl-' + s.id), out = document.getElementById('bd-v-' + s.id), text = o ? amt(o[0]) : '';
-    if (el) { el.style?.setProperty?.('--p', ((v - s.lo) / (s.hi - s.lo)).toFixed(4)); el.setAttribute('aria-valuetext', text); }
-    if (out && out.textContent !== text) { out.textContent = text; out.classList?.remove('as'); }
-    el?.closest?.('.bd-sl')?.classList?.remove('unset');
+    const o = nearest(s, v), text = o ? amt(o[0]) : '';
+    moverText('bd-sl-' + s.id, 'bd-v-' + s.id, s.id, (v - s.lo) / (s.hi - s.lo), v, text);
+  }
+  function moverText(input, output, id, part, v, text) {
+    const pop = ui.pop?.id === id;
+    for (const [i, o] of [[input, output], ...(pop ? [['bd-pop-r', 'bd-pop-v']] : [])]) {
+      const el = document.getElementById(i), out = document.getElementById(o);
+      if (el) { el.style?.setProperty?.('--p', part.toFixed(4)); el.setAttribute('aria-valuetext', text); if (pop && el !== document.activeElement) el.value = String(v); el.closest?.('.bd-sl')?.classList?.remove('unset'); }
+      if (out && out.textContent !== text) { out.textContent = text; out.classList?.remove('as'); }
+    }
   }
   function glideTo(el, from, to, done) {                                             // the thumb settles on the amount the game knows
     glideStop?.();
@@ -503,14 +534,13 @@
   }
   function liveMaster(host, n, key, v) {
     const m = md(n, key); if (!m) return;
-    if (!live || live.master !== key) { live = {master: key, n, start: startOf(host, n, m), values: figValues(host, n)}; if (m.dot) stage?.focus(figName(m.dot), {turn: false}); }
+    if (!live || live.master !== key) { live = {master: key, n, start: startOf(host, n, m), values: figValues(host, n)}; if (m.dot) stage?.focus(figName(m.dot), {turn: false}); stage?.live?.(true); }
     const d = v - live.start.mean;
     for (const s of table(host).filter(y => m.names.includes(y.name))) live.values[s.fig] = clamp(live.start.parts[s.id] + d, s.lo, s.hi);
     stage?.set(live.values);
-    const el = document.getElementById('bd-m-' + key), out = document.getElementById('bd-v-m-' + key), text = amt(Math.round(v * 10) / 10);
-    if (el) { el.style?.setProperty?.('--p', ((v - m.lo) / (m.hi - m.lo)).toFixed(4)); el.setAttribute('aria-valuetext', text); }
-    if (out && out.textContent !== text) { out.textContent = text; if (m.dot && live.text !== text) { live.text = text; stage?.value(figName(m.dot), text); } }
-    el?.closest?.('.bd-sl')?.classList?.remove('unset');
+    const text = amt(Math.round(v * 10) / 10);
+    moverText('bd-m-' + key, 'bd-v-m-' + key, 'm-' + key, (v - m.lo) / (m.hi - m.lo), v, text);
+    if (m.dot && live.text !== text) { live.text = text; stage?.value(figName(m.dot), text); }
   }
   function surprise(host, n) {                                                         // a believable body: one build, small differences per part
     const T = table(host), r = () => Math.random(), pick = arr => arr[Math.floor(r() * arr.length)];
@@ -543,12 +573,13 @@
       return await new Promise(res => { const f = new FileReader(); f.onload = () => res(String(f.result || '')); f.onerror = () => res(''); f.readAsDataURL(b); }); } catch { return ''; }
   }
   async function quickPics(host) {                                                    // the Quick shapes' pictures, one at a time
-    if (!stage?.snapshot || picQueue.running) return;
-    picQueue.running = true;
-    for (const n of [ui.who, 1 - ui.who]) for (const q of QUICK[n]) {
-      const key = n + ':' + q.id; if (pics.has(key)) continue;
+    if (!stage?.snapshot || picQueue.running || (stage.shows && stage.shows() !== 'real')) return;    // (the figure is on its way: its pictures come after it)
+    picQueue.running = true; const from = stage, kind = stage.shows?.() || '', first = ui.who;
+    for (const n of kind === 'real' ? [first] : [first, 1 - first]) for (const q of QUICK[n]) {
+      if (stage !== from || (stage.shows?.() || '') !== kind) break;                // another figure is shown now: its own pictures come with the next draw
+      const key = picKey(n, q.id); if (pics.has(key)) continue;
       const T = table(host), kits = {}; for (const s of T) if (Object.hasOwn(q.v, s.name)) { const o = nearest(s, q.v[s.name]); if (o) kits[s.id] = o[1]; }
-      try { const b = await stage.snapshot({w: 150, h: 200, who: WHO_KEY[n], values: figValues(host, n, kits), view: 'full', transparent: true}); if (b) pics.set(key, URL.createObjectURL(b)); } catch { pics.set(key, ''); }
+      try { const b = await stage.snapshot({w: 150, h: 200, who: WHO_KEY[n], values: figValues(host, n, kits), view: 'full', transparent: true, calm: true}); if (b) pics.set(key, URL.createObjectURL(b)); } catch { pics.set(key, ''); }
       if (n === ui.who) { const im = document.querySelector(`#bd-qs-${q.id} .bd-qs-pic`); if (im && pics.get(key)) im.innerHTML = `<img src="${pics.get(key)}" alt="">`; }
     }
     picQueue.running = false;
@@ -557,16 +588,24 @@
   // ---- the page's listeners on the app's root (once): hover and focus light the dot, double-click = not set, Before is held
   function hook(root) {
     if (hooked || !root?.addEventListener) return;
-    hooked = true;
+    hooked = true; window.addEventListener?.('stage3d-consent', newStage);             // the 3D switch was turned on or off: the figure changes with it
     const rowOf = el => el?.closest?.('[data-bd-row]');
     const focusRow = el => { const host = hostNow, r = rowOf(el); if (!host || !stage) return; const id = r?.dataset.bdRow, s = id && byId(host, id), m = /^m-/.test(id || '') ? md(ui.who, id.slice(2)) : null;
       for (const y of qa('.bd-sl.hot')) if (y !== r) y.classList?.remove('hot');
-      if (s) { r.classList?.add('hot'); stage.focus(s.fig, {turn: true}); } else if (m) { r.classList?.add('hot'); if (!live) stage.focus(m.dot ? figName(m.dot) : null, {turn: true}); } else if (!live) stage.focus(null); };
+      if (s) { r.classList?.add('hot'); stage.focus(s.fig); } else if (m) { r.classList?.add('hot'); if (!live) stage.focus(m.dot ? figName(m.dot) : null); } else if (!live) stage.focus(null); };
     root.addEventListener('pointerover', e => { if (e.target.closest?.('#bd-page .bd-right')) focusRow(e.target); });
     root.addEventListener('focusin', e => { if (e.target.closest?.('#bd-page')) focusRow(e.target); });
     root.addEventListener('pointerout', e => { const from = e.target.closest?.('#bd-page .bd-right'); if (from && !e.relatedTarget?.closest?.('#bd-page .bd-right') && !live && stage && document.activeElement?.closest?.('[data-bd-row]') == null) { stage.focus(null); for (const y of qa('.bd-sl.hot')) y.classList?.remove('hot'); } });
-    window.addEventListener('keydown', e => { if (e.key === 'Escape' && ui.big && hostNow && !e.defaultPrevented && !root.contains(e.target)) { ui.big = false; redraw(hostNow); } });
+    window.addEventListener('keydown', e => { if (e.key !== 'Escape' || !hostNow || e.defaultPrevented || root.contains(e.target)) return; if (ui.pop) closePop(); else if (ui.big) { ui.big = false; redraw(hostNow); } });   // nothing on the page has the focus: the same order
     root.addEventListener('click', e => { const d = e.target.closest?.('#bd-gtk > summary')?.parentNode; if (d) ui.gtk = !d.open; });   // "Good to know" stays as it is over a redraw
+    let downX = 0, downY = 0;
+    root.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; });
+    root.addEventListener('click', e => {                                             // Free view off: a click on a slider (not a drag) shows its part
+      const r = e.target.closest?.('.bd-right [data-bd-sl],.bd-right [data-bd-master]'), host = hostNow; if (!r || !host || !stage || ui.free || r.disabled) return;
+      if (e.detail && Math.hypot(e.clientX - downX, e.clientY - downY) > 4) return;
+      const s = r.dataset.bdSl !== undefined ? byId(host, r.dataset.bdSl) : null, m = r.dataset.bdMaster !== undefined ? md(ui.who, r.dataset.bdMaster) : null, name = s ? s.fig : m?.dot ? figName(m.dot) : null;
+      if (name) stage.focus(name, {turn: true});
+    });
     root.addEventListener('dblclick', e => { const el = e.target.closest?.('[data-bd-sl]'), host = hostNow; if (!el || !host || el.disabled) return; e.preventDefault(); glideStop?.(); live = null; commit(host, ui.who, {[el.dataset.bdSl]: ''}); });
     const peek = on => { const host = hostNow; if (!host || !stage || ui.peek === on) return; ui.peek = on; const B = api(host); stage.set(figValues(host, ui.who, on ? B.saved(ui.who) : null)); stageSent.set = null; const bi = TAT()?.ink(host, ui.who, on); if (bi) { stageSent.ink = null; void stage.ink?.(bi); } document.getElementById('bd-before')?.setAttribute('aria-pressed', String(on)); document.getElementById('bd-stagebox')?.classList?.toggle('peek', on); };
     root.addEventListener('pointerdown', e => { if (e.target.closest?.('#bd-before')) { e.preventDefault(); peek(true); } if (e.target.closest?.('[data-bd-sl],[data-bd-master]')) { glideStop?.(); pressing = true; } });
@@ -578,21 +617,18 @@
   function goTab(t) {                                                                  // a tab, with the camera where it works
     if (!TABS.includes(t) || t === ui.tab) return;
     TAT()?.leave(); SHARE()?.leave();
-    if (t === 'hair' || t === 'beard') { if (!['hair', 'beard'].includes(ui.tab)) ui.bodyView = ui.view; ui.view = t === 'beard' ? 'face' : 'upper'; }
-    else if ((ui.tab === 'hair' || ui.tab === 'beard') && ui.bodyView) ui.view = ui.bodyView;
+    goHome('full');                                                                   // a view the user chose stays
     ui.tab = t;
   }
 
   let lateT = 0, pressing = false;
   window.BodyPage = {
-    // 2.0.2 the Hair and Tattoos pages are its tabs (app.js bodyFor): a way there opens that tab; who: the character shown (its parts area)
-    open(tab) { goTab(tab === 'beard' && ui.who !== 1 ? 'hair' : tab); },
     who: () => ui.who,
     // the app's whole draw, once the figure has settled (null: drop it); never while a slider is held: that draw would put its thumb back
     later(fn) { if (lateT && typeof clearTimeout === "function") clearTimeout(lateT); const go = () => { if (live || pressing) { lateT = setTimeout(go, 250); return; } lateT = 0; fn(); }; lateT = fn ? setTimeout(go, 450) : 0; },
     words: (host, key, vars) => say(host, key, vars),
     stage: () => stage,                                                               // for the self-tests and pictures: the stage in use (or null)
-    count(host) { const B = api(host); if (!B) return 0; return [0, 1].reduce((a, n) => { const s = B.sent(n); return a + (s === 'reset' ? 1 : s ? Object.keys(s).length : 0) + (host.hair(n)?.size || 0) + (TAT()?.count(host, n) || 0); }, 0); },
+    count(host) { const B = api(host); if (!B) return 0; return whoCount(host, 0) + whoCount(host, 1); },
     reset() { for (const n of [0, 1]) { hist[n].length = 0; fut[n].length = 0; } ui.code = ''; ui.codeBad = false; ui.codeOk = ''; ui.mineGone = null; ui.saySaved = ''; live = null; TAT()?.reset(); SHARE()?.reset(); },
     // a body code from another page (Share codes): the Saved tab with the code in its box; the caller opens this page
     paste(text) { SHARE()?.take(text); ui.tab = 'saved'; try { document.querySelector('[data-action="edCat"][data-cat="bodyed"]')?.click(); } catch { /* the page is not there */ } },
@@ -600,12 +636,13 @@
     after(root, host) {
       hostNow = host; hook(root); TAT()?.hook(root, PAGE);
       const box = document.getElementById('bd-stage-host');
-      if (!box) { if (stage) { try { stage.focus(null); stage.spin(false); } catch { /* gone */ } } if (ui.big) { ui.big = false; document.documentElement.classList?.remove('bd-big-on'); } return; }
+      if (!box) { if (stage) { try { stage.focus(null); closePop(); stage.spin(false); } catch { /* gone */ } } if (ui.big) { ui.big = false; document.documentElement.classList?.remove('bd-big-on'); } return; }
       if (!host.barber()) host.loadBarber();                                        // the hair the save has, on the figure from the start
       if (TAT() && !host.tats?.()) host.loadTats?.();                               // and the tattoos
       if (!stage) { void makeStage(host); return; }
       if (stage.el.parentNode !== box) { stage.mount(box); stageSent = {}; }
       feed(host);
+      const tb = ui.tape && document.getElementById('bd-tapebox'); if (tb) tb.innerHTML = tapeHtml(host);   // now the figure is this character's, with the picked sizes
       if (ui.tab === 'body') void quickPics(host);
       document.documentElement.classList?.toggle('bd-big-on', ui.big);
     },
@@ -613,19 +650,17 @@
       hostNow = host;
       const n = ui.who, B = api(host);
       if (!B) return false;
-      if (/^bdTat/.test(action) && TAT()) return TAT().action(action, el, host, PAGE);
+      if (/^bdTat/.test(action) && TAT()) { askedInk = action === 'bdTatSee'; try { return TAT().action(action, el, host, PAGE); } finally { askedInk = false; } }
       if (SHARE()?.action(action, el, host, PAGE)) return true;
       switch (action) {
-        case 'bdOrig': { const d = host.barber()?.data, c = charOf(d, 0); if (n !== 0 || !c || host.blocked() || host.hairWhy(0) || !Object.entries(ORIG).every(([k, id]) => offer(d, 0, k).some(o => o.id === id))) return true;
-          step(host, 0, () => { const m = new Map(host.hair(0) || []); for (const [k, id] of Object.entries(ORIG)) if (c.current?.[k]?.id === id) m.delete(k); else m.set(k, id); host.hairAll(0, [...m]); return true; }); PAGE.soft(host); return true; }
-        case 'bdWho': { const w = Number(el.dataset.who); if (w === 0 || w === 1) { ui.who = w; ui.code = ''; ui.codeBad = false; ui.codeOk = ''; ui.saySaved = ''; ui.more = {hair: 0, beard: 0}; } break; }
-        case 'bdTab': goTab(el.dataset.tab); break;                                 // the camera goes where that tab works: hair, beard, the body
-        case 'bdHairMore': if (KIND_OF[el.dataset.tab]) ui.more[el.dataset.tab] += MORE; break;
-        case 'bdHairClear': {                                                       // 2.0.2 the Hair page's Clear: this tab's picks of this character
-          const kinds = KIND_OF[el.dataset.tab]; if (!kinds || host.blocked()) return true;
-          step(host, n, () => { const m = new Map(host.hair(n) || []), had = m.size; for (const k of kinds) m.delete(k); if (m.size === had) return false; host.hairAll(n, [...m]); return true; }); PAGE.soft(host); return true;
-        }
-        case 'bdView': if (VIEWS.includes(el.dataset.view)) ui.view = el.dataset.view; stageSent.view = null; break;
+        case 'bdWho': { const w = Number(el.dataset.who); if (w === 0 || w === 1) { ui.who = w; ui.code = ''; ui.codeBad = false; ui.codeOk = ''; ui.saySaved = ''; } break; }
+        case 'bdTab': goTab(el.dataset.tab); break;
+        case 'bdView': if (VIEWS.includes(el.dataset.view)) { ui.view = el.dataset.view; stage?.view(ui.view); } break;
+        case 'bdSide': if (SIDES.includes(el.dataset.side)) stage?.side?.(el.dataset.side); return true;
+        case 'bdResetView': stage?.reset?.(); return true;
+        case 'bdFree': ui.free = !ui.free; keep(FREE_KEY, ui.free); break;
+        case 'bdPopClose': { const p = ui.pop, dot = p?.key ? qa('.b3-dot').find(b => b.dataset.name === p.name) : null; closePop(); dot?.focus?.({preventScroll: true}); return true; }
+        case 'bdReal': if (window.Stage3D?.enabled?.() === true) newStage(); else window.Stage3D?.setEnabled?.(true); return true;
         case 'bdTurnL': stage?.turn(-45); return true;
         case 'bdTurnR': stage?.turn(45); return true;
         case 'bdBig': ui.big = !ui.big; break;
@@ -638,10 +673,10 @@
         }
         case 'bdBefore': return true;                                               // held (pointerdown / Space): see hook()
         case 'bdCompare': if (['off', 'ghost', 'split'].includes(el.dataset.cmp)) ui.compare = el.dataset.cmp; break;
-        case 'bdDots': ui.dots = !ui.dots; break;
+        case 'bdDots': ui.dots = !ui.dots; keep(DOTS_KEY, ui.dots); break;
         case 'bdTape': ui.tape = !ui.tape; break;
         case 'bdSculpt': ui.sculpt = !ui.sculpt; break;
-        case 'bdGroup': { const g = el.dataset.group; if (!GROUPS.some(y => y.id === g)) return true; if (ui.open.has(g)) ui.open.delete(g); else { ui.open.add(g); ui.view = GROUPS.find(y => y.id === g).view; } break; }
+        case 'bdGroup': { const g = el.dataset.group; if (!GROUPS.some(y => y.id === g)) return true; if (ui.open.has(g)) ui.open.delete(g); else ui.open.add(g); break; }
         case 'bdQuick': { const q = QUICK[n].find(y => y.id === el.dataset.id); if (!q) return true; const kits = {}; for (const s of table(host)) { if (Object.hasOwn(q.v, s.name)) { const o = nearest(s, q.v[s.name]); if (o) kits[s.id] = o[1]; } } commit(host, n, kits, true); return true; }
         case 'bdPreset': { const p = B.presets(n).find(y => y.id === el.dataset.id); if (p) commit(host, n, Object.fromEntries(Object.entries(p.shape).filter(([id, k]) => byId(host, id) && HEX8.test(k))), true); return true; }
         case 'bdPresetsAll': ui.presetsAll = !ui.presetsAll; break;
@@ -650,14 +685,6 @@
         case 'bdRedo': if (!host.blocked()) back(host, n, fut, hist); return true;
         case 'bdRandom': commit(host, n, surprise(host, n), true); return true;
         case 'bdReset': if (!off(host, n)) step(host, n, () => B.reset(n)); return true;
-        case 'bdHair': {
-          const kind = el.dataset.kind, id = el.dataset.id, d = host.barber()?.data, c = charOf(d, n);
-          if (!c || host.blocked() || host.hairWhy(n) || !offer(d, n, kind).some(o => o.id === id)) return true;
-          const m = host.hair(n), now = m?.get(kind), worn = c.current?.[kind]?.id;
-          step(host, n, () => { host.hairSet(n, kind, now === id || worn === id ? null : id); return true; });
-          return true;
-        }
-        case 'bdHairF': if (FILTERS.includes(el.dataset.f)) ui.hairF = el.dataset.f; break;
         case 'bdCopy': { const c = B.code(n); if (!c) return true; const done = () => { ui.codeOk = say(host, 'bdCopied'); redraw(host); };
           try { navigator.clipboard.writeText(c).then(done, () => { document.getElementById('bd-code-out')?.select?.(); }); } catch { document.getElementById('bd-code-out')?.select?.(); } return true; }
         case 'bdCodeUse': {
@@ -692,7 +719,7 @@
       if (el?.dataset?.bdSl !== undefined) {                                         // a slider moving: the figure and its number only
         const s = byId(host, el.dataset.bdSl), n = ui.who; if (!s || off(host, n)) return true;
         const v = clamp(Number(el.value), s.lo, s.hi);
-        if (!live || live.id !== s.id) { live = {id: s.id, n, values: figValues(host, n)}; stage?.focus(s.fig, {turn: false}); }
+        if (!live || live.id !== s.id) { live = {id: s.id, n, values: figValues(host, n)}; stage?.focus(s.fig, {turn: false}); stage?.live?.(true); }
         live.values[s.fig] = v; stage?.set(live.values); const o = nearest(s, v), t = o ? amt(o[0]) : '';
         if (live.text !== t) { live.text = t; stage?.value(s.fig, t); }
         showValue(host, s, v); return true;
@@ -702,7 +729,6 @@
         for (const id of ['bd-code-rep', 'bd-code-add']) { const b = document.getElementById(id); if (b) b.disabled = !ui.code || off(host, ui.who); } return true; }
       if (el?.id === 'bd-mine-new') { ui.mineName = String(el.value).slice(0, 40); return true; }
       if (el?.id === 'bd-preset-q') { ui.presetQ = String(el.value).slice(0, 40); (host.paint || host.render)(); return true; }
-      if (el?.id === 'bd-hair-q' || el?.id === 'bd-beard-q') { ui[el.id === 'bd-hair-q' ? 'hairQ' : 'beardQ'] = String(el.value).slice(0, 40); (host.paint || host.render)(); return true; }
       return false;
     },
     change(el, host) {
@@ -721,7 +747,6 @@
         return true;
       }
       if (el?.dataset?.bdPose !== undefined) { if (POSES.includes(el.value)) { ui.pose = el.value; (host.paint || host.render)(); } return true; }
-      if (el?.dataset?.bdHpic !== undefined) { ui.hairPic = !!el.checked; (host.paint || host.render)(); return true; }
       if (el?.dataset?.bdMine !== undefined) { const l = mine(), b = l.find(y => y.id === el.dataset.bdMine), name = String(el.value).trim().slice(0, 40); if (b && name) { b.name = name; keepMine(l); } redraw(host); return true; }
       return false;
     },
@@ -729,6 +754,7 @@
     key(event, host) {
       hostNow = host;
       const el = event.target;
+      if (event.key === 'Escape' && ui.pop) { event.preventDefault?.(); this.action('bdPopClose', el, host); return true; }   // the card first, then the big view: one press, one thing
       if (event.key === 'Escape' && ui.big) { ui.big = false; redraw(host); return true; }
       const id = el?.dataset?.bdSl, mk = el?.dataset?.bdMaster;
       if (id === undefined && mk === undefined) return false;

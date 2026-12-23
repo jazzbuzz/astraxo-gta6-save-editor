@@ -3,6 +3,8 @@
 # Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 # Modified by Astra XO (JazzBuzz), 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2026-12-11 Trial: Save Garage's share files, several outfits or cars in one file to send around (the formats are Save
 Garage's, docs/outfit-share.md and docs/vehicle-share.md there). Reading only, nothing here writes a save or a file.
   <name>.sgoutfit.json    {"format": "save-garage-outfits", "version": 1, "outfits": [...]}: 1 to 50 outfits, at most 256 KB; also

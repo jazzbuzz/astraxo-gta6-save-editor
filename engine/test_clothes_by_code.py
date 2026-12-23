@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Clothes added by code (2026-12-04 Trial): neon_outfits.lookup tells what a typed code is (catalog / owned / other /
 known / unknown, None for text that is no code); a 'garment' change with 'custom' [[item, slot]] writes exactly those
 clothing rows (the given slot, quantity 1, not worn, under the wardrobe root), counts them in newValue, marks them as

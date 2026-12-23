@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""A small QR code maker for "Use on phone" (2026-12-02): byte mode, error correction L or M, versions 1-10 (up to 271
 bytes at L), the mask with the lowest penalty. Pure Python, no package to install. matrix(text) gives the rows as
 strings of '1' (dark) and '0'. Follows ISO/IEC 18004 the way Project Nayuki's public QR generator lays it out

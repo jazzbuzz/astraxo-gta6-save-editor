@@ -1,3 +1,4 @@
+/* Astra XO by JazzBuzz. GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps this line. */
 /* Clothing codes on the Clothes page (ui/codes.js), 2026-12-16: the warning on "Add code", the card of a piece only other
    characters wear, and the list "Worn by ..." under the results (classes cw-*: npcwear.css has nw-*). No text under 12px. */
 .code-warn{display:flex;gap:6px;align-items:flex-start;margin:4px 0 0;font-size:13px;line-height:1.45;color:#ffd79a}

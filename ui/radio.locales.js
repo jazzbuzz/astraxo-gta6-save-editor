@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 'use strict';
 // 1.2.7 The words of the Radio page (ui/radio.js) in the ten languages of ui/locales.js. {n}, {of}, {total}: numbers; {name}:
 // a station's name as the engine sends it (names stay as they are in every language). Every language has every key.

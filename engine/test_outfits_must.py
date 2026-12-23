@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2026-12-11 (Trial; the owner: "when I go in game, I have to see them"): every ready outfit of the list and every Outfit editor
 edit is one the game shows, by Save Garage 1.57.0's rules (NotHGM, GPL-3.0) and two stricter ones of our own. On the 12
 decrypted saves of testdata/outfits, read into memory only (nothing is written to a file).

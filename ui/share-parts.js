@@ -2,6 +2,8 @@
 // 2026-12-11 Car parts codes and share files (Trial): the part of Share codes (ui/share.js) for Save Garage's parts codes
 // SGP1, SGP2 and SGP3 and for its files with several outfits or cars (the formats: Save Garage by NotHGM, GPL-3.0; how they
 // work is told in engine/partscode.py and engine/sharefiles.py).
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
 // A parts code holds a name, the car it was made on and parts: no plate, no owner. POST /api/share_parts_fit says for every
 // car of the open save which of the parts go on. "Put on this car" puts those into that car's own Car Studio choices

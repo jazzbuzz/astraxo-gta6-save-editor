@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""Library editor (owner's ask 2026-12-02): edit a save from the Save Swap list before any PS5 user is loaded, keep the
 result as a NEW save in Documents\GTA VI Saves, which Save Swap then lists. A plain script, PASS/FAIL counts, exit 0 only
 when every check passes. No network, no PS5, no GarlicSaves: one OS-chosen 127.0.0.1 port for app.H, every folder under

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """0.6.5: the game's Saved Outfits list (neon_outfits._put_named, named_state, the 'named' row and change), on the decrypted
 saves of testdata/outfits (test_neon_outfits.py says where each came from). Facts from Save Garage 1.51.0 (GPL-3.0,
 NotHGM): engine/neon/named_outfits.json, made by tools/sg_outfit_extract.py. The looks of story_looks.json (2026-12-11) come

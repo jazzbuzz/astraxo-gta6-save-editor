@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 # Astra XO. GPL-3.0.
 """Tattoos players sent with their item ids and names (Trial, 2.1.17; the owner, 2026-12-20: "Please, whatever I'm sending you,
 put them with the names"). They are no tattoo the parlours sell (sgx/tattoodata.py has none of them), so the Tattoo editor did

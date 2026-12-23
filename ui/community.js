@@ -5,6 +5,8 @@
 // the car's own card on the spot (ui/popcard.js): the whole photo, what is fitted, what does not come along, Add, Share code.
 // The same card opens for a car code somebody pastes, and "Paste a code" itself is a card too: one place for outfit codes
 // and car codes, from Outfits and from here. Formats: Save Garage's own (by NotHGM, GPL-3.0), so codes work in both tools.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
 // Nothing here writes a save: a car goes into the phone list basket through app.js's own rules (h.addCar) and up with
 // Prepare changes. All text from a code, the engine or the list goes through esc().

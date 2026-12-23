@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Save Garage bridge (Trial, 2026-12-14 in the owner's copy; every build on Windows since 2026-12-17 as the "Free key"
 switch: NotHGM said yes, as long as his name shows, "Save Garage by NotHGM"). The owner: "can't we just merge his tool
 with ours, only when doing his job ... bridge to him only when calling and then going back to mine".

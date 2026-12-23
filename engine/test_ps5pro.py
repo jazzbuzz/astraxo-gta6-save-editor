@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 r"""Offline test of the PS5 Pro / IPv6 send-back (0.3.2, item ps5-pro): vendor\poc\dt_source.py decides the reply to each
 power request (0x91/0x93) from the request alone (power_reply_kind), every data channel gets its keys from the key
 service, the [compat] lines per power request, and app.py's hint no_ipv6. Since 0.9.2 a PS5 that asks for IPv6 always gets a

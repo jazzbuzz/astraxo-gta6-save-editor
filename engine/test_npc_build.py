@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Bella and Build from IDs (Characters and the Look builder, Trial, editor 2.1.3: engine/npc_ids.py, the look 'npc' of
 characters.py, Bella in new_looks_data.py from tools/gen_new_looks.py MIC). Uses about 20 real saves of this PC, newest first (the
 editor's decrypted downloads under ~/GTA6SaveEditor/consoles and the copies in ~/Documents/GTA VI Saves; a .secrets folder and

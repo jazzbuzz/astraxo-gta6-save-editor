@@ -4,6 +4,8 @@
 # Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
 # Weapon-variant unlock state from Save Garage.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Weapon variants shown in game (Trial, 2026-12-04): a weapon variant (one of the 130 named finishes in
 engine/neon/weapons.json: edition, character, reward and shop kits) that a character owns is listed by the game under
 Progress > Weapons > Variants and can be equipped only when its state in the save's unlock lists is 15.

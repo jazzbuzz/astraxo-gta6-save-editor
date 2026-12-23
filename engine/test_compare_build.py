@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """tools/compare_build.py's module check (2026-12-11 review, build-real-app-2): the engine modules the app imports must be
 in the exe's PYZ archive and identical, now with the modules of the engine's packages too (sgx.models3d, sgx.itemcatalog,
 contrib.*). stage3d and neon_outfits load those inside try/except, so a build without one would fail quietly at run time.

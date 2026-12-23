@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Xbox cloud saves (Trial), end to end in the engine: download, open in the editor, Prepare, Send to Xbox, Restore backup,
 back to the PS5's session. The cloud is a stand-in kept in memory (the idea of Save Garage's tests/test_xbox_cloud.py by
 LotteWS, GPL-3.0); the saves in it are real Xbox saves (GTA VI Chapters 1-3 - Save Data on the Desktop). Nothing contacts

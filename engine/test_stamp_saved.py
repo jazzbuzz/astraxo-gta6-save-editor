@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""Offline test of money.stamp_saved (0.6.0 Trial, the owner: "which one is the one I just updated? make it easy"; 0.6.4: a
 file too short for a section table is returned as it is, it no longer raises struct.error).
 

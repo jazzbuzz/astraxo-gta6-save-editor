@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """1.0.1 (2026-12-12): the engine says GarlicSaves is down when GarlicSaves' own server fails.
 
 GarlicSaves' own server was down for a few minutes (Cloudflare's "502 Bad Gateway" to every request) and every page said

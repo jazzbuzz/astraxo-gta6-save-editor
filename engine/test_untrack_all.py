@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """0.6.5 "Remove car trackers" (money.tracker_items / money.patch 'tracker', save_doctor.untrack_all), the owner on
 2026-12-06: "tracker removal is confirmed not working by our users". Before, the switch only unlocked the mod shop's
 removal of an advanced tracker (neon_tracker) and took no tracker out of any car. On every distinct decrypted save on this

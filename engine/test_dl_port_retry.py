@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""Offline test of item dl-port-retry (GTA6 Save Editor 0.3.2): right after the power-button press the PS5 can open its
 data port a moment later than the PC connects to it; the connect was refused and the download failed. vendor\poc\
 dt_backend.py now tries the connect again (open_data_channel, after GarlicTransfer commit 05f1483) for up to 15 s, one

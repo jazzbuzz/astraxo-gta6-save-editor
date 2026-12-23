@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""2.1.17: the engine starts light (the audit of 2026-12-20): nothing heavy before its first answer, and no PowerShell in
 its first seconds.
 

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """The big Prepare (0.8.10): Completion picks, the older cards and trophies by name in ONE /api/patch job, on real saves.
 
 app._patch_one applies them in this order: the Completion picks first (they mark what is left AND raise its counter),

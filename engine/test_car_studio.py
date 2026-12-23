@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 r"""Car Studio (owner's ask 2026-12-02): a phone-list car with its own rim, paint job and plate. A plain script, PASS/FAIL
 counts, exit 0 only when every check passes. No network, no PS5: real decrypted saves from Documents\GTA VI Saves are only
 read (edits stay in memory); the picture route runs on 127.0.0.1.

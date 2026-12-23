@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 // engine/test_lifecycle.py T5: starts the fake engine the way Astra XO starts the editor (loader/src/lib/ps5.js:167),
 // waits until the test says go, then exits. Windows then ends the engine through Node's job, and the helpers with it.
 const { spawn } = require('child_process');

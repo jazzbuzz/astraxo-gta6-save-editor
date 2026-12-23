@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2026-12-12 (Trial, "Add anyway"): a ready outfit of the game's Saved Outfits list that is blocked ONLY by costume pieces the
 character can not own (Save Garage's unowned_garment / unverified_garment; Save Garage by NotHGM, GPL-3.0) goes in when the
 page asks for it by name: the 'named' change's allow [n] (neon_outfits._allow_refusal, named_blocked's 'allow',

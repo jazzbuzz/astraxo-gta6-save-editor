@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Tattoos on the Body Editor's figure (ui/body3d/ink.js, 2026-12-16, Trial): the places on the body and the marks in the pictures;
 and on the Look builder's (ui/stage3d-ink.js, 2026-12-17, Trial), with a body put together here as the game's model is: metres, its joint names.
 What a tattoo looks like on the skin needs a graphics card: that was looked at by eye. Nothing here reads a save.

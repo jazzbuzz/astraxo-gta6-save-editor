@@ -4,6 +4,8 @@
 # Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
 # UPGRADES table adapted from Save Garage's engine/garage.py.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Car performance upgrades (Trial, 2026-12-04): Turbo, Transmission and Nitrous for cars parked in a garage spot.
 
 What the game writes for an installed upgrade (found by Save Garage, GPL-3.0, NotHGM, engine/garage.py UPGRADES, "Turbo,

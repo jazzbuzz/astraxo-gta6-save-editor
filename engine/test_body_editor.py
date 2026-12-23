@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Body Editor (Trial, editor 1.2.7): the engine under the new Body Editor page, on the REAL saves of this PC, read only (copies in memory;
 nothing is written back, nothing is sent, no PS5 is asked).
 

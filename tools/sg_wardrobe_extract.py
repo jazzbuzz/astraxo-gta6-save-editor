@@ -4,6 +4,8 @@
 # Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
 # Reads Save Garage's engine/itemcatalog.py and engine/garmentdrops.py.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 r"""Make engine\neon\wardrobe_ps5.json from Save Garage's published data (0.6.5, owner's ask 2026-12-06: "these save garage
 have all correct source and build, its reliable"). Facts only: garment hashes, their wardrobe slot, which character, and
 what a PS5 did with them. Save Garage's code is never run: its files are read with ast.literal_eval only.

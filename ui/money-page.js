@@ -3,6 +3,8 @@
 // additional terms in NOTICE-SaveGarage), https://github.com/NotHGM/save-garage
 // Modified by Astra XO (JazzBuzz), 2026-12. This is a modified version, not the official Save Garage; NotHGM does not
 // make, check or support it. See NOTICE.md.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
 // 2026-12-11 The Money page (the owner, with a picture of Save Garage's: "make it same exactly but in out theme and even
 // better look then him more animated and advanced!"). What it shows is Save Garage's idea: BuckMe's card, the bank with what

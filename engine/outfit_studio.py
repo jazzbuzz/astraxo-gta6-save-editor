@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Outfit studio (Trial, 2026-12-10, the owner: "something very professional, like a dummy of Lucia and Jason ... mix and
 match items, on the head, on the chest ... or like also full outfit ... save the outfit as preset").
 

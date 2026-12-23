@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Demon and Lord Demon (Characters, Trial, editor 2.1.21; save_looks.py), on real saves, read only: nothing is written back or sent.
 
   D  the data: tools/gen_save_looks.py --check gives save_looks_data.py again from the friend's save (when it is on this PC), and

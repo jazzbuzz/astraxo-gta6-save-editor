@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Keep the computer from going to sleep while a task runs (1.2.7).
 
 Written for this editor after the design of Save Garage's engine/keepawake.py by NotHGM

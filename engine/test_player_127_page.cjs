@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 'use strict';
 // 1.2.7 Player & World: the page (ui/player-page.js) and its words (ui/player-127.locales.js), driven in node with what
 // engine/player_world.read gave for a real save (stdin, JSON). Run by engine/test_player_127.py (part F); alone:

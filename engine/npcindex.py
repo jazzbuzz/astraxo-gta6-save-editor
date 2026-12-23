@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Other characters' clothes by item code, and by who wears them (2026-12-16, display only: nothing here reads or writes a save).
 
 The users' case: they typed the code of a piece only another character wears (Dook's jeans C3EEC7E4) into Clothing's search,

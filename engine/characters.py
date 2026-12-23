@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Characters (Trial, 2026-12-11, the owner: "we need a category only for MPC to switch, like Mandy to switch it to Lucia or
 whatever, all his characters"; NPC is meant): Lucia or Jason takes the look of another character of the game, or gets the
 own look back. Women on Lucia, men on Jason. 33 looks at first; since 2026-12-14 (the owner: "Yes, add them") every

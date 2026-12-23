@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 r"""0.8.9 cars: the parts, the plates and the looks (engine\car_parts.py, engine\neon\car_parts.json, car_looks.json) and the
 nine faults the car review of 2026-12-10 found (its numbers 2 to 10). A plain script, PASS/FAIL counts, exit 0 only when every
 check passes. No network but 127.0.0.1, no PS5; saves are only read (testdata\vehicles, and the owner's decrypted saves in

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 r"""Offline test of 0.6.5 Police & emergency (neon_vehicles._police_variants, police_sub; data engine\neon\police_variants.json
 from tools\sg_police_extract.py: Save Garage 1.51.0 facts, GPL-3.0, NotHGM). A plain script: PASS/FAIL counts, exit 0 only
 when every check passed. No PS5, no GarlicSaves, no network, no ports; every edit is made in memory and thrown away.

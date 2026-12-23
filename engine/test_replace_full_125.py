@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """1.2.5 review: one garage spot stays free (KEEP_FREE, the Scooter Bros ride crash), but a Replace (a car out, one in)
 still works on a full garage, as in 1.2.4; only cars on top of the ones replaced need the free spot.
 Runs on engine/testdata/vehicles (made-up saves): fill the garages (with KEEP_FREE 0, as the game or an old editor

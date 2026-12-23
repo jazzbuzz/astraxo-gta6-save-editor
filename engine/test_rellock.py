@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Locked relationship: Hot Together (Trial, 2026-12-04), on every distinct decrypted save on this PC (read only, edits
 in memory). The row shows only for a locked, not disabled relationship below 100; money.patch writes the game's own
 locked state (value 100, level 3, the two counters 0) and nothing else: only the skill section changes, it reads back as

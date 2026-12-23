@@ -1,3 +1,6 @@
+# Started from gta6-save-editor by CoreyLyu76 (https://github.com/CoreyLyu76/gta6-save-editor), GPL-3.0; changed and extended by Astra XO since November 2026.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """GTA6 Save Editor 本地服务：http://127.0.0.1:46606  —— UI 只跟这里的 /api 说话。接口说明见 docs/API.md。"""
 import json, os, sys, zlib, subprocess, threading, time, shutil, struct, zipfile, sqlite3, mimetypes, re, traceback, hashlib, hmac, queue
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -106,7 +109,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.1.25'
+VERSION = '2.1.26'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -11253,6 +11256,11 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.1.26': [   # 2026-12-22 (the owner: the new Body Sliders for everyone, with their source)
+        ('New', 'Body Sliders (Trial) show the real Lucia and Jason in 3D: all 35 sliders shape them live. Turn on 3D there first.'),
+        ('Improved', 'Body Sliders have only Body and Saved now. Hair, beards and tattoos are in Looks > Look builder.'),
+        ('Fixed', 'French and Russian texts speak to you politely everywhere.'),
+    ],
     '2.1.25': [   # 2026-12-21 (the owner: "I can add like weapons and stuff on the car studio on any car ... Build it next")
         ('New', 'Guns on any vehicle (Trial): Car Editor > Guns puts the gun of an armed vehicle on a car, a motorcycle or a bicycle.'),
         ('New', 'The 3D view shows where the gun goes and how much of it is hidden inside the vehicle.'),
@@ -11757,7 +11765,8 @@ def whats_new():
     vs = [v for v in vs if (seen is None and v == VERSION) or (seen is not None and _vkey(v) > _vkey(seen))][:3]
     if not vs:
         return None
-    return {'version': VERSION, 'notes': [{'v': v, 'items': [{'tag': a, 'text': b} for a, b in WHATS_NEW[v]]} for v in vs]}
+    # 2026-12-22 (the owner): the credits stand on GitHub (NOTICE.md, README), so the popup leaves out a note's closing "Credit: ..."
+    return {'version': VERSION, 'notes': [{'v': v, 'items': [{'tag': a, 'text': b.partition(' Credit: ')[0]} for a, b in WHATS_NEW[v]]} for v in vs]}
 
 
 def news_mark(nid):

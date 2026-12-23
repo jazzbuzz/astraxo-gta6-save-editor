@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 // Body Editor (Trial, 2026-12-16): hair, beards, brows and lashes as strands. Astra XO, GPL-3.0.
 // Everything is grown here, on the figure's own head (core.js: MakeHuman CC0, reworked): no game file, no model of anyone else.
 //
@@ -591,12 +593,18 @@ const VERT = `
 #endif
 attribute vec4 aH; attribute vec3 aS; attribute vec3 aOut; attribute float aG;
 varying vec3 vRest;
-uniform highp sampler2D uDelta; uniform float uPx; uniform float uTime; uniform float uSway;
+#ifdef OWN
+attribute vec3 aCol; varying vec3 vCol; varying float vThin;
+#endif
+uniform highp sampler2D uDelta; uniform float uPx; uniform float uTime; uniform float uSway; uniform float uWide;
 ${GLSL_COMMON}
 void main() {
   vec3 objectNormal = normal;
   vec3 transformed = position;
   vRest = position;
+  #ifdef OWN
+  vCol = aCol * aCol;
+  #endif
   int gi = int(aG + 0.5); int W = textureSize(uDelta, 0).x;
   transformed += texelFetch(uDelta, ivec2(gi % W, gi / W), 0).xyz;
   float sw = uSway * aS.y * aS.y;
@@ -613,12 +621,17 @@ void main() {
   vec3 T = normalize(normalMatrix * objectNormal), O = normalize(normalMatrix * outv);
   vec3 V = projectionMatrix[3][3] > 0.5 ? vec3(0.0, 0.0, 1.0) : normalize(-mv.xyz);
   vec3 side = cross(T, V); float sl = length(side); side = sl > 1e-4 ? side / sl : normalize(cross(O, T) + vec3(1e-4));
-  float w = aH.x;
+  float w = aH.x * uWide;
   float px = projectionMatrix[3][3] > 0.5 ? w * projectionMatrix[1][1] * 0.5 * uPx : w * projectionMatrix[1][1] * 0.5 * uPx / max(-mv.z, 1e-3);
   float fade = 1.0;
   // a hair thinner than a pixel is drawn one pixel wide and fainter; a hair shorter than a few pixels fades out (the scalp's
   // own shade shows instead): fine and short hair does not shimmer while the figure turns
+  #if defined( OWN ) && ! defined( DEPTH )
+  // a thin strand is a soft line over two pixels: a harder one breaks up into dots. Soft lines behind each other never close, so what lies inside the hair (aH.w) is solid
+  { float inside = aH.w * 4.0; if (px < 2.2) { fade = mix(0.78 * px / mix(1.1, 1.7, smoothstep(1.4, 2.2, px)), 1.0, inside); w *= 2.2 / max(px, 1e-5); vThin = smoothstep(2.2, 1.4, px) * (1.0 - inside); } else vThin = 0.0; }
+  #else
   if (px < 1.0) { fade = px; w *= 1.0 / max(px, 1e-5); }
+  #endif
   float hl = floor(aH.z) / 1000.0, pxL = px / max(aH.x, 1e-5) * hl;
   fade *= smoothstep(1.5, 6.0, pxL);
   vec3 off = side * (w * 0.5 * aS.x);
@@ -694,6 +707,12 @@ const FRAG = `
 #include <shadowmap_pars_fragment>
 uniform vec3 uRoot; uniform vec3 uTip; uniform vec3 uEnv; uniform float uSpec; uniform float uTipFrom; uniform vec3 uAcc; uniform vec3 uC; uniform vec4 uDesign; uniform vec3 uDCol;
 varying vec3 vRest;
+#ifdef OWN
+varying vec3 vCol; varying float vThin;
+#define WHITE 0.0075
+#else
+#define WHITE 0.035
+#endif
 ${GLSL_COMMON}
 ${'DESIGN'}
 vec3 gT; vec3 gO; vec3 gV; vec3 gBase; float gSeed; float gGlint; float gAO;
@@ -713,7 +732,11 @@ vec3 LIT(vec3 L, vec3 lc) {
   float s1 = pow(sqrt(max(0.0, 1.0 - a * a)), 110.0);
   float s2 = pow(sqrt(max(0.0, 1.0 - b * b)), 34.0) * (0.85 + 0.3 * fract(gSeed * 13.7));
   float rim = pow(clamp(1.0 - abs(dot(gO, gV)), 0.0, 1.0), 3.0) * smoothstep(0.0, 0.6, -dot(L, gV));
-  vec3 spec = (vec3(0.035) * s1 * gGlint + gBase * 0.3 * s2) * uSpec * face * gAO;
+  #ifdef OWN
+  vec3 spec = (vec3(1.0, 0.86, 0.72) * WHITE * s1 * gGlint + gBase * 0.42 * s2) * uSpec * face * gAO;
+  #else
+  vec3 spec = (vec3(WHITE) * s1 * gGlint + gBase * 0.3 * s2) * uSpec * face * gAO;
+  #endif
   return lc * (gBase * diff * RECIPROCAL_PI + spec + gBase * gBase * rim * 0.35);
 }
 void main() {
@@ -726,9 +749,17 @@ void main() {
   vec3 base = mix(uRoot, uTip, clamp(tipT + streak * step(0.01, distance(uRoot, uTip)), 0.0, 1.0));
   float shortH = 1.0 - smoothstep(0.08, 0.2, vLen);                               // buzz, stubble: calm, no glints (no shimmer)
   base *= 0.93 + 0.14 * fract(gSeed * 3.17) * (1.0 - 0.7 * shortH);
+  #ifdef OWN
+  base = vCol * (0.72 + 0.56 * fract(gSeed * 3.17));                              // the strand's own colour (the live figure's hair)
+  #endif
   float fine = smoothstep(2.0, 6.0, vPx);                                         // fine patterns only where they are pixels wide
   float fib = mix(0.9, 0.82 + 0.18 * abs(sin(u * 4.7 + gSeed * 40.0)), fine);    // a ribbon is a few hairs side by side
   float alpha = 1.0 - smoothstep(0.55, 1.0, abs(u));
+  #ifdef OWN
+  alpha = 1.0 - smoothstep(0.55 - 0.55 * vThin, 1.0, abs(u));
+  { float n = u * 1.6 + 0.35 * sin(vS.z * 5.0 + gSeed * 40.0) + gSeed * 9.0, h = fract(n);                          // from close a strand is two or three round hairs, each with its own shade
+    fib = mix(0.86, (0.55 + 0.5 * sqrt(max(0.0, 1.0 - pow(2.0 * h - 1.0, 2.0)))) * (0.82 + 0.36 * fract(sin(floor(n) * 78.233 + gSeed * 91.0) * 43758.5)), smoothstep(1.6, 4.0, vPx)); }
+  #endif
   if (kind > 0.5 && kind < 1.5) {                   // rope / braid: round, with chevrons along it
     gO = normalize(gO * sqrt(max(0.0, 1.0 - u * u)) + normalize(vSide) * u);
     float f = 0.85 / max(vH.x, 0.01), pat = kind - 1.0;
@@ -1177,7 +1208,7 @@ function planner(data) {
 }
 
 // ------------------------------------------------------------------------------------------------ meshes (three.js) from a plan
-function strandMesh(THREE, A, Pl) {
+export function strandMesh(THREE, A, Pl) {
   const geo = new THREE.BufferGeometry(), X = Pl.extra;
   geo.setAttribute('position', new THREE.BufferAttribute(A.pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(A.nor, 4, true));
@@ -1187,6 +1218,7 @@ function strandMesh(THREE, A, Pl) {
   geo.setAttribute('aG', new THREE.BufferAttribute(A.aG, 1));
   geo.setAttribute('skinIndex', new THREE.BufferAttribute(A.sI, 4));
   geo.setAttribute('skinWeight', new THREE.BufferAttribute(A.sW, 4, true));
+  if (A.aCol) geo.setAttribute('aCol', new THREE.BufferAttribute(A.aCol, 4, true));                                   // each strand's own colours (their square roots)
   geo.setIndex(new THREE.BufferAttribute(A.idx, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(...Pl.C), 12);
   // follow: a texture of moves, one texel per guide point
@@ -1195,12 +1227,12 @@ function strandMesh(THREE, A, Pl) {
   tex.needsUpdate = true;
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.lights, {
     uRoot: {value: new THREE.Color()}, uTip: {value: new THREE.Color()}, uEnv: {value: new THREE.Color(0.32, 0.3, 0.36)}, uSpec: {value: X.spec ?? 1}, uTipFrom: {value: X.tipFrom ?? 0.3},
-    uDelta: {value: null}, uPx: {value: 800}, uTime: {value: 0}, uSway: {value: X.sway ?? 0},
+    uDelta: {value: null}, uPx: {value: 800}, uTime: {value: 0}, uSway: {value: X.sway ?? 0}, uWide: {value: 1},
     uAcc: {value: new THREE.Color(X.acc || '#333333')}, uC: {value: new THREE.Vector3(...Pl.C)}, uDesign: {value: new THREE.Vector4(...(X.design || [0, 1, 0, 1]))}, uDCol: {value: new THREE.Color(X.dcol || '#ff2e88')},
   }]);
   uniforms.uDelta.value = tex;
   // only the style's own design is compiled (a small shader compiles fast; all designs at once took many seconds on some PCs)
-  const defines = {DTYPE: X.design ? X.design[0] | 0 : 0};
+  const defines = {DTYPE: X.design ? X.design[0] | 0 : 0}; if (A.aCol) defines.OWN = 1;
   const mat = new THREE.ShaderMaterial({uniforms, defines, vertexShader: VERT, fragmentShader: FRAG.replace('DESIGN', DESIGN), lights: true, side: THREE.DoubleSide, alphaToCoverage: true});
   const depth = new THREE.ShaderMaterial({uniforms, vertexShader: '#define DEPTH\n' + VERT, fragmentShader: DEPTH_FRAG, side: THREE.DoubleSide});
   const mesh = new THREE.SkinnedMesh(geo, mat);

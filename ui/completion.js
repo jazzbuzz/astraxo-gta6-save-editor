@@ -4,6 +4,8 @@
 // Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 // Modified by Astra XO (JazzBuzz), 2026-12. This is a modified version, not the official Save Garage;
 // NotHGM does not make, check or support it. See NOTICE.md.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 // 2026-12-10 Completion tab (Trial; the owner: "i want all of these from his source ... in completion tab ... but in our
 // font and style and credit him"). What each button picks, when it is off, "Apply again" and "Raise to gold" follow the
 // Completion tab of Save Garage 1.56.0 by NotHGM (https://github.com/NotHGM/save-garage, GPL-3.0, ui/app.js); the look is

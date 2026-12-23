@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """The barber's colour rows (Characters, Trial, 2026-12-16): the one row of the hair colour and, for Jason, the one of the beard
 colour in the main list of the character's inventory. characters.py gives a look its own colours with it, and takes them back.
 

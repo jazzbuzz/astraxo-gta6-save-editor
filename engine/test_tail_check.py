@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""Offline test of the JSAV tail check (0.3.2, item tail-check). A save's JSON document ends with ']\r\n}' right after its
 last section; money._load now refuses a save whose 4 bytes there are anything else (money.SaveError('layout_changed')).
 In 0.3.1 such a save (cut short, or damaged at its end) loaded, and an edit wrote it out as a file the game cannot read:

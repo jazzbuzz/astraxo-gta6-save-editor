@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Two Save Swaps in one upload (owner's question 2026-12-04): swap one save into slot A and another into slot B of the
 same PS5 user, then edit A; both stay prepared, each with its own swapped game, and both are in the transfer library
 that Upload sends. No PS5, no network: GarlicSaves' encrypt and the transfer-library import are stood in, the session

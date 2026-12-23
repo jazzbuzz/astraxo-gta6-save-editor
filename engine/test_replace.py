@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Replace and Your cars (2026-12-03): on the test saves in testdata/vehicles, a car of the save goes out and a picked car
 comes in as one phone change; nothing else on the list moves. Read only: everything stays in memory.
 Run: python engine\\test_replace.py"""

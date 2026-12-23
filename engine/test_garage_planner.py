@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Garage planner (2026-12-04): neon_vehicles.garage_map / move_garage_cars through money.patch's 'garagemove' row, on the
 page test saves (testdata/page). A move to a free spot, a swap of two cars, a refused move onto a taken spot, a refused
 unknown car, and every other car stays where it was. No PS5, no key.   python -I engine/test_garage_planner.py"""

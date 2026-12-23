@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """1.2.7 Parts from other characters (Trial, engine/look_parts.py). Part A needs no save: the offer (body, drawing data, no
 sold kit, no kit an own-look save holds, the names our Characters page leaves out), the refusals, app.py's hooks. Part B runs
 where the editor's downloads are on this PC (read only, copies in memory): at least 60 different real saves, both

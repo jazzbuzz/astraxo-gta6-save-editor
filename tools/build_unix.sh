@@ -1,4 +1,6 @@
 #!/bin/sh
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 # Builds the editor as an app from this source tree, on macOS or Linux (build_mac.sh and build_linux.sh call this file).
 #
 #   macOS   build_out/dist/GTA6SaveEditor.app  and  build_out/dist/GTA6SaveEditor-mac.zip
@@ -125,6 +127,8 @@ fi
 new_enough .venv/bin/python || { echo "BUILD FAILED: the Python in .venv is older than 3.11. Delete the .venv folder and build again."; exit 1; }
 .venv/bin/python -c 'import pip' >/dev/null 2>&1 || { echo "BUILD FAILED: the .venv folder is broken (its Python finds no pip). Delete the .venv folder and build again."; exit 1; }
 .venv/bin/python -m pip install -q --disable-pip-version-check -r requirements.txt pyinstaller
+# the public source has no pictures (2.1.26): they come out of the newest release
+[ ! -f tools/get_pictures.py ] || .venv/bin/python -I tools/get_pictures.py || { echo "BUILD FAILED: the pictures are missing (tools/get_pictures.py)"; exit 1; }
 
 set -f      # the * in DATA is for PyInstaller, not for this shell
 set -- engine/main.py --name GTA6SaveEditor --windowed --onedir --noconfirm --clean \

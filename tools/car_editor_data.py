@@ -4,6 +4,8 @@
 # Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 # Modified by Astra XO (JazzBuzz), 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 r"""Make engine\neon\car_editor.json, the data of the Car Editor page (engine/car_editor.py).
 
   python -I -B -X utf8 tools\car_editor_data.py <Save Garage 1.61.0 source folder> <its 3D manifest.json>

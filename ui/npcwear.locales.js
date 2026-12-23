@@ -3,6 +3,8 @@
 // window.UI_COPY, so the page reads them with t() and tv() like every other word. Short and simple: many users are no native
 // speakers. {who}: Lucia, Jason or a character of the game; {name}: a piece's name; {n}: a number; {code}: an item code.
 // Names of people (Loomirr, NotHGM, Dook), VIce Studio, PS5 and the pieces' names stay as they are.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 (() => {
   const COPY = {
     en: {

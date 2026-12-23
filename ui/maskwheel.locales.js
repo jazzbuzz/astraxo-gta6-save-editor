@@ -2,6 +2,8 @@
 // The Mask wheel block (ui/maskwheel.js), 2026-12-16: its words in the ten languages of ui/locales.js, added to window.UI_COPY,
 // so the block reads them with t() and tv(). Short and simple. {who}: Lucia or Jason; {name}: a mask's name. Lucia, Jason,
 // PS5 and NotHGM keep their names in every language.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 (() => {
   const COPY = {
     en: {

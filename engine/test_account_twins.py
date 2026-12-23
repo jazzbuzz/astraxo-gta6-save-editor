@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""Offline test of 0.6.4's account twins (the owner, 2026-12-06: "why am I getting double account like that on same user").
 One PSN account with saves of both GTA VI versions (NA / EU PPSA01547, AU / NZ PPSA38500) has one entry per version.
 

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2026-12-16 Outfit studio 2 (Trial): ways of wearing that real game-written saves prove, added to the Outfit editor's evidence.
 
 The Outfit editor (engine/sgx/outfiteditor.py: Save Garage by NotHGM, https://github.com/NotHGM/save-garage, GPL-3.0 with the

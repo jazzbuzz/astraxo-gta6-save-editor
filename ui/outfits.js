@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 'use strict';
 // 2026-12-11 Outfits, a category of its own (the owner: "Outfits have to have its own category! and super organize, not
 // everything on top of each other", "outfits are very important for me"). Three places, one at a time:

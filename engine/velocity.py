@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Velocity (Trial, 2026-12-17; the owner: "put an option also for this velocity ... like a tick ... we can test it, me and
 you"): a free save service with no account, https://vty.dev by InertiaUX (open source, MIT; not GarlicSaves, not Sony).
 Its API hands each job to a "worker" (a PS5 that Velocity enrolled) and gives the result back. This module is our own

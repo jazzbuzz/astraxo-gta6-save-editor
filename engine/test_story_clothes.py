@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Story clothes (2026-12-05 audit; Save Garage 1.52.0 refresh on 2026-12-10): "All clothing" and the tiers leave out the
 191 garments the story hands out or sells once (money.STORY_GARMENTS, from Save Garage's catalogue, with its 47 story
 weapon kits: 238 ids; owning one early can stop Bird in the Hand's wardrobe step, the Mud Club race, or Thrillbillies,

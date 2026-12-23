@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 'use strict';
 // The catalog of Outfits > Create (ui/outfit-catalog.js): node ui/outfit-catalog.test.cjs [folder of real answers]
 // No packages, server or network. selftest.cjs calls it as require('./outfit-catalog.test.cjs')({check, load}); alone it runs

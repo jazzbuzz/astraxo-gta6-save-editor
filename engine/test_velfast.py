@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """2.1.23 Velocity unlocks faster (the owner, 2026-12-20: a user's 13 saves sat at 0% for minutes: "Fix it now").
 Stand-ins only: nothing goes to Velocity or GarlicSaves, nothing is written in the project's data folder.
 python -I engine/test_velfast.py

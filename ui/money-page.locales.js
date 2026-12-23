@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 'use strict';
 // The Money page (ui/money-page.js), 2026-12-11: its words in the ten languages of ui/locales.js, added to window.UI_COPY, so
 // the page reads them with t() and tv() like every other word. Short and simple: many users are no native speakers.

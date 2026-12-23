@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Save Doctor (Trial, 2026-12-05, engine/save_doctor.py). Uses saves on this PC read only. Broken copies are made in
 memory, again and again (a tracker put on a car, story clothes given too early, a luxury watch at unlock state 0, owned
 clothes hidden in the wardrobe (unlock state 0), a save too big for its slot, all of them at once), then found, fixed,

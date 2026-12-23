@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 'use strict';
 // Leonida night sky (standalone page only): twinkling stars above the static CSS sunset scene, and the odd shooting star.
 // Kept light on purpose: nothing runs inside any frame (Astra XO shows the static scene only), about 30 frames a second,

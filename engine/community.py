@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Community saves (Trial, 2026-12-05). The owner: "every user can share and every user can pick up saves", no review,
 "they can easily take a save and transfer it to their PS5 with a couple of clicks".
 

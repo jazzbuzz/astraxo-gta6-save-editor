@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Body sliders (Trial, editor 1.2.6, engine/characters.py BODY SLIDERS; Save Garage's "Body sliders" by NotHGM), on the 8 real
 saves of testdata/learn (or --saves <folder>), read only: nothing is written back or sent.
 

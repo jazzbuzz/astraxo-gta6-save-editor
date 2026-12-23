@@ -4,6 +4,8 @@
 // that the 3D models are downloaded from savegarage.dev (Save Garage by NotHGM); askNote (the studio's first-time card)
 // says so too. 2026-12-11 review: both also say what savegarage.dev sees (engine/stage3d.py: the internet address and the
 // model files asked for; a generic client name, no cookies, no referrer, nothing about the user or the save). {n} and {m}: numbers; {who}: Lucia or Jason; {list}: piece names.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 // 2026-12-12 big, bigTip, bigClose, bigCloseTip: the button that shows the 3D view in the whole window, and its X (Esc closes it too).
 window.STAGE3D_COPY = {
   en: {switchLabel: 'Show in 3D', switchNote: 'The 3D models are downloaded from the internet when this is on. That site sees your internet address and which clothes, cars and parts you look at, nothing else about you or your save.',

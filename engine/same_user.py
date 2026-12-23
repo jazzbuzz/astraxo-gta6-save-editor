@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Only programs of the user who runs the editor may use its page and its GarlicSaves relay (2026-12-12).
 
 Without Astra XO's token (the free edition from GitHub, a source run) the page and its API on 127.0.0.1 answered every

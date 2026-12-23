@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """1.2.7 (barber, Trial): does the Hair editor write hair, beards and colours the way the game's own shops do? Every two saves
 of one game on this PC where the game itself changed a character's hair (the save before and the save after, by play
 time): our editor, given the same pick on the save before, must write the same kits in the same order in the base look

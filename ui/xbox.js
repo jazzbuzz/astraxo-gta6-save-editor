@@ -1,12 +1,12 @@
 'use strict';
-// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
-// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 // Xbox Series X|S cloud saves (Trial). Ported from Save Garage by NotHGM (GPL-3.0): its Xbox cloud flow by LotteWS (Save
 // Garage pull request #120, GPL-3.0) and Noamb15's ASAV codec (MIT); these pages are the editor's own. Windows only: the
 // engine uses the Xbox app's own sign-in on this PC. With Xbox chosen in the left menu, Connect and Download are this
 // file's pages, Edit save is the editor's own page, and Upload is Send to Xbox. The PS5's pages stay exactly as they are.
 // Engine: POST /api/xbox {action: app, signin, confirm, download, editor, folder, backup, upload, restore, leave} answers a
 // job (or {opened} for app and folder); state.xboxCloud says the account, the download, its saves and the last send.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 (() => {
   const KEY = 'axo.platform', ACK = 'axo.xbox.ack', BAN = 'axo.xbox.ban';
   // plat: the console chosen on this PC ('xbox' or 'ps5'); view: an Xbox page the user went back to ('connect', 'download');

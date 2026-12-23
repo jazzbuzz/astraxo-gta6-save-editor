@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 # Astra XO (JazzBuzz), 2026-12-16. GPL-3.0.
 """Time Machine (timemachine.py) on real saves. python -I -X utf8 test_timemachine.py [--pairs <source file> <target file> ...]
 Reads saves only; every result stays in memory. Never contacts a console or a server."""

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """2.1.16 hotfix: GET /api/ping (ping_info) answers at once even while another thread holds LOCK.
 
 Astra XO asks /api/ping with a 1.5 s timeout and drops the editor's page when it gets no answer (loader ui/app.js

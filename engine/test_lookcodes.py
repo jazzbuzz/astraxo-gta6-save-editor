@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """2026-12-11 Trial: share codes on the Outfits page and in the Outfit editor (engine/lookcodes.py, app.share_look_code,
 share_kits_code, share_apply, and outfit_editor_check's soft). A plain script: PASS/FAIL counts, exit 0 only when every
 check passes. No network, no PS5: the real saves of testdata/outfits are read into memory only (a save written to is a copy in

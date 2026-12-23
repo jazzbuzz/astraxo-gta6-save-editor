@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """The six.mics.dev extras (2026-12-10 Trial): the 2 rows of engine/neon/garments_extra.json with src six.mics.dev, ids
 that site marks as in that character's wardrobe and that real saves on this PC own. On real saves (Documents/GTA VI
 Saves, then testdata/outfits): each is in the 'garments' row (a trial, never part of "All clothing" or Max), can be

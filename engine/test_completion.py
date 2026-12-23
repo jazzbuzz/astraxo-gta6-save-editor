@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Completion tab (Trial, 2026-12-10, engine/completion.py; everything that writes is Save Garage's, engine/sgx).
 Uses saves on this PC read only; nothing is written back, nothing is sent anywhere.
 Run: python -I engine/test_completion.py [--saves=N] [--seed=N] [--only=4f30c1d9,...] [--repairs=N|all]

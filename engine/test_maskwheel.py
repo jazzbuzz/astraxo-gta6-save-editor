@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """2026-12-16 Mask wheel (Trial): engine/maskwheel.py and its route through the app.
 
 Part A needs no save: the refusals have words, a wrong request is refused as maskwheel_refused and never dropped, the library

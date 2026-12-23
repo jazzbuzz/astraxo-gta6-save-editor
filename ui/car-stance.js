@@ -1,8 +1,9 @@
 'use strict';
-// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
 // Astra XO (JazzBuzz), 2026-12-16. Part of the GTA VI Save Editor (GPL-3.0, see NOTICE.md). Based on Save Garage by NotHGM:
 // the rim size names (cmn_statmod_rim_size_increase_NN) and the handling heights ("Lower 0.05", fSuspensionRaise) are from
 // Save Garage's data (engine/garage.py, tools/gen_studiohandling.py; the handling idea by expcodes); this card is new.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
 // The Car Editor's Stance card (Trial; the owner: "a slider ... you can make the car go high, up or down. We can lower the car
 // on the ground"). What each stance word does is read from its own name: a word is joaat("cmn_statmod_<place>_<lower|raise|

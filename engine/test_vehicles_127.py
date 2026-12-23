@@ -1,4 +1,5 @@
 # Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """1.2.7 vehicles package: fixes and Trials ported from the Save Garage radar (Save Garage 1.57.0 -> 1.63.1 by NotHGM).
 Every check runs on REAL saves of this PC (read only, copies in memory; nothing is written back) where the fault can be
 seen there, and each one fails on the 1.2.6 code. Run: python -I -B -X utf8 engine/test_vehicles_127.py"""

@@ -44,6 +44,8 @@
 #     trailing 1 bit SGV2 writes since 1.58.0 for a car on its model's police spec (f472c372: 'bits left over' here before)
 #     and the car dict may then hold 'spec': 'police' (OPT_KEYS, as 1.58.0's); no writer here makes it.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Vehicle share codes, SGV1 and SGV2 (Save Garage's formats, docs/vehicle-share.md there): one car as a text code to
 paste in a chat. Nothing here writes a save.
 

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Two fixes of Save Garage 1.65.0 by NotHGM, ported by hand into engine/sgx164/charlooks.py for editor 2.1.8 (each marked
 '1.65.0' where it is; engine/sgx164/SOURCE.txt), and what they change on the Character Swap page (engine/characters.py).
 Real saves of this PC (testdata/learn), read only; every edit is in memory.

@@ -23,6 +23,8 @@
 // (here on our viewer3d.js 1.56, which has no sgCover in its cull, and with a depth offset instead of a shader inset), and
 // ui/wardrobe/viewer-stances.js HEELS and the heels idle's leg bones (made by its tools/gen_wardrobe_stances.py from the
 // game's own clip). ui/sg3d/viewer3d.js stays byte for byte as Save Garage wrote it.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 (function () {
   if (window.Stage3DFit) return;
 

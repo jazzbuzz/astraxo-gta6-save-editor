@@ -3,6 +3,8 @@
 # Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 # Modified by Astra XO (JazzBuzz), 2026-12. This is a modified version, not the official Save Garage; NotHGM does not
 # make, check or support it. See NOTICE.md.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """World guards and repairs of 1.2.7 (Trial; the owner: "copy/port everything useful", "our tool has to be more advanced
 than his"). Read by money.scan (what a bulk add leaves out) and by save_doctor (what it finds and fixes). Facts and rules
 from Save Garage 1.58.0 to 1.63.1 (storyblock.py, collectibles2.py KENTON'S MISSIONS, invslots.py); the code is ours

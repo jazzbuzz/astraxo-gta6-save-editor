@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Adds the weapons and wardrobe items of a game-written donor save to engine/unlocks.json, keeping everything already there.
   weapons: per character, every weapon (list-3 row under the weapon container, with its kit and mods) the catalog lacks,
            labelled and classed with the same name list as tools/build_unlock_catalog.py (unknown ones: "Unnamed weapon");

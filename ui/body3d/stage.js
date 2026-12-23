@@ -1,17 +1,28 @@
 // Body Editor stage (Trial, 2026-12-16). Astra XO, GPL-3.0.
-// The live figure of the Body Editor: our own figure (MakeHuman base mesh, CC0, reworked in tools/body3d), drawn with
-// three.js (vendored 0.170, MIT). Nothing here comes from the game's files or from Save Garage's models.
+// The live figure of the Body Editor, drawn with three.js (vendored 0.170, MIT). Our own figure is the MakeHuman base mesh (CC0),
+// reworked in tools/body3d. Issue 32: with opts.live the real Lucia and Jason stand here instead (live.js and rig.js: the Look
+// builder's models, loaded live through this editor's /api/stage3d/, never saved; where they come from: NOTICE.md). Our own figure
+// is never shown any more (2026-12-22): without them the stage is empty.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
 //   const stage = await create({base, words, reduced})   throws Error('webgl' | 'data' | 'module')
 //   stage.el, mount(parent), who(0|1), set(values, {now}), before(values|null), compare('off'|'ghost'|'split'),
 //   hair(spec), beard(spec), brows(spec), view(name, {now}), turn(deg), spin(on), pose(name), dots(list), focus(name, {turn}),
 //   value(name, text), tape(on), measure(), sculpt(on), snapshot(opts) -> Promise<Blob>, on(event, fn), stats(), dispose()
+//   opts.live: Stage3D.tools (ui/stage3d.js) or null; shows(0|1): 'real' | 'wait' (it loads) | 'none' (off, or it could not be had); picks; event live {who, ok}
+//   the view (./view.js): free(on), side('front'|'back'|'left'|'right'), reset(); view(name, {auto}): auto is the page's own wish,
+//   and it never moves a view the user chose. card(el, name): the page's slider card beside the figure, avoid(fn): what it must
+//   not cover, pad(px or a function that says it): the buttons at the top, live(on): a size is changing (the dots and the light go away). Events: pick, hover, sculpt, dot (a click on a dot), moved, lost, ready
 // Units: decimetres (the body file's own), y up, z to the figure's front, x to the figure's left. The feet stand at y = 0.
 import {load, Shape} from './core.js';
+import {tune} from './tune.js';
 import {Ink} from './ink.js';
+import {softShadow} from './soft.js';
+import {View, placeCard, spread, spring, clamp, wrapPi, DEG} from './view.js';
 
 let THREE = null;
-const DEG = Math.PI / 180, WHO = ['lucia', 'jason'], POSES = ['relaxed', 'strong', 'proud', 'open'];
+const WHO = ['lucia', 'jason'], POSES = ['relaxed', 'strong', 'proud', 'open'];
 // What is put on a figure, from the skin outwards. A layer: dress(geometry, who) adds its attributes to the skin, patch(shader) its lines,
 // mount(figure) its meshes; follow(shape) after the body changed; step(dt, t) -> true while it moves; dispose(). Static none(shader): the same names, doing nothing.
 const LAYERS = {ink: Ink};   // 1.2.7: tattoos; make-up, clothes and things come with Lucia's extras
@@ -28,16 +39,7 @@ const HAIR_KINDS = ['hair', 'beard', 'brows', 'lashes'], LASHES = {id: 'default.
 const BOX_BONES = ['head', 'hand_l', 'hand_r', 'foot_l', 'foot_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'pelvis'];
 const SIDES = [['l', 1, 0], ['r', -1, 1]];
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = t => t * t * (3 - 2 * t);
-// a critically damped spring for one number: s = {x, v}; returns true while it moves
-function spring(s, to, w, dt) {
-  const y = s.x - to, j = s.v + w * y, e = Math.exp(-w * dt);
-  s.x = to + (y + j * dt) * e; s.v = (s.v - w * j * dt) * e;
-  if (Math.abs(s.x - to) < 1e-4 && Math.abs(s.v) < 1e-3) { s.x = to; s.v = 0; return false; }
-  return true;
-}
-const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // ---------------------------------------------------------------------------------------------------------------------
 // GLSL pieces
@@ -46,6 +48,18 @@ float b3h(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x *
 float b3n(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(b3h(i), b3h(i + vec3(1,0,0)), f.x), mix(b3h(i + vec3(0,1,0)), b3h(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(b3h(i + vec3(0,0,1)), b3h(i + vec3(1,0,1)), f.x), mix(b3h(i + vec3(0,1,1)), b3h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+`;
+const PARS = /* glsl */`
+${NOISE}
+vec3 b3Bump(vec3 surf, vec3 n, vec2 dh, float face){
+  vec3 sx = dFdx(surf), sy = dFdy(surf), r1 = cross(sy, n), r2 = cross(n, sx);
+  float det = dot(sx, r1) * face; vec3 g = sign(det) * (dh.x * r1 + dh.y * r2);
+  return normalize(abs(det) * n - g); }
+// the change between the figures: a fine screen-door crossfade (each pixel shows the old or the new figure, never both)
+float b3Wipe(vec3 rp){
+  vec2 q = floor(gl_FragCoord.xy);
+  float h = fract(52.9829189 * fract(dot(q, vec2(0.06711056, 0.00583715))));   // interleaved gradient noise
+  return uFadeDir > 0.0 ? uFade - h : h - (1.0 - uFade); }
 `;
 const SKIN_PARS = /* glsl */`
 uniform float uTime, uFade, uFadeDir, uGlowAmt, uScanT, uBrow, uBlush, uDim, uLipK;
@@ -59,18 +73,25 @@ varying vec2 vGarm;
 varying vec3 vRest, vRestN;
 float gSkin = 1.0, gCloth = 0.0, gRough = 0.5, gLipM = 0.0, gNailM = 0.0, gRimM = 1.0;
 vec2 gDH = vec2(0.0);
-${NOISE}
-vec3 b3Bump(vec3 surf, vec3 n, vec2 dh, float face){
-  vec3 sx = dFdx(surf), sy = dFdy(surf), r1 = cross(sy, n), r2 = cross(n, sx);
-  float det = dot(sx, r1) * face; vec3 g = sign(det) * (dh.x * r1 + dh.y * r2);
-  return normalize(abs(det) * n - g); }
-// the change between the figures: a fine screen-door crossfade (each pixel shows the old or the new figure, never both)
-float b3Wipe(vec3 rp){
-  vec2 q = floor(gl_FragCoord.xy);
-  float h = fract(52.9829189 * fract(dot(q, vec2(0.06711056, 0.00583715))));   // interleaved gradient noise
-  return uFadeDir > 0.0 ? uFade - h : h - (1.0 - uFade); }
-`;
+${PARS}`;
 
+// three's light loop for skin: needs gSkin and gRimM. fine: for the live figure's real skin, which also needs gNs, the normal without its pictures, and
+// gWrap, how far light goes round the folds of cloth. Light
+// spreads inside the skin, red the furthest: pores and small lines show less in it than in the shine, and not at all where the light only just reaches
+function skinLight(fine = false) {
+  return THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+    'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+    // skin lets light through a little: the red channel wraps further round the shadow line than green and blue
+    `float b3s = 1.0 - (max(directLight.color.r, max(directLight.color.g, directLight.color.b)) - min(directLight.color.r, min(directLight.color.g, directLight.color.b))) / max(1e-3, max(directLight.color.r, max(directLight.color.g, directLight.color.b)));
+      vec3 b3w = vec3(${fine ? '0.44, 0.25, 0.18' : '0.62, 0.26, 0.17'}) * gSkin * b3s * b3s${fine ? ' + gWrap' : ''};
+      vec3 b3n0 = vec3(dot(geometryNormal, directLight.direction));${fine ? ' float b3g = dot(gNs, directLight.direction); b3n0 = mix(b3n0, vec3(b3g), mix(vec3(0.85, 0.6, 0.45), vec3(1.0), smoothstep(0.55, 0.15, b3g)) * min(1.0, gSkin * 2.0) + 1.2 * gWrap);' : ''}
+      vec3 b3l = clamp((b3n0 + b3w) / (1.0 + b3w), 0.0, 1.0);
+      reflectedLight.directDiffuse += directLight.color * b3rk * b3l * BRDF_Lambert( material.diffuseColor );`)
+    // a light from behind (the rims) only touches the outline, and never the creases (armpits, nostrils, the inner arms)
+    .replace('vec3 irradiance = dotNL * directLight.color;', `float b3rb = smoothstep(-0.05, -0.55, dot(directLight.direction, geometryViewDir));
+      float b3rk = mix(1.0, gRimM * min(1.0, pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 3.0) * 1.4), b3rb);
+      vec3 irradiance = dotNL * directLight.color * b3rk;`);
+}
 function skinMaterial(U, opts = {}) {
   const m = new THREE.MeshPhysicalMaterial({color: 0xffffff, roughness: 0.5, metalness: 0, sheen: 1, sheenRoughness: 0.5,
     sheenColor: 0xffffff, specularIntensity: 0.62, ior: 1.42});
@@ -82,17 +103,7 @@ attribute float ao, glowA, glowB, nail, hemM; attribute vec2 garm; uniform float
 varying float vAo, vGlow, vNail, vHemM; varying vec2 vGarm; varying vec3 vRest, vRestN;`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvRestN = objectNormal;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vAo = ao; vGarm = garm; vGlow = mix(glowA, glowB, uGlowMix); vNail = nail; vHemM = hemM;');
-    const pars = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
-      'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
-      // skin lets light through a little: the red channel wraps further round the shadow line than green and blue
-      `float b3s = 1.0 - (max(directLight.color.r, max(directLight.color.g, directLight.color.b)) - min(directLight.color.r, min(directLight.color.g, directLight.color.b))) / max(1e-3, max(directLight.color.r, max(directLight.color.g, directLight.color.b)));
-      vec3 b3w = vec3(0.62, 0.26, 0.17) * gSkin * b3s * b3s;
-      vec3 b3l = clamp((vec3(dot(geometryNormal, directLight.direction)) + b3w) / (1.0 + b3w), 0.0, 1.0);
-      reflectedLight.directDiffuse += directLight.color * b3rk * b3l * BRDF_Lambert( material.diffuseColor );`)
-      // a light from behind (the rims) only touches the outline, and never the creases (armpits, nostrils, the inner arms)
-      .replace('vec3 irradiance = dotNL * directLight.color;', `float b3rb = smoothstep(-0.05, -0.55, dot(directLight.direction, geometryViewDir));
-      float b3rk = mix(1.0, gRimM * min(1.0, pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 3.0) * 1.4), b3rb);
-      vec3 irradiance = dotNL * directLight.color * b3rk;`);
+    const pars = skinLight();
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + SKIN_PARS)
       .replace('#include <lights_physical_pars_fragment>', pars)
@@ -292,8 +303,16 @@ function eyeMaterial(iris) {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The world around the figure: backdrop, floor, podium, lights
+// the light for each figure (it turns with the camera). Real skin and the lines between muscles need it from higher up and from the side,
+// as in a photo studio
+const MOOD = {
+  lucia: {key: [-7.6, 17.9, 10.5], keyI: 5, keyC: 0xfff0e4, fill: [8, 7.4, 13.8], fillI: 1.25, fillC: 0xf3ebff, shade: 0.55, off: 0.07, exposure: 1.3},   // soft, much of it from the front: her eyes are never in the shade
+  jason: {key: [-7.3, 19, 9.6], keyI: 5, keyC: 0xfff0e4, fill: [9.4, 7.9, 12.9], fillI: 1.05, fillC: 0xefe6ff, shade: 0.62, off: 0.07, exposure: 1.3},      // a little more from above: it shows the bones of his face
+};
+// strands are cut out by coverage. Their alpha must not reach the canvas: the page behind it would shine through the hair
+const solid = m => { if (m.material.alphaToCoverage) Object.assign(m.material, {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor}); };
 function makeWorld(renderer, low) {
-  const scene = new THREE.Scene(), Q = {};
+  const scene = new THREE.Scene(), Q = {}, soft = softShadow(THREE);
   const bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     uniforms: {uC: {value: new THREE.Vector2(0.5, 0.55)}, uA: {value: 1}},
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }',
@@ -314,6 +333,7 @@ void main() {
   const H = 0.42, R = 4.6;
   const floor = new THREE.Mesh(new THREE.CircleGeometry(70, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({color: 0x120a24, roughness: 0.62, metalness: 0.1, transparent: true}));
   floor.material.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, soft.uniforms); sh.fragmentShader = soft.into(sh.fragmentShader);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = position.xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vF;')
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a *= 1.0 - smoothstep(6.0, 34.0, length(vF));');
@@ -323,6 +343,7 @@ void main() {
   const prof = [[0, 0], [R - 0.3, 0], [R - 0.12, -0.025], [R - 0.03, -0.09], [R, -0.18], [R, -H + 0.04], [R - 0.05, -H]].map(([x, y]) => new THREE.Vector2(x, y));
   const podium = new THREE.Mesh(new THREE.LatheGeometry(prof, 96), new THREE.MeshPhysicalMaterial({color: 0x1a1030, roughness: 0.3, metalness: 0.15, clearcoat: 0.6, clearcoatRoughness: 0.25}));
   podium.material.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, soft.uniforms); sh.fragmentShader = soft.into(sh.fragmentShader);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -354,7 +375,7 @@ void main() {
   // the shadow's box holds the whole figure and the podium from every side (the light turns with the camera)
   const sz = low ? 1024 : 2048;
   key.castShadow = true; key.shadow.mapSize.set(sz, sz); key.shadow.radius = low ? 8 : 12; key.shadow.blurSamples = low ? 16 : 24; key.shadow.intensity = 0.8; key.shadow.bias = -0.0003; key.shadow.normalBias = 0.03;
-  Object.assign(key.shadow.camera, {left: -8.5, right: 8.5, top: 12, bottom: -12, near: 0.5, far: 27}); key.shadow.camera.updateProjectionMatrix();
+  const box = {left: -8.5, right: 8.5, top: 12, bottom: -12, near: 0.5, far: 27}; Object.assign(key.shadow.camera, box); key.shadow.camera.updateProjectionMatrix();
   const fill = new THREE.DirectionalLight(0xc8b8ff, 0.4); fill.position.set(9, 4, 8);
   const rimP = new THREE.DirectionalLight(0xff92c0, 1.8); rimP.position.set(7, 6, -12);
   const rimV = new THREE.DirectionalLight(0xa890ff, 1.6); rimV.position.set(-7, 8, -12);
@@ -363,7 +384,7 @@ void main() {
   const hemi = new THREE.HemisphereLight(0x6a58a8, 0x1a0c22, 0.2); scene.add(hemi);
   const env = () => { const pm = new THREE.PMREMGenerator(renderer); const room = new (Q.Room)(); scene.environment?.dispose?.(); scene.environment = pm.fromScene(room, 0.04).texture; room.traverse?.(o => o.geometry?.dispose?.()); pm.dispose(); };
   scene.environmentIntensity = 0.22;
-  return {scene, bg, floor, podium, neon, halo, shade, feet, rig, key, fill, rimP, rimV, hemi, env, Q, H, R};
+  return {scene, bg, floor, podium, neon, halo, shade, feet, rig, key, fill, rimP, rimV, hemi, env, Q, H, R, soft, box};
 }
 // A small room for soft reflections (the same idea as three.js's RoomEnvironment, made here: three's addon is fine too, but
 // it brings bright boxes the skin would mirror). Boxes of light: a big soft one at the front left, a pink and a violet strip behind.
@@ -530,8 +551,8 @@ class Figure {
   constructor(data, who, U0) {
     const V = THREE.Vector3, b = data.bodies[who], n = data.nb;
     this.data = data; this.who = who; this.b = b; this.n = n;
-    this.shape = new Shape(data, who);
-    this.kit = new Kit(data, who); this.poses = this.kit.build(this.shape.base);
+    this.shape = this.newShape();
+    this.kit = this.newKit(); this.poses = this.kit.build(this.shape.base);
     this.floor = b.mark.floor;
     this.group = new THREE.Group(); this.group.position.y = -this.floor;
     const kit = this.kit, J = kit.J, NB = data.bones.length;
@@ -540,35 +561,17 @@ class Figure {
     for (let i = 0; i < NB; i++) { const p = data.parent[i]; this.bones[i].position.copy(p < 0 ? J[i] : J[i].clone().sub(J[p])); if (p < 0) this.group.add(this.bones[i]); else this.bones[p].add(this.bones[i]); }
     this.skeleton = new THREE.Skeleton(this.bones, J.map(j => new THREE.Matrix4().makeTranslation(-j.x, -j.y, -j.z)));
     // geometry (the shape's arrays are uploaded as they are)
-    const g = this.geo = new THREE.BufferGeometry(), st = Figure.statics(data, who, kit);
+    const g = this.geo = new THREE.BufferGeometry(), st = this.fixed(kit);
     this.posA = new THREE.BufferAttribute(this.shape.pos, 3).setUsage(THREE.DynamicDrawUsage);
     this.norA = new THREE.BufferAttribute(this.shape.nor, 3).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('position', this.posA); g.setAttribute('normal', this.norA); g.setIndex(st.index);
-    for (const k of ['skinIndex', 'skinWeight', 'ao', 'garm', 'nail', 'hemM']) g.setAttribute(k, st[k]);
+    for (const k of st.attrs || ['skinIndex', 'skinWeight', 'ao', 'garm', 'nail', 'hemM']) g.setAttribute(k, st[k]);
     this.glowA = new THREE.BufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage);
     this.glowB = new THREE.BufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('glowA', this.glowA); g.setAttribute('glowB', this.glowB);
-    this.st = st;
-    // uniforms: own colours, shared glow and time
-    const t = TONE[who], e = b.eye[0];
-    this.U = Object.assign({}, U0, {
-      uFade: {value: 1}, uFadeDir: {value: 1}, uFadeY: {value: new THREE.Vector2(b.mark.floor - 0.5, b.mark.head + 0.6)}, uLipK: {value: t.lipK}, uHemY: {value: new Float32Array(48)}, uHemC: {value: new THREE.Vector3(0, 0, 0)},
-      uGlowMix: {value: 0}, uGlowAmt: {value: 0}, uScanY: {value: new THREE.Vector2(0, 1)}, uBrow: {value: 1}, uDim: {value: 1},
-      uSkin: {value: new THREE.Color(t.skin)}, uCloth: {value: new THREE.Color(t.cloth)}, uSheen: {value: new THREE.Color(t.sheen)},
-      uLip: {value: new THREE.Color(t.lip)}, uBrowCol: {value: new THREE.Color(t.brow)}, uNailCol: {value: new THREE.Color(t.nail)}, uBlush: {value: t.blush}, uSport: {value: new THREE.Vector2(0, 0)},
-      uEye: {value: new THREE.Vector4(e[0], e[1], e[2], e[3])}, uMouth: {value: st.mouth}, uFace: {value: new THREE.Vector4(who === 'lucia' ? 0.19 : 0.2, who === 'lucia' ? 1 : 1.25, st.crotch, st.legX)},
-    });
-    this.layers = {}; for (const [k, L] of Object.entries(LAYERS)) { this.layers[k] = new L(THREE, data, id => Figure.tattoo?.(id) || ''); this.layers[k].dress?.(g, who); }
-    this.mat = skinMaterial(this.U, {layers: this.layers});
-    this.mesh = new THREE.SkinnedMesh(g, this.mat);
-    this.mesh.bind(this.skeleton, new THREE.Matrix4());
-    this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.mesh.receiveShadow = true;
-    this.mesh.customDepthMaterial = skinDepthMaterial(this.U);
-    this.group.add(this.mesh);
-    // eyes: real balls with iris, pupil and a clear cornea; they look at the camera
-    const head = this.bones[kit.ix.head];
-    this.eyeMat = eyeMaterial(t.iris);
-    this.eyes = b.eye.map(([x, y, z, r]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r * 0.985, 40, 28), this.eyeMat); m.position.set(x, y, z).sub(J[kit.ix.head]); m.castShadow = false; m.receiveShadow = true; head.add(m); return m; });
+    this.st = st; this.layers = {};
+    this.paint(U0); this.group.add(this.mesh);
+    this.eyes = this.makeEyes(this.bones[kit.ix.head]);
     // movement state
     this.L = kit.relaxed.map(q => q.clone()); this.Wq = this.L.map(() => new THREE.Quaternion()); this.Wt = this.L.map(() => new V());
     this.poseFrom = 'relaxed'; this.poseTo = 'relaxed'; this.poseK = 1;
@@ -583,6 +586,37 @@ class Figure {
     this.heel = {x: 0, v: 0}; this.heelTo = 0;   // how far the heels are lifted (radians at the ankle); set by things.js
     for (const l of Object.values(this.layers)) l.mount?.(this);
   }
+  // these steps the live figure does its own way (live.js)
+  newShape() { return new Shape(tune(this.data, this.who), this.who); }
+  newKit() { return new Kit(this.data, this.who); }
+  fixed(kit) { return Figure.statics(this.data, this.who, kit); }
+  // colours, material and mesh
+  paint(U0) {
+    const {data, who, b, st, geo: g} = this;
+    // uniforms: own colours, shared glow and time
+    const t = TONE[who], e = b.eye[0];
+    this.U = Object.assign({}, U0, {
+      uFade: {value: 1}, uFadeDir: {value: 1}, uFadeY: {value: new THREE.Vector2(b.mark.floor - 0.5, b.mark.head + 0.6)}, uLipK: {value: t.lipK}, uHemY: {value: new Float32Array(48)}, uHemC: {value: new THREE.Vector3(0, 0, 0)},
+      uGlowMix: {value: 0}, uGlowAmt: {value: 0}, uScanY: {value: new THREE.Vector2(0, 1)}, uBrow: {value: 1}, uDim: {value: 1},
+      uSkin: {value: new THREE.Color(t.skin)}, uCloth: {value: new THREE.Color(t.cloth)}, uSheen: {value: new THREE.Color(t.sheen)},
+      uLip: {value: new THREE.Color(t.lip)}, uBrowCol: {value: new THREE.Color(t.brow)}, uNailCol: {value: new THREE.Color(t.nail)}, uBlush: {value: t.blush}, uSport: {value: new THREE.Vector2(0, 0)},
+      uEye: {value: new THREE.Vector4(e[0], e[1], e[2], e[3])}, uMouth: {value: st.mouth}, uFace: {value: new THREE.Vector4(who === 'lucia' ? 0.19 : 0.2, who === 'lucia' ? 1 : 1.25, st.crotch, st.legX)},
+    });
+    for (const [k, L] of Object.entries(LAYERS)) { this.layers[k] = new L(THREE, data, id => Figure.tattoo?.(id) || ''); this.layers[k].dress?.(g, who); }
+    this.mat = skinMaterial(this.U, {layers: this.layers});
+    this.mesh = new THREE.SkinnedMesh(g, this.mat);
+    this.mesh.bind(this.skeleton, new THREE.Matrix4());
+    this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.mesh.receiveShadow = true;
+    this.mesh.customDepthMaterial = skinDepthMaterial(this.U);
+  }
+  // eyes: real balls with iris, pupil and a clear cornea; they look at the camera
+  makeEyes(head) {
+    const {b, kit} = this, J = kit.J; this.eyeMat = eyeMaterial(TONE[this.who].iris);
+    return b.eye.map(([x, y, z, r]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r * 0.985, 40, 28), this.eyeMat); m.position.set(x, y, z).sub(J[kit.ix.head]); m.castShadow = false; m.receiveShadow = true; head.add(m); return m; });
+  }
+  // the look of the same body as it was before (split view), and cutting the figure at a plane
+  twin() { return skinMaterial(this.U, {layers: this.layers}); }
+  clip(plane) { for (const m of [].concat(this.mat)) { m.clippingPlanes = plane ? [plane] : null; m.clipShadows = !!plane; m.needsUpdate = true; } this.clipped = !!plane; }
   // things that do not change with the sliders, made once per figure kind
   static statics(data, who, kit) {
     const key = who, c = (data._b3 ||= {});
@@ -773,10 +807,11 @@ class Figure {
   }
   // where a slider's dot sits: on the part of its area that sticks out most in the direction the slider moves the body
   // (the belly at the front, the calf at the back, the chest at the front of the breast); the body file's own point otherwise
-  dotAt(name, right) {
+  // (the real figure has a second point at the back for what goes all the way round: live.js)
+  dotAt(name, right, back) {
     const c = this.st.dotC; let d = c.get(name);
     if (!d) { d = this.findDot(name); c.set(name, d); }
-    return right ? d[1] : d[0];
+    return d[(back ? 2 : 0) + (right ? 1 : 0)] ?? -1;
   }
   findDot(name) {
     const sh = this.shape, core = [sh.dot(name, false), sh.dot(name, true)];
@@ -973,7 +1008,7 @@ class Tapes {
   // rings: waist, hips, chest (trunk), thigh (left), upper arm (left): planes in the rest pose, carried by one bone each
   constructor(fig) {
     const data = fig.data, kit = fig.kit, ix = kit.ix, J = kit.J, mark = fig.b.mark, bone = data.bone, Q = data.quad, P = fig.shape.base, st = fig.st;
-    const trunk = new Set(['pelvis', 'spine_01', 'spine_02', 'spine_03', 'thigh_l', 'thigh_r'].map(n => ix[n])), armL = new Set();
+    const trunk = new Set(['pelvis', 'spine_01', 'spine_02', 'spine_03', 'thigh_l', 'thigh_r', 'belly', 'butt_l', 'butt_r', 'breast_l', 'breast_r'].filter(n => n in ix).map(n => ix[n])), armL = new Set();
     for (const nm of data.bones) if (/^(clavicle|upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)/.test(nm)) armL.add(ix[nm]);
     const ua = J[ix.upperarm_l], ub = J[ix.lowerarm_l], ad = ub.clone().sub(ua).normalize(), am = ua.clone().lerp(ub, 0.45);
     const e1 = new THREE.Vector3(0, 0, 1).sub(ad.clone().multiplyScalar(ad.z)).normalize(), e2 = new THREE.Vector3().crossVectors(ad, e1);
@@ -999,7 +1034,12 @@ class Tapes {
         if (Math.min(ha, hb) > 0.7 || Math.max(ha, hb) < -0.7) continue;
         edges.push(a, b);
       }
-      most = Math.max(most, edges.length / 2);
+      // a figure in clothes of its own (live.js): the tape lies around them; the number stays the body's
+      const over = [], T = data.tri; for (const g of data.groups || []) if (g.wear) for (let t = g.start; t < g.start + g.count; t++) {
+        const a = T[t], b = T[t % 3 === 2 ? t - 2 : t + 1]; if (a < b || !d.keep(a) || !d.keep(b)) continue; const ha = h(a), hb = h(b); if (Math.min(ha, hb) <= 0.7 && Math.max(ha, hb) >= -0.7) over.push(a, b);
+      }
+      if (over.length) d.over = Uint16Array.from([...edges, ...over]);
+      most = Math.max(most, (edges.length + over.length) / 2);
       const N = 160, geo = new THREE.BufferGeometry(), pos = new Float32Array(N * 2 * 3), uv = new Float32Array(N * 2 * 2), idx = [];
       for (let i = 0; i < N; i++) { const a = i * 2, b = ((i + 1) % N) * 2; idx.push(a, a + 1, b, b, a + 1, b + 1); }
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage)); geo.setIndex(idx);
@@ -1009,8 +1049,8 @@ class Tapes {
     this.X = new Float32Array(most + 4); this.Z = new Float32Array(most + 4); this.O = new Uint16Array(most + 4); this.H = new Uint16Array(2 * most + 8); this.L = new Float32Array(2 * most + 8);
   }
   // the outline of one ring for a shape (pos): fills this.X/Z/H (h points) and returns the perimeter in cm
-  section(r, pos) {
-    const E = r.edges, pl = r.plane, X = this.X, Z = this.Z;
+  section(r, pos, E = r.edges) {
+    const pl = r.plane, X = this.X, Z = this.Z;
     const y = pl ? 0 : r.y();
     let m = 0;
     for (let k = 0; k < E.length; k += 2) {
@@ -1039,7 +1079,7 @@ class Tapes {
       const on = list.includes(r.name);
       if (!on) { r.on = false; continue; }
       if (r.ver !== fig.shapeVer) {
-        r.ver = fig.shapeVer; r.cm = this.section(r, fig.shape.pos); r.yy = this.yy;
+        r.ver = fig.shapeVer; r.cm = this.section(r, fig.shape.pos); r.yy = this.yy; if (r.over) this.section(r, fig.shape.pos, r.over);
         const H = this.H, h = this.h, X = this.X, Z = this.Z, L = this.L;
         r.ok = h >= 3;
         if (r.ok) {
@@ -1115,14 +1155,15 @@ export async function create(opts = {}) {
 class Stage {
   constructor(data, opts) {
     this.data = data; this.words = Object.assign({}, WORDS, opts.words || {}); this.base = opts.base;
+    this.liveTools = opts.live || null; this.own = {}; this.reals = {}; this.loading = new Set(); this.liveJob = {};
     this.ev = {}; this.cur = 'lucia'; this.vals = {lucia: {}, jason: {}}; this.beforeVals = {lucia: null, jason: null};
-    this.mode = 'off'; this.splitX = 0.5; this.dotList = null; this.focusName = null; this.tapeOn = false; this.sculptOn = false;
+    this.mode = 'off'; this.splitX = 0.5; this.dotList = null; this.focusName = null; this.cardEl = null; this.cardName = null; this.home = 'full'; this.tapeOn = false; this.sculptOn = false;
     this.poseName = 'relaxed'; this.viewName = 'full'; this.spinOn = false; this.disposed = false; this.lost = false;
     this.specs = {hair: {}, beard: {}, brows: {}};
     this.reducedOpt = opts.reduced ?? null;
     this.mq = matchMedia('(prefers-reduced-motion: reduce)');
     this.reduced = this.reducedOpt ?? this.mq.matches;
-    this.onMQ = () => { if (this.reducedOpt == null) { this.reduced = this.mq.matches; this.markReduced?.(); this.kick(); } };
+    this.onMQ = () => { if (this.reducedOpt == null) { this.reduced = this.mq.matches; if (this.cam) this.cam.reduced = this.reduced; this.markReduced?.(); this.kick(); } };
     this.mq.addEventListener?.('change', this.onMQ);
 
     // DOM
@@ -1136,12 +1177,13 @@ class Stage {
     this.dotLayer = document.createElement('div'); this.dotLayer.className = 'b3-dots';
     this.label = document.createElement('div'); this.label.className = 'b3-label'; this.label.setAttribute('aria-hidden', 'true');
     this.label.innerHTML = '<b class="b3-label-n"></b><span class="b3-label-v"></span>';
+    this.waitEl = document.createElement('div'); this.waitEl.className = 'b3-wait'; this.waitEl.setAttribute('role', 'status');
     this.tapeLayer = document.createElement('div'); this.tapeLayer.className = 'b3-tapes'; this.tapeLayer.setAttribute('aria-hidden', 'true');
     this.splitEl = document.createElement('div'); this.splitEl.className = 'b3-split'; this.splitEl.hidden = true;
     this.splitEl.innerHTML = `<span class="b3-split-tag b3-split-b"></span><span class="b3-split-tag b3-split-a"></span><button type="button" class="b3-split-h"></button>`;
     this.splitEl.querySelector('.b3-split-b').textContent = this.words.before; this.splitEl.querySelector('.b3-split-a').textContent = this.words.after;
     this.splitEl.querySelector('.b3-split-h').setAttribute('aria-label', this.words.split);
-    el.append(svg, this.tapeLayer, this.dotLayer, this.label, this.splitEl);
+    el.append(svg, this.tapeLayer, this.dotLayer, this.label, this.splitEl, this.waitEl);
 
     // renderer
     let r;
@@ -1168,8 +1210,8 @@ class Stage {
 
     this.t0 = performance.now(); this.last = this.t0; this.time = 0;
     this.perf = {ms: 0, n: 0, fps: 60, gap: 16.7, slow: 0, good: 0, lastStep: 0};
-    this.resize(); this.view('full', {now: true}); this.frame(performance.now(), true);
-    setTimeout(() => { if (this.disposed) return; this.emit('ready', {}); this.snapWarm(); }, 0);
+    this.resize(); this.view('full', {now: true, auto: true}); this.frame(performance.now(), true);
+    setTimeout(() => { if (this.disposed) return; this.emit('ready', {}); }, 0);
   }
   build() {
     const r = this.renderer, Wd = this.world = makeWorld(r, false); Wd.Q.Room = this.Room; Wd.env();
@@ -1177,7 +1219,7 @@ class Stage {
     this.camera = new THREE.PerspectiveCamera(22, 1, 0.5, 400);
     this.U0 = {uTime: {value: 0}, uGlowCol: {value: new THREE.Color(0xff2e88)}, uScanT: {value: 0}};
     this.figs = {lucia: null, jason: null};
-    this.cam = {yaw: {x: 0, v: 0}, pitch: {x: 0, v: 0}, dist: {x: 30, v: 0}, ty: {x: 9, v: 0}, tyT: 9, yawT: 0, pitchT: 0, distT: 30, vel: 0};
+    this.cam = new View(this.camera.fov); this.cam.reduced = this.reduced;
     this.glow = {amt: {x: 0, v: 0}, mix: {x: 0, v: 0}, name: [null, null], slot: 0, scan: 0};
     this.ghost = [ghostMaterial(false), ghostMaterial(true)];
     this.tapeMats = [tapeMaterial(false), tapeMaterial(true)];
@@ -1188,12 +1230,16 @@ class Stage {
   }
   // the figure of one character (made on first use)
   fig(who) {
-    let f = this.figs[who];
-    if (f) return f;
-    f = this.figs[who] = new Figure(this.data, who, this.U0);
+    const f = this.figs[who]; if (f) return f;
+    this.enter(who, new Figure(this.data, who, this.U0)); this.goLive(who); this.waiting(); return this.figs[who];
+  }
+  enter(who, f) {
+    const was = this.figs[who]; if (was && was !== f) was.group.visible = false;
+    this.figs[who] = f;
     f.shape.set(this.vals[who], true); f.dress(f.shape); f.upload();
     f.setFade(who === this.cur ? 1 : 0, true); f.group.visible = who === this.cur;
-    f.setPose(this.poseName, true);
+    f.setPose(this.poseName, true); f.snapArms = true;
+    if (f.tapes) return f;                                                            // it stood here before
     this.scene.add(f.group);
     f.before = null; f.tapes = new Tapes(f); f.tapeMeshes = [];
     for (const rg of f.tapes.rings) {
@@ -1202,6 +1248,45 @@ class Stage {
     }
     if (this.maker) this.applyHair(f);
     return f;
+  }
+  // the real character (live.js). Until it is there, and when it cannot be had, the room stays empty: our own figure is never shown (the owner,
+  // 2026-12-22: "This is the old one. We don't need it anymore. We have Lucia now"). It only holds the place: its size frames the first view
+  goLive(who) {
+    if (!this.liveTools || this.liveJob[who]) return;
+    this.own[who] = this.figs[who]; this.loading.add(who); this.waiting();
+    this.liveJob[who] = Promise.all([import('./live.js'), import('./hair.js')]).then(async ([L, H]) => {
+      const B = await L.loadBody(who, this.liveTools); if (this.disposed) return;
+      this.Live ||= L.liveFigure({THREE, Figure, Kit, PARS, skinLight, skinDepthMaterial, strandMesh: H.strandMesh, solid, soft: this.world.soft});
+      const f = new this.Live(B, who, this.U0); f.animate(0, 0, {idle: false, reduced: true, headYaw: 0, headPitch: 0, snap: true, spin: 0});
+      const g = new THREE.Group(); g.add(f.group); try { await this.renderer.compileAsync?.(g, this.camera, this.scene); } catch { /* compiled at the first draw then */ }
+      if (this.disposed) return; g.remove(f.group); this.reals[who] = f; this.loading.delete(who); this.use(who); this.waiting();
+      this.emit('live', {who, ok: true});
+    }).catch(e => { console.info('Body Editor: the figure could not load (' + (e?.code || e?.message || e) + ')'); if (this.disposed) return; this.loading.delete(who); this.waiting(); this.emit('live', {who, ok: false}); })
+      .finally(() => { if (!this.disposed) this.kick(); });
+  }
+  waiting() {
+    for (const w of WHO) if (this.figs[w]) this.figs[w].wait = !this.figs[w].live;
+    const is = this.shows(), on = is === 'wait'; if (this.waitIs === is) return; this.waitIs = is;
+    this.el.classList.toggle('b3-load', on); this.el.classList.toggle('b3-none', is === 'none'); if (on) this.el.setAttribute('aria-busy', 'true'); else this.el.removeAttribute('aria-busy'); this.waitEl.textContent = on ? this.words.bdLoading || '' : '';
+  }
+  light(name) {
+    if (this.lightIs === name) return; this.lightIs = name; const {key, fill, soft} = this.world, m = MOOD[name], sm = this.renderer.shadowMap, type = THREE.PCFShadowMap;
+    if (sm.type !== type) {                                                            // the real figure has shadows of its own kind (soft.js): every lit material is made for the kind in use
+      sm.type = type; sm.needsUpdate = true; sm.render([{shadow: {autoUpdate: false, needsUpdate: false}}], this.scene, this.camera);   // (three takes note of the new kind; nothing is drawn)
+      soft.attach(key);
+      this.scene.traverse(o => { for (const x of [].concat(o.material || [])) x.needsUpdate = true; });
+    }
+    key.position.set(...m.key); key.intensity = m.keyI; key.color.set(m.keyC); key.shadow.intensity = m.shade; key.shadow.normalBias = m.off; fill.position.set(...m.fill); fill.intensity = m.fillI; fill.color.set(m.fillC); this.renderer.toneMappingExposure = m.exposure;
+  }
+  // of the character that is shown, or of the one that is asked for (0 | 1)
+  shows(i = this.cur) { const who = WHO[i] || i; return this.figs[who]?.live ? 'real' : this.loading.has(who) ? 'wait' : 'none'; }
+  // may the figure wear a hair style, a beard or a tattoo that is only picked? The real one cannot yet: the page says so
+  get picks() { return false; }
+  ownOf(who) { return this.own[who] || this.fig(who); }
+  use(who) {
+    const f = this.reals[who] || this.own[who]; if (!f || this.figs[who] === f) return;
+    this.enter(who, f); if (who !== this.cur) return;
+    this.glow.name = [null, null]; this.syncBefore(); this.setGlowTarget(); for (const b of this.dotEls?.values() || []) b._n = null; this.renderDots(); this.measureTall(); this.view(this.viewName, {now: true, auto: true}); f.fade.x = this.reduced ? 1 : 0;
   }
   // ------------------------------------------------------------------ public API
   mount(parent) {
@@ -1215,12 +1300,12 @@ class Stage {
     if (this.disposed) return;
     const who = WHO[i] || (WHO.includes(i) ? i : 'lucia');
     if (who === this.cur) return;
-    const old = this.figs[this.cur], f = this.fig(who), a = this.frameFor(this.viewName, this.aspect, old || f);
-    this.cur = who;
+    const old = this.figs[this.cur], f = this.fig(who), a = this.framed(this.viewName, this.aspect, old || f);
+    this.cur = who; this.measureTall(); this.waiting();
     f.group.visible = true; f.setFade(1, this.reduced); f.setPose(this.poseName, true); if (old) old.setFade(0, this.reduced);
     this.syncBefore(); this.setGlowTarget(); this.renderDots();
-    // the user's turn and zoom stay; only the framing follows the other figure's height
-    this.refit(a, this.frameFor(this.viewName, this.aspect, f)); this.kick();
+    // the user's turn and zoom stay; only the framing glides to the other figure's height
+    this.refit(a, this.framed(this.viewName, this.aspect, f), false); this.kick();
   }
   set(values, o = {}) {
     this.vals[this.cur] = Object.assign({}, values || {});
@@ -1230,40 +1315,41 @@ class Stage {
   }
   before(values) { this.beforeVals[this.cur] = values ? Object.assign({}, values) : null; this.syncBefore(); this.kick(); }
   compare(mode) { this.mode = ['ghost', 'split'].includes(mode) ? mode : 'off'; this.syncBefore(); this.splitEl.hidden = this.mode !== 'split'; this.kick(); }
-  hair(spec) { if (this.disposed) return; this.specs.hair[this.cur] = spec || null; this.applyHair(this.fig(this.cur), 'hair'); }
-  beard(spec) { if (this.disposed) return; this.specs.beard[this.cur] = this.cur === 'lucia' ? null : spec || null; this.applyHair(this.fig(this.cur), 'beard'); }
-  brows(spec) { if (this.disposed) return; this.specs.brows[this.cur] = spec || null; this.applyHair(this.fig(this.cur), 'brows'); }
+  hair(spec) { if (this.disposed) return; this.specs.hair[this.cur] = spec || null; this.applyHair(this.ownOf(this.cur), 'hair'); }
+  beard(spec) { if (this.disposed) return; this.specs.beard[this.cur] = this.cur === 'lucia' ? null : spec || null; this.applyHair(this.ownOf(this.cur), 'beard'); }
+  brows(spec) { if (this.disposed) return; this.specs.brows[this.cur] = spec || null; this.applyHair(this.ownOf(this.cur), 'brows'); }
   // what the figure shown has on. Each gives a Promise and says what it drew.
   // ink([{id, zone}]) tattoos; salon({look, nails, toes}) make-up and nail polish; wear([garment specs], {now}) clothes, shoes, hats, jewellery
-  ink(list) { return this.layer('ink', f => f.layers.ink.set(f.who, Array.isArray(list) ? list : [])); }
+  ink(list) { return this.layer('ink', f => f.layers.ink?.set(f.who, Array.isArray(list) ? list : []) || []); }
   layer(name, fn) {
     if (this.disposed) return Promise.resolve(null);
-    const f = this.fig(this.cur);
+    const f = this.ownOf(this.cur);
     return Promise.resolve().then(() => fn(f)).then(said => { if (!this.disposed) { if (this.reduced) for (let i = 0; i < 40 && Object.values(f.layers).some(l => l.step?.(1, 0)); i++); f.armsDirty = true; this.kick(); } return said; });
   }
-  // the camera goes to a tattoo of the figure shown
-  seeInk(id) {
-    if (this.disposed) return false;
-    const f = this.fig(this.cur), s = f.layers.ink.spot(id); if (!s) return false;
+  // the camera goes to a tattoo of the figure shown (auto: the page's own wish, never over a view the user chose)
+  seeInk(id, o = {}) {
+    if (this.disposed || (o.auto && this.cam.held)) return false;
+    const f = this.fig(this.cur), s = f.layers.ink?.spot(id); if (!s) return false;
     const C = this.cam, p = f.skin(s.point, new THREE.Vector3()), up = f.floor, q = new THREE.Vector3(...s.out), yaw = Math.atan2(q.x, q.z);
-    C.vel = 0; this.spinOn = false; C.yawT = C.yaw.x + wrapPi(yaw - C.yaw.x); C.tyT = p.y - up; C.distT = Math.min(C.distT, (f.b.mark.head - up) * 1.15); C.pitchT = 4 * DEG;
-    if (this.reduced) { C.yaw.x = C.yawT; C.ty.x = C.tyT; C.dist.x = C.distT; C.pitch.x = C.pitchT; } this.kick(); return true;
+    this.spinOn = false; C.frame({ty: p.y - up, dist: Math.min(C.distT, (f.b.mark.head - up) * 1.15), yaw, pitch: 4 * DEG}, {auto: !!o.auto}); this.moved(null); this.kick(); return true;
   }
   view(name, o = {}) {
     if (this.disposed) return;
     if (!VIEWS.includes(name)) name = 'full';
-    const was = this.viewName; this.viewName = name; if (name !== was) this.spinOn = false;
-    const C = this.cam, F = this.frameFor(name, this.aspect);
-    C.tyT = F.ty; C.distT = F.dist; C.pitchT = F.pitch; C.yawT = C.yaw.x + wrapPi(F.yaw - C.yaw.x); C.fullDist = F.full; C.vel = 0;
-    if (o.now || this.reduced) { C.yaw.x = C.yawT; C.pitch.x = C.pitchT; C.dist.x = C.distT; C.ty.x = C.tyT; C.yaw.v = C.pitch.v = C.dist.v = C.ty.v = 0; }
-    this.kick();
+    this.measureTall(); if (o.auto) this.home = name;                                                      // where Reset view goes
+    if (!this.cam.frame(this.framed(name), o)) return false;             // a view the user chose stays
+    if (name !== this.viewName) this.spinOn = false;
+    this.viewName = name; this.moved(name); this.kick(); return true;
   }
+  measureTall() { const f = this.fig(this.cur); this.cam.tall = f.b.mark.head - f.floor; }
+  free(on) { this.cam.free = !!on; this.el.classList.toggle('b3-free', !!on); this.kick(); }
+  side(name) { if (this.disposed || !this.cam.side(name)) return false; this.spinOn = false; this.moved(this.name); this.kick(); return true; }
+  reset() { if (this.disposed) return; this.cam.held = false; this.spinOn = false; this.view(this.home, {auto: true}); }
+  // the page hears which framing is shown (null: the user's own)
+  moved(name) { if (this.name === name && this.heldSaid === this.cam.held) return; this.name = name; this.heldSaid = this.cam.held; this.emit('moved', {name, held: this.cam.held}); }
   turn(deg) {
     deg = Number(deg); if (this.disposed || !Number.isFinite(deg)) return;
-    const C = this.cam; C.vel = 0; C.yawT -= clamp(deg, -720, 720) * DEG;
-    // never more than a turn and a half away from where the camera is
-    C.yawT = C.yaw.x + clamp(C.yawT - C.yaw.x, -3 * Math.PI, 3 * Math.PI);
-    if (this.reduced) C.yaw.x = C.yawT; this.kick();
+    this.cam.turn(-clamp(deg, -720, 720) * DEG); this.moved(this.name); this.kick();
   }
   spin(on) { this.spinOn = !!on && !this.reduced; this.kick(); }
   pose(name) { if (!POSES.includes(name)) return; this.poseName = name; for (const w of WHO) this.figs[w]?.setPose(name, this.reduced || w !== this.cur); this.kick(); }
@@ -1271,7 +1357,8 @@ class Stage {
   focus(name, o = {}) {
     name = name || null;
     if (name === this.focusName && !o.turn) return;
-    this.focusName = name; this.focusTurn = !!o.turn && !!name; this.setGlowTarget(); this.renderDots(); this.kick();
+    this.focusName = name; this.glowOff = false; this.focusTurn = !!o.turn && !!name && !this.cam.free;       // turn: only after a click, never with Free view
+    this.setGlowTarget(); this.renderDots(); this.kick();
   }
   value(name, text) {
     const t = text == null ? '' : String(text);
@@ -1280,10 +1367,21 @@ class Stage {
     if (this.dotEls) for (const b of this.dotEls.values()) if (b.dataset.name === name) b.setAttribute('aria-label', (b._d?.label || name) + (t ? ', ' + t : ''));
   }
   tape(on) { this.tapeOn = !!on; this.tapeLayer.classList.toggle('on', this.tapeOn); if (!this.tapeOn && this.tapeEls) for (const e of this.tapeEls.values()) e.hidden = true; this.kick(); }
+  // a size is changing: the dots go away, and the light on the part too (until another part is pointed at), so its real shape is seen
+  live(on) { on = !!on; if (this.liveOn === on) return; this.liveOn = on; if (on) this.glowOff = true; this.el.classList.toggle('b3-live', on); this.kick(); }
+  lit() { return this.glow.name[this.glow.slot] && !this.glowOff ? 1 : 0; }
+  // the page's own small card (a slider) beside the figure, with a line to the dot of that slider; it stays where it opened
+  card(el, name) {
+    if (this.cardEl && this.cardEl !== el) this.cardEl.remove();
+    this.cardEl = el || null; this.cardName = el ? name : null;
+    if (el) { if (el.parentNode !== this.el) this.el.append(el); this.cardAt = null; this.cardDirty = true; }
+    this.renderDots(); this.kick();
+  }
+  avoid(fn) { this.avoidFn = fn; }
   sculpt(on) { this.sculptOn = !!on; this.el.classList.toggle('b3-sculpt', this.sculptOn); }
   measure() {
     const f = this.fig(this.cur), m = (vals) => {
-      const sh = (this.scratch ||= {})[this.cur] ||= new Shape(this.data, this.cur);
+      const sh = f.scratch ||= f.newShape();
       sh.set(vals || {}, true);
       const o = f.tapes.measure(sh.pos);
       let lo = 1e9, hi = -1e9; for (let i = 1; i < sh.pos.length; i += 3) { if (sh.pos[i] < lo) lo = sh.pos[i]; if (sh.pos[i] > hi) hi = sh.pos[i]; }
@@ -1302,15 +1400,15 @@ class Stage {
       const want = !!(who === this.cur && this.mode !== 'off' && this.beforeVals[who]);
       if (want && !f.before) {
         // made once and kept (hidden when not used): its geometry shares the figure's own attributes, so it is never disposed alone
-        const sh = new Shape(this.data, who), g = new THREE.BufferGeometry();
+        const sh = f.newShape(), g = new THREE.BufferGeometry();
         for (const [k, a] of Object.entries(f.geo.attributes)) if (k !== 'position' && k !== 'normal') g.setAttribute(k, a);
-        g.setIndex(f.geo.index);
+        g.setIndex(f.geo.index); for (const x of f.geo.groups) g.addGroup(x.start, x.count, x.materialIndex);
         const pa = new THREE.BufferAttribute(sh.pos, 3).setUsage(THREE.DynamicDrawUsage), na = new THREE.BufferAttribute(sh.nor, 3).setUsage(THREE.DynamicDrawUsage);
         g.setAttribute('position', pa); g.setAttribute('normal', na); g.setAttribute('gdiff', new THREE.BufferAttribute(new Float32Array(f.n), 1).setUsage(THREE.DynamicDrawUsage));
-        const mat = skinMaterial(f.U, {layers: f.layers}), mk = m => { const s = new THREE.SkinnedMesh(g, m); s.bind(f.skeleton, new THREE.Matrix4()); s.frustumCulled = false; s.visible = false; f.group.add(s); return s; };
+        const mat = f.twin(), mk = m => { const s = new THREE.SkinnedMesh(g, m); s.bind(f.skeleton, new THREE.Matrix4()); s.frustumCulled = false; s.visible = false; f.group.add(s); return s; };
         f.before = {sh, g, pa, na, mat, solid: mk(mat), g1: mk(this.ghost[0]), g2: mk(this.ghost[1]), on: false};
-        f.before.solid.castShadow = false; f.before.solid.receiveShadow = true; f.before.g1.renderOrder = 4; f.before.g2.renderOrder = 3;
-        mat.clippingPlanes = [this.planeB];
+        f.before.solid.castShadow = f.before.solid.receiveShadow = true; f.before.solid.customDepthMaterial = skinDepthMaterial(f.U); f.before.g1.renderOrder = 4; f.before.g2.renderOrder = 3;
+        for (const x of [].concat(mat)) { x.clippingPlanes = [this.planeB]; x.clipShadows = true; }   // (each half throws only its own shadow: the slimmer one would stand in the shade of the other)
       }
       const B = f.before;
       if (B) {
@@ -1320,13 +1418,13 @@ class Stage {
       }
       f.extra = B?.on ? [B.sh] : []; f.armsDirty = true;
       const clip = B?.on && this.mode === 'split';
-      if (!!f.mat.clippingPlanes !== clip) { f.mat.clippingPlanes = clip ? [this.planeA] : null; f.mat.needsUpdate = true; }
+      if (!!f.clipped !== !!clip) f.clip(clip ? this.planeA : null);
     }
   }
   // ------------------------------------------------------------------ hair (another helper's module)
-  applyAllHair() { for (const w of WHO) if (this.figs[w]) this.applyHair(this.figs[w]); this.kick(); }
+  applyAllHair() { for (const w of WHO) { const f = this.own[w] || this.figs[w]; if (f) this.applyHair(f); } this.kick(); }
   applyHair(f, only) {
-    if (!f || this.disposed) return;
+    if (!f || this.disposed || f.live) return;                                        // the live figure has its own hair
     const who = f.who;
     for (const kind of only ? [only] : HAIR_KINDS) {
       if (!this.maker) { if (kind === 'brows') f.U.uBrow.value = 1; continue; }
@@ -1347,7 +1445,7 @@ class Stage {
     f.attach[kind] = null;
     if (r) {
       const ms = r._meshes || r.meshes || (r.mesh ? [r.mesh] : []);
-      for (const m of ms) { if (m.isSkinnedMesh && !r._bound) m.bind(f.skeleton, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = kind === 'hair'; m.visible = f.partsOn !== false; f.group.add(m); }
+      for (const m of ms) { solid(m); if (m.isSkinnedMesh && !r._bound) m.bind(f.skeleton, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = kind === 'hair'; m.visible = f.partsOn !== false; f.group.add(m); }
       r._meshes = ms; f.attach[kind] = r; r.follow?.(f.shape);
     }
     if (kind === 'brows') f.U.uBrow.value = r ? 0 : (spec === null ? 0 : 1);
@@ -1387,7 +1485,7 @@ class Stage {
   }
   renderDots() {
     const list = (this.dotList || []).slice(), f = this.figs[this.cur];
-    if (this.focusName && !list.some(d => d.name === this.focusName) && f?.shape.at.has(this.focusName)) list.push({name: this.focusName, label: this.focusName, side: 0, on: true, temp: true});
+    for (const nm of [this.focusName, this.cardName]) if (nm && !list.some(d => d.name === nm) && f?.shape.at.has(nm)) list.push({name: nm, label: nm, side: 0, on: true, temp: true});
     this.dotEls ||= new Map();
     const keep = new Set();
     for (const d of list) {
@@ -1396,103 +1494,113 @@ class Stage {
       let b = this.dotEls.get(key);
       if (!b) {
         b = document.createElement('button'); b.type = 'button'; b.className = 'b3-dot'; b.innerHTML = '<i></i>';
-        b.addEventListener('click', e => { e.stopPropagation(); this.emit('pick', {name: b.dataset.name, part: b.dataset.part || null}); });
+        // the keyboard's click (Enter, Space, a screen reader) has detail 0; the mouse and fingers go through the stage's own drag below
+        b.addEventListener('click', e => { e.stopPropagation(); if (!e.detail) this.emit('dot', {name: b.dataset.name, part: b.dataset.part || null, key: true}); });
+        b.addEventListener('pointerdown', e => { e.preventDefault(); this.h.down(e, this.nearDot(e) || b); });
         b.addEventListener('pointerenter', () => { this.hoverName = b.dataset.name; this.emit('hover', {name: b.dataset.name, part: b.dataset.part || null}); });
         b.addEventListener('pointerleave', () => { this.hoverName = null; this.emit('hover', {name: null, part: null}); });
         b.addEventListener('focus', () => this.emit('hover', {name: b.dataset.name, part: b.dataset.part || null}));
         b.addEventListener('wheel', e => this.h.wheel(e), {passive: false});
         this.dotLayer.append(b); this.dotEls.set(key, b);
       }
-      b.dataset.name = d.name; b.dataset.side = d.side ? 1 : 0; b.dataset.part = this.partOf(d.name) || ''; b._n = String(d.name); b._s = !!d.side; b._st ||= {x: 0.5, y: 0.5, far: false, arm: false};
-      b.classList.toggle('is-on', d.on !== false); b.classList.toggle('is-focus', d.name === this.focusName); b.classList.toggle('is-temp', !!d.temp);
+      b.dataset.name = d.name; b.dataset.side = d.side ? 1 : 0; b.dataset.part = this.partOf(d.name) || ''; if (b._n !== String(d.name)) { b._n = String(d.name); b._s = !!d.side; b._k = false; } b._st ||= {x: 0.5, y: 0.5, far: false, arm: false};
+      b.classList.toggle('is-on', d.on !== false); b.classList.toggle('is-focus', d.name === this.focusName || d.name === this.cardName); b.classList.toggle('is-temp', !!d.temp);
       b.setAttribute('aria-label', (d.label || d.name) + (d.value ? ', ' + d.value : ''));
       b._d = d; b._st.arm = false;
     }
     for (const [k, b] of this.dotEls) if (!keep.has(k)) { b.remove(); this.dotEls.delete(k); }
-    const fd = list.find(d => d.name === this.focusName);
+    const fd = this.cardEl ? null : list.find(d => d.name === this.focusName);            // with the card open there is no second label
     this.label.classList.toggle('on', !!fd);
     if (fd) { this.label.querySelector('.b3-label-n').textContent = fd.label || fd.name; this.label.querySelector('.b3-label-v').textContent = fd.value ?? ''; this.labelSize = null; }
-    this.line.classList.toggle('on', !!fd);
+    this.line.classList.toggle('on', !!fd || !!this.cardEl);
     this.dotsDirty = true;
   }
   partOf(name) { const f = this.figs[this.cur]; if (!f) return null; const i = f.dotAt(name, false); return i < 0 ? null : this.regionAt(f, i); }
   regionAt(f, i) { const R = f.st.region, names = f.b.region; let best = 0, bi = 0; for (let k = 0; k < 12; k++) if (R[i * 12 + k] > best) { best = R[i * 12 + k]; bi = k; } return best ? names[bi] : null; }
+  // the dot nearest to the pointer: two dots close together are still easy to hit
+  nearDot(e) {
+    const r = this.canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let best = null, bd = 32 * 32;
+    for (const b of this.dotEls.values()) { const s = b._st; if (b.hidden || s.far) continue; const d = (s.x - x) ** 2 + (s.y - y) ** 2; if (d < bd) { bd = d; best = b; } }
+    return best;
+  }
   // ------------------------------------------------------------------ input
   bindEvents() {
     const cv = this.canvas, C = this.cam, ptrs = new Map();
     let drag = null, pinch = null;
     this.pointer = {x: 0.5, y: 0.5, in: false};
     const local = e => { const r = cv.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height}; };
-    const startDrag = p => { drag = {x: p.x, y: p.y, x0: p.x, y0: p.y, t: performance.now(), moved: 0, sculpt: null}; this.dragOn = true; C.vel = 0; };
-    // zoom to a distance, toward the height on the figure under a point of the stage (py, h: css pixels)
-    const zoom = (to, py, h) => {
-      const before = C.distT; C.distT = clamp(to, 2.6, C.fullDist || 40);
-      const f = this.figs[this.cur], H = f.b.mark.head - f.floor;
-      if (C.distT < before) { const ndcY = 1 - 2 * py / (h || 1), wy = C.ty.x + ndcY * Math.tan(this.camera.fov * DEG / 2) * C.dist.x; C.tyT = clamp(C.tyT + (wy - C.tyT) * (1 - C.distT / before) * 1.2, 0.6, H * 0.97); }
-      else if (C.distT > before) { const full = H * 0.515, t = clamp((C.distT - before) / Math.max(0.01, (C.fullDist || 40) - before), 0, 1); C.tyT += (full - C.tyT) * t * 0.9; }
-      if (this.reduced) { C.dist.x = C.distT; C.ty.x = C.tyT; }
-      this.kick();
-    };
+    const startDrag = (p, o = {}) => { drag = {x: p.x, y: p.y, x0: p.x, y0: p.y, t: performance.now(), moved: 0, sculpt: null, dot: null, pan: false, ...o}; this.dragOn = true; };
+    // a size changed by dragging: away from the figure's middle or up is bigger. The side is decided once, where the drag starts
+    const sculptOn = (p, name, part) => { const cx = this.figScreen?.cx ?? p.w / 2; drag.sculpt = {name, part, total: 0, out: p.x < cx - 12 ? -1 : 1}; this.focus(name); };
+    const sculptEnd = () => { const q = drag?.sculpt; if (q) { this.live(false); this.emit('sculpt', {name: q.name, part: q.part, delta: 0, total: q.total, done: true}); } };
+    const ended = () => { drag = null; this.dragOn = false; if (this.cardEl) this.cardDirty = true; this.kick(); };
+    const zoom = (to, at, now) => { C.zoom(to, at, now); this.moved(null); this.kick(); };
+    const middle = () => { const [a, b] = [...ptrs.values()]; return {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, w: a.w, h: a.h, d: Math.hypot(a.x - b.x, a.y - b.y)}; };
     this.h = {
-      down: e => {
-        if (e.button > 0) return;
+      down: (e, dot) => {
+        const pan = e.button === 2 && C.free;
+        if (e.button > 0 && !pan) return;
         cv.focus({preventScroll: true});
+        if (e.isPrimary) { sculptEnd(); ptrs.clear(); pinch = drag = null; }          // the first finger or the mouse: nothing old is left over
         ptrs.set(e.pointerId, local(e)); try { cv.setPointerCapture(e.pointerId); } catch { /* a pointer the browser does not know */ }
-        this.spinOn = false;
-        if (ptrs.size === 2) {
-          if (drag?.sculpt) this.emit('sculpt', {name: drag.sculpt.name, part: drag.sculpt.part, delta: 0, total: drag.sculpt.total, done: true});
-          const [a, b] = [...ptrs.values()]; pinch = {d: Math.hypot(a.x - b.x, a.y - b.y), dist: C.distT}; drag = null; this.dragOn = false; return;
-        }
-        const p = local(e); startDrag(p);
-        if (this.sculptOn) { const hit = this.pick(p.x, p.y); if (hit?.name) { drag.sculpt = {name: hit.name, part: hit.part, total: 0, cx: this.figScreen?.cx ?? p.w / 2}; this.focus(hit.name); } }
+        this.spinOn = false; C.grab();                                               // no jump: the view stays as it is on the screen now
+        if (ptrs.size === 2) { sculptEnd(); const m = middle(); pinch = {d: m.d, dist: C.distT, x: m.x, y: m.y}; drag = null; this.dragOn = false; return; }
+        if (ptrs.size > 2) return;
+        const p = local(e); startDrag(p, {pan, dot: pan ? null : dot || null});
+        if (this.sculptOn && !pan && !dot) { const hit = this.pick(p.x, p.y); if (hit?.name) sculptOn(p, hit.name, hit.part); }
       },
       move: e => {
         const p = local(e);
-        this.pointer.x = p.x / (p.w || 1); this.pointer.y = p.y / (p.h || 1); this.pointer.in = true;
+        this.pointer.x = p.x / (p.w || 1); this.pointer.y = p.y / (p.h || 1); this.pointer.in = true; this.awake = performance.now();
         if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, p);
-        if (pinch && ptrs.size === 2) {
-          const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
-          zoom(pinch.dist * pinch.d / (d || 1), (a.y + b.y) / 2, p.h); return;
+        if (pinch) {
+          if (ptrs.size < 2) return;
+          const m = middle(); C.move(m.x - pinch.x, m.y - pinch.y, m.h); pinch.x = m.x; pinch.y = m.y;
+          zoom(pinch.dist * pinch.d / (m.d || 1), m, true); return;
         }
         if (!drag) { if (e.pointerType !== 'touch') { this.hoverAt = p; this.hoverDirty = true; this.kick(); } return; }
         const dx = p.x - drag.x, dy = p.y - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy);
         const now = performance.now(), dt = Math.max(1, now - drag.t);
-        if (drag.sculpt) {
-          const out = p.x >= drag.sculpt.cx ? 1 : -1, d = (dx * out - dy) / 260; drag.sculpt.total += d;
-          if (d) this.emit('sculpt', {name: drag.sculpt.name, part: drag.sculpt.part, delta: d, total: drag.sculpt.total, done: false});
-        } else {
-          const k = 0.45 * DEG;
-          C.yawT -= dx * k; C.yaw.x -= dx * k; C.yaw.v = 0;
-          C.pitchT = clamp(C.pitchT + dy * k * 0.6, -10 * DEG, 38 * DEG); C.pitch.x = C.pitchT; C.pitch.v = 0;
-          C.vel = C.vel * 0.6 + (-dx * k / dt * 1000) * 0.4;
+        if (drag.dot && !drag.sculpt) {                                              // a dot: a small shake of the hand is still a click
+          if (Math.hypot(p.x - drag.x0, p.y - drag.y0) < 6) return;
+          sculptOn({x: drag.x0, w: p.w}, drag.dot.dataset.name, drag.dot.dataset.part || null); this.live(true); drag.x = p.x; drag.y = p.y; return;   // from here on, so the size does not start with a step
         }
+        if (drag.sculpt) {
+          const d = (dx * drag.sculpt.out - dy) / 260; drag.sculpt.total += d;
+          if (d) { this.live(true); this.emit('sculpt', {name: drag.sculpt.name, part: drag.sculpt.part, delta: d, total: drag.sculpt.total, done: false}); }
+        } else if (drag.pan) { C.move(dx, dy, p.h); this.moved(null); }
+        else if (drag.moved >= 3) { C.drag(dx, dy); C.vel = C.free ? 0 : C.vel * 0.6 + (-dx * 0.45 * DEG / dt * 1000) * 0.4; this.moved(this.name); }
         drag.x = p.x; drag.y = p.y; drag.t = now; this.kick();
       },
       up: e => {
         ptrs.delete(e.pointerId);
         // after a pinch, the finger that stays on the stage turns the figure again
-        if (pinch) { if (ptrs.size < 2) pinch = null; if (ptrs.size === 1) { startDrag([...ptrs.values()][0]); drag.moved = 99; } return; }
-        if (!drag) return;
-        if (drag.sculpt) this.emit('sculpt', {name: drag.sculpt.name, part: drag.sculpt.part, delta: 0, total: drag.sculpt.total, done: true});
-        else if (drag.moved < 6 && e.type === 'pointerup') { const p = local(e), hit = this.pick(p.x, p.y); if (hit?.name) this.emit('pick', {name: hit.name, part: hit.part}); C.vel = 0; }
+        if (pinch) { if (ptrs.size < 2) pinch = null; if (ptrs.size === 1) startDrag([...ptrs.values()][0], {moved: 99}); else if (!ptrs.size) ended(); return; }
+        if (!drag || ptrs.size) return;
+        const click = e.type === 'pointerup' && !drag.pan, dot = drag.dot;
+        if (drag.sculpt) sculptEnd();
+        else if (dot) { if (click) this.emit('dot', {name: dot.dataset.name, part: dot.dataset.part || null, key: false}); }
+        else if (drag.moved < 6 && click) { const p = local(e), hit = this.pick(p.x, p.y); if (hit?.name) this.emit('pick', {name: hit.name, part: hit.part}); C.vel = 0; }
         else if (performance.now() - drag.t > 80 || this.reduced) C.vel = 0;
-        drag = null; this.dragOn = false; this.kick();
+        ended();
       },
       leave: () => { this.pointer.in = false; this.hoverAt = null; this.hoverDirty = false; if (this.hoverName) { this.hoverName = null; this.emit('hover', {name: null, part: null}); } this.kick(); },
       wheel: e => {
-        const p = local(e), k = Math.exp(clamp(e.deltaY, -120, 120) * 0.0016), lo = 2.6, hi = C.fullDist || 40;
+        const p = local(e), k = Math.exp(clamp(e.deltaY, -120, 120) * 0.0016), lo = C.least(C.pitchT, C.tyT), hi = C.fullDist || 40;
         // at the limit the page scrolls as usual
         if (!e.deltaY || (k < 1 && C.distT <= lo + 1e-3) || (k > 1 && C.distT >= hi - 1e-3)) return;
-        e.preventDefault(); zoom(C.distT * k, p.y, p.h);
+        e.preventDefault(); zoom(C.distT * k, p);
       },
+      menu: e => { if (C.free) e.preventDefault(); },                                // the right button moves the view here
       key: e => {
-        const k = e.key; let used = true;
-        if (k === 'ArrowLeft') this.turn(-20); else if (k === 'ArrowRight') this.turn(20);
-        else if (k === 'ArrowUp') C.pitchT = clamp(C.pitchT + 6 * DEG, -10 * DEG, 38 * DEG); else if (k === 'ArrowDown') C.pitchT = clamp(C.pitchT - 6 * DEG, -10 * DEG, 38 * DEG);
-        else if (k === '+' || k === '=') C.distT = clamp(C.distT / 1.18, 2.6, C.fullDist || 40); else if (k === '-' || k === '_') C.distT = clamp(C.distT * 1.18, 2.6, C.fullDist || 40);
-        else if (k === '0' || k === 'Home') this.view('full');
+        const k = e.key, pan = e.shiftKey && C.free, step = 40; let used = true;
+        if (pan && /^Arrow/.test(k)) { C.move(k === 'ArrowLeft' ? -step : k === 'ArrowRight' ? step : 0, k === 'ArrowUp' ? -step : k === 'ArrowDown' ? step : 0, this.cssH); this.moved(null); }
+        else if (k === 'ArrowLeft') this.turn(-20); else if (k === 'ArrowRight') this.turn(20);
+        else if (k === 'ArrowUp') { C.tilt(6 * DEG); this.moved(this.name); } else if (k === 'ArrowDown') { C.tilt(-6 * DEG); this.moved(this.name); }
+        else if (k === '+' || k === '=') zoom(C.distT / 1.18); else if (k === '-' || k === '_') zoom(C.distT * 1.18);
+        else if (k === '0' || k === 'Home') this.reset();
         else used = false;
-        if (used) { e.preventDefault(); if (this.reduced) { C.pitch.x = C.pitchT; C.dist.x = C.distT; } this.kick(); }
+        if (used) { e.preventDefault(); this.kick(); }
       },
       split: e => {
         e.preventDefault(); const h = this.splitEl.querySelector('.b3-split-h'); try { h.setPointerCapture(e.pointerId); } catch { /* as above */ }
@@ -1504,6 +1612,7 @@ class Stage {
     };
     cv.addEventListener('pointerdown', this.h.down); cv.addEventListener('pointermove', this.h.move); cv.addEventListener('pointerup', this.h.up); cv.addEventListener('pointercancel', this.h.up);
     cv.addEventListener('pointerleave', this.h.leave); cv.addEventListener('wheel', this.h.wheel, {passive: false}); cv.addEventListener('keydown', this.h.key);
+    cv.addEventListener('contextmenu', this.h.menu); this.dotLayer.addEventListener('contextmenu', this.h.menu);
     const sh = this.splitEl.querySelector('.b3-split-h'); sh.addEventListener('pointerdown', this.h.split); sh.addEventListener('keydown', this.h.splitKey);
   }
   // what is under a point of the stage: {name (slider), part (region), i (point)}
@@ -1524,7 +1633,7 @@ class Stage {
     r.readRenderTargetPixels(this.pickRT, 0, 0, 1, 1, this.pickBuf);
     r.setRenderTarget(null); cam.clearViewOffset(); r.shadowMap.autoUpdate = sm; r.setClearColor(0x000000, 1);
     f.mesh.material = mat; for (const o of hidden) o.visible = true; hidden.length = 0;
-    for (const w2 of WHO) if (this.figs[w2]) this.figs[w2].group.visible = this.figs[w2].fade.x > 0.001 || w2 === this.cur;
+    for (const w2 of WHO) if (this.figs[w2]) this.figs[w2].group.visible = !this.figs[w2].wait && (this.figs[w2].fade.x > 0.001 || w2 === this.cur);
     const B = this.pickBuf; if (B[3] < 0.5) return null;
     // the nearest point of the shape, then the slider whose area it is most in
     const P = f.shape.pos; let bi = -1, bd = 1e9;
@@ -1536,7 +1645,7 @@ class Stage {
       const n = typeof it === 'string' ? it : it?.name;
       if (!n || !f.shape.at.has(n)) continue;
       const g = f.shape.glow(n)[bi]; if (g <= 0.05) continue;
-      const di = f.dotAt(n, P[bi * 3] < 0), dd = di < 0 ? 9 : Math.hypot(P[di * 3] - P[bi * 3], P[di * 3 + 1] - P[bi * 3 + 1], P[di * 3 + 2] - P[bi * 3 + 2]);
+      const dd = Math.min(9, ...[f.dotAt(n, P[bi * 3] < 0), f.dotAt(n, P[bi * 3] < 0, true)].filter(di => di >= 0).map(di => Math.hypot(P[di * 3] - P[bi * 3], P[di * 3 + 1] - P[bi * 3 + 1], P[di * 3 + 2] - P[bi * 3 + 2])));
       const s = g - 0.12 * dd - (n.startsWith('Other:') ? 0.4 : 0); if (s > bs) { bs = s; best = n; }
     }
     if (!best && part && f.shape.at.has('Weight: ' + part)) best = 'Weight: ' + part;
@@ -1547,16 +1656,16 @@ class Stage {
     if (this.disposed) return;
     const r = this.el.getBoundingClientRect(), w = Math.round(r.width), h = Math.round(r.height);
     if (!w || !h) return;
-    const oldAsp = this.aspect, same = w === this.cssW && h === this.cssH;
-    this.cssW = w; this.cssH = h; this.aspect = w / h;
+    const same = w === this.cssW && h === this.cssH, was = this.sizeOnce && !same ? this.framed(this.viewName) : null;
+    this.cssW = w; this.cssH = h; this.aspect = w / h; if (this.narrow !== (this.narrow = w < 420)) { this.el.classList.toggle('b3-narrow', this.narrow); this.labelSize = null; }
     let ratio = this.ratio; while (w * h * ratio * ratio > 4.6e6 && ratio > 0.75) ratio -= 0.25;
     if (!same || ratio !== this.ratioUsed) { this.renderer.setPixelRatio(ratio); this.renderer.setSize(w, h, false); this.ratioUsed = ratio; }
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.world.bg.material.uniforms.uA.value = w / h;
     this.svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    // the user's own turn and zoom stay: only the distance follows the new shape of the stage
-    if (this.sizeOnce && oldAsp && Math.abs(oldAsp - this.aspect) > 1e-3) this.refit(this.frameFor(this.viewName, oldAsp), this.frameFor(this.viewName, this.aspect));
-    this.sizeOnce = true;
+    // the user's own turn and zoom stay: only the distance follows the new shape of the stage, and the buttons, which may stand in more rows now (a phone that is turned)
+    if (was) { if (typeof this.padAsk === 'function') this.padTop = this.room(this.padAsk); this.refit(was, this.framed(this.viewName), true); }
+    this.sizeOnce = true; if (this.cardEl) this.cardDirty = true;
     this.kick();
   }
   kick() { if (this.disposed || this.lost) return; if (!this.raf) this.raf = requestAnimationFrame(t => { this.raf = 0; this.frame(t); }); }
@@ -1566,16 +1675,16 @@ class Stage {
     if (!force && this.lastDraw && now > this.lastDraw && now - this.lastDraw < 12.5) { this.kick(); return; }
     const t0 = performance.now(); this.last = now;
     const idleOnly = !force && this.idleOnly && !this.reduced;
-    if (idleOnly && now - this.lastDraw < 31) { this.kick(); return; }   // only breathing: 30 pictures a second are plenty
+    if (idleOnly && now - this.lastDraw < (now - (this.awake ||= now) > 2e4 ? 48 : 31)) { this.kick(); return; }   // only breathing: 30 pictures a second are plenty, 20 when nothing was touched for a while
     const realDt = clamp((now - (this.lastDraw || now)) / 1000, 0, 0.1); this.lastDraw = now; this.fc = (this.fc || 0) + 1;
     this.time += realDt; const T = this.time;
     let busy = false;
-    const C = this.cam, cur = this.figs[this.cur], sub = realDt > 0.07 ? 2 : 1, sdt = realDt / sub;
+    const C = this.cam, cur = this.figs[this.cur]?.wait ? null : this.figs[this.cur], sub = realDt > 0.07 ? 2 : 1, sdt = realDt / sub;
     // shapes (below about 14 pictures a second in two steps, so a slider still arrives in time)
     for (let wi = 0; wi < 2; wi++) {
       const w = WHO[wi], f = this.figs[w]; if (!f) continue;
       let moved = false; for (let k = 0; k < sub; k++) if (f.shape.step(sdt)) moved = true;
-      if (moved) { f.dress(f.shape); f.upload(); busy = true; }
+      if (moved) { f.dress(f.shape); f.upload(); busy = true; this.awake = now; }
       const B = f.before;
       if (B?.on) {
         let bm = false; for (let k = 0; k < sub; k++) if (B.sh.step(sdt)) bm = true;
@@ -1585,50 +1694,37 @@ class Stage {
       if (spring(f.fade, f.fadeTo, 11, realDt)) busy = true;
       for (const k in f.layers) if (f.layers[k].step?.(realDt, T)) busy = true;
       f.U.uFade.value = clamp(f.fade.x, 0, 1);
-      f.group.visible = f.fade.x > 0.001 || w === this.cur;
+      f.group.visible = !f.wait && (f.fade.x > 0.001 || w === this.cur);
       f.showParts();
     }
     // camera
     if (this.spinOn) { C.yawT += realDt * 16 * DEG; busy = true; }
-    if (Math.abs(C.vel) > 0.002 && !this.reduced) { C.yawT += C.vel * realDt; C.vel *= Math.exp(-4.5 * realDt); busy = true; } else C.vel = 0;
-    const cw = this.reduced ? 80 : 7.5;
-    if (spring(C.yaw, C.yawT, cw, realDt)) busy = true;
-    if (spring(C.pitch, C.pitchT, cw, realDt)) busy = true;
-    if (spring(C.dist, C.distT, cw, realDt)) busy = true;
-    if (spring(C.ty, C.tyT, cw, realDt)) busy = true;
-    const cam = this.camera, cp = Math.cos(C.pitch.x), tz = 0.25;
-    cam.position.set(Math.sin(C.yaw.x) * cp * C.dist.x, C.ty.x + Math.sin(C.pitch.x) * C.dist.x, tz + Math.cos(C.yaw.x) * cp * C.dist.x);
-    cam.lookAt(0, C.ty.x, tz); cam.updateMatrixWorld();
-    this.world.rig.rotation.y = C.yaw.x;
+    if (C.step(realDt)) { busy = true; this.awake = now; }
+    const cam = this.camera; C.place(cam); cam.updateMatrixWorld();
+    this.world.rig.rotation.y = C.yaw.x; this.light(this.cur);
     // pose and life
     const idle = !this.reduced;
     const rel = wrapPi(C.yaw.x), face = Math.max(0, 1 - Math.max(0, Math.abs(rel) - 1.4) / 0.6);
     let hy = clamp(rel * 0.42, -0.42, 0.42) * face, hp = clamp(-C.pitch.x * 0.35 + 0.02, -0.2, 0.15);
     if (this.pointer.in && !this.reduced) { hy += (this.pointer.x - 0.5) * 0.28 * face; hp += (this.pointer.y - 0.45) * 0.14; }
     if (this.reduced) { hy = 0; hp = 0; }
-    const LM = this.lifeM ||= {idle: true, reduced: false, headYaw: 0, headPitch: 0, snap: false};
+    const LM = this.lifeM ||= {idle: true, reduced: false, headYaw: 0, headPitch: 0, snap: false, spin: 0, yaw: C.yaw.x};
+    if (realDt > 0) { const turn = clamp((LM.yaw - C.yaw.x) / realDt, -9, 9); LM.spin += (turn - LM.spin) * (1 - Math.exp(-realDt * 20)); LM.yaw = C.yaw.x; }
     for (let wi = 0; wi < 2; wi++) {
       const f = this.figs[WHO[wi]]; if (!f || !f.group.visible) continue;
       f.armsLazy = !!(this.slowCpu && (this.fc & 1));
       LM.idle = idle; LM.reduced = this.reduced; LM.headYaw = hy; LM.headPitch = hp; LM.snap = f.snapArms || this.reduced;
       if (f.animate(T, realDt, LM)) busy = true;
       f.snapArms = false;
-      // eyes look at the camera
-      const v = this.tmpV ||= new THREE.Vector3();
-      for (let k = 0; k < f.eyes.length; k++) {
-        const eye = f.eyes[k];
-        eye.parent.updateWorldMatrix(true, false);
-        v.copy(cam.position); eye.parent.worldToLocal(v); v.sub(eye.position).normalize();
-        eye.rotation.set(-clamp(Math.asin(clamp(v.y, -1, 1)), -0.3, 0.3), clamp(Math.atan2(v.x, v.z), -0.45, 0.45), 0, 'YXZ');
-      }
+      this.gaze(f, cam);
       for (const k in f.attach) f.attach[k]?.update?.(realDt, T);
     }
     // glow
     const G = this.glow;
     if (cur) {
-      const want = G.name[G.slot] ? 1 : 0;
+      const want = this.lit();
       if (spring(G.mix, G.slot, this.reduced ? 80 : 14, realDt)) busy = true;
-      if (spring(G.amt, want || (G.name[1 - G.slot] && G.mix.x !== G.slot ? 1 : 0), this.reduced ? 80 : 10, realDt)) busy = true;
+      if (spring(G.amt, want || (!this.glowOff && G.name[1 - G.slot] && G.mix.x !== G.slot ? 1 : 0), this.reduced ? 80 : 10, realDt)) busy = true;
       cur.U.uGlowMix.value = G.mix.x; cur.U.uGlowAmt.value = G.amt.x;
       if (G.amt.x > 0.001) { G.scan = this.reduced ? 0.5 : (T * 0.42) % 1; busy = busy || !this.reduced; }
       this.U0.uScanT.value = G.scan; this.U0.uTime.value = T;
@@ -1665,8 +1761,8 @@ class Stage {
         if (nm !== this.hoverName) { this.hoverName = nm; this.emit('hover', {name: nm, part: hit?.part ?? null}); }
       } else busy = true;
     }
-    // draw (a slow processor: the shadow is made anew every second picture)
-    const sm = this.renderer.shadowMap; sm.autoUpdate = false; sm.needsUpdate = !this.slowCpu || (this.fc & 1) === 0 || !busy;
+    // draw (a slow processor, or only breathing: the shadow is made anew every second picture)
+    const sm = this.renderer.shadowMap; sm.autoUpdate = false; sm.needsUpdate = this.shot || (this.fc & 1) === 0 || !(idleOnly || (this.slowCpu && busy)); this.shot = false;
     this.renderer.render(this.scene, cam);
     if (!(this.slowCpu && busy && (this.fc & 1))) this.overlay(cur);
     // what next
@@ -1682,8 +1778,18 @@ class Stage {
       if (P.slow > 45 && this.ratio > 0.75) { this.ratio = Math.max(0.75, this.ratio - 0.25); P.slow = 0; P.good = 0; P.down = (P.down || 0) + 1; this.resize(); }
       else if (P.good > 120 * (1 + Math.min(3, P.down || 0)) && this.ratio < this.maxRatio) { this.ratio = Math.min(this.maxRatio, this.ratio + 0.25); P.good = 0; this.resize(); }
     }
-    this.idleOnly = !busy && idle && this.inView;
+    this.idleOnly = !busy && idle && this.inView; this.busyNow = busy;
     if ((busy || idle) && this.inView && !document.hidden) this.kick();
+  }
+  gaze(f, cam) {                                                                       // eyes look at the camera
+    const v = this.tmpV ||= new THREE.Vector3();
+    for (let k = 0; k < f.eyes.length; k++) {
+      const eye = f.eyes[k];
+      eye.parent.updateWorldMatrix(true, false);
+      v.copy(cam.position); eye.parent.worldToLocal(v); v.sub(eye.position).normalize();
+      eye.rotation.set(-clamp(Math.asin(clamp(v.y, -1, 1)), -0.3, 0.3), clamp(Math.atan2(v.x, v.z), -0.45, 0.45), 0, 'YXZ'); if (f.look) { eye.rotation.x += f.look.y; eye.rotation.y += f.look.x; }
+    }
+    f.lidsTo?.(-f.eyes[0].rotation.x);
   }
   diff(f) {
     const a = f.shape.pos, b = f.before.sh.pos, at = f.before.g.attributes.gdiff, d = at.array;
@@ -1715,19 +1821,16 @@ class Stage {
     O.camL.copy(cam.position); f.group.worldToLocal(O.camL);
     const occl = ((this.fc || 0) & 3) === 0 || this.dotsDirty, fa = O.fa; fa.on = false;
     let ai = 0;
-    if (this.dotEls?.size && (occl || this.focusName)) {
+    if (this.dotEls?.size && (occl || this.focusName || this.cardName)) {
       for (let si = 0; si < 2; si++) { const list = f.st.arms[si ? 'r' : 'l']; for (let k = 0; k < list.length; k += 3) { const p = (O.arm[ai] ||= {x: 0, y: 0, z: 0, v: new V()}); f.skin(list[k], p.v); this.proj(p.v, p); ai++; } }
     }
-    if (this.dotEls) for (const b of this.dotEls.values()) this.overlayDot(f, b, occl, ai, H);
+    if (this.dotEls) { for (const b of this.dotEls.values()) this.overlayDot(f, b, occl, ai, H); this.spreadDots(fa); }
     this.dotsDirty = false;
-    // the camera turns to a dot that cannot be seen
-    if (this.focusTurn && fa.on) {
-      this.focusTurn = false;
-      // join, 2026-12-16: only as far as needed (the dot ends 50 degrees off the camera, not straight on: a three-quarter view, no close side or back view of hips or butt)
-      if (fa.behind) { const a = Math.atan2(fa.nx, fa.nz), C = this.cam, d = wrapPi(a - C.yaw.x), t = Math.sign(d) * Math.max(0, Math.abs(d) - 50 * DEG); C.vel = 0; C.yawT = C.yaw.x + t; if (this.reduced) C.yaw.x = C.yawT; this.kick(); }
-    }
+    // Free view off: after a click on a slider the camera shows its part, when it cannot be seen
+    if (this.focusTurn && fa.on) { this.focusTurn = false; if (this.cam.show({nx: fa.nx, nz: fa.nz, y: fa.wy, behind: fa.behind, out: fa.y < H * 0.06 || fa.y > H * 0.94 || fa.x < W * 0.04 || fa.x > W * 0.96})) { this.moved(null); this.kick(); } }
     // the line and the label: beside the figure on the dot's own side; the other side only when the label does not fit there
-    if (fa.on && this.label.classList.contains('on')) {
+    if (this.cardEl) this.overlayCard(fa, fs, hp, headR, W, H);
+    else if (fa.on && this.label.classList.contains('on')) {
       if (!this.labelSize) this.labelSize = {w: this.label.offsetWidth || 150, h: this.label.offsetHeight || 46};
       const lw = this.labelSize.w, lh = this.labelSize.h;
       const right = fa.x >= fs.cx, xR = fs.x1, xL = fs.x0 - lw, fitR = xR + lw <= W - 10, fitL = xL >= 10;
@@ -1739,38 +1842,81 @@ class Stage {
       // never over the face
       const fx0 = hp.x - headR * 0.8, fx1 = hp.x + headR * 0.8, fy0 = hp.y - headR, fy1 = hp.y + headR * 0.9;
       if (x < fx1 && x + lw > fx0 && y < fy1 && y + lh > fy0) y = clamp(fy1 + 8, 10, H - lh - 10);
+      // no room beside the figure (a narrow stage): under its dot or above it, never on it
+      const on = fa.x > x - 14 && fa.x < x + lw + 14 && fa.y > y - 14 && fa.y < y + lh + 14; if (on) y = fa.y + 22 + lh <= H - 10 ? fa.y + 22 : Math.max(10, fa.y - 22 - lh);
       y = Math.round(y);
       const L = this.label;
       if (L._x !== x || L._y !== y) { L._x = x; L._y = y; L.style.transform = `translate3d(${x}px,${y}px,0)`; }
-      const ex = left ? x + lw : x, ey = y + lh / 2, kx = ex + (left ? 18 : -18), dx = Math.round(fa.x * 2) / 2, dy = Math.round(fa.y * 2) / 2;
+      const ex = on ? clamp(fa.x, x + 10, x + lw - 10) : left ? x + lw : x, ey = on ? (y > fa.y ? y : y + lh) : y + lh / 2, kx = on ? ex : ex + (left ? 18 : -18), dx = Math.round(fa.x * 2) / 2, dy = Math.round(fa.y * 2) / 2;
       if (this.line._dx !== dx || this.line._dy !== dy || this.line._ex !== ex || this.line._ey !== ey) {
         this.line._dx = dx; this.line._dy = dy; this.line._ex = ex; this.line._ey = ey;
         this.line.setAttribute('points', `${dx},${dy} ${kx},${ey} ${ex},${ey}`);
       }
-      if (L._far !== fa.behind) { L.classList.toggle('is-far', fa.behind); this.line.classList.toggle('is-far', fa.behind); L._far = fa.behind; }
+      if (L._far !== fa.behind) { L._far = fa.behind; L.classList.toggle('is-far', fa.behind); }
+      this.lineFar(fa.behind);
       this.focusRight = !left;
     } else { if (this.line._dx !== undefined) { this.line.setAttribute('points', ''); this.line._dx = undefined; } this.focusRight = false; }
     this.overlayTapes(f, W);
   }
-  // one dot: its place, whether it is turned away or behind an arm
+  lineFar(far) { if (this.line._far !== far) { this.line._far = far; this.line.classList.toggle('is-far', far); } }
+  // the page's slider card: it finds its place once (and again after the user moved the view, only when it covers its dot or has none)
+  overlayCard(fa, fs, hp, headR, W, H) {
+    const c = this.cardEl; if (!fa.on) return;
+    if (this.cardDirty && !this.dragOn) {
+      const w = c.offsetWidth, h = c.offsetHeight, at = this.cardAt; this.cardDirty = false;
+      const bad = !at || at.x + w > W - 4 || at.y + h > H - 4 || (!fa.behind && fa.x > at.x - 24 && fa.x < at.x + w + 24 && fa.y > at.y - 24 && fa.y < at.y + h + 24);
+      if (w && h && bad) {
+        const p = this.cardAt = placeCard({W, H, w, h, dot: {x: clamp(fa.x, 0, W), y: clamp(fa.y, 0, H)}, fig: {x0: fs.x0, x1: fs.x1, y0: fs.y0, y1: fs.y1},
+          face: {x0: hp.x - headR * 0.8, x1: hp.x + headR * 0.8, y0: hp.y - headR, y1: hp.y + headR * 0.9}, off: this.avoidFn?.() || []});
+        c.classList.toggle('moved', !!at); c.style.transform = `translate3d(${p.x}px,${p.y}px,0)`; c.classList.add('placed');
+      }
+      this.cardBox = {w, h};
+    }
+    if (!this.cardAt) return;
+    const {x, y} = this.cardAt, {w, h} = this.cardBox, ex = clamp(fa.x, x, x + w), L = this.line;
+    const dx = Math.round(fa.x * 2) / 2, dy = Math.round(fa.y * 2) / 2, ey = clamp(fa.y, y, y + h);
+    if (L._dx !== dx || L._dy !== dy || L._ex !== ex || L._ey !== ey) { L._dx = dx; L._dy = dy; L._ex = ex; L._ey = ey; L.setAttribute('points', `${dx},${dy} ${ex},${ey}`); }
+    this.lineFar(fa.behind); this.focusRight = x > fa.x;
+  }
+  // one dot: its place, whether it is turned away or behind an arm. The body has two sides (and some parts a front and a back): the dot stands on the one that is seen
   overlayDot(f, b, occl, ai, H) {
     const O = this.ov, v = O.v, n = O.n, sp = O.s, fa = O.fa, cam = this.camera;
-    const name = b._n, i = f.dotAt(name, b._s), st = b._st;
-    if (i < 0) { if (!b.hidden) b.hidden = true; return; }
-    f.skin(i, v, n); v.addScaledVector(n, 0.03);
-    const facing = n.dot(O.c.copy(O.camL).sub(v).normalize());
-    const s = this.proj(v, sp), isF = name === this.focusName;
-    if (isF || occl) {
-      st.arm = false;
-      if (facing >= 0.05) { const lim = 0.2 * H / (2 * Math.tan(cam.fov * DEG / 2) * O.camL.distanceTo(v)); for (let k = 0; k < ai; k++) { const p = O.arm[k]; const ex = p.x - s.x, ey = p.y - s.y; if (p.z < s.z - 0.0008 && ex * ex + ey * ey < lim * lim) { st.arm = true; break; } } }
+    const name = b._n, st = b._st, isF = name === (this.cardName || this.focusName);
+    if (f.dotAt(name, b._s) < 0) { if (!b.hidden) b.hidden = true; return; }
+    if (b._k && f.dotAt(name, b._s, true) < 0) b._k = false;
+    let s = null, behind = true; const s0 = b._s, k0 = b._k, i0 = f.dotAt(name, s0, k0);
+    for (let k = 0; k < 4; k++) {
+      const right = k & 1 ? !s0 : s0, back = k & 2 ? !k0 : k0, i = f.dotAt(name, right, back);
+      if (k && (!behind || (!isF && !occl))) break; if (k && (i < 0 || i === i0)) continue;
+      f.skin(i, v, n); v.addScaledVector(n, 0.03);
+      const facing = n.dot(O.c.copy(O.camL).sub(v).normalize()), q = this.proj(v, sp), edge = st.far ? -0.12 : -0.2;   // the edge of the body counts (the butt from the side); in two steps, so nothing flickers
+      let arm = k ? false : st.arm;
+      if (isF || occl) {
+        arm = false;
+        if (facing >= edge) { const lim = (st.far ? 0.26 : 0.2) * H / (2 * Math.tan(cam.fov * DEG / 2) * O.camL.distanceTo(v)); for (let j = 0; j < ai; j++) { const p = O.arm[j]; const ex = p.x - q.x, ey = p.y - q.y; if (p.z < q.z - 0.0008 && ex * ex + ey * ey < lim * lim) { arm = true; break; } } }
+      }
+      const far = facing < edge || arm || q.z > 1;
+      if (k && far) continue;                                                          // none can be seen: it stays where it is
+      if (k) { b._s = right; b._k = back; }
+      st.arm = arm; behind = far; s = O.dot ||= {}; s.x = q.x; s.y = q.y; s.z = q.z; s.nx = n.x; s.nz = n.z; s.wy = v.y - f.floor;
     }
-    const behind = facing < 0.05 || st.arm, hid = s.z > 1;
+    const hid = s.z > 1;
     if (b.hidden !== hid) b.hidden = hid;
-    const X = Math.round(s.x * 2) / 2, Y = Math.round(s.y * 2) / 2;
-    if (st.x !== X || st.y !== Y) { st.x = X; st.y = Y; b.style.transform = `translate3d(${X}px,${Y}px,0)`; }
+    st.px = s.x; st.py = s.y;
     if (st.far !== behind) { b.classList.toggle('is-far', behind); st.far = behind; }
-    // a slider with two dots: the label goes to the one that can be seen
-    if (isF && (!fa.on || (fa.behind && !behind))) { fa.on = true; fa.x = s.x; fa.y = s.y; fa.behind = behind; fa.nx = n.x; fa.nz = n.z; }
+    if (isF && !fa.on) { fa.on = true; fa.st = st; fa.x = s.x; fa.y = s.y; fa.behind = behind; fa.nx = s.nx; fa.nz = s.nz; fa.wy = s.wy; }
+  }
+  // the dots that are seen keep apart, so each is easy to hit; a shift comes and goes softly
+  spreadDots(fa) {
+    const L = this.spL ||= []; L.length = 0; for (const b of this.dotEls.values()) if (!b.hidden && !b._st.far) L.push(b);
+    const gap = (this.coarse ??= matchMedia('(pointer: coarse)').matches) ? 36 : 25, o = spread(L.map(b => ({x: b._st.px, y: b._st.py})), gap);
+    for (const b of this.dotEls.values()) {
+      const st = b._st, k = L.indexOf(b), tx = k < 0 ? 0 : o[k].x, ty = k < 0 ? 0 : o[k].y, e = this.reduced || st.ox === undefined ? 1 : 0.25;
+      st.ox = (st.ox || 0) + (tx - (st.ox || 0)) * e; st.oy = (st.oy || 0) + (ty - (st.oy || 0)) * e;
+      const X = Math.round((st.px + st.ox) * 2) / 2, Y = Math.round((st.py + st.oy) * 2) / 2;
+      if (st.x !== X || st.y !== Y) { st.x = X; st.y = Y; b.style.transform = `translate3d(${X}px,${Y}px,0)`; }
+    }
+    if (fa.on) { fa.x = fa.st.x; fa.y = fa.st.y; }
   }
   // the tape values beside their rings
   overlayTapes(f, W) {
@@ -1818,100 +1964,62 @@ class Stage {
     else V = [(y(m.head) - 0.9) / 2, fit(Ht + 1.5, 9.5), -14, 5];
     return {ty: V[0], dist: V[1], yaw: V[2] * DEG, pitch: V[3] * DEG, full: fit(Ht * 1.04, 9.5) * 1.35};
   }
-  // a new framing (other stage shape, other figure): the distance and height scale with it, the turn stays
-  refit(a, b) {
-    const C = this.cam, k = b.dist / (a.dist || b.dist);
-    C.fullDist = b.full;
-    C.distT = clamp(C.distT * k, 2.6, b.full); C.dist.x = clamp(C.dist.x * k, 2.6, b.full * 1.3);
-    if (a.ty > 0.01) { const t = b.ty / a.ty; C.tyT *= t; C.ty.x *= t; }
-    if (this.reduced) { C.dist.x = C.distT; C.ty.x = C.tyT; }
-    this.kick();
+  // the same for the stage itself: the page's buttons at the top (pad) never lie over the head
+  framed(name, asp = this.aspect, f = this.fig(this.cur)) {
+    const F = this.frameFor(name, asp, f), t = Math.min(0.28, (this.padTop || 0) / (this.cssH || 1)), k = 1 / (1 - t);
+    return {...F, dist: F.dist * k, full: F.full * k, ty: F.ty + t * this.cam.tan * F.dist * k};
   }
+  room(px) { return Math.max(0, Math.round(typeof px === 'function' ? px() : px) || 0); }
+  pad(px) {                                                                            // how many pixels at the top the page's buttons take; a function is asked again when the stage gets another size
+    this.padAsk = px; px = this.room(px); if (this.disposed || Math.abs(px - (this.padTop || 0)) < 4) return;
+    const a = this.framed(this.viewName); this.padTop = px; if (!this.cam.held) this.refit(a, this.framed(this.viewName), !this.padOnce); this.padOnce = true;
+  }
+  // a new framing (other stage shape, other figure): the distance and height scale with it, the turn stays
+  refit(a, b, now) { this.cam.refit(a, b, now); this.kick(); }
   proj(p, out) { const c = this.ov.c; c.copy(p).applyMatrix4(this.ov.mw).project(this.camera); out.x = (c.x + 1) / 2 * this.cssW; out.y = (1 - c.y) / 2 * this.cssH; out.z = c.z; return out; }
   // the dots, the line and label, the tape labels: placed over the canvas (no new objects per picture)
-  snapPrep(who) {
-    let S = this.snap;
-    if (!S) {
-      const cv = document.createElement('canvas');
-      const r = new THREE.WebGLRenderer({canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true});
-      r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.15; r.shadowMap.enabled = true; r.shadowMap.type = THREE.VSMShadowMap;
-      const Wd = makeWorld(r, true); Wd.Q.Room = this.Room; Wd.env();
-      S = this.snap = {r, cv, Wd, figs: {}, hair: new Map(), cam: new THREE.PerspectiveCamera(22, 1, 0.5, 400), U0: {uTime: {value: 0}, uGlowCol: {value: new THREE.Color(0xff2e88)}, uScanT: {value: 0}}};
-    }
-    if (who && !S.figs[who]) { const g = new Figure(this.data, who, S.U0); S.Wd.scene.add(g.group); S.figs[who] = g; S.warm = false; }
-    return S;
-  }
-  // while the page is idle: the snapshot renderer is made and its shaders compiled, so the first snapshot does not stall the stage
-  snapWarm() {
-    if (this.disposed || this.snapWarmed) return; this.snapWarmed = true;
-    const go = () => {
-      if (this.disposed) return;
-      this.snapQ = (this.snapQ || Promise.resolve()).then(async () => {
-        if (this.disposed) return;
-        const S = this.snapPrep(this.cur), f = S.figs[this.cur];
-        f.animate(0, 0, {idle: false, reduced: true, headYaw: 0, headPitch: 0, snap: true});
-        S.cam.position.set(0, 9, 40); S.cam.lookAt(0, 9, 0); S.cam.updateMatrixWorld();
-        if (S.r.compileAsync) await S.r.compileAsync(S.Wd.scene, S.cam);
-        S.warm = true;
-      }).catch(() => {});
-    };
-    (window.requestIdleCallback || (fn => setTimeout(fn, 1500)))(go, {timeout: 4000});
-  }
   async snapOne(o) {
     if (this.disposed) throw new Error('disposed');
     const num = (x, d) => { x = Number(x); return Number.isFinite(x) && x > 0 ? Math.round(clamp(x, 16, 4096)) : d; };
     const w = num(o.w, 512), h = num(o.h, 768);
     let who = this.cur;
     if (o.who != null) { who = WHO.includes(o.who) ? o.who : WHO[o.who]; if (!who) throw new Error('who'); }
-    const S = this.snapPrep(who), f = S.figs[who];
-    for (const k of WHO) if (S.figs[k]) S.figs[k].group.visible = k === who;
-    f.shape.set(o.values || this.vals[who] || {}, true); f.dress(f.shape); f.upload();
-    await f.layers.ink.set(who, o.ink || []);
-    for (let i = 0; i < 40 && Object.values(f.layers).some(l => l.step?.(1, 0)); i++);
-    if (this.disposed) throw new Error('disposed');
-    f.upload(); f.setPose(POSES.includes(o.pose) ? o.pose : 'relaxed', true);
-    f.animate(0, 0, {idle: false, reduced: true, headYaw: 0, headPitch: 0, snap: true});
-    if (!S.warm && S.r.compileAsync) { S.cam.position.set(0, 9, 40); S.cam.lookAt(0, 9, 0); S.cam.updateMatrixWorld(); try { await S.r.compileAsync(S.Wd.scene, S.cam); } catch { /* compiled at render */ } S.warm = true; if (this.disposed) throw new Error('disposed'); }
-    // hair for the picture: built once per (figure, kind, style) and kept
-    const used = [];
-    f.U.uBrow.value = 1;
-    if (this.maker) for (const kind of HAIR_KINDS) {
-      let spec = kind === 'lashes' ? (who === 'lucia' ? LASHES : null) : (o[kind] !== undefined ? o[kind] : this.specs[kind][who]);
-      if (kind === 'beard' && who === 'lucia') spec = null;
-      if (!spec || typeof spec !== 'object') { if (kind === 'brows' && spec === null) f.U.uBrow.value = 0; continue; }
-      const key = who + '|' + kind + '|' + (spec.id || ''), col = (spec.root || '') + (spec.tip || '');
-      let r = S.hair.get(key);
-      if (r === undefined) {
-        try { r = this.maker.build(who, kind, spec) || null; } catch (e) { console.warn('hair', e); r = null; }
-        if (r) { r._meshes = r.meshes || (r.mesh ? [r.mesh] : []); r._col = col; for (const m of r._meshes) { if (m.isSkinnedMesh) m.bind(f.skeleton, new THREE.Matrix4()); m.frustumCulled = false; } }
-        S.hair.set(key, r);
-        if (S.hair.size > 12) { const [k0, r0] = S.hair.entries().next().value; S.hair.delete(k0); try { r0?.dispose?.(); } catch { /* their module */ } }
-      } else if (r && r._col !== col && col) { try { r.recolor?.(spec.root, spec.tip); } catch { /* their module */ } r._col = col; }
-      if (!r) continue;
-      for (const m of r._meshes) { m.visible = true; f.group.add(m); }
-      r.follow?.(f.shape); r.update?.(0, 0); used.push(r);
-      if (kind === 'brows') f.U.uBrow.value = 0;
+    if (this.loading.has(who)) await this.liveJob[who];
+    if (!this.reals[who]) throw new Error('figure');                                   // no picture of our own figure
+    return this.shootReal(o, who, w, h);
+  }
+  // a picture of the real figure. The stage's own renderer makes it between two frames (its textures and shaders are there already), with a second,
+  // hidden figure: the one on the stage never moves for it. Nothing behind the figure: it is drawn on black and on white, the difference is what shows through
+  async shootReal(o, who, w, h) {
+    for (let i = 0; i < (o.calm ? 400 : 20) && (this.busyNow || (o.calm && (this.liveOn || this.dragOn))) && this.inView; i++) await new Promise(r => setTimeout(r, 150));   // it takes a moment: not while somebody turns the figure or moves a slider (calm: a picture that can wait)
+    if (this.disposed || this.lost) throw new Error('disposed');
+    const r = this.renderer, W = this.world, S = this.shots ||= {cam: new THREE.PerspectiveCamera(this.camera.fov, 1, 0.5, 400), figs: {}, U0: {uTime: {value: 0}, uGlowCol: {value: new THREE.Color(0xff2e88)}, uScanT: {value: 0}}}, cam = S.cam;
+    let f = S.figs[who]; if (!f) { f = S.figs[who] = new this.Live(this.reals[who].data, who, S.U0); f.group.visible = false; this.scene.add(f.group); }
+    f.shape.set(o.values || this.vals[who] || {}, true); f.upload(); f.setPose(POSES.includes(o.pose) ? o.pose : 'relaxed', true);
+    f.animate(0, 0, {idle: false, reduced: true, headYaw: 0, headPitch: 0, snap: true, spin: 0});
+    const asp = w / h, F = this.frameFor(VIEWS.includes(o.view) ? o.view : 'full', asp, f), d = F.dist / 1.08 * 1.06, k = w * h < 1.5e5 ? 3 : 1, X = w * k, Y = h * k;   // (a small picture is drawn three times as big: fine hair and edges)
+    cam.aspect = asp; cam.updateProjectionMatrix(); cam.position.set(Math.sin(F.yaw) * Math.cos(F.pitch) * d, F.ty + Math.sin(F.pitch) * d, 0.25 + Math.cos(F.yaw) * Math.cos(F.pitch) * d); cam.lookAt(0, F.ty, 0.25); cam.updateMatrixWorld(); this.gaze(f, cam);
+    const clear = !!o.transparent, el = r.domElement, fits = X <= el.width && Y <= el.height, off = [...Object.values(this.figs).filter(g => g?.group.visible).map(g => g.group), ...(clear ? [W.bg, W.floor, W.podium, W.neon, W.halo] : [])], ix = f.kit.ix;
+    const draw = back => {
+      r.setClearColor(back, 1); r.render(this.scene, cam); const c = document.createElement('canvas'); c.width = X; c.height = Y;
+      const g = c.getContext('2d', {willReadFrequently: clear}); g.drawImage(el, 0, el.height - Y, X, Y, 0, 0, X, Y); return g;
+    };
+    let on, white;
+    try {
+      for (const g of off) g.visible = false; f.group.visible = true; this.light(who); W.rig.rotation.y = F.yaw; W.bg.material.uniforms.uA.value = asp;
+      for (let i = 0; i < 2; i++) { const p = f.Wt[ix[i ? 'ball_r' : 'ball_l']], q = f.Wt[ix[i ? 'foot_r' : 'foot_l']]; W.feet[i].position.x = (p.x + q.x) / 2; W.feet[i].position.z = (p.z + q.z) / 2 + 0.1; } W.shade.position.x = 0;
+      if (fits) r.setViewport(0, 0, X / r.getPixelRatio(), Y / r.getPixelRatio()); else { r.setPixelRatio(1); r.setSize(X, Y, false); }   // (in a corner of the canvas: changing its size is slow)
+      r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = true; on = draw(0x000000); if (clear) white = draw(0xffffff);
+    } finally {                                                                         // the stage as it was, drawn again before anybody sees it
+      f.group.visible = false; for (const g of off) g.visible = true; W.bg.material.uniforms.uA.value = this.aspect; r.setClearColor(0x000000, 1); if (fits) r.setViewport(0, 0, this.cssW, this.cssH); else { r.setPixelRatio(this.ratioUsed); r.setSize(this.cssW, this.cssH, false); } this.shot = true; this.frame(performance.now(), true);
     }
-    const tr = !!o.transparent, Wd = S.Wd;
-    for (const m of [Wd.bg, Wd.floor, Wd.podium, Wd.neon, Wd.halo]) m.visible = !tr;
-    Wd.shade.visible = Wd.feet[0].visible = Wd.feet[1].visible = true;
-    S.r.setPixelRatio(1); S.r.setSize(w, h, false); S.r.setClearColor(0x000000, 0);
-    // camera like the stage's view
-    const cam = S.cam, asp = w / h;
-    const F = this.frameFor(VIEWS.includes(o.view) ? o.view : 'full', asp, f);
-    const d = F.dist / 1.08 * 1.06, yaw = F.yaw, pit = F.pitch;
-    cam.aspect = asp; cam.updateProjectionMatrix();
-    cam.position.set(Math.sin(yaw) * Math.cos(pit) * d, F.ty + Math.sin(pit) * d, 0.25 + Math.cos(yaw) * Math.cos(pit) * d); cam.lookAt(0, F.ty, 0.25); cam.updateMatrixWorld();
-    Wd.rig.rotation.y = yaw; Wd.bg.material.uniforms.uA.value = asp;
-    for (const eye of f.eyes) { eye.visible = true; eye.parent.updateWorldMatrix(true, false); const v = cam.position.clone(); eye.parent.worldToLocal(v); v.sub(eye.position).normalize(); eye.rotation.set(-clamp(Math.asin(v.y), -0.3, 0.3), clamp(Math.atan2(v.x, v.z), -0.45, 0.45), 0, 'YXZ'); }
-    const ix2 = f.kit.ix; for (let k = 0; k < 2; k++) { const p = f.Wt[ix2[k ? 'ball_r' : 'ball_l']], q = f.Wt[ix2[k ? 'foot_r' : 'foot_l']]; Wd.feet[k].position.x = (p.x + q.x) / 2; Wd.feet[k].position.z = (p.z + q.z) / 2 + 0.1; }
-    S.r.render(Wd.scene, cam);
-    // the picture is in the canvas: the hair goes back into the store at once
-    for (const r of used) for (const m of r._meshes) m.parent?.remove(m);
-    f.U.uBrow.value = 1;
-    const blob = await new Promise(res => S.cv.toBlob(res, 'image/png'));
-    if (!blob) throw new Error('snapshot');
-    return blob;
+    if (clear) {
+      const A = on.getImageData(0, 0, X, Y), p = A.data, q = white.getImageData(0, 0, X, Y).data;
+      for (let i = 0; i < p.length; i += 4) { const a = 255 - Math.max(0, Math.min(q[i] - p[i], q[i + 1] - p[i + 1], q[i + 2] - p[i + 2])); p[i + 3] = a; if (a && a < 255) for (let c = i; c < i + 3; c++) p[c] = Math.min(255, p[c] * 255 / a); }
+      on.putImageData(A, 0, 0);
+    }
+    let cv = on.canvas; if (k > 1) { cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(on.canvas, 0, 0, w, h); }
+    const blob = await new Promise(res => cv.toBlob(res, 'image/png')); if (!blob) throw new Error('snapshot'); return blob;
   }
   // ------------------------------------------------------------------ the end
   dispose() {
@@ -1919,15 +2027,10 @@ class Stage {
     cancelAnimationFrame(this.raf); this.raf = 0; this.ro?.disconnect(); this.io?.disconnect(); this.mq.removeEventListener?.('change', this.onMQ);
     const cv = this.canvas;
     cv.removeEventListener('webglcontextlost', this.onLost); cv.removeEventListener('webglcontextrestored', this.onRestored);
-    for (const w of WHO) { const f = this.figs[w]; if (!f) continue; for (const a of [...Object.values(f.attach), ...Object.values(f.layers)]) { try { a?.dispose?.(); } catch { /* their module */ } } }
-    for (const f of Object.values(this.snap?.figs || {})) for (const l of Object.values(f.layers)) { try { l.dispose?.(); } catch { /* their module */ } }
+    for (const f of new Set([...Object.values(this.figs), ...Object.values(this.own), ...Object.values(this.reals), ...Object.values(this.shots?.figs || {})])) for (const a of f ? [...Object.values(f.attach), ...Object.values(f.layers)] : []) { try { a?.dispose?.(); } catch { /* their module */ } }
     const free = sc => sc.traverse(o => { o.geometry?.dispose?.(); const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) { if (!m) continue; for (const k of Object.keys(m)) if (m[k]?.isTexture) m[k].dispose(); m.dispose?.(); } o.customDepthMaterial?.dispose?.(); });
     free(this.scene); this.scene.environment?.dispose?.(); this.pickRT.dispose(); this.pickMat.dispose(); this.ghost.forEach(m => m.dispose()); this.tapeMats.forEach(m => m.dispose());
     this.renderer.dispose(); this.renderer.forceContextLoss?.();
-    if (this.snap) {
-      for (const r of this.snap.hair.values()) { try { r?.dispose?.(); } catch { /* their module */ } }
-      free(this.snap.Wd.scene); this.snap.Wd.scene.environment?.dispose?.(); this.snap.r.dispose(); this.snap.r.forceContextLoss?.(); this.snap = null;
-    }
     this.el.remove(); this.ev = {};
   }
 }

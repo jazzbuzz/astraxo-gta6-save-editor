@@ -3,6 +3,8 @@
 // say (the light, the picture, the big view, the camera) is in ui/stage3d.locales.js. askNote (the first-time card) must say
 // that the 3D models are downloaded from savegarage.dev (Save Garage by NotHGM) and what savegarage.dev sees, as there.
 // {list}: part names; {n} and {m}: numbers.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 window.CAR3D_COPY = {
   en: {neonNote: 'Neon light: pink and blue lamps, so a white car looks purple here. The car’s color in the game does not change.', no3d: 'No 3D picture', stage: 'The car in 3D', loading: 'Loading the 3D car…', loadingN: 'Loading the 3D car: {n} of {m}', hint: 'Drag to turn · scroll or pinch to zoom',
     show: 'Show this car in 3D',

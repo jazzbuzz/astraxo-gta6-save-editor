@@ -1,3 +1,6 @@
+# Started from gta6-save-editor by CoreyLyu76 (https://github.com/CoreyLyu76/gta6-save-editor), GPL-3.0; changed and extended by Astra XO since November 2026.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """不需要 PS5 的自测：用一份已下载的加密存档走 解密 -> 读金额 -> 改 -> 加密 -> 放入传输库 -> 再解密回读。
 用法: python engine/selftest.py <已有的 lib 目录> <用户id> <标题id> <条目号>"""
 import sys, shutil, time, json

@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 'use strict';
 // 1.2.7 Parts from other characters (ui/look-parts.js): its words in the ten languages of ui/locales.js, added to
 // window.UI_COPY. Short and simple. {name}: a character's name; {who}: Lucia or Jason; {n}: a number; {what}: a part's name.

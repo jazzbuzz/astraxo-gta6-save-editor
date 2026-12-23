@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """2.1.15: engine/tlsretry.py - a failed certificate check with the system's list is tried once more with certifi's list
 (the 3D models and pictures on Linux other than Ubuntu, and Macs); other errors are never retried; both ways check
 certificates. Run: python -I engine/test_tlsretry.py (no network)."""

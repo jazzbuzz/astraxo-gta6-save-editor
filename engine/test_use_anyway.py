@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2.1.4 Trial: "Use anyway" for IDs nobody knows, in Add clothing by item ID (engine/item_id.py) and in Build from IDs
 (engine/npc_ids.py, the look 'npc' of characters.py). The owner (through the lead, 2026-12-18): "say like never seen, but use anyways
 ... you can confirm". Also the 2.1.4 lists of both (Save Garage 1.64.0's data, the game's item database, NotHGM's hash database).

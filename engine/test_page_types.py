@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """The page's files and their types (2026-12-10). GET of a file of ui/ answers with a Content-Type the app knows by the
 file's ending (app.PAGE_TYPES), not with what the Windows registry says: mimetypes asks the registry before its own
 table, and on some PCs the registry says .js is text/plain. A browser refuses a module script of such a type, so the

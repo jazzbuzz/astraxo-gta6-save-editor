@@ -5,6 +5,8 @@
 # NotHGM does not make, check or support it. See NOTICE.md.
 # Reads Save Garage's engine/outfitdata.py, moddedlooks.py, garmentnames.py, gamewardrobeitems.py, itemcatalog.py,
 # garmentdata.py, garmentfamilies.py and tryonpieces.py.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 r"""Make engine\neon\story_looks.json from Save Garage's published outfits: the looks of the story, the modded looks and the
 costumes that the Outfits page did not have yet (2026-12-11, the owner's ask: all of Save Garage's outfits). Facts only: each
 look's garments and states, the name label and flag, the character, the mission and chapter it is from, the names of

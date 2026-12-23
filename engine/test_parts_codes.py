@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2026-12-11 Trial: car parts codes (engine/partscode.py: Save Garage's SGP1, SGP2 and SGP3 Studio presets; the format and the
 idea are Save Garage's, NotHGM, GPL-3.0). A plain script: PASS/FAIL counts, exit 0 only when every check passes. No network, no PS5:
 the real saves on this PC are read into memory only.

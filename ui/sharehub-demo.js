@@ -1,6 +1,6 @@
-'use strict';
 // Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
-// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
+'use strict';
 //
 // 2.1.8 Trial: the demo's answers for ui/sharehub.js (?mock=1 only; the real page asks the engine): the shapes of
 // POST /api/share_detect, /api/share_card_code and /api/share_car_parts (engine/share_route.py), and (2.1.19)

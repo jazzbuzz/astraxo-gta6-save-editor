@@ -7,6 +7,8 @@
 // review, and sends body() as /api/patch's 'maskWheel': [{inv, put | out}], each character's picks in the order they were
 // picked (Lucia's first, then Jason's; the two lists do not touch each other). A row marked 'kept' holds a piece the game
 // kept on the wheel after it left the wardrobe: it is not offered, so once taken off and prepared it cannot be put back.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 window.MaskWheel = ctx => {
   const {esc, t, tv} = ctx;
   const WHO = ['lucia', 'jason'], NAME = {lucia:'Lucia', jason:'Jason'};

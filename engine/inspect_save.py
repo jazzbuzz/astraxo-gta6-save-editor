@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Inspect save (2026-12-10; a user on Discord: "can i inspect whats in them?", the owner: "tell us exactly what the
 save has"). report(b) -> a JSON-ready report of what save b holds, for anyone who wants to look at a save before it goes
 on a PS5 (the saves people share as ZIPs). Read only: it never changes the save, and it writes nothing anywhere.

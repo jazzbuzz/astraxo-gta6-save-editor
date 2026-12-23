@@ -4,6 +4,8 @@
 # Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
 # Saved Outfits rules (10 limit, hidden 6th slot) from Save Garage's engine/outfits.py notes.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Outfits for 0.4.0: each character's garments and saved outfits, read, added and taken back (a Neon Tide 0.5.18 port; the
 code is our own, the ideas are credited where they are used, for NOTICE.md).
 

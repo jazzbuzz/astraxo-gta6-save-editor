@@ -40,6 +40,13 @@ for top in ('engine/sgx', 'engine/sgx164', 'engine/sgx163', 'engine/contrib', 'e
         for f in names:
             if f.endswith(N.EXT): check(LINE not in head(os.path.relpath(os.path.join(where, f), ROOT)), '%s/%s: made by others, not under our name' % (top, f))
 for f in list(N.BASE) + list(N.WRITTEN): check(f in files, '%s: still there (our_name.py names it)' % f)
+# the style sheets and the page: a short line without a web address, the maker of the first version above it
+sheets = N.styles(ROOT)
+check(len(sheets) > 30 and N.PLAIN_BASE <= set(sheets) and 'ui/fonts/fonts.css' not in sheets, 'the own style sheets and the page are found (%d)' % len(sheets))
+for f in sheets:
+    h = head(f, 12); check('Astra XO by JazzBuzz' in h, '%s: our name in its first lines (run: python -I -X utf8 tools/our_name.py)' % f)
+    if N.PLAIN[:-1] in h and N.NAMES.search(text(f)): check(N.PLAIN_MORE in h, '%s: it names others too, so our line asks to keep their credits' % f)
+    if f in N.PLAIN_BASE: check(0 <= h.find('gta6-save-editor by CoreyLyu76') < h.find('Astra XO by JazzBuzz'), '%s: the maker of the first version stands above us' % f)
 
 # 2. the papers: the terms, the README, GitHub's citation file
 notice = text('NOTICE.md')
@@ -73,6 +80,11 @@ check(ast.get_docstring(ast.parse(put('a.py', T['a.py']))) == 'Doc.', 'a Python 
 check(put('b.py', T['b.py']).startswith('#!/usr/bin/env python3\n# -*- coding: utf-8 -*-\n# Astra'), 'the shell line and the coding line stay first')
 check(put('c.css', T['c.css']).startswith('@charset "UTF-8";\n/* Astra') and put('d.html', T['d.html']).startswith('<!doctype html>\n<!-- Astra'), '@charset and the doctype stay first')
 check(put('e.bat', T['e.bat']).startswith('@echo off\r\nrem Astra'), '@echo off stays first')
+for name, was, first in (('c.css', T['c.css'], '@charset "UTF-8";\n/* Astra XO by JazzBuzz. '), ('d.html', T['d.html'], '<!doctype html>\n<!-- Astra XO by JazzBuzz. '), ('w.css', '.a{}\r\n.b{}\r\n', '/* Astra XO by JazzBuzz. '),
+                         ('ui/index.html', T['d.html'], '<!doctype html>\n<!-- Started from gta6-save-editor by CoreyLyu76')):
+    out = N.styled(name, was.encode('utf-8')).decode('utf-8')
+    check(out.startswith(first) and N.PLAIN[:-1] in out and 'http' not in out and N.styled(name, out.encode('utf-8')).decode('utf-8') == out, '%s: the short line goes in once, in its place, without a web address' % name)
+    check(('\r\n' in was) == ('\r\n' in out) and [x for x in out.splitlines() if x in was.splitlines()] == was.splitlines(), '%s: its own line ends, nothing else changed' % name)
 i = put('i.py', T['i.py']); check(i.index('NotHGM') < i.index(LINE) < i.index('x = 1') and 'every other credit in this file' in i, "another's credit stays above ours")
 k = put('k.js', T['k.js']); check(k.index('NotHGM') < k.index(LINE) < k.index('2026-12-10'), 'between the credit and the story of the file')
 b = N.named('ui/app.js', b"'use strict';\n").decode(); check(b.index('CoreyLyu76') < b.index(LINE), 'a file of the first version says so')

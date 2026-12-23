@@ -5,6 +5,8 @@
 # (https://github.com/NotHGM/save-garage). Both GPL-3.0; see NOTICE.md and NOTICE-SaveGarage. Which characters, the names on the
 # cards and the search words are Astra XO's own. The pieces of Bella (the last row of NEW) are Mic Scripts' reading of the game's
 # files (GTA VI Explorer, https://six.mics.dev), used with their permission (MIC_SOURCE).
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """The data of engine/new_looks.py (Characters, Trial). A list of pieces is a text: 'kit' or 'kit.state', one space between.
 NEW: the new looks, (who, id, name, search words, kind, the game's model, a body of its own, face, hair, body, clothes), each
 piece by its own name (2.1.8: no barber colour in the place of the character's own); the last ones are Mic Scripts' (MIC_SOURCE),

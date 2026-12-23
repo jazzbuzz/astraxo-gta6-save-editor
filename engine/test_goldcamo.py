@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """engine/neon_goldcamo.py (0.5.0 trials): "Gold plating + camo unlocked", and clothes the editor adds shown in game.
 Run: python test_goldcamo.py
 

@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 'use strict';
 // 1.2.7 transfer package: the words of its new error cards and hints in the ten languages of ui/locales.js, added to
 // window.UI_COPY (errors: the job error cards, ui/app.js errorText; the rest: t()). Short and simple: many users are no

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """1.2.7 package "barber" (Trial): the Hair editor writes hair and beards as the game's shops do. Each fault here fails on the
 code before 1.2.7 and passes now; part A needs no save, part B runs on the real saves of this PC (read into memory only,
 nothing is written; the maintainer's PC).

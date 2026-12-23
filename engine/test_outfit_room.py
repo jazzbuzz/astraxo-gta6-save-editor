@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2026-12-16 Outfit studio 2 (Trial): engine/outfit_room.py and its spots in app.py. A plain script: PASS/FAIL counts, exit 0
 only when every check passes. No network, no PS5; every save is read into memory only (a save written to is a copy in memory).
 

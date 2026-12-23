@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""Inspect save (engine\inspect_save.py, POST /api/inspect): a plain script, PASS/FAIL counts, exit 0 only when every
 check passes. No network, no PS5: one OS-chosen 127.0.0.1 port for app.H, a data folder in the system's temp folder that
 is removed at the end (2026-12-11: no longer inside the repository, so a run leaves the checkout as it was). The real

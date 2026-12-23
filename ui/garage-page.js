@@ -2,6 +2,8 @@
 // 2026-12-11 The Garage page, the first tab of Vehicles. The owner, with four pictures of Save Garage's Garage tab (by NotHGM):
 // "i love his garage look ... make it same but in our theme and font and make it also looks better with nice cars frame around
 // it ... but the concept". The same way through it: 1 pick a garage, 2 pick a car or a free spot, 3 change it, 4 Prepare changes.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
 //   the street   one line of garages, each with its name on a neon sign and its first car behind a roller door
 //   the hall     the parked cars of the picked garage (or of all), each in its own lit frame with its number plate

@@ -1,5 +1,4 @@
 'use strict';
-// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
 // Car Editor: the real fit check (Trial, 2026-12-16; the owner: "I want it perfect ... they fit the car exactly, stick to the car").
 // Does a part of another car sit right on this car? Pure functions, no page and no three.js: the 3D stage (ui/car3d.js) hands in
 // the triangles it draws, tools/car_fit_data.mjs hands in the same from the files, and the node tests run them too.
@@ -7,6 +6,8 @@
 // name (Save Garage's garagepartswap reading of the game data). So nothing here moves or scales a part: it only measures where
 // the part lands and says so. Point to triangle distance after C. Ericson, Real-Time Collision Detection (2005), 5.1.5; the
 // first live probe of it was the lead's probe_fit.js. Based on Save Garage by NotHGM; see NOTICE.md.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 (function (root, make) {
   const api = make();
   if (typeof module === 'object' && module.exports) module.exports = api; else root.CarFit = api;

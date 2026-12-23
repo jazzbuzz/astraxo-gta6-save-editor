@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Offline test of the zero bytes after a save's JSON, as money._rebuild writes them, against the saves on this PC. No PS5,
 no GarlicSaves, no network: the editor data folder and the Documents exports are only read, nothing is written there, and a
 file named config.json (the editor's settings, with its GarlicSaves key) is never opened, not even for its first bytes.

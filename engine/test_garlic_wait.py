@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""Offline test of the 0.3.3 GarlicSaves waiting timer: the real engine/garlic.py's decrypt_many and encrypt (the clock
 and step the page shows, job.garlicJob; the "still waiting" lines; ONE backup job for a stalled decrypt; logs\unlocks.log)
 and app.py's two hooks for them.

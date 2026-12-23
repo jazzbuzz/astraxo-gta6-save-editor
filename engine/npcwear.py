@@ -3,6 +3,8 @@
 # VIce Studio is an unofficial modified version of Save Garage. Based on Save Garage by NotHGM
 # (https://github.com/NotHGM/save-garage): the model and the wearers of each piece (its npcpiecedata.py), drawing records of
 # its charlooks. Both GPL-3.0; see NOTICE.md. The code is Astra XO's own.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Clothes of characters (Trial, 2026-12-16): a piece of another character's clothes that no shop of the game sells goes
 on Jason together with its drawing data. First case: Dook's "cross patch" jeans, 0xC3EEC7E4. With only the piece's code in
 the outfit (what this editor and Save Garage wrote until now) the PS5 showed camo shorts instead.

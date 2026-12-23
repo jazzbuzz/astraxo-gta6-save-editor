@@ -8,6 +8,8 @@
 //   POST /api/player {slot}       every part of the page, read when the category opens (nothing is written)
 // app.js gives its helpers (ctx), draws pane() in the category and sends body() as /api/patch's 'player' (player_world's
 // choice). What each part offers follows Save Garage's World and Guns tabs by NotHGM; the missables are this editor's own.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 window.PlayerPage = ctx => {
   const {esc, icon, t, tv, money, render} = ctx;
   const x = (key, vars) => esc(tv(key, vars));

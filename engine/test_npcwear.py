@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """2026-12-16 Clothes of characters (Trial, engine/npcwear.py): an NPC piece that no shop sells goes on Jason together with
 its drawing data (VIce Studio's way, by Loomirr). Saves are only read; nothing is written back or sent.
 

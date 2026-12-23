@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Free key setup (Trial, 2026-12-17): puts the official Save Garage for Windows, by NotHGM, on this PC for the "Free key"
 switch (engine/app.py sg_switch; the bridge itself is engine/sgbridge.py). The owner: "His tool will not show ... it will
 show like downloading free key by his name". NotHGM said yes, as long as his name shows ("Save Garage by NotHGM").

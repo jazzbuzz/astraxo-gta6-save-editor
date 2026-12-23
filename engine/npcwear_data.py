@@ -4,6 +4,8 @@
 # files) and assets/cast-wardrobe.json (slots, some names, Dook's outfits). Based on Save Garage by NotHGM
 # (https://github.com/NotHGM/save-garage): its engine/npcpiecedata.py (1.63.1), the model and the wearers of each piece.
 # Both GPL-3.0; see NOTICE.md and NOTICE-SaveGarage. The names in NAME are Astra XO's own.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """The data of engine/npcwear.py ("Clothes of characters", Trial). RECORDS_Z: the 17 records, each the exact text of its
 line in VIce's cast-layers.json, joined by a newline, zlib-compressed and base64 (records() in npcwear.py unpacks it).
 RECORD_SHA: sha256 of each record's text, by kit. SOURCE_SHA: sha256 of cast-layers.json. PIECES: one dict per piece:

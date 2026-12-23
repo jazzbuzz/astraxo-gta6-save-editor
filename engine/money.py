@@ -1,3 +1,4 @@
+# Started from gta6-save-editor by CoreyLyu76 (https://github.com/CoreyLyu76/gta6-save-editor), GPL-3.0; changed and extended by Astra XO since November 2026.
 # Contains material adapted from Save Garage: Copyright (C) 2026 NotHGM (Save Garage, GPL-3.0, with the
 # additional terms in NOTICE-SaveGarage), https://github.com/NotHGM/save-garage
 # Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
@@ -5,6 +6,8 @@
 # NotHGM does not make, check or support it. See NOTICE.md.
 # STORY_GARMENTS and LUXURY_WATCHES from Save Garage's engine/itemcatalog.py; COLL_SHELLS and COLL_HIDEOUT_WATCHES
 # from its engine/collectibles2.py.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """GTA VI 解密后 JSAV 存档的金额读取与修改。
 
 存档里钱的结构（2026-11 在 PS5 真机上逐项验证）：

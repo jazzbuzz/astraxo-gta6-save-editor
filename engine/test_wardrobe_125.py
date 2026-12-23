@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """1.2.5 (2026-12-15): "All clothing" and two Save Garage fixes by NotHGM (GPL-3.0, https://github.com/NotHGM/save-garage).
 
   A  Save Garage 1.57.0 ("Lucia's piercings kept coming back", vitherenegade): its Add everything leaves out the shop's face

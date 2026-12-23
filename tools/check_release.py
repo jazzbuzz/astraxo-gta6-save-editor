@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Checks that a GTA app release holds exactly the editor built from its source. GitHub's "Release matches source"
 check runs this on every published release, and anyone can run it:
 
@@ -15,11 +17,13 @@ the free kind file it writes, and NOTICE.md gets the same cut where that script 
 compares the two: the code of every engine module, every data file byte for byte, the build kind and the neon data.
 Two differences are expected and named in the output: text files whose line endings differ (the release is built on
 Windows, where some files have CRLF; git keeps LF; the text is the same) and README.md (the editor carries its own;
-GitHub's is the repository's front page). It also checks that the exe holds none of the modules the free edition
+GitHub's is the repository's front page). Since 2.1.26 the source has no pictures, only the list of them with each
+one's sha256 (tools/pictures.json): a picture of the release that is on that list with exactly that content is taken into
+the temporary copy; every other one stays a difference. It also checks that the exe holds none of the modules the free edition
 leaves out. The zip, the source and this repository are not changed (only the temporary copies are), and nothing of
 the release is run. Needs PyInstaller (python -m pip install -r requirements-dev.txt): it reads the exe's archive.
 Exit code: 0 the release holds exactly this source, 1 it does not, 2 the check could not run."""
-import argparse, importlib.util, io, re, shutil, subprocess, sys, tarfile, tempfile, zipfile
+import argparse, hashlib, importlib.util, io, json, re, shutil, subprocess, sys, tarfile, tempfile, zipfile
 from pathlib import Path, PurePosixPath
 
 HERE = Path(__file__).resolve().parent.parent
@@ -100,6 +104,30 @@ def source_of_tag(tag, dest):
         t.extractall(dest, members, filter='data')
 
 
+def listed_pictures(src, z, snap):
+    """Puts the pictures that the source lists, and does not hold, from the release's zip into the copy of the source:
+    only one with exactly the sha256 of the list. (how many were put there, how many are on the list and not in the release)."""
+    f = src / 'tools' / 'pictures.json'
+    if not f.is_file():
+        return 0, 0
+    names, put, lost = set(z.namelist()), 0, 0
+    for rel, sha in json.loads(f.read_text('utf-8')).items():
+        if not safe(rel) or not re.fullmatch(r'(?:engine|ui)/.+\.(?:webp|png|jpg)', rel):
+            stop('tools/pictures.json names no picture of the editor: %r' % rel)
+        to = snap / rel
+        if to.is_file():
+            continue
+        inside = EDITOR + '_internal/' + rel
+        data = z.read(inside) if inside in names else b''
+        if hashlib.sha256(data).hexdigest() != sha:
+            lost += 1
+            continue
+        to.parent.mkdir(parents=True, exist_ok=True)
+        to.write_bytes(data)
+        put += 1
+    return put, lost
+
+
 def main():
     ap = argparse.ArgumentParser(description='Does a GTA app release hold exactly the editor built from its source?')
     ap.add_argument('zip', help='AstraXoGta6Editor-<version>.zip from the release page')
@@ -142,6 +170,8 @@ def main():
         for p in (snap / 'engine').iterdir():
             if p.is_file() and NOT_BUILT.match(p.name):
                 p.unlink()
+        with zipfile.ZipFile(a.zip) as z:
+            put, lost = listed_pictures(src, z, snap)
         left_out, cut = snapshot_rules(src)
         modules = sorted(p[len('engine/'):-3].replace('/', '.') for p in left_out if p.endswith('.py'))
         for rel in left_out:
@@ -178,6 +208,9 @@ def main():
               % (len(eol), (': ' + ', '.join(eol[:8]) + (', ...' if len(eol) > 8 else '')) if eol else ''))
         print('note    : README.md %s' % ("not compared: the release carries the editor's own README.md; GitHub's is the "
                                           "repository's front page" if readme else 'is the same'))
+        if put or lost:
+            print('note    : %d pictures are not in this source, only their list (tools/pictures.json): the release has them, exactly as listed%s'
+                  % (put, '; %d of the list are NOT in the release like that' % lost if lost else ''))
         sys.stdout.flush()
         p = subprocess.Popen([sys.executable, '-I', str(src / 'tools' / 'compare_build.py'), '--build', str(build),
                               '--copy', str(snap), '--kind', 'free'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

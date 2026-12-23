@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """2.1.17 LOOK CLOTHES THAT SHOW (Trial, engine/characters.py with engine/npcwear.py): Character Swap's "with their clothes" for a look
 whose clothes nobody has seen work puts on only the clothes that have a drawing record, the way NPC clothes puts a piece on, and
 leaves the others out (the player's own clothes stay there). About 20 real saves of this PC, newest first (the editor's decrypted

@@ -2,6 +2,8 @@
 # into the "app" folder of this project, then opens it. start.bat runs this. It downloads only the first time.
 # GitHub can't keep the app in the source download itself: the exe is bigger than GitHub's 100 MB file limit.
 #   -Zip <file> : use this zip instead of downloading (tests)   -NoStart : don't open the app (tests)
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 param([string]$Zip, [switch]$NoStart)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent

@@ -1,3 +1,4 @@
+/* Astra XO by JazzBuzz. GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps this line. */
 /* 2026-12-11 The Money page (ui/money-page.js): BuckMe's card, the bank with its four boxes as glass tubes, one card per
    balance. The look is ours (Vice City night: sunset, palms, neon green for money). What a thing shows comes in as a custom
    property (--d a digit, --f how full, --p a ring, --h/--c the columns in front of a number), so a redraw changes a number

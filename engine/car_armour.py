@@ -4,6 +4,8 @@
 # Modified by Astra XO (JazzBuzz), 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
 # From Save Garage 1.61.0, engine/garage.py BULLETPROOF (issue #370; pull request #397 by LeeXDA21, with #395 by RH-J3).
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Bulletproof cars (Trial, 2026-12-14; the owner: "add this from save garage the bulletproof for the cars!", "credit him").
 
 The game's own armour parts are words of a car's record, as every part is. Each kind has grades:

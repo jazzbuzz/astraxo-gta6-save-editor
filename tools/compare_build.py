@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Checks a PyInstaller onedir build of the GTA VI Save Editor against the source it was built from. Read-only on both.
 
   python -I tools/compare_build.py --build <folder with GTA6SaveEditor.exe> [--copy <source root>] [--kind owner|user]

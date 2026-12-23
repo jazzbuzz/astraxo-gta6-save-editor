@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 r"""The Free key's setup (Trial, 2026-12-17): engine\sginstall.py and app.py's sg_switch (the switch in the GarlicSaves card).
 
   python -I engine/test_sginstall.py

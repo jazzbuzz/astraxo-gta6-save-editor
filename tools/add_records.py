@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Adds the trophy and challenge records of a 100% save to engine/unlocks.json ("platinum records").
 They live in section 0x3000010d: a fixed list of 11 sets with the same ids in every save, each a list of records with a
 done flag: achievements (54), action awards (16), cheat unlocks (62) and 8 challenge sets of 10 (212 in all). The catalog

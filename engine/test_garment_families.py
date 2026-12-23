@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Garment families and colours (2026-12-10): engine/neon/garment_families.json (from Save Garage 1.56.0, GPL-3.0, NotHGM;
 tools/sg_families_extract.py) tells the Clothing page which pieces are one garment in several colours. DISPLAY ONLY: no
 choice, check or write may depend on it. Uses saves on this PC read only; nothing is written back or sent.

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """2026-12-11: tools/add_community.py, the tool that adds a shared outfit or car to the ready-made ones every user gets. A plain
 script: PASS/FAIL counts, exit 0 only when every check passes. No network, no PS5, no save. Everything is done on a copy in a
 temporary folder (--engine), removed at the end; the last check is that the real files are as they were.

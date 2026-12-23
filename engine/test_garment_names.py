@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Clothing names (2026-12-05): the Clothing list shows the game's own name of each piece (engine/garment_names.json, from
 Save Garage 1.50.0's engine/garmentnames.py, GPL-3.0, NotHGM; its 'game' and 'tested' names). DISPLAY ONLY: what is
 written to a save must not depend on the names. Uses saves on this PC read only; nothing is written back or sent.

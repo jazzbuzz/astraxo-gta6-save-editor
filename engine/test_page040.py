@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Offline test of the 0.4.0 catalog page prototype (ui-040): the page rules on its files, and its mock data and pictures
 against engine\\neon, engine\\unlocks.json, the engine modules of the other 0.4.0 topics and real saves. No PS5, no
 network, no port: it reads ui-040, engine\\neon, engine\\unlocks.json, ui\\styles.css, notes\\page.md and the save copies in

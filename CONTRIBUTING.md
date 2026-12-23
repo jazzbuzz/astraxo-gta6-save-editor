@@ -39,7 +39,8 @@ and [help wanted](https://github.com/jazzbuzz/astraxo-gta6-save-editor/labels/he
 3. **Protect players' saves.** A change that writes saves must check what it wrote (read the save back). A new
    save-changing feature carries a **Trial** label in the page until it is tested on a real PS5.
 4. **Only share what you may share.** Your code and data must be your own, or under a license that allows it, with
-   credit. Add pictures only if you made them or have the owner's permission, and name the source.
+   credit. Pictures are not part of this source (Git skips them): send us one that you made or may share on Discord or in
+   your issue, with its source, and it comes with the next release.
 5. **Keep the credits.** Never remove copyright or credit notices (`LICENSE`, `NOTICE.md`, `NOTICE-SaveGarage`,
    the notes at the top of files).
 6. **Don't weaken tests.** Never delete or loosen a test to make it pass. Fix the code, or explain in your pull request.
@@ -136,7 +137,7 @@ git checkout -b fix-money-input
 | `engine/*.py` | Save reading and writing: `money.py`, `neon_vehicles.py` (cars), `neon_weapons.py`, `neon_outfits.py`, `save_doctor.py`, `inspect_save.py`, and more. Each file says at the top what it does. |
 | `engine/contrib/` | Community features (the Exploration pack by Whiteshark). |
 | `engine/sgx/` | Save Garage's own modules, copied unchanged (see `engine/sgx/SOURCE.txt`). |
-| `engine/neon/`, `engine/rims/` | Data: cars, weapons, clothes, and pictures with their credits. |
+| `engine/neon/`, `engine/rims/` | Data: cars, weapons and clothes. The pictures are not in the source: get them once with `python tools/get_pictures.py`. |
 | `engine/test_*.py` | The tests. Each one is a small Python script. |
 | `ui/` | The page: `index.html`, `app.js`, styles, and the texts in 10 languages (`i18n.js`, `locales.js`, `*.locales.js`). `mock.js` holds the demo data and `selftest.cjs` the page's self-test. |
 | `vendor/poc/` | The PS5 transfer code (GarlicTransfer by earthonion). Change it only when you must, and list the change in `vendor/README.md`. |
@@ -156,6 +157,7 @@ git checkout -b fix-money-input
 Run the same checks that GitHub runs on every pull request:
 
 ```powershell
+.venv\Scripts\python tools\get_pictures.py
 .venv\Scripts\python tools\run_checks.py
 ```
 
@@ -182,6 +184,7 @@ makes it use the project's `.venv` (in this window only):
 
 ```powershell
 $env:Path = "$PWD\.venv\Scripts;$env:Path"
+python -I tools\get_pictures.py          # once: the pictures are not in the source
 powershell -ExecutionPolicy Bypass -File tools\build_editor.ps1 -Kind free
 ```
 

@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 'use strict';
 // 2026-12-11 The pop-out card (the owner: "when i click it will show full image, doesnt drag me up ... should show me on the
 // spot! ... some nice card pop out i can see full and we can close it with x"). One card for the whole page: it grows out of

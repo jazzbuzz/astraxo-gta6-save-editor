@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Looks copied from a player's save, kit for kit (Characters, Trial, editor 2.1.21): "Demon" on Lucia and "Lord Demon" on Jason.
 
 The owner, 2026-12-20, of a save a friend of his sent: "demon and lord demon ... it have them in this save! we need them exactly!".

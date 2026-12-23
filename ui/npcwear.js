@@ -2,6 +2,8 @@
 // Contains material from VIce Studio by Loomirr, GPL-3.0 (https://github.com/Loomirr/VIceStudio): the way a piece goes on
 // with its drawing data, and the data (engine/npcwear.py, engine/npcwear_data.py, engine/npcclothes_data.py). Who wears each
 // piece: Save Garage by NotHGM (https://github.com/NotHGM/save-garage), GPL-3.0. The page is Astra XO's own.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 // 2026-12-16 "Clothes of characters" (Trial): pieces of other characters that no shop sells (Dook's cross-patch jeans
 // C3EEC7E4 first), each with a "Put it on", and Dook's outfits in one click. 2.1.9 "NPC clothes" (the owner, 2026-12-19):
 // its own Wardrobe tab (Edit, Wardrobe, NPC clothes; app.js shows it as the category 'npcclothes'), many more pieces, Lucia's

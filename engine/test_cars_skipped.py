@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """0.6.2 (2026-12-05), the owner: "how can I know which car is added, I have no idea! It should automatically remove it,
 like fix and continue." A phone pick or Garage copy the save already has (or a car picked twice) is left out, named in the
 log ('cars_skipped'), and the rest goes in; a car Replace would take out stays when its new car is left out; only when

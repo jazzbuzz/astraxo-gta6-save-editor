@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Every look exactly by name (Characters, Trial, editor 2.1.8; the owner: "I want all my characters when we switch NPCs. They have
 to work." "Don't add them randomly ... add them by name"; "check Save Garage how he's doing them"). engine/characters.py with
 Save Garage 1.64.0's writer (engine/sgx164), engine/new_looks.py (ONE OF EACH, no barber colour in the place of the character's

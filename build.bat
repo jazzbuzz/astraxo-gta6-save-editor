@@ -1,4 +1,7 @@
 @echo off
+rem Started from gta6-save-editor by CoreyLyu76 (https://github.com/CoreyLyu76/gta6-save-editor), GPL-3.0; changed and extended by Astra XO since November 2026.
+rem Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+rem GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 rem 打包成 dist\GTA6SaveEditor\GTA6SaveEditor.exe（免安装目录版）
 cd /d "%~dp0"
 rem The Astra XO editor installed on this PC lives in build_out\dist: never build the standalone kind over it.

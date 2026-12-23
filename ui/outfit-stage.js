@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 'use strict';
 // 2026-12-10 Outfit studio (Trial): the piece board. The chosen pieces' pictures by body place, in two columns around a
 // centre the page fills (opts.center: the real 3D body's card there; the owner, 2026-12-10: "i want real lucia and jason

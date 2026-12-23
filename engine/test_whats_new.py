@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """What's new popup: a new install sees nothing, an older install sees this version once, closing it hides it, and the
 next version shows only its own notes."""
 import json, sys, tempfile
@@ -24,4 +26,11 @@ app.news_mark('whatsnew'); check(app.whats_new() is None, 'closed: gone')
 d = fresh(); (d / 'whats_new_seen.json').write_text(json.dumps({'v': '0.4.1'}), 'utf-8')
 w = app.whats_new(); vs = [n['v'] for n in w['notes']]
 check(vs[0] == app.VERSION and '0.4.1' not in vs and len(vs) <= 3, 'from 0.4.1: newer notes only, newest first, max 3')
+# 2026-12-22 (the owner): the credits stand on GitHub, never in the notes the tool shows; the source keeps them
+import re
+shown = [i['text'] for n in app.whats_new()['notes'] for i in n['items']]
+check(shown and not [x for x in shown if re.search(r'Credit|NotHGM|\bMic\b|(?i:xeno)', x)] and all(x.rstrip()[-1] in '.!?)' for x in shown), 'the notes name nobody and still end as sentences')
+real, app.WHATS_NEW[app.VERSION] = app.WHATS_NEW[app.VERSION], [('New', 'A new thing for the test. Credit: Somebody (their.site).'), ('Fixed', 'No credit at the end of this one.')]
+check([i['text'] for i in app.whats_new()['notes'][0]['items']] == ['A new thing for the test.', 'No credit at the end of this one.'], 'a closing credit is left out, the rest stays as it is')
+app.WHATS_NEW[app.VERSION] = real
 print(f'{ok} passed, {bad} failed'); sys.exit(1 if bad else 0)

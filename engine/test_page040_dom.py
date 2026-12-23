@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """The 0.4.0 catalog page prototype (ui-040) as Chromium draws it: engine\\page040_dom.cjs opens ui-040\\index.html in a
 hidden Electron window and checks it; this script runs it and reports. No network (every http, https and ws request is
 cancelled and must not happen), no port, no PS5, no save. It writes only Electron's scratch profile, in

@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 'use strict';
 // The Car Editor's words (ui/careditor.js), 2026-12-14, in the ten languages of ui/locales.js, one line a text:
 // key: [en, zh, zh-TW, ja, ko, es, pt-BR, de, fr, ru]. {n}, {m}: numbers, {car}, {name}: names. The names of places and parts are English.

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """2026-12-07 Trial (owner copy): Upload sends only the changed saves (app.upload_only_filter on dt_metadata's manifest).
 python engine/test_upload_only.py"""
 import json, os, sys, tempfile

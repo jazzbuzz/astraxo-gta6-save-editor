@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Tests of the Car Editor's parts (engine/car_editor.py and its options f, d, t in neon_vehicles). Real saves are read from this
 PC's own test folders, changed in memory only and read back; nothing is written to disk, no PS5 and no network is used.
 

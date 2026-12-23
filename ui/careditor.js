@@ -5,6 +5,8 @@
 // Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage, GPL-3.0 with the additional terms in NOTICE-SaveGarage):
 // its Car Editor Studio, Merge Cars, one-click looks and wheel fitment are by expcodes (https://github.com/expcodes/save-garage).
 // MODIFIED and written anew here; not the official Save Garage. See NOTICE.md. Its preset codes (SGP) work in both editors.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
 // The page lies over the editor in an element of its own (document.body), so a redraw of the editor never touches the 3D stage;
 // a click here redraws only the list, the head or the open tab. What is picked is the Car Studio's own pick of the car (ui/app.js

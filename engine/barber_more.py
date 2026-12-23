@@ -1,3 +1,6 @@
+# Written by lm3dptfy (https://github.com/lm3dptfy), GPL-3.0; changed by Astra XO.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """More beards for Jason (2026-12-14, Trial; by lm3dptfy): beard kits Save Garage's Barber (sgx/barber.py) already knows as
 beards (its EXPLORER_BEARDS, so it reads and swaps them like a story beard: the kit only, in each look with hair, read back
 after writing) but doesn't offer, because nothing named them. Mic's GTA VI Explorer (six.mics.dev, used with Mic's OK,

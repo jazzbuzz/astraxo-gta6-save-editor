@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Clothes pictures (2026-12-04): engine/rims/clothes.json names every picture with its sha256; each file is there, a real
 WebP, with that hash; every garment that names a picture (neon_outfits.garment_catalog 'pic') names one of them; the
 route GET /pic/g/<stem>.webp sends exactly those bytes and 404s anything else (no other name, no path tricks).

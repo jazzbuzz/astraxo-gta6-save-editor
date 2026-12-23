@@ -18,7 +18,8 @@ endorsed by them, nor by Sony.
 - It started from gta6-save-editor by CoreyLyu76 (https://github.com/CoreyLyu76/gta6-save-editor), GPL-3.0: the local
   service, the money editor, the GarlicSaves client and the first page. Astra XO has changed and extended it since
   November 2026. The files that came from there say so in their first lines.
-- The pictures in `engine/neon/pictures/` are not under the GPL and are not part of that source code. They are used
+- The pictures in the program are not under the GPL and are not part of that source code, so the public source does not
+  have them (since 2.1.26; `tools/get_pictures.py` takes them out of a release for a build). They are used
   with permission, in this editor only (see "Pictures" below). Nobody may reuse them elsewhere without asking their
   owners.
 
@@ -88,10 +89,10 @@ credit too. Nothing here takes away a right that the GPL-3.0 gives you.
 | Game8 (https://game8.co/games/GTA-6/archives/640779) | 203 hairstyle and beard pictures (the Hair editor, Trial, 2026-12-14): `engine/rims/hair/*.webp` (160 px), `engine/rims/hair.json` | used with Game8's permission, on the terms of its tattoo pictures: "via Game8.co" on each picture and a link to its hairstyles page where they show; not GPL, (c) Game8, the hairstyles (c) Rockstar Games | `engine/rims/hair/CREDITS.txt`, NOTICE.md, About |
 | VIce Studio by Loomirr (https://github.com/Loomirr/VIceStudio), an unofficial modified version of Save Garage, as downloaded on 2026-12-16 | More characters (Trial, 2026-12-16): which pieces the alien, the monsters and 15 people of the story have, what Save Garage's looks are missing (beards, make-up, brows, lashes, the skin of the face, the body's shape; Donnie's second head), and 206 drawing records (made by VIce from the game's files), from its `assets/native-story-npcs.json` (sha256 fdaa33cd... in `engine/new_looks_data.py`), read by our tool `tools/gen_new_looks.py` (its files never run). Which characters, how they join the looks of Save Garage, the barber's colours and the code (`engine/new_looks.py`, `engine/colour_rows.py`, `engine/characters.py`) are ours. Since 2.1.9 also the names of Lucia's own story hair in its `assets/hair-kits.tsv` (read by our `tools/gen_look_hair.py`: the barber's hair of each look, `engine/look_hair_data.py`) | GPL-3.0 (VIce Studio's NOTICE keeps Save Garage's terms: `NOTICE-SaveGarage`) | `engine/new_looks.py`, `engine/new_looks_data.py`, `engine/look_hair_data.py`, About & credits (Characters), NOTICE.md, About |
 | Save Garage by NotHGM and LotteWS (https://github.com/NotHGM/save-garage), its Xbox code (`xboxsave.py`, `xbox_cloud/`), GPL-3.0 | Xbox Series X\|S (Trial, 2.1.10): `engine/xboxsave.py` and `engine/xbox_cloud/` ported from it, the same editor flow (`ui/xbox.js`). No key is part of this editor: the user's own key file, or the published one, kept only when it matches its fingerprint | GPL-3.0 (`NOTICE-SaveGarage`); credited here, README, About |
-| Save Garage by NotHGM, its clothes pictures and 3D models (savegarage.dev), with his permission (2026-12-19, through the owner) | NPC clothes pictures (2.1.10): `ui/npcwear/` (his pictures, and pictures Astra XO rendered from his 3D models); the 3D models stay on savegarage.dev. Which model and colour an NPC piece is: six.mics.dev (Mic Scripts) | his OK (the owner, 2026-12-19); credit on GitHub only (here, README, release notes), no label on the pictures |
+| Save Garage by NotHGM, its clothes pictures and 3D models (savegarage.dev), with his permission (2026-12-19, through the owner) | NPC clothes pictures (2.1.10): `ui/npcwear/` (his pictures, and pictures Astra XO rendered from his 3D models); the 3D models stay on savegarage.dev. Which model and colour an NPC piece is: six.mics.dev (Mic Scripts) | his OK (the owner, 2026-12-19); credit on GitHub only (here and in the README), no label on the pictures |
 | Whiteshark (https://github.com/whiteshark-1975) | the Caracara 4x4 APC turret builds (2.1.10, Trial cards in Add a car and Swap): his codes, checked against our data | shared by him for this editor; credited here and in the release notes |
-| Mic's GTA VI Explorer (https://six.mics.dev) | the item ids and model names of Jason's 56 more beards (the Hair editor, Trial, 2026-12-14): `engine/barber_more.py`, from its street peds' wardrobe pieces | used with Mic's permission, given to the contributor on the Mic Scripts Discord, 2026-12-14; the beards (c) Rockstar Games | `engine/barber_more.py`, NOTICE.md, About |
-| Mic Scripts: GTA VI Explorer (https://six.mics.dev) and their Discord (#six-questions, 2026-12-18) | Bella, the Jack of Hearts dancer (Characters and the Look builder, Trial, 2.1.3): her face, hair, body and clothes as Mic read them from the game's files (look 10 of the street model b26357cb), the input `MIC` of our tool `tools/gen_new_looks.py`, written into `engine/new_looks_data.py` (its tattoos and make-up stay out: no table of ours places them). Build from IDs (the Look builder, Trial, 2.1.3) reads lists of piece ids as players share them (`engine/npc_ids.py`, our code) and links their site to find ids | used with Mic Scripts' permission (given to the owner on 2026-12-02); the game's pieces (c) Rockstar Games | `tools/gen_new_looks.py`, `engine/new_looks_data.py`, NOTICE.md, About & credits (Characters) |
+| Mic's GTA VI Explorer (https://six.mics.dev) | the item ids and model names of Jason's 56 more beards (the Hair editor, Trial, 2026-12-14): `engine/barber_more.py`, from its street peds' wardrobe pieces | used with Mic's permission, given to the contributor on the Mic Scripts Discord, 2026-12-14; the beards (c) Rockstar Games | `engine/barber_more.py`, NOTICE.md, README |
+| Mic Scripts: GTA VI Explorer (https://six.mics.dev) and their Discord (#six-questions, 2026-12-18) | Bella, the Jack of Hearts dancer (Characters and the Look builder, Trial, 2.1.3): her face, hair, body and clothes as Mic read them from the game's files (look 10 of the street model b26357cb), the input `MIC` of our tool `tools/gen_new_looks.py`, written into `engine/new_looks_data.py` (its tattoos and make-up stay out: no table of ours places them). Build from IDs (the Look builder, Trial, 2.1.3) reads lists of piece ids as players share them (`engine/npc_ids.py`, our code) and links their site to find ids | used with Mic Scripts' permission (given to the owner on 2026-12-02); the game's pieces (c) Rockstar Games | `tools/gen_new_looks.py`, `engine/new_looks_data.py`, NOTICE.md |
 | Save Garage 1.63.1 by NotHGM (https://github.com/NotHGM/save-garage, commit bdf5ee11), its NPC pieces (2026-12-16; `npcpiecedata.py` of 1.64.0 since 2.1.4, commit 81bd9779) | which clothing codes only other characters wear, their garment model, group and wearers, and which of them a player saw on a PS5 (GitHub #312): `engine/sgx163/npcpieces.py` and `npcpiecedata.py`, copied unchanged but for their imports by `tools/vendor_savegarage.py --beside`; used by `engine/npcindex.py` (the honest card of such a code and "Worn by" in Clothing's search, Trial) | GPL-3.0 with the additional terms in NOTICE-SaveGarage | `engine/sgx163/SOURCE.txt`, `engine/npcindexdata.py`, NOTICE.md, the page ("Credit: NotHGM") |
 | Save Garage 1.64.0 by NotHGM (https://github.com/NotHGM/save-garage, tag v1.64.0, commit 81bd97797038f153862b645191b6e7fe57ac8841), its "Dress an NPC look" (npcdress, 2.1.8) | Wear now over a look (Trial): the clothes go into the outfit a character wears while the look of another character stays (its drawn pieces, their drawing entries and both outfit pointers), and its guard that puts a look back when another part of an edit took a piece of it out: `engine/sgx164/npcdress.py`, copied unchanged but for its 12 import lines (`engine/sgx164/SOURCE.txt`). `engine/npc_dress.py` (the checks, this editor's own rules, the read-back and the way back), the routes in `engine/app.py` and the pages are Astra XO's | GPL-3.0 with the additional terms in `NOTICE-SaveGarage` | each file's first lines, `engine/sgx164/SOURCE.txt`, NOTICE.md, About |
 | Save Garage 1.65.0 by NotHGM (https://github.com/NotHGM/save-garage, tag v1.65.0, commit 633a011), its look "Bella (JOH Hostess)" (`bella_npc15`, a look the community made with the "add an NPC from a hash line" method), 2.1.8 | the six face kits of that look (head 0729c39e, eyes 3cd8ba84, teeth, eye caps, lashes 2c95832e, brows 32e6191c), copied as data into `engine/hostess.py` for Character Swap's card "JOH Hostess (blonde, fit)" (Trial), written with the part 'face' only by his 1.64.0 writer in `engine/sgx164`. Its hair is his Barber's (barber.py), its body his Body sliders' table (bodysliders.py), its tattoos off by his tattoos.py; the card, the order of the four parts, the way back of its inventory rows and the checks are Astra XO's. The photo is the owner's own, from his PS5 | GPL-3.0 with the additional terms in `NOTICE-SaveGarage` | `engine/hostess.py`, `engine/sgx164/SOURCE.txt`, NOTICE.md, About |
@@ -104,9 +105,9 @@ credit too. Nothing here takes away a right that the GPL-3.0 gives you.
 | gta6-hash-database by NotHGM (https://github.com/NotHGM/gta6-hash-database), MIT licence (2026-12-16, allcars; GTA 6 hash database by NotHGM: its save tables since 2.1.4, commit 03a652551bd2a8e1a9cc08620b475f93b19c81b4) | the names of the save's item and slot IDs (`data/save/items.tsv`, `data/save/slots.tsv`: `tools/gen_hashdb_save.py` into `engine/hashdb_save.py`, with the licence text; read by `engine/item_id.py` and `engine/npc_ids.py`, a name or a kind only from rows graded confirmed, likely or named); the game's own vehicle names and makers (`data/game/vehicles.tsv`, `tools/vehicle_names.py` into `engine/neon/vehicles.json`), the mod-shop places of each model (`slotid_vmod_<model>_base_<place>`, `tools/car_places.py`, `engine/neon/car_places.json`) and the internal part names behind the plain part names of `engine/neon/car_names.json` (`tools/car_part_names.py`); since 2.1.9 the names of the game's hair and beard models in its merged name index (names from the game's files only), by which `tools/gen_look_hair.py` picks the barber's hair closest to each Character Swap look (`engine/look_hair_data.py`, with the licence text); facts only | MIT (Copyright (c) 2026 NotHGM) | this file, About |
 | Save Garage 1.63.1 by NotHGM (https://github.com/NotHGM/save-garage), its data (2026-12-16, allcars) | the game's on-screen vehicle names (`textlabels.py`, `vehicles_compendium.py` GAME_NAMES, `garagedata.py`, `gamenames.py`), the stock builds of 25 more models (`garagestock.py` native rows, which are the SaveRift native vehicle catalog, Apache License 2.0; `tools/vehicles_allcars.py`) and each model's own shop options and 3D-manifest configurations (`garagemods.py` MODS, `tools/car_own_more.py`, `engine/neon/car_own_more.json`); read as data, nothing run; facts only | GPL-3.0 with the additional terms in NOTICE-SaveGarage | this file, About |
 | VIce Studio by Loomirr (https://github.com/Loomirr/VIceStudio), an unofficial modified version of Save Garage, as downloaded on 2026-12-16 | Clothes of characters (Trial, 2026-12-16): the way a piece of another character's clothes goes on together with its drawing data (read in its `src/npc_wear.rs`; our code in `engine/npcwear.py` is our own), and its data: the 17 drawing records of its `assets/cast-layers.json` (made by VIce from the game's Xbox 1.0.2.1 files; kept as their exact text in `engine/npcwear_data.py`, sha256 of the file c31f7b392641576c0e8d10ef9985761915de7ad44831bd298461180677b833ac), the slots, some names and Dook's outfits of its `assets/cast-wardrobe.json`, read by our tool `tools/gen_npcwear_data.py` (its files never run). Who wears each piece: Save Garage 1.63.1 by NotHGM, its `engine/npcpiecedata.py` (read with ast). NPC clothes (Trial, 2.1.9, commit b562ae7a of 2026-12-15): the drawing records of its `assets/npc-wear-archive-render.json` (made by VIce from the game's Xbox 1.0.2.1 files, kept as their exact text in `engine/npcclothes_data.py`), and the bodies, slots and wearers of its `assets/cast-wardrobe.json`, `npc-streetwear.json`, `npc-cast-clothing.json`, `cast-slots.tsv` and `cast-accessories.tsv`, its list of player items `garment-identities.tsv` (left out) and its `cast-singles.json` (checked against Save Garage's records), read by our tool `tools/gen_npcclothes_data.py` (its files never run; each one by its sha256). The other records there are Save Garage's (`engine/sgx164` charlooks and its Niko Bellic recipe) or the game's own bytes from real saves | GPL-3.0 (VIce Studio's NOTICE keeps Save Garage's terms: `NOTICE-SaveGarage`) | `engine/npcwear.py`, `engine/npcwear_data.py`, `engine/npcclothes_data.py`, `ui/npcwear.js`, the NPC clothes tab and the code card ("Credit: Loomirr (VIce Studio).", "Credit: NotHGM."), NOTICE.md |
-| GTA Wiki | 219 vehicle pictures | permission given 2026-12-01; label "via GTA Wiki" | on every picture, `engine/neon/pictures/CREDITS.txt`, README, About |
-| XenoKing | 69 vehicle pictures | permission given 2026-12-01, this editor only; label "via XenoKing" | on every picture, `engine/neon/pictures/CREDITS.txt`, README, About |
-| GTABase.com | 73 weapon pictures (33 via Neon Tide, 37 from GTABase.com's own pages, 2026-12-05; the 3 arcade guns reuse their normal gun's); GTA Wiki: 3 more (flare gun, metal detector, Coil Shocker), label "via GTA Wiki"; six.mics.dev (Mic Scripts): 33 more (tools, knives, sports items, Homing Launcher...), label "via six.mics.dev" | permission given 2026-12-01; label "(c) GTABase.com" | on every picture, `engine/neon/pictures/weapons/CREDITS.txt`, README, About |
+| GTA Wiki | 219 vehicle pictures | permission given 2026-12-01; credit "via GTA Wiki" | here, `engine/neon/pictures/CREDITS.txt`, README, About |
+| XenoKing | 69 vehicle pictures | permission given 2026-12-01, this editor only; credit "via XenoKing" | here, `engine/neon/pictures/CREDITS.txt`, README (GitHub only since 2.1.26) |
+| GTABase.com | 73 weapon pictures (33 via Neon Tide, 37 from GTABase.com's own pages, 2026-12-05; the 3 arcade guns reuse their normal gun's); GTA Wiki: 3 more (flare gun, metal detector, Coil Shocker), label "via GTA Wiki"; six.mics.dev (Mic Scripts): 33 more (tools, knives, sports items, Homing Launcher...), label "via six.mics.dev" | permission given 2026-12-01; label "(c) GTABase.com" | here, `engine/neon/pictures/weapons/CREDITS.txt`, README; GTABase.com and GTA Wiki also in About |
 
 ## Save Garage
 
@@ -289,7 +290,7 @@ The catalog and the page (`engine/neon_catalog.py`, `ui/`):
 |---|---|---|
 | `ui.rs` | `CATALOG_GROUPS`, `catalog` | vehicle groups made of classes as chips; search over name, id and class; sorted by name without leading non-letters; owned and trial badges; the room text |
 | `ui.rs` | `weapon_catalog` | a weapon whose stock kit was never seen in a game-written save is a trial |
-| `ui.rs` | `weapon_picture`, `WeaponPicture` | a picture carries its source as a label (we show it on every picture, thumbnails too) |
+| `ui.rs` | `weapon_picture`, `WeaponPicture` | a picture carries its source as a label (kept in our data; the credits stand here) |
 | `wardrobe_ui.rs` | `group_of`, `group_rank`, `grouped`, `outfit_presets` | clothing groups in slot order; outfit search |
 | `assets.rs` | `find` | a picture is looked up by name in one fixed folder, never by a path the caller builds |
 
@@ -332,21 +333,22 @@ The catalog and the page (`engine/neon_catalog.py`, `ui/`):
 ## Pictures
 
 Not under the GPL, nor under a Creative Commons licence. Each picture is used with its owner's permission, in this
-editor only, and every one of them is shown with its label: thumbnails, large views and the Garage copies alike.
+editor only, and credited here, in the README and in the CREDITS.txt files. No label stands on the pictures themselves (since
+2026-12-03). GTA Wiki and GTABase.com are named in the editor's About & credits too; XenoKing, XENO and Mic Scripts are credited on
+GitHub only since 2.1.26 (the owner, 2026-12-22), and the editor links six.mics.dev where item ids are looked up.
 
 - **GTA Wiki** (https://gta.wiki): 219 GTA VI vehicle pictures, label "via GTA Wiki". Permission given to the owner of
-  this editor on 2026-12-01, on the condition that the GTA Wiki is credited. A click on the label opens the picture's
-  file page on the wiki (the link back its file pages ask for); `engine/neon/pictures/CREDITS.txt` lists every page.
+  this editor on 2026-12-01, on the condition that the GTA Wiki is credited. `engine/neon/pictures/CREDITS.txt` lists every
+  picture's file page on the wiki (the link back its file pages ask for).
 - **XenoKing** (https://www.xenoverse2saveeditor.fun): 69 vehicle pictures from the vehicle list of the XenoKing save
   editor site, label "via XenoKing". Permission given to the owner of this editor on 2026-12-01, for this editor only, on
-  the condition that XenoKing is credited. A click on the label opens the site's front page. Apart from the pictures:
+  the condition that XenoKing is credited. Apart from the pictures:
   Save Garage's `engine/standoutdata.py` names the XenoKing car library v1.11.0 as the source of 28 of its one-off car
   part lists (27 of them in `standouts.json`, 28 in `car_looks.json`). They reach this editor through Save Garage, under
   Save Garage's licence, not from the site; the permission above is about the pictures only.
 - **GTABase.com** (https://www.gtabase.com/gta-6/weapons/): 73 weapon pictures, label "(c) GTABase.com", All Rights
   Reserved. Permission given to the owner of this editor on 2026-12-01, on the condition that the pictures are
-  credited. A click on the label opens the weapon's page on GTABase.com; `engine/neon/pictures/weapons/CREDITS.txt`
-  lists every page. 33 came with Neon Tide; 37 (2026-12-05) this editor took itself from GTABase.com's weapon pages
+  credited. `engine/neon/pictures/weapons/CREDITS.txt` lists every weapon's page on GTABase.com. 33 came with Neon Tide; 37 (2026-12-05) this editor took itself from GTABase.com's weapon pages
   (`tools/neon_extra/weapons/_credits.txt`, `tools/neon_weapon_pictures.py`), under the same permission. The 3 arcade
   guns (Pistol, Shotgun, Assault Rifle) show their normal gun's picture, page and credit. Every weapon
   picture is given one look (cut out and centred on a dark backdrop, or cropped around the item). 3 more weapon pictures
@@ -360,17 +362,16 @@ editor only, and every one of them is shown with its label: thumbnails, large vi
   WebP; nothing else was changed, but for the one look every weapon picture gets (above).
 - Not shipped: the SixStarMods thumbnails of bison4 and bombora (no permission), and XenoKing's picture of polmav (it
   mostly shows a boat; polmav shows a GTA Wiki picture instead). pulsebike has no picture.
-- How the credit is kept: the engine serves no picture without its credit entry; the page has one function that draws a
-  picture, and it always draws the label; a label click opens the source page through the engine, so the page itself
-  holds no web address; the build fails when a picture lacks its label, its credit row or its review pin
-  (`tools/compare_build.py`, "neon data").
+- How the credit is kept: the engine serves no picture without its credit entry, and the build fails when a picture lacks
+  its label in our data, its credit row or its review pin (`tools/compare_build.py`, "neon data"). The label is not drawn
+  on the picture (since 2026-12-03).
 
 ## Where the credits show
 
 - Our own name and Discord: the first lines of every source file we wrote or changed, this file, `README.md`,
   `CITATION.cff` (GitHub's "Cite this repository") and the top of Tools > About & credits.
-- On every picture: its label, as a button that opens the source page in the user's own browser.
-- Tools > About & credits in the editor, in all 10 languages.
+- For the pictures: here, in `README.md` (Pictures) and in the `CREDITS.txt` files next to them.
+- Tools > About & credits in the editor, in all 10 languages (XenoKing, XENO and Mic Scripts: on GitHub only since 2.1.26).
 - The footer: "Based on GarlicTransfer and Neon Tide (GPL-3.0)".
 - About & credits: "Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)", always in English, unchanged, with the note that this is a modified version and not the official Save Garage. The GitHub README says the same. There is no such line in the front page footer and none on the Clothing, Outfits, Completion or Trophies pages (the owner's decision, 2026-12-10).
 - `README.md` (Credits), this file, `engine/neon/NOTICE.md` and the two `CREDITS.txt` files next to the pictures.
@@ -378,10 +379,10 @@ editor only, and every one of them is shown with its label: thumbnails, large vi
 ## Privacy
 
 Nothing is fetched at run time: the data and pictures ship inside the editor. Two exceptions, both from savegarage.dev:
-the 3D models of the Outfit studio and the Car Studio, only after the user turns on "Show in 3D" (on from the start in the owner's own build; `engine/stage3d.py`),
+the 3D models of the Body Sliders, the Look builder, the Outfit studio and the Car Studio, only after the user turns on "Show in 3D" (on from the start in the owner's own build; `engine/stage3d.py`),
 and, off in the users' builds, the clothes pictures (`engine/sgpics.py`). Such a request holds the character and the
-clothing or model id (a car: the car's and the part's model file) and nothing about the user or the save. A credit page opens only when the user
-clicks a label, in the user's own browser.
+clothing or model id (a car: the car's and the part's model file) and nothing about the user or the save. A website opens only when the user
+clicks its link, in the user's own browser.
 
 Unique cars (the game's one-off preset versions: names, preset ids, paint jobs): via six.mics.dev (GTA VI Explorer by Mic Scripts, https://six.mics.dev/vehicle-mods), used with their permission (2026-12-02). Their data is read from the GTA VI files; GTA VI and its names belong to Rockstar Games.
 

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """2026-12-11 Trial: share codes on the Outfits page and in the Outfit editor. The owner: "everything we can share codes from
 the outfits, cars etc like save garage! with other players", "for a outfit slot just put the code and press on it apply from
 other users, it will get everything whats in code and apply it in this slot". sharecodes.py reads codes and makes the code

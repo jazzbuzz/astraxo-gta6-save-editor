@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""Offline test of the 0.3.2 no-key rule (merge checklist item 5, engine part). A PC without its own GarlicSaves key
 (config.json workerKey) no longer falls back to GarlicTransfer's shared key: GarlicSaves has refused that key since
 2026-11-26, and such a PC got confusing failures after long waits.

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """0.5.0 Save Swap list: star, a name of his own, Delete (Deleted puts it back) per save. Run: python test_swap_labels.py
 
   A store      swap_labels() reads only well-formed entries; set_swap_label() writes fav / name / del per id and drops

@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 'use strict';
 // 1.2.7 The words of "Take out" on the Clothes page (ui/takeout.js) in the ten languages of ui/locales.js. {who}: Lucia or
 // Jason; {n}, {m}: numbers; {name}, {piece}: a garment and its colour; {list}: pieces. Every language has every key (ui/selftest.cjs).

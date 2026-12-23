@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 'use strict';
 // 2026-12-16 Testing (the owner: "you can build it for everyone, but just do a tab or like a section. Like this is testing,
 // testing section. People can test, but very organized, very nice, very clean."). Big new things no other editor has, for

@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Diff two decrypted saves: list every JSON leaf path that changed, was added or removed, per section."""
 import sys, json
 sys.path.insert(0, sys.argv[3]); import money

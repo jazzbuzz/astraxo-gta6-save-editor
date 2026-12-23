@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """0.8.9 Trial: share codes (engine/sharecodes.py, engine/vehiclecode.py, engine/sgx/outfitshare.py 1.56.0; Save Garage by
 NotHGM, GPL-3.0). A plain script: PASS/FAIL counts, exit 0 only when every check passes. No network, no PS5: the real
 saves on this PC are read into memory only (the glob of engine/test_car_looks.py); the HTTP checks use one OS-chosen

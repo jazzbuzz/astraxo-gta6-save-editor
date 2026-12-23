@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 r"""Offline test of Save Swap's re-pad (0.3.2, item swap-repad): app.job_swap puts a source save into the slot with its JSON
 byte for byte and the zero bytes after it as the game writes them (app._repad: money._load + money._rebuild, no edit), and
 refuses a source that does not read the way it refused one before (Fail 'save_...'), with nothing imported.

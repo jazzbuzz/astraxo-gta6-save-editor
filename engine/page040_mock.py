@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Mock data for the 0.4.0 catalog page prototype (ui-040), made from engine\\neon, and the few pictures it shows.
 
   python engine/page040_mock.py

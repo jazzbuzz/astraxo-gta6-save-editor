@@ -4,6 +4,8 @@
 # Modified by Astra XO (JazzBuzz), 2026-11 to 2026-12. This is a modified version, not the official Save Garage;
 # NotHGM does not make, check or support it. See NOTICE.md.
 # Weapon-finish unlock notes from Save Garage.
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Gold plating + camo unlocked (Trial, 2026-12-04), and clothes the editor adds shown in game (Trial).
 
 Research (Desktop\\Astra XO\\research\\goldcamo-2026-12-04\\FINDINGS.md; read only, 276 saves on the owner's PC):

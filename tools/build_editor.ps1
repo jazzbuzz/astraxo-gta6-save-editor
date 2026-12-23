@@ -25,6 +25,8 @@
 # snapshot.
 # Never touches build_out\dist, never runs update_app.ps1 without -BuildOnly, never runs the built exe, installs or publishes.
 # Usage: powershell -ExecutionPolicy Bypass -File tools\build_editor.ps1 -Kind owner|user|free [-OutDir <folder>] [-DryRun]
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 param([Parameter(Mandatory = $true)][ValidateSet('owner', 'user', 'free')][string]$Kind, [string]$OutDir, [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent

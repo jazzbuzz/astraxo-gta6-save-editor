@@ -1,3 +1,5 @@
+# Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+# GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 """Neon Tide catalog for the 0.4.0 page: compact page data (cars with their Garage copies photos, guns, clothes,
 outfits), the safe picture lookup behind GET /neon/pictures/<file>, and the credit pages that stay engine-side.
 

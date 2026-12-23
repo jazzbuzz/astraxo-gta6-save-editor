@@ -1,3 +1,4 @@
+/* Astra XO by JazzBuzz. GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps this line. */
 /* 2026-12-16 Testing (ui/testing.js): big new things to try first. Its own colour, turquoise to violet, in the family of the
    glowing side cards. Calm and clean: one clear thing per step, generous space, two type sizes per card, the editor's own
    fonts. Loops are phase-locked with var(--t) like the other side cards; state changes show at once (transitions only on

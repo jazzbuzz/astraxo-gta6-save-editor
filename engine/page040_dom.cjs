@@ -1,3 +1,5 @@
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 // engine/test_page040_dom.py runs this in Electron: a hidden window opens ui-040/index.html as a local file and checks the
 // rendered 0.4.0 catalog prototype the way ui/selftest.cjs checks the editor. No network: every http, https and ws request
 // is cancelled and counted (there must be none). Results go to stdout as one line: RESULTS <json>.

@@ -6,6 +6,8 @@
 // was wrong (cxZCardHint, cxZKcards2, cxZGiveD, cxZHSr3). In the ten languages of ui/locales.js, added to window.UI_COPY,
 // read with t() and tv() like every other word. Short and simple: many users are no native speakers. The game's names
 // (Don't Touch My Deck, mission and cheat names) stay in English. {n} {m} {of}: numbers; {name}: a file name; {id}: an id.
+// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 (() => {
   const COPY = {
     en: {
