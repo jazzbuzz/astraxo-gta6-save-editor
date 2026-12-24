@@ -4202,10 +4202,16 @@ html.phone .swx-cur-text span{max-width:180px}
    reason above the button, not over the toggle */
 @media (max-width:560px){
   .action-bar>details.review{flex:1 1 0;min-width:0}   /* (wins over the 480 px rule below) */
-  .action-bar>.review>summary{white-space:nowrap;justify-content:flex-start}
-  .action-bar>.review>summary>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .action-bar>.review>summary{white-space:normal;justify-content:flex-start}
+  .action-bar>.review>summary>span{min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;margin-block:-.2em;padding-block:.2em;overflow:hidden}   /* 2026-12-24 two lines: "ready changes: 1" lost its number in Russian, ÄNDERUNGEN its dots */
   .action-bar .bar-actions [data-action="resetAll"]{display:none}
   .action-bar:has(.review[open]) .bar-actions [data-action="resetAll"]{display:inline-flex}
+  /* 2026-12-24 the list is open: its button only shuts it (an arrow); its words were cut beside Undo all in every language but English */
+  .action-bar:has(.review[open])>details.review{flex:0 0 auto}
+  .action-bar>.review[open]>summary{justify-content:center;min-width:42px;padding-inline:0}.action-bar>.review[open]>summary::after{margin:0}
+  .action-bar:has(.review[open])>.bar-actions{flex:1 1 0;min-width:0;flex-wrap:nowrap}
+  .action-bar:has(.review[open]) .bar-actions [data-action="resetAll"]{flex:1 1 auto;min-width:0;padding-inline:6px;white-space:normal;line-height:1.1}
+  .action-bar>.review[open]>summary>span{position:absolute;width:1px;height:1px;margin:0;padding:0;clip:rect(0 0 0 0)}
   .action-bar .bar-actions .prep-wrap{flex:0 0 auto}
   .action-bar .bar-actions .btn.primary{flex:0 0 auto;max-width:none;min-height:38px;padding:3px 12px}
   .action-bar>.picks-warn-line{display:none}

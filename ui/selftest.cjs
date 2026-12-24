@@ -12420,50 +12420,84 @@ async function bodyEditorChecks() {
     check(g.storage.get('axo.bodyEditor.mode.v1') === 'look' && el(g, 'bd-mode-look').attrs['aria-pressed'] === 'true', '2026-12-22 Body Editor: back to My look');
     check(el(g, 'bd-turnl') && el(g, 'bd-view-face') && el(g, 'bd-before') && !el(g, 'bd-pose') && !el(g, 'bd-big') && !el(g, 'bd-cmp-ghost') && !el(g, 'bd-dots') && !el(g, 'bd-tape') && !el(g, 'bd-sculpt') && !bar.includes(EN.bdCmp_split),
       'Body Editor: simple: over the figure only turning, the camera views and Before');
-    const m = el(g, 'bd-m-chest'); m.value = '0.43'; g.dispatch('input', m); check(deep(el(g, 'bd-v-m-chest')).trim() === '+0.4' && !rl(g).includes('Body of Lucia'), 'Body Editor: an easy slider moving: its number, nothing picked yet');
+    const m = el(g, 'bd-m-chest'); m.value = '0.43'; g.dispatch('input', m); check(deep(el(g, 'bd-v-m-chest')).trim() === '+40' && !rl(g).includes('Body of Lucia'), 'Body Editor: an easy slider moving: its number, nothing picked yet');
     g.dispatch('change', m); await settle();
-    check(rl(g).includes('Body of Lucia: 1 slider') && el(g, 'bd-ba').querySelectorAll('li').length === 2 && deep(el(g, 'bd-ba')).includes('Chest: size') && deep(el(g, 'bd-v-m-chest')).trim() === '+0.4',
-      'Body Editor: let go, the easy Chest slider sets both chest controls (each +0.4)', rl(g).slice(0, 120));
-    const h = el(g, 'bd-m-hips'); await key(g, h, 'ArrowRight'); check(rl(g).includes('Body of Lucia: 2 sliders') && deep(el(g, 'bd-v-m-hips')).trim() === '+0.1', 'Body Editor: an easy slider with the arrow keys: one game step');
+    check(rl(g).includes('Body of Lucia: 1 slider') && el(g, 'bd-ba').querySelectorAll('li').length === 2 && deep(el(g, 'bd-ba')).includes('Chest size') && deep(el(g, 'bd-v-m-chest')).trim() === '+40',
+      'Body Editor: let go, the easy Chest slider sets both chest controls (each +40)', rl(g).slice(0, 120));
+    const h = el(g, 'bd-m-hips'); await key(g, h, 'ArrowRight'); check(rl(g).includes('Body of Lucia: 2 sliders') && deep(el(g, 'bd-v-m-hips')).trim() === '+10', 'Body Editor: an easy slider with the arrow keys: one game step');
     g.click('#bd-undo'); g.click('#bd-undo'); check(!rl(g).includes('Body of Lucia'), 'Body Editor: Undo takes the easy steps back');
     g.click('#bd-adv'); check(g.storage.get('axo.bodyEditor.advanced.v1') === '1' && el(g, 'bd-adv').attrs['aria-pressed'] === 'true' && deep(el(g, 'bd-adv')).includes(EN.bdSimple) && el(g, 'bd-cmp-ghost') && el(g, 'bd-sculpt') && el(g, 'bd-pose'),
       'Body Editor: Advanced editing opens; the choice is kept on this PC; the same button now says Simple view'); }
-  check(g.root.querySelectorAll('.bd-grp').length === 7 && g.root.querySelectorAll('.bd-grp-h').every(b=>b.attrs['aria-expanded'] === 'false') && !g.root.querySelector('[data-bd-sl]') && el(g, 'bd-m-weight') && el(g, 'bd-m-muscle'),
-    'Body Editor: seven body part groups, closed; the whole-body sliders Body weight and Muscle');
+  check(g.root.querySelectorAll('.bd-grp').length === 6 && g.root.querySelectorAll('.bd-grp-h').every(b=>b.attrs['aria-expanded'] === 'false') && !g.root.querySelector('[data-bd-sl]') && el(g, 'bd-m-weight') && el(g, 'bd-m-muscle'),
+    'Body Editor: six body part groups, closed (2026-12-24 the three later controls stand with the chest and the belly); the whole-body sliders Body weight and Muscle');
   check(g.root.querySelectorAll('.bd-qs').length === 6 && g.root.querySelectorAll('.bd-pre').length === 10 && el(g, 'bd-pre-all') && deep(el(g, 'bd-pre-mandy')).includes(EN.bdSeen),
     'Body Editor: six quick shapes; the bodies from the game (10 shown, Show all), Mandy seen working');
+  // ---- 2026-12-24 the fine sliders and the numbers (the owner: "make like each details ... rounded, more bigger, more smaller ... up, down", "maybe slider put limitation,
+  // but then you can put numbers"): Details at each easy slider of a part, closed at first, one part open at a time; every control of the game is in one of them,
+  // for both; at every slider a number box with - and +: a typed number is the nearest amount the game has, past the ends it is the end, and a line says so
+  { const q = await mk(); go(q, 'bodyed'); await settle(); const QA = s => q.root.querySelectorAll(s), E = q.sandbox.UI_COPY.en, box = id => el(q, 'bd-n-' + id), said = id => deep(el(q, 'bd-ns-' + id)).trim(), kitN = () => (/Body of Lucia: (\d+) slider/.exec(rl(q)) || [])[1] || '0';
+    const type = async (id, t, done = true) => { const i = box(id); i.value = t; q.dispatch('input', i); if (done) { q.dispatch('change', i); await settle(); } };
+    const KEYS = [['chest', 'waist', 'hips', 'butt', 'legs', 'arms'], ['chest', 'belly', 'shoulders', 'arms', 'legs', 'back']], seen = [new Set(), new Set()], all = [new Set(), new Set()];
+    check(!QA('.bd-fine').length && QA('.bd-det').length === 6 && KEYS[0].every(k=>el(q, 'bd-det-' + k)?.attrs['aria-expanded'] === 'false' && deep(el(q, 'bd-det-' + k)).includes(E.bdFine)) && !el(q, 'bd-det-weight') && !el(q, 'bd-det-muscle') && QA('.bd-nbox').length === 8,
+      '2026-12-24 Body Sliders: a Details button at each part, all closed at first; a number box at each easy slider');
+    let single = true, named = true;
+    for (const w of [0, 1]) { q.click('#bd-who-' + w); await settle();
+      for (const k of KEYS[w]) { q.click('#bd-det-' + k); await settle(); const F = el(q, 'bd-fine-' + k), R = F ? F.querySelectorAll('.bd-sl') : [];
+        single = single && !!F && QA('.bd-fine').length === 1 && el(q, 'bd-det-' + k).attrs['aria-expanded'] === 'true' && R.length > 1;
+        for (const r of R) { const id = r.attrs['data-bd-row']; seen[w].add(id); named = named && !!r.querySelector(`label[for="bd-sl-${id}"]`) && !!box(id) && !!deep(el(q, 'bd-h-' + id)).trim() && !/: |control/.test(deep(r.querySelector('label'))); } }
+      q.click('#bd-det-' + KEYS[w].at(-1)); await settle(); single = single && !QA('.bd-fine').length;
+      q.click('#bd-adv'); await settle(); for (const b of QA('.bd-grp-h')) if (b.attrs['aria-expanded'] === 'false') q.click('#' + b.attrs.id); await settle(); for (const r of QA('.bd-grp .bd-sl')) all[w].add(r.attrs['data-bd-row']); q.click('#bd-adv'); await settle(); }
+    check(single && named, '2026-12-24 Body Sliders: Details opens one part at a time and closes again; each fine slider has an everyday name, what it does, and its number box');
+    check([0, 1].every(w=>all[w].size === 35 && [...all[w]].every(id=>seen[w].has(id))), '2026-12-24 Body Sliders: every one of the 35 controls is in a part’s Details, for Female and for Male', [0, 1].map(w=>all[w].size + '/' + seen[w].size).join());
+    q.click('#bd-who-0'); await settle(); q.click('#bd-det-chest'); await settle();
+    await type(VOL, '44'); check(out(q, VOL) === '+40' && box(VOL).attrs.value === '+40' && said(VOL) === E.bdNumStep.replace('{n}', '+40') && kitN() === '1', '2026-12-24 Body Sliders: 44 typed: the nearest amount the game has, 40, and a line says so', [out(q, VOL), said(VOL)].join('|'));
+    await type(VOL, '200'); check(out(q, VOL) === '+100' && said(VOL) === E.bdNumEnd.replace('{lo}', '−100').replace('{hi}', '+100'), '2026-12-24 Body Sliders: 200 typed: the most the game has, 100, and the line names the range', [out(q, VOL), said(VOL)].join('|'));
+    await type(VOL, '−30'); const t1 = out(q, VOL), t1s = said(VOL); await type(VOL, '0.4'); const t2 = out(q, VOL); await type(VOL, '+70 %'); const t3 = out(q, VOL);
+    check(t1 === '−30' && t1s === '' && t2 === '+40' && t3 === '+70', '2026-12-24 Body Sliders: a minus, the old way of writing (0.4) and a percent sign are read; a number the game has says nothing', [t1, t1s, t2, t3].join('|'));
+    await type(VOL, 'big'); check(out(q, VOL) === '+70' && said(VOL) === E.bdNumBad && kitN() === '1', '2026-12-24 Body Sliders: no number typed: nothing changes, one line asks for a number');
+    q.click('#bd-m-' + VOL); await settle(); const b1 = out(q, VOL), gone = said(VOL); q.click('#bd-l-' + VOL); q.click('#bd-l-' + VOL); await settle();
+    check(b1 === '+80' && gone === '' && out(q, VOL) === '+60', '2026-12-24 Body Sliders: + and − go one amount of the game; the line is gone with the next step', [b1, gone, out(q, VOL)].join('|'));
+    await type(VOL, '12', false); q.click('#bd-det-chest'); q.click('#bd-det-chest'); const kept = box(VOL).attrs.value; await key(q, box(VOL), 'Escape'); const back = box(VOL).attrs.value; await key(q, box(VOL), 'ArrowUp');
+    check(kept === '12' && back === '+60' && out(q, VOL) === '+70', '2026-12-24 Body Sliders: a number half typed stays over a redraw; Escape puts the number back; the arrow keys go one amount', [kept, back, out(q, VOL)].join('|'));
+    await type(VOL, ''); check(out(q, VOL) === E.bdAsGame && box(VOL).attrs.value === '' && kitN() === '0', '2026-12-24 Body Sliders: an empty box: as the game has it');
+    await type('m-chest', '30'); check(deep(el(q, 'bd-v-m-chest')).trim() === '+30' && out(q, VOL) === '+30' && kitN() === '1', '2026-12-24 Body Sliders: a number typed at an easy slider moves its controls', [deep(el(q, 'bd-v-m-chest')), out(q, VOL), kitN()].join('|'));
+    q.click('#bd-undo'); await settle(); check(kitN() === '0', '2026-12-24 Body Sliders: Undo takes a typed number back');
+    const css = read('body-page.css').replace(/\/\*[\s\S]*?\*\//g, ''), js = read('body-page.js');
+    check(/\.bd-panel\{[^}]*overflow-y:auto;overscroll-behavior:contain/.test(css) && /\.bd-grid\{[^}]*height:max\(440px,calc\(100vh - var\(--bd-over/.test(css) && /fitTop\(\); room\(\);/.test(js) && !/window\.scrollBy/.test(js),
+      '2026-12-24 Body Sliders: the page is as high as the window has room and only its sliders scroll (the owner: "I need only this section to scroll down, not all my page")');
+    check(Object.keys(q.sandbox.UI_LANGUAGES).every(l=>['chb_bScale', 'chb_hWeight', 'chb_hMuscle', 'chb_hVolume', 'chb_hHeight', 'chb_hLift', 'chb_hButt', 'chb_hWidth'].every(k=>/100/.test(q.sandbox.UI_COPY[l][k]) && !/\d[.,]\d/.test(q.sandbox.UI_COPY[l][k]))), '2026-12-24 Characters: its words speak in the same numbers, −100 to 100, in all 10 languages'); }
   // ---- a group, its sliders: name, help, live amount, "As the game has it", real range inputs with labels
   g.click('#bd-gh-chest');
   const rows = () => el(g, 'bd-gb-chest').querySelectorAll('.bd-sl');
-  check(el(g, 'bd-gh-chest').attrs['aria-expanded'] === 'true' && rows().length === 5 && rows().every(r=>{ const i = r.querySelector('input'); return i.attrs.type === 'range' && i.attrs.step === 'any' && r.querySelector(`label[for="${i.attrs.id}"]`) && el(g, i.attrs['aria-describedby']); }) && out(g, VOL) === EN.bdAsGame,
-    'Body Editor: Chest opens five sliders: range inputs with a label and a help line, "As the game has it" while not set');
+  check(el(g, 'bd-gh-chest').attrs['aria-expanded'] === 'true' && rows().length === 7 && rows().every(r=>{ const i = r.querySelector('input'); return i.attrs.type === 'range' && i.attrs.step === 'any' && r.querySelector(`label[for="${i.attrs.id}"]`) && el(g, i.attrs['aria-describedby']); }) && out(g, VOL) === EN.bdAsGame,
+    'Body Editor: Chest opens its seven sliders: range inputs with a label and a help line, "As the game has it" while not set');
   // a slider moving: only its number changes (no pick yet), then let go: the nearest amount is the pick, the same as on the Characters page
   await slide(g, VOL, 0.73, false);
-  check(out(g, VOL) === '+0.7' && !rl(g).includes('Body of Lucia'), 'Body Editor: while a slider moves, its number shows the amount that will be written and nothing is picked yet');
+  check(out(g, VOL) === '+70' && !rl(g).includes('Body of Lucia'), 'Body Editor: while a slider moves, its number shows the amount that will be written and nothing is picked yet');
   g.dispatch('change', el(g, 'bd-sl-' + VOL)); await settle();
-  check(out(g, VOL) === '+0.7' && el(g, 'bd-sl-' + VOL).value === '0.7' && rl(g).includes('Body of Lucia: 1 slider') && deep(el(g, 'bd-ba')).includes('Chest: size') && el(g, 'bd-u-' + VOL),
-    'Body Editor: let go: the thumb sits on +0.7, the pick is in the Review and in Before → after, with its own Undo', rl(g).slice(0, 160));
+  check(out(g, VOL) === '+70' && el(g, 'bd-sl-' + VOL).value === '0.7' && rl(g).includes('Body of Lucia: 1 slider') && deep(el(g, 'bd-ba')).includes('Chest size') && el(g, 'bd-u-' + VOL),
+    'Body Editor: let go: the thumb sits on +70, the pick is in the Review and in Before → after, with its own Undo', rl(g).slice(0, 160));
   go(g, 'characters'); g.click('[data-action="chBodyGroup"][data-who="0"][data-group="gShape"]');
-  check(deep(el(g, 'ch-slv-0-' + VOL)).trim() === '+0.7', 'Body Editor and Characters: one truth, the Characters page shows the same +0.7');
+  check(deep(el(g, 'ch-slv-0-' + VOL)).trim() === '+70', 'Body Editor and Characters: one truth, the Characters page shows the same +70');
   go(g, 'bodyed'); await settle();
   check(el(g, 'bd-gh-chest').attrs['aria-expanded'] === 'true', 'Body Editor: back again, the open group is still open');
   // the keyboard: amount by amount, Delete = not set
   await key(g, el(g, 'bd-sl-' + VOL), 'ArrowRight'); const k1 = out(g, VOL);
   await key(g, el(g, 'bd-sl-' + VOL), 'ArrowLeft'); await key(g, el(g, 'bd-sl-' + VOL), 'ArrowLeft'); const k2 = out(g, VOL);
   await key(g, el(g, 'bd-sl-' + VOL), 'End'); const k3 = out(g, VOL); await key(g, el(g, 'bd-sl-' + VOL), 'Delete'); const k4 = out(g, VOL);
-  check(k1 === '+0.8' && k2 === '+0.6' && k3 === '+1.0' && k4 === EN.bdAsGame && !rl(g).includes('Body of Lucia'), 'Body Editor: arrow keys go amount by amount, End to the most, Delete back to not set', [k1, k2, k3, k4].join());
+  check(k1 === '+80' && k2 === '+60' && k3 === '+100' && k4 === EN.bdAsGame && !rl(g).includes('Body of Lucia'), 'Body Editor: arrow keys go amount by amount, End to the most, Delete back to not set', [k1, k2, k3, k4].join());
   // Undo / Redo of the page's steps
   g.click('#bd-undo'); const u1 = out(g, VOL); g.click('#bd-undo'); const u2 = out(g, VOL); g.click('#bd-redo'); const u3 = out(g, VOL);
-  check(u1 === '+1.0' && u2 === '+0.6' && u3 === '+1.0' && !el(g, 'bd-redo').disabled, 'Body Editor: Undo steps back, Redo forward', [u1, u2, u3].join());
+  check(u1 === '+100' && u2 === '+60' && u3 === '+100' && !el(g, 'bd-redo').disabled, 'Body Editor: Undo steps back, Redo forward', [u1, u2, u3].join());
   // a slider's own Undo and the double-click
   g.click('#bd-u-' + VOL); check(out(g, VOL) === EN.bdAsGame && !el(g, 'bd-u-' + VOL), 'Body Editor: a slider’s own Undo gives back what it had');
   await slide(g, HEIGHT, -0.43); const d1 = out(g, HEIGHT); for (const fn of g.root.listeners.dblclick || []) fn({target:el(g, 'bd-sl-' + HEIGHT), preventDefault(){}}); await settle();
-  check(d1 === '−0.4' && out(g, HEIGHT) === EN.bdAsGame, 'Body Editor: a double-click puts a slider back to "As the game has it"', d1);
+  check(d1 === '−40' && out(g, HEIGHT) === EN.bdAsGame, 'Body Editor: a double-click puts a slider back to "As the game has it"', d1);
   // the whole-body sliders: every part moves, each keeps its difference
   g.click('#bd-gh-waist'); await slide(g, WBELLY, 0.5);
   { const m = el(g, 'bd-m-weight'); m.value = '0.3'; g.dispatch('input', m); g.dispatch('change', m); await settle();
-    check(out(g, WBELLY) === '+0.8' && deep(el(g, 'bd-v-79e3b7fc')) && el(g, 'bd-gb-waist').querySelectorAll('.bd-sl').filter(r=>!(r.attrs.class || '').includes('unset')).length >= 2 && rl(g).includes('Body of Lucia: 8 sliders') && deep(el(g, 'bd-ba')).includes(EN.bdMoreN.replace('{n}', '4')),
-      'Body Editor: Body weight moves the 12 weight sliders together; the belly keeps its own +0.5 more', out(g, WBELLY) + ' ' + rl(g).slice(0, 120)); }
+    check(out(g, WBELLY) === '+80' && deep(el(g, 'bd-v-79e3b7fc')) && el(g, 'bd-gb-waist').querySelectorAll('.bd-sl').filter(r=>!(r.attrs.class || '').includes('unset')).length >= 2 && rl(g).includes('Body of Lucia: 8 sliders') && deep(el(g, 'bd-ba')).includes(EN.bdMoreN.replace('{n}', '4')),
+      'Body Editor: Body weight moves the 12 weight sliders together; the belly keeps its own +50 more', out(g, WBELLY) + ' ' + rl(g).slice(0, 120)); }
   // a quick shape: the whole body, pressed
   g.click('#bd-qs-hourglass');
   check(el(g, 'bd-qs-hourglass').attrs['aria-pressed'] === 'true' && el(g, 'bd-ba').querySelectorAll('li').length >= 8 && /Body of Lucia: \d+ sliders/.test(rl(g)), 'Body Editor: a quick shape sets the whole body and shows as picked');
@@ -12515,14 +12549,14 @@ async function bodyEditorChecks() {
       x.sandbox.__on = on; return st; }; });
     go(q, 'bodyed'); await settle(); q.click('#bd-tab-body');
     { const dl = calls.filter(c=>c[0] === 'dots').at(-1), c0 = calls.length, mm = el(q, 'bd-m-chest'); mm.value = '0.62'; q.dispatch('input', mm);
-      check(dl && dl[1] === 6 && calls.slice(c0).some(c=>c[0] === 'focus' && c[1] === 'Chest: volume') && calls.slice(c0).some(c=>c[0] === 'value' && c[1] === 'Chest: volume' && c[2] === '+0.6') && calls.slice(c0).some(c=>c[0] === 'set' && Math.abs(c[1] - 0.62) < 1e-9),
+      check(dl && dl[1] === 6 && calls.slice(c0).some(c=>c[0] === 'focus' && c[1] === 'Chest: volume') && calls.slice(c0).some(c=>c[0] === 'value' && c[1] === 'Chest: volume' && c[2] === '+60') && calls.slice(c0).some(c=>c[0] === 'set' && Math.abs(c[1] - 0.62) < 1e-9),
         'Body Editor: simple: a dot for each easy slider of a part; moving the easy Chest slider lights its dot with the amount, the figure follows', JSON.stringify(calls.slice(c0)).slice(0, 200));
       q.dispatch('change', mm); await settle(); q.click('#bd-undo'); q.click('#bd-adv'); }
     const n0 = calls.length, has = k => calls.some(c=>c[0] === k);
     check(calls[0]?.[0] === 'create' && calls[0][1] && has('mount') && has('who') && has('set') && has('dots') && !q.root.querySelector('.bd-msg') && !el(q, 'bd-view-full').disabled, 'Body Editor: the stage is made once with its words, mounted and fed; the camera buttons work', calls.slice(0, 8).map(c=>c[0]).join());
     q.render?.(); q.click('#bd-view-face'); check(calls.slice(n0).some(c=>c[0] === 'view' && c[1] === 'face') && calls.filter(c=>c[0] === 'create').length === 1, 'Body Editor: a camera chip moves the camera; the stage is not made again over a redraw');
     q.click('#bd-gh-chest'); const m = calls.length; await slide(q, VOL, 0.81, false);
-    check(calls.slice(m).some(c=>c[0] === 'set' && Math.abs(c[1] - 0.81) < 1e-9) && calls.slice(m).some(c=>c[0] === 'focus' && c[1] === 'Chest: volume') && calls.slice(m).some(c=>c[0] === 'value' && c[2] === '+0.8'),
+    check(calls.slice(m).some(c=>c[0] === 'set' && Math.abs(c[1] - 0.81) < 1e-9) && calls.slice(m).some(c=>c[0] === 'focus' && c[1] === 'Chest: volume') && calls.slice(m).some(c=>c[0] === 'value' && c[2] === '+80'),
       'Body Editor: while a slider moves the figure follows the exact value, its dot is in focus with the amount', JSON.stringify(calls.slice(m)).slice(0, 200));
     q.dispatch('change', el(q, 'bd-sl-' + VOL)); await settle(); check(calls.filter(c=>c[0] === 'set').at(-1)[1] === 0.8, 'Body Editor: let go, the figure gets the amount that is written (0.8)');
     q.sandbox.__on.pick?.({name:'Weight: thigh', part:'thigh'}); await settle(); check(el(q, 'bd-gh-legs').attrs['aria-expanded'] === 'true' && q.doc.activeElement?.attrs.id === 'bd-sl-5cd3731a', 'Body Editor: a click on the figure opens its group and focuses its slider');

@@ -204,8 +204,9 @@ html.ce-on .shx-float{display:none}
   .shx-hint::before{right:auto;left:40px}
   .shx-card{grid-template-columns:auto minmax(0,1fr)}.shx-card>.shx-trial{display:none}
   .shx-pic-car{width:96px}.shx-strip{max-width:180px}
-  .shx-float,html.cats-rail .shx-float{top:auto;bottom:96px;right:10px;transform:none}
-  .shx-float .shx-go{width:48px;height:48px}
+  /* 2026-12-24 both round buttons had no height here (the line above meant the two wide ones): two small ones at the very edge, beside the page, not over it */
+  .shx-float,html.cats-rail .shx-float{top:auto;bottom:96px;right:2px;transform:none}
+  .shx-float .shx-btns{gap:8px}.shx-float .shx-btns .shx-go{flex:none;width:38px;height:38px}.shx-float .shx-go .ico{width:19px;height:19px}
   .shx-pieces li{grid-template-columns:minmax(0,1fr) auto}.shx-pg,.shx-pc{display:none}
   .shx-pieces.pics li{grid-template-columns:40px minmax(0,1fr) auto}
 }

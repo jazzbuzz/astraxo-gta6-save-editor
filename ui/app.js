@@ -471,7 +471,7 @@
   const histAmount = (kind, n) => (['bank','savings','cash','pending','stash'].includes(kind) ? '$' : '') + money(n);   // 2026-12-11 money in History has its $, as in the Review
   function rowMaxValue(item) { return item.kind === 'other' ? null : item.max ?? ({ammo:9999,skill:100,bank:999999999,savings:999999999,cash:20000})[item.kind] ?? null; }
   // Toasts: short confirmations; they expire on the existing one-second tick (no extra timers).
-  function toast(text, kind = 'ok') { toasts.push({text,kind,until:Date.now() + 3200,fresh:true}); toasts = toasts.slice(-4); paintToasts(); }
+  function toast(text, kind = 'ok', ms = 3200) { toasts.push({text,kind,until:Date.now() + ms,fresh:true}); toasts = toasts.slice(-4); paintToasts(); }
   function toastsHtml() { const html = toasts.map(x=>`<div class="toast ${x.kind} ${x.fresh ? 'in' : ''}" role="status">${icon(x.kind === 'error' ? 'x' : 'check')}<span>${esc(x.text)}</span></div>`).join(''); toasts.forEach(x=>{ x.fresh = false; }); return html; }
   function paintToasts() { const box = document.getElementById('toasts'); if (box) box.innerHTML = maskHtml(toastsHtml()); }
   function skeleton(n) { return `<div class="skeleton-list">${Array.from({length:n},()=>'<div class="skeleton"></div>').join('')}</div>`; }
@@ -6428,14 +6428,14 @@
   // ---- 2026-12-24 Custom Build (Trial; the owner: "ours can do also a file if we want"): Save as a file. The same Prepare changes as ever, then
   // the engine copies what that Prepare made into a new dated folder in Documents and shows it (engine/save_file.py: only a copy, never over a
   // folder that is there, never another way of writing a save). Without changes waiting, the save prepared before is copied
-  let fileWait = null;   // {before, slot}: the Prepare of a Save as a file is running
+  let fileWait = null, fileY = 0;   // {before, slot, y}: the Prepare of a Save as a file is running; then where the page stood, for the next drawing
   const fileBtn = () => `<button type="button" class="btn ghost small-btn file-btn" data-action="saveAsFile" title="${esc(t('nlrFileTip'))}"${blocked() || !!fileWait || !!prepOn || !selected || selected === LIB ? ' disabled' : ''}>${icon('save')}<span>${esc(t('nlrFileBtn'))}</span></button>`;
   async function saveAsFile() {
     const slot = selected;
     if (!slot || slot === LIB || fileWait || blocked() || prepOn) return;
     if (MOCK) { toast(tv('nlrFileDone', {folder:'Documents \\ GTA VI Saves \\ Saved as a file'})); return; }
     if (changeCount() && patchReady()) {
-      const before = Number(state?.job?.id) || 0; fileWait = {before, slot}; toast(t('nlrFileWait'));
+      const before = Number(state?.job?.id) || 0; fileWait = {before, slot, y:window.scrollY || 0}; toast(t('nlrFileWait'));
       try { await perform('patch'); } catch { /* perform says it */ }
       if (!(Number(state?.job?.id) > before)) fileWait = null;   // no task started (the Review stopped it, or nothing to prepare): nothing waits
       render(); return;
@@ -6444,13 +6444,14 @@
   }
   async function fileNow(slot) {
     if (!(state?.slots || []).some(s=>s.file === slot && s.modified)) { toast(t('nlrFileNothing'), 'error'); return; }
-    try { const r = await request('save_as_file', {slot}); toast(tv('nlrFileDone', {folder:String(r?.folder || '')})); }
+    try { const r = await request('save_as_file', {slot}); toast(tv('nlrFileDone', {folder:String(r?.folder || '')}), 'ok', 12000); }   // (long enough to read a folder's name)
     catch (e) { toast(tv('nlrFileNo', {why:e?.code === 'nothing_prepared' ? t('nlrFileNothing') : String(e?.detail || e?.code || e)}), 'error'); }
   }
   function fileFollow() {
     const w = fileWait, j = state?.job;
     if (!w || !j || Number(j.id) <= w.before || j.status === 'running') return;
-    fileWait = null; if (j.kind === 'patch' && j.status === 'done') void fileNow(w.slot);
+    fileWait = null; if (j.kind !== 'patch' || j.status !== 'done') return;
+    editAgain = !!state.readyToUpload; fileY = editAgain ? w.y : 0; void fileNow(w.slot);   // 2.3.1: a file was asked for, so the page stays in the editor (it went to Upload: "delete the save on your PS5"); the bar offers to send the same changes
   }
   // ---- a save dropped anywhere on the page (a folder, a zip or one file): opened like My saves' "Open a save file". The page has no paths
   // of this PC, so the files go to the engine (engine/save_file.py writes them into its own data folder and starts mysaves_file); when that
@@ -7819,7 +7820,7 @@
     // stays at its newest line when it was there, the page and the sidebar stay where they were, so nothing jumps.
     const logBox = root.querySelector('.logs pre'), sideBox = root.querySelector('.sidebar');
     const logAtEnd = !logBox || logBox.scrollTop + logBox.clientHeight >= logBox.scrollHeight - 4, logTop = logBox?.scrollTop || 0;
-    const pageY = window.scrollY, sideTop = sideBox?.scrollTop || 0, reviewTop = root.querySelector('#review-list')?.scrollTop || 0;   // the open Review drawer keeps its place too
+    const pageY = fileY || window.scrollY, sideTop = sideBox?.scrollTop || 0, reviewTop = root.querySelector('#review-list')?.scrollTop || 0;   // the open Review drawer keeps its place too
     // Car Studio: its parts list and side panel keep their place on a redraw of the same car and tab (a pick lower down
     // the list stays in view; before, every redraw jumped the list back to the top and a pick looked lost)
     const stKey = studioUi.id + '|' + studioUi.tab, stBody = root.querySelector('.studio .st-body'), stSide = root.querySelector('.studio .st-side');
@@ -7898,7 +7899,7 @@
       if (rl) rl.scrollTop = reviewTop;
       if (stTops) { const x = root.querySelector('.studio .st-body'), y = root.querySelector('.studio .st-side'); if (x) x.scrollTop = stTops[0]; if (y) y.scrollTop = stTops[1]; }
       stKeyWas = stKey;
-      if (Math.abs(window.scrollY - pageY) > 1) window.scrollTo(0, pageY); }
+      fileY = 0; if (Math.abs(window.scrollY - pageY) > 1) window.scrollTo(0, pageY); }
     if (ipValue && document.getElementById('ip')) document.getElementById('ip').value = ipValue;
     const nextFocus = focusId && document.getElementById(focusId);
     if (nextFocus && !(power && nextFocus.closest('#page-content'))) {

@@ -1,15 +1,17 @@
 /* Astra XO by JazzBuzz. GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps this line. */
-/* 2026-12-16 Body Editor (Trial, ui/body-page.js). Left: the live figure, sticky while the controls scroll (on a narrow window on
-   top, about 45 % high). Right: Lucia | Jason, the tabs, the sliders. Calm: one accent (pink to violet), big figure, no clutter.
+/* 2026-12-16 Body Editor (Trial, ui/body-page.js). Left: the live figure (on a narrow window on top). Right: Female | Male, the tabs, the
+   sliders. 2026-12-24 the page is as high as the window has room (--bd-over, measured by body-page.js room()): only the sliders scroll.
+   Calm: one accent (pink to violet), big figure, no clutter.
    The stage's own looks (canvas, dots, labels) are ui/body3d/stage.css; here only what lies over it. */
 .ecat-bodyed{--bd-a:#ff2e88;--bd-b:#b46bff;--bd-track:rgba(255,255,255,.12)}
 .bd-page{display:flex;flex-direction:column;gap:14px;container-type:inline-size;container-name:bd}
 .bd-head h2{margin:0;font:800 22px/1.2 var(--font-display);letter-spacing:.02em;color:var(--ink)}
 /* 2026-12-23 the small tabs (ui/info-tabs.js) stand on the title's line; the opened text goes under it, over the whole width */
 .bd-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}.bd-head .it{display:contents}.bd-head .it-body{flex:1 1 100%;max-width:none;margin:0}
-.bd-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(360px,1fr);gap:18px;align-items:start}
-.bd-left{position:sticky;top:var(--stick,10px);z-index:3;height:calc(100vh - var(--stick,10px) - 100px);min-height:440px;max-height:1000px}
-.bd-right{display:flex;flex-direction:column;gap:12px;min-width:0}
+.bd-grid{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(360px,1fr);gap:16px;align-items:stretch;height:max(440px,calc(100vh - var(--bd-over,190px)))}
+.bd-left{position:relative;z-index:3;min-width:0;min-height:0;height:100%}
+.bd-right{display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;container-type:inline-size;container-name:bdright}
+.bd-pick{flex:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,27%);gap:8px}
 
 /* ---- the stage and what lies over it */
 .bd-stagebox{position:relative;height:100%;border-radius:22px;overflow:hidden;isolation:isolate;
@@ -18,13 +20,15 @@
 .bd-stagebox::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
 .bd-stage-host{position:absolute;inset:var(--bd-top,0) 0 0 0}   /* 2026-12-23 the figure under the view buttons (body-page.js fitTop) */
 .bd-stagebox:has(.bd-real) .bd-views{visibility:hidden}
+#bd-stage-host :is(.s3d,.b3){min-height:0}   /* 2026-12-24 a phone's figure box is under 320 px high (the sports figure's under 200): the feet were cut off */
 /* 2026-12-23 one set of camera buttons (the lead, live 1536x864: three sets over each other). The figure may be the studio's own (lent): the page
    has its own Front / Back / turn and part chips, so the stage's camera row and its hint go; Big view, Closet and View settings stay, together at
    the top right of the figure, where nothing of the page stands */
 #bd-stage-host .s3d-cams,#bd-stage-host .s3d-hint{display:none!important}
-#bd-stage-host .s3d-top{display:flex!important;top:10px;right:10px;left:auto}
-#bd-stage-host .s3d-top.s3d-tl{top:60px}
-#bd-stage-host .s3d.is-narrow .s3d-top.s3d-tl{top:56px}   /* 2026-12-23 the 3D question card covered these buttons (they do nothing before 3D is on) */
+/* 2026-12-24 one under the other at the edge: in a row they reached over the middle, and the figure was drawn smaller to stay under them (ui/stage3d.js bars()) */
+#bd-stage-host .s3d-top{display:flex!important;flex-direction:column;align-items:flex-end;gap:8px;top:10px;right:10px;left:auto}
+#bd-stage-host .s3d-top.s3d-tl{top:110px}
+#bd-stage-host .s3d.is-narrow .s3d-top.s3d-tl{top:104px}   /* 2026-12-23 the 3D question card covered these buttons (they do nothing before 3D is on) */
 .bd-stage-host>*{position:absolute;inset:0}
 .bd-stagebox.peek .bd-stage-host{filter:saturate(.75)}
 .bd-msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:10px;max-width:min(80%,420px);margin:0;padding:12px 16px;border-radius:14px;
@@ -77,7 +81,7 @@
 .bd-pop.moved{transition:transform .18s ease-out}
 .bd-pop-in{padding:8px 12px 10px;border-radius:14px;background:linear-gradient(160deg,rgba(40,22,78,.94),rgba(14,8,32,.96));box-shadow:0 0 0 1px rgba(255,255,255,.14),0 12px 32px -12px rgba(0,0,0,.95),inset 0 0 0 1px rgba(255,46,136,.28)}
 .bd-pop-h{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px}
-.bd-pop-h label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 14px/1.2 var(--font-ui)}
+.bd-pop-h label{min-width:0;overflow-wrap:break-word;font:700 14px/1.2 var(--font-ui)}
 .bd-pop-h output{grid-row:2;grid-column:1/-1;margin-top:-4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 14px var(--font-num);color:var(--pink-hi)}
 .bd-pop-x{all:unset;box-sizing:border-box;display:grid;place-items:center;width:32px;height:32px;margin-right:-6px;border-radius:9px;cursor:pointer;color:var(--ink-2)}
 .bd-pop-x:hover{color:#fff;background:rgba(255,255,255,.1)}
@@ -87,11 +91,12 @@
 .bd-real{position:absolute;left:12px;right:12px;top:50%;transform:translateY(-50%);z-index:3;display:grid;justify-items:center;gap:10px;box-sizing:border-box;max-width:380px;margin:0 auto;padding:14px 40px;border-radius:16px;text-align:center;background:linear-gradient(160deg,rgba(40,22,78,.94),rgba(14,8,32,.96));box-shadow:0 0 0 1px rgba(255,255,255,.14),0 12px 32px -12px rgba(0,0,0,.95)}
 .bd-real p{margin:0;font-size:12.5px;line-height:1.45;color:var(--ink-2)}
 .bd-tools .bd-chip{color:var(--ink);backdrop-filter:blur(6px)}
-.bd-tape{position:absolute;right:12px;bottom:84px;z-index:2;min-width:190px;padding:10px 12px;border-radius:14px;background:rgba(10,5,26,.72);border:1px solid var(--line-2);backdrop-filter:blur(6px)}
+.bd-tape{position:absolute;left:12px;bottom:84px;z-index:2;min-width:150px;padding:10px 12px;border-radius:14px;background:rgba(10,5,26,.72);border:1px solid var(--line-2);backdrop-filter:blur(6px)}
 .bd-stagebox .b3-tapes.on .b3-tape-note{display:none}   /* the box says "On this figure" itself */
 .bd-tape p{margin:0 0 6px;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
 .bd-tape ul{margin:0;padding:0;list-style:none;display:grid;gap:3px}
-.bd-tape li{display:grid;grid-template-columns:1fr auto 38px;gap:8px;align-items:baseline;font-size:13px;color:var(--ink-2)}
+.bd-tape li{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:baseline;font-size:13px;color:var(--ink-2)}
+.bd-tape:has(small.up,small.down) li{grid-template-columns:1fr auto 38px}
 .bd-tape b{font:700 14px var(--font-num);color:var(--ink);text-align:right}
 .bd-tape small{font:700 12px var(--font-num);text-align:right}
 .bd-tape small.up{color:var(--pink-hi)}
@@ -107,18 +112,18 @@ html.bd-big-on .bd-left{z-index:900}
 /* ---- the right side */
 /* 2.0.2 Lucia | Jason: two character cards (the owner, 2026-12-17: "jason and lucia their photos are so small make the tabs
    premium"): a big photo in a ring of the character's colour (--wc: Lucia pink, Jason blue), the name, what is picked; the open one glows */
-.bd-who{align-self:stretch;display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.bd-wcard{--wc:#FF4FA6;--wc2:#B46BFF;all:unset;box-sizing:border-box;position:relative;display:flex;align-items:center;gap:14px;min-width:0;min-height:92px;padding:10px 14px 10px 10px;border-radius:20px;cursor:pointer;overflow:hidden;isolation:isolate;
+.bd-who{align-self:stretch;display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
+.bd-wcard{--wc:#FF4FA6;--wc2:#B46BFF;all:unset;box-sizing:border-box;position:relative;display:flex;align-items:center;gap:10px;min-width:0;min-height:76px;padding:4px 10px 4px 5px;border-radius:18px;cursor:pointer;overflow:hidden;isolation:isolate;
   background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.015)),rgba(14,7,32,.9);border:1px solid color-mix(in srgb,var(--wc) 30%,rgba(255,255,255,.1));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 8px 18px -14px rgba(0,0,0,.9);transition:transform .26s cubic-bezier(.2,1.3,.4,1),border-color .2s,box-shadow .2s}
 .bd-wcard.bd-w1{--wc:#38C8FF;--wc2:#5B7CFF}
 .bd-wcard::before{content:"";position:absolute;inset:0;z-index:-1;opacity:0;transition:opacity .25s;
   background:radial-gradient(110% 150% at 0% 50%,color-mix(in srgb,var(--wc) 40%,transparent),transparent 64%),linear-gradient(120deg,color-mix(in srgb,var(--wc) 20%,transparent),color-mix(in srgb,var(--wc2) 14%,transparent))}
-.bd-wpic{flex:none;display:grid;place-items:center;width:72px;height:72px;padding:3px;box-sizing:border-box;border-radius:50%;background:conic-gradient(from 210deg,var(--wc),var(--wc2),var(--wc));box-shadow:0 0 0 1px rgba(255,255,255,.12);transition:box-shadow .25s}
+.bd-wpic{flex:none;display:grid;place-items:center;width:66px;height:66px;padding:3px;box-sizing:border-box;border-radius:50%;background:conic-gradient(from 210deg,var(--wc),var(--wc2),var(--wc));box-shadow:0 0 0 1px rgba(255,255,255,.12);transition:box-shadow .25s}
 .bd-wpic .who-face{display:block;width:100%;height:100%;margin:0;border-radius:50%;box-shadow:0 0 0 2px #140a2c;filter:grayscale(.4) brightness(.82);transition:filter .25s}
 .bd-wt{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}
-.bd-wt b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 21px/1.1 var(--font-display);letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2)}
-.bd-wt small{padding:3px 8px;border-radius:8px;font:700 12px/1.2 var(--font-ui);color:#14061f;background:color-mix(in srgb,var(--wc) 80%,#fff)}
+.bd-wt b{max-width:100%;margin-top:-.2em;padding-top:.2em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 17px/1.1 var(--font-display);letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2)}
+.bd-wt small{padding:2px 7px;border-radius:8px;font:700 12px/1.2 var(--font-ui);color:#14061f;background:color-mix(in srgb,var(--wc) 80%,#fff)}
 .bd-wcard:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--wc) 65%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 14px 28px -16px var(--wc)}
 .bd-wcard:hover .who-face,.bd-wcard.on .who-face{filter:none}
 .bd-wcard:active{transform:scale(.98);transition-duration:.07s}
@@ -127,9 +132,9 @@ html.bd-big-on .bd-left{z-index:900}
 .bd-wcard.on .bd-wpic{box-shadow:0 0 0 1px rgba(255,255,255,.35),0 0 24px -2px var(--wc)}
 .bd-wcard.on .bd-wt b{color:#fff;text-shadow:0 0 16px color-mix(in srgb,var(--wc) 70%,transparent)}
 /* its tabs: framed as the menu's sub tabs (styles.css .mn-stab), in the page's pink to violet */
-.bd-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:6px;border-radius:18px;background:linear-gradient(180deg,rgba(9,4,24,.62),rgba(16,8,38,.5));box-shadow:inset 0 0 0 1px rgba(255,120,181,.22),inset 0 2px 12px rgba(0,0,0,.42)}
-.bd-tab{all:unset;box-sizing:border-box;flex:1 1 auto;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:4px 10px;border-radius:13px;cursor:pointer;text-align:center;
-  font:700 13.5px/1.1 var(--font-display);font-stretch:semi-condensed;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2);
+.bd-tabs{display:flex;flex-direction:column;gap:4px;padding:4px;border-radius:18px;background:linear-gradient(180deg,rgba(9,4,24,.62),rgba(16,8,38,.5));box-shadow:inset 0 0 0 1px rgba(255,120,181,.22),inset 0 2px 12px rgba(0,0,0,.42)}
+.bd-tab{all:unset;box-sizing:border-box;flex:1 1 0;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:2px 8px;border-radius:13px;cursor:pointer;text-align:center;
+  font:700 13px/1.1 var(--font-display);font-stretch:semi-condensed;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2);
   background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.015)),rgba(20,9,40,.9);border:1px solid rgba(255,120,181,.3);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 6px 14px -10px rgba(0,0,0,.9);transition:transform .26s cubic-bezier(.2,1.3,.4,1),box-shadow .2s,border-color .2s,color .16s}
 .bd-tab>span{white-space:nowrap}
@@ -150,9 +155,10 @@ html.bd-big-on .bd-left{z-index:900}
 .bd-parts>details>summary::after{content:"";flex:none;width:8px;height:8px;order:4;margin:0 4px 0 auto;border-right:2px solid var(--ink-2);border-bottom:2px solid var(--ink-2);transform:rotate(45deg) translateY(-2px);transition:transform .2s}
 .bd-parts>details[open]>summary::after{transform:rotate(-135deg) translateY(-2px)}
 @media (forced-colors:active){.bd-wcard,.bd-tab{border:1px solid ButtonText}.bd-wcard.on,.bd-tab.on{outline:3px solid Highlight}}
-.bd-panel{display:flex;flex-direction:column;gap:12px}
-.bd-sec{padding:14px;border-radius:18px;background:var(--panel);border:1px solid var(--line)}
-.bd-sec h3{display:flex;align-items:baseline;gap:8px;margin:0 0 10px;font:800 15px/1.2 var(--font-display);letter-spacing:.03em;color:var(--ink)}
+.bd-panel{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:10px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,120,181,.5) transparent;scrollbar-gutter:stable;padding-right:4px;container-type:inline-size;container-name:bdpanel}
+.bd-panel>*{flex:none}
+.bd-sec{padding:12px;border-radius:16px;background:var(--panel);border:1px solid var(--line)}
+.bd-sec h3{display:flex;align-items:baseline;gap:8px;margin:0 0 8px;font:800 15px/1.2 var(--font-display);letter-spacing:.03em;color:var(--ink)}
 .bd-sec h3 small{font:600 12px var(--font-ui)}
 .bd-sec>.muted.small{margin:-4px 0 10px}
 .bd-why{margin:0;padding:10px 12px;border-radius:12px;font-size:13.5px;color:var(--warn);background:var(--warn-soft);border:1px solid rgba(255,200,87,.25)}
@@ -169,19 +175,19 @@ html.bd-big-on .bd-left{z-index:900}
 .bd-page .mono{font-family:var(--font-mono)}
 
 /* Quick shapes: our own pictures of the figure */
-.bd-quick{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
-.bd-qs{all:unset;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 4px 8px;border-radius:14px;cursor:pointer;
+.bd-quick{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.bd-qs{all:unset;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:4px 3px 6px;border-radius:12px;cursor:pointer;
   background:var(--tile);border:1px solid var(--line);transition:border-color .15s,background .15s,transform .15s}
 .bd-qs:hover:not([disabled]){border-color:var(--line-3);background:var(--tile-2);transform:translateY(-1px)}
 .bd-qs.on{border-color:rgba(255,120,181,.75);background:linear-gradient(180deg,rgba(255,46,136,.16),rgba(180,107,255,.10));box-shadow:0 8px 20px -12px rgba(255,46,136,.9)}
 .bd-qs[disabled]{opacity:.5;cursor:default}
-.bd-qs-pic{display:block;width:100%;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:radial-gradient(90% 70% at 50% 45%,#3a2170,#170c32)}
-.bd-qs-pic img{display:block;width:100%;height:100%;object-fit:contain;transform:scale(1.32);transform-origin:50% 42%}
-.bd-qs-svg{display:block;width:100%;height:100%;padding:10% 18% 6%;box-sizing:border-box;fill:rgba(255,190,225,.78);stroke:rgba(255,255,255,.35);stroke-width:.6;stroke-linejoin:round}
+.bd-qs-pic{display:block;width:100%;height:62px;border-radius:9px;overflow:hidden;background:radial-gradient(90% 70% at 50% 45%,#3a2170,#170c32)}
+.bd-qs-pic img{display:block;width:100%;height:100%;object-fit:contain;transform:scale(1.06)}
+.bd-qs-svg{display:block;width:100%;height:100%;padding:3px 0;box-sizing:border-box;fill:rgba(255,190,225,.78);stroke:rgba(255,255,255,.35);stroke-width:.6;stroke-linejoin:round}
 .bd-qs.on .bd-qs-svg{fill:#ffd0e6}
 .bd-qs-ph{display:block;width:100%;height:100%;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.06) 50%,transparent 70%) 0 0/200% 100%;animation:bdShine 1.4s linear infinite}
 @keyframes bdShine{to{background-position:-200% 0}}
-.bd-qs-name{font:700 12px/1.2 var(--font-ui);color:var(--ink-2);text-align:center}
+.bd-qs-name{max-width:100%;overflow-wrap:anywhere;font:700 11.5px/1.15 var(--font-ui);color:var(--ink-2);text-align:center}
 .bd-qs.on .bd-qs-name{color:#fff}
 
 /* Bodies from the game, brows and lashes: small chips */
@@ -194,28 +200,58 @@ html.bd-big-on .bd-left{z-index:900}
 .bd-pre.on{border-color:rgba(255,120,181,.75);background:rgba(255,46,136,.14)}
 .bd-pre[disabled]{opacity:.5;cursor:default}
 
-/* a slider: name, live amount, its own Undo; filled from 0 (the mark) towards the amount; big thumb for a finger */
-.bd-sl{position:relative;display:grid;gap:4px;padding:10px 12px 9px;margin:0 0 8px;border-radius:14px;background:var(--tile);border:1px solid var(--line);transition:border-color .2s,background .2s,box-shadow .2s}
+/* a slider: its name and what it does, its number with − and +, its own Undo or (an easy one) its Details; under them the slider over the whole width, filled
+   from 0 (the mark) towards the amount. 2026-12-24 two short lines a slider */
+.bd-sl{position:relative;display:grid;gap:0 8px;padding:6px 10px 2px 12px;margin:0 0 6px;border-radius:13px;background:var(--tile);border:1px solid var(--line);transition:border-color .2s,background .2s,box-shadow .2s}
 .bd-sl:last-child{margin-bottom:0}
 .bd-sl.moved::before{content:"";position:absolute;left:-1px;top:12px;bottom:12px;width:3px;border-radius:3px;background:linear-gradient(180deg,var(--bd-a),var(--bd-b))}
 .bd-sl.hot,.bd-sl:focus-within{border-color:rgba(255,120,181,.55);background:linear-gradient(90deg,rgba(255,46,136,.09),rgba(180,107,255,.06));box-shadow:0 0 0 1px rgba(255,120,181,.18),0 10px 24px -16px rgba(255,46,136,.9)}
-.bd-sl-top{display:flex;align-items:center;gap:8px;min-height:24px}
-.bd-sl-top label{flex:1 1 auto;min-width:0;font:700 14px/1.25 var(--font-ui);color:var(--ink)}
-.bd-sl-top output{flex:none;min-width:44px;padding:2px 8px;border-radius:8px;font:800 14px/1.3 var(--font-num);text-align:right;color:#fff;background:rgba(255,46,136,.16);font-variant-numeric:tabular-nums}
-.bd-sl-top output.as{min-width:0;font:600 12.5px/1.3 var(--font-ui);color:var(--faint);background:none}
-.bd-undo1{all:unset;box-sizing:border-box;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;cursor:pointer;color:var(--ink-2);background:var(--tile-2);border:1px solid var(--line-2)}
+.bd-line{grid-template-columns:minmax(0,1fr) auto 28px;grid-template-areas:"top num end" "range range range";align-items:center}
+.bd-line>p{grid-column:1/-1}
+/* its name, and what it does under it: as high as the number box, and never cut in any language */
+.bd-sl-top{grid-area:top;display:grid;gap:1px;min-width:0}
+.bd-sl-top label{min-width:0;font:700 14px/1.15 var(--font-ui);color:var(--ink);overflow-wrap:anywhere}
+.bd-line>.bd-range{grid-area:range}
+.bd-line>.bd-num{grid-area:num}
+.bd-sl-end{grid-area:end;display:grid;justify-items:end}
+/* the amount in words, for a screen reader: the number box shows it */
+.bd-v{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.bd-num{display:inline-flex;align-items:center;border-radius:10px;background:rgba(8,4,22,.55);border:1px solid var(--line-2);transition:border-color .15s}
+.bd-num:hover,.bd-num:focus-within{border-color:rgba(255,120,181,.6)}
+.bd-nb{all:unset;box-sizing:border-box;display:grid;place-items:center;width:28px;height:28px;border-radius:9px;cursor:pointer;color:var(--ink-2);touch-action:manipulation;user-select:none}
+.bd-nb svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round}
+.bd-nb:hover:not([disabled]){color:#fff;background:rgba(255,46,136,.3)}
+.bd-nb:active:not([disabled]){background:rgba(255,46,136,.5)}
+.bd-nb[disabled]{opacity:.3;cursor:default}
+.bd-nbox{all:unset;box-sizing:border-box;width:46px;height:28px;text-align:center;font:800 14px/28px var(--font-num);font-variant-numeric:tabular-nums;color:#fff;cursor:text;border-radius:6px}
+.bd-nbox::placeholder{color:var(--faint);opacity:1}
+.bd-nbox:focus{background:rgba(255,46,136,.22);box-shadow:inset 0 0 0 1px rgba(255,150,200,.7)}
+.bd-nbox[disabled]{opacity:.5;cursor:default}
+.bd-sl.unset .bd-nbox{color:var(--faint)}
+.bd-numsay{margin:0 0 6px;padding:5px 9px;border-radius:8px;font-size:12.5px;line-height:1.35;color:#ffe7a3;background:rgba(255,200,87,.12);border:1px solid rgba(255,200,87,.28)}
+.bd-sl-more{margin:0 0 5px;font-size:12px;line-height:1.35}
+/* Details: every control of a part, closed at first */
+.bd-det{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:3px;height:30px;padding:0 5px 0 10px;border-radius:10px;cursor:pointer;white-space:nowrap;font:700 12.5px/1 var(--font-ui);color:var(--ink);
+  background:linear-gradient(100deg,rgba(255,46,136,.2),rgba(180,107,255,.18));border:1px solid rgba(255,120,181,.42);transition:background .15s,border-color .15s}
+.bd-det:hover{border-color:rgba(255,150,200,.85);background:linear-gradient(100deg,rgba(255,46,136,.36),rgba(180,107,255,.32))}
+.bd-det .bd-chev{width:16px;height:16px;stroke:currentColor}
+.bd-det.on{color:#fff;border-color:rgba(255,196,226,.72);background:linear-gradient(100deg,rgba(255,46,136,.75),rgba(180,107,255,.72))}
+.bd-det.on .bd-chev{transform:rotate(180deg)}
+.bd-sl.bd-easy.open{margin-bottom:0;border-color:rgba(255,120,181,.55);border-bottom-left-radius:0;border-bottom-right-radius:0}
+.bd-fine{margin:0 0 8px;padding:8px 8px 2px;border:1px solid rgba(255,120,181,.55);border-top:0;border-radius:0 0 14px 14px;background:linear-gradient(180deg,rgba(255,46,136,.1),rgba(180,107,255,.05))}
+.bd-undo1{all:unset;box-sizing:border-box;display:grid;place-items:center;width:26px;height:26px;border-radius:8px;cursor:pointer;color:var(--ink-2);background:var(--tile-2);border:1px solid var(--line-2)}
 .bd-undo1 svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .bd-undo1:hover:not([disabled]){color:#fff;border-color:var(--line-3)}
-.bd-help{font-size:12.5px;line-height:1.4;color:var(--muted)}
+.bd-help{font-size:12px;line-height:1.2;color:var(--muted)}
 .bd-likely{color:var(--amber)}
 .bd-lookhas{color:var(--cyan-hi)}
 .bd-master{background:linear-gradient(90deg,rgba(255,46,136,.07),rgba(180,107,255,.05)),var(--tile)}
 .bd-master .bd-sl-top label{font-size:15px}
 
-.bd-range{--th:22px;-webkit-appearance:none;appearance:none;display:block;width:100%;height:32px;margin:0;background:
+.bd-range{--th:20px;-webkit-appearance:none;appearance:none;display:block;width:100%;height:28px;margin:0;background:
   linear-gradient(90deg,transparent calc(var(--th) / 2 + (100% - var(--th)) * var(--z) - 1px),rgba(255,255,255,.55) 0,rgba(255,255,255,.55) calc(var(--th) / 2 + (100% - var(--th)) * var(--z) + 1px),transparent 0) center/100% 16px no-repeat;
   cursor:pointer;touch-action:pan-y}
-.bd-range.big{--th:24px}
+.bd-range.big{--th:22px}
 .bd-range:focus{outline:none}
 .bd-range::-webkit-slider-runnable-track{height:8px;border-radius:99px;background:
   linear-gradient(90deg,var(--bd-track) 0,var(--bd-track) min(calc(var(--th) / 2 + (100% - var(--th)) * var(--z)),calc(var(--th) / 2 + (100% - var(--th)) * var(--p))),
@@ -287,10 +323,12 @@ html.keys .bd-range:focus-visible::-webkit-slider-thumb,.bd-range:focus-visible:
 .bd-gone .bd-link{margin:0 0 0 6px}
 
 /* under the tabs: the actions, Before -> after, the notes */
-.bd-foot{display:flex;flex-direction:column;gap:10px}
+.bd-foot{flex:none;display:flex;flex-direction:column;gap:6px}
 .bd-acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.bd-acts .bd-act{width:auto;margin:0;padding:8px 6px;min-height:42px;font-size:13px}
+.bd-acts .bd-act{width:auto;margin:0;padding:6px 6px;min-height:38px;font-size:13px;line-height:1.15}
 .bd-acts .bd-act[disabled]{opacity:.45}
+.bd-acts .bd-act{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center}
+.bd-act svg{flex:none;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .bd-ba{margin:0;padding:0;list-style:none;display:grid;gap:4px}
 .bd-ba li{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--ink-2)}
 .bd-ba li .mono{flex:none;color:var(--ink);font-size:12.5px}
@@ -302,36 +340,54 @@ html.keys .bd-range:focus-visible::-webkit-slider-thumb,.bd-range:focus-visible:
 .bd-page :is(button,select,.bd-chip,.bd-ibtn,.bd-pop-x,.bd-tab,.bd-qs,.bd-pre,.bd-hcard,.bd-swatch,.bd-grp-h):focus-visible{outline:2px solid #fff;outline-offset:2px}
 
 /* the page's own width decides (the app's side bar takes a part of the window) */
-@container bd (max-width:1180px){.bd-quick{grid-template-columns:repeat(3,minmax(0,1fr))}.bd-acts{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@container bd (max-width:860px){
-  .bd-grid{grid-template-columns:minmax(0,1fr)}
-  .bd-left{height:46vh;min-height:320px;max-height:560px}
-  .bd-left{height:calc(46vh + var(--bd-top-h,0px));max-height:calc(560px + var(--bd-top-h,0px))}   /* 2026-12-23 the view buttons above the figure take no room from it */
+/* a narrow column: the shapes in two rows of three, each its picture beside its name */
+@container bdpanel (max-width:450px){.bd-quick{grid-template-columns:repeat(3,minmax(0,1fr))}.bd-qs{flex-direction:row;gap:6px;padding:4px 6px 4px 4px}.bd-qs-pic{flex:none;width:28px;height:36px}.bd-qs-name{flex:1 1 0;text-align:left}}
+/* a narrow column: the title and its two small tabs in one line; a card is its photo with the name under it, what is picked on the photo's edge */
+@container bdright (max-width:470px){
+  .bd-head{gap:6px 8px}.bd-head h2{font-size:18px}.bd-head .it-tab{min-height:30px;padding:3px 9px 3px 7px;font-size:12px}
+  .bd-pick{grid-template-columns:minmax(0,1fr) minmax(88px,25%);gap:6px}
+  .bd-wcard{flex-direction:column;justify-content:center;gap:4px;padding:5px 4px 6px}
+  .bd-wt{align-items:center;max-width:100%}.bd-wt b{font-size:14px;letter-spacing:.02em}
+  .bd-wt small{position:absolute;top:53px;left:50%;transform:translateX(-50%);max-width:94%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 8px;font-size:11px}
+  .bd-tab{padding:2px 4px;font-size:11.5px;letter-spacing:0}
+  /* 2026-12-24 no word breaks in the middle: Undo and Redo are their arrows here, the other two have the room for their words */
+  .bd-acts{grid-template-columns:40px 40px minmax(0,1fr) minmax(0,1.2fr)}
+  .bd-acts .bd-act{padding:5px 4px;font-size:12px}
+  .bd-acts .bd-arrow span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+/* 2026-12-24 under 390 px a shape's name has no room beside its picture: it stands under it, whole */
+@container bdpanel (max-width:390px){.bd-qs{flex-direction:column;gap:3px;padding:4px 2px 5px}.bd-qs-pic{width:100%;height:42px}.bd-qs-name{flex:none;text-align:center}}
+/* a very narrow one: every pixel for the names (what an easy slider does is read out only: its name says it) */
+@container bdpanel (max-width:350px){
+  .bd-sec{padding:9px 8px}.bd-sl{padding:6px 8px 2px 9px;gap:0 6px}.bd-fine{padding:6px 5px 1px}
+  .bd-nb{width:25px}.bd-nbox{width:41px;font-size:13px}.bd-line{grid-template-columns:minmax(0,1fr) auto 26px}.bd-easy{grid-template-columns:minmax(0,1fr) auto auto}
+  .bd-sl-top label{font-size:13.5px}.bd-help{font-size:11.5px}
+  .bd-easy:has(.bd-det) .bd-help{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+/* a narrow window: still side by side (a standing figure needs a high box), two halves */
+@container bd (max-width:860px){.bd-grid{grid-template-columns:minmax(0,1fr) minmax(300px,1fr);gap:10px}}
+/* a phone: the figure stands on top, what is under it scrolls on its own */
+@container bd (max-width:600px){
+  .bd-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 46%;height:max(600px,calc(100vh - var(--bd-over,170px)))}
+  .bd-right{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,120,181,.5) transparent}
+  .bd-right>*{flex:none}
+  .bd-panel{overflow:visible;flex:none;padding-right:0}
+  .bd-foot{position:sticky;bottom:0;z-index:2;padding:6px 0 0;background:linear-gradient(180deg,transparent,rgba(20,10,44,.96) 22%)}
   .bd-top{right:56px;gap:5px}
   .bd-views{gap:4px}
   .bd-vbar .bd-chip{min-height:30px;padding:0 8px;font-size:11.5px}
   .bd-views .bd-chip{min-height:28px;padding:0 9px;font-size:11.5px}
-  .bd-tools{gap:4px}
-  .bd-tools .bd-ibtn{width:34px;height:34px}
-  .bd-pose select{min-height:34px;line-height:34px;max-width:120px}
   .bd-bottom{bottom:24px}
-  .bd-quick{grid-template-columns:repeat(6,minmax(0,1fr))}
 }
-@container bd (max-width:560px){.bd-wcard{flex-direction:column;justify-content:center;gap:8px;min-height:0;padding:12px 8px 10px;border-radius:18px}.bd-wpic{width:64px;height:64px}.bd-wt{align-items:center;max-width:100%}.bd-wt b{font-size:18px}.bd-tabs{gap:4px;padding:5px}.bd-tab{min-height:40px;padding:4px 6px;font-size:12px;letter-spacing:.03em}.bd-quick{grid-template-columns:repeat(3,minmax(0,1fr))}.bd-cmp .bd-chip,.bd-sws .bd-chip{padding:0 8px}.bd-acts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container bd (max-width:560px){.bd-wcard{border-radius:16px}.bd-wpic{width:64px;height:64px}.bd-cmp .bd-chip,.bd-sws .bd-chip{padding:0 8px}}
+/* a finger: bigger − and +, a higher slider */
+@media (pointer:coarse){.bd-nb{width:36px;height:36px}.bd-nbox{height:36px;line-height:36px}.bd-range{--th:24px;height:36px}.bd-range.big{--th:26px}.bd-det{height:36px}}
 @media (prefers-reduced-motion:reduce){.bd-page *,.bd-page *::before,.bd-page *::after{transition:none!important;animation:none!important}.bd-wcard:hover,.bd-wcard:active,.bd-tab:hover,.bd-tab:active{transform:none}}
 
 /* ---- the simple view (the owner, 2026-12-16: "like in advanced, they can press advanced editing ... clear, somewhere they can see it"):
    the easy sliders, then one big button; the same button ("Simple view") stands at the top of Advanced editing */
-.bd-easybox .bd-sl{margin-bottom:6px;padding:8px 12px 4px;gap:0}
-.bd-easybox .bd-sl.bd-easy .bd-sl-top label{flex:0 1 auto;font-size:15px}
-.bd-easybox .bd-sl-top .bd-help{flex:1 1 auto;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--faint)}
-/* 2.2.1 the first slider's help line got a second sentence in 2.2.0: it pushed the slider and its number off the page (the app's window, six languages).
-   A row is never wider than its box now, and that help line stands under the name, whole */
-.bd-sl{grid-template-columns:minmax(0,1fr)}
-.bd-easybox #bd-row-m-weight .bd-sl-top{flex-wrap:wrap}
-.bd-easybox #bd-row-m-weight .bd-sl-top output{margin-left:auto}
-.bd-easybox #bd-row-m-weight .bd-sl-top .bd-help{order:1;flex:1 1 100%;overflow:visible;white-space:normal}
-.bd-easybox .bd-sl.unset .bd-sl-top output{color:var(--faint);background:rgba(255,255,255,.05)}
+.bd-easy{grid-template-columns:minmax(0,1fr) auto auto}
+.bd-easy .bd-sl-top label{font-size:15px}
 .bd-adv{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:14px;width:100%;min-height:68px;padding:12px 16px;border-radius:18px;cursor:pointer;
   color:var(--ink);background:linear-gradient(100deg,rgba(255,46,136,.20),rgba(180,107,255,.18)),var(--panel);border:1px solid rgba(255,120,181,.45);
   box-shadow:0 12px 30px -20px rgba(255,46,136,.9);transition:border-color .15s,background .15s,transform .15s,box-shadow .15s}
@@ -355,9 +411,13 @@ html.keys .bd-range:focus-visible::-webkit-slider-thumb,.bd-range:focus-visible:
    so nothing lies over the feet and the podium */
 .bd-stagebox{container:bdstage / inline-size}
 @container bdstage (max-width:700px){
+  /* Advanced editing: the pose is a small square with a figure on it (its long words lay over the view buttons) */
+  .bd-tools .bd-pose select{width:38px;max-width:38px;padding:0;font-size:0;color:transparent;background-position:center;background-size:21px;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e7dcf6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='4.5' r='2'/%3E%3Cpath d='M12 8.5v6M6.5 11.5 12 8.5l5.5 3M8.5 21l3.5-6.5 3.5 6.5'/%3E%3C/svg%3E")}
+  .bd-tools .bd-pose select option{font-size:14px}
   .bd-bottom .bd-sws{position:absolute;right:0;bottom:0;flex-direction:column;align-items:stretch;border-radius:16px}
   .bd-bottom .bd-cmp .bd-chip,.bd-bottom .bd-sws .bd-chip{min-height:30px;padding:0 9px;font-size:12px}
-  .bd-tape{bottom:152px}
+  .bd-tape{min-width:130px;padding:8px 10px;bottom:78px}.bd-tape p{margin:0 0 4px;font-size:10.5px}.bd-tape ul{gap:1px}.bd-tape li,.bd-tape b{font-size:12px}
 }
 /* a small stage: the credit line goes, so the line that says how to move the view fits */
 @container bdstage (max-width:620px){
@@ -365,17 +425,40 @@ html.keys .bd-range:focus-visible::-webkit-slider-thumb,.bd-range:focus-visible:
 }
 /* a phone has no room beside the figure: two rows at the top that slide sideways; Free view and Reset view come first */
 @container bdstage (max-width:460px){
-  .bd-top{top:8px;left:8px;right:52px;gap:4px}
+  .bd-top{top:8px;left:8px;right:8px;gap:4px}
+  .bd-mode{max-width:calc(100% - 72px)}.bd-top .bd-mode .bd-chip{padding:0 7px}
+  .bd-top .bd-chip{min-height:30px;padding:0 8px;font-size:11.5px}.bd-top .bd-quickv .bd-chip{padding:0 6px}
+  .bd-top .bd-sw{gap:5px}
   .bd-views{flex-direction:row}
   .bd-views{flex-wrap:wrap;max-width:100%}   /* 2026-12-23 Legs and Arms were cut off at 390 (a row that scrolled): it wraps, the figure starts under it */
   .bd-vbar{flex-wrap:wrap;max-width:100%}   /* 2026-12-23 Right and Face were off the phone's screen: the bar wraps, the figure starts under it */
   .bd-vbar{padding:2px;border-radius:999px}
   .bd-vbar>*,.bd-top .bd-chip{flex:none}
-  .bd-quickv{flex-wrap:wrap;order:2}
-  .bd-tools{top:8px;right:8px}
-  .bd-tape{left:8px;right:auto;bottom:70px;min-width:0;padding:6px 8px;border-radius:12px}
+  .bd-quickv{flex:0 1 auto;min-width:0;max-width:100%;flex-wrap:wrap;order:2}
+  .bd-tools{top:8px;right:8px;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;gap:4px;max-width:70px}
+  .bd-tools .bd-ibtn{width:32px;height:32px}
+  .bd-tools .bd-pose select{width:32px;max-width:32px;min-height:32px}
+  .bd-stagebox:has(.bd-pose) .bd-sportnote{max-width:calc(100% - 88px);min-height:32px}
+  .bd-tape{left:8px;bottom:92px;min-width:0;padding:6px 8px;border-radius:12px}
   .bd-tape p{margin:0 0 3px;font-size:10px}
   .bd-tape ul{gap:0}
-  .bd-tape li{grid-template-columns:1fr auto auto;gap:6px;font-size:11.5px}
+  .bd-tape li{gap:6px;font-size:11.5px}
   .bd-tape b,.bd-tape small{font-size:11.5px}
+  .bd-bottom .bd-cmp{max-width:calc(100% - 104px)}
+  /* Measure: its box takes the left side (Before ... Split come back with it off); on a phone the numbers on the figure go too, they say the same */
+  .bd-stagebox:has(.bd-tape) .bd-cmp{display:none}.bd-bottom{justify-content:flex-end}.bd-bottom .bd-cmp{margin-right:auto}.bd-tape{bottom:48px}
+}
+/* 2026-12-24 a narrow stage (a window of 1024): the line that says how to move the view takes a second line instead of being cut */
+@container bdstage (max-width:620px){.bd-how{left:10px;max-width:calc(100% - 20px);font-size:10.5px;line-height:1.25;white-space:normal}.bd-bottom{bottom:48px}.bd-tape{bottom:90px}}
+/* 2026-12-24 a phone's figure is not high: Full, Upper body ... stand beside it, as on a big screen, and take no line from it */
+@container bd (max-width:600px){
+  .bd-views{flex-direction:column;flex-wrap:nowrap;align-items:flex-start;gap:3px}.bd-top .bd-views .bd-chip{min-height:25px}
+  .bd-vbar .bd-chip{min-height:27px}
+  .bd-bottom{left:8px;right:8px;bottom:8px}.bd-how{display:none}
+  .bd-bottom .bd-cmp,.bd-bottom .bd-sws{padding:2px}.bd-bottom .bd-cmp .bd-chip,.bd-bottom .bd-sws .bd-chip{min-height:26px}
+  /* Advanced editing in Sports clothes: Off / Ghost / Split and the switches take the bottom; a group of sliders turns the figure to its part anyway */
+  .bd-stagebox.adv:has(.bd-pose) .bd-views{display:none}
+  .bd-stagebox .b3-tapes{display:none}
+  .bd-tape{bottom:8px}
+  #bd-stage-host .s3d-top{top:4px;right:6px;gap:4px}#bd-stage-host .s3d.is-narrow .s3d-top.s3d-tl{top:92px}
 }

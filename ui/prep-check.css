@@ -73,9 +73,16 @@
    the reason stands in the bar, left of the greyed Prepare button it explains; Undo all, greyed too then (nothing to undo), gives it its place */
 .bar-actions:has(.prep-cover.idle)>[data-action="resetAll"]:disabled{display:none}
 /* 2026-12-24 (seen at 1024: the words over the button Review changes; on a phone over the cards): two short lines there; on a phone when the button is pressed */
-@media (min-width:761px) and (max-width:1130px){.prep-cover.idle .prep-say{max-width:150px!important;font-size:11.5px}}
 @media (max-width:760px){.prep-cover.idle:not(:focus):not(:active) .prep-say{display:none}}
-.prep-cover.idle .prep-say{top:50%;bottom:auto;right:calc(100% + 12px);transform:translateY(-50%);width:max-content;max-width:min(46vw,420px);white-space:normal;text-align:right;line-height:1.25}
+.prep-cover.idle .prep-say{top:50%;bottom:auto;right:calc(100% + 12px);transform:translateY(-50%);width:max-content;max-width:min(420px,calc(100cqw - 690px));white-space:normal;text-align:right;line-height:1.25}   /* (as wide as the bar has room between its buttons, in every language) */
+/* 2026-12-24 a bar without the room for them (a window of 1024 with the left menu, a long language): the words lay over Review changes. There they show above the
+   greyed button, while the mouse or the keyboard is on it */
+.action-bar{container:actbar / inline-size}
+@container actbar (max-width:1060px){.prep-cover.idle .prep-say{font-size:11.5px}}
+@container actbar (max-width:900px){
+  .prep-cover.idle .prep-say{top:auto;bottom:calc(100% + 8px);right:0;transform:none;max-width:min(300px,70vw)}
+  .prep-cover.idle:not(:hover):not(:focus):not(:active) .prep-say{display:none}
+}
 /* 2026-12-23 ONE PRESS: the small window over the page from the press on Prepare until its task has a page (prep-check.js wait) */
 #prep-wait{display:contents}
 .prep-scrim{position:fixed;inset:0;z-index:92;background:rgba(6,3,18,.62);cursor:progress}

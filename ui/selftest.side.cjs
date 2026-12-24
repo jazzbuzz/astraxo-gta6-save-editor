@@ -29,5 +29,8 @@ module.exports = function sideMenuChecks({check}) {
   check(has('.sidebar', /flex-direction:column/) && has('.steps', /grid-template-columns:none/) && has('.step', /grid-template-columns:auto minmax\(0,1fr\) 16px/), 'The left menu inside Astra XO: one column, one step a line');
   // ... and the page beside it (?part=main, 1118 px in the app's normal window): the first body slider's longer help line pushed the slider off the page in 2.2.0
   const body = fs.readFileSync(path.join(__dirname, 'body-page.css'), 'utf8');
-  check(/^\.bd-sl\{grid-template-columns:minmax\(0,1fr\)\}/m.test(body) && /#bd-row-m-weight \.bd-sl-top \.bd-help\{[^}]*white-space:normal/.test(body), 'Body Sliders inside Astra XO: a slider is never wider than its box, and the first one shows its whole help line');
+  // (2026-12-24 a row is the name with its help line under it, the number box, and the slider under them: the name's column gives way, and no help line is cut anywhere)
+  { const css = body.replace(/\/\*[\s\S]*?\*\//g, ''), cols = [...css.matchAll(/\.bd-(?:sl|line|easy)\{[^}]*?grid-template-columns:([^;}]*)/g)].map(m=>m[1]), help = [...css.matchAll(/([^{}]*\.bd-help[^{}]*)\{([^}]*)\}/g)];
+    check(cols.length >= 3 && cols.every(c=>c.startsWith('minmax(0,1fr)')) && /\.bd-line\{[^}]*"range range range"/.test(css) && help.length && help.every(m=>!/nowrap|ellipsis/.test(m[2]) || /clip-path:inset\(50%\)/.test(m[2])),
+      'Body Sliders inside Astra XO: a slider is never wider than its box, and every one shows its whole help line', cols.join(' | ')); }
 };

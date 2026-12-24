@@ -2393,10 +2393,10 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       const R = this.root, r = R && R.getBoundingClientRect ? R.getBoundingClientRect() : null, H = r ? r.height : 0, W = r ? r.width : 0;
       if (!(H > 60 && W > 60) || typeof getComputedStyle !== 'function') return {top: 0, bottom: this.foot()};
       let scope = R; for (let k = 0; k < 3 && scope.parentElement && scope.parentElement !== document.body; k++) scope = scope.parentElement;   // (the Look builder's camera row sits three levels up)
-      const x0 = r.left + W * 0.3, x1 = r.left + W * 0.7, edge = H * 0.15;
+      const x0 = r.left + W * 0.3, x1 = r.left + W * 0.7, edge = H * 0.15;            // (.bd-views: the Body Sliders' own part buttons, a column beside the figure: 2026-12-24 a phone's figure was 80 px high)
       let top = 0, low = 0;
       for (const el of scope.querySelectorAll('*')) {
-        if (el === R || el.contains(R) || el.closest('.s3d-canvas, .s3d-veil, .s3d-set, .s3d-hint, .s3d-note, .s3d-credit, .s3d-bar, .s3d-wait') || el.tagName === 'CANVAS') continue;
+        if (el === R || el.contains(R) || el.closest('.s3d-canvas, .s3d-veil, .s3d-set, .s3d-hint, .s3d-note, .s3d-credit, .s3d-bar, .s3d-wait, .bd-views') || el.tagName === 'CANVAS') continue;
         const q = el.getBoundingClientRect();
         if (q.width < 4 || q.height < 4 || q.height > H * 0.4 || q.right < x0 || q.left > x1 || q.bottom <= r.top || q.top >= r.bottom) continue;
         const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') continue;

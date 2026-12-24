@@ -111,7 +111,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.3.0'
+VERSION = '2.3.1'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -12775,6 +12775,14 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.3.1': [   # 2026-12-24 Body Sliders (the owner: "each details ... super amazing customization and control", "you can put numbers")
+        ('New', 'Body Sliders: “Details” opens the fine sliders of a part: size, roundness, lift, height, width and muscle.'),
+        ('New', 'Body Sliders: type an exact number at every slider, or press − and +. The numbers go up to 100 now (0.7 is 70).'),
+        ('Improved', 'Body Sliders: the figure is bigger and stays in view. Only the sliders beside it scroll.'),
+        ('Fixed', 'On a phone, the 3D figure no longer hides behind the bar at the top.'),
+        ('Fixed', 'Custom Build: no cut words or hidden buttons any more, in small windows, on phones and in languages with long words.'),
+        ('Fixed', '“Save as a file”: you stay in the editor and see the folder. It jumped to the upload page before.'),
+    ],
     '2.3.0': [   # 2026-12-24 Custom Build (the owner: "photocopy ... our theme", "Send to PS5 ... so they know", "only XO codes", "18 plus ... always toggle it off")
         ('New', 'Custom Build (Trial): all places of the body on the left, their pieces with pictures, and a big 3D figure.'),
         ('New', '“NPCs” (Trial) takes the place of Character Swap: over 3,600 people. “Outfits” (Trial): over 13,000. Each card says how much goes on.'),
@@ -13279,6 +13287,17 @@ WHATS_NEW = {
 # 2026-12-23 (first-time users: the What's new window stayed English in every language): the notes of a version in the page's
 # other nine languages, line for line as in WHATS_NEW (no credits). A version without them shows its English notes.
 WHATS_NEW_WORDS = {
+    '2.3.1': {
+        'zh': ['身体滑块：点“细节”可打开该部位的精细滑块：大小、圆度、上提、高度、宽度和肌肉。', '身体滑块：每个滑块都能直接输入准确数值，也可以按 − 和 +。数值现在最高到 100（0.7 就是 70）。', '身体滑块：人物更大，而且一直看得到。只有旁边的滑块会滚动。', '手机上：3D 人物不再被顶部的栏挡住。', '自定义角色：在小窗口、手机和单词较长的语言里，文字不再被截断，按钮也不再被藏起来。', '“另存为文件”：保存后留在编辑器里，并显示文件夹。以前会跳到“传回存档”页面。'],
+        'zh-TW': ['身體滑桿：點「細節」可打開該部位的精細滑桿：大小、圓度、上提、高度、寬度和肌肉。', '身體滑桿：每個滑桿都能直接輸入準確數值，也可以按 − 和 +。數值現在最高到 100（0.7 就是 70）。', '身體滑桿：人物更大，而且一直看得到。只有旁邊的滑桿會捲動。', '手機上：3D 人物不再被頂部的列擋住。', '自訂角色：在小視窗、手機和單字較長的語言裡，文字不再被截斷，按鈕也不再被藏起來。', '「另存為檔案」：儲存後留在編輯器裡，並顯示資料夾。以前會跳到「傳回存檔」頁面。'],
+        'ja': ['ボディスライダー：「詳細」を押すと、部位ごとの細かいスライダーが開きます：大きさ、丸み、持ち上がり、高さ、幅、筋肉。', 'ボディスライダー：どのスライダーにも数値を入力でき、− と + でも動かせます。数値は 100 までになりました（0.7 は 70）。', 'ボディスライダー：人形が大きくなり、いつも見えています。スクロールするのは横のスライダーだけです。', 'スマホで、3D の人形が上のバーに隠れなくなりました。', 'カスタムビルド：小さいウィンドウ、スマホ、単語の長い言語でも、文字が切れたりボタンが隠れたりしなくなりました。', '「ファイルとして保存」：保存したあともエディターのままで、フォルダーが表示されます。以前は「PS5 に戻す」画面に移っていました。'],
+        'ko': ['몸 슬라이더: “세부”를 누르면 부위별 세밀한 슬라이더가 열려요: 크기, 둥글기, 올림, 높이, 너비, 근육.', '몸 슬라이더: 모든 슬라이더에 정확한 숫자를 입력하거나 − 와 + 를 누를 수 있어요. 숫자는 이제 100까지예요(0.7은 70이에요).', '몸 슬라이더: 모형이 더 커지고 항상 보여요. 옆의 슬라이더만 스크롤돼요.', '휴대폰에서 3D 모형이 더 이상 위쪽 바에 가려지지 않아요.', '커스텀 빌드: 작은 창, 휴대폰, 단어가 긴 언어에서도 글자가 잘리거나 버튼이 숨지 않아요.', '“파일로 저장”: 저장한 뒤에도 편집기에 그대로 있고 폴더를 보여줘요. 전에는 “PS5로 전송” 화면으로 넘어갔어요.'],
+        'es': ['Controles del cuerpo: “Detalles” abre los controles finos de una parte: tamaño, redondez, elevación, altura, ancho y músculo.', 'Controles del cuerpo: escribe un número exacto en cada control o pulsa − y +. Los números llegan ahora a 100 (0,7 es 70).', 'Controles del cuerpo: la figura es más grande y siempre está a la vista. Solo se desplazan los controles de al lado.', 'En el móvil, la figura 3D ya no queda tapada por la barra de arriba.', 'Personaje a medida: ya no hay palabras cortadas ni botones ocultos en ventanas pequeñas, en el móvil o en idiomas de palabras largas.', '“Guardar como archivo”: te quedas en el editor y ves la carpeta. Antes saltaba a la página de envío a PS5.'],
+        'pt-BR': ['Controles do corpo: “Detalhes” abre os controles finos de uma parte: tamanho, redondeza, elevação, altura, largura e músculo.', 'Controles do corpo: digite um número exato em cada controle ou aperte − e +. Os números agora vão até 100 (0,7 é 70).', 'Controles do corpo: a figura está maior e fica sempre à vista. Só os controles ao lado rolam.', 'No celular, a figura 3D não fica mais escondida atrás da barra de cima.', 'Personagem sob medida: sem palavras cortadas nem botões escondidos em janelas pequenas, no celular e em idiomas de palavras longas.', '“Salvar como arquivo”: você continua no editor e vê a pasta. Antes ia para a página de envio ao PS5.'],
+        'de': ['Körper-Regler: „Details“ öffnet die feinen Regler eines Körperteils: Größe, Rundung, Anhebung, Höhe, Breite und Muskeln.', 'Körper-Regler: Gib an jedem Regler eine genaue Zahl ein oder drück − und +. Die Zahlen gehen jetzt bis 100 (0,7 ist 70).', 'Körper-Regler: Die Figur ist größer und bleibt immer im Blick. Nur die Regler daneben scrollen.', 'Auf dem Handy verschwindet die 3D-Figur nicht mehr hinter der Leiste oben.', 'Eigener Charakter: In kleinen Fenstern, auf dem Handy und in Sprachen mit langen Wörtern ist nichts mehr abgeschnitten oder versteckt.', '„Als Datei speichern“: Du bleibst im Editor und siehst den Ordner. Vorher sprang die Seite zum Senden an die PS5.'],
+        'fr': ['Curseurs du corps : « Détails » ouvre les curseurs fins d’une partie : taille, rondeur, maintien, hauteur, largeur et muscles.', 'Curseurs du corps : tapez un nombre exact à chaque curseur, ou appuyez sur − et +. Les nombres vont maintenant jusqu’à 100 (0,7 = 70).', 'Curseurs du corps : la figurine est plus grande et reste toujours visible. Seuls les curseurs à côté défilent.', 'Sur téléphone, la figurine 3D ne se cache plus derrière la barre du haut.', 'Perso sur mesure : plus de mots coupés ni de boutons cachés, dans les petites fenêtres, sur téléphone et dans les langues aux mots longs.', '« Enregistrer en fichier » : vous restez dans l’éditeur et voyez le dossier. Avant, la page passait à l’envoi vers la PS5.'],
+        'ru': ['Ползунки тела: «Детали» открывают точные ползунки части тела: размер, округлость, подъём, высота, ширина и мышцы.', 'Ползунки тела: введите точное число у любого ползунка или нажимайте − и +. Числа теперь доходят до 100 (0,7 = 70).', 'Ползунки тела: фигура стала больше и всегда видна. Прокручиваются только ползунки рядом.', 'На телефоне 3D-фигура больше не прячется за верхней панелью.', 'Свой персонаж: в маленьких окнах, на телефоне и в языках с длинными словами текст больше не обрезается, а кнопки не прячутся.', '«Сохранить как файл»: вы остаётесь в редакторе и видите папку. Раньше открывалась страница отправки на PS5.'],
+    },
     '2.3.0': {
         'zh': ['自定义角色（试用）：左边是身体的所有部位，中间是带图片的单品，还有更大的 3D 人物。', '“NPC”（试用）取代了“角色互换”：3,600 多个人物。“套装”（试用）：13,000 多套。每张卡片都写明能穿上多少。', '几千张衣服照片；每个部分都有搜索栏：可搜名称、颜色或代码。', '在人物旁边的格子里粘贴代码，单品马上更换。现在复制出来的都是 XO 代码；其他代码仍可粘贴。', '“生成修改”改名为“发送到 PS5”：快得多，多按一次也没关系。旁边新增“另存为文件”。', '现在会显示比基尼、文胸和内衣。打开 18+ 开关还会显示情趣内衣；每次启动时它都是关闭的。'],
         'zh-TW': ['自訂角色（試用）：左邊是身體的所有部位，中間是附圖片的單品，還有更大的 3D 人物。', '「NPC」（試用）取代了「角色互換」：3,600 多個人物。「套裝」（試用）：13,000 多套。每張卡片都寫明能穿上多少。', '幾千張衣服照片；每個部分都有搜尋列：可搜名稱、顏色或代碼。', '在人物旁邊的格子裡貼上代碼，單品馬上更換。現在複製出來的都是 XO 代碼；其他代碼仍可貼上。', '「產生修改」改名為「傳送到 PS5」：快得多，多按一次也沒關係。旁邊新增「另存為檔案」。', '現在會顯示比基尼、胸罩和內衣。開啟 18+ 開關還會顯示情趣內衣；每次啟動時它都是關閉的。'],

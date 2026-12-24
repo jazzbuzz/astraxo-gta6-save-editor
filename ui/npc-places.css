@@ -34,7 +34,7 @@
 /* a narrow column of places (about 150 px at 1536): a smaller picture, the names keep their room */
 @container sto (max-width:1249px){.lkb-slot.nlp-row{grid-template-columns:28px minmax(0,1fr) auto;gap:5px;min-height:32px;padding:2px 4px 2px 2px}.nlp-pic{width:28px;height:28px;border-radius:7px}.nlp-pic .ico{width:16px;height:16px}.nlp-row .lkb-sl{font-size:11.5px}.nlp-ghb{gap:4px;min-height:34px;padding:3px;font-size:9.5px;letter-spacing:0}.nlp-ghb .nlp-pic{width:22px;height:22px}.nlp-ghb .nlp-chev{width:12px;height:12px;padding:0;background:none}.nlp-ghb em{font-size:9.5px}}
 /* (a column of about 100 px: the group's name needs the whole width; its dot stays) */
-@container sto (min-width:820px) and (max-width:1059px){.nlp-ghb{gap:3px;padding:3px 4px 3px 6px}.nlp-ghb .nlp-pic{width:0;height:0;margin-left:-3px}.nlp-ghb .nlp-pic>svg{display:none}.nlp-ghb .nlp-pic .nlp-dot{top:-14px;left:-1px;right:auto;width:7px;height:7px}}
+@container sto (min-width:820px) and (max-width:1059px){.nlp-ghb{gap:3px;padding:3px 4px 3px 6px}.nlp-ghb .nlp-pic{width:0;height:0;margin-left:-3px}.nlp-ghb .nlp-pic>svg{display:none}.nlp-ghb{position:relative}.nlp-ghb .nlp-pic{position:static}.nlp-ghb .nlp-pic .nlp-dot{top:3px;right:3px;width:7px;height:7px}}
 @container sto (max-width:819px){.nlp-ghb{gap:7px;min-height:42px;padding:4px 8px 4px 5px;font-size:11.5px}.nlp-ghb .nlp-pic{width:32px;height:32px}.nlp-ghb .nlp-chev{width:18px;height:18px;padding:3px;background:rgba(255,255,255,.13)}.nlp-ghb em{font-size:11px}}
 /* the shelf: the chips of the big list, the marks of its cards, the closed group "Not checked yet" */
 .nlp-chip.on{color:var(--dark,#1B0714)}

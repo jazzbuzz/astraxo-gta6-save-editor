@@ -55,16 +55,25 @@
   function toBar(tries = 60) {
     if (typeof document === 'undefined' || typeof requestAnimationFrame !== 'function') return;
     const a = document.querySelector?.('.nlf-topbar'); if (!a?.getBoundingClientRect) { if (tries > 0) requestAnimationFrame(()=>toBar(tries - 1)); return; }
-    const top = a.getBoundingClientRect().top, low = Math.max(64, document.querySelector('html.phone .phone-bar')?.getBoundingClientRect?.().bottom || 0);
+    const top = a.getBoundingClientRect().top, p = document.querySelector('html.phone .phone-bar')?.offsetHeight || 0, low = p ? p + 56 : 64;   // (the categories' slim bar; a phone has its own bar above it)
     if (top < low || top > low + 60) scrollTo({top:Math.max(0, scrollY + top - low - 10)});
   }
 
+  // (a photo of the figure: off without its model, and why)
+  function photoState(h, n) {
+    const off = (()=>{ try { const A = LB()?.api; return !A || !A.use3d(h.lbh?.() || h) || A.noModel(n, L()?.look?.[n]?.face); } catch { return true; } })();
+    return {off, why:!off ? '' : LB()?.api?.use3d?.(h.lbh?.() || h) ? lbw('noModel') : lbw('show3d', {who:lbw(n ? 'jason' : 'lucia')})};
+  }
+  // the end of row 2 for More: a studio under 1060 px has no room for it in the row (css shows them in one place only)
+  function more(h, n) {
+    const e = h.esc, P = photoState(h, n), b = (id, act, ic, word, attr) => `<button type="button" class="sto-btn small nlf-narrow" id="${id}" data-action="${act}"${attr}>${h.icon(ic)}<span>${e(word)}</span></button>`;
+    return b('nlf-m-photo', 'lkbPhoto', 'camera', lbw('photo') || 'Photo', P.off ? ` disabled title="${e(P.why)}"` : '') + b('nlf-m-report', 'nlfOpen', 'chat', h.t('nlfReport'), ' data-win="report"');
+  }
   // ---- row 2
   function row2(h, n) {
     const e = h.esc, st = L(), off = h.blocked?.(), Dt = D(), c = counts(h);
     const adult = Dt ? `<button type="button" class="nlf-18${Dt.adult() ? ' on' : ''}" id="nlf-18" data-action="nlfAdult" role="switch" aria-checked="${Dt.adult()}" title="${e(h.t('nl18Tip'))}"><span class="nlf-knob" aria-hidden="true"></span><span>${e(h.t('nl18'))}</span></button><span class="nlf-sep" aria-hidden="true"></span>` : '';
-    const photoOff = (()=>{ try { const A = LB()?.api; return !A || !A.use3d(h.lbh?.() || h) || A.noModel(n, st?.look?.[n]?.face); } catch { return true; } })();
-    const photoWhy = !photoOff ? '' : LB()?.api?.use3d?.(h.lbh?.() || h) ? lbw('noModel') : lbw('show3d', {who:lbw(n ? 'jason' : 'lucia')});      // (why it is grey)
+    const {off:photoOff, why:photoWhy} = photoState(h, n);
     return `<div class="nlf-row2" id="nlf-row2" role="toolbar" aria-label="${e(h.t('nlfTools'))}">${adult}`
       + row2Btn(h, 'npcs', c.npcs) + row2Btn(h, 'outfits', c.outfits)
       + b2(h, 'nlf-tattoos', 'nlfOpen', e(h.t('nlfTattoos')), 'edit', ' data-win="tattoos"')
@@ -192,5 +201,5 @@
     document.addEventListener('wheel', ev=>{ const r = ev.target?.closest?.('#nlf-row2, #nlf-ward, #nlf-tabs, #lkb-shelf .lkb-chips'); if (!r || r.scrollWidth <= r.clientWidth + 1 || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
       const was = r.scrollLeft; r.scrollLeft += ev.deltaY; if (r.scrollLeft !== was) ev.preventDefault?.(); }, {passive:false});
   }
-  window.NpcEditor = Object.freeze({action, input, after, tabs, bar, toBar, row2, ward, wardList, version, figTop, figViews, fig, counts, _state:S});
+  window.NpcEditor = Object.freeze({action, input, after, tabs, bar, toBar, row2, more, ward, wardList, version, figTop, figViews, fig, counts, _state:S});
 })();

@@ -114,8 +114,9 @@ jobs:
       - name: "Linux: the refused-port check ran against the real system"
         if: runner.os == 'Linux'
         run: grep '^PASS Linux, a port the system really refuses' platforms.log
+      # The same checks as "node ui/selftest.cjs", four parts at once: one after the other they took this machine 35 to 58 minutes (2026-12-24).
       - name: "Page self-test"
-        run: node ui/selftest.cjs
+        run: node tools/page_parts.cjs . 4
 
   build:
     name: "Build the app: ${{ matrix.file }}"

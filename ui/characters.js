@@ -424,7 +424,7 @@
       if (SPECIAL[s.name]) return {g: 'gShape', label: sayB(SPECIAL[s.name][0]), help: sayB(SPECIAL[s.name][1])};
       return {g: 'gOther', label: sayB('lOther', {id: (/[0-9a-f]{8}$/.exec(s.name || '') || [s.id])[0]}), help: sayB('hOther')};
     }
-    const amt = a => a === 0 ? '0' : (a > 0 ? '+' : '−') + Math.abs(a).toFixed(1);
+    const amt = a => { const v = Math.round(a * 100); return v === 0 ? '0' : (v > 0 ? '+' : '−') + Math.abs(v); };   // 2026-12-24 in 100s, as on the Body Sliders page (the game's 1.0 is 100)
     const valueOf = (s, kit) => { const o = kit ? optsOf(s).find(y => y[1] === kit) : null; return o ? amt(o[0]) : sayB('bAsIs'); };
     const bodyOn = n => { const r = ctx.row(n); return !!r && !r.problem && P[n] !== 'own' && P[n] !== 'npc' && table().length > 0; };   // 2.1.3: not with an NPC from IDs
     // 2026-12-22 Take from this NPC: the picked person's body comes with the pick (no ticks: the whole person)

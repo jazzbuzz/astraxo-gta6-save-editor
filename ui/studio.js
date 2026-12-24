@@ -139,7 +139,7 @@
       + `${btn('cs-more', 'csMore', 'grid', 'csMore', ' ic' + (S.more ? ' on' : ''), ` aria-expanded="${S.more}" aria-controls="sto-more"`)}`
       + `<button type="button" class="btn primary sto-apply" id="cs-apply" data-action="csApply"${h.blocked() ? ' disabled' : ''}>${h.icon('check')}<span>${t('barReview')}</span></button></div></header>`
       + `<div class="sto-more" id="sto-more"${S.more ? '' : ' hidden'}>${btn('cs-help', 'csHelp', 'info', 'csHelp', ' small')}${btn('cs-paste', 'csPasteBox', 'download', 'csPasteBox', ' small' + (S.paste ? ' on' : ''), ` aria-pressed="${S.paste}"`)}`
-      + (window.NpcEditor ? `<button type="button" class="sto-btn small nlf-wideonly" id="nlf-fromnow" data-action="lkbFromNow"${h.blocked() ? ' disabled' : ''}>${h.icon('refresh')}<span>${t('nlfFromNow')}</span></button><button type="button" class="sto-btn small nlf-wideonly" id="nlf-ids" data-action="lkbIds"${h.blocked() ? ' disabled' : ''}>${h.icon('edit')}<span>${t('nlfIds')}</span></button>` : '')   // (2026-12-24 FRAME: the tool row is row 2 now; these two of it stay here)
+      + (window.NpcEditor ? `<button type="button" class="sto-btn small nlf-wideonly" id="nlf-fromnow" data-action="lkbFromNow"${h.blocked() ? ' disabled' : ''}>${h.icon('refresh')}<span>${t('nlfFromNow')}</span></button><button type="button" class="sto-btn small nlf-wideonly" id="nlf-ids" data-action="lkbIds"${h.blocked() ? ' disabled' : ''}>${h.icon('edit')}<span>${t('nlfIds')}</span></button>${window.NpcEditor.more?.(h, n) || ''}` : '')   // (2026-12-24 FRAME: the tool row is row 2 now; these two of it stay here)
       + `<button type="button" class="sto-link" id="cs-old" data-action="csOld">${t('csOld')}</button></div>`;
   }
   // under the bar: what a typed text does (a code goes on with Enter; words also search the outfits, the shop and NPC clothes)
@@ -314,7 +314,7 @@
       case 'csOld': h.old(!h.isOld()); h.render(); return true;
       case 'csPaste': find(h); return true;
       case 'csMore': S.more = !S.more; h.render(); return true;
-      case 'csHelp': LB()?.action('lkbHelp', {dataset:{}}, h.lbh()); h.render(); return true;
+      case 'csHelp': if (!window.NpcWindows?.open?.(h.lbh(), 'help', null)) LB()?.action('lkbHelp', {dataset:{}}, h.lbh()); h.render(); return true;   // (one help: the window, the same as ? in row 2)
       case 'csApply': LB()?.action('lkbReview', {dataset:{}}, h.lbh()); return true;   // 2026-12-23 HOOKS: every pick is in the changes at once, so this is the way to the Review (then Prepare changes)
       case 'csPasteBox': S.paste = !S.paste; h.render(); if (S.paste) h.find('#ap-text')?.focus?.({preventScroll:true}); return true;
       case 'csClear': S.q = ''; LB()?.input({id:'lkb-q', value:''}, h.lbh()); h.render(); h.find('#cs-q')?.focus?.({preventScroll:true}); return true;
@@ -338,10 +338,18 @@
     if (String(L()?.q || '') !== words) LB()?.input({id:'lkb-q', value:words}, h.lbh()); else paint(h);
     return true;
   }
+  const floats = () => { const m = typeof document === 'undefined' ? null : document.getElementById('sto-more'); return !!m && typeof getComputedStyle === 'function' && getComputedStyle(m).position === 'absolute'; };
+  function shutMore() {                                                                // (only its panel goes: nothing is drawn again)
+    S.more = false; const m = document.getElementById('sto-more'), b = document.getElementById('cs-more'), a = document.getElementById('sto-app');
+    if (m) m.hidden = true; b?.classList?.remove?.('on'); b?.setAttribute?.('aria-expanded', 'false'); a?.setAttribute?.('data-more', '0');
+  }
   // the keyboard: arrows go from category to category (up, down) and from kind to kind (left, right); Enter in the search puts a code on
   function keys() {
     if (S.keyed || typeof document === 'undefined' || !document.addEventListener) return; S.keyed = true;
     if (typeof requestAnimationFrame === 'function') document.addEventListener('click', boxCam);
+    // More is a small panel: a press on one of its buttons or beside it shuts it, and Escape (in a phone's line it stays until its button)
+    document.addEventListener('click', ev=>{ const x = ev.target; if (S.more && !x?.closest?.('#cs-more') && (x?.closest?.('#sto-more button') || floats())) shutMore(); });
+    document.addEventListener('keydown', ev=>{ if (ev.key === 'Escape' && S.more && floats()) { shutMore(); document.getElementById('cs-more')?.focus?.({preventScroll:true}); } });
     // (#16) the mouse wheel moves a category line that goes sideways (the phone's layout), not the page
     document.addEventListener('wheel', ev=>{ const r = ev.target?.closest?.('#sto-cats, #sto-app .lkb-bar, #sto-khead .sto-kinds'); if (!r || r.scrollWidth <= r.clientWidth + 1 || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
       const was = r.scrollLeft; r.scrollLeft += ev.deltaY; if (r.scrollLeft !== was) ev.preventDefault?.(); }, {passive:false});
@@ -350,7 +358,10 @@
     document.addEventListener('wheel', ev=>{ if (ev.ctrlKey || ev.defaultPrevented) return; const c = ev.target?.closest?.('#sto-app :is(.lkb-rail,.lkb-shelf,.sto-page,.lkb-build)');
       if (!c || c.scrollHeight > c.clientHeight + 1 || typeof getComputedStyle !== 'function' || !/auto|scroll/.test(getComputedStyle(c).overflowY)) return;
       ev.preventDefault?.(); }, {passive:false});
-    if (typeof window !== 'undefined') window.addEventListener?.('resize', ()=>{ room(); if (S.h) window.NpcPlaces?.view?.(S.h); });
+    if (typeof window !== 'undefined') window.addEventListener?.('resize', ()=>{ room();
+      // the window got another size: the studio stays at its place, unless somebody scrolled away from it (or: the page got shorter, and the window is at its end)
+      if (S.at != null && (Math.abs(scrollY - S.at) < 3 || (S.at > scrollY && scrollY + innerHeight >= document.documentElement.scrollHeight - 3)) && document.getElementById('sto-app')?.getBoundingClientRect?.().width) toView(0, '', true);
+      if (S.h) window.NpcPlaces?.view?.(S.h); });
     // 2026-12-23 SHARE (S1, first-time user: a 112-letter look code pasted into the search was cut at 64 and "can't be read"): a code pasted into a
     // search box of the studio (its own, the Look builder's, Outfits', Clothes') never goes into the box: the whole text goes to the paste tip
     document.addEventListener('paste', ev=>{
@@ -389,10 +400,12 @@
   // foot: only when that part of it is out of the window or behind the page's bottom bar (2026-12-24, a pasted piece: the figure and the line at its feet are seen)
   // 2026-12-24 how high the columns may be so that the whole studio stands between the page's slim bar and its bottom bar: measured (a longer language, one
   // more line above them, a taller bottom bar), written only when it changed. ui/npc-editor.css reads --nl-over; without this its own number stands
+  // the page's own bar at the top once it scrolls: the slim bar of the categories (56 px, ui/cats.css); a phone has its own bar above that one
+  const pageBar = () => { const p = document.querySelector('html.phone .phone-bar')?.offsetHeight || 0; return p ? p + 56 : 64; };
   function room() {
     if (typeof document === 'undefined') return; const a = document.getElementById('sto-app'), w = a?.querySelector?.('.sto-work'); if (!w?.getBoundingClientRect || typeof innerHeight !== 'number') return;
     const A = a.getBoundingClientRect(), T = w.getBoundingClientRect(); if (!A.width || !T.width) return;
-    const bar = document.querySelector('.action-bar'), open = bar?.querySelector?.('details[open]'), low = open ? S.low || 78 : S.low = (bar?.offsetHeight || 58) + 20, head = Math.max(64, document.querySelector('html.phone .phone-bar')?.offsetHeight || 0) + 6;
+    const bar = document.querySelector('.action-bar'), open = bar?.querySelector?.('details[open]'), low = open ? S.low || 78 : S.low = (bar?.offsetHeight || 58) + 20, head = pageBar() + 6;
     const over = Math.round(head + (T.top - A.top) + low + 14); if (Math.abs(over - (S.over || 0)) < 3) return;
     S.over = over; document.documentElement?.style?.setProperty?.('--nl-over', over + 'px');
   }
@@ -401,19 +414,19 @@
     const h = S.h; if (!h || h.isOld?.() || !h.find?.('#cs-q')) return false;
     input({id:'cs-q', value:String(text || '')}, h); h.render(); const i = h.find('#cs-q'); if (i) { i.value = S.q; i.focus?.({preventScroll:true}); } return true;
   }
-  function toView(tries = 90, foot = '') {
+  function toView(tries = 90, foot = '', still = false) {
     const a = typeof document !== 'undefined' && document.getElementById('sto-app');
     if (!a) { if (tries > 0) requestAnimationFrame(()=>toView(tries - 1, foot)); return; }
     if (foot) { const r = a.querySelector(foot)?.getBoundingClientRect?.(), low = document.querySelector('.action-bar')?.getBoundingClientRect?.().top || innerHeight; if (!r?.height || (r.top >= 64 && r.bottom <= Math.min(low, innerHeight))) return; }
-    const top = a.getBoundingClientRect().top, bar = Math.max(64, document.querySelector('html.phone .phone-bar')?.getBoundingClientRect?.().bottom || 0);   // (the slim bar that comes once the page scrolls: 64 px)
-    if (top >= bar - 8 && top <= bar + 24) return;   // (the studio's own bar right under the page's: also when the hub above it still shows)
-    const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    scrollTo({top:Math.max(0, scrollY + top - bar - 6), behavior:calm ? 'auto' : 'smooth'});
+    const top = a.getBoundingClientRect().top, bar = pageBar();   // (the slim bar that comes once the page scrolls: 64 px)
+    if (top >= bar - 8 && top <= bar + 24) { S.at = scrollY; return; }   // (the studio's own bar right under the page's: also when the hub above it still shows)
+    const calm = still || typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    S.at = Math.max(0, scrollY + top - bar - 6); scrollTo({top:S.at, behavior:calm ? 'auto' : 'smooth'});
   }
   // (a phone: the section lies under the figure) after a press on a box the figure stands right under the page's bar, so its section is in view below it
   function under() {
     const at = s => document.querySelector('#sto-app ' + s)?.getBoundingClientRect?.(), a = at('.lkb-stagebox'), s = at('#lkb-shelf'); if (!a?.height || !s?.height || s.top < a.bottom - 4) return;
-    const low = document.querySelector('.action-bar')?.getBoundingClientRect?.().top || innerHeight, bar = Math.max(64, document.querySelector('html.phone .phone-bar')?.getBoundingClientRect?.().bottom || 0);
+    const low = document.querySelector('.action-bar')?.getBoundingClientRect?.().top || innerHeight, bar = pageBar();
     if (a.top >= bar - 8 && s.bottom <= Math.min(low, innerHeight) + 2) return;
     const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; scrollTo({top:Math.max(0, scrollY + a.top - bar - 6), behavior:calm ? 'auto' : 'smooth'});
   }

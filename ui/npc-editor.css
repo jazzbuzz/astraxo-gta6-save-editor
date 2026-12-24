@@ -150,6 +150,7 @@
 }
 /* less than 600 px (a phone): one column: the figure on top, under it the open section with its own scrolling; its places open from its name; Your look below */
 @container sto (max-width:599px){
+  html.phone .sto.nle .sto-work{--nl-h:max(500px,calc(100vh - 192px))}   /* 2026-12-24 a phone has two bars at the top */
   .sto.nle .sto-work{--nl-h:max(500px,calc(100vh - 160px));grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto calc(var(--nl-h)*.53) calc(var(--nl-h)*.47) auto;gap:0;align-items:stretch;
     grid-template-areas:"kept" "paste" "wt" "fig" "shelf" "look"}
   .sto.nle[data-mode="page"] .sto-work,.sto.nle[data-tab="ward"] .sto-work{grid-template-areas:"kept" "paste" "wt" "fig" "page" "look"}
@@ -199,6 +200,22 @@
   .sto.nle .nlf-row2 .nlf-b{padding:0 8px}
   .sto.nle .nlf-row2 .nlf-b>.ico{display:none}                                       /* (their words stay; one line) */
 }
+/* what is worn, in a narrow column: the name has the whole line, its button stands under it (it had 40 px, and words broke in the middle) */
+@container sto (min-width:820px) and (max-width:1249px){
+  .sto.nle .sto-figcol .lkb-nowrow{grid-template-columns:34px minmax(0,1fr);align-items:start;gap:4px 7px;padding:5px}
+  .sto.nle .sto-figcol .lkb-nowrow .lkb-rart{width:34px;height:34px}
+  .sto.nle .sto-figcol .lkb-nowrow>.lkb-btn{grid-column:2;justify-self:start;min-height:24px;padding:0 9px;font-size:11px}
+  .sto.nle .sto-figcol .lkb-nowrow.bare{grid-template-columns:minmax(0,1fr)}.sto.nle .sto-figcol .lkb-nowrow.bare>.lkb-btn{grid-column:1}
+  .sto.nle .sto-figcol .lkb-nowt b{overflow-wrap:break-word}
+}
+/* the game's own names are English: no hyphens by another language's rules */
+.sto.nle:not(:lang(en)) .lkb-shelf .lkb-pick small{hyphens:manual}
+/* the end of row 2 stands in More where the row has no room for it (Photo, Report a test, How it works) */
+.nlf-narrow{display:none!important}
+@container sto (max-width:1059px){
+  .sto.nle .sto-more .nlf-narrow{display:inline-flex!important}
+  .sto.nle .nlf-row2 :is(#nlf-photo,#nlf-report,#nlf-help){display:none}
+}
 /* row 2 stands for the old tool row at every width (no button twice); its Start from now and Build from IDs are in More */
 .sto.nle:has(>.nlf-row2:not([hidden])) .sto-figcol .lkb-bar{display:none}
 .sto.nle:not(:has(>.nlf-row2:not([hidden]))) .nlf-wideonly{display:none}
@@ -213,6 +230,7 @@
   .sto.nle .sto-top>.trial,.sto.nle .sto-top .sto-trial{padding:2px 5px;font-size:9px;letter-spacing:.06em}
   .sto.nle:has(.nlf-tabs) #cs-photo{display:none}
   .sto.nle .sto-top{gap:6px}.sto.nle .sto-top .sto-apply{padding:0 9px;font-size:11.5px;letter-spacing:.01em}
+  .sto.nle .nlf-row2{gap:3px}.sto.nle .nlf-row2 .nlf-b{padding:0 7px;font-size:11.5px}.sto.nle .nlf-row2 .nlf-sep{margin:0 1px}.sto.nle .nlf-row2 .nlf-18{padding-right:8px}.sto.nle .nlf-lookno input{min-width:6ch;padding:0 6px}
   .sto.nle .nlf-row2{padding-right:30px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent)}   /* (more to the right: its end fades; wheel or finger moves it) */
 }
 /* row 2 in one line: a sign only on NPCs, Outfits and Surprise me (the others say it with their word) */
@@ -286,6 +304,10 @@
 .sto.nle:is(:lang(de),:lang(fr),:lang(es),:lang(pt),:lang(ru)) :is(.lkb-headacts #lkb-clear,.lkb-buildhead h3,.lkb-shelf .lkb-cfoot>*,.lkb-nowhead h4,.lkb-nowhead h3,.lkb-nowhead .lkb-btn){font-family:var(--font-display);font-stretch:condensed}
 .sto.nle:is(:lang(de),:lang(fr),:lang(es),:lang(pt),:lang(ru)) .lkb-headacts #lkb-clear{padding:0 7px}.sto.nle:is(:lang(de),:lang(fr),:lang(es),:lang(pt),:lang(ru)) .lkb-shelf .lkb-cfoot>*{white-space:nowrap}.sto.nle:is(:lang(de),:lang(fr),:lang(es),:lang(pt),:lang(ru)) .sto-figcol .lkb-nowhead{flex-wrap:wrap;gap:4px 8px}
 @container sto (min-width:761px) and (max-width:1059px){.sto.nle:is(:lang(de),:lang(fr),:lang(es),:lang(pt),:lang(ru)) .sto-find{min-width:70px}}
+/* a card's mark in a long language ("pas encore de 3D") takes two lines and stays on its card; Spanish and Portuguese: the view row with its lock in one line */
+.sto.nle .sto-figcol .lkb-shelf .lkb-cfoot>.lkb-mark{white-space:normal;line-height:1.1;overflow-wrap:normal}
+.sto.nle:lang(ru) .sto-figcol .lkb-shelf .lkb-cfoot>.lkb-mark{padding:1px 2px;font-size:8.5px;letter-spacing:-.02em}
+@container lkbstage (max-width:580px){.sto.nle:is(:lang(es),:lang(pt)) .lkb-stagebox .lkb-views .lkb-cam{padding:0 3px;font-size:10.5px}.sto.nle:is(:lang(es),:lang(pt)) .lkb-views .nlf-vsep{margin:0 1px}}
 /* without 3D, a small figure: the button first and then its text, small: the button is never pushed out of sight */
 @container lkbstage (max-width:520px){
   .sto.nle .lkb-3d-card{gap:8px;min-height:0;padding:10px 4px}
@@ -293,5 +315,7 @@
   .sto.nle .lkb-3d-card small{order:2;font-size:11.5px;line-height:1.35;overflow-wrap:break-word;hyphens:auto}
 }
 /* a small figure: the view row moves sideways, its lock stays at the right end, clear of what goes by under it */
+@container lkbstage (min-width:401px) and (max-width:440px){.sto.nle:is(:lang(es),:lang(pt),:lang(ru),:lang(fr)) .lkb-stagebox .lkb-views .lkb-cam{padding:0 2.5px;font-size:10.3px}.sto.nle:lang(es) .lkb-stagebox .lkb-views .lkb-cam{padding:0 2px;font-size:10px}
+  .sto.nle .lkb-stagebox .lkb-views .lkb-cam-lock{position:sticky}}
 @container lkbstage (max-width:440px){.sto.nle .lkb-stagebox .lkb-views .lkb-cam-lock{right:-4px;margin-right:-4px;padding:0 10px 0 7px;border-radius:0 10px 10px 0}
-  .sto.nle .lkb-stagebox .lkb-views .lkb-cam-lock:not(.on){box-shadow:-10px 0 8px -2px #170d33}}
+  .sto.nle .lkb-stagebox .lkb-views .lkb-cam-lock:not(.on){box-shadow:-4px 0 4px -2px #170d33}}

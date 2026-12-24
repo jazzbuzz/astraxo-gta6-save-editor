@@ -86,6 +86,18 @@ module.exports = async function editAgainChecks({createHarness, check, ozServer}
     const g = await rig(), a = g.ids[0]; await g.pick(a); await g.prepare(); await g.uploaded({mySavesOpen:null}); await g.tap('.steps [data-step="2"]');
     check(!off.length && g.title() === EN.msEpT && !!g.Q('[data-action="epPs5"]') && !g.open().length, 'Upload complete (real transport): Edit save and Share codes of the left menu open the save just sent (before: nothing happened); with no kept save to open: Edit a save, with its ways', {off, title:g.title()}); }
 
+  // ---- 5b. 2.3.1 Save as a file: its own Prepare, then the copy. The page stays in the editor, at its place, with the picks (it went to the Upload
+  // page, "delete the save on your PS5", also for somebody who only wanted a file); Send to PS5 still goes to Upload; a Prepare that failed copies nothing
+  { const folder = 'C:\\Saves\\one', starts = of => () => { const x = of(), id = x.next(); Object.assign(x.S(), {job:{...x.S().job, id, kind:'patch', status:'running', stage:'patching', error:null}}); return {job:id}; };   // (as the engine: the task is there at once)
+    const words = {files:['npc-wardrobe.locales.js']}, g = await rig({...words, answer:{patch:starts(()=>g), save_as_file:()=>({folder})}}), [a, b] = g.ids, W = g.r.sandbox.window || g.r.sandbox, ys = [];
+    await g.pick(a); await g.pick(b); const n = g.count(), of = route => g.sent.filter(x=>x.route === route), was = W.scrollTo; W.scrollY = 640; W.scrollTo = (x, y)=>{ ys.push(y); };
+    const t1 = await g.tap('[data-action="saveAsFile"]'), first = of('patch').length === 1 && !of('save_as_file').length, slot = of('patch').at(-1)?.body.slot; W.scrollY = 0; ys.length = 0;      // (the short page of the Prepare: the browser stands at its top)
+    Object.assign(g.S().slots.find(x=>x.file === slot) || {}, {modified:true, changes:[{kind:'uniquecars', from:1, to:2}], editedAt:1795400000}); await g.now('patch', 'ready_to_upload', {readyToUpload:true});
+    const copy = J(of('save_as_file').map(x=>x.body)) === J([{slot}]), stays = g.title() === EN.editTitle && g.on(a) && g.on(b) && g.count() === n && ys.includes(640), said = say(g.Q('#toasts')).includes(folder); W.scrollTo = was;
+    await g.prepare(); const up = g.title() === EN.uploadTitle && of('save_as_file').length === 1;
+    const f = await rig({...words, answer:{patch:starts(()=>f), save_as_file:()=>({folder})}}); await f.pick(f.ids[0]); await f.tap('[data-action="saveAsFile"]'); Object.assign(f.S(), {job:{...f.S().job, kind:'patch', status:'error', stage:'error', error:{code:'patch_failed'}}}); await f.poll();
+    check(t1 === 'ok' && first && copy && stays && said && up && !f.sent.some(x=>x.route === 'save_as_file'), 'Save as a file (real transport): one Prepare, then one copy of that save; the page stays in the editor at its place with the picks and names the folder; Send to PS5 still goes to Upload; after a failed Prepare nothing is copied', {t1, first, copy, stays, said, up, ys, title:g.title(), count:g.count(), n}); }
+
   // ---- 6. My saves with picks that are not prepared: Edit, Send and Go back: no stays with the picks, yes opens the save WITHOUT them
   { const off = [], K = {here:VER, open:VER, kept:[{id:VER, here:true, open:true, newest:true, latest:VER, downloaded:1795300000, account:'Player', main:{file:'SARC0001', character:'lucia', progress:50, menuTitle:'Leonida nights', saved:1795300000}, saves:[{file:'SARC0001'}],
       versions:[{id:VER, kind:'download', made:1795300000, edited:false, sent:false, open:true}, {id:NEXT, kind:'edit', made:1795310000, edited:true, sent:true}]}], profiles:[], files:[]};

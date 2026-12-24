@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-2.3.0-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.3.1-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -23,7 +23,7 @@
 
 <a href="https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20DOWNLOAD%20THE%20APP-Windows%20.exe-ff4f9a?style=for-the-badge" alt="Download the app for Windows" height="50"></a>
 
-**The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor-2.3.0.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
+**The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor-2.3.1.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
 Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 320 MB) and opens it.
 
 [New in 2.3.0](#-new-in-230-custom-build) · [Everything in the tool](#-everything-in-the-tool) · [Body Sliders](#-body-sliders-trial) · [Car Editor](#-car-editor-trial) · [Testing & Radio](#-testing-radio-and-more) · [Easy sharing](#-easy-sharing-trial) · [Community saves](#-community-saves) · [How to use](#how-to-use) · [FAQ](#faq) · [Contribute](#-community-contributions)
@@ -34,6 +34,8 @@ Or use the green **Code** button: in that download, double-click **start.bat**. 
 
 ## 🆕 New in 2.3.0: Custom Build
 
+- 🎚️ **2.3.1, the new Body Sliders**: **Details** opens the fine sliders of a part (size, roundness, lift, height, width, muscle), every slider has a number
+  you can type, and the figure is bigger and stays in view while the sliders scroll.
 - 🧍 **Custom Build** *(Trial)*: the Character Studio is new. All places of the body are on the left, their pieces with pictures in the
   middle, and one big 3D figure beside them. It takes the place of the old studio page and of Character Swap.
 - 👥 **NPCs** *(Trial)*: over 3,600 people of the game, with a search. Put on the whole person, or only the face, hair, body or clothes.
@@ -296,8 +298,10 @@ https://github.com/user-attachments/assets/3b0b79bf-4908-40a2-9a97-c661b6725521
 
 Shape the real Lucia and Jason in 3D. Each change shows at once and goes into your save with **Send to PS5**.
 
-- **Quick shapes** like Slim or Fit, a few **easy sliders**, or all 35 body controls of the game, part by part.
-- **Free view:** turn, move and zoom the figure, drag the dots on the body, type an exact number, and compare with Before.
+- **Quick shapes** like Slim or Fit, and an **easy slider** for each part of the body.
+- **Details** beside an easy slider opens the fine sliders of that part: size, roundness, lift, height, width, muscle. All 35 body controls of the game are there.
+- **Numbers:** type an exact number at every slider, or press − and +. They go from −100 to +100: the game itself has nothing above that.
+- **Free view:** turn, move and zoom the figure, drag the dots on the body, and compare with Before.
 - **Saved:** keep your bodies and share them as one line of text (Save Garage body codes work too).
 - Hair, beards and tattoos are in **Custom Build > Character Studio**.
 

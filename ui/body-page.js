@@ -26,19 +26,18 @@
   const MINE_KEY = 'axo.bodyEditor.mine.v1', MINE_MOST = 40;
   // the body part groups, each with its sliders (the engine's English names), the camera and the slider a click on the figure focuses
   const GROUPS = [
-    {id: 'chest', view: 'upper', main: 'Chest: volume', names: ['Chest: volume', 'Chest: lift', 'Chest: height', 'Weight: chest', 'Muscle: chest']},
-    {id: 'waist', view: 'waist', main: 'Weight: belly', names: ['Weight: belly', 'Weight: obliques', 'Muscle: belly', 'Muscle: obliques']},
+    {id: 'chest', view: 'upper', main: 'Chest: volume', names: ['Chest: volume', 'Weight: chest', 'Other: control b0eae798', 'Chest: lift', 'Chest: height', 'Other: control 2651eb30', 'Muscle: chest']},
+    {id: 'waist', view: 'waist', main: 'Weight: belly', names: ['Weight: belly', 'Other: control 7de8f05d', 'Weight: obliques', 'Muscle: belly', 'Muscle: obliques']},
     {id: 'hips', view: 'waist', main: 'Weight: hip', names: ['Weight: hip', 'Weight: butt', 'Butt: shape', 'Hip: height', 'Muscle: hip', 'Muscle: butt']},
     {id: 'legs', view: 'legs', main: 'Weight: thigh', names: ['Weight: thigh', 'Thigh: upper width', 'Weight: calf', 'Muscle: thigh', 'Muscle: calf']},
     {id: 'arms', view: 'arms', main: 'Weight: upper arm', names: ['Weight: shoulder', 'Weight: upper arm', 'Weight: forearm', 'Muscle: shoulder', 'Muscle: upper arm', 'Muscle: biceps', 'Muscle: triceps', 'Muscle: forearm']},
     {id: 'back', view: 'back', main: 'Weight: back', names: ['Weight: back', 'Weight: neck', 'Muscle: back', 'Muscle: neck']},
-    {id: 'extra', view: 'upper', main: 'Other: control 2651eb30', names: ['Other: control 2651eb30', 'Other: control 7de8f05d', 'Other: control b0eae798']}
+    {id: 'extra', view: 'upper', main: '', names: []}                                  // (2026-12-24 only for a control a later table brings: the three late ones stand with the chest and the belly)
   ];
   // the figure's own regions (data.bodies[who].region) and the group a click on each opens
   const REGION = {back: 'back', belly: 'waist', butt: 'hips', calf: 'legs', chest: 'chest', forearm: 'arms', hip: 'hips', neck: 'back', obliques: 'waist', shoulder: 'arms', thigh: 'legs', 'upper arm': 'arms'};
   // the engine's table got names for these three later: the figure, the groups and the words here know them by the game's own number, found by the slider's id
   const LATE = {e6ddd8d7: '2651eb30', '7adb761f': '7de8f05d', '1f4b44fb': 'b0eae798'}, LATE_NAME = {'2651eb30': 'bdLate1', '7de8f05d': 'bdLate2', 'b0eae798': 'bdLate3'};
-  const LIKELY = {'2651eb30': 'bdLikely1', '7de8f05d': 'bdLikely2', 'b0eae798': 'bdLikely3'};
   const VIEWS = ['full', 'face', 'upper', 'waist', 'legs', 'arms', 'back'], CHIPS = ['full', 'upper', 'waist', 'legs', 'arms'], SIDES = ['front', 'back', 'left', 'right'], POSES = ['relaxed', 'strong', 'proud', 'open'];
   const WEIGHTS = ['back', 'belly', 'butt', 'calf', 'chest', 'forearm', 'hip', 'neck', 'obliques', 'shoulder', 'thigh', 'upper arm'].map(p => 'Weight: ' + p);
   const MUSCLES = ['back', 'belly', 'biceps', 'butt', 'calf', 'chest', 'forearm', 'hip', 'neck', 'obliques', 'shoulder', 'thigh', 'triceps', 'upper arm'].map(p => 'Muscle: ' + p);
@@ -57,6 +56,20 @@
       E('legs', ['Weight: thigh', 'Weight: calf', 'Muscle: thigh', 'Muscle: calf'], 'Weight: thigh'), E('back', ['Weight: back', 'Muscle: back'], 'Weight: back')]
   ];
   const md = (n, key) => EASY[n].find(e => e.key === key) || null;                // a slider that moves many: 'weight' and 'muscle' are the whole body
+  // 2026-12-24 (the owner: "each details ... more rounded, up, down ... super amazing customization and control", "then you can put numbers"): the fine
+  // sliders under an easy slider (its Details: closed at first, one part open at a time). All 35 controls of the game are in one of them; a control that
+  // shapes two parts (the hips and the butt) stands in both: it is the same control. view: what the figure may show then (never over the user's own view)
+  const ARM = ['Weight: upper arm', 'Weight: forearm', 'Muscle: upper arm', 'Muscle: biceps', 'Muscle: triceps', 'Muscle: forearm'], SHOULDER = ['Weight: shoulder', 'Muscle: shoulder', 'Weight: neck', 'Muscle: neck'], BACK = ['Weight: back', 'Muscle: back'];
+  const HIP = ['Weight: hip', 'Hip: height', 'Thigh: upper width', 'Muscle: hip'], BUTT = ['Weight: butt', 'Butt: shape', 'Muscle: butt'], LEG = ['Weight: thigh', 'Thigh: upper width', 'Weight: calf', 'Muscle: thigh', 'Muscle: calf'];
+  const part = (view, names) => ({view, names}), CHEST = part('upper', GROUPS[0].names), BELLY = part('waist', GROUPS[1].names);
+  const FINE = [
+    {chest: CHEST, waist: BELLY, hips: part('waist', HIP), butt: part('back', [...BUTT, ...HIP]), legs: part('legs', LEG), arms: part('arms', [...ARM, ...SHOULDER, ...BACK])},
+    {chest: CHEST, belly: BELLY, shoulders: part('upper', SHOULDER), arms: part('arms', ARM), legs: part('legs', [...LEG, ...HIP.filter(y => !LEG.includes(y)), ...BUTT]), back: part('back', BACK)}
+  ];
+  // what the two ends of a control do, in a few words (bdFh_...)
+  const ENDS = {'Chest: volume': 'size', 'Weight: butt': 'size', 'Weight: belly': 'size', 'Butt: shape': 'round', 'Other: control b0eae798': 'round', 'Other: control 7de8f05d': 'round', 'Chest: lift': 'lift', 'Chest: height': 'high', 'Hip: height': 'high',
+    'Other: control 2651eb30': 'apart', 'Weight: hip': 'wide', 'Weight: obliques': 'wide', 'Weight: shoulder': 'wide', 'Thigh: upper width': 'top'};
+  const endsOf = name => 'bdFh_' + (ENDS[name] || (/^Muscle: /.test(name) ? 'muscle' : 'full'));
   const ADV_KEY = 'axo.bodyEditor.advanced.v1', FREE_KEY = 'axo.bodyEditor.freeView.v1', DOTS_KEY = 'axo.bodyEditor.dots.v1', MODE_KEY = 'axo.bodyEditor.mode.v1';
   // Quick shapes: our own picks, inside the game's steps (each is snapped to an amount the game has); checked by picture
   const W = (v, more = {}) => ({...Object.fromEntries(WEIGHTS.map(n => [n, v])), ...more}), M = (v, more = {}) => ({...Object.fromEntries(MUSCLES.map(n => [n, v])), ...more});
@@ -80,7 +93,9 @@
 
   // ---- this page's own state (the picks themselves are Characters' and the Hair editor's)
   const ui = {who: 0, tab: 'body', open: new Set(), view: 'full', home: 'full', free: true, pop: null, pose: 'relaxed', compare: 'off', dots: true, tape: false, sculpt: false, big: false, presetsAll: false, presetQ: '',
-    code: '', codeBad: false, codeOk: '', mineName: '', mineGone: null, saySaved: '', peek: false};
+    code: '', codeBad: false, codeOk: '', mineName: '', mineGone: null, saySaved: '', peek: false,
+    fine: '',                                                                         // the easy slider whose Details are open
+    typing: null, numSay: null};                                                      // a number being typed {id, n, text}; the short line under a slider after one {id, n, text}
   // 2026-12-22 (the owner: "Remove them. Just keep the body slider"): hair, beard and tattoos are the Look builder's only (app.js bodyFor)
   const TABS = ['body', 'saved'];
   try { ui.adv = localStorage.getItem(ADV_KEY) === '1'; } catch { ui.adv = false; }   // the simple view first; the choice is kept on this PC
@@ -105,7 +120,7 @@
   const api = host => host.ch()?.body || null;
   const qa = sel => typeof document.querySelectorAll === 'function' ? [...document.querySelectorAll(sel)] : [];
   const figName = name => String(name).replace(/^Other: control /, 'Other: ');
-  const amt = a => a === 0 ? '0' : (a > 0 ? '+' : '−') + Math.abs(a).toFixed(1);
+  const amt = a => { const v = Math.round(a * 100); return v === 0 ? '0' : (v > 0 ? '+' : '−') + Math.abs(v); };   // 2026-12-24 the page speaks in 100s: the game's 1.0 is 100
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const reduced = () => { try { return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 
@@ -116,9 +131,9 @@
     const B = api(host); if (!B) return [];
     if (tcache && tcache.lang === host.lang() && tcache.B === B) return tcache.list;
     const list = B.table().map(s0 => {
-      const late = LATE[s0.id], s = late ? {...s0, name: 'Other: control ' + late, label: say(host, LATE_NAME[late])} : s0;
+      const late = LATE[s0.id], own = 'bdF_' + s0.id, named = words(host, own), s = late ? {...s0, name: 'Other: control ' + late, label: say(host, LATE_NAME[late])} : named === own ? s0 : {...s0, label: named};   // (an everyday name, one for each control)
       const am = s.opts.map(o => o[0]), lo = Math.min(0, ...am), hi = Math.max(...am), g = GROUPS.find(y => y.names.includes(s.name))?.id || 'extra';
-      return {...s, lo, hi, group: g, fig: figName(s.name), likely: LIKELY[(/([0-9a-f]{8})$/.exec(s.name) || [])[1]] || ''};
+      return {...s, lo, hi, group: g, fig: figName(s.name), late: !!late};
     });
     tcache = {lang: host.lang(), B, list};
     return list;
@@ -185,10 +200,11 @@
     const st = lent ? lent.st : window.Stage3D.create({owner: 'body', drop: () => { if (a && stage === a) dropStage(); else st.dispose(); }, tier: 'face', notes: false, ink: {load: () => import('./stage3d-ink.js'), url: id => hostNow?.tatUrl?.(id) || ''}});
     st.on('failed', () => { if (!alive) return; ui.mode = 'sport'; newStage(); });   // (no dressed figure: the sports one)
     if (!lent) st.mount(el);
+    let asked = false;                                                              // the first framing is the page's; after it the page only asks ('auto')
     const none = () => {}; a = {kind: 'look', el, st, picks: true, card: null, snapshot: o => st.photo({w: o?.w, h: o?.h}),
       who(k) { n = k === 1 ? 1 : 0; }, shows: () => 'look', measure: () => null, mount(box) { box.appendChild(el); },
       set(values) { return st.setBody(WHO_KEY[n], values); }, look(f) { return st.setLook(WHO_KEY[n], f.pieces, {npc: f.npc, tones: f.tones, hair: f.hair, eyes: f.eyes || null, cos: f.cos || null, skin: f.skin || null}); }, ink(list) { return st.setInk(WHO_KEY[n], list); },
-      view(v) { st.view(VIEW3[v] || 'full'); }, home(v) { st.view(VIEW3[v] || 'full'); }, reset() { st.view('full'); }, turn(d) { st.turn(d < 0 ? -1 : 1); },
+      view(v) { st.view(VIEW3[v] || 'full'); }, home(v) { const go = st.view(VIEW3[v] || 'full', asked ? 'auto' : 'page'); asked = true; return go; }, reset() { st.view('full', 'page'); }, turn(d) { st.turn(d < 0 ? -1 : 1); },
       side(v) { st.view(v === 'back' ? 'back' : 'full'); if (v === 'left' || v === 'right') { const d = v === 'left' ? -1 : 1; st.turn(d); setTimeout(() => { if (alive) st.turn(d); }, 480); } },
       dispose() { alive = false; if (lent) window.LookBuilder.giveBack(); else { st.dispose(); el.remove(); } }};   // (a borrowed one goes back to the studio)
     for (const k of ['before', 'focus', 'compare', 'pad', 'free', 'pose', 'dots', 'live', 'tape', 'sculpt', 'value', 'hair', 'beard', 'brows', 'seeInk', 'spin', 'avoid', 'on']) a[k] = none;
@@ -201,7 +217,7 @@
     send('look', [n, f.pieces, f.npc, f.tones, f.hair, f.eyes || null, (f.cos || []).map(c=>c.id), f.skin || null], () => { void stage.look(f); });   // (2026-12-23 and the eyes)
     send('lookInk', [n, f.ink], () => { void stage.ink(f.ink); });
     if (!live && !ui.peek) send('set', [n, figValues(host, n)], () => { void stage.set(figValues(host, n)); });
-    send('view', ui.home, () => stage.home(ui.home));                               // (the framing this tab would like; the user's own view stays: the outfit stage keeps it)
+    send('view', ui.home, () => { if (stage.home(ui.home) === true) onMoved({name: ui.home}); });   // (the framing this tab would like; the user's own view stays: the outfit stage keeps it)
   }
   // the page left, or the other figure asked for: this one goes (one heavy 3D figure at a time on this PC: the Look builder's goes when its page is left)
   function dropStage() { if (!stage) return; closePop(); try { stage.spin(false); stage.dispose?.(); } catch { /* gone */ } stage = null; stageSent = {}; live = null; }
@@ -254,6 +270,7 @@
   function dotList(host) {
     const n = ui.who, B = api(host), T = table(host);
     const one = s => ({name: s.fig, label: s.label, value: B.kit(n, s.id) ? B.text(s.id, B.kit(n, s.id)) : say(host, 'bdAsGame'), side: 0, on: !!B.kit(n, s.id)});
+    if (!ui.adv && FINE[n][ui.fine]) return FINE[n][ui.fine].names.map(y => T.find(s => s.name === y)).filter(Boolean).map(one);
     if (!ui.adv) return EASY[n].filter(e => e.dot && T.some(s => s.name === e.dot)).map(e => { const v = masterValue(host, n, e.key) ?? 0, on = T.some(s => e.names.includes(s.name) && B.kit(n, s.id));
       return {name: figName(e.dot), label: say(host, 'bdE_' + e.key), value: on ? amt(Math.round(v * 10) / 10) : say(host, 'bdAsGame'), side: 0, on}; });
     if (ui.open.size) return T.filter(s => ui.open.has(s.group)).map(one);
@@ -274,8 +291,10 @@
   function easyOf(n, e) {                                                             // simple view: the easy slider of a body part
     const s = e?.name ? String(e.name).replace(/^Other: (?!control)/, 'Other: control ') : '', w = e?.part ? 'Weight: ' + e.part : '';
     const own = EASY[n].filter(y => y.key !== 'weight' && y.key !== 'muscle');
-    return own.find(y => y.names.includes(s)) || own.find(y => y.names.includes(w)) || (/^Muscle: /.test(s) ? md(n, 'muscle') : s || w ? md(n, 'weight') : null);
+    return own.find(y => y.names.includes(s)) || own.find(y => FINE[n][y.key]?.names.includes(s)) || own.find(y => y.names.includes(w)) || (/^Muscle: /.test(s) ? md(n, 'muscle') : s || w ? md(n, 'weight') : null);
   }
+  // the fine slider of a dot, while its part's Details are open
+  const fineOf = (host, n, e) => { const F = !ui.adv && FINE[n][ui.fine], s = F && e?.name ? table(host).find(y => y.fig === e.name || y.name === e.name) : null; return s && F.names.includes(s.name) ? s : null; };
   function onHover(e) {
     const host = hostNow; if (!host) return;
     if (!ui.adv) { for (const r of qa('.bd-sl.hot')) r.classList?.remove('hot'); const y = e && easyOf(ui.who, e); if (y) document.getElementById('bd-row-m-' + y.key)?.classList?.add('hot'); return; }
@@ -304,7 +323,7 @@
   // Sculpt, or a dot being dragged. Simple view: the easy slider of that part. Past the end there is no dead way back
   function onSculpt(e) {
     const host = hostNow, n = ui.who; if (!host || !e?.name || off(host, n)) return;
-    const m = ui.adv ? null : easyOf(n, e), s = m ? null : table(host).find(y => y.fig === e.name || y.name === e.name); if (!m && !s) return;
+    const f = fineOf(host, n, e), m = ui.adv || f ? null : easyOf(n, e), s = f || (m ? null : table(host).find(y => y.fig === e.name || y.name === e.name)); if (!m && !s) return;
     const by = Number(e.delta) || 0;
     if (m) {
       if (live?.master !== m.key) live = null;
@@ -327,7 +346,7 @@
   // a dot was clicked: its slider opens beside the figure; the view and the page stay where they are
   function onDot(e) {
     const host = hostNow; if (!host || !stage?.card) { onPick(e); return; }
-    const n = ui.who, m = ui.adv ? null : easyOf(n, e), s = m ? null : table(host).find(y => y.fig === e?.name || y.name === e?.name); if (!m && !s) return;
+    const n = ui.who, f = fineOf(host, n, e), m = ui.adv || f ? null : easyOf(n, e), s = f || (m ? null : table(host).find(y => y.fig === e?.name || y.name === e?.name)); if (!m && !s) return;
     const id = m ? 'm-' + m.key : s.id;
     ui.pop = {id, n, adv: ui.adv, name: e.name, key: !!e.key}; feedPop(host); stage.focus(e.name);
     popEl?.querySelector?.('input')?.focus?.({preventScroll: true});
@@ -337,9 +356,9 @@
   // what the slider of a card (or of a row) is: its range, its amount and its words; id: 'm-<key>' for one that moves many
   function popNow(host, id, n) {
     const m = /^m-/.test(id) ? md(n, id.slice(2)) : null, s = m ? null : byId(host, id), B = api(host);
-    if (m) { const v = masterValue(host, n, m.key); return v === null ? null : {label: say(host, 'bdE_' + m.key), v, lo: m.lo, hi: m.hi, text: amt(Math.round(v * 10) / 10), at: `data-bd-master="${m.key}"`}; }
+    if (m) { const v = masterValue(host, n, m.key); return v === null ? null : {label: say(host, 'bdE_' + m.key), v, lo: m.lo, hi: m.hi, text: amt(Math.round(v * 10) / 10), box: amt(Math.round(v * 10) / 10), at: `data-bd-master="${m.key}"`}; }
     if (!s) return null;
-    const kit = B.kit(n, s.id); return {label: s.label, v: kit ? B.amountOf(s.id, kit) ?? 0 : 0, lo: s.lo, hi: s.hi, text: kit ? B.text(s.id, kit) : say(host, 'bdAsGame'), at: `data-bd-sl="${s.id}"`};
+    const kit = B.kit(n, s.id); return {label: s.label, v: kit ? B.amountOf(s.id, kit) ?? 0 : 0, lo: s.lo, hi: s.hi, text: kit ? B.text(s.id, kit) : say(host, 'bdAsGame'), box: kit ? B.text(s.id, kit) : '', at: `data-bd-sl="${s.id}"`};
   }
   function feedPop(host) {                                                             // the card follows the picks; it is drawn anew only for another slider
     const p = ui.pop; if (!p) return;
@@ -349,19 +368,23 @@
     const dis = off(host, p.n), sig = [p.id, p.n, host.lang(), dis].join('|'), pct = v => ((v - c.lo) / (c.hi - c.lo)).toFixed(4);
     if (popSig !== sig) {
       popSig = sig; popEl ||= document.createElement('div'); popEl.className = 'bd-pop';
-      popEl.innerHTML = `<div class="bd-pop-in" role="group" aria-label="${host.esc(c.label)}" data-bd-row="${p.id}"><div class="bd-pop-h"><label for="bd-pop-r">${host.esc(c.label)}</label><output id="bd-pop-v" for="bd-pop-r"></output>`
+      popEl.innerHTML = `<div class="bd-pop-in" role="group" aria-label="${host.esc(c.label)}" data-bd-row="${p.id}"><div class="bd-pop-h"><label for="bd-pop-r">${soft(host.esc(c.label))}</label><output id="bd-pop-v" for="bd-pop-r"></output>`
         + `<button type="button" class="bd-pop-x" id="bd-pop-x" data-action="bdPopClose" aria-label="${x(host, 'bdPopClose')}" title="${x(host, 'bdPopClose')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`
-        + `<input type="range" class="bd-range big" id="bd-pop-r" ${c.at} min="${c.lo}" max="${c.hi}" step="any" value="${c.v}" style="--z:${pct(0)};--p:${pct(c.v)}" ${dis ? 'disabled' : ''}></div>`;
+        + `<input type="range" class="bd-range big" id="bd-pop-r" ${c.at} min="${c.lo}" max="${c.hi}" step="any" value="${c.v}" style="--z:${pct(0)};--p:${pct(c.v)}" ${dis ? 'disabled' : ''}>${numBox(host, p.n, p.id, c, dis, 'bd-pop')}</div>`;
       stage.card(popEl, p.name);
     }
-    const r = popEl.querySelector?.('input'), out = popEl.querySelector?.('output');
+    const r = popEl.querySelector?.('input'), out = popEl.querySelector?.('output'), box = document.getElementById('bd-pop-n-' + p.id);
+    if (box && !(ui.typing?.id === p.id)) box.value = c.box;
+    for (const [k, end] of [['l', c.v <= c.lo], ['m', c.v >= c.hi]]) { const b = document.getElementById(`bd-pop-${k}-${p.id}`); if (b) b.disabled = dis || end; }
     if (r) { r.value = String(c.v); r.style?.setProperty?.('--p', pct(c.v)); r.setAttribute('aria-valuetext', c.text); } if (out) out.textContent = c.text;
   }
+  const soft = name => name.replace(/(Oberschenkel|Unterschenkel|Unterarm|Oberarm)(?=[a-zäöüß]{4})/g, '$1&shy;');   // a long German name may break there, with a hyphen
   // how much of the stage's top the buttons take: the view bar, and the framings when they stand in a row that reaches the head (a
   // phone). From the layout, not from the screen: the page may just be sliding in
   function topPad() {
     const top = qa('.bd-top')[0], b = qa('.bd-vbar')[0], v = qa('.bd-views')[0], w = stage?.el?.offsetWidth; if (!w || !b?.offsetHeight) return 0;
-    const last = v && top.offsetLeft + v.offsetWidth > w * 0.42 ? v : b; return top.offsetTop + last.offsetTop + last.offsetHeight;
+    const last = v && top.offsetLeft + v.offsetWidth > w * 0.42 ? v : b, own = document.getElementById('bd-stage-host')?.offsetTop || 0;   // 2026-12-24 its box begins under them already (--bd-top): only what is left
+    return Math.max(0, top.offsetTop + last.offsetTop + last.offsetHeight - own);
   }
   // the places over the figure the card must keep free: the buttons (in the stage's own pixels)
   function covered() {
@@ -373,10 +396,12 @@
   // 2026-12-23 SMALL TABS (the owner: "why I have to get all these texts ... Why don't you make them like very like in a small tabs? We can click them, they will show"): ui/info-tabs.js, closed: how the page works, and the notes that matter (they stood at the bottom)
   function tabsHtml(host, n) {
     const p = (k, of) => `<p>${of ? `<b>${x(host, of)}:</b> ` : ''}${x(host, k)}</p>`, adv = ui.adv && ui.tab !== 'saved', ic = host.icon || (() => '');
-    const list = [{k: 'how', icon: ic('info'), title: say(host, 'ostHow'), body: p('bdIntro') + (ui.tab === 'saved' ? '' : adv ? p('bdPartsNote', 'bdParts') + p('bdGameNote', 'bdGame') : p('bdEasyNote', 'bdEasy'))},
+    const list = [{k: 'how', icon: ic('info'), title: say(host, 'ostHow'), body: p('bdIntro') + (ui.tab === 'saved' ? '' : adv ? p('bdPartsNote', 'bdParts') + p('bdGameNote', 'bdGame') : p('bdEasyNote', 'bdEasy') + p('bdFineNote', 'bdFine'))},
       {k: 'good', icon: ic('alert'), title: say(host, 'tsWarn'), body: `<ul class="bd-notes">${notesOf(host, n).map(t => `<li>${host.esc(t)}</li>`).join('')}</ul>`}];
     return window.InfoTabs ? window.InfoTabs.html('body', list, {label: say(host, 'bdName')}) : list.map(y => y.body).join('');
   }
+  // 2026-12-24 Custom Build (the owner: "name Lucia and Jason like female and male, yeah, in the editor. Better."): Female / Male on the two cards and in the list of changes
+  const sex = (h, w) => { const v = h.t(w ? 'nlMale' : 'nlFemale'); return typeof v === 'string' && v && !/^nl(?:Fe)?[Mm]ale$/.test(v) ? v : h.who[w]; };
   function pane(host) {
     hostNow = host; tcache = null;
     const B = api(host);
@@ -386,15 +411,14 @@
     const head = `<div class="bd-head"><div><h2>${x(host, 'bdName')}${trialTab() ? ` <em class="trial-chip">${host.esc(host.trial())}</em>` : ''}</h2></div>${tabsHtml(host, n)}</div>`;
     // 2.0.2 (the owner, 2026-12-17: "jason and lucia their photos are so small make the tabs premium"): two character cards, a big
     // photo in a ring, the name and what is picked for that one; the open one glows in its colour (Lucia pink, Jason blue)
-    // 2026-12-24 Custom Build (the owner: "name Lucia and Jason like female and male, yeah, in the editor. Better."): Female / Male on the two cards
-    const sex = (h, w) => { const v = h.t(w ? 'nlMale' : 'nlFemale'); return typeof v === 'string' && v && !/^nl(?:Fe)?[Mm]ale$/.test(v) ? v : h.who[w]; };
     const who = `<div class="bd-who" role="group" aria-label="${x(host, 'bdWho')}">${[0, 1].map(w => { const k = whoCount(host, w);
       return `<button type="button" class="bd-wcard bd-w${w}${w === n ? ' on' : ''}" id="bd-who-${w}" data-action="bdWho" data-who="${w}" aria-pressed="${w === n}"><span class="bd-wpic">${host.face(w)}</span>`
         + `<span class="bd-wt"><b>${host.esc(sex(host, w))}</b>${k ? `<small>${host.esc(host.tv('tabPicked', {n: k}))}</small>` : ''}</span></button>`; }).join('')}</div>`;
     const tabBar = `<div class="bd-tabs" role="tablist" aria-label="${x(host, 'bdTabs')}">${TABS.map(k => `<button type="button" role="tab" class="bd-tab${ui.tab === k ? ' on' : ''}" id="bd-tab-${k}" data-action="bdTab" data-tab="${k}" aria-selected="${ui.tab === k}" aria-controls="bd-panel"><span>${x(host, 'bdTab_' + k)}</span>${k === 'body' && whoCount(host, n) ? `<small>${whoCount(host, n)}</small>` : ''}</button>`).join('')}</div>`;
     const body = ui.tab === 'saved' ? savedTab(host, n) : bodyTab(host, n, T);
+    // 2026-12-24 (the owner: "I need only this section to scroll down, not all my page"): only #bd-panel scrolls; the figure, Female / Male, the tabs and Undo stay
     return `<div class="bd-page${ui.big ? ' is-big' : ''}" id="bd-page"><div class="bd-grid"><div class="bd-left">${stageBox(host, n)}</div>`
-      + `<div class="bd-right">${head}${who}${tabBar}<div class="bd-panel" id="bd-panel" role="tabpanel" aria-labelledby="bd-tab-${ui.tab}">${body}</div>${footer(host, n)}</div></div></div>`;
+      + `<div class="bd-right">${head}<div class="bd-pick">${who}${tabBar}</div><div class="bd-panel" id="bd-panel" role="tabpanel" aria-labelledby="bd-tab-${ui.tab}">${body}${changesBox(host, n)}</div>${footer(host, n)}</div></div></div>`;
   }
   // the real figure is asked for once, with what it means: its models come from the internet. The words and the switch are ui/stage3d.js's own.
   // Nothing else stands there until then, so this card cannot be closed
@@ -416,7 +440,7 @@
     const ico = (action, icon, label, more = '', on = null) => `<button type="button" class="bd-ibtn${on ? ' on' : ''}" id="bd-${action.slice(2).toLowerCase()}" data-action="${action}" ${more} aria-label="${host.esc(label)}" title="${host.esc(label)}"${on === null ? '' : ` aria-pressed="${!!on}"`} ${dis}>${icon}</button>`;
     const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
     const tools = `<div class="bd-tools">${ico('bdTurnL', svg('M9 7H4V2M4.6 7A9 9 0 1 1 3 12'), say(host, 'bdTurnL'))}${ico('bdTurnR', svg('M15 7h5V2M19.4 7A9 9 0 1 0 21 12'), say(host, 'bdTurnR'))}`
-      + (!ui.adv || look ? '</div>' : '') + (!ui.adv || look ? '' : `<label class="bd-pose"><span class="sr">${x(host, 'bdPose')}</span><select id="bd-pose" data-bd-pose="1" aria-label="${x(host, 'bdPose')}" ${dis}>${POSES.map(p => `<option value="${p}" ${ui.pose === p ? 'selected' : ''}>${x(host, 'bdPose_' + p)}</option>`).join('')}</select></label>`
+      + (!ui.adv || look ? '</div>' : '') + (!ui.adv || look ? '' : `<label class="bd-pose"><span class="sr">${x(host, 'bdPose')}</span><select id="bd-pose" data-bd-pose="1" aria-label="${x(host, 'bdPose')}" title="${x(host, 'bdPose')}" ${dis}>${POSES.map(p => `<option value="${p}" ${ui.pose === p ? 'selected' : ''}>${x(host, 'bdPose_' + p)}</option>`).join('')}</select></label>`
       + `${ico('bdBig', svg(ui.big ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'), say(host, ui.big ? 'bdBigOff' : 'bdBig'), '', ui.big)}</div>`);
     const sw = (action, key, on, id = key) => `<button type="button" class="bd-chip bd-sw${on ? ' on' : ''}" id="bd-${id}" data-action="${action}" aria-pressed="${!!on}" ${dis}><i aria-hidden="true"></i>${x(host, 'bdSw_' + key)}</button>`;
     const cmp = `<div class="bd-cmp" role="group" aria-label="${x(host, 'bdCompare')}"><button type="button" class="bd-chip bd-before" id="bd-before" data-action="bdBefore" aria-pressed="${ui.peek}" title="${x(host, 'bdBeforeHold')}" ${dis}>${x(host, 'bdBefore')}</button>${(ui.adv && !look ? ['off', 'ghost', 'split'] : []).map(k => `<button type="button" class="bd-chip${ui.compare === k ? ' on' : ''}" id="bd-cmp-${k}" data-action="bdCompare" data-cmp="${k}" aria-pressed="${ui.compare === k}" ${dis}>${x(host, 'bdCmp_' + k)}</button>`).join('')}</div>`;
@@ -448,15 +472,25 @@
     return `<button type="button" class="bd-adv${a ? ' on' : ''}" id="bd-adv" data-action="bdAdv" aria-pressed="${a}"><span class="bd-adv-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${ico}"/></svg></span>`
       + `<span class="bd-adv-t"><b>${x(host, a ? 'bdSimple' : 'bdAdv')}</b><small>${x(host, a ? 'bdSimpleSub' : 'bdAdvSub_' + tab)}</small></span><svg class="bd-adv-go" viewBox="0 0 24 24" aria-hidden="true"><path d="${a ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'}"/></svg></button>`;
   }
-  // a slider: name, what it does, the live amount, a mark at 0, its own Undo; filled from 0 towards the amount
+  // 2026-12-24 the number of a slider: - and + go one amount of the game, the box takes a typed number (typeNum). pre: 'bd' in the lists, 'bd-pop' on the card
+  const PLUS = 'M12 5v14M5 12h14', MINUS = 'M5 12h14';
+  function numBox(host, n, id, c, dis, pre = 'bd') {
+    const typed = ui.typing?.id === id && ui.typing.n === n ? ui.typing.text : c.box;
+    const b = (k, dir, key, d, end) => { const t = x(host, key, {name: c.label}); return `<button type="button" class="bd-nb" id="${pre}-${k}-${id}" data-action="bdStep" data-id="${id}" data-dir="${dir}" aria-label="${t}" title="${t}" ${dis || end ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`; };
+    return `<span class="bd-num">${b('l', -1, 'bdNumLess', MINUS, c.v <= c.lo)}<input type="text" class="bd-nbox" id="${pre}-n-${id}" data-bd-num="${id}" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="6" value="${host.esc(typed)}" placeholder="0" aria-label="${x(host, 'bdNumFor', {name: c.label})}" ${dis ? 'disabled' : ''}>${b('m', 1, 'bdNumMore', PLUS, c.v >= c.hi)}</span>`;
+  }
+  const numSay = (host, n, id) => ui.numSay?.id === id && ui.numSay.n === n ? `<p class="bd-numsay" id="bd-ns-${id}" role="status">${host.esc(ui.numSay.text)}</p>` : '';
+  // a slider: name, what it does, the live amount, a mark at 0, its number box, its own Undo; filled from 0 towards the amount
   function slider(host, n, s) {
     const B = api(host), kit = B.kit(n, s.id), a = kit ? B.amountOf(s.id, kit) ?? 0 : 0, dis = off(host, n), moved = B.moved(n, s.id), has = B.lookHas(n, s.id);
     const pct = v => ((v - s.lo) / (s.hi - s.lo)).toFixed(4), z = pct(0), p = pct(a);
-    const text = kit ? B.text(s.id, kit) : say(host, 'bdAsGame'), likely = s.likely ? ` <span class="bd-likely">${x(host, s.likely)}</span>` : '';
-    return `<div class="bd-sl${kit ? '' : ' unset'}${moved ? ' moved' : ''}" id="bd-row-${s.id}" data-bd-row="${s.id}"><div class="bd-sl-top"><label for="bd-sl-${s.id}">${host.esc(s.label)}</label>`
-      + `<output id="bd-v-${s.id}" for="bd-sl-${s.id}"${kit ? '' : ' class="as"'}>${host.esc(text)}</output>${moved ? `<button type="button" class="bd-undo1" id="bd-u-${s.id}" data-action="bdUndo1" data-id="${s.id}" aria-label="${x(host, 'bdUndoOne', {name: s.label})}" title="${x(host, 'bdUndoOne', {name: s.label})}" ${dis ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>` : ''}</div>`
+    const text = kit ? B.text(s.id, kit) : say(host, 'bdAsGame');
+    const more = `${has != null ? `<span class="bd-lookhas">${x(host, 'bdLookHas', {v: has ? B.text(s.id, has) : say(host, 'bdAsGame')})}</span> ` : ''}${B.twice?.(n, s.id) ? `<span class="bd-likely">${x(host, 'bdTwice')}</span>` : ''}`;
+    return `<div class="bd-sl bd-line${kit ? '' : ' unset'}${moved ? ' moved' : ''}" id="bd-row-${s.id}" data-bd-row="${s.id}"><div class="bd-sl-top"><label for="bd-sl-${s.id}">${soft(host.esc(s.label))}</label><small class="bd-help" id="bd-h-${s.id}">${x(host, endsOf(s.name))}</small>`
+      + `<output class="bd-v${kit ? '' : ' as'}" id="bd-v-${s.id}" for="bd-sl-${s.id}">${host.esc(text)}</output></div>`
       + `<input type="range" class="bd-range" id="bd-sl-${s.id}" data-bd-sl="${s.id}" min="${s.lo}" max="${s.hi}" step="any" value="${a}" style="--z:${z};--p:${p}" aria-describedby="bd-h-${s.id}" aria-valuetext="${host.esc(text)}" ${dis ? 'disabled' : ''}>`
-      + `<small class="bd-help" id="bd-h-${s.id}">${host.esc(s.help)}${likely}${has != null ? ` <span class="bd-lookhas">${x(host, 'bdLookHas', {v: has ? B.text(s.id, has) : say(host, 'bdAsGame')})}</span>` : ''}${B.twice?.(n, s.id) ? ` <span class="bd-likely">${x(host, 'bdTwice')}</span>` : ''}</small></div>`;
+      + numBox(host, n, s.id, {label: s.label, v: a, lo: s.lo, hi: s.hi, box: kit ? text : ''}, dis)
+      + `<span class="bd-sl-end">${moved ? `<button type="button" class="bd-undo1" id="bd-u-${s.id}" data-action="bdUndo1" data-id="${s.id}" aria-label="${x(host, 'bdUndoOne', {name: s.label})}" title="${x(host, 'bdUndoOne', {name: s.label})}" ${dis ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>` : ''}</span>${more ? `<p class="bd-sl-more">${more}</p>` : ''}${numSay(host, n, s.id)}</div>`;
   }
   // a slider that moves many: its controls now, and its number (the middle of its ±1 controls)
   function startOf(host, n, m) {
@@ -469,10 +503,12 @@
     const m = md(n, key), v = masterValue(host, n, key); if (v === null) return '';
     const pct = y => ((y - m.lo) / (m.hi - m.lo)).toFixed(4), dis = off(host, n), text = amt(Math.round(v * 10) / 10), [L, H] = easy ? ['bdE_', 'bdEH_'] : ['bdM_', 'bdMH_'];
     const set = table(host).some(s => m.names.includes(s.name) && api(host).kit(n, s.id));
-    const help = `<small class="bd-help" id="bd-mh-${key}">${x(host, H + key)}</small>`;   // the easy sliders: the help line next to the name (compact)
-    return `<div class="bd-sl bd-master${easy ? ' bd-easy' : ''}${set ? '' : ' unset'}" id="bd-row-m-${key}" data-bd-row="m-${key}"><div class="bd-sl-top"><label for="bd-m-${key}">${x(host, L + key)}</label>${easy ? help : ''}<output id="bd-v-m-${key}" for="bd-m-${key}">${host.esc(text)}</output></div>`
+    const F = easy ? FINE[n][key] : null, open = !!F && ui.fine === key, name = say(host, L + key);
+    const det = F ? `<button type="button" class="bd-det${open ? ' on' : ''}" id="bd-det-${key}" data-action="bdFine" data-key="${key}" aria-expanded="${open}" aria-controls="bd-fine-${key}" aria-label="${x(host, 'bdFineOf', {name})}"><span>${x(host, 'bdFine')}</span><svg class="bd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>` : '';
+    return `<div class="bd-sl bd-line bd-master${easy ? ' bd-easy' : ''}${open ? ' open' : ''}${set ? '' : ' unset'}" id="bd-row-m-${key}" data-bd-row="m-${key}"><div class="bd-sl-top"><label for="bd-m-${key}">${host.esc(name)}</label><small class="bd-help" id="bd-mh-${key}">${x(host, H + key)}</small><output class="bd-v" id="bd-v-m-${key}" for="bd-m-${key}">${host.esc(text)}</output></div>`
       + `<input type="range" class="bd-range big" id="bd-m-${key}" data-bd-master="${key}" min="${m.lo}" max="${m.hi}" step="any" value="${v}" style="--z:${pct(0)};--p:${pct(v)}" aria-describedby="bd-mh-${key}" aria-valuetext="${host.esc(text)}" ${dis ? 'disabled' : ''}>`
-      + `${easy ? '' : help}</div>`;
+      + numBox(host, n, 'm-' + key, {label: name, v, lo: m.lo, hi: m.hi, box: text}, dis) + `<span class="bd-sl-end">${det}</span>${numSay(host, n, 'm-' + key)}</div>`
+      + (open ? `<div class="bd-fine" id="bd-fine-${key}" role="group" aria-label="${x(host, 'bdFineOf', {name})}">${F.names.map(y => table(host).find(s => s.name === y)).filter(Boolean).map(s => slider(host, n, s)).join('')}</div>` : '');
   }
   function bodyTab(host, n, T) {
     const B = api(host), dis = off(host, n), q = QUICK[n];
@@ -486,7 +522,7 @@
       + `<div class="bd-presets">${show.map(p => `<button type="button" class="bd-pre${p.on ? ' on' : ''}" id="bd-pre-${host.esc(p.id)}" data-action="bdPreset" data-id="${host.esc(p.id)}" aria-pressed="${p.on}" ${dis ? 'disabled' : ''}><b>${host.esc(p.name)}</b><small class="${p.tried ? 'ok' : ''}">${x(host, p.tried ? 'bdSeen' : 'bdNotTried')}</small></button>`).join('')}</div>`
       + (!qq && P.length > 10 ? `<button type="button" class="bd-link" id="bd-pre-all" data-action="bdPresetsAll">${x(host, ui.presetsAll ? 'bdFewer' : 'bdAllN', {n: P.length})}</button>` : '') + (qq && !hit.length ? `<p class="muted small">${x(host, 'bdNoMatch')}</p>` : '') + `</section>` : '';
     const whole = `<section class="bd-sec" aria-labelledby="bd-w-h"><h3 id="bd-w-h">${x(host, 'bdWhole')}</h3>${master(host, n, 'weight')}${master(host, n, 'muscle')}</section>`;
-    const groups = GROUPS.map(g => { const list = T.filter(s => s.group === g.id); if (!list.length) return '';
+    const groups = GROUPS.map(g => { const list = [...g.names.map(y => T.find(s => s.name === y)).filter(Boolean), ...T.filter(s => s.group === g.id && !g.names.includes(s.name))]; if (!list.length) return '';
       const open = ui.open.has(g.id), ch = list.filter(s => B.kit(n, s.id) !== (B.saved(n)[s.id] || '')).length;
       return `<section class="bd-grp${open ? ' open' : ''}" id="bd-g-${g.id}"><button type="button" class="bd-grp-h" id="bd-gh-${g.id}" data-action="bdGroup" data-group="${g.id}" aria-expanded="${open}" aria-controls="bd-gb-${g.id}"><span>${x(host, 'bdG_' + g.id)}</span><small>${ch ? x(host, 'bdChanged', {n: ch}) : x(host, 'bdNSliders', {n: list.length})}</small><svg class="bd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>`
         + `<div class="bd-grp-b" id="bd-gb-${g.id}"${open ? '' : ' hidden'}>${g.id === 'extra' ? `<p class="bd-note small">${x(host, 'bdExtraNote')}</p>` : ''}${open ? list.map(s => slider(host, n, s)).join('') : ''}</div></section>`; }).join('');
@@ -537,13 +573,18 @@
     for (const t of B.notes(n)) if (!(why(host, n) === 'own' && t === B.notes(n)[0])) notes.push(t);
     return notes;
   }
-  function footer(host, n) {
-    const B = api(host), dis = off(host, n), ch = B.changes(n), T = table(host);
-    const btn = (action, key, ok, more = '') => `<button type="button" class="ch-more bd-act" id="bd-${key}" data-action="${action}" ${ok ? '' : 'disabled'} ${more}>${x(host, 'bdA_' + key)}</button>`;
-    const acts = `<div class="bd-acts">${btn('bdUndo', 'undo', !host.blocked() && hist[n].length > 0)}${btn('bdRedo', 'redo', !host.blocked() && fut[n].length > 0)}${btn('bdRandom', 'random', !dis)}${btn('bdReset', 'reset', !dis && B.canReset(n), `title="${host.esc(B.resetText(n))}"`)}</div>`;
+  function changesBox(host, n) {                                                       // Before -> after, at the end of what scrolls
+    const B = api(host), ch = B.changes(n), T = table(host);
     const rows = ch.map(y => { const s = T.find(z => z.id === y.id); return s ? `<li><span>${host.esc(s.label)}</span><span class="mono">${host.esc(y.from ? B.text(s.id, y.from) : say(host, 'bdAsGame'))} → ${host.esc(y.to ? B.text(s.id, y.to) : say(host, 'bdAsGame'))}</span></li>` : ''; }).filter(Boolean);
     const list = rows.length ? `<ul class="bd-ba">${rows.slice(0, 8).join('')}${rows.length > 8 ? `<li class="muted">${x(host, 'bdMoreN', {n: rows.length - 8})}</li>` : ''}</ul>` : `<p class="muted small">${x(host, 'bdNoChange')}</p>`;
-    return `<div class="bd-foot">${acts}<section class="bd-sec bd-ba-box" id="bd-ba" aria-labelledby="bd-ba-h" aria-live="polite"><h3 id="bd-ba-h">${x(host, 'bdBA')} <small class="muted">${host.esc(host.who[n])}${whoCount(host, n) ? ' · ' + x(host, 'bdNSliders', {n: whoCount(host, n)}) : ''}</small></h3>${list}</section>`
+    return `<section class="bd-sec bd-ba-box" id="bd-ba" aria-labelledby="bd-ba-h" aria-live="polite"><h3 id="bd-ba-h">${x(host, 'bdBA')} <small class="muted">${host.esc(sex(host, n))}${whoCount(host, n) ? ' · ' + x(host, 'bdNSliders', {n: whoCount(host, n)}) : ''}</small></h3>${list}</section>`;
+  }
+  function footer(host, n) {
+    const B = api(host), dis = off(host, n);
+    const arrow = {undo: 'M8 5 3.5 9.5 8 14M4 9.5h10.5a5 5 0 0 1 0 10H9', redo: 'M16 5l4.5 4.5L16 14M20 9.5H9.5a5 5 0 0 0 0 10H15'};   // 2026-12-24 a narrow column shows the arrow alone: the words broke in the middle
+    const btn = (action, key, ok, more = '') => `<button type="button" class="ch-more bd-act${arrow[key] ? ' bd-arrow' : ''}" id="bd-${key}" data-action="${action}" ${ok ? '' : 'disabled'} ${arrow[key] ? `title="${x(host, 'bdA_' + key)}"` : more}>${arrow[key] ? `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${arrow[key]}"/></svg>` : ''}<span>${x(host, 'bdA_' + key)}</span></button>`;
+    const acts = `<div class="bd-acts">${btn('bdUndo', 'undo', !host.blocked() && hist[n].length > 0)}${btn('bdRedo', 'redo', !host.blocked() && fut[n].length > 0)}${btn('bdRandom', 'random', !dis)}${btn('bdReset', 'reset', !dis && B.canReset(n), `title="${host.esc(B.resetText(n))}"`)}</div>`;
+    return `<div class="bd-foot">${acts}`
       + (trialTab() ? `<p class="bd-credits small"><span class="trial">${host.esc(host.trialTag())}</span></p>` : '') + '</div>';
   }
 
@@ -565,6 +606,43 @@
       if (el) { el.style?.setProperty?.('--p', part.toFixed(4)); el.setAttribute('aria-valuetext', text); if (pop && el !== document.activeElement) el.value = String(v); el.closest?.('.bd-sl')?.classList?.remove('unset'); }
       if (out && out.textContent !== text) { out.textContent = text; out.classList?.remove('as'); }
     }
+    for (const b of [document.getElementById('bd-n-' + id), pop ? document.getElementById('bd-pop-n-' + id) : null]) if (b && b !== document.activeElement) b.value = text;
+  }
+  // ---- 2026-12-24 numbers. One amount of the game up or down (the arrow keys, the - and + beside a slider); id: a slider's, or 'm-<key>' for one that moves many
+  function stepBy(host, n, id, dir, end = '') {
+    if (off(host, n)) return;
+    const m = /^m-/.test(id) ? md(n, id.slice(2)) : null;
+    if (m) {
+      const start = startOf(host, n, m), kits = masterKits(host, n, m.key, clamp(start.mean + dir * m.step, m.lo - 1, m.hi + 1), start);
+      if (Object.keys(kits).length) commit(host, n, kits);
+      return;
+    }
+    const s = m ? null : byId(host, id); if (!s) return;
+    const a = amountNow(host, n, s), at = a === null ? -1 : s.opts.findIndex(o => o[0] === a), z = s.opts.reduce((b, o, i) => Math.abs(o[0]) < Math.abs(s.opts[b][0]) ? i : b, 0);
+    let to = end === 'Home' ? 0 : end === 'End' ? s.opts.length - 1 : at >= 0 ? at + dir : dir > 0 ? (s.opts[z][0] > 0 ? z : z + 1) : (s.opts[z][0] < 0 ? z : z - 1);
+    to = clamp(to, 0, s.opts.length - 1);
+    if (to !== at) commit(host, n, {[s.id]: s.opts[to][1]});
+  }
+  // what was typed, as an amount of the game: 40 is 0.4 (0.4, the way the numbers were written before, too); '': nothing; NaN: no number
+  function readNum(text) {
+    const t = String(text ?? '').trim().replace(/[\u2212\u2013\u2014]/g, '-').replace(/[%+\s]/g, '').replace(',', '.');
+    if (t === '') return ''; if (!/^-?(\d+\.?\d*|\.\d+)$/.test(t)) return NaN;
+    const v = Number(t); return t.includes('.') && Math.abs(v) <= 1 ? v : v / 100;
+  }
+  // a number was typed: the nearest amount the game has is the pick, and a line says so when it is another one; past the ends: the end, with the range.
+  // An empty box is "As the game has it"
+  function typeNum(host, n, id, text) {
+    const m = /^m-/.test(id) ? md(n, id.slice(2)) : null, s = m ? null : byId(host, id); ui.typing = null; ui.numSay = null;
+    if (!m && !s || off(host, n)) { redraw(host); return; }
+    const {lo, hi} = m || s, v = readNum(text), tell = (key, vars) => { ui.numSay = {id, n, text: say(host, key, vars)}; };
+    if (Number.isNaN(v)) { tell('bdNumBad'); redraw(host); return; }
+    if (v === '') { if (!s || !api(host).kit(n, s.id) || !commit(host, n, {[s.id]: ''})) redraw(host); return; }
+    const to = clamp(v, lo, hi); if (to !== v) tell('bdNumEnd', {lo: amt(lo), hi: amt(hi)});
+    let kits = {};
+    if (m) kits = masterKits(host, n, m.key, to, startOf(host, n, m));
+    else { const o = nearest(s, to); if (to === v && Math.abs(o[0] - v) > 0.004) tell('bdNumStep', {n: amt(o[0])}); if (amountNow(host, n, s) !== o[0]) kits[s.id] = o[1]; }
+    if (!Object.keys(kits).length || !commit(host, n, kits)) redraw(host);
+    if (m && to === v) { const now = masterValue(host, n, m.key) ?? to; if (Math.abs(now - v) > 0.004) { tell('bdNumStep', {n: amt(now)}); redraw(host); } }
   }
   function glideTo(el, from, to, done) {                                             // the thumb settles on the amount the game knows
     glideStop?.();
@@ -602,7 +680,7 @@
     const T = table(host), r = () => Math.random(), pick = arr => arr[Math.floor(r() * arr.length)];
     const base = pick(QUICK[n]).v, w = (r() - 0.45) * 0.5, m = r() * 0.3, v = {};
     for (const s of T) {
-      if (s.group === 'extra') continue;
+      if (s.late || s.group === 'extra') continue;
       const b = Object.hasOwn(base, s.name) ? base[s.name] : null;
       if (WEIGHTS.includes(s.name)) v[s.name] = clamp((b ?? 0) + w + (r() - 0.5) * 0.3, -0.9, 0.9);
       else if (MUSCLES.includes(s.name)) v[s.name] = clamp((b ?? 0.2) + m + (r() - 0.5) * 0.3, 0, 1);
@@ -666,15 +744,51 @@
       box.style.setProperty('--bd-top', Math.ceil(low + 4) + 'px'); box.parentElement?.style?.setProperty?.('--bd-top-h', Math.ceil(low + 4) + 'px'); };
     fit(); topRO?.disconnect?.(); if (typeof ResizeObserver === 'function') { topRO = new ResizeObserver(fit); for (const el of bars) topRO.observe(el); }
   }
-  // the element el back to `top` pixels from the window's top: the window, or the box around it that scrolls
+  // 2026-12-24 the height the page may take, so that the figure and the sliders stand between the app's bar at the top and its bar at the bottom: measured (a
+  // longer language, a taller bar), written only when it changed. body-page.css reads --bd-over; the same as the studio's room() (ui/studio.js)
+  let over = 0, lowWas = 78;
+  const pageBar = () => { const p = document.querySelector?.('html.phone .phone-bar')?.offsetHeight || 0; return p ? p + 56 : 64; };   // the slim bar of the categories; a phone has its own bar above it
+  function room() {
+    const a = document.getElementById('ecat-pane-bodyed'), w = document.querySelector?.('#bd-page>.bd-grid'); if (typeof a?.getBoundingClientRect !== 'function' || typeof w?.getBoundingClientRect !== 'function' || typeof innerHeight !== 'number') return;
+    const A = a.getBoundingClientRect(), T = w.getBoundingClientRect(); if (!A.width || !T.width) return;
+    const bar = document.querySelector('.action-bar'), open = bar?.querySelector?.('details[open]'), low = open ? lowWas : lowWas = (bar?.offsetHeight || 58) + 20;
+    const o = Math.round(pageBar() + 6 + (T.top - A.top) + low + 14); if (Math.abs(o - over) < 3) return;
+    over = o; document.documentElement?.style?.setProperty?.('--bd-over', o + 'px');
+  }
+  // its tab was clicked: the page stands right under the app's bar, so all of it is in view (as the studio does). The window got another size: the page goes
+  // back to that place, unless somebody scrolled away from it
+  let placed = null;
+  const stayed = () => { const y = window.scrollY; return placed != null && (Math.abs(y - placed) < 3 || (placed > y && y + window.innerHeight >= document.documentElement.scrollHeight - 3)); };   // (or: the page got shorter, and the window is at its end)
+  function sized() { room(); if (stayed() && document.getElementById('bd-page')?.getBoundingClientRect?.().width) toView(0, true); }
+  function toView(tries = 60, still = false) {
+    const a = document.getElementById('bd-page')?.closest?.('.ecat-pane'); if (!a) { if (tries > 0 && typeof requestAnimationFrame === 'function') requestAnimationFrame(() => toView(tries - 1)); return; }
+    room(); const top = a.getBoundingClientRect().top, bar = pageBar(); if (top >= bar - 8 && top <= bar + 24) { placed = window.scrollY; return; }
+    placed = Math.max(0, window.scrollY + top - bar - 6); window.scrollTo({top: placed, behavior: still || reduced() ? 'auto' : 'smooth'});
+  }
+  // a part's Details were opened: they come into view in the box that scrolls, the easy slider above them still seen
+  function partInView(key) {
+    const row = document.getElementById('bd-row-m-' + key), f = document.getElementById('bd-fine-' + key); if (typeof f?.getBoundingClientRect !== 'function' || !row) return;
+    const box = scroller(f); if (!box) return;
+    const B = box.getBoundingClientRect(), R = row.getBoundingClientRect(), low = f.getBoundingClientRect().bottom + 6 - B.bottom, by = Math.min(low, R.top - B.top - 4);
+    if (by > 1) box.scrollTo?.({top: box.scrollTop + by, behavior: reduced() ? 'auto' : 'smooth'});
+  }
+  // the box around el that scrolls (the sliders' own; on a phone everything under the figure), or null: the window does
+  function scroller(el) { let p = el.parentElement; while (p && p !== document.body && !(p.scrollHeight > p.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(p).overflowY))) p = p.parentElement; return p && p !== document.body ? p : null; }
+  // the element el back to `top` pixels from the window's top, in the box around it that scrolls: never lower than that box's first line, so what comes
+  // under it is seen. Nothing scrolls there: all of it is in view, and the page itself never moves (2026-12-24)
   function keepAt(el, top) {
-    const d = el.getBoundingClientRect().top - top; if (Math.abs(d) < 2) return;
-    let p = el.parentElement; while (p && p !== document.body && !(p.scrollHeight > p.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
-    if (p && p !== document.body) p.scrollTop += d; else window.scrollBy(0, d);
+    const p = scroller(el); if (!p) return;
+    const d = el.getBoundingClientRect().top - Math.min(top, p.getBoundingClientRect().top + 14); if (Math.abs(d) >= 2) p.scrollTop += d;
   }
   function hook(root) {
     if (hooked || !root?.addEventListener) return;
     hooked = true; window.addEventListener?.('stage3d-consent', newStage);             // the 3D switch was turned on or off: the figure changes with it
+    window.addEventListener?.('resize', sized);
+    root.addEventListener('click', e => {
+      if (e.target.closest?.('[data-action="edCat"][data-cat="bodyed"]') && typeof requestAnimationFrame === 'function') requestAnimationFrame(() => toView());
+      const b = e.target.closest?.('[data-bd-num]'); if (b && !ui.typing && b.selectionStart === b.selectionEnd) b.select?.();   // a click on a number marks all of it: typing replaces it
+    });
+    root.addEventListener('focusout', e => { const b = e.target.closest?.('[data-bd-num]'); if (b && ui.typing?.id === b.dataset.bdNum) ui.typing = null; });   // (typed and put back: no change came)
     // 2026-12-23 testers: "the wheel over the figure zooms instead of scrolling the page". The wheel zooms only after a click on the figure;
     // a click anywhere else and the wheel scrolls the page again (the touch screen's two fingers are not this)
     root.addEventListener('pointerdown', e => { wheelOn = !!e.target?.closest?.('#bd-stage-host'); }, true);
@@ -734,10 +848,10 @@
       if (TAT() && !host.tats?.()) host.loadTats?.();                               // and the tattoos
       if (!stage) { void makeStage(host); return; }
       if (stage.el.parentNode !== box) { stage.mount(box); stageSent = {}; }
-      feed(host);
+      fitTop(); feed(host);                                                         // (first its box, then the figure: it asks how much room is left)
       const tb = ui.tape && document.getElementById('bd-tapebox'); if (tb) tb.innerHTML = tapeHtml(host);   // now the figure is this character's, with the picked sizes
       if (ui.tab === 'body') void quickPics(host);
-      fitTop();
+      fitTop(); room();
       document.documentElement.classList?.toggle('bd-big-on', ui.big);
     },
     action(action, el, host) {
@@ -746,7 +860,14 @@
       if (!B) return false;
       if (/^bdTat/.test(action) && TAT()) { askedInk = action === 'bdTatSee'; try { return TAT().action(action, el, host, PAGE); } finally { askedInk = false; } }
       if (SHARE()?.action(action, el, host, PAGE)) return true;
+      if (action !== 'bdPopClose') ui.numSay = null;                                // the line after a typed number goes with the next step
       switch (action) {
+        case 'bdStep': ui.typing = null; stepBy(host, n, String(el.dataset.id || ''), Number(el.dataset.dir) < 0 ? -1 : 1); return true;
+        case 'bdFine': {                                                            // Details: one part open at a time; the figure may show that part
+          const k = String(el.dataset.key || ''), F = FINE[n][k]; if (!F) return true;
+          ui.fine = ui.fine === k ? '' : k; goHome(ui.fine ? F.view : 'full'); stageSent.dots = null; (host.paint || host.render)();
+          if (ui.fine) partInView(k); return true;
+        }
         case 'bdWho': { const w = Number(el.dataset.who); if (w === 0 || w === 1) { ui.who = w; ui.code = ''; ui.codeBad = false; ui.codeOk = ''; ui.saySaved = ''; } break; }
         case 'bdTab': goTab(el.dataset.tab); break;
         case 'bdView': if (VIEWS.includes(el.dataset.view)) { ui.view = el.dataset.view; stage?.view(ui.view); } break;
@@ -766,7 +887,7 @@
           // now what the user goes to (the Advanced sliders, or the button back in the simple view) comes where the button was
           const was = document.getElementById('bd-adv')?.getBoundingClientRect?.().top;
           stageSent.dots = null; (host.paint || host.render)();
-          const b = document.getElementById('bd-adv'), to = ui.adv ? document.getElementById('bd-parts-h') || b : b;
+          const b = document.getElementById('bd-adv'), to = document.getElementById(ui.adv ? 'bd-parts-h' : 'bd-e-h') || b;
           b?.focus?.({preventScroll: true}); if (to && Number.isFinite(was)) keepAt(to, was);
           return true;
         }
@@ -817,6 +938,8 @@
     input(el, host) {
       hostNow = host;
       if (TAT()?.input(el, host, PAGE) || SHARE()?.input(el, host, PAGE)) return true;
+      if (el?.dataset?.bdNum !== undefined) { ui.typing = {id: el.dataset.bdNum, n: ui.who, text: String(el.value).slice(0, 6)}; return true; }   // (kept over a draw; it counts with Enter or when the box is left)
+      if (el?.dataset?.bdSl !== undefined || el?.dataset?.bdMaster !== undefined) ui.typing = null;
       if (el?.dataset?.bdSl !== undefined) {                                         // a slider moving: the figure and its number only
         const s = byId(host, el.dataset.bdSl), n = ui.who; if (!s || off(host, n)) return true;
         const v = clamp(Number(el.value), s.lo, s.hi);
@@ -835,6 +958,8 @@
     change(el, host) {
       hostNow = host;
       if (SHARE()?.change(el, host, PAGE)) return true;
+      if (el?.dataset?.bdNum !== undefined) { typeNum(host, ui.who, el.dataset.bdNum, el.value); return true; }
+      if (el?.dataset?.bdSl !== undefined || el?.dataset?.bdMaster !== undefined) ui.numSay = null;
       if (el?.dataset?.bdSl !== undefined) {                                         // let go: glide to the amount, then it is the pick
         const s = byId(host, el.dataset.bdSl), n = ui.who; if (!s || off(host, n)) return true;
         const v = clamp(Number(el.value), s.lo, s.hi), o = nearest(s, v); if (!o) return true;
@@ -857,27 +982,23 @@
       const el = event.target;
       if (event.key === 'Escape' && ui.pop) { event.preventDefault?.(); this.action('bdPopClose', el, host); return true; }   // the card first, then the big view: one press, one thing
       if (event.key === 'Escape' && ui.big) { ui.big = false; redraw(host); return true; }
-      const id = el?.dataset?.bdSl, mk = el?.dataset?.bdMaster;
+      const id = el?.dataset?.bdSl, mk = el?.dataset?.bdMaster, box = el?.dataset?.bdNum;
+      if (box !== undefined) {                                                      // a number box: up and down go one amount, Escape puts the number back; every other key types
+        const d = {ArrowUp: 1, ArrowDown: -1, PageUp: 3, PageDown: -3}[event.key];
+        if (event.key === 'Escape' && ui.typing) { event.preventDefault?.(); ui.typing = null; redraw(host); return true; }
+        if (!d) return false;
+        event.preventDefault?.(); ui.typing = null; ui.numSay = null; stepBy(host, ui.who, box, d); return true;
+      }
       if (id === undefined && mk === undefined) return false;
       const n = ui.who, k = event.key, dir = {ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 3, PageDown: -3}[k];
       if (!dir && !['Home', 'End', 'Delete', 'Backspace'].includes(k)) return false;
       event.preventDefault?.();
       if (off(host, n)) return true;
-      if (mk !== undefined) {
-        const m = md(n, mk); if (!m || !dir) return true;
-        const start = startOf(host, n, m), kits = masterKits(host, n, mk, clamp(start.mean + dir * m.step, m.lo - 1, m.hi + 1), start);
-        if (Object.keys(kits).length) commit(host, n, kits);
-        return true;
-      }
+      ui.numSay = null;
+      if (mk !== undefined) { if (dir) stepBy(host, n, 'm-' + mk, dir); return true; }
       const s = byId(host, id); if (!s) return true;
       if (k === 'Delete' || k === 'Backspace') { if (api(host).kit(n, s.id)) commit(host, n, {[s.id]: ''}); return true; }
-      const at = (() => { const a = amountNow(host, n, s); return a === null ? -1 : s.opts.findIndex(o => o[0] === a); })();
-      let to;
-      if (k === 'Home') to = 0; else if (k === 'End') to = s.opts.length - 1;
-      else if (at < 0) { const z = s.opts.reduce((b, o, i) => Math.abs(o[0]) < Math.abs(s.opts[b][0]) ? i : b, 0); to = dir > 0 ? (s.opts[z][0] >= 0 ? z : z + 1) : (s.opts[z][0] <= 0 ? z : z - 1); }
-      else to = at + dir;
-      to = clamp(to, 0, s.opts.length - 1);
-      if (to !== at) commit(host, n, {[s.id]: s.opts[to][1]});
+      stepBy(host, n, s.id, dir || 0, dir ? '' : k);
       return true;
     }
   };
