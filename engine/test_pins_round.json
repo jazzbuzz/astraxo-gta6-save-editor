@@ -331,7 +331,7 @@
      "data, barber, hb_n, hb_keep = _hair_before(data, barber, raw, slot)   # 2026-12-23 YOUR HAIR BEFORE (engine/hair_before.py), Trial",
      "_nails_clash(raw, parts, cosmetics)   # 2026-12-23 (COSFIG): long nails and the shop's polish never both by chance",
      "bb_n += hb_n",
-     "data, cs_n = _cosmetics_apply(raw, data, cosmetics, pol)   # 2.2.0: the shop's grillz, nails, make-up, piercings (engine/cosmetics.py), Trial",
+     "data, cs_n = _cosmetics_apply(raw, data, cosmetics, pol, changes)   # 2.2.0: the shop's grillz, nails, make-up, piercings (engine/cosmetics.py), Trial",
      "data, lp_again = _parts_again(data, changes, parts, raw, slot, barber)   # 2.2.0: those that were on the own look before a swap",
      "data = _barber_groom_again(data, barber, lp_n, raw, pol)   # 2026-12-23: brows and lashes picked also on the records the parts gave hair",
      "data, lp_ink = _ink_parts_kept(raw, data, changes, parts, slot)   # 2.2.0 TATTOOS STICK: tattoos of others come along with the next look",
@@ -1301,8 +1301,14 @@
     ]
    ],
    "looks": [
-    [],
     [
+     "'whole': True (the clothes always come with it), 'ownBody': True (its 'clothes' are none: the player's"
+    ],
+    [
+     "'whole': True (the clothes always come with it), 'puts' (of its clothes only these kits go on, over what is worn: Kodak's",
+     "chain), 'ownBody': True (its 'clothes' are none: the player's",
+     "if p.get('pieces'):",
+     "lk['puts'] = [k for k, _ in p['pieces']]         # 2026-12-24: the figure showed all six of his, the save gets the chain",
      "lk.update(take_parts(inv, i))                        # 2026-12-22 TAKE FROM THIS NPC: what can come of this person"
     ]
    ],
@@ -1996,8 +2002,8 @@
    "_barber_colour_shows": "04e396f45a60f211031d833305e0b9ec28b906f834976180b89bc3609360a3a2",
    "_barber_groom_again": "184113746d0bc4a86a44af42f802be9044937c72df91aee48111705a4d66c961",
    "_clash_off": "c4c6e0ee431201e8be6ff10ef8852ed2fb4994ef5e04b2e6ab5631ce44856a80",
-   "_clothes_kept": "6ff189f8dc877b5ea822d0b35a2632af0107991b678f08e3a215c904511775b6",
-   "_cosmetics_apply": "7eec1f1babb17bdbc6f4ce33439ad09e221986b54d8eff66e89b38832ed4e1b5",
+   "_clothes_kept": "9c4f548a788991f05c0a3efe1d0c461319d4d85d8cac4bb21807828227453637",
+   "_cosmetics_apply": "0d4090c8a4abd3d03cb799ec625204ad394af7c819d3ddd3070437ccea54c2cd",
    "_cosmetics_off": "ee98fa81acb70a9140e794311ce54c2f77c57feae53be612f28c2d77d1c3664c",
    "_fail_kind": "35ecb2389685c57fd347cfeaab9c1e012492d07a68d90f2fdb90a6037a1362a4",
    "_fail_more": "dd4eac4e4d2756f6482ebfb455c03dc6783cd592aa9f7d17e85103f5b2436922",
@@ -2210,6 +2216,17 @@
     "LIST_KIND = {'preset': 'outfit', 'named': 'outfit', 'outfitwear': 'outfit', 'garment': 'outfit', 'wardrobe': 'outfit', 'phone': 'car',",
     "'car': 'car', 'carfix': 'car', 'phonefix': 'car', 'garagemove': 'car', 'tunecars': 'car'}",
     "WHATS_NEW_WORDS = {",
+    "'2.2.2': {",
+    "'zh': ['Niko Bellic（试用）：再次换给 Jason 时，不再摘掉 Jason 自己的牙套。', '3D 人物：只换脸时，身体是角色自己的身体，和存档里一样。', '3D 人物：Kodak 带上他的衣服时，显示存档里真正会有的样子：他的项链，配你自己的衣服。'],",
+    "'zh-TW': ['Niko Bellic（試用）：再次換給 Jason 時，不再摘掉 Jason 自己的牙套。', '3D 人物：只換臉時，身體是角色自己的身體，和存檔裡一樣。', '3D 人物：Kodak 帶上他的衣服時，顯示存檔裡真正會有的樣子：他的項鍊，配你自己的衣服。'],",
+    "'ja': ['Niko Bellic（お試し）：ジェイソンにもう一度入れ替えても、ジェイソンの歯のグリルが外れなくなりました。', '3D の人形：顔だけを替えたとき、セーブと同じように自分のキャラクターの体で立ちます。', '3D の人形：Kodak を服つきで選ぶと、セーブに入るとおりに見えます。彼のチェーンと、あなたの服です。'],",
+    "'ko': ['Niko Bellic(시험판): 제이슨에게 다시 적용해도 제이슨의 치아 그릴이 빠지지 않아요.', '3D 모형: 얼굴만 바꾸면 세이브와 똑같이 내 캐릭터의 몸으로 서 있어요.', '3D 모형: Kodak을 옷과 함께 고르면 세이브에 들어가는 그대로 보여요. 그의 체인과 내 옷이에요.'],",
+    "'es': ['Niko Bellic (prueba): si se lo pones a Jason otra vez, ya no le quita su propio grill de los dientes.', 'Figura 3D: solo con una cara nueva, lleva el cuerpo propio de tu personaje, como en la partida.', 'Figura 3D: Kodak con su ropa muestra lo que recibe la partida: su cadena, sobre tu propia ropa.'],",
+    "'pt-BR': ['Niko Bellic (teste): colocado no Jason outra vez, ele não tira mais o grill dos dentes do Jason.', 'Figura 3D: só com um rosto novo, ela fica com o corpo do seu personagem, como no save.', 'Figura 3D: Kodak com as roupas dele mostra o que o save recebe: a corrente dele, sobre as suas roupas.'],",
+    "'de': ['Niko Bellic (Test): Ein zweites Mal auf Jason gesetzt, nimmt er ihm nicht mehr seinen eigenen Zahn-Grill ab.', '3D-Figur: Nur mit einem neuen Gesicht steht sie im eigenen Körper deiner Figur, wie im Spielstand.', '3D-Figur: Kodak mit seiner Kleidung zeigt, was der Spielstand bekommt: seine Kette über deiner Kleidung.'],",
+    "'fr': ['Niko Bellic (essai) : mis sur Jason une deuxième fois, il ne lui enlève plus son propre grillz.', 'Figure 3D : avec seulement un nouveau visage, elle garde le corps de votre personnage, comme dans la sauvegarde.', 'Figure 3D : Kodak avec ses vêtements montre ce que reçoit la sauvegarde : sa chaîne, sur vos vêtements.'],",
+    "'ru': ['Niko Bellic (тест): при повторной замене Джейсона его собственный грилз больше не пропадает.', '3D-фигура: только с новым лицом она стоит в собственном теле вашего персонажа, как в сохранении.', '3D-фигура: Kodak со своей одеждой показывает то, что получит сохранение: его цепь поверх вашей одежды.'],",
+    "},",
     "'2.2.1': {",
     "'zh': ['Astra XO 左侧菜单恢复完整：我的存档、社区、存档医生、恢复我的存档、用户账号和语言都回来了。', '身体滑块：第一个滑块不再超出边框。'],",
     "'zh-TW': ['Astra XO 左側選單恢復完整：我的存檔、社群、存檔醫生、恢復我的存檔、使用者帳號和語言都回來了。', '身體滑桿：第一個滑桿不再超出邊框。'],",

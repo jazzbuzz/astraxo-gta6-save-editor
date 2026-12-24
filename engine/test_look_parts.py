@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import characters as CH
+import game_face as GF
 import look_parts as LP
 import tattoo_places as TP
 from sgx import barber as OB, charlooksdata as CD, featurelib as fl, guns
@@ -208,12 +209,17 @@ def planned(b, out, who, ons):
                 return 'a kit that is no part went in: %s' % (set(new) - part - cols)
             if [x for x in part if [y for y, _ in kz].count(x) != 1 and any(LP._group(who, y) == LP._group(who, x) for y, _ in ka)]:
                 return 'a part kit not once in a record with its group'
+            styles = {x for x, _ in kz if CL.is_style_kit(who, x)}
+            # (2.2.0 THE NEW FACE SHOWS) the further kits of a hairstyle this record no longer holds, as the Dutch Braids' headband: they go with it, and none may stay
+            second = {x for m, more in GF.SECOND.items() if m not in styles for x in more} if 'hair' in kinds and styles else set()
+            if any(x in second - part for x, _ in kz):
+                return 'the second piece of the hairstyle that went out stayed'
             for x, _ in ka:                       # what went out: only what a part of its kind replaces
                 if (x, _) in kz:
                     continue
                 g = LP._group(who, x)
                 if not (('hair' in kinds and g == 'hair') or ({'beard', 'brows', 'lashes', 'eyes'} & kinds and g == 'face')
-                        or ('hair' in kinds and CL.is_style_kit(who, x))):
+                        or ('hair' in kinds and CL.is_style_kit(who, x)) or x in second):
                     return 'a kit went out that no part replaces: %s' % x
             if not any(CL.is_head(who, x) for x, _ in kz):
                 return 'a record lost its head'
@@ -498,6 +504,14 @@ def broken(use):
     for what, p in ways.items():
         with p:
             check(fails(*ch1), 'broken writer is caught: ' + what)
+    band = next((x for x in use if any({'bd0ee48c', 'fe12bff8'} <= {k for k, _ in ks} for _, _, ks in CL.records(fl.Save(x[1]).text(CL.LOOKS), 'lucia'))), None)
+    if check(band, 'a save with the Dutch Braids and their headband is among the ones used'):      # (2.2.0) the headband left on over another hair
+        h = next(x for x in O['lucia'] if x['kind'] == 'hair' and x['seen'])
+        ch2 = {'lucia': {'on': [{'id': h['id'], 'colour': 'own'}]}}
+        check(planned(band[1], LP.apply(band[1], ch2)[0], 'lucia', [(h, 'own')]) is None, 'another hair takes the headband of the braids with it')
+        with mock.patch.object(LP.GF, 'one_hair', lambda who, kits, keep=(): list(kits)):
+            check(planned(band[1], LP.apply(band[1], ch2)[0], 'lucia', [(h, 'own')]) == 'the second piece of the hairstyle that went out stayed',
+                  'broken writer is caught: the headband of the braids left on')
 
 
 # ---------------------------------------------------------------- F. (2.2.0) a part and another character's look in one Prepare

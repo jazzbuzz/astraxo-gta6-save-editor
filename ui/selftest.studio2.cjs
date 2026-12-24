@@ -186,6 +186,15 @@ module.exports = async function studioFaceChecks({createHarness, check, Element,
     check(S.look[0].face === 'demon_save' && S.look[0].dressed && ![over, soft, theirs].some(id=>d.includes(item(id))), 'What stays on (staysOver): the Demon picked: his clothes are his body, nothing of before stays over him', JSON.stringify({d, dressed:S.look[0].dressed, over:item(over), soft:item(soft), theirs:item(theirs)}));
     await force('lkbLook', {id:'vicki'}); await settle(); const v = X.pieces(); check([over, soft, theirs].every(id=>v.includes(item(id))) || S.look[0].dressed, 'What stays on: Vicki picked again, whom the save has on: she stays as she is', JSON.stringify(v)); }
 
+  { // 2026-12-24 a person of whose clothes the save gets only a part (Kodak: his chain; engine characters.looks 'puts'): the figure keeps the own clothes too
+    const puts = ['CHAIN'], X = await make({state:s=>s.characters.looks.push({id:'chain_only', inv:0, name:'Chain Only', seen:'part', clothes:true, body:true, kind:'story', get puts() { return puts; }, pic:null})}), {S, sb, force} = X, M = S.wear[0].C.map;
+    const by = {}; for (const [id, x] of M) if (!x.v.why && !x.v.npcw && x.t.slot) (by[x.t.slot] ||= []).push(id); const item = id => M.get(id).v.item3d || id, st = id => M.get(id).v.state || M.get(id).v.s || '1e2f0834';
+    const [top, his] = by['025dd593'], [legs] = by['7b3af719'], two = p => by[p]?.find(id=>item(id) !== item(by[p][0])), at = ['a94cdcc3', '671df70d', '01add2ee', 'a037e99f'].find(two), old = by[at]?.[0], chain = two(at), W = S.wear[0].d.wear;   // (a place where the demo has two models)
+    puts[0] = chain; sb.SaveDemoDetect = {...(sb.SaveDemoDetect || {}), card:async ()=>({card:{wears:[his, chain].map(id=>({id, state:st(id), name:'x', slot:M.get(id).t.slot, can:'no'}))}})};
+    Object.assign(W, {on:[[top, st(top), '025dd593'], [legs, st(legs), '7b3af719'], [old, st(old), at]]}); S.key3d = ''; await force('csGo', {cat:'tops'}); const a = X.pieces();
+    await force('lkbLook', {id:'chain_only'}); await settle(); if (!S.look[0].dressed) { S.look[0].dressed = true; S.key3d = ''; await force('csGo', {cat:'tops'}); } await settle(); const b = X.pieces();
+    check(chain && a.includes(item(old)) && S.look[0].face === 'chain_only' && b.includes(item(top)) && b.includes(item(legs)) && b.includes(item(chain)) && !b.includes(item(old)) && !b.includes(item(his)), 'What stays on: a person who brings only a chain (Kodak): the own clothes stay, his chain takes the place of the own one, his other clothes are not on the figure', JSON.stringify({top, his, legs, old, chain, a, b})); }
+
   // ---- 5. hairstyles without a 3D model (the owner: "I'm clicking on them, but no hair is coming ... why they are there?")
   { const band = {id:'08fe0e70', name:'Leopard Print', source:'barber', row:true, model:'08fe0e70', wears:'08fe0e70'}, X = await make({models:{npc:['mandy'], hair:['254bc70b', '08fe0e70']}}), {g, S, Q, force} = X, offer = S.h.barber()?.data?.offer?.lucia?.style;
     if (offer && !offer.some(o=>o.id === band.id)) offer.unshift(band); await force('csGo', {cat:'hair'}); await force('lkbSlot', {slot:'hair'});

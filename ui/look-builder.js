@@ -555,7 +555,9 @@
     if (!npc && !l.clothes) return null;
     return once(`look|${n}|${wayOf(h, n)}`, ()=>{
       const rows = lookRows(h, n), own = r => ({id:r.id, state:r.state, slot:r.slot || null, lay:'', src:'look', how:'own', of:r});
-      if (!npc && !l.try) return {all:true, wait:rows === undefined, list:(rows || []).map(own), miss:[], of:rows?.length || 0};
+      // 2026-12-24 Kodak: of his clothes the save gets only the chain (engine: characters.looks 'puts'); it goes on over what is worn, like a piece put on
+      const on = !npc && l.puts ? (rows || []).filter(r=>l.puts.includes(r.id)) : rows || [];
+      if (!npc && !l.try) return {all:true, over:!!l.puts, wait:rows === undefined, list:on.map(own), miss:[], of:on.length};
       return rows ? standIns(h, n, rows) : {wait:rows === undefined, list:[], miss:[], keep:[], only:false, of:0};
     });
   }
@@ -581,9 +583,9 @@
     const now = nowList(h, n) || [], L = lookWears(h, n);
     if (!L || L.all && onAlready(h, n)) return now;
     if (!L.wait && bodyOutfit(h, n)) return L.list;
-    if (L.all) return [...staysOver(h, n, L), ...L.list];
+    if (L.all && !L.over) return [...staysOver(h, n, L), ...L.list];
     const o = LWR()?.over(now, L.list, {only:L.only, fit:C(h, n)?.fit});
-    return [...(o ? o.stay : now), ...L.keep.filter(x=>!o?.stay.some(y=>y.id === x.id)), ...L.list];
+    return [...(o ? o.stay : now), ...(L.keep || []).filter(x=>!o?.stay.some(y=>y.id === x.id)), ...L.list];
   }
   const picks = (h, n) => S.look[n].wear.map(([id, state])=>{ const a = about(h, n, id); return {id, state, slot:a.slot, lay:a.lay, src:'pick'}; });
   // only the picks stay on (Surprise me, a look kept in My looks): as long as they cover the character
@@ -3241,7 +3243,7 @@
   }
   // the clothes a character comes in, when Characters writes them with it (lookWears' all: true): their ids; null: not so, or still read
   function ownIds(h, n, id) {
-    const l = lookOf(h, n, id); if (!l || l.ownBody || !(l.whole || (l.clothes && !l.try))) return null;
+    const l = lookOf(h, n, id); if (!l || l.ownBody || l.puts || !(l.whole || (l.clothes && !l.try))) return null;      // (puts: his chain is a piece like any other)
     const rows = lookCard(h, n, l.id); return rows ? new Set(rows.map(r=>r.id)) : null;
   }
   // a pasted outfit (ui/any-piece.js wearSet; the owner: "he can paste it ... he will wear everything"): {list: [{id, state, name, from (the
@@ -3480,8 +3482,8 @@
         void (async ()=>{ try { await h.copy(code); h.toast?.(h.tv('wnCopied', {name:x.name})); } catch { h.toast?.(h.t('wnCopyNo'), 'error'); } })(); return true; }
       case 'lkbSave': { if (!rows(h, n).length && !S.look[n].off?.length) return true;
         const M = mine(), at = Date.now(), k = M.filter(x=>x.who === n).length + 1, look = JSON.parse(JSON.stringify(S.look[n]));
-        // 2.2.0 what is kept is what the figure wears (the clothes of the save under the picks too), unless the look brings its own
-        if (nowList(h, n) && !lookWears(h, n)) { look.wear = worn(h, n).all.filter(x=>canV(C(h, n)?.map.get(x.id)?.v)).map(x=>[x.id, x.state]); look.off = []; look.bare = look.wear.length > 0; }
+        // 2.2.0 what is kept is what the figure wears (the clothes of the save under the picks too), unless the look brings its own (Kodak brings only a chain)
+        const lw = lookWears(h, n); if (nowList(h, n) && (!lw || lw.over)) { look.wear = worn(h, n).all.filter(x=>canV(C(h, n)?.map.get(x.id)?.v)).map(x=>[x.id, x.state]); look.off = []; look.bare = look.wear.length > 0; }
         // 2026-12-23 its name says Character Studio; what its code holds is kept with it (shareSpec: the whole look as the figure wears it)
         const sp = shareSpec(h, n), share = sp ? {kits:sp.pieces.map(p=>[p.id, p.state]), look:sp.look?.id || '', parts:sp.parts.map(({how, kind, id, kits, whole})=>({how, kind, id, ...(how === 'body' ? {kits, whole} : {})})), npc:sp.npc} : null;
         M.unshift({who:n, at, name:`${w(WHO_KEY[n])} · ${w('mineDefault')} ${k}`, look, ...(share ? {share} : {})}); S.mine = M.slice(0, MINE_MOST); store.set(MINE, S.mine);

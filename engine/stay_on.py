@@ -264,6 +264,15 @@ def _clothes(nth, look):
     return {k for part in ('outfit', 'worn') for k, _ in p.get(part) or ()}
 
 
+def whole(nth, look):
+    """A look that comes only whole, clothes and all (Niko Bellic's recipe)."""
+    import characters as C
+    try:
+        return bool(C._preset(nth, look).get('whole'))
+    except (KeyError, money_error):
+        return False
+
+
 _STATE = re.compile(rb'"\$0x3eaddcd7":\{"\$data":"0x([0-9a-f]{8})"\}')
 
 

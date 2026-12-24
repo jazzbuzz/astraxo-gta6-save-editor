@@ -70,7 +70,7 @@ NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one revie
     'animals_data.py': 'e21a3b03cdb90cd0ec2de700cbdba195b4b34c5ad1cf68b38324f87554575746',
     'anypiece.py': '034b690abb9dd09486afc6b236044cc36b574986fe3fe04c8f4c0e007e88a7d3',
     'autofix.py': 'c8025f4576e7ae255987bba33a78fbdcada26d7963714f95332cb98b396800e6',
-    'cosmetics.py': '3d3d51c3e190e9ba7d03a698f58ea336dd049fe04f202f69afbc633773702989',
+    'cosmetics.py': '96cb2c07b7e4cd7e5db16089109cda331299efe80cc0ffa593d31fdbe7ed6230',   # 2.2.2 (Niko Bellic put on a second time; test_cosmetics.py, test_stay_on.py)
     'cosmetics_data.py': '2cee4714301a66ea7ffd74504d5f557fed05db16814e372d5f0cda707a69b4c4',
     'crowd.py': '52eab70791a75f0705b1db5e795e9f4d876d0c050136f7368cf86169bb3e4ee7',
     'crowd_data.py': '4d004ddb46b11f5a66e517f4c7d11f86c640d672d1106ecf83997bf87205b266',
@@ -91,7 +91,7 @@ NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one revie
     'same_names.py': '317f08004240bb4d52d08b3b28663df79998092938897bf547d84637aefa7f5a',
     'search_words.py': '3228a0ecc7c834670304fc753ac35c3de8d415d6050b6152e3a56918517156ad',
     'sitepieces_data.py': '33868ad833bbc235af829a3827d377684c5c14bd72b313fa632f0c6fc76171a5',
-    'stay_on.py': 'e96151816025b5bc3889e834b225cefba8b3c40c5a6121b123ec350cabf06c4e',
+    'stay_on.py': '0fb8db7c29f4651093fc441f42c049ffdc7e50b8b809f2292c36d81928351852',   # 2.2.2 (Niko Bellic put on a second time; test_cosmetics.py, test_stay_on.py)
     'tattoo_places.py': '0a33ca2b74e696b4c56370e4a892775aba71790b2f706b38dc63f0a0ffe5f71d',
     'wear_now.py': 'f9691544777c83107f8b79a51680568e31ab6c26be6b3dc9bf2465c2594bc138',
     'wear_places_data.py': '2cc8b8d8a70d6a628242c2bfb536999c63bbd40bcd4dc1834d5cc0c07c1f1f84',

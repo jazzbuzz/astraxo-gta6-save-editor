@@ -913,7 +913,8 @@ def looks():
     """Every look: [{'id', 'inv' (0 on Lucia, 1 on Jason), 'name', 'seen' (one of SEEN), 'clothes' (it can bring clothes),
     'body' (False: face and hair only), 'kind' ('story' | 'people' | 'monster'), and where it is so 'try': True (its clothes are
     not known to show; 2.1.17 with 'fit': {'show': how many of them can show, 'of': how many it has}, LOOK CLOTHES THAT SHOW),
-    'whole': True (the clothes always come with it), 'ownBody': True (its 'clothes' are none: the player's
+    'whole': True (the clothes always come with it), 'puts' (of its clothes only these kits go on, over what is worn: Kodak's
+    chain), 'ownBody': True (its 'clothes' are none: the player's
     come off and its own body shows), 'aka' (other words to find it by), 'shape' (look_shape, where it has some), 'noShape' with
     'shapeRead' and 'shapeTwice' (1.2.7, look_shape_read) where it has two kits on one control, 'hair' (2.1.9, the barber's hair
     it gets: {'hair': 'Straight Classic, Bleach Blonde', 'beard': ...}, look_hair.line)}], the best known first."""
@@ -930,6 +931,8 @@ def looks():
                 lk['fit'] = {'show': len(on), 'of': len(on) + len(off)}
         if p.get('whole'):
             lk['whole'] = True
+        if p.get('pieces'):
+            lk['puts'] = [k for k, _ in p['pieces']]         # 2026-12-24: the figure showed all six of his, the save gets the chain
         if p.get('ownBody'):
             lk['ownBody'] = True
         if p.get('hostess'):

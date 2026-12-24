@@ -161,10 +161,18 @@ def part_write(job):
             if kind == 'piercings' and face or kind in (st.get('blocked') or {}):   # (2026-12-23: a kind read() says is blocked: part 'blocked')
                 continue
             free = [r for r in offered(who, kind) if r['id'] not in now[who]]
+            tag = '%s %s %s' % (name, who, kind)
+            if face:                                       # 2.2.0: a make-up that draws Lucia's own brows never goes on another person's face: refused, nothing written
+                for r in (r for r in free if r['id'] in K.D.OWN_FACE):
+                    try:
+                        K.apply(b, {who: {'on': [r['id']]}})
+                        tell(False, '%s on %s: went on over another face' % (tag, r['id']))
+                    except K.CosmeticsError as e:
+                        tell(e.code == 'look_face' and e.who == who and e.piece == r['id'], '%s on %s: %s %s' % (tag, r['id'], e.code, e.detail))
+                free = [r for r in free if r['id'] not in K.D.OWN_FACE]
             if len(free) < 2:
                 continue
             a, z = rnd.sample(free, 2)
-            tag = '%s %s %s' % (name, who, kind)
             try:
                 o1, log = K.apply(b, {who: {'on': [a['id']]}})
             except K.CosmeticsError as e:
@@ -264,6 +272,12 @@ def part_prepare(job):
             tell(False, tag + ': swap + cosmetics: %s' % o1.code)
             continue
         tell(set(pick[who]['on']) <= worn(o1)[who], tag + ': on over a swap in the same Prepare (%s)' % looks[0])
+        # 2026-12-24: the same person put on once more (Niko Bellic's recipe writes whole records: his second time took the own grill off)
+        for look in [looks[0]] + ['hitman'] * (who == 'jason'):
+            n1 = o1 if look == looks[0] else A.prepare(b, {'changes': [A.look(b, nth, look)], 'cosmetics': pick})[0]
+            n2 = A.prepare(n1, {'changes': [A.look(n1, nth, look)]})[0] if isinstance(n1, bytes) else n1
+            tell(isinstance(n1, bytes) and set(pick[who]['on']) <= worn(n2 if isinstance(n2, bytes) else n1)[who] and (isinstance(n2, bytes) or n2.code == 'no_change'),
+                 tag + ': still on when %s is put on once more (%s)' % (look, 'written' if isinstance(n2, bytes) else getattr(n2, 'code', n2)))
         g = T.game_saves(o1, nth)
         tell(set(pick[who]['on']) <= worn(g)[who], tag + ': still on after a save in the game')
         o2, _ = A.prepare(g, {'changes': [A.look(g, nth, looks[1])]})

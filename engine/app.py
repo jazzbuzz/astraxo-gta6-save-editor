@@ -109,7 +109,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.2.1'
+VERSION = '2.2.2'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -3640,7 +3640,7 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
     data, bb_n = _barber_apply(data, barber, raw, pol)   # 2026-12-14: hair, beards, brows and lashes by name, Save Garage's Barber, Trial
     _nails_clash(raw, parts, cosmetics)   # 2026-12-23 (COSFIG): long nails and the shop's polish never both by chance
     bb_n += hb_n
-    data, cs_n = _cosmetics_apply(raw, data, cosmetics, pol)   # 2.2.0: the shop's grillz, nails, make-up, piercings (engine/cosmetics.py), Trial
+    data, cs_n = _cosmetics_apply(raw, data, cosmetics, pol, changes)   # 2.2.0: the shop's grillz, nails, make-up, piercings (engine/cosmetics.py), Trial
     data, lp_again = _parts_again(data, changes, parts, raw, slot, barber)   # 2.2.0: those that were on the own look before a swap
     data, lp_n, lp_keep = _parts_apply(data, parts, raw, slot, barber)   # 1.2.7: parts of other characters (engine/look_parts.py), Trial
     data = _barber_groom_again(data, barber, lp_n, raw, pol)   # 2026-12-23: brows and lashes picked also on the records the parts gave hair
@@ -4762,14 +4762,14 @@ def _cosmetics_off(b, choice, changes):
         return b                                                     # (the cosmetics step below says what is wrong)
 
 
-def _cosmetics_apply(raw, data, choice, pol=None):
+def _cosmetics_apply(raw, data, choice, pol=None, changes=None):
     """(new bytes, pieces put on or taken off) for the Prepare's 'cosmetics'; over a look change of this Prepare also what the save wore
     (cosmetics.carry). Right after the barber's picks: on the face and hair this Prepare ends with, and before the parts of other
     characters, which compare the looks with the save as it came and keep their way back from there. Refused: Fail('cosmetics_<code>')
     with who, kind and piece."""
     import cosmetics
     try:
-        out, done = cosmetics.prepare(raw, data, choice, items_max=money_policy(pol).get('items_max_new') if 'release' in (pol or {}) else None)   # 2026-12-23: the app's Items rule
+        out, done = cosmetics.prepare(raw, data, choice, changes, items_max=money_policy(pol).get('items_max_new') if 'release' in (pol or {}) else None)   # 2026-12-23: the app's Items rule
     except cosmetics.CosmeticsError as e:
         f = Fail('cosmetics_' + e.code, 'Shop cosmetics: %s%s.' % (e.code.replace('_', ' '), (' (%s)' % e.piece) if e.piece else ''))
         f.why, f.piece = e.code, e.piece
@@ -5460,7 +5460,8 @@ def _clothes_kept(raw, data, changes, npcdress, npcwear, takeout, pol=None, wear
                 continue                             # "Take the clothes off: show its own body" (a monster): nothing goes on again
             npc = c.get('npc') if isinstance(c.get('npc'), dict) else {}
             theirs = {x[0] for x in npc.get('outfit') or [] if isinstance(x, (list, tuple)) and x} if c['look'] == 'npc' else stay_on._clothes(c['inv'], c['look'])
-            looks[c['inv']] = (c['look'], theirs if c.get('clothes', True) else set())
+            # 2026-12-24: a person that comes only whole (Niko Bellic) has its own clothes on whatever was asked: none of the player's go over them
+            looks[c['inv']] = (c['look'], theirs if c.get('clothes', True) or stay_on.whole(c['inv'], c['look']) else set())
             own[c['inv']] = c.get('own') if c.get('here', True) else None
     if not looks:
         return data
@@ -12684,6 +12685,11 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.2.2': [   # 2026-12-24 small repairs after the last long tests
+        ('Fixed', 'Niko Bellic (Trial): put on Jason a second time, he no longer takes off Jason’s own teeth grill.'),
+        ('Fixed', '3D figure: with only a new face, it stands in your character’s own body, as in the save.'),
+        ('Fixed', '3D figure: Kodak with his clothes shows what the save gets: his chain, over your own clothes.'),
+    ],
     '2.2.1': [   # 2026-12-23 (the owner's picture: the left menu inside Astra XO showed only the steps, two by two)
         ('Fixed', 'The left menu in Astra XO is complete again: My saves, Community, Save Doctor, Restore, your account and the language.'),
         ('Fixed', 'Body Sliders: the first slider no longer runs out of its box.'),
@@ -13175,6 +13181,17 @@ WHATS_NEW = {
 # 2026-12-23 (first-time users: the What's new window stayed English in every language): the notes of a version in the page's
 # other nine languages, line for line as in WHATS_NEW (no credits). A version without them shows its English notes.
 WHATS_NEW_WORDS = {
+    '2.2.2': {
+        'zh': ['Niko Bellic（试用）：再次换给 Jason 时，不再摘掉 Jason 自己的牙套。', '3D 人物：只换脸时，身体是角色自己的身体，和存档里一样。', '3D 人物：Kodak 带上他的衣服时，显示存档里真正会有的样子：他的项链，配你自己的衣服。'],
+        'zh-TW': ['Niko Bellic（試用）：再次換給 Jason 時，不再摘掉 Jason 自己的牙套。', '3D 人物：只換臉時，身體是角色自己的身體，和存檔裡一樣。', '3D 人物：Kodak 帶上他的衣服時，顯示存檔裡真正會有的樣子：他的項鍊，配你自己的衣服。'],
+        'ja': ['Niko Bellic（お試し）：ジェイソンにもう一度入れ替えても、ジェイソンの歯のグリルが外れなくなりました。', '3D の人形：顔だけを替えたとき、セーブと同じように自分のキャラクターの体で立ちます。', '3D の人形：Kodak を服つきで選ぶと、セーブに入るとおりに見えます。彼のチェーンと、あなたの服です。'],
+        'ko': ['Niko Bellic(시험판): 제이슨에게 다시 적용해도 제이슨의 치아 그릴이 빠지지 않아요.', '3D 모형: 얼굴만 바꾸면 세이브와 똑같이 내 캐릭터의 몸으로 서 있어요.', '3D 모형: Kodak을 옷과 함께 고르면 세이브에 들어가는 그대로 보여요. 그의 체인과 내 옷이에요.'],
+        'es': ['Niko Bellic (prueba): si se lo pones a Jason otra vez, ya no le quita su propio grill de los dientes.', 'Figura 3D: solo con una cara nueva, lleva el cuerpo propio de tu personaje, como en la partida.', 'Figura 3D: Kodak con su ropa muestra lo que recibe la partida: su cadena, sobre tu propia ropa.'],
+        'pt-BR': ['Niko Bellic (teste): colocado no Jason outra vez, ele não tira mais o grill dos dentes do Jason.', 'Figura 3D: só com um rosto novo, ela fica com o corpo do seu personagem, como no save.', 'Figura 3D: Kodak com as roupas dele mostra o que o save recebe: a corrente dele, sobre as suas roupas.'],
+        'de': ['Niko Bellic (Test): Ein zweites Mal auf Jason gesetzt, nimmt er ihm nicht mehr seinen eigenen Zahn-Grill ab.', '3D-Figur: Nur mit einem neuen Gesicht steht sie im eigenen Körper deiner Figur, wie im Spielstand.', '3D-Figur: Kodak mit seiner Kleidung zeigt, was der Spielstand bekommt: seine Kette über deiner Kleidung.'],
+        'fr': ['Niko Bellic (essai) : mis sur Jason une deuxième fois, il ne lui enlève plus son propre grillz.', 'Figure 3D : avec seulement un nouveau visage, elle garde le corps de votre personnage, comme dans la sauvegarde.', 'Figure 3D : Kodak avec ses vêtements montre ce que reçoit la sauvegarde : sa chaîne, sur vos vêtements.'],
+        'ru': ['Niko Bellic (тест): при повторной замене Джейсона его собственный грилз больше не пропадает.', '3D-фигура: только с новым лицом она стоит в собственном теле вашего персонажа, как в сохранении.', '3D-фигура: Kodak со своей одеждой показывает то, что получит сохранение: его цепь поверх вашей одежды.'],
+    },
     '2.2.1': {
         'zh': ['Astra XO 左侧菜单恢复完整：我的存档、社区、存档医生、恢复我的存档、用户账号和语言都回来了。', '身体滑块：第一个滑块不再超出边框。'],
         'zh-TW': ['Astra XO 左側選單恢復完整：我的存檔、社群、存檔醫生、恢復我的存檔、使用者帳號和語言都回來了。', '身體滑桿：第一個滑桿不再超出邊框。'],

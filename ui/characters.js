@@ -432,8 +432,16 @@
     // the body before the sliders: the one a picked look brings (a look of face and hair only keeps the save's), else the save's
     function base(n) {
       const r = ctx.row(n), l = P[n] && P[n] !== 'own' ? lookOf(n, P[n]) : null;
-      if (P[n] === 'own') return ctx.kept(n)?.shape && typeof ctx.kept(n).shape === 'object' ? ctx.kept(n).shape : {};   // 1.2.7: what "Back to" brings (engine: kept.shape)
-      return l && l.body !== false && takesBody(n) ? l.shape || l.shapeRead || {} : r?.shape || {};   // 1.2.7 shapeRead: what a two-kit look shows
+      const mine = () => ctx.kept(n)?.shape && typeof ctx.kept(n).shape === 'object' ? ctx.kept(n).shape : {};   // 1.2.7: what "Back to" brings (engine: kept.shape)
+      if (P[n] === 'own') return mine();
+      if (l && l.body !== false && takesBody(n)) return l.shape || l.shapeRead || {};   // 1.2.7 shapeRead: what a two-kit look shows
+      return l && r && !asOn(n, r, l) ? mine() : r?.shape || {};
+    }
+    // 2026-12-24: for one who brings no body (a street person, only a face): is it there as it is, or does another person (or other parts) come off first?
+    // Then the own body is under it, as with "Back to" (engine: characters._one, off); the figure went on in the sliders of whoever was on
+    function asOn(n, r, l) {
+      const t = r.took, v = window.NpcParts?.value(n, l) || null, all = p => [...(p || [])].sort().join();
+      return r.now === 'own' && !t || (t ? t.look : r.crowd || r.now) === l.id && (v ? !!t && all(v) === all(t.parts) : !t);
     }
     // what "Reset body" gives, or null where there is nothing to go back to (parts of a look; a look with two kits on one layer)
     function resetTo(n) {

@@ -29,6 +29,13 @@ def figure(A, b, nth, look, clothes):
     A.put(b)
     now = [[k, p] for k, _, p in next(x['on'] for x in W.read(b) if x['inv'] == nth)]
     d = A.app._next_swap(A.slot, b, nth)
+    puts = next((x.get('puts') for x in C.looks() if x['inv'] == nth and x['id'] == look), None) if clothes else None
+    if puts:                                                                                 # base(), a look of whose clothes only a part goes on (Kodak's chain): over what is
+        if d.get('theirs'):                                                                  # worn then (nextNow), like a piece put on (2026-12-24)
+            own, put = [[k, p] for k, _, p in A.app.own_now(A.slot['file'], nth)['worn']], [x for x in now if x[0] in d['stays']]
+            now = over(nth, own, put) + put
+        s = W._state(W.NW._sections(b)[1], *W.NW._sections(b)[5:7], nth); new = [[k, W._place(nth, s, k)] for k in puts]
+        return {k for k, _ in over(nth, now, new)} | set(puts), new
     if clothes:                                                                              # base(), a look that brings its clothes
         new = [[k, W.place_of(nth, k)] for k in sorted(SO._clothes(nth, look))]
         s = W._state(W.NW._sections(b)[1], *W.NW._sections(b)[5:7], nth)
@@ -60,7 +67,8 @@ def one(job):
     for k in kits:                                                                           # shop pieces put on over them, one by one (a piece that can't go on: left)
         r, _ = A.prepare(made, {'wearNow': [{'inv': nth, 'on': [[k, W.way_of(nth, k) or '44e21c90']], 'off': []}]})
         made = made if isinstance(r, Exception) else r
-    for look, clothes in ((rnd.choice([x for x in dressed if x != a] or dressed), True), (rnd.choice([x for x in plain if x != a]), False)):
+    parts = [x['id'] for x in looks if x.get('puts') and x['id'] != a]                       # (Kodak: every time, one of whose clothes goes on)
+    for look, clothes in ((rnd.choice([x for x in dressed if x != a] or dressed), True), (rnd.choice([x for x in plain if x != a]), False), *((x, True) for x in parts)):
         tag = '%02d %s %s%s +%s -> %s%s' % (n, T.WHO[nth], a, ' dressed' if a in dressed else '', ','.join(kits), look, ' dressed' if clothes else '')
         fig, new = figure(A, made, nth, look, clothes)
         r, _ = A.prepare(made, {'changes': [A.look(made, nth, look, clothes)]})

@@ -634,10 +634,12 @@ def _heads(c, who):
     return [k for k, _ in c['recs'][BASE_REC][1] if int(k, 16) in BB.LOOK_HEADS[who] or CLD.OWN[who].get(k) == 'head']
 
 
-def carry(raw, data):
+def carry(raw, data, again=()):
     """{who: {'on': [id], 'off': [id]}}: where the base look's grill or nail polish of `data` (after this Prepare's looks) is not
     what `raw` (the save before them) wore, the way back to it (module docstring OVER A CHARACTER SWAP). Only for a character whose face
-    changed between the two; {} when nothing is to be done or a save cannot be read (the writers say so then)."""
+    changed between the two, or (again, 2026-12-24) whose same look this Prepare wrote once more: Niko Bellic's recipe takes the place of
+    whole records, so put on a second time it left the player's own grill out. Then a piece only comes back, none goes off. {} when nothing
+    is to be done or a save cannot be read (the writers say so then)."""
     try:
         _, t0, i0 = _texts(raw)
         _, t1, i1 = _texts(data)
@@ -652,7 +654,8 @@ def carry(raw, data):
             a, z = _char(t0, inv0, who), _char(t1, inv1, who)
         except CosmeticsError:
             continue
-        if _heads(a, who) == _heads(z, who):
+        same = _heads(a, who) == _heads(z, who)
+        if same and who not in again:
             continue
         on, off = [], []
         for kind in CARRY:
@@ -661,7 +664,7 @@ def carry(raw, data):
                 continue
             if was:
                 on.append(was[0])
-            else:
+            elif not same:
                 off += now
         if on or off:
             out[who] = {'on': on, 'off': off}
@@ -671,7 +674,8 @@ def carry(raw, data):
 def prepare(raw, data, choice, changes=None, items_max=None):
     """_patch_one's step (app.py): carry() over a look change of this Prepare, then the page's choice (it wins for its kinds).
     -> (bytes, log)."""
-    want = carry(raw, data) if raw is not data else {}
+    again = {WHO[c['inv']] for c in changes or [] if isinstance(c, dict) and c.get('src') == 'characters' and c.get('inv') in (0, 1) and c.get('look') not in (None, 'own')}
+    want = carry(raw, data, again) if raw is not data else {}
     if choice is not None and not isinstance(choice, dict):
         raise CosmeticsError('bad_request')
     for who, c in (choice or {}).items():

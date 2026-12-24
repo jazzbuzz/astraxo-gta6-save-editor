@@ -132,6 +132,22 @@ module.exports = async function swapPageChecks({createHarness, check, Element, S
     await Y.press('.np-face'); check(!Y.el('ch-slgone-0') && !Y.el('ch-slkeep-0'), '... only her face: the own body stays with its sliders, nothing to say');
     const Z = await make({row:{now:'viper', shape:{[sl.id]:kit}, lookShape:{[sl.id]:kit}}}); await Z.press('#ch-0-vicki'); check(!Z.el('ch-slgone-0'), '... and the body of whoever is on now is not the user’s sliders'); }
 
+  // ---- 7b. 2026-12-24: another person is on, and the next one brings no body (a street person, only a face): the own body is under it, as in the save
+  { const h = createHarness(true, new Map(), false, '&ch=1', false, [], [...STUDIO_JS.filter(f=>!CS.includes(f)), ...CS]); await settle(2); const S = h.sandbox, st = S.SaveDemo.create('edit').state;
+    const looks = st.characters.looks.filter(y=>y.inv === 0), sl = st.characters.body.sliders[0], [K1, K2, K3] = [sl.opts[0][1], sl.opts.at(-1)[1], sl.opts[1][1]]; let row = null, kept = null;
+    Object.assign(looks.find(y=>y.id === 'mandy'), {body:true, shape:{[sl.id]:K3}}); const none = looks.find(y=>y.body === false && y.id !== 'mandy') || Object.assign(looks.find(y=>y.id === 'andrea'), {body:false}), own = st.slots[0].items.find(i=>i.kind === 'characters' && i.inv === 0);
+    const ctx = {esc:String, icon:()=>'', face:()=>'', who:['Lucia', 'Jason'], blocked:()=>false, lang:()=>'en', trial:()=>'', trialTag:()=>'', looks:()=>st.characters.looks, body:()=>st.characters.body, folk:()=>[], redraw:()=>{}, changed:()=>{}, row:n=>n ? null : row, seen:()=>false, wearsNow:()=>0, kept:()=>kept, marks:()=>false};
+    const page = S.CharactersTab(new Proxy(ctx, {get:(o, k)=>k in o ? o[k] : ()=>null})), click = (a, d = {})=>page.click(a, {dataset:{who:'0', ...d}}), at = ()=>(page.body.base(0) || {})[sl.id] || '';
+    const pick = (id, take) => { page.clear?.(0); S.NpcParts.clear(0); if (id) { click('chPick', {look:id}); if (take) { S.NpcParts.pick(0, looks.find(y=>y.id === id), take); } } };
+    const on = (now, took = null, again = false) => { row = {...own, now, took, again, clothes:false, shape:{[sl.id]:K1}, lookShape:{}}; }, K = {at:1795332060, slot:'x', here:true, same:false, shape:{[sl.id]:K2}}, got = [];
+    for (const [now, took, copy, id, take, want, again] of [['own', null, null, 'mandy', ['face'], K1], ['own', null, null, none.id, null, K1], ['vicki', null, K, 'mandy', ['face'], K2], ['vicki', null, K, none.id, null, K2], ['vicki', null, K, 'mandy', null, K3], ['vicki', null, K, 'own', null, K2],
+      ['vicki', null, null, 'mandy', ['face'], ''], ['vicki', null, K, 'vicki', ['face'], K2], [none.id, null, K, none.id, null, K1, true], ['mixed', {look:'vicki', parts:['body']}, K, 'mandy', ['face'], K2], ['mandy', {look:'mandy', parts:['face']}, K, 'mandy', ['face'], K1], ['mixed', null, K, none.id, null, K2]]) {
+      kept = copy; on(now, took, !!again); pick(id, take); if (at() !== want || page.pick(0) !== id) got.push([now, took?.parts, !!copy, id, take, 'gives', at(), 'wanted', want, page.pick(0)]); }
+    check(!got.length && new Set([K1, K2, K3]).size === 3, 'Swap page: another person is on and the next one brings no body: the figure stands on the own body, as the save will', got); }
+  { const X = await make({studio:true}), {press, next, g} = X, L = () => g.sandbox.LookBuilder._state.look[0], to = async () => { await press('#cat-lookbuilder'); return [L().face, L().dressed, J(L().take)]; };
+    await press('#ch-0-vicki'); const c1 = next(0), whole = await to(); X.force('edCat', {cat:'characters'}); await settle(); await press('.np-face'); const c2 = next(0), face = await to();
+    check(c1.clothes === true && whole.join() === 'vicki,true,null' && J(c2.take) === '["face"]' && face.join('|') === 'vicki|false|["face"]', 'Swap page: only the face of Vicki: on the figure too the own clothes stay on', [c1, whole, c2, face]); }
+
   // ---- 8. pieces picked before, then a person; whom the note does not concern (a small page of its own: who, what is worn, what they bring)
   { const h = createHarness(true, new Map(), false, '&ch=1', false, [], [...STUDIO_JS.filter(f=>!CS.includes(f)), ...CS]); await settle(2); let worn = 2, blocked = false; const S = h.sandbox, st = S.SaveDemo.create('edit').state, C = S.CharactersTab.COPY.en;
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c])), rows = [0, 1].map(n=>st.slots[0].items.find(i=>i.kind === 'characters' && i.inv === n));

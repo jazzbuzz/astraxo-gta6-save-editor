@@ -402,7 +402,10 @@ def _in_two(b, data_dir, changes, hair):
     _W['why'] = ''
     code, out, _ = _job(b, d, changes, None)
     if code == 'none':
-        code, out, _ = _job(out, d, [], hair)
+        code, first = 'none', out
+        code, out, _ = _job(first, d, [], hair)
+        if code == 'no_change':                              # (the hair wished is the one the look has already: the save of the first Prepare is the result)
+            code, out = 'none', first
     return code, out, _W.get('why', '')
 
 
@@ -426,6 +429,59 @@ def _alike(x, y):
     return got[0] == got[1]
 
 
+def _in_order(b, out, inv, recs=True):
+    """2.2.0 STAYS ON (stay_on.py, at_risk): the one thing a Prepare that touches a look may change for a character it was not asked about: where a look an
+    older version put on would lose pieces at the next save in the game, its drawing list is put in order. By this test's own reading, None or
+    what is wrong: only the drawing list differs; every record in it is an old one, byte for byte; the game's own places 0..11 and 22 hold what they
+    held; what went out is body shape (LEAN) or what the demon's own save has no record for, and every one of those pieces is still in a look
+    record; and fewer of the main pieces are at risk than before. recs=False: the look records may differ (judged elsewhere)."""
+    import characters as C
+    import npcwear as NW
+    import play_as as PA
+    import stay_on
+    skip = {PA.K_HEAD} | (set() if recs else {PA.K_RECS})
+    (r0, _, e0), (r1, _, e1) = records(b, inv), records(out, inv)
+    if {k: v for k, v in e0.items() if k not in skip} != {k: v for k, v in e1.items() if k not in skip}:
+        return 'more than the drawing list'
+    a, z = ([bytes(x) for x in C.CL.worn_state(C._text_of(s, PA.SEC), C.WHO[inv])['cache'][1]] for s in (b, out))
+    n0, n1 = (collections.Counter(x for x in s if x != stay_on.BLANK) for s in (a, z))
+    if n1 - n0:
+        return 'a drawing record that was not there'
+    if [a[i] for i in (*range(12), 22)] != [z[i] for i in (*range(12), 22)]:
+        return 'the places of the game'
+    have = {k for ks in r1.values() for k, _ in ks}
+    gone = {NW._kitid(x) for x in n0 - n1}
+    if gone - set(NW.sliders()) - stay_on.recordless({k for ks in r0.values() for k, _ in ks}):
+        return 'a record went out that is neither body shape nor one the demon has none of: %s' % sorted(gone - set(NW.sliders()))[:4]
+    if gone - have:
+        return 'a record went out whose piece is in no look record'
+    late = [[k for r in stay_on.late(s, (inv,)) for k in r['late'] if k['group'] <= 2] for s in (b, out)]
+    main = [{k['kit'] for k in x} for x in late]
+    # (2026-12-24, the demon save's costume: its horns, claws and trousers came to a safe place, a piece without a name went out of one)
+    if not (main[1] < main[0] or len(main[1]) < len(main[0]) and not any(k['name'] or k['role'] for k in late[1])):
+        return 'not fewer main pieces at risk: %s' % main
+    return None
+
+
+def _order_only(b, out, rows):
+    """The save differs in nothing but the order of the body pieces in the look records of a person that is on: '' or what else differs."""
+    import characters as C
+    import play_as as PA
+    n0, s0 = sections(b)
+    n1, s1 = sections(out)
+    if n0 != n1 or {n0[k] for k in range(len(n0)) if s0[k] != s1[k]} != {PA.SEC}:
+        return 'other sections'
+    for inv in (0, 1):
+        (r0, _, e0), (r1, _, e1) = records(b, inv), records(out, inv)
+        if set(r0) != set(r1) or {k: v for k, v in e0.items() if k != PA.K_RECS} != {k: v for k, v in e1.items() if k != PA.K_RECS}:
+            return 'more than the look records of %s' % C.WHO[inv]
+        for k in r0:
+            x, y = r0[k], r1[k]
+            if x != y and (rows[inv]['now'] == 'own' or sorted(x) != sorted(y) or [t for t in x if t[0] not in C.CL.SLIDER_KITS] != [t for t in y if t[0] not in C.CL.SLIDER_KITS]):
+                return 'the record %08x of %s' % (k, C.WHO[inv])
+    return ''
+
+
 def _same_again(x, y):
     """A look with its hair picked once more: the same save but for the order of the pieces and of their drawing records (stay_on.same) and
     the item numbers of the Barber's rows."""
@@ -445,6 +501,7 @@ def w_combo(task):
     import money
     import play_as as PA
     import save_doctor
+    import stay_on
     from sgx import jsonedit as je
     app = _W['app']
     path, wish, n = task['path'], task['wish'], task['n']
@@ -480,6 +537,13 @@ def w_combo(task):
             elif code == 'none' and not _alike(out, two[1]):
                 bad('hair and look in one Prepare: not the save of two')
         res['outcome'] = code
+        if want == 'no_change' and code == 'none' and any(w.get('shape') is not None for w in wish.get('body', {}).values()) and not _order_only(b, out, rows):
+            # 2026-12-24: on a person an older version put on, "the own body" that is on already is written once more in the order of today: the
+            # same pieces everywhere, and once more is no change
+            if _job(out, data_dir, _changes(_rows(_items(out)), wish), hair)[0] != 'no_change':
+                bad('the same body once more', 'not no_change')
+            res['undo'] = 'same but the slider kits’ order on a look (nothing else was asked)'
+            return res
         if want:
             if code != want or out is not None:
                 bad('refusal', 'wanted %s, got %s' % (want, code))
@@ -559,9 +623,14 @@ def w_combo(task):
         if len(out) % 16:
             bad('length not a multiple of 16', len(out))
         asked = {int(i) for i in wish.get('body', {})} | {C.WHO.index(w) for w in (hair or {})}
+        risk = {inv for inv in (0, 1) if stay_on.at_risk(b, inv)}      # 2.2.0: a look an older version put on, of which the next save in the game would take pieces off
         for inv in (0, 1):
             if inv not in asked and entry_raw(b, inv) != entry_raw(out, inv):
-                bad('the other character changed', inv)
+                why = _in_order(b, out, inv) if inv in risk and looks_moved else 'its look was not at risk'
+                if why:
+                    bad('the other character changed', (inv, why))
+                else:
+                    res['ordered'] = True
         for inv in asked:
             r0, f0, e0 = records(b, inv)
             r1, f1, e1 = records(out, inv)
@@ -569,7 +638,11 @@ def w_combo(task):
             if w.get('look') is None:
                 skip = {PA.K_RECS} | ({'$0xcabbe057'} if (hair or {}).get(C.WHO[inv]) else set())
                 if {k: v for k, v in e0.items() if k not in skip} != {k: v for k, v in e1.items() if k not in skip}:
-                    bad('outside the look records something changed', inv)
+                    why = _in_order(b, out, inv, recs=False) if inv in risk and looks_moved and not (hair or {}).get(C.WHO[inv]) else 'its look was not at risk'
+                    if why:
+                        bad('outside the look records something changed', (inv, why))
+                    else:
+                        res['ordered'] = True
                 if not (hair or {}).get(C.WHO[inv]) and any(r0[k] != r1.get(k) for k in r0 if k not in f0):
                     bad('a record without a face changed (sliders alone)', inv)
             for k in f1:
@@ -642,8 +715,7 @@ def w_combo(task):
         if code3 != 'none':
             bad('undo refused', (code3, _W.get('why', '')[:120]))
             return res
-        import money
-        import stay_on                                           # 2.2.0 STAYS ON: a Prepare with a look also puts the drawing records into
+        # 2.2.0 STAYS ON: a Prepare with a look also puts the drawing records into
         looks = sorted({c['inv'] for c in undo if c['look'] is not None}  # the places the game keeps (the same records, another order:
                        | {int(i) for i, w in wish.get('body', {}).items() if w.get('look') is not None})      # test_stay_on); sliders and
         try:                                                     # hair alone leave the order as it is: then the first bytes themselves
@@ -653,7 +725,7 @@ def w_combo(task):
         if back == b or back == rebuilt(b) or back in (first, rebuilt(first)):
             res['undo'] = 'exact'
         else:
-            res['undo'] = undo_kind(first, back, rows, bread, uhair)
+            res['undo'] = undo_kind(first, back, rows, bread, uhair, risk | set(looks), looks)
             if not res['undo'].startswith(('exact', 'same')):
                 bad('undo is not the first bytes', res['undo'])
         return res
@@ -709,7 +781,46 @@ def _one_hair_before(b, who, kind, bread):
     return len(seqs) <= 1 and (not row or row == [_offer_row(who, kind, worn)])
 
 
-def _same_items(t0, t1, b, back, uhair, two):
+def _ink_anew(t0, t1, b, back, looks):
+    """2.2.0 TATTOOS STICK (app._tattoos_kept): a tattoo worn stays on over another person. The writer takes the tattoo rows out and puts them in
+    as the game keeps them (together, the worn one last), so after the way back they have new item numbers. -> the two inventories without those
+    rows (what is left must be the same: the caller), or None where that is not all: a character without a look in this wish, a tattoo more or
+    less, another value in a row, or an old number that anything else in the save names."""
+    import characters as C
+    import money
+    from sgx import guns, items
+    INK, new, out = 0x1e13e02c, 0, []                        # joaat('slotid_tattoo')
+    seen = []
+    for t in (t0, t1):
+        top, invs = guns._inventories(t)
+        top, invs = json.loads(json.dumps([{k: v for k, v in top.items() if v is not invs}, invs]))
+        for inv in (0, 1):
+            mine = invs[guns.NTH[C.WHO[inv]]]
+            cols = {k: v if isinstance(v, list) else v['$data'] for k, v in mine[guns.LISTS[0]].items()}
+            at = [n for n, s in enumerate(cols[money.K_SLOT]) if int(s) & 0xffffffff == INK]
+            seen.append((sorted(tuple(str(c[n]) for k, c in cols.items() if k != items.G) for n in at), [cols[items.G][n] for n in at]))
+            its = mine[money.K_ITEMS] if isinstance(mine[money.K_ITEMS], list) else mine[money.K_ITEMS]['$data']
+            gone = {(n << 4) | 1 for n in at}
+            left = [x if int(x) & 15 != 1 else x - (sum(n < int(x) >> 4 for n in at) << 4) for x in its if int(x) not in gone]
+            if len(its) - len(left) != len(at):
+                return None
+            its[:] = left
+            for c in cols.values():
+                c[:] = [x for n, x in enumerate(c) if n not in set(at)]
+        out.append((top, invs))
+    for inv in (0, 1):
+        (r0, g0), (r1, g1) = seen[inv], seen[inv + 2]
+        if r0 != r1:
+            return None
+        if sorted(g0) != sorted(g1):
+            old = [str(g).encode() for g in g0 if g not in g1]
+            if inv not in looks or len(set(g1)) != len(g1) or any(b.count(g) != 1 or g in back for g in old):
+                return None
+            new += len(old)
+    return out if new else None
+
+
+def _same_items(t0, t1, b, back, uhair, two, parsed=None):
     """The two inventories hold the same but for the Barber's rows: every character's main list the same rows once the Barber's
     rows (hairstyle, hair colour, beard, beard colour) are left out (an item number may be new: the Barber's re-bought rows), the
     other lists the same. The Barber's rows themselves: the same, or other ones only for a kind of hair (a) where the save held two
@@ -719,7 +830,7 @@ def _same_items(t0, t1, b, back, uhair, two):
     from sgx import guns
     from sgx164 import barber as B161
     try:
-        (top0, i0), (top1, i1) = guns._inventories(t0), guns._inventories(t1)
+        (top0, i0), (top1, i1) = parsed or (guns._inventories(t0), guns._inventories(t1))      # (parsed: _ink_anew, without the tattoos)
         mine = {guns.NTH[C.WHO[inv]] for inv in (0, 1)}
         if len(i0) != len(i1) or any(x != y for n, (x, y) in enumerate(zip(i0, i1)) if n not in mine):
             return None
@@ -760,14 +871,22 @@ def _same_items(t0, t1, b, back, uhair, two):
         return None
 
 
-def undo_kind(b, back, rows, bread, uhair):
+def undo_kind(b, back, rows, bread, uhair, risk=(), looks=()):
     """What the undo gave, when not the same bytes: 'same ...' (allowed, counted apart) or 'differs: ...' (a failure).
     - the Barber's new rows get new item numbers (the game numbers every bought item): numbers of 12 or more digits in the inventory;
     - a save that held two hairs of one kind before (two records, or the Barber's row and the worn hair, disagree): the undo gives the
       worn one everywhere; then only the kits of that kind, the row's item and its number may differ;
     - sliders moved on a look (or parts of one): the same kits, only the order of the slider kits in a record (a look's writer put them
-      among its body; the sliders' writer puts them together)."""
+      among its body; the sliders' writer puts them together);
+    - 2.2.0, repaired for good, so the way back keeps the repair: the drawing list of a look that was at risk (_in_order), and the player's own
+      make-up and the headband of her braids that an older version left lying over ANOTHER person's face (game_face.py): out, nothing in;
+    - the headband that goes with her braids when she gets another hairstyle (game_face.SECOND). The braids picked again come without it; the
+      card "your hair before" brings both back byte for byte (test_hair_before);
+    - new item numbers of the tattoo rows, where a worn tattoo stayed on over another person (_ink_anew);
+    - a worn outfit that holds the hairstyle but no colour (looks of older versions): a colour picked goes beside it, the one of the head.
+    Several of them at once are allowed too: each one is taken out by its own rule, and what is left must be the same."""
     import characters as C
+    import game_face as GF
     import money
     import play_as as PA
     n0, s0 = sections(b)
@@ -780,6 +899,13 @@ def undo_kind(b, back, rows, bread, uhair):
         if s0[k] == s1[k]:
             continue
         if n0[k] == money.SEC_INV:
+            ink = _ink_anew(s0[k], s1[k], b, back, looks)
+            if ink:
+                got = '' if ink[0] == ink[1] else _same_items(None, None, b, back, uhair, two, ink) if uhair else None
+                if got is None:
+                    return 'differs: the inventory beside the tattoos'
+                notes |= {'the tattoos’ item numbers'} | ({got} if got else set())
+                continue
             a, z = re.split(rb'(-?\d+)', s0[k]), re.split(rb'(-?\d+)', s1[k])
             if len(a) != len(z) or a[0::2] != z[0::2]:
                 got = _same_items(s0[k], s1[k], b, back, uhair, two) if uhair else None
@@ -803,25 +929,119 @@ def undo_kind(b, back, rows, bread, uhair):
                 ra, fa, ea = records(b, inv)
                 rz, fz, ez = records(back, inv)
                 if {x: v for x, v in ea.items() if x != PA.K_RECS} != {x: v for x, v in ez.items() if x != PA.K_RECS}:
-                    return 'differs: %s’s entry outside the look records' % who
+                    why = _in_order(b, back, inv, recs=False) if inv in risk else 'its look was not at risk'
+                    if why:
+                        return 'differs: %s’s entry outside the look records (%s)' % (who, why)
+                    notes.add('the drawing list of a look at risk, in order')
                 kinds = {kind for (w, kind) in two if w == who}
                 kinds |= {'shade'} if 'beardColour' in kinds else set()
                 for r in ra:
                     if ra[r] == rz.get(r):
                         continue
                     x, y = ra[r], rz.get(r, [])
-                    if sorted(x) == sorted(y) and [t for t in x if t[0] not in C.CL.SLIDER_KITS] == [t for t in y if t[0] not in C.CL.SLIDER_KITS] \
-                            and rows[inv]['now'] != 'own':
+                    came = [t for t in y if t not in x]
+                    if r not in fa and 'colour' in (uhair or {}).get(who, {}) and [t for t in y if t not in came] == x and came \
+                            and came == [t for t in rz.get(PA.BASE, []) if C.CL._bkind(who, t[0]) == 'colour'] and any(C.CL._bkind(who, t[0]) == 'style' for t in x):
+                        notes.add('the hair’s own colour beside the hair in the worn outfit')
+                        continue
+                    look, shape = rows[inv]['now'] != 'own', C.CL.SLIDER_KITS
+                    may = set() if inv else GF.KITS | GF.SECOND_KITS if look else GF.SECOND_KITS if 'style' in (uhair or {}).get(who, {}) else set()
+                    over = [t for t in x if t[0] in may and t not in y]                              # (only out: one that came in stays in y and fails)
+                    hair = [[t for t in ks if C.CL._bkind(who, t[0]) in kinds] for ks in (x, y)]
+                    left = [[t for t in ks if t not in over and C.CL._bkind(who, t[0]) not in kinds] for ks in (x, y)]
+                    order = look and sorted(left[0]) == sorted(left[1]) and [t for t in left[0] if t[0] not in shape] == [t for t in left[1] if t[0] not in shape]
+                    if left[0] != left[1] and not order:
+                        return 'differs: %s record %08x (out %s, in %s%s)' % (who, r, [t[0] for t in x if t not in y][:8], [t[0] for t in y if t not in x][:8],
+                                                                             ', another order' if sorted(x) == sorted(y) else '')
+                    if left[0] != left[1]:
                         notes.add('the slider kits’ order on a look')
-                        continue
-                    strip = lambda ks: [t for t in ks if C.CL._bkind(who, t[0]) not in kinds]       # noqa: E731
-                    if kinds and strip(x) == strip(y):
+                    if over:
+                        notes.add('the own make-up that lay over another person' if look else 'the headband that went with her braids')
+                    if hair[0] != hair[1]:
                         notes.add('one hair where the save had two')
-                        continue
-                    return 'differs: %s record %08x' % (who, r)
         else:
             return 'differs: section %08x' % n0[k]
     return 'same but ' + ', '.join(sorted(notes)) if notes else 'differs: nothing?'
+
+
+def part_rules(saves):
+    """The rules the way back is judged with (undo_kind) see a wrong one: results made by hand, right ones and ones with a single fault each."""
+    import characters as C
+    import cosmetics as CO
+    import game_face as GF
+    import money
+    import play_as as PA
+    from sgx import items
+    from sgx164 import barber as B161
+    # the tattoo rows: all of them with new numbers is right for a character with a look in the wish; anything else is not
+    for p in saves:
+        t0 = C._text_of(_bytes(p), C.INV)
+        got = []
+        for inv in (0, 1):
+            toks = {k: items._array_tokens(t0, vs) for k, vs, _ in B161._inv_spans(t0, C.WHO[inv])[1]}
+            got.append((inv, toks, [n for n, s in enumerate(toks[money.K_SLOT]) if int(s) & 0xffffffff == 0x1e13e02c]))
+        inv, toks, at = max(got, key=lambda x: len(x[2]))
+        if len(at) >= 3:
+            break
+    else:
+        SKIP.append('rules: no picked save with three tattoos')
+        at = []
+    if at:
+        def put(t, key, rows):
+            cs = {k: vs for k, vs, _ in B161._inv_spans(t, C.WHO[inv])[1]}
+            have = items._array_tokens(t, cs[key])
+            return items._rewrite_array(t, cs[key], [rows.get(n, x) for n, x in enumerate(have)])
+        good = put(t0, items.G, {n: b'77%016d' % n for n in at})
+        ink = _ink_anew(t0, good, t0, good, [inv])
+        check(bool(ink) and ink[0] == ink[1], 'rules: tattoo rows with new numbers alone are the same inventory')
+        flag = toks[items.F][at[0]]
+        wrong = {'no look in the wish': (t0, good, t0, good, [1 - inv]),
+                 'another tattoo': (t0, put(good, items.I, {at[0]: b'123'}), t0, good, [inv]),
+                 'worn or not': (t0, put(good, items.F, {at[0]: b'false' if flag == b'true' else b'true'}), t0, good, [inv]),
+                 'a number the save names elsewhere': (t0, good, t0 + b' ' + toks[items.G][at[1]], good, [inv]),
+                 'the same number twice': (t0, put(good, items.G, {at[0]: b'77%016d' % at[1]}), t0, good, [inv])}
+        for what, a in wrong.items():
+            check(_ink_anew(*a) is None, 'rules: tattoo rows: seen: ' + what)
+        other = put(good, items.F, {next(n for n in range(len(toks[items.F])) if n not in at): b'true' if toks[items.F][next(n for n in range(len(toks[items.F])) if n not in at)] == b'false' else b'false'})
+        ink = _ink_anew(t0, other, t0, other, [inv])
+        check(bool(ink) and ink[0] != ink[1], 'rules: tattoo rows: a change of another row beside them is seen')
+    # the look records: only the headband may go with another hairstyle, on her own look
+    own = [{'now': 'own'}, {'now': 'own'}]
+    for p in saves:
+        b = _bytes(p)
+        kits = {x for x, _ in records(b, 0)[0].get(PA.BASE, [])}
+        if {'bd0ee48c', 'fe12bff8'} <= kits and not kits & GF.KITS:
+            break
+    else:
+        b = next((_bytes(p) for p, _ in save_files()[0] if (lambda k: {'bd0ee48c', 'fe12bff8'} <= k)({x for x, _ in records(_bytes(p), 0)[0].get(PA.BASE, [])})), None)
+    if b is None:
+        SKIP.append('rules: no save with the braids and their headband')
+        return
+    def without(kit):
+        s, t, _ = CO._texts(b)
+        recs = CO.CL._slots(t, 'lucia')
+        s.set_text(CO.LOOKS, CO._write_looks(t, 'lucia', {sl: [x for x in ks if x[0] != kit] for sl, (_, ks) in recs.items() if ks and any(x[0] == kit for x in ks)}))
+        return s.build()
+    bread, base = _barber_read(b), [x for x, _ in records(b, 0)[0][PA.BASE]]
+    skin = next(x for x in base if x not in C.CL.SLIDER_KITS and not C.CL._bkind('lucia', x) and x not in GF.KITS | GF.SECOND_KITS)
+    slider = next((x for x in base if x in C.CL.SLIDER_KITS), None)
+    band = without('fe12bff8')
+    style = {'lucia': {'style': 'bd0ee48c'}}
+    check(undo_kind(b, band, own, bread, style) == 'same but the headband that went with her braids', 'rules: the headband goes with her braids')
+    check(undo_kind(b, band, own, bread, {}).startswith('differs'), 'rules: seen: the headband gone without another hairstyle')
+    check(undo_kind(band, b, own, bread, style).startswith('differs'), 'rules: seen: a headband that came in')
+    for what, kit in (('a piece of her skin', skin), ('a body slider', slider)):
+        if kit:
+            check(undo_kind(b, without(kit), own, bread, style).startswith('differs'), 'rules: seen: %s gone with a new hairstyle' % what)
+    look = [{'now': 'vicki'}, {'now': 'own'}]
+    check(undo_kind(b, without(skin), look, bread, style).startswith('differs'), 'rules: seen: a piece gone from under another person')
+
+
+def w_rules(saves):
+    """part_rules in a worker, which has the editor's reads ready -> what it added to (PASS, FAIL, SKIP)."""
+    at = [len(x) for x in (PASS, FAIL, SKIP)]
+    part_rules(saves)
+    return [x[n:] for x, n in zip((PASS, FAIL, SKIP), at)]
 
 
 def w_apply(task):
@@ -1213,7 +1433,7 @@ def short(p):
 
 def main():
     import characters as C
-    n_wish, seed = arg('--n', 400), arg('--seed', 127)
+    n_wish, seed, parts = arg('--n', 400), arg('--seed', 127), arg('--parts', 'CD')      # (--parts D: the 400 wishes alone)
     workers = arg('--workers', max(2, min(20, (os.cpu_count() or 4) - 4)))
     # PART E runs Save Garage's own repository code (outside code): only when asked for with --sg or BODY_EDITOR_SG (review, 1.2.7)
     sg_repo = arg('--sg', os.environ.get('BODY_EDITOR_SG') or '')
@@ -1233,6 +1453,8 @@ def main():
             plat = collections.Counter(Path(p).read_bytes()[:4] for p in saves)
             print('picked: %d saves (%s); looks on them: %s' % (len(saves), dict(plat), sorted({tuple(states[p]) for p in saves})), flush=True)
             SKIP.append('B: one platform only: every readable save here is a PS5 save (JSAV); %d ASAV file(s) are still encrypted and cannot be read' % len(enc))
+            for mine, theirs in zip((PASS, FAIL, SKIP), pool.submit(w_rules, saves).result()):
+                mine.extend(theirs)
             # PART C
             tasks = []
             two = [x for x in C.looks() if x.get('noShape')]
@@ -1265,7 +1487,7 @@ def main():
                 tasks.append({'kind': 'again', 'path': own[k % len(own)], 'inv': inv, 'look': look})
             for p in own[:8]:
                 tasks.append({'kind': 'stays', 'path': p, 'inv': 0, 'look': 'briana'})
-            got = list(pool.map(w_apply, tasks, chunksize=2))
+            got = list(pool.map(w_apply, tasks, chunksize=2)) if 'C' in parts else []
             by = collections.defaultdict(list)
             for kind, name, ok, detail in got:
                 if name != 'skip':
@@ -1295,10 +1517,11 @@ def main():
             results = list(pool.map(w_combo, [dict(t, prep=prep[t['path']]) for t in wishes], chunksize=1))
             print('PART D done (%.0f s)' % (time.time() - T0), flush=True)
             fails = [r for r in results if r['fails']]
-            for r in fails[:12]:
+            for r in fails[:40]:
                 print('  #%d %s %s %s: %s' % (r['n'], short(r['path']), states[r['path']], json.dumps(r['wish'])[:400], r['fails'][:3]))
             used = {r['path'] for r in results}
             outcome = collections.Counter(r['outcome'] for r in results)
+            print('PART D: a look at risk put in order beside the wish: %d wishes' % sum(1 for r in results if r.get('ordered')))
             undo = collections.Counter((r['undo'] or '-') for r in results if r['outcome'] == 'none')
             secs = collections.Counter(','.join(r['sections']) for r in results if r['outcome'] == 'none')
             print('\n%-58s %s' % ('PART D', 'count'))
