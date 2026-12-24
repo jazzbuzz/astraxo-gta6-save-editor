@@ -34,7 +34,9 @@ module.exports = async function editAgainChecks({createHarness, check, ozServer}
       for (const m of src.matchAll(/(\bfunction )?\b(h\.leaveOk|leaveOk|AskBox\.ask|askBox)\(/g)) { if (m[1]) continue; const a = args(src, m.index + m[0].length), kind = m[2];
         if (kind === 'askBox' && !(a[0] || '').startsWith('{')) continue;          // (My saves' and the library list's own boxes in the page: their yes is a button of its own)
         if (kind === 'AskBox.ask' && f === 'app.js') continue;                    // (the window's own definition)
-        const goes = x => !!x && (/=>/.test(x) || /^(go|yes|again)$/.test(x)), go = kind === 'h.leaveOk' ? a[0] : a[1];
+        // 2026-12-24 Custom Build (ui/npc-wardrobe.js Delete: its yes is `gone`): a name counts when that very file makes it a function that runs
+        const named = x => /^[A-Za-z_$][\w$]*$/.test(x) && new RegExp(`(?:\\bconst ${x} = (?:async )?(?:\\([^)]*\\)|\\w+) =>|\\bfunction ${x}\\()`).test(src);
+        const goes = x => !!x && (/=>/.test(x) || /^(go|yes|again)$/.test(x) || named(x)), go = kind === 'h.leaveOk' ? a[0] : a[1];
         (seen[f] ||= []).push(kind); if (!goes(go)) off.push(f + ': ' + m[0] + a.join(', ').slice(0, 80)); } }
     check(!off.length && (seen['app.js'] || []).length >= 12 && (seen['mysaves.js'] || []).length >= 2, 'Edit again: every question window of every page file gets a function that its yes runs (' + Object.entries(seen).map(([f, v])=>f + ' ' + v.length).join(', ') + '): ' + off.join(' | ')); }
 

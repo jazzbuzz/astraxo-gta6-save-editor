@@ -12,7 +12,8 @@
 //        the figure, the boxes and the list show what the save will hold. The engine checks every bit of it again
 //   LookWear.boxOf(piece), .boxes(h, list, o)   the boxes beside the figure: one a place, with the piece's picture, a small x that takes
 //        it off, a plus that opens its section, and a card with every piece of that place, each with its share code (Copy code) and a
-//        field to paste a friend's; o.tip: what a pasted code gave, by the box it belongs to (ui/any-piece.js makes both)
+//        field to paste one ("Replace with a code"; o.field: its HTML, or (box, something is on) => HTML); o.tip: what a pasted code gave, by the
+//        box it belongs to (ui/any-piece.js makes both)
 (() => {
   const HEX8 = /^[0-9a-f]{8}$/, BASE = '44e21c90', MOST = 24, NONE = '00000000', UNDER = new Set(['75eb6957', '3edc3c10']);
 
@@ -47,12 +48,12 @@
     ['face', 'l', 'user', [], 1], ['hat', 'l', 'cap', ['a037e99f', '54c8d2be']], ['hair', 'l', 'hair', [], 1], ['mask', 'l', 'mask', ['31ef8d0c']], ['glasses', 'l', 'glasses', ['671df70d']],
     ['eyes', 'l', 'eye', [], 1], ['beard', 'l', 'beard', [], 1], ['teeth', 'l', 'tooth', [], 1], ['makeup', 'l', 'lips', [], 1], ['earrings', 'l', 'earring', ['5f8d7725']], ['earbuds', 'l', 'headphones', ['1078a25f']],
     ['neck', 'l', 'gem', ['a94cdcc3']],
-    ['jacket', 'r', 'jacket', ['022bd537', '106d71ba', 'f3d6b88d']], ['top', 'r', 'shirt', ['025dd593', 'f3c4b861', '1023711e']], ['tattoos', 'r', 'ink', [], 1], ['body', 'r', 'body', [], 1],
+    ['jacket', 'r', 'jacket', ['022bd537', '106d71ba', 'f3d6b88d']], ['top', 'r', 'shirt', ['025dd593', 'f3c4b861', '1023711e']], ['tattoos', 'r', 'ink', [], 1],
     ['gear', 'r', 'shield', ['9fd13851']], ['hands', 'r', 'glove', ['f5da1b9e']], ['wrist', 'r', 'clock', ['01add2ee', '0c065c44']], ['rings', 'r', 'ring', ['259c49af']],
     ['legs', 'r', 'trousers', ['7b3af719', '69705384']], ['under', 'r', 'briefs', ['75eb6957', '3edc3c10', '2d09b655', '74b680fb']], ['shoes', 'r', 'shoe', ['85fc2386']]]
     .map(([id, side, icon, slots, part])=>Object.freeze({id, side, icon, slots:Object.freeze(slots), part:!!part})));
   // (2026-12-23 SHELF, the owner's wish FRAME-1: every worn thing in a box: the shops' make-up has its own box, nail polish is in Gloves,
-  // brows and lashes in Hair)
+  // brows and lashes in Hair; the body has no box: "Body sliders" under the figure opens our Body Sliders, the owner, 2026-12-23)
   const ROWS = 6;                                       // rows a side (two boxes a row): the same on the left and the right
   const BY_SLOT = new Map(GEAR.flatMap(g=>g.slots.map(s=>[s, g.id])));
   const BY_CAT = {hats:'hat', masks:'mask', glasses:'glasses', tops:'top', jackets:'jacket', bottoms:'legs', shoes:'shoes', gloves:'hands', under:'under', full:'top'};
@@ -77,8 +78,8 @@
     : BY_SLOT.get(p?.slot) || BY_SUB[p?.sub] || BY_CAT[p?.cat] || 'gear';
   // list: [{id, name, box, src: 'pick' | 'now' | 'look', tag, pic (HTML), share: it has a code, take: [action, data attributes] (2026-12-22: the
   // boxes of no wardrobe place say how theirs comes off; else lkbTakeOff by its id), keep: it can't come off here, btn: [action, word, data]
-  // one button of its own (Body: open the Body Sliders)}]; o {open: the box whose card is open, off: nothing can be pressed, gone: [{id, name,
-  // box, tag, back: it can be put back}], add: box -> whether a section has pieces for it (the Body box: always), hide: [boxes this character
+  // one button of its own}]; o {open: the box whose card is open, off: nothing can be pressed, gone: [{id, name,
+  // box, tag, back: it can be put back}], add: box -> whether a section has pieces for it, hide: [boxes this character
   // has none of (a beard on Lucia)], who, made: {id, code} the code copied last, field: the paste field (HTML), tip: {box ('': in the
   // middle), name, html}}
   function boxes(h, list, o = {}) {
@@ -88,18 +89,22 @@
     const word = g => h.t('wnG_' + g.id), takeOf = p => p.take ? `data-action="${e(p.take[0])}" ${p.take[1] || ''}` : `data-action="lkbTakeOff" data-id="${e(p.id)}"`;
     const box = (g, i) => {
       const P = by.get(g.id), p = P[P.length - 1], name = word(g), open = o.open === g.id, can = !!P.length || !!out.get(g.id).length || !!o.field || (o.add ? o.add(g.id) : true);
-      const say = P.length ? `${name}: ${P.map(x=>x.name).join(', ')}` : `${name}: ${h.t('wnAdd')}`, x = P.length === 1 && !p.keep && !p.btn;
+      const say = P.length ? `${name}: ${P.map(x=>x.name).join(', ')}` : `${name}: ${h.t('wnAdd')}`;
+      // 2026-12-23 (the owner: "there is have to be like a small X on top. When I press the X, it will remove her necklace ... then there will be like a plus"):
+      // the x of a box with several pieces takes all of them off that can come off here (lkbGearOff), in one step
+      const goes = P.filter(y=>!y.keep && !y.btn), xs = goes.map(y=>y.name).join(', ');
       // 2026-12-23 (the owner: "Whenever I click on something, I get this like copy code, take off, lock ... how can we fix it so it doesn't keep
       // popping out"): a click opens the box's shelf and nothing pops up; the card (Copy code, Take off, colours, Lock, the paste field) comes with
-      // a right click on the box or its small "..." button. A box whose pieces have no shelf opens the card, as before
-      const has = P.length || out.get(g.id).length, shelf = o.add ? o.add(g.id) : true, tip = has && shelf && !p?.btn ? `${say}\n${h.t('wnMenu')}` : say;
+      // a right click on the box or its three dots at the bottom (2026-12-23, the owner: "there are gonna be 3 dots, yes, down below"). A box whose pieces
+      // have no shelf opens the card, as before
+      const has = P.length || out.get(g.id).length, shelf = o.add ? o.add(g.id) : true, tip = shelf && !p?.btn ? `${say}\n${h.t(has ? 'wnMenu' : 'wnMenuEmpty')}` : say;
       return `<div class="lkg-box${P.length ? ' on' : ''}${P.some(y=>y.src === 'pick') ? ' new' : ''}${open || o.tip?.box === g.id ? ' open' : ''}${o.sel === g.id ? ' sel' : ''}${g.part ? ' part' : ''}" id="lkg-${g.id}" style="--i:${i}">`
         + `<button type="button" class="lkg-b" id="lkg-b-${g.id}" data-action="${shelf ? 'lkbGearGo' : 'lkbGear'}" data-g="${g.id}" title="${e(tip)}" aria-label="${e(say)}"${can ? '' : ' disabled'}>`
-        + `<span class="lkg-pic" aria-hidden="true">${p ? p.pic || iconOf(h, g.icon) : `${iconOf(h, g.icon)}<i class="lkg-plus">+</i>`}</span><small>${e(name)}</small></button>`
+        + `<span class="lkg-pic" aria-hidden="true">${p ? p.pic || iconOf(h, g.icon) : iconOf(h, g.icon)}</span>${p ? '' : '<i class="lkg-plus" aria-hidden="true">+</i>'}<small>${e(name)}</small></button>`
         + (P.length > 1 ? `<b class="lkg-n" aria-hidden="true">${P.length}</b>` : '')
         + (P.some(y=>y.src === 'pick') ? `<i class="lkg-new" title="${e(h.t('wnNotYet'))}" aria-hidden="true"></i>` : '')
-        + (x ? `<button type="button" class="lkg-x" ${takeOf(p)} title="${e(h.t('wnTake'))}" aria-label="${e(`${h.t('wnTake')}: ${p.name}`)}"${dis}>×</button>` : '')
-        + (has && !p?.btn ? `<button type="button" class="lkg-m" id="lkg-m-${g.id}" data-action="lkbGear" data-g="${g.id}" aria-expanded="${open}" title="${e(h.t('wnMenuBtn'))}" aria-label="${e(`${name}: ${h.t('wnMenuBtn')}`)}"><i></i><i></i><i></i></button>` : '') + `</div>`;
+        + (goes.length ? `<button type="button" class="lkg-x" ${P.length === 1 ? takeOf(p) : `data-action="lkbGearOff" data-g="${g.id}"`} title="${e(`${h.t('wnTake')}: ${xs}`)}" aria-label="${e(`${h.t('wnTake')}: ${xs}`)}"${dis}>×</button>` : '')
+        + (can && !p?.btn ? `<button type="button" class="lkg-m" id="lkg-m-${g.id}" data-action="lkbGear" data-g="${g.id}" aria-expanded="${open}" title="${e(h.t('wnMenuBtn'))}" aria-label="${e(`${name}: ${h.t('wnMenuBtn')}`)}"><i></i><i></i><i></i></button>` : '') + `</div>`;
     };
     // a card beside its box (by its row: up from the lower ones, down from the upper ones)
     const beside = (g, cls, attrs, name, html) => { const at = Math.floor(G.filter(x=>x.side === g.side).indexOf(g) / 2);
@@ -119,7 +124,7 @@
     else if (g) {
       const on = by.get(g.id), gone = out.get(g.id), name = word(g), can = o.add ? o.add(g.id) : true, btn = on.some(p=>p.btn);
       card = beside(g, '', 'id="lkg-card"', name, `<div class="lkg-cardh"><strong>${e(name)}</strong><button type="button" class="lkg-close" id="lkg-close" data-action="lkbGear" data-g="${g.id}" aria-label="${e(h.t('wnClose'))}">×</button></div>`
-        + (on.length + gone.length ? `<ul>${on.map(p=>row(p, g, false)).join('')}${gone.map(p=>row(p, g, true)).join('')}</ul>` : `<p class="lkg-none">${e(h.t(g.part ? 'wnEmptyPart' : 'wnEmpty'))}</p>`) + (g.part ? '' : o.field || '')
+        + (on.length + gone.length ? `<ul>${on.map(p=>row(p, g, false)).join('')}${gone.map(p=>row(p, g, true)).join('')}</ul>` : `<p class="lkg-none">${e(h.t(g.part ? 'wnEmptyPart' : 'wnEmpty'))}</p>`) + (typeof o.field === 'function' ? o.field(g.id, on.length > 0) : o.field || '')
         + (can && !btn ? `<button type="button" class="lkb-btn small lkg-more" id="lkg-more" data-action="lkbGearAdd" data-g="${g.id}">${h.icon('plus')}<span>${e(h.t(on.length ? 'wnChange' : 'wnAdd'))}</span></button>` : ''));
     }
     const col = s => `<div class="lkg ${s}" role="group" aria-label="${e(h.tv('wnBoxes', {who:o.who || ''}))}">${G.filter(x=>x.side === s).map(box).join('')}</div>`;

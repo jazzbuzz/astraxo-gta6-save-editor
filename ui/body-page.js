@@ -386,9 +386,11 @@
     const head = `<div class="bd-head"><div><h2>${x(host, 'bdName')}${trialTab() ? ` <em class="trial-chip">${host.esc(host.trial())}</em>` : ''}</h2></div>${tabsHtml(host, n)}</div>`;
     // 2.0.2 (the owner, 2026-12-17: "jason and lucia their photos are so small make the tabs premium"): two character cards, a big
     // photo in a ring, the name and what is picked for that one; the open one glows in its colour (Lucia pink, Jason blue)
+    // 2026-12-24 Custom Build (the owner: "name Lucia and Jason like female and male, yeah, in the editor. Better."): Female / Male on the two cards
+    const sex = (h, w) => { const v = h.t(w ? 'nlMale' : 'nlFemale'); return typeof v === 'string' && v && !/^nl(?:Fe)?[Mm]ale$/.test(v) ? v : h.who[w]; };
     const who = `<div class="bd-who" role="group" aria-label="${x(host, 'bdWho')}">${[0, 1].map(w => { const k = whoCount(host, w);
       return `<button type="button" class="bd-wcard bd-w${w}${w === n ? ' on' : ''}" id="bd-who-${w}" data-action="bdWho" data-who="${w}" aria-pressed="${w === n}"><span class="bd-wpic">${host.face(w)}</span>`
-        + `<span class="bd-wt"><b>${host.esc(host.who[w])}</b>${k ? `<small>${host.esc(host.tv('tabPicked', {n: k}))}</small>` : ''}</span></button>`; }).join('')}</div>`;
+        + `<span class="bd-wt"><b>${host.esc(sex(host, w))}</b>${k ? `<small>${host.esc(host.tv('tabPicked', {n: k}))}</small>` : ''}</span></button>`; }).join('')}</div>`;
     const tabBar = `<div class="bd-tabs" role="tablist" aria-label="${x(host, 'bdTabs')}">${TABS.map(k => `<button type="button" role="tab" class="bd-tab${ui.tab === k ? ' on' : ''}" id="bd-tab-${k}" data-action="bdTab" data-tab="${k}" aria-selected="${ui.tab === k}" aria-controls="bd-panel"><span>${x(host, 'bdTab_' + k)}</span>${k === 'body' && whoCount(host, n) ? `<small>${whoCount(host, n)}</small>` : ''}</button>`).join('')}</div>`;
     const body = ui.tab === 'saved' ? savedTab(host, n) : bodyTab(host, n, T);
     return `<div class="bd-page${ui.big ? ' is-big' : ''}" id="bd-page"><div class="bd-grid"><div class="bd-left">${stageBox(host, n)}</div>`
@@ -783,7 +785,9 @@
         case 'bdRandom': commit(host, n, surprise(host, n), true); return true;
         case 'bdReset': if (!off(host, n)) step(host, n, () => B.reset(n)); return true;
         case 'bdCopy': { const c = B.code(n); if (!c) return true; const done = () => { ui.codeOk = say(host, 'bdCopied'); redraw(host); };
-          try { navigator.clipboard.writeText(c).then(done, () => { document.getElementById('bd-code-out')?.select?.(); }); } catch { document.getElementById('bd-code-out')?.select?.(); } return true; }
+          // 2026-12-24 (rule 14: only our codes are copied): through the page's copy (ui/app.js shareCopy asks the engine first about a code of another tool)
+          const pick = () => { document.getElementById('bd-code-out')?.select?.(); };
+          try { Promise.resolve(host.copy ? host.copy(c) : navigator.clipboard.writeText(c)).then(done, pick); } catch { pick(); } return true; }
         case 'bdCodeUse': {
           const got = B.readCode(ui.code); ui.codeOk = '';
           if (!got) { ui.codeBad = true; break; }

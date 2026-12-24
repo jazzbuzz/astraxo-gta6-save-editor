@@ -4,7 +4,7 @@
 // 2026-12-22 ONE SEARCH FOR EVERY LIST (the owner: "They can have a search bar and equip anything"). Players did not find pieces we have:
 // "how do i find the jeans on astra xo??" (ours: "Chrome Hearts jeans (cross patches)"), "serial killer's glasses" ("Square glasses,
 // style 7"), "earpods" (earbuds). Every search of the page asks this module (window.SearchWords) instead of "the name includes the
-// text": the Look builder and the studio's bar, Character Swap, Outfits, the Clothes shop, NPC clothes; AI Detection's list is searched
+// text": the Look builder and the studio's bar, the window NPCs (once Character Swap), Outfits, the Clothes shop, NPC clothes; AI Detection's list is searched
 // by the engine with the same words (engine/search_words.py reads the two JSON tables of this file and of ui/search-names.js).
 //   norm(s)                        the text as it is compared: small letters, no accents, "2x" -> "2", "style2" -> "style 2", "Dook's" -> "dook"
 //   rank(list, q, how)             the items of list that fit q, the best first; how {name(x), text(x), codes(x), kind(x)}; the answer has .how
@@ -313,7 +313,7 @@
     if (!T0.length) { const all = arr.slice(); all.how = ''; all.said = []; return all; }
     const P = arr.map(x=>item(x, how));
     // the part search: the items that hold the most of the words; of those, the ones whose words are rare in this list first ("jeremy
-    // hair": Jeremy before every hairstyle; "raymond's tattoos" in Character Swap: Raymond)
+    // hair": Jeremy before every hairstyle; "raymond's tattoos" in the window NPCs: Raymond)
     const run = (T, part) => {
       const s = [];
       if (!part) { for (let i = 0; i < arr.length; i++) { const p = points(P[i], T, qn, null); if (p > 0) s.push([p, i]); } }
@@ -384,8 +384,9 @@
     }
     return [...seen.values()].sort((a, b)=>b[0] - a[0]).slice(0, n).filter(x=>x[0] > 0.3).map(x=>x[1]);
   }
-  // a code a player pastes: an item or model code (8 or 16 hex, 0x or not), a model name, an NPC line, an outfit or body code
-  const isCode = q => { const s = String(q ?? '').trim(); return !!s && (/^(?:0x)?[0-9a-f]{8}(?:[0-9a-f]{8})?$/i.test(s) || /^(?:SG\d|SGBODY\d|XO\d|AX[A-Z]+\d)-/i.test(s) || /^[a-z][a-z0-9]*_[a-z0-9_]+(?:\|look:\d+)?$/i.test(s) || /^npc\.\d+=\S+$/i.test(s)); };
+  // a code a player pastes: an item or model code (8 or 16 hex, 0x or not), a model name, an NPC line, any code of ours (XO1-, XO2-,
+  // XOFIT1-, XOCAR1-, XOPARTS1-, XOBODY1-, XONPC1-, the AX ones of before), or another tool's code (SG1-, SG2-, SGV2-, SGBODY1- ...)
+  const isCode = q => { const s = String(q ?? '').trim(); return !!s && (/^(?:0x)?[0-9a-f]{8}(?:[0-9a-f]{8})?$/i.test(s) || /^(?:SG[A-Z]*\d|XO[A-Z]*\d|AX[A-Z]+\d)-/i.test(s) || /^[a-z][a-z0-9]*_[a-z0-9_]+(?:\|look:\d+)?$/i.test(s) || /^npc\.\d+=\S+$/i.test(s)); };
   // the line under an empty result: the nearest names as buttons (a click searches for it in the box input), and "Paste a code"
   // when the text looks like one (it goes to the page's own paste: the Look builder opens Paste a code). t: the page's t()
   function none(q, list, esc, t, input) {

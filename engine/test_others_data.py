@@ -27,7 +27,8 @@ def check(ok, what, more=''):
 files = sorted(f[:-5] for f in os.listdir(os.path.join(HERE, 'others')) if f.endswith('.json'))
 check(files == sorted(x[0] for x in O.LISTS.values()), 'A1 engine/others holds exactly the lists of others_data.LISTS', files)
 CREDIT = {'npc_card': 'GTABase', 'npc_codes': 'XenoKing', 'animals': 'XENO', 'sitepieces': 'six.mics.dev', 'crowd': 'players posted',
-          'npcindex': 'Copyright (c) 2026 ACDevkit and the Kerosene contributors', 'barber_more': 'six.mics.dev'}
+          'npcindex': 'Copyright (c) 2026 ACDevkit and the Kerosene contributors', 'barber_more': 'six.mics.dev',
+          'allparts': 'XENO Custom Build', 'allpeople': 'XENO Custom Build'}
 for mod, (name, names) in O.LISTS.items():
     with open(os.path.join(HERE, 'others', name + '.json'), encoding='utf-8') as f:
         doc = json.load(f)
@@ -70,14 +71,14 @@ def t(name, f):
         v = f(); res[name] = ['ok', len(v) if hasattr(v, '__len__') else repr(v)[:60]]
     except Exception as e:
         res[name] = ['error', '%%s: %%s' %% (type(e).__name__, str(e)[:200])]
-import npc_card_data as A, npc_codes_data as B, animals_data as C, sitepieces_data as D, crowd_data as E, npcindexdata as F, barber_more as G
-t('names', lambda: [A.LOOKS, A.STORY, A.WHERE, B.MODELS, B.ALONE, C.XENO_PARTS, C.XENO_NPC, C.SAVES, C.ANY, C.WORN, C.WHEEL, C.OUTFIT, C.LOOK, D.SHA, D.DATA_Z, E.PEOPLE, F.PEOPLE, F.PIECES, F.OUTFIT_SEEN, F.COUNTS, G.BEARDS])
+import npc_card_data as A, npc_codes_data as B, animals_data as C, sitepieces_data as D, crowd_data as E, npcindexdata as F, barber_more as G, allparts_data as I, allpeople_data as J
+t('names', lambda: [A.LOOKS, A.STORY, A.WHERE, B.MODELS, B.ALONE, C.XENO_PARTS, C.XENO_NPC, C.SAVES, C.ANY, C.WORN, C.WHEEL, C.OUTFIT, C.LOOK, D.SHA, D.DATA_Z, E.PEOPLE, F.PEOPLE, F.PIECES, F.OUTFIT_SEEN, F.COUNTS, G.BEARDS, I.PLACES, I.CARDS, J.CODES, J.GROUPS, J.PEOPLE, J.FACES, J.OUTFITS, J.IDEAS, J.LOOKS])
 import zlib, base64
-res['empty'] = all(not x for x in [A.LOOKS, A.STORY, B.MODELS, C.XENO_PARTS, C.ANY, E.PEOPLE, F.PEOPLE, F.PIECES, G.BEARDS]) and \
+res['empty'] = all(not x for x in [A.LOOKS, A.STORY, B.MODELS, C.XENO_PARTS, C.ANY, E.PEOPLE, F.PEOPLE, F.PIECES, G.BEARDS, I.CARDS, J.PEOPLE, J.OUTFITS]) and \
     json.loads(zlib.decompress(base64.b64decode(D.DATA_Z))) == {'layers': [], 'm': [], 'sn': {}, 'subs': [], 'tags': []}
 import app
 t('app', lambda: app.VERSION)
-import barber_more, npc_card, crowd, animals, npc_code, npcindex, npc_find, anypiece
+import barber_more, npc_card, crowd, animals, npc_code, npcindex, npc_find, anypiece, allparts
 t('barber_more.entries', barber_more.entries)
 t('npc_card.ids', npc_card.ids)
 t('npc_card.card', lambda: npc_card.card('jason', 'kai'))
@@ -89,6 +90,7 @@ t('npcindex.info', lambda: npcindex.info('c3eec7e4'))
 t('npc_find.find', lambda: npc_find.find('kai'))
 t('anypiece.read', lambda: anypiece.read('0xC3EEC7E4'))
 t('app.barber', lambda: app._barber_mod())
+t('allparts', lambda: [allparts.parts(), allparts.people(), allparts.outfits(0), allparts.pics()])
 print('RESULT ' + json.dumps(res))'''
 with tempfile.TemporaryDirectory() as empty:
     r = subprocess.run([sys.executable, '-I', '-X', 'utf8', '-c', CALLS % (HERE, empty)], capture_output=True, text=True, timeout=300, cwd=empty)
@@ -97,7 +99,7 @@ with tempfile.TemporaryDirectory() as empty:
 check(r.returncode == 0 and res.get('names', [''])[0] == 'ok' and res.get('empty') is True, 'B1 without the files every module imports and gives its names, all empty', r.stdout[-500:] + r.stderr[-1500:])
 check(sorted(re.findall(r'engine/others/(\w+)\.json', '\n'.join(lines))) == sorted(x[0] for x in O.LISTS.values()), 'B2 one plain line per missing list, each once', lines)
 check(all(re.fullmatch(r'Astra XO: the list engine/others/\w+\.json is not here \(\w+\); that part shows less\. python tools/get_pictures\.py brings it\.', x) for x in lines), 'B3 the line is plain words and says how to get it', lines[:2])
-for k in ('app', 'barber_more.entries', 'npc_card.ids', 'npc_card.card', 'crowd.looks', 'animals.rows', 'npc_code.read', 'npcindex.find', 'npcindex.info', 'npc_find.find', 'app.barber'):
+for k in ('app', 'barber_more.entries', 'npc_card.ids', 'npc_card.card', 'crowd.looks', 'animals.rows', 'npc_code.read', 'npcindex.find', 'npcindex.info', 'npc_find.find', 'app.barber', 'allparts'):
     check(res.get(k, ['missing'])[0] == 'ok', 'B4 without the files %s answers without an error' % k, res.get(k))
 a = res.get('anypiece.read', ['missing', ''])
 check(a[0] == 'ok' or 'AnyError' in a[1], 'B5 without the files the paste box answers or refuses in its own words (no crash)', a)

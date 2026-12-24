@@ -50,7 +50,7 @@ module.exports = async function characterStudioChecks({createHarness, check, Ele
       'Studio (#16, the lead\'s walk): 801-1100 px three columns (the categories a narrow column, the figure as high as the window leaves), 760-800 and a phone one line of categories with a fade that the wheel moves; the Clothes shop keeps its group words');
     check(/\.sto \.sto-apply\{flex:1 1 100%;/.test(cs) && /\.lkb-stage canvas\{touch-action:pan-y\}/.test(cs) && /STUDIO_CATS = new Set\(\['lookbuilder'/.test(js) && /function toView\(/.test(js),
       'Studio (#31): on a phone Review changes has its own line, a finger on the figure scrolls the page, the studio comes into view when its tab opens');
-    check(/@media \(pointer:coarse\)\{[^]*?\.sto \.lkg-x\{display:none\}[^]*?\.sto \.lkb-sw\{width:28px;height:28px\}/.test(cs), 'Studio (#32): finger-sized buttons on touch screens');
+    check(/@media \(pointer:coarse\)\{[^]*?\.sto \.lkg-x,\.sto \.lkg-plus\{[^}]*width:24px;height:24px[^]*?\.sto \.lkg-x::before\{inset:-6px[^]*?\.sto \.lkb-sw\{width:28px;height:28px\}/.test(cs) && !/\.lkg-x\{display:none\}/.test(cs), 'Studio (#32): finger-sized buttons on touch screens, the x of a box too (the owner, 2026-12-23: every worn box has its x)');
     check(/Promise\.resolve\(h\.paste\(q\)\)\.then\(r=>\{ if \(r === null/.test(js) && /return XT\?\.paste\(text, \{\}\); \}/.test(read('app.js')), 'Studio (#37): a code nothing could be read from stays in the search bar (it empties after a good read)');
     check(/\.sto-figcol \.lkb-bar \.lkb-lookno input\{field-sizing:content;width:auto;min-width:9ch/.test(cs) && !/\.lkb-lookno input\{[^}]*width:\d+px/.test(cs), 'Studio: the look number field shows its whole word at every width');
     check(/\.lkb-say \.lkb-msg,\.lkb-say \.lkb-msg:is\(\.ok,\.bad\)\{padding:0;background:none;box-shadow:none\}/.test(read('look-builder.css')), 'Studio (USERTEST2 F3): a line on the figure has one frame, its words never touch a second one');
@@ -69,7 +69,8 @@ module.exports = async function characterStudioChecks({createHarness, check, Ele
   check(looks.includes('cat-lookbuilder') && deep(Q('#cat-lookbuilder')).includes(U.en.csName) && Q('#cat-lookbuilder .trial-chip') && Q('#mn-wardrobe')?.attrs.hidden !== undefined
     && ['cat-outfits-make', 'cat-clothing', 'cat-outfits', 'cat-npcclothes'].every(id=>Q('#' + id)) && Q('#mn-sub-wardrobe').attrs.hidden !== undefined,
     'Studio: ONE menu entry “Character Studio” (Trial) in Looks; the Wardrobe row is in the page but hidden', looks.join());
-  check(looks.includes('cat-bodyed') && looks.includes('cat-characters'), 'Studio: Body sliders and Character Swap keep their own entries');
+  // 2026-12-23 (the owner: "let's remove the characters swipe ... put character studio at the beginning and then body slider next ... AI detection, maybe you can leave it")
+  check(looks.filter(id=>id !== 'cat-aidetect').join() === 'cat-lookbuilder,cat-bodyed' && (!looks.includes('cat-aidetect') || looks.at(-1) === 'cat-aidetect') && !Q('#cat-characters') && deep(Q('#mn-looks')).includes('Custom Build'), 'Studio: under Custom Build: Character Studio first, then Body sliders, then AI Detection; no Character Swap', looks.join());
   g.click('#cat-lookbuilder'); await settle();
   check(app() && Q('#cs-q') && Q('#cs-who-0') && Q('#cs-who-1') && Q('#cs-undo') && Q('#cs-redo') && Q('#cs-share') && Q('#cs-more') && Q('#cs-apply') && Q('#cs-trial') && Q('#cs-paste') && Q('#cs-old') && Q('#sto-cats') && Q('#lkb-app') && Q('#lkb-stage-host, .lkb-stage'),
     'Studio: ONE bar (Trial chip, Lucia | Jason, one search, Undo, Redo, Share, More, Review changes), More holds How it works, Paste anything, Old pages; the figure; the categories');
@@ -196,8 +197,10 @@ module.exports = async function characterStudioChecks({createHarness, check, Ele
   g.click('#cs-old-back'); await settle(); check(app() && Q('#mn-wardrobe').attrs.hidden !== undefined, 'Studio: back to the studio');
   g.click('#cat-bodyed'); await settle(); check(!app() && Q('#ecat-pane-bodyed') && Q('#cs-back'), 'Studio: Body sliders (its menu entry) has a door back');
   g.click('#cs-back'); await settle(); check(app(), 'Studio: and back');
-  g.click('#cat-characters'); await settle(); check(!app() && Q('#ecat-pane-characters') && Q('#cs-back'), 'Studio: Character Swap (its menu entry) has a door back');
-  g.click('#cs-back'); await settle();
+  force('csGo', {cat:'people'}); await settle(); { const all = Q('#sto-khead [data-to="characters"]'); if (all) g.dispatch('click', all); await settle();
+    check(all && app() && mode() === 'page' && cat() === 'people' && Q('#sto-page .ch-page') && !Q('#cs-back'), 'Studio: all NPCs (what Character Swap was) are a page of the studio, in Characters', [!!all, mode(), cat()]); }
+  force('edCat', {cat:'characters'}); await settle(); check(app() && Q('#sto-page .ch-page'), 'Studio: a link to Character Swap opens that page too');
+  force('csOld'); await settle(); check(Q('#cat-characters'), 'Studio: on the old pages Character Swap has its entry'); g.click('#cs-old-back'); await settle();
 
   // ---- 8. ten languages: every category, no word missing; the demo asks nothing
   for (const l of LANGS) { g.language(l); await settle();

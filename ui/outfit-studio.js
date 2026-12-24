@@ -565,7 +565,13 @@
     }
     return out;
   }
+  // our own code of one piece as the outfit wears it (XO1, ui/xo-codes.js): what "Copy code" of a piece gives (2026-12-24: only XO codes are given out)
+  function pieceCode(h, n, id) {
+    const worn = cur(h, n).t.kits.find(k=>k[0] === id)?.[1], st = [worn, vOf(h, n, id)?.state, BASE].find(s=>HEX8.test(s || ''));
+    return HEX8.test(id || '') ? window.XOCodes?.make(n, [[id, st]]) || '' : '';
+  }
   // the demo (?mock=1) has no engine: the same answers for its made-up pieces
+  const MADE = new Map();   // the demo's own codes -> [character, the pieces]: it reads only what it made
   function demo(h, route, b) {
     if (route === 'outfit_item_id') return demoId(h, b);
     if (route === 'any_piece') return window.SaveDemoAnyPiece?.(b) || null;
@@ -573,8 +579,8 @@
       const [who, e] = Object.entries(b.edit)[0], [slot, x] = Object.entries(e.slots)[0], m = WHO_KEY.indexOf(who), p = (x?.kits || []).find(([id])=>/^un(owned|verified)_/.test(vOf(h, m, id)?.why || '') && !x.allowUnwritten);
       return {problems:{[who]:{[slot]:[]}}, refused:p ? {code:vOf(h, m, p[0]).why, piece:p[0], who, slot, text:''} : null}; }
     const n = b.who === 1 ? 1 : 0;
-    if (route === 'share_kits_code') { const code = `SG1-${n ? 'J' : 'L'}-${b.kits.map(k=>k[0]).join('')}`; return {code, length:code.length}; }
-    const text = String(b.text || ''), c = /\bSG1-([LJ])-([0-9a-f]{8,480})/i.exec(text), p = /\b0x([0-9a-f]{8})\b/i.exec(text) || /^\s*([0-9a-f]{8})\s*$/i.exec(text), st = id => vOf(h, n, id)?.state || BASE;
+    if (route === 'share_kits_code') { const code = window.XOCodes?.make(n, b.kits) || `XOFIT1-${n ? 'J' : 'L'}${b.kits.map(k=>k[0]).join('').toUpperCase()}`; MADE.set(code, [n, b.kits.map(k=>k[0]).join('')]); return {code, length:code.length}; }
+    const text = String(b.text || ''), own = [...MADE].find(([k])=>text.toUpperCase().includes(k))?.[1], c = own ? ['', 'LJ'[own[0]], own[1]] : /\bSG1-([LJ])-([0-9a-f]{8,480})/i.exec(text), p = /\b0x([0-9a-f]{8})\b/i.exec(text) || /^\s*([0-9a-f]{8})\s*$/i.exec(text), st = id => vOf(h, n, id)?.state || BASE;
     if (c) { const m = /j/i.test(c[1]) ? 1 : 0, kits = c[2].toLowerCase().match(/.{8}/g).map(id=>[id, st(id)]); return {kind:'outfit', who:m, other:m !== n, name:'Outfit', pieces:kits.length, target:{kits, label:GENERIC, flag:0, allow:false}, left:[], notes:[], problems:[]}; }
     if (p) { const id = p[1].toLowerCase(), q = demoId(h, {who:n, id});   // 2026-12-18: checked as the engine checks it (item_id)
       if (vOf(h, n, id)) return {kind:'piece', id, name:info(h, n, id).name, who:[WHO_KEY[n]], state:st(id), why:null, ok:true, what:'card', allow:false, seen:true};
@@ -1324,8 +1330,8 @@
   function rowMenu(h, n, x, off) {
     const t = x.t, dis = off ? 'disabled' : '', many = t ? t.v.length : 0;
     const cols = many > 1 ? `<span class="ost-row-cols" role="group" aria-label="${h.esc(h.tv('ostColours', {n:many}))}">${t.v.slice(0, 30).map(v=>`<button type="button" class="ost-swatch${v.id === x.id ? ' on worn' : ''}${v.why && !v.allow ? ' off' : ''}" style="--sw:${OC.colour(v)}" data-action="ostPut" data-id="${h.esc(v.id)}" title="${h.esc(v.name || v.tone || t.name)}" aria-label="${h.esc([t.name, v.name, v.tone].filter(Boolean).join(', '))}" aria-pressed="${v.id === x.id}" ${dis}></button>`).join('')}${many > 30 ? `<small>+${many - 30}</small>` : ''}</span>` : '';
-    const b = (action, ic, label) => `<button type="button" class="btn row-btn" data-action="${action}" data-id="${h.esc(x.id)}">${ic}${h.esc(label)}</button>`;
-    return `<div class="ost-menu">${cols}${wayChips(h, n, x.id, off)}<span class="ost-menu-b">${t ? b('ostShowIn', h.icon('search'), h.t('ostShowIn')) : ''}${b('ostPieceCode', glyph('copy'), h.tv('ostPieceCode', {code:'0x' + x.id.toUpperCase()}))}</span></div>`;
+    const own = pieceCode(h, n, x.id), b = (action, ic, label) => `<button type="button" class="btn row-btn" data-action="${action}" data-id="${h.esc(x.id)}">${ic}${h.esc(label)}</button>`;
+    return `<div class="ost-menu">${cols}${wayChips(h, n, x.id, off)}<span class="ost-menu-b">${t ? b('ostShowIn', h.icon('search'), h.t('ostShowIn')) : ''}${own ? b('ostPieceCode', glyph('copy'), h.tv('ostPieceCode', {code:own})) : ''}</span></div>`;
   }
   function lookPanel(h, n, d) {
     const c = cur(h, n), who = h.who[n], off = h.blocked() || isHid(c), eye = use3d(h), had = c.x || c.gone || c.wait ? new Map(c.o ? c.o.kits : d.now?.kits || []) : null;   // the hidden place: no piece off or back
@@ -1655,7 +1661,7 @@
       case 'ostBare': { const k = el.dataset.key; if (S.bare.has(k)) S.bare.delete(k); else S.bare.add(k); side(); return true; }   // the pieces without a name
       case 'ostMenu': S.menu = S.menu === id ? '' : id; side(); return true;
       case 'ostEye': if (S.hide[n].has(id)) S.hide[n].delete(id); else S.hide[n].add(id); side(); return true;   // on the stage only, nothing is saved
-      case 'ostPieceCode': if (HEX8.test(id || '')) void copyCode(h, '0x' + id.toUpperCase(), 'shcCopied'); return true;
+      case 'ostPieceCode': { const own = d ? pieceCode(h, n, id) : ''; if (own) void copyCode(h, own, 'shcCopied'); return true; }
       case 'ostShowIn': {   // the piece's own card, with all its colours
         const t = d && index(h, n).get(id)?.t; if (!t) return true;
         const v = vOf(h, n, id);

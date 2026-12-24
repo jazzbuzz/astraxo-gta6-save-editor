@@ -8,8 +8,9 @@ or Vicky ... How it will work? Which one will work? It's a conflict, no?" What t
      places left free).
   2  A LATER edit: the person brings their face, hair and body, and their clothes when "with clothes" is on. A person without a body of
      their own (most people of the street, or "only the face") leaves the body, and what else they don't bring, as it was.
-  3  Tattoos, teeth, nails, make-up and pieces of NPC clothes stay on over every person (NPC clothes not over the Demon, whose outfit is
-     his body).
+  3  Tattoos, teeth, nails and pieces of NPC clothes stay on over every person (NPC clothes not over the Demon, whose outfit is his body).
+     The shop's MAKE-UP belongs to the face (since 2026-12-23, game_face.py: it covered every new face on the PS5): it goes when another
+     person's face comes later, and comes back with "Back to".
   4  Things put on over a person who is on stay on them. With the next person the one before goes, with the sliders moved on them; what was
      put on over them stays where the next one brings nothing.
   5  "Back to" gives the own look back as it was before the person: sliders, clothes, hair. New picks of the same edit go on it.
@@ -87,8 +88,13 @@ def brings(nth, b_):
     """What the person brings: {'hair', 'body', 'clothes': bool, 'shape': their sliders, 'whole': hair can't change on them}."""
     look, clothes, take = b_
     x = looks(nth)[look]
-    return {'hair': not take or 'hair' in take, 'body': bool(x['body']) and (not take or 'body' in take), 'clothes': clothes and not take,
+    return {'hair': not take or 'hair' in take, 'face': not take or 'face' in take, 'body': bool(x['body']) and (not take or 'body' in take), 'clothes': clothes and not take,
             'shape': C.look_shape_read(nth, look)[0], 'whole': bool(x.get('whole')), 'monster': look in MONSTERS}
+
+
+def makeup(nth):
+    """The ids of the shop's make-up for this character."""
+    return {x['id'] for x in CO.offer()[WHO[nth]] if x['kind'] == 'makeup'}
 
 
 # ---------------------------------------------------------------- what the page asks for
@@ -327,7 +333,9 @@ def steps(w):
             w.check(is_b(s), 'later', 'the person is on', (s['now'], s['took']))
             w.check(s['shape'] == (br['shape'] if br['body'] else f['shape']), 'later', 'the body is ' + ("the person's" if br['body'] else 'as it was'), (s['shape'], f['shape']))
             w.check(f['tattoos'] <= s['tattoos'], 'later', 'every tattoo stays', f['tattoos'] - s['tattoos'])
-            w.check(set(got.get('cos') or ()) <= s['cos'], 'later', 'teeth, nails and make-up stay', (got.get('cos'), s['cos']))
+            paint = makeup(nth) & set(got.get('cos') or ())
+            w.check(set(got.get('cos') or ()) - (paint if br['face'] else set()) <= s['cos'], 'later', 'teeth and nails stay (and make-up, without a new face)', (got.get('cos'), s['cos']))
+            w.check(not br['face'] or not paint & s['cos'], 'later', "the shop's make-up goes with a new face", (paint, s['cos']))
             if not br['hair']:                               # (Jason's beard belongs to the face: characters TAKE FROM THIS NPC)
                 w.check(all(s['hair'][k] == f['hair'][k] for k in ('style', 'colour')), 'later', 'the hair stays', (s['hair'], f['hair']))
             if br['clothes']:
@@ -380,7 +388,9 @@ def steps(w):
                     w.note('next' + ('+' if bc['clothes'] else ''), got, z)
                     w.check(z['now'] == c_[0], 'next', 'the next person is on', (z['now'], c_))
                     w.check(z['shape'] == (bc['shape'] if bc['body'] else own['shape']), 'next', 'the body is ' + ("the next person's" if bc['body'] else 'the own one'), (c_, z['shape'], own['shape']))
-                    w.check(s['tattoos'] <= z['tattoos'] and set(got.get('cos') or ()) <= z['cos'], 'next', 'tattoos, teeth, nails and make-up stay', (c_, got.get('cos'), z['cos']))
+                    paint = makeup(nth) & set(got.get('cos') or ()) if bc['face'] else set()
+                    w.check(s['tattoos'] <= z['tattoos'] and set(got.get('cos') or ()) - paint <= z['cos'], 'next', 'tattoos, teeth and nails stay', (c_, got.get('cos'), z['cos']))
+                    w.check(not paint & z['cos'], 'next', "the shop's make-up goes with the next face", (c_, paint, z['cos']))
                     if not bc['clothes']:
                         put = {k for k, _ in got['wear']['on']} - SO._clothes(nth, look)       # (a piece of the first one's own clothes goes with them)
                         w.check(put <= set(z['on']), 'next', 'what was put on over the one before stays', (c_, put, z['on']))

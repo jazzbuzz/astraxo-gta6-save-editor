@@ -252,7 +252,12 @@ hp = json.loads((HERE / 'rims' / 'hair.json').read_text('utf-8'))
 hair = {'engine/rims/hair/%s.webp' % i for i, sha in hp['pics'].items()
         if hashlib.sha256((HERE / 'rims' / 'hair' / (i + '.webp')).read_bytes()).hexdigest() == sha} if hp['source']['page'].startswith('https://game8.co/') else set()
 check(len(hair) == len(hp['pics']) > 200, 'the hair pictures are the ones of hair.json, from Game8')
-files = [f for f in files if f.replace('\\', '/') not in ours | hair]
+# 2.3.0: GTATor's photos of the shop clothes are named by the item code, the same way: only those gtator.json lists, byte for byte (test_allparts has the rest)
+gp = json.loads((HERE / 'rims' / 'gtator.json').read_text('utf-8'))
+gtator = {'engine/rims/gtator/%s.webp' % i for i, sha in gp['pics'].items()
+          if hashlib.sha256((HERE / 'rims' / 'gtator' / (i + '.webp')).read_bytes()).hexdigest() == sha} if gp['source']['page'].startswith('https://gtator.com/') else set()
+check(len(gtator) == len(gp['pics']) > 4000, 'the photos named by an item code are the ones of gtator.json, from GTATor')
+files = [f for f in files if f.replace('\\', '/') not in ours | hair | gtator]
 check(not [f for f in files if re.search(r'(^|[\\/])[0-9a-f]{8}\.webp$', f) or 'thumbs/lucia' in f or 'thumbs/jason' in f or 'sgpics/' in f], 'no picture file of his is in the source')
 web.shutdown(); srv.shutdown(); tmp.cleanup()
 print('%s: test_sgpics, %d checks, %d failed' % ('FAIL' if BAD else 'PASS', OK + BAD, BAD))

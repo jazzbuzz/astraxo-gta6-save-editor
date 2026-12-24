@@ -21,6 +21,7 @@ python -I -B engine/test_lookcodes.py"""
 import glob
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -516,12 +517,15 @@ try:
     SL = 'sdimg_SAVEDATASARC0000'
     look = next(k for q, k in LOOKS if q == 1)
     s_, j = post('/api/share_look_code', {'who': 'jason', 'look': look})
-    check(s_ == 200 and j['code'] == LOOKS[(1, look)] and j['look'] == look, 'I. POST /api/share_look_code', (s_, j))
+    pieces = lambda code: [(k['item'], k['state']) for k in post('/api/share_read', {'text': code})[1]['kits']]
+    # 2026-12-24 only XO codes are given out: our code of the same outfit, which reads back to the very same pieces
+    check(s_ == 200 and re.match(r'XO1-J-|XOFIT1-', j['code']) and j['short'] is None and j['length'] == len(j['code']) and j['look'] == look and pieces(j['code']) == pieces(LOOKS[(1, look)]) == [tuple(k) for k in j['kits']],
+          'I. POST /api/share_look_code: our code of the outfit', (s_, j))
     check([post('/api/share_look_code', x) for x in ({'who': 0, 'look': 'p0'}, {'who': 0, 'look': 'x'}, {'look': 'n0'}, {})]
           == [(409, {'error': 'share_unsupported', 'detail': 'body_set'}), (409, {'error': 'bad_request', 'detail': 'look'}), (409, {'error': 'bad_request', 'detail': 'character'}), (409, {'error': 'bad_request', 'detail': 'character'})],
           'I. POST /api/share_look_code: refusals 409 {error, detail}')
     s_, j = post('/api/share_kits_code', {'who': 'lucia', 'kits': kits, 'label': GEN, 'flag': 0})
-    check(s_ == 200 and j['code'] == PLAIN[0] and j['length'] == len(j['code']) and post('/api/share_kits_code', {'who': 'lucia', 'kits': []}) == (409, {'error': 'share_empty_outfit', 'detail': ''}), 'I. POST /api/share_kits_code', (s_, j))
+    check(s_ == 200 and re.match(r'XO1-L-|XOFIT1-', j['code']) and j['short'] is None and j['length'] == len(j['code']) and pieces(j['code']) == pieces(PLAIN[0]) == [tuple(k) for k in kits] and post('/api/share_kits_code', {'who': 'lucia', 'kits': []}) == (409, {'error': 'share_empty_outfit', 'detail': ''}), 'I. POST /api/share_kits_code', (s_, j))
     s_, j = post('/api/share_apply', {'slot': SL, 'who': 'lucia', 'outfit': free, 'text': 'look!\n' + COSTUME[0]})
     check(s_ == 200 and j['target']['kits'] == kits + belt and j['target']['allow'] is True and j['problems'] == ['unwritten_garment'], 'I. POST /api/share_apply', (s_, j.get('problems'), j.get('error')))
     check([post('/api/share_apply', dict({'slot': SL, 'who': 'lucia', 'outfit': free, 'text': PLAIN[0]}, **x))[1].get('error') for x in ({'slot': 'nope'}, {'who': 'x'}, {'outfit': None}, {'outfit': '9d26590d'}, {'text': ''}, {'text': 'SG1-L-AAAA'})]

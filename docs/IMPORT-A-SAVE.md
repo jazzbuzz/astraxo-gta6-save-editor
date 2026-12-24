@@ -41,7 +41,7 @@ Is Save Swap open already? Then the button is called **Add a folder**.
 
 ## 4. Send it to your PS5
 
-You can edit the save first. Pick your changes and press **Prepare changes**. Or go straight to **Upload**.
+You can edit the save first. Pick your changes and press **Send to PS5**. Or go straight to **Upload**.
 
 1. On your PS5, delete the GTA VI save:
    **Settings → Saved Data and Game/App Settings → Saved Data (PS5) → Console Storage → Delete**.

@@ -10,13 +10,13 @@
 window.SaveDemoShareHub = (() => {
   const D = () => window.SaveDemoShare;
   const item = (kind, x) => ({kind, who:null, name:'', n:0, go:'', also:'', code:'', read:null, problem:'', detail:'', ...x});
-  const HEADS = /(?<![A-Za-z0-9_/-])(?:SG(?:V|P)?\d{1,3}-(?:[LJ]-)?|(?:SG|AX)BODY\d-|AXNPC\d{1,3}-)/gi;
+  const HEADS = /(?<![A-Za-z0-9_/-])(?:SG(?:V|P)?\d{1,3}-(?:[LJ]-)?|XO(?:CAR|PARTS|FIT)?\d{1,3}-(?:[LJ]-)?|(?:SG|AX|XO)BODY\d-|(?:AX|XO)NPC\d{1,3}-)/gi;
   const clean = s => String(s || '').replace(/[*_`~|>#]/g, ' ').replace(/\s+/g, ' ').replace(/[:\-–—]+\s*$/, '').trim().slice(0, 60);
   function one(seg, title) {
-    if (/^AXNPC/i.test(seg)) return item('look', {who:0, name:title || 'Mandy', n:29, go:'characters', code:seg.trim(), read:{card:'mandy', dressed:true, match:{id:'mandy', name:'Mandy', same:true}}});
-    if (/^(?:SG|AX)BODY/i.test(seg)) return item('body', {name:title, go:'body', code:seg.trim(), read:{format:seg.slice(0, 7).toUpperCase()}});
+    if (/^(?:AX|XO)NPC/i.test(seg)) return item('look', {who:0, name:title || 'Mandy', n:29, go:'characters', code:seg.trim(), read:{card:'mandy', dressed:true, match:{id:'mandy', name:'Mandy', same:true}}});
+    if (/^(?:SG|AX|XO)BODY/i.test(seg)) return item('body', {name:title, go:'body', code:seg.trim(), read:{format:seg.slice(0, 7).toUpperCase()}});
     let r;
-    try { r = D().read(seg); } catch (e) { if (/^SGP\d/i.test(seg)) return item('parts', {name:title || 'Car parts', n:1, go:'parts', code:seg.trim(), read:{}});   // (the demo reads only its own two parts codes; the engine checks every one)
+    try { r = D().read(seg); } catch (e) { if (/^(?:SGP|XOPARTS)\d/i.test(seg)) return item('parts', {name:title || 'Car parts', n:1, go:'parts', code:seg.trim(), read:{}});   // (the demo reads only its own two parts codes; the engine checks every one)
       return item('bad', {name:title, problem:String(e?.code || 'share_bad_code')}); }
     if (r.kind === 'outfit') return item('outfit', {who:r.nth === 1 || r.who === 'jason' ? 1 : 0, name:title || (r.label !== 'cbe62f7c' ? r.labelName || '' : ''), n:(r.kits || []).length, go:'outfits', also:'wear', code:r.code, read:r});
     if (r.kind === 'vehicle') return item('car', {name:title || r.game || r.name || '', n:Number(r.n) || 0, go:r.pick ? 'cars' : '', code:r.code, read:r, problem:r.pick ? '' : String(r.pickWhy || 'share_unsupported')});
@@ -49,14 +49,15 @@ window.SaveDemoShareHub = (() => {
     const name = CARDS[look] || look, seed = [...(who + look)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
     let x = seed, code = '';
     for (let i = 0; i < 48; i++) { x = (x * 1103515245 + 12345) >>> 0; code += '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[(x >>> 16) % 32]; }
-    const ids = ['da41b1ae', '9342c964', '4f8b73eb', '18661102', '806b7d17', '57a36742'], groups = ['face', 'face', 'hair', 'hair', 'body', 'outfit'];
-    const names = ['Head', 'Eyes', 'Hair, long waves', 'Hair colour', 'Hands', 'Slides, pink'];
-    return {code:'AXNPC1-' + code.match(/.{4}/g).join('-'), who, look, name, n:ids.length, dressed:true, pieces:ids.map((id, i)=>({id, group:groups[i], name:names[i]})), trial:true};
+    const ids = ['da41b1ae', '9342c964', '4f8b73eb', '18661102', '806b7d17', '57a36742', '2c18c2c9'], groups = ['face', 'face', 'hair', 'hair', 'body', 'outfit', 'outfit'];
+    const names = ['Head', 'Eyes', 'Hair, long waves', 'Hair colour', 'Hands', 'Slides, pink', 'Cargo pants, green'];
+    return {code:'XONPC1-' + code.match(/.{4}/g).join('-'), who, look, name, n:ids.length, dressed:true, pieces:ids.map((id, i)=>({id, group:groups[i], name:names[i]})), trial:true};
   }
-  const PARTS = [['Rims', 'Street 002', 'SGP3-08J9K-7P3N9-4F3H9-R0Z6H-A9AKA-DJRG0-0005G'], ['Spoiler', 'Carbon Wing', 'SGP3-1BX4K-7P3N9-4F3H9-R0Z6H-QQ2KA-DJRG0-0007A'], ['Paint job', 'Neon Tide', 'SGP3-2CT8M-7P3N9-4F3H9-R0Z6H-ZT4KA-DJRG0-0009C']];
-  const share_car_parts = () => ({code:'SGP3-NY34Q-BT35N-8J2HA-G0C7K-SCTDJ-RG000-076SD-FGM00-2KCPQ-RA009-9PBBW-5008C-V5NY2-G0K7', name:'Progen Emerus', id:'emerus', model:'4ee74355', n:PARTS.length,
-    parts:PARTS.map(([label, name, code])=>({slot:label.toLowerCase(), label, name, code})), trial:true});
-  const share_car_code = b => D().carCode ? D().carCode(b) : {code:'SGV2-demo', short:null};
+  // (2026-12-24 our own codes: the first one and the whole are the demo's two parts codes, the two others are made up)
+  const PARTS = () => [['Rims', 'Street 002', D().give('SGP3-08J9K-7P3N9-4F3H9-R0Z6H-A9AKA-DJRG0-0005G')], ['Spoiler', 'Carbon Wing', 'XOPARTS1-1BX4K7P3N94F3H9R0Z6HQQ2KADJRG00007A'], ['Paint job', 'Neon Tide', 'XOPARTS1-2CT8M7P3N94F3H9R0Z6HZT4KADJRG00009C']];
+  const share_car_parts = () => ({code:D().give('SGP3-NY34Q-BT35N-8J2HA-G0C7K-SCTDJ-RG000-076SD-FGM00-2KCPQ-RA009-9PBBW-5008C-V5NY2-G0K7'), name:'Progen Emerus', id:'emerus', model:'4ee74355', n:PARTS().length,
+    parts:PARTS().map(([label, name, code])=>({slot:label.toLowerCase(), label, name, code})), trial:true});
+  const share_car_code = b => D().carCode ? D().carCode(b) : {code:'', short:null};
   // 2.1.19 Copy all my outfits: every saved outfit of the demo's Outfit editor, each with the code the demo's Copy code makes
   function share_outfit_codes(b) {
     const nth = b?.who === 1 || b?.who === 'jason' ? 1 : 0, ch = window.SaveDemo.outfitEditor().characters[nth], want = Array.isArray(b?.outfits) ? new Set(b.outfits) : null;

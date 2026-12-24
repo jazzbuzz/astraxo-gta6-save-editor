@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-2.2.2-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.3.0-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -23,14 +23,28 @@
 
 <a href="https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20DOWNLOAD%20THE%20APP-Windows%20.exe-ff4f9a?style=for-the-badge" alt="Download the app for Windows" height="50"></a>
 
-**The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor-2.2.2.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
-Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 260 MB) and opens it.
+**The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor-2.3.0.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
+Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 320 MB) and opens it.
 
-[New in 2.2.0](#-new-in-220-the-character-studio) · [Everything in the tool](#-everything-in-the-tool) · [Body Sliders](#-body-sliders-trial) · [Car Editor](#-car-editor-trial) · [Testing & Radio](#-testing-radio-and-more) · [Easy sharing](#-easy-sharing-trial) · [Community saves](#-community-saves) · [How to use](#how-to-use) · [FAQ](#faq) · [Contribute](#-community-contributions)
+[New in 2.3.0](#-new-in-230-custom-build) · [Everything in the tool](#-everything-in-the-tool) · [Body Sliders](#-body-sliders-trial) · [Car Editor](#-car-editor-trial) · [Testing & Radio](#-testing-radio-and-more) · [Easy sharing](#-easy-sharing-trial) · [Community saves](#-community-saves) · [How to use](#how-to-use) · [FAQ](#faq) · [Contribute](#-community-contributions)
 
 </div>
 
 ---
+
+## 🆕 New in 2.3.0: Custom Build
+
+- 🧍 **Custom Build** *(Trial)*: the Character Studio is new. All places of the body are on the left, their pieces with pictures in the
+  middle, and one big 3D figure beside them. It takes the place of the old studio page and of Character Swap.
+- 👥 **NPCs** *(Trial)*: over 3,600 people of the game, with a search. Put on the whole person, or only the face, hair, body or clothes.
+- 👗 **Outfits** *(Trial)*: over 13,000 outfits that people in the game wear. Each card says how many of its pieces go on.
+- 📷 **Thousands of new pictures**: 4,800 photos of the shop clothes in their exact colours, and 2,000 more pictures of clothes.
+- 🔎 **A search bar in every part**: by name, colour or code. Only the open part scrolls, so you always see the figure.
+- 📋 **Paste a code on a box** beside the figure: the piece changes at once. A wrong code says so in red and changes nothing.
+- 🔗 **XO codes**: what you copy is now always an XO code, also for cars, car parts and bodies. Codes of other tools can still be pasted.
+- 🚀 **“Send to PS5”** is the new name of “Prepare changes”. It is much faster on a big save, and a second press does no harm.
+- 💾 **Save as a file** *(Trial)*: puts the changed save into a folder on your PC.
+- 👙 **Bikinis, bras and underwear** from the shops show now. Lingerie shows when you turn on the **18+** switch; it is off at every start.
 
 ## 🆕 New in 2.2.0: the Character Studio
 
@@ -250,6 +264,7 @@ https://github.com/user-attachments/assets/3b0b79bf-4908-40a2-9a97-c661b6725521
 | 🚗 **Cars** | 200+ cars with real photos, for the phone list or straight into your garages. Car Studio for rims, paint jobs, mods and plates. | [Cars](#-cars-with-real-photos) |
 | 🔫 **Weapons** | Every weapon with photos, parts and finishes, gold and camo, max ammo. | [Weapons](#-weapons) |
 | 👕 **Clothing & outfits** | 4,000+ clothing pieces for Lucia and Jason, ready-made outfits with photos, and an Outfit editor to build your own. | [Outfits](#-outfits--outfit-editor) |
+| 🧍 **Custom Build** *(Trial)* | **New.** Every place of the body with its pieces in pictures, and one big 3D figure of Lucia or Jason. Paste a code on any place. | [New in 2.3.0](#-new-in-230-custom-build) |
 | 📈 **Stats & story** | Max skills, 240 health, full armor and Focus. Hot Together, clean record, scars and grime removed. | [Packages](#-packages) |
 | 🗺️ **World** | Full map revealed, all collectibles, all trophies and challenges, all 62 cheats. | [Packages](#-packages) |
 | 💪 **Body Sliders** *(Trial)* | **New.** Shape the real Lucia and Jason in 3D: quick shapes, easy sliders and all 35 body controls. Body codes to share; Save Garage's work too. Credit: NotHGM. | [Body Sliders](#-body-sliders-trial) |
@@ -263,7 +278,7 @@ https://github.com/user-attachments/assets/3b0b79bf-4908-40a2-9a97-c661b6725521
 | 🏆 **Trophies by name** *(Trial)* | See all 55 trophies and set the save progress behind 11 of them, one by one. | |
 | 🧭 **Exploration pack** *(Trial)* | By Whiteshark: unique cars, stunts, WAiNK scans, races and fishing. | |
 | 🖋️ **Tattoo editor** *(Trial)* | By [lm3dptfy](https://github.com/lm3dptfy): add or take off tattoos by name, with pictures. | |
-| 🎭 **Characters** *(Trial)* | Play with 1,246 other looks, like Niko Bellic, with a search, and go back to your own. Looks and code from [Save Garage](https://github.com/NotHGM/save-garage) 1.61.0 by NotHGM (`engine/sgx161`); Nicole from a community save by 1djj. | |
+| 👥 **NPCs and outfits** *(Trial)* | **New.** Become one of over 3,600 people of the game, like Niko Bellic, or wear one of over 13,000 outfits, and go back to your own look. Looks and code from [Save Garage](https://github.com/NotHGM/save-garage) 1.64.0 by NotHGM (`engine/sgx164`); Nicole from a community save by 1djj. | |
 | ⏱️ **Playtime** *(Trial)* | Set hours and minutes for Lucia and Jason or split a new total between them. Appears only when the saved times agree. Thanks to [SPINOZAi](https://github.com/SPINOZAi). | |
 | 💈 **Hair editor** *(Trial)* | By [lm3dptfy](https://github.com/lm3dptfy): hairstyles, beards, brows and lashes by name, with pictures, also story looks no barber sells. **New:** beards as the barber writes them, 13 more beards. From [Save Garage](https://github.com/NotHGM/save-garage) by NotHGM. | |
 | 🛡️ **Bulletproof cars** *(Trial)* | In the Car Studio. From [Save Garage](https://github.com/NotHGM/save-garage/issues/370) by NotHGM, by LeeXDA21 and RH-J3; parts tested by players. | |
@@ -279,12 +294,12 @@ https://github.com/user-attachments/assets/3b0b79bf-4908-40a2-9a97-c661b6725521
 
 ## 💪 Body Sliders (Trial)
 
-Shape the real Lucia and Jason in 3D. Each change shows at once and goes into your save with **Prepare changes**.
+Shape the real Lucia and Jason in 3D. Each change shows at once and goes into your save with **Send to PS5**.
 
 - **Quick shapes** like Slim or Fit, a few **easy sliders**, or all 35 body controls of the game, part by part.
 - **Free view:** turn, move and zoom the figure, drag the dots on the body, type an exact number, and compare with Before.
 - **Saved:** keep your bodies and share them as one line of text (Save Garage body codes work too).
-- Hair, beards and tattoos are in **Looks > Character Studio**.
+- Hair, beards and tattoos are in **Custom Build > Character Studio**.
 
 Turn on **3D** on the page first: the 3D models of Lucia and Jason load live from savegarage.dev by NotHGM and are not part of this source.
 What you see is a preview. The game may show a body a little differently.
@@ -428,7 +443,7 @@ gold plating + camo, all 62 cheats, criminal profile **Professional**, locked re
    **Settings → System → System Software → Data Transfer** and select **GarlicTransfer Pairing**.
    The PS5 says it cannot transfer data. That is expected: the editor shows that pairing is done.
 4. **Download** your save. Save in game first, then go back to the PS5 home screen.
-5. **Edit.** Pick a package or switch features on one by one, then press **Prepare changes**.
+5. **Edit.** Pick a package or switch features on one by one, then press **Send to PS5**.
    Want to change more than one save? Press **Change another save too**: every prepared save goes up in the same upload.
 6. **Upload.** Delete the GTA VI save on the PS5 first (the PS5 won't overwrite it; your original is
    already backed up on the PC), then send the edited save back and load it in game.
@@ -508,6 +523,11 @@ clothes pictures are from [GTA VI Explorer](https://six.mics.dev) by Mic Scripts
 load live from savegarage.dev, only after you turn 3D on). Where a piece sits on the body is from [VIce Studio](https://github.com/Loomirr/VIceStudio)
 by Loomirr; the crowd people are from "Saved NPCs" lists players made with [Kerosene](https://github.com/ACDevkit/Kerosene) by ACDevkit. Character
 pictures: GTABase.com and PowerPyx. AI Detection uses YuNet and SFace from the [OpenCV Zoo](https://github.com/opencv/opencv_zoo).
+
+**Custom Build** *(Trial, 2.3.0)*: the page's design and its lists of clothes, body parts, NPCs and outfits with their codes are from XENO Custom
+Build by Xeno, with his permission (2026-12-23), redone in our own code and theme; none of his pictures or models. The photos of the shop clothes
+are from [GTATor](https://gtator.com) by [Wild Pluto](https://wildpluto.com), with permission; each one is shown with a small "GTATor" under it.
+The pictures of the clothes models are from [GTA VI Explorer](https://six.mics.dev) by Mic Scripts, with their permission.
 
 **Look builder** *(Trial)*: the page's design and flow and its numbered ready-made looks are from XENO Custom Build by Xeno, used with
 his permission (2026-12-17), redone in our own code and theme. Its 3D models are Save Garage's by NotHGM, downloaded from savegarage.dev
@@ -590,6 +610,8 @@ Since 2.1.26 they are not in this source: the program has them, and `python tool
 | Weapon photos | `engine/neon/pictures/weapons/` | (c) GTABase.com (list: `engine/neon/pictures/weapons/CREDITS.txt`) |
 | Car Studio: cars, rims, tuning parts | `engine/rims/cars/`, `engine/rims/thumbs/`, `engine/rims/mods/` | via six.mics.dev (GTA VI Explorer by Mic Scripts) |
 | Clothes pictures | `engine/rims/clothes/` | via six.mics.dev (GTA VI Explorer by Mic Scripts) |
+| Photos of the shop clothes | `engine/rims/gtator/` | GTATor ([gtator.com](https://gtator.com/wardrobe)) by Wild Pluto (`engine/rims/gtator/CREDITS.txt`) |
+| Pictures of the clothes models | `engine/rims/models/` | via six.mics.dev (GTA VI Explorer by Mic Scripts) |
 | Tattoo pictures | `engine/rims/tattoos/` | via Game8.co ([tattoo list](https://game8.co/games/GTA-6/archives/640512); `engine/rims/tattoos/CREDITS.txt`) |
 | Hairstyle pictures | `engine/rims/hair/` | via Game8.co ([hairstyle list](https://game8.co/games/GTA-6/archives/640779); `engine/rims/hair/CREDITS.txt`) |
 | Outfit photos (Jason) | `engine/rims/outfits/` | Astra XO, the owner's own PS5 screenshots |

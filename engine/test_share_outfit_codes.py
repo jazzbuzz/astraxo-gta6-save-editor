@@ -240,7 +240,13 @@ try:
     open(p, 'wb').write(b)
     app._find_slot = lambda n: {'base': p} if n == 'ANY-test' else None
     via = app.share_outfit_codes('ANY-test', 'lucia')
-    check(via == S.outfit_codes(b, 0), 'D. /api/share_outfit_codes answers as outfit_codes()')
+    # 2026-12-24 only XO codes are given out: the same answer with our code of each outfit in it, and that code reads back to the very same pieces
+    raw = S.outfit_codes(b, 0)
+    check(dict(via, outfits=[dict(x, code=y['code'], short=y['short']) for x, y in zip(via['outfits'], raw['outfits'])]) == raw and len(via['outfits']) == len(raw['outfits']), 'D. /api/share_outfit_codes answers as outfit_codes()')
+    ours = [(x, y, S.read(app._xo(x['code'])) if x['code'] else None) for x, y in zip(via['outfits'], raw['outfits'])]
+    check(sum(1 for x, y, r in ours if y['code']) >= 1 and all((not x['code'] and not y['code']) or (re.match(r'XO1-L-|XOFIT1-', x['code']) and x['short'] is None and r['who'] == 'lucia'
+          and [(k['item'], k['state']) for k in r['kits']] == [(k['item'], k['state']) for k in S.read(y['code'])['kits']]) for x, y, r in ours),
+          'D. every code given out is ours (XO1, or XOFIT1 for a big outfit), no short one any more, and reads back to the same pieces', [(x['code'], y['code']) for x, y, r in ours][:3])
     w0 = made[(0, 1)][0]
     if w0:
         via = app.share_outfit_codes('ANY-test', 1, [w0[0]['slot']])

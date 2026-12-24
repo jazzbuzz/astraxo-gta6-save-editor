@@ -1,0 +1,128 @@
+/* Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+   GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines. */
+/* 2026-12-24 Custom Build: the NPC Editor's smaller windows (ui/npc-tools.js) inside the frame of ui/npc-windows.css. Night and neon, the colour of
+   the character shown (--nl-c: pink Female, blue Male). Calm: one accent, quiet cards, words that never get cut. */
+.nlt-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.nlt-row>.nlw-find{flex:1 1 240px}
+.nlt-tabs{margin-bottom:-2px}
+.nlt-count{margin:0;color:var(--muted);font-size:13px}
+.nlt-row .nlt-count{margin-left:auto}
+.nlt-say{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px;margin:0;padding:9px 12px;border-radius:12px;font-size:14px;line-height:1.4;background:rgba(80,220,150,.1);box-shadow:inset 0 0 0 1px rgba(80,220,150,.3)}
+.nlt-say>span{flex:1 1 200px;min-width:0}
+.nlt-say .ico{flex:none;width:17px;height:17px;margin-top:1px}
+.nlt-say.warn,.nlt-say.info{background:rgba(255,190,70,.1);box-shadow:inset 0 0 0 1px rgba(255,190,70,.32)}
+.nlt-say.bad{background:rgba(255,80,110,.12);box-shadow:inset 0 0 0 1px rgba(255,80,110,.4)}
+.nlt-say .nlw-btn{min-height:32px;padding:4px 12px}
+.nlt-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.nlt-acts .nlw-btn{min-height:34px;padding:6px 12px;font-size:13.5px;display:inline-flex;align-items:center;gap:6px}
+.nlw-btn .ico{width:16px;height:16px;flex:none}
+.nlt-foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.nlt-foot .nlw-btn{display:inline-flex;align-items:center;gap:7px}
+.nlt-lab{display:block;margin:2px 0 -6px;font-weight:700;font-size:14px}
+.nlt-lab em{font-style:normal;font-weight:600;font-size:12px;color:var(--muted);margin-left:4px}
+.nlt-row .nlt-lab{margin:0}
+.nlt-in{width:100%;min-height:40px;padding:8px 12px;border:0;border-radius:12px;background:rgba(0,0,0,.34);color:var(--ink);font:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);box-sizing:border-box}
+.nlt-row .nlt-in{flex:1 1 180px;width:auto;min-width:0}
+.nlt-in:focus-visible{outline:2px solid rgb(var(--nl-c));outline-offset:1px}
+.nlt-big{min-height:96px;resize:vertical;font-family:ui-monospace,Consolas,monospace;font-size:13px;line-height:1.45}
+.nlt-row .nlt-sel{flex:0 1 220px;cursor:pointer}
+.nlt-sel option{background:#150b2c;color:var(--ink)}
+.nlt-tick{display:inline-flex;align-items:center;gap:7px;font-size:14px;cursor:pointer;white-space:nowrap}
+.nlt-tick input{width:18px;height:18px;accent-color:rgb(var(--nl-c))}
+.nlt-file{position:relative;display:inline-flex;align-items:center;gap:7px;cursor:pointer;overflow:hidden}
+.nlt-filein{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.nlt-file:focus-within{outline:2px solid rgb(var(--nl-c));outline-offset:2px}
+.nlt-text{margin:0;font-size:14px;line-height:1.5}
+.nlt-name{display:block;font-size:13.5px;line-height:1.25;overflow-wrap:anywhere}
+.nlt-sub{display:block;color:var(--muted);font-size:12px;line-height:1.3;overflow-wrap:anywhere}
+/* tattoos */
+.nlt-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+.nlt-card{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)}
+.nlt-card.on{box-shadow:inset 0 0 0 2px rgba(var(--nl-c),.9);background:rgba(var(--nl-c),.1)}
+.nlt-card .nlt-acts{margin-top:auto}
+.nlt-card .nlt-acts .nlw-btn{flex:1 1 auto;justify-content:center;padding:6px 8px}
+.nlt-tpic{position:relative;display:grid;place-items:center;aspect-ratio:1.25;border-radius:10px;overflow:hidden;background:#eee8dc}
+.nlt-tpic>*:not(.pic-by){width:100%;height:100%;object-fit:contain}
+.nlt-tpic.none{background:rgba(0,0,0,.25);color:var(--muted)}
+.nlt-tpic.none .ico{width:30px;height:30px;opacity:.5}
+.nlt-tpic .pic-by{color:#5a5168;text-shadow:none;background:rgba(255,255,255,.7)}
+.nlt-npcs{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.nlt-npc{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:14px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)}
+.nlt-npc header{display:flex;align-items:center;gap:10px;min-width:0}
+.nlt-npc header>span:last-child{min-width:0}
+.nlt-npc header b{display:block;overflow-wrap:anywhere}
+.nlt-npc header small{color:var(--muted);font-size:12px}
+.nlt-face{flex:none;width:48px;height:48px;border-radius:50%;overflow:hidden;background:rgba(0,0,0,.3);display:grid;place-items:center}
+.nlt-face>*{width:100%;height:100%}
+.nlt-ones{display:flex;flex-wrap:wrap;gap:5px}
+.nlt-one{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:3px 10px;border:0;border-radius:999px;background:rgba(255,255,255,.07);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.nlt-one .ico{width:13px;height:13px}
+.nlt-one.on{background:rgba(var(--nl-c),.85);color:#fff}
+.nlt-one:disabled{opacity:.5;cursor:default}
+.nlt-npc .nlt-acts{margin-top:auto}
+/* hair colours */
+.nlt-cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+.nlt-col{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:6px;border:0;border-radius:12px;background:rgba(255,255,255,.05);color:var(--ink);font:inherit;text-align:center;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)}
+.nlt-col i{display:block;height:34px;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)}
+.nlt-col b{font-size:12px;font-weight:650;line-height:1.2;overflow-wrap:anywhere}
+.nlt-col small{font-size:11px;color:var(--muted)}
+.nlt-col:hover:not(:disabled){background:rgba(255,255,255,.1)}
+.nlt-col.on{box-shadow:inset 0 0 0 2px rgb(var(--nl-c));background:rgba(var(--nl-c),.14)}
+.nlt-col.no{opacity:.55;cursor:default}
+.nlt-col .nlt-no{color:#ffce7a}
+/* compare, lists */
+.nlt-cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.nlt-cmpbox{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);min-width:0}
+.nlt-cmpbox>small{font-weight:700;color:var(--ink);font-size:13px}
+.nlt-cmpbox code{font-size:13px;overflow-wrap:anywhere}
+.nlt-cmpbox em{color:var(--muted);font-style:normal;font-size:13px}
+.nlt-how{font-size:12px;color:#8fe3b8}
+.nlt-how.u{color:#ffce7a}.nlt-how.s,.nlt-how.c{color:#9ecbff}
+.nlt-list{display:flex;flex-direction:column;gap:4px;max-height:46vh;overflow:auto;padding-right:2px}
+.nlw.side .nlt-list{max-height:none}
+.nlt-li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:38px;padding:6px 10px;border:0;border-radius:10px;background:rgba(255,255,255,.05);color:var(--ink);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.nlt-li:hover:not(:disabled){background:rgba(255,255,255,.1)}
+.nlt-li.on{box-shadow:inset 0 0 0 2px rgb(var(--nl-c))}
+.nlt-li.me{background:rgba(var(--nl-c),.12)}
+.nlt-li small{color:var(--muted)}
+.nlt-li:disabled{opacity:.5;cursor:default}
+.nlt-chli b{flex:1 1 140px}
+.nlt-chpic{flex:none;width:44px;height:44px;border-radius:8px;overflow:hidden;background:rgba(0,0,0,.3);display:grid;place-items:center}
+.nlt-chpic .ico{width:20px;height:20px;opacity:.6}
+/* checks */
+.nlt-r-ok .ico{color:#7ee2a8}.nlt-r-part .ico{color:#ffce7a}.nlt-r-bad .ico{color:#ff7b95}
+.nlt-chks{display:flex;flex-direction:column;gap:8px}
+.nlt-chk{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)}
+.nlt-chk header{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.nlt-chk header small{color:var(--muted);font-size:12px}
+.nlt-chk p{margin:0;font-size:14px;overflow-wrap:anywhere}
+.nlt-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:999px;background:rgba(255,255,255,.08);font-size:12.5px;font-weight:700}
+.nlt-badge .ico{width:14px;height:14px}
+/* import */
+.nlt-imp:empty{display:none}
+.nlt-imp{display:flex;flex-direction:column;gap:10px}
+/* my looks */
+.nlt-looks{display:flex;flex-direction:column;gap:8px}
+.nlt-look{display:flex;gap:10px;padding:8px;border-radius:14px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)}
+.nlt-lpic{flex:none;width:64px;height:86px;border-radius:10px;overflow:hidden;background:rgba(0,0,0,.3);display:grid;place-items:center}
+.nlt-lpic>*{width:100%;height:100%}
+.nlt-lbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.nlt-lbody .nlt-acts .nlw-btn{min-height:30px;padding:4px 10px;font-size:12.5px}
+.nlt-who{display:inline-block;padding:1px 7px;border-radius:999px;font-weight:700;font-size:11px;color:#fff;background:rgb(255,79,154)}
+.nlt-who.m{background:rgb(64,156,255)}
+.nlt-heart{margin-left:auto;width:32px;height:32px;border:0;border-radius:10px;background:none;color:var(--muted);font-size:19px;line-height:1;cursor:pointer}
+.nlt-heart.on{color:rgb(255,79,154)}
+.nlt-heart:hover{background:rgba(255,255,255,.08)}
+/* help */
+.nlt-ex{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.nlt-excard{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:8px;border:0;border-radius:14px;background:rgba(255,255,255,.05);color:var(--ink);font:inherit;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.nlt-excard:hover:not(:disabled){box-shadow:inset 0 0 0 2px rgb(var(--nl-c))}
+.nlt-expic{display:grid;place-items:center;aspect-ratio:1;border-radius:10px;overflow:hidden;background:rgba(0,0,0,.3)}
+.nlt-expic>*{width:100%;height:100%}
+.nlt-excard b{font-size:13px;overflow-wrap:anywhere}
+.nlt-steps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:1.45}
+/* report */
+.nlt-pre{margin:0;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.35);font-size:12px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}
+.nlw:is([data-win="checks"],[data-win="compare"],[data-win="help"],[data-win="report"],[data-win="code"],[data-win="xml"]) .nlw-box{width:min(780px,100%)}
+@media (max-width:760px){.nlt-cmp{grid-template-columns:1fr}.nlt-ex{grid-template-columns:repeat(2,1fr)}.nlt-grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.nlt-npcs{grid-template-columns:1fr}.nlt-row .nlt-count{margin-left:0}.nlt-foot{justify-content:stretch}.nlt-foot .nlw-btn{flex:1 1 auto;justify-content:center}}
+@media (forced-colors:active){.nlt-card,.nlt-col,.nlt-li,.nlt-npc,.nlt-chk,.nlt-look{border:1px solid CanvasText}.nlt-card.on,.nlt-col.on,.nlt-li.on{outline:2px solid Highlight}}

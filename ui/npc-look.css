@@ -1,0 +1,85 @@
+/* Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+   GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines. */
+/* 2026-12-24 Custom Build: the column "Your look" (ui/npc-look.js). Night and neon; pink for Female, blue for Male (--lkb-c of .lkb[data-who]).
+   A narrow column (about 250-270 px, and phones) gets the cards one under the other with their small buttons on the right; the wide strip under the
+   figure (ui/studio.css) keeps its own rows and gets these parts after the pieces */
+.lkb-build:has(>.nll-head){container:nll/inline-size}
+.nll-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.nll-count{font-weight:650}
+.nll-say{margin:0;padding:6px 9px;border-radius:10px;font:650 12px/1.35 var(--font-ui);color:var(--good,#4DF0AE);background:rgba(77,240,174,.08);box-shadow:inset 0 0 0 1px rgba(77,240,174,.3)}
+.nll-tools{display:flex;flex-wrap:wrap;gap:5px}
+.nll-tools .lkb-btn{min-height:26px;padding:0 10px;font-size:12px}
+.nll-tools .ico{width:13px;height:13px}
+/* hair, eyes and skin: one box, a line each */
+.nll-looks{display:flex;flex-direction:column;gap:7px;padding:8px 9px;border-radius:12px;background:var(--field,#0D0820);box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08))}
+.nll-line{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;min-width:0}
+.nll-lab{flex:0 0 auto;min-width:68px;font:700 10.5px/1.2 var(--font-ui);letter-spacing:.05em;text-transform:uppercase;color:var(--faint,#A99BC6)}
+.nll-dots{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0;flex:1 1 140px}
+.nll-dot{width:20px;height:20px}
+.nll-dot.far{box-shadow:none;outline:1.5px dashed rgba(255,255,255,.75);outline-offset:1px}
+.nll-dot.far.on{outline:2px dashed var(--cyan,#2BE4F0)}
+.nll-more,.nll-chip{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;min-height:22px;padding:0 9px;border-radius:999px;cursor:pointer;
+  font:650 11.5px/1.2 var(--font-ui);color:var(--ink-2,#E7DCF6);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.45);transition:background-color .14s,box-shadow .14s}
+.nll-more:hover,.nll-chip:hover:not(:disabled){background:rgba(var(--lkb-c),.18);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.85)}
+.nll-chip.on{color:var(--dark,#1B0714);background:rgb(var(--lkb-c));box-shadow:none}
+.nll-chip:disabled{opacity:.45;cursor:default}
+.nll-more:focus-visible,.nll-chip:focus-visible{outline:2px solid var(--cyan,#2BE4F0);outline-offset:2px}
+.nll-chips{display:flex;flex-wrap:wrap;gap:5px;flex:1 0 100%}
+.nll-demons .nll-chip{font-size:11px}
+.nll-note{flex:1 0 100%;margin:0;font:600 11px/1.4 var(--font-ui);color:var(--warn,#FFC857)}
+.nll-quiet{font:600 11.5px/1.35 var(--font-ui);color:var(--muted)}
+.nll-skin .lkb-skin{max-width:none}
+/* the tattoo preview */
+.nll-tat{display:flex;flex-direction:column;gap:4px;padding:8px 9px;border-radius:12px;background:linear-gradient(160deg,rgba(var(--lkb-c),.16),rgba(255,255,255,.02));box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.5)}
+.nll-tat b{font:800 12.5px/1.2 var(--font-ui)}
+.nll-tat small{font:600 11.5px/1.35 var(--font-ui);color:var(--muted)}
+.nll-tat .lkb-btn{min-height:26px}
+/* a card of a piece */
+.nll-card .nll-art{position:relative}
+.nll-art .nl-pic{width:100%;height:100%}
+.nll-art .pic-by{font-size:8px}
+.nll-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin-top:2px;min-width:0}
+.nll-code{font:600 10.5px/1.3 var(--font-mono,ui-monospace,monospace);color:var(--muted);overflow-wrap:anywhere;user-select:all}
+.nll-from{font:650 10.5px/1.3 var(--font-ui);color:var(--ink-2,#E7DCF6)}
+.nll-from.raw{color:var(--warn,#FFC857)}
+.nll-acts2{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px;min-width:0}
+.nll-ver{display:block;flex:1 1 100%;min-width:0}
+.nll-ver select{box-sizing:border-box;width:100%;max-width:100%;min-height:24px;padding:0 6px;border:0;border-radius:7px;font:600 11px/1.2 var(--font-ui);color:var(--ink,#fff);
+  background:var(--tile-2,rgba(255,255,255,.06));box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.14));cursor:pointer}
+.nll-ver select:focus-visible{outline:2px solid var(--cyan,#2BE4F0);outline-offset:1px}
+.nll-ver option{color:#fff;background:#160C2E}
+.nll-ver option:disabled{color:#8a7fa6}
+.nll-try{font-family:var(--font-ui)}
+.nll-notes{display:block;margin-top:4px;font:600 10.5px/1.35 var(--font-ui);color:var(--muted)}
+.nll-card.raw{box-shadow:inset 0 0 0 1px rgba(255,200,87,.55)}
+/* in the strip under the figure (a grid) the pieces come first; in a column (a block) the order of the page stays */
+.sto-figcol .lkb-build>:is(.nll-tools,.nll-looks,.nll-say,.nll-tat){order:2}
+/* the narrow column (and phones): the picture, the words, the small buttons one under the other on the right (over the strip's own rows) */
+@container nll (max-width:440px){
+  .lkb-build .lkb-row.nll-card{grid-template-columns:52px minmax(0,1fr) 26px;align-items:start;gap:4px 8px;padding:7px 5px 7px 6px}
+  .lkb-build .lkb-row.nll-card .lkb-rart{width:52px;height:52px}
+  .lkb-build .lkb-row.nll-card .nll-text{display:block;grid-column:2;min-width:0}
+  .lkb-build .lkb-row.nll-card .lkb-rslot{font-size:10px}
+  .lkb-build .lkb-row.nll-card .lkb-rname{font-size:12.5px;white-space:normal;overflow:visible}
+  .lkb-build .lkb-row.nll-card .lkb-step{margin-top:4px;font-size:11px}.lkb-build .lkb-row.nll-card .lkb-step .lkb-arrow{width:24px;height:20px;font-size:14px}
+  .lkb-build .lkb-row.nll-card .lkb-swatches{flex-wrap:wrap;max-height:none;overflow:visible;margin-top:5px}.lkb-build .lkb-row.nll-card .lkb-sw{width:16px;height:16px}
+  .lkb-build .lkb-row.nll-card .nll-acts{grid-column:3;grid-row:1;display:flex;flex-direction:column;justify-content:flex-start;gap:3px}
+  .lkb-build .lkb-row.nll-card .lkb-acts .lkb-act{justify-content:center;width:26px;height:24px;padding:0}
+  .lkb-build .lkb-row.nll-card .lkb-acts .lkb-act>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .lkb-build .lkb-row.nll-card .lkb-dress,.lkb-build .lkb-row.nll-card .lkb-dress-say{display:flex}
+  .nll-lab{min-width:0;flex-basis:100%}
+  .lkb-build .lkb-nowrow .lkb-nowt b{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+  .nll-dots{flex-basis:100%}
+}
+/* the wide strip under the figure (ui/studio.css): the pieces first, these parts after them, small */
+@container nll (min-width:441px){
+  .sto-figcol .nll-looks{flex-direction:row;flex-wrap:wrap;gap:6px 14px;padding:5px 8px}
+  .sto-figcol .nll-line{flex-wrap:nowrap}.sto-figcol .nll-dots{flex-wrap:nowrap;flex:0 1 auto}.sto-figcol .nll-chips{flex:0 0 auto}.sto-figcol .nll-note{display:none}
+  .sto-figcol .nll-card .nll-meta,.sto-figcol .nll-card .nll-acts2,.sto-figcol .nll-card .nll-notes{flex:1 0 100%;order:5}
+  .sto-figcol .nll-card .nll-acts2{margin-top:2px}.sto-figcol .nll-ver select{min-height:20px;font-size:10.5px}
+}
+@media (prefers-reduced-motion:reduce){.nll-more,.nll-chip{transition:none}}
+@media (forced-colors:active){.nll-chip.on,.nll-dot.on{outline:2px solid Highlight}.nll-dot.far{outline:1.5px dashed CanvasText}}
+.nll-chip .ico{width:12px;height:12px}
+.nll-copy{color:var(--ink,#fff);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.75)}
+.nll-made{display:block;margin-top:4px;font:600 10.5px/1.3 var(--font-mono,ui-monospace,monospace);color:var(--cyan,#2BE4F0);overflow-wrap:anywhere;user-select:all}

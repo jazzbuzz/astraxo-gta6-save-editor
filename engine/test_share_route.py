@@ -5,14 +5,14 @@
 Runs on about 20 decrypted saves of this PC, read into memory only; the app's slot lookup gets a scratch copy in a temporary
 folder, deleted at the end. Nothing is written to any save file, nothing is sent, no PS5 is contacted, no server is started.
   A. Every kind, made from the real saves: outfit codes (long and short), car codes, parts codes (the whole car and each part
-     alone), looks (a Characters card as our AXNPC1 code, and a look from ids), body codes, a clothing id, a list of clothing ids.
+     alone), looks (a Characters card as our XONPC1 code, and a look from ids), body codes, a clothing id, a list of clothing ids.
      Each is told right (kind, character, how many, where it goes) and goes in through the writer that takes it today: an
      outfit into a free outfit place (/api/share_apply, then Prepare's Outfit editor write), "Wear it now" (neon_outfits.apply),
      a car onto the Scooter Bros list (neon_vehicles.add_phone_cars), a look through Characters (money.patch); each is read back,
      and Undo gives back what was there (the place as it was, the worn outfit as it was, the save byte for byte for a look).
   B. Ids as players paste them: six.mics.dev's item ids, Mic's lists with names and states, a weapon, a car, hair, a tattoo, an
      id nobody knows, the other character's piece.
-  C. AXNPC1, our look code: the engine's reader and writer are the Look builder's (node runs ui/look-builder.js), every
+  C. XONPC1 (AXNPC1 until 2.2.1), our look code: the engine's reader and writer are the Look builder's (node runs ui/look-builder.js), every
      Characters card goes round as its very card.
   D. Refusals: empty, too long, a cut code, a typo, a later version, hostile text, random changes (fixed seed): a clear reason,
      never a traceback; with the Characters category off a look is told, never offered.
@@ -363,7 +363,7 @@ try:
           'B. Mic\'s posted list of Bella\'s ids is Bella\'s card, for Lucia', it)
 
     # ============================================================================================================ C
-    print('C. AXNPC1, our look code', flush=True)
+    print('C. XONPC1, our look code (AXNPC1 until 2.2.1)', flush=True)
     rt, bad, twins = list(LOOKS), [], []
     for l in rt:
         made = R.card_code(WHO[l['inv']], l['id'])
@@ -381,7 +381,7 @@ try:
     node = shutil.which('node')
     if node:
         job = {'make': [{'n': WHO.index(x['who']), 'npc': x['npc'], 'dressed': x['dressed']} for x in sample],
-               'read': [R.npc_encode(x['who'], x['npc'], x['dressed']) for x in sample] + ['AXNPC1-0000', 'AXNPC2-AAAA-BBBB']}
+               'read': [R.npc_encode(x['who'], x['npc'], x['dressed']) for x in sample] + ['AX' + R.npc_encode(x['who'], x['npc'], x['dressed'])[2:] for x in sample] + ['XONPC1-0000', 'XONPC2-AAAA-BBBB']}
         js = os.path.join(tempfile.gettempdir(), 'axjs-%d.cjs' % os.getpid())
         open(js, 'w', encoding='utf-8').write(
             "const fs=require('fs'),vm=require('vm'),path=require('path');const ui=process.argv[2],I=JSON.parse(fs.readFileSync(0,'utf8'));"
@@ -393,19 +393,21 @@ try:
                                             encoding='utf-8', timeout=120).stdout)
         finally:
             os.remove(js)
-        check(out['made'] == job['read'][:len(sample)], 'C. the Look builder writes the same AXNPC1 code as the engine for %d looks (one with a long name)' % len(sample),
+        check(out['made'] == job['read'][:len(sample)], 'C. the Look builder writes the same XONPC1 code as the engine for %d looks (one with a long name)' % len(sample),
               [(a, b_) for a, b_ in zip(out['made'], job['read']) if a != b_][:2])
         jsread = out['read'][:len(sample)]
         check(all(r.get('who') == WHO.index(x['who']) and r['npc']['face'] == x['npc']['face'] and r['npc']['outfit'] == x['npc']['outfit']
                   and r['npc']['name'] == R.npc_decode(R.npc_encode(x['who'], x['npc'], x['dressed']))['npc']['name'] for r, x in zip(jsread, sample)),
               'C. the Look builder reads the engine\'s codes into the same look', jsread[:1])
-        check(out['read'][-2].get('error') and out['read'][-1].get('error') and raised(R.npc_decode, 'AXNPC1-0000') != 'none'
-              and raised(R.npc_decode, 'AXNPC2-AAAA-BBBB') == 'share_version', 'C. both refuse a broken code and a later version')
+        check(out['read'][len(sample):2 * len(sample)] == jsread and all(c.startswith('XONPC1-') for c in out['made']), 'C. a code with the old head (AXNPC1) reads as before, a new one never has it')
+        check(out['read'][-2].get('error') and out['read'][-1].get('error') and raised(R.npc_decode, 'XONPC1-0000') != 'none'
+              and raised(R.npc_decode, 'XONPC2-AAAA-BBBB') == raised(R.npc_decode, 'AXNPC2-AAAA-BBBB') == 'share_version', 'C. both refuse a broken code and a later version')
     else:
         check(False, 'C. node is here to run the Look builder\'s own code')
     c1 = R.card_code('lucia', LOOKS[0]['id'] if LOOKS[0]['inv'] == 0 else next(x['id'] for x in LOOKS if x['inv'] == 0))['code']
     check(R.npc_decode(c1.lower())['npc'] == R.npc_decode(c1)['npc'] and R.npc_decode('My look: ' + c1 + ' <- try it')['npc'] == R.npc_decode(c1)['npc'],
           'C. small letters read the same, and so does the code inside a chat line')
+    check(c1.startswith('XONPC1-') and R.npc_decode('AX' + c1[2:]) == R.npc_decode(c1) == R.npc_decode('X0' + c1[2:]), 'C. the engine reads the old head (AXNPC1) and a zero for the O too')
     check(raised(R.card_code, 'lucia', 'nobody') == 'not_in_catalog' and raised(R.card_code, 'mandy', 'mandy') == 'bad_request'
           and raised(R.card_code, 'jason', 'mandy') == 'not_in_catalog', 'C. no code for a card that is not there, or not for that character')
 
@@ -424,7 +426,7 @@ try:
     for text, why, name in ((oc[:len(oc) // 2], ('share_checksum', 'share_bad_code'), 'half an outfit code'),
                             (oc[:-3] + ('A' if oc[-3] != 'A' else 'B') + oc[-2:], ('share_checksum', 'share_bad_code'), 'an outfit code with a typo'),
                             (ax[:-2] + ('Z' if ax[-2] != 'Z' else 'Y') + ax[-1], ('share_checksum',), 'our look code with a typo'),
-                            ('AXNPC9-ABCD-EFGH', ('share_version',), 'a look code of a later version'),
+                            ('AXNPC9-ABCD-EFGH', ('share_version',), 'a look code of a later version'), ('XONPC9-ABCD-EFGH', ('share_version',), 'the same with its new head'),
                             ('<img src=x onerror=alert(1)> hello', ('share_not_code',), 'hostile text'),
                             ('hey, what is up?', ('share_not_code',), 'a chat line')):
         it = one(b, text)
@@ -468,14 +470,17 @@ try:
     check(via['items'][0]['kind'] == 'unknown' and via['items'][0]['go'] == 'create', 'E. no save given: an id is not looked up, Create checks it')
     try:
         cc = app.share_card_code('lucia', next(x['id'] for x in LOOKS if x['inv'] == 0))
-        check(cc['code'].startswith('AXNPC1-'), 'E. /api/share_card_code gives our look code')
+        check(cc['code'].startswith('XONPC1-'), 'E. /api/share_card_code gives our look code')
+        dr = [app.share_card_code('lucia', x['id']) for x in LOOKS if x['inv'] == 0][:40]      # 2026-12-24 each piece comes with its state (its colour)
+        want = [[[k, s] for g in ('face', 'hair', 'body', 'outfit') for k, s in __import__('share_route').npc_decode(d['code'])['npc'][g]] for d in dr]
+        check(any(x['dressed'] for x in dr) and all([[p['id'], p['state']] for p in d['pieces']] == w for d, w in zip(dr, want)), 'E. /api/share_card_code: each piece with the state the code holds')
     except app.Fail as e:
         check(e.code == 'bad_request', 'E. /api/share_card_code: off where Characters is off', e.code)
     k0 = next((c['k'] for c in nv.my_cars(SAVES[0][2]) if c.get('k')), None) if SAVES[0][2] else None
     if k0:
         try:
             cp = app.share_car_parts('ANY-test', k0)
-            check(cp['parts'] and all(x['code'].startswith('SGP3-') for x in cp['parts']), 'E. /api/share_car_parts: a code for each part')
+            check(cp['parts'] and cp['code'].startswith('XOPARTS1-') and all(x['code'].startswith('XOPARTS1-') for x in cp['parts']), 'E. /api/share_car_parts: our code of the whole and one for each part')
         except app.Fail as e:
             check(e.code in ('share_no_parts', 'share_unsupported'), 'E. /api/share_car_parts: a car without parts of its own says why', e.code)
     check(raised(app.share_car_parts, 'ANY-test', None, 5) != 'none', 'E. /api/share_car_parts: a pick that is no text is refused')

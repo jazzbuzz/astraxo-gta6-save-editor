@@ -268,13 +268,27 @@
       if (S.timer) clearTimeout(S.timer);
       S.timer = setTimeout(()=>{ S.timer = null; if (watch() && h.sig() === s) void ask(); else S.asked = ''; }, WAIT);
     }
+    // 2026-12-23 ONE PRESS (the owner: "it's taking time when I press preparing"): on every edit page, once the picks rest, the engine looks at the
+    // edit, so the press on Prepare finds the answer there. Asked from the page's own clock (app.js poll, once a second)
+    function rest() {
+      const s = reviewEl() && !watch() && h.rest?.() && mayAsk() && !h.nothing?.() && !pageStops() ? h.sig() : '';
+      if (s !== S.rest) { S.rest = s; S.since = Date.now(); return; }
+      if (s && s !== S.asked && s !== S.ok && !S.run && Date.now() - S.since >= WAIT) void ask();
+    }
+    // the browser has shown what was drawn last (150 ms at most: a window out of view draws nothing); without a browser (the page's self-test): nothing to wait for
+    const seen = () => typeof requestAnimationFrame !== 'function' ? null : new Promise(r=>{ setTimeout(r, 150); requestAnimationFrame(()=>requestAnimationFrame(r)); });
+    // 2026-12-23 ONE PRESS: the window over the page from the press until the task's own page: what happens now, and that one press is enough;
+    // Cancel only while the engine looks at the edit (nothing is sent yet)
+    function wait(step) {
+      return `<div class="prep-scrim"></div><section class="prep-card" role="alertdialog" aria-modal="true" aria-labelledby="prep-title" aria-describedby="prep-say"><span class="prep-spin" aria-hidden="true"></span><div class="prep-words"><h2 id="prep-title">${esc(t('atPreparing'))}</h2><p id="prep-say" role="status">${esc(t(step === 'make' ? 'prepMaking' : 'pcCheckAll'))}</p><small>${esc(t('prepOnce'))}</small></div><span class="prep-line" aria-hidden="true"><i></i></span>${step === 'make' ? '' : `<div class="actions">${h.button(t('askCancel'), 'prepStop', 'ghost small-btn')}</div>`}</section>`;
+    }
     async function press() {
       if (!mayAsk()) return true;
       if (S.press) return false;
       S.press = true;
       try {
         const s = h.sig();
-        if (S.ok !== s) { h.refresh(); while (S.run) await S.run; if (h.sig() !== s) return false; await ask(); if (h.sig() !== s) return false; }   // changed meanwhile: that edit was not asked about
+        if (S.ok !== s) { h.refresh(); while (S.run) await S.run; if (h.sig() !== s) return false; if (S.ok !== s && S.eng?.sig !== s) await ask(); if (h.sig() !== s) return false; }   // changed meanwhile: that edit was not asked about
         if (S.eng && S.eng.sig === h.sig()) { if (!h.quiet?.()) reveal(); return false; }   // (2026-12-23 HOOKS BRIDGE: in the Character Studio its foot says it)
         S.sent = h.sig();
         return true;
@@ -314,7 +328,7 @@
     // the demo (?mock=1&review=1): the Review open with a refusal as the engine gives it (the demo never asks the engine)
     function demo(e) { S.eng = e ? {x:norm(e), raw:e, sig:'*demo*', from:'check'} : null; }
     document.addEventListener?.('toggle', ev=>{ if (ev.target?.id === 'review' && ev.target.open) tick(); }, true);
-    const api = {asks:mayAsk, fxOf, fixable, blocks, stops, list, tag, sum, bar, cover, tick, press, click, errorBox, lateLine, lostLine, lateNow, reveal, demo, refusal, norm, whyOf, _state:S, _host:h};   // _host: the page's self-test
+    const api = {asks:mayAsk, wait, seen, rest, now:()=>h.sig(), fxOf, fixable, blocks, stops, list, tag, sum, bar, cover, tick, press, click, errorBox, lateLine, lostLine, lateNow, reveal, demo, refusal, norm, whyOf, _state:S, _host:h};   // _host: the page's self-test
     window.PrepCheck.it = api;   // the page's self-test reads it
     return api;
   };

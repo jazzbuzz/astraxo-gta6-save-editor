@@ -396,6 +396,27 @@
     }
     for (let i = 0; i < n; i++) if (marks[i] && marks[i] !== 3 && up[id[i]] >= 0 && (marks[i] === 1 || size[top(id[i])] >= HEM)) marks[i] = 0;
   }
+  // 2026-12-24 a small open spot in the middle of long trousers (the slit of a pocket: the skin stood in it, with hem()'s ring round it) is covered
+  // like the rest: the game's own mask hides the skin there. named(a, b, c): the mask names this triangle; a spot has under SPOT triangles, all of
+  // them named, and lies beside covered ones. What is wide open (the foot, the waist) stays as it is
+  const SPOT = 40;
+  function spots(g, all, marks, named) {
+    const id = places(g), n = id.length, mine = new Uint8Array(n), up = new Int32Array(n).fill(-1), size = new Float64Array(n), beside = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (marks[i]) mine[id[i]] = 1;
+    const top = x => { while (up[x] !== x) x = up[x] = up[up[x]]; return x; };
+    for (let t = 0; t < all.length; t += 3) {
+      const p = [id[all[t]], id[all[t + 1]], id[all[t + 2]]], open = p.filter(w => !mine[w]);
+      if (!open.length) continue;
+      for (const w of open) if (up[w] < 0) up[w] = w;
+      const r = top(open[0]);
+      for (const w of open) { const q = top(w); if (q !== r) { up[q] = r; size[r] += size[q]; beside[r] |= beside[q]; } }
+      size[r] += named(all[t], all[t + 1], all[t + 2]) ? 1 : 1e6;
+      if (open.length < 3) beside[r] = 1;
+    }
+    let closed = 0;
+    for (let i = 0; i < n; i++) if (!marks[i] && up[id[i]] >= 0) { const r = top(id[i]); if (beside[r] && size[r] < SPOT) { marks[i] = 1; closed++; } }
+    return closed;
+  }
   // run.alive(): false when a newer look came (the job stops). Answers true when what is covered changed
   // the inner meshes and, for each, the meshes over it and the cache key of that pair (cover and coverNow share it)
   function coverPlan(THREE, v) {
@@ -510,14 +531,21 @@
   // 2.1.11: opt.flat(key) true: a small piece that sits on the skin (glasses, earrings, rings, a chain, a watch) is never put
   // deeper: 2 cm behind its place, a pair of glasses went behind the face and was not seen (a T-shirt's masks name their layer)
   const INSET = 0.006, INSET_MAX = 0.015;
+  // 2026-12-24 which layer lies over which, from the inside out, as the masks of 2,900 clothes tell it (15793985, the T-shirts, names 64b4d967, the
+  // trousers, 779 times and never the other way round). Only for a garment that names no mask itself (stage3d.js NO_MASK) and what is worn with it
+  const ORDER = ['397a7c2f', 'e21b4d72', '2904db44', 'a9e764eb', '64b4d967', 'f272ee21', '07429d18', '15793985', '752a6eba', 'bbfa031c', '8dce12c6', '36ace485'];
+  const seat = s => { const i = ORDER.indexOf(s.layer); return i >= 0 ? i : [-1, 4, 7, 5, 10][s.rank || 0]; };   // (no layer named: by its kind, stage3d.js CLOTH_RANK)
   function layers(v, opt = {}) {
     const step = opt.inset || INSET, most = opt.most || INSET_MAX, out = new Map(), flat = typeof opt.flat === 'function' ? opt.flat : () => false;
     const list = [];
-    for (const [k, s] of v.slots) if (!s.hidden && s.layer) list.push({s, layer: s.layer, hides: (s.hides || []).filter(realMask).map(h => h[0]), up: 0, flat: !!flat(k)});
-    const covers = (a, layer) => a.hides.includes(layer);
+    for (const [k, s] of v.slots) if (!s.hidden && (s.layer || s.noMask)) list.push({s, layer: s.layer, hides: (s.hides || []).filter(realMask).map(h => h[0]), up: 0, flat: !!flat(k), seat: s.rank ? seat(s) : -1, skin: s.noMask || null});
+    // 2026-12-24 skin: a garment without any mask (stage3d.js NO_MASK) lies over the skin of its kind; between it and another garment ORDER decides,
+    // unless the other one's masks name it
+    const covers = (a, layer) => !!layer && (a.hides.includes(layer) || !!a.skin && a.skin.includes(layer));
+    const over = (a, b) => covers(a, b.layer) || !!(a.skin || b.skin) && b.seat >= 0 && a.seat > b.seat && !b.hides.includes(a.layer);
     for (let n = 0; n < list.length; n++) {
       let moved = false;
-      for (const a of list) for (const b of list) if (a !== b && !b.flat && covers(a, b.layer) && b.up < a.up + 1) { b.up = Math.min(a.up + 1, 3); moved = true; }
+      for (const a of list) for (const b of list) if (a !== b && !b.flat && over(a, b) && b.up < a.up + 1) { b.up = Math.min(a.up + 1, 3); moved = true; }
       if (!moved) break;
     }
     const set = (m, x) => { if (m && (!out.has(m) || out.get(m) < x)) out.set(m, x); };
@@ -1480,6 +1508,6 @@
     return out;
   }
 
-  window.Stage3DFit = Object.freeze({_opt: OPT, cull, cover, coverNow, pause, hem, tuck, tuckOn, body, home, layers, hats, headCentre, high, raised, stand, lifted, whole, skin, standIn, bare, guidOf, COVERS, BARE_MIN, HEEL, COVER, HAT, INSET, INSET_MAX,
+  window.Stage3DFit = Object.freeze({_opt: OPT, cull, cover, coverNow, pause, hem, spots, tuck, tuckOn, body, home, layers, hats, headCentre, high, raised, stand, lifted, whole, skin, standIn, bare, guidOf, COVERS, BARE_MIN, HEEL, COVER, HAT, INSET, INSET_MAX,
     WHOLE, _maskBits: maskBits, _bin: bin, _rays: rays, _crown: crown, _seam: seam, _partOf: partOf});
 })();

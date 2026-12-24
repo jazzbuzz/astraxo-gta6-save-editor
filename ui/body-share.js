@@ -3,8 +3,9 @@
 // GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 //
 // 2026-12-16 Body Editor, its codes (Trial; the owner: "we can add body codes for us and also should support Save Garage").
-// Two boxes of the Saved tab: "My body code" (our AXBODY1 with the hair, the beard, the tattoos and a name when wanted, or Save
-// Garage's SGBODY1, the body only) and "Use a body code" (both kinds, also in the middle of a pasted message). The formats are
+// Two boxes of the Saved tab: "My body code" (our XOBODY1 with the hair, the beard, the tattoos and a name when wanted) and "Use
+// a body code" (ours and SGBODY1, also in the middle of a pasted message). 2026-12-24 (the owner: "Only they can copy XO codes"):
+// what is copied is always ours; the body-only code of the other tool is no longer made here, only read. The formats are
 // ui/body-code.js; nothing here reads or writes a save: the sliders go through Characters' body functions, the hair through the
 // Hair editor's picks, the tattoos through the Tattoo editor's, as one step of the page's Undo.
 //
@@ -39,7 +40,6 @@
     const T = table(host);
     return window.BodyCode.make({shape: shapeOf(host, n, T).shape, who: n, hair: o.hair === false ? null : hairOf(host, n), tattoos: o.ink === false ? [] : inkOf(host, n), name: o.name || ''}, T);
   }
-  const makeSG = (host, n) => { const T = table(host); return window.BodyCode && api(host) ? window.BodyCode.makeSG(shapeOf(host, n, T).shape, T) : ''; };
 
   // ---- a code as it was pasted
   const read = (host, text) => window.BodyCode ? window.BodyCode.read(text, table(host)) : {error: 'none'};
@@ -94,16 +94,14 @@
     const T = table(host), dis = host.blocked(), b = host.barber?.(), a = host.tats?.(), who = host.who[n];
     if (!b) host.loadBarber?.(); if (!a) host.loadTats?.();
     const wait = !b || b.loading || (window.BodyTattoos && (!a || a.loading)), hair = hairOf(host, n), ink = inkOf(host, n), odd = shapeOf(host, n, T).odd;
-    const code = make(host, n, S), sg = makeSG(host, n), post = window.SharePost && host.find;
+    const code = make(host, n, S), post = window.SharePost && host.find;
     const mine = `<section class="bd-sec bc-mine" aria-labelledby="bc-m-h"><h3 id="bc-m-h">${x(host, 'bcTitle')}</h3><p class="muted small">${x(host, 'bcNote')}</p>`
       + `<div class="bc-opts">${hair ? sw(host, 'bd-code-hair', S.hair, say(host, n === 1 && (hair.beard || hair.beardColour) ? 'bcWithHairBeard' : 'bcWithHair')) : ''}${ink.length ? sw(host, 'bd-code-ink', S.ink, say(host, 'bcWithInk', {n: ink.length})) : ''}</div>`
       + `<input type="text" class="ch-q" id="bd-code-name" maxlength="32" autocomplete="off" value="${host.esc(S.name)}" placeholder="${x(host, 'bcName')}" aria-label="${x(host, 'bcName')}">`
       + `<p class="bc-out mono${code ? '' : ' none'}" id="bc-out">${code ? host.esc(code) : x(host, wait ? 'bcWait' : 'bcEmpty')}</p>`
-      + `<div class="bd-row"><button type="button" class="btn primary small-btn" id="bc-copy" data-action="bdCopy" data-how="ax" ${code ? '' : 'disabled'}>${x(host, 'bdCopy')}</button>`
-      + (post ? `<button type="button" class="btn small-btn" id="bc-post" data-action="bdPost" ${code ? '' : 'disabled'}>${host.esc(window.SharePost.word(host, 'postBtn'))}</button>` : '')
-      + `<button type="button" class="btn small-btn" id="bc-sg" data-action="bdCopy" data-how="sg" ${sg ? '' : 'disabled'}>${x(host, 'bcCopySG')}</button></div>`
-      + (S.said?.at === 'mine' ? `<p class="bd-ok small" role="status">${host.esc(S.said.text)}</p>` : '') + (odd ? `<p class="bd-note small">${x(host, odd === 1 ? 'bcOdd1' : 'bcOdd', {n: odd})}</p>` : '')
-      + `<p class="muted small">${x(host, 'bcSGNote')}</p></section>`;
+      + `<div class="bd-row"><button type="button" class="btn primary small-btn" id="bc-copy" data-action="bdCopy" ${code ? '' : 'disabled'}>${x(host, 'bdCopy')}</button>`
+      + (post ? `<button type="button" class="btn small-btn" id="bc-post" data-action="bdPost" ${code ? '' : 'disabled'}>${host.esc(window.SharePost.word(host, 'postBtn'))}</button>` : '') + `</div>`
+      + (S.said?.at === 'mine' ? `<p class="bd-ok small" role="status">${host.esc(S.said.text)}</p>` : '') + (odd ? `<p class="bd-note small">${x(host, odd === 1 ? 'bcOdd1' : 'bcOdd', {n: odd})}</p>` : '') + `</section>`;
     const g = S.got, own = g && (g.who === null || g.who === n), err = S.err ? `<p class="ch-held small" role="alert">${x(host, 'bcErr_' + S.err)}</p>` : '';
     let card = '';
     if (g) {
@@ -118,15 +116,15 @@
     }
     const said = S.said?.at === 'use' ? `<p class="bd-ok small" role="status">${host.esc(S.said.text)}</p>${S.said.left ? `<p class="bd-note small">${host.esc(S.said.left)}</p>` : ''}` : '';
     return mine + `<section class="bd-sec bc-use" aria-labelledby="bc-u-h"><h3 id="bc-u-h">${x(host, 'bcUseTitle')} <small class="muted">${host.esc(who)}</small></h3><p class="muted small">${x(host, 'bcUseNote')}</p>`
-      + `<textarea class="text-input bc-in mono" id="bd-code-in" rows="2" maxlength="${LONG}" autocomplete="off" spellcheck="false" placeholder="AXBODY1-…  SGBODY1-…" aria-label="${x(host, 'bcUseNote')}">${host.esc(S.text)}</textarea>${err}${card}${said}</section>`;
+      + `<textarea class="text-input bc-in mono" id="bd-code-in" rows="2" maxlength="${LONG}" autocomplete="off" spellcheck="false" placeholder="XOBODY1-…  SGBODY1-…" aria-label="${x(host, 'bcUseNote')}">${host.esc(S.text)}</textarea>${err}${card}${said}</section>`;
   }
 
   // ---- the page's events
   function action(name, el, host, page) {
     const n = page.who();
     if (name === 'bdCopy') {
-      const sg = el.dataset.how === 'sg', code = sg ? makeSG(host, n) : make(host, n, S); if (!code) return true;
-      const done = () => { S.said = {at: 'mine', text: say(host, sg ? 'bcCopiedSG' : 'bcCopied')}; page.redraw(host); };
+      const code = make(host, n, S); if (!code) return true;
+      const done = () => { S.said = {at: 'mine', text: say(host, 'bcCopied')}; page.redraw(host); };
       Promise.resolve().then(() => host.copy(code)).then(done, () => { host.toast?.(host.t('shcCopyFail'), 'error'); });
       return true;
     }
@@ -154,5 +152,5 @@
   const reset = () => Object.assign(S, {name: '', text: '', got: null, err: '', stale: false, take: {body: true, hair: true, ink: true}, said: null});
   const leave = () => { S.said = null; };
 
-  window.BodyShare = {html, make, makeSG, read, use, about, take, action, input, change, reset, leave};
+  window.BodyShare = {html, make, read, use, about, take, action, input, change, reset, leave};
 })();

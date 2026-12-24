@@ -1,0 +1,58 @@
+/* Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+   GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines. */
+/* 2026-12-24 Custom Build: the places on the left (ui/npc-places.js rail) and the shelf's own parts. Night and neon; the colour of the
+   character shown (pink Female, blue Male) comes from .lkb's --lkb-c */
+/* 2026-12-24 (the owner: "all the categories, like hands and jewelry, better in a frame, highlighted, very nice, so we can differentiate straight away"):
+   each group is a frame of its own with a lit header (its picture, its name, the arrow of a drop-down); its places are inside the same frame */
+.nlp-rail{display:flex;flex-direction:column;gap:6px;padding:2px 0 10px}
+.nlp-group{display:flex;flex-direction:column;flex:none;border-radius:12px;background:rgba(9,5,24,.5);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c,255,79,154),.38);transition:box-shadow .2s}
+.nlp-group:not(.shut){box-shadow:inset 0 0 0 1.5px rgba(var(--lkb-c,255,79,154),.85),0 8px 26px -16px rgb(var(--lkb-c,255,79,154))}
+.nlp-gh{margin:0;font:inherit}
+.nlp-ghb{all:unset;box-sizing:border-box;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;width:100%;min-height:40px;padding:4px 5px 4px 4px;border-radius:12px;cursor:pointer;
+  font:800 10.5px/1.2 var(--font-ui,inherit);letter-spacing:.01em;text-transform:uppercase;color:var(--ink,#FFF5FA);
+  background:linear-gradient(100deg,rgba(var(--lkb-c,255,79,154),.36),rgba(var(--lkb-c,255,79,154),.13) 68%,rgba(255,255,255,.05));box-shadow:inset 0 0 0 1px rgba(var(--lkb-c,255,79,154),.42),inset 0 1px 0 rgba(255,255,255,.10);transition:background-color .18s,box-shadow .18s}
+.nlp-ghb>span{min-width:0;overflow-wrap:break-word;hyphens:auto}
+.nlp-ghb em{display:block;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:650 10.5px/1.15 var(--font-ui,inherit);letter-spacing:0;text-transform:none;color:var(--cyan-hi,#8AF4FB)}
+.nlp-ghb:hover{background-color:rgba(var(--lkb-c,255,79,154),.20);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c,255,79,154),.85),inset 0 1px 0 rgba(255,255,255,.14)}
+.nlp-group:not(.shut) .nlp-ghb{border-radius:12px 12px 4px 4px;background:linear-gradient(100deg,rgba(var(--lkb-c,255,79,154),.62),rgba(var(--lkb-c,255,79,154),.26) 72%,rgba(255,255,255,.08))}
+.nlp-ghb:focus-visible,.nlp-ufh:focus-visible{outline:2px solid rgb(var(--lkb-c,255,79,154));outline-offset:1px}
+.nlp-chev{flex:none;width:13px;height:13px;transition:transform .24s var(--ease-out,ease)}
+.nlp-ghb .nlp-pic{width:30px;height:30px}
+.nlp-ghb .nlp-chev{box-sizing:border-box;width:17px;height:17px;padding:2.5px;border-radius:50%;background:rgba(255,255,255,.13)}
+.nlp-ghb[aria-expanded="true"] .nlp-chev,.nlp-ufh[aria-expanded="true"] .nlp-chev{transform:rotate(180deg)}
+.nlp-rows{display:flex;flex-direction:column;gap:1px;padding:4px 3px}
+.lkb-slot.nlp-row{grid-template-columns:34px minmax(0,1fr) auto;min-height:38px;padding:2px 6px 2px 2px}
+.nlp-row .lkb-sl{font-size:12.5px;line-height:1.2;overflow-wrap:break-word;hyphens:auto}
+.nlp-row:focus-visible{outline:2px solid rgb(var(--lkb-c,255,79,154));outline-offset:-2px}
+.nlp-pic{position:relative;display:grid;place-items:center;width:34px;height:34px;border-radius:9px;font-style:normal;color:rgba(var(--lkb-c,255,79,154),.95);
+  background:radial-gradient(circle at 50% 40%,rgba(var(--lkb-c,255,79,154),.30),rgba(30,18,57,.92) 80%)}
+.nlp-pic .ico,.nlp-pic svg.nlp-own{width:19px;height:19px;border-radius:0;overflow:visible}
+.nlp-pic.ph{background:radial-gradient(circle at 50% 35%,rgba(var(--lkb-c,255,79,154),.22),rgba(22,13,44,.95) 78%)}
+.nlp-pic svg{display:block;width:100%;height:100%;border-radius:8px;overflow:hidden}
+.nlp-pic.ph svg{border-radius:8px}
+.nlp-dot{position:absolute;top:-2px;right:-3px;width:9px;height:9px;border-radius:50%;background:var(--cyan,#2BE4F0);box-shadow:0 0 0 2px rgba(16,9,34,.9),0 0 8px var(--cyan,#2BE4F0)}
+/* a narrow column of places (about 150 px at 1536): a smaller picture, the names keep their room */
+@container sto (max-width:1249px){.lkb-slot.nlp-row{grid-template-columns:28px minmax(0,1fr) auto;gap:5px;min-height:32px;padding:2px 4px 2px 2px}.nlp-pic{width:28px;height:28px;border-radius:7px}.nlp-pic .ico{width:16px;height:16px}.nlp-row .lkb-sl{font-size:11.5px}.nlp-ghb{gap:4px;min-height:34px;padding:3px;font-size:9.5px;letter-spacing:0}.nlp-ghb .nlp-pic{width:22px;height:22px}.nlp-ghb .nlp-chev{width:12px;height:12px;padding:0;background:none}.nlp-ghb em{font-size:9.5px}}
+/* (a column of about 100 px: the group's name needs the whole width; its dot stays) */
+@container sto (min-width:820px) and (max-width:1059px){.nlp-ghb{gap:3px;padding:3px 4px 3px 6px}.nlp-ghb .nlp-pic{width:0;height:0;margin-left:-3px}.nlp-ghb .nlp-pic>svg{display:none}.nlp-ghb .nlp-pic .nlp-dot{top:-14px;left:-1px;right:auto;width:7px;height:7px}}
+@container sto (max-width:819px){.nlp-ghb{gap:7px;min-height:42px;padding:4px 8px 4px 5px;font-size:11.5px}.nlp-ghb .nlp-pic{width:32px;height:32px}.nlp-ghb .nlp-chev{width:18px;height:18px;padding:3px;background:rgba(255,255,255,.13)}.nlp-ghb em{font-size:11px}}
+/* the shelf: the chips of the big list, the marks of its cards, the closed group "Not checked yet" */
+.nlp-chip.on{color:var(--dark,#1B0714)}
+.nlp-note{margin:0}
+.lkb-xmark{font:800 10px/1.2 var(--font-ui,inherit)}
+.lkb-cfoot .lkb-xmark.nlp-near{color:var(--amber,#FFB547);background:rgba(255,181,71,.14)}
+.lkb-cfoot .lkb-xmark.nlp-u{color:var(--ink-2,#E7DCF6);background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.lkb-cfoot .lkb-xmark.nlp-nonpc{color:var(--cyan,#2BE4F0);background:rgba(43,228,240,.12)}
+.lkb-tile .nl-pic{width:100%;height:100%;border-radius:inherit;overflow:hidden}
+.lkb-tile .nl-pic .pic-by{font-size:8.5px}
+.nlp-ufold{margin-top:6px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08));background:linear-gradient(170deg,rgba(255,255,255,.04),rgba(255,255,255,.01))}
+.nlp-ufold.open{box-shadow:inset 0 0 0 1px rgba(var(--lkb-c,255,79,154),.42)}
+.nlp-ufh{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;min-height:38px;padding:6px 10px;border-radius:12px;cursor:pointer;font:750 12.5px/1.25 var(--font-ui,inherit);color:var(--muted,#BBAEDB)}
+.nlp-ufh:hover{color:var(--ink,#fff);background:var(--tile-2,rgba(255,255,255,.05))}
+.nlp-ufold .nlp-unote{margin:0 10px 6px}
+.nlp-ufold .lkb-grid{padding:0 6px 6px}
+.nlp-ufold .lkb-more{margin:0 6px 8px}
+.lkg-box .nl-pic,.lkg-pic .nl-pic{width:100%;height:100%;border-radius:inherit;overflow:hidden}
+.lkg-box .nl-pic .pic-by,.lkg-pic .nl-pic .pic-by{font-size:7px}
+@media (forced-colors:active){.nlp-dot{background:Highlight;forced-color-adjust:none}.nlp-row.on{outline:2px solid Highlight}.lkb-xmark{outline:1px solid CanvasText}}
+@media (prefers-reduced-motion:reduce){.nlp-chev{transition:none}}

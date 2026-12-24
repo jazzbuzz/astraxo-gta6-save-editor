@@ -602,6 +602,21 @@ const failed = host => host.events.filter(e => e.type === 'stage3d-failed');
     const before = F.layers(v, {inset: 0.02, most: 0.04}), after = F.layers(v, {inset: 0.02, most: 0.04, flat: k => k === 'glasses'});
     check(F && before.get(glasses.m) === 0.02 && !after.has(glasses.m) && !before.has(tee.m) && !after.has(tee.m),
       'layers: a piece another one covers is drawn 2 cm deeper, except one on the skin (opt.flat: glasses stay in front of the face)', JSON.stringify([before.get(glasses.m), after.get(glasses.m)]));
+    // 2026-12-24 the slit of a pocket: a small open spot in the middle of long trousers is covered; the wide open part (the foot) and a spot the mask does not name stay
+    { const n = 31 * 31, at = (x, y) => y * 31 + x, all = [], pos = {count: n, getX: i => i % 31 / 30, getY: i => Math.floor(i / 31) / 30, getZ: () => 0}, g = {getAttribute: () => pos};
+      for (let y = 0; y < 30; y++) for (let x = 0; x < 30; x++) all.push(at(x, y), at(x + 1, y), at(x, y + 1), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1));
+      const marks = () => { const m = new Uint8Array(n).fill(1); for (let i = 0; i < n; i++) if (i >= 31 * 24) m[i] = 0; m[at(10, 8)] = m[at(11, 8)] = m[at(20, 15)] = 0; return m; };
+      const m1 = marks(), m2 = marks(), c1 = F.spots(g, all, m1, () => true), c2 = F.spots(g, all, m2, (a, b, c) => ![a, b, c].includes(at(20, 15)));
+      check(c1 === 3 && m1[at(10, 8)] === 1 && m1[at(20, 15)] === 1 && !m1.slice(31 * 24).some(x => x) && c2 === 2 && m2[at(10, 8)] === 1 && m2[at(20, 15)] === 0,
+        'a small open spot in long trousers is closed, the open foot and what the mask does not name stay', JSON.stringify([c1, c2])); }
+    // 2026-12-24 a garment whose file names no masks (cargo shorts, a sweatshirt, a scrub top without a layer): the skin of its kind and the clothes under it go under it
+    const hoodie = piece('8dce12c6', [['64b4d967', 'ff']]), scrubs = piece('', []), pants = piece('64b4d967', [['e0622b84', 'ff']]), skins = {b4d9d470: mat(), e0622b84: mat()};
+    hoodie.s.rank = 4; scrubs.s.rank = 2; pants.s.rank = 1;
+    const body = {root: {userData: {}, children: Object.entries(skins).map(([sgLayer, material]) => ({isMesh: true, userData: {sgLayer}, material, children: []}))}};
+    const w = {slots: new Map([['h', hoodie.s], ['s', scrubs.s], ['p', pants.s]]), base: body}, D = {inset: 0.02, most: 0.06}, deep = () => { const L = F.layers(w, D); return [hoodie.m, scrubs.m, pants.m, skins.b4d9d470, skins.e0622b84].map(m => L.get(m) || 0); };
+    const old = deep(); scrubs.s.noMask = ['b4d9d470']; const now = deep(); scrubs.s.layer = '15793985'; const named = deep();
+    check(old.join() === '0,0,0.02,0,0.04' && now.join() === '0,0.02,0.04,0.04,0.06' && named.join() === now.join(),
+      'layers: a top without any mask lies under the hoodie, over the trousers and over the skin (it came through the sleeves, and the skin through it)', JSON.stringify([old, now, named]));
     const src = fs.readFileSync(path.join(here, 'stage3d.js'), 'utf8');
     // 2.2.0: the hair, beard, brows and lashes too: a top's masks name the hair's layer, and 2 cm deeper the skin of the head was
     // painted over the hair (the owner: "her hair, why is it missing"); and a mask the game files with the skin itself

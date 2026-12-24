@@ -434,8 +434,15 @@ module.exports = async function lookBuilderAtOnceChecks({createHarness, check, E
     force('csGo', {cat:'outfits'}); await settle();
     const cards = []; (function walk(x) { if (!x) return; if (/^oz-c-[pn]\d/.test(x.attrs?.id || '')) cards.push(x.attrs.id.slice(5)); for (const c of x.children || []) walk(c); })(g.root);
     for (const id of cards.slice(0, 20)) { force('ozOpen', {id}); await settle(); if (QA('.shx-pcode').length) break; }
-    const codes = QA('.shx-pcode').map(b=>[b.attrs['data-id'], b.attrs['data-name']]), same = codes.filter(([id])=>LB.pieceName(0, id));
-    check(codes.length && same.length && same.every(([id, nm])=>nm === LB.pieceName(0, id)), 'At once: the open card of a ready outfit names its pieces with the Look builder’s names (one piece, one name)', codes.slice(0, 6)); }
+    // 2026-12-24 Custom Build (rule 14: only XO codes are given out): a piece's button holds our XO1 code of that one piece (data-code), no number
+    // of the game; the piece is read out of the code and the code is checked by making it again (ui/xo-codes.js)
+    const X = g.sandbox.XOCodes, ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', BASE = '44e21c90';
+    const one = code => { const m = /^XO1-L-([0-9A-Z-]+)$/.exec(code || ''); if (!m || !X) return null;
+      const bits = [...m[1].replace(/-/g, '')].map(z=>ABC.indexOf(z).toString(2).padStart(5, '0')).join(''); let at = 0; const num = k => { const v = parseInt(bits.slice(at, at + k) || '0', 2); at += k; return v; }, hex = () => num(32).toString(16).padStart(8, '0');
+      if (num(5) !== 1) return null; num(1); if (num(1)) return null; const id = hex(); let st = BASE; if (num(1)) { const w = num(4); st = w === 15 ? hex() : X.WAYS?.[w] || ''; }
+      return X.make(0, [[id, st]]) === code ? id : null; };
+    const codes = QA('.shx-pcode').map(b=>[one(b.attrs['data-code']), b.attrs['data-name'], b.attrs['data-code'], 'data-id' in b.attrs]), same = codes.filter(([id])=>id && LB.pieceName(0, id));
+    check(codes.length && codes.every(([id, , , old])=>id && !old) && same.length && same.every(([id, nm])=>nm === LB.pieceName(0, id)), 'At once: the open card of a ready outfit names its pieces with the Look builder’s names (one piece, one name), each with our XO1 code of it', codes.slice(0, 6)); }
   // ---- 19. the greyed outfits are asked once while the studio is idle (the person on the figure first, then the other), not when Outfits opens;
   // one that can't dress the character says why and what to do instead
   { const T = await make('', 2), {g, idles, Q, force} = T, ask = [];

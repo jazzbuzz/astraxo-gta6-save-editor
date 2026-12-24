@@ -1,0 +1,55 @@
+/* Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+   GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines. */
+/* 2026-12-23 Custom Build: the frame of its windows (ui/npc-windows.js). Astra XO's night and neon: pink for Lucia, blue for Jason. A window in the
+   middle of the page (wide: nearly all of it), or a sheet on the right (side) that leaves the figure in sight; on phones the whole screen. */
+.nlw{--nl-c:255,79,154;position:fixed;inset:0;z-index:58;display:grid;place-items:center;padding:18px}
+.nlw[data-who="jason"]{--nl-c:64,156,255}
+.nlw-scrim{position:absolute;inset:0;background:rgba(6,2,16,.74);backdrop-filter:blur(5px)}
+.nlw-box{position:relative;display:flex;flex-direction:column;width:min(980px,100%);max-height:100%;min-height:0;border-radius:22px;outline:0;overflow:hidden;color:var(--ink);
+  background:radial-gradient(110% 70% at 0 0,rgba(var(--nl-c),.16),transparent 55%),#150b2c;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 30px 80px -20px rgba(0,0,0,.85);animation:nlw-in .2s ease-out both}
+.nlw.wide .nlw-box{width:min(1480px,100%);height:100%}
+.nlw.side{place-items:stretch end;padding:12px}
+.nlw.side .nlw-box{width:min(460px,100%)}
+.nlw.side .nlw-scrim{background:rgba(6,2,16,.35);backdrop-filter:none}
+@keyframes nlw-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.nlw-head{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 60px 12px 18px;border-bottom:1px solid rgba(255,255,255,.08)}
+.nlw-head h3{margin:0;font-size:20px;line-height:1.2}
+.nlw-x{position:absolute;top:10px;right:12px;display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:12px;background:rgba(255,255,255,.08);color:var(--ink);cursor:pointer}
+.nlw-x:hover{background:rgba(255,255,255,.16)}
+.nlw-x .ico{width:18px;height:18px}
+.nlw-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 18px 18px;display:flex;flex-direction:column;gap:12px}
+.nlw-foot{flex:none;padding:12px 18px;border-top:1px solid rgba(255,255,255,.08)}
+.nlw-segs{display:inline-flex;gap:3px;padding:3px;border-radius:14px;background:rgba(0,0,0,.3);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.nlw-seg{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:3px 12px 3px 5px;border:0;border-radius:11px;background:none;color:var(--muted);font:inherit;font-weight:700;cursor:pointer}
+.nlw-seg.on{background:linear-gradient(120deg,rgba(var(--nl-c),.95),rgba(var(--nl-c),.6));color:#fff}
+.nlw-seg :is(img,svg,.face,.who-face){width:26px;height:26px;border-radius:50%}
+.nlw-find{position:relative;flex:1 1 220px;min-width:0;display:flex;align-items:center}
+.nlw-find .ico{position:absolute;left:12px;width:17px;height:17px;opacity:.7;pointer-events:none}
+.nlw-find input{width:100%;min-height:40px;padding:8px 12px 8px 38px;border:0;border-radius:12px;background:rgba(0,0,0,.34);color:var(--ink);font:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.nlw-chips{display:flex;flex-wrap:wrap;gap:7px}
+.nlw-chip{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:5px 13px;border:0;border-radius:999px;background:rgba(255,255,255,.07);color:var(--ink);font:inherit;font-size:13.5px;font-weight:650;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.nlw-chip small{color:var(--muted);font-size:12px;font-weight:600}
+.nlw-chip:hover{background:rgba(255,255,255,.13)}
+.nlw-chip.on{background:rgba(var(--nl-c),.9);color:#fff}
+.nlw-chip.on small{color:rgba(255,255,255,.85)}
+.nlw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px}
+.nlw-more{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 0}
+.nlw-more small{color:var(--muted)}
+.nlw-btn{min-height:40px;padding:8px 18px;border:0;border-radius:12px;background:rgba(255,255,255,.1);color:var(--ink);font:inherit;font-weight:700;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.nlw-btn:hover:not(:disabled){background:rgba(255,255,255,.18)}
+.nlw-btn.go{background:linear-gradient(120deg,rgba(var(--nl-c),1),rgba(var(--nl-c),.7));color:#fff;box-shadow:none}
+.nlw-btn:disabled{opacity:.45;cursor:default}
+.nlw-note{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
+.nlw-empty{margin:26px auto;color:var(--muted);text-align:center}
+.nlw-busy{display:flex;align-items:center;justify-content:center;gap:10px;margin:30px auto;color:var(--muted)}
+.nlw-spin{width:18px;height:18px;border-radius:50%;border:2px solid rgba(255,255,255,.2);border-top-color:rgb(var(--nl-c));animation:nlw-spin 1s linear infinite}
+@keyframes nlw-spin{to{transform:rotate(1turn)}}
+/* the exact picture of a piece with its small credit under it (ui/npc-data.js art()), and the mark of what nobody has seen in the game yet */
+.nl-pic{position:relative;display:block;width:100%;height:100%}
+.nl-pic svg{display:block;width:100%;height:100%}
+.pic-by{position:absolute;left:0;right:0;bottom:1px;text-align:center;font-size:9px;line-height:1.2;color:rgba(255,255,255,.62);text-shadow:0 1px 2px #000;pointer-events:none}
+.nl-unproven{display:inline-block;padding:2px 7px;border-radius:999px;background:rgba(255,190,70,.16);color:#ffce7a;font-size:11px;font-weight:700;white-space:nowrap}
+.nlw :is(button,input):focus-visible{outline:2px solid rgb(var(--nl-c));outline-offset:2px}
+@media (max-width:760px){.nlw,.nlw.side{padding:0}.nlw-box,.nlw.side .nlw-box,.nlw.wide .nlw-box{width:100%;height:100%;border-radius:0}.nlw-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}}
+@media (prefers-reduced-motion:reduce){.nlw-box{animation:none}.nlw-spin{animation-duration:3s}}
+@media (forced-colors:active){.nlw-box,.nlw-chip,.nlw-btn,.nlw-seg{border:1px solid CanvasText}.nlw-chip.on,.nlw-seg.on{outline:2px solid Highlight}}

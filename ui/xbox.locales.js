@@ -3,7 +3,7 @@
 // GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 // Xbox Series X|S cloud saves (ui/xbox.js, Trial): its words in the ten languages of ui/locales.js, added to window.UI_COPY,
 // so the page reads them with t() and tv(). Short and plain: many users are no native speakers. A button named in a
-// sentence has the button's own words ("Prepare changes" is the page's 'generate'). {name}: a gamertag; {n}: a number.
+// sentence has the button's own words ("Prepare changes" is the page's 'generateXb': an Xbox save keeps that name). {name}: a gamertag; {n}: a number.
 // The engine's task steps (stages: xbox_*) and refusals (errors: xbox_*) go where the others' are.
 (() => {
   const LANGS = ['en', 'zh', 'zh-TW', 'ja', 'ko', 'es', 'pt-BR', 'de', 'fr', 'ru'];

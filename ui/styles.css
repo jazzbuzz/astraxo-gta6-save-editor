@@ -4249,3 +4249,16 @@ html.phone .swx-cur-text span{max-width:180px}
 #ask-text{margin:0;font-size:16px;line-height:1.45;color:var(--ink);white-space:pre-line}
 .ask-card .actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin:4px 0 0}
 @media (max-width:480px){.ask-card .actions .btn{flex:1 1 auto}}
+/* 2026-12-24 Custom Build (Trial): Save as a file beside Prepare changes; a save dropped anywhere on the page (ui/app.js); the small credit
+   under a photo of GTATor in a picture box */
+.bar-actions .file-btn{display:inline-flex;align-items:center;gap:6px}
+.bar-actions .file-btn .ico{width:15px;height:15px;flex:none}
+@media (max-width:560px){.action-bar .bar-actions .file-btn{display:none}}
+body.axo-drop::before{content:attr(data-drop-t);position:fixed;inset:14px;z-index:90;display:grid;place-items:center;padding:20px;border-radius:24px;pointer-events:none;
+  border:2px dashed rgba(255,79,154,.85);background:rgba(10,4,24,.78);backdrop-filter:blur(4px);color:#fff;font-size:26px;font-weight:800;text-align:center;
+  box-shadow:inset 0 0 60px rgba(255,79,154,.25),0 0 40px rgba(64,156,255,.2)}
+body.axo-drop::after{content:attr(data-drop-s);position:fixed;left:50%;top:calc(50% + 34px);z-index:91;width:min(520px,86vw);transform:translateX(-50%);pointer-events:none;
+  color:rgba(255,255,255,.78);font-size:15px;line-height:1.45;text-align:center}
+.pic-box.gt{position:relative}
+.pic-box.gt>.pic-by{bottom:2px}
+@media (prefers-reduced-motion:reduce){body.axo-drop::before{backdrop-filter:none}}

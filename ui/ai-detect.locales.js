@@ -4,7 +4,7 @@
 // AI Detection (ui/ai-detect.js, Trial, 2026-12-22): its words in the ten languages of ui/locales.js, added to window.UI_COPY, so the
 // page reads them with t() and tv() like every other word. Short and simple: many users are no native speakers. Placeholders:
 // {name} a look's or piece's name, {who} Lucia or Jason, {n} a number, {names} names, {places} places, {jobs} jobs, {src} a source,
-// {c} a colour name, {button} the Prepare button, {put} the button Put this NPC on, {q} the words searched for, {pct} a number of percent, {what} what a box shows,
+// {c} a colour name, {button} the Send to PS5 button (t('generate')), {put} the button Put this NPC on, {q} the words searched for, {pct} a number of percent, {what} what a box shows,
 // {npc} another NPC's name, {piece} the name of a piece. Names of people, places, missions and pieces stay as they are.
 (() => {
   const COPY = {

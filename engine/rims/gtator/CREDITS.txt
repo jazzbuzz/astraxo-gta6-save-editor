@@ -1,0 +1,8 @@
+Clothes photos in this folder: from GTATor's wardrobe (https://gtator.com/wardrobe), GTATor by Wild Pluto (https://wildpluto.com).
+The clothes they show are Grand Theft Auto VI content, (c) Rockstar Games / Take-Two Interactive.
+Used in the AstraXO GTA VI Save Editor with GTATor's permission (given to its owner on 2026-12-23), on the condition that every photo
+carries the credit: the page shows a small "GTATor" under each one. They are NOT covered by this project's GPL licence, may not be reused
+elsewhere without GTATor's permission, and are never used to train or feed an AI (AI Detection does not use them).
+
+Fetched 2026-12-23: one photo per shop colour, found by the piece's own item code in the photo's address (tools/gtator_pictures.py),
+4,804 in all; each made a small WebP and named by that code. engine/rims/gtator.json lists each one with its sha256.

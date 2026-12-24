@@ -41,6 +41,8 @@ window.AIDetectPic = (p, face) => {
 window.AIDetect = ctx => {
   const {esc, t, tv} = ctx;
   const WHO = ['lucia', 'jason'], WHO_NAME = ['Lucia', 'Jason'];
+  // 2026-12-24 Custom Build (the owner: "name Lucia and Jason like female and male"): Female / Male on the chips and tags; a sentence keeps the name
+  const SEX = n => { const v = t(n ? 'nlMale' : 'nlFemale'); return typeof v === 'string' && v && !/^nl(?:Fe)?[Mm]ale$/.test(v) ? v : WHO_NAME[n]; };
   const MAX_BYTES = 25 * 1024 * 1024, MIN_SIDE = 64, TOP = 8, MINI = 7, OTHER_GAP = 0.05;
   const PART_KINDS = ['head', 'eyewear', 'mask', 'ears', 'neck', 'top', 'outer', 'hands', 'wrist', 'bottom', 'shoes', 'bag', 'car', 'weapon', 'whole'];
   const PARTS = ['story', 'mission', 'monster', 'police', 'gang', 'club', 'shop', 'street'];
@@ -475,7 +477,7 @@ window.AIDetect = ctx => {
     const pick = (kind, v, on, label, k) => `<button type="button" class="ad-chip${on ? ' on' : ''}" data-action="${kind}" data-v="${esc(v)}" id="ad-find-${kind === 'adFindWho' ? 'w' : 'p'}-${v || 'all'}" aria-pressed="${on}">${esc(label)}${k === undefined ? '' : ` <small>${k}</small>`}</button>`;
     const all = Object.values(F.parts).reduce((a, b)=>a + (Number(b) || 0), 0), left = F.total - F.list.length;
     const chips = [pick('adFindPart', '', !F.part, t('adFindAll'), all), ...PARTS.filter(p=>F.parts[p] || F.part === p).map(p=>pick('adFindPart', p, F.part === p, t('adPart_' + p), F.parts[p] || 0))].join('');
-    const who = WHO.map((w, n)=>pick('adFindWho', w, F.who === w, tv('adFindFor', {who:WHO_NAME[n]}))).join('');
+    const who = WHO.map((w, n)=>pick('adFindWho', w, F.who === w, SEX(n))).join('');
     const code = !F.err && F.have !== null ? F.code : null, short = F.q.trim().length > 60 ? F.q.trim().slice(0, 58) + '…' : F.q.trim();
     const two = twoSides(F.list);
     const list = F.list.length ? `<div class="ad-minis" id="ad-find-list">${F.list.map((r, i)=>tile({...r, name:sided(r, two)}, 'ad-f-' + i, partChip({story:{part:r.part}}))).join('')}</div>${left > 0 ? `<button type="button" class="ad-btn" data-action="adFindMore" id="ad-find-more">${x('adFindMore', {n:left})}</button>` : ''}` : '';
@@ -547,7 +549,7 @@ window.AIDetect = ctx => {
     const head = sure === 'high' ? t('adSureHighItem') : sure === 'mid' ? t('adSureMidItem') : t('adSureLowItem');
     const rows = list.slice(0, TOP).map((m, i)=>itemRow(m, set, i)).filter(Boolean).join('');
     // (2026-12-23) whose clothes: the user can choose (both sides are shown while the face does not tell)
-    const sides = set !== 'clothes' ? '' : `<div class="ad-chips ad-sides" role="group" aria-label="${x('adTabClothes')}">${WHO.map((w, n)=>`<button type="button" class="ad-chip${S.side === n ? ' on' : ''}" data-action="adSide" data-v="${n}" id="ad-side-${w}" aria-pressed="${S.side === n}">${x('adFindFor', {who:WHO_NAME[n]})}</button>`).join('')}</div>`;
+    const sides = set !== 'clothes' ? '' : `<div class="ad-chips ad-sides" role="group" aria-label="${x('adTabClothes')}">${WHO.map((w, n)=>`<button type="button" class="ad-chip${S.side === n ? ' on' : ''}" data-action="adSide" data-v="${n}" id="ad-side-${w}" aria-pressed="${S.side === n}">${esc(SEX(n))}</button>`).join('')}</div>`;
     return `<div class="ad-items" data-set="${esc(set)}"><p class="ad-say ${sure}" id="ad-say-${esc(set)}">${esc(head)}</p>${sides}${sure === 'low' ? `<p class="ad-small">${x('adDrawItem')}</p>` : ''}<div class="ad-best low"><figure class="ad-cmp">${crop(b)}<figcaption>${x('adYourPhoto')}</figcaption></figure></div><div class="ad-grid">${rows}</div></div>`;
   }
   function itemRow(m, set, i) {
@@ -613,7 +615,7 @@ window.AIDetect = ctx => {
         <h3 class="ad-card-name" id="ad-card-name">${esc(d.name)} ${trial()}</h3>
         ${d.other?.length ? `<p class="ad-small">${esc(tv('adAlso', {names:d.other.join(', ')}))}</p>` : ''}
         ${d.same?.length ? `<p class="ad-small ad-same" id="ad-same">${x('adSameFace')} ${d.same.map((y, i)=>`<button type="button" class="ad-chip" data-action="adOpen" data-who="${esc(d.who)}" data-id="${esc(y.id)}" id="ad-same-${i}">${esc(y.name)}</button>`).join(' ')}</p>` : ''}
-        <p class="ad-tags">${partChip(d)}<span class="ad-who-chip">${esc(WHO_NAME[n])}</span>${tested}</p>${picCredit(d)}</div></header>
+        <p class="ad-tags">${partChip(d)}<span class="ad-who-chip">${esc(SEX(n))}</span>${tested}</p>${picCredit(d)}</div></header>
       <section class="ad-sec ad-put" id="ad-put">
         <div class="ad-acts">${useBtn(d, 'ad-use', 'main')}${alone ? '' : `
           <button type="button" class="ad-btn" data-action="adOnly" data-only="face" id="ad-only-face"${bl ? ' disabled' : ''}>${ic('user')}${x('adOnlyFace')}</button>

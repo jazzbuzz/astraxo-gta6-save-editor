@@ -21,9 +21,9 @@
   // the groups: Start, then the Look builder's own sections with its very words (lbxSec_*, ui/look-builder.locales.js); the categories in them.
   // A slot of the Look builder goes to its category by what it is (clothes by their shop category and kind, the rest by its key or kind,
   // last by its section); only a slot of a kind nobody knows goes to More, so nothing is ever lost
-  const GROUPS = [['start', ['outfits', 'shop', 'people']], ['head', ['face', 'eyes', 'hair', 'hats', 'glasses', 'ears']], ['body', ['tops', 'bottoms', 'shoes']], ['hands', ['jewel', 'nails']],
+  const GROUPS = [['start', ['outfits', 'shop', 'people']], ['head', ['face', 'eyes', 'hair', 'hats', 'glasses', 'ears']], ['body', ['tops', 'under', 'bottoms', 'shoes']], ['hands', ['jewel', 'nails']],
     ['gear', ['gear']], ['skin', ['tattoos', 'skin']], ['bodies', ['monsters', 'more']]];
-  const ICON = {outfits:'hanger', shop:'shirt', people:'users', face:'user', eyes:'eye', hair:'sparkle', hats:'cap', glasses:'glasses', ears:'headphones', tops:'shirt', bottoms:'trousers', shoes:'shoe', jewel:'gem', nails:'glove',
+  const ICON = {outfits:'hanger', shop:'shirt', people:'users', face:'user', eyes:'eye', hair:'sparkle', hats:'cap', glasses:'glasses', ears:'headphones', tops:'shirt', under:'shirt', bottoms:'trousers', shoes:'shoe', jewel:'gem', nails:'glove',
     gear:'shield', tattoos:'edit', skin:'user', monsters:'sparkle', more:'grid'};
   // 2026-12-23 (the owner: "when I click face ... I'm seeing only the eyes colors ... Faces have to be faces, no? ... We put the masks in faces"): Face opens on
   // the people's faces (only the face goes on), then masks, make-up, teeth (FACE_FIRST); Characters stays the whole person.
@@ -32,10 +32,11 @@
   const BY_COS = {teeth:'face', makeup:'face', piercings:'ears', nails:'nails', toenails:'nails'};   // (FRAME-5: piercings beside the earrings, their box)
   const BY_SUB = {earrings:'ears', earbuds:'ears', headphones:'ears'};
   const FACE_FIRST = ['slot:faces', 'slot:w:masks:', 'slot:cos:makeup', 'slot:lpmakeup', 'slot:cos:teeth'];
-  const BY_CAT = {hats:'hats', masks:'face', headwear:'hats', glasses:'glasses', headphones:'ears', tops:'tops', jackets:'tops', full:'tops', onepiece:'tops', outerwear:'tops', bottoms:'bottoms',
+  const BY_CAT = {hats:'hats', masks:'face', headwear:'hats', glasses:'glasses', headphones:'ears', tops:'tops', jackets:'tops', full:'tops', onepiece:'tops', outerwear:'tops', under:'under', underwear:'under', bottoms:'bottoms',   // (2026-12-24 FRAME-5: Underwear & swim, a row of its own)
+   
     shoes:'shoes', socks:'shoes', gloves:'nails', jewellery:'jewel', nails:'nails', gear:'gear', bags:'gear', armour:'gear'};
   const BY_SEC = {head:'face', body:'tops', hands:'jewel', gear:'gear', skin:'tattoos', bodies:'monsters', npc:'people', headgear:'hats', tops:'tops', legs:'bottoms'};
-  const PAGES = {outfits:'outfits', clothing:'shop', npcclothes:'people'};
+  const PAGES = {outfits:'outfits', clothing:'shop', npcclothes:'people', characters:'people'};
   // (2026-12-23 SHARE, S1: XO2 and every newer number too, and a code behind ` * > ( in a chat message)
   const CODE = /(?:^|[\s,;:`*>(\[])(?:XO\d{1,3}|SG\d{1,3}|AX[A-Z]{2,8}\d{1,3})\s?-|\b0x[0-9a-f]{6,16}\b|\b[0-9a-f]{8}(?:[0-9a-f]{8})?\b|six\.mics\.dev/i;
   const S = {q:'', paste:false, more:false, host:'', hostSlot:'', slot:null, slotCat:new Map(), keyed:false, h:null, pk:'all', pc:{}};
@@ -86,6 +87,7 @@
     if (has('clothing')) add('shop', {key:'page:clothing', label:h.t('csC_shop'), act:'csCat', data:'data-to="clothing"', n:info.count.clothing || 0});
     for (const s of slotList(h)) { const cat = catOf(s); S.slotCat.set(s.key, cat); add(cat, {key:'slot:' + s.key, label:s.label, n:s.n || 0, act:'csSlot', data:`data-slot="${e(s.key)}"`, slot:s.key}); }
     if (has('npcclothes')) add('people', {key:'page:npcclothes', label:h.t('csK_npc'), act:'csCat', data:'data-to="npcclothes"', n:info.count.npcclothes || 0});
+    if (has('characters')) add('people', {key:'page:characters', label:h.t('csK_all'), act:'csCat', data:'data-to="characters"', n:info.count.characters || 0});   // 2026-12-23 (the owner: Character Swap has no tab any more): its page, here
     add('people', {key:'lb:lkbIds', label:h.t('csK_ids'), act:'csLb', data:'data-lb="lkbIds"'});
     if (window.BodyTattoos && by.has('tattoos')) add('tattoos', {key:'host:tats', label:h.t('csK_saved'), act:'csHost', data:'data-host="tats"'});
     if (window.LookParts && by.has('hair')) add('hair', {key:'lb:others', label:h.t('csK_parts'), act:'csOthers', data:''});   // 2026-12-23 (lead): the shelf's own cards with pictures, no old list
@@ -98,9 +100,9 @@
     const ec = h.cat(), st = L();
     if (ec === 'outfits') { const tab = h.oz()?._state?.tab; return {cat:'outfits', key:'oz:' + (['looks', 'mine', 'make'].includes(tab) ? tab : 'looks')}; }
     if (ec === 'clothing') return {cat:'shop', key:'page:clothing'};
-    if (ec === 'npcclothes') return {cat:'people', key:'page:npcclothes'};
+    if (ec === 'npcclothes' || ec === 'characters') return {cat:'people', key:'page:' + ec};
     if (!st) return {cat:'', key:''};
-    if (S.host && S.hostSlot === st.slot) return {cat:'tattoos', key:'host:' + S.host};
+    if (S.host && S.hostSlot === st.slot) return {cat:S.host.startsWith('ward:') ? 'outfits' : 'tattoos', key:'host:' + S.host};
     S.host = '';
     if (String(st.q || '').trim()) return {cat:'', key:'', q:String(st.q).trim()};
     if (st.filt === 'fav') return {cat:'', key:'fav'};
@@ -120,7 +122,7 @@
 
   // ---- drawing
   // who: read from the Look builder each time (another page may have turned the figure: AI Detection's Use, a code for the other one)
-  const segs = (h, n) => { const e = h.esc, seg = k => `<button type="button" class="sto-seg${k === n ? ' on' : ''}" id="cs-who-${k}" data-action="csWho" data-who="${k}" aria-pressed="${k === n}">${h.face(k)}<span>${e(h.who[k])}</span></button>`;
+  const segs = (h, n) => { const e = h.esc, seg = k => `<button type="button" class="sto-seg${k === n ? ' on' : ''}" id="cs-who-${k}" data-action="csWho" data-who="${k}" aria-pressed="${k === n}" title="${e(h.who[k])}">${h.face(k)}<span>${e((t=>t && t !== (k ? 'nlMale' : 'nlFemale') ? t : h.who[k])(h.t(k ? 'nlMale' : 'nlFemale')))}</span></button>`;   // (2026-12-24 FRAME, the owner: "name Lucia and Jason like female and male")
     return `<div class="sto-segs" id="sto-segs" role="group" aria-label="${e(h.t('csWho'))}">${seg(0)}${seg(1)}</div>`; };
   // ONE line: name (its Trial chip says why on hover, a click opens How it works), who, the one search, Undo, Redo, Share, More, Review changes
   function top(h, n) {
@@ -128,6 +130,7 @@
     const btn = (id, act, ic, wd, cls = '', more = '') => `<button type="button" class="sto-btn${cls}" id="${id}" data-action="${act}" title="${t(wd)}"${more}>${h.icon(ic)}<span>${t(wd)}</span></button>`;
     return `<header class="sto-top" id="sto-top"><h2 class="sto-title" id="cs-title">${h.icon('sparkle')}<span>${t('csName')}</span></h2>`
       + `<button type="button" class="trial-chip sto-trial" id="cs-trial" data-action="csHelp" title="${t('csTrial')}" aria-label="${e(h.trial() + ': ' + h.t('csTrial'))}">${e(h.trial())}</button>`
+      + (window.NpcEditor?.tabs?.(h, tabOf(h)) || '')   // 2026-12-24 FRAME: NPC Editor | Image Maker | Wardrobe | Discover (ui/npc-editor.js)
       + segs(h, n)
       + `<div class="sto-find" role="search">${h.icon('search')}<input type="search" id="cs-q" class="sto-q" value="${e(S.q)}" placeholder="${t('csSearch')}" aria-label="${t('csSearch')}" autocomplete="off" spellcheck="false" maxlength="4000"></div>`
       // (2026-12-23 HOOKS, BRIDGE: Undo and Redo off when there is nothing to undo or redo (LOOKBUILDER-10); "Find from a photo" opens AI Detection (#34))
@@ -136,6 +139,7 @@
       + `${btn('cs-more', 'csMore', 'grid', 'csMore', ' ic' + (S.more ? ' on' : ''), ` aria-expanded="${S.more}" aria-controls="sto-more"`)}`
       + `<button type="button" class="btn primary sto-apply" id="cs-apply" data-action="csApply"${h.blocked() ? ' disabled' : ''}>${h.icon('check')}<span>${t('barReview')}</span></button></div></header>`
       + `<div class="sto-more" id="sto-more"${S.more ? '' : ' hidden'}>${btn('cs-help', 'csHelp', 'info', 'csHelp', ' small')}${btn('cs-paste', 'csPasteBox', 'download', 'csPasteBox', ' small' + (S.paste ? ' on' : ''), ` aria-pressed="${S.paste}"`)}`
+      + (window.NpcEditor ? `<button type="button" class="sto-btn small nlf-wideonly" id="nlf-fromnow" data-action="lkbFromNow"${h.blocked() ? ' disabled' : ''}>${h.icon('refresh')}<span>${t('nlfFromNow')}</span></button><button type="button" class="sto-btn small nlf-wideonly" id="nlf-ids" data-action="lkbIds"${h.blocked() ? ' disabled' : ''}>${h.icon('edit')}<span>${t('nlfIds')}</span></button>` : '')   // (2026-12-24 FRAME: the tool row is row 2 now; these two of it stay here)
       + `<button type="button" class="sto-link" id="cs-old" data-action="csOld">${t('csOld')}</button></div>`;
   }
   // under the bar: what a typed text does (a code goes on with Enter; words also search the outfits, the shop and NPC clothes)
@@ -162,7 +166,7 @@
     return `<nav class="sto-cats" id="sto-cats" aria-label="${e(h.t('csCats'))}">` + GROUPS.map(([g, list])=>{
       const items = list.filter(c=>by.get(c)?.length);
       if (!items.length) return '';
-      return `<div class="sto-grp" role="group" aria-labelledby="cs-g-${g}"><h3 class="sto-gh" id="cs-g-${g}">${e(groupName(h, g))}</h3>` + items.map(c=>{ const k = info.count[ck[c]] || 0, on = c === at.cat;
+      return `<div class="sto-grp" role="group" aria-labelledby="cs-g-${g}"><h3 class="sto-gh" id="cs-g-${g}">${e(groupName(h, g))}</h3>` + items.map(c=>{ const k = (info.count[ck[c]] || 0) + (c === 'people' ? info.count.characters || 0 : 0), on = c === at.cat;
         return `<button type="button" class="sto-cat${on ? ' on' : ''}" id="cs-c-${c}" data-action="csGo" data-cat="${c}" aria-current="${on}" title="${e(says(h, c, by.get(c)))}">${h.icon(ICON[c])}<span class="sto-cn">${e(h.t('csC_' + c))}</span>`
           + `${k ? `<b class="sto-badge" title="${e(h.tv('csInside', {n:k}))}">${k}</b>` : ''}<i class="sto-dot" aria-hidden="true"></i></button>`; }).join('') + '</div>';
     }).join('') + '</nav>';
@@ -187,6 +191,8 @@
       step:(host, n, fn)=>{ const was = JSON.stringify(st.look[n]); if (fn() === false) return false; if (JSON.stringify(st.look[n]) !== was) { st.hist[n].push(was); if (st.hist[n].length > 80) st.hist[n].shift(); st.redo[n] = []; st.msg = null; LB()?.touch?.(n); } return true; }};
   }
   function hosted(h, n) {
+    if (S.host.startsWith('ward:') && window.NpcWardrobe?.page) { const A = LB()?.api; let x = ''; try { x = A ? A.run(h.lbh(), ()=>window.NpcWardrobe.page(A, h.lbh(), n, S.host.slice(5))) : ''; } catch { x = ''; }
+      return `<section class="sto-host nlf-wpage" id="nlf-wpage" data-page="${h.esc(S.host.slice(5))}">${x || ''}</section>`; }   // 2026-12-24 FRAME: the Wardrobe tab's own pages (ui/npc-wardrobe.js)
     if (S.host === 'tats' && window.BodyTattoos) return `<section class="sto-host" id="sto-tats">${window.BodyTattoos.tab(tatHost(h), n, tatPage(h))}</section>`;
     return '';
   }
@@ -198,8 +204,8 @@
   function pane(h, o) {
     S.h = h; keys();
     const P = parts(h, o);
-    return `<div class="sto" id="sto-app" data-who="${WHO_KEY[P.n]}" data-mode="${P.mode}" data-cat="${P.at.cat}" data-paste="${S.paste ? 1 : 0}" data-more="${S.more ? 1 : 0}">${top(h, P.n)}${also(h)}<div class="sto-work" id="sto-work">`
-      + `<div class="sto-figcol">${o.lb}</div>${cats(h, P.by, P.at, P.info)}${khead(h, P.by, P.at)}<div class="sto-page" id="sto-page">${P.page}</div></div></div>`;
+    return `<div class="sto nle" id="sto-app" data-who="${WHO_KEY[P.n]}" data-mode="${P.mode}" data-cat="${P.at.cat}" data-tab="${tabOf(h)}" data-paste="${S.paste ? 1 : 0}" data-more="${S.more ? 1 : 0}">${top(h, P.n)}${row2(h, P.n)}${also(h)}<div class="sto-work" id="sto-work">`
+      + `<div class="sto-figcol">${o.lb}</div>${cats(h, P.by, P.at, P.info)}${khead(h, P.by, P.at)}${wardLine(h)}<div class="sto-page" id="sto-page">${P.page}</div></div>${window.NpcEditor?.version?.(h) || ''}</div>`;
   }
   // after the Look builder drew only its own part (a slot, a pick, a search): the frame follows, never the search box
   function paint(h) {
@@ -209,7 +215,9 @@
     // took the slot picked in between for the Look builder's own move and went back to it (follow)
     if (h.cat() === 'lookbuilder' && L()) S.slot = String(L().slot);
     const P = parts(h, {info:h.info(), page:root.dataset.mode === 'page' && !S.host && h.cat() !== 'lookbuilder' ? 'kept' : ''});
-    root.dataset.who = WHO_KEY[P.n]; root.dataset.cat = P.at.cat; root.dataset.mode = P.mode;
+    root.dataset.who = WHO_KEY[P.n]; root.dataset.cat = P.at.cat; root.dataset.mode = P.mode; root.dataset.tab = tabOf(h);
+    const own = (id, html) => { if (html && h.find?.('#' + id)) h.part(id, html); };   // (only what is there: a part that is not there would draw the whole page)
+    own('nlf-tabs', window.NpcEditor?.tabs?.(h, tabOf(h))); own('nlf-row2', row2(h, P.n)); own('nlf-ward', wardLine(h)); if (window.NpcEditor?.version && h.find?.('#nlf-ver')?.hidden) h.part('nlf-ver', window.NpcEditor.version(h));   // 2026-12-24 FRAME
     h.part('sto-segs', segs(h, P.n)); h.part('sto-cats', cats(h, P.by, P.at, P.info)); h.part('sto-khead', khead(h, P.by, P.at)); h.part('sto-also', also(h));
     if (P.page !== 'kept') h.part('sto-page', `<div class="sto-page" id="sto-page">${P.page}</div>`);
     dots(h.find('#sto-app')); wardNow(h); clearTip(h);
@@ -223,7 +231,8 @@
     for (const i of root.querySelectorAll('#lkb-rail .lkb-ico.dot')) { const c = S.slotCat.get(i.closest?.('[data-slot]')?.dataset?.slot || ''); if (c) on.add(c); }
     for (const b of root.querySelectorAll('.sto-cat')) b.classList?.toggle?.('dot', on.has(b.dataset.cat));
   }
-  const after = (root, h) => { if (h) S.h = h; dots(root?.querySelector?.('#sto-app')); if (S.h) { wardNow(S.h); clearTip(S.h); } };
+  const after = (root, h) => { if (h) S.h = h; dots(root?.querySelector?.('#sto-app')); if (S.h) { wardNow(S.h); clearTip(S.h); }
+    if (!S.roomT && typeof requestAnimationFrame === 'function') { S.roomT = true; requestAnimationFrame(()=>{ S.roomT = false; room(); }); } };
   // (USERTEST2 F4) what Clear does, on its tip: the picks go, the save's own clothes stay (no "take everything off")
   const clearTip = h => { const b = h.find?.('#sto-app #lkb-clear'); if (b && b.setAttribute) b.setAttribute('title', h.t('csClearTip')); };
   // 2026-12-23 FRAME (the lead's walk: the Clothes shop opened empty, "Pieces Lucia does not have yet: 2,158 [Show Lucia's clothes]"): in the
@@ -293,7 +302,7 @@
       case 'csGo': go(h, String(d.cat || ''), by); return true;
       case 'csSlot': toSlot(h, String(d.slot || '')); return true;
       case 'csOz': toOz(h, ['looks', 'mine', 'make'].includes(d.tab) ? d.tab : 'looks'); return true;
-      case 'csCat': S.host = ''; if (['clothing', 'npcclothes', 'outfits'].includes(d.to)) h.go(d.to); return true;
+      case 'csCat': S.host = ''; if (['clothing', 'npcclothes', 'outfits', 'characters'].includes(d.to)) h.go(d.to); return true;
       case 'csLb': if (/^lkb(Mine|Ids)$/.test(d.lb || '')) { if (h.cat() !== 'lookbuilder') h.setCat('lookbuilder'); LB()?.action(d.lb, {dataset:{}}, h.lbh()); h.render(); } return true;
       case 'csHost': { const st = L(); if (!st || d.host !== 'tats') return true; S.host = d.host; S.hostSlot = st.slot; if (h.cat() !== 'lookbuilder') h.setCat('lookbuilder'); if (d.host === 'tats') h.body().loadTats?.(); h.render(); return true; }
       case 'csOthers': S.host = ''; if (h.cat() !== 'lookbuilder') h.setCat('lookbuilder'); LB()?.action('lkbSlot', {dataset:{slot:'hair'}}, h.lbh()); LB()?.action('lkbFilt', {dataset:{filt:'lp'}}, h.lbh()); h.render(); return true;
@@ -323,7 +332,8 @@
     if (el?.id === 'bd-tat-q' && S.host === 'tats' && window.BodyTattoos && L()) return window.BodyTattoos.input(el, tatHost(h), tatPage(h));
     if (el?.id !== 'cs-q') return false;
     S.h = h; S.q = String(el.value || '').slice(0, 4000);
-    const q = S.q.trim(), words = CODE.test(q) ? '' : q.slice(0, 60);
+    // (2026-12-24 B3, wish B-3: an 8-digit code a card of the places knows is also looked for on the shelf; Enter still puts it on)
+    const q = S.q.trim(), hex = /^[0-9a-f]{8}$/i.test(q) && !!LB()?.api?.run?.(h.lbh(), ()=>LB().api.hasCode(h.lbh(), who(), q)), words = CODE.test(q) && !hex ? '' : q.slice(0, 60);
     if (h.cat() !== 'lookbuilder' && words) { S.host = ''; h.setCat('lookbuilder'); LB()?.input({id:'lkb-q', value:words}, h.lbh()); h.render(); h.find('#cs-q')?.focus?.({preventScroll:true}); return true; }
     if (String(L()?.q || '') !== words) LB()?.input({id:'lkb-q', value:words}, h.lbh()); else paint(h);
     return true;
@@ -335,6 +345,12 @@
     // (#16) the mouse wheel moves a category line that goes sideways (the phone's layout), not the page
     document.addEventListener('wheel', ev=>{ const r = ev.target?.closest?.('#sto-cats, #sto-app .lkb-bar, #sto-khead .sto-kinds'); if (!r || r.scrollWidth <= r.clientWidth + 1 || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
       const was = r.scrollLeft; r.scrollLeft += ev.deltaY; if (r.scrollLeft !== was) ev.preventDefault?.(); }, {passive:false});
+    // 2026-12-24 (the owner: "only this section to scroll down, not all my page"): the wheel over a column moves that column only; one with nothing to
+    // move (a short list) keeps the page still too
+    document.addEventListener('wheel', ev=>{ if (ev.ctrlKey || ev.defaultPrevented) return; const c = ev.target?.closest?.('#sto-app :is(.lkb-rail,.lkb-shelf,.sto-page,.lkb-build)');
+      if (!c || c.scrollHeight > c.clientHeight + 1 || typeof getComputedStyle !== 'function' || !/auto|scroll/.test(getComputedStyle(c).overflowY)) return;
+      ev.preventDefault?.(); }, {passive:false});
+    if (typeof window !== 'undefined') window.addEventListener?.('resize', ()=>{ room(); if (S.h) window.NpcPlaces?.view?.(S.h); });
     // 2026-12-23 SHARE (S1, first-time user: a 112-letter look code pasted into the search was cut at 64 and "can't be read"): a code pasted into a
     // search box of the studio (its own, the Look builder's, Outfits', Clothes') never goes into the box: the whole text goes to the paste tip
     document.addEventListener('paste', ev=>{
@@ -350,6 +366,9 @@
     }, true);
     document.addEventListener('keydown', ev=>{
       const el = ev.target, h = S.h; if (!h || !el?.closest?.('#sto-app')) return;
+      if (el.id === 'lkb-in') { const v = String(el.value || '').trim();      // 2026-12-24 a section's own field: Enter puts a whole code on (or goes to the first hit), Escape empties it
+        if (ev.key === 'Enter') { ev.preventDefault?.(); if (/^(?:0x)?[0-9a-f]{8}(?:[0-9a-f]{8})?$/i.test(v) || /^\s*(?:XO|SG|AX)[A-Z]*\d/i.test(v)) void h.paste(v); else h.find('#lkb-grid .lkb-pick')?.focus?.({preventScroll:false}); }
+        else if (ev.key === 'Escape' && v) { ev.preventDefault?.(); LB()?.action?.('lkbInClear', el, h.lbh()); } return; }
       if (el.id === 'cs-q') { if (ev.key === 'Enter') { ev.preventDefault?.(); find(h, el.value); } else if (ev.key === 'Escape' && el.value) { ev.preventDefault?.(); action('csClear', el, h); } return; }
       const list = el.classList?.contains('sto-cat') ? [...h.find('#sto-cats').querySelectorAll('.sto-cat')] : el.classList?.contains('sto-kind') ? [...el.parentNode.querySelectorAll('.sto-kind')] : null;
       if (!list) return;
@@ -366,26 +385,77 @@
     jacket:'top', top:'top', gear:'top', hands:'full', wrist:'full', rings:'full', tattoos:'full', body:'full', legs:'legs', under:'legs', shoes:'feet'};
   // 2026-12-23 FRAME (#31): the studio's tab opened from the menu: the studio comes into view (its bar under the page's own sticky bar), as
   // soon as it is drawn (the page may need a moment); not when it was in view already
-  const STUDIO_CATS = new Set(['lookbuilder', 'outfits', 'clothing', 'npcclothes']);
-  function toView(tries = 90) {
+  const STUDIO_CATS = new Set(['lookbuilder', 'outfits', 'clothing', 'npcclothes', 'characters']);
+  // foot: only when that part of it is out of the window or behind the page's bottom bar (2026-12-24, a pasted piece: the figure and the line at its feet are seen)
+  // 2026-12-24 how high the columns may be so that the whole studio stands between the page's slim bar and its bottom bar: measured (a longer language, one
+  // more line above them, a taller bottom bar), written only when it changed. ui/npc-editor.css reads --nl-over; without this its own number stands
+  function room() {
+    if (typeof document === 'undefined') return; const a = document.getElementById('sto-app'), w = a?.querySelector?.('.sto-work'); if (!w?.getBoundingClientRect || typeof innerHeight !== 'number') return;
+    const A = a.getBoundingClientRect(), T = w.getBoundingClientRect(); if (!A.width || !T.width) return;
+    const bar = document.querySelector('.action-bar'), open = bar?.querySelector?.('details[open]'), low = open ? S.low || 78 : S.low = (bar?.offsetHeight || 58) + 20, head = Math.max(64, document.querySelector('html.phone .phone-bar')?.offsetHeight || 0) + 6;
+    const over = Math.round(head + (T.top - A.top) + low + 14); if (Math.abs(over - (S.over || 0)) < 3) return;
+    S.over = over; document.documentElement?.style?.setProperty?.('--nl-over', over + 'px');
+  }
+  // the words of a section's own field, now over every section
+  function search(text) {
+    const h = S.h; if (!h || h.isOld?.() || !h.find?.('#cs-q')) return false;
+    input({id:'cs-q', value:String(text || '')}, h); h.render(); const i = h.find('#cs-q'); if (i) { i.value = S.q; i.focus?.({preventScroll:true}); } return true;
+  }
+  function toView(tries = 90, foot = '') {
     const a = typeof document !== 'undefined' && document.getElementById('sto-app');
-    if (!a) { if (tries > 0) requestAnimationFrame(()=>toView(tries - 1)); return; }
+    if (!a) { if (tries > 0) requestAnimationFrame(()=>toView(tries - 1, foot)); return; }
+    if (foot) { const r = a.querySelector(foot)?.getBoundingClientRect?.(), low = document.querySelector('.action-bar')?.getBoundingClientRect?.().top || innerHeight; if (!r?.height || (r.top >= 64 && r.bottom <= Math.min(low, innerHeight))) return; }
     const top = a.getBoundingClientRect().top, bar = Math.max(64, document.querySelector('html.phone .phone-bar')?.getBoundingClientRect?.().bottom || 0);   // (the slim bar that comes once the page scrolls: 64 px)
     if (top >= bar - 8 && top <= bar + 24) return;   // (the studio's own bar right under the page's: also when the hub above it still shows)
     const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     scrollTo({top:Math.max(0, scrollY + top - bar - 6), behavior:calm ? 'auto' : 'smooth'});
   }
+  // (a phone: the section lies under the figure) after a press on a box the figure stands right under the page's bar, so its section is in view below it
+  function under() {
+    const at = s => document.querySelector('#sto-app ' + s)?.getBoundingClientRect?.(), a = at('.lkb-stagebox'), s = at('#lkb-shelf'); if (!a?.height || !s?.height || s.top < a.bottom - 4) return;
+    const low = document.querySelector('.action-bar')?.getBoundingClientRect?.().top || innerHeight, bar = Math.max(64, document.querySelector('html.phone .phone-bar')?.getBoundingClientRect?.().bottom || 0);
+    if (a.top >= bar - 8 && s.bottom <= Math.min(low, innerHeight) + 2) return;
+    const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; scrollTo({top:Math.max(0, scrollY + a.top - bar - 6), behavior:calm ? 'auto' : 'smooth'});
+  }
   function boxCam(ev) {
-    const m = ev.target?.closest?.('[data-action="edCat"][data-cat]');
-    if (m && !m.closest('#sto-app') && STUDIO_CATS.has(m.dataset.cat)) requestAnimationFrame(()=>toView());
+    const m = ev.target?.closest?.('[data-action="edCat"][data-cat],[data-action="edMain"][data-main="looks"]');      // (2026-12-24 the main tab Custom Build too: the whole figure is in view)
+    if (m && !m.closest('#sto-app') && (m.dataset.main || STUDIO_CATS.has(m.dataset.cat))) requestAnimationFrame(()=>toView());
     // (USERTEST2 F4) "Clear" takes the picks out and the save's own clothes stay on: the line after the press says so
     if (ev.target?.closest?.('#sto-app #lkb-clear') && S.h) { const h = S.h; requestAnimationFrame(()=>{ const st = L(); if (!st) return; st.msg = {n:st.n, kind:'ok', text:h.t('csCleared')}; h.render(); }); return; }
     const b = ev.target?.closest?.('#sto-app .lkg-b[data-g]'), h = S.h; if (!b || !h) return;
+    requestAnimationFrame(under);
     const g = b.dataset.g, to = CAM_OF[g]; if (!to) return;
     requestAnimationFrame(()=>{ const st = L(); if (!st || (st.gear || st.box) !== g || st.cam === to) return; const c = h.find('#lkb-cam-' + to); if (c && !c.disabled) LB()?.action('lkbCam', {dataset:{cam:to, by:'page'}}, h.lbh()); });
   }
   const door = h => `<div class="sto-door" id="sto-door"><button type="button" class="sto-btn door" id="cs-back" data-action="csDoor" data-to="studio">${h.icon('sparkle')}<span>${h.esc(h.t('csBack'))}</span></button></div>`;
   const oldBar = h => `<div class="sto-door old" id="sto-oldbar" role="note">${h.icon('info')}<span>${h.esc(h.t('csOldNote'))}</span><button type="button" class="sto-btn door" id="cs-old-back" data-action="csOld">${h.icon('sparkle')}<span>${h.esc(h.t('csBack'))}</span></button></div>`;
 
-  window.Studio = Object.freeze({pane, follow, paint, after, action, input, door, oldBar, catOf, people, raw:l=>!!S.h && !S.h.isOld?.() && !proven(l), shelf, pages:PAGES, _state:S});
+  // ---- 2026-12-24 FRAME (the owner: "photocopy ... with every tab"): the tabs NPC Editor | Wardrobe, row 2 and the Wardrobe tab's line (ui/npc-editor.js draws them;
+  // without that file nothing of them is drawn and the studio is as it was). The Wardrobe tab: its own pages (My looks, Save slots of ui/npc-wardrobe.js) and the
+  // studio's hosted pages (Ready outfits, My wardrobe, Create your outfit, Clothes shop, NPC clothes); the figure and Your look stay beside them
+  const WARD_CATS = ['outfits', 'clothing', 'npcclothes'];
+  const tabOf = h => String(S.host).startsWith('ward:') || WARD_CATS.includes(h.cat?.()) ? 'ward' : 'npc';
+  const wardAt = h => String(S.host).startsWith('ward:') ? S.host.slice(5) : h.cat?.() === 'outfits' ? 'oz:' + (['looks', 'mine', 'make'].includes(h.oz?.()?._state?.tab) ? h.oz()._state.tab : 'looks') : h.cat?.() || '';
+  const row2 = (h, n) => window.NpcEditor?.row2?.(h, n) || '<div class="nlf-row2" id="nlf-row2" hidden></div>';
+  const wardLine = h => tabOf(h) === 'ward' && window.NpcEditor?.ward ? window.NpcEditor.ward(h, wardAt(h)) : '<div class="nlf-ward" id="nlf-ward" hidden></div>';
+  function tab(h, which) {
+    if (!h || !L()) return false; S.h = h;
+    if (which === 'npc') { S.host = ''; if (h.cat() !== 'lookbuilder') toSlot(h, L().slot); else h.render(); return true; }
+    const list = window.NpcEditor?.wardList?.(h) || [], at = list.some(x=>x[0] === S.wlast) ? S.wlast : list[0]?.[0];
+    return at ? ward(h, at) : false;
+  }
+  function ward(h, id) {
+    const st = L(); if (!h || !st) return false; S.h = h; S.wlast = id;
+    if (id === 'looks' || id === 'slots') {
+      if (!window.NpcWardrobe?.page) { if (id === 'looks') { S.host = ''; if (h.cat() !== 'lookbuilder') h.setCat('lookbuilder'); LB()?.action('lkbMine', {dataset:{}}, h.lbh()); h.render(); } return true; }
+      S.host = 'ward:' + id; S.hostSlot = st.slot; if (h.cat() !== 'lookbuilder') h.setCat('lookbuilder'); h.render(); return true;
+    }
+    if (id.startsWith('oz:')) { toOz(h, ['looks', 'mine', 'make'].includes(id.slice(3)) ? id.slice(3) : 'looks'); return true; }
+    if (id === 'clothing' || id === 'npcclothes') { S.host = ''; h.go(id); return true; }
+    return false;
+  }
+  // Tattoos without its window: the studio's own category of tattoos
+  function tats(h) { if (!h) return false; S.h = h; go(h, 'tattoos', model(h, h.info())); return true; }
+
+  window.Studio = Object.freeze({room, search, toView:foot=>toView(0, foot), pane, follow, paint, after, action, input, door, oldBar, catOf, people, raw:l=>!!S.h && !S.h.isOld?.() && !proven(l), shelf, pages:PAGES, tab, ward, tats, tabOf, _state:S});
 })();

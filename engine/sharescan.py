@@ -10,8 +10,8 @@ scan(text) -> {'kind': 'many', 'trial': True, 'n', 'more', 'items': [...]} in th
   {'title': the name the text gives it ('' when none), 'kind': 'outfit' | 'vehicle' | 'parts' | 'body' | 'bad',
    'code': the code (the long code read() gives; a body code as found; a bad one: the start of what was found),
    'at': where its head stands in the text, 'read': sharecodes.read's answer (outfit, vehicle, parts) or None,
-   'problem': None or the refusal (a sharecodes error code), 'detail', and for a body code 'format' ('SGBODY1' or
-   'AXBODY1'; the Body Editor reads and checks it, not this file)}.
+   'problem': None or the refusal (a sharecodes error code), 'detail', and for a body code 'format' ('SGBODY1',
+   'XOBODY1' or, until 2.2.1, 'AXBODY1'; the Body Editor reads and checks it, not this file)}.
 A share file's text (JSON, Save Garage's .sgoutfit.json / .sgvehicle.json) gives its items the same way, 'file': True.
 At most MAX_CODES codes are read (a code that comes again counts); 'more' says how many more heads of codes stand in
 the text after them.
@@ -60,15 +60,15 @@ MAX_UP = 6                             # lines looked at above a code for its na
 MAX_BAD = 120                          # characters of a code that cannot be read, shown on its row
 LONG_RUN = 16                          # one run of code characters at least this long, alone on a line: a piece of a wrapped code
 SP = osh.SPACE
-# a body code (ui/characters.js and the Body Editor read it): Save Garage's SGBODY1- and our AXBODY1-
-HEAD_B = re.compile('(?<![A-Za-z0-9_/-])(SG|AX)BODY(\\d{1,2})-', re.I)
+# a body code (ui/characters.js and the Body Editor read it): Save Garage's SGBODY1-, our XOBODY1- (AXBODY1- until 2.2.1)
+HEAD_B = re.compile('(?<![A-Za-z0-9_/-])(SG|AX|X[O0])BODY(\\d{1,2})-', re.I)
 BODY_RUN = re.compile('[0-9A-Za-z.-]+')
 SG_BODY = re.compile(r'SGBODY1-[0-9a-f]{8}(?:\.[0-9a-f]{8}){0,63}', re.I)
-AX_BODY = re.compile(r'AXBODY1-[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z-]{2,400}')
+AX_BODY = re.compile(r'(?:AX|X[Oo0])BODY1-[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z-]{2,400}')
 HEADS = ((sharecodes.HEAD_V, 'vehicle'), (osh.HEAD, 'outfit'), (partscode.HEAD, 'parts'), (HEAD_B, 'body'))
 RUN = re.compile('[A-Za-z0-9_-]+')
 # a head anywhere, for "does this line hold a code" (rule 3)
-ANY_HEAD = re.compile('(?<![A-Za-z0-9_/-])_*(?:SG[VP]?' + SP + '*\\d{1,3}' + SP + '*-|(?:SG|AX)BODY\\d{1,2}-)', re.I)
+ANY_HEAD = re.compile('(?<![A-Za-z0-9_/-])_*(?:SG[VP]?' + SP + '*\\d{1,3}' + SP + '*-|(?:SG|AX|X[O0])BODY\\d{1,2}-)', re.I)
 
 # ---- the cleaning of a name
 MD = re.compile(r'```[A-Za-z]*|`+|\*\*+|(?<![A-Za-z0-9])__+|__+(?![A-Za-z0-9])|~~|\|\|')
@@ -233,8 +233,8 @@ def _title(t, lines, heads, i):
 def _body(t, h):
     run = BODY_RUN.match(t, h[1]).group(0)
     code = t[h[0]:h[1]] + run
-    fmt = code[:7].upper()
-    rx = SG_BODY if fmt == 'SGBODY1' else AX_BODY if fmt == 'AXBODY1' else None
+    fmt = code[:7].upper().replace('X0', 'XO')
+    rx = SG_BODY if fmt == 'SGBODY1' else AX_BODY if fmt in ('AXBODY1', 'XOBODY1') else None
     m = rx.match(code) if rx else None
     if m is None or m.end() != len(code.rstrip('.-')) and fmt == 'SGBODY1':
         return {'kind': 'bad', 'code': code[:MAX_BAD], 'read': None, 'problem': 'share_version' if rx is None else 'share_bad_code',

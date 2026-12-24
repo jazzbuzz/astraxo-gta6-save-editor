@@ -33,11 +33,13 @@ const textsChecks = () => require('./selftest.texts.cjs')({createHarness, check,
 const lookBuilderAtOnceChecks = () => require('./selftest.atonce.cjs')({createHarness, check, Element, STUDIO_JS, handOver});   // 2026-12-23 BRIDGE: every Wear now of the studio on its figure (ui/selftest.atonce.cjs)   // 2026-12-22 Character Studio (ui/selftest.studio.cjs)
 const searchWordsChecks = () => require('./selftest.search.cjs')({check, createHarness, Element, STUDIO_JS});   // 2026-12-22 the one search: real phrases of players (ui/selftest.search.cjs)
 const editAgainChecks = () => require('./selftest.again.cjs')({createHarness, check, ozServer});   // 2026-12-23 Edit again after an Upload, every question window, the short texts of the Upload pages (ui/selftest.again.cjs)
+const onePrepChecks = () => require('./selftest.oneprep.cjs')({createHarness, check});   // 2026-12-23 one press on Prepare (ui/selftest.oneprep.cjs)
 const sideMenuChecks = () => require('./selftest.side.cjs')({check});   // 2026-12-23 the left menu inside Astra XO's sidebar (ui/selftest.side.cjs)
 const codesChecks = () => require('./selftest.codes.cjs')({check});   // 2026-12-23 (REVIEW-4) every code of the engine has words and a next step (ui/selftest.codes.cjs)
 // 2026-12-22 AI Detection (ui/ai-detect.js): its own checks in ui/selftest.ai-detect.cjs, counted here
 const aiDetectChecks = () => require('./selftest.ai-detect.cjs')(check);
 const anyPieceChecks = () => require('./selftest.any-piece.cjs')({createHarness, check, Element});   // 2026-12-22 Paste anything (ui/selftest.any-piece.cjs)
+const npcEditorChecks = () => require('./selftest.npc-editor.cjs')({createHarness, check, Element, STUDIO_JS, ozServer});   // 2026-12-24 Custom Build, the NPC Editor (ui/selftest.npc-editor.cjs)
 // 2.0.0 the menu (app.js menuHtml): the categories of its sub tabs in their order, each once (Vehicles has one sub tab for each
 // side of its page, Outfits two: Outfits and Create your outfit)
 const menuCats = q => [...new Set(q.root.querySelectorAll('.mn-stab[data-action="edCat"]').map(x=>x.attrs['data-cat']))];
@@ -1052,7 +1054,14 @@ async function stage3dStudioChecks() {
     const piece = mesh => ({updateWorldMatrix(){}, traverse:f=>f(mesh)}), skin = [sheet(0, 0.2, 0, 0.2, 0, 5)], C = sb.Stage3D._coverHides, T3 = {Vector3:V3};
     const full = C(T3, [['L', '10']], piece(sheet(0, 0.2, 0, 0.2, 0.004, 9)), skin), thin = C(T3, [['L', '11'], ['M', 'ff'], 'x'], piece(sheet(0.09, 0.11, 0, 0.2, 0.004, 9)), skin);
     check(typeof C === 'function' && JSON.stringify(full) === '[["L","10"]]' && JSON.stringify(thin) === '[["L","1"],["M","ff"],"x"]',
-      '3D body: a piece\'s mask keeps a skin region hidden where the piece covers it; a 2 cm strip gives that region back (a region with no skin here, other layers and odd entries stay)', [full, thin]); }
+      '3D body: a piece\'s mask keeps a skin region hidden where the piece covers it; a 2 cm strip gives that region back (a region with no skin here, other layers and odd entries stay)', [full, thin]);
+    // 2026-12-24 long trousers: where a leg hangs 5 cm away from the skin, the skin is still under it (straight out, up to 12 cm), and the whole mask stays
+    const legs = [sheet(0, 0.1, 0, 0.2, 0, 5), sheet(0.1, 0.2, 0, 0.2, 0, 6)]; legs.forEach(m => { m.userData.sgLayer = 'e0622b84'; });
+    const both = [sheet(0, 0.1, 0, 0.2, 0.004, 9), sheet(0.1, 0.2, 0, 0.2, 0.05, 9)], cloth = {updateWorldMatrix(){}, traverse:f=>both.forEach(f)}, all = (m, l) => { const at = l.get(m); return at && at.every(x => x === 1); };
+    const l1 = new Map(), l2 = new Map(), long = C(T3, [['e0622b84', 'f'.repeat(42)]], cloth, legs, null, l1), short = C(T3, [['e0622b84', '30']], cloth, legs, null, l2);
+    check(long[0][1] === 'f'.repeat(42) && all(legs[0], l1) && all(legs[1], l1) && JSON.stringify(short) === '[["e0622b84","10"]]' && all(legs[0], l2) && !l2.get(legs[1]).some(x => x),
+      '3D body: a long pair of trousers hides the leg where it hangs 5 cm away too and keeps its whole mask; shorts give a place back that they do not lie on', [long[0][1].length, short]);
+    const D3 = sb.Stage3D._depth; check(D3 && D3.most >= 3 * D3.inset - 1e-9, '3D body: under a jacket, a shirt and trousers the skin is still one step deeper than the trousers', D3); }
   // the real picture queue of ui/stage3d.js (its drawing replaced): polite to savegarage.dev
   { const store = new Map([[KEY, '1']]), el = ()=>({dataset:{}, style:{}, setAttribute(){}, append(){}});
     const sb = {console, URL, Promise, setTimeout, clearTimeout, Error, JSON, Map, Set, Math, Object, Array, String, Number, Date,
@@ -2295,9 +2304,15 @@ async function charactersChecks() {
   // look's clothes went on and which were left out (slot 'lookFit', engine/characters.py LOOK CLOTHES THAT SHOW)
   { go(g, 'characters'); const ht = el(g, 'ch-howto'), li = ht ? ht.querySelectorAll('li') : [], U = g.sandbox.UI_COPY;
     check(ht && deep(ht.querySelector('.ch-bsub')).trim() === C.howTitle && li.length === 5 && ['how1', 'how2', 'how3', 'how4', 'how5'].every((k, i)=>deep(li[i]).trim() === C[k])
-      && C.how1.includes(C.name) && C.how3.includes(C.clothes) && C.how3.includes(C.clothesOf.replace('{name}', 'Vicki')) && !/Tick/.test(C.how3) && C.how4.includes(U.en.generate) && C.how4.includes(U.en.upload) && /Load Game/.test(C.how5),
+      // 2026-12-24 Custom Build: a character is picked in the window NPCs of Custom Build now (no Character Swap page): step 1 names both as the page writes them
+      && (()=>{ const w = {}; new vm.Script(fs.readFileSync(path.join(here, 'npc-editor.locales.js'), 'utf8'), {filename:'npc-editor.locales.js'}).runInContext(vm.createContext({window:w})); const npcs = w.NPC_EDITOR_COPY?.en?.nlfNpcs, cb = g.sandbox.UI_COPY.en.mnLooks /* (the menu's name of it) */; const p = {}; new vm.Script(fs.readFileSync(path.join(here, 'npc-people.locales.js'), 'utf8'), {filename:'npc-people.locales.js'}).runInContext(vm.createContext({window:p})); const E = w.NPC_EDITOR_COPY?.en || {}, P = p.NPC_PEOPLE_COPY?.en || {}, q = x => !!x && '“' + x + '”';
+        // (step 2: Female or Male and the window's search; step 3: its card and its three buttons, no switch to tick)
+        return !!npcs && !!cb && C.how1.includes(q(npcs)) && C.how1.includes(q(cb)) && [E.nlFemale, E.nlMale, P.nlnFindNpc].every(x=>C.how2.includes(q(x))) && [P.nlnFaceOnly, P.nlnFaceHair, P.nlnNoClothes].every(x=>C.how3.includes(q(x))); })() && !/Tick/.test(C.how3) && C.how4.includes(U.en.generate) && C.how4.includes(U.en.upload) && /Load Game/.test(C.how5),
       'Characters: the How to box on top: 5 steps with the real names (Character Swap, the switch as it reads before a pick, With their clothes, kept on, and with one: With Vicki\u2019s clothes, Prepare changes, Start upload), the game\'s step last', ht && deep(ht));
-    const bad = Object.keys(g.sandbox.UI_LANGUAGES).filter(l=>!(CT[l].how1.includes(CT[l].name) && CT[l].how3.includes(CT[l].clothes) && CT[l].how3.includes(CT[l].clothesOf.replace('{name}', 'Vicki')) && CT[l].how4.includes(U[l].generate) && CT[l].how4.includes(U[l].upload)));
+    // 2026-12-24 Custom Build: in every language the steps name the menu's Custom Build, the window NPCs, Female / Male, its search and its three buttons
+    const LW = f => { const w = {}; new vm.Script(fs.readFileSync(path.join(here, f), 'utf8'), {filename:f}).runInContext(vm.createContext({window:w})); return w; }, NEC = LW('npc-editor.locales.js').NPC_EDITOR_COPY, NPC_P = LW('npc-people.locales.js').NPC_PEOPLE_COPY;
+    const bad = Object.keys(g.sandbox.UI_LANGUAGES).filter(l=>{ const c = CT[l], E = NEC?.[l] || {}, P = NPC_P?.[l] || {}, has = (s, x) => !!x && s.includes(x);
+      return !(has(c.how1, U[l].mnLooks) && has(c.how1, E.nlfNpcs) && has(c.how2, E.nlFemale) && has(c.how2, E.nlMale) && has(c.how2, P.nlnFindNpc) && [P.nlnFaceOnly, P.nlnFaceHair, P.nlnNoClothes].every(x=>has(c.how3, x)) && c.how4.includes(U[l].generate) && c.how4.includes(U[l].upload)); });
     check(!bad.length, 'Characters: the How to steps name the page\'s own buttons in every language', bad.join());
     const u = createHarness(); u.scenario('upload'); const lf = u.root.querySelector('.prepared-saves .look-fit'), fit = u.sandbox.SaveDemo.create('upload').state.slots.find(x=>x.lookFit)?.lookFit[0];
     const fillU = (s, v) => Object.entries(v).reduce((a, [k, x])=>a.split('{' + k + '}').join(String(x)), s), E = u.sandbox.UI_COPY.en;
@@ -2769,7 +2784,7 @@ async function car3dChecks() {
     check(QA('.st-row.open').length === 1 && seen.at(-1).slot === slots[1],'Car Studio 3D: another place closes the first one');
     h.click('[data-action="shpBuild"]'); await settle();
     const code = Q('#shp-built')?.attrs.value || '';
-    check(/^SGP3-/.test(code) && copied === code,'Car Studio 3D: Copy code makes the code of this build and copies it');
+    check(/^XOPARTS1-/.test(code) && copied === code,'Car Studio 3D: Copy code makes our code of this build and copies it');
     h.click('[data-action="studioReset"]'); await settle();
     check(!Object.keys(pickOf()).length && !Q('#shp-built'),'Car Studio 3D: Reset takes the picks back, and the old code is gone');
     h.sandbox.navigator.clipboard.readText = async ()=>code; h.click('[data-action="shpTake"]'); await settle();
@@ -2825,7 +2840,7 @@ async function sharePartsChecks() {
   h.scenario('edit'); await open(h, 'paste');
   const card = (r = h) => r.root.querySelector('.shp-card'), list = (id, r = h) => r.root.querySelector('#shp-' + id), rows = (id, r = h) => list(id, r) ? list(id, r).querySelectorAll('.shp-part').map(deep) : [];
   const groups = (r = h) => r.root.querySelector('#shp-car').children.map(g=>[g.attrs.label, g.children.map(o=>[o.attrs.value, o.textContent, 'selected' in o.attrs])]);
-  check(/SGP\d-/.test(Q('#shc-text').attrs.placeholder),'Car parts codes (demo): the example in the paste box names a parts code too');
+  check(/XOCAR1-.*XOPARTS1-/.test(Q('#shc-text').attrs.placeholder),'Car parts codes (demo): the example in the paste box names our car code and our parts code');
   await paste(h, 'my build ' + CODE.toLowerCase() + ' have fun');
   check(card() && deep(card()).includes('Street look') && deep(card()).includes(fill(EN.shpFrom, {car:'Akane'}) + ' · ' + fill(EN.shcParts, {n:5})) && card().querySelectorAll('.trial').length === 1 && deep(card()).includes(EN.shpHow) && !Q('.shc-err'),'Car parts codes (demo): a pasted parts code shows its name, the car it was made on, its number of parts, a Trial tag and one line on what it holds');
   check(J(groups()) === J([[EN.shpOthers, [['0000a1b2', 'Progen Emerus · BOB RU · 1/5', false]]], [EN.shpNew, [['new', 'New Declasse Akane · 4/5', true]]]]),'Car parts codes (demo): Put them on lists your cars first, then the new car of the code\'s model, with how many of the parts go on; with no own car of that model the new one is picked');
@@ -2849,7 +2864,7 @@ async function sharePartsChecks() {
   check(QA('[data-action="shpMake"]').length === 1 && Q('[data-action="shpMake"]').attrs['data-k'] === '0000a1b2' && Q('[data-action="shcMakeCar"]'),'Car parts codes (demo): Make a code has Copy parts beside Copy code for the cars the Car Studio can change');
   await press(h, 'shpMake');
   { const box = Q('#shp-code-0000a1b2'), made = box && box.textContent;
-    check(box && /^SGP3-[0-9A-Z-]+$/.test(made) && copied === made && 'readonly' in box.attrs && !Q('#shc-code-c0000a1b2'),'Car parts codes (demo): Copy parts makes a parts code, shows it in a read-only box and copies it; it is not the code of the whole car');
+    check(box && /^XOPARTS1-[0-9A-Z]+$/.test(made) && copied === made && 'readonly' in box.attrs && !Q('#shc-code-c0000a1b2'),'Car parts codes (demo): Copy parts makes a parts code, shows it in a read-only box and copies it; it is not the code of the whole car');
     copied = null; await press(h, 'shpCopy');
     check(copied === made,'Car parts codes (demo): Copy code under it copies it again');
     // (2026-12-12) the small window of Share on a car in Vehicles has the same Copy parts, with the same code
@@ -2858,7 +2873,7 @@ async function sharePartsChecks() {
       p.scenario('edit'); p.click('[data-action="edCat"][data-cat="vehicles"]'); await settle();
       p.dispatch('click', PQ('#page-content [data-action="shcShareCar"][data-k="0000a1b2"]')); await settle();
       const car = clip, b = PQ('#shc-dlg [data-action="shpMake"][data-k="0000a1b2"]');
-      check(/^SGV1-/.test(car) && PQ('#shc-dlg-code')?.textContent === car && b && deep(b).trim() === EN.shpMake && !PQ('#shc-dlg #shp-code-0000a1b2') && !PQ('#shc-page'),'Car parts codes (demo): the window of Share on a car has Copy parts too, beside the car\'s code');
+      check(/^XOCAR1-/.test(car) && PQ('#shc-dlg-code')?.textContent === car && b && deep(b).trim() === EN.shpMake && !PQ('#shc-dlg #shp-code-0000a1b2') && !PQ('#shc-page'),'Car parts codes (demo): the window of Share on a car has Copy parts too, beside the car\'s code');
       p.dispatch('click', b); await settle();
       const box = PQ('#shc-dlg #shp-code-0000a1b2');
       check(box && box.textContent === made && clip === made && 'readonly' in box.attrs && PQ('#shc-dlg-code')?.textContent === car && deep(PQ('#shc-dlg')).includes(EN.shpMade) && !PQ('#shc-page'),'Car parts codes (demo): Copy parts there makes the same parts code as the tab, shows it in the window and copies it; the car\'s code stays'); }
@@ -2990,21 +3005,21 @@ async function sharePartsChecks() {
     const t = deep(card(r));
     check(t.split(HOSTILE).length >= 8 && r.msg().includes(HOSTILE) && !r.root.querySelector('img') && groups(r)[0][1][0][1].includes(HOSTILE),'Car parts codes: hostile names, plates, whys and car names show as text'); }
   { // Make a code: the route, the places that have no part in the code, a car with nothing changed, hostile answers
-    const r = await real(X=>{ X.made = () => ({code:'SGP3-' + HOSTILE, off:[HOSTILE, 'Spoiler']}); }); await open(r, 'make');
+    const r = await real(X=>{ X.made = () => ({code:'XOPARTS1-' + HOSTILE, off:[HOSTILE, 'Spoiler']}); }); await open(r, 'make');
     check(r.root.querySelectorAll('[data-action="shpMake"]').length === 2,'Car parts codes: Copy parts is on both cars the Car Studio can change');
     const go = async k => { r.act('shpMake', {k}); await settle(); };
     await go('0000a1b2');
-    check(J(r.posted('/api/share_parts_code')) === J([{slot:SLOT, key:'0000a1b2'}]) && r.clip === 'SGP3-' + HOSTILE && r.root.querySelector('#shp-code-0000a1b2').textContent === 'SGP3-' + HOSTILE && deep(ownCars(r)).includes(fill(EN.shpOff, {list:HOSTILE + ', Spoiler'})) && !r.root.querySelector('img'),'Car parts codes: Copy parts posts share_parts_code {slot, key}, copies the code as it is and names the places that have no part in it');
+    check(J(r.posted('/api/share_parts_code')) === J([{slot:SLOT, key:'0000a1b2'}]) && r.clip === 'XOPARTS1-' + HOSTILE && r.root.querySelector('#shp-code-0000a1b2').textContent === 'XOPARTS1-' + HOSTILE && deep(ownCars(r)).includes(fill(EN.shpOff, {list:HOSTILE + ', Spoiler'})) && !r.root.querySelector('img'),'Car parts codes: Copy parts posts share_parts_code {slot, key}, copies the code as it is and names the places that have no part in it');
     r.X.made = () => ({error:'share_no_parts'}); await go('0000e5f6');
     check(deep(ownCars(r)).includes(EN.shcErr_share_no_parts),'Car parts codes: a car as it comes has nothing to share, and it says so'); }
   { // (review 2026-12-12) Copy parts in the small window of one car's code (share.js), with a parts code that comes back late:
     // it is copied only for the window of that car, or for the tab when no window asked and none is open. One that comes back
     // after its window was closed is not copied over the code of another car's window, says nothing, and is kept for its car
-    const r = await real(X=>{ X.made = b => ({code:'SGP3-' + b.key, off:[]}); }), base = r.sandbox.fetch, held = [], clip = []; let hold = false;
+    const r = await real(X=>{ X.made = b => ({code:'XOPARTS1-' + b.key, off:[]}); }), base = r.sandbox.fetch, held = [], clip = []; let hold = false;
     r.sandbox.navigator.clipboard = {writeText:async text=>{ clip.push(text); }};
     r.sandbox.fetch = async(url, options = {})=>{
       const res = await base(url, options), k = JSON.parse(options.body || '{}').key;
-      if (url === '/api/share_car_code') return {ok:true, json:async()=>({code:'SGV1-' + k, short:null, trial:true})};
+      if (url === '/api/share_car_code') return {ok:true, json:async()=>({code:'XOCAR1-' + k, short:null, trial:true})};
       return url === '/api/share_parts_code' && hold ? new Promise(go=>held.push(()=>go(res))) : res; };
     const RQ = s=>r.root.querySelector(s), A = '0000a1b2', B = '0000e5f6', copied = () => r.doc.getElementById('toasts').children.filter(x=>deep(x).trim() === EN.shcCopied).length;
     const share = async k => { r.dispatch('click', RQ(`#page-content [data-action="shcShareCar"][data-k="${k}"]`)); await settle(); };
@@ -3012,15 +3027,15 @@ async function sharePartsChecks() {
     const esc = async () => { r.dispatch('keydown', RQ('#shc-dlg'), {key:'Escape'}); await settle(); };
     r.click('[data-action="edCat"][data-cat="vehicles"]'); await settle();
     await share(A); hold = true; await parts(A); hold = false;
-    const waits = held.length === 1 && clip.join() === 'SGV1-' + A && copied() === 1;
+    const waits = held.length === 1 && clip.join() === 'XOCAR1-' + A && copied() === 1;
     await esc(); await share(B);
     held.shift()(); await settle();
-    check(waits && RQ('#shc-dlg-copy')?.attrs['data-k'] === B && RQ('#shc-dlg-code')?.textContent === 'SGV1-' + B && clip.join() === ['SGV1-' + A, 'SGV1-' + B].join() && copied() === 2 && !deep(RQ('#shc-dlg')).includes('SGP3-'),
+    check(waits && RQ('#shc-dlg-copy')?.attrs['data-k'] === B && RQ('#shc-dlg-code')?.textContent === 'XOCAR1-' + B && clip.join() === ['XOCAR1-' + A, 'XOCAR1-' + B].join() && copied() === 2 && !deep(RQ('#shc-dlg')).includes('XOPARTS1-'),
       'Car parts codes (late code): Copy parts in a car\'s window, Escape, Share on another car: the parts code that comes back then is not copied over that car\'s code, and says nothing');
     { const n = clip.length, t = copied(); await parts(B);
-      check(clip.slice(n).join() === 'SGP3-' + B && RQ('#shc-dlg #shp-code-' + B)?.textContent === 'SGP3-' + B && copied() === t + 1,'Car parts codes (late code): ... the Copy parts of the car in the window is copied as before'); }
+      check(clip.slice(n).join() === 'XOPARTS1-' + B && RQ('#shc-dlg #shp-code-' + B)?.textContent === 'XOPARTS1-' + B && copied() === t + 1,'Car parts codes (late code): ... the Copy parts of the car in the window is copied as before'); }
     { const n = clip.length; await esc(); await share(A);
-      check(RQ('#shc-dlg #shp-code-' + A)?.textContent === 'SGP3-' + A && clip.slice(n).join() === 'SGV1-' + A && !held.length,'Car parts codes (late code): ... and the parts code that came back late is kept: the window of its car shows it'); } }
+      check(RQ('#shc-dlg #shp-code-' + A)?.textContent === 'XOPARTS1-' + A && clip.slice(n).join() === 'XOCAR1-' + A && !held.length,'Car parts codes (late code): ... and the parts code that came back late is kept: the window of its car shows it'); } }
   { // a file: its text goes to share_file as it is; every item is share.js's own card; a hostile title and note show as text
     const r = await real(), item = {kind:'vehicle', trial:true, code:'SGV1-y', id:'buccaneer', name:'Buccaneer', game:'Buccaneer', n:2, pick:'buccaneer|x=3333333344444444', pickWhy:null, notCarried:{}, title:HOSTILE, note:HOSTILE};
     r.X.file = () => ({kind:'pack', trial:true, of:'vehicles', n:2, items:[item, {kind:null, problem:HOSTILE, detail:'', title:null, note:null}]});
@@ -3056,11 +3071,11 @@ async function sharePartsChecks() {
     await tick(); waits.at(-1).res(one('fresh')); await tick(); draw(B); SP.action('shpPut', {dataset:{}}, host); SP.action('shpStudio', {dataset:{}}, host);
     check(J(puts) === J([['0000a1b2', 'emerus', {r:'10000003'}, ['Splitter']]]) && J(opened) === J([['emerus', '0000a1b2']]),'Car parts codes: the page gets the car, the choices and the places that are right already; Open Car Studio gets the model and the record');
     // a code being made for one save is not shown or copied when another one is open
-    SP.own(host, '0000a1b2'); SP.action('shpMake', {dataset:{k:'0000a1b2'}}, host); const mk = waits.at(-1); sel = 'saveA'; mk.res({code:'SGP3-MADE'}); await tick();
-    check(mk.route === 'share_parts_code' && !copies.length && !SP.own(host, '0000a1b2').includes('SGP3-MADE'),'Car parts codes (meanwhile): a parts code that was being made for one save does not show up in another one');
+    SP.own(host, '0000a1b2'); SP.action('shpMake', {dataset:{k:'0000a1b2'}}, host); const mk = waits.at(-1); sel = 'saveA'; mk.res({code:'XOPARTS1-MADE'}); await tick();
+    check(mk.route === 'share_parts_code' && !copies.length && !SP.own(host, '0000a1b2').includes('XOPARTS1-MADE'),'Car parts codes (meanwhile): a parts code that was being made for one save does not show up in another one');
     // nor is one kept when the save is read again (a new car list: a new download, or changes that went up)
-    SP.action('shpMake', {dataset:{k:'0000a1b2'}}, host); waits.at(-1).res({code:'SGP3-AGAIN'}); await tick(); const kept = SP.own(host, '0000a1b2').includes('SGP3-AGAIN'); data = clone(cat);
-    check(kept && J(copies) === J(['SGP3-AGAIN']) && !SP.own(host, '0000a1b2').includes('SGP3-AGAIN'),'Car parts codes: when the same save is read again, a code made from it before is not shown any more');
+    SP.action('shpMake', {dataset:{k:'0000a1b2'}}, host); waits.at(-1).res({code:'XOPARTS1-AGAIN'}); await tick(); const kept = SP.own(host, '0000a1b2').includes('XOPARTS1-AGAIN'); data = clone(cat);
+    check(kept && J(copies) === J(['XOPARTS1-AGAIN']) && !SP.own(host, '0000a1b2').includes('XOPARTS1-AGAIN'),'Car parts codes: when the same save is read again, a code made from it before is not shown any more');
     // an Add of a file that waits for the car list ends when that file is gone (Clear, a new code): nothing is added
     const drawn = x => SC.page ? SC.page(x) : SC.zone(x, 'vehicles');
     S0.read = null; const file = {kind:'pack', of:'vehicles', items:[{kind:'vehicle', id:'emerus', name:'E', pick:'emerus|x=12345678', notCarried:{}}]};
@@ -3168,9 +3183,9 @@ async function catsChecks() {
   // the sub tabs: the categories' own buttons, each the same build: its icon, its name, then a Trial chip or what it counts
   const subs = QA('.mn-stab'), sbuild = b => b.children.map(c=>c.tagName + '.' + cls(c)[0]).join(' '), row = g => QA(`#mn-sub-${g} .mn-stab`);
   check(subs.length && subs.every(b=>b.attrs.role === 'tab' && /^SVG\.ico SPAN\.mn-sname( EM\.trial-chip)?( SMALL\.mn-n| SMALL\.mn-info| SPAN\.ts-badge)?$/.test(sbuild(b)) && word(b) && (b.attrs['data-action'] === 'openView' || h.doc.getElementById(b.attrs['aria-controls'])))
-    && subs.filter(b=>b.attrs.tabindex === '0').map(b=>b.id).join() === 'cat-money,cat-styles,cat-outfits-make,veh-side-app,cat-weapons,cat-completion', 'Menu: every sub tab the same build (icon, name, Trial or a count) and tied to its page; one of each row can be reached by Tab');
-  check(['player','looks','wardrobe','garage','weapons','progress'].map(g=>row(g).map(b=>b.id).join()).join('|') === 'cat-money,cat-character|cat-styles,cat-tattoos,cat-lookbuilder|cat-outfits-make,cat-clothing,cat-outfits,cat-npcclothes|veh-side-app,veh-side-ups,veh-side-props,veh-side-comm|cat-weapons|cat-completion,cat-trophies,nav-testing'
-    && ['player','looks','wardrobe','garage','weapons','progress'].map(g=>row(g).map(word).join(',')).join('|') === [[EN.cat_money, EN.mnSkills], [EN.mnHair, EN.cat_tattoos, h.sandbox.LookBuilder.words().name], [EN.ozMake, EN.cat_clothing, EN.cat_outfits, EN.nwTab], [EN.mnAddCars, 'Upgrades', 'Homes & more garages', EN.ccName], [EN.cat_weapons], [EN.cxTab, EN.cat_trophies, EN.mnReplay]].map(x=>x.join(',')).join('|')
+    && subs.filter(b=>b.attrs.tabindex === '0').map(b=>b.id).join() === 'cat-money,cat-lookbuilder,cat-outfits-make,veh-side-app,cat-weapons,cat-completion', 'Menu: every sub tab the same build (icon, name, Trial or a count) and tied to its page; one of each row can be reached by Tab');
+  check(['player','looks','wardrobe','garage','weapons','progress'].map(g=>row(g).map(b=>b.id).join()).join('|') === 'cat-money,cat-character|cat-lookbuilder,cat-styles,cat-tattoos|cat-outfits-make,cat-clothing,cat-outfits,cat-npcclothes|veh-side-app,veh-side-ups,veh-side-props,veh-side-comm|cat-weapons|cat-completion,cat-trophies,nav-testing'
+    && ['player','looks','wardrobe','garage','weapons','progress'].map(g=>row(g).map(word).join(',')).join('|') === [[EN.cat_money, EN.mnSkills], [h.sandbox.LookBuilder.words().name, EN.mnHair, EN.cat_tattoos], [EN.ozMake, EN.cat_clothing, EN.cat_outfits, EN.nwTab], [EN.mnAddCars, 'Upgrades', 'Homes & more garages', EN.ccName], [EN.cat_weapons], [EN.cxTab, EN.cat_trophies, EN.mnReplay]].map(x=>x.join(',')).join('|')
     && row('garage').every(b=>b.attrs['data-cat'] === 'vehicles' && b.attrs['aria-controls'] === 'veh-pane-' + b.attrs['data-veh']) && Q('#cat-outfits').attrs['data-oz'] === 'looks' && Q('#cat-outfits-make').attrs['data-oz'] === 'make'
     && Q('#nav-testing').attrs['data-view'] === 'testing' && Q('#cat-money').attrs.title === EN.catHint_money,
     'Menu: each main tab’s sub tabs in the owner’s order and words (Garage: one for each side of Vehicles; Wardrobe: Create your outfit, 2.1.9 NPC clothes last; Progress: Mission replay); a category’s line on the mouse');
@@ -3196,7 +3211,8 @@ async function catsChecks() {
   check(ids.every(id=>Q(`[data-action="edCat"][data-cat="${id}"]`)?.closest('.mn-sub')), 'Category rail: it stands after the menu in the page');
   check(!QA('.edit-jump').length && !QA('.jump').length && !Q('.action-bar').querySelectorAll('[data-action="edCat"]').length
     // (2026-12-23: nothing is picked here, so Prepare is grey, and the line that says why lies over it: never grey without words)
-    && Q('.action-bar').querySelectorAll('[data-action]').map(b=>b.attrs['data-action']).join() === 'resetAll,patch,prepWhy' && Q('#prep-cover').querySelectorAll('[data-action="prepWhy"]').length === 1 && say(Q('#prep-cover').querySelector('.prep-say')).length > 10
+    // 2026-12-24 Custom Build (the owner: "ours can do also a file if we want"): Save as a file stands last, right of Prepare
+    && Q('.action-bar').querySelectorAll('[data-action]').map(b=>b.attrs['data-action']).join() === 'resetAll,patch,prepWhy,saveAsFile' && Q('.action-bar').querySelectorAll('[data-action="saveAsFile"]').length === 1 && Q('#prep-cover').querySelectorAll('[data-action="prepWhy"]').length === 1 && say(Q('#prep-cover').querySelector('.prep-say')).length > 10
     && Q('.action-bar').querySelector('#review'), 'The bottom bar: Review, Undo all and Prepare changes with the line why it is grey, no strip of categories');
   // scrolled past the menu the rail shows; one click there opens a main tab with its panel just under the rail; the menu never scrolls
   const P = Object.getPrototypeOf(h.root), on = new Set(), flips = [], went = []; let bar = {top:200,bottom:400}, box = {top:90,bottom:420};
@@ -3803,7 +3819,7 @@ async function main() {
   const feat = id => h.root.querySelector(`[data-feature="${id}"]`), pressed = id => feat(id)?.attrs['aria-pressed'] === 'true';
   const paneOf = id => h.doc.getElementById('ecat-pane-' + id), shown = id => paneOf(id) && !('hidden' in paneOf(id).attrs);
   check(!h.root.querySelector('.tier-card') && !h.root.querySelector('.trial-zone') && !h.root.querySelector('.preloads') && !h.root.querySelector('[data-action="pickTier"]'),'0.8.5: no tiers, no preloads, no New features zone');
-  check(menuCats(h).join(',') === 'money,character,styles,tattoos,lookbuilder,outfits,clothing,npcclothes,vehicles,weapons,completion,trophies' && !h.root.querySelectorAll('.ecat-tile').length,'0.8.5: the categories, in order (2.0.0: the sub tabs of the menu: Player, Looks, Wardrobe, Garage, Weapons, Progress; 2.0.1: the Look builder in Looks, before Characters; 2.1.0: Create your outfit, the Outfits page, first in Wardrobe; 2.1.9: NPC clothes last in Wardrobe)');
+  check(menuCats(h).join(',') === 'money,character,lookbuilder,styles,tattoos,outfits,clothing,npcclothes,vehicles,weapons,completion,trophies' && !h.root.querySelectorAll('.ecat-tile').length,'0.8.5: the categories, in order (2.0.0: the sub tabs of the menu: Player, Looks, Wardrobe, Garage, Weapons, Progress; 2.0.1: the Look builder; 2026-12-23: first in Custom Build; 2.1.0: Create your outfit, the Outfits page, first in Wardrobe; 2.1.9: NPC clothes last in Wardrobe)');
   check(h.doc.getElementById('cat-money').attrs['aria-selected'] === 'true' && shown('money') && ['character','vehicles','weapons','clothing','outfits','tattoos','styles','trophies','completion'].every(c=>paneOf(c) && !shown(c)),'0.8.5: Money opens first; the other categories are in the page, hidden');
   check(paneOf('money').querySelector('[data-action="mnyAll"]') && !feat('money') && paneOf('character').querySelector('[data-feature="health"]') && paneOf('weapons').querySelector('[data-feature="weapons"]') && paneOf('weapons').querySelector('[data-feature="medals"]')
     && paneOf('tattoos').querySelector('[data-feature="tattoos"]') && paneOf('trophies').querySelector('[data-feature="cheats"]') && paneOf('vehicles').querySelector('[data-feature="properties"]')
@@ -4403,6 +4419,7 @@ async function main() {
   await lookBuilderWearNowLookChecks();   // 2026-12-22 Wear it now for a look nobody has tried (Kent Paul): its card, the box ticked at first, what goes on
   await lookBuilderBoxesChecks();   // 2026-12-22 Character Studio: the boxes, the rail's groups, eyes, teeth, nails, make-up, piercings, one search
   await studioWordsChecks();   // 2026-12-22 WORDS: the Look builder's words in ten languages, one word for Apply, the panel in de/ja/ru
+  await npcEditorChecks();   // 2026-12-24 Custom Build, the NPC Editor (Trial): the merge, every way of a card, the 18+ switch, its windows, only our codes copied
   await anyPieceChecks();   // 2026-12-22 Paste anything (Trial): cards, colours, the open save's own pieces, both characters, Catch what I copy, a drop, 10 languages
   await aiDetectChecks();   // 2026-12-22 AI Detection (Trial): photo in, boxes, own box, each sure, the card, copy, use, wear, errors, 10 languages
   await npcBuildChecks();   // 2.1.3 Bella and Build from IDs (Trial): a card, a pasted list of ids, my NPCs
@@ -4452,6 +4469,7 @@ async function main() {
   console.log('PASS: 0.6.4 one PSN account with saves of both GTA VI versions: Choose a console user lists it once (with its 2 versions); the account list, the account menu and the bar name each version; the other version can be opened.');
   console.log('PASS: 0.6.3 Join our Discord welcome (once, after What’s new, Join / Maybe later, 10 languages), new members (owner copy: bell, popup, 7 days, Seen), account bar on top + sidebar card under the steps.');
   await prepCheckChecks();   // 2026-12-22 the smart Review: what stops Prepare, item by item, and the engine's check before it
+  await onePrepChecks();
   await fixItChecks();   // 2026-12-22 Fix it for me: a repair for every problem that stops Prepare, Fix all, Undo exact
   await restChecks();   // 2026-12-22 the page rests: the decorations stand still when nobody touches it, signs of work never do
   await swapPageChecks();   // 2026-12-23 SWAP PAGE: the texts in small tabs, the cards first, one bar for whoever is picked
@@ -6731,10 +6749,10 @@ async function shareHubChecks() {
     const page = SH.html(host2);
     check(!page.includes('id="shx-undo-0"') && page.includes('id="shx-undo-1"') && page.includes('id="shx-show-0"'),'Paste a code: Undo only for what this paste added (an outfit that was there already gets none, so nothing older is taken back)');
     S.win = ''; }
-  // 2.2.0 "Share outfit" of the Look builder: our own code copied with the click, its name, the character along or not, the other
-  // tools' code (clothes only), each piece its own code, what stays out by name, Copy for Discord
+  // 2.2.0 "Share outfit" of the Look builder: our own code copied with the click, its name, the character along or not, each piece
+  // its own code, what stays out by name, Copy for Discord. 2026-12-24 (the owner: "Only they can copy XO codes"): ours is the only one
   { const kept = new Map(), sb = load(createHarness(true, kept), ['xo-codes.js', 'sharehub.locales.js', 'sharehub.js']).sandbox, SH = sb.ShareHub, S = SH._state, X = sb.XOCodes, log = [], sent = [], E = '44e21c90';
-    let answer = async () => ({code:'SG2-L-LONG', short:'SG2-L-SHORT'}), focus = '';
+    let answer = async () => ({code:'SG2-L-LONG', short:'SG2-L-SHORT'}), focus = ''; kept.set('axo.shareHub.way.v1', 'sg');   // what a user of 2.2.1 chose there
     const host = {esc:s=>String(s).replace(/[&<>"']/g, c=>'&#' + c.charCodeAt(0) + ';'), icon:()=>'', t:k=>({trialTag:'Trial'})[k] || '', who:['Lucia', 'Jason'], face:()=>'', lang:()=>'en', render:()=>log.push(['render']), find:q=>({focus:()=>{ focus = q; }, value:'', textContent:''}), here:()=>true, blocked:()=>false,
       copy:async s=>log.push(['copy', s]), toast:(m, k)=>log.push(['toast', m, k || 'ok']), MOCK:false, request:async (p, b)=>{ sent.push([p, b]); return answer(); }};
     const kits = [['0b505823', E], ['2c18c2c9', '1e2f0834']], spec = {who:0, pieces:[{id:'0b505823', state:E, name:'Fur ' + HOSTILE, pic:'<i class="p0"></i>'}, {id:'2c18c2c9', state:'1e2f0834', name:'Rook 5', pic:'<i class="p1"></i>'}, {id:'bad', state:E, name:'x'}], look:{id:'mandy', name:'Mandy'}, left:['Dark Suit']};
@@ -6748,29 +6766,28 @@ async function shareHubChecks() {
     SH.action('shxWith', {dataset:{}}, host); check(S.sh.code === X.make(0, kits, {name:'Beach night', look:''}) && !/id="shx-with"[^>]* checked/.test(page()), 'Share outfit: without the tick the code holds the clothes alone');
     SH.action('shxDiscord', {dataset:{}}, host); await wait(); check(last('copy') === `**Beach night** · Outfit for Lucia\n\`${S.sh.code}\`\n` + W.dHow, 'Share outfit: Copy for Discord: the name, whose it is, the code', last('copy'));
     SH.action('shxCopyOne', {dataset:{i:'1'}}, host); await wait(); check(last('copy') === X.make(0, [kits[1]]), 'Share outfit: one piece, its own code');
-    SH.action('shxWay', {dataset:{way:'sg'}}, host); await wait();
-    check(sent.length === 1 && sent[0][0] === 'share_kits_code' && JSON.stringify(sent[0][1]) === JSON.stringify({who:'lucia', kits, label:'cbe62f7c', flag:0}) && last('copy') === 'SG2-L-SHORT' && kept.get('axo.shareHub.way.v1') === 'sg' && page().includes(W.sSgSay) && !page().includes('id="shx-name"'),
-      "Share outfit: the other tools' code: the engine makes it of the same clothes, it is copied, and the choice is kept on this PC", sent);
-    check(page().includes('0x0B505823') && page().includes('0x2C18C2C9.0x1E2F0834'), "Share outfit: with the other tools' code each piece shows the ID those tools read");
-    SH.action('shxWay', {dataset:{way:'xo'}}, host); SH.action('shxWay', {dataset:{way:'sg'}}, host); await wait(); check(sent.length === 1 && S.sh.code === 'SG2-L-SHORT', 'Share outfit: back and forth asks the engine once');
-    answer = async () => { throw Object.assign(new Error('no'), {code:'share_kits'}); }; SH.wearShare(host, {...spec, look:null}, null); await wait();
-    check(S.sh.sgErr === 'share_kits' && page().includes('role="alert"') && !page().includes('id="shx-code"'), 'Share outfit: a refusal of the engine is said, and no code is shown'); SH.action('shxWay', {dataset:{way:'xo'}}, host);
-    check(!S.sh.sgErr.length === false && page().includes(X.make(0, kits)) && !page().includes('id="shx-with"'), 'Share outfit: our own code still works then; no character on, no tick box');
+    // only XO codes are given out: no other code to choose (also not for who chose it in 2.2.1), no number of the game as a code, the engine is not asked
+    { const code = S.sh.code, n = log.length, foreign = /SG[12]-|SGBODY|shx-way|data-way|0x[0-9A-F]{8}/;
+      SH.action('shxWay', {dataset:{way:'sg'}}, host); await wait();
+      check(!foreign.test(page()) && page().includes(W.sXoSay) && S.sh.code === code && log.slice(n).every(x=>x[0] !== 'copy') && !sent.length && log.filter(x=>x[0] === 'copy').every(x=>/(^|`)XO[12]-L-/.test(x[1]) && !foreign.test(x[1])),
+        'Share outfit: only our own code: no choice of another tool\'s, also when 2.2.1 kept that choice; everything copied is an XO code and the engine is never asked for another', log.filter(x=>x[0] === 'copy')); }
+    SH.wearShare(host, {...spec, look:null}, null); await wait();
+    check(page().includes(X.make(0, kits)) && !page().includes('id="shx-with"'), 'Share outfit: no character on, no tick box');
+    { answer = async () => { throw Object.assign(new Error('no'), {code:'share_unsupported'}); }; const n = log.length;
+      SH.action('shxShareLook', {id:'x', dataset:{who:'0'}}, {...host, ch:()=>({pick:()=>'mandy'}), chLooks:()=>[{id:'mandy', inv:0, name:'Mandy'}]}); await wait();
+      check(sent.length === 1 && sent[0][0] === 'share_card_code' && S.sh.error === 'share_unsupported' && page().includes('role="alert"') && !page().includes('id="shx-code"') && log.slice(n).every(x=>x[0] !== 'copy'),
+        'Share a look: a refusal of the engine is said, and no code is shown or copied', [S.sh, sent]); sent.length = 0; }
     const before = S.sh; SH.wearShare(host, {who:0, pieces:[], look:null}, null); check(S.sh === before, 'Share outfit: with nothing on there is nothing to share');
-    SH.wearShare(host, {who:1, pieces:[], look:{id:'dook', name:'Dook'}}, null); await wait(); check(S.sh.code === X.make(1, [], {name:'', look:'dook'}) && /id="shx-way-sg"[^>]* disabled/.test(page()), 'Share outfit: only a character on: our code holds it; the other tools have no code for that');
-    // 2026-12-23 SHARE: the whole look (XO2): hair, tattoos, the body come along in our code, each with its own code; the window says what is in it, and
-    // with the other tools' code (clothes only) names them under "Not in the code"
+    SH.wearShare(host, {who:1, pieces:[], look:{id:'dook', name:'Dook'}}, null); await wait(); check(S.sh.code === X.make(1, [], {name:'', look:'dook'}) && page().includes(S.sh.code), 'Share outfit: only a character on: our code holds it');
+    // 2026-12-23 SHARE: the whole look (XO2): hair, tattoos, the body come along in our code, each with its own code; the window says what is in it
     { const P = [{how:'bb', kind:'style', id:'1a89f2ea', name:'Wavy Cut', pic:''}, {how:'ink', id:'b18cfc9a', name:'Abstract Line', pic:''}, {how:'body', kits:['76dc7729'], whole:true, id:'body', name:'Body shape', pic:''}, {how:'lp', id:'l-hair-12345678', name:'wrong side'}];
       answer = async () => ({code:'SG2-J-LONG', short:'SG2-J-SHORT'});
-      try { sb.localStorage?.setItem?.('axo.shareHub.way.v1', 'xo'); } catch { /* the harness keeps it in kept */ } kept.set('axo.shareHub.way.v1', 'xo');
       SH.wearShare(host, {who:1, pieces:[{id:'0b505823', state:E, name:'Fur', pic:''}], look:null, left:[], parts:P, npc:null}, null); await wait();
       const want = X.make(1, [['0b505823', E]], {name:'', look:'', parts:[{how:'bb', kind:'style', id:'1a89f2ea'}, {how:'ink', id:'b18cfc9a'}, {how:'body', kits:['76dc7729'], whole:true}]});
       check(/^XO2-J-/.test(want) && S.sh.code === want && page().includes(want) && page().includes('id="shx-in"') && page().includes(fill(W.sInHair, {})) && page().includes(fill(W.sInInk, {n:1})) && page().includes(fill(W.sInBody, {})) && !page().includes('wrong side'),
         'Share outfit: the whole look: clothes, hair, tattoos and the body in one code; the window says what is in it (a part of the other character is never in it)', S.sh.code);
       check(page().includes(X.make(1, [], {parts:[{how:'bb', kind:'style', id:'1a89f2ea'}]})) && page().includes('Wavy Cut') && page().includes('Abstract Line'), 'Share outfit: each part with its name and its own code');
-      SH.action('shxWay', {dataset:{way:'sg'}}, host); await wait();
-      check(/id="shx-left"/.test(page()) && /Wavy Cut/.test(page().slice(page().indexOf('id="shx-left"'))) && !page().includes('id="shx-in"'), "Share outfit: the other tools' code holds the clothes only: hair, tattoos and body are named under Not in the code");
-      SH.action('shxWay', {dataset:{way:'xo'}}, host);
+      check(!/id="shx-left"/.test(page()) && !sent.some(x=>x[0] === 'share_kits_code'), 'Share outfit: nothing of it is left out, and no code of another tool is made');
       check(X.make(0, kits, {name:'see https://evil.com/x now'}) === X.make(0, kits, {name:'see now'}) && X.make(0, kits, {name:'<b>Beach</b> discord.gg/abc'}) === X.make(0, kits, {name:'b Beach /b'}), 'Share outfit: a name goes into a code as plain words: no markup, no address'); }
     for (const l of LANGS) { const p = SH.html({...host, lang:()=>l}); check(!/undefined|null|NaN|\{\w+\}/.test(p.replace(/data-[a-z]+="[^"]*"/g, '')), `Share outfit (${l}): every word there`); }
     check(typeof SH.why(host, 'share_checksum') === 'string' && SH.why(host, 'share_checksum').length > 10 && !/share_checksum/.test(SH.why(host, 'share_checksum')), 'A refused code: its reason in words, for the tip of the Look builder too');
@@ -6780,8 +6797,8 @@ async function shareHubChecks() {
   check(cards().length === 1 && cards()[0].attrs['data-kind'] === 'piece' && say(cards()[0].querySelector('[data-action="shxWard"]')) === W.bWardrobe && say(cards()[0].querySelector('[data-action="shxWear"]')) === W.bWear,'Paste a code: one clothing id (as six.mics.dev lists it) is a piece: "Add to wardrobe" or "Wear now"');
   await typeIt('hello ' + HOSTILE);
   check(cards().length === 1 && cards()[0].attrs['data-kind'] === 'bad' && say(cards()[0]).includes(W.e_share_not_code) && !cards()[0].querySelector('.shx-btn') && !QA('img').length,'Paste a code: a text with no code says what to do next, has no button, and shows nothing of it as HTML');
-  await typeIt('AXNPC1-ABCD-EFGH');
-  check(cards()[0].attrs['data-kind'] === 'look' && say(cards()[0].querySelector('[data-action="shxLook"]')) === W.bLook,'Paste a code: our look code is a look: "Use this look"');
+  for (const c of ['XONPC1-ABCD-EFGH', 'AXNPC1-ABCD-EFGH']) { await typeIt(c);
+    check(cards()[0].attrs['data-kind'] === 'look' && say(cards()[0].querySelector('[data-action="shxLook"]')) === W.bLook,`Paste a code: our look code (${c.slice(0, 6)}) is a look: "Use this look"`); }
   h.click('#shx-clear'); await flush();
   check(!cards().length && Q('#shx-text').textContent === '' && Q('#shx-read').disabled,'Paste a code: Clear empties the box and the cards');
   h.click('#shx-paste-now'); await settle();
@@ -6817,11 +6834,17 @@ async function shareHubChecks() {
       check(btn && say(btn).startsWith('Share'),'Characters: "Share a look" stands above the looks, with a glowing Share for the look picked');
       if (btn) { r.dispatch('click', btn); await settle(); await settle();
         const win = RQ('#shx-dlg');
-        check(win && RQ('#shx-code')?.textContent.startsWith('AXNPC1-') && RQ('#shx-copy') && RQ('#shx-discord') && r.root.querySelectorAll('.shx-pieces li').length >= 3 && RQ('#shx-all'),'Share a look: the code, Copy code, Copy for Discord, each piece with its own code, Copy all');
-        r.click('#shx-copy'); await settle(); check(got && got.startsWith('AXNPC1-'),'Share a look: Copy code copies the code');
-        r.click('#shx-discord'); await settle(); check(got && got.split('\n').length === 3 && got.includes('AXNPC1-') && got.startsWith('**'),'Share a look: Copy for Discord copies the ready text (nothing is posted)');
-        r.click('#shx-one-0'); await settle(); check(/^0x[0-9A-F]{8}$/.test(got || ''),'Share a look: a piece\'s Copy copies its own code: ' + got);
-        r.click('#shx-all'); await settle(); check((got || '').split('\n').length >= 3,'Share a look: Copy all copies every piece\'s code');
+        check(win && RQ('#shx-code')?.textContent.startsWith('XONPC1-') && RQ('#shx-copy') && RQ('#shx-discord') && r.root.querySelectorAll('.shx-pieces li').length >= 3 && RQ('#shx-all'),'Share a look: the code, Copy code, Copy for Discord, each piece with its own code, Copy all');
+        r.click('#shx-copy'); await settle(); check(got && got.startsWith('XONPC1-'),'Share a look: Copy code copies the code');
+        r.click('#shx-discord'); await settle(); check(got && got.split('\n').length === 3 && got.includes('XONPC1-') && got.startsWith('**'),'Share a look: Copy for Discord copies the ready text (nothing is posted)');
+        const ones = r.root.querySelectorAll('[data-action="shxCopyOne"]'), XO = /^XO1-L(?:-[0-9A-Z]{1,4})+$/;
+        r.dispatch('click', ones[0]); await settle(); check(XO.test(got || ''),'Share a look: a piece\'s Copy copies our own code of it: ' + got);
+        // 2026-12-24 Custom Build (rule 14): Copy all gives one line a piece, `code · name`; the code of each line is our own one, the very code its own
+        // Copy gives, and no line holds a code of another tool
+        const each = []; for (const b of ones) { r.dispatch('click', b); await settle(); each.push(got); }
+        r.click('#shx-all'); await settle(); const lines = (got || '').split('\n'), heads = lines.map(l=>l.split(' · ')[0]);
+        check(ones.length >= 2 && lines.length === ones.length && heads.every(c=>XO.test(c)) && JSON.stringify(heads) === JSON.stringify(each) && lines.every(l=>/^\S+ · \S/.test(l) && !/\bSG[A-Z]*\d*-|0x[0-9A-F]{8}/i.test(l)),'Share a look: Copy all copies every piece\'s code (our code · its name, a line each)', lines);
+        check(!/0x[0-9A-F]{8}|SG[12]-/.test(deep(win)),'Share a look: no number of the game and no code of another tool stands there to copy');
         r.click('#shx-x'); await flush(); }
     } else check(false, 'Characters: the "Share a look" bar is there');
   }
@@ -6832,7 +6855,7 @@ async function shareHubChecks() {
     r.scenario('edit'); await settle(); toOutfits(r); await settle();
     const id = oz.ids()[0]; oz.open(id); await settle();
     const chips = r.root.querySelectorAll('#pop-card [data-action="shxPiece"]');
-    check(chips.length >= 1 && chips.every(c=>/^0x[0-9A-F]{8}$/.test(say(c.querySelector('code')))),'Outfit card: each piece shows its own code (0x…), ready to copy alone');
+    check(chips.length >= 1 && chips.every(c=>/^XO1-[LJ](?:-[0-9A-Z]{1,4})+$/.test(say(c.querySelector('code')))),'Outfit card: each piece shows its own XO code, ready to copy alone');
     r.dispatch('click', chips[0]); await settle();
     check(got === say(chips[0].querySelector('code')),'Outfit card: a piece\'s code copies alone');
     const all = r.root.querySelector('#pop-card [data-action="shxPieces"]');
@@ -6841,7 +6864,7 @@ async function shareHubChecks() {
     if (share) { r.dispatch('click', share); await settle(); await settle();
       const post = r.root.querySelector('#pop-card [data-action="shxPost"]');
       check(post && say(post) === W.sDiscord,'Outfit card: after Share code, "Copy for Discord" stands beside Copy code');
-      if (post) { r.dispatch('click', post); await settle(); check(got && got.split('\n').length === 3 && /`SG[12]-[LJ]-/.test(got),'Outfit card: Copy for Discord copies the ready text with the outfit code'); } }
+      if (post) { r.dispatch('click', post); await settle(); check(got && got.split('\n').length === 3 && /`XO(?:1-[LJ]|FIT1)-/.test(got),'Outfit card: Copy for Discord copies the ready text with the outfit code'); } }
     oz.shut(); }
 
   // ---- a car's code window (Vehicles, Garage): each part with its own code
@@ -6853,7 +6876,7 @@ async function shareHubChecks() {
     if (b) { r.dispatch('click', b); await settle(); await settle(); await settle();
       const parts = r.root.querySelectorAll('#shc-dlg [data-action="shxPart"]');
       check(RQ('#shc-dlg') && parts.length >= 1,'A car\'s code window: each part of the car has its own code');
-      if (parts.length) { r.dispatch('click', parts[0]); await settle(); check(/^SGP3-/.test(got || ''),'A car\'s code window: a part\'s Copy copies that part\'s own code'); }
+      if (parts.length) { r.dispatch('click', parts[0]); await settle(); check(/^XOPARTS1-/.test(got || ''),'A car\'s code window: a part\'s Copy copies our own code of that part'); }
     } else check(false, 'A car\'s code window: a Share button on a car');
   }
 
@@ -6927,10 +6950,10 @@ async function copyOutfitsChecks() {
       'Copy all my outfits: its hook in share.js (My outfits) is marked and small; the demo answers its request; it has its style'); }
 
   // ---- the text for Discord: pure, the same shape in every language
-  { const SH = base.ShareHub, list = [{name:'Bird in the Hand', label:'5f04e6e1', code:'SG2-L-AAAAA'}, {name:'Outfit', label:'cbe62f7c', code:'SG2-L-BBBBB'}, {name:'Mo**re** `x`|y\nz', label:'12345678', code:'SG1-L-CCC'}];
-    const bad = LANGS.filter(l=>SH.outfitsText({whoName:'Lucia', outfits:list}, l) !== `**${fill(C[l].ocHead, {who:'Lucia', n:3})}**\n1. Bird in the Hand: \`SG2-L-AAAAA\`\n2. ${fill(C[l].ocName, {n:2})}: \`SG2-L-BBBBB\`\n3. Mo re x y z: \`SG1-L-CCC\`\n${C[l].ocHow}`);
+  { const SH = base.ShareHub, list = [{name:'Bird in the Hand', label:'5f04e6e1', code:'XO1-L-AAAAA'}, {name:'Outfit', label:'cbe62f7c', code:'XO1-L-BBBBB'}, {name:'Mo**re** `x`|y\nz', label:'12345678', code:'XOFIT1-CCC'}];
+    const bad = LANGS.filter(l=>SH.outfitsText({whoName:'Lucia', outfits:list}, l) !== `**${fill(C[l].ocHead, {who:'Lucia', n:3})}**\n1. Bird in the Hand: \`XO1-L-AAAAA\`\n2. ${fill(C[l].ocName, {n:2})}: \`XO1-L-BBBBB\`\n3. Mo re x y z: \`XOFIT1-CCC\`\n${C[l].ocHow}`);
     check(!bad.length, 'Copy all my outfits, the text for Discord (10 languages): the character\'s outfits in bold, one line per outfit with its number, its name (no Markdown from it; the game\'s plain "Outfit" by its number) and its code in a code box, then how to use it ' + bad.join());
-    check(SH.outfitsText({whoName:'Jason', outfits:[{name:'x', code:''}, null, {name:'y', code:'SG2-J-Q'}]}, 'en') === `**${fill(W.ocHead, {who:'Jason', n:1})}**\n1. y: \`SG2-J-Q\`\n${W.ocHow}`,'Copy all my outfits, the text: an outfit with no code is left out'); }
+    check(SH.outfitsText({whoName:'Jason', outfits:[{name:'x', code:''}, null, {name:'y', code:'XO1-J-Q'}]}, 'en') === `**${fill(W.ocHead, {who:'Jason', n:1})}**\n1. y: \`XO1-J-Q\`\n${W.ocHow}`,'Copy all my outfits, the text: an outfit with no code is left out'); }
 
   // ---- the page (the demo, with more saved outfits: Lucia 4, one in the place the game does not list and one with a hostile name; Jason 2)
   const more = D => () => { const o = JSON.parse(JSON.stringify(D.outfitEditor())), [L, J] = o.characters;
@@ -6944,7 +6967,7 @@ async function copyOutfitsChecks() {
     h.copied = []; h.sandbox.navigator.clipboard = {writeText:async t=>{ h.copied.push(t); }, readText:async()=>''};
     h.scenario('edit'); await settle(); h.click('[data-action="edCat"][data-cat="share"]'); await settle(20); return h; };
   const h = await page(), Q = s=>h.root.querySelector(s), QA = s=>h.root.querySelectorAll(s), EN = h.sandbox.UI_COPY.en, toasts = () => say(h.doc.getElementById('toasts'));
-  const codes = (n, slots) => slots.map(s=>h.sandbox.SaveDemoShare.outfitCode({who:n, outfit:s}).short), C4 = codes(0, ['563e915a', '880274e1', 'a1205245', 'fefd631d']);
+  const codes = (n, slots) => slots.map(s=>h.sandbox.SaveDemoShare.outfitCode({who:n, outfit:s}).code), C4 = codes(0, ['563e915a', '880274e1', 'a1205245', 'fefd631d']);
   { const boxes = QA('.shc-sec-outfits .shc-whobox'), kids = boxes[0]?.children || [];
     check(boxes.length === 2 && boxes[0].querySelector('#shx-oc-0') && boxes[1].querySelector('#shx-oc-1') && say(Q('#shx-oc-all-0')) === fill(W.ocAll, {n:4}) && say(Q('#shx-oc-all-1')) === fill(W.ocAll, {n:2})
       && Q('#shx-oc-pick-0').attrs['aria-expanded'] === 'false' && say(Q('#shx-oc-pick-0')) === W.ocPick && Q('#shx-oc-0 .trial-chip') && say(Q('#shx-oc-0')).includes(W.ocSub) && !Q('#shx-oc-list-0'),
@@ -6953,7 +6976,7 @@ async function copyOutfitsChecks() {
       'Copy all my outfits: it stands above the outfits, and every outfit keeps its own Copy code'); }
   h.click('#shx-oc-all-0'); await settle();
   const all0 = `**${fill(W.ocHead, {who:'Lucia', n:4})}**\n1. Bird in the Hand: \`${C4[0]}\`\n2. ${fill(W.ocName, {n:2})}: \`${C4[1]}\`\n3. ${fill(W.ocName, {n:3})}: \`${C4[2]}\`\n4. <img src=x onerror=alert(1) "': \`${C4[3]}\`\n${W.ocHow}`;
-  check(C4.every(c=>/^SG2-L-/.test(c)) && h.copied.at(-1) === all0,'Copy all my outfits: one press copies the code of every saved outfit (the short code Copy for Discord takes), one line each with its number and name, ready for Discord: ' + JSON.stringify(String(h.copied.at(-1)).slice(0, 140)));
+  check(C4.every(c=>/^XO1-L-/.test(c)) && h.copied.at(-1) === all0,'Copy all my outfits: one press copies our code of every saved outfit, one line each with its number and name, ready for Discord: ' + JSON.stringify(String(h.copied.at(-1)).slice(0, 140)));
   check(h.asked.length === 1 && h.asked[0].who === 'lucia' && h.asked[0].outfits === null && h.asked[0].slot === h.sandbox.SaveDemo.create('edit').state.slots[0].file,'Copy all my outfits: one ask for all of that character\'s codes (the open save, the character, all)', h.asked);
   check(toasts().includes(fill(W.ocDone, {n:4})) && Q('#shx-oc-text-0')?.textContent === all0 && 'readonly' in Q('#shx-oc-text-0').attrs && say(Q('#shx-oc-0')).includes(fill(W.ocLabel, {n:4})) && !QA('img').length,
     'Copy all my outfits: it says how many outfit codes it copied and shows the text it copied in a read-only box; a hostile name is only text');
@@ -7007,10 +7030,10 @@ async function copyOutfitsChecks() {
     const list = [1, 2, 3].map(i=>({slot:'0000000' + i, pos:i, name:'Fit ' + i, label:'1234567' + i, n:2, title:'Place ' + i + ' · Fit ' + i}));
     const run = async (name, d) => { SH.action(name, {dataset:d}, host); for (let k = 0; k < 8; k++) await flush(); }, bar = () => SH.outfitsBar(host, 0, list);
     check(SH.outfitsBar(host, 0, list.slice(0, 1)) === '' && bar().includes('data-action="shxOcAll"'),'Copy all my outfits: only for two or more saved outfits');
-    answer = {outfits:[{slot:'00000001', code:'SG1-L-one', short:'SG2-L-ONE'}, {slot:'00000002', code:'', short:null, problem:'share_unsupported'}, {slot:'00000003', code:'SG1-L-three', short:null}]};
+    answer = {outfits:[{slot:'00000001', code:'XO1-L-one', short:null}, {slot:'00000002', code:'', short:null, problem:'share_unsupported'}, {slot:'00000003', code:'XOFIT1-three', short:null}]};
     await run('shxOcAll', {who:'0'});
     check(JSON.stringify(sent[0]) === JSON.stringify(['share_outfit_codes', {slot:'s1', who:'lucia', outfits:null}]),'Copy all my outfits asks POST /api/share_outfit_codes {slot, who, outfits: null}, once', sent[0]);
-    check(clip[0] === `**${fill(W.ocHead, {who:'Lucia', n:2})}**\n1. Fit 1: \`SG2-L-ONE\`\n2. Fit 3: \`SG1-L-three\`\n${W.ocHow}`,'Copy all my outfits: the short code where there is one, else the long one; an outfit with no code is left out', clip[0]);
+    check(clip[0] === `**${fill(W.ocHead, {who:'Lucia', n:2})}**\n1. Fit 1: \`XO1-L-one\`\n2. Fit 3: \`XOFIT1-three\`\n${W.ocHow}`,'Copy all my outfits: our code of each; an outfit with no code is left out', clip[0]);
     check(bar().includes(fill(W.ocLeft, {n:1})) && bar().includes(W.ocOld),'Copy all my outfits: it says how many outfits could not be made into a code, and that a change picked here is not in the codes yet');
     rev = '2'; bar(); answer = Object.assign(new Error('no'), {code:'bad_slot'});
     await run('shxOcAll', {who:'0'});
@@ -7018,12 +7041,12 @@ async function copyOutfitsChecks() {
     rev = '3'; bar(); let open; answer = () => new Promise(res=>{ open = res; });
     SH.action('shxOcAll', {dataset:{who:'0'}}, host); await flush(); await flush();
     check(bar().includes(W.ocMaking) && /id="shx-oc-all-0"[^>]*disabled/.test(bar()),'Copy all my outfits: while the codes are made it says so and the button is off');
-    sel = 's2'; bar(); open({outfits:[{slot:'00000001', code:'SG1-L-old', short:null}, {slot:'00000003', code:'SG1-L-old3', short:null}]}); for (let k = 0; k < 8; k++) await flush();
-    check(clip.length === 1 && !bar().includes('SG1-L-old') && !bar().includes(W.ocMaking),'Copy all my outfits: another save picked meanwhile: nothing of the save before is copied or shown');
-    answer = {outfits:[{slot:'00000001', code:HOSTILE, short:HOSTILE}, {slot:'00000003', code:'SG1-L-ok', short:'<b>x</b>'}, 'x', null, {slot:HOSTILE, code:'SG1-L-x'}]};
+    sel = 's2'; bar(); open({outfits:[{slot:'00000001', code:'XO1-L-old', short:null}, {slot:'00000003', code:'XO1-L-old3', short:null}]}); for (let k = 0; k < 8; k++) await flush();
+    check(clip.length === 1 && !bar().includes('XO1-L-old') && !bar().includes(W.ocMaking),'Copy all my outfits: another save picked meanwhile: nothing of the save before is copied or shown');
+    answer = {outfits:[{slot:'00000001', code:HOSTILE, short:HOSTILE}, {slot:'00000002', code:'SG1-L-two', short:'SG2-L-TWO'}, {slot:'00000003', code:'XO1-L-ok', short:'<b>x</b>'}, 'x', null, {slot:HOSTILE, code:'XO1-L-x'}]};
     await run('shxOcAll', {who:'0'});
-    check(clip.at(-1) === `**${fill(W.ocHead, {who:'Lucia', n:1})}**\n1. Fit 3: \`SG1-L-ok\`\n${W.ocHow}` && !bar().includes('<b>') && !bar().includes('<img'),'Copy all my outfits: a hostile answer: only real outfit codes are copied, and nothing of it is HTML');
-    sel = 's3'; bar(); answer = b => ({outfits:b.outfits.map(s=>({slot:s, code:'SG1-L-' + s, short:null}))});
+    check(clip.at(-1) === `**${fill(W.ocHead, {who:'Lucia', n:1})}**\n1. Fit 3: \`XO1-L-ok\`\n${W.ocHow}` && !bar().includes('<b>') && !bar().includes('<img'),'Copy all my outfits: a hostile answer: only outfit codes of ours are copied (never another tool\'s), and nothing of it is HTML');
+    sel = 's3'; bar(); answer = b => ({outfits:b.outfits.map(s=>({slot:s, code:'XO1-L-' + s, short:null}))});
     await run('shxOcPick', {who:'0'}); await run('shxOcTick', {who:'0', slot:'00000003'}); await run('shxOcTick', {who:'0', slot:'00000001'}); await run('shxOcTick', {who:'0', slot:'deadbeef'});
     await run('shxOcCopy', {who:'0'});
     check(JSON.stringify(sent.at(-1)[1].outfits) === '["00000001","00000003"]' && clip.at(-1).split('\n').length === 4,'Copy picked outfits: only the ticked places (a place that is not in the list is no tick), in the list\'s order');
@@ -8757,7 +8780,7 @@ async function catalogChecks() {
   const putInGarage = key => { h.dispatch('click', freeSpot()); const b = q(`[data-action="gpAddPick"][data-key="${key}"]`); if (b) h.click(`[data-action="gpAddPick"][data-key="${key}"]`); else h.click('[data-action="gpAddClose"]'); return !!b; };
   check(q('#veh-side-garage').attrs['aria-selected'] === 'true' && cls(q('#mn-garage')).includes('on') && label(q('#mn-garage').querySelector('.mn-name')) === 'Homes & garages' && label(q('#veh-side-garage').querySelector('.mn-sname')) === 'My cars' && !('hidden' in q('#ecat-pane-vehicles').attrs),'Vehicles: open in Garage, on My cars (0.8.5: categories in place of the tabs; 2.0.0: the menu)');
   check(label(q('#cat-tattoos').querySelector('.mn-sname')) === 'Tattoos' && !qa('.mn-sname').some(s=>label(s) === 'Cars'),'Categories: My cars and Add cars (not Cars), and Tattoos');
-  check(qa('.mn-tab .mn-name').map(label).join('|') === 'Player|Looks|Wardrobe|Homes & garages|Weapons|Progress' && qa('.mn-stab .mn-sname').map(label).join('|') === 'Money|Skills and health|Hair and beards|Tattoos|Look builder|Create your outfit|Clothes|Outfits|NPC clothes|My cars|Add cars|Upgrades|Homes & more garages|Community cars|Weapons|Completion|Trophies & Map|Mission replay' && !qa('.ecat-subtab').length,'0.8.5 categories in order; 2026-12-11: Clothes and Outfits are two categories, each with one page and no sub tabs; 2026-12-14: Styles; 2.0.0: the menu, six main tabs and their sub tabs');
+  check(qa('.mn-tab .mn-name').map(label).join('|') === 'Player|Custom Build|Wardrobe|Homes & garages|Weapons|Progress' && qa('.mn-stab .mn-sname').map(label).join('|') === 'Money|Skills and health|Look builder|Hair and beards|Tattoos|Create your outfit|Clothes|Outfits|NPC clothes|My cars|Add cars|Upgrades|Homes & more garages|Community cars|Weapons|Completion|Trophies & Map|Mission replay' && !qa('.ecat-subtab').length,'0.8.5 categories in order; 2026-12-11: Clothes and Outfits are two categories, each with one page and no sub tabs; 2026-12-14: Styles; 2.0.0: the menu, six main tabs and their sub tabs');
   check(!q('[data-action="vehWay"]') && !q('#veh-phone') && !q('#veh-garage') && !q('#veh-mine') && !q('#veh-grid') && !q('[data-action="seeMine"]') && !q('[data-nv]') && !q('[data-car]') && sc() && !('hidden' in sc().attrs) && sc().querySelector('.sc-phone'),
     '0.8.5 Vehicles: no All cars, Garage copies or By place tabs, no whole list on the page: your Scooter Bros app cars straight away');
   const newRows = () => sc().querySelectorAll('.sc-car').filter(li=>hasClass(li, 'new'));
@@ -10166,7 +10189,7 @@ async function outfitStudioChecks() {
     setup(st, A);   // wave 3a: the engine state the page first reads (a save already prepared: restart or reload)
     const r = withStudio(createHarness(false, new Map(), false, '', live)), own = r.sandbox.OutfitStudio, t = {}; if (live) r.sandbox.requestAnimationFrame = fn=>setImmediate(fn); r.sandbox.OutfitStudio = {...own, embed:(x, w)=>{ t.host = x; return own.embed(x, w); }}; await flush();   // live: the DOM with <template>, so a click redraws only its parts, as in a browser
     const answer = (url, body) => url === '/api/outfit_studio' ? studio(body.who, body.slot) : url === '/api/wardrobe_list' ? {items:body.inv === 0 ? JSON.parse(JSON.stringify(WL)) : []}
-      : url === '/api/outfit_editor_check' ? oeCheck(body) : url === '/api/share_apply' ? share(body) : url === '/api/share_kits_code' ? {code:`SG1-${body.who ? 'J' : 'L'}-${body.kits.length}`, length:7} : url === '/api/patch' ? {job:'job1'}
+      : url === '/api/outfit_editor_check' ? oeCheck(body) : url === '/api/share_apply' ? share(body) : url === '/api/share_kits_code' ? {code:`XO1-${body.who ? 'J' : 'L'}-${body.kits.length}`, length:7} : url === '/api/patch' ? {job:'job1'}
       : url === '/api/catalog' ? JSON.parse(JSON.stringify(r.sandbox.SaveDemo.catalog(body.kind, body.inv, 'test_mode', st.policy))) : {};
     r.sandbox.fetch = async(url, options = {}) => {
       if (options.method !== 'POST') return {ok:true, json:async()=>JSON.parse(JSON.stringify(st))};
@@ -10279,8 +10302,8 @@ async function outfitStudioChecks() {
     { const f = t.Q('#ost-file'); f.files = [{size:3, text:async()=>'ONE'}]; t.r.dispatch('change', f); await settle(); const inn = t.look().join() === [a.v.id, b.v.id].join() && asks().at(-1).body.text === 'ONE', n = asks().length; f.files = [{size:70000, text:async()=>'ONE'}]; t.r.dispatch('change', f); await settle();
       check(inn && asks().length === n && t.res().includes(EN.shcErr_share_too_long),'Outfit editor: an opened file is applied like pasted text; one that is too long is refused unread'); }
     // the codes of this outfit and of one piece
-    t.r.click('[data-action="ostCopy"]'); await settle(); const kc = t.posts('/api/share_kits_code').at(-1).body, code = copied; t.r.dispatch('click', t.QA('[data-action="ostMenu"]')[0]); await flush(); const id = t.Q('[data-action="ostPieceCode"]').attrs['data-id']; t.r.click('[data-action="ostPieceCode"]'); await settle();
-    check(JSON.stringify(kc) === JSON.stringify({who:0, kits:[kit(a), kit(b)], label:GENERIC, flag:0}) && code === 'SG1-L-2' && copied === '0x' + id.toUpperCase() && t.look().includes(id),'Outfit editor: Copy code copies the code of the outfit; a piece\'s small menu copies its own code (0x...)', [kc, code, copied]);
+    t.r.click('[data-action="ostCopy"]'); await settle(); const kc = t.posts('/api/share_kits_code').at(-1).body, code = copied; t.r.dispatch('click', t.QA('[data-action="ostMenu"]')[0]); await flush(); const id = t.Q('[data-action="ostPieceCode"]').attrs['data-id'], X = t.r.sandbox.XOCodes, mine = X?.make(0, [t.staged(F1).kits.find(k=>k[0] === id)]); t.r.click('[data-action="ostPieceCode"]'); await settle();
+    check(JSON.stringify(kc) === JSON.stringify({who:0, kits:[kit(a), kit(b)], label:GENERIC, flag:0}) && code === 'XO1-L-2' && /^XO1-L(-[0-9A-Z]{1,4})+$/.test(mine) && copied === mine && t.look().includes(id),'Outfit editor: Copy code copies our code of the outfit; a piece\'s small menu copies our code of that piece (XO1, 2026-12-24: only XO codes are given out)', [kc, code, copied, mine]);
     // a late answer adds nothing where the user is by then
     on = true; const late = async go => { await t.act('ozWho', {'data-who':'0'}); await t.pick(F2); await t.act('ostEmpty'); t.held.length = 0; await t.paste('ONE'); await go(); const was = JSON.stringify([...t.host.oedit[0]]) + JSON.stringify([...t.host.oedit[1]]); t.held[0].go(); await settle();
       return was === JSON.stringify([...t.host.oedit[0]]) + JSON.stringify([...t.host.oedit[1]]) && !(t.Q('.ost-res') && has(t.Q('.ost-res'), 'ok')); };
@@ -10855,14 +10878,14 @@ async function outfitStudioChecks() {
   // in the catalog, its code); Advanced options take the list's place while open
   { const hood = all(D).find(x=>D.ways[x.v.id] && !x.v.owned), t = await real(); let copied = ''; t.r.sandbox.navigator.clipboard = {writeText:async x=>{ copied = x; }};
     await t.open(); await t.pick(F1); await t.put(hood.v.id);
-    const row = id => t.QA('.ost-look-row').find(r=>r.attrs['data-id'] === id), hit = id => row(id)?.querySelector('.ost-row-hit');
+    const row = id => t.QA('.ost-look-row').find(r=>r.attrs['data-id'] === id), hit = id => row(id)?.querySelector('.ost-row-hit'), xo = id => t.r.sandbox.XOCodes.make(0, [t.staged(F1).kits.find(k=>k[0] === id)]);   // our code of that piece as it is worn
     const shut = [hit(hood.v.id)?.attrs['data-action'], hit(hood.v.id)?.attrs['aria-expanded'], !row(hood.v.id).querySelector('.ost-menu'), hit(hood.v.id)?.attrs['aria-label'] === tvx(EN.ostMoreFor, {name:hood.t.name})];
     t.r.dispatch('click', hit(hood.v.id)); await settle(); const menu = () => row(hood.v.id)?.querySelector('.ost-menu');
     const open = [hit(hood.v.id).attrs['aria-expanded'], has(row(hood.v.id), 'open'), menu().querySelectorAll('[data-action="ostPut"]').length === Math.min(30, hood.t.v.length), menu().querySelectorAll('[data-action="ostWay"]').length === D.ways[hood.v.id].length,
-      !!menu().querySelector('[data-action="ostShowIn"]'), deep(menu().querySelector('[data-action="ostPieceCode"]')).includes(tvx(EN.ostPieceCode, {code:'0x' + hood.v.id.toUpperCase()}))];
+      !!menu().querySelector('[data-action="ostShowIn"]'), deep(menu().querySelector('[data-action="ostPieceCode"]')).includes(tvx(EN.ostPieceCode, {code:xo(hood.v.id)}))];
     t.r.dispatch('click', menu().querySelector('[data-action="ostWay"][data-way="a03cdd16"]')); await settle(); const way = [JSON.stringify(t.staged(F1).kits) === JSON.stringify([[hood.v.id, 'a03cdd16']]), t.msg().includes(tvx(EN.ostSayWay, {name:hood.t.name, way:'Hood up'})), !!menu()];
     const other = hood.t.v.find(v=>v.id !== hood.v.id && !v.why); t.r.dispatch('click', menu().querySelector(`[data-action="ostPut"][data-id="${other.id}"]`)); await settle(); const follow = [t.look().join() === other.id, has(row(other.id), 'open')];
-    t.r.click('[data-action="ostPieceCode"]'); await settle(); const code = [copied === '0x' + other.id.toUpperCase(), t.msg().includes(EN.shcCopied)];
+    t.r.click('[data-action="ostPieceCode"]'); await settle(); const code = [/^XO1-L-/.test(copied) && copied === xo(other.id), t.msg().includes(EN.shcCopied)];
     t.r.click('[data-action="ostShowIn"]'); await settle(); const shown = [t.S.cat === t.r.sandbox.OutfitCatalog.place(hood.t).cat, !!t.QA('.ost-card').find(c=>c.children[0].attrs['data-id'] === other.id), !row(other.id).querySelector('.ost-menu')];
     check(shut.join() === 'ostMenu,false,true,true' && open.join() === 'true,true,true,true,true,true' && way.join() === 'true,true,true' && follow.join() === 'true,true' && code.join() === 'true,true' && shown.join() === 'true,true,true',
       'Outfit Studio 2: a worn piece\'s row opens its menu: its colours, how it is worn (hood up: the answer line says so), Show in the list (its own card) and its code (copied, the line says so); the open row follows the piece\'s new colour', [shut, open, way, follow, code, shown]);
@@ -10919,7 +10942,7 @@ async function outfitStudioChecks() {
   // Copy code says so in the answer line; a place can be copied into a free one from the Save card
   { const t = await real(); let copied = ''; t.r.sandbox.navigator.clipboard = {writeText:async x=>{ copied = x; }}; await t.open();
     await t.act('ostCopyNow'); const now = [t.S.sel[0] === F1, t.look().join() === D.now.kits.map(k=>k[0]).join(), t.msg().includes(tvx(EN.ostCopiedTo, {place:oz('ozPlace', {n:1}), who:'Lucia'}))];
-    await t.act('ostCopy'); check(now.join() === 'true,true,true' && copied === `SG1-L-${D.now.kits.length}` && t.msg().includes(EN.ostCodeCopied) && !!t.Q('#ost-save .ost-acts [data-action="ostEmpty"]'),'Outfit Studio 2: "Copy into a free place" copies what is worn now; Copy code copies the outfit\'s code and the answer line says so', now); }
+    await t.act('ostCopy'); check(now.join() === 'true,true,true' && copied === `XO1-L-${D.now.kits.length}` && t.msg().includes(EN.ostCodeCopied) && !!t.Q('#ost-save .ost-acts [data-action="ostEmpty"]'),'Outfit Studio 2: "Copy into a free place" copies what is worn now; Copy code copies the outfit\'s code and the answer line says so', now); }
   console.log('PASS: Outfit editor, the review of 0.8.9 kept: Wear it now never picks an unowned story piece or hideout watch (tags, message, button); an outfit with one is not ready and says why; late answers of another save are dropped; the page\'s switch and show().');
 }
 // 2026-12-18 Add clothing by item ID (Trial) in Create your outfit (ui/outfit-studio.js idBox; POST /api/outfit_item_id,
@@ -11249,6 +11272,7 @@ async function sharePostChecks() {
   let copied = null; h.sandbox.navigator.clipboard = {writeText:async t=>{ copied = t; }, readText:async()=>''};
   h.scenario('edit'); await settle();
   const D = h.sandbox.SaveDemoShare, picks = D.picks().picks, SAN = picks[0].code, COM = picks[1].code, MASCOT2 = 'SG2-J-QZGNN-G0G08-1VP0E-03700-2BS8B-S3RRF-0DABS-8Z39P-2H5WM-EJZZ5-YR', PARTS = 'SGP3-NY34Q-BT35N-8J2HA-G0C7K-SCTDJ-RG000-076SD-FGM00-2KCPQ-RA009-9PBBW-5008C-V5NY2-G0K7';
+  check(/^XOCAR1-/.test(SAN) && /^XOCAR1-/.test(COM),'Easy sharing: the codes of the ready builds are ours (XOCAR1), as every code given out here; the pack below has codes of both kinds');
   const shown = id => { const e = h.doc.getElementById('ecat-pane-' + id); return !!e && !('hidden' in e.attrs); };
   const paste = async text => { const box = Q('#shc-text'); box.value = text; h.dispatch('input', box); await flush(); h.click('[data-action="shcRead"]'); await settle(); };
   const pasteEvt = async (text, target = h.doc.body || null, files = []) => { let stopped = false; const ev = {type:'paste', target, clipboardData:{getData:k=>k === 'text/plain' ? text : '', files}, preventDefault(){ stopped = true; }, stopPropagation(){}};
@@ -11264,17 +11288,16 @@ async function sharePostChecks() {
   check(P('.shc-many') && items().length === 6 && say(P('.shc-many-head')).includes(fill(W.manyFound, {n:6})) && P('.shc-many-head .trial') && say(Q('[data-action="shcAddAll"]')) === fill(W.addAll, {n:3}),'Paste anything: a pack of 6 codes gives one list of 6, "6 codes found", the Trial tag and Add all (3) for the 3 that can be added');
   check(['Energy Drink Sanchez', 'Cop Comet', 'Mascot Party', 'Street look (parts)', '', 'Black Cat (Lucia)'].every((t, i)=>say(it(i).querySelector('.shc-many-name')) === t),'Paste anything: each code has the name the text gives it (before it, on the line above, after "<-"; no Markdown, no Discord header): ' + JSON.stringify(items().map(x=>say(x.querySelector('.shc-many-name')))));
   check(it(0).querySelector('.shc-car') && it(1).querySelector('.shc-car') && it(2).querySelector('.shc-outfit') && /^many:\d+:0$/.test(it(0).querySelector('[data-action="shcAddCar"]')?.attrs['data-key'] || '') && /^many:\d+:2$/.test(it(2).querySelector('[data-action="shcAddOutfit"]')?.attrs['data-key'] || ''),'Paste anything: cars and outfits have the cards and the Add buttons of one pasted code');
-  check(say(it(3)).includes(W.manyOpen) && say(it(4)).includes(W.bodyRow) && (say(it(4)).includes(W.bodyWhere) || it(4).querySelector('[data-action="shcManyBody"]')) && it(4).querySelector('[data-action="shcManyCopy"]') && say(it(5)).includes(W.badRow) && say(it(5)).includes(EN.shcErr_share_checksum),'Paste anything: a parts code has Show it, a body code says where it goes (and Copy code), a broken code says why: never a dead end');
+  check(say(it(3)).includes(W.manyOpen) && say(it(4)).includes(W.bodyRow) && (say(it(4)).includes(W.bodyWhere) || it(4).querySelector('[data-action="shcManyBody"]')) && !QA('[data-action="shcManyCopy"]').length && say(it(5)).includes(W.badRow) && say(it(5)).includes(EN.shcErr_share_checksum),'Paste anything: a parts code has Show it, a body code says where it goes (and is not given out again as it stands: only XO codes can be copied), a broken code says why: never a dead end');
   h.click('[data-action="shcAddAll"]'); await settle(); await settle();
   { const sum = say(P('.shc-all-said'));
     check(sum.includes(fill(W.allDone, {ok:0, n:3})) && sum.includes(W.allNot) && sum.includes('Energy Drink Sanchez') && sum.includes(EN.shcCarWhy_notListed) && sum.includes('Mascot Party') && sum.includes(fill(EN.shcOeFull, {who:'Jason'})) && Q('[data-action="patch"]').disabled,
       'Add all: one after another, on after each refusal; at the end what was added and what not, with the reason (the demo has no Sanchez or Comet in its phone list, Jason\'s wardrobe is full); nothing is overwritten: ' + sum.slice(0, 300)); }
-  h.click('[data-action="shcManyCopy"]'); await settle();
-  check(copied === 'SGBODY1-f2c26caf.9187134f','A body code in a list: Copy code copies it as it stands');
+  check(copied === null,'Easy sharing: reading a pack and adding from it copies nothing');
   h.click('[data-action="shcManyOne"]'); await settle();
   check(P('.shp-card') && !P('.shc-many') && Q('#shc-text').textContent === PARTS,'A parts code in a list: Show it reads that code alone, with its own card');
-  await paste('just a body: AXBODY1-0a0b0c0d.0e0f0a0b');
-  check(P('.shc-many') && items().length === 1 && !P('.shc-many-head') && say(it(0)).includes(W.bodyRow),'A body code alone: its row, no list head');
+  for (const c of ['AXBODY1-0a0b0c0d.0e0f0a0b', 'XOBODY1-05G0-R306-1M70']) { await paste('just a body: ' + c);
+    check(P('.shc-many') && items().length === 1 && !P('.shc-many-head') && say(it(0)).includes(W.bodyRow),`A body code alone (${c.slice(0, 7)}): its row, no list head`); }
   await paste(SAN.slice(0, -3) + 'xyz ' + COM.slice(0, -3) + 'xyz');
   check(P('.shc-err') && !P('.shc-many'),'Paste anything: two codes that can\'t be read give one sentence, as before');
   { const many = SAN + '\n' + Array.from({length:70}, (x, i)=>'SG2-L-' + String(i).padStart(5, 'A') + '-BBBBB').join('\n'), d = D.scan(many);
@@ -11313,8 +11336,8 @@ async function sharePostChecks() {
     check(btn && say(btn) === W.postBtn && QA('[data-action="shcPost"]').length === 4 && QA('.shc-sec-outfits [data-action="shcPost"]').length === 3,'Copy for Discord: beside Copy code on every own car and outfit');
     copied = null; h.dispatch('click', btn); await settle();
     const s = h.sandbox.SharePost.state();
-    check(post() && h.doc.activeElement?.id === 'spo-dlg' && Q('#spo-name').attrs.value === 'Progen Emerus' && /^SGV2-/.test(s.code) && say(Q('#spo-code')) === s.code && copied === null && post().querySelector('.trial') && h.doc.getElementById('page-content').attrs.inert !== undefined,
-      'Copy for Discord: one window with the car\'s name, the SHORT code drawn as Discord shows it, the Trial tag; the keyboard is in it, the page under it is inert, nothing is copied by opening it');
+    check(post() && h.doc.activeElement?.id === 'spo-dlg' && Q('#spo-name').attrs.value === 'Progen Emerus' && /^XOCAR1-/.test(s.code) && say(Q('#spo-code')) === s.code && copied === null && post().querySelector('.trial') && h.doc.getElementById('page-content').attrs.inert !== undefined,
+      'Copy for Discord: one window with the car\'s name, our code of it drawn as Discord shows it, the Trial tag; the keyboard is in it, the page under it is inert, nothing is copied by opening it');
     h.click('#spo-copy'); await settle();
     check(copied === h.sandbox.SharePost.text({name:'Progen Emerus', kind:'vehicle', what:s.what, code:s.code}, W) && copied.split('\n').length === 3 && say(h.doc.getElementById('toasts')).includes(W.postCopied),'Copy for Discord: Copy text copies the three lines and says to paste them in Discord');
     const name = Q('#spo-name'); name.value = 'Night Runner ' + HOSTILE; h.dispatch('input', name); await settle();
@@ -11348,7 +11371,7 @@ async function sharePostChecks() {
     check(!post(),'Copy for Discord: the X closes it'); }
   { const btn = Q('[data-action="shcPost"][data-key="o0:880274e1"]'); h.dispatch('click', btn); await settle();
     const s = h.sandbox.SharePost.state();
-    check(post() && s.kind === 'outfit' && s.who === 'Lucia' && s.pieces.length === 3 && /^SG2-L-/.test(s.code) && say(Q('#spo-pv-name')) === fill(W.whatOutfit, {who:'Lucia'}) && Q('#spo-name').attrs.placeholder === fill(W.whatOutfit, {who:'Lucia'}),'Copy for Discord on an outfit: Lucia\'s outfit (an outfit with no name of its own is called that), its short code, its pieces for the picture: ' + JSON.stringify([s?.kind, s?.who, s?.pieces, s?.code, say(post()).slice(0, 200)]));
+    check(post() && s.kind === 'outfit' && s.who === 'Lucia' && s.pieces.length === 3 && /^XO1-L-/.test(s.code) && say(Q('#spo-pv-name')) === fill(W.whatOutfit, {who:'Lucia'}) && Q('#spo-name').attrs.placeholder === fill(W.whatOutfit, {who:'Lucia'}),'Copy for Discord on an outfit: Lucia\'s outfit (an outfit with no name of its own is called that), our code of it, its pieces for the picture: ' + JSON.stringify([s?.kind, s?.who, s?.pieces, s?.code, say(post()).slice(0, 200)]));
     h.dispatch('keydown', post(), {key:'Escape'}); await settle(); }
   // from a car's small window (Share on a car in Vehicles): its own Copy for Discord, the window stays under it
   { h.click('[data-action="edCat"][data-cat="vehicles"]'); await settle();
@@ -11394,8 +11417,8 @@ async function sharePostChecks() {
         if (apply === 'odd') return ok({kind:'outfit', target:null, problems:['no_such_reason_' + HOSTILE], left:[]});
         if (apply === 'left') return ok({kind:'outfit', target:T, labelName:'Outfit', problems:['unwritten_garment'], left:[{id:'5e478c3c', name:'Gloves ' + HOSTILE, why:'story_garment'}, {id:'f8d36144', name:null, why:'unowned_garment'}]});
         return ok({kind:'outfit', target:{...T, kits:MR.target.kits}, labelName:'Outfit', problems:['unwritten_garment'], left:[]}); }
-      if (url === '/api/share_outfit_code') return ok({code:'SG1-L-long', short:'SG2-L-SHORT', who:body.who, slot:body.outfit, trial:true});
-      if (url === '/api/share_car_code') return ok({code:'SGV1-long', short:'SGV2-short', trial:true});
+      if (url === '/api/share_outfit_code') return ok({code:'XO1-L-1234', short:null, who:body.who, slot:body.outfit, trial:true});
+      if (url === '/api/share_car_code') return ok({code:'XOCAR1-long', short:null, trial:true});
       if (url === '/api/patch') return ok({job:'job1'});
       return ok({});
     };
@@ -11451,8 +11474,8 @@ async function lookBuilderChecks() {
     && /BodyTattoos\?\.unseen\?\.\(inkHost\(h, n\), n\)/.test(js) && !/S\.missInk\.map[^;]*no3d/.test(js), 'Look builder figure: a tattoo with no room on the figure and one with no picture yet are named in their own lines, not as "not on the figure"');
   g.scenario('edit'); await settle();
   const subs = g.root.querySelectorAll('#mn-sub-looks .mn-stab').map(x=>x.id);
-  check(subs[0] === 'cat-bodyed' && subs.at(-2) === 'cat-lookbuilder' && subs.at(-1) === 'cat-characters' && el(g, 'cat-lookbuilder').querySelector('.trial-chip') && deep(el(g, 'cat-lookbuilder')).includes(W.name),
-    'Look builder: its own sub tab of Looks, just before Characters (Looks still opens on Body), a Trial', subs.join());
+  check(subs[0] === 'cat-lookbuilder' && subs[1] === 'cat-bodyed' && subs.at(-1) === 'cat-characters' && el(g, 'cat-lookbuilder').querySelector('.trial-chip') && deep(el(g, 'cat-lookbuilder')).includes(W.name),
+    'Look builder: the first sub tab of Custom Build, Body right after it (2026-12-23 the owner: "put character studio at the beginning and then body slider next"), a Trial', subs.join());
   g.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle();
   const app = () => el(g, 'lkb-app'), slotEl = key => g.root.querySelectorAll('#lkb-rail .lkb-slot').find(b=>b.attrs['data-slot'] === key);
   const slotKeys = () => g.root.querySelectorAll('#lkb-rail .lkb-slot').map(b=>b.attrs['data-slot']).filter(Boolean), secs = () => g.root.querySelectorAll('#lkb-rail .lkb-sec').map(x=>deep(x).trim());
@@ -11956,10 +11979,11 @@ async function lookBuilderBoxesChecks() {
   // the boxes: 20 for Lucia (no beard), the order from the head down, two columns a side; each a button with its name for screen readers
   // (2026-12-23 SHELF, the owner's wish FRAME-1: a Make-up box, where the save has the shops' make-up: 21 for Lucia)
   // (2026-12-23 the owner: "Easy way to remove any NPC we switched": the box Face is first, who is on with its x: 22 for Lucia, eleven a side)
-  const LUCIA = ['face', 'hat', 'hair', 'mask', 'glasses', 'eyes', 'teeth', 'makeup', 'earrings', 'earbuds', 'neck', 'jacket', 'top', 'tattoos', 'body', 'gear', 'hands', 'wrist', 'rings', 'legs', 'under', 'shoes'];
-  ck(boxIds().join() === LUCIA.join() && g.root.querySelectorAll('#lkb-app .lkg-b').every(b=>b.attrs['aria-label'] && b.attrs.title), 'Look builder boxes: Lucia’s 22 boxes from the head down, each named', boxIds().join());
+  // (2026-12-23 the owner: "remove the body from this ones": no Body box, "Body Sliders" is a button under the figure: 21 for Lucia, ten on the right)
+  const LUCIA = ['face', 'hat', 'hair', 'mask', 'glasses', 'eyes', 'teeth', 'makeup', 'earrings', 'earbuds', 'neck', 'jacket', 'top', 'tattoos', 'gear', 'hands', 'wrist', 'rings', 'legs', 'under', 'shoes'];
+  ck(boxIds().join() === LUCIA.join() && g.root.querySelectorAll('#lkb-app .lkg-b').every(b=>b.attrs['aria-label'] && b.attrs.title), 'Look builder boxes: Lucia’s 21 boxes from the head down, each named', boxIds().join());
   const side = c => g.root.querySelectorAll('#lkb-app .lkg').find(x=>x.attrs.class.split(' ').includes(c))?.querySelectorAll('.lkg-box').length;
-  ck(side('l') === 11 && side('r') === 11, 'Look builder boxes: eleven a side for Lucia (six rows of two at most)', [side('l'), side('r')]);
+  ck(side('l') === 11 && side('r') === 10, 'Look builder boxes: eleven on the left and ten on the right for Lucia (six rows of two at most)', [side('l'), side('r')]);
   const lw = read('look-wear.js'), lwc = read('look-wear.css');
   ck(/'earrings', 'l', 'earring', \['5f8d7725'\]/.test(lw) && /'earbuds', 'l', 'headphones', \['1078a25f'\]/.test(lw) && !/\['ears', /.test(lw), 'Look builder boxes: earrings (5f8d7725) and earbuds (1078a25f) are two boxes, as the game has two places');
   ck(/container:lkbstage\/size/.test(lwc) && /--b:clamp\(/.test(lwc) && /grid-template-columns:repeat\(2,/.test(lwc), 'Look builder boxes: their size follows the figure’s room, two columns a side (all fit without scrolling)');
@@ -12116,6 +12140,22 @@ async function lookBuilderBoxesChecks() {
     ck(L().sets.nails.join() === NID && L().cos.off.includes('0c4ce88b'), 'Long nails picked while a polish is worn: the polish comes off', [L().sets.nails, L().cos]);
     g.click('#lkb-undo'); await settle(); ck(!(L().sets.nails || []).length && !L().cos.off.includes('0c4ce88b'), 'Long nails: one Undo: the pick gone, the worn polish on again', [L().sets.nails, L().cos]);
     S.cos.d.characters.lucia.have = JSON.parse(cosWas); S.lp = was; if (lpWas) g.sandbox.LookParts = lpWas; else delete g.sandbox.LookParts; g.click('#lkb-who-0'); await settle(); }
+  // 2026-12-23 BOXES (the owner: "everything have to be functional"): what another person left on (a tattoo, long nails) comes off with the x of its box
+  // too: in the draft (partsOff), handed to Prepare (LookParts.off); its row in Your look, or one Undo, puts it on again
+  { const was = S.lp, calls = [], lpWas = g.sandbox.LookParts, T = {id:'skin-w1', kind:'skin', what:'tattoo', kits:['d1d1d1d1'], zones:['rarm'], parts:['rforearm'], names:['Bones'], looks:[], seen:''}, N = {id:'l-nails-614a8cef', kind:'nails', kits:['614a8cef'], names:['Vicki'], looks:['vicki'], seen:'look'};
+    g.sandbox.LookParts = {ensure:async ()=>({data:S.lp.d}), title:(h, e)=>e.names[0], partWord:()=>'', sortWord:()=>'', count:()=>0, countOf:()=>0, picked:()=>new Map(), kinds:()=>[], review:()=>'',
+      set:()=>true, off:(n, id, on)=>{ calls.push([n, id, !!on]); return true; }, reset:()=>{}, body:()=>null, html:()=>'', click:()=>false, input:()=>false};
+    S.lp = {for:S.h.selected(), d:{offer:{lucia:[T, N], jason:[]}, characters:[{who:'lucia', on:[{id:T.id, kind:'skin'}, {id:N.id, kind:'nails'}], also:[]}]}, error:''};
+    g.click('#lkb-who-0'); await settle(); const tip = id => el('lkg-b-' + id)?.attrs.title || '', x = id => box(id)?.querySelector('.lkg-x'), L0 = JSON.stringify(L());
+    ck(tip('tattoos').includes('Bones') && x('tattoos') && tip('hands').includes('Vicki') && x('hands'), 'Boxes: a tattoo and long nails another person left on: each box has its x', [tip('tattoos'), tip('hands')]);
+    const h0 = S.hist[0].length; g.dispatch('click', x('tattoos')); await settle(); g.dispatch('click', x('hands')); await settle();
+    ck(!tip('tattoos').includes('Bones') && !tip('hands').includes('Vicki') && (L().partsOff || []).includes(T.id) && (L().partsOff || []).includes(N.id) && S.hist[0].length === h0 + 2, 'Boxes: the x takes them off', [L().partsOff, S.hist[0].length - h0]);
+    await handOver(g, settle); ck([T.id, N.id].every(id=>calls.some(c=>c[0] === 0 && c[1] === id && c[2])), '... and out of the save with Prepare (LookParts.off)', calls);
+    const back = rows().find(r=>txt(r).includes('Bones')); ck(back && txt(back).includes(UI.en.wnTaken), '... Your look says “Taken off”', back && txt(back));
+    const undo = back?.querySelector('[data-action="lkbPartOff"]'); if (undo) { g.dispatch('click', undo); await settle(); await handOver(g, settle); }
+    ck(undo && tip('tattoos').includes('Bones') && !(L().partsOff || []).includes(T.id) && calls.filter(c=>c[1] === T.id).at(-1)?.[2] === false, '... its row puts it on again', [L().partsOff, calls]);
+    g.click('#lkb-undo'); await settle(); g.click('#lkb-undo'); await settle(); g.click('#lkb-undo'); await settle(); ck(JSON.stringify(L()) === L0 && tip('hands').includes('Vicki'), '... and so does Undo', [L().partsOff, L0.length]);
+    await handOver(g, settle); S.lp = was; if (lpWas) g.sandbox.LookParts = lpWas; else delete g.sandbox.LookParts; g.click('#lkb-who-0'); await settle(); }
   // 2026-12-23 SHELF: one place finds a look's picture: a photo of ui/characters with no credit line (the owner's own, JOH Hostess) shows too,
   // and the cards with a picture come first in their run of the same proof
   { const LL = (S.h.chLooks?.() || []).filter(l=>l && l.inv === 0 && !l.kind?.includes?.('monster')), x = LL[LL.length - 1], was = x?.pic;
@@ -12128,9 +12168,9 @@ async function lookBuilderBoxesChecks() {
       open('haircolour'); await settle(); const dl = g.root.querySelectorAll('#lkb-dots .lkb-dotpick');
       ck(dl.length > 1 && !dl[0].disabled && dl.slice(1).every(b=>b.disabled) && txt(el('lkb-hcwait') || {textContent:'', children:[]}).length > 10, 'Look builder boxes: hair colours wait for a hairstyle where the look’s own hair takes none', dl.map(b=>b.disabled).join());
       cl.lookHair = keep; if (hairWas) L().hair.hair = hairWas; open('hair'); await settle(); } }
-  // Jason: 22 boxes with the beard (2026-12-23: and the Face box); another save: the cosmetics handed over go
+  // Jason: 21 boxes with the beard (2026-12-23: with the Face box, without the Body box); another save: the cosmetics handed over go
   g.click('#lkb-who-1'); await settle(); await settle();
-  ck(boxIds().length === 22 && boxIds()[6] === 'beard' && boxIds()[0] === 'face', 'Look builder boxes: Jason’s 22 boxes, the beard by the eyes', boxIds().join());
+  ck(boxIds().length === 21 && boxIds()[6] === 'beard' && boxIds()[0] === 'face', 'Look builder boxes: Jason’s 21 boxes, the beard by the eyes', boxIds().join());
   ck(boxIds().includes('eyes') && keys().includes('eyes'), 'Look builder boxes (#27): Jason has the Eyes box and the Eyes slot too', keys().join(' '));
   // 2026-12-23 SHELF (#26): the save holds the worn beard kit and the shop beard it is (engine barber_shop.read: id ca49803a, shop 673142a6
   // "Chevron Mustache" in test saves 3 and 5): the Beard box names it and the figure gets that beard, as the Hair box does
@@ -12333,8 +12373,8 @@ async function bodyEditorChecks() {
     const b = fs.readFileSync(path.join(here, 'cats', 'bodyed.webp')), kind = b.toString('latin1', 12, 16), size = kind === 'VP8X' ? [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)] : kind === 'VP8L' ? [1 + (b.readUInt32LE(21) & 0x3fff), 1 + ((b.readUInt32LE(21) >> 14) & 0x3fff)] : [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
     check(b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' && size.join('x') === '1280x320' && b.length <= 72 * 1024 && html.includes('<link rel="stylesheet" href="body3d/stage.css">'), 'Body Editor: its tile picture is Lucia and Jason, a strip of four frames, 1280 x 320, at most 72 KB; the stage’s own look is loaded', size.join('x')); }
   const g = await mk(), EN = g.sandbox.UI_COPY.en, order = tiles(g);
-  check(order.includes('bodyed') && g.root.querySelectorAll('#mn-sub-looks .mn-stab')[0]?.id === 'cat-bodyed' && el(g, 'cat-bodyed').querySelector('.trial-chip') && deep(el(g, 'cat-bodyed').querySelector('.mn-sname')).trim() === EN.mnBody && el(g, 'cat-bodyed').attrs.title === EN.bdHint,
-    'Body Editor: its own sub tab, the first of Looks (Body), a Trial, its line on the mouse');
+  check(order.includes('bodyed') && g.root.querySelectorAll('#mn-sub-looks .mn-stab').map(b=>b.id).filter(id=>id !== 'cat-lookbuilder')[0] === 'cat-bodyed' && el(g, 'cat-bodyed').querySelector('.trial-chip') && deep(el(g, 'cat-bodyed').querySelector('.mn-sname')).trim() === EN.mnBody && el(g, 'cat-bodyed').attrs.title === EN.bdHint,
+    'Body Editor: its own sub tab of Custom Build, right after the studio (2026-12-23, the owner), a Trial, its line on the mouse');
   // 2.1.3 (the owner: "so they understand ... body sliders adjust ... not only body"): the sub tab says Body sliders, in every language
   // 2026-12-23 APPTEXT (fault 11, first-time users: "Body Editor" heading, "Body sliders" tab): ONE name for tab and heading, "Body Sliders"
   { const SAY = {en:'Body Sliders', zh:'身体滑块', 'zh-TW':'身體滑桿', ja:'ボディスライダー', ko:'몸 슬라이더', es:'Controles del cuerpo', 'pt-BR':'Controles do corpo', de:'Körper-Regler', fr:'Curseurs du corps', ru:'Ползунки тела'};
@@ -12554,10 +12594,10 @@ async function lookTabsChecks() {
   const h = await mk(), {Q, QA, el, rl, rows, go, force} = kit(h), EN = h.sandbox.UI_COPY.en, D = h.sandbox.SaveDemo, B = D.barber(), T = D.tattoos(), CHN = h.sandbox.CharactersTab.COPY.en.name;
   // ---- the menu: Looks is Body and Characters where the Body Editor opens; every other row as before
   const plain = await mk('', undefined, null), noTat = await mk('&ch=1', [], null), old = kit(plain).rows(), now = rows();
-  check(now.join('|') === old.map((r, i)=>GROUPS[i] === 'looks' ? 'cat-bodyed,cat-lookbuilder,cat-characters' : r).join('|') && old[1] === 'cat-styles,cat-tattoos,cat-lookbuilder' && QA('#mn-sub-looks .mn-sname').map(say).join('|') === `${EN.mnBody}|${h.sandbox.LookBuilder.words().name}|${CHN}`
+  check(now.join('|') === old.map((r, i)=>GROUPS[i] === 'looks' ? 'cat-lookbuilder,cat-bodyed,cat-characters' : r).join('|') && old[1] === 'cat-lookbuilder,cat-styles,cat-tattoos' && QA('#mn-sub-looks .mn-sname').map(say).join('|') === `${h.sandbox.LookBuilder.words().name}|${EN.mnBody}|${CHN}`
     && !el('cat-styles') && !el('cat-tattoos') && !el('ecat-pane-styles') && !el('ecat-pane-tattoos') && !QA('[data-cat="styles"],[data-cat="tattoos"],#hair,#tattoos').length && !menuCats(h).some(c=>c === 'styles' || c === 'tattoos'),
-    '2.0.2 Menu: Looks is Body and Characters; Hair and beards and Tattoos have no sub tab, rail button or page where the Body Editor opens; every other row as before', now.join('|'));
-  check(kit(plain).el('ecat-pane-styles') && kit(plain).el('ecat-pane-tattoos') && kit(noTat).rows()[1] === 'cat-bodyed,cat-tattoos,cat-lookbuilder,cat-characters' && kit(noTat).el('ecat-pane-tattoos') && !kit(noTat).el('cat-styles'),
+    '2.0.2 Menu: Custom Build is the Look builder, Body and Characters (2026-12-23, the owner: the studio first, then Body sliders; Character Swap only where the studio is not); Hair and beards and Tattoos have no sub tab, rail button or page where the Body Editor opens; every other row as before', now.join('|'));
+  check(kit(plain).el('ecat-pane-styles') && kit(plain).el('ecat-pane-tattoos') && kit(noTat).rows()[1] === 'cat-lookbuilder,cat-bodyed,cat-tattoos,cat-characters' && kit(noTat).el('ecat-pane-tattoos') && !kit(noTat).el('cat-styles'),
     '2.0.2 Menu: a save the Body Editor cannot open (no looks) keeps the Hair and Tattoos pages; a page without its Tattoos tab keeps the Tattoos page', kit(noTat).rows()[1]);
   // ---- 2026-12-22: every way to the two pages opens the Look builder on that part (a click the page does not offer any more, an old tab's name)
   for (const [action, data, part] of [['edCat', {cat:'tattoos'}, 'tt:back'], ['edCat', {cat:'styles'}, 'hair'], ['unlockTab', {tab:'tattoos'}, 'tt:back'], ['unlockTab', {tab:'hair'}, 'hair']]) {
@@ -12664,7 +12704,7 @@ async function shareCodesChecks() {
   // 2.0.0 (the owner's plan): Share codes is a page of the left menu's Community group, under Share with Friends; it opens in the
   // edit page as before (its title there is #cat-share, which share.js looks for), and is no part of the menu or its rail
   { const cats = menuCats(h), row = h.doc.getElementById('nav-share'), group = row?.closest('.side-community'), plain = createHarness(); plain.scenario('edit');
-    check(cats.join() === 'money,character,styles,tattoos,lookbuilder,outfits,clothing,npcclothes,vehicles,weapons,completion,trophies' && row && row.attrs['data-action'] === 'edCat' && row.attrs['data-cat'] === 'share' && !row.disabled && row.querySelector('.trial-chip') && deep(row).includes(EN.shcName) && row.attrs.title === EN.shcHint
+    check(cats.join() === 'money,character,lookbuilder,styles,tattoos,outfits,clothing,npcclothes,vehicles,weapons,completion,trophies' && row && row.attrs['data-action'] === 'edCat' && row.attrs['data-cat'] === 'share' && !row.disabled && row.querySelector('.trial-chip') && deep(row).includes(EN.shcName) && row.attrs.title === EN.shcHint
       && group && group.querySelectorAll('.nav-item').map(b=>b.id).join() === 'nav-community,nav-friends,nav-share' && deep(h.doc.getElementById('cat-share')).trim() === EN.shcName && h.doc.getElementById('cat-share').closest('#ecat-pane-share')
       && !QA('.mn-stab[data-cat="share"]').length && !QA('.rail-btn[data-cat="share"]').length,'Share codes: a page of the left menu’s Community (under Share with Friends, with a Trial chip), opened in the edit page; not in the menu or its rail');
     check(!plain.doc.getElementById('cat-share') && !plain.doc.getElementById('nav-share') && !plain.doc.getElementById('rail-share') && menuCats(plain).length === 12 && !menuCats(plain).includes('share'),'Share codes: a page without ui/share.js has no such page (12 categories: 2.1.9 NPC clothes)'); }
@@ -12768,26 +12808,23 @@ async function shareCodesChecks() {
     check(own.length > 1 && c.length === 1 && c[0].attrs['data-k'] === '0000a1b2' && deep(cars).includes('Progen Emerus') && /^pic\/v\/emerus\.webp\?v=/.test(cars.querySelector('image')?.attrs.href || '') && deep(cars).includes(EN.shcCarDrop) && deep(cars.querySelector('.shc-cars-out')).includes(EN.shcCarsOut.replace('{n}', String(own.length - 1))),'Share codes: My cars shows each car that can be shared with its picture and name, says what a car code leaves out, and how many cars can\'t be shared');
     check(boxes.length === 2 && boxes.map(b=>b.querySelectorAll('[data-action="shcMakeOutfit"]').map(x=>x.attrs['data-who'] + ':' + x.attrs['data-slot']).join()).join('|') === '0:worn,0:880274e1|1:worn' && deep(boxes[0]).includes('Lucia') && deep(boxes[0]).includes(EN.shcWorn.replace('{who}', 'Lucia')) && deep(boxes[0]).includes(EN.shcPlace.replace('{n}', '3')) && !deep(boxes[0]).includes(EN.shcNoOutfits.replace('{who}', 'Lucia'))
       && deep(boxes[1]).includes(EN.shcWorn.replace('{who}', 'Jason')) && deep(boxes[1]).includes(EN.shcNoOutfits.replace('{who}', 'Jason')),'Share codes: My outfits lists Lucia\'s saved outfit and what she and Jason wear now; Jason with no saved outfit says so');
+    // 2026-12-24 (rule 14, the owner: "Only they can paste, but people they can't copy. Only they can copy XO codes"): every Copy code here gives our own
+    // code (XO1 for an outfit, XOCAR1 for a car) and no short code of another tool is offered anywhere (Copy short code and its words are gone)
+    const noShort = () => !QA('[data-action="shcCopyShort"]').length && !QA('#shc-dlg-short').length && !('shcCopyShort' in EN) && !('shcShortLabel' in EN) && !('shcShortNote' in EN);
     copied = null; h.click('[data-action="shcMakeOutfit"][data-slot="880274e1"]'); await settle();
     const box = Q('#shc-code-o0880274e1');
-    check(box && /^SG1-L-/.test(box.textContent) && copied === box.textContent && box.attrs.readonly !== undefined && h.doc.getElementById('shc-row-o0880274e1').querySelector('#shc-code-o0880274e1') && deep(h.doc.getElementById('shc-row-o0880274e1')).includes(EN.shcCodeLabel),'Share codes: Copy code on an outfit makes the code, shows it in a read-only box under its row and copies it');
+    check(box && /^XO1-L-[0-9A-Z]+(?:-[0-9A-Z]+)+$/.test(box.textContent) && copied === box.textContent && box.attrs.readonly !== undefined && h.doc.getElementById('shc-row-o0880274e1').querySelector('#shc-code-o0880274e1') && deep(h.doc.getElementById('shc-row-o0880274e1')).includes(EN.shcCodeLabel) && noShort(),'Share codes: Copy code on an outfit makes our code, shows it in a read-only box under its row and copies it; no short code of another tool is offered');
     const made = copied;
-    // the short code of Save Garage 1.57.0, only on request: the long one is what every version reads
-    h.click('[data-action="shcCopyShort"][data-key="o0:880274e1"]'); await settle();
-    const made2 = copied, row = deep(h.doc.getElementById('shc-row-o0880274e1'));
-    check(/^SG2-L-/.test(made2) && made2.length < made.length && Q('#shc-code-o0880274e1').textContent === made2 && row.includes(EN.shcShortLabel) && row.includes(EN.shcShortNote),'Share codes: Copy short code copies the short code of that outfit, shows it, and says who can read it');
     h.click('[data-action="shcMakeOutfit"][data-slot="880274e1"]'); await settle();
-    check(copied === made && Q('#shc-code-o0880274e1').textContent === made,'Share codes: Copy code after that copies the long code again');
+    check(copied === made && Q('#shc-code-o0880274e1').textContent === made,'Share codes: Copy code again copies the very same code');
     h.dispatch('click', Q('[data-action="shcMakeCar"]')); await settle();
     madeCar = copied;
-    check(/^SGV1-/.test(madeCar) && Q('#shc-code-c0000a1b2').textContent === madeCar && Q('[data-action="shcCopyShort"][data-key="c0000a1b2"]') && toasts().includes(EN.shcCopied),'Share codes: Copy code on a car makes its code and copies it');
-    h.click('[data-action="shcCopyShort"][data-key="c0000a1b2"]'); await settle();
-    const car2 = copied;
+    check(/^XOCAR1-[0-9A-Z]+$/.test(madeCar) && Q('#shc-code-c0000a1b2').textContent === madeCar && noShort() && toasts().includes(EN.shcCopied),'Share codes: Copy code on a car makes our code of it and copies it; no short code is offered');
     h.click('[data-action="shcMakeOutfit"][data-who="1"][data-slot="worn"]'); await settle();
     const worn = copied;
-    check(/^SGV2-/.test(car2) && /^SG1-J-/.test(worn) && Q('#shc-code-o1worn').textContent === worn,'Share codes: the car has its short code too, and what Jason wears now has a code of its own');
+    check(/^XO1-J-[0-9A-Z]+(?:-[0-9A-Z]+)+$/.test(worn) && Q('#shc-code-o1worn').textContent === worn && !/\bSG[A-Z]*\d*-/.test(deep(Q('.shc-sec-cars')) + deep(Q('.shc-sec-outfits'))),'Share codes: what Jason wears now has our code of its own; no code of another tool stands in My cars or My outfits');
     // the codes made here read back; the car is one you have, and the message has the way to it
-    for (const [code, card, text] of [[made, '.shc-outfit', EN.shcOutfitOf.replace('{who}', 'Lucia')], [made2, '.shc-outfit', EN.shcOutfitOf.replace('{who}', 'Lucia')], [worn, '.shc-outfit', EN.shcOutfitOf.replace('{who}', 'Jason')], [madeCar, '.shc-car', 'Emerus'], [car2, '.shc-car', 'Emerus']]) {
+    for (const [code, card, text] of [[made, '.shc-outfit', EN.shcOutfitOf.replace('{who}', 'Lucia')], [worn, '.shc-outfit', EN.shcOutfitOf.replace('{who}', 'Jason')], [madeCar, '.shc-car', 'Emerus']]) {
       await paste(code);
       check(P(card) && deep(P(card)).includes(text) && !P('.shc-err'),`Share codes: a code made here reads back (${code.slice(0, 6)}: ${text})`);
     }
@@ -12829,12 +12866,11 @@ async function shareCodesChecks() {
       check(shown('vehicles', g) && !shown('share', g) && !G('#shc-page') && G('#veh-scooter') && share(),'Share codes: ... and the tab does not open: Vehicles stays as it was, with no list of codes');
       check(G('#shc-dlg-code')?.textContent === madeCar && 'readonly' in G('#shc-dlg-code').attrs && got === madeCar && toast() === EN.shcCopied && !G('#shc-dlg-wait') && deep(d).includes(EN.shcCodeLabel),'Share codes: the window shows that car\'s code in a read-only box, the same code the tab makes, copied at once with the usual message');
       check(asleep('page-content') && asleep('win-root') && asleep('pop-root') && !asleep('shc-root') && g.doc.activeElement === dlg(),'Share codes: while it is open the page and its windows sleep, and the keyboard is in the window');
-      check(G('#shc-dlg-copy') && !G('#shc-dlg-copy').disabled && deep(G('#shc-dlg-copy')).trim() === EN.shcCopy && deep(G('#shc-dlg-short')).trim() === EN.shcCopyShort && deep(d).includes(EN.shcShortNote) && G('#shc-dlg-x')?.attrs['aria-label'] === EN.shcDlgClose && d.querySelector('.trial') && !d.querySelector('[data-action="shpMake"]'),
-        'Share codes: the window has Copy code, Copy short code with its note (as the tab offers them), a Close button and the Trial tag; Copy parts only on a page that has parts codes'); }
-    got = null; g.click('#shc-dlg-short'); await settle();
-    check(/^SGV2-/.test(got) && G('#shc-dlg-code').textContent === got && deep(dlg()).includes(EN.shcShortLabel) && toast() === EN.shcCopied,'Share codes: Copy short code in the window copies that car\'s short code and shows it');
+      // 2026-12-24 (rule 14): no Copy short code (a code of another tool) in the window any more, only our own code
+      check(G('#shc-dlg-copy') && !G('#shc-dlg-copy').disabled && deep(G('#shc-dlg-copy')).trim() === EN.shcCopy && !G('#shc-dlg-short') && !d.querySelector('[data-action="shcCopyShort"]') && !/\bSG[A-Z]*\d*-/.test(deep(d)) && G('#shc-dlg-x')?.attrs['aria-label'] === EN.shcDlgClose && d.querySelector('.trial') && !d.querySelector('[data-action="shpMake"]'),
+        'Share codes: the window has Copy code (our code; no short code of another tool), a Close button and the Trial tag; Copy parts only on a page that has parts codes'); }
     got = null; g.click('#shc-dlg-copy'); await settle();
-    check(got === madeCar && G('#shc-dlg-code').textContent === madeCar && deep(dlg()).includes(EN.shcCodeLabel) && !g.fetches.length,'Share codes: its Copy code copies the long code again');
+    check(got === madeCar && /^XOCAR1-/.test(got) && G('#shc-dlg-code').textContent === madeCar && deep(dlg()).includes(EN.shcCodeLabel) && !g.fetches.length,'Share codes: its Copy code copies the same code again');
     g.click('#shc-dlg-code'); g.click('.shc-dlg-body'); g.dispatch('keydown', dlg(), {key:'ArrowRight'}); await settle();
     check(dlg() && G('#shc-dlg-code'),'Share codes: a click inside the window or another key leaves it open');
     // a whole redraw (here: another language) keeps the window, its code and the keyboard in it
@@ -12883,9 +12919,10 @@ async function shareCodesChecks() {
   await paste('hello there');
   for (const l of LANGS) { h.language(l); await settle();
     const T = h.sandbox.UI_COPY[l], page = h.doc.getElementById('ecat-pane-share'), t = deep(page), gaps = /undefined|NaN|\[object|\{(who|n|name|button|code|plate|why|id|tab|all)\}/;
-    const want = {shcIntro:T.shcIntro, shcZoneNote:T.shcZoneNote, shcTabPaste:T.shcTabPaste, shcSub:T.shcSub, shcPasteLabel:T.shcPasteLabel, shcPaste:T.shcPaste, shcRead:T.shcRead, shcClearText:T.shcClearText, shcErr_share_not_code:T.shcErr_share_not_code, shcCars:T.shcCars, shcCarDrop:T.shcCarDrop, shcMakeIntro:T.shcMakeIntro, shcMakeNow:T.shcMakeNow, shcCopyShort:T.shcCopyShort, shcShortNote:T.shcShortNote,
+    const want = {shcIntro:T.shcIntro, shcZoneNote:T.shcZoneNote, shcTabPaste:T.shcTabPaste, shcSub:T.shcSub, shcPasteLabel:T.shcPasteLabel, shcPaste:T.shcPaste, shcRead:T.shcRead, shcClearText:T.shcClearText, shcErr_share_not_code:T.shcErr_share_not_code, shcCars:T.shcCars, shcCarDrop:T.shcCarDrop, shcMakeIntro:T.shcMakeIntro, shcMakeNow:T.shcMakeNow,   // 2026-12-24 (rule 14): Copy short code and its note are gone
       shcOutfits:T.shcOutfits, shcWorn:T.shcWorn.replace('{who}', 'Lucia'), shcNoOutfits:T.shcNoOutfits.replace('{who}', 'Jason'), shcTabReady:T.shcTabReady, shcReadyIntro:T.shcReadyIntro, shcCopy:T.shcCopy, shcGotCar:T.shcGotCar.replace('{n}', '121').replace('{all}', '122'), shcAddCar:T.shcAddCar};
-    const lost = Object.keys(want).filter(k=>!t.includes(want[k]));
+    const lost = Object.keys(want).filter(k=>!t.includes(want[k])), short = ['shcCopyShort', 'shcShortLabel', 'shcShortNote'].filter(k=>k in T || QA('[data-action="shcCopyShort"]').length);
+    check(!short.length && !/\bSG[A-Z]*\d*-/.test(t.replace(/placeholder="[^"]*"/g, '')), `Share codes in ${l}: no short code of another tool and no word of it`, short);
     check(l === 'en' || !Q('.shc-msg'),`Share codes in ${l}: what an Add said in the language before is not left there`);
     check(shown('share') && deep(h.doc.getElementById('cat-share')).includes(T.shcName) && deep(h.doc.getElementById('nav-share')).includes(T.shcName) && h.doc.getElementById('nav-share').attrs.title === T.shcHint && !lost.length && !gaps.test(t),`Share codes in ${l}: the tab in that language, no "undefined", no {placeholder} left` + (lost.length ? ' (missing: ' + lost.join(', ') + ')' : ''));
     h.click('[data-action="edCat"][data-cat="vehicles"]'); await settle();
@@ -12921,7 +12958,7 @@ async function shareCodesChecks() {
         if (t.includes('ERRCODE')) return no(HOSTILE);
         if (t.includes(MASCOT)) return ok(mascotRead ||= D0.SaveDemoShare.read(MASCOT));
         const hit = Object.keys(reads).find(c=>t.includes(c)); return hit ? ok(reads[hit]) : no('share_not_code'); }
-      if (url === '/api/share_picks') return ok({picks:[...D0.SaveDemoShare.picks().picks, {id:'x', kind:'vehicle', name:HOSTILE, note:HOSTILE, trial:true, pic:'../x"', code:'SGV1-' + HOSTILE, read:null, problem:HOSTILE}]});
+      if (url === '/api/share_picks') return ok({picks:[...D0.SaveDemoShare.picks().picks, {id:'x', kind:'vehicle', name:HOSTILE, note:HOSTILE, trial:true, pic:'../x"', code:'XOCAR1-' + HOSTILE, read:null, problem:HOSTILE}]});
       if (url === '/api/outfit_editor') { const oe = JSON.parse(JSON.stringify(D0.SaveDemo.outfitEditor())); oe.characters[0].slots.find(x=>x.slot === '880274e1').labelName = HOSTILE; return ok(oe); }
       if (url === '/api/outfit_editor_check') { const who = Object.keys(body.edit)[0], slot = Object.keys(body.edit[who].slots)[0];
         return checkMode === 'refuse' ? no('outfit_refused', `Outfit editor (outfit ${who}:${slot}): Piece 8580b9d6 is not owned. ${HOSTILE}`) : ok({problems:{[who]:{[slot]:checkMode === 'probs' ? ['unknown_state'] : []}}}); }
@@ -12930,7 +12967,8 @@ async function shareCodesChecks() {
       if (url === '/api/share_apply') { const T = mascotRead?.target;
         return checkMode === 'refuse' ? no('outfit_refused', `Outfit editor (outfit ${body.who}:${body.outfit}): Piece 8580b9d6 is not owned. ${HOSTILE}`)
           : ok({kind:'outfit', who:body.who, slot:body.outfit, other:false, target:T ? {kits:T.kits, label:T.label} : null, left:[], problems:checkMode === 'probs' ? ['unknown_state'] : []}); }
-      if (url === '/api/share_outfit_code') return ok(body.who === 'lucia' ? {code:'SG1-L-' + HOSTILE, short:'SG2-L-' + HOSTILE, who:body.who, slot:body.outfit, trial:true} : {code:'SG1-J-long', short:null, who:body.who, slot:body.outfit, trial:true});
+      // 2026-12-24 (rule 14): the makers answer our own codes (engine/app.py _ours: XO1, XOCAR1), with no short code of another tool
+      if (url === '/api/share_outfit_code') return ok(body.who === 'lucia' ? {code:'XO1-L-' + HOSTILE, short:null, who:body.who, slot:body.outfit, trial:true} : {code:'XO1-J-long', short:null, who:body.who, slot:body.outfit, trial:true});
       if (url === '/api/share_car_code') return no(carErr);
       if (url === '/api/patch') return ok({job:'job1'});
       return ok({});
@@ -12978,18 +13016,17 @@ async function shareCodesChecks() {
     { const cards = r.root.querySelectorAll('.shc-pick'), imgs = r.root.querySelectorAll('.shc-pick image').map(i=>i.attrs.href || '');
       check(cards.length === 3 && deep(cards[2]).includes(HOSTILE) && !r.root.querySelector('img') && imgs.length === 2 && sent.filter(x=>x.url === '/api/share_picks').length === 1,'Share codes: a hostile ready build shows its name, note and problem as text, and its bad picture name draws no picture');
       r.click('[data-action="shcCopyPick"][data-i="2"]'); await settle();
-      check(clip === 'SGV1-' + HOSTILE,'Share codes: Copy code copies the code exactly as given'); }
+      check(clip === 'XOCAR1-' + HOSTILE,'Share codes: Copy code copies the code exactly as given'); }
     check(deep(RQ('.shc-sec-outfits')).includes(EN.shcPlace.replace('{n}', '3') + ' · ' + HOSTILE) && !r.root.querySelector('img'),'Share codes: a hostile saved-outfit name in My outfits shows as text');
     check(deep(RQ('.shc-sec-cars')).includes(HOSTILE) && RQ('.shc-sec-cars .rp-plate').textContent === '<b>X</b>' && !RQ('.shc-sec-cars').querySelectorAll('b').some(b=>b.textContent === 'X'),'Share codes: a hostile name and plate of an own car in My cars show as text');
     { r.dispatch('click', RQ('[data-action="shcMakeOutfit"][data-slot="880274e1"]')); await settle();
       const oc = sent.filter(x=>x.url === '/api/share_outfit_code').at(-1), box = RQ('#shc-code-o0880274e1');
       check(oc && JSON.stringify(oc.body) === JSON.stringify({slot:'sdimg_SAVEDATASARC0001', who:'lucia', outfit:'880274e1'}),'Share codes: Copy code posts /api/share_outfit_code {slot, who, outfit}');
-      check(box && box.textContent === 'SG1-L-' + HOSTILE && clip === 'SG1-L-' + HOSTILE && !r.root.querySelector('img'),'Share codes: a made code shows as text in its box and is copied');
-      r.click('[data-action="shcCopyShort"][data-key="o0:880274e1"]'); await settle();
-      check(RQ('#shc-code-o0880274e1').textContent === 'SG2-L-' + HOSTILE && clip === 'SG2-L-' + HOSTILE && !r.root.querySelector('img') && sent.filter(x=>x.url === '/api/share_outfit_code').length === 1,'Share codes: the short code is the engine\'s own answer, shown as text, with no second request');
+      check(box && box.textContent === 'XO1-L-' + HOSTILE && clip === 'XO1-L-' + HOSTILE && !r.root.querySelector('img'),'Share codes: a made code shows as text in its box and is copied');
+      check(!RQ('[data-action="shcCopyShort"]') && sent.filter(x=>x.url === '/api/share_outfit_code').length === 1 && !sent.some(x=>x.url === '/api/share_ours'),'Share codes: no short code is offered; our own code needs no second request');
       r.dispatch('click', RQ('[data-action="shcMakeOutfit"][data-who="1"][data-slot="worn"]')); await settle();
       const wc = sent.filter(x=>x.url === '/api/share_outfit_code').at(-1);
-      check(JSON.stringify(wc.body) === JSON.stringify({slot:'sdimg_SAVEDATASARC0001', who:'jason', outfit:'worn'}) && clip === 'SG1-J-long' && !RQ('[data-action="shcCopyShort"][data-key="o1:worn"]'),'Share codes: Copy code on what Jason wears posts {slot, who, outfit: "worn"}; a code with no shorter form offers none');
+      check(JSON.stringify(wc.body) === JSON.stringify({slot:'sdimg_SAVEDATASARC0001', who:'jason', outfit:'worn'}) && clip === 'XO1-J-long' && !RQ('[data-action="shcCopyShort"]'),'Share codes: Copy code on what Jason wears posts {slot, who, outfit: "worn"}; no short code is offered');
       r.dispatch('click', RQ('[data-action="shcMakeCar"]')); await settle();
       const cc = sent.filter(x=>x.url === '/api/share_car_code').at(-1);
       check(cc && JSON.stringify(cc.body) === JSON.stringify({slot:'sdimg_SAVEDATASARC0001', key:'0000a1b2'}) && deep(RQ('.shc-sec-cars')).includes(EN.shcErr_record_shared),'Share codes: Copy code on a car posts /api/share_car_code {slot, key}; a refusal is one short sentence');
@@ -13132,7 +13169,8 @@ async function shareCodesChecks() {
         if (url === '/api/catalog') return ok(body.kind === 'vehicles' ? veh : D0.SaveDemo.catalog(body.kind, body.inv, 'edit', st.policy));
         if (url === '/api/share_read') return ok(read);
         if (url === '/api/share_parts_fit') return ok({cars:[{id:'sanchez', set:{m:{Spoiler:'5f0a0001'}}, used:[{slot:'Spoiler', h:'5f0a0001', now:false}], left:[]}]});
-        if (url === '/api/share_car_code') return ok({code:'SGV1-' + body.key, short:null, trial:true});
+        // 2026-12-24 (rule 14): the car's code the engine makes is ours (XOCAR1); these stand-ins answer so
+        if (url === '/api/share_car_code') return ok({code:'XOCAR1-' + body.key, short:null, trial:true});
         if (url === '/api/studio') return ok(D0.SaveDemo.studio());
         if (url === '/api/patch') return ok({job:'job1'});
         return ok({});
@@ -13257,7 +13295,7 @@ async function shareCodesChecks() {
       await settle();
       const asked = sent.slice(n).filter(x=>x.url === '/api/share_car_code');
       check(wait && deep(wait).trim() === EN.shcDlgMaking && wait.attrs.role === 'status' && off,'Share codes: while the code is made the window says so, and its Copy code waits');
-      check(!shown('share', q) && shown('vehicles', q) && !QQ('#shc-page') && asked.length === 1 && asked[0].body.key === garage.k && QQ('#shc-dlg-code')?.textContent === 'SGV1-' + garage.k && label && deep(QQ('#shc-dlg-title')).trim() === EN.shcDlgTitle.replace('{name}', label) && !QQ('#shc-dlg-short') && !QQ('#shc-dlg-wait'),
+      check(!shown('share', q) && shown('vehicles', q) && !QQ('#shc-page') && asked.length === 1 && asked[0].body.key === garage.k && QQ('#shc-dlg-code')?.textContent === 'XOCAR1-' + garage.k && label && deep(QQ('#shc-dlg-title')).trim() === EN.shcDlgTitle.replace('{name}', label) && !QQ('#shc-dlg-short') && !QQ('#shc-dlg-wait'),
         'Share codes: Share on the card of a car in a garage shows that car\'s code in the window too, also for a car past the first 8 (no Copy short code: none is offered); the tab does not open');
       check(QQ('#pop-card') && QQ('#pop-card [data-action="shcShareCar"]') && 'inert' in QQ('#pop-root').attrs && 'inert' in QQ('#page-content').attrs && q.doc.activeElement === QQ('#shc-dlg'),'Share codes: the card stays open under the window and sleeps while it is open; the keyboard is in the window');
       q.dispatch('keydown', QQ('#shc-dlg'), {key:'Escape'}); await settle();
@@ -13273,7 +13311,7 @@ async function shareCodesChecks() {
       r.dispatch('click', b); await settle();
       check(b && RQ('#shc-dlg') && deep(err()).includes(EN.shcErr_share_no_record) && err().attrs.role === 'alert' && !RQ('#shc-dlg-code') && !RQ('#shc-dlg-copy').disabled && !clip.length && !shown('share', r),'Share codes: a code that cannot be made: the window says why in the words of the tab, copies nothing and stays usable');
       no = false; r.click('#shc-dlg-copy'); await settle();
-      check(RQ('#shc-dlg-code')?.textContent === 'SGV1-' + k && clip.join() === 'SGV1-' + k && !err(),'Share codes: ... its Copy code tries again: the code shows and is copied');
+      check(RQ('#shc-dlg-code')?.textContent === 'XOCAR1-' + k && clip.join() === 'XOCAR1-' + k && !err(),'Share codes: ... its Copy code tries again: the code shows and is copied');
       r.click('#shc-dlg-x'); await settle();
       check(!RQ('#shc-dlg') && !('inert' in RQ('#page-content').attrs) && r.doc.activeElement === RQ(`#page-content [data-action="shcShareCar"][data-k="${k}"]`),'Share codes: Close closes it, and the keyboard is back on that car\'s Share button'); }
     // (review 2026-12-12) a code that comes back late is copied, with its message, only for the one who still waits for it:
@@ -13296,26 +13334,26 @@ async function shareCodesChecks() {
       check(ks.length >= 6 && !copied() && !clip.length,'(Vehicles has six cars with a Share button and no message yet, for the checks below)');
       // the review's case: A, Escape while its code is made, B. B's code comes back first, A's after it
       fresh(); await share(A); const waitA = making() && of() === A; await esc(); await share(B);
-      const gotB = await answer(B) && box() === 'SGV1-' + B && got() === 'SGV1-' + B && copied() === 1;
+      const gotB = await answer(B) && box() === 'XOCAR1-' + B && got() === 'XOCAR1-' + B && copied() === 1;
       const gotA = await answer(A);
-      check(waitA && gotB && gotA && of() === B && box() === 'SGV1-' + B && got() === 'SGV1-' + B && copied() === 1,
+      check(waitA && gotB && gotA && of() === B && box() === 'XOCAR1-' + B && got() === 'XOCAR1-' + B && copied() === 1,
         'Share codes (late code): Share on a car, Escape while its code is made, Share on another: the first car\'s code that comes back last is not copied over the code the window shows, and no second "Code copied"');
       // ... the answers in order: the late code says nothing while the window of the other car still makes its own
       await esc(); fresh(); await share(C); await esc(); await share(D);
       await answer(C);
       const still = of() === D && making() && got() === '' && copied() === 0;
       await answer(D);
-      check(still && box() === 'SGV1-' + D && got() === 'SGV1-' + D && copied() === 1,'Share codes (late code): ... and when it comes back first, while the other car\'s window still says "Making the code...", it is not copied and says nothing; that car\'s own code is');
+      check(still && box() === 'XOCAR1-' + D && got() === 'XOCAR1-' + D && copied() === 1,'Share codes (late code): ... and when it comes back first, while the other car\'s window still says "Making the code...", it is not copied and says nothing; that car\'s own code is');
       // ... with no window open: nothing is copied, nothing is said. Share on that car again shows its code and copies it at once
       await esc(); fresh(); await share(E); await esc();
       await answer(E);
       const quiet = !RQ('#shc-dlg') && got() === '' && copied() === 0;
       await share(E);
-      check(quiet && of() === E && box() === 'SGV1-' + E && got() === 'SGV1-' + E && copied() === 1 && asked(E) === 1,'Share codes (late code): a window closed while its code is made: the code is not copied when it comes back; Share on that car again shows it and copies it at once, without asking again');
+      check(quiet && of() === E && box() === 'XOCAR1-' + E && got() === 'XOCAR1-' + E && copied() === 1 && asked(E) === 1,'Share codes (late code): a window closed while its code is made: the code is not copied when it comes back; Share on that car again shows it and copies it at once, without asking again');
       // ... the same car again while its code is made: that window gets it, copied once
       await esc(); fresh(); await share(F); await esc(); await share(F);
       await answer(F);
-      check(of() === F && box() === 'SGV1-' + F && got() === 'SGV1-' + F && copied() === 1 && asked(F) === 1,'Share codes (late code): Escape and Share on the same car while its code is made: that window gets the code, copied once and asked once');
+      check(of() === F && box() === 'XOCAR1-' + F && got() === 'XOCAR1-' + F && copied() === 1 && asked(F) === 1,'Share codes (late code): Escape and Share on the same car while its code is made: that window gets the code, copied once and asked once');
       await esc();
       // the tab as before: with no window open, a code of its own Copy code that comes back late is copied, with its message.
       // With the window of another car open by then it is not (that window shows its own car's code), and its row has it
@@ -13324,14 +13362,14 @@ async function shareCodesChecks() {
       r.click(`[data-action="shcMakeCar"][data-k="${G}"]`); await settle();
       const waitG = !!RQ(`#shc-row-c${G} .shc-made`) && !copied();
       await answer(G);
-      check(rows.length >= 2 && waitG && got() === 'SGV1-' + G && copied() === 1 && RQ('#shc-code-c' + G)?.textContent === 'SGV1-' + G,'Share codes (late code): in the tab, with no window open, a code that comes back late is copied with its message, as before');
+      check(rows.length >= 2 && waitG && got() === 'XOCAR1-' + G && copied() === 1 && RQ('#shc-code-c' + G)?.textContent === 'XOCAR1-' + G,'Share codes (late code): in the tab, with no window open, a code that comes back late is copied with its message, as before');
       fresh(); r.click(`[data-action="shcMakeCar"][data-k="${H}"]`); await settle();
       r.click('[data-action="edCat"][data-cat="vehicles"]'); await settle(); await share(A);
-      const atA = of() === A && box() === 'SGV1-' + A && got() === 'SGV1-' + A && copied() === 1 && asked(A) === 1;
+      const atA = of() === A && box() === 'XOCAR1-' + A && got() === 'XOCAR1-' + A && copied() === 1 && asked(A) === 1;
       await answer(H);
-      check(atA && of() === A && box() === 'SGV1-' + A && got() === 'SGV1-' + A && copied() === 1,'Share codes (late code): the tab\'s Copy code, then the window of another car: the tab\'s code that comes back then is not copied over the code the window shows (the code that came late for the first window is kept: Share copies it at once)');
+      check(atA && of() === A && box() === 'XOCAR1-' + A && got() === 'XOCAR1-' + A && copied() === 1,'Share codes (late code): the tab\'s Copy code, then the window of another car: the tab\'s code that comes back then is not copied over the code the window shows (the code that came late for the first window is kept: Share copies it at once)');
       await esc(); await tabOf(r);
-      check(RQ('#shc-code-c' + H)?.textContent === 'SGV1-' + H && !held.size,'Share codes (late code): ... the tab\'s code is in its row, ready to copy'); } }
+      check(RQ('#shc-code-c' + H)?.textContent === 'XOCAR1-' + H && !held.size,'Share codes (late code): ... the tab\'s code is in its row, ready to copy'); } }
   // ---- real transport: a code with a tracker part, an edition car, a held-back model, what Save Garage's own import says,
   // builds the data marks as tested, a copy that does not happen
   { const D0 = createHarness().sandbox, st = D0.SaveDemo.create('edit').state;
@@ -13355,7 +13393,7 @@ async function shareCodesChecks() {
       if (url === '/api/catalog') return ok(D0.SaveDemo.catalog(body.kind, body.inv, body.kind === 'vehicles' ? 'vehicles' : 'edit', st.policy));
       if (url === '/api/share_read') { const k = Object.keys(SGCASE).find(x=>String(body.text || '').includes(x)); return ok(k ? {...good(), ...SGCASE[k]} : tracked); }
       if (url === '/api/share_picks') return ok({picks:[{id:'t1', kind:'vehicle', name:'Tested build', note:'', trial:false, pic:null, code:SAN, read:picks[0].read, problem:null},
-        {id:'t2', kind:'vehicle', name:'Tested, not readable', note:'', trial:false, pic:null, code:'SGV1-x', read:null, problem:'share_checksum'}, D0.SaveDemoShare.picks().picks[1]]});
+        {id:'t2', kind:'vehicle', name:'Tested, not readable', note:'', trial:false, pic:null, code:'XOCAR1-x', read:null, problem:'share_checksum'}, D0.SaveDemoShare.picks().picks[1]]});
       return ok({});
     };
     await r.timeouts.pop().fn(); r.click('[data-action="edCat"][data-cat="vehicles"]'); await settle();
@@ -13584,12 +13622,12 @@ async function shareCodesChecks() {
       check(asked === 2 && sets.join() === '00000002' && said().kind === 'ok' && S0.busy === '','Share codes (meanwhile): pressed again when the task is done, the outfit is added'); }
     // (6) Make a code: an answer that comes when another save is open is not shown there and not copied (third review)
     { let give = null, copies = 0; const key = 'cabcdef12', mk = {dataset:{k:'abcdef12'}};
-      const host6 = {...host, copy:async()=>{ copies++; }, request:()=>new Promise(res=>{ give = () => res({code:'SGV1-made-in-save-A'}); })};
+      const host6 = {...host, copy:async()=>{ copies++; }, request:()=>new Promise(res=>{ give = () => res({code:'XOCAR1-MADE-IN-SAVE-A'}); })};
       sel = 'saveA'; SC.zone(host6, 'vehicles'); SC.action('shcMakeCar', mk, host6); await tick();
       { const first = give; sel = 'saveB'; first(); await tick(); await tick(); }
       check(!S0.made.get(key)?.code && copies === 0,'Share codes (meanwhile): a code that was being made for one save is not shown or copied when another save is open');
       SC.zone(host6, 'vehicles'); SC.action('shcMakeCar', mk, host6); await tick(); give(); await tick(); await tick();
-      check(S0.made.get(key)?.code === 'SGV1-made-in-save-A' && copies === 1,'Share codes (meanwhile): with the same save still open the made code is shown and copied');
+      check(S0.made.get(key)?.code === 'XOCAR1-MADE-IN-SAVE-A' && copies === 1,'Share codes (meanwhile): with the same save still open the made code is shown and copied');
       // the same save read again (a new download, or changes that went up): its codes and messages are from the data before
       { let rev = 'r1'; const host7 = {...host6, rev:()=>rev};
         SC.zone(host7, 'vehicles'); SC.action('shcMakeCar', mk, host7); await tick(); give(); await tick(); await tick(); S0.msgs.set('paste', {kind:'ok', text:'x'});
@@ -13647,8 +13685,8 @@ async function shareCodesChecks() {
     await studio('[data-action="studioTab"][data-tab="rims"]', '[data-action="studioRim"][data-h="10000002"]');
     g.click(`[data-action="shcShareCar"][data-k="${CAR}"]`); await settle();
     check(!G('[data-action="patch"]').disabled && !shown('share', g) && G('#shc-dlg') && got === madeCar && G('#shc-dlg-code').textContent === madeCar && inDlg() === EN.shcOldCode && last() === EN.shcCopiedOld,'Share codes (your change): Share on a car you just changed copies the code of the save, and the message and the window say that your change is not in it');
-    g.click(`#shc-dlg [data-action="shcCopyShort"][data-key="c${CAR}"]`); await settle();
-    check(/^SGV2-/.test(got) && G('#shc-dlg-code').textContent === got && last() === EN.shcCopiedOld && inDlg() === EN.shcOldCode,'Share codes (your change): the same for its short code');
+    // 2026-12-24 (rule 14): no short code of another tool in the window any more; the window's one code is ours
+    check(!G('#shc-dlg [data-action="shcCopyShort"]') && !G('#shc-dlg-short') && /^XOCAR1-/.test(got),'Share codes (your change): the window offers only our own code, no short code of another tool');
     await shut(); await tabOf(g);
     check(!G('#shc-dlg') && lines('c' + CAR) === EN.shcOldCode && G('#shc-code-c' + CAR)?.textContent === got,'Share codes (your change): the car\'s row in the tab says the same, with the same code (the window and the tab make it in one place)');
     await studio('[data-action="studioReset"]'); g.click(`[data-action="shcShareCar"][data-k="${CAR}"]`); await settle();
@@ -13679,8 +13717,9 @@ async function shareCodesChecks() {
       if (url === '/api/outfit_studio') return ok(D0.SaveDemoOutfitStudio(body.who));   // Outfits, Create (the Outfit editor)
       if (url === '/api/outfit_editor_check') { const w = Object.keys(body.edit || {})[0]; return ok({problems:{[w]:Object.fromEntries(Object.keys(body.edit?.[w]?.slots || {}).map(s=>[s, []]))}}); }
       if (url === '/api/share_read') return ok({...picks[0].read, others});
-      if (url === '/api/share_car_code') return ok({code:'SGV1-' + body.key, short:'SGV2-' + body.key, trial:true, ...car});
-      if (url === '/api/share_outfit_code') return ok({code:`SG1-${body.who}-${body.outfit}`, short:null, trial:true, ...outfit});
+      // 2026-12-24 (rule 14): the makers answer our own codes (XOCAR1, XO1), with no short code of another tool
+      if (url === '/api/share_car_code') return ok({code:'XOCAR1-' + body.key, short:null, trial:true, ...car});
+      if (url === '/api/share_outfit_code') return ok({code:`XO1-${body.who}-${body.outfit}`, short:null, trial:true, ...outfit});
       if (url === '/api/patch') return ok({job:'job1'});
       return ok({});
     };
@@ -13696,12 +13735,12 @@ async function shareCodesChecks() {
     for (const [x, text] of [[{}, ''], [{pickWhy:null, saveGarage:{refused:null, detail:null}}, ''], [{pickWhy:null, saveGarage:null}, ''], [{pickWhy:null, saveGarage:{refused:'share_wrong_part', detail:'ea9e88a1'}}, EN.shcSg_share_wrong_part], [{saveGarage:{refused:HOSTILE, detail:HOSTILE}}, EN.shcSgOther.replace('{code}', HOSTILE)],
       [{pickWhy:'model_held_back', saveGarage:{refused:'model_held_back', detail:'x'}}, EN.shcWhy_model_held_back], [{pickWhy:'share_unknown_model', saveGarage:null}, EN.shcErr_share_unknown_model], [{pickWhy:HOSTILE}, EN.shcWhyOther.replace('{code}', HOSTILE)]]) {
       car = x; await make(CAR);
-      check(lines('c' + KEY) === text && last() === (text ? EN.shcCopiedSome : EN.shcCopied) && clip === 'SGV1-' + KEY && !r.root.querySelector('img'),`Share codes (who can't add it): a car's code with ${JSON.stringify(x).slice(0, 60)}: ${text ? 'its row and the message say it' : 'no line, the plain message'}`); }
+      check(lines('c' + KEY) === text && last() === (text ? EN.shcCopiedSome : EN.shcCopied) && clip === 'XOCAR1-' + KEY && !r.root.querySelector('img'),`Share codes (who can't add it): a car's code with ${JSON.stringify(x).slice(0, 60)}: ${text ? 'its row and the message say it' : 'no line, the plain message'}`); }
     car = {};
     // ... and an outfit some saves refuse: the pieces by name (two of one name once), one with no name by its id, markup as text
     for (const [x, list] of [[{}, ''], [{mayRefuse:[]}, ''], [{mayRefuse:'x'}, ''], [{mayRefuse:[{item:'4acc38ee', name:'Costume piece'}, {item:'5e478c3c', name:'Costume piece'}]}, 'Costume piece'], [{mayRefuse:[{item:'d16b9cb9', name:null}, {item:'x', name:HOSTILE}]}, EN.shcPieceUnknown.replace('{id}', 'd16b9cb9') + ', ' + HOSTILE]]) {
       outfit = x; await make(OUT('880274e1'));
-      check(lines('o0880274e1') === (list && EN.shcMayRefuse.replace('{list}', list)) && last() === (list ? EN.shcCopiedSome : EN.shcCopied) && clip === 'SG1-lucia-880274e1' && !r.root.querySelector('img'),`Share codes (who can't add it): an outfit's code with ${JSON.stringify(x).slice(0, 60)}: ${list ? 'its row names the pieces' : 'no line, the plain message'}`); }
+      check(lines('o0880274e1') === (list && EN.shcMayRefuse.replace('{list}', list)) && last() === (list ? EN.shcCopiedSome : EN.shcCopied) && clip === 'XO1-lucia-880274e1' && !r.root.querySelector('img'),`Share codes (who can't add it): an outfit's code with ${JSON.stringify(x).slice(0, 60)}: ${list ? 'its row names the pieces' : 'no line, the plain message'}`); }
     outfit = {};
     // (1) an upgrade ticked for that car: the line stands before its code is made; the message says your change first
     const turbo = async () => { r.click('[data-action="edCat"][data-cat="vehicles"]'); await settle(); r.click(`[data-action="upPick"][data-key="${KEY}"][data-up="turbo"]`); await settle(); await tabOf(r); };
@@ -13718,16 +13757,16 @@ async function shareCodesChecks() {
     r.click(`#ost-app [data-action="ostCat"][data-cat="${SHOE.cat}"]`); await settle(); while (!shoe() && RQ('[data-action="ostMore"]')) { r.click('[data-action="ostMore"]'); await settle(); }
     r.dispatch('click', shoe()); await settle(); const edited = oz.text(ostOf('880274e1')).includes(EN.ostChangedTag);
     await tabOf(r); await make(OUT('880274e1'));
-    check(edited && clip === 'SG1-lucia-880274e1' && lines('o0880274e1') === EN.shcOldCode && last() === EN.shcCopiedOld && lines('o0563e915a') === '' && lines('o0worn') === '','Share codes (your change): an outfit place you changed in the Outfit editor: its code is the one from before, and only its row says so');
+    check(edited && clip === 'XO1-lucia-880274e1' && lines('o0880274e1') === EN.shcOldCode && last() === EN.shcCopiedOld && lines('o0563e915a') === '' && lines('o0worn') === '','Share codes (your change): an outfit place you changed in the Outfit editor: its code is the one from before, and only its row says so');
     // the Share of a place in My wardrobe (outfits.js) says the same: first who can't add it, with nothing changed
     const share6 = async () => { clip = null; r.click('#oz-s-6d89bedc [data-action="ozShareAt"]'); await settle(); const out = {clip, said:last(), card:oz.pop()}; oz.shut(); await settle(); return out; };
     toOutfits(r, 'mine'); await settle();
     outfit = {mayRefuse:[{item:'d16b9cb9', name:null}, {item:'x', name:HOSTILE}]}; const some = await share6(); outfit = {}; const plain = await share6();
-    check(some.clip === 'SG1-lucia-6d89bedc' && some.said === EN.shcCopiedSome && some.card.includes(EN.shcMayRefuse.replace('{list}', EN.shcPieceUnknown.replace('{id}', 'd16b9cb9') + ', ' + HOSTILE)) && !some.card.includes(EN.shcOldCode)
+    check(some.clip === 'XO1-lucia-6d89bedc' && some.said === EN.shcCopiedSome && some.card.includes(EN.shcMayRefuse.replace('{list}', EN.shcPieceUnknown.replace('{id}', 'd16b9cb9') + ', ' + HOSTILE)) && !some.card.includes(EN.shcOldCode)
       && plain.clip === some.clip && plain.said === EN.shcCopied && !plain.card.includes(HOSTILE) && !r.root.querySelector('img'),'Share codes (who can\'t add it): the Share of a place in My wardrobe says it too, in its card and in the message; with nothing to say, the plain message');
     for (const s of ['563e915a', '6d89bedc']) { r.click(`#oz-s-${s} [data-action="ozRemove"]`); await settle(); } const gone = ['563e915a', '6d89bedc'].every(s=>oz.has(oz.place(s), 'gone'));
     clip = null; oz.open('s6d89bedc'); r.click('#pop-card [data-action="ozShare"]'); await settle(); const inCard = oz.pop(), said = last(); oz.shut(); await settle(); await tabOf(r);
-    check(gone && lines('o0563e915a') === EN.shcOldCode && clip === 'SG1-lucia-6d89bedc' && said === EN.shcCopiedOld && inCard.includes(EN.shcOldCode),'Share codes (your change): an outfit place ticked Remove says so too: its row here, and in My wardrobe the card of a removed place, whose Share copies the code from before and says so');
+    check(gone && lines('o0563e915a') === EN.shcOldCode && clip === 'XO1-lucia-6d89bedc' && said === EN.shcCopiedOld && inCard.includes(EN.shcOldCode),'Share codes (your change): an outfit place ticked Remove says so too: its row here, and in My wardrobe the card of a removed place, whose Share copies the code from before and says so');
     // Prepare, then "Change, then prepare again": the changes are still picked, the save is the same, so is the line
     r.click('[data-action="patch"]'); await settle();
     Object.assign(A, {modified:true, changes:[{kind:'outfit_editor', from:0, to:1}], editedAt:1795500000}); st.readyToUpload = true; st.job = {...st.job, id:2, kind:'patch', status:'done', stage:'ready_to_upload'};
@@ -13974,7 +14013,10 @@ async function helpChecks() {
       const v = ref === 'rev' ? String(S0.UI_COPY_SHELL?.[l]?.barReviewN ?? '').split(/\s*[:：]/)[0] : p === 'ch' ? S0.CharactersTab?.COPY?.[l]?.[k] : p === 'np' ? S0.NPC_PARTS_COPY?.[l]?.[k]
         : p === 'SH' ? S0.SHARE_HUB_COPY?.[l]?.[k] : p === 'lb' ? S0.LookBuilder?.words?.(l)?.[k] : S0.UI_COPY[l]?.[k];
       return v ? fill(v) : ''; };
-    for (const f of ['studio.locales.js', 'npc-parts.locales.js', 'sharehub.locales.js', 'look-parts.locales.js']) new vm.Script(read(f), {filename:f}).runInContext(S0);
+    // 2026-12-24 Custom Build: the words of the new page's files (ui/npc-*.locales.js: the frame, places, Your look, the windows, the Wardrobe tab;
+    // each adds its words to UI_COPY, as index.html loads them) are page words too
+    const NPC_LOC = ['npc-editor.locales.js', 'npc-places.locales.js', 'npc-look.locales.js', 'npc-people.locales.js', 'npc-tools.locales.js', 'npc-wardrobe.locales.js'];
+    for (const f of ['studio.locales.js', 'npc-parts.locales.js', 'sharehub.locales.js', 'look-parts.locales.js', ...NPC_LOC]) new vm.Script(read(f), {filename:f}).runInContext(S0);
     const LOOK = HP.topics.filter(id=>HP.entry(EN, 't-' + id)?.sec === 'look'), bad = [], miss = [], maker = /save ?garage|nothgm|lottews|xeno|mic scripts|six\.mics/i;
     check(HP.sections[0] === 'first' && HP.sections[1] === 'look' && LOOK.length >= 12 && LOOK.every(id=>HP.words(id).length), `Help & errors: “${EN.faqS_look}” is the section after “${EN.faqS_first}”, with ${LOOK.length} answers, each naming the page's buttons`);
     for (const l of LANGS) for (const id of LOOK) {
@@ -14429,7 +14471,11 @@ async function outfitsPageChecks() {
     check(js.every(([f])=>at(f) > 0 && at(f) < at('app.js')) && html.includes('<link rel="stylesheet" href="outfits.css">'),'Outfits: index.html loads popcard.js, community.js and outfits.js before app.js, and outfits.css');
     check(!/fetch\(|XMLHttpRequest|setInterval|<img|<image |https?:|\son[a-z]+=|innerHTML|localStorage|eval\(|new Function/.test(all) && all.split('setTimeout').length === 2 && js[0][1].includes('setTimeout') && !/url\(|@import|https?:/i.test(read('outfits.css')),'Outfits: its files have no network, no picture, handler or storage of their own, and one timer: the short way out of the pop-out card');
     const keys = Object.keys(EN).filter(k=>/^(oz|cc|pop|vs)[A-Z]/.test(k)), marks = s => (String(s).match(/\{\w+\}/g) || []).sort().join(), same = new Set(['de:ozName','de:ozOne','fr:ozPlace']);   // the same word there; 18+ is the same everywhere
-    const used = [...new Set([...all.matchAll(/\bh\.tv?\((?:[^'()]*\? )?'([A-Za-z0-9_]+)'(?: : '([A-Za-z0-9_]+)')?/g)].flatMap(m=>[m[1], m[2]]).filter(k=>k && !k.endsWith('_')))], miss = used.filter(k=>!EN[k]);
+    // 2026-12-24 Custom Build (the owner: "name Lucia and Jason like female and male"): outfits.js also says the shared words nlFemale/nlMale of
+    // ui/npc-editor.locales.js (window.NPC_EDITOR_COPY); such a word counts only when that file has it in all ten languages, translated, with the same {marks}
+    const NE = (()=>{ const w = {}; new vm.Script(read('npc-editor.locales.js'), {filename:'npc-editor.locales.js'}).runInContext(vm.createContext({window:w})); return w.NPC_EDITOR_COPY || {}; })();
+    const shared = k => /^nl[A-Z]/.test(k) && LANGS.every(l=>typeof NE[l]?.[k] === 'string' && NE[l][k].trim() && marks(NE[l][k]) === marks(NE.en[k]) && (l === 'en' || NE[l][k] !== NE.en[k]));
+    const used = [...new Set([...all.matchAll(/\bh\.tv?\((?:[^'()]*\? )?'([A-Za-z0-9_]+)'(?: : '([A-Za-z0-9_]+)')?/g)].flatMap(m=>[m[1], m[2]]).filter(k=>k && !k.endsWith('_')))], miss = used.filter(k=>!EN[k] && !shared(k));
     const bad = LANGS.flatMap(l=>keys.filter(k=>typeof UI[l][k] !== 'string' || !UI[l][k] || marks(UI[l][k]) !== marks(EN[k]) || (l !== 'en' && UI[l][k] === EN[k] && k !== 'ozAdult' && !same.has(l + ':' + k))).map(k=>l + ':' + k));
     check(keys.length > 100 && used.length > 80 && !miss.length && !bad.length,`Outfits: every word (${keys.length}, ${used.length} used) is there and translated in all 10 languages, with the same {marks}: ` + [...miss, ...bad].slice(0, 6)); }
 
@@ -14488,30 +14534,40 @@ async function outfitsPageChecks() {
     toOutfits(r); r.click('#oz-side [data-g="story"]'); check(!marks.length && oz.QA('.oz-parts [data-action="ozPart"]').length === 3 && oz.text(oz.Q('.oz-parts')).includes(HOSTILE) && !img() && !oz.QA('image').some(i=>/["<>]|\.\./.test(i.attrs.href || '')),'Markup in an outfit name, a variant, a mission, a chapter, a piece, a note, a place or a picture name is text everywhere: on the cards, in every pop-out card, in My wardrobe: ' + marks.slice(0, 5)); }
 
   // ---- share codes out: the code of an outfit of the lists, or of a place of this save
-  { let gate = null, mode = ''; const t = await ozServer('test_mode', {answer:{share_outfit_code:async b=>{ if (gate) await gate; return mode === 'no' ? {error:HOSTILE} : {code:'SG1-L-' + HOSTILE, who:b.who, slot:b.outfit}; }}}), {oz, r, clips} = t, box = () => oz.Q('#oz-made-code'); toOutfits(r); await settle();
-    oz.open('n5'); r.click('#pop-card [data-action="ozShare"]'); await settle(); check(JSON.stringify(t.last('share_look_code')) === '{"who":"lucia","look":"n5"}' && /^SG1-L-/.test(clips.at(-1)) && box().textContent === clips.at(-1) && 'readonly' in box().attrs && oz.toast() === EN.shcCopied,'Share code of an outfit of the list: asked by its number, shown in a read-only box and copied');
+  // 2026-12-24 (rule 14, the owner: "Only they can copy XO codes"): the makers answer our codes now (engine/app.py _ours), so the stand-in answers are XO1/XOCAR1 codes
+  { let gate = null, mode = ''; const t = await ozServer('test_mode', {answer:{share_outfit_code:async b=>{ if (gate) await gate; return mode === 'no' ? {error:HOSTILE} : {code:'XO1-L-' + HOSTILE, who:b.who, slot:b.outfit}; }}}), {oz, r, clips} = t, box = () => oz.Q('#oz-made-code'); toOutfits(r); await settle();
+    oz.open('n5'); r.click('#pop-card [data-action="ozShare"]'); await settle(); check(JSON.stringify(t.last('share_look_code')) === '{"who":"lucia","look":"n5"}' && /^XO1-L-[0-9A-Z]+(?:-[0-9A-Z]+)+$/.test(clips.at(-1)) && box().textContent === clips.at(-1) && 'readonly' in box().attrs && oz.toast() === EN.shcCopied,'Share code of an outfit of the list: asked by its number, shown in a read-only box and copied');
     { const at = () => oz.Q('.pop-in').attrs.id, was = at(); r.dispatch('keydown', box(), {key:'ArrowRight'}); const stays = at() === was; r.dispatch('keydown', oz.Q('#pop-card'), {key:'ArrowRight'}); check(stays && at() !== was,'An arrow key in the box of the code moves in the text, not to the next card'); }
     oz.open('p17'); check(!box(),'another outfit has no code yet'); r.click('#pop-card [data-action="ozShare"]'); await settle(); check(JSON.stringify(t.last('share_look_code')) === '{"who":"lucia","look":"p17"}','One that can only be worn: by its own number'); oz.open('p0'); check(oz.Q('#pop-card h3') && !oz.btn('ozShare'),'A whole body has no share code'); oz.shut();
-    toOutfits(r, 'mine'); r.click('#oz-s-6d89bedc [data-action="ozShareAt"]'); await settle(); check(JSON.stringify(t.last('share_outfit_code')) === '{"slot":"sdimg_SAVEDATASARC0001","who":"lucia","outfit":"6d89bedc"}' && box().textContent === 'SG1-L-' + HOSTILE && clips.at(-1) === box().textContent && !oz.Q('img'),'Share code of a place of the save: asked for this save and place, shown as text'); oz.shut();
+    toOutfits(r, 'mine'); r.click('#oz-s-6d89bedc [data-action="ozShareAt"]'); await settle(); check(JSON.stringify(t.last('share_outfit_code')) === '{"slot":"sdimg_SAVEDATASARC0001","who":"lucia","outfit":"6d89bedc"}' && box().textContent === 'XO1-L-' + HOSTILE && clips.at(-1) === box().textContent && !oz.Q('img'),'Share code of a place of the save: asked for this save and place, shown as text'); oz.shut();
     mode = 'no'; r.click('#oz-s-6d89bedc [data-action="ozShareAt"]'); await settle(); check(oz.pop().includes(HOSTILE) && !box() && !oz.Q('img'),'A refusal shows its reason as text'); oz.shut(); mode = '';
     let open; gate = new Promise(res=>{ open = res; }); const n = clips.length; r.click('#oz-s-6d89bedc [data-action="ozShareAt"]'); await settle(); await t.other('sdimg_SAVEDATASARC0002'); open(); await settle(); check(t.sent.filter(x=>x.route === 'share_outfit_code').length === 3 && clips.length === n && !box() && !oz.Q('#pop-card'),'Another save opened while a code is made: it is not shown and not copied there'); }
   // (review 2026-12-12) a place's code that comes back while the small window of one car's code (ui/share.js) is open: that
   // window shows its car's code, so this one is not copied over it and says nothing; it stays on the place's card. With no
   // such window open it is copied when it comes back, as before
-  { const gates = [], CODE = 'SG1-L-6d89bedc';
-    const t = await ozServer('test_mode', {answer:{share_outfit_code:async b=>{ await new Promise(res=>gates.push(res)); return {code:'SG1-L-' + b.outfit, who:b.who, slot:b.outfit}; }, share_car_code:b=>({code:'SGV1-' + b.key, short:null, trial:true})}}), {oz, r, clips} = t;
+  { const gates = [], CODE = 'XO1-L-6d89bedc';
+    const t = await ozServer('test_mode', {answer:{share_outfit_code:async b=>{ await new Promise(res=>gates.push(res)); return {code:'XO1-L-' + b.outfit, who:b.who, slot:b.outfit}; }, share_car_code:b=>({code:'XOCAR1-' + b.key.toUpperCase(), short:null, trial:true})}}), {oz, r, clips} = t;
     withEditor(r, ['share.js']);
     const said = () => oz.QA('.toast').filter(x=>oz.text(x) === EN.shcCopied).length, dlg = () => oz.Q('#shc-dlg-code')?.textContent || '';
     const ask = async () => { toOutfits(r, 'mine'); await settle(); r.click('#oz-s-6d89bedc [data-action="ozShareAt"]'); await settle(); oz.shut(); await settle(); };   // Share of the place, its card closed while the code is made
     await ask(); r.click('[data-action="edCat"][data-cat="vehicles"]'); await settle();
     const b = oz.Q('#page-content [data-action="shcShareCar"]'), k = b?.attrs['data-k']; r.dispatch('click', b); await settle();
-    const n = clips.length, m = said(), car = !!k && dlg() === 'SGV1-' + k && clips.at(-1) === 'SGV1-' + k && gates.length === 1;
+    const n = clips.length, m = said(), car = !!k && dlg() === 'XOCAR1-' + k.toUpperCase() && clips.at(-1) === 'XOCAR1-' + k.toUpperCase() && gates.length === 1;
     gates.shift()?.(); await settle();
-    check(car && clips.length === n && said() === m && dlg() === 'SGV1-' + k,'Share code of a place (late code): it comes back while the window of a car\'s code is open: it is not copied over that car\'s code, and no message');
+    check(car && clips.length === n && said() === m && dlg() === 'XOCAR1-' + k.toUpperCase(),'Share code of a place (late code): it comes back while the window of a car\'s code is open: it is not copied over that car\'s code, and no message');
     const n1 = clips.length; r.dispatch('keydown', oz.Q('#shc-dlg'), {key:'Escape'}); await settle(); toOutfits(r, 'mine'); await settle(); oz.open('s6d89bedc'); await settle();
     check(!oz.Q('#shc-dlg') && oz.Q('#oz-made-code')?.textContent === CODE && oz.btn('ozCopy') && clips.length === n1,'Share code of a place (late code): ... it stays on the place\'s card, with its Copy code');
     oz.shut(); await settle(); await ask(); const n2 = clips.length; gates.shift()?.(); await settle();
     check(clips.length === n2 + 1 && clips.at(-1) === CODE && oz.toast() === EN.shcCopied,'Share code of a place (late code): with no such window open it is copied when it comes back, as before'); }
+  // 2026-12-24 (rule 14, the owner: "Only they can paste, but people they can't copy"): a code of another tool never reaches the clipboard. An older
+  // engine that still answers one: the page asks share_ours and copies only what comes back; if that is still theirs, nothing is copied and it says so
+  for (const left of [false, true]) {
+    const THEIRS = 'SG1-L-y-YvfAAAAUTiHJAIYyTHNgCFgLnW', OURS = 'XO1-L-7K3M-9QX2-RT4';
+    const t = await ozServer('test_mode', {answer:{share_look_code:()=>({code:THEIRS, who:'lucia', trial:true}), share_ours:b=>({text:left ? b.text : b.text.split(THEIRS).join(OURS), left_out:left ? 1 : 0})}}), {oz, r, clips} = t;
+    toOutfits(r); await settle(); oz.open('n5'); r.click('#pop-card [data-action="ozShare"]'); await settle();
+    check(t.last('share_ours')?.text?.includes(THEIRS) && !clips.some(c=>/\bSG[A-Z]*\d*-/.test(c)) && (left ? !clips.length && oz.toast() !== EN.shcCopied : clips.at(-1) === OURS && oz.toast() === EN.shcCopied),
+      left ? 'Copy code: a code of another tool that can\'t be made ours is not copied, and the page does not say "Copied"' : 'Copy code: a code of another tool that comes back from the engine is copied as our own code (share_ours), never as theirs', [clips, oz.toast()]);
+    oz.shut(); }
   // ---- what Prepare sends for the outfits this editor saves, wears or takes out. The bodies are those of the page before (its
   // last version was run with the same picks on 2026-12-11)
   { const sends = async (scene, go) => { const t = await ozServer(scene), {oz, r} = t; toOutfits(r); await settle();
@@ -14663,8 +14719,9 @@ async function pastedOutfitChecks(HOSTILE, EN) {
     r.click('.oz-paste'); check(oz.Q('#cc-text') && oz.Q('#cc-read').disabled && r.doc.activeElement === oz.Q('#cc-text'),'Paste a code: a box with the keyboard in it; Show it waits for text');
     await t.paste('look: ' + code, ''); check(JSON.stringify(t.last('share_read')) === JSON.stringify({text:'look: ' + code}) && oz.pop().startsWith('From a code Prologue') && oz.pop().includes('7 pieces') && !oz.review().includes(OE) && !t.last('share_apply'),'A pasted outfit code (in a chat message) opens the outfit’s card: its name, its pieces; nothing is added yet');
     check(offers(oz) === '9dc7a0b3,b8a05664,ca6379ea,e251a9c6,fd375f91,fefd631d,563e915a,6d89bedc' && chosen(oz) === '9dc7a0b3' && main(oz) === `Apply to place 5 ${FREE}`,'It asks which place: the free ones first (the first one is chosen), then the filled ones; not the one worn now, the one the game hides, or the one a new outfit of the list goes into: ' + offers(oz));
+    // 2026-12-24 (rule 14): the code a maker gives is ours (XO1); share_apply gets the code the engine read from it (c.r.code: the long one behind ours)
     to(t, '563e915a'); check(chosen(oz) === '563e915a' && main(oz) === 'Apply to place 1 Instead of Police','A filled place: the button says what it replaces');
-    await apply(t); check(JSON.stringify(t.last('share_apply')) === JSON.stringify({slot:'sdimg_SAVEDATASARC0001', who:'lucia', outfit:'563e915a', text:code}) && oz.text(oz.btn('ozUnedit')) === 'Added Undo' && !places(oz).length && oz.review().includes(OE) && oz.text(oz.Q('#oz-tab-mine')) === 'My wardrobe 3/10 +1','Apply asks the engine to fit the code to this place, then it is in the changes: "Added", the Review has it, the count of the list stays');
+    await apply(t); check(JSON.stringify(t.last('share_apply')) === JSON.stringify({slot:'sdimg_SAVEDATASARC0001', who:'lucia', outfit:'563e915a', text:t.D.SaveDemoShare.read(code).code}) && t.last('share_read')?.text === 'look: ' + code && oz.text(oz.btn('ozUnedit')) === 'Added Undo' && !places(oz).length && oz.review().includes(OE) && oz.text(oz.Q('#oz-tab-mine')) === 'My wardrobe 3/10 +1','Apply asks the engine to fit the code to this place, then it is in the changes: "Added", the Review has it, the count of the list stays');
     r.click('#pop-card [data-action="ozUnedit"]'); check(chosen(oz) === '563e915a' && main(oz).startsWith('Apply to place 1') && !oz.review().includes(OE),'Undo takes it out and brings the choice back');
     await apply(t); oz.shut(); toOutfits(r, 'mine'); const one = oz.text(oz.place('563e915a')); check(one.includes('Changed') && one.includes('Instead of Police') && oz.text(oz.place('9c0b9d3b')).includes('Mall Rats'),'My wardrobe shows both: the code in place 1, the new outfit of the list in place 4');
     const b = await t.prepare(); check(JSON.stringify(b.outfitEditor) === JSON.stringify({lucia:{slots:{'563e915a':{kits:target.kits, label:target.label}}}}) && JSON.stringify(b.changes.find(c=>c.src === 'named')) === JSON.stringify({src:'named', inv:0, idx:0, value:3, newValue:4, pick:[5], place:[[5, '9c0b9d3b']]}) && sent.filter(x=>x.route === 'patch').length === 1,'Prepare sends the code as an edit of place 1 and the new outfit with its own place, so the two never meet; nothing was sent before'); }
@@ -14971,7 +15028,7 @@ async function communityCarsChecks() {
     const b = Q('#cc-q'), type = v => { b.value = v; h.dispatch('input', b); }; type('comet'); const found = cards(oz), same = Q('#cc-q') === b; type('zzz'); const none = cards(oz) + oz.text(Q('#cc-list')); type('');
     check(on === 3 && one === SAN && oz.text(chips[0]) === 'All' && found === COM && same && none.includes(EN.ozNone) && cards(oz) === `${SAN},${COM}`,'Filter by type, search by name (the box stays), and everything again'); }
   open(h, SAN); check(oz.text(Q('#pop-card h3')) === 'Energy Drink Sanchez' && Q('#pop-card .trial') && Q('#pop-card .oz-note') && Q('#pop-card .cc-full image') && oz.text(Q('.cc-lost')).includes(say('shcLostRows',{n:6})) && oz.pop().includes(say('shcParts',{n:122})) && !Q('#pop-card .oz-lines') && !oz.pop().includes('share_') && !Q('.pop-nav.prev'),'A car’s card: name, whole photo, Trial, note, its parts and what does not come along');
-  h.click('#pop-card [data-action="ccShare"]'); await settle(); check(copied === picks[0].code && Q('#cc-code').textContent === copied && 'readonly' in Q('#cc-code').attrs && oz.toast() === EN.shcCopied,'Share code: the code of the car, exactly as the list has it');
+  h.click('#pop-card [data-action="ccShare"]'); await settle(); check(copied === picks[0].code && /^XOCAR1-[0-9A-Z]+$/.test(copied) /* 2026-12-24 rule 14: our own code of the car */ && Q('#cc-code').textContent === copied && 'readonly' in Q('#cc-code').attrs && oz.toast() === EN.shcCopied,'Share code: the code of the car, exactly as the list has it');
   h.click('#pop-card [data-action="ccAdd"]'); await settle(); check(oz.pop().includes(EN.shcCarWhy_notListed) && oz.btn('ccAdd') && !oz.has(Q('#cc-c-' + SAN),'on'),'(demo) a car that is not in this save’s phone list says so and is not added');
   h.click('.pop-nav.next'); check(oz.text(Q('#pop-card h3')) === 'N.O.O.S.E Comet' && !Q('#cc-code') && oz.text(Q('#pop-card .oz-lines')).includes(EN.shcSg_share_wrong_part) && oz.btn('ccAdd') && !oz.btn('ccAdd').disabled && oz.text(Q('.cc-lost')).includes(say('shcLostPlate',{plate:'447  07G'}).replace(/\s+/g,' ')),'The next one: what Save Garage’s own import refuses is said in words and the car can still be added; its own plate does not come along'); oz.shut();
   { const wrong = []; for (const l of LANGS) { h.language(l); await settle(2); const t = oz.text(Q('#ecat-pane-vehicles')); open(h, COM); if (!t.includes(UI[l].ccName) || !t.includes(UI[l].ccSub) || !oz.pop().includes(UI[l].shcAddCar) || /undefined|NaN|\[object|\{\w+\}/.test(t + oz.pop())) wrong.push(l); oz.shut(); }
@@ -14989,11 +15046,12 @@ async function communityCarsChecks() {
     const bad = []; for (const [text, code] of [['hello there', 'share_not_code'], ['SGV3-abcdef', 'share_version'], ['SGV2-abcdef', 'share_checksum'], [picks[0].code.slice(0, -3) + 'xyz', 'share_checksum']]) { await t.paste(text); if (!oz.text(Q('#pop-card .oz-state.bad')).includes(EN['shcErr_' + code]) || !Q('#cc-text') || Q('#cc-read').disabled) bad.push(code); } check(!bad.length,'A bad code says why in one sentence, and the box stays to try again: ' + bad);
     await t.paste(t.D.SaveDemoShare.lookCode({who:'lucia', look:'n7'}).code); check(Q('#cat-outfits').attrs['aria-selected'] === 'true' && oz.pop().startsWith('From a code Prologue') && oz.btn('ozCodeAdd'),'An outfit code pasted here opens in Outfits'); oz.shut();
     toOutfits(r); await t.paste(picks[1].code); check(oz.text(Q('#pop-card .oz-eyebrow')) === 'From a code' && oz.text(Q('#pop-card h3')) === "'88 Comet" && oz.btn('ccAdd'),'and a car code pasted in Outfits opens the car'); }
+  // 2026-12-24 (rule 14): the ready cars' codes the engine hands out are ours (XOCAR1), so the stand-in list's codes are XOCAR1 codes
   { // another save while the car list loads; closed while a code is read; a list that cannot be read; markup in everything
-    let gate = null, open2 = null, fail = true; const hold = () => { gate = new Promise(res=>{ open2 = res; }); }, evil = {...picks[0].read, id:'akane', name:HOSTILE, game:HOSTILE, class:HOSTILE, plate:HOSTILE, pick:null, pickWhy:HOSTILE, notCarried:{rows:1, plate:true, plateWords:0, name:true, preset:true}}, card = (id, x) => ({id, kind:'vehicle', name:HOSTILE, note:HOSTILE, trial:true, pic:'../x"><img src=x>', code:'SGV1-' + HOSTILE, read:null, problem:null, ...x});
+    let gate = null, open2 = null, fail = true; const hold = () => { gate = new Promise(res=>{ open2 = res; }); }, evil = {...picks[0].read, id:'akane', name:HOSTILE, game:HOSTILE, class:HOSTILE, plate:HOSTILE, pick:null, pickWhy:HOSTILE, notCarried:{rows:1, plate:true, plateWords:0, name:true, preset:true}}, card = (id, x) => ({id, kind:'vehicle', name:HOSTILE, note:HOSTILE, trial:true, pic:'../x"><img src=x>', code:'XOCAR1-' + HOSTILE, read:null, problem:null, ...x});
     const t = await ozServer('edit', {cat:withSanchez, answer:{share_picks:()=>fail ? {error:HOSTILE} : {picks:[...picks, card('evil1', {read:evil}), card('evil2', {problem:HOSTILE}), card('evil3', {read:{...evil, pick:PICK, saveGarage:{refused:HOSTILE, detail:HOSTILE}}}), card('bad"id', {}), {...card('look1', {}), kind:'outfit'}, null]}, share_read:async b=>{ await gate; if (b.text === 'NO') return {error:HOSTILE}; return evil; }}}), {r, oz, clips} = t, {Q} = oz, img = () => !!r.root.querySelector('img');
     await toCars(r, t.settle); const err = oz.text(Q('#cc-list')); fail = false; r.click('[data-action="ccRetry"]'); await t.settle(); check(err.includes(HOSTILE) && err.includes(EN.shcRetry) && cards(oz) === `${SAN},${COM},evil1,evil2,evil3`,'A list that cannot be read says why and can be asked again; an entry that is no car, or has no proper id, is left out');
-    const bad = []; for (const id of ['evil1','evil2','evil3']) { open(r, id); if (!oz.text(Q('#pop-card h3')).includes(HOSTILE) || !oz.pop().includes(HOSTILE) || img() || Q('#pop-card .cc-full image') || !!oz.btn('ccAdd') !== (id === 'evil3')) bad.push(id); r.click('#pop-card [data-action="ccShare"]'); await t.settle(); if (clips.at(-1) !== 'SGV1-' + HOSTILE || Q('#cc-code').textContent !== clips.at(-1) || img()) bad.push(id + ' code'); oz.shut(); }
+    const bad = []; for (const id of ['evil1','evil2','evil3']) { open(r, id); if (!oz.text(Q('#pop-card h3')).includes(HOSTILE) || !oz.pop().includes(HOSTILE) || img() || Q('#pop-card .cc-full image') || !!oz.btn('ccAdd') !== (id === 'evil3')) bad.push(id); r.click('#pop-card [data-action="ccShare"]'); await t.settle(); if (clips.at(-1) !== 'XOCAR1-' + HOSTILE || Q('#cc-code').textContent !== clips.at(-1) || img()) bad.push(id + ' code'); oz.shut(); }
     check(!bad.length && !img(),'Markup in a car’s name, note, type, plate, code or reason is text, a wrong picture name draws no picture, and only a car with a pick can be added: ' + bad);
     await t.paste('NO'); check(oz.text(Q('#pop-card .oz-state.bad')).includes(HOSTILE) && !img(),'A refusal the page has no words for shows as text'); oz.shut();
     hold(); r.click('.oz-paste'); const b = Q('#cc-text'); b.value = 'x'; r.dispatch('input', b); r.click('#cc-read'); await t.settle(); const wait = Q('#cc-read').disabled; oz.shut(); open2(); await t.settle(); check(wait && !Q('#pop-card'),'Closed while a code is read: the late answer opens nothing'); }
@@ -16158,7 +16216,7 @@ async function npcRoomChecks() {
     // 2.1.17 (on purpose; until then nwNoFree here, "this save can't take more NPC pieces"): a Character Swap look's face, hair and
     // body use places, and taking the look off frees them, so the plain line says that and the steps say how (no dead end)
     check(Q2('#nw-places') && !Q2('[data-action="nwFree"]') && text(Q2('#nw-places .nw-place-none')) === fill(EN.nwNoFreeLook, {m:10})
-      && EN.nwNoFreeLook === 'None of the {m} can be freed here, but a Character Swap look uses some of them.'
+      && EN.nwNoFreeLook === 'None of the {m} can be freed here, but an NPC look uses some of them.'   // 2026-12-24 Custom Build: a look is taken off in the window NPCs now (no Character Swap page)
       && r2.root.querySelectorAll('#nw-roomhow li').map(text).join('|') === [fill(EN.nwRoomHowLook, {who:'Jason'}), EN.nwRoomHow3].join('|'),
       'FREE A PLACE: nothing can be freed (a look and the game’s own): no button; the plain line says a Character Swap look uses some (2.1.17), and two steps: take the look off with “Back to Jason”, then “Put it on” again', Q2('#nw-places') && text(Q2('#nw-page')).slice(0, 400));
     const nolook = Array.from({length:10}, (_, i)=>P(12 + i, i < 7 ? 'story' : 'game', 'eeee00' + String(i).padStart(2, '0'), i < 7 ? 'Story piece ' + i : null));
@@ -16173,7 +16231,8 @@ async function npcRoomChecks() {
     const CT = r.sandbox.CharactersTab?.COPY?.en;
     check(Q('#nw-roomhow') && text(Q('#nw-roomhow .ch-bsub')) === EN.nwRoomHowTitle && li().join('|') === [EN.nwRoomHow1, fill(EN.nwRoomHow2, {who:'Jason'}), EN.nwRoomHow3].join('|')
       && EN.nwRoomHow1 === 'Press “Free this place” next to a piece you no longer need (below).' && EN.nwRoomHow1.includes(EN.nwFree) && EN.nwRoomHow3.includes(EN.nwPut)
-      && (!CT || (EN.nwRoomHow2.includes(CT.back) && EN.nwRoomHow2.includes(CT.name) && EN.nwRoomHowLook.includes(CT.back)))
+      // 2026-12-24 Custom Build: the look is taken off with the NPCs window's own button (nlnBack) in the window NPCs (nlfNpcs), as the steps now say
+      && (()=>{ const NE = (()=>{ const w = {}; new vm.Script(fs.readFileSync(path.join(here, 'npc-editor.locales.js'), 'utf8'), {filename:'npc-editor.locales.js'}).runInContext(vm.createContext({window:w})); return w.NPC_EDITOR_COPY || {}; })().en || {}, NP = (()=>{ const w = {}; new vm.Script(fs.readFileSync(path.join(here, 'npc-people.locales.js'), 'utf8'), {filename:'npc-people.locales.js'}).runInContext(vm.createContext({window:w})); return w.NPC_PEOPLE_COPY || {}; })().en || {}; return !!NE.nlfNpcs && !!NP.nlnBack && [EN.nwRoomHow2, EN.nwRoomHowLook].every(x=>x.includes(NP.nlnBack) && x.includes('“' + NE.nlfNpcs + '”')); })()
       && (ids => ids.indexOf('nw-say') >= 0 && ids.indexOf('nw-say') < ids.indexOf('nw-roomhow') && ids.indexOf('nw-roomhow') < ids.indexOf('nw-places'))(r.root.querySelector('#nw-page').children.map(x=>x.attrs?.id || '')),
       'No room left (2.1.17): under the line, 3 numbered steps with the real button names: “Free this place” (below), or “Back to Jason” in Character Swap (a look uses places), then “Put it on” again', li().join(' | '));
     r.click('[data-action="nwFree"][data-kit="c3eec7e4"]'); await settle();
@@ -16208,7 +16267,9 @@ async function npcRoomChecks() {
       && KEYS.every(k=>!/Save Garage|NotHGM|LotteWS/.test(LANGS.map(l=>C[l][k]).join(' '))),
       'FREE A PLACE: its 19 words in all 10 languages (2.1.17: and the 9 of the steps), the same {name}/{n}/{m}/{who} in each, translated');
     const CT = createHarness(false).sandbox.CharactersTab?.COPY, APP = fs.readFileSync(path.join(here, 'app.js'), 'utf8');
-    const own = l => { const c = C[l], ch = CT?.[l]; return c.nwRoomHow1.includes(c.nwFree) && c.nwRoomHow3.includes(c.nwPut) && (!ch || [c.nwRoomHow2, c.nwRoomHowLook].every(x=>x.includes(ch.back) && x.includes(ch.name)))
+    // 2026-12-24 Custom Build: Back to {who} is the NPCs window's own button (nlnBack), in the window NPCs (nlfNpcs), in each language
+    const NE = (()=>{ const w = {}; new vm.Script(fs.readFileSync(path.join(here, 'npc-editor.locales.js'), 'utf8'), {filename:'npc-editor.locales.js'}).runInContext(vm.createContext({window:w})); return w.NPC_EDITOR_COPY || {}; })(), NP = (()=>{ const w = {}; new vm.Script(fs.readFileSync(path.join(here, 'npc-people.locales.js'), 'utf8'), {filename:'npc-people.locales.js'}).runInContext(vm.createContext({window:w})); return w.NPC_PEOPLE_COPY || {}; })();
+    const own = l => { const c = C[l], ne = NE[l], np = NP[l]; return c.nwRoomHow1.includes(c.nwFree) && c.nwRoomHow3.includes(c.nwPut) && !!ne?.nlfNpcs && !!np?.nlnBack && [c.nwRoomHow2, c.nwRoomHowLook].every(x=>x.includes(np.nlnBack) && x.includes(ne.nlfNpcs))
       && c.nwFitRoom1.includes(c.atBackEdit) && c.nwFitRoom1.includes(c.nwTab) && c.nwFitRoom2.includes(c.nwPut) && c.nwFitRoom2.includes(c.nwFree) && c.nwFitRoom3.includes(c.generate); };
     check(APP.includes("button(t('atBackEdit'),'editAgain'") && LANGS.every(own) && !/keep your backup/i.test(LANGS.map(l=>KEYS.map(k=>C[l][k]).join(' ')).join(' ')),
       'No room left (2.1.17): the steps name the page’s own buttons in every language (Free this place, Put it on, Back to {who}, Character Swap, ← Back to edit, NPC clothes, Prepare changes); no "keep your backup" line', LANGS.filter(l=>!own(l)).join());
@@ -16365,6 +16426,7 @@ async function npcBuildChecks() {
   const deep = e => e ? e.textContent + ' ' + e.children.map(deep).join(' ') : '', read = f => fs.readFileSync(path.join(here,f),'utf8');
   const el = (q, id) => q.doc.getElementById(id), rl = q => deep(el(q, 'review-list'));
   const js = read('look-builder.js'), chjs = read('characters.js'), mock = read('mock.js');
+  const ADULT_NEVER = /\b(nud(e|ist)|naked|strip(per|tease)|pasties|topless)\b/i, ADULT_18 = /\b(g-?string|thong|lingerie)\b/i;   // 2026-12-24 the owner's 18+ rule (look-builder.js says the same)
   const BELLA = mock.slice(mock.indexOf('const NPC_DEMO = '), mock.indexOf('window.SaveDemoNpcIds')).length > 1000;
   check(BELLA && !/https?:\/\//.test(js.replace(/\/\/[^\n]*/g, '').replace(/'[^'\n]*savegarage\.dev[^'\n]*'/g, '')) && !/\bfetch\(/.test(js), 'Build from IDs: the page asks no other host; the demo has the engine’s answer for Bella’s list');
   check((chjs.match(/npcPicked:/g) || []).length === 10 && (chjs.match(/npcNoBody:/g) || []).length === 10, 'Build from IDs: Characters has its NPC words in the ten languages');
@@ -16406,8 +16468,22 @@ async function npcBuildChecks() {
   check(n('face') === 6 && n('hair') === 4 && n('body') === 16 && n('skin') === 2 && n('tattoos') === 1 && n('clothes') === 8 && n('out') === 9,
     'Build from IDs: Bella’s list: each piece in its part (6 face, 4 hair, 16 body, 2 skin, 1 tattoo, 8 clothes), 9 that can’t be used', ['face','hair','body','skin','tattoos','clothes','out'].map(n).join());
   // 2.1.4: an id no table places says "Never seen" and offers Use anyway (below) instead of "Not known here"
-  check(deep(el(g, 'lkb-ids-out')).includes(EN.anyNever) && el(g, 'lkb-ids-out').querySelector('[data-action="lkbIdsAnyway"]') && deep(el(g, 'lkb-ids-out')).includes(EN.why_deco) && deep(el(g, 'lkb-ids-hair')).includes('45225f28') && !/g-string|bikini/i.test(['face','hair','body','skin','tattoos','clothes','out'].map(c=>deep(list(c))).join(' ')),
-    'Build from IDs: the ids no table places say "Never seen" (with Use anyway), a decoration why it stays out; no piece is named 18+ (the pasted text stays as typed)');
+  check(deep(el(g, 'lkb-ids-out')).includes(EN.anyNever) && el(g, 'lkb-ids-out').querySelector('[data-action="lkbIdsAnyway"]') && deep(el(g, 'lkb-ids-out')).includes(EN.why_deco) && deep(el(g, 'lkb-ids-hair')).includes('45225f28') && !ADULT_18.test(['face','hair','body','skin','tattoos','clothes','out'].map(c=>deep(list(c))).join(' ')) && /\bBikini top\b/.test(deep(list('clothes'))),
+    'Build from IDs: the ids no table places say "Never seen" (with Use anyway), a decoration why it stays out; with 18+ off no piece is named G-string, thong or lingerie, a bikini is named as it is (the pasted text stays as typed)');
+  // 2026-12-24 (the owner: bikinis, bras, swimsuits and underwear are clothes like the others; thongs, G-strings and lingerie only with the 18+ switch on,
+  // which is off at every start): the switch on names Bella's G-string; naked, nude, stripper, pasties and topless are never named, switch or not; thong sandals are shoes
+  for (const on of [false, true]) {
+    const q = createHarness(true, new Map(), false, '&ch=1&npc=1', false, [], STUDIO_JS), was = q.sandbox.SaveDemoNpcIds;
+    new vm.Script(read('npc-data.js'), {filename:'npc-data.js'}).runInContext(q.sandbox);
+    const start = q.sandbox.NpcData.adult(); if (on) q.sandbox.NpcData.setAdult(null, true);
+    const NAMES = {'57a36742':'Pasties, pink', 'fd95910d':'Topless stripper top', '59ccbec6':'Thong Sandals', '932b8c0a':'Lace lingerie set'};
+    q.sandbox.SaveDemoNpcIds = (...a) => { const r = was(...a); for (const p of r?.pieces || []) if (NAMES[p.id]) p.name = NAMES[p.id]; return r; };
+    q.scenario('edit'); await settle(); q.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle(); q.click('#lkb-ids'); await settle();
+    const box = el(q, 'lkb-ids-text'); box.value = BELLA_TEXT; q.dispatch('input', box); await settle(); q.click('#lkb-ids-read'); await settle();
+    const all = ['face','hair','body','skin','tattoos','clothes','out'].map(c=>deep(el(q, 'lkb-ids-' + c))).join(' '), wear = deep(el(q, 'lkb-ids-clothes'));
+    check(start === false && !ADULT_NEVER.test(all) && /\bBikini top\b/.test(wear) && /\bThong Sandals\b/.test(wear) && (on ? /\bG-string\b/.test(wear) && /\bLace lingerie set\b/.test(wear) : !ADULT_18.test(all.replace(/Thong Sandals/g, ''))),
+      on ? 'Build from IDs, 18+ on: G-strings and lingerie are named; pasties, topless and stripper pieces never; a bikini and thong sandals are named as they are'
+        : 'Build from IDs, 18+ off (as at every start): no G-string, thong or lingerie, never pasties, topless or stripper pieces; a bikini and thong sandals are named as they are', wear.replace(/\s+/g, ' ').slice(0, 400)); }
   check(deep(el(g, 'lkb-ids-match')).includes('This is Bella, Jack of Hearts dancer.') && el(g, 'lkb-ids-card') && !el(g, 'lkb-ids-npc') && deep(el(g, 'lkb-ids-sum')).includes('37 of 46 IDs can go in for Lucia'),
     'Build from IDs: the list IS Bella’s card: it offers her card (no NPC of its own)', deep(el(g, 'lkb-ids-sum')));
   // 2026-12-22 (2.2.0) Wear it now is the default way, and there a look nobody has tried gets the closest pieces instead (the box counts
@@ -16466,8 +16542,9 @@ async function npcBuildChecks() {
   check(deep(pop()).includes(EN.myNpcs) && pop().querySelector('[data-action="lkbNpcUse"]') && el(g, 'lkb-npc-code'), 'My NPCs: under My looks, with Use, Copy code, Delete and Add a code');
   g.click('#lkb-pop [data-action="lkbNpcCode"]'); await settle();
   const code = (el(g, 'lkb-npc-out')?.textContent || '').trim(), back = LB.npcCode.read(code);
-  check(/^AXNPC1-[0-9A-Z]{4}(-[0-9A-Z]{1,4})+$/.test(code) && back.who === 0 && back.npc?.name === 'Neon Bella' && JSON.stringify(back.npc) === JSON.stringify({...kept()[0].npc, names:undefined}) && kept()[0].npc.names?.['7ed2fc44'] === 'Base Tops Tights' && kept()[0].npc.names?.['1b02918e'] === EN.r_garment && back.dressed === false /* (review of 69080f3: kept without its clothes, above) */ && deep(el(g, 'lkb-npc-msg')).includes(EN.npcCopied),
-    'My NPCs: Copy code shows the AXNPC1 code; it reads back as the very same NPC', code.slice(0, 40));
+  // 2026-12-24 (rule 14: only XO codes are given out): the code is XONPC1 now; an AXNPC1 code of before (the very same letters behind it) still reads as the same NPC
+  check(/^XONPC1-[0-9A-Z]{4}(-[0-9A-Z]{1,4})+$/.test(code) && JSON.stringify(LB.npcCode.read('AX' + code.slice(2))) === JSON.stringify(back) && back.who === 0 && back.npc?.name === 'Neon Bella' && JSON.stringify(back.npc) === JSON.stringify({...kept()[0].npc, names:undefined}) && kept()[0].npc.names?.['7ed2fc44'] === 'Base Tops Tights' && kept()[0].npc.names?.['1b02918e'] === 'Bikini top' && kept()[0].npc.names?.['d6744d94'] === EN.r_garment /* 2026-12-24 the owner: a bikini is named as it is; the G-string (18+ off) only as clothes */ && back.dressed === false /* (review of 69080f3: kept without its clothes, above) */ && deep(el(g, 'lkb-npc-msg')).includes(EN.npcCopied),
+    'My NPCs: Copy code shows the XONPC1 code; it reads back as the very same NPC, and so does the AXNPC1 code of before', code.slice(0, 40));
   const box = () => el(g, 'lkb-npc-code');
   box().value = 'look at my npc: ' + code + ' have fun'; g.dispatch('input', box()); g.click('#lkb-npc-add'); await settle();
   check(kept().length === 1 && deep(el(g, 'lkb-npc-msg')).includes(EN.npcAdded), 'My NPCs: a code pasted in a message is added (the same NPC is kept once)');
@@ -16476,7 +16553,7 @@ async function npcBuildChecks() {
   check(deep(el(g, 'lkb-npc-msg')).includes(EN.npcCodeTypo) && kept().length === 1, 'My NPCs: a code with one wrong character: "a typo", nothing added');
   box().value = 'SGBODY1-12345678'; g.dispatch('input', box()); g.click('#lkb-npc-add'); await settle();
   check(deep(el(g, 'lkb-npc-msg')).includes(EN.npcCodeBad), 'My NPCs: anything else: "not an NPC code"');
-  check(LB.npcCode.read('AXNPC2-0000').error === 'bad' && LB.npcCode.read('').error === 'none' && LB.npcCode.make(1, {name:'J', face:[['a392aad2', '44e21c90']], hair:[], body:[], outfit:[]}, false).startsWith('AXNPC1-'), 'My NPCs: an unknown version is refused; codes for Jason too');
+  check(LB.npcCode.read('AXNPC2-0000').error === 'bad' && LB.npcCode.read('').error === 'none' && LB.npcCode.make(1, {name:'J', face:[['a392aad2', '44e21c90']], hair:[], body:[], outfit:[]}, false).startsWith('XONPC1-') && LB.npcCode.read('XONPC2-0000').error === 'bad', 'My NPCs: an unknown version is refused; codes for Jason too');
   g.click('#lkb-pop [data-action="lkbNpcUse"]'); await settle();
   check(!pop() && L().face === 'npc' && L().npc.name === 'Neon Bella', 'My NPCs: Use puts the NPC in the draft again');
   g.click('#lkb-mine'); await settle(); g.click('#lkb-pop [data-action="lkbNpcDel"]'); await settle();

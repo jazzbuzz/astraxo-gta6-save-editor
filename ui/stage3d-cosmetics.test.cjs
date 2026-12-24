@@ -161,6 +161,15 @@ const check = (x, what) => { if (x) ok++; else { bad++; console.log('  FAIL', wh
     X.apply(st2, s, 0.5); X.rest(st2, s); check(sp.quaternion.angleTo(q0) < 1e-6 && cl.quaternion.angleTo(c0) < 1e-6 && s.bones.size === 0, 'breath: rest gives the bones back exactly');
     X.apply(st2, s, 1); const posed = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.3); sp.quaternion.copy(posed);   // the stage sets a new pose meanwhile
     X.apply(st2, s, 0.2); X.rest(st2, s); check(sp.quaternion.angleTo(posed) < 1e-6, "breath: a pose the stage set meanwhile is kept as the new rest");
+    // 2026-12-24 a garment's own copy of a bone takes the same turn (trousers stood still while the hips in them swayed), and comes back to its own rest
+    for (const n of ['SKEL_Pelvis', 'SKEL_Spine2', 'SKEL_Neck1', 'SKEL_Head']) if (!bones.get(n)) bone(n, null, [0, 1, 0]);
+    const mine = new THREE.Bone(), other = new THREE.Bone(), own = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.1), hip = bones.get('SKEL_Pelvis'), h0 = hip.quaternion.clone();
+    mine.name = 'SKEL_Pelvis'; other.name = 'SKEL_L_Thigh'; mine.quaternion.copy(own); hip.parent.add(mine); mine.add(other); root.updateMatrixWorld(true);
+    st2.v.slots = new Map([['aaaa0003', {root: {userData: {sgGrafted: [mine, other]}}}]]); s.t0 = 0; Br.alive(true);
+    X.apply(st2, s, 1, 7400 / 4); const a1 = hip.quaternion.clone().multiply(h0.clone().invert()), a2 = mine.quaternion.clone().multiply(own.clone().invert());
+    check(a1.angleTo(new THREE.Quaternion()) > THREE.MathUtils.degToRad(1.5) && a1.angleTo(a2) < 1e-6 && other.quaternion.angleTo(new THREE.Quaternion()) < 1e-9, "Alive: a garment's own copy of the hip bone sways with the hips, its other bones only follow");
+    Br.alive(false); X.apply(st2, s, 1, 7400 / 4); check(hip.quaternion.angleTo(h0) < 1e-6 && mine.quaternion.angleTo(own) < 1e-6 && !s.bones.has(mine), 'Alive off: the hips and the copy are back at their rest, also while the breathing goes on');
+    X.rest(st2, s); mine.removeFromParent();
     check(Br.on() === true && (Br.set(false), Br.on() === false) && (Br.set(true), store.get('astra.stage3d.breathe') === '1'), 'breath: the switch, on by default, kept');
     const P = []; Br.panel({}, null); check(P.length === 0, 'breath: no panel, nothing drawn');
     check(win.STAGE3D_COS_COPY.ru.breathe && win.STAGE3D_COS_COPY.en.breathe !== win.STAGE3D_COS_COPY.de.breathe, 'breath: its words');

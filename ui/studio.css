@@ -267,9 +267,11 @@
 }
 @container lkbstage (max-width:300px){.sto .lkb-views .lkb-cam{padding:0 3px}}
 @container lkbstage (max-width:430px){.sto .lkg-x{top:-7px;right:-3px;width:18px;height:18px;font-size:12px}}
-/* #32 finger-sized on touch screens: at least about 32 px to press; the box's x goes (its card has Take off, a finger hits the box) */
+/* #32 finger-sized on touch screens: at least about 32 px to press; the box's x and its dots stay (the owner, 2026-12-23), a bigger place to press around
+   each, away from the picture (a finger on the picture opens its shelf) */
 @media (pointer:coarse){
-  .sto .lkg-x{display:none}
+  .sto .lkg-x,.sto .lkg-plus{top:-8px;right:-4px;width:24px;height:24px;font-size:16px}.sto .lkg-x::before{inset:-6px -6px -3px -3px}.sto .lkg-m::before{inset:-4px -8px -14px}
+  @container lkbstage (max-width:430px){.sto .lkg-x{top:-7px;right:-5px;width:19px;height:19px;font-size:14px}.sto .lkg-plus{top:-5px;right:-5px;width:15px;height:15px;font-size:12px}.sto .lkg-m{width:22px;height:9px;gap:2px}.sto .lkg-m i{width:3px;height:3px}}   /* (a phone's small boxes: their picture stays to be seen) */
   .sto .lkb-cam{min-height:36px;line-height:36px}
   .sto .sto-btn,.sto .sto-seg{min-height:40px}.sto .sto-btn.ic{width:40px}
   .sto .sto-cat{min-height:44px}.sto .sto-kind{min-height:38px}

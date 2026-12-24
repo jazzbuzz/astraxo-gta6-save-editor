@@ -12,6 +12,11 @@ const path = require('node:path');
 const here = __dirname;
 
 module.exports = async function anyPieceChecks({createHarness, check, Element}) {
+  // 2026-12-24 Custom Build (rule 14, the owner: "Only they can copy XO codes"): what Copy code gives is our own code. head: the pieces read out of an XO1 code
+  // (its bits as ui/xo-codes.js writes them: 5 how many, 1 named, 1 a look, then each piece's id and its state)
+  const xoPieces = code => { const m = /^XO1-[LJ]-([0-9A-Z-]+)$/.exec(code || ''), ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; if (!m) return null;
+    const bits = [...m[1].replace(/-/g, '')].map(z=>ABC.indexOf(z).toString(2).padStart(5, '0')).join(''); let at = 0; const num = k => { const v = parseInt(bits.slice(at, at + k) || '0', 2); at += k; return v; };
+    const n = num(5); num(1); if (num(1)) return null; const out = []; for (let i = 0; i < n; i++) { out.push(num(32).toString(16).padStart(8, '0')); if (num(1)) { if (num(4) === 15) num(32); } } return out; };
   const read = f => fs.readFileSync(path.join(here, f), 'utf8');
   const flush = () => new Promise(resolve=>setImmediate(resolve));
   const LANGS = ['en', 'zh', 'zh-TW', 'ja', 'ko', 'es', 'pt-BR', 'de', 'fr', 'ru'], marks = s => (String(s).match(/\{\w+\}/g) || []).sort().join();
@@ -39,7 +44,7 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
   { const same = new Set(['es:apNo']);   // the same word there
     const bad = LANGS.flatMap(l=>keys.filter(k=>typeof UI[l]?.[k] !== 'string' || !UI[l][k].trim() || marks(UI[l][k]) !== marks(EN[k]) || (l !== 'en' && UI[l][k] === EN[k] && !same.has(l + ':' + k))).map(k=>l + ':' + k));
     check(keys.length >= 45 && !bad.length, `Paste anything: all ${keys.length} words in the 10 languages, translated, with the same {marks}` + (bad.length ? ': ' + bad.slice(0, 8).join() : ''));
-    const src = read('any-piece.js'), used = new Set([src, read('look-builder.js')].flatMap(s=>[...s.matchAll(/'(ap[A-Z][A-Za-z]+)'/g)].map(m=>m[1])));   // (the Look builder says two of them: takeParts)
+    const src = read('any-piece.js'), used = new Set([src, read('look-builder.js')].flatMap(s=>[...s.matchAll(/'(ap[A-Z][A-Za-z0-9]+)'/g)]   /* 2026-12-24: a word's name may end in a number (apUnknown1) */.map(m=>m[1])));   // (the Look builder says two of them: takeParts)
     const actions = new Set(['apRead', 'apPaste', 'apClear', 'apCatch', 'apColour', 'apLike', 'apUse', 'apWear', 'apAll', 'apYes', 'apNo', 'apCopy', 'apSet', 'apWith', 'apClose', 'apUndo', 'apOutfit', 'apWorked']);
     const miss = [...used].filter(k=>!actions.has(k) && !(k in EN)), left = keys.filter(k=>!used.has(k));
     check(!miss.length && !left.length, 'Paste anything: every word the page asks for exists, and none is left over' + (miss.length || left.length ? ': ' + [...miss, ...left].join() : ''));
@@ -108,7 +113,8 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
     let copied = '';
     k.sb.navigator.clipboard = {writeText:async s=>{ copied = s; }};
     press('apCopy', {i:1}); await flush();
-    check(copied === '0xC3EEC7E4' && /Copied 0xC3EEC7E4/.test(k.toasts.at(-1)?.[0]), 'Paste anything: Copy code copies the code', copied);
+    check(/^XO1-J-[0-9A-Z]+(?:-[0-9A-Z]+)+$/.test(copied) && JSON.stringify(xoPieces(copied)) === '["c3eec7e4"]' && String(k.toasts.at(-1)?.[0] || '').includes(copied) && !/0x[0-9A-F]{8}|SG[A-Z]*\d*-/i.test(copied),
+      'Paste anything: Copy code copies our own XO1 code of that piece (Dook’s jeans, for Jason), and the message holds it', [copied, k.toasts.at(-1)]);
     check(h.fetches.length === f0, 'Paste anything: the demo never asks the network');
     AP.reset();
     check(!dom().querySelector('.ap-card'), 'Paste anything: another save clears what was found');
@@ -341,7 +347,7 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
       check(B4.dom().querySelectorAll('.ap-card').length === 5 && B4.dom().querySelector('#ap-all') && B4.dom().querySelector('#ap-part-0') && /Hairstyle/.test(B4.text(B4.dom().querySelector('#ap-q-0'))), 'Paste anything: in the box each of them is a card, with Put all on');
       B4.press('apAll'); await flush(); check(!put.length && B4.dom().querySelector('#ap-yes'), 'Paste anything: Put all on asks first when one is for the other character'); B4.press('apYes', {all:1}); await flush(); await flush();
       check(put.map(x=>x.join()).join('|') === '0,hair|0,tattoo|1,beard|0,sliders' && /5 pieces put on/.test(B4.text(B4.dom())), 'Paste anything: then each goes on its own character', put);
-      let copied = ''; B4.sb.navigator.clipboard = {writeText:async s=>{ copied = s; }}; B4.press('apCopy', {q:0}); await flush(); check(copied === '0x332BB5D4', 'Paste anything: Copy code copies a part’s code too', copied);
+      let copied = ''; B4.sb.navigator.clipboard = {writeText:async s=>{ copied = s; }}; B4.press('apCopy', {q:0}); await flush(); check(/^XO2-L-[0-9A-Z]+(?:-[0-9A-Z]+)+$/.test(copied) && !/0x[0-9A-F]{8}|SG[A-Z]*\d*-/i.test(copied), 'Paste anything: Copy code copies a part’s code too: our own XO2 code of it (2026-12-24 rule 14)', copied);
       const B5 = make({answer:answer3, more:bar, blocked:true}); put.length = 0; B5.AP.input({id:'ap-text', value:'the hair P1'}); await flush(); await flush(); B5.press('apWear', {q:0}); await flush(); check(!put.length && /Wait until the page is ready/.test(B5.text(B5.dom())), 'Paste anything: while the page is busy no hair goes on');
       const d = make({more:{parts:async ()=>({ok:true})}}); d.AP.input({id:'ap-text', value:'a187dec1 43987b75 e3a5b95a ea24b45e'}); await flush(); await flush(); check(d.dom().querySelectorAll('.ap-part').length === 4 && /Chapter 2 waves/.test(d.text(d.dom())), 'Paste anything: the demo knows a hairstyle, a beard and a slider');
       for (const lang of LANGS) { const L = make({answer:answer3, more:bar, lang}), T = make({answer:answer3, more:pm, lang}); for (const h of Object.keys(TEXTS)) {

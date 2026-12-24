@@ -201,10 +201,10 @@ async function everythingChecks({check, createHarness, Element, STUDIO_JS}, debu
   force('csWho', {who:1}); await settle(); await look('bodybuilder');
   check(st().n === 1 && !lucia.includes('shapes') && seen.bodybuilder.includes('shapes') && /Bodybuilder/i.test(deep(Q('#sa-g-shapes'))), 'Search everything: Jason gets his own lists (his Quick shape Bodybuilder; Lucia has none)', JSON.stringify([lucia, seen.bodybuilder]));
   force('csWho', {who:0}); await settle();
-  // Show all of Character Swap: its page with the same words
+  // Show all of Character Swap: its page with the same words (2026-12-23: in the studio, it has no tab of its own any more)
   await look('mandy'); force('csFoundAll', {to:'characters'}); await settle();
   // (its search box is there with more than 36 people; the demo has fewer: then all of them show)
-  check(Q('.ch-part.ch-who-0') && !Q('#sto-app') && (!Q('#ch-q-0') || Q('#ch-q-0').value === 'mandy' || Q('#ch-q-0').attrs.value === 'mandy'), 'Search everything: Show all of Character Swap opens it (with the same words in its search)');
+  check(Q('#sto-page .ch-part.ch-who-0') && Q('#sto-app').attrs['data-mode'] === 'page' && (!Q('#ch-q-0') || Q('#ch-q-0').value === 'mandy' || Q('#ch-q-0').attrs.value === 'mandy'), 'Search everything: Show all of Character Swap opens it (with the same words in its search)');
   force('edCat', {cat:'lookbuilder'}); await settle();
   // nothing anywhere: Ask in Discord (the sidebar's own button); a code: no groups, Enter puts it on
   await look('zzqqx');

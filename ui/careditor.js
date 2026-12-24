@@ -4,7 +4,7 @@
 //
 // Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage, GPL-3.0 with the additional terms in NOTICE-SaveGarage):
 // its Car Editor Studio, Merge Cars, one-click looks and wheel fitment are by expcodes (https://github.com/expcodes/save-garage).
-// MODIFIED and written anew here; not the official Save Garage. See NOTICE.md. Its preset codes (SGP) work in both editors.
+// MODIFIED and written anew here; not the official Save Garage. See NOTICE.md. Its preset codes (SGP) are read here; what is copied is our own (XOPARTS1, engine/xo_more.py).
 // Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
 // GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
@@ -294,6 +294,15 @@
     return window.SGShareCode;
   }
   const crc = u8 => { let c = 0xffffffff; for (const b of u8) { c ^= b; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; } return (c ^ 0xffffffff) >>> 0; };
+  // 2026-12-24 ONLY XO CODES ARE GIVEN OUT: a preset leaves this page as our code (XOPARTS1), made by the engine; pasted, the engine says what
+  // it holds in the letters readCode knows
+  const OURS = /X[O0][ \t]?PARTS?[ \t]?\d{1,3}[ \t]?[-\u2010-\u2015\u2212]/i;
+  async function mineOf(code) { const r = await E.h.request('share_ours', {text: code}), out = String(r?.text || '').trim(); return /^XOPARTS1-[0-9A-Za-z]+$/.test(out) ? out : ''; }
+  async function openOurs(text) {
+    if (!OURS.test(String(text || ''))) return text;
+    const r = await E.h.request('share_read', {text: String(text).slice(0, 32000)}).catch(() => null);
+    return r?.kind === 'parts' && typeof r.code === 'string' ? r.code : text;
+  }
   // a pasted SGP1, 2 or 3 code -> {name, model, w: [parts]} or {err}
   function readCode(text, api) {
     const t = String(text || '').replace(/[\u00ad\u200b-\u200d\u2060\ufeff\s]/g, '').replace(/[\u2010-\u2015\u2212]/g, '-').replace(/^[`'"<\u201c\u201d]+|[`'">\u201c\u201d]+$/g, ''), m = /^SGP(\d{1,2})-([A-Za-z0-9_-]{8,6000})$/i.exec(t);
@@ -448,7 +457,7 @@
       const fun = (rimOn(c) && E.h.rims().length) || (c.item.studio?.paints || []).length;
       return `${E.said ? `<p class="ce-hint warn" id="ce-said" role="status">${esc(E.said)}</p>` : ''}<div class="ce-acts">${btn('surprise', 'star', T('surprise'), '', fun ? `title="${esc(T('surpriseD'))}"` : 'disabled')}</div><h3>${esc(T('myPresets'))}</h3>${hint('presetNote')}<div class="ce-line"><input id="ce-pre-name" maxlength="40" placeholder="${esc(T('presetName'))}" aria-label="${esc(T('presetName'))}" autocomplete="off">${btn('preSave', 'star', T('save'), '', n ? '' : `disabled title="${esc(T('presetNone'))}"`)}</div>
         ${mine.map((p, i) => `<div class="ce-pre"><div><b>${esc(p.name)}</b><small>${esc([carName(p.model), T('parts', {n: p.w.length})].filter(Boolean).join(' · '))}</small></div>${btn('preUse', '', T('apply'), '', `data-i="${i}"`)}<button type="button" class="ce-ic" data-ce="preCode" data-i="${i}" aria-label="${esc(T('copyCode'))}" title="${esc(T('copyCode'))}">${IC.copy}</button><button type="button" class="ce-ic" data-ce="preDel" data-i="${i}" aria-label="${esc(T('remove'))}" title="${esc(T('remove'))}">${IC.bin}</button></div>`).join('')}
-        ${E.code ? `<textarea class="ce-code" id="ce-code-out" readonly rows="2" aria-label="${esc(T('copyCode'))}">${esc(E.code)}</textarea>` : ''}<div class="ce-line"><input id="ce-code" placeholder="SGP3-…" aria-label="${esc(T('pasteCode'))}" autocomplete="off" spellcheck="false">${btn('preIn', '', T('import'))}</div>
+        ${E.code ? `<textarea class="ce-code" id="ce-code-out" readonly rows="2" aria-label="${esc(T('copyCode'))}">${esc(E.code)}</textarea>` : ''}<div class="ce-line"><input id="ce-code" placeholder="XOPARTS1-…" aria-label="${esc(T('pasteCode'))}" autocomplete="off" spellcheck="false">${btn('preIn', '', T('import'))}</div>
         ${ready ? `<h3>${esc(T('ready'))}</h3><div class="ce-looks">${ready}</div>` : ''}${looks ? `<h3>${esc(T('looks'))}</h3>${hint('looksNote')}${looks}` : ''}`;
     },
     paint(c) {
@@ -973,9 +982,9 @@
     if (a === 'preSave') { const n = box('#ce-pre-name'), x = {name: String(n?.value || '').trim().slice(0, 40) || (c.item.game || c.item.name).slice(0, 40), model: c.hash, w: presetOf(c)}; if (!x.w.length) return; if (n) n.value = ''; say(keepPresets([x, ...mine]) ? T('presetKept', {name: x.name}) : T('presetFull')); return draw('body'); }
     if (a === 'preUse' && mine[i]) return told(applyWords(c, mine[i].w));
     if (a === 'preDel' && mine[i]) { mine.splice(i, 1); keepPresets(mine); E.code = ''; return draw('body'); }
-    if (a === 'preCode' && mine[i]) return void codes().then(api => { E.code = api.presetEncode({name: mine[i].name, model: mine[i].model, items: mine[i].w.map(x => ['', x])}); draw('body'); box('#ce-code-out')?.select(); return navigator.clipboard?.writeText(E.code).then(() => say(T('copied')), () => {}); }).catch(() => say(T('codeBad')));
-    if (a === 'preIn') return void codes().then(api => {
-      const el = box('#ce-code'), r = readCode(el?.value, api); if (r.err) return say(T(r.err));
+    if (a === 'preCode' && mine[i]) return void codes().then(async api => { const was = mine[i], code = await mineOf(api.presetEncode({name: was.name, model: was.model, items: was.w.map(x => ['', x])})); if (!E.el) return; if (!code) return say(T('codeBad')); E.code = code; draw('body'); box('#ce-code-out')?.select(); return navigator.clipboard?.writeText(E.code).then(() => say(T('copied')), () => {}); }).catch(() => say(T('codeBad')));
+    if (a === 'preIn') return void codes().then(async api => {
+      const typed = await openOurs(box('#ce-code')?.value), el = box('#ce-code'), r = readCode(typed, api); if (!el) return; if (r.err) return say(T(r.err));
       const ok = r.w.filter(x => D.home.has(x)).slice(0, 60); if (!ok.length) return say(T('codeBad'));
       el.value = ''; keepPresets([{name: r.name || T('presetShared'), model: r.model, w: ok}, ...presets()]); told(applyWords(car(), ok)); draw('body');
     }).catch(() => say(T('codeBad')));
@@ -1003,7 +1012,7 @@
     for (const i of E.h?.items() || []) { const o = i.studio?.mods?.[slot]?.opts?.[0], p = o && D.home.get(o[0]); if (p) return p; } return ''; };
   // 2.1.8 HOOK (ui/sharehub.js, Paste a code): the car open here, and a pasted parts code put on it as Import does it (applyWords: its checks, its Undo)
   const current = () => (E.el && car() ? {id: E.id, own: E.own} : null);
-  const takeCode = text => (current() ? codes().then(api => { const r = readCode(text, api), ok = r.err ? [] : r.w.filter(x => D.home.has(x)).slice(0, 60); if (!ok.length) { say(T(r.err || 'codeBad')); return null; } const got = applyWords(car(), ok); told(got); draw('body'); return got; }).catch(() => null) : Promise.resolve(null));
+  const takeCode = text => (current() ? codes().then(async api => { const r = readCode(await openOurs(text), api), ok = r.err ? [] : r.w.filter(x => D.home.has(x)).slice(0, 60); if (!ok.length) { say(T(r.err || 'codeBad')); return null; } const got = applyWords(car(), ok); told(got); draw('body'); return got; }).catch(() => null) : Promise.resolve(null));
   window.CarEditor = {open, close, current, takeCode, isOpen: () => !!E.el, tile, summary, placeOf, verdict, words: h => { E.h = h; return {name: T('title'), hint: T('hint')}; },
     _test: {index, set: d => { D = d; donorMemo = {h: '', any: false, l: []}; }, data: () => D, E, T, car, carFor, setPart, edit, step, mayNot, gradeOf, readCode, placeName, whereOf, clash, applyWords, presetOf, lookOf, toggleLook, carbonAll, stock, foreignOf, donorCars, donorsOf, TAB, TABS, GROUPS, LOOK_NAMES, tabHtml, FIT,
       gameView, partVerdict, perfOf, perfClick, policeClick, tailClick, TAIL, stanceCtx, wheelNotes, untested, neverOf, othersOf, twinOf}};

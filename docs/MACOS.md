@@ -121,7 +121,7 @@ macOS may ask if Terminal can use your Documents folder. Allow it. If you do not
 ## 6. Edit a save
 
 1. **Download:** save in game first, go back to the PS5 home screen, then download the save in the editor.
-2. **Edit:** pick a package or switch on features, then press **Prepare changes**.
+2. **Edit:** pick a package or switch on features, then press **Send to PS5**.
 3. **Upload:** delete the GTA VI save on the PS5 first, because the PS5 won't overwrite it. Your original is
    already backed up on the Mac. Then upload the edited save and load it in game.
 

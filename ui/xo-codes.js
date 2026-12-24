@@ -10,6 +10,8 @@
 //        2026-12-23 {parts: [{how: 'bb'|'lp'|'ink'|'cos'|'body', kind, id | kits, whole}], npc: {face, hair, body, outfit, dressed, crowd}}: the whole look
 //        as XO2 (hair, eyes, tattoos, the shop's cosmetics, the body sliders, an NPC from IDs)
 //   XOCodes.LOOKS: a text that may hold one (what a paste is looked at for)      XOCodes.hash(n, id): a look's number in a code (the demo)
+//   XOCodes.any(text): a text that may hold ANY code of ours: these, a car (XOCAR1), car parts (XOPARTS1), a big outfit (XOFIT1), a body
+//        (XOBODY1), an NPC (XONPC1), and the AX ones of before 2.2.2 (engine/xo_more.py: only XO codes are given out)
 (() => {
   const ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', BASE = '44e21c90', MOST = 24, HEX8 = /^[0-9a-f]{8}$/, NONE = '00000000';
   // never changed (xo_codes.py WAYS): a code names a way of wearing by its number here
@@ -103,5 +105,7 @@
   }
   // (engine/xo_codes.py HEAD, the same slips: a zero for the O, I or l for the 1, a dash left out, dots or two dashes, "-XO1-" in a list)
   const LOOKS = /(?:^|[^A-Za-z0-9/-]|(?:^|\s)-)X[O0][ \t]?[\dIl]{1,3}[ \t]?[-_.\u2010-\u2015\u2212\u00ad\u200b-\u200f\u2060\ufeff]{0,3}[ \t]?[LJ][ \t]?[-_.\u2010-\u2015\u2212\u00ad\u200b-\u200f\u2060\ufeff]{1,3}[ \t]?[0-9A-Za-z]/i;
-  window.XOCodes = Object.freeze({make, WAYS, hash:(n, id)=>crc32(bytes(`${['lucia', 'jason'][n === 1 ? 1 : 0]}/${id}`)), looks:v=>LOOKS.test(String(v ?? '').normalize('NFKC')), LOOKS});
+  const MORE = /(?:^|[^A-Za-z0-9_\/-])_*(?:X[O0][ \t]?(?:CAR|PARTS?|FIT|BODY|NPC)|AX(?:BODY|NPC))[ \t]?[\dIl]{1,3}[ \t]?[-\u2010-\u2015\u2212][ \t]?[0-9A-Za-z]/i;
+  const looks = v => LOOKS.test(String(v ?? '').normalize('NFKC')), any = v => looks(v) || MORE.test(String(v ?? '').normalize('NFKC'));
+  window.XOCodes = Object.freeze({make, WAYS, any, hash:(n, id)=>crc32(bytes(`${['lucia', 'jason'][n === 1 ? 1 : 0]}/${id}`)), looks, LOOKS});
 })();

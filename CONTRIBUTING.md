@@ -231,7 +231,7 @@ git push origin main
 1. **Find or open the issue.** Say in it that you are working on it, so nobody else does the same work.
 2. **Make it happen yourself.** For the page, demo mode (`ui\index.html?mock=1`) often shows it. For saves and jobs,
    run from source.
-3. **Find the code.** Search the project for a word you see on screen, for example with `git grep "Prepare changes"`
+3. **Find the code.** Search the project for a word you see on screen, for example with `git grep "Send to PS5"`
    or the search in your editor (VS Code: Ctrl+Shift+F). The page texts lead you to the code that uses them.
 4. **Write a small test** that fails because of the bug (see [5. Test](#5-test)).
 5. **Fix it**, then run `tools\run_checks.py` until everything passes.

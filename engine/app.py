@@ -13,6 +13,8 @@ import velocity                       # 2.1.1 Trial: Velocity (vty.dev), a free 
 import smart                          # 2.1.23: the smart connection: both services do a save task together (engine/smart.py)
 import sginstall                       # 2026-12-17 Trial: the Free key switch gets the official Save Garage from NotHGM's GitHub releases
 import completion as completion_tab    # 2026-12-10 Trial: the Completion tab (Save Garage, by NotHGM, engine/sgx)
+import fast_spans                      # 2026-12-23: where the save's values end is looked up once (a Prepare in less than half the time)
+fast_spans.install()
 # 2026-12-06 (the owner: "remove all login"): the free edition's source (the GitHub repo, the GTA app's editor) leaves
 # out the Astra XO parts: save limits (axo_limits), Community saves (community), new members (members), Claude Lab.
 try:
@@ -109,7 +111,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.2.2'
+VERSION = '2.3.0'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -3295,6 +3297,28 @@ PATCH_PARTS = {'outfitEditor': 'oe', 'pocket': 'pocket', 'completion': 'completi
                'maskWheel': 'maskwheel', 'npcDress': 'npcdress', 'wearNow': 'wearnow', 'cosmetics': 'cosmetics',
                'autoFix': 'autofix'}       # /api/patch's fields and job_patch's names for them (autoFix 2026-12-22: Fix it for me, Trial)
 CHECK_LOCK = threading.Lock()
+PATCH_NOW = {'job': None, 'body': None}   # the Prepare that was started last, and what was asked
+
+
+def _patch_sig(body):
+    return hashlib.sha256(json.dumps(body, sort_keys=True).encode('utf-8')).hexdigest()
+
+
+def patch_job(body, fn):
+    """Starts the task of a Prepare (start_job) and keeps what it was asked (patch_again)."""
+    job = start_job('patch', fn)
+    PATCH_NOW.update(job=job, body=_patch_sig(body))
+    return job
+
+
+def patch_again(body):
+    """2026-12-23 ONE PRESS (the owner: "they spam it, and then it clicks a couple of times, it gives them error"): the same Prepare asked
+    for again while it runs (a second press, a second window, an answer that got lost): its task, not the error 'busy'. None: another one."""
+    with LOCK:
+        if JOB['status'] == 'running' and JOB['kind'] == 'patch' and PATCH_NOW['job'] == JOB['id'] and PATCH_NOW['body'] == _patch_sig(body) and not CANCEL.is_set():
+            return JOB['id']                               # (one that is being cancelled is not handed out again)
+    return None
+
 
 
 def own_now(slot_file, who):
@@ -7461,10 +7485,38 @@ def _xo(text, how='sg', looks=False):
     ids know them, so every box takes both. A text whose only code is one of ours that can't be read is refused with that reason."""
     import sharescan
     import xo_codes
+    import xo_more
+    text, broken = xo_more.back(text)                    # 2026-12-24 our codes of cars, car parts and big outfits (XOCAR1, XOPARTS1, XOFIT1)
     got = xo_codes.find(text)
-    if got and all(x.get('problem') for x in got) and not sharescan.ANY_HEAD.search(text):
-        raise _share()[1](got[0]['problem'])
+    if (got or broken) and all(x.get('problem') for x in got) and not sharescan.ANY_HEAD.search(text):
+        raise _share()[1](got[0]['problem'] if got else broken)
     return xo_codes.expand(text, how, looks) if got else text
+
+
+def _ours(r, code=None):
+    """2026-12-24 ONLY XO CODES ARE GIVEN OUT (Trial; the owner: "Only they can paste, but people they can't copy. Only they can copy XO
+    codes"): the answer of a route that makes a code, with our code of the same thing in it (engine/xo_more.py). No 'short' any more: ours has one form."""
+    import xo_more
+    mine = code or xo_more.give(r['code'])
+    if not mine:
+        raise Fail('share_unsupported', 'there is no code of ours for this')
+    out = dict(r, code=mine, short=None)
+    if 'length' in r:
+        out['length'] = len(mine)
+    if 'saveGarage' in r:                                # what the other tool would say of its own code: nobody gets that one now
+        out['saveGarage'] = None
+    return out
+
+
+def share_ours(text):
+    """/api/share_ours {text}: 2026-12-24 (Trial; the owner: "Only they can paste, but people they can't copy. Only they can copy XO codes"):
+    the text as it may be copied: every code of another tool in it written as ours (engine/xo_more.py), one that can't be left out and counted.
+    Nothing is read or written; the page asks this before a text with such a code goes into the clipboard."""
+    if not isinstance(text, str) or len(text) > 200000:
+        raise Fail('bad_request', 'text')
+    import xo_more
+    out, left = xo_more.out_left(text)
+    return {'text': out, 'left_out': left}
 
 
 def _xo_more(text):
@@ -7488,14 +7540,14 @@ def share_read(text):
 
 
 def share_outfit_code(slot_file, who, outfit):
-    """/api/share_outfit_code {slot, who, outfit}: the SG1 code of one outfit slot of the open save (read only)."""
+    """/api/share_outfit_code {slot, who, outfit}: our code of one outfit slot of the open save (read only)."""
     slot = _find_slot(slot_file)
     if not slot:
         raise Fail('bad_slot')
     S, SE = _share()
     b = _slot_bytes(slot)
     try:
-        return S.outfit_code(b, who, outfit)
+        return _ours(S.outfit_code(b, who, outfit))
     except SE as e:
         raise _share_fail(e)
     except (KeyError, IndexError, TypeError, ValueError):
@@ -7511,7 +7563,8 @@ def share_outfit_codes(slot_file, who, outfits=None):
     S, SE = _share()
     b = _slot_bytes(slot)
     try:
-        return S.outfit_codes(b, who, outfits)
+        r = S.outfit_codes(b, who, outfits)
+        return dict(r, outfits=[_ours(x) if x.get('code') else x for x in r['outfits']])
     except SE as e:
         raise _share_fail(e)
     except (KeyError, IndexError, TypeError, ValueError):
@@ -7529,23 +7582,23 @@ def outfit_fig_left(slot_file, who):
 
 
 def share_look_code(who, look):
-    """/api/share_look_code {who, look}: the SG1 code of an outfit of our own lists ('n57' of the game's outfit list, 'p12' a
+    """/api/share_look_code {who, look}: our code of an outfit of our own lists ('n57' of the game's outfit list, 'p12' a
     "Wear now" preset), engine/lookcodes.py. No save is read."""
     _, SE = _share()
     import lookcodes
     try:
-        return lookcodes.code(who, look)
+        return _ours(lookcodes.code(who, look))
     except SE as e:
         raise _share_fail(e)
 
 
 def share_kits_code(who, kits, label, flag):
-    """/api/share_kits_code {who, kits, label, flag}: the SG1 code of the outfit as it is on the page now, also before it is
+    """/api/share_kits_code {who, kits, label, flag}: our code of the outfit as it is on the page now, also before it is
     saved (engine/lookcodes.py). No save is read."""
     _, SE = _share()
     import lookcodes
     try:
-        return lookcodes.kits_code(who, kits, label, flag)
+        return _ours(lookcodes.kits_code(who, kits, label, flag))
     except SE as e:
         raise _share_fail(e)
 
@@ -7639,14 +7692,16 @@ def _share_piece(b, who, r):
 
 
 def share_car_code(slot_file, key):
-    """/api/share_car_code {slot, key}: the SGV1 code of one car of the open save (read only)."""
+    """/api/share_car_code {slot, key}: our code of one car of the open save (read only)."""
     slot = _find_slot(slot_file)
     if not slot:
         raise Fail('bad_slot')
     S, SE = _share()
     b = _slot_bytes(slot)
     try:
-        return S.car_code(b, key)
+        import xo_more
+        r = S.car_code(b, key)
+        return _ours(r, xo_more.car(r['car'], r['code']))
     except (SE, money.SaveError) as e:
         raise _share_fail(e)
     except (KeyError, IndexError, TypeError, ValueError, struct.error):
@@ -7671,19 +7726,23 @@ def _share_parts(slot_file, fn, *a):
 
 
 def share_parts_fit(slot_file, code, also=None):
-    """/api/share_parts_fit {slot, code, id}: an SGP code on every owned car the Car Studio can change and on the plain new car
+    """/api/share_parts_fit {slot, code, id}: a car parts code (ours, or an SGP one) on every owned car the Car Studio can change and on the plain new car
     of its model: what goes on, what is left out and why (partscode.fits). id: the new car open in the Car Studio, or None."""
+    try:
+        code = _xo(code) if isinstance(code, str) else code
+    except _share()[1] as e:
+        raise _share_fail(e)
     return _share_parts(slot_file, 'fits', code, also)
 
 
 def share_parts_code(slot_file, key):
-    """/api/share_parts_code {slot, key}: the SGP3 code of an owned car's parts that differ from its plain build."""
-    return _share_parts(slot_file, 'car_code', key)
+    """/api/share_parts_code {slot, key}: our code of an owned car's parts that differ from its plain build."""
+    return _ours(_share_parts(slot_file, 'car_code', key))
 
 
 def share_build_code(slot_file, pick):
     """/api/share_build_code {slot, pick}: the same for a car as it stands in the Car Studio, its picks not saved yet."""
-    return _share_parts(slot_file, 'build_code', pick)
+    return _ours(_share_parts(slot_file, 'build_code', pick))
 
 
 def share_file(text):
@@ -7710,7 +7769,8 @@ def share_scan(text):
 
 def share_picks():
     """/api/share_picks: the ready shared builds (engine/rims/shared_builds.json), each read as /api/share_read reads it."""
-    return {'picks': _share()[0].picks()}
+    import xo_more
+    return {'picks': [dict(x, code=xo_more.give(x['code']) or '') for x in _share()[0].picks()]}      # ('read' keeps what the page adds a build with)
 
 
 # ---- 2.1.8 HOOK (Paste a code and Share, Trial; engine/share_route.py). Read only, as every share route: the page hands each
@@ -7753,11 +7813,14 @@ def any_piece(text, who=None, slot=None, limit=None, save=None):
             raise Fail('bad_request', e.code)
     if not isinstance(text, str) or len(text) > 200000:
         raise Fail('bad_request', 'text')
+    import xo_more
+    text = xo_more.back(text)[0]                         # 2026-12-24 a big outfit's code of ours (XOFIT1), a car's: as the readers behind know them
     try:
         r = anypiece.read(text, who if type(who) is int else None, slot if isinstance(slot, str) else None,
                           limit if type(limit) is int else 60)
     except anypiece.AnyError as e:
         raise Fail('bad_request', e.code)
+    r['outfits'] = [dict(x, code=xo_more.give(x['code']) or x['code']) if x.get('code') and not x.get('problem') else x for x in r['outfits']]      # (what its Copy gives is ours)
     at = _find_slot(save) if isinstance(save, str) and save and (r['items'] or r['outfits']) else None
     if at:
         import wear_now
@@ -7766,8 +7829,17 @@ def any_piece(text, who=None, slot=None, limit=None, save=None):
     return r
 
 
+def all_route(path, body):
+    """2026-12-23 Custom Build (Trial): /api/all_parts, all_people, all_outfits, all_find, all_show, all_pick, all_pics (engine/allparts.py; no save read, nothing written)."""
+    import allparts
+    try:
+        return allparts.route(path, body)
+    except allparts.AllError as e:
+        raise Fail(e.code, e.detail)
+
+
 def share_card_code(who, look):
-    """/api/share_card_code {who, look}: a look of the Characters page as an AXNPC1 code (share_route.card_code; no save read).
+    """/api/share_card_code {who, look}: a look of the Characters page as an XONPC1 code (share_route.card_code; no save read).
     Only where the Characters category is on."""
     if not money_policy(policy_now()).get('characters'):
         raise Fail('bad_request', 'The Character Swap category is off.')
@@ -7799,7 +7871,8 @@ def share_car_parts(slot_file, key=None, pick=None):
     import share_route
     _, SE = _share()
     try:
-        return share_route.car_parts(_slot_bytes(slot), key, pick)
+        r = _ours(share_route.car_parts(_slot_bytes(slot), key, pick))
+        return dict(r, parts=[_ours(x) for x in r['parts']])
     except (SE, money.SaveError) as e:
         raise _share_fail(e)
     except (KeyError, IndexError, TypeError, ValueError, struct.error):
@@ -12045,6 +12118,9 @@ class H(BaseHTTPRequestHandler):
             data = b''
         if not data or hashlib.sha256(data).hexdigest() != r.get('sha256'):
             return self._send(404, {'error': 'not_found'})
+        H._send_webp(self, data)
+
+    def _send_webp(self, data):
         self.send_response(200)
         for k, v in (('Content-Type', 'image/webp'), ('Content-Length', str(len(data))), ('Cache-Control', 'max-age=31536000, immutable'),
                      ('X-Content-Type-Options', 'nosniff')):
@@ -12103,6 +12179,10 @@ class H(BaseHTTPRequestHandler):
             LAST_SEEN['t'] = time.time()
             STATE_ASKED.set()
             return self._send(200, public_state())
+        if path.startswith(('/pic/gt/', '/pic/x/')):    # 2026-12-23 Custom Build: a piece's exact picture (engine/allparts.py names and checks it)
+            import allparts
+            data = allparts.picture(path)
+            return self._send_webp(data) if data else self._send(404, {'error': 'not_found'})
         mod = MOD_ROUTE.fullmatch(path)
         if mod:                                  # Car Studio: a tuning part picture modpics.json names, its bytes as checked
             return self._send_rim(mod.group(1), mod=True)
@@ -12446,6 +12526,13 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, share_card_code(body.get('who'), body.get('look')))
             if path == '/api/share_car_parts':   # one car's parts, each with a code of its own
                 return self._send(200, share_car_parts(body.get('slot'), body.get('key'), body.get('pick')))
+            if path in ('/api/save_as_file', '/api/open_dropped'):     # 2026-12-24 (Trial): the prepared save as a copy in Documents; a save dropped on the page
+                import save_file
+                return self._send(200, save_file.route(sys.modules[__name__], path, body))
+            if path == '/api/share_ours':        # 2026-12-24 only XO codes are given out: a text before it is copied
+                return self._send(200, share_ours(body.get('text')))
+            if path.startswith('/api/all_'):     # 2026-12-23 Custom Build (Trial): every part, NPC and outfit (engine/allparts.py), read only
+                return self._send(200, all_route(path, body))
             if path == '/api/any_piece':         # 2026-12-22 HOOK Paste anything (Trial): engine/anypiece.py, read only
                 return self._send(200, any_piece(body.get('text'), body.get('who'), body.get('slot'), body.get('limit'), body.get('save')))
             # ---- end 2.1.8 HOOK
@@ -12489,6 +12576,9 @@ class H(BaseHTTPRequestHandler):
                 set_test_mode(isinstance(body, dict) and body.get('on') is True)
                 return self._send(200, public_state())
             if path == '/api/patch':
+                again = patch_again(body)            # 2026-12-23 ONE PRESS: the very same Prepare, pressed again while it runs
+                if again is not None:
+                    return self._send(200, {'job': again})
                 slot, changes, oe, pk = body['slot'], body['changes'], body.get('outfitEditor') or None, body.get('pocket') or None
                 cp = body.get('completion') or None
                 tr = body.get('trophies') or None    # 2026-12-10 Trial: trophies by name (engine/trophies.py)
@@ -12508,10 +12598,10 @@ class H(BaseHTTPRequestHandler):
                 if body.get('cosmetics'):            # 2.2.0 Trial: the shop's grillz, nails, make-up, piercings (engine/cosmetics.py), never dropped (test_patch_route.py)
                     more['cosmetics'] = body['cosmetics']
                 if body.get('maskWheel'):            # 2026-12-16 Trial: mascot heads and masks on the item wheel (engine/maskwheel.py)
-                    return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel'], **more))})
+                    return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel'], **more))})
                 if more:
-                    return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, **more))})
-                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp))})
+                    return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, **more))})
+                return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp))})
             if path == '/api/own_now':           # 2026-12-23 ONEFIG: what "Back to" gives, from the save that Prepare makes (nothing written)
                 return self._send(200, own_now(body.get('slot'), body.get('who')))
             if path == '/api/prepare_check':     # 2.2.0: the same body, every step, nothing written: what Prepare would say
@@ -12685,6 +12775,14 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.3.0': [   # 2026-12-24 Custom Build (the owner: "photocopy ... our theme", "Send to PS5 ... so they know", "only XO codes", "18 plus ... always toggle it off")
+        ('New', 'Custom Build (Trial): all places of the body on the left, their pieces with pictures, and a big 3D figure.'),
+        ('New', '“NPCs” (Trial) takes the place of Character Swap: over 3,600 people. “Outfits” (Trial): over 13,000. Each card says how much goes on.'),
+        ('New', 'Thousands of photos of clothes, and a search bar in every part: by name, colour or code.'),
+        ('New', 'Paste a code on a box beside the figure: the piece changes at once. You copy XO codes now; others can still be pasted.'),
+        ('Improved', '“Prepare changes” is now “Send to PS5”: much faster, and a second press does no harm. New beside it: “Save as a file”.'),
+        ('New', 'Bikinis, bras and underwear show now. The 18+ switch shows lingerie too; it is off at every start.'),
+    ],
     '2.2.2': [   # 2026-12-24 small repairs after the last long tests
         ('Fixed', 'Niko Bellic (Trial): put on Jason a second time, he no longer takes off Jason’s own teeth grill.'),
         ('Fixed', '3D figure: with only a new face, it stands in your character’s own body, as in the save.'),
@@ -13181,6 +13279,17 @@ WHATS_NEW = {
 # 2026-12-23 (first-time users: the What's new window stayed English in every language): the notes of a version in the page's
 # other nine languages, line for line as in WHATS_NEW (no credits). A version without them shows its English notes.
 WHATS_NEW_WORDS = {
+    '2.3.0': {
+        'zh': ['自定义角色（试用）：左边是身体的所有部位，中间是带图片的单品，还有更大的 3D 人物。', '“NPC”（试用）取代了“角色互换”：3,600 多个人物。“套装”（试用）：13,000 多套。每张卡片都写明能穿上多少。', '几千张衣服照片；每个部分都有搜索栏：可搜名称、颜色或代码。', '在人物旁边的格子里粘贴代码，单品马上更换。现在复制出来的都是 XO 代码；其他代码仍可粘贴。', '“生成修改”改名为“发送到 PS5”：快得多，多按一次也没关系。旁边新增“另存为文件”。', '现在会显示比基尼、文胸和内衣。打开 18+ 开关还会显示情趣内衣；每次启动时它都是关闭的。'],
+        'zh-TW': ['自訂角色（試用）：左邊是身體的所有部位，中間是附圖片的單品，還有更大的 3D 人物。', '「NPC」（試用）取代了「角色互換」：3,600 多個人物。「套裝」（試用）：13,000 多套。每張卡片都寫明能穿上多少。', '幾千張衣服照片；每個部分都有搜尋列：可搜名稱、顏色或代碼。', '在人物旁邊的格子裡貼上代碼，單品馬上更換。現在複製出來的都是 XO 代碼；其他代碼仍可貼上。', '「產生修改」改名為「傳送到 PS5」：快得多，多按一次也沒關係。旁邊新增「另存為檔案」。', '現在會顯示比基尼、胸罩和內衣。開啟 18+ 開關還會顯示情趣內衣；每次啟動時它都是關閉的。'],
+        'ja': ['カスタムビルド（お試し）：左に体のすべての場所、まん中に写真つきのアイテム、そして大きな 3D の人形。', '「NPC」（お試し）が「キャラクター入れ替え」の代わりになりました：3,600 人以上。「衣装」（お試し）：13,000 以上。どれだけ着られるかはカードに出ます。', '服の写真が何千枚も増え、どの場所にも検索バーが付きました：名前、色、コードで探せます。', '人形の横の枠にコードを貼り付けると、そのアイテムがすぐに替わります。コピーされるのは XO コードになりました。ほかのコードも貼り付けられます。', '「変更を作成」は「PS5 に送る」になりました：ずっと速く、2 回押しても大丈夫です。その横に「ファイルとして保存」もあります。', 'ビキニ、ブラ、下着も表示されます。18+ スイッチをオンにするとランジェリーも表示されます（起動のたびにオフになります）。'],
+        'ko': ['커스텀 빌드(시험판): 왼쪽에 몸의 모든 부위, 가운데에 사진이 있는 아이템, 그리고 더 커진 3D 모형이 있어요.', '“NPC”(시험판)가 “캐릭터 교체”를 대신해요: 3,600명 이상. “의상”(시험판): 13,000벌 이상. 얼마나 입혀지는지 카드에 나와요.', '옷 사진 수천 장이 생겼고, 모든 부분에 검색창이 있어요: 이름, 색, 코드로 찾아요.', '모형 옆 칸에 코드를 붙여넣으면 아이템이 바로 바뀌어요. 이제 복사되는 코드는 XO 코드예요. 다른 코드도 붙여넣을 수 있어요.', '“수정본 만들기”는 이제 “PS5로 보내기”예요: 훨씬 빠르고, 두 번 눌러도 괜찮아요. 옆에 “파일로 저장”도 새로 생겼어요.', '이제 비키니, 브라, 속옷이 보여요. 18+ 스위치를 켜면 란제리도 보여요. 시작할 때마다 꺼져 있어요.'],
+        'es': ['Personaje a medida (prueba): a la izquierda todas las zonas del cuerpo, sus prendas con fotos y una figura 3D grande.', '“NPC” (prueba) sustituye a “Cambio de personaje”: más de 3600 personas. “Atuendos” (prueba): más de 13 000. Cada tarjeta dice cuánto se puede poner.', 'Miles de fotos de ropa y un buscador en cada sección: por nombre, color o código.', 'Pega un código en una casilla junto a la figura y la prenda cambia al instante. Ahora copias códigos XO; los demás aún se pueden pegar.', '“Preparar cambios” ahora es “Enviar a PS5”: mucho más rápido, y pulsarlo dos veces no hace daño. Nuevo al lado: “Guardar como archivo”.', 'Ahora se ven bikinis, sujetadores y ropa interior. El interruptor 18+ muestra también lencería; está apagado en cada inicio.'],
+        'pt-BR': ['Personagem sob medida (teste): à esquerda todas as partes do corpo, as peças com fotos e uma figura 3D grande.', '“NPCs” (teste) entra no lugar da “Troca de personagem”: mais de 3.600 pessoas. “Roupas” (teste): mais de 13.000. Cada cartão diz quanto dá para vestir.', 'Milhares de fotos de roupas e uma busca em cada parte: por nome, cor ou código.', 'Cole um código numa caixa ao lado da figura e a peça muda na hora. Agora você copia códigos XO; os outros ainda podem ser colados.', '“Preparar alterações” agora é “Enviar ao PS5”: muito mais rápido, e tocar duas vezes não faz mal. Novo ao lado: “Salvar como arquivo”.', 'Biquínis, sutiãs e roupas íntimas aparecem agora. A chave 18+ mostra também lingerie; ela fica desligada a cada início.'],
+        'de': ['Eigener Charakter (Test): links alle Stellen des Körpers, dazu ihre Teile mit Fotos und eine große 3D-Figur.', '„NPCs“ (Test) ersetzt den „Charaktertausch“: über 3.600 Personen. „Outfits“ (Test): über 13.000. Jede Karte sagt, wie viel davon geht.', 'Tausende Fotos von Kleidung und eine Suche in jedem Bereich: nach Name, Farbe oder Code.', 'Füg einen Code in ein Feld neben der Figur ein: Das Teil wechselt sofort. Du kopierst jetzt XO-Codes; andere kannst du weiter einfügen.', '„Änderungen vorbereiten“ heißt jetzt „Zur PS5 senden“: viel schneller, und zweimal drücken schadet nicht. Neu daneben: „Als Datei speichern“.', 'Bikinis, BHs und Unterwäsche sind jetzt da. Der 18+-Schalter zeigt auch Dessous; er ist bei jedem Start aus.'],
+        'fr': ['Perso sur mesure (essai) : à gauche toutes les zones du corps, leurs pièces avec photos, et une grande figurine 3D.', '« PNJ » (essai) remplace « Échange de personnage » : plus de 3 600 personnes. « Tenues » (essai) : plus de 13 000. Chaque carte dit ce qui passe.', 'Des milliers de photos de vêtements et une recherche dans chaque partie : par nom, couleur ou code.', 'Collez un code sur une case à côté de la figurine : la pièce change aussitôt. Vous copiez maintenant des codes XO ; les autres se collent toujours.', '« Préparer les modifications » devient « Envoyer sur PS5 » : bien plus rapide, et deux clics ne gênent pas. À côté : « Enregistrer en fichier ».', 'Bikinis, soutiens-gorge et sous-vêtements s’affichent maintenant. L’interrupteur 18+ montre aussi la lingerie ; il est désactivé à chaque démarrage.'],
+        'ru': ['Свой персонаж (тест): слева все места тела, рядом вещи с фото и большая 3D-фигура.', '«NPC» (тест) вместо «Смены персонажа»: больше 3600 человек. «Наряды» (тест): больше 13 000. На карточке видно, сколько из этого наденется.', 'Тысячи фото одежды и поиск в каждом разделе: по имени, цвету или коду.', 'Вставьте код в окошко рядом с фигурой, и вещь сразу сменится. Теперь копируются коды XO; другие по-прежнему можно вставлять.', '«Подготовить изменения» теперь называется «Отправить на PS5»: намного быстрее, а второе нажатие не мешает. Рядом новое: «Сохранить как файл».', 'Теперь видны бикини, бюстгальтеры и бельё. Переключатель 18+ показывает и эротическое бельё; при каждом запуске он выключен.'],
+    },
     '2.2.2': {
         'zh': ['Niko Bellic（试用）：再次换给 Jason 时，不再摘掉 Jason 自己的牙套。', '3D 人物：只换脸时，身体是角色自己的身体，和存档里一样。', '3D 人物：Kodak 带上他的衣服时，显示存档里真正会有的样子：他的项链，配你自己的衣服。'],
         'zh-TW': ['Niko Bellic（試用）：再次換給 Jason 時，不再摘掉 Jason 自己的牙套。', '3D 人物：只換臉時，身體是角色自己的身體，和存檔裡一樣。', '3D 人物：Kodak 帶上他的衣服時，顯示存檔裡真正會有的樣子：他的項鍊，配你自己的衣服。'],

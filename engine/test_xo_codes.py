@@ -30,6 +30,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+DATA = Path(os.environ.get('AXO_TESTDATA') or HERE / 'testdata')   # (a git worktree has no testdata of its own)
 sys.path.insert(0, str(HERE))
 sys.stdout.reconfigure(errors='replace')
 import xo_codes as X              # noqa: E402
@@ -76,7 +77,8 @@ def a():
     check(len(X.WAYS) == 15 and len(set(X.WAYS)) == 15 and BASE not in X.WAYS and X.WAYS[:3] == ('1e2f0834', 'cf0f312f', 'd0e9dcbf') and X.WAYS[-1] == 'fb4bee45',
           'A the table of ways never changes')
     rnd, looks, rows, miss = random.Random(220), sorted((v[0], v[1]) for v in X._looks().values()), [], []
-    check(len(X._looks()) == len(__import__('characters').looks()), 'A every look has a number of its own', len(X._looks()))
+    ch = __import__('characters')                            # (the heads of "Faces & heads" have numbers too since 2.2.0)
+    check(len(X._looks()) == len(ch.looks()) + len(ch.heads()), 'A every look and every head has a number of its own', len(X._looks()))
     for i in range(3000):
         n, kits, name = rnd.randint(0, 1), outfit(rnd, 24 if i % 5 == 0 else 9), rnd.choice(NAMES)
         look = rnd.choice([y for x, y in looks if x == n]) if i % 4 == 0 else None
@@ -244,7 +246,7 @@ def d():
     check(len(p) == 1 and p[0]['kind'] == 'outfit' and p[0]['name'] == 'Night rider' and norm(p[0]['read']['kits']) == norm(q[0]['read']['kits']), 'D Paste a code: the outfit', norm(p))
     p, q = got(one, 0), got('0x4F04EC27', 0)
     check(norm(p) == norm(q) and len(p) == 1, 'D Paste a code: one piece', norm(p))
-    b0 = (HERE / 'testdata' / 'learn' / 'save02.dat').read_bytes()
+    b0 = (DATA / 'learn' / 'save02.dat').read_bytes()
     p, q = (share_route.detect(b0, t, 0, True)['items'] for t in (X.expand(one, 'sg', True), '0x4F04EC27'))
     check(norm(p) == norm(q) and p[0]['kind'] == 'piece', 'D Paste a code: one piece, with a save open', norm(p))
     p = got(X.make(0, kits[:2], '', 'vicki'), 0)

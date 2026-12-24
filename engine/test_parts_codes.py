@@ -833,6 +833,13 @@ try:
                 return fh.status, json.loads(fh.read())
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read() or b'{}')
+    def ours(got, want):
+        # 2026-12-24 (the owner: only XO codes can be copied) the route's answer is the reader's with OUR code of the very same parts in it, and no code of another tool anywhere
+        import xo_more
+        w, code = json.loads(json.dumps(want)), got.get('code') or ''
+        rest = lambda d: {x: y for x, y in d.items() if x not in ('code', 'length', 'short')}
+        return (code.startswith('XOPARTS1-') and xo_more.back(code) == (w['code'], None) and rest(got) == rest(w) and got.get('length', len(code)) == len(code)
+                and not got.get('short') and 'SGP' not in json.dumps(got))
     s_, j = post('/api/share_read', {'text': C3})
     check(s_ == 200 and j == json.loads(json.dumps(P.read(C3))), 'G POST /api/share_read: a parts code', (s_, j))
     if FILES:
@@ -840,12 +847,12 @@ try:
         check(s_ == 200 and j == json.loads(json.dumps(P.fits(b, C3))) and len(j['cars']) == 28 and j['cars'][-1]['k'] is None, 'G POST /api/share_parts_fit', (s_, str(j)[:200]))
         k = next(c['k'] for c in j['cars'] if c['k'] and code_of(P.car_code, b, c['k']) == 'ok')
         s_, j = post('/api/share_parts_code', {'slot': SLOT, 'key': k})
-        check(s_ == 200 and j == json.loads(json.dumps(P.car_code(b, k))) and P.decode(j['code'])['items'], 'G POST /api/share_parts_code', (s_, j))
+        check(s_ == 200 and ours(j, P.car_code(b, k)) and P.decode(P.car_code(b, k)['code'])['items'], 'G POST /api/share_parts_code gives our own code of the same parts', (s_, j))
         same = next(c['k'] for c in nv.my_cars(P._state(b)) if c['k'] and code_of(P.car_code, b, c['k']) == 'share_no_parts')
         check([post('/api/share_parts_code', {'slot': SLOT, 'key': x})[1].get('error') for x in ('nothex', None, 'ffffffff', same)]
               == ['bad_request', 'bad_request', 'stale_item', 'share_no_parts'], 'G its refusals: a bad key, no such car, a car as it comes')
         s_, j = post('/api/share_build_code', {'slot': SLOT, 'pick': k + '|r=' + H(RIMLIST[0])})
-        check(s_ == 200 and j == json.loads(json.dumps(P.build_code(b, k + '|r=' + H(RIMLIST[0])))), 'G POST /api/share_build_code', (s_, j))
+        check(s_ == 200 and ours(j, P.build_code(b, k + '|r=' + H(RIMLIST[0]))), 'G POST /api/share_build_code gives our own code of the same parts', (s_, j))
         check(post('/api/share_parts_fit', {'slot': SLOT, 'code': C3, 'id': 'akane'})[1] == json.loads(json.dumps(P.fits(b, C3, 'akane'))), 'G POST /api/share_parts_fit with the car open in the Car Studio')
         check(post('/api/share_build_code', {'slot': SLOT})[1].get('error') == 'bad_request', 'G a build without a pick is refused')
         check([post('/api/share_parts_fit', {'slot': SLOT, 'code': x})[1].get('error') for x in (None, 'hello', C3[:-2] + 'ZZ', 'SGP7-AAA')]

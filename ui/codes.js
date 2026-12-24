@@ -10,6 +10,7 @@
 //            wardrobe row at its next save.
 //   worn(n)  a name typed into the search ("Dook", "Mandy", "police"): a short list "Worn by Dook" under the normal results
 //            (POST /api/npc_pieces): each piece with its code, its kind, a copy button and the same badge. Display only.
+//            2026-12-24: the button copies our own code of the piece (XO1, ui/xo-codes.js), never the game's bare number.
 // app.js gives its helpers (ctx) and the Clothes page's state (wardUi), draws card(n) and worn(n), and asks click() first.
 // Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
 // GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
@@ -93,9 +94,11 @@ window.CodesCard = ctx => {
     if (wornQ() === q) ctx.paint();
   }
   const GROUPS = ['tops', 'full', 'bottoms', 'feet', 'under', 'acc', 'other'];
+  const ours = p => window.XOCodes?.make(p.body === 'jason' ? 1 : 0, [[p.id, '44e21c90']]) || '';
   function row(p) {
+    const own = ours(p);
     const H = p.id.toUpperCase(), badge = [t('cdNpcTag'), bodyWord({made:p.body === 'lucia' ? who(0) : p.body === 'jason' ? who(1) : '', other:p.body === 'other'}), seen(p.console, false, p.tryon)].filter(Boolean).join(' · ');
-    return `<li class="cw-row"><code class="cw-code">${esc(H)}</code><span class="cw-t"><b>${esc(p.kind)}</b><small>${esc(t('cdGroup_' + (GROUPS.includes(p.group) ? p.group : 'other')))} · ${esc(badge)}</small></span><button type="button" class="cw-copy" data-action="codeCopy" data-code="${esc(H)}" aria-label="${x('cdCopy', {code:H})}" title="${x('cdCopy', {code:H})}">${esc(t('cdCopyBtn'))}</button></li>`;
+    return `<li class="cw-row"><code class="cw-code">${esc(H)}</code><span class="cw-t"><b>${esc(p.kind)}</b><small>${esc(t('cdGroup_' + (GROUPS.includes(p.group) ? p.group : 'other')))} · ${esc(badge)}</small></span>${own ? `<button type="button" class="cw-copy" data-action="codeCopy" data-code="${esc(own)}" aria-label="${x('cdCopy', {code:own})}" title="${x('cdCopy', {code:own})}">${esc(t('cdCopyBtn'))}</button>` : ''}</li>`;
   }
   function worn() {
     const q = wornQ();
@@ -120,7 +123,7 @@ window.CodesCard = ctx => {
   }
   function click(action, el) {
     if (action !== 'codeCopy') return false;
-    if (/^[0-9A-F]{8}$/.test(el.dataset.code || '')) void copyCode(el.dataset.code);
+    if (/^XO1-[LJ]-[0-9A-Z-]+$/.test(el.dataset.code || '')) void copyCode(el.dataset.code);
     return true;
   }
   return {card, worn, click};

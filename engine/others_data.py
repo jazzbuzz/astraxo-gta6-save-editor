@@ -28,6 +28,8 @@ def folder():
 LISTS = {'npc_card_data': ('npc_card', ('LOOKS', 'STORY', 'WHERE')), 'npc_codes_data': ('npc_codes', ('MODELS', 'ALONE')),
          'animals_data': ('animals', ('XENO_PARTS', 'XENO_NPC', 'SAVES', 'ANY', 'WORN', 'WHEEL', 'OUTFIT', 'LOOK')),
          'sitepieces_data': ('sitepieces', ('SHA', 'DATA_Z')), 'crowd_data': ('crowd', ('PEOPLE',)),
+         'allparts_data': ('allparts', ('PLACES', 'CARDS')),
+         'allpeople_data': ('allpeople', ('CODES', 'GROUPS', 'PEOPLE', 'FACES', 'OUTFITS', 'IDEAS', 'LOOKS')),
          'npcindexdata': ('npcindex', ('PEOPLE', 'PIECES', 'OUTFIT_SEEN', 'COUNTS')), 'barber_more': ('barber_more', ('BEARDS',))}
 FOLDER = None           # tests set another folder here before a data module is imported (engine/test_others_data.py)
 MISSING = []            # the names whose file was missing or unreadable in this run

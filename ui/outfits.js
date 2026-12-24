@@ -293,12 +293,14 @@
 
   // ---- the page ------------------------------------------------------------------------------------------------------------
   // its tabs: Create your outfit first (2.0.2, the owner: "it have to be Create your outfit and make it first"), Outfits, My wardrobe
+  // 2026-12-24 Custom Build (the owner: "name Lucia and Jason like female and male"): Female / Male on the person buttons; another character's look keeps its name
+  const sexName = (h, w) => { const nm = h.whoName ? h.whoName(w) : h.who[w], v = h.t(w ? 'nlMale' : 'nlFemale'); return nm === h.who[w] && typeof v === 'string' && v && !/^nl(?:Fe)?[Mm]ale$/.test(v) ? v : nm; };
   function bar(h, n) {
     const M = model(h, n), c = M?.N ? count(h, n) : null, plus = c ? c.coming - c.going : 0, all = M ? M.looks.length : 0;
     const tab = (id, ic, word, k) => `<button type="button" role="tab" class="oz-tab${S.tab === id ? ' on' : ''}" id="oz-tab-${id}" data-action="ozTab" data-tab="${id}" aria-selected="${S.tab === id}" aria-controls="oz-pane">${h.icon(ic)}<span>${h.esc(word)}</span>${k}</button>`;
     // 2.1.8 (the owner: "the save has to detect Vicki"): a character with another character's look is shown as that look, its
     // face (or first letters) and name, with "on Lucia" under it (h.whoFace, h.whoName, h.whoSub: app.js lookTag)
-    const people = h.chars().map(w=>{ const sub = h.whoSub?.(w) || ''; return `<button type="button" class="oz-who${w === n ? ' on' : ''} ${w ? 'who-j' : 'who-l'}${sub ? ' oz-who-look' : ''}" data-action="ozWho" data-who="${w}" aria-pressed="${w === n}">${h.whoFace ? h.whoFace(w) : h.face(w)}<span>${h.esc(h.whoName ? h.whoName(w) : h.who[w])}${sub ? ` <small>${h.esc(sub)}</small>` : ''}</span></button>`; }).join('');
+    const people = h.chars().map(w=>{ const sub = h.whoSub?.(w) || ''; return `<button type="button" class="oz-who${w === n ? ' on' : ''} ${w ? 'who-j' : 'who-l'}${sub ? ' oz-who-look' : ''}" data-action="ozWho" data-who="${w}" aria-pressed="${w === n}">${h.whoFace ? h.whoFace(w) : h.face(w)}<span>${h.esc(sexName(h, w))}${sub ? ` <small>${h.esc(sub)}</small>` : ''}</span></button>`; }).join('');
     return `<div class="oz-bar" id="oz-bar"><div class="oz-people" role="group" aria-label="${h.esc(h.t('whoLabel'))}">${people}</div><div class="oz-tabs" role="tablist" aria-label="${h.esc(h.t('ozName'))}">${tab('make', 'edit', h.t('ozMake'), '')}${tab('looks', 'hanger', h.t('ozName'), all ? `<small>${h.money(all)}</small>` : '')}${tab('mine', 'grid', h.t('ozMine'), c ? `<small>${c.used}/${c.limit}</small>${plus ? `<em>${plus > 0 ? '+' + plus : '−' + -plus}</em>` : ''}` : '')}</div><button type="button" class="oz-paste" id="oz-paste" data-action="ccPaste">${h.icon('plus')}<span>${h.esc(h.t('ozPaste'))}</span></button></div>`;
   }
   function inner(h) {
@@ -386,7 +388,7 @@
     const msg = S.msg && S.msg.id === v.id ? `<p class="oz-state ${S.msg.kind}" role="status">${h.icon(S.msg.kind === 'ok' ? 'check' : 'alert')}<span>${h.esc(S.msg.text)}</span></p>` : '';
     const libNote = code && h.lib ? `<p class="oz-state warn" role="status">${h.icon('info')}<span>${h.esc(h.lib)}</span></p>` : '';
     const list = v.look, most = list.length > 12 && !S.every ? 10 : list.length;
-    const part = y => `<li><span class="oz-pp" aria-hidden="true">${cloth(h, n, y)}</span><span>${h.esc(pieceName(n, y[0], y[1]) || h.t('ozNameless'))}</span>${window.ShareHub?.piece?.(h, n, y[0], pieceName(n, y[0], y[1])) || ''}</li>`;   // 2.1.8 HOOK: each piece's own code, Copy all, Copy for Discord (ui/sharehub.js)
+    const part = y => `<li><span class="oz-pp" aria-hidden="true">${cloth(h, n, y)}</span><span>${h.esc(pieceName(n, y[0], y[1]) || h.t('ozNameless'))}</span>${window.ShareHub?.piece?.(h, n, y[0], pieceName(n, y[0], y[1]), y[1]) || ''}</li>`;   // 2.1.8 HOOK: each piece's own code, Copy all, Copy for Discord (ui/sharehub.js)
     const parts = list.length ? `<div class="oz-parts-h"><b>${h.esc(pieces(h, v.count))}</b>${window.ShareHub?.pieces?.(h, n, list) || ''}</div><ul class="oz-pieces">${list.slice(0, most).map(part).join('')}</ul>${most < list.length ? `<button type="button" class="oz-btn" data-action="ozEvery"><span>${h.esc(h.tv('ozSeeAll', {n:list.length}))}</span></button>` : ''}` : '';
     const note = (v.p?.ownTrial || v.own) && typeof v.p?.note === 'string' && v.p.note ? `<p class="oz-note">${h.esc(v.p.note)}</p>` : v.g ? `<p class="oz-note">${h.esc(h.tv('ozGameHow', {who:name, n:v.g.n}) + (v.g.note ? ' ' + v.g.note + '.' : ''))}</p>` : '';
     const offNote = v.p && !v.x && h.lookOff(n) ? `<p class="oz-note">${h.esc(h.lookOff(n))}</p>` : '';

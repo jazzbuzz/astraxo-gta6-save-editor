@@ -1,0 +1,104 @@
+/* Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+   GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines. */
+/* 2026-12-24 Custom Build (Trial): the Wardrobe tab (ui/npc-wardrobe.js): My looks side by side, Save slots. Night and neon: pink Female, blue Male. */
+.nlr{--nl-c:255,79,154;display:flex;flex-direction:column;gap:12px;min-width:0;color:var(--ink)}
+.nlr [data-who="jason"]{--nl-c:64,156,255}
+.nlr-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.nlr-find{flex:0 1 300px}
+#nlr-body{display:flex;flex-direction:column;gap:12px;min-width:0}
+.nlr .nlw-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+.nlr .nlw-btn .ico{width:16px;height:16px;flex:none}
+.nlr .nlw-btn.primary{background:linear-gradient(120deg,rgba(var(--nl-c),1),rgba(var(--nl-c),.68));color:#fff;box-shadow:0 6px 18px -8px rgba(var(--nl-c),.9)}
+.nlr .nlw-btn.danger{background:rgba(255,80,96,.22);box-shadow:inset 0 0 0 1px rgba(255,110,120,.6)}
+.nlr .nlw-chip[data-who="lucia"].on{background:rgba(255,79,154,.9)}
+.nlr .nlw-chip[data-who="jason"].on{background:rgba(64,156,255,.9)}
+.nlr-who{font-style:normal;font-weight:700;color:rgb(255,120,180)}
+.nlr-who[data-who="jason"]{color:rgb(120,185,255)}
+.nlr-empty{display:flex;flex-direction:column;align-items:center;gap:14px;margin:8vh auto;max-width:460px;text-align:center;color:var(--muted);line-height:1.5}
+.nlr-empty p{margin:0}
+.nlr-msg{margin:0;padding:9px 14px;border-radius:12px;background:rgba(80,220,160,.12);color:#9ff0cf;font-size:14px;line-height:1.4}
+.nlr-msg.bad{background:rgba(255,90,110,.13);color:#ffb3bd}
+.nlr-hint{margin:-4px 0 0;color:var(--muted);font-size:12.5px;text-align:right}
+/* the line of looks */
+.nlr-strip{display:flex;gap:14px;overflow-x:auto;overflow-y:hidden;padding:6px 4px 12px;scroll-snap-type:x proximity;cursor:grab;outline:0;scrollbar-width:thin;overscroll-behavior-x:contain}
+.nlr-strip.drag{cursor:grabbing;scroll-snap-type:none;user-select:none}
+.nlr-strip.drag .nlr-pick{pointer-events:none}
+.nlr-strip:focus-visible{box-shadow:0 0 0 2px rgba(var(--nl-c),.7);border-radius:16px}
+.nlr-card{position:relative;flex:0 0 168px;scroll-snap-align:center;border-radius:18px;background:radial-gradient(120% 80% at 50% 0,rgba(var(--nl-c),.2),transparent 62%),rgba(255,255,255,.045);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);transition:transform .15s ease,box-shadow .15s ease}
+.nlr-card.on{transform:translateY(-3px);box-shadow:inset 0 0 0 2px rgba(var(--nl-c),.95),0 12px 30px -14px rgba(var(--nl-c),.9)}
+.nlr-pick{display:flex;flex-direction:column;align-items:stretch;gap:4px;width:100%;padding:10px 10px 12px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:inherit}
+.nlr-pick strong{display:block;font-size:14px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nlr-pick small{color:var(--muted);font-size:12px}
+.nlr-pick:focus-visible{outline:2px solid rgb(var(--nl-c));outline-offset:-2px;border-radius:18px}
+.nlr-heart{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-size:17px;line-height:1;cursor:pointer}
+.nlr-heart.on{color:rgb(255,79,154)}
+.nlr-heart:hover{background:rgba(0,0,0,.65)}
+.nlr-photo,.nlr-shape{position:relative;display:block;aspect-ratio:3/4;width:100%;border-radius:12px;overflow:hidden;background:linear-gradient(180deg,rgba(var(--nl-c),.18),rgba(0,0,0,.25))}
+.nlr-photo .lkb-minepic,.nlr-photo svg{display:block;width:100%;height:100%}
+.nlr-shape svg{position:absolute;inset:8% 22% 0;width:56%;height:92%;fill:rgba(var(--nl-c),.42)}
+.nlr-face{position:absolute;left:50%;top:5%;width:34%;transform:translateX(-50%)}
+.nlr-face .lkb-face{display:block;width:100%;aspect-ratio:1;border-radius:50%;overflow:hidden;box-shadow:0 0 0 2px rgba(var(--nl-c),.8)}
+.nlr-face .lkb-face b{display:none}
+.nlr-face .lkb-face svg{display:block;width:100%;height:100%}
+/* the look seen closer */
+.nlr-closer{display:grid;grid-template-columns:minmax(120px,170px) 1fr;gap:18px;padding:14px;border-radius:18px;background:radial-gradient(90% 90% at 0 0,rgba(var(--nl-c),.16),transparent 60%),rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.nlr-big .nlr-photo,.nlr-big .nlr-shape{border-radius:14px}
+.nlr-about{display:flex;flex-direction:column;gap:8px;min-width:0}
+.nlr-about h4{margin:0;font-size:20px;line-height:1.2;overflow-wrap:anywhere}
+.nlr-sub{margin:0;color:var(--muted);font-size:13.5px}
+.nlr-list{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none;max-height:150px;overflow:auto}
+.nlr-list li{padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.07);font-size:12.5px;line-height:1.3}
+.nlr-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+.nlr-lab{font-size:13px;color:var(--muted)}
+.nlr-ren{width:100%;max-width:360px;min-height:40px;padding:8px 12px;border:0;border-radius:12px;background:rgba(0,0,0,.34);color:var(--ink);font:inherit;box-shadow:inset 0 0 0 1px rgba(var(--nl-c),.6)}
+/* save slots */
+.nlr-slots{display:flex;flex-direction:column;gap:10px}
+.nlr-slots h4{display:flex;align-items:center;gap:9px;margin:4px 0 0;font-size:16px}
+.nlr-slots h4 small{color:var(--muted);font-size:12.5px;font-weight:600}
+.nlr-slots h4 .who-face{display:inline-block;width:28px;height:28px;border-radius:50%;overflow:hidden;box-shadow:0 0 0 2px rgba(var(--nl-c),.8)}
+.nlr-slots h4 .who-face :is(img,svg){width:100%;height:100%}
+.nlr-slotgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.nlr-slot{display:flex;flex-direction:column;gap:7px;min-width:0;padding:11px;border-radius:16px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.nlr-slot.edited{box-shadow:inset 0 0 0 2px rgba(var(--nl-c),.85)}
+.nlr-slot.free{background:rgba(255,255,255,.025)}
+.nlr-slothead{display:flex;justify-content:space-between;gap:6px;font-size:13px}
+.nlr-slot strong{font-size:14px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nlr-slot small{color:var(--muted);font-size:12px;line-height:1.35}
+.nlr-pcs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;min-height:56px}
+.nlr-pcs.none{display:grid;place-items:center;border-radius:12px;background:rgba(0,0,0,.18);color:var(--muted)}
+.nlr-pcs.none .ico{width:24px;height:24px;opacity:.6}
+.nlr-pc{position:relative;display:grid;place-items:center;aspect-ratio:1;border-radius:10px;overflow:hidden;background:rgba(0,0,0,.25);font-size:12px;font-weight:700;color:var(--muted)}
+.nlr-pc .pic-box,.nlr-pc .nl-pic,.nlr-pc .pic-hit{width:100%;height:100%;margin:0}
+.nlr-pc svg{display:block;width:100%;height:100%}
+.nlr-pc .pic-none{display:none}
+.nlr-ph .ico{width:20px;height:20px;opacity:.55}
+.nlr-slot .nlr-btns .nlw-btn{flex:1 1 auto;min-height:36px;padding:6px 10px;font-size:13px}
+.nlr-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:16px;background:rgba(0,0,0,.22)}
+.nlr-foot p{margin:0;color:var(--muted);font-size:13.5px}
+.nlr-foot .nlr-btns{margin:0}
+.nlr-note{margin:0;color:var(--muted)}
+.nlr :is(button,input):focus-visible{outline:2px solid rgb(var(--nl-c));outline-offset:2px}
+@media (max-width:760px){
+  .nlr-card{flex-basis:132px}
+  .nlr-closer{grid-template-columns:110px 1fr;gap:12px;padding:10px}
+  .nlr-about h4{font-size:17px}
+  .nlr-slotgrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+  .nlr-find{flex:1 1 100%}
+  .nlr-hint{text-align:left}
+}
+@media (max-width:420px){.nlr-closer{grid-template-columns:1fr}.nlr-big{max-width:160px}}
+@media (prefers-reduced-motion:reduce){.nlr-card{transition:none}}
+@media (forced-colors:active){.nlr-card,.nlr-slot{border:1px solid CanvasText}.nlr-card.on{outline:2px solid Highlight}}
+.nlr-slot.free .nlr-pcs{min-height:40px}
+/* the page in a narrow column of the studio (not only on a narrow screen) */
+.nlr{container-type:inline-size}
+.nlr-slotgrid{grid-template-columns:repeat(auto-fill,minmax(165px,1fr))}
+@container (max-width:460px){
+  .nlr-closer{grid-template-columns:1fr;gap:10px;padding:10px}
+  .nlr-big{width:min(150px,60%)}
+  .nlr-card{flex-basis:138px}
+  .nlr-find{flex:1 1 100%}
+  .nlr-hint{text-align:left}
+  .nlr-about h4{font-size:17px}
+}

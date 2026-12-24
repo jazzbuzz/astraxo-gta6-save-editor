@@ -395,6 +395,8 @@ window.SaveDemo = (() => {
       Object.assign(out, JSON.parse(JSON.stringify(CAR_EDITOR_DEMO_225.rules))); out.guns = JSON.parse(JSON.stringify(CAR_EDITOR_DEMO_225.guns)); for (const [h, o] of Object.entries(CAR_EDITOR_DEMO_225.cars)) out.cars[h] = {...(out.cars[h] || {}), ...o};      // 2.1.25
       return out; }
     if (kind === 'careditor_car') return Object.hasOwn(D.ids, id) ? {ok:true,id,w:D.base[id] || CAR_EDITOR_DEMO_218.base[id] || ''} : {ok:false,error:'not_found'};
+    if (kind === 'share_ours') return window.SaveDemoShare.ours(body?.text);                 // 2026-12-24 a part of the editor is copied as our code
+    if (kind === 'share_read') return window.SaveDemoShare.preset(body?.text);
     return {ok:false,error:'bad_kind'};
   }
   const GARAGE = [{i:2,model:'cheetah2',id:'cheetah2',name:"'95 Grotti Cheetah",pic:'cheetah2',credit:'via XenoKing'},{i:7,model:'emerus',id:'emerus',name:'Progen Emerus',pic:'emerus',credit:'via XenoKing'},
@@ -1445,12 +1447,12 @@ window.SaveDemoShare = (base => {
 })(window.SaveDemoShare);
 
 // 2026-12-16 Easy sharing (Trial): POST /api/share_scan in the demo. Every code of a text in its order (engine/sharescan.py
-// scan): the read of a code (sharecodes.read, above), a body code (SGBODY1-, AXBODY1-) as it stands, or why it can't be read.
+// scan): the read of a code (sharecodes.read, above), a body code (SGBODY1-, XOBODY1-, AXBODY1-) as it stands, or why it can't be read.
 // The same code twice, or its long and short form, is one. A name: the words before the code on its line, else after "<-",
 // else the line above with no code; Markdown, "(edited)" and :emoji: go. At most 60 codes; more says how many are left
 window.SaveDemoShare = (base => {
   const HEAD = /\s[\u2014-]\s.*\d{1,2}:\d{2}\s*(?:[AP]M)?\s*$/i;   // a Discord header: name — Yesterday at 6:26 PM
-  const CODE = /(?<![A-Za-z0-9_\/-])(?:SG(?:V|P)?\d{1,3}-[A-Za-z0-9_-]+|(?:SG|AX)BODY\d-[0-9A-Fa-f.]+)/g;
+  const CODE = /(?<![A-Za-z0-9_\/-])(?:SG(?:V|P)?\d{1,3}-[A-Za-z0-9_-]+|XO(?:CAR|PARTS|FIT)?\d{1,3}-[0-9A-Z-]*[0-9A-Z]|(?:SG|AX)BODY\d-[0-9A-Fa-f.]+|XOBODY\d-[0-9A-Z-]*[0-9A-Z])/g;
   const tidy = s => String(s || '').replace(/\(edited\)|:[a-z0-9_]+:|[*_`>#~|]|@\S+/gi, ' ').replace(/^(?:outfit\s*name|name|code|outfit\s*code|car\s*code|body\s*code)\s*:?\s*$/i, '').replace(/[\s:=\-–—]+$/g, '').replace(/^[\s:=\-–—]+/g, '').replace(/^(?:outfit\s*name|name)\s*:\s*/i, '').replace(/\s+/g, ' ').trim().slice(0, 60);
   function scan(text) {
     const t = String(text ?? '').replace(/[\u2010-\u2015\u2212]/g, '-');
@@ -1465,8 +1467,8 @@ window.SaveDemoShare = (base => {
         if (!title) { const after = /^\s*(?:<-|-|\()\s*([^)]+)/.exec(line.slice(m.index + code.length)); title = after ? tidy(after[1]) : ''; }
         for (let k = n - 1; !title && k >= 0 && k >= n - 3; k--) { if (CODE.test(lines[k])) { CODE.lastIndex = 0; break; } CODE.lastIndex = 0; if (!HEAD.test(lines[k])) title = tidy(lines[k]); }
         let item;
-        if (/^(?:SG|AX)BODY/i.test(code)) item = {title, kind:'body', code, at:m.index};
-        else { try { const r = base.read(code); item = {title, kind:r.kind, code, at:m.index, read:r}; } catch (e) { item = {title, kind:'bad', code, at:m.index, problem:e?.code || 'share_bad_code'}; } }
+        if (/^(?:SG|AX|XO)BODY/i.test(code)) item = {title, kind:'body', code, at:m.index};
+        else { try { const r = base.read(code); item = {title, kind:r.kind, code, at:m.index, read:r}; } catch (e) { item = {title, kind:'bad', code, at:m.index, problem:/^XO/.test(code) ? 'share_checksum' : e?.code || 'share_bad_code'}; } }
         const id = item.read?.code || item.code;
         if (seen.has(id)) continue;
         seen.add(id); total++;
@@ -1476,6 +1478,51 @@ window.SaveDemoShare = (base => {
     return {kind:'many', items, more:total - items.length};
   }
   return Object.freeze({...base, scan});
+})(window.SaveDemoShare);
+// 2026-12-24 ONLY XO CODES ARE GIVEN OUT (the owner: "Only they can paste, but people they can't copy. Only they can copy XO codes"): the
+// demo does what the engine does (engine/app.py _ours and _xo, engine/xo_more.py). Every maker gives our own code; a pasted one of ours is
+// read; the other tool's codes are read as before. An outfit of up to 24 pieces is a real XO1 (ui/xo-codes.js); XOFIT1, XOCAR1 and
+// XOPARTS1 are made up here, the same for the same thing, and read back only here. give(code): our code of one of theirs, '' for none
+window.SaveDemoShare = (base => {
+  const ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', BASE = '44e21c90', mine = new Map(), theirs = new Map();   // ours -> theirs, and back
+  const HEAD = /(?<![A-Za-z0-9_\/-])X[O0](?:(?:CAR|PARTS|FIT)\d{1,3}-[0-9A-Z]+|\d{1,3}-[LJ]-[0-9A-Z]+(?:-[0-9A-Z]+)*)/gi;
+  const made = (head, code) => { let x = 7, out = ''; for (const ch of code) x = (x * 31 + ch.charCodeAt(0)) >>> 0; for (let i = 0; i < 64; i++) { x = (Math.imul(x, 1103515245) + 12345) >>> 0; out += ABC[(x >>> 16) % 32]; } return `${head}-${out}`; };
+  function give(code) {
+    const c = String(code || ''); if (!c || /^X[O0]/i.test(c)) return c;
+    let r; try { r = base.read(c); } catch { return ''; }
+    if (theirs.has(r.code)) return theirs.get(r.code);
+    const kits = r.kind === 'outfit' ? r.kits.map(k=>[k.item, k.state]) : null, name = r.labelName && r.labelName !== 'Outfit' ? r.labelName : '';
+    const own = (kits && window.XOCodes?.make(r.nth, kits, {name})) || made(kits ? 'XOFIT1' : r.kind === 'parts' ? 'XOPARTS1' : 'XOCAR1', r.code);
+    theirs.set(r.code, own); mine.set(own, r.code);
+    return own;
+  }
+  // an XO1 code of clothes this page made (one piece, what is worn): its pieces, checked by making it again
+  function opened(code) {
+    const m = /^XO1-([LJ])-([0-9A-Z-]+)$/.exec(code), X = window.XOCodes; if (!m || !X) return '';
+    const bits = [...m[2].replace(/-/g, '')].map(z=>Math.max(0, ABC.indexOf(z)).toString(2).padStart(5, '0')).join(''); let at = 0;
+    const num = k => { const v = parseInt(bits.slice(at, at + k) || '0', 2); at += k; return v; }, hex = () => num(32).toString(16).padStart(8, '0');
+    const n = num(5), named = num(1), look = num(1), kits = [], who = 'LJ'.indexOf(m[1]); if (look || !n) return '';
+    for (let i = 0; i < n; i++) { const id = hex(); let st = BASE; if (num(1)) { const w = num(4); st = w === 15 ? hex() : X.WAYS[w] || ''; } kits.push([id, st]); }
+    let name = ''; if (named) { const k = num(5) + 1; name = decodeURIComponent(Array.from({length:k}, ()=>'%' + num(8).toString(16).padStart(2, '0')).join('')); }
+    if (X.make(who, kits, {name}) !== code) return '';
+    const was = base.kitsCode({who, kits}).code; mine.set(code, was); return was;
+  }
+  // the text with every code of ours as the readers behind know it, and whether one of them can't be read
+  function back(text) {
+    let lost = false;
+    const t = String(text ?? '').replace(/[\u2010-\u2015\u2212]/g, '-').replace(HEAD, m=>{ const c = m.toUpperCase().replace(/^X0/, 'XO'); let was = mine.get(c) || ''; if (!was) try { was = opened(c); } catch { /* damaged */ } if (!was) lost = true; return was || m; });
+    return [t, lost];
+  }
+  const open = (text, fn) => { const [t, lost] = back(text); try { return fn(t); } catch (e) { throw lost && e?.code === 'share_not_code' ? {code:'share_checksum', detail:''} : e; } };
+  // POST /api/share_ours: a text as it may be copied. A car parts code of the Car Editor's own maker, which this demo's reader does not know, gets a
+  // made-up code too and reads back in the Car Editor (preset)
+  const THEIRS = /(?<![A-Za-z0-9_\/-])SG(?:[VP]\d{1,3}-|\d{1,3}-[LJ]-)[0-9A-Za-z_-]+/gi;
+  const ours_ = text => { let left = 0; return {text:String(text ?? '').replace(THEIRS, c=>{ let r = give(c); if (!r && /^SGP[1-3]-/i.test(c)) { r = made('XOPARTS1', c.toUpperCase()); mine.set(r, c); } if (!r) left++; return r; }), left_out:left}; };
+  const preset = text => { const [t] = back(text), m = /SGP[1-3]-[0-9A-Z-]+/i.exec(t); if (!m) throw {code:'share_not_code', detail:''}; return {kind:'parts', code:m[0]}; };
+  const ours = r => { const code = give(r.code); return {...r, code, short:null, ...('length' in r ? {length:code.length} : {}), ...('saveGarage' in r ? {saveGarage:null} : {})}; };
+  const maker = k => b => ours(base[k](b));
+  return Object.freeze({...base, give, ours:ours_, preset, read:text=>open(text, base.read), scan:text=>open(text, base.scan), apply:b=>open(b?.text, text=>base.apply({...b, text})), partsFit:(text, id)=>open(text, t=>base.partsFit(t, id)),
+    picks:()=>({picks:base.picks().picks.map(p=>({...p, code:give(p.code)}))}), outfitCode:maker('outfitCode'), lookCode:maker('lookCode'), kitsCode:maker('kitsCode'), carCode:maker('carCode'), partsCode:maker('partsCode'), buildCode:maker('buildCode')});
 })(window.SaveDemoShare);
 // 2026-12-16 Clothes of characters (Trial, ui/npcwear.js), 2.1.9 NPC clothes: /api/npcwear's shape, made from engine/npcwear.py
 // offers() (Dook's outfit and his two other jeans, 7 more pieces of Jason's and 7 of Lucia's; states cut short). Both wear their

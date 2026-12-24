@@ -214,7 +214,9 @@ window.NpcWearTab = ctx => {
       return `<div class="nwp" id="nw-page">${S.error ? `<div class="bx-none">${icon('alert')}<b>${esc(S.error)}</b></div>` : `<p class="nwp-say" role="status">${trial()}<span>${x('nwLoading')}</span></p><div class="bx-grid nwp-grid" aria-busy="true">${'<div class="cl-skel skeleton"></div>'.repeat(8)}</div>`}</div>`;
     }
     const n = whoNow();
-    const who = [0, 1].map(w=>`<button type="button" class="cl-w${w === n ? ' on' : ''}" data-action="nwWho" data-who="${w}" aria-pressed="${w === n}">${ctx.face ? ctx.face(w) : ''}${esc(WHO[w])} <small>${pick[w].size ? '+' + pick[w].size : ''}</small></button>`).join('');
+    // 2026-12-24 Custom Build (the owner: "name Lucia and Jason like female and male"): Female / Male on the two buttons
+    const sex = w => { const v = typeof ctx.t === 'function' ? ctx.t(w ? 'nlMale' : 'nlFemale') : ''; return typeof v === 'string' && v && !/^nl(?:Fe)?[Mm]ale$/.test(v) ? v : WHO[w]; };
+    const who = [0, 1].map(w=>`<button type="button" class="cl-w${w === n ? ' on' : ''}" data-action="nwWho" data-who="${w}" aria-pressed="${w === n}">${ctx.face ? ctx.face(w) : ''}${esc(sex(w))} <small>${pick[w].size ? '+' + pick[w].size : ''}</small></button>`).join('');
     const search = `<div class="bx-search">${icon('search')}<input id="nw-q" type="search" placeholder="${x('nwSearch')}" aria-label="${x('nwSearch')}" autocomplete="off" spellcheck="false" value="${esc(S.q)}">${S.q ? `<button type="button" class="cl-x" data-action="nwQClear" aria-label="${x('nwQClear')}">${icon('x')}</button>` : ''}</div>`;
     return `<div class="nwp" id="nw-page"><div class="bx-top cl-top nwp-top"><div class="cl-who" role="group" aria-label="${esc(t('whoLabel'))}">${who}</div>${search}</div>${tabsHtml(n)}${sayHtml(n)}${roomHowHtml(n)}${legsHtml(n)}${placesHtml(n)}`
       + `<div class="bx nwp-bx"><div class="bx-side nwp-side" id="nw-groups" role="group" aria-label="${x('nwGroups')}">${groupsHtml(n)}</div><div class="bx-main" id="nw-main">${mainHtml(n)}</div></div></div>`;

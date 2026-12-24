@@ -40,11 +40,13 @@ module.exports = async function swapPageChecks({createHarness, check, Element, S
   // ---- the page itself, in the demo; row: more fields for Lucia's row of the first save; looks: a change of the demo's looks; studio: the Studio
   // was open before (its host has the page's own object: next(n) is what the page hands to Prepare)
   const CS = ['look-builder.locales.js', 'body-tattoos.js', 'look-parts.locales.js', 'look-parts.js', 'npc-parts.locales.js', 'npc-parts.js', 'studio.locales.js', 'studio.js', 'ai-detect.js', 'sharehub.locales.js', 'sharehub.js'];
+  // (2026-12-23 the owner: "let's remove the characters swap": it has no tab any more; every way to it (Characters > All NPCs, a link, the search) opens it in the studio)
+  const toPage = g => g.root.querySelector('#cat-characters') ? g.click('#cat-characters') : g.dispatch('click', new Element('button', {'data-action':'edCat', 'data-cat':'characters'}, g.doc));
   async function make({row = null, looks = null, lang = 'en', scene = 'edit', parts = true, studio = false} = {}) {
     const g = createHarness(true, new Map(), false, '&ch=1', false, [], parts ? [...STUDIO_JS.filter(f=>!CS.includes(f)), ...CS] : undefined), D = g.sandbox.SaveDemo;
     g.sandbox.SaveDemo = {...D, create:id=>{ const f = {...D.create(id)}; f.state = JSON.parse(J(f.state)); const r = f.state.slots?.[0]?.items?.find(i=>i.kind === 'characters' && i.inv === 0); if (r && row) Object.assign(r, row); if (looks && f.state.characters?.looks) looks(f.state.characters.looks); return f; }};
     g.language(lang);
-    g.scenario(scene); await settle(); if (studio) { g.click('#cat-lookbuilder'); await settle(); } g.click('#cat-characters'); await settle();
+    g.scenario(scene); await settle(); if (studio) { g.click('#cat-lookbuilder'); await settle(); } toPage(g); await settle();
     const el = id=>g.doc.getElementById(id), Q = s=>g.root.querySelector(s), force = (action, data = {}) => g.dispatch('click', new Element('button', {'data-action':action, ...Object.fromEntries(Object.entries(data).map(([k, v])=>['data-' + k, String(v)]))}, g.doc));
     const tick = async (id, on) => { const c = el(id); c.checked = on; g.dispatch('change', c); await settle(); };
     const sent = async () => { g.sandbox.SaveDemoSent = null; g.click('[data-action="patch"]'); await settle(); return (g.sandbox.SaveDemoSent?.changes || []).filter(x=>x.src === 'characters'); };   // the real press (the page goes on to Upload)
@@ -76,10 +78,10 @@ module.exports = async function swapPageChecks({createHarness, check, Element, S
     check(txt(el('ch-side-0')).includes(fill(C.nowOwn, {who:'Lucia'})) && txt(el('ch-side-1')).includes(fill(C.nowOwn, {who:'Jason'})), 'Swap page: who is on now stands on the switch too');
     X.force('chPick', {who:0, look:'mandy'}); await settle(); check(!hid(el('ch-part-0')) && on('ch-0-mandy'), 'Swap page: a pick made for the other one (a search, AI Detection) brings that one into view'); }
   { const X = await make({studio:true}), {el, press, on} = X, view = () => [0, 1].filter(n=>!hid(el('ch-part-' + n)) && on('ch-side-' + n)).join();
-    const first = view(); await press('#cat-lookbuilder'); await press('#lkb-who-1'); await press('#cat-characters');
+    const first = view(), to = async () => { toPage(X.g); await settle(); }, top = () => X.g.sandbox.LookBuilder._state.n; await press('#cat-lookbuilder'); await press('#lkb-who-1'); await to();
     check(first === '0' && view() === '1', 'Swap page: Jason chosen in the Character Studio: this page opens on Jason as well', [first, view()]);
-    await press('#ch-side-0'); await press('#cat-lookbuilder'); await press('#cat-characters');
-    check(view() === '0', '... and a character chosen here stays while the Studio keeps its own', view()); }
+    await press('#ch-side-0'); const both = [view(), top()]; await press('#cat-lookbuilder'); await to();
+    check(both.join() === '0,0' && view() === '0' && top() === 0, '... and a character chosen here is the Studio’s too: never two switches that say different things', [both, view(), top()]); }
 
   // ---- 4. the bar of whoever is picked, and its x
   { const X = await make(), {el, press, on, C, rl, g} = X, W = g.sandbox.ShareHub.words('en');

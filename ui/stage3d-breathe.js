@@ -16,6 +16,12 @@
   const KEY = 'astra.stage3d.breathe', FPS = 12, PERIOD = 4500;
   // bone -> [axis 'x' | 'z' in the figure's frame, degrees at the top of a breath]; the chest lifts, the shoulders rise a hair
   const MOVE = [['SKEL_Spine5', 'x', -0.55], ['SKEL_Spine6', 'x', -0.45], ['SKEL_L_Clavicle', 'z', 0.9], ['SKEL_R_Clavicle', 'z', -0.9]];
+  // 2026-12-24 FRAME (the NPC Editor's Alive, ui/npc-editor.js): besides breathing the weight goes slowly from one leg to the other and the head turns
+  // now and then: [bone, axis 'x' | 'y' | 'z', degrees at the far end, the time of one whole move in ms]; the move goes both ways (-1 .. 1)
+  const ALIVE = [['SKEL_Pelvis', 'z', 1.6, 7400], ['SKEL_Spine2', 'z', -1.1, 7400], ['SKEL_Neck1', 'y', 4.5, 11300], ['SKEL_Head', 'y', 5.5, 11300], ['SKEL_Head', 'x', 1.2, 8900]];
+  const AKEY = 'astra.stage3d.alive';
+  let alive = (() => { try { return localStorage.getItem(AKEY) === '1'; } catch { return false; } })();
+  function setAlive(x) { alive = !!x; try { localStorage.setItem(AKEY, alive ? '1' : '0'); } catch { /* this session only */ } for (const f of listeners) f(); }
   const REDUCED = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const states = new WeakMap();
   function on() { try { return localStorage.getItem(KEY) !== '0'; } catch { return true; } }
@@ -31,21 +37,31 @@
     return r.bottom > 0 && r.right > 0 && (!H || r.top < H) && (!W || r.left < W);
   }
   // the turn of one breath on the bones: each bone's own rest of now (what the stage set) times a small turn about the figure's axis
-  function apply(stage, s, k) {
+  function apply(stage, s, k, now) {
     const v = stage.v, THREE = stage.THREE, B = v && v.base && v.base.bones; if (!B) return false;
     let moved = false;
-    for (const [name, ax, deg] of MOVE) {
-      const b = B.get(name); if (!b) continue;
+    // (2026-12-24 Alive: the moves of one bone add up; the rest of each bone is taken once per drawing)
+    const list = MOVE.map(([name, ax, deg]) => [name, ax, deg * k]);
+    if (alive && now != null) for (const [name, ax, deg, ms] of ALIVE) list.push([name, ax, deg * Math.sin((now - s.t0) / ms * 2 * Math.PI)]);
+    // 2026-12-24 a garment whose file has another rest for a bone wears its own copy of it (viewer3d.js bindToBase, sgGrafted): the copy takes
+    // the same turn. Without it trousers stood still while the hips in them swayed: the skin came through, up to 2.6 cm off at the feet
+    const copies = new Map(list.map(([name]) => [name, []]));
+    for (const x of v.slots ? v.slots.values() : []) for (const b of (x.root && x.root.userData && x.root.userData.sgGrafted) || []) if (copies.has(b.name) && b.parent && b !== B.get(b.name)) copies.get(b.name).push(b);
+    const fresh = new Set();
+    for (const [name, ax, turn] of list) for (const b of [B.get(name), ...copies.get(name)]) {
+      if (!b) continue;
       let x = s.bones.get(b);
-      if (!x || !b.quaternion.equals(x.set)) { x = {base: b.quaternion.clone(), set: b.quaternion.clone()}; s.bones.set(b, x); }   // the stage set a new pose meanwhile: that is the rest now
-      const a = THREE.MathUtils.degToRad(deg * k), q = new THREE.Quaternion();
+      if (!x || (!fresh.has(b) && !b.quaternion.equals(x.set))) { x = {base: b.quaternion.clone(), set: b.quaternion.clone()}; s.bones.set(b, x); }   // the stage set a new pose meanwhile: that is the rest now
+      if (!fresh.has(b)) { b.quaternion.copy(x.base); fresh.add(b); }
+      const a = THREE.MathUtils.degToRad(turn), q = new THREE.Quaternion();
       // the axis in the bone's parent space: the figure's own x (left-right) or z (front-back)
-      const world = new THREE.Vector3(ax === 'x' ? 1 : 0, 0, ax === 'z' ? 1 : 0), pq = new THREE.Quaternion();
+      const world = new THREE.Vector3(ax === 'x' ? 1 : 0, ax === 'y' ? 1 : 0, ax === 'z' ? 1 : 0), pq = new THREE.Quaternion();
       if (b.parent) b.parent.getWorldQuaternion(pq); const rq = v.base.root.getWorldQuaternion(new THREE.Quaternion());
       world.applyQuaternion(rq).applyQuaternion(pq.invert());
       q.setFromAxisAngle(world.normalize(), a);
-      b.quaternion.copy(q.multiply(x.base)); x.set.copy(b.quaternion); moved = true;
+      b.quaternion.copy(q.multiply(b.quaternion)); x.set.copy(b.quaternion); moved = true;
     }
+    for (const [b, x] of s.bones) if (!fresh.has(b)) { if (b.quaternion.equals(x.set)) b.quaternion.copy(x.base); s.bones.delete(b); }   // (Alive switched off, a piece taken off)
     return moved;
   }
   function rest(stage, s) {
@@ -62,7 +78,7 @@
       const go = on() && !REDUCED() && seen(stage) && stage.shown && !stage.mute && !stage.changing && !stage.basing;
       if (go) {
         const k = (1 - Math.cos((performance.now() - s.t0) / PERIOD * 2 * Math.PI)) / 2;   // 0 .. 1 .. 0
-        try { if (apply(stage, s, k)) { stage.v.render(); s.moving = true; } } catch { rest(stage, s); }
+        try { if (apply(stage, s, k, performance.now())) { stage.v.render(); s.moving = true; } } catch { rest(stage, s); }
         s.timer = setTimeout(tick, 1000 / FPS);
       } else {
         if (s.moving) { rest(stage, s); s.moving = false; try { stage.v.render(); } catch { /* drawn later */ } }
@@ -82,5 +98,7 @@
     b.addEventListener('click', () => { set(!on()); b.setAttribute('aria-checked', String(on())); });
     P.append(b);
   }
-  window.Stage3DBreathe = {start, panel, on, set, _t: {apply, rest, seen, MOVE, states}};
+  // alive() -> on or off; alive(on): the weight and the head move too (kept in this browser, off at first)
+  const aliveFn = x => { if (x === undefined) return alive; setAlive(x); return alive; };
+  window.Stage3DBreathe = {start, panel, on, set, alive: aliveFn, _t: {apply, rest, seen, MOVE, ALIVE, states}};
 })();

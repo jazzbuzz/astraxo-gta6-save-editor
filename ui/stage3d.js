@@ -117,7 +117,9 @@
   // the depth of clothes over clothes (metres): each layer under another INSET deeper, at most MOST; jackets (Save Garage part
   // 'outer') OUTER nearer, as since 2026-12-11. Tuned on the fit test's probe outfits (2026-12-16, part E report: Save Garage's
   // 0.6 cm a layer left a hoodie through a jacket on 9-20 % of the jacket, 2 cm on 1.4 %)
-  const DEPTH = {inset: 0.02, most: 0.04, outer: 0.035};
+  // 2026-12-24 most 6 cm, before 4: under a jacket and a shirt the trousers are 4 cm deeper, and the skin in them was no deeper than they are: it came
+  // through in patches (tight jeans 0dcf56da, thighs). Now the skin is a step under every piece; looked at with sandals, trainers, cuffs
+  const DEPTH = {inset: 0.02, most: 0.06, outer: 0.035};
   // 2.1.11: the index's slots of small pieces that sit on the skin (glasses, earrings and rings are 'accessory'; a chain, a bracelet, a
   // watch): never drawn deeper for a piece over them (stage3d-fit.js layers, opt.flat), or 2 cm put a pair of glasses behind the face
   // 2.2.0: nor hair, beard, brows and lashes. A top's masks name the hair's layer, and 2 cm deeper the skin of the head was drawn over
@@ -126,7 +128,17 @@
   const FACE_HAIR = {brows: [0.16, 0.06, 0.08], lashes: [0.16, 0.05, 0.06]};
   const onFace = (THREE, obj, most) => { const b = new THREE.Box3().setFromObject(obj); if (b.isEmpty()) return false; const d = b.getSize(new THREE.Vector3()); return d.x <= most[0] && d.y <= most[1] && d.z <= most[2]; };
   const CLOTH_RANK = {bottom: 1, top: 2, full: 3, outer: 4};
+  // 2026-12-24 five pieces are filed as 'accessory' in the 3D list and are shoes or trousers by their layer (the long boots 5fbc5b9f with a high heel:
+  // the feet stood flat beside them)
+  const BY_LAYER = {'6593dc29': 'feet', 'bf1f8f5f': 'feet', '64b4d967': 'bottom', 'a9e764eb': 'bottom'};
+  const slotIs = g => g.slot === 'accessory' && BY_LAYER[g.layer] || g.slot;
   const STAND_COVER = {bottom: ['e0622b84'], top: ['b4d9d470'], outer: ['b4d9d470'], full: ['b4d9d470', 'e0622b84']};   // (the upper and lower body's layers)
+  // 2026-12-24 a garment of its own whose file names no masks (59 models: a sweatshirt with 52 colours, cargo shorts, utility pants, track pants, blazers):
+  // nothing told the figure what lies under it, so skin and trousers came through in big patches. It lies over the skin, and over the kinds under it
+  // (stage3d-fit.js layers), by its kind; the legs inside trousers and shorts are hidden by their shape, as under a stand-in. Only what hangs on the
+  // body, at least so high (metres): small things that sit on the skin stay as they are
+  const NO_MASK = 0.3;
+  function highOf(obj) { let lo = Infinity, hi = -Infinity; obj.traverse(o => { const g = o.isMesh && o.geometry; if (!g) return; if (!g.boundingBox) g.computeBoundingBox(); if (g.boundingBox) { lo = Math.min(lo, g.boundingBox.min.y); hi = Math.max(hi, g.boundingBox.max.y); } }); return hi - lo; }
   const ON_SKIN = new Set(['accessory', 'neck', 'bracelet', 'watch', 'hair', 'beard', 'brows', 'lashes']), SKIN_LAYER = 'b4d9d470';   // (the upper body's own)
   // the relaxed stand: the upper arm's direction (x outwards, y down, z forwards), the elbow's bend (inwards,
   // forwards), how far the shoulder drops and the share of the arm's turn the shoulder helpers take (share: the upper
@@ -1062,7 +1074,13 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   // lying on that point, so nothing comes through it. loose: the same for clothes under the piece: a wide shirt whose jacket runs
   // up to 8 cm further inside came out through it. over: skin up to 5 mm outside the piece still counts as under it (the depth offsets
   // hide that much)
-  const COVER = {cell: 0.005, reach: 0.016, min: 0.75, deep: 0.035, loose: 0.08, over: 0.005};
+  // 2026-12-24 long: a piece whose mask names at least so many regions of the lower body (207 in all; long trousers and whole suits 168 to
+  // 236, shorts, skirts and boots at most 146) keeps its whole mask. Loose trousers lost the regions they lie on only in part (min), all skin
+  // there was drawn, and with a shirt and a jacket on, trousers and skin have the same depth (DEPTH.most): the skin came through in patches
+  // (jeans d54afdc2, up to 4 % of the legs). lies still says point by point what is left out, so nothing is cut beside the cloth. leg: in such
+  // a piece a point of the leg is under the cloth also when that hangs up to so far away from it, straight out to the side (level: not the top
+  // of a foot under a hem); through a hole, a slit and below a hem nothing is met, that skin stays
+  const COVER = {cell: 0.005, reach: 0.016, min: 0.75, deep: 0.035, loose: 0.08, over: 0.005, long: 165, leg: 0.12, level: 0.6};
   function maskOf(m) {                          // as viewer3d's maskBits: region n (1-255) is bit n-1 of the hex text
     const out = new Uint8Array(256);
     if (typeof m !== 'string' || !/^[0-9a-f]{1,64}$/i.test(m)) return out;
@@ -1154,9 +1172,11 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       P.fromBufferAttribute(pos, a).applyMatrix4(m); Q.fromBufferAttribute(pos, b).applyMatrix4(m); R.fromBufferAttribute(pos, c).applyMatrix4(m);
     };
     const deep = whole ? COVER.deep : COVER.loose;
+    let far = 0;                                // (a long piece: how far away it may hang)
     const on = p => {                           // the piece lies on this skin point: a cell of it along the skin's normal. 1: over
       for (let t = -COVER.over; t <= D + 1e-9; t += C / 2) if (cells.has(cellKey(X.copy(p).addScaledVector(N, t)))) return 1;
       for (let t = COVER.over + C / 2; t <= D + 1e-9; t += C / 2) if (cells.has(cellKey(X.copy(p).addScaledVector(N, -t)))) return 2;
+      if (far && Math.abs(N.y) < COVER.level) for (let t = D + C / 2; t <= far; t += C / 2) if (cells.has(cellKey(X.copy(p).addScaledVector(N, t)))) return 1;
       return 0;                                 // it, 2: a little inside it
     };
     const inside = p => {                       // or the piece runs further inside: the point would come through it
@@ -1166,7 +1186,8 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     const mark = (at, i, x, p) => { if (x === 3 || at[i] === 3) at[i] = 3; else if (x === 2 || !x && at[i] !== 2 && inside(p)) at[i] = 2; else if (x && !at[i]) at[i] = 1; };
     return hides.map(h => {
       if (!Array.isArray(h) || typeof h[1] !== 'string') return h;
-      const bits = maskOf(h[1]), area = new Float64Array(256), got = new Float64Array(256);
+      const bits = maskOf(h[1]), area = new Float64Array(256), got = new Float64Array(256), long = !!(whole && lies) && h[0] === FOOT_SKIN && bits.reduce((n, x) => n + x, 0) >= COVER.long;
+      far = long ? COVER.leg : 0;
       for (const o of skin) {
         const reg = o.userData.sgLayer === h[0] && o.geometry.getAttribute('color_1');
         if (!reg) continue;
@@ -1191,6 +1212,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         }, now);
         const F = window.Stage3DFit;              // at a hem the skin goes on one triangle further under the cloth
         const all = o.userData.sgIndex || o.geometry.index && o.geometry.index.array;
+        if (at && long && all && F && F.spots) F.spots(o.geometry, all, at, (a, b, c) => !!(bits[r(a)] && bits[r(b)] && bits[r(c)]));   // (2026-12-24 a pocket's slit)
         if (at && (whole || foot) && all && F && F.hem) {
           const pos = now || o.geometry.getAttribute('position');
           F.hem(o.geometry, all, at, (a, b, c) => {
@@ -1202,7 +1224,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
           });
         }
       }
-      if (!whole) return h;
+      if (!whole || long) return h;
       const keep = new Uint8Array(256);
       let same = true;
       for (let n = 1; n < 256; n++) if (bits[n]) { keep[n] = !(area[n] > 0) || got[n] >= MIN * area[n] ? 1 : 0; if (!keep[n]) same = false; }
@@ -2205,7 +2227,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     // what is never drawn deeper for a piece over it: what sits on the skin, and a mask the game files with the skin itself. Every top names
     // that layer, and 2 cm deeper the ends of the wooden demon mask were gone behind the skin, with a bare band in the hair
     onSkin(k) { return ON_SKIN.has(this.slotOf(k)) || this.onHead(k) && itemOf(indexLoaded.get(this.who), this.who, k).layer === SKIN_LAYER; }
-    slotOf(k) { const g = itemOf(indexLoaded.get(this.who), this.who, k); return g ? g.slot : ''; }   // 2.1.11: an NPC clothes piece's too
+    slotOf(k) { const g = itemOf(indexLoaded.get(this.who), this.who, k); return g ? slotIs(g) : ''; }   // 2.1.11: an NPC clothes piece's too
     // a fit error is kept (fitError) and said once in the console, so it is never silent
     fitFail(e) { this.fitError = e; if (!this.fitSaid) { this.fitSaid = true; try { console.warn('3D fit:', e); } catch { /* no console */ } } }
     fitNow() {
@@ -2851,7 +2873,9 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
             // (Earthy Green) showed his thighs through big holes) and 21 of Lucia's. The skin right under it is hidden by its shape (stage3d-fit.js
             // cover, coverOnly), never by a mask: what it does not cover stays
             if (s) s.coverOnly = x.g.similar === true && STAND_COVER[x.g.slot] && !(x.g.hides || []).some(h => Array.isArray(h) && /[1-9a-f]/i.test(String(h[1] || ''))) ? STAND_COVER[x.g.slot] : null;
-            if (s) s.rank = CLOTH_RANK[x.g.slot] || 0;   // (2026-12-23 stage3d-fit.js overOf: which piece lies over which)
+            if (s) s.rank = CLOTH_RANK[slotIs(x.g)] || 0;   // (2026-12-23 stage3d-fit.js overOf: which piece lies over which)
+            if (s) s.noMask = STAND_COVER[x.g.slot] && !(x.g.hides || []).some(realHide) && highOf(obj) >= NO_MASK ? STAND_COVER[x.g.slot] : null;   // (2026-12-24 NO_MASK)
+            if (s && s.noMask && x.g.slot === 'bottom') s.coverOnly = s.noMask;
             if (s && s.coverOnly && x.g.slot === 'bottom') s.root.traverse(o => { if (o.isMesh) o.userData.s3dLoose = true; });   // (stage3d-fit.js covered: loose)
             if (s && !s.bound && !hairFile(k) && x.g.slot !== 'hair' && x.g.slot !== 'beard') { try { holdRigid(this.THREE, v, s.root); } catch (e) { this.fitFail(e); } }   // 2.1.11: a plain piece at an arm follows it
             this.files.set(k, fileOf(x));
@@ -2934,6 +2958,23 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     }
     // 2026-12-23 the eye picture r (eyePicture) on the eye material of the body on show, or (null) the file's own again (eyeMaps)
     eyesOn(r) { const v = this.v; return v && v.base ? eyeMaps(this.THREE, v.base.root, r) : 0; }
+    // 2026-12-24 FRAME (the NPC Editor's Glow, ui/npc-editor.js fig.eyeGlow): the eyes light up a little with their own picture; only on the figure, never in a
+    // save. Off: each eye material's own light again. Called again after a new body or another eye picture (the light follows the picture on show)
+    eyeGlow(on) {
+      this.eyeGlowOn = !!on; const v = this.v; if (!v || !v.base) return 0;
+      let n = 0;
+      v.base.root.traverse(o => { if (!o.isMesh) return; for (const m of [].concat(o.material || [])) {
+        if (!m || !EYE.mat.test(m.name || '') || !m.emissive) continue;
+        const ud = m.userData || (m.userData = {});
+        if (!ud.s3dGlow) ud.s3dGlow = {c: m.emissive.clone(), map: m.emissiveMap || null, k: m.emissiveIntensity};
+        const g = ud.s3dGlow, map = on ? m.map || null : g.map;
+        if (on) { m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = 0.9; } else { m.emissive.copy(g.c); m.emissiveIntensity = g.k; }
+        if (m.emissiveMap !== map) { m.emissiveMap = map; m.needsUpdate = true; }
+        n++;
+      } });
+      try { this.draw(); } catch { /* drawn with the next picture */ }
+      return n;
+    }
     // tattoos (2026-12-17, ui/stage3d-ink.js): what is wanted is kept; a body that comes later gets them when it is on show
     setInk(who, list) { this.inkWant = {who, list: Array.isArray(list) ? list : []}; return this.inkNow(); }
     // 2026-12-22 the body sliders on this figure (ui/stage3d-body.js): values {slider name: -1..1} or null; kept over every later setLook

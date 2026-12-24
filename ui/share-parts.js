@@ -1,7 +1,8 @@
 'use strict';
-// 2026-12-11 Car parts codes and share files (Trial): the part of Share codes (ui/share.js) for Save Garage's parts codes
-// SGP1, SGP2 and SGP3 and for its files with several outfits or cars (the formats: Save Garage by NotHGM, GPL-3.0; how they
-// work is told in engine/partscode.py and engine/sharefiles.py).
+// 2026-12-11 Car parts codes and share files (Trial): the part of Share codes (ui/share.js) for car parts codes and for Save
+// Garage's files with several outfits or cars (the formats: Save Garage by NotHGM, GPL-3.0; how they work is told in
+// engine/partscode.py and engine/sharefiles.py). 2026-12-24: the codes made and copied here are ours (XOPARTS1, engine/xo_more.py);
+// pasting takes these and SGP1, SGP2 and SGP3.
 // Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
 // GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
@@ -192,7 +193,7 @@
   // h.studioParts(set, now): the parts of a code become this car's choices, as clicks on them would; false: nothing changed.
   // car: the one everything else here belongs to; made: its code, for the picks it was made of; ask: the box for a code
   const U = {car:null, sel:'', busy:'', made:null, msg:null, ask:false, text:''};
-  const WHOLE = /(?:^|[^A-Za-z0-9_\/-])SGV\s*\d{1,3}\s*-/i;      // the code of a whole car: Share codes adds it
+  const WHOLE = /(?:^|[^A-Za-z0-9_\/-])(?:SGV|X[O0]\s?CAR)\s*\d{1,3}\s*-/i;      // the code of a whole car: Share codes adds it
   function studio(h) {
     const o = h.studioNow?.();
     if (!o) return '';
@@ -200,7 +201,7 @@
     const made = U.made?.pick === o.pick ? U.made : null, off = made?.off.length ? `<p class="muted small">${h.esc(h.tv('shpOff', {list:made.off.join(', ')}))}</p>` : '';
     return `<div class="st-share">${h.button(h.t('shcCopy'), 'shpBuild', 'ghost small-btn', !!U.busy)}${h.button(h.t('shcTabPaste'), 'shpTake', 'ghost small-btn', !!U.busy)}`
       + (made ? `<input id="shp-built" class="text-input mono st-code" readonly spellcheck="false" aria-label="${h.esc(h.t('shpMade'))}" value="${h.esc(made.code)}">${off}` : '')
-      + `${studioSaid(h)}${U.ask ? `<div class="shp-in"><input id="shp-take" class="text-input mono" maxlength="32000" autocomplete="off" spellcheck="false" placeholder="SGP3-…" aria-label="${h.esc(h.t('shcPasteLabel'))}" value="${h.esc(U.text)}">${h.button(h.t('shcRead'), 'shpTakeIn', 'small-btn', !!U.busy || !U.text.trim())}</div>` : ''}</div>`;
+      + `${studioSaid(h)}${U.ask ? `<div class="shp-in"><input id="shp-take" class="text-input mono" maxlength="32000" autocomplete="off" spellcheck="false" placeholder="XOPARTS1-…" aria-label="${h.esc(h.t('shcPasteLabel'))}" value="${h.esc(U.text)}">${h.button(h.t('shcRead'), 'shpTakeIn', 'small-btn', !!U.busy || !U.text.trim())}</div>` : ''}</div>`;
   }
   function studioSaid(h) {
     const m = U.msg;

@@ -2,7 +2,7 @@
 // GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 'use strict';
 // 2026-12-11 The words of the Garage page (ui/garage-page.js) in the ten languages of ui/locales.js. {n}, {u}: numbers;
-// {car}: a car's name; {button}: the words on the Prepare changes button. Every language has every key (ui/selftest.cjs).
+// {car}: a car's name; {button}: the words on the Send to PS5 button. Every language has every key (ui/selftest.cjs).
 window.GARAGE_COPY = {
   en: {putTitle:'Put a car here', putSearch:'Search a car by name', putNone:'No more garage cars to add.', putNote:'A copy of a real car, parked exactly in this spot. A trial until you test it on your PS5.', xClose:'Close', revMove:'{car}: {from} → {to} spot {n}', revGone:'{car}: removed from your save', revNew:'{car}: new in {to} spot {n}', revNewCar:'New car', tGone:'{car} will leave your save', tStreet:'Undo a swap first: one car out on the street has to stay', tAdded:'{car} added to your Scooter app', tTaken:'That spot is taken by a car that is being replaced or added.',
     tabGarage:'Garage', tabApp:'Scooter Bros app', tabUps:'Upgrades', tabProps:'Homes & more garages',

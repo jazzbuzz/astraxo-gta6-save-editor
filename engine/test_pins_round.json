@@ -5,22 +5,45 @@
    "H": [
     [
      "if nw or body.get('npcDress'):       # 2026-12-16 Trial: clothes of characters as well, 2.1.8 Wear now over a look too",
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel'], **more))})",
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, **more))})",
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp))})",
      "more = {'why': e.why, 'piece': e.piece} if hasattr(e, 'why') else {}"
     ],
     [
+     "H._send_webp(self, data)",
+     "",
+     "def _send_webp(self, data):",
+     "if path.startswith(('/pic/gt/', '/pic/x/')):    # 2026-12-23 Custom Build: a piece's exact picture (engine/allparts.py names and checks it)",
+     "import allparts",
+     "data = allparts.picture(path)",
+     "return self._send_webp(data) if data else self._send(404, {'error': 'not_found'})",
      "if nw or body.get('npcDress') or body.get('wearNow') or body.get('cosmetics') or body.get('autoFix'):       # 2026-12-16 Trial: clothes of characters as well, 2.1.8 Wear now over a look too",
      "if path == '/api/outfit_fig_left':   # 2026-12-23 BRIDGE (ROUND5 B3): the greyed ready outfits as the studio's figure can wear them (read only)",
      "return self._send(200, outfit_fig_left(body.get('slot'), body.get('who')))",
      "if path == '/api/npc_card':          # 2026-12-22 AI Detection: the card of a look or a piece (no save read)",
      "return self._send(200, npc_card_route(body))",
+     "if path in ('/api/save_as_file', '/api/open_dropped'):     # 2026-12-24 (Trial): the prepared save as a copy in Documents; a save dropped on the page",
+     "import save_file",
+     "return self._send(200, save_file.route(sys.modules[__name__], path, body))",
+     "if path == '/api/share_ours':        # 2026-12-24 only XO codes are given out: a text before it is copied",
+     "return self._send(200, share_ours(body.get('text')))",
+     "if path.startswith('/api/all_'):     # 2026-12-23 Custom Build (Trial): every part, NPC and outfit (engine/allparts.py), read only",
+     "return self._send(200, all_route(path, body))",
      "if path == '/api/any_piece':         # 2026-12-22 HOOK Paste anything (Trial): engine/anypiece.py, read only",
      "return self._send(200, any_piece(body.get('text'), body.get('who'), body.get('slot'), body.get('limit'), body.get('save')))",
+     "again = patch_again(body)            # 2026-12-23 ONE PRESS: the very same Prepare, pressed again while it runs",
+     "if again is not None:",
+     "return self._send(200, {'job': again})",
      "if body.get('wearNow'):              # 2.2.0 Trial: Wear it now, everything together (engine/wear_now.py), never dropped",
      "more['wearnow'] = body['wearNow']",
      "if body.get('autoFix'):              # 2026-12-22 Trial: Fix it for me's repairs (engine/autofix.py), never dropped",
      "more['autofix'] = body['autoFix']",
      "if body.get('cosmetics'):            # 2.2.0 Trial: the shop's grillz, nails, make-up, piercings (engine/cosmetics.py), never dropped (test_patch_route.py)",
      "more['cosmetics'] = body['cosmetics']",
+     "return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel'], **more))})",
+     "return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, **more))})",
+     "return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp))})",
      "if path == '/api/own_now':           # 2026-12-23 ONEFIG: what \"Back to\" gives, from the save that Prepare makes (nothing written)",
      "return self._send(200, own_now(body.get('slot'), body.get('who')))",
      "if path == '/api/prepare_check':     # 2.2.0: the same body, every step, nothing written: what Prepare would say",
@@ -35,9 +58,33 @@
      "more['car'] = e.car"
     ]
    ],
+   "H._send_rim": [
+    [
+     "self.send_response(200)",
+     "for k, v in (('Content-Type', 'image/webp'), ('Content-Length', str(len(data))), ('Cache-Control', 'max-age=31536000, immutable'),",
+     "('X-Content-Type-Options', 'nosniff')):",
+     "self.send_header(k, v)",
+     "self.end_headers(); self.wfile.write(data)"
+    ],
+    [
+     "H._send_webp(self, data)"
+    ]
+   ],
+   "H.do_GET": [
+    [],
+    [
+     "if path.startswith(('/pic/gt/', '/pic/x/')):    # 2026-12-23 Custom Build: a piece's exact picture (engine/allparts.py names and checks it)",
+     "import allparts",
+     "data = allparts.picture(path)",
+     "return self._send_webp(data) if data else self._send(404, {'error': 'not_found'})"
+    ]
+   ],
    "H.do_POST": [
     [
      "if nw or body.get('npcDress'):       # 2026-12-16 Trial: clothes of characters as well, 2.1.8 Wear now over a look too",
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel'], **more))})",
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, **more))})",
+     "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp))})",
      "more = {'why': e.why, 'piece': e.piece} if hasattr(e, 'why') else {}"
     ],
     [
@@ -46,14 +93,27 @@
      "return self._send(200, outfit_fig_left(body.get('slot'), body.get('who')))",
      "if path == '/api/npc_card':          # 2026-12-22 AI Detection: the card of a look or a piece (no save read)",
      "return self._send(200, npc_card_route(body))",
+     "if path in ('/api/save_as_file', '/api/open_dropped'):     # 2026-12-24 (Trial): the prepared save as a copy in Documents; a save dropped on the page",
+     "import save_file",
+     "return self._send(200, save_file.route(sys.modules[__name__], path, body))",
+     "if path == '/api/share_ours':        # 2026-12-24 only XO codes are given out: a text before it is copied",
+     "return self._send(200, share_ours(body.get('text')))",
+     "if path.startswith('/api/all_'):     # 2026-12-23 Custom Build (Trial): every part, NPC and outfit (engine/allparts.py), read only",
+     "return self._send(200, all_route(path, body))",
      "if path == '/api/any_piece':         # 2026-12-22 HOOK Paste anything (Trial): engine/anypiece.py, read only",
      "return self._send(200, any_piece(body.get('text'), body.get('who'), body.get('slot'), body.get('limit'), body.get('save')))",
+     "again = patch_again(body)            # 2026-12-23 ONE PRESS: the very same Prepare, pressed again while it runs",
+     "if again is not None:",
+     "return self._send(200, {'job': again})",
      "if body.get('wearNow'):              # 2.2.0 Trial: Wear it now, everything together (engine/wear_now.py), never dropped",
      "more['wearnow'] = body['wearNow']",
      "if body.get('autoFix'):              # 2026-12-22 Trial: Fix it for me's repairs (engine/autofix.py), never dropped",
      "more['autofix'] = body['autoFix']",
      "if body.get('cosmetics'):            # 2.2.0 Trial: the shop's grillz, nails, make-up, piercings (engine/cosmetics.py), never dropped (test_patch_route.py)",
      "more['cosmetics'] = body['cosmetics']",
+     "return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel'], **more))})",
+     "return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, **more))})",
+     "return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp))})",
      "if path == '/api/own_now':           # 2026-12-23 ONEFIG: what \"Back to\" gives, from the save that Prepare makes (nothing written)",
      "return self._send(200, own_now(body.get('slot'), body.get('who')))",
      "if path == '/api/prepare_check':     # 2.2.0: the same body, every step, nothing written: what Prepare would say",
@@ -611,6 +671,43 @@
      "r = dict(r, xoMore=more)                    # 2026-12-23 SHARE: the clothes go in here; what else the code holds is named, for the Studio"
     ]
    ],
+   "share_build_code": [
+    [
+     "return _share_parts(slot_file, 'build_code', pick)"
+    ],
+    [
+     "return _ours(_share_parts(slot_file, 'build_code', pick))"
+    ]
+   ],
+   "share_car_code": [
+    [
+     "\"\"\"/api/share_car_code {slot, key}: the SGV1 code of one car of the open save (read only).\"\"\"",
+     "return S.car_code(b, key)"
+    ],
+    [
+     "\"\"\"/api/share_car_code {slot, key}: our code of one car of the open save (read only).\"\"\"",
+     "import xo_more",
+     "r = S.car_code(b, key)",
+     "return _ours(r, xo_more.car(r['car'], r['code']))"
+    ]
+   ],
+   "share_car_parts": [
+    [
+     "return share_route.car_parts(_slot_bytes(slot), key, pick)"
+    ],
+    [
+     "r = _ours(share_route.car_parts(_slot_bytes(slot), key, pick))",
+     "return dict(r, parts=[_ours(x) for x in r['parts']])"
+    ]
+   ],
+   "share_card_code": [
+    [
+     "\"\"\"/api/share_card_code {who, look}: a look of the Characters page as an AXNPC1 code (share_route.card_code; no save read)."
+    ],
+    [
+     "\"\"\"/api/share_card_code {who, look}: a look of the Characters page as an XONPC1 code (share_route.card_code; no save read)."
+    ]
+   ],
    "share_detect": [
     [
      "return share_route.detect(_slot_bytes(slot) if slot else None, text, who if type(who) is int else None,",
@@ -628,6 +725,76 @@
      "r['items'] = whole + [x for x in r['items'] if not (x.get('kind') == 'bad' and x.get('problem') == 'share_not_code')]",
      "r['n'] = len(r['items'])",
      "return r"
+    ]
+   ],
+   "share_kits_code": [
+    [
+     "\"\"\"/api/share_kits_code {who, kits, label, flag}: the SG1 code of the outfit as it is on the page now, also before it is",
+     "return lookcodes.kits_code(who, kits, label, flag)"
+    ],
+    [
+     "\"\"\"/api/share_kits_code {who, kits, label, flag}: our code of the outfit as it is on the page now, also before it is",
+     "return _ours(lookcodes.kits_code(who, kits, label, flag))"
+    ]
+   ],
+   "share_look_code": [
+    [
+     "\"\"\"/api/share_look_code {who, look}: the SG1 code of an outfit of our own lists ('n57' of the game's outfit list, 'p12' a",
+     "return lookcodes.code(who, look)"
+    ],
+    [
+     "\"\"\"/api/share_look_code {who, look}: our code of an outfit of our own lists ('n57' of the game's outfit list, 'p12' a",
+     "return _ours(lookcodes.code(who, look))"
+    ]
+   ],
+   "share_outfit_code": [
+    [
+     "\"\"\"/api/share_outfit_code {slot, who, outfit}: the SG1 code of one outfit slot of the open save (read only).\"\"\"",
+     "return S.outfit_code(b, who, outfit)"
+    ],
+    [
+     "\"\"\"/api/share_outfit_code {slot, who, outfit}: our code of one outfit slot of the open save (read only).\"\"\"",
+     "return _ours(S.outfit_code(b, who, outfit))"
+    ]
+   ],
+   "share_outfit_codes": [
+    [
+     "return S.outfit_codes(b, who, outfits)"
+    ],
+    [
+     "r = S.outfit_codes(b, who, outfits)",
+     "return dict(r, outfits=[_ours(x) if x.get('code') else x for x in r['outfits']])"
+    ]
+   ],
+   "share_parts_code": [
+    [
+     "\"\"\"/api/share_parts_code {slot, key}: the SGP3 code of an owned car's parts that differ from its plain build.\"\"\"",
+     "return _share_parts(slot_file, 'car_code', key)"
+    ],
+    [
+     "\"\"\"/api/share_parts_code {slot, key}: our code of an owned car's parts that differ from its plain build.\"\"\"",
+     "return _ours(_share_parts(slot_file, 'car_code', key))"
+    ]
+   ],
+   "share_parts_fit": [
+    [
+     "\"\"\"/api/share_parts_fit {slot, code, id}: an SGP code on every owned car the Car Studio can change and on the plain new car"
+    ],
+    [
+     "\"\"\"/api/share_parts_fit {slot, code, id}: a car parts code (ours, or an SGP one) on every owned car the Car Studio can change and on the plain new car",
+     "try:",
+     "code = _xo(code) if isinstance(code, str) else code",
+     "except _share()[1] as e:",
+     "raise _share_fail(e)"
+    ]
+   ],
+   "share_picks": [
+    [
+     "return {'picks': _share()[0].picks()}"
+    ],
+    [
+     "import xo_more",
+     "return {'picks': [dict(x, code=xo_more.give(x['code']) or '') for x in _share()[0].picks()]}"
     ]
    ],
    "share_read": [
@@ -1906,12 +2073,20 @@
    ],
    "card_code": [
     [
-     "if not isinstance(look, str) or not any(x['id'] == look and x['inv'] == inv for x in CH.looks()):"
+     "\"\"\"/api/share_card_code {who, look}: a look of our Characters page as an AXNPC1 code (no save is read): {'code', 'who',",
+     "'look', 'name', 'n', 'dressed', 'pieces': [{'id', 'group'}], 'trial'}. Its face, hair and body are the card's, its clothes",
+     "the card's outfit (when there are 24 or fewer: an AXNPC1 code holds no more). Pasted, npc_ids.match says it is that very card",
+     "if not isinstance(look, str) or not any(x['id'] == look and x['inv'] == inv for x in CH.looks()):",
+     "pieces = [{'id': k, 'group': g, 'name': npc_ids.piece(who, k).get('name') or ''} for g in NPC_GROUPS for k, _ in npc[g]]"
     ],
     [
+     "\"\"\"/api/share_card_code {who, look}: a look of our Characters page as an XONPC1 code (no save is read): {'code', 'who',",
+     "'look', 'name', 'n', 'dressed', 'pieces': [{'id', 'state', 'group', 'name'}], 'trial'}. Its face, hair and body are the card's, its clothes",
+     "the card's outfit (when there are 24 or fewer: an XONPC1 code holds no more). Pasted, npc_ids.match says it is that very card",
      "if not isinstance(look, str) or not any(x['id'] == look and x['inv'] == inv for x in CH.looks() + CH.heads()):",
      "if (inv, look) in CH._ONLY:                              # 2.2.0 FACES AND HEADS: the code of that card is its face alone",
-     "p = {'face': p['face']}"
+     "p = {'face': p['face']}",
+     "pieces = [{'id': k, 'state': s, 'group': g, 'name': npc_ids.piece(who, k).get('name') or ''} for g in NPC_GROUPS for k, s in npc[g]]      # (state: the page makes each garment's own code with its colour)"
     ]
    ],
    "detect": [
@@ -1937,6 +2112,38 @@
      "if first and not HEX8.search(first.lower()) and plain is text:",
      "items.append((0, _id_list(b, plain, ids, who, looks, title)))",
      "items += [(1 + k, x) for k, (plain, x) in enumerate(pick) if not plain or not ids]"
+    ]
+   ],
+   "npc_decode": [
+    [
+     "\"\"\"An AXNPC code in a text -> {'who': 'lucia' | 'jason', 'dressed', 'npc': {'name', 'face', 'hair', 'body', 'outfit'}}, read",
+     "raise _err('share_version', 'AXNPC%s' % m.group(1))"
+    ],
+    [
+     "\"\"\"An XONPC (or AXNPC) code in a text -> {'who': 'lucia' | 'jason', 'dressed', 'npc': {'name', 'face', 'hair', 'body', 'outfit'}}, read",
+     "raise _err('share_version', 'XONPC%s' % m.group(1))"
+    ]
+   ],
+   "npc_encode": [
+    [
+     "\"\"\"The AXNPC1 code of a look {'face', 'hair', 'body', 'outfit': [[id, state]], 'name'} for who ('lucia' / 'jason'), exactly",
+     "return 'AXNPC1-' + '-'.join(t[i:i + 4] for i in range(0, len(t), 4))"
+    ],
+    [
+     "\"\"\"The XONPC1 code of a look {'face', 'hair', 'body', 'outfit': [[id, state]], 'name'} for who ('lucia' / 'jason'), exactly",
+     "return 'XONPC1-' + '-'.join(t[i:i + 4] for i in range(0, len(t), 4))"
+    ]
+   ]
+  },
+  "sharescan.py": {
+   "_body": [
+    [
+     "fmt = code[:7].upper()",
+     "rx = SG_BODY if fmt == 'SGBODY1' else AX_BODY if fmt == 'AXBODY1' else None"
+    ],
+    [
+     "fmt = code[:7].upper().replace('X0', 'XO')",
+     "rx = SG_BODY if fmt == 'SGBODY1' else AX_BODY if fmt in ('AXBODY1', 'XOBODY1') else None"
     ]
    ]
   },
@@ -1994,6 +2201,7 @@
  },
  "new": {
   "app.py": {
+   "H._send_webp": "ec4994296c261bff58ecf0e53f18f17e975b04b7746120d17d2a29faf453e1e7",
    "_PocketMoney": "9737c85b6c253da64637ad5dcc0899b2f1e5c4168d2f413af7f2037051636b89",
    "_PocketMoney.__getattr__": "5c11c917f33494db152694cc7f61b043fd76f242fbdca637c0c69478650276a0",
    "_PocketMoney.__init__": "d20d62305aebd3f46b742a7b50228250a0f94b289a63a907be4eef5c7d04c71e",
@@ -2021,11 +2229,13 @@
    "_next_swap": "79686531ee864229a5a0174338ade6b30059769192657fe369aaff7860ff4026",
    "_oe_after_list": "33473b8dfb31087ffc9d94763f41b6bb1b4204bab0b80dd1deb784cda5e32d04",
    "_only_order": "ec089231b553857d86a178d0c9f90c4c1cbae9d6a19405ce1d9ee0010b65c417",
+   "_ours": "bafee4885367d6ac097aed2f47a15fab069566435f06303228a60ee85f575670",
    "_padded": "3f27f7d2fc6dd74f83c3829aaa34006f02426d73e194c946954ee49e8e754fc7",
    "_parts_again": "fea462a3a1719095f4c0aec304dae8449892d81b1082a9b9ef6d2c356571d0b7",
    "_parts_game": "26e9d367398723fbbbaa43ca42d6a1c7e4c0c75c8515f0752c5f685a0532919e",
    "_parts_under": "482aa07e2d76ed1e849e6e34562ee271e2c0e2743f3485cb604912f2765d778f",
    "_parts_whose": "2f15b2b26b2fb8c827d20469fb9e1f257016d56a7cbd3f362e1b0c5d2f806dd7",
+   "_patch_sig": "d418375456c19a11e59c36c68199ae7f40081b8b49e866ee6d89bbd82d5dde81",
    "_pocket_items_rule": "97f50cf04f3c6212bf60c9a79992c45c317f5a269b5e33b04eabf1799d739210",
    "_saved_no": "31d73759bcff2d8b7e16df229356f5ed4dd4df441cd7aaef545f79d8690e24b9",
    "_share_many": "ef4168261603a5afc61de3f7381ac6d5072abe934d4dbff7fa4264b110ddfaf3",
@@ -2045,15 +2255,19 @@
    "_wear_on": "0b865b6ec3d7f900ff80065e08d3926742adf7ce538d30de1f590667a21984f9",
    "_wearnow_apply": "981529121f1843782dd7fb740638bfd658bddc00243e8ecc338f17777e5f89a0",
    "_which": "7c9111a425bae80be59ffb3e4aa1a5777a74d4f90b28e4aa1484b777a41e0e85",
-   "_xo": "3e894680e8d8d5799584cadcc66ef7a2a4e28c46fc788c8cc1a51a2bab67888f",
+   "_xo": "af3b0e4bc11673e4764be13399db4ef4d3eda300ad595990a80b754d221b0f2b",
    "_xo_more": "598a40a250e178b0ed724f96a5177841853f03830ca915b40ec38e4631212185",
+   "all_route": "cfed89a3ee3fd738d5f01fcac464e7f420e5ab7dc17c9bac6762c769000fd173",
    "animals_read": "e063e4da2d17f5a0213dfc6c9d17d7a36e3cc89b6a69ca7639ed4a660b3aa865",
-   "any_piece": "c81d094e9228549ab2ca684e75a9b5e8f02cc9c23e41e2b6f0c7568d14e7d52c",
+   "any_piece": "702e5d0c6cc01a002f978cea1d669b4bd3eb1c76673d3eced2fab0fabea90201",
    "cosmetics_read": "77bb5510943e4fbebc3dc02fabf86d9bed921df1d44a76ff023e31e667fef600",
    "npc_card_route": "6e44685118d9ed5850f9f93c84b93ad005a336b58196382dcc1e5628d74de024",
    "outfit_fig_left": "1c46e4854ee01c8363507f2c62457698844a7953a6189ed43e9c2c378bc38a56",
    "own_now": "696e9ae2670a40599d4065b59a5b82ea724a2f25b10d7e6c10001f91e7edc3c1",
-   "prepare_check": "cbf38aaab77e249aeda01df2b0950f045df22cace1bc2a0ce3519b6fd48f19f3"
+   "patch_again": "910b7f4659915c47d326ab08bc596a07e159ecae327283ec291642b3ca88fc29",
+   "patch_job": "32b106ebece12404c7ffebf18931aa9dc5626a8a0a5620c5de6ecf6558b5f363",
+   "prepare_check": "cbf38aaab77e249aeda01df2b0950f045df22cace1bc2a0ce3519b6fd48f19f3",
+   "share_ours": "d26b83775aa67dc3631cfdb4b6ef7137deb06526fd1377113fbd24dc0154d95a"
   },
   "barber_shop.py": {
    "_apply": "7a0bd27e72d8cc73c1cc0fd8aa8931e0359d0c90a1ea8c58f69ad61cfa735f09",
@@ -2177,6 +2391,8 @@
     "'no_cache_room': 'the save has no free place left for the drawing data. Pick fewer pieces',"
    ],
    [
+    "import fast_spans",
+    "fast_spans.install()",
     "QUIET = threading.local()",
     "FAIL_KIND = {'npcdress_refused': 'dress', 'npcwear_refused': 'npcwear', 'outfit_refused': 'outfit', 'parts_refused': 'parts',",
     "'barber_refused': 'hair', 'tattoo_refused': 'tattoos', 'pocket_refused': 'pocket', 'takeout_refused': 'takeout',",
@@ -2188,6 +2404,7 @@
     "'maskWheel': 'maskwheel', 'npcDress': 'npcdress', 'wearNow': 'wearnow', 'cosmetics': 'cosmetics',",
     "'autoFix': 'autofix'}",
     "CHECK_LOCK = threading.Lock()",
+    "PATCH_NOW = {'job': None, 'body': None}",
     "AUTOFIX_SAY = {'unpin_differs': 'the outfit worn is not the same as the saved outfit any more. In the game, change one piece at a wardrobe, '",
     "'save, download again and try again',",
     "'unpin_layout': \"this save's outfits are not laid out as expected\", 'unpin_verify': 'the check after the change did not match',",
@@ -2216,6 +2433,17 @@
     "LIST_KIND = {'preset': 'outfit', 'named': 'outfit', 'outfitwear': 'outfit', 'garment': 'outfit', 'wardrobe': 'outfit', 'phone': 'car',",
     "'car': 'car', 'carfix': 'car', 'phonefix': 'car', 'garagemove': 'car', 'tunecars': 'car'}",
     "WHATS_NEW_WORDS = {",
+    "'2.3.0': {",
+    "'zh': ['自定义角色（试用）：左边是身体的所有部位，中间是带图片的单品，还有更大的 3D 人物。', '“NPC”（试用）取代了“角色互换”：3,600 多个人物。“套装”（试用）：13,000 多套。每张卡片都写明能穿上多少。', '几千张衣服照片；每个部分都有搜索栏：可搜名称、颜色或代码。', '在人物旁边的格子里粘贴代码，单品马上更换。现在复制出来的都是 XO 代码；其他代码仍可粘贴。', '“生成修改”改名为“发送到 PS5”：快得多，多按一次也没关系。旁边新增“另存为文件”。', '现在会显示比基尼、文胸和内衣。打开 18+ 开关还会显示情趣内衣；每次启动时它都是关闭的。'],",
+    "'zh-TW': ['自訂角色（試用）：左邊是身體的所有部位，中間是附圖片的單品，還有更大的 3D 人物。', '「NPC」（試用）取代了「角色互換」：3,600 多個人物。「套裝」（試用）：13,000 多套。每張卡片都寫明能穿上多少。', '幾千張衣服照片；每個部分都有搜尋列：可搜名稱、顏色或代碼。', '在人物旁邊的格子裡貼上代碼，單品馬上更換。現在複製出來的都是 XO 代碼；其他代碼仍可貼上。', '「產生修改」改名為「傳送到 PS5」：快得多，多按一次也沒關係。旁邊新增「另存為檔案」。', '現在會顯示比基尼、胸罩和內衣。開啟 18+ 開關還會顯示情趣內衣；每次啟動時它都是關閉的。'],",
+    "'ja': ['カスタムビルド（お試し）：左に体のすべての場所、まん中に写真つきのアイテム、そして大きな 3D の人形。', '「NPC」（お試し）が「キャラクター入れ替え」の代わりになりました：3,600 人以上。「衣装」（お試し）：13,000 以上。どれだけ着られるかはカードに出ます。', '服の写真が何千枚も増え、どの場所にも検索バーが付きました：名前、色、コードで探せます。', '人形の横の枠にコードを貼り付けると、そのアイテムがすぐに替わります。コピーされるのは XO コードになりました。ほかのコードも貼り付けられます。', '「変更を作成」は「PS5 に送る」になりました：ずっと速く、2 回押しても大丈夫です。その横に「ファイルとして保存」もあります。', 'ビキニ、ブラ、下着も表示されます。18+ スイッチをオンにするとランジェリーも表示されます（起動のたびにオフになります）。'],",
+    "'ko': ['커스텀 빌드(시험판): 왼쪽에 몸의 모든 부위, 가운데에 사진이 있는 아이템, 그리고 더 커진 3D 모형이 있어요.', '“NPC”(시험판)가 “캐릭터 교체”를 대신해요: 3,600명 이상. “의상”(시험판): 13,000벌 이상. 얼마나 입혀지는지 카드에 나와요.', '옷 사진 수천 장이 생겼고, 모든 부분에 검색창이 있어요: 이름, 색, 코드로 찾아요.', '모형 옆 칸에 코드를 붙여넣으면 아이템이 바로 바뀌어요. 이제 복사되는 코드는 XO 코드예요. 다른 코드도 붙여넣을 수 있어요.', '“수정본 만들기”는 이제 “PS5로 보내기”예요: 훨씬 빠르고, 두 번 눌러도 괜찮아요. 옆에 “파일로 저장”도 새로 생겼어요.', '이제 비키니, 브라, 속옷이 보여요. 18+ 스위치를 켜면 란제리도 보여요. 시작할 때마다 꺼져 있어요.'],",
+    "'es': ['Personaje a medida (prueba): a la izquierda todas las zonas del cuerpo, sus prendas con fotos y una figura 3D grande.', '“NPC” (prueba) sustituye a “Cambio de personaje”: más de 3600 personas. “Atuendos” (prueba): más de 13 000. Cada tarjeta dice cuánto se puede poner.', 'Miles de fotos de ropa y un buscador en cada sección: por nombre, color o código.', 'Pega un código en una casilla junto a la figura y la prenda cambia al instante. Ahora copias códigos XO; los demás aún se pueden pegar.', '“Preparar cambios” ahora es “Enviar a PS5”: mucho más rápido, y pulsarlo dos veces no hace daño. Nuevo al lado: “Guardar como archivo”.', 'Ahora se ven bikinis, sujetadores y ropa interior. El interruptor 18+ muestra también lencería; está apagado en cada inicio.'],",
+    "'pt-BR': ['Personagem sob medida (teste): à esquerda todas as partes do corpo, as peças com fotos e uma figura 3D grande.', '“NPCs” (teste) entra no lugar da “Troca de personagem”: mais de 3.600 pessoas. “Roupas” (teste): mais de 13.000. Cada cartão diz quanto dá para vestir.', 'Milhares de fotos de roupas e uma busca em cada parte: por nome, cor ou código.', 'Cole um código numa caixa ao lado da figura e a peça muda na hora. Agora você copia códigos XO; os outros ainda podem ser colados.', '“Preparar alterações” agora é “Enviar ao PS5”: muito mais rápido, e tocar duas vezes não faz mal. Novo ao lado: “Salvar como arquivo”.', 'Biquínis, sutiãs e roupas íntimas aparecem agora. A chave 18+ mostra também lingerie; ela fica desligada a cada início.'],",
+    "'de': ['Eigener Charakter (Test): links alle Stellen des Körpers, dazu ihre Teile mit Fotos und eine große 3D-Figur.', '„NPCs“ (Test) ersetzt den „Charaktertausch“: über 3.600 Personen. „Outfits“ (Test): über 13.000. Jede Karte sagt, wie viel davon geht.', 'Tausende Fotos von Kleidung und eine Suche in jedem Bereich: nach Name, Farbe oder Code.', 'Füg einen Code in ein Feld neben der Figur ein: Das Teil wechselt sofort. Du kopierst jetzt XO-Codes; andere kannst du weiter einfügen.', '„Änderungen vorbereiten“ heißt jetzt „Zur PS5 senden“: viel schneller, und zweimal drücken schadet nicht. Neu daneben: „Als Datei speichern“.', 'Bikinis, BHs und Unterwäsche sind jetzt da. Der 18+-Schalter zeigt auch Dessous; er ist bei jedem Start aus.'],",
+    "'fr': ['Perso sur mesure (essai) : à gauche toutes les zones du corps, leurs pièces avec photos, et une grande figurine 3D.', '« PNJ » (essai) remplace « Échange de personnage » : plus de 3 600 personnes. « Tenues » (essai) : plus de 13 000. Chaque carte dit ce qui passe.', 'Des milliers de photos de vêtements et une recherche dans chaque partie : par nom, couleur ou code.', 'Collez un code sur une case à côté de la figurine : la pièce change aussitôt. Vous copiez maintenant des codes XO ; les autres se collent toujours.', '« Préparer les modifications » devient « Envoyer sur PS5 » : bien plus rapide, et deux clics ne gênent pas. À côté : « Enregistrer en fichier ».', 'Bikinis, soutiens-gorge et sous-vêtements s’affichent maintenant. L’interrupteur 18+ montre aussi la lingerie ; il est désactivé à chaque démarrage.'],",
+    "'ru': ['Свой персонаж (тест): слева все места тела, рядом вещи с фото и большая 3D-фигура.', '«NPC» (тест) вместо «Смены персонажа»: больше 3600 человек. «Наряды» (тест): больше 13 000. На карточке видно, сколько из этого наденется.', 'Тысячи фото одежды и поиск в каждом разделе: по имени, цвету или коду.', 'Вставьте код в окошко рядом с фигурой, и вещь сразу сменится. Теперь копируются коды XO; другие по-прежнему можно вставлять.', '«Подготовить изменения» теперь называется «Отправить на PS5»: намного быстрее, а второе нажатие не мешает. Рядом новое: «Сохранить как файл».', 'Теперь видны бикини, бюстгальтеры и бельё. Переключатель 18+ показывает и эротическое бельё; при каждом запуске он выключен.'],",
+    "},",
     "'2.2.2': {",
     "'zh': ['Niko Bellic（试用）：再次换给 Jason 时，不再摘掉 Jason 自己的牙套。', '3D 人物：只换脸时，身体是角色自己的身体，和存档里一样。', '3D 人物：Kodak 带上他的衣服时，显示存档里真正会有的样子：他的项链，配你自己的衣服。'],",
     "'zh-TW': ['Niko Bellic（試用）：再次換給 Jason 時，不再摘掉 Jason 自己的牙套。', '3D 人物：只換臉時，身體是角色自己的身體，和存檔裡一樣。', '3D 人物：Kodak 帶上他的衣服時，顯示存檔裡真正會有的樣子：他的項鍊，配你自己的衣服。'],",
@@ -14695,12 +14923,37 @@
    ]
   ],
   "share_route.py": [
-   [],
+   [
+    "AXNPC1, OUR LOOK CODE (made in the Look builder, ui/look-builder.js npcMake / npcRead; ported here so the engine can tell a pasted",
+    "look and check it): after 'AXNPC1-' bits, highest first, 5 a letter in Crockford's base 32 (no I, L, O, U; small letters and",
+    "AX_HEAD = re.compile(r'(?<![A-Za-z0-9_/-])AXNPC(\\d{1,3})-', re.I)",
+    "AX_CODE = re.compile(r'AXNPC(\\d{1,3})-([0-9A-Za-z-]+)', re.I)"
+   ],
    [
     "choose    a piece of clothing named without its colour    '' (2026-12-22)      the page re-reads the colour picked ('0x<id>'): then",
     "(a model's name or file hash, a picture or a                                 'piece'; 'read': {'choices': [{'id', 'state', 'name',",
     "link of six.mics.dev: engine/anypiece.py)                                    'c', 'way', 'use'}], 'model', 'pic', 'way', 'use', ...}",
+    "XONPC1, OUR LOOK CODE (AXNPC1 until 2.2.1: the same bits, both are read; made in the Look builder, ui/look-builder.js npcMake / npcRead; ported here so the engine can tell a pasted",
+    "look and check it): after 'XONPC1-' bits, highest first, 5 a letter in Crockford's base 32 (no I, L, O, U; small letters and",
+    "AX_HEAD = re.compile(r'(?<![A-Za-z0-9_/-])(?:AX|X[O0])NPC(\\d{1,3})-', re.I)",
+    "AX_CODE = re.compile(r'(?:AX|X[O0])NPC(\\d{1,3})-([0-9A-Za-z-]+)', re.I)",
     "ID_ONLY = re.compile(r'(?:0[xX])?[0-9a-fA-F]{8}')"
+   ]
+  ],
+  "sharescan.py": [
+   [
+    "'problem': None or the refusal (a sharecodes error code), 'detail', and for a body code 'format' ('SGBODY1' or",
+    "'AXBODY1'; the Body Editor reads and checks it, not this file)}.",
+    "HEAD_B = re.compile('(?<![A-Za-z0-9_/-])(SG|AX)BODY(\\\\d{1,2})-', re.I)",
+    "AX_BODY = re.compile(r'AXBODY1-[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z-]{2,400}')",
+    "ANY_HEAD = re.compile('(?<![A-Za-z0-9_/-])_*(?:SG[VP]?' + SP + '*\\\\d{1,3}' + SP + '*-|(?:SG|AX)BODY\\\\d{1,2}-)', re.I)"
+   ],
+   [
+    "'problem': None or the refusal (a sharecodes error code), 'detail', and for a body code 'format' ('SGBODY1',",
+    "'XOBODY1' or, until 2.2.1, 'AXBODY1'; the Body Editor reads and checks it, not this file)}.",
+    "HEAD_B = re.compile('(?<![A-Za-z0-9_/-])(SG|AX|X[O0])BODY(\\\\d{1,2})-', re.I)",
+    "AX_BODY = re.compile(r'(?:AX|X[Oo0])BODY1-[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z-]{2,400}')",
+    "ANY_HEAD = re.compile('(?<![A-Za-z0-9_/-])_*(?:SG[VP]?' + SP + '*\\\\d{1,3}' + SP + '*-|(?:SG|AX|X[O0])BODY\\\\d{1,2}-)', re.I)"
    ]
   ],
   "stage3d.py": [

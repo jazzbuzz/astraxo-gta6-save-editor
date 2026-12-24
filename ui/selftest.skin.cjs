@@ -54,7 +54,7 @@ module.exports = async function matchSkinChecks({createHarness, check, Element, 
 
   // ---- 3. Character Swap and the studio are one: pressed there, on here
   { const X = await make(), {S, Q, force, g, btn, sent} = X;
-    g.click('#cat-characters'); await settle(); force('chPick', {who:1, look:'story_face_35'}); await settle();
+    force('edCat', {cat:'characters'}); await settle(); force('chPick', {who:1, look:'story_face_35'}); await settle();   // (2026-12-23: no tab of its own any more)
     check(Q('#np-skin-1') && !Q('#ch-skin-1'), 'Match body to face (Character Swap): one button under the picked card');
     force('npcParts', {who:1, part:'skin'}); await settle();
     check(/\bon\b/.test(cls(Q('#np-skin-1'))) && Q('#np-skin-1').attrs['aria-pressed'] === 'true', '... pressed: on', cls(Q('#np-skin-1')));

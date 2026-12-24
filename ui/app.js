@@ -45,8 +45,16 @@
   // 0.4.0 catalog tabs: the phone list's way, class chip, search, page and Hide trials; the weapon kind chip and the open
   // Parts & finish panel; the saved outfits' character (the baskets themselves: basket, below)
   let vehUi = {way:'scooter',cls:'all',sub:'',q:'',page:1,hideTrials:false,side:''}, gunUi = {kind:'all',kit:null}, presetUi = {who:0}, policyKey = '';
+  // 2026-12-23 ONE PRESS (the owner: "it's taking time when I press preparing. Sometimes the people think like it's not clicking, they spam it ...
+  // it gives them error"): from the press on Prepare until its task has a page of its own, a small window over the page says so (PC.wait), the
+  // button says Preparing..., and every press more does nothing: also the last ones of such a series that land on the page that comes next
+  let prepOn = '', prepNo = 0, prepTap = 0;     // prepOn: '' | 'check' (the engine looks at the edit) | 'make' (the task starts); prepNo: which press (Cancel ends it)
   const copy = () => window.UI_COPY[lang];
-  const t = key => copy()[key];
+  // 2026-12-24 (the owner: "so we don't get confused: send save to PS5 ... so they know"): the big button says where the save goes: Send to PS5.
+  // Every sentence reads its name here, so it is always the name of the button that stands there: an Xbox save keeps Prepare changes (its last
+  // page has Send to Xbox), a save file of My saves has Save (over this one)
+  const genKey = () => xbOn() && copy().generateXb ? 'generateXb' : selected === LIB ? 'barSaveOver' : 'generate';
+  const t = key => copy()[key === 'generate' ? genKey() : key];
   const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money = value => Number(value).toLocaleString('en-US');
   const running = () => state?.job?.status === 'running';
@@ -216,6 +224,7 @@
   let PC = null, reviewDemoDone = false;
   const REVIEW_DEMO = MOCK && new URLSearchParams(location.search).get('review') === '1';   // the demo of the Review: ?mock=1&review=1 (reviewDemo)
   function canPatch() { if (PC) return !PC.stops().length; if (upOld() ||window.OutfitStudio?.blocked?.().length || window.OutfitStudio?.busy?.()) return false; const changes = getChanges(), oe = oeCount() + pkCount() + ttCount() + bbCount() + cxCount() + trCount() + rdCount() + tkCount() + pwCount() + nwCount() + mwCount() + ndCount() + lwCount() > 0; return (changes.length > 0 || oe) && changes.every(i=>i.newValue !== null) && (changes.some(i=>i.newValue !== i.value || keepsRow(i)) || !!tuneRow() || oe) && !catBlock(); }
+  const prepBtn = (label, action, tip = '') => prepOn ? button(t('atPreparing'), action, 'primary busy', true, 'aria-busy="true"') : button(label, action, 'primary', blocked() || !patchReady(), tip ? `title="${esc(tip)}"` : '');   // 2026-12-23 ONE PRESS
   const patchReady = () => canPatch() || !!window.LookBuilder?.waits?.();   // 2026-12-23: a pick of the last moment in the Character Studio: Prepare takes it along
   function button(label, action, style = '', disabled = false, extra = '') {
     return `<button type="button" class="btn ${style}" data-action="${action}" ${disabled ? 'disabled' : ''} ${extra}>${esc(label)}</button>`;
@@ -2889,6 +2898,15 @@
     errorText:e=>errorText(e), file:()=>selected === LIB ? '' : selected, find:sel=>root.querySelector(sel), picBox:(kind, o)=>picBox(kind, o), get credit() { return OWN_CLOTH; }, open:()=>openCategory('lookbuilder'),
     shown:()=>!!window.LookBuilder && edCat === 'lookbuilder', side:()=>window.LookBuilder?._state?.n === 1 ? 1 : 0,
     wear:(n, use, item)=>window.LookBuilder?.take ? window.LookBuilder.take(lbHost(), n, use, item) : {ok:false},
+    // 2026-12-24 "Replace with a code" (the owner: "all the codes we have to have them, I mean, registered"): a code that a card of the big list has
+    // (ui/npc-places.js): that card, putting it on as the card does (a piece "Not checked yet" on the figure only), and whether the figure has a model
+    card:(n, id)=>{ const h = lbHost(), c = window.NpcPlaces?.cardOf?.(h, id), x = c?.codes?.find(y=>y.id === String(id).toLowerCase()); if (!x) return null;
+      const who = 'lL'.includes(c.body) ? 0 : 'jJ'.includes(c.body) ? 1 : null; return {name:c.name || c.label || '', who, how:x.how}; },
+    press:async (n, id)=>{ const h = lbHost(), P = window.NpcPlaces, A = window.LookBuilder?.api, c = P?.cardOf?.(h, id), k = c ? c.codes.findIndex(y=>y.id === String(id).toLowerCase()) : -1; if (!A || k < 0) return {ok:false};
+      if (c.codes[k].how === 'u' && (A.S.look[n === 1 ? 1 : 0].raw || []).some(r=>r[0] === c.codes[k].id)) return {ok:true, step:false, text:t('nlpRawOn') && tv('nlpRawOn', {name:c.name || c.label || ''})};      // (a second press of a card takes it off; a second paste does not)
+      const r = await P.press(h, n, c, k), said = A.S.msg?.text || ''; if (r?.ok) { A.S.gear = ''; A.S.msg = null; A.redraw?.(); } return {...r, text:said}; },
+    locked:it=>!!(it?.adult && !window.NpcData?.adult?.()) || !!lbAt('hidden', it?.name || ''),      // an 18+ piece while the 18+ switch is off
+    noFig:(n, id)=>window.Stage3D?.enabled?.() === true && window.Stage3D.hasModel?.(n === 1 ? 'jason' : 'lucia', id) === false,
     parts:(n, rows)=>window.LookBuilder?.take ? window.LookBuilder.take(lbHost(), n, 'parts', {rows}) : {ok:false},
     bodyCode:text=>{ const B = window.BodyCode, r = B?.takes(text) ? B.read(text, CH?.body?.table?.() || []) : null; return r && !r.error ? {...r, n:B.count(r.shape)} : null; },   // a whole body as text (ui/body-code.js); null: none, or one with a mistake
     partName:(n, x)=>lbAt('partName', n, x) || '', partPic:(n, x, ico)=>lbAt('partPic', n, x, ico) || '',   // hair, beards, tattoos, the body's sliders
@@ -2898,16 +2916,16 @@
     worked:(code, set)=>!!lbAt('worked', code, set), costume:(n, id)=>!!lbAt('costume', n, id), saveOutfit:()=>{ void lbAt('saveOutfit'); }};   // 2026-12-23 SHARE: "Worked in my game" of a pasted look (kept by the Look builder, on this PC)
   const AP = typeof window.AnyPiece === 'function' ? window.AnyPiece(Object.assign(Object.create(apCtx), {toTip:(text, ask)=>void XT?.paste(text, {ask})})) : null;
   const XT = typeof window.AnyPiece === 'function' ? window.AnyPiece(Object.assign(Object.create(apCtx), {tip:true, render:()=>{ if (!lbPaint()) render(); }, boxOf:(n, id, item)=>lbAt('boxOf', n, id, item) || '',
-    boxNow:()=>window.LookBuilder?.at?.boxNow() || '', undo:(steps, n)=>window.LookBuilder?.at?.undo(steps, n)})) : null;
+    boxNow:()=>window.LookBuilder?.at?.boxNow() || '', cardOpen:()=>!!window.LookBuilder?._state?.gear, openCard:g=>lbAt('openCard', g), done:o=>lbAt('done', o), undo:(steps, n)=>window.LookBuilder?.at?.undo(steps, n)})) : null;
   // 2026-12-22 AI Detection (Trial, ui/ai-detect.js): the photo stays on this PC (window.DetectCore); cards from POST /api/npc_card
   // (2026-12-23: with the lists of the people too, so their small pictures have the game's hair colour: Stage3D faceHair)
   let faceLists = false;
   const AD = typeof window.AIDetect === 'function' ? window.AIDetect({esc, icon, t, tv:(k, v)=>tv(k, v), render, request, blocked:()=>blocked() || selected === LIB, toast:(text, kind)=>toast(text, kind), MOCK, lang:()=>lang,
     core:()=>window.DetectCore || null, face:h=>{ const S3 = window.Stage3D; if (S3?.npcLooks && S3.enabled?.() && !faceLists) { faceLists = true; for (const w of ['lucia', 'jason']) Promise.resolve(S3.npcLooks(w)).catch(()=>{ faceLists = false; }); } return S3?.faceUrl?.(h) || ''; }, faces:{on:()=>!window.Stage3D?.faceUrl || !!window.Stage3D.enabled?.(), show:()=>window.Stage3D?.setEnabled?.(true)}, picBox:(kind, o)=>picBox(kind, o), open:id=>openCategory(id),
     // one click: the whole NPC on Jason or Lucia and in the changes (ui/look-builder.js takePerson); without that page: Character Swap's own card
-    npc:{use:(who, id, o)=>{ const n = who === 'jason' ? 1 : 0; if (/^x_[0-9a-f]+_\d+$/.test(String(id))) { openCategory('characters'); CH?.click('chFolk', {dataset:{who:String(n), look:id}}); return {ok:true}; }   // 2026-12-23 HOOKS (AI Detection): a street person of the players' lists goes by Character Swap's own card
-      if (window.LookBuilder?.take) return window.LookBuilder.take(lbHost(), n, 'person', {...o, look:id}); openCategory('characters'); CH?.click('chPick', {dataset:{who:String(n), look:id}}); return {ok:true}; },
-      copy:async text=>{ try { await navigator.clipboard.writeText(text); return true; } catch { return false; } }},
+    npc:{use:(who, id, o)=>{ const n = who === 'jason' ? 1 : 0; if (/^x_[0-9a-f]+_\d+$/.test(String(id))) { openCategory('characters', true); CH?.click('chFolk', {dataset:{who:String(n), look:id}}); return {ok:true}; }   // 2026-12-23 HOOKS (AI Detection): a street person of the players' lists goes by Character Swap's own card
+      if (window.LookBuilder?.take) return window.LookBuilder.take(lbHost(), n, 'person', {...o, look:id}); openCategory('characters', true); CH?.click('chPick', {dataset:{who:String(n), look:id}}); return {ok:true}; },
+      copy:async text=>{ try { await shareCopy(text); return true; } catch { return false; } }},   // (2026-12-24 rule 14: only our codes)
     wear:(n, use, item)=>window.LookBuilder?.take ? window.LookBuilder.take(lbHost(), n, use, item) : {ok:false}, who:()=>window.LookBuilder?._state?.n === 1 ? 1 : 0}) : null;
   // 2026-12-16 Mask wheel (Trial): mascot heads and masks on the item wheel (ui/maskwheel.js), a block under the Outfits page
   const MW = typeof window.MaskWheel === 'function' ? window.MaskWheel({esc, t, tv:(k, v)=>tv(k, v), render, request, MOCK, file:()=>selected === LIB ? '' : selected}) : null, mwCount = () => MW ? MW.count() : 0;
@@ -2928,7 +2946,7 @@
     }
     if (CH || PART === 'side' || !state?.characters || !chLooks().length) return;
     if (typeof window.CharactersTab === 'function') {
-      CH = window.CharactersTab({esc, icon, face, who:WHO, blocked, wearsNow:n=>selected !== LIB ? LW?.get(n)?.on?.length || 0 : 0, lookSay:(n, name, k)=>tv(k > 0 ? 'fxLookWith' : 'fxLookWithout', {who:WHO[n], name, n:k, all:k}), withSay:(n, k)=>tv('fxWithN', {n:k, all:k}),   // 2026-12-22 the Review's line of a person with the clothes that come along
+      CH = window.CharactersTab({esc, icon, face, who:WHO, blocked, turn:n=>{ if (!csMenu || !CS_CATS.has(edCat)) return false; csWho(n); return true; }, wearsNow:n=>selected !== LIB && window.LookBuilder?.api?.theirs?.(n) !== false ? LW?.get(n)?.on?.length || 0 : 0,   /* (2026-12-24: only when the clothes are that person's) */ lookSay:(n, name, k)=>tv(k > 0 ? 'fxLookWith' : 'fxLookWithout', {who:WHO[n], name, n:k, all:k}), withSay:(n, k)=>tv('fxWithN', {n:k, all:k}),   // 2026-12-22 the Review's line of a person with the clothes that come along
         lang:()=>lang, trial:()=>t('trialTag'), trialTag:()=>t('reviewTrial'), looks:chLooks, folk:()=>state?.characters?.crowd || chFolk, body:chBodyTable, redraw:()=>render(),
         row:n=>rowOf('characters', n), kept:n=>state?.characters?.kept?.[selected]?.[n] || null, marks:n=>!!state?.characters?.marks?.[selected]?.[n], slotName:slotLabel, seen:f=>PIC_SEEN.has(f),
         hold:lookKeep, release:lookBack, held:n=>!!lookKept[n], changed:()=>{ syncPicks(); render(); }, request:(a, b)=>request(a, b),
@@ -3005,7 +3023,7 @@
       dressOn, dressed:n=>basket.dress[n], wearOver, wearPieces:studioWear, worn:n=>basket.pieces[n].size, wearOff:n=>wearOffWhy(n, 'ozWear') || (lookFor(n) && !dressOn(n) ? lookOffText(n) : ''),
       npcClothes:()=>selected !== LIB ? NW : null, check:()=>prepCheck(), errorText:e=>errorText(e), pasteBar:()=>AP ? AP.bar() : '',
       // 2.2.0 sharing: copy (our code of one piece), share (the share window with everything worn), the tip of a pasted code, a box's paste field
-      copy:shareCopy, share:(spec, el)=>window.ShareHub?.wearShare?.(hubHost(), spec, el), tip:()=>XT?.tip() || null, tipField:()=>XT?.field() || '', tipKey:event=>!!XT?.key(event), tipClose:()=>XT?.close(),
+      copy:shareCopy, share:(spec, el)=>window.ShareHub?.wearShare?.(hubHost(), spec, el), tip:()=>XT?.tip() || null, tipField:(box, full)=>XT?.field(box, full) || '', tipKey:event=>!!XT?.key(event), tipClose:()=>XT?.close(),
       oldWear:n=>oldWearOf(n),   // 2026-12-23 ONEFIG: an outfit worn the old way (Wear now of the Outfits page, over a look): its pieces, for the figure only
       // (2026-12-23, whole rounds played live: only the face of a person taken is that person's face too: the row's 'took')
       npcOn:(n, npc)=>{ const on = new Set(rowOf('characters', n)?.pieces || []), F = npc?.face?.length ? npc.face : [...(npc?.hair || []), ...(npc?.body || [])]; return F.length > 0 && F.every(k=>on.has(String(k[0]).toLowerCase())); },   // 2026-12-23: an NPC built from IDs (or an exact street person) is on: every piece of the face
@@ -3019,7 +3037,10 @@
       late:n=>csLive() ? PC?.lateNow?.(n) || [] : [],   // ... and what may come off after the next save in the game (#9), with its button
       fixes:()=>PC ? PC.stops().filter(b=>b.key !== 'nothing' && !b.wait).length : 0,   // 2026-12-23 BRIDGE (ROUND5 B2): what the Review has to fix
       open:()=>openCategory('lookbuilder'), bar:()=>refreshBar(), openBody:n=>{ window.BodyPage?.side?.(n); openCategory('bodyed'); },   // 2026-12-23 every pick counts at once; the Body Sliders on the same character
-      upOld:()=>upOld(), sentAgain, tipPaste:text=>{ void XT?.paste(text); },   // 2026-12-23 SHARE: a look shared from another save goes into the paste tip   // 2026-12-23 KEEP-1 (SHARE): after an Upload the Studio says so at its top
+      upOld:()=>upOld(), sentAgain, tipPaste:text=>{ void XT?.paste(text); },
+      oldPeople:()=>openCategory('characters', true),   // 2026-12-24 Custom Build: the old Characters page (street people, monsters, Put it on again ...), from the window NPCs
+      mySaves:()=>{ openDd = ''; view = 'mysaves'; window.MySaves?.open(mysavesHost()); render(); },   // 2026-12-24 Custom Build: the Wardrobe's Save slots, "Open my save"
+      saveAsFile:()=>{ void saveAsFile(); },   // 2026-12-24 Custom Build: Save as a file (Prepare changes, then a copy in Documents)   // 2026-12-23 SHARE: a look shared from another save goes into the paste tip   // 2026-12-23 KEEP-1 (SHARE): after an Upload the Studio says so at its top
       paint:()=>lbPaint()};
   }
   // 2026-12-22 Character Studio (ui/studio.js): what its frame asks of the page. Each page keeps its own state; the studio only reads it
@@ -3054,6 +3075,7 @@
       body:()=>bodyHost(), parts:n=>bodyHost().parts(n), nw:()=>NW, clothes:q=>{ wardUi.q = String(q || '').slice(0, 60); wardUi.page = 1; wardUi.group = 'all'; wardUi.pop = null; },
       setWho:n=>{ csWho(n); }, paste:text=>{ if (edCat !== 'lookbuilder') { edCat = 'lookbuilder'; render(); } return XT?.paste(text, {}); },   // (HOOKS by FRAME 2026-12-23: the studio keeps a code nothing could be read from)
       old:on=>{ csUi.old = !!on; }, isOld:()=>csUi.old,
+      version:()=>state?.version || '',   // 2026-12-24 Custom Build (wish of C): the studio's corner
       pool:()=>({shop:n=>selected === LIB ? [] : wardUi.data[wardKey(n)] ? wardRows(n, wardUi.data[wardKey(n)]) : null, shopArt:(n, x)=>pieceArt(n, x), shopLoad:n=>loadWardrobe(n)}),   // 2026-12-23 HOOKS (SEARCH2): the Clothes shop's garments for the studio's one search (ui/search-all.js)
       info:()=>{ const M = menuModel(); return M ? csInfo(M.cats, M.partsOf, M.picked) : {has:new Set(), count:{}}; }};
   }
@@ -3062,6 +3084,7 @@
   // another screen, a page of the studio's own) the whole page as before
   let csPage = null;
   function csGoPart(id) {
+    if (npcWin(id)) return;   // 2026-12-24 Custom Build: the studio's Characters is the window NPCs (n)
     const c = CATS.find(x=>x.id === id), el = document.getElementById('ecat-pane-studio'), sto = document.getElementById('sto-app');
     if (!c || !csPage || !MORPH || !el || el.hidden || !sto || !document.getElementById('sto-page') || view || !csMenu || !CS_CATS.has(id) || !CS_CATS.has(edCat) || id === 'lookbuilder' || window.Studio?._state?.host) { openCategory(id); return; }
     edCat = c.id; csUi.last = edCat; if (c.tabs?.length && !c.tabs.includes(unlockTab)) unlockTab = c.tabs[0]; csSync();
@@ -3190,10 +3213,13 @@
     const ok = kits.filter(k=>/^[0-9a-f]{8}$/.test(String(k?.[0] || ''))).map(k=>[String(k[0]), String(k[1] || '44e21c90')]);
     return ok.length ? {name:p?.name || '', kits:ok} : null;
   }
+  function nlwPaint() {           // 2026-12-23 Custom Build: its open window (ui/npc-windows.js), drawn beside the page
+    if (document.getElementById('nlw-root') && window.NpcWindows) { paintPart('nlw-root', window.NpcWindows.isOpen() ? window.NpcWindows.html(lbHost()) : ''); window.NpcWindows.after(root, lbHost()); }
+  }
   function lbPaint() {            // false: not on the page (the caller draws the whole page)
     const el = document.getElementById('ecat-pane-lookbuilder');
     if (!el || el.hidden || !window.LookBuilder || edCat !== 'lookbuilder') return false;
-    paintPart('ecat-pane-lookbuilder', window.LookBuilder.pane(lbHost())); window.LookBuilder.after(root, lbHost()); if (document.getElementById('sto-app')) window.Studio?.paint(csHost()); return true;
+    paintPart('ecat-pane-lookbuilder', window.LookBuilder.pane(lbHost())); window.LookBuilder.after(root, lbHost()); if (document.getElementById('sto-app')) window.Studio?.paint(csHost()); nlwPaint(); return true;
   }
   function bdPaint() {            // false: the whole page was drawn instead
     const el = document.getElementById('ecat-pane-bodyed');
@@ -3247,7 +3273,7 @@
   // tab's row shows. Share codes went to the left menu (Community). Words: mn* in ui/locales.js. Looks: styles.css, "The menu"
   const MENU = [
     {id:'player', photo:'character', word:'mnPlayer', subs:[{cat:'money', icon:'money'}, {cat:'character', icon:'heart'}, {cat:'player', icon:'map'}, {cat:'playtime', icon:'clock'}]},
-    {id:'looks', photo:'styles', word:'mnLooks', subs:[{cat:'bodyed', icon:'user', word:'mnBody'}, {cat:'styles', icon:'sparkle'}, {cat:'tattoos', icon:'edit'}, {cat:'lookbuilder', icon:'sparkle', studio:true}, {cat:'characters', icon:'users'}, {cat:'aidetect', icon:'sparkle'}]},
+    {id:'looks', photo:'styles', word:'mnLooks', subs:[{cat:'lookbuilder', icon:'sparkle', studio:true}, {cat:'bodyed', icon:'user', word:'mnBody'}, {cat:'styles', icon:'sparkle'}, {cat:'tattoos', icon:'edit'}, {cat:'characters', icon:'users', old:true}, {cat:'aidetect', icon:'sparkle'}]},
     {id:'wardrobe', photo:'clothing', word:'mnWardrobe', subs:[{cat:'outfits', oz:'make', icon:'jacket', word:'ozMake'}, {cat:'clothing', icon:'shirt'}, {cat:'outfits', oz:'looks', icon:'hanger'}, {cat:'npcclothes', icon:'users'}]},
     {id:'garage', photo:'vehicles', word:'mnGarage', subs:[{cat:'vehicles', veh:'garage', icon:'car', word:'mnMyCars'}, {cat:'vehicles', veh:'app', icon:'phone', word:'mnAddCars'}, {cat:'careditor', icon:'edit'},
       {cat:'vehicles', veh:'ups', icon:'bolt'}, {cat:'vehicles', veh:'props', icon:'key'}, {cat:'vehicles', veh:'comm', icon:'sparkle'}]},
@@ -3261,8 +3287,11 @@
   // Look builder and Wardrobe's four (Create your outfit, Clothes, Outfits, NPC clothes). Those categories stay as they are and the studio
   // holds them, so every way into one of them (Review, codes, Hair and Tattoos, the pages' own links) lands in the studio. While it is on,
   // the Wardrobe main tab is still in the page, hidden (its buttons open their page, in the studio). csMenu: on for the menu drawn now;
+  // 2026-12-23 (the owner: "let's remove the Character Swap ... put Character Studio at the beginning and then Body Sliders next ... the Looks will be Custom Build"):
+  // the studio comes first; Character Swap has no tab any more, its page is one of the studio's (every way to it still lands there, so nobody who swapped
+  // loses the way back). Only where the studio can't open, or on "Old pages", it stands in the row (old:true);
   // csUi.old: the user asked for the old pages ("Old pages"), csUi.last: the studio's last category
-  const CS_CATS = new Set(['lookbuilder', 'outfits', 'clothing', 'npcclothes']), csUi = {old:false, last:'', body:false, who:undefined};
+  const CS_CATS = new Set(['lookbuilder', 'outfits', 'clothing', 'npcclothes', 'characters']), csUi = {old:false, last:'', body:false, who:undefined};
   let csMenu = false;
   const csOn = cats => !!window.Studio && !csUi.old && cats.some(c=>c.id === 'lookbuilder');
   const subKey = s => s.view || (s.veh ? 'vehicles-' + s.veh : s.oz === 'make' ? 'outfits-make' : s.cat);
@@ -3272,7 +3301,7 @@
   // the sub tabs of a main tab that this save has. Vehicles without the phone list has one page: My cars
   function menuSubs(g, cats) {
     const has = id => cats.some(c=>c.id === id), sides = has('vehicles') && phoneOpen() ? vehSides() : null, cs = csOn(cats);
-    return g.subs.flatMap(s=>s.studio ? (has(s.cat) ? [cs ? {...s, word:'csName'} : {cat:s.cat, icon:s.icon}] : []) : s.view ? (window.TestingPage && selected !== LIB ? [s] : []) : !has(s.cat) ? [] : !s.veh ? [s] : sides ? (sides.includes(s.veh) ? [s] : []) : s.veh === 'garage' ? [{cat:'vehicles', icon:'car', word:'mnMyCars'}] : []);
+    return g.subs.flatMap(s=>s.studio ? (has(s.cat) ? [cs ? {...s, word:'csName'} : {cat:s.cat, icon:s.icon}] : []) : s.view ? (window.TestingPage && selected !== LIB ? [s] : []) : !has(s.cat) || (s.old && cs) ? [] : !s.veh ? [s] : sides ? (sides.includes(s.veh) ? [s] : []) : s.veh === 'garage' ? [{cat:'vehicles', icon:'car', word:'mnMyCars'}] : []);
   }
   function subOn(s) {
     if (s.view) return view === s.view;
@@ -3979,7 +4008,8 @@
     const sg = kind === 'g' && item?.credit && sgPic(item.sg);
     // 2.1.8: a picture the page ships itself (ui/vehicles: the owner's own, the Buzzard (Armed version) card's), never a catalog one;
     // 2.1.11: ui/npcwear, an NPC clothes piece's (Save Garage's pictures, ui/npcwear-art.js)
-    const href = /^(?:vehicles\/[a-z0-9-]{1,48}|npcwear\/(?:lucia|jason)-[0-9a-f]{8})\.webp$/.test(item?.uiPic || '') && !picGone(item.uiPic) ? item.uiPic : sg ? `pic/sg/${item.sg}.webp` : stem && item.credit && v && /^[a-z0-9_]{1,48}$/.test(stem) && !(kind === 'g' && picGone('g/' + stem)) ? `pic/${kind === 'v' && item.pk === 's' ? 's' : kind}/${stem}.webp?v=${v}${pv}` : '';   // 0.8.4: a standout's own photo (pic/s)
+    const gtp = (kind === 'g' || kind === 'share') && /^[0-9a-f]{8}$/.test(String(item?.gt || '')) ? window.NpcData?.photo?.(item.gt, item.model || '') : null;   // 2026-12-24 Custom Build: the exact photo of the piece (ui/npc-data.js), credited under it
+    const href = gtp?.href && /^pic\/(?:gt\/[0-9a-f]{8}|x\/[a-z0-9_]{1,96})\.webp$/.test(gtp.href) ? gtp.href : /^(?:vehicles\/[a-z0-9-]{1,48}|npcwear\/(?:lucia|jason)-[0-9a-f]{8})\.webp$/.test(item?.uiPic || '') && !picGone(item.uiPic) ? item.uiPic : sg ? `pic/sg/${item.sg}.webp` : stem && item.credit && v && /^[a-z0-9_]{1,48}$/.test(stem) && !(kind === 'g' && picGone('g/' + stem)) ? `pic/${kind === 'v' && item.pk === 's' ? 's' : kind}/${stem}.webp?v=${v}${pv}` : '';   // 0.8.4: a standout's own photo (pic/s)
     const glyph = kind === 'v' || kind === 'c' || kind === 'm' || (kind === 'share' && item?.cls) ? ICONS[CLASS_ICON[item?.cls] || 'car'] : kind === 'g' ? ICONS[item?.icon] || ICONS.shirt : kind === 'share' ? ICONS.shirt : kind === 'k' || kind === 'd' ? ICONS.save : kind === 't' || kind === 'h' ? ICONS.user : ICONS.weapon;
     // 2026-12-06: a big outfit picture (the Outfits page's character stage) shows the whole figure, 360x689 as photographed
     const tall = kind === 'o' && big && !stage;
@@ -4026,7 +4056,8 @@
     const hit = forId ? `<label class="pic-hit" for="${esc(forId)}">${svg}${marks}</label>` : `<div class="pic-hit">${svg}${marks}</div>`;
     // 2026-12-03, the owner: no source label on the pictures; every source is named in About & credits instead
     const credit = href ? '' : `<span class="pic-none">${esc(t('picNone'))}</span>`;
-    return `<div class="pic-box${big ? ' big' : ''}${sq ? ' stage' : ''}">${hit}${credit}</div>`;
+    const by = gtp?.by && href === gtp.href ? `<small class="pic-by">${esc(gtp.by)}</small>` : '';   // (GTATor only, small, under its photo)
+    return `<div class="pic-box${big ? ' big' : ''}${sq ? ' stage' : ''}${by ? ' gt' : ''}">${hit}${credit}${by}</div>`;
   }
   // The pictures from savegarage.dev load when their card is seen, as in Save Garage itself: picBox writes data-sg, sgWatch
   // gives it the href once it is near the window. One the site does not have is remembered and drawn another way.
@@ -4948,7 +4979,7 @@
     const addBtn = over ? `<div class="sc-full sc-over">${icon('alert')}<span><b>${total} cars: the game keeps only the first ${P.limit}.</b> ${cutNames.length ? `Not in your game now: <b>${esc(cutNames.join(', '))}</b>. Press <b>Remove</b> on ${cutNames.length} other car${cutNames.length === 1 ? '' : 's'} to bring ${cutNames.length === 1 ? 'it' : 'them'} back.${noBuild.length ? ` Best to remove first: ${esc(noBuild.join(', '))} (no build).` : ''} ` : ''}<b>Swap</b> works on cars #1 to #${P.limit}: the new car takes the old car’s place.</span></div>`
       : full ? `<div class="sc-full">${icon('lock')}<span><b>Your app is full (${count}/${P.limit}).</b> Press <b>Swap</b> on a car to bring another one in.</span></div>`
       : `<button type="button" class="sc-add" data-action="scOpen" ${blocked() ? 'disabled' : ''}>${icon('plus')}<span>Add car</span><small>${P.left} free</small></button>`;
-    return `<section class="sc-phone"><div class="sc-notch" aria-hidden="true"></div>${head}${addBtn}<div class="sc-search">${icon('search')}<input class="text-input" id="sc-lq" type="search" placeholder="Search your cars" value="${esc(scUi.lq)}" autocomplete="off" spellcheck="false" aria-label="Search your cars"></div>${adds.length ? `<h4 class="sc-h">Coming in <small>${adds.length}</small></h4><ul class="sc-list">${adds.map(add).join('')}</ul>` : ''}<h4 class="sc-h">In your app <small>${slots.length}</small></h4><ul class="sc-list">${shown.map(car).join('') || `<li class="muted small sc-none">No car matches.</li>`}</ul>${scAirGuide([...all.map(c=>vehById(c.id)), ...adds])}<p class="muted small sc-foot">Swap, Add and Remove go in with your other changes when you press Prepare changes.</p><p class="muted small sc-foot sc-rows">${icon('info')} ${esc(gxWord('listNote', {max:P.limit}))}</p></section>`;
+    return `<section class="sc-phone"><div class="sc-notch" aria-hidden="true"></div>${head}${addBtn}<div class="sc-search">${icon('search')}<input class="text-input" id="sc-lq" type="search" placeholder="Search your cars" value="${esc(scUi.lq)}" autocomplete="off" spellcheck="false" aria-label="Search your cars"></div>${adds.length ? `<h4 class="sc-h">Coming in <small>${adds.length}</small></h4><ul class="sc-list">${adds.map(add).join('')}</ul>` : ''}<h4 class="sc-h">In your app <small>${slots.length}</small></h4><ul class="sc-list">${shown.map(car).join('') || `<li class="muted small sc-none">No car matches.</li>`}</ul>${scAirGuide([...all.map(c=>vehById(c.id)), ...adds])}<p class="muted small sc-foot">Swap, Add and Remove go in with your other changes when you press ${esc(t('generate'))}.</p><p class="muted small sc-foot sc-rows">${icon('info')} ${esc(gxWord('listNote', {max:P.limit}))}</p></section>`;
   }
   // ---- 2.1.5 (Trial) aircraft & military on the Scooter Bros page (engine/garage_air.py, the catalog's airInfo). An aircraft
   // coming in says the name the app gives it ("Flying ..."); the Buzzard, Valkyrie, Sea Sparrow, APC and '92 Patriot can come
@@ -5303,7 +5334,7 @@
     // the list stays over the limit, as the new car takes the old car's place there (P.inPlace)
     const P = phoneNow(), over = !garage && !P.inPlace && P.used - 1 + P.n + 1 > P.limit;
     const ready = !!out && !!inCar && rpCanOut(out) && !over;
-    const head = step ? carFind('rp-q', rpUi.q, step === 'out' ? 'Search your cars: name, plate or place' : 'Search the new car by name or maker') : `<p class="muted rp-ready">${icon('check')} Ready. The swap goes in with your other changes when you press Prepare.</p>`;
+    const head = step ? carFind('rp-q', rpUi.q, step === 'out' ? 'Search your cars: name, plate or place' : 'Search the new car by name or maker') : `<p class="muted rp-ready">${icon('check')} Ready. The swap goes in with your other changes when you press ${esc(t('generate'))}.</p>`;
     // 2026-12-10: the old car's plate can go to the new one, when the game takes it as typed
     const old = step || garage ? '' : plateOfOld(out, inCar), keep = old ? `<button type="button" class="rp-keep${rpUi.keep ? ' on' : ''}" id="rp-keep" data-action="rpKeep" aria-pressed="${!!rpUi.keep}"><i class="rp-keep-box" aria-hidden="true">${rpUi.keep ? icon('check') : ''}</i><span>${esc(t('stKeepPlate'))}</span><span class="rp-plate">${esc(plateKey(old))}</span><em class="trial-chip">${esc(t('trialTag'))}</em></button>` : '';
     const crash = !garage && inCar && isCrash(inCar) ? `<p class="cat-warn small">${icon('alert')}<span>${esc(t('vfCrash'))}. ${esc(t('vfCrashWhy'))}</span></p>` : '';
@@ -6117,11 +6148,19 @@
       whoFace, whoName, whoSub, what:outfitWhat, lookTip};   // 2.1.8: the look's name and face, what an outfit is, the one tip
   }
   // from another page or card into a category (its first tab), with its list read
-  function openCategory(id) {
+  function openCategory(id, raw = false) {
+    if (!raw && npcWin(id)) return;
     const c = CATS.find(x=>x.id === (bodyFor(id) || id)); if (!c) return;   // Hair and Tattoos open in the Look builder
     edCat = c.id; if (c.tabs?.length && !c.tabs.includes(unlockTab)) unlockTab = c.tabs[0];
     render(); if (c.id === 'careditor') void loadCatalog('vehicles'); else if (unlockTab === 'wardrobe') void loadWardrobe(wardUi.who); else loadOpenTab();
   }
+  // 2026-12-24 Custom Build: inside the studio, Characters is the window NPCs (n) (ui/npc-people.js); outside it, without that window, and for the
+  // page's own ways to the old page (raw: AI Detection's street people, the Review, lbHost().oldPeople) the Characters page as before
+  function npcWin(id) {
+    if (id === 'characters' && csMenu && CS_CATS.has(edCat) && window.NpcWindows?._pages?.has?.('npcs') && window.LookBuilder?.api && !npcGate) { npcGate = true; try { return !!window.NpcWindows.open(lbHost(), 'npcs'); } finally { npcGate = false; } }
+    return false;
+  }
+  let npcGate = false;   // (the window's own way back to the old Characters page never comes here again)
   // "take me to the outfits of this character" (or to one place of the wardrobe), for the Share and Play as pages
   function outfitsGo(n, slot = '') { if (!hasOutfits()) return false; const id = window.OutfitsPage.goTo(outfitsHost(), n, slot); openCategory('outfits'); if (id) window.OutfitsPage.show(outfitsHost(), id, null); return true; }
 
@@ -6360,7 +6399,20 @@
     return studioPick(key) !== before;
   }
   // the copy the other pages use (Inspect save's Copy as text): the clipboard, else a hidden text box
+  // 2026-12-24 Custom Build (rule 14, the owner: "Only they can paste, but people they can't copy. Only they can copy XO codes"): a text with a
+  // code of another tool in it is asked about first (engine share_ours: such codes written as ours, one that can't be left out); only what comes
+  // back goes into the clipboard, never their code. The demo has no engine: there such a text is not copied (the caller says it could not copy)
+  const THEIRS = /(?<![A-Za-z0-9_\/-])SG(?:BODY\d+-|[VP]\d{1,3}-|\d{1,3}-[LJ]-)/i;       // (the heads engine/xo_more.py knows; a word like "SG-1" is no code)
+  async function oursOnly(text) {
+    const s = String(text ?? '');
+    if (!THEIRS.test(s)) return s;
+    if (MOCK) throw new Error('copy_theirs');
+    const r = await request('share_ours', {text:s}), out = String(r?.text || '');
+    if (!out.trim() || THEIRS.test(out)) throw new Error('copy_theirs');
+    return out;
+  }
   async function shareCopy(text) {
+    text = await oursOnly(text);
     try { await navigator.clipboard.writeText(text); }
     catch {
       // the hidden box takes the keyboard for a moment: it goes back where it was (2026-12-12: else it was left on nothing, and
@@ -6372,6 +6424,85 @@
     }
   }
   const shareZone = (where, on) => on && window.ShareCodes ? window.ShareCodes.zone(shareHost(), where) : '';
+
+  // ---- 2026-12-24 Custom Build (Trial; the owner: "ours can do also a file if we want"): Save as a file. The same Prepare changes as ever, then
+  // the engine copies what that Prepare made into a new dated folder in Documents and shows it (engine/save_file.py: only a copy, never over a
+  // folder that is there, never another way of writing a save). Without changes waiting, the save prepared before is copied
+  let fileWait = null;   // {before, slot}: the Prepare of a Save as a file is running
+  const fileBtn = () => `<button type="button" class="btn ghost small-btn file-btn" data-action="saveAsFile" title="${esc(t('nlrFileTip'))}"${blocked() || !!fileWait || !!prepOn || !selected || selected === LIB ? ' disabled' : ''}>${icon('save')}<span>${esc(t('nlrFileBtn'))}</span></button>`;
+  async function saveAsFile() {
+    const slot = selected;
+    if (!slot || slot === LIB || fileWait || blocked() || prepOn) return;
+    if (MOCK) { toast(tv('nlrFileDone', {folder:'Documents \\ GTA VI Saves \\ Saved as a file'})); return; }
+    if (changeCount() && patchReady()) {
+      const before = Number(state?.job?.id) || 0; fileWait = {before, slot}; toast(t('nlrFileWait'));
+      try { await perform('patch'); } catch { /* perform says it */ }
+      if (!(Number(state?.job?.id) > before)) fileWait = null;   // no task started (the Review stopped it, or nothing to prepare): nothing waits
+      render(); return;
+    }
+    await fileNow(slot);
+  }
+  async function fileNow(slot) {
+    if (!(state?.slots || []).some(s=>s.file === slot && s.modified)) { toast(t('nlrFileNothing'), 'error'); return; }
+    try { const r = await request('save_as_file', {slot}); toast(tv('nlrFileDone', {folder:String(r?.folder || '')})); }
+    catch (e) { toast(tv('nlrFileNo', {why:e?.code === 'nothing_prepared' ? t('nlrFileNothing') : String(e?.detail || e?.code || e)}), 'error'); }
+  }
+  function fileFollow() {
+    const w = fileWait, j = state?.job;
+    if (!w || !j || Number(j.id) <= w.before || j.status === 'running') return;
+    fileWait = null; if (j.kind === 'patch' && j.status === 'done') void fileNow(w.slot);
+  }
+  // ---- a save dropped anywhere on the page (a folder, a zip or one file): opened like My saves' "Open a save file". The page has no paths
+  // of this PC, so the files go to the engine (engine/save_file.py writes them into its own data folder and starts mysaves_file); when that
+  // task is done My saves shows it under Opened files. Pictures and codes dropped on the pages that take them stay theirs (they come first)
+  let dropWait = null, dropOver = 0;
+  const DROP_MOST = 64, DROP_BYTES = 200 * 1024 * 1024;
+  const dropFiles = event => [...(event.dataTransfer?.types || [])].includes('Files');
+  function dropFollow() {
+    const j = state?.job; if (dropWait === null || !j || Number(j.id) <= dropWait || j.kind !== 'mysaves_file' || j.status === 'running') return false;
+    dropWait = null; if (j.status !== 'done') return false;
+    openDd = ''; view = 'mysaves'; window.MySaves?.open(mysavesHost()); return true;
+  }
+  async function dropRead(event) {
+    const out = [], items = [...(event.dataTransfer?.items || [])].map(i=>i.webkitGetAsEntry?.()).filter(Boolean);
+    let bytes = 0;
+    const add = file => new Promise((ok, no)=>{ bytes += file.size || 0; if (out.length >= DROP_MOST || bytes > DROP_BYTES) { no(new Error('big')); return; }
+      const fr = new FileReader(); fr.onload = () => { const s = String(fr.result || ''); out.push({name:file.relPath || file.name, data:s.slice(s.indexOf(',') + 1)}); ok(); }; fr.onerror = () => no(fr.error); fr.readAsDataURL(file); });
+    const walk = async (entry, at) => {
+      if (entry.isFile) { const f = await new Promise((ok, no)=>entry.file(ok, no)); f.relPath = at + f.name; await add(f); return; }
+      if (!entry.isDirectory) return;
+      const rd = entry.createReader(); let got;
+      do { got = await new Promise((ok, no)=>rd.readEntries(ok, no)); for (const e of got) await walk(e, at + entry.name + '/'); } while (got.length);
+    };
+    if (items.length) for (const e of items) await walk(e, '');
+    else for (const f of [...(event.dataTransfer?.files || [])]) await add(f);
+    return out;
+  }
+  function dropMark(on) {
+    const b = document.body; if (!b) return;
+    if (on) { b.dataset.dropT = t('nlrDrop'); b.dataset.dropS = t('nlrDropSub'); b.classList.add('axo-drop'); } else b.classList.remove('axo-drop');
+  }
+  const dropHere = () => !exited && !PHONE && !blocked();
+  window.addEventListener('dragenter', event=>{ if (!dropFiles(event) || !dropHere()) return; dropOver++; dropMark(true); });
+  window.addEventListener('dragleave', event=>{ if (!dropFiles(event)) return; dropOver = Math.max(0, dropOver - 1); if (!dropOver) dropMark(false); });
+  window.addEventListener('dragover', event=>{ if (!dropFiles(event) || event.defaultPrevented) return; event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = dropHere() ? 'copy' : 'none'; });
+  window.addEventListener('drop', event=>{
+    dropOver = 0; dropMark(false);
+    if (!dropFiles(event) || event.defaultPrevented) return;      // (a page that took it, a photo on AI Detection, a code file on Share codes, came first)
+    event.preventDefault();                                       // never: the browser opening the file in place of the editor
+    const files = [...(event.dataTransfer?.files || [])];
+    if (!dropHere() || !files.length || files.every(f=>/^image\//.test(f.type || ''))) return;
+    if (MOCK) { toast('Demo: ' + t('nlrDropBusy')); return; }
+    toast(t('nlrDropBusy'));
+    void (async ()=>{
+      let got;
+      try { got = await dropRead(event); } catch (e) { toast(e?.message === 'big' ? t('nlrDropBig') : tv('nlrDropNo', {why:String(e?.message || e)}), 'error'); return; }
+      if (!got.length) return;
+      const before = Number(state?.job?.id) || 0; dropWait = before;
+      const r = await perform('open_dropped', {files:got});
+      if (!r?.job) dropWait = null;
+    })();
+  });
 
   // ---- 2.1.8 HOOK (Paste a code and Share, Trial): ui/sharehub.js draws the top bar's "Paste a code" and "Share", their windows,
   // "Share a look" on Characters and "Share this car" in the Car Editor; this is its window into the page. It writes nothing
@@ -7081,7 +7212,7 @@
   function refreshBar() {
     if (!MORPH) return;                       // without <template> every part is drawn with the whole page (paintPart)
     const n = changeCount(), no = blocked(), set = (id, html) => morphIn(document.getElementById(id), html);
-    for (const b of root.querySelectorAll('[data-action="patch"],[data-action="patchNew"]')) b.disabled = no || !patchReady();
+    for (const b of root.querySelectorAll('[data-action="patch"],[data-action="patchNew"]')) b.disabled = no || !!prepOn || !patchReady();
     for (const b of root.querySelectorAll('.action-bar [data-action="resetAll"]')) b.disabled = no || !(n || anyWrong());
     set('bar-why', barWhy()); set('change-count', esc(countText(n))); set('review-sum', esc(reviewSum(n))); set('review-list', reviewHtml()); set('prep-cover', PC ? PC.cover() : '');
     set('cats-line', catsLine(pickedCounts()));
@@ -7177,11 +7308,12 @@
     if (P.tabs.length && !P.tabs.includes(unlockTab)) unlockTab = P.tabs[0];
     // every category is in the page (its rows and inputs too); only the open one shows
     const cs = csMenu = csOn(cats);   // (2026-12-23 ONEFIG: known before the pages are drawn; menuHtml sets the same)
+    const nlBar = at => cs && window.NpcEditor?.bar && cats.some(c=>c.id === 'lookbuilder') ? window.NpcEditor.bar(csHost(), at) : '';   // 2026-12-24: the Custom Build's four tabs stay over its pages of their own
     const paneOf = (c, inside) => { if (cs && inside !== true && CS_CATS.has(c.id)) return c.id === 'lookbuilder' ? csPane() : '';   // 2026-12-22 Character Studio holds these four
       const Q = partsOf(c), on = c.id === edCat, tabNow = Q.tabs.includes(unlockTab) ? unlockTab : Q.tabs[0];
       // 2026-12-11 Share codes (Trial): ui/share.js draws all of it below the head, and only while the tab is open
       // 2.0.0: opened from the left menu (Community), so its title is its label; share.js looks for #cat-share (Share codes here)
-      if (c.id === 'share') return `<section class="ecat-pane ecat-share" id="ecat-pane-share" role="region" aria-labelledby="cat-share" ${on ? '' : 'hidden'}><div class="ecat-pane-head"><span class="ecat-ic" aria-hidden="true">${icon(c.icon)}</span><div><h2 id="cat-share">${esc(c.name)}</h2><p class="muted small">${esc(t('shcIntro'))}</p></div></div>${on ? window.ShareCodes.page(shareHost()) : ''}</section>`;
+      if (c.id === 'share') return `<section class="ecat-pane ecat-share" id="ecat-pane-share" role="region" aria-labelledby="cat-share" ${on ? '' : 'hidden'}>${on ? nlBar('disc') : ''}<div class="ecat-pane-head"><span class="ecat-ic" aria-hidden="true">${icon(c.icon)}</span><div><h2 id="cat-share">${esc(c.name)}</h2><p class="muted small">${esc(t('shcIntro'))}</p></div></div>${on ? window.ShareCodes.page(shareHost()) : ''}</section>`;
       // 2026-12-14 Car Editor (Trial): its own front page; the editor itself lies over the page (ui/careditor.js)
       if (c.id === 'lookbuilder') return `<section class="ecat-pane ecat-lookbuilder" id="ecat-pane-lookbuilder" role="tabpanel" aria-labelledby="cat-lookbuilder" ${on ? '' : 'hidden'}>${on ? window.LookBuilder.pane(lbHost()) : ''}</section>`;   // 2.0.1 Look builder
       if (c.id === 'bodyed') return `<section class="ecat-pane ecat-bodyed" id="ecat-pane-bodyed" role="tabpanel" aria-labelledby="cat-bodyed" ${on ? '' : 'hidden'}>${on ? window.BodyPage.pane(bodyHost()) : ''}</section>`;   // 2026-12-16 Body Editor (ui/body-page.js)
@@ -7190,7 +7322,7 @@
       const tabbed = c.id === 'vehicles' && phoneOpen(), extra = c.id !== 'vehicles' || (tabbed && !['garage', 'app'].includes(vehSide())) ? '' : (tabbed || !window.GaragePage ? '' : window.GaragePage.props(garageHost()) + window.GaragePage.ups(garageHost())) + shareZone(c.id, on);   // 2026-12-11: Share codes (Trial); the outfit codes are in Outfits
       // 2026-12-11 (the owner: "super organized, not everything on top of each other"): Clothes is one page and nothing else (clothesPage)
       if (c.id === 'playtime') return `<section class="ecat-pane" id="ecat-pane-playtime" role="tabpanel" aria-labelledby="cat-playtime" ${on ? '' : 'hidden'}>${on ? playPane() : ''}</section>`;
-      if (c.id === 'aidetect') return `<section class="ecat-pane ecat-aidetect" id="ecat-pane-aidetect" role="tabpanel" aria-labelledby="cat-aidetect" ${on ? '' : 'hidden'}>${on ? AD.page() : ''}</section>`;   // 2026-12-22 (ui/ai-detect.js draws all of it)
+      if (c.id === 'aidetect') return `<section class="ecat-pane ecat-aidetect" id="ecat-pane-aidetect" role="tabpanel" aria-labelledby="cat-aidetect" ${on ? '' : 'hidden'}>${on ? nlBar('image') + AD.page() : ''}</section>`;   // 2026-12-22 (ui/ai-detect.js draws all of it)
       if (c.id === 'npcclothes') return `<section class="ecat-pane ecat-npcclothes" id="ecat-pane-npcclothes" role="tabpanel" aria-labelledby="cat-npcclothes" ${on ? '' : 'hidden'}>${on ? NW.pane() : ''}</section>`;   // 2.1.9 (ui/npcwear.js draws all of it)
       if (c.id === 'radio') return `<section class="ecat-pane ecat-radio" id="ecat-pane-radio" role="tabpanel" aria-labelledby="cat-radio" ${on ? '' : 'hidden'}>${on ? RD.pane() : ''}</section>`;   // 1.2.7 (ui/radio.js draws all of it)
       if (c.id === 'money') return `<section class="ecat-pane ecat-money" id="ecat-pane-money" role="tabpanel" aria-labelledby="cat-money" ${on ? '' : 'hidden'}>${window.MoneyPage.pane(moneyHost())}</section>`;   // and so is Money (ui/money-page.js)
@@ -7206,12 +7338,12 @@
     // bar only when the page before was one of the studio's
     if (edCat !== csUi.cat) { csUi.from = CS_CATS.has(csUi.cat || ''); csUi.cat = edCat; }
     csPage = cs ? () => { const hc = CS_CATS.has(edCat) && edCat !== 'lookbuilder' && cats.find(x=>x.id === edCat); return hc ? paneOf(hc, true) : ''; } : null;   // 2026-12-23 ONEFIG: for csGoPart
-    const pane = (cs && ['bodyed', 'characters'].includes(edCat) && csUi.from ? window.Studio.door(csHost()) : '') + (csUi.old && window.Studio && CS_CATS.has(edCat) && cats.some(c=>c.id === 'lookbuilder') ? window.Studio.oldBar(csHost()) : '')
+    const pane = (cs && edCat === 'bodyed' && csUi.from ? window.Studio.door(csHost()) : '') + (csUi.old && window.Studio && CS_CATS.has(edCat) && cats.some(c=>c.id === 'lookbuilder') ? window.Studio.oldBar(csHost()) : '')
       + (!cats.length ? (U.none ? carsCard(slot) : '') : cats.map(c=>paneOf(c)).join(''));
     const M = menuHtml({cats, partsOf, picked:U.picked});
     const catsBox = `<section class="cats" id="ed-cats" tabindex="-1"><div class="cats-head"><div><h2>${icon('bolt')}${esc(t('atEditH'))}</h2><div id="cats-line">${catsLine(U.picked)}</div></div>${button(t('maxAll'),'maxEverything','max-all',blocked())}</div>${M.menu}</section>${M.rail}${pane}`;
     const lib = slot.file === LIB;
-    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${!lib && window.MySaves ? window.MySaves.editLine(mysavesHost()) : ''}${!lib && upOld() && !window.MySaves?.isWork(mysavesHost()) ? ssNoSave('edit') : ''}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}${tzLine()}</div>${multiLine(slots)}${picksWarn()}${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${catsBox}${lib ? '' : exportNote()}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}${xbOn() && !lib ? logs() : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${barWrong() ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<div class="bar-why" id="bar-why" role="status">${barWhy()}</div>${lib ? '' : picksWarnLine()}<details class="review" id="review"><summary><span id="review-sum">${esc(reviewSum(changeCount()))}</span></summary><ul class="review-list" id="review-list">${reviewHtml()}</ul></details><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button(t('barUndoAll'),'resetAll','ghost small-btn',blocked() || !(changeCount() || anyWrong()))}${lib && !libNewOnly(slot) ? button(t('barSaveNew'),'patchNew','ghost small-btn',blocked() || !patchReady()) : ''}<span class="prep-wrap">${lib && libNewOnly(slot) ? button(t('barSaveNew'),'patchNew','primary',blocked() || !patchReady()) : button(lib ? t('barSaveOver') : t('generate')+' →','patch','primary',blocked() || !patchReady())}<span id="prep-cover">${PC ? PC.cover() : ''}</span></span></span></div></div>`;
+    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${!lib && window.MySaves ? window.MySaves.editLine(mysavesHost()) : ''}${!lib && upOld() && !window.MySaves?.isWork(mysavesHost()) ? ssNoSave('edit') : ''}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}${tzLine()}</div>${multiLine(slots)}${picksWarn()}${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${catsBox}${lib ? '' : exportNote()}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}${xbOn() && !lib ? logs() : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${barWrong() ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<div class="bar-why" id="bar-why" role="status">${barWhy()}</div>${lib ? '' : picksWarnLine()}<details class="review" id="review"><summary><span id="review-sum">${esc(reviewSum(changeCount()))}</span></summary><ul class="review-list" id="review-list">${reviewHtml()}</ul></details><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button(t('barUndoAll'),'resetAll','ghost small-btn',blocked() || !(changeCount() || anyWrong()))}${lib && !libNewOnly(slot) ? button(t('barSaveNew'),'patchNew','ghost small-btn',blocked() || !patchReady()) : ''}<span class="prep-wrap">${lib && libNewOnly(slot) ? prepBtn(t('barSaveNew'),'patchNew') : prepBtn(lib ? t('barSaveOver') : t('generate')+' →','patch',lib || xbOn() ? '' : t('generateTip'))}<span id="prep-cover">${PC ? PC.cover() : ''}</span></span>${lib ? '' : fileBtn()}</span></div></div>`;
   }
   function savesLine() {
     const l = limits();
@@ -7749,11 +7881,12 @@
     // open those three take no click and no Tab (inert), and the keyboard stays in it (below)
     const shcDlg = !power && window.ShareCodes?.opened?.() ? window.ShareCodes.dialog(shareHost()) : '';
     const shxDlg = !power && window.ShareHub?.opened?.() ? window.ShareHub.html(hubHost()) : '';   // 2.1.8 HOOK: Paste a code and Share (ui/sharehub.js)
+    const nlwDlg = !power && screenKey === 'edit' && window.NpcWindows?.isOpen?.() ? window.NpcWindows.html(lbHost()) : '';   // 2026-12-23 Custom Build: its windows (ui/npc-windows.js)
     const noNet = networkBanner && /class="(action-bar|mission-steps)/.test(body) ? ' no-net' : '';   // only Edit and Upload step back (styles.css)
     const keyBox = keyShown ? '' : keyCard(), needsKey = /^<section class="key-card (?!ready)/.test(keyBox) ? ' needs-key' : '';
     // 2.1.2 the big Velocity card: on top of the pages a user starts on (Connect, Pair, Download), above the key card
     const svBox = power || xbOn() ? '' : (['connect','pair','download','edit','upload'].includes(screenKey) ? window.Services?.waiting(svHost()) || '' : '') + (['connect','pair','download'].includes(screenKey) ? window.Services?.hero(svHost()) || '' : '');   // 2.1.23: saves that wait on this PC, and the smart connection's card
-    paint(`<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout${PART === 'main' ? ' no-rail' : ''}" ${power || window.PopCard?.by() || shcDlg || shxDlg || window.CarEditor?.isOpen() ? 'inert' : ''}>${PART === 'main' ? '' : `<aside class="sidebar${sideOpen ? ' open' : ''}" id="sidebar">${PART === 'side' ? '' : `<div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div><button type="button" class="side-fold" id="side-fold" data-action="sideFold" aria-expanded="${sideOpen}" aria-controls="sidebar">${icon(sideOpen ? 'x' : 'menu')}<span>${esc(t(sideOpen ? 'atClose' : 'atMenu'))}</span></button></div>${discordCard()}`}${consoleSwitch()}${membersCard()}${stepsNav(step)}${accountCard()}${sideNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}<div class="content${noNet}${needsKey}">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${power ? '' : lanNotice(screenKey)}${power ? '' : keyChip()}${power ? '' : window.ShareHub?.bar?.(hubHost()) || ''}${power ? '' : acctBar()}${svBox}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyBox}${view && view !== 'accounts' && running() && !(view === 'friends' && frLive()) && !(view === 'testing' && window.TestingPage?.mine()) ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}${screenKey === 'testing' ? testingMenu() : ''}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p class="foot-us">Astra XO by JazzBuzz · discord.gg/vmpcVMerAN</p><p class="foot-main">${esc(t('footer'))}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView() + discordWelcome() + membersView() + swapInfoView()}${askView()}${power ? '' : membersPop()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : engineBusy ? 'engineBusy' : 'offline') : state ? (restoringNow() && !running() ? t('readingLast') : copy().stages[state.job?.stage] || t('steps')[step]) : t('loading'))}</div></div><div id="win-root" ${power || shcDlg || shxDlg ? 'inert' : ''}>${studioView()}${rpView()}${scPickView()}${gpAddView()}</div><div id="pop-root" ${power || shcDlg || shxDlg ? 'inert' : ''}>${window.PopCard ? window.PopCard.html(outfitsHost()) : ''}</div><div id="shc-root" ${shxDlg ? 'inert' : ''}>${shcDlg}</div><div id="shx-root">${shxDlg}</div>`);
+    paint(`<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout${PART === 'main' ? ' no-rail' : ''}" ${power || window.PopCard?.by() || shcDlg || shxDlg || nlwDlg || window.CarEditor?.isOpen() ? 'inert' : ''}>${PART === 'main' ? '' : `<aside class="sidebar${sideOpen ? ' open' : ''}" id="sidebar">${PART === 'side' ? '' : `<div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div><button type="button" class="side-fold" id="side-fold" data-action="sideFold" aria-expanded="${sideOpen}" aria-controls="sidebar">${icon(sideOpen ? 'x' : 'menu')}<span>${esc(t(sideOpen ? 'atClose' : 'atMenu'))}</span></button></div>${discordCard()}`}${consoleSwitch()}${membersCard()}${stepsNav(step)}${accountCard()}${sideNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}<div class="content${noNet}${needsKey}">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${power ? '' : lanNotice(screenKey)}${power ? '' : keyChip()}${power ? '' : window.ShareHub?.bar?.(hubHost()) || ''}${power ? '' : acctBar()}${svBox}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyBox}${view && view !== 'accounts' && running() && !(view === 'friends' && frLive()) && !(view === 'testing' && window.TestingPage?.mine()) ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}${screenKey === 'testing' ? testingMenu() : ''}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p class="foot-us">Astra XO by JazzBuzz · discord.gg/vmpcVMerAN</p><p class="foot-main">${esc(t('footer'))}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView() + discordWelcome() + membersView() + swapInfoView()}${askView()}<div id="prep-wait">${prepOn && PC ? PC.wait(prepOn) : ''}</div>${power ? '' : membersPop()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : engineBusy ? 'engineBusy' : 'offline') : state ? (restoringNow() && !running() ? t('readingLast') : copy().stages[state.job?.stage] || t('steps')[step]) : t('loading'))}</div></div><div id="win-root" ${power || shcDlg || shxDlg ? 'inert' : ''}>${studioView()}${rpView()}${scPickView()}${gpAddView()}</div><div id="pop-root" ${power || shcDlg || shxDlg ? 'inert' : ''}>${window.PopCard ? window.PopCard.html(outfitsHost()) : ''}</div><div id="nlw-root" ${power || shcDlg || shxDlg ? 'inert' : ''}>${nlwDlg}</div><div id="shc-root" ${shxDlg ? 'inert' : ''}>${shcDlg}</div><div id="shx-root">${shxDlg}</div>`);
     document.documentElement.lang = window.UI_LANGUAGES[lang].locale;
     document.documentElement.classList?.toggle('menu-open', PHONE && menuOpen && !power);
     const live = running() && pctTarget !== null ? `${Math.round(pctTarget)}% · ` : running() ? '… ' : state?.job?.stage === 'uploaded' && state.job.status === 'done' ? '✓ ' : '';
@@ -7785,6 +7918,7 @@
     window.Car3D?.after(root, car3dHost());             // 2026-12-13 Car Studio 3D: the same
     window.LookBuilder?.after(root, lbHost());   // 2.0.1 Look builder: its 3D stage (Save Garage's models, after the user turns 3D on)
     window.Studio?.after(root);   // 2026-12-22 Character Studio: its dots
+    if (window.NpcWindows?.isOpen?.() || document.getElementById('nlw')) window.NpcWindows?.after?.(root, lbHost());   // 2026-12-23 Custom Build
     if (window.BodyPage && CH?.body) window.BodyPage.after(root, bodyHost());   // 2026-12-16 Body Editor: its 3D stage stays and is fed (also away: it rests)
     vfPlace();   // 2026-12-11: an open car drop-down keeps its place
     if (keyNew) keyInView(); if (view === 'faq') window.HelpPage?.after(faqHost());   // 2.1.5
@@ -7878,10 +8012,11 @@
     if (running() && state.job.needPower) {
       if (powerJob !== state.job.id) { powerJob = state.job.id; powerStart = Date.now(); }
     } else { powerJob = null; powerStart = 0; }
+    fileFollow(); const dropGo = dropFollow();   // 2026-12-24 Custom Build: Save as a file after its Prepare; a dropped save opened
     const msGo = window.MySaves?.follow(mysavesHost()) || '';   // 2.1.8 Trial: a task My saves started has ended: its next page
     if (msGo) mysavesHost().nav(msGo);
     window.XboxFlow?.follow(xboxHost());   // Xbox (Trial): a task it started has ended: the next one of its chain
-    if (changed || recovered || msGo) render();
+    if (changed || recovered || msGo || dropGo) render();
   }
   function tick() {
     const clock = document.getElementById('elapsed');
@@ -7978,7 +8113,7 @@
     // 2026-12-16 (part G): the first Outfit studio answer of a cold engine takes 20-25 s on a busy PC (code audit B4), its checks
     // and a pasted code up to 40 s. A request that times out or finds no engine is request_failed, never the DOMException's
     // number (the studio showed "23")
-    const wait = action === 'pick_folder' ? 900000 : /^(comm_(share|photo|list|card|like|report|delete|moderate)|friend_(send|delete)|testing(_plan|_make)?)$/.test(action) ? 180000 : /^(outfit_studio|prepare_check)$/.test(action) ? 90000 : /^(outfit_editor_check|share_apply)$/.test(action) ? 40000 : 15000;
+    const wait = action === 'pick_folder' ? 900000 : action === 'open_dropped' ? 180000 : /^(comm_(share|photo|list|card|like|report|delete|moderate)|friend_(send|delete)|testing(_plan|_make)?)$/.test(action) ? 180000 : /^(outfit_studio|prepare_check)$/.test(action) ? 90000 : /^(outfit_editor_check|share_apply)$/.test(action) ? 40000 : 15000;
     let response;
     try { response = await fetch(`/api/${action}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(wait)}); }
     catch (e) { throw {code:'request_failed',detail:e?.name === 'TimeoutError' ? 'timeout' : ''}; }
@@ -7998,7 +8133,7 @@
       if (!response.ok) throw new Error('state unavailable');
       const next = await response.json();
       if (!next || typeof next.paired !== 'boolean' || !Array.isArray(next.slots)) throw new Error('invalid state');
-      if (version === mutation && serial === readSerial) acceptState(next);
+      if (version === mutation && serial === readSerial) { acceptState(next); return true; }
     } catch {
       if (version === mutation && serial === readSerial) { failures++; if (failures >= 3 && !window.TestingPage?.busy()) await stateLost(version, serial); }   // 2026-12-16 Testing: a late state while it builds a save is not a stopped app (a stopped one fails that request too)
     }
@@ -8013,7 +8148,7 @@
     if (version !== mutation || serial !== readSerial || (offline && engineBusy === alive)) return;   // a newer read came meanwhile, or nothing to change
     offline = true; engineBusy = alive; render();
   }
-  async function poll() { if (exited) return; await readState(); if (view === 'phone' && !aux.phone?.loading && Date.now() - phoneAt > 3000) void loadPhone(); if (!exited) setTimeout(poll,1000); }
+  async function poll() { if (exited) return; await readState(); if (view === 'phone' && !aux.phone?.loading && Date.now() - phoneAt > 3000) void loadPhone(); PC?.rest(); if (!exited) setTimeout(poll,1000); }
   // Save Doctor: the scan has shown long enough (on the page's one-second tick, demo too)
   function docTick() { if (doc.data && !doc.revealed && !doc.loading && Date.now() - doc.at >= DOC_MIN) { doc.revealed = true; doc.shownAt = Date.now(); render(); } }
   function mockAction(action, body = {}) {
@@ -8138,11 +8273,11 @@
   // Show me: the page and place of the item
   function prepShow(x) {
     const n = x.who === 1 ? 1 : 0;
-    if (x.kind === 'value') { const i = (currentSlot()?.items || []).find(y=>itemKey(y) === x.key), c = i && rvCat(i); if (c) openCategory(c.id); const box = root.querySelector(`[data-money="${String(x.key).replace(/["\\]/g, '')}"]`); box?.scrollIntoView?.({block:'center'}); box?.focus?.(); return; }
+    if (x.kind === 'value') { const i = (currentSlot()?.items || []).find(y=>itemKey(y) === x.key), c = i && rvCat(i); if (c) openCategory(c.id, true); const box = root.querySelector(`[data-money="${String(x.key).replace(/["\\]/g, '')}"]`); box?.scrollIntoView?.({block:'center'}); box?.focus?.(); return; }
     if ((x.kind === 'outfit' || x.kind === 'dress') && x.slot && hasOutfits() && window.OutfitStudio) { presetUi.who = n; window.OutfitStudio.show(n, 's' + x.slot, true); window.OutfitsPage.goMake(); openCategory('outfits'); document.getElementById('ost-save')?.scrollIntoView?.({block:'center'}); return; }
     const cat = {outfit:'outfits', dress:'outfits', npcwear:'npcclothes', look:'characters', parts:'styles', hair:'styles', tattoos:'tattoos', car:'vehicles', plate:'vehicles', wearnow:'lookbuilder', cosmetics:'lookbuilder', takeout:'clothing', pocket:'player', player:'player', maskwheel:'player', completion:'completion', trophies:'trophies', radio:'radio'}[x.kind];
     if (cat === 'lookbuilder') window.LookBuilder?.side?.(n);   // (2026-12-22 cosmetics too)
-    const i = !cat && x.row && prepRow(x.row), c = i && rvCat(i); if (c) { openCategory(c.id); return; }
+    const i = !cat && x.row && prepRow(x.row), c = i && rvCat(i); if (c) { openCategory(c.id, true); return; }
     if (cat === 'npcclothes') menuGo({cat}); else if (cat) openCategory(cat);
     if (cat === 'lookbuilder') { render(); const box = (x.piece && LW?.info(n, x.piece) && document.getElementById('lkg-' + (window.LookWear?.boxOf?.(LW.info(n, x.piece)) || ''))) || document.getElementById('lkb-app'); box?.scrollIntoView?.({block:'center'}); }   // 2026-12-23 (LIVE F8): the look builder comes into view, at the piece's box
     // 2026-12-23 HOOKS (BRIDGE, live: in the Character Studio the page was drawn again after that and stayed at its top): the piece's box
@@ -8168,6 +8303,7 @@
     keepOnly:(n, slot, keep, gone)=>{ let had = false; oePut(n, slot, (basket.oedit[n].get(slot)?.kits || []).filter(([id])=>id !== gone || (keep === gone && !had && (had = true)))); },
     show:prepShow, fx:()=>fxHost(), quiet:()=>csLive(), running:()=>running() || exited || quitting, test:()=>({basket, fixAuto, LW, NW, CH, draft}),   // test: the page's self-test only (ui/selftest.fixit.cjs)
     after:()=>{ syncPicks(); render(); }, refresh:()=>{ if (MORPH && !csLive()) refreshBar(); else render(); }, patch:()=>perform('patch'), toEdit:()=>{ void perform('dismiss'); },
+    rest:()=>!blocked() && !prepOn && !document.hidden && !window.LookBuilder?.waits?.(),   // 2026-12-23 ONE PRESS: on every edit page the engine looks at the edit once the picks rest, so Prepare has its answer already
     csLive:()=>csLive() && !blocked() && !window.LookBuilder?.waits?.()});   // 2026-12-23 BRIDGE: the quiet check while the Character Studio is open (its foot shows it)
   PC = typeof window.PrepCheck === 'function' ? window.PrepCheck(prepHost()) : null;
   // ---- 2026-12-22 Fix it for me (ui/fixit.js, C7; the owner: "if anything, it can fix it ... I don't want errors where people get stuck"): the
@@ -8372,7 +8508,20 @@
     PC?.demo({code:'npcwear_refused', who:'lucia', kind:'npcwear', piece:'c3eec7e4', why:'no_cache_room', detail:'NPC clothes: no free place for its drawing data (c3eec7e4).'});
     syncPicks(); render(); PC?.reveal();
   }
+  // 2026-12-23 ONE PRESS: the sign first (drawn into the page as it stands: a whole redraw takes longer), then the work
+  function prepDraw() {
+    if (prepOn) for (const b of root.querySelectorAll?.('[data-action="patch"],[data-action="patchNew"]') || []) { b.classList?.add('busy'); b.textContent = t('atPreparing'); b.disabled = true; }
+    const box = document.getElementById('prep-wait'); if (box) box.innerHTML = prepOn && PC ? PC.wait(prepOn) : '';
+  }
+  function prepStop() { prepNo++; prepOn = ''; render(); }       // its Cancel, while the engine still looks at the edit: nothing was sent
   async function perform(action,body = {}) {
+    if (action !== 'patch' || MOCK) return performNow(action, body);
+    if (prepOn) return;                                            // one press is enough
+    if (blocked() || !patchReady()) return performNow(action, body);     // nothing to prepare or not now: its own words, as before
+    const my = ++prepNo; prepOn = 'check'; prepTap = Date.now(); prepDraw(); await PC?.seen?.();
+    try { return my === prepNo ? await performNow(action, body, my) : undefined; } finally { if (my === prepNo && prepOn) { prepOn = ''; render(); } }
+  }
+  async function performNow(action,body = {},my = 0) {
     // Back to editor: the edit page, also when prepared changes wait for upload (they stay prepared; Go to upload is on it)
     if (action === 'dismiss') { localError = null; dismissedError = errorKey(); editAgain = !!state?.readyToUpload; if (view !== 'testing') view = ''; render(); return; }   // 2026-12-16 Testing: back to its check, where Make this save can be pressed again
     if (action === 'accounts') { localError = null; dismissedError = errorKey(); view = 'accounts'; openDd = ''; pickConsole = false; render(); return; }   // Choose account: Switch account, nothing sent
@@ -8381,18 +8530,23 @@
     if (running() && !['cancel','choose_account','ipv6_on'].includes(action)) return;
     if (action === 'cancel' && protectedTransfer()) return;
     if (['swap','swap_many'].includes(action) && upOld()) { upLead(); return; }   // 2026-12-12: after an Upload, a new download first (Save Doctor: doctorFix)
-    if (!['network','discover','console','cancel','forget_account','ipv6_on','velocity'].includes(action) && state?.network?.ok !== true && !xbOn()) return;   // Xbox: no GarlicSaves needed
+    if (!['network','discover','console','cancel','forget_account','ipv6_on','velocity','open_dropped'].includes(action) && state?.network?.ok !== true && !xbOn()) return;   // Xbox: no GarlicSaves needed
     if (action === 'upload' && (!deleted || subnetMismatch() || savesBlocked() || !state?.console || !state?.paired)) { localError = null; dismissedError = errorKey(); render(); return; }
     if (['download','account'].includes(action) && wentUp() && !leaveCount()) sentDrop = true;
     if (KEY_WAITS.includes(action) && needKey() && !keyFreeFor(action)) return;   // no GarlicSaves key yet: the key card comes first (the buttons say so)
     if (action === 'patch') {
-      if (canPatch()) for (const b of root.querySelectorAll?.('[data-action="patch"]') || []) { b.classList?.add('busy'); b.textContent = t('atPreparing'); }   // 2026-12-23 HOOK (APPTEXT, fault 41): a sign at once (the check before it takes about 2 s)
-      if (figRun) { await figRun; if (blocked()) { render(); return; } }   // 2026-12-23 BRIDGE: a "Wear now" of the studio's pages still on its way
+      const gone = () => !!my && my !== prepNo, stop = say => { if (my) prepOn = ''; render(); if (say) show(); };
+      if (figRun) { await figRun; if (gone()) return; if (blocked()) { stop(); return; } }   // 2026-12-23 BRIDGE: a "Wear now" of the studio's pages still on its way
       const late = !!window.LookBuilder?.waits?.();      // 2026-12-23: a pick of the last moment goes into the changes first
-      if (late) { await window.LookBuilder.settle(); if (blocked()) { render(); return; } }
+      if (late) { await window.LookBuilder.settle(); if (gone()) return; if (blocked()) { stop(); return; } }
       const show = () => { if (csLive()) document.getElementById('lkb-state')?.scrollIntoView?.({block:'center'}); else PC?.reveal(); };   // (BRIDGE ROUND5 B2: in the studio its foot says it, the Review stays shut)
-      if (!canPatch()) { if (late) { render(); show(); } return; }
-      if (PC?.asks() && (!(await PC.press()) || !canPatch())) { render(); show(); return; }   // 2026-12-22 the smart Review: the engine's check of this very edit first
+      if (!canPatch()) { if (late) stop(true); return; }
+      if (PC?.asks()) {   // 2026-12-22 the smart Review: the engine's check of this very edit first
+        let ok = false;   // (2026-12-23 ONE PRESS: a list that came late changed the edit meanwhile: that press was lost without a word; now the edit as it is then is asked about)
+        for (let k = 0; k < 4 && !ok; k++) { const was = PC.now(); ok = await PC.press(); if (gone()) return; if (ok || blocked() || !canPatch() || PC.now() === was) break; }
+        if (!ok || !canPatch()) { stop(true); return; }
+      }
+      if (my) { prepOn = 'make'; prepDraw(); }
       body = patchBody(); prepN[selected] = changeCount();   // 2026-12-23 HOOK (APPTEXT, fault 8): the Review's count of this Prepare, for the Upload page
     }
     if (MOCK) { if (action === 'patch') { prepPicks = JSON.stringify(body); window.SaveDemoSent = JSON.parse(prepPicks); }   // 2026-12-23 BRIDGE: the demo keeps what Prepare would send (the page checks read it; nothing is sent)
@@ -8407,14 +8561,14 @@
       if (action === 'open_export') toast('Folder opened in Explorer');
       if (action === 'console' || action === 'velocity') { pickConsole = false; if (action === 'console') editFirst = false; acceptState(result); }
       else if (result.job && typeof result.job === 'object' && state) acceptState({...state,job:result.job});   // the engine answers {"job": <id>}: the re-read below brings the job
-      await readState();
+      if (!(await readState()) && action === 'patch') await readState();   // (2026-12-23 ONE PRESS: the page's own clock had asked in between, that answer was dropped: the button was on again for a second)
       return result;   // 2.1.11 review: the engine's answer (My saves waits only for a task that really started)
     } catch (error) {
       localError = {code:error.code || 'request_failed',detail:error.detail || '',action,body};
       // A response may be lost after the backend accepted the command. Re-read, never auto-retry POST.
       await readState();
       if (running()) localError = null;
-    } finally { pending = false; render(); }
+    } finally { pending = false; if (my && my === prepNo) prepOn = ''; render(); }
   }
   // Garage planner drag & drop (mouse); tap a car then a spot works everywhere (phones too)
   const gpSpotAt = event => event.target?.closest?.('.gx [data-to]') || null;   // a frame, or a garage of the street with a free spot
@@ -8439,8 +8593,10 @@
     PIC_SEEN.add(im.getAttribute('href')); box.classList?.add('pic-ok'); }, true);
   // 2.0.2 the menu's intro has run (or was cut off): its class goes (menuIntro)
   for (const type of ['animationend', 'animationcancel']) root.addEventListener(type, event => { if (event.animationName === 'mnRun' && mnRun && event.target?.closest?.('.mn-sub')?.id === 'mn-sub-' + mnRun.id) menuIntroEnd(); });
+  root.addEventListener('mousedown',event=>{ if (event.isTrusted && event.detail > 1 && (prepOn || Date.now() - prepTap < 700)) event.preventDefault(); });   // (2026-12-23 ONE PRESS: such a series marks no text)
   root.addEventListener('click',event=>{
     const el = event.target.closest('[data-action]');
+    if (event.isTrusted && el?.dataset.action !== 'prepStop' && (prepOn || Date.now() - prepTap < 700)) { prepTap = Date.now(); event.preventDefault(); return; }   // 2026-12-23 ONE PRESS
     if (PART === 'side' && el && PARTS) { event.preventDefault(); PARTS.postMessage({click: {...el.dataset}}); return; }
     if (el && !MOCK) unlockAudio();
     if (openDd && !event.target.closest('.dd')) { openDd = ''; if (!el) { render(); return; } }   // click outside closes the open dropdown
@@ -8450,6 +8606,8 @@
     const action = el.dataset.action;
     if (action.startsWith('lp') && window.LookParts?.click(el, lpHost())) return;   // 1.2.7 parts from other characters
     if (action === 'askYes' || action === 'askNo') { askEnd(action === 'askYes'); return; }
+    if (action === 'saveAsFile') { void saveAsFile(); return; }   // 2026-12-24 Custom Build (Trial): Save as a file
+    if (action === 'prepStop') { prepStop(); return; }   // 2026-12-23 ONE PRESS: Cancel of the window while the edit is looked at
     if (action === 'phoneMenu') { menuOpen = !menuOpen; render(); return; }
     if (PHONE && menuOpen && ['openView','goStep','pickAccount','quit','edCat'].includes(action)) menuOpen = false;
     if (sideOpen && ['openView','edCat','goStep','openDiscord'].includes(action)) sideOpen = false;   // 2026-12-23: a page picked in the folded menu closes it
@@ -8461,6 +8619,7 @@
     if (['ptSplit','ptUse','ptReset'].includes(action)) return playEdit(action);
     if ((/^cs[A-Z]/.test(action) || (/^bdTat/.test(action) && el.closest?.('#sto-tats'))) && window.Studio?.action(action, el, csHost())) return;   // 2026-12-22 Character Studio
     if (action === 'brgCosSave' && window.LookBuilder && !blocked()) { const n = el.dataset.who === '1' ? 1 : 0; window.LookBuilder.side(n); window.LookBuilder.action('lkbOutfit', {dataset:{}}, lbHost()); return; }   // 2026-12-23 BRIDGE (ROUND5 B1): the Review's "Save as an outfit" for costume pieces left out
+    if (/^nl[a-z][A-Z0-9]/.test(action) && window.NpcEditor?.action?.(action, el, lbHost(), csHost())) return;   // 2026-12-23 Custom Build: the NPC Editor (ui/npc-editor.js)
     if (/^lkb[A-Z0-9]/.test(action) && window.LookBuilder && window.LookBuilder.action(action, el, lbHost())) return;   // 2.0.1 Look builder
     if (/^bd[A-Z]/.test(action) && window.BodyPage && CH?.body && window.BodyPage.action(action, el, bodyHost())) return;   // 2026-12-16 Body Editor
     if (CX?.click(action, el) || CH?.click(action, el) || RD?.click(action, el) || TK?.click(action, el) || PW?.click(action, el) || MW?.click(action, el)) return;   // 2026-12-10 Completion tab, 2026-12-11 Characters, 1.2.7 Radio, Take out, Player & World
@@ -8585,7 +8744,7 @@
         const a = rpUi.inArmed ? scArmed(n) : null; if (a) studio.set(n.id, {...(studio.get(n.id) || {}), x:a.x});   // 2.1.10: the Armed version's card of Swap
         if (ex && ex.c.id === n.id) studio.set(n.id, {...(studio.get(n.id) || {}), x:ex.e.x}); }   // 2.1.10: a turret build's card of Swap
       if (c.k) studio.delete('own:' + c.k);           // a car that goes out is not also changed
-      rpUi.open = false; syncPicks(); render(); toast(`${c.name} will be replaced: it goes in with Prepare`);
+      rpUi.open = false; syncPicks(); render(); toast(`${c.name} will be replaced: it goes in when you press ${t('generate')}`);
       // 0.8.5: Modify first (paint, colours, rims, parts) on the car coming in; 1.2.7: in the Car Editor, and Close goes to its Modify
       if (modId) void window.CarEditor?.open(carEditorHost(), modId, '', '', {id:'', dataset:{action:'carEditor', id:modId}});
       return;
@@ -8635,7 +8794,7 @@
     if (action === 'studioDone') {      // a typed plate never vanishes without a word
       const c = studioCar(), k = stId(), typed = String(studioUi.raw || '').trim();
       if (typed && !plateLay(studioUi.raw)) { studioUi.tab = 'plate'; render(); document.getElementById('studio-plate')?.focus?.(); toast(t('stPlateBad'), 'error'); return; }
-      if (!studioUi.own) studioTick(c); studioUi.id = ''; studioUi.own = ''; syncPicks(); render(); if (c && studio.has(k)) toast(`${c.game || c.name}: ${k.startsWith('own:') ? 'changes saved, they go in with Prepare' : 'build saved'}`); return; }
+      if (!studioUi.own) studioTick(c); studioUi.id = ''; studioUi.own = ''; syncPicks(); render(); if (c && studio.has(k)) toast(`${c.game || c.name}: ${k.startsWith('own:') ? 'changes saved, they go in when you press ' + t('generate') : 'build saved'}`); return; }
     if (action === 'newsTry') { void newsSeen(); view = 'phone'; openDd = ''; render(); void loadPhone(); return; }
     if (action === 'newsClose') { void newsSeen(); return; }
     if (action === 'wnClose') { void whatsNewSeen(); return; }
@@ -8715,7 +8874,7 @@
       const n = el.dataset.who === '1' ? 1 : 0; presetUi.who = n; window.OutfitStudio.show(n, 's' + (el.dataset.slot || ''), true); window.OutfitsPage.goMake(); openCategory('outfits');
       document.getElementById('ost-save')?.scrollIntoView?.({block:'center'}); return;
     }
-    if (action === 'edCat') { const c = CATS.find(x=>x.id === el.dataset.cat); if (!c) return; menuGo(el.dataset); if (el.dataset.jump) toPane(c.id); return; }   // 2.0.0 a sub tab of the menu
+    if (action === 'edCat') { const c = CATS.find(x=>x.id === el.dataset.cat); if (!c) return; menuGo(el.dataset); if (el.dataset.jump) toPane(c.id); else if (/^nlf-tab-/.test(el.id || '')) window.NpcEditor?.toBar?.(); return; }   // 2.0.0 a sub tab of the menu
     if (action === 'edMain') { const id = menuMain(el.dataset.main); if (el.id === 'mn-' + el.dataset.main) menuIntro(el.dataset.main); if (id && el.dataset.jump) toPane(id); return; }   // 2.0.0 a main tab: where it was left; 2.0.2 its intro (the menu's own tab, not the rail's)
     if (action === 'unlockTab') { unlockTab = el.dataset.tab; edCat = CATS.find(c=>(c.tabs || []).includes(unlockTab))?.id || edCat; render(); if (unlockTab === 'wardrobe') void loadWardrobe(wardUi.who); else loadOpenTab(); return; }
     if (action === 'wardWho') { wardUi.who = Number(el.dataset.who); wardUi.page = 1; wardUi.pop = null; wardUi.error = ''; paintClothes(true); void loadWardrobe(wardUi.who); return; }
@@ -8987,6 +9146,7 @@
   root.addEventListener('input',event=>{
     const el = event.target;
     if ((el?.id === 'cs-q' || (el?.id === 'bd-tat-q' && el.closest?.('#sto-tats'))) && window.Studio?.input(el, csHost())) return;   // 2026-12-22 Character Studio: its one search bar
+    if (/^nl-/.test(el?.id || '') && window.NpcEditor?.input?.(el, lbHost(), csHost())) return;   // 2026-12-23 Custom Build: the NPC Editor's own fields
     if (/^lkb-/.test(el?.id || '') && window.LookBuilder && window.LookBuilder.input(el, lbHost())) return;   // 2.0.1 Look builder: its search and its Look # box
     if (/^bd-/.test(el?.id || '') && window.BodyPage && CH?.body && window.BodyPage.input(el, bodyHost())) return;   // 2026-12-16 Body Editor: a slider moving (no draw), its boxes
     if (CX?.input(el) || CH?.input(el) || PW?.input(el)) return;   // 2026-12-10 Completion tab: its two searches, 2026-12-14 Characters: its two
@@ -9041,7 +9201,7 @@
     draft[el.dataset.money] = el.value;
     el.setAttribute('aria-invalid',String(parseAmount(el.value) === null));
     document.getElementById('amount-error').textContent = barWrong() ? t('invalidAmount') : '';
-    for (const b of root.querySelectorAll('[data-action="patch"],[data-action="patchNew"]')) b.disabled = blocked() || !patchReady();
+    for (const b of root.querySelectorAll('[data-action="patch"],[data-action="patchNew"]')) b.disabled = blocked() || !!prepOn || !patchReady();
     for (const [id, html] of [['prep-cover', PC ? PC.cover() : ''], ['bar-why', barWhy()]]) { const x = document.getElementById(id); if (x && (x.innerHTML !== html || (!html && x.children?.length))) x.innerHTML = html; }   // 2026-12-22 the smart Review (2026-12-23: also when it empties)
     for (const b of root.querySelectorAll('.action-bar [data-action="resetAll"]')) b.disabled = blocked() || !(changeCount() || anyWrong());   // follows the typing, also wrong text
     const counter = document.getElementById('change-count');

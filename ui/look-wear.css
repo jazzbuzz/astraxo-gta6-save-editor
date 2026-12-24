@@ -50,17 +50,18 @@
 .lkg-pic .tt-credit{display:none}
 .lkg-pic .pic-box,.lkb-nowrow .lkb-rart .pic-box{background:none;box-shadow:none;border:0}                /* the piece alone, on the box's own light (dark clothes stay easy to see) */
 .lkg-pic .lkb-ph .ico{width:44%;height:44%}
-.lkg-plus{position:absolute;right:3px;bottom:3px;display:grid;place-items:center;width:17px;height:17px;border-radius:50%;font:800 13px/1 var(--font-ui,system-ui);font-style:normal;
-  color:var(--ink-2,#E7DCF6);background:var(--tile-3,rgba(255,255,255,.12));transition:background-color .16s,color .16s}
+.lkg-plus{position:absolute;top:-4px;right:1px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font:800 15px/1 var(--font-ui,system-ui);font-style:normal;   /* 2026-12-23: an empty box has its plus just where a worn one has its x */
+  color:var(--ink-2,#E7DCF6);background:rgba(43,26,84,.96);box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.22));transition:background-color .16s,color .16s,transform .16s}
 .lkg-b small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:650 10.5px/1.15 var(--font-ui,system-ui);color:var(--muted,#BBAEDB)}
 .lkg-b:hover:not(:disabled) .lkg-pic{transform:translateY(-1px);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.85),0 8px 20px -10px rgba(var(--lkb-c),.9)}
-.lkg-b:hover:not(:disabled) .lkg-plus{color:var(--dark,#1B0714);background:rgb(var(--lkb-c))}
+.lkg-b:hover:not(:disabled) .lkg-plus{color:var(--dark,#1B0714);background:rgb(var(--lkb-c));transform:scale(1.1)}
 .lkg-box.on .lkg-pic{background:radial-gradient(circle at 50% 42%,rgba(255,255,255,.34),rgba(var(--lkb-c),.34) 48%,rgba(24,14,48,.96) 100%);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.6)}
 .lkg-box.on small{color:var(--ink,#FFF5FA)}
 .lkg-box.new .lkg-pic{box-shadow:inset 0 0 0 2px rgb(var(--lkb-c)),0 0 18px -5px rgba(var(--lkb-c),.95)}
 .lkg-box.open .lkg-pic{box-shadow:inset 0 0 0 2px var(--cyan,#2BE4F0),0 0 18px -5px var(--cyan,#2BE4F0)}
-.lkg-n,.lkg-x{position:absolute;top:-4px;right:1px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font:800 11px/1 var(--font-num,var(--font-ui))}
-.lkg-n{color:var(--dark,#1B0714);background:rgb(var(--lkb-c));pointer-events:none}
+.lkg-n,.lkg-x{position:absolute;top:-4px;left:1px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font:800 11px/1 var(--font-num,var(--font-ui))}
+.lkg-n{color:var(--dark,#1B0714);background:rgb(var(--lkb-c));pointer-events:none}                /* how many pieces: on the left, the x is on the right (2026-12-23) */
+.lkg-box.new .lkg-n{background:var(--amber,#FFB547)}.lkg-n+.lkg-new{display:none}
 .lkb .lkg-x{all:unset;box-sizing:border-box;position:absolute;top:-4px;right:1px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;cursor:pointer;
   font:800 14px/1 var(--font-ui,system-ui);color:var(--ink-2,#E7DCF6);background:rgba(10,6,24,.92);box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.22));opacity:.82;transition:opacity .14s,background-color .14s,color .14s,transform .14s}
 .lkb .lkg-x::before{content:'';position:absolute;inset:-5px}                /* a bigger place to press */
@@ -69,17 +70,19 @@
 .lkb .lkg-x:disabled{opacity:.35;cursor:default}
 
 /* 2026-12-23 (the owner: "Whenever I click on something, I get this like copy code, take off, lock ... how can we fix it so it doesn't keep popping out"):
-   the box whose shelf is open has a ring; its card comes with a right click or the small "..." at the picture's corner (there while the pointer or the
-   keyboard is on the box, always on a touch screen) */
+   the box whose shelf is open has a ring; its card comes with a right click or its three dots (2026-12-23, "there are gonna be 3 dots, yes, down below":
+   in the middle under the picture, always there) */
 .lkg-box.sel .lkg-pic{box-shadow:inset 0 0 0 2px var(--cyan,#2BE4F0),0 0 14px -6px var(--cyan,#2BE4F0)}
-.lkb .lkg-m{all:unset;box-sizing:border-box;position:absolute;right:-3px;top:calc(var(--b) - 11px);display:flex;align-items:center;justify-content:center;gap:2px;width:19px;height:14px;border-radius:7px;cursor:pointer;
-  color:var(--ink-2,#E7DCF6);background:rgba(10,6,24,.94);box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.26));opacity:0;transition:opacity .14s,background-color .14s,color .14s}
-.lkb .lkg-m i{width:3px;height:3px;border-radius:50%;background:currentColor}
-.lkb .lkg-m::before{content:'';position:absolute;inset:0 -3px -5px 0}                /* a bigger place to press, only outwards: the middle of a small box (28 px on a phone) is the box itself */
+.lkb .lkg-m{all:unset;box-sizing:border-box;position:absolute;left:50%;top:calc(var(--b) - 6px);transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:2.5px;width:26px;height:13px;border-radius:7px;cursor:pointer;
+  color:var(--ink,#FFF5FA);background:rgba(10,6,24,.92);box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.3));opacity:.9;transition:opacity .14s,background-color .14s,color .14s}
+.lkb .lkg-m i{width:3.5px;height:3.5px;border-radius:50%;background:currentColor}
+.lkb .lkg-m::before{content:'';position:absolute;inset:0 -5px -9px}                /* a bigger place to press, mostly downwards (over the box's word): the picture itself stays the way to its shelf */
+.lkg-box:not(.on) .lkg-m{opacity:.5}                /* an empty box: quieter, its card has the paste field and Add */
 .lkg-box:hover .lkg-m,.lkg-box:focus-within .lkg-m,.lkg-box.sel .lkg-m,.lkg-box.open .lkg-m{opacity:1}
 .lkb .lkg-m:hover,.lkb .lkg-m:focus-visible,.lkg-box.open .lkg-m{color:var(--dark,#1B0714);background:var(--cyan,#2BE4F0)}
 .lkb .lkg-m:focus-visible{outline:2px solid var(--cyan-hi,#8AF4FB);outline-offset:1px}
-@media (hover:none),(pointer:coarse){.lkb .lkg-m{opacity:1;top:calc(var(--b) - 8px)}}
+@media (hover:none),(pointer:coarse){.lkb .lkg-m{opacity:1;top:calc(var(--b) - 6px)}}
+.lkg-b small{padding-top:2px}
 /* the x on the name of who is on ("Easy way to remove any NPC we switched"), Lock view at the end of the view buttons */
 .lkb-facechip.hasx{padding-right:5px}
 .lkb .lkb-offx{all:unset;box-sizing:border-box;position:relative;flex:none;display:grid;place-items:center;width:24px;height:24px;margin-left:auto;border-radius:50%;cursor:pointer;font:800 15px/1 var(--font-ui,system-ui);
@@ -193,6 +196,8 @@
 .lkb-stagebox .lkb-facebar{left:calc(var(--side) + 6px);right:calc(var(--side) + 2px)}
 .lkb-stagebox .lkb-facebar .lkb-facechip{max-width:none}
 .lkb-stagebox #lkb-share-fig{right:calc(var(--side) + 6px);top:auto;bottom:58px}                /* low, beside the legs: never over the face (the lead, 1280) */
+.lkb .lkb-bodybtn{position:absolute;left:calc(var(--side) + 6px);bottom:58px;z-index:3;gap:6px;background:rgba(24,14,48,.94);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c),.7)}.lkb .lkb-bodybtn .ico{width:15px;height:15px;color:rgb(var(--lkb-c))}   /* 2026-12-23 Body sliders, across from Share */
+.lkb .lkb-bodybtn:hover{background:rgba(var(--lkb-c),.3)}.lkb .lkb-bodybtn.new::after{content:'';width:8px;height:8px;border-radius:50%;background:var(--amber,#FFB547)}
 .lkb-stagebox .lkb-lines{left:calc(var(--side) + 6px);max-width:calc(100% - 2*var(--side) - 12px)}
 .lkb-stagebox .lkb-views{max-width:calc(100% - 12px)}
 .lkb-stagebox>.lkb-stage.flat{padding-left:calc(var(--side) + 6px);padding-right:calc(var(--side) + 6px)}
@@ -214,6 +219,12 @@
   .lkb-facebar .lkb-facechip>span:last-child,.lkb-skin>span:not(.np-tones){display:none}.lkb-facebar .lkb-facechip{padding:4px}   /* (no room: the face and the two colours; the words are over the faces) */
   .lkg,.lkg-card,.lkb-stage{--b:clamp(28px,min(calc((100cqh - 120px)/6 - 8px),calc((100cqw - 150px)/4 - 10px)),60px);--side:calc(2*var(--b) + 38px)}.lkg{grid-auto-rows:calc(var(--b) + 6px)}}
 @container lkbstage (max-width:620px){.lkg-card.tip.wide{width:calc(100% - 24px);top:8px;max-height:calc(100% - 20px);z-index:9}}
+/* 2026-12-24 (the owner: "it have to show on the woman or the man ... straight away"): everything of an outfit's code is on: its card gets small and
+   goes to the figure's feet, so the head and the clothes are seen; its own line stands in it, not twice */
+.lkb-stagebox .lkg-card.tip.wide:has(.ap-set.done):not(:has(.ap-set:not(.done),.ap-card:not(.done))){top:auto;bottom:56px;max-height:44%;padding:10px 12px;width:min(360px,calc(100% - 24px))}
+.lkg-card.tip.wide:has(.ap-set.done):not(:has(.ap-set:not(.done),.ap-card:not(.done))) :is(.ap-seth,.ap-with){display:none}
+.lkg-card.tip.wide:has(.ap-set.done):not(:has(.ap-set:not(.done),.ap-card:not(.done))) .ap-set{gap:7px;padding-right:22px}
+.lkb-stagebox:has(#xt-tip) .lkb-say{display:none}
 @container lkbstage (max-width:430px){.lkg-card{width:min(290px,calc(100% - 24px));left:12px}.lkg-card.r{left:auto;right:12px}}   /* (a phone: no room beside the boxes) */
 
 @keyframes lkg-in{from{opacity:0;transform:scale(.9)}}

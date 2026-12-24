@@ -1,8 +1,10 @@
 'use strict';
 // 2026-12-11 Share codes (Trial; the owner, with three Save Garage codes and their pictures: "add it", then "we cant add
 // code format codes like him? someone can share with others in our tool?", then "maybe we have to have its own tab and it
-// works properly"). Save Garage's own formats (Save Garage by NotHGM, GPL-3.0), so users of both tools can swap codes: SG1
-// and SG2 for outfits, SGV1 and SGV2 for vehicles (the 2s are the short codes of its 1.57.0).
+// works properly"). 2026-12-24 (the owner: "Only they can paste, but people they can't copy. Only they can copy XO codes"): what is
+// copied here is always a code of ours: XO1 (an outfit), XOFIT1 (a big one), XOCAR1 (a car), XOPARTS1 (car parts); engine/xo_more.py.
+// Pasting takes these and Save Garage's formats (Save Garage by NotHGM, GPL-3.0): SG1 and SG2 for outfits, SGV1 and SGV2 for
+// vehicles, SGP1 to SGP3 for car parts.
 // Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
 // GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
@@ -25,7 +27,7 @@
 //
 // app.js hands in a host object (shareHost there) and calls page(h), zone(h, where), action(name, el, h) and input(el, h), and
 // for the small window opened(), dialog(h), key(event, h) and shut(); ui/share-parts.js asks dlgCar(), the car of that window.
-// window.ShareParts (ui/share-parts.js: the car parts codes SGP1 to SGP3, files with several outfits or cars) is asked where
+// window.ShareParts (ui/share-parts.js: the car parts codes, files with several outfits or cars) is asked where
 // it has a part: its file button, a text or file that is its own, the card of its answer, its button in a car's row. A page
 // without that file works the same without them.
 // No timers, no network of its own, no pictures but the page's picBox. The clipboard is read only on a click on "Paste".
@@ -44,8 +46,9 @@
   // dlg: the small window with one car's code, {k, key, name, el, pop} (dialog below), null when none is open
   const S = {text:'', clip:'', reading:false, read:null, err:null, msgs:new Map(), busy:'', run:null, picks:null, all:false, made:new Map(), forSave:null, lang:'', dlg:null,
     many:0, allRun:null, allSaid:null};   // many: the number of the list on screen (its keys); allRun: Add all at work; allSaid: what it did
-  // the start of a code of Save Garage or of this editor (SG1, SG2, SGV1, SGV2, SGP1-3, SGBODY1, AXBODY1), also with a curly dash
-  const STARTS = /(?<![A-Za-z0-9_\/-])(?:SG(?:V|P)?\s?\d{1,3}\s?[-\u2010-\u2015\u2212]|(?:SG|AX)BODY\d[-\u2010-\u2015\u2212])/gi, BODY = /(?<![A-Za-z0-9_\/-])(?:SG|AX)BODY\d[-\u2010-\u2015\u2212]/i;
+  // the start of a code of this editor (XO1, XO2, XOCAR1, XOPARTS1, XOFIT1, XOBODY1, AXBODY1) or of Save Garage (SG1, SG2, SGV1, SGV2,
+  // SGP1-3, SGBODY1), also with a curly dash
+  const STARTS = /(?<![A-Za-z0-9_\/-])(?:SG(?:V|P)?\s?\d{1,3}\s?[-\u2010-\u2015\u2212]|X[O0]\s?(?:[12]\s?[-\u2010-\u2015\u2212]\s?[LJ]\s?|(?:CAR|PARTS?|FIT)\s?\d{1,3}\s?)[-\u2010-\u2015\u2212]|(?:SG|AX|X[O0])BODY\d[-\u2010-\u2015\u2212])/gi, BODY = /(?<![A-Za-z0-9_\/-])(?:SG|AX|X[O0])BODY\d[-\u2010-\u2015\u2212]/i;
   const LOOKS = t => { STARTS.lastIndex = 0; return STARTS.test(String(t || '')); };
   // the words of ui/share-post.locales.js (Easy sharing); '' on a page without that file
   const pw = (h, k, v) => window.SharePost ? window.SharePost.word(h, k, v) : '';
@@ -130,7 +133,7 @@
   function pastePart(h) {
     const r = S.read, more = Number(r?.others) > 0 ? Math.floor(Number(r.others)) : 0;   // other codes in the same text (engine: sharecodes.read)
     const clip = S.clip ? `<p class="oe-check warn shc-clip" role="status">${h.icon('alert')}<span>${h.esc(S.clip === 'empty' ? h.t('shcClipEmpty') : h.tv('shcClipNo', {button:h.t('shcRead')}))}</span></p>` : '';
-    const box = `<label class="shc-label" for="shc-text">${h.esc(h.t('shcPasteLabel'))}</label><textarea id="shc-text" class="text-input shc-text" rows="4" maxlength="${MAX_TEXT}" spellcheck="false" autocomplete="off" placeholder="XO1-… / SG2-… / SGV2-… / SG1-… / SGP3-…">${h.esc(S.text)}</textarea>`
+    const box = `<label class="shc-label" for="shc-text">${h.esc(h.t('shcPasteLabel'))}</label><textarea id="shc-text" class="text-input shc-text" rows="4" maxlength="${MAX_TEXT}" spellcheck="false" autocomplete="off" placeholder="XO1-… / XOCAR1-… / XOPARTS1-… / SG2-… / SGV2-…">${h.esc(S.text)}</textarea>`
       + `<div class="shc-acts">${h.button(h.t('shcPaste'), 'shcPaste', 'primary small-btn', S.reading)}${h.button(S.reading ? h.t('shcReading') : h.t('shcRead'), 'shcRead', 'small-btn', S.reading || !S.text.trim())}${S.text || r || S.err || S.clip ? h.button(h.t('shcClearText'), 'shcClearText', 'ghost small-btn') : ''}${window.ShareParts?.fileBtn(h, {S, endRun, read, pic:(x, f)=>fromPicture(x, f, true)}) || ''}</div>`
       + `${clip}${S.err ? errHtml(h, S.err) : ''}${more ? warnHtml(h, h.tv('shcMore', {n:more, button:h.t('shcRead')}), 'shc-more') : ''}`;
     const res = S.err ? '' : r?.kind === 'many' ? manyCard(h, r) : r?.kind === 'vehicle' ? carCard(h, r, 'paste') : r?.kind === 'outfit' ? outfitCard(h, r, 'paste') : window.ShareParts?.card(h, r, {carCard, outfitCard}) || '';
@@ -151,7 +154,7 @@
     if (x?.kind === 'vehicle' && x.read?.kind === 'vehicle') body = carCard(h, x.read, key, '', false);
     else if (x?.kind === 'outfit' && x.read?.kind === 'outfit') body = outfitCard(h, x.read, key, '', false);
     else if (x?.kind === 'parts' && x.read) body = manyRow(h, 'car', x.read.name || h.t('shpName'), [x.read.car ? h.tv('shpFrom', {car:x.read.car}) : '', h.tv('shcParts', {n:Array.isArray(x.read.items) ? x.read.items.length : 0})].filter(Boolean).join(' · '), h.button(pw(h, 'manyOpen'), 'shcManyOne', 'primary small-btn', false, `data-i="${i}"`));
-    else if (x?.kind === 'body') body = manyRow(h, 'user', pw(h, 'bodyRow'), window.BodyPage?.paste ? '' : pw(h, 'bodyWhere'), (window.BodyPage?.paste ? h.button(pw(h, 'bodyGo'), 'shcManyBody', 'primary small-btn', h.blocked(), `data-i="${i}"`) : '') + h.button(h.t('shcCopy'), 'shcManyCopy', 'ghost small-btn', false, `data-i="${i}"`), 'shc-many-body');
+    else if (x?.kind === 'body') body = manyRow(h, 'user', pw(h, 'bodyRow'), window.BodyPage?.paste ? '' : pw(h, 'bodyWhere'), window.BodyPage?.paste ? h.button(pw(h, 'bodyGo'), 'shcManyBody', 'primary small-btn', h.blocked(), `data-i="${i}"`) : '', 'shc-many-body');
     else { const c = String(x?.problem || 'share_bad_code').slice(0, 60), own = h.t('shcErr_' + c); body = manyRow(h, 'alert', pw(h, 'badRow'), typeof own === 'string' && own ? own : h.tv('shcErrOther', {code:c}), '', 'shc-many-bad'); }
     return `<li class="shc-many-item" id="shc-many-${i}"><span class="shc-many-n" aria-hidden="true">${i + 1}</span><div class="shc-many-b">${name}${body}</div></li>`;
   }
@@ -181,8 +184,7 @@
     };
     return wrap(`<p class="muted small">${h.esc(h.t('shcReadyIntro'))}</p><div class="shc-picks">${list.map(card).join('')}</div>`);
   }
-  // a code made here, under its row: the long code (every version of both tools reads it), or the short one once it was
-  // asked for, always the one that was copied last. The row's own "Copy code" copies the long one again
+  // a code made here, under its row: our code of it, as it was copied. The row's own "Copy code" copies it again
   const idOf = key => key.replace(/[^a-z0-9]/gi, '');
   // a change of this car or outfit is picked on this page and not in the save yet. Its code is the old version, which nobody
   // expects who has just changed the car (review 2026-12-11); its row says so for as long as the change waits
@@ -195,9 +197,8 @@
     if (!m) return '';
     if (m.busy) return `<p class="muted small shc-made" role="status">${h.esc(h.t('shcChecking'))}</p>`;
     if (m.error) return `<div class="shc-made">${errHtml(h, m.error)}</div>`;
-    const id = 'shc-code-' + idOf(key), short = m.view === 'short', limit = limits(h, m);
-    return `<div class="shc-made">${limit ? warnHtml(h, limit, 'shc-limit') : ''}${!waits(h, key) && h.picksGone?.() ? warnHtml(h, h.t('shcMakeNow'), 'shc-gone') : ''}<label class="shc-label" for="${id}">${h.esc(h.t(short ? 'shcShortLabel' : 'shcCodeLabel'))}</label><textarea id="${id}" class="text-input mono shc-code" rows="2" readonly spellcheck="false">${h.esc(short ? m.short : m.code)}</textarea>`
-      + (m.short ? `<div class="shc-acts">${h.button(h.t('shcCopyShort'), 'shcCopyShort', 'ghost small-btn', false, `data-key="${h.esc(key)}"`)}<small class="muted shc-short-note">${h.esc(h.t('shcShortNote'))}</small></div>` : '') + '</div>';
+    const id = 'shc-code-' + idOf(key), limit = limits(h, m);
+    return `<div class="shc-made">${limit ? warnHtml(h, limit, 'shc-limit') : ''}${!waits(h, key) && h.picksGone?.() ? warnHtml(h, h.t('shcMakeNow'), 'shc-gone') : ''}<label class="shc-label" for="${id}">${h.esc(h.t('shcCodeLabel'))}</label><textarea id="${id}" class="text-input mono shc-code" rows="2" readonly spellcheck="false">${h.esc(m.code)}</textarea></div>`;
   }
   const row = (h, key, pic, name, sub, tag, btn) => `<li class="shc-row" id="shc-row-${idOf(key)}">${pic}<span class="shc-row-t"><b>${h.esc(name)}${tag ? ` <span class="tag wearing">${h.esc(tag)}</span>` : ''}</b><small>${sub}</small></span>${btn}${waits(h, key) ? warnHtml(h, h.t('shcOldCode'), 'shc-old') : ''}${madeBox(h, key)}</li>`;
   // the number of an outfit place, as Outfits, My wardrobe counts them: the one the game never lists has none (0)
@@ -263,7 +264,7 @@
     if (!S.picks) void loadPicks(h);      // the Garage page shows only with the car list read: Add waits for nothing more
     const r = S.read, more = Number(r?.others) > 0 ? Math.floor(Number(r.others)) : 0;
     const clip = S.clip ? `<p class="oe-check warn shc-clip" role="status">${h.icon('alert')}<span>${h.esc(S.clip === 'empty' ? h.t('shcClipEmpty') : h.tv('shcClipNo', {button:h.t('shcRead')}))}</span></p>` : '';
-    const field = `<label class="shc-label" for="gx-code-text">${h.esc(w.label || h.t('shcPasteLabel'))}</label><textarea id="gx-code-text" class="text-input shc-text gx-code-text" rows="2" maxlength="${MAX_TEXT}" spellcheck="false" autocomplete="off" placeholder="SGV2-… / SGP3-… / SGV1-…">${h.esc(S.text)}</textarea>`
+    const field = `<label class="shc-label" for="gx-code-text">${h.esc(w.label || h.t('shcPasteLabel'))}</label><textarea id="gx-code-text" class="text-input shc-text gx-code-text" rows="2" maxlength="${MAX_TEXT}" spellcheck="false" autocomplete="off" placeholder="XOCAR1-… / XOPARTS1-… / SGV2-… / SGP3-…">${h.esc(S.text)}</textarea>`
       + `<div class="shc-acts">${h.button(h.t('shcPaste'), 'shcPaste', 'primary', S.reading)}${h.button(S.reading ? h.t('shcReading') : h.t('shcRead'), 'shcRead', 'small-btn', S.reading || !S.text.trim())}${S.text || r || S.err || S.clip ? h.button(h.t('shcClearText'), 'shcClearText', 'ghost small-btn') : ''}</div>`
       + `${clip}${S.err ? errHtml(h, S.err) : ''}${more ? warnHtml(h, h.tv('shcMore', {n:more, button:h.t('shcRead')}), 'shc-more') : ''}`;
     const res = S.err ? '' : r?.kind === 'many' ? manyCard(h, r) : r?.kind === 'vehicle' ? carCard(h, r, 'paste') : r?.kind === 'outfit' ? outfitCard(h, r, 'paste') : window.ShareParts?.card(h, r, {carCard, outfitCard}) || '';
@@ -290,7 +291,7 @@
   // page!"): Share on a car outside this tab (its row in Vehicles, its card in the Garage page) no longer opens this tab and
   // its long list. A small window opens over the page, right where it was pressed: the car's name, its code made and copied
   // by this tab's own Copy code (makeCar, S.made: the same code, message, notes and refusals as its row here), Copy code again,
-  // Copy short code and Copy parts where its row here offers them, and the way out: Close, Escape, a click beside it. The
+  // Copy parts where its row here offers it, and the way out: Close, Escape, a click beside it. The
   // keyboard goes into it and back to the Share button after. app.js draws it at every draw of the page, outside the page and
   // its windows (#shc-root), so a redraw keeps it; another save or another screen closes it (sync, shut). A code or parts
   // code that comes back after its window was closed is not copied (wanted, share-parts.js make), nor is the code of an
@@ -305,20 +306,19 @@
     if (!d) return over;
     const m = S.made.get(d.key), busy = !m || !!m.busy, c = ownCars(h).find(x=>x.k === d.k), x = c ? h.carText(c) : null;
     const name = x?.name || d.name || d.k, sub = [x?.sub || '', String(c?.plate || '').trim()].filter(Boolean).join(' · ');
-    const old = waits(h, d.key), short = !busy && m.view === 'short' && !!m.short, limit = !busy && m.code ? limits(h, m) : '';
+    const old = waits(h, d.key), limit = !busy && m.code ? limits(h, m) : '';
     // while it is made, a refusal (the words its row here would show), or the code with the notes its row here has
     const body = busy ? `<p class="muted small" id="shc-dlg-wait" role="status">${h.esc(h.t('shcDlgMaking'))}</p>` : m.error ? errHtml(h, m.error)
-      : `${limit ? warnHtml(h, limit, 'shc-limit') : ''}${!old && h.picksGone?.() ? warnHtml(h, h.t('shcMakeNow'), 'shc-gone') : ''}<label class="shc-label" for="shc-dlg-code">${h.esc(h.t(short ? 'shcShortLabel' : 'shcCodeLabel'))}</label>`
-        + `<textarea id="shc-dlg-code" class="text-input mono shc-code" rows="3" readonly spellcheck="false">${h.esc(short ? m.short : m.code)}</textarea>`;
-    const more = !busy && m.short ? h.button(h.t('shcCopyShort'), 'shcCopyShort', 'ghost small-btn', false, `id="shc-dlg-short" data-key="${h.esc(d.key)}"`) : '';
+      : `${limit ? warnHtml(h, limit, 'shc-limit') : ''}${!old && h.picksGone?.() ? warnHtml(h, h.t('shcMakeNow'), 'shc-gone') : ''}<label class="shc-label" for="shc-dlg-code">${h.esc(h.t('shcCodeLabel'))}</label>`
+        + `<textarea id="shc-dlg-code" class="text-input mono shc-code" rows="3" readonly spellcheck="false">${h.esc(m.code)}</textarea>`;
     const parts = window.ShareParts?.own(h, d.k, 'ghost small-btn') || '';   // its Copy parts, as in its row here
     return `<div class="shc-dlg-layer"${over ? ' inert' : ''}><div class="shc-dlg-scrim" data-action="shcDlgClose"></div>`
       + `<section class="shc-dlg ecat-share" id="shc-dlg" role="dialog" aria-modal="true" aria-labelledby="shc-dlg-title" tabindex="-1">`
       + `<div class="shc-res-head shc-dlg-head"><span class="shc-res-ico" aria-hidden="true">${h.icon('car')}</span><div class="shc-res-t"><h2 id="shc-dlg-title">${h.esc(h.tv('shcDlgTitle', {name}))}</h2>${sub ? `<small>${h.esc(sub)}</small>` : ''}</div>${trial(h)}`
       + `<button type="button" class="shc-dlg-x" id="shc-dlg-x" data-action="shcDlgClose" aria-label="${h.esc(h.t('shcDlgClose'))}" title="${h.esc(h.t('shcDlgClose'))}">${h.icon('x')}</button></div>`
       + `<div class="shc-dlg-body">${old ? warnHtml(h, h.t('shcOldCode'), 'shc-old') : ''}${body}</div>`
-      + `<div class="shc-acts shc-dlg-acts">${h.button(h.t('shcCopy'), 'shcDlgCopy', 'primary small-btn', busy, `id="shc-dlg-copy" data-k="${h.esc(d.k)}"`)}${more}${postBtn(h, d.key, 'ghost small-btn', 'id="shc-dlg-post"')}</div>`
-      + `${more ? `<p class="muted small shc-short-note">${h.esc(h.t('shcShortNote'))}</p>` : ''}${parts ? `<div class="shc-acts shc-dlg-parts">${parts}</div>` : ''}${window.ShareHub?.carParts?.(h, d.k) || ''}</section></div>${over}`;   // 2.1.8 HOOK: each part's own code (ui/sharehub.js)
+      + `<div class="shc-acts shc-dlg-acts">${h.button(h.t('shcCopy'), 'shcDlgCopy', 'primary small-btn', busy, `id="shc-dlg-copy" data-k="${h.esc(d.k)}"`)}${postBtn(h, d.key, 'ghost small-btn', 'id="shc-dlg-post"')}</div>`
+      + `${parts ? `<div class="shc-acts shc-dlg-parts">${parts}</div>` : ''}${window.ShareHub?.carParts?.(h, d.k) || ''}</section></div>${over}`;   // 2.1.8 HOOK: each part's own code (ui/sharehub.js)
   }
   // el: the Share button that was pressed (the keyboard goes back to it); pop: it stands on a pop-out card (the Garage page's),
   // which stays open under the window
@@ -553,14 +553,14 @@
   async function make(h, key, route, body, quiet = false) {
     const had = S.made.get(key);
     if (had?.busy) return;
-    if (had?.code) { if (quiet) return; had.view = ''; h.render(); await copy(h, had.code, key); return; }
+    if (had?.code) { if (quiet) return; h.render(); await copy(h, had.code, key); return; }
     S.made.set(key, {busy:true}); h.render();
     const sel = h.selected(), at = S.forSave, by = S.dlg?.key || '';   // the save this code is made from, which read of it, and who asked
     let m;
     try {
       const r = h.MOCK ? demo()[route === 'share_car_code' ? 'carCode' : 'outfitCode'](body) : await h.request(route, body);
       const code = typeof r?.code === 'string' ? r.code : '';
-      m = code ? {code, short:typeof r.short === 'string' && r.short !== code ? r.short : '', view:'', no:Array.isArray(r.mayRefuse) ? r.mayRefuse : [],
+      m = code ? {code, no:Array.isArray(r.mayRefuse) ? r.mayRefuse : [],
         why:String(r.pickWhy || '').slice(0, 40), sg:String(r.saveGarage?.refused || '').slice(0, 40)} : {error:errOf({code:'share_unsupported'})};
     } catch (e) { m = {error:errOf(e)}; }
     // another save is open now, or this one was read again: a card with the same key must not get a code of the save before
@@ -569,11 +569,11 @@
     postGot(h, key);
     if (m.code && !quiet && wanted(key, by)) await copy(h, m.code, key);
   }
-  // a code that the window of Copy for Discord waits for: the short one, else the long one (short codes are what people post)
+  // a code that the window of Copy for Discord waits for
   function postGot(h, key) {
     const SP = window.SharePost, m = S.made.get(key);
     if (!SP?.opened() || SP.forKey() !== key || !SP.state()?.busy || !m || m.busy) return;
-    SP.update(h, m.code ? {code:m.short || m.code} : {error:m.error?.code || 'request_failed'});
+    SP.update(h, m.code ? {code:m.code} : {error:m.error?.code || 'request_failed'});
   }
   // key: the row of a code made here. The message says in short what that row says
   async function copy(h, text, key = '') {
@@ -606,7 +606,7 @@
   async function postOpen(h, key, el) {
     const SP = window.SharePost, info = SP ? postInfo(h, key) : null;
     if (!info) return;
-    const had = S.made.get(key), code = had?.code ? had.short || had.code : '';
+    const had = S.made.get(key), code = had?.code || '';
     SP.open(h, {...info, code, busy:!code, key, el});
     if (code) return;
     const o = /^o([01]):(.+)$/.exec(key);
@@ -631,7 +631,6 @@
       case 'shcAddAll': void addAll(h); return true;
       case 'shcManyOne': { const x = item(); if (x?.code) { clear(); S.text = x.code; void read(h); } return true; }
       case 'shcManyBody': { const x = item(); if (x?.kind === 'body' && window.BodyPage?.paste) window.BodyPage.paste(x.code); return true; }
-      case 'shcManyCopy': { const x = item(); if (x?.code) void copy(h, x.code); return true; }
       case 'shcOpen': h.open(); return true;
       case 'shcPaste': void paste(h); return true;
       case 'shcRead': void read(h); return true;
@@ -646,7 +645,6 @@
       }
       case 'shcCopyPick': { const p = S.picks?.list?.[Number(el.dataset.i)]; if (typeof p?.code === 'string' && p.code) void copy(h, p.code); return true; }
       case 'shcTry': tryPick(h, Number(el?.dataset?.i)); return true;      // 2.1.5: a ready build in the Garage page's box
-      case 'shcCopyShort': { const key = String(el.dataset.key || ''), m = S.made.get(key); if (m?.short) { m.view = 'short'; h.render(); void copy(h, m.short, key); } return true; }
       case 'shcMakeOutfit': if (HEX8.test(slot) || slot === WORN) void makeOutfit(h, n, slot); return true;
       case 'shcMakeCar': if (HEX8.test(k)) void makeCar(h, k); return true;
       // "Share" on a car in Vehicles or in the Garage page: its code in the small window, right there (a saved outfit: Outfits,

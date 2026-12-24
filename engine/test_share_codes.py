@@ -1164,9 +1164,17 @@ try:
     s2, j2 = post('/api/share_picks', {})
     check(s_ == 200 and s2 == 200 and json.loads(j)['picks'] == j2['picks'] and [x['id'] for x in j2['picks']] == [x['id'] for x in builds],
           'F. GET and POST /api/share_picks')
+    # 2026-12-24 (the owner: "Only they can paste, but people they can't copy. Only they can copy XO codes"): what a route gives out is ours
+    import xo_more
+    theirs = lambda code: xo_more.back(code)[0]
+    check(all(re.match(r'XOCAR1-[0-9A-Za-z]+$', x['code']) and vc.decode_any(theirs(x['code'])) == vc.decode_any(x['read']['code']) for x in j2['picks']),
+          'F. /api/share_picks: the code of every ready build is ours and the very same car', [x['code'][:30] for x in j2['picks']][:3])
     k = next(c['k'] for c in nv.my_cars(sts) if c.get('k') and code_of(S.car_code, bs, c['k']) == 'ok')
     s_, j = post('/api/share_car_code', {'slot': 'sdimg_SAVEDATASARC0000', 'key': k})
-    check(s_ == 200 and vc.decode(j['code']) == j['car'] and j['key'] == k, 'F. POST /api/share_car_code: a code that decodes to the car', (s_, j))
+    check(s_ == 200 and re.match(r'XOCAR1-[0-9A-Za-z]+$', j['code']) and j['short'] is None and j['saveGarage'] is None and j['length'] == len(j['code']) and j['key'] == k
+          and vc.decode_any(theirs(j['code'])) == j['car'], 'F. POST /api/share_car_code: our code, and it decodes to the car', (s_, j))
+    s2, j2 = post('/api/share_read', {'text': 'my ride: ' + j['code'] + ' enjoy'})
+    check(s2 == 200 and j2['kind'] == 'vehicle' and vc.decode_any(j2['code']) == j['car'], 'F. POST /api/share_read: our car code in the middle of a message is that car', (s2, j2))
     check(post('/api/share_car_code', {'slot': 'sdimg_SAVEDATASARC0000', 'key': 'nothex'})[1].get('error') == 'bad_request'
           and post('/api/share_car_code', {'slot': 'nope', 'key': k})[1].get('error') == 'bad_slot'
           and post('/api/share_car_code', {'slot': 'sdimg_SAVEDATASARC0000', 'key': 'ffffffff'})[1].get('error') == 'stale_item',
@@ -1175,7 +1183,19 @@ try:
     who, sl = next(((ch['key'], s['slot']) for ch in rr['characters'] if not ch.get('problem') for s in ch.get('slots') or ()
                     if s.get('kits')), (None, None))
     s_, j = post('/api/share_outfit_code', {'slot': 'sdimg_SAVEDATASARC0000', 'who': who, 'outfit': sl})
-    check(s_ == 200 and osh.decode(j['code'])['kits'] == OE.export(bs, who, sl)['kits'], 'F. POST /api/share_outfit_code', (s_, j))
+    s2, j2 = post('/api/share_read', {'text': j.get('code')})
+    want = [[str(a), str(b)] for a, b in OE.export(bs, who, sl)['kits']]
+    check(s_ == 200 and re.match(r'XO1-[LJ]-|XOFIT1-', j['code']) and j['short'] is None and s2 == 200 and j2['who'] == who and [[k_['item'], k_['state']] for k_ in j2['kits']] == want,
+          'F. POST /api/share_outfit_code: our code, and it reads back to the same pieces', (s_, j, j2, want[:2]))
+    # /api/share_ours {text}: a text as it may be copied, every code of another tool in it as ours, one that can't be read left out and counted
+    many = 'Car %s here\nFit: %s, body\nbroken %s end\nown %s' % (CAR, OUTFIT, flip(BIKE, 20), j['code'])
+    s_, r = post('/api/share_ours', {'text': many})
+    got = xo_more.back(r['text'])[0] if s_ == 200 else ''
+    check(s_ == 200 and r['left_out'] == 1 and not re.search(r'(?i)SG(?:V|P)?\d{1,3}-|SGBODY', r['text']) and r['text'].startswith('Car XOCAR1-') and ' here\nFit: XO' in r['text'] and ', body\nbroken ' in r['text']
+          and r['text'].endswith('own ' + j['code']), 'F. POST /api/share_ours: every code of the other tool is ours now, the broken one is out (1), the words stay', (s_, r))
+    s2, j2 = post('/api/share_read', {'text': re.search(r'Fit: (\S+),', r['text']).group(1)})
+    check(vc.decode_any(re.search(r'SGV\S+', got).group(0)) == vc.decode_any(CAR) and s2 == 200 and [[k_['item'], k_['state']] for k_ in j2['kits']] == OUTFIT_KITS, 'F. POST /api/share_ours: the same car and the same outfit', j2)
+    check(post('/api/share_ours', {'text': 'hello 0x54C397B0'})[1] == {'text': 'hello 0x54C397B0', 'left_out': 0} and post('/api/share_ours', {'text': None})[0] == 409, 'F. POST /api/share_ours: a text with no code stays as it is; no text is refused', post('/api/share_ours', {'text': None}))
     check(post('/api/share_outfit_code', {'slot': 'sdimg_SAVEDATASARC0000', 'who': 'bob', 'outfit': sl})[1].get('error') == 'bad_request',
           'F. POST /api/share_outfit_code: a bad character -> bad_request')
     check(open(os.path.join(TMP, inner), 'rb').read() == bs, 'F. the routes wrote nothing')

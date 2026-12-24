@@ -66,8 +66,10 @@ module.exports = async function studioFaceChecks({createHarness, check, Element,
     check(!Q('#lkg-card') && has(box('hat'), 'sel') && !has(box('shoes'), 'sel') && X.QA('.lkg-box.sel').length === 1 && LB.at.boxNow() === 'hat', '... one box is marked at a time', LB.at.boxNow());
     await X.force('csGo', {cat:'tops'});
     check(!X.QA('.lkg-box.sel').length && LB.at.boxNow() === '', '... another category: no box is marked, a pasted code goes where it belongs');
-    const full = X.QA('.lkg-box').filter(b=>has(b, 'on') && b.querySelector('.lkg-b').attrs['data-g'] !== 'body');
-    check(X.QA('.lkg-box').length === 22 && full.length > 3 && full.every(b=>b.querySelector('.lkg-m')?.attrs['aria-label']), 'Boxes: each with something in it has its small dots for the card', [full.length, X.QA('.lkg-m').length]);
+    // 2026-12-23 (the owner: "make them more functional ... a small X on top ... there will be like a plus button ... 3 dots, yes, down below"; "remove the body from the tabs")
+    const boxes = X.QA('.lkg-box'), full = boxes.filter(b=>has(b, 'on')), empty = boxes.filter(b=>!has(b, 'on')), OWN = ['hair', 'eyes'], idOf = b => b.attrs.id.replace('lkg-', '');
+    check(boxes.length === 21 && !boxes.some(b=>idOf(b) === 'body') && full.length > 3 && boxes.every(b=>b.querySelector('.lkg-m')?.attrs['aria-label']), 'Boxes: 21 for Lucia, no Body box; each has its three dots for the card', [boxes.length, full.length, X.QA('.lkg-m').length]);
+    check(full.every(b=>!!b.querySelector('.lkg-x') !== OWN.includes(idOf(b)) && !b.querySelector('.lkg-plus')) && empty.length > 3 && empty.every(b=>b.querySelector('.lkg-plus') && !b.querySelector('.lkg-x')), 'Boxes: a worn one has its x (the own hair and eyes can’t come off), an empty one its plus', [full.map(idOf), empty.map(idOf)]);
     g.click('#lkg-m-legs'); await settle();
     check(Q('#lkg-card') && S.gear === 'legs' && LB.at.boxNow() === 'legs', 'Boxes: the dots open the card', S.gear);
     await press(Q('#lkg-card').querySelector('input') || Q('#lkg-card'));
@@ -80,7 +82,22 @@ module.exports = async function studioFaceChecks({createHarness, check, Element,
     check(ev.stopped === 1 && Q('#lkg-card') && S.gear === 'glasses', 'Boxes: a right click opens the card, not the browser’s menu', [ev.stopped, S.gear]);
     fire('keydown', Q('#lkg-b-glasses'), {key:'Escape'}); await settle();
     check(!Q('#lkg-card') && !S.gear, '... Escape closes it', S.gear);
-    const e2 = fire('contextmenu', Q('#lkg-b-body')); await settle(); check(!e2.stopped && !Q('#lkg-card'), '... the Body box has no card, a right click there is the browser’s');
+    // the x takes the piece off, the box is empty then with its plus; the plus opens that place; one Undo puts the piece on again
+    { const was = JSON.stringify(S.look[0]), h0 = S.hist[0].length, x = Q('#lkg-legs .lkg-x'), n0 = X.pieces().length; await X.force('csGo', {cat:'hair'}); g.dispatch('click', Q('#lkg-legs .lkg-x')); await settle();
+      check(x && !has(box('legs'), 'on') && box('legs').querySelector('.lkg-plus') && !box('legs').querySelector('.lkg-x') && X.pieces().length === n0 - 1 && S.hist[0].length === h0 + 1, 'Boxes: the x takes the piece off, the box has a plus then', [box('legs')?.attrs.class, X.pieces().length, n0]);
+      g.click('#lkg-b-legs'); await settle(); check(/^w:bottoms/.test(S.slot) && has(box('legs'), 'sel'), 'Boxes: the plus opens that place', S.slot);
+      await X.force('lkbUndo'); check(JSON.stringify(S.look[0]) === was && has(box('legs'), 'on'), '... one Undo puts the piece on again', S.look[0].off); }
+    // several pieces in one box: the x takes all of them off at once, one Undo brings all back
+    { const map = S.wear[0].C.map, all = [...map.values()].filter(x=>/^jewellery/.test(x.t.cat) && !x.v.why && !x.v.npcw && !x.v.allow && x.v.o !== 'no'), seen = {}; for (const x of all) { const b = LB.at.boxOf(S.h, 0, x.v.id); (seen[b] ||= new Map()).set(x.t.slot || x.t.k, x); }
+      const g2 = Object.keys(seen).find(k=>seen[k].size > 1 && !has(box(k), 'on')), two = g2 ? [...seen[g2].values()].slice(0, 2) : []; for (const x of two) await X.force('lkbWear', {id:x.v.id});
+      if (g2 && S.look[0].wear.length > 1) { const b = box(g2), xx = b.querySelector('.lkg-x'), h1 = S.hist[0].length, was = JSON.stringify(S.look[0]);
+        check(txt(b.querySelector('.lkg-n')) === '2' && xx?.attrs['data-action'] === 'lkbGearOff' && two.every(x=>xx.attrs.title.includes(x.t.name)), 'Boxes: two pieces in one box: the number, and one x that names both', [g2, xx?.attrs]);
+        g.dispatch('click', xx); await settle(); check(!has(box(g2), 'on') && !S.look[0].wear.length && S.hist[0].length === h1 + 1, '... pressed: both are off, in one step', [S.look[0].wear, S.hist[0].length - h1]);
+        await X.force('lkbUndo'); check(JSON.stringify(S.look[0]) === was, '... one Undo brings both back'); await X.force('lkbClear'); }
+      else console.log('  (the demo has no box with two pieces at two places: the x of several is checked with the piercings)'); }
+    // Body sliders: no box, a button under the figure that opens our own Body Sliders
+    const bb = Q('#lkb-stagebox #lkb-body'); check(bb && bb.attrs['data-action'] === 'lkbBody' && txt(bb).includes('Body Sliders'), 'Body sliders: a button under the figure', bb && txt(bb));
+    if (bb) { g.dispatch('click', bb); await settle(); check(!!Q('#ecat-pane-bodyed') && !Q('#lkb-app'), '... it opens our Body Sliders', !!Q('#ecat-pane-bodyed')); g.click('#cs-back'); await settle(); await settle(); }
     // a piece with colours: the card stays open for a colour and for Lock, which stands beside the other buttons; and no "took the place" for a colour (6.)
     const t = [...new Set([...S.wear[0].C.map.values()].map(x=>x.t))].find(t=>t.v.filter(v=>!v.why && !v.npcw && !v.allow && v.o !== 'no').length > 1 && /shoes|bottoms|tops/.test(t.cat)), vs = t?.v.filter(v=>!v.why && !v.npcw && !v.allow && v.o !== 'no') || [];
     if (t) { await X.force('lkbWear', {id:vs[0].id}); const gd = X.QA('.lkg-box').map(b=>b.querySelector('.lkg-b')).find(b=>String(b.attrs.title).includes(t.name))?.attrs['data-g'];

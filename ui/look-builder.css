@@ -93,7 +93,7 @@
 .lkb-chip{all:unset;box-sizing:border-box;min-height:26px;padding:0 11px;border-radius:var(--r-pill,999px);cursor:pointer;font:650 12px/26px var(--font-ui);color:var(--muted,#BBAEDB);box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.14));transition:background-color .14s,color .14s}
 .lkb-chip:hover{color:var(--ink)}
 .lkb-chip.on{color:var(--dark,#1B0714);background:rgb(var(--lkb-c));box-shadow:none}
-.lkb-chip.lkb-cos{margin-left:auto;color:var(--amber,#FFB547)}
+.lkb-chip.lkb-cos{color:var(--amber,#FFB547)}
 .lkb-chip.lkb-cos.on{color:var(--dark,#1B0714);background:var(--amber,#FFB547)}
 .lkb-shelf-h{margin:4px 0 0;font:800 14px/1.2 var(--font-display,var(--font-ui));color:var(--ink)}
 .lkb-shelf-h small{font:600 12px/1 var(--font-num,inherit);color:var(--faint)}

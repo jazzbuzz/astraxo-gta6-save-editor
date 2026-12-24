@@ -9,9 +9,16 @@ let ok = 0, bad = 0;
 const check = (c, what) => { if (c) ok++; else { bad++; console.log('FAIL', what); } };
 
 // 1. the 18+ word list hid Jason's "Skinny Thong Flip Flops" (no picture in the Shoes box, no Copy code, not on the shelf)
-const ADULT = eval(/const ADULT = (\/.*\/i);/.exec(src)[1]);
+// 2026-12-24 the owner's rule: bras, bikinis and underwear are clothes like the others; thongs, G-strings and lingerie only while the 18+ switch is on; bare pieces never
+let on = false;
+const ADULT = new Function('adultOn', /  const ADULT_NEVER = .*;/.exec(src)[0] + /  const ADULT = Object\.freeze\(.*\);/.exec(src)[0] + ' return ADULT;')(() => on);
 for (const x of ['Skinny Thong Flip Flops (Olive Digital Camo)', 'Wedge Buckle Thong Sandals (Cream Leather)']) check(!ADULT.test(x), 'shoes are not 18+: ' + x);
-for (const x of ['Thong Underwear', 'Thong', 'Tied Thong Bikini Bottoms (Teal Glitter)', 'G-String', 'Lace Bra']) check(ADULT.test(x), 'still 18+: ' + x);
+const LACE = ['Thong Underwear', 'Thong', 'Tied Thong Bikini Bottoms (Teal Glitter)', 'G-String', 'Lingerie set'];
+for (const x of LACE) check(ADULT.test(x), 'behind the 18+ switch: ' + x);
+for (const x of ['Lace Bra', 'Bikini Top (Red)', 'Boxers', 'Swimsuit']) check(!ADULT.test(x), 'clothes like the others: ' + x);
+on = true;
+for (const x of LACE) check(!ADULT.test(x), 'shown with the switch on: ' + x);
+for (const x of ['Pasties', 'Naked body', 'Nude', 'Topless']) check(ADULT.test(x), 'never, with the switch on too: ' + x);
 
 // 2. the Rings box with Andrea's clothes showed denim shorts: our pictures of ring models (pic/g/rings*) are the hips and a hand
 { const a = src.indexOf('  const RING = '), b = src.indexOf('\n  }', src.indexOf('function wearPic', a)) + 4;

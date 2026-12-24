@@ -2,7 +2,7 @@
 // Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
 // GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 // 2026-12-22 What players call single pieces and people, beside our names (ui/search-words.js finds a piece by them). {code: [words]}: the
-// item code (8 hex) of a piece, or the id of a person of Character Swap. EVERY word here was written by players in a real post (the
+// item code (8 hex) of a piece, or the id of a person of the window NPCs (once Character Swap). EVERY word here was written by players in a real post (the
 // Discord forum, read 2026-12-14..22) or stands in our notes for that exact code: never guessed. Python reads the same JSON
 // (engine/search_words.py), so it stays JSON between the two marks.
 // 2026-12-23 c8d69f59 (grey Uniform cap) "police cap": the game's own Story look 54 of Jason (engine/neon/story_looks.json, n 10359) wears exactly

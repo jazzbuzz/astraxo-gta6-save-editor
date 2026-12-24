@@ -13,7 +13,7 @@ read(text, who=None, slot=None, limit=60) -> {'ok': True, 'items': [item], 'more
   who    0 / 1: the character open now (a name search shows that body's pieces first; a piece of another body gets that
          character's closest piece as 'use')
   slot   a place (8 hex digits of a save slot, or a clothes category like 'shoes'): a name search keeps to it
-  said   other codes found in the text (cars SGV, car parts SGP, bodies SGBODY/AXBODY, characters AXNPC): those stay with the readers
+  said   other codes found in the text (cars SGV, car parts SGP, bodies XOBODY/AXBODY/SGBODY, characters XONPC/AXNPC): those stay with the readers
          that read them (share_route.detect); nothing here reads them
   outfits  2.2.0 (the owner: "he can give him the full outfit, what he's wearing ... he will wear everything"): the outfit codes in the
          text, ours (XO1, engine/xo_codes.py) and Save Garage's (SG1, SG2): {'code', 'who', 'name', 'look': {'id', 'name'} | None,
@@ -95,12 +95,13 @@ SUB_CAT = {'Body Armor': 'armour', 'Masks': 'headwear', 'Hats & Helmets': 'headw
            'Gloves & Nails': 'gloves', 'Badges & Belts': 'other'}
 
 # ---- the patterns (each one-line; a stranger's text: no pattern may run long)
-CODE = re.compile(r'(?<![A-Za-z0-9_/-])(?:SG[VP]?\s?\d{1,3}\s?-|(?:SG|AX)BODY\d{1,2}-|AXNPC\d{1,3}-)[^\s]{0,6000}', re.I)
+CODE = re.compile(r'(?<![A-Za-z0-9_/-])(?:SG[VP]?\s?\d{1,3}\s?-|(?:SG|AX|X[O0])BODY\d{1,2}-|(?:AX|X[O0])NPC\d{1,3}-)[^\s]{0,6000}', re.I)
 SG_OUTFIT = re.compile(r'(?<![A-Za-z0-9_/-])_*SG\s?\d{1,3}\s?[-\u2010-\u2015\u2212]', re.I)      # an outfit code of Save Garage's
 SG_WORD = re.compile(r'_*SG\s?\d{1,3}\s?[-\u2010-\u2015\u2212]\s?(?:[LJ]\s?[-\u2010-\u2015\u2212]\s?)?\S*', re.I)      # one that can't be read, as shown: without the words behind it
 SETS_MAX = 8                     # outfit codes read in one text
 SET_PIECES = 40                  # pieces of one shown
 PARTS_MAX = 24                   # hair, tattoos ... of one text shown
+LISTED_MAX = 60                  # codes only the big list has (_listed) of one text shown
 URL = re.compile(r'(?:https?://|www\.)[^\s<>"\'`]{1,4000}|(?<![\w./-])six\.mics\.dev/[^\s<>"\'`]{0,4000}', re.I)
 SITE_HOST = re.compile(r'^(?:www\.)?six\.mics\.dev$', re.I)
 PIC_PATH = re.compile(r'^/img/renders/clothes/([a-z0-9_]{3,120}?)(?:_t|_m|_l|_hq|_\d{2,4})?\.(?:webp|png|jpe?g)$', re.I)
@@ -934,7 +935,7 @@ def _tokens(R, t):
                 state = None                             # '· 0x<next id>' in a list joined with dots: the next piece, not a state
             if state:
                 skip = sa.end()
-            if s.isdigit() and not _known(h) and int(h, 16) not in D['hash'] and not _is_part(h):
+            if s.isdigit() and not _known(h) and int(h, 16) not in D['hash'] and not _is_part(h) and not _on_list(h):
                 _number(R, at, s, m.end())               # 8 digits that are no id we know: maybe a number
             else:
                 _one_hex(R, at, s, h, state, end)
@@ -975,7 +976,7 @@ def _one_hex(R, at, s, h, state, end=None):
         R.add(at, 'item', s, h=h, state=state, end=end)
     elif int(h, 16) in D['hash']:
         R.add(at, 'file', s, model=D['hash'][int(h, 16)][1])
-    elif ('0x' + h.upper()) not in R.unknown and len(R.unknown) < 200 and (s[:2].lower() == '0x' or re.search('[a-f]', h) or _is_part(h)):
+    elif ('0x' + h.upper()) not in R.unknown and len(R.unknown) < 200 and (s[:2].lower() == '0x' or re.search('[a-f]', h) or _is_part(h) or _on_list(h)):
         R.unknown.append('0x' + h.upper())
 
 
@@ -1286,12 +1287,40 @@ def read(text, who=None, slot=None, limit=60):
         key = (it['id'], it['state']) if h and it['id'] else ('m', it['model'], (it['colour'] or {}).get('name'), it['id'])
         if key not in seen:                              # a template and its colour, a model and its colour's id: one card
             seen.add(key)
+            if it['id'] and _adult(it['id']):
+                it['adult'] = True
             items.append(it)
     p = _person(text, R, bool(items or sets))
     parts = _parts(R, bool(p and p['rows'])) if R.unknown else []
+    listed = _listed(R)
     left += max(0, len(parts) - PARTS_MAX)
     return {'ok': True, 'items': items, 'more': left + unread, 'said': R.said, 'unknown': R.unknown, 'npc': R.npc, 'outfits': sets, 'person': p, 'parts': parts[:PARTS_MAX],
-            'heard': _heard(R.unknown)}
+            'heard': _heard(R.unknown), 'listed': listed}
+
+
+def _on_list(h):
+    import allparts
+    return allparts.known(h) is not None
+
+
+def _adult(h):
+    """2026-12-24 a piece the big list shows only while the 18+ switch is on: a pasted code of one says so, without its name."""
+    import allparts
+    x = allparts.known(h)
+    return x is not None and x['adult']
+
+
+def _listed(R):
+    """2026-12-24 (the owner: "all the codes we have to have them, I mean, registered"): the unknown codes that a card of the big list has
+    (engine/allparts.py known): named, with their place, never "a code we do not know". They leave 'unknown'. Nothing here says that the game
+    can draw one ('how': 'u' = not checked yet): the page shows it on the figure only."""
+    import allparts
+    out, left = [], []
+    for u in R.unknown:
+        x = allparts.known(u[2:].lower())
+        (out if x else left).append(x or u)
+    R.unknown = left
+    return out[:LISTED_MAX]
 
 
 def _person(text, R, more):

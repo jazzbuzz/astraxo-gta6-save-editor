@@ -27,31 +27,37 @@
 //     shows, for the character open, goes on at once (ask: never without a click); one for the other character, a closest piece and an
 //     outfit ask first     pasted(event) Ctrl+V anywhere on the Look builder with no text field in use     key(event) Escape and Enter
 //     isOpen(), close(), tip()
+//   2026-12-24 "Replace with a code" (the owner: "you press this 3 dots ... you will see like replace, put a code ... automatically it will
+//   switch to the code. If the code is not correct ... in red, like please check the code ... so nothing will happen ... all the codes we have to
+//   have them, I mean, registered ... it have to show on the woman or the man ... straight away"): what goes into the field of a box goes on at
+//   once, also as the closest piece that can show, and a code only the big list has (ctx.card, ctx.press: "Not checked yet", on the figure only).
+//   What can't be read or can't go on says why in red under the field: the card stays open, the text stays, nothing changes
 // window.AnyPiece(ctx) -> {bar(), click(action, el), input(el), tick(), reset(), ...the tip's}; ids start 'ap-' (the tip's 'xt-'),
 //   actions 'ap'. ctx (app.js AP, XT): esc, icon, t, tv, render, request, blocked, toast, MOCK, lang, who, face, errorText, file, find,
 //   picBox, credit, open, shown, side, wear(n, use, item), wearSet(n, {list, left, ids, look, name}), hasLook(n, id), lookOwn(n, id) (the ids of
 //   the clothes a character comes in), pic(n, id), facePic(n, look), keep() (the name of the button that keeps it), why(code) (a broken code's
-//   reason), person(n, look, {name}), parts(n, rows) ({ok, why, step, text, undo}), partName(n, row), partPic(n, row), toTip(text, ask), toHub(text) (the window of "Paste a code"); the tip's: boxOf(n, id, item), boxNow(), undo(steps). wear and wearSet answer {ok, why, step (false: nothing changed)}.
+//   reason), card(n, id) (the big list's card of a code: {name, who, how} or null), press(n, id) (puts it on as that card does), noFig(n, id) (the
+//   figure has no 3D model of it), person(n, look, {name}), parts(n, rows) ({ok, why, step, text, undo}), partName(n, row), partPic(n, row), toTip(text, ask), toHub(text) (the window of "Paste a code"); the tip's: boxOf(n, id, item), boxNow(), undo(steps). wear and wearSet answer {ok, why, step (false: nothing changed)}.
 //   Demo (MOCK): window.SaveDemoAnyPiece(body), fixed answers below, never a request.
 window.AnyPiece = ctx => {
-  const {esc, t, tv} = ctx, TIP = !!ctx.tip, P = TIP ? 'xt' : 'ap';
+  const {esc, t, tv} = ctx, TIP = !!ctx.tip, P = TIP ? 'xt' : 'ap', QUIET = !!ctx.quiet;   // (2026-12-24 quiet: a second reader in a window of the NPC Editor, ui/npc-tools.js: no clipboard watch, no drops)
   const SITE = 'https://six.mics.dev/clothes', KEY = 'axo.anyPiece.catch.v1', MAX_TEXT = 64000, HEX8 = /^[0-9a-f]{8}$/, BASE = '44e21c90';
   const WAYS = new Set(['shop', 'npc', 'owned', 'same', 'near', 'none', 'other']), CAN = new Set(['shop', 'npc']);
   // what a copied text must look like before it is read at all (Catch what I copy): a clothes code or link, never plain words
   const CLOTHES = /six\.mics\.dev\/|(?:^|[^0-9A-Za-z])(?:0[xX])?(?:[0-9a-fA-F]{16}|[0-9a-fA-F]{8})(?![0-9A-Za-z])|[a-z0-9]_(?:fr1|mr1|fb1|mb1|fo1|mo1)_\d{3}|^\s*npc\s*\.\s*\d+\s*=|(?:^|\s)-?\d{6,10}(?:\s|$)|(?:^|[^A-Za-z0-9/-])SG[ \t]?\d{1,3}[ \t]?[-\u2010-\u2015\u2212][ \t]?[A-Za-z0-9]|(?:^|[^0-9A-Za-z_])(?:cs|hc)_[a-z0-9_]{2,}|(?:^|[^0-9A-Za-z_])[a-z]_[a-z]_[a-z]_[a-z0-9_]{4,}/m;
   // (2026-12-23 LIVE F14: a body code, SGBODY1- or our AXBODY1-, is ours too: Ctrl+V on the studio put it in the Paste a code window, which only opens the Body editor)
-  const isCode = v => CLOTHES.test(v) || /(?:^|[^0-9A-Za-z])(?:SGBODY|AX[A-Z]{2,8})\d{1,3}-[A-Za-z0-9]/.test(v) || !!window.XOCodes?.looks(v);       // (an NPC's name in the game too: cs_dook, s_f_y_aa_dancernine1nine_00)
+  const isCode = v => CLOTHES.test(v) || /(?:^|[^0-9A-Za-z])(?:SGBODY|AX[A-Z]{2,8})\d{1,3}-[A-Za-z0-9]/.test(v) || !!(window.XOCodes?.any || window.XOCodes?.looks)?.(v);   // (2026-12-24 any code of ours: XOCAR1, XOPARTS1, XOFIT1, XOBODY1 too)       // (an NPC's name in the game too: cs_dook, s_f_y_aa_dancernine1nine_00)
   const ICON = {headwear:'cap', glasses:'glasses', headphones:'headphones', onepiece:'onepiece', tops:'shirt', outerwear:'jacket', bottoms:'trousers', socks:'sock', shoes:'shoe', underwear:'shirt', jewellery:'gem', gloves:'glove', armour:'shield', other:'hanger'};
   let S = fresh();
   let catching = false;
   try { catching = window.localStorage?.getItem(KEY) === '1'; } catch { catching = false; }
   let catchNo = false, armed = true, lastSeen = '', clipBusy = false;
-  function fresh() { return {text:'', busy:false, error:'', res:null, run:0, ask:null, said:new Map(), all:'', file:'', plain:new Set(), tip:null}; }   // plain: the outfits put on without their character
+  function fresh() { return {text:'', busy:false, error:'', res:null, run:0, ask:null, said:new Map(), all:'', file:'', plain:new Set(), tip:null, typed:null}; }   // plain: the outfits put on without their character
   const w = k => { const v = t(k); return typeof v === 'string' ? v : ''; };
   const W = (k, v) => esc(v ? tv(k, v) : w(k));
   const whoName = n => (ctx.who || ['Lucia', 'Jason'])[n === 1 ? 1 : 0];
   const trial = () => `<em class="trial-chip ap-trial">${esc(w('trialTag'))}</em>`;
-  const gen = () => ctx.keep?.() || w('generate') || 'Prepare changes';
+  const gen = () => ctx.keep?.() || w('generate') || 'Send to PS5';
   const hex = id => '0x' + String(id || '').toUpperCase();
   const fp = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return s.length + ':' + h; };   // a fingerprint, not the text
   const later = fn => { Promise.resolve().then(fn); };
@@ -68,7 +74,7 @@ window.AnyPiece = ctx => {
       body:['lucia', 'jason'].includes(it.body) ? it.body : 'other', who:it.who === 0 || it.who === 1 ? it.who : null,
       cat:/^[a-z]{1,12}$/.test(String(it.place?.cat || '')) ? it.place.cat : 'other', slot:hx(it.place?.slot) || '', colour:it.colour && typeof it.colour === 'object' ? {name:str(it.colour.name, 24), c:cols(it.colour.c)} : null,
       template:!!it.template, pic:/^[a-z0-9_]{1,48}$/.test(String(it.pic || '')) ? it.pic : '', credit:str(it.credit, 60), url:/^https:\/\/six\.mics\.dev\/[^\s"'<>]{0,300}$/.test(String(it.url || '')) ? it.url : '',
-      way, why:/^[a-z_]{1,32}$/.test(String(it.why || '')) ? it.why : '', use:useOf(it.use),
+      way, why:/^[a-z_]{1,32}$/.test(String(it.why || '')) ? it.why : '', use:useOf(it.use), adult:it.adult === true,
       colours:(Array.isArray(it.colours) ? it.colours : []).filter(c=>hx(c?.id)).slice(0, 40).map(c=>({id:c.id, state:hx(c.state) || BASE, name:str(c.name, 24), c:cols(c.c), way:WAYS.has(c.way) ? c.way : 'none'})),
       like:(Array.isArray(it.like) ? it.like : []).filter(c=>hx(c?.id)).slice(0, 6).map(c=>({id:c.id, state:hx(c.state) || BASE, name:str(c.name, 80), pic:/^[a-z0-9_]{1,48}$/.test(String(c.pic || '')) ? c.pic : '', way:CAN.has(c.way) ? c.way : 'none'}))};
   }
@@ -119,7 +125,13 @@ window.AnyPiece = ctx => {
   // whom a piece goes on: its own character; a piece of another body: the character its closest piece is for (its style's body)
   const target = it => it.who !== null ? it.who : /_(?:mr1|mb1|mo1)_/.test(it.style) ? 1 : /_(?:fr1|fb1|fo1)_/.test(it.style) ? 0 : null;
   // what goes on: the piece itself where the game shows it (in the way the engine says it is worn), else its closest piece that does
-  const wearable = it => CAN.has(it.way) && it.id ? {id:it.id, state:(it.use?.id === it.id && it.use.state) || it.state || BASE, src:it.way, name:it.name, c:it.colour?.c || []} : it.use;
+  const locked = it => !!ctx.locked?.(it);                 // 2026-12-24 an 18+ piece while the 18+ switch is off: it says so, without its name, and stays off
+  const wearable = it => locked(it) ? null : CAN.has(it.way) && it.id ? {id:it.id, state:(it.use?.id === it.id && it.use.state) || it.state || BASE, src:it.way, name:it.name, c:it.colour?.c || []} : it.use;
+
+  // 2026-12-24 a piece the game is not known to show, but that the big list has: its card puts it on (the figure only, or its closest piece)
+  const onList = it => { if (!it?.id || wearable(it) || !ctx.card || !ctx.press) return null; const n = target(it) ?? sideNow(), c = ctx.card(n, it.id); return c ? {...c, n:c.who ?? n} : null; };
+  const cleanListed = x => ({in:str(x.code, 80), as:'item', id:hx(x.id), state:hx(x.state) || BASE, model:'', style:'', name:str(x.name, 80), body:x.who === 0 ? 'lucia' : x.who === 1 ? 'jason' : 'other', who:x.who === 0 || x.who === 1 ? x.who : null,
+    cat:'other', slot:'', colour:null, template:false, pic:'', credit:'', url:'', way:'none', why:'', use:null, colours:[], like:[], listed:true, adult:x.adult === true, body_:x.how === 'b'});      // (body_: a part of an NPC's own body)
 
   // ---- reading
   const found = r => r.items.length || r.sets.length || r.person?.rows.length || r.parts.some(p=>partRow(p).how);      // something that can go on
@@ -138,7 +150,7 @@ window.AnyPiece = ctx => {
     if (err || !r || !Array.isArray(r.items)) { S.error = err || w('apNothing'); S.res = null; ctx.render(); return null; }
     S.plain.clear();
     const [bodies, said] = bodyParts(text, (Array.isArray(r.said) ? r.said : []).filter(x=>typeof x === 'string').slice(0, 8));
-    S.res = {items:r.items.filter(x=>x && typeof x === 'object').slice(0, 60).map(clean), sets:(Array.isArray(r.outfits) ? r.outfits : []).filter(x=>x && typeof x === 'object').slice(0, 8).map(cleanSet), more:Math.max(0, Math.floor(Number(r.more) || 0)),
+    S.res = {items:[...r.items.filter(x=>x && typeof x === 'object').map(clean), ...(Array.isArray(r.listed) ? r.listed : []).filter(x=>x && typeof x === 'object' && hx(x.id)).map(cleanListed)].slice(0, 60), sets:(Array.isArray(r.outfits) ? r.outfits : []).filter(x=>x && typeof x === 'object').slice(0, 8).map(cleanSet), more:Math.max(0, Math.floor(Number(r.more) || 0)),
       said, unknown:(Array.isArray(r.unknown) ? r.unknown : []).filter(x=>/^0x[0-9A-F]{8}$/.test(String(x))).slice(0, 12),
       heard:(Array.isArray(r.heard) ? r.heard : []).filter(x=>x && /^0x[0-9A-F]{8}$/.test(String(x.code)) && ['norecord', 'typo', 'misread'].includes(x.why)).slice(0, 12).map(x=>({code:x.code, said:str(x.said, 80), why:x.why, like:/^0x[0-9A-F]{8}$/.test(String(x.like)) ? x.like : ''})),
       person:cleanPerson(r.person), parts:[...bodies, ...(Array.isArray(r.parts) ? r.parts : []).slice(0, 24).map(cleanPart).filter(p=>p.rows.length)], npc:(Array.isArray(r.npc) ? r.npc : []).filter(x=>x && typeof x.model === 'string').slice(0, 6).map(x=>({model:str(x.model, 64), label:str(x.label, 40), outfit:Number.isInteger(x.outfit) ? x.outfit : null})), from};
@@ -166,18 +178,30 @@ window.AnyPiece = ctx => {
 
   // ---- putting on (the Look builder's own way: ctx.wear)
   async function wear(i, sure = false) {
-    const it = S.res?.items?.[i], use = it && wearable(it), n = it && target(it);
-    if (!use || n === null) return;
+    const it = S.res?.items?.[i], use = it && wearable(it), list = it && !use ? onList(it) : null, n = it && (list ? list.n : target(it));
+    if (!use && !list || n === null) return;
     if (ctx.blocked?.()) { S.said.set(i, {kind:'bad', text:w('apBusy')}); ctx.render(); return; }
     const open = ctx.side ? ctx.side() : n;
     if (!sure && n !== open) { S.ask = {i}; ctx.render(); later(() => ctx.find?.(`#${P}-yes`)?.focus?.({preventScroll:true})); return; }
     S.ask = null;
     let r;
-    try { r = await ctx.wear(n, use, it); } catch (e) { r = {ok:false, why:ctx.errorText ? ctx.errorText(e) : ''}; }
+    try { r = use ? await ctx.wear(n, use, it) : await ctx.press(n, it.id); } catch (e) { r = {ok:false, why:ctx.errorText ? ctx.errorText(e) : ''}; }
     if (S.res?.items?.[i] !== it) return;                    // (another text was read meanwhile)
     went(i, n, r);
-    S.said.set(i, r?.ok ? {kind:'ok', text:tv('apDone', {who:whoName(n), button:gen()})} : {kind:'bad', text:String(r?.why || w('apFail'))});
+    const noFig = ctx.noFig?.(n, use ? use.id : it.id) ? w('apNoFig') : '', text = [r?.text || tv('apDone', {who:whoName(n), button:gen()}), noFig].filter(Boolean).join(' ');
+    const line = [r?.text || (use && !CAN.has(it.way) ? tv('nlpClosest', {name:r?.name || use.name || hex(use.id)}) : tv('wnTook', {name:r?.name || it.name || hex(it.id), who:whoName(n)})), noFig];
+    S.said.set(i, r?.ok ? {kind:'ok', text} : {kind:'bad', text:String(r?.why || w('apFail'))});
+    if (r?.ok && slim(line)) return;
     ctx.render();
+  }
+  // 2026-12-24 (the owner: "when it replace it have to show on the woman or the man ... straight away"): one pasted piece is on: its card goes away,
+  // so nothing stands before the figure; one line at the figure's feet says it, with Undo (ctx.done, ui/look-builder.js)
+  function slim(line) {
+    const T = S.tip, did = T?.did.at(-1); if (!T?.slim || !ctx.done || !did || did.body) return false;
+    const moved = T.moved ? tv('apMoved', {name:S.res?.items?.[0]?.name || '', to:w('wnG_' + T.moved.to), from:w('wnG_' + T.moved.from)}) : '';
+    S = {...fresh(), file:S.file, run:S.run + 1};
+    ctx.done({n:did.n, step:did.step, box:T.box, text:[...line, moved].filter(Boolean).join(' ')});
+    return true;
   }
   // the tip: what each of its cards put on, for that card's own Undo. {key: the card, n: on whom, step: a step of the look, body: () => the
   // body's sliders back}
@@ -209,7 +233,7 @@ window.AnyPiece = ctx => {
   // ... the three groups of a set by name: how many go on now, costume pieces, what stays out (2026-12-23)
   function groups(v, o) {
     const isCos = id => !!ctx.costume?.(v.n, id), cos = [...v.list.filter(x=>isCos(x.id)).map(x=>x.name || hex(x.id)), ...v.left.filter(x=>x.id && isCos(x.id)).map(x=>x.name || hex(x.id))];
-    const out = [...v.left.filter(x=>!(x.id && isCos(x.id))).map(x=>x.name || hex(x.id)), ...(o.left ? [tv('apUnknownN', {n:o.left})] : [])];
+    const out = [...v.left.filter(x=>!(x.id && isCos(x.id))).map(x=>x.name || hex(x.id)), ...(o.left ? [o.left === 1 ? w('apUnknown1') : tv('apUnknownN', {n:o.left})] : [])];
     return {cos, out, now:v.list.filter(x=>!isCos(x.id)).length + v.parts.length + (v.npc ? 1 : 0)};
   }
   // ... is there more in it than clothes (the choice "Everything" / "Only the clothes")
@@ -257,6 +281,7 @@ window.AnyPiece = ctx => {
     if (S.res?.parts?.[i] !== p) return;
     if (r?.ok && !x.how && TIP) { close(); ctx.render(); return; }
     tell(key, n, r);
+    if (r?.ok && slim([r.text || tv('wnTook', {name:partName(x), who:whoName(n)})])) return;
     ctx.render();
   }
   function tell(key, n, r) {      // what happened with a part, in its card; the tip keeps what its Undo needs
@@ -287,8 +312,19 @@ window.AnyPiece = ctx => {
     S.all = tv('apAllDone', {n:ok, button:gen()});
     ctx.render();
   }
+  // 2026-12-24 (the owner: "Only they can copy XO codes ... So people will always come to us"): Copy code gives OUR code of the piece or part
+  // (ui/xo-codes.js), never the game's number or another tool's code; the number stays readable beside it as text
+  const BB_OF = {hair:'style', colour:'colour', beard:'beard', beardColour:'beardColour', brows:'brows', lashes:'lashes'};
+  function xoItem(it) { const X = window.XOCodes, n = it ? target(it) ?? sideNow() : null; return X?.make && it?.id ? X.make(n, [[it.id, it.state || BASE]], {name:it.name || ''}) || '' : ''; }
+  function xoPart(p) {
+    const X = window.XOCodes, r = p && partRow(p); if (!X?.make || !r?.how) return '';
+    const n = partSide(r), q = r.how === 'bb' && BB_OF[r.kind] ? {how:'bb', kind:BB_OF[r.kind], id:r.id} : r.how === 'ink' || r.how === 'cos' ? {how:r.how, id:r.id} : r.how === 'lp' ? {how:'lp', kind:r.kind, id:r.id}
+      : r.how === 'body' && r.shape && Object.keys(r.shape).length ? {how:'body', kits:Object.values(r.shape), whole:!!r.whole} : null;
+    try { return q ? X.make(n, [], {parts:[q]}) || '' : ''; } catch { return ''; }
+  }
+  const copyBtn = (id, data, code, label) => code ? `<span class="ap-hex"><code>${esc(label)}</code></span><button type="button" class="ap-btn ap-copy" id="${id}" data-action="apCopy" ${data} title="${W('apCopy')}" aria-label="${W('apCopy')}: ${esc(label)}">${ctx.icon('copy')}<span>${W('apCopy')}</span></button>` : label ? `<span class="ap-hex"><code>${esc(label)}</code></span>` : '';
   async function copy(code) {
-    if (!code) return;
+    if (!code || !/^XO\d-/.test(code)) return;
     try { await navigator.clipboard.writeText(code); ctx.toast?.(tv('apCopied', {code})); }
     catch { ctx.toast?.(w('apCopyNo'), 'error'); }
   }
@@ -311,11 +347,11 @@ window.AnyPiece = ctx => {
     const got = await read(text, 'catch');
     if (got && found(got)) { S.text = text.slice(0, 2000); if (ctx.shown && !ctx.shown()) ctx.open?.(); ctx.render(); }
   }
-  if (!TIP && typeof window.addEventListener === 'function') {
+  if (!TIP && !QUIET && typeof window.addEventListener === 'function') {
     window.addEventListener('focus', () => { void tick(); });
     window.addEventListener('blur', () => { armed = true; });
   }
-  if (!TIP && typeof document === 'object' && typeof document.addEventListener === 'function') {
+  if (!TIP && !QUIET && typeof document === 'object' && typeof document.addEventListener === 'function') {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') armed = true; });
     // a picture or link dragged from the site onto the box or the figure: read like a paste
     const spot = e => e?.target?.closest?.('#ap-bar, [data-ap-drop], .lkb-stage, .lkb-stagebox');
@@ -334,7 +370,10 @@ window.AnyPiece = ctx => {
 
   // ---- the bar
   function line(it) {
-    const u = it.use, n = target(it);
+    const u = it.use, n = target(it), c = onList(it);
+    if (c) return ['warn', w(c.how === 'u' ? 'apListed' : 'apListedNear')];
+    if (locked(it) || it.listed && it.adult) return ['bad', w('apAdult')];
+    if (it.listed) return ['bad', w(it.body_ ? 'apPartWhole' : 'apNoWay')];
     switch (it.way) {
       case 'shop': return ['ok', w('apShop')];
       case 'npc': return ['ok', w('apNpc')];
@@ -347,22 +386,22 @@ window.AnyPiece = ctx => {
   }
   const dots = c => cols(c).map(v=>`<i class="ap-dot" style="background:${v}"></i>`).join('');
   function card(it, i) {
-    const n = target(it), use = wearable(it), off = !!ctx.blocked?.() || S.busy, said = S.said.get(i), [kind, text] = line(it);
-    const pic = (it.id && it.body !== 'other' ? ctx.pic?.(it.who, it.id, ICON[it.cat] || 'hanger') : '') || (ctx.picBox ? ctx.picBox('g', {pic:it.pic, credit:it.credit || ctx.credit, icon:ICON[it.cat] || 'hanger', square:true}) : '');
+    const list = onList(it), n = list ? list.n : target(it), use = wearable(it), off = !!ctx.blocked?.() || S.busy, said = S.said.get(i), [kind, text] = line(it);
+    const pic = locked(it) ? '' : (it.id && it.body !== 'other' ? ctx.pic?.(it.who, it.id, ICON[it.cat] || 'hanger') : '') || (ctx.picBox ? ctx.picBox('g', {pic:it.pic, credit:it.credit || ctx.credit, icon:ICON[it.cat] || 'hanger', square:true}) : '');
     const place = (t('wardGroup') || {})[it.cat] || (t('wardGroup') || {}).other || '';
     // 2026-12-23 (#36, first-time users: "For Lucia" beside "can't show this one"): a piece that can't go on says only why
-    const who = kind === 'bad' ? '' : it.body === 'other' ? w('apOtherBody') : tv('apFor', {who:whoName(it.who)});
+    const who = kind === 'bad' || list && it.who === null ? '' : it.body === 'other' ? w('apOtherBody') : tv('apFor', {who:whoName(it.who)});
     const colours = it.colours.length > 1 ? `<div class="ap-cols" role="group" aria-label="${W('apColours')}"><small class="ap-colsh">${W('apColours')}</small>${it.colours.slice(0, 24).map((c, k)=>`<button type="button" class="ap-col${c.id === it.id ? ' on' : ''}${CAN.has(c.way) ? ' shows' : ''}" id="${P}-col-${i}-${k}" data-action="apColour" data-i="${i}" data-k="${k}" aria-pressed="${c.id === it.id}" title="${esc((c.name || hex(c.id)) + (CAN.has(c.way) ? ' · ' + w('apShop') : ''))}" ${off ? 'disabled' : ''}>${dots(c.c) || '<i class="ap-dot"></i>'}</button>`).join('')}</div>` : '';
     const like = it.like.length && !CAN.has(it.way) ? `<div class="ap-like"><small>${W('apLike')}</small>${it.like.slice(0, 4).map((c, k)=>`<button type="button" class="ap-lk" id="${P}-lk-${i}-${k}" data-action="apLike" data-i="${i}" data-k="${k}" ${off ? 'disabled' : ''}>${esc(c.name || hex(c.id))}</button>`).join('')}</div>` : '';
     const ask = S.ask && S.ask.i === i ? `<div class="ap-ask" role="alertdialog" aria-label="${W('apAsk', {who:whoName(n)})}"><p>${W('apAsk', {who:whoName(n)})}</p><button type="button" class="ap-btn main" id="${P}-yes" data-action="apYes" data-i="${i}">${ctx.icon('check')}<span>${W('apYes')}</span></button><button type="button" class="ap-btn" id="${P}-no" data-action="${TIP ? 'apClose' : 'apNo'}" data-u="${i}">${W('apNo')}</button></div>` : '';
-    const btns = TIP && (ask || said?.kind === 'ok') ? '' : [use && n !== null ? `<button type="button" class="ap-btn main" id="${P}-wear-${i}" data-action="apWear" data-i="${i}" ${off ? 'disabled' : ''}>${ctx.icon('plus')}<span>${W(CAN.has(it.way) ? 'apWear' : 'apWearUse', {who:whoName(n)})}</span></button>` : '',
+    const btns = TIP && (ask || said?.kind === 'ok') ? '' : [use && n !== null ? `<button type="button" class="ap-btn main" id="${P}-wear-${i}" data-action="apWear" data-i="${i}" ${off ? 'disabled' : ''}>${ctx.icon('plus')}<span>${W(CAN.has(it.way) ? 'apWear' : 'apWearUse', {who:whoName(n)})}</span></button>` : list ? `<button type="button" class="ap-btn main" id="${P}-wear-${i}" data-action="apWear" data-i="${i}" ${off ? 'disabled' : ''}>${ctx.icon('plus')}<span>${W(list.how === 'u' ? 'apOnFig' : 'apWear', {who:whoName(n)})}</span></button>` : '',
       it.use && !CAN.has(it.way) ? `<button type="button" class="ap-btn" id="${P}-use-${i}" data-action="apUse" data-i="${i}" ${off ? 'disabled' : ''}>${W('apUse')}</button>` : '',
-      it.id ? `<button type="button" class="ap-code" id="${P}-copy-${i}" data-action="apCopy" data-i="${i}" title="${W('apCopy')}" aria-label="${W('apCopy')}: ${hex(it.id)}"><code>${hex(it.id)}</code>${ctx.icon('check')}</button>` : ''].join('');
+      it.id ? copyBtn(`${P}-copy-${i}`, `data-i="${i}"`, xoItem(it), hex(it.id)) : ''].join('');
     const credit = it.credit ? (it.url ? `<a class="ap-credit" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(it.credit)}</a>` : `<span class="ap-credit">${esc(it.credit)}</span>`) : '';
     const msg = said ? saidLine(said, i) : '';
     return `<article class="ap-card ap-w-${it.way}${said?.kind === 'ok' ? ' done' : ''}" id="${P}-c-${i}" data-way="${it.way}">${pic ? `<div class="ap-pic">${pic}</div>` : ''}<div class="ap-body">`
-      + `<b class="ap-name">${esc(it.name || hex(it.id) || it.model)}</b><small class="ap-sub">${esc([who, place, it.colour?.name].filter(Boolean).join(' · '))}</small>`
-      + `${i === 0 && S.tip?.moved ? `<p class="ap-note ap-moved" id="${P}-moved" role="status">${ctx.icon('info')}<span>${W('apMoved', {name:it.name || hex(it.id), to:w('wnG_' + S.tip.moved.to), from:w('wnG_' + S.tip.moved.from)})}</span></p>` : ''}${it.template ? `<p class="ap-note">${W('apTemplate')}</p>` : ''}<p class="ap-way ${kind}">${ctx.icon(kind === 'ok' ? 'check' : kind === 'warn' ? 'info' : 'alert')}<span>${esc(text)}</span></p>`
+      + `<b class="ap-name">${esc(locked(it) ? hex(it.id) : it.name || hex(it.id) || it.model)}</b><small class="ap-sub">${esc([who, place, it.colour?.name].filter(Boolean).join(' · '))}</small>`
+      + `${i === 0 && S.tip?.moved && !ask ? `<p class="ap-note ap-moved" id="${P}-moved" role="status">${ctx.icon('info')}<span>${W('apMoved', {name:it.name || hex(it.id), to:w('wnG_' + S.tip.moved.to), from:w('wnG_' + S.tip.moved.from)})}</span></p>` : ''}${it.template ? `<p class="ap-note">${W('apTemplate')}</p>` : ''}<p class="ap-way ${kind}">${ctx.icon(kind === 'ok' ? 'check' : kind === 'warn' ? 'info' : 'alert')}<span>${esc(text)}</span></p>`
       + `${colours}${like}<div class="ap-acts">${btns}</div>${ask}${msg}${credit}</div></article>`;
   }
   // what happened, and in the tip its two buttons: take it back, or fine
@@ -428,7 +467,7 @@ window.AnyPiece = ctx => {
     const ask = S.ask?.part === i ? `<div class="ap-ask" role="alertdialog" aria-label="${W('apPartAsk', {who:whoName(n)})}"><p>${W('apPartAsk', {who:whoName(n)})}</p><button type="button" class="ap-btn main" id="${P}-yes" data-action="apYes" ${id}>${ctx.icon('check')}<span>${W('apYes')}</span></button><button type="button" class="ap-btn" id="${P}-no" data-action="${TIP ? 'apClose' : 'apNo'}" data-u="q${i}">${W('apNo')}</button></div>` : '';
     const main = TIP && (ask || said?.kind === 'ok') ? '' : x.how ? `<button type="button" class="ap-btn main" id="${P}-part-${i}" data-action="apWear" ${id}${off ? ' disabled' : ''}>${ctx.icon('plus')}<span>${W('apPartPut', {who:whoName(n)})}</span></button>`
       : x.kind === 'body' && x.look && ctx.person ? `<button type="button" class="ap-btn main" id="${P}-part-${i}" data-action="apWear" ${id}${off ? ' disabled' : ''}>${ctx.icon('swap')}<span>${esc(tv('adPut', {who:whoName(n)}))}</span></button>` : '';
-    const code = p.code && !(TIP && (ask || said?.kind === 'ok')) ? `<button type="button" class="ap-code" id="${P}-copyq-${i}" data-action="apCopy" ${id} title="${W('apCopy')}" aria-label="${W('apCopy')}: ${p.code}"><code>${p.code}</code>${ctx.icon('check')}</button>` : '';
+    const code = p.code && !(TIP && (ask || said?.kind === 'ok')) ? copyBtn(`${P}-copyq-${i}`, id, xoPart(p), p.code) : '';
     const title = none ? p.code || name : name;
     return `<article class="ap-card ap-part${none ? '' : ' ap-w-shop'}${said?.kind === 'ok' ? ' done' : ''}" id="${P}-q-${i}" data-kind="${x.kind}"><div class="ap-pic">${partPic(x)}</div><div class="ap-body"><b class="ap-name">${esc(title)}</b>`
       + `<small class="ap-sub">${esc([x.who === null ? '' : tv('apFor', {who:whoName(n)}), !none ? kindOf_(x) : ''].filter(Boolean).join(' · '))}</small>${text ? `<p class="ap-way warn">${ctx.icon('info')}<span>${esc(text)}</span></p>` : ''}`
@@ -439,33 +478,61 @@ window.AnyPiece = ctx => {
 
   // ---- the tip by the figure -----------------------------------------------------------------------------------------------
   const isOpen = () => TIP && !!S.tip;
-  const field = () => `<div class="ap-mini" data-ap-tip><label class="ap-label" for="xt-in">${W('apBoxLabel')}</label><input type="text" id="xt-in" class="text-input" maxlength="4000" spellcheck="false" autocomplete="off" placeholder="${W('apPh')}" value="">`
-    + `<button type="button" class="ap-btn" id="xt-paste" data-action="apPaste">${ctx.icon('download')}<span>${W('apPaste')}</span></button></div>`;
+  // box: whose field it is, full: something is on there now. Its text and its red line stay until the box closes or another text is typed
+  const field = (box = '', full = false) => {
+    if (S.typed && S.typed.box !== box) S.typed = null;
+    const T = S.typed, wait = S.busy && !!S.tip?.field, bad = !wait && T?.why ? T.why : '';
+    return `<div class="ap-mini${bad ? ' bad' : ''}" data-ap-tip><label class="ap-label" for="xt-in">${W(full ? 'wnReplaceCode' : 'wnPutCode')}</label>`
+      + `<input type="text" id="xt-in" class="text-input" maxlength="4000" spellcheck="false" autocomplete="off" placeholder="${W('apPh')}" value="${esc(T?.text || '')}"${bad ? ' aria-invalid="true" aria-describedby="xt-bad"' : ''}${wait ? ' disabled' : ''}>`
+      + `<button type="button" class="ap-btn main" id="xt-paste" data-action="apPaste"${wait ? ' disabled' : ''}>${ctx.icon(full ? 'swap' : 'plus')}<span>${W(full ? 'wnReplaceGo' : 'wnPutGo')}</span></button>`
+      + (wait ? `<p class="ap-note" role="status">${W('apChecking')}</p>` : bad ? `<p class="ap-said bad" id="xt-bad" role="alert">${ctx.icon('alert')}<span>${esc(bad)}</span></p>` : '') + `</div>`;
+  };
   const first = () => later(() => { const b = ctx.find?.('#xt-yes') || ctx.find?.('#xt-ok') || ctx.find?.('#xt-tip .ap-btn.main:not(.ap-seg):not(:disabled)') || ctx.find?.('#xt-x'); b?.focus?.({preventScroll:true}); clear(b); });   // Enter is the main button
   // 2026-12-23 (seen live in a window 864 high): the main button never hides behind the command bar at the foot of the window
   const clear = b => { const r = b?.getBoundingClientRect?.(), bar = ctx.find?.('.action-bar')?.getBoundingClientRect?.(), foot = (bar?.height && bar.top) || window.innerHeight; if (r?.height && foot && r.bottom > foot - 8) window.scrollBy?.(0, Math.ceil(r.bottom - foot + 20)); };
-  function close() { if (!S.tip) return false; S = {...fresh(), file:S.file, run:S.run + 1}; return true; }
-  async function paste(text, {box = '', ask = false, stay = false} = {}) {
+  function close() { const had = !!S.tip; if (!had && !S.typed) return false; S = {...fresh(), file:S.file, run:S.run + 1}; return had; }      // (the field's text and red line go too)
+  async function paste(text, {box = '', ask = false, stay = false, field:mine = false} = {}) {
     if (!TIP) return null;
     sync();
-    const me = S.tip = {box, did:[], gone:new Set()};
+    const me = S.tip = {box, did:[], gone:new Set(), field:mine};
+    S.typed = mine ? {box, text:String(text || '').slice(0, 4000), why:''} : null;
+    // (a box's field) it can't be read or can't go on: why, in red under the field, and nothing has changed
+    const no = (why, check = true) => { S.tip = null; S.res = null; S.error = ''; S.ask = null; S.said.clear(); if (S.typed) S.typed.why = [why, check || !why ? w('apCheck') : ''].filter(Boolean).join(' '); ctx.render();
+      if (box && !ctx.cardOpen?.()) ctx.openCard?.(box);      // (pasted on a pressed box: its card opens with the red line)
+      later(() => { const f = ctx.find?.('#xt-in'); f?.focus?.({preventScroll:true}); f?.select?.(); }); return null; };
     const r = await read(String(text || '').trim() || ' ', 'tip');
     if (S.tip !== me) return r;
-    if (!r) { if (!S.error) S.error = w('apNothing'); ctx.render(); first(); return null; }
+    if (!r) { if (mine) return no(S.error && S.error !== w('apNothing') ? S.error : ''); if (!S.error) S.error = w('apNothing'); ctx.render(); first(); return null; }
     // nothing to wear in it but something the page knows (a car, a look), or a character's whole list of IDs with no box open (a face or a
     // piece of a body in it, or more codes nobody knows than clothes): the window of "Paste a code" takes the same text
+    // 2026-12-24 a code with one piece in it (other tools make "an outfit" of a single piece): that piece, no card with one tile
+    const solo = r.sets.length === 1 && !r.items.length && !r.parts.length && !r.person?.rows.length ? r.sets[0] : null;
+    if (solo && ctx.done && !solo.problem && !solo.look && !solo.lookGone && !solo.npc && !solo.left && !solo.without.length && solo.items.length + solo.parts.length === 1) {
+      if (solo.items.length) r.items = [solo.items[0].who === null && solo.who !== null ? {...solo.items[0], who:solo.who} : solo.items[0]]; else r.parts = [solo.parts[0]];
+      r.sets = [];
+    }
     const can = r.parts.filter(p=>partRow(p).how), body = r.parts.filter(p=>partRow(p).kind === 'body').length;
-    if (ctx.toHub && !ask && !stay && (!r.person || r.person.kind === 'list') && (!r.items.length && !r.sets.length && !can.length ? r.said.length || r.unknown.length || body > 1 : r.items.length && !box && !r.sets.length && (body || r.unknown.length > Math.max(2, r.items.length)))) { close(); ctx.render(); ctx.toHub(String(text)); return r; }
+    if (mine) {
+      const lone = !r.items.length && !r.sets.length && !can.length ? /^\s*(?:0x)?([0-9a-f]{8})(?:\s*[.:\/+]\s*(?:0x)?[0-9a-f]{8})?\s*$/i.exec(String(text || ''))?.[1]?.toLowerCase() : '';
+      const face = lone && ctx.press ? ctx.card?.(ctx.side ? ctx.side() : 0, lone) : null;      // a face of the big list: only the face goes on, as its card does it
+      if (face) { r.person = null; r.parts = []; r.items = [{...cleanListed({code:'0x' + lone.toUpperCase(), id:lone, name:face.name, who:face.who}), face:true}]; }
+      else if (!r.items.length && !can.length && !r.person?.rows.length && !r.parts.some(p=>partRow(p).look) && r.sets.every(o=>o.problem))
+        return no(r.sets.length ? ctx.why?.(r.sets[0].problem) || '' : r.unknown.length ? unknownText(r) : r.said.length ? w('apCodes') : '', !r.said.length);
+      else if (r.items.length > 1 && !isCode(text) && r.items.every(it=>it.as === 'name')) return no('');      // (a word is no code: names are for the search)
+    }
+    if (ctx.toHub && !ask && !stay && !mine && (!r.person || r.person.kind === 'list') && (!r.items.length && !r.sets.length && !can.length ? r.said.length || r.unknown.length || body > 1 : r.items.length && !box && !r.sets.length && (body || r.unknown.length > Math.max(2, r.items.length)))) { close(); ctx.render(); ctx.toHub(String(text)); return r; }
     const side = ctx.side ? ctx.side() : 0, alone = !r.sets.length && !r.more && !r.person?.rows.length, one = r.items.length === 1 && alone && !can.length ? r.items[0] : null;
+    me.slim = !stay && (!!one || !r.items.length && !r.sets.length && r.parts.length < 2);
     if (one) {
-      const n = target(one), use = wearable(one);
-      me.box = ctx.boxOf?.(n === null ? side : n, CAN.has(one.way) || !use ? one.id : use.id, one) || me.box;
+      const use = wearable(one), list = use ? null : onList(one), n = list ? list.n : target(one);
+      if (mine && !use && !list) return no(line(one)[1], !locked(one) && !one.listed);
+      me.box = list ? box : ctx.boxOf?.(n === null ? side : n, CAN.has(one.way) || !use ? one.id : use.id, one) || me.box;
       if (box && me.box && me.box !== box && w('wnG_' + box) && w('wnG_' + me.box)) me.moved = {from:box, to:me.box};      // 2026-12-23 pasted into another box: it says where it went
-      if (use && n !== null && n !== side) S.ask = {i:0};                             // "This piece is for Jason. Put it on Jason?"
-      else if (use && n !== null && CAN.has(one.way) && !ask) { await wear(0, true); if (S.tip !== me) return r; }
+      if ((use || list) && n !== null && n !== side) S.ask = {i:0};                   // "This piece is for Jason. Put it on Jason?"
+      else if ((use && (CAN.has(one.way) || mine) || list && mine) && n !== null && !ask) { await wear(0, true); if (S.tip !== me) return r; if (mine && S.said.get(0)?.kind === 'bad') return no(S.said.get(0).text); }
     } else if (!r.items.length && !r.sets.length && r.parts.length < 2 && !r.person?.rows.length) {      // one hairstyle, beard, tattoo ...
       me.box = '';
-      if (can.length) { if (partSide(partRow(can[0])) !== side) S.ask = {part:0}; else if (!ask) { await wearPart(0, true); if (S.tip !== me) return r; } }
+      if (can.length) { if (partSide(partRow(can[0])) !== side) S.ask = {part:0}; else if (!ask) { await wearPart(0, true); if (S.tip !== me) return r; if (mine && S.said.get('q0')?.kind === 'bad') return no(S.said.get('q0').text); } }
     } else if (r.items.length + can.length === 1 && !r.sets.length && r.person) me.box = '';      // an NPC and one piece: both cards, each waits for its click
     else {                                         // a list of pieces: one card a character, like an outfit's (a body's sliders with the rest)
       const of = p => { const x = partRow(p); return x.who ?? (r.items.length && !r.items.some(it=>target(it) === side) && r.items.some(it=>target(it) === 1 - side) ? 1 - side : side); };
@@ -490,16 +557,18 @@ window.AnyPiece = ctx => {
   // -> {box: the box it stands by ('' in the middle), html, name}, or null
   function tip() {
     sync();
-    if (!isOpen()) return null;
+    if (!isOpen() || S.busy && S.tip.field) return null;            // (a box's own field: its card stays while the code is read)
     const R = S.res, items = R?.items || [], sets = R?.sets || [], miss = R?.unknown || [];   // (codes nobody knows, next to what went on: named, never lost without a word)
     const open = new Set(cardKeys(R)), of = (list, key, one, n = 9) => list.slice(0, n).map((x, i)=>open.has(key + i) ? one(x, i) : '').join('');
     const out = S.busy ? `<div class="ap-wait" role="status"><i></i><i></i><i></i><span>${W('apChecking')}</span></div>`
       : S.error ? `<p class="ap-said bad" role="alert">${ctx.icon('alert')}<span>${esc(S.error)}</span></p>`
       : sets.length || items.length || R?.person || R?.parts.length ? (open.has('p') ? personCard(R.person) + npcNote(R) : '') + of(sets, 's', setCard) + of(items, '', card, 4) + of(R.parts, 'q', partCard, sets.length ? 2 : 4)
-      : R?.npc.length ? npcNote(R) : `<p class="ap-said warn" role="status">${ctx.icon('info')}<span>${W(R?.said.length ? 'apCodes' : 'apNothing')}</span></p>`;
+      : R?.npc.length ? npcNote(R) : R?.said.length ? `<p class="ap-said warn" role="status">${ctx.icon('info')}<span>${W('apCodes')}</span></p>`
+      : `<p class="ap-said bad" role="alert">${ctx.icon('alert')}<span>${W('apNothing')} ${W('apCheck')}</span></p>`;
     const left = !S.busy && !S.error && miss.length ? unknownLines(R, 4) : '';
     return {box:S.tip.box, name:w('apTitle'), html:`<button type="button" class="lkg-close ap-x" id="xt-x" data-action="apClose" aria-label="${W('apNo')}">×</button>${out}${left}`};
   }
+  const unknownText = R => { const x = (R.heard || [])[0]; return [tv('apNoSuch', {ids:R.unknown.slice(0, 3).join(', ') + (R.unknown.length > 3 ? ' …' : '')}), x ? tv({norecord:'apHeardNo', typo:'apHeardTypo', misread:'apHeardPhoto'}[x.why], {like:x.like}) : ''].filter(Boolean).join(' '); };
   // 2026-12-23 codes nobody has a record of: the ones players have a word for say it, and why they can't go on yet (engine PLAYERS_SAID); the rest
   // as before: "Codes we do not know"
   function unknownLines(R, most) {
@@ -511,11 +580,14 @@ window.AnyPiece = ctx => {
   // Ctrl+V on the Look builder: into the open box's paste field, or anywhere with no text field in use when it holds clothes codes
   function pasted(e, box = '') {
     if (!TIP || e?.type !== 'paste' || (ctx.shown && !ctx.shown())) return false;
-    const el = e.target, mine = el?.id === 'xt-in', field_ = !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(String(el.tagName || '')) || !!el.isContentEditable);
+    const el = e.target, field_ = !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(String(el.tagName || '')) || !!el.isContentEditable);
     const text = String(e.clipboardData?.getData?.('text/plain') || e.clipboardData?.getData?.('text') || '').slice(0, MAX_TEXT);
+    // 2026-12-24 (the owner: "you can press on necklace and paste the code, it will replace it straight away"): a pressed box takes a code like the
+    // field of its card does (its card open: whatever was copied)
+    const mine = el?.id === 'xt-in' || !!box && !field_ && !!ctx.done && !ctx.find?.('[aria-modal="true"]') && (!!ctx.cardOpen?.() || isCode(text));
     if (!text.trim() || (!mine && (field_ || !isCode(text) || ctx.find?.('[aria-modal="true"]')))) return false;
     e.preventDefault?.();
-    void paste(text, {box});
+    void paste(text, {box, field:mine});
     return true;
   }
 
@@ -525,12 +597,12 @@ window.AnyPiece = ctx => {
     if (e.key === 'Escape' && isOpen()) { e.preventDefault?.(); return click('apClose'); }
     if (e.key !== 'Enter' || e.target?.id !== 'xt-in') return false;
     e.preventDefault?.();
-    if (String(e.target.value || '').trim()) void paste(e.target.value, {box:ctx.boxNow?.() || ''});
+    if (String(e.target.value || '').trim()) void paste(e.target.value, {box:ctx.boxNow?.() || '', field:true});
     return true;
   }
 
-  function bar() {
-    sync();
+  // what was read, as cards (the bar's lower part; 2026-12-24 also for the windows Import code / Import XML of ui/npc-tools.js)
+  function results() {
     const R = S.res, items = R?.items || [], sets = R?.sets || [], parts = R?.parts || [], wears = [...items.filter(it=>wearable(it) && target(it) !== null), ...parts.filter(p=>partRow(p).how)];
     const allAsk = S.ask?.all ? `<div class="ap-ask" role="alertdialog" aria-label="${W('apAskAll', {who:whoName(S.ask.n)})}"><p>${W('apAskAll', {who:whoName(S.ask.n)})}</p><button type="button" class="ap-btn main" id="ap-yes" data-action="apYes" data-all="1">${ctx.icon('check')}<span>${W('apYes')}</span></button><button type="button" class="ap-btn" id="ap-no" data-action="apNo">${W('apNo')}</button></div>` : '';
     const extra = R ? [npcNote(R),
@@ -540,6 +612,11 @@ window.AnyPiece = ctx => {
       : S.error ? `<p class="ap-said bad" role="alert">${ctx.icon('alert')}<span>${esc(S.error)}</span></p>`
       : R ? `${personCard(R.person)}${extra}${sets.length ? `<div class="ap-sets">${sets.map(setCard).join('')}</div>` : ''}${items.length || parts.length ? `${wears.length > 1 ? `<div class="ap-allrow"><button type="button" class="ap-btn main" id="ap-all" data-action="apAll" ${ctx.blocked?.() ? 'disabled' : ''}>${ctx.icon('plus')}<span>${W('apAll')}</span></button>${S.all ? `<small role="status">${esc(S.all)}</small>` : ''}</div>${allAsk}` : ''}<div class="ap-cards">${items.map(card).join('')}${parts.map(partCard).join('')}</div>`
         : !extra && !sets.length && !R.person ? `<p class="ap-said warn" role="status">${ctx.icon('info')}<span>${W('apNothing')}</span></p>` : ''}${R.more ? `<p class="ap-more">${W('apMore', {n:R.more})}</p>` : ''}` : '';
+    return out;
+  }
+  function bar() {
+    sync();
+    const R = S.res, out = results();
     return `<section class="ap-bar" id="ap-bar" data-ap-drop aria-labelledby="ap-title">`
       + `<header class="ap-head"><span class="ap-badge" aria-hidden="true">${ctx.icon('sparkle')}</span><div class="ap-head-t"><h3 id="ap-title">${W('apTitle')} ${trial()}</h3><p>${W('apSub')}</p></div>`
       + `<a class="ap-site" id="ap-site" href="${SITE}" target="_blank" rel="noopener noreferrer">${ctx.icon('share')}<span>${W('apSite')}</span><small>${esc(ctx.credit || 'via six.mics.dev')}</small></a></header>`
@@ -568,7 +645,7 @@ window.AnyPiece = ctx => {
       case 'apAll': void wearAll(); return true;
       case 'apYes': if (el?.dataset?.all) void wearAll(true); else if (q !== null) void wearPart(q, true); else if (it) void wear(i, true); return true;
       case 'apNo': S.ask = null; ctx.render(); return true;
-      case 'apCopy': void copy(q !== null ? S.res?.parts?.[q]?.code : it?.id ? hex(it.id) : ''); return true;
+      case 'apCopy': void copy(q !== null ? xoPart(S.res?.parts?.[q]) : xoItem(it)); return true;
       case 'apSet': if (setNow(k)) void wearSet(k); return true;
       case 'apNpc': if (Number.isInteger(k)) void wearPerson(k); return true;
       case 'apOutfit': if (ctx.saveOutfit) { ctx.saveOutfit(); close(); ctx.render(); } return true;   // 2026-12-23 SHARE: the studio's own "Save as an outfit" (BRIDGE's saveOutfit)
@@ -583,6 +660,8 @@ window.AnyPiece = ctx => {
   }
   async function pasteNow() {
     const clip = typeof navigator === 'object' ? navigator.clipboard : null, box = TIP ? ctx.boxNow?.() || '' : '';
+    const typed = TIP ? String(ctx.find?.('#xt-in')?.value || '').trim() : '';           // 2026-12-24 (Replace) what stands in the field, else what was copied
+    if (typed && !(S.typed?.why && typed === S.typed.text.trim())) { await paste(typed, {box, field:true}); return; }
     let text = '';
     try { text = String(await clip.readText() ?? ''); }
     catch {                                        // a browser that refuses leaves the box to paste into
@@ -590,13 +669,16 @@ window.AnyPiece = ctx => {
       later(() => ctx.find?.(TIP ? '#xt-in' : '#ap-text')?.focus?.());
       return;
     }
-    if (TIP) { await paste(text, {box}); return; }
+    if (TIP) { await paste(text, {box, field:true}); return; }
     S.text = text.slice(0, 2000);
     await read(text);
   }
   // typing changes no markup (the box keeps its focus); a paste (many letters at once) is read at once
   function input(el) {
-    if (TIP && el?.id === 'xt-in') { const v = String(el.value || ''); if (v.trim().length > 6 && isCode(v) && !S.busy && !(/(?:X[O0]|SG)[ \t]?\d/i.test(v) && v.length < 18)) void paste(v, {box:ctx.boxNow?.() || ''}); return true; }   // (typed codes are read once whole; Enter reads anything)
+    if (TIP && el?.id === 'xt-in') { const v = String(el.value || ''), B = ctx.boxNow?.() || '';
+      if (S.typed?.why) { el.closest?.('.ap-mini')?.classList?.remove('bad'); el.removeAttribute?.('aria-invalid'); ctx.find?.('#xt-bad')?.remove?.(); }      // (typed again: the red line goes, the field keeps the cursor)
+      S.typed = {box:B, text:v.slice(0, 4000), why:''};
+      if (v.trim().length > 6 && isCode(v) && !S.busy && !(/(?:X[O0]|SG)[ \t]?\d/i.test(v) && v.length < 18)) void paste(v, {box:B, field:true}); return true; }   // (typed codes are read once whole; Enter reads anything)
     if (TIP || el?.id !== 'ap-text') return false;
     const old = S.text;
     S.text = String(el.value || '').slice(0, MAX_TEXT);
@@ -606,7 +688,7 @@ window.AnyPiece = ctx => {
     return true;
   }
   function reset() { S = {...fresh(), run:S.run + 1}; }
-  return {bar, click, input, tick, reset, paste, take, pasted, key, field, tip, isOpen, close, _state:()=>S};
+  return {bar, click, input, tick, reset, paste, take, pasted, key, field, tip, isOpen, close, results, read:(text, from)=>{ S.text = String(text || '').slice(0, 2000); return read(text, from || 'box'); }, busy:()=>S.busy, _state:()=>S};
 };
 
 // Demo (index.html?mock=1): a few fixed answers of the engine (engine/anypiece.py read, trimmed), never a request. A text with

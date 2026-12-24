@@ -68,7 +68,7 @@ ROUND_0_6_4 = {   # 0.6.4's round (BASE 0.6.3), kept for the record: those lines
 NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one review round on the save-writing ones (2026-12-23)
     'animals.py': 'da5cf4c2cf4a4e578ecb3366be9b4c62b38700d7c2edd53aabbed35491bd67b4',
     'animals_data.py': 'e21a3b03cdb90cd0ec2de700cbdba195b4b34c5ad1cf68b38324f87554575746',
-    'anypiece.py': '034b690abb9dd09486afc6b236044cc36b574986fe3fe04c8f4c0e007e88a7d3',
+    'anypiece.py': 'd957b7d169a81563a8a52e77e6f68d476a647f47137ae304001b08ffc53dd4e0',
     'autofix.py': 'c8025f4576e7ae255987bba33a78fbdcada26d7963714f95332cb98b396800e6',
     'cosmetics.py': '96cb2c07b7e4cd7e5db16089109cda331299efe80cc0ffa593d31fdbe7ed6230',   # 2.2.2 (Niko Bellic put on a second time; test_cosmetics.py, test_stay_on.py)
     'cosmetics_data.py': '2cee4714301a66ea7ffd74504d5f557fed05db16814e372d5f0cda707a69b4c4',
@@ -86,7 +86,7 @@ NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one revie
     'npc_code.py': '652e570c3cbd78d6ee37bb5ab612840d3ad1144bdbe20145768f03e9da13818b',
     'npc_codes_data.py': '673ac70031e703a60d8785c9b7f5377cee35ce7e822f3c0e115a1b36266fe7f2',
     'npc_find.py': 'f69c8fa508f359d25892d2bdc655e8dfcb6ef28d0caa39ce664fb5ef9b7b5b18',
-    'others_data.py': 'd52242948657874ae6d24dc3eb128961bfe5ef4a5cf0a4da0ef53c7554ca792d',
+    'others_data.py': '50cb362d1f38de2f230eb10b479d459f3e033ddaab4f94bb367467b1128b3175',
     'part_code.py': 'aa2206378d975557bdcff1dcf996e5a3c1b0e1f0f9f3225823c4536dee02d2f0',
     'same_names.py': '317f08004240bb4d52d08b3b28663df79998092938897bf547d84637aefa7f5a',
     'search_words.py': '3228a0ecc7c834670304fc753ac35c3de8d415d6050b6152e3a56918517156ad',
@@ -97,6 +97,12 @@ NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one revie
     'wear_places_data.py': '2cc8b8d8a70d6a628242c2bfb536999c63bbd40bcd4dc1834d5cc0c07c1f1f84',
     'xo_codes.py': 'd214d8bb7814d54ddfb65565fc6cf562f6493b51f39f28a6b482e9cad2d0f548',
     'game_face.py': '38535e48e3d39f13a2b159873d9523cf3643f8593cd7c4159b60b140c201ce0f',
+    'allparts.py': '157c680f4dc33e9d29d5c8b8f0617e4f66ebe42942db0726cc2051bbf3f596e1',   # 2.3.0 (the lists of the Custom Build page, read only; test_allparts.py)
+    'allparts_data.py': '61c13c10f6597cff5a64a2391e89f8a2f13aea964aca1862104d5e87112fcc8f',   # 2.3.0 (test_allparts.py)
+    'allpeople_data.py': '6d20da2d0f0d803b878882e4c951223d7991c4df930f76143558a20ec801a750',   # 2.3.0 (test_allparts.py)
+    'fast_spans.py': 'cd1d984505974a44cdbd6313af9b0ceebd8b7a68e81854628972c156505e9bae',   # 2.3.0 (where a value of the save ends, remembered; test_fast_spans.py: the same bytes as before)
+    'save_file.py': '45e00be4f87230efde7190d86fdb2ed4a5999d8dfa51e87bfbb0c42e01b1c270',   # 2.3.0 (Save as a file, and a save dropped on the page; test_save_file.py)
+    'xo_more.py': 'db46063640a3bb709c8c1fd1547a1f637d8b2fc4cc8b6f6765d77c0382bf6ce9',   # 2.3.0 (our codes for cars, car parts and big outfits; test_xo_more.py)
 }
 # Definitions this update took out on purpose, by name (2026-12-23): {file: {name}}. Any other one missing is a difference no test
 # expects, and so is one named here that is still there. Each next update (BASE moved): empty it.

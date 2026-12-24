@@ -1,18 +1,20 @@
 'use strict';
 // 2026-12-16 Body codes (Trial; the owner: "we can add body codes for us and also should support Save Garage", "add with it the
-// hairs beards tattoos"). A body as one line of text, in two formats, both made and both read here:
+// hairs beards tattoos"). A body as one line of text: ours is made and read here, the other tool's is only read (2026-12-24, the
+// owner: "Only they can paste, but people they can't copy. Only they can copy XO codes"):
 // Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
 // GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
 //
-//   AXBODY1-…   our own. Short (a body with all 35 sliders set is 65 characters, where the other one needs 322), holds for whom
+//   XOBODY1-…   our own. Short (a body with all 35 sliders set is 65 characters, where the other one needs 322), holds for whom
 //               it was made and, when wanted, the hair and beard, the tattoos and a name, and knows when it was typed wrong.
+//               AXBODY1- until 2.2.1: the very same letters behind it, read as before.
 //   SGBODY1-…   Save Garage's (by NotHGM, GPL-3.0, https://github.com/NotHGM/save-garage): the 8 hex digits of each slider's
 //               piece, joined by '.', in its table's order. The body only. Read as strictly as Save Garage reads it.
 //
-// Nothing here knows the page or a save: make() and makeSG() give text, read() gives plain values that the page's own body
-// functions take or refuse. A pasted text is only ever matched and counted, never run and never shown as HTML.
+// Nothing here knows the page or a save: make() gives text, read() gives plain values that the page's own body functions
+// take or refuse; ours() gives our code of any body code, for a copy button. A pasted text is only ever matched and counted, never run and never shown as HTML.
 //
-// AXBODY1, after the prefix: bits, the highest first, written 5 at a time in Crockford's base 32 (no I, L, O or U, so nothing
+// XOBODY1, after the prefix: bits, the highest first, written 5 at a time in Crockford's base 32 (no I, L, O or U, so nothing
 // looks like a 1 or a 0; small letters are the same), in groups of 4 with '-':
 //   2  for whom (1 Lucia, 2 Jason, 0 not said)      1  a name follows       1  hair follows       1  tattoos follow
 //   35 which sliders are set, in the order of ORDER, then 5 for each one set: its amount as 0…20 for −1.0…+1.0
@@ -20,7 +22,7 @@
 //   tattoos: 6 how many less one (1…64), then 32 for each one, its id
 //   name: 5 its length in UTF-8 bytes less one (1…32), then the bytes
 //   zeros up to a full character, then 15 (3 characters): a check sum over everything before
-// ORDER is frozen: it is the meaning of the 35 bits. A table with another slider needs AXBODY2, never a change here.
+// ORDER is frozen: it is the meaning of the 35 bits. A table with another slider needs XOBODY2, never a change here.
 (() => {
   const ORDER = ('c3f0ff7d e740422f 7bea1930 e52a2d00 fc5db08d fabd7980 8b6ed8a8 3cb669d0 127bfc6a 3d021a99 f40f8855 209f6d73 19e080d1 '
     + '0d1e1e17 fec9c3cd 4267dd15 90dcc65a 1a1d2a69 89082bae 1bf7abf8 472d14af 79e3b7fc 767601ee b9cb66e9 a0247e2d 06ace83b 6dd0c267 '
@@ -59,7 +61,7 @@
   }
 
   // body: {shape: {layer: kit}, who: 0 (Lucia), 1 (Jason) or null, hair: {kind: id} or null, tattoos: [id] (the first 64), name:
-  // text}. '' when nothing is in it, or when a slider has a value this format cannot hold (then only makeSG can)
+  // text}. '' when nothing is in it, or when a slider has a value this format cannot hold
   function make(body, table) {
     const shape = body?.shape || {}, T = new Map(sliders(table).map(s => [s.id, s])), o = new Out(), set = [];
     for (const [layer, kit] of Object.entries(shape)) {
@@ -81,7 +83,7 @@
     o.put(sum(o.b), 15);
     let t = '';
     for (let i = 0; i < o.b.length; i += 5) t += ABC[o.b[i] * 16 + o.b[i + 1] * 8 + o.b[i + 2] * 4 + o.b[i + 3] * 2 + o.b[i + 4]];
-    return 'AXBODY1-' + t.match(/.{1,4}/g).join('-');
+    return 'XOBODY1-' + t.match(/.{1,4}/g).join('-');
   }
   function readOwn(text, table) {
     const t = text.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1'), bits = [];
@@ -108,23 +110,19 @@
   }
 
   const count = shape => Object.values(shape || {}).filter(Boolean).length;
-  function makeSG(shape, table) {
-    const k = sliders(table).map(s => shape?.[s.id]).filter(x => HEX8.test(x || ''));
-    return k.length ? 'SGBODY1-' + k.join('.') : '';
-  }
   function readSG(text, table) {                // each piece one the table offers, each slider once; anything else is refused whole
     const T = sliders(table), layer = new Map(T.flatMap(s => s.opts.map(o => [o[1], s.id]))), kits = text.toLowerCase().split('.'), shape = {};
     if (kits.length > T.length) return {error: 'bad'};
     for (const k of kits) { const l = layer.get(k); if (!l) return {error: HEX8.test(k) ? 'newer' : 'bad'}; if (Object.hasOwn(shape, l)) return {error: 'bad'}; shape[l] = k; }
     return {kind: 'sg', who: null, shape, hair: null, tattoos: [], name: ''};
   }
-  // A code as it was pasted: alone, in the middle of a message ("my Lucia: `AXBODY1-…` enjoy"), or ours typed by hand with spaces
+  // A code as it was pasted: alone, in the middle of a message ("my Lucia: `XOBODY1-…` enjoy"), or ours typed by hand with spaces
   // between its groups. With more than one code it is the first. {kind, who, shape, hair, tattoos, name} or {error}: 'none' no body
   // code in it, 'typo' a wrong character or a part missing, 'bad' not a code, 'newer' a slider or value this editor does not know
   function read(text, table) {
     if (typeof text !== 'string') return {error: 'none'};
-    const t = text.slice(0, MAX), m = /(AX|SG)BODY(\d{1,3})-/i.exec(t);
-    if (!m) return {error: /(?:AX|SG)BODY\d/i.test(t) ? 'bad' : 'none'};
+    const t = text.slice(0, MAX), m = /(AX|X[O0]|SG)BODY(\d{1,3})-/i.exec(t);
+    if (!m) return {error: /(?:AX|X[O0]|SG)BODY\d/i.test(t) ? 'bad' : 'none'};
     if (m[2] !== '1') return {error: 'newer'};
     const rest = t.slice(m.index + m[0].length);
     if (m[1].toUpperCase() === 'SG') {           // nothing but the end of a word may follow, or a cut piece would go unseen
@@ -143,9 +141,11 @@
     }
     return said;
   }
-  const takes = text => typeof text === 'string' && /(?:AX|SG)BODY\d+-/i.test(text.slice(0, MAX));
+  const takes = text => typeof text === 'string' && /(?:AX|X[O0]|SG)BODY\d+-/i.test(text.slice(0, MAX));
+  // our code of the body in a text, whichever of the codes it holds; '' for none that can be read
+  function ours(text, table) { const r = read(text, table); return r.error ? '' : make(r, table); }
 
-  const api = Object.freeze({make, makeSG, read, takes, count, ORDER: Object.freeze(ORDER.slice()), KINDS: Object.freeze(KINDS.slice()), NAME});
+  const api = Object.freeze({make, ours, read, takes, count, ORDER: Object.freeze(ORDER.slice()), KINDS: Object.freeze(KINDS.slice()), NAME});
   if (typeof window !== 'undefined') window.BodyCode = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

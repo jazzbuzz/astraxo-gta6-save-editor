@@ -36,8 +36,8 @@ detect(b, text, who=None, looks=True) -> {'kind': 'paste', 'trial': True, 'n', '
           own answer: sharecodes.read, item_id.lookup, npc_ids.read ...), 'problem' ('' or why it cannot go in), 'detail'}
   The text is a stranger's: it is capped before any work (sharecodes.MAX_TEXT), and every refusal is a code, never a traceback.
 
-AXNPC1, OUR LOOK CODE (made in the Look builder, ui/look-builder.js npcMake / npcRead; ported here so the engine can tell a pasted
-look and check it): after 'AXNPC1-' bits, highest first, 5 a letter in Crockford's base 32 (no I, L, O, U; small letters and
+XONPC1, OUR LOOK CODE (AXNPC1 until 2.2.1: the same bits, both are read; made in the Look builder, ui/look-builder.js npcMake / npcRead; ported here so the engine can tell a pasted
+look and check it): after 'XONPC1-' bits, highest first, 5 a letter in Crockford's base 32 (no I, L, O, U; small letters and
 I/L/O read as 1/1/0), groups of 4 with '-':  2 for whom (1 Lucia, 2 Jason), 1 a name follows, 1 with its clothes; then for face,
 hair, body and clothes: 7 how many, then per piece 32 its id, 1 a state follows (else base), 32 the state; the name: 5 its length
 in UTF-8 bytes less one (1..32), the bytes; zeros to a whole letter; 15 a check sum (CRC-15, 0x4599, start 0x7fff).
@@ -63,8 +63,8 @@ NPC_GROUPS = ('face', 'hair', 'body', 'outfit')
 NPC_MAX = {'face': 64, 'hair': 64, 'body': 64, 'outfit': 24}       # ui/look-builder.js NPC_MAX
 CODE_MAX = 4000                        # characters of an AXNPC code read (ui/look-builder.js CODE_MAX)
 NAME_MAX = 40
-AX_HEAD = re.compile(r'(?<![A-Za-z0-9_/-])AXNPC(\d{1,3})-', re.I)
-AX_CODE = re.compile(r'AXNPC(\d{1,3})-([0-9A-Za-z-]+)', re.I)
+AX_HEAD = re.compile(r'(?<![A-Za-z0-9_/-])(?:AX|X[O0])NPC(\d{1,3})-', re.I)      # 2026-12-24 every code we give out is an XO one; AXNPC1 is read as before
+AX_CODE = re.compile(r'(?:AX|X[O0])NPC(\d{1,3})-([0-9A-Za-z-]+)', re.I)
 HEX8 = re.compile(r'[0-9a-f]{8}')
 ID_ONLY = re.compile(r'(?:0[xX])?[0-9a-fA-F]{8}')
 # where the page opens an id that is no clothing (item_id.not_clothing's kinds)
@@ -106,7 +106,7 @@ def _utf8(name):
 
 
 def npc_encode(who, npc, dressed=False):
-    """The AXNPC1 code of a look {'face', 'hair', 'body', 'outfit': [[id, state]], 'name'} for who ('lucia' / 'jason'), exactly
+    """The XONPC1 code of a look {'face', 'hair', 'body', 'outfit': [[id, state]], 'name'} for who ('lucia' / 'jason'), exactly
     as the Look builder writes it (npcMake). Raises bad_request for a look of another shape."""
     if who not in WHO or not isinstance(npc, dict):
         raise _err('bad_request', 'who')
@@ -139,11 +139,11 @@ def npc_encode(who, npc, dressed=False):
         bits.append(0)
     put(_crc15(bits), 15)
     t = ''.join(ABC[int(''.join(map(str, bits[i:i + 5])), 2)] for i in range(0, len(bits), 5))
-    return 'AXNPC1-' + '-'.join(t[i:i + 4] for i in range(0, len(t), 4))
+    return 'XONPC1-' + '-'.join(t[i:i + 4] for i in range(0, len(t), 4))
 
 
 def npc_decode(text):
-    """An AXNPC code in a text -> {'who': 'lucia' | 'jason', 'dressed', 'npc': {'name', 'face', 'hair', 'body', 'outfit'}}, read
+    """An XONPC (or AXNPC) code in a text -> {'who': 'lucia' | 'jason', 'dressed', 'npc': {'name', 'face', 'hair', 'body', 'outfit'}}, read
     as strictly as the Look builder reads it (npcRead). Refusals: share_not_code (none in the text), share_version (not 1),
     share_checksum (a letter typed wrong), share_bad_code."""
     if not isinstance(text, str):
@@ -152,7 +152,7 @@ def npc_decode(text):
     if not m:
         raise _err('share_not_code')
     if m.group(1) != '1':
-        raise _err('share_version', 'AXNPC%s' % m.group(1))
+        raise _err('share_version', 'XONPC%s' % m.group(1))
     s = m.group(2).upper().replace('-', '').replace('O', '0').replace('I', '1').replace('L', '1')
     bits = []
     for ch in s:
@@ -199,9 +199,9 @@ def npc_decode(text):
 
 
 def card_code(who, look):
-    """/api/share_card_code {who, look}: a look of our Characters page as an AXNPC1 code (no save is read): {'code', 'who',
-    'look', 'name', 'n', 'dressed', 'pieces': [{'id', 'group'}], 'trial'}. Its face, hair and body are the card's, its clothes
-    the card's outfit (when there are 24 or fewer: an AXNPC1 code holds no more). Pasted, npc_ids.match says it is that very card
+    """/api/share_card_code {who, look}: a look of our Characters page as an XONPC1 code (no save is read): {'code', 'who',
+    'look', 'name', 'n', 'dressed', 'pieces': [{'id', 'state', 'group', 'name'}], 'trial'}. Its face, hair and body are the card's, its clothes
+    the card's outfit (when there are 24 or fewer: an XONPC1 code holds no more). Pasted, npc_ids.match says it is that very card
     ('same'), so the card goes in, through the Characters writer. Refusals: bad_request (who), not_in_catalog (no such card)."""
     import characters as CH
     if who not in WHO:
@@ -218,7 +218,7 @@ def card_code(who, look):
     npc['outfit'] = out if dressed else []
     npc['name'] = CH._NAMES.get((inv, look)) or look
     code = npc_encode(who, npc, dressed)
-    pieces = [{'id': k, 'group': g, 'name': npc_ids.piece(who, k).get('name') or ''} for g in NPC_GROUPS for k, _ in npc[g]]
+    pieces = [{'id': k, 'state': s, 'group': g, 'name': npc_ids.piece(who, k).get('name') or ''} for g in NPC_GROUPS for k, s in npc[g]]      # (state: the page makes each garment's own code with its colour)
     return {'code': code, 'who': who, 'look': look, 'name': npc['name'], 'n': len(pieces), 'dressed': dressed,
             'pieces': pieces, 'trial': True}
 
