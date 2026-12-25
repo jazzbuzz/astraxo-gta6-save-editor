@@ -50,7 +50,7 @@
     const st = h.state();
     if (!can(st, h.phone)) return '';
     const x = plat() === 'xbox', off = h.running() || h.pending();
-    const b = (id, label, more) => { const pick = (id === 'xbox') === x; return `<button type="button" class="xb-plat xb-plat-${id}${pick ? ' on' : ''}" id="xb-plat-${id}" data-action="xbPlat" data-plat="${id}" aria-pressed="${pick}" ${off ? 'disabled' : ''}><span class="xb-plat-ic" aria-hidden="true">${PLAT_IC[id]}</span><span class="xb-plat-n">${label}</span>${more}</button>`; };
+    const b = (id, label, more) => { const pick = (id === 'xbox') === x, logo = window.ConsoleLogos?.[id] || ''; return `<button type="button" class="xb-plat xb-plat-${id}${pick ? ' on' : ''}" id="xb-plat-${id}" data-action="xbPlat" data-plat="${id}" aria-pressed="${pick}" ${off ? 'disabled' : ''}><span class="xb-plat-ic${logo ? ' logo' : ''}" aria-hidden="true">${logo || PLAT_IC[id]}</span><span class="xb-plat-n${logo ? ' said' : ''}">${label}</span>${more}</button>`; };   // (2026-12-25 the maker's own logo, ui/console-logos.js; the name stays for the reader)
     return `<div class="side-group xb-side" role="group" aria-labelledby="xb-side-t"><div class="side-title" id="xb-side-t">${h.esc(h.t('xbConsole'))}</div>`
       + `<div class="xb-switch is-${x ? 'xbox' : 'ps5'}${off ? ' is-off' : ''}"><span class="xb-thumb" aria-hidden="true"></span>${b('ps5', 'PS5', '')}${b('xbox', 'Xbox', chip(h))}</div></div>`;
   }

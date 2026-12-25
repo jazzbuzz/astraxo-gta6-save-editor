@@ -81,6 +81,15 @@
 .sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar{flex-wrap:nowrap}
 .sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-facechip strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-own{flex:none}
+/* 2026-12-25 (seen in the app's window as it opens: the name ran under "Back to Lucia", and the x stood behind it): the words of the chip give way, never
+   the x; a narrow figure has the two one under the other, both low enough to stay over the head */
+.sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-facechip>span:not(.lkb-face){flex:0 1 auto;min-width:0}
+.sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-facechip small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-offx{flex:none}
+@container lkbstage (max-width:620px){
+  .sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar{flex-wrap:wrap;gap:3px;align-content:flex-start}
+  .sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-facechip{max-width:100%;min-height:36px;padding-block:2px}
+  .sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-own{min-height:28px;padding-block:0;font-size:11.5px}}
 .sto.nle:has(.nll-skin .lkb-skin) .lkb-facebar .lkb-skin:not(.lkb-own){display:none}      /* (the same button stands under Skin at the side: the figure stays free) */
 .sto .lkb-stage:has(>.nlf-figtop)>.lkb-facechip{left:calc(var(--side) + 6px);max-width:min(calc(100% - 2*var(--side) - 12px),180px)}
 @media (prefers-reduced-motion:reduce){.nlf-tab,.nlf-b,.nlf-knob,.nlf-knob::after,.nlf-ft{transition:none}}

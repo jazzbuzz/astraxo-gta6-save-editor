@@ -425,7 +425,7 @@
     if (foot) { const r = a.querySelector(foot)?.getBoundingClientRect?.(), low = document.querySelector('.action-bar')?.getBoundingClientRect?.().top || innerHeight; if (!r?.height || (r.top >= 64 && r.bottom <= Math.min(low, innerHeight))) return; }
     const top = a.getBoundingClientRect().top, bar = pageBar();   // (the slim bar that comes once the page scrolls: 64 px)
     if (top >= bar - 8 && top <= bar + 24) { S.at = scrollY; return; }   // (the studio's own bar right under the page's: also when the hub above it still shows)
-    const calm = still || typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const calm = still || window.LiteMode?.on?.() || typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     S.at = Math.max(0, scrollY + top - bar - 6); scrollTo({top:S.at, behavior:calm ? 'auto' : 'smooth'});
   }
   // (a phone: the section lies under the figure) after a press on a box the figure stands right under the page's bar, so its section is in view below it
@@ -433,7 +433,7 @@
     const at = s => document.querySelector('#sto-app ' + s)?.getBoundingClientRect?.(), a = at('.lkb-stagebox'), s = at('#lkb-shelf'); if (!a?.height || !s?.height || s.top < a.bottom - 4) return;
     const low = document.querySelector('.action-bar')?.getBoundingClientRect?.().top || innerHeight, bar = pageBar();
     if (a.top >= bar - 8 && s.bottom <= Math.min(low, innerHeight) + 2) return;
-    const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; scrollTo({top:Math.max(0, scrollY + a.top - bar - 6), behavior:calm ? 'auto' : 'smooth'});
+    const calm = window.LiteMode?.on?.() || typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; scrollTo({top:Math.max(0, scrollY + a.top - bar - 6), behavior:calm ? 'auto' : 'smooth'});
   }
   function boxCam(ev) {
     const m = ev.target?.closest?.('[data-action="edCat"][data-cat],[data-action="edMain"][data-main="looks"]');      // (2026-12-24 the main tab Custom Build too: the whole figure is in view)

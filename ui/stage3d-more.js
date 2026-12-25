@@ -1183,7 +1183,7 @@
     return n;
   }
 
-  try { if (window.Stage3D && window.Stage3D.enabled && window.Stage3D.enabled()) ready(); } catch { /* asked with the first look */ }
+  try { if (window.Stage3D && window.Stage3D.enabled && window.Stage3D.enabled() && !window.LiteMode?.on?.()) ready(); } catch { /* asked with the first look (in Lite mode always: 1.2 MB) */ }
   // ---- painted patterns (the owner: "the Chrome jeans ... black crosses"). The game keeps the crosses of these jeans in a picture that can't be
   // read, so they are painted here in the garment's own space (metres, +y up, the front +z), on the front only (the shape: s3dCross below).
   // The places are measured from game pictures (credits: NOTICE.md); 'crosses': the loose jeans pantsjeans_mr1_011 and Dook's jeans C3EEC7E4

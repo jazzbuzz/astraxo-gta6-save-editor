@@ -2660,8 +2660,22 @@
       // one sticky foot (height 0, look-builder.css .lkb-figfoot): low in the stage as before, and over the page's bottom bar while the stage goes on below
       + `<div class="lkb-figfoot">${words}${none ? '' : `<div class="lkb-views" role="group" aria-label="${e(w('cam_full'))}">${window.NpcEditor?.figViews?.(API, h, n, cams) || cams}</div>`}</div></div>`;
     const W3 = window.Stage3D?.words?.() || {};
-    const card = `<div class="lkb-3d-card"><span class="lkb-3d-face">${h.face(n)}</span><strong>${e(w(WHO_KEY[n]))}</strong>${has3d() ? `<small>${e(S.failed3d ? W3.failed || w('failed3d') : W3.askNote ? fill(W3.askNote, {who:w(WHO_KEY[n])}) : w('ask3d'))}</small><button type="button" class="btn primary" id="lkb-3d-go" data-action="lkb3d">${e(S.failed3d ? w('retry') : w('show3d', {who:w(WHO_KEY[n])}))}</button>` : ''}</div>`;
+    const card = `<div class="lkb-3d-card">${window.LiteMode?.on?.() ? flatFig(h, n) : `<span class="lkb-3d-face">${h.face(n)}</span><strong>${e(w(WHO_KEY[n]))}</strong>`}${has3d() ? `<small>${e(S.failed3d ? W3.failed || w('failed3d') : W3.askNote ? fill(W3.askNote, {who:w(WHO_KEY[n])}) : w('ask3d'))}</small><button type="button" class="btn primary" id="lkb-3d-go" data-action="lkb3d">${e(S.failed3d ? w('retry') : w('show3d', {who:w(WHO_KEY[n])}))}</button>` : ''}</div>`;
     return `<div class="lkb-stage flat">${bar}${card}${shareBtn(h, 'lkb-share-fig')}${body}${words}<div class="lkb-views" role="group">${window.NpcEditor?.figViews?.(API, h, n, cams) || cams}</div></div>`;   // (2.2.0: the boxes beside it show the pieces)
+  }
+  // 2026-12-25 Lite mode (ui/lite.js) has no 3D figure: what is worn stands there as its pictures, one under the other. The same pictures as in the boxes
+  const FLAT = ['hat', 'mask', 'glasses', 'jacket', 'top', 'legs', 'shoes'];
+  function flatFig(h, n) {
+    const got = {}, tile = (box, name, pic, more = '') => `<span class="lf lf-${box}" title="${h.esc(name)}">${pic}${more}</span>`;
+    for (const x of worn(h, n).all) {
+      if (x.why) continue;
+      const a = about(h, n, x.id), box = boxOf(h, n, {...a, slot:x.slot || a.slot});
+      if (FLAT.includes(box)) got[box] = [full(a), (ADULT.test(a.name || '') ? '' : wornArt(h, n, a.id, a.state)) || smallPic(h, n, a, 'hanger')];
+    }
+    const parts = partItems(h, n), part = box => parts.find(p=>p.box === box && p.pic), P = personOn(h, n), row = (cls, list) => list.length ? `<div class="lf-row ${cls}">${list.join('')}</div>` : '';
+    const one = box => got[box] ? tile(box, ...got[box]) : '', hair = part('hair'), body = got.jacket || got.top;
+    return `<div class="lite-fig" id="lite-fig">${row('lf-heads', [P ? tile('head', P.name, facePicOf(h, n, P)) : tile('head', w(WHO_KEY[n]), h.face(n)), hair ? tile('hair', hair.name, hair.pic) : '', one('hat'), one('mask'), one('glasses')].filter(Boolean))}`
+      + `${body ? row('lf-body', [tile(got.jacket ? 'jacket' : 'top', ...body, got.jacket && got.top ? `<i class="lf-under" title="${h.esc(got.top[0])}">${got.top[1]}</i>` : '')]) : ''}${row('lf-low', [one('legs')].filter(Boolean))}${row('lf-foot', [one('shoes')].filter(Boolean))}</div>`;
   }
   // 2026-12-22: another page is open: the figure waits 3 minutes (the way back is at once), then it and its WebGL context go; on a small or weak
   // screen, or before its body is there, they go at once. 2026-12-23 ONEFIG: and at once when another figure or the car's 3D view starts
@@ -4095,7 +4109,7 @@
     requestAnimationFrame(()=>{
       const a = h.find('#sto-khead') || h.find('#lkb-shelf'), b = h.find('#lkb-stagebox'); if (!a?.getBoundingClientRect || !b?.getBoundingClientRect) return;
       const top = a.getBoundingClientRect().top, fig = b.getBoundingClientRect(), low = Math.max(72, (window.innerHeight || 0) - 380), by = top >= fig.bottom - 8 ? Math.max(0, top - low) : top < 60 ? top - 72 : 0;
-      if (Math.abs(by) > 4) window.scrollBy?.({top:by, behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'auto' : 'smooth'});
+      if (Math.abs(by) > 4) window.scrollBy?.({top:by, behavior:window.LiteMode?.on?.() || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'auto' : 'smooth'});
     });
   }
   const toField = h => { if (!window.matchMedia?.('(pointer: coarse)')?.matches) h.find('#xt-in')?.focus?.({preventScroll:true}); };

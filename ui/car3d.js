@@ -36,7 +36,7 @@
   }
   const fill = (s, o) => String(s || '').replace(/\{(\w+)\}/g, (m, k) => (k in o ? o[k] : m));
   const REDUCED = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const lowEnd = () => typeof matchMedia === 'function' && matchMedia('(max-width: 720px), (pointer: coarse)').matches;
+  const lowEnd = () => !!window.LiteMode?.on?.() || typeof matchMedia === 'function' && matchMedia('(max-width: 720px), (pointer: coarse)').matches;
   const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
   // ---- the view settings, kept in this browser

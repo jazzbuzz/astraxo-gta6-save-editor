@@ -112,6 +112,7 @@ NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one revie
     'moreshapes.py': '80b25255dbfd4ff826768eb74d7cdfafc6f945c1be41b5a1766781a1504758dd',   # 2.4.0 (the figure's other shapes; test_moreshapes.py)
     'story_near.py': 'f0a488bb41399c8905c76aad6801b0e3c9213ef25963c12215b3830f6a9e091a',   # 2.4.0 (test_allparts.py)
     'wornfix_data.py': 'cc855f621d96f9d4bb4f99be4d391e074892222b31ed92e5fc632f35cde4f571',   # 2.4.0 (the better code of a piece; test_any_wear.py)
+    'page_files.py': '60cdd6cbbe0f95c3f39aef3c68447b89d76ed6e26c95a5ad9f5c806e3f698048',   # 2026-12-25 (the page's scripts and styles kept by the browser; test_page_files.py; it touches no save)
     'xo_more.py': 'db46063640a3bb709c8c1fd1547a1f637d8b2fc4cc8b6f6765d77c0382bf6ce9',   # 2.3.0 (our codes for cars, car parts and big outfits; test_xo_more.py)
 }
 # Definitions this update took out on purpose, by name (2026-12-23): {file: {name}}. Any other one missing is a difference no test

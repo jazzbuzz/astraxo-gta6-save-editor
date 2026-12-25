@@ -122,7 +122,7 @@
   const figName = name => String(name).replace(/^Other: control /, 'Other: ');
   const amt = a => { const v = Math.round(a * 100); return v === 0 ? '0' : (v > 0 ? '+' : '−') + Math.abs(v); };   // 2026-12-24 the page speaks in 100s: the game's 1.0 is 100
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  const reduced = () => { try { return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+  const less = () => { try { return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; } }, reduced = () => !!window.LiteMode?.on?.() || less();   // (Lite mode: the page jumps, the figure moves as always)
 
   const touch = () => { try { return !!window.matchMedia?.('(pointer: coarse)').matches; } catch { return false; } };
 
@@ -232,7 +232,7 @@
       if (dressedOk()) { stage = makeDressed(); stageSent = {}; stageLoading = false; redraw(hostNow); return; }
       try { window.Stage3D?.free?.(); } catch { /* an older stage */ }   // 2026-12-23 ONEFIG: the sports figure too: a parked figure goes first
       const make = typeof window.BODY_STAGE_CREATE === 'function' ? window.BODY_STAGE_CREATE : (await import(window.BODY_STAGE_URL || new URL('body3d/stage.js', base).href)).create;
-      const s = await make({base, words: stageWords(host), reduced: reduced() ? true : null, tattoo: id => hostNow?.tatUrl?.(id) || '', live: live3d()});
+      const s = await make({base, words: stageWords(host), reduced: less() ? true : null, tattoo: id => hostNow?.tatUrl?.(id) || '', live: live3d()});
       stage = s; stageSent = {};
       s.on?.('pick', e => onPick(e)); s.on?.('hover', e => onHover(e)); s.on?.('sculpt', e => onSculpt(e)); s.on?.('dot', e => onDot(e)); s.on?.('moved', e => onMoved(e)); s.avoid?.(covered); s.on?.('lost', () => { stageSent = {}; }); s.on?.('live', e => { if (e?.who) bad3d[e.who] = e.ok === false; redraw(hostNow); });
     } catch (e) {

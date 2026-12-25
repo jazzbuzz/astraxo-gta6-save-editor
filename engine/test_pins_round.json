@@ -4,6 +4,9 @@
   "app.py": {
    "H": [
     [
+     "def _send(self, code, obj=None, raw=None, ctype='application/json; charset=utf-8'):",
+     "self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)",
+     "self._send(200, raw=f.read_bytes(), ctype=ctype + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''))",
      "if nw or body.get('npcDress'):       # 2026-12-16 Trial: clothes of characters as well, 2.1.8 Wear now over a look too",
      "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel'], **more))})",
      "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, **more))})",
@@ -11,6 +14,8 @@
      "more = {'why': e.why, 'piece': e.piece} if hasattr(e, 'why') else {}"
     ],
     [
+     "def _send(self, code, obj=None, raw=None, ctype='application/json; charset=utf-8', cache='no-store'):",
+     "self.send_header('Cache-Control', cache); self.end_headers(); self.wfile.write(body)",
      "H._send_webp(self, data)",
      "",
      "def _send_webp(self, data):",
@@ -22,6 +27,11 @@
      "data = allparts.picture(path)",
      "if data or not path.startswith('/pic/o/'):       # (/pic/o/ is also the owner's own outfit pictures, below: OUTFIT_ROUTE)",
      "return self._send_webp(data) if data else self._send(404, {'error': 'not_found'})",
+     "raw = f.read_bytes()",
+     "if f == (UI / 'index.html').resolve():",
+     "raw = page_files.index(UI, raw)      # 2026-12-25: its scripts and styles by the mark of what is in them (engine/page_files.py)",
+     "self._send(200, raw=raw, ctype=ctype + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''),",
+     "cache=page_files.keep(self.path.partition('?')[2], raw) if f.suffix in ('.js', '.css') else page_files.NOT_KEPT)",
      "if nw or body.get('npcDress') or body.get('wearNow') or body.get('cosmetics') or body.get('autoFix') or body.get('gameOutfits'):       # 2026-12-16 Trial: clothes of characters as well, 2.1.8 Wear now over a look too",
      "if path == '/api/outfit_fig_left':   # 2026-12-23 BRIDGE (ROUND5 B3): the greyed ready outfits as the studio's figure can wear them (read only)",
      "return self._send(200, outfit_fig_left(body.get('slot'), body.get('who')))",
@@ -66,6 +76,16 @@
      "more['car'] = e.car"
     ]
    ],
+   "H._send": [
+    [
+     "def _send(self, code, obj=None, raw=None, ctype='application/json; charset=utf-8'):",
+     "self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)"
+    ],
+    [
+     "def _send(self, code, obj=None, raw=None, ctype='application/json; charset=utf-8', cache='no-store'):",
+     "self.send_header('Cache-Control', cache); self.end_headers(); self.wfile.write(body)"
+    ]
+   ],
    "H._send_rim": [
     [
      "self.send_response(200)",
@@ -79,7 +99,9 @@
     ]
    ],
    "H.do_GET": [
-    [],
+    [
+     "self._send(200, raw=f.read_bytes(), ctype=ctype + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''))"
+    ],
     [
      "if path.startswith('/api/stage3d/more/') and moreshapes is not None:    # 2026-12-24 Trial: the figure's other shapes (engine/moreshapes.py)",
      "code, raw, ctype = moreshapes.answer(path, self.client_address[0], self.headers, DATA)",
@@ -88,7 +110,12 @@
      "import allparts",
      "data = allparts.picture(path)",
      "if data or not path.startswith('/pic/o/'):       # (/pic/o/ is also the owner's own outfit pictures, below: OUTFIT_ROUTE)",
-     "return self._send_webp(data) if data else self._send(404, {'error': 'not_found'})"
+     "return self._send_webp(data) if data else self._send(404, {'error': 'not_found'})",
+     "raw = f.read_bytes()",
+     "if f == (UI / 'index.html').resolve():",
+     "raw = page_files.index(UI, raw)      # 2026-12-25: its scripts and styles by the mark of what is in them (engine/page_files.py)",
+     "self._send(200, raw=raw, ctype=ctype + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''),",
+     "cache=page_files.keep(self.path.partition('?')[2], raw) if f.suffix in ('.js', '.css') else page_files.NOT_KEPT)"
     ]
    ],
    "H.do_POST": [
@@ -694,6 +721,12 @@
     [
      "if getattr(QUIET, 'on', False):",
      "return"
+    ]
+   ],
+   "main": [
+    [],
+    [
+     "page_files.warm(UI)                         # 2026-12-25: the marks of the page's files, beside the start"
     ]
    ],
    "npc_ids_read": [
@@ -2975,6 +3008,7 @@
    ],
    [
     "import fast_spans",
+    "import page_files",
     "fast_spans.install()",
     "try:",
     "import moreshapes                     # 2026-12-24 Trial: the figure's other shapes, kept on this PC (engine/moreshapes.py)",
@@ -3032,6 +3066,26 @@
     "'car': 'car', 'carfix': 'car', 'phonefix': 'car', 'garagemove': 'car', 'tunecars': 'car'}",
     "CREDITS_PAGE = 'https://github.com/jazzbuzz/astraxo-gta6-save-editor/blob/main/NOTICE.md'",
     "WHATS_NEW_WORDS = {",
+    "'2.5.0': {",
+    "'zh': ['面向较慢电脑的轻量模式：没有动画，没有音乐，外观简洁。3D 人物、滑块和套装照常使用。', '在窗口顶部、开始画面或左侧菜单里切换轻量模式。工具会记住你的选择。', '在较慢或繁忙的电脑上，从第二次启动起工具打开得更快：页面文件已经在你的电脑上。',",
+    "'页面现在会用满整个窗口。在大屏幕上，所有内容都会大一点。', '开始画面显示真实的 PS5 和 Xbox，以及它们真正的标志。', '自定义角色：人物上的名字不再被“变回 Lucia”按钮遮住。'],",
+    "'zh-TW': ['給較慢電腦的輕量模式：沒有動畫，沒有音樂，外觀簡潔。3D 人物、滑桿和套裝照常使用。', '在視窗頂部、開始畫面或左側選單裡切換輕量模式。工具會記住你的選擇。', '在較慢或忙碌的電腦上，從第二次啟動起工具開得更快：頁面檔案已經在你的電腦上。',",
+    "'頁面現在會用滿整個視窗。在大螢幕上，所有內容都會大一點。', '開始畫面顯示真實的 PS5 和 Xbox，以及它們真正的標誌。', '自訂角色：人物上的名字不再被「變回 Lucia」按鈕遮住。'],",
+    "'ja': ['遅いPC向けの軽量モード：アニメーションなし、音楽なし、シンプルな見た目。3Dの人形、スライダー、衣装は今までどおりです。', '軽量モードはウィンドウの上、スタート画面、左のメニューで切り替えられます。選んだほうを覚えています。',",
+    "'遅いPCや忙しいPCでは、2回目の起動からツールが速く開きます。ページのファイルがもうPCにあるからです。', 'ページがウィンドウの幅いっぱいに広がります。大きな画面では全体が少し大きくなります。', 'スタート画面に本物の PS5 と Xbox が、本物のロゴと一緒に出ます。', 'カスタムビルド：人形の上の名前が「Lucia に戻す」ボタンに隠れなくなりました。'],",
+    "'ko': ['느린 PC용 저사양 모드: 애니메이션 없음, 음악 없음, 간단한 화면. 3D 모형, 슬라이더, 의상은 그대로예요.', '저사양 모드는 창 맨 위, 시작 화면, 왼쪽 메뉴에서 켜고 꺼요. 선택은 기억돼요.', '느리거나 바쁜 PC에서는 두 번째 실행부터 도구가 더 빨리 열려요. 페이지 파일이 이미 PC에 있으니까요.',",
+    "'이제 페이지가 창 전체를 써요. 큰 화면에서는 모든 것이 조금 더 커져요.', '시작 화면에 진짜 PS5와 Xbox가 진짜 로고와 함께 나와요.', '커스텀 빌드: 모형 위의 이름이 “Lucia(으)로 돌아가기” 버튼에 더는 가려지지 않아요.'],",
+    "'es': ['Modo ligero para PC lentos: sin animaciones, sin música y con un aspecto sencillo. La figura 3D, los controles y los conjuntos funcionan igual.', 'Activa el modo ligero arriba en la ventana, en la pantalla de inicio o en el menú izquierdo. La herramienta recuerda tu elección.',",
+    "'En un PC lento u ocupado, la herramienta se abre más rápido desde el segundo inicio: sus páginas ya están en tu PC.', 'Las páginas usan ahora toda la ventana. En pantallas grandes, todo se ve un poco más grande.', 'La pantalla de inicio muestra la PS5 y la Xbox reales, con sus logotipos reales.', 'Custom Build: el nombre sobre la figura ya no queda detrás de “Volver a Lucia”.'],",
+    "'pt-BR': ['Modo leve para PCs mais lentos: sem animações, sem música e com visual simples. A figura 3D, os controles e as roupas funcionam como antes.', 'Ative o modo leve no topo da janela, na tela inicial ou no menu à esquerda. A ferramenta lembra a sua escolha.',",
+    "'Em um PC lento ou ocupado, a ferramenta abre mais rápido a partir da segunda vez: as páginas já estão no seu PC.', 'As páginas agora usam a janela inteira. Em telas grandes, tudo fica um pouco maior.', 'A tela inicial mostra o PS5 e o Xbox de verdade, com os logotipos reais.', 'Custom Build: o nome sobre a figura não fica mais atrás de “Voltar a ser Lucia”.'],",
+    "'de': ['Lite-Modus für langsamere PCs: keine Animationen, keine Musik, schlichtes Aussehen. 3D-Figur, Regler und Outfits bleiben, wie sie sind.', 'Den Lite-Modus schaltest du oben im Fenster, auf dem Startbildschirm oder im linken Menü um. Das Tool merkt sich deine Wahl.',",
+    "'Auf einem langsamen oder ausgelasteten PC öffnet das Tool ab dem zweiten Start schneller: Seine Seiten liegen schon auf deinem PC.', 'Die Seiten nutzen jetzt das ganze Fenster. Auf großen Bildschirmen ist alles etwas größer.', 'Der Startbildschirm zeigt die echte PS5 und die echte Xbox mit ihren echten Logos.', 'Custom Build: Der Name an der Figur steht nicht mehr hinter „Zurück zu Lucia“.'],",
+    "'fr': ['Mode léger pour les PC plus lents : sans animations, sans musique, affichage simple. La figurine 3D, les curseurs et les tenues restent identiques.', 'Activez le mode léger en haut de la fenêtre, sur l’écran de départ ou dans le menu de gauche. L’outil retient votre choix.',",
+    "'Sur un PC lent ou occupé, l’outil s’ouvre plus vite dès le deuxième démarrage : ses pages sont déjà sur votre PC.', 'Les pages utilisent maintenant toute la fenêtre. Sur les grands écrans, tout est un peu plus grand.', 'L’écran de départ montre la vraie PS5 et la vraie Xbox, avec leurs vrais logos.', 'Custom Build : le nom sur la figurine n’est plus caché derrière « Revenir à Lucia ».'],",
+    "'ru': ['Облегчённый режим для слабых ПК: без анимаций и музыки, простой вид. 3D-фигура, ползунки и наряды работают как раньше.', 'Включить его можно вверху окна, на стартовом экране или в меню слева. Программа запомнит ваш выбор.',",
+    "'На слабом или загруженном ПК программа со второго запуска открывается быстрее: её страницы уже на вашем ПК.', 'Страницы теперь занимают всё окно. На больших экранах всё немного крупнее.', 'На стартовом экране — настоящие PS5 и Xbox с настоящими логотипами.', 'Custom Build: имя на фигуре больше не прячется за кнопкой «Вернуть Lucia».'],",
+    "},",
     "'2.4.1': {",
     "'zh': ['自定义角色重新响应每一次点击，即使你的存档里已经有列表中的人物。', '套装和 NPC 会自动穿好：不再出现“余额已过期”、“必须保留一件”或“没有通过自检”的提示。', '新面孔（试用）：身体会跟随脸部的颜色，角色也会变干净。在我们的存档里，干净的角色都保住了新面孔。', '带黑色十字的 Chrome Hearts 牛仔裤现在是裤子里的第一张卡片。人物下方的按钮会直接穿上。', '人物旁边的每个格子都会打开自己的列表。800 多件单品显示照片中的颜色，穿上连衣裙时旧上衣会自动脱下。', '3D 人物：用过战斗伤痕后，身体不再出现破洞。长辫子会垂在上衣外面，袜子也不会再穿出鞋子。'],",
     "'zh-TW': ['自訂角色重新回應每一次點擊，即使你的存檔裡已經有清單中的人物。', '套裝和 NPC 會自動穿好：不再出現「餘額已過期」、「必須保留一件」或「沒有通過自檢」的提示。', '新面孔（試用）：身體會跟隨臉部的顏色，角色也會變乾淨。在我們的存檔裡，乾淨的角色都保住了新面孔。', '帶黑色十字的 Chrome Hearts 牛仔褲現在是褲子裡的第一張卡片。人物下方的按鈕會直接穿上。', '人物旁邊的每個格子都會打開自己的清單。800 多件單品顯示照片中的顏色，穿上洋裝時舊上衣會自動脫下。', '3D 人物：用過戰鬥傷痕後，身體不再出現破洞。長辮子會垂在上衣外面，襪子也不會再穿出鞋子。'],",

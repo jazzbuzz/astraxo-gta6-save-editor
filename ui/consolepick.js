@@ -51,6 +51,10 @@
   const setVar = (el, k, v) => el?.style?.setProperty?.(k, v);
   const ready = () => S.skip || S.calm || Date.now() - S.t0 >= INTRO;
   const arrived = p => ready() || Date.now() - S.t0 >= (CARD_AT[p] ?? INTRO);
+  // 2026-12-25 (the owner: "real photo of PS5 and Xbox ... these are so fake"): each console as photographed (console-ps5.webp, console-xbox.webp; whose photos
+  // they are: NOTICE.md) over its maker's own logo (ui/console-logos.js); the drawings below stand there only where those files are missing
+  const PHOTO = p => window.ConsoleLogos?.[p] ? `<span class="cp-ic photo" aria-hidden="true"><img src="console-${p}.webp" alt="" draggable="false"></span>` : `<span class="cp-ic" aria-hidden="true">${ICON[p]}</span>`;
+  const NAMED = (p, name) => window.ConsoleLogos?.[p] ? `<span class="cp-logo" aria-hidden="true">${window.ConsoleLogos[p]}</span><span class="cp-said">${name}</span>` : name;
   const ICON = {
     ps5:'<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M22 9c6-3.4 14-3.4 20 0v45c-6 3.4-14 3.4-20 0Z"/><path d="M32 11v41"/><path d="M25 59h14"/></svg>',
     xbox:'<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="19" y="8" width="26" height="46" rx="4"/><circle cx="32" cy="17" r="5"/><path d="M25 47h4"/><path d="M25 59h14"/></svg>'
@@ -107,7 +111,7 @@
     return `<div class="cp-slot cp-slot-${p}"><button type="button" class="cp-card cp-${p}${def ? ' is-def' : ''}" id="cp-${p}" data-plat="${p}" aria-labelledby="cp-${p}-n${x ? ' cp-xbox-chip' : ''}" aria-describedby="cp-${p}-d${last ? ` cp-${p}-last` : ''}">`
       + `<span class="cp-glow" aria-hidden="true"></span><span class="cp-shine" aria-hidden="true"></span>`
       + (x ? `<em class="trial-chip cp-chip" id="cp-xbox-chip" data-w="trialTag"></em>` : '') + (last ? `<span class="cp-last" id="cp-${p}-last" data-w="cpLast"></span>` : '')
-      + `<span class="cp-ic" aria-hidden="true">${ICON[p]}</span><span class="cp-name" id="cp-${p}-n">${x ? 'Xbox<small> Series X|S</small>' : 'PS5'}</span>`
+      + `${PHOTO(p)}<span class="cp-name" id="cp-${p}-n">${x ? NAMED(p, 'Xbox') + '<small> Series X|S</small>' : NAMED(p, 'PS5')}</span>`
       + `<span class="cp-note" id="cp-${p}-d" data-w="${x ? 'cpXboxNote' : 'cpPs5Note'}"></span></button></div>`;
   }
   const WORD = cls => `<span class="${cls}"><span>Astra</span><span class="x">XO</span></span>`;   // a copy of the name over it (colour fringe, light sweep)
@@ -117,7 +121,9 @@
     + `<div class="cp-stage"><div class="cp-brand" aria-hidden="true"><span class="cp-wm"><span class="wm-a">Astra</span><span class="wm-xo">XO</span>${WORD('cp-ca cp-ca-r')}${WORD('cp-ca cp-ca-b')}${WORD('cp-shine-t')}</span><span class="cp-brand-sub">GTA VI Save Editor</span></div>`
     + `<h1 class="cp-title" id="cp-title" tabindex="-1" data-w="cpTitle"></h1><p class="cp-sub" id="cp-sub" data-w="cpSub"></p>`
     + `<div class="cp-cards">${card('ps5')}${card('xbox')}</div>`
-    + `<div class="cp-foot"><label class="cp-remember" for="cp-remember"><input type="checkbox" id="cp-remember"><span><b data-w="cpRemember"></b><small data-w="cpRememberD"></small></span></label>`
+    + `<div class="cp-foot">`
+    + (window.LiteMode ? `<label class="cp-remember cp-lite" for="cp-lite"><input type="checkbox" id="cp-lite"${window.LiteMode.on() ? ' checked' : ''}><span class="lite-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" focusable="false"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span><span class="lite-tx"><em data-w="liteAsk"></em><b data-w="liteName"></b><small data-w="liteNote"></small></span><i class="lite-knob" aria-hidden="true"></i></label>` : '')   // 2026-12-25 Lite mode (ui/lite.js), big: the owner: "very clear so people can see it"
+    + `<label class="cp-remember" for="cp-remember"><input type="checkbox" id="cp-remember"><span><b data-w="cpRemember"></b><small data-w="cpRememberD"></small></span></label>`
     + `<p class="cp-hint" id="cp-hint" aria-hidden="true"></p></div></div><p class="cp-skiphint" aria-hidden="true" data-w="cpSkip"></p>`
     + `<div class="cp-grain" aria-hidden="true"></div><div class="cp-vignette" aria-hidden="true"></div>`;
   function words() {
@@ -134,7 +140,7 @@
     if (!d?.body || typeof d.createElement !== 'function' || !copy().en?.cpTitle) return false;
     if (S.el) gone(S.el);
     try {
-      S.calm = !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      S.calm = window.LiteMode?.on?.() || !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
       S.plat0 = plat(); S.picked = ''; S.want = ''; S.hover = ''; S.focus = ''; S.skip = S.calm;
       const el = d.createElement('div');
       for (const [k, v] of Object.entries({id:'cp', class:'cp' + (S.calm ? ' cp-calm' : '') + (held ? ' cp-held' : ''), role:'dialog', 'aria-modal':'true', 'aria-labelledby':'cp-title', 'aria-describedby':'cp-sub', 'data-hot':''})) el.setAttribute(k, v);
@@ -143,7 +149,7 @@
       if (typeof window.getComputedStyle === 'function' && window.getComputedStyle(el).position !== 'fixed') { el.remove(); return false; }   // its looks did not load: the page as ever
       S.el = el; S.open = true; S.held = held; S.t0 = Date.now();
       words();
-      for (const [type, fn] of [['click', onClick], ['keydown', onKey], ['pointermove', onMove], ['pointerover', onOver], ['pointerleave', onOver], ['focusin', onFocus]]) el.addEventListener(type, fn);
+      for (const [type, fn] of [['change', onLite], ['click', onClick], ['keydown', onKey], ['pointermove', onMove], ['pointerover', onOver], ['pointerleave', onOver], ['focusin', onFocus]]) el.addEventListener(type, fn);
       el.addEventListener('animationend', e => { if (e.target === el && !S.open) gone(el); });
       if (!held) reveal();
       return true;
@@ -237,6 +243,12 @@
   }
   function drop() { const el = S.el; S.open = false; try { inert(false); } catch { /* nothing more to give back */ } try { gone(el); } catch { /* gone already */ } S.el = null; }
 
+  // 2026-12-25 Lite mode ticked here: the whole tool gets it at once, and this screen stands still too
+  function onLite(e) {
+    if (e.target?.id !== 'cp-lite' || !window.LiteMode || !S.el) return;
+    window.LiteMode.set(!!e.target.checked);
+    if (window.LiteMode.on()) { skipIntro(); S.calm = true; S.el.classList.add('cp-calm'); S.el.cpSky?.stop?.(); }
+  }
   // ---- mouse, keys: during the opening a click or a key skips it; a card that is already there is chosen at once ----
   function onClick(e) {
     if (!S.open) return;
@@ -263,7 +275,7 @@
     if (k === 'Enter' || k === 'Escape') { e.preventDefault?.(); pick(want); return; }
     if (/^Arrow(Left|Right|Up|Down)$/.test(k)) { e.preventDefault?.(); window.document.getElementById('cp-' + (on === 'ps5' ? 'xbox' : on ? 'ps5' : S.plat0))?.focus?.(); return; }
     if (k === 'Tab') {                                   // the keyboard stays in the screen: the two cards and the tick
-      const list = [...S.el.querySelectorAll('.cp-card, #cp-remember')], i = list.indexOf(window.document.activeElement);
+      const list = [...S.el.querySelectorAll('.cp-card, #cp-remember, #cp-lite')], i = list.indexOf(window.document.activeElement);
       if (e.shiftKey && i <= 0) { e.preventDefault?.(); list.at(-1)?.focus?.(); }
       else if (!e.shiftKey && (i < 0 || i === list.length - 1)) { e.preventDefault?.(); list[0]?.focus?.(); }
     }

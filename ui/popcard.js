@@ -11,7 +11,7 @@
 (() => {
   const P = {by:null, x:0, y:0, back:'', bye:0};
   const SHUT = '<div class="pop-layer" hidden></div>';
-  const calm = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const calm = () => !!window.LiteMode?.on?.() || typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion:reduce)').matches;
 
   function html(h) {
     const c = P.by ? P.by.pop(h) : null;

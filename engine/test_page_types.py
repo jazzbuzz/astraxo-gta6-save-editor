@@ -11,7 +11,7 @@ Run: python engine/test_page_types.py"""
 import io, json, mimetypes, os, re, sys
 os.environ.pop('AXO_PS5_TOKEN', None)                    # a source run needs no Astra XO key; never take one from the shell
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import app
+import app, page_files
 
 PASS, FAIL = [], []
 def check(ok, name, detail=''):
@@ -33,6 +33,11 @@ class Fake:
 def get(path):
     f = Fake(path); H.do_GET(f)
     return f.code, f.sent.get('Content-Type'), f.wfile.getvalue()
+# (2026-12-25: index.html is sent with the mark of each script and style behind its name, engine/page_files.py; without the marks it is the file, byte for byte)
+def of(p):
+    raw = p.read_bytes()
+    return page_files.index(UI, raw) if p == UI / 'index.html' else raw
+check(re.sub(rb'\?v=[0-9a-f]{16}"', b'"', page_files.index(UI, (UI / 'index.html').read_bytes())) == (UI / 'index.html').read_bytes(), 'index.html without the marks is the file')
 
 files = sorted(p for p in UI.rglob('*') if p.is_file() and '__pycache__' not in p.parts)
 url = lambda p: '/' + p.relative_to(UI).as_posix()
@@ -60,13 +65,13 @@ def sweep(label):
             continue
         n += 1
         code, ctype, body = get(url(p))
-        if code != 200 or ctype != want or body != p.read_bytes():
+        if code != 200 or ctype != want or body != of(p):
             bad.append((url(p), code, ctype))
     check(n >= 25 and not bad, '%s: %d files of ui/ (page, scripts, style sheets, pictures) come with their type and their bytes' % (label, n), bad[:5])
     return n
 sweep('as this PC is')
 code, ctype, body = get('/')
-check(code == 200 and ctype == 'text/html; charset=utf-8' and body == (UI / 'index.html').read_bytes(), 'GET / is the page, text/html')
+check(code == 200 and ctype == 'text/html; charset=utf-8' and body == of(UI / 'index.html'), 'GET / is the page, text/html')
 
 # ---- the 3D viewer's modules: what ui/stage3d.js's import map and viewer3d.js ask for ----
 src = (UI / 'stage3d.js').read_text(encoding='utf-8')
@@ -163,7 +168,7 @@ for p in REFUSE:
     check(r is True, 'refused: %r is 404' % p, r)
 for p in ('/index.html', '/app.js', '/sg3d/viewer3d.js', '/sg3d/../index.html', '/./app.js'):     # still served, as before
     code, _, body = get(p)
-    check(code == 200 and body == (UI / os.path.normpath(p.lstrip('/'))).read_bytes(), 'still served: %s' % p, code)
+    check(code == 200 and body == of(UI / os.path.normpath(p.lstrip('/'))), 'still served: %s' % p, code)
 # a UNC path must be refused before the disk is asked: the test fails if resolve, realpath or stat runs for it
 import pathlib
 UNC = ['/\\\\unc-test-host.invalid\\share\\x.js', '/\\\\?\\UNC\\unc-test-host.invalid\\share\\x.js', '/\\\\.\\C:\\Windows\\win.ini',

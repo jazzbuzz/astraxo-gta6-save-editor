@@ -1045,7 +1045,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   const stateIs = (id, st) => { if (st && window.Stage3DMore && window.Stage3DMore.state) window.Stage3DMore.state(id, st); };
   const REDUCED = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-  const lowEnd = () => typeof matchMedia === 'function' && matchMedia('(max-width: 720px), (pointer: coarse)').matches;
+  const lowEnd = () => !!window.LiteMode?.on?.() || typeof matchMedia === 'function' && matchMedia('(max-width: 720px), (pointer: coarse)').matches;
 
   // ---- the pose (2026-12-10, phase 2). The files' bodies stand in the game's rest pose, arms out. relaxArms turns each
   // upper arm down beside the body and bends the elbow a little, by code, on the skeleton's own bones: on the stage the
@@ -3291,7 +3291,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     const look = () => { try { lookNow(); } catch { /* a page without it */ } };
     const lookNow = () => {
       try { if (sessionStorage.getItem('astra.stage3d.noAhead') === '1') return; } catch { /* none */ }   // (the measurement of the time without it)
-      if (!enabled()) { if (++tries < 900) later(look, 2000); return; }   // (the switch may be turned on later)
+      if (!enabled() || window.LiteMode?.on?.()) { if (++tries < 900) later(look, 2000); return; }   // (the switch may be turned on later; 2026-12-25 Lite mode: 10 MB for two figures only once one is looked at)
       if (!document.querySelector('[data-cat="lookbuilder"], #lkb-app, #bd-page')) { if (++tries < 900) later(look, 2000); return; }
       const go = () => prepare('lucia').then(() => prepare('jason'));
       if (typeof requestIdleCallback === 'function') requestIdleCallback(go, {timeout: 3000}); else later(go, 300);

@@ -6,7 +6,8 @@ GTA VI Save Editor. This file says who made what, under which terms, and which c
 It ships with every build, next to `LICENSE`, `NOTICE-SaveGarage` and `README.md`.
 
 Grand Theft Auto, its names and pictures belong to Rockstar Games and Take-Two Interactive. This editor is not made or
-endorsed by them, nor by Sony.
+endorsed by them, nor by Sony or Microsoft. PlayStation, PS5 and the PS5 logo are trademarks of Sony Interactive Entertainment; Xbox, Xbox Series X|S
+and the Xbox logo are trademarks of Microsoft. They stand in this editor only to say which console is meant.
 
 ## This editor
 
@@ -388,6 +389,11 @@ About page has a button that opens this file, and the editor links six.mics.dev 
 - **Share codes:** the cars in Community cars and the outfits marked as made by the community are shared codes that were sent to us, some
   with a picture. Where no name stands with one, we do not know who made the code or took the picture. The pictures show game content,
   (c) Rockstar Games.
+- **The consoles on the start screen** (since 2026-12-25), from Wikimedia Commons, cut to their edge and made smaller; these two files stay under their own licence:
+  `ui/console-ps5.webp`: "PlayStation 5 and DualSense with transparent background (cropped)", photo by Osh33m, cut out by Soberian, CC BY-SA 4.0
+  (https://creativecommons.org/licenses/by-sa/4.0/). `ui/console-xbox.webp`: the Series S out of "Xbox Series X and S with controllers
+  (transparent background) (cropped)", photo by AsmodeanUnderscore ("Xbox Series S with controller"), cut out by Newfiebluejay, CC BY-SA 4.0. The outlines of the PS5 logo and the Xbox logo (`ui/console-logos.js`) come from there too; the
+  logos belong to Sony and Microsoft.
 - The photos of Jason in his outfits (Outfits page) are our own PS5 screenshots, except the photo of Blue Fur Mascot: that one came with its
   share code. Each one shows only on the outfit with exactly the garments in the photo.
 - How the credit is kept: the engine serves no picture without its credit entry, and the build fails when a picture lacks

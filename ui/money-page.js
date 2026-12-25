@@ -222,7 +222,7 @@
 
   // ---- the card under the mouse: it tilts after the pointer, the light on it too. One listener on the card itself ----------
   const T = {el:null, at:null, to:null, raf:0};
-  const calm = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const calm = () => !!window.LiteMode?.on?.() || typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion:reduce)').matches;
   function place() {
     const st = T.el?.style; if (!st?.setProperty) return;
     const [x, y] = T.to || [.5, .5];

@@ -19,7 +19,7 @@
   // frames are drawn; wide: the street as a grid; pop: the car in the card; ask: the car whose Remove was pressed once;
   // to: the car whose card asks for its new place
   const reset = () => Object.assign(S, {at:'', f:'', q:'', n:FIRST, wide:false, pop:'', ask:'', to:'', save:null, order:[], ends:'none', undo:false, line:null});
-  const still = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;     // less movement, asked for
+  const still = () => window.LiteMode?.on?.() || !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;     // less movement, asked for
   reset();
 
   const tx = (h, k, vars = {}) => { const C = window.GARAGE_COPY || {}; return String(C[h.lang]?.[k] ?? C.en?.[k] ?? k).replace(/\{(\w+)\}/g, (m, v)=>Object.hasOwn(vars, v) ? String(vars[v]) : m); };

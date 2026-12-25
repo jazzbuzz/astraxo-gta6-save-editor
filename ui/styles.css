@@ -63,7 +63,7 @@
   --ease-out:cubic-bezier(.2,.8,.2,1); --ease-spring:cubic-bezier(.2,1.4,.4,1); --ease-io:cubic-bezier(.65,0,.35,1);
   --t:0s;                                /* loop phase; .app-shell overrides it on every redraw */
   /* layout */
-  --rail-w:256px; --content-max:1788px;   /* 2026-12-11 (the owner: "many space on the sides"): was 1180 px; the page fills the window up to 1760 px */
+  --rail-w:256px; --content-max:3200px;   /* 2026-12-11 (the owner: "many space on the sides"): was 1180 px, then 1788; 2026-12-25 ("too much empty space on the left and the right"): the page fills the window, whatever its size */
   --hz:clamp(84px,17vh,200px);           /* horizon height above the bottom edge (scene + galaxy.js) */
   --bar-h:clamp(14px,4vh,36px);          /* letterbox bar height (power dialog) */
   /* art: one original palm silhouette (box 174 x 202, trunk base at x 61.2, y 202) */
@@ -191,7 +191,7 @@ html.part-side .side-foot .top-actions .btn{flex:1 1 auto}
 html.embedded .sidebar,html.in-frame .sidebar{padding-top:14px}
 .content{min-width:0;width:100%;max-width:var(--content-max);margin:0 auto;padding:16px 28px 32px;container:content/inline-size;display:flex;flex-direction:column}
 @media (min-width:821px){.content{min-height:100vh}}   /* the footer settles on the sea band below short screens */
-html.embedded .content,html.in-frame .content,html.part-main .content{padding:14px 14px 24px}
+html.embedded .content,html.in-frame .content,html.part-main .content{padding:14px clamp(14px,1.3vw,34px) 24px}
 .footer{margin-top:auto;padding-top:24px;color:#B3A3D6;font-size:12.5px;line-height:1.5}
 .footer p{max-width:none;text-shadow:0 1px 2px #000}
 html.embedded .footer{padding-top:10px;font-size:11px;opacity:.8}   /* inside Astra XO: only the Save Garage line (its terms want it visible) */
@@ -3927,7 +3927,7 @@ html.phone .swx-cur-text span{max-width:180px}
 .sl-have svg{width:14px;height:14px}
 
 /* the category tiles, the rail on top and the category panel: ui/cats.css (2026-12-11) */
-.ecat-feats{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin:0 0 16px}
+.ecat-feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:0 0 16px}
 .ecat-feat.on{border-color:color-mix(in srgb,var(--c1) 70%,transparent);background:linear-gradient(150deg,color-mix(in srgb,var(--c1) 26%,transparent),color-mix(in srgb,var(--c2) 12%,transparent))}
 .ecat-sub{display:flex;gap:8px;margin:6px 0 12px}
 .ecat-sub .unlock-tab{flex:0 1 240px}

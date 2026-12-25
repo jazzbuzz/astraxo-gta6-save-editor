@@ -14,6 +14,7 @@ import smart                          # 2.1.23: the smart connection: both servi
 import sginstall                       # 2026-12-17 Trial: the Free key switch gets the official Save Garage from NotHGM's GitHub releases
 import completion as completion_tab    # 2026-12-10 Trial: the Completion tab (Save Garage, by NotHGM, engine/sgx)
 import fast_spans                      # 2026-12-23: where the save's values end is looked up once (a Prepare in less than half the time)
+import page_files                      # 2026-12-25: the page's scripts and styles, kept by the browser: a later start asks for none of them
 fast_spans.install()
 # 2026-12-06 (the owner: "remove all login"): the free edition's source (the GitHub repo, the GTA app's editor) leaves
 # out the Astra XO parts: save limits (axo_limits), Community saves (community), new members (members), Claude Lab.
@@ -115,7 +116,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.4.1'
+VERSION = '2.5.0'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -12304,10 +12305,10 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _send(self, code, obj=None, raw=None, ctype='application/json; charset=utf-8'):
+    def _send(self, code, obj=None, raw=None, ctype='application/json; charset=utf-8', cache='no-store'):
         body = raw if raw is not None else _no_sg_name(json.dumps(obj, ensure_ascii=False)).encode('utf-8')
         self.send_response(code); self.send_header('Content-Type', ctype); self.send_header('Content-Length', str(len(body)))
-        self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)
+        self.send_header('Cache-Control', cache); self.end_headers(); self.wfile.write(body)
 
     def _authorized(self):
         if not AXO_TOKEN:
@@ -12509,7 +12510,11 @@ class H(BaseHTTPRequestHandler):
         if UI.resolve() not in f.parents or not f.is_file():
             return self._send(404, {'error': 'not_found'})
         ctype = PAGE_TYPES.get(f.suffix.lower()) or UI_TYPES.get(f.suffix.lower()) or mimetypes.guess_type(str(f))[0] or 'application/octet-stream'   # by ending first: see PAGE_TYPES
-        self._send(200, raw=f.read_bytes(), ctype=ctype + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''))
+        raw = f.read_bytes()
+        if f == (UI / 'index.html').resolve():
+            raw = page_files.index(UI, raw)      # 2026-12-25: its scripts and styles by the mark of what is in them (engine/page_files.py)
+        self._send(200, raw=raw, ctype=ctype + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''),
+                   cache=page_files.keep(self.path.partition('?')[2], raw) if f.suffix in ('.js', '.css') else page_files.NOT_KEPT)
 
     def do_POST(self):
         if not self._local_only():
@@ -13040,6 +13045,14 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.5.0': [   # 2026-12-25 Lite mode (the owner: "a light version for our tool ... for low-end PCs", "the real PS5 logo and real Xbox logo")
+        ('New', 'Lite mode for slower PCs: no animations, no music, a simple look. The 3D figure, the sliders and the outfits work as before.'),
+        ('New', 'Switch Lite mode at the top of the window, on the start screen or in the left menu. The tool remembers your choice.'),
+        ('Improved', 'On a slow or busy PC the tool opens faster from the second start on: its pages are already on your PC.'),
+        ('Improved', 'The pages use the whole window now. On big screens everything is a little bigger.'),
+        ('Improved', 'The start screen shows the real PS5 and Xbox, with their real logos.'),
+        ('Fixed', 'Custom Build: the name on the figure no longer hides behind “Back to Lucia”.'),
+    ],
     '2.4.1': [   # 2026-12-25 what the owner met on the first morning of 2.4.0 ("It's not registering my clicks at all", "I'm afraid it's for all the outfits")
         ('Fixed', 'Custom Build reacts to every click again, also when somebody from the list is in your save already.'),
         ('Fixed', 'Outfits and NPCs go on by themselves: no more “balances are out of date”, “Something has to stay on” or “did not pass its own check”.'),
@@ -13568,6 +13581,26 @@ WHATS_NEW = {
 # 2026-12-23 (first-time users: the What's new window stayed English in every language): the notes of a version in the page's
 # other nine languages, line for line as in WHATS_NEW (no credits). A version without them shows its English notes.
 WHATS_NEW_WORDS = {
+    '2.5.0': {
+        'zh': ['面向较慢电脑的轻量模式：没有动画，没有音乐，外观简洁。3D 人物、滑块和套装照常使用。', '在窗口顶部、开始画面或左侧菜单里切换轻量模式。工具会记住你的选择。', '在较慢或繁忙的电脑上，从第二次启动起工具打开得更快：页面文件已经在你的电脑上。',
+               '页面现在会用满整个窗口。在大屏幕上，所有内容都会大一点。', '开始画面显示真实的 PS5 和 Xbox，以及它们真正的标志。', '自定义角色：人物上的名字不再被“变回 Lucia”按钮遮住。'],
+        'zh-TW': ['給較慢電腦的輕量模式：沒有動畫，沒有音樂，外觀簡潔。3D 人物、滑桿和套裝照常使用。', '在視窗頂部、開始畫面或左側選單裡切換輕量模式。工具會記住你的選擇。', '在較慢或忙碌的電腦上，從第二次啟動起工具開得更快：頁面檔案已經在你的電腦上。',
+                  '頁面現在會用滿整個視窗。在大螢幕上，所有內容都會大一點。', '開始畫面顯示真實的 PS5 和 Xbox，以及它們真正的標誌。', '自訂角色：人物上的名字不再被「變回 Lucia」按鈕遮住。'],
+        'ja': ['遅いPC向けの軽量モード：アニメーションなし、音楽なし、シンプルな見た目。3Dの人形、スライダー、衣装は今までどおりです。', '軽量モードはウィンドウの上、スタート画面、左のメニューで切り替えられます。選んだほうを覚えています。',
+               '遅いPCや忙しいPCでは、2回目の起動からツールが速く開きます。ページのファイルがもうPCにあるからです。', 'ページがウィンドウの幅いっぱいに広がります。大きな画面では全体が少し大きくなります。', 'スタート画面に本物の PS5 と Xbox が、本物のロゴと一緒に出ます。', 'カスタムビルド：人形の上の名前が「Lucia に戻す」ボタンに隠れなくなりました。'],
+        'ko': ['느린 PC용 저사양 모드: 애니메이션 없음, 음악 없음, 간단한 화면. 3D 모형, 슬라이더, 의상은 그대로예요.', '저사양 모드는 창 맨 위, 시작 화면, 왼쪽 메뉴에서 켜고 꺼요. 선택은 기억돼요.', '느리거나 바쁜 PC에서는 두 번째 실행부터 도구가 더 빨리 열려요. 페이지 파일이 이미 PC에 있으니까요.',
+               '이제 페이지가 창 전체를 써요. 큰 화면에서는 모든 것이 조금 더 커져요.', '시작 화면에 진짜 PS5와 Xbox가 진짜 로고와 함께 나와요.', '커스텀 빌드: 모형 위의 이름이 “Lucia(으)로 돌아가기” 버튼에 더는 가려지지 않아요.'],
+        'es': ['Modo ligero para PC lentos: sin animaciones, sin música y con un aspecto sencillo. La figura 3D, los controles y los conjuntos funcionan igual.', 'Activa el modo ligero arriba en la ventana, en la pantalla de inicio o en el menú izquierdo. La herramienta recuerda tu elección.',
+               'En un PC lento u ocupado, la herramienta se abre más rápido desde el segundo inicio: sus páginas ya están en tu PC.', 'Las páginas usan ahora toda la ventana. En pantallas grandes, todo se ve un poco más grande.', 'La pantalla de inicio muestra la PS5 y la Xbox reales, con sus logotipos reales.', 'Custom Build: el nombre sobre la figura ya no queda detrás de “Volver a Lucia”.'],
+        'pt-BR': ['Modo leve para PCs mais lentos: sem animações, sem música e com visual simples. A figura 3D, os controles e as roupas funcionam como antes.', 'Ative o modo leve no topo da janela, na tela inicial ou no menu à esquerda. A ferramenta lembra a sua escolha.',
+                  'Em um PC lento ou ocupado, a ferramenta abre mais rápido a partir da segunda vez: as páginas já estão no seu PC.', 'As páginas agora usam a janela inteira. Em telas grandes, tudo fica um pouco maior.', 'A tela inicial mostra o PS5 e o Xbox de verdade, com os logotipos reais.', 'Custom Build: o nome sobre a figura não fica mais atrás de “Voltar a ser Lucia”.'],
+        'de': ['Lite-Modus für langsamere PCs: keine Animationen, keine Musik, schlichtes Aussehen. 3D-Figur, Regler und Outfits bleiben, wie sie sind.', 'Den Lite-Modus schaltest du oben im Fenster, auf dem Startbildschirm oder im linken Menü um. Das Tool merkt sich deine Wahl.',
+               'Auf einem langsamen oder ausgelasteten PC öffnet das Tool ab dem zweiten Start schneller: Seine Seiten liegen schon auf deinem PC.', 'Die Seiten nutzen jetzt das ganze Fenster. Auf großen Bildschirmen ist alles etwas größer.', 'Der Startbildschirm zeigt die echte PS5 und die echte Xbox mit ihren echten Logos.', 'Custom Build: Der Name an der Figur steht nicht mehr hinter „Zurück zu Lucia“.'],
+        'fr': ['Mode léger pour les PC plus lents : sans animations, sans musique, affichage simple. La figurine 3D, les curseurs et les tenues restent identiques.', 'Activez le mode léger en haut de la fenêtre, sur l’écran de départ ou dans le menu de gauche. L’outil retient votre choix.',
+               'Sur un PC lent ou occupé, l’outil s’ouvre plus vite dès le deuxième démarrage : ses pages sont déjà sur votre PC.', 'Les pages utilisent maintenant toute la fenêtre. Sur les grands écrans, tout est un peu plus grand.', 'L’écran de départ montre la vraie PS5 et la vraie Xbox, avec leurs vrais logos.', 'Custom Build : le nom sur la figurine n’est plus caché derrière « Revenir à Lucia ».'],
+        'ru': ['Облегчённый режим для слабых ПК: без анимаций и музыки, простой вид. 3D-фигура, ползунки и наряды работают как раньше.', 'Включить его можно вверху окна, на стартовом экране или в меню слева. Программа запомнит ваш выбор.',
+               'На слабом или загруженном ПК программа со второго запуска открывается быстрее: её страницы уже на вашем ПК.', 'Страницы теперь занимают всё окно. На больших экранах всё немного крупнее.', 'На стартовом экране — настоящие PS5 и Xbox с настоящими логотипами.', 'Custom Build: имя на фигуре больше не прячется за кнопкой «Вернуть Lucia».'],
+    },
     '2.4.1': {
         'zh': ['自定义角色重新响应每一次点击，即使你的存档里已经有列表中的人物。', '套装和 NPC 会自动穿好：不再出现“余额已过期”、“必须保留一件”或“没有通过自检”的提示。', '新面孔（试用）：身体会跟随脸部的颜色，角色也会变干净。在我们的存档里，干净的角色都保住了新面孔。', '带黑色十字的 Chrome Hearts 牛仔裤现在是裤子里的第一张卡片。人物下方的按钮会直接穿上。', '人物旁边的每个格子都会打开自己的列表。800 多件单品显示照片中的颜色，穿上连衣裙时旧上衣会自动脱下。', '3D 人物：用过战斗伤痕后，身体不再出现破洞。长辫子会垂在上衣外面，袜子也不会再穿出鞋子。'],
         'zh-TW': ['自訂角色重新回應每一次點擊，即使你的存檔裡已經有清單中的人物。', '套裝和 NPC 會自動穿好：不再出現「餘額已過期」、「必須保留一件」或「沒有通過自檢」的提示。', '新面孔（試用）：身體會跟隨臉部的顏色，角色也會變乾淨。在我們的存檔裡，乾淨的角色都保住了新面孔。', '帶黑色十字的 Chrome Hearts 牛仔褲現在是褲子裡的第一張卡片。人物下方的按鈕會直接穿上。', '人物旁邊的每個格子都會打開自己的清單。800 多件單品顯示照片中的顏色，穿上洋裝時舊上衣會自動脫下。', '3D 人物：用過戰鬥傷痕後，身體不再出現破洞。長辮子會垂在上衣外面，襪子也不會再穿出鞋子。'],
@@ -14104,6 +14137,7 @@ def main():
     keep_private(DATA, 0o700)                   # Mac and Linux: the key, the pairing and the saves are this user's only
     keep_private(DATA / 'config.json', 0o600)
     srv = same_user.Server(('127.0.0.1', PORT), H)      # 2026-12-12: on Windows the port is the editor's alone
+    page_files.warm(UI)                         # 2026-12-25: the marks of the page's files, beside the start
     if FROZEN and not FREE_BUILD:               # tells Astra XO where this copy lives (0.7.7b: not the GTA app's free copy,
                                                 # or Astra XO starts that one: the owner got the free sign-in and old Browse)
         try:

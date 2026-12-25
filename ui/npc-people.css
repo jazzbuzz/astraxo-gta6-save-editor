@@ -2,7 +2,7 @@
    GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines. */
 /* 2026-12-24 Custom Build: the windows NPCs, Outfits (with NPC faces) and Wild ideas (ui/npc-people.js) inside the frame of ui/npc-windows.css.
    Night and neon: the colour of the character shown (--nl-c: pink for Female, blue for Male). Calm cards: the picture, the name, one small line. */
-.nlw:is([data-win="npcs"],[data-win="outfits"],[data-win="ideas"]) .nlw-box{width:min(1120px,100%);height:100%}
+.nlw:is([data-win="npcs"],[data-win="outfits"],[data-win="ideas"]) .nlw-box{width:min(max(1120px,86vw),100%);height:100%}      /* (2026-12-25: with a big window they grow, more cards in a row) */
 .nln-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .nln-count{flex:none;color:var(--muted);font-weight:700;font-size:14px;white-space:nowrap}
 .nln-tabs .nlw-chips{gap:4px;padding:3px;border-radius:14px;background:rgba(0,0,0,.3);display:inline-flex}

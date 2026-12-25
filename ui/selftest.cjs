@@ -34,6 +34,7 @@ const lookBuilderAtOnceChecks = () => require('./selftest.atonce.cjs')({createHa
 const searchWordsChecks = () => require('./selftest.search.cjs')({check, createHarness, Element, STUDIO_JS});   // 2026-12-22 the one search: real phrases of players (ui/selftest.search.cjs)
 const editAgainChecks = () => require('./selftest.again.cjs')({createHarness, check, ozServer});   // 2026-12-23 Edit again after an Upload, every question window, the short texts of the Upload pages (ui/selftest.again.cjs)
 const onePrepChecks = () => require('./selftest.oneprep.cjs')({createHarness, check});   // 2026-12-23 one press on Prepare (ui/selftest.oneprep.cjs)
+const liteChecks = () => require('./selftest.lite.cjs')({createHarness, check});   // 2026-12-25 Lite mode for slower PCs (ui/selftest.lite.cjs)
 const sideMenuChecks = () => require('./selftest.side.cjs')({check});   // 2026-12-23 the left menu inside Astra XO's sidebar (ui/selftest.side.cjs)
 const codesChecks = () => require('./selftest.codes.cjs')({check});   // 2026-12-23 (REVIEW-4) every code of the engine has words and a next step (ui/selftest.codes.cjs)
 // 2026-12-22 AI Detection (ui/ai-detect.js): its own checks in ui/selftest.ai-detect.cjs, counted here
@@ -3288,7 +3289,7 @@ async function catsChecks() {
   check(css.indexOf('.ecat-pane{--c1:') >= 0 && css.indexOf('.ecat-pane{--c1:') < css.indexOf('.ecat-money{--c1:') && ids.every(id=>css.includes(`.ecat-${id}{--c1:`)) && !/\.ecat-pane\{[^}]*--c1/.test(styles + cat)
     && Object.keys(PIC).every(g=>styles.includes(`.mn-tab.mn-${g},.mn-sub.mn-${g},.rail-btn.mn-${g}{--c1:`)), 'Category colours: a panel takes its category’s own (the plain ones come first); a main tab, its row and its rail buttons their main tab’s');
   check(!/\.jump\b|\.edit-jump/.test(styles + cat + css) && !/class="(jump|edit-jump)\b/.test(read('app.js')), 'The old strip of categories has left no styles and no markup');
-  check(/html:not\(\.keys\)[^{}]*:focus-visible[^{}]*\{outline:0!important\}/.test(styles) && /--content-max:17\d\dpx/.test(styles), 'styles.css: no ring after a mouse click; the page is up to about 1760 px wide');
+  check(/html:not\(\.keys\)[^{}]*:focus-visible[^{}]*\{outline:0!important\}/.test(styles) && /--content-max:3200px/.test(styles) && /\.content\{[^}]*max-width:var\(--content-max\)/.test(styles), 'styles.css: no ring after a mouse click; the page fills the window (the owner, 2026-12-25: "too much empty space on the left and the right"; before, up to 1760 px)');
   console.log('PASS: 2.0.0 the menu (six main tabs, each with its row of sub tabs: same builds, still photos, the keyboard), the category rail, no strip in the bottom bar, focus rings only after a key, the wide page.');
 }
 // 2.1.11 the list of sources made tidy (the owner: "these things need to be minimized ... if I want to delete some users ... I have control
@@ -4431,6 +4432,7 @@ async function main() {
   await lookBuilderWearNowLookChecks();   // 2026-12-22 Wear it now for a look nobody has tried (Kent Paul): its card, the box ticked at first, what goes on
   await lookBuilderBoxesChecks();   // 2026-12-22 Character Studio: the boxes, the rail's groups, eyes, teeth, nails, make-up, piercings, one search
   await studioWordsChecks();   // 2026-12-22 WORDS: the Look builder's words in ten languages, one word for Apply, the panel in de/ja/ru
+  await liteChecks();   // 2026-12-25 Lite mode: off nothing is another, on and off every rule is what it was, ten languages
   await partWearRuleChecks();   // 2026-12-24 Custom Build: one piece a place, whole bodies, animals, heads, Stack on top, Undo
   await partWearWomanChecks();   // 2026-12-24 ... every card of the big list on and off
   await partWearManChecks();
@@ -17144,8 +17146,13 @@ async function consolePickChecks() {
   { const html = read('index.html'), js = bare(read('consolepick.js')), css = read('consolepick.css'), loc = read('consolepick.locales.js'), app = read('app.js'), at = f => html.indexOf(`<script defer src="${f}"></script>`);
     check(at('consolepick.locales.js') > at('xbox.js') && at('consolepick.locales.js') < at('consolepick.js') && at('consolepick.js') < at('app.js') && html.includes('<link rel="stylesheet" href="consolepick.css">'),
       'Choose your console: index.html loads its words and its script after xbox.js and before app.js, and its looks');
-    check(!/fetch\(|XMLHttpRequest|setInterval|<img|<image |https?:|\son[a-z]+="|eval\(|new Function|import\(/.test(js) && !/url\(|@import|https?:/i.test(css) && !/http/i.test(css + html),
-      'Choose your console: no network, picture, inline handler or eval of its own; its looks load nothing (stars and nebula are drawn)');
+    // (2026-12-25 the owner: "real photo ... the real PS5 logo and real Xbox logo": the two photos beside the page, and the logos of ui/console-logos.js; still nothing else)
+    const pic = '<img src="console-${p}.webp" alt="" draggable="false">', own = js.split(pic).join('');
+    check(js.split(pic).length === 2 && !/fetch\(|XMLHttpRequest|setInterval|<img|<image |https?:|\son[a-z]+="|eval\(|new Function|import\(/.test(own) && !/url\(|@import|https?:/i.test(css) && !/http/i.test(css + html),
+      'Choose your console: no network, inline handler or eval of its own, no picture but the two photos of the consoles; its looks load nothing (stars and nebula are drawn)');
+    const logos = bare(read('console-logos.js')), webp = f => { const b = fs.readFileSync(path.join(__dirname, f)); return b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' && b.length < 60000; };
+    check(webp('console-ps5.webp') && webp('console-xbox.webp') && at('console-logos.js') > 0 && at('console-logos.js') < at('xbox.js') && !/https?:|<image|<script|\son[a-z]+=|eval\(|fetch\(/.test(logos) && (logos.match(/<path/g) || []).length === 4,
+      'Choose your console: the two photos are small files of ours, and the logos are plain outlines');
     check(/^\.cp\{[^}]*position:fixed/m.test(css) && /requestAnimationFrame/.test(js) && /visibilitychange/.test(js) && /prefers-reduced-motion:reduce/.test(css) && /forced-colors:active/.test(css)
       && !/font(-size)?:[^;}]*(?<![\d.])(\d|1[01])(\.\d+)?px/.test(css.replace(/\/\d+(\.\d+)?/g,'')),
       'Choose your console: one fixed full-window screen; the stars on requestAnimationFrame, paused while the window is hidden; calm with less movement, forced colours, no text under 12 px');

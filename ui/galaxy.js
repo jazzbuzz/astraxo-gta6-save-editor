@@ -12,7 +12,7 @@
   if (window.top !== window.self) return;    // inside Astra XO: no animation at all
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const reduce = !!(window.LiteMode && window.LiteMode.on()) || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const FILLS = ['rgb(255,255,255)', 'rgb(255,214,236)', 'rgb(200,236,255)', 'rgb(255,226,180)'];
   const root = document.documentElement;
   const embedded = () => root.classList.contains('embedded') || root.classList.contains('resting');   // rest.js: nobody touches the page

@@ -2061,7 +2061,7 @@
     // 2026-12-24 (the owner: "put in big letters, like also highlighted"): one note of a version stands over its list, in a bright box
     const bigNote = b => { const x = b && typeof b === 'object' ? b[lang] || b.en : null; return Array.isArray(x) && x[0] ? `<div class="wn-big" role="note"><b>${esc(x[0])}</b><span>${esc(x[1] || '')}</span></div>` : ''; };
     const groups = w.notes.map(n=>`<div class="wn-ver"><div class="wn-vtag">v${esc(n.v)}</div>${bigNote(n.big)}<ul>${(n.items || []).map(i=>`<li><span class="wn-tag ${tagCls(i.tag)}">${esc(tagWord(i.tag))}</span><span>${esc(noteText(i))}</span></li>`).join('')}</ul></div>`).join('');
-    return `<div class="wn-scrim" data-action="wnClose" style="${pv}"></div><section class="wn-card" style="${pv}" role="dialog" aria-modal="true" aria-labelledby="wn-title"><button type="button" class="wn-x" data-action="wnClose" aria-label="${esc(t('atClose'))}">${icon('x')}</button><div class="wn-glow" aria-hidden="true"></div><div class="wn-eyebrow">✦ ${esc(tv('wnUpdated',{v:w.version}))}</div><h2 id="wn-title">${esc(t('wnTitle'))}</h2><div class="wn-body">${groups}</div><div class="actions">${button(t('wnGot'),'wnClose','primary')}</div></section>`;
+    return `<div class="wn-scrim" data-action="wnClose" style="${pv}"></div><section class="wn-card" style="${pv}" role="dialog" aria-modal="true" aria-labelledby="wn-title"><button type="button" class="wn-x" data-action="wnClose" aria-label="${esc(t('atClose'))}">${icon('x')}</button><div class="wn-glow" aria-hidden="true"></div><div class="wn-eyebrow">✦ ${esc(tv('wnUpdated',{v:w.version}))}</div><h2 id="wn-title">${esc(t('wnTitle'))}</h2>${w.notes.some(n=>n.v === '2.5.0') ? liteBig() : ''}<div class="wn-body">${groups}</div><div class="actions">${button(t('wnGot'),'wnClose','primary')}</div></section>`;
   }
   async function whatsNewSeen() {
     wnClosed = true; render();
@@ -2176,7 +2176,18 @@
   function consoleSwitch() {
     let xb = window.XboxFlow?.switcher(xboxHost()) || '';   // Xbox (Trial): PS5 or Xbox
     if (xb) xb += window.ConsolePick?.link(cpHost()) || '';   // 2.1.12: "Show the start screen" right under the switch
-    return xb;
+    return xb + liteSwitch();
+  }
+  // 2026-12-25 Lite mode (ui/lite.js; the owner: "a toggle ... for low-end PCs"): its switch in the left menu
+  function liteSwitch() {
+    const L = window.LiteMode;
+    if (!L || PHONE) return '';
+    return `<div class="side-group lite-side"><button type="button" class="lite-sw" id="lite-sw" aria-pressed="${!!L.on()}" aria-describedby="lite-note" data-action="liteToggle"><span class="lite-ic" aria-hidden="true">${icon('bolt')}</span><span class="lite-tx"><b>${esc(t('liteName'))}</b><small id="lite-note">${esc(t('liteNote'))}</small></span><span class="lite-st" aria-hidden="true"><i></i><em>${esc(t(L.on() ? 'liteOn' : 'liteOff'))}</em></span></button></div>`;
+  }
+  // ... and big at the top of What's new, the first time somebody sees 2.5.0 (the owner: "make the light mode very clear so people can see it")
+  function liteBig() {
+    const L = window.LiteMode; if (!L || PHONE) return ''; const on = L.on();
+    return `<div class="lite-big${on ? ' on' : ''}" id="lite-big" role="group" aria-labelledby="lite-big-t"><span class="lite-ic" aria-hidden="true">${icon('bolt')}</span><div class="lite-tx"><b id="lite-big-t">${esc(t('liteAsk'))}</b><span>${esc(t('liteAskNote'))}</span></div><button type="button" class="btn lite-go" id="lite-go" data-action="liteToggle" aria-pressed="${on}">${on ? icon('check') : icon('bolt')}<span>${esc(t(on ? 'liteTurnOff' : 'liteTurnOn'))}</span></button></div>`;
   }
   function consoleCard() {
     if (xbOn()) return window.XboxFlow.card(xboxHost());   // Xbox (Trial): the Xbox account in the PS5's place
@@ -3149,7 +3160,7 @@
   // other: who opens Outfits finds the greyed cards answered (a cold engine takes about 3.7 s for the first). Never twice for a save and person
   let figPre = '';
   function figPrefetch() {
-    const key = selected + '|' + draftVersion; if (figPre === key || !csLive()) return; figPre = key;
+    const key = selected + '|' + draftVersion; if (figPre === key || !csLive() || window.LiteMode?.on?.()) return; figPre = key;   // (Lite mode: asked when Outfits is opened)
     const idle = typeof requestIdleCallback === 'function' ? f => requestIdleCallback(f, {timeout:4000}) : typeof requestAnimationFrame === 'function' ? f => requestAnimationFrame(()=>requestAnimationFrame(f)) : null;
     idle?.(async ()=>{ if (!csLive() || selected + '|' + draftVersion !== key) { figPre = ''; return; }
       const n = window.LookBuilder?._state?.n === 1 ? 1 : 0; figLeftOf(n); await figL[n]?.p; if (selected + '|' + draftVersion === key) figLeftOf(1 - n); });
@@ -3361,7 +3372,7 @@
   // share of the frame from where its line's path starts, which the SVG's pathLength makes 100) and the class: put on by that click,
   // kept by menuHtml over any redraw, taken off at animationend. Never on the page's start or a redraw, never with reduced motion. No timer of its own
   function menuIntro(id) {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+    if (window.LiteMode?.on?.() || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
     const row = document.getElementById('mn-sub-' + id), tab = document.getElementById('mn-' + id);
     if (!row || !tab || row.hidden) return;
     let d = 0, e = 0;
@@ -3873,6 +3884,7 @@
     render();
   }
   function loadOpenTab() {               // the tab that is open, when the Unlocks chapter comes into view
+    if (window.LiteMode?.on?.() && !CATS.find(x=>x.id === edCat)?.tabs?.length) return;   // 2026-12-25 Lite mode: a page without such lists (Custom Build, Body sliders ...) does not load the cars behind it
     if (unlockTab === 'vehicles') void loadCatalog('vehicles');
     else if (unlockTab === 'weapons') void loadCatalog('weapons', armory.who);
     else if (unlockTab === 'presets') void loadCatalog('outfits', presetUi.who);
@@ -4866,7 +4878,7 @@
     p.style.setProperty('--vf-x', `${Math.round(x)}px`);
     p.style.setProperty('--vf-tip', `${Math.round(Math.max(24, Math.min(a.left + a.width / 2 - c.left - x, pw - 24)))}px`);
     if (!see) return;
-    const ask = p.querySelector('.vf-row.ask'), list = p.querySelector('.vf-list'), still = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const ask = p.querySelector('.vf-row.ask'), list = p.querySelector('.vf-list'), still = window.LiteMode?.on?.() || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     if (ask) list.scrollTop = ask.offsetTop - 4;
     const over = Math.min(c.bottom + p.offsetHeight + 22 - b.bottom, c.bottom - b.top - 58);   // never past the car's own name
     if (over > 0) box.scrollBy({top:over, behavior:still ? 'auto' : 'smooth'});
@@ -5213,7 +5225,7 @@
     const before = new Map();
     root.querySelectorAll?.('.gx-bay[data-tok]')?.forEach?.(el=>{ const r = el.getBoundingClientRect?.(); if (r) before.set(el.dataset.tok, r); });
     render(); gpLand = new Set();
-    if (!before.size || matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+    if (!before.size || window.LiteMode?.on?.() || matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
     root.querySelectorAll?.('.gx-bay[data-tok]')?.forEach?.(el=>{ const a = before.get(el.dataset.tok), b = el.getBoundingClientRect?.();
       if (!a || !b || typeof el.animate !== 'function') return;
       const dx = a.left - b.left, dy = a.top - b.top;
@@ -5896,7 +5908,7 @@
     const pop = MORPH && root.querySelector('.cl-pop'); if (!pop) return;
     const bar = root.querySelector('.action-bar')?.getBoundingClientRect(), low = Math.min(window.innerHeight, bar && bar.top > 0 ? bar.top : Infinity) - 14;
     const at = pop.closest('.cl-cell').getBoundingClientRect().top, by = Math.min(at + pop.offsetTop + pop.offsetHeight + 6 - low, at - root.querySelector('.cl-top').getBoundingClientRect().bottom - 8);
-    if (by > 0) window.scrollBy({top:by, behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'auto' : 'smooth'});
+    if (by > 0) window.scrollBy({top:by, behavior:window.LiteMode?.on?.() || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'auto' : 'smooth'});
   }
   function clothesShut() {   // Escape
     const id = wardUi.pop?.hit; wardUi.pop = null; paintClothes(); document.getElementById(id)?.focus?.({preventScroll:true});
@@ -6082,7 +6094,7 @@
   function faqHost() { return {t, tv, esc, icon, button, render, copy, paint:paintPart, find:s=>root.querySelector(s), lan:()=>lanBox('faq')}; }
   function testingHost() {
     const demo = (a, b) => Promise.resolve().then(()=>window.SaveDemo.testing(a, b));
-    return {t, tv, esc, icon, render, paint:paintPart, find:s=>root.querySelector(s), blocked:()=>blocked() || needKey(), calm:()=>!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    return {t, tv, esc, icon, render, paint:paintPart, find:s=>root.querySelector(s), blocked:()=>blocked() || needKey(), calm:()=>!!(window.LiteMode?.on?.() || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
       job:()=>state?.job || null, when:n=>gameTime(n), day:n=>n ? cmTime(n) : '', err:code=>copy().errors?.[code] || '', isOpen:()=>view === 'testing',
       load:()=>MOCK ? demo('testing') : request('testing'), plan:b=>MOCK ? demo('testing_plan', b) : request('testing_plan', b), make:b=>MOCK ? demo('testing_make', b) : request('testing_make', b),
       toUpload:()=>{ view = ''; editAgain = false; if (MOCK) mockAction('swap'); else render(); }, report:(id, answer)=>{ if (!MOCK) request('testing_report', {id, answer}).catch(()=>{}); },
@@ -8594,6 +8606,7 @@
     b.type = 'button'; b.hidden = true; root.appendChild(b); b.click(); b.remove();
   };
   if (PARTS && PART === 'side') PARTS.onmessage = (m) => { if (m.data && m.data.draw) render(); };
+  window.addEventListener('lite-mode', () => render());      // 2026-12-25: the switch in the left menu, in whichever part of the page it was changed
   // a card's picture has loaded (PIC_SEEN): show it. load does not bubble, so this listens on the way down
   root.addEventListener('load', event => { const im = event.target, box = im?.closest?.('.feature-pic'); if (!box || String(im.tagName).toLowerCase() !== 'image') return;
     PIC_SEEN.add(im.getAttribute('href')); box.classList?.add('pic-ok'); }, true);
@@ -8612,6 +8625,7 @@
     const action = el.dataset.action;
     if (action.startsWith('lp') && window.LookParts?.click(el, lpHost())) return;   // 1.2.7 parts from other characters
     if (action === 'askYes' || action === 'askNo') { askEnd(action === 'askYes'); return; }
+    if (action === 'liteToggle') { window.LiteMode?.set(!window.LiteMode.on()); return; }   // 2026-12-25 Lite mode (ui/lite.js; drawn again by 'lite-mode' below)
     if (action === 'saveAsFile') { void saveAsFile(); return; }   // 2026-12-24 Custom Build (Trial): Save as a file
     if (action === 'prepStop') { prepStop(); return; }   // 2026-12-23 ONE PRESS: Cancel of the window while the edit is looked at
     if (action === 'phoneMenu') { menuOpen = !menuOpen; render(); return; }
@@ -8654,7 +8668,7 @@
       if (unlockTab !== el.dataset.tab) { unlockTab = el.dataset.tab; render(); }
       document.getElementById('ed-unlocks')?.scrollIntoView?.({block:'start',behavior:'auto'}); loadOpenTab(); return;
     }
-    if (action === 'jump') { if (root.querySelector('.dd-menu')) render(); const sec = document.getElementById(el.dataset.target || ''); const still = !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches; sec?.scrollIntoView?.({block:'start',behavior:still ? 'auto' : 'smooth'}); sec?.focus?.({preventScroll:true}); return; }   // presentation only
+    if (action === 'jump') { if (root.querySelector('.dd-menu')) render(); const sec = document.getElementById(el.dataset.target || ''); const still = window.LiteMode?.on?.() || !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches; sec?.scrollIntoView?.({block:'start',behavior:still ? 'auto' : 'smooth'}); sec?.focus?.({preventScroll:true}); return; }   // presentation only
     if (action === 'ddToggle') { openDd = openDd === el.dataset.dd ? '' : el.dataset.dd; ddAnim = openDd; render(); ddAnim = ''; if (openDd) document.getElementById(`dd-${openDd}-0`)?.focus?.(); return; }
     if (action === 'pickSlot') { openDd = ''; const v = el.dataset.value; if (blocked()) { render(); return; } leaveOk(v, ()=>{ selected = v; render(); }); render(); return; }
     if (action === 'tzOpen') { tzOpen = true; render(); document.getElementById('ps5tz-pick')?.focus?.(); return; }   // 2026-12-12: the PS5's time zone

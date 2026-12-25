@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-2.4.1-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.5.0-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -23,7 +23,7 @@
 
 <a href="https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20DOWNLOAD%20THE%20APP-Windows%20.exe-ff4f9a?style=for-the-badge" alt="Download the app for Windows" height="50"></a>
 
-**The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor-2.4.1.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
+**The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor-2.5.0.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
 Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 430 MB) and opens it.
 
 [New in 2.4.0](#-new-in-240-the-big-custom-build-update) · [Everything in the tool](#-everything-in-the-tool) · [Body Sliders](#-body-sliders-trial) · [Car Editor](#-car-editor-trial) · [Testing & Radio](#-testing-radio-and-more) · [Easy sharing](#-easy-sharing-trial) · [Community saves](#-community-saves) · [How to use](#how-to-use) · [FAQ](#faq) · [Contribute](#-community-contributions)
@@ -39,6 +39,8 @@ Or use the green **Code** button: in that download, double-click **start.bat**. 
 > **The first time you put on a new piece or outfit, its 3D shape loads from the internet, so give the figure a few seconds. After that it is saved
 > on your PC, and next time everything opens much faster.**
 
+- ⚡ **2.5.0: Lite mode** for slower PCs: one switch at the top of the window, on the start screen and in the left menu. No animations, no music, a simple look; the 3D figure,
+  the sliders and the outfits work as before. The pages use the whole window, and on a slow or busy PC the tool opens faster from the second start on.
 - 🛠️ **2.4.1**: repairs. Custom Build reacts to every click again, outfits and NPCs go on by themselves, each box beside the figure opens its own list, over 800
   pieces have the colour of their photo, the Chrome Hearts jeans with the black crosses are the first card of Pants, and the 3D figure has no more holes after battle damage.
 - 🧍 **Every piece in 3D, every card with a picture** *(Trial)*: over 3,400 cards for women and over 3,800 for men, in tabs. One press puts a piece
