@@ -265,6 +265,7 @@ import sys
 import colour_rows as CR
 import game_face as GF
 import hostess as HO
+import inks
 import look_hair as LH
 import money
 import new_looks
@@ -958,7 +959,7 @@ def heads():
     for inv, i, sg, name, seen in _HEAD_ROWS:
         tp = take_parts(inv, i)
         out.append(dict({'id': i, 'inv': inv, 'name': name, 'seen': seen, 'clothes': False, 'body': True, 'kind': 'people', 'only': 'face',
-                         'has': ['face'], 'why': {}, 'alone': {'hair': False, 'clothes': 0}}, **{k: tp[k] for k in ('skin', 'skinLike', 'skinTone', 'tone') if k in tp}))
+                         'has': ['face'], 'why': {}, 'alone': {'hair': False, 'clothes': 0}}, **{k: tp[k] for k in ('skin', 'skinLike', 'skinTone', 'skinSame', 'tone') if k in tp}))
     return out
 
 
@@ -1021,7 +1022,7 @@ def take_parts_of(inv, look):
     'alone': {'hair': bool, 'clothes': int} (hair or clothes alone, take_route: the barber's hair it gets, how many of its clothes can
     show), 'tone': True where its hands are not the player's own (its skin may not be the colour of the player's head or body), 'skin': True
     where a body skin can go on with its face and the own body (look_skin.pieces, 2026-12-23), 'skinLike': True where that is not its own but
-    one of the colour of its face, 'skinTone': '#rrggbb' of that skin}."""
+    one of the colour of its face, 'skinTone': '#rrggbb' of that skin, 'skinSame': True where the own body has the colour of its face already}."""
     p, tl = _preset(inv, look), _tells(inv, look)
     has, why = ['face'], {}
     for g in ('hair', 'body'):
@@ -1052,6 +1053,8 @@ def take_parts_of(inv, look):
             out['skinLike'] = True
         if sk['tone']:
             out['skinTone'] = sk['tone']
+    elif sk['why'] == 'same':
+        out['skinSame'] = True                               # 2026-12-24: the own body has the colour of this face already
     return out
 
 
@@ -1090,7 +1093,10 @@ def _skin_only(inv, look, kits):
     got = look_skin.pieces(inv, look)
     sk, have, who = set(got['hands'] + got['feet']), {k for k, _ in kits}, WHO[inv]
     start = {x for gg in CL.GROUPS for x in CL.OWN_LOOK[who][gg]}
-    theirs = {k for k, _ in _preset(inv, look)['body'] if k not in CD.OWN[who] and k not in start and k in have}
+    theirs = {k for k, _ in _preset(inv, look)['body'] if k not in CD.OWN[who] and k not in start and k in have and k not in _OWN_TOO[inv]}
+    form = {k for k, _ in _preset(inv, look)['body'] if k in CL.SLIDER_KITS}
+    if not form <= have:                                     # 2026-12-24 (seen: Janet's face on a Lucia whose own body has one of the same sliders read as
+        theirs -= form                                       # "her body is on, put it on again"): one of the person's sliders alone is the own body's
     return bool(sk) and sk <= have and theirs <= sk
 
 
@@ -1105,7 +1111,9 @@ def _trace(inv, look, g, kits):
         mine = {k for k in mine if CL.is_style_kit(who, k)}
     else:                                                    # (sliders, the build and Vicki's three are any body's: 4f23a9d1 is the
         mine = {k for k in mine if k not in CL.SLIDER_KITS and k not in _NOT_MARKS and CL.SHAPE_LAYER.get(k) != BUILD_LAYER}   # game's own
-    return bool(mine & have)                                 # build for a body value of 12, _NOT_MARKS)
+        mine -= _OWN_TOO[inv]                                # build for a body value of 12, _NOT_MARKS). 2026-12-24 nor what own looks have
+    #                                                          too: with 814ac328 of her own, Lucia with Nicole's face and hair read as "her body, too": refused
+    return bool(mine & have)
 
 
 _BODY_INDEX = {}
@@ -1372,10 +1380,14 @@ def _borrowed(inv, found, mine, other, have, base):
     if found:
         f = next(iter(found))
         sk = look_skin.pieces(inv, f) if (inv, f) in _SG else None
+        if sk and sk['ok'] and sk['from'] == 'own':
+            return set()                                     # (their own body skin: read with the look itself)
         pair = set(sk['hands'] + sk['feet']) if sk and sk['ok'] and sk['from'] == 'like' else set()
         if not pair:
             sk = look_skin.by_face(inv, base)
             pair = set(sk['hands'] + sk['feet']) if sk and sk['from'] == 'like' else set()
+        if not (pair and pair <= have):                      # 2026-12-24: the skin a version until 2.3.1 gave this face
+            pair = look_skin.was(who, look_skin._head(who, base) or look_skin._head(who, _preset(inv, f)['face'] if (inv, f) in _SG else ()))
         return pair if pair and pair <= have else set()
     if inv not in _WHOLE_SKIN:
         _WHOLE_SKIN[inv] = {frozenset(_tells(inv, i)['body']) for n, i, *_ in _TABLE if n == inv}
@@ -1423,7 +1435,8 @@ def _state(t, inv):
     if found or other:
         now = next(iter(found)) if len(found) == 1 and not mine and not other else 'mixed'
     else:
-        now = 'mixed' if have & _MARKS[inv] else 'own'       # her own head, but pieces of a look are left
+        now = 'mixed' if any(not inks.place(k) for k in have & _MARKS[inv]) else 'own'       # her own head, but pieces of a look are left
+        # (2026-12-24: a tattoo alone is none: any of the game's tattoos goes on by itself, 21 of them are in a look of ours, too)
     import crowd                                             # 2026-12-22: a look is its whole set, not its head (crowd.py READING A SAVE)
     head, crowd_id = now, crowd.whole(inv, every, now)[1] if drop else None
     if crowd_id:                                             # (an exact person of the crowd with every piece, that skin too: it is their own)
@@ -1508,6 +1521,10 @@ def read(b):
                    'build': _build_of(s['kits'][PA.BASE], fitness(b, inv), inv), 'hairRows': _hair_rows(t_inv, inv), 'crowd': s['crowd']}
             if s['took']:                                    # 2026-12-22 TAKE FROM THIS NPC: only these parts of that person are on
                 row['took'] = took_row(inv, s)
+            if s['now'] == 'mixed':                          # 2026-12-24: one of the game's people, put on whole by codes (Custom Build)
+                one = _person(inv, s)
+                if one:                                      # (only then: every other row is what it was)
+                    row['person'] = one
             row['skin'] = _skin_row(inv, s)                  # 2026-12-23 MATCH BODY TO FACE (the page's switch, the 3D figure's body colour)
             if s['now'] != 'own':                            # 2026-12-23: the pieces of face, hair and body on now: the page sees whether an NPC
                 row['pieces'] = sorted({k for k, _ in s['kits'][PA.BASE] if CL.group_of(who, k)})          # built from ids is on (it has no name)
@@ -1523,6 +1540,15 @@ def read(b):
                         'shape': {}, 'shapeSame': True, 'wornShape': {}, 'lookShape': None, 'build': None, 'hairRows': [], 'crowd': None,
                         'skin': {'can': False, 'on': False, 'tone': None, 'worn': None}, 'risk': []})
     return out
+
+
+def _person(inv, s):
+    """allparts.who_is() of the pieces on now, or None. Only words and a picture for the page: it never stops a read."""
+    try:
+        import allparts
+        return allparts.who_is(inv, {k for r in (PA.BASE, PA.MAIN) for k, _ in s['kits'].get(r) or ()})
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _clothes_alone(b):
@@ -1564,8 +1590,8 @@ def _skin_row(inv, s):
         return out
     if not sk or not sk.get('ok'):
         return out
-    pair = set(sk['hands'] + sk['feet'])
-    out.update(tone=sk['tone'], can=not whole, on=pair <= set(worn) and all(pair <= {k for k, _ in s['kits'][r]} for r in s['faces']))
+    pair, old = set(sk['hands'] + sk['feet']), look_skin.was(who, look_skin._head(who, s['kits'][PA.BASE]))      # (old: what a version until 2.3.1 put on)
+    out.update(tone=sk['tone'], can=not whole, on=any(p and p <= set(worn) and all(p <= {k for k, _ in s['kits'][r]} for r in s['faces']) for p in (pair, old)))
     return out
 
 
@@ -1625,6 +1651,19 @@ def _own_ids_on(inv, s, b):
     return all(k in drawn for k in want if k in CL.ALL_CACHE and k not in NW.sliders() and k not in free)
 
 
+def recipe_on(inv, s):
+    """The look on now is one written by its own whole recipe (Niko Bellic) and that recipe is on, not only his head: Custom Build puts the head on as a
+    code too (2026-12-24), and such a save takes parts like any other. s: _state()'s answer."""
+    if s['now'] in ('own', 'mixed', None, NPC, HOSTESS):
+        return False
+    try:
+        p = _preset(inv, s['now'])
+    except PlayAsError:
+        return False
+    hands = {k for k, _ in p.get('body') or () if CL.ROLES.get(k) == 'hands'}
+    return bool(p.get('whole')) and (not hands or any(k in hands for ks in s['kits'].values() for k, _ in ks))
+
+
 def _again(b, inv, s):
     tk = s.get('took')                                       # 2026-12-22 TAKE FROM THIS NPC: parts of a person: asked as those parts
     if tk and s['now'] == 'mixed':                           # without its head the save can't say which of the people with that body it
@@ -1635,6 +1674,8 @@ def _again(b, inv, s):
         return False                                         # on again (that would put the look of the same head on in its place)
     if s['now'] == HOSTESS:                                  # 2.1.8: on as the game keeps it (hostess.py, WHAT THE GAME DID)
         return not HO.on(_ME, b, s)
+    if _preset(inv, s['now']).get('whole') and not recipe_on(inv, s):
+        return False                                         # (2026-12-24: only the head of that one, by its code: nothing fell off)
     if _preset(inv, s['now']).get('whole'):                  # his recipe is the only way he was ever written; other clothes, or
         return any(not _has(s['kits'].get(k, []), CL.NK.RECORDS['%08x' % k]) for k in (PA.BASE, PA.LOOK2))     # a new tattoo: no fault
     key = hashlib.sha256(b).digest(), inv
@@ -1652,9 +1693,12 @@ def _again(b, inv, s):
             txt, log, _ = _edit(b, _wants(b, [{'inv': inv, 'look': s['now'], 'clothes': s['clothes']}]))
             if s.get('skin'):                                # 2026-12-23: and the body skin of the colour of its face, as it was asked for
                 import look_skin
-                b3 = look_skin.apply(_file(b, {k: v for k, v in txt.items() if v is not None}), inv, s['now'])
-                txt, log = dict(txt), log or b3 != b
-                txt[SEC] = _section(b3)
+                try:
+                    b3 = look_skin.apply(_file(b, {k: v for k, v in txt.items() if v is not None}), inv, s['now'])
+                    txt, log = dict(txt), log or b3 != b
+                    txt[SEC] = _section(b3)
+                except look_skin.SkinError:                  # 2026-12-24: 'same': the face has the own body's colour: no skin to ask for
+                    pass                                     # (it ended the reading of a save that holds such a look)
             if not (bool(log) and _differs(b, txt, inv, mine is None)):   # 1.2.7: two kits of the look on one layer, some taken out by
                 return False
             bh = _barber_of(inv, s['now'])
@@ -2382,7 +2426,8 @@ def copy_ok(c, inv):
         if any(CL._text(recs[k]) != v.encode() for k, v in c['records'].items()):
             return False
         have = {x for kits in recs.values() for x, _ in kits}
-        if _faces(inv, have) != (set(), True, False) or have & _MARKS[inv] or not any(_role(who, x) == 'head' for x, _ in recs['%08x' % PA.BASE]):
+        # (2026-12-25 a tattoo is no piece of a look here either, as in _state: an own look with somebody's set of tattoos could not be kept, and the Prepare stopped)
+        if _faces(inv, have) != (set(), True, False) or any(not inks.place(k) for k in have & _MARKS[inv]) or not any(_role(who, x) == 'head' for x, _ in recs['%08x' % PA.BASE]):
             return False
         cache, times = json.loads(c['cache']), json.loads(c['times'])    # one whole value each, or this raises
         return isinstance(cache, list) and len(cache) >= CL.CACHE_N and isinstance(times, list)
@@ -3736,3 +3781,10 @@ def _apply(b, wants, items_max):
         if str(e) in _INV_CODES:
             raise PlayAsError('inventory') from e
         raise
+
+
+# 2026-12-24 READING A SAVE THAT WEARS ONE OF THE GAME'S OTHER PEOPLE (Trial; found live: a save with Roxy Rashad of the big list in it said "layout" right after
+# the start, and could be read once look_parts was loaded): the heads, eyes, hair ... no list of ours names get their role here, once, before the first save
+import headcodes                                             # noqa: E402
+
+headcodes.register()

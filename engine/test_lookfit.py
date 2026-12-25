@@ -46,6 +46,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -631,6 +632,24 @@ def faced(keep, was, path, want):
     return hashlib.sha256(C._file(got, txt)).hexdigest() if any(txt[k] != b0[k] for k in txt) else was
 
 
+def lashes_out(keep, was, inv):
+    """2.4.0 THE OWN LASHES GO WITH THE OWN FACE: the own pieces of a head place no list named before (headcodes.OWN_MORE, Jason's own lashes 5d08bce5 in a save
+    of 2026-12-24) stayed on under another one's face; they are head parts now and go with the rest of it (the way back gives them back). The hash of what the
+    old engine wrote without exactly those kits; a refusal as it is."""
+    import headcodes as HC
+    if str(was).startswith('refused'):
+        return was
+    got = (Path(keep) / was).read_bytes()
+    t = C._text_of(got, C.SEC)
+    raw = t.decode('latin-1') if isinstance(t, bytes) else t
+    out = raw
+    for (who, place), k in HC.OWN_MORE.items():
+        if who == C.WHO[inv] and place in ('83a664e7', 'c9469a2b'):      # (lashes; the own body hair stays, as it did)
+            out = re.sub(r'\{"\$0x65121749":\{"\$data":"0x%s"\},"\$0x3eaddcd7":\{"\$data":"0x[0-9a-f]{8}"\}\},?' % k, '', out)
+    out = out.replace('},]', '}]')
+    return hashlib.sha256(C._file(got, {C.SEC: out.encode('latin-1') if isinstance(t, bytes) else out})).hexdigest() if out != raw else was
+
+
 def copy_2116(copy):
     """The copy of the own look as 2.1.16 makes it: without the keys that came later (the make-up's mark of 2.2.0, the own outfit). 2.1.16
     refuses a copy with a key it does not know and then goes back without one, which is not the way that is compared here."""
@@ -670,6 +689,7 @@ else:
         # code of its cause: 2.1.16 said 'layout' (the Barber's part), now 'inventory'. Exactly that may differ; every other case is
         # byte for byte (or the very same refusal) what 2.1.16 gives
         diff = {k: (a.get(k), z.get(k)) for k in set(a) | set(z) if a.get(k) != z.get(k)}
+        diff = {k: v for k, v in diff.items() if None in v or lashes_out(keep, v[0], int(k.rsplit('|', 3)[1])) != v[1]}      # (2.4.0: exactly the own lashes less)
         moved = {k for k, (x, y) in diff.items() if (x, y) == ('refused:PlayAsError:layout', 'refused:PlayAsError:inventory')
                  and inv_unread(k.rsplit('|', 3)[0], int(k.rsplit('|', 3)[1]))}
         check('error' not in a and 'error' not in z and len(a) == len(CASES) * len(paths) and set(a) == set(z) and set(diff) == moved,

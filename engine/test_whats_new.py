@@ -41,4 +41,10 @@ check(items and all(sorted(i['texts']) == sorted(LANGS9) and all(10 < len(x) < 1
       'this version: every note in nine more languages, short, ending as a sentence')
 check(not [x for i in items for x in i['texts'].values() if re.search(r'Credit|NotHGM|\bMic\b|(?i:xeno)|Look builder', x)] and not [i for i in items if 'Look builder' in i['text']],
       'the notes name nobody and no old tab name (Look builder is the Character Studio now)')
+# 2026-12-24 (the owner: "in big letters, like also highlighted"): the note over the list of a version, in ten languages, short; it names nobody either
+big = {v: b for v, b in app.WHATS_NEW_BIG.items()}
+check(all(v in app.WHATS_NEW and sorted(b) == sorted(LANGS9 + ['en']) and all(len(x) == 2 and 10 < len(x[0]) < 60 and 30 < len(x[1]) < 230 and x[1].rstrip()[-1] in '.!?。！？' for x in b.values())
+          and not [x for y in b.values() for x in y if re.search(r'Credit|NotHGM|\bMic\b|(?i:xeno)', x)] for v, b in big.items()), 'the big note of a version: ten languages, a headline and one or two sentences, nobody named')
+fresh(['app.json']); app._whats_new_start(); w = app.whats_new()
+check(bool(w) and w['notes'][0].get('big') == app.WHATS_NEW_BIG.get(app.VERSION), 'the popup gets it with the notes of its version')
 print(f'{ok} passed, {bad} failed'); sys.exit(1 if bad else 0)

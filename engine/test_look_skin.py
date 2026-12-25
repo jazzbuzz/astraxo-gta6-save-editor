@@ -14,6 +14,7 @@ sys.path.insert(0, HERE)
 import characters as CH
 import look_parts as LP
 import look_skin as LS
+import look_skindata as D
 import npc_ids
 from sgx import charlooksdata as CD, featurelib as fl
 from sgx164 import charlooks as CL
@@ -39,12 +40,14 @@ def part_a():
         if p.get('kind') == 'people' or p.get('faceOnly'):         # (2026-12-23 MATCH BODY TO FACE: not their own: one of the colour of the face)
             check(got['from'] != 'own' and (not got['ok'] or got['from'] == 'like' and got['tone']), 'street people and faceOnly looks: no own skin, else the colour of the face', (cid, got['why'], got['from']))
         if p.get('kind') == 'people':
-            check(got['ok'] and CH.take_parts(inv, cid).get('skin') and CH.take_parts(inv, cid).get('skinLike') and CH.take_parts(inv, cid).get('skinTone') == got['tone'],
-                  'every street person: a skin of the colour of its face, said in its row', cid)
+            tp = CH.take_parts(inv, cid)
+            check(got['ok'] and tp.get('skin') and tp.get('skinLike') and tp.get('skinTone') == got['tone'] and not tp.get('skinSame')
+                  or got['why'] == 'same' and LS._head(LP.WHO[inv], p['face']) in D.SAME[LP.WHO[inv]] and tp.get('skinSame') is True and not tp.get('skin'),
+                  'every street person: a skin of the colour of its face, or the own body has it already, said in its row', cid)
         if p.get('kind') == 'monster' or p.get('ownBody'):
             check(got['from'] != 'like', 'a monster or a body of its own: never a skin by colour', cid)
         if got['ok']:
-            check(LS.by_face(inv, [k for k, _ in p['face']]) is not None, 'by_face knows the face of every look with a skin', cid)
+            check((LS.by_face(inv, [k for k, _ in p['face']]) or {}).get('ok') is True, 'by_face knows the face of every look with a skin', cid)
         if got['ok']:
             n[inv] += 1
             check(got['hands'] and got['feet'] and all(k in CL.ALL_CACHE for k in got['hands'] + got['feet']), 'a match has hands and feet with drawing records', cid)
@@ -52,6 +55,47 @@ def part_a():
     check(n[0] > 60 and n[1] > 200, 'looks with a skin to match: Lucia %d, Jason %d' % (n[0], n[1]))
     check(LS.pieces(0, 'nope')['why'] == 'not_offered' and LS.pieces(1, 'hitman')['why'] == 'whole', 'refusals', (LS.pieces(0, 'nope'), LS.pieces(1, 'hitman')))
     print('A: Lucia %d, Jason %d looks have a skin to match' % (n[0], n[1]))
+    faces()
+
+
+def faces():
+    """2026-12-24 (the owner: "when the face is black, the body has to be the same color ... Apply to all"): EVERY face of the big list has an answer, and
+    where a person of the list wears it, it is the tone of that person's own body."""
+    import collections
+    import allparts as AP
+    import allpeople_data as P
+    import drawings as DR
+    tone = lambda who, k: 'own' if k in ('492eee75', '07d27af3', 'b9bab173', '25789079') else D.TONE[who].get(k)      # noqa: E731
+    A0 = AP.parts(True)
+    for inv, who in enumerate(LP.WHO):
+        cards = {'%08x' % v for c in A0['cards'] if A0['places'][c[1]][0] == 'x:faces-heads' and c[5] in ('b', 'lj'[inv]) for v in c[9][::6]}
+        L = sorted({AP._code(i)[0] for x in P.PEOPLE if x[4] == inv for i in x[7] if DR.place(AP._code(i)[0]) == '378ad10c'} | cards)
+        none = [k for k in L if LS.by_face(inv, [k]) is None]
+        # 2026-12-24: the demons and the alien (models sc_*) have no human body colour. The fast and the slow demon have arms and legs of their own;
+        # the exploder, the boss and the alien have none, and only these three may be without an answer
+        monster = {k: LS.by_face(inv, [k]) for k in L if ((AP.piece(k, '44e21c90') or {}).get('model') or '').startswith('sc_')}
+        check(len(cards) > (570, 850)[inv] and none == [[], ['4f8a6638', '9e5b0269', '9e9cbab3']][inv] and set(none) <= set(monster),
+              'every face of the list: its body colour is known (%s, %d faces)' % (who, len(L)), (len(cards), len(none), none[:8]))
+        check(len(monster) == (1, 4)[inv] and all(v is None or v['from'] == 'own' and v['tone'] is None for v in monster.values()),
+              'the demons and the alien bring no human body colour (%s)' % who, monster)
+        votes = collections.defaultdict(collections.Counter)
+        for x in P.PEOPLE:
+            if x[4] == inv and len(x[8]) == 2:
+                t = tone(who, AP._code(x[8][0])[0])
+                for i in x[7]:
+                    if t and DR.place(AP._code(i)[0]) == '378ad10c':
+                        votes[AP._code(i)[0]]['#95745f' if t == 'own' else t] += 1
+        off = []
+        for k, c in votes.items():
+            g = LS.by_face(inv, [k])
+            t = '#95745f' if g and g['why'] == 'same' else (g or {}).get('tone')
+            if t != c.most_common(1)[0][0] and not (g and g.get('from') == 'own') and {t, c.most_common(1)[0][0]} != {'#b0887b', '#b99d95'}:       # (Jason's palest skin: measured as light)
+                off.append((k, t, dict(c)))
+        check(len(votes) > (300, 400)[inv] and len(off) <= len(votes) * .01, 'a face worn by people of the list gets the tone of their own bodies (%s, %d faces)' % (who, len(votes)), (len(off), off[:6]))
+        for n, (u, l, t) in enumerate(D.SKINS[who]):
+            check(LS._role(who, u) == 'hands' and LS._role(who, l) == 'feet' and u in CL.ALL_CACHE and l in CL.ALL_CACHE, 'every skin line: an upper and a lower body with their drawing records', (who, n))
+        check(max(D.FACE[who].values()) < 6 + (who == 'jason') and not set(D.FACE[who]) & set(D.SAME[who]), 'one skin a tone, no face twice', who)
+        check(all(LS.was(who, k) <= {x for y in D.SKINS[who] for x in y[:2]} and LS.was(who, k) for k in D.WAS[who]), 'what earlier versions gave is still known', who)
 
 
 def recs(b, who):
@@ -184,6 +228,41 @@ def take_face(job):
     return res
 
 
+def same_but_unused(b, z):
+    """2026-12-24 (one save, 20261220-021406): the item list keeps the day of each item in a list of its own ($0xd558e4da) and each item a number into it.
+    A save may hold days there that no item points to; the editor's writer leaves those out, and the numbers after them move up. True when the two saves
+    are the same but for that: the same sections, the same item list value by value with every number resolved to its day, and only unused days gone."""
+    import copy, json
+    import money
+    import test_characters as TC
+    if not isinstance(z, bytes):
+        return False
+    (n0, p0), (n1, p1) = TC.sections(b), TC.sections(z)
+    if n0 != n1 or [n for x, y, n in zip(p0, p1, n0) if x != y] != [money.SEC_INV]:
+        return False
+    i = n0.index(money.SEC_INV)
+    x, y = (json.loads(p[i].rstrip(b'\0').decode('utf-8')) for p in (p0, p1))
+    data = lambda o: o['$data'] if isinstance(o, dict) else o                       # noqa: E731
+    inner = lambda t: t['$0x7a47cb05']['$0xd3f59a5e']['$0x789bdd41'][0]              # noqa: E731
+    a, c, D, N = inner(x), inner(y), '$0xd558e4da', '$0xc5730137'
+    days, now, used = data(a[D]), data(c[D]), set()
+    for t in [k for k, v in a.items() if isinstance(v, dict) and N in v]:
+        r, q = data(a[t][N]), data(c[t][N])
+        used |= {k for k in r if k < len(days)}
+        if len(r) != len(q) or [days[k] if k < len(days) else None for k in r] != [now[k] if k < len(now) else None for k in q]:
+            return False
+    gone = [k for k, d in enumerate(days) if d not in set(now)]
+    if not gone or used & set(gone) or set(now) - set(days):
+        return False
+    x, y = copy.deepcopy(x), copy.deepcopy(y)                                        # the rest of the list: letter for letter
+    for t in (inner(x), inner(y)):
+        t[D] = None
+        for v in t.values():
+            if isinstance(v, dict) and N in v:
+                v[N] = None
+    return x == y
+
+
 def street(job):
     """Part S (2026-12-23 MATCH BODY TO FACE): on a real save, for a dark, a tan and a pale street face and one story face (face alone):
     the face with "Match body to face" through the app's Prepare, together with a shop hat and a barber hairstyle: the skin of the colour of
@@ -198,7 +277,7 @@ def street(job):
     from sgx164 import barber as BB
     f, b, inv, seed = job
     who, rnd, res = LP.WHO[inv], random.Random(seed), []
-    tag = 'S %s %s ' % (os.path.basename(os.path.dirname(f))[:12], who)
+    tag = 'S %s %s ' % ('/'.join(f.replace(os.sep, '/').split('/')[-4:-2] + [os.path.basename(f)]), who)      # (its session: which save it is)
     add = lambda c, w, d='': res.append((bool(c), tag + w, d)) or bool(c)      # noqa: E731
     was, slots = {k: getattr(app, k) for k in ('DATA', 'uploaded', '_import_slot')}, app.STATE.get('slots')
     row = lambda x: next(r for r in CH.read(x) if r['inv'] == inv)             # noqa: E731
@@ -213,7 +292,8 @@ def street(job):
         A0 = TS.App()                                        # the face with the match alone, and Back: the save byte for byte
         alone = A0.prepare(b, {'changes': [dict(A0.look(b, inv, picks[0][0]), skinMatch=True)]})[0]
         if add(isinstance(alone, bytes), 'the dark face with the match alone goes through', getattr(alone, 'code', None)):
-            add(A0.prepare(alone, {'changes': [A0.look(alone, inv, 'own')]})[0] == b, 'and Back gives the save byte for byte')
+            home = A0.prepare(alone, {'changes': [A0.look(alone, inv, 'own')]})[0]
+            add(home == b or same_but_unused(b, home), 'and Back gives the save byte for byte (or but for numbers of the item list that nothing used)')
         shutil.rmtree(A0.tmp, ignore_errors=True)
         for look, take, kind in picks:
             t = '%s %s (%s): ' % (kind, look, '+'.join(take or ['whole']))

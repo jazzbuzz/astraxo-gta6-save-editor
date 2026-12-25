@@ -42,7 +42,8 @@ def _role(who, k):
 
 def pieces(inv, look):
     """{'ok', 'why': None | 'not_offered' | 'whole' (a look written whole: Niko Bellic) | 'no_skin' (no hands and feet of that person in
-    the data, nor a skin of the colour of its face) | 'no_cache' (one without its drawing record), 'kits': [[kit, state]] the look's skin
+    the data, nor a skin of the colour of its face) | 'same' (2026-12-24: the character's own body has the colour of this face already) |
+    'no_cache' (one without its drawing record), 'kits': [[kit, state]] the look's skin
     pieces (hands, feet, complexion, skinset, in the look's order), 'hands', 'feet', 'complexion': [kit], 'from': 'own' (the person's own
     body skin) | 'like' (2026-12-23: one of the game's body skins of the colour of its face, look_skindata), 'tone': '#rrggbb' or None}."""
     who = WHO[inv] if inv in (0, 1) else None
@@ -60,9 +61,10 @@ def pieces(inv, look):
     if not out['hands'] or not out['feet']:
         if p.get('kind') == 'monster' or p.get('ownBody') or p.get('whole') or p.get('hostess'):
             return dict(out, why='no_skin')
-        like = _like(who, _head(who, p.get('face') or ()))     # 2026-12-23 MATCH BODY TO FACE: a face without a body skin of its own
+        head = _head(who, p.get('face') or ())
+        like = _like(who, head)                              # 2026-12-23 MATCH BODY TO FACE: a face without a body skin of its own
         if not like:
-            return dict(out, why='no_skin')
+            return dict(out, why='same' if _same(who, head) else 'no_skin')
         out.update(hands=[like[0]], feet=[like[1]], kits=[[like[0], CL.BASE], [like[1], CL.BASE]], tone=like[2])
         out['from'] = 'like'
     else:
@@ -84,9 +86,22 @@ def _like(who, head):
     return tuple(D.SKINS[who][n]) if n is not None else None
 
 
+def _same(who, head):
+    """2026-12-24: a face of the character's own tone: their own body skin goes with it."""
+    import look_skindata as D
+    return bool(head) and head in D.SAME.get(who, ())
+
+
+def was(who, head):
+    """The body skin an earlier version (until 2.3.1) gave this head, where it is another one now: {upper kit, lower kit}, or an empty set."""
+    import look_skindata as D
+    n = D.WAS.get(who, {}).get(head) if head else None
+    return set(D.SKINS[who][n][:2]) if n is not None else set()
+
+
 def _tone(who, hands):
     import look_skindata as D
-    return next((t for u, _, t in D.SKINS.get(who, ()) if u == hands), None)
+    return D.TONE.get(who, {}).get(hands) or next((t for u, _, t in D.SKINS.get(who, ()) if u == hands), None)
 
 
 _OWN_BY_HEAD = {}
@@ -95,7 +110,7 @@ _OWN_BY_HEAD = {}
 def by_face(inv, kits):
     """2026-12-23: the body skin for a free list of face kits ([kit] or [[kit, state]]: a face from IDs, a friend's code, a person of the
     crowd): its head kit is the head of a look with a body skin of its own -> that one; else the skin of its colour (look_skindata.FACE);
-    else None. -> pieces()' form."""
+    a face of the character's own tone: {'ok': False, 'why': 'same', ...}; else None. -> pieces()' form."""
     who = WHO[inv] if inv in (0, 1) else None
     kits = [x if isinstance(x, (list, tuple)) else (x,) for x in kits or ()]
     head = _head(who, kits) if who else None
@@ -114,6 +129,8 @@ def by_face(inv, kits):
     if head in _OWN_BY_HEAD[inv]:
         return dict(_OWN_BY_HEAD[inv][head])
     like = _like(who, head)
+    if not like and _same(who, head):
+        return {'ok': False, 'why': 'same', 'kits': [], 'hands': [], 'feet': [], 'complexion': [], 'from': None, 'tone': None}
     if not like or any(k not in CL.ALL_CACHE for k in like[:2]):
         return None
     return {'ok': True, 'why': None, 'kits': [[like[0], CL.BASE], [like[1], CL.BASE]], 'hands': [like[0]], 'feet': [like[1]], 'complexion': [],
@@ -201,8 +218,8 @@ def for_change(b, c):
         if any(fits(who, str(k).lower()) for k in body):
             raise SkinError('npc_body')                    # (its own body skin is in the list: it goes on with it)
         got = by_face(inv, [str(x[0] if isinstance(x, (list, tuple)) else x).lower() for x in npc.get('face') or ()])
-        if not got:
-            raise SkinError('no_skin')
+        if not got or not got['ok']:
+            raise SkinError(got['why'] if got else 'no_skin')
         return got
     if look is None:
         s = CH._state(CH._section(b), inv)
@@ -217,8 +234,8 @@ def for_change(b, c):
         if s['now'] == 'own':
             raise SkinError('own')
         got = by_face(inv, [k for k, _ in s['kits'][CH.PA.BASE]])
-        if not got:
-            raise SkinError('no_skin')
+        if not got or not got['ok']:
+            raise SkinError(got['why'] if got else 'no_skin')
         return got
     if not isinstance(look, str) or (inv, look) not in CH._SG:
         raise SkinError('not_offered')
@@ -233,7 +250,7 @@ def for_change(b, c):
     return pieces(inv, look)
 
 
-SAY = {'not_offered': 'this person is not on the list', 'whole': 'this person comes only whole', 'no_skin': 'the body skin for this face is not known',
+SAY = {'same': 'your own body has the colour of this face already', 'not_offered': 'this person is not on the list', 'whole': 'this person comes only whole', 'no_skin': 'the body skin for this face is not known',
        'no_cache': 'the game has no drawing data for this skin', 'layout': 'the save is laid out in a way this does not know',
        'verify_failed': 'the check after writing failed',
        'take': 'it goes with a face and your own body only (not with Body ticked)', 'own': 'your own face has your own body skin already',

@@ -72,7 +72,7 @@
       // words ostWhy_ / pcWhy_ are only for the clothes' parts); a text that names the character only when the engine named one (before, Lucia
       // was guessed): else the part's general line
       const mine = k => t(k) && (x.who === 0 || x.who === 1 || !/\{who\}/.test(t(k))) ? k : '';
-      const own = w && (mine(`pcWhy_${x.kind}_${w}`) || (CLOTHES.has(x.kind) ? '' : mine('pcWhy_' + w) || mine('pcWhy_any_' + w)));   // (pcWhy_<why>: a reason only that part has, e.g. barber_no_kind)
+      const own = w && (mine(`pcWhy_${x.kind}_${w}`) || (x.kind === 'gameoutfits' ? mine('nlgWhy_' + w) : '') || (CLOTHES.has(x.kind) ? '' : mine('pcWhy_' + w) || mine('pcWhy_any_' + w)));   // (pcWhy_<why>: a reason only that part has, e.g. barber_no_kind)
       const k = !w ? '' : own || (!CLOTHES.has(x.kind) ? '' : mine(x.kind === 'npcwear' && NW_WHY[w] ? NW_WHY[w] : OST_WHY[w] || (t('ostWhy_' + w) ? 'ostWhy_' + w : t('pcWhy_' + w) ? 'pcWhy_' + w : '')));
       return (k && words(k, {who, code:w, max:10})) || h.errorText(x.raw || x);
     }
@@ -181,10 +181,11 @@
     }
     function lateSaid(late, btns = false) {
       return (Array.isArray(late) ? late : []).slice(0, 2).map(x=>{
-        const n = x?.who === 'jason' || x?.who === 1 ? 1 : 0, all = (Array.isArray(x?.kits) ? x.kits : []).map(k=>k?.name ? h.pieceName?.(k.kit) || String(k.name) : t(LATE[k?.role] || 'pcLateClothes'));
+        const n = x?.who === 'jason' || x?.who === 1 ? 1 : 0, one = h.person?.(n) || '',      // (2026-12-24: one of the game's people is on whole: their name, and what to do then. seen false: nobody sees it go)
+          all = (Array.isArray(x?.kits) ? x.kits : []).filter(k=>k?.seen !== false).map(k=>k?.place && h.placeName?.(k.place) || (k?.name ? h.pieceName?.(k.kit) || String(k.name) : t(LATE[k?.role] || 'pcLateClothes')));
         // 2026-12-23 (first-time users #9): a button that takes one of these off, when it is one of the picks (its drawing place is free then)
-        const off = btns && window.FixIt && fxHost() ? (x.kits || []).map(k=>/^[0-9a-f]{8}$/.test(k?.kit || '') ? window.FixIt.button('late:off', {who:n, piece:k.kit}, fxHost()) : '').find(Boolean) || '' : '';
-        return all.length ? `${h.icon('info')}<span>${esc(tv('pcLate', {who:h.who[n], pieces:[...new Set(all)].join(', ')}))} ${esc(t('pcLateWhy'))}</span>${off}` : '';
+        const off = btns && !one && window.FixIt && fxHost() ? (x.kits || []).map(k=>/^[0-9a-f]{8}$/.test(k?.kit || '') ? window.FixIt.button('late:off', {who:n, piece:k.kit}, fxHost()) : '').find(Boolean) || '' : '';
+        return !all.length ? '' : one ? `${h.icon('info')}<span>${esc(tv('pcLateOne', {name:one, pieces:[...new Set(all)].join(', ')}))}</span>` : `${h.icon('info')}<span>${esc(tv('pcLate', {who:h.who[n], pieces:[...new Set(all)].join(', ')}))} ${esc(t('pcLateWhy'))}</span>${off}`;
       }).filter(Boolean);
     }
     const lateLine = late => lateSaid(late).map(x=>`<p class="muted small cars-skipped" role="note">${x}</p>`).join('');

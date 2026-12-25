@@ -126,7 +126,7 @@ module.exports = async function lookBuilderAtOnceChecks({createHarness, check, E
       'At once (Outfits): Wear now puts the ready outfit’s own pieces on the figure, in place of the clothes picked there (the shoes)', [asked, S.look[0].wear, [top, legs, shoes]]);
     check(wn(0).includes(nm(0, top)) && wn(0).includes(nm(0, legs)) && !wn(0).includes(nm(0, shoes)),
       'At once (Outfits): ... and into the changes at once, as Wear it now', rl().slice(0, 300));
-    const said = String(S.msg?.text || ''), name = (said.match(/clothes of (.*?) now/) || [])[1] || '';
+    const said = String(S.msg?.text || ''), name = (said.match(/clothes of (.*?) are on/) || [])[1] || '';
     check(S.msg?.n === 0 && name && said.startsWith(fill(U.wnOneClothes, {who:'Lucia', name, button:U.generate})) && S.msg.act?.some(a=>a[1] === 'lkbTakeBack') && on(),
       'At once (Outfits): one line says it (with Undo), and its card says it is on', [said, card()?.attrs.class]);
     force('ozWear', {id:'p17'}); await settle(); await settle();

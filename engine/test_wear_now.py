@@ -420,9 +420,11 @@ def refuse(job):
     npc = T.by_slot(nth)
     one = pick_shop(b, nth, rnd, ('85fc2386',))[0]
     shoes2 = next(v for t in d['tiles'] if t['slot'] == '85fc2386' for v in t['v'] if not v.get('why') and v['id'] != one[0])
-    face = next(k for k, _ in Raw(looked, nth).kits() if ND.N.is_piece(WHO[nth], k))
+    import headcodes as HC            # (2026-12-24 the owner, "we can easily remove": a look's brows, lashes, arms and legs come off alone, the way back stays exact
+    face = next(k for k, _ in Raw(looked, nth).kits() if HC.place_of(WHO[nth], k) == HC.HEAD)      # (test_any_wear person, test_look_parts); its head never does)
     theirs = next(k for k in rnd.sample(sorted(NW.PIECES), len(NW.PIECES)) if NW.PIECES[k]['body'] == WHO[1 - nth])
-    strange = next('%08x' % x['item'] for x in rnd.sample(NO.garment_catalog(1 - nth), 60) if x['item'] not in W._shop(nth))
+    import drawings as DR             # (2026-12-24 ANY PIECE: a piece of the other body WITH the game's drawing record goes on, engine/anywear.py)
+    strange = next('%08x' % x['item'] for x in rnd.sample(NO.garment_catalog(1 - nth), 200) if x['item'] not in W._shop(nth) and not DR.has('%08x' % x['item']))
     story = next((g for g in sorted(money.STORY_GARMENTS) if g in W._shop(nth) and '%08x' % g not in own and g not in NO.not_shown()), None)
     from sgx import equip
     hides = next(('%08x' % g for g in equip.HIDES.get(WHO[nth], {})), None)
@@ -437,8 +439,7 @@ def refuse(job):
         ('not an id', b, [dict(me, on=[['xyz', BASE]])], 'bad_request', None, None),
         ('two pairs of shoes', b, [dict(me, on=[one, [shoes2['id'], shoes2['state']]])], 'slot_twice', shoes2['id'], '85fc2386'),
         ('an NPC chain and a chain from a shop', b, [dict(me, on=pick_shop(b, nth, rnd, (T.NECK,)) + [[npc[T.NECK][0], BASE]])], 'slot_twice', npc[T.NECK][0], T.NECK),
-        ('a piece nobody has', b, [dict(me, on=[['deadbeef', BASE]])], 'npc_only', 'deadbeef', None),
-        ("the other character's NPC clothes", b, [dict(me, on=[[theirs, BASE]])], 'wrong_body', theirs, None),
+        ('a piece nobody has', b, [dict(me, on=[['deadbeef', BASE]])], 'no_data', 'deadbeef', None),      # (2026-12-24: anywear's word)
         ("the other character's shop piece", b, [dict(me, on=[[strange, BASE]])], 'wrong_body', strange, None),
         ("a look's face taken off", looked, [dict(me, off=[face])], 'look_piece', face, None),
     ]
@@ -462,6 +463,10 @@ def refuse(job):
         if piece:
             tell(x.get('piece') == piece and x.get('who') == WHO[nth] and (not slot or x.get('slot') == slot), '%s: %s: names the character, the piece, its place' % (tag, what), x)
     tell(set(A.app.WEARNOW_SAY) >= {w for c in cases for w in (c[3] if isinstance(c[3], tuple) else (c[3],))}, tag + ': every reason has words')
+    # 2026-12-24 ANY PIECE (the owner: "I want all the pieces to work"): the other character's NPC clothes go on now (until then: wrong_body)
+    other, _ = A.prepare(b, {'changes': [], 'wearNow': [dict(me, on=[[theirs, BASE if BASE in NW.PIECES[theirs]['states'] else NW.PIECES[theirs]['states'][0]]])]})
+    tell(isinstance(other, bytes) and any(x['kit'] == theirs for x in next(y for y in NW.read(other, legs=False, extra={theirs}) if y['inv'] == nth)['on']),
+         tag + ": the other character's NPC clothes go on (Other body types), read back", getattr(other, 'args', other))
     nothing, _ = A.prepare(b, {'changes': [], 'wearNow': [dict(me, off=['deadbeef'])]})
     if (r.active, r.pref) == (WORN, WORN):
         tell(isinstance(nothing, Exception) and nothing.code == 'no_change', tag + ': a piece that is not worn taken off: nothing to change', getattr(nothing, 'args', nothing))

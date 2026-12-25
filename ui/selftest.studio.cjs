@@ -56,7 +56,8 @@ module.exports = async function characterStudioChecks({createHarness, check, Ele
     check(/\.lkb-say \.lkb-msg,\.lkb-say \.lkb-msg:is\(\.ok,\.bad\)\{padding:0;background:none;box-shadow:none\}/.test(read('look-builder.css')), 'Studio (USERTEST2 F3): a line on the figure has one frame, its words never touch a second one');
     check(/st\.msg = \{n:st\.n, kind:'ok', text:h\.t\('csCleared'\)\}/.test(js) && /setAttribute\('title', h\.t\('csClearTip'\)\)/.test(js), 'Studio (USERTEST2 F4): Clear says on its tip and after the press that the save\'s own clothes stay on');
     check(/\.sto-page \.oz \.bx-top\{flex-wrap:nowrap\}/.test(cs) && /\.sto-page \.oz-head\{flex-wrap:nowrap;/.test(cs) && /class="bx-head oz-head"\$\{sub \? ` title=/.test(read('outfits.js')), 'Studio (round 6): the Outfits search row and a group header in one line each (the header\'s sentence as its title)');
-    check(/\.sto \.lkb-say \.lkb-msg,\.sto \.lkb-lines>p\{display:-webkit-box;-webkit-line-clamp:2;/.test(cs) && /\.sto \.lkb-lines\{bottom:54px\}/.test(cs), 'Studio (round 6): the lines on the figure stand low, two lines at most (whole on pointing or focus)');
+    check(/\.sto \.lkb-say \.lkb-msg,\.sto \.lkb-lines>p\{display:-webkit-box;-webkit-line-clamp:2;/.test(cs) && /\.sto \.lkb-lines\{bottom:calc\(var\(--vh,36px\) \+ 18px\)\}/.test(cs) && /\.lkb-figfoot\{position:sticky;bottom:var\(--nl-low,78px\);[^}]*height:0;/.test(read('look-builder.css')) && /<div class="lkb-figfoot">\$\{words\}\$\{none \? '' : `<div class="lkb-views"/.test(read('look-builder.js')) && /setProperty\('--vh', vh \+ 'px'\)/.test(read('look-builder.js')) && /setProperty\?\.\('--nl-low', low \+ 'px'\)/.test(js),
+      'Studio (round 6; 2026-12-24): the lines on the figure stand low, just over the view row (its own height), two lines at most (whole on pointing or focus); the row and the lines stand in a sticky foot over the page\'s bottom bar');
     { const st = read('styles.css'); check(/@media \(max-width:560px\)\{[^]*?\.action-bar>details\.review\{flex:1 1 0;min-width:0\}[^]*?\[data-action="resetAll"\]\{display:none\}[^]*?:has\(\.review\[open\]\)[^]*?\.action-bar>\.picks-warn-line\{display:none\}/.test(st) && /class="banner warn picks-warn" id="picks-warn" role="alert" tabindex="0"/.test(read('app.js')), 'Studio (round 6, F2): the phone\'s bottom bar is one low line, Undo all in the open Review, the prepared warning once and folded'); }
     check(/const says = \(h, c, ks\)/.test(js) && /title="\$\{e\(says\(h, c, by\.get\(c\)\)\)\}"/.test(js), 'Studio (#27, #40): a category says only what is in it (its kinds)'); }
 
@@ -181,6 +182,33 @@ module.exports = async function characterStudioChecks({createHarness, check, Ele
     force('csClear'); await settle(); }
   await type('XO1-L-ABCDEFGH'); check(Q('#sto-also.code, #sto-also') && deep(Q('#sto-also')).includes(U.en.csCode) && Q('#cs-puton'), 'Studio: a code in the search: “Press Enter to put it on”');
   force('csClear'); await settle(); check(!g.sandbox.LookBuilder._state.q && Q('#cs-q').attrs.value === '', 'Studio: Clear empties the search');
+  // 2026-12-24 BODYCODE (the owner: "can I just copy paste it in our loader ... it depends if it's for male or female"): a body code pasted into the one search goes
+  // on the right one: his own SGBODY1 code is Jason's "YN" (Lucia open: the studio turns to Jason); "Put it on Lucia instead", Undo; XOBODY1 is a code; XONPC1 goes to "Paste a code"
+  { new Function('window', 'module', read('body-code.js'))(g.sandbox, undefined);
+    const paste = async text => { const i = Q('#cs-q'); for (const fn of g.doc.listeners.paste || []) fn({type:'paste', target:i, clipboardData:{getData:()=>text}, preventDefault(){}, stopPropagation(){}}); for (let k = 0; k < 6; k++) await settle(); };
+    const OWNER = 'SGBODY1-2aa94b1d.0a1e6220.530fa87a.8418f394.e0b6a8d3.f10db4ee.effbd5b5.e48058f0.d760c515.49683ef3.b74d436f.46370feb.cd69fc43.4cd94fab.66a13844.14d7cb92.951ec607.62f1a97c.e0ca00f5.715e8f1f.917f47d3.e50b1137.e619434a.8dcf88df';
+    const LS = () => g.sandbox.LookBuilder._state, BD = () => LS().h?.ch?.()?.body, kits = n => { const b = BD(); return b ? b.table().map(s=>b.kit(n, s.id)).join() : ''; };
+    force('csWho', {who:0}); await settle(); await paste('XO1-L-ABCD'); force('csClear'); await settle();      // (the host is known: its bodies before)
+    const was = [kits(0), kits(1)];
+    await paste(OWNER); const tip = () => deep(Q('#xt-tip')).replace(/\s+/g, ' ');
+    check(LS().n === 1 && BD()?.kit(1, 'c3f0ff7d') === '2aa94b1d' && BD()?.kit(1, '1f4b44fb') === '8dcf88df' && kits(0) === was[0] && /We know this body: “YN”, for Jason\./.test(tip()) && Q('#cs-q').value === '' && Q('#xt-other') && Q('#xt-undo'),
+      'Studio: the owner’s SGBODY1 code pasted in the search, Lucia open: it is Jason’s “YN”, it goes on Jason and the studio turns to him', tip().slice(0, 300));
+    g.dispatch('click', Q('#xt-other')); await settle(); await settle();
+    check(LS().n === 0 && kits(1) === was[1] && BD()?.kit(0, 'c3f0ff7d') === '2aa94b1d' && /It’s on Lucia now\./.test(tip()), 'Studio: “Put it on Lucia instead”: Jason’s body is as before, Lucia has it', tip().slice(0, 300));
+    g.dispatch('click', Q('#xt-undo')); await settle(); await settle();
+    check(kits(0) === was[0] && kits(1) === was[1], 'Studio: Undo gives back both bodies exactly as they were');
+    await paste('for Lucia: ' + OWNER); check(LS().n === 0 && BD()?.kit(0, 'c3f0ff7d') === '2aa94b1d' && /The message says it’s for Lucia\./.test(tip()), 'Studio: a word in the message (“for Lucia”) puts the same code on Lucia', tip().slice(0, 300));
+    g.dispatch('click', Q('#xt-undo')); await settle(); await settle(); check(kits(0) === was[0] && kits(1) === was[1], 'Studio: and its Undo too');
+    const XO = g.sandbox.BodyCode.PLAYERS[6];
+    await type(XO); check(Q('#sto-also') && deep(Q('#sto-also')).includes(U.en.csCode) && Q('#cs-puton'), 'Studio: our XOBODY1 code in the search is a code: “Press Enter to put it on”'); force('csClear'); await settle();
+    await paste('here ' + XO); check(LS().n === 1 && /This body is for Jason\./.test(tip()) && /Slim athletic/.test(tip()), 'Studio: pasted, it goes on Jason as the code says, with its name', tip().slice(0, 300));
+    g.dispatch('click', Q('#xt-undo')); await settle(); await settle(); check(kits(0) === was[0] && kits(1) === was[1], 'Studio: Undo of it');
+    const NPC = 'XONPC1-E5F2-RHEH-10AR-Y4YG-BXJE-GRYX-GN7A-G8DP';
+    await type(NPC); check(Q('#cs-puton'), 'Studio: an XONPC1 code in the search is a code too'); force('csClear'); await settle();
+    const SH = g.sandbox.ShareHub, hubbed = [];      // (the window itself is ui/sharehub.js's, not loaded here: what it is handed)
+    g.sandbox.ShareHub = {...(SH || {}), take:(h, text)=>{ hubbed.push(text); return true; }, why:SH?.why || (()=>'')};
+    await paste(NPC); check(hubbed.join() === NPC && !Q('#xt-tip') && kits(0) === was[0] && kits(1) === was[1], 'Studio: a pasted XONPC1 code goes to the window “Paste a code”, which builds that person; nothing else changes', hubbed.join());
+    g.sandbox.ShareHub = SH; force('csClear'); await settle(); force('csWho', {who:0}); await settle(); }
   // FIGURE-9 (2026-12-23 SEARCH2: the camera stays where the user put it): a stage that moves as stage3d.js view() does (how 'auto' moves nothing
   // once the user moved it); the user's Face view, then a tattoo picked from a search: the camera is not moved again
   { const LS = g.sandbox.LookBuilder._state, moves = [], st = {stage:{mine:false}}, was = LS.st;

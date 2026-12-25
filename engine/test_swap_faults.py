@@ -162,8 +162,8 @@ def never(tell, _):
     w = Way(tell, TS.save(5), 0, 'N5 save05')
     one, legs = shop(0, FULL), shop(0, LEGS)
     if w.wear([one, legs], what='a one-piece and trousers at once', want=False) is False:
-        tell(w.no[0] == 'wearnow_refused' and w.no[2].get('why') == 'never_together' and w.no[2].get('piece') in (one[0], legs[0]) and w.no[2].get('who') == 'lucia',
-             'N5 the refusal names the character, the piece and why', w.no)
+        tell(w.no[0] == 'wearnow_refused' and w.no[2].get('why') in ('never_together', 'slot_twice') and w.no[2].get('piece') in (one[0], legs[0]) and w.no[2].get('who') == 'lucia',
+             'N5 the refusal names the character, the piece and why', w.no)       # (2026-12-24: a one-piece of the list stands at the trousers' own place: 'slot_twice')
     w.wear([shop(0, TOP), legs], what='a top and trousers at once')
     for nth, a, b in ((0, HOODIE, SHIRT), (1, HOODIE, SHIRT)):
         npc = next((k for k, _ in npcs(nth, b)), None)
@@ -283,7 +283,7 @@ def again(tell, _):
     # The game has no place for the last small pieces of the look: the page does not ask to put it on again, which took the new hair off
     extra = {(3, 1): ('beard', 'j-beard-1071ee71'), (5, 1): ('beard', 'j-beard-1071ee71'), (6, 0): ('hair', 'l-hair-a726e171'), (2, 0): ('hair', 'l-hair-b2daa974'),
              (3, 0): ('hair', 'l-hair-a726e171')}
-    some = []
+    some, frees = [], []
     for n, nth, look in ((3, 1, 'mattia'), (5, 1, 'enrique_romero'), (6, 0, 'ali'), (2, 0, 'monalisa'), (3, 0, 'vicki')):
         w = Way(tell, TS.save(n), nth, 'O2e save%02d %s' % (n, look))
         w.look(look)
@@ -294,6 +294,7 @@ def again(tell, _):
         tell(not w.row['again'], w.tag + ': no question after the clothes', (w.row['now'], w.row['again']))
         w.b = TS.game_saves(w.b, nth)
         tell(w.row['now'] == look and not w.row['again'], w.tag + ': no question after a save in the game', (w.row['now'], w.row['again']))
+        before = w.b                                                                                    # (the look and the clothes, nothing of another person yet)
         kind, part = extra[n, nth]
         if w.go('%s of another person' % kind, parts={WHO[nth]: {'on': [{'id': part, **({'colour': 'its'} if kind == 'hair' else {})}]}}):
             w.b = TS.game_saves(w.b, nth)
@@ -311,15 +312,27 @@ def again(tell, _):
         if rec:                                                                                         # a small piece gone from a record of the look
             tell(ask(C._file(w.b, C._write(t, s['li'], [C._set(s, rec, [x for x in s['kits'][rec] if x[0] != skin])])), nth),
                  w.tag + ': a small piece missing in a record of the look is asked about', skin)
-        at = s0 = None
-        ents = [bytes(x) for x in CL.worn_state(t, WHO[nth])['cache'][1]]                               # and with one of the ten places free
-        gone = {k for r in s['faces'] for k, _ in s['kits'].get(r) or ()} - {k for k, _ in main}
-        if gone and SO.small(w.b, nth):
+        def one_free(b):                                                                                # and with one of the ten places free
+            t = C._section(b)
+            s = C._state(t, nth)
+            ents, on = [bytes(x) for x in CL.worn_state(t, WHO[nth])['cache'][1]], {k for k, _ in s['kits'][C.PA.MAIN]}
+            gone = {k for r in s['faces'] for k, _ in s['kits'].get(r) or ()} - on
+            if not gone or not SO.small(b, nth):
+                return None, gone, on
             at = next(i for i in SO.ZONE if ents[i] != SO.BLANK and C._role(WHO[nth], NW._kitid(ents[i])) in (None, 'tattoo', 'decal', 'bodydecal'))
-            free = ents[:at] + [SO.BLANK] + ents[at + 1:]
-            s0 = C._file(w.b, C._write(t, s['li'], [([C.PA.K_HEAD], b'[' + b','.join(free) + b']')]))
+            return C._file(b, C._write(t, s['li'], [([C.PA.K_HEAD], b'[' + b','.join(ents[:at] + [SO.BLANK] + ents[at + 1:]) + b']')])), gone, on
+        s0, gone, _ = one_free(before)
+        if s0:
+            frees.append(look)
             tell(ask(s0, nth), w.tag + ': with a place free the small pieces are asked about: now they stay', sorted(gone)[:4])
+        # 2026-12-24: the body's skin stands among the ten now, its feet stay on. So with the hair of another person over the look only small pieces are missing,
+        # and those are no fault then (_differs: putting the look on again would throw that hair away); the feet missing (as before) are one
+        s0, gone, on = one_free(w.b)
+        feet = {k for r in s['faces'] for k, _ in s['kits'].get(r) or () if C._role(WHO[nth], k) == 'feet'}
+        if s0:
+            tell(ask(s0, nth) == bool(feet - on), w.tag + ': the same with %s of another person over the look: asked about only where the feet are missing' % kind, (sorted(feet - on), sorted(gone)[:4]))
     tell(sum(map(bool, some)) >= 3, 'O2e: (three of the looks have small pieces of their own)', some)
+    tell(len(frees) >= 3, 'O2e: (a place could be freed for three of the looks)', frees)
 
 
 # ---------------------------------------------------------------- O3

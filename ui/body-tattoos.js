@@ -35,6 +35,8 @@
   const full = (host, o) => (o.name || host.tv('ttNoName', {id: o.id})) + (o.style ? ` (${o.style})` : '');
   const zoneOf = o => ZONES.includes(o.zone) ? o.zone : '', place = (host, o) => host.t('ttZ' + (zoneOf(o) || 'none'));
   const pictured = o => !!(o && zoneOf(o) && o.pic && o.credit);
+  // 2026-12-24 (Custom Build: host.placed): the figure there draws a tattoo at its own place in the game, with its own picture: nearly all of them
+  const shows = (host, o) => pictured(o) || !!(o && host.placed?.(o.id));
   function after(host, n) {                                                           // what is worn after this edit
     const c = me(host, n); if (!c) return [];
     const p = host.tatSnap(n), off = new Set(p.off);
@@ -44,7 +46,7 @@
     const c = me(host, n); if (!c) return null;
     const ids = saved ? worn(c) : after(host, n);
     if (!saved && S.tryOn && !ids.includes(S.tryOn)) ids.push(S.tryOn);
-    return ids.map(id => tat(host, n, id)).filter(pictured).map(o => ({id: o.id, zone: o.zone}));
+    return ids.map(id => tat(host, n, id)).filter(o => shows(host, o)).map(o => ({id: o.id, zone: zoneOf(o)}));
   }
 
   // 2026-12-22: what is worn (after this edit) and has no picture or no body part, so no figure can show it. 42 of the 100 tattoos seen
@@ -52,7 +54,7 @@
   // -> [{id, name}]; null: not read yet
   function unseen(host, n) {
     const c = me(host, n); if (!c) return null;
-    return after(host, n).map(id => tat(host, n, id)).filter(o => !pictured(o)).map(o => ({id: o.id, name: full(host, o)}));
+    return after(host, n).map(id => tat(host, n, id)).filter(o => !shows(host, o)).map(o => ({id: o.id, name: full(host, o)}));
   }
 
   // ---- drawing

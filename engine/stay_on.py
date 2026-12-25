@@ -18,11 +18,13 @@ nothing past 22; Jason has 2 to 6 of the 10 places left then, Lucia 5 to 8.
 
 What this does, as the last step of a Prepare that changed a look or clothes (order): the same records, each one byte for byte, in
 another order. Nothing is made, changed or left out, and entries 0..11 and 22 are never touched. The 10 places go to, in this order
-  1. what makes the face: head, eyes, hair, brows, hands (and feet, while no shoes are worn),
+  1. what makes the face: head, eyes, hair, brows, hands (and feet, while no shoes are worn; 2026-12-24: the kit of the feet is the legs too, so
+     also while the clothes leave the legs bare: LEGS),
   2. the clothes worn, by what is missed most when it comes off: bottoms, one-piece, tops, shoes, necklace, jackets, hats, glasses,
      armour, gloves, watch, bracelet, rings, piercing, headphones, socks, underwear, then a piece no list places,
   3. the look's skin tone, tattoos (its own and those of other people's sets) and body marks, then its hair colour,
-  4. teeth, feet under shoes, lashes, eye caps,
+  4. feet under shoes and trousers, lashes, teeth, eye caps, then (2026-12-24, the people of the big list: leg hair had its place before the legs) nails, toe
+     nails and the hair of the body (SMALL_AT), unless one of them was picked by itself,
   5. skin details (overlays, and a look's records no list names that draw no shape of their own),
   6. body shape and build,
   7. records of pieces that are neither worn now nor in a look record: first those kept in a saved outfit (the wardrobe's 11: players,
@@ -105,6 +107,7 @@ whose a piece is: then only the last rule counts."""
 import json
 import re
 
+import drawings as D
 import money as M
 import npcwear as NW
 import play_as as PA
@@ -115,7 +118,9 @@ money_error = M.SaveError
 ZONE, CACHE_N, BLANK, WHO, WORN = NW.ZONE, NW.CACHE_N, NW.BLANK, NW.WHO, NW.WORN
 FACE = frozenset(('head', 'eyes', 'hair', 'brows', 'hands', 'bodydecal'))                       # group 1 (and 'feet' without shoes)
 SKIN = ('complexion', 'skinset', 'tattoo', 'decal', 'haircolour', 'makeup')                     # group 3, in this order (make-up last: 2026-12-23)
-SMALL = frozenset(('teeth', 'feet', 'lashes', 'eyecaps'))                                       # group 4
+SMALL = ('feet', 'lashes', 'teeth', 'eyecaps')                                                  # group 4, in this order
+SMALL_AT = {'b7f3eca1': 4, 'c9469a2b': 5, '775184b7': 6, 'a228cc57': 7, '904bb7ce': 8, '13cf4b00': 9}                        # ... nails, toe nails, chest, body, leg, armpit hair
+ALONE = 6                                                                                       # (up to so many pieces in a Prepare: picked one by one)
 SHAPE = frozenset(('shape', 'build'))                                                           # group 6
 LOOKS = (PA.BASE, PA.LOOK2, PA.BOTH, PA.LOOK3)                                                  # the look records
 SHOES = '85fc2386'
@@ -299,37 +304,74 @@ def _role(nth, kit):
     (lipstick, eye shadow, eyeliner, blush) is 'makeup'; before, every kit of another person's tattoo set counted as a tattoo, and for
     Lucia those are make-up (55 of 59): "Vicki loses the tattoo 4ddc4266" was her lipstick. Else the role characters gives."""
     import characters as C
+    import inks
     import tattoo_places as TP
-    w = TP.what(kit)
+    w = TP.what(kit) or ('tattoo' if inks.place(kit) else '')            # (2026-12-24: a tattoo at a place whose word nobody knows)
     return w if w in ('tattoo', 'makeup') else C._role(WHO[nth], kit)
 
 
-def _groups(nth, s):
+def _groups(nth, s, fresh=()):
     """{kit: (group, place in it)} of the drawing records of character nth (npcwear._state), and [kits worn]. A kit of a look record
     counts as worn (2026-12-22: Vicki's skin tone, a tattoo and her hair colour are in her base look only, not in the outfit worn)."""
     worn = [k for k, _ in s['worn'][1]]
     have, ways = set(worn) | s.get('body', set()), dict(s['worn'][1])
-    slot = lambda k: '%08x' % s['slots'].get(int(k, 16), 0)                                     # noqa: E731
+    def slot(k):                                      # (2026-12-24 ANY PIECE: a piece just picked with no wardrobe row: the slot of its place)
+        x = s['slots'].get(int(k, 16))
+        if x or k not in fresh:
+            return '%08x' % (x or 0)
+        import anywear
+        return anywear.slot(k) or '00000000'
     shoes, top = _shoes(worn, slot), any(slot(k) in KINDS[1:4] for k in worn)
-    out = {}
+    out, bare = {}, None
     for i in NW._spots(s['cache'][1]):
         k = NW._kitid(s['cache'][1][i])
         role = _role(nth, k)
         if k not in have:
             out[k] = (6, 1) if k in s.get('saved', ()) else (7, 0)          # (kept in a saved outfit: after all that is worn, 2026-12-23)
-        elif role in FACE or role == 'feet' and not shoes:
+        elif role == 'feet' and shoes:
+            bare = _bare_legs(s, worn, ways, slot) if bare is None else bare
+            out[k] = (1, 0) if bare else (4, 0)
+        elif role in FACE or role == 'feet':
             out[k] = (1, 0)
         elif role in SKIN:
             out[k] = (3, SKIN.index(role))
-        elif role in SMALL:
-            out[k] = (4, 0)
+        elif role in SMALL or not role and D.place(k) in ('83a664e7', '637bc818'):            # (lashes no list of ours names)
+            out[k] = (4, SMALL.index(role or 'lashes'))
+        elif k not in COSTUME and D.place(k) in SMALL_AT and not (k in fresh and len(fresh) <= ALONE):          # (the demon's claws are nails too)
+            out[k] = (4, SMALL_AT[D.place(k)])
         elif role in SHAPE:
             out[k] = (6, 0)
         elif role or slot(k) not in KINDS and not _mesh(s['cache'][1][i], ways.get(k)):      # (a skin detail of a look no list names: Nicole has nine)
             out[k] = (5, 0)
         else:
             out[k] = (2, _costume(k, top) if k in COSTUME else KINDS.index(slot(k)) if slot(k) in KINDS else len(KINDS))
+            if k in fresh:                            # 2026-12-24 ANY PIECE: the pieces just picked first (FRESH), by kind among them
+                out[k] = (2, out[k][1] - 200)
     return out, worn
+
+
+LEGS, LEG_BITS = re.compile(rb'"\$key":\s*"0xe0622b84",\s*"\$data":\s*\[([^\]]*)\]'), 236       # (the legs' mesh is cut in 236 pieces: every hide row of the game's records)
+BARE = re.compile(r'short|skirt|cutoff|trunk|brief|thong|swim|dress|romper|hot pants|bikini', re.I)
+
+
+def _bare_legs(s, worn, ways, slot):
+    """2026-12-24: the legs are seen although shoes are on: more than a fifth of their mesh is left by the clothes worn (the hide rows of their drawing records;
+    a shop's trousers have none here: they go by their name). Without the record of the legs they would be gone after the next save in the game."""
+    from sgx import garmentnames
+    text = {NW._kitid(s['cache'][1][i]): s['cache'][1][i] for i in NW._spots(s['cache'][1]) if s['cache'][1][i] != BLANK}
+    hid = 0
+    for k in worn:
+        rec = text.get(k) or (D.record(k) if D.has(k) else None)
+        if not rec:
+            if slot(k) == KINDS[0] and not BARE.search(garmentnames.label(int(k, 16)) or ''):
+                return False
+            continue
+        parts = _STATE.split(rec)
+        way = dict(zip(parts[1::2], parts[2::2])).get(str(ways.get(k, '')).encode(), parts[2] if len(parts) > 2 else b'')
+        for row in LEGS.findall(way):
+            for j, x in enumerate(re.findall(rb'0x([0-9A-Fa-f]{8})', row)):
+                hid |= int(x, 16) << (32 * j)
+    return bin(hid).count('1') < 0.8 * LEG_BITS
 
 
 def _shoes(worn, slot):
@@ -422,14 +464,17 @@ def _best(s, group):
     return old if new == list(old) else new
 
 
-def order(b, who=(0, 1)):
+def order(b, who=(0, 1), before=None):
     """b with the drawing lists of the characters who in the order of the module text -> (new bytes, [{'inv', 'who', 'in': [the kits
-    that got one of the 10 places], 'out': [the kits that gave one up]}]). Nothing to move: (b, []). npcwear.NpcWearError otherwise."""
+    that got one of the 10 places], 'out': [the kits that gave one up]}]). Nothing to move: (b, []). npcwear.NpcWearError otherwise.
+    before (2026-12-24 ANY PIECE, FRESH): the save as the Prepare started from it: the pieces worn now that were not worn there are the
+    newest picks; among the clothes they get the ten places first (the game keeps those at its next save, the rest past 22 goes)."""
     (ents, secs, gaps, head, tail, ia), states = _states(b, who)
+    fresh = _fresh(before, b) if before is not None else {}
     edits, log, want = [], [], {}
     for nth, s in states:
         span, old = s['cache']
-        group = _groups(nth, s)[0]
+        group = _groups(nth, s, fresh.get(nth, ()))[0]
         new = _best(s, group)
         new = _more(s, group, new) if MORE_ROOM else new                                         # (module text, MORE ROOM)
         if new is old or list(new) == list(old):
@@ -445,6 +490,16 @@ def order(b, who=(0, 1)):
     out = M._rebuild(head, [list(e) for e in ents], secs2, gaps, tail)
     _verify(b, out, want, ia)
     return out, log
+
+
+def _fresh(before, b):
+    """{inv: {kit}}: the pieces worn in b (wear_now.read 'all') that were not worn in before."""
+    import wear_now as W
+    try:
+        was = {x['inv']: {k for k, *_ in x['all']} for x in W.read(before)}
+        return {x['inv']: {k for k, *_ in x['all']} - was.get(x['inv'], set()) for x in W.read(b)}
+    except Exception:  # noqa: BLE001 - read only: no fresh pieces, the order of the module text
+        return {}
 
 
 def _verify(b, out, want, ia, gathered=False, force=False):
@@ -692,8 +747,25 @@ def at_risk(b, nth):
     return sorted({name for k, name in was.items() if k not in left}) if len(left) < len(was) else []
 
 
+def _said(k, group, who):
+    """2026-12-24 for the page's words: {'place'} the place of a piece of the big list ('x:rings': the page has its name in ten languages), {'seen': False} for what
+    nobody sees go: legs and feet under trousers and shoes, eye covers, toe nails, the hair of the body, a man's lashes."""
+    out = {}
+    if group[0] == 4 and (group[1] in (0, 3) or group[1] >= 5 or group[1] == 1 and who == 'jason'):
+        out['seen'] = False
+    if not (NW.PIECES.get(k) or {}).get('name') and k not in COSTUME:
+        try:
+            import allparts
+            x = allparts.piece(k)
+        except Exception:  # noqa: BLE001 - only words
+            x = None
+        if x:
+            out.update(name=x['name'], place=x['place'])
+    return out
+
+
 def late(b, who=(0, 1)):
-    """[{'inv', 'who', 'free' (places 12..21 still empty), 'late': [{'kit', 'group' (1..6, the module text), 'role', 'name'}]}]: the
+    """[{'inv', 'who', 'free' (places 12..21 still empty), 'late': [{'kit', 'group' (1..6, the module text), 'role', 'name', 'place', 'seen' (_said)}]}]: the
     pieces each character wears now, or has in a look record, whose drawing record sits past place 22 (they may come off after the next
     save in the game, out of every look record too). role: characters._role, 'tattoo' for other people's sets; a record of a look that no
     list names and that draws no shape of its own is 'overlay' (a skin detail: SAY), one with a shape '' (clothes of the look)."""
@@ -701,7 +773,8 @@ def late(b, who=(0, 1)):
     for nth, s in _states(b, who)[1]:
         old, (group, worn) = s['cache'][1], _groups(nth, s)
         ids, have = [NW._kitid(e) for e in old], set(worn) | s['body']
-        rows = [{'kit': k, 'group': group[k][0], 'role': _role(nth, k) or ('overlay' if group[k][0] == 5 else ''), 'name': (NW.PIECES.get(k) or {}).get('name') or COSTUME.get(k, (0, ''))[1]}
+        rows = [dict({'kit': k, 'group': group[k][0], 'role': _role(nth, k) or ('overlay' if group[k][0] == 5 else ''), 'name': (NW.PIECES.get(k) or {}).get('name') or COSTUME.get(k, (0, ''))[1]},
+                     **_said(k, group[k], WHO[nth]))
                 for i, k in enumerate(ids) if i >= CACHE_N and k in have and k not in ids[:CACHE_N]]
         out.append({'inv': nth, 'who': WHO[nth], 'free': sum(old[i] == BLANK for i in ZONE), 'late': sorted(rows, key=lambda r: r['group'])})
     return out

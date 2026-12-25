@@ -47,7 +47,7 @@
 /* the exact picture of a piece with its small credit under it (ui/npc-data.js art()), and the mark of what nobody has seen in the game yet */
 .nl-pic{position:relative;display:block;width:100%;height:100%}
 .nl-pic svg{display:block;width:100%;height:100%}
-.pic-by{position:absolute;left:0;right:0;bottom:1px;text-align:center;font-size:9px;line-height:1.2;color:rgba(255,255,255,.62);text-shadow:0 1px 2px #000;pointer-events:none}
+.pic-by{position:absolute;left:0;right:0;bottom:1px;text-align:center;font-size:6.5px;line-height:1.2;color:rgba(255,255,255,.62);text-shadow:0 1px 2px #000;pointer-events:none}
 .nl-unproven{display:inline-block;padding:2px 7px;border-radius:999px;background:rgba(255,190,70,.16);color:#ffce7a;font-size:11px;font-weight:700;white-space:nowrap}
 .nlw :is(button,input):focus-visible{outline:2px solid rgb(var(--nl-c));outline-offset:2px}
 @media (max-width:760px){.nlw,.nlw.side{padding:0}.nlw-box,.nlw.side .nlw-box,.nlw.wide .nlw-box{width:100%;height:100%;border-radius:0}.nlw-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}}

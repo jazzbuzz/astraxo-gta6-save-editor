@@ -28,9 +28,12 @@ def folder():
 LISTS = {'npc_card_data': ('npc_card', ('LOOKS', 'STORY', 'WHERE')), 'npc_codes_data': ('npc_codes', ('MODELS', 'ALONE')),
          'animals_data': ('animals', ('XENO_PARTS', 'XENO_NPC', 'SAVES', 'ANY', 'WORN', 'WHEEL', 'OUTFIT', 'LOOK')),
          'sitepieces_data': ('sitepieces', ('SHA', 'DATA_Z')), 'crowd_data': ('crowd', ('PEOPLE',)),
-         'allparts_data': ('allparts', ('PLACES', 'CARDS')),
-         'allpeople_data': ('allpeople', ('CODES', 'GROUPS', 'PEOPLE', 'FACES', 'OUTFITS', 'IDEAS', 'LOOKS')),
-         'npcindexdata': ('npcindex', ('PEOPLE', 'PIECES', 'OUTFIT_SEEN', 'COUNTS')), 'barber_more': ('barber_more', ('BEARDS',))}
+         'allparts_data': ('allparts', ('PLACES', 'STATES', 'MAPS', 'TONES', 'NAMES', 'CARDS', 'NEAR', 'CLOSED')),
+         'allpeople_data': ('allpeople', ('CODES', 'GROUPS', 'PEOPLE', 'FACES', 'OUTFITS', 'IDEAS', 'LOOKS', 'BODIES')),
+         'npcindexdata': ('npcindex', ('PEOPLE', 'PIECES', 'OUTFIT_SEEN', 'COUNTS')), 'barber_more': ('barber_more', ('BEARDS',)),
+         'headcodes_data': ('headcodes', ('PLACE', 'EYES')), 'wornfix_data': ('worn_fix', ('SWAP',))}
+# lists with a reader of their own, not the form below: {file in engine/others: the module that reads it}
+OWN = {'moreshapes.json': 'moreshapes', 'drawings.bin': 'drawings', 'rig.bin': 'moreshapes', 'inks.json': 'inks', 'inkplaces.json': 'moreshapes', 'inkmap.bin': 'moreshapes'}
 FOLDER = None           # tests set another folder here before a data module is imported (engine/test_others_data.py)
 MISSING = []            # the names whose file was missing or unreadable in this run
 _KEYS = ('$t', '$f', '$s', '$d', '$b')
@@ -53,6 +56,16 @@ def _back(o):
     return o
 
 
+def missing(name, e, ext='.json'):
+    """A list that is not here (or can not be read): noted once in MISSING, with one plain line on stderr."""
+    MISSING.append(name)
+    try:
+        print('Astra XO: the list %s is not here (%s); that part shows less. python tools/get_pictures.py brings it.'
+              % ('engine/others/%s%s' % (name, ext), type(e).__name__), file=sys.stderr, flush=True)
+    except (AttributeError, OSError, ValueError):       # a built program without a console has no stderr
+        pass
+
+
 def load(name, **empty):
     """{NAME: value} of engine/others/<name>.json; every name of `empty` is there (its empty value when the file has no such name
     or is missing). A missing or broken file: the empty values and one plain line on stderr."""
@@ -61,12 +74,7 @@ def load(name, **empty):
         with open(path, encoding='utf-8') as f:
             got = json.load(f, object_hook=_back)['names']
     except (OSError, ValueError, KeyError, TypeError) as e:
-        MISSING.append(name)
-        try:
-            print('Astra XO: the list %s is not here (%s); that part shows less. python tools/get_pictures.py brings it.'
-                  % ('engine/others/%s.json' % name, type(e).__name__), file=sys.stderr, flush=True)
-        except (AttributeError, OSError, ValueError):       # a built program without a console has no stderr
-            pass
+        missing(name, e)
         got = {}
     out = dict(empty)
     out.update(got)

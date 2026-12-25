@@ -19,12 +19,13 @@ if (process.argv[3] === '--part') {        // one part, in a process of its own
   const m = new Module(file, null); m.filename = file; m.paths = Module._nodeModulePaths(path.dirname(file)); process.argv[1] = file; process.argv.length = 2;
   m._compile(src.slice(0, at) + own + `  console.log(${JSON.stringify(DONE)} + ${JSON.stringify(name)} + ' ' + assertions);\n` + src.slice(end), file);
 } else {
-  const n = Math.max(1, Math.min(Number(process.argv[3]) || 4, os.cpus().length)), all = [REST, ...names], out = new Map(), t0 = Date.now();
+  const n = Math.max(1, Math.min(Number(process.argv[3]) || 4, os.cpus().length)), all = [REST, ...names], out = new Map(), t0 = Date.now(), LIMIT = 15;
   // the long ones first, so the last one does not run alone at the end
   const LONG = ['outfitStudioChecks', 'roundThreeChecks', 'lookBuilderAtOnceChecks', 'undoLimitChecks', 'characterStudioChecks', 'studioFaceChecks', 'catalogChecks', 'charactersChecks', REST];
   const todo = [...LONG.filter(x=>all.includes(x)), ...all.filter(x=>!LONG.includes(x))];
   const run = name => new Promise(ok=>{ const t = Date.now(), p = spawn(process.execPath, [__filename, tree, '--part', name], {cwd:process.cwd(), windowsHide:true}); let s = '';
     p.stdout.on('data', d=>{ s += d; }); p.stderr.on('data', d=>{ s += d; });
+    const late = setTimeout(()=>{ s += `\nstopped: not at its end after ${LIMIT} minutes\n`; p.kill(); }, LIMIT * 60000); p.on('close', ()=>clearTimeout(late));      // (2026-12-24: one part that never ends held up a whole run)
     p.on('error', e=>{ out.set(name, {ok:false, s:String(e), n:0, t:0}); ok(); });
     p.on('close', code=>{ const m = new RegExp('^' + DONE.replace(/ /g, '\\x20') + '.* (\\d+)$', 'm').exec(s); out.set(name, {ok:code === 0 && !!m, code, s, n:m ? Number(m[1]) : 0, t:Math.round((Date.now() - t) / 1000)}); ok(); }); });
   const lane = async () => { while (todo.length) await run(todo.shift()); };

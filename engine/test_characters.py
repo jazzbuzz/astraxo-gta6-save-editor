@@ -447,6 +447,20 @@ def hair_out(inv, look):
     return bool(CL.cuts_style(C.WHO[inv], p, list(CL.GROUPS)) or inv == 1 and p['hair'])
 
 
+def rows_but_mark(b, out, inv):
+    """The same rows but the barber's (barber_rows). 2026-12-24: or the worn mark of her shop make-up alone is another one, and out has it as the game
+    sets it at its load (marked_at_load): save02 holds the make-up on with the mark off, and the start look's way back puts the mark right."""
+    a, z = barber_rows(b, inv), barber_rows(out, inv)
+    if a == z or inv or marked_at_load(out, inv) != out:
+        return a == z
+    import game_face as GF
+    def bare(x, got):
+        keys = list(_cols(x, inv)[0])
+        i, f = keys.index(money.K_ITEM), keys.index(money.K_FLAG)
+        return [tuple(None if c == f and r[i] is not None and '%08x' % (int(r[i]) & 0xffffffff) in GF.MAKEUP else v for c, v in enumerate(r)) for r in got[0]], got[1], got[2]
+    return bare(b, a) == bare(out, z)
+
+
 def colours_right(b, out, inv, look, clothes):
     """The colour rows of out: since 2.1.8 no look brings a colour of the barber's; the hair colour's row goes out with a look that
     brings hair (hair_out: where the copy can put it back, the one this test passes), the rest as in b; for the own look (look None)
@@ -599,7 +613,7 @@ def same_but(b, out, inv, name, where, look=None, clothes=None):
     if look is None and C._barber_of(inv, was):              # 2.1.9 BARBER HAIR: and the barber's rows of that look go: its hairstyle's
         start = [x for x, _ in entry(out, inv)[3][PA.BASE] if CL.is_style_kit(C.WHO[inv], x)]    # becomes the one the start look wears
         sold = start and (BB.BY_ID[C.WHO[inv]]['style'].get(start[0]) or {}).get('row')           # where the barber sells it (Jason's
-        moved = ids0 == ids1 and inventory(b)[1 - inv] == inventory(out)[1 - inv] and barber_rows(b, inv) == barber_rows(out, inv) \
+        moved = ids0 == ids1 and inventory(b)[1 - inv] == inventory(out)[1 - inv] and rows_but_mark(b, out, inv) \
             and colours_right(b, out, inv, None, None) and marks_right(b, out, inv) and slot_items(out, inv, 'style') == (start[:1] if sold else []) \
             and (inv == 0 or len(slot_items(b, inv, 'beard')) != 1 or slot_items(out, inv, 'beard') in ([C.START_BEARD], slot_items(b, inv, 'beard')))
         #                                                      Induction Cut), else none; Jason's beard row the game's start one
@@ -1786,7 +1800,7 @@ def part3_app(path):
         app.STATE.update(slots=[us])
         ul = app.public_state()['characters']
         sent = app.characters_looks()
-        check(ul is not None and set(ul) == {'key', 'kept', 'marks'} and ul['marks'] == {us['file']: [False, False]} and ul['key'] == sent['key'] and [x['id'] for x in sent['looks']] == [x['id'] for x in C.looks()] and ul['kept'] == {us['file']: [None, None]},
+        check(ul is not None and set(ul) == {'key', 'kept', 'marks'} and ul['marks'] == {us['file']: [False, False]} and ul['key'] == sent['key'] and [x['id'] for x in sent['looks']] == [x['id'] for x in C.looks() + C.heads()] and ul['kept'] == {us['file']: [None, None]},
               'a users’ build: the page gets the looks, nothing kept yet', ul and ul['kept'])
         got = job(us, pick(0, 'vicki'))
         check(got == ('none', vicki) and made[0][1] == [{'kind': 'characters', 'from': 0, 'to': 1}] and kept_first == [['1234567890-lucia.json']],
@@ -1818,8 +1832,8 @@ def part3_app(path):
         check(kept == {one: [{'at': d['copies'][0]['at'], 'slot': one, 'here': True, 'same': True, 'shape': C.kept_shape(her, 0)}, None]}, 'the page is told when, for which slot, and that this save has it now (1.2.7: and the body sliders Back brings)', kept)
         check(not [x for x in (her['sum'], her['game'], C.mark(her)) if x in said] and [set(x) for x in st['slots'][0]['items'] if x['kind'] == 'characters']
               == [{'src', 'inv', 'idx', 'kind', 'name', 'value', 'max', 'now', 'clothes', 'problem', 'again', 'fell', 'hairRows', *SHAPE,
-                    'took', 'crowd', 'clothesAlone', 'skin', 'pieces', 'risk'}] * 2,
-              '... not the copy, and not which game it is of (1.2.6: and the body, SHAPE; 2.1.9: the barber rows a look changes, hairRows; 2.2.0: money.LOOK_ROW_MORE)')
+                    'took', 'crowd', 'clothesAlone', 'skin', 'pieces', 'risk', 'person'}] * 2,
+              '... not the copy, and not which game it is of (1.2.6: and the body, SHAPE; 2.1.9: the barber rows a look changes, hairRows; 2.2.0: money.LOOK_ROW_MORE; 2026-12-24: who of the list it is, person)')
         check('kept' not in json.dumps(st['slots']) and json.dumps(own['items']) == items, 'the rows of the save stay as they were (the page drops its picks when they change)')
         # (2.1.8: the JOH Hostess card comes first, tested on the PS5, with the owner's photo; Mandy keeps hers)
         pics = {x['id']: x['pic'] for x in sent['looks']}
@@ -1834,7 +1848,7 @@ def part3_app(path):
         check(pics['mandy'] == 'playas-mandy.webp' and pics[C.HOSTESS] == 'characters/joh_hostess.webp' and sent['looks'][0]['id'] == C.HOSTESS
               and all(x['pic'] is None or (app.UI / x['pic']).is_file() for x in sent['looks'])
               and all(x.get('sure') in ('game', 'code', '') for x in sent['looks'])                       # (2.2.0: is the person proven, look_proof.py; its test checks which)
-              and [{k: v for k, v in x.items() if k not in ('pic', 'sure', 'face3d')} for x in sent['looks']] == C.looks(), 'the page gets every look, each with its picture only when the file is there')
+              and [{k: v for k, v in x.items() if k not in ('pic', 'sure', 'face3d')} for x in sent['looks']] == C.looks() + C.heads(), 'the page gets every look (since 2.2.1 the faces and heads too), each with its picture only when the file is there')
         check(len(json.dumps(st['characters'])) < 1000, 'the state, asked for every second, has only their key', len(json.dumps(st['characters'])))
         # the save with the look is on the PS5 by now and was downloaded again
         on = slot_of(vicki)

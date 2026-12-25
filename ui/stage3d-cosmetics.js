@@ -143,11 +143,19 @@
     const g0 = new THREE.BufferGeometry(), src = o.geometry;
     for (const k of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) { const a = src.getAttribute(k); if (a) g0.setAttribute(k, a); }
     g0.setIndex(tris); const g = g0.toNonIndexed(); g0.dispose();
-    const m = mark(new THREE.SkinnedMesh(g, mat));
+    const m = mark(new THREE.SkinnedMesh(g, mat)); m.userData.s3dOn = o;
     m.bind(o.skeleton, o.bindMatrix); m.bindMode = o.bindMode; m.frustumCulled = false; m.renderOrder = (o.renderOrder || 0) + 1;
     m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale);
     o.parent.add(m);
     return m;
+  }
+  // 2026-12-24 the stage draws the skin a little behind its place, so that clothes stand before it (ui/stage3d.js sink, 2 cm and more): what is laid on the
+  // skin goes with it, just before it. Left where it was, the gold on the teeth came through the closed lips
+  function sink(stage) {
+    for (const m of stateOf(stage).objs) {
+      const on = m.userData.s3dOn && [].concat(m.userData.s3dOn.material)[0]; if (!on) continue;
+      m.material.polygonOffset = true; m.material.polygonOffsetFactor = 0; m.material.polygonOffsetUnits = (on.polygonOffset ? on.polygonOffsetUnits : 0) - 8;
+    }
   }
   const over = (THREE, p) => new THREE.MeshStandardMaterial(Object.assign({polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6}, p));
   // the grill's picture, in the teeth texture's own place (window frames: the tooth shows through; jewels: small bright dots)
@@ -484,5 +492,5 @@
     try { return [...v.slots].some(([k, s]) => s.root && !s.hidden && !(stage.hidden && stage.hidden.has(k)) && (stage.slotOf ? stage.slotOf(k) : '') === 'feet' && F.high(s.root) && !(F.raised(stage.THREE, v, s.root) > 0)); } catch { return false; }
   }
 
-  window.Stage3DCos = {want, on, viewPose, viewed, words, tint, heels, beardUnlike, beardSource, _t: {grillOf, polishOf, partsOf, metalOf, teethOf, nailsOf, overlay, face, TOOTH_V}};
+  window.Stage3DCos = {want, on, sink, viewPose, viewed, words, tint, heels, beardUnlike, beardSource, _t: {grillOf, polishOf, partsOf, metalOf, teethOf, nailsOf, overlay, face, TOOTH_V}};
 })();

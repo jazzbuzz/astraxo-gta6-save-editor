@@ -441,7 +441,7 @@
   }
   // 0.4.0 kinds (and 'outfit', now Tattoo): their labels are translated; the 0.3.x ones stay as they were
   const NEW_KIND_LABEL = {phonecars:'kindPhone',gunkits:'kindKits',presets:'kindPresets',outfitwear:'kindWear',garments:'kindGarments',outfit:'kindTattoo',doctor:'docKind',characters:'kindCharacters',maskwheel:'mwKind',
-    cosmetics:'kindCosmetics',npcdress:'kindNpcDress',wearnow:'kindWearNow',parts:'kindParts',npcwear:'nwTab'};   // 2026-12-23 APPTEXT: every kind _patch_one logs has a word in the History (selftest: kindsChecks)
+    cosmetics:'kindCosmetics',npcdress:'kindNpcDress',wearnow:'kindWearNow',parts:'kindParts',npcwear:'nwTab',gameoutfits:'kindGameOutfits'};   // 2026-12-23 APPTEXT (2026-12-24 gameoutfits: the game's own outfits, ui/look-builder.locales.js): every kind _patch_one logs has a word in the History (selftest: kindsChecks)
   NEW_KIND_LABEL.npcwear = 'nwKind';   // 2026-12-16 Clothes of characters (ui/npcwear.locales.js)
   NEW_KIND_LABEL.npcdress = 'ndKind';   // 2.1.8 Wear now over a look (Trial)
   NEW_KIND_LABEL.wearnow = 'wnKind';   // 2.2.0 Wear it now (ui/look-wear.locales.js)
@@ -1182,6 +1182,16 @@
   const cmPct = it => { const v = it?.info?.progress, p = v === null || v === undefined || v === '' ? NaN : Number(v); return Number.isFinite(p) && p >= 0 ? Math.floor(Math.min(100, p)) : null; };   // 0.8.8: 99.6% is never shown as 100%
   const cmDate = s => new Date(Number(s) * 1000).toLocaleDateString(window.UI_LANGUAGES?.[lang]?.locale || [], {day:'numeric',month:'short'});
   const cmTime = s => new Date(Number(s) * 1000).toLocaleString(window.UI_LANGUAGES?.[lang]?.locale || [], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  // a moment by this device's clock, as people say it: "today, 12:36 PM", "yesterday, 9:05 PM", else "Dec 22, 9:05 PM" (cmTime)
+  function nearTime(s) {
+    const n = Number(s);
+    if (!(n > 0)) return '';
+    const day = x => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / 86400000, at = new Date(n * 1000), ago = day(new Date()) - day(at);
+    if (ago !== 0 && ago !== 1) return cmTime(n);
+    const loc = window.UI_LANGUAGES?.[lang]?.locale || 'en';
+    try { return new Intl.RelativeTimeFormat(loc, {numeric:'auto'}).format(ago ? -1 : 0, 'day') + (/^(zh|ja|ko)/.test(loc) ? ' ' : ', ') + at.toLocaleTimeString(loc, {hour:'numeric',minute:'2-digit'}); }
+    catch { return cmTime(n); }
+  }
   // a colour per name / save (FNV-1a, so ids that differ only at the end still get far-apart colours)
   const cmHue = x => { let h = 2166136261; for (const c of String(x || '?')) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) % 360; };
   // a person: a round letter avatar, the name, a star OP by the sharer's name (the owner: "a star OP next to his name"), Admin
@@ -1848,33 +1858,16 @@
   // credits; NOTICE.md (additional term 1) asks everybody who copies a part of this editor to keep it. The same line stands
   // in every own source file (tools/our_name.py, engine/test_our_name.py). Never translate or shorten.
   const US_LINE = 'Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN';
+  // 2026-12-24, the owner: "just keep [GTATor] and Game 8. Keep their small names, like very tiny names ... and remove the rest and put them in GitHub": everybody
+  // else whose work, data or pictures are here is named in NOTICE.md and the README on GitHub (the button opens NOTICE.md). Save Garage's own terms
+  // keep its line in the app: it stays in the licence notice below
   function aboutView() {
     const sec = (title, lines) => `<section class="about-sec"><h2>${esc(title)}</h2>${lines.filter(Boolean).map(l=>`<p>${l}</p>`).join('')}</section>`;
-    const labels = ['via GTA Wiki','(c) GTABase.com','DKSus17','via Game8.co'].map(l=>`<span class="pic-label">${esc(l)}</span>`).join('');
     return `<header class="card-head"><h1 id="screen-title" tabindex="-1">${esc(t('aboutTitle'))}</h1><p>${esc(t('aboutIntro'))}</p></header><div class="card-body"><div class="actions toolbar">${button(t('toolBack'),'closeView','ghost back-btn')}</div><div class="about">`
       + sec('Astra XO by JazzBuzz', [`<span class="mono">${esc(US_LINE)}</span>`, esc(t('aboutUsing')), PHONE ? '' : button('Join the Discord','openDiscord','about-dc',!!(exited || quitting))])
-      + sec(t('aboutEditor'), [esc(tv('aboutVersion',{v:state?.version || '—'})), esc(t('aboutGpl')), esc(GPL_SOURCE ? tv('aboutSource',{where:GPL_SOURCE}) : t('aboutSourceAsk')), esc(t('aboutGarlic'))])
-      + sec('The first version', [esc('This editor started from gta6-save-editor by CoreyLyu76 (GPL-3.0): the local service, the money editor, the GarlicSaves client and the first page. Changed and extended by Astra XO since November 2026.'), '<span class="mono">github.com/CoreyLyu76/gta6-save-editor</span>'])
-      + sec(t('aboutNeonTitle'), [esc(t('aboutNeon')), '<span class="mono">github.com/NeonTideVI/neon-tide</span>'])
-      + sec(t('aboutNamesTitle'), [esc(t('aboutNames')), esc(t('aboutClasses')), esc(t('aboutBuilds'))])
+      + sec(t('aboutEditor'), [esc(tv('aboutVersion',{v:state?.version || '—'})), esc(t('aboutGpl')), esc(GPL_SOURCE ? tv('aboutSource',{where:GPL_SOURCE}) : t('aboutSourceAsk'))])
+      + sec(t('aboutCredits'), [esc(t('aboutCreditsLine')), PHONE ? '' : button(t('aboutCreditsOpen'),'openCredits','about-gh',!!(exited || quitting))])
       + sec('Licence notice', [esc(SG_LINE), esc('Copyright (C) 2026 NotHGM. GPL-3.0 with the additional terms in NOTICE-SaveGarage. This is a modified version, not the official Save Garage; NotHGM does not make, check or support it.')])
-      + sec('Fonts', [esc('The fonts Archivo and Onest are under the SIL Open Font License 1.1 (ui/fonts).')])
-      + sec('GTA 6 hash database', [esc('The names of the item and slot IDs of the save (its save tables data/save/items.tsv and slots.tsv) come from GTA 6 hash database, under the MIT licence (the licence text is in engine/hashdb_save.py). Add clothing by item ID and Build from IDs use them to name game IDs the other lists lack.')])
-      + sec('Bulletproof cars (Trial)', [esc('The armor parts and the rules for putting them on a car are by LeeXDA21, with the Car Studio row by RH-J3. Found and tested in the game by RH-J3, LeeXDA21, KillerBoy001, fmla9 and ViolenTech.')])
-      + sec('Armed versions (Trial)', [esc('The armed builds of the Buzzard, Valkyrie, Sea Sparrow, APC, \'92 Patriot and Brigade are the game\'s own configuration with its weapon mounts (engine/garage_air.py checks them); the Ridgway comes with its gun as it is. First seen working on an Xbox by bruhmometum.'), esc('Guns on any vehicle (Car Editor, Guns): the idea is Merge Cars by expcodes (engine/car_guns.py is our own).')])
-      + sec('Tattoo editor (Trial)', [esc('Written by lm3dptfy (github.com/lm3dptfy), GPL-3.0, and adapted for this editor.'), esc('The tattoo pictures and their places on the body come from Game8’s list of all GTA 6 tattoos, used with their permission and shown with “via Game8.co”: they are not under the GPL and not part of this editor’s source licence.'), '<span class="mono">via Game8.co (game8.co/games/GTA-6/archives/640512)</span>'])
-      + sec('Hair editor (Trial)', [esc('Written by lm3dptfy (github.com/lm3dptfy), GPL-3.0, the Tattoo editor’s twin.'), esc('The pictures of the barbers’ hairstyles and beards come from Game8’s list of all GTA 6 hairstyles, used with their permission and shown with “via Game8.co”: they are not under the GPL and not part of this editor’s source licence.'), '<span class="mono">via Game8.co (game8.co/games/GTA-6/archives/640779)</span>'])
-      + sec('Exploration pack (Trial)', [esc('Unique cars, stunts, WAiNK scans, races / ranges / drones, the fishing log and Explore everything were written by Whiteshark (github.com/whiteshark-1975), GPL-3.0, and adapted for this editor (engine/contrib).')])
-      + sec('Trophies (Trial)', [esc('All stunts and the race and drone lines use Whiteshark’s modules (engine/contrib).')])
-      + (state?.characters ? sec('Character Swap (Trial)', [esc('Nicole is from a community save by 1djj.'), esc('The alien, the monsters and more people of the story come from VIce Studio by Loomirr, GPL-3.0 (engine/new_looks_data.py).'), '<span class="mono">github.com/Loomirr/VIceStudio</span>']) : '')
-      + sec('AI Detection (Trial)', [esc('Your photo is read on this PC only, by two small open models: YuNet finds the faces (Shiqi Yu, OpenCV Zoo, MIT) and SFace compares them (OpenCV Zoo, Apache-2.0). The app has them in its own form; the changes are named in NOTICE.md.'), esc('Who people are in the story: our own words after the characters page of GTABase.com, used with the site’s permission.'), '<span class="mono">(c) GTABase.com</span>'])
-      + sec('Share codes (Trial)', [esc('The cars in Community cars and the outfits marked as made by the community are shared codes that were sent to us, some with a picture. Where no name stands with one, we do not know who made the code or took the picture. The pictures show game content © Rockstar Games.')])
-      + sec('Outfit studio 3D view (Trial)', [esc('The 3D models are downloaded from the internet only after you turn on “Show in 3D”, and are never part of this editor. three.js and meshoptimizer are MIT.')])
-      + sec('Car parts codes and share files (Trial)', [esc('The car parts codes (SGP1, SGP2, SGP3) come from the Car Editor Studio, by expcodes.')])
-      + sec('Car Editor (Trial)', [esc('The Car Editor Studio and Merge Cars in it, the one-click looks and the handling idea are by expcodes.')])
-      + sec('Outfit photos', [esc('The photos of Jason in his outfits (Outfits page) are our own PS5 screenshots, except the photo of Blue Fur Mascot: that one came with its share code (see Share codes). Each one shows only on the outfit with exactly the garments in the photo.')])
-      + sec('Lucia and Jason paintings', [esc('The Lucia and Jason paintings in the Character bar are by dyln, used and animated with the artist’s permission.'), '<span class="mono">by dyln (@houseofdyln) · houseofdyln.com</span>'])
-      + sec(t('aboutPicturesTitle'), [esc(t('aboutPictures')), esc(t('aboutStandouts')), `<span class="pic-labels">${labels}</span>`, esc(t('aboutPicturesNot'))])
       + sec(t('aboutRockstarTitle'), [esc(t('aboutRockstar'))])
       + `</div></div>`;
   }
@@ -1945,7 +1938,7 @@
     else if (!state.hasSession) c = ['download', ...T('atGetT','atGet',{button:t('download')})];
     else if (state.readyToUpload && editAgain) c = ['edit', ...T('atAgainT','atAgain',{button:t('atToUp')})];
     else if (state.readyToUpload && v6Off() && (state.ipv6.last === 'restart' || !state.ipv6.fix)) c = ['upload',t(state.ipv6.last === 'restart' ? 'v6Restart' : 'noIpv6'),state.ipv6.last === 'restart' ? '' : t('v6HandOther')];   // 0.9.1: first this, then delete (0.9.2: only what the upload cannot do by itself)
-    else if (state.readyToUpload && window.MySaves?.upload(mysavesHost())?.page) c = ['console',t('msCheckT'),t('msCoach')];   // 2.1.8 Trial: My saves: nothing is deleted before Check my PS5
+    else if (state.readyToUpload && window.MySaves?.upload(mysavesHost())?.page) c = window.MySaves.upload(mysavesHost()).ask ? ['upload',t('msAskCoachT'),t('msAskCoach')] : ['console',t('msCheckT'),t('msCoach')];   // 2.1.8 Trial: My saves: nothing is deleted before its question is answered or Check my PS5
     else if (state.readyToUpload) c = ['upload', ...T('atDelT','atDel',{button:t('upload')})];
     else c = changeCount() ? ['edit', ...T('xbCoachReviewT','xbCoachReview')] : ['bolt', ...T('xbCoachPickT','xbCoachPick')];
     if (xbOn() && !activeError()) c = window.XboxFlow.coach(xboxHost());   // Xbox (Trial): its own next step
@@ -2065,7 +2058,9 @@
     const pv = popVar('wn');
     const tagCls = tg => tg === 'New' ? 'new' : tg === 'Fixed' ? 'fix' : 'imp', tagWord = tg => t('wnTag' + tg) || tg;   // 2026-12-23 the tags and (when the engine has them) the notes in the page's language
     const noteText = i => (i.texts && i.texts[lang]) || i.text;
-    const groups = w.notes.map(n=>`<div class="wn-ver"><div class="wn-vtag">v${esc(n.v)}</div><ul>${(n.items || []).map(i=>`<li><span class="wn-tag ${tagCls(i.tag)}">${esc(tagWord(i.tag))}</span><span>${esc(noteText(i))}</span></li>`).join('')}</ul></div>`).join('');
+    // 2026-12-24 (the owner: "put in big letters, like also highlighted"): one note of a version stands over its list, in a bright box
+    const bigNote = b => { const x = b && typeof b === 'object' ? b[lang] || b.en : null; return Array.isArray(x) && x[0] ? `<div class="wn-big" role="note"><b>${esc(x[0])}</b><span>${esc(x[1] || '')}</span></div>` : ''; };
+    const groups = w.notes.map(n=>`<div class="wn-ver"><div class="wn-vtag">v${esc(n.v)}</div>${bigNote(n.big)}<ul>${(n.items || []).map(i=>`<li><span class="wn-tag ${tagCls(i.tag)}">${esc(tagWord(i.tag))}</span><span>${esc(noteText(i))}</span></li>`).join('')}</ul></div>`).join('');
     return `<div class="wn-scrim" data-action="wnClose" style="${pv}"></div><section class="wn-card" style="${pv}" role="dialog" aria-modal="true" aria-labelledby="wn-title"><button type="button" class="wn-x" data-action="wnClose" aria-label="${esc(t('atClose'))}">${icon('x')}</button><div class="wn-glow" aria-hidden="true"></div><div class="wn-eyebrow">✦ ${esc(tv('wnUpdated',{v:w.version}))}</div><h2 id="wn-title">${esc(t('wnTitle'))}</h2><div class="wn-body">${groups}</div><div class="actions">${button(t('wnGot'),'wnClose','primary')}</div></section>`;
   }
   async function whatsNewSeen() {
@@ -2468,7 +2463,7 @@
       + many(3, i=>`<i class="fa-bill" style="--y:${18 + i * 26}%;--d:${R(i+1,6,9)}s;--w:-${R(i+4,0,8)}s"></i>`) + '<i class="fa-shine"></i>';
     else if (g === 'skills') inner = [['bolt','Stamina',.92],['sparkle','Focus',.78],['shield','Armor',1],['heart','Health',.86]].map(([n,l,v],i)=>`<span class="fa-stat" style="--v:${v};--w:-${(i * .6).toFixed(1)}s"><span class="fa-sico">${svgIco(n)}</span><span class="fa-slab">${l}</span><span class="fa-smeter"><b></b></span></span>`).join('')
       + many(8, i=>`<i class="fa-star" style="--x:${R(i,3,97)}%;--d:${R(i+2,2.4,4.4)}s;--w:-${R(i+7,0,4)}s;--s:${R(i+1,.6,1.1)}">★</i>`);
-    // Lucia and Jason, painted by dyln (@houseofdyln), used with permission (credit in About & credits), at a neon sunset
+    // Lucia and Jason, painted by dyln (@houseofdyln), used with permission (credit: NOTICE.md on GitHub), at a neon sunset
     else if (g === 'character') inner = '<i class="fa-sun"></i><i class="fa-sea"></i>'
       + many(2, k=>`<span class="fa-palms" style="--w:-${k * 9}s">${many(4, i=>`<svg class="fa-palm" style="--x:${i * 25 + R(i+k,0,10)}%" viewBox="0 0 40 60"><path d="M21 60c-1-16 0-30 3-42"/><path d="M24 18c-8-6-16-5-22 1 7-3 14-2 21 2M24 18c7-7 15-7 20-2-6-2-13-1-19 3M24 18c-2-8-8-13-15-14 6 3 10 8 13 14M24 18c4-7 10-10 16-9-6 2-10 5-14 10"/></svg>`)}</span>`)
       + `<span class="fa-pt fa-lucia">${ptImg('dyln-lucia.webp')}</span><span class="fa-pt fa-jason">${ptImg('dyln-jason.webp')}</span>`   // paintings by dyln (@houseofdyln), with permission
@@ -2852,7 +2847,7 @@
     {id:'styles', icon:'user', get name() { return t('mnHair'); }, get hint() { return t('bbCatHint'); }, tabs:['hair']},
     {id:'trophies', icon:'star', get name() { return t('cat_trophies'); }, get hint() { return t('catHint_trophies'); }, groups:['map'], tabs:['trophies'], feats:['map','collect','trophies','gangops','cheats'],
       // 2026-12-10: the Exploration pack, its own titled group below the cards (shown when the save has one of its rows)
-      pack:{title:'Exploration pack · Trial', note:'Added by Whiteshark (community). New: keep a backup of your save.', feats:XPACK}},
+      pack:{title:'Exploration pack · Trial', note:'New: keep a backup of your save.', feats:XPACK}},
     // 2026-12-10 Completion (Trial): Save Garage's Completion tab by NotHGM, ui/completion.js. Not in a library copy
     {id:'completion', icon:'check', trial:true, get name() { return t('cxTab'); }, get hint() { return t('cxHint'); }},
     // 1.2.7 Radio (Trial; a user: "Be able to inject radio stations"): ui/radio.js. Not in a library copy
@@ -2899,16 +2894,21 @@
     shown:()=>!!window.LookBuilder && edCat === 'lookbuilder', side:()=>window.LookBuilder?._state?.n === 1 ? 1 : 0,
     wear:(n, use, item)=>window.LookBuilder?.take ? window.LookBuilder.take(lbHost(), n, use, item) : {ok:false},
     // 2026-12-24 "Replace with a code" (the owner: "all the codes we have to have them, I mean, registered"): a code that a card of the big list has
-    // (ui/npc-places.js): that card, putting it on as the card does (a piece "Not checked yet" on the figure only), and whether the figure has a model
-    card:(n, id)=>{ const h = lbHost(), c = window.NpcPlaces?.cardOf?.(h, id), x = c?.codes?.find(y=>y.id === String(id).toLowerCase()); if (!x) return null;
+    // (ui/npc-places.js): that card, putting it on as the card does, in that very version, and whether the figure has a model
+    card:(n, id, state)=>{ const h = lbHost(), c = window.NpcPlaces?.cardOf?.(h, id, state), x = c?.codes?.find(y=>y.id === String(id).toLowerCase()); if (!x) return null;
       const who = 'lL'.includes(c.body) ? 0 : 'jJ'.includes(c.body) ? 1 : null; return {name:c.name || c.label || '', who, how:x.how}; },
-    press:async (n, id)=>{ const h = lbHost(), P = window.NpcPlaces, A = window.LookBuilder?.api, c = P?.cardOf?.(h, id), k = c ? c.codes.findIndex(y=>y.id === String(id).toLowerCase()) : -1; if (!A || k < 0) return {ok:false};
-      if (c.codes[k].how === 'u' && (A.S.look[n === 1 ? 1 : 0].raw || []).some(r=>r[0] === c.codes[k].id)) return {ok:true, step:false, text:t('nlpRawOn') && tv('nlpRawOn', {name:c.name || c.label || ''})};      // (a second press of a card takes it off; a second paste does not)
+    press:async (n, id, state)=>{ const h = lbHost(), P = window.NpcPlaces, A = window.LookBuilder?.api, c = P?.cardOf?.(h, id, state), it = String(id).toLowerCase(), same = c ? c.codes.findIndex(y=>y.id === it && y.state === state) : -1, k = same >= 0 || !c ? same : c.codes.findIndex(y=>y.id === it); if (!A || k < 0) return {ok:false};
+      // (a second press of a card takes it off; a second paste does not: k is given)
       const r = await P.press(h, n, c, k), said = A.S.msg?.text || ''; if (r?.ok) { A.S.gear = ''; A.S.msg = null; A.redraw?.(); } return {...r, text:said}; },
+    placeName:key=>window.NpcPlaces?.placeName?.(lbHost(), key) || '',      // the big list's own name of a place ("Animal heads")
     locked:it=>!!(it?.adult && !window.NpcData?.adult?.()) || !!lbAt('hidden', it?.name || ''),      // an 18+ piece while the 18+ switch is off
     noFig:(n, id)=>window.Stage3D?.enabled?.() === true && window.Stage3D.hasModel?.(n === 1 ? 'jason' : 'lucia', id) === false,
     parts:(n, rows)=>window.LookBuilder?.take ? window.LookBuilder.take(lbHost(), n, 'parts', {rows}) : {ok:false},
     bodyCode:text=>{ const B = window.BodyCode, r = B?.takes(text) ? B.read(text, CH?.body?.table?.() || []) : null; return r && !r.error ? {...r, n:B.count(r.shape)} : null; },   // a whole body as text (ui/body-code.js); null: none, or one with a mistake
+    // 2026-12-24 for whom a pasted body is (the code, the message's words, a body we know: the game's, then the players'), and its sliders as the Body Sliders page names them
+    bodyWhose:(r, text, code)=>{ const B = window.BodyCode, presets = [0, 1].map(n=>{ try { return (CH?.body?.presets?.(n) || []).filter(p=>!/booty|boob|thicc|\u{1F351}|\u{1F346}/iu.test(p.name || '')); } catch { return []; } });
+      return B?.whose ? B.whose(r, text, code, {table:CH?.body?.table?.() || [], presets}) : null; },
+    bodyList:shape=>window.BodyPage?.list && CH?.body ? window.BodyPage.list(bodyHost(), shape) : null,
     partName:(n, x)=>lbAt('partName', n, x) || '', partPic:(n, x, ico)=>lbAt('partPic', n, x, ico) || '',   // hair, beards, tattoos, the body's sliders
     wearSet:(n, set)=>window.LookBuilder?.take ? window.LookBuilder.take(lbHost(), n, 'set', set) : {ok:false}, person:(n, look, o)=>window.LookBuilder?.take ? window.LookBuilder.take(lbHost(), n, 'person', {...o, look}) : {ok:false},
     hasLook:(n, id)=>!!lbAt('hasLook', n, id), lookOwn:(n, id)=>lbAt('own', n, id) || null, pic:(n, id, ico)=>lbAt('pic', n, id, ico) || '', facePic:(n, id)=>lbAt('facePic', n, id) || '',
@@ -3027,8 +3027,8 @@
       oldWear:n=>oldWearOf(n),   // 2026-12-23 ONEFIG: an outfit worn the old way (Wear now of the Outfits page, over a look): its pieces, for the figure only
       // (2026-12-23, whole rounds played live: only the face of a person taken is that person's face too: the row's 'took')
       npcOn:(n, npc)=>{ const on = new Set(rowOf('characters', n)?.pieces || []), F = npc?.face?.length ? npc.face : [...(npc?.hair || []), ...(npc?.body || [])]; return F.length > 0 && F.every(k=>on.has(String(k[0]).toLowerCase())); },   // 2026-12-23: an NPC built from IDs (or an exact street person) is on: every piece of the face
-      took:n=>rowOf('characters', n)?.took || null,   // 2026-12-23 SHARE: the part of a person on now (Take from this NPC), for the share code
-      lookNow:n=>{ const r = rowOf('characters', n), now = r?.now; return r?.took && (r.took.parts || []).includes('face') ? String(r.took.look || '') : now && now !== 'own' && now !== 'mixed' ? now : ''; }, shown:()=>edCat === 'lookbuilder',
+      took:n=>rowOf('characters', n)?.person ? null : rowOf('characters', n)?.took || null,   // 2026-12-23 SHARE: the part of a person on now (Take from this NPC), for the share code
+      lookNow:n=>{ const r = rowOf('characters', n), now = r?.now; return r?.person ? '' : r?.took && (r.took.parts || []).includes('face') ? String(r.took.look || '') : now && now !== 'own' && now !== 'mixed' ? now : ''; }, shown:()=>edCat === 'lookbuilder',
       wearNow:LW && selected !== LIB ? lbWear : null, wearNowAsked:n=>LW ? LW.get(n) : null,
       npcCard:async (who, id)=>MOCK ? Array.isArray(id) ? null : await window.SaveDemoDetect?.card?.({who, id}) : await request('npc_card', Array.isArray(id) ? {who, kits:id} : {who, id}),   // a look's clothes, piece by piece, or those of an NPC from IDs (engine/npc_card.py)
       refusal:e=>{ if (!PC?.refusal(e)) return null; const x = {...PC.norm(e), raw:e}; return {...x, text:PC.whyOf(x), item:prepItem(x)}; }, late:x=>PC?.lateLine(x) || '', review:()=>PC?.reveal(),
@@ -4009,7 +4009,7 @@
     // 2.1.8: a picture the page ships itself (ui/vehicles: the owner's own, the Buzzard (Armed version) card's), never a catalog one;
     // 2.1.11: ui/npcwear, an NPC clothes piece's (Save Garage's pictures, ui/npcwear-art.js)
     const gtp = (kind === 'g' || kind === 'share') && /^[0-9a-f]{8}$/.test(String(item?.gt || '')) ? window.NpcData?.photo?.(item.gt, item.model || '') : null;   // 2026-12-24 Custom Build: the exact photo of the piece (ui/npc-data.js), credited under it
-    const href = gtp?.href && /^pic\/(?:gt\/[0-9a-f]{8}|x\/[a-z0-9_]{1,96})\.webp$/.test(gtp.href) ? gtp.href : /^(?:vehicles\/[a-z0-9-]{1,48}|npcwear\/(?:lucia|jason)-[0-9a-f]{8})\.webp$/.test(item?.uiPic || '') && !picGone(item.uiPic) ? item.uiPic : sg ? `pic/sg/${item.sg}.webp` : stem && item.credit && v && /^[a-z0-9_]{1,48}$/.test(stem) && !(kind === 'g' && picGone('g/' + stem)) ? `pic/${kind === 'v' && item.pk === 's' ? 's' : kind}/${stem}.webp?v=${v}${pv}` : '';   // 0.8.4: a standout's own photo (pic/s)
+    const href = gtp?.href && /^pic\/(?:p\/[0-9a-f]{16}|gt\/[0-9a-f]{8}|x\/[a-z0-9_]{1,96})\.webp$/.test(gtp.href) ? gtp.href : /^(?:vehicles\/[a-z0-9-]{1,48}|npcwear\/(?:lucia|jason)-[0-9a-f]{8})\.webp$/.test(item?.uiPic || '') && !picGone(item.uiPic) ? item.uiPic : sg ? `pic/sg/${item.sg}.webp` : stem && item.credit && v && /^[a-z0-9_]{1,48}$/.test(stem) && !(kind === 'g' && picGone('g/' + stem)) ? `pic/${kind === 'v' && item.pk === 's' ? 's' : kind}/${stem}.webp?v=${v}${pv}` : '';   // 0.8.4: a standout's own photo (pic/s)
     const glyph = kind === 'v' || kind === 'c' || kind === 'm' || (kind === 'share' && item?.cls) ? ICONS[CLASS_ICON[item?.cls] || 'car'] : kind === 'g' ? ICONS[item?.icon] || ICONS.shirt : kind === 'share' ? ICONS.shirt : kind === 'k' || kind === 'd' ? ICONS.save : kind === 't' || kind === 'h' ? ICONS.user : ICONS.weapon;
     // 2026-12-06: a big outfit picture (the Outfits page's character stage) shows the whole figure, 360x689 as photographed
     const tall = kind === 'o' && big && !stage;
@@ -4095,7 +4095,7 @@
   let lastCredit = {id:'',at:0};
   async function openCredit(kind, id, label) {
     const k = kind + ':' + id, now = Date.now();
-    if (!/^[vwcrmgthi]$/.test(kind) || !/^[a-z0-9_]{1,48}$/.test(id) || (lastCredit.id === k && now - lastCredit.at < 1500)) return;   // 2.1.3 'i': six.mics.dev (Build from IDs)
+    if (!/^[vwcrmgthia]$/.test(kind) || !/^[a-z0-9_]{1,48}$/.test(id) || (lastCredit.id === k && now - lastCredit.at < 1500)) return;   // 2.1.3 'i': six.mics.dev (Build from IDs)
     lastCredit = {id:k,at:now};
     if (MOCK) { toast(tv('picCreditDemo',{credit:label})); return; }
     try { await request('open_credit',{kind,id}); toast(t('picCreditOpened')); }
@@ -6106,7 +6106,7 @@
   // 2.1.8 Trial: what My saves (ui/mysaves.js) gets of this page
   function mysavesHost() {
     return {t, tv, esc, icon, heading, render, face, toast, mock:MOCK, phone:PHONE, blocked:()=>blocked(), state:()=>state, job:()=>state?.job || null,
-      when:n=>gameTime(n), day:n=>Number(n) > 0 ? cmTime(n) : '', err:code=>copy().errors?.[code] || '', kind:k=>kindLabel(k),
+      when:n=>gameTime(n), day:n=>Number(n) > 0 ? cmTime(n) : '', near:n=>nearTime(n), err:code=>copy().errors?.[code] || '', kind:k=>kindLabel(k),
       request:(a, b)=>request(a, b), perform:(a, b)=>perform(a, b), scenario:id=>setScenario(id), leaveOk:again=>{ if (leavePass || !leaveCount()) return true; leaveOk(null, ()=>{ leavePass = true; try { again?.(); } finally { leavePass = false; } }); return false; }, find:s=>root.querySelector(s),
       nav:where=>{ openDd = ''; if (where === 'mysaves' || where === 'libedit') view = where; else { view = ''; editFirst = true; editAgain = where === 'edit' && !!state?.readyToUpload; } },   // 2.1.11: libedit, editFirst
       fresh:()=>{ draftVersion = ''; sentDrop = false; },   // 2026-12-23 EDITAGAIN: a kept save was opened: the page takes it as it is, 0 changes (a copy that is the same as the save before kept the old picks: "throw away" threw nothing away)
@@ -8114,7 +8114,9 @@
     // 2026-12-16 (part G): the first Outfit studio answer of a cold engine takes 20-25 s on a busy PC (code audit B4), its checks
     // and a pasted code up to 40 s. A request that times out or finds no engine is request_failed, never the DOMException's
     // number (the studio showed "23")
-    const wait = action === 'pick_folder' ? 900000 : action === 'open_dropped' ? 180000 : /^(comm_(share|photo|list|card|like|report|delete|moderate)|friend_(send|delete)|testing(_plan|_make)?)$/.test(action) ? 180000 : /^(outfit_studio|prepare_check)$/.test(action) ? 90000 : /^(outfit_editor_check|share_apply)$/.test(action) ? 40000 : 15000;
+    // 2026-12-24: Custom Build asks for its lists all at once at the first look, beside the studio's own reading: 15 s were too few for the big list on a
+    // busy PC ("The list of parts could not be read"). Longer costs nothing: a program that is gone answers at once
+    const wait = action === 'pick_folder' ? 900000 : action === 'open_dropped' ? 180000 : /^(comm_(share|photo|list|card|like|report|delete|moderate)|friend_(send|delete)|testing(_plan|_make)?)$/.test(action) ? 180000 : /^(outfit_studio|prepare_check|all_\w+|look_parts|barber|tattoos|cosmetics|characters_looks)$/.test(action) ? 90000 : 40000;
     let response;
     try { response = await fetch(`/api/${action}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(wait)}); }
     catch (e) { throw {code:'request_failed',detail:e?.name === 'TimeoutError' ? 'timeout' : ''}; }
@@ -8300,6 +8302,9 @@
     job:()=>state?.job || null, body:patchBody, sig:()=>JSON.stringify(patchBody()), ask:b=>request('prepare_check', b), errorText,
     item:prepItem, refOf:prepRef, pic:(kind, n, id)=>kind === 'oe' ? pieceArt(n, {pic:oePiece(n, id)?.pic || '', item:id}) : '', drop:prepDrop,
     pieceName:kit=>LW?.info(0, kit)?.name || LW?.info(1, kit)?.name || NW?.name(kit) || '',
+    // 2026-12-24 one of the game's people on whole (Custom Build): their name for the line of what may go later; a place of the big list in the user's words
+    person:n=>{ try { const A = window.LookBuilder?.api, P = A?.S?.h ? A.personOn(A.S.h, n) : null; return P?.person && !P.part ? P.name : ''; } catch { return ''; } },
+    placeName:key=>{ try { return window.NpcPlaces?.placeName?.(window.LookBuilder?.api?.S?.h || {t, tv, esc}, key) || ''; } catch { return ''; } },
     pieceOff:(n, slot, id)=>oePut(n, slot, (basket.oedit[n].get(slot)?.kits || []).filter(k=>k[0] !== id)),
     keepOnly:(n, slot, keep, gone)=>{ let had = false; oePut(n, slot, (basket.oedit[n].get(slot)?.kits || []).filter(([id])=>id !== gone || (keep === gone && !had && (had = true)))); },
     show:prepShow, fx:()=>fxHost(), quiet:()=>csLive(), running:()=>running() || exited || quitting, test:()=>({basket, fixAuto, LW, NW, CH, draft}),   // test: the page's self-test only (ui/selftest.fixit.cjs)
@@ -9024,6 +9029,7 @@
     if (/^sv[A-Z]/.test(action) && window.Services?.action(action, el, svHost())) return;   // 2.1.23 the smart connection (ui/services.js)
     if (action === 'garlicSite') { void openGarlicSite(); return; }
     if (action === 'openDiscord') { void openDiscord(); return; }
+    if (action === 'openCredits') { void openCredit('a','credits',t('aboutCredits')); return; }
     if (action === 'keyReopen') { void reopenLogin(); return; }
     if (action === 'keyKeep') { void keepKey(); return; }
     if (action === 'console') { void perform('console',{host:consoles[Number(el.dataset.index)].host}); return; }

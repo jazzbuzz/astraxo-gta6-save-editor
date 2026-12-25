@@ -361,7 +361,7 @@
 @container sto (max-width:1100px) and (min-width:801px){.sto-cats{max-height:var(--sto-fig);gap:1px}.sto-cat{min-height:28px;padding:2px 6px;font-size:11px}}
 /* 2026-12-23 FRAME (the lead: the short lines on the figure must not lie over the face or chin with the Head camera): at the room's lower
    edge above the view buttons, two lines at most (whole on pointing or focus), their x to close */
-.sto .lkb-lines{bottom:54px}
+.sto .lkb-lines{bottom:calc(var(--vh,36px) + 18px)}
 .sto .lkb-say{max-height:none;overflow:visible;padding:6px 30px 6px 10px}
 .sto .lkb-say .lkb-msg,.sto .lkb-lines>p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:1.3}
 .sto .lkb-say:is(:hover,:focus-within) .lkb-msg,.sto .lkb-lines>p:is(:hover,:focus-within){display:block;overflow:visible}
@@ -382,7 +382,7 @@
 }
 @container lkbstage (max-width:559.9px){.sto .lkb-lines>p{-webkit-line-clamp:1}}   /* (no free corner in a narrow room: one line under the feet, the whole of it on pointing) */
 @container lkbstage (min-width:560px) and (min-height:560px){
-  .sto .lkb-stage .lkb-lines{left:12px;bottom:54px;width:calc(30% - 20px);max-width:none;align-items:stretch}
+  .sto .lkb-stage .lkb-lines{left:12px;bottom:calc(var(--vh,36px) + 18px);width:calc(30% - 20px);max-width:none;align-items:stretch}
   .sto .lkb-say .lkb-msg,.sto .lkb-lines>p{-webkit-line-clamp:4}
 }
 @container lkbstage (min-width:740px) and (min-height:700px){.sto .lkb-say .lkb-msg,.sto .lkb-lines>p{-webkit-line-clamp:7}}

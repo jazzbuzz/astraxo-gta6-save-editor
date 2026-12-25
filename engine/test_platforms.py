@@ -955,6 +955,10 @@ unix_hidden = set(mh.group(1).split()) if mh else set()
 check(len(win_data) > 30 and len(win_hidden) > 15, 'the Windows build list was read (%d data entries, %d modules)' % (len(win_data), len(win_hidden)))
 check(unix_data == win_data, 'Mac/Linux app: the same data files as the Windows build (%d)' % len(unix_data),
       'only one side has: %s' % sorted(unix_data ^ win_data))
+# 2026-12-25 (the first trial build of 2.4.0 had none of the people's and the tattoos' pictures): every list and every picture folder of engine/rims is in the lists of both
+_rims = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rims')
+_left = [d for d in sorted(os.listdir(_rims)) if not any(x == 'engine/rims/' + d or x.startswith('engine/rims/' + d + '/') for x, _ in win_data)] if os.path.isdir(_rims) else []
+check(not _left, 'the build takes every list and every picture folder of engine/rims', _left)
 check(unix_hidden == win_hidden, 'Mac/Linux app: the same built-in modules as the Windows build (%d)' % len(unix_hidden), sorted(unix_hidden ^ win_hidden))
 check(win_collect == {'cryptography'} and '--collect-all cryptography' in unix, 'Mac/Linux app: cryptography collected whole, as on Windows')
 check(win_exclude and mx and set(mx.group(1).split()) == win_exclude, 'Mac/Linux app: the same modules left out as on Windows (%s)' % ', '.join(sorted(win_exclude)),

@@ -338,7 +338,10 @@ def _barber_read(b):
     h = hashlib.sha256(b).digest()
     if ('bread', h) not in _W:
         BB, _ = app._barber_mod()
-        _W['bread', h] = BB.read(b)
+        r = _W['bread', h] = BB.read(b)
+        for c in r['characters']:                            # (as /api/barber sends it, app.barber_read: a colour that would be refused is not offered)
+            if (c.get('lookHair') or {}).get('recolour') and not c['problem'] and not app._takes_colour(BB, b, c, r['offer']):
+                c['lookHair'] = dict(c['lookHair'], recolour=False)
     return json.loads(json.dumps(_W['bread', h]))
 
 
@@ -724,6 +727,13 @@ def w_combo(task):
             first = b
         if back == b or back == rebuilt(b) or back in (first, rebuilt(first)):
             res['undo'] = 'exact'
+        elif _two_on_a_layer(first, back):
+            # the look records but for that are the first ones; whatever else moved must be allowed by its own rule (the Barber's new item numbers)
+            mid = with_looks_of(first, back)
+            rest = 'exact' if back in (mid, rebuilt(mid)) else undo_kind(mid, back, rows, bread, uhair, risk | set(looks), looks)
+            res['undo'] = 'same: but for the second value of a slider that held two' if rest.startswith(('exact', 'same')) else rest
+            if not rest.startswith(('exact', 'same')):
+                bad('undo is not the first bytes', rest)
         else:
             res['undo'] = undo_kind(first, back, rows, bread, uhair, risk | set(looks), looks)
             if not res['undo'].startswith(('exact', 'same')):
@@ -869,6 +879,38 @@ def _same_items(t0, t1, b, back, uhair, two, parsed=None):
         return ', '.join(sorted(notes | {'the Barber’s rows at another place'}))
     except Exception:                                        # noqa: BLE001
         return None
+
+
+def with_looks_of(b, other):
+    """The save b with the look section of the other one, everything else its own."""
+    import characters as C
+    _, money, _, _ = _engine()
+    ents, secs, gaps, head, tail = money._load(b)
+    secs[money._sec(ents, C.SEC)] = C._section(other)
+    return money._rebuild(head, [list(e) for e in ents], secs, gaps, tail)
+
+
+def _two_on_a_layer(b, back):
+    """2026-12-24: a save that holds two values of one slider in a look record (two kits on a layer, both written: 20261224-124305, a morning of face
+    experiments): the sliders' writer leaves one value a slider, so an undo brings the one the page showed and not the other. True when only such second kits
+    are missing in the look records (the caller looks at the other sections)."""
+    import characters as C
+    s0, s1 = C._section(b), C._section(back)
+    if sections(b)[0] != sections(back)[0]:
+        return False
+    hit = False
+    for inv in (0, 1):
+        a, z = C._state(s0, inv), C._state(s1, inv)
+        for r, kits in a['kits'].items():
+            now = z['kits'].get(r)
+            if now == kits:
+                continue
+            layers = collections.Counter(C.CL.SHAPE_LAYER.get(k) for k, _ in kits if k in C.CL.SLIDER_KITS)
+            out = [k for k, _ in kits if k not in {x for x, _ in now or ()}]
+            if not now or sorted(x for x in kits if x[0] not in out) != sorted(now) or not all(layers[C.CL.SHAPE_LAYER.get(k)] > 1 for k in out):
+                return False
+            hit = True
+    return hit
 
 
 def undo_kind(b, back, rows, bread, uhair, risk=(), looks=()):

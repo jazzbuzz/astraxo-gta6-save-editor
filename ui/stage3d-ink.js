@@ -9,6 +9,7 @@
 //                                             another one); clothes: the roots of what is worn, which hang in the body and are no skin
 //   await ink.set(who, [{id, zone}])            as in ink.js       .step(1)   at once, without the fade
 import {Ink} from './body3d/ink.js';
+export {InkMap} from './stage3d-inkmap.js';                                    // (2026-12-24: where the game has them; this file: the few its list does not place)
 
 const JOINTS = {neck_01: 'SKEL_Neck1', head: 'SKEL_Head'};
 for (const [s, S] of [['l', 'L'], ['r', 'R']]) for (const [k, g] of [['upperarm', 'UpperArm'], ['lowerarm', 'Forearm'], ['hand', 'Hand'], ['thigh', 'Thigh'], ['calf', 'Calf'], ['foot', 'Foot']]) JOINTS[`${k}_${s}`] = `SKEL_${S}_${g}`;
@@ -39,7 +40,12 @@ export class GameInk extends Ink {
       const H = globalThis.Stage3DFit?.home || (a => a), p = H(o.geometry.attributes.position), n = H(o.geometry.attributes.normal), P = new Float32Array(p.count * 3), N = new Float32Array(p.count * 3);   // (the rest points: the body sliders move the skin, ui/stage3d-body.js)
       for (let i = 0; i < p.count; i++) { P.set([p.getX(i) * DM, p.getY(i) * DM, p.getZ(i) * DM], i * 3); N.set([n.getX(i), n.getY(i), n.getZ(i)], i * 3); }
       o.geometry.setAttribute('inkAt', new this.T.BufferAttribute(P, 3));
-      for (const m of [].concat(o.material)) { m.onBeforeCompile = s => this.paint(s); m.customProgramCacheKey = () => 'stage3d-ink'; m.needsUpdate = true; }
+      // (2026-12-24 beside ui/stage3d-inkmap.js on the same skin: each layer adds its own lines and leaves the other's)
+      for (const m of [].concat(o.material)) {
+        m.userData ||= {}; if (m.userData.s3dInk === this) continue;
+        const before = m.onBeforeCompile, key = m.customProgramCacheKey; m.userData.s3dInk = this;
+        m.onBeforeCompile = (s, r) => { before?.call(m, s, r); this.paint(s); }; m.customProgramCacheKey = () => (key ? key.call(m) : '') + '|stage3d-ink'; m.needsUpdate = true;
+      }
       return {P, N};
     });
     const join = k => { const out = new Float32Array(all.reduce((a, x) => a + x[k].length, 0)); let i = 0; for (const x of all) { out.set(x[k], i); i += x[k].length; } return out; };

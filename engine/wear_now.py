@@ -62,7 +62,7 @@ from sgx164 import charlooks as CL
 
 WHO, WORN = NW.WHO, NW.WORN
 HEX = re.compile(r'[0-9a-f]{8}')
-MOST = 24                                  # pieces in one request for a character (the page's draft holds fewer)
+MOST = 60                                  # pieces in one request for a character (2026-12-24 ANY PIECE: the page's draft, up to npcwear.KITS_MAX)
 SAFE = frozenset('%08x' % k for k in NO.PRESET_SLOTS)
 SEEN_AT = {'7b3dc03d': 'f5da1b9e'}         # Jason's black sports gloves (outfiteditor.PS5_SEEN): no list gives them a place
 UNDER = frozenset({'75eb6957', '3edc3c10'})   # underwear, bras and base layers: 'only' leaves them on
@@ -123,8 +123,22 @@ def _wearable(nth, s, kit):
         return False
     if _place(nth, s, kit):
         return True
+    if _drawn_piece(kit):
+        return True
     import anypiece
     return anypiece.garment(kit)
+
+
+_DRAWN = ('piece', 'animal', 'whole')             # (not body hair: the own look holds it, as the hands and feet: headcodes.PLACES)
+
+
+def _drawn_piece(kit):
+    """2026-12-24 ANY PIECE: a kit of the game's drawing records at a place of clothes, gear, damage, animal or demon parts or whole bodies
+    (drawings.part_of), never a head part (headcodes.PLACES: look_parts writes and takes those): one can take it off here."""
+    import drawings as DR
+    import headcodes as HC
+    p = DR.place(kit)
+    return bool(p) and p not in HC.PLACES and DR.part_of(p) in _DRAWN and DR.has(kit)
 
 
 def _state(secs, ia, ii, nth):
@@ -134,24 +148,42 @@ def _state(secs, ia, ii, nth):
         raise WearError(e.code, '', WHO[nth])
 
 
+def _all(n, s, kits):
+    """2026-12-24 ANY PIECE: [[kit, state, slot or None, place or None]] of every piece worn that is no head part (headcodes.PLACES), in the
+    outfit's order: slot the wardrobe slot (as 'on' has it, else the piece's own: npcwear.piece), place the game's place (drawings.place)."""
+    import anywear
+    import drawings as DR
+    import headcodes as HC
+    out = []
+    for k, st in kits:
+        p = DR.place(k) or HC.place_of(WHO[n], k) or anywear.listed(k, st)     # (2026-12-25: a shop's piece without a record: the place of the list)
+        if p in HC.PLACES:
+            continue
+        sl = _place(n, s, k) or (NW.piece(k) or {}).get('slot') or None
+        out.append([k, st, sl, p or None])
+    return out
+
+
 def read(b):
     """[{'inv', 'who', 'problem' (None | 'layout' | 'not_worn'), 'from' (_base's how), 'look' (another character's pieces are in it),
-    'on': [[kit, state, place or None]] the clothes that stay on or can come off, 'rest' (how many other kits)}]. Read only."""
+    'on': [[kit, state, place or None]] the clothes that stay on or can come off, 'rest' (how many other kits), 'all' (2026-12-24, _all):
+    [[kit, state, slot or None, place or None]] every piece worn that is no head part}]. Read only."""
     ND._fresh(WearError)
     try:
         _, secs, _, _, _, ia, ii = NW._sections(b)
     except NW.NpcWearError:
-        return [{'inv': n, 'who': WHO[n], 'problem': 'layout', 'from': None, 'look': False, 'on': [], 'rest': 0} for n in (0, 1)]
+        return [{'inv': n, 'who': WHO[n], 'problem': 'layout', 'from': None, 'look': False, 'on': [], 'rest': 0, 'all': []} for n in (0, 1)]
     out = []
     for n, who in enumerate(WHO):
         try:
             s = _state(secs, ia, ii, n)
             kits, how = _base(secs[ia], s, n)
         except WearError as e:
-            out.append({'inv': n, 'who': who, 'problem': e.code, 'from': None, 'look': False, 'on': [], 'rest': 0})
+            out.append({'inv': n, 'who': who, 'problem': e.code, 'from': None, 'look': False, 'on': [], 'rest': 0, 'all': []})
             continue
         on = [[k, st, _place(n, s, k)] for k, st in kits if _wearable(n, s, k)]
-        out.append({'inv': n, 'who': who, 'problem': None, 'from': how, 'look': bool(ND.N.pieces(who, kits)), 'on': on, 'rest': len(kits) - len(on)})
+        out.append({'inv': n, 'who': who, 'problem': None, 'from': how, 'look': bool(ND.N.pieces(who, kits)), 'on': on, 'rest': len(kits) - len(on),
+                    'all': _all(n, s, kits)})
     return out
 
 
@@ -225,19 +257,29 @@ def _norm(wants):
     out = {}
     for w in wants:
         inv = w.get('inv') if isinstance(w, dict) else None
-        if type(inv) is not int or inv not in (0, 1) or inv in out or set(w) - {'inv', 'on', 'off', 'only'}:
+        if type(inv) is not int or inv not in (0, 1) or inv in out or set(w) - {'inv', 'on', 'off', 'only', 'stack', 'keep', 'cover', 'settle', 'stay', 'loose'}:
             raise WearError('bad_request')
         on, off, only = w.get('on') or [], w.get('off') or [], w.get('only', False)
         if isinstance(on, list) and len(on) > MOST:
             raise WearError('too_many', '', WHO[inv])
+        keep, cover = w.get('keep') or [], w.get('cover') or []   # 2026-12-24 ANY PIECE (engine/anywear.py, the seats): kits worn that no
+        #                                            piece of 'on' takes off by its wardrobe place, and the slots other writers cover in the same Prepare
+        stay = w.get('stay') or []                    # 2026-12-24 (anywear): kits worn already that this very request asks for: 'only' leaves them on
+        loose = w.get('loose') or []                  # 2026-12-25 (anywear): kits of 'off' that nobody has a place of (a pasted code, a costume piece): the player
+        #                                            asked for each by name, and none of them is a look's own piece or a head part: they come off too
+        if not all(isinstance(x, list) for x in (keep, cover, stay, loose)) or not all(isinstance(x, str) and HEX.fullmatch(x) for x in keep + cover + stay + loose):
+            raise WearError('bad_request', '', WHO[inv])
         if type(only) is not bool or not isinstance(on, list) or not isinstance(off, list) or len(off) > NW.KITS_MAX \
-                or not (on or off) or not all(isinstance(x, (list, tuple)) and len(x) == 2 and all(isinstance(y, str) and HEX.fullmatch(y) for y in x) for x in on) \
+                or not (on or off or only and 'cover' in w or w.get('settle') is True) or not all(isinstance(x, (list, tuple)) and len(x) == 2 and all(isinstance(y, str) and HEX.fullmatch(y) for y in x) for x in on) \
                 or not all(isinstance(x, str) and HEX.fullmatch(x) for x in off):
             raise WearError('bad_request', '', WHO[inv])
         kits = [k for k, _ in on]
+        stack = w.get('stack') or []                  # 2026-12-24 ANY PIECE: ids of 'on' that go on beside what is worn at their place (anywear)
+        if not isinstance(stack, list) or not all(isinstance(x, str) for x in stack) or not set(stack) <= set(kits):
+            raise WearError('bad_request', '', WHO[inv])
         if len(set(kits)) != len(kits) or set(kits) & set(off):
             raise WearError('bad_request', '', WHO[inv])
-        out[inv] = {'on': [(k, st) for k, st in on], 'off': list(dict.fromkeys(off)), 'only': only}
+        out[inv] = {'on': [(k, st) for k, st in on], 'off': list(dict.fromkeys(off)), 'only': only, 'keep': set(keep), 'cover': set(cover), 'stay': set(stay), 'loose': set(loose) & set(off)}
     return out
 
 
@@ -323,10 +365,11 @@ def _best_way(ev):
     return lambda h: (shown.get(h) or [None])[0] or model.get(h) or guess.get(h) or (OB.tryonpieces.BY_ID.get(h) or {}).get('state') or '%08x' % OE.BASE
 
 
-def ask(b, nth, kits):
+def ask(b, nth, kits, exact=False):
     """What "Wear it now" says of single pieces in this save, before anybody picks one (the paste box, the share codes): {kit: (state, why)}
     of [(kit, state or None)]: the asked way of wearing where it takes it, else the wardrobe pages' own for this save; why it can't go on
-    (REFUSED) or None. {} for a save this module can't read (it says so itself when a piece is put on). Read only."""
+    (REFUSED) or None. {} for a save this module can't read (it says so itself when a piece is put on). Read only. exact (2026-12-24, anywear):
+    only the asked way of wearing (its why when it is refused there)."""
     try:
         ND._fresh(WearError)
         _, secs, _, _, _, ia, ii = NW._sections(b)
@@ -341,7 +384,7 @@ def ask(b, nth, kits):
         if p and p['body'] == WHO[nth]:                     # an NPC piece: its drawing record's ways
             out[k] = (st if st in p['states'] else '%08x' % OE.BASE if '%08x' % OE.BASE in p['states'] else p['states'][0], None)
             continue
-        for x in dict.fromkeys(y for y in (st, now.get(k), best(k)) if y):
+        for x in dict.fromkeys(y for y in ((st,) if exact and st else (st, now.get(k), best(k))) if y):
             why = None if now.get(k) == x else _why_not(nth, ev, cat, rows, k, x)
             out[k] = (x, why)
             if why is None:
@@ -446,14 +489,14 @@ def _plan(ents, secs, ia, ii, nth, w, again, before=None):
         if why or not (place[k] or k in now):
             raise WearError(why or 'npc_only', k, who, place[k])
     for k in w['off']:
-        if k in now and not _wearable(nth, s, k):
+        if k in now and not _wearable(nth, s, k) and k not in w.get('loose', ()):
             raise WearError('look_piece', k, who)
     at = {}                                 # {place: the pieces that go on there}
     for k, _ in w['on']:
         if place[k] is None:                # worn already, and nobody knows its place: it takes nothing off
             continue
         for z in at.get(place[k], ()):
-            if not _share(k, z):
+            if not _share(k, z) and not (k in w.get('keep', ()) and z in w.get('keep', ())):
                 raise WearError('slot_twice', k, who, place[k])
         at.setdefault(place[k], []).append(k)
     try:
@@ -467,17 +510,21 @@ def _plan(ents, secs, ia, ii, nth, w, again, before=None):
             raise WearError('never_together', k, who, place[k])
 
     def goes(k):                            # a piece worn now that comes off
-        if k in on or not _wearable(nth, s, k):
+        if k in on or not _wearable(nth, s, k) and k not in w.get('loose', ()):
             return False
+        if k in w.get('stay', ()):          # (asked for, and on already)
+            return k in gone
         p = _place(nth, s, k)
+        if k in w.get('keep', ()):          # (the seats keep it: a hat beside a bandana, a watch beside a bangle)
+            return k in gone or w['only'] and p not in UNDER
         return k in gone or w['only'] and p not in UNDER or bool(p) and (any(not _share(k, z) for z in at.get(p, ())) or any((p, x) in never for x in at))
     kits = [(k, on[k] if k in on and k not in ours else st) for k, st in base if not goes(k)]
     have = {k for k, _ in kits}
     kits += [(k, st) for k, st in w['on'] if k not in ours and k not in have]
-    if not kits and not npc:
+    if not kits and not npc and not w.get('cover'):
         raise WearError('nothing_left', '', who)
     if w['only']:                           # 2026-12-23 shoes alone with 'only' left 10 of 16 characters bare: legs (and Lucia's chest) must stay covered
-        ps = {_place(nth, s, k) for k, _ in kits} | {NW.PIECES[k]['slot'] for k in ours}
+        ps = {_place(nth, s, k) for k, _ in kits} | {NW.PIECES[k]['slot'] for k in ours} | set(w.get('cover', ()))
         if not ps & LEGS or nth == 0 and not ps & CHEST:
             raise WearError('nothing_left', '', who)
     if len(kits) + len(ours - have) > NW.KITS_MAX:
@@ -596,7 +643,7 @@ def _verify(b, out, plans, want, ia, ii):
                 if x['where'] == 'wardrobe' and x['worn']:
                     mine.setdefault('%08x' % x['item'], []).append(x)
             if s['ptr'] != (WORN, WORN) or s['worn'][1] != p['kits'] or len(have) != len(p['kits']) or s['cache'][1] != old['cache'][1] \
-                    or ND.N.pieces(who, p['base']) != ND.N.pieces(who, p['kits']) or set(want[n]['off']) & (set(have) | set(mine)) \
+                    or ND.N.pieces(who, [x for x in p['base'] if x[0] not in want[n].get('loose', ())]) != ND.N.pieces(who, p['kits']) or set(want[n]['off']) & (set(have) | set(mine)) \
                     or any(have.get(k) != st or int(k, 16) in s['closet']['owned'] and (len(mine.get(k, ())) != 1 or mine[k][0]['state'] != int(st, 16))
                            for k, st in on.items()):
                 raise WearError('verify_failed', 'worn', who)

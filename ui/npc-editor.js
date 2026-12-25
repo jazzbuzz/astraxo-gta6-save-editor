@@ -169,7 +169,7 @@
     const d = el?.dataset || {};
     switch (name) {
       case 'nlfAdult': { const Dt = D(); if (!Dt) return true;
-        if (Dt.adult()) { const st = L(); if (st?.msg) st.msg = null; Dt.setAdult(h, false); return true; }      // (off: no line may name such a piece any more)
+        if (Dt.adult()) { const st = L(); if (st?.msg) st.msg = null; LB()?.api?.drop18?.(h); Dt.setAdult(h, false); return true; }      // (off: no line may name such a piece any more)
         const yes = () => Dt.setAdult(h, true);
         if (window.AskBox) window.AskBox.ask({text:h.t('nl18Ask'), ok:h.t('nl18Yes')}, yes); else yes();
         return true; }

@@ -368,10 +368,9 @@ window.AIDetect = ctx => {
     return `<svg class="${cls}" viewBox="${fmtBox([cx - side / 2, cy - side / 2, side, side])}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${p.url ? `<image href="${esc(p.url)}" width="${p.w}" height="${p.h}"/>` : ''}</svg>`;
   }
   const picOf = c => window.AIDetectPic(c || {}, h=>typeof ctx.face === 'function' ? ctx.face(h, c.who, c.look || c.id) : '');
-  const picCredit = c => { const P = picOf(c); return P.credit ? `<small class="ad-pic-credit">${esc(P.credit)}</small>` : ''; };
-  function facePic(c, name, cls = 'ad-face', credit = true) {
+  function facePic(c, name, cls = 'ad-face') {
     const P = picOf(c);
-    return `<span class="${cls}" data-pic="${P.kind || 'none'}"><b>${esc(letters(name))}</b>${P.url ? `<svg viewBox="0 0 64 64" aria-hidden="true"><image href="${esc(P.url)}" width="64" height="64" preserveAspectRatio="xMidYMid slice"/></svg>` : ''}</span>${credit && P.credit ? `<small class="ad-pic-credit">${esc(P.credit)}</small>` : ''}`;
+    return `<span class="${cls}" data-pic="${P.kind || 'none'}"><b>${esc(letters(name))}</b>${P.url ? `<svg viewBox="0 0 64 64" aria-hidden="true"><image href="${esc(P.url)}" width="64" height="64" preserveAspectRatio="xMidYMid slice"/></svg>` : ''}</span>`;
   }
   const meter = m => `<span class="ad-meter ${esc(m.sure || 'low')}" role="img" aria-label="${esc(t('adSureWord'))}"><i style="width:${Math.round(Math.max(.06, Math.min(.96, Number(m.score) || 0)) * 100)}%"></i></span>`;
   const lookWho = m => m.who === 0 || m.who === 1 ? WHO[m.who] : WHO[whoNow()];
@@ -470,7 +469,7 @@ window.AIDetect = ctx => {
   }
   // one person: the picture and the name open the card, the button under them puts the person on in one click
   function tile(r, id, more = '', under = '') {
-    return `<div class="ad-mini"><button type="button" class="ad-mini-open" data-action="adOpen" data-who="${esc(r.who)}" data-id="${esc(r.id)}" id="${esc(id)}" aria-label="${esc(tv('adCodeOf', {name:r.name}) + '. ' + t('adOpenCard'))}">${facePic(r, r.name, 'ad-face', false)}<span class="ad-mini-t"><b>${esc(r.name)}</b>${more}${picCredit(r)}</span></button>${useBtn(r, id + '-use', 'small')}${under}</div>`;
+    return `<div class="ad-mini"><button type="button" class="ad-mini-open" data-action="adOpen" data-who="${esc(r.who)}" data-id="${esc(r.id)}" id="${esc(id)}" aria-label="${esc(tv('adCodeOf', {name:r.name}) + '. ' + t('adOpenCard'))}">${facePic(r, r.name, 'ad-face', false)}<span class="ad-mini-t"><b>${esc(r.name)}</b>${more}</span></button>${useBtn(r, id + '-use', 'small')}${under}</div>`;
   }
   function findBox() {
     seek();
@@ -611,11 +610,11 @@ window.AIDetect = ctx => {
     const canClothes = (d.wears || []).some(w=>w.can !== 'no' || w.like?.length), bl = blockedNow(), alone = d.only === 'clothes', hashes = codeRows(d.hashes, 'ad-h');
     return `<article class="ad-card" id="ad-card" aria-labelledby="ad-card-name">
       ${back}
-      <header class="ad-card-head">${facePic(d, d.name, 'ad-face big', false)}<div class="ad-card-t">
+      <header class="ad-card-head">${facePic(d, d.name, 'ad-face big')}<div class="ad-card-t">
         <h3 class="ad-card-name" id="ad-card-name">${esc(d.name)} ${trial()}</h3>
         ${d.other?.length ? `<p class="ad-small">${esc(tv('adAlso', {names:d.other.join(', ')}))}</p>` : ''}
         ${d.same?.length ? `<p class="ad-small ad-same" id="ad-same">${x('adSameFace')} ${d.same.map((y, i)=>`<button type="button" class="ad-chip" data-action="adOpen" data-who="${esc(d.who)}" data-id="${esc(y.id)}" id="ad-same-${i}">${esc(y.name)}</button>`).join(' ')}</p>` : ''}
-        <p class="ad-tags">${partChip(d)}<span class="ad-who-chip">${esc(SEX(n))}</span>${tested}</p>${picCredit(d)}</div></header>
+        <p class="ad-tags">${partChip(d)}<span class="ad-who-chip">${esc(SEX(n))}</span>${tested}</p></div></header>
       <section class="ad-sec ad-put" id="ad-put">
         <div class="ad-acts">${useBtn(d, 'ad-use', 'main')}${alone ? '' : `
           <button type="button" class="ad-btn" data-action="adOnly" data-only="face" id="ad-only-face"${bl ? ' disabled' : ''}>${ic('user')}${x('adOnlyFace')}</button>
@@ -626,8 +625,7 @@ window.AIDetect = ctx => {
         <p class="ad-line" id="ad-story">${st.line ? esc(st.line) : x('adStoryNone')}</p>
         ${st.where?.length ? `<p class="ad-small">${esc(tv('adWhere', {places:st.where.join(', ')}))}</p>` : ''}
         ${st.jobs?.length ? `<p class="ad-small">${esc(tv('adJobs', {jobs:st.jobs.join(', ')}))}</p>` : ''}
-        ${missions}
-        ${st.source ? `<p class="ad-src">${esc(tv('adSource', {src:st.source}))}</p>` : ''}</section>
+        ${missions}</section>
       ${alone ? '' : `<section class="ad-sec ad-codes" aria-labelledby="ad-code-h"><h4 class="ad-h4" id="ad-code-h">${ic('key')}${x('adCodeLine')}</h4>
         <code class="ad-npc-code" id="ad-npc-code">${esc(d.codes?.npc || '')}</code>
         <div class="ad-acts">${copyBtn(d.codes?.npc || '', 'ad-copy-npc', t('adCopyCode'))}</div>${hashes ? `<dl class="ad-rows" id="ad-hashes">${hashes}</dl>` : ''}</section>
@@ -637,7 +635,6 @@ window.AIDetect = ctx => {
       ${alone && hashes ? `<section class="ad-sec ad-codes" aria-labelledby="ad-hash-h"><h4 class="ad-h4" id="ad-hash-h">${ic('key')}${x('adHash')}</h4><dl class="ad-rows" id="ad-hashes">${hashes}</dl></section>` : ''}
       <section class="ad-sec" aria-labelledby="ad-wear-h"><h4 class="ad-h4" id="ad-wear-h">${ic('shirt')}${esc(tv('adWears', {name:d.name}))}</h4>
         ${wears ? `<div class="ad-grid">${wears}</div>` : `<p class="ad-small">${x('adWearsNone')}</p>`}</section>
-      ${d.credit?.length ? `<p class="ad-src" id="ad-credit">${esc(tv('adCredit', {src:d.credit.join(' · ')}))}</p>` : ''}
     </article>`;
   }
 

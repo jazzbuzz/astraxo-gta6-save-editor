@@ -96,6 +96,13 @@ js = (HERE.parent / 'ui' / 'app.js').read_text('utf-8')
 line = js[js.index('const patchBody = () =>'):]
 line = line[:line.index('\n')]
 sent = set(re.findall(r'\?\s*\{\s*([A-Za-z]+)\s*:', line)) - {'libName', 'repair'}     # libName/libMode: the library editor's own two; repair: inside a change
+# 2026-12-24: and what the Look builder's merge adds to that body (app.js lbExtra -> LookBuilder.aniMerge in ui/look-builder.js: 'maskWheel', 'changes', and
+# 'gameOutfits', the game's own outfits of ui/npc-wardrobe.js); only when app.js really hands its body to that merge
+lb = (HERE.parent / 'ui' / 'look-builder.js').read_text('utf-8')
+merge = lb[lb.index('  function aniMerge(b) {'):]
+merge = merge[:merge.index('\n  }\n')]
+check('lbExtra({slot:selected' in line and 'window.LookBuilder.aniMerge(b)' in js, "app.js hands Prepare's body to the Look builder's merge")
+sent |= set(re.findall(r'\bout\.([A-Za-z]+)\s*=', merge)) - {'changes'}     # 'changes' is the body's own list, not a part
 check(len(sent) >= 14 and sent <= set(app.PATCH_PARTS), 'every part the page can send is one the engine hands on', sent - set(app.PATCH_PARTS))
 check(set(app.PATCH_PARTS) <= sent, 'and the page can send every part the engine knows', set(app.PATCH_PARTS) - sent)
 

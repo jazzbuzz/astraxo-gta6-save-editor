@@ -136,9 +136,10 @@
         const r = layer ? regions(g) : null, hide = r ? maskFor(own, layer, from) : null;
         const c1 = U.s3dCover instanceof Uint8Array && U.s3dCover.length === g.getAttribute('position').count ? U.s3dCover : null;
         const c2 = U.s3dHat instanceof Uint8Array && U.s3dHat.length === g.getAttribute('position').count ? U.s3dHat : null;
+        const c3 = U.s3dNeck instanceof Uint8Array && U.s3dNeck.length === g.getAttribute('position').count ? U.s3dNeck : null;      // (2026-12-24 the head's own neck, where it stands out of a collar: stage3d.js coverHides)
         o.visible = U.sgHidden !== true && U.s3dNone !== true && !own.gone;   // s3dNone: stage3d-hair.js
         tuckOn(g, c1 && c1.tuck || null);          // (the body: only the foot in a shoe with a heel, footIn)
-        if (!hide && !c1 && !c2) {
+        if (!hide && !c1 && !c2 && !c3) {
           if (U.s3dCount != null) { g.index.array.set(all); g.index.needsUpdate = true; g.setDrawRange(0, Infinity); U.s3dCount = null; }
           continue;
         }
@@ -148,6 +149,7 @@
           const a = all[t], b = all[t + 1], c = all[t + 2];
           if (hide && hide[r[a]] && hide[r[b]] && hide[r[c]] && (!lies || (lies[a] && lies[b] && lies[c]))) { byMask++; continue; }
           if (cov && cov[a] && cov[b] && cov[c]) continue;
+          if (c3 && c3[a] && c3[b] && c3[c]) continue;
           keep[k++] = a; keep[k++] = b; keep[k++] = c;
         }
         g.index.needsUpdate = true;
@@ -355,9 +357,9 @@
   function tuckOn(g, t) {
     const pos = g.getAttribute('position'), was = pos.s3dTuck;
     if ((was ? was.now : null) === t) return;
-    const T = was || (pos.s3dTuck = {home: pos.clone(), now: null}), H = T.home, B = T.body;   // (B: the body sliders' move, body() below)
-    if (T.now) for (const i of T.now.at) pos.setXYZ(i, H.getX(i) + (B ? B[i * 3] : 0), H.getY(i) + (B ? B[i * 3 + 1] : 0), H.getZ(i) + (B ? B[i * 3 + 2] : 0));
-    if (t) for (let k = 0; k < t.at.length; k++) { const i = t.at[k]; pos.setXYZ(i, H.getX(i) + t.by[k * 3] + (B ? B[i * 3] : 0), H.getY(i) + t.by[k * 3 + 1] + (B ? B[i * 3 + 1] : 0), H.getZ(i) + t.by[k * 3 + 2] + (B ? B[i * 3 + 2] : 0)); }
+    const T = was || (pos.s3dTuck = {home: pos.clone(), now: null}), H = T.home, by = k => (T.body ? T.body[k] : 0) + (T.shape ? T.shape[k] : 0);   // (the body sliders' move, body() below, and the body's own shape, shape())
+    if (T.now) for (const i of T.now.at) pos.setXYZ(i, H.getX(i) + by(i * 3), H.getY(i) + by(i * 3 + 1), H.getZ(i) + by(i * 3 + 2));
+    if (t) for (let k = 0; k < t.at.length; k++) { const i = t.at[k]; pos.setXYZ(i, H.getX(i) + t.by[k * 3] + by(i * 3), H.getY(i) + t.by[k * 3 + 1] + by(i * 3 + 1), H.getZ(i) + t.by[k * 3 + 2] + by(i * 3 + 2)); }
     T.now = t; pos.needsUpdate = true;
   }
   // 2026-12-22 the body sliders on the figure (ui/stage3d-body.js): a mesh's points moved by B (x, y, z a point, the mesh's own space; null: the
@@ -366,9 +368,9 @@
   const plain = a => !a.isInterleavedBufferAttribute && a.itemSize === 3 && !a.normalized && a.array instanceof Float32Array && a.array.length === a.count * 3;
   function body(pos, B, nor, N) {
     if (pos && (B || (pos.s3dTuck && pos.s3dTuck.body))) {
-      const T = pos.s3dTuck || (pos.s3dTuck = {home: pos.clone(), now: null}), H = T.home; T.body = B || null;
-      if (plain(pos) && plain(H)) { const a = pos.array, h = H.array; if (B) for (let i = 0; i < a.length; i++) a[i] = h[i] + B[i]; else a.set(h); }   // (a slider drag: as quick as it can be)
-      else for (let i = 0; i < pos.count; i++) pos.setXYZ(i, H.getX(i) + (B ? B[i * 3] : 0), H.getY(i) + (B ? B[i * 3 + 1] : 0), H.getZ(i) + (B ? B[i * 3 + 2] : 0));
+      const T = pos.s3dTuck || (pos.s3dTuck = {home: pos.clone(), now: null}), H = T.home, S = T.shape || null; T.body = B || null;
+      if (plain(pos) && plain(H)) { const a = pos.array, h = H.array; if (B) for (let i = 0; i < a.length; i++) a[i] = h[i] + B[i]; else a.set(h); if (S) for (let i = 0; i < a.length; i++) a[i] += S[i]; }   // (a slider drag: as quick as it can be)
+      else for (let i = 0; i < pos.count; i++) pos.setXYZ(i, H.getX(i) + (B ? B[i * 3] : 0) + (S ? S[i * 3] : 0), H.getY(i) + (B ? B[i * 3 + 1] : 0) + (S ? S[i * 3 + 1] : 0), H.getZ(i) + (B ? B[i * 3 + 2] : 0) + (S ? S[i * 3 + 2] : 0));
       if (T.now) { const t = T.now; for (let k = 0; k < t.at.length; k++) { const i = t.at[k]; pos.setXYZ(i, pos.getX(i) + t.by[k * 3], pos.getY(i) + t.by[k * 3 + 1], pos.getZ(i) + t.by[k * 3 + 2]); } }
       pos.needsUpdate = true;
     }
@@ -378,6 +380,13 @@
       else for (let i = 0; i < nor.count; i++) if (N) nor.setXYZ(i, N[i * 3], N[i * 3 + 1], N[i * 3 + 2]); else nor.setXYZ(i, H.getX(i), H.getY(i), H.getZ(i));
       nor.needsUpdate = true;
     }
+  }
+  // 2026-12-24 a piece that takes the body's own shape (ui/stage3d-more.js skin): its points moved by S for good; the file's own places stay in home(), and the
+  // sliders' move and a tuck come on top of it
+  function shape(pos, S) {
+    const T = pos.s3dTuck || (pos.s3dTuck = {home: pos.clone(), now: null}), H = T.home; T.shape = S;
+    for (let i = 0; i < pos.count; i++) pos.setXYZ(i, H.getX(i) + S[i * 3], H.getY(i) + S[i * 3 + 1], H.getZ(i) + S[i * 3 + 2]);
+    pos.needsUpdate = true;
   }
   function hem(g, all, marks, shut = null) {
     const id = places(g), n = id.length;
@@ -1098,7 +1107,7 @@
   const RAISED = /^MH_([LR])_(?:Hi|Mid)Toe$/, HEEL = Object.freeze({least: 0.14, most: 1.05, toes: 0.7, up: 0.0058, fwd: 0.0216, heel: [-0.36, -0.0246, 0.0288]});   // (radians; metres a radian)
   const FEET = /^(?:BM_[LR]_(?:Foot|Toe|ToeCrease|AnkleCounter)|MH_[LR]_HeelFoot)$/;       // the bones stand() turns; what hangs on them goes with them
   const bonesOf = root => { const out = new Set(); root.traverse(o => { if (o.isSkinnedMesh && o.skeleton) for (const b of o.skeleton.bones) out.add(b); }); return out; };
-  const high = root => { for (const b of bonesOf(root)) if (RAISED.test(b.name)) return true; return false; };
+  const high = root => { if (root.userData.s3dHeelIs) return true; for (const b of bonesOf(root)) if (RAISED.test(b.name)) return true; return false; };
   // a bone's place at rest in the body's space, whatever the pose is (a piece's own bones too)
   function restAt(THREE, base, b) {
     const M = new THREE.Matrix4(), L = new THREE.Matrix4();
@@ -1122,6 +1131,7 @@
       const A = at(foot), down = p => Math.atan2(A.y - p.y, p.z - A.z);
       a = Math.max(a, down(at(b)) - down(at(toe)));
     }
+    if (!a && U.s3dHeelIs) a = U.s3dHeelIs;           // (2026-12-24 a shape of the big list: ui/stage3d-more.js heelOf)
     if (!(a > HEEL.least && a < HEEL.most)) a = 0;
     if (a) apart(THREE, base, root);
     root.traverse(o => { if (o.isMesh) o.userData.s3dHeel = a; });
@@ -1353,7 +1363,7 @@
       for (const o of meshesOf(base)) {
         if (!isSkin(o) || o.userData.sgLayer !== l) continue;
         for (const m of [].concat(o.material)) {
-          if (!m || !m.color) continue;
+          if (!m || !m.color || (m.userData && m.userData.s3dMore)) continue;      // (2026-12-24 a torso of another body, the alien's: its own colour)
           const U = m.userData || (m.userData = {}), was = U.s3dSkinWas || (U.s3dSkinWas = [m.color.r, m.color.g, m.color.b]);
           if (!want) { m.color.r = was[0]; m.color.g = was[1]; m.color.b = was[2]; continue; }
           const mid = U.s3dSkinMid || (U.s3dSkinMid = middle(THREE, o, m));
@@ -1508,6 +1518,6 @@
     return out;
   }
 
-  window.Stage3DFit = Object.freeze({_opt: OPT, cull, cover, coverNow, pause, hem, spots, tuck, tuckOn, body, home, layers, hats, headCentre, high, raised, stand, lifted, whole, skin, standIn, bare, guidOf, COVERS, BARE_MIN, HEEL, COVER, HAT, INSET, INSET_MAX,
+  window.Stage3DFit = Object.freeze({_opt: OPT, cull, cover, coverNow, pause, hem, spots, tuck, tuckOn, body, shape, home, layers, hats, headCentre, high, raised, stand, lifted, whole, skin, standIn, bare, guidOf, COVERS, BARE_MIN, HEEL, COVER, HAT, INSET, INSET_MAX,
     WHOLE, _maskBits: maskBits, _bin: bin, _rays: rays, _crown: crown, _seam: seam, _partOf: partOf});
 })();

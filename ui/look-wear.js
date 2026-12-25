@@ -15,7 +15,7 @@
 //        field to paste one ("Replace with a code"; o.field: its HTML, or (box, something is on) => HTML); o.tip: what a pasted code gave, by the
 //        box it belongs to (ui/any-piece.js makes both)
 (() => {
-  const HEX8 = /^[0-9a-f]{8}$/, BASE = '44e21c90', MOST = 24, NONE = '00000000', UNDER = new Set(['75eb6957', '3edc3c10']);
+  const HEX8 = /^[0-9a-f]{8}$/, BASE = '44e21c90', MOST = 60, NONE = '00000000', UNDER = new Set(['75eb6957', '3edc3c10']);
 
   // ---- the rules ---------------------------------------------------------------------------------------------------------------
   // base, picks: [{id, slot (the wardrobe place, 8 hex, or null), lay (tights and underwear share one place)}]; o {off: [ids], only,
@@ -25,13 +25,48 @@
   // stays (never guessed), and one that is picked again counts as the pick
   // hits: '' (both can be worn), 'same' (one place) or 'never' (the game never wears the two together)
   const never = (a, b, fit) => [...(fit?.never || []), ...(fit?.one || [])].some(x=>x && ((x.a === a && x.b === b) || (x.a === b && x.b === a)));
-  const hits = (x, p, fit) => !x.slot || !p.slot ? '' : x.slot === p.slot ? (x.lay && p.lay && x.lay !== p.lay ? '' : 'same') : never(x.slot, p.slot, fit) ? 'never' : '';
+  //
+  // 2026-12-24 ANY PIECE OF THE LIST (Custom Build; the owner: "I want all the pieces to work", "easily remove, put, change"): a piece can also say
+  // place: its place in the game's own list (8 hex digits; ui/npc-data.js card.cat), stack: it goes on beside what sits at its place (the page's
+  // "Stack on top"), animal: whose piece it is, full: a full animal body, mate: this whole body comes with its own head and hair. Measured over the
+  // 17,291 outfits the game wears itself: never two pieces of one place; clothes: one a wardrobe place (tights go under underwear, a bra under a
+  // base top); accessories of two places go together (a cap and a headband, a watch and a bangle, every kind of earring); a whole body (the
+  // old-style ones, 8821ab7c) takes the place of head, hair, body and all clothes; a full animal of everything that is not that animal's.
+  // 'body': gone for such a body, or such a body gone for a piece it can't be worn with. Without places every answer is the one of before.
+  // The engine follows the very same rule (engine/anywear.py; seats(d) takes its lists, so the two can't differ)
+  const WHOLE = '8821ab7c', FULL = 'ac82ad6b';
+  const HEADS = ['378ad10c', 'ea24b45e', '864b03ae', '50fa3613', '44d2709f', '1a19ee85', 'f693cf81', '129c4311', '7c50ad43', '0242a48f', '83a664e7', '637bc818', '96edae5c', '37ffddaf'];
+  const SEATS = {heads:new Set(HEADS), takes:new Set([...HEADS, '3817131d', '44925bfd', '596dbab8', '565051d5', '908852af']), pairs:[['864b03ae', '37ffddaf']],
+    clothes:new Set(['025dd593', 'f3c4b861', '022bd537', '106d71ba', '7b3af719', '85fc2386', '1023711e', '2d09b655', '3edc3c10', '75eb6957', '74b680fb', 'f3d6b88d', '9fd13851']),
+    together:[['34596ce1', 'a997270c'], ['4e347dc1', '768bc00a'], ['4e347dc1', 'b26e035d']]};
+  function seats(d) {                                   // the engine's own lists (/api/outfit_studio 'wear.seats'), once they are here
+    if (!d || SEATS.from === d) return; SEATS.from = d;
+    const ids = l => Array.isArray(l) ? l.filter(x=>HEX8.test(x)) : [], two = l => Array.isArray(l) ? l.filter(x=>Array.isArray(x) && x.length === 2 && x.every(y=>HEX8.test(y))) : [];
+    if (ids(d.clothes).length) SEATS.clothes = new Set(ids(d.clothes));
+    if (two(d.together).length) SEATS.together = two(d.together);
+    if (two(d.pairs).length) SEATS.pairs = two(d.pairs);
+    if (ids(d.whole?.takes).length) SEATS.takes = new Set([...HEADS, ...ids(d.whole.takes)]);
+  }
+  const pair = (L, a, b) => L.some(x=>(x[0] === a && x[1] === b) || (x[0] === b && x[1] === a));
+  const under = (x, body, newer) => (SEATS.takes.has(x.place) || SEATS.clothes.has(x.slot)) && !(body.mate && !newer && SEATS.heads.has(x.place));
+  function hits(x, p, fit) {                            // x is there, p comes
+    const a = x.place || '', b = p.place || '';
+    if (x.one && p.one) return '';                      // (2026-12-24 one person's own pieces: together as that person wears them)
+    if ((p.full && !x.animal) || (x.full && !p.animal)) return 'body';
+    if (b === WHOLE && a !== WHOLE && under(x, p, true)) return 'body';
+    if (a === WHOLE && b !== WHOLE && under(p, x, false)) return 'body';
+    if (a && a === b) return p.stack ? '' : 'same';
+    if (a && b && pair(SEATS.pairs, a, b)) return 'same';
+    if (!x.slot || !p.slot) return '';
+    if (x.slot === p.slot) return x.lay && p.lay && x.lay !== p.lay ? '' : !a || !b ? 'same' : SEATS.clothes.has(x.slot) && !pair(SEATS.together, a, b) ? 'same' : '';
+    return never(x.slot, p.slot, fit) ? 'never' : '';
+  }
   function over(base, picks, o = {}) {
-    const off = new Set(o.off || []), mine = new Set(picks.map(p=>p.id));
+    const off = new Set(o.off || []), mine = new Set(picks.map(p=>p.id)), hold = new Set(o.hold || []);      // (hold: 2026-12-24 own pieces 'only' leaves on)
     const stay = [], gone = [];
     for (const x of base) {
       if (mine.has(x.id)) continue;
-      const only = o.only && !UNDER.has(x.slot), p = off.has(x.id) || only ? null : picks.find(y=>hits(x, y, o.fit));
+      const only = o.only && !UNDER.has(x.slot) && !hold.has(x.id), p = off.has(x.id) || only ? null : picks.find(y=>hits(x, y, o.fit));
       if (off.has(x.id) || only || p) gone.push({...x, why:off.has(x.id) ? 'off' : only ? 'only' : hits(x, p, o.fit), by:p?.id || ''}); else stay.push(x);
     }
     return {stay, gone};
@@ -74,8 +109,12 @@
   // the box of a piece {slot, cat, sub}: a mask by its kind (masks share the hats' places), else by its wardrobe place, else by its kind
   // (LIVE F7, 2026-12-22: a dress sits at the legs' place but is a whole outfit: the Top box; nail polish is on the hands: the Gloves box, there is no Nails box)
   const NAILS = new Set(['908ce235', '6d815602']);
-  const boxOf = p => p?.cat === 'masks' || p?.sub === 'masks' ? 'mask' : p?.cat === 'full' || p?.sub === 'dresses' || p?.sub === 'jumpsuits' ? 'top' : NAILS.has(p?.slot) || /\bnails?\b|fingernail|toenail/i.test(p?.name || '') ? 'hands'
-    : BY_SLOT.get(p?.slot) || BY_SUB[p?.sub] || BY_CAT[p?.cat] || 'gear';
+  // 2026-12-24 (seen live: a person's hair, teeth, brows and lashes stood in "Gear", 7 of them): a piece of the head has no wardrobe place, its box goes by the
+  // game's own place of it (engine/headcodes.py PLACES)
+  const BY_PLACE = {'378ad10c':'face', ea24b45e:'eyes', f87ba513:'eyes', '864b03ae':'hair', '50fa3613':'hair', '37ffddaf':'hair', '7c50ad43':'hair', '0242a48f':'hair', '83a664e7':'hair', '637bc818':'hair', '44d2709f':'beard', '1a19ee85':'beard',
+    f693cf81:'beard', '129c4311':'beard', '96edae5c':'teeth', b1b19590:'teeth', '9f7ce58f':'makeup', d45cc3ce:'makeup', '424f80a0':'makeup', '8cbffd53':'makeup', b7f3eca1:'hands', c9469a2b:'hands', '775184b7':'hair', a228cc57:'hair', '904bb7ce':'hair', '13cf4b00':'hair'};
+  const boxOf = p => BY_PLACE[p?.place] || (p?.cat === 'ink' ? 'tattoos' : p?.cat === 'masks' || p?.sub === 'masks' ? 'mask' : p?.cat === 'full' || p?.sub === 'dresses' || p?.sub === 'jumpsuits' ? 'top' : NAILS.has(p?.slot) || /\bnails?\b|fingernail|toenail/i.test(p?.name || '') ? 'hands'
+    : BY_SLOT.get(p?.slot) || BY_SUB[p?.sub] || BY_CAT[p?.cat] || 'gear');
   // list: [{id, name, box, src: 'pick' | 'now' | 'look', tag, pic (HTML), share: it has a code, take: [action, data attributes] (2026-12-22: the
   // boxes of no wardrobe place say how theirs comes off; else lkbTakeOff by its id), keep: it can't come off here, btn: [action, word, data]
   // one button of its own}]; o {open: the box whose card is open, off: nothing can be pressed, gone: [{id, name,
@@ -142,27 +181,32 @@
       const on = new Map(), off = new Map();
       for (const [id, state, x] of v.on || []) if (HEX8.test(id || '') && on.size < MOST) on.set(id, {...about(x), state:HEX8.test(state || '') && state !== NONE ? state : BASE});
       for (const [id, x] of v.off || []) if (HEX8.test(id || '') && !on.has(id) && off.size < MOST) off.set(id, about(x));
-      return on.size + off.size ? {on, off, only:v.only === true} : null;
+      const w = {on, off, only:v.only === true}, st = (Array.isArray(v.stack) ? v.stack : []).filter(id=>on.has(id));
+      if (st.length) w.stack = new Set(st);                                     // (2026-12-24 "Stack on top": only when there is one)
+      { const su = (Array.isArray(v.suit) ? v.suit : []).filter(id=>on.has(id)); if (su.length > 1) w.suit = new Set(su); }      // (... and pieces of one outfit the game itself wears together)
+      if (v.one === true) { w.one = true; const e = [...new Set((Array.isArray(v.empty) ? v.empty : []).filter(p=>HEX8.test(p || '')))]; if (e.length) w.empty = e; if (typeof v.name === 'string' && v.name) w.name = v.name.slice(0, 80); }      // (2026-12-24 a whole person of the list: engine/anywear.py 'one', 'empty')
+      return on.size + off.size ? w : null;
     }
-    const give = w => w && {on:[...w.on].map(([id, x])=>[id, x.state, {...x}]), off:[...w.off].map(([id, x])=>[id, {...x}]), only:w.only};
-    const list = m => [...m].map(([id, x])=>x.name || id.toUpperCase()).join(', ');
+    const give = w => w && {on:[...w.on].map(([id, x])=>[id, x.state, {...x}]), off:[...w.off].map(([id, x])=>[id, {...x}]), only:w.only, ...(w.stack ? {stack:[...w.stack]} : {}), ...(w.suit ? {suit:[...w.suit]} : {}), ...(w.one ? {one:true, empty:[...(w.empty || [])], ...(w.name ? {name:w.name} : {})} : {})};
+    const list = m => [...new Set([...m].map(([id, x])=>x.name || id.toUpperCase()))].join(', ');   // (two codes that are one thing, the body's skin: named once)
     const LW = {
       set(n, v) { const was = give(S[side(n)]); S[side(n)] = clean(v); return was; },
       get:n=>give(S[side(n)]),
       has:(n, id)=>{ const w = S[side(n)]; return !!w && (id ? w.on.has(id) || w.off.has(id) : true); },
-      drop(n, id) { const w = S[side(n)]; if (!w) return; if (id) { w.on.delete(id); w.off.delete(id); } if (!id || !(w.on.size + w.off.size)) S[side(n)] = null; },
+      drop(n, id) { const w = S[side(n)]; if (!w) return; if (id) { w.on.delete(id); w.off.delete(id); w.stack?.delete(id); if (w.stack && !w.stack.size) delete w.stack; w.suit?.delete(id); if (w.suit && w.suit.size < 2) delete w.suit; } if (!id || !(w.on.size + w.off.size)) S[side(n)] = null; },
       info:(n, id)=>{ const w = S[side(n)], x = w?.on.get(id) || w?.off.get(id); return x ? {...x} : null; },
       count:n=>(n === undefined ? S : [S[side(n)]]).reduce((a, w)=>a + (w ? w.on.size + w.off.size : 0), 0),
-      body:()=>[0, 1].filter(n=>S[n]).map(n=>({inv:n, on:[...S[n].on].map(([id, x])=>[id, x.state]), off:[...S[n].off.keys()], only:S[n].only})),
+      body:()=>[0, 1].filter(n=>S[n]).map(n=>({inv:n, on:[...S[n].on].map(([id, x])=>[id, x.state]), off:[...S[n].off.keys()], only:S[n].only, ...(S[n].stack ? {stack:[...S[n].stack]} : {}), ...(S[n].suit ? {suit:[...S[n].suit]} : {}), ...(S[n].one ? {one:true, ...(S[n].empty ? {empty:[...S[n].empty]} : {})} : {})})),
       review(n) {
         const w = S[side(n)]; if (!w) return '';
-        const said = [w.on.size ? list(w.on) : '', w.off.size ? tv('wnRevOff', {list:list(w.off)}) : '', w.only ? t('wnRevOnly') : ''].filter(Boolean).map(esc).join(' · ');
-        return `<li class="basket-wearnow"><span>${esc(tv('wnReview', {who:ctx.who[side(n)]}))} <small>· ${said} <span class="trial">${esc(t('reviewTrial'))}</span></small></span>`
+        const n1 = w.one && w.name ? [...w.on.values()].filter(x=>!x.colour).length : 0;                              // (2026-12-24 a whole person: their name and how many pieces, not twenty names)
+        const said = [n1 ? tv(n1 === 1 ? 'nlnPiece1' : 'nlnPieces', {n:n1}) : w.on.size ? list(w.on) : '', w.off.size ? tv('wnRevOff', {list:list(w.off)}) : '', w.only ? t('wnRevOnly') : ''].filter(Boolean).map(esc).join(' · ');
+        return `<li class="basket-wearnow"><span>${esc(n1 ? w.name : tv('wnReview', {who:ctx.who[side(n)]}))} <small>· ${said} <span class="trial">${esc(t('reviewTrial'))}</span></small></span>`
           + `<span class="mono"><b>${[w.on.size ? '+' + w.on.size : '', w.off.size ? '−' + w.off.size : ''].filter(Boolean).join(' ')}</b></span></li>`;
       },
       reset() { S[0] = S[1] = null; }
     };
     return Object.freeze(LW);
   }
-  window.LookWear = Object.freeze(Object.assign(ctx=>basket(ctx), {over, hits, boxOf, boxes, GEAR, MOST, ROWS, icon:iconOf}));
+  window.LookWear = Object.freeze(Object.assign(ctx=>basket(ctx), {over, hits, seats, SEATS, WHOLE, FULL, boxOf, boxes, GEAR, MOST, ROWS, icon:iconOf}));
 })();

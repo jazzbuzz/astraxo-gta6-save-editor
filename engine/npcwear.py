@@ -262,6 +262,7 @@ POINTER = b'{"$data":"0x%s"}'                             # a pointer's value, a
 BASE = '44e21c90'
 BLANK = CL.EMPTY_ENTRY                     # the game's empty cache entry, byte for byte
 ZONE = range(12, 22)                       # the entries a piece may take (22 is the reserved one; 2.1.17: and past 22, _spots)
+THEIRS, THEIRS_LAST = ('9925c067', 'd49a5421', 'aa762282', '7a4cdfc3'), ('bcc9a791',)      # the places of what the game keeps in 0..11 and at 22 itself (_plan_one)
 CACHE_N = 23                               # a cache's length as the game writes it (all of Jason's on this PC; Lucia's in 559 of
                                            # 570 saves): the entries past 22 start here
 CACHE_MAX = 45                             # 2.1.17 PAST ENTRY 22: never more entries in all (Nicole's PS5-seen cache)
@@ -321,6 +322,42 @@ def records():
 
 PIECES = {p['kit']: p for p in (*D.PIECES, *D2.PIECES)}
 OUTFITS = {o['id']: o for o in D.OUTFITS}
+_ANY = {}
+
+
+def piece(kit):
+    """2026-12-24 ANY PIECE (Trial; engine/anywear.py): what a code is for this writer, or None: {'kit', 'name', 'place' (the game's place,
+    drawings.place), 'slot' (the shop item's own wardrobe slot, else the one of its place: drawings.slot_of; '' = the wardrobe has none: a
+    belt, a badge, a tail), 'states', 'body' ('lucia' | 'jason' | '': both or not said; a piece of the other body is allowed), 'src', 'model'}.
+    The 142 of PIECES with their own data first (their records win: test_any_wear compares them with drawings'), then the game's drawing
+    records (engine/drawings.py). No record: None (never an invented one)."""
+    k = str(kit or '').lower().removeprefix('0x')
+    if not HEX.fullmatch(k):
+        return None
+    p = PIECES.get(k)
+    if p is not None:
+        import drawings as DR
+        return dict(p, place=DR.place(k) or p.get('place', ''))
+    if k not in _ANY:
+        import drawings as DR
+        from sgx import items as SI
+        got = None
+        if DR.has(k):
+            import headcodes as HC
+            import allparts as AP
+            place = DR.place(k)
+            it = SI.ITEMS.get(int(k, 16)) or {}
+            x = AP.piece(k)
+            got = {'kit': k, 'name': (x or {}).get('name') or 'Piece %s' % k.upper(), 'place': place,
+                   'slot': it.get('s') if it.get('s') and it.get('k') in ('clothing', 'piercing') else DR.slot_of(place),
+                   'states': DR.states(k), 'body': HC.body(k), 'src': 'drawings', 'model': (x or {}).get('model') or '', 'wearers': []}
+        _ANY[k] = got
+    return _ANY[k]
+
+
+def record_of(kit):
+    """The drawing record this writer puts in for a piece: written()'s for the 142, else the game's own bytes (drawings.record), or None."""
+    return written().get(kit) or (None if kit in PIECES else __import__('drawings').record(kit))
 
 
 def hide_lists(rec):
@@ -657,7 +694,7 @@ def _state(t, inv_txt, nth):
     return {'worn': st['kits'], 'cache': st['cache'], 'spans': spans, 'ptr': ptr, 'pspans': pspans, 'closet': cl, 'slots': slots}
 
 
-def read(b, legs=True):
+def read(b, legs=True, extra=()):
     """[{'inv', 'who', 'problem' (None | code), 'worn' (both pointers on 9d26590d), 'saved' (None | the saved outfit worn
     now that "Put it on" takes over, its slot), 'why' (None | 'not_worn' | 'saved_differs': why nothing can go on now),
     'free' (places a piece can take: the empty ones and those of ROOM, in 12..21 and, 2.1.17 CACHE ROOM, past 22: _spots),
@@ -670,7 +707,8 @@ def read(b, legs=True):
     Lucia and Jason: which of the
     pieces are in the worn record now and whether their drawing record is there. legs False (2.1.17): 'legsOk' False
     without asking the Characters page (its reader puts a look's clothes on through this module: _verify reads with legs
-    False, so the two never call each other in a loop)."""
+    False, so the two never call each other in a loop). extra (2026-12-24 ANY PIECE): kits of other pieces with a drawing record that
+    'on' names too when they are worn ('row' 'none' for a piece without a wardrobe slot)."""
     try:
         _, secs, _, _, _, ia, ii = _sections(b)
     except NpcWearError:
@@ -694,6 +732,12 @@ def read(b, legs=True):
         (wspan, kits), on = s['worn'], []
         for k, st in kits:
             if k not in PIECES:
+                if k in extra and piece(k):
+                    have = [e for e in entries if _kitid(e) == k]
+                    rows = [x for x in s['closet']['rows'] if x['item'] == int(k, 16)]
+                    on.append({'kit': k, 'state': st, 'name': piece(k)['name'],
+                               'record': 'none' if not have else 'same' if have == [record_of(k)] else 'other',
+                               'row': 'none' if not rows else 'worn' if any(x['worn'] for x in rows) else 'stored', 'frees': False})
                 continue
             have = [e for e in entries if _kitid(e) == k]
             rows = [x for x in s['closet']['rows'] if x['item'] == int(k, 16)]
@@ -717,14 +761,37 @@ def read(b, legs=True):
 
 
 # ------------------------------------------------------------------------------------------------- the edit
-def _wants(wants):
-    """[(nth, kit, state, slot)] in the asked order, checked; NpcWearError otherwise."""
-    if not isinstance(wants, list) or not wants or len(wants) > 20:
+def _wants(wants, how=None):
+    """[(nth, kit, state, slot)] in the asked order, checked; NpcWearError otherwise. how (2026-12-24 ANY PIECE, apply() only): a dict that
+    gets {(nth, kit): {'place', 'stack'}} of the entries {'inv', 'kit', 'state', 'any': True, 'stack'?: bool} (engine/anywear.py): any piece
+    with a drawing record of that state, of either body, up to KITS_MAX a character; its slot '' when the wardrobe has none for it. The
+    old entries: at most 20, the 142 of PIECES only, as before."""
+    if not isinstance(wants, list) or not wants:
+        raise NpcWearError('bad_request')
+    anys = [w for w in wants if isinstance(w, dict) and w.get('any') is True]
+    if len(wants) - len(anys) > 20 or anys and how is None or any(sum(1 for w in anys if w.get('inv') == n) > KITS_MAX for n in (0, 1)):
         raise NpcWearError('bad_request')
     out, seen = [], set()
     for w in wants:
         if not isinstance(w, dict) or w.get('inv') not in (0, 1) or type(w.get('inv')) is not int:
             raise NpcWearError('bad_request')
+        if w.get('any') is True:
+            if set(w) - {'inv', 'kit', 'state', 'any', 'stack'} or type(w.get('stack', False)) is not bool:
+                raise NpcWearError('bad_request')
+            kit = str(w.get('kit') or '').lower().removeprefix('0x')
+            state = str(w.get('state') or BASE).lower().removeprefix('0x')
+            p = piece(kit) if HEX.fullmatch(kit) else None
+            if p is None:
+                raise NpcWearError('unknown_kit', kit[:8])
+            if not HEX.fullmatch(state) or state not in p['states']:
+                raise NpcWearError('bad_state', kit)
+            key = (w['inv'], 'place', p['place'] or kit)
+            if (w['inv'], kit) in how or not w.get('stack') and key in seen:
+                raise NpcWearError('slot_twice', kit)
+            seen.add(key)
+            how[(w['inv'], kit)] = {'place': p['place'], 'stack': bool(w.get('stack'))}
+            out.append((w['inv'], kit, state, p['slot']))
+            continue
         kit = str(w.get('kit') or '').lower().removeprefix('0x')
         state = str(w.get('state') or BASE).lower().removeprefix('0x')
         if not HEX.fullmatch(kit) or kit not in PIECES:
@@ -779,7 +846,7 @@ def _ours(kit, e):
     hide list's rows sorted by their layer: the owner's PS5, 2026-12-19)."""
     if kit not in _OURS:
         texts = set()
-        for rec in {written()[kit], records()[kit], CL.ALL_CACHE.get(kit)} - {None}:
+        for rec in {written().get(kit), records().get(kit), CL.ALL_CACHE.get(kit), record_of(kit)} - {None}:
             texts.add(rec)
             out = rec
             for _, _, (a, z), rows in sorted(hide_lists(rec), key=lambda x: -x[2][0]):
@@ -856,6 +923,8 @@ def _room(t, entries, inv_txt, nth, closet, others, mine=(), busy=(), worn_as=No
         return []
     worn = {x['item'] for x in closet['rows'] if x['worn']}
     for _, kit, _, slot in mine:                       # the rows apply marks (below in _plan_one): the slot's others off
+        if not slot:                                   # (ANY PIECE without a wardrobe slot: no row)
+            continue
         sl, it = int(slot, 16), int(kit, 16)
         worn -= {x['item'] for x in closet['rows'] if x['slot'] == sl and x['worn'] and x['item'] != it}
         worn.add(it)
@@ -893,14 +962,25 @@ def _room(t, entries, inv_txt, nth, closet, others, mine=(), busy=(), worn_as=No
     return out
 
 
-def _plan_one(t, inv_txt, nth, mine, recs, others=None, busy=()):
+def _plan_one(t, inv_txt, nth, mine, recs, others=None, busy=(), how=None):
     """The plan for one character: (appearance edits [(a, z, bytes)], inventory token changes, rows to add, log). others:
-    the save's other sections (ROOM; None: no record is taken over); busy: the kits going on the other character."""
+    the save's other sections (ROOM; None: no record is taken over); busy: the kits going on the other character. how: _wants' (ANY
+    PIECE): such a piece takes out only the kits of its own game place (none with 'stack'); what else it takes off engine/anywear.py
+    has taken off before (wear_now), by the seats."""
     s = _state(t, inv_txt, nth)
     saved = _takeover(t, s, nth)                       # a saved outfit worn: both pointers go to 9d26590d (below)
     (wspan, old), (_, entries), slots = s['worn'], s['cache'], s['slots']
     kits, entries, pieces, swaps = list(old), list(entries), [], []
     for _, kit, state, slot in mine:                   # the worn record first
+        h = (how or {}).get((nth, kit))
+        if h is not None:
+            import drawings as DR
+            same = [i for i, (k, _) in enumerate(kits) if k == kit or not h['stack'] and h['place'] and k != kit and DR.place(k) == h['place']]
+            replaced = next((kits[i] for i in same if kits[i][0] == kit), None) or (kits[same[0]] if same else None)
+            if not (len(same) == 1 and kits[same[0]] == (kit, state)):
+                kits = [x for i, x in enumerate(kits) if i not in same] + [(kit, state)]
+            swaps.append(replaced)
+            continue
         sl = int(slot, 16)
         same = [i for i, (k, _) in enumerate(kits) if slots.get(int(k, 16)) == sl]
         if len(same) > 1:
@@ -917,12 +997,21 @@ def _plan_one(t, inv_txt, nth, mine, recs, others=None, busy=()):
         # 2.1.10: past 22 too, so only an entry in 12..21 is ever written over; 2.1.17 PAST ENTRY 22: and past 22 a record of
         # ours, in any of its texts, as in 12..21: this editor puts records there itself now)
         at = [i for i, e in enumerate(entries) if _kitid(e) == kit]
-        if len(at) > 1 or (at and at[0] not in ZONE and entries[at[0]] != recs[kit]
+        # 2026-12-25 GAME'S PART (random looks on real saves: Lucia's glasses 5d41ac9a, Jason's earbuds could never go on in some saves): the game keeps the
+        # records of headgear and glasses in 0..11 itself and draws a worn piece from there (298 saves of this PC: the shades 4f99069e worn in 96 of the 100 that
+        # have their record at place 1, never a second one in 12..21). Its record stays as it is, whatever its text, and the piece goes on
+        # (and the one at 22: always earbuds or headphones, in 90 of the 298 saves, never a second record of them)
+        # (a whole record: an empty entry with only the piece's number in it draws nothing, 'cache_conflict' as before)
+        # Only what the game really keeps there (893 downloads of this PC: hats, shades, glasses and goggles in 0..11, headphones at 22, nothing else): any
+        # other piece in its part was put there by another tool, 'cache_conflict' as before
+        theirs = len(at) == 1 and __import__('drawings').place(kit) in (THEIRS if at[0] < ZONE[0] else THEIRS_LAST if at[0] == CACHE_N - 1 else ()) \
+            and len(entries[at[0]]) > len(BLANK) + 200
+        if len(at) > 1 or (at and at[0] not in ZONE and entries[at[0]] != recs[kit] and not theirs
                            and not (at[0] >= CACHE_N and _ours(kit, entries[at[0]]))):
             raise NpcWearError('cache_conflict', kit)
         over = None
         if at:
-            how = 'kept' if entries[at[0]] == recs[kit] else 'refreshed'
+            how = 'kept' if theirs or entries[at[0]] == recs[kit] else 'refreshed'
         else:                                          # 2.1.17 CACHE ROOM (both characters): an empty place 12..21, then an
             free = [i for i in _spots(entries) if entries[i] == BLANK]     # empty entry past 22, else ROOM, else a new entry
             if free:
@@ -942,14 +1031,17 @@ def _plan_one(t, inv_txt, nth, mine, recs, others=None, busy=()):
                     import stay_on
                     i = stay_on.spare(t, s, nth, entries, {k for _, k, _, _ in mine})
                     if i is None:
-                        raise NpcWearError('no_cache_room', kit)
+                        e = NpcWearError('no_cache_room', kit)
+                        e.fit = len(pieces)            # (2026-12-24 ANY PIECE: how many of the asked pieces found a place: the page says it)
+                        raise e
                     gave = (_kitid(entries[i]), stay_on.say(nth, _kitid(entries[i])))
                     at, how = [i], 'gave'
-        entries[at[0]] = recs[kit]
-        pieces.append(dict({'kit': kit, 'state': state, 'name': PIECES[kit]['name'], 'slot': slot, 'record': how, 'at': at[0],
+        if not theirs:
+            entries[at[0]] = recs[kit]
+        pieces.append(dict({'kit': kit, 'state': state, 'name': piece(kit)['name'], 'slot': slot, 'record': how, 'at': at[0],
                             'replaced': None if replaced is None or replaced[0] == kit else '%s@%s' % replaced},
                            **({'over': over, 'overName': PIECES[over]['name']} if over else {}),
-                           **({'gave': gave[0], 'gaveName': gave[1]} if how == 'gave' else {})))
+                           **({'gave': gave[0], 'gaveName': gave[1]} if how == 'gave' else {}), **({'theirs': True} if theirs else {})))     # (theirs: the game's own record, its text stays)
     if len(kits) > KITS_MAX:
         raise NpcWearError('too_many', WHO[nth])
     edits = []
@@ -965,6 +1057,9 @@ def _plan_one(t, inv_txt, nth, mine, recs, others=None, busy=()):
     # the wardrobe rows
     cl, toks, add = s['closet'], {}, []
     for _, kit, state, slot in mine:
+        if not slot:                                   # ANY PIECE without a wardrobe slot: the worn record and the drawing list only
+            next(p for p in pieces if p['kit'] == kit)['row'] = 'none'
+            continue
         it, sl, st = int(kit, 16), int(slot, 16), int(state, 16)
         rows = [x for x in cl['rows'] if x['item'] == it]
         if len(rows) > 1 or (rows and (rows[0]['slot'] != sl or rows[0]['where'] != 'wardrobe')):
@@ -1096,7 +1191,8 @@ def _split_legs(wants):
     """(the pieces asked, whether THE LEGS' "Give Jason his own legs back" is asked, his own sliders to give back {layer:
     kit}, the layers the Body editor sets in the same Prepare). THE LEGS' parts of a request (engine/app.py adds the last
     two): {'inv': 1, 'legs': 'own'[, 'mine': {layer: kit}]} and {'inv': 1, 'legs': 'keep', 'layers': [layer]}."""
-    if not isinstance(wants, list) or not wants or len(wants) > 22:
+    if not isinstance(wants, list) or not wants or len([w for w in wants if not (isinstance(w, dict) and w.get('any') is True)]) > 22 \
+            or len(wants) > 2 * KITS_MAX + 22:
         raise NpcWearError('bad_request')
     frees, seen = [], set()                            # 2.1.15 FREE A PLACE: {'inv': 0 | 1, 'free': kit}
     for w in wants:
@@ -1138,7 +1234,7 @@ def _legs_plan(b, want, own, off=()):
         return 'slim'
     if own:
         return 'own'
-    if any(PIECES[k]['slot'] in _long_slots() for k in mine) or any(long_pants(k) for k in off):
+    if any(k in PIECES and PIECES[k]['slot'] in _long_slots() for k in mine) or any(long_pants(k) for k in off):
         try:
             _, secs, _, _, _, ia, ii = _sections(b)
             s = _state(secs[ia], secs[ii], 1)
@@ -1253,9 +1349,10 @@ def apply(b, wants, items_max=ITEMS_MAX):
     body sliders go with long pants, and {'inv': 1, 'legs': 'own'} asks for his own legs back (_split_legs: the app adds
     his own sliders it keeps, and the layers the Body editor sets in the same Prepare)."""
     pieces, own, mine, keep, frees = _split_legs(wants)
-    want = _wants(pieces) if pieces else []
+    how = {}                                          # 2026-12-24 ANY PIECE: {(nth, kit): {'place', 'stack'}} (_wants)
+    want = _wants(pieces, how) if pieces else []
     b, freed = _free_places(b, frees) if frees else (b, [])       # 2.1.15 FREE A PLACE: first, so ROOM finds those records
-    out, done = _put_on(b, want, items_max) if want else (b, [])
+    out, done = _put_on(b, want, items_max, how=how) if want else (b, [])
     for f in freed:                                   # one log entry per character: its pieces, and the places freed
         me = next((x for x in done if x['inv'] == f['inv']), None)
         if me is None:
@@ -1455,13 +1552,16 @@ def _texts_back(t, nth, recs):
     return t
 
 
-def _put_on(b, want, items_max, room=True, guid=None):
+def _put_on(b, want, items_max, room=True, guid=None, how=None):
     """apply's pieces: (new bytes, log), checked (_verify). room False (2.1.17, Character Swap's clothes: characters.py LOOK
     CLOTHES THAT SHOW): no record of another piece is taken over (ROOM): a look never takes the player's wardrobe rows out,
     so "Back" with the kept copy gives the save back exactly; with no empty place the record goes after the last entry.
     guid (2.1.17, Character Swap's clothes too): the GUID of each row added, from guid(nth, item, slot) (_add_rows)."""
-    src, recs = records(), written()                       # the records as their sources have them, and as written
-    if any(k not in src or k not in recs for _, k, _, _ in want):
+    src, recs = records(), dict(written())                 # the records as their sources have them, and as written
+    for n, k, _, _ in want:                                # 2026-12-24 ANY PIECE: the game's own bytes (drawings), exactly
+        if (how or {}).get((n, k)) is not None and k not in recs and record_of(k):
+            recs[k] = record_of(k)
+    if any(k not in recs or k in PIECES and k not in src for _, k, _, _ in want):
         raise NpcWearError('layout', 'data')               # a piece without its record is never written
     ents, secs, gaps, head, tail, ia, ii = _sections(b)
     t, inv_txt = secs[ia], secs[ii]
@@ -1475,7 +1575,7 @@ def _put_on(b, want, items_max, room=True, guid=None):
         if mine:
             plans.append([nth, *_plan_one(t, inv_txt, nth, mine, recs,
                                           [s for k, s in enumerate(secs) if k not in (ia, ii)] if room else None,
-                                          [w[1] for w in want if w[0] != nth])])
+                                          [w[1] for w in want if w[0] != nth], how)])
     t2, inv2 = M._splice(t, [e for p in plans for e in p[1]]), inv_txt     # the spans of both characters, the last first
     for p in plans:
         nth, edits, toks, add, log = p
@@ -1505,7 +1605,7 @@ def _put_on(b, want, items_max, room=True, guid=None):
     secs2 = list(secs)
     secs2[ia], secs2[ii] = t2, inv2
     out = M._rebuild(head, [list(e) for e in ents], secs2, gaps, tail)
-    _verify(b, out, plans, ia, ii)
+    _verify(b, out, plans, ia, ii, recs)
     done = []
     for nth, edits, toks, add, log in plans:
         entries = log.pop('entries')
@@ -1515,7 +1615,7 @@ def _put_on(b, want, items_max, room=True, guid=None):
     return out, done
 
 
-def _verify(b, out, plans, ia, ii):
+def _verify(b, out, plans, ia, ii, recs=None):
     """The result read back: every other section byte for byte; PlayerAppearance parsed is the old one with the planned
     worn kits and cache entries (and both pointers on 9d26590d where a saved outfit was worn), and those entries are the
     exact text; the inventory parsed is the old one with the planned tokens and rows; read() finds the character wearing
@@ -1565,15 +1665,18 @@ def _verify(b, out, plans, ia, ii):
         raise NpcWearError('verify_failed', 'read')
     if got_a != exp_a or got_i != exp_i:
         raise NpcWearError('verify_failed', 'parsed')
-    seen = {r['inv']: r for r in read(out, legs=False)}    # (2.1.17: not THE LEGS' reading, which asks the Characters page)
+    extra = {p['kit'] for _, _, _, _, log in plans for p in log['pieces'] if p['kit'] not in PIECES}
+    seen = {r['inv']: r for r in read(out, legs=False, extra=extra)}    # (2.1.17: not THE LEGS' reading, which asks the Characters page)
     for nth, edits, toks, add, log in plans:
         if (edits or toks or add) and not seen.get(nth, {}).get('worn'):
             raise NpcWearError('verify_failed', 'pointers')
         on = {x['kit']: x for x in seen.get(nth, {}).get('on', [])}
         for p in log['pieces']:
             x = on.get(p['kit'])
-            if not x or x['state'] != p['state'] or x['record'] != 'same' or x['row'] != 'worn':
+            if not x or x['state'] != p['state'] or x['record'] != 'same' and not p.get('theirs') or x['row'] != ('worn' if p['slot'] else 'none'):
                 raise NpcWearError('verify_failed', p['kit'])
+            if recs is not None and p['kit'] in recs and p['kit'] not in PIECES and recs[p['kit']] != __import__('drawings').record(p['kit']):
+                raise NpcWearError('verify_failed', p['kit'])     # (ANY PIECE: the game's own bytes, never another text)
 
 
 def _inv_list(doc):

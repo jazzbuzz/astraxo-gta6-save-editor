@@ -71,6 +71,21 @@ engine/rims/gtator/CREDITS.txt:engine/rims/gtator
 engine/rims/gtator/*.webp:engine/rims/gtator
 engine/rims/models.json:engine/rims
 engine/rims/models/*.webp:engine/rims/models
+engine/rims/parts.json:engine/rims
+engine/rims/parts/CREDITS.txt:engine/rims/parts
+engine/rims/parts/*.webp:engine/rims/parts
+engine/rims/drawn.json:engine/rims
+engine/rims/drawn/CREDITS.txt:engine/rims/drawn
+engine/rims/drawn/*.webp:engine/rims/drawn
+engine/rims/people.json:engine/rims
+engine/rims/people/CREDITS.txt:engine/rims/people
+engine/rims/people/*.webp:engine/rims/people
+engine/rims/ink.json:engine/rims
+engine/rims/ink/CREDITS.txt:engine/rims/ink
+engine/rims/ink/*.webp:engine/rims/ink
+engine/rims/inkcards.json:engine/rims
+engine/rims/inkcards/CREDITS.txt:engine/rims/inkcards
+engine/rims/inkcards/*.webp:engine/rims/inkcards
 engine/rims/tattoos.json:engine/rims
 engine/rims/tattoos/CREDITS.txt:engine/rims/tattoos
 engine/rims/tattoos/*.webp:engine/rims/tattoos
@@ -88,6 +103,7 @@ engine/garment_names.json:engine
 engine/range_medals.json:engine
 NOTICE.md:.
 engine/others/*.json:engine/others
+engine/others/*.bin:engine/others
 engine/xbox_cloud/windows:xbox_cloud/windows
 '
 # 2.1.10 Xbox (Trial): the same modules and data as the Windows build (update_app.ps1); its broker scripts only run on

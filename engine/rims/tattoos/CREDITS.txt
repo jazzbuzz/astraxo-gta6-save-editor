@@ -2,7 +2,7 @@ Tattoo pictures in this folder: from Game8's "List of All Tattoos" for GTA 6 (ht
 (c) Game8 / Game8 Inc. The tattoos they show are Grand Theft Auto VI content, (c) Rockstar Games / Take-Two Interactive.
 Used in the AstraXO GTA VI Save Editor with Game8's permission, given to the contributor on 2026-12-13 by Game8 staff (on
 Discord), on the terms that each picture is shown with "via Game8.co" and that the page where the pictures show links directly
-to Game8's tattoo page (the Tattoo editor does both; also About & credits and NOTICE.md). They are NOT covered by this project's GPL licence and may not be reused elsewhere
+to Game8's tattoo page (the Tattoo editor does both; also NOTICE.md). They are NOT covered by this project's GPL licence and may not be reused elsewhere
 without Game8's permission.
 
 Fetched 2026-12-13: each picture of that list whose character and name (with its style: Colored, Shaded or Outline) match a

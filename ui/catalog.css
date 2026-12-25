@@ -692,9 +692,10 @@
 .tt-zone>.tt-chs{padding-top:4px}
 @media (prefers-reduced-motion:reduce){.tt-zone-h svg,.tt-ch-btn{transition:none}}
 /* Game8's terms: "via Game8.co" on each of its pictures, and a link to its tattoo page */
-.tt-credit{position:absolute;z-index:3;right:6px;bottom:6px;padding:2px 6px;border-radius:6px;background:rgba(9,5,24,.78);color:#fff;font:700 10px/1.3 var(--font-ui);letter-spacing:.02em;pointer-events:none}
-.tt-src{all:unset;display:inline-flex;align-items:center;gap:4px;margin-left:4px;color:var(--cyan-hi,#8af4fb);font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
-.tt-src .ico{width:12px;height:12px}
+/* 2026-12-24, the owner: "just keep GTATor and Game 8. Keep their small names, like very tiny names": both makers gave their pictures with their name on each one */
+.tt-credit{position:absolute;z-index:3;right:4px;bottom:3px;padding:0;color:rgba(255,255,255,.72);font:500 6.5px/1.2 var(--font-ui);letter-spacing:0;text-shadow:0 0 2px #000,0 1px 2px #000;pointer-events:none}
+.tt-src{all:unset;display:inline-flex;align-items:center;gap:3px;margin-left:4px;color:var(--cyan-hi,#8af4fb);font-size:9px;font-weight:600;opacity:.8;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.tt-src .ico{width:9px;height:9px}
 .tt-src:focus-visible{outline:3px solid var(--cyan);outline-offset:2px;border-radius:4px}
 
 /* ---- My Scooter App Cars (2026-12-08): our own phone, neon sunset edge, the app's cars with Swap, + Add car, picker ---- */

@@ -75,6 +75,14 @@
 @container lkbstage (max-width:420px){.nlf-figtop{left:52px;gap:0}.nlf-ft{padding:0 5px;font-size:11px}}
 /* the name of who is on goes under Game look | Alive | Relaxed, never behind them */
 .sto .lkb-stage:has(>.nlf-figtop) :is(.lkb-facebar,>.lkb-facechip){top:52px}
+/* (2026-12-24, seen live: with two rows of boxes beside the figure "Match body to face" stood behind the left ones): between them, in the middle */
+.sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar{left:calc(var(--side) + 6px);right:calc(var(--side) + 6px);justify-content:center}
+/* 2026-12-24 (a person on in the save, a long name): the name and "Back to Lucia" stay in one row, so the figure keeps its height */
+.sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar{flex-wrap:nowrap}
+.sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-facechip strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-own{flex:none}
+.sto.nle:has(.nll-skin .lkb-skin) .lkb-facebar .lkb-skin:not(.lkb-own){display:none}      /* (the same button stands under Skin at the side: the figure stays free) */
+.sto .lkb-stage:has(>.nlf-figtop)>.lkb-facechip{left:calc(var(--side) + 6px);max-width:min(calc(100% - 2*var(--side) - 12px),180px)}
 @media (prefers-reduced-motion:reduce){.nlf-tab,.nlf-b,.nlf-knob,.nlf-knob::after,.nlf-ft{transition:none}}
 @media (forced-colors:active){.nlf-tab.on,.nlf-wt.on,.nlf-ft.on,.nlf-b.on,.nlf-18.on{outline:2px solid Highlight}}
 
@@ -159,7 +167,7 @@
   .sto.nle .sto-figcol .lkb-stagebox{grid-area:fig;position:relative;top:auto;height:auto;min-height:0;margin:0 0 8px}
   .sto.nle :is(.sto-figcol .lkb-shelf,.sto-figcol .lkb-rail,.sto-page){grid-area:shelf;min-height:0;height:auto;max-height:none;margin:0;overflow-y:auto;overscroll-behavior:contain;border-radius:var(--r-lg,16px);
     box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08));background:var(--rail,rgba(13,8,30,.6))}
-  .sto.nle .sto-page{grid-area:page;padding:0}
+  .sto.nle .sto-work .sto-page{grid-area:page;padding:0}      /* (2026-12-24: as strong as the line above it: the Wardrobe had a column 0 px wide on a phone) */
   .sto.nle .sto-figcol .lkb-shelf{padding:8px}
   .sto.nle .sto-figcol .lkb-rail{display:none}
   .sto.nle .sto-figcol .lkb-rail.open{display:block;position:relative;z-index:6;padding:8px;background:var(--card,#150D2C)}
@@ -281,8 +289,9 @@
 /* (a wide figure: the closet switch has its word there: the three stand in the middle of what is free) */
 @container lkbstage (min-width:740px) and (max-width:960px){.nlf-figtop{left:calc(50% - 80px)}}
 @container lkbstage (max-width:440px){.sto.nle .lkb-stagebox .lkb-views .lkb-cam{padding:0 3px;font-size:10.5px}}
-/* a small figure (a narrow window, a phone): Game look | Alive | Relaxed small and just over the view row, clear of the boxes */
-@container lkbstage (max-width:400px){.nlf-figtop{top:auto;bottom:46px;left:50%;transform:translateX(-50%);padding:2px;gap:0}.nlf-ft{min-height:24px;padding:0 6px;font:700 10.5px/24px var(--font-ui)}}
+/* a small figure (a narrow window, a phone): Game look | Alive | Relaxed small and just over the view row, clear of the boxes; 2026-12-24 sticky with the
+   view row (look-builder.css .lkb-figfoot): its 28 px are in the foot's margin, so the two never lie over each other, also with the stage nearly out of sight */
+@container lkbstage (max-width:400px){.nlf-figtop{position:sticky;top:auto;bottom:calc(var(--nl-low,78px) + 46px);left:auto;transform:none;align-self:center;flex:none;margin-bottom:-28px;padding:2px;gap:0}.lkb-stage:has(>.nlf-figtop)>.lkb-figfoot{margin-top:74px}.sto .lkb-stage:has(>.nlf-figtop) .lkb-lines{bottom:calc(var(--vh,36px) + 50px)}.nlf-ft{min-height:24px;padding:0 6px;font:700 10.5px/24px var(--font-ui)}}
 .sto.nle .lkb-stage:has(#nlf-sliders) .lkb-bodybtn{display:none}                   /* (Body Sliders stands in the view row, at every width) */
 /* what a person or an outfit put on, and what is not checked yet, is read whole */
 .sto.nle .lkb-say .lkb-msg{-webkit-line-clamp:6}
@@ -319,3 +328,7 @@
   .sto.nle .lkb-stagebox .lkb-views .lkb-cam-lock{position:sticky}}
 @container lkbstage (max-width:440px){.sto.nle .lkb-stagebox .lkb-views .lkb-cam-lock{right:-4px;margin-right:-4px;padding:0 10px 0 7px;border-radius:0 10px 10px 0}
   .sto.nle .lkb-stagebox .lkb-views .lkb-cam-lock:not(.on){box-shadow:-4px 0 4px -2px #170d33}}
+/* 2026-12-24 the boxes on the left have six rows (Eyes is back, Jason has Beard): what the last press did stands at the right, where five rows end */
+@container lkbstage (min-width:560px){.sto.nle .lkb-stage .lkb-lines{left:auto;right:12px}}
+/* "Drag to turn" stands just over the view row, never over the shoes */
+.sto.nle .lkb-stage .s3d .s3d-hint{bottom:calc(var(--vh,36px) + 16px);font-size:11px;padding:4px 10px}

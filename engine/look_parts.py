@@ -130,10 +130,13 @@ from pathlib import Path
 
 import characters as CH
 import game_face as GF
+import headcodes as HC
 import money
 import tattoo_places as TP
 from sgx import charlooksdata as CD, featurelib as fl, guns, hairdata, storyhair as SH
 from sgx164 import barber as BB, charlooks as CL
+
+HC.register()                                              # 2026-12-24 ANY CODE: our readers know the heads, eyes ... of the game's records
 
 WHO = CL.WHO                                               # ('lucia', 'jason'); inv 0 = Lucia, 1 = Jason
 KINDS = {'lucia': ('hair', 'lashes', 'tattoos', 'skin', 'eyes', 'nails'), 'jason': ('hair', 'beard', 'brows', 'tattoos', 'eyes')}
@@ -145,6 +148,46 @@ FIT = {'lucia': 'fr1', 'jason': 'mr1'}
 W = '%08x' % CL.WORN
 PTR = {CL.K_ACTIVE: W, CL.K_LAST: W}
 CREDIT = ''
+
+
+# 2026-12-24 ANY CODE (headcodes.py): a code of these places counts as one of that kind (one per character in a choice, beside an entry)
+_CODE_KIND = {HC.HAIR: 'hair', '44d2709f': 'beard', '7c50ad43': 'brows', '83a664e7': 'lashes', HC.EYES: 'eyes', NAILS: 'nails'}
+_PLACE_KINDS = tuple('code-' + p for p in HC.PLACES)
+
+
+def _kind_of(e):
+    return _CODE_KIND.get(e['place'], 'code-' + e['place']) if e.get('code') else e['kind']
+
+
+def clash_kind(who, x):
+    """app.py's parts_barber: the kind of a choice entry ({'id'} of the offer or a code, {'kit', 'state'}) that the Hair editor changes too
+    (hair, beard, brows, lashes; a code: the kind of its place, a hair colour counts as hair), else its kind or None."""
+    if not isinstance(x, dict):
+        return None
+    if isinstance(x.get('kit'), str):
+        p = HC.place_of(who, x['kit']) if HC.HEX8.match(x['kit']) and who in WHO else ''
+    else:
+        e = entry(who, x.get('id')) if isinstance(x.get('id'), str) and who in WHO else None
+        if not e:
+            return None
+        if not e.get('code'):
+            return e['kind']
+        p = e['place']
+    return {'83bc550a': 'hair', '1a19ee85': 'beard', 'f693cf81': 'beard', '129c4311': 'beard', '0242a48f': 'brows', '637bc818': 'lashes'}.get(p) \
+        or _CODE_KIND.get(p)
+
+
+def code_id(x):
+    """The id 'k-<kit>-<state>' of a choice entry {'kit', 'state'} (base when no state), or None."""
+    if isinstance(x, dict) and isinstance(x.get('kit'), str) and HC.HEX8.match(x['kit']):
+        st = x.get('state') if isinstance(x.get('state'), str) and HC.HEX8.match(x['state']) else CL.BASE
+        return HC.eid(x['kit'], st)
+    return None
+
+
+def _is_hair(e):
+    """A hairstyle goes on: a hair part, or a code of the hair place (the barber's row, the second piece of a style, colours)."""
+    return e['kind'] == 'hair' or bool(e.get('code')) and e['place'] == HC.HAIR
 
 
 class PartsError(Exception):
@@ -370,9 +413,46 @@ _BY = {}
 
 
 def entry(who, eid):
+    """The entry of an id: one of the offer, or (2026-12-24 ANY CODE) a code 'k-<kit>-<state>' (headcodes.make); None when it is none."""
     if who not in _BY:
         _BY[who] = {e['id']: e for e in offer()[who]}
-    return _BY[who].get(eid)
+    got = _BY[who].get(eid)
+    if got is None and isinstance(eid, str) and eid.startswith('k-'):
+        got = code(who, eid)
+    if got is None and isinstance(eid, str) and eid.startswith('none-') and eid[5:] in HC.PLACES and eid[5:] not in HC.NOT_EMPTY:
+        got = HC.none_entry(who, eid[5:])
+    return got
+
+
+_CODES = {}
+
+
+def _heads(who):
+    """{head kit: look id}: the heads of our looks that go on as "only the face" of that look (_face_on). Not the one look that is written by its own
+    whole recipe (Niko Bellic, 2026-12-24): its face alone is no part of that recipe, and the head was refused in every save; it goes on as any code."""
+    if who not in _HEADS_OF:
+        inv = WHO.index(who)
+        _HEADS_OF[who] = {k: v for k, v in CH._HEADS[inv].items() if not CH._preset(inv, v).get('whole')}
+    return _HEADS_OF[who]
+
+
+_HEADS_OF = {}
+
+
+def code(who, eid, check=True):
+    """The entry of a code id, None when it is not one or the code can't go on (check False: what the save wears, to take it off)."""
+    m = HC.ID.match(eid or '') if isinstance(eid, str) else None
+    if not m or who not in WHO:
+        return None
+    key = (who, eid, check)
+    if key not in _CODES:
+        try:
+            _CODES[key] = HC.make(who, m[1], m[2], check, _heads(who))
+        except HC.CodeError:
+            _CODES[key] = None
+        while len(_CODES) > 4000:
+            del _CODES[next(iter(_CODES))]
+    return _CODES[key]
 
 
 _KITS = {}
@@ -503,6 +583,11 @@ def _record(who, kits, ons):
     """A look record's kits with the parts put in, in their order."""
     out = list(kits)
     for e, colour in ons:
+        if e.get('code'):                                  # 2026-12-24 ANY CODE: in place of what is at its place (headcodes.put)
+            if not e.get('look'):
+                gone = _earlier_colours(who, out, e) if _is_hair(e) else set()      # (an earlier hair part's own colours go with its style)
+                out = [x for x in HC.put(who, out, e) if x[0] not in gone]
+            continue
         if e['kind'] == 'hair' and colour == 'its':
             p = {'id': 'part:' + e['id'], 'src': 'gen', 'face': [], 'body': [],     # (CL._brings caches by the id)
                  'hair': [(k, CL.BASE) for k in e['kits']] + [(k, CL.BASE) for k in e['colours'] if k not in e['kits']]}
@@ -522,7 +607,7 @@ def _record(who, kits, ons):
             gone = _earlier_colours(who, kits, e)
             if any(k in gone for k, _ in out):
                 out = [x for x in out if x[0] not in gone]
-    if any(e['kind'] == 'hair' for e, _ in ons):           # 2.2.0 THE NEW FACE SHOWS: the headband of the braids that went out goes with them
+    if any(_is_hair(e) for e, _ in ons):                   # 2.2.0 THE NEW FACE SHOWS: the headband of the braids that went out goes with them
         out = GF.one_hair(who, out, {k for e, _ in ons for k in e['kits']})
     return out
 
@@ -531,6 +616,10 @@ def _worn(who, kits, ons):
     """The worn record's kits with the parts put in (hair colours stay in the look records, as every look writes them)."""
     out = list(kits)
     for e, _ in ons:
+        if e.get('code'):
+            if not e.get('look'):
+                out = HC.put(who, out, e, worn=True)
+            continue
         for k in e['kits']:
             out = _put(who, out, e['kind'], k, worn=True)
     return out
@@ -710,7 +799,10 @@ def _on(who, recs, worn):
 def read(b, kept=None):
     """{'characters': [{'who', 'inv', 'problem', 'look' (characters' 'now'), 'on': [{'id', 'kind', 'where', 'look' (it
     belongs to the whole look that is on), 'colour' ('its' when the hair's colours are there), 'copy' (a kept copy can
-    take it off exactly)}], 'also': [ids that are on as a part of those]}]}. kept: {who: [copies]} (kept())."""
+    take it off exactly)}], 'also': [ids that are on as a part of those], 'codes': {place (8 hex): [kit, state], [] (EMPTY: nothing where the own look has a piece) or None} (2026-12-24
+    ANY CODE: what is on now at each place of headcodes.PLACES; None when the character can't be read), 'own': {place: [kit, state]} (the own
+    piece of each place, what "Take off" gives back: headcodes.fill over the look that is on; a place without one is not in it), 'mine': [the places
+    where one of the character's own pieces is on]}]}. kept: {who: [copies]} (kept())."""
     out = {'characters': []}
     try:
         _, t = _texts(b)
@@ -727,7 +819,7 @@ def read(b, kept=None):
     except Exception:
         pass
     for inv, who in enumerate(WHO):
-        c = {'who': who, 'inv': inv, 'problem': None, 'look': looks.get(who), 'on': [], 'also': []}
+        c = {'who': who, 'inv': inv, 'problem': None, 'look': looks.get(who), 'on': [], 'also': [], 'codes': None, 'own': None, 'mine': []}
         out['characters'].append(c)
         if t is None:
             c['problem'] = 'layout'
@@ -755,6 +847,9 @@ def read(b, kept=None):
                 x['colour'] = 'its' if any(k in base for k in e['colours'] if k not in CD.OWN[who]) else 'own'
             c['on'].append(x)
         c['on'], c['also'] = _once(who, c['on'])
+        c['codes'] = HC.codes(who, s['recs'], worn)       # 2026-12-24 ANY CODE: {place: [kit, state] or None} of what is on now
+        c['own'] = HC.owns(who, c['look'])               # ... and {place: [kit, state]} of what "Take off" gives back there
+        c['mine'] = sorted(p for p, x in c['codes'].items() if x and (x[0] in CD.OWN[who] or x[0] == (c['own'].get(p) or [''])[0]))      # ... and where one of the character's own is
     return out
 
 
@@ -780,28 +875,68 @@ def _choice(choice):
             raise PartsError('bad_request', who)
         on, off, kinds, ids = [], [], set(), set()
         for x in c.get('on') or []:
-            if not isinstance(x, dict) or set(x) - {'id', 'colour'} or not isinstance(x.get('id'), str):
-                raise PartsError('bad_request', who)
-            e = entry(who, x['id'])
-            if e is None:
-                raise PartsError('not_offered', x['id'][:40])
-            colour = x.get('colour', 'its' if e['kind'] == 'hair' else None)
-            if e['kind'] == 'hair' and colour not in ('its', 'own') or e['kind'] != 'hair' and colour is not None:
-                raise PartsError('bad_request', who)
-            if e['id'] in ids or e['kind'] in ONE and e['kind'] in kinds:
-                raise PartsError('bad_request', '%s: one %s' % (who, e['kind']))
-            kinds.add(e['kind'])
+            if isinstance(x, dict) and 'kit' in x:         # 2026-12-24 ANY CODE: {'kit', 'state'}
+                if set(x) - {'kit', 'state'}:
+                    raise PartsError('bad_request', who)
+                try:
+                    e = HC.make(who, x['kit'], x.get('state'), True, _heads(who))
+                except HC.CodeError as err:
+                    raise PartsError(err.code, err.detail) from None
+                colour = None
+            else:
+                if not isinstance(x, dict) or set(x) - {'id', 'colour'} or not isinstance(x.get('id'), str):
+                    raise PartsError('bad_request', who)
+                e = entry(who, x['id'])
+                if e is None:
+                    if x['id'].startswith('k-') and HC.ID.match(x['id']):
+                        try:
+                            HC.make(who, *HC.ID.match(x['id']).groups(), True, _heads(who))
+                        except HC.CodeError as err:
+                            raise PartsError(err.code, err.detail) from None
+                    raise PartsError('not_offered', x['id'][:40])
+                colour = x.get('colour', 'its' if e['kind'] == 'hair' else None)
+                if e['kind'] == 'hair' and colour not in ('its', 'own') or e['kind'] != 'hair' and colour is not None:
+                    raise PartsError('bad_request', who)
+            kind = _kind_of(e)
+            if e['id'] in ids or kind in ONE + _PLACE_KINDS and kind in kinds or e.get('code') and e['place'] in kinds:
+                raise PartsError('bad_request', '%s: one %s' % (who, kind))
+            kinds.add(kind)
+            if e.get('code'):
+                kinds.add(e['place'])
             ids.add(e['id'])
             on.append((e, colour))
+        on.sort(key=lambda x: not (x[0].get('code') and x[0]['place'] == HC.HEAD))     # (a head first: its eyes and face, then the rest)
         for x in c.get('off') or []:
+            if isinstance(x, dict) and len(x) == 1 and isinstance(x.get('kit'), str) and HC.HEX8.match(x['kit']):
+                off.append(('kit', x['kit']))              # (which entry: apply() reads it in the save)
+                continue
+            if isinstance(x, dict) and set(x) == {'kit', 'own'} and x['own'] is True and isinstance(x['kit'], str) and HC.HEX8.match(x['kit']) \
+                    and HC.place_of(who, x['kit']) not in HC.NOT_EMPTY:
+                off.append(('own', x['kit']))              # 2026-12-24: the character's own piece comes there, also over somebody's look (not the look's again)
+                continue
+            if isinstance(x, dict) and len(x) == 1 and x.get('place') in HC.PLACES:
+                off.append(('place', x['place']))
+                continue
+            if isinstance(x, dict) and set(x) == {'place', 'none'} and x['none'] is True and x.get('place') in HC.PLACES:
+                if x['place'] in HC.NOT_EMPTY:                 # 2026-12-24 EMPTY (headcodes): never the head or the eyes
+                    raise PartsError('face_needed', x['place'])
+                e = HC.none_entry(who, x['place'])
+                if e['place'] in kinds or e['id'] in ids:
+                    raise PartsError('bad_request', '%s: one %s' % (who, e['name']))
+                kinds.add(e['place'])
+                ids.add(e['id'])
+                on.append((e, None))
+                continue
             e = entry(who, x) if isinstance(x, str) else None
+            if e is None and isinstance(x, str) and HC.ID.match(x):
+                e = code(who, x, False)
             if e is None:
                 raise PartsError('not_offered', str(x)[:40])
             if e['id'] in ids:
                 raise PartsError('bad_request', '%s: on and off' % who)
             ids.add(e['id'])
             off.append(e)
-        if len(on) + len(off) > 40:
+        if len(on) + len(off) > 100:                       # (2026-12-25: 40 before; a body full of tattoos was "not understood". What an outfit may hold: npcwear.KITS_MAX)
             raise PartsError('bad_request', who)
         out[who] = {'on': on, 'off': off}
     return out
@@ -828,30 +963,129 @@ def _entries(text):
 
 
 # ---------------------------------------------------------------- putting on
-def _put_on(t, inv_t, who, ons):
-    """(new section text, new inventory text, the row taken out or None) with the parts put on."""
+def _base_of(s):
+    return next((k for sl, _, k in s['recs'] if sl == CL.BASE_LOOK), None) or (s['recs'][0][2] if s['recs'] else [])
+
+
+def _paint_off(who, s, recs_new, inv_t, ons):
+    """2026-12-24 ANY CODE (game_face.py, the owner's PS5): another head goes on Lucia: her shop make-up goes out of the look records and no
+    make-up row is marked worn; a code that took a kit of her shop make-up out of its place: the rows are not marked either. (records, inv)."""
+    codes_ = [e for e, _ in ons if e.get('code')]
+    if who != 'lucia' or not codes_:
+        return recs_new, inv_t
+    base0 = {k for k, _ in _base_of(s)}
+    head = any(e['place'] == HC.HEAD and e['kits'][0] not in CD.OWN[who] for e in codes_)
+    if head:
+        flagged = [r['item'] for r in GF.rows(inv_t, who) if r['on']] if inv_t else []
+        rare = GF.unknown(who, _base_of(s), flagged)
+        keep = {k for e in codes_ for k in e['kits']}
+        recs_new = {sl: [x for x in ks if x[0] not in GF.makeup_in(who, ks, rare, keep)] for sl, ks in recs_new.items()}
+    base1 = {k for k, _ in recs_new.get(CL.BASE_LOOK) or next(iter(recs_new.values()), [])}
+    if inv_t and (head or (base0 - base1) & GF.KITS):
+        inv_t = GF.off(inv_t, who)
+    return recs_new, inv_t
+
+
+def _cache_fit(t2, who, s, cache, mine):
+    """2026-12-24 ANY CODE: the cache of a write with codes keeps npcwear's limit (CACHE_MAX entries; more only where the save had more). 2026-12-25 (random looks on
+    real saves: with Vicki on, new brows were refused, 'full'): a look like hers fills the list, and the game drops every record past entry 22 at its next save anyway.
+    So there the records that are needed least give way: of pieces nothing wears, then of pieces only a look record holds, then the last ones; never one of the new
+    pieces (mine). -> (the section text, the entries)"""
+    import npcwear
+    most = max(npcwear.CACHE_MAX, len(s['st']['cache'][1]) if s['st']['cache'] else 0)
+    if cache is None or len(cache) <= most:
+        return t2, cache
+    s2, left = _state(t2, who), list(cache)
+    worn = {k for k, _ in (s2['st']['kits'][1] or [])} if s2['st']['kits'] else set()
+    held = {k for _, _, ks in s2['recs'] for k, _ in ks}
+    while len(left) > most:
+        at = [(0 if k not in worn | held else 1 if k not in worn else 2, -i) for i, k in enumerate(map(CL._kitid, left)) if i > 22 and k not in mine]
+        if not at:
+            raise PartsError('no_cache', 'full')
+        del left[-min(at)[1]]
+    (x, y), _ = s2['st']['cache']
+    return _splice(t2, [(x, y, b'[' + b','.join(left) + b']')]), left
+
+
+def _face_on(b, t, inv_t, who, e):
+    """2026-12-24 ANY CODE: the head of one of our looks goes on as our tested "only the face" puts it (characters._put_on, take face), then
+    the player's shop make-up goes (characters._face_shows' rule). (new section text, new inventory text, None)."""
+    inv = WHO.index(who)
+    s0 = _state(t, who)
+    base0 = _base_of(s0)
+    cur = [x for x in base0 if HC.place_of(who, x[0]) in (HC.HEAD, HC.EYES) and x[0] not in CD.OWN[who]]
+    t1 = t
+    if cur and not any(_heads(who).get(k) for k, _ in cur):
+        # another head of a code (no look of ours) is on: the own head and eyes first, so the look's writer sees a face it knows
+        e0 = dict(HC.make(who, cur[0][0], cur[0][1], False), kits=[k for k, _ in cur], states=dict(cur), look=None)
+        recs = {sl: HC.take(who, ks, e0) for sl, _, ks in s0['recs']}
+        worn = HC.take(who, s0['st']['kits'][1], e0, worn=True)
+        t1 = _rewrite(t, who, s0, recs, worn, {})[0]
+    try:
+        t2 = CH._put_on(b, t1, inv, e['look'], False, frozenset({'face'}))
+        if who == 'lucia':
+            s2 = CH._state(t2, inv)
+            flagged = [r['item'] for r in GF.rows(inv_t, who) if r['on']] if inv_t else []
+            todo = CH._left_over(inv, s2, CH._brought(inv, e['look']), flagged)
+            if todo:
+                t2 = CH._write(t2, s2['li'], [CH._set(s2, k, v) for k, v in todo.items()])
+    except CH.PlayAsError as err:
+        raise PartsError('layout' if str(err) == 'layout' else 'verify_failed', 'face') from err
+    head, st = e['kits'][0], e['states'][e['kits'][0]]
+    if st != CL.BASE:                                      # (another version of that head: the look writes its base one, the code names this)
+        s2 = _state(t2, who)
+        cuts = [(span[0], span[1], CL._text([(k, st if k == head else v) for k, v in ks])) for _, span, ks in s2['recs'] if any(k == head for k, _ in ks)]
+        if s2['st']['kits'] and any(k == head for k, _ in s2['st']['kits'][1]):
+            span, ks = s2['st']['kits']
+            cuts.append((span[0], span[1], CL._text([(k, st if k == head else v) for k, v in ks])))
+        t2 = _splice(t2, cuts)
+    s = _state(t, who)
+    s2 = _state(t2, who)
+    if not s2['recs'] or not s2['st']['kits']:
+        raise PartsError('verify_failed', 'face')
+    exp = _expect(t, who, {sl: k for sl, _, k in s2['recs']}, s2['st']['kits'][1], s2['st']['cache'][1] if s2['st']['cache'] else None,
+                  {k: v for k, (_, v) in s2['st']['ptr'].items()})
+    if json.loads(t2) != exp or {sl for sl, _, _ in s2['recs']} != {sl for sl, _, _ in s['recs']}:
+        raise PartsError('verify_failed', 'face')
+    t2, _ = _cache_fit(t2, who, s, s2['st']['cache'][1] if s2['st']['cache'] else None, set(e['kits']))
+    inv2 = GF.off(inv_t, who) if inv_t and who == 'lucia' else inv_t
+    return t2, inv2, None
+
+
+def _put_on(t, inv_t, who, ons, b=None):
+    """(new section text, new inventory text, the row taken out or None) with the parts put on. b: the save (a head of our looks)."""
     s = _state(t, who)
     if not s['recs']:
         raise PartsError('no_look')
     if s['st']['kits'] is None or s['st']['kits'][1] is None:
         raise PartsError('layout', W)
+    faces = [e for e, _ in ons if e.get('code') and e.get('look')]
+    if faces:
+        if len(ons) > 1 or b is None:
+            raise PartsError('bad_request', 'face')
+        return _face_on(b, t, inv_t, who, faces[0])
     recs_new = {sl: _record(who, k, ons) for sl, _, k in s['recs']}
+    recs_new, inv_t = _paint_off(who, s, recs_new, inv_t, ons)
     for sl, new in recs_new.items():
         if not any(CL.is_head(who, k) for k, _ in new):
             raise PartsError('verify_failed', '%08x' % sl)
-    start = _wear_first(s)
+    drawn = any(not e.get('code') or any(HC.worn_too(who, k, HC.place_of(who, k)) for k in e['kits']) for e, _ in ons)
+    start = _wear_first(s) if drawn else s['st']['kits'][1]   # (a colour or an own kit: no outfit is copied into the worn one for it)
     worn_new = _worn(who, start, ons)
     gone = set()
-    if any(e['kind'] == 'hair' for e, _ in ons):
+    if any(_is_hair(e) for e, _ in ons):
         gone = {k for k, _ in s['st']['kits'][1] if CL.is_style_kit(who, k)} - {k for k, _ in worn_new}
     want = PTR if any(k in CL.ALL_CACHE for k, _ in _drawn(who, worn_new)) else {}
     t2, cache, ptr = _rewrite(t, who, s, recs_new, worn_new, want, gone)
     final = cache if cache is not None else (s['st']['cache'][1] if s['st']['cache'] else [])
     have = {CL._kitid(x) for x in final}
-    if any(k in CL.ALL_CACHE and k not in have for e, _ in ons for k in e['kits']):
+    wk = {k for k, _ in worn_new}
+    if any(k in CL.ALL_CACHE and k not in have and (not e.get('code') or k in wk) for e, _ in ons for k in e['kits']):
         raise PartsError('no_cache')
+    if any(e.get('code') for e, _ in ons):
+        t2, cache = _cache_fit(t2, who, s, cache, {k for e, _ in ons for k in e['kits']})
     row, inv2 = None, inv_t
-    hair = [e for e, _ in ons if e['kind'] == 'hair']
+    hair = [e for e, _ in ons if _is_hair(e)]
     if hair and inv_t is not None:
         new_inv, row, _why = BB.cut_style(inv_t, who, set(hair[0]['kits']))
         if row is not None:
@@ -922,7 +1156,9 @@ def _take_off(t, inv_t, who, e, copy, look=None):
     take = set(e['kits'])
     if e['kind'] == 'hair':
         take |= {k for k in e['colours'] if k not in CD.OWN[who]}
-    if not any(k in take for sl, _, ks in s['recs'] for k, _ in ks) and not any(k in take for k, _ in s['st']['kits'][1]):
+    if e.get('look'):                                      # (a head of our looks: the face it brought)
+        take |= {k for k, _ in HC.look_kits(who, e['look']) if k not in CD.OWN[who]}
+    if not e.get('none') and not any(k in take for sl, _, ks in s['recs'] for k, _ in ks) and not any(k in take for k, _ in s['st']['kits'][1]):
         raise PartsError('not_on', e['id'])
     if copy and all(now[x] == copy['after'][x] for x in ('recs', 'worn', 'cache', 'ptr')):
         # nothing else changed: the copy goes back, byte for byte
@@ -955,15 +1191,24 @@ def _take_off(t, inv_t, who, e, copy, look=None):
             if b4 is not None and af is not None:
                 new = _merge(_kits_of(b4), _kits_of(af), ks)
             else:
-                new = _back(ks, take, fill)
-                if e['kind'] == 'hair' and not any(CL._bkind(who, k) == 'colour' or _role(who, k) == 'haircolour' for k, _ in new):
+                if e.get('none'):                          # (EMPTY, no copy: the own piece after the place's group)
+                    f = HC.fill(who, e['place'], 'own_only', True)
+                    new = ks if any(HC.same(who, k, e['place']) for k, _ in ks) or not f else \
+                        HC.put(who, ks, dict(e, none=False, kits=[k for k, _ in f], states=dict(f)))
+                else:
+                    new = HC.take(who, ks, e, look) if e.get('code') else _back(ks, take, fill)
+                if _is_hair(e) and not any(CL._bkind(who, k) == 'colour' or _role(who, k) == 'haircolour' for k, _ in new):
                     col = [(k, CL.BASE) for k in CL.OWN_LOOK[who]['hair'] if not CL.is_style_kit(who, k)]
                     at = next((i + 1 for i, (k, _) in enumerate(new) if CL.is_style_kit(who, k)), len(new))
                     new = new[:at] + [x for x in col if x[0] not in {k for k, _ in new}] + new[at:]
             recs_new[sl] = new
         wk = s['st']['kits'][1]
         worn_new = _back(wk, take, [])                       # without a copy nothing goes in: no own kit is worn there
-        if e['kind'] == 'eyes' and not copy and fill and fill[0][0] not in CD.OWN[who] and fill[0][0] in CL.ALL_CACHE:
+        if e.get('none'):
+            worn_new = wk                                    # (the own pieces are not worn there)
+        elif e.get('code'):
+            worn_new = HC.take(who, [x for x in wk if x[0] not in take - set(e['kits'])], e, look, worn=True)
+        elif e['kind'] == 'eyes' and not copy and fill and fill[0][0] not in CD.OWN[who] and fill[0][0] in CL.ALL_CACHE:
             worn_new = _back(wk, take, fill)                 # (but a Character Swap look's own eyes: worn, as its writer wears them)
         left = [x for x in _drawn(who, worn_new) if x[0] in CL.ALL_CACHE]
         want = {}
@@ -981,7 +1226,7 @@ def _take_off(t, inv_t, who, e, copy, look=None):
         how = 'copy' if copy else 'start'
     inv2 = inv_t
     row = copy and copy.get('row')
-    if e['kind'] == 'hair' and row and inv_t is not None and not BB.style_row(inv_t, who)[0]:
+    if _is_hair(e) and row and inv_t is not None and not BB.style_row(inv_t, who)[0]:
         s2 = _state(t2, who)
         # with the copy the hair goes back as it was, and the row with it (also beside a hair the barber does not sell,
         # as the save had it); else only beside its own hair or none (charlooks.wears_row)
@@ -990,21 +1235,113 @@ def _take_off(t, inv_t, who, e, copy, look=None):
                 inv2 = BB.put_style(inv_t, who, row)
             except fl.FeatureError:
                 inv2 = CH._put_row(inv_t, who, row)
+    if e.get('code') and who == 'lucia' and inv2 and (copy and copy.get('makeup') is not None or e['place'] == HC.HEAD):
+        # 2026-12-24 ANY CODE (game_face.py): with the own head back the marks of her make-up come back (the copy's, else as the game marks them)
+        s2 = _state(t2, who)
+        if how == 'exact' and copy.get('makeup') is not None:
+            rs = GF.rows(inv2, who)                        # (the copy's very marks, under any face)
+            inv2 = GF.put(inv2, who, {r['pos']: [r['item'], r['guid']] in copy['makeup'] for r in rs})
+        elif any(CD.OWN[who].get(k) == 'head' for k, _ in _base_of(s2)):
+            inv2 = GF.flags_back(inv2, who, _base_of(s2), copy.get('makeup') if copy else None)
     return t2, inv2, how
 
 
 # ---------------------------------------------------------------- the edit
 def apply(b, choice, kept=None, _check_again=True):
     """b, the choice (module text), kept {who: [copies]} -> (new bytes, log, copies to keep: [(who, copy)]). The parts
-    taken off first (the newest copy first), then the ones put on. A part that is on already is left as it is."""
+    taken off first (the newest copy first), then the ones put on. A part that is on already is left as it is.
+    2026-12-24 ANY CODE: the drawing records of the codes of this write are in CL.ALL_CACHE while it runs (headcodes.records_in)."""
     ch = _choice(choice)
     for who, look in (looks(b) if ch_on(ch) else {}).items():
-        if who in ch and ch[who]['on'] and _whole_look(who, look):
+        if who in ch and ch[who]['on'] and _whole_look(who, look) and CH.recipe_on(WHO.index(who), CH._state(CH._section(b), WHO.index(who))):
             raise PartsError('whole_look', CH._NAMES.get((WHO.index(who), look), look))
+    offer()                                                # (made before any record is lent: the offer is the same for every save)
     s0, t = _texts(b)
+    with HC.records_in(_lent(t, ch, kept)):
+        return _apply(b, ch, kept, _check_again, s0, t)
+
+
+def _lent(t, ch, kept):
+    """The kits whose drawing records a write of these codes needs in CL.ALL_CACHE: the codes asked for and those taken off, and the
+    head's pieces the worn record holds now with a drawing record (so the cache is rebuilt the same way whatever came first)."""
+    out = set()
+    if not any(e.get('code') for c in ch.values() for e, _ in c['on']) and not any(isinstance(e, tuple) or e.get('code') for c in ch.values() for e in c['off']):
+        return out                                         # (no code in this write: every other part is written as before, byte for byte)
+    for who, c in ch.items():
+        for e, _ in c['on']:
+            if e.get('code'):
+                out.update(e['kits'])
+        for e in c['off']:
+            if isinstance(e, tuple):
+                out.add(e[1]) if e[0] in ('kit', 'own') else None
+            elif e.get('code'):
+                out.update(e['kits'])
+        for x in (kept or {}).get(who, []):
+            if isinstance(x, dict) and str(x.get('id', '')).startswith('k-'):
+                m = HC.ID.match(x['id'])
+                if m:
+                    out.add(m[1])
+        try:
+            st = _state(t, who)['st']
+        except PartsError:
+            continue
+        out.update(k for k, _ in st['kits'][1] or () if HC.place_of(who, k) in HC.PLACES and k not in CD.OWN[who]) if st['kits'] else None
+    return {k for k in out if k not in CL.ALL_CACHE and HC.D.has(k)}
+
+
+def _resolve(t, who, x, copies):
+    """The entry an 'off' by {'kit'} or {'place'} names: the kit there now (never the player's own): the entry of the newest kept copy
+    that put it on, else a single piece of the offer that is it, else its code. PartsError('not_on') when nothing of another is there."""
+    kind, val = x
+    if kind == 'own':
+        got = code(who, HC.eid(val, next((st for k, st in list(_base_of(_state(t, who))) if k == val), CL.BASE)), False)
+        return dict(got, to_own=True)
+    s = _state(t, who)
+    base, worn = _base_of(s), s['st']['kits'][1] or []
+    if kind == 'kit':
+        hits = [y for y in list(base) + list(worn) if y[0] == val]
+    else:
+        src = worn if HC.PLACES[val][2] == 'worn' else base
+        hits = [y for y in src if HC.same(who, y[0], val)]
+    if kind == 'place':                                    # (an own piece other than the one "Take off" gives there comes off too)
+        hits = [y for y in hits if not HC.own(who, y[0]) or y[0] not in {k for k, _ in HC.fill(who, val, 'own_only')}]
+    else:
+        hits = [y for y in hits if not HC.own(who, y[0]) or y[0] not in {k for k, _ in HC.fill(who, HC.place_of(who, val), 'own_only')}]
+    if not hits:
+        if kind == 'place':                                # 2026-12-24 EMPTY: an emptied place gets its own piece back
+            return HC.none_entry(who, val)                 # (nothing there and no own piece either: taking it off changes nothing)
+        raise PartsError('not_on', val)
+    k, st = hits[0]
+    for c in sorted(copies.values(), key=_age, reverse=True):
+        en = entry(who, c['id'])
+        if en and k in en['kits']:
+            return en
+    one = next((en for en in offer()[who] if en['kits'] == [k]), None)
+    return one or code(who, HC.eid(k, st), False)
+
+
+def _code_on(t, who, e):
+    s = _state(t, who)
+    return HC.on(who, s['recs'], s['st']['kits'][1] if s['st']['kits'] else None, e)
+
+
+def _code_settled(t, who, e):
+    """A code to put on needs no change: it is on, and alone at its place (headcodes.alone)."""
+    s = _state(t, who)
+    return HC.alone(who, s['recs'], s['st']['kits'][1] if s['st']['kits'] else None, e)
+
+
+def _is_on(t, who, e, ids=None):
+    """The entry is on (read back): a code by its kit and state, another entry as read_text says."""
+    if e.get('code'):
+        return _code_on(t, who, e)
+    return e['id'] in (ids if ids is not None else {x['id'] for x in read_text(t, who)})
+
+
+def _apply(b, ch, kept, _check_again, s0, t):
     inv0 = _row_text(s0)
     t2, inv2, log, new = t, inv0, [], []
-    lk0 = looks(b) if any(e['kind'] == 'eyes' for c in ch.values() for e in c['off']) else {}
+    lk0 = looks(b) if any(isinstance(e, tuple) or e['kind'] in ('eyes', 'code') for c in ch.values() for e in c['off']) else {}
     size = pad = None                                      # the file's length before the oldest part taken off exactly, its zeros
     for who in WHO:
         if who not in ch:
@@ -1012,31 +1349,53 @@ def apply(b, choice, kept=None, _check_again=True):
         s1 = _state(t2, who)
         on_any = {e['id'] for e in offer()[who] if _wears(t2, who, e, s1)}
         copies = {x['id']: x for x in sorted((kept or {}).get(who, []), key=_age)}
-        offs = sorted(ch[who]['off'], key=lambda e: _age(copies.get(e['id'], {})), reverse=True)    # the newest first
+        offs, seen = [], set()
+        emptied = {i for i in copies if i.startswith('none-')}
+        for e in ch[who]['off']:
+            e = _resolve(t2, who, e, copies) if isinstance(e, tuple) else e
+            if e.get('none') and emptied and e['id'] not in emptied:
+                continue                                   # (EMPTY, headcodes: nothing was there when the others were emptied, so nothing comes back)
+            if e['id'] not in seen:
+                seen.add(e['id'])
+                offs.append(e)
+                if e.get('code') and _wears(t2, who, e, s1):
+                    on_any.add(e['id'])
+        ch[who]['off'] = offs
+        offs = sorted(offs, key=lambda e: _age(copies.get(e['id'], {})), reverse=True)    # the newest first
         for e in offs:
             if e['id'] not in on_any:
                 raise PartsError('not_on', e['id'])
             if not _wears(t2, who, e):
                 continue                                   # it came off with a part put on after it (its copy)
-            t3, inv3, how = _take_off(t2, inv2, who, e, copies.get(e['id']), lk0.get(who) if e['kind'] == 'eyes' else None)
+            t3, inv3, how = _take_off(t2, inv2, who, e, copies.get(e['id']), lk0.get(who) if e['kind'] in ('eyes', 'code') and not e.get('to_own') else None)
             if how == 'exact' and isinstance(copies[e['id']].get('size'), int):
                 size, pad = copies[e['id']]['size'], copies[e['id']].get('pad')
             if t3 != t2 or inv3 != inv2:
                 log.append({'what': 'parts', 'who': who, 'id': e['id'], 'kind': e['kind'], 'did': 'off', 'how': how,
-                            'name': e['names'][0], 'trial': True})
+                            'name': e['names'][0], 'trial': True, **({'place': e['name']} if e.get('code') else {})})
             t2, inv2 = t3, inv3
         on_now = {x['id'] for x in read_text(t2, who)}     # (2026-12-23 after what came off: a set off and one of its pieces on)
-        ons = [(e, c) for e, c in ch[who]['on'] if e['id'] not in on_now or e['kind'] == 'hair' and c != _colour_now(t2, who, e)]
+        # 2026-12-24 (found with one of the game's people over another: both have the same teeth and brows): a head comes with its person's teeth, brows,
+        # lashes ..., so it goes first, and the codes asked for beside it after it, also those that were on before (the head takes them off)
+        todo = sorted(ch[who]['on'], key=lambda x: not (x[0].get('code') and x[0].get('place') == HC.HEAD))
+        head = any(e.get('code') and e.get('place') == HC.HEAD and not _code_settled(t2, who, e) for e, _ in todo)
+        ons = [(e, c) for e, c in todo if head and e.get('code') or not (_code_settled(t2, who, e) if e.get('code') else _is_on(t2, who, e, on_now))
+               or e['kind'] == 'hair' and c != _colour_now(t2, who, e)]
         for n, (e, c) in enumerate(ons):                  # one by one: each its own copy, so each comes off exactly
+            if e.get('code') and _code_settled(t2, who, e):
+                continue                                   # (on with a code before it: a head's eyes)
             before = _snap(t2, who, _state(t2, who), inv2)
-            t3, inv3, row = _put_on(t2, inv2, who, [(e, c)])
+            t3, inv3, row = _put_on(t2, inv2, who, [(e, c)], b)
             if t3 == t2 and inv3 == inv2:
                 continue
             after = _snap(t3, who, _state(t3, who), inv3)
             new.append((who, {'id': e['id'], 'kind': e['kind'], 'colour': c, 'n': n, 'before': before, 'after': after,
-                              'row': row, 'size': len(b), 'pad': len(b) - len(b.rstrip(b'\0'))}))
+                              'row': row, 'size': len(b), 'pad': len(b) - len(b.rstrip(b'\0')),
+                              **({'makeup': GF.kept(inv2, who) if inv2 else []} if e.get('code') and who == 'lucia' else {})}))
             log.append({'what': 'parts', 'who': who, 'id': e['id'], 'kind': e['kind'], 'did': 'on', 'colour': c,
-                        'name': e['names'][0], 'others': len(e['names']) - 1, 'row': bool(row), 'trial': True})
+                        'name': e['names'][0], 'others': len(e['names']) - 1, 'row': bool(row), 'trial': True,
+                        **({'place': e['name'], 'kit': e['kits'][0] if e['kits'] else None, 'state': e['states'][e['kits'][0]] if e['kits'] else None,
+                           'face': bool(e.get('look')), 'none': bool(e.get('none'))} if e.get('code') else {})})
             t2, inv2 = t3, inv3
     if t2 == t and inv2 == inv0:
         return b, [], []
@@ -1053,11 +1412,23 @@ def apply(b, choice, kept=None, _check_again=True):
     again = {w: {'on': [{'id': e['id'], **({'colour': c} if c else {})} for e, c in ch[w]['on']]} for w in ch if ch[w]['on']}
     if again and _check_again and apply(out, again, _check_again=False)[0] != out:
         raise PartsError('verify_failed', 'again')
+    tt = fl.Save(out).text(CL.LOOKS)
     for w in ch:
-        have = {x['id'] for x in read_text(fl.Save(out).text(CL.LOOKS), w)}
-        if any(e['id'] not in have for e, _ in ch[w]['on']) or any(e['id'] in have for e in ch[w]['off']):
+        have = {x['id'] for x in read_text(tt, w)}
+        if any(not _is_on(tt, w, e, have) for e, _ in ch[w]['on']):
             raise PartsError('verify_failed', 'read')
+        for e in ch[w]['off']:
+            if _is_on(tt, w, e, have) and not (e.get('code') and _filled(tt, w, e, lk0.get(w))):
+                raise PartsError('verify_failed', 'read')
     return out, log, new
+
+
+def _filled(t, who, e, look):
+    """A code taken off is still there because it is what "Take off" gives back at its place (the look that is on has that very piece); an
+    EMPTY place stays empty because the own look has nothing there either."""
+    if e.get('none'):
+        return not HC.fill(who, e['place'], 'own_only', True)
+    return any(x[0] == e['kits'][0] for x in HC.fill(who, e['place'], look))
 
 
 def ch_on(ch):
@@ -1079,6 +1450,8 @@ def _age(c):
 
 def _wears(t, who, e, s=None):
     s = s or _state(t, who)
+    if e.get('none'):                                      # (an EMPTY place: "worn" while it is empty)
+        return HC.on(who, s['recs'], s['st']['kits'][1] if s['st']['kits'] else None, e)
     take = set(e['kits'])
     return any(k in take for _, _, ks in s['recs'] for k, _ in ks) or any(k in take for k, _ in s['st']['kits'][1] or [])
 
@@ -1123,7 +1496,8 @@ def _copy_ok(c):
                 and all(isinstance(c[x]['recs'], dict) and isinstance(c[x]['ptr'], dict) for x in ('before', 'after'))
                 and all(_kits_of(v) is not None for x in ('before', 'after') for v in c[x]['recs'].values())
                 and all(c[x]['worn'] is None or _kits_of(c[x]['worn']) is not None for x in ('before', 'after'))
-                and (c.get('row') is None or CL._row_copy_ok(c.get('who') or 'lucia', c['row'])))
+                and (c.get('row') is None or CL._row_copy_ok(c.get('who') or 'lucia', c['row']))
+                and (c.get('makeup') is None or GF.kept_ok(c['makeup'])))
     except (KeyError, TypeError, ValueError, AttributeError):
         return False
 

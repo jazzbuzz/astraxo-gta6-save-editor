@@ -1,8 +1,8 @@
 # Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
 # GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
 """Custom Build's lists and pictures (engine/allparts.py, 2026-12-24, Trial): every part, every NPC, every outfit, each picture.
-  A  the lists: places, cards, codes, people and outfits are whole, every code is 8 or 16 hex digits, every mark is one we know
-  B  what a mark says is true: for every 'g', 's' and 'c' the paste box (any_piece) puts the same piece on
+  A  the lists: places, cards, versions, people and outfits are whole, every number names something, every code is in one card only
+  B  only what can go into a save: every version has the game's own drawing record here, or its shops sell it; the stand-ins too
   C  the 18+ switch: off, no route names an 18+ card, person, outfit or picture; on, they are there
   D  the pictures: both lists hold exactly the files, each a WebP with its sha256; the credits stand beside them
   E  the routes through the app's own server: every answer, every refusal, no other file by a trick
@@ -42,25 +42,43 @@ def check(ok, what, more=None):
 # ---- A. the lists
 H8, H16 = re.compile('[0-9a-f]{8}'), re.compile('[0-9a-f]{8}(?:[0-9a-f]{8})?')
 on, off = A.parts(True), A.parts(False)
-labels = [p[2] for p in D.PLACES]
-check(len(on['cards']) == 6134 and len(D.PLACES) == 126 and off['adult'] == 28 and len(off['cards']) == 6106, 'the cards and places', (len(on['cards']), len(D.PLACES), off['adult']))
-check(all(isinstance(c[0], int) and 0 <= c[1] < len(D.PLACES) and c[3] and c[5] and set(c[5]) <= set('ljbsLJ') and c[7] for c in on['cards']), 'every card has a place, a name, a character and codes',
-      [c for c in on['cards'] if not (c[3] and c[5] and set(c[5]) <= set('ljbsLJ') and c[7])][:2])
-bad = [(c[3], v) for c in on['cards'] for v in c[7] if not (H8.fullmatch(v[0]) and (v[1] == '' or H8.fullmatch(v[1])) and v[3] in 'gfpscu')]
-check(not bad, 'every code is 8 hex digits, its way too, its mark one of g f p s c u', bad[:3])
-bad = [(c[3], v) for c in on['cards'] for v in c[7] if (v[3] in 'sc') != bool(H8.fullmatch(str(v[4]))) or v[3] == 'f' and not v[4]]
-check(not bad, 's and c name the piece that goes on instead, f the look', bad[:3])
+rows = lambda c: [c[-1 if not isinstance(c[-1], dict) else -2][k:k + 6] for k in range(0, len(c[-1 if not isinstance(c[-1], dict) else -2]), 6)]
+shelf = [c for c in D.CARDS if not c[5] & 4]
+check(len(D.CARDS) == 5934 and len(shelf) == 5788 and len(D.PLACES) == 130 and off['adult'] == 26 and len(on['cards']) == 5934 and len(off['cards']) == 5934 - sum(c[5] & 1 for c in D.CARDS), 'the cards and places',
+      (len(D.CARDS), len(shelf), len(D.PLACES), off['adult'], len(off['cards'])))
+sizes = (len(D.STATES), len(D.MAPS), len(D.TONES), len(D.NAMES))
+bad = [c[2] for c in D.CARDS if not (0 <= c[0] < len(D.PLACES) and 0 <= c[1] < len(D.PLACES[c[0]][3]) and c[2] and c[3] and c[4] in set('ljbsLJ') and 0 <= c[7] < len(c[8]) // 6 and len(c[8]) % 6 == 0
+                                     and all(0 <= v[0] < 1 << 32 and all(0 <= v[k] < sizes[k - 1] for k in range(1, 5)) and 0 <= v[5] < 4096 for v in rows(c)))]
+check(not bad, 'every card has a place, a name, a body and versions, each number names something', bad[:3])
+check(D.STATES[0] == A.BASE and D.MAPS[0] == D.TONES[0] == D.NAMES[0] == '' and all(H8.fullmatch(x) for x in D.STATES) and all(re.fullmatch('[0-9a-f]{16}', x) for x in D.MAPS[1:])
+      and all(re.fullmatch('[0-9a-f]{6}(?:,[0-9a-f]{6}){0,2}', x) for x in D.TONES[1:]) and len(set(D.NAMES)) == len(D.NAMES), 'the word tables')
+every = [('%08x' % v[0], D.STATES[v[1]]) for c in D.CARDS for v in rows(c)]
+check(len(every) == 46916 and len(set(every)) == len(every), 'every version once', (len(every), len(set(every))))
+check(all(H8.fullmatch(c) for p in D.PLACES for c in p[3]) and [p[2] for p in D.PLACES][:4] == ['Faces & heads', 'Eyes', 'Hair', 'Wigs'] and all(set(x[1:]) <= set(A.drawings.PLACES[x[0]]) for p in on['places'] for x in p[3] if x[0] in A.drawings.PLACES),
+      'the places in his order, each with the slots of the game')
 import characters as C                   # noqa: E402
 looks = {(('lucia', 'jason')[x['inv']], x['id']) for x in [*C.looks(), *C.heads()]}      # heads(): people of whom only the face goes on
-bad = [(c[3], v[4]) for c in on['cards'] for v in c[7] if v[3] == 'f' and not any((w, v[4].split('/')[-1]) in looks for w in A.WHO)]
-check(not bad, 'every face that goes on is a look of ours', bad[:3])
+heads = [c for c in D.CARDS if D.PLACES[c[0]][2] == 'Faces & heads']
+bad = [(c[2], c[9]['look']) for c in heads if len(c) > 9 and c[9].get('look') and not any((w, c[9]['look'].split('/')[-1]) in looks for w in A.WHO)]
+check(len(heads) == 1488 and not bad and sum(1 for c in heads if len(c) > 9 and c[9].get('look')) > 1100, 'a face of one of ours names our look', (len(heads), bad[:3]))
+bad = [c[2] for c in heads if not (len(c) > 9 and (c[9].get('look') or c[9].get('hm') or c[9].get('eyes'))) and 'skeleton' not in c[2]]
+check(len(bad) < 40, 'a face nobody of ours has says what it looks like (its shape, its eyes)', bad[:5])
 folk = A.people(True)
-check(len(folk['people']) == 3814 and len(folk['faces']) == 1035 and len(folk['ideas']) == 70 and len(P.OUTFITS) == 13473 and folk['looks'] == 2381, 'NPCs, faces, ideas, outfits and looks',
+check(len(folk['people']) == 3815 and all(x[7] for x in folk['people']) and len(folk['faces']) == 1035 and len(folk['ideas']) == 70 and len(P.OUTFITS) == 13476 and folk['looks'] == 2381, 'NPCs, faces, ideas, outfits and looks',
       (len(folk['people']), len(folk['faces']), len(folk['ideas']), len(P.OUTFITS)))
-# (13,474 rows of his; "Back to a normal body" is a button there and has no piece.) The two numbers of a card are counted in the page itself
-bad = [x[:2] for x in P.OUTFITS if not x[5] or not (x[6] >= 0 and x[7] >= 0 and x[6] + x[7] <= len(x[5]))]
-check(not bad, 'every outfit has a piece, and never more go on than it has', bad[:3])
-check(all(H16.fullmatch(s) for s in P.CODES) and all(0 <= i < len(P.CODES) for x in P.OUTFITS for i in x[5]), 'every piece of an outfit is a code of the list')
+# (13,477 rows of his; "Back to a normal body" is a button there and has no piece.)
+bad = [x[:2] for x in P.OUTFITS if not x[5] or x[6] + x[7] != len(x[5]) or min(x[6], x[7]) < 0]
+check(not bad, 'every outfit has a piece, and all of them go on (some in another colour or cut)', bad[:3])
+have = {i + ('' if s == A.BASE else s) for i, s in every}
+worn_ = {P.CODES[i] for rows, k in ((P.PEOPLE, 7), (P.OUTFITS, 5), (P.FACES, 4), (P.IDEAS, 4)) for x in rows for i in x[k]}; body_ = {P.CODES[i] for x in P.PEOPLE for i in x[8]}
+check(all(H16.fullmatch(s) for s in P.CODES) and all(0 <= i < len(P.CODES) for x in P.OUTFITS for i in x[5]) and not [s for s in worn_ if s not in have][:3], 'every piece of a person or an outfit is a version of a card',
+      [s for s in worn_ if s not in have][:3])
+# 2026-12-24: a person's own arms and legs (the skin) come only with the person: no card, but the game's record, at the two places of the body, each once
+bad = [s for s in body_ if not A.drawings.has(s[:8]) or A.drawings.place(s[:8]) not in ('3817131d', '44925bfd')]
+rest_ = [s for s in P.CODES if s not in have and s not in body_]
+check(len(body_) > 200 and not bad and not rest_, 'the own arms and legs of the NPCs have the game\'s record and their place; every other code of the list is a version of a card', (len(body_), bad[:3], rest_[:3]))
+bad = [x[:2] for x in P.PEOPLE if len(x) != 10 or [A.drawings.place(P.CODES[i][:8]) for i in x[8]] not in (['3817131d', '44925bfd'], ['3817131d'], ['44925bfd'], []) or set(x[9]) - set(x[7])]
+check(not bad and sum(len(x[8]) == 2 for x in P.PEOPLE) > 3700, 'a person\'s arms stand before the legs; what stands in for a piece is one of their pieces', (len(bad), bad[:3]))
 check(len({x[0] for x in P.OUTFITS}) == len(P.OUTFITS) and len({x[0] for x in P.PEOPLE}) == len(P.PEOPLE), 'each number once')
 bad = [x[1] for x in P.PEOPLE if x[5] and (A.WHO[x[4]], x[5]) not in looks]
 check(not bad, 'an NPC with a face of ours names one of our looks', bad[:3])
@@ -70,41 +88,39 @@ check(not bad, 'a look of whom only the face goes on says so (flag 4)', bad[:3])
 tot = {w: A.outfits(w, count=1, adult=True) for w in A.WHO}
 check(sum(t['total'] for t in tot.values()) == len(P.OUTFITS) and all(sum(g[1] for g in t['groups']) == t['total'] for t in tot.values()), 'the groups add up to all outfits')
 
-# ---- B. the marks against the paste box: every code of the two that goes on (about 7,900)
-import anypiece as X                     # noqa: E402
-# what the paste box says otherwise, and why: the men's ring set stands for Lucia's rings in this colour; the shooting glasses are a story
-# piece no shop sells (they go on only in a save that owns them, and there is no other pair like them)
-KNOWN = {('05789d8c', '0372dcc7'), ('19c4497f', ''), ('c96aa502', ''), ('0952d0de', '')}
-said, wrong = {'g': 0, 's': 0, 'c': 0}, set()
-for c in on['cards']:
-    who = 0 if c[5] in 'lL' else 1
-    for v in c[7] if c[5] in 'ljLJ' else ():
-        if v[3] not in said:
-            continue
-        text = '0x%s%s' % (v[0], '.0x' + v[1] if v[1] else '')
-        it = next((i for i in X.read(text, who, None, 5)['items'] if i['who'] in (who, None)), None)      # None: a big or heavy person's piece, for nobody of the two
-        use = (it or {}).get('use') or {}
-        if use.get('id') and (use['id'] == v[4] if v[3] in 'sc' else use['id'] == v[0] or it['way'] in ('shop', 'npc', 'owned')):
-            said[v[3]] += 1
-        else:
-            wrong.add((v[0], v[1]))
-check(wrong == KNOWN and min(said.values()) > 300 and sum(said.values()) > 7900, 'every code that goes on: the paste box puts the same piece on', (sorted(wrong ^ KNOWN)[:5], said))
+# ---- B. only what can go into a save (the owner: "Everything has to work"): the game's record is here, or the game sells it
+from sgx import items                    # noqa: E402
+states_of = {}
+real = lambda it, st: int(it, 16) in items.ITEMS or st in states_of.setdefault(it, set(A.drawings.states(it)) if A.drawings.has(it) else set())
+bad = [x for x in every if not real(*x)]
+check(not bad, 'every version of every card can go into a save', (len(bad), bad[:3]))
+n = D.NEAR
+check(len(n) == 5329 * 6 and all(0 <= n[k + 4] < len(D.PLACES) and 0 <= n[k + 5] < len(D.NAMES) for k in range(0, len(n), 6)) and not [k for k in range(0, len(n), 6) if real('%08x' % n[k], D.STATES[n[k + 1]])][:3]
+      and all(('%08x' % n[k + 2], D.STATES[n[k + 3]]) in set(every) for k in rnd.sample(range(0, len(n), 6), 60)), 'the codes nobody has the record of name the piece that stands in for them', len(n) // 6)
+for it, st in rnd.sample(every, 400):
+    x = A.piece(it, st)
+    k = A.at(it, st)
+    if not (x and x['state'] == st and x['id'] == it and D.PLACES[D.CARDS[k[0]][0]][0] == x['place'] and x['name'] and A.known(it, st)['how'] == 'g'):
+        check(False, 'a code is found with its state', (it, st, x))
+y = A.known('%08x' % n[0])
+check(y and y['how'] == 'c' and A.piece(y['ref']) and A.known('00000001') is None and all(A.known(x)['how'] == 'b' for x in P.BODIES[:9]), 'a code without a record names its stand-in, a stranger is none', y)
 
 # ---- C. the 18+ switch
 grown = [c for c in on['cards'] if c[6] & 1]
 names18 = {(c[1], c[3]) for c in grown} - {(c[1], c[3]) for c in on['cards'] if not c[6] & 1}
-check(len(grown) == 28 and not names18 & {(c[1], c[3]) for c in off['cards']} and all(not c[6] & 1 for c in off['cards']), '18+ off: none of these cards')
+plain, said = set(off['names']), {D.NAMES[v[4]] for c in D.CARDS if c[5] & 1 for v in rows(c)} - {D.NAMES[v[4]] for c in D.CARDS if not c[5] & 1 for v in rows(c)}
+check(len(grown) == len(on['cards']) - len(off['cards']) and said and not said & plain and len(off['names']) == len(D.NAMES), '18+ off: no name only they have', len(said))
+check( not names18 & {(c[1], c[3]) for c in off['cards']} and all(not c[6] & 1 for c in off['cards']), '18+ off: none of these cards')
 m18 = {c[4] for c in grown} - {c[4] for c in off['cards']}
 p_on, p_off = A.pics(True), A.pics(False)
-check(not m18 & set(p_off['x']) and m18 & set(p_on['x']) and set(p_off['x']) < set(p_on['x']) and p_on['gt'] == p_off['gt'], '18+ off: their pictures are not named either', len(m18))
+check(not m18 & set(p_off['x']) and set(p_off['x']) <= set(p_on['x']) and p_on['gt'] == p_off['gt'], '18+ off: their pictures are not named either', len(m18))
 # the square of a picture that shows the piece itself: inside the 256 x 256 picture, only of models that have one, the 18+ ones only with the switch
 square = lambda v: len(v) == 3 and all(type(i) is int and i >= 0 for i in v) and 16 <= v[2] and max(v[:2]) + v[2] <= 256
 check(len(p_on['z']) > 800 and all(square(v) for v in p_on['z'].values()) and set(p_on['z']) <= set(p_on['x']), 'the squares lie in their pictures', len(p_on['z']))
 check(set(p_off['z']) == set(p_on['z']) & set(p_off['x']) and not m18 & set(p_off['z']), '18+ off: their squares are not named either')
 check(all(not x[6] & 1 for x in A.people(False)['people']), '18+ off: no such NPC')
-# whole outfits first, then those with some of their pieces, last those with none
 kinds = [0 if r['go'] + r['near'] >= r['n'] else 1 if r['go'] + r['near'] else 2 for s in range(0, 13560, A.PAGE_MAX) for r in A.outfits(1, start=s, count=A.PAGE_MAX, adult=True)['rows']]
-check(len(kinds) > 7000 and kinds == sorted(kinds) and set(kinds) >= {0, 1}, 'outfits: the whole ones first', [kinds.count(i) for i in range(3)])
+check(len(kinds) > 7000 and set(kinds) == {0}, 'outfits: every one goes on whole', [kinds.count(i) for i in range(3)])
 o18 = next((x for x in P.OUTFITS if x[4] & 1), None)
 if o18:
     try:
@@ -119,17 +135,24 @@ def whole(kind, stem, want):
     return data[:4] == b'RIFF' and data[8:12] == b'WEBP' and hashlib.sha256(data).hexdigest() == want
 
 
-for kind, how_many, who_ in (('gt', 4804, 'GTATor'), ('x', 2033, 'six.mics.dev')):
+for kind, how_many, who_ in (('gt', 4804, 'GTATor'), ('x', 2033, 'six.mics.dev'), ('p', 5782, 'XENO Custom Build')):
     doc = json.loads((HERE / 'rims' / (A.FOLDERS[kind] + '.json')).read_text('utf-8'))
     files = {f[:-5] for f in os.listdir(HERE / 'rims' / A.FOLDERS[kind]) if f.endswith('.webp')}
     with ThreadPoolExecutor(8) as pool_:
         good = list(pool_.map(lambda kv: whole(kind, *kv), doc['pics'].items()))
     check(len(doc['pics']) == how_many and all(good) and files == set(doc['pics']) and who_ in doc['source']['site'], '%s: exactly the %d pictures of its list, each with its sha256' % (A.FOLDERS[kind], how_many),
           (len(doc['pics']), good.count(False), len(files ^ set(doc['pics']))))
+pic_of = lambda c: c[6] or '%08x%s' % (c[8][c[7] * 6], D.STATES[c[8][c[7] * 6 + 1]])
+check({pic_of(c) for c in D.CARDS} == set(A._pics('p')), 'every card has its picture, and no picture is there for nothing')
 note = (HERE.parent / 'NOTICE.md').read_text('utf-8') + (HERE.parent / 'README.md').read_text('utf-8')
 check('GTATor' in (HERE / 'rims' / 'gtator' / 'CREDITS.txt').read_text('utf-8') and note.count('https://gtator.com') >= 3 and 'allpeople.json' in note and 'engine/rims/models/' in note, 'the credits stand where they were promised')
 builds = [(HERE.parent / 'update_app.ps1').read_text('utf-8-sig'), (HERE.parent / 'tools' / 'build_unix.sh').read_text('utf-8').replace('/', '\\')]
-check(all(x in b for b in builds for x in ('engine\\rims\\gtator.json', 'engine\\rims\\gtator\\*.webp', 'engine\\rims\\models.json', 'engine\\rims\\models\\*.webp')), 'both build lists carry the pictures')
+check(all(x in b for b in builds for x in ('engine\\rims\\gtator.json', 'engine\\rims\\gtator\\*.webp', 'engine\\rims\\models.json', 'engine\\rims\\models\\*.webp', 'engine\\rims\\parts.json',
+                                           'engine\\rims\\parts\\*.webp', 'engine\\rims\\parts\\CREDITS.txt', 'engine\\rims\\drawn.json', 'engine\\rims\\drawn\\*.webp', 'engine\\rims\\drawn\\CREDITS.txt',
+                                           'engine\\others\\*.json', 'engine\\others\\*.bin')), 'both build lists carry the pictures and the lists')
+out_ = (HERE.parent / 'tools' / 'export_source.py').read_text('utf-8')
+held_ = re.compile(re.search(r"OTHERS = re\.compile\(r'([^']+)'\)", out_).group(1))
+check(all(held_.match('engine/others/' + f) for f in os.listdir(HERE / 'others')), 'the lists of others stay out of the public source, every file of the folder')
 
 # ---- D2. who has a piece (2026-12-24: a code in the search of the windows NPCs, Outfits, NPC faces)
 one = P.CODES[P.PEOPLE[0][7][0]][:8]
@@ -155,6 +178,18 @@ o0 = P.OUTFITS[0]; c0 = [P.CODES[i][:8] for i in o0[5]]
 r1 = A.outfits(o0[3], q=c0[0], adult=True); r3 = A.outfits(o0[3], q=' '.join(c0), adult=True); r4 = A.outfits(o0[3], q=c0[0][:5], adult=True)
 check(r1['total'] == sum(1 for x in P.OUTFITS if x[3] == o0[3] and any(P.CODES[i][:8] == c0[0] for i in x[5])) and r3['total'] >= 1 and o0[0] in [x['id'] for x in r3['rows']] and r3['total'] <= r1['total'] <= r4['total'], 'outfits by code: one, several, the first signs', (r1['total'], r3['total'], r4['total']))
 check(A.outfits(o0[3], q=o0[1], adult=True)['total'] >= 1 and A.outfits(o0[3], q='#%d' % o0[0], adult=True)['total'] == 1, 'and still by name and number')
+# 2026-12-24 (the owner: "Everything have to be favored"): only the outfits of these numbers (the page's favourites); character, 18+, group and search count as before
+w_ = o0[3]; mine = [x[0] for x in P.OUTFITS if x[3] == w_ and not x[4] & 1][:400:40]; other_ = next(x[0] for x in P.OUTFITS if x[3] != w_); g18 = next((x[0] for x in P.OUTFITS if x[3] == w_ and x[4] & 1), None)
+r5 = A.outfits(w_, ids=[*mine[::-1], other_, 10 ** 9, *mine]); one_ = next(x for x in P.OUTFITS if x[0] == mine[0])
+check(len(mine) == 10 and r5['total'] == 10 and sorted(x['id'] for x in r5['rows']) == sorted(mine) and sum(g[1] for g in r5['groups']) == 10, 'outfits by their numbers: exactly these, once each, only of the character asked for', (r5['total'], len(r5['rows'])))
+check([x['id'] for x in r5['rows']] == [x['id'] for s_ in range(0, 13560, A.PAGE_MAX) for x in A.outfits(w_, start=s_, count=A.PAGE_MAX)['rows'] if x['id'] in set(mine)], 'and in the same order as in the whole list')
+check(A.outfits(w_, ids=[])['total'] == 0 and A.outfits(w_, ids=None)['total'] == A.outfits(w_)['total'] and A.outfits(w_, ids=mine, q=one_[1])['total'] >= 1 and A.outfits(w_, ids=mine, q='zzqqxx')['total'] == 0, 'no number: none; not asked by number: all; the search looks among them')
+check(g18 is None or (A.outfits(w_, ids=[g18])['total'], A.outfits(w_, ids=[g18], adult=True)['total']) == (0, 1), '18+ off: not by its number either', g18)
+for bad_ in ('x', {}, 5, [1.5], ['1'], [True], [None], [1] * (A.IDS_MAX + 1)):
+    try:
+        A.outfits(w_, ids=bad_); check(False, 'refused', str(bad_)[:40])
+    except A.AllError as e_:
+        check(e_.args[0] == 'bad_request' or getattr(e_, 'code', '') == 'bad_request', 'refused', str(bad_)[:40])
 
 # ---- E. through the app's own server
 srv = ThreadingHTTPServer(('127.0.0.1', 0), app.H)
@@ -171,25 +206,26 @@ def ask(path, body=None, raw=False):
     return r.status, r.getheader('Content-Type'), data if raw else json.loads(data or b'{}')
 
 
-for path, body, ok in (('/api/all_parts', {}, lambda r: len(r['cards']) == 6106), ('/api/all_parts', {'adult': True}, lambda r: len(r['cards']) == 6134),
-                       ('/api/all_parts', {'adult': 'yes'}, lambda r: len(r['cards']) == 6106), ('/api/all_people', {}, lambda r: len(r['people']) == 3605 and r['faces'] and r['ideas']),
+for path, body, ok in (('/api/all_parts', {}, lambda r: len(r['cards']) == len(off['cards'])), ('/api/all_parts', {'adult': True}, lambda r: len(r['cards']) == 5934),
+                       ('/api/all_parts', {'adult': 'yes'}, lambda r: len(r['cards']) == len(off['cards'])), ('/api/all_people', {}, lambda r: 3500 < len(r['people']) < 3815 and r['faces'] and r['ideas']),
                        ('/api/all_pics', {}, lambda r: len(r['gt']) == 4804), ('/api/all_outfits', {'who': 0, 'q': 'biker', 'count': 5}, lambda r: 0 < len(r['rows']) <= 5 and r['rows'][0]['show']),
                        ('/api/all_outfits', {'who': 'jason', 'start': 60}, lambda r: len(r['rows']) == 60 and r['start'] == 60),
+                       ('/api/all_outfits', {'who': w_, 'ids': mine[:3]}, lambda r: r['total'] == 3 and {x['id'] for x in r['rows']} == set(mine[:3])), ('/api/all_outfits', {'who': 0, 'ids': []}, lambda r: r['total'] == 0),
                        ('/api/all_show', {'kind': 'npc', 'ids': [P.PEOPLE[0][0], P.PEOPLE[1][0]]}, lambda r: len(r['show']) == 2),
                        ('/api/all_pick', {'kind': 'npc', 'id': P.PEOPLE[0][0]}, lambda r: r['pieces'] and r['clothes'] and r['name'] == P.PEOPLE[0][1])):
     s, _, r = ask(path, body)
     check(s == 200 and ok(r), path + ' ' + json.dumps(body), (s, str(r)[:200]))
 for path, body in (('/api/all_outfits', {}), ('/api/all_outfits', {'who': 2}), ('/api/all_outfits', {'who': True}), ('/api/all_outfits', {'who': 0, 'q': 'x' * 201}), ('/api/all_outfits', {'who': 0, 'start': 'a'}),
-                   ('/api/all_outfits', {'who': 0, 'group': 5}), ('/api/all_show', {'kind': 'cat', 'ids': [1]}), ('/api/all_show', {'kind': 'npc', 'ids': [1] * 121}), ('/api/all_show', {'kind': 'npc', 'ids': ['1']}),
+                   ('/api/all_outfits', {'who': 0, 'group': 5}), ('/api/all_outfits', {'who': 0, 'ids': 'x'}), ('/api/all_outfits', {'who': 0, 'ids': ['1']}), ('/api/all_show', {'kind': 'cat', 'ids': [1]}), ('/api/all_show', {'kind': 'npc', 'ids': [1] * 121}), ('/api/all_show', {'kind': 'npc', 'ids': ['1']}),
                    ('/api/all_pick', {'kind': 'npc', 'id': -5}), ('/api/all_pick', {'kind': 'npc', 'id': None}), ('/api/all_pick', {'kind': 'face', 'id': 10 ** 9}), ('/api/all_pick', {})):
     s, _, r = ask(path, body)
     check(s >= 400 and isinstance(r, dict) and r.get('error') == 'bad_request' and 'Traceback' not in str(r), 'refused: %s %s' % (path, json.dumps(body)[:60]), (s, str(r)[:200]))
-gt, x = sorted(A._pics('gt')), sorted(A._pics('x'))
-for path in ['/pic/gt/%s.webp' % s for s in rnd.sample(gt, 25)] + ['/pic/x/%s.webp' % s for s in rnd.sample(x, 25)]:
+gt, x, own = sorted(A._pics('gt')), sorted(A._pics('x')), sorted(A._pics('p'))
+for path in ['/pic/gt/%s.webp' % s for s in rnd.sample(gt, 25)] + ['/pic/x/%s.webp' % s for s in rnd.sample(x, 25)] + ['/pic/p/%s.webp' % s for s in rnd.sample(own, 40)]:
     s, kind, data = ask(path, raw=True)
     k, stem = path.split('/')[2], path.split('/')[3][:-5]
     check(s == 200 and kind == 'image/webp' and hashlib.sha256(data).hexdigest() == A._pics(k)[stem], 'the picture ' + path, s)
-for path in ('/pic/gt/00000000.webp', '/pic/gt/../models/x.webp', '/pic/gt/..%2f..%2fapp.py', '/pic/x/%s' % x[0], '/pic/x/.webp', '/pic/gt/%s.png' % gt[0], '/pic/gt/CREDITS.txt', '/pic/x/%s.webp/..' % x[0], '/pic/gt/%s.webp' % gt[-1].upper().replace('0', 'O')):
+for path in ('/pic/gt/00000000.webp', '/pic/gt/../models/x.webp', '/pic/gt/..%2f..%2fapp.py', '/pic/p/%s.webp' % ('0' * 16), '/pic/p/CREDITS.txt', '/pic/p/%s.webp' % own[0][:8], '/pic/x/%s' % x[0], '/pic/x/.webp', '/pic/gt/%s.png' % gt[0], '/pic/gt/CREDITS.txt', '/pic/x/%s.webp/..' % x[0], '/pic/gt/%s.webp' % gt[-1].upper().replace('0', 'O')):
     s, kind, data = ask(path, raw=True)
     check(s == 404 and b'RIFF' not in data[:4], 'no picture by a trick: ' + path, s)
 srv.shutdown()

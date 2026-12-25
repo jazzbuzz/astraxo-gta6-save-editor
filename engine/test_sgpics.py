@@ -257,7 +257,11 @@ gp = json.loads((HERE / 'rims' / 'gtator.json').read_text('utf-8'))
 gtator = {'engine/rims/gtator/%s.webp' % i for i, sha in gp['pics'].items()
           if hashlib.sha256((HERE / 'rims' / 'gtator' / (i + '.webp')).read_bytes()).hexdigest() == sha} if gp['source']['page'].startswith('https://gtator.com/') else set()
 check(len(gtator) == len(gp['pics']) > 4000, 'the photos named by an item code are the ones of gtator.json, from GTATor')
-files = [f for f in files if f.replace('\\', '/') not in ours | hair | gtator]
+# 2.4.0: the pictures of the game's own tattoos (XENO's, with his permission: NOTICE.md) are named by the tattoo's code: only those inkcards.json lists, byte for byte (test_inks has the rest)
+ip = json.loads((HERE / 'rims' / 'inkcards.json').read_text('utf-8'))
+inkcards = {'engine/rims/inkcards/%s.webp' % i for i, sha in ip['pics'].items() if hashlib.sha256((HERE / 'rims' / 'inkcards' / (i + '.webp')).read_bytes()).hexdigest() == sha}
+check(len(inkcards) == len(ip['pics']) > 1000, 'the pictures named by a tattoo\'s code are the ones of inkcards.json')
+files = [f for f in files if f.replace('\\', '/') not in ours | hair | gtator | inkcards]
 check(not [f for f in files if re.search(r'(^|[\\/])[0-9a-f]{8}\.webp$', f) or 'thumbs/lucia' in f or 'thumbs/jason' in f or 'sgpics/' in f], 'no picture file of his is in the source')
 web.shutdown(); srv.shutdown(); tmp.cleanup()
 print('%s: test_sgpics, %d checks, %d failed' % ('FAIL' if BAD else 'PASS', OK + BAD, BAD))

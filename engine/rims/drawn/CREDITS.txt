@@ -1,0 +1,3 @@
+Pictures in this folder: drawn by the AstraXO GTA VI Save Editor's own figure (tools/draw_cards.mjs, tools/drawn_pictures.py), one a card whose
+photo shows another version or another colour than the one the card puts on. The pieces they show are Grand Theft Auto VI content, (c) Rockstar Games /
+Take-Two Interactive; the figure's shapes come from Save Garage (NotHGM) and XENO Custom Build (XENO), both credited in NOTICE.md and README.md.

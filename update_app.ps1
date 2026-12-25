@@ -58,6 +58,13 @@ $neonData = @('engine\neon\NOTICE.md;engine\neon', 'engine\neon\vehicles.json;en
     # 2026-12-24 Custom Build (Trial): GTATor's photos of the shop clothes and Mic Scripts' renders of the clothes models (engine/allparts.py)
     'engine\rims\gtator.json;engine\rims', 'engine\rims\gtator\CREDITS.txt;engine\rims\gtator', 'engine\rims\gtator\*.webp;engine\rims\gtator',
     'engine\rims\models.json;engine\rims', 'engine\rims\models\*.webp;engine\rims\models',
+    # 2026-12-24: the picture of every card (XENO Custom Build's own) and our figure's, where that photo shows another version (engine/allparts.py)
+    'engine\rims\parts.json;engine\rims', 'engine\rims\parts\CREDITS.txt;engine\rims\parts', 'engine\rims\parts\*.webp;engine\rims\parts',
+    'engine\rims\drawn.json;engine\rims', 'engine\rims\drawn\CREDITS.txt;engine\rims\drawn', 'engine\rims\drawn\*.webp;engine\rims\drawn',
+    # 2026-12-25: our figure's pictures of the game's people; every tattoo of the game: what the figure draws from, and one picture a card (engine/inks.py)
+    'engine\rims\people.json;engine\rims', 'engine\rims\people\CREDITS.txt;engine\rims\people', 'engine\rims\people\*.webp;engine\rims\people',
+    'engine\rims\ink.json;engine\rims', 'engine\rims\ink\CREDITS.txt;engine\rims\ink', 'engine\rims\ink\*.webp;engine\rims\ink',
+    'engine\rims\inkcards.json;engine\rims', 'engine\rims\inkcards\CREDITS.txt;engine\rims\inkcards', 'engine\rims\inkcards\*.webp;engine\rims\inkcards',
     'engine\rims\wear_proof.json;engine\rims',   # 2026-12-16 Trial: ways of wearing real saves prove (engine/wear_proof.py)
     'engine\rims\tattoos.json;engine\rims', 'engine\rims\tattoos\CREDITS.txt;engine\rims\tattoos', 'engine\rims\tattoos\*.webp;engine\rims\tattoos',   # 2026-12-13 Trial: tattoo pictures (via Game8.co)
     'engine\rims\hair.json;engine\rims', 'engine\rims\hair\CREDITS.txt;engine\rims\hair', 'engine\rims\hair\*.webp;engine\rims\hair',   # 2026-12-14 Trial: hairstyle pictures (via Game8.co)
@@ -65,7 +72,7 @@ $neonData = @('engine\neon\NOTICE.md;engine\neon', 'engine\neon\vehicles.json;en
     'engine\standouts\CREDITS.txt;engine\standouts', 'engine\standouts\*.webp;engine\standouts',   # 0.8.4: standout photos (DKSus17 via Save Garage)
     'engine\neon_catalog_pins.json;engine', 'engine\tested.json;engine', 'engine\gun_kits.json;engine', 'engine\garment_names.json;engine', 'engine\range_medals.json;engine', 'NOTICE.md;.',
     # 2026-12-23 (2.2.0): the lists of others, data beside the program (engine/others_data.py)
-    'engine\others\*.json;engine\others')
+    'engine\others\*.json;engine\others', 'engine\others\*.bin;engine\others')
 $missing = @($neonData | ForEach-Object { ($_ -split ';')[0] } | Where-Object { -not (Test-Path (Join-Path $root $_)) })
 if ($missing.Count) { Say "BUILD FAILED: $($missing -join ', ') missing (0.4.0 data); the running app was not touched"; exit 1 }
 if (Test-Path $next) { Remove-Item $next -Recurse -Force }

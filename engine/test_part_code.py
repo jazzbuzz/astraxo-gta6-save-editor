@@ -114,6 +114,10 @@ def abcde():
         want = P.read(kit)[0]
         for text in ('0x' + kit.upper(), kit, 'Hair afro 1 (2) 0x%s' % kit, kit.upper() + ':EA24B45E', '%s44e21c90' % kit, '0x%s 0x44E21C90' % kit.upper(),
                      '<Item hash="0x%s" variant="0x44E21C90"/>' % kit.upper(), '`%s`' % kit, 'code:%s,' % kit):
+            if A._list_known(kit):                                   # (2026-12-24, 2.4.0: a head part with a card in the big list is that card, put on by wearNow -> look_parts)
+                r = A.read(text)
+                check([(x['id'], x['way'], x['who'] in (who, None)) for x in r['items']] == [(kit, 'npc', True)] and not r['parts'], 'C %r: its card' % text, r['items'])
+                continue
             check(one(text) == want, 'C %r' % text, parts(text))
     a, b, c = 'a187dec1', '43987b75', '67a18b64'
     for text in ('%s %s %s' % (a, b, c), '0x%s\n0x%s\n0x%s' % (a, b, c), '%s,%s;%s' % (a, b, c), '- hair %s\n- beard %s\n- ink %s' % (a, b, c)):
@@ -192,7 +196,8 @@ def f(saves):
     for save_no in range(1, saves + 1):
         b0 = T.save(save_no)
         for n, who in enumerate(WHO):
-            pick = lambda how, kind: rnd.choice([k for k, w, h, _ in every if w == n and h == how and P.read(k)[0]['kind'] == kind and P.read(k)[0]['who'] == n])   # noqa: E731,B023
+            # (2.4.0: without the head parts that have a card in the big list: those are cards, C above, put on by test_any_wear.py)
+            pick = lambda how, kind: rnd.choice([k for k, w, h, _ in every if w == n and h == how and not A._list_known(k) and P.read(k)[0]['kind'] == kind and P.read(k)[0]['who'] == n])   # noqa: E731,B023
             body = {s['id']: rnd.choice(s['opts'])[1] for s in rnd.sample(BS.DATA['sliders'], 5)}
             texts = {'barber': [pick('bb', 'hair'), pick('bb', 'colour'), pick('ink', 'tattoo')], 'others': [pick('lp', 'hair'), pick('ink', 'tattoo'), *body.values()]}
             if n:

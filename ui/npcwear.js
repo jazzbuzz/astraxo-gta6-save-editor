@@ -155,7 +155,7 @@ window.NpcWearTab = ctx => {
     const fits = S.group === 'all' && !S.q.trim() ? outfits(n) : '';
     const list = shown.length ? `<div class="bx-grid nwp-grid">${shown.map(p=>card(n, p)).join('')}</div>`
       : `<div class="bx-none">${icon('search')}<b>${x('nwNoHit')}</b>${S.q || S.group !== 'all' ? `<button type="button" class="row-btn" data-action="nwQClear">${x('nwShowAll')}</button>` : ''}</div>${S.q.trim() && window.SearchWords ? window.SearchWords.none(S.q, window.SearchWords.near(offers(n), S.q), esc, t, 'nw-q') : ''}`;
-    return `${fits ? `<div class="nw-fits nwp-fits">${fits}</div>` : ''}${list}<p class="muted small nwp-credit">${x('nwCredit')}</p>`;
+    return `${fits ? `<div class="nw-fits nwp-fits">${fits}</div>` : ''}${list}`;
   }
   // 2.1.15 FREE A PLACE (the owner: no dead end): with no room left, what uses each place in plain words, and one button
   // where the engine says freeing is safe ('free': a piece of ours worn now or in saved outfits, nothing else naming it).

@@ -98,6 +98,8 @@
 .lkb-shelf-h{margin:4px 0 0;font:800 14px/1.2 var(--font-display,var(--font-ui));color:var(--ink)}
 .lkb-shelf-h small{font:600 12px/1 var(--font-num,inherit);color:var(--faint)}
 .lkb-note{margin:0;font:600 12px/1.4 var(--font-ui);color:var(--peach,#FFD7A8)}
+.lkb-tatall{all:unset;box-sizing:border-box;display:inline-block;margin:4px 0 6px;padding:2px 0;font:700 12px/1.3 var(--font-ui);color:var(--pink-hi,#ff8fc8);cursor:pointer;text-decoration:underline;text-underline-offset:2px}   /* 2026-12-24 Remove all tattoos: a small text button */
+.lkb-tatall:hover{color:#fff}.lkb-tatall:focus-visible{outline:2px solid var(--cyan-hi,#8AF4FB);outline-offset:2px;border-radius:4px}.lkb-tatall:disabled{opacity:.5;cursor:default}
 .lkb-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;align-content:start}
 @container lkb (max-width:1060px){.lkb-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}}
 .lkb-tile{position:relative;display:flex;flex-direction:column;border-radius:12px;background:var(--field,#0D0820);box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.14));overflow:hidden;transition:box-shadow .16s,transform .2s var(--ease-spring,ease)}
@@ -109,7 +111,8 @@
 .lkb-pick:disabled{cursor:default;opacity:.5}
 .lkb-art{position:relative;display:grid;place-items:center;aspect-ratio:1;width:100%;overflow:hidden;background:radial-gradient(circle at 50% 38%,rgba(var(--lkb-c),.30),rgba(24,14,48,.95) 76%)}
 .lkb-art .pic-box,.lkb-art svg,.lkb-art img{width:100%;height:100%;object-fit:contain}
-.lkb-art .tt-credit{position:absolute;left:4px;right:auto;bottom:3px;max-width:calc(100% - 8px);padding:1px 5px;font-size:8.5px;opacity:.85}
+.lkb-inkart{display:block;width:100%;height:100%;border-radius:inherit;background:#CEBE98}   /* a tattoo's own picture (the ground of tools/ink_pictures.py) */
+.lkb-art .tt-credit{position:absolute;left:4px;right:auto;bottom:2px;max-width:calc(100% - 8px)}
 /* 2026-12-23 SIZES (the owner: "some hair with the small little icon, small tiny"): a style without a photo of its own shows its closest look-alike:
    as big as any picture (4 px wide until now: its size stood only in the old hair page's styles), in its purple frame, with "≈" on it: like this */
 :is(.lkb-art,.lkb-rart,.lkg-pic) .bb-alike{position:relative;box-sizing:border-box;display:block;width:100%;height:100%;background:#140a24}
@@ -120,8 +123,9 @@
 .lkb-pick small{padding:4px 5px 0;font:600 11.5px/1.25 var(--font-ui);text-align:center;color:var(--ink-2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .lkb-ph{display:grid;place-items:center;width:100%;height:100%}
 .lkb-ph .ico{width:36%;height:36%;color:rgba(var(--lkb-c),.7)}
-.lkb-heart{all:unset;box-sizing:border-box;position:absolute;top:4px;right:4px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;cursor:pointer;color:rgba(255,255,255,.7);background:rgba(10,6,24,.66);opacity:0;transition:opacity .14s,color .14s,transform .14s}
-.lkb-tile:hover .lkb-heart,.lkb-heart:focus-visible,.lkb-heart.on{opacity:1}
+.lkb-heart{all:unset;box-sizing:border-box;position:absolute;top:4px;right:4px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;cursor:pointer;color:rgba(255,255,255,.85);background:rgba(10,6,24,.66);opacity:.72;transition:opacity .14s,color .14s,transform .14s}
+.lkb-tile:hover .lkb-heart,.lkb-dotcell:hover .lkb-heart,.lkb-heart:hover,.lkb-heart:focus-visible,.lkb-heart.on{opacity:1}   /* 2026-12-24 always to be seen (it stood there only under the mouse: nobody found it) */
+.lkb-heart:focus-visible{outline:2px solid var(--cyan-hi,#8AF4FB);outline-offset:1px}
 .lkb-heart.on{color:var(--amber,#FFB547)}
 .lkb-heart:hover{transform:scale(1.08)}
 .lkb-heart .ico{width:13px;height:13px}
@@ -136,11 +140,22 @@
 .lkb-t3{width:100%;height:100%;object-fit:contain}
 
 /* the figure */
-.lkb-stagebox{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 26%,rgba(var(--lkb-c),.24),rgba(10,6,26,.96) 72%)}
+.lkb-stagebox{position:relative;overflow:clip;background:radial-gradient(ellipse at 50% 26%,rgba(var(--lkb-c),.24),rgba(10,6,26,.96) 72%)}
 .lkb-stage{position:absolute;inset:0}
 .lkb-stage.flat{overflow:auto;padding:10px 10px 62px}
+.lkb-stage.d3{display:flex;flex-direction:column;justify-content:flex-end;padding-top:60px}
+/* 2026-12-24 the view row always in sight: a foot of height 0 at the stage's bottom, sticky over the page's bottom bar (--nl-low: studio.js room());
+   the view row and the notes keep their own places (absolute) from it */
+.lkb-figfoot{position:sticky;bottom:var(--nl-low,78px);z-index:6;flex:none;height:0;width:100%}
 .lkb-stage-host,.lkb-3d{position:absolute;inset:0}
 .lkb-3d>*{width:100%;height:100%}
+/* 2026-12-24 a piece's shape on its way for longer than a moment (ui/stage3d.js is-slow): said in words, under the bar on top */
+.lkb-3d>.lkb-loading{position:absolute;left:50%;top:52px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:7px;width:max-content;height:auto;max-width:calc(100% - 20px);padding:5px 12px 5px 8px;border-radius:999px;background:rgba(12,8,30,.86);border:1px solid rgba(255,255,255,.16);color:#fff;font-size:12.5px;font-weight:600;line-height:1.2;pointer-events:none;visibility:hidden;opacity:0;transition:opacity .2s ease}
+.lkb-loading i{flex:none;width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.18);border-top-color:#ff8a55;border-right-color:#ff2e88;animation:s3dspin .9s linear infinite}
+.lkb-3d>.s3d.is-shown.is-slow~.lkb-loading{visibility:visible;opacity:1}
+.lkb-3d :is(.s3d-wait,.s3d-note){display:none}
+.lkb-miss.lkb-away{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding-right:10px}
+.lkb-away span{flex:1 1 150px;min-width:0;overflow-wrap:anywhere}
 .lkb-stage .s3d-cams{display:none}   /* one camera bar: the page's own (Body, Head, Top, Legs, Feet, Back, Spin) */
 .lkb-views{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:3;display:flex;gap:3px;padding:4px;white-space:nowrap;border-radius:14px;
   background:rgba(10,6,24,.78);box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.14)),var(--sh-pop,none);backdrop-filter:blur(6px)}
@@ -171,7 +186,7 @@
 .lkb-skin:disabled{opacity:.6;cursor:default}
 .lkb-skin .np-tones i{width:14px;height:14px}
 .lkb-skinrow{margin:0 0 10px}
-.lkb-lines{position:absolute;left:10px;bottom:56px;z-index:4;max-width:calc(100% - 20px);display:flex;flex-direction:column;align-items:flex-start;gap:6px;pointer-events:none}   /* what the last press did, and what the figure can't show: over the view buttons */
+.lkb-lines{position:absolute;left:10px;bottom:calc(var(--vh,36px) + 20px);z-index:4;max-width:calc(100% - 20px);display:flex;flex-direction:column;align-items:flex-start;gap:6px;pointer-events:none}   /* what the last press did, and what the figure can't show: over the view buttons */
 .lkb-lines > *{pointer-events:auto}
 .lkb-miss{position:relative;margin:0;padding:5px 30px 5px 9px;border-radius:9px;font:500 11.5px/1.3 var(--font-ui);color:var(--muted);background:rgba(10,6,24,.7)}
 .lkb-say{position:relative;padding:8px 32px 9px 11px;border-radius:12px;max-height:min(210px,42cqh);overflow:auto;background:rgba(14,9,32,.95);box-shadow:inset 0 0 0 1px rgba(77,240,174,.45),0 8px 26px rgba(0,0,0,.4)}
@@ -354,7 +369,9 @@ button.lkb-card:hover:not(:disabled){box-shadow:inset 0 0 0 2px rgb(var(--lkb-c)
 .lkb .lkb-dotpick.on{background:linear-gradient(160deg,rgba(var(--lkb-c),.26),rgba(var(--lkb-c),.06));box-shadow:inset 0 0 0 2px rgb(var(--lkb-c))}
 .lkb .lkb-dotpick:disabled{opacity:.45;cursor:default}
 .lkb-dotpick small{max-width:100%;font:600 10.5px/1.2 var(--font-ui);text-align:center;color:var(--ink-2,#E7DCF6);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.lkb-dotnow-tag{position:absolute;top:4px;right:4px;padding:1px 5px;border-radius:6px;font:700 9px/1.3 var(--font-ui);font-style:normal;color:var(--dark,#1B0714);background:var(--cyan,#2BE4F0)}
+.lkb-dotcell{position:relative;display:grid;min-width:0}
+.lkb-dotcell .lkb-heart{top:2px;right:2px;width:20px;height:20px}
+.lkb-dotnow-tag{position:absolute;top:4px;left:4px;max-width:calc(100% - 28px);box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 5px;border-radius:6px;font:700 9px/1.3 var(--font-ui);font-style:normal;color:var(--dark,#1B0714);background:var(--cyan,#2BE4F0)}
 .lkb-cdot{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:var(--c,#777);box-shadow:inset 0 0 0 2px rgba(255,255,255,.28),inset 0 -6px 10px rgba(0,0,0,.35),0 4px 12px -4px rgba(0,0,0,.8)}
 .lkb-cdot.mine{font:800 10px/1 var(--font-ui);color:var(--ink,#fff);background:repeating-conic-gradient(rgba(255,255,255,.14) 0 25%,rgba(255,255,255,.04) 0 50%) 50%/12px 12px,var(--field,#0D0820);box-shadow:inset 0 0 0 2px rgba(var(--lkb-c),.7)}
 .lkb-art .lkb-cdot{width:56%;height:auto;aspect-ratio:1}
@@ -372,3 +389,4 @@ button.lkb-card:hover:not(:disabled){box-shadow:inset 0 0 0 2px rgb(var(--lkb-c)
 .lkb-anino-row{display:flex;flex-direction:column;gap:1px;padding:5px 8px;border-radius:9px;opacity:.6;background:rgba(255,255,255,.03)}
 .lkb-anino-row b{font:650 12px/1.3 var(--font-ui);color:var(--ink-2,#E7DCF6)}
 .lkb-anino-row small{font:500 11px/1.3 var(--font-ui);color:var(--muted,#BBAEDB)}
+.lkb-note .tt-src{margin:0;font-size:8px;line-height:1.2}

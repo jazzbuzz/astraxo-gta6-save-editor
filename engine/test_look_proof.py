@@ -84,7 +84,8 @@ gone = sorted(D.BAD_PICS | D.UNSURE_PICS)
 check({'andrew_node', 'hector_bookie', 'maleek_rivers'} <= D.BAD_PICS and set(gone) <= ALL_IDS, 'C: the three wrong pictures are named, all ids exist')
 check(not [i for i in gone if (UI / 'characters' / ('%s.webp' % i)).exists()], 'C: no file of a bad or unclear picture in ui/characters')
 js = (UI / 'characters.js').read_text(encoding='utf-8')
-credit = js[js.index('const CREDIT = '):js.index('].flatMap(', js.index('const CREDIT = '))]
+# (2026-12-24 the owner: no maker's name in the tool: the page has no credit lines any more, they stand in NOTICE.md)
+credit = js[js.index('const CREDIT = '):js.index('].flatMap(', js.index('const CREDIT = '))] if 'const CREDIT = ' in js else ''
 named = set(re.findall(r'[a-z0-9_]+', ' '.join(re.findall(r"'([a-z0-9_ ]{20,})'", credit))))
 check(not named & set(gone), 'C: the credit lines name none of them', sorted(named & set(gone)))
 files = {p.stem for p in (UI / 'characters').glob('*.webp')}

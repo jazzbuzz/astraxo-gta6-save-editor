@@ -112,7 +112,7 @@ def listed_pictures(src, z, snap):
         return 0, 0
     names, put, lost = set(z.namelist()), 0, 0
     for rel, sha in json.loads(f.read_text('utf-8')).items():
-        if not safe(rel) or not re.fullmatch(r'(?:engine|ui)/.+\.(?:webp|png|jpg)|engine/others/[A-Za-z0-9_-]+\.json|ui/(?:detect|body3d)/[A-Za-z0-9_-]+\.bin', rel):
+        if not safe(rel) or not re.fullmatch(r'(?:engine|ui)/.+\.(?:webp|png|jpg)|engine/others/[A-Za-z0-9_-]+\.(?:json|bin)|ui/(?:detect|body3d)/[A-Za-z0-9_-]+\.bin', rel):
             stop('tools/pictures.json names no picture of the editor: %r' % rel)
         to = snap / rel
         if to.is_file():

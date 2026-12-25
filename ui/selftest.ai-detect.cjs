@@ -54,7 +54,7 @@ module.exports = async function aiDetectChecks(check = (v, m)=>assert.ok(v, m)) 
   check(!/<img/i.test(js) && !/<img/i.test(demo) && !/\bfetch\(/.test(js) && !/https?:/.test(js.replace(/^\s*\/\/.*$/gm, '')), 'AI Detection: no <img>, no fetch( and no web address in the page');
   check(!/save garage|nothgm|lottews/i.test(loc) && !/customer/i.test(loc), 'AI Detection: the words name no other app and say "user"');
   // 2026-12-22 (the owner: the makers whose data we use are named on GitHub only, NOTICE.md and README): none in the page, its words or
-  // the demo's cards; GTABase, which wants its name shown, stays where its words are (part D)
+  // the demo's cards. 2026-12-24 (the owner: only GTATor and Game8 stay, the rest on GitHub): GTABase and PowerPyx neither
   const MAKERS = /six\.mics|mic scripts|\bMic\b|xeno|save garage|nothgm/i, code = f => f.replace(/^\s*\/\/.*$/gm, '');
   check(!MAKERS.test(code(js)) && !MAKERS.test(loc) && !MAKERS.test(code(demo)), 'AI Detection: no maker named in the page, its words or the demo');
   check(/prefers-reduced-motion/.test(css) && /forced-colors/.test(css) && /max-width:520px/.test(css), 'AI Detection: the looks keep reduced motion, forced colours and the phone width');
@@ -84,8 +84,8 @@ module.exports = async function aiDetectChecks(check = (v, m)=>assert.ok(v, m)) 
   h.press('ad-open-best'); await flush();
   let say = h.say();
   check(/id="ad-card"/.test(h.html()) && say.includes('Dook') && /XONPC1-/.test(say) && !/AXNPC1-/.test(say) /* 2026-12-24 rule 14: the NPC code given out has our head XONPC1 (engine/share_route.py); AXNPC1 is only read */ && say.includes('Copy the NPC code') === false && /aria-label="Copy the NPC code"/.test(h.html()), 'AI Detection: Dook\'s card with the NPC code and its Copy');
-  check(/id="ad-use"[^>]*class="ad-btn main"|class="ad-btn main"[^>]*id="ad-use"/.test(h.html()) && say.includes('Put this NPC on Jason') && say.includes('Only the face and body') && say.includes('Only the hair') && say.includes('Only the clothes') && (h.html().match(/data-action="adWear"/g) || []).length === h.demo.data.cards['jason/dook'].wears.length, 'AI Detection: Put this NPC on Jason, Only the face and body / hair / clothes and a Wear per piece');
-  check(say.includes('One click: face, hair, body and clothes go on Jason and into your changes.') && say.includes(h.sb.UI_COPY.en.adPutNext ? h.sb.UI_COPY.en.adPutNext.replace('{button}', h.sb.UI_COPY.en.generate) : '') /* 2026-12-24 the big button is named by its word (generate: Send to PS5) */, 'AI Detection: the card says what the click does and what comes after');
+  check(/id="ad-use"[^>]*class="ad-btn main"|class="ad-btn main"[^>]*id="ad-use"/.test(h.html()) && say.includes('Put this NPC on') && say.includes('Only the face and body') && say.includes('Only the hair') && say.includes('Only the clothes') && (h.html().match(/data-action="adWear"/g) || []).length === h.demo.data.cards['jason/dook'].wears.length, 'AI Detection: Put this NPC on Jason, Only the face and body / hair / clothes and a Wear per piece');
+  check(say.includes('One click: face, hair, body and clothes. It goes into your changes.') && say.includes(h.sb.UI_COPY.en.adPutNext ? h.sb.UI_COPY.en.adPutNext.replace('{button}', h.sb.UI_COPY.en.generate) : '') /* 2026-12-24 the big button is named by its word (generate: Send to PS5) */, 'AI Detection: the card says what the click does and what comes after');
   check(say.includes('Jason can wear it as NPC clothes (Trial).') && say.includes('Full beard 01 · wavy') && say.includes('Closest barber hair: Induction Cut, Jet Black'), 'AI Detection: what Jason can wear, the beard and the barber line');
   check(say.includes('Not known in our lists.') && say.includes('No missions known in our lists.'), 'AI Detection: no story line: "Not known in our lists", never a guess');
   // copy, use, only the hair, only the clothes, one piece
@@ -115,7 +115,7 @@ module.exports = async function aiDetectChecks(check = (v, m)=>assert.ok(v, m)) 
     const f = make(); await flush();
     const all = f.demo.data.people.length, asked = () => f.demo.asked.filter(b=>b.find !== undefined);
     check(f.Q('ad-find-q') && asked().length === 1 && f.say().includes(`No photo? All ${all} NPCs are in this list.`) && (f.html().match(/class="ad-mini"/g) || []).length === 8, 'AI Detection: the list by name stands under the drop box, the first people in it');
-    check((f.html().match(/<li>/g) || []).length === 3 && f.say().includes('Press “Put this NPC on Jason”. A woman goes on Lucia.') && f.say().includes('load the save twice'), 'AI Detection: how it works in three steps');
+    check((f.html().match(/<li>/g) || []).length === 3 && f.say().includes('Press “Put this NPC on”. A woman takes Lucia’s place.') && f.say().includes('load the save twice'), 'AI Detection: how it works in three steps');
     f.press('ad-find-more'); await flush();
     check((f.html().match(/class="ad-mini"/g) || []).length === all && !f.Q('ad-find-more') && asked().at(-1).start === 8, 'AI Detection: Show more adds the rest, nobody twice');
     check(new Set([...f.html().matchAll(/class="ad-mini-open"[^>]*data-id="([^"]+)"/g)].map(m=>m[1])).size === all, 'AI Detection: each person once');
@@ -134,13 +134,13 @@ module.exports = async function aiDetectChecks(check = (v, m)=>assert.ok(v, m)) 
     check(f.say().includes('Nobody found for “zzz <b>”.') && !f.html().includes('zzz <b>'), 'AI Detection: nobody found: plain words, the text escaped');
     f.AD.input({id:'ad-find-q', value:''}); await flush();
     f.press('ad-find-w-lucia'); await flush();
-    check(asked().at(-1).who === 'lucia' && f.html().includes('data-who="lucia"') && !/class="ad-mini-open"[^>]*data-who="jason"/.test(f.html()) && f.say().includes('Put this NPC on Lucia'), 'AI Detection: For Lucia: only the women, their button says Lucia');
+    check(asked().at(-1).who === 'lucia' && f.html().includes('data-who="lucia"') && !/class="ad-mini-open"[^>]*data-who="jason"/.test(f.html()) && f.say().includes('Put this NPC on'), 'AI Detection: For Lucia: only the women, with their button');
     f.press('ad-find-w-lucia'); await flush(); f.press('ad-find-p-story'); await flush();
     check(asked().at(-1).who === '' && asked().at(-1).part === 'story' && /id="ad-find-p-story"[^>]*aria-pressed="true"/.test(f.html()), 'AI Detection: one kind of people');
     // only the clothes known: the card says so, and the clothes go on
     f.AD.input({id:'ad-find-q', value:'missy'}); await flush();
     const chuck = f.demo.data.people.find(p=>p.only === 'clothes');
-    check(f.say().includes('Put the clothes on ' + (chuck.who === 'jason' ? 'Jason' : 'Lucia')), 'AI Detection: only the clothes are known: the button says so');
+    check(f.say().includes('Put these clothes on'), 'AI Detection: only the clothes are known: the button says so');
     f.press('ad-f-0-use'); await flush();
     const got = f.calls.at(-1), cc = f.demo.data.cards[chuck.who + '/' + chuck.id];
     check(got[0] === 'wear' && got[2] === 'clothes' && got[3].rows === cc.wears && got[3].name === chuck.name, 'AI Detection: ... and hands on the pieces of the card');
@@ -200,7 +200,7 @@ module.exports = async function aiDetectChecks(check = (v, m)=>assert.ok(v, m)) 
   check(h.say().includes('Show missions (spoilers)') && !h.say().includes('The Cartel Heist') && h.say().includes('Where: Crosstown'), 'AI Detection: missions hidden behind "Show missions (spoilers)"; the place');
   h.press('ad-spoil');
   check(h.say().includes('The Cartel Heist') && h.say().includes('Chapter 3') && h.say().includes('Hide missions'), 'AI Detection: the missions with their chapters after the click');
-  check(h.say().includes('(c) GTABase.com') && !/six\.mics|mic scripts|\bMic\b|xeno|save garage|nothgm/i.test(h.html()), 'AI Detection: GTABase named with its words, no other maker on the card');
+  check(!/gtabase|powerpyx|six\.mics|mic scripts|\bMic\b|xeno|save garage|nothgm/i.test(h.html()), 'AI Detection: no maker\'s name on the card (they are in NOTICE.md on GitHub)');
   h.AD.click('adOpen', {dataset:{who:'lucia', id:'andy'}}); await flush();
   check(/class="ad-piece no"/.test(h.html()) && h.say().includes('The game can’t show this on Lucia.') && /id="ad-pw-0"[^>]*disabled/.test(h.html()) && h.demo.data.cards['lucia/andy'].wears.every(w=>w.can === 'no') && h.demo.data.cards['lucia/andy'].wears.some(w=>w.like.length) && !/id="ad-only-clothes"[^>]*disabled/.test(h.html()), 'AI Detection: a piece the game can\'t show says so, its Wear is off; Only the clothes stays on for the closest pieces (2.2.0)');
   { const bare = make(), c = bare.demo.data.cards['lucia/andy'], kept = c.wears; c.wears = kept.map(w=>({...w, like:[]})); bare.AD.click('adOpen', {dataset:{who:'lucia', id:'andy'}}); await flush();
@@ -305,7 +305,7 @@ module.exports = async function aiDetectChecks(check = (v, m)=>assert.ok(v, m)) 
     const p3 = make({face:x=>x === hashOf('dook') ? 'blob:face-dook' : '', credit:f=>f === 'characters/raul.webp' ? '(c) GTABase.com' : ''}); p3.AD.drop([file()]); await flush();
     const best = /<figure class="ad-cmp"><span class="ad-face big[^"]*" data-pic="([a-z0-9]+)"/g, kinds = [...p3.html().matchAll(best)].map(m=>m[1]);
     check(kinds[0] === '3d' && /<image href="blob:face-dook"/.test(p3.html()), 'AI Detection: the 3D face of the best match when there');
-    check(/data-id="raul"[^>]*>.{0,40}<span class="ad-face" data-pic="story">.*?<image href="characters\/raul\.webp"/.test(p3.html()) && /ad-pic-credit">\(c\) GTABase\.com/.test(p3.html()), 'AI Detection: else the story picture, with its credit line');
+    check(/data-id="raul"[^>]*>.{0,40}<span class="ad-face" data-pic="story">.*?<image href="characters\/raul\.webp"/.test(p3.html()) && !/ad-pic-credit|GTABase/.test(p3.html()), 'AI Detection: else the story picture, without a maker\'s name on it');
     check(/data-id="kordell"[^>]*>.{0,40}<span class="ad-face" data-pic="none"><b>K<\/b><\/span>/.test(p3.html()) && /data-id="cal"[^>]*>.{0,40}<span class="ad-face" data-pic="story">/.test(p3.html()), 'AI Detection: else the initials (Kordell has no picture; Cal\'s own picture shows, 2026-12-23)');
     const c = h.demo.data.cards['jason/dook'];
     const p4 = make({face:x=>x === c.hash ? 'blob:face-dook' : '', credit:f=>f === c.pic ? '(c) GTABase.com' : ''}); p4.demo.data.cards['jason/dook'].no3d = true; p4.AD.drop([file()]); await flush();
@@ -355,7 +355,7 @@ module.exports = async function aiDetectChecks(check = (v, m)=>assert.ok(v, m)) 
     check(tw.say().includes('Twin Name (woman)') && tw.say().includes('Twin Name (man)'), 'AI Detection: one name on both sides: (man) and (woman)');
     ppl.splice(-2);
     const sd = make(); await flush(); sd.press('ad-find-w-lucia'); await flush(); sd.AD.input({id:'ad-find-q', value:'0xFDADEBBB'}); await flush();
-    check(sd.say().includes('This is a man: he goes on Jason.') && sd.say().includes('Put this NPC on Jason') && sd.Q('ad-f-0-use'), 'AI Detection: a man\'s code while "For Lucia" is chosen: whose it is, and the button goes to Jason');
+    check(sd.say().includes('This is a man: he takes Jason’s place.') && sd.say().includes('Put this NPC on') && sd.Q('ad-f-0-use'), 'AI Detection: a man\'s code while "For Lucia" is chosen: whose it is, and the button goes to Jason');
     sd.press('ad-f-0-use');
     check(sd.calls.at(-1).slice(0, 3).join() === 'use,jason,dook', 'AI Detection: ... and puts him on Jason');
   }
@@ -385,7 +385,7 @@ module.exports = async function aiDetectChecks(check = (v, m)=>assert.ok(v, m)) 
 
   // M. 2026-12-23 not "very likely": the best one of the other side, when close, as a full card with its picture and the one click
   { const ot = make(); ot.demo.mode = 'low'; ot.demo.close = true; ot.AD.drop([file()]); await flush(); await flush();
-    check(ot.Q('ad-other') && ot.say().includes('Or is it a woman? The closest one:') && ot.say().includes('Put this NPC on Lucia') && ot.Q('ad-use-other') && !/data-id="andy"[^>]*id="ad-m-/.test(ot.html()), 'AI Detection: a man first, not sure: the closest woman as a full card, not twice');
+    check(ot.Q('ad-other') && ot.say().includes('Or is it a woman? The closest one:') && ot.say().includes('Put this NPC on') && ot.Q('ad-use-other') && !/data-id="andy"[^>]*id="ad-m-/.test(ot.html()), 'AI Detection: a man first, not sure: the closest woman as a full card, not twice');
     ot.press('ad-use-other'); await flush();
     check(ot.calls.at(-1).slice(0, 3).join() === 'use,lucia,andy', 'AI Detection: ... its one click puts her on Lucia');
     const sh = make(); sh.demo.close = true; sh.AD.drop([file()]); await flush();

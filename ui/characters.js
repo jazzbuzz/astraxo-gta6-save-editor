@@ -303,14 +303,11 @@
     const {esc, icon} = ctx;
     const PIC = /^(?:playas-mandy|characters\/[a-z0-9_]{2,24})\.webp$/;              // the only files a card may show
     // 2026-12-22 (the owner: "If we have images, it's gonna be even better"): pictures of the story people from three sites that agreed on
-    // 2026-12-18, with their credit on the card (Desktop\Astra XO\pictures-staging, mapping.json 'exact' and 'close'; each one looked at:
+    // 2026-12-18, with credit: on GitHub since 2026-12-24 (NOTICE.md names every picture and its site; the owner wants no names on the cards) (Desktop\Astra XO\pictures-staging, mapping.json 'exact' and 'close'; each one looked at:
     // the right person, dressed, no child, nothing sexual). By the id of the card's file; other files of this build have no line
     // 2026-12-22 (helper PROOF; the owner: the picture must be exactly this NPC): pictures that showed somebody else (Andrew, Hector,
     // Maleek) or where the face can't be told, and second cards with another face of the same model, came out (engine/look_proof_data.py
     // BAD_PICS, UNSURE_PICS): those cards show the 3D face when the 3D switch is on, else the plain card. Jaylah's picture is cut again
-    const CREDIT = Object.fromEntries([['(c) GTABase.com', 'alvan_west andrea arlo_williams arnold_rubio big_mike bret_vogel burim cameron cesar dardan donnie dr_bill dr_merle dumpster dunk dwnply elonzo emelda felipe felixtheten freddie giorgio_gallo gustavo halifax hitman jose_bermudez karim kenton_rees linda liz_jackson lorena_caminos manuel mia_caminos mister_mangrove nate nicole noah omar_dawoud pete_galecki pilot_pete royce sexyy_red shirley_baker terro tyler vicki vinny_capsik zach'],
-      ['via PowerPyx', 'andres andy bailey bledar boobie_ike brian_heder bush cal cal_2 dj_tipdollaz dook drequan gil_reynolds jalen_wang janice jaylah judd_beavan kamal levi lori_heder lucky_the_dancer mario_the_dancer mattia mendez moses_watkins petra_navarro raina randy_kozlov raul raymond rob_car_salesman sandy santino stefanie tyrone_russo valentina viper wyman yago_jimenez yasmani_cabrera']].flatMap(([c, ids]) => ids.split(' ').map(id => [`characters/${id}.webp`, c])));
-    window.CharactersTab.credit = file => CREDIT[file] || '';                     // 2026-12-22 HOOKS: AI Detection's pictures (window.AIDetectPic)
     // everybody else: the face picture the 3D figures have (Stage3D, the switch on; as the Look builder shows it), loaded while the
     // page is open and kept in memory only; asked once a character, the page drawn again when faces arrive
     const S3 = () => typeof window === 'object' && window.Stage3D?.choice?.() === true ? window.Stage3D : null;
@@ -567,6 +564,7 @@
     // 2026-12-23 MATCH BODY TO FACE (Trial; the owner: "you put a face of a black dude, but the body stays white"; ui/npc-parts.js, engine/look_skin.py):
     // the face picked here, else the face that is on in the save (the row's 'skin' {can, on, tone, worn}), with the character's own body: its body
     // can get a skin of the face's colour. id and want: the studio's draft, before it is in the changes (else the pick here and its switch).
+    // 2026-12-24: want null = on for every new face, as the save has it for the face that is on (same: the own body has the colour already).
     // null: nothing to match (their own face, a whole person). fig: the colour the body has then on the figure ({upper, lower} or '#rrggbb'),
     // null: the picture's own. SKIN_OWN: Lucia's and Jason's own body skin, measured on the game's pictures
     const SKIN_OWN = [{upper: '#9d7a63', lower: '#91705c'}, {upper: '#ad826e', lower: '#9b7361'}];
@@ -574,11 +572,11 @@
       const r = ctx.row(n), NP = window.NpcParts, own = SKIN_OWN[n];
       if (!r || r.problem || !NP?.bodyOwn || id === 'own') return null;
       const out = (can, on, tone, x = {}) => ({can, on: can && on, tone: tone || '', own: own.upper, like: false, now: false, was: false, name: '', fig: can && on && tone ? tone : own, ...x});
-      if (id === 'npc') { const p = NPC[n]; return p ? {...out(!!p.skinTone, want === true, p.skinTone, {like: true, name: p.name}), fig: want === true && p.skinTone || null} : null; }
+      if (id === 'npc') { const p = NPC[n]; return p ? {...out(!!p.skinTone, want !== false, p.skinTone, {like: true, name: p.name}), fig: want !== false && p.skinTone || null} : null; }
       const onNow = r.took?.look || (isOn(r) ? r.now : ''), face = !r.took || (r.took.parts || []).includes('face');
       if (id && !(id === onNow && face && P[n] !== id)) {
         const l = lookOf(n, id);
-        return l && (P[n] === id ? NP.bodyOwn(n, l) : l.split !== false && !NP.has(l).includes('body')) ? out(l.skin === true, want === true, l.skinTone, {like: l.skinLike === true, name: l.name}) : null;
+        return l && (P[n] === id ? NP.bodyOwn(n, l) : l.split !== false && !NP.has(l).includes('body')) ? out(l.skin === true, want !== false, l.skinTone, {like: l.skinLike === true, same: l.skinSame === true, name: l.name}) : null;
       }
       // the face on now in the save
       const s = r.skin && typeof r.skin === 'object' ? r.skin : null, l = lookOf(n, onNow);
@@ -590,7 +588,7 @@
     const skinNow = n => { const a = P[n] ? null : skinAsk(n); return a && a.now && a.can && a.on !== a.was ? a.on : null; };
     function skinSet(n, v) {
       if (!(n === 0 || n === 1) || !window.NpcParts?.skinSet || ctx.blocked()) return false;
-      const a = skinAsk(n), now = window.NpcParts.skinWant(n), next = a?.now && v === a.was ? null : typeof v === 'boolean' ? v : null;
+      const a = skinAsk(n), now = window.NpcParts.skinWant(n), next = a && v === (a.now ? a.was : true) ? null : typeof v === 'boolean' ? v : null;
       if (now !== next) { window.NpcParts.skinSet(n, next); told(); }
       return true;
     }
@@ -603,7 +601,7 @@
       P[n] = id;
       if (id) { side = n; asIn = inStudio(); }                                       // (picked on another page: this one opens on that character)
       if (id !== 'npc') NPC[n] = null;
-      if (had !== id) { window.NpcParts?.clear(n, !!id && id !== 'own'); redo[n] = null; }   // 2026-12-22 Take from this NPC: the ticks are of the pick (Match body to face stays for the next face)
+      if (had !== id) { window.NpcParts?.clear(n); redo[n] = null; }   // 2026-12-22 Take from this NPC: the ticks are of the pick
       if (had !== id && id) { const l = lookOf(n, id); if (l) follow(n, wears(n, l)); }      // (2026-12-23: the switch off, the tick off)
       if (!had && id) ctx.hold(n);                                                   // saved outfits never go with a look: out, and kept
       if (had && !id) ctx.release(n);                                                // ... until the look is taken off again
@@ -660,7 +658,7 @@
     function card(n, l, k) {
       const r = ctx.row(n), now = r.now === l.id, on = P[n] === l.id, off = idle(n, l), undo = off && stays(n, l), file = PIC.test(l.pic || '') ? l.pic : '', pic = file || sgFace(n, l);
       const tag = now ? off ? x('onNow') : x(again(r) ? 'again' : l.ownBody ? dressed(n, l) ? 'bodyOff' : 'bodyOn' : dressed(n, l) ? 'dress' : 'undress', {who: ctx.who[n]}) : '';
-      return `<button type="button" class="ch-card${on ? ' on' : ''}${now ? ' now' : ''}" id="ch-${n}-${esc(l.id)}" data-action="chPick" data-who="${n}" data-look="${esc(l.id)}" aria-pressed="${on}" ${ctx.blocked() || off && !undo ? 'disabled' : ''}><span class="feature-pic ch-pic ch-c${k % 6}${pic && ctx.seen(pic) ? ' pic-ok' : ''}" aria-hidden="true"><b class="ch-letter">${esc(letters(l.name, l.kind === 'people'))}</b>${picSvg(esc(pic))}</span>${on ? `<span class="ch-tick" aria-hidden="true">${icon('check')}</span>` : ''}${tag ? `<em class="ch-tag">${tag}</em>` : ''}<strong class="ch-name" title="${esc(l.name)}">${esc(l.name)}</strong><span class="ch-one">${sure(l)}${sign(n, l)}</span><span class="ch-info">${undo ? `<small class="ch-out"><b class="ch-undo">${x('takeOut', {name: pickName(n)})}</b></small>` : ''}${mark(n, l)}${hairLine(l, r)}</span>${CREDIT[file] ? `<small class="ch-credit">${esc(CREDIT[file])}</small>` : ''}</button>`;
+      return `<button type="button" class="ch-card${on ? ' on' : ''}${now ? ' now' : ''}" id="ch-${n}-${esc(l.id)}" data-action="chPick" data-who="${n}" data-look="${esc(l.id)}" aria-pressed="${on}" ${ctx.blocked() || off && !undo ? 'disabled' : ''}><span class="feature-pic ch-pic ch-c${k % 6}${pic && ctx.seen(pic) ? ' pic-ok' : ''}" aria-hidden="true"><b class="ch-letter">${esc(letters(l.name, l.kind === 'people'))}</b>${picSvg(esc(pic))}</span>${on ? `<span class="ch-tick" aria-hidden="true">${icon('check')}</span>` : ''}${tag ? `<em class="ch-tag">${tag}</em>` : ''}<strong class="ch-name" title="${esc(l.name)}">${esc(l.name)}</strong><span class="ch-one">${sure(l)}${sign(n, l)}</span><span class="ch-info">${undo ? `<small class="ch-out"><b class="ch-undo">${x('takeOut', {name: pickName(n)})}</b></small>` : ''}${mark(n, l)}${hairLine(l, r)}</span></button>`;
     }
     // "Back to Lucia": while another look is on, and whenever this save's own copy is kept. (A copy of another save says nothing about a save with
     // its own look on.) 2026-12-23 SWAP PAGE (the owner: "easy way to remove any NPC we switched"): the x beside whoever is on takes them off, a press
@@ -803,7 +801,7 @@
       const r = ctx.row(n), who = ctx.who[n];
       if (!r || r.problem) return '';
       const l = lookOf(n, r.now), took = window.NpcParts && r.took ? esc(window.NpcParts.now(partsHost(n), r.took)) : '', y = r.crowd ? folkOf(n).find(z => z.id === r.crowd) : null;   // (took: 2026-12-22 Take from this NPC)
-      return fallen(n) ? x('nowFell', {who}) : took || (r.now === 'own' ? x('nowOwn', {who}) : l ? x(r.clothes ? l.ownBody ? 'nowBody' : 'nowDressed' : 'nowLook', {name: l.name}) : y ? x('nowLook', {name: y.name}) : x('nowMixed'));
+      return fallen(n) ? x('nowFell', {who}) : r.person && !r.person.parts.length ? x('nowDressed', {name: r.person.name}) : r.person ? x('nowLook', {name: r.person.name}) : took || (r.now === 'own' ? x('nowOwn', {who}) : l ? x(r.clothes ? l.ownBody ? 'nowBody' : 'nowDressed' : 'nowLook', {name: l.name}) : y ? x('nowLook', {name: y.name}) : x('nowMixed'));
     }
     // 2026-12-24 Custom Build (the owner: "name Lucia and Jason like female and male"): Female / Male on the buttons; a sentence may still say Lucia or Jason
     const sexOf = n => String(window.UI_COPY?.[ctx.lang?.()]?.[n ? 'nlMale' : 'nlFemale'] || window.UI_COPY?.en?.[n ? 'nlMale' : 'nlFemale'] || ctx.who[n]);
@@ -957,7 +955,7 @@
         return out;
       },
       look: n => P[n] && P[n] !== 'own' ? lookOf(n, P[n])?.name || '' : '',   // the look picked in this edit ('' for none)
-      lookNow: n => { const r = ctx.row(n); return r && r.now && r.now !== 'own' ? r.took?.name || nameOf(n, r.now) : ''; },
+      lookNow: n => { const r = ctx.row(n); return r && r.now && r.now !== 'own' ? r.person?.name || r.took?.name || nameOf(n, r.now) : ''; },
       sent: n => sent(n)
     };
 
@@ -966,6 +964,7 @@
       name: () => say('name'), hint: () => say('hint'), intro: () => x('intro'),
       // 2.1.8: the picture of look `id` of character n for its face on the outfit pages ('' when its card has none)
       face(n, id) { const l = looks(n).find(y => y.id === id); return picSvg(l && PIC.test(l.pic || '') ? l.pic : ''); },
+      ownShape: n => ({...(ctx.kept(n)?.shape || {})}),        // 2026-12-24 the body sliders of the own look kept on this PC (Custom Build: a person after a person)
       pick: n => P[n], npcOf: n => P[n] === 'npc' && NPC[n] ? JSON.parse(JSON.stringify(NPC[n])) : null,
       // 2026-12-24 Custom Build (ui/npc-people.js, the window NPCs): the street people of the players' lists of character n (read only), and the look
       // on in the save that the game took off or may drop after the next save ({look, name}, else null): "Put it on again"
@@ -977,7 +976,7 @@
         const k = ctx.kept(n), v = k ? {who: ctx.who[n], date: when(k.at), slot: ctx.slotName(k.slot)} : {who: ctx.who[n]};
         // npc: somebody else, or a part of them, is on in the save, whoever it is ('name'), also one no card knows (2026-12-23 the x on the name there)
         const npc = isOn(r) || !!r.took;
-        return {can: canBack(n), on: P[n] === 'own', text: say('back', v), help: say(k ? k.here ? 'backCopy' : 'backOther' : 'backStart', v), npc, name: !npc ? '' : r.took?.name || nameOf(n, r.now)};
+        return {can: canBack(n), on: P[n] === 'own', text: say('back', v), help: say(k ? k.here ? 'backCopy' : 'backOther' : 'backStart', v), npc, name: !npc ? '' : r.person?.name || r.took?.name || nameOf(n, r.now), person: r.person || null};   // (person: 2026-12-24 one of the game's people)
       },
       // 2.1.3 Build from IDs: the Look builder's NPC as this page's pick (null takes it out again). {name, face, hair, body, outfit,
       // dressed}: lists of [id, state] of 8 hex digits each; anything else is refused here, and the engine checks it all again

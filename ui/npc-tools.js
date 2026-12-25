@@ -16,7 +16,7 @@
   const ZONES = ['head', 'torso', 'back', 'larm', 'rarm', 'lleg', 'rleg', 'legs', 'none'];
   const VIEW = {head:'face', torso:'top', back:'back', larm:'top', rarm:'top', lleg:'legs', rleg:'legs', legs:'legs'};
   const S = {
-    tat:{tab:'all', q:'', zone:'all', pic:'all', more:MOST, nq:'', nmore:24, msg:'', lp:null, lpWait:null, cache:null},
+    tat:{tab:'all', q:'', zone:'all', from:'all', pic:'all', more:MOST, nq:'', nmore:24, msg:'', lp:null, lpWait:null, cache:null},
     col:{q:'', g:'all', kind:'colour', msg:''},
     cmp:{q:'', pick:-1, more:100, msg:''},
     chk:{note:'', msg:''},
@@ -39,6 +39,12 @@
   const lbAction = (h, name, data = {}) => LB()?.action?.(name, {dataset:Object.fromEntries(Object.entries(data).map(([k, v])=>[k, String(v)]))}, h);
   const take = (h, n, use, item) => LB()?.take ? Promise.resolve(LB().take(h, n, use, item)) : Promise.resolve({ok:false});
   const hex = id => '0x' + String(id || '').toUpperCase();
+  // 2026-12-24 (the owner: "Everything have to be favored"): the star of a tattoo, of an NPC's set of them, of a hair colour and of a kept look, all in the
+  // Look builder's one list of favourites (a tattoo and a colour have the same key as their card on the shelf); the chip that shows only these
+  const favSet = () => API()?.favs?.() || new Set();
+  const starOf = (h, key, name, id, act = 'nlwTFav') => API()?.starBtn?.(h, key, name, {cls:'nlt-fav', act, id}) || '';
+  const favChip = (n, on) => ({id:'fav', name:'★ ' + lw('favs'), n, on});
+  const flip = (el, h) => { lbAction(h, 'lkbFav', {key:String(el?.dataset?.key || '')}); redraw(h); return true; };
   const cut = (s, k) => String(s || '').slice(0, k);
   const lower = s => String(s || '').toLowerCase();
   const xo = (n, kits, o = {}) => { try { return window.XOCodes?.make?.(n, kits, o) || ''; } catch { return ''; } };
@@ -72,18 +78,33 @@
     const B = window.BodyTattoos; if (!B || !h.tats) return null;
     if (!h.tats()) { void h.loadTats?.(); return null; }
     if (!B.ready(h)) return null;
-    const d = h.tats().data, c = S.tat.cache;
-    if (c && c.d === d && c.n === n) return c.list;
+    const d = h.tats().data, c = S.tat.cache, I = inksOf(h);
+    if (c && c.d === d && c.n === n && c.I === I) return c.list;
     const who = d.characters?.[WHO[n]]; if (!who || who.problem) return [];
     const worn = {...who.have, ...who.otherHave}, sold = d.offer.filter(o=>o.who === WHO[n] && HEX8.test(o.id));
     const list = [...sold, ...Object.entries(who.otherHave || {}).filter(([id, x])=>x.worn && HEX8.test(id) && !sold.some(o=>o.id === id)).map(([id, x])=>({id, name:x.name}))]
-      .map(o=>({o, zone:VIEW[o.zone] ? o.zone : 'none', worn:!!worn[o.id]?.worn, pic:!!(o.pic && o.credit), name:B.name(h, n, o.id) || o.name || hex(o.id)}))
+      .map(o=>({o, zone:VIEW[o.zone] ? o.zone : I?.zoneOf(o.id) || 'none', worn:!!worn[o.id]?.worn, pic:!!(o.pic && o.credit), name:B.name(h, n, o.id) || o.name || hex(o.id)}))
       .filter(x=>!API()?.ADULT?.test(x.name)).sort((a, b)=>b.worn - a.worn || a.name.localeCompare(b.name));
-    S.tat.cache = {d, n, list};
+    S.tat.cache = {d, n, I, list};
     return list;
   }
+  // 2026-12-24 (the owner: "Literally get everything"): every other tattoo of the game (engine/inks.py): the ones its people wear, their other versions, some without a
+  // wearer. Each is a piece like any other (a card of ui/npc-data.js, one a place): the core puts it on and takes it off; one that can't be written is not offered
+  const inksOf = h => window.NpcData?.parts?.(h)?.inks || null;
+  const inkName = (h, c) => c.label || (c.ink.by.length ? c.ink.by[0] + (c.ink.by.length > 1 ? ' +' + (c.ink.by.length - 1) : '') : T(h, c.ink.owner === 4 ? 'nltInkVar' : c.ink.owner === 3 ? 'nltInkNpc' : 'nltInkNone'));
+  function inkList(h, n) {
+    const I = inksOf(h), c = S.tat.inks; if (!I?.cards.length) return [];
+    if (c && c.I === I && c.n === n && c.l === h.lang?.()) return c.list;
+    const D = window.NpcData, order = {3:0, 4:1, 0:2};
+    const list = I.cards.filter(x=>D.fits(x, n, false) && D.open(x, 0, n)).map(x=>({ink:x, id:x.ink.id, zone:x.ink.zone, from:x.ink.owner === 3 ? 'npc' : x.ink.owner === 4 ? 'var' : 'none', pic:x.ink.pic, name:inkName(h, x), by:x.ink.by}))
+      .sort((a, b)=>order[a.ink.ink.owner] - order[b.ink.ink.owner] || (b.by.length > 0) - (a.by.length > 0) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    S.tat.inks = {I, n, l:h.lang?.(), list};
+    return list;
+  }
+  const inkOn = (A, h, n, card) => (A.onNow?.(h, n).get(card.cat) || []).some(y=>y.id === card.ink.id);
+  const inkArt = id => `<span class="nlt-tpic ink"><svg viewBox="0 0 160 160" aria-hidden="true"><image href="pic/j/${id}.webp" width="160" height="160"/></svg></span>`;
   const tatOn = (A, n, x) => { const L = A.S.look[n].ink; return x.worn ? !L.off.includes(x.o.id) : L.add.includes(x.o.id); };
-  const tatPic = (h, o) => o.pic && o.credit && h.picBox ? `<span class="nlt-tpic">${h.picBox('t', o)}<small class="pic-by">${h.esc(o.credit)}</small></span>` : `<span class="nlt-tpic none">${h.icon('edit')}</span>`;
+  const tatPic = (h, o) => !o.pic && inksOf(h)?.shop.has(o.id) ? inkArt(o.id) : o.pic && o.credit && h.picBox ? `<span class="nlt-tpic">${h.picBox('t', o)}<small class="pic-by">${h.esc(o.credit)}</small></span>` : `<span class="nlt-tpic none">${h.icon('edit')}</span>`;
   // the NPCs' tattoo sets: parts of other characters (engine/look_parts.py through ui/look-parts.js), what is no make-up
   function lpOffer(h, n) {
     const L = window.LookParts; if (!L?.ensure || !h.lpHost) return null;
@@ -107,37 +128,69 @@
     const e = h.esc, U = ui(), st = S.tat;
     const tabs = `<div class="nlw-chips nlt-tabs" role="tablist">${[['all', 'nltTatAll'], ['npc', 'nltTatNpc']].map(([k, w])=>`<button type="button" role="tab" class="nlw-chip${st.tab === k ? ' on' : ''}" id="nlt-tt-tab-${k}" data-action="nlwTTab" data-id="${k}" aria-selected="${st.tab === k}">${E(h, w)}</button>`).join('')}</div>`;
     if (st.tab === 'npc') return tabs + npcTats(A, h, n);
-    const list = tatList(h, n);
+    const shop = tatList(h, n), list = shop && [...shop.map(x=>({...x, id:x.o.id, from:'shop', pic:x.pic || !!inksOf(h)?.shop.has(x.o.id)})), ...inkList(h, n)];
     const top = `<div class="nlt-row">${U.who(h, n)}${U.search(h, 'nl-w-tq', st.q, T(h, 'nltTatFind'))}</div>`;
     if (!list) return tabs + top + (h.tats?.()?.data?.problem ? U.empty(h, T(h, 'nltTatNone')) : U.busy(h));
-    const q = lower(st.q).trim(), hit = x => !q || lower(x.name).includes(q) || x.o.id.includes(q.replace(/^0x/, '')) || lower(zoneWord(h, x.zone)).includes(q);
-    const base = list.filter(hit), zc = z => base.filter(x=>z === 'all' || x.zone === z).length;
-    const chips = U.chips(h, [{id:'all', name:T(h, 'nltAll'), n:base.length, on:st.zone === 'all'}, ...ZONES.filter(z=>zc(z)).map(z=>({id:z, name:zoneWord(h, z), n:zc(z), on:st.zone === z}))], 'nlwTZone', T(h, 'nltAreas'));
-    const z = base.filter(x=>st.zone === 'all' || x.zone === st.zone), pc = [['all', 'nltAll'], ['with', 'nltWithPic'], ['without', 'nltNoPic']].map(([k, w])=>({id:k, name:T(h, w), n:z.filter(x=>k === 'all' || (k === 'with') === x.pic).length, on:st.pic === k}));
+    const F = favSet(), fk = x => WHO[n] + ':tt:' + x.id, inZone = (x, z) => z === 'all' || (z === 'fav' ? F.has(fk(x)) : x.zone === z);
+    const q = lower(st.q).trim(), hit = x => !q || lower(x.name).includes(q) || x.id.includes(q.replace(/^0x/, '')) || lower(zoneWord(h, x.zone)).includes(q) || (x.by || []).some(b=>lower(b).includes(q));
+    const found = list.filter(hit), base = found.filter(x=>st.from === 'all' || x.from === st.from), zc = z => base.filter(x=>inZone(x, z)).length;
+    const chips = U.chips(h, [{id:'all', name:T(h, 'nltAll'), n:base.length, on:st.zone === 'all'}, favChip(zc('fav'), st.zone === 'fav'), ...ZONES.filter(z=>zc(z)).map(z=>({id:z, name:zoneWord(h, z), n:zc(z), on:st.zone === z}))], 'nlwTZone', T(h, 'nltAreas'))
+      + (list.length > shop.length ? U.chips(h, [['all', 'nltAll'], ['shop', 'nltFromShop'], ['npc', 'nltFromNpc'], ['var', 'nltFromVar'], ['none', 'nltFromNone']].map(([k, w])=>({id:k, name:T(h, w), n:found.filter(x=>k === 'all' || x.from === k).length, on:st.from === k})).filter(x=>x.n || x.on), 'nlwTFrom', T(h, 'nltFrom')) : '');
+    const z = base.filter(x=>inZone(x, st.zone)), pc = [['all', 'nltAll'], ['with', 'nltWithPic'], ['without', 'nltNoPic']].map(([k, w])=>({id:k, name:T(h, w), n:z.filter(x=>k === 'all' || (k === 'with') === x.pic).length, on:st.pic === k}));
     const L = z.filter(x=>st.pic === 'all' || (st.pic === 'with') === x.pic), off = h.blocked();
-    const cards = L.slice(0, st.more).map(x=>{ const on = tatOn(A, n, x), id = x.o.id;
-      return `<article class="nlt-card${on ? ' on' : ''}" id="nlt-tt-${id}">${tatPic(h, x.o)}<b class="nlt-name" title="${e(x.name)}">${e(x.name)}</b><small class="nlt-sub">${e(zoneWord(h, x.zone))}${x.worn ? ' · ' + E(h, 'nltWorn') : ''}</small>`
+    const cards = L.slice(0, st.more).map(x=>{
+      if (x.ink) { const id = x.id, on = inkOn(A, h, n, x.ink), by = x.by.length ? T(h, 'nltWornBy', {list:x.by.slice(0, 4).join(', ') + (x.by.length > 4 ? ' +' + (x.by.length - 4) : '')}) : '';
+        return `<article class="nlt-card${on ? ' on' : ''}" id="nlt-tt-${id}">${x.pic ? inkArt(id) : `<span class="nlt-tpic none">${h.icon('edit')}</span>`}${starOf(h, fk(x), x.name, 'nlt-tt-fav-' + id)}<b class="nlt-name" title="${e(by || x.name)}">${e(x.name)}</b><small class="nlt-sub">${e(zoneWord(h, x.zone))} · 0x${id.toUpperCase()}</small>`
+          + `<div class="nlt-acts">${btn(h, 'nlt-tt-try-' + id, 'nlwTInk', T(h, 'nltPreview'), {data:` data-id="${id}" data-try="1"`, off, icon:'eye'})}${btn(h, 'nlt-tt-on-' + id, 'nlwTInk', T(h, on ? 'nltTakeOff' : 'nltPutOn'), {data:` data-id="${id}"`, off, go:!on, pressed:on})}${btn(h, 'nlt-tt-code-' + id, 'nlwTInkCode', T(h, 'nltCopyCode'), {data:` data-id="${id}"`, icon:'copy'})}</div></article>`; }
+      const on = tatOn(A, n, x), id = x.o.id;
+      return `<article class="nlt-card${on ? ' on' : ''}" id="nlt-tt-${id}">${tatPic(h, x.o)}${starOf(h, fk(x), x.name, 'nlt-tt-fav-' + id)}<b class="nlt-name" title="${e(x.name)}">${e(x.name)}</b><small class="nlt-sub">${e(zoneWord(h, x.zone))}${x.worn ? ' · ' + E(h, 'nltWorn') : ''}</small>`
         + `<div class="nlt-acts">${btn(h, 'nlt-tt-try-' + id, 'nlwTTry', T(h, 'nltPreview'), {data:` data-id="${id}"`, off, icon:'eye'})}${btn(h, 'nlt-tt-on-' + id, 'nlwTTat', T(h, on ? 'nltTakeOff' : 'nltPutOn'), {data:` data-id="${id}"`, off, go:!on, pressed:on})}${btn(h, 'nlt-tt-code-' + id, 'nlwTCode', h.t('nlnCode'), {data:` data-id="${id}"`, icon:'copy'})}</div></article>`; });
-    return tabs + top + sayMsg(h, st.msg) + chips + `<div class="nlt-row">${U.chips(h, pc, 'nlwTPic', T(h, 'nltPics'))}<small class="nlt-count">${E(h, 'nltTatCount', {n:num(h, L.length), all:num(h, list.length)})}</small></div>`
-      + (L.length ? U.grid(cards, 'nlt-grid') + U.more(h, 'nlwTMore', Math.min(st.more, L.length), L.length) : U.empty(h, T(h, 'nltNothing')))
+    return tabs + top + sayMsg(h, st.msg) + chips + `<div class="nlt-row">${U.chips(h, pc, 'nlwTPic', T(h, 'nltPics'))}<small class="nlt-count">${E(h, 'nltTatCount', {n:num(h, L.length), all:num(h, list.length)})} <button type="button" class="tt-src" data-action="openCredit" data-kind="t" data-id="game8" title="${h.esc(h.t?.('ttG8Link') || '')}">Game8.co</button></small></div>`   // (2026-12-24: the link to their page belongs to their pictures, very small)
+      + (L.length ? U.grid(cards, 'nlt-grid') + U.more(h, 'nlwTMore', Math.min(st.more, L.length), L.length) : U.empty(h, st.zone === 'fav' && !q ? lw('noneFav') : T(h, 'nltNothing')))
       + U.note(h, T(h, 'nltTatNote'));
   }
+  // 2026-12-24 the game's people and the tattoos each one wears (840 of them), with their own picture
+  function npcInks(A, h, n) {
+    const e = h.esc, U = ui(), st = S.tat, I = inksOf(h), D = window.NpcData, off = h.blocked();
+    const top = `<div class="nlt-row">${U.who(h, n)}${U.search(h, 'nl-w-tnq', st.nq, T(h, 'nltNpcFind'))}</div>`, F = favSet(), fk = g => WHO[n] + ':tset:' + g.name;
+    const G = I.sets.filter(g=>g.who === n).map(g=>({...g, cards:g.cards.filter(c=>D.fits(c, n, false) && D.open(c, 0, n))})).filter(g=>g.cards.length).sort((a, b)=>a.name.localeCompare(b.name, undefined, {numeric:true}));
+    const nf = G.filter(g=>F.has(fk(g))).length, q = lower(st.nq).trim(), L = G.filter(g=>!st.nfav || F.has(fk(g))).filter(g=>!q || lower(g.name).includes(q) || g.cards.some(c=>c.ink.id.includes(q.replace(/^0x/, '')))), shown = L.slice(0, st.nmore);
+    st.shown = shown;
+    const cards = shown.map((g, i)=>{ const on = g.cards.map(c=>inkOn(A, h, n, c)), all = on.every(Boolean), key = String(i);
+      return `<article class="nlt-npc" id="nlt-tn-${i}"><header><span class="nlt-face" aria-hidden="true">${D.person?.(h, g.person, '', true) || h.face?.(n) || ''}</span><span><b>${e(g.name)}</b><small>${E(h, g.cards.length === 1 ? 'nltOneTatN' : 'nltTatsN', {n:g.cards.length})}</small></span>${starOf(h, fk(g), g.name, 'nlt-tn-fav-' + i)}</header>`
+        + `<div class="nlt-ones" role="group" aria-label="${E(h, 'nltSingles')}">${g.cards.map((c, k)=>`<button type="button" class="nlt-one${on[k] ? ' on' : ''}" id="nlt-tn-${i}-${c.ink.id}" data-action="nlwTInk" data-id="${c.ink.id}" aria-pressed="${on[k]}"${off ? ' disabled' : ''} title="0x${c.ink.id.toUpperCase()}">${c.ink.pic ? inkArt(c.ink.id) : h.icon(on[k] ? 'check' : 'plus')}<span>${e(zoneWord(h, c.ink.zone))}</span></button>`).join('')}</div>`
+        + `<div class="nlt-acts">${btn(h, 'nlt-tn-try-' + key, 'nlwTInkSet', T(h, 'nltPreviewSet'), {data:` data-i="${i}" data-try="1"`, off, icon:'eye'})}${btn(h, 'nlt-tn-set-' + key, 'nlwTInkSet', T(h, all ? 'nltSetTake' : 'nltSetPut'), {data:` data-i="${i}"`, off, go:!all, pressed:all})}${btn(h, 'nlt-tn-code-' + key, 'nlwTInkCode', T(h, 'nltCopyCode'), {data:` data-i="${i}"`, icon:'copy'})}</div></article>`; });
+    return top + sayMsg(h, st.msg) + U.note(h, T(h, 'nltNpcNote')) + U.chips(h, [{id:'all', name:T(h, 'nltAll'), n:G.length, on:!st.nfav}, favChip(nf, !!st.nfav)], 'nlwTNFav', T(h, 'nltAreas')) + `<small class="nlt-count">${E(h, 'nltNpcCount', {n:num(h, L.length), who:T(h, n ? 'nlMale' : 'nlFemale')})}</small>`
+      + (L.length ? `<div class="nlt-npcs">${cards.join('')}</div>` + U.more(h, 'nlwTNMore', Math.min(st.nmore, L.length), L.length) : U.empty(h, st.nfav && !q ? lw('noneFav') : T(h, 'nltNothing')));
+  }
+  // a person's tattoos: the own ones off, these on; all of them on already: off again
+  function inkSet(A, h, n, g, preview) {
+    const own = (tatList(h, n) || []).filter(x=>x.worn).map(x=>x.o.id), mine = own.length + (A.S.look[n].ink?.add || []).length, all = g.cards.every(c=>inkOn(A, h, n, c));
+    if (all && !preview) { for (const c of g.cards) if (inkOn(A, h, n, c)) A.offCard(h, n, c); S.tat.msg = T(h, 'nltSetOff', {name:g.name}); redraw(h); return; }
+    const others = [...A.onNow(h, n).values()].flat().filter(x=>x.card?.ink && !g.cards.includes(x.card));      // (another NPC's tattoos at other places: off too, it is this one's set)
+    A.step(l=>{ if (mine) l.ink = {add:[], off:[...new Set([...l.ink.off, ...own])]};
+      for (const x of others) if (x.src === 'pick') l.wear = l.wear.filter(k=>k[0] !== x.id); else l.off = [...new Set([...(l.off || []), x.id])];
+      for (const c of g.cards) window.PartWear.put(A, h, n, l, c, c.version(0), {}); });
+    S.tat.msg = T(h, mine ? 'nltSetDoneOwn' : 'nltSetDone', {name:g.name});
+    if (preview) { NW().close(h); A.cam?.(VIEW[g.cards[0].ink.zone] || 'full', 'auto'); A.redraw?.(); } else redraw(h);
+  }
   function npcTats(A, h, n) {
+    if (inksOf(h)?.sets.length) return npcInks(A, h, n);
     const e = h.esc, U = ui(), st = S.tat, G = npcSets(h, n);
     const top = `<div class="nlt-row">${U.who(h, n)}${U.search(h, 'nl-w-tnq', st.nq, T(h, 'nltNpcFind'))}</div>`;
     if (!G) return top + U.busy(h);
-    const q = lower(st.nq).trim(), L = G.filter(g=>!q || lower(g.name).includes(q) || [...g.sets, ...g.ones].some(x=>x.kits.some(k=>k.includes(q.replace(/^0x/, ''))))), off = h.blocked() || !!A.wholeOf?.(h, n);
+    const F = favSet(), fk = g => WHO[n] + ':tset:' + g.name, nf = G.filter(g=>F.has(fk(g))).length, q = lower(st.nq).trim(), L = G.filter(g=>!st.nfav || F.has(fk(g))).filter(g=>!q || lower(g.name).includes(q) || [...g.sets, ...g.ones].some(x=>x.kits.some(k=>k.includes(q.replace(/^0x/, ''))))), off = h.blocked() || !!A.wholeOf?.(h, n);
     const shown = L.slice(0, st.nmore); S.tat.shown = shown;
     const cards = shown.map((g, i)=>{
       const l = g.look ? A.lookOf?.(h, n, g.look) : null, face = l && A.facePic ? A.facePic(h, n, l) : h.face?.(n) || '', all = [...g.sets, ...g.ones], k = new Set(all.flatMap(x=>x.kits)).size, key = String(i);
       const ones = g.ones.map(x=>{ const on = lpOn(A, n, x) || g.sets.some(s=>lpOn(A, n, s) && s.kits.includes(x.kits[0])), z = (x.zones || [])[0] || '';
         return `<button type="button" class="nlt-one${on ? ' on' : ''}" id="nlt-tn-${e(x.id)}" data-action="nlwTOne" data-id="${e(x.id)}" aria-pressed="${on}"${off ? ' disabled' : ''}>${h.icon(on ? 'check' : 'plus')}<span>${e(z ? zoneWord(h, z) : x.what === 'tattoo' ? T(h, 'nltOneTat') : T(h, 'nltMark'))}</span></button>`; }).join('');
       const onAll = all.length > 0 && all.every(x=>lpOn(A, n, x) || g.sets.some(s=>lpOn(A, n, s) && x.kits.length === 1 && s.kits.includes(x.kits[0])));
-      return `<article class="nlt-npc" id="nlt-tn-${i}"><header><span class="nlt-face" aria-hidden="true">${face}</span><span><b>${e(g.name)}</b><small>${E(h, k === 1 ? 'nltOneTatN' : 'nltTatsN', {n:k})}</small></span></header>`
+      return `<article class="nlt-npc" id="nlt-tn-${i}"><header><span class="nlt-face" aria-hidden="true">${face}</span><span><b>${e(g.name)}</b><small>${E(h, k === 1 ? 'nltOneTatN' : 'nltTatsN', {n:k})}</small></span>${starOf(h, fk(g), g.name, 'nlt-tn-fav-' + key)}</header>`
         + (ones ? `<div class="nlt-ones" role="group" aria-label="${E(h, 'nltSingles')}">${ones}</div>` : '')
         + `<div class="nlt-acts">${btn(h, 'nlt-tn-try-' + key, 'nlwTSet', T(h, 'nltPreviewSet'), {data:` data-i="${i}" data-try="1"`, off, icon:'eye'})}${btn(h, 'nlt-tn-set-' + key, 'nlwTSet', T(h, onAll ? 'nltSetOn' : 'nltSetPut'), {data:` data-i="${i}"`, off:off || onAll, go:!onAll})}${btn(h, 'nlt-tn-code-' + key, 'nlwTCode', h.t('nlnCode'), {data:` data-i="${i}"`, icon:'copy'})}</div></article>`; });
-    return top + sayMsg(h, st.msg) + U.note(h, T(h, 'nltNpcNote')) + `<small class="nlt-count">${E(h, 'nltNpcCount', {n:num(h, L.length), who:T(h, n ? 'nlMale' : 'nlFemale')})}</small>`
-      + (L.length ? `<div class="nlt-npcs">${cards.join('')}</div>` + U.more(h, 'nlwTNMore', Math.min(st.nmore, L.length), L.length) : U.empty(h, T(h, 'nltNothing')));
+    return top + sayMsg(h, st.msg) + U.note(h, T(h, 'nltNpcNote')) + U.chips(h, [{id:'all', name:T(h, 'nltAll'), n:G.length, on:!st.nfav}, favChip(nf, !!st.nfav)], 'nlwTNFav', T(h, 'nltAreas')) + `<small class="nlt-count">${E(h, 'nltNpcCount', {n:num(h, L.length), who:T(h, n ? 'nlMale' : 'nlFemale')})}</small>`
+      + (L.length ? `<div class="nlt-npcs">${cards.join('')}</div>` + U.more(h, 'nlwTNMore', Math.min(st.nmore, L.length), L.length) : U.empty(h, st.nfav && !q ? lw('noneFav') : T(h, 'nltNothing')));
   }
   // a whole set of an NPC: the own tattoos come off (as his page does, and it says so), the NPC's go on
   function npcSet(A, h, n, g, preview) {
@@ -154,16 +207,36 @@
     try { await h.copy(code); S.tat.msg = h.tv('nlnCopied', {code}); } catch { S.tat.msg = '!' + h.t('wnCopyNo'); }
     redraw(h);
   }
+  async function copyInk(h, n, L, name) {
+    const code = window.XOCodes?.make?.(n, L.map(c=>[c.ink.id, '44e21c90']), {name}) || '';
+    if (!code) { S.tat.msg = '!' + h.t('nlnNoCode'); redraw(h); return; }
+    try { await h.copy(code); S.tat.msg = h.tv('nlnCopied', {code}); } catch { S.tat.msg = '!' + h.t('wnCopyNo'); }
+    redraw(h);
+  }
   const tattoos = {
-    title:(A, h, n)=>{ const l = tatList(h, n); return T(h, 'nltTatTitle') + (l && S.tat.tab === 'all' ? ` (${num(h, l.length)})` : ''); }, wide:true,
-    opened:(h, arg)=>{ S.tat.tab = arg === 'npc' ? 'npc' : 'all'; S.tat.msg = ''; S.tat.more = MOST; S.tat.nmore = 24; },
+    title:(A, h, n)=>{ const l = tatList(h, n); return T(h, 'nltTatTitle') + (l && S.tat.tab === 'all' ? ` (${num(h, l.length + inkList(h, n).length)})` : ''); }, wide:true,
+    opened:(h, arg)=>{ const a = String(arg || ''); S.tat.tab = a.startsWith('npc') ? 'npc' : 'all'; if (a.endsWith('*fav')) { if (S.tat.tab === 'npc') { S.tat.nfav = true; S.tat.nq = ''; } else { S.tat.zone = 'fav'; S.tat.q = ''; } } S.tat.msg = ''; S.tat.more = MOST; S.tat.nmore = 24; },
     body:(A, h, n)=>tatBody(A, h, n),
     action(name, el, h) {
       const A = API(), d = el?.dataset || {}, n = n0(); if (!A) return false;
       switch (name) {
         case 'nlwTTab': S.tat.tab = d.id === 'npc' ? 'npc' : 'all'; S.tat.msg = ''; redraw(h); return true;
         case 'nlwTZone': S.tat.zone = String(d.id || 'all'); S.tat.more = MOST; redraw(h); return true;
+        case 'nlwTFrom': S.tat.from = ['shop', 'npc', 'var', 'none'].includes(d.id) ? d.id : 'all'; S.tat.more = MOST; redraw(h); return true;
+        case 'nlwTInk': {
+          const c = window.NpcData.parts(h)?.byCode.get(String(d.id || '')); if (!c?.ink || h.blocked()) return true;
+          const on = inkOn(A, h, n, c), show = d.try === '1';
+          if (!show || !on) { if (on) A.offCard(h, n, c); else void A.putCard(h, n, c); }
+          S.tat.msg = T(h, show || !on ? 'nltTatIsOn' : 'nltTatIsOff', {name:inkName(h, c)});
+          if (show) { NW().close(h); A.cam?.(VIEW[c.ink.zone] || 'full', 'auto'); A.redraw?.(); } else redraw(h);
+          return true; }
+        case 'nlwTInkSet': { const g = S.tat.shown?.[Number(d.i)]; if (g?.cards && !h.blocked()) inkSet(A, h, n, g, d.try === '1'); return true; }
+        case 'nlwTInkCode': {
+          const g = d.i !== undefined ? S.tat.shown?.[Number(d.i)] : null, c = g ? null : window.NpcData.parts(h)?.byCode.get(String(d.id || '')), L = g?.cards || (c?.ink ? [c] : []);
+          if (L.length) void copyInk(h, n, L, g ? g.name : inkName(h, c)); return true; }
         case 'nlwTPic': S.tat.pic = ['with', 'without'].includes(d.id) ? d.id : 'all'; S.tat.more = MOST; redraw(h); return true;
+        case 'nlwTFav': return flip(el, h);
+        case 'nlwTNFav': S.tat.nfav = d.id === 'fav'; S.tat.nmore = 24; redraw(h); return true;
         case 'nlwTMore': S.tat.more += MOST; redraw(h); return true;
         case 'nlwTNMore': S.tat.nmore += 24; redraw(h); return true;
         case 'nlwTTat': case 'nlwTTry': {
@@ -217,14 +290,15 @@
     if (!list) return tabs + U.busy(h);
     const cur = A.S.look[n].hair?.[st.kind] || '', whole = !!A.wholeOf?.(h, n), off = h.blocked() || whole;
     const q = lower(st.q).trim(), base = list.filter(c=>!q || lower(c.name).includes(q) || c.id.includes(q.replace(/^0x/, '')));
-    const chips = U.chips(h, [{id:'all', name:T(h, 'nltAll'), n:base.length, on:st.g === 'all'}, ...GROUP_KEYS.filter(g=>base.some(c=>c.g === g)).map(g=>({id:g, name:T(h, 'nltG_' + g), n:base.filter(c=>c.g === g).length, on:st.g === g}))], 'nlwTColG', T(h, 'nltGroups'));
-    const L = base.filter(c=>st.g === 'all' || c.g === st.g).sort((a, b)=>b.can - a.can);
-    const tile = c => `<button type="button" class="nlt-col${cur === c.id ? ' on' : ''}${c.can ? '' : ' no'}" id="nlt-col-${c.id}" data-action="nlwTCol" data-id="${c.id}" aria-pressed="${cur === c.id}"${off || !c.can ? ' disabled' : ''} title="${e(c.can ? c.name : c.name + ' · ' + T(h, 'nltColOther', {who:T(h, n ? 'nlFemale' : 'nlMale')}))}"><i style="background:${c.dot}"></i><b>${e(c.name)}</b>${c.two ? `<small>${E(h, 'nltTwoTone')}</small>` : ''}${c.can ? '' : `<small class="nlt-no">${E(h, 'nltColOther', {who:T(h, n ? 'nlFemale' : 'nlMale')})}</small>`}</button>`;
+    const F = favSet(), fk = c => WHO[n] + ':tone:' + c.id;
+    const chips = U.chips(h, [{id:'all', name:T(h, 'nltAll'), n:base.length, on:st.g === 'all'}, favChip(base.filter(c=>F.has(fk(c))).length, st.g === 'fav'), ...GROUP_KEYS.filter(g=>base.some(c=>c.g === g)).map(g=>({id:g, name:T(h, 'nltG_' + g), n:base.filter(c=>c.g === g).length, on:st.g === g}))], 'nlwTColG', T(h, 'nltGroups'));
+    const L = base.filter(c=>st.g === 'all' || (st.g === 'fav' ? F.has(fk(c)) : c.g === st.g)).sort((a, b)=>b.can - a.can);
+    const tile = c => `<div class="nlt-cell"><button type="button" class="nlt-col${cur === c.id ? ' on' : ''}${c.can ? '' : ' no'}" id="nlt-col-${c.id}" data-action="nlwTCol" data-id="${c.id}" aria-pressed="${cur === c.id}"${off || !c.can ? ' disabled' : ''} title="${e(c.can ? c.name : c.name + ' · ' + T(h, 'nltColOther', {who:T(h, n ? 'nlFemale' : 'nlMale')}))}"><i style="background:${c.dot}"></i><b>${e(c.name)}</b>${c.two ? `<small>${E(h, 'nltTwoTone')}</small>` : ''}${c.can ? '' : `<small class="nlt-no">${E(h, 'nltColOther', {who:T(h, n ? 'nlFemale' : 'nlMale')})}</small>`}</button>${starOf(h, fk(c), c.name, 'nlt-col-fav-' + c.id)}</div>`;
     const now = list.find(c=>c.id === cur);
     return tabs + U.note(h, T(h, 'nltColNote')) + U.search(h, 'nl-w-tcq', st.q, T(h, 'nltColFind')) + chips
       + (whole ? say(h, T(h, 'nltColWhole'), 'warn') : say(h, st.msg, st.msg === T(h, 'nltColWait') ? 'warn' : 'ok'))
       + `<p class="nlt-count" role="status">${h.esc(now ? T(h, 'nltColNow', {name:now.name}) : T(h, 'nltColMine'))}</p>`
-      + (L.length ? `<div class="nlt-cols">${L.map(tile).join('')}</div>` : U.empty(h, T(h, 'nltNothing')))
+      + (L.length ? `<div class="nlt-cols">${L.map(tile).join('')}</div>` : U.empty(h, st.g === 'fav' && !q ? lw('noneFav') : T(h, 'nltNothing')))
       + `<small class="nlt-count">${E(h, 'nltColCount', {n:num(h, L.length), all:num(h, list.length)})}</small>`;
   }
   const colours = {
@@ -235,7 +309,8 @@
     action(name, el, h) {
       const A = API(), d = el?.dataset || {}, n = n0(); if (!A) return false;
       if (name === 'nlwTColKind') { S.col.kind = d.id === 'beardColour' ? 'beardColour' : 'colour'; S.col.msg = ''; redraw(h); return true; }
-      if (name === 'nlwTColG') { S.col.g = GROUP_KEYS.includes(d.id) ? d.id : 'all'; redraw(h); return true; }
+      if (name === 'nlwTColG') { S.col.g = d.id === 'fav' || GROUP_KEYS.includes(d.id) ? d.id : 'all'; redraw(h); return true; }
+      if (name === 'nlwTFav') return flip(el, h);
       if (name === 'nlwTCol') {
         const id = String(d.id || ''), c = id ? (colourList(h, n, S.col.kind) || []).find(x=>x.id === id) : null; if (id && !c?.can) return true;
         lbAction(h, 'lkbColour', {kind:S.col.kind, id});
@@ -252,7 +327,7 @@
   function cardOf(h, arg) {
     if (arg?.card?.codes) return arg.card;
     const id = lower(arg?.id), P = window.NpcData?.parts?.(h);
-    const c = (window.NpcPlaces?.cardOf?.(h, id)) || P?.byCode?.get(id) || null; if (c || !HEX8.test(id)) return c;
+    const c = P?.at?.(id, lower(arg?.state || BASE))?.card || null; if (c || !HEX8.test(id)) return c;      // (a code can stand in two cards: its state says which)
     // not in the big lists: the colours of its own card in the Look builder (the shop's and the NPCs' pieces it knows)
     const A = API(), n = n0(), x = A?.C?.(h, n)?.map?.get(id); if (!x?.t?.v?.length) return null;
     return {i:-1, name:A.full ? A.full(A.about(h, n, id)) : x.t.name || hex(id), label:'', model:'', codes:x.t.v.filter(v=>HEX8.test(v.id)).map(v=>({id:v.id, state:v.state || BASE, tone:'', how:A.canV?.(v) ? 'g' : 'u', ref:''})), own:true};
@@ -268,16 +343,16 @@
     if (!card) { const P = window.NpcData?.parts?.(h); if (!P && window.NpcData && !window.NpcData.failed?.('parts') && (!h.MOCK || window.NpcDemo)) return U.busy(h);
       const a = A.about?.(h, n, id), nm = a && A.full ? A.full(a) : '';
       return `<div class="nlt-cmp"><div class="nlt-cmpbox"><small>${E(h, 'nltCmpWear')}</small>${nm ? `<b>${e(nm)}</b>` : ''}<code>${e(id)} / ${e(state)}</code></div></div>` + say(h, T(h, 'nltCmpNoCard', {id}), 'info') + btn(h, 'nlt-cmp-back', 'nlwTCmpOf', T(h, 'nltCmpOther'), {data:' data-id=""'}); }
-    const q = lower(st.q).trim(), codes = card.codes.map((c, i)=>({...c, i})).filter(c=>!q || c.id.includes(q) || lower(c.state).includes(q) || lower(T(h, HOW_WORD[c.how] || 'nltHowU')).includes(q));
-    const mine = card.codes.find(c=>c.id === id), pick = card.codes[st.pick] || null, src = c => T(h, HOW_WORD[c.how] || 'nltHowU');
+    const q = lower(st.q).trim(), codes = card.codes.map((c, i)=>({...c, i})).filter(c=>!q || c.id.includes(q) || lower(c.state).includes(q) || lower(c.name).includes(q) || lower(T(h, HOW_WORD[c.how] || 'nltHowU')).includes(q));
+    const mine = card.codes.find(c=>c.id === id && (c.state || BASE) === state) || card.codes.find(c=>c.id === id), pick = card.codes[st.pick] || null, src = c => c.name && (window.NpcData?.adult?.() || !A.ADULT?.test?.(c.name)) ? c.name : T(h, HOW_WORD[c.how] || 'nltHowU');      // (its name in the game, where it has one)
     const box = (head, c, more) => `<div class="nlt-cmpbox"><small>${E(h, head)}</small>${c ? `<code>${e(c.id)} / ${e(c.state || BASE)}</code><span class="nlt-how ${c.how}">${e(src(c))}</span>` : `<em>${E(h, 'nltCmpChoose')}</em>`}${more || ''}</div>`;
-    const off = h.blocked() || !pick || pick.how === 'u';
+    const off = h.blocked() || !pick || pick.how === 'u', at = card.codes.indexOf(mine);
     return `<p class="nlt-count">${e([card.name || card.label, T(h, 'nltCmpIds', {n:num(h, card.codes.length)})].filter(Boolean).join(' · '))}</p>`
       + U.search(h, 'nl-w-tmq', st.q, T(h, 'nltCmpFind'))
       + `<div class="nlt-cmp">${box('nltCmpWear', mine || {id, state, how:'u'})}${box('nltCmpCand', pick, pick ? btn(h, 'nlt-cmp-use', 'nlwTCmpUse', T(h, 'nltCmpUse'), {go:true, off}) + (pick.how === 'u' ? say(h, T(h, 'nlUnprovenTip'), 'warn') : '') : '')}</div>`
       + sayMsg(h, st.msg)
       + `<small class="nlt-count">${E(h, 'nltCmpShown', {n:num(h, codes.length), k:num(h, Math.min(st.more, codes.length))})}</small>`
-      + `<div class="nlt-list" role="listbox" aria-label="${E(h, 'nltCmpTitle')}">${codes.slice(0, st.more).map(c=>`<button type="button" role="option" class="nlt-li${c.i === st.pick ? ' on' : ''}${c.id === id ? ' me' : ''}" id="nlt-cmp-${c.i}" data-action="nlwTCmpPick" data-i="${c.i}" aria-selected="${c.i === st.pick}"><code>${e(c.id)} / ${e(c.state || BASE)}</code><span class="nlt-how ${c.how}">${e(src(c))}</span>${c.id === id ? `<small>${E(h, 'nltCmpWearing')}</small>` : ''}</button>`).join('')}</div>`
+      + `<div class="nlt-list" role="listbox" aria-label="${E(h, 'nltCmpTitle')}">${codes.slice(0, st.more).map(c=>`<button type="button" role="option" class="nlt-li${c.i === st.pick ? ' on' : ''}${c.i === at ? ' me' : ''}" id="nlt-cmp-${c.i}" data-action="nlwTCmpPick" data-i="${c.i}" aria-selected="${c.i === st.pick}"><code>${e(c.id)} / ${e(c.state || BASE)}</code><span class="nlt-how ${c.how}">${e(src(c))}</span>${c.i === at ? `<small>${E(h, 'nltCmpWearing')}</small>` : ''}</button>`).join('')}</div>`
       + U.more(h, 'nlwTCmpMore', Math.min(st.more, codes.length), codes.length);
   }
   const compare = {
@@ -320,7 +395,7 @@
       l.hair = v.hair && typeof v.hair === 'object' ? JSON.parse(JSON.stringify(v.hair)) : {}; l.parts = {};
       l.sets = {tattoos:arr(v.sets?.tattoos, x=>typeof x === 'string'), skin:arr(v.sets?.skin, x=>typeof x === 'string'), nails:arr(v.sets?.nails, x=>typeof x === 'string').slice(0, 1)};
       l.ink = {add:arr(v.ink?.add, x=>HEX8.test(x)), off:arr(v.ink?.off, x=>HEX8.test(x))}; l.wear = arr(v.wear, ok).slice(0, 60); l.off = arr(v.off, x=>HEX8.test(x)); l.bare = 'bare' in v ? !!v.bare : l.wear.length > 0;
-      l.eyes = typeof v.eyes === 'string' ? cut(v.eyes, 40) : ''; l.cos = {on:arr(v.cos?.on, x=>HEX8.test(x)), off:arr(v.cos?.off, x=>HEX8.test(x))}; l.ani = arr(v.ani, x=>typeof x === 'string' && x.length < 80); l.skin = v.skin === true && l.face ? true : null;
+      l.eyes = typeof v.eyes === 'string' ? cut(v.eyes, 40) : ''; l.cos = {on:arr(v.cos?.on, x=>HEX8.test(x)), off:arr(v.cos?.off, x=>HEX8.test(x))}; l.ani = arr(v.ani, x=>typeof x === 'string' && x.length < 80); l.skin = typeof v.skin === 'boolean' ? v.skin : null; { const K = A.cleanSkin?.(v.skinKits); if (K) l.skinKits = K; else delete l.skinKits; } A.cleanPerson?.(l, v);
       l.take = l.face && l.face !== 'npc' && Array.isArray(v.take) && v.take.length ? v.take.filter(p=>['face', 'hair', 'body', 'clothes'].includes(p)) : null; });
     A.ticks?.(h, n);
     return true;
@@ -460,7 +535,7 @@
         + `<small class="nlt-sub"><span class="nlt-who ${x.who ? 'm' : 'f'}">${E(h, x.who ? 'nlMale' : 'nlFemale')}</span> ${e(A.summary ? A.summary(x.look) : '')}</small>`
         + `<div class="nlt-acts">${ren ? btn(h, 'nlt-my-renok', 'nlwTMyRenOk', T(h, 'nltOk'), {go:true, data:` data-at="${x.at}"`}) : btn(h, 'nlt-my-use-' + x.at, 'nlwTMyUse', T(h, 'nltUse'), {go:true, data:` data-at="${x.at}"`, off})
           + btn(h, 'nlt-my-ren-' + x.at, 'nlwTMyRen', T(h, 'nltRename'), {data:` data-at="${x.at}"`}) + (code ? btn(h, 'nlt-my-code-' + x.at, 'nlwTMyCode', T(h, 'nltCopyCode'), {data:` data-at="${x.at}"`, icon:'copy'}) : '')}`
-        + `${btn(h, 'nlt-my-del-' + x.at, 'nlwTMyDel', T(h, 'nltDelete'), {data:` data-at="${x.at}"`, icon:'x'})}<button type="button" class="nlt-heart${fav ? ' on' : ''}" id="nlt-my-fav-${x.at}" data-action="nlwTMyFav" data-at="${x.at}" aria-pressed="${fav}" aria-label="${E(h, 'nltFav')}: ${e(x.name)}">${fav ? '♥' : '♡'}</button></div></div></article>`; };
+        + `${btn(h, 'nlt-my-del-' + x.at, 'nlwTMyDel', T(h, 'nltDelete'), {data:` data-at="${x.at}"`, icon:'x'})}<button type="button" class="nlt-heart${fav ? ' on' : ''}" id="nlt-my-fav-${x.at}" data-action="nlwTMyFav" data-at="${x.at}" aria-pressed="${fav}" title="${E(h, 'nltFav')}" aria-label="${E(h, 'nltFav')}: ${e(x.name)}">${A.star?.(fav) || '★'}</button></div></div></article>`; };
     const gone = st.gone ? `<div class="nlt-say ok" role="status">${h.icon('info')}<span>${E(h, 'nltMyGone', {name:st.gone.name})}</span>${btn(h, 'nlt-my-undo', 'nlwTMyUndel', T(h, 'nltUndo'), {icon:'undo'})}</div>` : '';
     return save + io + sayMsg(h, st.msg) + gone + (M.length ? `<div class="nlt-looks">${M.map(card).join('')}</div>` : U.empty(h, T(h, 'nltMyNone')));
   }
@@ -588,14 +663,15 @@
   }
   function chromeCards(h, n) {
     const P = window.NpcData?.parts?.(h); if (!P) return null;
-    return P.cards.filter(c=>/chrome\s*hearts|cross[\s-]*patch|\bpantsjeans_mr1_006_/i.test(`${c.name} ${c.label} ${c.model}`)).map(c=>({...c, fit:window.NpcData.fits(c, n, true)})).sort((a, b)=>b.fit - a.fit).slice(0, 40);
+    const crosses = c => { for (let o = 5; o < (c.raw?.length || 0); o += 6) if (c.raw[o] & 1536) return true; return false; };      // (the list's own mark: crosses on the legs, on the sleeve)
+    return P.cards.filter(c=>crosses(c) || /chrome\s*hearts|cross[\s-]*patch|\bpantsjeans_mr1_006_/i.test(`${c.name} ${c.label} ${c.model}`)).map(c=>{ const v = c.version(c.start); return {i:c.i, name:c.name || c.label, model:c.model, body:c.body, best:c.best, n:c.n, id:v.id, state:v.state, fit:window.NpcData.fits(c, n, false)}; }).sort((a, b)=>b.fit - a.fit).slice(0, 40);
   }
   const chrome = {
     title:(A, h)=>T(h, 'nltChTitle'), side:true,
     opened:()=>{ S.ch.msg = ''; },
     body(A, h, n) {
       const e = h.esc, off = h.blocked(), L = S.ch.show ? chromeCards(h, n) : null;
-      const list = !S.ch.show ? '' : L === null ? (window.NpcData && !window.NpcData.failed?.('parts') && (!h.MOCK || window.NpcDemo) ? ui().busy(h) : ui().empty(h, T(h, 'nltNothing'))) : L.length ? `<div class="nlt-list">${L.map(c=>`<button type="button" class="nlt-li nlt-chli" id="nlt-ch-${c.i}" data-action="nlwTChCard" data-i="${c.i}"${off || c.best === 'u' || !c.fit ? ' disabled' : ''}><span class="nlt-chpic">${window.NpcData.art(h, c.codes[0]?.id, c.model) || h.icon('shirt')}</span><b>${e(c.name || c.label)}</b><small>${e(c.fit ? T(h, HOW_WORD[c.best] || 'nltHowU') + ' · ' + T(h, 'nltCmpIds', {n:c.codes.length}) : T(h, 'nltColOther', {who:T(h, c.body === 'j' ? 'nlMale' : 'nlFemale')}))}</small></button>`).join('')}</div>` : ui().empty(h, T(h, 'nltNothing'));
+      const list = !S.ch.show ? '' : L === null ? (window.NpcData && !window.NpcData.failed?.('parts') && (!h.MOCK || window.NpcDemo) ? ui().busy(h) : ui().empty(h, T(h, 'nltNothing'))) : L.length ? `<div class="nlt-list">${L.map(c=>`<button type="button" class="nlt-li nlt-chli" id="nlt-ch-${c.i}" data-action="nlwTChCard" data-i="${c.i}"${off || c.best === 'u' || !c.fit ? ' disabled' : ''}><span class="nlt-chpic">${window.NpcData.art(h, c.id, c.model, '', c.state) || h.icon('shirt')}</span><b>${e(c.name)}</b><small>${e(c.fit ? T(h, HOW_WORD[c.best] || 'nltHowU') + ' · ' + T(h, 'nltCmpIds', {n:c.n}) : T(h, 'nltColOther', {who:T(h, 'jJ'.includes(c.body) ? 'nlMale' : 'nlFemale')}))}</small></button>`).join('')}</div>` : ui().empty(h, T(h, 'nltNothing'));
       return `<p class="nlt-text">${E(h, 'nltChText1')}</p><p class="nlt-text">${E(h, n ? 'nltChText2m' : 'nltChText2f')}</p>`
         + `<div class="nlt-acts">${btn(h, 'nlt-ch-dark', 'nlwTChJeans', T(h, 'nltChDark'), {data:' data-id="dark"', off:off || S.ch.msg === '…', go:true})}${btn(h, 'nlt-ch-grey', 'nlwTChJeans', T(h, 'nltChGrey'), {data:' data-id="grey"', off:off || S.ch.msg === '…', go:true})}</div>`
         + (S.ch.msg === '…' ? ui().busy(h) : sayMsg(h, S.ch.msg))
@@ -607,7 +683,7 @@
       if (name === 'nlwTChShow') { S.ch.show = !S.ch.show; redraw(h); return true; }
       if (name === 'nlwTChCard') {
         const c = window.NpcData?.parts?.(h)?.cards?.find(x=>x.i === Number(d.i)); if (!c || h.blocked()) return true;
-        const k = Math.max(0, c.codes.findIndex(x=>x.how === c.best));
+        const k = Math.max(0, c.codes.findIndex(x=>x.deco) < 0 ? c.start || 0 : c.codes.findIndex(x=>x.deco));      // (the version with the crosses)
         Promise.resolve(window.NpcPlaces?.press ? window.NpcPlaces.press(h, n, c, k) : c.best === 'g' ? take(h, n, 'piece', {id:c.codes[k].id, state:c.codes[k].state, name:c.name}) : {ok:false, why:T(h, 'nltFail')})
           .then(r=>{ S.ch.msg = r?.ok === false ? '!' + (r.why || T(h, 'nltFail')) : T(h, 'nltChOn', {name:c.name}); redraw(h); });
         return true; }

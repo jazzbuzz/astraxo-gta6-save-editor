@@ -25,7 +25,7 @@
    width, and the notes, the face chip and Share move in beside them. */
 .lkb-stagebox{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr);container:lkbstage/size;
   --b:clamp(30px,min(calc((100cqh - 120px)/6 - 24px),calc((100cqw - 170px)/4 - 12px)),64px);--side:calc(2*var(--b) + 38px)}
-.lkb-stagebox>.lkb-stage{position:relative;inset:auto;grid-column:1/-1;grid-row:1;min-width:0;min-height:0;overflow:hidden}
+.lkb-stagebox>.lkb-stage{position:relative;inset:auto;grid-column:1/-1;grid-row:1;min-width:0;min-height:0;overflow:clip}
 .lkb-stagebox>.lkb-stage.flat{overflow:auto}
 .lkb-views{width:max-content;max-width:calc(100% - 10px);flex-wrap:wrap;justify-content:center}
 .lkb-views .lkb-cam{padding:0 7px}
@@ -212,7 +212,7 @@
 @container lkbstage (max-width:560px){
   .lkg-b small{font-size:9.5px}
   .lkb-cam{padding:0 8px;font-size:11.5px}
-  .lkb-stage .lkb-lines{bottom:90px}
+  .lkb-stage .lkb-lines{bottom:calc(var(--vh,72px) + 18px)}
   .lkb-stage .lkb-facechip,.lkb-stage .lkb-facebar{top:52px}
 }
 @container lkbstage (max-width:430px){.lkg-b small{display:none}
@@ -233,7 +233,7 @@
 @media (prefers-reduced-motion:reduce){.lkg-box,.lkg-card{animation:none!important}.lkg-b:hover:not(:disabled) .lkg-pic,.lkb .lkg-x:hover,.lkb .lkb-offx:hover{transform:none!important}}
 @media (forced-colors:active){.lkg-pic,.lkg-card,.lkg-row,.lkb-nowrow,.lkb-way{outline:1px solid CanvasText}.lkg-box.on .lkg-pic{outline:2px solid CanvasText}.lkg-box.new .lkg-pic,.lkg-box.open .lkg-pic,.lkg-box.sel .lkg-pic,.lkb-way.on,.lkb-cam-lock.on{outline:2px solid Highlight}.lkg-x,.lkg-m,.lkb-offx,.lkg-n,.lkb-npcmark{outline:1px solid CanvasText}}
 .lkb-onetone{margin:2px 0 0;font:500 12px/1.4 var(--font-ui);color:var(--faint)}   /* pieces the figure shows in one colour */
-.lkb .lkb-dotpick.on::after{content:'\2713';position:absolute;right:4px;top:4px;width:17px;height:17px;border-radius:50%;display:grid;place-items:center;font:800 11px/1 var(--font-ui);color:var(--dark,#1B0714);background:rgb(var(--lkb-c))}   /* 2026-12-23 SHELF #35: a picked dot (nails, eyes, colours) has the tick of a picked card */
+.lkb .lkb-dotpick.on::after{content:'\2713';position:absolute;left:calc(50% + 6px);top:33px;width:17px;height:17px;border-radius:50%;display:grid;place-items:center;font:800 11px/1 var(--font-ui);color:var(--dark,#1B0714);background:rgb(var(--lkb-c))}   /* 2026-12-23 SHELF #35: a picked dot (nails, eyes, colours) has the tick of a picked card; 2026-12-24 at the dot's lower edge: the corner is the star's */
 .lkg-row .lkg-extra{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px}.lkg-row .lkg-extra .lkb-swatches{margin:0}   /* 2026-12-23 SHELF FRAME-2: a box card's colours */
 .lkg-acts .lkg-lock .ico{width:14px;height:14px}.lkg-acts .lkg-lock.on .ico{color:inherit}   /* (Lock beside Copy code and Take off, as they look) */
 .lkb .ap-hint{display:block;visibility:hidden}.lkb .ap-bar:focus-within .ap-hint{visibility:visible}   /* 2026-12-23 SHELF (LIVE F13): the hint keeps its room, so the cards never move under the pointer when the field loses focus (the first press was lost) */
@@ -246,3 +246,8 @@
 .lkb-cfoot .lkb-grey{box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.14))}.lkb-cfoot .lkb-costume{background:rgba(255,181,71,.14)}.lkb-cfoot .lkb-versions{background:rgba(255,255,255,.08)}
 .lkb-cfoot .lkb-raw{padding:0}
 .lkb-tile .lkb-pick{flex:1 0 auto}   /* (round 5: the card's foot, .lkb-cfoot, stays inside the card: the picture and name never shrink under it) */
+/* 2026-12-24 a pasted whole body (ui/any-piece.js bodyCard): its tip stands at the side, so the figure stays in view (its list scrolls inside); where the
+   figure's box is very narrow, at the bottom */
+.lkb-stagebox .lkg-card.tip.wide:has(.ap-bodyc):not(:has(.ap-set)){left:auto;right:8px;top:8px;transform:none;width:min(300px,40%);max-height:calc(100% - 64px);overflow:auto}
+.lkg-card.tip .ap-card.ap-bodyc{grid-template-columns:minmax(0,1fr)}.lkg-card.tip .ap-bodyc .ap-pic{display:none}
+@container lkbstage (max-width:460px){.lkb-stagebox .lkg-card.tip.wide:has(.ap-bodyc):not(:has(.ap-set)){left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:46%}}

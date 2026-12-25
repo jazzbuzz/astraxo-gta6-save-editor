@@ -35,7 +35,6 @@
 .nwp-on{display:flex;align-items:center;justify-content:center;gap:6px;margin:auto 10px 10px;min-height:38px;border-radius:11px;font:700 13.5px/1 var(--font-ui);color:#3df0b0;background:rgba(61,240,176,.1);box-shadow:inset 0 0 0 1px rgba(61,240,176,.45)}
 .nwp-on .ico{width:16px;height:16px}
 .nwp-card.now{border-color:rgba(61,240,176,.55)}
-.nwp-credit{margin:16px 0 0}
 /* 2.1.10 (the owner: bold white with a glow, easy to read): "already wears it" and "Picked, press Prepare changes", in the
    Clothes code card and in Create's item ID box */
 .nw-onsave,.nw-picked{display:flex;align-items:center;gap:8px;margin:8px 0 0;font-weight:700;font-size:14px;line-height:1.35;color:#fff;text-shadow:0 0 8px rgba(255,255,255,.5)}

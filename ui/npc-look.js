@@ -19,11 +19,9 @@
   const api = () => window.LookBuilder?.api || null;
   const t = (h, k, o) => o ? h.tv(k, o) : h.t(k);
   const parts = h => { try { return D()?.parts?.(h) || null; } catch { return null; } };
-  const cardOf = (h, id) => { const k = String(id || '').toLowerCase(); if (!HEX8.test(k)) return null; try { return P()?.cardOf?.(h, k) || parts(h)?.byCode?.get(k) || null; } catch { return null; } };
+  const cardOf = (h, id, state) => { const k = String(id || '').toLowerCase(); if (!HEX8.test(k)) return null; try { return parts(h)?.at?.(k, String(state || BASE).toLowerCase())?.card || null; } catch { return null; } };   // (a code can stand in two cards: its state says which)
   const placeName = (h, card, fall) => { try { return (card && P()?.placeName?.(h, card.key)) || fall || card?.label || ''; } catch { return fall || ''; } };
   const art = (h, id, model) => { try { return D()?.art?.(h, id, model || '', 'nll-photo') || ''; } catch { return ''; } };
-  const GO = 'gfp', NEAR = 'sc';
-  const howWord = (h, how) => t(h, GO.includes(how) ? 'nllVerGo' : NEAR.includes(how) ? 'nllVerNear' : 'nllVerNo');
   const stateOf = (A, h, n, id) => A.S.look[n].wear.find(k=>k[0] === id)?.[1] || A.worn(h, n).all.find(x=>x.id === id)?.state || BASE;
   const btn = (h, cls, act, label, more = '', tip = '') => `<button type="button" class="${cls}" data-action="${act}"${more}${tip ? ` title="${h.esc(tip)}"` : ''}>${label}</button>`;
 
@@ -34,6 +32,8 @@
     if (look.face) out.push(btn(h, 'lkb-btn small nll-tool', 'nllStop', `${h.icon('x')}<span>${e(t(h, 'nllStop'))}</span>`, ` id="nll-stop"${off ? ' disabled' : ''}`, t(h, 'nllStopTip')));
     return out.length ? `<div class="nll-tools" id="nll-tools">${out.join('')}</div>` : '';
   }
+  // 2026-12-24 the hair colour a person of the big list has in the game, as a dot of its own beside Mine
+  const theirColour = (h, look) => { const k = (look.person?.cols || []).find(x=>x[2] === '83bc550a'), t = k && window.NpcData?.parts?.(h)?.hues?.[k[0]]; return !t ? '#5a4330' : t[1] ? `linear-gradient(135deg,${t[0]} 50%,${t[1]} 50%)` : t[0]; };
   // the barber's colours of the hair (and Jason's beard): Mine, four quick ones and the one picked, More colours (its window, else all of them here)
   function hairRows(A, h, n, off) {
     const look = A.S.look[n], b = h.barber?.(), e = h.esc, who = A.WHO_KEY[n];
@@ -42,12 +42,13 @@
     const rows = [['hair', 'colour', 'hairColour'], ['beard', 'beardColour', 'beardColour']].filter(([slot])=>(slot !== 'beard' || n === 1) && look.hair[slot]?.src !== 'lp' && (look.hair[slot] || slot === 'hair'));
     return rows.map(([, tone, word])=>{
       const list = (b.data.offer?.[who]?.[tone] || []).filter(o=>o && HEX8.test(o.id) && !A.ADULT.test(o.name || '')); if (!list.length) return '';
-      const cur = look.hair[tone] || '', sw = o => { const s = (b.data.swatches?.[o.id] || []).filter(c=>/^#[0-9a-f]{6}$/i.test(c || '')); return s.length > 1 ? `linear-gradient(135deg,${s[0]} 50%,${s[1]} 50%)` : s[0] || '#777'; };
+      const cur = look.hair[tone] || '', P = tone === 'colour' && !cur ? A.hueOn?.(h, n) : null, theirs = tone === 'colour' && look.person?.cols ? A.hueOn?.(h, n) || {name:look.person.name, off:true} : null, sw = o => { const s = (b.data.swatches?.[o.id] || []).filter(c=>/^#[0-9a-f]{6}$/i.test(c || '')); return s.length > 1 ? `linear-gradient(135deg,${s[0]} 50%,${s[1]} 50%)` : s[0] || '#777'; };
       const all = S.allHair && !win('colours'), shown = all ? list : list.filter((o, i)=>i < QUICK || o.id === cur);
       const more = win('colours') ? btn(h, 'nll-more', 'nllColours', e(t(h, 'nllMoreColours', {n:list.length})), ` id="nll-more-${tone}" data-kind="${tone}"`)
         : btn(h, 'nll-more', 'nllAllHair', e(t(h, all ? 'nllFewer' : 'nllMoreColours', {n:list.length})), ` id="nll-more-${tone}" aria-expanded="${all}"`);
       return `<div class="nll-line nll-hair" id="nll-hc-${tone}" role="group" aria-label="${e(A.w(word))}"><span class="nll-lab">${e(A.w(word))}</span><div class="nll-dots">`
-        + `<button type="button" class="lkb-mine nll-mine${cur ? '' : ' on'}" data-action="lkbColour" data-kind="${tone}" data-id="" aria-pressed="${!cur}" title="${e(A.w('minecHelp'))}"${off ? ' disabled' : ''}>${e(A.w('minec'))}</button>`
+        + `<button type="button" class="lkb-mine nll-mine${cur || (P && !P.now) ? '' : ' on'}" data-action="lkbColour" data-kind="${tone}" data-id="" aria-pressed="${!cur && !(P && !P.now)}" title="${e(A.w('minecHelp'))}"${off ? ' disabled' : ''}>${e(A.w('minec'))}</button>`
+        + (theirs ? `<button type="button" class="lkb-dot nll-dot nll-theirs${P && !P.now ? ' on' : ''}" data-action="lkbColour" data-kind="${tone}" data-id="" data-who="person" aria-pressed="${!!(P && !P.now)}" aria-label="${e(theirs.name)}" title="${e(theirs.name)}" style="--c:${theirColour(h, look)}"${off ? ' disabled' : ''}></button>` : '')
         + shown.map(o=>`<button type="button" class="lkb-dot nll-dot${cur === o.id ? ' on' : ''}" data-action="lkbColour" data-kind="${tone}" data-id="${e(o.id)}" aria-pressed="${cur === o.id}" aria-label="${e(o.name)}" title="${e(o.name)}" style="--c:${sw(o)}"${off ? ' disabled' : ''}></button>`).join('')
         + `${more}</div></div>`;
     }).join('');
@@ -73,7 +74,7 @@
   }
   function skinLine(A, h, n) {
     let b = ''; try { b = A.skinBtn(h, n) || ''; } catch { b = ''; }
-    return `<div class="nll-line nll-skin" id="nll-skin"><span class="nll-lab">${h.esc(t(h, 'nllSkin'))}</span>${b || `<small class="nll-quiet">${h.esc(t(h, 'nllNoSkin'))}</small>`}</div>`;
+    return `<div class="nll-line nll-skin" id="nll-skin"><span class="nll-lab">${h.esc(t(h, 'nllSkin'))}</span>${b || `<small class="nll-quiet">${h.esc(A.skinOf?.(h, n)?.same ? window.NpcParts.say(h, 'csSkinSame') : t(h, 'nllNoSkin'))}</small>`}</div>`;
   }
   // while the tattoos are open the clothes come off the figure: one card says so, with the tattoo window and Done (back to where the user was)
   function tatCard(A, h) {
@@ -92,22 +93,57 @@
     if (r.id && look.wear.some(k=>k[0] === r.id)) return look.src?.[r.id] || (r.tag && r.tag !== A.w('tagSave') ? r.tag : t(h, 'nllFromCat'));   // (whose clothes: the person's or the outfit's name)
     return r.tag || '';
   }
-  // all codes of its card, with what each does; a code that the page can't put on yet stands there, greyed
-  function versions(A, h, n, r, card, i, off) {
-    const e = h.esc, press = typeof P()?.press === 'function', sw = new Set((r.sw || []).map(v=>v.id));
-    const list = card ? card.codes.map((c, k)=>({k, id:c.id, state:c.state, how:c.how, can:press || sw.has(c.id)})) : (r.sw || []).map((v, k)=>({k, id:v.id, state:v.state || BASE, how:'g', tone:v.tone, can:true}));
-    if (list.length < 2) return '';
-    const at = list.findIndex(c=>c.id === r.id), words = t(h, 'nllVersions', {n:list.length});
-    const opt = c => `<option value="${c.k}"${c.k === list[at]?.k ? ' selected' : ''}${c.can ? '' : ' disabled'}>${e(`${c.k + 1} · ${c.id} / ${c.state}${c.tone ? ' · ' + c.tone : ''} · ${howWord(h, c.how)}`)}</option>`;
-    return `<label class="nll-ver"><span class="nll-sr">${e(words)}</span><select id="nl-l-ver-${i}" data-id="${e(r.id)}" data-card="${card ? 1 : 0}" title="${e(words)}"${off ? ' disabled' : ''}>`
-      + (at < 0 ? `<option value="" selected>${e(words)}</option>` : '') + list.map(opt).join('') + `</select></label>`;
+  // 2026-12-24 every version of a card as his list writes it: "n · colour · its name in the game · code / state" (the colour: the family of its cloth's tone).
+  // One shoe (or glove) of a pair stands there only when the card has no pair of that code. The lines of a card are kept (a shoe has up to 340 of them)
+  const hex6 = x => /^#?[0-9a-f]{6}$/i.test(String(x || '')), keyOf = c => c.id + (c.state || BASE), COLOURS = new Map(), LINES = new WeakMap();
+  function colourWord(h, c) {
+    const tone = String(c.tone || ''), key = [h.lang?.() || 'en', tone, c.rgb || ''].join('|'); if (COLOURS.has(key)) return COLOURS.get(key);
+    const fam = (()=>{ try { return window.OutfitCatalog?.family?.(hex6(tone) ? {tone:'', rgb:'#' + tone.replace('#', '')} : {tone, rgb:c.rgb || ''}) || ''; } catch { return ''; } })();
+    const said = fam ? h.t('ostFam_' + fam) : '', word = said && said !== 'ostFam_' + fam ? said : hex6(tone) ? '' : tone;
+    COLOURS.set(key, word); return word;
   }
-  // the NPC's own ID of the same shape (a code of the card that is not ours), put on the one way of the places (closest one / not checked yet)
-  function npcCode(card, id) { if (!card) return null; const k = card.codes.findIndex(c=>c.id !== id && c.how !== 'g' && (c.ref || '') !== id); return k < 0 ? null : {k, c:card.codes[k]}; }
+  function linesOf(A, h, card) {
+    const more = !!D()?.adult?.(), key = (h.lang?.() || 'en') + more, had = LINES.get(card); if (had?.key === key) return had.rows;
+    const pair = new Set(card.codes.filter(c=>!c.side).map(c=>c.id));
+    const rows = card.codes.map((c, k)=>({k, id:c.id, state:c.state || BASE, one:!!c.side && pair.has(c.id),
+      html:h.esc([k + 1, colourWord(h, c), c.name && (more || !A.ADULT.test(c.name)) ? c.name : '', c.side ? t(h, 'nllOneSide') : '', `${c.id} / ${c.state || BASE}`].filter(Boolean).join(' · '))}));
+    LINES.set(card, {key, rows}); return rows;
+  }
+  // which version of the card is worn: the same code and state, else the same code
+  const atOf = (list, id, state) => { const i = list.findIndex(c=>c.id === id && (!state || (c.state || BASE) === state)); return i >= 0 ? i : list.findIndex(c=>c.id === id); };
+  // what the arrows go through (NpcData.walk): not the forms the game never uses for the piece, not one shoe of a pair; the list has them all
+  // (2026-12-24 NO DEAD ENDS: n given, only the versions that go on in this save for character n, and the worn one)
+  const openK = (card, k, n) => typeof D()?.open !== 'function' || !(n === 0 || n === 1) || D().open(card, k, n);
+  const walkOf = (card, at, n) => { const W = D()?.walk; return (W ? W(card, card.codes[at] ? keyOf(card.codes[at]) : '', n) : card.codes).map(c=>({c, k:Number.isInteger(c.k) ? c.k : card.codes.indexOf(c)})); };
+  function versions(A, h, n, r, card, i, off, state = '') {
+    const list = card ? linesOf(A, h, card).filter(c=>c.id === r.id && (!state || c.state === state) || openK(card, c.k, n)) : (r.sw || []).map((v, k)=>({k, id:v.id, state:v.state || BASE, html:h.esc([k + 1, colourWord(h, v), `${v.id} / ${v.state || BASE}`].filter(Boolean).join(' · '))}));
+    if (list.length < 2) return '';
+    const at = atOf(list, r.id, state), words = h.esc(t(h, 'nllVersions', {n:list.length}));
+    return `<label class="nll-ver"><span class="nll-sr">${words}</span><select id="nl-l-ver-${i}" data-id="${h.esc(r.id)}" data-state="${h.esc(state)}" data-card="${card ? 1 : 0}" title="${words}"${off ? ' disabled' : ''}>`
+      + (at < 0 ? `<option value="" selected>${words}</option>` : '') + list.map((c, j)=>c.one && j !== at ? '' : `<option value="${c.k}"${j === at ? ' selected' : ''}>${c.html}</option>`).join('') + `</select></label>`;
+  }
+  // "‹ style n of N ›" and the colour dots through the card's versions (one press: that version on in place of the worn one, NpcPlaces.press)
+  function cardSteps(A, h, n, r, card, off, state = '') {
+    if (!card || card.codes.length < 2 || typeof P()?.press !== 'function') return null;
+    const e = h.esc, at = atOf(card.codes, r.id, state); if (at < 0) return null;
+    const me = card.codes[at], walk = walkOf(card, at, n), dis = walk.length < 2 || off ? ' disabled' : '', its = ` data-id="${e(r.id)}" data-state="${e(state)}"`;
+    const step = `<div class="lkb-step nll-step"${walk.length < card.codes.length ? ` title="${e(t(h, 'nllSkip', {k:walk.length, n:card.codes.length}))}"` : ''}><button type="button" class="lkb-arrow" data-action="nllStep"${its} data-dir="-1" aria-label="${e(A.w('prev'))}"${dis}>‹</button>`
+      + `<span>${e(A.w('style', {k:at + 1, n:card.codes.length}))}</span><button type="button" class="lkb-arrow" data-action="nllStep"${its} data-dir="1" aria-label="${e(A.w('next'))}"${dis}>›</button></div>`;
+    const all = (D()?.dots?.(card, n) || []).filter(c=>c === me || openK(card, c.k, n)), col = c => c.cs || c.col || c.tone || '', mine = all.find(c=>c === me) || all.find(c=>col(c) === col(me)), dots = all.slice(0, MOST); if (mine && !dots.includes(mine)) dots[dots.length - 1] = mine;
+    const sw = dots.length > 1 ? `<div class="lkb-swatches nll-sw" role="group" aria-label="${e(r.name)}">${dots.map(c=>{ const k = Number.isInteger(c.k) ? c.k : card.codes.indexOf(c), say = [colourWord(h, c) || A.w('colour', {k:k + 1, n:card.codes.length}), `${c.id} / ${c.state || BASE}`].join(' · ');
+      return `<button type="button" class="lkb-sw${c === mine ? ' on' : ''}" data-action="nllPress"${its} data-k="${k}" aria-pressed="${c === mine}" title="${e(say)}" aria-label="${e(say)}" style="--sw:#${e(String(c.tone || '777777').replace('#', ''))}"${off ? ' disabled' : ''}></button>`; }).join('')}</div>` : '';
+    return {step, sw, note:me.u === 5 ? t(h, 'nllBlank') : me.u > 2 ? t(h, 'nllRare') : ''};
+  }
+  // HOOK for ui/look-builder.js wearing(): the version list of a piece worn now (its row in "… wears now"), '' when its card has one version or none
+  function verMenu(h, n, id, state, i) {
+    const A = api(), c = cardOf(h, id, state); if (!A || !c) return '';
+    try { return versions(A, h, n, {id:String(id).toLowerCase(), sw:null}, c, 'w' + i, h.blocked(), String(state || '')); } catch { return ''; }
+  }
   function card(A, h, n, r, i, off) {
-    const e = h.esc, who = A.WHO_KEY[n], fk = who + ':' + r.fav, fav = A.favs().has(fk), locked = !r.raw && A.S.locks[n].has(r.lock);
-    const id = r.id || '', c = id ? cardOf(h, id) : null, state = r.raw ? r.state : id ? stateOf(A, h, n, id) : '';
-    let pic = id ? art(h, id, c?.model || r.model) : '';
+    const e = h.esc, who = A.WHO_KEY[n], locked = !r.raw && A.S.locks[n].has(r.lock);
+    const id = r.id || '', state = r.raw ? r.state : id ? stateOf(A, h, n, id) : '', c = id ? cardOf(h, id, state) : null;
+    const cf = c || (/^(?:bb|cos):/.test(r.fav || '') ? cardOf(h, r.fav.split(':').pop(), '') : null), what = cf && window.NpcPlaces?.favOf ? window.NpcPlaces.favOf(cf) : r.fav, fk = who + ':' + what, fav = !!what && A.favs().has(fk);   // (2026-12-24: the star of its card in the list)
+    let pic = id ? (!r.raw && A.wornArt?.(h, n, id, state, 'nll-photo')) || art(h, id, c?.model || r.model) : '';
     if (!pic) { try { pic = r.raw ? A.exact(h, n, id, '', 'hanger') : id ? A.exact(h, n, r.t3, r.pic, 'hanger', r.tone) : r.pic || A.exact(h, n, r.t3, '', 'hanger'); } catch { pic = r.pic || ''; } }
     const place = r.raw ? placeName(h, c, r.place) : c ? placeName(h, c, r.slot) : r.slot;
     const code = id && HEX8.test(id) ? `<code class="nll-code" title="${e(t(h, 'nllCodeTip'))}">${e(id)} / ${e(state || BASE)}</code>` : '';
@@ -115,23 +151,21 @@
     const stepper = r.step ? `<div class="lkb-step nll-step"><button type="button" class="lkb-arrow" data-action="${r.step.act}" data-dir="-1" ${r.step.data} aria-label="${e(A.w('prev'))}"${off ? ' disabled' : ''}>‹</button><span>${e(A.w('style', {k:r.step.k + 1, n:r.step.total}))}</span><button type="button" class="lkb-arrow" data-action="${r.step.act}" data-dir="1" ${r.step.data} aria-label="${e(A.w('next'))}"${off ? ' disabled' : ''}>›</button></div>` : '';
     const sw = r.sw ? `<div class="lkb-swatches nll-sw" role="group" aria-label="${e(r.name)}">${r.sw.slice(0, MOST).map((v, k)=>{ const say = v.tone || A.w('colour', {k:k + 1, n:r.sw.length});
       return `<button type="button" class="lkb-sw${v.id === id ? ' on' : ''}" data-action="lkbTone" data-id="${e(id)}" data-to="${e(v.id)}" aria-pressed="${v.id === id}" title="${e(say)}" aria-label="${e(say)}" style="--sw:${A.swatch(v)}"${off ? ' disabled' : ''}></button>`; }).join('')}</div>` : '';
-    const ver = id ? versions(A, h, n, r, c, i, off) : '';
-    const tryIt = !r.raw && typeof P()?.press === 'function' ? npcCode(c, id) : null;
-    const notes = [r.same3d ? A.w('sameColours') : '', r.step && c && c.codes.length > r.step.total ? t(h, 'nllSkip', {k:r.step.total, n:c.codes.length}) : '', r.raw ? t(h, 'nlUnprovenTip') : '',
+    const ver = id ? versions(A, h, n, r, c, i, off, state) : '', cs = id && !r.raw ? cardSteps(A, h, n, r, c, off, state) : null;
+    const notes = [r.same3d ? A.w('sameColours') : '', cs ? cs.note : r.step && c && c.codes.length > r.step.total ? t(h, 'nllSkip', {k:r.step.total, n:c.codes.length}) : '', r.raw ? t(h, 'nlUnprovenTip') : '',
       r.raw && id && window.Stage3D?.hasModel?.(who, id) === false ? t(h, 'nllNoFig') : ''].filter(Boolean);
     const dress = r.dress ? dressBox(A, h, n, r, off) : '';
     const copy = r.raw ? (HEX8.test(id) && window.XOCodes ? 'nllCopyRaw' : '') : r.copy ? 'nllCopy' : '';
     const copyBtn = copy ? `<button type="button" class="nll-chip lkb-copy nll-copy" data-action="${copy}" data-id="${e(r.raw ? id : r.copy)}" data-state="${e(state || BASE)}" data-name="${e(r.name)}" aria-label="${e(h.t('wnCopy') + ': ' + r.name)}">${h.icon('copy')}<span>${e(h.t('wnCopy'))}</span></button>` : '';
-    const acts2 = [ver, copyBtn, id && win('compare') ? btn(h, 'nll-chip', 'nllCompare', e(t(h, 'nllCompare')), ` data-id="${e(id)}" data-state="${e(state || BASE)}"`) : '',
-      tryIt ? btn(h, 'nll-chip nll-try', 'nllTry', e(t(h, 'nllTry', {id:tryIt.c.id})), ` data-id="${e(id)}" data-k="${tryIt.k}"${off ? ' disabled' : ''}`, t(h, 'nllTryTip')) : ''].filter(Boolean).join('');
+    const acts2 = [ver, copyBtn, id && win('compare') ? btn(h, 'nll-chip', 'nllCompare', e(t(h, 'nllCompare')), ` data-id="${e(id)}" data-state="${e(state || BASE)}"`) : ''].filter(Boolean).join('');
     return `<li class="lkb-row nll-card${r.raw ? ' raw' : ''}" id="nll-card-${i}"><span class="lkb-rart nll-art">${pic || `<span class="lkb-ph" aria-hidden="true">${h.icon('shirt')}</span>`}</span>`
       + `<div class="lkb-rtext nll-text"><div class="lkb-rslot">${e(place)}</div><div class="lkb-rname" title="${e(r.name)}">${e(r.name)}</div>`
       + (code || from ? `<div class="nll-meta">${code}${from ? `<span class="nll-from${r.raw ? ' raw' : ''}"${r.raw ? ` title="${e(t(h, 'nlUnprovenTip'))}"` : ''}>${e(from)}</span>` : ''}</div>` : '')
-      + (acts2 ? `<div class="nll-acts2">${acts2}</div>` : '') + (r.raw && S.made?.id === id ? `<code class="nll-made">${e(S.made.code)}</code>` : '') + stepper + sw + (notes.length ? `<small class="nll-notes">${notes.map(e).join(' ')}</small>` : '') + dress + `</div>`
+      + (acts2 ? `<div class="nll-acts2">${acts2}</div>` : '') + (r.raw && S.made?.id === id ? `<code class="nll-made">${e(S.made.code)}</code>` : '') + (cs ? cs.step + (cs.sw || sw) : stepper + sw) + (notes.length ? `<small class="nll-notes">${notes.map(e).join(' ')}</small>` : '') + dress + `</div>`
       + `<div class="lkb-acts nll-acts">`
       + (r.raw ? '' : `<button type="button" class="lkb-act lkb-lock${locked ? ' on' : ''}" data-action="lkbLock" data-key="${e(r.lock)}" aria-pressed="${locked}" title="${e(A.w(locked ? 'unlock' : 'lock'))}" aria-label="${e(A.nw(h, locked ? 'aLocked' : 'aLock') + ': ' + r.name)}">${h.icon('lock')}<span>${e(A.nw(h, locked ? 'aLocked' : 'aLock'))}</span></button>`)
       + `<button type="button" class="lkb-act lkb-x" data-action="${r.raw ? 'nllRawOff' : r.act}" ${r.raw ? `data-id="${e(id)}"` : r.data} title="${e(A.w('take'))}" aria-label="${e(A.nw(h, 'aRemove') + ': ' + r.name)}"${off ? ' disabled' : ''}>${h.icon('x')}<span>${e(A.nw(h, 'aRemove'))}</span></button>`
-      + `<button type="button" class="lkb-act lkb-heart small${fav ? ' on' : ''}" data-action="lkbFav" data-key="${e(fk)}" aria-pressed="${fav}" title="${e(A.w(fav ? 'favDel' : 'favAdd'))}" aria-label="${e(A.nw(h, 'aFav') + ': ' + r.name)}">${A.star(fav)}<span>${e(A.nw(h, 'aFav'))}</span></button></div></li>`;
+      + (what ? `<button type="button" class="lkb-act lkb-heart small${fav ? ' on' : ''}" data-action="lkbFav" data-key="${e(fk)}" aria-pressed="${fav}" title="${e(A.w(fav ? 'favDel' : 'favAdd'))}" aria-label="${e(A.nw(h, 'aFav') + ': ' + r.name)}">${A.star(fav)}<span>${e(A.nw(h, 'aFav'))}</span></button>` : '') + `</div></li>`;
   }
   // a person's clothes along or not (the api's own box when it has one: with how many of them can show)
   function dressBox(A, h, n, r, off) {
@@ -153,9 +187,10 @@
 
   function build(A, h, n) {
     if (!parts(h)) return undefined;                       // (the lists are not here: today's column, as it was)
+    try { P()?.gate?.(A, h, n); } catch { /* (what this save opens: the version lists below follow it) */ }
     const e = h.esc, look = A.S.look[n], off = h.blocked();
     const R = A.rows(h, n).map(r=>({...r, copy:copyKey(A, h, n, r)})), X = rawRows(A, h, n), Wn = A.worn(h, n);
-    const on = R.length + X.length + Wn.stay.length, any = R.length || X.length || look.off?.length;
+    const on = R.length + X.length + Wn.stay.length + (A.headOn?.(h, n) || []).filter(x=>!x.why).length, any = R.length || X.length || look.off?.length;
     const count = on ? (on === 1 ? A.w('countOne') : A.w('count', {n:on})) : A.w('empty');
     const ink = typeof A.inkLine === 'function' ? A.inkLine(h, n) || '' : '';
     const one = typeof A.oneToneNote === 'function' ? A.oneToneNote(h, n) || '' : '';
@@ -187,10 +222,15 @@
       case 'nllGlow': { const g = F(); if (typeof g?.eyeGlow === 'function') g.eyeGlow(!g.state?.()?.eyeGlow); redraw(h); return true; }
       case 'nllTats': W()?.open?.(h, 'tattoos'); return true;
       case 'nllTatDone': A.action('lkbSlot', {dataset:{slot:S.last && !S.last.startsWith('tt:') ? S.last : 'hair'}}, h); return true;
-      case 'nllCompare': W()?.open?.(h, 'compare', {id:String(d.id || ''), state:String(d.state || BASE), card:cardOf(h, d.id)}); return true;
-      case 'nllTry': { const c = cardOf(h, d.id), k = Number(d.k); if (c && c.codes[k] && typeof P()?.press === 'function') void Promise.resolve(P().press(h, n, c, k)).catch(()=>{}).finally(()=>redraw(h)); return true; }
+      case 'nllCompare': W()?.open?.(h, 'compare', {id:String(d.id || ''), state:String(d.state || BASE), card:cardOf(h, d.id, d.state)}); return true;
       case 'nllCopy': { const before = A.S.made; void A.copyOne(h, n, String(d.id || '')); if (A.S.made === before) h.toast?.(t(h, 'nllNoCode')); return true; }
       case 'nllCopyRaw': void copyRaw(h, n, el); return true;
+      case 'nllStep': case 'nllPress': {   // 2026-12-24 the card's arrows and colour dots: that version on in place of the worn one
+        const c = cardOf(h, d.id, d.state); if (!c || h.blocked?.() || typeof P()?.press !== 'function') return true;
+        const at = atOf(c.codes, String(d.id || '').toLowerCase(), String(d.state || '')), walk = walkOf(c, at, n), j = walk.findIndex(x=>x.k === at);
+        const k = name === 'nllPress' ? Number(d.k) : walk.length > 1 && j >= 0 ? walk[(j + Number(d.dir || 1) + walk.length) % walk.length].k : -1;
+        if (!Number.isInteger(k) || k < 0 || k === at || !c.codes[k] || !openK(c, k, n)) return true;
+        void Promise.resolve(P().press(h, n, c, k)).catch(()=>{}).finally(()=>redraw(h)); return true; }
       case 'nllRawOff': { const id = String(d.id || '').toLowerCase(); A.step(l=>{ l.raw = (l.raw || []).filter(x=>String(x?.[0] || '').toLowerCase() !== id); }); redraw(h); return true; }
       case 'nllClear': {   // Clear (locked pieces stay), and the pieces not checked yet with it, in the same step
         const had = (look.raw || []).length, steps = A.S.hist[n].length; A.action('lkbClear', el, h);
@@ -213,9 +253,10 @@
   }
   function input(el, h) {
     const A = api(); if (!A || !/^nl-l-ver-/.test(el?.id || '')) return false;
+    if (h.blocked?.()) return true;
     const n = A.S.n, id = String(el.dataset.id || '').toLowerCase(), k = Number(el.value); if (el.value === '' || !Number.isInteger(k)) return true;
-    const c = el.dataset.card === '1' ? cardOf(h, id) : null;
-    if (c && typeof P()?.press === 'function' && c.codes[k]) { void Promise.resolve(P().press(h, n, c, k)).catch(()=>{}).finally(()=>redraw(h)); return true; }
+    const c = el.dataset.card === '1' ? cardOf(h, id, el.dataset.state) : null;
+    if (c && typeof P()?.press === 'function' && c.codes[k]) { if (!openK(c, k, n)) return true; void Promise.resolve(P().press(h, n, c, k)).catch(()=>{}).finally(()=>redraw(h)); return true; }
     const x = A.C(h, n)?.map.get(id), vs = x ? x.t.v.filter(A.canV) : [], to = c ? c.codes[k]?.id : vs[k]?.id;
     if (to && vs.some(v=>v.id === to)) A.action('lkbTone', {dataset:{id, to}}, h);
     return true;
@@ -230,5 +271,5 @@
   function after(root, h) {
     const A = api(); if (A && A.S.slot && !String(A.S.slot).startsWith('tt:')) S.last = A.S.slot;
   }
-  window.NpcLook = Object.freeze({build, action, input, key, after, _state:S});
+  window.NpcLook = Object.freeze({build, action, input, key, after, verMenu, _state:S});
 })();

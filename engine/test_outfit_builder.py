@@ -59,6 +59,7 @@ def saves(limit):
 
 
 t0 = time.time()
+import anywear
 import app
 import money
 import neon_outfits
@@ -118,7 +119,9 @@ try:
             old = ST.studio(b, nth)
             check(KEYS <= set(d) and {k: d[k] for k in old} == old and not KEYS & set(old), 'A. %s: the new keys are there, every key of before is unchanged' % at, sorted(d))
             w = wear_now.read(b)[nth]
-            check(again == d == dict(old, **B.build(b, nth), wear=dict(w, names=wear_now.names(w, d, d['npcw'])), npcw=wear_now.npc_cards(nth)),
+            # (2026-12-24, 2.4.0: 'wear' also has the rule of what takes what off and the closed versions this save takes all the same, both anywear's own)
+            more = dict(app._next_swap(app._find_slot('OSB-test'), b, nth), seats=anywear.seats(), opens=anywear.opens(b, nth))
+            check(again == d == dict(old, **B.build(b, nth), wear=dict(w, names=wear_now.names(w, d, d['npcw']), **more), npcw=wear_now.npc_cards(nth)),
                   'F. %s: the route gives the module\'s data (2.2.0: and what is worn now, wear_now.read, and the NPC clothes as cards), from the cache too' % at)
             # B
             vs = {v['id']: (t, v) for t in d['tiles'] for v in t['v']}

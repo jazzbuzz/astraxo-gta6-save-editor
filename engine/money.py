@@ -2545,7 +2545,7 @@ def playas_items(b):
 # 'took' (only these parts of a person are on), 'crowd' (an exact street person), 'clothesAlone' (why a person's clothes can't go on alone
 # in this save), 'skin' (Match body to face), 'pieces' (of face, hair and body on now), 'risk' (what comes off after the next save in the
 # game unless the look is put on once more). engine/test_look_rows.py: a field read() tells and this row does not is a failure there
-LOOK_ROW_MORE = ('took', 'crowd', 'clothesAlone', 'skin', 'pieces', 'risk')
+LOOK_ROW_MORE = ('took', 'crowd', 'clothesAlone', 'skin', 'pieces', 'risk', 'person')      # (person: 2026-12-24 one of the game's people, allparts.who_is)
 
 
 def npc_look_items(b):

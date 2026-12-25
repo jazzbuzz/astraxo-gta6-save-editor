@@ -508,6 +508,9 @@ def main():
         check(Path(app.STATE['session']) == wS and 'check' not in m0 and 'anyway' not in m0 and app.STATE['readyToUpload'] is True and refused() == 'mysaves_check'
               and ms['cleared'] is False and ms.get('canSkip') is True and ms.get('base') == T0 and ms.get('skipped') is False,
               'S a copy to send with no check: Upload refused; Skip offered, for the download\'s PS5 time (state.mySaves base, canSkip)', ms)
+        # 2026-12-24 the page's question names the moment by this PC's clock: the download (got), or the kept save's last Upload (sent)
+        check(ms.get('got') == int(time.mktime(time.strptime(m0['root'][:15], '%Y%m%d-%H%M%S'))) and ms.get('sent') is None,
+              'S ...and the moment for the question: when this save was downloaded (got, this PC\'s clock), never sent', (m0.get('root'), ms))
         t_wS, t_dS, slots0, n_up, n_hist = but_mark(wS), tree(dS), json.dumps(app.STATE['slots'], sort_keys=True), len(uploads), len(app.read_history())
         sk = {'copy': ms.get('copy'), 'base': ms.get('base')}          # what the page sends back: this copy and the time it shows
         sb = lambda: {k: (app.public_state()['mySaves'] or {}).get(k) for k in ('copy', 'base')}
@@ -536,6 +539,15 @@ def main():
         (wS / mysaves.MARK).write_text(json.dumps(m), 'utf-8')
         ms = app.public_state()['mySaves']
         check(refused() == 'mysaves_check' and ms.get('canSkip') is True and not ms.get('skipped'), 'S a skip counts 30 minutes, as a check (then Skip is offered again)', ms)
+        up = wS / 'uploaded'                                        # this copy went up 15 minutes after its download's PS5 time
+        had = up.exists()
+        if not had:
+            up.touch()
+            os.utime(up, (T0 + 900, T0 + 900))
+            mU = app.public_state()['mySaves']
+            up.unlink()
+        check(not had and mU.get('sent') == T0 + 900 and mU.get('base') == T0 + 900 and mU.get('canSkip') is True and app.public_state()['mySaves'] == ms,
+              'S ...and once it went up, the question is about that Upload (sent, and base the same)', (had, ms))
         ps5['rows'] = {(U1, TITLE): T0 + 7200}                     # played two hours after the download: a check finds it
         mysaves.job_check(app)
         m2, ms = mark(), app.public_state()['mySaves']

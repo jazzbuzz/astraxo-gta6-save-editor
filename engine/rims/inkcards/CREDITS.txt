@@ -1,0 +1,3 @@
+Tattoos of the game, from the tattoo gallery of XENO Custom Build by Xeno (https://build.xenoking.com), used with permission
+(given to the owner of this editor on 2026-12-17 and 2026-12-23). They show Grand Theft Auto VI content, (c) Rockstar Games /
+Take-Two Interactive, and are not under the GPL. Made smaller by tools/ink_pictures.py; see NOTICE.md.

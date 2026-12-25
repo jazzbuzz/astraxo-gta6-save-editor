@@ -2,7 +2,7 @@ Hairstyle pictures in this folder: from Game8's "List of All Hairstyles" for GTA
 (c) Game8 / Game8 Inc. The hairstyles they show are Grand Theft Auto VI content, (c) Rockstar Games / Take-Two Interactive.
 Used in the AstraXO GTA VI Save Editor with Game8's permission, on the terms of its tattoo pictures (engine/rims/tattoos/CREDITS.txt):
 each picture is shown with "via Game8.co" and the page where the pictures show links directly to Game8's hairstyles page (the
-Hair editor does both; also About & credits and NOTICE.md). They are NOT covered by this project's GPL licence and may not be
+Hair editor does both; also NOTICE.md). They are NOT covered by this project's GPL licence and may not be
 reused elsewhere without Game8's permission.
 
 Fetched 2026-12-14: each picture of that list whose character, kind (hairstyle or facial hair) and name match exactly one of the

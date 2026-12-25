@@ -32,7 +32,8 @@
 .nlr-pick small{color:var(--muted);font-size:12px}
 .nlr-pick:focus-visible{outline:2px solid rgb(var(--nl-c));outline-offset:-2px;border-radius:18px}
 .nlr-heart{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-size:17px;line-height:1;cursor:pointer}
-.nlr-heart.on{color:rgb(255,79,154)}
+.nlr-heart .ico{width:17px;height:17px}
+.nlr-heart.on{color:var(--amber,#FFB547)}
 .nlr-heart:hover{background:rgba(0,0,0,.65)}
 .nlr-photo,.nlr-shape{position:relative;display:block;aspect-ratio:3/4;width:100%;border-radius:12px;overflow:hidden;background:linear-gradient(180deg,rgba(var(--nl-c),.18),rgba(0,0,0,.25))}
 .nlr-photo .lkb-minepic,.nlr-photo svg{display:block;width:100%;height:100%}
@@ -102,3 +103,16 @@
   .nlr-hint{text-align:left}
   .nlr-about h4{font-size:17px}
 }
+/* 2026-12-24 (Trial) Copy to... and the game's own outfits (gym, sleepwear, home wear, beach); the "Use as..." menu beside Save as an outfit */
+.nlr-copybox{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:rgba(0,0,0,.24)}
+.nlr-copybox b{font-size:12.5px}
+.nlr-copybox .nlw-chips{display:flex;flex-wrap:wrap;gap:6px}
+.nlr-games h4{flex-wrap:wrap}
+.nlr-games .nlr-note{font-size:12.5px;line-height:1.4}
+.nlr-game .nlr-slothead .trial{font-size:11px;padding:1px 7px;border-radius:999px;background:rgba(255,181,71,.16);color:var(--amber,#FFB547);white-space:nowrap}
+.nlr-out{color:#ffcf8a !important;overflow-wrap:anywhere}
+.nlr-slot strong,.nlr-slothead b{overflow-wrap:anywhere}
+.nlr-slot .nlr-btns .nlw-btn span{overflow:hidden;text-overflow:ellipsis}
+.nlr-usemenu{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0 2px}
+.nlr-usemenu small{flex-basis:100%;color:var(--muted);font-size:12px}
+#nlr-usebtn .trial-chip{font-style:normal;font-size:10.5px;opacity:.85}

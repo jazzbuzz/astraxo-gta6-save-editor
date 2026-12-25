@@ -4,4 +4,4 @@
 what they hold; the credit is in the file and in NOTICE.md), read at the first use."""
 import others_data
 
-__getattr__ = others_data.lazy(__name__, 'allpeople', CODES=[], GROUPS={}, PEOPLE=[], FACES=[], OUTFITS=[], IDEAS=[], LOOKS=[])
+__getattr__ = others_data.lazy(__name__, 'allpeople', CODES=[], GROUPS={}, PEOPLE=[], FACES=[], OUTFITS=[], IDEAS=[], LOOKS=[], BODIES=[])

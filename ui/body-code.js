@@ -145,7 +145,77 @@
   // our code of the body in a text, whichever of the codes it holds; '' for none that can be read
   function ours(text, table) { const r = read(text, table); return r.error ? '' : make(r, table); }
 
-  const api = Object.freeze({make, ours, read, takes, count, ORDER: Object.freeze(ORDER.slice()), KINDS: Object.freeze(KINDS.slice()), NAME});
+  // ---- 2026-12-24 FOR WHOM (the owner: "it depends if it's for male or female. It will tell us something smart"). NEVER a guess from the
+  // numbers: no slider belongs to one of them (this file's maker guessed once, and the code was Jason's). What may say it, in this order:
+  // the code itself (ours holds it), the words of the message about this very code, a body we know (the game's, then the players' list
+  // below), the other things in the same text (ui/any-piece.js), else nobody: then it goes on the one who is open, and the card says so.
+  // Bodies players share (frozen: who and name are inside each code; nothing here names who posted them)
+  const PLAYERS = Object.freeze([
+    'XOBODY1-8YV1-9FAN-DGED-EGGE-EGF4-FC99-0FGE-89H', 'XOBODY1-8YZZ-ZFTX-C4CG-AAAG-AAAA-AAAA-AAGA-DC98-96F8-AAV0-W',
+    'XOBODY1-G0ZZ-YMJR-MMMM-MMMM-MMMM-MMBD-CBDC-5DB', 'XOBODY1-GEZZ-Y9H8-AAAM-MMMM-MMMM-MMMM-GABC-DCZD-T',
+    'XOBODY1-8434-DD8V-MMJA-CJMH-GFMM-FCKJ-DQ', 'XOBODY1-MYZZ-Z58H-MCJJ-JJJJ-JJJJ-JJJJ-JJCJ-CCCD-1B57-0919',
+    'XOBODY1-M0MR-MS68-CCCC-CC88-8888-CADP-6JV9-0C5T-6GV3-5EHM-P6N4-8', 'XOBODY1-M0WS-YZZR-CEAA-ACAC-AA44-4446-4444-416B-5720-WVCD-5PGX-N7',
+    'XOBODY1-G0ZZ-Y020-MMMM-MMMM-JJMM-MM82-RE', 'XOBODY1-MEZZ-Y9Z8-AAAM-MMMM-MMMM-MMMM-M769-6A5E-3E99-GP6T-V5CG-G62V-K441-P6AR-BE5E-S',
+    'XOBODY1-MEZZ-YZZR-AAAM-MMMM-MMMM-MMMM-M42A-5222-226A-2C9H-JP2V-H0DN-TQ6R-VNDH-GQ4M-6T']);
+  // strong words only: names and words that mean woman / man. Never pronouns, "man", "guy", "bro", "girl", "hombre" or "Mann" alone.
+  // (L: no letter may stand right before; E: none right after; a stem takes any ending)
+  const L_ = '(?<![\\p{L}\\p{M}])', E_ = '(?![\\p{L}\\p{M}])', STEM = '[\\p{L}\\p{M}]*';
+  const word = list => list.map(x => x.endsWith('-') ? L_ + x.slice(0, -1) + STEM : L_ + x + E_).join('|');
+  const CJK = list => list.join('|');                                              // (no spaces between words: any place)
+  const WORDS = [
+    new RegExp([word(['lucia', 'lucía', 'female', 'females', 'woman', 'women', 'womens', "women's", "women’s", 'lady', 'ladies', 'mujer', 'mujeres', 'femenin-', 'mulher', 'mulheres', 'feminin-',
+      'frau', 'frauen', 'weiblich-', 'femme', 'femmes', 'féminin-', 'люси-', 'луси-', 'женск-', 'женщин-']), CJK(['露西亚', '露西娅', '卢西亚', '盧西亞', '露西亞', 'ルシア', '루시아', '(?<!彼)女', '여성', '여자', '여캐'])].join('|'), 'iu'),
+    new RegExp([word(['jason', 'male', 'males', 'mens', "men's", "men’s", 'masculin-', 'homem', 'homens', 'männlich-', 'männer', 'homme', 'hommes', 'джейсон-', 'мужск-', 'мужчин-']),
+      L_ + 'for\\s+men' + E_, L_ + 'para\\s+hombres?' + E_, L_ + 'de\\s+hombres?' + E_, CJK(['杰森', '傑森', 'ジェイソン', '제이슨', '男', '남성', '남자', '남캐'])].join('|'), 'iu')];
+  const says = s => { const a = WORDS[0].test(s), b = WORDS[1].test(s); return a && b ? null : a ? 0 : b ? 1 : undefined; };   // (undefined: they say nothing)
+  // every code in a text, where it stands: ours and the other tool's of any kind, and the game's numbers, so that the words between two of them are known
+  const CODES = /(?<![0-9A-Za-z])(?:(?:XO|X0|SG|AX)[A-Z]{0,8}\d{1,3}[ \t]?-[^\s`'"<>()[\]{}]*|0x[0-9a-f]{8}(?:[0-9a-f]{8})?(?![0-9a-z]))/gi;
+  // whom(text, code) -> 0 Lucia, 1 Jason, null: the words between the code before and this one; when they say nothing and no other code
+  // follows, the words after it. Both of them named: null. code: the body code as the engine found it ('' the first body code)
+  function whom(text, code) {
+    if (typeof text !== 'string') return null;
+    const t = text.slice(0, 64000), all = [...t.matchAll(CODES)].map(m => ({at: m.index, end: m.index + m[0].length}));
+    const key = String(code || '').trim().slice(0, 24), k0 = key ? t.indexOf(key) : -1;
+    let i = k0 >= 0 ? all.findIndex(x => x.at <= k0 && k0 < x.end) : -1;
+    if (i < 0 && k0 >= 0) { all.push({at: k0, end: k0 + key.length}); all.sort((a, b) => a.at - b.at); i = all.findIndex(x => x.at === k0); }
+    if (i < 0) i = all.findIndex(x => /^(?:AX|X[O0]|SG)BODY/i.test(t.slice(x.at, x.at + 8)));
+    if (i < 0) return null;
+    const before = says(t.slice(i ? all[i - 1].end : 0, all[i].at));
+    if (before !== undefined || i < all.length - 1) return before ?? null;
+    return says(t.slice(all[i].end)) ?? null;
+  }
+  // the players' bodies, read with the table of the page: [{who, name, shape}]
+  let pCache = null;
+  const players = table => { if (pCache?.table === table) return pCache.list; const list = PLAYERS.map(c => read(c, table)).filter(r => !r.error && count(r.shape) && r.who !== null).map(r => ({who: r.who, name: r.name, shape: r.shape}));
+    pCache = {table, list}; return list; };
+  // known(shape, table, presets [[Lucia's], [Jason's]] of {name, shape}) -> {who, name, why: 'game'|'players'|'near'} or null.
+  // The same sliders with the same pieces in any order (at least 4); else nearly the same: 90 % of all the sliders of both equal, at least
+  // 6 of them (two different bodies of the game are at most 81 % equal). The game's bodies first, then the players'; of one body that
+  // several people have, the first
+  function known(shape, table, presets) {
+    const s = Object.fromEntries(Object.entries(shape || {}).filter(([, k]) => k)), n = count(s);
+    if (n < 4) return null;
+    const game = [0, 1].flatMap(w => (Array.isArray(presets?.[w]) ? presets[w] : []).filter(p => p?.shape && p.name).map(p => ({who: w, name: String(p.name), shape: p.shape})));
+    const list = [[game, 'game'], [players(table), 'players']];
+    const same = b => { const o = Object.entries(b.shape).filter(([, k]) => k); return o.length === n && o.every(([l, k]) => s[l] === k); };
+    for (const [L, why] of list) { const b = L.find(same); if (b) return {who: b.who, name: b.name, why}; }
+    let best = null;
+    for (const [L] of list) for (const b of L) {
+      const o = Object.fromEntries(Object.entries(b.shape).filter(([, k]) => k)), keys = new Set([...Object.keys(o), ...Object.keys(s)]), eq = [...keys].filter(l => o[l] === s[l]).length;
+      if (eq >= 6 && eq / keys.size >= 0.9 && (!best || eq / keys.size > best.p)) best = {who: b.who, name: b.name, why: 'near', p: eq / keys.size};
+    }
+    return best && {who: best.who, name: best.name, why: 'near'};
+  }
+  // whose(r: a read body, text, code, {table, presets}) -> {who: 0 | 1 | null, why: 'code'|'text'|'game'|'players'|'near'|'', name: a body we know}
+  function whose(r, text, code, {table = [], presets = []} = {}) {
+    const k = r && !r.error ? known(r.shape, table, presets) : null, name = k ? k.name : '';
+    if (r?.who === 0 || r?.who === 1) return {who: r.who, why: 'code', name};
+    const w = whom(text, code);
+    if (w !== null) return {who: w, why: 'text', name};
+    return k ? {who: k.who, why: k.why, name} : {who: null, why: '', name: ''};
+  }
+
+  const api = Object.freeze({make, ours, read, takes, count, whom, known, whose, PLAYERS, ORDER: Object.freeze(ORDER.slice()), KINDS: Object.freeze(KINDS.slice()), NAME});
   if (typeof window !== 'undefined') window.BodyCode = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

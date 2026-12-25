@@ -36,10 +36,11 @@
   // 2026-12-23 MATCH BODY TO FACE (Trial, engine/look_skin.py; the owner: "you put a face of a black dude, but the body stays white"): with a
   // face of another person and the own body (only the face taken, or a person of the streets, who has no body in the data) a body skin of
   // the face's colour can come too. Only where the engine knows one (row 'skin'; 'skinLike': the closest colour the game has; 'skinTone': its
-  // colour). The switch is of the character: it stays for the next face, and goes with "own" or no face (clear)
+  // colour). 2026-12-24 (the owner: "when the face is black, the body has to be the same color ... Apply to all"): on by itself for every new face; the
+  // switch (K false) keeps the own body colour, until another face comes
   const faceOwnBody = take => take.has('face') && !take.has('body');
   const bodyOwn = (n, l) => !!l && split(l) && faceOwnBody(S[n].look === l.id && S[n].take ? S[n].take : new Set(has(l)));
-  const skinOn = (n, l) => K[n] === true && !!l && l.skin === true && bodyOwn(n, l);
+  const skinOn = (n, l) => K[n] !== false && !!l && l.skin === true && bodyOwn(n, l);
   // why a tick can't be changed now ('' when it can). Every rule here is the engine's (characters._take_of, take_route)
   function why(l, take, p, on, h) {
     const hs = has(l);
@@ -94,7 +95,7 @@
     const only = split(l) && hs.length > 1;
     const presets = only ? `<span class="np-quick"><button type="button" class="np-chip np-all${take.size === hs.length ? ' on' : ''}" data-action="npcParts" data-who="${n}" data-part="all">${esc(word(h, 'all'))}</button><button type="button" class="np-chip np-face${take.size === 1 && take.has('face') ? ' on' : ''}" data-action="npcParts" data-who="${n}" data-part="faceOnly">${esc(word(h, 'faceOnly'))}</button></span>` : '';
     const sk = !bodyOwn(n, l) ? '' : l.skin === true ? skinBox(h, n, {on: skinOn(n, l), tone: l.skinTone || '', own: h.ownTone || '', like: l.skinLike === true, name: l.name || ''})
-      : `<p class="np-skin-row small muted" id="np-skin-no-${n}">${esc(word(h, 'csSkinMatchNo'))}</p>`;
+      : `<p class="np-skin-row small muted" id="np-skin-no-${n}">${esc(word(h, l.skinSame === true ? 'csSkinSame' : 'csSkinMatchNo'))}</p>`;
     const note = [S[n].said, !split(l) ? word(h, 'w_whole') : '', ...greyed].filter(Boolean);
     return `<fieldset class="np-row" id="np-${n}" data-look="${esc(l.id)}"><legend>${esc(word(h, 'title', {name: l.name || ''}))} <em class="trial-chip">${esc(word(h, 'trial'))}</em></legend><div class="np-ticks" role="group">${ticks}</div>${presets}${sk}<p class="np-line" id="np-line-${n}" role="status">${esc(line(h, n, l))}</p>${note.length ? `<p class="np-why small muted" id="np-why-${n}">${note.map(esc).join(' ')}</p>` : ''}</fieldset>`;
   }
@@ -127,7 +128,7 @@
     s.said = '';
     if (d.part === 'all') { s.take = new Set(hs); return true; }
     if (d.part === 'faceOnly') { s.take = new Set(['face']); return true; }
-    if (d.part === 'skin') { K[n] = !skinOn(n, l) && l.skin === true && faceOwnBody(take) ? true : null; return true; }
+    if (d.part === 'skin') { K[n] = skinOn(n, l) ? false : null; return true; }
     if (!PARTS.includes(d.part) || !hs.includes(d.part)) return true;
     const w = why(l, take, d.part, take.has(d.part), h);
     if (w) { s.said = h ? word(h, w) : ''; return true; }                           // the tick stays; the line says why
@@ -153,7 +154,7 @@
     skinWant: n => K[n] ?? null, skinSet(n, v) { if (n in S) K[n] = typeof v === 'boolean' ? v : null; }, bodyOwn, skinBox, far,
     line: (h, n, l) => line(h, n, l),
     say: (h, key, vars) => word(h, key, vars),                                       // (its words for the row under it: ui/characters.js mixRow)
-    clear(n, keep = false) { for (const k of n in S ? [n] : [0, 1]) { S[k] = {look: null, take: null, said: ''}; if (!keep) K[k] = null; } },   // (keep: Match body to face stays, another face comes)
+    clear(n) { for (const k of n in S ? [n] : [0, 1]) { S[k] = {look: null, take: null, said: ''}; K[k] = null; } },
     // the ticks set from outside (a kept pick, the demo): only parts the person has
     pick(n, l, take) { if (!(n in S) || !l) return false; const v = (take || []).filter(p => has(l).includes(p)); S[n] = {look: l.id, take: new Set(v.length ? v : has(l)), said: ''}; return true; },
     // the person on now, as the engine reads the save (read()'s 'took' {look, name, parts}): "Now: Raul, face and hair"

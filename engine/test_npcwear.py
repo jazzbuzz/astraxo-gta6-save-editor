@@ -297,7 +297,7 @@ except app.Fail as x:
 check(e is not None and e.code == 'bad_request', 'A: the library editor refuses it, never drops it')
 src = (HERE / 'app.py').read_text('utf-8')
 check(src.count("body.get('npcWear')") == 2 and src.count("'/api/npcwear'") == 1 and 'npcwear=None' in src
-      and "data, nw_n, nw_room, nw_legs = _npcwear_apply(data, npcwear, pol)" in src
+      and "data, nw_n, nw_room, nw_legs = _aw_said(lambda: _npcwear_apply(data, npcwear, pol), aw_from, 'npcWear')" in src and src.count('_npcwear_apply(data, npcwear') == 1
       and src.index('_npcwear_apply(data, npcwear') > src.index('_list_and_editor(first, todo, oe, mp'),
       'A: both /api/patch routes hand npcWear on, after money.patch and the Outfit editor; the read route is there')
 # 2.1.11 ROOM: the pieces taken out to make room reach the Upload step (slot.madeRoom) in the page's words, 10 languages
@@ -549,8 +549,11 @@ def full_check(tag, b, wants, look=None, deep=True):
           "'refreshed'; 2.1.11: or with no empty one left a record of another piece of ours, 'reused'; 2.1.17: or with neither left, "
           "new entries after the last one, in the asked order: at the entry the log names; CACHE ROOM: an entry past 22 by the same "
           "rules), entries 0..11 and 22 untouched" % tag, (changed, past))
-    check(all([e for e in c2 if CL._kitid(e) == k] == [W[k]] for k, _ in want),
-          '%s: each kit has exactly one drawing record, ours (written()) byte for byte' % tag)
+    # 2026-12-25 THE GAME'S PART: a hat, glasses (0..11) or headphones (22) whose record the game keeps there itself: that very record, untouched, and no second one
+    own_at = {p['kit']: p['at'] for x in log for p in x['pieces'] if p.get('theirs')}
+    check(all([e for e in c2 if CL._kitid(e) == k] == ([c1[own_at[k]]] if k in own_at else [W[k]]) for k, _ in want)
+          and all((at < 12 or at == 22) and __import__('drawings').place(k) in (N.THEIRS if at < 12 else N.THEIRS_LAST) for k, at in own_at.items()),
+          "%s: each kit has exactly one drawing record, ours (written()) byte for byte (2.4.0: or the game's own in its part)" % tag, own_at)
     r1, r2 = rows_of(b, 1), rows_of(out, 1)
     by2 = {x['guid']: x for x in r2}
     wanted_items = {int(k, 16): int(s, 16) for k, s in want}
@@ -592,7 +595,7 @@ def full_check(tag, b, wants, look=None, deep=True):
               '%s: the look (%s) keeps its pieces and their cache entries' % (tag, look))
         check({x['inv']: x for x in C.read(out)}[1]['now'] == look, '%s: the look still reads as on' % tag)
     r = {x['inv']: x for x in N.read(out)}[1]
-    check(all(any(o['kit'] == k and o['state'] == s and o['record'] == 'same' and o['row'] == 'worn' for o in r['on']) for k, s in want),
+    check(all(any(o['kit'] == k and o['state'] == s and (o['record'] == 'same' or k in own_at and o['record'] == 'other') and o['row'] == 'worn' for o in r['on']) for k, s in want),
           '%s: read() finds every piece on, with its record and its row' % tag)
     return True
 
@@ -787,6 +790,10 @@ check(refused(lambda: N.apply(with_app(moved), [{'inv': 1, 'kit': JEANS}])) == '
 other_text = recs[JEANS][:-1] + b' }'                   # the jeans' record in another text (one space more)
 early = M._splice(t, [(st['spans'][5][0], st['spans'][5][1], other_text)])
 check(refused(lambda: N.apply(with_app(early), [{'inv': 1, 'kit': JEANS}])) == 'cache_conflict', 'C: another text of the record in entry 5: cache_conflict')
+# 2.4.0: only a hat, glasses or headphones have their record in the game's own part (893 downloads); jeans there are another tool's: above. An empty shell is none
+shell = M._splice(t, [(st['spans'][5][0], st['spans'][5][1], N.BLANK.replace(b'0x00000000', b'0x' + JEANS.encode(), 1))])
+check(refused(lambda: N.apply(with_app(shell), [{'inv': 1, 'kit': JEANS}])) == 'cache_conflict' and all(p in N.__dict__['THEIRS'] + N.THEIRS_LAST for p in ('9925c067', 'd49a5421', 'aa762282', '7a4cdfc3', 'bcc9a791')),
+      'C: an empty entry with the piece\'s number in the game\'s part: cache_conflict; what the game keeps there itself is a hat, glasses, goggles or headphones')
 # 2.1.10: VIce's text (as 2.1.9 wrote it) is another text than ours now: in the game's own part it is not written over
 vice5 = M._splice(t, [(st['spans'][5][0], st['spans'][5][1], recs[JEANS])])
 check(recs[JEANS] != W[JEANS] and refused(lambda: N.apply(with_app(vice5), [{'inv': 1, 'kit': JEANS}])) == 'cache_conflict',

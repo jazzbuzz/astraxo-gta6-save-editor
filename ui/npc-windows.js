@@ -21,7 +21,7 @@
     const P = W.get(name); if (!P || !h) return false;
     if (!S.name) S.from = active()?.id || '';
     if (S.name && S.name !== name) page()?.closed?.(h);
-    S.h = h; S.name = name; S.arg = arg; S.focus = true;
+    S.h = h; S.name = name; S.arg = arg; S.focus = true; S.turn = (S.turn || 0) + 1;      // (turn: 2026-12-24 which opening: a press that ends late never shuts a later one)
     P.opened?.(h, arg);
     if (h.find && !h.find('#lkb-app') && h.open) h.open(); else redraw(h);
     return true;

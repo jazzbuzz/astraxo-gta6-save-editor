@@ -516,10 +516,12 @@
     const same = kits => T.every(s => (kits[s.id] || '') === B.kit(n, s.id));
     const quick = `<section class="bd-sec" aria-labelledby="bd-q-h"><h3 id="bd-q-h">${x(host, 'bdQuick')}</h3><div class="bd-quick">${q.map(y => { const on = same(kitsOf(y.v)), pic = pics.get(picKey(n, y.id));
       return `<button type="button" class="bd-qs${on ? ' on' : ''}" id="bd-qs-${y.id}" data-action="bdQuick" data-id="${y.id}" aria-pressed="${on}" ${dis ? 'disabled' : ''}>${stage?.shows?.() === 'none' ? '' : `<span class="bd-qs-pic" aria-hidden="true">${pic ? `<img src="${pic}" alt="">` : shapeIcon(n, y.v)}</span>`}<span class="bd-qs-name">${x(host, 'bdQ_' + y.id)}</span></button>`; }).join('')}</div></section>`;
-    const P = B.presets(n).filter(p => !p.sameAs && !ROUGH.test(p.name)), qq = ui.presetQ.trim().toLowerCase(), hit = P.filter(p => !qq || p.name.toLowerCase().includes(qq)), show = ui.presetsAll || qq ? hit : hit.slice(0, 10);
+    // 2026-12-24 (the owner: "Everything have to be favored"): the star of a ready body, kept with the Look builder's favourites; the starred ones come first
+    const LBA = window.LookBuilder?.api, favK = p => (n ? 'jason' : 'lucia') + ':body:' + p.id, F = LBA?.favs?.(), isFav = p => !!F?.has(favK(p));
+    const P = B.presets(n).filter(p => !p.sameAs && !ROUGH.test(p.name)).sort((a, b) => isFav(b) - isFav(a)), qq = ui.presetQ.trim().toLowerCase(), hit = P.filter(p => !qq || p.name.toLowerCase().includes(qq)), show = ui.presetsAll || qq ? hit : hit.slice(0, 10);
     const presets = P.length ? `<section class="bd-sec" aria-labelledby="bd-p-h"><h3 id="bd-p-h">${x(host, 'bdGame')} <small class="muted">${P.length}</small></h3>`
       + (P.length > 10 ? `<input type="search" class="ch-q bd-q" id="bd-preset-q" maxlength="40" autocomplete="off" spellcheck="false" value="${host.esc(ui.presetQ)}" placeholder="${x(host, 'bdSearchBody')}" aria-label="${x(host, 'bdSearchBody')}">` : '')
-      + `<div class="bd-presets">${show.map(p => `<button type="button" class="bd-pre${p.on ? ' on' : ''}" id="bd-pre-${host.esc(p.id)}" data-action="bdPreset" data-id="${host.esc(p.id)}" aria-pressed="${p.on}" ${dis ? 'disabled' : ''}><b>${host.esc(p.name)}</b><small class="${p.tried ? 'ok' : ''}">${x(host, p.tried ? 'bdSeen' : 'bdNotTried')}</small></button>`).join('')}</div>`
+      + `<div class="bd-presets">${show.map(p => `<span class="bd-precell"><button type="button" class="bd-pre${p.on ? ' on' : ''}" id="bd-pre-${host.esc(p.id)}" data-action="bdPreset" data-id="${host.esc(p.id)}" aria-pressed="${p.on}" ${dis ? 'disabled' : ''}><b>${host.esc(p.name)}</b><small class="${p.tried ? 'ok' : ''}">${x(host, p.tried ? 'bdSeen' : 'bdNotTried')}</small></button>${LBA?.starBtn?.(host, favK(p), p.name, {cls: 'bd-fav', act: 'bdFav', id: 'bd-fav-' + p.id}) || ''}</span>`).join('')}</div>`
       + (!qq && P.length > 10 ? `<button type="button" class="bd-link" id="bd-pre-all" data-action="bdPresetsAll">${x(host, ui.presetsAll ? 'bdFewer' : 'bdAllN', {n: P.length})}</button>` : '') + (qq && !hit.length ? `<p class="muted small">${x(host, 'bdNoMatch')}</p>` : '') + `</section>` : '';
     const whole = `<section class="bd-sec" aria-labelledby="bd-w-h"><h3 id="bd-w-h">${x(host, 'bdWhole')}</h3>${master(host, n, 'weight')}${master(host, n, 'muscle')}</section>`;
     const groups = GROUPS.map(g => { const list = [...g.names.map(y => T.find(s => s.name === y)).filter(Boolean), ...T.filter(s => s.group === g.id && !g.names.includes(s.name))]; if (!list.length) return '';
@@ -835,6 +837,14 @@
     stage: () => stage,                                                               // for the self-tests and pictures: the stage in use (or null)
     count(host) { const B = api(host); if (!B) return 0; return whoCount(host, 0) + whoCount(host, 1); },
     sliders(n, s, rows) { return slidersOf(rows, n === 1 ? 1 : 0, s); },   // 2026-12-23 the Review's number (characters.js review: its table)
+    // 2026-12-24 a pasted body's list (ui/any-piece.js bodyCard): its sliders by this page's groups, with this page's names and amounts.
+    // shape {layer: kit} -> {groups: [{g, name, rows: [{id, name, a, kind: 'muscle'|'weight'|''}]}], all: {muscle, weight} (how many the table has)}
+    list(host, shape) {
+      const B = api(host), T = B ? table(host) : [], s = shape && typeof shape === 'object' ? shape : {}, kind = y => /^Muscle: /.test(y.name) ? 'muscle' : /^Weight: /.test(y.name) ? 'weight' : '';
+      const groups = GROUPS.map(g => ({g: g.id, name: say(host, 'bdG_' + g.id), rows: T.filter(y => y.group === g.id && s[y.id]).sort((a, b) => g.names.indexOf(a.name) - g.names.indexOf(b.name))
+        .map(y => ({id: y.id, name: y.label || y.name, a: B.amountOf(y.id, s[y.id]), kind: kind(y)})).filter(r => Number.isFinite(r.a))})).filter(g => g.rows.length);
+      return {groups, all: {muscle: T.filter(y => kind(y) === 'muscle').length, weight: T.filter(y => kind(y) === 'weight').length}};
+    },
     reset() { for (const n of [0, 1]) { hist[n].length = 0; fut[n].length = 0; } ui.code = ''; ui.codeBad = false; ui.codeOk = ''; ui.mineGone = null; ui.saySaved = ''; live = null; TAT()?.reset(); SHARE()?.reset(); },
     // a body code from another page (Share codes): the Saved tab with the code in its box; the caller opens this page
     paste(text) { SHARE()?.take(text); ui.tab = 'saved'; try { document.querySelector('[data-action="edCat"][data-cat="bodyed"]')?.click(); } catch { /* the page is not there */ } },
@@ -899,6 +909,7 @@
         case 'bdGroup': { const g = el.dataset.group; if (!GROUPS.some(y => y.id === g)) return true; if (ui.open.has(g)) ui.open.delete(g); else ui.open.add(g); break; }
         case 'bdQuick': { const q = QUICK[n].find(y => y.id === el.dataset.id); if (!q) return true; const kits = {}; for (const s of table(host)) { if (Object.hasOwn(q.v, s.name)) { const o = nearest(s, q.v[s.name]); if (o) kits[s.id] = o[1]; } } commit(host, n, kits, true); return true; }
         case 'bdPreset': { const p = B.presets(n).find(y => y.id === el.dataset.id); if (p) commit(host, n, Object.fromEntries(Object.entries(p.shape).filter(([id, k]) => byId(host, id) && HEX8.test(k))), true); return true; }
+        case 'bdFav': { const k = String(el.dataset.key || ''), A = window.LookBuilder?.api, F = A?.favs?.(); if (!F || !/^\w+:body:./.test(k)) return true; if (F.has(k)) F.delete(k); else F.add(k); A.keepFavs?.(); (host.paint || host.render)(); document.getElementById(el.id)?.focus?.({preventScroll: true}); return true; }
         case 'bdPresetsAll': ui.presetsAll = !ui.presetsAll; break;
         case 'bdUndo1': { const id = el.dataset.id; if (byId(host, id)) step(host, n, () => B.undo(n, id)); return true; }
         case 'bdUndo': if (!host.blocked()) back(host, n, hist, fut); return true;

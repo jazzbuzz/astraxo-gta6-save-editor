@@ -10,7 +10,6 @@
     en: {
       nwTitle: 'NPC clothes', nwKind: 'NPC clothes', nwTab: 'NPC clothes',
       nwSay: 'No shop of the game sells it. It goes on together with its drawing data. Dook’s jeans showed on a PS5; the other pieces are not tested yet. Changing clothes in the game can take it off.',
-      nwCredit: 'Credit: Loomirr (VIce Studio).',
       nwToWho: 'Switch to {who}',
       nwPut: 'Put it on', nwBack: 'Take back', nwPickOne: 'Put on {name}', nwUnpick: 'Take back {name}', nwOn: 'On now', nwOnSave: '{who} already wears it in this save. Nothing to change.', nwPickedSay: 'Picked. Press “Send to PS5” to put it in your save.',
       nwWornBy: 'Worn by {who}', nwMore: '{who} and {n} more', nwSeen: 'seen on a PS5 by another editor', nwCode: 'Code {code}',
@@ -44,7 +43,6 @@
     zh: {
       nwTitle: 'NPC 服装', nwKind: 'NPC 服装', nwTab: 'NPC 服装',
       nwSay: '游戏里的商店不卖它。它会和它的绘制数据一起穿上。Dook 的牛仔裤已在 PS5 上显示；其他衣服还没有测试。在游戏里换衣服可能会把它脱掉。',
-      nwCredit: '鸣谢：Loomirr（VIce Studio）。',
       nwToWho: '切换到{who}',
       nwPut: '穿上', nwBack: '撤回', nwPickOne: '穿上 {name}', nwUnpick: '撤回 {name}', nwOn: '已穿着', nwOnSave: '{who} 在这个存档里已经穿着它了。不用改。', nwPickedSay: '已选好。按“发送到 PS5”放进你的存档。',
       nwWornBy: '{who} 穿', nwMore: '{who} 等 {n} 人', nwSeen: '另一个编辑器在 PS5 上见过', nwCode: '代码 {code}',
@@ -76,7 +74,6 @@
     'zh-TW': {
       nwTitle: 'NPC 服裝', nwKind: 'NPC 服裝', nwTab: 'NPC 服裝',
       nwSay: '遊戲裡的商店不賣它。它會和它的繪製資料一起穿上。Dook 的牛仔褲已在 PS5 上顯示；其他衣服還沒有測試。在遊戲裡換衣服可能會把它脫掉。',
-      nwCredit: '致謝：Loomirr（VIce Studio）。',
       nwToWho: '切換到{who}',
       nwPut: '穿上', nwBack: '撤回', nwPickOne: '穿上 {name}', nwUnpick: '撤回 {name}', nwOn: '已穿著', nwOnSave: '{who} 在這個存檔裡已經穿著它了。不用改。', nwPickedSay: '已選好。按「傳送到 PS5」放進你的存檔。',
       nwWornBy: '{who} 穿', nwMore: '{who} 等 {n} 人', nwSeen: '另一個編輯器在 PS5 上見過', nwCode: '代碼 {code}',
@@ -108,7 +105,6 @@
     ja: {
       nwTitle: 'NPCの服', nwKind: 'NPCの服', nwTab: 'NPCの服',
       nwSay: 'ゲームのショップでは売っていません。描画データといっしょに着せます。Dook のジーンズは PS5 で表示されました。ほかのアイテムはまだ試していません。ゲームで服を着替えると外れることがあります。',
-      nwCredit: 'クレジット：Loomirr（VIce Studio）。',
       nwToWho: '{who}に切り替える',
       nwPut: '着せる', nwBack: '取り消す', nwPickOne: '{name} を着せる', nwUnpick: '{name} を取り消す', nwOn: '着用中', nwOnSave: '{who} はこのセーブでもう着ています。変えるものはありません。', nwPickedSay: '選びました。「PS5 に送る」を押すとセーブに入ります。',
       nwWornBy: '{who} が着用', nwMore: '{who} ほか {n} 人', nwSeen: '別のエディターが PS5 で確認', nwCode: 'コード {code}',
@@ -140,7 +136,6 @@
     ko: {
       nwTitle: 'NPC 의상', nwKind: 'NPC 의상', nwTab: 'NPC 의상',
       nwSay: '게임 상점에서는 팔지 않아요. 그리기 데이터와 함께 입혀요. Dook의 청바지는 PS5에서 보였어요. 다른 옷은 아직 테스트하지 않았어요. 게임에서 옷을 갈아입으면 벗겨질 수 있어요.',
-      nwCredit: '크레딧: Loomirr (VIce Studio).',
       nwToWho: '{who}(으)로 바꾸기',
       nwPut: '입히기', nwBack: '되돌리기', nwPickOne: '{name} 입히기', nwUnpick: '{name} 되돌리기', nwOn: '입는 중', nwOnSave: '{who}는 이 세이브에서 이미 입고 있어요. 바꿀 것이 없어요.', nwPickedSay: '골랐어요. “PS5로 보내기”를 누르면 세이브에 들어가요.',
       nwWornBy: '{who} 착용', nwMore: '{who} 외 {n}명', nwSeen: '다른 에디터가 PS5에서 확인', nwCode: '코드 {code}',
@@ -172,7 +167,6 @@
     es: {
       nwTitle: 'Ropa de NPC', nwKind: 'Ropa de NPC', nwTab: 'Ropa de NPC',
       nwSay: 'Las tiendas del juego no la venden. Se pone junto con sus datos de dibujo. Los vaqueros de Dook se vieron en una PS5; las demás piezas aún no se probaron. Cambiarte de ropa en el juego puede quitarla.',
-      nwCredit: 'Crédito: Loomirr (VIce Studio).',
       nwToWho: 'Cambiar a {who}',
       nwPut: 'Ponérsela', nwBack: 'Quitar', nwPickOne: 'Ponerse {name}', nwUnpick: 'Quitar {name}', nwOn: 'Puesta ahora', nwOnSave: '{who} ya la lleva en esta partida. No hay nada que cambiar.', nwPickedSay: 'Elegida. Pulsa «Enviar a PS5» para ponerla en tu partida.',
       nwWornBy: 'La lleva {who}', nwMore: '{who} y {n} más', nwSeen: 'vista en una PS5 por otro editor', nwCode: 'Código {code}',
@@ -204,7 +198,6 @@
     'pt-BR': {
       nwTitle: 'Roupas de NPC', nwKind: 'Roupas de NPC', nwTab: 'Roupas de NPC',
       nwSay: 'As lojas do jogo não vendem. Ela vai junto com seus dados de desenho. O jeans do Dook apareceu num PS5; as outras peças ainda não foram testadas. Trocar de roupa no jogo pode tirá-la.',
-      nwCredit: 'Crédito: Loomirr (VIce Studio).',
       nwToWho: 'Mudar para {who}',
       nwPut: 'Vestir', nwBack: 'Desfazer', nwPickOne: 'Vestir {name}', nwUnpick: 'Desfazer {name}', nwOn: 'Vestindo agora', nwOnSave: '{who} já usa isso neste save. Nada para mudar.', nwPickedSay: 'Escolhida. Aperte “Enviar ao PS5” para colocar no seu save.',
       nwWornBy: 'Usada por {who}', nwMore: '{who} e mais {n}', nwSeen: 'vista num PS5 por outro editor', nwCode: 'Código {code}',
@@ -236,7 +229,6 @@
     de: {
       nwTitle: 'NPC-Kleidung', nwKind: 'NPC-Kleidung', nwTab: 'NPC-Kleidung',
       nwSay: 'Die Läden im Spiel verkaufen es nicht. Es kommt zusammen mit seinen Zeichendaten. Dooks Jeans wurde auf einer PS5 gezeigt; die anderen Teile sind noch nicht getestet. Umziehen im Spiel kann es ausziehen.',
-      nwCredit: 'Credit: Loomirr (VIce Studio).',
       nwToWho: 'Zu {who} wechseln',
       nwPut: 'Anziehen', nwBack: 'Zurücknehmen', nwPickOne: '{name} anziehen', nwUnpick: '{name} zurücknehmen', nwOn: 'Jetzt an', nwOnSave: '{who} trägt es in diesem Spielstand schon. Nichts zu ändern.', nwPickedSay: 'Ausgewählt. Drück „Zur PS5 senden“, dann kommt es in deinen Spielstand.',
       nwWornBy: 'Getragen von {who}', nwMore: '{who} und {n} weitere', nwSeen: 'von einem anderen Editor auf einer PS5 gesehen', nwCode: 'Code {code}',
@@ -268,7 +260,6 @@
     fr: {
       nwTitle: 'Vêtements de PNJ', nwKind: 'Vêtements de PNJ', nwTab: 'Vêtements de PNJ',
       nwSay: 'Les boutiques du jeu ne le vendent pas. Il est mis avec ses données de dessin. Le jean de Dook s’est affiché sur une PS5 ; les autres pièces ne sont pas encore testées. Changer de vêtements dans le jeu peut l’enlever.',
-      nwCredit: 'Crédit : Loomirr (VIce Studio).',
       nwToWho: 'Passer à {who}',
       nwPut: 'Le mettre', nwBack: 'Annuler', nwPickOne: 'Mettre {name}', nwUnpick: 'Annuler {name}', nwOn: 'Porté maintenant', nwOnSave: '{who} le porte déjà dans cette sauvegarde. Rien à changer.', nwPickedSay: 'Choisi. Appuyez sur « Envoyer sur PS5 » pour le mettre dans votre sauvegarde.',
       nwWornBy: 'Porté par {who}', nwMore: '{who} et {n} autres', nwSeen: 'vu sur une PS5 par un autre éditeur', nwCode: 'Code {code}',
@@ -300,7 +291,6 @@
     ru: {
       nwTitle: 'Одежда NPC', nwKind: 'Одежда NPC', nwTab: 'Одежда NPC',
       nwSay: 'В магазинах игры это не продаётся. Вещь надевается вместе с её данными отрисовки. Джинсы Dook показались на PS5; остальные вещи ещё не проверены. Переодевание в игре может её снять.',
-      nwCredit: 'Благодарность: Loomirr (VIce Studio).',
       nwToWho: 'Переключиться на {who}',
       nwPut: 'Надеть', nwBack: 'Отменить', nwPickOne: 'Надеть {name}', nwUnpick: 'Отменить {name}', nwOn: 'Надето', nwOnSave: '{who} уже носит это в этом сохранении. Менять нечего.', nwPickedSay: 'Выбрано. Нажмите «Отправить на PS5», чтобы добавить это в сохранение.',
       nwWornBy: 'Носит {who}', nwMore: '{who} и ещё {n}', nwSeen: 'видели на PS5 в другом редакторе', nwCode: 'Код {code}',

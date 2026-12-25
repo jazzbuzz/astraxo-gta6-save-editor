@@ -39,6 +39,8 @@
   const PAGES = {outfits:'outfits', clothing:'shop', npcclothes:'people', characters:'people'};
   // (2026-12-23 SHARE, S1: XO2 and every newer number too, and a code behind ` * > ( in a chat message)
   const CODE = /(?:^|[\s,;:`*>(\[])(?:XO\d{1,3}|SG\d{1,3}|AX[A-Z]{2,8}\d{1,3})\s?-|\b0x[0-9a-f]{6,16}\b|\b[0-9a-f]{8}(?:[0-9a-f]{8})?\b|six\.mics\.dev/i;
+  // 2026-12-24 (tried in 2.3.1 with every kind of code: XONPC1, XOFIT1, XOBODY1, XOCAR1 in the bar said "nothing found"): any code of ours is one too
+  const isCode = v => CODE.test(v) || !!window.XOCodes?.any?.(v);
   const S = {q:'', paste:false, more:false, host:'', hostSlot:'', slot:null, slotCat:new Map(), keyed:false, h:null, pk:'all', pc:{}};
   const LB = () => window.LookBuilder || null, L = () => window.LookBuilder?._state || null;
   const safe = k => String(k).replace(/[^a-z0-9_-]/gi, '-');
@@ -124,6 +126,8 @@
   // who: read from the Look builder each time (another page may have turned the figure: AI Detection's Use, a code for the other one)
   const segs = (h, n) => { const e = h.esc, seg = k => `<button type="button" class="sto-seg${k === n ? ' on' : ''}" id="cs-who-${k}" data-action="csWho" data-who="${k}" aria-pressed="${k === n}" title="${e(h.who[k])}">${h.face(k)}<span>${e((t=>t && t !== (k ? 'nlMale' : 'nlFemale') ? t : h.who[k])(h.t(k ? 'nlMale' : 'nlFemale')))}</span></button>`;   // (2026-12-24 FRAME, the owner: "name Lucia and Jason like female and male")
     return `<div class="sto-segs" id="sto-segs" role="group" aria-label="${e(h.t('csWho'))}">${seg(0)}${seg(1)}</div>`; };
+  // 2026-12-24 the list's own shelf has the search (ui/npc-places.js #lkb-q): there this field is for codes; words typed here still search
+  const ownSearch = h => h.cat() === 'lookbuilder' && !S.host && !!window.NpcPlaces && window.NpcData?.has?.(h.lbh?.()) === true;
   // ONE line: name (its Trial chip says why on hover, a click opens How it works), who, the one search, Undo, Redo, Share, More, Review changes
   function top(h, n) {
     const e = h.esc, t = k => e(h.t(k));
@@ -132,7 +136,7 @@
       + `<button type="button" class="trial-chip sto-trial" id="cs-trial" data-action="csHelp" title="${t('csTrial')}" aria-label="${e(h.trial() + ': ' + h.t('csTrial'))}">${e(h.trial())}</button>`
       + (window.NpcEditor?.tabs?.(h, tabOf(h)) || '')   // 2026-12-24 FRAME: NPC Editor | Image Maker | Wardrobe | Discover (ui/npc-editor.js)
       + segs(h, n)
-      + `<div class="sto-find" role="search">${h.icon('search')}<input type="search" id="cs-q" class="sto-q" value="${e(S.q)}" placeholder="${t('csSearch')}" aria-label="${t('csSearch')}" autocomplete="off" spellcheck="false" maxlength="4000"></div>`
+      + `<div class="sto-find" role="search">${h.icon('search')}<input type="search" id="cs-q" class="sto-q" value="${e(S.q)}" placeholder="${t(ownSearch(h) ? 'csPasteHere' : 'csSearch')}" aria-label="${t('csSearch')}" autocomplete="off" spellcheck="false" maxlength="4000"></div>`
       // (2026-12-23 HOOKS, BRIDGE: Undo and Redo off when there is nothing to undo or redo (LOOKBUILDER-10); "Find from a photo" opens AI Detection (#34))
       + `<div class="sto-acts">${btn('cs-undo', 'csUndo', 'undo', 'csUndo', ' ic', LB()?.undoable?.('undo', n) === false ? ' disabled' : '')}${btn('cs-redo', 'csRedo', 'refresh', 'csRedo', ' ic', LB()?.undoable?.('redo', n) === false ? ' disabled' : '')}${btn('cs-share', 'csShare', 'share', 'csShare', ' ic')}`
       + (h.info?.()?.has?.has('aidetect') ? `<button type="button" class="sto-btn ic sto-photo" id="cs-photo" data-action="edCat" data-cat="aidetect" title="${t('brgPhotoSay')}" aria-label="${t('brgPhotoSay')}">${h.icon('camera')}<span>${t('brgPhoto')}</span></button>` : '')
@@ -146,7 +150,7 @@
   function also(h) {
     const e = h.esc, q = S.q.trim();
     if (!q) return `<div class="sto-also" id="sto-also" hidden></div>`;
-    if (CODE.test(q)) return `<div class="sto-also code" id="sto-also" role="status">${h.icon('bolt')}<span>${e(h.t('csCode'))}</span><button type="button" class="sto-btn small hot" id="cs-puton" data-action="csPaste">${e(h.t('csPutOn'))}</button><button type="button" class="sto-link" id="cs-clear" data-action="csClear">${e(h.t('csClear'))}</button></div>`;
+    if (isCode(q)) return `<div class="sto-also code" id="sto-also" role="status">${h.icon('bolt')}<span>${e(h.t('csCode'))}</span><button type="button" class="sto-btn small hot" id="cs-puton" data-action="csPaste">${e(h.t('csPutOn'))}</button><button type="button" class="sto-link" id="cs-clear" data-action="csClear">${e(h.t('csClear'))}</button></div>`;
     const info = S.info || {has:new Set()}, go = (to, word) => info.has.has(to) ? `<button type="button" class="sto-chip" id="cs-also-${to}" data-action="csAlso" data-to="${to}">${e(h.t(word))}</button>` : '';
     const clear = `<button type="button" class="sto-link" id="cs-clear" data-action="csClear">${e(h.t('csClear'))}</button>`;
     // 2026-12-23 SEARCH2 (the owner: "They can have a search bar and equip anything"): the best hits of the outfits, the shop, NPC clothes,
@@ -288,7 +292,7 @@
     const q = String(text ?? S.q).trim();
     if (!q) return;
     // 2026-12-23 FRAME (#37): the bar empties only after the code was read; a code nothing could be read from stays, to be put right
-    if (CODE.test(q)) { Promise.resolve(h.paste(q)).then(r=>{ if (r === null || S.q.trim() !== q) return; S.q = ''; const i = h.find('#cs-q'); if (i) i.value = ''; paint(h); }); return; }
+    if (isCode(q)) { Promise.resolve(h.paste(q)).then(r=>{ if (r === null || S.q.trim() !== q) return; S.q = ''; const i = h.find('#cs-q'); if (i) i.value = ''; paint(h); }); return; }
     // 2026-12-23 SEARCH2 ("one word, one Enter, one click to wear"): words and Enter: to the first hit's Wear now (a group's, else the shelf's first card)
     h.find('#sa-groups .sa-wear, #lkb-grid .lkb-pick')?.focus?.({preventScroll:false});
   }
@@ -333,7 +337,7 @@
     if (el?.id !== 'cs-q') return false;
     S.h = h; S.q = String(el.value || '').slice(0, 4000);
     // (2026-12-24 B3, wish B-3: an 8-digit code a card of the places knows is also looked for on the shelf; Enter still puts it on)
-    const q = S.q.trim(), hex = /^[0-9a-f]{8}$/i.test(q) && !!LB()?.api?.run?.(h.lbh(), ()=>LB().api.hasCode(h.lbh(), who(), q)), words = CODE.test(q) && !hex ? '' : q.slice(0, 60);
+    const q = S.q.trim(), hex = /^[0-9a-f]{8}$/i.test(q) && !!LB()?.api?.run?.(h.lbh(), ()=>LB().api.hasCode(h.lbh(), who(), q)), words = isCode(q) && !hex ? '' : q.slice(0, 60);
     if (h.cat() !== 'lookbuilder' && words) { S.host = ''; h.setCat('lookbuilder'); LB()?.input({id:'lkb-q', value:words}, h.lbh()); h.render(); h.find('#cs-q')?.focus?.({preventScroll:true}); return true; }
     if (String(L()?.q || '') !== words) LB()?.input({id:'lkb-q', value:words}, h.lbh()); else paint(h);
     return true;
@@ -367,7 +371,7 @@
     document.addEventListener('paste', ev=>{
       const el = ev.target, h = S.h; if (!h || !el?.closest?.('#sto-app') || !/^(?:cs-q|lkb-q|oz-q|ost-q|ward-search)$/.test(el.id || '')) return;
       const text = String(ev.clipboardData?.getData?.('text/plain') || ev.clipboardData?.getData?.('text') || '').slice(0, 64000);
-      if (!text.trim() || !(CODE.test(text) || window.XOCodes?.looks?.(text))) return;
+      if (!text.trim() || !isCode(text)) return;
       // (wish #37: the box empties only after a good read; a code that can't be read comes back whole, to be put right, and its message stays)
       ev.preventDefault?.(); ev.stopPropagation?.();
       Promise.resolve(h.paste(text)).then(r=>{ const i = h.find('#' + el.id) || el;
@@ -406,6 +410,7 @@
     if (typeof document === 'undefined') return; const a = document.getElementById('sto-app'), w = a?.querySelector?.('.sto-work'); if (!w?.getBoundingClientRect || typeof innerHeight !== 'number') return;
     const A = a.getBoundingClientRect(), T = w.getBoundingClientRect(); if (!A.width || !T.width) return;
     const bar = document.querySelector('.action-bar'), open = bar?.querySelector?.('details[open]'), low = open ? S.low || 78 : S.low = (bar?.offsetHeight || 58) + 20, head = pageBar() + 6;
+    if (low !== S.lowSet) { S.lowSet = low; document.documentElement?.style?.setProperty?.('--nl-low', low + 'px'); }   // 2026-12-24 the figure's view row stands over the bottom bar (look-builder.css .lkb-figfoot)
     const over = Math.round(head + (T.top - A.top) + low + 14); if (Math.abs(over - (S.over || 0)) < 3) return;
     S.over = over; document.documentElement?.style?.setProperty?.('--nl-over', over + 'px');
   }

@@ -35,9 +35,17 @@
 .nlt-text{margin:0;font-size:14px;line-height:1.5}
 .nlt-name{display:block;font-size:13.5px;line-height:1.25;overflow-wrap:anywhere}
 .nlt-sub{display:block;color:var(--muted);font-size:12px;line-height:1.3;overflow-wrap:anywhere}
+/* 2026-12-24 the star of a card (the Look builder's .lkb-heart) */
+.nlw .nlt-fav{top:12px;right:12px;width:30px;height:30px;background:rgba(10,4,24,.78);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.nlw .nlt-fav .ico{width:16px;height:16px}
+:is(.nlt-card,.nlt-npc,.nlt-cell):hover .nlt-fav{opacity:1}
+.nlt-npc header .nlt-fav{position:static;flex:none;margin-left:auto}
+.nlt-cell{position:relative;display:grid;min-width:0}
+.nlt-cell .nlt-fav{top:9px;right:9px;width:26px;height:26px}
+.nlt-cell .nlt-fav .ico{width:14px;height:14px}
 /* tattoos */
 .nlt-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
-.nlt-card{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)}
+.nlt-card{position:relative;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)}
 .nlt-card.on{box-shadow:inset 0 0 0 2px rgba(var(--nl-c),.9);background:rgba(var(--nl-c),.1)}
 .nlt-card .nlt-acts{margin-top:auto}
 .nlt-card .nlt-acts .nlw-btn{flex:1 1 auto;justify-content:center;padding:6px 8px}
@@ -45,7 +53,9 @@
 .nlt-tpic>*:not(.pic-by){width:100%;height:100%;object-fit:contain}
 .nlt-tpic.none{background:rgba(0,0,0,.25);color:var(--muted)}
 .nlt-tpic.none .ico{width:30px;height:30px;opacity:.5}
-.nlt-tpic .pic-by{color:#5a5168;text-shadow:none;background:rgba(255,255,255,.7)}
+.nlt-tpic .pic-by{color:#5a5168;text-shadow:none}
+.nlt-tpic.ink{background:#CEBE98}          /* (the ground of the tattoos' own pictures, tools/ink_pictures.py) */
+.nlt-one .nlt-tpic{width:34px;height:34px;flex:none;border-radius:7px;margin:-3px 0 -3px -4px}
 .nlt-npcs{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
 .nlt-npc{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:14px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)}
 .nlt-npc header{display:flex;align-items:center;gap:10px;min-width:0}
@@ -110,8 +120,9 @@
 .nlt-lbody .nlt-acts .nlw-btn{min-height:30px;padding:4px 10px;font-size:12.5px}
 .nlt-who{display:inline-block;padding:1px 7px;border-radius:999px;font-weight:700;font-size:11px;color:#fff;background:rgb(255,79,154)}
 .nlt-who.m{background:rgb(64,156,255)}
-.nlt-heart{margin-left:auto;width:32px;height:32px;border:0;border-radius:10px;background:none;color:var(--muted);font-size:19px;line-height:1;cursor:pointer}
-.nlt-heart.on{color:rgb(255,79,154)}
+.nlt-heart{margin-left:auto;display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:10px;background:none;color:var(--muted);font-size:19px;line-height:1;cursor:pointer}
+.nlt-heart .ico{width:18px;height:18px}
+.nlt-heart.on{color:var(--amber,#FFB547)}
 .nlt-heart:hover{background:rgba(255,255,255,.08)}
 /* help */
 .nlt-ex{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}

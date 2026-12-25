@@ -190,7 +190,6 @@
 .ad-sec>.ad-btn{align-self:flex-start}
 .ad-missions{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:3px}
 .ad-missions small{color:var(--muted,#BBAEDB)}
-.ad-src{font-size:11.5px;color:var(--faint,#A08FCB)}
 .ad-npc-code{display:block;padding:9px 10px;border-radius:var(--r-sm,10px);background:var(--field,#0D0820);box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.14));
   user-select:all;-webkit-user-select:all;max-height:6.5em;overflow:auto}
 .ad-rows{margin:0;display:flex;flex-direction:column}
@@ -207,7 +206,6 @@
 @media (prefers-reduced-motion:reduce){.ad *{transition:none!important;animation:none!important}}
 @media (forced-colors:active){.ad-box{stroke:CanvasText}.ad-box.on{stroke:Highlight}.ad-btn,.ad-chip,.ad-tab,.ad-mini{border:1px solid ButtonText}.ad-meter{border:1px solid CanvasText}}
 /* 2026-12-22: the credit of a story picture under it; a face of several looks ("Same face, as close"); how often we were right */
-.ad-pic-credit{display:block;margin-top:2px;font-size:10.5px;line-height:1.2;color:var(--faint,#A08FCB);overflow-wrap:anywhere}
 .ad-mini .ad-also{padding-top:6px;border-top:1px solid var(--line,rgba(255,255,255,.08))}
 .ad-also{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0}
 .ad-also small{color:var(--muted,#BBAEDB);font-size:12px}

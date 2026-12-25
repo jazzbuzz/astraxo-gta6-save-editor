@@ -43,7 +43,7 @@
 .nln-pics.k1 .nln-clo{grid-template-columns:1fr}
 .nln-pics.k3 .nln-clo>:first-child{grid-row:span 2}
 .nln-clo .nl-pic{min-height:0;border-radius:8px;background:rgba(255,255,255,.06);overflow:hidden}
-.nln-clo .pic-by{font-size:8px}
+
 .nln-none{display:grid;place-items:center;color:rgba(255,255,255,.35)}
 .nln-none .ico{width:40px;height:40px}
 .nln-bigface{grid-template-rows:1fr;place-items:center}
@@ -53,9 +53,14 @@
 .nln-code{position:absolute;top:12px;right:12px;display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:50%;background:rgba(10,4,24,.78);color:var(--ink);cursor:pointer;opacity:.8;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
 .nln-code:hover,.nln-code:focus-visible{opacity:1;background:rgba(var(--nl-c),.9)}
 .nln-code .ico{width:15px;height:15px}
-.nln-acts{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:0 8px 8px}
-.nln-acts>:only-child,.nln-acts>:nth-child(3){grid-column:1/-1}
+/* 2026-12-24 the star, across from it */
+.nln-card .nln-fav{top:12px;left:12px;right:auto;width:30px;height:30px;background:rgba(10,4,24,.78);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.nln-card .nln-fav .ico{width:16px;height:16px}
+.nln-card:hover .nln-fav{opacity:1}
+.nln-acts{display:flex;gap:4px;padding:0 8px 8px}
+.nln-acts>*{flex:1 1 auto;min-width:0;padding-inline:4px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nln-btn{flex:1 1 0;min-width:0;min-height:30px;padding:4px 8px;border:0;border-radius:10px;background:rgba(255,255,255,.08);color:var(--ink);font:inherit;font-size:12px;font-weight:700;line-height:1.2;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);hyphens:auto}
+.nln-acts{flex-wrap:wrap}.nln-acts>.nln-btn{flex:1 1 auto;padding:4px 3px;font-size:11px}      /* (three in a row, Face, + Hair, + Body: whole words, in every language) */
 .nln-btn:hover:not(:disabled){background:rgba(var(--nl-c),.85);color:#fff}
 .nln-btn:disabled{opacity:.45;cursor:default}
 .nln-btn:focus-visible,.nln-code:focus-visible,.nln-unk-h:focus-visible{outline:2px solid rgb(var(--nl-c));outline-offset:2px}
@@ -74,3 +79,14 @@
 @media (prefers-reduced-motion:reduce){.nln-card,.nln-unk-h .ico{transition:none}}
 @media (forced-colors:active){.nln-card,.nln-btn,.nln-code{border:1px solid CanvasText}}
 @media (max-width:760px){.nlw:is([data-win="npcs"],[data-win="outfits"]) .nlw-body>.nlw-chips{flex:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.nlw:is([data-win="npcs"],[data-win="outfits"]) .nlw-chip{flex:none}}
+/* 2026-12-24 a person of the list as our own figure shows them; their second outfit */
+.nln-photo{display:block;padding:0}
+.nln-photo .nl-person{display:block;position:absolute;inset:0;background:none}
+.nln-photo .nl-person svg{width:100%;height:100%}
+.nln-sets{position:absolute;top:46px;left:12px;display:grid;gap:4px;z-index:1}
+.nln-set{all:unset;box-sizing:border-box;width:30px;height:24px;display:grid;place-items:center;border-radius:8px;cursor:pointer;font-size:12px;font-weight:700;color:#fff;background:rgba(10,4,24,.78);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.nln-set.on{background:rgb(var(--nl-c));color:#14081f}
+.nln-set:focus-visible{outline:2px solid var(--cyan-hi,#8AF4FB);outline-offset:2px}
+/* ... and in the round picture of who is on */
+.lkb-personface .nl-person{position:absolute;inset:0;display:block;background:none}
+.lkb-personface .nl-person svg{width:100%;height:100%}

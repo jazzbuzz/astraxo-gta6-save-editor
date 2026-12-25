@@ -1,0 +1,6 @@
+Pictures in this folder: from XENO Custom Build (https://build.xenoking.com), by XENO (XenoKing).
+The pieces they show are Grand Theft Auto VI content, (c) Rockstar Games / Take-Two Interactive.
+Used in the AstraXO GTA VI Save Editor with XENO's permission (given to its owner on 2026-12-17 and 2026-12-23), credited in NOTICE.md and
+README.md. They are NOT covered by this project's GPL licence and may not be reused elsewhere without XENO's permission.
+
+Fetched 2026-12-24, one picture a card (tools/parts_pictures.py). engine/rims/parts.json lists each one with its sha256.

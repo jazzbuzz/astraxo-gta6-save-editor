@@ -1,6 +1,6 @@
 /* Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
    GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines. */
-/* 2026-12-24 Custom Build: the places on the left (ui/npc-places.js rail) and the shelf's own parts. Night and neon; the colour of the
+/* 2026-12-24 Custom Build: the places on the left (ui/npc-places.js rail) and the shelf of his cards. Night and neon; the colour of the
    character shown (pink Female, blue Male) comes from .lkb's --lkb-c */
 /* 2026-12-24 (the owner: "all the categories, like hands and jewelry, better in a frame, highlighted, very nice, so we can differentiate straight away"):
    each group is a frame of its own with a lit header (its picture, its name, the arrow of a drop-down); its places are inside the same frame */
@@ -15,11 +15,11 @@
 .nlp-ghb em{display:block;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:650 10.5px/1.15 var(--font-ui,inherit);letter-spacing:0;text-transform:none;color:var(--cyan-hi,#8AF4FB)}
 .nlp-ghb:hover{background-color:rgba(var(--lkb-c,255,79,154),.20);box-shadow:inset 0 0 0 1px rgba(var(--lkb-c,255,79,154),.85),inset 0 1px 0 rgba(255,255,255,.14)}
 .nlp-group:not(.shut) .nlp-ghb{border-radius:12px 12px 4px 4px;background:linear-gradient(100deg,rgba(var(--lkb-c,255,79,154),.62),rgba(var(--lkb-c,255,79,154),.26) 72%,rgba(255,255,255,.08))}
-.nlp-ghb:focus-visible,.nlp-ufh:focus-visible{outline:2px solid rgb(var(--lkb-c,255,79,154));outline-offset:1px}
+.nlp-ghb:focus-visible{outline:2px solid rgb(var(--lkb-c,255,79,154));outline-offset:1px}
 .nlp-chev{flex:none;width:13px;height:13px;transition:transform .24s var(--ease-out,ease)}
 .nlp-ghb .nlp-pic{width:30px;height:30px}
 .nlp-ghb .nlp-chev{box-sizing:border-box;width:17px;height:17px;padding:2.5px;border-radius:50%;background:rgba(255,255,255,.13)}
-.nlp-ghb[aria-expanded="true"] .nlp-chev,.nlp-ufh[aria-expanded="true"] .nlp-chev{transform:rotate(180deg)}
+.nlp-ghb[aria-expanded="true"] .nlp-chev{transform:rotate(180deg)}
 .nlp-rows{display:flex;flex-direction:column;gap:1px;padding:4px 3px}
 .lkb-slot.nlp-row{grid-template-columns:34px minmax(0,1fr) auto;min-height:38px;padding:2px 6px 2px 2px}
 .nlp-row .lkb-sl{font-size:12.5px;line-height:1.2;overflow-wrap:break-word;hyphens:auto}
@@ -36,23 +36,31 @@
 /* (a column of about 100 px: the group's name needs the whole width; its dot stays) */
 @container sto (min-width:820px) and (max-width:1059px){.nlp-ghb{gap:3px;padding:3px 4px 3px 6px}.nlp-ghb .nlp-pic{width:0;height:0;margin-left:-3px}.nlp-ghb .nlp-pic>svg{display:none}.nlp-ghb{position:relative}.nlp-ghb .nlp-pic{position:static}.nlp-ghb .nlp-pic .nlp-dot{top:3px;right:3px;width:7px;height:7px}}
 @container sto (max-width:819px){.nlp-ghb{gap:7px;min-height:42px;padding:4px 8px 4px 5px;font-size:11.5px}.nlp-ghb .nlp-pic{width:32px;height:32px}.nlp-ghb .nlp-chev{width:18px;height:18px;padding:3px;background:rgba(255,255,255,.13)}.nlp-ghb em{font-size:11px}}
-/* the shelf: the chips of the big list, the marks of its cards, the closed group "Not checked yet" */
+/* the shelf (2026-12-24, his list): one search on top, his chips, his cards: the picture over the place's icon (a picture that can't be read leaves the icon,
+   never an empty box), "18+" and "N IDs" on the picture, the lit card's code in its foot. Fixed sizes: a new drawing moves nothing */
 .nlp-chip.on{color:var(--dark,#1B0714)}
 .nlp-note{margin:0}
-.lkb-xmark{font:800 10px/1.2 var(--font-ui,inherit)}
-.lkb-cfoot .lkb-xmark.nlp-near{color:var(--amber,#FFB547);background:rgba(255,181,71,.14)}
-.lkb-cfoot .lkb-xmark.nlp-u{color:var(--ink-2,#E7DCF6);background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
-.lkb-cfoot .lkb-xmark.nlp-nonpc{color:var(--cyan,#2BE4F0);background:rgba(43,228,240,.12)}
+.nlp-said{color:var(--amber,#FFB547)}
+.nlp-wait{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 2px}
+.nlp-art>.lkb-ph,.nlp-art>svg{grid-area:1/1;width:100%;height:100%}
+.nlp-art:not(.bad)>.lkb-ph{visibility:hidden}
+.lkb-shelf .nlp-chips{flex-wrap:wrap;overflow:visible}
+/* 2026-12-24 Favourites: a button for each window with favourites (NPCs, Outfits, faces, ideas, the NPCs' tattoos) */
+.lkb-shelf .nlp-favwins{flex-wrap:wrap;overflow:visible}
+.nlp-favwins .nlp-chip{display:inline-flex;align-items:center;gap:5px}
+.nlp-favwins .nlp-chip svg{width:13px;height:13px;flex:none;color:#FFB34A;fill:currentColor}
+.nlp-favwins .nlp-chip b{opacity:.75;font-weight:600}
+.nlp-art>svg{display:block}
+.nlp-tile{content-visibility:auto;contain-intrinsic-size:auto 150px}
+.nlp-marks{position:absolute;left:4px;top:4px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;pointer-events:none}
+.nlp-marks>span{padding:1px 5px;border-radius:6px;font:800 9.5px/1.3 var(--font-ui,inherit);color:var(--ink,#FFF5FA);background:rgba(10,6,24,.78);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);white-space:nowrap}
+.nlp-marks .nlp-18{color:var(--dark,#1B0714);background:var(--amber,#FFB547)}
 .lkb-tile .nl-pic{width:100%;height:100%;border-radius:inherit;overflow:hidden}
-.lkb-tile .nl-pic .pic-by{font-size:8.5px}
-.nlp-ufold{margin-top:6px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.08));background:linear-gradient(170deg,rgba(255,255,255,.04),rgba(255,255,255,.01))}
-.nlp-ufold.open{box-shadow:inset 0 0 0 1px rgba(var(--lkb-c,255,79,154),.42)}
-.nlp-ufh{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;min-height:38px;padding:6px 10px;border-radius:12px;cursor:pointer;font:750 12.5px/1.25 var(--font-ui,inherit);color:var(--muted,#BBAEDB)}
-.nlp-ufh:hover{color:var(--ink,#fff);background:var(--tile-2,rgba(255,255,255,.05))}
-.nlp-ufold .nlp-unote{margin:0 10px 6px}
-.nlp-ufold .lkb-grid{padding:0 6px 6px}
-.nlp-ufold .lkb-more{margin:0 6px 8px}
+
+/* German and Russian names: cut with "…" before the number, never over it */
+.nlp-row .lkb-sl{min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-overflow:ellipsis}
+.nlp-row .lkb-n{flex:none;margin-left:2px}
 .lkg-box .nl-pic,.lkg-pic .nl-pic{width:100%;height:100%;border-radius:inherit;overflow:hidden}
-.lkg-box .nl-pic .pic-by,.lkg-pic .nl-pic .pic-by{font-size:7px}
-@media (forced-colors:active){.nlp-dot{background:Highlight;forced-color-adjust:none}.nlp-row.on{outline:2px solid Highlight}.lkb-xmark{outline:1px solid CanvasText}}
+
+@media (forced-colors:active){.nlp-dot{background:Highlight;forced-color-adjust:none}.nlp-row.on{outline:2px solid Highlight}.nlp-marks>span{outline:1px solid CanvasText}}
 @media (prefers-reduced-motion:reduce){.nlp-chev{transition:none}}

@@ -911,7 +911,7 @@ def _tokens(R, t):
         if g == 'id16':
             x = _hexid(s)
             h, st = x[:8], x[8:]
-            if st != '00000000' and h != '00000000' and (_known(h) or st in D['states']):
+            if st != '00000000' and h != '00000000' and (_known(h) or st in D['states'] or _list_known(h, st)):   # (2026-12-24: the big list's too)
                 R.add(at, 'id16', s, h=h, state=st, end=m.end())
         elif g == 'pair':
             a, sep, b = re.match(r'(?:0[xX])?([0-9a-fA-F]{8})[ \t]*([:/+])[ \t]*(?:0[xX])?([0-9a-fA-F]{8})', s).groups()
@@ -1047,22 +1047,47 @@ def _scan(text):
     return R, t
 
 
+def _set_item(kit, state):
+    """2026-12-24 (seen: a shared Roxy, "the game can't show 7 of them, the closest pieces go on"): the card of one piece of an outfit code, by the very rules of a code
+    pasted alone (read()): a code of the big list, a head's too, and a piece the game draws by its record are that very piece. None: no list knows it."""
+    inp = '0x' + kit.upper()
+    if not _known(kit):
+        return _list_item(inp, kit, state) if not _clothing(kit) and _list_known(kit, state) else None
+    it = _npc_item('code', inp, kit, state) if not _clothing(kit) else _item('code', inp, kit, state)
+    _drawn_too(it)
+    return _own_card(it, inp, kit, state)
+
+
+def _own_card(it, inp, h, state):
+    """2026-12-25 A CODE IS ITS OWN PIECE (found by pasting one code of every place in the real page: a fur hat, a vest, a helmet copied from its own card came back as
+    "a colour pattern, the game can't show it", or as another colour of it; every eleventh version of the big list): where the big list has this very version and the
+    game's record draws it, the card is that piece, not the colour pattern of the clothes site and not its closest one. A shop's own card of the same id stays."""
+    if (it['id'] != h or it['way'] not in ('shop', 'npc', 'owned')) and _list_exact(h, state):
+        li = _list_item(inp, h, state)
+        if li['way'] == 'npc':                           # (only by the game's record: a shop piece Wear it now can't put on stays as it is)
+            return li
+    return it
+
+
 def _set(nth, kits, code, name='', look=None, look_name=None, gone=False, problem='', parts=(), npc=None):
     """One outfit code as the page shows it (the module text, 'outfits'). 2026-12-23 (XO2, the whole look): 'parts' [{'code', 'rows': [one row
     as part_code's, 'how' the way it goes on: 'bb' 'lp' 'ink' 'cos' 'body']}], 'npc' (an NPC from IDs: its pieces) and 'leftNames' (what of it
     this version can't put on, each {'how', 'kind', 'id', 'name'}: never left out without a word)."""
     items, left, rows, names = [], 0, [], []
     for kit, state in kits[:SET_PIECES]:
-        if not _known(kit):
-            got = _kit_part(nth, kit)                    # (hair, a tattoo ... in an outfit code of another tool: as itself)
-            if got:
-                rows.append(got)
-            else:
-                left += 1                                # a piece no list here knows
-        elif kit not in _data()['id'] and kit not in _live()['tile'] and kit not in _live()['npc']:
-            items.append(_npc_item('code', '0x' + kit.upper(), kit, state))
+        it = _set_item(kit, state)
+        got = _kit_part(nth, kit) if it is None else None        # (hair, a tattoo ... in an outfit code of another tool: as itself)
+        if it is not None:
+            # (2026-12-25 a man's piece in a code made on Lucia, a mascot suit: "0 go on now, the game has no drawing data for it", while its card puts it on her)
+            if nth in (0, 1) and it.get('who') in (0, 1) and it['who'] != nth and it.get('id'):
+                import anywear as AW
+                if AW.goes(AW.way(nth, it['id'], it.get('state') or BASE)):
+                    it['here'] = nth
+            items.append(it)
+        elif got:
+            rows.append(got)
         else:
-            items.append(_item('code', '0x' + kit.upper(), kit, state))
+            left += 1                                    # a piece no list here knows
     if parts and nth in (0, 1):
         got, gone_ = _xo_parts(nth, parts)
         rows += got
@@ -1262,6 +1287,11 @@ def read(text, who=None, slot=None, limit=60):
     R, _ = _scan(text)
     todo, keys = [], set()
     for at, as_, inp, h, state, model, tag, _end in sorted(R.found, key=lambda x: x[0]):
+        if h and not _known(h) and not _clothing(h) and _list_known(h, state):
+            if (h, state) not in keys:                   # 2026-12-24 ANY PIECE: a code of the big list is a card that goes on
+                keys.add((h, state))
+                todo.append(('list', inp, h, state, None, None))
+            continue
         if h and (_is_part(h) or not _known(h) and not _clothing(h)):      # hair with its state behind it, and ids no list has: no cards of clothes
             if '0x' + h.upper() not in R.unknown:
                 R.unknown.append('0x' + h.upper())
@@ -1273,6 +1303,12 @@ def read(text, who=None, slot=None, limit=60):
                 continue
             keys.add(key)
             todo.append((as2, inp2, h2, st2, model2, tag2))
+    for u in list(R.unknown):                            # 2026-12-24 ANY PIECE: a code only the big list has is a card that goes on too
+        h = u[2:].lower()
+        if _list_known(h) and (h, None) not in keys:      # (a head part too: wearNow gives it to look_parts, engine/anywear.py)
+            keys.add((h, None))
+            todo.append(('list', u, h, None, None, None))
+            R.unknown.remove(u)
     if sets:                                             # (an outfit code is read above: said has the other kinds only)
         R.said = [c for c in R.said if not SG_OUTFIT.match(c)]
     if not todo and not sets and not R.said and not R.unknown and not R.npc and len(text.strip()) <= WORDS_MAX:
@@ -1282,8 +1318,11 @@ def read(text, who=None, slot=None, limit=60):
         if len(items) >= limit:                          # (more: what is left, before a template could fall onto a colour shown)
             left = len(todo) - k
             break
-        it = _npc_item(as_, inp, h, state, who) if h and not _clothing(h) \
+        it = _list_item(inp, h, state) if as_ == 'list' else _npc_item(as_, inp, h, state, who) if h and not _clothing(h) \
             else _item(as_, inp, h, state, model, tag)
+        _drawn_too(it)
+        if h and as_ != 'list' and not tag:               # (a colour named beside the code, the clothes site's: that colour)
+            it = _own_card(it, inp, h, state)
         key = (it['id'], it['state']) if h and it['id'] else ('m', it['model'], (it['colour'] or {}).get('name'), it['id'])
         if key not in seen:                              # a template and its colour, a model and its colour's id: one card
             seen.add(key)
@@ -1292,10 +1331,77 @@ def read(text, who=None, slot=None, limit=60):
             items.append(it)
     p = _person(text, R, bool(items or sets))
     parts = _parts(R, bool(p and p['rows'])) if R.unknown else []
-    listed = _listed(R)
+    listed = _listed(R)                                  # (2026-12-24: always [] now: the big list's codes are cards, _list_item)
     left += max(0, len(parts) - PARTS_MAX)
     return {'ok': True, 'items': items, 'more': left + unread, 'said': R.said, 'unknown': R.unknown, 'npc': R.npc, 'outfits': sets, 'person': p, 'parts': parts[:PARTS_MAX],
             'heard': _heard(R.unknown), 'listed': listed}
+
+
+def _list_known(h, state=None):
+    """2026-12-24 ANY PIECE: a code of the big list (allparts.known) that is no head part: 'g' it goes on, 'c' a stand-in goes on."""
+    import allparts
+    x = allparts.known(h, state)
+    return bool(x and x['how'] in ('g', 'c'))
+
+
+def _list_exact(h, state):
+    """The big list has this very version (its state, or the base one when none is named)."""
+    import allparts
+    x = allparts.piece(h, state)
+    return bool(x) and x['state'] == (state or BASE)
+
+
+def _list_item(inp, h, state):
+    """2026-12-24 ANY PIECE (the owner: "I want all the pieces to work"): a code of the big list as a card that goes on: its name, place, id,
+    state and 'use' {id, state, src, name}: the piece itself ('npc': the game's drawing record, engine/npcwear.py; 'shop': the shops sell
+    it), or for a code nobody has the game's record of (allparts how 'c') the piece that stands in for it ('near', its name in 'use')."""
+    import allparts
+    import drawings
+    x = allparts.known(h, state)
+    ref = allparts.piece(*allparts.near(h, state)['near']) if x['how'] == 'c' else allparts.piece(h, x['state'])
+    st = x['state']
+    src = 'npc' if drawings.has(ref['id']) and ref['state'] in drawings.states(ref['id']) else 'shop'
+    use = {'id': ref['id'], 'state': ref['state'], 'src': src, 'name': ref['name'], 'c': []}
+    who = x['who']
+    out = {'in': (inp or '')[:80], 'as': 'item', 'id': h, 'state': st, 'named': state is not None, 'model': (ref or {}).get('model') or None, 'style': None,
+           'name': x['name'] or ref['name'], 'body': WHO[who] if who in (0, 1) else 'other', 'who': who,
+           'place': {'cat': x['place'], 'slot': ref['slot'] or None, 'where': x['label']}, 'colour': None, 'template': False, 'pic': None,
+           'credit': None, 'url': None, 'way': 'npc' if x['how'] == 'g' and src == 'npc' else 'shop' if x['how'] == 'g' else 'near', 'why': None, 'use': use,
+           'colours': [{'id': h, 'state': st, 'name': None, 'c': [], 'way': 'npc'}] if x['how'] == 'g' and src == 'npc' else [], 'like': []}
+    if x['adult']:
+        out['adult'] = True
+    return out
+
+
+def _drawn_too(it):
+    _drawn_one(it)
+    if it.get('id') and re.fullmatch(r'[a-z0-9]+(?:_[a-z0-9]+){3,}', it.get('name') or ''):       # (a file's name is no name for a user: the word of its card)
+        import allparts
+        x = allparts.piece(it['id'], it.get('state') or BASE)
+        if x and x['name']:
+            it['name'] = x['name']
+    if it.get('template') and it.get('way') not in ('shop', 'npc'):    # a template: another colour of its model that the game draws by its record
+        import drawings
+        for c in it.get('colours') or []:
+            st = c.get('state') or BASE
+            if c.get('id') and drawings.has(c['id']) and st in drawings.states(c['id']):
+                it['way'], it['why'] = 'same', None            # (this colour can't show; the same style in that colour can: anypiece's 'same')
+                it['use'] = {'id': c['id'], 'state': st, 'src': 'npc', 'name': c.get('name') or it.get('name') or '', 'c': list(c.get('c') or [])}
+                c['way'] = 'npc'
+                break
+
+
+def _drawn_one(it):
+    """2026-12-24 ANY PIECE: a card of another list whose piece cannot show by the shops or the 142 NPC pieces, but has the game's drawing
+    record in that way of wearing (engine/drawings.py), goes on that way ('npc', the piece itself in 'use')."""
+    import drawings
+    h = it.get('id')
+    if not h or it.get('way') in ('shop', 'npc', 'owned') or it.get('template'):
+        return                                           # ('owned': a story piece, a hideout watch ...: only a save that has it, never by a record)
+    st = it.get('state') or BASE
+    if drawings.has(h) and st in drawings.states(h):
+        it['way'], it['why'] = 'npc', None
+        it['use'] = {'id': h, 'state': st, 'src': 'npc', 'name': it.get('name') or '', 'c': []}
 
 
 def _on_list(h):
@@ -1318,7 +1424,7 @@ def _listed(R):
     out, left = [], []
     for u in R.unknown:
         x = allparts.known(u[2:].lower())
-        (out if x else left).append(x or u)
+        (out if x and x['how'] not in ('g', 'c') else left if not x else []).append(x or u)
     R.unknown = left
     return out[:LISTED_MAX]
 
@@ -1353,7 +1459,10 @@ def here(r, say):
                 if x['id'] and (x is not it or it['way'] != 'other'):       # no way named: that save's own
                     want[it['who']].setdefault(x['id'], it['state'] if x is it and it['named'] else None)
     got = {n: say(n, list(v.items())) for n, v in want.items() if v}
-    lone = [it for it in every if it['id'] and it['way'] == 'none' and it['model'] is None and it['who'] is not None and (got.get(it['who']) or {}).get(it['id'], (None, 'none'))[1]]
+    import npcwear
+    drawn = lambda it: it['way'] == 'npc' and it['id'] not in npcwear.PIECES                    # noqa: E731  (2026-12-24: a drawn piece of any body)
+    lone = [it for it in every if it['id'] and (it['way'] == 'none' and it['model'] is None or drawn(it)) and it['who'] is not None
+            and (got.get(it['who']) or {}).get(it['id'], (None, 'none'))[1]]
     for n in (0, 1):                                     # a piece no list tells whose it is: whoever wears it in this save
         mine = [it for it in lone if it['who'] == 1 - n]
         for k, (st, why) in (say(n, [(it['id'], it['state'] if it['named'] else None) for it in mine]) if mine else {}).items():
@@ -1362,6 +1471,12 @@ def here(r, say):
                 for it in mine:
                     if it['id'] == k:
                         it['who'], it['body'] = n, WHO[n]
+    import anywear
+    import wear_now
+    for it in every:                                     # (2026-12-24: a drawn piece the open save refuses for a reason no record goes around)
+        why = ((got.get(it['who']) or {}).get(it['id']) or (None, None))[1]
+        if drawn(it) and why and why not in anywear.BY_RECORD:
+            it['way'], it['why'], it['use'] = 'owned' if why in wear_now.ONLY_OWNED else 'none', why, None
     for it in every:
         g = got.get(it['who']) or {}
         for x in (*it['colours'], *it['like'], *([it['use']] if it['use'] else [])):

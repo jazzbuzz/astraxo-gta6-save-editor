@@ -52,7 +52,7 @@ window.AnyPiece = ctx => {
   let catching = false;
   try { catching = window.localStorage?.getItem(KEY) === '1'; } catch { catching = false; }
   let catchNo = false, armed = true, lastSeen = '', clipBusy = false;
-  function fresh() { return {text:'', busy:false, error:'', res:null, run:0, ask:null, said:new Map(), all:'', file:'', plain:new Set(), tip:null, typed:null}; }   // plain: the outfits put on without their character
+  function fresh() { return {text:'', busy:false, error:'', res:null, run:0, ask:null, said:new Map(), all:'', file:'', plain:new Set(), tip:null, typed:null, on:new Map(), list:new Map()}; }   // (on: a whole body's card, on whom it is now; list: its list open or closed)   // plain: the outfits put on without their character
   const w = k => { const v = t(k); return typeof v === 'string' ? v : ''; };
   const W = (k, v) => esc(v ? tv(k, v) : w(k));
   const whoName = n => (ctx.who || ['Lucia', 'Jason'])[n === 1 ? 1 : 0];
@@ -71,8 +71,8 @@ window.AnyPiece = ctx => {
   function clean(it) {
     const way = WAYS.has(it?.way) ? it.way : 'none';
     return {in:str(it.in, 80), as:str(it.as, 12), id:hx(it.id), state:hx(it.state), model:str(it.model), style:str(it.style, 60), name:str(it.name, 80),
-      body:['lucia', 'jason'].includes(it.body) ? it.body : 'other', who:it.who === 0 || it.who === 1 ? it.who : null,
-      cat:/^[a-z]{1,12}$/.test(String(it.place?.cat || '')) ? it.place.cat : 'other', slot:hx(it.place?.slot) || '', colour:it.colour && typeof it.colour === 'object' ? {name:str(it.colour.name, 24), c:cols(it.colour.c)} : null,
+      body:['lucia', 'jason'].includes(it.body) ? it.body : 'other', who:it.who === 0 || it.who === 1 ? it.who : null, here:it.here === 0 || it.here === 1 ? it.here : null,      // (here: a piece of the other one that goes on this one too)
+      cat:/^[a-z]{1,12}$/.test(String(it.place?.cat || '')) ? it.place.cat : 'other', key:/^x:[a-z0-9-]{1,40}$/.test(String(it.place?.cat || '')) ? it.place.cat : '', slot:hx(it.place?.slot) || '', colour:it.colour && typeof it.colour === 'object' ? {name:str(it.colour.name, 24), c:cols(it.colour.c)} : null,
       template:!!it.template, pic:/^[a-z0-9_]{1,48}$/.test(String(it.pic || '')) ? it.pic : '', credit:str(it.credit, 60), url:/^https:\/\/six\.mics\.dev\/[^\s"'<>]{0,300}$/.test(String(it.url || '')) ? it.url : '',
       way, why:/^[a-z_]{1,32}$/.test(String(it.why || '')) ? it.why : '', use:useOf(it.use), adult:it.adult === true,
       colours:(Array.isArray(it.colours) ? it.colours : []).filter(c=>hx(c?.id)).slice(0, 40).map(c=>({id:c.id, state:hx(c.state) || BASE, name:str(c.name, 24), c:cols(c.c), way:WAYS.has(c.way) ? c.way : 'none'})),
@@ -102,34 +102,56 @@ window.AnyPiece = ctx => {
   const kitsOf = s => Object.fromEntries(Object.entries(s && typeof s === 'object' ? s : {}).filter(([k, v])=>hx(k) && hx(v)).slice(0, 60));
   const cleanRow = x => ({kind:x.kind, who:x.who === 0 || x.who === 1 ? x.who : null, how:HOWS.has(x.how) ? x.how : '', id:/^[a-z0-9-]{1,48}$/.test(String(x.id || '')) ? x.id : '', name:str(x.name, 80), from:(Array.isArray(x.from) ? x.from : []).map(y=>str(y, 60)).filter(Boolean).slice(0, 3),
     more:Math.max(0, Math.floor(Number(x.more) || 0)), look:/^[a-z0-9_]{1,64}$/.test(String(x.look || '')) ? x.look : '', shape:x.kind === 'sliders' ? kitsOf(x.shape) : null, n:Math.max(0, Math.floor(Number(x.n) || 0)), whole:x.whole === true,
-    what:['tattoo', 'makeup'].includes(x.what) ? x.what : '', part:/^[a-z]+$/.test(String(x.part || '')) ? x.part : ''});   // (2026-12-23 part_code.py: what a tattoo or skin piece is, and where)
+    what:['tattoo', 'makeup'].includes(x.what) ? x.what : '', part:/^[a-z]+$/.test(String(x.part || '')) ? x.part : '',   // (2026-12-23 part_code.py: what a tattoo or skin piece is, and where)
+    why:x.whole === true && WHYS.has(x.why) && (x.who === 0 || x.who === 1) ? x.why : '', known:x.whole === true ? str(x.known, 60) : ''});   // (2026-12-24 a whole body: why it is for that one, and the body we know)
   // a body as one line of text (ui/body-code.js reads ours and Save Garage's): its sliders are the whole body, its hair and tattoos go with it.
   // -> [the parts of every code read, the codes that stay with "Paste a code" (a car, a look, a body code with a mistake: it says which)]
-  const BODY = /^(?:AX|SG)BODY\d/i, HAIR_OF = {style:'hair', colour:'colour', beard:'beard', beardColour:'beardColour', brows:'brows', lashes:'lashes'};
+  // 2026-12-24 (the owner: "it depends if it's for male or female. It will tell us something smart"): ours (XOBODY1) too, and for whom it is
+  // (ctx.bodyWhose, ui/body-code.js whose: the code, the words of the message, a body we know; never a guess from the numbers)
+  const BODY = /^(?:AX|X[O0]|SG)BODY\d/i, HAIR_OF = {style:'hair', colour:'colour', beard:'beard', beardColour:'beardColour', brows:'brows', lashes:'lashes'};
+  const WHYS = new Set(['code', 'text', 'game', 'players', 'near', 'with']);
+  function whoseBody(r, text, c) {
+    let v = null;
+    try { v = ctx.bodyWhose ? ctx.bodyWhose(r, text, c) : null; } catch { v = null; }
+    if (!v || typeof v !== 'object') { const w = r.who === 0 || r.who === 1 ? r.who : window.BodyCode?.whom?.(text, c) ?? null; v = {who:w, why:r.who === 0 || r.who === 1 ? 'code' : w === null ? '' : 'text', name:''}; }
+    const who = v.who === 0 || v.who === 1 ? v.who : null;
+    return {who, why:who === null || !WHYS.has(v.why) ? '' : v.why, known:str(v.name, 60)};
+  }
   function bodyParts(text, said) {
     const parts = [], rest = [];
-    for (const c of said) {
+    for (const [k, c] of said.entries()) {
       const r = BODY.test(c) && ctx.parts && ctx.bodyCode ? ctx.bodyCode(c) || (parts.length ? null : ctx.bodyCode(text)) : null;
       if (!r) { rest.push(c); continue; }
-      const put = (kind, how, id, more = {}) => parts.push({code:id ? '0x' + id.toUpperCase() : '', rows:[cleanRow({kind, who:r.who, how, id, ...more})]});
-      if (r.n) put('sliders', 'body', '', {name:r.name, shape:r.shape, n:r.n, whole:true});
+      const v = whoseBody(r, text, c), src = 'b' + k;
+      const put = (kind, how, id, more = {}) => parts.push({code:id ? '0x' + id.toUpperCase() : '', src, rows:[cleanRow({kind, who:v.who, how, id, ...more})]});
+      if (r.n) put('sliders', 'body', '', {name:r.name, shape:r.shape, n:r.n, whole:true, why:v.why, known:v.known});
       for (const [k, id] of Object.entries(r.hair || {})) if (HAIR_OF[k] && hx(id)) put(HAIR_OF[k], 'bb', id);
       for (const id of r.tattoos || []) if (hx(id)) put('tattoo', 'ink', id);
     }
     return [parts, rest];
+  }
+  // ... a body nothing else names, in a text with other things that are all for one of them (an outfit for Jason): for that one too
+  function withOthers(R) {
+    const open = R.parts.filter(p=>p.src && p.rows[0]?.whole && p.rows[0].who === null); if (!open.length) return;
+    const of = new Set([...R.items.map(target), ...R.sets.filter(o=>!o.problem).map(o=>o.who), ...(R.person?.rows || []).map(r=>r.n), ...R.parts.filter(p=>!p.src).flatMap(p=>p.rows.map(x=>x.who))].filter(x=>x === 0 || x === 1));
+    if (of.size !== 1) return;
+    const n = [...of][0];
+    for (const p of R.parts) if (open.some(q=>q.src === p.src)) p.rows = p.rows.map(x=>({...x, who:n, ...(x.whole ? {why:'with'} : {})}));
   }
   const cleanPart = p => ({code:/^0x[0-9A-F]{8}$/.test(String(p?.code || '')) ? p.code : '', rows:(Array.isArray(p?.rows) ? p.rows : []).filter(x=>x && Object.hasOwn(PKIND, x.kind)).slice(0, 4).map(cleanRow)});
   const sideNow = () => ctx.side ? (ctx.side() === 1 ? 1 : 0) : 0;
   const partRow = p => p.rows.find(x=>x.how && (x.who === null || x.who === sideNow())) || p.rows.find(x=>x.how) || p.rows.find(x=>x.who === sideNow()) || p.rows[0];
   const partSide = x => x.who === null ? sideNow() : x.who;
   // whom a piece goes on: its own character; a piece of another body: the character its closest piece is for (its style's body)
-  const target = it => it.who !== null ? it.who : /_(?:mr1|mb1|mo1)_/.test(it.style) ? 1 : /_(?:fr1|fb1|fo1)_/.test(it.style) ? 0 : null;
+  // (2026-12-25 a card of the big list that fits both of them, a fox's head: whoever is open. Its code was read, and there was no button to put it on)
+  const forAny = it => it.who === null && !!it.key && !!it.use;
+  const target = it => it.who !== null ? it.who : /_(?:mr1|mb1|mo1)_/.test(it.style) ? 1 : /_(?:fr1|fb1|fo1)_/.test(it.style) ? 0 : forAny(it) ? sideNow() : null;
   // what goes on: the piece itself where the game shows it (in the way the engine says it is worn), else its closest piece that does
   const locked = it => !!ctx.locked?.(it);                 // 2026-12-24 an 18+ piece while the 18+ switch is off: it says so, without its name, and stays off
   const wearable = it => locked(it) ? null : CAN.has(it.way) && it.id ? {id:it.id, state:(it.use?.id === it.id && it.use.state) || it.state || BASE, src:it.way, name:it.name, c:it.colour?.c || []} : it.use;
 
-  // 2026-12-24 a piece the game is not known to show, but that the big list has: its card puts it on (the figure only, or its closest piece)
-  const onList = it => { if (!it?.id || wearable(it) || !ctx.card || !ctx.press) return null; const n = target(it) ?? sideNow(), c = ctx.card(n, it.id); return c ? {...c, n:c.who ?? n} : null; };
+  // 2026-12-24 a piece the shops do not have, but the big list has: its card puts it on
+  const onList = it => { if (!it?.id || wearable(it) || !ctx.card || !ctx.press) return null; const n = target(it) ?? sideNow(), c = ctx.card(n, it.id, it.state); return c ? {...c, n:c.who ?? n} : null; };
   const cleanListed = x => ({in:str(x.code, 80), as:'item', id:hx(x.id), state:hx(x.state) || BASE, model:'', style:'', name:str(x.name, 80), body:x.who === 0 ? 'lucia' : x.who === 1 ? 'jason' : 'other', who:x.who === 0 || x.who === 1 ? x.who : null,
     cat:'other', slot:'', colour:null, template:false, pic:'', credit:'', url:'', way:'none', why:'', use:null, colours:[], like:[], listed:true, adult:x.adult === true, body_:x.how === 'b'});      // (body_: a part of an NPC's own body)
 
@@ -140,7 +162,7 @@ window.AnyPiece = ctx => {
     const run = ++S.run;
     text = String(text || '').slice(0, MAX_TEXT);
     if (!text.trim()) { S.res = null; S.error = ''; ctx.render(); return null; }
-    S.busy = true; S.error = ''; S.ask = null; S.said.clear(); S.all = ''; ctx.render();
+    S.busy = true; S.error = ''; S.ask = null; S.said.clear(); S.on.clear(); S.list.clear(); S.all = ''; ctx.render();
     let r = null, err = '';
     const body = {text, who:ctx.side ? ctx.side() : null, limit:60, save:ctx.file ? ctx.file() : ''};
     try { r = ctx.MOCK ? (window.SaveDemoAnyPiece ? window.SaveDemoAnyPiece(body) : null) : await ctx.request('any_piece', body); }
@@ -154,6 +176,7 @@ window.AnyPiece = ctx => {
       said, unknown:(Array.isArray(r.unknown) ? r.unknown : []).filter(x=>/^0x[0-9A-F]{8}$/.test(String(x))).slice(0, 12),
       heard:(Array.isArray(r.heard) ? r.heard : []).filter(x=>x && /^0x[0-9A-F]{8}$/.test(String(x.code)) && ['norecord', 'typo', 'misread'].includes(x.why)).slice(0, 12).map(x=>({code:x.code, said:str(x.said, 80), why:x.why, like:/^0x[0-9A-F]{8}$/.test(String(x.like)) ? x.like : ''})),
       person:cleanPerson(r.person), parts:[...bodies, ...(Array.isArray(r.parts) ? r.parts : []).slice(0, 24).map(cleanPart).filter(p=>p.rows.length)], npc:(Array.isArray(r.npc) ? r.npc : []).filter(x=>x && typeof x.model === 'string').slice(0, 6).map(x=>({model:str(x.model, 64), label:str(x.label, 40), outfit:Number.isInteger(x.outfit) ? x.outfit : null})), from};
+    withOthers(S.res);
     if (from === 'catch' && !found(S.res)) { S.res = null; ctx.render(); return null; }   // what was copied was no piece: nothing shows
     ctx.render();
     return S.res;
@@ -185,7 +208,7 @@ window.AnyPiece = ctx => {
     if (!sure && n !== open) { S.ask = {i}; ctx.render(); later(() => ctx.find?.(`#${P}-yes`)?.focus?.({preventScroll:true})); return; }
     S.ask = null;
     let r;
-    try { r = use ? await ctx.wear(n, use, it) : await ctx.press(n, it.id); } catch (e) { r = {ok:false, why:ctx.errorText ? ctx.errorText(e) : ''}; }
+    try { r = use ? await ctx.wear(n, use, it) : await ctx.press(n, it.id, it.state); } catch (e) { r = {ok:false, why:ctx.errorText ? ctx.errorText(e) : ''}; }
     if (S.res?.items?.[i] !== it) return;                    // (another text was read meanwhile)
     went(i, n, r);
     const noFig = ctx.noFig?.(n, use ? use.id : it.id) ? w('apNoFig') : '', text = [r?.text || tv('apDone', {who:whoName(n), button:gen()}), noFig].filter(Boolean).join(' ');
@@ -211,7 +234,7 @@ window.AnyPiece = ctx => {
     const did = S.tip?.did || [], key = u ?? did.at(-1)?.key, at = did.findIndex(x=>x.key === key), n = did[at]?.n, back = at < 0 ? [] : did.filter((x, j)=>j >= at && x.n === n);
     const steps = back.filter(x=>x.step).length, keys = new Set(back.map(x=>x.key));
     if (S.tip) S.tip.did = did.filter(x=>!back.includes(x));
-    for (const k of [...S.said.keys()]) if (keys.has(String(k))) S.said.delete(k);
+    for (const k of [...S.said.keys()]) if (keys.has(String(k))) { S.said.delete(k); S.on.delete(String(k)); }
     return {n, steps, bodies:back.map(x=>x.body).filter(Boolean).reverse()};
   }
   // the cards of the tip that still wait for something (an answer, Keep it)
@@ -222,7 +245,7 @@ window.AnyPiece = ctx => {
   const lookFor = o => o.look && (!ctx.hasLook || ctx.hasLook(o.who === 1 ? 1 : 0, o.look.id)) ? o.look : null;
   function setOf(o, k) {
     const n = o.who === 1 ? 1 : 0, look = S.plain.has(k) ? null : lookFor(o), has = new Set(o.items.map(it=>it.id)), all = look ? ctx.lookOwn?.(n, look.id) : null, own = all?.size && [...all].every(id=>has.has(id)) ? all : new Set();
-    const rows = o.items.filter(it=>!own.has(it.id)).map(it=>({it, use:wearable(it)})), ok = rows.filter(x=>x.use && target(x.it) === n), real = x => CAN.has(x.it.way) && x.it.id === x.use.id;
+    const rows = o.items.filter(it=>!own.has(it.id)).map(it=>({it, use:wearable(it)})), ok = rows.filter(x=>x.use && (target(x.it) === n || x.it.here === n)), real = x => CAN.has(x.it.way) && x.it.id === x.use.id;
     const seen = new Set(ok.filter(real).map(x=>x.use.id)), near = ok.filter(x=>!real(x) && !seen.has(x.use.id) && !!seen.add(x.use.id));
     // 2026-12-23 (XO2, the whole look): its parts and its NPC from IDs too, unless only the clothes are wanted (S.plain); what this version
     // can't put on (leftNames) is named with the rest that stays out
@@ -245,13 +268,13 @@ window.AnyPiece = ctx => {
     if (ctx.blocked?.()) { S.said.set(key, {kind:'bad', text:w('apBusy')}); ctx.render(); return; }
     const v = setOf(o, k), look = !S.plain.has(k) || !(v.list.length + v.parts.length) ? lookFor(o) : null;
     let r;
-    try { r = await ctx.wearSet(v.n, {list:v.list, left:v.left, ids:o.items.map(it=>it.id).filter(Boolean), look:look ? look.id : '', name:o.name, ...(v.parts.length ? {parts:v.parts} : {}), ...(v.npc ? {npc:v.npc} : {}), ...(v.skin ? {skin:true} : {}), ...(v.without.length ? {without:v.without} : {})}); } catch (e) { r = {ok:false, why:ctx.errorText ? ctx.errorText(e) : ''}; }
+    try { r = await ctx.wearSet(v.n, {list:v.list, left:v.left, ids:o.items.map(it=>it.id).filter(Boolean), codes:o.items.map(it=>String(it.in || '').toLowerCase().replace(/^0x/, '')).filter(c=>/^[0-9a-f]{8}$/.test(c)), look:look ? look.id : '', name:o.name, ...(v.parts.length ? {parts:v.parts} : {}), ...(v.npc ? {npc:v.npc} : {}), ...(v.skin ? {skin:true} : {}), ...(v.without.length ? {without:v.without} : {})}); } catch (e) { r = {ok:false, why:ctx.errorText ? ctx.errorText(e) : ''}; }
     if (setNow(k) !== o) return;
     went(key, v.n, r);
     const many = Number.isFinite(Number(r?.n)) && r?.n !== undefined ? Number(r.n) : v.list.length + v.parts.length;
     const G = groups(v, o), cos = (Array.isArray(r?.costume) ? r.costume : G.cos).map(String), out = (Array.isArray(r?.miss) ? r.miss : G.out).map(String);   // (what the studio really put on: the same groups)
     const all = many + (look ? v.own.size : 0), isNow = look && !(o.without || []).length ? tv('apIsNow', {who:whoName(v.n), name:look.name}) : '';   // (2026-12-23: the person, and the clothes that came with them)
-    const done = [isNow, all > 1 ? tv('apAllDone', {n:all, button:gen()}) : tv('apDone', {who:whoName(v.n), button:gen()})].filter(Boolean).join(' ');
+    const done = r?.person ? tv('wnOnePut', {name:r.person, button:gen()}) : [isNow, all > 1 ? tv('apAllDone', {n:all, button:gen()}) : tv('apDone', {who:whoName(v.n), button:gen()})].filter(Boolean).join(' ');
     S.said.set(key, r?.ok ? {kind:'ok', costume:cos.length > 0, text:[done, cos.length ? tv('apCostume', {list:cos.join(', '), button:w('wnOutfit')}) : '', out.length ? tv('apStaysOut', {list:out.join(', ')}) : '', String(r?.note || '')].filter(Boolean).join(' ')}
       : {kind:'bad', text:String(r?.why || w('apFail'))});
     ctx.render();
@@ -269,20 +292,33 @@ window.AnyPiece = ctx => {
     ctx.render();
   }
   // hair, a beard, a tattoo, the body's sliders: into the look like a piece (the Look builder's takeParts); 'body': its whole character
-  async function wearPart(i, sure = false) {
+  async function wearPart(i, sure = false, to = null) {
     const p = S.res?.parts?.[i], x = p && partRow(p), key = 'q' + i;
     if (!x || !(x.how ? ctx.parts : x.look && ctx.person)) return;
     if (ctx.blocked?.()) { S.said.set(key, {kind:'bad', text:w('apBusy')}); ctx.render(); return; }
-    const n = partSide(x);
-    if (x.how && !sure && n !== sideNow()) { S.ask = {part:i}; ctx.render(); later(() => ctx.find?.(`#${P}-yes`)?.focus?.({preventScroll:true})); return; }
+    const n = to === 0 || to === 1 ? to : partSide(x);
+    if (x.how && !sure && n !== sideNow() && !x.why) { S.ask = {part:i}; ctx.render(); later(() => ctx.find?.(`#${P}-yes`)?.focus?.({preventScroll:true})); return; }   // (a body we know is for that one: no question)
     S.ask = null;
     let r;
     try { r = x.how ? await ctx.parts(n, [x]) : await ctx.person(n, x.look, {name:x.from[0] || ''}); } catch (e) { r = {ok:false, why:ctx.errorText ? ctx.errorText(e) : ''}; }
     if (S.res?.parts?.[i] !== p) return;
     if (r?.ok && !x.how && TIP) { close(); ctx.render(); return; }
     tell(key, n, r);
+    if (x.whole) { if (r?.ok) S.on.set(key, n); else S.on.delete(key); }      // (a whole body: on whom it is now, for its card)
     if (r?.ok && slim([r.text || tv('wnTook', {name:partName(x), who:whoName(n)})])) return;
     ctx.render();
+  }
+  // 2026-12-24 "Put it on Lucia instead": the body comes off here (exactly what was there comes back) and goes on the other one; the studio turns.
+  // Its Undo then gives the other one's body back too
+  async function moveBody(i) {
+    const key = 'q' + i, p = S.res?.parts?.[i], x = p && partRow(p), on = S.on.get(key);
+    if (!TIP || !x?.whole || on === undefined || !S.tip?.did.some(d=>d.key === key && d.body)) return;
+    if (ctx.blocked?.()) { S.said.set(key, {kind:'bad', text:w('apBusy')}); ctx.render(); return; }
+    const b = takeBack(key);
+    if (b.steps) ctx.undo?.(b.steps, b.n);
+    for (const body of b.bodies) body();
+    await wearPart(i, true, 1 - on);
+    if (S.res?.parts?.[i] === p) first();
   }
   function tell(key, n, r) {      // what happened with a part, in its card; the tip keeps what its Undo needs
     went(key, n, r);
@@ -387,22 +423,21 @@ window.AnyPiece = ctx => {
   const dots = c => cols(c).map(v=>`<i class="ap-dot" style="background:${v}"></i>`).join('');
   function card(it, i) {
     const list = onList(it), n = list ? list.n : target(it), use = wearable(it), off = !!ctx.blocked?.() || S.busy, said = S.said.get(i), [kind, text] = line(it);
-    const pic = locked(it) ? '' : (it.id && it.body !== 'other' ? ctx.pic?.(it.who, it.id, ICON[it.cat] || 'hanger') : '') || (ctx.picBox ? ctx.picBox('g', {pic:it.pic, credit:it.credit || ctx.credit, icon:ICON[it.cat] || 'hanger', square:true}) : '');
-    const place = (t('wardGroup') || {})[it.cat] || (t('wardGroup') || {}).other || '';
+    const pic = locked(it) ? '' : (it.id && (it.body !== 'other' || forAny(it)) ? ctx.pic?.(forAny(it) ? n : it.who, it.id, ICON[it.cat] || 'hanger') : '') || (ctx.picBox ? ctx.picBox('g', {pic:it.pic, credit:it.credit || ctx.credit, icon:ICON[it.cat] || 'hanger', square:true}) : '');
+    const place = it.key && ctx.placeName?.(it.key) || (t('wardGroup') || {})[it.cat] || (t('wardGroup') || {}).other || '';
     // 2026-12-23 (#36, first-time users: "For Lucia" beside "can't show this one"): a piece that can't go on says only why
-    const who = kind === 'bad' || list && it.who === null ? '' : it.body === 'other' ? w('apOtherBody') : tv('apFor', {who:whoName(it.who)});
+    const who = kind === 'bad' || (list || forAny(it)) && it.who === null ? '' : it.body === 'other' ? w('apOtherBody') : tv('apFor', {who:whoName(it.who)});
     const colours = it.colours.length > 1 ? `<div class="ap-cols" role="group" aria-label="${W('apColours')}"><small class="ap-colsh">${W('apColours')}</small>${it.colours.slice(0, 24).map((c, k)=>`<button type="button" class="ap-col${c.id === it.id ? ' on' : ''}${CAN.has(c.way) ? ' shows' : ''}" id="${P}-col-${i}-${k}" data-action="apColour" data-i="${i}" data-k="${k}" aria-pressed="${c.id === it.id}" title="${esc((c.name || hex(c.id)) + (CAN.has(c.way) ? ' · ' + w('apShop') : ''))}" ${off ? 'disabled' : ''}>${dots(c.c) || '<i class="ap-dot"></i>'}</button>`).join('')}</div>` : '';
     const like = it.like.length && !CAN.has(it.way) ? `<div class="ap-like"><small>${W('apLike')}</small>${it.like.slice(0, 4).map((c, k)=>`<button type="button" class="ap-lk" id="${P}-lk-${i}-${k}" data-action="apLike" data-i="${i}" data-k="${k}" ${off ? 'disabled' : ''}>${esc(c.name || hex(c.id))}</button>`).join('')}</div>` : '';
     const ask = S.ask && S.ask.i === i ? `<div class="ap-ask" role="alertdialog" aria-label="${W('apAsk', {who:whoName(n)})}"><p>${W('apAsk', {who:whoName(n)})}</p><button type="button" class="ap-btn main" id="${P}-yes" data-action="apYes" data-i="${i}">${ctx.icon('check')}<span>${W('apYes')}</span></button><button type="button" class="ap-btn" id="${P}-no" data-action="${TIP ? 'apClose' : 'apNo'}" data-u="${i}">${W('apNo')}</button></div>` : '';
     const btns = TIP && (ask || said?.kind === 'ok') ? '' : [use && n !== null ? `<button type="button" class="ap-btn main" id="${P}-wear-${i}" data-action="apWear" data-i="${i}" ${off ? 'disabled' : ''}>${ctx.icon('plus')}<span>${W(CAN.has(it.way) ? 'apWear' : 'apWearUse', {who:whoName(n)})}</span></button>` : list ? `<button type="button" class="ap-btn main" id="${P}-wear-${i}" data-action="apWear" data-i="${i}" ${off ? 'disabled' : ''}>${ctx.icon('plus')}<span>${W(list.how === 'u' ? 'apOnFig' : 'apWear', {who:whoName(n)})}</span></button>` : '',
       it.use && !CAN.has(it.way) ? `<button type="button" class="ap-btn" id="${P}-use-${i}" data-action="apUse" data-i="${i}" ${off ? 'disabled' : ''}>${W('apUse')}</button>` : '',
       it.id ? copyBtn(`${P}-copy-${i}`, `data-i="${i}"`, xoItem(it), hex(it.id)) : ''].join('');
-    const credit = it.credit ? (it.url ? `<a class="ap-credit" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(it.credit)}</a>` : `<span class="ap-credit">${esc(it.credit)}</span>`) : '';
     const msg = said ? saidLine(said, i) : '';
     return `<article class="ap-card ap-w-${it.way}${said?.kind === 'ok' ? ' done' : ''}" id="${P}-c-${i}" data-way="${it.way}">${pic ? `<div class="ap-pic">${pic}</div>` : ''}<div class="ap-body">`
       + `<b class="ap-name">${esc(locked(it) ? hex(it.id) : it.name || hex(it.id) || it.model)}</b><small class="ap-sub">${esc([who, place, it.colour?.name].filter(Boolean).join(' · '))}</small>`
       + `${i === 0 && S.tip?.moved && !ask ? `<p class="ap-note ap-moved" id="${P}-moved" role="status">${ctx.icon('info')}<span>${W('apMoved', {name:it.name || hex(it.id), to:w('wnG_' + S.tip.moved.to), from:w('wnG_' + S.tip.moved.from)})}</span></p>` : ''}${it.template ? `<p class="ap-note">${W('apTemplate')}</p>` : ''}<p class="ap-way ${kind}">${ctx.icon(kind === 'ok' ? 'check' : kind === 'warn' ? 'info' : 'alert')}<span>${esc(text)}</span></p>`
-      + `${colours}${like}<div class="ap-acts">${btns}</div>${ask}${msg}${credit}</div></article>`;
+      + `${colours}${like}<div class="ap-acts">${btns}</div>${ask}${msg}</div></article>`;
   }
   // what happened, and in the tip its two buttons: take it back, or fine
   // (u: the card. Two cards of the tip can both be on: each has its own two, the newest one the ids the keyboard goes to)
@@ -414,7 +449,7 @@ window.AnyPiece = ctx => {
     if (o.problem) return `<article class="ap-set bad" id="${P}-s-${k}"><p class="ap-said bad" role="alert">${ctx.icon('alert')}<span><b class="ap-name">${esc(o.code.length > 24 ? o.code.slice(0, 22) + '…' : o.code)}</b> ${esc(ctx.why?.(o.problem) || w('apNothing'))}</span></p></article>`;
     const v = setOf(o, k), said = S.said.get('s' + k), look = lookFor(o), off = !!ctx.blocked?.() || S.busy, who = whoName(v.n), rows = [...o.items, ...v.parts], onIds = new Set(v.list.map(x=>x.id));
     const tile = it => { if (it.kind) { const name = partName(it); return `<li class="ap-tile ok" title="${esc(name)}"><span class="ap-tpic" aria-hidden="true">${partPic(it)}</span><small>${esc(name)}</small></li>`; }
-      const own = v.own.has(it.id), u = own ? {id:it.id, name:it.name} : wearable(it), on = own || (u && target(it) === v.n && onIds.has(u.id)), kind = !on ? 'no' : own || (u.id === it.id && CAN.has(it.way)) ? 'ok' : 'near', id = on ? u.id : it.id, name = (on ? u.name : '') || it.name || hex(it.id);
+      const own = v.own.has(it.id), u = own ? {id:it.id, name:it.name} : wearable(it), on = own || (u && (target(it) === v.n || it.here === v.n) && onIds.has(u.id)), kind = !on ? 'no' : own || (u.id === it.id && CAN.has(it.way)) ? 'ok' : 'near', id = on ? u.id : it.id, name = (on ? u.name : '') || it.name || hex(it.id);
       return `<li class="ap-tile ${kind}" title="${esc(name)}"><span class="ap-tpic" aria-hidden="true">${ctx.pic?.(v.n, id, ICON[it.cat] || 'hanger') || (ctx.picBox ? ctx.picBox('g', {pic:kind === 'near' ? '' : it.pic, credit:it.credit || ctx.credit, icon:ICON[it.cat] || 'hanger', square:true}) : '')}</span><small>${esc(name)}</small></li>`; };
     const only = rows.length === 1 && !look ? rows[0] : null;                           // (one thing for this character is no outfit: its own name)
     // 2026-12-23 (the lead's live try: a friend's code with Mandy in it said "Outfit for Lucia", and nothing said that Lucia becomes Mandy):
@@ -461,7 +496,55 @@ window.AnyPiece = ctx => {
   const cap = v => String(v || '').charAt(0).toUpperCase() + String(v || '').slice(1);
   const partName = x => x.kind === 'sliders' && x.n > 1 ? bars(x) : ctx.partName?.(partSide(x), x) || x.name || (x.from.length ? x.from.join(', ') : '') || kindOf_(x);
   const partPic = x => { const ico = PICON[x.kind] || 'edit'; return (['slider', 'sliders', 'layer'].includes(x.kind) ? '' : ctx.partPic?.(partSide(x), x, ico)) || `<span class="ap-ico">${ctx.icon(ico)}</span>`; };
+  // 2026-12-24 A WHOLE BODY's card (the owner: "It will read everything ... It will show what it has ... it depends if it's for male or female"):
+  // its name (a body we know, the code's own, else how many sliders), ONE line for whom and why, a few plain words, every slider with its amount
+  // as on the Body Sliders page (ctx.bodyList: {groups: [{g, name, rows: [{id, name, a, kind}]}], all: {muscle, weight}}; without it, no list),
+  // and in the tip OK, Undo and "Put it on the other one instead" (apMove)
+  const narrow = () => { try { return !!window.matchMedia?.('(max-width: 620px)')?.matches || (window.innerWidth > 0 && window.innerWidth <= 620); } catch { return false; } };
+  function bodyLine(x, on) {
+    const n = on ?? partSide(x), who = whoName(n), k = x.known;
+    if (on !== undefined && x.why && on !== x.who) return tv('apBodyOn', {who});
+    switch (x.why) {
+      case 'code': return tv('apBodyCode', {who});
+      case 'text': return tv('apBodyText', {who});
+      case 'players': return k ? tv('apBodyPlayers', {name:k, who}) : tv('apBodyCode', {who});
+      case 'game': return k ? tv('apBodyGame', {name:k}) : tv('apBodyCode', {who});
+      case 'near': return k ? tv('apBodyNear', {name:k, who}) : tv('apBodyCode', {who});
+      case 'with': return tv('apBodyWith', {who});
+      default: return on !== undefined ? tv('apBodyNoneOn', {who}) : w('apBodyNone');
+    }
+  }
+  const amt = a => { const v = Math.round(Number(a) * 100); return !Number.isFinite(v) || v === 0 ? '0' : (v > 0 ? '+' : '\u2212') + Math.abs(v); };   // (the game's 1.0 is 100, as on the Body Sliders page)
+  function bodyList(x) {
+    let L = null;
+    try { L = ctx.bodyList ? ctx.bodyList(x.shape || {}) : null; } catch { L = null; }
+    const groups = (Array.isArray(L?.groups) ? L.groups : []).slice(0, 12).map(g=>({g:str(g.g, 16), name:str(g.name, 40), rows:(Array.isArray(g.rows) ? g.rows : []).slice(0, 40).filter(r=>r && Number.isFinite(Number(r.a))).map(r=>({id:str(r.id, 8), name:str(r.name, 40), a:Math.max(-1, Math.min(1, Number(r.a))), kind:['muscle', 'weight'].includes(r.kind) ? r.kind : ''}))})).filter(g=>g.rows.length);
+    return {groups, all:{muscle:Math.floor(Number(L?.all?.muscle) || 0), weight:Math.floor(Number(L?.all?.weight) || 0)}};
+  }
+  function bodyCard(p, i) {
+    const x = partRow(p), key = 'q' + i, said = S.said.get(key), on = S.on.get(key), n = on ?? partSide(x), off = !!ctx.blocked?.() || S.busy, id = `data-q="${i}"`;
+    const bars_ = tv('apPartBars', {n:x.n}), title = x.known || x.name || bars_, L = bodyList(x), rows = L.groups.flatMap(g=>g.rows);
+    // a few plain words: muscles and weight on average (only the sliders the code sets)
+    const avg = kind => { const r = rows.filter(y=>y.kind === kind); return r.length ? r.reduce((s, y)=>s + y.a, 0) / r.length : null; }, m = avg('muscle'), wt = avg('weight');
+    const looks = [m === null ? '' : m >= 0.6 ? w('apBodyVMuscle') : m >= 0.3 ? w('apBodyMuscle') : '', wt === null ? '' : wt <= -0.6 ? w('apBodyVSlim') : wt <= -0.3 ? w('apBodySlim') : wt >= 0.7 ? w('apBodyVHeavy') : wt >= 0.4 ? w('apBodyHeavy') : ''].filter(Boolean);
+    const plain = looks.length ? tv('apBodyLooks', {list:looks.join(', ')}) : m !== null || wt !== null ? w('apBodyMid') : '';
+    // the list: a kind with one amount on every one of its sliders is one line ("Muscles +80 everywhere"); the rest by part of the body
+    const one = kind => { const r = rows.filter(y=>y.kind === kind); return r.length > 1 && r.length === L.all[kind] && r.every(y=>y.a === r[0].a) ? r[0].a : null; };
+    const flat = {muscle:one('muscle'), weight:one('weight')}, bar = a => `<span class="ap-bbar" aria-hidden="true"><i style="left:${a < 0 ? 50 + a * 50 : 50}%;width:${Math.abs(a) * 50}%"></i></span>`;
+    const li = (name, a) => `<li><span>${esc(name)}</span><b>${esc(amt(a))}</b>${bar(a)}</li>`;
+    const open = S.list.has(key) ? S.list.get(key) : !narrow();
+    const list = rows.length ? `<button type="button" class="ap-btn ghost ap-blist" id="${P}-list-${i}" data-action="apList" ${id} aria-expanded="${open}" aria-controls="${P}-bl-${i}">${W(open ? 'apBodyHide' : 'apBodyShow', {n:x.n})}</button>`
+      + (open ? `<div class="ap-bl" id="${P}-bl-${i}">${[['muscle', 'apBodyAllM'], ['weight', 'apBodyAllW']].filter(([k])=>flat[k] !== null).map(([k, word])=>`<ul class="ap-bg"><li class="ap-ball"><span>${esc(tv(word, {v:amt(flat[k])}))}</span>${bar(flat[k])}</li></ul>`).join('')}`
+        + L.groups.map(g=>{ const r = g.rows.filter(y=>!(y.kind && flat[y.kind] !== null)); return r.length ? `<section class="ap-bgrp"><small>${esc(g.name)}</small><ul class="ap-bg">${r.map(y=>li(y.name, y.a)).join('')}</ul></section>` : ''; }).join('') + `</div>` : '') : '';
+    const ask = S.ask?.part === i ? `<div class="ap-ask" role="alertdialog" aria-label="${W('apPartAsk', {who:whoName(n)})}"><p>${W('apPartAsk', {who:whoName(n)})}</p><button type="button" class="ap-btn main" id="${P}-yes" data-action="apYes" ${id}>${ctx.icon('check')}<span>${W('apYes')}</span></button><button type="button" class="ap-btn" id="${P}-no" data-action="${TIP ? 'apClose' : 'apNo'}" data-u="q${i}">${W('apNo')}</button></div>` : '';
+    const put = TIP && (ask || said?.kind === 'ok') ? '' : `<div class="ap-acts"><button type="button" class="ap-btn main" id="${P}-part-${i}" data-action="apWear" ${id}${off ? ' disabled' : ''}>${ctx.icon('plus')}<span>${W('apPartPut', {who:whoName(n)})}</span></button></div>`;
+    const other = TIP && said?.kind === 'ok' && on !== undefined && S.tip?.did.some(d=>d.key === key && d.body) ? `<div class="ap-acts"><button type="button" class="ap-btn" id="${P}-other${S.tip.did.at(-1)?.key !== key ? '-' + i : ''}" data-action="apMove" ${id}${off ? ' disabled' : ''}>${ctx.icon('swap')}<span>${W('apBodyOther', {who:whoName(1 - on)})}</span></button></div>` : '';
+    return `<article class="ap-card ap-part ap-bodyc ap-w-shop${said?.kind === 'ok' ? ' done' : ''}" id="${P}-q-${i}" data-kind="sliders" data-who="${n}"><div class="ap-pic">${partPic(x)}</div><div class="ap-body"><b class="ap-name">${esc(title)}</b>`
+      + `${title === bars_ ? '' : `<small class="ap-sub">${esc(bars_)}</small>`}<p class="ap-way ${x.why ? 'ok' : 'warn'} ap-bwho" role="status">${ctx.icon(x.why ? 'user' : 'info')}<span>${esc(bodyLine(x, on))}</span></p>`
+      + `${plain ? `<p class="ap-note ap-blooks">${esc(plain)}</p>` : ''}${put}${ask}${said ? saidLine(said, key) : ''}${other}${list}</div></article>`;   // (the buttons first: the list may be long
+  }
   function partCard(p, i) {
+    if (partRow(p).kind === 'sliders' && partRow(p).whole) return bodyCard(p, i);
     const x = partRow(p), n = partSide(x), off = !!ctx.blocked?.() || S.busy, said = S.said.get('q' + i), none = !x.how, id = `data-q="${i}"`, name = partName(x);
     const names = x.from.join(', ') + (x.more ? ' +' + x.more : ''), text = !none ? '' : x.kind === 'layer' ? w('apPartPlace') : x.kind === 'body' ? (names ? tv('apPartOf', {name:names}) : w('apPartWhole')) : tv('apPartNum', {name});
     const ask = S.ask?.part === i ? `<div class="ap-ask" role="alertdialog" aria-label="${W('apPartAsk', {who:whoName(n)})}"><p>${W('apPartAsk', {who:whoName(n)})}</p><button type="button" class="ap-btn main" id="${P}-yes" data-action="apYes" ${id}>${ctx.icon('check')}<span>${W('apYes')}</span></button><button type="button" class="ap-btn" id="${P}-no" data-action="${TIP ? 'apClose' : 'apNo'}" data-u="q${i}">${W('apNo')}</button></div>` : '';
@@ -532,14 +615,16 @@ window.AnyPiece = ctx => {
       else if ((use && (CAN.has(one.way) || mine) || list && mine) && n !== null && !ask) { await wear(0, true); if (S.tip !== me) return r; if (mine && S.said.get(0)?.kind === 'bad') return no(S.said.get(0).text); }
     } else if (!r.items.length && !r.sets.length && r.parts.length < 2 && !r.person?.rows.length) {      // one hairstyle, beard, tattoo ...
       me.box = '';
-      if (can.length) { if (partSide(partRow(can[0])) !== side) S.ask = {part:0}; else if (!ask) { await wearPart(0, true); if (S.tip !== me) return r; if (mine && S.said.get('q0')?.kind === 'bad') return no(S.said.get('q0').text); } }
+      if (can.length) { if (partSide(partRow(can[0])) !== side && !(partRow(can[0]).why && !ask)) S.ask = {part:0}; else if (!ask) { await wearPart(0, true); if (S.tip !== me) return r; if (mine && S.said.get('q0')?.kind === 'bad') return no(S.said.get('q0').text); } }
     } else if (r.items.length + can.length === 1 && !r.sets.length && r.person) me.box = '';      // an NPC and one piece: both cards, each waits for its click
     else {                                         // a list of pieces: one card a character, like an outfit's (a body's sliders with the rest)
+      // 2026-12-24 a body alone in its code (no hair, no tattoos of it) stays a card of its own beside an outfit's
+      const lone = p => partRow(p).whole && !r.parts.some(q=>q !== p && q.src && q.src === p.src), mix = can.filter(p=>!lone(p));
       const of = p => { const x = partRow(p); return x.who ?? (r.items.length && !r.items.some(it=>target(it) === side) && r.items.some(it=>target(it) === 1 - side) ? 1 - side : side); };
-      if (r.items.length + can.length) for (const n of [side, 1 - side]) { const items = r.items.filter(it=>target(it) === n), parts = can.filter(p=>of(p) === n); if (items.length + parts.length) r.sets.push({code:'', who:n, name:'', look:null, lookGone:false, items, parts, left:0, problem:''}); }
+      if (r.items.length + mix.length) for (const n of [side, 1 - side]) { const items = r.items.filter(it=>target(it) === n), parts = mix.filter(p=>of(p) === n); if (items.length + parts.length) r.sets.push({code:'', who:n, name:'', look:null, lookGone:false, items, parts, left:0, problem:''}); }
       const none = r.items.filter(it=>target(it) === null).length;
       if (none && r.sets.length) r.sets[r.sets.length - 1].left += none;
-      if (r.sets.length) r.parts = r.parts.filter(p=>!can.includes(p));
+      if (r.sets.length) r.parts = r.parts.filter(p=>!mix.includes(p));
       r.items = r.sets.length ? [] : r.items; me.box = '';
     }
     ctx.render(); first();
@@ -619,7 +704,7 @@ window.AnyPiece = ctx => {
     const R = S.res, out = results();
     return `<section class="ap-bar" id="ap-bar" data-ap-drop aria-labelledby="ap-title">`
       + `<header class="ap-head"><span class="ap-badge" aria-hidden="true">${ctx.icon('sparkle')}</span><div class="ap-head-t"><h3 id="ap-title">${W('apTitle')} ${trial()}</h3><p>${W('apSub')}</p></div>`
-      + `<a class="ap-site" id="ap-site" href="${SITE}" target="_blank" rel="noopener noreferrer">${ctx.icon('share')}<span>${W('apSite')}</span><small>${esc(ctx.credit || 'via six.mics.dev')}</small></a></header>`
+      + `<a class="ap-site" id="ap-site" href="${SITE}" target="_blank" rel="noopener noreferrer">${ctx.icon('share')}<span>${W('apSite')}</span><small>six.mics.dev</small></a></header>`
       + `<div class="ap-box"><label class="ap-label" for="ap-text">${W('apBoxLabel')}</label><textarea id="ap-text" class="text-input ap-text" rows="2" maxlength="${MAX_TEXT}" spellcheck="false" autocomplete="off" placeholder="${W('apPh')}">${esc(S.text)}</textarea>`
       + `<div class="ap-acts"><button type="button" class="ap-btn main" id="ap-read" data-action="apRead" ${S.busy || !S.text.trim() ? 'disabled' : ''}>${ctx.icon('search')}<span>${W(S.busy ? 'apChecking' : 'apRead')}</span></button>`
       + `<button type="button" class="ap-btn" id="ap-paste" data-action="apPaste" ${S.busy ? 'disabled' : ''}>${ctx.icon('download')}<span>${W('apPaste')}</span></button>`
@@ -654,6 +739,8 @@ window.AnyPiece = ctx => {
       case 'apClose': { const at = S.tip?.box || '', u = el?.dataset?.u;                                    // (with another card waiting only this one goes away; the x closes all)
         if (S.tip && u !== undefined && cardKeys(S.res).some(x=>x !== u)) { S.tip.gone.add(u); S.ask = null; ctx.render(); first(); return true; }
         close(); ctx.render(); if (at) later(() => ctx.find?.('#lkg-b-' + at)?.focus?.({preventScroll:true})); return true; }
+      case 'apList': if (q !== null) { const key = 'q' + q; S.list.set(key, !(S.list.has(key) ? S.list.get(key) : !narrow())); ctx.render(); later(() => ctx.find?.(`#${P}-list-${q}`)?.focus?.({preventScroll:true})); } return true;
+      case 'apMove': if (q !== null) void moveBody(q); return true;
       case 'apUndo': { const b = takeBack(el?.dataset?.u); if (cardKeys(S.res).length < 2) close(); if (b.steps) ctx.undo?.(b.steps, b.n); for (const body of b.bodies) body(); ctx.render(); if (isOpen()) first(); return true; }
       default: return false;
     }
@@ -699,6 +786,7 @@ window.SaveDemoAnyPiece = (() => {
     {keys:["c3eec7e4", "jeans", "3287205860"], item:{"in":"0xC3EEC7E4","as":"item","id":"c3eec7e4","state":"44e21c90","model":"pantsjeans_mr1_006_loose_mw_long_full","style":"pantsjeans_mr1_006","name":"Chrome Hearts jeans (cross patches)","body":"jason","who":1,"place":{"cat":"bottoms","slot":"7b3af719"},"colour":{"n":31,"name":"blue","c":["#6e86b1","#bcbcbc"]},"template":false,"pic":"pantsjeans_mr1_006","credit":"via six.mics.dev","url":"https://six.mics.dev/clothes?item=pantsjeans_mr1_006_loose_mw_long_full","way":"npc","use":{"id":"c3eec7e4","state":"44e21c90","src":"npc","name":"Chrome Hearts jeans (cross patches)","c":["#6e86b1","#bcbcbc"]},"colours":[{"id":"b498a44a","state":"44e21c90","name":"black","c":["#241b1b","#bebebe"],"way":"same"},{"id":"addc063d","state":"44e21c90","name":"black","c":["#212121","#7a7a7a"],"way":"same"},{"id":"235e2574","state":"44e21c90","name":"black","c":["#212121","#bebebe"],"way":"same"},{"id":"3ada227d","state":"44e21c90","name":"black","c":["#212121","#bebebe"],"way":"same"},{"id":"8eac7a7d","state":"44e21c90","name":"grey","c":["#323232","#7a7a7a"],"way":"same"},{"id":"c3eec7e4","state":"44e21c90","name":"blue","c":["#6e86b1","#bcbcbc"],"way":"npc"}],"like":[{"id":"4928ba55","state":"44e21c90","name":"Jeans, dark blue","pic":"pantsjeans_mr1_006","way":"npc","use":null},{"id":"1b3b55d9","state":"44e21c90","name":"Distressed Leather Jeans (Black)","pic":"pantsjeans_mr1_007","way":"shop","use":null},{"id":"734b85f8","state":"44e21c90","name":"Worn Leather Jeans (Dark Brown)","pic":"pantsjeans_mr1_007","way":"shop","use":null}]}},
     {keys:["9d37f3ef", "cargo"], item:{"in":"0x9D37F3EF","as":"item","id":"9d37f3ef","state":"44e21c90","model":"pantscargo_fr1_000_regular_mw_long_full","style":"pantscargo_fr1_000","name":"Hunting Cargos (Forest Camo)","body":"lucia","who":0,"place":{"cat":"bottoms","slot":"7b3af719"},"colour":{"n":4,"name":"brown","c":["#3e3c2d","#909090"]},"template":false,"pic":"pantscargo_fr1_000","credit":"via six.mics.dev","url":"https://six.mics.dev/clothes?item=pantscargo_fr1_000_regular_mw_long_full","way":"shop","use":{"id":"9d37f3ef","state":"44e21c90","src":"shop","name":"Hunting Cargos (Forest Camo)","c":["#3e3c2d","#909090"]},"colours":[{"id":"0c33f511","state":"44e21c90","name":"black","c":["#212121","#bebebe"],"way":"same"},{"id":"e9de4ec7","state":"44e21c90","name":"black","c":["#26221f","#bebebe"],"way":"same"},{"id":"c837c261","state":"44e21c90","name":"grey","c":["#282f35","#bebebe"],"way":"same"},{"id":"9d37f3ef","state":"44e21c90","name":"brown","c":["#3e3c2d","#909090"],"way":"shop"},{"id":"9c9e8cb2","state":"44e21c90","name":"olive","c":["#3c3f36","#bebebe"],"way":"same"},{"id":"efa5c7bb","state":"44e21c90","name":"green","c":["#3b4c39","#bcbbbb"],"way":"same"}],"like":[{"id":"39e0fc2f","state":"44e21c90","name":"Cargo pants","pic":"pantscargo_fr1_006","way":"shop","use":null},{"id":"cf91278d","state":"44e21c90","name":"Terry Sweatpants (Baby Blue)","pic":"pantscargo_fr1_006","way":"shop","use":null},{"id":"3b3f74be","state":"44e21c90","name":"Pre-Loved Baggy Cargos (Earthy Green Peckerwood)","pic":"pantscargo_fr1_012","way":"shop","use":null}]}},
     {keys:["pantstactical_mb1_005"], item:{"in":"pantstactical_mb1_005_regular_mw_long_full","as":"model","id":"c0cd72c2","state":"44e21c90","model":"pantstactical_mb1_005_regular_mw_long_full","style":"pantstactical_mb1_005","name":"Pants Tactical","body":"other","who":null,"place":{"cat":"bottoms","slot":null},"colour":{"n":1,"name":null,"c":["#212121","#bebebe"]},"template":false,"pic":"pantstactical_mb1_005","credit":"via six.mics.dev","url":"https://six.mics.dev/clothes?item=pantstactical_mb1_005_regular_mw_long_full","way":"other","use":{"id":"8dd0177f","state":"44e21c90","src":"npc","name":"Tactical pants, style 1 (A)","c":["#212121","#4c4b4b"]},"colours":[{"id":"c0cd72c2","state":"44e21c90","name":null,"c":["#212121","#bebebe"],"way":"none"},{"id":"63774a00","state":"44e21c90","name":"grey","c":["#57585d","#bebebe"],"way":"none"}],"like":[{"id":"12c94970","state":"44e21c90","name":"Motocross Pants (Black, Lime & Blue)","pic":"pantstactical_mr1_002","way":"shop","use":null},{"id":"9e2ff786","state":"44e21c90","name":"Tactical Cargos (Muted Brown)","pic":"pantstactical_mr1_001_full","way":"shop","use":null},{"id":"fffc9516","state":"44e21c90","name":"SWAT trousers (likely)","pic":"pantstactical_mr1_001_full","way":"npc","use":null}]}}];
+  // (2026-12-24 body and person codes as the engine finds them: CODE of engine/anypiece.py, each up to the next space)
   return body => {
     const text = String(body?.text || '').toLowerCase(), card = c => JSON.parse(JSON.stringify(c.item)), items = CARDS.filter(c=>c.keys.some(k=>text.includes(k))).map(card), outfits = [];
     // our own codes (XO1-): a short one is one piece, a long one an outfit with the character it was made on
@@ -711,6 +799,6 @@ window.SaveDemoAnyPiece = (() => {
     const PARTS = {a187dec1:[row('hair', 0, 'bb', 'a187dec1', 'Chapter 2 waves')], '43987b75':[row('beard', 1, 'bb', '43987b75', 'Heavy Stubble')], b9691420:[row('colour', 0, 'bb', 'b9691420', 'Story dark')], '67a18b64':[row('tattoo', 0, 'ink', '67a18b64', 'A Call To Adventure')],
       e3a5b95a:[row('sliders', null, 'body', '', 'Butt: shape', {shape:{c3f0ff7d:'e3a5b95a'}, n:1})], '02396304':[row('body', 0, null, 'eyes', '', {from:['Vicki'], look:'vicki'})], ea24b45e:[row('layer', null, null, 'ea24b45e', '')]};
     const parts = Object.keys(PARTS).filter(k=>text.includes(k)).map(k=>({code:'0x' + k.toUpperCase(), rows:PARTS[k]}));
-    return {ok:true, person, parts, items:items.slice(0, Math.max(1, Number(body?.limit) || 60)), outfits, more:0, said:/(?:^|\s)(?:sg\d|axnpc\d)-/.test(text) ? ['code'] : [], unknown:[], npc:/npc\.\d+=/.test(text) ? [{model:'cs_vicki', label:'Vicki', outfit:null}] : []};
+    return {ok:true, person, parts, items:items.slice(0, Math.max(1, Number(body?.limit) || 60)), outfits, more:0, said:[...String(body?.text || '').matchAll(/(?<![A-Za-z0-9_\/-])(?:(?:SG|AX|X[O0])BODY\d{1,2}-|(?:AX|X[O0])NPC\d{1,3}-)[^\s]{0,6000}/gi)].map(m=>m[0]).slice(0, 20).concat(/(?:^|\s)(?:sg\d|axnpc\d)-/.test(text) ? ['code'] : []), unknown:[], npc:/npc\.\d+=/.test(text) ? [{model:'cs_vicki', label:'Vicki', outfit:null}] : []};
   };
 })();

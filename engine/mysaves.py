@@ -867,7 +867,10 @@ def state_view(A):
             return None
         c = m.get('check') if isinstance(m.get('check'), dict) else None
         ok = _cleared(m)
-        v = {'work': True, 'chain': '%s/%s' % (m.get('host'), m.get('root')), 'mode': m.get('mode'), 'made': m.get('made'),
+        # 2026-12-24 the page's question ("Did you play after this save?") names the moment as the user lived it, by this PC's clock:
+        # 'got' the download this copy came from, 'sent' the last Upload of its kept save (None: never sent)
+        v = {'work': True, 'got': _name_time(m['root']) if DL_RE.fullmatch(str(m.get('root') or '')) else None,
+             'sent': c.get('sent') if c else None, 'chain': '%s/%s' % (m.get('host'), m.get('root')), 'mode': m.get('mode'), 'made': m.get('made'),
              'saved0': _ok_time(A, m.get('ps5Saved0')),
              'check': {k: c.get(k) for k in ('at', 'verdict', 'ps5Saved', 'base')} if c else None, 'cleared': ok,
              'anyway': ok and bool(c) and c.get('verdict') in ('newer', 'failed'),
@@ -876,7 +879,7 @@ def state_view(A):
         if not ok:
             try:
                 base, sent = skip_base(A, sess, m)
-                v.update(base=base, canSkip=v['here'] and may_skip(A, sess, m, base, sent))
+                v.update(base=base, sent=sent, canSkip=v['here'] and may_skip(A, sess, m, base, sent))
             except Exception:            # noqa: BLE001 - no Skip the check then; Check my PS5 as ever
                 v.update(base=None, canSkip=False)
         return v

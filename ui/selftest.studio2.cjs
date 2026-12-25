@@ -116,11 +116,16 @@ module.exports = async function studioFaceChecks({createHarness, check, Element,
   // ---- 2. Lock view (the owner: "How can I lock my view like always outside? ... Whatever I click, it will always stay like stable")
   { const X = await make({models:{npc:['mandy', 'vicki']}}), {g, S, Q, force, log, has} = X, g0 = log.st.stage, btn = () => Q('#lkb-cam-lock');
     g0.frameAgain();
-    check(btn() && btn().attrs['aria-pressed'] === 'false' && txt(btn()) === X.W.camLock && !btn().disabled && X.QA('.lkb-cam').at(-1) === btn(), 'Lock view: its button is the last of the view buttons, off', [txt(btn()), X.QA('.lkb-cam').length]);
-    g.click('#lkg-b-shoes'); await settle(); const free = log.views.length;
+    // 2026-12-24 (the owner: "it always have to be on the body and lock view when he starts ... For the male and the female"): on and Body at the start
+    check(btn() && btn().attrs['aria-pressed'] === 'true' && has(btn(), 'on') && txt(btn()) === X.W.camLocked && !btn().disabled && X.QA('.lkb-cam').at(-1) === btn() && S.cam === 'full' && has(Q('#lkb-cam-full'), 'on'), 'Lock view: its button is the last of the view buttons, ON at the start, and the view is Body', [txt(btn()), X.QA('.lkb-cam').length, S.cam]);
+    g.click('#lkg-b-shoes'); await settle();
+    check(!log.views.length, 'Lock view on at the start: a box does not move the camera', log.views);
+    g.click('#lkb-cam-lock'); await settle();
+    check(btn().attrs['aria-pressed'] === 'false' && txt(btn()) === X.W.camLock && X.kept.get(LOCK) === undefined, 'Lock view: one press switches it off (for this visit only: nothing kept in the browser)', [txt(btn()), X.kept.get(LOCK)]);
+    g.click('#lkg-b-hat'); await settle(); g.click('#lkg-b-shoes'); await settle(); const free = log.views.length;
     check(free > 0 && log.views.every(v=>v[1] !== 'user'), 'Lock view off: a box turns the figure to its part, as before', log.views);
     g.click('#lkb-cam-lock'); await settle(); log.views.length = 0;
-    check(btn().attrs['aria-pressed'] === 'true' && has(btn(), 'on') && txt(btn()) === X.W.camLocked && JSON.parse(X.kept.get(LOCK) || 'null') === true, 'Lock view: pressed, it says so, and it is kept in this browser', [txt(btn()), X.kept.get(LOCK)]);
+    check(btn().attrs['aria-pressed'] === 'true' && has(btn(), 'on') && txt(btn()) === X.W.camLocked && X.kept.get(LOCK) === undefined, 'Lock view: pressed again, it says so (nothing kept: every start is locked anyway)', [txt(btn()), X.kept.get(LOCK)]);
     for (const [a, d] of [['lkbGearGo', {g:'hat'}], ['lkbGear', {g:'shoes'}], ['csGo', {cat:'face'}], ['csGo', {cat:'shoes'}], ['csGo', {cat:'hair'}], ['lkbLook', {id:'mandy'}], ['lkbFaceOnly', {id:'vicki'}], ['csGo', {cat:'tattoos'}], ['lkbUndo', {}]]) await force(a, d);
     const slot = X.S.wear[0].C.slots?.find?.(s=>s.tiles?.length) || null, any = [...S.wear[0].C.map].find(([, x])=>!x.v.why && !x.v.npcw && x.t.cat === 'shoes'); if (any) await force('lkbWear', {id:any[0]});
     check(!log.views.length, 'Lock view on: boxes, categories, a person, a pair of shoes, Undo: nothing moves the camera', [log.views, !!slot]);
@@ -142,11 +147,21 @@ module.exports = async function studioFaceChecks({createHarness, check, Element,
     await force('lkbLook', {id:'mandy'}); log.photo = null; g.click('#lkb-save'); await settle(); await settle();
     check(log.photo && log.photo[0] > -1 && log.photo[2] < 1 && at() === a0 && (see0[2] > 1 || see0[0] < -1), 'Lock view: the photo kept in My looks shows the whole figure, the view on the page stays', [log.photo, see0, at() === a0]);
     await force('lkbCamLock'); log.views.length = 0; await force('csGo', {cat:'shoes'}); await force('lkbGearGo', {g:'hat'});
-    check(log.views.length > 0 && !JSON.parse(X.kept.get(LOCK) || 'false'), 'Lock view off again: the page turns the figure as before', log.views);
+    check(log.views.length > 0 && X.kept.get(LOCK) === undefined, 'Lock view off again: the page turns the figure as before', log.views);
+    // another person (Lucia -> Jason): the Body view again, the stage frames the new body itself while the user has not moved it; the lock stays as set
+    log.views.length = 0; await force('lkbWho', {who:1});
+    check(S.n === 1 && S.cam === 'full' && log.views.at(-1)?.join() === 'full,page' && S.fresh === true && btn().attrs['aria-pressed'] === 'false', 'Another person: the view goes to Body, the lock stays as the user set it', [S.n, S.cam, log.views, S.fresh]);
+    await force('lkbCamLock'); g0.v.camera.position.set(.6, .55, 1.4); g0.v.controls.target.set(0, .42, .02); { const was = g0.here(); g0.body = tall; g0.frameAgain(was); }
+    const home = g0.v.home, framed = g0.v.controls.target.distanceTo(home.target) + g0.v.camera.position.distanceTo(home.position) < 1e-6;
+    check(framed && S.fresh === false, '... locked, the new body comes: it is framed whole as the stage does it (Body), once', [framed, S.fresh]);
+    { const was = g0.here(), a2 = at(); g0.body = Mandy; g0.frameAgain(was); check(at() === a2, '... the next body after that: locked, the camera holds again', [a2, at()]); }
+    await force('lkbWho', {who:0}); await force('lkbCam', {cam:'face'});
+    check(S.fresh === false && S.cam === 'face', '... a view button pressed by the user: the stage no longer frames by itself', [S.fresh, S.cam]);
     const src = read('stage3d.js'), own = ['    frameAgain(was', '    homeAt(centre, size', '    here()', '    bodyBox()', '    viewPose(name'].filter(x=>!src.includes('\n' + x));
     check(!own.length && /this\.homeAt\(box\.getCenter\(/.test(src) && /this\.shown\b/.test(src), 'Lock view: the stage (ui/stage3d.js) still has what the lock holds on to: ' + own.join());
-    const Y = await make({models:{npc:['mandy']}, store:[[LOCK, 'true']]}); Y.log.views.length = 0; await Y.force('csGo', {cat:'shoes'});
-    check(Y.Q('#lkb-cam-lock').attrs['aria-pressed'] === 'true' && !Y.log.views.length, 'Lock view: still on after a restart', Y.log.views); }
+    const Y = await make({models:{npc:['mandy']}, store:[[LOCK, 'false']]}); Y.log.views.length = 0; await Y.force('csGo', {cat:'shoes'});
+    check(Y.Q('#lkb-cam-lock').attrs['aria-pressed'] === 'true' && !Y.log.views.length && Y.S.cam === 'full', 'Lock view: on again at every start, Body, even with “off” kept from an older version', [Y.log.views, Y.S.cam]);
+    Y.S.camLock = false; Y.S.cam = 'feet'; Y.LB.reset(); await Y.settle?.(); check(Y.S.camLock === true && Y.S.cam === 'full', 'Lock view: another save (reset): locked again and Body', [Y.S.camLock, Y.S.cam]); }
 
   // ---- 3. the x on the name (the owner: "Easy way to remove any NPC we switched"; "if I want to remove the demon, how can I remove the demon?")
   { const X = await make(), {g, S, Q, force, hand, ch} = X, say = (k, o) => String(X.W[k]).replace(/\{(\w+)\}/g, (m, x)=>o[x] ?? m);
@@ -177,6 +192,29 @@ module.exports = async function studioFaceChecks({createHarness, check, Element,
     if (chipX(X)) { g.click('#lkb-person-off'); await settle(); await hand(); } check(ch().pick(0) === 'own', '... pressed: “Back to Lucia” is in the changes', ch().pick(0)); }
   { const X = await make({row:{now:'mixed', took:{look:'vicki', name:'Vicki', parts:['hair', 'body']}, clothes:false}}), c = X.Q('#lkb-nowchip');
     check(c && chipX(X) && txt(c).includes('On now · Hair, Body') && !String(X.Q('#lkg-b-face').attrs.title).includes('Vicki'), 'Only the hair and body of a person are on: the name says which parts, with the x; the box Face keeps the own face', [txt(c), X.Q('#lkg-b-face').attrs.title]); }
+
+  // 2026-12-24 (seen live with a save that wears Roxy Rashad: the chip said “Shanese”, whose arms she has): one of the game's people by codes, the row's 'person'
+  { const row = {now:'mixed', took:{look:'vicki', name:'Vicki', parts:['body']}, person:{id:10273, name:'Roxy Rashad (Real Dimez)', look:'', own:false, parts:[]}, clothes:false}, X = await make({row}), {g, S, LB, Q, force, hand, ch} = X, P = LB.api.personOn(S.h, 0);
+    check(P?.src === 'now' && P.name === 'Roxy Rashad (Real Dimez)' && P.person === true && P.part === '' && txt(Q('#lkb-nowchip')).includes('Roxy Rashad (Real Dimez)') && !txt(Q('#lkb-nowchip')).includes('Vicki') && chipX(X), 'One of the game’s people is on in the save: named by the save, whole, with the x', [P, txt(Q('#lkb-nowchip'))]);
+    check(String(Q('#lkg-b-face').attrs.title).includes('Roxy Rashad'), '... and in the box Face', Q('#lkg-b-face').attrs.title);
+    g.click('#lkb-person-off'); await settle(); await hand(); check(ch().pick(0) === 'own' && !Q('#lkb-nowchip'), '... the x: Lucia comes back', ch().pick(0)); }
+  { const X = await make({row:{now:'mixed', took:null, person:{id:10273, name:'Roxy Rashad (Real Dimez)', look:'', own:false, parts:['face', 'hair']}, clothes:false}}), P = X.LB.api.personOn(X.S.h, 0);
+    check(P?.name === 'Roxy Rashad (Real Dimez)' && P.part === 'Face, Hair' && txt(X.Q('#lkb-nowchip')).includes('On now · Face, Hair'), 'Only face and hair of one of them: the name says which parts', [P?.part, txt(X.Q('#lkb-nowchip'))]); }
+  // the head pieces the save has on that are somebody else's, one by one (look_parts' codes, own, mine)
+  { const X = await make({row:{now:'mixed', took:null, person:{id:10273, name:'Roxy Rashad (Real Dimez)', look:'', own:false, parts:[]}, clothes:false}}), {S, LB, sb} = X, A = LB.api, B = '44e21c90';
+    S.lp = {for:S.h.selected(), d:{characters:[{who:'lucia', on:[], also:[], codes:{'378ad10c':['281f7b5a', B], '864b03ae':['aeab521e', B], '7c50ad43':['8e800746', B], '96edae5c':['9a20772d', B], '83bc550a':['ab69479f', B], a228cc57:['1058a252', B], '44d2709f':null},
+      own:{'864b03ae':['c3705dc9', B], '7c50ad43':['2e50b2e8', B], a228cc57:['1058a252', B]}, mine:['96edae5c']}]}, error:''};
+    const L = A.headOn(S.h, 0), F = A.headOn(S.h, 0, true);
+    check(L.map(x=>x.place + ' ' + x.id).join() === '7c50ad43 8e800746,864b03ae aeab521e' && L.every(x=>!x.keep && !x.why), 'Their brows and hair are pieces of their own that come off; the own teeth, the own body hair and the hair colour are not named', L);
+    check(F.length === 3 && F[0].place === '378ad10c', '... with the face for a share code', F);
+    S.look[0].off = ['aeab521e']; check(A.headOn(S.h, 0).find(x=>x.id === 'aeab521e')?.why === 'off', '... taken off in this edit: it says so'); S.look[0].off = [];
+    S.look[0].face = 'mandy'; check(!A.headOn(S.h, 0).length, '... with a look picked nothing of it is named (that look brings its own)'); S.look[0].face = ''; }
+  // the pieces of one outfit of the list stay together, others still take each other's place; in the request as 'suit'
+  { const X = await make(), LW = X.sb.LookWear, fit = {never:[{a:'3edc3c10', b:'025dd593'}], one:[]}, bra = {id:'01dc7195', slot:'3edc3c10', place:'a997270c'}, tee = {id:'ff4cb83a', slot:'025dd593', place:'b7174333'};
+    check(LW.hits(bra, tee, fit) === 'never' && LW.hits({...bra, one:true}, {...tee, one:true}, fit) === '' && LW.hits(bra, {...tee, one:true}, fit) === 'never', 'Pieces of one outfit never push each other off, one of another outfit still does');
+    const B = LW({esc:String, t:k=>k, tv:k=>k, who:['Lucia', 'Jason']}), on = [['01dc7195', '44e21c90'], ['ff4cb83a', 'cf0f312f']]; B.set(0, {on, off:[], only:true, suit:['01dc7195', 'ff4cb83a', 'dead0000']});
+    check(JSON.stringify(B.body()[0].suit) === '["01dc7195","ff4cb83a"]' && JSON.stringify(B.get(0).suit) === '["01dc7195","ff4cb83a"]', 'The request names them (suit), only pieces that go on', B.body()); B.drop(0, 'ff4cb83a'); check(!('suit' in B.body()[0]), '... one left: no suit', B.body());
+    const o = LW.over([{id:'aa000001', slot:'7b3af719'}, {id:'aa000002', slot:'022bd537'}], [{id:'aa000003', slot:'85fc2386'}], {only:true, hold:['aa000001'], fit:{}}); check(o.stay.map(x=>x.id).join() === 'aa000001' && o.gone.map(x=>x.id).join() === 'aa000002', 'Somebody without trousers of their own: the own ones stay on under “only these clothes”', o); }
 
   // ---- 4. no 3D model of the person; what stays on from before
   { const say = (X, k, o) => String(X.W[k]).replace(/\{(\w+)\}/g, (m, x)=>o[x] ?? m), X = await make({row:{now:'vicki', clothes:true}, models:{npc:['mandy']}}), {g, S, Q, force} = X; await settle(); await force('csGo', {cat:'tops'});
@@ -255,9 +293,38 @@ module.exports = async function studioFaceChecks({createHarness, check, Element,
     check(hits.length === 1 && hits[0].attrs['data-action'] === 'lkbLook', 'The search finds a person once, as the whole person', [hits.map(b=>b.attrs['data-action']), S.q, X.QA('#lkb-app .lkb-pick').length]);
     q.value = ''; g.dispatch('input', q); await settle(); }
 
+  // ---- 9. 2026-12-24 the versions of a worn piece, as his list writes them (ui/npc-look.js): "n · colour · its name in the game · code / state", the one worn
+  // chosen; one shoe of a pair is not a line of its own; the arrows go only through the forms the game uses, the dots one a colour (the list's own marks)
+  { const X = await make(), sb = X.sb, h = X.S.h, calls = [], pd = sb.NpcData, pp = sb.NpcPlaces, vm = require('vm'), B = '44e21c90';
+    for (const f of ['npc-look.locales.js', 'npc-look.js']) if (!sb.NpcLook) new vm.Script(read(f), {filename:f}).runInContext(sb);
+    if (!sb.NpcData) new vm.Script(read('npc-data.js'), {filename:'npc-data.js'}).runInContext(sb);
+    const NL = sb.NpcLook, real = sb.NpcData;
+    const v = (k, id, state, col, more) => ({k, id, state, key:id + state, name:'', a:'', cs:'', col, tone:col, u:0, side:'', deco:'', dot:false, how:'g', ref:'', ...more});
+    const card = {name:'Test Jeans', key:'x:pants', body:'b', codes:[v(0, 'aa000001', B, '1f3b6e', {name:'Rolled Jeans (Navy)', dot:true}), v(1, 'aa000001', '6fa34840', '1f3b6e', {side:'l'}), v(2, 'aa000003', B, '000000', {u:5}),
+      v(3, 'aa000004', '69b66474', 'd0d0d0', {dot:true}), v(4, 'aa000005', B, ''), v(5, 'aa000006', 'b8ccc339', '', {side:'r'}), v(6, 'aa000007', B, '', {u:3})]};
+    const other = {name:'Turned', key:'x:hats', body:'b', codes:[v(0, 'cc000001', B, ''), v(1, 'cc000002', B, '')]}, turned = {name:'Turned back', key:'x:hats', body:'b', codes:[v(0, 'cc000001', '1e2f0834', ''), v(1, 'cc000003', B, ''), v(2, 'cc000004', B, '')]};
+    [card, other, turned].forEach((c, i)=>Object.assign(c, {i, n:c.codes.length}));
+    const all = [card, other, turned], at = (id, state) => { for (const c of all) { const k = c.codes.findIndex(x=>x.id === id && x.state === (state || B)); if (k >= 0) return {card:c, k, v:c.codes[k]}; } const c = all.find(x=>x.codes.some(y=>y.id === id)); return c ? {card:c, k:0, v:c.codes[0]} : null; };
+    sb.NpcData = {...real, parts:()=>({byCode:new Map(), cards:all, places:[], at}), art:()=>''};
+    sb.NpcPlaces = {...(pp || {}), placeName:()=>'', press:(hh, n, c, k)=>{ calls.push([c.name, k]); return Promise.resolve({ok:true}); }};
+    const lines = m => [...m.matchAll(/<option value="(\d+)"( selected)?[^>]*>([^<]*)</g)].map(x=>[x[1], !!x[2], x[3].replace(/&#183;|&middot;/g, '·')]), m = NL.verMenu(h, 0, 'aa000001', B, 0), opts = lines(m);
+    check(opts.map(o=>o[0]).join() === '0,2,3,4,5,6' && opts[0][1] && /^1 · \S.* · Rolled Jeans \(Navy\) · aa000001 \/ 44e21c90$/.test(opts[0][2]) && /^4 · .+ · aa000004 \/ 69b66474$/.test(opts[2][2]) && opts[3][2] === '5 · aa000005 / 44e21c90' && /^6 · .+ · aa000006 \/ b8ccc339$/.test(opts[4][2]) && /id="nl-l-ver-w0"/.test(m),
+      'Versions: one list of all of them, as his page writes them (n · colour · name · code / state), the one worn chosen; one shoe of a pair is no line of its own, one that has no pair says so', opts);
+    check(lines(NL.verMenu(h, 0, 'aa000001', '6fa34840', 1)).some(o=>o[0] === '1' && o[1]), 'Versions: one shoe of a pair that is worn has its line', NL.verMenu(h, 0, 'aa000001', '6fa34840', 1).length);
+    check(lines(NL.verMenu(h, 0, 'cc000001', '1e2f0834', 1)).length === 3 && lines(NL.verMenu(h, 0, 'cc000001', B, 1)).length === 2 && NL.verMenu(h, 0, 'dd000001', '', 2) === '', 'Versions: a code of two cards: its state says which; a piece of no card has no list');
+    const step = async (id, dir, state = '') => { calls.length = 0; NL.action('nllStep', {dataset:{id, dir:String(dir), state}}, h); await settle(); return calls.map(c=>c[1]); };
+    const f1 = await step('aa000001', 1, B), b1 = await step('aa000001', -1, B), f4 = await step('aa000004', 1, '69b66474');
+    check(f1.join() === '3' && b1.join() === '4' && f4.join() === '4', 'Versions: the arrows go to the next form the game uses (not a blank or unused one, not one shoe), round the end', [f1, b1, f4]);
+    calls.length = 0; NL.action('nllPress', {dataset:{id:'aa000001', state:B, k:'3'}}, h); NL.action('nllPress', {dataset:{id:'aa000001', state:B, k:'0'}}, h); await settle();
+    check(calls.length === 1 && calls[0][1] === 3, 'Versions: a colour dot puts that version on; the dot of the one worn does nothing', calls);
+    calls.length = 0; NL.input({id:'nl-l-ver-w0', value:'4', dataset:{id:'aa000001', state:B, card:'1'}}, h); await settle();
+    check(calls.length === 1 && calls[0][1] === 4, 'Versions: a version picked in the list goes on (in place of the one worn)', calls);
+    check(/, ver = x\.why \? '' : window\.NpcLook\?\.verMenu\?\.\(h, n, x\.id, x\.state, i\)/.test(read('look-builder.js')), 'Versions: the rows of “… wears now” have the list too (a piece taken off: none)');
+    sb.NpcData = pd; sb.NpcPlaces = pp; }
+
   // ---- 8. words in ten languages, and the styles
   { const X = await make(), U = X.sb.UI_COPY, LB = X.LB, EN = LB.words('en'), marks = s => [...String(s).matchAll(/\{(\w+)\}/g)].map(m=>m[1]).sort().join();
-    const mine = ['s_faces', 'camLock', 'camLocked', 'camLockTip', 'noFig', 'noFigHair', 'personBack', 'personOut', 'facesNote', 'facesBody'], page = ['wnMenu', 'wnMenuBtn', 'wnG_face', 'lbxS_masks', 'lbxS_hats', 'csC_hats', 'csH_face', 'csH_hats'];
+    const mine = ['tatAllOff', 'tatAllDone', 's_faces', 'camLock', 'camLocked', 'camLockTip', 'noFig', 'noFigHair', 'personBack', 'personOut', 'facesNote', 'facesBody'], page = ['wnMenu', 'wnMenuBtn', 'wnG_face', 'lbxS_masks', 'lbxS_hats', 'csC_hats', 'csH_face', 'csH_hats'];
     const bad = LANGS.flatMap(l=>[...mine.filter(k=>{ const v = l === 'en' ? EN[k] : X.sb.LookBuilderWords?.[l]?.[k]; return typeof v !== 'string' || !v.trim() || marks(v) !== marks(EN[k]) || l !== 'en' && v === EN[k]; }), ...page.filter(k=>{ const v = U[l]?.[k]; return typeof v !== 'string' || !v.trim() || marks(v) !== marks(U.en[k]); })].map(k=>l + ':' + k));
     check(!bad.length, 'The new words in all ten languages, the same {marks}: ' + bad.join(' '));
     const css = read('look-wear.css').replace(/\s+/g, ' ');

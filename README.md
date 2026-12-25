@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-2.3.1-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.4.0-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -23,14 +23,30 @@
 
 <a href="https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20DOWNLOAD%20THE%20APP-Windows%20.exe-ff4f9a?style=for-the-badge" alt="Download the app for Windows" height="50"></a>
 
-**The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor-2.3.1.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
-Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 320 MB) and opens it.
+**The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor-2.4.0.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
+Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 430 MB) and opens it.
 
-[New in 2.3.0](#-new-in-230-custom-build) · [Everything in the tool](#-everything-in-the-tool) · [Body Sliders](#-body-sliders-trial) · [Car Editor](#-car-editor-trial) · [Testing & Radio](#-testing-radio-and-more) · [Easy sharing](#-easy-sharing-trial) · [Community saves](#-community-saves) · [How to use](#how-to-use) · [FAQ](#faq) · [Contribute](#-community-contributions)
+[New in 2.4.0](#-new-in-240-the-big-custom-build-update) · [Everything in the tool](#-everything-in-the-tool) · [Body Sliders](#-body-sliders-trial) · [Car Editor](#-car-editor-trial) · [Testing & Radio](#-testing-radio-and-more) · [Easy sharing](#-easy-sharing-trial) · [Community saves](#-community-saves) · [How to use](#how-to-use) · [FAQ](#faq) · [Contribute](#-community-contributions)
 
 </div>
 
 ---
+
+## 🆕 New in 2.4.0: the big Custom Build update
+
+> [!IMPORTANT]
+> ### ⏳ THE FIRST TIME IT LOADS, THEN IT IS FAST!
+> **The first time you put on a new piece or outfit, its 3D shape loads from the internet, so give the figure a few seconds. After that it is saved
+> on your PC, and next time everything opens much faster.**
+
+- 🧍 **Every piece in 3D, every card with a picture** *(Trial)*: over 3,400 cards for women and over 3,800 for men, in tabs. One press puts a piece
+  on, one more takes it off. Colours and versions are inside the card.
+- 👥 **NPCs, exactly as in the game** *(Trial)*: 3,815 people with their own hair, hair colour, clothes, body shape and tattoos. Known problem: the
+  game may take a new face off again after a few minutes.
+- 🖋️ **Tattoos** *(Trial)*: over 3,600 for each character, on the figure where the game has them; whole sets of 840 people. The x takes one off for good.
+- 🏋️ **“Use as...”** *(Trial)*: your outfit as gym outfit, sleepwear, home wear or beach outfit. **“Copy to...”** puts it on another slot.
+- 📋 **Paste any code** somebody posted: the tool says what it is and puts it on. ⭐ Every card can be a favourite.
+- 🎨 **The body gets the colour of the face**, and clothes follow the arms and the body.
 
 ## 🆕 New in 2.3.0: Custom Build
 
@@ -266,7 +282,7 @@ https://github.com/user-attachments/assets/3b0b79bf-4908-40a2-9a97-c661b6725521
 | 🚗 **Cars** | 200+ cars with real photos, for the phone list or straight into your garages. Car Studio for rims, paint jobs, mods and plates. | [Cars](#-cars-with-real-photos) |
 | 🔫 **Weapons** | Every weapon with photos, parts and finishes, gold and camo, max ammo. | [Weapons](#-weapons) |
 | 👕 **Clothing & outfits** | 4,000+ clothing pieces for Lucia and Jason, ready-made outfits with photos, and an Outfit editor to build your own. | [Outfits](#-outfits--outfit-editor) |
-| 🧍 **Custom Build** *(Trial)* | **New.** Every place of the body with its pieces in pictures, and one big 3D figure of Lucia or Jason. Paste a code on any place. | [New in 2.3.0](#-new-in-230-custom-build) |
+| 🧍 **Custom Build** *(Trial)* | **New.** Every place of the body with its pieces in pictures, and one big 3D figure of Lucia or Jason. Paste a code on any place. | [New in 2.4.0](#-new-in-240-the-big-custom-build-update) |
 | 📈 **Stats & story** | Max skills, 240 health, full armor and Focus. Hot Together, clean record, scars and grime removed. | [Packages](#-packages) |
 | 🗺️ **World** | Full map revealed, all collectibles, all trophies and challenges, all 62 cheats. | [Packages](#-packages) |
 | 💪 **Body Sliders** *(Trial)* | **New.** Shape the real Lucia and Jason in 3D: quick shapes, easy sliders and all 35 body controls. Body codes to share; Save Garage's work too. Credit: NotHGM. | [Body Sliders](#-body-sliders-trial) |
@@ -529,7 +545,9 @@ by Loomirr; the crowd people are from "Saved NPCs" lists players made with [Kero
 pictures: GTABase.com and PowerPyx. AI Detection uses YuNet and SFace from the [OpenCV Zoo](https://github.com/opencv/opencv_zoo).
 
 **Custom Build** *(Trial, 2.3.0)*: the page's design and its lists of clothes, body parts, NPCs and outfits with their codes are from XENO Custom
-Build by Xeno, with his permission (2026-12-23), redone in our own code and theme; none of his pictures or models. The photos of the shop clothes
+Build by Xeno (https://build.xenoking.com), with his permission (2026-12-23), redone in our own code and theme. Since 2.4.0 the small pictures of its
+cards, its list and pictures of the game's tattoos, and the 3D shapes Save Garage has no file of are his too (the shapes load from his page the first
+time you use them). The photos of the shop clothes
 are from [GTATor](https://gtator.com) by [Wild Pluto](https://wildpluto.com), with permission; each one is shown with a small "GTATor" under it.
 The pictures of the clothes models are from [GTA VI Explorer](https://six.mics.dev) by Mic Scripts, with their permission.
 
@@ -543,6 +561,14 @@ the editor. Velocity is not GarlicSaves and not part of Astra XO, and it does no
 
 The **Outfit editor** uses Save Garage's own save editors, copied unchanged into `engine/sgx` (see `engine/sgx/SOURCE.txt`).
 We found them through **[Sidesave / GTA 6 Unlocks](https://github.com/Gabaniasty/sidesave)** by **JTA2K**. Thank you!
+
+**The first version** of this editor started from [gta6-save-editor](https://github.com/CoreyLyu76/gta6-save-editor) by CoreyLyu76 (GPL-3.0): the local
+service, the money editor, the GarlicSaves client and the first page.
+
+**Names and builds:** in-game names from OnlyMoisties/gta6-native-db; vehicle classes and clothing cuts from DurtyFree/gta-vi-data-dumps; vehicle builds by
+Malygos and the SaveRift contributors (generator) and HTOS-web (shared cars); item names from the GTA 6 hash database (MIT). The **bulletproof car** parts
+and rules were found and tested by RH-J3, LeeXDA21, KillerBoy001, fmla9 and ViolenTech; the **armed versions** were first seen working on an Xbox by
+bruhmometum. Fonts: Archivo and Onest (SIL OFL 1.1). 3D: three.js and meshoptimizer (MIT).
 
 ## Community
 
@@ -615,6 +641,8 @@ Since 2.1.26 they are not in this source: the program has them, and `python tool
 | Car Studio: cars, rims, tuning parts | `engine/rims/cars/`, `engine/rims/thumbs/`, `engine/rims/mods/` | via six.mics.dev (GTA VI Explorer by Mic Scripts) |
 | Clothes pictures | `engine/rims/clothes/` | via six.mics.dev (GTA VI Explorer by Mic Scripts) |
 | Photos of the shop clothes | `engine/rims/gtator/` | GTATor ([gtator.com](https://gtator.com/wardrobe)) by Wild Pluto (`engine/rims/gtator/CREDITS.txt`) |
+| Pictures of Custom Build's cards; tattoos of the game | `engine/rims/parts/`, `engine/rims/ink/`, `engine/rims/inkcards/` | XENO Custom Build by Xeno ([build.xenoking.com](https://build.xenoking.com)) |
+| Pictures of the game's people, some cards | `engine/rims/people/`, `engine/rims/drawn/` | drawn by Astra XO's own 3D figure; shapes from Save Garage and XENO Custom Build |
 | Pictures of the clothes models | `engine/rims/models/` | via six.mics.dev (GTA VI Explorer by Mic Scripts) |
 | Tattoo pictures | `engine/rims/tattoos/` | via Game8.co ([tattoo list](https://game8.co/games/GTA-6/archives/640512); `engine/rims/tattoos/CREDITS.txt`) |
 | Hairstyle pictures | `engine/rims/hair/` | via Game8.co ([hairstyle list](https://game8.co/games/GTA-6/archives/640779); `engine/rims/hair/CREDITS.txt`) |

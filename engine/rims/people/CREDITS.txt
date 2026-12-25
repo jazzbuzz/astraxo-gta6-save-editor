@@ -1,0 +1,3 @@
+Pictures in this folder: drawn by the AstraXO GTA VI Save Editor's own figure (tools/draw_people.mjs, tools/people_pictures.py), one a person of the
+list. The people and pieces they show are Grand Theft Auto VI content, (c) Rockstar Games / Take-Two Interactive; the figure's shapes come from Save Garage
+(NotHGM) and XENO Custom Build (XENO), both credited in NOTICE.md and README.md.

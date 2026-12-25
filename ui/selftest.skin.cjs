@@ -28,38 +28,43 @@ module.exports = async function matchSkinChecks({createHarness, check, Element, 
   { const X = await make(), {S, Q, force, due, sent, fig, look, rl, btn, T} = X;
     check(!btn() && !Q('#lkb-skinrow'), 'Match body to face: no button without another person’s face');
     force('csGo', {cat:'people'}); await settle(); look('story_face_35'); await settle();
-    check(btn() && /\bfar\b/.test(cls(btn())) && !/\bon\b/.test(cls(btn())) && tip(btn()).includes(T.csSkinDark) && /--c:#ad826e.*--c:#5f4238/i.test(btn().children.map(c=>c.children.map(i=>i.attrs.style).join(' ')).join(' ')),
-      'Match body to face: a dark face: the button beside it shines, says the face is darker, and shows both colours', [cls(btn()), tip(btn())]);
-    check(Q('#lkb-skinrow') && txt(Q('#lkb-skinrow')).includes(T.csSkinMatch) && txt(Q('#lkb-skinrow')).includes(T.csSkinDark), '... and it is over the faces too, with its line', txt(Q('#lkb-skinrow')));
-    check(JSON.stringify(fig()?.skin) === JSON.stringify({upper:'#ad826e', lower:'#9b7361'}), '... the figure shows the body as the game has it: Jason’s own colour', fig()?.skin);
-    force('lkbSkin'); await settle();
-    check(S.look[1].skin === true && /\bon\b/.test(cls(btn())) && !/\bfar\b/.test(cls(btn())) && tip(btn()).includes(T.csSkinLike) && fig()?.skin === '#5f4238', 'Match body to face: pressed: on, and the figure’s body has the face’s colour', [S.look[1].skin, cls(btn()), fig()?.skin]);
+    // 2026-12-24 (the owner: "when the face is black, the body has to be the same color ... Apply to all"): on by itself
+    check(S.look[1].skin === null && btn() && /\bon\b/.test(cls(btn())) && !/\bfar\b/.test(cls(btn())) && tip(btn()).includes(T.csSkinLike) && fig()?.skin === '#5f4238', 'Match body to face: a dark face: on by itself, and the figure’s body has the face’s colour', [S.look[1].skin, cls(btn()), fig()?.skin]);
+    check(Q('#lkb-skinrow') && txt(Q('#lkb-skinrow')).includes(T.csSkinMatch) && txt(Q('#lkb-skinrow')).includes(T.csSkinLike), '... and it is over the faces too, with its line', txt(Q('#lkb-skinrow')));
     await due();
     check(rl().includes(T.csSkinMatch), '... the Review names it', rl().slice(0, 300));
-    force('lkbUndo'); await settle();
-    check(S.look[1].skin !== true && S.look[1].face === 'story_face_35' && !/\bon\b/.test(cls(btn())), '... Undo takes only that back', [S.look[1].skin, S.look[1].face]);
-    force('lkbSkin'); await settle(); await due();
+    force('lkbSkin'); await settle();
+    check(S.look[1].skin === false && btn() && /\bfar\b/.test(cls(btn())) && !/\bon\b/.test(cls(btn())) && tip(btn()).includes(T.csSkinDark) && /--c:#ad826e.*--c:#5f4238/i.test(btn().children.map(c=>c.children.map(i=>i.attrs.style).join(' ')).join(' ')),
+      'Match body to face: pressed: off, the button shines, says the face is darker, and shows both colours', [S.look[1].skin, cls(btn()), tip(btn())]);
+    check(JSON.stringify(fig()?.skin) === JSON.stringify({upper:'#ad826e', lower:'#9b7361'}), '... the figure shows the body as the game has it then: Jason’s own colour', fig()?.skin);
+    await due(); check(!rl().includes(T.csSkinMatch), '... the Review names it no more', rl().slice(0, 300));
+    force('lkbUndo'); await settle(); await due();
+    check(S.look[1].skin === null && S.look[1].face === 'story_face_35' && /\bon\b/.test(cls(btn())), '... Undo: on again, the face stays', [S.look[1].skin, S.look[1].face]);
     const c = (await sent()).find(x=>x.inv === 1);
     check(c && c.look === 'story_face_35' && c.skinMatch === true, '... and Prepare sends it with the face (skinMatch)', c); }
 
-  // ---- 2. the next face keeps it, a whole person and no face do not
+  { const Y = await make(); Y.look('story_face_35'); await settle(); Y.force('lkbSkin'); await settle(); await Y.due(); const c = (await Y.sent()).find(x=>x.inv === 1);
+    check(c && c.look === 'story_face_35' && !c.skinMatch, 'Match body to face: switched off, Prepare sends the face without it', c); }
+
+  // ---- 2. every next face is matched by itself, also after it was switched off for one; not a whole person, and not without a face
   { const X = await make(), {S, Q, force, due, look, btn, g} = X, NP = g.sandbox.NpcParts;
     look('story_face_35'); await settle(); force('lkbSkin'); await settle(); await due();
     look('drequan'); await settle(); await due();
     check(!btn() && S.look[1].face === 'drequan', 'Match body to face: a whole person brings the own body: no button', [S.look[1].face, cls(btn())]);
     look('story_face_35'); await settle(); await due();
-    check(S.look[1].skin === true && /\bon\b/.test(cls(btn())) && NP.skinWant(1) === true, '... the next face is matched too (it stays on)', [S.look[1].skin, NP.skinWant(1)]);
+    check(S.look[1].skin === null && /\bon\b/.test(cls(btn())) && NP.skinWant(1) === null, '... the next face is matched by itself again', [S.look[1].skin, NP.skinWant(1)]);
     force('lkbOffLook'); await settle(); await due();
     check(!btn() && S.look[1].skin === null && NP.skinWant(1) === null, '... with no face it is gone', [S.look[1].skin, NP.skinWant(1)]); }
 
   // ---- 3. Character Swap and the studio are one: pressed there, on here
   { const X = await make(), {S, Q, force, g, btn, sent} = X;
     force('edCat', {cat:'characters'}); await settle(); force('chPick', {who:1, look:'story_face_35'}); await settle();   // (2026-12-23: no tab of its own any more)
-    check(Q('#np-skin-1') && !Q('#ch-skin-1'), 'Match body to face (Character Swap): one button under the picked card');
+    check(Q('#np-skin-1') && !Q('#ch-skin-1') && /\bon\b/.test(cls(Q('#np-skin-1'))) && Q('#np-skin-1').attrs['aria-pressed'] === 'true', 'Match body to face (Character Swap): one button under the picked card, on by itself', cls(Q('#np-skin-1')));
     force('npcParts', {who:1, part:'skin'}); await settle();
-    check(/\bon\b/.test(cls(Q('#np-skin-1'))) && Q('#np-skin-1').attrs['aria-pressed'] === 'true', '... pressed: on', cls(Q('#np-skin-1')));
+    check(!/\bon\b/.test(cls(Q('#np-skin-1'))) && Q('#np-skin-1').attrs['aria-pressed'] === 'false', '... pressed: off', cls(Q('#np-skin-1')));
     g.click('#cat-lookbuilder'); await settle(); g.click('#cs-who-1'); await settle();
-    check(S.look[1].face === 'story_face_35' && S.look[1].skin === true && /\bon\b/.test(cls(btn())), '... and the studio’s figure has it', [S.look[1].face, S.look[1].skin, cls(btn())]);
+    check(S.look[1].face === 'story_face_35' && S.look[1].skin === false && !/\bon\b/.test(cls(btn())), '... and off for the studio’s figure', [S.look[1].face, S.look[1].skin, cls(btn())]);
+    force('lkbSkin'); await settle(); await X.due(); check(S.look[1].skin === null && /\bon\b/.test(cls(btn())) && g.sandbox.NpcParts.skinWant(1) === null, '... pressed there: on again in both', [S.look[1].skin, g.sandbox.NpcParts.skinWant(1)]);
     const c = (await sent()).find(x=>x.inv === 1); check(c?.skinMatch === true && c.look === 'story_face_35', '... and Prepare sends it', c); }
 
   // ---- 4. the face is on in the save already: only the body’s colour changes
@@ -96,8 +101,8 @@ module.exports = async function matchSkinChecks({createHarness, check, Element, 
     check(b.line && b.kept, '... and without the body colour in the save the line offers it', [b.line, !!b.kept]);
     // (seen live: Undo all, the shared code pasted back, and the line still asked) the same things picked again: no line; one of them off: it is back
     const X = await make(), K = X.S, line = () => !!X.Q('#lkb-kept'); K.kept = JSON.parse(JSON.stringify(one)); K.keptMin = null; X.force('csGo', {cat:'people'}); await settle(); const l0 = line();
-    X.look('story_face_35'); await settle(); const l1 = line(); X.force('lkbSkin'); await settle(); await X.due(); const l2 = line(); X.force('lkbSkin'); await settle(); await X.due(); const l3 = line();
-    check(l0 && l1 && !l2 && l3 && K.kept, '... the same things picked again: the line goes; one of them taken off: it is back', [l0, l1, l2, l3, !!K.kept]); }
+    X.look('story_face_35'); await settle(); const l1 = line(); X.force('lkbSkin'); await settle(); await X.due(); const l2 = line(); X.force('lkbSkin'); await settle(); await X.due(); const l3 = line();   // (the face brings the colour by itself; pressed: off, on)
+    check(l0 && !l1 && l2 && !l3 && K.kept, '... the same things picked again: the line goes; one of them taken off: it is back', [l0, l1, l2, l3, !!K.kept]); }
 
   // ---- 5c. (seen live 2026-12-23) the tattoos of another person: picked, the figure can't draw them and says so; on in the save, the Tattoos box has them
   { const X = await make(), {S, Q, force} = X, id = 'j-tattoos-00000000aa', e = {id, kind:'tattoos', what:'tattoo', names:['Alex'], looks:[], kits:['11111111', '22222222'], zones:[], parts:[]};
@@ -159,7 +164,7 @@ module.exports = async function matchSkinChecks({createHarness, check, Element, 
   // ---- 7. (SHARE 2026-12-23) a shared look carries it: the share window names it and its code holds it; pasted (as the paste box hands a whole
   // look to the studio) the draft has it with the face, and Prepare sends skinMatch
   { const X = await make(), {S, Q, force, due, sent, look, g, T} = X, SH = g.sandbox.ShareHub, XO = g.sandbox.XOCodes;
-    look('story_face_35'); await settle(); force('lkbSkin'); await settle(); await due();
+    look('story_face_35'); await settle(); await due();
     force('lkbShare'); for (let k = 0; k < 6; k++) await settle();
     const sh = SH._state.sh || {}, win = txt(Q('#shx-dlg')), kits = (sh.pieces || []).filter(p=>!p.part).map(p=>[p.id, p.state]);
     const plain = XO.make(1, kits, {look:'story_face_35', parts:(sh.pieces || []).filter(p=>p.part && p.part.how !== 'skin').map(p=>p.part)});
@@ -175,7 +180,7 @@ module.exports = async function matchSkinChecks({createHarness, check, Element, 
   { const X = await make(), {S, Q, force, due, sent, look, g} = X, SH = g.sandbox.ShareHub, NP = g.sandbox.NpcParts;
     look('story_face_35'); await settle(); await due();   // (its face is picked in Characters first; then its ticks, as a user does)
     const L = (S.h.chLooks?.() || []).find(x=>x.id === 'story_face_35' && x.inv === 1), has = L ? NP.has(L) : [];
-    NP.pick(1, L, ['face']); force('lkbSkin'); await settle(); await due();
+    NP.pick(1, L, ['face']); S.h.render(); await settle(); await due();
     force('lkbShare'); for (let k = 0; k < 6; k++) await settle();
     const sh = SH._state.sh || {}, want = has.filter(p=>p !== 'face' && p !== 'clothes');
     check(L && has.length > 1 && JSON.stringify((sh.without || []).slice().sort()) === JSON.stringify(want.slice().sort()) && /: /.test(sh.look?.name || '') && /^XO2-J-/.test(sh.code || ''),

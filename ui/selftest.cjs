@@ -39,7 +39,9 @@ const codesChecks = () => require('./selftest.codes.cjs')({check});   // 2026-12
 // 2026-12-22 AI Detection (ui/ai-detect.js): its own checks in ui/selftest.ai-detect.cjs, counted here
 const aiDetectChecks = () => require('./selftest.ai-detect.cjs')(check);
 const anyPieceChecks = () => require('./selftest.any-piece.cjs')({createHarness, check, Element});   // 2026-12-22 Paste anything (ui/selftest.any-piece.cjs)
+const partWear = part => require('./selftest.part-wear.cjs')({createHarness, check, STUDIO_JS, ozServer}, part), partWearWomanChecks = () => partWear(0), partWearManChecks = () => partWear(1), partWearRuleChecks = () => partWear('rules');   // 2026-12-24 Custom Build: every card of the big list on and off (ui/selftest.part-wear.cjs)
 const npcEditorChecks = () => require('./selftest.npc-editor.cjs')({createHarness, check, Element, STUDIO_JS, ozServer});   // 2026-12-24 Custom Build, the NPC Editor (ui/selftest.npc-editor.cjs)
+const gymChecks = () => require('./selftest.gym.cjs')({check});   // 2026-12-24 the game's own outfits (gym, sleepwear ...) and Copy to... (ui/selftest.gym.cjs)
 // 2.0.0 the menu (app.js menuHtml): the categories of its sub tabs in their order, each once (Vehicles has one sub tab for each
 // side of its page, Outfits two: Outfits and Create your outfit)
 const menuCats = q => [...new Set(q.root.querySelectorAll('.mn-stab[data-action="edCat"]').map(x=>x.attrs['data-cat']))];
@@ -490,7 +492,7 @@ async function carReviewChecks() {
     await part('1.1.0 bulletproof', async() => { const p = await open(({of}) => { of('tempesta').studio.armour = {...arm(0),can:true}; of('emerus').studio.armour = {...arm(0),can:true}; of('emerus').own[0].armour = arm(0,{glass:true,tyres:true,weak:true}); of('emerus').own[1].armour = arm(1); });
       const on = () => p.A('.st-arm').filter(x=>x.attrs['aria-pressed'] === 'true').map(x=>x.attrs['data-v']).join(), body = () => deep(p.Q('.st-body')), done = () => p.click('[data-action="studioDone"]');
       await p.add('tempesta'); await p.studio('[data-action="studioOpen"][data-id="tempesta"]','armour');
-      check(p.A('.st-arm').map(x=>x.attrs['data-v']).join() === '0,1,2' && on() === '0' && p.A('.st-arm').map(x=>!!x.querySelector('.trial-chip')).join() === 'false,true,true' && body().includes(p.EN.stArmBy) && p.EN.stArmBy.includes('RH-J3') && !/Save Garage|NotHGM/.test(p.EN.stArmBy) && body().includes(p.EN.stArmNote),'Bulletproof: Off, Bulletproof and Max, Off is what a new car has, the other two are Trials, its testers are named (no Save Garage name: the owner, 2.1.11)');
+      check(p.A('.st-arm').map(x=>x.attrs['data-v']).join() === '0,1,2' && on() === '0' && p.A('.st-arm').map(x=>!!x.querySelector('.trial-chip')).join() === 'false,true,true' && p.EN.stArmBy === undefined && !/RH-J3|LeeXDA21|KillerBoy001|Save Garage|NotHGM/.test(body()) && body().includes(p.EN.stArmNote),'Bulletproof: Off, Bulletproof and Max, Off is what a new car has, the other two are Trials, no maker\'s name (its testers are in NOTICE.md: the owner, 2026-12-24)');
       await p.click('#st-arm-2'); check(on() === '2' && p.Q(TAB).querySelector('.st-dot') && deep(p.Q('.st-side')).includes(p.EN.stArmMax),'A click picks it: the tab has its dot and Your build names it');
       await p.click('#st-arm-0'); check(on() === '0' && !p.Q(TAB).querySelector('.st-dot'),'Off takes the pick back');
       await p.click('#st-arm-1'); await done();
@@ -507,8 +509,8 @@ async function carReviewChecks() {
     await part('1.1.0 no bulletproof', async() => { const p = await open(({of}) => { of('tempesta').studio.armour = {...arm(0),can:false}; of('emerus').studio.armour = {...arm(0,{ok:false}),can:true}; });
       await p.add('tempesta'); await p.old('[data-action="studioOpen"][data-id="tempesta"]'); check(p.A('.st-tab').length > 2 && !p.Q(TAB),'A vehicle that cannot have it has no Bulletproof tab'); await p.click('[data-action="studioDone"]');
       await p.old('[data-action="studioOpen"][data-own="000000aa"]'); check(p.Q('[data-action="studioTab"][data-tab="plate"]') && !p.Q(TAB),'nor has a car with armor parts the editor cannot read'); });
-    await part('1.1.0 bulletproof words', async() => { const C = createHarness().sandbox, EN = C.UI_COPY.en, keys = ['stArmour','stArmIntro','stArmOff','stArmOffD','stArmOn','stArmOnD','stArmMax','stArmMaxD','stArmNow','stArmHas','stArmGlass','stArmTyres','stArmWeak','stArmNote','stArmBy','stAirColour','docAirT','docAirD','docDo_aircraft'];
-      for (const lang of Object.keys(C.UI_LANGUAGES)) { const T = C.UI_COPY[lang]; check(keys.every(k=>T[k] && (lang === 'en' || k === 'stArmMax' || T[k] !== EN[k])) && T.stArmBy.includes('RH-J3') && !/Save Garage|NotHGM/.test(T.stArmBy) && T.stArmHas.includes('{list}') && T.docAirT.includes('{car}') && T.errors.save_aircraft_parts && (lang === 'en' || T.errors.save_aircraft_parts !== EN.errors.save_aircraft_parts),`${lang}: Bulletproof and the aircraft lines have their own words`, keys.filter(k=>!T[k] || (lang !== 'en' && T[k] === EN[k])).join()); } });
+    await part('1.1.0 bulletproof words', async() => { const C = createHarness().sandbox, EN = C.UI_COPY.en, keys = ['stArmour','stArmIntro','stArmOff','stArmOffD','stArmOn','stArmOnD','stArmMax','stArmMaxD','stArmNow','stArmHas','stArmGlass','stArmTyres','stArmWeak','stArmNote','stAirColour','docAirT','docAirD','docDo_aircraft'];
+      for (const lang of Object.keys(C.UI_LANGUAGES)) { const T = C.UI_COPY[lang]; check(keys.every(k=>T[k] && (lang === 'en' || k === 'stArmMax' || T[k] !== EN[k])) && T.stArmBy === undefined && T.stArmHas.includes('{list}') && T.docAirT.includes('{car}') && T.errors.save_aircraft_parts && (lang === 'en' || T.errors.save_aircraft_parts !== EN.errors.save_aircraft_parts),`${lang}: Bulletproof and the aircraft lines have their own words`, keys.filter(k=>!T[k] || (lang !== 'en' && T[k] === EN[k])).join()); } });
     // a user on Discord, 2026-12-14: a LAZER in another colour was not delivered
     await part('1.1.0 aircraft colour', async() => { const p = await open(({of}) => { of('tempesta').air = 'plane'; }); await p.add('tempesta'); await p.old('[data-action="studioOpen"][data-id="tempesta"]');
       check(deep(p.Q('.st-cols-note')).includes(p.EN.stAirColour) && !p.A('.st-col').length && !p.A('[data-action="studioCol"]').length,'An aircraft has no colours to try: it keeps its own, and the Studio says why');
@@ -798,7 +800,7 @@ async function explorePackChecks() {
   const pane = () => h.doc.getElementById('ecat-pane-trophies'), grp = () => h.doc.getElementById('xpack-trophies');
   const feat = id => h.root.querySelector(`[data-feature="${id}"]`), pressed = id => feat(id)?.attrs['aria-pressed'] === 'true';
   const reviewText = () => deep(h.doc.getElementById('review-list'));
-  check(grp() && pane().querySelector('#xpack-trophies') && deep(grp()).includes('Exploration pack · Trial') && deep(grp()).includes('Added by Whiteshark (community). New: keep a backup of your save.'),'Exploration pack: its own titled group in Trophies & Map, with its line');
+  check(grp() && pane().querySelector('#xpack-trophies') && deep(grp()).includes('Exploration pack · Trial') && deep(grp()).includes('New: keep a backup of your save.') && !/Whiteshark/i.test(deep(grp())),'Exploration pack: its own titled group in Trophies & Map, with its line');
   check(XP.every(id=>grp().querySelector(`[data-feature="${id}"]`) && grp().querySelector(`[data-feature="${id}"]`).querySelector('.trial-chip')),'Exploration pack: all six cards in the group, each with a Trial chip');
   check(['map','collect','trophies','gangops','cheats'].every(id=>!grp().querySelector(`[data-feature="${id}"]`)) && XP.every(id=>!pane().querySelector('.ecat-feats').querySelector(`[data-feature="${id}"]`)) && pane().querySelectorAll('.xpack').length === 1,'Exploration pack: not mixed in with the other Trophies & Map cards');
   check(XP.every(id=>!('disabled' in feat(id).attrs)) && !pressed('waink'),'Exploration pack: an unlocked save can turn every card on');
@@ -857,15 +859,14 @@ async function explorePackChecks() {
   for (const lang of Object.keys(h.sandbox.UI_LANGUAGES)) { const T = h.sandbox.UI_COPY[lang];
     check(['save_explore_locked','save_explore_layout','save_explore_verify_failed','save_explore_failed'].every(k=>typeof T.errors[k] === 'string' && T.errors[k].trim() && (lang === 'en' || T.errors[k] !== EN.errors[k])),`${lang}: the Exploration pack error texts are there and translated`); }
   check(EN.errors.save_explore_locked === 'WAiNK scans are locked for this save: finish the story and collect Wyman’s 5 cars first. Nothing was changed.' && EN.errors.save_explore_failed === 'A Trial feature could not be applied to this save. Nothing was changed.','Exploration pack error texts in English, as written');
-  // About & credits names Whiteshark
+  // 2026-12-24: About names nobody but us and Save Garage's licence line; who wrote the Tattoo and Hair editors, the Exploration pack and tested the bulletproof cars
+  // stands in NOTICE.md on GitHub
   h.scenario('about');
-  // 2026-12-14 the Tattoo editor names who wrote it, Save Garage and Game8 (the pictures themselves carry no label: the owner, 2026-12-03)
-  { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Tattoo editor (Trial)') && a.includes('Written by lm3dptfy (github.com/lm3dptfy), GPL-3.0') && a.includes('used with their permission and shown with “via Game8.co”: they are not under the GPL') && a.includes('via Game8'),'About & credits names lm3dptfy, Save Garage and Game8 for the Tattoo editor'); }
-  { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Hair editor (Trial)') && a.includes('the Tattoo editor’s twin') && !a.includes('engine/sgx/barber.py') && !a.includes('come from Save Garage by NotHGM') && a.includes('come from Game8’s list of all GTA 6 hairstyles') && !/engine\/barber_more\.py|\bMic\b|six\.mics/i.test(a) && a.includes('game8.co/games/GTA-6/archives/640779'),'About & credits names lm3dptfy and Game8’s hairstyle pictures for the Hair editor; no Save Garage paragraph, and no Mic paragraph (2.1.26, the owner: credits of Mic Scripts on GitHub only)');
+  { const a = deep(h.root.querySelector('.main-card')), N = fs.readFileSync(path.join(here, '..', 'NOTICE.md'), 'utf8').split('\n'), row = (...w) => N.some(l=>w.every(x=>l.includes(x)));
+    check(!/Tattoo editor|Hair editor|Exploration pack|Bulletproof cars|lm3dptfy|Whiteshark|LeeXDA21|RH-J3|Game8/.test(a) && a.includes(h.sandbox.UI_COPY.en.aboutCreditsLine),'About: no maker\'s name of the contributed parts, one line that sends to GitHub');
+    check(row('lm3dptfy','the Tattoo editor') && row('lm3dptfy','the Hair editor') && row('Game8','588 tattoo pictures') && row('Game8','203 hairstyle and beard pictures') && row('hiteshark') && row('LeeXDA21','RH-J3'),'... and NOTICE.md on GitHub names each of them');
     // 2026-12-22 (the owner): the credit of Jason's more beards stands on GitHub, not in the tool
-    const row = fs.readFileSync(path.join(here, '..', 'NOTICE.md'), 'utf8').split('\n').find(l=>l.includes('Jason\'s 56 more beards')) || ''; check(row.includes('https://six.mics.dev') && row.includes('used with Mic\'s permission') && row.includes('engine/barber_more.py'),'... and NOTICE.md on GitHub credits Mic for Jason’s more beards', row); }
-  { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Bulletproof cars (Trial)') && !a.includes('Save Garage 1.61.0') && ['RH-J3','LeeXDA21','KillerBoy001'].every(n=>a.includes(n)) && !a.includes('github.com/NotHGM/save-garage/issues/370'),'About & credits names the players who tested the bulletproof cars, no Save Garage paragraph'); }
-  { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Exploration pack (Trial)') && a.includes('written by Whiteshark (github.com/whiteshark-1975), GPL-3.0, and adapted for this editor (engine/contrib)'),'About & credits names Whiteshark for the Exploration pack'); }
+    const beards = N.find(l=>l.includes('Jason\'s 56 more beards')) || ''; check(beards.includes('https://six.mics.dev') && beards.includes('used with Mic\'s permission') && beards.includes('engine/barber_more.py'),'... and NOTICE.md credits Mic for Jason’s more beards', beards); }
   // real transport (memory only): Prepare sends Unique cars as the usual 0 -> 1 row change
   const real = createHarness(false); await flush();
   const posts = [], server = real.sandbox.SaveDemo.create('edit').state;
@@ -963,7 +964,7 @@ async function stage3dStudioChecks() {
   check(LANGS.every(l=>copy[l] && ['show','retry','askNote','missingList','switchLabel','failed'].every(k=>typeof copy[l][k] === 'string' && copy[l][k]) && !/savegarage|Save Garage|NotHGM/i.test(copy[l].askNote + copy[l].switchNote + copy[l].credit) && copy[l].show.includes('{who}')),
     '3D body: the card\'s texts are there in all 10 languages, and no text names savegarage.dev, Save Garage or NotHGM (the owner, 2.1.11)');
   // 2026-12-11 review: the switch and the first-time note also say what savegarage.dev sees (the internet address and which clothes, cars and parts)
-  check(LANGS.every(l=>copy[l].switchNote.length > 40 && copy[l].askNote.endsWith(copy[l].switchNote.slice(-30))) && copy.en.askNote.endsWith(' The 3D models are downloaded from the internet. That site sees your internet address and which clothes, cars and parts you look at, nothing else about you or your save.') && copy.en.switchNote.endsWith(' That site sees your internet address and which clothes, cars and parts you look at, nothing else about you or your save.'),
+  check(LANGS.every(l=>copy[l].switchNote.length > 40 && copy[l].askNote.endsWith(copy[l].switchNote.slice(-30))) && copy.en.askNote.endsWith(' The 3D models are downloaded from the internet when they are needed and kept on this PC. Where they come from is on our GitHub page. Those sites see your internet address and which pieces you look at, nothing else about you or your save.') && copy.en.switchNote.endsWith(' Those sites see your internet address and which pieces you look at, nothing else about you or your save.') && LANGS.every(l=>typeof copy[l].cantShow === 'string' && copy[l].cantShow.length > 5 && /GitHub/.test(copy[l].switchNote)),
     '3D body: in all 10 languages the switch and the first-time note say the models come from the internet and what that site sees: the internet address and which clothes, cars and parts, nothing else');
   { const html = fs.readFileSync(path.join(here,'index.html'),'utf8'), js = fs.readFileSync(path.join(here,'outfit-studio.js'),'utf8');
     check(/<script defer src="stage3d\.locales\.js"><\/script>\s*<script defer src="stage3d\.js"><\/script>/.test(html) && html.indexOf('stage3d.js') < html.indexOf('outfit-studio.js') && !/type="module"/.test(html),'3D body: index.html loads stage3d.js as a classic deferred script, before the studio, and no module before it');
@@ -972,7 +973,7 @@ async function stage3dStudioChecks() {
   // users' build, first time: no stage, no request, the portrait card with the big button beside the piece board
   { const {h, log} = make('edit', null), n0 = h.fetches.length; await open(h);
     const Q = s=>h.root.querySelector(s), card = Q('.ost-3d-card'), go = Q('[data-action="ost3d"][data-go="1"]');
-    check(card && card.querySelector('.who-face') && go && deep(go).includes('Show Lucia in 3D') && deep(card).includes('The 3D models are downloaded from the internet.') && !/savegarage|NotHGM/i.test(deep(card)) && h.root.querySelectorAll('.ost-call').length === 8 && !Q('.ost-svg'),
+    check(card && card.querySelector('.who-face') && go && deep(go).includes('Show Lucia in 3D') && deep(card).includes('The 3D models are downloaded from the internet when they are needed and kept on this PC.') && !/savegarage|NotHGM/i.test(deep(card)) && h.root.querySelectorAll('.ost-call').length === 8 && !Q('.ost-svg'),
       '3D body, users\' build first time: the portrait card says the models come from the internet (no site name), with one big "Show Lucia in 3D" button, beside the piece board; no drawn body');
     check(log.creates === 0 && log.thumbs === 0 && !Q('#ost-stage-host') && h.fetches.length === n0,'3D body, users\' build first time: no stage and no request');
     // the click: on for good, the stage mounts and gets the look
@@ -1049,7 +1050,7 @@ async function stage3dStudioChecks() {
       for (let x = x0; x < x1 - 1e-9; x += 0.01) for (let y = y0; y < y1 - 1e-9; y += 0.01) {
         for (const [a, b] of [[x, y], [x + 0.01, y], [x, y + 0.01], [x + 0.01, y + 0.01]]) { pos.push(a, b, z); reg.push(region / 255); }
         idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); n += 4; }
-      const attr = (a, k) => ({a, count:a.length / k, getX:i=>a[i * k]});
+      const attr = (a, k) => ({a, count:a.length / k, getX:i=>a[i * k], getY:i=>a[i * k + 1], getZ:i=>a[i * k + 2]});
       return {isMesh:true, userData:{sgLayer:'L', sgIndex:idx}, matrixWorld:null, geometry:{index:{array:idx}, getAttribute:name=>name === 'position' ? attr(pos, 3) : name === 'color_1' ? attr(reg, 1) : null}}; };
     const piece = mesh => ({updateWorldMatrix(){}, traverse:f=>f(mesh)}), skin = [sheet(0, 0.2, 0, 0.2, 0, 5)], C = sb.Stage3D._coverHides, T3 = {Vector3:V3};
     const full = C(T3, [['L', '10']], piece(sheet(0, 0.2, 0, 0.2, 0.004, 9)), skin), thin = C(T3, [['L', '11'], ['M', 'ff'], 'x'], piece(sheet(0.09, 0.11, 0, 0.2, 0.004, 9)), skin);
@@ -1061,6 +1062,18 @@ async function stage3dStudioChecks() {
     const l1 = new Map(), l2 = new Map(), long = C(T3, [['e0622b84', 'f'.repeat(42)]], cloth, legs, null, l1), short = C(T3, [['e0622b84', '30']], cloth, legs, null, l2);
     check(long[0][1] === 'f'.repeat(42) && all(legs[0], l1) && all(legs[1], l1) && JSON.stringify(short) === '[["e0622b84","10"]]' && all(legs[0], l2) && !l2.get(legs[1]).some(x => x),
       '3D body: a long pair of trousers hides the leg where it hangs 5 cm away too and keeps its whole mask; shorts give a place back that they do not lie on', [long[0][1].length, short]);
+    // 2026-12-24 tops (seen: the skin of the armpits and of the neck came out through a shirt): a top whose mask names the upper body (50 regions and more) hides the
+    // skin also where it hangs up to 10 cm away; what nothing hangs over stays; skin it does not name goes where it stands out of the cloth, and only there
+    { const UP = 'b4d9d470', HEAD = 'c31870ed', LEGS = 'e0622b84', lay = (m, l) => { m.userData.sgLayer = l; return m; }, group = L => ({updateWorldMatrix(){}, traverse:f=>L.forEach(f)});
+      const named = '7f' + 'f'.repeat(13), [near, away, bare, out, under, deep] = [sheet(0, 0.1, 0, 0.1, 0, 5), sheet(0.1, 0.2, 0, 0.1, 0, 6), sheet(0.23, 0.33, 0, 0.1, 0, 7), sheet(0.4, 0.5, 0, 0.1, 0, 200), sheet(0.6, 0.7, 0, 0.1, 0, 201), sheet(0.8, 0.9, 0, 0.1, 0, 202)].map(m=>lay(m, UP));
+      const neckLow = lay(sheet(0.4, 0.5, 0.5, 0.58, 0, 90), HEAD), face = lay(sheet(0.4, 0.5, 0.7, 0.78, 0, 91), HEAD), hips = lay(sheet(0.4, 0.5, 0.2, 0.3, 0, 40), LEGS), body = [near, away, bare, out, under, deep, neckLow, face, hips];
+      const shirt = group([sheet(0, 0.1, 0, 0.1, 0.004, 9), sheet(0.1, 0.2, 0, 0.1, 0.08, 9), sheet(0.4, 0.5, 0, 0.1, -0.012, 9), sheet(0.6, 0.7, 0, 0.1, 0.012, 9), sheet(0.8, 0.9, 0, 0.1, 0.04, 9), sheet(0.4, 0.5, 0.5, 0.58, -0.012, 9), sheet(0.4, 0.5, 0.7, 0.78, -0.012, 9), sheet(0.4, 0.5, 0.2, 0.3, -0.012, 9)]);
+      const lies = new Map(), neck = new Map(), got = C(T3, [[UP, named]], shirt, body, null, lies, true, null, neck), full = (m, w) => { const at = lies.get(m); return !!at && at.every(x=>w ? x > 0 : x === 0); }, marks = m=>{ const at = neck.get(m); return !!at && at.every(x=>x > 0); };
+      check(full(near, 1) && full(away, 1) && full(bare, 0) && got.length === 1 && got[0][0] === UP && got[0][1].length === 64, '3D body: under a top the skin goes also where it hangs 8 cm away; what nothing hangs over stays', got);
+      check(full(out, 1) && full(under, 1) && full(deep, 0), '3D body: skin the top\'s mask does not name: gone where it stands out of the cloth or lies right under it (it came through at a collar), drawn where the cloth is 4 cm away');
+      check(marks(neckLow) && !neck.has(face) && marks(hips) && !got.some(h=>h[0] === HEAD), '3D body: the neck of the head\'s own model in a collar and the hips under a shirt go the same way, the face never; no mask names the head (the hair would go as under a hat)', [...neck.keys()].length);
+      const l3 = new Map(), n3 = new Map(), bra = C(T3, [[UP, '3f']], shirt, body, null, l3, true, null, n3); check(!n3.size && !l3.get(out).some(x=>x) && !l3.get(away)?.some(x=>x), '3D body: a bra or a swimsuit (few regions) keeps the rule it had: nothing else of the skin goes', bra);
+      const trousers = lay(sheet(0.1, 0.2, 0, 0.1, 0.02, 12), 'aa000001'), l4 = new Map(); C(T3, [[UP, named], ['aa000001', 'fff']], shirt, [trousers], null, l4, false); check(l4.get(trousers)?.every(x=>x === 1), '3D body: trousers under a loose shirt are under it also 6 cm below its cloth (they came out at the hem)'); }
     const D3 = sb.Stage3D._depth; check(D3 && D3.most >= 3 * D3.inset - 1e-9, '3D body: under a jacket, a shirt and trousers the skin is still one step deeper than the trousers', D3); }
   // the real picture queue of ui/stage3d.js (its drawing replaced): polite to savegarage.dev
   { const store = new Map([[KEY, '1']]), el = ()=>({dataset:{}, style:{}, setAttribute(){}, append(){}});
@@ -1501,7 +1514,7 @@ async function trophyChecks() {
     check(['trGivenPart','trNote_given','trAskGiven'].every(k=>lang === 'en' || T[k] !== EN[k]) && T.trGivenPart.includes('All trophies & challenges') && T.trGivenPart.includes(T.maxAll),`${lang}: the words for a trophy marked but not done`);
     check(T.trAsk.includes('{name}') && T.trReview.includes('{name}') && ['layout','map_open','verify_failed','failed','unknown_trophy','not_settable'].every(k=>T.errors['trophy_' + k] && (lang === 'en' || T.errors['trophy_' + k] !== EN.errors['trophy_' + k])),`${lang}: the trophy question and error texts`); }
   h.scenario('about');
-  { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Trophies (Trial)') && a.includes('Whiteshark’s modules') && !a.includes('come from Save Garage by NotHGM'),'About & credits names Whiteshark for the trophies, no Save Garage paragraph'); }
+  { const a = deep(h.root.querySelector('.main-card')); check(!/Trophies \(Trial\)|Whiteshark/i.test(a) && !a.includes('come from Save Garage by NotHGM'),'About names nobody for the trophies (NOTICE.md does), no Save Garage paragraph'); }
   // real transport (memory only): the list is asked for once when the category opens, Prepare sends the chosen ids
   const real = createHarness(false); await flush();
   const posts = [], server = real.sandbox.SaveDemo.create('edit').state;
@@ -1719,7 +1732,7 @@ async function carEditorPageChecks() {
     await k.tab('interior'); check(text(C('.ce-body')).includes(EN.stInteriorNote) && chips(C('#ce-r-steering')) === 1,'Interior: the note that these parts are new and not tested on a PS5, Trial on the steering wheel');
     // A4 Bulletproof on the Car tab, with its credit
     await k.tab('car'); const arms = CA('.ce-arm'), body = text(C('.ce-body'));
-    check(arms.map(x=>x.attrs['data-v']).join() === '0,1,2' && arms.map(chips).join() === '0,1,1' && arms[0].attrs['aria-pressed'] === 'true' && [EN.stArmIntro, EN.stArmOffD, EN.stArmOnD, W.armMaxD, EN.stArmNote, EN.stArmBy].every(x=>body.includes(x)) && !body.includes(EN.stArmMaxD) && EN.stArmBy.includes('RH-J3') && !/Save Garage|NotHGM/.test(body) && body.includes(EN.stArmHas.replace('{list}', [EN.stArmGlass, EN.stArmWeak].join(', '))),'Bulletproof on the Car tab: Off, Bulletproof and Max with what each does (2.1.5: Max says it is the same as Bulletproof now, never "all five"), Trial on the two, what the car has now, the warning and the testers (no Save Garage name)');
+    check(arms.map(x=>x.attrs['data-v']).join() === '0,1,2' && arms.map(chips).join() === '0,1,1' && arms[0].attrs['aria-pressed'] === 'true' && [EN.stArmIntro, EN.stArmOffD, EN.stArmOnD, W.armMaxD, EN.stArmNote].every(x=>body.includes(x)) && !body.includes(EN.stArmMaxD) && !/RH-J3|LeeXDA21|expcodes|Save Garage|NotHGM/.test(body) && body.includes(EN.stArmHas.replace('{list}', [EN.stArmGlass, EN.stArmWeak].join(', '))),'Bulletproof on the Car tab: Off, Bulletproof and Max with what each does (2.1.5: Max says it is the same as Bulletproof now, never "all five"), Trial on the two, what the car has now and the warning (no maker\'s name: the owner, 2026-12-24)');
     await press('#ce-arm-2'); check(k.pick()?.b === '2' && C('#ce-arm-2').attrs['aria-pressed'] === 'true' && text(C('#ce-picks')).includes(`${W.armour}: ${W.armMax}`),'A click picks Max; the list of changes names it');
     // A7 Changes on this car: one line each, its x takes back only that one; Surprise me; one-of-a-kind
     check(k.CA('#ce-picks li').length === 2 && text(C('#ce-picks')).includes('Exhaust: Side Exhaust'),'Changes on this car: the scene\'s exhaust and the armour, a line each');
@@ -2070,7 +2083,7 @@ async function charactersChecks() {
     && EN.errors.save_playas_inventory === 'This save’s inventory can’t be read, so its looks can’t change. Nothing was changed.','The Characters error texts in English, as written');
   // About & credits: no line in a users' build
   h.scenario('about');
-  { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Exploration pack (Trial)') && !a.includes('Characters (Trial)') && !a.includes('Character Swap (Trial)') && !a.includes('Mandy'),'About, a users’ build: the credits are drawn, with no line for Characters'); }
+  { const a = deep(h.root.querySelector('.main-card')); check(a.includes(h.sandbox.UI_COPY.en.aboutCreditsLine) && !a.includes('Characters (Trial)') && !a.includes('Character Swap (Trial)') && !a.includes('Mandy') && !MAKERS_OUT.test(a),'About, a users’ build: the page is drawn, with no line for Characters'); }
   if (!HAVE) { console.log('PASS: 2026-12-11 Characters (Trial): this build does not have it (owner only): no tile, no error, nothing asked for, the old card gone.'); return; }
 
   // ---- the owner's build
@@ -2354,10 +2367,9 @@ async function charactersChecks() {
     want = [{who:'Jason', name:'Bush', on:['Crowex watch'], out:[], why:'items_limit', piece:''}]; R.scenario('upload');
     check(lines().length === 1 && !how().length, 'Upload step: no steps under the other refusals (here the item cap)'); }
   // About & credits: Save Garage is named for it in this build
-  { const a = deep((await withLook('about', '', {owner:true})).root.querySelector('.main-card')); check(a.includes('Character Swap (Trial)') && !a.includes('come from Save Garage by NotHGM, GPL-3.0 (engine/sgx164: its writer and its tables of looks of 1.64.0, unchanged but for two fixes of his 1.65.0: a face-and-hair look keeps the player’s own skin tone, and which look a save holds).')   /* 2.1.4: his looks' tables of 1.64.0; 2.1.8: his writer too, and two fixes of 1.65.0 ported (engine/sgx164/SOURCE.txt) */ && a.includes('VIce Studio by Loomirr, GPL-3.0 (engine/new_looks_data.py)') && !a.includes('JOH Hostess (blonde, fit), 2.1.8: her face is Save Garage 1.65.0’s “Bella (JOH Hostess)” by NotHGM')   /* 2.1.8: the owner's PS5-tested card */ && a.includes('Nicole is from a community save by 1djj.') && !a.includes('Mandy') && !/six\.mics|\bMic\b/.test(a),'About, the owner’s build: the Characters lines name 1djj and Loomirr, not Mic, no Save Garage paragraph');
-    // 2.1.4: Save Garage 1.64.0's game data and the GTA 6 hash database (MIT) are credited
-    check(!a.includes('the game data of Save Garage 1.64.0 (commit 81bd977)') && a.includes('GTA 6 hash database') && a.includes('come from GTA 6 hash database, under the MIT licence') && !a.includes('GTA 6 hash database by NotHGM')
-      && !a.includes('github.com/NotHGM/gta6-hash-database'), 'About: the GTA 6 hash database (MIT) is credited, without the Save Garage data paragraph or a maker name'); }
+  { const a = deep((await withLook('about', '', {owner:true})).root.querySelector('.main-card')); check(!MAKERS_OUT.test(a) && !/Character Swap|1djj|Mandy/.test(a), 'About, the owner’s build: no line about the characters\' makers either (NOTICE.md names 1djj and Loomirr)', (a.match(MAKERS_OUT) || [])[0]);
+    // 2.1.4: Save Garage 1.64.0's game data and the GTA 6 hash database (MIT) are credited: on GitHub (2026-12-24)
+    check(!a.includes('hash database') && !a.includes('the game data of Save Garage 1.64.0') && fs.readFileSync(path.join(here, '..', 'NOTICE.md'), 'utf8').split('\n').some(l=>l.includes('gta6-hash-database by NotHGM') && l.includes('MIT')), 'About does not name the GTA 6 hash database; NOTICE.md does, with its MIT licence'); }
   // real transport (memory only): what Prepare sends for a look, without its clothes, and for the way back
   const sendAfter = async (clicks, change = null) => { const r = createHarness(false, new Map(), false, '&ch=1'); await flush();
     const D = r.sandbox.SaveDemo, srv = D.create('edit').state, sent = []; if (change) change(srv);
@@ -2905,7 +2917,7 @@ async function sharePartsChecks() {
   { const ids = QA('[id]').map(e=>e.id).filter(Boolean);
     check(new Set(ids).size === ids.length && !h.fetches.length,'Car parts codes (demo): every id on the page is unique; no request leaves the page'); }
   h.scenario('about'); await settle();
-  check(/Car parts codes and share files \(Trial\)/.test(deep(h.root)) && !/Save Garage’s formats, by NotHGM/.test(deep(h.root)) && deep(h.root).includes('Car Editor Studio, by expcodes'),'Car parts codes: About & credits names the Car Editor Studio by expcodes, no Save Garage paragraph');
+  check(!/Car parts codes and share files|expcodes|Save Garage’s formats/.test(deep(h.root)) && fs.readFileSync(path.join(here, '..', 'NOTICE.md'), 'utf8').includes('expcodes'),'Car parts codes: the maker of the Car Editor Studio is named in NOTICE.md on GitHub, not in the tool');
   check(![...Array(10).keys()].some(i=>/NotHGM|expcodes/.test(J(h.sandbox.UI_COPY[LANGS[i]].shpHow))) && !/NotHGM|expcodes/.test(fs.readFileSync(path.join(here,'share-parts.js'),'utf8').split('(() => {')[1]),'Car parts codes: no credit line on the cards');
 
   // ---- real transport: the routes, the tune and the phone pick, the cars offered, merging, refusals, hostile text
@@ -4419,7 +4431,11 @@ async function main() {
   await lookBuilderWearNowLookChecks();   // 2026-12-22 Wear it now for a look nobody has tried (Kent Paul): its card, the box ticked at first, what goes on
   await lookBuilderBoxesChecks();   // 2026-12-22 Character Studio: the boxes, the rail's groups, eyes, teeth, nails, make-up, piercings, one search
   await studioWordsChecks();   // 2026-12-22 WORDS: the Look builder's words in ten languages, one word for Apply, the panel in de/ja/ru
+  await partWearRuleChecks();   // 2026-12-24 Custom Build: one piece a place, whole bodies, animals, heads, Stack on top, Undo
+  await partWearWomanChecks();   // 2026-12-24 ... every card of the big list on and off
+  await partWearManChecks();
   await npcEditorChecks();   // 2026-12-24 Custom Build, the NPC Editor (Trial): the merge, every way of a card, the 18+ switch, its windows, only our codes copied
+  await gymChecks();   // 2026-12-24 the game's own outfits (Trial): Gym, Sleepwear, Home wear, Beach; Use as...; Copy to...
   await anyPieceChecks();   // 2026-12-22 Paste anything (Trial): cards, colours, the open save's own pieces, both characters, Catch what I copy, a drop, 10 languages
   await aiDetectChecks();   // 2026-12-22 AI Detection (Trial): photo in, boxes, own box, each sure, the card, copy, use, wear, errors, 10 languages
   await npcBuildChecks();   // 2.1.3 Bella and Build from IDs (Trial): a card, a pasted list of ids, my NPCs
@@ -4505,7 +4521,7 @@ async function mySavesChecks() {
     check(/^\s*if \(mysaves is not None\):?|mysaves\.gate\(sys\.modules\[__name__\]\)/m.test(read('../engine/app.py')) && /def gate\(A\)/.test(read('../engine/mysaves.py')),'My saves: the engine refuses an upload of a copy before its PS5 check (app.py /api/upload -> mysaves.gate)'); }
   // ---- 2. the words: every ms word there in 10 languages with the same {marks}, translated, and used; the steps and refusals
   { const keys = Object.keys(EN).filter(k=>/^ms[A-Z]/.test(k)), src = read('mysaves.js') + read('app.js');
-    const same = new Set(['msLucia','msJason'].flatMap(k=>LANGS.map(l=>l + ':' + k)).concat(['fr:msVersions','de:msKeepName','de:msAuto']));
+    const same = new Set(['msLucia','msJason'].flatMap(k=>LANGS.map(l=>l + ':' + k)).concat(['fr:msVersions','de:msKeepName','de:msAuto','es:msAskNo']));   // es: the word No is No
     const wrong = LANGS.flatMap(l=>keys.filter(k=>typeof UI[l][k] !== 'string' || !UI[l][k].trim() || marks(UI[l][k]) !== marks(EN[k]) || (l !== 'en' && UI[l][k] === EN[k] && !same.has(l + ':' + k))).map(k=>l + ':' + k));
     const idle = keys.filter(k=>!new RegExp(`'${k}'`).test(src)), used = [...new Set([...read('mysaves.js').matchAll(/h\.tv?\('(ms[A-Za-z]+)'/g)].map(m=>m[1]))], miss = used.filter(k=>!EN[k]);
     const steps = ['mysaves_copy','mysaves_read','mysaves_checked'], errs = ['mysaves_ps5','mysaves_check','mysaves_unfinished','mysaves_disk','mysaves_copy'];
@@ -4563,18 +4579,31 @@ async function mySavesChecks() {
     check(Q('#ms-page') && say(Q('#ms-sec-files')).includes(EN.msOpenFirst) && say(Q('#ms-sec-files')).includes('From Rico'),'Use in my save with no save open: it says open one of your saves first; an opened file says whose it was');
     h.scenario('edit'); h.click('#nav-mysaves'); await flush(); h.click('#ms-send-0');
     const gate = () => Q('#ms-gate');
-    check(gate()?.attrs['data-step'] === 'check' && say(Q('#screen-title')) === EN.msCheckT && A('.ms-steps li').length === 3 && Q('#ms-check') && cls(Q('#ms-check')).includes('primary') && !Q('[data-action="upload"]') && !Q('#deleted') && Q('#ms-copy'),
-      'Send to my PS5 (demo): the Upload page asks to Check my PS5 first (3 steps); no Upload button, no delete step yet');
-    check(say(Q('.coach')).includes(EN.msCheckT) && say(Q('.coach')).includes(EN.msCoach) && !say(Q('.coach')).includes('Delete, then upload'),'Send to my PS5: the line on top says to delete nothing yet and check the PS5 first', say(Q('.coach')));
+    // 2026-12-24 (the owner: "straight to the point ... they're gonna get confused here"): one question first; the check stands behind Not sure?
+    check(gate()?.attrs['data-step'] === 'ask' && say(Q('#screen-title')) === EN.msAskT && /You sent this save to your PS5: \S/.test(say(Q('.card-head'))) && Q('#ms-skip') && cls(Q('#ms-skip')).includes('primary') && Q('#ms-getnew') && !cls(Q('#ms-getnew')).includes('primary')
+      && Q('#ms-unsure') && !Q('#ms-check') && !Q('.ms-steps') && !Q('#ms-copy') && !Q('[data-action="upload"]') && !Q('#deleted'),
+      'Send to my PS5 (demo): the Upload page asks one question first: No (the big one), Yes, and a small Not sure; no steps, no Upload button, no delete step yet', say(gate()));
+    check(say(Q('.coach')).includes(EN.msAskCoachT) && say(Q('.coach')).includes(EN.msAskCoach) && !say(Q('.coach')).includes('Delete, then upload'),'Send to my PS5: the line on top says one question, and to delete nothing yet', say(Q('.coach')));
+    h.click('#ms-unsure');
+    check(gate()?.attrs['data-step'] === 'check' && say(Q('#screen-title')) === EN.msCheckT && A('.ms-steps li').length === 3 && Q('#ms-check') && cls(Q('#ms-check')).includes('primary') && Q('#ms-askback') && !Q('#ms-skip') && !Q('[data-action="upload"]') && !Q('#deleted'),
+      'Not sure? Check my PS5 (demo): the check\'s own page (3 steps); no Upload button, no delete step yet');
+    check(say(Q('.coach')).includes(EN.msCheckT) && say(Q('.coach')).includes(EN.msCoach) && !say(Q('.coach')).includes('Delete, then upload'),'Not sure? Check my PS5: the line on top says to delete nothing yet and check the PS5 first', say(Q('.coach')));
+    h.click('#ms-askback');
+    check(gate()?.attrs['data-step'] === 'ask' && Q('#ms-skip') && !Q('#ms-check'),'Not sure? Check my PS5: Back goes to the question');
+    h.click('#ms-unsure');
     h.click('#ms-check');
-    check(gate()?.attrs['data-step'] === 'newer' && say(Q('#screen-title')) === EN.msNewerT && say(Q('.ms-warn')).includes('Your PS5 has newer progress (played on ') && say(Q('.card-head')).includes('This copy is from ')
+    check(gate()?.attrs['data-step'] === 'newer' && say(Q('#screen-title')) === EN.msNewerT && /Your PS5 has newer progress \([^()?]+\)/.test(say(Q('.ms-warn'))) && /This copy: [^?]+$/.test(say(Q('.card-head')))
       && Q('#ms-getnew') && cls(Q('#ms-getnew')).includes('primary') && Q('#ms-anyway') && !Q('[data-action="upload"]'),'Check my PS5 (demo, the PS5 is newer): said plainly with the PS5\'s time; Download the new one first (the big one) or Send anyway; still no Upload');
     h.click('#ms-anyway');
     check(!gate() && say(Q('#ms-ok')).includes(EN.msOkAnyway) && Q('#deleted') && Q('[data-action="upload"]'),'Send anyway (demo): the Upload page as ever, one line says Send anyway was chosen');
-    h.click('#nav-mysaves'); await flush(); h.click('#ms-send-1'); h.click('#ms-check');
+    h.click('#nav-mysaves'); await flush(); h.click('#ms-send-1');
+    check(gate()?.attrs['data-step'] === 'ask' && /You downloaded this save from your PS5: \S/.test(say(Q('.card-head'))),'Send to my PS5 (demo, a save never sent): the question names its download');
+    h.click('#ms-unsure'); h.click('#ms-check');
     check(!gate() && say(Q('#ms-ok')).includes('Checked: your PS5 has no newer progress') && Q('#deleted'),'Check my PS5 (demo, nothing newer): straight on to the Upload page, with the check said');
-    h.click('#nav-mysaves'); await flush(); h.click('#ms-send-0'); h.click('#ms-check'); h.click('#ms-getnew');
+    h.click('#nav-mysaves'); await flush(); h.click('#ms-send-0'); h.click('#ms-unsure'); h.click('#ms-check'); h.click('#ms-getnew');
     check(!gate() && !Q('#ms-page') && h.root.querySelector('.run-grid, #power-dialog, .status-orb'),'Download the new one first (demo): a download starts');
+    h.scenario('edit'); h.click('#nav-mysaves'); await flush(); h.click('#ms-send-0'); h.click('#ms-getnew');
+    check(!gate() && !Q('#ms-page') && !Q('#deleted') && h.root.querySelector('.run-grid, #power-dialog, .status-orb'),'The question\'s Yes (demo): the new save is downloaded first, nothing goes up');
     check(h.fetches.length === 0,'My saves demo: no request'); }
   // ---- 4b. 2.1.10 (the owner: "let them see it always"): no kept save yet, the card is still there under Download and opens My saves
   { const t = await ozServer('download', {state:x=>{ x.mySavesHome = null; }, answer:{mysaves:()=>({here:'aabbccddeeff', open:null, profiles:[], files:[], kept:[]})}});
@@ -4623,7 +4652,7 @@ async function mySavesChecks() {
   { const h = createHarness(), Q = s=>h.root.querySelector(s), off = [];
     for (const l of LANGS) {
       h.language(l); const T = UI[l];
-      h.scenario('edit'); h.click('#nav-mysaves'); await flush(); h.click('#ms-send-0');
+      h.scenario('edit'); h.click('#nav-mysaves'); await flush(); h.click('#ms-send-0'); h.click('#ms-unsure');
       const gate = Q('#ms-gate'), why = Q('#ms-why'), list = Q('#ms-gate .ms-steps'), kids = gate ? gate.children : [], at = el => kids.indexOf(el);
       const steps = list ? list.querySelectorAll('li') : [];
       if (!(gate && gate.attrs['data-step'] === 'check' && steps.length === 3 && say(steps[2]).includes(T.msCheck3) && why && why.tagName === 'P' && cls(why).includes('ms-note')
@@ -4632,31 +4661,34 @@ async function mySavesChecks() {
     h.language('en');
     check(!off.length && h.fetches.length === 0 && /^Your PS5 restarts by itself\. That is normal\. Then send your save\.$/.test(EN.msCheck3) && /^No download: the check reads only your save time\. Sending restarts your PS5 again/.test(EN.msCheckWhy),
       'Check my PS5 (demo, 10 languages): step 3 says the PS5 restarts by itself and that this is normal; under the steps, the check downloads nothing and the send restarts the PS5 again; no Upload button yet, no request: ' + off.join(', ')); }
-  // ---- 7. 2.1.10 Skip the check (the owner said yes: users complain about the two restarts, and one restart cannot be). Beside
-  // Check my PS5, still the primary button, a smaller ghost button "Skip the check, I haven't played since {when}" ({when}: the
-  // copy's own time, as its line on the page says it) and one warning line under it; pressing it shows the Upload page as ever,
-  // the skip said plainly (warn). Every language; never "Keep your backup"; the demo asks nothing
+  // ---- 7. 2026-12-24 the question (the owner: "straight to the point ... I haven't played since, check my PS5, it's not very straight
+  // to the point"): did you play after this save, with the moment it was sent or downloaded under it; No first and big (2.1.10 Skip
+  // the check: the user's own word), Yes beside it (the new save first), each says what it does; one warning line right under them; a
+  // small Not sure? Check my PS5. No shows the Upload page as ever, the user's word said plainly (warn) with the same moment. Every
+  // language; never "Keep your backup"; the demo asks nothing
   { const h = createHarness(), Q = s=>h.root.querySelector(s), off = [];
     const rx = tpl => new RegExp('^' + tpl.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace('{name}', '(?<name>.+?)').replace('{when}', '(?<when>.+?)') + '$');
     for (const l of LANGS) {
       h.language(l); const T = UI[l];
       h.scenario('edit'); h.click('#nav-mysaves'); await flush(); h.click('#ms-send-0');
-      const gate = Q('#ms-gate'), act = Q('#ms-gate .actions'), skip = Q('#ms-skip'), go = Q('#ms-check'), note = Q('#ms-skipnote');
-      const kids = gate ? gate.children : [], btns = act ? act.children : [];
-      const when = rx(String(T.msThisCopy)).exec(say(Q('#ms-copy')))?.groups?.when, said = skip && T.msSkip ? rx(T.msSkip).exec(say(skip))?.groups?.when : null;
-      if (!(gate && gate.attrs['data-step'] === 'check' && go && cls(go).includes('primary') && skip && skip.attrs['data-action'] === 'msSkip' && cls(skip).includes('ghost') && cls(skip).includes('small-btn')
-        && !cls(skip).includes('primary') && !skip.disabled && when && said === when && btns.indexOf(skip) >= 0 && btns.indexOf(skip) === btns.indexOf(go) - 1 && skip.attrs['aria-describedby'] === 'ms-skipnote'
-        && note && cls(note).includes('ms-note') && cls(note).includes('warn') && T.msSkipWarn && say(note).includes(T.msSkipWarn) && kids.indexOf(note) === kids.indexOf(act) + 1
-        && !/keep your backup/i.test(say(gate)) && !bad(say(gate)))) { off.push(l + ':page'); continue; }
+      const gate = Q('#ms-gate'), two = Q('#ms-gate .ms-answers'), act = Q('#ms-gate .actions'), no = Q('#ms-skip'), yes = Q('#ms-getnew'), ask = Q('#ms-unsure'), note = Q('#ms-skipnote');
+      const kids = gate ? gate.children : [], pair = two ? two.children : [], btns = act ? act.children : [];
+      const when = rx(String(T.msAskSent)).exec(say(Q('.card-head').querySelector('p')))?.groups?.when;
+      if (!(gate && gate.attrs['data-step'] === 'ask' && say(Q('#screen-title')) === T.msAskT && when && pair.length === 2 && pair[0] === no && pair[1] === yes
+        && no.attrs['data-action'] === 'msSkip' && cls(no).includes('primary') && !no.disabled && no.attrs['aria-describedby'] === 'ms-skipnote' && say(no) === `${T.msAskNo} ${T.msAskNoD}`
+        && yes.attrs['data-action'] === 'msGetNew' && !cls(yes).includes('primary') && !yes.disabled && say(yes) === `${T.msAskYes} ${T.msAskYesD}` && T.msAskNo !== T.msAskYes
+        && note && cls(note).includes('ms-note') && cls(note).includes('warn') && T.msAskWarn && say(note).includes(T.msAskWarn) && kids.indexOf(note) === kids.indexOf(two) + 1 && kids.indexOf(act) === kids.indexOf(note) + 1
+        && ask && ask.attrs['data-action'] === 'msUnsure' && cls(ask).includes('ghost') && cls(ask).includes('small-btn') && say(ask) === T.msAskUnsure && btns.indexOf(ask) >= 0 && Q('[data-action="msBackEdit"]')
+        && !Q('.ms-steps') && !Q('#ms-check') && !Q('[data-action="upload"]') && !/keep your backup/i.test(say(gate)) && !bad(say(gate)))) { off.push(l + ':page'); continue; }
       h.click('#ms-skip');
       const ok = Q('#ms-ok');
       if (!(!Q('#ms-gate') && ok && cls(ok).includes('warn') && rx(String(T.msOkSkip)).exec(say(ok))?.groups?.when === when && Q('#deleted') && Q('[data-action="upload"]') && !bad(say(ok)))) off.push(l + ':after');
     }
     h.language('en');
-    check(!off.length && h.fetches.length === 0 && EN.msSkip === 'Skip the check, I haven’t played since {when}' && EN.msSkipWarn === 'If you played after that, that progress is lost.'
-      && !LANGS.some(l=>/keep your backup/i.test([UI[l].msSkip, UI[l].msSkipWarn, UI[l].msOkSkip, UI[l].msHistSkip].join(' '))),
-      'Skip the check (demo, 10 languages): beside Check my PS5 (still the primary button) a smaller ghost button with the copy\'s own time, one warning line under it; pressing it shows the Upload page as ever with the skip said (warn); never "Keep your backup"; no request: ' + off.join(', ')); }
-  // ---- 8. 2.1.10 Skip the check (real): offered only when the engine says so (state.mySaves canSkip, base); one press sends
+    check(!off.length && h.fetches.length === 0 && EN.msAskT === 'Did you play GTA VI after this save?' && EN.msAskWarn === 'If you played and press No, what you played is lost.'
+      && !LANGS.some(l=>/keep your backup/i.test([UI[l].msAskT, UI[l].msAskNoD, UI[l].msAskYesD, UI[l].msAskWarn, UI[l].msOkSkip, UI[l].msHistSkip].join(' '))),
+      'The question before a send (demo, 10 languages): did you play after this save, the moment it was sent under it; No (big: send it) and Yes (the new save first), one warning line right under them, a small Not sure? Check my PS5; No shows the Upload page as ever with the user\'s word said (warn, the same moment); never "Keep your backup"; no request: ' + off.join(', ')); }
+  // ---- 8. 2.1.10 Skip the check (real), since 2026-12-24 the question's No: asked only when the engine says so (state.mySaves canSkip, base); one press sends
   // /api/mysaves_skip {} and nothing else (no upload by itself), then the Upload page as ever with the skip said; the History
   // line of an upload sent with the check skipped says so (the engine's mySaves: checkSkipped), beside its usual tag
   { const T0 = 1795400000;
@@ -4673,12 +4705,20 @@ async function mySavesChecks() {
     Object.assign(st, {readyToUpload:true});
     st.mySaves = {work:true, chain:'aabbccddeeff/20261118-090000', mode:'send', made:T0, saved0:T0 - 4000, check:null, cleared:false, anyway:false, skipped:false, base:T0 - 4000, canSkip:false, copy:'aabbccddeeff/20261118-100000-my'};
     serve(cur); await r.timeouts.pop().fn(); await settle();
-    check(Q('#ms-gate')?.attrs['data-step'] === 'check' && Q('#ms-check') && !Q('#ms-skip') && !Q('#ms-skipnote') && !Q('[data-action="upload"]'),
-      'Skip the check (real): the engine says no (canSkip false: a check answer on the page, or the PS5 found newer): only Check my PS5', say(Q('#ms-gate')));
+    check(Q('#ms-gate')?.attrs['data-step'] === 'check' && Q('#ms-check') && !Q('#ms-skip') && !Q('#ms-skipnote') && !Q('#ms-askback') && !Q('[data-action="upload"]'),
+      'Skip the check (real): the engine says no (canSkip false: a check answer on the page, or the PS5 found newer): no question, only Check my PS5', say(Q('#ms-gate')));
+    // the moment by this page's own clock, as people say it (2026-12-24: the page showed the PS5's clock, 15:36, for a send at 12:36 PM)
+    { const sayAt = async (x) => { st.mySaves = {...st.mySaves, canSkip:true, ...x}; serve(cur); await r.timeouts.pop().fn(); await settle(); return say(Q('.card-head')?.querySelector('p')); };
+      const at = (back, hh, mm) => { const d = new Date(); d.setDate(d.getDate() - back); d.setHours(hh, mm, 0, 0); return Math.floor(d.getTime() / 1000); }, plain = s => s.replace(/[\u202f\u00a0]/g, ' ');
+      const today = at(0, 12, 36), late = at(1, 21, 5), older = at(9, 9, 7);
+      const a = plain(await sayAt({sent:today, base:today, got:late})), b = plain(await sayAt({sent:null, base:late - 240, got:late})), c = plain(await sayAt({sent:older, base:late, got:late})), d = plain(await sayAt({sent:older, base:older, got:null}));
+      check(a === 'You sent this save to your PS5: today, 12:36 PM' && b === 'You downloaded this save from your PS5: yesterday, 9:05 PM' && c === b && /^You sent this save to your PS5: [A-Z][a-z]{2} \d{1,2}, 0?9:07 AM$/.test(d),
+        'The question (real): the moment by this page\'s clock: "today, 12:36 PM" when it was sent last, "yesterday, 9:05 PM" when it was only downloaded since, else the day', [a, b, c, d]);
+      st.mySaves = {...st.mySaves, sent:null, got:null, base:T0 - 4000}; }
     st.mySaves = {...st.mySaves, canSkip:true};
     serve(cur); await r.timeouts.pop().fn(); await settle();
     const n0 = sent.length;
-    check(Q('#ms-skip') && !Q('#ms-skip').disabled && Q('#ms-skipnote') && cls(Q('#ms-check')).includes('primary'), 'Skip the check (real): offered when the engine says so; Check my PS5 still the primary button');
+    check(Q('#ms-gate')?.attrs['data-step'] === 'ask' && Q('#ms-skip') && !Q('#ms-skip').disabled && Q('#ms-skipnote') && Q('#ms-unsure') && !Q('[data-action="upload"]'), 'The question (real): asked when the engine says so; still no Upload button');
     if (Q('#ms-skip')) r.click('#ms-skip');      // missing: the check above has failed already, and so does the next one
     await settle();
     check(sent.length === n0 + 1 && sent.at(-1).route === 'mysaves_skip' && JSON.stringify(sent.at(-1).body) === JSON.stringify({copy:'aabbccddeeff/20261118-100000-my', base:T0 - 4000}),
@@ -4708,10 +4748,10 @@ async function mySavesChecks() {
     for (const can of [undefined, null, 1, 'yes', true]) {
       st.mySaves = {...base}; if (can !== undefined) st.mySaves.canSkip = can;
       serve(cur); await r.timeouts.pop().fn(); await settle();
-      shows.push([String(can), Q('#ms-gate')?.attrs['data-step'] === 'check' && !!Q('#ms-check'), !!Q('#ms-skip')]);
+      shows.push([String(can), Q('#ms-gate')?.attrs['data-step'] === (can === true ? 'ask' : 'check') && !!Q(can === true ? '#ms-unsure' : '#ms-check') && !Q('[data-action="upload"]'), !!Q('#ms-skip')]);
     }
     check(shows.every(([, gate]) => gate) && shows.filter(([, , skip]) => skip).map(([can]) => can).join() === 'true',
-      'Skip the check (review): offered only when the engine says canSkip true; none when it says nothing (an older engine), null, 1 or "yes"; Check my PS5 always there', shows);
+      'Skip the check (review): the question is asked only when the engine says canSkip true; not when it says nothing (an older engine), null, 1 or "yes": then only Check my PS5', shows);
     const n0 = sent.length;
     if (Q('#ms-skip')) r.click('#ms-skip');
     await settle();
@@ -4719,7 +4759,7 @@ async function mySavesChecks() {
     check(sent.length === n0 + 1 && sent.at(-1).route === 'mysaves_skip' && words.every(w=>typeof w === 'string' && w.trim()) && new Set(words).size === 10
       && say(r.root).includes(EN.errors.mysaves_stale) && !sent.some(x=>x.route === 'upload'),
       'Skip the check (review): an out-of-date page refused (mysaves_stale) is said on the page, in 10 languages; nothing else sent', sent.slice(n0).map(x=>x.route)); }
-  console.log('PASS: 2.1.8 My saves (Trial): its files and words in 10 languages, its group in the left menu, the big card of the Download page, the page (kept saves, versions, profiles, opened files), Edit again, Keep as profile, Save to a file, Use in my save, Send to my PS5 behind Check my PS5 (newer on the PS5: said, Download the new one first or Send anyway), the real transport.');
+  console.log('PASS: 2.1.8 My saves (Trial): its files and words in 10 languages, its group in the left menu, the big card of the Download page, the page (kept saves, versions, profiles, opened files), Edit again, Keep as profile, Save to a file, Use in my save, Send to my PS5 behind one question (did you play after this save?) or Check my PS5 (newer on the PS5: said, Download the new one first or Send anyway), the real transport.');
 }
 // 2.1.11 Edit save always there (the owner: "the save editor have to always be there ... when you pair your PS5 and then you
 // cancel, it will fail ... you can't go back to edit save ... It doesn't have to be from the PlayStation"): the Steps rail's
@@ -5273,9 +5313,12 @@ async function memberChecks() {
     await r.poll(); r.language('en'); await flush();
     return r;
   };
-  { const sent = [], server = {...h.sandbox.SaveDemo.create('download').state,news:{phone:true,discord:false},whatsNew:{version:'0.6.3',notes:[{v:'0.6.3',items:[{tag:'New',text:'Join our Discord'}]}]}};
+  { const sent = [], server = {...h.sandbox.SaveDemo.create('download').state,news:{phone:true,discord:false},whatsNew:{version:'0.6.3',notes:[{v:'0.6.3',big:{en:['The first time it loads <b>', 'Then it is fast.'],de:['Beim ersten Mal lädt es', 'Dann ist es schnell.']},items:[{tag:'New',text:'Join our Discord'}]},{v:'0.6.2',items:[{tag:'New',text:'Older'}]}]}};
     let r = await realPage(server, sent), q = s => r.root.querySelector(s);
     check(q('.wn-card') && !q('.dcw-card'), "Real: What's new comes first, the Discord welcome waits");
+    // 2026-12-24 (the owner: "in big letters, like also highlighted"): the note of a version stands over its list, in the page's language, once; without a language of its own in English
+    const bigs = () => r.root.querySelectorAll('.wn-card .wn-big').map(x=>deep(x).replace(/\s+/g, ' ').trim()); const enBig = bigs(); r.language('de'); await flush(); const deBig = bigs(); r.language('ru'); await flush(); const ruBig = bigs(); r.language('en'); await flush();
+    check(enBig.length === 1 && /The first time it loads (?:<|&lt;)b(?:>|&gt;)/.test(enBig[0]) && enBig[0].includes('Then it is fast.') && deBig[0].includes('Beim ersten Mal') && ruBig[0].includes('The first time'), "Real: What's new has the big note of the version, in the page's language, as plain text", [enBig, deBig, ruBig]);
     // 0.6.3, the owner: "all the new pop up it flashes like 2 times": a redraw must not start a popup's entrance again
     check(q('.wn-card')?.attrs.style === '--pop:-0.00s' && q('.wn-scrim')?.attrs.style === '--pop:-0.00s', "Real: What's new starts its entrance (--pop 0)", q('.wn-card')?.attrs.style);
     r.advance(400); server.limits = {...(server.limits || {}),left:5}; await r.poll();      // the state changes: the page draws again
@@ -8708,6 +8751,10 @@ async function restoreRealChecks() {
 // real transport (memory only): the catalog is read on a tab click, never at startup, and the picks ride on the changes.
 // 0.7.3: Save Garage's attribution line (NOTICE-SaveGarage, additional term 1), exactly as its terms require
 const SG_LINE = 'Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)';
+// 2026-12-24, the owner: "just keep [GTATor] and Game 8. Keep their small names, like very tiny names. That's all, and remove the rest and put them in GitHub": these
+// makers are named in NOTICE.md (and the README) on GitHub and nowhere in the tool. Save Garage's line stays in About's licence notice: its licence keeps it there
+const MAKERS_GONE = ['GTA Wiki','GTABase','PowerPyx','DKSus17','houseofdyln','CoreyLyu76','Neon Tide','OnlyMoisties','DurtyFree','Malygos','SaveRift','HTOS-web','LeeXDA21','RH-J3','KillerBoy001','fmla9','ViolenTech','bruhmometum','expcodes','lm3dptfy','Whiteshark','1djj','Loomirr','VIce Studio','YuNet','SFace','XenoKing','Mic Scripts'];
+const MAKERS_OUT = new RegExp(MAKERS_GONE.map(x=>x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + '|six\\.mics|\\bXENO\\b|Game8|GTATor', 'i');
 const US_LINE = 'Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN';
 async function catalogChecks() {
   const flush = () => new Promise(resolve=>setImmediate(resolve));
@@ -8733,7 +8780,7 @@ async function catalogChecks() {
   // 2026-12-11 the pictures of the Characters cards: one place in ui/characters.js, and only files of this build by their name
   if (fs.existsSync(path.join(here,'characters.js'))) { const ch = fs.readFileSync(path.join(here,'characters.js'),'utf8');
     check((ch.match(/<image\b/g) || []).length === 1 && !/<img\b|https?:/.test(noCredit(ch)) && ch.includes('<image href="${pic}"') && ch.includes("file = PIC.test(l.pic || '') ? l.pic : '', pic = file || sgFace(n, l);") && ch.includes("return /^blob:/.test(url) ? url : '';") && ch.includes('const PIC = /^(?:playas-mandy|characters\\/[a-z0-9_]{2,24})\\.webp$/;'),'ui/characters.js draws its pictures in one place, and only playas-mandy.webp (the owner’s own photo of his game) or characters/<id>.webp, else the 3D view’s own face picture (a blob: this page made)'); }
-  check(/by dyln \(@houseofdyln\)/.test(app),'About & credits names dyln for the Lucia and Jason paintings');
+  check(!/houseofdyln\.com/.test(app) && /\*\*dyln\*\* \(@houseofdyln/.test(fs.readFileSync(path.join(here, '..', 'NOTICE.md'), 'utf8')),'The Lucia and Jason paintings: dyln is named in NOTICE.md on GitHub, not in the tool (the owner, 2026-12-24)');
   check(app.includes("const FACES = ['dyln-lucia.webp','dyln-jason.webp'];") && app.includes('const face = n => FACES[n] ? `<span class="who-face" aria-hidden="true">${ptImg(FACES[n])}</span>` : ' + "'';") && ['aria-pressed="${cur === n}">${face(n)}${esc(WHO[n])} <small>','aria-pressed="${armory.who === n}">${face(n)}${esc(WHO[n] ||','data-action="wardWho" data-who="${w}" aria-pressed="${w === n}">${face(w)}${esc(WHO[w])} <small>','data-action="outfitWho" data-who="${w}" aria-pressed="${w === n}">${face(w)}${esc(WHO[w])} <small>','<div class="gh-who">${face(n)}<span><h3 class="gh-name">${esc(WHO[n])}</h3>'].every(x=>app.includes(x)),'a small Lucia / Jason face (the dyln paintings, through ptImg) sits next to every Lucia / Jason switch (owner, 2026-12-05)');
   check(!/role=\\?"switch/.test(app) && !/\bcust[o]mers?\b/i.test(app + fs.readFileSync(path.join(here,'locales.js'),'utf8')),'no switch role; the word is user');
   const h = createHarness();
@@ -8761,7 +8808,8 @@ async function catalogChecks() {
       check(!/Save Garage|NotHGM/.test(deep(q('.footer'))) && deep(q('.footer')).trim().length > 0,`${lang}/${id}: the footer carries no Save Garage line (it stays in About & credits)`);
       if (id === 'about') { const first = q('.main-card').querySelector('.about-sec'), using = h.sandbox.UI_COPY[lang].aboutUsing;
         check(deep(q('.main-card')).split(US_LINE).length === 2 && deep(first).includes(US_LINE) && using && deep(first).includes(using) && first.querySelector('[data-action="openDiscord"]'),`${lang}/about: our own line once, at the top, with what to keep and the Discord button`);
-        check(deep(q('.main-card')).includes('github.com/CoreyLyu76/gta6-save-editor'),`${lang}/about: the first version's maker is credited`); }
+        const U = h.sandbox.UI_COPY[lang], card = deep(q('.main-card')), b = q('.main-card').querySelector('[data-action="openCredits"]');
+        check(U.aboutCredits && card.includes(U.aboutCreditsLine) && b && deep(b).includes(U.aboutCreditsOpen) && !MAKERS_OUT.test(card), `${lang}/about: one line and a button to the credits on GitHub, no other maker's name (the owner, 2026-12-24)`, (card.match(MAKERS_OUT) || [])[0]); }
       if (id === 'about') check(deep(q('.main-card')).split(SG_LINE).length === 2 && /This is a modified version, not the official Save Garage; NotHGM does not make, check or support it\./.test(deep(q('.main-card'))) && /Copyright \(C\) 2026 NotHGM/.test(deep(q('.main-card'))),`${lang}/about: the Save Garage line once, its copyright and the modified-version note`);
     } }
   h.language('en');
@@ -8817,14 +8865,18 @@ async function catalogChecks() {
   check(reviewText().includes('Includes garage copies you ticked: 1'),'The review says the garage copies it counts');
   { const n = qa('[data-action="gpSpot"]').find(b=>b.attrs['data-tok'] === 'new:car:0:19'); check(n && hasClass(n, 'new'),'The new car stands in its spot'); h.dispatch('click', n); h.click('#pop-card [data-action="gpUnNew"]'); check(!q('#pop-card'),'Taken out again: its card goes with it'); }
   check(!q('#cat-error') && !q('[data-action="patch"]').disabled && scCount() === '40/40','Take it out again: full, Prepare back');
-  // the sources: no label on the pictures; About & credits names GTA Wiki and GTABase and says where the full list is. 2026-12-22 (the
-  // owner): the credits of XenoKing, XENO and Mic Scripts stand on GitHub (NOTICE.md, README), so no text of the page names them (comments and
-  // the demo's data, mock.js, are not the page). The link to six.mics.dev stays where ids are looked up or pasted: LINK_IN
-  { h.scenario('about'); const a = deep(q('.main-card')); check(['via GTA Wiki','(c) GTABase.com','The full list of credits is on our GitHub page'].every(l=>a.includes(l)) && !/six\.mics|\bMic\b|xeno/i.test(a),'About & credits: GTA Wiki, GTABase and where the full list of credits is; not XenoKing, XENO or Mic Scripts'); h.scenario('vehicles');
+  // 2026-12-24 (the owner, see MAKERS_GONE): no maker's name stands in any text of the page, in no language, and About sends to the credits on GitHub. (Comments and the
+  // demo's data, mock.js and *demo.js, are not the page.) GTATor and Game8 keep their very small name on their pictures; the link to six.mics.dev stays where ids are
+  // looked up or pasted: LINK_IN; "GarlicTransfer" is also what the PS5's own menu says (pairPath, port_in_use)
+  { h.scenario('about'); const a = deep(q('.main-card')); check(a.includes(EN.aboutCreditsLine) && !MAKERS_OUT.test(a),'About: where the credits are, no other maker\'s name', (a.match(MAKERS_OUT) || [])[0]); h.scenario('vehicles');
     const named = [], LINK_IN = ['look-builder.js', 'outfit-studio.locales.js', 'sharehub.locales.js', 'any-piece.js', 'any-piece.locales.js'], dirs = [here, path.join(here, 'body3d')], files = dirs.flatMap(d=>fs.readdirSync(d).filter(f=>f.endsWith('.js') && f !== 'mock.js').map(f=>path.join(d, f)));
     for (const f of files) { const s = fs.readFileSync(f, 'utf8');
       for (const m of s.matchAll(/six\.mics|mic scripts|\bMic\b|xeno/gi)) { const line = s.slice(s.lastIndexOf('\n', m.index) + 1, m.index);
         if (!(m[0] === 'six.mics' && LINK_IN.includes(path.basename(f))) && !/(?:^|\s)\/\//.test(line) && s.lastIndexOf('/*', m.index) <= s.lastIndexOf('*/', m.index)) named.push(path.basename(f) + ': ' + s.slice(Math.max(0, m.index - 40), m.index + 30).replace(/\s+/g, ' ')); } }
+    const texts = []; for (const f of files.filter(f=>!/demo\.js$/.test(f))) { const t = fs.readFileSync(f, 'utf8');
+      for (const m of t.matchAll(new RegExp('(?<![A-Za-z])(?:' + MAKERS_GONE.map(x=>x.replace('.', '\\.')).join('|') + ')(?![A-Za-z])', 'gi'))) { const line = t.slice(t.lastIndexOf('\n', m.index) + 1, m.index);
+        if (!/(?:^|[\s;,{}()])\/\//.test(line) && t.lastIndexOf('/*', m.index) <= t.lastIndexOf('*/', m.index)) texts.push(path.basename(f) + ': ' + t.slice(Math.max(0, m.index - 40), m.index + 30).replace(/\s+/g, ' ')); } }
+    check(!texts.length, 'No text of the page names a maker who is credited on GitHub, in no language', texts.slice(0, 5));
     const notice = fs.readFileSync(path.join(here, '..', 'NOTICE.md'), 'utf8');
     check(files.length > 60 && !named.length,'No text of the page names XenoKing, XENO or Mic Scripts, in no language', named.slice(0, 5));
     // 2026-12-23 (PAPERS): not in their comments either, nor in the demo's data (mock.js); a picture's label "via XenoKing" stays
@@ -8832,7 +8884,7 @@ async function catalogChecks() {
     for (const f of files.concat([path.join(here, 'mock.js')])) { const s = fs.readFileSync(f, 'utf8').replace(/via XenoKing/g, '');
       for (const m of s.matchAll(/Mic Scripts|\bMic\b|Mic's|XenoKing|\bXENO\b|\bXeno\b/g)) inNotes.push(path.basename(f) + ': ' + s.slice(Math.max(0, m.index - 40), m.index + 30).replace(/\s+/g, ' ')); }
     check(!inNotes.length, 'No comment of the page and nothing in the demo names Mic Scripts, XENO or XenoKing (only NOTICE.md and the README do)', inNotes.slice(0, 5));
-    check(['**XenoKing** (https', 'XENO Custom Build by Xeno', 'Mic Scripts', 'https://six.mics.dev'].every(w=>notice.includes(w)),'... and NOTICE.md on GitHub credits all three'); }
+    check(['**XenoKing** (https', 'XENO Custom Build by Xeno', 'Mic Scripts', 'https://six.mics.dev', 'GTATor (https://gtator.com)', 'Game8 (https://game8.co', ...MAKERS_GONE].every(w=>notice.toLowerCase().includes(w.toLowerCase())),'... and NOTICE.md on GitHub names every one of them', MAKERS_GONE.filter(w=>!notice.toLowerCase().includes(w.toLowerCase()))); }
   { // 0.8.5 (owner: "remove all this save cars look trial"): no saved looks on the page, no Save look anywhere
     h.scenario('vehicles');
     check(!q('#looks') && !q('.look-tile') && !q('[data-action="lookSave"]') && !q('[data-action="lookAdd"]') && !q('#look-file') && !/saved looks|Save look/i.test(deep(q('.main-card'))), '0.8.5: Save look and saved looks are gone');
@@ -9511,7 +9563,7 @@ async function catalogChecks() {
     const s = deep(r.root.querySelector('#hair')); check(s.includes('Long Straight Ponytail') && !s.includes('Hair of the save before'), 'Hair: the late answer of the save before is dropped', s.slice(0, 200)); }
   check(q('[data-action="catShow"]') && !q('#veh-grid'),'Before the list is read: "Show the vehicles", no grid (render() reads nothing)');
   h.scenario('about');
-  { const t = deep(q('.main-card')); check(['via GTA Wiki','(c) GTABase.com','github.com/NeonTideVI/neon-tide','OnlyMoisties/gta6-native-db','DurtyFree/gta-vi-data-dumps','Rockstar Games','GPL'].every(s=>t.includes(s)),'About & credits: the picture labels, Neon Tide, OnlyMoisties, DurtyFree, Rockstar, the GPL'); }
+  { const t = deep(q('.main-card')); check(['Rockstar Games','GPL',EN.aboutCreditsLine].every(s=>t.includes(s)) && !MAKERS_OUT.test(t) && ['github.com/NeonTideVI/neon-tide','OnlyMoisties/gta6-native-db','DurtyFree/gta-vi-data-dumps'].every(w=>fs.readFileSync(path.join(here, '..', 'NOTICE.md'), 'utf8').includes(w)),'About: Rockstar, the GPL and where the credits are; NOTICE.md on GitHub names Neon Tide, OnlyMoisties and DurtyFree with their pages'); }
   // 2026-12-16: our own line (the owner: "they have to put our Discord as well") is the one other web address allowed, as in catalogChecks' scenes
   check(q('#nav-about') && !deep(q('.main-card')).split(SG_LINE).join('').split(US_LINE).join('').includes('http'),'About: in Tools, plain text only (but the Save Garage line and our own line, which their terms require)');
   h.scenario('done_phone'); check(q('#phone-howto') && deep(q('#phone-howto')).includes('Scooter Bros'),'Done page after phone cars: "order one from Scooter Bros"');
@@ -11730,11 +11782,21 @@ async function lookBuilderChecks() {
     k.click('#lkb-s-tt-rarm'); await settle();
     check(el(k, 'lkb-c-tt-573121bc').attrs['aria-pressed'] === 'true', 'Look builder: a tattoo she wears is marked as on');
     k.click('#lkb-c-tt-573121bc'); await settle();
-    check(ink().off.join() === '573121bc' && el(k, 'lkb-c-tt-573121bc').attrs['aria-pressed'] === 'false' && rows(k).some(r=>deep(r).includes('Barbed Rose') && deep(r).includes(EN2.ttGone)), 'Look builder: a click takes a worn tattoo off, and Your look says so');
+    // 2026-12-24 (the owner: "Some tattoos you press X on them, remove, and they go back to the body"): a tattoo taken off leaves Your look (no row whose x brings it back)
+    check(ink().off.join() === '573121bc' && el(k, 'lkb-c-tt-573121bc').attrs['aria-pressed'] === 'false' && !rows(k).some(r=>deep(r).includes('Barbed Rose')), 'Look builder: a click takes a worn tattoo off, and it leaves Your look at once');
     await handOver(k, settle);
     check(/\+ Amphiptere, − Barbed Rose/.test(rl(k)) && deep(el(k, 'lkb-state')).includes(k.sandbox.LookBuilder.words().stOk), 'Look builder: the tattoos are the Tattoo editor’s picks in the Review, and the line says it is all in', deep(el(k, 'lkb-state')));
     k.click('#lkb-undo'); await settle(); await handOver(k, settle);
     check(rl(k).includes('+ Amphiptere') && !rl(k).includes('Barbed Rose'), 'Look builder: undone: the tattoo stays on and is out of the changes, the other pick is kept');
+    { const LB = k.sandbox.LookBuilder, act = (a, id) => LB.action(a, {dataset:id ? {id} : {}}, k.sandbox.LookBuilder._state.h), was = JSON.stringify(ink());
+      act('lkbOffTat', '573121bc'); act('lkbOffTat', '573121bc'); await settle();
+      check(ink().off.join() === '573121bc' && ink().add.join() === '57581772', 'Look builder: the x of a worn tattoo takes it off, a second x leaves it off (it never comes back by itself)', JSON.stringify(ink()));
+      act('lkbOffTat', '57581772'); await settle(); check(!ink().add.length && !rows(k).some(r=>deep(r).includes('Amphiptere')), 'Look builder: the x of a picked tattoo takes it out, its row goes', JSON.stringify(ink()));
+      k.click('#lkb-undo'); await settle(); k.click('#lkb-undo'); await settle(); check(JSON.stringify(ink()) === was, 'Look builder: ... and Undo brings each back, one step at a time', JSON.stringify(ink()));
+      const all = el(k, 'lkb-tat-all'); check(all && deep(all).includes(LB.words('en').tatAllOff), 'Look builder: “Remove all tattoos” while some are on');
+      k.click('#lkb-tat-all'); await settle();
+      check(!ink().add.length && ink().off.includes('573121bc') && !el(k, 'lkb-tat-all') && !rows(k).some(r=>/Amphiptere|Barbed Rose/.test(deep(r))), 'Look builder: one press takes every tattoo off (the picked and the worn), the button goes', JSON.stringify(ink()));
+      k.click('#lkb-undo'); await settle(); check(JSON.stringify(ink()) === was && el(k, 'lkb-tat-all'), 'Look builder: ... one Undo brings them all back', JSON.stringify(ink())); }
     k.click('#lkb-save'); await settle(); k.click('#lkb-clear'); await settle();
     check(!ink().add.length && !rows(k).length, 'Look builder: Clear takes the tattoos out of the draft');
     k.click('#lkb-mine'); await settle(); k.click('#lkb-pop [data-action="lkbUse"]'); await settle(); check(ink().add.join() === '57581772', 'Look builder: My looks keeps the tattoos of a look');
@@ -11987,6 +12049,8 @@ async function lookBuilderBoxesChecks() {
   const lw = read('look-wear.js'), lwc = read('look-wear.css');
   ck(/'earrings', 'l', 'earring', \['5f8d7725'\]/.test(lw) && /'earbuds', 'l', 'headphones', \['1078a25f'\]/.test(lw) && !/\['ears', /.test(lw), 'Look builder boxes: earrings (5f8d7725) and earbuds (1078a25f) are two boxes, as the game has two places');
   ck(/container:lkbstage\/size/.test(lwc) && /--b:clamp\(/.test(lwc) && /grid-template-columns:repeat\(2,/.test(lwc), 'Look builder boxes: their size follows the figure’s room, two columns a side (all fit without scrolling)');
+  // 2026-12-24 the view is locked at every start (the owner's rule): these checks are about the page turning the camera, so the lock goes off first
+  ck(S.camLock !== false && S.cam === 'full', 'Look builder boxes: the view starts on Body, locked', [S.camLock, S.cam]); S.camLock = false;
   // Eyes: round dots, "Mine" and the others' eyes by name; a pick turns the camera to the face, is a row of Your look and marks its box
   open('eyes'); await settle();
   const dots = g.root.querySelectorAll('#lkb-dots .lkb-dotpick');
@@ -12151,9 +12215,10 @@ async function lookBuilderBoxesChecks() {
     const h0 = S.hist[0].length; g.dispatch('click', x('tattoos')); await settle(); g.dispatch('click', x('hands')); await settle();
     ck(!tip('tattoos').includes('Bones') && !tip('hands').includes('Vicki') && (L().partsOff || []).includes(T.id) && (L().partsOff || []).includes(N.id) && S.hist[0].length === h0 + 2, 'Boxes: the x takes them off', [L().partsOff, S.hist[0].length - h0]);
     await handOver(g, settle); ck([T.id, N.id].every(id=>calls.some(c=>c[0] === 0 && c[1] === id && c[2])), '... and out of the save with Prepare (LookParts.off)', calls);
-    const back = rows().find(r=>txt(r).includes('Bones')); ck(back && txt(back).includes(UI.en.wnTaken), '... Your look says “Taken off”', back && txt(back));
-    const undo = back?.querySelector('[data-action="lkbPartOff"]'); if (undo) { g.dispatch('click', undo); await settle(); await handOver(g, settle); }
-    ck(undo && tip('tattoos').includes('Bones') && !(L().partsOff || []).includes(T.id) && calls.filter(c=>c[1] === T.id).at(-1)?.[2] === false, '... its row puts it on again', [L().partsOff, calls]);
+    // 2026-12-24 (the owner: tattoos taken off "go back to the body"): a tattoo taken off leaves Your look (no row whose x puts it on again); long nails keep their row
+    const back = rows().find(r=>txt(r).includes('Bones')), nails = rows().find(r=>txt(r).includes('Vicki')); ck(!back && nails && txt(nails).includes(UI.en.wnTaken), '... the tattoo leaves Your look, the long nails’ row says “Taken off”', [back && txt(back), nails && txt(nails)]);
+    const undo = nails?.querySelector('[data-action="lkbPartOff"]'); if (undo) { g.dispatch('click', undo); await settle(); await handOver(g, settle); }
+    ck(undo && tip('hands').includes('Vicki') && !tip('tattoos').includes('Bones') && !(L().partsOff || []).includes(N.id) && (L().partsOff || []).includes(T.id) && calls.filter(c=>c[1] === N.id).at(-1)?.[2] === false, '... the nails’ row puts them on again; the tattoo stays off', [L().partsOff, calls]);
     g.click('#lkb-undo'); await settle(); g.click('#lkb-undo'); await settle(); g.click('#lkb-undo'); await settle(); ck(JSON.stringify(L()) === L0 && tip('hands').includes('Vicki'), '... and so does Undo', [L().partsOff, L0.length]);
     await handOver(g, settle); S.lp = was; if (lpWas) g.sandbox.LookParts = lpWas; else delete g.sandbox.LookParts; g.click('#lkb-who-0'); await settle(); }
   // 2026-12-23 SHELF: one place finds a look's picture: a photo of ui/characters with no credit line (the owner's own, JOH Hostess) shows too,
@@ -13556,9 +13621,9 @@ async function shareCodesChecks() {
     check(!/screenshots|credit|photo(s)? (by|came|from)|your own PS5/i.test(deep(r.root.querySelector('#oz-page'))),'Share codes (own trial outfit): Outfits has no line about where its photos come from (2026-12-03, the owner: only in About & credits)'); }
   // About & credits: where the ready picks and their pictures come from
   { const r = withShare(createHarness()); await flush(); r.scenario('about'); await settle();
-    const about = deep(r.root);
-    check(about.includes('The cars in Community cars and the outfits marked as made by the community are shared codes that were sent to us, some with a picture. Where no name stands with one, we do not know who made the code or took the picture.') && about.includes('The pictures show game content © Rockstar Games.')
-      && !about.includes('three ready picks') && about.includes('are our own PS5 screenshots, except the photo of Blue Fur Mascot'),'Share codes (About): the community cars and outfits are codes that were sent to us, maker not known unless named; the mascot photo is not called our own'); }
+    const about = deep(r.root), notice = fs.readFileSync(path.join(here, '..', 'NOTICE.md'), 'utf8').replace(/\s+/g, ' ');
+    check(!about.includes('shared codes that were sent to us') && notice.includes('the outfits marked as made by the community are shared codes that were sent to us') && notice.includes('we do not know who made the code or took the picture')
+      && notice.includes('are our own PS5 screenshots, except the photo of Blue Fur Mascot'),'Share codes: NOTICE.md on GitHub says that the community cars and outfits are codes that were sent to us, maker not known unless named; the mascot photo is not called our own'); }
   // ---- review 2026-12-11: what changes while a check or a car list is still open, and an outfit added twice. share.js
   // itself with a stand-in host (the object app.js hands in), so the moment in between is exact
   { const SC = withShare(createHarness()).sandbox.ShareCodes, S0 = SC._state, tick = () => new Promise(res=>setImmediate(res));
@@ -13697,7 +13762,7 @@ async function shareCodesChecks() {
     const lines = id => ['shc-old', 'shc-limit', 'shc-gone'].flatMap(c=>row(id).querySelectorAll('.' + c)).map(x=>deep(x).trim()).join('|'), last = () => deep(g.doc.getElementById('toasts').children.at(-1)).trim();
     g.sandbox.navigator.clipboard = {writeText:async text=>{ got = text; }};
     g.scenario('about'); await settle();
-    check(!deep(g.root).includes('Save Garage reads the codes made here') && !/Codes made here work in Save Garage/.test(deep(g.root)) && deep(g.root).includes('shared codes that were sent to us'),'Share codes (About): no promise that every code made here works in Save Garage');
+    check(!deep(g.root).includes('Save Garage reads the codes made here') && !/Codes made here work in Save Garage/.test(deep(g.root)),'Share codes (About): no promise that every code made here works in Save Garage');
     g.scenario('edit'); await settle(); await tabOf(g);
     check(deep(g.doc.getElementById('shc-own')).includes(EN.shcMakeIntro) && EN.shcMakeIntro.includes('not every code works for everyone') && deep(g.doc.getElementById('shc-own')).includes(EN.shcMakeNow),'Share codes: the tab says that not every code works for everyone, and that a code is made from the save without your changes');
     // (4) several codes in one text: the first that can be read, and how many others there are. 2026-12-16 Easy sharing
@@ -13871,8 +13936,8 @@ async function sgNameGoneChecks() {
   for (const [who, q] of [['users', h], ['owner', createHarness(true, new Map(), false, '&ch=1')]]) for (const lang of LANGS) {
     const secs = await about(q, lang), sg = secs.filter(s=>BAD.test(deep(s)));
     const lines = sg[0] ? sg[0].querySelectorAll('p').map(text) : [];
-    if (secs.length < 10 || sg.length !== 1 || lines.length !== 2 || lines[0] !== SG_LINE || lines[1] !== SG_COPY || BAD.test(text(sg[0].querySelector('h2')))) off.push(who + '/' + lang + ': ' + sg.map(s=>text(s).slice(0, 60)).join(' | '));
-    if (who === 'owner' && !secs.some(s=>text(s).includes('Character Swap (Trial)'))) off.push(who + '/' + lang + ': no Character Swap section to check');
+    if (secs.length !== 5 || sg.length !== 1 || lines.length !== 2 || lines[0] !== SG_LINE || lines[1] !== SG_COPY || BAD.test(text(sg[0].querySelector('h2')))) off.push(who + '/' + lang + ': ' + sg.map(s=>text(s).slice(0, 60)).join(' | '));
+    if (secs.some(s=>text(s).includes('Character Swap (Trial)'))) off.push(who + '/' + lang + ': a Character Swap section');      // (2026-12-24: its makers are named on GitHub)
   }
   check(!off.length, 'No Save Garage name: About & credits names Save Garage and NotHGM only in the one licence block (its exact line and the copyright / modified-version note), users\' and owner\'s build, 10 languages ' + off.slice(0, 6).join(' / '));
   console.log('PASS: 2.1.11 no Save Garage name in the tool: word files, word tables in 10 languages, About & credits keeps only the licence block.');
@@ -16446,7 +16511,7 @@ async function npcWearChecks() {
       && ['nwHowTitle','nwHow1','nwHow2','nwHow3','nwHow4','nwHow5','nwFitOn','nwFitOut','nwFitNo','nwFitWhy','nwFitNoPiece','nwWhyRoom','nwWhyItems','nwWhyCache','nwWhyRow','nwWhyMany','nwWhyCheck'].every(k=>l === 'en' || C[l][k] !== C.en[k])),   // (review of 69080f3: the refusals' words too)
       '2.1.17: the How to steps name the tab\'s own buttons in every language, and they and the words for a look\'s clothes are translated');
     for (const l of LANGS) { r.language(l); await settle(); const x = text(page()), y = text(Q('#mn-say'));
-      check(x && y === C[l].mnSay_npcclothes && !/undefined|\{\w+\}|\bnw[A-Z]\w*/.test(x + y) && x.includes('Loomirr') && !x.includes('NotHGM'), 'NPC clothes in ' + l + ': no missing word, its line under the menu, Loomirr\'s credit stays (no NotHGM: the owner, 2.1.11)', x.slice(0, 160)); }
+      check(x && y === C[l].mnSay_npcclothes && !/undefined|\{\w+\}|\bnw[A-Z]\w*/.test(x + y) && !/Loomirr|VIce|NotHGM/.test(x), 'NPC clothes in ' + l + ': no missing word, its line under the menu, no maker\'s name (on GitHub: the owner, 2026-12-24)', x.slice(0, 160)); }
     r.language('en'); }
   console.log('PASS: 2026-12-16 Clothes of characters, 2.1.9 NPC clothes (Trial): its Wardrobe tab, Lucia and Jason, search, groups, Put it on, one per slot, Dook’s outfit, the room in one line, the code card, the review, npcWear, 10 languages.');
 }

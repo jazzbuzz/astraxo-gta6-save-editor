@@ -58,6 +58,7 @@
 //                                    'thin' | 'regular' | 'toned' | 'muscle' (Save Garage's body shapes)
 //     .setInk(who, [{id, zone}])     2026-12-17 (the Look builder): tattoos on that character's skin, kept for the next bodies too;
 //                                    only with mount's opts.ink {load: () => import of stage3d-ink.js, url: id => its picture}.
+//                                    2026-12-24: one the game's own list places (ui/stage3d-inkmap.js, nearly all) is drawn just there, the others by zone
 //                                    'stage3d-ink' {who, drawn, more} when they are on (more: no room or no picture)
 //     .setBody(who, values)          2026-12-22: the body sliders on this figure (ui/stage3d-body.js, loaded after this file): values
 //                                    {slider name as in ui/body3d/moves.js: -1..1} or null (the game's own body). Kept per character over every
@@ -447,8 +448,40 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   // a piece of index j by its item id: the index's own entry, else an NPC clothes piece's (npcWear), else null
   function itemOf(j, who, id) {
     if (!j || !j.items || !id) return null;
-    return hasKey(j.items, id) ? j.items[id] : npcWear(j, who, id);
+    const g = hasKey(j.items, id) ? j.items[id] : null, M = window.Stage3DMore;                    // 2026-12-24 (ui/stage3d-more.js)
+    // the index has one model per item: its basic version, or only a similar one. A version of the list that looks different is drawn with its own shape
+    if (g && M && (g.similar === true || (M.other && M.other(id)))) { const x = M.item(who, id); if (x) return x; }
+    return g || (M ? M.item(who, id) : null) || npcWear(j, who, id);                               // (the piece itself before a similar one of the index)
   }
+  // 2026-12-24 the figure's other shapes (ui/stage3d-more.js, loaded from here): 'more:<name>' files come through more/shape/
+  const pathOf = file => (String(file).startsWith('more:') ? 'more/shape/' + String(file).slice(5).split('#')[0] : 'file/' + String(file).split('#')[0]);   // (# colour key: page side only)
+  // 2026-12-24 a shape of the list that Save Garage has under another kit's id: its file by the mesh at the end of the name (..._<mesh16>[.n1].glb),
+  // in the character's own index first, then the other one's when it is loaded. null: none
+  const meshMaps = new WeakMap();
+  function sgMesh(mesh, who) {
+    if (!/^[0-9a-f]{16}$/.test(String(mesh || ''))) return null;
+    for (const w of [who, ...WHO.filter(x => x !== who)]) {
+      const j = indexLoaded.get(w);
+      if (!j || !j.items) continue;
+      let m = meshMaps.get(j);
+      if (!m) {
+        m = new Map();
+        for (const g of Object.values(j.items)) { const f = g && g.src && g.src.web && String(g.src.web.file || ''), hit = f && /[_/]([0-9a-f]{16})(?:\.n1)?\.glb$/.exec(f); if (hit && g.hair !== true && !m.has(hit[1])) m.set(hit[1], g); }
+        meshMaps.set(j, m);
+      }
+      if (m.has(mesh)) return m.get(mesh);
+    }
+    return null;
+  }
+  (function moreScript() {
+    try {
+      if (window.Stage3DMore || typeof document === 'undefined' || document.querySelector('script[data-s3d-more]')) return;
+      const me = document.currentScript, s = document.createElement('script');
+      s.src = new URL('stage3d-more.js', (me && me.src) || document.baseURI).href; s.defer = true; s.dataset.s3dMore = '1';
+      (document.head || document.documentElement).append(s);
+    } catch { /* a page without it: the index's pieces only */ }
+  })();
+  const moreReady = () => (window.Stage3DMore ? window.Stage3DMore.ready().catch(() => null) : null);
   // a body shape's numbers (Save Garage's "poses", through the editor's server), or null when it can't be had
   async function shapeOf(who, name, signal) {
     if (!name) return null;
@@ -462,13 +495,14 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     }
     return shapes.get(key);
   }
+  let aheadOn = false;                          // (2026-12-24 Stage3D.ahead: one at a time)
   const ahead = new Map();   // 2026-12-23 the files prepare() is fetching: a figure asking for one meanwhile waits for it (it was fetched twice)
   async function bytesOf(file, stats, signal, first) {
     const hit = bytesKept.get(file);
     if (hit) { bytesKept.delete(file); bytesKept.set(file, hit); return hit; }
     if (signal && ahead.has(file)) { try { const b = await ahead.get(file); if (b) { if (signal.aborted) throw aborted(); return b; } } catch (e) { if (e && e.name === 'AbortError') throw e; } }
-    if (!signal) { const p = api('file/' + file, null, 'arrayBuffer', first); ahead.set(file, p); p.then(() => ahead.delete(file), () => ahead.delete(file)); }
-    const buf = await (!signal && ahead.get(file) || api('file/' + file, signal, 'arrayBuffer', first));
+    if (!signal) { const p = api(pathOf(file), null, 'arrayBuffer', first); ahead.set(file, p); p.then(() => ahead.delete(file), () => ahead.delete(file)); }
+    const buf = await (!signal && ahead.get(file) || api(pathOf(file), signal, 'arrayBuffer', first));
     stats.bytes += buf.byteLength;
     if (buf.byteLength <= BYTES_KEEP / 4) {
       bytesKept.set(file, buf); kept += buf.byteLength;
@@ -755,6 +789,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     root.traverse(o => {
       if (role && o.isMesh && roleOf(o) !== role) return;
       const g = o.geometry, cs = o.isLineSegments2 && g && g.attributes && g.attributes.instanceColorStart;
+      if (!cs && o.isMesh && window.Stage3DMore && window.Stage3DMore.dye && window.Stage3DMore.dye(THREE, o, tone)) { out.strands++; return; }      // (2026-12-24 the list's hair)
       if (!cs) { if (o.isMesh && !o.isLineSegments2 && !/brow|lash/i.test(o.name || '')) out.mesh = true; return; }
       if (/brow|lash/i.test(o.name || '') && role !== 'brows' || !cs.data || !g.attributes.instanceStart) return;
       out.strands++;
@@ -994,8 +1029,13 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   const hexItem = item => {
     if (typeof item === 'number' && Number.isInteger(item) && item >= -0x80000000 && item <= 0xffffffff) return (item >>> 0).toString(16).padStart(8, '0');
     const s = String(item == null ? '' : item).trim().toLowerCase().replace(/^0x/, '');
-    return /^[0-9a-f]{1,8}$/.test(s) ? s.padStart(8, '0') : '';
+    return /^[0-9a-f]{1,8}$/.test(s) ? s.padStart(8, '0') : /^[0-9a-f]{16}$/.test(s) ? s.slice(0, 8) : '';   // (2026-12-24: an id with its state)
   };
+  // 2026-12-24 the state of a piece (8 hex digits: p.state, or the last 8 of a 16-digit item), '' when none: some items wear another model in another
+  // state (a hat the other way round); ui/stage3d-more.js keeps the last one asked for each item
+  const stateOf = p => { const x = p && typeof p === 'object' ? p : {item: p}, s = String(x.state == null ? '' : x.state).toLowerCase().replace(/^0x/, '');
+    if (/^[0-9a-f]{8}$/.test(s)) return s; const i = String(x.item == null ? '' : x.item).trim().toLowerCase().replace(/^0x/, ''); return /^[0-9a-f]{16}$/.test(i) ? i.slice(8) : ''; };
+  const stateIs = (id, st) => { if (st && window.Stage3DMore && window.Stage3DMore.state) window.Stage3DMore.state(id, st); };
   const REDUCED = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const lowEnd = () => typeof matchMedia === 'function' && matchMedia('(max-width: 720px), (pointer: coarse)').matches;
@@ -1080,7 +1120,13 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   // (jeans d54afdc2, up to 4 % of the legs). lies still says point by point what is left out, so nothing is cut beside the cloth. leg: in such
   // a piece a point of the leg is under the cloth also when that hangs up to so far away from it, straight out to the side (level: not the top
   // of a foot under a hem); through a hole, a slit and below a hem nothing is met, that skin stays
-  const COVER = {cell: 0.005, reach: 0.016, min: 0.75, deep: 0.035, loose: 0.08, over: 0.005, long: 165, leg: 0.12, level: 0.6};
+  // 2026-12-24 upper: the same for a top, a jacket, a dress whose mask names at least so many regions of the upper body (276 in all; tank tops 55 to
+  // 76, open jackets 95, shirts 193; bras and swimsuits up to 44): its loose sleeves and sides hang more than reach away, so the skin of the armpits was
+  // drawn and came out through the cloth when the arms hang down. hang: how far away such a top may hang; under: the same for the clothes under it
+  // (a trouser's waist under a loose shirt came out at the hem). In front of an open jacket, below a hem, out of a sleeve nothing is met: that stays.
+  // out: skin the mask does not name, but that stands up to so far out of the top's cloth (Jason's neck at a collar, his chest between two buttons:
+  // the game draws it in there): the cloth is seen, not the skin
+  const COVER = {cell: 0.005, reach: 0.016, min: 0.75, deep: 0.035, loose: 0.08, over: 0.005, long: 165, leg: 0.12, level: 0.6, upper: 50, hang: 0.1, under: 0.08, out: 0.025, lower: 60};
   function maskOf(m) {                          // as viewer3d's maskBits: region n (1-255) is bit n-1 of the hex text
     const out = new Uint8Array(256);
     if (typeof m !== 'string' || !/^[0-9a-f]{1,64}$/i.test(m)) return out;
@@ -1155,13 +1201,16 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   }
   // the layers of what lies tight on the foot: the body's lower skin (legs and feet), tights, socks (the closed shoes name the same regions
   // of all three) and nail sets (TOENAILS: the ten toenails, as every closed shoe of the game names them)
+  const HEAD_SKIN = 'c31870ed', NECK = 0.62, UPPER_SKIN = 'b4d9d470', ALL_REGIONS = '7' + 'f'.repeat(63);
   const FOOT_SKIN = 'e0622b84', TIGHTS = '9583343f', SOCKS = 'fe838e0e', NAILS = 'edf746ae', SNUG = [FOOT_SKIN, TIGHTS, SOCKS, NAILS], TOENAILS = '3ff00000';
   const realHide = h => Array.isArray(h) && typeof h[1] === 'string' && /[1-9a-f]/i.test(h[1]);
   // hides: a piece's game masks; root: the piece; skin: the body's meshes (those with a layer). The masks for the viewer.
   // cells: the piece's (cellsOf); lies: a Map that takes, for each mesh, 1 or 2 per vertex the piece lies on. whole false (clothes under
   // the piece): only lies is made, the masks stay as the game has them. lift(mesh): the mesh with its feet in this shoe with a heel, or
   // null (stage3d-fit.js lifted): what the shoe's masks name of the foot itself is under it, also a toe wider than a narrow toe box
-  function coverHides(THREE, hides, root, skin, cells = null, lies = null, whole = true, lift = null) {
+  // neck: a Map that takes, for a skin model the masks do not name, the points that stand out of the cloth (marks for the cull, not a mask: a piece whose
+  // masks name the head is a hat, and the hair goes)
+  function coverHides(THREE, hides, root, skin, cells = null, lies = null, whole = true, lift = null, neck = null) {
     if (!Array.isArray(hides) || !hides.some(h => Array.isArray(h) && typeof h[1] === 'string')) return hides;
     const {cell: C, reach: D, min: MIN} = COVER;
     if (!cells) cells = cellsOf(THREE, root);
@@ -1172,22 +1221,39 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       P.fromBufferAttribute(pos, a).applyMatrix4(m); Q.fromBufferAttribute(pos, b).applyMatrix4(m); R.fromBufferAttribute(pos, c).applyMatrix4(m);
     };
     const deep = whole ? COVER.deep : COVER.loose;
-    let far = 0;                                // (a long piece: how far away it may hang)
+    const many = bits => bits.reduce((n, x) => n + x, 0), top = hides.some(h => Array.isArray(h) && h[0] === UPPER_SKIN && many(maskOf(h[1])) >= COVER.upper);
+    let far = whole || !top ? 0 : COVER.under, level = whole ? COVER.level : 2;       // (a long piece, a top: how far away it may hang)
     const on = p => {                           // the piece lies on this skin point: a cell of it along the skin's normal. 1: over
       for (let t = -COVER.over; t <= D + 1e-9; t += C / 2) if (cells.has(cellKey(X.copy(p).addScaledVector(N, t)))) return 1;
       for (let t = COVER.over + C / 2; t <= D + 1e-9; t += C / 2) if (cells.has(cellKey(X.copy(p).addScaledVector(N, -t)))) return 2;
-      if (far && Math.abs(N.y) < COVER.level) for (let t = D + C / 2; t <= far; t += C / 2) if (cells.has(cellKey(X.copy(p).addScaledVector(N, t)))) return 1;
+      if (far && Math.abs(N.y) < level) for (let t = D + C / 2; t <= far; t += C * .6) if (cells.has(cellKey(X.copy(p).addScaledVector(N, t)))) return 1;
       return 0;                                 // it, 2: a little inside it
     };
     const inside = p => {                       // or the piece runs further inside: the point would come through it
       for (let t = D; t <= deep; t += C / 2) if (cells.has(cellKey(X.copy(p).addScaledVector(N, -t)))) return 1;
       return 0;
     };
+    const proud = p => { for (let t = 0; t <= COVER.out; t += C / 2) if (cells.has(cellKey(X.copy(p).addScaledVector(N, -t)))) return 1; return 0; };   // it stands out of the cloth, or right in it
+    // a triangle of skin the mask does not name, that stands out of the cloth (at least one corner; the others out of it or right under it): the cloth is seen
+    // all: also where it only lies right under it (reach), at a hem one triangle further out stays (F.hem below)
+    const stand = (o, pos, a, b, c, at, all = false) => {
+      corners(o, pos, a, b, c);
+      if (!(N.subVectors(Q, P).cross(E.subVectors(R, P)).length() > 0)) return 0;
+      N.normalize();
+      const has = far; far = 0;
+      const x = [P, Q, R].map(q => (proud(q) ? 2 : on(q))); far = has;
+      // (in front, round an open collar, at least two: the neck's edge there was cut in points)
+      if (!x[0] || !x[1] || !x[2] || x.filter(w => w === 2).length < (all ? 0 : pos.getZ(a) + pos.getZ(b) + pos.getZ(c) < 0 ? 1 : 2)) return 0;
+      [a, b, c].forEach((i, k) => { if (!at[i]) at[i] = all ? x[k] : 2; });
+      return 1;
+    };
     const mark = (at, i, x, p) => { if (x === 3 || at[i] === 3) at[i] = 3; else if (x === 2 || !x && at[i] !== 2 && inside(p)) at[i] = 2; else if (x && !at[i]) at[i] = 1; };
-    return hides.map(h => {
+    const now_ = hides.map(h => {
       if (!Array.isArray(h) || typeof h[1] !== 'string') return h;
-      const bits = maskOf(h[1]), area = new Float64Array(256), got = new Float64Array(256), long = !!(whole && lies) && h[0] === FOOT_SKIN && bits.reduce((n, x) => n + x, 0) >= COVER.long;
-      far = long ? COVER.leg : 0;
+      const bits = maskOf(h[1]), area = new Float64Array(256), got = new Float64Array(256), long = !!(whole && lies) && (h[0] === FOOT_SKIN ? many(bits) >= COVER.long : h[0] === UPPER_SKIN && top);
+      // (a top, trousers, a skirt, a tight dress: the whole mask stays, point by point, and also what it does not name, where it stands out of the cloth)
+      const wide = !!(whole && lies) && (h[0] === UPPER_SKIN ? top : h[0] === FOOT_SKIN && !!neck && many(bits) >= COVER.lower);
+      if (whole) { far = !long ? 0 : h[0] === UPPER_SKIN ? COVER.hang : COVER.leg; level = h[0] === UPPER_SKIN ? 2 : COVER.level; }
       for (const o of skin) {
         const reg = o.userData.sgLayer === h[0] && o.geometry.getAttribute('color_1');
         if (!reg) continue;
@@ -1197,7 +1263,10 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         const up = lift && lift(o), now = up && up.pos, foot = up && SNUG.includes(o.userData.sgLayer) ? up.foot : null;
         eachTri(o, (pos, a, b, c) => {
           const n = r(a);
-          if (!bits[n] || !bits[r(b)] || !bits[r(c)]) return;       // the viewer hides it only with all three in the mask
+          if (!bits[n] || !bits[r(b)] || !bits[r(c)]) {              // the viewer hides it only with all three in the mask
+            if (wide && at) stand(o, pos, a, b, c, at, true);
+            return;
+          }
           corners(o, pos, a, b, c);
           const s = N.subVectors(Q, P).cross(E.subVectors(R, P)).length() / 2;
           if (!(s > 0)) { if (at) at[a] = at[b] = at[c] = 1; return; }
@@ -1224,12 +1293,25 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
           });
         }
       }
+      if (wide) return [h[0], ALL_REGIONS, ...h.slice(2)];                        // (point by point: lies)
       if (!whole || long) return h;
       const keep = new Uint8Array(256);
       let same = true;
       for (let n = 1; n < 256; n++) if (bits[n]) { keep[n] = !(area[n] > 0) || got[n] >= MIN * area[n] ? 1 : 0; if (!keep[n]) same = false; }
       return same ? h : [h[0], maskText(keep), ...h.slice(2)];
     });
+    // and the skin models its masks do not name at all, the same way: the head's own (it goes down to the shoulders: the neck round a collar), the hips
+    // under a tucked-in shirt, the waist over long trousers
+    const low = !top && hides.some(h => Array.isArray(h) && h[0] === FOOT_SKIN && many(maskOf(h[1])) >= COVER.lower);
+    if ((top || low) && whole && neck) for (const o of skin) {
+      const l = o.userData.sgLayer;
+      if (!(l === HEAD_SKIN ? top : l === UPPER_SKIN || l === FOOT_SKIN) || now_.some(h => Array.isArray(h) && h[0] === l && realHide(h)) || !o.geometry.getAttribute('color_1')) continue;
+      const at = new Uint8Array(o.geometry.getAttribute('position').count);
+      let out = 0;
+      eachTri(o, (pos, a, b, c) => { if (l !== HEAD_SKIN || pos.getY(a) < NECK) out += stand(o, pos, a, b, c, at); });
+      if (out) neck.set(o, at);
+    }
+    return now_;
   }
 
   // ---- the room behind them (2026-12-11; the owner: "in our theme"): a walk-in closet in our colours, drawn here by code:
@@ -1537,10 +1619,11 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   function thumb(who, piece, size = 256, opts = {}) {
     if (!enabled()) return Promise.reject(failure('off'));
     if (!WHO.includes(who)) return Promise.reject(new TypeError("who must be 'lucia' or 'jason'"));
-    const id = hexItem(piece && typeof piece === 'object' ? piece.item : piece);
+    const id = hexItem(piece && typeof piece === 'object' ? piece.item : piece), st = stateOf(piece);
     if (!id) return Promise.reject(failure('none'));
+    stateIs(id, st);
     size = Math.max(64, Math.min(512, Math.round(Number(size) || 256)));
-    const key = `${who}:${id}:${size}`;
+    const key = `${who}:${id}:${size}` + (st ? ':' + st : '');
     if (thumbs.has(key)) return thumbs.get(key);
     let job;
     // 2026-12-11 repair: the job keeps the close count from when it was asked (gen): a close while it waits its turn stops it too
@@ -1603,7 +1686,8 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     if (gen !== thumbGen) throw failure('gone');
     const signal = (thumbCtl ||= new AbortController()).signal, gone = () => gen !== thumbGen || !enabled();
     const goOn = () => { if (gone()) throw failure('gone'); };
-    const idx = await charIndex(who), g = itemOf(idx, who, id);   // 2.1.11: an NPC clothes piece too
+    const idx = await charIndex(who); await moreReady();
+    const g = itemOf(idx, who, id);   // 2.1.11: an NPC clothes piece too
     goOn();
     if (!g) throw failure('none');
     let buf;
@@ -1631,6 +1715,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     v.camera.aspect = 1; v.camera.updateProjectionMatrix();
     const obj = await v.show(asSrc(buf));
     if (gone()) { try { v.clear(); } catch { /* gone */ } throw failure('gone'); }   // the piece goes too (a closed viewer kept it)
+    if (g.more && window.Stage3DMore) { await window.Stage3DMore.dress(THREE, obj, g.more); if (gone()) { try { v.clear(); } catch { /* gone */ } throw failure('gone'); } }
     // 2.1.11: in its own colour, as the figure draws it (a file that leaves its colour to the preset: viewer3d's tint on every material)
     if (rgbOk(g.tint)) {
       const c = new THREE.Color().setRGB(g.tint[0] / 255, g.tint[1] / 255, g.tint[2] / 255, THREE.SRGBColorSpace);
@@ -2291,7 +2376,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         s.coverOf = s.root; s.coverBase = base; s.lift = null;
         try {
           let h = s.gameHides;
-          s.lies = null; s.cells = null;
+          s.lies = null; s.cells = null; s.neck = null;
           const shoe = !!(F && F.raised) && this.slotOf(k) === 'feet', heel = shoe ? F.raised(this.THREE, v, s.root) : 0;   // (2026-12-23 a shoe with a heel: the foot as it stands in it)
           if (!shoe && (!Array.isArray(h) || !h.length)) continue;
           if (!skin) {
@@ -2313,7 +2398,8 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
             s.lift = o => { const up = lift(o); return up && {pos: up.pos, foot: up.foot.map(x => x === 2 ? 2 : 0)}; };
           }
           if (h.some(realHide)) { s.cells = s.cells || cellsOf(this.THREE, s.root); s.lies = new Map(); }
-          s.hides = coverHides(this.THREE, h, s.root, skin, s.cells, s.lies, true, s.lift);
+          s.neck = shoe ? null : new Map();                                // (shoes have their own rules: the foot in them)
+          s.hides = coverHides(this.THREE, h, s.root, skin, s.cells, s.lies, true, s.lift, s.neck);
           if (heel) { const shut = toesIn(s.hides, skin, lift); s.root.traverse(o => { if (o.isMesh) o.userData.s3dShut = shut; }); }
         } catch { s.hides = s.gameHides; s.lies = null; }
       }
@@ -2326,6 +2412,12 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         if (!under.length) continue;
         try { u.root.updateWorldMatrix(true, true); coverHides(this.THREE, s.hides, s.root, under, s.cells, s.lies, false, s.lift); } catch { s.lies = null; break; }
       }
+      // the neck of the head's model round the collars worn now
+      const necks = new Map();
+      for (const s of v.slots.values()) if (s.neck) for (const [o, at] of s.neck) { const m = necks.get(o); if (!m) necks.set(o, at); else necks.set(o, m.map((x, i) => x | at[i])); }
+      for (const o of this.necks || []) if (!necks.has(o)) o.userData.s3dNeck = null;
+      for (const [o, at] of necks) o.userData.s3dNeck = at;
+      this.necks = [...necks.keys()];
       // pieces taken off are let go
       for (const s of list) if (s.lies) for (const o of [...s.lies.keys()]) { let p = o; while (p && p !== base) p = p.parent; if (!p) s.lies.delete(o); }
     }
@@ -2341,6 +2433,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       const v = this.v, c = v.camera, d = this.sph.radius, unit = c.near / (d * d) * (1 << 24);      // one metre, at the body's distance
       v.s3dFront = this.over ? 2 * DEPTH.outer * c.near / (d * d) : 0;                   // the hair on a jacket goes with it (stage3d-hair.js)
       if (this.depth) for (const [m, metres] of this.depth) { m.polygonOffset = metres !== 0; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = Math.round(metres * unit); }
+      if (window.Stage3DCos?.sink) window.Stage3DCos.sink(this);                          // (2026-12-24: the gold on the teeth, the polish on the nails go with their skin)
     }
     // a jacket over a T-shirt: both are made for the bare body, so the shirt came through the jacket in big patches
     // (2026-12-11 review). The jacket is drawn a little nearer than it is (sink: 3.5 cm; with 2 cm a patch on the back was left)
@@ -2381,6 +2474,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     // the body's box as drawn (skinned: the bones' pose applied)
     bodyBox() {
       const {THREE} = this, v = this.v, root = v.base.root;
+      if (this.beastBox()) return this.beastBox().clone();       // 2026-12-24 a full animal is worn: it is what stands there
       root.updateMatrixWorld(true);
       root.traverse(o => { if (o.isSkinnedMesh && o.visible) o.skeleton.update(); });
       return new THREE.Box3().setFromObject(root, true);
@@ -2395,9 +2489,11 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       let scope = R; for (let k = 0; k < 3 && scope.parentElement && scope.parentElement !== document.body; k++) scope = scope.parentElement;   // (the Look builder's camera row sits three levels up)
       const x0 = r.left + W * 0.3, x1 = r.left + W * 0.7, edge = H * 0.15;            // (.bd-views: the Body Sliders' own part buttons, a column beside the figure: 2026-12-24 a phone's figure was 80 px high)
       let top = 0, low = 0;
+      // 2026-12-24 the page's sticky foot (the view row, look-builder.css .lkb-figfoot; a small figure's .nlf-figtop goes with it): measured at its place of rest, so the figure's size does not jump while the page scrolls
+      const foot = scope.querySelector('.lkb-figfoot'), dy = foot && foot.parentElement && getComputedStyle(foot).position === 'sticky' ? foot.parentElement.getBoundingClientRect().bottom - foot.getBoundingClientRect().bottom : 0;
       for (const el of scope.querySelectorAll('*')) {
         if (el === R || el.contains(R) || el.closest('.s3d-canvas, .s3d-veil, .s3d-set, .s3d-hint, .s3d-note, .s3d-credit, .s3d-bar, .s3d-wait, .bd-views') || el.tagName === 'CANVAS') continue;
-        const q = el.getBoundingClientRect();
+        const q0 = el.getBoundingClientRect(), q = dy > .5 && el.closest('.lkb-figfoot, .nlf-figtop') ? {left: q0.left, right: q0.right, width: q0.width, height: q0.height, top: q0.top + dy, bottom: q0.bottom + dy} : q0;
         if (q.width < 4 || q.height < 4 || q.height > H * 0.4 || q.right < x0 || q.left > x1 || q.bottom <= r.top || q.top >= r.bottom) continue;
         const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') continue;
         if (q.top - r.top < edge) top = Math.max(top, q.bottom - r.top);
@@ -2473,6 +2569,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       };
       const mid = (a, b) => a.clone().add(b).multiplyScalar(0.5);
       const head = at('SKEL_Head'), hips = at('SKEL_Pelvis'), l = at('SKEL_L_Foot'), r = at('SKEL_R_Foot');
+      if (this.beastBox() && name !== 'full' && name !== 'back') return this.beastPose(name, put, fit);
       const own = window.Stage3DCos && window.Stage3DCos.viewPose(this, name, put, fit); if (own) return own;   // 2026-12-23 (COSFIG) 'teeth'
       if (name === 'full') return {target: v.home.target.clone(), position: v.home.position.clone()};
       if (name === 'back') {
@@ -2516,6 +2613,20 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         return put(m, [0.42, 0.36, 1], fit(Math.max(0.56, Math.abs(l.x - r.x) + 0.34)));
       }
       return null;
+    }
+    // 2026-12-24 a full animal of the list worn instead of the body (ui/stage3d-more.js after): its box, else null. Its close views: its own head
+    // (the head piece that goes on with it, else the front of the body), its upper and lower half, its feet
+    beastBox() { const A = this.moreAfter; return A && A.animal && A.box && !A.box.isEmpty() ? A.box : null; }
+    beastPose(name, put, fit) {
+      const {THREE} = this, B = this.beastBox(), c = B.getCenter(new THREE.Vector3()), z = B.getSize(new THREE.Vector3());
+      if (name === 'face' || name === 'eyes' || name === 'teeth') {
+        const h = this.moreAfter.head, at = h ? h.getCenter(new THREE.Vector3()) : new THREE.Vector3(c.x, B.max.y - z.y * 0.2, B.max.z - z.z * 0.1), s = h ? h.getSize(new THREE.Vector3()) : z.clone().multiplyScalar(0.35);
+        return put(at, [0.62, 0.12, 1], fit(Math.max(s.y, s.x, s.z * 0.7) * 1.35) + s.z / 2);
+      }
+      const part = {top: [0.45, 1], legs: [0, 0.6], feet: [0, 0.3], hands: [0, 0.3]}[name];
+      if (!part) return null;
+      const h = z.y * (part[1] - part[0]);
+      return put(new THREE.Vector3(c.x, B.min.y + z.y * (part[0] + part[1]) / 2, c.z), [0.62, 0.12, 1], fit(h * 1.1, Math.max(z.x, z.z * 0.8)) + z.z / 2);
     }
     // where the camera is (or is going): {target, radius, phi, theta}
     spot() { return new this.THREE.Spherical().setFromVector3(this.v.camera.position.clone().sub(this.v.controls.target)); }
@@ -2635,6 +2746,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       const few = v.slots.get(from.hair || 'base-hair');       // a file with next to nothing of its hair: the hairstyle in its place, or none
       if (few && few.thin && (few.thin === 'none' || v.slots.has(few.thin))) from.hair = few.thin;
       for (const [k, s] of v.slots) { const g = s.hidden || hairFile(k) ? null : itemOf(idx, this.who, k); if (g && g.hair && ROLES.includes(g.slot)) from[g.slot] = k; }
+      for (const r of this.bald || []) if (!from[r]) from[r] = 'none';
       for (const [k, s] of v.slots) if (hairFile(k)) s.root.traverse(o => { if (o.isMesh) o.visible = !(o.userData.sgHidden = (from[roleOf(o)] || 'base-hair') !== k) && !o.userData.s3dNone; });
     }
     glow(id) {
@@ -2700,7 +2812,8 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         toned: [], untoned: [], eyes: null};
       if (this.failed) return Object.assign(out, {reason: this.failed});
       if (!WHO.includes(who)) throw new TypeError("who must be 'lucia' or 'jason'");
-      const list = (Array.isArray(pieces) ? pieces : []).slice(0, MAX_PIECES).map(p => ({item: p && p.item, code: p && p.code, slot: p && p.slot, id: hexItem(p && p.item), name: p && typeof p.name === 'string' ? p.name.slice(0, 160) : ''}));
+      const list = (Array.isArray(pieces) ? pieces : []).slice(0, MAX_PIECES).map(p => ({item: p && p.item, code: p && p.code, slot: p && p.slot, id: hexItem(p && p.item), state: stateOf(p), name: p && typeof p.name === 'string' ? p.name.slice(0, 160) : ''}));
+      for (const p of list) stateIs(p.id, p.state);
       // 2026-12-17: another person's look (opts.npc), kept with the look, so a redraw (hidden hair, Sharp) keeps it. Not tried
       // when its own body failed in the last minute (npcBad) or on the second try after such a failure (NPC_OFF)
       const npcId = opts && typeof opts.npc === 'string' && NPC_ID.test(opts.npc) ? opts.npc : '';
@@ -2709,10 +2822,13 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       const T0 = opts && opts.tones && typeof opts.tones === 'object' ? opts.tones : {}, tones = {hair: toneOf(T0.hair), beard: toneOf(T0.beard)};
       const H0 = opts && typeof opts.hair === 'string' ? {hair: opts.hair} : opts && opts.hair, hair = {};      // 2026-12-22 the parts from other people
       for (const r of ROLES) if (H0 && typeof H0 === 'object' && typeof H0[r] === 'string' && NPC_ID.test(H0[r])) hair[r] = H0[r];
+      // 2026-12-24 opts.hair.hair 'own': with another person's look (opts.npc), the character's own hair file stays, not that look's
+      const ownHair = hair.hair === 'own';
       const eyes = eyeOk(opts && opts.eyes);      // 2026-12-23 the eyes of others (eyePicture), null: the face's own
       const cos = window.Stage3DCos ? window.Stage3DCos.want(opts && opts.cos) : null;   // 2026-12-23 (COSFIG) the shops' cosmetics worn (ui/stage3d-cosmetics.js)
       const S0 = opts && opts.skin, skin = !S0 ? null : typeof S0 === 'string' ? S0 : {upper: String(S0.upper || ''), lower: String(S0.lower || '')};   // 2026-12-23 Match body to face
       this.look = {who, pieces: list, npc: npcId, tones, hair, eyes, cos: opts && opts.cos, skin};
+      this.bald = ROLES.filter(r => hair[r] === 'none');      // (2026-12-24 opts.hair.<role> 'none': nothing there: a bald head, no beard)
       const stale = () => seq !== this.seq || this.disposed;
       const signal = this.ctl.signal;
       // 2026-12-11 review: this look's downloads stop when a newer look comes (its waiting ones leave the queue unsent),
@@ -2727,6 +2843,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         // when the site has it (charFor), else the player's own (npc false). Its index comes with the character's, not after
         const npcP = npcTry || Object.keys(hair).length ? npcIndex(who).catch(() => null) : null;
         const v = this.v, idx = await charIndex(who, signal);
+        await moreReady();                          // 2026-12-24 the other shapes' list (once)
         if (stale()) return Object.assign(out, {reason: 'stale'});
         let C = idx;
         const others = new Map();                   // look id -> {src: its hair file, roles: the parts drawn from it}
@@ -2736,6 +2853,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
           if (npcTry) C = charFor(idx, looks && looks.get(npcId), npcId) || idx;
           out.npc = C !== idx;
           for (const r of Object.keys(hair)) {
+            if (hair[r] === 'own' || hair[r] === 'none') continue;
             const x = looks && looks.get(hair[r]);
             if (!x || !x.hair || !x.hair.roles.includes(r)) continue;
             if (!others.has(hair[r])) others.set(hair[r], {src: x.hair, roles: []});
@@ -2755,11 +2873,14 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
           if (underSkin(C, g)) { out.underSkin.push(p.item); continue; }
           if (!want.has(p.id)) want.set(p.id, {g, p});
         }
+        // 2026-12-24 a face of its own brings its own eyes (ui/stage3d-more.js), unless eyes are picked (opts.eyes or a piece for the eyes)
+        for (const [k, x] of [...want]) if (x.g.more && x.g.more.eyes && !eyes && !list.some(p => { const g = itemOf(idx, who, p.id); return g && g.slot === 'eyes'; })) want.set(k + '~eyes', {g: x.g.more.eyes});
         if (cos) for (const id of cos.models) { const g = itemOf(idx, who, hexItem(id)); if (g && !want.has(hexItem(id))) want.set(hexItem(id), {g}); }   // (COSFIG: a piercing the index has a model of)
-        if (C.hair) want.set('base-hair', {g: {src: C.hair, layer: '', hides: []}});
+        const HS = ownHair && idx.hair ? idx.hair : C.hair;      // (2026-12-24 'own': the player's hair on another person's look)
+        if (HS) want.set('base-hair', {g: {src: HS, layer: '', hides: []}});
         for (const [id, x] of others) want.set(HAIR_OF + id, {g: {src: x.src, layer: '', hides: []}, roles: x.roles, tones: x.src.tones});
-        if (C.hair) want.get('base-hair').tones = C.hair.tones;
-        for (const [k, h] of [['base-hair', C.hair], ...[...others].map(([id, x]) => [HAIR_OF + id, x.src])]) {
+        if (HS) want.get('base-hair').tones = HS.tones;
+        for (const [k, h] of [['base-hair', HS], ...[...others].map(([id, x]) => [HAIR_OF + id, x.src])]) {
           if (!h || typeof h.as !== 'string') continue;
           const g = h.as && itemOf(idx, who, h.as), like = g ? HAIR_OF + '=' + h.as : '';
           want.get(k).thin = like || (h.as ? '' : 'none');
@@ -2791,6 +2912,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
             const buf = await bytesOf(fileOf(x), stats, look.signal);
             if (stale()) return null;
             const obj = await v.parse(buf, {meshopt: true});
+            if (x.g.more && window.Stage3DMore) { await window.Stage3DMore.dress(this.THREE, obj, x.g.more, look.signal); if (stale()) return null; }   // 2026-12-24 its colour
             // strand hair throws no shadow: the shadow pass doesn't know its lines and drew one big dark rectangle
             obj.traverse(o => { if (o.isLineSegments2) o.castShadow = false; });
             tick();
@@ -2866,8 +2988,12 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
               try { const base = v.base; rebind(this.THREE, obj, json, base.bones, c => restWorld(this.THREE, base, c), base.root.matrixWorld); }
               catch (e) { try { console.warn('3D look hair:', e); } catch { /* no console */ } }
             }
+            if (x.g.more && window.Stage3DMore) { try { window.Stage3DMore.skin(this.THREE, v, obj, x.g.more, c => restWorld(this.THREE, v.base, c)); } catch (e) { this.fitFail(e); } }   // 2026-12-24 joints for a shape without any
             v.putSlot(k, obj, {layer: x.g.layer, hides: x.g.hides, tint: (window.Stage3DCos && window.Stage3DCos.tint ? window.Stage3DCos.tint(who, k, x.g.tint) : x.g.tint) || (x.p && unpainted(obj) ? nameTint(x.p.name) : null), defer: true});   // (2026-12-23 COSFIG: 16 tints against their name)
             const s = v.slots.get(k);
+            if (s) s.more = x.g.more || null;     // (2026-12-24 ui/stage3d-more.js faces)
+            if (s) s.kind = x.g.slot || '';
+            if (s && x.p && window.Stage3DMore && window.Stage3DMore.deco) { try { window.Stage3DMore.deco(s.root, x.p.id, x.g.more); } catch (e) { this.fitFail(e); } }   // (the jeans' crosses)
             if (s) s.hair = x.g.hair === true && x.g.slot === 'hair';
             // 2026-12-23 a stand-in model (Save Garage: 'similar') without any mask of its own: 45 of Jason's (28 tops, 17 trousers: Tactical Cargos
             // (Earthy Green) showed his thighs through big holes) and 21 of Lucia's. The skin right under it is hidden by its shape (stage3d-fit.js
@@ -2877,17 +3003,22 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
             if (s) s.noMask = STAND_COVER[x.g.slot] && !(x.g.hides || []).some(realHide) && highOf(obj) >= NO_MASK ? STAND_COVER[x.g.slot] : null;   // (2026-12-24 NO_MASK)
             if (s && s.noMask && x.g.slot === 'bottom') s.coverOnly = s.noMask;
             if (s && s.coverOnly && x.g.slot === 'bottom') s.root.traverse(o => { if (o.isMesh) o.userData.s3dLoose = true; });   // (stage3d-fit.js covered: loose)
+            if (s && s.more && s.more.place && window.Stage3DMore.place) { try { window.Stage3DMore.place(this.THREE, v, k, c => restWorld(this.THREE, v.base, c)); } catch (e) { this.fitFail(e); } }   // (2026-12-24 an animal's part on a person)
             if (s && !s.bound && !hairFile(k) && x.g.slot !== 'hair' && x.g.slot !== 'beard') { try { holdRigid(this.THREE, v, s.root); } catch (e) { this.fitFail(e); } }   // 2.1.11: a plain piece at an arm follows it
             this.files.set(k, fileOf(x));
           }
           for (const [k, x] of want) { const s = hairFile(k) && v.slots.get(k); if (s) Object.assign(s, {roles: x.roles || null, thin: x.thin || '', like: x.like || '', tones: x.tones || null}); }
+          v.s3dTheirs = C !== idx;                          // (2026-12-24 another person's own head and teeth)
+          if (window.Stage3DMore && window.Stage3DMore.faces) { try { window.Stage3DMore.faces(v); } catch (e) { this.fitFail(e); } }
+          if (window.Stage3DMore && window.Stage3DMore.over) { try { this.overMoved = window.Stage3DMore.over(this.THREE, v); } catch (e) { this.fitFail(e); } }
+          if (window.Stage3DMore && window.Stage3DMore.wounds) { try { this.woundCut = window.Stage3DMore.wounds(this.THREE, v); } catch (e) { this.fitFail(e); } }   // (2026-12-24 a wound: the limb beyond it away)   // (2026-12-24 straps, armour, badges over the clothes)   // (2026-12-24 the figure's head under a face of its own)
           if (coming.length) this.helpers();
           await this.rest();
           if (this.disposed || !this.v) return Object.assign(out, {reason: 'stale'});
           this.combHair();
           // 2.1.3: the hair colour on the hair (the barber's style or the character's own) and the beard colour on a beard;
           // another person's hair has its real colour (2026-12-22; its file has a default one) unless one is asked for
-          const theirs = C.hair && C.hair.tones || {};
+          const theirs = HS && HS.tones || {};
           for (const [k, s] of v.slots) {
             if (hairFile(k)) {                                                // (each part its own colour)
               const of = s.like && v.slots.get(s.like), its = (of || s).tones || {};       // a hairstyle in another one's place: that one's colour
@@ -2908,18 +3039,21 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
           this.cover();
           const eyeN = this.eyesOn(eyeR || null);           // 2026-12-23 the eyes asked for, else the face's own again
           out.eyes = eyes ? !!eyeR && eyeN > 0 : null;
-          if (FIT() && FIT().skin) { try { out.skin = FIT().skin(this.THREE, v, skin); } catch (e) { this.fitFail(e); } }   // 2026-12-23 the body's skin as the game has it
+          if (window.Stage3DMore && window.Stage3DMore.eyes) { try { window.Stage3DMore.eyes(v); } catch (e) { this.fitFail(e); } }   // (2026-12-24 an eye piece of the list: its picture on these eyes)
+          if (FIT() && FIT().skin) { try { out.skin = FIT().skin(this.THREE, v, skin || (window.Stage3DMore && window.Stage3DMore.tone ? window.Stage3DMore.tone(v) || null : null)); } catch (e) { this.fitFail(e); } }   // 2026-12-23 the body's skin as the game has it
           if (window.Stage3DCos) { try { out.cos = window.Stage3DCos.on(this, cos); } catch (e) { this.fitFail(e); } }   // (COSFIG: teeth, nails, piercings)
           await this.rest();
           if (this.disposed || !this.v) return Object.assign(out, {reason: 'stale'});
           this.fitNow();
           if (newBody) { if (first) this.pressed('full'); this.frameAgain(was); } else this.soles();
+          if (window.Stage3DMore && window.Stage3DMore.after) { try { this.moreAfter = window.Stage3DMore.after(this.THREE, v); } catch (e) { this.fitFail(e); } }   // (2026-12-24 whole bodies, full animals)
+          { const beast = this.beastBox() ? this.moreAfter.id : ''; if (beast !== (this.beast || '')) { this.beast = beast; this.frameAgain(null, 'other'); } }   // another animal, or the person again: the camera takes in what stands there now
         } finally { this.mute--; this.changing = null; ended(); }
         // 2026-12-22: the body sliders (setBody) on the new meshes too, before the new look shows (at most a few seconds)
         if (window.Stage3DBody) { try { await window.Stage3DBody.again(this); } catch (e) { this.fitFail(e); } if (stale() || !this.v) return Object.assign(out, {reason: 'stale'}); }
         if (this.lit || v.lit != null) this.shine();
         v.render();
-        if (newBody) void this.inkNow();
+        if (newBody || (this.inkMap && this.inkWant && this.inkWant.list.length)) void this.inkNow();     // (another face: its skin takes the ink too)
         if (unveil) { unveil(); unveil = null; }
         if (window.Stage3DBreathe) window.Stage3DBreathe.start(this);   // 2026-12-23 (COSFIG) the figure breathes a little (ui/stage3d-breathe.js; once a stage)
         if (!this.shown) { this.shown = true; this.root.classList.add('is-shown'); setTimeout(() => this.$('.s3d-hint').classList.add('is-gone'), 5000); }
@@ -2937,7 +3071,10 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         out.bare = this.bare ? Object.assign({}, this.bare) : null;
         for (const m of out.missing) this.emit('stage3d-miss', m);
         const missing = out.missing.length;
-        this.$('.s3d-note').textContent = missing && this.notes ? fill(this.W.missing, {n: missing}) : '';
+        // 2026-12-24 a piece whose model can't be had now (no internet, its site down): one short line, also where the page writes its own notes;
+        // the piece stays worn (and goes into the save) all the same
+        const away = out.missing.some(m => m.reason === 'offline');
+        this.$('.s3d-note').textContent = away && this.W.cantShow ? this.W.cantShow : missing && this.notes ? fill(this.W.missing, {n: missing}) : '';
         if (this.panelOpen && newBody) this.panelDraw();
         Object.assign(out, {ok: true, seconds: Math.round(performance.now() - t0) / 1000, bytes: stats.bytes});
         this.emit('stage3d-ready', out);
@@ -2982,15 +3119,31 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     async inkNow() {
       const want = this.inkWant, run = this.inkRun = (this.inkRun || 0) + 1, root = this.v && this.v.base && this.v.base.root;
       const on = () => run === this.inkRun && !this.disposed && this.v && this.v.base && this.v.base.root === root && this.who === want.who;
-      if (!want || !this.inkOpt || !root || !on() || (!this.ink && !want.list.length)) return;
+      if (!want || !this.inkOpt || !root || !on() || (!this.ink && !this.inkMap && !want.list.length)) return;
       try {
-        const {GameInk} = await this.inkOpt.load();
-        if (!on()) return;
-        this.ink ||= new GameInk(this.THREE, this.inkOpt.url);
-        this.ink.wear(root, want.who, [...this.v.slots.values()].map(s => s.root));
-        const r = await this.ink.set(want.who, want.list);
-        if (!r || !on()) return;
-        this.ink.step(1); this.draw();
+        // 2026-12-24 (the owner: "everything have to match our dummy ... exactly the same"): where the game has it, for every tattoo its list knows; what it does
+        // not know, or a body without that map (another person's own one), goes by the body part as before
+        let left = want.list, r = {drawn: [], more: []};
+        if (!this.inkMap && want.list.length) { const {InkMap} = await this.inkOpt.load(); if (!on()) return; if (InkMap) this.inkMap ||= new InkMap(this.THREE); }
+        if (this.inkMap) {
+          const there = want.list.length ? await this.inkMap.ready() : !!this.inkMap.places;
+          if (!on()) return;
+          const M = this.inkMap, have = there ? M.wear(root, this.v.slots) : [], fits = x => M.known(x.id) && M.places.items[x.id].some(p => have[p[0]]), exact = there ? want.list.filter(fits) : [];
+          left = want.list.filter(x => !exact.includes(x) && (x.zone || !there));       // (without a body part there is no other way to draw it)
+          const e = there ? await M.set(exact.map(x => x.id)) : r;
+          if (!e || !on()) return;
+          r = {drawn: e.drawn, more: [...e.more, ...want.list.filter(x => !exact.includes(x) && !left.includes(x)).map(x => x.id)]};
+        }
+        if (this.ink || left.length) {
+          const {GameInk} = await this.inkOpt.load();
+          if (!on()) return;
+          this.ink ||= new GameInk(this.THREE, this.inkOpt.url);
+          this.ink.wear(root, want.who, [...this.v.slots.values()].map(s => s.root));
+          const o = await this.ink.set(want.who, left);
+          if (!o || !on()) return;
+          this.ink.step(1); r = {drawn: [...r.drawn, ...o.drawn], more: [...r.more, ...o.more]};
+        }
+        this.draw();
         this.emit('stage3d-ink', Object.assign({who: want.who}, r));
       } catch (e) { if (on()) { try { console.warn('3D tattoos:', e); } catch { /* no console */ } this.emit('stage3d-ink', {who: want.who, drawn: [], more: want.list.map(x => x.id)}); } }
     }
@@ -3043,9 +3196,9 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       this.ro?.disconnect();
       try { for (const m of [this.halo, this.contact]) if (m) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); } } catch { /* gone */ }
       try { if (this.room) this.room.dispose(); } catch { /* gone */ }
-      try { this.ink?.dispose(); } catch { /* gone */ }
+      try { this.ink?.dispose(); this.inkMap?.dispose(); } catch { /* gone */ }
       try { window.Stage3DBody?.drop(this); } catch { /* gone */ }
-      this.room = this.ink = null;
+      this.room = this.ink = this.inkMap = null;
       try { this.v && this.v.dispose(); } catch { /* gone */ }
       this.v = null;
       this.root.remove();
@@ -3161,8 +3314,24 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       const g = itemOf(j, who, id);           // 2.1.11: an NPC clothes piece drawn with another model counts as similar
       return g ? g.similar === true : undefined;
     },
+    // 2026-12-24 ahead(who, piece): the page asks this when the mouse has rested on a card for 0.3 s: that piece's shape (one of the other
+    // shapes, ui/stage3d-more.js) and its colour picture are fetched now, one at a time and only when no other is on its way; a press
+    // then finds them here. true when it started one. Never waits, never draws
+    ahead(who, piece) {
+      if (!enabled() || aheadOn || !WHO.includes(who)) return false;
+      const j = indexLoaded.get(who), id = hexItem(piece && typeof piece === 'object' ? piece.item : piece);
+      if (!j || !id) return false;
+      stateIs(id, stateOf(piece));
+      const g = itemOf(j, who, id), file = g && g.more && g.src && g.src.web && g.src.web.file;
+      if (!file || bytesKept.has(file) || ahead.has(file)) return false;
+      aheadOn = true;
+      const M = window.Stage3DMore;
+      Promise.all([bytesOf(file, {bytes: 0}, null).catch(() => null), M && M.warm ? M.warm(g.more).catch(() => null) : null]).finally(() => { aheadOn = false; });
+      return true;
+    },
     // 2026-12-16 (Outfit Studio 2): true when the loaded index has a model for this piece, false when it has none, null
     // while the index is not loaded (it comes with the first look of that character). Answers at once, never asks the server
+    _sgMesh: sgMesh,                             // (ui/stage3d-more.js)
     hasModel(who, piece) {
       const j = indexLoaded.get(who), id = hexItem(piece && typeof piece === 'object' ? piece.item : piece);
       if (!j) return null;

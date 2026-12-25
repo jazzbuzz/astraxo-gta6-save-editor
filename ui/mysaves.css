@@ -122,14 +122,22 @@
 .ms-warn small{display:block;margin-top:4px;font-size:14px;opacity:.9}
 .ms-gate .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .ms-gate .ms-note{margin:0 0 14px}
-/* 2.1.10 Skip the check: its one warning line right under the buttons; on History, an upload sent with the check skipped
-   keeps its two tags together on the right */
-.ms-gate .actions+.ms-note{margin:10px 0 0}
+/* the question before a send: two big answers side by side (each says what it does), one line under them */
+.ms-answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 12px}
+.ms-gate .ms-answer{display:flex;align-items:center;justify-content:flex-start;gap:16px;width:100%;min-height:104px;padding:18px 20px;border-radius:18px;text-align:left;white-space:normal;text-transform:none;letter-spacing:0}
+.ms-gate .ms-answer .ico{flex:none;width:30px;height:30px;margin:0}
+.ms-answer-t{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ms-answer-t b{font-size:26px;line-height:1.1;font-weight:800}
+.ms-answer-t small{font-size:15px;line-height:1.35;font-weight:600;opacity:.92;overflow-wrap:anywhere}
+.ms-gate .ms-answers+.ms-note{margin:0 0 18px}
+/* on History, an upload sent with the check skipped keeps its two tags together on the right */
 .hist-top:has(>.ms-histskip)>.hist-who{margin-right:auto}
 .ms-ok{display:flex;align-items:center;gap:8px}
 .ms-ok>.ico{flex:none;width:18px;height:18px}
 
 @media (max-width:640px){
+  .ms-answers{grid-template-columns:minmax(0,1fr)}
+  .ms-gate .ms-answer{min-height:84px}
   .ms-home{grid-template-columns:minmax(0,1fr);margin:4px 14px 14px}
   .ms-home-ic{display:none}
   .ms-card-top{flex-wrap:wrap}

@@ -45,7 +45,7 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
     const bad = LANGS.flatMap(l=>keys.filter(k=>typeof UI[l]?.[k] !== 'string' || !UI[l][k].trim() || marks(UI[l][k]) !== marks(EN[k]) || (l !== 'en' && UI[l][k] === EN[k] && !same.has(l + ':' + k))).map(k=>l + ':' + k));
     check(keys.length >= 45 && !bad.length, `Paste anything: all ${keys.length} words in the 10 languages, translated, with the same {marks}` + (bad.length ? ': ' + bad.slice(0, 8).join() : ''));
     const src = read('any-piece.js'), used = new Set([src, read('look-builder.js')].flatMap(s=>[...s.matchAll(/'(ap[A-Z][A-Za-z0-9]+)'/g)]   /* 2026-12-24: a word's name may end in a number (apUnknown1) */.map(m=>m[1])));   // (the Look builder says two of them: takeParts)
-    const actions = new Set(['apRead', 'apPaste', 'apClear', 'apCatch', 'apColour', 'apLike', 'apUse', 'apWear', 'apAll', 'apYes', 'apNo', 'apCopy', 'apSet', 'apWith', 'apClose', 'apUndo', 'apOutfit', 'apWorked']);
+    const actions = new Set(['apRead', 'apPaste', 'apClear', 'apCatch', 'apColour', 'apLike', 'apUse', 'apWear', 'apAll', 'apYes', 'apNo', 'apCopy', 'apSet', 'apWith', 'apClose', 'apUndo', 'apOutfit', 'apWorked', 'apList', 'apMove']);
     const miss = [...used].filter(k=>!actions.has(k) && !(k in EN)), left = keys.filter(k=>!used.has(k));
     check(!miss.length && !left.length, 'Paste anything: every word the page asks for exists, and none is left over' + (miss.length || left.length ? ': ' + [...miss, ...left].join() : ''));
     const all = read('any-piece.locales.js');
@@ -79,8 +79,8 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
     const f0 = h.fetches.length;
     let el = dom();
     check(el.querySelector('#ap-bar') && el.querySelector('#ap-text') && el.querySelector('#ap-site')?.attrs.href === 'https://six.mics.dev/clothes' && el.querySelector('#ap-site')?.attrs.target === '_blank'
-      && /via six\.mics\.dev/.test(text(el.querySelector('#ap-site'))) && el.querySelector('.ap-trial') && !el.querySelector('#ap-catch')?.checked,
-      'Paste anything: one box, a Trial chip, "Open the clothes site" with its credit (a new tab), Catch what I copy off at first');
+      && /six\.mics\.dev/.test(text(el.querySelector('#ap-site'))) && !/via /.test(text(el.querySelector('#ap-site'))) && el.querySelector('.ap-trial') && !el.querySelector('#ap-catch')?.checked,
+      'Paste anything: one box, a Trial chip, "Open the clothes site" with its address (a new tab), Catch what I copy off at first');
     check(el.querySelector('#ap-read')?.disabled, 'Paste anything: Show waits for a text');
     AP.input({id:'ap-text', value:'look at this 0x11FE2CA2 and 0xC3EEC7E4'}); await flush(); await flush();
     el = dom();
@@ -88,16 +88,16 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
     check(cards.length === 2 && k.asked.length === 1, 'Paste anything: a pasted text is read at once (the demo answer), each piece a card', cards.length);
     const c0 = text(cards[0]), c1 = text(cards[1]);
     check(/Court shoes|Shoes/.test(c0) && /For Lucia/.test(c0) && /0x11FE2CA2/.test(c0) && /The game can’t show/.test(c0) && cards[0].querySelectorAll('.ap-col').length >= 2
-      && cards[0].querySelector('.pb')?.attrs['data-credit'] === 'via six.mics.dev' && cards[0].querySelector('.ap-credit')?.attrs.href?.startsWith('https://six.mics.dev/clothes?item='),
-      'Paste anything: the court shoes card: name, for Lucia, the code, the honest line with the closest that shows, its colours, the picture and the credit with its link', c0);
-    check(/For Jason/.test(c1) && /NPC piece \(Trial\)/.test(c1) && cards[1].querySelector('#ap-wear-1') && /Put on Jason/.test(text(cards[1].querySelector('#ap-wear-1'))),
-      'Paste anything: Dook\'s jeans: for Jason, "NPC piece (Trial)", Put on Jason', c1);
-    check(/Put the closest on Lucia/.test(text(cards[0].querySelector('#ap-wear-0'))) && cards[0].querySelector('#ap-use-0'), 'Paste anything: a piece that can\'t show offers the closest that does, one click');
+      && cards[0].querySelector('.pb')?.attrs['data-credit'] === 'via six.mics.dev' && !cards[0].querySelector('.ap-credit') && !/via /.test(c0),
+      'Paste anything: the court shoes card: name, for Lucia, the code, the honest line with the closest that shows, its colours, the picture, no maker\'s name', c0);
+    check(/For Jason/.test(c1) && /NPC piece \(Trial\)/.test(c1) && cards[1].querySelector('#ap-wear-1') && /^\s*Put on\s*$/.test(text(cards[1].querySelector('#ap-wear-1'))),
+      'Paste anything: Dook\'s jeans: for Jason, "NPC piece (Trial)", Put on', c1);
+    check(/Put the closest on/.test(text(cards[0].querySelector('#ap-wear-0'))) && cards[0].querySelector('#ap-use-0'), 'Paste anything: a piece that can\'t show offers the closest that does, one click');
     const id0 = AP._state().res.items[0].id, col = cards[0].querySelectorAll('.ap-col').find(b=>b.attrs['aria-pressed'] === 'false');
     press('apColour', {i:0, k:col.attrs['data-k']}); await flush();
     check(AP._state().res.items[0].id !== id0 && AP._state().res.items[0].id === AP._state().res.items[0].colours[Number(col.attrs['data-k'])].id, 'Paste anything: a click on another colour is that colour\'s code');
     press('apWear', {i:0}); await flush();
-    check(worn.length === 1 && worn[0][0] === 0 && !AP._state().ask && /Put on Lucia/.test(text(dom().querySelector('#ap-c-0'))), 'Paste anything: a piece for the character open goes on at once (the Look builder\'s own way)', worn);
+    check(worn.length === 1 && worn[0][0] === 0 && !AP._state().ask && /It’s on\./.test(text(dom().querySelector('#ap-c-0'))), 'Paste anything: a piece for the character open goes on at once (the Look builder\'s own way)', worn);
     press('apWear', {i:1}); await flush();
     el = dom();
     check(worn.length === 1 && el.querySelector('#ap-yes') && /This piece is for Jason\. Put it on Jason\?/.test(text(el.querySelector('.ap-ask'))), 'Paste anything: a piece for the other character asks first ("This piece is for Jason. Put it on Jason?")');
@@ -133,13 +133,26 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
     k.AP.input({id:'ap-text', value:'0x5C535057 a vest'}); await flush(); await flush();
     const text0 = k.text(k.dom());
     check(k.sent.length === 1 && k.sent[0][0] === 'any_piece' && k.sent[0][1].save === 'SARC0001' && k.sent[0][1].who === 0, 'Paste anything: the open save goes with the question, so its own pieces count', k.sent[0]);
-    check(/From a mission or a hideout/.test(text0) && /closest is .*Plain Vest|Plain Vest/.test(text0) && /Put the closest on Lucia/.test(text0) && k.AP._state().res.items[0].why === 'story_garment', "Paste anything: a mission's piece the save doesn't have: said plainly, with the closest that goes on", text0.slice(0, 400));
+    check(/From a mission or a hideout/.test(text0) && /closest is .*Plain Vest|Plain Vest/.test(text0) && /Put the closest on/.test(text0) && k.AP._state().res.items[0].why === 'story_garment', "Paste anything: a mission's piece the save doesn't have: said plainly, with the closest that goes on", text0.slice(0, 400));
     k.press('apWear', {i:0}); await flush();
     check(k.worn.at(-1)?.[1] === 'aabbccdd', 'Paste anything: then the closest goes on', k.worn);
     has.add('SARC0001'); k.AP.reset(); k.AP.input({id:'ap-text', value:'0x5C535057 a vest again'}); await flush(); await flush(); k.press('apWear', {i:0}); await flush();
     check(k.worn.at(-1)?.[1] === '5c535057' && !/From a mission/.test(k.text(k.dom())), 'Paste anything: where the save has it, the piece itself goes on', k.worn);
     k.AP.reset(); k.AP.input({id:'ap-text', value:'0xCC156889.0x44E21C90'}); await flush(); await flush(); k.press('apWear', {i:0}); await flush();
     check(k.worn.at(-1)?.[1] === 'cc156889' && k.worn.at(-1)?.[3] === 'd0e9dcbf', 'Paste anything: a piece goes on in the way the engine says it is worn, whatever the text said', k.worn.at(-1));
+  }
+  // ---- 2026-12-25 a card of the big list that fits both of them (a fox's head: who null, "another body"): its code was read and had no button; and a man's piece in a code made on Lucia
+  { const fox = {in:'0x3CA64163', as:'item', id:'3ca64163', state:'44e21c90', named:true, model:'crm_fox_redamerican_m_00_head_00', style:null, name:'red fox', body:'other', who:null, place:{cat:'x:animal-heads', slot:null, where:'Animal heads'},
+      colour:null, template:false, pic:null, credit:null, url:null, way:'npc', why:null, use:{id:'3ca64163', state:'44e21c90', src:'npc', name:'red fox', c:[]}, colours:[], like:[]};
+    const suit = {...fox, in:'0x6515CECD', id:'6515cecd', name:'Animal suit', body:'jason', who:1, place:{cat:'x:costumes-tails', slot:null, where:'Costumes'}, use:{id:'6515cecd', state:'44e21c90', src:'npc', name:'Animal suit', c:[]}, here:0};
+    const sets = [], k = make({answer:b=>({ok:true, items:/3CA64163/i.test(b.text) ? [fox] : [], outfits:/XO1-L/.test(b.text) ? [{code:'XO1-L-CAT', who:0, name:'Cat', look:null, items:[suit, {...suit, id:'6515cece', use:{...suit.use, id:'6515cece'}, here:null}], left:0, problem:null}] : [],
+      more:0, said:[], unknown:[], npc:[]}), more:{tip:true, wearSet:async (n, v)=>{ sets.push([n, v]); return {ok:true, n:v.list.length}; }, placeName:key=>key === 'x:animal-heads' ? 'Animal heads' : ''}});
+    await k.AP.paste('0x3CA64163.0x44E21C90', {ask:true}); await flush();
+    check(k.dom().querySelector('#xt-wear-0') && /Animal heads/.test(k.text(k.dom())) && !/Another body/.test(k.text(k.dom())), 'A piece that fits both: its place by name, and a button', k.text(k.dom()));
+    k.press('apWear', {i:0}); await flush(); check(k.worn.at(-1)?.[0] === 0 && k.worn.at(-1)?.[1] === '3ca64163', 'A piece that fits both goes on whoever is open', k.worn.at(-1));
+    await k.AP.paste('XO1-L-CAT', {}); await flush(); const tiles = k.dom().querySelectorAll('.ap-tile').map(x=>/\b(ok|near|no)\b/.exec(x.attrs.class)[1]).join();
+    check(tiles === 'ok,no', "A man's piece in Lucia's code goes on her where the engine says so (here), another one stays out", tiles);
+    k.press('apSet', {k:0}); await flush(); check(sets.length === 1 && sets[0][0] === 0 && sets[0][1].list.map(x=>x.id).join() === '6515cecd', '... and that very piece is put on', sets);
   }
 
   // ---- 2.2.0 an outfit's code, and the tip that pops up by the figure's box ("he will just click on the shirt and paste it. It will pop up
@@ -156,14 +169,14 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
     const k = make({answer, more}), {AP, dom, text, press, worn} = k;
     check(AP.tip() === null && !AP.isOpen() && /id="xt-in"/.test(AP.field()) && /data-ap-tip/.test(AP.field()) && /id="xt-paste"/.test(AP.field()), 'The tip: nothing until something is pasted; the open box has its own small paste field');
     await AP.paste('ONE', {box:'neck'}); await flush();
-    check(worn.length === 1 && worn[0][1] === 'aa000001' && AP.tip().box === 'top' && /Put on Lucia\. Press Apply to my save to keep it\./.test(text(dom())) && dom().querySelector('#xt-ok') && dom().querySelector('#xt-undo'),
+    check(worn.length === 1 && worn[0][1] === 'aa000001' && AP.tip().box === 'top' && /It’s on\. Press Apply to my save to keep it\./.test(text(dom())) && dom().querySelector('#xt-ok') && dom().querySelector('#xt-undo'),
       'The tip: one piece the game shows, for the character open, is on at once; the tip stands by the box it belongs to, with Keep it and Undo', text(dom()));
     press('apUndo'); check(undone.join() === '1' && !AP.isOpen(), 'The tip: Undo takes it back (one step) and closes the tip');
     worn.length = 0; await AP.paste('JASON', {box:'top'}); await flush();
     check(!worn.length && /This piece is for Jason\. Put it on Jason\?/.test(text(dom())) && dom().querySelector('#xt-yes'), 'The tip: a piece for the other character asks first', text(dom()));
-    press('apYes', {i:0}); await flush(); check(worn.length === 1 && worn[0][0] === 1 && /Put on Jason/.test(text(dom())), 'The tip: Yes puts it on that character', worn);
+    press('apYes', {i:0}); await flush(); check(worn.length === 1 && worn[0][0] === 1 && /It’s on\./.test(text(dom())), 'The tip: Yes puts it on that character', worn);
     worn.length = 0; await AP.paste('NEAR', {box:'top'}); await flush();
-    check(!worn.length && /Put the closest on Lucia/.test(text(dom())), "The tip: a piece the game can't show never goes on by itself: its closest one asks for a click", text(dom()));
+    check(!worn.length && /Put the closest on/.test(text(dom())), "The tip: a piece the game can't show never goes on by itself: its closest one asks for a click", text(dom()));
     press('apWear', {i:0}); await flush(); check(worn.at(-1)?.[1] === 'bb000002' && worn.at(-1)?.[3] === 'd0e9dcbf', 'The tip: then the closest goes on, in the way it is worn');
     worn.length = 0; await AP.paste('ONE', {ask:true}); await flush();
     check(!worn.length && dom().querySelector('#xt-wear-0'), 'The tip: what "Catch what I copy" brings waits for a click (nobody pasted it)');
@@ -173,7 +186,7 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
     check(!sets.length && card && AP.tip().box === '' && /Beach <b>night<\/b>/.test(text(card).replace(/&lt;/g, '<').replace(/&gt;/g, '>')) && !card.querySelector('.ap-sett b b') && /4 pieces/.test(text(card)) && tiles.length === 4,
       "The tip: an outfit's code is one card in the middle: its name (as text, never as markup), its pieces", text(card || el));
     check(tiles.map(x=>/\b(ok|near|no)\b/.exec(x.attrs.class)[1]).join() === 'ok,near,ok,no' && /can’t show 1 of them/.test(text(card)) && /Stays out[^.]*Piece aa00, 2 codes we do not know/.test(text(card)), 'The tip: what goes on as itself, what as its closest piece, what stays out by name', text(card));
-    check(/Also become Mandy/.test(text(card)) && card.querySelector('#xt-with-0')?.checked !== false && /Put everything on Lucia/.test(text(card.querySelector('#xt-set-0'))), 'The tip: the character it was made on comes along, with a tick box; one button puts everything on');
+    check(/Also become Mandy/.test(text(card)) && card.querySelector('#xt-with-0')?.checked !== false && /Put everything on/.test(text(card.querySelector('#xt-set-0'))), 'The tip: the character it was made on comes along, with a tick box; one button puts everything on');
     press('apSet', {k:0}); await flush();
     check(sets.length === 1 && sets[0][0] === 0 && sets[0][1].look === 'mandy' && sets[0][1].list.map(x=>x.id).join() === 'bb000002,aa000001,aa000003' && sets[0][1].left.map(x=>x.id).join() === 'aa000009' && /3 pieces put on\. Press Apply to my save/.test(text(dom())),
       'The tip: everything goes on at once: closest pieces first (never over a real one), with the character', sets[0]);
@@ -206,9 +219,9 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
         check(/^\s*Mandy\b/.test(head()) && card().querySelector('.ap-setf .mandyface') && /Also become Mandy: face, hair and body/.test(K3.text(card().querySelector('#xt-also-0'))) && !card().querySelector('#xt-with-0'), 'The tip: a whole look with a person in it has her name and face, and says that she comes along', K3.text(card()));
         K3.press('apWith', {k:0, plain:1}); check(/Outfit for Lucia/.test(head()) && !card().querySelector('#xt-also-0') && !card().querySelector('.mandyface'), 'The tip: ... Only the clothes: no word of her', K3.text(card()));
         K3.press('apWith', {k:0, plain:0}); K3.press('apSet', {k:0}); await flush(); await flush();
-        check(/Lucia becomes Mandy\. 4 pieces put on\./.test(K3.text(card())) && !card().querySelector('#xt-also-0'), 'The tip: after the press it says who became whom, and the clothes that came with her count', K3.text(card()));
+        check(/Mandy is on\. 4 pieces put on\./.test(K3.text(card())) && !card().querySelector('#xt-also-0'), 'The tip: after the press it says who is on, and the clothes that came with her count', K3.text(card()));
         await K3.AP.paste('HERHAIR'); await flush(); check(/Outfit for Lucia/.test(head()) && !card().querySelector('#xt-also-0'), 'The tip: only parts of a person: the card is not hers', K3.text(card()));
-        K3.press('apSet', {k:0}); await flush(); await flush(); check(!/becomes/.test(K3.text(card())), 'The tip: ... and nobody becomes her', K3.text(card())); }
+        K3.press('apSet', {k:0}); await flush(); await flush(); check(!/Mandy is on/.test(K3.text(card())), 'The tip: ... and nobody becomes her', K3.text(card())); }
       // pasted into the wrong box: one line says where it went
       worn.length = 0; await K.AP.paste('ONE', {box:'neck'}); await flush();
       check(/it went on Top, not on Neck/.test(K.text(K.dom())), 'The tip: a piece pasted into another box says where it went', K.text(K.dom()));
@@ -240,7 +253,7 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
     check(dom().querySelectorAll('.ap-set').length === 2 && dom().querySelector('#xt-s-0').attrs['data-who'] === '0' && dom().querySelector('#xt-s-1').attrs['data-who'] === '1', 'The tip: a list of pieces for both characters: one card each, the open one first');
     // each card is on its own: its Undo takes its own character back, "Keep it" and "No" only put that card away, the x closes all
     undone.length = 0; sides.length = 0; press('apSet', {k:0}); await flush(); press('apSet', {k:1}); await flush();
-    check(sets.length === 2 && /Piece cc00/.test(text(dom().querySelector('#xt-s-1 .ap-name'))) && /Put on Jason\. Press Apply to my save to keep it\./.test(text(dom().querySelector('#xt-s-1'))) && !/\b1 pieces/.test(text(dom())), 'The tip: one thing for a character has its own name and is no "1 pieces"', text(dom()));
+    check(sets.length === 2 && /Piece cc00/.test(text(dom().querySelector('#xt-s-1 .ap-name'))) && /It’s on\. Press Apply to my save to keep it\./.test(text(dom().querySelector('#xt-s-1'))) && !/\b1 pieces/.test(text(dom())), 'The tip: one thing for a character has its own name and is no "1 pieces"', text(dom()));
     check(dom().querySelector('#xt-undo')?.attrs['data-u'] === 's1' && dom().querySelector('#xt-undo-s0')?.attrs['data-u'] === 's0' && dom().querySelector('#xt-ok')?.attrs['data-u'] === 's1', 'The tip: both on: each card has its own Undo and Keep it, the newest one is the keyboard’s');
     press('apUndo', {u:'s0'}); check(undone.join() === '1' && sides.join() === '0' && AP.isOpen() && dom().querySelector('#xt-set-0') && !dom().querySelector('#xt-set-1') && dom().querySelector('#xt-undo')?.attrs['data-u'] === 's1', 'The tip: Undo on one card takes only its own character back, the other stays on', [undone, sides]);
     press('apClose', {u:'s1'}); check(AP.isOpen() && !dom().querySelector('#xt-s-1') && dom().querySelector('#xt-set-0'), 'The tip: Keep it on one card: the other one still waits');
@@ -261,7 +274,7 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
       const pmore = {...more, person:async (n, look, o)=>{ put.push([n, look, o?.name]); return says; }}, q = make({answer:answer2, more:pmore});
       worn.length = 0; hub.length = 0;
       await q.AP.paste('H1', {box:'top'}); await flush();
-      check(!put.length && !hub.length && /This is the code of Dook\./.test(q.text(q.dom())) && q.dom().querySelector('#xt-person')?.attrs['data-kind'] === 'npc' && /Put this NPC on Jason/.test(q.text(q.dom().querySelector('#xt-npc-0'))),
+      check(!put.length && !hub.length && /This is the code of Dook\./.test(q.text(q.dom())) && q.dom().querySelector('#xt-person')?.attrs['data-kind'] === 'npc' && /Put this NPC on/.test(q.text(q.dom().querySelector('#xt-npc-0'))),
         "The tip: an NPC's hash code says who it is and waits for one click", q.text(q.dom()));
       says = {ok:false, why:'NOT THIS ONE'}; q.press('apNpc', {k:0}); await flush();
       check(put.length === 1 && put[0].join() === '1,dook,Dook' && q.AP.isOpen() && /NOT THIS ONE/.test(q.text(q.dom())), 'The tip: a refusal is told in the tip, which stays open', q.text(q.dom()));
@@ -280,7 +293,7 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
       hub.length = 0; await q.AP.paste('H7'); await flush(); check(hub.join() === 'H7', "The tip: a person's whole list goes to the window that builds exactly that person");
       const {tip:_, ...bar} = pmore, B2 = make({answer:answer2, more:bar}); B2.AP.input({id:'ap-text', value:'the NPC H1 !'}); await flush(); await flush();
       check(/This is the code of Dook\./.test(B2.text(B2.dom())) && B2.dom().querySelector('#ap-npc-0'), "Paste anything: an NPC's hash code in the bar: the same card");
-      B2.press('apNpc', {k:0}); await flush(); check(/Put on Jason/.test(B2.text(B2.dom().querySelector('#ap-person'))), 'Paste anything: and its button says it is done');
+      B2.press('apNpc', {k:0}); await flush(); check(/It’s on\./.test(B2.text(B2.dom().querySelector('#ap-person'))), 'Paste anything: and its button says it is done');
       const B3 = make({answer:answer2, more:{...bar}, blocked:true}); B3.AP.input({id:'ap-text', value:'the NPC H1 !'}); await flush(); await flush(); const n0 = put.length; B3.press('apNpc', {k:0}); await flush();
       check(put.length === n0, 'Paste anything: while the page is busy nobody goes on');
       const d = make(); d.AP.input({id:'ap-text', value:'0xFDADEBBB'}); await flush(); await flush(); check(/This is the code of Dook\./.test(d.text(d.dom())), "Paste anything: the demo knows Dook's code");
@@ -303,17 +316,17 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
       const q = make({answer:answer3, more:pm}), tx = () => q.text(q.dom());
       undone.length = 0; hub.length = 0;
       await q.AP.paste('P1', {box:'top'}); await flush();
-      check(put.join() === '0,hair' && q.AP.tip().box === '' && /Long <b>braid<\/b>/.test(tx().replace(/&lt;/g, '<').replace(/&gt;/g, '>')) && !q.dom().querySelector('.ap-name b') && /Lucia has it now\. Press Apply to my save to keep it\./.test(tx()) && q.dom().querySelector('.hp') && q.dom().querySelector('#xt-undo'),
+      check(put.join() === '0,hair' && q.AP.tip().box === '' && /Long <b>braid<\/b>/.test(tx().replace(/&lt;/g, '<').replace(/&gt;/g, '>')) && !q.dom().querySelector('.ap-name b') && /It’s on\. Press Apply to my save to keep it\./.test(tx()) && q.dom().querySelector('.hp') && q.dom().querySelector('#xt-undo'),
         'The tip: a hairstyle’s code, for the character open: it is on at once, with its picture, its name as text, Keep it and Undo', tx());
       q.press('apUndo'); check(undone.join() === '1' && !back.length && !q.AP.isOpen(), 'The tip: Undo takes the hair back like a piece');
       put.length = 0; await q.AP.paste('P2'); await flush();
       check(!put.length && /The Destroyer’s beard/.test(tx()) && /This is for Jason\. Put it on Jason\?/.test(tx()) && q.dom().querySelector('#xt-yes')?.attrs['data-q'] === '0' && q.dom().querySelector('.ap-pic .ap-ico') && !/No picture/i.test(tx()), 'The tip: a beard of the other character asks first (no picture of it: its icon, no words over it)', tx());
-      q.press('apYes', {q:0}); await flush(); check(put.join() === '1,beard' && /Jason has it now/.test(tx()), 'The tip: Yes puts it on him');
+      q.press('apYes', {q:0}); await flush(); check(put.join() === '1,beard' && /It’s on\./.test(tx()), 'The tip: Yes puts it on him');
       undone.length = 0; put.length = 0; await q.AP.paste('P3'); await flush();
       check(put.join() === '0,sliders' && /BODY TEXT/.test(tx()) && Object.keys(q.AP._state().res.parts[0].rows[0].shape).join() === 'c3f0ff7d', 'The tip: positions of the body sliders go on, only real codes of them; the Look builder’s own words say it is in the changes', tx());
       q.press('apUndo'); check(back.length === 1 && !undone.length, 'The tip: their Undo gives the body back, and no step of the look');
       put.length = 0; await q.AP.paste('P4'); await flush();
-      check(!put.length && !hub.length && /A part of the face or body of Vicki\. It only comes with the whole character\./.test(tx()) && /Put this NPC on Lucia/.test(tx()) && !/undefined|null/.test(tx()), 'The tip: eyes say whose they are, and offer the whole character', tx());
+      check(!put.length && !hub.length && /A part of the face or body of Vicki\. It only comes with the whole character\./.test(tx()) && /Put this NPC on/.test(tx()) && !/undefined|null/.test(tx()), 'The tip: eyes say whose they are, and offer the whole character', tx());
       q.press('apWear', {q:0}); await flush(); check(who.join() === '0,vicki' && !q.AP.isOpen(), 'The tip: one click puts that character on');
       await q.AP.paste('P5'); await flush(); check(/is a place on the body, not a piece/.test(tx()) && !q.dom().querySelector('.ap-btn.main'), 'The tip: a place’s number says so, with no button', tx());
       await q.AP.paste('PA'); await flush(); check(/number of a body slider: Weight: chest/.test(tx()) && !q.dom().querySelector('.ap-btn.main'), 'The tip: a slider’s own number says so', tx());
@@ -354,6 +367,81 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
         L.AP.input({id:'ap-text', value:'some codes ' + h}); await flush(); await flush(); const a = L.AP.bar(); check(L.AP._state().res?.parts?.length !== undefined && (h === 'P9' || h === 'WHOLE3' || L.AP._state().res.parts.length), `Paste anything (${lang}, ${h}): read`); L.press('apWear', {q:0}); await flush(); await T.AP.paste(h); await flush();
         const out = (a + L.AP.bar() + (T.AP.tip()?.html || '')).replace(/data-[a-z]+="[^"]*"/g, ''); check(!/undefined|null|NaN|\{\w+\}/.test(out), `Paste anything (${lang}, ${h}): every word there`, out.match(/.{30}(?:undefined|null|NaN|\{\w+\}).{10}/)?.[0]); } }
       hub.length = 0; undone.length = 0; }
+    // 2026-12-24 BODYCODE (the owner: "it depends if it's for male or female. It will tell us something smart"): a whole body pasted, with the real
+    // ui/body-code.js, the Body Sliders page's own names and amounts (BodyPage.list), two bodies kept apart, and the studio that turns to the one it goes on
+    { const D = JSON.parse(/const CH_BODY = (\{.*\});/.exec(read('mock.js'))[1]), TB = D.sliders, PB = [0, 1].map(n=>D.presets.filter(p=>p.inv === n));
+      const OWNER = 'SGBODY1-2aa94b1d.0a1e6220.530fa87a.8418f394.e0b6a8d3.f10db4ee.effbd5b5.e48058f0.d760c515.49683ef3.b74d436f.46370feb.cd69fc43.4cd94fab.66a13844.14d7cb92.951ec607.62f1a97c.e0ca00f5.715e8f1f.917f47d3.e50b1137.e619434a.8dcf88df';
+      const kitOf = (name, a) => { const s = TB.find(x=>x.name === name); return [s.id, s.opts.find(o=>Math.abs(o[0] - a) < 1e-9)[1]]; };
+      const ODD = 'SGBODY1-' + [kitOf('Weight: belly', -0.6), kitOf('Weight: thigh', -0.6), kitOf('Weight: hip', -0.4), kitOf('Muscle: calf', 0.4), kitOf('Chest: lift', 0.2)].map(x=>x[1]).join('.');   // nobody's body
+      const SG1J = {code:'SG1-J-TEST', who:1, name:'', look:null, lookGone:false, items:[{in:'0xCC000001', as:'item', id:'cc000001', state:'44e21c90', named:true, model:null, style:null, name:'Piece cc00', body:'jason', who:1, place:{cat:'tops', slot:'025dd593'}, way:'shop', use:null, colours:[], like:[]}], left:0, problem:''};
+      const answerB = b => ({ok:true, items:[], outfits:/SG1-J-TEST/.test(b.text) ? [SG1J] : [], more:0, said:[...b.text.matchAll(/(?<![A-Za-z0-9_\/-])(?:SG|XO|AX)(?:BODY|NPC)\d-[^\s]{0,6000}/gi)].map(m=>m[0]), unknown:[], npc:[], person:null, parts:[]});
+      const START = [{[kitOf('Weight: belly', 0.2)[0]]:kitOf('Weight: belly', 0.2)[1]}, {[kitOf('Muscle: back', 0.4)[0]]:kitOf('Muscle: back', 0.4)[1]}];
+      const box = ({side = 0, lang = 'en', full = true, tip = true} = {}) => { let k = null; const cur = {side}, bodies = START.map(x=>({...x})), log = [];
+        const host = {lang:()=>lang, esc:s=>String(s), ch:()=>({body:{table:()=>TB, amountOf:(id, kit)=>TB.find(s=>s.id === id)?.opts.find(o=>o[1] === kit)?.[0] ?? null}})};
+        const {tip:_x, ...noTip} = more;
+        const mB = {...(tip ? more : noTip), side:()=>cur.side,
+          parts:async (n, rows)=>{ log.push(n + ',' + rows.map(x=>x.kind + (x.whole ? '!' : '')).join('+')); cur.side = n; const b = rows.find(x=>x.how === 'body'); if (!b) return {ok:true};
+            const was = JSON.stringify(bodies[n]); bodies[n] = {...b.shape}; return {ok:true, step:false, text:`The body of ${['Lucia', 'Jason'][n]} has changed.`, undo:()=>{ bodies[n] = JSON.parse(was); }}; },
+          bodyCode:t=>{ const B = k.sb.BodyCode, r = B.takes(t) ? B.read(t, TB) : null; return r && !r.error ? {...r, n:B.count(r.shape)} : null; },
+          ...(full ? {bodyWhose:(r, t, c)=>k.sb.BodyCode.whose(r, t, c, {table:TB, presets:PB}), bodyList:shape=>k.sb.BodyPage.list(host, shape)} : {})};
+        k = make({answer:answerB, more:mB, lang, side}); new Function('window', 'module', read('body-code.js'))(k.sb, undefined);
+        return {...k, cur, bodies, log, tx:()=>k.text(k.dom())}; };
+      const same = (b, i) => JSON.stringify(b.bodies[i]) === JSON.stringify(START[i]);
+      // the owner's own code, alone, with Lucia open: it is Jason's "YN", it goes on Jason at once and the studio turns to him
+      { const b = box(), Y = k => b.sb.BodyCode.read(OWNER, TB).shape;
+        await b.AP.paste(OWNER); await flush(); const card = b.dom().querySelector('.ap-bodyc'), t = b.tx();
+        check(b.log.join('|') === '1,sliders!' && b.cur.side === 1 && JSON.stringify(b.bodies[1]) === JSON.stringify(Y()) && same(b, 0) && !b.dom().querySelector('#xt-yes') && !hub.length,
+          'Body code (the owner’s code): it goes on Jason at once, with Lucia open, and the studio turns to Jason; Lucia’s body stays', b.log.join('|'));
+        check(card && /^YN\b/.test(b.text(card.querySelector('.ap-name'))) && t.includes('We know this body: “YN”, for Jason.') && t.includes('24 body sliders') && t.includes('In short: very muscular.') && t.includes('Muscles +80 everywhere')
+          && /Butt roundness \+100/.test(t) && /Chest lift \+80/.test(t) && /Chest height \+20/.test(t) && !/Muscle: |Weight: /.test(t) && card.querySelectorAll('.ap-bbar').length === 11 && b.dom().querySelector('#xt-ok') && b.dom().querySelector('#xt-undo')
+          && /Put it on Lucia instead/.test(b.text(b.dom().querySelector('#xt-other'))), 'Body code (the owner’s code): the card says “YN”, for Jason, in plain words, and lists every slider with its amount (Muscles +80 everywhere), OK, Undo, Put it on Lucia instead', t);
+        b.press('apList', {q:0}); await flush(); const shut = b.dom(); b.press('apList', {q:0}); await flush();
+        check(shut.querySelector('#xt-list-0')?.attrs['aria-expanded'] === 'false' && !shut.querySelector('.ap-bl') && b.dom().querySelector('#xt-list-0')?.attrs['aria-expanded'] === 'true' && b.dom().querySelector('.ap-bl'), 'Body code: its list closes and opens');
+        b.press('apMove', {q:0}); await flush(); await flush();
+        check(b.log.join('|') === '1,sliders!|0,sliders!' && same(b, 1) && JSON.stringify(b.bodies[0]) === JSON.stringify(Y()) && b.cur.side === 0 && /It’s on Lucia now\./.test(b.tx()) && /Put it on Jason instead/.test(b.tx()),
+          'Body code: “Put it on Lucia instead”: Jason’s body is exactly as before, Lucia has it, the studio turns to her', b.tx());
+        b.press('apUndo', {u:'q0'}); await flush();
+        check(same(b, 0) && same(b, 1) && !b.AP.isOpen() && !undone.length, 'Body code: then Undo gives both bodies back exactly as they were, and the tip closes'); }
+      // a word in the message, several languages: on that one, even when the other one is open
+      for (const [text, n, side] of [['my Lucia build: ' + OWNER, 0, 1], ['ルシア用 ' + OWNER, 0, 1], ['cuerpo de mujer ' + OWNER, 0, 1], ['Джейсон: ' + OWNER, 1, 0], ['für Männer ' + OWNER, 1, 0], ['남캐 ' + OWNER, 1, 0]]) {
+        const b = box({side}); await b.AP.paste(text); await flush();
+        check(b.log.join() === n + ',sliders!' && b.cur.side === n && b.tx().includes(`The message says it’s for ${['Lucia', 'Jason'][n]}.`) && /YN/.test(b.text(b.dom().querySelector('.ap-bodyc .ap-name'))),
+          `Body code: “${text.slice(0, 18)}…”: the message says it is for ${['Lucia', 'Jason'][n]}, so it goes on ${['Lucia', 'Jason'][n]}`, b.tx()); }
+      // a body nobody knows: on the one who is open, and the card says plainly that the code doesn't tell; the other button and Undo
+      { const b = box({side:1}); await b.AP.paste('look at this ' + ODD); await flush(); const t = b.tx();
+        check(b.log.join() === '1,sliders!' && b.cur.side === 1 && t.includes('The code doesn’t say for whom. It’s on Jason now.') && /^5 body sliders/.test(b.text(b.dom().querySelector('.ap-bodyc .ap-name'))) && t.includes('In short: muscular, slim.')
+          && /Belly size −60/.test(t) && /Calf muscle \+40/.test(t) && b.dom().querySelector('.ap-bodyc .ap-way.warn') && /Put it on Lucia instead/.test(b.text(b.dom().querySelector('#xt-other'))), 'Body code: a body nobody knows goes on the one who is open, and the card says the code doesn’t tell (no guess)', t);
+        b.press('apMove', {q:0}); await flush(); await flush();
+        check(same(b, 1) && b.cur.side === 0 && b.log.join('|') === '1,sliders!|0,sliders!' && b.tx().includes('The code doesn’t say for whom. It’s on Lucia now.'), 'Body code: and “Put it on Lucia instead” moves it', b.tx());
+        b.press('apUndo', {u:'q0'}); await flush(); check(same(b, 0) && same(b, 1), 'Body code: Undo after the move: both bodies exactly as before'); }
+      // our own XOBODY1: it holds its person and its name
+      { const X = box().sb, code = 'here: ' + (await (async () => { const B = box(); return B.sb.BodyCode.PLAYERS[6]; })()), b = box(); await b.AP.paste(code); await flush();
+        check(b.log.join() === '1,sliders!' && b.tx().includes('This body is for Jason.') && /^Slim athletic/.test(b.text(b.dom().querySelector('.ap-bodyc .ap-name'))) && b.tx().includes('12 body sliders'), 'Body code: our XOBODY1: for Jason, as the code says, with its name', b.tx()); void X; }
+      // an XONPC1 code goes to the window "Paste a code", as before
+      { const b = box(); hub.length = 0; await b.AP.paste('my npc XONPC1-E5F2-RHEH-10AR-Y4YG'); await flush(); check(hub.length === 1 && !b.log.length && !b.AP.isOpen(), 'Body code: an XONPC1 code goes to the window that builds that person', hub); hub.length = 0; }
+      // a body with an outfit for Jason: two cards; the body is for Jason because everything else is, and waits for its own click
+      { const b = box(); sets.length = 0; await b.AP.paste('SG1-J-TEST and the body ' + ODD); await flush(); const d = b.dom(), t = b.tx();
+        check(!b.log.length && d.querySelectorAll('.ap-set').length === 1 && d.querySelectorAll('.ap-bodyc').length === 1 && !d.querySelector('.ap-set .ap-bodyc') && t.includes('The other things in the message are for Jason, so this body is too.') && /Put on/.test(b.text(d.querySelector('#xt-part-0'))),
+          'Body code: a body beside an SG1 outfit for Jason: a card of its own, for Jason too, each waits for its click', t);
+        b.press('apWear', {q:0}); await flush(); check(b.log.join() === '1,sliders!' && b.cur.side === 1, 'Body code: its button puts it on Jason'); b.press('apSet', {k:0}); await flush(); check(sets.length === 1 && sets[0][0] === 1, 'Body code: and the outfit’s button the outfit'); sets.length = 0; }
+      // without bodyWhose and bodyList (an older ctx): it still goes on, on the one who is open, and says so
+      { const b = box({full:false}); await b.AP.paste(OWNER); await flush(); check(b.log.join() === '0,sliders!' && b.tx().includes('The code doesn’t say for whom. It’s on Lucia now.') && !b.dom().querySelector('.ap-bl') && /^24 body sliders$/.test(b.text(b.dom().querySelector('.ap-bodyc .ap-name'))), 'Body code: without its two helpers it still goes on the open one and says the code doesn’t tell', b.tx());
+        const c = box({full:false, side:1}); await c.AP.paste('for Lucia ' + OWNER); await flush(); check(c.log.join() === '0,sliders!' && c.tx().includes('The message says it’s for Lucia.'), 'Body code: and the words of the message still count'); }
+      // in the box (no tip): the same card, with its put button, nothing goes on by itself
+      { const b = box({tip:false}); b.AP.input({id:'ap-text', value:'Lucia ' + OWNER}); await flush(); await flush(); const d = b.dom();
+        check(!b.log.length && d.querySelector('.ap-bodyc') && /The message says it’s for Lucia\./.test(b.text(d)) && /Put on/.test(b.text(d.querySelector('#ap-part-0'))) && d.querySelector('.ap-bl'), 'Body code: in the box it is the same card, with its own button', b.text(d));
+        b.press('apWear', {q:0}); await flush(); check(b.log.join() === '0,sliders!', 'Body code: its button puts it on Lucia'); }
+      // ten languages: every word there, no {mark} left, the amounts as numbers
+      for (const lang of LANGS) { const b = box({lang}), c = box({lang, side:1}); await b.AP.paste(OWNER); await flush(); const h1 = b.AP.tip().html; b.press('apMove', {q:0}); await flush(); await flush(); await c.AP.paste('SG1-J-TEST ' + ODD); await flush();
+        const out = (h1 + b.AP.tip().html + c.AP.tip().html).replace(/data-[a-z]+="[^"]*"/g, ''), U = b.sb.UI_COPY[lang];
+        check(!/undefined|null|NaN|\{\w+\}/.test(out) && out.includes(U.apBodyPlayers.replace('{name}', 'YN').replace('{who}', 'Jason')) && out.includes(U.apBodyOn.replace('{who}', 'Lucia')) && out.includes(U.apBodyWith.replace('{who}', 'Jason')) && out.includes(U.apBodyAllM.replace('{v}', '+80')) && out.includes(U.bdG_chest),
+          `Body code (${lang}): the card in this language, every word there`, out.match(/.{30}(?:undefined|null|NaN|\{\w+\}).{10}/)?.[0]); }
+      // the rule above all, in the files: no slider decides for whom
+      { const ap = (read('any-piece.js').split('function whoseBody')[1] || '').split('const cleanPart')[0], bc = (read('body-code.js').split('function whom(')[1] || '').split('const api')[0];
+        check(ap.length > 200 && bc.length > 500 && ![ap, bc].some(s=>/Chest|Breast|Butt|Hip|Muscle|Weight|ORDER|opts|amount|\.a\b|[0-9a-f]{8}/.test(s)), 'Body code: nothing that decides for whom looks at a slider or an amount (names, words, bodies we know only)'); }
+      // the frozen list and the words of whose() are body-code.js's own test (ui/selftest.body-code.cjs)
+      require('./selftest.body-code.cjs')({check});
+      hub.length = 0; undone.length = 0; }
     // the keyboard and Ctrl+V
     let kept = 0; const ev = (over) => ({type:'paste', target:{tagName:'BODY'}, clipboardData:{getData:()=>'0xAA000001 ONE'}, preventDefault:()=>{ kept++; }, ...over});
     check(AP.key({key:'Escape', preventDefault(){}}) === true && !AP.isOpen() && AP.key({key:'Escape', preventDefault(){}}) === false, 'The tip: Escape closes it; a second Escape is left to the page');
@@ -361,7 +449,7 @@ module.exports = async function anyPieceChecks({createHarness, check, Element}) 
     { const all = async t => { AP.close(); worn.length = sets.length = hub.length = 0; await AP.take(t); await flush(); return dom(); };
       let d = await all('ONE'); check(worn.length === 1 && worn[0][0] === 0 && d.querySelector('#xt-undo'), 'Wear now: one piece is on at once, with Undo in the tip', worn);
       d = await all('JASON'); check(worn.length === 1 && worn[0][0] === 1 && !d.querySelector('#xt-yes'), 'Wear now: a piece for the other character goes on that one, and nothing asks again', worn);
-      d = await all('NEAR'); check(!worn.length && /Put the closest on Lucia/.test(text(d)), "Wear now: a piece the game can't show still asks before its closest one goes on", text(d));
+      d = await all('NEAR'); check(!worn.length && /Put the closest on/.test(text(d)), "Wear now: a piece the game can't show still asks before its closest one goes on", text(d));
       d = await all('SET'); check(sets.length === 1 && sets[0][0] === 0 && sets[0][1].look === 'mandy' && sets[0][1].left.length === 1 && /3 pieces put on/.test(text(d)) && /Stays out/.test(text(d)) && d.querySelector('#xt-undo'), 'Wear now: an outfit with its character, and what stays out is named', text(d));
       await all('TWO'); check(sets.length === 2 && sets.map(x=>x[0]).join() === '0,1', 'Wear now: pieces for both characters: each on its own', sets);
       await all('NPC'); check(!hub.length && AP.isOpen(), 'Wear now: the text never goes back to the window it came from', hub);
