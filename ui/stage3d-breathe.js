@@ -6,7 +6,7 @@
 // off"). Load as a classic script after ui/stage3d.js; the stage calls start(stage) once its body shows and panel(stage, el) when View settings
 // is drawn. The chest and the collar bones turn by less than a degree, slowly (one breath in about 4.5 s), drawn at most 12 times a second,
 // only while the figure is on screen, the page is seen, nothing else changes the body, the user's system does not ask for reduced motion,
-// and the switch in View settings is on (kept in this browser). Clothes, hair and tattoos follow the bones by themselves.
+// and the switch in View settings is on (kept in this browser). Clothes and tattoos follow the bones by themselves, strands of hair by ride().
 //
 //   start(stage)    begins (once per stage; it ends by itself when the stage is gone)
 //   panel(stage, el) the switch "The figure breathes" in View settings
@@ -37,6 +37,28 @@
     const H = window.innerHeight || 0, W = window.innerWidth || 0;
     return r.bottom > 0 && r.right > 0 && (!H || r.top < H) && (!W || r.left < W);
   }
+  // 2026-12-25 the strands of hair, beards, brows and lashes hang on no bone (they are laid on the head as it stands): with Alive on they stood still while the head turned
+  // under them, up to 10 degrees. Every such piece gets the very turn of the head, from the head as the pose has it; off again with the bones (rest)
+  const loose = o => { for (let p = o; p; p = p.parent) if (p.isBone) return false; return true; };
+  function strands(v) {
+    const out = [];
+    for (const x of v.slots ? v.slots.values() : []) {
+      const r = x && x.root; if (!r || typeof r.traverse !== 'function' || x.hidden || !loose(r)) continue;
+      let k = x.s3dLines; if (!k || k.root !== r) { let line = false, skin = false; r.traverse(o => { if (o.isLineSegments2) line = true; else if (o.isSkinnedMesh) skin = true; }); x.s3dLines = k = {root: r, on: line && !skin}; }
+      if (k.on) out.push(r);
+    }
+    return out;
+  }
+  function ride(stage, s, head) {
+    const v = stage.v, THREE = stage.THREE, L = strands(v); if (!L.length) { s.rode?.clear?.(); return; }
+    v.base.root.updateWorldMatrix(true, true);
+    const M = head.matrixWorld.clone().multiply(s.head.clone().invert()), up = new THREE.Matrix4(); s.rode ||= new Set();
+    for (const r of L) {
+      r.updateMatrix(); up.identity(); if (r.parent) { r.parent.updateWorldMatrix(true, false); up.copy(r.parent.matrixWorld); }
+      r.matrix.premultiply(up.clone().invert().multiply(M).multiply(up)); r.matrixAutoUpdate = false; r.updateMatrixWorld(true); s.rode.add(r);
+    }
+  }
+  function unride(s) { for (const r of s.rode || []) { r.matrixAutoUpdate = true; r.updateMatrix(); r.updateMatrixWorld(true); } s.rode?.clear?.(); }
   // the turn of one breath on the bones: each bone's own rest of now (what the stage set) times a small turn about the figure's axis
   function apply(stage, s, k, now) {
     const v = stage.v, THREE = stage.THREE, B = v && v.base && v.base.bones; if (!B) return false;
@@ -48,12 +70,17 @@
     // the same turn. Without it trousers stood still while the hips in them swayed: the skin came through, up to 2.6 cm off at the feet
     const copies = new Map(list.map(([name]) => [name, []]));
     for (const x of v.slots ? v.slots.values() : []) for (const b of (x.root && x.root.userData && x.root.userData.sgGrafted) || []) if (copies.has(b.name) && b.parent && b !== B.get(b.name)) copies.get(b.name).push(b);
-    const fresh = new Set();
+    const fresh = new Set(), all = list.flatMap(([name]) => [B.get(name), ...copies.get(name)]).filter(Boolean), head = B.get('SKEL_Head');
+    // every bone as the pose has it first (the stage set a new pose meanwhile: that is the rest now), and the head there
+    let anew = !s.head;
+    for (const b of all) if (!fresh.has(b)) {
+      let x = s.bones.get(b); if (!x || !b.quaternion.equals(x.set)) { x = {base: b.quaternion.clone(), set: b.quaternion.clone()}; s.bones.set(b, x); anew = true; }
+      b.quaternion.copy(x.base); fresh.add(b);
+    }
+    if (head && (anew || s.of !== head)) { v.base.root.updateWorldMatrix(true, true); s.head = head.matrixWorld.clone(); s.of = head; }
     for (const [name, ax, turn] of list) for (const b of [B.get(name), ...copies.get(name)]) {
       if (!b) continue;
-      let x = s.bones.get(b);
-      if (!x || (!fresh.has(b) && !b.quaternion.equals(x.set))) { x = {base: b.quaternion.clone(), set: b.quaternion.clone()}; s.bones.set(b, x); }   // the stage set a new pose meanwhile: that is the rest now
-      if (!fresh.has(b)) { b.quaternion.copy(x.base); fresh.add(b); }
+      const x = s.bones.get(b);
       const a = THREE.MathUtils.degToRad(turn), q = new THREE.Quaternion();
       // the axis in the bone's parent space: the figure's own x (left-right) or z (front-back)
       const world = new THREE.Vector3(ax === 'x' ? 1 : 0, ax === 'y' ? 1 : 0, ax === 'z' ? 1 : 0), pq = new THREE.Quaternion();
@@ -63,11 +90,12 @@
       b.quaternion.copy(q.multiply(b.quaternion)); x.set.copy(b.quaternion); moved = true;
     }
     for (const [b, x] of s.bones) if (!fresh.has(b)) { if (b.quaternion.equals(x.set)) b.quaternion.copy(x.base); s.bones.delete(b); }   // (Alive switched off, a piece taken off)
+    if (head) ride(stage, s, head);
     return moved;
   }
   function rest(stage, s) {
     for (const [b, x] of s.bones) if (b.quaternion.equals(x.set)) b.quaternion.copy(x.base);
-    s.bones.clear();
+    s.bones.clear(); s.head = null; unride(s);
   }
   function start(stage) {
     if (!stage || states.has(stage)) return;

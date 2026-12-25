@@ -1133,7 +1133,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   // (a trouser's waist under a loose shirt came out at the hem). In front of an open jacket, below a hem, out of a sleeve nothing is met: that stays.
   // out: skin the mask does not name, but that stands up to so far out of the top's cloth (Jason's neck at a collar, his chest between two buttons:
   // the game draws it in there): the cloth is seen, not the skin
-  const COVER = {cell: 0.005, reach: 0.016, min: 0.75, deep: 0.035, loose: 0.08, over: 0.005, long: 165, leg: 0.12, level: 0.6, upper: 50, hang: 0.1, under: 0.08, out: 0.025, lower: 60};
+  const COVER = {cell: 0.005, reach: 0.016, min: 0.75, deep: 0.035, loose: 0.08, over: 0.005, long: 165, leg: 0.12, level: 0.6, upper: 50, hang: 0.1, under: 0.08, out: 0.025, lower: 60, proud: 0.015};
   function maskOf(m) {                          // as viewer3d's maskBits: region n (1-255) is bit n-1 of the hex text
     const out = new Uint8Array(256);
     if (typeof m !== 'string' || !/^[0-9a-f]{1,64}$/i.test(m)) return out;
@@ -1189,11 +1189,13 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   }
   const cellKey = p => (Math.floor(p.x / COVER.cell) + 4096) * 67108864 + (Math.floor(p.y / COVER.cell) + 4096) * 8192 + (Math.floor(p.z / COVER.cell) + 4096);
   // the 5 mm cells a piece's surface passes through (the piece at rest, as its file has it)
-  function cellsOf(THREE, root) {
+  const CELLS = new WeakMap();                  // (once a piece: cover, wraps and nearTo ask for the same ones)
+  function cellsOf(THREE, root) { let c = CELLS.get(root); if (!c) CELLS.set(root, c = cellsMade(THREE, root)); return c; }
+  function cellsMade(THREE, root, take = null, now = null) {      // take(mesh): only these; now: other points for them (eachTri)
     const C = COVER.cell, cells = new Set(), P = new THREE.Vector3(), Q = new THREE.Vector3(), R = new THREE.Vector3(), X = new THREE.Vector3();
     root.updateWorldMatrix(true, true);
     root.traverse(o => {
-      if (!o.isMesh) return;
+      if (!o.isMesh || take && !take(o)) return;
       eachTri(o, (pos, a, b, c) => {
         const m = o.matrixWorld;
         P.fromBufferAttribute(pos, a).applyMatrix4(m); Q.fromBufferAttribute(pos, b).applyMatrix4(m); R.fromBufferAttribute(pos, c).applyMatrix4(m);
@@ -1202,10 +1204,87 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
           const u = k ? i / k : 0, w = k ? j / k : 0;
           cells.add(cellKey(X.copy(P).multiplyScalar(1 - u - w).addScaledVector(Q, u).addScaledVector(R, w)));
         }
-      });
+      }, now);
     });
     return cells;
   }
+  // 2026-12-25 does a piece go round the legs, as trousers, shorts and tights do? The share of the lower body's skin between its highest and its lowest point that has the cloth over it
+  // (up to 12 cm out, or up to 3.5 cm inside: it stands out of the cloth). Measured on every such shape without a mask: trousers, shorts and tights 92 to 99 %, strings and swimwear 18 to 75 %
+  const WRAP = 0.85;
+  function wraps(THREE, v, root) {
+    const F = window.Stage3DFit, C = COVER.cell, P = new THREE.Vector3(), N = new THREE.Vector3(), X = new THREE.Vector3(), nm = new THREE.Matrix3(), cells = cellsOf(THREE, root), box = new THREE.Box3();
+    root.traverse(o => { const g = o.isMesh && o.geometry; if (g) { if (!g.boundingBox) g.computeBoundingBox(); if (g.boundingBox) box.union(g.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
+    const worn = new Set([...v.slots.values()].map(s => s.root)); let all = 0, near = 0;
+    const walk = o => {
+      if (worn.has(o)) return;
+      const nor = o.isMesh && o.userData.sgLayer === FOOT_SKIN && !o.userData.s3dStandIn && o.geometry && o.geometry.getAttribute('normal');
+      if (nor) {
+        const at = o.geometry.getAttribute('position'), pos = F && F.home ? F.home(at) : at; nm.getNormalMatrix(o.matrixWorld);
+        for (let i = 0; i < pos.count; i++) {
+          P.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); if (P.y < box.min.y + 0.01 || P.y > box.max.y - 0.01) continue;
+          all++; N.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
+          for (let t = -COVER.deep; t <= COVER.leg; t += C / 2) if (cells.has(cellKey(X.copy(P).addScaledVector(N, t)))) { near++; break; }
+        }
+      }
+      for (const c of o.children) walk(c);
+    };
+    v.base.root.updateWorldMatrix(true, true); walk(v.base.root);
+    return all > 0 && near >= WRAP * all;
+  }
+  // a worn piece's cloth for nearTo, made once a piece: the cells of its meshes that are not see-through (x, y, z of each), its lowest and highest one; no: its number; loose: trousers that
+  // are narrower than the body
+  const CLOTHS = new WeakMap(); let clothNo = 0;
+  function clothOf(THREE, root) {
+    let c = CLOTHS.get(root);
+    if (!c) {
+      // see-through: by its material, or a trim cut out by its picture (the frayed edge of a rip: little cards, most of them clear) beside the cloth itself
+      const all = []; root.traverse(o => { if (o.isMesh && o.geometry) all.push(o); });
+      const mats = o => [].concat(o.material || []).filter(Boolean), cut = o => mats(o).some(m => m.alphaTest > 0), size = o => (o.userData.sgIndex || o.geometry.index && o.geometry.index.array || []).length, body = Math.max(0, ...all.filter(o => !cut(o)).map(size));
+      const clear = o => mats(o).some(m => m.transparent) || cut(o) && size(o) < body;
+      c = {...listOf(all.some(clear) ? cellsMade(THREE, root, o => !clear(o)) : cellsOf(THREE, root)), no: ++clothNo, loose: all.some(o => o.userData.s3dLoose)};
+      CLOTHS.set(root, c);
+    }
+    return c;
+  }
+  function listOf(cells) {                        // a set of cells -> x, y, z of each, the lowest and the highest
+    const lo = [9999, 9999, 9999], hi = [-1, -1, -1], at = new Int16Array(cells.size * 3); let n = 0;
+    for (const k of cells) {
+      const x = Math.floor(k / 67108864), r = k - x * 67108864, y = r >> 13, z = r & 8191; at[n++] = x; at[n++] = y; at[n++] = z;
+      if (x < lo[0]) lo[0] = x; if (x > hi[0]) hi[0] = x; if (y < lo[1]) lo[1] = y; if (y > hi[1]) hi[1] = y; if (z < lo[2]) lo[2] = z; if (z > hi[2]) hi[2] = z;
+    }
+    return {at, lo, hi};
+  }
+  // the skin of a mesh of the body as such a block (now: a foot as it stands in its shoe): what lies behind a toe is not the cloth it stands out of
+  const SKINS = new WeakMap();
+  function skinOf(THREE, o, now) { const k = now || o.geometry.getAttribute('position'); let b = SKINS.get(k); if (!b) SKINS.set(k, b = blockOf([listOf(cellsMade(THREE, o, x => x === o, now))]) || {at: () => -1}); return b; }
+  // ... all the cloth worn as one block of cells (1: cloth, 2: loose cloth): at(point) -> 0 to 3, -1: beside it all. In four floors, each as wide as the cloth on it (5 mm cells of a whole
+  // outfit in one piece were 14 MB). What stands further than ROOM from the body (wings, a cape) is left out
+  const ROOM = [[-1.0, 1.0], [-1.35, 1.15], [-0.7, 0.7]], FLOORS = [-1.35, -0.75, -0.1, 0.4, 1.15];
+  function blockOf(list) {
+    const C = COVER.cell, cell = x => Math.floor(x / C) + 4096, lo = [0, 1, 2].map(a => Math.max(cell(ROOM[a][0]), Math.min(...list.map(c => c.lo[a])))), hi = [0, 1, 2].map(a => Math.min(cell(ROOM[a][1]), Math.max(...list.map(c => c.hi[a]))));
+    if (lo.some((x, a) => hi[a] < x)) return null;
+    const up = FLOORS.map(cell), floors = up.slice(0, -1).map((y, i) => ({y0: y, y1: i === up.length - 2 ? y + 1e6 : up[i + 1] - 1, x0: 1e6, x1: -1, z0: 1e6, z1: -1, a: null, ny: 0, nz: 0})), floorOf = y => floors[y < up[1] ? 0 : y < up[2] ? 1 : y < up[3] ? 2 : 3];
+    const each = fn => { for (const c of list) for (let i = 0; i < c.at.length; i += 3) { const x = c.at[i], y = c.at[i + 1], z = c.at[i + 2]; if (x >= lo[0] && x <= hi[0] && y >= lo[1] && y <= hi[1] && z >= lo[2] && z <= hi[2]) fn(floorOf(y), x, y, z, c.loose ? 3 : 1); } };
+    each((f, x, y, z) => { if (x < f.x0) f.x0 = x; if (x > f.x1) f.x1 = x; if (z < f.z0) f.z0 = z; if (z > f.z1) f.z1 = z; });
+    for (const f of floors) if (f.x1 >= f.x0) { f.y0 = Math.max(f.y0, lo[1]); f.y1 = Math.min(f.y1, hi[1]); f.ny = f.y1 - f.y0 + 1; f.nz = f.z1 - f.z0 + 1; f.a = new Uint8Array((f.x1 - f.x0 + 1) * f.ny * f.nz); }
+    each((f, x, y, z, v) => { f.a[((x - f.x0) * f.ny + y - f.y0) * f.nz + z - f.z0] |= v; });
+    const at = (px, py, pz) => {
+      const x = Math.floor(px / C) + 4096, y = Math.floor(py / C) + 4096, z = Math.floor(pz / C) + 4096;
+      if (x < lo[0] || x > hi[0] || y < lo[1] || y > hi[1] || z < lo[2] || z > hi[2]) return -1;
+      const f = floorOf(y); return !f.a || x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1 || y < f.y0 || y > f.y1 ? 0 : f.a[((x - f.x0) * f.ny + y - f.y0) * f.nz + z - f.z0];
+    };
+    return {at};
+  }
+  const CLOSED_SHOE = /(?:^|_)(?:boots(?!novelty)[a-z]*|shoes(?:sneakers|loafers|brogues|oxford|derby|monk|canvas|moccasin|tactical|boat|covers))_/;
+  const ROUND = [[.02, 0], [-.02, 0], [0, .02], [0, -.02]];                     // (2 cm round a point, along the skin)
+  const INSIDE = [];
+  // the points of a triangle on a net of k parts a side, without its corners: about 6 mm from one to the next (the threads across a rip lie 1 to 2 cm apart)
+  function inside(k) {
+    if (!INSIDE[k]) { INSIDE[k] = []; for (let i = 0; i <= k; i++) for (let j = 0; j <= k - i; j++) if (i < k && j < k && i + j > 0) INSIDE[k].push([1 - (i + j) / k, i / k, j / k]); }
+    return INSIDE[k];
+  }
+  // the ways one can look at a point of the skin: round its normal, 35, 60 and 78 degrees from it (x, y: along the skin, z: along the normal)
+  const LOOKS = [[35, 5], [60, 7], [78, 8]].flatMap(([a, n], r) => Array.from({length: n}, (_, i) => { const t = a * Math.PI / 180, f = (i + r / 3) / n * 2 * Math.PI; return [Math.sin(t) * Math.cos(f), Math.sin(t) * Math.sin(f), Math.cos(t)]; }));
   // the layers of what lies tight on the foot: the body's lower skin (legs and feet), tights, socks (the closed shoes name the same regions
   // of all three) and nail sets (TOENAILS: the ten toenails, as every closed shoe of the game names them)
   const HEAD_SKIN = 'c31870ed', NECK = 0.62, UPPER_SKIN = 'b4d9d470', ALL_REGIONS = '7' + 'f'.repeat(63);
@@ -1617,7 +1696,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     }
   };
   // (the file and the colour are in its name: a new model on the server or another colour makes a new picture)
-  const patternOf = (id, g) => { try { return window.Stage3DMore?._t?.decoOf?.(id, g.more) || ''; } catch { return ''; } };      // (a piece with a painted pattern: its picture made anew when the pattern is another one: 2)
+  const patternOf = (id, g) => { try { return window.Stage3DMore?._t?.decoOf?.(id, g.more) || (g.more?.print ? 'print' : ''); } catch { return ''; } };      // (a piece with a painted pattern: its picture made anew when the pattern is another one: 2)
   const picName = (who, id, size, g) => [PICS_V, who, id, size, JSON.stringify(g.src?.web || ''), (g.tint || []).join('.'), ...(patternOf(id, g) ? [patternOf(id, g) + '2'] : [])].join(':');
   async function fromKept(job) {
     const g = itemOf(await charIndex(job.who), job.who, job.id), b = g ? await hooks.kept.get(picName(job.who, job.id, job.size, g)) : null;
@@ -2306,7 +2385,8 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       const plain = v.cull.bind(v);
       v.s3dCull = true;
       v.cull = (draw = true) => {
-        try { const r = F.cull(this.THREE, v, {whole: k => this.slotOf(k) !== 'feet'}); this.gone = new Set(r.gone); }
+        this.nearEnd = performance.now() + 24; this.nearLeft = false;      // (2026-12-25 nearTo: a slice of its work, the rest in nearMore)
+        try { const r = F.cull(this.THREE, v, {whole: k => this.slotOf(k) !== 'feet', near: (o, keys) => this.nearTo(o, keys)}); this.gone = new Set(r.gone); if (this.nearLeft) void this.nearMore(); }
         catch (e) {
           this.fitFail(e); this.gone = new Set();
           // 2026-12-16 review: the fit cull's own index and draw range go back to whole meshes first, then viewer3d's own cull
@@ -2315,6 +2395,91 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         }
         if (draw) v.render();
       };
+    }
+    // 2026-12-25 the last word on every hole (stage3d-fit.js cull): may this triangle of the skin be left out? Only where the cloth of the pieces keys lies over it (up to 12 cm out along
+    // the skin's normal) or just inside it (up to 3.5 cm, 12 cm for trousers narrower than the body: s3dLoose), and only when nobody can look at it past that cloth: through a rip (torn
+    // jeans showed one knee and a dark hole at the other), between the straps of a sandal, in at a hem or an armhole (LOOKS). Asked at its corners and every 6 mm between them
+    // (a knee has triangles of 3 cm). Skin that stands out of the cloth further than the figure draws it deeper (2 cm where a piece names that part of the body, else not at all) stays left
+    // out: it would come through; and where no piece names that part (the neck at a collar, the waist over trousers) all that stands out of the cloth does. See-through cloth does not count. A foot in its shoe is asked as it stands in it. Each point once for the same pieces
+    nearTo(o, keys) {
+      const v = this.v, THREE = this.THREE, F = FIT(), g = o.geometry, nor = g.getAttribute('normal'), at = g.getAttribute('position'), layer = o.userData.sgLayer, L = keys.map(k => v.slots.get(k)).filter(s => s && s.root && !s.hair && !s.hidden);
+      const all = r => Object.assign(() => r, {move: () => null, at: () => ''});
+      if (!nor || !L.length) return all(true);
+      const cloth = L.map(s => clothOf(THREE, s.root)).filter(c => c.at.length), key = cloth.map(c => c.no).join(), had = o.userData.s3dNear;
+      if (!this.block || this.block.key !== key) this.block = Object.assign({key}, cloth.length ? blockOf(cloth) : null);
+      const B = this.block; if (!B.at) return all(false);
+      const mem = had && had.key === key && had.at === at ? had : (o.userData.s3dNear = {key, at, is: new Uint8Array(at.count), by: new Float32Array(at.count), tri: new Map()}), {is, by, tri} = mem;      // 0 not asked; COVERED, BARE: nothing there, OUT: it stands out of the cloth (by: so far), EDGE: the same at the edge of the cloth, SEEN: past the cloth
+      const COVERED = 1, BARE = 2, OUT = 3, SEEN = 4, EDGE = 5, shoe = L.find(s => s.lift), up = shoe && shoe.lift(o), pos = F && F.home ? F.home(at) : at, nm = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
+      const P = new THREE.Vector3(), N = new THREE.Vector3(), U = new THREE.Vector3(), W = new THREE.Vector3(), p = [0, 1, 2].map(() => new THREE.Vector3()), n = [0, 1, 2].map(() => new THREE.Vector3());
+      const named = L.some(s => (s.hides || []).some(h => realHide(h) && h[0] === layer) || (s.noMask || []).includes(layer)), most = named ? COVER.proud : 0.002, C = COVER.cell / 2, far = COVER.leg;
+      const point = (i, P, N) => { N.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize(); P.fromBufferAttribute(up && up.foot && up.foot[i] ? up.pos : pos, i).applyMatrix4(o.matrixWorld); };
+      // (a toe wider than the toe box: the depth hides 2 cm only from straight in front, from the side it came through; further out there is only the sole's rim or the other shoe; and the
+      // box is so round that every point of it looks like an edge. So in a shoe all that stands out of it is left out)
+      const boot = SNUG.includes(layer) ? L.find(s => s.kind === 'feet') : null, rim = boot ? (clothOf(THREE, boot.root).hi[1] - 4096) * COVER.cell - 0.02 : -9;
+      // a closed shoe by the game's own name of its shape: a boot, a trainer, a loafer; not a sandal, a court shoe or a clog with holes
+      const shut = !!boot && CLOSED_SHOE.test(String(boot.more?.n || ''));
+      // (there a toe that stands out at the side has the upper over it when one goes in by a few millimetres; what is seen through the opening of the shoe has none)
+      const roof = () => { const h = Math.hypot(N.x, N.z) || 1; for (let s = 0; s <= 0.0121; s += 0.004) for (let y = 0.005; y <= 0.06; y += C * 2) if (B.at(P.x - N.x / h * s, P.y + y, P.z - N.z / h * s) > 0) return s; return -1; };
+      let deep = 0;                                                               // (how far the point asked last stands out of the cloth)
+      const ask = sides => {                                                      // (of P and N; sides: also from the side, LOOKS)
+        let out = -1, inn = -1; deep = 0;
+        for (let t = 0, behind = false; t <= far; t += C) {
+          if (B.at(P.x + N.x * t, P.y + N.y * t, P.z + N.z * t) > 0) { out = t; break; }
+          if (inn >= 0 || behind) continue;
+          const x = P.x - N.x * t, y = P.y - N.y * t, z = P.z - N.z * t, c = B.at(x, y, z);
+          if (c > 0 && (t <= COVER.deep || c > 1)) inn = t; else if (t > 0.008 && (skin ||= skinOf(THREE, o, up && up.pos)).at(x, y, z) > 0) behind = true;      // (the sole behind a toe)
+        }
+        // a part no piece names is drawn no deeper than the cloth: what is in the cloth or stands out of it goes under its last layer (a collar has two)
+        if (!named) { let last = -1; for (let t = 0; t <= COVER.deep && !(last >= 0 && t - last > 0.01); t += C) if (B.at(P.x - N.x * t, P.y - N.y * t, P.z - N.z * t) > 0) last = t; if (last >= 0) { out = -1; inn = Math.max(last + 0.004, most + C); } }
+        const shod = P.y <= rim, proud = shod ? 0.002 : most;
+        if (shod && inn > proud && out > 0.025) out = -1;
+        if (out < 0 && inn < 0) { const s = shod && shut ? roof() : -1; if (s < 0) return BARE; deep = s + 0.004; return OUT; }
+        if (out >= 0 && (out <= COVER.over || !sides)) return COVERED;                         // (tight under it)
+        U.set(Math.abs(N.x) < 0.8 ? 1 : 0, Math.abs(N.x) < 0.8 ? 0 : 1, 0).cross(N).normalize(); W.crossVectors(N, U);
+        if (out < 0 && inn > proud) {                                               // (with cloth all round it: OUT)
+          deep = inn;
+          if (!shod) for (const [a, b] of ROUND) { let is = false; for (let s = -0.015; s <= 0.015 && !is; s += C) is = B.at(P.x + U.x * a + W.x * b - N.x * (inn + s), P.y + U.y * a + W.y * b - N.y * (inn + s), P.z + U.z * a + W.z * b - N.z * (inn + s)) > 0; if (!is) return EDGE; }
+          return OUT;
+        }
+        if (sides) for (const [a, b, c] of LOOKS) {
+          const x = U.x * a + W.x * b + N.x * c, y = U.y * a + W.y * b + N.y * c, z = U.z * a + W.z * b + N.z * c;
+          for (let t = C; ; t += C * 2) { const q = t > 0.4 ? -1 : B.at(P.x + x * t, P.y + y * t, P.z + z * t); if (q < 0) return SEEN; if (q > 0) break; }      // (-1: past all the cloth)
+        }
+        return COVERED;
+      };
+      let skin = null, asked = 0; const corner = i => { if (!is[i]) { point(i, P, N); is[i] = ask(true); by[i] = deep; } return is[i]; };
+      // it stays when one of its corners can be seen (nothing over it, past the cloth, at the edge of the cloth), or more of the points between them than stand out of the cloth.
+      // A corner that stands out of the cloth goes in under it (go.move: stage3d-fit.js cull), so the skin runs in at a collar, a hem or a rip: no hole there, and nothing comes through
+      const go = (a, b, c) => {
+        const k = a * 16777216 + b; let r = tri.get(k);                             // (its first two corners name a triangle)
+        if (r === undefined) {
+          if (this.nearLeft || !(++asked & 15) && performance.now() > this.nearEnd) { this.nearLeft = true; return true; }      // (time is up for this slice: left out for now, as before)
+          const free = q => q === BARE || q === SEEN || q === EDGE; let seen = 0, over = 0;
+          r = !(free(corner(a)) || free(corner(b)) || free(corner(c)));
+          if (r) {
+            [a, b, c].forEach((i, m) => point(i, p[m], n[m]));
+            const parts = Math.min(6, Math.max(2, Math.ceil(Math.max(p[0].distanceTo(p[1]), p[1].distanceTo(p[2]), p[2].distanceTo(p[0])) / 0.006)));
+            for (const [e, f, h] of inside(parts)) { P.set(0, 0, 0).addScaledVector(p[0], e).addScaledVector(p[1], f).addScaledVector(p[2], h); N.set(0, 0, 0).addScaledVector(n[0], e).addScaledVector(n[1], f).addScaledVector(n[2], h).normalize(); const q = ask(parts > 2); if (free(q)) seen++; else if (q === OUT) over++; }
+            r = !(seen > 0 && seen >= over);
+          }
+          tri.set(k, r);
+        }
+        return r;
+      };
+      // how far a corner goes in under the cloth it stands out of (the mesh's own space), or null; at: changes with every triangle asked
+      const back = new THREE.Matrix3().setFromMatrix4(o.matrixWorld).invert(), V = new THREE.Vector3();
+      go.move = i => { if (is[i] !== OUT && is[i] !== EDGE) return null; point(i, P, N); return V.copy(N).multiplyScalar(-by[i] - 0.004).applyMatrix3(back).toArray(); };
+      go.at = () => `${key}|${tri.size}`;
+      return go;
+    }
+    // the rest of nearTo's triangles: a slice of 24 ms at a time with a breath between them (about 50 ms in all on a quick PC), then the picture once more
+    async nearMore() {
+      if (this.nearBusy) return;
+      this.nearBusy = true;
+      try {
+        for (let n = 0; this.nearLeft && n < 400; n++) { await this.rest(); const v = this.v; if (this.disposed || !v || !v.base) return; if (this.mute || this.basing) { await new Promise(r => setTimeout(r, 30)); continue; } this.quietly(() => v.cull(false)); }
+        if (!this.disposed && this.v && this.v.base && !this.mute) this.draw();
+      } finally { this.nearBusy = false; }
     }
     onHead(k) { const g = itemOf(indexLoaded.get(this.who), this.who, k); return !!g && (HATS.has(g.slot) || g.slot === 'accessory' && HEADWEAR.has(g.layer)); }
     onNeck(k) { const g = itemOf(indexLoaded.get(this.who), this.who, k); return !!g && g.slot === 'accessory' && NECKWEAR.has(g.layer); }
@@ -3044,8 +3209,11 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
             if (s) s.coverOnly = x.g.similar === true && STAND_COVER[x.g.slot] && !(x.g.hides || []).some(h => Array.isArray(h) && /[1-9a-f]/i.test(String(h[1] || ''))) ? STAND_COVER[x.g.slot] : null;
             if (s) s.rank = CLOTH_RANK[slotIs(x.g)] || 0;   // (2026-12-23 stage3d-fit.js overOf: which piece lies over which)
             if (s) s.noMask = STAND_COVER[x.g.slot] && !(x.g.hides || []).some(realHide) && highOf(obj) >= NO_MASK ? STAND_COVER[x.g.slot] : null;   // (2026-12-24 NO_MASK)
-            if (s && s.noMask && x.g.slot === 'bottom') s.coverOnly = s.noMask;
-            if (s && s.coverOnly && x.g.slot === 'bottom') s.root.traverse(o => { if (o.isMesh) o.userData.s3dLoose = true; });   // (stage3d-fit.js covered: loose)
+            // 2026-12-25 (the owner, with a picture: "Some parts are still like this broken"): only what goes round the legs is taken for trousers. A string with a high waist is as tall
+            // as shorts, and a whole band of the hips was cut away round it
+            let legs = !!s && x.g.slot === 'bottom' && !!(s.noMask || s.coverOnly); if (legs) { try { legs = wraps(this.THREE, v, s.root); } catch (e) { this.fitFail(e); } }      // (never the whole figure for one piece's sake)
+            if (s && s.noMask && legs) s.coverOnly = s.noMask;
+            if (s && s.coverOnly && legs) s.root.traverse(o => { if (o.isMesh) o.userData.s3dLoose = true; });   // (stage3d-fit.js covered: loose)
             if (s && s.more && s.more.place && window.Stage3DMore.place) { try { window.Stage3DMore.place(this.THREE, v, k, c => restWorld(this.THREE, v.base, c)); } catch (e) { this.fitFail(e); } }   // (2026-12-24 an animal's part on a person)
             if (s && !s.bound && !hairFile(k) && x.g.slot !== 'hair' && x.g.slot !== 'beard') { try { holdRigid(this.THREE, v, s.root); } catch (e) { this.fitFail(e); } }   // 2.1.11: a plain piece at an arm follows it
             this.files.set(k, fileOf(x));
@@ -3202,7 +3370,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     async photo({w, h, caption} = {}) {
       // a new body is loading (setLook mutes every picture meanwhile): wait for it, else the PNG was empty (review 2026-12-16).
       // Still muted after that (about 30 s): 'busy', the page says try again
-      for (let n = 0; (this.mute || this.basing) && !this.disposed && n < 300; n++) await (this.basing ? this.basing.catch(() => {}) : new Promise(r => setTimeout(r, 100)));
+      for (let n = 0; (this.mute || this.basing || this.nearLeft) && !this.disposed && n < 300; n++) await (this.basing ? this.basing.catch(() => {}) : new Promise(r => setTimeout(r, this.mute ? 100 : 20)));
       if (this.mute && !this.disposed) throw failure('busy');
       const v = this.v;
       if (!v || !v.base || !this.shown || this.disposed || this.failed) throw failure('off');

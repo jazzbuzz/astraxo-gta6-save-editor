@@ -38,8 +38,8 @@ WHO = ('lucia', 'jason')
 BASE = '44e21c90'
 HEX8 = re.compile(r'[0-9a-f]{8}')
 MODEL = re.compile(r'[a-z0-9_]{1,96}')
-PIC = re.compile(r'/pic/(gt|x|p|o|n|i|j)/([a-z0-9_]{1,96})\.webp')
-FOLDERS = {'gt': 'gtator', 'x': 'models', 'p': 'parts', 'o': 'drawn', 'n': 'people', 'i': 'ink', 'j': 'inkcards'}
+PIC = re.compile(r'/pic/(gt|x|p|o|n|i|j|pr)/([a-z0-9_]{1,96})\.webp')
+FOLDERS = {'gt': 'gtator', 'x': 'models', 'p': 'parts', 'o': 'drawn', 'n': 'people', 'i': 'ink', 'j': 'inkcards', 'pr': 'prints'}
 SIX = 6                                                      # numbers a version takes in a card's row (tools/gen_allparts.py)
 KINDS = ('npc', 'face', 'outfit', 'idea', 'look')
 PAGE = 60                                                    # outfits in one answer
@@ -222,7 +222,25 @@ def parts(adult=False):
     return {'trial': True, 'places': [[key, sec, label, [[c, *drawings.PLACES.get(c, ('', ''))] for c in cats]] for key, sec, label, cats in D.PLACES],
             'states': D.STATES, 'maps': D.MAPS, 'tones': D.TONES, 'names': names, 'cards': cards, 'adult': sum(1 for c in D.CARDS if c[5] & 1 and not c[5] & 4),
             'drawn': [i for i, *c in cards if start_code(c) in _pics('o')], 'grown': [] if adult else _grown_codes(), 'closed': closed, 'skins': skins(), 'hues': hues(), 'inks': inks.rows(),
-            'suits': __import__('anywear').SUITS}
+            'suits': __import__('anywear').SUITS, 'chrome': chrome()}
+
+
+def chrome():
+    """2026-12-25 the Chrome section (the owner: "we can do like a Chrome section for all the Chromes ... Chrome tops and same style"): [[group (0 the pants, 1 the tops, 2 the
+    same style), item, state, name, picture ('p' its photo, 'o' our own figure's: where the photo's colour is not the game's)], ...], one card a colour, in their
+    order: engine/others/chrome.json. Only what the list has and what has its picture"""
+    def make():
+        import others_data
+        try:
+            with open(os.path.join(others_data.FOLDER or others_data.folder(), 'chrome.json'), encoding='utf-8') as f:
+                rows = json.load(f)['rows']
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            others_data.missing('chrome', e, '.json')
+            return []
+        have = {(k, s) for k, L in _rows().items() for s, _, _ in L}
+        pic = lambda c: next((k for k in 'op' if c in _pics(k)), '')
+        return [[*r[:4], pic(r[1] + r[2])] for r in rows if (r[1], r[2]) in have and pic(r[1] + r[2])]
+    return _once('chrome', make)
 
 
 def skins():

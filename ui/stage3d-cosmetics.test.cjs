@@ -170,6 +170,18 @@ const check = (x, what) => { if (x) ok++; else { bad++; console.log('  FAIL', wh
     check(a1.angleTo(new THREE.Quaternion()) > THREE.MathUtils.degToRad(1.5) && a1.angleTo(a2) < 1e-6 && other.quaternion.angleTo(new THREE.Quaternion()) < 1e-9, "Alive: a garment's own copy of the hip bone sways with the hips, its other bones only follow");
     Br.alive(false); X.apply(st2, s, 1, 7400 / 4); check(hip.quaternion.angleTo(h0) < 1e-6 && mine.quaternion.angleTo(own) < 1e-6 && !s.bones.has(mine), 'Alive off: the hips and the copy are back at their rest, also while the breathing goes on');
     X.rest(st2, s); mine.removeFromParent();
+    // 2026-12-25 strands of hair hang on no bone: with Alive on they take the very turn of the head (they stood still, up to 10 degrees beside it), and stand where they were laid without it
+    {
+      const head = bones.get('SKEL_Head'), scene = new THREE.Group(), hair = new THREE.Group(), line = new THREE.Object3D(), skinned = new THREE.Group(), sm = new THREE.Object3D(), P = new THREE.Vector3(0.02, 1.7, 0.09);
+      line.isLineSegments2 = true; sm.isSkinnedMesh = true; hair.add(line); skinned.add(sm); scene.position.set(0.3, 0, 0); scene.add(hair, skinned); scene.updateMatrixWorld(true); root.updateMatrixWorld(true);
+      st2.v.slots = new Map([['bbbb0001', {root: hair}], ['bbbb0002', {root: skinned}]]); s.t0 = 0; Br.alive(true);
+      const at = o => P.clone().applyMatrix4(o.matrixWorld), rest0 = at(line), H0 = head.matrixWorld.clone(); let off = 0, far = 0;
+      for (const ms of [900, 2825, 8475, 5000]) { X.apply(st2, s, 0.4, ms); root.updateMatrixWorld(true); scene.updateMatrixWorld(true); const want = rest0.clone().applyMatrix4(H0.clone().invert()).applyMatrix4(head.matrixWorld); off = Math.max(off, at(line).distanceTo(want)); far = Math.max(far, at(line).distanceTo(rest0)); }
+      check(off < 1e-6 && far > 0.005, 'Alive: strands of hair go with the head, at every moment', [off, far]);
+      check(at(sm).distanceTo(rest0) < 1e-9 && skinned.matrixAutoUpdate === true, 'Alive: hair with bones of its own is left to them');
+      X.rest(st2, s); root.updateMatrixWorld(true); scene.updateMatrixWorld(true); check(at(line).distanceTo(rest0) < 1e-9 && hair.matrixAutoUpdate === true, 'and stand where they were laid when the figure stands still');
+      Br.alive(false); st2.v.slots = new Map();
+    }
     check(Br.on() === true && (Br.set(false), Br.on() === false) && (Br.set(true), store.get('astra.stage3d.breathe') === '1'), 'breath: the switch, on by default, kept');
     const P = []; Br.panel({}, null); check(P.length === 0, 'breath: no panel, nothing drawn');
     check(win.STAGE3D_COS_COPY.ru.breathe && win.STAGE3D_COS_COPY.en.breathe !== win.STAGE3D_COS_COPY.de.breathe, 'breath: its words');

@@ -49,8 +49,8 @@ check('Save Garage' in str(drawings._open()['about']) and 'Boyley1996' in str(dr
 import inks
 with open(os.path.join(HERE, 'others', 'inks.json'), encoding='utf-8') as f:
     about = str(json.load(f)['about'])
-check('XENO Custom Build' in about and 'about' not in inks.rows() and len(inks.rows()['rows']) == 3538, 'A3 inks.json keeps its credit lines; the page gets the list alone', about[:300])
-check(set(O.OWN) == {'moreshapes.json', 'drawings.bin', 'rig.bin', 'inks.json', 'inkplaces.json', 'inkmap.bin'} and all(os.path.isfile(os.path.join(HERE, m + '.py')) for m in O.OWN.values()), 'A3 a list with a reader of its own names that reader', O.OWN)
+check('XENO Custom Build' in about and 'about' not in inks.rows() and len(inks.rows()['rows']) == 4493, 'A3 inks.json keeps its credit lines; the page gets the list alone', about[:300])
+check(set(O.OWN) == {'moreshapes.json', 'drawings.bin', 'rig.bin', 'inks.json', 'inkplaces.json', 'inkmap.bin', 'prints.json', 'chrome.json', 'partcolours.json'} and all(os.path.isfile(os.path.join(HERE, m + '.py')) for m in O.OWN.values()), 'A3 a list with a reader of its own names that reader', O.OWN)
 r = subprocess.run([sys.executable, '-I', '-X', 'utf8', '-c', '''import sys; sys.path.insert(0, %r)
 import npc_card_data, npc_codes_data, animals_data, sitepieces_data, crowd_data, npcindexdata
 print(sum(k in vars(m) for m in (npc_card_data, npc_codes_data, animals_data, sitepieces_data, crowd_data, npcindexdata) for k in ('LOOKS', 'MODELS', 'ANY', 'SHA', 'PEOPLE', 'PIECES')))
@@ -108,7 +108,7 @@ t('allparts', lambda: [allparts.parts(), allparts.people(), allparts.outfits(0),
 import moreshapes, drawings, headcodes, anywear, look_parts
 t('moreshapes', lambda: [moreshapes.the_list(), moreshapes.model_of('00000000000000ff')])
 t('moreshapes.rig', lambda: moreshapes.answer('/api/stage3d/more/rig', '127.0.0.1', {'Host': '127.0.0.1:1', 'X-Stage3D': '1'})[0])
-t('moreshapes.ink', lambda: [moreshapes.answer('/api/stage3d/more/' + x, '127.0.0.1', {'Host': '127.0.0.1:1', 'X-Stage3D': '1'})[0] for x in ('ink', 'inkmap')])
+t('moreshapes.ink', lambda: [moreshapes.answer('/api/stage3d/more/' + x, '127.0.0.1', {'Host': '127.0.0.1:1', 'X-Stage3D': '1'})[0] for x in ('ink', 'inkmap', 'prints', 'parts')])
 import inks
 t('inks.rows', lambda: [inks.rows(), sorted(inks.places())])
 t('drawings', lambda: [drawings.kits(), drawings.has('c3eec7e4'), drawings.place('c3eec7e4')])

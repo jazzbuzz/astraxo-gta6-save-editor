@@ -31,7 +31,7 @@ def pairs(kv):
 
 def main():
     ks = sorted(D.kits(), key=lambda k: D._open()['at'][k])
-    check('all here', len(ks) == 44335, len(ks))
+    check('all here', len(ks) == 44365, len(ks))
     wrong, none, form, places = [], [], [], set()
     for n, k in enumerate(ks):
         r = D.record(k)
@@ -91,7 +91,7 @@ def main():
         finally:
             others_data.FOLDER = old
             D.reset()
-    check('and the real file again', len(D.kits()) == 44335)
+    check('and the real file again', len(D.kits()) == 44365)
     print('test_drawings: %d ok, %d failed' % (ok, bad))
     sys.exit(1 if bad else 0)
 

@@ -135,7 +135,7 @@ module.exports = async function partWearChecks({createHarness, check:one, STUDIO
   // ---- 3b. 2026-12-24 every tattoo of the game (the owner: "check tattoos ... You can press X and remove them all and add new ones. They will not go to the this one undo"): each a piece
   // of its own place (one tattoo a place), on with one press and off again without a trace; another one there takes its place; the ones of the save too; all of them with one press
   { const I = P.inks, can = n=>I.cards.filter(c=>ND.fits(c, n, false) && ND.open(c, 0, n));
-    check(I.cards.length === 3538 && I.sets.length === 840 && I.shop.size > 150 && can(0).length === 3313 && can(1).length === 3313, 'Part wear (tattoos): the list has the 3,538 of the game’s people, 3,313 of them can go on, on both', [I.cards.length, I.sets.length, I.shop.size, can(0).length, can(1).length]);
+    check(I.cards.length === 4493 && I.sets.length === 983 && I.shop.size > 150 && can(0).length === 4240 && can(1).length === 4240, 'Part wear (tattoos): the list has the 4,493 of the game’s people, 4,240 of them can go on, on both', [I.cards.length, I.sets.length, I.shop.size, can(0).length, can(1).length]);
     for (const n of [0, 1]) { await side(n); clean(n); const who = WHO[n], L = can(n), bad = []; let k = 0;
       for (const c of L.filter((_, i)=>i % 11 === n)) { clean(n); const was = J(S.look[n]), id = c.ink.id, p = put(n, c), on = at(n, c), W = wants(n); k++;
         if (p.why || on.length !== 1 || on[0].card !== c || !W.want?.on.some(x=>x[0] === id) || W.left.length || !off(n, c).ok || J(S.look[n]) !== was || wants(n).want) bad.push([id, p.why, on.length, W.left]); }

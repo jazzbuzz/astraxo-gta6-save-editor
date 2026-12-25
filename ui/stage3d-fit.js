@@ -61,7 +61,9 @@
     return r;
   }
 
-  // ---- the cull. opt.whole(key) false: that piece is never taken away whole (shoes and boots). Answers {gone: [keys]}
+  // ---- the cull. opt.whole(key) false: that piece is never taken away whole (shoes and boots). opt.near(mesh, keys) (2026-12-25, stage3d.js nearTo): a function(a, b, c) for the
+  // triangles of a mesh of the body, true where the cloth of these pieces lies over it and nobody can look at it past that cloth. The last word on every hole: skin is only left out where cloth is, whatever a mask, a cover or a
+  // rule says (the owner, with a picture of the hips cut away round a string: "Some parts are still like this broken"). Answers {gone: [keys]}
   function cull(THREE, v, opt = {}) {
     const whole = typeof opt.whole === 'function' ? opt.whole : () => true;
     const owners = [];
@@ -141,20 +143,21 @@
         const c2 = U.s3dHat instanceof Uint8Array && U.s3dHat.length === g.getAttribute('position').count ? U.s3dHat : null;
         const c3 = U.s3dNeck instanceof Uint8Array && U.s3dNeck.length === g.getAttribute('position').count ? U.s3dNeck : null;      // (2026-12-24 the head's own neck, where it stands out of a collar: stage3d.js coverHides)
         o.visible = U.sgHidden !== true && U.s3dNone !== true && !own.gone;   // s3dNone: stage3d-hair.js
-        tuckOn(g, c1 && c1.tuck || null);          // (the body: only the foot in a shoe with a heel, footIn)
+        const near = own.base && layer && (hide || c1 || c3) && typeof opt.near === 'function' ? opt.near(o, from.map(x => x.key).filter(Boolean)) : null;
+        if (!near) tuckOn(g, c1 && c1.tuck || null);          // (the body: only the foot in a shoe with a heel, footIn; and what near says, below)
         if (!hide && !c1 && !c2 && !c3) {
           if (U.s3dCount != null) { g.index.array.set(all); g.index.needsUpdate = true; g.setDrawRange(0, Infinity); U.s3dCount = null; }
           continue;
         }
         const keep = g.index.array, cov = c1 && c2 ? c1.map((x, i) => x | c2[i]) : c1 || c2, lies = hide ? liesOn(own, o, layer, from) : null;
-        let k = 0, byMask = 0;
+        let k = 0;
         for (let t = 0; t < all.length; t += 3) {
           const a = all[t], b = all[t + 1], c = all[t + 2];
-          if (hide && hide[r[a]] && hide[r[b]] && hide[r[c]] && (!lies || (lies[a] && lies[b] && lies[c]))) { byMask++; continue; }
-          if (cov && cov[a] && cov[b] && cov[c]) continue;
-          if (c3 && c3[a] && c3[b] && c3[c]) continue;
+          if ((hide && hide[r[a]] && hide[r[b]] && hide[r[c]] && (!lies || (lies[a] && lies[b] && lies[c])) || cov && cov[a] && cov[b] && cov[c] || c3 && c3[a] && c3[b] && c3[c])
+            && (!near || near(a, b, c))) continue;
           keep[k++] = a; keep[k++] = b; keep[k++] = c;
         }
+        if (near) tuckOn(g, tucked(g, U, keep, k, near, c1 && c1.tuck || null));
         g.index.needsUpdate = true;
         g.setDrawRange(0, k);
         U.s3dCount = k;
@@ -165,6 +168,22 @@
       if (own.gone) gone.push(own.key);
     }
     return {gone};
+  }
+
+  // 2026-12-25 the corners of the skin still drawn that stand out of the cloth go in under it (opt.near(...).move), all points of one place together, beside what foot says of the foot in
+  // its shoe. The same answer (the very object: tuckOn goes by it) as long as nothing changed
+  function tucked(g, U, list, n, near, foot) {
+    const key = `${n}|${near.at()}`, had = U.s3dIn; if (had && had.key === key && had.foot === foot && had.g === g) return had.t;
+    const id = places(g), by = new Map();
+    for (let t = 0; t < n; t++) { const m = near.move(list[t]); if (!m) continue; const w = id[list[t]], l = m[0] ** 2 + m[1] ** 2 + m[2] ** 2, x = by.get(w); if (!x || x.l < l) by.set(w, {m, l}); }
+    let t = foot;
+    if (by.size) {
+      const mine = new Map(); if (foot) foot.at.forEach((i, k) => mine.set(i, [foot.by[k * 3], foot.by[k * 3 + 1], foot.by[k * 3 + 2]]));
+      for (let i = 0; i < id.length; i++) { const x = by.get(id[i]); if (x && !mine.has(i)) mine.set(i, x.m); }
+      t = {at: Uint32Array.from(mine.keys()), by: Float32Array.from([...mine.values()].flat())};
+    }
+    U.s3dIn = {key, foot, g, t};
+    return t;
   }
 
   // ---- clothes over clothes (Save Garage 1.63.1 ui/wardrobe/viewer.js, changed): the vertices of a piece or of the body

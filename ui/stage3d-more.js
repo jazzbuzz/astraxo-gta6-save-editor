@@ -36,13 +36,29 @@
     return out;
   }
   const RIG = 0.04, rigKey = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512);
+  // 2026-12-25 the prints of the clothes (ui/stage3d-prints.js) and the colours of their parts (ui/stage3d-parts.js), both loaded from here: their lists come along with this one
+  function script(name, file) {
+    try {
+      if (window[name] || typeof document === 'undefined' || !document.createElement || document.querySelector?.(`script[data-s3d="${name}"]`)) return null;
+      const me = document.currentScript, s = document.createElement('script');
+      s.src = new URL(file, (me && me.src) || document.baseURI).href; s.defer = true; s.dataset.s3d = name;
+      const p = new Promise(done => { s.onload = s.onerror = () => done(); });
+      (document.head || document.documentElement).append(s); return p;
+    } catch { return null; /* a page without it: plain cloth */ }
+  }
+  const printsIn = script('Stage3DPrints', 'stage3d-prints.js'), partsIn = script('Stage3DParts', 'stage3d-parts.js');
+  const listOf = async (name, inn) => { try { await inn; return await window[name]?.ready?.(); } catch { return false; } };
+  const prints = () => Promise.all([listOf('Stage3DPrints', printsIn), listOf('Stage3DParts', partsIn)]);
+  const coloursOf = (id, n) => { try { return window.Stage3DParts?.of?.(id, n) || ''; } catch { return ''; } };
+  const printOf = id => { try { return window.Stage3DPrints?.key?.(id) || ''; } catch { return ''; } };
   function ready() {
     if (doc) return Promise.resolve(doc);
     if (!docP) {
+      const printsP = prints();
       const rigP = rig ? null : fetch(API + 'rig', {headers: {'X-Stage3D': '1'}, credentials: 'same-origin', cache: 'no-store'}).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => { if (b) rig = readRig(b); }).catch(() => null);
       docP = fetch(API + 'index', {headers: {'X-Stage3D': '1'}, credentials: 'same-origin', cache: 'no-store'})
         .then(r => (r.ok ? r.json() : null)).then(async j => {
-          await rigP;
+          await rigP; await printsP;
           if (j && j.format === 'astra-more/1' && j.shapes && Array.isArray(j.dirs) && Array.isArray(j.hides)) { doc = j; byM = null; }
           return doc;
         }).catch(() => null).finally(() => { if (!doc) setTimeout(() => { docP = null; }, 30000); });
@@ -106,6 +122,8 @@
       // head, hair and arms by their own hides
       whole: String(info.cat || '').toLowerCase() === '8821ab7c' || (String(info.cat || '').toLowerCase() === 'ac82ad6b' && ANIMAL.test(n)), cat: String(info.cat || '').toLowerCase()};
     if (more.cat === '378ad10c' && !ANIMAL.test(n)) more.slot = 'head';
+    if (printOf(id)) more.print = id;
+    if (!a) { const p = coloursOf(id, n); if (p) more.parts = p; }      // (2026-12-25 its sole, belt, collar ... each in its colour; a piece with a picture of its own has them in it)
     // an eye card (the place Eyes): its own balls, each moved into the figure's socket (its picture on our own eyes came out black: another
     // layout); the figure's own eyes are hidden meanwhile
     if (more.cat === 'ea24b45e' && !ANIMAL.test(n)) { more.animalEyes = true; more.place = 'head'; }   // a face of the list (its own picture on a head shape): it takes the figure's head's place
@@ -125,7 +143,7 @@
   }
   // a shape's file: Save Garage's when it has this very mesh (shapes[n][7]), else the list's own ('more:')
   function srcOf(n, more, who) {
-    const x = doc.shapes[n], sg = x && x[7] && window.Stage3D && window.Stage3D._sgMesh ? window.Stage3D._sgMesh(x[7], who) : null, tag = '#' + key(more);
+    const x = doc.shapes[n], sg = x && x[7] && !more.parts && window.Stage3D && window.Stage3D._sgMesh ? window.Stage3D._sgMesh(x[7], who) : null, tag = '#' + key(more);
     if (sg && sg.src && sg.src.web && sg.src.web.file) { more.sg = true; return {web: {file: sg.src.web.file + tag, bytes: 0}, hd: sg.src.hd && sg.src.hd.file ? {file: sg.src.hd.file + tag, bytes: 0} : null}; }
     return {web: {file: 'more:' + n + tag, bytes: 0}, hd: null};
   }
@@ -486,7 +504,7 @@
     }
     return [...cut];
   }
-  function key(more) { return more ? [more.n, more.a, more.cs || '', more.col || ''].join('.') : ''; }
+  function key(more) { return more ? [more.n, more.a, more.cs || '', more.col || '', ...(more.print ? [printOf(more.print)] : []), ...(more.parts ? ['parts', more.parts] : [])].join('.') : ''; }
 
   // ---- the colour pictures: a plain one as it is; the basis one (red, green and blue at half strength: each colour's share) coloured here
   const pics = new Map(), PICS_MAX = 24;           // url key -> Promise<ImageBitmap | canvas>
@@ -774,10 +792,12 @@
       // these files carry no regions (Save Garage's COLOR_1; their _COLOR0 is another colour, checked on the jeans both have): the viewer's
       // layer rule leaves the piece whole, and its own hides still take away the body's skin under it
       const g = o.geometry;
-      if (g && g.getAttribute('_color0')) g.deleteAttribute('_color0');
+      if (g && g.getAttribute('_color0') && !more.parts) g.deleteAttribute('_color0');
       if (g && more.ef && g.getAttribute('position')) { g.translate(0, 0, more.ef / 1000); }   // a face's eyes: moved forward as its list says (mm)
     }
-    return true;
+    if (more.parts) { try { window.Stage3DParts.paint(THREE, obj, more.parts); } catch (e) { try { console.warn('3D parts:', e); } catch { /* no console */ } } for (const o of meshes) o.geometry?.deleteAttribute?.('_color0'); }      // (the marks of the parts have done their work)
+    if (more.print) { try { await window.Stage3DPrints.lay(THREE, obj, more.print); } catch (e) { try { console.warn('3D print:', e); } catch { /* no console */ } } }      // (its print on the cloth: a print that can't be drawn never keeps a piece away)
+    return !(signal && signal.aborted);
   }
 
   // an animal's skinned part as a plain shape in its rest place (its skeleton is the animal's, not ours)
@@ -1195,6 +1215,7 @@
   };
   const OWN_DECO = {c3eec7e4: 'crosses'};
   function decoOf(id8, more) {
+    if (printOf(id8)) return '';                                                  // (2026-12-25 the game's own print of it is known now: ui/stage3d-prints.js)
     if (more && typeof more.deco === 'string' && PATCHES[more.deco]) return more.deco;
     const id = String(id8 || '').toLowerCase();
     let info = null;

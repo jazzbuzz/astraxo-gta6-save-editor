@@ -18,8 +18,8 @@
 // The wearing itself is the Look builder's core (A.onNow, A.putCard, A.offCard): nothing here writes a save.
 (() => {
   const BASE = '44e21c90', STEP = 90, FACES = 'x:faces-heads';
-  const SECS = ['head', 'masks', 'monsters', 'tops', 'bottoms', 'gear', 'hands', 'skin', 'damage', 'animals', 'bodyhair'];
-  const EN_GROUP = {head:'Head', masks:'Masks & headgear', monsters:'Bodies & monsters', tops:'Tops', bottoms:'Bottoms & feet', gear:'Armour & gear', hands:'Hands & jewellery',
+  const SECS = ['chrome', 'head', 'masks', 'monsters', 'tops', 'bottoms', 'gear', 'hands', 'skin', 'damage', 'animals', 'bodyhair'];
+  const EN_GROUP = {chrome:'Chrome', head:'Head', masks:'Masks & headgear', monsters:'Bodies & monsters', tops:'Tops', bottoms:'Bottoms & feet', gear:'Armour & gear', hands:'Hands & jewellery',
     skin:'Skin & tattoos', damage:'Battle damage', animals:'Animal parts', bodyhair:'Body hair'};
   const KEEP = 'axo.npcPlaces.folds.v2';                  // (the owner: every group is closed at the start, one opens at a time)
   const VIEW = {head:'face', masks:'face', monsters:'full', tops:'top', bottoms:'legs', gear:'full', hands:'top', skin:'top', damage:'full', animals:'full', bodyhair:'full'};
@@ -78,10 +78,25 @@
   // 2026-12-25 (the owner: "put the jeans in the pants as well ... so people when can click it, they can see it straight away"): the jeans with the black crosses
   // are the first card of Pants, for both characters; the button Chrome Hearts under the figure puts them on and opens Pants there
   const CROSSED = 'pantsjeans_mr1_011_loose_mw_long_full', crossed = P => P.cards.find(c=>c.model === CROSSED && c.key === 'x:pants') || null;
+  // 2026-12-25 THE CHROME SECTION (the owner: "we can do like a Chrome section for all the Chromes ... Chrome tops and same style ... exactly take the photos and let them fit exactly"): the first
+  // group of the rail with three places, one card a COLOUR, each with its own photo (engine/others/chrome.json). A card is one exact version of a card of the list: a press puts that one on,
+  // and only that one is lit. The crosses are cut for a man and stand there for both; the pieces of the same style only for the body they are made for (the chip shows the others)
+  const CHROME = ['x:chrome-pants', 'x:chrome-tops', 'x:chrome-style'], CHROME_VIEW = ['legs', 'top', 'full'];
+  const chromeOf = (h, n, g) => (parts(h)?.chrome || []).filter(x=>x.g === g && (g < 2 || !!data()?.fits?.(x.card, n, S.other)) && openK(x.card, x.k, n));
+  const chromeCards = (A, h, n, g) => { const on = lit(A, h, n); return chromeOf(h, n, g).map(x=>({...xCard(n, x.card, on, x.k), name:x.name, pic:x.pic, fav:'chrome:' + x.card.codes[x.k].key, find:'chrome hearts cross crosses patch gothic'})); };
+  // the button under the figure: the section opens, and the first pair goes on when none of them is worn
   async function chrome(h) {
-    const A = api(), P = parts(h), c = P && crossed(P); if (!A || !c) return false;
-    const n = A.S.n; only(c.sec); A.action?.('lkbSlot', {dataset:{slot:c.key}}, h);
-    if (!h.blocked?.() && !lit(A, h, n).has(c.i)) await press(h, n, c, openAt(c, n));
+    const A = api(), P = parts(h), n = A ? A.S.n : 0, L = P ? chromeOf(h, n, 0) : [], c = P && crossed(P); if (!A || !L.length && !c) return false;
+    const to = L.length ? {sec:'chrome', key:CHROME[0]} : c; only(to.sec); A.action?.('lkbSlot', {dataset:{slot:to.key}}, h);
+    const on = lit(A, h, n);
+    if (!h.blocked?.()) { if (L.length) { if (!L.some(x=>on.get(x.card.i) === x.k)) await press(h, n, L[0].card, L[0].k, {seen:true}); } else if (!on.has(c.i)) await press(h, n, c, openAt(c, n)); }
+    A.redraw?.(); return true;
+  }
+  // "Wear the full set": the first pair of trousers and the first black top with the crosses
+  async function chromeSet(h) {
+    const A = api(); if (!A || h.blocked?.()) return false;
+    const n = A.S.n, L = [chromeOf(h, n, 0)[0], chromeOf(h, n, 1).find(x=>/tee/i.test(x.name)) || chromeOf(h, n, 1)[0]].filter(Boolean), on = lit(A, h, n);
+    for (const x of L) if (on.get(x.card.i) !== x.k || x.g) await press(h, n, x.card, x.k, {seen:true});      // (the top also when it is on already: it can be under a shirt)
     A.redraw?.(); return true;
   }
   const openAt = (c, n) => { const k = firstOf(c, n); return k >= 0 ? k : c.start; };
@@ -131,6 +146,7 @@
     const mine = own.filter(s=>s.key !== 'lpmakeup' && s.key !== 'cos:makeup').sort((a, b)=>(a.key === 'monster') - (b.key === 'monster'))   // (Aliens & monsters: the last of its group)
      .map(s=>({...s, sec:s.kind === 'tat' || s.key === 'tattoos' ? 'skin' : (OWN[s.key] || [s.sec])[0]}));
     if (mk || lp) mine.push({...(mk || lp), key:'cos:makeup', sec:'head', label:mk?.label || lp.label, ...(mk && lp ? {join:lp} : {})});   // (one grid: ours and the others')
+    if (M) CHROME.forEach((key, g)=>{ if (chromeOf(h, n, g).length) out.push({key, sec:'chrome', label:placeName(h, key), kind:'chrome', g, view:CHROME_VIEW[g]}); });
     if (M) {
       const P = M.P, placed = new Set();
       P.places.forEach((p, i)=>{
@@ -172,6 +188,7 @@
   }
   function cards(A, h, n, s, own) {
     if (!s) return [];
+    if (s.kind === 'chrome') return plan(h, n) ? chromeCards(A, h, n, s.g) : [];
     if (s.kind === 'x') { const M = plan(h, n); if (!M) return []; const on = lit(A, h, n); return (M.by[s.xp] || []).map(c=>xCard(n, c, on)); }
     if (s.join) return [...own(s), ...own(s.join).map(c=>({...c, slot:s}))];
     if (s.key === 'animals') { const P = parts(h); return own(s).filter(c=>c.act !== 'lkbLook' && !(c.ani?.how?.writer === 'wearNow' && P?.byCode?.has(String(c.ani.how.want?.on?.[0]?.[0] || '')))); }   // (what his list has stays there)
@@ -255,11 +272,12 @@
   const ownCode = (c, id) => [c.code, c.v?.id, c.o?.id, c.tat?.o?.id, ...(c.lp?.kits || [])].some(y=>String(y || '').toLowerCase() === id);
   function ownFound(A, h, n, all, q) {
     const x = hexOf(q), words = fold(q).split(/\s+/).filter(Boolean), out = [];
-    for (const o of all) if (o.kind !== 'x') for (const c of A.cards(h, n, o)) if (x ? ownCode(c, x.id) : ownHit(h, c, o, words)) out.push({...c, slot:o});
+    for (const o of all) if (o.kind !== 'x' && !(x && o.kind === 'chrome')) for (const c of A.cards(h, n, o)) if (x ? ownCode(c, x.id) : ownHit(h, c, o, words)) out.push({...c, slot:o});      // (a code finds its card in the list itself)
     return out;
   }
 
   // ---- the rail ---------------------------------------------------------------------------------------------------------------------
+  const picAt = (h, href) => `<svg viewBox="0 0 256 256" aria-hidden="true"><image href="${h.esc(href)}" width="256" height="256" preserveAspectRatio="xMidYMid meet" decoding="async"/></svg>`;      // (a picture of its own: the Chrome section)
   const picOf = (h, c) => `<svg viewBox="0 0 256 256" aria-hidden="true"><image href="${h.esc(data()?.card?.(c) || '')}" width="256" height="256" preserveAspectRatio="xMidYMid meet" decoding="async"/></svg>`;
   function rail(A, h, n, all) {
     if (!live(h) || !Array.isArray(all) || !all.some(s=>s.kind === 'x') && !all.wait) return null;
@@ -279,15 +297,15 @@
     for (const s of all) { if (s.hide) continue; if (!secs.has(s.sec)) secs.set(s.sec, []); secs.get(s.sec).push(s); }
     for (const [sec, list] of secs) {
       const rows = list.map(s=>{ const xs = s.kind === 'x' ? M?.by[s.xp] || [] : null;
-        return {s, k:hits ? hits.get(s.key) || 0 : xs ? xs.length : cardsOf(s).length, d:xs ? litPlace.has(s.xp) : cardsOf(s).some(c=>c.on), first:xs?.[0] || null}; }).filter(r=>r.k || r.s.key === S0.slot || hits);
+        return {s, k:hits ? hits.get(s.key) || 0 : xs ? xs.length : cardsOf(s).length, d:xs ? litPlace.has(s.xp) : cardsOf(s).some(c=>c.on), first:xs?.[0] || null, own:s.kind === 'chrome' ? cardsOf(s)[0]?.pic || '' : ''}; }).filter(r=>r.k || r.s.key === S0.slot || hits);
       if (!rows.length) continue;
-      const shut = F['g:' + sec] !== true && !(hits && rows.some(r=>r.k)), dot = rows.some(r=>r.d), here = cur?.sec === sec, gpic = rows.find(r=>r.first)?.first;
+      const shut = F['g:' + sec] !== true && !(hits && rows.some(r=>r.k)), dot = rows.some(r=>r.d), here = cur?.sec === sec, gpic = rows.find(r=>r.first)?.first, gown = rows.find(r=>r.own)?.own;
       out += `<div class="nlp-group${shut ? ' shut' : ''}${here ? ' here' : ''}" id="nlp-g-${e(sec)}"><h3 class="nlp-gh"><button type="button" class="nlp-ghb" id="nlp-gh-${e(sec)}" data-action="nlpGroup" data-g="${e(sec)}" aria-expanded="${!shut}">`
-        + `<i class="nlp-pic${gpic ? ' ph' : ''}">${gpic ? picOf(h, gpic) : A.ico(h, A.slotIcon(rows[0].s))}${shut && dot ? '<i class="nlp-dot" aria-hidden="true"></i>' : ''}</i><span>${e(groupName(h, sec))}${shut && here ? `<em>${e(cur.label)}</em>` : ''}</span>${h.icon('chevron', 'nlp-chev')}</button></h3>`;
-      if (!shut) out += `<div class="nlp-rows" role="group" aria-labelledby="nlp-gh-${e(sec)}">` + rows.map(({s, k, d, first})=>{
-        const sel = s.key === S0.slot && !q && S0.filt !== 'fav', pic = first ? picOf(h, first) : A.ico(h, A.slotIcon(s));
+        + `<i class="nlp-pic${gpic || gown ? ' ph' : ''}">${gpic ? picOf(h, gpic) : gown ? picAt(h, gown) : A.ico(h, A.slotIcon(rows[0].s))}${shut && dot ? '<i class="nlp-dot" aria-hidden="true"></i>' : ''}</i><span>${e(groupName(h, sec))}${shut && here ? `<em>${e(cur.label)}</em>` : ''}</span>${h.icon('chevron', 'nlp-chev')}</button></h3>`;
+      if (!shut) out += `<div class="nlp-rows" role="group" aria-labelledby="nlp-gh-${e(sec)}">` + rows.map(({s, k, d, first, own})=>{
+        const sel = s.key === S0.slot && !q && S0.filt !== 'fav', pic = first ? picOf(h, first) : own ? picAt(h, own) : A.ico(h, A.slotIcon(s));
         return `<button type="button" class="lkb-slot nlp-row${sel ? ' on' : ''}${s.locked ? ' locked' : ''}${hits && !k ? ' nohit' : ''}" id="lkb-s-${e(s.key.replace(/[^a-z0-9_-]/gi, '-'))}" data-action="lkbSlot" data-slot="${e(s.key)}" aria-current="${sel}"${d ? ` title="${e(t(h, 'dotTip'))}"` : ''}>`
-          + `<span class="nlp-pic${first ? ' ph' : ''}">${pic}${d ? '<i class="nlp-dot" aria-hidden="true"></i>' : ''}</span><span class="lkb-sl">${e(s.label)}</span><span class="lkb-n">${k}</span></button>`;
+          + `<span class="nlp-pic${first || own ? ' ph' : ''}">${pic}${d ? '<i class="nlp-dot" aria-hidden="true"></i>' : ''}</span><span class="lkb-sl">${e(s.label)}</span><span class="lkb-n">${k}</span></button>`;
       }).join('') + `</div>`;
       out += `</div>`;
     }
@@ -323,6 +341,7 @@
     const shown = list.slice(0, STEP + (S0.more || 0)), left = list.length - shown.length;
     const notes = [];
     if (!q && !fav && s?.key === 'x:gloves') notes.push(t(h, 'noteGloves'));
+    const ch = !q && !fav && s?.kind === 'chrome'; if (ch && !n && s.g < 2) notes.push(t(h, 'chromeHer'));
     if (!q && !fav && s?.sec === 'animals') notes.push(t(h, s.key === 'x:animal-full-bodies' ? 'noteAnimalFull' : 'noteAnimal'));
     if (!list.length && !(fav && wins.length)) notes.push(all.wait && !q ? t(h, 'listWait') : fav ? A.w('noneFav') : shut ? t(h, 'noteShut') : t(h, 'noteNone'));
     const dots = !q && !fav && !!s && s.kind !== 'x' && !s.join && !!F.dotKind?.(s);
@@ -334,6 +353,7 @@
       + (S0.stack ? `<p class="lkb-note nlp-note" id="nlp-stack-note" role="status">${e(t(h, 'stackNote'))}</p>` : '')
       + (S.said && S.said.n === n ? `<p class="lkb-note nlp-note nlp-said" id="nlp-said" role="status">${e(S.said.text)}</p>` : '')
       + (wins.length ? `<div class="lkb-chips nlp-favwins" id="nlp-favwins" role="group" aria-label="${e(A.w('favs'))}">${wins.map((x, i)=>`<button type="button" class="lkb-chip nlp-chip" id="nlp-fw-${i}" data-action="nlwOpen" data-win="${e(x.win)}" data-arg="${e(x.arg)}">${A.star(true)}<span>${e(x.name(h))}</span><b>${x.k}</b></button>`).join('')}</div>` : '')
+      + (ch && n && s.g < 2 ? `<div class="lkb-chips nlp-chips nlp-chrome"><button type="button" class="lkb-chip nlp-chip on" id="nlp-set" data-action="nlpSet"${h.blocked?.() ? ' disabled' : ''}>${e(t(h, 'chromeSet'))}</button></div>` : '')
       + (F.extra?.(s, q) || '') + grid;
   }
   const placeOf = (all, c) => all.find(s=>s.xp === c.place) || {key:c.key, sec:c.sec, label:c.T?.places?.[c.place]?.label || '', kind:'x', xp:c.place};
@@ -352,15 +372,15 @@
   // one card of the list: his picture (the place's icon under it: never an empty box), his name, the heart, "18+", "N IDs"; lit when worn
   function tile(A, h, n, c) {
     const e = h.esc, x = c.x, v = x.codes[c.k] || x.codes[0], fk = A.WHO_KEY[n] + ':' + c.fav, fav = A.favs().has(fk), off = !!h.blocked?.(), place = x.key;
-    const href = data()?.card?.(x) || '', bad = S.bad.has(href);
-    const key = [x.i, c.k, c.on, fav, off, lang(h), c.exact, n, c.other, bad].join('|'), had = S.tiles.get(key); if (had) return had;
+    const href = c.pic || data()?.card?.(x) || '', bad = S.bad.has(href);
+    const key = [x.i, c.k, c.on, fav, off, lang(h), c.exact, n, c.other, bad, c.pic || ''].join('|'), had = S.tiles.get(key); if (had) return had;
     const tip = `${placeName(h, place)}: ${v.name || c.name}\n0x${v.id.toUpperCase()}${c.other ? '\n' + t(h, 'otherCard') : ''}`, id = 'lkb-c-x-' + x.i + (c.exact !== undefined ? '-' + c.exact : '');
     const ico = A.ico(h, A.slotIcon({key:ALIAS[place] || place, kind:'wear', sec:x.sec}) || 'hanger');
-    const marks = (x.flags & 1 ? `<span class="nlp-18">18+</span>` : '') + (place !== FACES && x.n > 1 ? `<span class="nlp-ids">${e(t(h, 'ids', {n:x.n}))}</span>` : '');
+    const marks = (x.flags & 1 ? `<span class="nlp-18">18+</span>` : '') + (place !== FACES && x.n > 1 && !c.pic ? `<span class="nlp-ids">${e(t(h, 'ids', {n:x.n}))}</span>` : '');
     const code = '0x' + v.id.toUpperCase();
     const raw = c.on ? `<span class="lkg-raw lkb-raw"><code>${e(code)}</code><button type="button" class="lkg-rawcopy" data-action="lkbCopyId" data-id="${e(code)}" title="${e(h.t('wnCopyId'))}" aria-label="${e(`${h.t('wnCopyId')}: ${c.name}`)}">${h.icon('copy')}</button></span>` : '';
-    const html = `<div class="lkb-tile nlp-tile${c.on ? ' chosen' : ''}" id="nlp-t-${x.i}${c.exact !== undefined ? '-' + c.exact : ''}" data-cat="${e(x.cat)}"><button type="button" class="lkb-pick" id="${id}" data-action="nlpPress" data-i="${x.i}"${c.exact !== undefined ? ` data-k="${c.exact}"` : ''} aria-pressed="${!!c.on}"${off ? ' disabled' : ''} title="${e(tip)}">`
-      + `<span class="lkb-art nlp-art${bad ? ' bad' : ''}"><span class="lkb-ph" aria-hidden="true">${ico}</span>${bad ? '' : picOf(h, x)}</span><small>${e(c.name)}</small></button>`
+    const html = `<div class="lkb-tile nlp-tile${c.on ? ' chosen' : ''}" id="nlp-t-${x.i}${c.exact !== undefined ? '-' + c.exact : ''}" data-cat="${e(x.cat)}"><button type="button" class="lkb-pick" id="${id}" data-action="nlpPress" data-i="${x.i}"${c.exact !== undefined ? ` data-k="${c.exact}"` : ''}${c.pic ? ' data-seen="1"' : ''} aria-pressed="${!!c.on}"${off ? ' disabled' : ''} title="${e(tip)}">`
+      + `<span class="lkb-art nlp-art${bad ? ' bad' : ''}"><span class="lkb-ph" aria-hidden="true">${ico}</span>${bad ? '' : c.pic ? picAt(h, c.pic) : picOf(h, x)}</span><small>${e(c.name)}</small></button>`
       + A.starBtn(h, fk, c.name)
       + (marks ? `<span class="nlp-marks">${marks}</span>` : '') + (raw ? `<span class="lkb-cfoot">${raw}</span>` : '') + `</div>`;
     if (S.tiles.size > 4000) S.tiles.clear();
@@ -379,11 +399,11 @@
 
   // ---- a press --------------------------------------------------------------------------------------------------------------------------
   const say = (n, text) => { S.said = text ? {n, text} : null; };
-  async function press(h, n, card, k) {
+  async function press(h, n, card, k, more = {}) {
     const A = api(); if (!A || !h || !card) return {ok:false, why:''};
     n = n === 1 ? 1 : 0;
     if (A.S.n !== n) window.LookBuilder?.side?.(n);
-    const kk = Number.isInteger(k) && card.codes[k] ? k : undefined, off = kk === undefined && lit(A, h, n).has(card.i), o = {stack:!!A.S.stack};
+    const kk = Number.isInteger(k) && card.codes[k] ? k : undefined, off = kk === undefined && lit(A, h, n).has(card.i), o = {stack:!!A.S.stack, ...more};
     return go(A, h, n, card, kk, off, o);
   }
   async function go(A, h, n, card, k, off, o = {stack:!!A.S.stack}) {
@@ -410,10 +430,11 @@
       case 'nlpPress': { if (h.blocked?.()) return true; const c = byI(h, d.i); if (!c) return true;
         const k = d.k !== undefined && d.k !== '' && Number.isInteger(Number(d.k)) ? Number(d.k) : undefined, worn = lit(A, h, n), off = k === undefined ? worn.has(c.i) : worn.get(c.i) === k, id = el?.id || '';
         lightNow(el, !off, !!A.S.stack);
-        const work = () => { const p = go(A, h, n, c, k, off); A.redraw(); refocus(id); void p.then(()=>{ A.redraw(); refocus(id); }, ()=>A.redraw()); };   // (lit at once: S.pend)
+        const work = () => { const p = go(A, h, n, c, k, off, {stack:!!A.S.stack, ...(d.seen ? {seen:true} : {})}); A.redraw(); refocus(id); void p.then(()=>{ A.redraw(); refocus(id); }, ()=>A.redraw()); };   // (lit at once: S.pend)
         // (in the browser the lit card is painted first, in the next frame; the putting on and the new drawing come after it)
         if (el?.isConnected === true && typeof requestAnimationFrame === 'function') requestAnimationFrame(()=>setTimeout(work, 0)); else work();
         return true; }
+      case 'nlpSet': void chromeSet(h).then(()=>refocus('nlp-set')); return true;
       case 'nlpStrip': { if (h.blocked?.()) return true; const r = window.PartWear?.strip?.(A, h, n); say(n, r && r.ok === false && r.why || ''); A.redraw(); refocus('lkb-c-x-strip'); return true; }
       case 'nlpRawOff': { const id = String(d.id || ''); A.step(l=>{ l.raw = (l.raw || []).filter(r=>r[0] !== id); }); A.redraw(); return true; }   // (a piece of an older draft)
       case 'nlpGroup': { const g = String(d.g || ''), F = folds(); only(g, F['g:' + g] !== true); A.redraw(); railView(h); h.find?.('#nlp-gh-' + g)?.focus?.({preventScroll:true}); return true; }

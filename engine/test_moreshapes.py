@@ -441,6 +441,32 @@ try:
     check(ask('again')[0] == 200 and ask('shape/' + n0)[0] == 200, 'Try again: asked for at once, and there')
     M.BAD_WAIT = 0.0
 
+    # ---- 2026-12-25 the prints and the colours of the parts: their lists come without credit lines, and the files of their shapes keep what they need
+    for kind, name, keys in (('prints', 'prints.json', {'pictures', 'inks', 'items'}), ('parts', 'partcolours.json', {'items', 'shapes', 'odd'})):
+        code, body, ctype = ask(kind)
+        whole = json.loads((HERE / 'others' / name).read_text(encoding='utf-8'))
+        check(code == 200 and 'json' in ctype and json.loads(body) == {k: whole[k] for k in keys} and 'GTATor' in str(whole['about']) + str(whole.get('about')) or kind == 'prints' and code == 200 and set(json.loads(body)) == keys,
+              'the list of the %s: answered, without the credit lines of its file' % kind, (code, sorted(json.loads(body))))
+        check(M.answer('/api/stage3d/more/' + kind, '10.0.0.5', OK_H, tmp)[0] == 403, 'the list of the %s: only for this computer' % kind)
+    n1 = NAMES[2]
+    file = tmp / M.FOLDER / 'shape' / (n1 + '.gz')
+    file.unlink(missing_ok=True)
+    kept = lambda: set(M._glb_parts(ask('shape/' + n1)[1])[0]['meshes'][0]['primitives'][0]['attributes'])      # noqa: E731
+    M._SECOND, M._MARKS = frozenset(), frozenset()
+    plain, n_ask = kept(), len(SEEN)
+    check(not plain & {'TEXCOORD_1', '_COLOR0', 'TANGENT'} and kept() == plain and len(SEEN) == n_ask, 'a shape without prints and parts: small, and kept', sorted(plain))
+    M._MARKS = frozenset({n1})
+    check(kept() == plain | {'_COLOR0'} and len(SEEN) == n_ask + 1, 'its parts have colours: the file kept from before is loaded once more, with the marks', (sorted(kept()), len(SEEN) - n_ask))
+    M._SECOND = frozenset({n1})
+    check(kept() == plain | {'_COLOR0', 'TEXCOORD_1'} and len(SEEN) == n_ask + 2 and kept() == plain | {'_COLOR0', 'TEXCOORD_1'} and len(SEEN) == n_ask + 2, 'and a print on its second map: that one too, then it is kept', (sorted(kept()), len(SEEN) - n_ask))
+    file.unlink()
+    M._SECOND, M._MARKS = frozenset(), frozenset()
+    kept()
+    M._MARKS, NET['mode'] = frozenset({n1}), 'offline'
+    check(kept() == plain, 'no way to the page now: the piece shows as before, in one colour')
+    NET['mode'], M._SECOND, M._MARKS = 'ok', None, None
+    check(len(M._marks()) > 500 and len(M._second()) > 400 and M._marks() <= set(DOC['shapes']) and M._second() <= set(DOC['shapes']), 'the shapes of both lists are shapes of ours', (len(M._marks() - set(DOC['shapes'])), len(M._second() - set(DOC['shapes']))))
+
     # ---- the limit: the oldest used go first
     old = tmp / M.FOLDER / 'shape' / (NAMES[0] + '.gz')
     os.utime(old, (time.time() - 9999, time.time() - 9999))

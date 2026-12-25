@@ -1066,7 +1066,103 @@ def _own_card(it, inp, h, state):
         li = _list_item(inp, h, state)
         if li['way'] == 'npc':                           # (only by the game's record: a shop piece Wear it now can't put on stays as it is)
             return li
+    return _named_piece(it, h, state)
+
+
+def _named_piece(it, h, state):
+    """2026-12-25 (the owner, with a friend's code of the nightgown: 3FE6FCE8 was "a colour pattern, not a piece. Here is the piece: the game can't show this one, and nothing close", and
+    the code to copy led to the same card): a colour pattern of the clothes site that the big list has as a piece IS that piece, by its own code; and a piece nobody has the game's record
+    of names one that goes on in its place (_stand_in), as a code of the big list does. 945 of the 953 codes that said "nothing close" have one."""
+    import allparts
+    x = allparts.known(h, state) if it['template'] else None
+    if it['way'] == 'none':
+        got = _stand_in(h, it)
+        if got:
+            it['way'], it['use'] = got
+            it['why'] = None
+    k = allparts.known(h, state) if it['way'] in ('near', 'same') else None
+    if k and k['how'] == 'c' and k['place']:                 # (its shelf there: a nightgown is a dress, the clothes site's word was "Bottoms")
+        it['place'] = {'cat': k['place'], 'slot': it['place']['slot'], 'where': k['label']}
+    if x and x['how'] == 'c' and it['use']:
+        it['way'] = {'shop': 'same', 'npc': 'same', 'owned': 'near', 'other': 'near'}.get(it['way'], it['way'])       # (what goes on is another colour of it, or a piece like it)
+        it.update({'as': 'item', 'template': False, 'id': h, 'state': state or BASE, 'named': state is not None, 'colour': None, 'colours': [],
+                   'name': _name_of(h, None) or re.sub(r'\s*\([^()]*\)$', '', it['name'] or '') or x['name']})
     return it
+
+
+def _stand_in(h, it):
+    """(way, use) from the big list for a piece that can't go into a save: another colour of its shape that can ('same'), else the piece that list names for this code, else for another
+    colour of its shape ('near'); only what goes on the character it is made for. None: nothing."""
+    import allparts
+    import anywear as AW
+    m, r = _site_of(h)
+    rows = m['rows'] if m is not None else ()
+    kits = [h, *(x['id'] for x in rows if x['id'] != h)]
+    own = allparts.known(h)
+    hue = next((x['c'][0] for x in ((r,) if r else ()) + tuple(rows) if x and x['c']), None)       # (a colour pattern has none of its own: the first of its shape)
+    whos = [it['who']] if it.get('who') in (0, 1) else [0, 1]
+
+    def use(kit, st):
+        y = allparts.piece(kit, st)
+        if y is None or y['adult'] and not (own and own['adult']) or not any(AW.goes(AW.way(n, y['id'], y['state'])) for n in whos):
+            return None
+        import drawings
+        src = 'npc' if drawings.has(y['id']) and y['state'] in drawings.states(y['id']) else 'shop'
+        return {'id': y['id'], 'state': y['state'], 'src': src, 'name': y['name'] or it.get('name') or '', 'c': []}
+
+    for kit in kits:
+        x = allparts.known(kit)
+        u = use(kit, x['state']) if x and x['how'] == 'g' else None
+        if u:
+            return 'same', u
+    for kit in kits:
+        y = allparts.near(kit)
+        u = y and next((u for u in (use(*v) for v in _by_colour(*y['near'], hue)) if u), None)
+        if u:
+            return 'near', u
+    # no list names one (14 shapes: blouses, work shorts, V-necks, a doctor's coat ...): a piece of the same shelf for this character, the closest colour
+    kind = (m['type'] or m['name']) if m is not None else ''
+    place = next((x for w, x in SHELF if kind.startswith(w)), None)
+    if place and it.get('who') in (0, 1):
+        import allparts_data as D
+        best = []
+        for c in D.CARDS:
+            if D.PLACES[c[0]][0] == place and c[4] in ('lb', 'jb')[it['who']] and not c[5] & 5:
+                k, st = allparts.start_code(c)[:8], allparts.start_code(c)[8:]
+                best += [(d, k2, s2) for d, k2, s2 in _by_colour(k, st, hue, True)[:1]]
+        for _, k, st in sorted(best):
+            u = use(k, st)
+            if u:
+                return 'near', u
+    return None
+
+
+SHELF = (('tshirt', 'x:t-shirts'), ('tanktop', 'x:tank-tops'), ('shirt', 'x:shirts'), ('hoodie', 'x:hoodies'), ('sweatshirt', 'x:sweatshirts'), ('jacket', 'x:jackets'), ('coat', 'x:coats'), ('vest', 'x:vests'),
+         ('shorts', 'x:shorts'), ('pants', 'x:pants'), ('skirt', 'x:skirts'), ('dress', 'x:dresses'), ('armortorso', 'x:body-armour'), ('armorleg', 'x:leg-armour'), ('boots', 'x:boots'), ('shoes', 'x:shoes'))
+
+
+def _by_colour(kit, st, hue, far=False):
+    """[(piece, state)]: the versions of the card a piece of the big list stands on, the closest to a colour ('#rrggbb') first; without a colour that piece alone. (The pink nightgown: the
+    light pink T-shirt dress, not the grey one.) far: [(how far its colour is, piece, state)]"""
+    import allparts_data as D
+    if not _CARDS:
+        for c in D.CARDS:
+            for i in range(0, len(c[8]), 6):
+                _CARDS.setdefault(('%08x' % c[8][i], c[8][i + 1]), c)
+    c = _CARDS.get((kit, D.STATES.index(st))) if hue and st in D.STATES else None
+    rgb = lambda x: [int(x[i:i + 2], 16) for i in (0, 2, 4)]                              # noqa: E731
+    if c is None:
+        return [(1e9, kit, st)] if far else [(kit, st)]
+    want, out = rgb(hue.lstrip('#')), []
+    for i in range(0, len(c[8]), 6):
+        v, tone = c[8][i:i + 6], D.TONES[c[8][i + 3]].split(',')[0]
+        if tone and not v[5] & 384 and v[5] & 7 < 3:                                     # (not one shoe of a pair, not a form the game does not use)
+            out.append((sum((a - b) ** 2 for a, b in zip(rgb(tone), want)), ('%08x' % v[0], D.STATES[v[1]]) != (kit, st), i, '%08x' % v[0], D.STATES[v[1]]))
+    out.sort()
+    return ([(d, k, s) for d, *_, k, s in out] or [(1e9, kit, st)]) if far else [(k, s) for *_, k, s in out] + [(kit, st)]
+
+
+_CARDS = {}
 
 
 def _set(nth, kits, code, name='', look=None, look_name=None, gone=False, problem='', parts=(), npc=None):

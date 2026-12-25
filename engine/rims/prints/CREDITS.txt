@@ -1,0 +1,3 @@
+Pictures in this folder: the game's own prints on its clothes, as XENO Custom Build (https://build.xenoking.com) by XENO (XenoKing) has them.
+They show Grand Theft Auto VI content, (c) Rockstar Games / Take-Two Interactive, and are not under the GPL. Used in the AstraXO GTA VI Save Editor
+with XENO's permission (given to its owner on 2026-12-17 and 2026-12-23), credited in NOTICE.md and README.md. Made smaller by tools/print_pictures.py.

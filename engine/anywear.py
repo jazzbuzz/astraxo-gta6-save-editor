@@ -415,6 +415,11 @@ def split(raw, wearnow, parts=None, barber=None, cosmetics=None, npcwear=None, b
                 codes = _codes(raw, who)
                 was = emptied(who) if emptied else ()
                 back = [p for p in EMPTY if (codes.get(p) == [] or codes.get(p) is None and p in was) and p not in mine and p not in bald]
+                # (2026-12-25 the very face that is on already is no new one: the clean chin it came with stays. The own beard and lashes came back on Bones' face with
+                # every second change)
+                face_on = (codes.get(HC.HEAD) or [''])[0]                              # (somebody else's; the own face asked again gives back what is missing, as before)
+                if not gone and face_on and not HC.own(who, face_on) and face_on in {x[0] for x in seats_new if x[2] == HC.HEAD}:
+                    back = []
             empty = [p for p in bald if p not in mine]
         if not bodies and any(p == '37ffddaf' for _, _, p, _, _ in seats_new):
             heads_off = [p for p in _foreign(raw, who) if p == '864b03ae']
@@ -603,7 +608,21 @@ def way(n, it, st, cat=None):
         if why is None and st2 != x[0] and W.way_of(n, k2, st2) != st2:
             why = 'unknown_state'
         return 'shop' if why is None else 'shop:' + why
-    return 'no_data'
+    # 2026-12-25 (the owner, about the clothes of the site he knows: "add them"): what other characters wear and npcwear has the drawing data of goes on the body it is made for
+    if st2 in _npc_pieces(n).get(k2, ()):
+        return 'npc'
+    return 'shop:wrong_body' if k2 in _npc_pieces(1 - n) else 'no_data'
+
+
+_NPCW = {}
+
+
+def _npc_pieces(n):
+    """{piece: its ways of being worn} of the clothes of other characters that npcwear can put on character n (npcwear.offers)"""
+    if n not in _NPCW:
+        import npcwear as NW
+        _NPCW[n] = {p['kit']: frozenset([p['base'], *(p.get('states') or ())]) for p in NW.offers()['characters'][WHO[n]]}
+    return _NPCW[n]
 
 
 def _list_place(it, st):

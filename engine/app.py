@@ -116,7 +116,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.5.0'
+VERSION = '2.6.0'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -12440,7 +12440,7 @@ class H(BaseHTTPRequestHandler):
             LAST_SEEN['t'] = time.time()
             STATE_ASKED.set()
             return self._send(200, public_state())
-        if path.startswith(('/pic/p/', '/pic/o/', '/pic/gt/', '/pic/x/', '/pic/n/', '/pic/i/', '/pic/j/')):    # 2026-12-23 Custom Build: a piece's exact picture (engine/allparts.py names and checks it)
+        if path.startswith(('/pic/p/', '/pic/o/', '/pic/gt/', '/pic/x/', '/pic/n/', '/pic/i/', '/pic/j/', '/pic/pr/')):    # 2026-12-23 Custom Build: a piece's exact picture (engine/allparts.py names and checks it)
             import allparts
             data = allparts.picture(path)
             if data or not path.startswith('/pic/o/'):       # (/pic/o/ is also the owner's own outfit pictures, below: OUTFIT_ROUTE)
@@ -13045,6 +13045,14 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.6.0': [   # 2026-12-25 (the owner: "a Chrome section for all the Chromes", "Draw them exactly", "add them all", "It should show any tattoo I put with code")
+        ('New', 'A Chrome section in Custom Build: 19 jeans with the crosses, the Chrome tops and more in the same style (Trial).'),
+        ('New', 'The 3D figure shows the real prints, front and back: crosses, logos, letters, tie-dye and camouflage.'),
+        ('New', 'Shop clothes in their real colours on the figure: white soles, laces, belts, collars, cap fronts and lenses.'),
+        ('New', 'Over 5,000 more pieces and colours, such as hats, sunglasses, pants and tops (Trial), and over 900 more tattoos (Trial).'),
+        ('Fixed', 'Tattoos you add with a code show on the body and in your list. No more holes at the hips, in torn jeans or sandals.'),
+        ('Improved', 'Paste a code: if the game can’t show that piece, the tool names the closest one that shows. One press puts it on.'),
+    ],
     '2.5.0': [   # 2026-12-25 Lite mode (the owner: "a light version for our tool ... for low-end PCs", "the real PS5 logo and real Xbox logo")
         ('New', 'Lite mode for slower PCs: no animations, no music, a simple look. The 3D figure, the sliders and the outfits work as before.'),
         ('New', 'Switch Lite mode at the top of the window, on the start screen or in the left menu. The tool remembers your choice.'),
@@ -13581,6 +13589,35 @@ WHATS_NEW = {
 # 2026-12-23 (first-time users: the What's new window stayed English in every language): the notes of a version in the page's
 # other nine languages, line for line as in WHATS_NEW (no credits). A version without them shows its English notes.
 WHATS_NEW_WORDS = {
+    '2.6.0': {
+        'zh': ['自定义角色新增 Chrome 分区：19 条十字架牛仔裤、Chrome 上衣和更多同风格的衣服（试用）。', '3D 人物现在显示真实的印花，正面和背面都有：十字架、标志、字母、扎染和迷彩。',
+               '商店的衣服在人物上显示真实颜色：白色鞋底、鞋带、腰带、衣领、帽子正面和镜片。', '新增 5,000 多件物品和颜色，例如帽子、墨镜、裤子和上衣（试用），还有 900 多个新纹身（试用）。',
+               '用代码添加的纹身会显示在身体上和你的列表里。臀部、破洞牛仔裤和凉鞋处不再出现破洞。', '粘贴代码：如果游戏无法显示该物品，工具会告诉你最接近且能显示的一件，点一下就能穿上。'],
+        'zh-TW': ['自訂角色新增 Chrome 分區：19 條十字架牛仔褲、Chrome 上衣和更多同風格的衣服（試用）。', '3D 人物現在顯示真實的印花，正面和背面都有：十字架、標誌、字母、紮染和迷彩。',
+                  '商店的衣服在人物上顯示真實顏色：白色鞋底、鞋帶、腰帶、衣領、帽子正面和鏡片。', '新增 5,000 多件物品和顏色，例如帽子、墨鏡、褲子和上衣（試用），還有 900 多個新紋身（試用）。',
+                  '用代碼加入的紋身會顯示在身體上和你的清單裡。臀部、破洞牛仔褲和涼鞋處不再出現破洞。', '貼上代碼：如果遊戲無法顯示該物品，工具會告訴你最接近且能顯示的一件，點一下就能穿上。'],
+        'ja': ['カスタムビルドに Chrome コーナーを追加：十字架のジーンズ 19 本、Chrome のトップス、同じスタイルの服（お試し）。', '3D の人形に本物のプリントが出ます。前も後ろも：十字架、ロゴ、文字、タイダイ、迷彩。',
+               'お店の服が人形でも本物の色に：白い靴底、靴ひも、ベルト、えり、キャップの前面、レンズ。', '帽子、サングラス、パンツ、トップスなど 5,000 以上のアイテムと色（お試し）、タトゥー 900 以上（お試し）を追加しました。',
+               'コードで追加したタトゥーが体とリストに出ます。腰、ダメージジーンズ、サンダルの穴もなくなりました。', 'コードの貼り付け：ゲームが表示できないものなら、表示できる一番近いものを教えます。ボタン一つで着せられます。'],
+        'ko': ['커스텀 빌드에 Chrome 코너 추가: 십자가 청바지 19벌, Chrome 상의, 같은 스타일의 옷(시험판).', '3D 모형에 진짜 프린트가 앞뒤로 나와요: 십자가, 로고, 글자, 타이다이, 위장 무늬.',
+               '상점 옷이 모형에서도 진짜 색으로 보여요: 흰 밑창, 신발끈, 벨트, 옷깃, 모자 앞면, 렌즈.', '모자, 선글라스, 바지, 상의 등 아이템과 색상 5,000개 이상(시험판), 타투 900개 이상(시험판)이 추가됐어요.',
+               '코드로 넣은 타투가 몸과 목록에 보여요. 엉덩이, 찢어진 청바지, 샌들에 구멍이 더는 생기지 않아요.', '코드 붙여넣기: 게임에 나오지 않는 아이템이면 나오는 것 중 가장 비슷한 것을 알려 줘요. 한 번 누르면 입혀요.'],
+        'es': ['Sección Chrome en Custom Build: 19 vaqueros con las cruces, los tops Chrome y más ropa del mismo estilo (prueba).', 'La figura 3D muestra los estampados reales, por delante y por detrás: cruces, logotipos, letras, tie-dye y camuflaje.',
+               'La ropa de las tiendas con sus colores reales en la figura: suelas blancas, cordones, cinturones, cuellos, gorras y lentes.', 'Más de 5000 prendas y colores nuevos, como gorras, gafas, pantalones y tops (prueba), y más de 900 tatuajes nuevos (prueba).',
+               'Los tatuajes que añades con un código se ven en el cuerpo y en tu lista. Sin agujeros en caderas, vaqueros rotos ni sandalias.', 'Pega un código: si el juego no puede mostrar esa prenda, la herramienta te dice la más parecida que sí se ve. Con un clic te la pone.'],
+        'pt-BR': ['Seção Chrome no Custom Build: 19 jeans com as cruzes, os tops Chrome e mais roupas no mesmo estilo (teste).', 'A figura 3D mostra as estampas reais, na frente e atrás: cruzes, logotipos, letras, tie-dye e camuflagem.',
+                  'Roupas das lojas com as cores reais na figura: solas brancas, cadarços, cintos, golas, frente dos bonés e lentes.', 'Mais de 5.000 peças e cores novas, como bonés, óculos, calças e tops (teste), e mais de 900 tatuagens novas (teste).',
+                  'Tatuagens adicionadas com um código aparecem no corpo e na sua lista. Sem buracos no quadril, nos jeans rasgados e nas sandálias.', 'Cole um código: se o jogo não consegue mostrar a peça, a ferramenta diz qual é a mais parecida que aparece. Um clique veste.'],
+        'de': ['Chrome-Bereich in Custom Build: 19 Jeans mit den Kreuzen, die Chrome-Oberteile und mehr im gleichen Stil (Test).', 'Die 3D-Figur zeigt die echten Aufdrucke, vorne und hinten: Kreuze, Logos, Buchstaben, Batik und Tarnmuster.',
+               'Kleidung aus den Läden in echten Farben an der Figur: weiße Sohlen, Schnürsenkel, Gürtel, Kragen, Kappen und Gläser.', 'Über 5.000 neue Teile und Farben, zum Beispiel Mützen, Brillen, Hosen und Oberteile (Test), und über 900 neue Tattoos (Test).',
+               'Tattoos aus einem Code sind am Körper und in deiner Liste zu sehen. Keine Löcher mehr an Hüfte, zerrissenen Jeans und Sandalen.', 'Code einfügen: Kann das Spiel ein Teil nicht zeigen, nennt das Tool das ähnlichste, das zu sehen ist. Ein Klick zieht es an.'],
+        'fr': ['Une section Chrome dans Custom Build : 19 jeans avec les croix, les hauts Chrome et d’autres vêtements du même style (essai).', 'La figure 3D montre les vrais imprimés, devant et derrière : croix, logos, lettres, tie-dye et camouflage.',
+               'Les vêtements des boutiques dans leurs vraies couleurs : semelles blanches, lacets, ceintures, cols, casquettes et verres.', 'Plus de 5 000 pièces et couleurs en plus, comme des casquettes, lunettes, pantalons et hauts (essai), et plus de 900 tatouages (essai).',
+               'Les tatouages ajoutés avec un code se voient sur le corps et dans votre liste. Plus de trous aux hanches, jeans déchirés et sandales.', 'Collez un code : si le jeu ne peut pas montrer la pièce, l’outil indique la plus proche qui se voit. Un clic suffit pour la mettre.'],
+        'ru': ['Раздел Chrome в Custom Build: 19 джинсов с крестами, верх Chrome и другие вещи в том же стиле (тест).', '3D-фигура показывает настоящие принты спереди и сзади: кресты, логотипы, буквы, тай-дай и камуфляж.',
+               'Одежда из магазинов в настоящих цветах: белые подошвы, шнурки, ремни, воротники, кепки и линзы.', 'Больше 5000 новых вещей и цветов, например кепки, очки, брюки и верх (тест), и больше 900 новых татуировок (тест).',
+               'Татуировки по коду видны на теле и в вашем списке. Больше нет дыр на бёдрах, в рваных джинсах и сандалиях.', 'Вставьте код: если игра не может показать вещь, программа назовёт самую похожую из видимых. Одно нажатие — и она надета.'],
+    },
     '2.5.0': {
         'zh': ['面向较慢电脑的轻量模式：没有动画，没有音乐，外观简洁。3D 人物、滑块和套装照常使用。', '在窗口顶部、开始画面或左侧菜单里切换轻量模式。工具会记住你的选择。', '在较慢或繁忙的电脑上，从第二次启动起工具打开得更快：页面文件已经在你的电脑上。',
                '页面现在会用满整个窗口。在大屏幕上，所有内容都会大一点。', '开始画面显示真实的 PS5 和 Xbox，以及它们真正的标志。', '自定义角色：人物上的名字不再被“变回 Lucia”按钮遮住。'],

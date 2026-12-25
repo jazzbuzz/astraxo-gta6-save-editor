@@ -9,6 +9,7 @@ when nothing else of others is on.
 import collections
 import concurrent.futures as cf
 import glob
+import json
 import os
 import random
 import shutil
@@ -17,6 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import headcodes as HC
 import inks
+import others_data
 
 PASS, FAIL, BASE = [], [], '44e21c90'
 
@@ -45,16 +47,25 @@ def lists():
     import anywear as AW
     R = inks.rows()
     rows, places, shop = R['rows'], R['places'], [r for r in inks._list()['rows'] if r[4] in (1, 2)]
-    check(len(rows) == 3538 and len(shop) == 772 and len({r[0] for r in rows}) == 3538, 'the list: 3,538 tattoos beside the parlours\' 772', (len(rows), len(shop)))
+    check(len(rows) == 4493 and len(shop) == 772 and len({r[0] for r in rows}) == 4493, 'the list: 4,493 tattoos beside the parlours\' 772', (len(rows), len(shop)))      # (2026-12-25: 3,538 before)
     check(collections.Counter(r[4] for r in shop) == {1: 380, 2: 392}, 'the parlours\': 380 of Lucia, 392 of Jason')
     can = [r for r in rows if r[5]]
-    check(len(can) == 3313 and all(HC.record(r[0]) for r in can) and not any(HC.record(r[0]) for r in rows if not r[5]), 'can go on: exactly those with a drawing record', len(can))
+    check(len(can) == 4240 and all(HC.record(r[0]) for r in can) and not any(HC.record(r[0]) for r in rows if not r[5]), 'can go on: exactly those with a drawing record', len(can))
     bad = [r[0] for r in can for n in (0, 1) if AW.way(n, r[0], (HC.states(r[0]) or [BASE])[0]) != 'parts']
     check(not bad, 'each of them goes on Lucia and on Jason as a piece of its place', bad[:4])
     check(all(HC.place_of('lucia', r[0]) == places[r[3]] and places[r[3]] in HC.INK for r in can), 'its place is the list\'s, and one of the writer\'s')
     check(not [r for r in shop if inks.place(r[0])], 'the parlours\' tattoos have no such place: they are the character\'s own and stay')
     pics = AP._pics('j')
-    check(all(bool(r[6]) == (r[0] in pics) for r in rows) and sum(r[6] for r in can) > 3100, 'pictures: the list says which one has one', sum(r[6] for r in can))
+    check(all(bool(r[6]) == (r[0] in pics) for r in rows) and sum(r[6] for r in can) >= 4170, 'pictures: the list says which one has one', sum(r[6] for r in can))
+    # 2026-12-25 (the owner: "It should show any tattoo I put with code"): Bones, his five codes from Save Garage: each has its place on the skin, and its picture
+    put = json.load(open(os.path.join(others_data.FOLDER or others_data.folder(), 'inkplaces.json'), encoding='utf-8'))
+    B = ['2d3ce30b', 'cd07ec63', '7981f253', 'e7a05f8b', 'f53f0f66']
+    drawn = {k: [put['pictures'][r[1]] for r in put['items'].get(k, [])] for k in B}
+    ink = AP._pics('i')
+    check(all(drawn[k] and all(h in ink for h in drawn[k]) for k in B) and len(drawn['2d3ce30b']) > 30 and all(k in pics and inks.known(k) for k in B), 'the five tattoos of Bones have their places, their drawings and their cards', {k: len(v) for k, v in drawn.items()})
+    lost = [k for k, v in put['items'].items() for r in v if put['pictures'][r[1]] not in ink]
+    check(len(put['items']) >= 5258 and len(lost) <= 60, 'the drawings the figure asks for are here', (len(put['items']), len(lost), lost[:5]))
+    check(not {'515bc092', '17ac4f72', '5ac72b90', '89976e69', 'd78b3d56'} & {r[0] for r in rows}, 'a beard colour is no tattoo ("Tattoo with no name (515bc092)")')
     P = AP.parts(False)
     check(P['inks'] is R and not {r[0] for r in rows} & {'%08x' % v for c in P['cards'] for v in c[9][::6]}, 'the page gets them, none stands on a card of the list too')
     whole = few = 0
@@ -64,7 +75,7 @@ def lists():
         few += len(got) < len(t)
         if len({x[2] for x in got}) != len(got) or {x[0] for x in got} - set(t):
             check(False, 'a person brings one tattoo a place, only the own ones', (p, name))
-    check(whole >= 830 and few <= 10, 'the game\'s people bring their tattoos (840 have some; a second one at the same place stays out)', (whole, few))
+    check(whole >= 977 and few <= 6, 'the game\'s people bring their tattoos (983 have some; a second one at the same place stays out)', (whole, few))
 
 
 def one(path):
@@ -125,6 +136,7 @@ def one(path):
                     its = {x[0] for g in (*C.CL.GROUPS, 'outfit', 'worn') for x in P0.get(g) or ()} if row['now'] != 'own' else set()
                 except Exception:                                # noqa: BLE001 - no person of the table is on
                     its = set()
+                its = its or {k for g in CL.GROUPS for k in CL.OWN_LOOK[who][g] if HC.place_of(who, k) in HC.INK}      # (and Jason's own two come back to him)
                 hers = lambda v: sorted(x for x in v if HC.place_of(who, x[0]) not in gone or x[0] in its)       # noqa: E731
                 add(all(F[r] == keep(K0[r]) or sorted(F[r]) == hers(K0[r]) for r in K0 if r != C.PA.MAIN) and sorted(F[C.PA.MAIN]) in (sorted(keep(K0[C.PA.MAIN])), hers(K0[C.PA.MAIN])), 'and the looks are as before (but for a tattoo that was at one of these places)',
                     [('%08x' % r, [x for x in F[r] if x not in K0[r]], [x for x in K0[r] if x not in F[r]]) for r in K0 if F[r] != K0[r]][:3])
@@ -136,6 +148,40 @@ def one(path):
     return out
 
 
+def own_two(path):
+    """2026-12-25 Jason's own two tattoos (32fe9e34, b543c553) stand at places a tattoo by code can take: covered they go, uncovered they are back, also on another PC (no kept
+    copy); taken off on purpose they stay off and can go on again. The other tattoos and the make-up keep the place in the list they had in 2.5.0 (headcodes.put)."""
+    import test_stay_on as TS
+    from sgx import featurelib as fl
+    from sgx164 import charlooks as CL
+    out, name = [], '%s/%s' % (path.replace(os.sep, '/').split('/sessions/')[1].split('/')[0], os.path.basename(path))
+    b = open(path, 'rb').read()
+    look = lambda x: [[k for k, _ in r[2]] for r in CL.records(fl.Save(x).text(CL.LOOKS), 'jason')]      # noqa: E731
+    r0 = look(b)
+
+    def step(x, on, off):
+        A = TS.App()                                                    # (every step on a PC that has seen nothing of the ones before)
+        try:
+            got = A.prepare(x, {'wearNow': [{'inv': 1, 'on': [[i, (HC.states(i) or [BASE])[0]] for i in on], 'off': off}]})[0]
+            return got if isinstance(got, bytes) else None
+        finally:
+            shutil.rmtree(A.tmp, ignore_errors=True)
+    for own in ('32fe9e34', 'b543c553'):
+        if not all(own in r for r in r0):
+            continue
+        p = HC.place_of('jason', own)
+        x = next(r[0] for r in inks.rows()['rows'] if r[5] and r[0] != own and HC.place_of('jason', r[0]) == p and HC.body(r[0]) in ('', 'jason'))
+        on = step(b, [x], [])
+        out.append((on is not None and all(x in r and own not in r for r in look(on)), '%s: %s goes over his own %s' % (name, x, own), ''))
+        back = on and step(on, [], [x])
+        out.append((bool(back) and look(back) == r0, '%s: and his own %s is back in its place, without a kept copy' % (name, own), back and [(a, c) for a, c in zip(look(back), r0) if a != c][:1]))
+        off = step(b, [], [own])
+        out.append((bool(off) and not any(own in r for r in look(off)), '%s: his own %s comes off and stays off' % (name, own), ''))
+        again = off and step(off, [own], [])
+        out.append((bool(again) and [sorted(r) for r in look(again)] == [sorted(r) for r in r0], '%s: and goes on again' % name, ''))
+    return out
+
+
 def main(n):
     lists()
     S = saves(n)
@@ -144,6 +190,18 @@ def main(n):
         for rows in ex.map(one, S):
             for ok, what, detail in rows:
                 check(ok, what, detail)
+    ex2, own_rows = cf.ProcessPoolExecutor(max_workers=int(os.environ.get('INK_JOBS', '6'))), 0
+    with ex2 as ex:
+        for rows in ex.map(own_two, S[:6]):
+            own_rows += len(rows)
+            for ok, what, detail in rows:
+                check(ok, what, detail)
+    check(own_rows >= 16, 'his own two tattoos were tried on several saves', own_rows)
+    from sgx164 import charlooks as CL
+    ink = [r[0] for r in inks.rows()['rows'] if r[5]][::97]
+    base = [(k, BASE) for g in CL.GROUPS for k in CL.OWN_LOOK['jason'][g]]
+    bad = [k for k in ink if (lambda L: [HC.place_of('jason', q) in HC.INK and not HC.own('jason', q) or CL.group_of('jason', q) == 'body' for q, _ in L][-1])(HC.put('jason', base, HC.make('jason', k, None, True))) is not True]
+    check(not bad, 'a tattoo by code stands behind the body, as in 2.5.0', bad[:4])
     print('test_inks: %d passed, %d failed' % (len(PASS), len(FAIL)))
     return 1 if FAIL else 0
 

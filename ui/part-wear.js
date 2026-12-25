@@ -118,6 +118,20 @@
     if (p.place === FACE && l.face && Array.isArray(l.take) && l.take.join() === 'face') A.faceOn(l, '');              // (only the face of somebody was on)
     return '';
   }
+  // 2026-12-25 a top of the Chrome section has to be seen: what the character wears over it (a shirt, then a hoodie, then a jacket) comes off with the same press
+  // (and is on again when that top is pressed off, as with every other card: UNDER, per character {by: the top, off: what it took off, picks: the picks among them})
+  const LAYERS = ['025dd593', 'f3c4b861', '106d71ba', '022bd537'], UNDER = [null, null];
+  function seen(A, h, n, l, v) {
+    const slot = x => A.seat(h, n, x.id, x.state).slot || x.slot, at = LAYERS.indexOf(slot(v)); if (at < 0) return;
+    const was = UNDER[n], had = new Set(l.off || []), off = (was?.off || []).filter(x=>had.has(x)), picks = (was?.picks || []).filter(k=>!l.wear.some(w=>w[0] === k[0]));      // (one top after the other: the first one's stay in mind)
+    for (const x of A.worn(h, n).all) if (x.id !== v.id && LAYERS.indexOf(slot(x)) > at) { const k = l.wear.find(w=>w[0] === x.id); if (k) picks.push([...k]); A.takeOff(h, n, l, x.id); }
+    UNDER[n] = {by:v.id, off:[...off, ...(l.off || []).filter(x=>!had.has(x))], picks};
+  }
+  function under(A, h, n, l, ids) {
+    const U = UNDER[n]; if (!U || !ids.includes(U.by)) return;
+    const slot = k => A.seat(h, n, k[0], k[1]).slot; UNDER[n] = null; l.off = (l.off || []).filter(x=>!U.off.includes(x));
+    for (const k of U.picks) if (!l.wear.some(w=>w[0] === k[0] || slot(w) === slot(k))) l.wear.push(k);
+  }
   async function putCard(A, h, n, card, k, o = {}) {
     if (h.blocked?.()) return {ok:false, why:A.w('wait')};
     const me = A.wearData(h, n); if (me?.loading) { await me.wait; if (h.blocked?.()) return {ok:false, why:A.w('wait')}; }
@@ -136,7 +150,7 @@
     const mine = (A.worn(h, n)?.base || []).find(y=>y.id === v.id && y.state !== v.state);
     const its = mine && A.listAt(h, mine.id, mine.state);                                    // (a state the list does know is another card's: the ankle monitor over and under the trousers)
     if (its && its.v?.state !== mine.state) v = {...v, state:mine.state};
-    const step = A.step(l=>{ why = put(A, h, n, l, card, v, o); });
+    const step = A.step(l=>{ why = put(A, h, n, l, card, v, o); if (!why && o.seen) seen(A, h, n, l, v); });
     A.redraw();
     return why ? {ok:false, why:why === 'full' ? h.t('pcWhy_too_many') : say(A, h, n, why), step} : {ok:true, step};
   }
@@ -184,7 +198,7 @@
         const p = Object.keys(PART).find(k=>PART[k].includes(card.cat)), who = A.lookOf(h, n, l.face), all = window.NpcParts?.has?.(who) || ['face', 'hair', 'body'], left = (A.takeOf(h, n, who, true) || all).filter(k=>k !== p);
         if (left.length) l.take = left; else { A.faceOn(l, ''); l.dressed = false; }
       }
-    } });
+    } under(A, h, n, l, mine.map(x=>x.id)); });
     if (mine.some(x=>x.via === 'look')) A.ticks(h, n);
     A.redraw();
     return {ok:true, step};
@@ -306,5 +320,5 @@
     const look = out.code?.card?.look || ''; if (look && A.npcHas(n, look)) out.npc = look;
     return out;
   }
-  window.PartWear = Object.freeze({onNow, putCard, offCard, put, settle, strip, stripped, stripWords, dressAgain, figure, bodyOn, cosAt, AT, COS_AT, EYES, PART, COPY, reset:()=>T.clear()});
+  window.PartWear = Object.freeze({onNow, putCard, offCard, put, settle, strip, stripped, stripWords, dressAgain, figure, bodyOn, cosAt, AT, COS_AT, EYES, PART, COPY, reset:()=>{ T.clear(); UNDER.fill(null); }});
 })();

@@ -18,6 +18,11 @@ const YARD = path.join(ROOT, 'testdata', 'custom-build', 'yardstick.json'), LIST
 const NO_RECORD = path.join(ROOT, 'testdata', 'custom-build', 'no-record.json');
 // and the FIXED list of his pictures that are the very same picture as another file of his (tools/parts_pictures.py keeps one file of the two)
 const SAME_PIC = path.join(ROOT, 'testdata', 'custom-build', 'same-picture.json');
+// 2026-12-25 (the owner: "add them all"): what came to our list later, another FIXED list of codes: such a colour or card may stand beside his; every one of the yardstick must
+// still be there, in his order, start with the same version and show the same picture
+const LATER = path.join(ROOT, 'testdata', 'custom-build', 'added-2026-12-25.json');
+// a card with a name of the owner's own wish (2026-12-25: "the Chrome genes ... I can't find it")
+const NAMED = {pantsjeans_mr1_011_loose_mw_long_full: 'Chrome Hearts jeans (black crosses)'};
 const BASE = '44e21c90';
 // his section titles -> our group keys (tools/gen_allparts.py SECTION)
 const SECTION = {'Head': 'head', 'Masks & headgear': 'masks', 'Bodies & monsters': 'monsters', 'Tops': 'tops', 'Bottoms & feet': 'bottoms', 'Armour & gear': 'gear',
@@ -33,7 +38,8 @@ const LEFT_OUT = [
 ];
 const PICS = path.join(ROOT, 'engine', 'rims', 'parts');
 let picFiles = null;
-const havePic = pic => (picFiles || (picFiles = new Set(fs.existsSync(PICS) ? fs.readdirSync(PICS) : []))).has(pic + '.webp') || !fs.existsSync(PICS);
+const DRAWN = path.join(ROOT, 'engine', 'rims', 'drawn');      // (or our own figure's picture of the version it starts with)
+const havePic = pic => (picFiles || (picFiles = new Set([PICS, DRAWN].flatMap(d => (fs.existsSync(d) ? fs.readdirSync(d) : []))))).has(pic + '.webp') || !fs.existsSync(PICS);
 const code = (id, state) => (!state || state === BASE ? id : id + ':' + state);
 
 function ours() {
@@ -60,7 +66,7 @@ function shutOf(D, n) {
   return out;
 }
 const MOVED = 14;
-function compare(yard, O, n, max, none = new Set(), same = new Map(), files = null) {
+function compare(yard, O, n, max, none = new Set(), same = new Map(), files = null, later = new Set()) {
   const shut = O.raw ? shutOf(O.raw, n) : new Set(), moved = [];
   const errs = [], left = [], say = (kind, text) => errs.push([kind, text]);
   // his: sections, categories, cards (left out on purpose taken away first)
@@ -80,8 +86,13 @@ function compare(yard, O, n, max, none = new Set(), same = new Map(), files = nu
   const mine = [];
   O.P.places.forEach((pl, at) => {
     const cards = O.P.cards.filter(c => c.place === at && !(c.flags & 4) && O.fits(c, n, false));   // (flag 4: never on the shelf, as on the page)
+    // (what came later is taken away before the comparison; a card of only later versions is counted, not compared)
     if (cards.length) mine.push({key: pl.sec, cat: pl.label, cards: cards.map(c => ({name: O.text ? O.text(c) : c.label, art: c.pic ? code(c.pic.slice(0, 8), c.pic.slice(8)) : '', pic: c.pic || '', file: c.model, start: typeof c.start === 'string' ? c.start : (x => code(x.id, x.state))(c.codes[c.start] || c.codes[0]), ids: c.codes.map(x => code(x.id, x.state))}))});
   });
+  const drawnToo = files ? mine.flatMap(M => M.cards.filter(m => !m.pic || !(files(m.pic) || files(m.start.replace(':', '') + (m.start.length > 8 ? '' : BASE)))).map(m => `${M.cat} "${m.name}" ${m.pic || 'none'}`)) : [];   // (every card has its picture file: never an empty box)
+  if (drawnToo.length) say('picture file', `${drawnToo.length} cards without a picture, e.g. ${drawnToo.slice(0, max).join('; ')}`);
+  let newCards = 0, newIds = 0;
+  for (const M of mine) M.cards = M.cards.filter(m => { const old = m.ids.filter(x => !later.has(x)); newIds += m.ids.length - old.length; m.ids = old; if (!old.length) newCards++; return old.length > 0; });
   // 1. the sections, in order
   const order = list => list.reduce((a, x) => (a[a.length - 1] === x.key ? a : [...a, x.key]), []);
   const hs = order(his), ms = order(mine);
@@ -114,7 +125,7 @@ function compare(yard, O, n, max, none = new Set(), same = new Map(), files = nu
     const names = [], ids = [], starts = [], pics = [];
     for (const c of a) {
       const m = mk.get(k(c));
-      if (m.name !== c.name) names.push(`his "${c.name}" ours "${m.name}"`);
+      if (m.name !== c.name && m.name !== NAMED[c.file]) names.push(`his "${c.name}" ours "${m.name}"`);
       if (m.ids.join(' ') !== c.ids.join(' ')) {
         const set = new Set(m.ids), lost = c.ids.filter(x => !set.has(x)), plus = m.ids.filter(x => !c.ids.includes(x));
         ids.push(`"${c.name}": his ${c.ids.length}, ours ${m.ids.length}` + (lost.length ? `, missing ${lost.slice(0, 3).join(' ')}` : '') + (plus.length ? `, extra ${plus.slice(0, 3).join(' ')}` : '') + (!lost.length && !plus.length ? ', other order' : ''));
@@ -125,13 +136,11 @@ function compare(yard, O, n, max, none = new Set(), same = new Map(), files = nu
     }
     if (names.length) say('card text', `${where}: ${names.length} cards, e.g. ${names.slice(0, max).join('; ')}`);
     if (ids.length) say('card ids', `${where}: ${ids.length} cards, e.g. ${ids.slice(0, max).join('; ')}`);
-    const noFile = files ? M.cards.filter(m => !m.pic || !files(m.pic)) : [];   // (every card has its picture file: never an empty box)
-    if (noFile.length) say('picture file', `${where}: ${noFile.length} cards without engine/rims/parts/<picture>.webp, e.g. ${noFile.slice(0, max).map(m => `"${m.name}" ${m.pic || 'none'}`).join('; ')}`);
     if (pics.length) say('picture', `${where}: ${pics.length} cards, e.g. ${pics.slice(0, max).join('; ')}`);
     if (starts.length) say('start variant', `${where}: ${starts.length} cards, e.g. ${starts.slice(0, max).join('; ')}`);
   }
   if (moved.length > MOVED) say('start variant', `${moved.length} cards start with another version than his because his can't go into a save (at most ${MOVED}): ${moved.join('; ')}`);
-  return {errs, left, his, mine, moved};
+  return {errs, left, his, mine, moved, newCards, newIds};
 }
 
 // the comparison itself is checked first: the yardstick against itself has no difference, and a list with two cards swapped, a card text changed,
@@ -159,15 +168,19 @@ async function main() {
   const yard = JSON.parse(fs.readFileSync(YARD, 'utf8')), O = await ours(), max = Number(arg('--max', 3)), only = arg('--who', null);
   if (!fs.existsSync(NO_RECORD)) { console.log('sameashis: FAIL testdata/custom-build/no-record.json is not here'); return 1; }
   const none = new Set(JSON.parse(fs.readFileSync(NO_RECORD, 'utf8')).codes), same = new Map(fs.existsSync(SAME_PIC) ? JSON.parse(fs.readFileSync(SAME_PIC, 'utf8')).same : []);
+  if (!fs.existsSync(LATER)) { console.log('sameashis: FAIL testdata/custom-build/added-2026-12-25.json is not here'); return 1; }
+  const later = new Set(JSON.parse(fs.readFileSync(LATER, 'utf8')).codes), in24 = yard.who.flatMap(w => w.flatMap(([, cats]) => cats.flatMap(([, , cards]) => cards.flatMap(c => c[3].split(' '))))).find(x => later.has(x));
+  if (in24) { console.log('sameashis: FAIL the test itself: ' + in24 + ' is on the yardstick and on the list of what came later'); return 1; }
+  for (const x of none) later.add(x);      // (without a record then, with one now: they came later too)
   const broken = selfCheck(yard);
   if (broken.length) { for (const b of broken) console.log('sameashis: FAIL the test itself: ' + b); return 1; }
   console.log(`sameashis: the comparison checked (the yardstick of his page ${yard.version || ''} made ${yard.made}: against itself 0 differences, a spoilt copy caught 5 ways)`);
   let bad = 0; const report = {};
   for (const n of only === null ? [0, 1] : [Number(only)]) {
-    const who = n ? 'man' : 'woman', R = compare(yard, O, n, max, none, same, havePic);
+    const who = n ? 'man' : 'woman', R = compare(yard, O, n, max, none, same, havePic, later);
     const cards = R.his.reduce((a, x) => a + x.cards.length, 0), mineN = R.mine.reduce((a, x) => a + x.cards.length, 0);
     console.log(`sameashis ${who}: his ${R.his.length} categories / ${cards} cards, ours ${R.mine.length} / ${mineN}; left out on purpose ${R.left.length}` +
-      (R.left.length ? ' (' + [...new Set(R.left.map(x => x[2]))].join('; ') + ')' : '') + `; differences ${R.errs.length}`);
+      (R.left.length ? ' (' + [...new Set(R.left.map(x => x[2]))].join('; ') + ')' : '') + `; came later ${R.newIds} colours, ${R.newCards} cards; differences ${R.errs.length}`);
     const kinds = {};
     for (const [kind] of R.errs) kinds[kind] = (kinds[kind] || 0) + 1;
     if (R.errs.length) console.log('  by kind: ' + Object.entries(kinds).map(([k, v]) => `${k} ${v}`).join(', '));

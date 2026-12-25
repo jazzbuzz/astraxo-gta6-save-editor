@@ -33,7 +33,8 @@ LISTS = {'npc_card_data': ('npc_card', ('LOOKS', 'STORY', 'WHERE')), 'npc_codes_
          'npcindexdata': ('npcindex', ('PEOPLE', 'PIECES', 'OUTFIT_SEEN', 'COUNTS')), 'barber_more': ('barber_more', ('BEARDS',)),
          'headcodes_data': ('headcodes', ('PLACE', 'EYES')), 'wornfix_data': ('worn_fix', ('SWAP',))}
 # lists with a reader of their own, not the form below: {file in engine/others: the module that reads it}
-OWN = {'moreshapes.json': 'moreshapes', 'drawings.bin': 'drawings', 'rig.bin': 'moreshapes', 'inks.json': 'inks', 'inkplaces.json': 'moreshapes', 'inkmap.bin': 'moreshapes'}
+OWN = {'moreshapes.json': 'moreshapes', 'drawings.bin': 'drawings', 'rig.bin': 'moreshapes', 'inks.json': 'inks', 'inkplaces.json': 'moreshapes', 'inkmap.bin': 'moreshapes',
+       'prints.json': 'moreshapes', 'chrome.json': 'allparts', 'partcolours.json': 'moreshapes'}
 FOLDER = None           # tests set another folder here before a data module is imported (engine/test_others_data.py)
 MISSING = []            # the names whose file was missing or unreadable in this run
 _KEYS = ('$t', '$f', '$s', '$d', '$b')

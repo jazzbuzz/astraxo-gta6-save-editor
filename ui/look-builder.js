@@ -395,8 +395,22 @@
   }
   // (2026-12-24: beside the parlours' tattoos the ones of the game's people that are on, engine/inks.py: ui/stage3d-inkmap.js knows where each one sits)
   const inkCards = (h, n) => { const P = listNow(); if (!P?.inks?.cards.length) return []; const out = []; for (const L of API.onNow(h, n).values()) for (const x of L) if (x.card?.ink) out.push({id:x.id, zone:x.card.ink.zone}); return out; };
-  const figInk = (h, n) => [...(window.BodyTattoos?.ink(inkHost(h, n), n) || []), ...inkCards(h, n)];
-  const tatPic = (h, o) => o.pic && o.credit ? h.picBox('t', o) + `<span class="tt-credit">${h.esc(o.credit)}</span>` : inkShop(o.id) ? `<svg class="lkb-inkart" viewBox="0 0 160 160" aria-hidden="true"><image href="pic/j/${h.esc(o.id)}.webp" width="160" height="160"/></svg>` : '';
+  // 2026-12-25 (the owner: "It should show any tattoo I put with code. They have to show on the body"): the tattoos, skin marks and make-up that came as a part of
+  // another person (look.sets: a pasted code, "Bones's tattoo: upper body"; or on in the save) go on the figure too, each drawing at its own place in the game
+  // -> Map(drawing -> the part it belongs to). What the list has no drawing of comes back as missed (S.missInk) and is said by the name of its part
+  function partInk(h, n) {
+    const out = new Map(); if (wholeOf(h, n)) return out;
+    const look = S.look[n], gone = new Set(partsGone(h, n)), on = (lpData(h)?.d?.characters || []).find(c=>c.who === WHO_KEY[n])?.on || [];
+    const put = id => { const x = lpById(h, n, id); if (['tattoos', 'skin'].includes(x?.kind)) for (const k of x.kits || []) if (!out.has(k)) out.set(k, id); };
+    for (const y of on) if (!gone.has(y?.id)) put(y?.id);
+    for (const kind of ['tattoos', 'skin']) (look.sets?.[kind] || []).forEach(put);
+    return out;
+  }
+  const partSeen = (h, n, x) => use3d(h) && !!listNow()?.inks?.cards.length && (x?.kits || []).some(k=>!S.missInk.includes(k));      // it is on the figure
+  const inkArt = id => `<svg class="lkb-inkart" viewBox="0 0 160 160" aria-hidden="true"><image href="pic/j/${id}.webp" width="160" height="160"/></svg>`;
+  const partPic = x => { const at = listNow()?.byCode, k = (x?.kits || []).find(k=>HEX8.test(k) && at?.get(k)?.ink?.pic); return k ? inkArt(k) : ''; };      // (its first drawing that has a picture)
+  const figInk = (h, n) => { const seen = new Set(); return [...(window.BodyTattoos?.ink(inkHost(h, n), n) || []), ...inkCards(h, n), ...[...partInk(h, n).keys()].map(id=>({id, zone:''}))].filter(x=>!seen.has(x.id) && seen.add(x.id)); };
+  const tatPic = (h, o) => o.pic && o.credit ? h.picBox('t', o) + `<span class="tt-credit">${h.esc(o.credit)}</span>` : inkShop(o.id) ? inkArt(h.esc(o.id)) : '';
   const tatLink = h => `<button type="button" class="tt-src" data-action="openCredit" data-kind="t" data-id="game8" title="${h.esc(h.t('ttG8Link'))}">Game8.co</button>`;   // (2026-12-24 the owner: "like very tiny names")
   const barber = h => { const b = h.barber?.(); if (!b && h.loadBarber) h.loadBarber(); return b; };
   // 2.2.0 with another face in the draft: nothing of the save's hair is on it (what that person has isn't in this read), the save's own
@@ -866,7 +880,7 @@
     const all = lpInk(h, n, s.what).filter(x=>!s.zone || (x.kits.length === 1 && lpSort(x) === 'tattoo' && lpZone(x) === s.zone));
     const rank = x => (lpSort(x) === 'mark' ? 2 : x.kits.length > 1 ? 0 : 1);
     return lpTwins(h, all.map((x, i)=>[rank(x), i, x]).sort((a, b)=>a[0] - b[0] || a[1] - b[1]).map(([, , x])=>{ const cover = x.kits.length === 1 ? lpCover(h, n, L0, x) : null, part = lpPart(x), z = lpZone(x);
-      return {key:'lp:' + x.id, name:lpName(x), find:lpFind(h, x), on:lpPicked(L0, x) || !!cover, now:worn.has(x.id), act:'lkbSet', data:`data-slot="${e(x.kind)}" data-id="${e(x.id)}"`, fav:'lp:' + x.id, noFig:true,
+      return {key:'lp:' + x.id, name:lpName(x), find:lpFind(h, x), on:lpPicked(L0, x) || !!cover, now:worn.has(x.id), act:'lkbSet', data:`data-slot="${e(x.kind)}" data-id="${e(x.id)}"`, fav:'lp:' + x.id, noFig:!partPic(x), ...(partPic(x) ? {pic:partPic(x)} : {}),
         badge:x.kits.length > 1 ? h.tv('lpPieces', {n:x.kits.length}) : '', tag:cover ? lx(h, 'LpOfSet') : lpSort(x) === 'mark' ? lx(h, 'LpMark') : '',
         sub:s.what === 'makeup' ? (part ? capW(h.t('lpP_' + part)) : lx(h, 'LpMore')) : z ? h.t('ttZ' + z) : lx(h, 'LpMore'), of:lpSetsOf(h, n, x).map(y=>y.id), lp:x,
         ico:lpSort(x) === 'makeup' ? 'lips' : 'ink'}; }));   // (ROUND5 H2: the drawing of what it is, not the letters of a name)
@@ -1830,7 +1844,7 @@
         take:[y.src === 'pick' ? 'lkbCosDrop' : 'lkbCos', `data-id="${e(y.r.id)}"`]}); }
     // (2026-12-23: the parts of others picked: a tattoo or skin mark in the Tattoos box, make-up in the Make-up box)
     for (const kind of SET_KINDS) for (const id of look.sets[kind]) { const x = lpById(h, n, id); if (!x) continue;
-      out.push({id:'lp-' + id, name:kind === 'nails' ? `${w('s_nails')}: ${lpName(x)}` : lpName(x), box:kind === 'nails' ? 'hands' : lpSort(x) === 'makeup' ? 'makeup' : 'tattoos', src:'pick', tag:h.t('wnYourPick'), pic:'', take:['lkbOffSet', `data-slot="${e(kind)}" data-id="${e(id)}"`]}); }
+      out.push({id:'lp-' + id, name:kind === 'nails' ? `${w('s_nails')}: ${lpName(x)}` : lpName(x), box:kind === 'nails' ? 'hands' : lpSort(x) === 'makeup' ? 'makeup' : 'tattoos', src:'pick', tag:h.t('wnYourPick'), pic:partPic(x), take:['lkbOffSet', `data-slot="${e(kind)}" data-id="${e(id)}"`]}); }
     { const gone = new Set(partsGone(h, n)), on = (lpData(h)?.d?.characters || []).find(c=>c.who === WHO_KEY[n])?.on || [], id = !look.face && !look.sets.nails?.length ? on.find(y=>lpById(h, n, y.id)?.kind === 'nails')?.id || '' : '', x = id && lpById(h, n, id);   // 2026-12-23 (COSFIG) the long nails worn
       if (x && !whole && !gone.has(x.id)) out.push({id:'lp-' + x.id, name:`${w('s_nails')}: ${lpName(x)}`, box:'hands', src:'now', tag:h.t('wnWorn'), pic:'', take:['lkbPartOff', `data-id="${e(x.id)}"`]});
       // (2026-12-23, seen live: another person's tattoos are on in the save and the box said "+"): worn ones that came apart from the person on now;
@@ -1838,7 +1852,7 @@
       // 2026-12-24 (the owner: "Even when you choose them from outfits already made tattoos, you can remove them"): also the tattoos of the person on in the
       // save (look: true); the engine takes them off alone and the person stays (engine/look_parts.py _take_off, test_tattoo_stick.py "off")
       if (!whole) for (const y of on) { const z = y?.look === true && lpById(h, n, y?.id)?.kind !== 'tattoos' ? null : lpById(h, n, y?.id); if (z && ['tattoos', 'skin'].includes(z.kind) && !look.sets[z.kind].includes(z.id) && !gone.has(z.id))
-        out.push({id:'lp-' + z.id, name:lpName(z), box:lpSort(z) === 'makeup' ? 'makeup' : 'tattoos', src:'now', tag:h.t('wnWorn'), pic:'', take:['lkbPartOff', `data-id="${e(z.id)}"`]}); } }
+        out.push({id:'lp-' + z.id, name:lpName(z), box:lpSort(z) === 'makeup' ? 'makeup' : 'tattoos', src:'now', tag:h.t('wnWorn'), pic:partPic(z), take:['lkbPartOff', `data-id="${e(z.id)}"`]}); } }
     for (const x of hd) { if (x.why) continue; const a = about(h, n, x.id, x.state), box = LWR().boxOf({place:x.place});
       out.push({id:'hd-' + x.id, name:full(a), box, src:'now', tag:h.t('wnWorn'), pic:wornArt(h, n, x.id, x.state), ...(x.keep ? {keep:true} : {take:['lkbTakeOff', `data-id="${e(x.id)}"`]})}); }
     const ink = tatList(h, n);
@@ -2224,7 +2238,7 @@
     const tats = look.ink.add.length + look.ink.off.length ? new Map(tatList(h, n).map(x=>[x.o.id, x])) : null;
     for (const id of look.ink.add) { const x = tats.get(id); if (x?.worn) continue;   // 2026-12-24 a tattoo taken off leaves the list at once (no row whose x brings it back)
       out.push({lock:'tt:' + id, slot:w('s_tat', {place:h.t('ttZ' + (x?.zone || 'none'))}), name:x?.name || id, pic:x ? tatPic(h, x.o) : '', act:'lkbOffTat', data:`data-id="${h.esc(id)}"`, tag:w(x?.fig ? 'tagSave' : 'tagNoFig'), fav:'tt:' + id}); }
-    for (const kind of SET_KINDS) for (const id of look.sets[kind]) { const x = lpById(h, n, id); out.push({lock:'set:' + id, slot:kind === 'nails' ? w('s_nails') : x && lpSort(x) === 'makeup' ? lx(h, 'S_lpmakeup') : w('s_tattoos'), name:lpName(x) || id, act:'lkbOffSet', data:`data-slot="${kind}" data-id="${h.esc(id)}"`, tag:w('tagNoFig'), fav:'lp:' + id}); }
+    for (const kind of SET_KINDS) for (const id of look.sets[kind]) { const x = lpById(h, n, id); out.push({lock:'set:' + id, slot:kind === 'nails' ? w('s_nails') : x && lpSort(x) === 'makeup' ? lx(h, 'S_lpmakeup') : w('s_tattoos'), name:lpName(x) || id, pic:partPic(x), act:'lkbOffSet', data:`data-slot="${kind}" data-id="${h.esc(id)}"`, tag:w(kind !== 'nails' && partSeen(h, n, x) ? 'tagSave' : 'tagNoFig'), fav:'lp:' + id}); }
     for (const [id, st0] of look.wear) {
       if (coverEye(h, n, id, st0)) continue;
       const x = X?.map.get(id), vs = x ? x.t.v.filter(canV) : [], k = vs.findIndex(v=>v.id === id);
@@ -2640,9 +2654,9 @@
       + `<strong class="lkb-nm-name">${e(l.name)}</strong><span class="lkb-nm-kind">${e(isMonster(l) ? w('s_monster') : w('s_face'))}</span><p>${e(w('noModel'))}</p>`
       + `<button type="button" class="lkb-btn small" id="lkb-person-off" data-action="lkbPersonOff"${h.blocked() ? ' disabled' : ''}>${h.icon('x')}<span>${e(h.t('wnTake'))}</span></button></div></div>` : '';
     const E3 = eyesFig(h, n), gone = [...S.miss3d, ...(E3 && (!E3.eye3d || S.eyeMiss === E3.id) ? [E3.name] : [])];   // (2026-12-23 eyes)
-    const inkMiss = S.missInk.map(id=>window.BodyTattoos?.name(h, n, id) || id), placed = !!listNow()?.inks?.shop.size, room = placed ? [] : inkMiss;            // (2026-12-24: with the game's own places there is room for all; what is left has no picture)
+    const PI = partInk(h, n), inkMiss = S.missInk.filter(id=>!PI.has(id)).map(id=>window.BodyTattoos?.name(h, n, id) || id), placed = !!listNow()?.inks?.shop.size, room = placed ? [] : inkMiss;            // (2026-12-24: with the game's own places there is room for all; what is left has no picture)
     const unseen = [...(window.BodyTattoos?.unseen?.(inkHost(h, n), n) || []).map(x=>x.name), ...(placed ? inkMiss : []),   // (2026-12-23 TATTOO: why a tattoo is not on the figure)
-      ...['tattoos', 'skin'].flatMap(k=>look.sets?.[k] || []).map(id=>lpName(lpById(h, n, id))).filter(Boolean)];   // (2026-12-23, seen live: tattoos and make-up of others have no picture at all: the figure stayed as it was without a word)
+      ...['tattoos', 'skin'].flatMap(k=>look.sets?.[k] || []).map(id=>lpById(h, n, id)).filter(x=>x && !partSeen(h, n, x)).map(lpName).filter(Boolean)];   // (2026-12-23: the figure stayed as it was without a word; 2026-12-25: nearly all of them are on it now)
     const under = !worn(h, n).all.length ? '' : atParlour(h) ? w('tatBare') : (look.ink.add.length || look.sets?.tattoos?.length) && figInk(h, n).length ? w('tatUnder') : '';   // (2.2.0: only about tattoos just picked)
     // (2026-12-23 the figure can't show who is on in the save: it shows Lucia or Jason, and says so; or it shows more of them than the save takes)
     const unseen1 = nowName && P.face && on && (P.l ? noModel(n, P.l.id) : !!npcMap(n)) ? w('noFig', {name:nowName, who:w(WHO_KEY[n])}) : '', more1 = P?.only && P.l && on && npcHas(n, P.l.id) && window.NpcParts.has(P.l).includes('body') ? w(skinOf(h, n)?.on ? 'facesBodySkin' : 'facesBody', {name:P.name}) : '';
@@ -4140,7 +4154,8 @@
     partPic:(h, n, x, ico)=>{
       if (x.how === 'ink' && !h.tats?.()?.data) void h.loadTats?.();                 // (their lists are read once; the page draws again when they are there)
       if (x.how === 'bb' && !barber(h)?.data) void h.loadBarber?.();
-      if (x.how === 'lp') { const l = (lpById(h, n, x.id)?.looks || []).map(i=>lookOf(h, n, i)).find(Boolean); return l ? facePic(h, n, l) : ''; }
+      if (x.how === 'lp') { const y = lpById(h, n, x.id), own = partPic(y); if (own) return own;      // (2026-12-25: a tattoo of theirs: its drawing, not a letter)
+        const l = (y?.looks || []).map(i=>lookOf(h, n, i)).find(Boolean); return l ? facePic(h, n, l) : ''; }
       if (x.how === 'bb') {                                                           // its picture, its colour, else its 3D model as on the shelf (drawn for the character that is open)
         const b = barber(h), kind = BB_OF[x.kind], o = kind && bbOffer(b, n, kind).find(y=>y.id === x.id);
         if (!o) return '';

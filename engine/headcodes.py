@@ -304,7 +304,7 @@ def put(who, kits, e, worn=False):
         elif worn:
             at = len(out)
         else:
-            grp = PLACES.get(place, ('', 'face'))[1]
+            grp = own(who, kit) and CL.group_of(who, kit) or PLACES.get(place, ('', 'face'))[1]      # (an own piece goes where the own look has it: two of Jason's tattoos stand with his face)
             g = [i for i, (k, _) in enumerate(out) if CL.group_of(who, k) == grp or place_of(who, k) in PLACES and PLACES[place_of(who, k)][1] == grp]
             if not g:                                      # (a record holding nothing of the group gets none, as for a look; but a face whose
                 if not any(same(who, k, HEAD) for k, _ in out):          # hair or body pieces were all taken out by a whole body gets it back:
@@ -377,6 +377,8 @@ def take(who, kits, e, look=None, worn=False):
         if any(same(who, k, place) for k, _ in rest) or place.startswith('?'):
             continue
         f = fill(who, place, look)
+        if not f and place in INK and not worn and look in (None, 'own', 'mixed'):      # (2026-12-25 a tattoo over one of the player's own two: that one comes back, also on another
+            f = fill(who, place, 'own_only', True)                                     # PC without the kept copy; taken off himself he stays without it)
         if any(x[0] in mine for x in f):                   # (the look on has that very piece: the own one comes back)
             f = fill(who, place, 'own_only')
         f = [x for x in f if x[0] not in {k for k, _ in rest} and x[0] not in mine]

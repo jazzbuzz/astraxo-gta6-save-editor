@@ -79,7 +79,7 @@ for it, st in vers[PART::OF]:
     ways[x['way'] if x else 'NOT KNOWN'] = ways.get(x['way'] if x else 'NOT KNOWN', 0) + 1
     if not ok:
         bad.append(it + st)
-check(len(vers) == 46916, 'the big list has its 46,916 versions', len(vers))
+check(len(vers) == 53619, 'the big list has its 53,619 versions', len(vers))
 check(not bad, 'every version of every card goes on (or names its stand-in)', '%d of %d: %s' % (len(bad), len(vers[PART::OF]), bad[:12]))
 print('  every version: %s' % ways, flush=True)
 # codes that are nowhere: refused, with the code named

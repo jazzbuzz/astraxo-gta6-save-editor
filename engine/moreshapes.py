@@ -9,6 +9,8 @@ GET /api/stage3d/more/index           the list as the page needs it (the same fi
 GET /api/stage3d/more/rig             how clothes hang on the bones: a small map per body (engine/others/rig.bin, tools/gen_rig.py)
 GET /api/stage3d/more/ink             where the game puts each tattoo on the skin (engine/others/inkplaces.json), as the page needs it
 GET /api/stage3d/more/inkmap          where each point of the figure's bodies lies on that map (engine/others/inkmap.bin, tools/gen_inkmap.py)
+GET /api/stage3d/more/prints          which pieces carry a print, and where on the cloth (engine/others/prints.json, tools/print_pictures.py; ui/stage3d-prints.js)
+GET /api/stage3d/more/parts           the colour of every part of a piece: sole, belt, collar (engine/others/partcolours.json, tools/part_colours.py; ui/stage3d-parts.js)
 GET /api/stage3d/more/again           the user's own "Try again": what could not be had a moment ago (BAD_WAIT) is asked for once more at once
 GET /api/stage3d/more/shape/<name>     one shape: a self-contained glTF 2.0 binary, made smaller here (slim)
 GET /api/stage3d/more/tex/<map>/<kind> one colour picture (WebP): kind p the plain picture, b the basis picture (three colours
@@ -69,7 +71,7 @@ SOURCES = [
     {'kind': 'https', 'host': 'https://build.xenoking.com', 'shape': '/ex/{m}/model.glb', 'gen': '/gen/{g}.glb?v={v}',
      'tex': '/tex/{a}?s=512{c}', 'own': '/ex/{top}/textures/ttpf/{p}.png', 'relief': '/ex/{top}/textures/ttpf/{p}.png'},
 ]
-ROUTE = re.compile(r'/api/stage3d/more/(?:(index|rig|again|ink|inkmap)|shape/([a-z0-9_]{1,120})|tex/([0-9a-f]{16})/([pb])|(own|relief)/([a-z0-9_]{1,120})/([0-9a-f]{16}))')
+ROUTE = re.compile(r'/api/stage3d/more/(?:(index|rig|again|ink|inkmap|prints|parts)|shape/([a-z0-9_]{1,120})|tex/([0-9a-f]{16})/([pb])|(own|relief)/([a-z0-9_]{1,120})/([0-9a-f]{16}))')
 OWN_URI = re.compile(r'(?:\.\./)*textures/ttpf/([0-9a-f]{16})\.png')
 OWN_MAX = 8 << 20                                # one picture of a file's own (PNG, up to 2048 x 2048)
 
@@ -210,8 +212,36 @@ def palette_off(j, binc):
         return False
 
 
-def slim(data):
-    """A smaller glTF binary of the same shape (or the bytes as they are when anything is unusual)."""
+def _second():
+    """2026-12-25 the shapes whose print lies on their second map (engine/others/prints.json 'second'): their file keeps that map (slim)"""
+    global _SECOND
+    if _SECOND is None:
+        try:
+            _SECOND = frozenset(json.loads(Path(others_data.FOLDER or others_data.folder(), 'prints.json').read_bytes()).get('second') or ())
+        except (OSError, ValueError, AttributeError):
+            _SECOND = frozenset()
+    return _SECOND
+
+
+_SECOND = _MARKS = None
+MARK = b'"second_map":1'                             # (in the first part of a file that was made small with its second map in mind)
+PARTS = b'"part_marks":1'                            # (... and with the marks of its parts)
+
+
+def _marks():
+    """2026-12-25 the shapes whose parts have colours of their own, a sole, a belt (engine/others/partcolours.json 'marks'): their file keeps the mark on each point (slim)"""
+    global _MARKS
+    if _MARKS is None:
+        try:
+            _MARKS = frozenset(json.loads(Path(others_data.FOLDER or others_data.folder(), 'partcolours.json').read_bytes()).get('marks') or ())
+        except (OSError, ValueError, AttributeError):
+            _MARKS = frozenset()
+    return _MARKS
+
+
+def slim(data, second=False, marks=False):
+    """A smaller glTF binary of the same shape (or the bytes as they are when anything is unusual). second: with its second map, for a print; marks: with
+    the number of its part on each point (_COLOR0, the green)."""
     try:
         j, binc = _glb_parts(data)
         if HAIR_THIN and any(((m.get('extras') or {}).get('shader_name') == 'strand_hair') for m in j.get('materials') or []):
@@ -248,7 +278,7 @@ def slim(data):
                 ct, norm, stride = 5120, True, 4
                 quant[0] = True
                 a.pop('min', None), a.pop('max', None)
-            elif role == 'TEXCOORD_0' and ct == 5126 and vals and min(vals) >= 0 and max(vals) <= 1:
+            elif role in ('TEXCOORD_0', 'TEXCOORD_1') and ct == 5126 and vals and min(vals) >= 0 and max(vals) <= 1:
                 raw = struct.pack('<%dH' % len(vals), *[round(x * 65535) for x in vals])
                 ct, norm = 5123, True
                 a.pop('min', None), a.pop('max', None)
@@ -324,7 +354,7 @@ def slim(data):
                 if loose:
                     at = {k: v for k, v in at.items() if not k.startswith(('JOINTS_', 'WEIGHTS_'))}
                 both = all(k in at for k in ('JOINTS_0', 'JOINTS_1', 'WEIGHTS_0', 'WEIGHTS_1'))
-                new = {k: acc(v, k) for k, v in at.items() if k in KEEP and not (both and k in ('JOINTS_0', 'WEIGHTS_0'))}
+                new = {k: acc(v, k) for k, v in at.items() if (k in KEEP or second and k == 'TEXCOORD_1' or marks and k == '_COLOR0') and not (both and k in ('JOINTS_0', 'WEIGHTS_0'))}
                 if both:
                     new['JOINTS_0'], new['WEIGHTS_0'] = merged(at)
                 p['attributes'] = new
@@ -336,6 +366,8 @@ def slim(data):
             if 'inverseBindMatrices' in s:
                 s['inverseBindMatrices'] = acc(s['inverseBindMatrices'])
         j.pop('animations', None)
+        for word in (['second_map'] if second else []) + (['part_marks'] if marks else []):
+            j.setdefault('asset', {'version': '2.0'}).setdefault('extras', {})[word] = 1
         # the file's own colour picture beside it (textures/ttpf/<16 hex>.png): its name kept in the material's extras ('own'), for a piece
         # whose list entry has no colour of its own (GET more/own/<name>/<picture>); the same for its relief, the folds and seams (extras
         # 'relief', GET more/relief/<name>/<picture>)
@@ -788,15 +820,15 @@ def shape(name):
     if not got:
         raise Refused('unknown', 404)
     m, g = got
-    hit = _kept('shape', name, check_glb)
-    if hit is not None:
+    hit, two, part = _kept('shape', name, check_glb), not g and name in _second(), not g and name in _marks()
+    if hit is not None and (not two or MARK in hit[:1 << 20]) and (not part or PARTS in hit[:1 << 20]):
         return hit
 
     def make():
         last = 'offline'
         for src in SOURCES:
             if src['kind'] == 'dir':
-                data = _from_dir(src, src['shape'].format(n=name), lambda b: check_glb(slim(b)), True)   # (generated hair too, 2026-12-24)
+                data = _from_dir(src, src['shape'].format(n=name), lambda b: check_glb(slim(b, two, part)), True)   # (generated hair too, 2026-12-24)
                 if data is not None:
                     _keep('shape', name, data)
                     return data
@@ -804,12 +836,14 @@ def shape(name):
             path = src['gen'].format(g='/'.join(map(_quote, g.split('/'))) if g else '', v=7 if HAIR_V.search(g) else 6) if g \
                 else src['shape'].format(m='/'.join(map(_quote, m.split('/'))))
             try:
-                data = check_glb(slim(_get(src, src['host'] + path, SHAPE_MAX, ('model/gltf-binary', 'application/octet-stream'))))
+                data = check_glb(slim(_get(src, src['host'] + path, SHAPE_MAX, ('model/gltf-binary', 'application/octet-stream')), two, part))
             except Refused as e:
                 last = e.code
                 continue
             _keep('shape', name, data)
             return data
+        if hit is not None:                                     # (kept from before the prints and the parts, and no way to the page now: it shows without them)
+            return hit
         raise Refused(last)
     return _once('shape/' + name, make)
 
@@ -846,19 +880,22 @@ _INK = {}
 
 def ink(kind):
     """Tattoos on the figure (2026-12-24, ui/stage3d-inkmap.js): 'ink' the places (JSON), 'inkmap' the bodies' map (XINK1), both without the credit lines of
-    their files. Lists of others (engine/others); without them the figure draws a shop tattoo by its body part as before (ui/stage3d-ink.js)."""
+    their files. Lists of others (engine/others); without them the figure draws a shop tattoo by its body part as before (ui/stage3d-ink.js).
+    2026-12-25 'prints': the same for the prints of the clothes (ui/stage3d-prints.js); without it a printed shirt is plain, as before. 'parts': the colours of
+    a piece's parts (ui/stage3d-parts.js); without it a piece has one colour, as before."""
     if kind not in _INK:
-        name, ext = ('inkplaces', '.json') if kind == 'ink' else ('inkmap', '.bin')
+        name, ext = {'ink': ('inkplaces', '.json'), 'prints': ('prints', '.json'), 'parts': ('partcolours', '.json')}.get(kind, ('inkmap', '.bin'))
         try:
             data = Path(others_data.FOLDER or others_data.folder(), name + ext).read_bytes()
         except OSError as e:
             others_data.missing(name, e, ext)
             data = b''
-        if data and kind == 'ink':
+        if data and ext == '.json':
             doc = json.loads(data)
-            if not all(isinstance(doc.get(k), t) for k, t in (('pictures', list), ('inks', list), ('items', dict))):
+            want = (('items', dict), ('shapes', dict), ('odd', dict)) if kind == 'parts' else (('pictures', list), ('inks', list), ('items', dict))
+            if not all(isinstance(doc.get(k), t) for k, t in want):
                 raise Refused('bad')
-            data = json.dumps({k: doc[k] for k in ('pictures', 'inks', 'items')}, separators=(',', ':')).encode('utf-8')
+            data = json.dumps({k: doc[k] for k, _ in want}, separators=(',', ':')).encode('utf-8')
         elif data:
             n = struct.unpack_from('<I', data, 6)[0] if data[:6] == b'XINK1\n' and len(data) < 4 << 20 else 0
             if not n:
@@ -967,8 +1004,8 @@ def answer(path, client_ip, headers, data_dir=None):
             with _FLOCK:
                 _BAD.clear()
             return js(200, {})
-        if m.group(1) in ('ink', 'inkmap'):
-            return 200, ink(m.group(1)), 'application/json; charset=utf-8' if m.group(1) == 'ink' else 'application/octet-stream'
+        if m.group(1) in ('ink', 'inkmap', 'prints', 'parts'):
+            return 200, ink(m.group(1)), 'application/octet-stream' if m.group(1) == 'inkmap' else 'application/json; charset=utf-8'
         if m.group(1) == 'rig':
             return 200, rig(), 'application/octet-stream'
         if m.group(1):

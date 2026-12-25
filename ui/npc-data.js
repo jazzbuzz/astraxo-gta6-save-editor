@@ -113,7 +113,9 @@
       const mine = l.get(st); if (!mine) return true;
       const base = l.get(BASE); return base ? [...mine].every(x=>base.has(x)) : new Set([...l.values()].flatMap(s=>[...s])).size === 1;
     }
-    return {places, cards, byCode, at, plain, inks:readInks(r.inks, byCode), adult:r.adult || 0, grown:new Set(r.grown || []), ...readSkins(r.skins), hues:r.hues && typeof r.hues === 'object' ? r.hues : {}};
+    return {places, cards, byCode, at, plain, inks:readInks(r.inks, byCode), adult:r.adult || 0, grown:new Set(r.grown || []), ...readSkins(r.skins), hues:r.hues && typeof r.hues === 'object' ? r.hues : {},
+      // 2026-12-25 the Chrome section (engine/allparts.py chrome): one card a colour: {g: its group, card, k: which version of it, name, pic: its photo or our own figure's picture}
+      chrome:(Array.isArray(r.chrome) ? r.chrome : []).map(([g, id, state, name, from])=>{ const x = at(id, state); return x && x.v.id === id && x.v.state === state ? {g, card:x.card, k:x.k, name, pic:`/pic/${from === 'o' ? 'o' : 'p'}/${id}${state}.webp`} : null; }).filter(Boolean)};
   }
   // 2026-12-24 every tattoo of the game beside the parlours' (engine/inks.py): each one a card like any other piece (its place: the game's own, one tattoo a
   // place), in no place of the list: the tattoo window shows them. ink {zone, owner: 3 worn by NPCs, 4 a variant, 0 no wearer known, pic, by: who wears it}
