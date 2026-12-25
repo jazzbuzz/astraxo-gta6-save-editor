@@ -257,7 +257,7 @@ def _norm(wants):
     out = {}
     for w in wants:
         inv = w.get('inv') if isinstance(w, dict) else None
-        if type(inv) is not int or inv not in (0, 1) or inv in out or set(w) - {'inv', 'on', 'off', 'only', 'stack', 'keep', 'cover', 'settle', 'stay', 'loose'}:
+        if type(inv) is not int or inv not in (0, 1) or inv in out or set(w) - {'inv', 'on', 'off', 'only', 'stack', 'keep', 'cover', 'settle', 'stay', 'loose', 'auto'}:      # (auto: anywear.split's, see 'only' in apply)
             raise WearError('bad_request')
         on, off, only = w.get('on') or [], w.get('off') or [], w.get('only', False)
         if isinstance(on, list) and len(on) > MOST:
@@ -279,7 +279,7 @@ def _norm(wants):
             raise WearError('bad_request', '', WHO[inv])
         if len(set(kits)) != len(kits) or set(kits) & set(off):
             raise WearError('bad_request', '', WHO[inv])
-        out[inv] = {'on': [(k, st) for k, st in on], 'off': list(dict.fromkeys(off)), 'only': only, 'keep': set(keep), 'cover': set(cover), 'stay': set(stay), 'loose': set(loose) & set(off)}
+        out[inv] = {'on': [(k, st) for k, st in on], 'off': list(dict.fromkeys(off)), 'only': only, 'keep': set(keep), 'cover': set(cover), 'stay': set(stay), 'loose': set(loose) & set(off), 'auto': w.get('auto') is True}
     return out
 
 
@@ -506,7 +506,7 @@ def _plan(ents, secs, ia, ii, nth, w, again, before=None):
 
     never, on, gone = _never(nth), dict(w['on']), set(w['off'])
     for n, (k, _) in enumerate(w['on']):    # a dress and trousers picked together: only one of them would show
-        if place[k] and any(place[x] and (place[k], place[x]) in never for x, _ in w['on'][:n]):
+        if place[k] and any(place[x] and (place[k], place[x]) in never and not (k in w.get('keep', ()) and x in w.get('keep', ())) for x, _ in w['on'][:n]):      # (keep: the pieces of one outfit of the game)
             raise WearError('never_together', k, who, place[k])
 
     def goes(k):                            # a piece worn now that comes off
@@ -524,9 +524,25 @@ def _plan(ents, secs, ia, ii, nth, w, again, before=None):
     if not kits and not npc and not w.get('cover'):
         raise WearError('nothing_left', '', who)
     if w['only']:                           # 2026-12-23 shoes alone with 'only' left 10 of 16 characters bare: legs (and Lucia's chest) must stay covered
-        ps = {_place(nth, s, k) for k, _ in kits} | {NW.PIECES[k]['slot'] for k in ours} | set(w.get('cover', ()))
-        if not ps & LEGS or nth == 0 and not ps & CHEST:
-            raise WearError('nothing_left', '', who)
+        AW = __import__('anywear')
+        at_ = lambda k: '1023711e' if AW.one_piece(k) else _place(nth, s, k) or AW.slot(k)      # (2026-12-25 a dress of the shops covers the chest too)
+        extra = {NW.PIECES[k]['slot'] for k in ours} | set(w.get('cover', ()))
+        for need in (LEGS, CHEST) if nth == 0 else (LEGS,):
+            if ({at_(k) for k, _ in kits} | extra) & need:
+                continue
+            had = [k for k, _ in base if at_(k) in need]
+            if not had:                     # (nobody gets barer than they were; who was bare there already stays so)
+                if all(at_(k) for k, _ in base):
+                    continue
+                raise WearError('nothing_left', '', who)
+            if not w.get('auto') or all(k in gone for k in had):
+                raise WearError('nothing_left', '', who)
+            # 2026-12-25 (the owner: "it have to come to the outfit itself"; the page's own requests, anywear.split): an outfit that has nothing for the legs or the
+            # chest goes on over what is worn there, no message
+            keep_ = {k for k, _ in kits} | {k for k in had if k not in gone}
+            on_ = [x for x in kits if x[0] not in {k for k, _ in base}]
+            kits = [(k, dict(kits).get(k, st)) for k, st in base if k in keep_] + on_
+            have = {k for k, _ in kits}
     if len(kits) + len(ours - have) > NW.KITS_MAX:
         raise WearError('too_many', '', who)
 

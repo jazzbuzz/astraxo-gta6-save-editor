@@ -140,6 +140,93 @@ function ring(y, r, off) { const P = [], N = [], tri = [], seg = 16; for (let k 
     F.tuckOn(g, null); F.body(pos, null, nor, null);
     check(pos.array.every((v, i) => v === P0[i]) && nor.getZ(1) === 1, 'Mesh: back to the game\'s own body: the file\'s own positions and normals again'); }
 
+  // ---- 2026-12-25 the grey stand-in on the skin that is drawn (stage3d-fit.js standIn): each skin mesh its own suit from its own points; a
+  // torso of another body (a skin slot) gets its own and the hidden own body none; the skin under a suit shown is cut away (skinCut)
+  { const bone = (name, x, y, z, parent) => { const b = new THREE.Bone(); b.name = name; b.position.set(x, y, z); if (parent) parent.add(b); return b; };
+    const rig = () => { const pelvis = bone('SKEL_Pelvis', 0, 1, 0), spine = bone('SKEL_Spine3', 0, 0.3, 0, pelvis), arm = bone('SKEL_L_UpperArm', 0.2, 0.15, 0, spine); return [pelvis, spine, arm]; };
+    const trunk = (r, layer) => { const P = [], N = [], I = [], W = [], T = [], R = 24, H = 20;
+      for (let j = 0; j <= H; j++) for (let k = 0; k < R; k++) { const a = k / R * Math.PI * 2; P.push(Math.sin(a) * r, 0.7 + 0.8 * j / H, Math.cos(a) * r); N.push(Math.sin(a), 0, Math.cos(a)); I.push(1, 0, 0, 0); W.push(1, 0, 0, 0); }
+      for (let j = 0; j < H; j++) for (let k = 0; k < R; k++) { const a = j * R + k, b = j * R + (k + 1) % R; T.push(a, b, a + R, b, b + R, a + R); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(P), 3)); g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(N), 3));
+      g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from(I), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(W), 4)); g.setIndex(T);
+      const o = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial()); if (layer) o.userData.sgLayer = layer; return o; };
+    const root = new THREE.Group(), bones = rig(), own = trunk(0.15, 'b4d9d470'); root.add(bones[0], own); root.updateMatrixWorld(true); own.bind(new THREE.Skeleton(bones));
+    const slot = new THREE.Group(), other = trunk(0.19, ''); slot.add(other); root.add(slot); root.updateMatrixWorld(true); other.bind(new THREE.Skeleton(bones));   // (a bigger torso of another body, on the same bones)
+    const v = {base: {root, bones: new Map(bones.map(b => [b.name, b])), rest: new Map(bones.map(b => [b.name, [b.position.clone(), b.quaternion.clone(), b.scale.clone()]]))}, slots: new Map([['x', {root: slot, kind: 'body upper', hidden: false}]]), s3dWho: 'lucia'};
+    const suits = m => { const out = []; m.parent.traverse(o => { if (o.userData.s3dStandIn && o.isMesh && o.geometry.getAttribute('skinIndex') === m.geometry.getAttribute('skinIndex')) out.push(o); }); return out; };
+    const on = F.standIn(THREE, v, {chest: true, hips: true}), mine = suits(own), theirs = suits(other);
+    check(on && mine.length === 2 && theirs.length === 2 && theirs.every(m => m.visible && m.geometry.getAttribute('position') === other.geometry.getAttribute('position')), 'Stand-in: each skin drawn has its own top and shorts, made of its own points (a torso of another body too)', {mine: mine.length, theirs: theirs.length});
+    own.userData.sgHidden = true; F.standIn(THREE, v, {chest: true, hips: true});
+    check(mine.every(m => !m.visible) && theirs.every(m => m.visible), 'Stand-in: the own body hidden under another torso: its suit goes too, the other torso keeps its own (the torn grey suit)');
+    const pos = other.geometry.getAttribute('position'), B = new Float32Array(pos.count * 3).fill(0.01); F.body(pos, B, null, null);
+    check(theirs.every(m => m.geometry.getAttribute('position') === pos) && Math.abs(pos.getX(0) - F.home(pos).getX(0) - 0.01) < 1e-6, 'Stand-in: a body shape on that skin moves its suit with it (the same points)');
+    const sh = {vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader, uniforms: {}}; other.material.onBeforeCompile(sh);
+    check(/\|s3d-skincut/.test(other.material.customProgramCacheKey()) && /attribute float s3dKeep/.test(sh.vertexShader) && /s3dCutIn\(s3dCutA, vS3dCutAt\) > 0\.0015/.test(sh.fragmentShader) && sh.uniforms.s3dCutOn.value.x === 1 && sh.uniforms.s3dCutOn.value.y === 1 && other.geometry.getAttribute('s3dAt') && other.geometry.getAttribute('s3dKeep'),
+      'Stand-in: the skin under a suit shown is not drawn (the skin\'s own shader cuts it, 1.5 mm inside the suit\'s cut)');
+    F.standIn(THREE, v, {chest: false, hips: false}); const cs = {vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader, uniforms: {}}; other.material.onBeforeCompile(cs);
+    check(theirs.every(m => !m.visible) && cs.uniforms.s3dCutOn.value.x === 0 && cs.uniforms.s3dCutOn.value.y === 0, 'Stand-in: covered again: no suit and the whole skin drawn');
+    const s2 = {vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader, uniforms: {}}; mine[0].material.onBeforeCompile(s2);
+    check(/float s3dCutIn\(vec4 s3dBand, vec2 s3dP\)/.test(s2.fragmentShader) && /if \(s3dIn < 0\.0\) discard;/.test(s2.fragmentShader), 'Stand-in: the suit and the skin under it share one cut'); }
+
+  // ---- 2026-12-25 tights and socks on the foot as it stands in a shoe with a heel (stage3d-fit.js feet): their foot hangs on the bones of the skin under
+  // it, lies 0.6 mm over it, takes its region numbers; the foot turned, it goes with it
+  { const bone = (name, x, y, z, parent) => { const b = new THREE.Bone(); b.name = name; b.position.set(x, y, z); if (parent) parent.add(b); return b; };
+    const calf = bone('SKEL_L_Calf', 0.1, 0.5, 0), foot = bone('BM_L_Foot', 0, -0.42, 0, calf), bones = [calf, foot];
+    const pts = (dy, w) => { const P = [], N = [], I = [], W = [], C = [], T = []; for (let j = 0; j < 6; j++) for (let k = 0; k < 6; k++) { P.push(0.07 + k * 0.01, 0.08, -0.02 + j * 0.03 + dy * 0); N.push(0, 1, 0); I.push(w, 0, 0, 0); W.push(1, 0, 0, 0); C.push(37 / 255, 0, 0, 0); }
+      for (let j = 0; j < 5; j++) for (let k = 0; k < 5; k++) { const a = j * 6 + k; T.push(a, a + 6, a + 1, a + 1, a + 6, a + 7); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(P.map((x, i) => i % 3 === 1 ? x + dy : x)), 3)); g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(N), 3));
+      g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from(I), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(W), 4)); g.setAttribute('color_1', new THREE.BufferAttribute(Float32Array.from(C), 4)); g.setIndex(T); return g; };
+    const root = new THREE.Group(); root.add(calf);
+    const skin = new THREE.SkinnedMesh(pts(0, 1), new THREE.MeshStandardMaterial()); skin.userData.sgLayer = 'e0622b84'; root.add(skin);
+    const tg = pts(0.005, 0); tg.deleteAttribute('color_1'); const tights = new THREE.SkinnedMesh(tg, new THREE.MeshStandardMaterial()), slot = new THREE.Group(); slot.add(tights); root.add(slot);
+    root.updateMatrixWorld(true); skin.bind(new THREE.Skeleton(bones)); tights.bind(new THREE.Skeleton([calf]));   // (the tights' foot on the leg's bone: it stood flat in a raised shoe)
+    const v = {base: {root, bones: new Map(bones.map(b => [b.name, b])), rest: new Map(bones.map(b => [b.name, [b.position.clone(), b.quaternion.clone(), b.scale.clone()]]))}, slots: new Map([['t', {root: slot, layer: '9583343f', hidden: false}]])};
+    const kept = tg, n = F.feet(THREE, v), g2 = tights.geometry;
+    check(n === 36 && tights.skeleton.bones.includes(foot) && g2 !== kept && kept.getAttribute('skinIndex').getX(0) === 0 && Math.abs(g2.getAttribute('position').getY(0) - 0.0806) < 1e-5 && Math.round(g2.getAttribute('color_1').getX(0) * 255) === 37,
+      'Tights\' foot: on the foot\'s own bone, 0.6 mm over the skin, the skin\'s region numbers; the file\'s geometry as it was', {n, y: g2.getAttribute('position').getY(0)});
+    check(F.feet(THREE, v) === 0, 'Tights\' foot: once per mesh and body');
+    foot.rotation.x = 0.7; root.updateMatrixWorld(true); const a = new THREE.Vector3(), b = new THREE.Vector3(); let most = 0;
+    for (let i = 0; i < 36; i++) { skin.getVertexPosition(i, a); tights.getVertexPosition(i, b); most = Math.max(most, a.distanceTo(b)); }
+    check(most < 0.001, 'Tights\' foot: the foot turned down (a heel), the tights go with it and stay on it', {most}); }
+
+  // ---- 2026-12-25 the foot is drawn only as deep as in a shoe alone (stage3d-fit.js footDepth): under leggings, tights and a shoe the sole of an open shoe
+  // stood before the toes. A sock keeps its own thickness on the foot, tights come close to the skin
+  { const bone = (name, y, parent) => { const b = new THREE.Bone(); b.name = name; b.position.set(0, y, 0); if (parent) parent.add(b); return b; }, calf = bone('SKEL_L_Calf', 0.5), foot = bone('BM_L_Foot', -0.42, calf);
+    const quad = (y, w) => { const g = new THREE.BufferGeometry(), P = [], I = [], W = [], N = []; for (let k = 0; k < 4; k++) { P.push(k % 2 * 0.02, y, (k >> 1) * 0.02); N.push(0, 1, 0); I.push(0, 1, 0, 0); W.push(1 - w, w, 0, 0); }
+      g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(P), 3)); g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(N), 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from(I), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(W), 4)); g.setIndex([0, 2, 1, 1, 2, 3]); return g; };
+    const root = new THREE.Group(); root.add(calf); const skin = new THREE.SkinnedMesh(quad(0.08, 0.75), new THREE.MeshStandardMaterial()), leg = new THREE.SkinnedMesh(quad(0.3, 0), new THREE.MeshStandardMaterial()); skin.userData.sgLayer = leg.userData.sgLayer = 'e0622b84'; root.add(skin, leg);
+    const worn = (layer, y) => { const s = new THREE.Group(), o = new THREE.SkinnedMesh(quad(y, 0.75), new THREE.MeshStandardMaterial()); s.add(o); root.add(s); return {o, s: {root: s, layer, hidden: false}}; }, sock = worn('fe838e0e', 0.083), net = worn('9583343f', 0.084);
+    root.updateMatrixWorld(true); for (const o of [skin, leg, sock.o, net.o]) o.bind(new THREE.Skeleton([calf, foot]));
+    const v = {base: {root, bones: new Map([[calf.name, calf], [foot.name, foot]]), rest: new Map([calf, foot].map(b => [b.name, [b.position.clone(), b.quaternion.clone(), b.scale.clone()]]))}, slots: new Map([['s', sock.s], ['n', net.s]])};
+    F.feet(THREE, v); const y = o => o.geometry.getAttribute('position').getY(0);
+    check(Math.abs(y(sock.o) - 0.083) < 1e-6 && Math.abs(y(net.o) - 0.0806) < 1e-5, 'Foot: a sock keeps its own thickness (its rim frayed), tights lie close to the skin', {sock: y(sock.o), net: y(net.o)});
+    const n = F.footDepth(THREE, v, {skin: 0.02, over: 0.017}), sh = {vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader, uniforms: {}}; skin.material.onBeforeCompile(sh);
+    check(n === 3 && skin.geometry.getAttribute('s3dFoot').getX(0) === 0.75 && !F.footUp(leg.material) && F.footUp(skin.material).most === 0.02 && F.footUp(sock.o.material).most === 0.017 && F.footUp(net.o.material).most === 0.017, 'Foot: the skin of the foot, socks and tights are marked by the foot bones\' share, the leg is not', {n});
+    check(/gl_Position\.z -= s3dFoot \* s3dFootUp \* gl_Position\.w;/.test(sh.vertexShader) && sh.uniforms.s3dFootUp === F.footUp(skin.material).u && /\|s3d-foot$/.test(skin.material.customProgramCacheKey()), 'Foot: its own shader program, the stage sets how much'); }
+
+  // ---- 2026-12-25 long trousers and shoes (stage3d-fit.js layers): under a top the trousers are drawn deeper, and a shoe of which neither names the other goes with them, or
+  // the sock it brings along comes out through slim jeans; a boot of 20 cm and more lies over them; where the game's masks name one, they decide; a short skirt stays apart
+  { const TOP = '15793985', SLIM = 'a9e764eb', SHOE = '6593dc29', BOOT = 'bf1f8f5f', full = 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', D = {inset: 0.02, most: 0.06};
+    const piece = (kind, layer, lo, hi, names = [], rank = 0) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from([0, lo, 0, 0, hi, 0, 0.1, lo, 0]), 3)); const m = new THREE.MeshStandardMaterial(), root = new THREE.Group(); root.add(new THREE.Mesh(g, m)); return {m, s: {root, layer, kind, rank, hidden: false, hides: names.map(x => [x, full])}}; };
+    const deep = (...ps) => { const v = {base: null, slots: new Map(ps.map((p, i) => ['p' + i, p.s]))}, L = F.layers(v, D); return ps.map(p => Math.round((L.get(p.m) || 0) * 100)).join(); };
+    const top = () => piece('top', TOP, -0.1, 0.5, [SLIM], 2), slim = (names = []) => piece('bottom', SLIM, -0.913, 0.07, names, 1), shoe = () => piece('feet', SHOE, -1.019, -0.782), high = (names = []) => piece('feet', BOOT, -1.02, -0.598, names);
+    const got = {shoe: deep(top(), slim(), shoe()), alone: deep(slim(), shoe()), named: deep(top(), slim([SHOE]), shoe()), boot: deep(top(), slim(), high()), bootAlone: deep(slim(), high()), bootNames: deep(slim(), high([SLIM])), skirt: deep(top(), piece('bottom', SLIM, -0.4, 0.07, [], 1), shoe())};
+    check(got.shoe === '0,2,4' && got.alone === '0,2' && got.named === '0,2,4' && got.boot === '0,2,0' && got.bootAlone === '2,0' && got.bootNames === '2,0' && got.skirt === '0,2,0', 'Layers: a shoe goes under long trousers, a high boot over slim ones, by the shapes where the masks say nothing', got); }
+
+  // ---- 2026-12-25 the foot is always the same step under the shoe worn (stage3d.js fitNow): asked for after layers(), with the depth of the shoe (4 cm under trousers under a
+  // top: a foot 2 cm deep came through closed shoes)
+  { const src = fs.readFileSync(path.join(__dirname, 'stage3d.js'), 'utf8'), a = src.indexOf('this.layerDepth = F.layers('), b = src.indexOf('F.footDepth(THREE, v, {skin: shoe + DEPTH.inset, over: shoe + DEPTH.inset - 0.003})'), c = src.indexOf('this.depthAgain();', a);
+    check(a > 0 && b > a && c > b && src.split('F.footDepth(').length === 2, 'Foot: its depth comes from the shoe worn, after the layers and before the materials', [a, b, c]); }
+
+  // ---- 2026-12-25 the cut (stage3d-fit.js cull) when the drawn list is the whole list itself (a damage piece taken off, viewer3d's own cull): a cover
+  // cuts the drawn list only; the cover gone, every triangle is back
+  { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12 * 3), 3)); g.setIndex(Array.from({length: 12}, (_, i) => i));
+    const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial()), root = new THREE.Group(); root.add(o); const v = {base: {root}, slots: new Map()}, whole = [...g.index.array].join();
+    o.userData.sgLayer = 'b4d9d470'; o.userData.sgIndex = g.index.array; o.userData.s3dCover = Uint8Array.from({length: 12}, (_, i) => (i < 6 ? 1 : 0));
+    F.cull(THREE, v); check([...o.userData.sgIndex].join() === whole && g.drawRange.count === 6, 'Cut: the whole list stays whole while a cover is on, half of it is drawn', {n: g.drawRange.count});
+    o.userData.s3dCover = null; F.cull(THREE, v);
+    check([...g.index.array].join() === whole && g.drawRange.count === Infinity, 'Cut: the cover gone, every triangle is drawn again (the torn grey suit)'); }
+
   // ---- the page's rules for these files
   const bare = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');
   const st = read('stage3d.js');

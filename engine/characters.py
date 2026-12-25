@@ -2472,9 +2472,14 @@ def _set(s, key, kits):
 def _charlooks(b, t, inv, preset, parts=None):
     """Save Garage's writer on the section t: it checks what it wrote itself. Only its section text is taken, so the file
     keeps the size the game gives it (money._rebuild)."""
+    ask = dict({'preset': preset}, **({'parts': parts} if parts else {}))
     try:
-        out, _ = CL.apply(_file(b, t), {'experimental': True, WHO[inv]: dict({'preset': preset}, **({'parts': parts} if parts else {}))})
+        out, _ = CL.apply(_file(b, t), {'experimental': True, WHO[inv]: ask})
     except fl.FeatureError as e:
+        if str(e) == 'verify_failed':                        # 2.4.1: with the player's own face in the outfit worn his writer finds something to
+            p, its = CL._choice(WHO[inv], ask)[1]            # do at its second look and refuses; ours goes twice there (_write_look says why)
+            if not CL.recipe_of(p):
+                return _write_look(t, inv, p, its)
         raise _bad('the writer of the look', {'looks_layout': 'layout', 'no_look': 'layout', 'verify_failed': 'verify_failed'}.get(str(e), 'unknown'), e)
     return _section(out)
 
@@ -2708,13 +2713,37 @@ def _write_look(t, inv, p, parts=CL.GROUPS):
     # 2.2.0: a group the look has nothing of stays the player's, as his own parse of a request has it ("a story face has no body: her own
     # stays"); until then a face and hair built from ids took the player's hands and feet out of the look records
     who, ch = WHO[inv], ('preset', (p, [g for g in parts if p.get(g)]), None, None, None)
+    # 2.4.1 (the owner's save of 2026-12-25, 4:26 AM: Giorgio Gallo on Jason was refused, "the look, read back"): after a mission the outfit
+    # worn can hold the player's own face. Then his writer takes it for a look record and puts the whole new face there; seen again it is an
+    # outfit with somebody else's drawn pieces, and a barber's beard goes out of it, as in every other save (worn_for: own_grooming_out). So
+    # the look goes on twice there, each pass checked on its own, and after the second nothing may be left to do. Everywhere else the second
+    # pass finds nothing, which is the check that was here before.
+    for n in (1, 2):
+        plan = _look_plan(t, who, ch, check=n > 1)
+        if not plan[0] and not plan[1]:
+            return t
+        t = _look_pass(t, who, plan)
+    plan = _look_plan(t, who, ch, check=True)
+    if plan[0] or plan[1]:
+        raise _bad('the look, read back')
+    return t
+
+
+def _look_plan(t, who, ch, check=False):
+    """What Save Garage's writer would change on the section t: (the records, the rest, what the rest becomes)."""
     try:
         found = CL.plan(t, who, ch)
         more, info = CL.extras(t, who, ch)
     except fl.FeatureError as e:
+        if check:
+            raise _bad('the look, read back')
         raise _bad('the writer of the look', {'looks_layout': 'layout', 'no_look': 'layout', 'verify_failed': 'verify_failed'}.get(str(e), 'unknown'), e)
-    if not found and not more:
-        return t
+    return found, more, info
+
+
+def _look_pass(t, who, plan):
+    """The section t with one plan written, checked: it parses to the old one with exactly the planned kit lists, worn record, cache and pointers."""
+    found, more, info = plan
     t2 = t
     for x, y, new in sorted([(x, y, CL._text(new)) for _sl, (x, y), _old, new in found] + more, key=lambda c: -c[0]):
         t2 = t2[:x] + new + t2[y:]
@@ -2731,9 +2760,9 @@ def _write_look(t, inv, p, parts=CL.GROUPS):
             e[CL.K_CACHE] = [json.loads(x) for x in info['cache']]
         for k, v in info.get('ptr', {}).items():
             e[k] = {'$data': '0x' + v}
-        if exp != got or CL.plan(t2, who, ch) or CL.extras(t2, who, ch)[0]:
+        if exp != got:
             raise _bad('the look, read back')
-    except (ValueError, KeyError, StopIteration, TypeError, fl.FeatureError):
+    except (ValueError, KeyError, StopIteration, TypeError):
         raise _bad('the look, read back')
     return t2
 

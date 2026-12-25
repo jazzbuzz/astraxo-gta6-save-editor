@@ -518,6 +518,11 @@ const failed = host => host.events.filter(e => e.type === 'stage3d-failed');
     check(Array.from(a.array).every((x, i) => x === Float32Array.from(own)[i]), 'toneHair: no tone: the file\'s own colours again');
     check(K.toneHair(THREE, tree([{name: 'hair', isMesh: true, userData: {}}]), K.toneOf(['#ff0000', null])).mesh === true && K.toneOf(['red']) === null && JSON.stringify(K.toneOf(['#AABBCC', 'x'])) === '["#aabbcc",null]',
       'toneHair: hair drawn as a mesh is named (mesh), never coloured; toneOf takes #rrggbb only');
+    // 2026-12-25 many of the barber's beards have one colour for all strands (no colour per point): the tone is that colour, without a tone its own again; brows only when asked for
+    const flat = (name, hex) => ({name, isMesh: true, isLineSegments2: true, userData: {}, geometry: {attributes: {}}, material: {vertexColors: false, color: new THREE.Color(hex), userData: {}}}), beard = flat('beard_0', 0x2a1a10), brow = flat('brows_0', 0x2a1a10);
+    const f1 = K.toneHair(THREE, tree([beard, brow]), K.toneOf(['#d6bd8a', null])), c1 = [beard.material.color.getHexString(), brow.material.color.getHexString()];
+    K.toneHair(THREE, tree([beard, brow]), K.toneOf(['#b7a687', null])); const c2 = beard.material.color.getHexString(); K.toneHair(THREE, tree([beard]), null);
+    check(f1.strands === 1 && !f1.mesh && c1.join() === 'd6bd8a,2a1a10' && c2 === 'b7a687' && beard.material.color.getHexString() === '2a1a10', 'toneHair: a beard with one colour takes the tone, and has its own again without one; brows keep theirs', [c1, c2, beard.material.color.getHexString()]);
   }
   // the tones reach the stage and its redraws keep them
   {
@@ -617,6 +622,11 @@ const failed = host => host.events.filter(e => e.type === 'stage3d-failed');
     const old = deep(); scrubs.s.noMask = ['b4d9d470']; const now = deep(); scrubs.s.layer = '15793985'; const named = deep();
     check(old.join() === '0,0,0.02,0,0.04' && now.join() === '0,0.02,0.04,0.04,0.06' && named.join() === now.join(),
       'layers: a top without any mask lies under the hoodie, over the trousers and over the skin (it came through the sleeves, and the skin through it)', JSON.stringify([old, now, named]));
+    // 2026-12-25 a worn sock in a shoe that names no socks in its masks (half of them: they have a sock of their own) came through the shoe in patches; socks
+    // are filed as an accessory, which stays in its place otherwise
+    { const shoe = piece('6593dc29', [['e0622b84', 'ff']]), sock = piece('fe838e0e', []), ring = piece('cccc0003', []); shoe.s.kind = 'feet'; sock.s.kind = ring.s.kind = 'accessory';
+      const L = F.layers({slots: new Map([['shoe', shoe.s], ['sock', sock.s], ['ring', ring.s]]), base: body}, Object.assign({}, D, {flat: k => k === 'sock' || k === 'ring'}));
+      check(L.get(sock.m) === 0.02 && !L.has(shoe.m) && !L.has(ring.m) && L.get(skins.e0622b84) === 0.02, 'layers: a sock goes under the shoe, named by it or not', JSON.stringify([L.get(sock.m), L.get(skins.e0622b84)])); }
     const src = fs.readFileSync(path.join(here, 'stage3d.js'), 'utf8');
     // 2.2.0: the hair, beard, brows and lashes too: a top's masks name the hair's layer, and 2 cm deeper the skin of the head was
     // painted over the hair (the owner: "her hair, why is it missing"); and a mask the game files with the skin itself

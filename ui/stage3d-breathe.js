@@ -10,6 +10,7 @@
 //
 //   start(stage)    begins (once per stage; it ends by itself when the stage is gone)
 //   panel(stage, el) the switch "The figure breathes" in View settings
+//   still(stage)    the bones without the breath of now, until the next one
 //   on() / set(on)  the switch (localStorage 'astra.stage3d.breathe', default on)
 (function () {
   if (window.Stage3DBreathe) return;
@@ -89,6 +90,9 @@
     listeners.add(again);
     s.timer = setTimeout(tick, 1000);
   }
+  // the bones as the pose has them, without the breath of now (the next breath turns them again): for what is worked out from the body as it stands (the hair on it,
+  // 2026-12-25: the same body gives the same places, so a hair laid once is found again)
+  function still(stage) { const s = states.get(stage); if (s && s.bones.size) { rest(stage, s); stage.v?.base?.root?.updateMatrixWorld?.(true); } }
   function panel(stage, P) {
     if (!P || typeof document === 'undefined') return;
     const W = words(), b = document.createElement('button'), t = document.createElement('span'), k = document.createElement('span');
@@ -100,5 +104,5 @@
   }
   // alive() -> on or off; alive(on): the weight and the head move too (kept in this browser, off at first)
   const aliveFn = x => { if (x === undefined) return alive; setAlive(x); return alive; };
-  window.Stage3DBreathe = {start, panel, on, set, alive: aliveFn, _t: {apply, rest, seen, MOVE, ALIVE, states}};
+  window.Stage3DBreathe = {start, panel, on, set, still, alive: aliveFn, _t: {apply, rest, seen, MOVE, ALIVE, states}};
 })();

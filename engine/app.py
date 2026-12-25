@@ -115,7 +115,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.4.0'
+VERSION = '2.4.1'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -3623,6 +3623,10 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
     raw0 = raw
     raw, p_own, p_back, p_who = _person_base(raw, wearnow, slot)       # 2026-12-24 a whole person of the big list: over the own look, which is kept
     changes = _person_shape(changes, raw0, raw, p_who)                 # ... and the form of their body, asked for on the save as the page read it
+    if p_who:                                                          # 2026-12-25: a whole person has their own body skin: no colour of its own accord
+        skin_only = [c for c in skin_only if not (c.get('skinAuto') is True and c.get('inv') in (0, 1) and ('lucia', 'jason')[c['inv']] in p_who)]
+        changes = [{k: v for k, v in c.items() if k not in ('skinMatch', 'skinAuto')} if isinstance(c, dict) and c.get('skinAuto') is True and c.get('inv') in (0, 1)
+                   and ('lucia', 'jason')[c['inv']] in p_who else c for c in changes or []]
     # 2026-12-24 ANY PIECE (engine/anywear.py, Trial): every card of the big list in 'wearNow' goes to the writer that knows it best
     wearnow, parts, barber, cosmetics, npcwear, aw_from, aw_inside = _anywear_split(raw, wearnow, parts, barber, cosmetics, npcwear,
                                                                                     any(_playas_change(c) for c in changes or []), slot)
@@ -3707,6 +3711,7 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
         #                            picked once more: only the order of the pieces and of their drawing records moved
     data, go_n = _gameoutfits_apply(data, gameoutfits, pol)   # 2026-12-24 the game's own outfits (gym, sleepwear ...), Trial: after every wardrobe change
     #                            (and after the check above, which reads only what is worn)
+    data = _clean_on(raw, data)               # 2026-12-25 sweat and dirt 0 for whoever wears somebody else, Trial (engine/clean_on.py): the very last step
     if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n and not bb_n and not cs_n and not lp_n and not to_n and not rd_n and not pw_n and not nw_n and not mw_n and not nd_n and not wn_n and not st_n and not sk_n and not go_n:
         if tt_why:                       # only the tattoo set was asked for, and none of it fits: say why
             raise Fail('tattoo_refused', 'Tattoo set: %s.' % '; '.join(tt_why))
@@ -5593,12 +5598,23 @@ def _person_base(raw, wearnow, slot):
 def _person_shape(changes, before, raw, who):
     """2026-12-24: the body sliders that come with one of the game's people ({'src': 'characters', 'look': None, 'shape'}) were chosen on the save as the page
     read it (before). When somebody else was on there, the own look is under the new one now (_person_base, raw): the same sliders, told against that look.
-    A choice that does not fit `before` stays as it is: refused as ever (stale_item)."""
-    if raw is before or raw == before or own_looks is None or not any(isinstance(c, dict) and c.get('src') == 'characters' and isinstance(c.get('shape'), dict) for c in changes or []):
+    A choice that does not fit `before` stays as it is: refused as ever (stale_item).
+    2026-12-25 (the owner: "These balances are out of date ... the same loop"): "Back to Lucia" picked first and then one of the game's people: the own look
+    is under that person already, the wish is done. Before, it was asked for a second time, on a look that was no longer there: refused, for every person."""
+    if raw is before or raw == before or own_looks is None or not any(isinstance(c, dict) and c.get('src') == 'characters' and (isinstance(c.get('shape'), dict) or c.get('look') == 'own') for c in changes or []):
         return changes
-    C, out = own_looks.characters, []
+    C, out, asked = own_looks.characters, [], []
     was, now = ({r['inv']: r for r in C.read(b)} for b in (before, raw))
     for c in changes:
+        n = c.get('inv') if isinstance(c, dict) and c.get('src') == 'characters' and c.get('look') == 'own' else None
+        a, z = was.get(n), now.get(n)
+        if n is None or C.WHO[n] not in who or not a or not z or c.get('now') != a['now']:
+            asked.append(c)
+        elif z['now'] != 'own':
+            asked.append(dict(c, now=z['now']))
+        elif isinstance(c.get('shape'), dict):
+            asked.append(dict({k: v for k, v in c.items() if k not in ('clothes', 'own', 'here', 'rest')}, look=None))
+    for c in asked:
         n = c.get('inv') if isinstance(c, dict) and c.get('src') == 'characters' and isinstance(c.get('shape'), dict) and c.get('look') is None else None
         a, z = was.get(n), now.get(n)
         if n is None or C.WHO[n] not in who or not a or not z or c.get('now') != a['now'] or (c.get('shapeNow') or {}) != (a.get('shape') or {}):
@@ -5801,6 +5817,9 @@ def _skin_match(data, changes):
                 continue
             data = look_skin.apply(data, c['inv'], c.get('look'), got)
         except look_skin.SkinError as e:
+            if c.get('skinAuto') is True:                   # 2026-12-25: the page added it by itself: where it can't be, the rest goes on without it
+                log('Match body to face (Trial): %s keeps the own body skin (%s).' % (('Lucia', 'Jason')[c['inv']], look_skin.SAY.get(e.code, e.code)))
+                continue
             raise Fail('parts_refused', 'Match body to face: %s.' % look_skin.SAY.get(e.code, e.code))
         log('Match body to face (Trial): %s has a body skin of the colour of the face.' % ('Lucia', 'Jason')[c['inv']])
     return data
@@ -6112,6 +6131,20 @@ def gameoutfits_read(slot_file, edit=None):
     b = _slot_bytes(slot)
     imax = money_policy(policy_now()).get('items_max_new')
     return GO.read(b) if edit is None else GO.check(b, edit, items_max=imax)
+
+
+def _clean_on(raw, data):
+    """2026-12-25 (Trial): whoever wears somebody else's face, hair or body is clean when the save loads: in all saves of this PC the game kept such a face
+    on every clean character (engine/clean_on.py). Never a refusal."""
+    import clean_on
+    try:
+        out, who = clean_on.apply(raw, data)
+    except Exception as e:                   # (whatever goes wrong in this extra step: the save as asked stands)
+        log('Faces (Trial): the character could not be cleaned (%s); everything else is as asked.' % type(e).__name__)
+        return data
+    if who:
+        log('Faces (Trial): %s: clean and dry now, so the game keeps the new face better.' % ' and '.join(('Lucia', 'Jason')[n] for n in who))
+    return out
 
 
 def _gameoutfits_apply(data, edit, pol=None):
@@ -13007,6 +13040,14 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.4.1': [   # 2026-12-25 what the owner met on the first morning of 2.4.0 ("It's not registering my clicks at all", "I'm afraid it's for all the outfits")
+        ('Fixed', 'Custom Build reacts to every click again, also when somebody from the list is in your save already.'),
+        ('Fixed', 'Outfits and NPCs go on by themselves: no more “balances are out of date”, “Something has to stay on” or “did not pass its own check”.'),
+        ('New', 'New faces (Trial): the body takes their colour, and your character gets clean. In our saves, clean characters kept the new face.'),
+        ('New', 'The Chrome Hearts jeans with the black crosses are the first card of Pants. The button under the figure puts them on.'),
+        ('Improved', 'Each box beside the figure opens its own list. Over 800 pieces show in the colour of their photo, and a dress takes the old top off.'),
+        ('Improved', 'The 3D figure: no more holes in the body after battle damage. Long braids lie over the top, and socks stay inside the shoes.'),
+    ],
     '2.4.0': [   # 2026-12-24 Custom Build like the big list (the owner: "every tab ... literally get everything", "stop releasing stuff without testing")
         ('New', 'Custom Build: every piece shows in 3D on the figure, with a photo: over 3,400 cards for women, over 3,800 for men.'),
         ('New', '“NPCs” (Trial): 3,815 people with their own hair, clothes, body and tattoos. The game may still take a new face off again.'),
@@ -13527,6 +13568,17 @@ WHATS_NEW = {
 # 2026-12-23 (first-time users: the What's new window stayed English in every language): the notes of a version in the page's
 # other nine languages, line for line as in WHATS_NEW (no credits). A version without them shows its English notes.
 WHATS_NEW_WORDS = {
+    '2.4.1': {
+        'zh': ['自定义角色重新响应每一次点击，即使你的存档里已经有列表中的人物。', '套装和 NPC 会自动穿好：不再出现“余额已过期”、“必须保留一件”或“没有通过自检”的提示。', '新面孔（试用）：身体会跟随脸部的颜色，角色也会变干净。在我们的存档里，干净的角色都保住了新面孔。', '带黑色十字的 Chrome Hearts 牛仔裤现在是裤子里的第一张卡片。人物下方的按钮会直接穿上。', '人物旁边的每个格子都会打开自己的列表。800 多件单品显示照片中的颜色，穿上连衣裙时旧上衣会自动脱下。', '3D 人物：用过战斗伤痕后，身体不再出现破洞。长辫子会垂在上衣外面，袜子也不会再穿出鞋子。'],
+        'zh-TW': ['自訂角色重新回應每一次點擊，即使你的存檔裡已經有清單中的人物。', '套裝和 NPC 會自動穿好：不再出現「餘額已過期」、「必須保留一件」或「沒有通過自檢」的提示。', '新面孔（試用）：身體會跟隨臉部的顏色，角色也會變乾淨。在我們的存檔裡，乾淨的角色都保住了新面孔。', '帶黑色十字的 Chrome Hearts 牛仔褲現在是褲子裡的第一張卡片。人物下方的按鈕會直接穿上。', '人物旁邊的每個格子都會打開自己的清單。800 多件單品顯示照片中的顏色，穿上洋裝時舊上衣會自動脫下。', '3D 人物：用過戰鬥傷痕後，身體不再出現破洞。長辮子會垂在上衣外面，襪子也不會再穿出鞋子。'],
+        'ja': ['カスタムビルドがすべてのクリックに反応するようになりました。リストの人物がすでにセーブにいても大丈夫です。', '衣装と NPC は自動で着られます。「残高が古い」「何か残す必要があります」「自己チェックを通らなかった」はもう出ません。', '新しい顔（お試し）：体の色が顔に合い、キャラクターの汚れも落ちます。私たちのセーブでは、汚れのないキャラクターは新しい顔のままでした。', '黒い十字の Chrome Hearts ジーンズが、パンツの最初のカードになりました。人形の下のボタンですぐにはけます。', '人形の横の枠は、それぞれの一覧を開きます。800 点以上が写真どおりの色になり、ドレスを着ると前のトップスは自動で脱げます。', '3D の人物：戦いの傷を使ったあとも、体に穴があきません。長い三つ編みはトップスの上に出て、靴下は靴の中に収まります。'],
+        'ko': ['커스텀 빌드가 다시 모든 클릭에 반응해요. 목록의 인물이 이미 세이브에 있어도 괜찮아요.', '의상과 NPC가 알아서 입혀져요. “잔액이 오래됨”, “하나는 남겨야 함”, “자체 검사를 통과하지 못함” 메시지가 더는 안 나와요.', '새 얼굴(시험판): 몸 색이 얼굴에 맞춰지고 캐릭터가 깨끗해져요. 저희 세이브에서는 깨끗한 캐릭터가 새 얼굴을 그대로 유지했어요.', '검은 십자가가 있는 Chrome Hearts 청바지가 바지의 첫 번째 카드예요. 모형 아래 버튼을 누르면 바로 입혀요.', '모형 옆 칸마다 자기 목록이 열려요. 800개가 넘는 아이템이 사진과 같은 색이고, 드레스를 입으면 전에 입던 상의는 벗겨져요.', '3D 캐릭터: 전투 상처를 쓴 뒤에도 몸에 구멍이 생기지 않아요. 긴 땋은 머리는 상의 위로 내려오고, 양말은 신발 안에 있어요.'],
+        'es': ['Custom Build vuelve a responder a cada clic, también si ya hay alguien de la lista en tu partida.', 'Los conjuntos y los NPC se ponen solos: se acabó “los saldos están desactualizados”, “algo tiene que quedarse puesto” y “no pasó su comprobación”.', 'Caras nuevas (prueba): el cuerpo toma su color y tu personaje queda limpio. En nuestras partidas, los personajes limpios conservaron la cara nueva.', 'Los vaqueros Chrome Hearts con cruces negras son la primera tarjeta de Pantalones. El botón bajo la figura te los pone.', 'Cada casilla junto a la figura abre su lista. Más de 800 prendas se ven en el color de su foto, y un vestido quita la parte de arriba anterior.', 'La figura 3D: ya no hay agujeros en el cuerpo tras el daño de combate. Las trenzas largas caen sobre la ropa y los calcetines quedan en el zapato.'],
+        'pt-BR': ['O Custom Build volta a responder a cada clique, mesmo quando alguém da lista já está no seu save.', 'Roupas e NPCs entram sozinhos: chega de “os saldos estão desatualizados”, “algo precisa ficar vestido” e “não passou na própria verificação”.', 'Rostos novos (teste): o corpo fica da mesma cor, e seu personagem fica limpo. Nos nossos saves, personagens limpos mantiveram o rosto novo.', 'A calça jeans Chrome Hearts com cruzes pretas é o primeiro cartão de Calças. O botão embaixo do boneco já veste.', 'Cada caixa ao lado do boneco abre a lista dela. Mais de 800 peças aparecem na cor da foto, e um vestido tira a blusa antiga.', 'A figura 3D: sem mais buracos no corpo depois do dano de combate. Tranças longas ficam por cima da roupa, e as meias, dentro do sapato.'],
+        'de': ['Custom Build reagiert wieder auf jeden Klick, auch wenn schon jemand aus der Liste in deinem Spielstand ist.', 'Outfits und NPCs gehen von selbst an: kein „Kontostände sind veraltet“, „Etwas muss anbleiben“ oder „eigene Prüfung nicht bestanden“ mehr.', 'Neue Gesichter (Test): Der Körper bekommt ihre Farbe, und deine Figur wird sauber. In unseren Spielständen behielten saubere Figuren das neue Gesicht.', 'Die Chrome-Hearts-Jeans mit den schwarzen Kreuzen ist die erste Karte bei den Hosen. Der Knopf unter der Figur zieht sie an.', 'Jedes Feld neben der Figur öffnet seine eigene Liste. Über 800 Teile haben die Farbe ihres Fotos, und ein Kleid zieht das alte Oberteil aus.', 'Die 3D-Figur: keine Löcher mehr im Körper nach Kampfschäden. Lange Zöpfe liegen über dem Oberteil, und Socken bleiben im Schuh.'],
+        'fr': ['Custom Build réagit de nouveau à chaque clic, même quand quelqu’un de la liste est déjà dans votre sauvegarde.', 'Les tenues et les PNJ se mettent tout seuls : fini « les soldes ne sont plus à jour », « il faut garder quelque chose » et « pas passé sa vérification ».', 'Nouveaux visages (essai) : le corps prend leur couleur, le personnage est propre. Dans nos sauvegardes, un personnage propre gardait le nouveau visage.', 'Le jean Chrome Hearts aux croix noires est la première carte des pantalons. Le bouton sous le personnage l’enfile.', 'Chaque case à côté du personnage ouvre sa propre liste. Plus de 800 pièces ont la couleur de leur photo, et une robe retire l’ancien haut.', 'La figure 3D : plus de trous dans le corps après des dégâts de combat. Les longues tresses tombent sur le haut, les chaussettes restent dans la chaussure.'],
+        'ru': ['Custom Build снова реагирует на каждый клик, даже если персонаж из списка уже есть в вашем сохранении.', 'Наряды и NPC надеваются сами: больше никаких «балансы устарели», «что-то должно остаться» и «не прошёл собственную проверку».', 'Новые лица (тест): тело получает их цвет, а персонаж становится чистым. В наших сохранениях чистые персонажи сохраняли новое лицо.', 'Джинсы Chrome Hearts с чёрными крестами — первая карточка в штанах. Кнопка под фигурой сразу их надевает.', 'Каждая ячейка рядом с фигурой открывает свой список. Более 800 вещей показаны в цвете своего фото, а платье снимает старый верх.', '3D-фигура: после боевых повреждений в теле больше нет дыр. Длинные косы лежат поверх одежды, а носки остаются в обуви.'],
+    },
     '2.4.0': {
         'zh': ['自定义角色：每件单品都会在 3D 人物身上显示，并配有照片：女性 3,400 多张卡片，男性 3,800 多张。', '“NPC”（试用）：3,815 个人物，带有各自的头发、衣服、身体和纹身。游戏仍可能把新的脸去掉。', '纹身（试用）：每个角色 3,600 多个，位置准确。点 x 就能真正去掉。', '“用作...”（试用）：把你的套装当作健身服、睡衣、家居服或沙滩装。“复制到...”可放到另一个位置。', '粘贴别人发的任何代码：工具会说明它是什么并直接穿上。每张卡片都有收藏星标。', '点一下穿上，再点一下脱下。身体会换成脸的肤色，衣服会跟着身体。'],
         'zh-TW': ['自訂角色：每件單品都會在 3D 人物身上顯示，並配有照片：女性 3,400 多張卡片，男性 3,800 多張。', '「NPC」（試用）：3,815 個人物，帶有各自的頭髮、衣服、身體和紋身。遊戲仍可能把新的臉去掉。', '紋身（試用）：每個角色 3,600 多個，位置準確。點 x 就能真正去掉。', '「用作...」（試用）：把你的套裝當作健身服、睡衣、居家服或海灘裝。「複製到...」可放到另一個位置。', '貼上別人發的任何代碼：工具會說明它是什麼並直接穿上。每張卡片都有收藏星號。', '點一下穿上，再點一下脫下。身體會換成臉的膚色，衣服會跟著身體。'],

@@ -119,7 +119,13 @@ module.exports = async function npcEditorChecks({createHarness, check, Element, 
     check(tee && NP.count(A, H(), 0, tee, ()=>[]) === 2 && A.cards(H(), 0, tee).map(c=>c.x.i).join() === '7,8',
       'NPC Editor (rail): a place counts its cards for her: not the man’s, not an under-layer (flag 4)', tee && A.cards(H(), 0, tee).map(c=>c.x.i));
     const went = []; for (const [k, to] of [['w:tops:', 'x:t-shirts'], ['w:under:bras', 'x:bras'], ['hair', 'x:hair'], ['faces', 'x:faces-heads'], ['brows', 'x:brows']]) { S.slot = k; A.redraw(); await settle(); went.push([k, S.slot, to]); }
-    check(went.every(([, a, b])=>a === b) && Q('.nlp-row[data-slot="x:brows"]')?.attrs['aria-current'] === 'true', 'NPC Editor (rail): an old key (w:tops:, w:under:bras, hair, faces, brows) opens its new place', went); }
+    check(went.every(([, a, b])=>a === b) && Q('.nlp-row[data-slot="x:brows"]')?.attrs['aria-current'] === 'true', 'NPC Editor (rail): an old key (w:tops:, w:under:bras, hair, faces, brows) opens its new place', went);
+    // 2026-12-25: a slow start: first no list at all, then only the monsters (the big list is on its way); Hair is what opens
+    { const W0 = r.sandbox, real = W0.NpcPlaces, data = W0.NpcData, seen = [], say = ()=>seen.push(S.n + ' ' + S.slot), step = async some => { W0.NpcPlaces = {...real, merge:(A1, h, n, L)=>real.merge(A1, h, n, some(L))}; A.redraw(); await settle(); say(); };
+      S.slot = 'hair'; W0.NpcData = {...data, parts:()=>null};
+      await step(()=>[]); await step(L=>[L.find(x=>x.key === 'monster') || {key:'monster', sec:'monsters', label:'Aliens & monsters', kind:'look'}]);
+      W0.NpcData = data; W0.NpcPlaces = real; A.redraw(); await settle(); say();
+      check(seen.join() === '0 hair,0 monster,0 x:hair', 'NPC Editor (rail): a slow start opens Hair too, not Aliens & monsters (first no list at all, then only ours, then the big one)', seen); } }
 
   // ---- 5b. the column of places: one group open at a time, a press on a group's heading opens it and closes the other; the one search: nothing found says so
   { const groups = () => QA('.nlp-group'), open = () => groups().filter(g=>!/\bshut\b/.test(g.attrs.class || '')).map(g=>g.attrs.id);
@@ -274,7 +280,7 @@ module.exports = async function npcEditorChecks({createHarness, check, Element, 
   // ---- 10. every window opens and closes
   { const bad = [], keyLike = /^(?:nl[a-z]{0,2}[A-Z]\w*|undefined|null|)$/;
     const BTN = {npcs:'#nlf-npcs', outfits:'#nlf-outfits', ideas:'#nlf-ideas', tattoos:'#nlf-tattoos', code:'#nlf-code', xml:'#nlf-xml', mylooks:'#nlf-mine', help:'#nlf-help', report:'#nlf-report'};
-    for (const name of ['npcs', 'outfits', 'ideas', 'tattoos', 'colours', 'compare', 'checks', 'code', 'xml', 'mylooks', 'help', 'report', 'chrome']) {
+    for (const name of ['npcs', 'outfits', 'ideas', 'tattoos', 'colours', 'compare', 'checks', 'code', 'xml', 'mylooks', 'help', 'report']) {
       if (BTN[name] && Q(BTN[name])) r.click(BTN[name]); else W.open(W._state.h || H(), name, name === 'compare' ? {id:SHOE[1].id, state:SHOE[1].state, card:null} : null);
       await settle();
       const title = txt(Q('#nlw-h'));
@@ -282,7 +288,18 @@ module.exports = async function npcEditorChecks({createHarness, check, Element, 
       r.click('#nlw-x'); await settle();
       if (Q('#nlw') || W.isOpen()) bad.push(name + ' close');
     }
-    check(!bad.length, 'NPC Editor: every window (npcs, outfits, ideas, tattoos, colours, compare, checks, code, xml, mylooks, help, report, chrome) opens with its title in words and closes with its ×', bad); }
+    check(!bad.length, 'NPC Editor: every window (npcs, outfits, ideas, tattoos, colours, compare, checks, code, xml, mylooks, help, report) opens with its title in words and closes with its ×', bad); }
+
+  // ---- 10a. 2026-12-25 the boxes beside the figure and the button Chrome Hearts (the owner: "It doesn't take me to the thing", "it has to show the real jeans")
+  { const wrong = [], went = [];
+    for (const b of QA('.lkg-box')) { const g = b.attrs.id.slice(4); r.click('#lkg-b-' + g); await settle(); if (!r.sandbox.NpcPlaces.boxHas(H(), 0, g, A.slots(H(), 0))) { if (Q('#lkg-close')) { r.click('#lkg-close'); await settle(); } continue; } went.push(g + ' ' + A.S.slot); if (Q('#lkg-card') || A.S.box !== g) { wrong.push([g, A.S.slot, !!Q('#lkg-card')]); if (Q('#lkg-close')) { r.click('#lkg-close'); await settle(); } } }
+    check(went.length >= 6 && !wrong.length, 'NPC Editor: a press on a box beside the figure opens its own list on the left, never the small window (that one comes with the three dots)', [wrong, went]);
+    const dots = QA('.lkg-m')[0]; if (dots) { r.dispatch('click', dots); await settle(); } check(!dots || !!Q('#lkg-card'), 'NPC Editor: the three dots of a box still open its small window'); if (Q('#lkg-close')) { r.click('#lkg-close'); await settle(); }
+    check(Q('#nlf-chrome')?.attrs['data-action'] === 'nlfChrome' && typeof r.sandbox.NpcPlaces.chrome === 'function', 'NPC Editor: the button Chrome Hearts puts the jeans on itself, no window between', Q('#nlf-chrome')?.attrs);
+    // (the owner: "It's not registering my clicks at all": a fault while this page was drawn stopped the drawing of the whole page)
+    const L = r.sandbox.LookBuilder, h0 = H(), ce = r.sandbox.console?.error; if (r.sandbox.console) r.sandbox.console.error = () => {};
+    const html = L.pane({...h0, icon:()=>{ throw Error('a fault'); }}); if (r.sandbox.console) r.sandbox.console.error = ce;
+    check(/id="lkb-broken"/.test(html) && /data-action="lkbWho" data-who="1"/.test(html) && !/lkb-broken/.test(L.pane(h0)), 'NPC Editor: a fault while the page is drawn stays in the page (one line, the other character, once more) and is gone with its cause', html.slice(0, 300)); }
 
   // ---- 10b. 2026-12-24 (the owner: "Why I can't favorite anything? ... Everything have to be favored"): a star on every card of every place and of every window; a press keeps
   // it (one list on this PC), Favourites shows it, there and in the windows; a second press takes it out; what 2.3.1 kept is there as the same piece's card

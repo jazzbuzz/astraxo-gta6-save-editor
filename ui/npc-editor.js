@@ -144,14 +144,14 @@
     const parts = String(cams || '').split(/(?=<button)/), late = /id="lkb-cam-(?:spin|photo|lock)"/, e = h.esc;
     const views = parts.filter(p=>!late.test(p)).join(''), rest = parts.filter(p=>late.test(p)).join('');
     const ours = `<button type="button" class="lkb-cam nlf-vb" id="nlf-sliders" data-action="lkbBody">${e(h.t('nlfSliders'))}</button>`
-      + `<button type="button" class="lkb-cam nlf-vb" id="nlf-chrome" data-action="nlfOpen" data-win="chrome">${e(h.t('nlfChrome'))}</button>`;
+      + `<button type="button" class="lkb-cam nlf-vb" id="nlf-chrome" data-action="nlfChrome">${e(h.t('nlfChrome'))}</button>`;
     return `${views}<span class="nlf-vsep" aria-hidden="true"></span>${ours}<span class="nlf-vsep" aria-hidden="true"></span>${rest}`;
   }
 
   // ---- the buttons of this file
   // a window of another file when it is there; else the way that was there before (nothing is ever a dead button)
   const OLD = {npcs:['go', 'characters'], outfits:['oz', 'looks'], tattoos:['tats'], code:['paste'], xml:['paste'], ideas:['lkb', 'lkbIdeas'], mylooks:['lkb', 'lkbMine'], help:['lkb', 'lkbHelp'],
-    report:['discord'], chrome:['find', 'chrome hearts']};
+    report:['discord'], find:['find', 'chrome hearts']};
   function openWin(name, el, h, cs) {
     if (win(name)) { window.NpcWindows.open(h, name, el?.dataset?.arg ?? null); return true; }
     const [how, what] = OLD[name] || [], St = window.Studio;
@@ -173,6 +173,8 @@
         const yes = () => Dt.setAdult(h, true);
         if (window.AskBox) window.AskBox.ask({text:h.t('nl18Ask'), ok:h.t('nl18Yes')}, yes); else yes();
         return true; }
+      // 2026-12-25 (the owner: "when I click down this tab, it has to show the real jeans"): on at once, no window between
+      case 'nlfChrome': { const go = window.NpcPlaces?.chrome; if (go) void go(h).then(ok=>{ if (!ok) openWin('find', el, h, cs); }); else openWin('find', el, h, cs); return true; }
       case 'nlfOpen': openWin(String(d.win || ''), el, h, cs); return true;   // (always its own: an nl action nobody answers would go on to the page's other handlers)
       case 'nlfLookGo': { const v = String((cs || h).find?.('#nl-f-lookno')?.value ?? L()?.lookNo ?? '').replace(/\D/g, '').slice(0, 5); LB()?.input?.({id:'lkb-lookno', value:v}, h); LB()?.action?.('lkbLookNo', {dataset:{}}, h); return true; }
       case 'nlfTab': window.Studio?.tab?.(cs, d.tab === 'ward' ? 'ward' : 'npc'); if (typeof requestAnimationFrame === 'function') requestAnimationFrame(()=>window.Studio?.toView?.()); return true;

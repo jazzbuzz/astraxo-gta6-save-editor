@@ -75,6 +75,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import barber_shop  # noqa: E402
 import characters as C  # noqa: E402
+import clean_on as CO  # noqa: E402
 import colour_rows as CR  # noqa: E402
 import hostess as HO  # noqa: E402
 import look_hair as LH  # noqa: E402
@@ -1777,10 +1778,18 @@ def part3_app(path):
     def wrote(save, picks):
         """What Prepare writes for these looks: exactly what characters.apply() makes, and then (2.2.0) of the characters with a new look the
         body-shape kits without a drawing record (stay_on.lean, app._stay_lean) and the drawing records in the order a save in the game
-        keeps (stay_on.order); test_stay_on.py checks both. Back is apply() alone."""
+        keeps (stay_on.order); test_stay_on.py checks both. Back is apply() alone. 2.4.1: and at the very end whoever wears somebody else is
+        clean (clean_on.py, app._clean_on; test_clean_on.py checks it)."""
         out = C.apply(save, picks)
         who = sorted({x['inv'] for x in picks if x.get('look') != 'own'})
-        return (SO.order(SO.lean(out[0], who)[0], who)[0], *out[1:]) if who else out
+        data = SO.order(SO.lean(out[0], who)[0], who)[0] if who else out[0]
+        return (CO.apply(save, data)[0], *out[1:])
+
+    def home(got, start=None, by=None):
+        """(code, the save) of a way back, with the sweat and dirt of the start put back where the look before it was written clean (2.4.1): only
+        those three values, only where they are exactly the clean ones; everything else stays byte for byte."""
+        from test_clean_on import undirty
+        return (got[0], undirty(got[1], b if start is None else start, vicki if by is None else by)) if isinstance(got[1], bytes) else got
     vicki, start = wrote(b, [{'inv': 0, 'look': 'vicki'}])[0], None
     whole = rebuilt(b, appearance(b))
     one, acct, her = 'sdimg_SAVEDATASARC0001', '1234567890', C.own(b, 0)
@@ -1854,10 +1863,10 @@ def part3_app(path):
         on = slot_of(vicki)
         kept = kept_for(on)
         check((kept['slot'], kept['here'], kept['same']) == (one, True, False), 'the page is told that the kept copy is not the look this save has now', kept)
-        check(job(on, pick(0, 'own', 'vicki')) == ('none', whole), 'back, from the kept copy: the whole save again, byte for byte')
+        check(home(job(on, pick(0, 'own', 'vicki'))) == ('none', whole), 'back, from the kept copy: the whole save again, byte for byte')
         b5, b6 = (Path(learn()[i]).read_bytes() for i in (4, 5))       # two saves of one game, and not b's
         fake = C.own(b5, 0)
-        check(fake and fake != her and job(on, pick(0, 'own', 'vicki', own=fake, here=False)) == ('none', whole) == job(on, pick(0, 'own', 'vicki', own=dict(fake, game=her['game']), here=False)),
+        check(fake and fake != her and home(job(on, pick(0, 'own', 'vicki', own=fake, here=False))) == ('none', whole) == home(job(on, pick(0, 'own', 'vicki', own=dict(fake, game=her['game']), here=False))),
               'a copy sent with the change is thrown away, and whose it is: the kept one is used')
         first = f.read_bytes()
         # 2.1.8: Mandy is written by Save Garage's writer, which takes the hairstyle row out too; and with the kept copy (the app has
@@ -1873,7 +1882,7 @@ def part3_app(path):
         check([x['now'] for x in half['items'] if x['kind'] == 'characters'] == ['mixed', 'own'] and (kept['here'], kept['same']) == (True, False), 'a half-gone look: the save says so, and the kept copy is offered', kept)
         got = job(half, pick(0, 'andrea', 'mixed'))
         check(got[0] == 'none' and same_rows(got[1], wrote(b, [{'inv': 0, 'look': 'andrea', 'own': her}])[0]) and f.read_bytes() == first, 'the next look on a half-gone one: as from the own look, and the good copy stays the only one')
-        check(job(half, pick(0, 'own', 'mixed')) == ('none', whole), 'back from a half-gone look: the whole save again, byte for byte')
+        check(home(job(half, pick(0, 'own', 'mixed'))) == ('none', whole), 'back from a half-gone look: the whole save again, byte for byte')
         # a look this editor's older versions wrote, with the copy they kept (no hairstyle row in it, and the save still has it)
         bare = {k: v for k, v in her.items() if k not in ('more', 'sum')}
         bare['sum'] = C._sum(bare)
@@ -1887,7 +1896,7 @@ def part3_app(path):
         # (2026-12-16: and the colour rows, which an older version never changed: colour_rows.py)
         # (2.1.8: and the hair colour's whole row, colourRow, which a look now takes out with the hair)
         check([(x['at'], x['slot'], x['look']['more']) for x in now] == [(1795000000, one, {k: her['more'][k] for k in ('row', 'shades', 'colourRow') if k in her['more']})], '... its copy got the hairstyle row before that row went out, with its old date', now and now[-1]['at'])
-        check(job(slot_of(made[0][0]), pick(0, 'own', 'andrea')) == ('none', whole), '... and back: the whole save again, byte for byte')
+        check(home(job(slot_of(made[0][0]), pick(0, 'own', 'andrea'))) == ('none', whole), '... and back: the whole save again, byte for byte')
         f.write_bytes(good)
         # the same, and no copy of this save: what it has of the other parts is kept alone, and comes back
         f.unlink()
@@ -1948,9 +1957,9 @@ def part3_app(path):
         check([(x['slot'], x['look']) for x in OL.copies(folder, acct, 0)] == [(one, her), (one, theirs)], 'both Lucias are kept for the slot, the user’s own one as it was')
         app._use_base(on, None)
         kept = kept_for(on)
-        check((kept['at'], kept['here'], kept['same']) == (d['copies'][0]['at'], True, False) and job(on, pick(0, 'own', 'vicki')) == ('none', whole), 'the user’s own save again, then back: her own Lucia, the whole save byte for byte', kept)
+        check((kept['at'], kept['here'], kept['same']) == (d['copies'][0]['at'], True, False) and home(job(on, pick(0, 'own', 'vicki'))) == ('none', whole), 'the user’s own save again, then back: her own Lucia, the whole save byte for byte', kept)
         back = slot_of(got[1])
-        check(kept_for(back)['here'] and job(back, pick(0, 'own', 'andrea')) == ('none', rebuilt(b4, appearance(b4))), 'and the friend’s save gets the friend’s Lucia back')
+        check(kept_for(back)['here'] and home(job(back, pick(0, 'own', 'andrea')), b4, got[1]) == ('none', rebuilt(b4, appearance(b4))), 'and the friend’s save gets the friend’s Lucia back')
         third = wrote(Path(learn()[6]).read_bytes(), [{'inv': 0, 'look': 'vicki'}])[0]
         check(kept_for(slot_of(third)) is None and job(slot_of(third), pick(0, 'own', 'vicki')) == ('none', wrote(third, [{'inv': 0, 'look': 'own'}])[0]),
               'a third game that came with a look: neither of the two Lucias, but the one the game starts with')

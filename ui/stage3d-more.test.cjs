@@ -223,6 +223,36 @@ const check = (x, what) => { if (x) ok++; else { bad++; console.log('  FAIL', wh
   check(/vS3dDecoP = position/.test(sh.vertexShader) && /s3dCrossAt\(/.test(sh.fragmentShader) && (sh.fragmentShader.match(/s3dCrossAt\(vS3dDecoP/g) || []).length === 10 && /\|s3d-deco-crosses-/.test(jm.customProgramCacheKey()),
     'ten crosses in the garment\'s own space, its own shader program');
   check(!/\bhalf\b/.test(sh.fragmentShader.split('s3dCross')[1] || ''), 'no word GLSL keeps for itself');
+  // 2026-12-25 trousers of several parts: every cross at one place for all of them (at a seam it was drawn twice, cut)
+  { const part = (x0, x1) => { const g = new THREE.BufferGeometry(), P = [], N = []; for (let i = 0; i <= 40; i++) for (const x of [x0, x1]) { P.push(x, -0.15 - i * 0.0155, 0.1); N.push(0, 0, 1); } g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(P), 3)); g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(N), 3)); return new THREE.Mesh(g, new THREE.MeshStandardMaterial()); };
+    const legs = new THREE.Group(), a = part(-0.21, -0.12), b = part(-0.13, -0.02), c = part(0.02, 0.21); legs.add(a, b, c); M.deco(legs, 'c3eec7e4', null);
+    const key = o => o.material.customProgramCacheKey().split('s3d-deco-')[1];
+    check(key(a) && key(a) === key(b) && key(b) === key(c), 'jeans of several parts: the crosses at the same places in each'); }
+
+  // ---- 8b. 2026-12-25 a see-through piece whose picture is only the cut (Fishnet Tights (Black) e8a4acd014ab43a0: white thread on black, its fourth
+  // channel 255 everywhere): how much is seen is its lightness, in the piece's own colour (else a near black): dark threads, the skin in the holes
+  { const pic = (f, a = () => 255) => { const w = 16, d = new Uint8Array(w * w * 4); for (let i = 0; i < w * w; i++) { const c = f(i % w, (i / w) | 0); d.set([...c, a(i)], i * 4); } return {data: d, width: w, height: w, raw: true}; };
+    const net = pic((x, y) => (x % 4 === 0 || y % 4 === 0 ? [255, 255, 255] : [0, 0, 0])), m = M._t.maskOf(net, '');
+    check(m && m.data[3] === 255 && m.data[17 * 4 + 3] === 0 && m.data[0] < 40 && m.data[17 * 4] < 40, 'a fishnet mask: the threads seen and dark, the holes clear');
+    const red = M._t.maskOf(net, 'c02020');
+    check(red && red.data[0] === 0xc0 && red.data[2] === 0x20 && red.data[3] === 255, '... in the piece\'s own colour when it has one');
+    check(M._t.maskOf(pic(() => [200, 40, 60]), '') === null && M._t.maskOf(pic((x, y) => (x % 4 ? [0, 0, 0] : [255, 255, 255]), i => (i % 2 ? 0 : 255)), '') === null && M._t.maskOf(pic(() => [10, 10, 12]), '') === null,
+      'a coloured picture, one with its own see-through channel, a plain dark cloth: as before'); }
+
+  // ---- 8c. 2026-12-25 (the owner's torn grey suit): a damage piece on and off again. The drawn list of a mesh is its own copy, never the whole list
+  // itself: the next cut under a tight dress was written into the whole list, and the body had holes for good
+  { const bone = (n, p) => { const b = new THREE.Bone(); b.name = n; if (p) p.add(b); return b; }, hip = bone('SKEL_Pelvis'), arm = bone('SKEL_R_Forearm', hip);
+    const g = new THREE.BufferGeometry(), n = 12; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from({length: n * 4}, (_, i) => (i % 4 === 0 && i / 4 >= 6 ? 1 : 0)), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from({length: n * 4}, (_, i) => (i % 4 === 0 ? 1 : 0)), 4));
+    g.setIndex(Array.from({length: n}, (_, i) => i)); const whole = [...g.index.array].join();
+    const o = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial()), root = new THREE.Group(); root.add(hip, o); root.updateMatrixWorld(true); o.bind(new THREE.Skeleton([hip, arm]));
+    const vv = {base: {root, bones: new Map([[hip.name, hip], [arm.name, arm]])}, slots: new Map([['d', {root: new THREE.Group(), more: {n: 'gore_r_forearm_01', cat: ''}}]])};
+    M.wounds(THREE, vv);
+    check(g.index.array.length === 6 && o.userData.sgIndex.length === 6 && g.index.array !== o.userData.sgIndex, 'a damage piece: the arm beyond it away, the drawn list its own copy');
+    vv.slots.clear(); M.wounds(THREE, vv);
+    check([...o.userData.sgIndex].join() === whole && [...g.index.array].join() === whole && g.index.array !== o.userData.sgIndex, 'taken off: the whole arm again, the drawn list its own copy');
+    g.index.array.fill(0);
+    check([...o.userData.sgIndex].join() === whole, 'a cut in the drawn list leaves the whole list alone (the torn grey suit)'); }
 
   // ---- 9. no maker's name for the user
   const src = fs.readFileSync(path.join(here, 'stage3d-more.js'), 'utf8');

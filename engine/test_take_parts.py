@@ -547,7 +547,8 @@ def twice(job):
         else:
             back = A.prepare(r, {'changes': [A.look(r, inv, 'own')]})[0]
             m += 1
-            if back != b:
+            from test_clean_on import undirty                   # (2.4.1: who wore somebody else stays clean, clean_on.py; all else byte for byte)
+            if not isinstance(back, bytes) or undirty(back, b, r) != b:
                 bad.append('twice save%02d %s %s: Back is not the save byte for byte (%s)' % (n, WHO[inv], look, getattr(back, 'code', 'other bytes')))
             note['twice: twice made, back'] += 1
         import shutil

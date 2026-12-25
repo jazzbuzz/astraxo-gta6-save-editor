@@ -790,7 +790,14 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       if (role && o.isMesh && roleOf(o) !== role) return;
       const g = o.geometry, cs = o.isLineSegments2 && g && g.attributes && g.attributes.instanceColorStart;
       if (!cs && o.isMesh && window.Stage3DMore && window.Stage3DMore.dye && window.Stage3DMore.dye(THREE, o, tone)) { out.strands++; return; }      // (2026-12-24 the list's hair)
-      if (!cs) { if (o.isMesh && !o.isLineSegments2 && !/brow|lash/i.test(o.name || '')) out.mesh = true; return; }
+      if (!cs) {
+        const named = /brow|lash/i.test(o.name || '');
+        // 2026-12-25 strands with one colour for all of them (many of the barber's beards): the tone is that colour. The figure kept them dark brown
+        const one = o.isLineSegments2 && (!named || role === 'brows') ? [].concat(o.material || []).filter(m => m && m.color && m.color.isColor && !m.vertexColors) : [];
+        for (const m of one) { if (m.userData.s3dOwn === undefined) m.userData.s3dOwn = m.color.getHex(); if (a) m.color.copy(a); else m.color.setHex(m.userData.s3dOwn); }
+        if (one.length) out.strands++; else if (o.isMesh && !o.isLineSegments2 && !named) out.mesh = true;
+        return;
+      }
       if (/brow|lash/i.test(o.name || '') && role !== 'brows' || !cs.data || !g.attributes.instanceStart) return;
       out.strands++;
       const key = tone ? tone.join() : '';
@@ -1610,7 +1617,8 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     }
   };
   // (the file and the colour are in its name: a new model on the server or another colour makes a new picture)
-  const picName = (who, id, size, g) => [PICS_V, who, id, size, JSON.stringify(g.src?.web || ''), (g.tint || []).join('.')].join(':');
+  const patternOf = (id, g) => { try { return window.Stage3DMore?._t?.decoOf?.(id, g.more) || ''; } catch { return ''; } };      // (a piece with a painted pattern: its picture made anew when the pattern is another one: 2)
+  const picName = (who, id, size, g) => [PICS_V, who, id, size, JSON.stringify(g.src?.web || ''), (g.tint || []).join('.'), ...(patternOf(id, g) ? [patternOf(id, g) + '2'] : [])].join(':');
   async function fromKept(job) {
     const g = itemOf(await charIndex(job.who), job.who, job.id), b = g ? await hooks.kept.get(picName(job.who, job.id, job.size, g)) : null;
     return b ? URL.createObjectURL(b) : '';
@@ -1721,6 +1729,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       const c = new THREE.Color().setRGB(g.tint[0] / 255, g.tint[1] / 255, g.tint[2] / 255, THREE.SRGBColorSpace);
       obj.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material || [])) if (m && m.color) { m.color.copy(c); m.needsUpdate = true; } });
     }
+    if (window.Stage3DMore && window.Stage3DMore.deco) { try { window.Stage3DMore.deco(obj, id, g.more); } catch (e) { try { console.warn('3D pattern picture:', e); } catch { /* no console */ } } }   // 2026-12-25 the crosses on the Chrome Hearts jeans: in the small picture too
     if (g.hair && HAIR()) { try { HAIR().comb(THREE, v, obj, false); HAIR().light(THREE, v, obj); } catch (e) { try { console.warn('3D hair picture:', e); } catch { /* no console */ } } }
     const bones = new Map();
     obj.traverse(o => { if (o.isBone && !bones.has(o.name)) bones.set(o.name, o); });
@@ -2315,22 +2324,31 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     slotOf(k) { const g = itemOf(indexLoaded.get(this.who), this.who, k); return g ? slotIs(g) : ''; }   // 2.1.11: an NPC clothes piece's too
     // a fit error is kept (fitError) and said once in the console, so it is never silent
     fitFail(e) { this.fitError = e; if (!this.fitSaid) { this.fitSaid = true; try { console.warn('3D fit:', e); } catch { /* no console */ } } }
-    fitNow() {
+    // opt.hats false: not the hair under the hats (it is laid on the body only after this: load())
+    fitNow(opt = {}) {
       const v = this.v, F = FIT(), THREE = this.THREE;
       if (!v || !v.base) return;
       if (!F) { v.cull(false); return; }
       this.fitCull();   // the fit file came after the viewer was made: its cull from now on (review nit)
       try {
+        if (F.feet) F.feet(THREE, v);             // 2026-12-25 the feet of tights and socks hang on the foot's own bones (they stood beside it in a shoe with a heel)
         if (this.heelPose() !== (this.heel || 0)) this.applyPose(false);
         const roots = test => [...v.slots].filter(([k, s]) => !s.hidden && test(k, s)).map(([, s]) => s.root);
         // a hood up is a hat too: the tops are looked at above the middle of the head only (hats() hoods)
         const hairy = (k, s) => hairFile(k) || s.hair || this.slotOf(k) === 'beard', hair = roots(hairy), beards = new Set();
         for (const [k, s] of v.slots) if (hairy(k, s)) s.root.traverse(o => { if (o.isLineSegments2 && (this.slotOf(k) === 'beard' || roleOf(o) === 'beard')) beards.add(o); });
-        F.hats(THREE, v, {hats: roots(k => this.onHead(k)), hoods: roots(k => HOODS.has(this.slotOf(k)) && !this.onHead(k) && !this.onNeck(k)), faces: roots(k => this.onNeck(k)),
+        if (opt.hats !== false) F.hats(THREE, v, {hats: roots(k => this.onHead(k)), hoods: roots(k => HOODS.has(this.slotOf(k)) && !this.onHead(k) && !this.onNeck(k)), faces: roots(k => this.onNeck(k)),
           hair, beards, centre: F.headCentre(THREE, v), lie: this.hairLies()});
         if (F.coverNow) F.coverNow(THREE, v);   // 2026-12-16 review: never the cover of pieces taken off or hidden
         v.cull(false);
         this.layerDepth = F.layers(v, Object.assign({}, DEPTH, {flat: k => this.onSkin(k)}));   // 2.1.11: pieces on the skin stay in front
+        // 2026-12-25 the foot always the same step under the shoe worn, as in a shoe alone (the toes were missing in open shoes under tights). The shoe itself is up
+        // to 4 cm deep under trousers under a top: a foot 2 cm deep then came through closed shoes
+        if (F.footDepth) {
+          let shoe = 0;
+          for (const s of v.slots.values()) if (s.kind === 'feet' && !s.hidden && s.root) s.root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material || [])) shoe = Math.max(shoe, this.layerDepth.get(m) || 0); });
+          F.footDepth(THREE, v, {skin: shoe + DEPTH.inset, over: shoe + DEPTH.inset - 0.003});
+        }
         this.depthAgain();
         // never bare: what nothing drawn covers gets the grey stand-in. By the slots, the masks and the cover pass (a teddy in
         // the slot 'accessory' covers the chest). Jason's chest is no matter: bare in his game looks (diving, swim shorts)
@@ -2360,7 +2378,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       const now = new Map(this.layerDepth || []);
       if (this.under) for (const m of this.under) now.set(m, Math.max(now.get(m) || 0, 0.025));
       if (this.over) for (const m of this.over) now.set(m, Math.min(now.get(m) || 0, -DEPTH.outer));
-      for (const m of this.depth || []) if (!now.has(m[0])) { m[0].polygonOffset = false; m[0].polygonOffsetUnits = 0; }
+      for (const m of this.depth || []) if (!now.has(m[0])) { m[0].polygonOffset = false; m[0].polygonOffsetUnits = 0; const f = FIT() && FIT().footUp && FIT().footUp(m[0]); if (f) f.u.value = 0; }
       this.depth = now;
     }
     // the skin under small pieces (see COVER): each worn piece's masks keep only the body regions it lies on, worked out
@@ -2432,7 +2450,14 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     sink() {
       const v = this.v, c = v.camera, d = this.sph.radius, unit = c.near / (d * d) * (1 << 24);      // one metre, at the body's distance
       v.s3dFront = this.over ? 2 * DEPTH.outer * c.near / (d * d) : 0;                   // the hair on a jacket goes with it (stage3d-hair.js)
-      if (this.depth) for (const [m, metres] of this.depth) { m.polygonOffset = metres !== 0; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = Math.round(metres * unit); }
+      const up = FIT() && FIT().footUp;
+      if (this.depth) for (const [m, metres] of this.depth) {
+        m.polygonOffset = metres !== 0; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = Math.round(metres * unit);
+        const f = up && up(m); if (!f) continue;
+        f.u.value = 2 * Math.max(0, metres - f.most) * unit / (1 << 24);      // (2026-12-25 the foot: stage3d-fit.js footDepth; a unit is the smallest step of the 24 bit depth, half as much in the shader's -1 to 1)
+        // its shader program stays with the renderer when the tights are taken off (three.js lets a program nobody uses go; built anew it cost 0.4 s each time)
+        if (!f.kept) { const p = v.renderer.properties && v.renderer.properties.get(m).currentProgram; if (p) { f.kept = true; if (!p.s3dKept) { p.s3dKept = true; p.usedTimes++; } } }
+      }
       if (window.Stage3DCos?.sink) window.Stage3DCos.sink(this);                          // (2026-12-24: the gold on the teeth, the polish on the nails go with their skin)
     }
     // a jacket over a T-shirt: both are made for the bare body, so the shirt came through the jacket in big patches
@@ -2730,11 +2755,27 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         front: (x, y, z) => !!S.front && S.front(x, y, z)
       };
     }
+    // answers how many pieces of strands were laid anew
     combHair() {
       const H = HAIR(), v = this.v;
-      if (!H || !v || !v.base) return;
+      let n = 0;
+      if (!H || !v || !v.base) return n;
+      window.Stage3DBreathe?.still?.(this);
       const {tops, neck} = this.hairOn(), front = new Set([...v.slots].filter(([k]) => this.slotOf(k) === 'outer').map(([, s]) => s.root));
-      for (const [k, s] of v.slots) if (hairFile(k) || s.hair || this.slotOf(k) === 'beard' || this.slotOf(k) === 'brows' || this.slotOf(k) === 'lashes') { try { H.comb(this.THREE, v, s.root, true, tops, this.slotOf(k) === 'beard' ? [] : neck, front); H.light(this.THREE, v, s.root); } catch (e) { this.fitFail(e); } }
+      for (const [k, s] of v.slots) if (hairFile(k) || s.hair || this.slotOf(k) === 'beard' || this.slotOf(k) === 'brows' || this.slotOf(k) === 'lashes') { try { n += H.comb(this.THREE, v, s.root, true, tops, this.slotOf(k) === 'beard' ? [] : neck, front) || 0; H.light(this.THREE, v, s.root); } catch (e) { this.fitFail(e); } }
+      return n;
+    }
+    // 2026-12-25 (the owner's own braids over a crop top): the body sliders have moved the body after its hair was laid on it, and long hair went into
+    // the chest. Laid anew, with its colours and under its hat; answers false when nothing under the hair moved
+    hairAgain() {
+      if (!this.v || !this.v.base || !this.combHair()) return false;
+      this.dyeHair?.(); this.hairParts(); this.fitNow();
+      return true;
+    }
+    // from ui/stage3d-body.js after every move of the sliders: the hair once they rest and no look is on its way (setLook lays the hair by itself)
+    shaped() {
+      clearTimeout(this.hairLater);
+      this.hairLater = setTimeout(() => { if (this.disposed || !this.v || !this.v.base) return; if (this.loads) { this.shaped(); return; } let is = false; this.quietly(() => { is = this.hairAgain(); }); if (is) this.draw(); }, 200);
     }
     applyHidden() { for (const k of this.v.slots.keys()) this.v.setHidden(k, this.hidden.has(k), false); this.hairParts(); this.over = DEPTH.outer ? this.outer() : null; this.depthAgain(); }
     // 2026-12-22 which file each part of the hair is drawn from: the piece worn for it (not a hidden one), else the other person's
@@ -2836,6 +2877,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       try { if (this.lookCtl) this.lookCtl.abort(); } catch { /* done */ }
       const look = this.lookCtl = new AbortController();
       let unveil = null;
+      this.loads = (this.loads || 0) + 1;
       try {
         if (!(await this.ready) || stale()) return Object.assign(out, {reason: this.failed || 'stale'});
         const eyeP = eyes ? eyePicture(eyes).catch(() => null) : null;
@@ -2933,6 +2975,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         const eyeR = eyeP && await eyeP;
         if (stale() || !this.v) return Object.assign(out, {reason: 'stale'});
         const coming = got.filter(Boolean), first = !this.shown;
+        let hairLate = false;
         let was = null;
         await this.warm(coming.map(x => x[2]), () => !stale() && this.v === v);
         if (stale() || !this.v) return Object.assign(out, {reason: 'stale'});
@@ -3015,11 +3058,13 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
           if (coming.length) this.helpers();
           await this.rest();
           if (this.disposed || !this.v) return Object.assign(out, {reason: 'stale'});
-          this.combHair();
+          // 2026-12-25 the body sliders move the body last (below): the hair is laid on it after them, once
+          const late = !!(window.Stage3DBody && window.Stage3DBody.active(this));
+          hairLate = late;
+          if (!late) this.combHair();
           // 2.1.3: the hair colour on the hair (the barber's style or the character's own) and the beard colour on a beard;
           // another person's hair has its real colour (2026-12-22; its file has a default one) unless one is asked for
-          const theirs = HS && HS.tones || {};
-          for (const [k, s] of v.slots) {
+          const theirs = HS && HS.tones || {}, dye = this.dyeHair = first => { for (const [k, s] of v.slots) {      // (dyeHair: again after hairAgain())
             if (hairFile(k)) {                                                // (each part its own colour)
               const of = s.like && v.slots.get(s.like), its = (of || s).tones || {};       // a hairstyle in another one's place: that one's colour
               const hue = tones.hair || its.hair || (of ? ownTone(this.THREE, of.root) : null), dark = hue || theirs.hair;
@@ -3031,8 +3076,9 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
             const g = itemOf(idx, who, k), kind = g && (g.slot === 'hair' || g.slot === 'beard') ? g.slot : '';
             if (!kind) continue;
             const r = toneHair(this.THREE, s.root, tones[kind] || theirs[kind] || null);
-            if (tones[kind]) (r.strands ? out.toned : r.mesh ? out.untoned : []).push(k);
-          }
+            if (tones[kind] && first === true) (r.strands ? out.toned : r.mesh ? out.untoned : []).push(k);
+          } };
+          dye(true);
           await this.rest();
           if (this.disposed || !this.v) return Object.assign(out, {reason: 'stale'});
           this.applyHidden();
@@ -3044,13 +3090,15 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
           if (window.Stage3DCos) { try { out.cos = window.Stage3DCos.on(this, cos); } catch (e) { this.fitFail(e); } }   // (COSFIG: teeth, nails, piercings)
           await this.rest();
           if (this.disposed || !this.v) return Object.assign(out, {reason: 'stale'});
-          this.fitNow();
+          this.fitNow(late ? {hats: false} : {});
           if (newBody) { if (first) this.pressed('full'); this.frameAgain(was); } else this.soles();
           if (window.Stage3DMore && window.Stage3DMore.after) { try { this.moreAfter = window.Stage3DMore.after(this.THREE, v); } catch (e) { this.fitFail(e); } }   // (2026-12-24 whole bodies, full animals)
           { const beast = this.beastBox() ? this.moreAfter.id : ''; if (beast !== (this.beast || '')) { this.beast = beast; this.frameAgain(null, 'other'); } }   // another animal, or the person again: the camera takes in what stands there now
         } finally { this.mute--; this.changing = null; ended(); }
         // 2026-12-22: the body sliders (setBody) on the new meshes too, before the new look shows (at most a few seconds)
-        if (window.Stage3DBody) { try { await window.Stage3DBody.again(this); } catch (e) { this.fitFail(e); } if (stale() || !this.v) return Object.assign(out, {reason: 'stale'}); }
+        if (window.Stage3DBody) { try { await window.Stage3DBody.again(this); } catch (e) { this.fitFail(e); } if (stale() || !this.v) return Object.assign(out, {reason: 'stale'});
+        }
+        if (hairLate) { try { this.quietly(() => { if (this.combHair()) { this.dyeHair?.(); this.hairParts(); } this.fitNow(); }); } catch (e) { this.fitFail(e); } }   // 2026-12-25 the hair on the body as the sliders have it, then the hats
         if (this.lit || v.lit != null) this.shine();
         v.render();
         if (newBody || (this.inkMap && this.inkWant && this.inkWant.list.length)) void this.inkNow();     // (another face: its skin takes the ink too)
@@ -3089,6 +3137,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         this.fail(e && ['offline', 'blocked', 'bad', 'none', 'webgl', 'module'].includes(e.code) ? (e.code === 'none' ? 'offline' : e.code) : 'bad');
         return Object.assign(out, {reason: this.failed});
       } finally {
+        this.loads--;
         if (unveil) unveil();                     // never a still left over the live stage
         if (this.bodyFor === seq) this.bodyFor = 0;
       }
@@ -3187,6 +3236,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     }
     dispose() {
       this.disposed = true;
+      clearTimeout(this.hairLater); this.dyeHair = null;
       this.seq++;
       try { this.ctl.abort(); if (this.lookCtl) this.lookCtl.abort(); } catch { /* done */ }
       cancelAnimationFrame(this.raf);

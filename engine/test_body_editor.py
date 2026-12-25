@@ -626,22 +626,24 @@ def w_combo(task):
         if len(out) % 16:
             bad('length not a multiple of 16', len(out))
         asked = {int(i) for i in wish.get('body', {})} | {C.WHO.index(w) for w in (hair or {})}
+        from test_clean_on import undirty                              # 2.4.1: who wears somebody else goes up clean (clean_on.py): with the old sweat and
+        plain = undirty(out, b)                                        # dirt put back, everything else is compared as before, byte for byte
         risk = {inv for inv in (0, 1) if stay_on.at_risk(b, inv)}      # 2.2.0: a look an older version put on, of which the next save in the game would take pieces off
         for inv in (0, 1):
-            if inv not in asked and entry_raw(b, inv) != entry_raw(out, inv):
-                why = _in_order(b, out, inv) if inv in risk and looks_moved else 'its look was not at risk'
+            if inv not in asked and entry_raw(b, inv) != entry_raw(plain, inv):
+                why = _in_order(b, plain, inv) if inv in risk and looks_moved else 'its look was not at risk'
                 if why:
                     bad('the other character changed', (inv, why))
                 else:
                     res['ordered'] = True
         for inv in asked:
             r0, f0, e0 = records(b, inv)
-            r1, f1, e1 = records(out, inv)
+            r1, f1, e1 = records(plain, inv)
             w = wish.get('body', {}).get(str(inv)) or {}
             if w.get('look') is None:
                 skip = {PA.K_RECS} | ({'$0xcabbe057'} if (hair or {}).get(C.WHO[inv]) else set())
                 if {k: v for k, v in e0.items() if k not in skip} != {k: v for k, v in e1.items() if k not in skip}:
-                    why = _in_order(b, out, inv, recs=False) if inv in risk and looks_moved and not (hair or {}).get(C.WHO[inv]) else 'its look was not at risk'
+                    why = _in_order(b, plain, inv, recs=False) if inv in risk and looks_moved and not (hair or {}).get(C.WHO[inv]) else 'its look was not at risk'
                     if why:
                         bad('outside the look records something changed', (inv, why))
                     else:
@@ -718,6 +720,7 @@ def w_combo(task):
         if code3 != 'none':
             bad('undo refused', (code3, _W.get('why', '')[:120]))
             return res
+        back = undirty(back, b, out)                             # (2.4.1: the way back leaves the character clean)
         # 2.2.0 STAYS ON: a Prepare with a look also puts the drawing records into
         looks = sorted({c['inv'] for c in undo if c['look'] is not None}  # the places the game keeps (the same records, another order:
                        | {int(i) for i, w in wish.get('body', {}).items() if w.get('look') is not None})      # test_stay_on); sliders and

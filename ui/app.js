@@ -6957,7 +6957,7 @@
   let prepPicks = '', sentDrop = false;   // sentDrop: all picks of the page went up and a new download or account was asked for: they go when it is there (acceptState)
   const picksKey = () => { try { return JSON.stringify(patchBody()); } catch { return ''; } };
   const wentUp = () => !!prepPicks && (sentNow() || upOld());   // the last Prepare of this page is on the PS5 (also when another task ran since)
-  const leaveCount = () => wentUp() && picksKey() === prepPicks ? 0 : changeCount();
+  const leaveCount = () => wentUp() && picksKey() === prepPicks ? 0 : Math.max(0, changeCount() - (CH?.autos?.() || 0));   // (2026-12-25: not the body colour the tool adds by itself)
   // (a Download and closing the page ask by leaveCount as well: no word of "not uploaded yet" about what is on the PS5)
   // on Upload complete the number would count the picks that went up too: what is lost is only what was changed after that Prepare
   function leaveOk(file, go) { const n = file === selected ? 0 : leaveCount(); if (!n) { go(); return; } askBox({text:wentUp() ? t('leaveAfter') : n === 1 ? t('leaveOne') : tv('leaveMany', {n}), ok:t('askLeaveOk')}, go, ()=>render()); }
@@ -7340,7 +7340,7 @@
     if (edCat !== csUi.cat) { csUi.from = CS_CATS.has(csUi.cat || ''); csUi.cat = edCat; }
     csPage = cs ? () => { const hc = CS_CATS.has(edCat) && edCat !== 'lookbuilder' && cats.find(x=>x.id === edCat); return hc ? paneOf(hc, true) : ''; } : null;   // 2026-12-23 ONEFIG: for csGoPart
     const pane = (cs && edCat === 'bodyed' && csUi.from ? window.Studio.door(csHost()) : '') + (csUi.old && window.Studio && CS_CATS.has(edCat) && cats.some(c=>c.id === 'lookbuilder') ? window.Studio.oldBar(csHost()) : '')
-      + (!cats.length ? (U.none ? carsCard(slot) : '') : cats.map(c=>paneOf(c)).join(''));
+      + (!cats.length ? (U.none ? carsCard(slot) : '') : cats.map(c=>{ try { return paneOf(c); } catch (err) { console.error(err); return `<section class="ecat-pane ecat-${c.id}" id="ecat-pane-${c.id}" role="alert" ${c.id === edCat || (cs && CS_CATS.has(c.id) && CS_CATS.has(edCat) && c.id === 'lookbuilder') ? '' : 'hidden'}><p class="note">${esc(errorText('internal'))}</p></section>`; } }).join(''));   // (2026-12-25: a fault in one category never stops the page, so the others can still be opened)
     const M = menuHtml({cats, partsOf, picked:U.picked});
     const catsBox = `<section class="cats" id="ed-cats" tabindex="-1"><div class="cats-head"><div><h2>${icon('bolt')}${esc(t('atEditH'))}</h2><div id="cats-line">${catsLine(U.picked)}</div></div>${button(t('maxAll'),'maxEverything','max-all',blocked())}</div>${M.menu}</section>${M.rail}${pane}`;
     const lib = slot.file === LIB;

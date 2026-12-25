@@ -89,6 +89,8 @@ NAILS = 'b7f3eca1'                                          # long nails (headco
 SUIT_PLACE, SUITS = '596dbab8', {'costumeanimal_': '1023711e', 'costumetail_': '7b3af719'}      # 2026-12-25 the fur suits and the fish tail: the game's list has no wardrobe slot
 #                                                             for them, but they are worn like a one-piece and like trousers (the jeans came through the suit). The page has the same (allparts.parts 'suits')
 DRESSES = 'e067789f'                                        # the game's place of the dresses (their wardrobe slot is the trousers')
+ONE_PIECE, LEGS_SLOT, ONE_PLACES = '1023711e', '7b3af719', (DRESSES, ANIMAL_BODY)      # (ac82ad6b: people's rompers and jumpsuits too)
+_GARMENT = re.compile(r'garment_s\d+_(?:dress|fullbody)')      # the shops' own names of dresses, rompers and jumpsuits
 
 
 class AnyWearError(Exception):
@@ -108,6 +110,13 @@ def listed(kit, state=None):
     place (slot_twice, "Send to PS5" stopped), or took the one that was worn off without a word; the page, which knows the place by the card, kept both."""
     p = _list_place(kit, state)
     return '' if p in HC.PLACES else p
+
+
+def one_piece(kit):
+    """A dress, a romper, a jumpsuit: it covers the chest and the legs, though its wardrobe slot is the trousers'. 2026-12-25 (the owner: "Something has to
+    stay on. Keep one piece", "I'm afraid it's for all the outfits like this"): 83 of them are pieces of the shops without a drawing record, so they
+    were trousers only: an outfit with such a dress was refused (nothing_left), or the top worn before stayed on under it."""
+    return (place(kit) or listed(kit)) in (DRESSES, ANIMAL_BODY) or bool(_GARMENT.match(str((SI.ITEMS.get(int(kit, 16)) or {}).get('n') or '')))
 
 
 def suit_slot(kit, p=None):
@@ -163,6 +172,10 @@ def hits(nth, new, old, stack=False, never=None):
             return True
     if ns and os_ and (ns, os_) in (never if never is not None else _never(nth)):
         return True
+    # 2026-12-25 (seen: the old crop top came through the new dress): a dress has the trousers' wardrobe slot, but it is worn like a one-piece
+    n1, o1 = (ONE_PIECE if x[1] == LEGS_SLOT and (x[2] in ONE_PLACES or not x[2] and one_piece(x[0])) else x[1] for x in (new, old))
+    if n1 and o1 and (n1, o1) != (ns, os_) and (n1, o1) in (never if never is not None else _never(nth)):
+        return True
     if any({np, op} == set(p) for p in PAIRS):
         return True
     if np == WHOLE and (op in WHOLE_TAKES or os_ in CLOTHES):
@@ -177,7 +190,7 @@ def hits(nth, new, old, stack=False, never=None):
 def seats():
     """The rule as data for the page (/api/outfit_studio 'wear.seats'): page and engine can never differ."""
     places = {p: {'slot': v[0], 'part': v[1], 'head': p in HC.PLACES} for p, v in DR.PLACES.items()}
-    return {'clothes': list(CLOTHES), 'accessories': list(ACCESSORIES), 'together': [list(x) for x in TOGETHER], 'pairs': [list(x) for x in PAIRS],
+    return {'onePiece': {'slot': ONE_PIECE, 'of': LEGS_SLOT, 'places': list(ONE_PLACES)}, 'clothes': list(CLOTHES), 'accessories': list(ACCESSORIES), 'together': [list(x) for x in TOGETHER], 'pairs': [list(x) for x in PAIRS],
             'never': {n: sorted([list(x) for x in _never(n)]) for n in (0, 1)}, 'whole': {'place': WHOLE, 'takes': list(WHOLE_TAKES), 'clothes': True},
             'animal': {'place': ANIMAL_BODY, 'model': '^cr[a-z]_', 'takes': 'all'}, 'places': places, 'headPlaces': sorted(HC.PLACES),
             'most': MOST}
@@ -367,8 +380,11 @@ def split(raw, wearnow, parts=None, barber=None, cosmetics=None, npcwear=None, b
                 if p in HC.PLACES or p0 in HC.PLACES or animal_body(k) and ANIMAL.match(_model(k0)) or animal_body(k0) and ANIMAL.match(_model(k)):
                     continue              # (a head part and a body go on together: the page sends a whole body's or an animal's own pieces)
                 pair = {k, k0} if sl and sl == sl0 else set()     # (2026-12-25 both new, two places of one wardrobe slot: a cap and a bandana, a watch and a bangle,
-                if p0 == WHOLE and p in WHOLE_TAKES or one or asked in suit and asked0 in suit:                      # by the shops' way: wear_now is told that they
-                    keeps |= pair                                 # go together; it said slot_twice)
+                # 2026-12-25 (the owner: "when someone choose the outfit, it have to come to the outfit itself"): so do the pieces of a whole outfit ('only'): the game's
+                # own people wear overalls over a T-shirt, a skirt over tights, a sports bra under a shirt; 5 of 100 outfits were refused (slot_twice). What the
+                # user mixes is sorted out on the page before (the same rule, look-wear.js hits)
+                if p0 == WHOLE and p in WHOLE_TAKES or one or only or asked in suit and asked0 in suit:              # by the shops' way: wear_now is told that they
+                    keeps |= pair or ({k, k0} if hits(inv, (k, sl, p), (k0, sl0, p0), stk, never) else set())        # go together; it said slot_twice)
                     continue              # (a whole body's own pieces, its 'mate', come right behind it: Kent Paul's retro hair; one person's own pieces)
                 if hits(inv, (k, sl, p), (k0, sl0, p0), stk, never):
                     raise AnyWearError('slot_twice', asked, who, sl or None)
@@ -452,21 +468,22 @@ def split(raw, wearnow, parts=None, barber=None, cosmetics=None, npcwear=None, b
         offs = [k for k in dict.fromkeys(offs) if k not in {x for x, _ in shop_on}]
         keeps -= set(offs)
         cover = {x['kit'] and slot(x['kit']) for x in npc_on} - {''} | ({'1023711e'} if bodies else set())           # (a body covers like a one-piece)
-        if any(place(k) == DRESSES for k in [x['kit'] for x in npc_on] + [k for k, _ in shop_on]):                  # (and so does a dress: the list's sit at the legs' place;
+        if any(one_piece(k) for k in [x['kit'] for x in npc_on] + [k for k, _ in shop_on]):                          # (and so does a dress: the list's sit at the legs' place;
             cover.add('1023711e')                                                                                  # 2026-12-24: 100 women in one were refused, nothing_left)
-        if one and only:
+        if only:
             # 2026-12-24 somebody whose trousers (or top) nobody has the data of, 17 of the men (Kent Paul, Francisco): the own ones stay on under the rest
+            # (2026-12-25: for every outfit, not only a whole person: a helmet, gloves and boots alone said "Something has to stay on")
             got = cover | {slot(k) for k, _ in shop_on}
             for need, ok in ((W.LEGS, got & W.LEGS), (W.CHEST, inv or got & W.CHEST)):
                 for x in () if ok else now.get('on') or ():
                     at = x[2] or slot(x[0])                       # (swim briefs no wardrobe knows the place of: the list's)
-                    if at in need and x[0] not in stay:
+                    if at in need and x[0] not in stay and x[0] not in off:
                         stay.append(x[0])
                         cover |= {at} - {x[2]}
         cover = sorted(cover)
         settle = bool(npc_on) and now.get('from') not in (None, 'worn')   # (npcwear writes on 9d26590d: wear_now takes the outfit worn there first)
         if shop_on or offs or only or settle:
-            out_w.append(dict({'inv': inv, 'on': [list(x) for x in shop_on], 'off': offs, 'only': only}, **({'settle': True} if settle else {}),
+            out_w.append(dict({'inv': inv, 'on': [list(x) for x in shop_on], 'off': offs, 'only': only}, **({'auto': True} if only else {}), **({'settle': True} if settle else {}),
                               **({'keep': sorted(keeps)} if keeps else {}), **({'loose': loose} if loose else {}), **({'stay': sorted(stay)} if stay and only else {}), **({'cover': cover} if cover or only else {})))
         npc += npc_on
     return {'wearNow': out_w or None, 'parts': parts, 'barber': barber, 'cosmetics': cosmetics, 'npcWear': npc or None, 'from': came,

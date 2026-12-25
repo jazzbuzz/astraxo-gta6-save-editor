@@ -162,6 +162,7 @@
   function bodyView(fresh = true) { S.cam = 'full'; S.fresh = fresh; stopSpin(); try { S.st?.view?.('full', 'page'); } catch { /* the stage's own problem */ } }
 
   // ---- storage (this PC only) ------------------------------------------------------------------------------------------------
+  const MISS_OFF = 'gse_lkb_miss_off';                          // the lines over the figure that were closed (stage())
   const store = {get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or off */ } }};
   const favs = () => S.favs || (S.favs = new Set((store.get(FAV, []) || []).filter(x=>typeof x === 'string').slice(-FAV_MOST)));
   const keepFavs = () => store.set(FAV, [...favs()].slice(-FAV_MOST));
@@ -2006,11 +2007,19 @@
   // ---- drawing ---------------------------------------------------------------------------------------------------------------
   function pane(h) {
     S.h = h; pull(h); const was = memo; memo = new Map();
-    try { return draw(h); } finally { memo = was; }
+    try { return draw(h); } catch (err) { return broken(h, err); } finally { memo = was; }
+  }
+  // 2026-12-25 (the owner: "It's not registering my clicks at all"): a fault while this page is drawn stopped the drawing of the WHOLE page, so no button of the
+  // editor did anything any more. Now it stays in here: one line, the other character, and once more
+  function broken(h, err) {
+    try { console.error(err); } catch { /* no console */ }
+    const e = h.esc, n = S.n, L = h.lang?.() || 'en', said = window.UI_COPY?.[L]?.errors?.internal || window.UI_COPY?.en?.errors?.internal || 'Something went wrong.';
+    S.broke = String(err?.stack || err).slice(0, 800);
+    return `<div class="lkb" id="lkb-app" data-who="${WHO_KEY[n]}"><div class="lkb-warn" id="lkb-broken" role="alert"><p>${e(said)}</p><button type="button" class="lkb-btn small" id="lkb-br-other" data-action="lkbWho" data-who="${1 - n}">${e(w(WHO_KEY[1 - n]))}</button> <button type="button" class="lkb-btn small" id="lkb-br-again" data-action="lkbWho" data-who="${n}">${e(h.t('ostRetry'))}</button></div></div>`;
   }
   function draw(h) {
     const n = S.n, all = slots(h, n), e = h.esc;
-    if (!all.some(s=>s.key === S.slot)) S.slot = all.find(s=>s.key === 'hair')?.key || all[0]?.key || '';
+    if (all.length && !all.some(s=>s.key === S.slot)) S.slot = all.find(s=>s.key === 'hair')?.key || all[0].key;   // (2026-12-25: with no list yet the wanted one is kept; it was forgotten, and Custom Build opened with Aliens & monsters)
     const s = all.find(x=>x.key === S.slot);
     return `<div class="lkb" id="lkb-app" data-who="${WHO_KEY[n]}"><div class="lkb-keeps" id="lkb-keeps">${keptLine(h)}${carryLine(h)}${S.msg?.top ? msgBox(h, n) : ''}</div>${bar(h, n)}<div class="lkb-warn lkb-trialnote"><p role="note">${h.icon('alert')}<span>${e(w('trial'))}</span></p>`
       + `<button type="button" class="lkb-btn small" id="lkb-help" data-action="lkbHelp"><b class="lkb-q-mark" aria-hidden="true">?</b><span>${e(w('help'))}</span></button></div>${h.pasteBar?.() || ''}`   // 2.2.0 Paste anything (ui/any-piece.js)
@@ -2280,10 +2289,12 @@
   }
   // 2026-12-24 Custom Build (the boxes: "a press on a box opens the place of its piece in the new list"): the place on the left that holds what the box shows
   function boxPlace(h, n, g) {
-    { const X = window.NpcPlaces?.forBox?.(API, h, n, g); if (X !== undefined) return X; }   // 2026-12-24 (L) the big list: its place for the box
-    if (!window.NpcPlaces?.step?.()) return null;
-    const all = slots(h, n), W = worn(h, n).all, at = x => { const a = about(h, n, x.id); return boxOf(h, n, {...a, slot:x.slot || a.slot}); };
+    const W = worn(h, n).all, at = x => { const a = about(h, n, x.id); return boxOf(h, n, {...a, slot:x.slot || a.slot}); };
     const x = [...W].reverse().find(y=>at(y) === g);
+    // 2026-12-24 (L) the big list: its place for the box (2026-12-25: of the piece the box shows, the last one in it)
+    { const X = window.NpcPlaces?.forBox?.(API, h, n, g, rawList(h, n).filter(y=>y.box === g).pop()?.id || x?.id); if (X !== undefined) return X; }
+    if (!window.NpcPlaces?.step?.()) return null;
+    const all = slots(h, n);
     if (x) { const s = all.find(y=>y.tiles?.some(t=>t.v.some(v=>v.id === x.id))); if (s) return s; }
     const r = rawList(h, n).find(y=>y.box === g); return r ? all.find(y=>y.key === r.key) || null : null;
   }
@@ -2297,7 +2308,8 @@
     const SP = shareParts(h, n).parts, mine = p => { const x = window.XOCodes ? partShare(h, n, p.id, SP) : null; return x ? {...p, share:true, raw:x.raw} : p; };   // 2026-12-23 hair, tattoos ...: Copy code too
     const raws = rawList(h, n).map(r=>({id:r.id, name:r.name, box:r.box, src:'raw', tag:r.tag, pic:r.pic || `<span class="lkb-ph">${ico.get(r.box) ? LW.icon?.(h, ico.get(r.box)) || '' : ''}</span>`, back:false, share:false, take:['nlpRawOff', `data-id="${h.esc(r.id)}"`]}));   // 2026-12-24 Custom Build
     const parts = partItems(h, n), faced = parts.some(p=>p.id === 'face');               // (2026-12-24 the person's name stands for their face)
-    return LW.boxes({esc:h.esc, icon:h.icon, t:h.t, tv:h.tv}, [...W.all.filter(x=>!coverEye(h, n, x.id, x.state)).map(item).filter(x=>!(faced && x.box === 'face')), ...raws, ...parts.map(mine)], {open:S.gear, sel:boxSel(), off:h.blocked(), gone:W.gone.map(item), add:b=>!!at[b] || !!S.wear[n]?.loading, who:w(WHO_KEY[n]), made:S.made,
+    return LW.boxes({esc:h.esc, icon:h.icon, t:h.t, tv:h.tv}, [...W.all.filter(x=>!coverEye(h, n, x.id, x.state)).map(item).filter(x=>!(faced && x.box === 'face')), ...raws, ...parts.map(mine)], {open:S.gear, sel:boxSel(), off:h.blocked(), gone:W.gone.map(item), add:b=>!!at[b] || !!window.NpcPlaces?.boxHas?.(h, n, b, all) || !!S.wear[n]?.loading,   // (2026-12-25: the big list's places too: 19 of the 21 boxes opened their card and never their list)
+      who:w(WHO_KEY[n]), made:S.made,
       field:h.tipField ? (g, full) => h.tipField(g, full) : '', tip:h.tip?.() || null, hide:partHide(h, n, all)});   // (2026-12-22: the boxes of no wardrobe place too)
   }
   // ---- 2.2.0 sharing (the owner, 2026-12-22: "where did you get this necklace? ... he can copy the code for him and he will share it
@@ -2633,11 +2645,13 @@
       ...['tattoos', 'skin'].flatMap(k=>look.sets?.[k] || []).map(id=>lpName(lpById(h, n, id))).filter(Boolean)];   // (2026-12-23, seen live: tattoos and make-up of others have no picture at all: the figure stayed as it was without a word)
     const under = !worn(h, n).all.length ? '' : atParlour(h) ? w('tatBare') : (look.ink.add.length || look.sets?.tattoos?.length) && figInk(h, n).length ? w('tatUnder') : '';   // (2.2.0: only about tattoos just picked)
     // (2026-12-23 the figure can't show who is on in the save: it shows Lucia or Jason, and says so; or it shows more of them than the save takes)
-    const unseen1 = nowName && P.face && on && (P.l ? noModel(n, P.l.id) : !!npcMap(n)) ? w('noFig', {name:nowName, who:w(WHO_KEY[n])}) : '', more1 = P?.only && on && npcHas(n, P.l.id) && window.NpcParts.has(P.l).includes('body') ? w(skinOf(h, n)?.on ? 'facesBodySkin' : 'facesBody', {name:P.name}) : '';
+    const unseen1 = nowName && P.face && on && (P.l ? noModel(n, P.l.id) : !!npcMap(n)) ? w('noFig', {name:nowName, who:w(WHO_KEY[n])}) : '', more1 = P?.only && P.l && on && npcHas(n, P.l.id) && window.NpcParts.has(P.l).includes('body') ? w(skinOf(h, n)?.on ? 'facesBodySkin' : 'facesBody', {name:P.name}) : '';
     const lines = [unseen1, more1, under, look.face === 'npc' ? nw(h, 'npcFig', {who:w(WHO_KEY[n])}) : '', gone.length ? w('no3d', {list:andBare(h, gone, 5)}) : '', room.length ? w('inkNoRoom', {list:andMore(room, 5)}) : '', unseen.length ? w('inkNoPic', {list:andMore(unseen, 5)}) : '',
       S.untoned.length ? w('noTone', {list:S.untoned.slice(0, 3).join(', ')}) : '', S.heels && n === 0 ? lx(h, 'Heels') : '', beardUnlike(h, n)].filter(Boolean);   // (2026-12-23 COSFIG FIGURE-2: the heels stand)
-    const missKey = n + '|' + lines.join('|'); S.missNow = missKey;   // (2026-12-23 its own x: closed until it says something else)
-    const miss = on && !none && lines.length && S.missOff !== missKey ? `<p class="lkb-miss" id="lkb-miss" role="status">${lines.map(e).join('<br>')}<button type="button" class="lkb-say-x" id="lkb-miss-x" data-action="lkbMissX" aria-label="${e(h.t('close'))}">${h.icon('x')}</button></p>` : '', said = sayBox(h, n),
+    // 2026-12-25 (the owner: "why all these texts"): its x closes each of these lines for good (kept in this browser), it came back with every change; a line that says
+    // something else (another piece) shows, alone
+    const shut = S.missOff ||= new Set(store.get(MISS_OFF, [])), left = lines.filter(x=>!shut.has(n + '|' + x)); S.missNow = left.map(x=>n + '|' + x);
+    const miss = on && !none && left.length ? `<p class="lkb-miss" id="lkb-miss" role="status">${left.map(e).join('<br>')}<button type="button" class="lkb-say-x" id="lkb-miss-x" data-action="lkbMissX" aria-label="${e(h.t('close'))}">${h.icon('x')}</button></p>` : '', said = sayBox(h, n),
       // 2026-12-24 a piece whose shape can't be loaded now (no internet, its site is down): said by name, it is worn and saved all the same, and asked for again
       away = on && !none && S.away3d.length ? `<div class="lkb-miss lkb-away" id="lkb-away" role="status"><span>${e(w('away3d', {list:andBare(h, S.away3d, 3)}))}</span><button type="button" class="lkb-btn small" id="lkb-again3d" data-action="lkbAgain3d">${e(w('retry'))}</button></div>` : '',
       words = said || miss || away ? `<div class="lkb-lines">${said}${miss}${away}</div>` : '';
@@ -3972,7 +3986,7 @@
       case 'lkbOwn': { const b = S.look[n].face ? null : h.ch?.()?.back?.(n); if (!b || !(b.on || b.can)) return true;   // 2026-12-23 "Back to Lucia" beside the figure: Character Swap's own pick
         h.ch().click('chPick', {dataset:{who:String(n), look:'own'}}); redraw(); h.bar?.(); return true; }
       case 'lkbSkin': { const a = skinOf(h, n); if (!a?.can) return true;   // 2026-12-23 Match body to face: on, or the own body colour again
-        const want = !a.on; step(x=>{ x.skin = want === (a.now ? a.was : true) ? null : want; }); redraw(); return true; }
+        const want = !a.on; step(x=>{ x.skin = want === (a.now ? a.was || !!a.auto : true) ? null : want; }); redraw(); return true; }
       case 'lkbDress': { const his = !el.checked && hisOn(n);      // (unticked: the pieces that came with the person go, the own clothes are back)
         step(x=>{ x.dressed = !!el.checked; if (his) { x.wear = x.wear.filter(k=>!x.src[k[0]]); x.src = {}; x.srcBy = ''; x.bare = false; } }); redraw(); return true; }
       case 'lkbHair': { const slot = String(d.slot || ''), src = d.src === 'lp' ? 'lp' : 'bb', id = String(d.id || ''), hp = HAIR_PARTS.find(x=>x[0] === slot);
@@ -4020,7 +4034,7 @@
         if (!on && !S.q) { const v = VIEW[C(h, n)?.place(x.t).cat]; if (v && v !== S.cam) cam(v, 'auto'); }
         redraw(); return true; }
       case 'lkbSayX': S.msg = null; redraw(); return true;
-      case 'lkbMissX': S.missOff = S.missNow; redraw(); return true;
+      case 'lkbMissX': for (const x of S.missNow || []) S.missOff.add(x); store.set(MISS_OFF, [...S.missOff].slice(-80)); redraw(); return true;
       case 'lkbAgain3d': S.away3d = []; void Promise.resolve(window.Stage3DMore?.again?.()).then(()=>{ S.key3d = ''; redraw(); }); redraw(); return true;
       case 'lkbOverOff': { const id = S.msg?.n === n ? S.msg.over || '' : ''; if (id) step(l=>takeOff(h, n, l, id)); redraw(); return true; }
       case 'lkbOffWear': step(l=>{ l.wear = l.wear.filter(k=>k[0] !== d.id); }); redraw(); return true;

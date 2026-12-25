@@ -75,12 +75,23 @@
   const byI = (h, i) => { const P = parts(h); if (!P) return null; const c = P.cards[i]; return c && c.i === Number(i) ? c : P.cards.find(x=>x.i === Number(i)) || null; };
 
   // ---- the plan of a character: the visible cards of each place (kept while the list and the chips are the same) -------------------
+  // 2026-12-25 (the owner: "put the jeans in the pants as well ... so people when can click it, they can see it straight away"): the jeans with the black crosses
+  // are the first card of Pants, for both characters; the button Chrome Hearts under the figure puts them on and opens Pants there
+  const CROSSED = 'pantsjeans_mr1_011_loose_mw_long_full', crossed = P => P.cards.find(c=>c.model === CROSSED && c.key === 'x:pants') || null;
+  async function chrome(h) {
+    const A = api(), P = parts(h), c = P && crossed(P); if (!A || !c) return false;
+    const n = A.S.n; only(c.sec); A.action?.('lkbSlot', {dataset:{slot:c.key}}, h);
+    if (!h.blocked?.() && !lit(A, h, n).has(c.i)) await press(h, n, c, openAt(c, n));
+    A.redraw?.(); return true;
+  }
+  const openAt = (c, n) => { const k = firstOf(c, n); return k >= 0 ? k : c.start; };
   function plan(h, n) {
     const D = data(), P = parts(h); if (!P) return null;
     const adult = !!D.adult?.(), o = S.plan[n], ov = gate(api(), h, n);
     if (o && o.P === P && o.adult === adult && o.other === S.other && o.nonpc === S.nonpc && o.ov === ov) return o;
     const by = P.places.map(()=>[]);
     for (const c of P.cards) if (visible(c, n) && by[c.place]) by[c.place].push(c);
+    { const c = crossed(P); if (c && by[c.place] && openCard(c, n)) by[c.place] = [c, ...by[c.place].filter(x=>x !== c)]; }
     return (S.plan[n] = {P, adult, other:S.other, nonpc:S.nonpc, ov, by});
   }
 
@@ -167,10 +178,19 @@
     return own(s);
   }
   // the place a box by the figure opens (its plus, Pick another): the place of the piece worn there, else the first place of its game slots
-  const BOX_PLACE = {face:FACES, hair:'x:hair', beard:'x:beards', eyes:'x:eyes', teeth:'x:teeth', makeup:'cos:makeup', tattoos:'tattoos', hands:'x:gloves', under:'x:underwear-swim'};
-  function forBox(A, h, n, g) {
+  // (2026-12-25, the owner: "It doesn't take me to the thing": each box its own list by name; the first place of its game slots was the helmets for the hat
+  // and the boots for the shoes)
+  const BOX_PLACE = {face:FACES, hair:'x:hair', beard:'x:beards', eyes:'x:eyes', teeth:'x:teeth', makeup:'cos:makeup', tattoos:'tattoos', hands:'x:gloves', under:'x:underwear-swim',
+    hat:'x:hats', mask:'x:masks', glasses:'x:glasses', earrings:'x:earring-studs', earbuds:'x:headphones', neck:'x:necklaces', jacket:'x:jackets', top:'x:shirts', gear:'x:body-armour', wrist:'x:watches', rings:'x:rings', legs:'x:pants', shoes:'x:shoes'};
+  // is there a list for this box (all: the places, asked for once by the page)? undefined: the big list is not here yet
+  function boxHas(h, n, g, all) {
+    if (!live(h)) return undefined;
+    return g === 'tattoos' ? all.some(s=>s.key === 'tattoos' || s.kind === 'tat') : all.some(s=>s.key === BOX_PLACE[g]) || !!window.LookWear?.GEAR?.find(x=>x.id === g)?.slots?.some(y=>plan(h, n)?.P.places.some(q=>q.cats.some(x=>x.slot === y)));
+  }
+  function forBox(A, h, n, g, id) {                       // (id: the piece the box shows)
     if (!live(h)) return undefined;
     const all = A.slots(h, n), M = plan(h, n), P = M?.P, at = k => all.find(s=>s.key === k) || null, G = window.LookWear?.GEAR?.find(x=>x.id === g);
+    const own = P && /^[0-9a-f]{8}/i.test(String(id || '')) ? P.byCode.get(String(id).slice(0, 8).toLowerCase()) : null, its = own && all.find(s=>s.kind === 'x' && s.xp === own.place); if (its) return its;
     if (P) { const on = lit(A, h, n); for (const [i] of [...on].reverse()) { const c = P.cards[i]; if (c && G?.slots?.includes(c.slot)) { const s = all.find(x=>x.xp === c.place); if (s) return s; } } }
     if (g === 'tattoos') return all.find(s=>s.key === 'tattoos' || s.kind === 'tat') || null;
     if (BOX_PLACE[g] && at(BOX_PLACE[g])) return at(BOX_PLACE[g]);
@@ -454,6 +474,6 @@
   }
   const step = () => S.plan.some(Boolean) ? STEP : null;
   const reset = () => { S.plan = [null, null]; S.idx = null; S.tiles.clear(); S.litKey = null; S.said = null; S.pend = null; MOVED.clear(); };
-  window.NpcPlaces = Object.freeze({favOf:favKey, gate, first:firstOf, merge, cards, count, forBox, rail, shelf, tile, press, lit, find, placeName, groupName, cardOf, action, input, key, after, step, reset, view:railView,
+  window.NpcPlaces = Object.freeze({favOf:favKey, gate, first:firstOf, merge, cards, count, forBox, boxHas, chrome, rail, shelf, tile, press, lit, find, placeName, groupName, cardOf, action, input, key, after, step, reset, view:railView,
     openGroup:sec=>only(String(sec || '')), showAll:()=>{ S.nonpc = false; }, alias:key=>ALIAS[key] || '', SECS, _state:S});
 })();

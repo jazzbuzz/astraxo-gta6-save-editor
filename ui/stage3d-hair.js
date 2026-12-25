@@ -19,40 +19,88 @@
   // lengths in metres. step: the length of a piece of the curve, bend: the most it turns by (radians); most: pieces of one hair file, by
   // the stage's quality; twin: a file with fewer strands than this gets each one twice in high quality, side apart, thin as wide;
   // cell and near: how far the skin is looked for; low + spread: how far over the skin a strand lies at least (each its own); root: the
-  // first bit of a strand rises from the skin; ball: the skin looked at around the middle of the head; free: a loose end this long sways
+  // first bit of a strand rises from the skin; ball: the skin looked at around the middle of the head, and far: at most so much of it for hair that
+  // hangs lower (2026-12-25 the owner's braids went into a crop top 30 cm under the head and came out at its hem); free: a loose end this long sways
   // fully; brow: longer than this is no brow and no lash; even: how much of the file's own light and dark stays (1: all of it); few: a
   // piece of fewer strands, in a file with 40 times as many, is a few loose hairs at the face and the neck: on a figure of this size they are
   // scratches on the skin ("I can see some lines"), left out; curl: a zigzag of pieces shorter than this is a curl; shade: hair with hair
   // all around it is this much darker, looked at in cells of den; short: a hair shorter than this goes in under a collar; beside: a place
-  // so near to a point of its cloth is in it or under it
+  // so near to a point of its cloth is in it or under it; deep: a strand this far under the skin or the clothes keeps its way out for the next points
+  // (they may be too deep for near), hang: come out by itself it goes back to its own place over this length, so it hangs down from the chest
   const SET = Object.freeze({step: 0.007, bend: 0.3, most: {hd: 150000, web: 80000, simple: 40000}, twin: 9000, side: 0.0016, thin: 0.72, cell: 0.014, near: 0.026,
-    low: 0.0009, spread: 0.0024, root: 0.012, ball: 0.3, free: 0.2, touch: 0.012, short: 0.07, beside: 0.008, brow: 0.03, even: 0.55, few: 80, curl: 0.03, shade: 0.62, den: 0.009});
+    low: 0.0009, spread: 0.0024, root: 0.012, ball: 0.3, far: 0.6, free: 0.2, touch: 0.012, short: 0.07, beside: 0.008, brow: 0.03, even: 0.55, few: 80, curl: 0.03, shade: 0.62, den: 0.009, deep: 0.008, hang: 0.15});
   const isLine = o => o.isLineSegments2 === true && !!o.geometry && !!o.geometry.getAttribute('instanceStart'), isBrow = o => /brow|lash/i.test(o.name || '');
   const isHair = o => isLine(o) && !isBrow(o);
   const noise = k => { const x = Math.sin(k * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 
   // what a strand can lie on: the skin around the head, and the clothes at the neck and the shoulders (long hair sank into a jacket), each
   // as its points with the way out, in the body's space, in a grid of cells. Worked out again for a new body, pose or top
-  function skin(THREE, v, clothes = []) {
+  const meshesIn = r => { const list = []; r.traverse(o => { if (o.isMesh) list.push(o); }); return list; };
+  const bodyOf = v => { const worn = new Set([...v.slots.values()].map(s => s.root)), list = [], walk = o => { if (worn.has(o)) return; if (o.isMesh && o.visible && !o.userData.s3dStandIn) list.push(o); for (const c of o.children) walk(c); }; walk(v.base.root); return list; };
+  // reach: how far the hair hangs from the middle of the head (reachOf)
+  function skin(THREE, v, clothes = [], reach = 0) {
     const base = v.base && v.base.root, F = window.Stage3DFit, c0 = base && F && F.headCentre ? F.headCentre(THREE, v) : null;
     if (!base || !c0) return null;
-    const U = base.userData, all = U.s3dSkin && U.s3dSkin.pose === v.base.pose ? U.s3dSkin : (U.s3dSkin = {pose: v.base.pose, centre: c0.clone(), body: null, of: new Map(), sets: []});
+    const U = base.userData, was = U.s3dSkin, R = Math.min(SET.far, Math.max(SET.ball, reach, was ? was.R : 0));      // (once so far, for this body it stays so far)
+    const shape = U.s3dShape || 0;                       // (2026-12-25 how often the body sliders have moved this body: ui/stage3d-body.js)
+    if (was && was.shape !== shape && was.pose === v.base.pose && was.R >= R) {
+      base.updateWorldMatrix(true, true);
+      const to = base.matrixWorld.clone().invert(), on = new Set([...v.slots.values()].map(s => s.root));
+      if (was.body && was.body.at === placed(THREE, bodyOf(v), to, was.centre, was.R) && [...was.at].every(([r, m]) => !on.has(r) || m === placed(THREE, meshesIn(r), to, was.centre, was.R))) was.shape = shape;       // (what the hair lies on is where it was: the sliders of legs, of a waist)
+    }
+    const all = was && was.pose === v.base.pose && was.R >= R && was.shape === shape ? was : (U.s3dSkin = {pose: v.base.pose, R, shape, centre: c0.clone(), body: null, of: new Map(), at: new Map(), sets: []});
     const had = all.sets.find(S => S.clothes.length === clothes.length && S.clothes.every((x, i) => x === clothes[i]));
     if (had) return had;
     base.updateWorldMatrix(true, true);
     const inv = base.matrixWorld.clone().invert(), worn = new Set([...v.slots.values()].map(s => s.root));
     if (!all.body) {
-      const list = [], walk = o => { if (worn.has(o)) return; if (o.isMesh && o.visible) { if (F.tuckOn && o.geometry.getAttribute('position').s3dTuck) F.tuckOn(o.geometry, null); list.push(o); } for (const c of o.children) walk(c); };   // (an ear under the last hat: hats() comes after this)
-      walk(base);
-      all.body = {grid: grid(THREE, list, inv, c0)};
+      const list = bodyOf(v);
+      for (const o of list) if (F.tuckOn && o.geometry.getAttribute('position').s3dTuck) F.tuckOn(o.geometry, null);   // (an ear under the last hat: hats() comes after this)
+      all.body = {grid: grid(THREE, list, inv, c0, all.R), at: placed(THREE, list, inv, all.centre, all.R)};
     }
-    for (const r of all.of.keys()) if (!worn.has(r)) all.of.delete(r);
-    for (const r of clothes) if (!all.of.has(r)) { const list = []; r.updateWorldMatrix(true, true); r.traverse(o => { if (o.isMesh) list.push(o); }); all.of.set(r, grid(THREE, list, inv, c0)); }
-    const S = {clothes: [...clothes], centre: c0.clone(), layers: [all.body.grid, ...clothes.map(r => all.of.get(r))], hit: null, n: 0};
+    for (const r of all.of.keys()) if (!worn.has(r)) { all.of.delete(r); all.at.delete(r); }
+    for (const r of clothes) if (!all.of.has(r)) { r.updateWorldMatrix(true, true); all.of.set(r, grid(THREE, meshesIn(r), inv, c0, all.R)); all.at.set(r, placed(THREE, meshesIn(r), inv, all.centre, all.R)); }
+    // key: this body in this pose (not its legs: another shoe turns the feet) with these clothes, by the places at rest: worked out through the bones they differ in
+    // the seventh digit from one time to the next
+    const key = [all.R, JSON.stringify(all.pose, (k, x) => (typeof x === 'number' ? Math.round(x * 1e4) : /Thigh|Knee|Calf|Ankle|Heel|Foot|Toe/i.test(k) ? undefined : x)), c0.toArray().map(x => Math.round(x * 1e4)).join(), all.body.at, ...clothes.map(r => all.at.get(r))].join('|');
+    const S = {clothes: [...clothes], centre: c0.clone(), layers: [all.body.grid, ...clothes.map(r => all.of.get(r))], key, hit: null, n: 0};
     all.sets = [S, ...all.sets].slice(0, 2);     // two: the hair lies on a bandana, the beard under it
     return S;
   }
-  function grid(THREE, meshes, inv, c0) {
+  // a short name for where the points of these meshes around the head are, at rest and as the body sliders have them (to a tenth of a millimetre): the breath
+  // turns the bones all the time, so the places as drawn are never the same twice
+  function placed(THREE, meshes, inv, c0, R) {
+    const M = new THREE.Matrix4(), V = new THREE.Vector3(), far = (R + 0.1) * (R + 0.1);
+    let h = 0x811c9dc5, g = 0x9e3779b1, k = 0;
+    for (const o of meshes) {
+      const pos = !o.isLineSegments2 && o.geometry && o.geometry.getAttribute('position');
+      if (!pos) continue;
+      M.multiplyMatrices(inv, o.matrixWorld);
+      for (let i = 0; i < pos.count; i++) {
+        V.fromBufferAttribute(pos, i).applyMatrix4(M);
+        if (V.distanceToSquared(c0) > far) continue;
+        k++;
+        for (const x of [V.x, V.y, V.z]) { const q = Math.round(x * 10000); h = Math.imul(h ^ q, 0x01000193); g = Math.imul(g + q, 0x85ebca6b) ^ (g >>> 13); }
+      }
+    }
+    return h + '.' + g + '.' + k;
+  }
+  // how far the points of these strands are from the middle of the head, and as much as a strand looks around itself
+  function reachOf(THREE, v, lines) {
+    const base = v.base && v.base.root, F = window.Stage3DFit, c0 = base && F && F.headCentre ? F.headCentre(THREE, v) : null;
+    if (!c0) return 0;
+    const inv = base.matrixWorld.clone().invert(), p = new THREE.Vector3();
+    let most = 0;
+    for (const o of lines) {
+      o.updateWorldMatrix(true, false);
+      const m = inv.clone().multiply(o.matrixWorld), key = m.elements.join() + '|' + c0.toArray().join(), P = rawOf(o).P;
+      let r = o.userData.s3dReach;
+      if (!r || r.key !== key) { let far = 0; for (let i = 3; i < P.length; i += 6) far = Math.max(far, p.set(P[i], P[i + 1], P[i + 2]).applyMatrix4(m).distanceToSquared(c0)); r = o.userData.s3dReach = {key, far: Math.sqrt(far)}; }
+      most = Math.max(most, r.far);
+    }
+    return most ? Math.ceil((most + SET.near) / 0.02) * 0.02 : 0;      // (in steps of 2 cm: the breath moves the head a little)
+  }
+  function grid(THREE, meshes, inv, c0, R = SET.ball) {
     const M = new THREE.Matrix4(), V = new THREE.Vector3(), P = [], N = [];
     for (const o of meshes) {
       const pos = !o.isLineSegments2 && o.geometry && o.geometry.getAttribute('position');
@@ -61,9 +109,9 @@
       M.multiplyMatrices(inv, o.matrixWorld);
       for (let i = 0; i < n; i++) {
         V.fromBufferAttribute(pos, i).applyMatrix4(M);
-        if (V.distanceToSquared(c0) > 0.16) continue;                    // far from the head: not worth the skinning
+        if (V.distanceToSquared(c0) > (R + 0.1) * (R + 0.1)) continue;   // far from the head: not worth the skinning
         if (o.isSkinnedMesh) { o.getVertexPosition(i, V); V.applyMatrix4(M); }
-        if (V.distanceToSquared(c0) > SET.ball * SET.ball) continue;
+        if (V.distanceToSquared(c0) > R * R) continue;
         at[i] = P.length / 3; P.push(V.x, V.y, V.z); N.push(0, 0, 0);
       }
       if (P.length / 3 === first) continue;
@@ -80,12 +128,12 @@
       }
       if (sign < 0) for (let k = first * 3; k < N.length; k++) N[k] = -N[k];
     }
-    const count = P.length / 3, side = Math.ceil(2 * SET.ball / SET.cell) + 2;
+    const count = P.length / 3, side = Math.ceil(2 * R / SET.cell) + 2;
     if (!count) return null;
     for (let i = 0; i < count; i++) { const l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]); if (l > 0) { N[i * 3] /= l; N[i * 3 + 1] /= l; N[i * 3 + 2] /= l; } }
     // the cells: a list of points each (head: the first one, next: the one after)
     const head = new Int32Array(side * side * side).fill(-1), next = new Int32Array(count);
-    const x0 = c0.x - SET.ball - SET.cell, y0 = c0.y - SET.ball - SET.cell, z0 = c0.z - SET.ball - SET.cell;
+    const x0 = c0.x - R - SET.cell, y0 = c0.y - R - SET.cell, z0 = c0.z - R - SET.cell;
     for (let i = 0; i < count; i++) {
       // not a point of no triangle, nor the inside of a fold (behind the ear, a collar's lining): a hair lies on what faces outwards;
       // on the shoulders that is upwards too
@@ -101,7 +149,6 @@
     for (let k = 0; k < head.length; k++) { from[k] = end; for (let q = head[k]; q >= 0; q = next[q]) { of[end] = q; Q[end * 3] = P[q * 3]; Q[end * 3 + 1] = P[q * 3 + 1]; Q[end * 3 + 2] = P[q * 3 + 2]; end++; } }
     from[head.length] = end;
     const L = {P: Float32Array.from(P), N: Float32Array.from(N), head, from, of, Q, side, x0, y0, z0};
-    L.mark = mark(L.P) + mark(L.N);
     return L;
   }
   // a short name for a row of numbers: the same numbers, the same name (two sums over their bits)
@@ -286,12 +333,21 @@
         // out of the skin: how far each point has to go, evened out along the strand, then what is still under it
         const most = short ? 1 : Infinity;
         if (S) {
-          let run = 0, any = false;
+          let run = 0, any = false, wx = 0, wy = 0, wz = 0;              // w: the last point's way out
           for (let i = 0; i <= n; i++) {
-            if (i) run += Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1], Z[i] - Z[i - 1]);
-            const d = D[i] = over(S, X[i], Y[i], Z[i], most), lift = want * Math.min(1, run / SET.root) - d;
+            const by = i ? Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1], Z[i] - Z[i - 1]) : 0, own = want * Math.min(1, (run += by) / SET.root);
+            const d = D[i] = over(S, X[i], Y[i], Z[i], most), lift = own - d;
             LX[i] = LY[i] = LZ[i] = 0;
+            if (wx * wx + wy * wy + wz * wz > SET.deep * SET.deep) {       // 2026-12-25 the last point was deep in the chest or a jacket: from its way out on, this one may be too deep to see where out is
+              const left = d >= own && d !== Infinity ? Math.max(0, 1 - by / SET.hang) : 1;
+              wx *= left; wy *= left; wz *= left;
+              const e = over(S, X[i] + wx, Y[i] + wy, Z[i] + wz, most);
+              if (e !== Infinity) { const c = S.n, N = S.hit.N, up = e < own ? own - e : -Math.min(e - own, by * 0.5); wx += N[c] * up; wy += N[c + 1] * up; wz += N[c + 2] * up; }
+              LX[i] = wx; LY[i] = wy; LZ[i] = wz; any = true;
+              continue;
+            }
             if (lift > 0) { const c = S.n, N = S.hit.N; LX[i] = N[c] * lift; LY[i] = N[c + 1] * lift; LZ[i] = N[c + 2] * lift; any = true; }
+            wx = LX[i]; wy = LY[i]; wz = LZ[i];
           }
           if (any) {
             for (let pass = 0; pass < 2; pass++) for (const a of [LX, LY, LZ]) { let was = a[0]; for (let i = 1; i < n; i++) { const x = a[i]; a[i] = was * 0.25 + x * 0.5 + a[i + 1] * 0.25; was = x; } }
@@ -333,7 +389,7 @@
   const sizeOf = r => (r.P.length + (r.C ? r.C.length : 0) + r.W.length + r.A.length) * 4;
   function kept(rawed, S, opt, front, around) {
     rawed.mark ||= mark(rawed.P) + mark(rawed.C);
-    const key = [rawed.mark, S ? S.layers.map((L, i) => (L ? L.mark : '-') + (i && front.has(S.clothes[i - 1]) ? 'f' : '')).join('') + [S.centre.x, S.centre.y, S.centre.z].join() : 'alone', around, opt.step, opt.ref, opt.twin, opt.clothes, opt.mm ? opt.mm.elements.join() : ''].join('|');
+    const key = [rawed.mark, S ? S.key + S.clothes.map(r => (front.has(r) ? 'f' : '-')).join('') : 'alone', around, opt.step, opt.ref, opt.twin, opt.clothes, opt.mm ? opt.mm.elements.join() : ''].join('|');
     let r = KEPT.get(key);
     if (r) KEPT.delete(key);
     else {
@@ -351,7 +407,7 @@
     root.traverse(o => { if (isHair(o)) hair.push(o); else if (isLine(o)) brows.push(o); });
     const count = hair.map(o => o.userData.s3dCount || (o.userData.s3dCount = chains(rawOf(o).P).length - 1)), whole = count.reduce((a, b) => a + b, 0);
     hair.forEach((o, i) => { if (count[i] < SET.few && whole > SET.few * 40) { o.userData.s3dNone = true; o.visible = false; } else lines.push(o); });   // s3dNone: not shown (stage3d.js hairParts())
-    const isBeard = o => /beard/i.test(o.name || ''), S = lines.length && skinOf ? skin(THREE, v, clothes) : null, S2 = S && neck.length && lines.some(o => !isBeard(o)) ? skin(THREE, v, [...clothes, ...neck]) : S;
+    const isBeard = o => /beard/i.test(o.name || ''), far = lines.length && skinOf ? reachOf(THREE, v, lines) : 0, S = lines.length && skinOf ? skin(THREE, v, clothes, far) : null, S2 = S && neck.length && lines.some(o => !isBeard(o)) ? skin(THREE, v, [...clothes, ...neck], far) : S;
     const on = o => isBeard(o) ? S : S2, todo = lines.filter(o => o.userData.s3dComb !== (on(o) || 'alone')), all = [...lines, ...brows];
     let n = 0;
     const put = (o, r) => {

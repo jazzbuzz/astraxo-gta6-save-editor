@@ -371,6 +371,23 @@ const check = (x, what, more) => { if (x) ok++; else { bad++; console.log('  FAI
     check(light(get(r.o, 130, 60)) > 150 && r.same(110, 214) && r.same(100, 160), 'small picture: dark skin and its own shade under the chin stay', [get(r.o, 110, 214)]);
   }
 
+  // ---- 2026-12-25 braids over a crop top (the owner's own look): 35 cm long, in the file up to 6 cm inside the chest. They lie on the top to their end,
+  // hang down from it, and lie anew when the body sliders have made the chest bigger
+  {
+    const v = figure(), top = ball(0.17), chest = ball(0.165), at = new THREE.Vector3(0, -0.36, -0.02);
+    top.position.copy(at); chest.position.copy(at); v.base.root.add(chest); v.base.root.add(top); v.slots.set('top', {root: top});
+    const braid = Array.from({length: 14}, (_, i) => { const x = 0.05 + i * 0.0006, s = [[0.095, -0.02, 0.01], [0.09, -0.1, 0.03], [x, -0.17, 0.05], [x, -0.24, 0.08], [x, -0.31, 0.09], [x, -0.38, 0.09], [x, -0.45, 0.10]]; return s.map(p => new THREE.Vector3(...p)); });
+    const hair = strands('hair_0', braid), root = wear(v, 'hair', hair), out = r => Math.min(...along(hair).filter(q => q.p.distanceTo(at) < 0.4).map(q => q.p.distanceTo(at) - r));
+    const was = out(0.17), n = H.comb(THREE, v, root, true, [top], [], new Set()), now = out(0.17), low = Math.min(...points(hair).map(q => q.p.y));
+    check(was < -0.045 && n > 0 && now > 0 && low < -0.4, 'long braids: deep inside the chest in the file, they lie on the top down to their end', {was, now, low});
+    check(H.comb(THREE, v, root, true, [top], [], new Set()) === 0, 'long braids: nothing new, nothing to do');
+    v.base.root.userData.s3dShape = 1;
+    check(H.comb(THREE, v, root, true, [top], [], new Set()) === 0, 'the body sliders moved something the hair does not lie on: the hair stays');
+    for (const o of [top.children[0], chest.children[0]]) { const p = o.geometry.getAttribute('position'); for (let i = 0; i < p.array.length; i++) p.array[i] *= 1.12; p.needsUpdate = true; }
+    v.base.root.userData.s3dShape = 2; const again = H.comb(THREE, v, root, true, [top], [], new Set()), big = out(0.17 * 1.12);
+    check(again > 0 && big > -0.0005, 'a bigger chest (the body sliders): the braids lie on it again', {again, big});
+  }
+
   console.log(`${ok} of ${ok + bad} passed`);
   process.exitCode = bad ? 1 : 0;
 })().catch(e => { console.error(e); process.exitCode = 1; });

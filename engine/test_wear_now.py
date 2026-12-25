@@ -390,9 +390,13 @@ def app(job):
         if covered(nth, [Raw(played, nth).places(k) for k in under] + [at]):
             tell(ok and now == under + [shop[0][0]], tag + ': only: just the new piece and the underwear are left of the clothes', now if ok else getattr(out, 'args', ''))
         else:
-            # (through the app every refusal of Wear it now is 'wearnow_refused' with the reason in 'why', as the page reads it: _fail_more)
-            tell(not ok and getattr(out, 'code', None) == 'wearnow_refused' and getattr(out, 'why', None) == 'nothing_left' and not A.made,
-                 tag + ': only, leaving legs or chest bare: refused (nothing_left), nothing written', (getattr(out, 'args', out), getattr(out, 'why', None)))
+            # 2026-12-25 (the owner: "when someone choose the outfit, it have to come to the outfit itself"; "Something has to stay on" stopped 3 of 100 outfits): through
+            # the app such a pick is no refusal any more: what was worn on the legs and the chest stays on under it (anywear.split), nothing else of the old clothes
+            rest = set(now or ()) - set(under) - {shop[0][0]}
+            import anywear as AW
+            seat = {k: '1023711e' if AW.one_piece(k) else Raw(out, nth).places(k) or AW.slot(k) for k in now or ()}
+            tell(ok and shop[0][0] in now and set(under) <= set(now) and (all(seat.get(k) in W.LEGS | W.CHEST for k in rest)),
+                 tag + ': only, leaving legs or chest bare: what was worn there stays on, and nothing else of the old clothes', (now if ok else (getattr(out, 'args', out), getattr(out, 'why', None)), under, rest))
     # the library editor never takes this part
     try:
         A.app.job_patch(A.app.LIBEDIT_FILE, [], wearnow=[{'inv': nth, 'off': ['deadbeef']}])

@@ -53,7 +53,16 @@ check(not bad, 'every card has a place, a name, a body and versions, each number
 check(D.STATES[0] == A.BASE and D.MAPS[0] == D.TONES[0] == D.NAMES[0] == '' and all(H8.fullmatch(x) for x in D.STATES) and all(re.fullmatch('[0-9a-f]{16}', x) for x in D.MAPS[1:])
       and all(re.fullmatch('[0-9a-f]{6}(?:,[0-9a-f]{6}){0,2}', x) for x in D.TONES[1:]) and len(set(D.NAMES)) == len(D.NAMES), 'the word tables')
 every = [('%08x' % v[0], D.STATES[v[1]]) for c in D.CARDS for v in rows(c)]
-check(len(every) == 46916 and len(set(every)) == len(every), 'every version once', (len(every), len(set(every))))
+check(len(every) == 46917 and len(set(every)) == len(every), 'every version once', (len(every), len(set(every))))      # (2026-12-25: and Dook's pair of the jeans with the crosses)
+# 2026-12-25 the Chrome Hearts jeans are a card of Pants, by that name, and start with the pair that showed on a PS5; the colours are those of the photos
+# (tools/photo_colours.py: the owner's black romper was drawn orange, white socks dark, a blue ski mask red)
+jeans = [c for c in D.CARDS if c[3] == 'pantsjeans_mr1_011_loose_mw_long_full']
+check(len(jeans) == 1 and jeans[0][2] == 'Chrome Hearts jeans (black crosses)' and A.start_code(jeans[0]) == 'c3eec7e4' + A.BASE and all(v[5] & 512 for v in rows(jeans[0])), 'the Chrome Hearts jeans: one card, its first colour the pair seen in the game, every colour with the crosses',
+      [(c[2], A.start_code(c)) for c in jeans])
+tone_of = {'%08x' % v[0]: D.TONES[v[3]] for c in D.CARDS for v in rows(c) if D.STATES[v[1]] == A.BASE}
+light = lambda t: sum(int(t[i:i + 2], 16) for i in (0, 2, 4)) / 3
+check(light(tone_of['3c1b1f99']) < 60 and light(tone_of['1cd3f55f']) > 210 and int(tone_of['aac3d157'][:2], 16) < int(tone_of['aac3d157'][4:], 16) and tone_of['052e6d72'] == '808182', 'the colours of the photos: the black romper is dark, the white socks are white, the blue ski mask is blue; a right one stays',
+      [tone_of.get(k) for k in ('3c1b1f99', '1cd3f55f', 'aac3d157', '052e6d72')])
 check(all(H8.fullmatch(c) for p in D.PLACES for c in p[3]) and [p[2] for p in D.PLACES][:4] == ['Faces & heads', 'Eyes', 'Hair', 'Wigs'] and all(set(x[1:]) <= set(A.drawings.PLACES[x[0]]) for p in on['places'] for x in p[3] if x[0] in A.drawings.PLACES),
       'the places in his order, each with the slots of the game')
 import characters as C                   # noqa: E402

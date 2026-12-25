@@ -120,7 +120,14 @@ def one(path):
                 add(not set(ids) & {k for v in F.values() for k, _ in v}, 'none is left anywhere')
                 gone = {places[r[3]] for r in pick}
                 keep = lambda v: [x for x in v if HC.place_of(who, x[0]) not in gone]       # noqa: E731
-                add(all(F[r] == keep(K0[r]) for r in K0 if r != C.PA.MAIN) and sorted(F[C.PA.MAIN]) == sorted(keep(K0[C.PA.MAIN])), 'and the looks are as before (but for a tattoo that was at one of these places)')
+                try:                                             # (Mandy's own tattoo at such a place comes back when the picked one goes: it is hers)
+                    P0 = C._preset(n, row['now'])
+                    its = {x[0] for g in (*C.CL.GROUPS, 'outfit', 'worn') for x in P0.get(g) or ()} if row['now'] != 'own' else set()
+                except Exception:                                # noqa: BLE001 - no person of the table is on
+                    its = set()
+                hers = lambda v: sorted(x for x in v if HC.place_of(who, x[0]) not in gone or x[0] in its)       # noqa: E731
+                add(all(F[r] == keep(K0[r]) or sorted(F[r]) == hers(K0[r]) for r in K0 if r != C.PA.MAIN) and sorted(F[C.PA.MAIN]) in (sorted(keep(K0[C.PA.MAIN])), hers(K0[C.PA.MAIN])), 'and the looks are as before (but for a tattoo that was at one of these places)',
+                    [('%08x' % r, [x for x in F[r] if x not in K0[r]], [x for x in K0[r] if x not in F[r]]) for r in K0 if F[r] != K0[r]][:3])
         except Exception:                                    # noqa: BLE001
             import traceback
             add(False, 'no crash', traceback.format_exc()[-380:])

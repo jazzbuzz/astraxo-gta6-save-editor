@@ -38,7 +38,9 @@
   const HEADS = ['378ad10c', 'ea24b45e', '864b03ae', '50fa3613', '44d2709f', '1a19ee85', 'f693cf81', '129c4311', '7c50ad43', '0242a48f', '83a664e7', '637bc818', '96edae5c', '37ffddaf'];
   const SEATS = {heads:new Set(HEADS), takes:new Set([...HEADS, '3817131d', '44925bfd', '596dbab8', '565051d5', '908852af']), pairs:[['864b03ae', '37ffddaf']],
     clothes:new Set(['025dd593', 'f3c4b861', '022bd537', '106d71ba', '7b3af719', '85fc2386', '1023711e', '2d09b655', '3edc3c10', '75eb6957', '74b680fb', 'f3d6b88d', '9fd13851']),
-    together:[['34596ce1', 'a997270c'], ['4e347dc1', '768bc00a'], ['4e347dc1', 'b26e035d']]};
+    together:[['34596ce1', 'a997270c'], ['4e347dc1', '768bc00a'], ['4e347dc1', 'b26e035d']],
+    one:{slot:'1023711e', of:'7b3af719', places:['e067789f', 'ac82ad6b']}};      // (2026-12-25 a dress has the trousers' slot but is worn like a one-piece: the old top came through it)
+  const oneSlot = x => x.slot === SEATS.one.of && SEATS.one.places.includes(x.place) ? SEATS.one.slot : x.slot;
   function seats(d) {                                   // the engine's own lists (/api/outfit_studio 'wear.seats'), once they are here
     if (!d || SEATS.from === d) return; SEATS.from = d;
     const ids = l => Array.isArray(l) ? l.filter(x=>HEX8.test(x)) : [], two = l => Array.isArray(l) ? l.filter(x=>Array.isArray(x) && x.length === 2 && x.every(y=>HEX8.test(y))) : [];
@@ -46,6 +48,7 @@
     if (two(d.together).length) SEATS.together = two(d.together);
     if (two(d.pairs).length) SEATS.pairs = two(d.pairs);
     if (ids(d.whole?.takes).length) SEATS.takes = new Set([...HEADS, ...ids(d.whole.takes)]);
+    if (HEX8.test(d.onePiece?.slot || '') && ids(d.onePiece?.places).length) SEATS.one = {slot:d.onePiece.slot, of:d.onePiece.of, places:ids(d.onePiece.places)};
   }
   const pair = (L, a, b) => L.some(x=>(x[0] === a && x[1] === b) || (x[0] === b && x[1] === a));
   const under = (x, body, newer) => (SEATS.takes.has(x.place) || SEATS.clothes.has(x.slot)) && !(body.mate && !newer && SEATS.heads.has(x.place));
@@ -59,7 +62,7 @@
     if (a && b && pair(SEATS.pairs, a, b)) return 'same';
     if (!x.slot || !p.slot) return '';
     if (x.slot === p.slot) return x.lay && p.lay && x.lay !== p.lay ? '' : !a || !b ? 'same' : SEATS.clothes.has(x.slot) && !pair(SEATS.together, a, b) ? 'same' : '';
-    return never(x.slot, p.slot, fit) ? 'never' : '';
+    return never(x.slot, p.slot, fit) || never(oneSlot(x), oneSlot(p), fit) ? 'never' : '';
   }
   function over(base, picks, o = {}) {
     const off = new Set(o.off || []), mine = new Set(picks.map(p=>p.id)), hold = new Set(o.hold || []);      // (hold: 2026-12-24 own pieces 'only' leaves on)

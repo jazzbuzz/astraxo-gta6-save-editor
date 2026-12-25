@@ -4,7 +4,7 @@
 // 2026-12-24 Custom Build, the NPC Editor (Trial; the owner: "photocopy of him, with every tab, with every details ... whatever you press, it
 // have to function"): its smaller windows, each added to the frame of ui/npc-windows.js (NpcWindows.add):
 //   tattoos (arg 'npc': the NPC tattoos)   colours (all hair colours)   compare (Compare IDs, arg {id, state, card})   checks (In-game checks)
-//   code (Import code, arg {text})   xml (Import XML)   mylooks (a sheet on the right)   help (?)   report (Report a test)   chrome (Chrome Hearts, a sheet)
+//   code (Import code, arg {text})   xml (Import XML)   mylooks (a sheet on the right)   help (?)   report (Report a test)
 // Nothing here writes a save or keeps a second draft: every press goes through the Look builder's own ways (LookBuilder.take / .action /
 // api.step), a code through the tested reader of ui/any-piece.js (a second, quiet one), a piece of the big lists through NpcPlaces.press.
 // Copy buttons give only our own XO codes (ui/xo-codes.js). Kept on this PC only: the In-game checks (localStorage), the kept looks are the
@@ -645,53 +645,8 @@
     },
   };
 
-  // ================================================================== CHROME HEARTS ==================================================================
-  // the cross-patch jeans: the game's own pieces (a man's cut: dark b498a44a, grey 8eac7a7d; the blue c3eec7e4 an NPC's); what goes on is the engine's
-  // answer for the character shown (any_piece: the piece where the game shows it, else its closest)
-  const JEANS = {dark:'b498a44a', grey:'8eac7a7d'}, HERS = {dark:'898d03b9', grey:'5a0172c8'};   // (hers: the shops' studded wide leg jeans and worn frayed jeans, the closest a woman can wear)
-  async function jeans(h, n, which) {
-    const id = (n === 0 ? HERS : JEANS)[which]; if (!id || h.blocked()) return;
-    S.ch.msg = '…'; redraw(h);
-    let r = null;
-    try { const body = {text:hex(id), who:n, limit:1, save:h.selected?.() || ''}; r = h.MOCK ? window.SaveDemoAnyPiece?.(body) : await h.request('any_piece', body); } catch { r = null; }
-    const it = Array.isArray(r?.items) ? r.items[0] : null, real = !!(it && ['shop', 'npc'].includes(it.way) && it.id && (it.who === null || it.who === undefined || it.who === n));
-    const use = real ? {id:it.id, state:it.state || BASE, name:it.name} : it?.use?.id ? {id:it.use.id, state:it.use.state || BASE, name:it.use.name} : null;
-    if (!use) { S.ch.msg = '!' + T(h, 'nltChNo'); redraw(h); return; }
-    const got = await take(h, n, 'piece', use);
-    S.ch.msg = got?.ok === false ? '!' + (got.why || T(h, 'nltFail')) : real && n !== 0 ? T(h, 'nltChOn', {name:use.name || hex(use.id)}) : T(h, 'nltNear', {name:use.name || hex(use.id)});
-    redraw(h);
-  }
-  function chromeCards(h, n) {
-    const P = window.NpcData?.parts?.(h); if (!P) return null;
-    const crosses = c => { for (let o = 5; o < (c.raw?.length || 0); o += 6) if (c.raw[o] & 1536) return true; return false; };      // (the list's own mark: crosses on the legs, on the sleeve)
-    return P.cards.filter(c=>crosses(c) || /chrome\s*hearts|cross[\s-]*patch|\bpantsjeans_mr1_006_/i.test(`${c.name} ${c.label} ${c.model}`)).map(c=>{ const v = c.version(c.start); return {i:c.i, name:c.name || c.label, model:c.model, body:c.body, best:c.best, n:c.n, id:v.id, state:v.state, fit:window.NpcData.fits(c, n, false)}; }).sort((a, b)=>b.fit - a.fit).slice(0, 40);
-  }
-  const chrome = {
-    title:(A, h)=>T(h, 'nltChTitle'), side:true,
-    opened:()=>{ S.ch.msg = ''; },
-    body(A, h, n) {
-      const e = h.esc, off = h.blocked(), L = S.ch.show ? chromeCards(h, n) : null;
-      const list = !S.ch.show ? '' : L === null ? (window.NpcData && !window.NpcData.failed?.('parts') && (!h.MOCK || window.NpcDemo) ? ui().busy(h) : ui().empty(h, T(h, 'nltNothing'))) : L.length ? `<div class="nlt-list">${L.map(c=>`<button type="button" class="nlt-li nlt-chli" id="nlt-ch-${c.i}" data-action="nlwTChCard" data-i="${c.i}"${off || c.best === 'u' || !c.fit ? ' disabled' : ''}><span class="nlt-chpic">${window.NpcData.art(h, c.id, c.model, '', c.state) || h.icon('shirt')}</span><b>${e(c.name)}</b><small>${e(c.fit ? T(h, HOW_WORD[c.best] || 'nltHowU') + ' · ' + T(h, 'nltCmpIds', {n:c.n}) : T(h, 'nltColOther', {who:T(h, 'jJ'.includes(c.body) ? 'nlMale' : 'nlFemale')}))}</small></button>`).join('')}</div>` : ui().empty(h, T(h, 'nltNothing'));
-      return `<p class="nlt-text">${E(h, 'nltChText1')}</p><p class="nlt-text">${E(h, n ? 'nltChText2m' : 'nltChText2f')}</p>`
-        + `<div class="nlt-acts">${btn(h, 'nlt-ch-dark', 'nlwTChJeans', T(h, 'nltChDark'), {data:' data-id="dark"', off:off || S.ch.msg === '…', go:true})}${btn(h, 'nlt-ch-grey', 'nlwTChJeans', T(h, 'nltChGrey'), {data:' data-id="grey"', off:off || S.ch.msg === '…', go:true})}</div>`
-        + (S.ch.msg === '…' ? ui().busy(h) : sayMsg(h, S.ch.msg))
-        + btn(h, 'nlt-ch-show', 'nlwTChShow', T(h, S.ch.show ? 'nltChHide' : 'nltChShow'), {pressed:S.ch.show, icon:'search'}) + list;
-    },
-    action(name, el, h) {
-      const n = n0(), d = el?.dataset || {};
-      if (name === 'nlwTChJeans') { void jeans(h, n, d.id); return true; }
-      if (name === 'nlwTChShow') { S.ch.show = !S.ch.show; redraw(h); return true; }
-      if (name === 'nlwTChCard') {
-        const c = window.NpcData?.parts?.(h)?.cards?.find(x=>x.i === Number(d.i)); if (!c || h.blocked()) return true;
-        const k = Math.max(0, c.codes.findIndex(x=>x.deco) < 0 ? c.start || 0 : c.codes.findIndex(x=>x.deco));      // (the version with the crosses)
-        Promise.resolve(window.NpcPlaces?.press ? window.NpcPlaces.press(h, n, c, k) : c.best === 'g' ? take(h, n, 'piece', {id:c.codes[k].id, state:c.codes[k].state, name:c.name}) : {ok:false, why:T(h, 'nltFail')})
-          .then(r=>{ S.ch.msg = r?.ok === false ? '!' + (r.why || T(h, 'nltFail')) : T(h, 'nltChOn', {name:c.name}); redraw(h); });
-        return true; }
-      return false;
-    },
-  };
 
-  const PAGES = {tattoos, colours, compare, checks, code:impPage('code'), xml:impPage('xml'), mylooks, help:helpPage, report, chrome};
+  const PAGES = {tattoos, colours, compare, checks, code:impPage('code'), xml:impPage('xml'), mylooks, help:helpPage, report};
   function addAll() { const W = NW(); if (!W?.add) return false; for (const [k, p] of Object.entries(PAGES)) W.add(k, p); return true; }
   if (!addAll() && typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', addAll, {once:true});
   window.NpcTools = Object.freeze({pages:PAGES, readXml, looksFile, _state:S});

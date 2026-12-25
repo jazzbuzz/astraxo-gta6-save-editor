@@ -49,7 +49,7 @@ except Exception:                               # pragma: no cover
     _m3d = None
 
 LIST = None                                    # the list's file; None: engine/others/moreshapes.json, in a built program too (others_data.folder)
-NONE = {'format': 'astra-more/1', 'dirs': [], 'hides': [], 'shapes': {}, 'tex': {}, 'anchors': {}, 'basic': [], 'rests': {}}
+NONE = {'format': 'astra-more/1', 'dirs': [], 'hides': [], 'shapes': {}, 'tex': {}, 'anchors': {}, 'basic': [], 'rests': {}, 'bare': {}}
 FOLDER = 'figure-cache'
 CACHE_MAX = 1536 << 20                          # 1.5 GB on this PC at most
 SHAPE_MAX = 24 << 20                            # one shape as sent and unpacked (generated hair: up to about 8 MB)

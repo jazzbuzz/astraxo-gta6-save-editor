@@ -470,6 +470,17 @@ def build_index(j):
         for a, b in like.items():
             if (w, a) in thin and a in items and b in items and (w, b) not in thin:
                 items[a] = dict(items[b], similar=True)
+    # 2026-12-25 (the owner's own save: a brown leather hat stood there white): 20 files of the list hold neither a picture nor a colour; the colour of the
+    # piece's photo for the 73 items that use them (tools/photo_colours.py, 'bare' in engine/others/moreshapes.json)
+    try:
+        import moreshapes
+        bare = moreshapes.the_list().get('bare') or {}
+    except Exception:                                       # without that list: as the file is
+        bare = {}
+    for w in index:
+        for item, g in index[w]['items'].items():
+            if g['tint'] is None and not g['hair'] and re.fullmatch('[0-9a-f]{6}', str(bare.get(item) or '')):
+                g['tint'] = [int(bare[item][i:i + 2], 16) for i in (0, 2, 4)]
     if not index:
         raise ValueError('no characters')
     return index, files

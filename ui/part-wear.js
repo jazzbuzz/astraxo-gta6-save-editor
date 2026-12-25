@@ -209,6 +209,15 @@
     l.plain = more.map(x=>x[1]);
   }
 
+  // 2026-12-25 a top put on over the dress that is worn: the dress comes off (it is worn like a one-piece) and her legs would be bare, so plain trousers of
+  // the shops go on with it (once: taken off again they stay off)
+  function legs(A, h, n, was, l) {
+    if (l.person || l.dressed || l.strip || l.bare) return;
+    const had = new Set((was?.wear || []).map(k=>k[0])), W = A.worn(h, n), slot = x=>A.seat(h, n, x.id, x.state).slot || x.slot, one = x=>['e067789f', 'ac82ad6b'].includes(A.seat(h, n, x.id, x.state).place) || slot(x) === '1023711e';
+    if (!W.gone.some(x=>x.why === 'never' && x.by && !had.has(x.by) && one(x)) || W.all.some(x=>one(x) || [TROUSERS_SLOT, '69705384', '2d09b655'].includes(slot(x)))) return;
+    A.wearOn(h, n, l, PLAIN[n].find(([s])=>s === TROUSERS_SLOT)[1], BASE);
+  }
+
   // ---- after every change of the draft ------------------------------------------------------------------------------------------------
   function settle(A, h, n, was, l) {
     if (!l || !Array.isArray(l.wear)) return;
@@ -240,6 +249,7 @@
     if (l.stack) { const on = new Set(l.wear.map(k=>k[0])); l.stack = l.stack.filter(id=>on.has(id)); if (!l.stack.length) delete l.stack; }
     if (l.suit) { const on = new Set(l.wear.map(k=>k[0])); l.suit = l.suit.filter(id=>on.has(id)); if (l.suit.length < 2) delete l.suit; }
     plain(A, h, n, was, l);
+    legs(A, h, n, was, l);
   }
 
   // ---- clothes off --------------------------------------------------------------------------------------------------------------------

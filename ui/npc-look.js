@@ -102,11 +102,14 @@
     const said = fam ? h.t('ostFam_' + fam) : '', word = said && said !== 'ostFam_' + fam ? said : hex6(tone) ? '' : tone;
     COLOURS.set(key, word); return word;
   }
+  // 2026-12-25 (seen on the owner's page: "55 \u00b7 Blue" for black studded shoes): the colour as the piece's own name says it, "(Black Leather Studded)"; the family of
+  // the tone only where the name says none -> [the colour's words, the name without them]
+  const ownWord = (h, c, name) => { const m = /^(.*\S)\s*\(([^()]{2,60})\)$/.exec(name || ''); return m ? [m[2], m[1]] : [colourWord(h, c), name || '']; };
   function linesOf(A, h, card) {
     const more = !!D()?.adult?.(), key = (h.lang?.() || 'en') + more, had = LINES.get(card); if (had?.key === key) return had.rows;
     const pair = new Set(card.codes.filter(c=>!c.side).map(c=>c.id));
     const rows = card.codes.map((c, k)=>({k, id:c.id, state:c.state || BASE, one:!!c.side && pair.has(c.id),
-      html:h.esc([k + 1, colourWord(h, c), c.name && (more || !A.ADULT.test(c.name)) ? c.name : '', c.side ? t(h, 'nllOneSide') : '', `${c.id} / ${c.state || BASE}`].filter(Boolean).join(' · '))}));
+      html:h.esc([k + 1, ...ownWord(h, c, c.name && (more || !A.ADULT.test(c.name)) ? c.name : ''), c.side ? t(h, 'nllOneSide') : '', `${c.id} / ${c.state || BASE}`].filter(Boolean).join(' · '))}));
     LINES.set(card, {key, rows}); return rows;
   }
   // which version of the card is worn: the same code and state, else the same code

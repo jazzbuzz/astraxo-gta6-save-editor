@@ -11,6 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import characters as C      # noqa: E402
+import test_clean_on as TC  # noqa: E402
 import play_as as PA        # noqa: E402
 import test_game_face as T  # noqa: E402
 
@@ -80,7 +81,7 @@ def one(job):
             left = {k for k, *_ in C._preset(inv, i)['face']} - {k for g in (*C.CL.GROUPS, 'outfit', 'worn') for k, *_ in C._preset(inv, two).get(g) or ()} - {k for v in s0['kits'].values() for k, _ in v or []}
             tell(T.row(y, inv)['now'] == two and not left & {k for f in t['faces'] for k, _ in t['kits'][f]}, tag + ': that one reads as itself, nothing of the head is left')
             back, _ = A.prepare(y, {'changes': [A.look(y, inv, 'own')]})
-            tell(isinstance(back, bytes) and C._section(back) == C._section(b0), tag + ': back to %s: the look records byte for byte' % who, T.why(A, back))
+            tell(isinstance(back, bytes) and C._section(TC.undirty(back, b0, z, y)) == C._section(b0), tag + ': back to %s: the look records byte for byte' % who, T.why(A, back))   # (undirty: who wore somebody else stays clean, 2.4.1)
     return tell.n, tell.bad
 
 

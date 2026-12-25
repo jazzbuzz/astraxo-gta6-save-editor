@@ -568,6 +568,13 @@
     // null: nothing to match (their own face, a whole person). fig: the colour the body has then on the figure ({upper, lower} or '#rrggbb'),
     // null: the picture's own. SKIN_OWN: Lucia's and Jason's own body skin, measured on the game's pictures
     const SKIN_OWN = [{upper: '#9d7a63', lower: '#91705c'}, {upper: '#ad826e', lower: '#9b7361'}];
+    // 2026-12-25 BY ITSELF (the owner, their own save: a dark face from an earlier version on Lucia's light body: "when the face is black, the body has to be the
+    // same color ... Apply to all"): a face that is in the save already without its body colour gets it too, as soon as the character was looked at (the
+    // studio's page asks skin()); it stands in the Review as every change and the button takes it back (kept on this PC for that face: SKIN_NO)
+    const SKIN_NO = 'gse_skin_own', looked = [false, false];
+    const listFace = n => { try { const l = window.LookBuilder?.api?.S?.look?.[n]; return !!l && (!!l.person || !!l.npc || !!l.face || (l.wear || []).some(k => window.NpcData?.shape?.(k[0], k[1])?.cat === '378ad10c')); } catch { return false; } };   // (another face goes on there: it brings its own colour)
+    const skinNo = () => { try { const v = JSON.parse(localStorage.getItem(SKIN_NO) || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
+    const skinKeep = (key, off) => { try { const L = skinNo().filter(x => x !== key); if (off) L.push(key); localStorage.setItem(SKIN_NO, JSON.stringify(L.slice(-60))); } catch { /* private mode: for this visit only */ } };
     function skinAsk(n, id = P[n], want = window.NpcParts?.skinWant?.(n) ?? null) {
       const r = ctx.row(n), NP = window.NpcParts, own = SKIN_OWN[n];
       if (!r || r.problem || !NP?.bodyOwn || id === 'own') return null;
@@ -581,14 +588,15 @@
       // the face on now in the save
       const s = r.skin && typeof r.skin === 'object' ? r.skin : null, l = lookOf(n, onNow);
       if (r.now === 'own' && !r.took || l && !r.took && NP.has(l).includes('body') || r.took && (r.took.parts || []).includes('body')) return null;
-      const was = s?.on === true, on = want === null ? was : want === true;
-      return {...out(s?.can === true, on, s?.tone, {like: l?.skinLike === true, name: r.took?.name || l?.name || '', now: true, was}), ...(want === null && s?.worn ? {fig: s.worn} : {})};
+      const was = s?.on === true, key = n + '|' + (onNow || r.now || ''), auto = !was && s?.can === true && looked[n] && !listFace(n) && !skinNo().includes(key), on = want === null ? was || auto : want === true;
+      return {...out(s?.can === true, on, s?.tone, {like: l?.skinLike === true, name: r.took?.name || l?.name || '', now: true, was, auto, key}), ...(want === null && s?.worn ? {fig: s.worn} : {})};
     }
     // the switch for the face that is on now, without a new person: true | false to send, null: as the save has it
     const skinNow = n => { const a = P[n] ? null : skinAsk(n); return a && a.now && a.can && a.on !== a.was ? a.on : null; };
     function skinSet(n, v) {
       if (!(n === 0 || n === 1) || !window.NpcParts?.skinSet || ctx.blocked()) return false;
-      const a = skinAsk(n), now = window.NpcParts.skinWant(n), next = a && v === (a.now ? a.was : true) ? null : typeof v === 'boolean' ? v : null;
+      const a = skinAsk(n), now = window.NpcParts.skinWant(n), next = a && v === (a.now ? a.was || a.auto : true) ? null : typeof v === 'boolean' ? v : null;
+      if (a?.now && !a.was && a.can && typeof v === 'boolean') skinKeep(a.key, !v);      // (their own body colour with this face: remembered)
       if (now !== next) { window.NpcParts.skinSet(n, next); told(); }
       return true;
     }
@@ -997,8 +1005,9 @@
       count: () => P.filter(Boolean).length + [0, 1].filter(n => !P[n] && (sent(n) || skinNow(n) !== null)).length,
       trials: () => P.filter(Boolean).length + [0, 1].filter(n => skinNow(n) !== null).length,     // 2.0.0: the looks are Trial picks; the body sliders alone are not any more
       bodyPick: n => !!sent(n) || skinNow(n) !== null,                                                       // 1.2.6: Body sliders picked (with a look or alone)
-      skin: skinAsk, skinWant: n => window.NpcParts?.skinWant?.(n) ?? null,         // 2026-12-23 Match body to face: how it stands, and the switch (the studio's button)
+      skin: (n, ...x) => { const first = (n === 0 || n === 1) && !looked[n]; if (first) { looked[n] = true; if (skinAsk(n)?.auto) setTimeout(told, 0); } return skinAsk(n, ...x); }, skinWant: n => window.NpcParts?.skinWant?.(n) ?? null,         // 2026-12-23 Match body to face: how it stands, and the switch (the studio's button)
       skinSet,
+      autos: () => [0, 1].filter(n => skinNow(n) !== null && skinAsk(n)?.auto && !sent(n) && window.NpcParts?.skinWant?.(n) == null).length,      // (2026-12-25 the body colour of its own accord: nobody loses a pick with it, so no question when another save is opened)
       clear() { P = [null, null]; NPC[0] = NPC[1] = was[0] = was[1] = mixed[0] = mixed[1] = null; window.NpcParts?.clear(); for (const b of B) Object.assign(b, {picks: {}, reset: false, code: '', bad: false}); },                                                  // another save, or Undo all; the switches stay
       pane() { if (asIn !== inStudio()) side = asIn = inStudio(); if (!ctx.row(side) && ctx.row(1 - side)) side = 1 - side; return `<div class="ch-page">${sides()}${tabs()}${[0, 1].map(part).join('')}</div>`; },
       // what Prepare sends besides the row's own fields; now: the look the choice was made on (the engine refuses another one)
@@ -1010,7 +1019,7 @@
         if (P[n] === 'npc' && NPC[n]) out.npc = {name: NPC[n].name, face: NPC[n].face, hair: NPC[n].hair, body: NPC[n].body, outfit: NPC[n].outfit,   // 2.1.3
           ...(NPC[n].anyway ? {anyway: NPC[n].anyway} : {})};   // 2.1.4 Use anyway: the parts picked for never-seen pieces
         const k = skinNow(n);                                                         // (... for the face that is on now: no new person)
-        return s || k !== null ? {now: r?.now ?? null, look: null, clothes: r?.clothes === true, ...out, ...(s ? {shape: s, shapeNow: r?.shape || {}} : {}), ...(k !== null ? {skinMatch: k} : {})} : out;   // 1.2.6 Body sliders
+        return s || k !== null ? {now: r?.now ?? null, look: null, clothes: r?.clothes === true, ...out, ...(s ? {shape: s, shapeNow: r?.shape || {}} : {}), ...(k !== null ? {skinMatch: k, ...(k && skinAsk(n)?.auto && window.NpcParts?.skinWant?.(n) == null ? {skinAuto: true} : {})} : {})} : out;   // 1.2.6 Body sliders (skinAuto: by itself, never a reason to stop)
       },
       review(n) {
         const l = lookOf(n, P[n]), own = P[n] === 'own', who = ctx.who[n], s = sent(n), k = skinNow(n);

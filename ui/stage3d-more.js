@@ -463,7 +463,9 @@
       if (!g.index) return;
       if (!ud.s3dWoundAll) { if (!cut.size) return; ud.s3dWoundAll = (ud.sgIndex || g.index.array).slice(); }
       const all = ud.s3dWoundAll;
-      if (!cut.size || !o.isSkinnedMesh) { ud.sgIndex = all.slice(); g.setIndex(new THREE.BufferAttribute(ud.sgIndex, 1)); delete ud.s3dWoundAll; return; }
+      // 2026-12-25 (the owner's torn grey suit): the drawn list is always a copy. It was the whole list itself, so the next cut under a tight dress
+      // (stage3d-fit.js cull) was written into the whole list: the body, and the suit made from it, had holes from then on
+      if (!cut.size || !o.isSkinnedMesh) { ud.sgIndex = all.slice(); g.setIndex(new THREE.BufferAttribute(all.slice(), 1)); delete ud.s3dWoundAll; return; }
       const si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), bones = o.skeleton.bones;
       if (!si || !sw) return;
       const gone = new Uint8Array(si.count);
@@ -471,7 +473,7 @@
       const keep = [];
       for (let t = 0; t < all.length; t += 3) if (!(gone[all[t]] && gone[all[t + 1]] && gone[all[t + 2]])) keep.push(all[t], all[t + 1], all[t + 2]);
       ud.sgIndex = new (all.constructor)(keep);
-      g.setIndex(new THREE.BufferAttribute(ud.sgIndex, 1));
+      g.setIndex(new THREE.BufferAttribute(ud.sgIndex.slice(), 1));
     };
     v.base.root.traverse(o => { let p = o; while (p) { if (gore.has(p)) return; p = p.parent; } apply(o); });
     for (const s of v.slots.values()) if (!gore.has(s.root)) s.root.traverse(apply);
@@ -558,6 +560,29 @@
       }
     }
     full.set(img, out); return out;
+  }
+  // 2026-12-25 (the owner: Fishnet Tights (Black) 5d61ba5b showed white threads and dark holes): some see-through pieces' pictures are no colour at
+  // all but the cut itself, white thread on black, with no see-through channel (e8a4acd014ab43a0: its fourth channel 255 everywhere). Such a
+  // picture (opaque, grey, both dark and bright parts) becomes how much is seen (its lightness), in the piece's own colour (else a near black):
+  // dark threads, the skin seen through the holes. The list's other tights, stockings and mesh pictures carry their own see-through channel
+  const MASK = {opaque: 250, grey: 12, dark: 0.15, bright: 0.05, ink: [22, 22, 24]}, masks = new WeakMap();
+  function maskOf(img, col) {
+    if (!img) return null;
+    const id = col || '';
+    if (masks.has(img) && masks.get(img).has(id)) return masks.get(img).get(id);
+    const px = img.raw ? img : rawPixels(img); let out = null;
+    if (px) {
+      const d = px.data, n = d.length / 4; let lo = 0, hi = 0, sat = 0, ok = true;
+      for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < MASK.opaque) { ok = false; break; } const l = (d[i] + d[i + 1] + d[i + 2]) / 3; if (l < 40) lo++; else if (l > 200) hi++; sat += Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]); }
+      if (ok && sat / n <= MASK.grey && lo >= n * MASK.dark && hi >= n * MASK.bright) {
+        const c = col && HEX6.test(col) ? rgb(col) : MASK.ink, e = new Uint8Array(d.length);
+        for (let i = 0; i < d.length; i += 4) { e[i] = c[0]; e[i + 1] = c[1]; e[i + 2] = c[2]; e[i + 3] = Math.round((d[i] + d[i + 1] + d[i + 2]) / 3); }
+        out = {data: e, width: px.width, height: px.height, raw: true};
+      }
+    }
+    if (!masks.has(img)) masks.set(img, new Map());
+    masks.get(img).set(id, out);
+    return out;
   }
   function coloured(img, cs) {
     const px = rawPixels(img);
@@ -712,14 +737,15 @@
         } else if (img) {
           // an eye's picture is the iris alone, the white of the eye see-through (the game lays it over its own white): drawn over a white here,
           // else the white came out black (the black sockets)
-          const pic = cut && !sheer ? bleed(img) : img;
+          const mask = (cut || sheer) && !/eye/.test(shader) ? maskOf(img, more.col) : null;   // (2026-12-25 a picture that is only the cut: maskOf)
+          const pic = mask || (cut && !sheer ? bleed(img) : img);
           const t = pic.raw ? new THREE.DataTexture(pic.data, pic.width, pic.height, THREE.RGBAFormat) : new THREE.Texture(pic);
           if (pic.raw) { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; }
           t.premultiplyAlpha = false;
           t.userData.s3dRaw = img;
           t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true;
           m.map = t;
-          if (sheer) { m.transparent = true; m.alphaTest = 0.04; }
+          if (sheer || mask) { m.transparent = true; m.alphaTest = 0.04; m.userData.s3dSheer = true; }   // (a net from afar darkens the skin a little, as its threads do; cut at 0.3 they came and went)
           else if (cut) { m.alphaTest = 0.3; steady(m, img); }
         } else if (more.sg && m0.map && !more.col) {               // a Save Garage file without a colour of the card: its own picture
           m.map = m0.map; if (m0.normalMap) m.normalMap = m0.normalMap;
@@ -743,6 +769,7 @@
         return m;
       });
       o.material = Array.isArray(o.material) ? list : list[0];
+      if (list.some(m => m.userData.s3dSheer)) o.renderOrder = -1;   // 2026-12-25 sheer tights lie under everything: drawn before the see-through parts of a shoe (the clear upper of 92d3d2bd showed the net on top of it)
       o.userData.sgOwn = true;
       // these files carry no regions (Save Garage's COLOR_1; their _COLOR0 is another colour, checked on the jeans both have): the viewer's
       // layer rule leaves the piece whole, and its own hides still take away the body's skin under it
@@ -1158,7 +1185,7 @@
 
   try { if (window.Stage3D && window.Stage3D.enabled && window.Stage3D.enabled()) ready(); } catch { /* asked with the first look */ }
   // ---- painted patterns (the owner: "the Chrome jeans ... black crosses"). The game keeps the crosses of these jeans in a picture that can't be
-  // read, so they are painted here in the garment's own space (metres, +y up, the front +z), on the front only: a cross with flared arms.
+  // read, so they are painted here in the garment's own space (metres, +y up, the front +z), on the front only (the shape: s3dCross below).
   // The places are measured from game pictures (credits: NOTICE.md); 'crosses': the loose jeans pantsjeans_mr1_011 and Dook's jeans C3EEC7E4
   // (drawn with a jeans model of the same shape), 'crosses_sleeve': the two silver ones on the left sleeve of Randy's V-neck tee
   const PATCHES = {
@@ -1178,12 +1205,13 @@
   const f4 = n => Number(n).toFixed(4);
   // each patch kept inside the garment's own front at its height: measured from its points (front-facing, same side, within 2 cm of the
   // patch's height); a patch that would reach past the leg's edge is moved in, and made smaller where the leg is narrower than it
-  function fitPatches(geo, list) {
-    const pos = geo && geo.getAttribute('position'), nor = geo && geo.getAttribute('normal');
-    if (!pos || !nor) return list;
+  // 2026-12-25 geos: every part of the garment together (the jeans have eight: fitted part by part, a cross at a seam was drawn twice, a little beside itself, and cut)
+  function fitPatches(geos, list) {
+    const parts = [].concat(geos || []).map(g => ({pos: g && g.getAttribute('position'), nor: g && g.getAttribute('normal')})).filter(x => x.pos && x.nor);
+    if (!parts.length) return list;
     return list.map(([x, y, size, turn]) => {
       let lo = Infinity, hi = -Infinity;
-      for (let i = 0; i < pos.count; i++) {
+      for (const {pos, nor} of parts) for (let i = 0; i < pos.count; i++) {
         if (nor.getZ(i) < 0.3 || Math.abs(pos.getY(i) - y) > 0.02 || Math.sign(pos.getX(i)) !== Math.sign(x)) continue;
         const px = pos.getX(i); if (px < lo) lo = px; if (px > hi) hi = px;
       }
@@ -1197,11 +1225,13 @@
     const calls = (at || P.at).map(([x, y, size, turn]) => { const t = turn * Math.PI / 180; return `s3dCrossAt(vS3dDecoP.xy, vec2(${f4(x)}, ${f4(y)}), ${f4(size)}, vec2(${Math.cos(t).toFixed(5)}, ${Math.sin(t).toFixed(5)}), s3dInk);`; });
     return `{ float s3dInk = 0.0;\n  ${calls.join('\n  ')}\n  s3dInk *= smoothstep(0.25, 0.55, vS3dDecoN.z);\n  diffuseColor.rgb = mix(diffuseColor.rgb, ${ink}, s3dInk); }`;
   }
-  // a cross with flared arms (a cross pattee): in units where an arm's tip is 1 from the middle; each arm widens from 0.12 at the middle to 0.5 at the tip
+  // the cross as the photo of the loose jeans 052E6D72 has it (2026-12-25; until then a guess, with broad flared arms): in units where an arm's tip is 1 from the
+  // middle, each arm thin (0.09 to each side) and ending in a small spear head, broadest (0.29) at 0.72, down to a point at its tip
   const DECO_GLSL = `varying vec3 vS3dDecoP;\nvarying vec3 vS3dDecoN;
 float s3dCross(vec2 p) {
   p = abs(p); if (p.y > p.x) p = p.yx;              // one arm, along +x
-  float hw = mix(0.12, 0.5, clamp(p.x, 0.0, 1.0) * clamp(p.x, 0.0, 1.0));
+  float a = clamp((p.x - 0.52) / 0.20, 0.0, 1.0), b = clamp((1.0 - p.x) / 0.28, 0.0, 1.0);
+  float hw = min(0.09 + 0.20 * a * a, 0.29 * pow(b, 0.8));
   return max(p.x - 1.0, p.y - hw);
 }
 void s3dCrossAt(vec2 p, vec2 at, float size, vec2 turn, inout float ink) {
@@ -1212,11 +1242,13 @@ void s3dCrossAt(vec2 p, vec2 at, float size, vec2 turn, inout float ink) {
   function deco(obj, id8, more) {
     const name = decoOf(id8, more);
     if (!name || !obj) return '';
+    const all = []; obj.traverse(o => { if (o.isMesh && !o.isLineSegments2 && o.geometry) all.push(o.geometry); });
+    const fitted = fitPatches(all, PATCHES[name].at);
     obj.traverse(o => {
       if (!o.isMesh || o.isLineSegments2) return;
       for (const m of [].concat(o.material || [])) {
         if (!m || m.userData.s3dDeco === name) continue;
-        const fitted = fitPatches(o.geometry, PATCHES[name].at), code = decoCode(name, fitted), tag = fitted.map(p => p.map(n => Math.round(n * 1000)).join('.')).join('_');
+        const code = decoCode(name, fitted), tag = fitted.map(p => p.map(n => Math.round(n * 1000)).join('.')).join('_');
         const before = m.onBeforeCompile, key0 = m.customProgramCacheKey;
         m.onBeforeCompile = (sh, r) => {
           if (before) before.call(m, sh, r);
@@ -1248,5 +1280,5 @@ void s3dCrossAt(vec2 p, vec2 at, float size, vec2 turn, inout float ink) {
 
   // 2026-12-24 the user's own "Try again": the engine waits a moment before it asks for a piece again that could not be had; a press does not wait
   const again = () => fetch(API + 'again', {headers: {'X-Stage3D': '1'}, credentials: 'same-origin', cache: 'no-store'}).then(r => r.ok, () => false);
-  window.Stage3DMore = {again, ready, item, state, dye, other, dress, skin, place, faces, over, after, wounds, tone: faceTone, eyes, deco, key, warm, _t: {coloured, paint, decoOf: (id, m) => decoOf(id, m), nameOf: x => (doc ? nameOf(x) : ''), doc: () => doc}};
+  window.Stage3DMore = {again, ready, item, state, dye, other, dress, skin, place, faces, over, after, wounds, tone: faceTone, eyes, deco, key, warm, _t: {coloured, paint, maskOf, decoOf: (id, m) => decoOf(id, m), nameOf: x => (doc ? nameOf(x) : ''), doc: () => doc}};
 })();

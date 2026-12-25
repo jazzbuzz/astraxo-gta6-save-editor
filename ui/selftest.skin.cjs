@@ -69,14 +69,18 @@ module.exports = async function matchSkinChecks({createHarness, check, Element, 
 
   // ---- 4. the face is on in the save already: only the body’s colour changes
   { const X = await make({now:'story_face_35', clothes:false, skin:{can:true, on:false, tone:'#5f4238', worn:null}}), {S, Q, force, due, sent, rl, btn, fig, g, T} = X;
-    check(btn() && /\bfar\b/.test(cls(btn())) && fig()?.skin?.upper === '#ad826e', 'Match body to face (the face is on already): the button is there without a pick', [cls(btn()), fig()?.skin]);
-    force('lkbSkin'); await settle(); await due();
-    check(/\bon\b/.test(cls(btn())) && fig()?.skin === '#5f4238' && rl().includes(T.csSkinRev.replace('{who}', 'Jason')), '... pressed: the figure and one line in the Review', [cls(btn()), rl().slice(0, 200)]);
+    // 2026-12-25 (the owner's own save: a dark face from an earlier version on a light body: "when the face is black, the body has to be the same color ... Apply to all"):
+    // it is on by itself now, a line in the Review as every change; a press takes it back, and that is remembered for this face
+    const told = async x => { for (const t of x.g.timeouts.filter(t=>t.ms === 0)) t.fn(); await settle(); };      // (the page is told right after the first drawing: one more change)
+    await told(X); await due(); check(/\bon\b/.test(cls(btn())) && fig()?.skin === '#5f4238' && rl().includes(T.csSkinRev.replace('{who}', 'Jason')), 'Match body to face (the face is on already): on by itself, on the figure and as one line in the Review', [cls(btn()), fig()?.skin, rl().slice(0, 200)]);
     const c = (await sent()).find(x=>x.inv === 1);
-    check(c && c.look === null && c.skinMatch === true && c.now === 'story_face_35' && !('shape' in c), '... and Prepare sends only that (no new person, no new body shape)', c);
-    const Y = await make({now:'story_face_35', clothes:false, skin:{can:true, on:false, tone:'#5f4238', worn:null}});
-    Y.force('lkbSkin'); await settle(); await Y.due(); Y.force('lkbSkin'); await settle(); await Y.due();
-    check(!Y.g.sandbox.NpcParts.skin(1, null) && !Y.rl().includes(T.csSkinMatch) && !Y.rl().includes('Jason:'), '... pressed twice: nothing is left to do', Y.rl().slice(0, 200)); }
+    check(c && c.look === null && c.skinMatch === true && c.skinAuto === true && c.now === 'story_face_35' && !('shape' in c), '... and Prepare sends only that, marked as the tool’s own (no new person, no new body shape)', c);
+    const Y = await make({now:'story_face_35', clothes:false, skin:{can:true, on:false, tone:'#5f4238', worn:null}}); await told(Y); await Y.due();
+    Y.force('lkbSkin'); await settle(); await Y.due();
+    check(!/\bon\b/.test(cls(Y.btn())) && Y.fig()?.skin?.upper === '#ad826e' && !Y.rl().includes('Jason:') && !Y.rl().includes(T.csSkinRev.replace('{who}', 'Jason')) && JSON.parse(Y.g.sandbox.localStorage.getItem('gse_skin_own') || '[]').includes('1|story_face_35'),
+      '... pressed: the own body colour, nothing is left to do, and it stays off for this face', [cls(Y.btn()), Y.fig()?.skin, Y.rl().slice(0, 200), Y.g.sandbox.localStorage.getItem('gse_skin_own')]);
+    Y.force('lkbSkin'); await settle(); await Y.due(); const d = (await Y.sent()).find(x=>x.inv === 1);
+    check(d?.skinMatch === true && JSON.parse(Y.g.sandbox.localStorage.getItem('gse_skin_own') || '[]').length === 0, '... pressed once more: on again', d); }
 
   // ---- 5. ... and the matched skin is on in the save: the button is on, pressed the own colour comes back
   { const {Q, force, due, sent, rl, btn, fig, T} = await make({now:'story_face_35', clothes:false, skin:{can:true, on:true, tone:'#5f4238', worn:'#5f4238'}});
@@ -98,7 +102,7 @@ module.exports = async function matchSkinChecks({createHarness, check, Element, 
     const see = async row => { const X = await make(row), K = X.S; K.kept = JSON.parse(JSON.stringify(one)); K.keptMin = null; X.force('csGo', {cat:'hats'}); await settle(); return {line:!!X.Q('#lkb-kept'), kept:X.S.kept}; };
     const a = await see({now:'story_face_35', clothes:false, skin:on}), b = await see({now:'story_face_35', clothes:false, skin:{...on, on:false, worn:null}});
     check(!a.line && a.kept === null, 'Your picks from before: all of them are in the save (Match body to face too): no line, and they are forgotten', [a.line, a.kept]);
-    check(b.line && b.kept, '... and without the body colour in the save the line offers it', [b.line, !!b.kept]);
+    check(!b.line, '... and without the body colour in the save it goes on by itself, so no line asks for it (2026-12-25, the owner’s page: "Your picks from before are still here (1)")', [b.line, !!b.kept]);
     // (seen live: Undo all, the shared code pasted back, and the line still asked) the same things picked again: no line; one of them off: it is back
     const X = await make(), K = X.S, line = () => !!X.Q('#lkb-kept'); K.kept = JSON.parse(JSON.stringify(one)); K.keptMin = null; X.force('csGo', {cat:'people'}); await settle(); const l0 = line();
     X.look('story_face_35'); await settle(); const l1 = line(); X.force('lkbSkin'); await settle(); await X.due(); const l2 = line(); X.force('lkbSkin'); await settle(); await X.due(); const l3 = line();   // (the face brings the colour by itself; pressed: off, on)
@@ -115,6 +119,12 @@ module.exports = async function matchSkinChecks({createHarness, check, Element, 
     const miss = l => { S.miss3d = l; S.h.render(); return txt(Q('#lkb-miss')); }, some = miss(['Tactical Vest', 'Piece 1aca4373', '524DB099']), none = miss(['Piece 1aca4373', 'Piece 524db099']), one = miss(['Piece 1aca4373']); S.miss3d = [];
     check(some.includes('Tactical Vest ' + W.andMore.replace('{n}', '2')) && none.includes(W.no3d.replace('{list}', '2 pieces')) && one.includes(W.no3d.replace('{list}', '1 piece')) && ![some, none, one].some(x=>/1aca4373|524db099/i.test(x)),
       'Pieces the figure has no 3D model for: known ones by name, nameless ones counted', [some, none, one]);
+    // 2026-12-25 (the owner: "why all these texts"): the x closes the lines shown for good; the box comes back only with a line that says something else, and that one alone
+    { const line = l => miss(l), first = line(['Tactical Vest']), ink = txt(Q('#lkb-miss')).includes(name()); X.r ? X.r.click('#lkb-miss-x') : Q('#lkb-miss-x').onclick?.(); force('lkbMissX', {}); await settle();
+      const shut = !Q('#lkb-miss'), same = line(['Tactical Vest']), other = line(['Desert Boots']), kept = JSON.parse(X.g.sandbox.localStorage.getItem('gse_lkb_miss_off') || '[]'); S.miss3d = [];
+      check(first.includes('Tactical Vest') && ink && shut && same === '' && other.includes('Desert Boots') && !other.includes('Tactical Vest') && !other.includes(name()) && kept.length >= 2 && kept.every(k=>k.startsWith('1|')),
+        'The lines over the figure: closed ones stay closed, a new one shows alone, and this browser keeps it', [first, shut, same, other, kept]);
+      S.missOff.clear(); }
     S.look[1].sets.tattoos.length = 0; put([{id, kind:'tattoos', look:false}]); force('lkbGear', {g:'tattoos'}); await settle();
     const a = txt(Q('#lkg-card')); check(a.includes(name()) && a.includes('Worn now'), '... on in the save: the Tattoos box has them, worn now', a.slice(0, 300));
     put([{id, kind:'tattoos', look:true}]); force('csGo', {cat:'hats'}); await settle(); force('lkbGear', {g:'tattoos'}); await settle();

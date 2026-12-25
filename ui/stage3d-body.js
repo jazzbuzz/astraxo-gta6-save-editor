@@ -151,9 +151,11 @@
       if (t) { if (put(THREE, g, t, Ds[x], C)) { moved++; for (const o of g.meshes) now.add(o); } }
       else for (const o of g.meshes) if (s.moved.has(o)) { window.Stage3DFit?.body?.(o.geometry.getAttribute('position'), null, o.geometry.getAttribute('normal'), null); o.boundingSphere = null; }
     }
+    if (now.size || s.moved.size) base0.userData.s3dShape = (base0.userData.s3dShape || 0) + 1;       // (2026-12-25 the hair lies on this body: ui/stage3d-hair.js skin, stage3d.js shaped)
     s.moved = now;
     if (s.on !== on) { s.on = on; try { stage.quietly(() => stage.applyPose(false)); } catch { /* the pose as it was */ } }
     stage.draw();
+    stage.shaped?.();
     return {ok: true, moved, parts: {body: Math.round(t1 - t0), fit: Math.round(t2 - t1), move: Math.round(performance.now() - t2)}};   // (where the time went: the body, the fit of new meshes, the move)
   }
   // one run at a time per figure; a call while one runs is done right after it, with the values asked last

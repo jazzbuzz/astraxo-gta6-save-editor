@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.stdout.reconfigure(errors='replace')
 import characters as C      # noqa: E402
+import clean_on as CO       # noqa: E402
 import game_face as GF      # noqa: E402
 import play_as as PA        # noqa: E402
 from sgx164 import charlooks as CL  # noqa: E402
@@ -46,6 +47,13 @@ class Tell:
         if not ok:
             self.bad.append('%s -- %s' % (what, str(more)[:500]))
         return bool(ok)
+
+
+def same_looks(new, start):
+    """The look section of the save new is that of start byte for byte, but for a character who is clean in new (2026-12-25, clean_on.py: who wore somebody
+    else stays clean: exactly those three values, at exactly 0)."""
+    a, z = C._section(new), C._section(start)
+    return a == z or CO._put(a, (0, 1))[0] == CO._put(z, (0, 1))[0] and all(CO.dirt(a, n) in (CO.dirt(z, n), {k: CO.FIELDS[k] for k in CO.dirt(z, n)}) for n in (0, 1))
 
 
 def files():
@@ -147,7 +155,7 @@ def swap(job):
         back, _ = A.prepare(z2, {'changes': [A.look(z2, 0, 'own')]})
         if tell(isinstance(back, bytes), tag + ': back to Lucia', why(A, back)):
             was = z if part == 'hair' else b0            # (only the hair of somebody: she is still Lucia, with that hair, before the next person)
-            tell(C._section(back) == C._section(was), tag + ': back to Lucia: her look records byte for byte')
+            tell(same_looks(back, was), tag + ': back to Lucia: her look records byte for byte')
             tell(flagged(back) == flagged(was), tag + ': back to Lucia: her make-up is marked as before', (flagged(back), flagged(was)))
     return tell.n, tell.bad
 
@@ -274,7 +282,7 @@ def rare(job):
             if tell(isinstance(z2, bytes), t + ', then %s' % two, why(A, z2)):
                 back, _ = A.prepare(z2, {'changes': [A.look(z2, 0, 'own')]})
                 if tell(isinstance(back, bytes), t + ': back to Lucia', why(A, back)):
-                    tell(C._section(back) == C._section(b) and flagged(back) == flagged(b), t + ': back to Lucia: all as it was', flagged(back))
+                    tell(same_looks(back, b) and flagged(back) == flagged(b), t + ': back to Lucia: all as it was', flagged(back))
     return tell.n, tell.bad
 
 
