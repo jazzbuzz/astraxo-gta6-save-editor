@@ -68,7 +68,7 @@ ROUND_0_6_4 = {   # 0.6.4's round (BASE 0.6.3), kept for the record: those lines
 NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one review round on the save-writing ones (2026-12-23)
     'animals.py': 'da5cf4c2cf4a4e578ecb3366be9b4c62b38700d7c2edd53aabbed35491bd67b4',
     'animals_data.py': 'e21a3b03cdb90cd0ec2de700cbdba195b4b34c5ad1cf68b38324f87554575746',
-    'anypiece.py': '0054ec138953a2326666bd5fea74cf72ad09e34399848bef3199e4f7f344d4c1',
+    'anypiece.py': 'eba4af0bc701b8121893c74dc4f9f21d161ad11a3af1a6d41581afca38c8b2a5',
     'autofix.py': 'c8025f4576e7ae255987bba33a78fbdcada26d7963714f95332cb98b396800e6',
     'clean_on.py': '2d3dbbaae492d632f7d586c6e1e0978e91f3c4a85a899b571c9217b88cc1327c',   # 2.4.1 (sweat and dirt 0 with somebody else on; test_clean_on.py, 20 saves)
     'cosmetics.py': '96cb2c07b7e4cd7e5db16089109cda331299efe80cc0ffa593d31fdbe7ed6230',   # 2.2.2 (Niko Bellic put on a second time; test_cosmetics.py, test_stay_on.py)
@@ -104,7 +104,7 @@ NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one revie
     'fast_spans.py': 'cd1d984505974a44cdbd6313af9b0ceebd8b7a68e81854628972c156505e9bae',   # 2.3.0 (where a value of the save ends, remembered; test_fast_spans.py: the same bytes as before)
     'save_file.py': '45e00be4f87230efde7190d86fdb2ed4a5999d8dfa51e87bfbb0c42e01b1c270',   # 2.3.0 (Save as a file, and a save dropped on the page; test_save_file.py)
     'anywear.py': '8c384ee2a80475abb957d1b52b30d11e213d493e4e161267192c4e517b1a0459',   # 2.4.0 (any piece of the big list by the writer that knows it; test_any_wear.py)
-    'drawings.py': '5dc8cfd61ba4802f830830c399c6d2f8a1a1884d9f1d3183f12d5baaa5963293',   # 2.4.0 (the game's own drawing records; test_drawings.py)
+    'drawings.py': 'b8921cdcaf8a4f536bf4c88cb2c1018e02250deca7ff63b43bc148a6b8a4f77c',   # 2.4.0 (the game's own drawing records; test_drawings.py)
     'game_outfits.py': 'c5379efb47e15255e3494c3bc3122023ff8d4cddd5b11e9266ded408997e1803',   # 2.4.0 (the game's outfit places: gym, sleep, home, beach; test_game_outfits.py)
     'headcodes.py': 'fed7f4f09c85ef384d8e590c93a26d1554dea31f0857036085cb4a1899ba80f6',   # 2.4.0 (the places of head, body and tattoos by code; test_head_codes.py)
     'headcodes_data.py': 'eb1bb0ebf3cc5821a00d28ba96cc79ec2a6c37daa6590e5f025965c36c1cf82c',   # 2.4.0 (its list; test_head_codes.py)
@@ -114,6 +114,7 @@ NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one revie
     'wornfix_data.py': 'cc855f621d96f9d4bb4f99be4d391e074892222b31ed92e5fc632f35cde4f571',   # 2.4.0 (the better code of a piece; test_any_wear.py)
     'page_files.py': '60cdd6cbbe0f95c3f39aef3c68447b89d76ed6e26c95a5ad9f5c806e3f698048',   # 2026-12-25 (the page's scripts and styles kept by the browser; test_page_files.py; it touches no save)
     'xo_more.py': 'db46063640a3bb709c8c1fd1547a1f637d8b2fc4cc8b6f6765d77c0382bf6ce9',   # 2.3.0 (our codes for cars, car parts and big outfits; test_xo_more.py)
+    'whereof.py': 'c748381746473fcdb81962370a413b56a781388a8cc9f07ed6e084dd9c236773',   # 2026-12-25: an unexpected error says where, one broken piece never closes the wardrobe (test_left_out)
 }
 # Definitions this update took out on purpose, by name (2026-12-23): {file: {name}}. Any other one missing is a difference no test
 # expects, and so is one named here that is still there. Each next update (BASE moved): empty it.

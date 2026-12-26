@@ -154,15 +154,18 @@ def build(b, nth, r=None):
         return (shown.get(h) or [None])[0] or model.get(h) or guess.get(h) or _hex(OE.BASE)
 
     models, order = {}, []
-    for g in N.garment_catalog(nth):
+    import whereof
+    missed = []                          # 2026-12-25 whereof.each: a piece or an outfit that can't be read is left out, never the whole wardrobe
+
+    def garment(g):
         if g['dropped']:
-            continue
+            return
         item = g['item'] & 0xffffffff
         h = _hex(item)
         st = state_of(h)
         why = ev.garment(item, int(st, 16))
         if any(x in NOT_OFFERED for x in why):
-            continue
+            return
         x = ev.component(item, int(st, 16))
         slot = int(x['slot'], 16) if x.get('slot') else g['slot']
         have = h in owned
@@ -189,6 +192,8 @@ def build(b, nth, r=None):
         m['v'].append({'i': g['i'], 'id': h, 'state': st, 'name': label or m['name'], 'tone': _tone(label), 'code': g.get('code'), 'colour': g.get('colour'),
                        'owned': have, 'worn': bool(x.get('worn')), 'story': bool(g['story']), 'watch': item in M.LUXURY_WATCHES, 'trial': bool(g['trial']),
                        'why': code})
+    for g in N.garment_catalog(nth):
+        whereof.each(missed, 'garment %08x' % (g['item'] & 0xffffffff), lambda g=g: garment(g))
     for k in order:
         m = models[k]
         m['v'].sort(key=lambda v: (v['why'] is not None, not v['owned'], v['colour'] if isinstance(v['colour'], int) else 999, v['id']))
@@ -242,7 +247,10 @@ def build(b, nth, r=None):
             bad.append(more)
         return {_hex(g): _hex(w) for g, w in ways.items() if g not in bad}, [_hex(g) for g in bad], allow
 
-    def look(lid, name, kind, kits, pic=None, group=None, ready=False):
+    def look(lid, *a, **k):
+        whereof.each(missed, 'look %s' % lid, lambda: look1(lid, *a, **k))
+
+    def look1(lid, name, kind, kits, pic=None, group=None, ready=False):
         out_ = [g for g, _ in kits if ready and (mine is None or (g & 0xffffffff) not in mine) and N.owner_only(g, nth)] if kits else []
         kits = [[_hex(g), _hex(st)] for g, st in kits if g not in out_]
         fp = frozenset(g for g, _ in kits)
@@ -294,4 +302,6 @@ def build(b, nth, r=None):
         out['slots'].append({'slot': sl['slot'], 'pos': k + 1, 'name': sl.get('labelName'), 'pieces': len(sl.get('kits') or []),
                              'empty': bool(sl.get('empty')) or (not sl.get('kits'))})
     out['labels'] = [{'hash': GENERIC, 'name': 'Outfit'}] + [l for l in c.get('labels') or [] if l['hash'] != GENERIC and l.get('name')]
+    if missed:
+        out['missed'] = missed
     return out

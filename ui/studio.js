@@ -40,7 +40,9 @@
   // (2026-12-23 SHARE, S1: XO2 and every newer number too, and a code behind ` * > ( in a chat message)
   const CODE = /(?:^|[\s,;:`*>(\[])(?:XO\d{1,3}|SG\d{1,3}|AX[A-Z]{2,8}\d{1,3})\s?-|\b0x[0-9a-f]{6,16}\b|\b[0-9a-f]{8}(?:[0-9a-f]{8})?\b|six\.mics\.dev/i;
   // 2026-12-24 (tried in 2.3.1 with every kind of code: XONPC1, XOFIT1, XOBODY1, XOCAR1 in the bar said "nothing found"): any code of ours is one too
-  const isCode = v => CODE.test(v) || !!window.XOCodes?.any?.(v);
+  // 2026-12-26 a mod menu writes a piece as a plain number (1705998352, -590560844): one or more of them and nothing else are codes; no search word is a number of 6 digits
+  const NUMBERS = /^\s*-?\d{6,10}(?:[\s,;]+-?\d{6,10})*\s*$/;
+  const isCode = v => CODE.test(v) || NUMBERS.test(v) || !!window.XOCodes?.any?.(v);
   const S = {q:'', paste:false, more:false, host:'', hostSlot:'', slot:null, slotCat:new Map(), keyed:false, h:null, pk:'all', pc:{}};
   const LB = () => window.LookBuilder || null, L = () => window.LookBuilder?._state || null;
   const safe = k => String(k).replace(/[^a-z0-9_-]/gi, '-');

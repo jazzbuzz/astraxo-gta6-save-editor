@@ -962,7 +962,7 @@ def _number(R, at, s, end=None):
     if not -0x80000000 <= v <= 0xffffffff or v == 0:
         return
     h = '%08x' % (v & 0xffffffff)
-    if _known(h):
+    if _known(h) or _list_known(h):                       # (2026-12-26: the big list's too: 5,636 pieces only it has gave no answer as a number)
         R.add(at, 'number', s, h=h, end=end)
     elif v & 0xffffffff in D['hash']:
         R.add(at, 'number', s, model=D['hash'][v & 0xffffffff][1])
@@ -972,9 +972,9 @@ def _one_hex(R, at, s, h, state, end=None):
     D = _data()
     if h == '00000000':
         return
-    if _known(h):
+    if _known(h) or state and not _clothing(h) and _list_known(h) and _list_exact(h, state):       # (2026-12-26: a piece only the big list has, with its state behind it: that very version)
         R.add(at, 'item', s, h=h, state=state, end=end)
-    elif int(h, 16) in D['hash']:
+    elif int(h, 16) in D['hash'] and not _list_known(h):  # (2026-12-26: a top and a chain have the very id a model's file name hashes to: the piece, not "can't show this one")
         R.add(at, 'file', s, model=D['hash'][int(h, 16)][1])
     elif ('0x' + h.upper()) not in R.unknown and len(R.unknown) < 200 and (s[:2].lower() == '0x' or re.search('[a-f]', h) or _is_part(h) or _on_list(h)):
         R.unknown.append('0x' + h.upper())
@@ -1065,6 +1065,9 @@ def _own_card(it, inp, h, state):
     if (it['id'] != h or it['way'] not in ('shop', 'npc', 'owned')) and _list_exact(h, state):
         li = _list_item(inp, h, state)
         if li['way'] == 'npc':                           # (only by the game's record: a shop piece Wear it now can't put on stays as it is)
+            import allparts
+            if it.get('name') and li['name'] == (allparts.piece(h, state) or {}).get('label'):       # (2026-12-26: no name of the game, only the word on its card: the
+                li['name'] = li['use']['name'] = re.sub(r'\s*\([^()]*\)$', '', it['name'])           #  clothes site's word then, "Nightgown", not "nightgown 1")
             return li
     return _named_piece(it, h, state)
 
@@ -1080,6 +1083,8 @@ def _named_piece(it, h, state):
         if got:
             it['way'], it['use'] = got
             it['why'] = None
+    elif it['way'] == 'owned' and not it['use']:           # (2026-12-26: a mission's or a hideout's piece names the closest one too, for who does not have it)
+        it['use'] = (_stand_in(h, it) or (None, None))[1]
     k = allparts.known(h, state) if it['way'] in ('near', 'same') else None
     if k and k['how'] == 'c' and k['place']:                 # (its shelf there: a nightgown is a dress, the clothes site's word was "Bottoms")
         it['place'] = {'cat': k['place'], 'slot': it['place']['slot'], 'where': k['label']}
@@ -1099,8 +1104,9 @@ def _stand_in(h, it):
     rows = m['rows'] if m is not None else ()
     kits = [h, *(x['id'] for x in rows if x['id'] != h)]
     own = allparts.known(h)
-    hue = next((x['c'][0] for x in ((r,) if r else ()) + tuple(rows) if x and x['c']), None)       # (a colour pattern has none of its own: the first of its shape)
-    whos = [it['who']] if it.get('who') in (0, 1) else [0, 1]
+    hue = next((x['c'][0] for x in ((r,) if r else ()) + tuple(rows) if x and x['c']), None) or _tone(h, (own or {}).get('state'))      # (a colour pattern has none of its own: the first of its shape)
+    who = it['who'] if it.get('who') in (0, 1) else (own or {}).get('who')
+    whos = [who] if who in (0, 1) else [0, 1]
 
     def use(kit, st):
         y = allparts.piece(kit, st)
@@ -1122,7 +1128,7 @@ def _stand_in(h, it):
             return 'near', u
     # no list names one (14 shapes: blouses, work shorts, V-necks, a doctor's coat ...): a piece of the same shelf for this character, the closest colour
     kind = (m['type'] or m['name']) if m is not None else ''
-    place = next((x for w, x in SHELF if kind.startswith(w)), None)
+    place = next((x for w, x in SHELF if kind.startswith(w)), None) or (own or {}).get('place')      # (2026-12-26: a shape the clothes site has not: its place in the big list)
     if place and it.get('who') in (0, 1):
         import allparts_data as D
         best = []
@@ -1141,15 +1147,29 @@ SHELF = (('tshirt', 'x:t-shirts'), ('tanktop', 'x:tank-tops'), ('shirt', 'x:shir
          ('shorts', 'x:shorts'), ('pants', 'x:pants'), ('skirt', 'x:skirts'), ('dress', 'x:dresses'), ('armortorso', 'x:body-armour'), ('armorleg', 'x:leg-armour'), ('boots', 'x:boots'), ('shoes', 'x:shoes'))
 
 
-def _by_colour(kit, st, hue, far=False):
-    """[(piece, state)]: the versions of the card a piece of the big list stands on, the closest to a colour ('#rrggbb') first; without a colour that piece alone. (The pink nightgown: the
-    light pink T-shirt dress, not the grey one.) far: [(how far its colour is, piece, state)]"""
+def _card(kit, st):
+    """The card of the big list a version stands on (a row of allparts_data.CARDS), or None."""
     import allparts_data as D
     if not _CARDS:
         for c in D.CARDS:
             for i in range(0, len(c[8]), 6):
                 _CARDS.setdefault(('%08x' % c[8][i], c[8][i + 1]), c)
-    c = _CARDS.get((kit, D.STATES.index(st))) if hue and st in D.STATES else None
+    return _CARDS.get((kit, D.STATES.index(st))) if st in D.STATES else None
+
+
+def _tone(kit, st):
+    """The colour ('#rrggbb') of a version of the big list, or None."""
+    import allparts_data as D
+    c = _card(kit, st)
+    i = next((i for i in range(0, len(c[8]), 6) if '%08x' % c[8][i] == kit and D.STATES[c[8][i + 1]] == st), None) if c else None
+    return '#' + D.TONES[c[8][i + 3]].split(',')[0].lstrip('#') if i is not None and D.TONES[c[8][i + 3]] else None
+
+
+def _by_colour(kit, st, hue, far=False):
+    """[(piece, state)]: the versions of the card a piece of the big list stands on, the closest to a colour ('#rrggbb') first; without a colour that piece alone. (The pink nightgown: the
+    light pink T-shirt dress, not the grey one.) far: [(how far its colour is, piece, state)]"""
+    import allparts_data as D
+    c = _card(kit, st) if hue else None
     rgb = lambda x: [int(x[i:i + 2], 16) for i in (0, 2, 4)]                              # noqa: E731
     if c is None:
         return [(1e9, kit, st)] if far else [(kit, st)]
@@ -1469,6 +1489,13 @@ def _list_item(inp, h, state):
     return out
 
 
+def _goes_for(who, kit, state):
+    """Whether a piece goes on for the character a code is for (None: for one of the two). 2026-12-26: a body armour of Lucia only shows when she owns it; its one
+    colour with a record was offered for the other six, and "Put it on" was refused."""
+    import anywear as AW
+    return any(AW.goes(AW.way(n, kit, state)) for n in ((who,) if who in (0, 1) else (0, 1)))
+
+
 def _drawn_too(it):
     _drawn_one(it)
     if it.get('id') and re.fullmatch(r'[a-z0-9]+(?:_[a-z0-9]+){3,}', it.get('name') or ''):       # (a file's name is no name for a user: the word of its card)
@@ -1480,7 +1507,7 @@ def _drawn_too(it):
         import drawings
         for c in it.get('colours') or []:
             st = c.get('state') or BASE
-            if c.get('id') and drawings.has(c['id']) and st in drawings.states(c['id']):
+            if c.get('id') and drawings.has(c['id']) and st in drawings.states(c['id']) and _goes_for(it.get('who'), c['id'], st):
                 it['way'], it['why'] = 'same', None            # (this colour can't show; the same style in that colour can: anypiece's 'same')
                 it['use'] = {'id': c['id'], 'state': st, 'src': 'npc', 'name': c.get('name') or it.get('name') or '', 'c': list(c.get('c') or [])}
                 c['way'] = 'npc'
@@ -1572,7 +1599,8 @@ def here(r, say):
     for it in every:                                     # (2026-12-24: a drawn piece the open save refuses for a reason no record goes around)
         why = ((got.get(it['who']) or {}).get(it['id']) or (None, None))[1]
         if drawn(it) and why and why not in anywear.BY_RECORD:
-            it['way'], it['why'], it['use'] = 'owned' if why in wear_now.ONLY_OWNED else 'none', why, None
+            use = (_stand_in(it['id'], it) or (None, None))[1]              # (2026-12-26: never without the closest one that goes on)
+            it['way'], it['why'], it['use'] = 'owned' if why in wear_now.ONLY_OWNED else 'near' if use else 'none', why, use
     for it in every:
         g = got.get(it['who']) or {}
         for x in (*it['colours'], *it['like'], *([it['use']] if it['use'] else [])):

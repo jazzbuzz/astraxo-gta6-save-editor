@@ -44,7 +44,7 @@ H8, H16 = re.compile('[0-9a-f]{8}'), re.compile('[0-9a-f]{8}(?:[0-9a-f]{8})?')
 on, off = A.parts(True), A.parts(False)
 rows = lambda c: [c[-1 if not isinstance(c[-1], dict) else -2][k:k + 6] for k in range(0, len(c[-1 if not isinstance(c[-1], dict) else -2]), 6)]
 shelf = [c for c in D.CARDS if not c[5] & 4]
-check(len(D.CARDS) == 6027 and len(shelf) == 5880 and len(D.PLACES) == 130 and off['adult'] == 26 and len(on['cards']) == 6027 and len(off['cards']) == 6027 - sum(c[5] & 1 for c in D.CARDS), 'the cards and places',
+check(len(D.CARDS) == 6392 and len(shelf) == 6206 and len(D.PLACES) == 130 and off['adult'] == 26 and len(on['cards']) == 6392 and len(off['cards']) == 6392 - sum(c[5] & 1 for c in D.CARDS), 'the cards and places',
       (len(D.CARDS), len(shelf), len(D.PLACES), off['adult'], len(off['cards'])))
 sizes = (len(D.STATES), len(D.MAPS), len(D.TONES), len(D.NAMES))
 bad = [c[2] for c in D.CARDS if not (0 <= c[0] < len(D.PLACES) and 0 <= c[1] < len(D.PLACES[c[0]][3]) and c[2] and c[3] and c[4] in set('ljbsLJ') and 0 <= c[7] < len(c[8]) // 6 and len(c[8]) % 6 == 0
@@ -53,7 +53,7 @@ check(not bad, 'every card has a place, a name, a body and versions, each number
 check(D.STATES[0] == A.BASE and D.MAPS[0] == D.TONES[0] == D.NAMES[0] == '' and all(H8.fullmatch(x) for x in D.STATES) and all(re.fullmatch('[0-9a-f]{16}', x) for x in D.MAPS[1:])
       and all(re.fullmatch('[0-9a-f]{6}(?:,[0-9a-f]{6}){0,2}', x) for x in D.TONES[1:]) and len(set(D.NAMES)) == len(D.NAMES), 'the word tables')
 every = [('%08x' % v[0], D.STATES[v[1]]) for c in D.CARDS for v in rows(c)]
-check(len(every) == 53619 and len(set(every)) == len(every), 'every version once', (len(every), len(set(every))))      # (2026-12-25: the maker's list of that day, and nine more ways to wear a piece of ours)
+check(len(every) == 55287 and len(set(every)) == len(every), 'every version once', (len(every), len(set(every))))      # (2026-12-25: the maker's list of that day, and nine more ways to wear a piece of ours; later that day 1,292 more records out of 24 empty test saves)
 # 2026-12-25 (the owner, about a site with clothes: "then add them"): 121 pieces that could be worn and had no card (tools/own_pieces.json, tools/add_own_pieces.py): each one goes on the
 # character it is made for, a new card has a picture of our own, and the cards that were there kept their numbers
 import anywear as AW
@@ -61,7 +61,7 @@ OWN = json.load(open(str(Path(__file__).resolve().parents[1] / 'tools' / 'own_pi
 cat_of = {(it, st): on['places'][c[0]][3][c[1]][0] for c in D.CARDS for it, st in (('%08x' % v[0], D.STATES[v[1]]) for v in rows(c))}
 bad = [r[0] for r in OWN if (r[0], r[1]) not in cat_of or not AW.goes(AW.way(r[2], r[0], r[1], cat_of[(r[0], r[1])]))]
 check(len(OWN) == 130 and not bad, 'the 130 pieces of our own have a card and go on', bad[:6])
-check(all(A.start_code(c) in A._pics('o') or (c[6] or A.start_code(c)) in A._pics('p') for c in D.CARDS[5934:]) and len(D.CARDS[5934:]) == 93, 'the 93 new cards have pictures', len(D.CARDS[5934:]))
+check(all(A.start_code(c) in A._pics('o') or (c[6] or A.start_code(c)) in A._pics('p') for c in D.CARDS[5934:]) and len(D.CARDS[5934:]) == 458, 'the 458 new cards have pictures', len(D.CARDS[5934:]))
 # 2026-12-25 the Chrome Hearts jeans are a card of Pants, by that name, and start with the pair players saw the crosses on; the mark of the crosses stands exactly on what the game's own
 # record prints them on (engine/others/prints.json), the pair that showed on a PS5 (c3eec7e4, its own cut) with it; the colours are those of the photos
 # (tools/photo_colours.py: the owner's black romper was drawn orange, white socks dark, a blue ski mask red)
@@ -117,7 +117,7 @@ real = lambda it, st: int(it, 16) in items.ITEMS or st in states_of.setdefault(i
 bad = [x for x in every if not real(*x)]
 check(not bad, 'every version of every card can go into a save', (len(bad), bad[:3]))
 n = D.NEAR
-check(len(n) == 13250 * 6 and all(0 <= n[k + 4] < len(D.PLACES) and 0 <= n[k + 5] < len(D.NAMES) for k in range(0, len(n), 6)) and not [k for k in range(0, len(n), 6) if real('%08x' % n[k], D.STATES[n[k + 1]])][:3]
+check(len(n) == 11641 * 6 and all(0 <= n[k + 4] < len(D.PLACES) and 0 <= n[k + 5] < len(D.NAMES) for k in range(0, len(n), 6)) and not [k for k in range(0, len(n), 6) if real('%08x' % n[k], D.STATES[n[k + 1]])][:3]
       and all(('%08x' % n[k + 2], D.STATES[n[k + 3]]) in set(every) for k in rnd.sample(range(0, len(n), 6), 60)), 'the codes nobody has the record of name the piece that stands in for them', len(n) // 6)
 for it, st in rnd.sample(every, 400):
     x = A.piece(it, st)
@@ -161,7 +161,7 @@ def whole(kind, stem, want):
     return data[:4] == b'RIFF' and data[8:12] == b'WEBP' and hashlib.sha256(data).hexdigest() == want
 
 
-for kind, how_many, who_ in (('gt', 4804, 'GTATor'), ('x', 2033, 'six.mics.dev'), ('p', 5890, 'XENO Custom Build')):
+for kind, how_many, who_ in (('gt', 4804, 'GTATor'), ('x', 2033, 'six.mics.dev'), ('p', 5991, 'XENO Custom Build')):
     doc = json.loads((HERE / 'rims' / (A.FOLDERS[kind] + '.json')).read_text('utf-8'))
     files = {f[:-5] for f in os.listdir(HERE / 'rims' / A.FOLDERS[kind]) if f.endswith('.webp')}
     with ThreadPoolExecutor(8) as pool_:
@@ -173,7 +173,7 @@ photos, mine = set(A._pics('p')), set(A._pics('o'))
 none = [i for i, c in enumerate(D.CARDS) if pic_of(c) not in photos and A.start_code(c) not in mine]
 drew = [i for i, c in enumerate(D.CARDS) if pic_of(c) not in photos]
 chrome = A.chrome()
-check(not none and len(drew) == 33 and photos <= {pic_of(c) for c in D.CARDS} | {r[1] + r[2] for r in chrome}, 'every card has its picture (33 only the one our figure drew), and no picture is there for nothing', (none[:9], len(drew)))
+check(not none and len(drew) == 289 and photos <= {pic_of(c) for c in D.CARDS} | {r[1] + r[2] for r in chrome}, 'every card has its picture (289 only the one our figure drew), and no picture is there for nothing', (none[:9], len(drew)))
 # 2026-12-25 the Chrome section (the owner: "add them all with exactly the same color and same fitting", "Please don't put anything without images"): each of its 50 cards is a version
 # of the list, with a picture (ours where the photo's colour is not the game's), a print or a colour of its own on the figure, and a name in the list too
 at_ = {('%08x' % v[0], D.STATES[v[1]]): v for c in D.CARDS for v in rows(c)}
@@ -246,7 +246,7 @@ def ask(path, body=None, raw=False):
     return r.status, r.getheader('Content-Type'), data if raw else json.loads(data or b'{}')
 
 
-for path, body, ok in (('/api/all_parts', {}, lambda r: len(r['cards']) == len(off['cards'])), ('/api/all_parts', {'adult': True}, lambda r: len(r['cards']) == 6027),
+for path, body, ok in (('/api/all_parts', {}, lambda r: len(r['cards']) == len(off['cards'])), ('/api/all_parts', {'adult': True}, lambda r: len(r['cards']) == 6392),
                        ('/api/all_parts', {'adult': 'yes'}, lambda r: len(r['cards']) == len(off['cards'])), ('/api/all_people', {}, lambda r: 3500 < len(r['people']) < 3815 and r['faces'] and r['ideas']),
                        ('/api/all_pics', {}, lambda r: len(r['gt']) == 4804), ('/api/all_outfits', {'who': 0, 'q': 'biker', 'count': 5}, lambda r: 0 < len(r['rows']) <= 5 and r['rows'][0]['show']),
                        ('/api/all_outfits', {'who': 'jason', 'start': 60}, lambda r: len(r['rows']) == 60 and r['start'] == 60),

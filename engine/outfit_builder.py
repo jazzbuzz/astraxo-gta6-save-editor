@@ -495,6 +495,8 @@ def build(b, nth, d=None, r=None):
            'states': [], 'ways': {}, 'collections': [], 'fit': OC.fit(nth)}
     if d.get('problem'):
         return out
+    import whereof
+    missed = list(d.get('missed') or ())
     r = OE.read(b) if r is None else r
     c = r['characters'][nth]
     out['states'] = [{'id': x['hash'], 'name': WAYS.get(x['name'])} for x in c.get('states') or []]
@@ -554,10 +556,12 @@ def build(b, nth, d=None, r=None):
         g = int(x['id'], 16)
         return x['why'] != 'not_compatible' and x['id'] not in shy \
             and not (x['id'] in S['other'] and x['id'] not in owned and g not in ev.states and g not in ev.story_states)
-    for T in S['tiles']:
+
+    def style(T):
+        """One style's tiles (2026-12-25: a function, so a style that can't be read is left out and never closes the wardrobe: whereof.each)."""
         v = [x for x in map(colour, T['ids']) if keep(x)]
         if not v:
-            continue
+            return
         for key, slot, slot_guess, vs in _by_slot(T, v, ev.rowmap):
             OC.number_tones(vs)                                          # 'Black', 'Black 2': never two the same
             x = {'k': key, 'name': T['name'], 'cat': T['cat'], 'sub': T['sub'], 'slot': ST._hex(slot) if slot is not None else None,
@@ -573,6 +577,8 @@ def build(b, nth, d=None, r=None):
                 cols[k] = cols.get(k, 0) + 1
             subs.setdefault(T['cat'], set()).add(T['sub'])
             out['tiles'].append(x)
+    for T in S['tiles']:
+        whereof.each(missed, 'style %s' % T['k'], lambda T=T: style(T))
     out['subs'] = {k: [{'id': x, 'n': SUB_NAME[x]} for x in CAT_SUBS[k] if x in subs[k]] + ([{'id': 'more', 'n': 'Other'}] if 'more' in subs[k] else [])
                    for k, _ in CATS if subs.get(k, set()) - {'more'}}
     out['collections'] = [{'id': k, 'n': n, 'c': cols[k]} for k, n in OC.COLLECTIONS if cols.get(k)]
@@ -588,22 +594,22 @@ def build(b, nth, d=None, r=None):
              'unknown': bool(sl.get('unknown')), 'lock': 'worn' if is_worn else 'unknown' if sl.get('unknown') else None}
         # 2026-12-16 (Outfit Studio 2, save audit 3): loose, the pieces a changed record of this place loses; once, its own
         # record could not be written again once the place held something else
-        o['loose'] = ctx.loose(int(sl['slot'], 16), o['kits']) if o['kits'] else {}
-        if o['kits'] and o['listed'] and not o['lock']:
-            o['once'] = ctx.once(int(sl['slot'], 16), o['kits'], int(sl['label'], 16) if sl.get('label') else 0, sl['flag'] or 0)
+        o['loose'] = whereof.each(missed, 'outfit %s' % sl['slot'], lambda: ctx.loose(int(sl['slot'], 16), o['kits']), {}) if o['kits'] else {}
+        if o['kits'] and o['listed'] and not o['lock']:           # (True, the careful answer, when it can't be told)
+            o['once'] = whereof.each(missed, 'outfit %s' % sl['slot'], lambda: ctx.once(int(sl['slot'], 16), o['kits'], int(sl['label'], 16) if sl.get('label') else 0,
+                                                                                         sl['flag'] or 0), True)
         out['outfits'].append(o)
     off = set(cur.get('takeOff') or [])
     out['now'] = {'slot': cur.get('slot'), 'kits': kits(cur.get('kits')), 'over': [{'id': h, 'off': h in off} for h in cur.get('wornElsewhere') or []]}
-    out['now']['loose'] = ctx.loose(None, out['now']['kits'])        # a change of what is worn is a copy into another place
+    out['now']['loose'] = whereof.each(missed, 'worn now', lambda: ctx.loose(None, out['now']['kits']), {})        # a change of what is worn is a copy into another place
     bare = c.get('barePreset')
     if bare:
         out['bare'] = {'kits': [list(k) for k in bare['kits']], 'label': bare['label'], 'flag': 0}
 
     have = {v['id'] for x in out['tiles'] for v in x['v']}
     looks = out['outfits'] + [out['now']] + ([out['bare']] if bare else []) + d['looks']
-    for h in dict.fromkeys([k[0] for o in looks for k in o['kits']] + [x['id'] for x in out['now']['over']]):
-        if h in have:
-            continue
+
+    def piece(h):
         L, x = S['look'].get(h) or _look(h), ev.component(int(h, 16), OE.BASE)
         y = {'name': _NAME.get(h) or _name(L['label']) or ST._clean(x.get('name')) or 'Piece %s' % h, 'tone': L['tone'], 'rgb': L['rgb'],
              'slot': x.get('slot'), 'place': ST._place(int(x['slot'], 16) if x.get('slot') else None), 'cat': L['cat'], 'sub': L['sub'], 'pic': L['pic']}
@@ -615,12 +621,16 @@ def build(b, nth, d=None, r=None):
         y.update({'why': v['why'], 'state': v['state']})
         y.update((k, v[k]) for k in ('allow', 'lay', 'proof', 'owned') if v.get(k))
         out['pieces'][h] = y
+    for h in dict.fromkeys([k[0] for o in looks for k in o['kits']] + [x['id'] for x in out['now']['over']]):
+        if h not in have:
+            whereof.each(missed, 'piece %s' % h, lambda h=h: piece(h))
     here = have | set(out['pieces'])
-    for h, st in [(v['id'], v['state']) for x in out['tiles'] for v in x['v']] + [(h, None) for h in out['pieces']]:
+
+    def ways(h, st):
         g = int(h, 16)
         ws = {int(x, 16) for x in (shown.get(h) or []) + ([st] if st else [])}.union(ev.game_states(g), ev.kind_states(g), ev.story_states.get(g, ()))
         if len(ws) < 2:                  # one way: nothing to offer. 2026-12-12 (speed): the check below only for the others;
-            continue                     # for every piece it was a third of a first answer (2.6 MB save: 2,905 checks, 65 needed)
+            return                       # for every piece it was a third of a first answer (2.6 MB save: 2,905 checks, 65 needed)
         # 2026-12-11 (Save Garage 1.57.0): a piece its check takes alone in its own way (a costume piece a PS5 showed in that
         # way, outfiteditor.PS5_SEEN) gets only the ways its check takes alone too: its other story ways are unowned_garment
         # there (Jason's be0ca13f in 30f6ae8b). A piece only a whole game outfit takes keeps the ways a whole outfit takes
@@ -628,18 +638,23 @@ def build(b, nth, d=None, r=None):
         ws = [x for x in ws if not ev.garment(g, x, whole=not alone)]
         if len(ws) > 1:
             out['ways'][h] = [ST._hex(x) for x in sorted(ws, key=lambda x: (x != OE.BASE, x))]
+    for h, st in [(v['id'], v['state']) for x in out['tiles'] for v in x['v']] + [(h, None) for h in out['pieces']]:
+        whereof.each(missed, 'ways of %s' % h, lambda h=h, st=st: ways(h, st))
     known = {x['id'] for x in out['states']}                     # a way only the game's own outfits have: no name for it
     out['states'] += [{'id': x, 'name': None} for x in sorted({x for xs in out['ways'].values() for x in xs} - known)]
     out['tips'] = {k: [h for h in r.get(n) or [] if h in here]
                    for k, n in (('mask', 'maskPieces'), ('armour', 'armourPieces'), ('trunk', 'trunkPieces'), ('bare', 'barePieces'))}
     # 2026-12-16 (Outfit Studio 2): Save Garage 1.61.0's VEST TIP, HEAD TIP and PHOTO LOCK (outfit_catalog); photo and
     # photoLabels are the same outfit labels (the page knows an outfit by its label)
-    out['tips'].update({'vest': sorted(h for h in here if OC.vest(h)), 'head': sorted(h for h in here if OC.head(h)),
+    out['tips'].update({'vest': whereof.each(missed, 'vests', lambda: sorted(h for h in here if OC.vest(h)), []),
+                        'head': whereof.each(missed, 'heads', lambda: sorted(h for h in here if OC.head(h)), []),
                         'photo': list(OC.PHOTO_LABELS), 'photoLabels': list(OC.PHOTO_LABELS)})
     out['fit'] = OC.fit(nth)
     listed, n = [o for o in out['outfits'] if o['listed']], _items_count(inv, nth)
     out['space'] = {'outfits': {'used': sum(not o['empty'] for o in listed), 'max': len(listed)}, 'bytes': len(b),
                     'clothes': None if n is None else {'used': n, 'max': _cap(n), 'usual': sgmoney.ITEM_SEEN, 'seen': _SEEN, 'owned': len(owned)}}
+    if missed:                           # (2026-12-25: what was left out, and where it stumbled: app.outfit_studio_read writes it into errors.log)
+        out['missed'] = missed
     return out
 
 

@@ -180,6 +180,9 @@ module.exports = async function characterStudioChecks({createHarness, check, Ele
     await paste(BAD);
     check((g.doc.listeners.paste || []).length && Q('#cs-q')?.value === BAD, 'Studio: a pasted code that can’t be read comes back whole into the search (to be put right), never cut', Q('#cs-q')?.value);
     force('csClear'); await settle(); }
+  await type('2013'); check(!Q('#cs-puton'), 'Studio: a short number in the search is a word');
+  await type('-590560844'); check(Q('#cs-puton'), 'Studio: a piece as a plain number, a mod menu\'s, is a code');
+  await type('1705998352, 1860105296'); check(Q('#cs-puton'), 'Studio: so are two of them');
   await type('XO1-L-ABCDEFGH'); check(Q('#sto-also.code, #sto-also') && deep(Q('#sto-also')).includes(U.en.csCode) && Q('#cs-puton'), 'Studio: a code in the search: “Press Enter to put it on”');
   force('csClear'); await settle(); check(!g.sandbox.LookBuilder._state.q && Q('#cs-q').attrs.value === '', 'Studio: Clear empties the search');
   // 2026-12-24 BODYCODE (the owner: "can I just copy paste it in our loader ... it depends if it's for male or female"): a body code pasted into the one search goes

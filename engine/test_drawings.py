@@ -31,7 +31,7 @@ def pairs(kv):
 
 def main():
     ks = sorted(D.kits(), key=lambda k: D._open()['at'][k])
-    check('all here', len(ks) == 44365, len(ks))
+    check('all here', len(ks) == 45657, len(ks))
     wrong, none, form, places = [], [], [], set()
     for n, k in enumerate(ks):
         r = D.record(k)
@@ -49,8 +49,8 @@ def main():
     check('each is its own kit, one clean line', not wrong, wrong[:3])
     check('each names its states once', not none, none[:3])
     check('the states and the place are the ones of the record', not form, form[:3])
-    # (the left ear bars and left brow piercings are sold in the game's shops only: no record names their place)
-    check('the places the page needs are named', set(D.PLACES) - places == {'3f69bb8e', 'c003799b'}, sorted(set(D.PLACES) - places))
+    # (until 2026-12-25 no record named the place of the left ear bars and left brow piercings; the 24 test saves had both)
+    check('the places the page needs are named', not set(D.PLACES) - places, sorted(set(D.PLACES) - places))
     check('upper case and 0x are the same kit', D.record('0X' + ks[5].upper()) == D.record(ks[5]) and D.has('0x' + ks[5]))
     check('no kit, no record', D.record('zz') is None and D.record(None) is None and D.states('00000001') == [] and not D.has(''))
     import npcwear
@@ -91,7 +91,7 @@ def main():
         finally:
             others_data.FOLDER = old
             D.reset()
-    check('and the real file again', len(D.kits()) == 44365)
+    check('and the real file again', len(D.kits()) == 45657)
     print('test_drawings: %d ok, %d failed' % (ok, bad))
     sys.exit(1 if bad else 0)
 

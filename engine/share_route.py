@@ -320,7 +320,24 @@ def wholes(text):
     return out
 
 
-def _one_id(b, kit, who):
+def _wearable(kit, state=None, who=None):
+    """2026-12-26 (the owner: "all the codes we have to have them"; one of five codes, most of them from our own cards, was "Unknown ID, we have never seen this ID" here): a code the
+    readers of a save do not know, or have no place for, as Custom Build knows it (engine/anypiece.py: the clothes site and the big list, 36,239 codes): a piece card with "Wear now",
+    which puts it, or the closest one that shows, on there. None: nobody knows it."""
+    try:
+        import anypiece
+        got = anypiece.read('0x%s%s' % (kit.upper(), ' \u00b7 0x' + state.upper() if state else ''), who=who, limit=2)['items']
+    except Exception:                                    # noqa: BLE001 - the new reader never takes the old ones away
+        return None
+    it = next((x for x in got if (x['id'] == kit or x['template']) and x['use'] and x['way'] != 'none'), None)       # (a colour pattern of the clothes site: Custom Build says so, and its piece goes on)
+    if it is None:
+        return None
+    n = it['who'] if it['who'] in (0, 1) else who if who in (0, 1) else 0
+    read = {'id': kit, 'state': it['state'] or BASE, 'npc': True, 'name': '' if it.get('adult') else it['name'], 'pic': None if it.get('adult') else it['pic'], 'way': it['way']}
+    return _item('piece', who=n, name=read['name'], n=1, go='', also='wear', code='0x' + kit.upper(), read=read)
+
+
+def _one_id(b, kit, who, state=None):
     """One id: a clothing piece (for the character whose body it fits), or what else it is."""
     import item_id
     if b is None:
@@ -336,6 +353,10 @@ def _one_id(b, kit, who):
             r = dict(r, npc=True)                                  # page offers "Wear it now", not a wardrobe row that would draw nothing
         return _item('piece', who=n, name=r.get('name') or '', n=1, go='wardrobe', also='wear', code='0x' + kit.upper(), read=r)
     n, r = got[0]
+    if not (r['why'] == 'not_clothing' and r.get('kind') in ('weapon', 'vehicle')):       # (2026-12-26: what Custom Build can put on, nails and a polish too; a weapon and a car keep their page)
+        new = _wearable(kit, state, who)
+        if new:
+            return new
     if r['why'] == 'not_clothing':
         return _item('item', name=r.get('name') or '', code='0x' + kit.upper(), go=ITEM_GO.get(r.get('kind'), ''), read=r,
                      problem='not_clothing', detail=str(r.get('kind') or ''))
@@ -369,6 +390,17 @@ def _id_list(b, text, ids, who, looks, title):
             best = (score, n, r)
     _, n, r = best
     ok = [x for x in r['pieces'] if x['ok']]
+    if not any(x['cat'] in ('face', 'hair', 'body') for x in ok):        # 2026-12-26: clothes with pieces in it that only Custom Build knows: one of two was left out without a word
+        st = {i[0]: i[1] for i in ids}
+        new = {x['id']: w for x in r['pieces'] if not x['ok'] and x.get('why') == 'unknown' for w in (_wearable(x['id'], st.get(x['id']), n),) if w}
+        if new:
+            on = [x['id'] for x in r['pieces'] if x['ok'] or x['id'] in new]
+            who_of = next((w['who'] for w in new.values()), n) if not ok else n
+            return _item('whole', who=who_of, name=title, n=len(on), go='lookbuilder',
+                         code='\n'.join('0x%s%s' % (i.upper(), '.0x' + st[i].upper() if st.get(i) else '') for i in on)[:6000],
+                         read={'kinds': {'wear': len(on), 'hair': 0, 'eyes': 0, 'cos': 0, 'ink': 0, 'body': 0, 'npc': False, 'look': '', 'skin': False, 'without': []},
+                               'left': ['0x' + x['id'].upper() for x in r['pieces'] if not x['ok'] and x['id'] not in new][:12],
+                               'items': [{'id': i, 'name': new[i]['name'] if i in new else ''} for i in on]})
     if not ok:
         unknown = sum(1 for x in r['pieces'] if x.get('why') == 'unknown')
         return _item('unknown', who=n, name=title, n=len(ids), go='lookbuilder' if looks else 'create', code=text.strip()[:2000],
@@ -465,9 +497,9 @@ def detect(b, text, who=None, looks=True):
             items += [(0, x) for x in npc]
             c = seen.get('c') or {}                      # 2026-12-23: one piece id beside a model name keeps its piece card (not the NPC's own number)
             if len(ids) == 1 and ids[0][0] not in (c.get('h8'), (c.get('h16') or '')[:8]):
-                items.append((0, _one_id(b, ids[0][0], who)))
+                items.append((0, _one_id(b, ids[0][0], who, ids[0][1])))
         elif len(ids) == 1:
-            items.append((0, _one_id(b, ids[0][0], who)))
+            items.append((0, _one_id(b, ids[0][0], who, ids[0][1])))
         elif ids:
             title = ''
             first = text.strip().splitlines()[0] if text.strip() else ''

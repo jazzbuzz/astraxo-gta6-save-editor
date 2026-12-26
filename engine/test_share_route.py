@@ -353,8 +353,8 @@ try:
     for text, what in (('0x54C397B0', 'military belt'), ('0x960AC1F8', 'over-ear headphones'), ('0x975DF912', 'crewneck T-shirt')):
         it = one(b, text)
         check(it['kind'] == 'piece' and it['who'] in (0, 1), 'B. six.mics.dev\'s item id of the %s is a piece of clothing' % what, it)
-    it = one(b, 'military belt: 0xE3EDF7CE')                # its base id: never written (Mic, 2026-12-03)
-    check(it['kind'] in ('unknown', 'bad') and it['go'] != 'wardrobe', 'B. the base id six.mics.dev lists beside the colours is never a piece', it)
+    it = one(b, 'military belt: 0xE3EDF7CE')                # its base id: never a wardrobe row (Mic, 2026-12-03); the game has a record of this one, so it goes on by that (2026-12-26)
+    check(it['kind'] == 'piece' and it['go'] == '' and it['also'] == 'wear' and it['read'].get('npc'), 'B. the base id six.mics.dev lists beside the colours: no wardrobe row, only "Wear now" by the game\'s record', it)
     src = open(os.path.join(HERE, 'test_npc_build.py'), encoding='utf-8').read()
     at = src.index("BELLA_TEXT = '''") + len("BELLA_TEXT = '''")
     bella = src[at:src.index("'''", at)]                # Mic's posted list (engine/test_npc_build.py)
@@ -497,11 +497,34 @@ try:
     check(shop and not (shop.get('read') or {}).get('npc'), 'E. a shop piece is no NPC piece', shop and shop.get('read'))
     import npc_ids
     every = [npc_ids.piece(w, k) for _, _, _, cs in AD.XENO_PARTS for k in cs for w in R.WHO]
-    check(len(every) == 2480 and all(x['why'] == 'animal' and not x['ok'] and x['name'] and 'anyway' not in x for x in every),
-          'E. all 1,240 animal codes: named, refused as an animal piece, no Use anyway', [x for x in every if x['why'] != 'animal'][:2])
-    ani = [one(b, '0x' + cs[0].upper(), 0) for _, _, _, cs in AD.XENO_PARTS[::60]]
-    check(all(x and x['kind'] == 'item' and x['problem'] == 'animal' and x['name'] and x['go'] == '' for x in ani), 'E. an animal piece is named and says why it can\'t go on',
-          [(x or {}).get('kind') for x in ani][:5])
+    import allparts as AP
+    known = lambda k: (AP.known(k) or {}).get('how') == 'g'                                   # noqa: E731  (517 of them have the game's record since 2.4: Custom Build's own cards)
+    check(len(every) == 2480 and all((x['why'] == 'animal' and x['name'] and 'anyway' not in x or known(x['id'])) and not x['ok'] for x in every),
+          'E. all 1,240 animal codes: named as an animal piece, or a card of Custom Build', [x for x in every if x['why'] != 'animal' and not known(x['id'])][:2])
+    # 2026-12-26 (one of five codes, most of them from our own cards, was "Unknown ID, we have never seen this ID" in this window): what the readers of a save do not know, Custom Build's
+    # reader is asked for: one card with "Wear now". An animal's piece that Custom Build has on its shelf goes on there; any other says why it can't
+    import allparts_data as APD
+    import random as _random
+    has = lambda k: (AP.known(k) or {}).get('how') in ('g', 'c')                              # noqa: E731
+    wears = lambda x, k: bool(x) and (x['kind'], x['go'], x['also'], x['problem'], (x.get('read') or {}).get('npc'), x['code']) == ('piece', '', 'wear', '', True, '0x' + k.upper())   # noqa: E731
+    ani = [(cs[0], one(b, '0x' + cs[0].upper(), 0)) for _, _, _, cs in AD.XENO_PARTS[::60]]
+    check(all(x and x['name'] and (wears(x, k) if has(k) else x['kind'] == 'item' and x['problem'] == 'animal' and x['go'] == '') for k, x in ani),
+          'E. an animal piece: one Custom Build has goes on there, any other is named and says why it can\'t go on', [(k, has(k), (x or {}).get('kind')) for k, x in ani][:5])
+    x = one(b, '0x6EDEF450', 0)
+    check(wears(x, '6edef450') and x['who'] == 1 and x['name'] == 'Iced cartoon chain', 'E. a chain only the big list has: a piece card with "Wear now", for Jason', x)
+    x, y = one(b, '1860105296', 0), one(b, '0xDCCCC1B4 \u00b7 0xCF0F312F', 0)
+    check(wears(x, '6edef450') and wears(y, 'dcccc1b4') and y['read']['state'] == 'cf0f312f', 'E. the same as a plain number; a code with its state keeps it', (x, y))
+    x = one(b, '0x65AF7810 0x6EDEF450', 1)
+    check(x and (x['kind'], x['n'], x['go'], x['problem']) == ('whole', 2, 'lookbuilder', '') and x['code'] == '0x65AF7810\n0x6EDEF450' and x['read']['kinds']['wear'] == 2 and not x['read']['left'],
+          'E. two pieces, one of them only Custom Build knows: both in one card (one was left out without a word)', x)
+    x = one(b, '0x12345678 0x6EDEF450', 1)
+    check(x and x['kind'] == 'whole' and x['n'] == 1 and x['read']['left'] == ['0x12345678'], 'E. what nobody knows is named', x)
+    x = one(b, '0x12345678', 0)
+    check(x and x['kind'] == 'unknown' and x['go'] == 'create' and x['problem'] == 'unknown_id', 'E. an id nobody knows stays unknown (Create your outfit)', x)
+    pick = _random.Random(2612).sample(sorted({'%08x' % c[8][i] for c in APD.CARDS if not c[5] & 1 for i in range(0, len(c[8]), 6)}), 80)
+    got = [(k, one(b, '0x' + k.upper(), 0)) for k in pick]
+    check(all(x and x['kind'] == 'piece' and x['also'] == 'wear' and not x['problem'] for k, x in got), 'E. 80 random pieces of the big list: every one a card with "Wear now"',
+          [(k, (x or {}).get('kind'), (x or {}).get('problem')) for k, x in got if not x or x['kind'] != 'piece' or x['problem']][:5])
 finally:
     app._find_slot, app.log = real_find, real_log
     shutil.rmtree(tmp, ignore_errors=True)

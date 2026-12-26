@@ -81,8 +81,14 @@ class Raw:
 
 
 def clothes(who, raw, k):
-    """A piece of clothing (never a look's face, hair, body or skin): one of the clothes lists, or of the garments that have no place."""
-    return ND.N.is_clothes(who, k) or not ND.N.is_piece(who, k) and (bool(raw.places(k)) or AP.garment(k))
+    """A piece of clothing (never a look's face, hair, body or skin): one of the clothes lists, or of the garments that have no place, or (2026-12-26: the
+    nose stud f7eb8cb6 of save03, whose record came that night) a piece on a jewellery or clothes card of the big list."""
+    import allparts
+    card = allparts.piece(k) or {}
+    return ND.N.is_clothes(who, k) or not ND.N.is_piece(who, k) and (bool(raw.places(k)) or AP.garment(k) or card.get('place') in STUDS)
+
+
+STUDS = {'x:nose-studs', 'x:ear-bars', 'x:ear-bars-left', 'x:brow-piercings', 'x:brow-piercings-left', 'x:lip-piercings'}       # (the places of the piercings, by hand)
 
 
 def pair_off(nth, a, z):

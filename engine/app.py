@@ -116,7 +116,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.6.0'
+VERSION = '2.6.1'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -390,6 +390,12 @@ def log_line(name, text):
                 fh.write(line)
     except Exception:
         pass
+
+
+def where_of(e):
+    """An error nobody expected, with the place it happened, for the page and DATA\\logs\\errors.log (engine/whereof.py)."""
+    import whereof
+    return whereof.say(e)
 
 
 def note(msg):
@@ -787,7 +793,8 @@ def start_job(kind, fn):
                 result = {'status': 'error', 'error': _job_error(e.code, str(e.detail), e)}
         except Exception as e:
             log(traceback.format_exc()[-600:])
-            result = {'status': 'error', 'error': _service_error(e) or _job_error('internal', repr(e), e)}
+            log_line('errors.log', 'job %s' % where_of(e))
+            result = {'status': 'error', 'error': _service_error(e) or _job_error('internal', where_of(e), e)}
         finally:
             # The job's helper is gone before the job stops being 'running': a Retry can never meet the old helper on the
             # PS5 ports. A BaseException (none expected) still ends the job instead of leaving it 'running' for ever.
@@ -6712,13 +6719,24 @@ def outfit_studio_read(slot_file, who):
         raise Fail('bad_request', 'Pick Lucia or Jason.')
     import outfit_builder                # outfit_studio.studio and, 2026-12-11, the new Outfit editor's keys (read only)
     OE, SE = _oe()
+    import whereof
     try:
         b = _slot_bytes(slot)
         import wear_now                  # 2.2.0: what the character wears now, as Wear it now reads it (engine/wear_now.py)
-        d, w, n = outfit_builder.studio(b, who), wear_now.read(b)[who], wear_now.npc_cards(who)
         import anywear                   # 2026-12-24 ANY PIECE: what takes what off, the very rule the engine follows (anywear.seats)
+        # 2026-12-25 (a user on 2.5.0: "The clothes of Lucia could not be read", IndexError, after every new download too): a part, a style or an outfit that
+        # can't be read for a reason nobody expected is left out and the wardrobe opens all the same; 'missed' and errors.log say which one and where
+        d = outfit_builder.studio(b, who)
+        missed = list(d.get('missed') or ())
+        w = whereof.each(missed, 'worn', lambda: wear_now.read(b)[who],
+                         {'inv': who, 'who': wear_now.WHO[who], 'problem': 'layout', 'from': None, 'look': False, 'on': [], 'rest': 0, 'all': []})
+        n = whereof.each(missed, 'npc clothes', lambda: wear_now.npc_cards(who), [])
         # (2026-12-24 NO DEAD ENDS, 'opens': the closed versions of the big list that this save takes all the same: it has the piece)
-        return dict(d, wear=dict(w, names=wear_now.names(w, d, n), seats=anywear.seats(), opens=anywear.opens(b, who), **_next_swap(slot, b, who)), npcw=n)
+        out = dict(d, wear=dict(w, names=whereof.each(missed, 'names', lambda: wear_now.names(w, d, n), {}), seats=whereof.each(missed, 'seats', anywear.seats),
+                                opens=whereof.each(missed, 'opens', lambda: anywear.opens(b, who), []), **_next_swap(slot, b, who)), npcw=n)
+        for what, say in missed:
+            log_line('errors.log', 'wardrobe of %s, left out: %s, %s' % (('Lucia', 'Jason')[who], what, say))
+        return dict(out, missed=missed) if missed else out
     except SE as e:
         raise _oe_fail(e)
 
@@ -12993,9 +13011,12 @@ class H(BaseHTTPRequestHandler):
                 more['car'] = e.car
             self._send(409, dict({'error': e.code, 'detail': str(e.detail)}, **more))
         except (KeyError, ValueError) as e:
+            log_line('errors.log', '%s bad_request %s' % (self.path.split('?')[0][:80], where_of(e)))
             self._send(400, {'error': 'bad_request', 'detail': repr(e)})
-        except Exception as e:
-            self._send(500, {'error': 'internal', 'detail': repr(e)})
+        except Exception as e:                   # 2026-12-25: with the place it happened, and in DATA\\logs\\errors.log (where_of)
+            say = where_of(e)
+            log_line('errors.log', '%s %s' % (self.path.split('?')[0][:80], say))
+            self._send(500, {'error': 'internal', 'detail': say})
 
 
 # ---------------- Use on phone (owner's ask 2026-12-02; owner build first) ----------------
@@ -13045,6 +13066,12 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.6.1': [   # 2026-12-26 (the owner: "why im having a lot of these?" about "The game can't show this one, and nothing close", "Yes, get them")
+        ('New', 'Over 1,200 more pieces. 499 styles nobody could wear before: lab coats, overalls, work shirts, dresses, jackets (Trial).'),
+        ('Improved', 'Every piece code we know works now: the piece itself goes on, or the closest one. Codes as plain numbers work too.'),
+        ('Improved', 'The Wardrobe opens even when one piece of your save can’t be read. The rest of your clothes is there.'),
+        ('Improved', 'When something goes wrong, the message says where it happened, so it can be repaired faster.'),
+    ],
     '2.6.0': [   # 2026-12-25 (the owner: "a Chrome section for all the Chromes", "Draw them exactly", "add them all", "It should show any tattoo I put with code")
         ('New', 'A Chrome section in Custom Build: 19 jeans with the crosses, the Chrome tops and more in the same style (Trial).'),
         ('New', 'The 3D figure shows the real prints, front and back: crosses, logos, letters, tie-dye and camouflage.'),
@@ -13589,6 +13616,43 @@ WHATS_NEW = {
 # 2026-12-23 (first-time users: the What's new window stayed English in every language): the notes of a version in the page's
 # other nine languages, line for line as in WHATS_NEW (no credits). A version without them shows its English notes.
 WHATS_NEW_WORDS = {
+    '2.6.1': {
+        'zh': ['新增 1,200 多件物品，其中 499 种款式以前没人能穿：白大褂、背带裤、工作衬衫、连衣裙、夹克等（试用）。',
+               '现在我们知道的每个物品代码都能用：穿上该物品本身，或者最接近的一件。纯数字写法的代码也可以。',
+               '即使存档里有一件物品无法读取，衣柜也能打开，其他衣服都在。',
+               '出错时，提示会说明出错的位置，这样可以更快修好。'],
+        'zh-TW': ['新增 1,200 多件物品，其中 499 種款式以前沒人能穿：白袍、吊帶褲、工作襯衫、洋裝、夾克等（試用）。',
+                  '現在我們知道的每個物品代碼都能用：穿上該物品本身，或者最接近的一件。純數字寫法的代碼也可以。',
+                  '即使存檔裡有一件物品無法讀取，衣櫃也能打開，其他衣服都在。',
+                  '出錯時，提示會說明出錯的位置，這樣可以更快修好。'],
+        'ja': ['1,200 以上のアイテムを追加。今まで誰も着られなかった 499 のスタイル：白衣、オーバーオール、作業シャツ、ドレス、ジャケットなど（お試し）。',
+               '登録されているアイテムのコードは全部使えます：そのアイテム自体か、いちばん近いものを着ます。数字だけのコードも使えます。',
+               'セーブの中に読めないアイテムが 1 つあっても、ワードローブが開きます。ほかの服はそのままです。', '問題が起きたとき、メッセージにその場所が出るので、早く直せます。'],
+        'ko': ['아이템 1,200개 이상 추가. 지금까지 아무도 입을 수 없던 스타일 499가지: 의사 가운, 멜빵바지, 작업 셔츠, 드레스, 재킷 등(시험판).',
+               '우리가 아는 아이템 코드는 이제 모두 작동해요: 그 아이템 자체나 가장 비슷한 것을 입어요. 숫자로만 된 코드도 돼요.',
+               '세이브에 읽을 수 없는 아이템이 하나 있어도 옷장이 열려요. 나머지 옷은 그대로 있어요.',
+               '문제가 생기면 어디서 생겼는지 메시지에 나와서 더 빨리 고칠 수 있어요.'],
+        'es': ['Más de 1200 prendas nuevas, 499 estilos que nadie podía llevar: batas, monos, camisas de trabajo, vestidos, chaquetas (prueba).',
+               'Todos los códigos de prendas que conocemos funcionan: se pone esa prenda o la más parecida. También los códigos en números.',
+               'El armario se abre aunque una prenda de tu partida no se pueda leer. El resto de tu ropa está ahí.',
+               'Cuando algo falla, el mensaje dice dónde ocurrió, y así se puede arreglar antes.'],
+        'pt-BR': ['Mais de 1.200 peças novas, 499 estilos que ninguém podia usar: jalecos, macacões, camisas de trabalho, vestidos, jaquetas (teste).',
+                  'Todos os códigos de peças que conhecemos funcionam: entra a própria peça ou a mais parecida. Códigos só com números também.',
+                  'O guarda-roupa abre mesmo quando uma peça do seu save não pode ser lida. O resto das suas roupas está lá.',
+                  'Quando algo dá errado, a mensagem diz onde aconteceu, e assim dá para consertar mais rápido.'],
+        'de': ['Über 1.200 neue Teile, 499 Stile, die bisher niemand tragen konnte: Kittel, Latzhosen, Arbeitshemden, Kleider, Jacken (Test).',
+               'Jeder Teile-Code, den wir kennen, geht jetzt: Das Teil selbst wird angezogen oder das ähnlichste. Auch Codes als reine Zahl.',
+               'Der Kleiderschrank öffnet sich auch, wenn ein Teil in deinem Spielstand nicht lesbar ist. Deine übrige Kleidung ist da.',
+               'Geht etwas schief, sagt die Meldung, wo es passiert ist. So lässt es sich schneller beheben.'],
+        'fr': ['Plus de 1 200 pièces en plus, 499 styles que personne ne pouvait porter : blouses, salopettes, chemises de travail, robes, vestes (essai).',
+               'Tous les codes de pièces que nous connaissons marchent : la pièce elle-même ou la plus proche. Les codes en simples nombres aussi.',
+               'La garde-robe s’ouvre même si une pièce de votre sauvegarde est illisible. Le reste de vos vêtements est là.',
+               'En cas de problème, le message indique où il s’est produit, pour une réparation plus rapide.'],
+        'ru': ['Больше 1200 новых вещей, 499 фасонов, которые раньше никто не мог надеть: халаты, комбинезоны, рабочие рубашки, платья, куртки (тест).',
+               'Теперь работает каждый код вещи, который мы знаем: надевается она сама или самая похожая. Коды простым числом тоже подходят.',
+               'Гардероб открывается, даже если одну вещь в вашем сохранении нельзя прочитать. Остальная одежда на месте.',
+               'Если что-то пошло не так, сообщение говорит, где это случилось, и починить можно быстрее.'],
+    },
     '2.6.0': {
         'zh': ['自定义角色新增 Chrome 分区：19 条十字架牛仔裤、Chrome 上衣和更多同风格的衣服（试用）。', '3D 人物现在显示真实的印花，正面和背面都有：十字架、标志、字母、扎染和迷彩。',
                '商店的衣服在人物上显示真实颜色：白色鞋底、鞋带、腰带、衣领、帽子正面和镜片。', '新增 5,000 多件物品和颜色，例如帽子、墨镜、裤子和上衣（试用），还有 900 多个新纹身（试用）。',

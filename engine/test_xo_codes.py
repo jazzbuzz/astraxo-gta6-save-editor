@@ -587,13 +587,19 @@ def f_format():
     # 2026-12-23 CODES-6: "Paste a code" (share_route) says the players' words of the same one list as the paste box
     import share_route as SR
     import test_all_at_once as TA
-    b0, miss = TA.save_of('learn', 1), []
+    b0, miss, on = TA.save_of('learn', 1), [], 0
     for kit, (said, why, like) in AP.PLAYERS_SAID.items():
         it = SR.detect(b0, '0x' + kit.upper(), 0)['items'][0]
+        box = AP.read('0x' + kit.upper())['items']
+        if box:                                              # (2026-12-26: two of them, hairs, have the game's record by now: the paste box puts them on, and so does the window)
+            on += 1
+            if it['kind'] != 'piece' or it['also'] != 'wear' or it['name'] != box[0]['name']:
+                miss.append((kit, it['kind'], it['name']))
+            continue
         if it['kind'] != 'unknown' or (it['read'] or {}).get('heard') != {'said': said, 'why': why, 'like': '0x' + like.upper() if like else ''}:
             miss.append((kit, it['kind'], (it['read'] or {}).get('heard')))
     plain = SR.detect(b0, '0x12345678', 0)['items'][0]
-    check(not miss and 'heard' not in (plain['read'] or {}), 'F Paste a code names every code players named (%d) as the paste box does; a code nobody named stays as before' % len(AP.PLAYERS_SAID), miss[:3])
+    check(not miss and on == 2 and 'heard' not in (plain['read'] or {}), 'F Paste a code names every code players named (%d) as the paste box does, and puts on what it puts on; a code nobody named stays as before' % len(AP.PLAYERS_SAID), (on, miss[:3]))
     node = shutil.which('node')
     if node:
         js = "global.window={};require(%s);let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const X=window.XOCodes;process.stdout.write(JSON.stringify(JSON.parse(s).map(r=>X.make(r[0],r[1],{name:r[2],look:r[3]||'',parts:r[4],npc:r[5]}))));})"

@@ -1,19 +1,20 @@
 # Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
 # GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these lines and every other credit in this file.
-"""The game's own drawing records of 44,365 pieces (2026-12-24, 30 more 2026-12-25): clothes, jewellery, piercings, nails, hair, brows, teeth, make-up, damage, animal
+"""The game's own drawing records of 45,657 pieces (2026-12-24, 1,322 more 2026-12-25): clothes, jewellery, piercings, nails, hair, brows, teeth, make-up, damage, animal
 and demon parts. A piece no shop sells shows in the game only together with its drawing record (engine/npcwear.py), and until 2.3.1 the editor had
 142 of them: most cards of Custom Build could not go on.
 
 THE DATA is Save Garage's (NotHGM, https://github.com/NotHGM/save-garage, v1.68.0, GPL-3.0 with the additional terms in NOTICE-SaveGarage): its
-charlookscachex.py, made by Boyley1996 from the game's files (40,981), and its charlookscache.py (3,354); 30 are from XENO Custom Build (Xeno, with his permission; NOTICE.md):
-most of those are his own mixes of the game's cloths and prints, whose codes the game itself has not. Every record is kept letter for letter; nothing here makes or changes one. engine/others/drawings.bin (tools/gen_drawings.py) holds them packed in small groups: only the group a piece is in is opened (a few
+charlookscachex.py, made by Boyley1996 from the game's files (40,981), and its charlookscache.py (3,354); 1,322 are from XENO Custom Build (Xeno, with his permission; NOTICE.md),
+read out of 25 empty test saves its page made: 499 styles nobody could wear before, and his own mixes of the game's cloths and prints, whose codes the game itself has not. Every record is kept letter for letter; nothing here makes or changes one. engine/others/drawings.bin (tools/gen_drawings.py) holds them packed in small groups: only the group a piece is in is opened (a few
 milliseconds), never all 150 MB. The file ships beside the program and stays out of the public source (engine/others_data.py). Without it has()
 is False for everything and the editor knows its 142 pieces, as before. Its makers say: whether the game draws such a piece on a console was seen
 for some of them only. So what goes on with these records carries our "Trial" mark.
 
-NOT IN IT: 2,950 pieces of soft cloth (760 shirts, 504 shorts, 422 T-shirts, 244 jackets ...). Their state in the game's files carries a field ($0x3b7601de) the
-game fills with its own memory, so nobody could build their record from the files; no save on this PC holds one either (464 saves looked at). They are not
-offered: with the code alone the game does not draw a piece it does not sell.
+SOFT CLOTH (2,950 pieces: 760 shirts, 504 shorts, 422 T-shirts, 244 jackets ...): their state in the game's files carries a field ($0x3b7601de) the
+game fills with its own memory, so nobody could build their record from the files; no save on this PC holds one the game wrote either (644 saves looked at).
+Since 2026-12-25 1,292 of them are here as XENO Custom Build writes them: with that field empty. NOT PROVEN: nobody here has seen the game draw one (his page
+says "Not tried on a console yet" of many). The others are not offered: with the code alone the game does not draw a piece it does not sell.
 
   has(kit) -> bool; kits() -> frozenset; record(kit) -> bytes | None (the exact text)
   place(kit) -> the 8 hex digits of the place the record names (the game's own category: 1d4c528a = pants), '' when not known

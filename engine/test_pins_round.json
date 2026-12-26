@@ -11,7 +11,9 @@
      "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel'], **more))})",
      "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, **more))})",
      "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp))})",
-     "more = {'why': e.why, 'piece': e.piece} if hasattr(e, 'why') else {}"
+     "more = {'why': e.why, 'piece': e.piece} if hasattr(e, 'why') else {}",
+     "except Exception as e:",
+     "self._send(500, {'error': 'internal', 'detail': repr(e)})"
     ],
     [
      "def _send(self, code, obj=None, raw=None, ctype='application/json; charset=utf-8', cache='no-store'):",
@@ -73,7 +75,12 @@
      "# (2.2.0: and the character, the part and the place: _fail_more; the car of the check before Prepare)",
      "more = _fail_more(e)",
      "if isinstance(getattr(e, 'car', None), dict):",
-     "more['car'] = e.car"
+     "more['car'] = e.car",
+     "log_line('errors.log', '%s bad_request %s' % (self.path.split('?')[0][:80], where_of(e)))",
+     "except Exception as e:                   # 2026-12-25: with the place it happened, and in DATA\\\\logs\\\\errors.log (where_of)",
+     "say = where_of(e)",
+     "log_line('errors.log', '%s %s' % (self.path.split('?')[0][:80], say))",
+     "self._send(500, {'error': 'internal', 'detail': say})"
     ]
    ],
    "H._send": [
@@ -124,7 +131,9 @@
      "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel'], **more))})",
      "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, **more))})",
      "return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp))})",
-     "more = {'why': e.why, 'piece': e.piece} if hasattr(e, 'why') else {}"
+     "more = {'why': e.why, 'piece': e.piece} if hasattr(e, 'why') else {}",
+     "except Exception as e:",
+     "self._send(500, {'error': 'internal', 'detail': repr(e)})"
     ],
     [
      "if nw or body.get('npcDress') or body.get('wearNow') or body.get('cosmetics') or body.get('autoFix') or body.get('gameOutfits'):       # 2026-12-16 Trial: clothes of characters as well, 2.1.8 Wear now over a look too",
@@ -168,7 +177,12 @@
      "# (2.2.0: and the character, the part and the place: _fail_more; the car of the check before Prepare)",
      "more = _fail_more(e)",
      "if isinstance(getattr(e, 'car', None), dict):",
-     "more['car'] = e.car"
+     "more['car'] = e.car",
+     "log_line('errors.log', '%s bad_request %s' % (self.path.split('?')[0][:80], where_of(e)))",
+     "except Exception as e:                   # 2026-12-25: with the place it happened, and in DATA\\\\logs\\\\errors.log (where_of)",
+     "say = where_of(e)",
+     "log_line('errors.log', '%s %s' % (self.path.split('?')[0][:80], say))",
+     "self._send(500, {'error': 'internal', 'detail': say})"
     ]
    ],
    "_barber_apply": [
@@ -746,12 +760,23 @@
      "return outfit_builder.studio(_slot_bytes(slot), who)"
     ],
     [
+     "import whereof",
      "b = _slot_bytes(slot)",
      "import wear_now                  # 2.2.0: what the character wears now, as Wear it now reads it (engine/wear_now.py)",
-     "d, w, n = outfit_builder.studio(b, who), wear_now.read(b)[who], wear_now.npc_cards(who)",
      "import anywear                   # 2026-12-24 ANY PIECE: what takes what off, the very rule the engine follows (anywear.seats)",
+     "# 2026-12-25 (a user on 2.5.0: \"The clothes of Lucia could not be read\", IndexError, after every new download too): a part, a style or an outfit that",
+     "# can't be read for a reason nobody expected is left out and the wardrobe opens all the same; 'missed' and errors.log say which one and where",
+     "d = outfit_builder.studio(b, who)",
+     "missed = list(d.get('missed') or ())",
+     "w = whereof.each(missed, 'worn', lambda: wear_now.read(b)[who],",
+     "{'inv': who, 'who': wear_now.WHO[who], 'problem': 'layout', 'from': None, 'look': False, 'on': [], 'rest': 0, 'all': []})",
+     "n = whereof.each(missed, 'npc clothes', lambda: wear_now.npc_cards(who), [])",
      "# (2026-12-24 NO DEAD ENDS, 'opens': the closed versions of the big list that this save takes all the same: it has the piece)",
-     "return dict(d, wear=dict(w, names=wear_now.names(w, d, n), seats=anywear.seats(), opens=anywear.opens(b, who), **_next_swap(slot, b, who)), npcw=n)"
+     "out = dict(d, wear=dict(w, names=whereof.each(missed, 'names', lambda: wear_now.names(w, d, n), {}), seats=whereof.each(missed, 'seats', anywear.seats),",
+     "opens=whereof.each(missed, 'opens', lambda: anywear.opens(b, who), []), **_next_swap(slot, b, who)), npcw=n)",
+     "for what, say in missed:",
+     "log_line('errors.log', 'wardrobe of %s, left out: %s, %s' % (('Lucia', 'Jason')[who], what, say))",
+     "return dict(out, missed=missed) if missed else out"
     ]
    ],
    "outfit_warm": [
@@ -933,6 +958,15 @@
     [
      "if getattr(QUIET, 'on', False):",
      "return"
+    ]
+   ],
+   "start_job": [
+    [
+     "result = {'status': 'error', 'error': _service_error(e) or _job_error('internal', repr(e), e)}"
+    ],
+    [
+     "log_line('errors.log', 'job %s' % where_of(e))",
+     "result = {'status': 'error', 'error': _service_error(e) or _job_error('internal', where_of(e), e)}"
     ]
    ],
    "tattoos_read": [
@@ -2536,6 +2570,51 @@
      "import same_names   # 2026-12-22 HOOK (SEARCH): the same name and colour name, other code: \", style 6\" (the model's number) / \"Navy 2\"",
      "same_names.tiles(tiles, look)"
     ]
+   ],
+   "build": [
+    [
+     "for T in S['tiles']:",
+     "continue",
+     "o['loose'] = ctx.loose(int(sl['slot'], 16), o['kits']) if o['kits'] else {}",
+     "if o['kits'] and o['listed'] and not o['lock']:",
+     "o['once'] = ctx.once(int(sl['slot'], 16), o['kits'], int(sl['label'], 16) if sl.get('label') else 0, sl['flag'] or 0)",
+     "out['now']['loose'] = ctx.loose(None, out['now']['kits'])        # a change of what is worn is a copy into another place",
+     "for h in dict.fromkeys([k[0] for o in looks for k in o['kits']] + [x['id'] for x in out['now']['over']]):",
+     "if h in have:",
+     "continue",
+     "for h, st in [(v['id'], v['state']) for x in out['tiles'] for v in x['v']] + [(h, None) for h in out['pieces']]:",
+     "continue                     # for every piece it was a third of a first answer (2.6 MB save: 2,905 checks, 65 needed)",
+     "out['tips'].update({'vest': sorted(h for h in here if OC.vest(h)), 'head': sorted(h for h in here if OC.head(h)),"
+    ],
+    [
+     "import whereof",
+     "missed = list(d.get('missed') or ())",
+     "",
+     "def style(T):",
+     "\"\"\"One style's tiles (2026-12-25: a function, so a style that can't be read is left out and never closes the wardrobe: whereof.each).\"\"\"",
+     "return",
+     "for T in S['tiles']:",
+     "whereof.each(missed, 'style %s' % T['k'], lambda T=T: style(T))",
+     "o['loose'] = whereof.each(missed, 'outfit %s' % sl['slot'], lambda: ctx.loose(int(sl['slot'], 16), o['kits']), {}) if o['kits'] else {}",
+     "if o['kits'] and o['listed'] and not o['lock']:           # (True, the careful answer, when it can't be told)",
+     "o['once'] = whereof.each(missed, 'outfit %s' % sl['slot'], lambda: ctx.once(int(sl['slot'], 16), o['kits'], int(sl['label'], 16) if sl.get('label') else 0,",
+     "sl['flag'] or 0), True)",
+     "out['now']['loose'] = whereof.each(missed, 'worn now', lambda: ctx.loose(None, out['now']['kits']), {})        # a change of what is worn is a copy into another place",
+     "",
+     "def piece(h):",
+     "for h in dict.fromkeys([k[0] for o in looks for k in o['kits']] + [x['id'] for x in out['now']['over']]):",
+     "if h not in have:",
+     "whereof.each(missed, 'piece %s' % h, lambda h=h: piece(h))",
+     "",
+     "def ways(h, st):",
+     "return                       # for every piece it was a third of a first answer (2.6 MB save: 2,905 checks, 65 needed)",
+     "for h, st in [(v['id'], v['state']) for x in out['tiles'] for v in x['v']] + [(h, None) for h in out['pieces']]:",
+     "whereof.each(missed, 'ways of %s' % h, lambda h=h, st=st: ways(h, st))",
+     "out['tips'].update({'vest': whereof.each(missed, 'vests', lambda: sorted(h for h in here if OC.vest(h)), []),",
+     "'head': whereof.each(missed, 'heads', lambda: sorted(h for h in here if OC.head(h)), []),",
+     "if missed:                           # (2026-12-25: what was left out, and where it stumbled: app.outfit_studio_read writes it into errors.log)",
+     "out['missed'] = missed"
+    ]
    ]
   },
   "outfit_catalog.py": {
@@ -2554,10 +2633,22 @@
   "outfit_studio.py": {
    "build": [
     [
+     "for g in N.garment_catalog(nth):",
+     "continue",
+     "continue",
+     "def look(lid, name, kind, kits, pic=None, group=None, ready=False):",
      "seen[fp] = {'id': lid, 'name': name, 'kind': kind, 'kits': kits, 'pic': pic, **({'group': group} if group else {}),",
      "**({'leftOut': [_hex(g) for g in dict.fromkeys(out_)]} if out_ else {})}"
     ],
     [
+     "import whereof",
+     "missed = []                          # 2026-12-25 whereof.each: a piece or an outfit that can't be read is left out, never the whole wardrobe",
+     "",
+     "def garment(g):",
+     "return",
+     "return",
+     "for g in N.garment_catalog(nth):",
+     "whereof.each(missed, 'garment %08x' % (g['item'] & 0xffffffff), lambda g=g: garment(g))",
      "# 2026-12-23 (lead; EVERY's full round: \"Sunrise Tac\" was refused whole for one piece; measured on one save: 56 of 106 ready outfits",
      "# of the game and the presets): what the Outfit editor's own check (OE._Evidence.garment) says to a ready outfit, asked here, so the",
      "# page never puts one in that Prepare refuses. A piece in a way of wearing nobody saw goes in as this save, a PS5 or the game's own",
@@ -2597,6 +2688,10 @@
      "bad.append(more)",
      "return {_hex(g): _hex(w) for g, w in ways.items() if g not in bad}, [_hex(g) for g in bad], allow",
      "",
+     "def look(lid, *a, **k):",
+     "whereof.each(missed, 'look %s' % lid, lambda: look1(lid, *a, **k))",
+     "",
+     "def look1(lid, name, kind, kits, pic=None, group=None, ready=False):",
      "# 2026-12-23 ONEFIG (EVERY round 2, cause 7: a ready outfit with a story piece the character does not own was refused whole by Prepare,",
      "# story_garment): 'story' names those pieces (they stay in kits; the page leaves them out by name, the card says so before the press)",
      "story = [g for g, _ in kits if ready and (mine is None or (int(g, 16) & 0xffffffff) not in mine) and (int(g, 16) & 0xffffffff) in M.STORY_GARMENTS]",
@@ -2607,7 +2702,9 @@
      "kits = [[g, ways.get(g, st)] for g, st in kits]",
      "extra = {'unsure': bad, **({'allow': True} if allow else {})}",
      "seen[fp] = {'id': lid, 'name': name, 'kind': kind, 'kits': kits, 'pic': pic, **extra, **({'group': group} if group else {}),",
-     "**({'leftOut': [_hex(g) for g in dict.fromkeys(out_)]} if out_ else {}), **({'story': list(dict.fromkeys(story))} if story else {}), **({'watch': list(dict.fromkeys(watch))} if watch else {})}"
+     "**({'leftOut': [_hex(g) for g in dict.fromkeys(out_)]} if out_ else {}), **({'story': list(dict.fromkeys(story))} if story else {}), **({'watch': list(dict.fromkeys(watch))} if watch else {})}",
+     "if missed:",
+     "out['missed'] = missed"
     ]
    ]
   },
@@ -2627,16 +2724,38 @@
    ]
   },
   "share_route.py": {
+   "_id_list": [
+    [],
+    [
+     "if not any(x['cat'] in ('face', 'hair', 'body') for x in ok):        # 2026-12-26: clothes with pieces in it that only Custom Build knows: one of two was left out without a word",
+     "st = {i[0]: i[1] for i in ids}",
+     "new = {x['id']: w for x in r['pieces'] if not x['ok'] and x.get('why') == 'unknown' for w in (_wearable(x['id'], st.get(x['id']), n),) if w}",
+     "if new:",
+     "on = [x['id'] for x in r['pieces'] if x['ok'] or x['id'] in new]",
+     "who_of = next((w['who'] for w in new.values()), n) if not ok else n",
+     "return _item('whole', who=who_of, name=title, n=len(on), go='lookbuilder',",
+     "code='\\n'.join('0x%s%s' % (i.upper(), '.0x' + st[i].upper() if st.get(i) else '') for i in on)[:6000],",
+     "read={'kinds': {'wear': len(on), 'hair': 0, 'eyes': 0, 'cos': 0, 'ink': 0, 'body': 0, 'npc': False, 'look': '', 'skin': False, 'without': []},",
+     "'left': ['0x' + x['id'].upper() for x in r['pieces'] if not x['ok'] and x['id'] not in new][:12],",
+     "'items': [{'id': i, 'name': new[i]['name'] if i in new else ''} for i in on]})"
+    ]
+   ],
    "_one_id": [
     [
+     "def _one_id(b, kit, who):",
      "return _item('unknown', name='', code='0x' + kit.upper(), go='create', problem='unknown_id', read={'id': kit})",
      "return _item('unknown', who=n, code='0x' + kit.upper(), go='create', read=r, problem='unknown_id')"
     ],
     [
+     "def _one_id(b, kit, who, state=None):",
      "return _item('unknown', name='', code='0x' + kit.upper(), go='create', problem='unknown_id', read=dict({'id': kit}, **_heard(kit)))",
      "import npcwear as NW",
      "if (NW.PIECES.get(kit) or {}).get('body') == WHO[n]:       # 2026-12-23: a piece of NPC clothes (its drawing data is npcwear's): the",
      "r = dict(r, npc=True)                                  # page offers \"Wear it now\", not a wardrobe row that would draw nothing",
+     "if not (r['why'] == 'not_clothing' and r.get('kind') in ('weapon', 'vehicle')):       # (2026-12-26: what Custom Build can put on, nails and a polish too; a weapon and a car keep their page)",
+     "new = _wearable(kit, state, who)",
+     "if new:",
+     "return new",
      "if part.get('why') == 'animal':                      # 2026-12-23: an animal's piece of the game: named, and why it can't go on",
      "return _item('item', who=n, name=part.get('name') or '', code='0x' + kit.upper(), go='', read=part, problem='animal', detail=part.get('role') or '')",
      "return _item('unknown', who=n, code='0x' + kit.upper(), go='create', read=dict(r, **_heard(kit)), problem='unknown_id')"
@@ -2664,6 +2783,7 @@
     [
      "ids = npc_ids.parse(text)",
      "if len(ids) == 1:",
+     "items.append((0, _one_id(b, ids[0][0], who)))",
      "if first and not HEX8.search(first.lower()):",
      "items.append((0, _id_list(b, text, ids, who, looks, title)))"
     ],
@@ -2678,8 +2798,9 @@
      "items += [(0, x) for x in npc]",
      "c = seen.get('c') or {}                      # 2026-12-23: one piece id beside a model name keeps its piece card (not the NPC's own number)",
      "if len(ids) == 1 and ids[0][0] not in (c.get('h8'), (c.get('h16') or '')[:8]):",
-     "items.append((0, _one_id(b, ids[0][0], who)))",
+     "items.append((0, _one_id(b, ids[0][0], who, ids[0][1])))",
      "elif len(ids) == 1:",
+     "items.append((0, _one_id(b, ids[0][0], who, ids[0][1])))",
      "if first and not HEX8.search(first.lower()) and plain is text:",
      "items.append((0, _id_list(b, plain, ids, who, looks, title)))",
      "items += [(1 + k, x) for k, (plain, x) in enumerate(pick) if not plain or not ids]"
@@ -2858,7 +2979,8 @@
    "patch_again": "910b7f4659915c47d326ab08bc596a07e159ecae327283ec291642b3ca88fc29",
    "patch_job": "32b106ebece12404c7ffebf18931aa9dc5626a8a0a5620c5de6ecf6558b5f363",
    "prepare_check": "cbf38aaab77e249aeda01df2b0950f045df22cace1bc2a0ce3519b6fd48f19f3",
-   "share_ours": "d26b83775aa67dc3631cfdb4b6ef7137deb06526fd1377113fbd24dc0154d95a"
+   "share_ours": "d26b83775aa67dc3631cfdb4b6ef7137deb06526fd1377113fbd24dc0154d95a",
+   "where_of": "76a8ca5ee3493b3103cc72ca36fee4c988c753a26744805a555029f8246dc76e"
   },
   "barber_shop.py": {
    "_apply": "7a0bd27e72d8cc73c1cc0fd8aa8931e0359d0c90a1ea8c58f69ad61cfa735f09",
@@ -2991,6 +3113,7 @@
    "_any": "a27b4a6e66af58dcbcc392a6e720c31f48da35f227ffa01764f8d25ee78c65c6",
    "_heard": "a04121bdb246f4a712a0627cb7ef22b566d93e0fee50a372e3042fe457abbca6",
    "_npc_code": "965abab7b5a825c56dbcc3448bc982c68867d79fb747ff8eaf27b420ae27474f",
+   "_wearable": "342237f91bdc190155e4c16ccc27e7664278e82754313627219998afcf6c842c",
    "wholes": "55aa8e48ab0b0eb222204b0a460cddc89f5eb3103f00a9c221fdd4a64c2dcfe5"
   },
   "stage3d.py": {
@@ -3066,6 +3189,43 @@
     "'car': 'car', 'carfix': 'car', 'phonefix': 'car', 'garagemove': 'car', 'tunecars': 'car'}",
     "CREDITS_PAGE = 'https://github.com/jazzbuzz/astraxo-gta6-save-editor/blob/main/NOTICE.md'",
     "WHATS_NEW_WORDS = {",
+    "'2.6.1': {",
+    "'zh': ['新增 1,200 多件物品，其中 499 种款式以前没人能穿：白大褂、背带裤、工作衬衫、连衣裙、夹克等（试用）。',",
+    "'现在我们知道的每个物品代码都能用：穿上该物品本身，或者最接近的一件。纯数字写法的代码也可以。',",
+    "'即使存档里有一件物品无法读取，衣柜也能打开，其他衣服都在。',",
+    "'出错时，提示会说明出错的位置，这样可以更快修好。'],",
+    "'zh-TW': ['新增 1,200 多件物品，其中 499 種款式以前沒人能穿：白袍、吊帶褲、工作襯衫、洋裝、夾克等（試用）。',",
+    "'現在我們知道的每個物品代碼都能用：穿上該物品本身，或者最接近的一件。純數字寫法的代碼也可以。',",
+    "'即使存檔裡有一件物品無法讀取，衣櫃也能打開，其他衣服都在。',",
+    "'出錯時，提示會說明出錯的位置，這樣可以更快修好。'],",
+    "'ja': ['1,200 以上のアイテムを追加。今まで誰も着られなかった 499 のスタイル：白衣、オーバーオール、作業シャツ、ドレス、ジャケットなど（お試し）。',",
+    "'登録されているアイテムのコードは全部使えます：そのアイテム自体か、いちばん近いものを着ます。数字だけのコードも使えます。',",
+    "'セーブの中に読めないアイテムが 1 つあっても、ワードローブが開きます。ほかの服はそのままです。', '問題が起きたとき、メッセージにその場所が出るので、早く直せます。'],",
+    "'ko': ['아이템 1,200개 이상 추가. 지금까지 아무도 입을 수 없던 스타일 499가지: 의사 가운, 멜빵바지, 작업 셔츠, 드레스, 재킷 등(시험판).',",
+    "'우리가 아는 아이템 코드는 이제 모두 작동해요: 그 아이템 자체나 가장 비슷한 것을 입어요. 숫자로만 된 코드도 돼요.',",
+    "'세이브에 읽을 수 없는 아이템이 하나 있어도 옷장이 열려요. 나머지 옷은 그대로 있어요.',",
+    "'문제가 생기면 어디서 생겼는지 메시지에 나와서 더 빨리 고칠 수 있어요.'],",
+    "'es': ['Más de 1200 prendas nuevas, 499 estilos que nadie podía llevar: batas, monos, camisas de trabajo, vestidos, chaquetas (prueba).',",
+    "'Todos los códigos de prendas que conocemos funcionan: se pone esa prenda o la más parecida. También los códigos en números.',",
+    "'El armario se abre aunque una prenda de tu partida no se pueda leer. El resto de tu ropa está ahí.',",
+    "'Cuando algo falla, el mensaje dice dónde ocurrió, y así se puede arreglar antes.'],",
+    "'pt-BR': ['Mais de 1.200 peças novas, 499 estilos que ninguém podia usar: jalecos, macacões, camisas de trabalho, vestidos, jaquetas (teste).',",
+    "'Todos os códigos de peças que conhecemos funcionam: entra a própria peça ou a mais parecida. Códigos só com números também.',",
+    "'O guarda-roupa abre mesmo quando uma peça do seu save não pode ser lida. O resto das suas roupas está lá.',",
+    "'Quando algo dá errado, a mensagem diz onde aconteceu, e assim dá para consertar mais rápido.'],",
+    "'de': ['Über 1.200 neue Teile, 499 Stile, die bisher niemand tragen konnte: Kittel, Latzhosen, Arbeitshemden, Kleider, Jacken (Test).',",
+    "'Jeder Teile-Code, den wir kennen, geht jetzt: Das Teil selbst wird angezogen oder das ähnlichste. Auch Codes als reine Zahl.',",
+    "'Der Kleiderschrank öffnet sich auch, wenn ein Teil in deinem Spielstand nicht lesbar ist. Deine übrige Kleidung ist da.',",
+    "'Geht etwas schief, sagt die Meldung, wo es passiert ist. So lässt es sich schneller beheben.'],",
+    "'fr': ['Plus de 1 200 pièces en plus, 499 styles que personne ne pouvait porter : blouses, salopettes, chemises de travail, robes, vestes (essai).',",
+    "'Tous les codes de pièces que nous connaissons marchent : la pièce elle-même ou la plus proche. Les codes en simples nombres aussi.',",
+    "'La garde-robe s’ouvre même si une pièce de votre sauvegarde est illisible. Le reste de vos vêtements est là.',",
+    "'En cas de problème, le message indique où il s’est produit, pour une réparation plus rapide.'],",
+    "'ru': ['Больше 1200 новых вещей, 499 фасонов, которые раньше никто не мог надеть: халаты, комбинезоны, рабочие рубашки, платья, куртки (тест).',",
+    "'Теперь работает каждый код вещи, который мы знаем: надевается она сама или самая похожая. Коды простым числом тоже подходят.',",
+    "'Гардероб открывается, даже если одну вещь в вашем сохранении нельзя прочитать. Остальная одежда на месте.',",
+    "'Если что-то пошло не так, сообщение говорит, где это случилось, и починить можно быстрее.'],",
+    "},",
     "'2.6.0': {",
     "'zh': ['自定义角色新增 Chrome 分区：19 条十字架牛仔裤、Chrome 上衣和更多同风格的衣服（试用）。', '3D 人物现在显示真实的印花，正面和背面都有：十字架、标志、字母、扎染和迷彩。',",
     "'商店的衣服在人物上显示真实颜色：白色鞋底、鞋带、腰带、衣领、帽子正面和镜片。', '新增 5,000 多件物品和颜色，例如帽子、墨镜、裤子和上衣（试用），还有 900 多个新纹身（试用）。',",
