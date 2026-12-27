@@ -1,0 +1,10 @@
+/* Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - GPL-3.0 with the additional terms in NOTICE.md. */
+/* 2026-12-27 Keep it on (ui/keep-on.js): the line about modded pieces a found hat can push out, on a character's page and in the Review */
+.ko-note{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 12px;padding:8px 12px;border:1px solid var(--line-2);border-radius:12px;line-height:1.45}
+.ko-note>svg{flex:none;width:18px;height:18px;color:var(--good)}
+.ko-note>span{flex:1 1 130px;min-width:0}
+.ko-note>.row-btn{flex:0 1 auto;margin-left:auto}
+.ko-open{color:#FFE6B0;background:var(--warn-soft);border-color:rgba(255,200,87,.34)}
+.ko-open>svg{color:var(--warn)}
+.nll-count+.ko-note>.row-btn{flex:1 1 100%;margin:0}
+.prepared-saves li>.ko-note{flex-basis:100%;margin:0}

@@ -52,6 +52,7 @@ if ENGINE != str(HERE):
     TS.ROOTS.append(HERE / 'testdata')
 TOP, SHIRT, HOODIE, JACKET, LEGS, FULL, NECK, RINGS, HAT, SHOES = ('025dd593', 'f3c4b861', '106d71ba', '022bd537', '7b3af719', '1023711e', 'a94cdcc3', '259c49af',
                                                                    'a037e99f', '85fc2386')
+WATCH, BRACELET, GLASSES = '01add2ee', '0c065c44', '671df70d'
 
 
 class Way:
@@ -188,7 +189,8 @@ def never(tell, _):
 def words(tell, _):
     w = Way(tell, TS.save(5), 1, 'N6 save05')
     w.look('jeremy')
-    w.go("tattoos of another NPC", parts={'jason': {'on': [{'id': 'j-tattoos-7cd3d0078c'}]}})
+    w.wear([p[0] for p in (npcs(1, s) for s in (TOP, LEGS, NECK, HAT, SHOES, RINGS, WATCH, BRACELET, GLASSES)) if p], what='nine pieces of NPCs')     # (2026-12-27:
+    w.go("tattoos of another NPC", parts={'jason': {'on': [{'id': 'j-tattoos-7cd3d0078c'}]}})              # 20 places now: more has to be on before a tattoo waits)
     import look_parts as LP
     ink = set(LP.entry('jason', 'j-tattoos-7cd3d0078c')['kits'])
     late = [x for y in SO.late(w.b) if y['inv'] == 1 for x in y['late'] if x['kit'] in ink]
@@ -288,13 +290,14 @@ def again(tell, _):
         w = Way(tell, TS.save(n), nth, 'O2e save%02d %s' % (n, look))
         w.look(look)
         w.b = TS.game_saves(w.b, nth)
-        five = [p[0] for p in (npcs(nth, s) for s in (TOP, LEGS, NECK, JACKET, HAT)) if p]
-        if not w.wear(five, what='five pieces of NPCs'):
+        five = [p[0] for p in (npcs(nth, s) for s in (TOP, LEGS, NECK, JACKET, HAT, SHOES, RINGS, WATCH, BRACELET, GLASSES)) if p]       # (2026-12-27: 20 places now: ten)
+        if not w.wear(five, what='ten pieces of NPCs'):
             continue
+        fit = TS.worn(w.b, nth)
         tell(not w.row['again'], w.tag + ': no question after the clothes', (w.row['now'], w.row['again']))
         w.b = TS.game_saves(w.b, nth)
         tell(w.row['now'] == look and not w.row['again'], w.tag + ': no question after a save in the game', (w.row['now'], w.row['again']))
-        before = w.b                                                                                    # (the look and the clothes, nothing of another person yet)
+        before, lost = w.b, fit - TS.worn(w.b, nth)                                                     # (the look and the clothes, nothing of another person yet)
         kind, part = extra[n, nth]
         if w.go('%s of another person' % kind, parts={WHO[nth]: {'on': [{'id': part, **({'colour': 'its'} if kind == 'hair' else {})}]}}):
             w.b = TS.game_saves(w.b, nth)
@@ -317,7 +320,7 @@ def again(tell, _):
             s = C._state(t, nth)
             ents, on = [bytes(x) for x in CL.worn_state(t, WHO[nth])['cache'][1]], {k for k, _ in s['kits'][C.PA.MAIN]}
             gone = {k for r in s['faces'] for k, _ in s['kits'].get(r) or ()} - on
-            if not gone or not SO.small(b, nth):
+            if not gone or not lost or not SO.small(b, nth):                                            # (lost: the game really had no place for something)
                 return None, gone, on
             at = next(i for i in SO.ZONE if ents[i] != SO.BLANK and C._role(WHO[nth], NW._kitid(ents[i])) in (None, 'tattoo', 'decal', 'bodydecal'))
             return C._file(b, C._write(t, s['li'], [([C.PA.K_HEAD], b'[' + b','.join(ents[:at] + [SO.BLANK] + ents[at + 1:]) + b']')])), gone, on

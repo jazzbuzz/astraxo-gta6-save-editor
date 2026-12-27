@@ -88,7 +88,10 @@ html.cats-rest .ecat-tile.on::before{animation-play-state:paused}               
   background:var(--g-edge) left 24px bottom 0/calc(100% - 48px) 1.5px no-repeat,linear-gradient(180deg,#150b30,#24144a);box-shadow:inset 0 0 0 1px var(--line-2),0 18px 34px -12px rgba(0,0,0,.9);
   visibility:hidden;opacity:0;transform:translateY(-112%);transition:transform .26s cubic-bezier(.3,0,.7,.4),opacity .2s,visibility 0s .26s}   /* hidden: out of sight, and Tab passes it by */
 html.cats-rail .cat-rail-in{visibility:visible;opacity:1;transform:none;transition:transform .36s cubic-bezier(.2,1.25,.4,1),opacity .16s,visibility 0s}
-html.cats-rail{--stick:66px;scroll-padding-top:72px}                       /* the rail's height and 10 px: what sticks to the top stands under it */
+/* 2026-12-27 SMOOTH: the rail's height, given to just what sticks under it (--stick). On <html>, as before, the browser styled all 5,000 parts of the page again when the rail came
+   or went, 17 ms in the middle of a scroll. Inside the outfit studio (.ost) its own sums go on from there */
+html.cats-rail :is(.ost,:is(.bx-top,.bx-side,.lb-head,.fold.open>.fold-head):not(.ost *)),html.cats-rail .cl::before{--stick:66px}
+html.cats-rail{scroll-padding-top:72px}                       /* the rail's height and 10 px: what sticks to the top stands under it */
 html.cats-rail .ecat-pane{min-height:calc(100vh - 160px)}                  /* a short category fills the page, so the rail stays where he clicked */
 .rail-btn{all:unset;box-sizing:border-box;position:relative;flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:9px;height:44px;padding:0 12px 0 5px;border-radius:13px;cursor:pointer;color:var(--ink-2);
   font:700 15px/1 var(--font-display);font-stretch:condensed;letter-spacing:.035em;text-transform:uppercase;white-space:nowrap;transition:background-color .16s,color .16s,transform .4s cubic-bezier(.2,1.8,.35,1)}
@@ -129,7 +132,7 @@ html.part-main .scene{left:0}                                              /* th
   .ecat-pane{padding:14px 12px}
 }
 @container content (max-width:400px){.ecat-bar{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:900px){html.phone .cat-rail{top:calc(60px + env(safe-area-inset-top))}html.phone.cats-rail{--stick:calc(126px + env(safe-area-inset-top))}}   /* under the phone's own bar */
+@media (max-width:900px){html.phone .cat-rail{top:calc(60px + env(safe-area-inset-top))}html.phone.cats-rail :is(.ost,:is(.bx-top,.bx-side,.lb-head,.fold.open>.fold-head):not(.ost *)),html.phone.cats-rail .cl::before{--stick:calc(126px + env(safe-area-inset-top))}}   /* under the phone's own bar */
 @media (prefers-reduced-motion:reduce){
   .ecat-tile,.ecat-tile::before,.ecat-pic::before,.ecat-rim::before,.cat-rail-in,html.cats-rail .cat-rail-in,.rail-btn{transition:none}
   .ecat-tile.on::before,.ecat-pane{animation:none}        /* no glow, no slide-in (the photos stand still for everyone) */

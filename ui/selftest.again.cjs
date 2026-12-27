@@ -86,6 +86,19 @@ module.exports = async function editAgainChecks({createHarness, check, ozServer}
     const g = await rig(), a = g.ids[0]; await g.pick(a); await g.prepare(); await g.uploaded({mySavesOpen:null}); await g.tap('.steps [data-step="2"]');
     check(!off.length && g.title() === EN.msEpT && !!g.Q('[data-action="epPs5"]') && !g.open().length, 'Upload complete (real transport): Edit save and Share codes of the left menu open the save just sent (before: nothing happened); with no kept save to open: Edit a save, with its ways', {off, title:g.title()}); }
 
+  // ---- 5c. 2026-12-27 Save to PC (ui/pccopy.js): the changes on the page are prepared first, then the save is read for the PC game, with them;
+  // never without them; after a failed Prepare nothing goes on
+  { const starts = of => () => { const x = of(), id = x.next(); Object.assign(x.S(), {job:{...x.S().job, id, kind:'patch', status:'running', stage:'patching', error:null}}); return {job:id}; };
+    const more = of => ({files:['xbox.locales.js', 'xbox.js', 'pccopy.locales.js', 'pccopy.js'], state:x=>{ x.pcCopy = {supported:true, trial:true, targets:[{path:'C:\\game', runners:['vodka'], lastSaved:1, writable:true, why:null}], open:null, ps5:null, plan:null, running:false}; },
+      answer:{patch:starts(of), pccopy:()=>({job:of().next()})}});
+    const g = await rig(more(()=>g)), of = route => g.sent.filter(x=>x.route === route), plain = await rig(more(()=>plain));
+    await g.pick(g.ids[0]); const n = g.count(), t1 = await g.tap('[data-action="xbPcBarToPc"]'), first = of('patch').length === 1 && !of('pccopy').length, slot = of('patch').at(-1)?.body.slot;
+    Object.assign(g.S().slots.find(x=>x.file === slot) || {}, {modified:true, changes:[{kind:'uniquecars', from:1, to:2}], editedAt:1795400000}); await g.now('patch', 'ready_to_upload', {readyToUpload:true});
+    const then = J(of('pccopy').map(x=>x.body)) === J([{action:'ps5source', from:'editor'}]) && of('patch').length === 1, editor = g.title() !== EN.uploadTitle;
+    await plain.tap('[data-action="xbPcBarToPc"]'); const direct = J(plain.sent.filter(x=>['patch', 'pccopy'].includes(x.route)).map(x=>x.route)) === J(['pccopy']);
+    const f = await rig(more(()=>f)); await f.pick(f.ids[0]); await f.tap('[data-action="xbPcBarToPc"]'); Object.assign(f.S(), {job:{...f.S().job, kind:'patch', status:'error', stage:'error', error:{code:'patch_failed'}}}); await f.poll();
+    check(t1 === 'ok' && first && then && editor && direct && !f.sent.some(x=>x.route === 'pccopy'), 'Save to PC (real transport): the changes on the page are prepared first, then the save goes on with them; with none it goes on at once; after a failed Prepare nothing goes on', {t1, first, then, editor, direct, n, sent:g.sent.map(x=>x.route).slice(-6)}); }
+
   // ---- 5b. 2.3.1 Save as a file: its own Prepare, then the copy. The page stays in the editor, at its place, with the picks (it went to the Upload
   // page, "delete the save on your PS5", also for somebody who only wanted a file); Send to PS5 still goes to Upload; a Prepare that failed copies nothing
   { const folder = 'C:\\Saves\\one', starts = of => () => { const x = of(), id = x.next(); Object.assign(x.S(), {job:{...x.S().job, id, kind:'patch', status:'running', stage:'patching', error:null}}); return {job:id}; };   // (as the engine: the task is there at once)

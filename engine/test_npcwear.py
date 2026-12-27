@@ -33,7 +33,7 @@ PART C, refused with no change: a full cache, a save without the cache, the data
   VIce's text there is another text), the piece's row in another slot, kits not in the game's text form, a broken
   clothing table, the item cap. 2.1.10: VIce's text of the jeans in 12..21 (a save written before) and, where it is on
   this PC, the owner's save of 2026-12-19 10:01 (the game's re-sort of it in entry 19): written again with ours there;
-  a cache of more than 23 entries with another text of the jeans in entry 23 or 24: cache_conflict, nothing written (the
+  a cache of more than 23 entries with another text of the jeans in entry 23 or 24: written again with ours there too (the
   exact text of ours there stays, 'kept'). 2.1.11 ROOM, built on a real save, every empty place 12..21 filled: records
   of ours nothing uses (read() counts them free; the jeans take the first, 'reused', named, the way back exact); all
   named by a saved outfit (free 0, no_cache_room); one named by nothing (that one is taken); such a record in entry 5,
@@ -57,7 +57,7 @@ PART C, refused with no change: a full cache, a save without the cache, the data
   the record stay_on ranks last gives its place, named: at_cap). ROOM's own cases are built at the
   cap (build(): no place after the last entry there), so ROOM alone decides them as before; one more case without the cap: the
   jeans after the last entry, no record of ROOM's touched. A record of ours past 22 in another of its texts (VIce's) is
-  written again there ('refreshed'); another text than ours past 22 is still cache_conflict.
+  written again there ('refreshed'), since 2026-12-27 whatever its text.
 PART D (2026-12-19, a saved outfit worn now): real saves where Jason wears a saved outfit, the owner's SARC0005 and SARC0000
   of session 20261219-014009 first: at least 10 take the jeans with every check of PART B (Save Doctor and the readers on
   four), Dook's whole outfit on one or more; real saves refused with 'saved_differs' and 'not_worn'. And the game's own
@@ -529,12 +529,11 @@ def full_check(tag, b, wants, look=None, deep=True):
     # the pieces go on (the asked order), each a piece's record as written, never more than CACHE_MAX entries. 2.1.17 CACHE ROOM
     # (both characters): the places of a longer cache's entries past 22 are places too (_spots): an empty one there is taken as an
     # empty place ('new'), a record of ours there that nothing uses as ROOM's ('reused'), by the same rules as in 12..21 (until then
-    # only 'refreshed' was written past 22); 0..11 and 22 never
+    # only 'refreshed' was written past 22); 0..11 and 22 never. 'refreshed' is the very piece's own record, whatever its text (2026-12-27)
     spots = list(range(12, 22)) + list(range(23, len(c1)))
     past = list(range(len(c1), len(c2)))
     check(len(c1) <= len(c2) <= max(len(c1), N.CACHE_MAX) and c1[22] == c2[22] and c1[:12] == c2[:12] and all(
-              (12 <= i < 22 or i > 22 and (by_at.get(i, {}).get('record') == 'refreshed' and N._ours(by_at[i]['kit'], c1[i])
-                                           or by_at.get(i, {}).get('record') in ('new', 'reused')))
+              (12 <= i < 22 or i > 22 and by_at.get(i, {}).get('record') in ('refreshed', 'new', 'reused'))
               and i in by_at and CL._kitid(c2[i]) == by_at[i]['kit']
               and ((c1[i] == N.BLANK and by_at[i]['record'] == 'new') or (CL._kitid(c1[i]) == by_at[i]['kit'] and by_at[i]['record'] == 'refreshed')
                    or (all(c1[j] != N.BLANK or j in changed for j in spots) and by_at[i]['record'] == 'reused'
@@ -753,8 +752,8 @@ def longer(*more):
 
 for pos, more in ((23, (recs[JEANS],)), (24, (N.BLANK, recs[JEANS]))):
     # 2.1.17 PAST ENTRY 22: this editor puts records past 22 itself now, so VIce's text of the jeans there (one of ours, as 2.1.9
-    # wrote it) is written again with ours in its place, 'refreshed', as in 12..21 (until 2.1.16: cache_conflict); another text
-    # than ours there is still cache_conflict (below)
+    # wrote it) is written again with ours in its place, 'refreshed', as in 12..21 (until 2.1.16: cache_conflict); 2026-12-27: and so is any
+    # other text of the same piece there (below: another tool's; until then cache_conflict)
     lb = longer(*more)
     lc = CL.worn_state(parts(lb)[1][parts(lb)[2]], 'jason')['cache'][1]
     got = full_check('C: a cache of %d entries, VIce\'s text of the jeans in entry %d' % (len(lc), pos), lb, [{'inv': 1, 'kit': JEANS}], deep=False)
@@ -763,8 +762,12 @@ for pos, more in ((23, (recs[JEANS],)), (24, (N.BLANK, recs[JEANS]))):
           and CL.worn_state(parts(ro_)[1][parts(ro_)[2]], 'jason')['cache'][1][pos] == W[JEANS],
           "C: a cache of %d entries, VIce's text of the jeans in entry %d: written again there with ours ('refreshed', 2.1.17)" % (len(lc), pos))
     lf = longer(*(more[:-1] + (recs[JEANS][:-1] + b' }',)))
-    check(refused(lambda: N.apply(lf, [{'inv': 1, 'kit': JEANS}])) == 'cache_conflict',
-          'C: a cache of %d entries, another text than ours of the jeans in entry %d: cache_conflict, nothing written' % (len(lc), pos))
+    got = full_check('C: a cache of %d entries, another tool\'s text of the jeans in entry %d' % (len(lc), pos), lf, [{'inv': 1, 'kit': JEANS}], deep=False)
+    rf_, rg_ = N.apply(lf, [{'inv': 1, 'kit': JEANS}])
+    fa, fb = (CL.worn_state(parts(x)[1][parts(x)[2]], 'jason')['cache'][1] for x in (lf, rf_))
+    check(got is True and [(p['record'], p['at']) for p in rg_[0]['pieces']] == [('refreshed', pos)] and fb[pos] == W[JEANS]
+          and [x for i, x in enumerate(fa) if i != pos] == [x for i, x in enumerate(fb) if i != pos],
+          "C: a cache of %d entries, another tool's text of the jeans in entry %d: written again there with ours, every other record as it was" % (len(lc), pos))
 lk = longer(N.BLANK, W[JEANS])
 ok_, lg = N.apply(lk, [{'inv': 1, 'kit': JEANS}])
 lc1, lc2 = (CL.worn_state(parts(x)[1][parts(x)[2]], 'jason')['cache'][1] for x in (lk, ok_))

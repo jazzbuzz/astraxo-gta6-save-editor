@@ -73,19 +73,35 @@ SPARE (2026-12-23): when 12..21 and past 22 hold npcwear.CACHE_MAX entries, a ne
 last (second records, then what is worn nowhere, body shape, skin details, small pieces, skin tone and tattoos; never the face or
 clothes worn, never a piece of the same Prepare): the game would throw that one out at its next save anyway. The log names it.
 
-MORE ROOM (2026-12-23, prepared and SWITCHED OFF: MORE_ROOM). Places 2..11 are the game's list of glasses as 12..21 is its list of hats;
-in the 559 real saves 7..11 are always empty (tools/ps5test/more_room.py). Two saves hint that the game keeps other pieces there too;
-the owner's PS5 test E3 decides it. With MORE_ROOM True: gather() takes OUR records (byte for byte npcwear's or the look writer's,
-CL.ALL_CACHE) out of 7..11 and puts them after the last entry, before any reader or writer sees the save, and order() puts the records
-that rank right after the ten (never a second record or one of a piece worn nowhere) back into the empty places 11, 10, 9, 8, 7. Never
-an entry of the game's own. With False every byte is as without it; a save written with True reads right with False (test_stay_on
-moreroom): a record in 7..11 is then simply one of the game's part to every reader.
+THE FOUND HATS (2026-12-27; players: "after playing the vest, the jeans, the face are gone"). What the 20 places 2..21 are: the drawing data of the
+10 glasses and 10 hats the player found in the street. ScriptOutfits e20d2759 (the item wheel) has a list of 10 rows for each: found hats
+7f201a24, found glasses 8a5f032a, item 0 = an empty row. Row j of the hats is place 12+j, row j of the glasses place 2+j: 1,108 of the 1,184
+filled rows of 482 real saves (the others are saves a tool changed).
+  The next one found takes the FIRST EMPTY ROW, and the game writes its data over whatever stands at that place: 33 of 33 times in these
+  saves (nothing was ever spared). Until 2.6.2 the piece missed most stood at 12: the first to go.
+  A place whose row is filled stays, also with another piece in it: the owner's PS5 kept it so over 20 copies of one save (row 0 the hat
+  ff3ca8a3, place 12 a head), and a player's step by step PS5 test (Superpouik, Save Garage's GitHub issue 636, 2026-12-23) lost exactly the
+  pieces whose rows were empty. The same test: with 10 of 10 the game takes no more hats; places 5..11 draw clothes too and keep them over a
+  save in the game and a restart; emptying the collection in the game empties these places, looks and clothes with them. What sits past 22 is
+  not drawn at all (the same issue, and 504 there).
+So order() gives the places from the BACK: the piece missed most at 21, then 20 ... 12, then 11 ... 2 (glasses take 11 ... 2 first, the game's
+own place for them). A place whose row names a hat he found that has no data any more comes before those (no find comes there); but after them
+when keep_on.py fills the empty rows beside our pieces (Trial, 'locked'), so that no hat can take any of the places: nobody knows what the game
+does at such a place when he puts that very hat on again. A row keep_on.py filled counts as an empty one here: the same Prepare twice gives the
+same places. A found hat keeps its place, or gets it back when an older version had moved it; only when more pieces are in use than places are
+left, the hat found last gives its own (never one that is worn). Pieces worn nowhere take what is left. A second record of a piece goes past
+22: the game would find that one first.
+MORE ROOM (2026-12-23, on since 2026-12-27: the test above is the proof it waited for). gather() takes our pieces out of 2..11 and puts them
+after the last entry, before any reader or writer sees the save, and order() seats them again; scatter() puts them back exactly for a
+character nobody touched. Ours there: a record of our own text, or a piece that is no shades, glasses or goggles (893 downloads:
+the game keeps nothing else there), so also what other tools put there; never the found glasses of a filled row. When the wheel can't be read nothing
+goes into 2..11.
 
-late() says which pieces worn now still sit past 22: they show, but may come off after the next save in the game (the page says so,
-by name, before Prepare and after it).
+late() says which pieces worn now still sit past 22: they go at the next save in the game (the page says so, by name, before Prepare and
+after it). open_places() says which have a place that the next hats or glasses found can take.
 
-Checked on the result: every other section byte for byte; in PlayerAppearance only that list, the same records, 0..11 and 22 in their
-places. 'verify_failed' otherwise, nothing written.
+Checked on the result: every other section byte for byte; in PlayerAppearance only that list, the same records, 0, 1, 22 and the game's own
+in 2..11 in their places. 'verify_failed' otherwise, nothing written.
 
 OVER THE NEXT SWAP (kept): with NPC B the character wore again what the own look wore before NPC A: glasses, a watch or shoes put on NPC A
 went away, and so did NPC clothes (Save Garage's look writer takes off every piece that is clothes of any look in his table, 91 of the 135
@@ -156,6 +172,16 @@ def changed(b0, b1):
         if (x and x[1]) != (y and y[1]):
             out.add(nth)
     return out
+
+
+def touched(b0, b1):
+    """{0, 1}: the characters of whom the two saves say something else: the look, what is worn, the saved outfits, the drawing data (their entry
+    in PlayerAppearance)."""
+    a, z = (s[1][s[5]] for s in (NW._sections(b0), NW._sections(b1)))
+    if a == z:
+        return set()
+    was, now = ({PA._hash(e['$key']): e for e in json.loads(t)[PA.CODE]['$0x%08x' % NW.SEC_LOOKS][PA.K_ENTS]} for t in (a, z))
+    return {nth for nth in (0, 1) if was.get(PA.PEDS[nth]) != now.get(PA.PEDS[nth])}
 
 
 # 2026-12-23 (review REVIEW1): looks whose clothes are their body although some of them have wardrobe places (the Demon's c0c41438 at
@@ -315,10 +341,10 @@ def _groups(nth, s, fresh=()):
     counts as worn (2026-12-22: Vicki's skin tone, a tattoo and her hair colour are in her base look only, not in the outfit worn)."""
     worn = [k for k, _ in s['worn'][1]]
     have, ways = set(worn) | s.get('body', set()), dict(s['worn'][1])
-    def slot(k):                                      # (2026-12-24 ANY PIECE: a piece just picked with no wardrobe row: the slot of its place)
-        x = s['slots'].get(int(k, 16))
-        if x or k not in fresh:
-            return '%08x' % (x or 0)
+    def slot(k):                                      # (ANY PIECE, a piece with no wardrobe row: the slot of its place. 2026-12-24 one just picked,
+        x = s['slots'].get(int(k, 16))                # 2026-12-27 any one: a vest, a helmet or boots another tool put on ranked after everything)
+        if x:
+            return '%08x' % x
         import anywear
         return anywear.slot(k) or '00000000'
     shoes, top = _shoes(worn, slot), any(slot(k) in KINDS[1:4] for k in worn)
@@ -397,19 +423,26 @@ _DRAW = re.compile(rb'"\$0x41acf8eb":\s*(?:\{"\$data":\s*)?"0x([0-9a-f]{16})"')
 
 
 def small(b, nth):
-    """None while one of the 10 places is free for character nth (empty, a piece not worn now, a second record); else a test (kit, its
-    way of wearing, its drawing record) for the kits of a look that stand after the clothes (groups 3 to 6 of the module text): with the
-    10 places taken the game drops those first, and the look put on once more would lose them again (characters._dropped)."""
-    s = next((s for _, s in _states(b, (nth,))[1]), None)
+    """None while the places of character nth are not all taken by pieces in use (12..21, and since 2026-12-27 those of 2..11 the game leaves
+    empty); else a test (kit, its way of wearing, its drawing record) for the kits of a look that stand after the clothes (groups 3 to 6
+    of the module text): with the places taken the game drops those first, and the look put on once more would lose them again
+    (characters._dropped)."""
+    (ents, secs, *_), states = _states(b, (nth,))
+    s = next((s for _, s in states), None)
     if s is None:
         return None
+    wheel = found(ents, secs).get(nth) if MORE_ROOM else None
+    s = dict(s, cache=(s['cache'][0], _lifted(s['cache'][1], wheel)[0]))
     old, (group, worn), twice = s['cache'][1], _groups(nth, s), _twice(s)
-    if any(old[i] == BLANK or i in twice or group[NW._kitid(old[i])][0] == 7 for i in ZONE):
+    ranks = sorted(group[NW._kitid(old[i])] for i in NW._spots(old) if old[i] != BLANK and i not in twice)
+    ranks = [r for r in ranks if r[0] < 7]
+    places = len(HATS) + (sum(old[i] == BLANK for i in GLASSES) if wheel else 0)
+    if len(ranks) < places:
         return None
     import characters as C
     slot = lambda k: '%08x' % s['slots'].get(int(k, 16), 0)                                     # noqa: E731
     face = FACE if _shoes(worn, slot) else FACE | {'feet'}
-    top, last = any(slot(k) in KINDS[1:4] for k in worn), max(group[NW._kitid(old[i])] for i in ZONE)
+    top, last = any(slot(k) in KINDS[1:4] for k in worn), ranks[places - 1]
 
     def test(k, state, entry=None):
         if k in COSTUME:                              # (a demon's piece that ranks after all ten in the places: they would keep it out again)
@@ -419,16 +452,22 @@ def small(b, nth):
 
 
 def _states(b, who):
-    """[(nth, npcwear._state)] of the characters whose drawing list this may order: read whole, the outfit worn is 9d26590d."""
+    """[(nth, npcwear._state)] of the characters whose drawing list this may order: read whole. 'worn': the pieces of the outfit worn
+    (9d26590d), and where the character wears a saved outfit or clothes for the moment (until 2026-12-27 such a character was left out) those
+    of both outfits the pointers name too."""
     ents, secs, gaps, head, tail, ia, ii = NW._sections(b)
     out = []
     for nth in who:
         try:
             s = NW._state(secs[ia], secs[ii], nth)
+            if s['ptr'] != (WORN, WORN):
+                on = dict(s['worn'][1])
+                for key in dict.fromkeys(reversed(s['ptr'])):                                    # (the outfit it goes back to, then the one on now)
+                    on.update(NW._record_kits(secs[ia], WHO[nth], key) or () if key not in (None, WORN) else ())
+                s = dict(s, worn=(s['worn'][0], list(on.items())))
         except NW.NpcWearError:
             continue
-        if s['ptr'] == (WORN, WORN):
-            out.append((nth, dict(s, body=_body(secs[ia], nth), saved=_saved(secs[ia], nth))))
+        out.append((nth, dict(s, body=_body(secs[ia], nth), saved=_saved(secs[ia], nth))))
     return (ents, secs, gaps, head, tail, ia), out
 
 
@@ -451,45 +490,84 @@ def _saved(t, nth):
         return set()
 
 
-def _best(s, group):
-    """The entries of a drawing list in the order of the module text (as they are when nothing moves). 2026-12-23: one order for one set
-    of records, whatever way they came (by rank, then by kit): a part taken off gives the look exactly back, and one Prepare gives the
-    same as two (test_look_parts F: with LEAN the writers left the same records in other places). Nothing moves when nothing must."""
+def ranks(nth, s, wheel, fresh=()):
+    """_groups' {kit: (group, place in it)} of all records of ours, those in the places 2..11 too. wheel: found() of the character."""
+    return _groups(nth, dict(s, cache=(s['cache'][0], _lifted(s['cache'][1], wheel)[0])), fresh)[0]
+
+
+def _seats(s, group, rows, fills=frozenset(), locked=None):
+    """The entries of a drawing list (gathered) in the order of the module text, THE FOUND HATS. rows: found() of the character, {} when the
+    wheel can't be read (then every row counts as empty and nothing goes into 2..11); fills: the hats keep_on.py fills rows with; locked: whether
+    it fills the empty rows now (None: as they are, it did when one holds such a hat). One order for
+    one set of records, whatever way they came (by rank, then by kit): a part taken off gives the look exactly back, and one Prepare gives the
+    same as two (test_look_parts F). A list without a piece of ours in use stays as it is."""
     old, twice = s['cache'][1], _twice(s)
-    full = sorted((i for i in NW._spots(old) if old[i] != BLANK), key=lambda i: ((8, 0) if i in twice else group[NW._kitid(old[i])], NW._kitid(old[i]), i))
-    if not [i for i in full[:len(ZONE)] if i >= CACHE_N]:
-        return old                                    # everything that ranks in the ten sits there: nothing moves (a part's way back
-    zone = [old[i] for i in full[:len(ZONE)]]         # keeps its places: test_look_parts F, a beard of another on a street look)
-    new = list(old[:ZONE[0]]) + zone + [BLANK] * (len(ZONE) - len(zone)) + [old[CACHE_N - 1]] + [old[i] for i in full[len(ZONE):]]
-    return old if new == list(old) else new
+    at = {i: NW._kitid(old[i]) for i in NW._spots(old) if old[i] != BLANK and i not in twice}
+    rank = lambda i: group[at[i]]                                                                # noqa: E731
+    mine = {}                                         # {place: the entry of the found hat (glasses) its row names}: there, or moved away by a tool
+    for p in (*HATS, *(p for p in GLASSES if old[p] == BLANK)):
+        k = rows.get(p)
+        i = k and next((i for i in (p, *at) if at.get(i) == k and i not in mine.values()), None)
+        if i:
+            mine[p] = i
+    rest = sorted((i for i in at if i not in mine.values()), key=lambda i: (rank(i), at[i], i))
+    used = [i for i in rest if rank(i)[0] < 7]
+    if not used:
+        return old
+    ten = [p for p in GLASSES if rows and old[p] == BLANK]
+    worn = {k for k, _ in s['worn'][1]}
+    for p in sorted(mine, key=lambda p: (at[mine[p]] in s.get('saved', ()), -p)):                # (one no saved outfit has gives its place first)
+        if len(HATS) + len(ten) - len(mine) >= len(used):
+            break
+        if at[mine[p]] not in worn:
+            rest.append(mine.pop(p))
+    locked = any(k in fills for k in rows.values()) if locked is None else locked
+    gone = lambda p: bool(rows.get(p)) and rows[p] not in fills                                  # noqa: E731 (a hat he found, its data is not there)
+    safe = lambda places: sorted((p for p in places if p not in mine), key=lambda p: (gone(p) == locked, -p))      # noqa: E731
+    hats, glasses, new, past = safe(HATS), safe(ten), list(old[:CACHE_N]), []
+    for p in (*HATS, *ten):
+        new[p] = old[mine[p]] if p in mine else BLANK
+    for i in used + [i for i in rest if i not in used]:                  # (the pieces in use first)
+        room = glasses if D.place(at[i]) in SHADES and glasses else hats or glasses
+        if room:
+            new[room.pop(0)] = old[i]
+        else:
+            past.append(i)
+    return new + [old[i] for i in past] + [old[i] for i in sorted(twice)]
 
 
-def order(b, who=(0, 1), before=None):
+def order(b, who=(0, 1), before=None, locked=None):
     """b with the drawing lists of the characters who in the order of the module text -> (new bytes, [{'inv', 'who', 'in': [the kits
-    that got one of the 10 places], 'out': [the kits that gave one up]}]). Nothing to move: (b, []). npcwear.NpcWearError otherwise.
-    before (2026-12-24 ANY PIECE, FRESH): the save as the Prepare started from it: the pieces worn now that were not worn there are the
-    newest picks; among the clothes they get the ten places first (the game keeps those at its next save, the rest past 22 goes)."""
+    that got one of the places the game keeps], 'out': [the kits that gave one up]}]). Nothing to move: (b, []). npcwear.NpcWearError
+    otherwise. before (2026-12-24 ANY PIECE, FRESH): the save as the Prepare started from it: the pieces worn now that were not worn there
+    are the newest picks; among the clothes they get the best places. locked {nth: _seats' locked}, where the caller knows it."""
     (ents, secs, gaps, head, tail, ia), states = _states(b, who)
+    rows = found(ents, secs) if MORE_ROOM else {}
     fresh = _fresh(before, b) if before is not None else {}
     edits, log, want = [], [], {}
     for nth, s in states:
-        span, old = s['cache']
-        group = _groups(nth, s, fresh.get(nth, ()))[0]
-        new = _best(s, group)
-        new = _more(s, group, new) if MORE_ROOM else new                                         # (module text, MORE ROOM)
-        if new is old or list(new) == list(old):
+        (span, old), wheel = s['cache'], rows.get(nth, {})
+        s = dict(s, cache=(span, _lifted(old, wheel)[0]))
+        new = _seats(s, _groups(nth, s, fresh.get(nth, ()))[0], wheel, _fills(nth), (locked or {}).get(nth))
+        if list(new) == list(old) or new is s['cache'][1]:        # (no piece of ours in use: the list stays as it is in the file)
             continue
-        kits = lambda e: {NW._kitid(e[i]) for i in ZONE if e[i] != BLANK}                       # noqa: E731
+        kits = lambda e: {NW._kitid(e[i]) for i in (*GLASSES, *HATS) if e[i] != BLANK}          # noqa: E731
         edits.append((span[0], span[1], b'[' + b','.join(new) + b']'))
-        want[nth] = new
+        want[nth] = (old, new)
         log.append({'inv': nth, 'who': WHO[nth], 'in': sorted(kits(new) - kits(old)), 'out': sorted(kits(old) - kits(new))})
     if not edits:
         return b, []
     secs2 = list(secs)
     secs2[ia] = M._splice(secs[ia], edits)
     out = M._rebuild(head, [list(e) for e in ents], secs2, gaps, tail)
-    _verify(b, out, want, ia)
+    _verify(b, out, want, ia, edits, rows)
     return out, log
+
+
+def _fills(nth):
+    """{kit}: the hats and glasses keep_on.py fills the rows of character nth with."""
+    import keep_on
+    return frozenset(k for some in keep_on.FILL[nth].values() for k in some)
 
 
 def _fresh(before, b):
@@ -502,9 +580,9 @@ def _fresh(before, b):
         return {}
 
 
-def _verify(b, out, want, ia, gathered=False, force=False):
-    """The module text, Checked on the result. MORE ROOM: an empty place of 7..11 may take one of our records (order), or give one of
-    ours back (gathered)."""
+def _verify(b, out, want, ia, edits, rows):
+    """The module text, Checked on the result: the same records, each one byte for byte; 0, 1, 22 and the game's own of 2..11 (all but
+    _guest's) in their places; the rest of the section byte for byte, and what is read back is what was planned."""
     e1, s1, *_ = M._load(b)
     try:
         e2, s2, *_ = M._load(out)
@@ -512,18 +590,24 @@ def _verify(b, out, want, ia, gathered=False, force=False):
         raise NW.NpcWearError('verify_failed', 'load')
     if [e[0] for e in e1] != [e[0] for e in e2] or any(x != y for k, (x, y) in enumerate(zip(s1, s2)) if k != ia):
         raise NW.NpcWearError('verify_failed', 'sections')
+    for nth, (old, new) in want.items():
+        free = {i for i in GLASSES if rows.get(nth) and (old[i] == BLANK or _guest(i, old[i], rows[nth]))}
+        full = lambda es: sorted(e for e in es if e != BLANK)                                   # noqa: E731
+        if full(new) != full(old) or len(new) < CACHE_N or any(new[i] != old[i] for i in (*range(12), CACHE_N - 1) if i not in free):
+            raise NW.NpcWearError('verify_failed', 'order')
+    at = to = 0
+    for a, z, text in sorted(edits):
+        if s2[ia][to:to + a - at + len(text)] != s1[ia][at:a] + text:
+            raise NW.NpcWearError('verify_failed', 'text')
+        at, to = z, to + a - at + len(text)
+    if s2[ia][to:] != s1[ia][at:]:
+        raise NW.NpcWearError('verify_failed', 'text')
     try:
         exp, got = json.loads(s1[ia]), json.loads(s2[ia])
-        for nth, new in want.items():
-            old = CL.worn_state(s1[ia], WHO[nth])['cache'][1]
-            fixed = lambda i: new[i] == old[i] or (MORE_ROOM or force) and i in EXTRA and (                       # noqa: E731
-                ours(NW._kitid(old[i]), old[i]) and new[i] == BLANK if gathered else old[i] == BLANK and ours(NW._kitid(new[i]), new[i]))
-            if CL.worn_state(s2[ia], WHO[nth])['cache'][1] != new or not all(fixed(i) for i in (*range(12), 22)) \
-                    or sorted(e for e in new if e != BLANK) != sorted(e for e in old if e != BLANK) or len(new) > len(old) + (len(EXTRA) if gathered else 0):
-                raise NW.NpcWearError('verify_failed', 'order')
+        for nth, (_, new) in want.items():
             ent = next(e for e in exp[PA.CODE]['$0x%08x' % NW.SEC_LOOKS][PA.K_ENTS] if PA._hash(e['$key']) == PA.PEDS[nth])
             ent[PA.K_HEAD] = [json.loads(x) for x in new]
-    except (KeyError, IndexError, TypeError, ValueError, StopIteration, fl.FeatureError):
+    except (KeyError, IndexError, TypeError, ValueError, StopIteration):
         raise NW.NpcWearError('verify_failed', 'read')
     if exp != got:
         raise NW.NpcWearError('verify_failed', 'parsed')
@@ -536,7 +620,8 @@ def same(b0, b1, looks=False):
     if b0 == b1:
         return True
     try:
-        (e1, s1, *_), (e2, s2, *_) = M._load(b0), M._load(b1)
+        was, now = b0, b1
+        (e1, s1, *_), (e2, s2, *_) = M._load(gather(b0)[0]), M._load(gather(b1)[0])              # (2026-12-27: our pieces in 2..11 count as those in 12..21)
         ia = M._sec(e1, NW.SEC_LOOKS)
         if [e[0] for e in e1] != [e[0] for e in e2] or any(x != y for k, (x, y) in enumerate(zip(s1, s2)) if k != ia):
             return False
@@ -551,78 +636,138 @@ def same(b0, b1, looks=False):
                         r[PA.K_KITS] = sorted(json.dumps(x, sort_keys=True) for x in r[PA.K_KITS])
                 head = [json.dumps(x, sort_keys=True) for x in ent[PA.K_HEAD]]
                 ent[PA.K_HEAD] = [head[:12], head[22:23], sorted(x for x in head[12:22] + head[23:] if x != _BLANK and x not in gone)]
-        return a == z and [{k['kit'] for k in x['late']} for x in late(b0)] == [{k['kit'] for k in x['late']} for x in late(b1)]
+        return a == z and [{k['kit'] for k in x['late']} for x in late(was)] == [{k['kit'] for k in x['late']} for x in late(now)]
     except (KeyError, IndexError, TypeError, ValueError, fl.FeatureError, M.SaveError):
         return False
 
 
 _BLANK = json.dumps(json.loads(BLANK), sort_keys=True)
 
-MORE_ROOM = False                                     # (module text, MORE ROOM: True only once the owner's PS5 test E3 proves it)
-EXTRA = (11, 10, 9, 8, 7)                             # the empty end of the game's list of glasses, from the back
+MORE_ROOM = True                                      # (module text, MORE ROOM: proven on 2026-12-23, on since 2026-12-27; False: nothing goes into 2..11)
+GLASSES, HATS = range(2, 12), range(12, 22)           # the places of the 10 glasses and the 10 hats the player found
+FOUND = (('7f201a24', HATS), ('8a5f032a', GLASSES))   # their lists on the item wheel: row j is the j-th of these places
+SHADES = frozenset(NW.THEIRS[1:])                     # the game's places of shades, glasses and goggles
+
+
+def found(ents, secs):
+    """{nth: {place 2..21: the kit of the hat or glasses the player found there, '' for an empty row (also when the character has no such
+    list yet)}}; {} when the item wheel is not laid out as known."""
+    import maskwheel as MW
+    try:
+        rows, _ = MW._parse(secs[M._sec(ents, MW.SEC)])
+    except (MW.MaskWheelError, M.SaveError, IndexError, ValueError):
+        return {}
+    out = {}
+    for who, nth in MW.NTH.items():
+        out[nth] = {}
+        for cat, places in FOUND:
+            run = [r[MW.K_ITEM] for r in rows if r[MW.K_INV] == MW.INV[who] and r[MW.K_CAT] & MW.MASK == int(cat, 16)]
+            if len(run) not in (0, len(places)):
+                return {}
+            out[nth].update((p, '%08x' % (v & MW.MASK) if v else '') for p, v in zip(places, run or [0] * len(places)))
+    return out
 
 
 def ours(kit, entry):
-    """Whether a drawing record is byte for byte one of ours: npcwear's (in any text it accepts) or the look writer's (CL.ALL_CACHE)."""
+    """Whether a drawing record is byte for byte one of ours: the look writer's (CL.ALL_CACHE) or npcwear's (in any text it accepts)."""
     if entry is None or entry == BLANK:
         return False
-    if bytes(entry) == CL.ALL_CACHE.get(kit):
-        return True
-    try:
-        return kit in NW.PIECES and NW._ours(kit, bytes(entry))
-    except KeyError:
+    return bytes(entry) == CL.ALL_CACHE.get(kit) or NW._ours(kit, bytes(entry))
+
+
+def _guest(i, entry, rows):
+    """Whether the record at place i of 2..11 is a piece somebody put there (module text, MORE ROOM), not the game's own glasses."""
+    if entry == BLANK or not rows:
         return False
+    k = NW._kitid(entry)
+    return rows.get(i) != k and (D.place(k) not in SHADES or ours(k, entry))
 
 
-def gather(b, who=(0, 1), force=False):
-    """MORE ROOM: b with our records out of 7..11, after the last entry (BLANK left there) -> (new bytes, [{'inv', 'who', 'out': [kits]}]).
-    With MORE_ROOM False (and not force), or nothing of ours there: (b, []). force: also with the switch off, for a save written while it
-    was on (characters.read's "again" reads such a save right only after it: test_stay_on moreroom). npcwear.NpcWearError('verify_failed')
-    when the result is not exactly that."""
-    if not (MORE_ROOM or force):
+def _lifted(old, wheel):
+    """(the entries with our pieces of 2..11 after the last one, BLANK in their places; those places). wheel: found() of the character."""
+    move = [i for i in GLASSES if MORE_ROOM and len(old) >= CACHE_N and _guest(i, old[i], wheel)]
+    return ([BLANK if i in move else e for i, e in enumerate(old)] + [old[i] for i in move] if move else old), move
+
+
+def gather(b, who=(0, 1)):
+    """MORE ROOM: b with our pieces out of 2..11, after the last entry (BLANK left there) -> (new bytes, [{'inv', 'who', 'out': [kits],
+    'from': [(place, record)]}]): scatter() is the way back. Nothing of ours there, or a wheel that can't be read: (b, []); a character whose
+    looks can't be read whole (order() leaves that list alone) is left as it is too."""
+    if not MORE_ROOM:
         return b, []
     ents, secs, gaps, head, tail, ia, ii = NW._sections(b)
-    edits, log, want = [], [], {}
+    rows, edits, log = found(ents, secs), [], []
     for nth in who:
         try:
-            s = NW._state(secs[ia], secs[ii], nth)
-        except NW.NpcWearError:
+            span, old = CL.worn_state(secs[ia], WHO[nth])['cache']
+            new, move = _lifted(old, rows.get(nth))
+            if move:
+                NW._state(secs[ia], secs[ii], nth)
+        except (KeyError, IndexError, TypeError, ValueError, fl.FeatureError, NW.NpcWearError):
             continue
-        span, old = s['cache']
-        if len(old) < CACHE_N:
-            continue
-        move = [i for i in sorted(EXTRA) if ours(NW._kitid(old[i]), old[i])]
-        if not move:
-            continue
-        new = [BLANK if i in move else e for i, e in enumerate(old)] + [old[i] for i in move]
-        edits.append((span[0], span[1], b'[' + b','.join(new) + b']'))
-        want[nth] = new
-        log.append({'inv': nth, 'who': WHO[nth], 'out': [NW._kitid(old[i]) for i in move]})
+        if move:
+            edits.append((span[0], span[1], b'[' + b','.join(new) + b']'))
+            log.append({'inv': nth, 'who': WHO[nth], 'out': [NW._kitid(old[i]) for i in move], 'from': [(i, bytes(old[i])) for i in move]})
     if not edits:
         return b, []
     secs2 = list(secs)
     secs2[ia] = M._splice(secs[ia], edits)
-    out = M._rebuild(head, [list(e) for e in ents], secs2, gaps, tail)
-    _verify(b, out, want, ia, gathered=True, force=force)
-    return out, log
+    return M._rebuild(head, [list(e) for e in ents], secs2, gaps, tail), log
 
 
-def _more(s, group, new):
-    """MORE ROOM: the list new with the records that rank right after the ten in the empty places 11, 10, 9, 8, 7 (only ours, never a
-    second record or one of a piece worn nowhere)."""
-    if not MORE_ROOM or len(new) <= CACHE_N:
-        return new
-    twice = _twice(dict(s, cache=(s['cache'][0], list(new))))
-    free = [i for i in EXTRA if new[i] == BLANK]
-    rank = lambda i: group.get(NW._kitid(new[i]), (7, 0))                                       # noqa: E731
-    come = sorted((i for i in range(CACHE_N, len(new)) if i not in twice and rank(i)[0] < 7 and ours(NW._kitid(new[i]), new[i])),
-                  key=lambda i: (rank(i), NW._kitid(new[i]), i))
-    if not free or not come:
-        return new
-    out = list(new)
-    for j, i in zip(free, come):
-        out[j], out[i] = new[i], None
-    return out[:CACHE_N] + [e for e in out[CACHE_N:] if e is not None]
+def scatter(b, moved, who=(0, 1)):
+    """The way back of gather (its log) for the characters who: each record that still waits past 22 stands at its place in 2..11 again
+    while that is empty. A list nobody touched since is the one of before, byte for byte."""
+    if not any(x['inv'] in who for x in moved):
+        return b
+    ents, secs, gaps, head, tail, ia, ii = NW._sections(b)
+    edits = []
+    for x in moved:
+        if x['inv'] not in who:
+            continue
+        span, old = CL.worn_state(secs[ia], WHO[x['inv']])['cache']
+        new = list(old)
+        for i, e in reversed(x['from']):
+            at = next((j for j in range(len(new) - 1, CACHE_N - 1, -1) if bytes(new[j]) == e), None)
+            if at is not None and new[i] == BLANK:
+                new[i] = new.pop(at)
+        if new != list(old):
+            edits.append((span[0], span[1], b'[' + b','.join(new) + b']'))
+    if not edits:
+        return b
+    secs2 = list(secs)
+    secs2[ia] = M._splice(secs[ia], edits)
+    return M._rebuild(head, [list(e) for e in ents], secs2, gaps, tail)
+
+
+def gathered(b):
+    """gather(b)'s bytes for a reader; b itself when the save can't be read."""
+    try:
+        return gather(b)[0]
+    except (NW.NpcWearError, M.SaveError, fl.FeatureError):
+        return b
+
+
+def open_places(b, who=(0, 1)):
+    """[{'inv', 'who', 'pieces' (how many pieces of ours in use have one of the places 2..21), 'open': [{'at', 'kit'}] (those whose row on the
+    wheel is empty: the next hats or glasses found take them, the first of each list first), 'left' (rows still empty, both lists)}];
+    [] when the wheel can't be read (nothing is known then)."""
+    try:
+        (ents, secs, *_), states = _states(b, who)
+        rows = found(ents, secs)
+    except (NW.NpcWearError, M.SaveError, fl.FeatureError):
+        return []
+    out = []
+    for nth, s in states:
+        if not rows.get(nth):
+            return []
+        old = s['cache'][1]
+        group = ranks(nth, s, rows[nth])
+        at = [(i, NW._kitid(old[i])) for i in (*GLASSES, *HATS) if old[i] != BLANK]
+        at = [(i, k) for i, k in at if rows[nth][i] != k and group.get(k, (7, 0))[0] < 7 and (i in HATS or _guest(i, old[i], rows[nth]))]
+        out.append({'inv': nth, 'who': WHO[nth], 'pieces': len(at), 'open': [{'at': i, 'kit': k} for i, k in at if not rows[nth][i]],
+                    'left': sum(not v for v in rows[nth].values())})
+    return out
 
 
 # ---- LEAN (module text)
@@ -765,16 +910,18 @@ def _said(k, group, who):
 
 
 def late(b, who=(0, 1)):
-    """[{'inv', 'who', 'free' (places 12..21 still empty), 'late': [{'kit', 'group' (1..6, the module text), 'role', 'name', 'place', 'seen' (_said)}]}]: the
+    """[{'inv', 'who', 'free' (places 2..21 still empty), 'late': [{'kit', 'group' (1..6, the module text), 'role', 'name', 'place', 'seen' (_said)}]}]: the
     pieces each character wears now, or has in a look record, whose drawing record sits past place 22 (they may come off after the next
     save in the game, out of every look record too). role: characters._role, 'tattoo' for other people's sets; a record of a look that no
     list names and that draws no shape of its own is 'overlay' (a skin detail: SAY), one with a shape '' (clothes of the look)."""
     out = []
-    for nth, s in _states(b, who)[1]:
+    (ents, secs, *_), states = _states(b, who)
+    wheel = found(ents, secs) if MORE_ROOM else {}
+    for nth, s in states:
         old, (group, worn) = s['cache'][1], _groups(nth, s)
         ids, have = [NW._kitid(e) for e in old], set(worn) | s['body']
         rows = [dict({'kit': k, 'group': group[k][0], 'role': _role(nth, k) or ('overlay' if group[k][0] == 5 else ''), 'name': (NW.PIECES.get(k) or {}).get('name') or COSTUME.get(k, (0, ''))[1]},
                      **_said(k, group[k], WHO[nth]))
                 for i, k in enumerate(ids) if i >= CACHE_N and k in have and k not in ids[:CACHE_N]]
-        out.append({'inv': nth, 'who': WHO[nth], 'free': sum(old[i] == BLANK for i in ZONE), 'late': sorted(rows, key=lambda r: r['group'])})
+        out.append({'inv': nth, 'who': WHO[nth], 'free': sum(old[i] == BLANK for i in (*(GLASSES if wheel.get(nth) else ()), *HATS)), 'late': sorted(rows, key=lambda r: r['group'])})
     return out

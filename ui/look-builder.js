@@ -50,7 +50,8 @@
   // 18+ switch is on): nude, naked, stripper, pasties, topless never; thongs, G-strings and lingerie only with NpcData's 18+ switch on
   const ADULT_NEVER = /\b(nud(e|ist)|naked|strip(per|tease)|pasties|topless)\b/i, ADULT_18 = /\b(g-?string|thong(?!\s+(?:flip|sandal))|lingerie)\b/i;
   const adultOn = () => window.NpcData?.adult?.() === true;
-  const ADULT = Object.freeze({test:s=>ADULT_NEVER.test(s) || (!adultOn() && ADULT_18.test(s))});
+  const adultWas = new Map();      // (2026-12-27 SMOOTH: a name is looked at once: 2 never, 1 with the switch on, 0 always)
+  const ADULT = Object.freeze({test:s=>{ let k = adultWas.get(s); if (k === undefined) { if (adultWas.size > 60000) adultWas.clear(); adultWas.set(s, k = ADULT_NEVER.test(s) ? 2 : ADULT_18.test(s) ? 1 : 0); } return k === 2 || (k === 1 && !adultOn()); }});
   // 2026-12-24: a piece of the big list is 18+ by its card's own mark (a name like "Nudist costume piece" is a plain swimsuit there), all others by their words
   const grown = (id, state) => !!window.NpcData?.grown?.(id, state);      // (an 18+ piece of the list: known by its code also while the switch is off)
   const clean18 = a => !adultOn() && grown(a.id, a.state) ? false : a.card ? !(a.card.flags & 1) || adultOn() : a.adult ? adultOn() : !ADULT.test(a.name || '');
@@ -294,6 +295,7 @@
   const OC = () => window.OutfitCatalog || null;
   const onPage = h => !!h.find?.('#lkb-app');
   const paint = h => { if (!h.paint?.()) h.render(); };
+  const arrived = h => { if (h.soon) h.soon(); else paint(h); };   // 2026-12-27 SMOOTH: a list came from the engine: drawn with the others that come in the same moment (app.js drawSoon)
   // clothes: the Fitting room's answer for one character, opened by its catalogue (colours, collections, Surprise me)
   function wearData(h, n) {
     const x = S.wear[n], sel = h.selected();
@@ -308,7 +310,7 @@
         me.d = withNpc(d); me.C = withParts(OC()?.open(me.d, {}) || null); me.loading = false;
         LWR()?.seats?.(me.d?.wear?.seats); window.NpcData?.parts?.(h);   // 2026-12-24 (what goes together, as the engine has it; the big list, once)
       } catch (e) { if (S.wear[n] !== me) return; me.loading = false; me.error = String(e?.detail || e?.code || e); }
-      if (onPage(h)) paint(h);
+      if (onPage(h)) arrived(h);
     })();
     return me;
   }
@@ -440,12 +442,15 @@
     if (S.lp && S.lp.for === h.selected()) return S.lp;
     if (!S.lpWait) {
       const sel = h.selected();
-      S.lpWait = L.ensure(h.lpHost()).then(r=>{ S.lpWait = null; if (h.selected() !== sel) return; S.lp = {for:sel, d:r?.data || null, error:r?.error || ''}; if (onPage(h)) paint(h); },
-        ()=>{ S.lpWait = null; S.lp = {for:sel, d:null, error:'failed'}; if (onPage(h)) paint(h); });
+      S.lpWait = L.ensure(h.lpHost()).then(r=>{ S.lpWait = null; if (h.selected() !== sel) return; S.lp = {for:sel, d:r?.data || null, error:r?.error || ''}; if (onPage(h)) arrived(h); },
+        ()=>{ S.lpWait = null; S.lp = {for:sel, d:null, error:'failed'}; if (onPage(h)) arrived(h); });
     }
     return null;
   }
-  const lpOffer = (h, n, kind) => (lpData(h)?.d?.offer?.[WHO_KEY[n]] || []).filter(e=>e && e.kind === kind && typeof e.id === 'string' && Array.isArray(e.names) && !ADULT.test(e.names.join(' ')));
+  // 2026-12-27 SMOOTH: one list a kind, made once for the answer it comes from (and for the 18+ switch); it was sorted out anew for every single tattoo of the page
+  const lpMade = new WeakMap();
+  const lpOffer = (h, n, kind) => { const L = lpData(h)?.d?.offer?.[WHO_KEY[n]]; if (!L) return []; let M = lpMade.get(L); if (!M) lpMade.set(L, M = new Map()); const key = kind + (adultOn() ? '+' : '') + L.length;
+    let got = M.get(key); if (!got) M.set(key, got = Object.freeze(L.filter(e=>e && e.kind === kind && typeof e.id === 'string' && Array.isArray(e.names) && !ADULT.test(e.names.join(' '))))); return got; };
   // 2026-12-23 SHELF (engine look_parts ONE BY ONE, tattoo_places.py): the tattoos and the make-up of others by what the game says they are
   // (e.what), from both kinds (the kind only says how a piece is written: Lucia's 'tattoos' are make-up, her tattoos are kind 'skin'). A set
   // of 2+ pieces also comes piece by piece (one kit each). l.sets[kind] stays as it was (saved looks and codes keep working)
@@ -460,7 +465,10 @@
   }
   const lpSort = e => e.what === 'tattoo' ? 'tattoo' : e.what === 'makeup' ? 'makeup' : 'mark';
   const lpInk = (h, n, what) => SET_KINDS.filter(k=>(k === 'nails') === (what === 'nails')).flatMap(k=>lpOffer(h, n, k)).filter(e=>Array.isArray(e.kits) && e.kits.length && (what === 'nails' || (what === 'makeup' ? lpSort(e) === 'makeup' : lpSort(e) !== 'makeup')));   // (COSFIG: long nails only in their own slot)
-  const lpSetsOf = (h, n, e) => e.kits?.length === 1 ? lpOffer(h, n, e.kind).filter(x=>x.kits?.length > 1 && x.kits.includes(e.kits[0])) : [];
+  const lpIndex = new WeakMap(), NO_SETS = Object.freeze([]);      // (2026-12-27 SMOOTH: the sets by their pieces, made once for a list; before, every card went through all of them)
+  const lpSetsOf = (h, n, e) => { if (e.kits?.length !== 1) return NO_SETS; const L = lpOffer(h, n, e.kind); let M = lpIndex.get(L);
+    if (!M) { lpIndex.set(L, M = new Map()); for (const x of L) if (x.kits?.length > 1) for (const k of new Set(x.kits)) if (M.has(k)) M.get(k).push(x); else M.set(k, [x]); }
+    return M.get(e.kits[0]) || NO_SETS; };
   const lpSingles = (h, n, set) => (set.kits || []).map(k=>lpOffer(h, n, set.kind).find(x=>x.kits?.length === 1 && x.kits[0] === k)).filter(Boolean);
   const lpPicked = (l, e) => !!l.sets?.[e.kind]?.includes(e.id);
   const lpCover = (h, n, l, e) => lpSetsOf(h, n, e).find(x=>lpPicked(l, x)) || null;          // a single piece that is part of a picked set
@@ -750,6 +758,35 @@
   // every slot of a character: {key, sec, label, kind, view, tiles?}; wardrobe slots by the catalogue's own kinds
   // 2026-12-23 Custom Build: the big list's places joined with these (ui/npc-places.js merge; without its data: these alone)
   const slots = (h, n) => once('slots|' + n, ()=>{ const L = slots0(h, n); return window.NpcPlaces?.merge?.(API, h, n, L) || L; });
+  // 2026-12-27 SMOOTH: the places of the clothes, sorted out of 1,000 styles twice at every drawing: worked out again only when something they hang on changes (offerV: the costume
+  // chip, a search, what is worn; 18+; the language). Each caller gets its own copies
+  const slotsWas = new WeakMap();
+  function clothesSlots(h, n, X) {
+    const sig = JSON.stringify([n, h.lang?.() || '', !!S.costume, !!String(S.q || '').trim(), adultOn(), S.n, (S.look?.[S.n]?.wear || []).map(k=>k[0])]); let was = slotsWas.get(X);
+    if (was?.sig !== sig) slotsWas.set(X, was = {sig, list:clothesSlots0(h, n, X)});
+    return was.list.map(s=>({...s}));
+  }
+  function clothesSlots0(h, n, X) {
+    const seen = new Map(), no = new Map();
+    for (const t of X.order) {
+      // 2026-12-23 SHELF (EVERYTHING-1/14, #35): the colours that can't go on (480 of Lucia's, 363 of Jason's in save01) are kept for the
+      // slot's "Show the others", with why; before, they vanished without a word
+      const ok = tileOk(t), bad = t && !ADULT.test(t.name || '') ? t.v.filter(v=>v.why && !canV(v)) : [];
+      if (!ok && !bad.length) continue;
+      const p = X.place(t), npc = costumeT(t), k = npc ? null : kindOf(t, p);   // (2026-12-22: one slot a kind of clothes, the jewellery by its place)
+      if (!npc && !SEC_OF[k.cat]) continue;
+      const key = npc ? 'n:' + p.cat : `w:${k.cat}:${k.sub}`;
+      if (bad.length) { if (!no.has(key)) no.set(key, {cat:npc ? p.cat : k.cat, list:[]}); no.get(key).list.push(...bad.map(v=>({t, v}))); }
+      if (!ok) continue;
+      if (!seen.has(key)) seen.set(key, {key, sec:npc ? 'npc' : SEC_OF[k.cat], label:npc ? catName(h, n, p.cat) : kindLabel(h, k) || subName(h, n, t), kind:'wear', cat:npc ? p.cat : k.cat, view:VIEW[p.cat] || 'full', tiles:[], merged:!npc && !k.sub});
+      seen.get(key).tiles.push(t);
+    }
+    for (const [key, x] of no) { const s = seen.get(key) || [...seen.values()].find(y=>!y.key.startsWith('n:') && y.cat === x.cat); if (s) (s.no ||= []).push(...x.list); }   // (no slot of its own: its kind's first slot)
+    const cats = Object.keys(SEC_OF), kinds = new Map();
+    for (const s of seen.values()) kinds.set(s.sec + s.cat, (kinds.get(s.sec + s.cat) || 0) + 1);
+    for (const s of seen.values()) if (s.key.endsWith(':more') && kinds.get(s.sec + s.cat) === 1) s.label = catName(h, n, s.cat);   // 2.2.0: its only kind: "Glasses", not "Glasses: Other"
+    return [...seen.values()].sort((a, c)=>SECTIONS.indexOf(a.sec) - SECTIONS.indexOf(c.sec) || cats.indexOf(a.cat) - cats.indexOf(c.cat) || a.label.localeCompare(c.label));
+  }
   function slots0(h, n) {
     const out = [], b = barber(h), X = C(h, n), whole = !!wholeOf(h, n);
     out.push({key:'face', sec:'head', label:w('s_face'), kind:'look', view:'face'}, {key:'faces', sec:'head', label:w('s_faces'), kind:'look', view:'face'});   // 2026-12-23 (the owner: "Faces have to be faces, no?"): the whole person, only the face
@@ -758,27 +795,7 @@
       if (slot === 'lashes' && n !== 0) continue;
       out.push({key:slot, sec:'head', label:w('s_' + slot), kind:'hair', bb:bbHas(b, n, kind) ? kind : '', view:'face'});
     }
-    if (X) {
-      const seen = new Map(), no = new Map();
-      for (const t of X.order) {
-        // 2026-12-23 SHELF (EVERYTHING-1/14, #35): the colours that can't go on (480 of Lucia's, 363 of Jason's in save01) are kept for the
-        // slot's "Show the others", with why; before, they vanished without a word
-        const ok = tileOk(t), bad = t && !ADULT.test(t.name || '') ? t.v.filter(v=>v.why && !canV(v)) : [];
-        if (!ok && !bad.length) continue;
-        const p = X.place(t), npc = costumeT(t), k = npc ? null : kindOf(t, p);   // (2026-12-22: one slot a kind of clothes, the jewellery by its place)
-        if (!npc && !SEC_OF[k.cat]) continue;
-        const key = npc ? 'n:' + p.cat : `w:${k.cat}:${k.sub}`;
-        if (bad.length) { if (!no.has(key)) no.set(key, {cat:npc ? p.cat : k.cat, list:[]}); no.get(key).list.push(...bad.map(v=>({t, v}))); }
-        if (!ok) continue;
-        if (!seen.has(key)) seen.set(key, {key, sec:npc ? 'npc' : SEC_OF[k.cat], label:npc ? catName(h, n, p.cat) : kindLabel(h, k) || subName(h, n, t), kind:'wear', cat:npc ? p.cat : k.cat, view:VIEW[p.cat] || 'full', tiles:[], merged:!npc && !k.sub});
-        seen.get(key).tiles.push(t);
-      }
-      for (const [key, x] of no) { const s = seen.get(key) || [...seen.values()].find(y=>!y.key.startsWith('n:') && y.cat === x.cat); if (s) (s.no ||= []).push(...x.list); }   // (no slot of its own: its kind's first slot)
-      const cats = Object.keys(SEC_OF), kinds = new Map();
-      for (const s of seen.values()) kinds.set(s.sec + s.cat, (kinds.get(s.sec + s.cat) || 0) + 1);
-      for (const s of seen.values()) if (s.key.endsWith(':more') && kinds.get(s.sec + s.cat) === 1) s.label = catName(h, n, s.cat);   // 2.2.0: its only kind: "Glasses", not "Glasses: Other"
-      out.push(...[...seen.values()].sort((a, c)=>SECTIONS.indexOf(a.sec) - SECTIONS.indexOf(c.sec) || cats.indexOf(a.cat) - cats.indexOf(c.cat) || a.label.localeCompare(c.label)));
-    }
+    if (X) out.push(...clothesSlots(h, n, X));
     const ink = tatList(h, n);
     for (const z of [...Object.keys(TAT_VIEW), '']) { const tats = ink.filter(x=>x.zone === z); if (tats.length) out.push({key:'tt:' + (z || 'none'), sec:'skin', label:h.t('ttZ' + (z || 'none')), kind:'tat', view:TAT_VIEW[z] || 'full', tats}); }
     // (2026-12-23: Tattoos of others = the tattoos of both kinds, then the skin marks; Make-up of others in the head's group, by the Make-up box)
@@ -1630,12 +1647,14 @@
         let d = null;
         try { d = h.MOCK ? window.SaveDemoCosmetics?.() || null : await h.request('cosmetics', {slot:sel}); } catch { d = null; }   // no such route (yet): no section, no error
         if (h.selected() !== sel) return;
-        S.cos = {for:sel, d:d && d.offer && d.characters ? d : null}; S.cosWait = null; if (S.h && onPage(S.h)) paint(S.h);
+        S.cos = {for:sel, d:d && d.offer && d.characters ? d : null}; S.cosWait = null; if (S.h && onPage(S.h)) arrived(S.h);
       })();
     }
     return null;
   }
-  const cosRows = (h, n, kind) => (cosData(h)?.offer?.[WHO_KEY[n]] || []).filter(r=>r && HEX8.test(r.id || '') && (!kind || r.kind === kind) && !ADULT.test(r.name || ''));
+  const cosMade = new WeakMap();      // (2026-12-27 SMOOTH: one list a kind, made once for the answer it comes from and the 18+ switch)
+  const cosRows = (h, n, kind) => { const L = cosData(h)?.offer?.[WHO_KEY[n]]; if (!L) return []; let M = cosMade.get(L); if (!M) cosMade.set(L, M = new Map()); const key = (kind || '*') + (adultOn() ? '+' : '') + L.length;
+    let got = M.get(key); if (!got) M.set(key, got = L.filter(r=>r && HEX8.test(r.id || '') && (!kind || r.kind === kind) && !ADULT.test(r.name || ''))); return got.slice(); };
   const cosById = (h, n, id) => cosRows(h, n).find(r=>r.id === id) || null;
   const cosHave = (h, n, id) => cosData(h)?.characters?.[WHO_KEY[n]]?.have?.[id] || null;
   const cosWorn = (h, n, id) => !!cosHave(h, n, id)?.worn;
@@ -1925,7 +1944,7 @@
         let d = null;
         try { d = h.MOCK ? window.SaveDemoAnimals?.() || null : await h.request('animals', {slot:sel}); } catch { d = null; }   // no such route: no section
         if (h.selected() !== sel) return;
-        S.ani = {for:sel, d:d && Array.isArray(d.rows) ? d : null}; S.aniWait = null; if (S.h && onPage(S.h)) paint(S.h);
+        S.ani = {for:sel, d:d && Array.isArray(d.rows) ? d : null}; S.aniWait = null; if (S.h && onPage(S.h)) arrived(S.h);
       })();
     }
     return null;
@@ -3097,8 +3116,9 @@
       // 2026-12-22 (players: masks, helmets and vests vanish in the game): what the game does by itself, in the Outfit studio's own words
       // (/api/outfit_studio 'tips', Save Garage's PS5 facts: a mask comes off from Saved Outfits and stays from the car trunk)
       const tips = wearData(h, n).d?.tips || {}, mine = new Set(look.wear.map(([id])=>id)), has2 = k => (tips[k] || []).some(id=>mine.has(id));
-      if (has2('mask')) out.push(h.t('ostTipMask'));
-      if (has2('vest')) out.push(h.t('ostTipVest')); else if (has2('armour')) out.push(h.t('ostTipArmour'));
+      const at = s => all.some(x=>mine.has(x.id) && (x.slot || about(h, n, x.id).slot) === s);     // 2026-12-27 (R3X: a SWAT vest and a tactical mask no shop sells had no word): by their place too
+      if (has2('mask') || at('31ef8d0c')) out.push(h.t('ostTipMask'));
+      if (has2('vest')) out.push(h.t('ostTipVest')); else if (has2('armour') || at('9fd13851')) out.push(h.t('ostTipArmour'));
       if (has2('head')) out.push(h.t('ostTipHead'));
       // 2026-12-22 (players: "skin comes through the jeans"): long pants of an NPC (engine npc_cards 'slims') with another look on: Jason's
       // legs stay as they are (npcwear THE LEGS), so say it, in the NPC clothes tab's words (ui/npcwear.locales.js nwLegsStay)

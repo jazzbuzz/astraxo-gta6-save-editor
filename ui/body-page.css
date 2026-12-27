@@ -185,7 +185,7 @@ html.bd-big-on .bd-left{z-index:900}
 .bd-qs-pic img{display:block;width:100%;height:100%;object-fit:contain;transform:scale(1.06)}
 .bd-qs-svg{display:block;width:100%;height:100%;padding:3px 0;box-sizing:border-box;fill:rgba(255,190,225,.78);stroke:rgba(255,255,255,.35);stroke-width:.6;stroke-linejoin:round}
 .bd-qs.on .bd-qs-svg{fill:#ffd0e6}
-.bd-qs-ph{display:block;width:100%;height:100%;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.06) 50%,transparent 70%) 0 0/200% 100%;animation:bdShine 1.4s linear infinite}
+.bd-qs-ph{display:block;width:100%;height:100%;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.06) 50%,transparent 70%) 0 0/200% 100%;animation:bdShine 1.4s steps(28) infinite}
 @keyframes bdShine{to{background-position:-200% 0}}
 .bd-qs-name{max-width:100%;overflow-wrap:anywhere;font:700 11.5px/1.15 var(--font-ui);color:var(--ink-2);text-align:center}
 .bd-qs.on .bd-qs-name{color:#fff}

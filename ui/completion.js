@@ -102,10 +102,10 @@ window.CompletionTab = ctx => {
     catch (e) { me.C = null; me.error = e?.detail || e?.code || e?.message || String(e); }
     me.loading = false;
     if (S !== me) return;
-    render();
+    (ctx.soon || render)();                                                         // (2026-12-27 SMOOTH: drawn with what else arrives now)
     if (!me.C) return;
     try { me.again = againOf((ctx.MOCK ? window.SaveDemo.completionAgain() : await ctx.request('completion_again', {slot:file}))?.lines || {}); } catch { me.again = {}; }   // no "Apply again" then
-    if (S === me && Object.keys(me.again).length) render();
+    if (S === me && Object.keys(me.again).length) (ctx.soon || render)();
   }
 
   // ---- the picks (his pickRob, setColl, actPick ... on S.P)

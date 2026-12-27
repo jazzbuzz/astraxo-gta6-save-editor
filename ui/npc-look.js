@@ -6,7 +6,7 @@
 // draft of ui/look-builder.js (LookBuilder.api): it keeps no picks and writes nothing itself; every change goes through the api's own steps (Undo too).
 //   NpcLook.build(A, h, n) -> html of the column, or undefined: while the big lists (window.NpcData) are not here, today's column is drawn as it was
 //   NpcLook.after(root, h), .key(event, h) (Ctrl+Z / Ctrl+Y), .action(name, el, h) (nll...), .input(el, h) (nl-l-...)
-// Its parts: the title with Undo, Redo, Clear; how many pieces are on; In-game checks; Stop using NPC; hair colour (Mine, four quick ones, More
+// Its parts: the title with Undo, Redo, Clear; how many pieces are on; Keep it on (h.keepNote, while nothing is picked); In-game checks; Stop using NPC; hair colour (Mine, four quick ones, More
 // colours); eye colour (Mine, the colours, a dashed ring when they were made for another face, Glow on the figure only, demon eyes); Skin; the tattoo
 // preview while the tattoos are open; a card for every piece (its exact picture with its credit, place, name, code / state, where it is from, all
 // its versions, Compare IDs, the style arrows, the colour dots, lock, remove, favourite, Try NPC, Copy code: only our own XO codes, notes); the pieces
@@ -201,7 +201,7 @@
     const said = S.msg && S.msg.n === n && S.msg.at === A.S.hist[n].length ? `<p class="lkb-msg ok nll-say" id="nll-say" role="status">${e(S.msg.text)}</p>` : '';
     return `<div class="lkb-buildhead nll-head"><h3>${e(A.w('yours'))}</h3><div class="lkb-headacts"><button type="button" class="lkb-btn small" id="lkb-undo" data-action="lkbUndo" title="${e(t(h, 'nllKeyUndo'))}"${off || !A.S.hist[n].length ? ' disabled' : ''}>${e(A.w('undo'))}</button>`
       + `<button type="button" class="lkb-btn small" id="lkb-redo" data-action="lkbRedo" title="${e(t(h, 'nllKeyRedo'))}"${off || !A.S.redo[n].length ? ' disabled' : ''}>${e(A.w('redo'))}</button><button type="button" class="lkb-btn small" id="lkb-clear" data-action="nllClear"${off || !any ? ' disabled' : ''}>${e(A.w('clear'))}</button></div></div>`
-      + `<p class="lkb-count nll-count" id="nll-count">${e(count)}</p>${said}${tools(A, h, n, off)}<div class="nll-looks" id="nll-looks">${hairRows(A, h, n, off)}${eyeRow(A, h, n, off)}${skinLine(A, h, n)}</div>${ink}${tatCard(A, h)}`
+      + `<p class="lkb-count nll-count" id="nll-count">${e(count)}</p>${any ? '' : h.keepNote?.(n) || ''}${said}${tools(A, h, n, off)}<div class="nll-looks" id="nll-looks">${hairRows(A, h, n, off)}${eyeRow(A, h, n, off)}${skinLine(A, h, n)}</div>${ink}${tatCard(A, h)}`
       + `<ul class="lkb-picks nll-picks" id="lkb-picks">${[...R, ...X].map((r, i)=>card(A, h, n, r, i, off)).join('')}</ul>${A.wearing(h, n)}${one}`
       + `<div class="lkb-foot" id="lkb-foot">${A.foot(h, n, any, off)}</div>`;
   }

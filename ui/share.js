@@ -474,7 +474,7 @@
     if (!r?.pick || S.busy) return;
     const run = S.run = {}; S.busy = key; S.msgs.delete(key); h.render();
     const sel = h.selected();   // the save this car goes to: another save picked while its car list loads gets nothing
-    try { await h.loadCars(); } catch { /* its error shows as a why below */ }
+    try { await h.loadCars(true); } catch { /* its error shows as a why below */ }      // (true: once more, when it could not be read before)
     if (S.run !== run) return;   // ended while its car list loaded (endRun): it adds nothing and says nothing
     if (h.selected() !== sel) { S.msgs.set(key, {kind:'bad', text:h.t('shcWait')}); endRun(); h.render(); return; }
     const why = h.addCar(r.pick, sure), own = why && typeof why === 'object' ? String(why.text || '') : '';   // own: a reason in the car list's words

@@ -437,8 +437,8 @@ def _alike(x, y):
 def _in_order(b, out, inv, recs=True):
     """2.2.0 STAYS ON (stay_on.py, at_risk): the one thing a Prepare that touches a look may change for a character it was not asked about: where a look an
     older version put on would lose pieces at the next save in the game, its drawing list is put in order. By this test's own reading, None or
-    what is wrong: only the drawing list differs; every record in it is an old one, byte for byte; the game's own places 0..11 and 22 hold what they
-    held; what went out is body shape (LEAN) or what the demon's own save has no record for, and every one of those pieces is still in a look
+    what is wrong: only the drawing list differs; every record in it is an old one, byte for byte; the game's own places 0, 1 and 22 hold what they
+    held, and so do 2..11 where the glasses the player found stand (2026-12-27: the empty ones take pieces too, stay_on.py THE FOUND HATS); what went out is body shape (LEAN) or what the demon's own save has no record for, and every one of those pieces is still in a look
     record; and fewer of the main pieces are at risk than before. recs=False: the look records may differ (judged elsewhere)."""
     import characters as C
     import npcwear as NW
@@ -452,7 +452,9 @@ def _in_order(b, out, inv, recs=True):
     n0, n1 = (collections.Counter(x for x in s if x != stay_on.BLANK) for s in (a, z))
     if n1 - n0:
         return 'a drawing record that was not there'
-    if [a[i] for i in (*range(12), 22)] != [z[i] for i in (*range(12), 22)]:
+    import drawings
+    theirs = lambda x: x != stay_on.BLANK and drawings.place(NW._kitid(x)) in NW.THEIRS[1:]       # noqa: E731 (glasses, shades, goggles)
+    if any(a[i] != z[i] for i in (0, 1, 22)) or any(a[i] != z[i] and theirs(a[i]) for i in range(2, 12)):
         return 'the places of the game'
     have = {k for ks in r1.values() for k, _ in ks}
     gone = {NW._kitid(x) for x in n0 - n1}

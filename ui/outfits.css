@@ -14,7 +14,7 @@
   --well-dark:linear-gradient(180deg,rgba(6,3,18,.82),rgba(15,8,36,.74));
   --lit:radial-gradient(120% 78% at 50% 36%,#fbeaf7 0,#e2c4e8 50%,#b088ca 100%)}   /* --lit: the lit ground behind clothes (most are black) */
 /* the page takes the colour of the pill that is pressed (its root is not drawn again when the character changes) */
-.oz:has(>.oz-bar .who-j.on),.pop-card.who-j,.oz-who.who-j{--who:63,169,255;--who-hi:#b9dfff;--lit:radial-gradient(120% 78% at 50% 36%,#ecf4ff 0,#c2d4f1 50%,#859fd4 100%)}
+.oz:is([data-has~="h9"],._._._),.pop-card.who-j,.oz-who.who-j{--who:63,169,255;--who-hi:#b9dfff;--lit:radial-gradient(120% 78% at 50% 36%,#ecf4ff 0,#c2d4f1 50%,#859fd4 100%)}
 .oz,.cc{container:oz/inline-size;scroll-margin-top:6px}
 
 /* ============================== the bar: who, where, paste a code ============================== */

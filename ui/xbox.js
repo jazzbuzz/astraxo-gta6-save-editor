@@ -31,6 +31,10 @@
   const slotName = (h, slot) => { const m = /^SARC0*(\d+)$/.exec(String(slot || '')); return !m ? String(slot || '') : Number(m[1]) === 15 ? h.t('xbAuto') : h.tv('xbManual', {n:Number(m[1]) + 1}); };
   const changes = (h, s) => { const n = (s.changes || []).length; return n === 1 ? h.t('xbChangeOne') : n ? h.tv('xbChanges', {n}) : h.t('xbChanged'); };
   const line = (h, ic, key, cls = '') => `<p class="xb-line ${cls}">${h.icon(ic)}<span>${h.esc(h.t(key))}</span></p>`;
+  // Save to PC (Trial, ui/pccopy.js): its button on Send to Xbox; and while a PC save is open (My saves, Open a PC save; axo.xbox.where)
+  // the pages, steps, clicks (xbPc*) and ticks (xb-pc-*) are PcCopyFlow's; without pccopy.js or the engine's PC part all is as before
+  const PC = () => window.PcCopyFlow;
+  const pcOn = (st, phone) => on(st, phone) && !!PC()?.on?.(st, phone);
 
   // the engine (or, in the demo, mock.js SaveDemoXbox) gets one Xbox action
   function go(h, body) {
@@ -49,10 +53,10 @@
   function switcher(h) {
     const st = h.state();
     if (!can(st, h.phone)) return '';
-    const x = plat() === 'xbox', off = h.running() || h.pending();
-    const b = (id, label, more) => { const pick = (id === 'xbox') === x, logo = window.ConsoleLogos?.[id] || ''; return `<button type="button" class="xb-plat xb-plat-${id}${pick ? ' on' : ''}" id="xb-plat-${id}" data-action="xbPlat" data-plat="${id}" aria-pressed="${pick}" ${off ? 'disabled' : ''}><span class="xb-plat-ic${logo ? ' logo' : ''}" aria-hidden="true">${logo || PLAT_IC[id]}</span><span class="xb-plat-n${logo ? ' said' : ''}">${label}</span>${more}</button>`; };   // (2026-12-25 the maker's own logo, ui/console-logos.js; the name stays for the reader)
+    const x = plat() === 'xbox', off = h.running() || h.pending(), pc = x && pcOn(st, h.phone);     // a PC save is open (My saves, Open a PC save): neither console is lit
+    const b = (id, label, more) => { const pick = !pc && (id === 'xbox') === x, logo = window.ConsoleLogos?.[id] || ''; return `<button type="button" class="xb-plat xb-plat-${id}${pick ? ' on' : ''}" id="xb-plat-${id}" data-action="xbPlat" data-plat="${id}" aria-pressed="${pick}" ${off ? 'disabled' : ''}><span class="xb-plat-ic${logo ? ' logo' : ''}" aria-hidden="true">${logo || PLAT_IC[id]}</span><span class="xb-plat-n${logo ? ' said' : ''}">${label}</span>${more}</button>`; };   // (2026-12-25 the maker's own logo, ui/console-logos.js; the name stays for the reader)
     return `<div class="side-group xb-side" role="group" aria-labelledby="xb-side-t"><div class="side-title" id="xb-side-t">${h.esc(h.t('xbConsole'))}</div>`
-      + `<div class="xb-switch is-${x ? 'xbox' : 'ps5'}${off ? ' is-off' : ''}"><span class="xb-thumb" aria-hidden="true"></span>${b('ps5', 'PS5', '')}${b('xbox', 'Xbox', chip(h))}</div></div>`;
+      + `<div class="xb-switch is-${x ? 'xbox' : 'ps5'}${pc ? ' is-pc' : ''}${off ? ' is-off' : ''}"><span class="xb-thumb" aria-hidden="true"></span>${b('ps5', 'PS5', '')}${b('xbox', 'Xbox', chip(h))}</div></div>`;
   }
   // the switch's keys (app.js keydown): Left / Home choose PS5, Right / End Xbox, as a click on that side (so Astra XO's left part
   // sends it to the main part as ever); the focus goes along. Enter and Space are the buttons' own click
@@ -73,12 +77,14 @@
       + `${h.button(h.t('xbOfferGo') + ' →', 'xbPlat', 'small-btn', h.running() || h.pending(), 'data-plat="xbox" id="xb-offer-go"')}</section>`;
   }
   function card(h) {
+    if (pcOn(h.state(), h.phone)) return PC().card(h);
     const c = X(h.state()), who = c.identity?.gamertag || '';
     return `<div class="side-group"><div class="side-title">${h.esc(h.t('device'))}</div><div class="side-card xb-card"><div class="console-row">${h.icon('console')}<div><strong>Xbox Series X|S</strong><small>${h.esc(who || h.t('xbNotSigned'))}</small></div></div><span class="chip ${c.connected ? 'ok' : ''}"><span class="dot"></span>${h.esc(h.t(c.connected ? 'xbConnected' : 'xbNotConnected'))}</span></div></div>`;
   }
 
   // ---- the pages: Connect (sign in, the account), Download (the saves, open them), Upload (Send to Xbox) ----
   function page(h) {
+    if (pcOn(h.state(), h.phone)) return PC().page(h);
     const c = X(h.state());
     if (S.view === 'connect' || !c.connected) return connectPage(h);
     if (S.view === 'download' || !c.open) return downloadPage(h);
@@ -109,6 +115,7 @@
     return head + `<div class="card-body xb-page">${who}${list}<div class="actions">${main}</div>${key}${more}${h.logs()}</div>`;
   }
   function send(h) {
+    if (pcOn(h.state(), h.phone)) return PC().send(h);
     const st = h.state(), c = X(st), t = c.transfer, off = h.blocked(), done = sent(st), back = done && t.restore;
     const mods = (st.slots || []).filter(s=>s.modified);
     const head = h.heading(h.t(back ? 'xbBackTitle' : done ? 'xbSentTitle' : 'xbSendTitle'), h.t(back ? 'xbBackDesc' : done ? 'xbSentDesc' : 'xbSendDesc'), 3);
@@ -117,16 +124,17 @@
       + `<div class="actions">${c.canRestore && !back ? h.button(h.t('xbRestore'), 'xbRestore', 'ghost', off) : ''}${h.button(h.t('xbDownloadAgain'), 'xbDownload', 'primary', off)}</div>${line(h, 'info', 'xbAgainWhy', 'muted small')}${h.logs()}</div>`;
     const ban = banOk() ? '' : `<label class="checklist xb-ban"><input type="checkbox" id="xb-ban" ${S.banTick ? 'checked' : ''} ${off ? 'disabled' : ''}><span><strong>${h.esc(h.t('xbBan'))}</strong><small>${h.esc(h.t('xbBanWhy'))}</small></span></label>`;
     return head + `<div class="card-body xb-page">${list}<div class="banner warn xb-close" role="alert">${h.icon('alert')}<span>${h.esc(h.t('xbWarnClose'))}</span></div>${ban}${line(h, 'shield', 'xbBackupNote', 'muted small')}`
-      + `<div class="actions">${h.button('← ' + h.t('xbBackToEdit'), 'editAgain', 'ghost back-btn', off)}${h.button(h.t('xbUndo'), 'xbUndo', 'ghost', off)}${c.canRestore ? h.button(h.t('xbRestore'), 'xbRestore', 'ghost', off) : ''}${h.button(h.t('xbSend') + ' →', 'xbSend', 'primary', off || !(banOk() || S.banTick))}</div>${h.logs()}</div>`;
+      + `<div class="actions">${h.button('← ' + h.t('xbBackToEdit'), 'editAgain', 'ghost back-btn', off)}${h.button(h.t('xbUndo'), 'xbUndo', 'ghost', off)}${c.canRestore ? h.button(h.t('xbRestore'), 'xbRestore', 'ghost', off) : ''}${h.button(h.t('xbSend') + ' →', 'xbSend', 'primary', off || !(banOk() || S.banTick))}</div>${PC()?.lastStep?.(h) || ''}${h.logs()}</div>`;
   }
   // the edit page: whose saves these are, that nothing goes before Send to Xbox; Save Swap is the PS5's for now
-  const editLine = h => `<div class="banner info xb-editline" role="status">${h.icon('console')}<span><strong>${h.esc(h.tv('xbEditAs', {name:X(h.state()).identity?.gamertag || 'Xbox'}))}</strong> ${h.esc(h.t('xbEditStay'))}</span>${chip(h)}</div>`;
+  const editLine = h => pcOn(h.state(), h.phone) ? PC().editLine(h) : `<div class="banner info xb-editline" role="status">${h.icon('console')}<span><strong>${h.esc(h.tv('xbEditAs', {name:X(h.state()).identity?.gamertag || 'Xbox'}))}</strong> ${h.esc(h.t('xbEditStay'))}</span>${chip(h)}</div>`;
   const swapNote = h => line(h, 'info', 'xbSwapPs5', 'muted small xb-swapnote');
   // 2.1.12 View logs on the Xbox pages: its Copy log button (Xbox testers send us what the task did; app.js logText says what)
   const logCopy = h => h.button(h.t('xbCopyLog'), 'xbCopyLog', 'ghost small-btn xb-copylog', false, 'id="xb-copylog"');
 
   // ---- the steps of the left menu and the top: 0 Connect, 1 Download, 2 Edit save, 3 Upload ----
   function step(st) {
+    if (pcOn(st, false)) return PC().step(st);
     const c = X(st), j = st?.job || {};
     if (j.status === 'running') return ({'xbox-signin':0, 'xbox-confirm':0, 'xbox-app':0, 'xbox-download':1, 'xbox-editor':1, 'xbox-backup':1, 'xbox-folder':1, 'xbox-upload':3, 'xbox-restore':3, 'xbox-undo':2, patch:2})[j.kind] ?? 2;
     if (!c.connected || S.view === 'connect') return 0;
@@ -134,6 +142,7 @@
     return st.readyToUpload ? 3 : 2;
   }
   function canGo(st, i) {
+    if (pcOn(st, false)) return PC().canGo(st, i);
     const c = X(st);
     if (i === 0) return true;                             // sign in again, or another account
     if (i === 1) return !!c.connected;
@@ -141,11 +150,13 @@
     return i === 3 && !!c.open && !!st.readyToUpload;
   }
   function goStep(h, i) {
+    if (pcOn(h.state(), h.phone)) { PC().goStep(h, i); return; }
     S.view = i === 0 ? 'connect' : i === 1 ? 'download' : '';
     h.toEdit(i === 2);
   }
   // "Next": one plain line for every Xbox state (null: no line)
   function coach(h) {
+    if (pcOn(h.state(), h.phone)) return PC().coach(h);
     const st = h.state(), c = X(st), j = st.job || {}, t = k => h.t(k);
     if (h.running()) return ['clock', h.stage(j.stage) || t('xbWorking'), isX(j) ? t('xbCoachWait') : ''];
     if (!c.connected || S.view === 'connect') return c.identity ? ['user', t('xbCoachUseT'), t('xbCoachUse')] : ['console', t('xbCoachSigninT'), t('xbCoachSignin')];
@@ -156,18 +167,22 @@
     return h.changeCount() ? ['edit', t('xbCoachReviewT'), t('xbCoachReview')] : ['bolt', t('xbCoachPickT'), t('xbCoachPick')];
   }
   // the error page's button: back to the Xbox page, or a new download where the cloud moved on
-  const recovery = error => ['xbox_cloud_changed', 'xbox_download_again'].includes(error?.code) ? ['xbDownload', 'xbDownloadAgain'] : ['dismiss', 'xbBack'];
+  const recovery = error => ['xbox_cloud_changed', 'xbox_download_again'].includes(error?.code) ? ['xbDownload', 'xbDownloadAgain'] : PC()?.recovery?.(error) || ['dismiss', 'xbBack'];
 
   // ---- clicks and ticks ----
   function setPlat(h, p) {
-    if (!['xbox', 'ps5'].includes(p) || p === plat() || h.running() || h.pending()) return;
+    if (!['xbox', 'ps5'].includes(p) || h.running() || h.pending()) return;
+    if (p === 'xbox' && pcOn(h.state(), h.phone)) { PC().toCloud?.(h); return; }     // from an open PC save to the Xbox pages
+    if (p === plat()) return;
     if (p === 'ps5' && X(h.state()).open) go(h, {action:'leave'});   // the PS5's own session comes back as it was (sent while Xbox is on)
+    if (p === 'ps5') PC()?.away?.(h);                                // and the PC copy's saves are given back too
     S.plat = p; put(KEY, p); S.view = ''; S.chain = '';
     h.leaveViews();
     h.render();
   }
   function action(a, el, h) {
     if (!/^xb[A-Z]/.test(a)) return false;
+    if (/^xbPc[A-Z]/.test(a)) return !!PC()?.action(a, el, h);       // PC copy (Trial): its own clicks, the choice among them
     if (a === 'xbPlat') { setPlat(h, el?.dataset?.plat); return true; }
     if (a === 'xbCopyLog') { void h.copyLog().then(ok=>h.toast(h.t(ok ? 'xbLogCopied' : 'xbLogNoCopy'), ok ? 'ok' : 'error')); return true; }   // during a task too
     if (h.running() || h.pending()) return true;
@@ -189,19 +204,21 @@
     return true;
   }
   function input(el, h) {
+    if (/^xb-pc-/.test(el?.id || '')) return !!PC()?.input(el, h);   // PC copy (Trial): its ticks
     if (el?.id === 'xb-ack') { S.ack = !!el.checked; put(ACK, S.ack ? '1' : '0'); h.render(); return true; }
     if (el?.id === 'xb-ban') { S.banTick = !!el.checked; h.render(); return true; }
     return false;
   }
   // a state came: a finished Xbox task leads on (the chain), and a page on PS5 gives back Xbox saves the engine still holds
   function follow(h) {
+    PC()?.follow?.(h);                 // PC copy (Trial): its own chain, and its saves given back off the PC copy
     const st = h.state(), j = st?.job;
     if (h.mock && demoOn()) S.demo = X(st);
     // 2.1.12 (a user's video: Open in the editor showed the Edit page for a moment, then the Download page, every time): Astra XO's
     // left column (?part=side) reads the state too, and with its old console (PS5) it gave the Xbox saves back as soon as they
     // opened. It only shows now; its clicks run in the main part, which leads on and gives Xbox saves back when PS5 is chosen
     if (h.side) return;
-    if (st && !h.mock && !h.phone && !on(st, h.phone) && X(st).open && j?.status !== 'running' && !S.leaving) {
+    if (st && !h.mock && !h.phone && (!on(st, h.phone) || pcOn(st, h.phone)) && X(st).open && j?.status !== 'running' && !S.leaving) {
       S.leaving = true;
       void Promise.resolve().then(()=>h.request('xbox', {action:'leave'})).catch(()=>{}).finally(()=>{ S.leaving = false; });
     }
@@ -220,6 +237,7 @@
   }
   // the demo (?mock=1&xbox=1): every scene keeps the demo's Xbox cloud as it stands
   function scene(id, fixture) {
+    PC()?.scene?.(id, fixture);       // and its PC copy
     if (!demoOn() || !fixture?.state) return;
     fixture.state.xboxCloud = JSON.parse(JSON.stringify(S.demo || window.SaveDemoXbox?.cloud() || {supported:true}));
   }

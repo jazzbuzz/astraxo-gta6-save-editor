@@ -49,6 +49,7 @@ with a parts code of its own (one part), and the code of them all: "each piece i
 import re
 
 import lookcodes
+import modkitlook
 import npc_ids
 import partscode
 import sharecodes
@@ -251,6 +252,16 @@ def _from_scan(x, looks):
     if kind == 'body':                                   # the Body Editor reads and checks it (ui/body-share.js)
         return _item('body', name=title, go='body', code=x.get('code') or '', read={'format': x.get('format')})
     return _item('bad', name=title, code=x.get('code') or '', problem=str(x.get('problem') or 'share_bad_code'), detail=str(x.get('detail') or ''))
+
+
+def _modkit(code):
+    """2026-12-27 Trial: a look code of the Astra XO Modkit -> a car card (read: sharecodes.read's answer for a car, plus 'look'), or why not."""
+    try:
+        r = modkitlook.card(code)
+    except fl.FeatureError as e:
+        return _item('bad', code=code[:80], problem=str(e))
+    return _item('car', name=r['look']['name'], n=r['n'], go='cars' if r['pick'] else '', code=r['code'], read=r,
+                 problem='' if r['pick'] else 'look_refused')
 
 
 def _look(who, npc, dressed, name, code, looks):
@@ -476,8 +487,15 @@ def detect(b, text, who=None, looks=True):
     if len(text) > sharecodes.MAX_TEXT:
         raise _err('share_too_long')
     who = _nth(who)
+    # 2026-12-27 Trial: the look of a modkit car (XOMOD1-, engine/modkitlook.py): the closest real car with that look, a car card. The
+    # code goes out of the text the other readers see, so a look code alone is never "not a code"
+    mods = [(at, _modkit(code)) for at, end, code in modkitlook.find(text)]
+    for at, end, code in reversed(modkitlook.find(text)):
+        text = text[:at] + ' ' * (end - at) + text[end:]
+    if mods and not text.strip():
+        return {'kind': 'paste', 'trial': True, 'n': min(len(mods), MAX_ITEMS), 'more': max(0, len(mods) - MAX_ITEMS), 'items': [x for _, x in mods][:MAX_ITEMS]}
     flat, pos = sharescan._flat(text)
-    items, more = [], 0                                  # items: (where in the text, item), in the text's order at the end
+    items, more = list(mods), 0                          # items: (where in the text, item), in the text's order at the end
     ax = _ax_codes(flat, pos)
     if sharescan.ANY_HEAD.search(flat):
         got = sharescan.scan(text)
@@ -510,6 +528,8 @@ def detect(b, text, who=None, looks=True):
     for at, title, code in ax:
         items.append((at, _axnpc(code, title, looks)))
     items = [x for _, x in sorted(items, key=lambda y: y[0])]
+    if mods:                                             # a look code with some words around it: the words are no wrong code
+        items = [x for x in items if not (x['kind'] == 'bad' and x['problem'] == 'share_not_code')]
     if not items:
         items.append(_item('bad', problem='share_not_code'))
     more += max(0, len(items) - MAX_ITEMS)

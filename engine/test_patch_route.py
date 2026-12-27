@@ -103,6 +103,12 @@ merge = lb[lb.index('  function aniMerge(b) {'):]
 merge = merge[:merge.index('\n  }\n')]
 check('lbExtra({slot:selected' in line and 'window.LookBuilder.aniMerge(b)' in js, "app.js hands Prepare's body to the Look builder's merge")
 sent |= set(re.findall(r'\bout\.([A-Za-z]+)\s*=', merge)) - {'changes'}     # 'changes' is the body's own list, not a part
+# 2026-12-27: and what "Keep it on" adds to that body (ui/keep-on.js body(): 'keepOn', and the vest as a part of 'player'); only when app.js really hands its body to it
+ko = (HERE.parent / 'ui' / 'keep-on.js').read_text('utf-8')
+own = ko[ko.index('  function body(b) {'):]
+own = own[:own.index('\n  }\n')]
+check('(KO && selected !== LIB ? KO.body : b=>b)(lbExtra(' in line and 'window.KeepOn({' in js, "app.js hands Prepare's body to Keep it on")
+sent |= set(re.findall(r'\{\.\.\.(?:b|out), ([A-Za-z]+):', own))
 check(len(sent) >= 14 and sent <= set(app.PATCH_PARTS), 'every part the page can send is one the engine hands on', sent - set(app.PATCH_PARTS))
 check(set(app.PATCH_PARTS) <= sent, 'and the page can send every part the engine knows', set(app.PATCH_PARTS) - sent)
 

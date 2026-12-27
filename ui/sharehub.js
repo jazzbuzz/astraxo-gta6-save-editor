@@ -34,7 +34,7 @@
   const MAX_TEXT = 32000, HEX8 = /^[0-9a-f]{8}$/, WHO_KEY = ['lucia', 'jason'], HINT = 'axo.shareHub.hint.v1';
   // a text worth reading at once on Ctrl+V: a code head of ours or of Save Garage, or an id of 8 hex digits; 2026-12-22 Paste
   // anything (engine/anypiece.py): also a six.mics.dev link, a clothes model's name (<type>_<body>_<3 digits>) and 16 hex digits
-  const LOOKS = /(?:^|[^A-Za-z0-9_/-])(?:SG(?:V|P)?\s?\d{1,3}\s?[-‐-―−]|SGBODY\d[-‐-―−])|(?:^|[^0-9A-Za-z])(?:0[xX])?(?:[0-9a-fA-F]{16}|[0-9a-fA-F]{8})(?![0-9A-Za-z])|six\.mics\.dev\/|[a-z0-9]_(?:fr1|mr1|fb1|mb1|fo1|mo1)_\d{3}(?![0-9])|(?:^|[^0-9A-Za-z_])(?:cs|hc)_[a-z0-9_]{2,}|(?:^|[^0-9A-Za-z_])[a-z]_[a-z]_[a-z]_[a-z0-9_]{4,}/;
+  const LOOKS = /(?:^|[^A-Za-z0-9_/-])(?:SG(?:V|P)?\s?\d{1,3}\s?[-‐-―−]|SGBODY\d[-‐-―−])|(?:^|[^0-9A-Za-z])(?:0[xX])?(?:[0-9a-fA-F]{16}|[0-9a-fA-F]{8})(?![0-9A-Za-z])|six\.mics\.dev\/|[a-z0-9]_(?:fr1|mr1|fb1|mb1|fo1|mo1)_\d{3}(?![0-9])|(?:^|[^0-9A-Za-z_])(?:cs|hc)_[a-z0-9_]{2,}|(?:^|[^0-9A-Za-z_])[a-z]_[a-z]_[a-z]_[a-z0-9_]{4,}|(?:^|[^0-9A-Za-z])XOMOD1-[0-9A-Za-z]/;   // (2026-12-27: XOMOD1-, a modkit car's look)
   // win: 'paste' | 'share' | ''. run: the number of the read on screen (a key of share.js's Add carries it). msgs: card -> what
   // its button did {kind, text, undo, go}. sh: the share window {kind, who, name, what, code, pieces, parts, all, busy, error}
   const S = {win:'', text:'', reading:false, res:null, err:'', clip:'', run:0, msgs:new Map(), busy:-1, sh:null, back:'', forSave:null, hint:null, made:new Map(), parts:new Map(), oc:new Map()};
@@ -42,7 +42,8 @@
 
   // ---- words (ui/sharehub.locales.js; English for a word a language does not have) --------------------------------------
   const langOf = h => { try { return String((typeof h?.lang === 'function' ? h.lang() : h?.lang) || 'en'); } catch { return 'en'; } };
-  function words(l) { const C = window.SHARE_HUB_COPY || {}; return {...(C.en || {}), ...(C[l] || {})}; }
+  let wordsOf = null, wordsFor = [];      // (put together once for a language, not for each word: 2026-12-27 SMOOTH)
+  function words(l) { const C = window.SHARE_HUB_COPY || {}; if (!wordsOf || wordsFor[0] !== C || wordsFor[1] !== l) { wordsOf = {...(C.en || {}), ...(C[l] || {})}; wordsFor = [C, l]; } return wordsOf; }
   const fill = (s, v = {}) => String(s ?? '').replace(/\{(\w+)\}/g, (m, k) => Object.hasOwn(v, k) ? String(v[k]) : m);
   const say = (h, k, v) => fill(words(langOf(h))[k] ?? k, v);
   const x = (h, k, v) => h.esc(say(h, k, v));
@@ -131,7 +132,8 @@
       case 'outfit': return [it.name || say(h, 'kOutfit', {who}), it.name ? say(h, 'kOutfit', {who}) : '', say(h, 'nPieces', {n:it.n})];
       case 'pieces': return [it.name || say(h, 'kPieces', {who}), it.name ? say(h, 'kPieces', {who}) : '', say(h, 'nPieces', {n:it.n})];
       case 'piece': return [it.name || it.code, say(h, 'kPiece', {who}), it.code];
-      case 'car': return [it.name || say(h, 'kCar'), say(h, 'kCar'), say(h, 'nParts', {n:it.n})];
+      case 'car': return r.look ? [say(h, 'lkOf', {name:r.look.name || it.name}), say(h, 'kModkit'), say(h, 'lkAs', {car:r.game || r.name || r.id})]   // 2026-12-27 a modkit car's look
+        : [it.name || say(h, 'kCar'), say(h, 'kCar'), say(h, 'nParts', {n:it.n})];
       case 'parts': return [it.name || say(h, 'kParts'), say(h, 'kParts'), [say(h, 'nParts', {n:it.n}), r.car ? say(h, 'madeOn', {car:r.car}) : ''].filter(Boolean).join(' · ')];
       case 'look': return [it.name || say(h, 'kLook', {who}), say(h, 'kLook', {who}), r.card ? say(h, 'fromCard') : say(h, 'nPieces', {n:it.n})];
       case 'body': return [it.name || say(h, 'kBody'), say(h, 'kBody'), ''];
@@ -208,7 +210,7 @@
     return `<article class="shx-card shx-k-${it.kind}${it.problem ? ' has-why' : ''}" id="shx-card-${i}" data-kind="${it.kind}">${pic(h, it)}`
       + `<div class="shx-card-t"><small class="shx-kind">${h.esc(kind)}</small><b>${h.esc(t)}</b>${sub ? `<small class="shx-sub">${h.esc(sub)}</small>` : ''}</div>`
       + `${['outfit', 'pieces', 'piece', 'car', 'look', 'parts', 'choose'].includes(it.kind) && !it.problem ? trial(h) : ''}`
-      + `${why}${it.kind === 'choose' ? chips(h, it, i, off) : ''}${acts ? `<div class="shx-acts">${acts}</div>` : ''}${said}</article>`;
+      + `${why}${it.kind === 'choose' ? chips(h, it, i, off) : ''}${it.kind === 'car' && it.read?.look ? lookBox(h, it, i, off || !!m?.done) : ''}${acts ? `<div class="shx-acts">${acts}</div>` : ''}${said}</article>`;
   }
   // 2026-12-22 a piece named without its colour (a model's name, a picture or a link of six.mics.dev): one button a colour, its
   // colour dots and its name; a pick reads its id again (then it is a piece like any other). A colour that shows in the game as it
@@ -218,6 +220,45 @@
     const dot = c => (Array.isArray(c.c) ? c.c : []).filter(v=>/^#[0-9a-f]{6}$/i.test(String(v))).slice(0, 2).map(v=>`<i class="shx-dot" style="background:${v}"></i>`).join('');
     return list.length ? `<div class="shx-chips" role="group" aria-label="${x(h, 'kChoose')}">${list.map((c, k)=>`<button type="button" class="shx-chip${c.way === 'shop' || c.way === 'npc' ? ' shows' : ''}" id="shx-pick-${i}-${k}" data-action="shxPick" data-i="${i}" data-k="${k}" ${off ? 'disabled' : ''} title="${x(h, 'pickColour', {name:String(c.name || '0x' + String(c.id).toUpperCase())})}">`
       + `${dot(c)}<span>${h.esc(String(c.name || '0x' + String(c.id).toUpperCase()).slice(0, 24))}</span>${c.way === 'shop' || c.way === 'npc' ? h.icon('check') : ''}</button>`).join('')}</div>` : '';
+  }
+  // ---- 2026-12-27 Trial: the look of a modkit car (XOMOD1-, engine/modkitlook.py). The closest real car with that look; a select of the 8
+  // closest (each with its own pick, read already: no new request), what came along and what could not, in plain words
+  const HEX6 = /^#[0-9a-f]{6}$/i, dotOf = c => HEX6.test(String(c || '')) ? `<i class="shx-dot" style="background:${c}"></i>` : '';
+  function lookLine(h, y, left = false) {   // left: in the list of what could not come
+    const n = Math.abs(Math.round(Number(y.cm) || 0)), name = String(y.name || '').slice(0, 40), text = String(y.text || '').slice(0, 12);
+    if (y.off) return say(h, 'lkOff', {what:lookLine(h, {...y, off:false})});
+    switch (y.k) {
+      case 'colour': return say(h, y.near ? 'lkColour' : 'lkColourFar', {name:name || say(h, 'lkColourAny')});
+      case 'finish': return say(h, 'lkFinish', {name});
+      case 'rims': return say(h, 'lkRims', {name});
+      case 'height': return say(h, Number(y.cm) < 0 ? 'lkLower' : 'lkHigher', {n});
+      case 'size': return say(h, Number(y.cm) < 0 ? 'lkSmaller' : 'lkBigger', {n});
+      case 'poke': return say(h, 'lkPoke', {n});
+      case 'plate': return say(h, left ? 'lkPlateNo' : 'lkPlate', {text});
+      case 'rimsOwn': return say(h, 'lkRimsOwn');
+      case 'heightHeld': return say(h, 'lkHeld', {n:(Number(y.got) < 0 ? '−' : '') + Math.abs(Number(y.got) || 0)});
+      default: return '';
+    }
+  }
+  function lookBox(h, it, i, off) {
+    const L = it.read.look, list = (Array.isArray(L.choices) ? L.choices : []).slice(0, 8), at = Number.isInteger(L.at) ? L.at : 0, c = list[at] || {};
+    const li = (y, ok) => { const t = lookLine(h, y, !ok); return t ? `<li class="${ok ? 'came' : 'left'}">${h.icon(ok ? 'check' : 'info')}${y.k === 'colour' && !y.off ? dotOf(y.mine) + dotOf(y.hex) : ''}<span>${h.esc(t)}</span></li>` : ''; };
+    return `<div class="shx-look"><label class="shx-label" for="shx-base-${i}">${x(h, 'lkPick')}</label>`
+      + `<select id="shx-base-${i}" class="text-input shx-base" title="${x(h, 'lkPickTip')}" ${off ? 'disabled' : ''}>${list.map((y, k)=>`<option value="${k}"${k === at ? ' selected' : ''}${y.pick ? '' : ' disabled'}>${h.esc(String(y.game || y.name || y.id).slice(0, 60))}</option>`).join('')}</select>`
+      + `<ul class="shx-came">${(c.came || []).map(y=>li(y, true)).join('')}${(c.left || []).map(y=>li(y, false)).join('')}</ul>`
+      + `<p class="shx-stays">${h.icon('info')}<span>${x(h, 'lkStays')}</span></p></div>`;
+  }
+  // another of the closest cars picked in the select: the card is that car, with its own pick
+  function setBase(h, i, k) {
+    const it = S.res?.items?.[i], L = it?.read?.look, c = L?.choices?.[k];
+    if (!c || it.kind !== 'car' || !c.pick) return;
+    it.read = {...it.read, id:String(c.id || ''), name:String(c.name || ''), game:String(c.game || ''), class:String(c.class || ''), model:String(c.model || ''), pick:String(c.pick), look:{...L, at:k}};
+    S.msgs.delete(i); h.render();
+  }
+  // the Car Studio choices of a look's pick (app.js shareAddCar puts them on the car list as they are): {id, studio} or null
+  function studioOf(pick) {
+    for (const it of S.res?.items || []) for (const c of it?.read?.look?.choices || []) if (c?.pick && c.pick === pick && c.studio && typeof c.studio === 'object') return {id:String(c.id), studio:c.studio};
+    return null;
   }
   function pasteWin(h) {
     const R = S.res, items = R?.items || [], more = Number(R?.more) > 0 ? Math.floor(Number(R.more)) : 0;
@@ -597,6 +638,8 @@
       const c = h.find('#shx-code'); if (c) { c.value = S.sh.code; c.textContent = S.sh.code; }
       return true;
     }
+    const base = /^shx-base-(\d+)$/.exec(el?.id || '');
+    if (base) { setBase(h, Number(base[1]), Number(el.value)); return true; }   // 2026-12-27 a modkit car's look: another car
     if (el?.id !== 'shx-text') return false;
     S.text = String(el.value || '').slice(0, MAX_TEXT);
     const b = h.find('#shx-read');
@@ -634,5 +677,5 @@
     return S.win === 'share' ? shareWin(h) : pasteWin(h);
   }
   function reset() { Object.assign(S, {win:'', text:'', reading:false, res:null, err:'', clip:'', busy:-1, sh:null, back:''}); S.run++; S.msgs.clear(); S.made.clear(); S.parts.clear(); S.oc.clear(); }
-  window.ShareHub = Object.freeze({bar, html, opened, action, carClick, input, key, pasted, reset, lookBar, carBtn, piece, pieces, post, carParts, outfitsBar, outfitsText, text, words, wearShare, take:(h, text)=>open(h, text), why:(h, code)=>errText(h, code), _state:S});
+  window.ShareHub = Object.freeze({bar, html, opened, action, carClick, input, key, pasted, reset, lookBar, carBtn, piece, pieces, post, carParts, outfitsBar, outfitsText, text, words, wearShare, studioOf, take:(h, text)=>open(h, text), why:(h, code)=>errText(h, code), _state:S});
 })();

@@ -60,7 +60,8 @@
   function after(root, h) {
     if (typeof document === 'undefined') return;
     const box = document.getElementById('nlw'), pc = document.getElementById('page-content');
-    if (pc && 'inert' in pc) { if (box) pc.inert = true; else if (S.was) pc.inert = false; }
+    if (window.PageBehind) { if (box || S.was) window.PageBehind.set(!!box); }                  // 2026-12-27 SMOOTH (ui/smooth.js behind)
+    else if (pc && 'inert' in pc) { if (box) pc.inert = true; else if (S.was) pc.inert = false; }
     S.was = !!box; keys();
     if (!box) return;
     if (S.focus) { S.focus = false; (box.querySelector(page()?.focus || 'input[type="search"]') || box).focus?.({preventScroll:true}); }

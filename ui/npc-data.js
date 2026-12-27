@@ -62,7 +62,7 @@
     if (h.MOCK && typeof window.NpcDemo?.[name] !== 'function') return null;
     const n = S.n;
     S.wait.set(key, ask(h, name, body).then(r=>{ if (S.n !== n) return; S.got.set(key, made(r)); S.bad.delete(key); }, ()=>{ if (S.n === n) S.bad.set(key, Date.now()); })
-      .finally(()=>{ if (S.n !== n) return; S.wait.delete(key); h.render?.(); }));
+      .finally(()=>{ if (S.n !== n) return; S.wait.delete(key); if (h.soon) h.soon(true); else h.render?.(); }));
     return null;
   }
   // a card: its versions are made when they are asked for first (47,000 of them in all), and then kept

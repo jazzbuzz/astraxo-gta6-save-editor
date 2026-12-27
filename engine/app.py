@@ -116,7 +116,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.6.2'
+VERSION = '2.7.0'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -1147,6 +1147,8 @@ def _fail_more(e):
         out.setdefault('kind', _fail_kind(e))
     if isinstance(getattr(e, 'fix', None), dict):   # 2026-12-22 Fix it for me (engine/autofix.py): how the picks can change to pass
         out['fix'] = e.fix
+    if isinstance(getattr(e, 'info', None), dict):  # 2026-12-24 PC copy (Trial): the folder a write was refused in (pccopy._fail)
+        out['info'] = e.info
     return out
 
 
@@ -2371,8 +2373,9 @@ def xbox_controller():
 
 
 def xbox_open():
-    """True while the Xbox saves are open in the editor (their own session, the PS5's waits in LOCAL_PREVIOUS)."""
-    return bool(STATE.get('xboxCloudSession'))
+    """True while the Xbox saves are open in the editor (their own session, the PS5's waits in LOCAL_PREVIOUS). 2026-12-24:
+    the saves of a PC copy too (PC copy, Trial, pccopy.py): Xbox-format saves that go back to this PC, never to a PS5."""
+    return bool(STATE.get('xboxCloudSession') or STATE.get('pcCopySession'))
 
 
 def xbox_status():
@@ -2382,8 +2385,8 @@ def xbox_status():
     if s.get('identity'):
         s['identity'] = {'gamertag': s['identity'].get('gamertag') or ''}
     s.update(supported=os.name == 'nt' and xboxsave is not None, keys=xbox_keys() is not None,
-             keysSource=getattr(xboxsave, 'KEYS_SOURCE_URL', '') if xboxsave else '', open=xbox_open())
-    return s
+             keysSource=getattr(xboxsave, 'KEYS_SOURCE_URL', '') if xboxsave else '', open=bool(STATE.get('xboxCloudSession')))
+    return s       # open: the cloud's saves only (a PC copy's have their own, state.pcCopy.open)
 
 
 # The PS5's own steps and Save Swap (it keeps the PS5 user's own save, sce_sys and all) wait while the Xbox saves are open:
@@ -2429,7 +2432,7 @@ def xbox_undo():
 def xbox_sent():
     """True when Send to Xbox (or Restore backup) went up from this download: the cloud's save is newer than it now."""
     c = XBOX_CTRL['c']
-    return bool(c and c.transfer and c.transfer.get('status') == 'verified')
+    return bool(STATE.get('xboxCloudSession') and c and c.transfer and c.transfer.get('status') == 'verified')
 
 
 RESTORE_HOURS = float(os.environ.get('GSE_RESTORE_HOURS', 6))
@@ -3236,13 +3239,14 @@ def _take_route(changes, barber, npcwear):
         raise Fail('save_playas_%s' % e)
 
 
-def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None, npcdress=None, wearnow=None, autofix=None, check=False, cosmetics=None, gameoutfits=None):
+def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None, npcdress=None, wearnow=None, autofix=None, check=False, cosmetics=None, gameoutfits=None, keepon=None):
     """Patch the chosen slot only: one GarlicSaves lock job per Prepare changes, since GarlicSaves blocks bursts of jobs.
     The page opens the autosave, which is what Continue loads. check (2.2.0): prepare_check's, nothing is written. autofix
     (2026-12-22, Fix it for me, Trial: engine/autofix.py): the repairs the page asks for; a refusal carries its 'fix' (_fix_on)."""
     args = dict(oe=oe, pocket=pocket, completion=completion, trophies=trophies, tattoos=tattoos, barber=barber, parts=parts, takeout=takeout,
                 radio=radio, player=player, npcwear=npcwear, maskwheel=maskwheel, npcdress=npcdress, wearnow=wearnow, cosmetics=cosmetics,
-                gameoutfits=gameoutfits)       # 2026-12-24 the game's own outfits (engine/game_outfits.py, Trial)
+                gameoutfits=gameoutfits,       # 2026-12-24 the game's own outfits (engine/game_outfits.py, Trial)
+                keepon=keepon)                 # 2026-12-27 Keep it on (engine/keep_on.py, Trial)
     try:
         return _job_patch(slot_file, changes, autofix=autofix, check=check, **args)
     except Fail as e:
@@ -3267,10 +3271,10 @@ def _fix_on(e, slot_file, changes, args):
         e.fix = fix
 
 
-def _job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None, npcdress=None, wearnow=None, autofix=None, check=False, cosmetics=None, gameoutfits=None):
+def _job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None, npcdress=None, wearnow=None, autofix=None, check=False, cosmetics=None, gameoutfits=None, keepon=None):
     changes, barber, npcwear = _take_route(changes, barber, npcwear)    # 2026-12-22 Take from this NPC: hair or clothes alone
     if slot_file == LIBEDIT_FILE:       # library editor: edits a library save into a new library copy, no upload
-        if oe or pocket or completion or trophies or tattoos or barber or npcwear or maskwheel or parts or takeout or radio or player or npcdress or wearnow or autofix or cosmetics or gameoutfits:   # these parts are for a PS5 user's own save: refused, never dropped
+        if oe or pocket or completion or trophies or tattoos or barber or npcwear or maskwheel or parts or takeout or radio or player or npcdress or wearnow or autofix or cosmetics or gameoutfits or keepon:   # these parts are for a PS5 user's own save: refused, never dropped
             raise Fail('bad_request')
         slot = STATE.get('libedit')                 # 2.1.11: every build (a users' one: a new copy only, see _patch_one)
         if not slot:
@@ -3297,6 +3301,7 @@ def _job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophi
                **({'autofix': autofix} if autofix else {}),         # 2026-12-22 Fix it for me (Trial)
                **({'cosmetics': cosmetics} if cosmetics else {}),   # 2.2.0 the shop's grillz, nails, make-up, piercings (Trial)
                **({'gameoutfits': gameoutfits} if gameoutfits else {}),   # 2026-12-24 the game's own outfits: gym, sleepwear ... (Trial)
+               **({'keepon': keepon} if keepon else {}),            # 2026-12-27 Keep it on: no found hat takes a piece's place (Trial)
                **({'check': check} if check else {}))               # 2.2.0 the check before Prepare (2026-12-23 ONEFIG: 'made' gives the bytes, own_now)
     except Fail as e:                   # 2.2.0: whose part was refused, for the page's Review
         _fail_who(e, {'oe': oe, 'pocket': pocket, 'tattoos': tattoos, 'barber': barber, 'parts': parts, 'takeout': takeout, 'cosmetics': cosmetics})
@@ -3311,7 +3316,7 @@ def _job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophi
 PATCH_PARTS = {'outfitEditor': 'oe', 'pocket': 'pocket', 'completion': 'completion', 'trophies': 'trophies', 'tattoos': 'tattoos',
                'barber': 'barber', 'parts': 'parts', 'takeout': 'takeout', 'radio': 'radio', 'player': 'player', 'npcWear': 'npcwear',
                'maskWheel': 'maskwheel', 'npcDress': 'npcdress', 'wearNow': 'wearnow', 'cosmetics': 'cosmetics',
-               'autoFix': 'autofix', 'gameOutfits': 'gameoutfits'}       # /api/patch's fields and job_patch's names for them (autoFix 2026-12-22: Fix it for me, Trial)
+               'autoFix': 'autofix', 'gameOutfits': 'gameoutfits', 'keepOn': 'keepon'}       # /api/patch's fields and job_patch's names for them (autoFix 2026-12-22: Fix it for me, Trial)
 CHECK_LOCK = threading.Lock()
 PATCH_NOW = {'job': None, 'body': None}   # the Prepare that was started last, and what was asked
 
@@ -3618,7 +3623,7 @@ APP_CODES = {'not_released': 'not_released', 'phone_not_enabled': 'not_released'
 FILE_WARN = 2334928                     # the largest save file the game wrote on this PC (plan, engine_changes F)
 
 
-def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None, npcdress=None, wearnow=None, autofix=None, check=False, cosmetics=None, gameoutfits=None):
+def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None, npcdress=None, wearnow=None, autofix=None, check=False, cosmetics=None, gameoutfits=None, keepon=None):
     """check (2.2.0, prepare_check): the very same steps on the same save, and nothing kept: what Prepare will say comes back."""
     stage('patching')
     skin_only = [c for c in changes or [] if isinstance(c, dict) and c.get('src') == 'characters' and 'skinMatch' in c and c.get('look') is None
@@ -3628,6 +3633,7 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
     src = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])     # after a Save Swap: the swapped-in save
     raw = src.read_bytes()
     raw, two = _autofix_first(raw, autofix)    # 2026-12-22 Fix it for me (Trial): a saved outfit worn now no longer pinned, first
+    raw, lifted = _stay_lift(raw)              # 2026-12-27: the pieces _stay_on set into the places 2..11 count as those in 12..21 for every step
     raw0 = raw
     raw, p_own, p_back, p_who = _person_base(raw, wearnow, slot)       # 2026-12-24 a whole person of the big list: over the own look, which is kept
     changes = _person_shape(changes, raw0, raw, p_who)                 # ... and the form of their body, asked for on the save as the page read it
@@ -3709,24 +3715,29 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
     sk_was = data
     data = _skin_match(data, list(changes) + skin_only)   # 2026-12-23 Match body to face (engine/look_skin.py), Trial: before the order of the 23 places
     sk_n = int(data != sk_was)
-    data, st_n, late = _stay_on(raw, data, changes, npcdress, npcwear, wearnow)   # 2.2.0 STAYS ON: the clothes put on keep the places the game keeps, Trial
+    kp = _keep_want(raw0, data, keepon)
+    was = _stay_set(raw, lifted)              # (from here on the save as it was, to compare with)
+    data, st_n, late = _stay_on(raw, data, changes, npcdress, npcwear, wearnow, lifted, kp, was)   # 2.2.0 STAYS ON: the clothes put on keep the places the game keeps, Trial
+    raw = was
     data, mw_n = _maskwheel_apply(data, maskwheel)   # 2026-12-16: mascot heads and masks on the item wheel, Trial
+    data, kp_n, kept = _keep_on(raw, data, kp)   # 2026-12-27 Keep it on (Trial): hats found in the street can't take the places of the pieces
+    kp_asked = isinstance(keepon, dict) and True in keepon.values()
     data, tr_n = _trophies_apply(data, trophies)   # 2026-12-10: trophies by name, Trial; last, so what is done already stays
     # 2.1.11 THE LEGS: Jason's own legs back once he no longer wears long NPC pants (not when the Body editor sets his sliders now)
     data, lg_n, lg_how = (data, 0, None) if legs['body'] else _legs_after(raw, data, legs['mine'])
-    if (st_n or wn_n or nw_n or nd_n or plog) and all(isinstance(x, dict) and x.get('what') == 'characters' for x in plog) and _only_order(raw, data):
+    if not kp_n and (st_n or wn_n or nw_n or nd_n or plog) and all(isinstance(x, dict) and x.get('what') == 'characters' for x in plog) and _only_order(raw, data):
         data, plog, st_n, wn_n, nw_n, nd_n, bb_n = raw, [], 0, 0, 0, 0, 0      # 2.2.0: the look, its hair and the clothes that are on,
         #                            picked once more: only the order of the pieces and of their drawing records moved
     data, go_n = _gameoutfits_apply(data, gameoutfits, pol)   # 2026-12-24 the game's own outfits (gym, sleepwear ...), Trial: after every wardrobe change
     #                            (and after the check above, which reads only what is worn)
     data = _clean_on(raw, data)               # 2026-12-25 sweat and dirt 0 for whoever wears somebody else, Trial (engine/clean_on.py): the very last step
-    if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n and not bb_n and not cs_n and not lp_n and not to_n and not rd_n and not pw_n and not nw_n and not mw_n and not nd_n and not wn_n and not st_n and not sk_n and not go_n:
+    if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n and not bb_n and not cs_n and not lp_n and not to_n and not rd_n and not pw_n and not nw_n and not mw_n and not nd_n and not wn_n and not st_n and not sk_n and not go_n and not kp_n:
         if tt_why:                       # only the tattoo set was asked for, and none of it fits: say why
             raise Fail('tattoo_refused', 'Tattoo set: %s.' % '; '.join(tt_why))
         raise Fail('no_change')
     if data != raw:                      # 2026-12-22 (test_story_swaps: a hat and a hairstyle in one Prepare left 18): a writer of Save Garage's
         data = _padded(raw, data)        # never makes the file shorter (his _rebuild pads to the old length): the game's 2..17 zero bytes again
-    if oe_n or pk_n or cp_n or tr_n or tt_n or bb_n or cs_n or lp_n or to_n or rd_n or pw_n or nw_n or mw_n or nd_n or wn_n or lg_n or st_n or go_n or _list_tattoos(todo):      # the tattoo set writes looks too since 2026-12-14
+    if oe_n or pk_n or cp_n or tr_n or tt_n or bb_n or cs_n or lp_n or to_n or rd_n or pw_n or nw_n or mw_n or nd_n or wn_n or lg_n or st_n or go_n or kp_n or _list_tattoos(todo):      # the tattoo set writes looks too since 2026-12-14
         _check_size(slot, data)
     # 0.6.2 (the owner: "how can I know which car is added"): cars left out because the save already has them (or they were
     # picked twice); the Upload step names them. Each Prepare starts from the save as downloaded, so the list is this one's.
@@ -3744,6 +3755,7 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
             _check_size(slot, data)
         return dict({'ok': True, 'late': late, 'fit': fits, 'room': nw_room, 'stayed': stayed, 'tuneLeft': tune_left, 'skipped': skipped},
                     **({'ways': ways} if ways else {}), **({'notAgain': not_again} if not_again else {}),   # notAgain: 2026-12-23 (REVIEW-8)
+                    **({'keep': kept} if kept else {}),                     # 2026-12-27 Keep it on: how many pieces are safe, and which are not
                     **({'headInside': aw_inside} if aw_inside else {}))     # 2026-12-24 ANY PIECE: a whole body over the own head
     for line in tune_left:
         log('Left out (it does not fit this car): %s' % line)
@@ -3797,6 +3809,10 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
             slot['late'] = late
         else:
             slot.pop('late', None)
+        if kept:                        # 2026-12-27 Keep it on
+            slot['keep'] = kept
+        else:
+            slot.pop('keep', None)
         if not_again:                   # 2026-12-23 (REVIEW-8): pieces worn before the swap that do not go on again, by name
             slot['notAgain'] = not_again
         else:
@@ -3874,10 +3890,11 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
                  + ([{'kind': 'takeout', 'from': 0, 'to': to_n}] if to_n else [])
                  + ([{'kind': 'radio', 'from': 0, 'to': rd_n}] if rd_n else [])
                  + ([{'kind': 'player', 'from': 0, 'to': pw_n}] if pw_n else [])
-                 + ([{'kind': 'npcwear', 'from': 0, 'to': nw_n or st_n}] if nw_n or st_n and not (nd_n or wn_n or done or bb_n or lp_n) else [])
+                 + ([{'kind': 'npcwear', 'from': 0, 'to': nw_n or st_n}] if nw_n or st_n and not (nd_n or wn_n or done or bb_n or lp_n or kp_n or kp_asked) else [])
                  + ([{'kind': 'maskwheel', 'from': 0, 'to': mw_n}] if mw_n else [])
                  + ([{'kind': 'trophies', 'from': 0, 'to': tr_n}] if tr_n else [])
-                 + ([{'kind': 'gameoutfits', 'from': 0, 'to': go_n}] if go_n else []))
+                 + ([{'kind': 'gameoutfits', 'from': 0, 'to': go_n}] if go_n else [])
+                 + ([{'kind': 'keepon', 'from': 0, 'to': kp_n or st_n}] if kp_n or st_n and kp_asked and not (nw_n or nd_n or wn_n or done or bb_n or lp_n) else []))
     with LOCK:                          # 1.2.7: clothes that were to go and had to stay, with the reason; the Upload step names them
         if stayed:                      # (after the save is made: one that could not be made changes nothing here)
             slot['stayed'] = stayed
@@ -5046,6 +5063,7 @@ def _parts_apply(data, parts, raw, slot, barber=None, people=()):
 # choice) is applied after the hair and before the trophies, in the same upload. A refusal names the part.
 PLAYER_SAY = {'bad_request': 'the change was not understood', 'not_offered': 'that is not offered for this save',
               'verify_failed': 'the check after the change did not match', 'layout_changed': "this save is not laid out as expected",
+              'armour_layout': 'the body armour of this character is not kept as the game keeps it, so it stays',
               'unlock_layout': "this save's unlock lists are not laid out as expected",
               'shops_layout': "this save's shop list is not laid out as expected",
               'awards_layout': "this save's awards are not laid out as expected",
@@ -5056,7 +5074,7 @@ PLAYER_SAY = {'bad_request': 'the change was not understood', 'not_offered': 'th
               'standout_character': 'this save does not say who the player is', 'guid_overflow': 'no room for a new item number'}
 PLAYER_PART = {'repair': 'Repair body', 'levels': 'Levels', 'lineUp': 'Line them up', 'time': 'Time of day', 'teleport': 'Teleport',
                'contacts': 'Phone contacts', 'news': 'News', 'intros': 'Mod shop intros',
-               'missables': 'Missable items', 'weapons': 'Weapons'}
+               'missables': 'Missable items', 'weapons': 'Weapons', 'armourOff': 'Body armour out'}
 
 
 def player_read(slot_file):
@@ -5762,6 +5780,7 @@ def _only_order(raw, data):
         return False
     if stay_on.same(raw, data):
         return True
+    raw = stay_on.gathered(raw)             # (2026-12-27: as characters.read sees it, the pieces in 2..11 too)
     t = CH._section(raw)                    # the pieces of the look itself in another order too: that is nothing, unless the look on is one
     on = [(n, CH._state(t, n)) for n in (0, 1)]              # that asks to be put on again (an older version wrote it in another order)
     return not any(CH._again(raw, n, s) for n, s in on if s['now'] not in (None, 'own', 'mixed'))
@@ -5833,35 +5852,107 @@ def _skin_match(data, changes):
     return data
 
 
-def _stay_on(raw, data, changes, npcdress, npcwear, wearnow=None):
+def _stay_lift(raw):
+    """2026-12-27 (stay_on.py MORE ROOM): (raw with our pieces of 2..11 behind the others, what was lifted); a save that can't be read: as it is."""
+    import stay_on
+    try:
+        return stay_on.gather(raw)
+    except (money.SaveError, stay_on.M.SaveError, stay_on.fl.FeatureError):
+        return raw, []
+
+
+def _stay_set(b, lifted, who=(0, 1)):
+    """The way back of _stay_lift for the characters who."""
+    import stay_on
+    return stay_on.scatter(b, lifted, who) if lifted and who else b
+
+
+def _stay_same(was, now, who):
+    """now, when the drawing lists of the characters who are, text for text, those of was (None: not asked); Fail('save_verify_failed') otherwise."""
+    import stay_on
+    if was is not None and who and stay_on.changed(was, now) & set(who):
+        raise Fail('save_verify_failed', 'the drawing data of a character nobody changed')
+    return now
+
+
+def _stay_on(raw, data, changes, npcdress, npcwear, wearnow=None, lifted=(), lock=None, was=None):
     """(new bytes, 1 when drawing data moved else 0, [{'who', 'kits': [{'kit', 'name', 'group', 'role'}]}]) for the characters whose
-    look or clothes this Prepare touches: their clothes get the 10 places the game keeps before lashes, make-up and the like; the
-    list names what is worn and still sits past them (it may come off after the next save in the game). Body sliders alone (no look
+    look or clothes this Prepare touches (or whose pieces it locks: lock, _keep_want's): their clothes get the places the game keeps before lashes, make-up
+    and the like; the list names what is worn and found no place (it goes at the next save in the game). Body sliders alone (no look
     picked) draw nothing new: their list stays as it is. Never a refusal: where the order can't be changed, the save stays as the
-    steps before made it."""
+    steps before made it. lifted: _stay_lift's: a character nobody touches gets them back exactly; was: raw with all of them back, to check
+    just that (_stay_same)."""
     import stay_on
     who = {c.get('inv') for c in changes or [] if _playas_change(c) and (c.get('src') == 'playas' or c.get('look') is not None)}
+    who |= {n for n, on in (lock or {}).items() if on}
     for part in (npcdress, npcwear, wearnow):
         who |= {w.get('inv') for w in part or [] if isinstance(w, dict)}
     try:
         who |= stay_on.changed(raw, data)
         who = {n for n in who if n in (0, 1)}
         if not who:
-            return data, 0, []
+            return _stay_same(was, _stay_set(data, lifted), (0, 1)), 0, []
+        data = _stay_same(was, _stay_set(data, lifted, [n for n in (0, 1) if n not in who]), [n for n in (0, 1) if n not in who])
         who = sorted(who | {n for n in (0, 1) if n not in who and stay_on.at_risk(data, n)})      # 2026-12-23: the other character's too, where
         #                                          the next save in the game would take off more than it has to (a look an older version put on)
         out, gone = stay_on.lean(data, who)       # 2.2.0 LEAN (module text of stay_on)
-        out, done = stay_on.order(out, who, raw if any(isinstance(w, dict) and w.get('any') for w in npcwear or []) else None)   # (2026-12-24 ANY PIECE: the newest picks first)
+        out, done = stay_on.order(out, who, raw if any(isinstance(w, dict) and w.get('any') for w in npcwear or []) else None, lock)   # (2026-12-24 ANY PIECE: the newest picks first)
+        out = _stay_set(out, lifted, [n for n in who if n not in {x['inv'] for x in done}])      # (nothing of ours in use there: the list stays as it was, 2..11 too)
         late = [{'who': x['who'], 'kits': x['late']} for x in stay_on.late(out, who) if x['late']]
     except (money.SaveError, stay_on.M.SaveError) as e:
         log('Stays on (Trial): the drawing data stays in the order it had (%s).' % e)
-        return data, 0, []
+        return _stay_set(data, lifted), 0, []
     for x in done:
-        log('Stays on (Trial): %s: %d drawing record(s) moved to the 10 places the game keeps when it saves.' % (x['who'].capitalize(), len(x['in'])))
+        log('Stays on (Trial): %s: %d drawing record(s) moved to the places the game keeps when it saves.' % (x['who'].capitalize(), len(x['in'])))
     for x in late:
         names = [k['name'] or stay_on.SAY.get(k['role'], 'a detail of the look') for k in x['kits']]
         log('Stays on (Trial): %s: shown, but may come off after the next save in the game: %s.' % (x['who'].capitalize(), ', '.join(dict.fromkeys(names))))
     return out, int(bool(done)), late
+
+
+# 2026-12-27 KEEP IT ON (Trial; players: "after playing the vest, the jeans, the face are gone"): engine/keep_on.py, the evidence there.
+def _keep_want(raw, data, ask):
+    """{0 | 1: true (the empty rows beside the pieces are filled) | false (emptied again)} from the Prepare's 'keepOn' {'lucia' | 'jason': the same,
+    asked for by itself, 'changed': {'lucia' | 'jason': the same, only for one whose look, clothes or outfits this Prepare changed so far}}."""
+    import stay_on
+    ask = ask if isinstance(ask, dict) else {}
+    want, more = {n: ask[w] for n, w in enumerate(stay_on.WHO) if type(ask.get(w)) is bool}, ask.get('changed')
+    if isinstance(more, dict):
+        try:
+            want.update({n: more[stay_on.WHO[n]] for n in stay_on.touched(raw, data) if n not in want and type(more.get(stay_on.WHO[n])) is bool})
+        except (KeyError, IndexError, TypeError, ValueError, money.SaveError, stay_on.M.SaveError):
+            pass                              # (not laid out as known: nothing is filled)
+    return want
+
+
+def _keep_on(raw, data, lock):
+    """(new bytes, number of rows of the item wheel changed, [{'who', 'pieces', 'open', 'on', 'found'}] of the characters it is about, or None).
+    lock: _keep_want's. A character it does not name keeps what the save had: with rows filled there, they follow the pieces. Never a refusal: a
+    wheel that can't be read stays as it is, and the log says so."""
+    import keep_on
+    want = dict(lock)
+    try:
+        if len(want) < 2:
+            import stay_on
+            other = [n for n in stay_on.changed(raw, data) if n not in want]
+            want.update({x['inv']: True for x in (keep_on.read(raw) if other else []) if x['inv'] in other and x['filled']})
+        if not want:
+            return data, 0, None
+        out, vests = keep_on.NW.odd_vests_out(data, [n for n in sorted(want) if want[n]])      # (npcwear.py ONE VEST ROW: a second vest row makes the game
+        out, done = keep_on.apply(out, want)                                                    # fall back to the black vest)
+        now = [{k: x[k] for k in ('who', 'pieces', 'on', 'found')} | {'open': len(x['open'])} for x in keep_on.read(out) if x['inv'] in want]
+    except (money.SaveError, keep_on.M.SaveError, keep_on.NW.fl.FeatureError) as e:
+        log('Keep it on (Trial): the item wheel of this save stays as it is (%s).' % (getattr(e, 'code', '') or e))
+        return data, 0, None
+    for x in done:
+        if x['fill'] or x['own']:
+            log('Keep it on (Trial): %s: %d row(s) of the hats and glasses on the item wheel filled%s: none found in the street can take the place of a piece worn.'
+                % (x['who'].capitalize(), len(x['fill']) + len(x['own']), ', %d with a hat or glasses worn now' % len(x['own']) if x['own'] else ''))
+        if x['free']:
+            log('Keep it on (Trial): %s: %d row(s) of the item wheel empty again.' % (x['who'].capitalize(), len(x['free'])))
+    if vests:
+        log('Keep it on (Trial): %d vest(s) no shop sells out of the wardrobe list (the game allows one vest there); what is worn stays on.' % vests)
+    return out, vests + sum(len(x[k]) for x in done for k in ('fill', 'own', 'free')), now
 
 
 # 2026-12-16 Mask wheel (Trial; GitHub issue 495 of Save Garage: a player kept the mascot heads on through save and reload on
@@ -5887,6 +5978,17 @@ def maskwheel_read(slot_file):
         raise Fail('bad_slot')
     import maskwheel
     return maskwheel.read(_slot_bytes(slot))
+
+
+def keep_on_read(slot_file):
+    """/api/keep_on (2026-12-27, read only): engine/keep_on.py's read() of the save as it is, for the page's line on a character."""
+    slot = _find_slot(slot_file)
+    if not slot or slot.get('file') == LIBEDIT_FILE:
+        raise Fail('bad_slot')
+    import keep_on
+    return {'feature': 'keepon', 'trial': True,
+            'characters': [dict({k: x[k] for k in ('inv', 'who', 'problem', 'pieces', 'on', 'filled', 'found', 'vest')}, open=len(x['open']), late=len(x['late']))
+                           for x in keep_on.read(_slot_bytes(slot))]}
 
 
 def _maskwheel_apply(data, wants):
@@ -7806,7 +7908,11 @@ def _xo_more(text):
 def share_read(text):
     """/api/share_read {text}: what a pasted share code holds (sharecodes.read), nothing written."""
     S, SE = _share()
+    import modkitlook
+    got = modkitlook.find(text)
     try:
+        if got:                                          # 2026-12-27 Trial: a modkit car's look, the closest real car with it
+            return modkitlook.card(got[0][2])
         return S.read(_xo(text, 'code'))
     except SE as e:
         raise _share_fail(e)
@@ -8530,7 +8636,7 @@ def job_backup_restore(backup_id, slot_file):
             Path(slot['base']).unlink(missing_ok=True)
             _use_base(slot, None)
         with LOCK:
-            slot['modified'] = False; slot['changes'] = []; slot.pop('editedAt', None); slot.pop('skipped', None); slot.pop('madeRoom', None); slot.pop('lookFit', None); slot.pop('late', None); slot.pop('stayed', None); slot.pop('notAgain', None)
+            slot['modified'] = False; slot['changes'] = []; slot.pop('editedAt', None); slot.pop('skipped', None); slot.pop('madeRoom', None); slot.pop('lookFit', None); slot.pop('late', None); slot.pop('keep', None); slot.pop('stayed', None); slot.pop('notAgain', None)
             STATE['readyToUpload'] = True
         if bridge_note(STATE['session']):           # 2026-12-14: Save Garage sends it as downloaded, and gets ready again
             for end in ('.json', '.dat'):
@@ -9132,6 +9238,16 @@ def plain_name(name):
     return name if re.fullmatch(r'SARC\d+', name) else 'SARC0000'
 
 
+def pc_save_at(path):
+    """Whether a path is a save of the PC game (VODKA and the like, pccopy.place_of), where this PC can open those."""
+    try:
+        import pccopy
+        return pccopy.supported(sys.modules[__name__]) and pccopy.place_of(path) is not None
+    except Exception as e:                           # that part can't be loaded: the message as before
+        log('PC save: not looked at (%s)' % type(e).__name__)
+        return False
+
+
 def not_a_save(p):
     """1.2.7 (after Save Garage 48ba53e4): what a single file that holds no save is, in a few words, or ''."""
     try:
@@ -9155,6 +9271,8 @@ def not_a_save(p):
         return 'It is a gzip archive: unpack it first, then add the folder.'
     if head.startswith(b'PK'):
         return 'It is a ZIP file that is cut off or damaged: download it again.'
+    if head.startswith(b'ASAV\x02\0\0\0'):         # 2026-12-27: said "locked, add the sdimg_ files" of a PC save
+        return 'It is a save of the PC or Xbox game, not of the PS5.'
     if head.startswith(b'ASAV'):
         return 'It is a save in the locked (encrypted) form without its PS5 save image: add the sdimg_ files of the PS5 save instead.'
     return ''
@@ -9225,6 +9343,8 @@ def job_swap_folder(text):
             i2, p2, _ = _find_saves(out)
             imgs += i2; plain += p2
         if not imgs and not plain:
+            if pc_save_at(path):
+                raise Fail('pc_save_here', path.name)
             what = not_a_save(path) if path.is_file() else ''     # 1.2.7: say what a single file is, when it is no save
             raise Fail('no_story_slot', (what + ' ' if what else '') + 'No GTA VI story save is there. It needs the PS5 save images '
                                         '(sdimg_SAVEDATASARC0000, sdimg_sce_sdmemory …) or decrypted saves (memory.dat, SARC0000 …).')
@@ -9603,7 +9723,7 @@ def job_restore():
         if s['modified']:
             run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), s['file'], str(sess / 'orig' / s['file'])])
             with LOCK:
-                s['modified'] = False; s['changes'] = []; s.pop('editedAt', None); s.pop('skipped', None); s.pop('madeRoom', None); s.pop('lookFit', None); s.pop('late', None); s.pop('stayed', None); s.pop('notAgain', None)
+                s['modified'] = False; s['changes'] = []; s.pop('editedAt', None); s.pop('skipped', None); s.pop('madeRoom', None); s.pop('lookFit', None); s.pop('late', None); s.pop('keep', None); s.pop('stayed', None); s.pop('notAgain', None)
         if s.get('base'):                         # a Save Swap is undone too: the page shows the slot's own save again
             Path(s['base']).unlink(missing_ok=True)
             _use_base(s, None)
@@ -10718,7 +10838,7 @@ def bridge_restore(sess):
         for end in ('.json', '.dat'):
             (sess / 'mod' / (s['file'] + end)).unlink(missing_ok=True)
         with LOCK:
-            s['modified'] = False; s['changes'] = []; s.pop('editedAt', None); s.pop('skipped', None); s.pop('madeRoom', None); s.pop('lookFit', None); s.pop('late', None); s.pop('notAgain', None)
+            s['modified'] = False; s['changes'] = []; s.pop('editedAt', None); s.pop('skipped', None); s.pop('madeRoom', None); s.pop('lookFit', None); s.pop('late', None); s.pop('keep', None); s.pop('notAgain', None)
         if s.get('base'):
             Path(s['base']).unlink(missing_ok=True)
             _use_base(s, None)
@@ -11684,10 +11804,26 @@ def _kick_refresh(sig):
     threading.Thread(target=run, daemon=True).start()
 
 
+FIRST_WARM = None        # the thread of first_warm (main only)
+
+
+def first_warm():
+    """2026-12-27 SMOOTH: what the page's first /api/state needs and nothing keeps from the last run: the catalogue (about 400 small
+    files read and checked) and the list of looks, 0.4 s on the owner's PC, more on a slow disk. main() starts it, so it is worked
+    out while the window and its page come up. A request that comes earlier waits for it (catalog_summary), nothing is done twice."""
+    try:
+        catalog_summary()
+        characters_looks()
+    except Exception as e:                      # the request works it out itself then, as before, and says what is wrong
+        log('first warm: %r' % e)
+
+
 def catalog_summary():
     """state.catalog: {ok, version, vehicles, weapons, garments, presets} or {ok: false} (no new tab, nothing new written)."""
     if neon_catalog is None:
         return {'ok': False}
+    if FIRST_WARM is not None and FIRST_WARM is not threading.current_thread():
+        FIRST_WARM.join(30)                     # (over after a second at most; ended, this costs nothing)
     try:
         return neon_catalog.summary()
     except Exception as e:                      # a broken catalog must not break /api/state
@@ -12227,6 +12363,7 @@ def _characters_view(slots):
 def public_state():
     cat = catalog_summary()                     # outside LOCK: the first call reads the catalog (main() warms it up)
     v6 = ipv6_view()                            # outside LOCK too: it reads this PC's network adapters
+    pcc = pccopy_status()                       # outside LOCK too: it reads the PC copy's save folder (PC copy, Trial)
     with LOCK:
         pol = policy_now()
         sig = policy_sig(money_policy(pol))
@@ -12312,8 +12449,19 @@ def public_state():
         s['mySavesHome'] = mysaves.home_view(sys.modules[__name__]) if mysaves is not None else None    # and the Download page's big card
         s['mySavesOpen'] = mysaves.open_version(sys.modules[__name__]) if mysaves is not None else None    # 2.1.11: the Done page's Edit again
         s['xboxCloud'] = xbox_status()            # Xbox (Trial): the account, the download, its saves and the last send
-        s.pop('xboxCloudSession', None); s.pop('localEdit', None)
+        s['pcCopy'] = pcc                         # PC copy (Trial): the PC copy's folder, its saves and the last write
+        s.pop('xboxCloudSession', None); s.pop('localEdit', None); s.pop('pcCopySession', None)
         return s
+
+
+def pccopy_status():
+    """state.pcCopy (pccopy.py), or a short one when that part can't be loaded."""
+    try:
+        import pccopy
+        return pccopy.status(sys.modules[__name__])
+    except Exception as e:                    # never the poll's failure: the page shows no PC copy
+        log('pc copy: %r' % (e,))
+        return {'supported': False, 'trial': True}
 
 
 class H(BaseHTTPRequestHandler):
@@ -12674,7 +12822,7 @@ class H(BaseHTTPRequestHandler):
                 lp = body.get('parts') or None       # 1.2.7 Trial: refused here (job_patch)
                 if body.get('takeout') or body.get('radio') or body.get('player'):     # 1.2.7: these three as well (Player & World too): refused, never dropped
                     raise Fail('bad_request')
-                if nw or body.get('npcDress') or body.get('wearNow') or body.get('cosmetics') or body.get('autoFix') or body.get('gameOutfits'):       # 2026-12-16 Trial: clothes of characters as well, 2.1.8 Wear now over a look too
+                if nw or body.get('npcDress') or body.get('wearNow') or body.get('cosmetics') or body.get('autoFix') or body.get('gameOutfits') or body.get('keepOn'):       # 2026-12-16 Trial: clothes of characters as well, 2.1.8 Wear now over a look too
                     raise Fail('bad_request')            # (job_patch refuses them too)
                 if body.get('maskWheel'):        # 2026-12-16 mask wheel (Trial): job_patch refuses it for the library save
                     return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel']))})
@@ -12688,6 +12836,9 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, public_state())
             if path == '/api/xbox':              # Xbox cloud saves (Trial): {action: signin, confirm, download, editor, upload, ...}; no PS5 needed
                 return self._send(200, xbox_dispatch(str(body.get('action') or '') if isinstance(body, dict) else '', body))
+            if path == '/api/pccopy':            # PC copy (Trial): {action: scan, choose, forget, open, write, putback, folder, leave}; no PS5 needed
+                import pccopy
+                return self._send(200, pccopy.dispatch(sys.modules[__name__], body if isinstance(body, dict) else {}))
             # 2.1.11 (the owner: "edit your save without needing to download it from the PlayStation"): only the PS5's own
             # routes need a PS5 chosen (NEED_PS5); editing a save open on this PC (a kept save, a save file), My saves, the
             # lists and the codes work with none. Upload checks it itself (no_console, not_paired). The Xbox saves need none
@@ -12883,6 +13034,8 @@ class H(BaseHTTPRequestHandler):
                     more['cosmetics'] = body['cosmetics']
                 if body.get('gameOutfits'):          # 2026-12-24 Trial: the game's own outfits, gym, sleepwear ... (engine/game_outfits.py), never dropped
                     more['gameoutfits'] = body['gameOutfits']
+                if body.get('keepOn'):               # 2026-12-27 Trial: Keep it on, {'lucia' | 'jason': true | false} (engine/keep_on.py)
+                    more['keepon'] = body['keepOn']
                 if body.get('maskWheel'):            # 2026-12-16 Trial: mascot heads and masks on the item wheel (engine/maskwheel.py)
                     return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel'], **more))})
                 if more:
@@ -12925,6 +13078,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, npc_dress_check(body))
             if path == '/api/animals':           # 2026-12-22 Monsters and animals, read only
                 return self._send(200, animals_read(body.get('slot'), body.get('parts') is True))
+            if path == '/api/keep_on':           # 2026-12-27 Trial: how many modded pieces a hat found in the game can push out, read only
+                return self._send(200, keep_on_read(body.get('slot')))
             if path == '/api/maskwheel':         # 2026-12-16 Trial: each character's face-cover list on the item wheel, read only
                 return self._send(200, maskwheel_read(body.get('slot')))
             if path in ('/api/game_outfits', '/api/game_outfits_check'):   # 2026-12-24 Trial: the game's own outfits (gym, sleepwear ...), nothing written
@@ -13037,6 +13192,7 @@ PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garl
                  '/api/lan_allow', '/api/lan_remove',                                          # 2.1.11: so do these
                  '/api/sg_bridge', '/api/sg_signin_open', '/api/sg_github', '/api/sg_again',
                  '/api/velocity',                                                              # 2.1.1: the Velocity switch is the PC's   # 2026-12-17: the free key installs and signs in on the PC
+                 '/api/pccopy',                                                                # PC copy (Trial): the game's folder is this PC's
                  '/api/xbox'}                                                                  # Xbox (Trial): the Xbox app's sign-in is this PC's
 PHONE_UPLOAD_MAX = 256 << 20
 PHONE_INBOX = DATA / 'phone_inbox'
@@ -13066,6 +13222,14 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.7.0': [   # 2026-12-27 (players: "after playing the vest, the jeans, the face are gone"; the owner: "insanely fast")
+        ('Fixed', 'Modded clothes stay on: hats and glasses you pick up in the game can’t push them off any more (Trial).'),
+        ('New', '“Make them stay” for clothes already in your save, and “Take body armour out” so a modded vest stays on (Trial).'),
+        ('Improved', 'Pages, buttons and Custom Build answer two to three times as fast, on slower PCs too.'),
+        ('New', 'Saves of the PC game: open one, edit it and save it back. A copy of all its saves is made first (Trial).'),
+        ('New', '“Save to PC”: one button puts your PS5 or Xbox save into the PC game (Trial).'),
+        ('New', 'A car from the Astra XO Modkit: paste its look code, and the closest real car gets its colour, rims and plate (Trial).'),
+    ],
     '2.6.2': [   # 2026-12-27 GTA 6 Fits' photos (with permission; the credit stands on GitHub: NOTICE.md and the README)
         ('New', 'Over 2,000 new photos: hats, glasses and clothes show their own colour, where you saw an icon or another colour before.'),
         ('New', 'Ten story outfits show one photo of the whole outfit, such as Mall Rats, Thrillbillies and Too Much Baggage.'),
@@ -13624,6 +13788,62 @@ WHATS_NEW = {
 # 2026-12-23 (first-time users: the What's new window stayed English in every language): the notes of a version in the page's
 # other nine languages, line for line as in WHATS_NEW (no credits). A version without them shows its English notes.
 WHATS_NEW_WORDS = {
+    '2.7.0': {
+        'zh': ['改过的衣服不会再掉：在游戏里捡到的帽子和眼镜再也挤不掉它们（试用）。',
+               '存档里已有的衣服用“让它们留下”；“取出防弹衣”让修改过的背心留在身上（试用）。',
+               '页面、按钮和“自定义角色”的反应快了两到三倍，较慢的电脑也一样。',
+               'PC 版游戏的存档：打开、编辑、再存回去，之前会先备份全部存档（试用）。',
+               '“保存到 PC”：一个按钮就能把你的 PS5 或 Xbox 存档放进 PC 版游戏（试用）。',
+               'Astra XO Modkit 的车：粘贴外观代码，最接近的真车会得到它的颜色、轮毂和车牌（试用）。'],
+        'zh-TW': ['改過的衣服不會再掉：在遊戲裡撿到的帽子和眼鏡再也擠不掉它們（試用）。',
+                  '存檔裡已有的衣服用「讓它們留下」；「取出防彈衣」讓修改過的背心留在身上（試用）。',
+                  '頁面、按鈕和「自訂角色」的反應快了兩到三倍，較慢的電腦也一樣。',
+                  'PC 版遊戲的存檔：開啟、編輯、再存回去，之前會先備份全部存檔（試用）。',
+                  '「儲存到 PC」：一個按鈕就能把你的 PS5 或 Xbox 存檔放進 PC 版遊戲（試用）。',
+                  'Astra XO Modkit 的車：貼上外觀代碼，最接近的真車會得到它的顏色、輪圈和車牌（試用）。'],
+        'ja': ['改造した服が外れなくなりました。ゲームで拾った帽子やメガネに押し出されません（お試し）。',
+               'セーブにもうある服には「残すようにする」。「ボディアーマーを取り出す」で改造ベストも残ります（お試し）。',
+               'ページ、ボタン、カスタムビルドの反応が 2～3 倍速くなりました。遅めの PC でも同じです。',
+               'PC 版のセーブ：開いて、編集して、元に戻せます。先に全セーブのコピーを作ります（お試し）。',
+               '「PC に保存」：ボタン 1 つで PS5 や Xbox のセーブを PC 版に入れられます（お試し）。',
+               'Astra XO Modkit の車：見た目コードを貼ると、一番近い実車に色、ホイール、ナンバーが付きます（お試し）。'],
+        'ko': ['모드 옷이 이제 벗겨지지 않아요. 게임에서 주운 모자와 안경이 옷을 밀어내지 못해요(시험판).',
+               '세이브에 이미 있는 옷은 “계속 남게 하기”, 모드 조끼는 “방탄복 빼기”로 계속 입을 수 있어요(시험판).',
+               '페이지, 버튼, 커스텀 빌드의 반응이 두세 배 빨라졌어요. 느린 PC에서도 마찬가지예요.',
+               'PC판 게임의 세이브: 열고, 편집하고, 다시 저장하세요. 먼저 모든 세이브의 복사본을 만들어요(시험판).',
+               '“PC에 저장”: 버튼 하나로 PS5나 Xbox 세이브를 PC판 게임에 넣어요(시험판).',
+               'Astra XO Modkit의 차: 외형 코드를 붙여 넣으면 가장 비슷한 실제 차에 색, 휠, 번호판이 적용돼요(시험판).'],
+        'es': ['La ropa modificada ya no se cae: las gorras y gafas que recoges en el juego no la echan (prueba).',
+               '“Que se queden” para la ropa que ya está en tu partida, y “Quitar el chaleco antibalas” para conservar el modificado (prueba).',
+               'Las páginas, los botones y “Personaje a medida” responden de dos a tres veces más rápido, también en PC lentos.',
+               'Partidas del juego de PC: abre una, edítala y guárdala de nuevo. Antes se copian todas las partidas (prueba).',
+               '“Guardar en el PC”: un botón pone tu partida de PS5 o Xbox en el juego de PC (prueba).',
+               'Un coche del Astra XO Modkit: pega su código y el coche real más parecido recibe su color, llantas y matrícula (prueba).'],
+        'pt-BR': ['A roupa modificada não cai mais: chapéus e óculos que você pega no jogo não a empurram para fora (teste).',
+                  '“Fazer ficar” para a roupa que já está no seu save, e “Tirar o colete do jogo” para manter o colete modificado (teste).',
+                  'As páginas, os botões e “Personagem sob medida” respondem de duas a três vezes mais rápido, também em PCs lentos.',
+                  'Saves do jogo de PC: abra um, edite e salve de volta. Antes é feita uma cópia de todos os saves (teste).',
+                  '“Salvar no PC”: um botão coloca seu save de PS5 ou Xbox no jogo de PC (teste).',
+                  'Um carro do Astra XO Modkit: cole o código, e o carro real mais parecido recebe a cor, as rodas e a placa (teste).'],
+        'de': ['Gemoddete Kleidung bleibt an: Hüte und Brillen, die du im Spiel aufhebst, verdrängen sie nicht mehr (Test).',
+               '„Sollen bleiben“ für Kleidung, die schon im Spielstand ist, und „Schutzweste entfernen“ für eine gemoddete Weste (Test).',
+               'Seiten, Knöpfe und „Eigener Charakter“ reagieren zwei- bis dreimal so schnell, auch auf langsameren PCs.',
+               'Spielstände des PC-Spiels: öffnen, bearbeiten, zurückspeichern. Vorher werden alle Spielstände kopiert (Test).',
+               '„Auf PC speichern“: Ein Knopf bringt deinen PS5- oder Xbox-Spielstand in das PC-Spiel (Test).',
+               'Ein Auto aus dem Astra XO Modkit: Code einfügen, und das ähnlichste echte Auto bekommt Farbe, Felgen und Kennzeichen (Test).'],
+        'fr': ['Les vêtements moddés restent : les chapeaux et lunettes ramassés dans le jeu ne les font plus partir (essai).',
+               '« Les faire rester » pour les vêtements déjà dans la sauvegarde, « Retirer le gilet du jeu » pour garder un gilet moddé (essai).',
+               'Les pages, les boutons et « Perso sur mesure » répondent deux à trois fois plus vite, même sur un PC lent.',
+               'Sauvegardes du jeu PC : ouvrez, modifiez, enregistrez. Toutes les sauvegardes sont d’abord copiées (essai).',
+               '« Enregistrer sur le PC » : un bouton met votre sauvegarde PS5 ou Xbox dans le jeu PC (essai).',
+               'Une voiture de l’Astra XO Modkit : collez son code, la vraie voiture la plus proche prend couleur, jantes et plaque (essai).'],
+        'ru': ['Модифицированная одежда больше не пропадает: шляпы и очки, найденные в игре, её не вытесняют (проба).',
+               '«Пусть останутся» для одежды, которая уже в сохранении, и «Убрать бронежилет», чтобы остался свой жилет (проба).',
+               'Страницы, кнопки и «Свой персонаж» отвечают в два-три раза быстрее, и на медленных ПК тоже.',
+               'Сохранения игры для ПК: откройте, измените и сохраните обратно. Сначала делается копия всех сохранений (проба).',
+               '«Сохранить на ПК»: одна кнопка переносит ваше сохранение PS5 или Xbox в игру на ПК (проба).',
+               'Машина из Astra XO Modkit: вставьте код, и самая похожая настоящая машина получит цвет, диски и номер (проба).'],
+    },
     '2.6.2': {
         'zh': ['新增 2,000 多张照片：帽子、眼镜和衣服现在显示自己的颜色，以前只有图标或别的颜色。',
                '10 套剧情套装现在用一张照片显示整套，例如 Mall Rats、Thrillbillies 和 Too Much Baggage。',
@@ -13859,6 +14079,18 @@ WHATS_NEW_WORDS = {
 
 # 2026-12-24 (the owner: "in big letters, like also highlighted"): a note over the list of a version, {language: (headline, text)}
 WHATS_NEW_BIG = {
+    '2.7.0': {
+        'en': ('Your modded clothes stay on now (Trial)', 'When you send a look, the item wheel gets some extra hats and glasses. Leave them there: they hold the places of your clothes. The game may say that your collection is full.'),
+        'zh': ('改过的衣服现在不会再掉（试用）', '发送造型时，物品轮盘上会多出几顶帽子和几副眼镜。请不要动它们：它们替你的衣服占住位置。游戏可能会说你的收藏已满。'),
+        'zh-TW': ('改過的衣服現在不會再掉（試用）', '送出造型時，物品輪盤上會多出幾頂帽子和幾副眼鏡。請不要動它們：它們替你的衣服占住位置。遊戲可能會說你的收藏已滿。'),
+        'ja': ('改造した服がもう外れません（お試し）', '見た目を送ると、アイテムホイールに帽子とメガネがいくつか増えます。服の場所を守っているので、そのままにしてください。コレクションがいっぱいだとゲームに表示されることがあります。'),
+        'ko': ('모드 옷이 이제 벗겨지지 않아요 (시험판)', '외형을 보내면 아이템 휠에 모자와 안경이 몇 개 더 생겨요. 옷의 자리를 지키는 것이니 그대로 두세요. 게임에서 수집품이 가득 찼다고 할 수 있어요.'),
+        'es': ('Tu ropa modificada ya no se cae (prueba)', 'Cuando envías un aspecto, la rueda de objetos recibe algunas gorras y gafas de más. Déjalas ahí: guardan los sitios de tu ropa. El juego puede decir que tu colección está llena.'),
+        'pt-BR': ('Sua roupa modificada não cai mais (teste)', 'Quando você envia um visual, a roda de itens ganha alguns chapéus e óculos a mais. Deixe-os lá: eles guardam os lugares da sua roupa. O jogo pode dizer que sua coleção está cheia.'),
+        'de': ('Deine gemoddete Kleidung bleibt jetzt an (Test)', 'Wenn du einen Look sendest, kommen ein paar Hüte und Brillen ins Gegenstandsrad. Lass sie dort: Sie halten die Plätze deiner Kleidung. Das Spiel sagt vielleicht, dass deine Sammlung voll ist.'),
+        'fr': ('Vos vêtements moddés restent maintenant (essai)', 'Quand vous envoyez un look, la roue d’objets reçoit quelques chapeaux et lunettes de plus. Laissez-les : ils gardent les places de vos vêtements. Le jeu peut dire que votre collection est pleine.'),
+        'ru': ('Модифицированная одежда не пропадает (проба)', 'Когда вы отправляете образ, в колесе предметов появляется несколько лишних шляп и очков. Не трогайте их: они держат места вашей одежды. Игра может сказать, что коллекция заполнена.'),
+    },
     '2.4.0': {
         'en': ('The first time it loads, then it is fast!', 'The first time you put on a new piece or outfit, its 3D shape loads from the internet, so give it a few seconds. After that it is saved on your PC, and next time it opens much faster.'),
         'zh': ('第一次要加载，之后就很快！', '第一次穿上新的单品或套装时，要从网上加载它的 3D 模型，请等几秒。之后它会保存在你的电脑上，下次打开就快得多。'),
@@ -14303,6 +14535,9 @@ def main():
     keep_private(DATA / 'config.json', 0o600)
     srv = same_user.Server(('127.0.0.1', PORT), H)      # 2026-12-12: on Windows the port is the editor's alone
     page_files.warm(UI)                         # 2026-12-25: the marks of the page's files, beside the start
+    global FIRST_WARM
+    FIRST_WARM = threading.Thread(target=first_warm, daemon=True, name='first-warm')
+    FIRST_WARM.start()
     if FROZEN and not FREE_BUILD:               # tells Astra XO where this copy lives (0.7.7b: not the GTA app's free copy,
                                                 # or Astra XO starts that one: the owner got the free sign-in and old Browse)
         try:

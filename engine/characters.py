@@ -1502,6 +1502,8 @@ def read(b):
     (None for 'mixed', or a look whose slider kits are not one per layer); 1.2.7 'build' (_build_of: the build kit of the base record,
     no slider, and the save's own body value beside it); 2.1.9 'hairRows' (_hair_rows: the barber's rows beside the hairstyle's
     that a look with the barber's hair changes in this save; the card names only what goes in)."""
+    import stay_on
+    file, b = b, stay_on.gathered(b)                         # 2026-12-27 (stay_on.py MORE ROOM): the pieces of a look in the places 2..11 are there too
     try:
         t = _section(b)
     except money.SaveError:
@@ -1528,7 +1530,7 @@ def read(b):
             row['skin'] = _skin_row(inv, s)                  # 2026-12-23 MATCH BODY TO FACE (the page's switch, the 3D figure's body colour)
             if s['now'] != 'own':                            # 2026-12-23: the pieces of face, hair and body on now: the page sees whether an NPC
                 row['pieces'] = sorted({k for k, _ in s['kits'][PA.BASE] if CL.group_of(who, k)})          # built from ids is on (it has no name)
-            row['risk'] = _risk(b, inv) if s['now'] not in ('own', 'mixed') else []       # 2026-12-23: pieces the next save in the game takes off
+            row['risk'] = _risk(file, inv) if s['now'] not in ('own', 'mixed') else []       # 2026-12-23: pieces the next save in the game takes off
             if alone is None:
                 alone = _clothes_alone(b)
             row['clothesAlone'] = alone.get(inv)             # 2026-12-22: why a person's clothes can't go on alone in this save, or None
@@ -1761,7 +1763,8 @@ def _again_take(b, inv, s, tk):
                 b3 = look_skin.apply(b2, inv, tk[0])
                 txt, log = dict(txt), log or b3 != b
                 txt[SEC] = _section(b3)
-            got = bool(log) and _differs(b, txt, inv, False)
+            got = bool(log) and _differs(b, txt, inv, False, 'hair' not in tk[1])     # (2026-12-27: with somebody else's hair over that person a skin detail the
+            #                      game had no place for is no fault: "put it on again" would throw the hair away)
         except PlayAsError:
             got = False
         except Exception as e:                               # noqa: BLE001 (look_skin.SkinError: it can't go on once more: no fault to ask for)
@@ -1782,7 +1785,7 @@ def _slid(inv, s):
     return any(x in CL.SLIDER_KITS and x not in theirs for k in s['faces'] for x, _ in s['kits'][k])
 
 
-def _differs(b, txt, inv, drop):
+def _differs(b, txt, inv, drop, loose=False):
     """Whether the look written once more (txt, _edit's sections) is another one than the look in b. 2.2.0: no fault are NPC clothes put
     on over it (npcwear's pieces: his writer takes off those that are clothes of any look in his table, their rows no longer marked
     worn) or a shop's (a hat over Nicole's own clothes; not the look's own clothes: a piece of them that can't show, written by
@@ -1790,7 +1793,7 @@ def _differs(b, txt, inv, drop):
     of their drawing records (_sorted), as long as those that make the face sit where the game keeps them (_late_face). Until 2.1.25 a
     chain put on a look made the Characters page say the look should be picked once more, and doing so took the chain off. Nor is
     the hair, beard, lashes or ink the user put on over the look a fault (_later): putting the look on once more would take it off. Nor
-    are the small pieces of the look the game has no place for (_dropped)."""
+    are the small pieces of the look the game has no place for (_dropped; loose: those it had none for before either)."""
     import npcwear as NW
     from sgx164 import npcdress as ND
     t0, inv0 = _section(b), _text_of(b, INV)
@@ -1802,9 +1805,12 @@ def _differs(b, txt, inv, drop):
     if more and inv0:
         inv0 = WM.follow(inv0, WHO[inv], worn, [k for k in worn if k not in more])
     drawn = (CL.worn_state(t0, WHO[inv])['cache'] or (None, []))[1]
-    more |= {k for k in map(CL._kitid, drawn[12:]) if k in NW.PIECES and k not in worn and k not in left}
+    held = {k for r in s0['faces'] for k, _ in s0['kits'].get(r) or ()}
+    more |= {k for k in map(CL._kitid, drawn[12:]) if k not in worn and k not in left and (k in NW.PIECES or k not in held)}       # (2026-12-27: any piece's that no
+    #        look record holds, no more only NPC clothes': a top over the Demon's own bra left its record, and the page asked to put the look on again. One a
+    #        look record holds is a fault: her own make-up over somebody else's face, test_game_face repair)
     s1 = _state(txt[SEC], inv)
-    gone = _dropped(b, inv, s0, s1, drawn, txt[SEC])
+    gone = _dropped(b, inv, s0, s1, drawn, txt[SEC], loose)
     kinds, theirs_ = _later(inv, s0, s1, gone)
     if kinds:                                                # 2026-12-23: the user put hair, a beard, lashes or ink over the look: then a
         gone = _dropped(b, inv, s0, s1, drawn, txt[SEC], True)       # small piece the game dropped is no fault either (putting the look on

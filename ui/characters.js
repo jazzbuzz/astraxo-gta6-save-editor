@@ -850,7 +850,7 @@
       if (r.problem) return open + `<p class="ch-none muted" id="ch-none-${n}">${x('layout', {who})}</p></section>`;
       const L = list(n), l = lookOf(n, r.now), sk = P[n] ? null : skinAsk(n);       // (sk: 2026-12-23 Match body to face, the face on now)
       return open + `<div class="ch-tools">${L.find}${clothesSwitch(n)}${P[n] ? '' : dressBtn(n)}</div>`
-        + fell(n, who) + (l && again(r) && P[n] !== 'npc' ? `<p class="ch-held small" id="ch-again-${n}">${r.again ? x('againText', {name: l.name}) : x('riskText', {name: l.name, list: riskList(r)})}</p>` : '')
+        + fell(n, who) + (ctx.keepNote?.(n) || '') + (l && again(r) && P[n] !== 'npc' ? `<p class="ch-held small" id="ch-again-${n}">${r.again ? x('againText', {name: l.name}) : x('riskText', {name: l.name, list: riskList(r)})}</p>` : '')
         + (P[n] ? '' : bodyBox(n, l, who)) + skinRow(n, sk) + L.below + folk(n) + fold(n) + bar(n) + '</section>';
     }
     const skinRow = (n, a) => a?.can ? `<div class="ch-skin" id="ch-skin-${n}">${window.NpcParts.skinBox(partsHost(n), n, a, {id: 'ch-skinb-' + n, action: 'chSkin'})}</div>` : '';

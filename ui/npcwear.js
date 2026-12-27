@@ -33,7 +33,7 @@ window.NpcWearTab = ctx => {
     const slot = ctx.file();
     if (!slot || (S.for === slot && (S.loading || S.data || S.error))) return;
     S.for = slot; S.loading = true; S.error = ''; S.data = null;
-    const done = (data, error) => { if (S.for !== slot) return; S.loading = false; S.data = data; S.error = error; ctx.render(); };
+    const done = (data, error) => { if (S.for !== slot) return; S.loading = false; S.data = data; S.error = error; (ctx.soon || ctx.render)(); };
     if (ctx.MOCK) { Promise.resolve().then(()=>done(window.SaveDemoNpcWear?.() || null, window.SaveDemoNpcWear ? '' : t('nwCantRead'))); return; }
     ctx.request('npcwear', {slot}).then(d=>done(d, ''), e=>done(null, ctx.errorText(e) || t('nwCantRead')));
   }

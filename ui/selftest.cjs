@@ -34,9 +34,12 @@ const lookBuilderAtOnceChecks = () => require('./selftest.atonce.cjs')({createHa
 const searchWordsChecks = () => require('./selftest.search.cjs')({check, createHarness, Element, STUDIO_JS});   // 2026-12-22 the one search: real phrases of players (ui/selftest.search.cjs)
 const editAgainChecks = () => require('./selftest.again.cjs')({createHarness, check, ozServer});   // 2026-12-23 Edit again after an Upload, every question window, the short texts of the Upload pages (ui/selftest.again.cjs)
 const onePrepChecks = () => require('./selftest.oneprep.cjs')({createHarness, check});   // 2026-12-23 one press on Prepare (ui/selftest.oneprep.cjs)
+const pcCopyChecks = () => require('./selftest.pccopy.cjs')({createHarness, check});   // 2026-12-24 PC copy (Trial, ui/pccopy.js): the choice, its pages, its words (ui/selftest.pccopy.cjs)
 const liteChecks = () => require('./selftest.lite.cjs')({createHarness, check});   // 2026-12-25 Lite mode for slower PCs (ui/selftest.lite.cjs)
 const sideMenuChecks = () => require('./selftest.side.cjs')({check});   // 2026-12-23 the left menu inside Astra XO's sidebar (ui/selftest.side.cjs)
 const fitsPhotoChecks = () => require('./selftest.fits.cjs')({check});   // 2026-12-27 GTA 6 Fits' photos: which picture a piece gets (ui/selftest.fits.cjs)
+const keepOnChecks = () => require('./selftest.keepon.cjs')({createHarness, check});   // 2026-12-27 Keep it on (Trial, ui/keep-on.js): modded pieces stay on when a hat is found
+const smoothChecks = () => require('./selftest.smooth.cjs')({check});   // 2026-12-27 what keeps the page fast (ui/has.js, ui/smooth.js, no style rule that styles the whole page again)
 const codesChecks = () => require('./selftest.codes.cjs')({check});   // 2026-12-23 (REVIEW-4) every code of the engine has words and a next step (ui/selftest.codes.cjs)
 // 2026-12-22 AI Detection (ui/ai-detect.js): its own checks in ui/selftest.ai-detect.cjs, counted here
 const aiDetectChecks = () => require('./selftest.ai-detect.cjs')(check);
@@ -3130,7 +3133,7 @@ function createHarness(mock = true, storage = new Map(), failStartup = false, qu
   const winListeners = {};
   sandbox.window = sandbox;
   const context = vm.createContext(sandbox);
-  for (const file of ['i18n.js','locales.js','outfit-studio.locales.js','ps5-paths.js','mock.js','completion.js','completion-127.locales.js','info-tabs.js','popcard.js','community.js','outfits.js','garage-page.locales.js','garage-page.js','money-page.locales.js','money-page.js','vehicles-127.locales.js','transfer-127.locales.js','world-127.locales.js','barber-127.locales.js','npcwear.locales.js','npcwear.js','maskwheel.locales.js','maskwheel.js','codes.locales.js','codes.js','characters.js',...more,'testing.locales.js','testing.js','body-page.locales.js','body-page.js','look-builder-data.js','look-wear.locales.js','look-builder.locales.js','look-wear.js','look-builder.js','xo-codes.js','any-piece.locales.js','any-piece.js','ai-detect.locales.js','prep-check.locales.js','fixit.locales.js','fixit.js','prep-check.js','help.locales.js','help.js','services.locales.js','services.js','mysaves.locales.js','mysaves.js','error-words.locales.js','app.js'].filter(f=>!late.includes(f) && (f !== 'characters.js' || fs.existsSync(path.join(here,f))))) new vm.Script(fs.readFileSync(path.join(here,file),'utf8'),{filename:file}).runInContext(context);
+  for (const file of ['i18n.js','locales.js','outfit-studio.locales.js','ps5-paths.js','mock.js','completion.js','completion-127.locales.js','info-tabs.js','popcard.js','community.js','outfits.js','garage-page.locales.js','garage-page.js','money-page.locales.js','money-page.js','vehicles-127.locales.js','transfer-127.locales.js','world-127.locales.js','barber-127.locales.js','npcwear.locales.js','npcwear.js','maskwheel.locales.js','maskwheel.js','keep-on.locales.js','keep-on.js','codes.locales.js','codes.js','characters.js',...more,'testing.locales.js','testing.js','body-page.locales.js','body-page.js','look-builder-data.js','look-wear.locales.js','look-builder.locales.js','look-wear.js','look-builder.js','xo-codes.js','any-piece.locales.js','any-piece.js','ai-detect.locales.js','prep-check.locales.js','fixit.locales.js','fixit.js','prep-check.js','help.locales.js','help.js','services.locales.js','services.js','mysaves.locales.js','mysaves.js','error-words.locales.js','app.js'].filter(f=>!late.includes(f) && (f !== 'characters.js' || fs.existsSync(path.join(here,f))))) new vm.Script(fs.readFileSync(path.join(here,file),'utf8'),{filename:file}).runInContext(context);
   function dispatch(type,target,extra = {}) { assert.ok(target,`Missing ${type} target`); if (target.disabled && type === 'click') return; for (const fn of root.listeners[type] || []) fn({target,preventDefault(){},...extra}); answerAsk(); }
   // 2026-12-23 APPTEXT (#41): the page asks in its own window (app.js askBox), not with the browser's confirm(). A check still answers with
   // sandbox.confirm (it gets the window's text, as before); the harness then presses the window's own button, Yes (#ask-yes) or Cancel
@@ -3141,7 +3144,7 @@ function createHarness(mock = true, storage = new Map(), failStartup = false, qu
   }
   function scenario(id) { const select = doc.getElementById('scenario'); select.value = id; dispatch('change',select); }
   function language(id) { const select = doc.getElementById('language'); select.value = id; dispatch('change',select); }
-  const click = selector=>dispatch('click',root.querySelector(selector));
+  const click = selector=>{ const el = root.querySelector(selector); assert.ok(el, `Missing click target: ${selector}`); return dispatch('click',el); };      // (which one: 2026-12-27)
   return {sandbox,root,doc,fetches,intervals,timeouts,dispatch,scenario,language,click,storage,winListeners,advance:ms=>{now += ms;intervals.forEach(t=>t.fn());}};
 }
 // 2026-12-11 Outfits is a category of its own (ui/outfits.js) with three places: every outfit (looks), My wardrobe (mine) and
@@ -3284,7 +3287,7 @@ async function catsChecks() {
   check(/\.ecat-f:first-child\{opacity:1\}/.test(css) && ![...(css + styles).matchAll(/([^{}]*)\{([^{}]*)\}/g)].some(m=>/\.(ecat-f|mn-pic|rail-pic)\b/.test(m[1]) && /animation|will-change|transition/.test(m[2]))
     && /@media \(prefers-reduced-motion:reduce\)\{\.mn-tab,\.mn-stab\{transition:none\}\.mn-tab:hover,\.mn-tab:active,\.mn-stab:hover,\.mn-stab:active\{transform:none\}\.mn-sub\{animation:none\}\.mn-run\{display:none\}\.mn-tab\.mn-drop::after\{animation:none\}\}/.test(styles)
     && /@keyframes mnIn\{from\{opacity:0;transform:translateY\(-4px\)\}to\{opacity:1;transform:none\}\}/.test(styles), 'Menu: the photos stand still for everyone (no animation on a photo); only opacity and transform move, and nothing for who wants less movement');
-  check(/\.cat-rail-in\{[^}]*visibility:hidden/.test(css) && /html\.cats-rail \.cat-rail-in\{[^}]*visibility:visible/.test(css) && /\.cat-rail\{[^}]*height:0/.test(css) && /html\.cats-rail\{--stick:66px/.test(css), 'cats.css: the hidden rail cannot be reached by Tab and takes no room; what sticks to the top stands under it');
+  check(/\.cat-rail-in\{[^}]*visibility:hidden/.test(css) && /html\.cats-rail \.cat-rail-in\{[^}]*visibility:visible/.test(css) && /\.cat-rail\{[^}]*height:0/.test(css) && /html\.cats-rail :is\(\.ost,:is\(\.bx-top,\.bx-side,\.lb-head,\.fold\.open>\.fold-head\):not\(\.ost \*\)\),html\.cats-rail \.cl::before\{--stick:66px\}/.test(css) && !/html[^{} ]*\{[^}]*--stick/.test(css), 'cats.css: the hidden rail cannot be reached by Tab and takes no room; what sticks to the top stands under it');
   for (const [name, text, rule] of [['styles.css',styles,'.fold.open>.fold-head'],['browse.css',bare(read('browse.css')),'.bx-top'],['browse.css',bare(read('browse.css')),'.bx-side'],['catalog.css',cat,'.lb-head'],['catalog.css',cat,'.lb-stage']])
     check(new RegExp(rule.replace(/[.>]/g,'\\$&') + '\\{position:sticky;top:(calc\\()?var\\(--stick').test(text), `${name}: ${rule} sticks under the rail`);
   check(css.indexOf('.ecat-pane{--c1:') >= 0 && css.indexOf('.ecat-pane{--c1:') < css.indexOf('.ecat-money{--c1:') && ids.every(id=>css.includes(`.ecat-${id}{--c1:`)) && !/\.ecat-pane\{[^}]*--c1/.test(styles + cat)
@@ -4448,6 +4451,7 @@ async function main() {
   await copyOutfitsChecks();   // 2.1.19 Copy all my outfits (Trial): every saved outfit's code at once, or the ones ticked, ready for Discord
   await outfitsPageChecks();
   await maskWheelChecks();   // 2026-12-16 Mask wheel (Trial)
+  await keepOnChecks();   // 2026-12-27 Keep it on (Trial)
   await closeBlockChecks();   // 2.0.2 X closes Astra XO again
   await freeKeyGoneChecks();   // 2.1.2 the Free key (Save Garage by NotHGM) is gone from every build
   await sgNameGoneChecks();   // 2.1.11 no Save Garage, NotHGM or LotteWS word in the tool; About keeps only the licence block
@@ -4477,6 +4481,7 @@ async function main() {
   await xboxChecks();   // Xbox Series X|S cloud saves (Trial, ui/xbox.js)
   await consolePickChecks();   // 2.1.12 Choose your console: the start screen (ui/consolepick.js)
   await consoleSwitchChecks();   // 2.1.13 the left menu's PS5 / Xbox switch: near the top, a sliding thumb, the arrows
+  await pcCopyChecks();   // 2026-12-24 PC copy (Trial, ui/pccopy.js): Xbox cloud or PC copy, its pages, Save with a copy first, Put back
   await stateBusyChecks();   // 2.1.17 the state does not come but the editor answers its ping: busy, not "not running"; Reading your last download…
   await saveTimeChecks();   // 2026-12-12 (the owner: "the game save and in tool should show the same timing!"): times and order as the game lists them
   await takeOutChecks();   // 1.2.7 (a user: "Option to get rid of some items in wardrobe"): Take out on the Clothes page
@@ -4501,6 +4506,7 @@ async function main() {
   sideMenuChecks();
   await editAgainChecks();   // 2026-12-23 Edit again (ui/selftest.again.cjs)
   await fitsPhotoChecks();
+  await smoothChecks();
   await codesChecks();   // 2026-12-23 every 'no' of the engine has its own words in 10 languages and a next step
   console.log(`PASS: ${scenarios.length} scenarios × 10 languages; ${assertions} assertions.`);
   console.log('PASS: HTML structure, JavaScript parsing, mock isolation, controls, validation, countdown, and normal GET-only startup.');
@@ -13166,12 +13172,13 @@ async function shareCodesChecks() {
     await core.read(core.h, {name:'cars.sgvehicle.json'}); await settle();
     check(seen.join() === 'A FILE,cars.sgvehicle.json' && RQ('#t-pack') && RQ('#shc-text').textContent === 'A FILE','Share codes: an opened file is read the same way, and the text in the box stays'); }
   // ---- real transport: the lists do not load: each part says so, Try again loads them, and the paste box still works
-  { const D0 = createHarness().sandbox, st = D0.SaveDemo.create('edit').state; let down = true;
+  { const D0 = createHarness().sandbox, st = D0.SaveDemo.create('edit').state; let down = true, reads = 0;
     const r = withShare(createHarness(false)); await flush();
     const ok = x => ({ok:true, json:async()=>JSON.parse(JSON.stringify(x))}), no = (error, detail = '') => ({ok:false, status:409, json:async()=>({error, detail})});
     r.sandbox.fetch = async(url, options = {})=>{
       if (options.method !== 'POST') return ok(st);
       const body = JSON.parse(options.body || '{}');
+      if (url === '/api/catalog' && body.kind === 'vehicles') reads++;
       if (url === '/api/catalog' && body.kind === 'vehicles' && down) return no('catalog_missing');
       if (url === '/api/catalog') return ok(D0.SaveDemo.catalog(body.kind, body.inv, 'edit', st.policy));
       if (url === '/api/share_picks') return down ? no('request_failed') : ok(D0.SaveDemoShare.picks());
@@ -13185,9 +13192,11 @@ async function shareCodesChecks() {
       'Share codes: lists that do not load say so in words, each with Try again');
     await paste(SAN, r);
     check(deep(RQ('.shc-sec-paste .shc-car')).includes('Sanchez'),'Share codes: a code can be read while those lists are missing');
-    r.click('[data-action="shcAddCar"][data-key="paste"]'); await settle();
-    check(deep(RQ('.shc-sec-paste .shc-msg')).includes(EN.shcCarWhy_phone),'Share codes: without the car list Add says that there is no phone car list to add to');
-    down = false; r.click('.shc-sec-cars [data-action="catRetry"]'); await settle(); r.click('[data-action="shcPicksRetry"]'); await settle(); r.click('[data-action="shcOeRetry"]'); await settle();
+    const asked = reads; r.click('[data-action="shcAddCar"][data-key="paste"]'); await settle(); const why = deep(RQ('.shc-sec-paste .shc-msg'));
+    check(why.includes(EN.shcErr_catalog_missing) && !why.includes(EN.shcCarWhy_phone) && reads === asked + 1,'Share codes: a car list that can not be read: Add reads it once more and says just that, never that the save has no phone car list', [why, reads - asked]);
+    down = false; r.click('[data-action="shcAddCar"][data-key="paste"]'); await settle(); const now = deep(RQ('.shc-sec-paste .shc-msg'));
+    check(reads === asked + 2 && now.includes(EN.shcCarWhy_notListed),'Share codes: ... and the next press reads it again and gives the real answer (this list has no such car), without Try again', now);
+    r.click('[data-action="shcPicksRetry"]'); await settle(); r.click('[data-action="shcOeRetry"]'); await settle();
     check(cars().includes('Progen Emerus') && RQ('[data-action="shcMakeCar"]') && ready().includes('Energy Drink Sanchez'),'Share codes: Try again loads the cars and the ready builds');
     check(outs().includes(EN.shcWorn.replace('{who}', 'Lucia')) && RQ('[data-action="shcMakeOutfit"]') && !RQ('[data-action="shcOeRetry"]') && !RQ('.shc-sec-outfits .shc-err'),'Share codes: Try again loads the outfits too'); }
   // ---- real transport: Jason's only empty outfit place is the one he wears: no free place, nothing checked
@@ -13918,7 +13927,7 @@ async function restChecks() {
   now += 19000; tick(); check(!cls.has('resting') && st([glow, shine]) === 'running,running','Rest: under 20 seconds nothing stands still');
   now += 1500; tick(); check(cls.has('resting') && st([glow, shine]) === 'paused,paused' && w.PageRest.state().held === 2,'Rest: after 20 seconds without a touch the decorations stand still');
   check(st([wheel, bar, fresh, done]) === 'running,running,running,finished','Rest: a loading wheel, a progress bar and an animation it does not know go on');
-  const late = A('shxGlow'), late2 = A('skel'); now += w.ms; tick(); check(st([late, late2]) === 'paused,running','Rest: what the page draws meanwhile rests too, its loading signs do not');
+  const late = A('glowPulse'), late2 = A('skel'); now += w.ms; tick(); check(st([late, late2]) === 'paused,running','Rest: what the page draws meanwhile rests too, its loading signs do not');
   on.pointermove[0](); check(!cls.has('resting') && st([glow, shine, late, off]) === 'running,running,running,paused','Rest: the first move starts them again, one that stood still before stays so');
   now += 25000; doc.hidden = true; tick(); check(!cls.has('resting'),'Rest: a hidden window is left alone'); doc.hidden = false;
   check(['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'focus'].every(e=>on[e]?.length === 1),'Rest: mouse, keys, wheel, touch and coming back wake the page');

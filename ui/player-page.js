@@ -31,7 +31,7 @@ window.PlayerPage = ctx => {
     try { ask.D = ctx.MOCK ? JSON.parse(JSON.stringify(window.PlayerDemoData ?? null)) : await ctx.request('player', {slot:ask.for}); if (!ask.D) throw new Error('demo'); }   // the demo has no engine: data a test puts there
     catch (e) { ask.error = String(e?.message || e?.code || e || 'error'); }
     if (S !== ask) return;                                              // an answer for a save that is not open any more
-    ask.loading = false; render();
+    ask.loading = false; (ctx.soon || render)();
   }
 
   // ---- what is picked

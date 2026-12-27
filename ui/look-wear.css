@@ -37,7 +37,7 @@
 .lkg::-webkit-scrollbar{width:0}
 .lkg.l{grid-column:1;box-shadow:inset -1px 0 0 var(--line,rgba(255,255,255,.08))}
 .lkg.r{grid-column:3;box-shadow:inset 1px 0 0 var(--line,rgba(255,255,255,.08))}
-.lkg-box{position:relative;width:calc(var(--b) + 12px);display:flex;justify-content:center;animation:lkg-in .34s var(--ease-out,ease) both;animation-delay:calc(var(--i)*18ms)}
+.lkg-box{position:relative;width:calc(var(--b) + 12px);display:flex;justify-content:center;animation:lkg-in .2s var(--ease-out,ease) both;animation-delay:calc(var(--i)*6ms)}
 .lkg-box.part .lkg-pic{border-radius:50%}                /* hair, beard, eyes, teeth, tattoos, body: round, the clothes square */
 .lkg-new{position:absolute;left:3px;top:-2px;width:9px;height:9px;border-radius:50%;background:var(--amber,#FFB547);box-shadow:0 0 0 2px rgba(10,6,24,.92),0 0 8px var(--amber,#FFB547);pointer-events:none}
 .lkg-b{all:unset;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:3px;width:100%;cursor:pointer;border-radius:14px}
@@ -202,8 +202,8 @@
 .lkb-stagebox .lkb-views{max-width:calc(100% - 12px)}
 .lkb-stagebox>.lkb-stage.flat{padding-left:calc(var(--side) + 6px);padding-right:calc(var(--side) + 6px)}
 .lkb-stage.flat .lkb-facebar,.lkb-stage.flat>.lkb-facechip{position:static;width:fit-content;margin:0 0 8px}                /* 2026-12-23: with the figure off the name of who is on stands at the top, "Show Lucia in 3D" under it, never behind it */
-.lkb-stage.flat:has(.lkb-facechip) .lkb-3d-card{min-height:0;padding-top:2px}
-.lkb-stage.flat:has(.lkb-facechip) .lkb-3d-card>:is(.lkb-3d-face,strong){display:none}
+.lkb-stage.flat:is([data-has~="h1"],._) .lkb-3d-card{min-height:0;padding-top:2px}
+.lkb-stage.flat:is([data-has~="h1"],._) .lkb-3d-card>:is(.lkb-3d-face,strong){display:none}
 
 /* ---- narrower figures: smaller boxes (their size follows the room); the camera bar in two rows, the notes above it ---- */
 @container lkbstage (max-width:680px){.lkb-cam-lock>span{display:none}.lkb-cam-lock{padding:0 7px}
@@ -224,7 +224,7 @@
 .lkb-stagebox .lkg-card.tip.wide:has(.ap-set.done):not(:has(.ap-set:not(.done),.ap-card:not(.done))){top:auto;bottom:56px;max-height:44%;padding:10px 12px;width:min(360px,calc(100% - 24px))}
 .lkg-card.tip.wide:has(.ap-set.done):not(:has(.ap-set:not(.done),.ap-card:not(.done))) :is(.ap-seth,.ap-with){display:none}
 .lkg-card.tip.wide:has(.ap-set.done):not(:has(.ap-set:not(.done),.ap-card:not(.done))) .ap-set{gap:7px;padding-right:22px}
-.lkb-stagebox:has(#xt-tip) .lkb-say{display:none}
+.lkb-stagebox:is([data-has~="h2"],#_) .lkb-say{display:none}
 @container lkbstage (max-width:430px){.lkg-card{width:min(290px,calc(100% - 24px));left:12px}.lkg-card.r{left:auto;right:12px}}   /* (a phone: no room beside the boxes) */
 
 @keyframes lkg-in{from{opacity:0;transform:scale(.9)}}

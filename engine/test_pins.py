@@ -92,7 +92,8 @@ NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one revie
     'same_names.py': '317f08004240bb4d52d08b3b28663df79998092938897bf547d84637aefa7f5a',
     'search_words.py': '3228a0ecc7c834670304fc753ac35c3de8d415d6050b6152e3a56918517156ad',
     'sitepieces_data.py': '33868ad833bbc235af829a3827d377684c5c14bd72b313fa632f0c6fc76171a5',
-    'stay_on.py': 'b7abf15fde8a39f28ece3400825eef565dc728900cc03dd7d8db07eb987537b3',   # 2.2.2 (Niko Bellic put on a second time; test_cosmetics.py, test_stay_on.py)
+    'keep_on.py': 'a7c182c458db50dc0ab6e12f2682cdfe71ce176e7592278a519ca6de5d4e02da',   # 2026-12-27 Keep it on (Trial): the empty rows of the item wheel beside our pieces (test_keep_on.py); one second look at the save-writing code, its findings in
+    'stay_on.py': '3b554ebc84e73180aa32597c3b55ffcf06707cd5f05798cf15efe984100aee9b',   # 2.2.2 (Niko Bellic put on a second time; test_cosmetics.py, test_stay_on.py); 2026-12-27 the found hats: 20 places, the piece missed most goes last (test_stay_on.py found, moreroom)
     'tattoo_places.py': '0a33ca2b74e696b4c56370e4a892775aba71790b2f706b38dc63f0a0ffe5f71d',
     'wear_now.py': '25f1a4da29d0425d635909d97b6145119845fa721caa9dc886d0437e2149a27c',
     'wear_places_data.py': '2cc8b8d8a70d6a628242c2bfb536999c63bbd40bcd4dc1834d5cc0c07c1f1f84',
@@ -101,7 +102,7 @@ NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one revie
     'allparts.py': '18963d26644c1e4a8c5037c2d3ed077226a551ee98cd9939329bebfc1c025ab0',   # 2.3.0 (the lists of the Custom Build page, read only; test_allparts.py)
     'allparts_data.py': 'be1a771430e3b6cfe2e58c68d95ef296065e941785ac139cd0626b1b849283a1',   # 2.3.0 (test_allparts.py)
     'allpeople_data.py': 'daaa15f0f42475dc3fac8a3779f7b378d1a2294fca8b061a50fcc5032c191984',   # 2.3.0 (test_allparts.py)
-    'fast_spans.py': 'cd1d984505974a44cdbd6313af9b0ceebd8b7a68e81854628972c156505e9bae',   # 2.3.0 (where a value of the save ends, remembered; test_fast_spans.py: the same bytes as before)
+    'fast_spans.py': '8039a63551995227ca1cb895698435dffcb789410edcc1bcd92a442cb02a610e',   # 2.3.0 (where a value of the save ends, remembered; test_fast_spans.py: the same bytes as before); 2026-12-27 equal texts share their notes
     'save_file.py': '45e00be4f87230efde7190d86fdb2ed4a5999d8dfa51e87bfbb0c42e01b1c270',   # 2.3.0 (Save as a file, and a save dropped on the page; test_save_file.py)
     'anywear.py': '8c384ee2a80475abb957d1b52b30d11e213d493e4e161267192c4e517b1a0459',   # 2.4.0 (any piece of the big list by the writer that knows it; test_any_wear.py)
     'drawings.py': 'b8921cdcaf8a4f536bf4c88cb2c1018e02250deca7ff63b43bc148a6b8a4f77c',   # 2.4.0 (the game's own drawing records; test_drawings.py)
@@ -114,6 +115,11 @@ NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one revie
     'wornfix_data.py': 'cc855f621d96f9d4bb4f99be4d391e074892222b31ed92e5fc632f35cde4f571',   # 2.4.0 (the better code of a piece; test_any_wear.py)
     'page_files.py': '60cdd6cbbe0f95c3f39aef3c68447b89d76ed6e26c95a5ad9f5c806e3f698048',   # 2026-12-25 (the page's scripts and styles kept by the browser; test_page_files.py; it touches no save)
     'xo_more.py': 'db46063640a3bb709c8c1fd1547a1f637d8b2fc4cc8b6f6765d77c0382bf6ce9',   # 2.3.0 (our codes for cars, car parts and big outfits; test_xo_more.py)
+    'pccopy.py': 'ae1900b1c09ca72c1962f3624d714aad865785b0fa88453b749b23d0409f6964',   # 2.3.x PC copy (Trial, 2026-12-24): the route and the editor glue (test_pccopy_flow.py); one review round on the save-writing code (its 8 findings in); 2026-12-27 PS5 <-> PC (test_pcps5_flow.py)
+    'pcplaces.py': '83ca59aa1ede905b47bf8b178e14dc67df4e309f044333692357b2af4fbc7dbb',   # 2.3.x PC copy (Trial, 2026-12-24): VODKA's folder and the running check (test_pcplaces.py); one review round on the save-writing code (its 8 findings in); 2026-12-27 the other PC copies' folders and VehicleForge
+    'modkitlook.py': 'e6be96a201e12c40dacc9cbb59ea24a36d3b728744e1346ce266e778d82b1405',   # 2026-12-27 the look of a modkit car (Trial): reads its code and names the closest real cars, writes no save (test_modkitlook.py)
+    'pcsave.py': 'a08725a9c0c5ac643d3ce82cea1684bc56e14739d0d6ac42429d181b004f221c',   # 2.3.x PC copy (Trial, 2026-12-24): the PC copies' save folders and the write (test_pcsave.py, test_pccopy_real.py); one review round on the save-writing code (its 8 findings in)
+    'pcps5.py': '897799935beaaa5d0d43586ec4e653088612c64a60d4d2b40c8cea23f75cd4d8',   # 2026-12-27 PS5 <-> PC (Trial): a decrypted PS5 save read, a PS5 save into the PC game and PC saves as files for a PS5 (test_pcps5_flow.py, test_pcps5_real.py)
     'whereof.py': 'c748381746473fcdb81962370a413b56a781388a8cc9f07ed6e084dd9c236773',   # 2026-12-25: an unexpected error says where, one broken piece never closes the wardrobe (test_left_out)
 }
 # Definitions this update took out on purpose, by name (2026-12-23): {file: {name}}. Any other one missing is a difference no test

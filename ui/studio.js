@@ -412,10 +412,20 @@
     if (typeof document === 'undefined') return; const a = document.getElementById('sto-app'), w = a?.querySelector?.('.sto-work'); if (!w?.getBoundingClientRect || typeof innerHeight !== 'number') return;
     const A = a.getBoundingClientRect(), T = w.getBoundingClientRect(); if (!A.width || !T.width) return;
     const bar = document.querySelector('.action-bar'), open = bar?.querySelector?.('details[open]'), low = open ? S.low || 78 : S.low = (bar?.offsetHeight || 58) + 20, head = pageBar() + 6;
-    if (low !== S.lowSet) { S.lowSet = low; document.documentElement?.style?.setProperty?.('--nl-low', low + 'px'); }   // 2026-12-24 the figure's view row stands over the bottom bar (look-builder.css .lkb-figfoot)
+    if (low !== S.lowSet) { S.lowSet = low; measures(); }   // 2026-12-24 the figure's view row stands over the bottom bar (look-builder.css .lkb-figfoot)
     const over = Math.round(head + (T.top - A.top) + low + 14); if (Math.abs(over - (S.over || 0)) < 3) return;
-    S.over = over; document.documentElement?.style?.setProperty?.('--nl-over', over + 'px');
+    S.over = over; measures();
   }
+  // 2026-12-27 SMOOTH: the two measures are a rule of their own for just the parts that use them (npc-editor.css: they are not handed down). On <html>, as before, the browser styled
+  // the whole page again, 20 ms each, when Custom Build opened. Kept for the next start in a window of the same size, so the first drawing has them right
+  const ROOM = 'axo.sto.room', roomKey = () => [innerWidth, innerHeight, document.documentElement?.className?.includes?.('phone') ? 1 : 0].join('x');
+  let sheet = null;
+  function measures(keep = true) {
+    try { if (!sheet) { const x = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, x]; sheet = x; }
+      sheet.replaceSync((S.over ? `.sto-work{--nl-over:${S.over}px}` : '') + (S.lowSet ? `.lkb-figfoot,.nlf-figtop{--nl-low:${S.lowSet}px}` : '')); if (keep) localStorage.setItem(ROOM, JSON.stringify([roomKey(), S.over || 0, S.lowSet || 0])); }
+    catch { const st = document.documentElement?.style; if (S.over) st?.setProperty?.('--nl-over', S.over + 'px'); if (S.lowSet) st?.setProperty?.('--nl-low', S.lowSet + 'px'); }
+  }
+  try { const [k, over, low] = JSON.parse(localStorage.getItem(ROOM) || '[]'); if (k === roomKey() && over > 0 && over < 900 && low > 0 && low < 400) { S.over = over; S.lowSet = low; measures(false); } } catch { /* measured when it opens */ }
   // the words of a section's own field, now over every section
   function search(text) {
     const h = S.h; if (!h || h.isOld?.() || !h.find?.('#cs-q')) return false;

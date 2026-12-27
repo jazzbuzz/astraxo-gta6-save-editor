@@ -62,10 +62,11 @@
 
   function frame(now) {
     if (document.hidden || embedded()) { looping = false; return; }   // resumes on visibilitychange or when the class changes
-    if (!reduce) requestAnimationFrame(frame);              // ask for the next frame first, then skip to hold ~30 fps
+    // 2026-12-27 SMOOTH: the next picture is asked for when it is due (30 a second). Asking at every picture of the screen and skipping most of them woke the whole page
+    // 240 times a second on a fast screen, and every other movement of it with it.
+    if (!reduce) setTimeout(() => requestAnimationFrame(frame), 30);
     else looping = false;
     if (dirty) build();
-    if (!reduce && last && now - last < 33) return;
     const dt = Math.min(0.1, last ? (now - last) / 1000 : 0);
     last = now;
     draw(now / 1000, dt);

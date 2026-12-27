@@ -86,7 +86,7 @@ WHAT IT WRITES, for each character asked for (Lucia and Jason since 2.1.9), in t
   ('not_worn'), a saved outfit worn that 9d26590d does not hold ('saved_differs'), no empty cache entry left, no
   record there that nothing uses any more (ROOM) and CACHE_MAX entries already (2.1.17; 'no_cache_room'), a place asked
   free that can't be (FREE A PLACE; 'not_free'), two worn pieces or wants in one slot ('slot_twice'), a cache entry of the
-  piece twice, or outside 12..21 (0..11, 22, or past 22 in a longer cache) with another text than ours ('cache_conflict'),
+  piece twice, or in the game's own part (0..11, 22) with another text than ours ('cache_conflict'; past 22 since 2026-12-27 written again),
   a wardrobe row of the piece in another slot, twice, or in a locker ('row_conflict'; 2.1.17 also a row GUID Character
   Swap asks for that the save has already: never seen), more than 60 kits ('too_many'), the item cap
   ('items_limit'), a piece of the other body ('wrong_body'), an unknown piece or state ('unknown_kit', 'bad_state'), wants
@@ -172,8 +172,8 @@ PAST ENTRY 22 (2.1.17, Trial; the owner's lead, 2026-12-20: a look takes most of
   * the look writer this editor ships (engine/sgx164/charlooks.py _cache_seq) already writes past 22 for Character Swap: what
     does not fit into 12..21 follows entry 22, Jason's caches too for looks with more than 10 drawn pieces.
   So for Lucia there is game-written precedent; for Jason there is none, and he gets the same room on the owner's decision.
-  Entries 0..11 and 22 are never written; entries past 22 that are not ours are never written over ('cache_conflict'); one
-  that holds a record of ours (in any of its texts, _ours: the game re-sorts the hide lists when it saves) is kept or
+  Entries 0..11 and 22 are never written; entries past 22 of another piece are never written over; one of this very piece
+  (a record of ours in any of its texts, _ours: the game re-sorts the hide lists when it saves; since 2026-12-27 any text) is kept or
   'refreshed', as in 12..21. read() finds such a record wherever it is ('on': 'same'), counts the places past 22 (empty or
   ROOM's) in 'free' and says how many more entries can still go after the last one ('past'); 'places' lists 12..21 and every
   entry past 22 (FREE A PLACE). The way back takes out exactly the entries this added ('past' in the log's 'back', while they
@@ -260,6 +260,12 @@ WORN = '9d26590d'
 SAVED = frozenset('%08x' % k for k in CL.OUTFIT_SLOTS)    # the 11 saved-outfit slots (A SAVED OUTFIT WORN NOW)
 POINTER = b'{"$data":"0x%s"}'                             # a pointer's value, as the game writes it
 BASE = '44e21c90'
+# ONE VEST ROW (2026-12-27; Save Garage 1.64.0 by NotHGM found it, money.py has his words): the game keeps one vest at the wardrobe's place for torso
+# armour; with more rows there it falls back to the black one when the save loads. The 482 real saves of this PC never have a vest there that no
+# shop sells. So a vest put on here is worn with its drawing data and gets no wardrobe row (R3X's save has it so, and his vest did show). Up to
+# 2.6.2 it got one: that row goes out again only when the vest is worn and another vest hangs there too (with its data it stays on without the
+# row); alone it stays, and so does one that is not worn: the player can put it on in the game.
+VEST_SLOT = '9fd13851'
 BLANK = CL.EMPTY_ENTRY                     # the game's empty cache entry, byte for byte
 ZONE = range(12, 22)                       # the entries a piece may take (22 is the reserved one; 2.1.17: and past 22, _spots)
 THEIRS, THEIRS_LAST = ('9925c067', 'd49a5421', 'aa762282', '7a4cdfc3'), ('bcc9a791',)      # the places of what the game keeps in 0..11 and at 22 itself (_plan_one)
@@ -790,7 +796,7 @@ def _wants(wants, how=None):
                 raise NpcWearError('slot_twice', kit)
             seen.add(key)
             how[(w['inv'], kit)] = {'place': p['place'], 'stack': bool(w.get('stack'))}
-            out.append((w['inv'], kit, state, p['slot']))
+            out.append((w['inv'], kit, state, '' if p['slot'] == VEST_SLOT else p['slot']))        # (ONE VEST ROW)
             continue
         kit = str(w.get('kit') or '').lower().removeprefix('0x')
         state = str(w.get('state') or BASE).lower().removeprefix('0x')
@@ -970,6 +976,7 @@ def _plan_one(t, inv_txt, nth, mine, recs, others=None, busy=(), how=None):
     s = _state(t, inv_txt, nth)
     saved = _takeover(t, s, nth)                       # a saved outfit worn: both pointers go to 9d26590d (below)
     (wspan, old), (_, entries), slots = s['worn'], s['cache'], s['slots']
+    mine = [(n, k, st, sl or _vest_slot(s['closet']['rows'], k)) for n, k, st, sl in mine]
     kits, entries, pieces, swaps = list(old), list(entries), [], []
     for _, kit, state, slot in mine:                   # the worn record first
         h = (how or {}).get((nth, kit))
@@ -1004,10 +1011,11 @@ def _plan_one(t, inv_txt, nth, mine, recs, others=None, busy=(), how=None):
         # (a whole record: an empty entry with only the piece's number in it draws nothing, 'cache_conflict' as before)
         # Only what the game really keeps there (893 downloads of this PC: hats, shades, glasses and goggles in 0..11, headphones at 22, nothing else): any
         # other piece in its part was put there by another tool, 'cache_conflict' as before
+        # 2026-12-27 (R3X: his helmet and boots, written by another tool, could not go on again): past 22 the record of this very piece is written again
+        # with ours whatever its text, as in 12..21 (there stands also what stay_on.gather lifted out of the glasses' places)
         theirs = len(at) == 1 and __import__('drawings').place(kit) in (THEIRS if at[0] < ZONE[0] else THEIRS_LAST if at[0] == CACHE_N - 1 else ()) \
             and len(entries[at[0]]) > len(BLANK) + 200
-        if len(at) > 1 or (at and at[0] not in ZONE and entries[at[0]] != recs[kit] and not theirs
-                           and not (at[0] >= CACHE_N and _ours(kit, entries[at[0]]))):
+        if len(at) > 1 or (at and at[0] < CACHE_N and at[0] not in ZONE and entries[at[0]] != recs[kit] and not theirs):
             raise NpcWearError('cache_conflict', kit)
         over = None
         if at:
@@ -1059,6 +1067,7 @@ def _plan_one(t, inv_txt, nth, mine, recs, others=None, busy=(), how=None):
     for _, kit, state, slot in mine:
         if not slot:                                   # ANY PIECE without a wardrobe slot: the worn record and the drawing list only
             next(p for p in pieces if p['kit'] == kit)['row'] = 'none'
+            take += [x for x in _vest_rows(cl['rows'], kit)[0] if _loose(x, cl, inv_txt, others)]          # (ONE VEST ROW: beside another vest)
             continue
         it, sl, st = int(kit, 16), int(slot, 16), int(state, 16)
         rows = [x for x in cl['rows'] if x['item'] == it]
@@ -1115,6 +1124,78 @@ def _take_rows(txt, nth, rows):
         txt = txt[:a] + b','.join(new) + txt[q:]
         out.append([r, [cols[c].decode() for c in NO.WARD_COLS], hit[0], vals[hit[0]].decode()])
     return txt, out
+
+
+def shop_vests():
+    """The torso armour the shops sell: Save Garage's list, and versions 5 to 8 of the same vest (his issue 778)."""
+    from sgx import items as SGI
+    return frozenset(v & M32 for v in SGI.VEST_GARMENTS) | frozenset(SGI.J('garment_s01_armortorsomilitary_%s_000_%03d' % (g, v)) & M32
+                                                                     for g in ('fr1', 'mr1') for v in range(5, 9))
+
+
+def _vest_rows(rows, kit):
+    """ONE VEST ROW: ([the wardrobe rows of this vest at the place for torso armour], whether another vest hangs there too)."""
+    at = [x for x in rows if x['slot'] == int(VEST_SLOT, 16) and x['where'] == 'wardrobe']
+    mine = [x for x in at if x['item'] == int(kit, 16)]
+    return mine, len(at) > len(mine)
+
+
+def _vest_slot(rows, kit):
+    """ONE VEST ROW: VEST_SLOT for a vest whose own row is the only one there (it is marked worn as any piece is), else ''."""
+    mine, other = _vest_rows(rows, kit)
+    return VEST_SLOT if mine and not other else ''
+
+
+def _loose(x, closet, inv_txt, others):
+    """Whether nothing else in the save names this clothing row (ROOM's rule): no row under it, its GUID nowhere else."""
+    g = x['guid'] & M32
+    return x['guid'] not in closet['parents'] and _nums(inv_txt).get(g, 0) == 1 and not any(_nums(s).get(g, 0) for s in others or ())
+
+
+def vest_rows_out(b, who, odd):
+    """ONE VEST ROW: (b without the clothing rows of the characters who that odd(character, row) names, how many); one that something else in the
+    save names stays (_loose). What is worn stays worn. Checked: every other section byte for byte, every other row of both characters as it
+    was, in its order; 'verify_failed' otherwise."""
+    ents, secs, gaps, head, tail = M._load(b)
+    i = M._sec(ents, SEC_INV)
+    closet = lambda txt, n: NO._closet(M._invs(txt)[n], n)                                      # noqa: E731
+    new, gone = secs[i], set()
+    for n in who:
+        cl = closet(new, n)
+        out = [x for x in cl['rows'] if odd(n, x) and _loose(x, cl, secs[i], [s for k, s in enumerate(secs) if k != i])]
+        if out:
+            new = _take_rows(new, n, out)[0]
+            gone |= {(n, x['guid']) for x in out}
+    if not gone:
+        return b, 0
+    n_out = len(gone)
+    plain = lambda txt, n: [{k: v for k, v in x.items() if k != 'row'} for x in closet(txt, n)['rows']]              # noqa: E731
+    secs2 = list(secs)
+    secs2[i] = new
+    res = M._rebuild(head, [list(e) for e in ents], secs2, gaps, tail)
+    e2, s2, *_ = M._load(res)
+    if [e[0] for e in ents] != [e[0] for e in e2] or any(x != y for k, (x, y) in enumerate(zip(secs, s2)) if k != i) \
+            or any(plain(s2[i], n) != [x for x in plain(secs[i], n) if (n, x['guid']) not in gone] for n in (0, 1)):
+        raise NpcWearError('verify_failed', 'rows')
+    return res, n_out
+
+
+def odd_vests_out(b, who):
+    """ONE VEST ROW: (b without the wardrobe row of a vest no shop sells (this editor wrote it up to 2.6.2) where that vest is worn, drawn with its
+    data, and another vest hangs there too; how many)."""
+    _, secs, _, _, _, ia, ii = _sections(b)
+    shop, out = shop_vests(), set()
+    for n in who:
+        try:
+            s = _state(secs[ia], secs[ii], n)
+        except NpcWearError:
+            continue
+        drawn = {_kitid(e) for e in s['cache'][1][:CACHE_N]}
+        for k, _ in s['worn'][1]:
+            mine, other = _vest_rows(s['closet']['rows'], k)
+            if other and k in drawn and int(k, 16) not in shop:
+                out |= {(n, x['guid']) for x in mine}
+    return vest_rows_out(b, who, lambda n, x: (n, x['guid']) in out) if out else (b, 0)
 
 
 def _put_rows(txt, nth, taken):

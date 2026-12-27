@@ -768,6 +768,16 @@ def _rewrite(t, who, s, recs_new, worn_new, ptr_want, gone=(), was=None):
         kept = _in_place(st, worn_new, gone, info.get('cache'), {CL._kitid(e): e for e in was or ()})
         if was and st['cache']:
             now = kept if kept is not None else info['cache'] if info.get('cache') is not None else st['cache'][1]
+            # 2026-12-27: a piece that comes back with the copy brings the record the copy has of it (the own beard of a man of the street, whose
+            # record only the game's list has: it was worn again and drawn no more, where the order of the list had changed since)
+            on, have = {k for k, _ in worn_new}, {CL._kitid(e) for e in now}
+            back = [e for e in was if e != CL.EMPTY_ENTRY and CL._kitid(e) in on - have]
+            if back:
+                now = list(now)
+                for e in back:
+                    i = next((i for i in range(CL.CACHE_A, CL.CACHE_A + CL.CACHE_B) if now[i] == CL.EMPTY_ENTRY), None)
+                    now[i if i is not None else len(now):i + 1 if i is not None else len(now)] = [e]
+                kept = now
             if now != was and sorted(e for e in now if e != CL.EMPTY_ENTRY) == sorted(e for e in was if e != CL.EMPTY_ENTRY):
                 kept = was
         if kept is not None:
@@ -954,6 +964,11 @@ def _snap(t, who, s, inv_text):
 
 def _kits_of(text):
     return [(x[CL.K_KIT]['$data'][2:], x[CL.K_STATE]['$data'][2:]) for x in json.loads(text)]
+
+
+def _records(text):
+    """The drawing records of a list's text, whatever their places; None for no list."""
+    return text and sorted(e for e in _entries(text) if e != CL.EMPTY_ENTRY)
 
 
 def _entries(text):
@@ -1160,7 +1175,8 @@ def _take_off(t, inv_t, who, e, copy, look=None):
         take |= {k for k, _ in HC.look_kits(who, e['look']) if k not in CD.OWN[who]}
     if not e.get('none') and not any(k in take for sl, _, ks in s['recs'] for k, _ in ks) and not any(k in take for k, _ in s['st']['kits'][1]):
         raise PartsError('not_on', e['id'])
-    if copy and all(now[x] == copy['after'][x] for x in ('recs', 'worn', 'cache', 'ptr')):
+    # (2026-12-27: the drawing records in another order are the same ones: stay_on.py seats them at the end of every Prepare)
+    if copy and all(now[x] == copy['after'][x] or x == 'cache' and _records(now[x]) == _records(copy['after'][x]) for x in ('recs', 'worn', 'cache', 'ptr')):
         # nothing else changed: the copy goes back, byte for byte
         recs_new = {int(sl, 16): _kits_of(v) for sl, v in copy['before']['recs'].items()}
         worn_new = _kits_of(copy['before']['worn']) if copy['before']['worn'] else None

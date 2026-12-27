@@ -9,7 +9,7 @@ that were read a moment before: 1.1 of 1.8 seconds on one save, 6.5 of 7.2 on an
 { } and [ ] it passes; the next question about one of those is answered from the notes. Same text, same places, same errors: anything
 unusual (a small text, a bytearray, a place that is no { or [, a damaged text) goes to Save Garage's own functions.
 
-The notes belong to one text (the very same bytes object, which can't change); those of the last KEEP texts stay.
+The notes belong to one text (a bytes object can't change; an equal one has the same notes); those of the last KEEP texts stay.
 install() puts both in their modules' places, which their own members(), elements(), walk(), find(), get() ... use too."""
 import json
 
@@ -41,6 +41,13 @@ def _read(t, i, ends):
     return None
 
 
+def _same(t, notes, none):
+    """The notes of an equal text (2026-12-27: every step of a Prepare cuts the same sections out of the save again: a new object with the
+    same bytes had to be read once more), else none."""
+    n = len(t)
+    return next((ends for text, ends in notes if len(text) == n and text == t), none)
+
+
 def value_end(t, i):
     """featurelib.value_end(t, i): index just past the JSON value starting at i."""
     global _notes
@@ -50,7 +57,7 @@ def value_end(t, i):
         if text is t:
             break
     else:
-        ends = {}
+        ends = _same(t, _notes, {})
         _notes = ((t, ends),) + _notes[:KEEP - 1]
     end = ends.get(i)
     if end is None:
@@ -87,7 +94,8 @@ def skip(txt, i):
             if text is txt:
                 break
         else:
-            ends = _document(txt)
+            ends = _same(txt, _whole, False)
+            ends = _document(txt) if ends is False else ends
             _whole = ((txt, ends),) + _whole[:KEEP - 1]
         if ends is not None:
             end = ends.get(i)

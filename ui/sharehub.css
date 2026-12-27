@@ -18,17 +18,16 @@
 .shx-go:hover{transform:translateY(-1px)}
 .shx-go:active{transform:translateY(0)}
 .shx-go:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
-.shx-paste{color:#1B0714;background:var(--g-sunset);box-shadow:0 0 0 1px rgba(255,255,255,.18) inset,0 6px 22px -4px rgba(255,46,136,.75),0 0 26px -2px rgba(255,122,61,.55);animation:shxGlow 2.4s ease-in-out infinite}
+.shx-paste{color:#1B0714;background:var(--g-sunset);box-shadow:0 0 0 1px rgba(255,255,255,.18) inset,0 6px 22px -4px rgba(255,46,136,.75),0 0 26px -2px rgba(255,122,61,.55)}
+.shx-paste::after,.shx-btn.glow::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;box-shadow:0 0 0 1px rgba(255,255,255,.28) inset,0 8px 30px -2px rgba(255,46,136,.95),0 0 38px 2px rgba(255,180,94,.55);animation:glowPulse 2.4s ease-in-out infinite}   /* (styles.css SMOOTH) */
 .shx-paste:hover{background:var(--g-sunset-hi)}
 .shx-share{background:rgba(43,228,240,.10);box-shadow:inset 0 0 0 1.5px rgba(43,228,240,.75),0 0 22px -4px rgba(43,228,240,.6)}
 .shx-share .ico{color:var(--cyan-hi)}
 .shx-share:hover{background:rgba(43,228,240,.18)}
 .shx-go.small{min-height:36px;padding:0 14px;font-size:14px}
-@keyframes shxGlow{0%,100%{box-shadow:0 0 0 1px rgba(255,255,255,.18) inset,0 6px 22px -4px rgba(255,46,136,.75),0 0 22px -4px rgba(255,122,61,.5)}
-  50%{box-shadow:0 0 0 1px rgba(255,255,255,.28) inset,0 8px 30px -2px rgba(255,46,136,.95),0 0 38px 2px rgba(255,180,94,.55)}}
 /* the first-time hint: under the buttons, pointing up at them */
 .shx-hint{flex-basis:100%;position:relative;display:flex;align-items:center;gap:12px;margin:4px 0 0;padding:12px 14px;border-radius:14px;background:linear-gradient(120deg,#2b1250,#3a1238);
-  box-shadow:inset 0 0 0 1px rgba(255,200,87,.55),0 10px 26px -10px rgba(0,0,0,.6);animation:shxIn .35s ease-out both}
+  box-shadow:inset 0 0 0 1px rgba(255,200,87,.55),0 10px 26px -10px rgba(0,0,0,.6);animation:shxIn .2s ease-out both}
 .shx-hint::before{content:"";position:absolute;right:150px;top:-7px;width:14px;height:14px;background:#2f1249;transform:rotate(45deg);box-shadow:-1px -1px 0 0 rgba(255,200,87,.55)}
 .shx-hint p{flex:1;margin:0;font-size:15px;line-height:1.4}
 .shx-hint-ico{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgba(255,200,87,.16);color:var(--warn)}
@@ -38,6 +37,7 @@
 .shx-float{position:fixed;top:50%;right:12px;z-index:13;visibility:hidden;opacity:0;transform:translate(10px,-50%);transition:opacity .2s,transform .2s,visibility 0s .2s}
 html.cats-rail .shx-float{visibility:visible;opacity:1;transform:translateY(-50%);transition:opacity .2s,transform .2s,visibility 0s}
 .shx-float .shx-btns{flex-direction:column;gap:12px}
+html:not(.cats-rail) .shx-float .shx-paste::after{animation:none}   /* (it is not there yet) */
 .shx-float .shx-go{justify-content:center;width:54px;height:54px;min-height:0;padding:0;border-radius:50%}
 .shx-float .shx-go .ico{width:24px;height:24px}
 .shx-float .shx-go span{position:absolute;right:64px;top:50%;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -89,7 +89,7 @@ html.ce-on .shx-float{display:none}
 .shx-btn.second{background:rgba(43,228,240,.10);box-shadow:inset 0 0 0 1.5px rgba(43,228,240,.6)}
 .shx-btn.second:hover:not(:disabled){background:rgba(43,228,240,.18)}
 .shx-btn.ghost{background:none;box-shadow:none;color:var(--muted)}
-.shx-btn.glow{animation:shxGlow 2.4s ease-in-out infinite}
+.shx-btn.glow{position:relative;box-shadow:0 0 0 1px rgba(255,255,255,.18) inset,0 6px 22px -4px rgba(255,46,136,.75),0 0 22px -4px rgba(255,122,61,.5)}
 .shx-btn.discord{background:#5865F2;color:#fff;box-shadow:0 6px 20px -8px rgba(88,101,242,.9)}
 .shx-btn.discord:hover:not(:disabled){background:#6B77F5}
 .shx-safe{display:flex;align-items:flex-start;gap:8px;margin:0;padding-top:4px;color:var(--muted);font-size:13px}
@@ -117,7 +117,7 @@ html.ce-on .shx-float{display:none}
 /* ---- the cards of what was pasted ---- */
 .shx-cards{display:flex;flex-direction:column;gap:12px}
 .shx-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px 16px;padding:14px;border-radius:18px;
-  background:linear-gradient(120deg,rgba(255,255,255,.06),rgba(255,255,255,.02));box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);animation:shxIn .25s ease-out both}
+  background:linear-gradient(120deg,rgba(255,255,255,.06),rgba(255,255,255,.02));box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);animation:shxIn .2s ease-out both}
 .shx-card.shx-k-outfit,.shx-card.shx-k-pieces,.shx-card.shx-k-piece{box-shadow:inset 0 0 0 1px rgba(255,120,181,.4)}
 .shx-card.shx-k-car,.shx-card.shx-k-parts{box-shadow:inset 0 0 0 1px rgba(43,228,240,.4)}
 .shx-card.shx-k-look{box-shadow:inset 0 0 0 1px rgba(170,130,255,.5)}
@@ -141,6 +141,14 @@ html.ce-on .shx-float{display:none}
 .shx-sub{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 .shx-card>.shx-trial{align-self:start}
 .shx-card>.shx-why,.shx-card>.shx-acts,.shx-card>.shx-said{grid-column:2/-1}
+/* 2026-12-27 Trial: the look of a modkit car (ui/sharehub.js lookBox): the car of the game to pick, what came along, what could not */
+.shx-card>.shx-look{grid-column:2/-1;display:flex;flex-direction:column;gap:6px;min-width:0}
+.shx-base{max-width:340px;padding:7px 10px;border-radius:10px}
+.shx-came{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:1.35}
+.shx-came li{display:flex;align-items:center;gap:7px}.shx-came li .ico{flex:none;width:15px;height:15px}
+.shx-came li.came .ico{color:#5EE6A8}.shx-came li.left{color:#FFD58A}
+.shx-came .shx-dot{flex:none}.shx-came .shx-dot+.shx-dot{margin-left:-9px}
+.shx-stays{display:flex;align-items:center;gap:7px;margin:2px 0 0;font-size:13px;color:var(--muted)}.shx-stays .ico{flex:none;width:15px;height:15px}
 .shx-why{display:flex;align-items:flex-start;gap:8px;margin:0;color:#FFD58A;font-size:14px;line-height:1.4}
 .shx-why .ico{flex:none;width:17px;height:17px;margin-top:1px}
 
@@ -181,11 +189,11 @@ html.ce-on .shx-float{display:none}
 .oz-made .oz-btn.shx-discord-btn{grid-area:auto;grid-column:1/-1;justify-self:start}   /* below the code: Copy code keeps its place beside the label */
 
 /* ---- the Share buttons of the other pages glow too: impossible to miss ---- */
-[data-action="ozShare"],[data-action="ozShareAt"],[data-action="shcShareCar"],.shx-car{position:relative;box-shadow:inset 0 0 0 1.5px rgba(43,228,240,.65),0 0 18px -4px rgba(43,228,240,.55)!important;animation:shxRing 2.6s ease-in-out infinite}
+[data-action="ozShare"],[data-action="ozShareAt"],[data-action="shcShareCar"],.shx-car{position:relative;box-shadow:inset 0 0 0 1.5px rgba(43,228,240,.65),0 0 18px -4px rgba(43,228,240,.55)!important}
+[data-action="ozShare"]::after,[data-action="ozShareAt"]::after,[data-action="shcShareCar"]::after,.shx-car::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;box-shadow:inset 0 0 0 1.5px rgba(43,228,240,.9),0 0 22px -2px rgba(43,228,240,.75);animation:glowPulse 2.6s ease-in-out infinite}
 /* a car row's Share (Vehicles) shows its word, not only the icon: easy to find */
 .sc-btn.sc-share{padding:9px 14px;color:var(--cyan-hi)}
 .sc-btn.sc-share span{position:static;width:auto;height:auto;overflow:visible;clip:auto}
-@keyframes shxRing{0%,100%{box-shadow:inset 0 0 0 1.5px rgba(43,228,240,.55),0 0 14px -6px rgba(43,228,240,.5)}50%{box-shadow:inset 0 0 0 1.5px rgba(43,228,240,.9),0 0 22px -2px rgba(43,228,240,.75)}}
 
 /* ---- 2.1.19 Copy all my outfits: Share codes' My outfits, in each character's box ---- */
 .shx-oc{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;padding:12px;border-radius:14px;
@@ -219,7 +227,7 @@ html.ce-on .shx-float{display:none}
 .shx-dot{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.35)}
 .shx-dot+.shx-dot{margin-left:-7px}
 @media (prefers-reduced-motion:reduce){
-  .shx-paste,.shx-btn.glow,[data-action="ozShare"],[data-action="ozShareAt"],[data-action="shcShareCar"],.shx-car,.shx-dlg,.shx-card,.shx-hint,.shx-wait i{animation:none!important}
+  .shx-paste::after,.shx-btn.glow::after,[data-action="ozShare"]::after,[data-action="ozShareAt"]::after,[data-action="shcShareCar"]::after,.shx-car::after,.shx-dlg,.shx-card,.shx-hint,.shx-wait i{animation:none!important}
   .shx-float,.shx-go{transition:none}
 }
 @media (forced-colors:active){

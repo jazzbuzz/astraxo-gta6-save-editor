@@ -98,7 +98,7 @@
 /* ---- one car's code in a small window over the page (2026-12-12: Share on a car in Vehicles or in the Garage page; share.js
    dialog). Small and in the middle, over the pop-out card (z-index 58) and under the small messages (60), so "Code copied"
    shows. The page behind stands still while it is open, as under the pop-out card */
-html:has(#shc-dlg){overflow:hidden}
+html:is([data-has~="h10"],#_){overflow:hidden}
 .shc-dlg-layer{position:fixed;inset:0;z-index:59;display:grid;padding:16px;overflow:auto;overscroll-behavior:contain}   /* margin:auto below centres it; a window taller than the screen starts at the top and scrolls */
 .shc-dlg-scrim{position:fixed;inset:0;background:radial-gradient(90% 80% at 50% 46%,rgba(44,18,78,.78),rgba(6,2,18,.9) 78%)}
 .shc-dlg{position:relative;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;width:min(480px,100%);min-width:0;margin:auto;padding:18px;border-radius:var(--r-xl);color:var(--ink);outline:0;

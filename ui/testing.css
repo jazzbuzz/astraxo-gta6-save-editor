@@ -9,7 +9,7 @@
 /* ---- the side card ---- */
 .ts-card{flex:none;position:relative;overflow:hidden;isolation:isolate;display:flex;align-items:center;gap:9px;width:100%;margin:-6px 0 14px;
   padding:11px 10px 11px 12px;border:0;border-radius:16px;text-align:left;color:#fff;font-family:inherit;cursor:pointer;background:#0b2030;
-  box-shadow:0 12px 28px -12px rgba(63,240,214,.75);animation:tsGlow 3s ease-in-out var(--t) infinite;transition:transform .25s var(--ease-spring),filter .2s}
+  box-shadow:0 12px 28px -12px rgba(63,240,214,.75);animation:tsGlow 3s steps(30) var(--t) infinite;transition:transform .25s var(--ease-spring),filter .2s}
 .ts-card::before{content:"";position:absolute;inset:-70%;z-index:-2;
   background:conic-gradient(from 90deg,transparent 0 48%,rgba(63,240,214,.95) 62%,rgba(155,123,255,1) 76%,rgba(208,123,255,.9) 86%,transparent 94%);animation:sdSpin 4s linear var(--t) infinite}
 .ts-card::after{content:"";position:absolute;inset:1.5px;z-index:-1;border-radius:14.5px;
@@ -34,7 +34,7 @@
 .ts-shine{position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(100deg,transparent 35%,rgba(255,255,255,.18) 50%,transparent 65%);transform:translateX(-120%);animation:sdShine 6s ease-in-out calc(var(--t) - 1.5s) infinite}
 @keyframes tsGlow{50%{box-shadow:0 14px 36px -9px rgba(155,123,255,.95)}}
 @keyframes tsBubble{0%,100%{transform:translateY(0);opacity:.55}50%{transform:translateY(-1.6px);opacity:1}}
-.app-shell:has(.main-card .actions.toolbar) .sidebar:has(.ts-card.active) .step.active,.app-shell:has(.ts-top) .sidebar:has(.ts-card.active) .step.active{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px rgba(255,244,238,.45)}
+.app-shell:is([data-has~="h15"],._._._) .sidebar:is([data-has~="h45"],._._) .step.active,.app-shell:is([data-has~="h46"],._) .sidebar:is([data-has~="h45"],._._) .step.active{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px rgba(255,244,238,.45)}
 
 /* ---- the page: head and chips ---- */
 .ts-head .ts-eyebrow{display:flex;align-items:center;gap:8px;color:#9FF7EA}
@@ -61,7 +61,7 @@
 .ts-feats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 .ts-feat{--fa:var(--ts-a);--fb:var(--ts-b);position:relative;display:flex;flex-direction:column;min-width:0;border-radius:20px;overflow:hidden;isolation:isolate;
   background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.1);box-shadow:0 22px 44px -28px rgba(0,0,0,.95);
-  transition:transform var(--dur-3) var(--ease-spring),border-color var(--dur-3),box-shadow var(--dur-3);animation:tsRise .5s var(--ease-spring) calc(var(--i) * 70ms) both}
+  transition:transform var(--dur-3) var(--ease-spring),border-color var(--dur-3),box-shadow var(--dur-3);animation:tsRise .28s var(--ease-spring) calc(var(--i) * 20ms) both}
 .ts-feat.ts-f-ngplus{--fa:#58E8FF;--fb:#B47BFF}
 .ts-feat.ts-f-mode{--fa:#7CF0C8;--fb:#E079F9}
 .ts-feat:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--fa) 55%,transparent);box-shadow:0 26px 50px -26px color-mix(in srgb,var(--fb) 70%,transparent)}

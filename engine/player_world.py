@@ -33,6 +33,7 @@ choice (every key optional; what the page sends as /api/patch's 'player'):
   'intros':   True                                   every mod shop intro seen
   'missables': ['rustyAnchor', 'delightsCap', 'keyLento']
   'weapons':  {'standout': {kit id: way}, 'extra': {'lucia'|'jason': [weapon spec, ...]}}
+  'armourOff': ['lucia'|'jason', ...]                the body armour of the shops out (ARMOUR OFF below)
 
 MISSABLES (what the game writes, measured on the 385 distinct saves of this PC, 2026-12-16; engine/test_player_127.py)
   * The awards live in each character's inventory, AwardIds ($0x767f4a33): two typed arrays, ids and counts. Rusty Anchor
@@ -50,18 +51,26 @@ MISSABLES (what the game writes, measured on the 385 distinct saves of this PC, 
     d7118077 (Port Gellhorn) in all 385 saves. Taking 903454c4 out brought the sale back on the player's PS5 (issue
     433); the Port Gellhorn sale did not come back that way, so it is not offered. Only that one row is removed; every
     other row and byte of the section stays.
+
+ARMOUR OFF (2026-12-27, Trial; R3X on Discord: "the outfit that has the modded vest takes it off"). Save Garage's "Remove body armour" (player.py
+removeVest, items.py remove_vests, tested by players on a PS5: his issues 95 and 778): every vest of the shops out of the wardrobe and the
+lockers, the armour points 0, as a save from before the first vest. Why it helps a modded vest: the game looks after one body armour by itself
+(it puts that one on and takes another one off: his notes VEST TIP and ARMOUR TIP); without one it has nothing to put there. That it then
+leaves the modded vest alone is what one player's report says the other way round (buying armour took the sheriff's vest off), not a test.
+A vest no shop sells that is worn stays on: only the shops' vests go.
 """
 import json
 import re
 
 import money
 
-PARTS = ('repair', 'levels', 'lineUp', 'time', 'teleport', 'contacts', 'news', 'intros', 'missables', 'weapons')
+PARTS = ('repair', 'levels', 'lineUp', 'time', 'teleport', 'contacts', 'news', 'intros', 'missables', 'weapons', 'armourOff')
 CHARS = ('lucia', 'jason')
 NAME = {'lucia': 'Lucia', 'jason': 'Jason'}
 UNLOCK = (0x6df5d2cf, 0x7f587594)          # the two unlock lists that hold ids (BlockIndex 0 and 1)
 LIST0_TOP, LIST1_LOW = 0x88cf, 0x88fb      # the low 16 bits each list holds (MISSABLES)
 SHOPS = 0x7459c1a4                          # ScriptShops
+LOOKS = 0x9653b39d                          # PlayerAppearance (the armour points of each character, ARMOUR OFF)
 K_DISABLED, K_SHOP_ID = '$0x87ffdb7d', '$0xe30a73b2'
 KEY_LENTO, PORT_GELLHORN = 0x903454c4, 0xd7118077
 OWNED = 15
@@ -408,7 +417,8 @@ def _allowed(part):
             'lineUp': {growth.SEC, fl.STATS}, 'time': {world.SIMPLE, world.PERSIST, world.SPAWN},
             'teleport': {teleport.PED, teleport.SPAWN},
             'contacts': {phonecontacts.SEC, phonecontacts.SEC_E}, 'news': {newsapp.SEC}, 'intros': {shopintros.SEC},
-            'missables': {inv, SHOPS} | set(UNLOCK), 'weapons': {inv, fl.STATS, COMPENDIUM} | set(UNLOCK)}[part]
+            'missables': {inv, SHOPS} | set(UNLOCK), 'weapons': {inv, fl.STATS, COMPENDIUM} | set(UNLOCK),
+            'armourOff': {inv, LOOKS}}[part]
 
 
 def _money_of(b):
@@ -586,8 +596,30 @@ def _weapons(b, choice):
     return guns.apply(b, want)
 
 
+def _armour_off(b, who):
+    if not isinstance(who, list) or not who or len(set(who)) != len(who) or set(who) - set(CHARS):
+        raise PlayerError('bad_request')
+    from sgx import items as SGI, player
+    import npcwear as NW
+    if not NW.shop_vests() <= SGI.VEST_GARMENTS:                    # (once: versions 5 to 8 of the same vest too, out of the rows and off the outfit worn alike)
+        SGI.VEST_GARMENTS = SGI.VEST_GARMENTS | NW.shop_vests()
+    return player.apply(_other_vests(b, who), {w: {'removeVest': True} for w in who})
+
+
+def _other_vests(b, who):
+    """b without the rows of vests no shop sells at the places of the vests (this editor wrote them there up to 2.6.2; his module refuses the whole
+    where one stands: armour_layout). What is worn stays worn."""
+    import npcwear as NW
+    from sgx import items as SGI
+    shop, places = NW.shop_vests(), {v & 0xffffffff for v in SGI.VEST_SLOTS}
+    try:
+        return NW.vest_rows_out(b, [CHARS.index(w) for w in who], lambda n, x: x['slot'] in places and x['item'] not in shop)[0]
+    except NW.NpcWearError as e:
+        raise PlayerError(e.code, 'armourOff', e.detail) from e
+
+
 STEPS = {'repair': _repair, 'levels': _levels, 'lineUp': _line_up, 'time': _time, 'teleport': _teleport,
-         'contacts': _contacts, 'news': _news, 'intros': _intros, 'missables': _missables, 'weapons': _weapons}
+         'contacts': _contacts, 'news': _news, 'intros': _intros, 'missables': _missables, 'weapons': _weapons, 'armourOff': _armour_off}
 
 
 def apply(b, choice):

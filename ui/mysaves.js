@@ -179,10 +179,12 @@
   }
 
   // ---- the page ----------------------------------------------------------------------------------------------------------------
+  // 2026-12-27 Open a PC save (Trial, ui/pccopy.js): the saves of the PC game on this PC, edited here like the others
+  const pcBtn = h => window.PcCopyFlow?.can?.(h.state(), h.phone) ? `<button type="button" class="btn small-btn ms-openpc" id="ms-openpc" data-action="xbPcMine" ${h.blocked() ? 'disabled' : ''}>${window.PcCopyFlow.icon}<span>${h.esc(h.t('pccMine'))}</span></button>` : '';
   function page(h) {
     later(h);
     const head = `<header class="card-head ms-head"><div class="eyebrow ms-eyebrow">${h.icon('save')}<span>${h.esc(h.t('msName'))}</span>${chip(h)}</div><h1 id="screen-title" tabindex="-1">${h.esc(h.t('msName'))}</h1><p>${h.esc(h.t('msIntro'))}</p></header>`;
-    const tools = `<div class="actions toolbar ms-tools"><button type="button" class="btn ghost back-btn" data-action="closeView">${h.esc(h.t('toolBack'))}</button>${h.phone ? '' : btn(h, 'msOpenFile', h.t('msOpenFile'), 'small-btn', `id="ms-openfile" ${h.blocked() ? 'disabled' : ''}`, 'folder')}</div>`;
+    const tools = `<div class="actions toolbar ms-tools"><button type="button" class="btn ghost back-btn" data-action="closeView">${h.esc(h.t('toolBack'))}</button>${h.phone ? '' : btn(h, 'msOpenFile', h.t('msOpenFile'), 'small-btn', `id="ms-openfile" ${h.blocked() ? 'disabled' : ''}`, 'folder')}${pcBtn(h)}</div>`;
     if (S.loading && !S.data) return `${head}<div class="card-body ms-page" id="ms-page">${tools}<p class="ms-quiet" role="status">${h.esc(h.t('msLoading'))}</p></div>`;
     if (S.error && !S.data) return `${head}<div class="card-body ms-page" id="ms-page">${tools}${errLine(h, S.error, 'msReload')}</div>`;
     const st = h.state() || {}, here = D().here || st.console?.hostId || null;
@@ -318,7 +320,14 @@
     if (h.mock) { h.toast(h.t('msDemoFile')); return; }
     let r;
     try { r = await h.request('pick_folder', {}); } catch (e) { S.error = asErr(e); h.render(); return; }
-    if (r?.path) void run(h, 'file', {path:r.path});
+    if (!r?.path) return;
+    // 2026-12-27 (a user: "it doesn't seem to recognize saves" VODKA made): a save of the PC game opens in the PC's list
+    if (window.PcCopyFlow?.can?.(h.state(), h.phone)) {
+      let at = null;
+      try { at = await h.request('pccopy', {action:'place', path:r.path}); } catch { /* the PS5's way says what it is */ }
+      if (at?.folder && await h.pcAt?.(at)) return;
+    }
+    void run(h, 'file', {path:r.path});
   }
   function use(h, el) {
     const id = el?.dataset?.source || '';

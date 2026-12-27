@@ -5,7 +5,7 @@
 The owner, 2026-12-21: "everything have to stick to the NPC", and of the Review: "it doesn't tell you which item is broken". On the 8 real
 saves of testdata/learn, read only, in memory; the app's own functions run on a temp folder (no PS5, no network, nothing of the user's):
   keeps    a look, then one piece of NPC clothes in up to five places, then order(): the same drawing records byte for byte, the game's
-           own places and every other section untouched, the other character's data too; a second time nothing moves; after what a save
+           own records and every other section untouched, the other character's data too; a second time nothing moves; after what a save
            in the game does (23 places: past them the record goes and its piece comes off) every piece put on is still worn, which
            npcwear alone does not reach; the look still reads as the look that is on, with nothing to repair
   full     more clothes than places: bottoms, tops, shoes and the necklace stay, the piece missed least waits past them, and late()
@@ -25,7 +25,9 @@ saves of testdata/learn, read only, in memory; the app's own functions run on a 
            or in two) the helmet, the horns and those clothes are still on after a save in the game, and what goes is named before
   risk     (2026-12-23) a demon as 2.1.26 put it on (the look writer alone): the row names the pieces the next save in the game takes off;
            the look picked once more, or a pick for the other character, gives them a place; money alone moves nothing
-  moreroom MORE ROOM (switched off): a look with clothes + chain + tattoos, False vs True; a True save read with False
+  moreroom MORE ROOM: a look with clothes + chain + tattoos, False vs True; a True save read with False
+  found    (2026-12-27, THE FOUND HATS) the player picks up hats and glasses, as 482 real saves and a PS5 test show the game do it: the piece
+           missed most goes last, a hat he found keeps its place on the wheel, one an older version moved gets it back
   makeup   a woman's look with real tattoos and make-up, more records than places: the tattoos before the make-up, which is named
   check    prepare_check says yes to what Prepare does and names the same late pieces; it writes nothing: the slot, the folder of the
            app and the log stay as they were; what Prepare refuses it refuses with the same code, and both name the character, the
@@ -121,16 +123,44 @@ def entries(b, nth):
     return [bytes(x) for x in CL.worn_state(C._section(b), WHO[nth])['cache'][1]]
 
 
+def wheel(b, nth):
+    """{place 2..21: the kit of the hat or glasses found there, '' for an empty row}."""
+    ents, secs, *_ = money._load(b)
+    return SO.found(ents, secs)[nth]
+
+
+def rank_of(b, nth):
+    """{kit: its rank} of every record of ours, whatever place it stands in (stay_on.ranks)."""
+    return SO.ranks(nth, next(s for _, s in SO._states(b, (nth,))[1]), wheel(b, nth))
+
+
+def finds(b, nth, hats, glasses):
+    """What the game does when the player picks up so many hats and glasses (stay_on.py THE FOUND HATS: 33 of 33 times in real saves, and a PS5
+    test): each takes the first empty row, its data goes over whatever stands at that place; with 10 of 10 the game takes no more. -> (the
+    kits that still have a place 0..22, how many he could take). A model only: the save is not written."""
+    ids, row, took = [NW._kitid(e) if e != NW.BLANK else '' for e in entries(b, nth)][:NW.CACHE_N], dict(wheel(b, nth)), 0
+    for places, n in ((SO.HATS, hats), (SO.GLASSES, glasses)):
+        for i in range(n):
+            p = next((p for p in places if not row[p]), None)
+            if p is None:
+                break
+            row[p] = ids[p] = 'found%d.%d' % (places[0], i)
+            took += 1
+    return set(ids) - {''}, took
+
+
 def same_but_order(tell, a, z, nth, tag):
     """z is a with only the drawing list of character nth in another order."""
     e1, s1, *_ = money._load(a)
     e2, s2, *_ = money._load(z)
     tell([e[0] for e in e1] == [e[0] for e in e2] and all(x == y for e, x, y in zip(e1, s1, s2) if e[0] != C.SEC),
          tag + ': every other section byte for byte')
-    old, new = entries(a, nth), entries(z, nth)
+    old, new, row = entries(a, nth), entries(z, nth), wheel(a, nth)
     full = lambda es: sorted(e for e in es if e != NW.BLANK)                                    # noqa: E731
-    tell(full(old) == full(new) and [new[i] for i in (*range(12), 22)] == [old[i] for i in (*range(12), 22)] and len(new) <= len(old),
-         tag + ": the same drawing records, the game's own places untouched", (len(old), len(new)))
+    theirs = [i for i in (*range(12), 22) if i in (0, 1, 22) or old[i] != NW.BLANK and not SO._guest(i, old[i], row)]
+    tell(full(old) == full(new) and [new[i] for i in theirs] == [old[i] for i in theirs] and len(new) <= len(old),
+         tag + ": the same drawing records, the game's own untouched", (len(old), len(new)))
+    tell(wheel(z, nth) == row, tag + ': the item wheel as it was')
     tell(entries(a, 1 - nth) == entries(z, 1 - nth), tag + ': the other character keeps their list')
     x, y = json.loads(C._section(a)), json.loads(C._section(z))
     for t, b in ((x, a), (y, z)):
@@ -365,8 +395,12 @@ def costume(job):
     one, _ = A.prepare(b0, {'changes': [A.look(b0, nth, look, True)]})
     if not tell(isinstance(one, bytes), tag + ': goes on', getattr(one, 'args', one)):
         return tell.n, tell.bad, {}
-    zone = [NW._kitid(e) for e in entries(one, nth)[12:22]]
-    tell(set(zone) == main | face, tag + ': the ten places hold exactly those', sorted((main | face) ^ set(zone)))
+    zone = {NW._kitid(e) for e in entries(one, nth)[2:22] if e != NW.BLANK}
+    row, all_ = wheel(b0, nth), {k for g in CL.GROUPS for k, _ in p[g]} | set(outfit)
+    tell(main | face <= zone and zone <= all_ | {NW._kitid(e) for e in entries(b0, nth)}, tag + ': the places hold all of those, else only pieces of the look and what was there',
+         sorted((main | face) - zone | zone - all_ - {NW._kitid(e) for e in entries(b0, nth)}))
+    tell(all(row[p] != k or NW._kitid(entries(one, nth)[p]) == k for p, k in ((i, NW._kitid(e)) for i, e in enumerate(entries(b0, nth)) if 2 <= i < 22)),
+         tag + ': a hat or glasses the player found keep their place')
     free = {k for g in CL.GROUPS for k, _ in p[g] if k in CL.ALL_CACHE and k not in p['cache']}
     tell(free == SO.recordless(worn(one, nth)) and not free & set(map(NW._kitid, entries(one, nth))),
          tag + ': no record for a piece that has none in the save it comes from', sorted(free & set(map(NW._kitid, entries(one, nth)))))
@@ -451,14 +485,13 @@ def skin(job):
     one, _ = A.prepare(b0, {'changes': [A.look(b0, nth, look, clothes)]})
     if not tell(isinstance(one, bytes), tag + ': the look goes on', getattr(one, 'args', one)):
         return tell.n, tell.bad, {}
-    st = next(s for _, s in SO._states(one, (nth,))[1])
-    rank, ids = SO._groups(nth, st)[0], [NW._kitid(e) for e in entries(one, nth)]
-    have = [k for k in ids[12:22] + ids[23:] if k in rank]
+    rank, ids = rank_of(one, nth), [NW._kitid(e) for e in entries(one, nth)]
+    have = [k for k in ids[2:22] + ids[23:] if k in rank]
     mine = {k for k in have if SO._role(nth, k) in SO.SKIN}             # its skin tone, tattoos, marks and hair colour that have a record
     late = [k for x in A.slot.get('late') or [] for k in x['kits']]
     gone = mine & {k['kit'] for k in late}
-    inside = [k for k in ids[12:22] if k in rank]
-    tell(all(len(inside) == 10 and max(rank[k] for k in inside) <= rank[w] for w in gone),
+    inside = [k for k in ids[2:22] if k in rank]
+    tell(all(NW.BLANK not in entries(one, nth)[2:22] and max(rank[k] for k in inside) <= rank[w] for w in gone),
          tag + ': its skin tone and tattoos wait only behind the face, the clothes and the ones of them before', ([(k, rank[k]) for k in inside], gone))
     tell(not whole or not gone, tag + ': all of its skin tone and tattoos get a place', gone)
     after = game_saves(one, nth, looks=True)
@@ -512,16 +545,15 @@ def saved(job):
     if not tell(isinstance(p4, bytes), tag + ': the look goes on', getattr(p4, 'args', '')):
         return tell.n, tell.bad, {}
     ids = [NW._kitid(e) for e in entries(p4, nth)]
-    st = next(x for _, x in SO._states(p4, (nth,))[1])
-    rank = SO._groups(nth, st)[0]
+    rank = rank_of(p4, nth)
     at = [i for i, k in enumerate(ids) if k == kit]
     if not at:
         return tell.n, tell.bad, {}
     tell(rank[kit] == (6, 1), tag + ': it ranks after all that is worn, before what is worn nowhere', rank[kit])
     worn_late = [k for k in ids[CL.CACHE_N:] if k in rank and rank[k] < rank[kit] and k not in ids[:CL.CACHE_N]]
     tell(at[0] >= CL.CACHE_N or not worn_late, tag + ': it never keeps a place while a worn record waits', worn_late)
-    tell(at[0] < CL.CACHE_N or all(rank[k] <= rank[kit] for k in ids[12:22] if k in rank), tag + ': it waits only behind what ranks before it',
-         [(k, rank[k]) for k in ids[12:22] if k in rank])
+    tell(at[0] < CL.CACHE_N or all(rank[k] <= rank[kit] for k in ids[2:22] if k in rank), tag + ': it waits only behind what ranks before it',
+         [(k, rank[k]) for k in ids[2:22] if k in rank])
     return tell.n, tell.bad, {}
 
 
@@ -624,12 +656,7 @@ def makeup(job):
     return tell.n, tell.bad, {'makeup_waits': sum(1 for k in past if TP.what(k) == 'makeup'), 'tattoo_waits': len(ink)}
 
 
-# ---- moreroom (2026-12-23, stay_on.py MORE ROOM: prepared, switched off)
-def game_saves_more_room(b, nth, looks=True):
-    """The game's save as MORE ROOM supposes it (NOT proven, the owner's PS5 test E3): 0..22 stay, our records in 7..11 among them, past 22
-    go (and, looks: out of every look record). Only for the switch: the same as game_saves, which keeps the first 23 entries whatever
-    stands in them; named so that no other test leans on it."""
-    return game_saves(b, nth, looks=looks)
+# ---- moreroom (2026-12-23, stay_on.py MORE ROOM: on since 2026-12-27)
 
 
 def _moreroom_jobs():
@@ -642,9 +669,10 @@ def _moreroom_jobs():
 
 def moreroom(job):
     """A look with its clothes + an NPC chain + two shop tattoos, with MORE_ROOM False and True: what a save in the game would lose (kits
-    worn or in a look record whose only record waits past 22). With False every byte as before (the other parts prove it); with True
-    nothing more is lost, every record is the same one, our records go only into empty places 7..11, and a save written with True reads
-    right with the switch off again (npcwear, wear_now, characters 'again', late, same, and the same look picked once more)."""
+    worn or in a look record whose only record waits past 22). With False nothing of ours ever stands in 2..11; with True nothing more is
+    lost, every record is the same one, ours go only into empty places of 2..11, and the save reads right: the look is on, npcwear, wear_now,
+    late and the same look picked once more; gather and scatter give the file back byte for byte."""
+    import anywear
     import app
     import wear_now as W
     n, nth, look = job
@@ -657,48 +685,87 @@ def moreroom(job):
     body_ = {'tattoos': {'add': [{'owner': WHO[nth], 'item': i} for i in tats], 'remove': []},
              'npcWear': [{'inv': nth, 'kit': necks[n % len(necks)], 'state': BASE}]}
     got, was = {}, SO.MORE_ROOM
+    ten = lambda b: entries(b, nth)[2:12]                                                       # noqa: E731
     try:
         for flag in (False, True):
             SO.MORE_ROOM = flag
             A = App()
-            b, _ = SO.gather(b0)
-            z, _ = A.prepare(b, dict(body_, changes=[A.look(b, nth, look, True)]))
+            z, _ = A.prepare(b0, dict(body_, changes=[A.look(b0, nth, look, True)]))
             if not tell(isinstance(z, bytes), '%s (%s): Prepare' % (tag, flag), (getattr(z, 'code', ''), str(getattr(z, 'detail', ''))[:200])):
                 return tell.n, tell.bad, {}
             ids = [NW._kitid(e) for e in entries(z, nth)]
             want = (worn(z, nth) | body(z, nth)) & set(ids)
             lost = sorted(k for k in want if k not in ids[:NW.CACHE_N])
-            g = game_saves_more_room(z, nth) if flag else game_saves(z, nth, looks=True)
-            got[flag] = (z, lost, len([e for e in entries(z, nth)[7:12] if e != NW.BLANK]), (worn(g, nth) | body(g, nth)))
+            g = game_saves(z, nth, looks=True)
+            got[flag] = (z, lost, sum(e != NW.BLANK for e in ten(z)) - sum(e != NW.BLANK for e in ten(b0)), worn(g, nth) | body(g, nth))
         (zf, lf, _, gf), (zt, lt, at, gt) = got[False], got[True]
+        tell(ten(zf) == ten(b0), tag + ': switched off, 2..11 stay as the game wrote them')
         tell(set(lt) <= set(lf), tag + ': with MORE ROOM nothing more waits past the places', (lf, lt))
-        tell(sorted(e for e in entries(zt, nth) if e != NW.BLANK) == sorted(e for e in entries(zf, nth) if e != NW.BLANK)
-             or set(entries(zt, nth)) - {NW.BLANK} == set(entries(zf, nth)) - {NW.BLANK}, tag + ': the same drawing records either way')
-        base7 = entries(b0, nth)[7:12]
-        tell(all(e == NW.BLANK or SO.ours(NW._kitid(e), e) for e, o in zip(entries(zt, nth)[7:12], base7) if e != o),
-             tag + ': only our records, only in empty places 7..11')
-        tell(len(lf) <= at or at == 5 or len(lt) == 0, tag + ': the places 7..11 are used while something waits', (len(lf), at, len(lt)))
-        tell(gf <= gt, tag + ': after a save in the game (as MORE ROOM supposes) everything kept with it off is kept', sorted(gf - gt))
-        # the save written with True, read with the switch off
-        SO.MORE_ROOM = False
-        A = App()
-        raw_again = next(x for x in C.read(zt) if x['inv'] == nth)['again']
-        rows = [x for x in C.read(SO.gather(zt, force=True)[0]) if x['inv'] == nth]     # (the app reads a slot through gather: HOOK)
-        rowf = next(x for x in C.read(zf) if x['inv'] == nth)
-        tell(rows and rows[0]['now'] == look and rows[0]['again'] == rowf['again'], tag + ': read with it off (through gather): the look is on, "again" as without it',
-             (rows and (rows[0]['now'], rows[0]['again']), rowf['again']))
-        tell(set(on(zt, nth)) == set(on(zf, nth)), tag + ': read with it off: npcwear finds the same pieces on')
+        tell(sorted(e for e in entries(zt, nth) if e != NW.BLANK) == sorted(e for e in entries(zf, nth) if e != NW.BLANK), tag + ': the same drawing records either way')
+        tell(all(e == o or o == NW.BLANK and SO.ours(NW._kitid(e), e) for e, o in zip(ten(zt), ten(b0))), tag + ': only our records, only in empty places of 2..11')
+        tell(not lt or NW.BLANK not in entries(zt, nth)[2:22], tag + ': nothing waits while one of the 20 places is empty', (lt, at))
+        tell(gf <= gt, tag + ': after a save in the game everything kept with it off is kept', sorted(gf - gt))
+        m, log = SO.gather(zt, (nth,))
+        tell(SO.scatter(m, log) == zt and (at == 0) == (not log), tag + ': gather and scatter give the file back byte for byte', at)
+        row, rowf = (next(x for x in C.read(z) if x['inv'] == nth) for z in (zt, zf))
+        tell(row['now'] == look and not row['again'] and not row['risk'], tag + ': the look is on, nothing to repair', (row['now'], row['again'], row['risk'], rowf['again']))
+        tell(set(on(zt, nth)) == set(on(zf, nth)), tag + ': npcwear finds the same pieces on')
         tell({k for k, _, _ in next(x for x in W.read(zt) if x['inv'] == nth)['on']} == {k for k, _, _ in next(x for x in W.read(zf) if x['inv'] == nth)['on']},
-             tag + ': read with it off: Wear it now finds the same pieces on')
-        tell({x['kit'] for x in SO.late(zt, (nth,))[0]['late']} <= {x['kit'] for x in SO.late(zf, (nth,))[0]['late']} and SO.same(zt, zt),
-             tag + ': read with it off: late() names no more, same() reads it')
-        again, _ = A.prepare(zt, {'changes': [A.look(zt, nth, look, True)]})
-        tell(isinstance(again, bytes) or getattr(again, 'code', '') == 'no_change', tag + ': with it off the same look picked once more is no fault',
-             getattr(again, 'code', ''))
-        row = '%-28s %-6s %2d -> %2d waiting, %d in 7..11%s' % (look, WHO[nth], len(lf), len(lt), at, '' if raw_again == rowf['again'] else '  (read without gather: "again")')
-        return tell.n, tell.bad, {'mr_jobs': 1, 'mr_whole_off': int(not lf), 'mr_whole_on': int(not lt), 'mr_wait_off': len(lf), 'mr_wait_on': len(lt), 'row': row}
+             tag + ': Wear it now finds the same pieces on')
+        tell({x['kit'] for x in SO.late(zt, (nth,))[0]['late']} == set(lt) and SO.same(zt, zt), tag + ': late() names what waits, same() reads it', (SO.late(zt, (nth,)), lt))
+        again, _ = App().prepare(zt, {'changes': [A.look(zt, nth, look, True)]})
+        chain = necks[n % len(necks)]                 # (the look's own clothes bring a chain: then that one goes on again, as ever)
+        own = any(anywear.slot(k) == NECK for k in SO._clothes(nth, look))
+        tell(isinstance(again, bytes) and (SO.same(zt, again) or own and chain not in worn(again, nth)) or getattr(again, 'code', '') == 'no_change',
+             tag + ': the same look picked once more changes nothing', getattr(again, 'code', 'saved'))
+        cash = next(x for x in money.scan(zt, A.app.money_policy())['items'] if 'src' not in x and x.get('kind') in ('stash', 'cash') and x['value'] < x['max'])
+        z, _ = App().prepare(zt, {'changes': [dict({k: cash[k] for k in ('inv', 'idx', 'value')}, newValue=cash['value'] + 1)]})
+        tell(isinstance(z, bytes) and C._section(z) == C._section(zt), tag + ': money alone: not one byte of the looks moves', getattr(z, 'args', ''))
+        return tell.n, tell.bad, {'mr_jobs': 1, 'mr_whole_off': int(not lf), 'mr_whole_on': int(not lt), 'mr_wait_off': len(lf), 'mr_wait_on': len(lt),
+                                  'row': '%-28s %-6s %2d -> %2d waiting, %d in 2..11' % (look, WHO[nth], len(lf), len(lt), at)}
     finally:
         SO.MORE_ROOM = was
+
+
+# ---- found (2026-12-27, stay_on.py THE FOUND HATS)
+def found_(job):
+    """A look with clothes over it; then the player picks up hats and glasses one after the other (finds()): with every one more the pieces
+    that go are those that rank last among the ones in the list of hats; a found hat keeps its place on the wheel; one an older version
+    had moved gets it back; more pieces than places: the hat found last gives its own, never one that is worn."""
+    n, nth, look, clothes = job
+    tell, A, b0 = Tell(), App(), save(n)
+    tag = 'found save%02d %s %s' % (n, WHO[nth], look)
+    slots = by_slot(nth)
+    kits = [sorted(slots[s])[n % len(slots[s])] for s in (NECK, RINGS) if slots.get(s)]
+    z, _ = A.prepare(b0, {'changes': [A.look(b0, nth, look, clothes)], 'npcWear': [{'inv': nth, 'kit': k, 'state': BASE} for k in kits]})
+    if not tell(isinstance(z, bytes), tag + ': goes on', getattr(z, 'args', z)):
+        return tell.n, tell.bad, {}
+    ids, row, rank = [NW._kitid(e) if e != NW.BLANK else '' for e in entries(z, nth)], wheel(z, nth), rank_of(z, nth)
+    used = {k for k, r in rank.items() if r[0] < 7}
+    was = [NW._kitid(e) if e != NW.BLANK else '' for e in entries(b0, nth)]
+    kept = [p for p in range(2, 22) if row[p] and was[p] == row[p]]
+    full = not any(not x for x in ids[2:22])
+    tell(full or all(ids[p] == row[p] for p in kept), tag + ': the hats and glasses he found keep their places', [(p, row[p], ids[p]) for p in kept])
+    hats = [ids[p] for p in sorted(SO.HATS, key=lambda p: (not row[p], -p)) if ids[p] in used and row[p] != ids[p]]
+    tell(hats == sorted(hats, key=lambda k: (rank[k], k)), tag + ': the piece missed most stands where the next hats come last', [(k, rank[k]) for k in hats])
+    gone = []
+    for h in range(11):
+        left, took = finds(z, nth, h, 0)
+        now = used & set(ids) - left
+        tell(set(gone) <= now and took <= sum(not row[p] for p in SO.HATS), tag + ': hat %d' % h, (gone, now))
+        tell(all(rank[a] >= rank[b] for a in now for b in set(hats) - now), tag + ': hat %d: what goes ranks last' % h, now)
+        gone = now
+    # a found hat's record moved away by an older version: back in its row
+    p = next((p for p in SO.HATS if row[p] and ids[p] == row[p]), None)
+    if p is not None and len(used) < 18:
+        t = C._section(z)
+        es = entries(z, nth)
+        bad = list(es)
+        bad[p], bad = NW.BLANK, bad + [es[p]]
+        moved = C._file(z, C._write(t, C._state(t, nth)['li'], [([PA.K_HEAD], b'[' + b','.join(bad) + b']')]))
+        back, _ = SO.order(moved, (nth,))
+        tell(entries(back, nth) == es, tag + ': a found hat an older version moved gets its place back')
+    return tell.n, tell.bad, {'found_used': len(used), 'found_left': len(used & finds(z, nth, 3, 3)[0])}
 
 
 # ---- check
@@ -784,6 +851,7 @@ PARTS = {'keeps': (keeps, keeps_jobs),
          'lean': (lean, lambda: LEAN_JOBS),
          'spare': (spare, lambda: list(range(1, 7))),
          'moreroom': (moreroom, _moreroom_jobs),
+         'found': (found_, lambda: [(1 + i % 8, i % 2, lk, bool(i % 3)) for i, lk in enumerate(('vicki', 'dook', 'mandy', 'raul', 'valentina', 'bush', 'nicole', 'felipe'))]),
          'makeup': (makeup, lambda: [(n, lk) for n in (1, 3, 5) for lk in ('vicki', 'zaria_luckett')]),
          'check': (check, lambda: [(1, 0, 1), (2, 1, 2), (5, 1, 3), (8, 0, 4)]),
          'demon': (demon, lambda: list(range(1, 9))),
@@ -823,6 +891,8 @@ def main():
             print('   ' + r)
         print('  MORE ROOM: %d looks, whole after a save in the game: %d off, %d on; records waiting past the places: %d off, %d on' % (
             notes['mr_jobs'], notes['mr_whole_off'], notes['mr_whole_on'], notes['mr_wait_off'], notes['mr_wait_on']))
+    if 'found' in want:
+        print('  after 3 hats and 3 glasses found: %d of %d pieces in use still have their place' % (notes['found_left'], notes['found_used']))
     if 'skin' in want:
         print('  skin tone and tattoos of the looks with a record: %d, with a place: %d' % (notes['skin'], notes['skinKept']))
     for x in bad:

@@ -116,7 +116,7 @@
 /* one box column a side only where all rows fit above the camera row (LIVE F11: a lower room keeps two columns, so the Shoes box is never cut); the
    cards and the notes start beside that one column. 2026-12-23 SIZES: --rows: eleven boxes, twelve with Jason's beard */
 .sto .lkb-stagebox{--rows:11;--rowgap:3px}
-.sto .lkb-stagebox:has(.lkg>.lkg-box:nth-child(12)){--rows:12;--rowgap:1px}
+.sto .lkb-stagebox:is([data-has~="h11"],._._._){--rows:12;--rowgap:1px}
 @container lkbstage (max-width:520px) and (min-height:800px){
   .sto .lkg{--b:clamp(34px,calc((100cqh - 121px)/var(--rows) - 22px),54px);grid-template-columns:calc(var(--b) + 12px);grid-auto-rows:calc(var(--b) + 19px);max-height:calc(100% - 52px - 56px)}
   .sto .lkg-b small{display:block;font-size:9.5px}
@@ -140,7 +140,7 @@
 .sto-page .oz-what:is(:hover,:focus,:focus-within)>span{white-space:normal}
 .sto-page .oz-what:focus-visible{outline:2px solid var(--cyan-hi,#8AF4FB);outline-offset:2px}.sto-page .cl .bx-cat span{overflow:visible}   /* (the lead's walk: the Clothes shop's groups were bare icons with numbers: their words stay) */
 /* 2026-12-23 (the lead's walk): Create your outfit has its own code box and "How it works": the page's paste button and the lone "i" above them go */
-.sto-page .oz:has(>.oz-pane>.oz-make)>:is(.oz-bar,.oz-what){display:none}
+.sto-page .oz:is([data-has~="h12"],._._)>:is(.oz-bar,.oz-what){display:none}
 /* 2026-12-23 FRAME (#28): Outfits, the Clothes shop and NPC clothes use the whole width of the shelf: where it is narrow their groups go
    above the cards as pills that wrap (all in view), never a side column that leaves the cards 90 px */
 @container stopage (max-width:820px){
@@ -332,7 +332,7 @@
   .sto-figcol .lkb-foot .lkb-btn{justify-content:center;gap:5px;min-height:24px;padding:0 6px;font-size:11.5px}
   .sto-figcol .lkb-foot>.lkb-btn{flex:none}.sto-figcol .lkb-goodbtn>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.sto-figcol .lkb-goodbtn .lkb-chev{display:none}   /* Good to know: its sign beside the line */
   .sto-figcol .lkb-foot .lkb-footrow{flex-direction:column;gap:3px;margin:0}.sto-figcol .lkb-foot .lkb-keepnote{display:none}
-  .sto-figcol .lkb-build:has(.lkb-goodlist:not([hidden]),.lkb-clash,.lkb-late){grid-template-columns:auto minmax(0,1fr) auto minmax(160px,46%)}
+  .sto-figcol .lkb-build:is([data-has~="h13"],._._){grid-template-columns:auto minmax(0,1fr) auto minmax(160px,46%)}
   .sto-figcol .lkb-stagebox{margin-bottom:calc(var(--sto-look) + 24px)}           /* at the page end both go up together: the list never slides over the figure */
 }
 @container sto (min-width:1101px){.sto-figcol{--sto-look:clamp(116px,calc(var(--sto-room)*.136),190px)}}
@@ -375,9 +375,9 @@
 /* 2026-12-23 SIZES (a bigger figure): the camera fits the body between what lies over the middle of the room at its top and its bottom. So the name
    of who is on, the way back and Match body stand in the line of Big view, Closet and View settings (their signs alone where the room is narrow), and
    the notes in the free corner under the left boxes, never over the feet: the figure stands about a sixth higher for it */
-.sto .lkb-stage.flat:has(>:is(.lkb-facebar,.lkb-facechip)){padding-top:96px}         /* (before 3D is on: its question stands under the names, not behind them) */
+.sto .lkb-stage.flat:is([data-has~="h14"],._){padding-top:96px}         /* (before 3D is on: its question stands under the names, not behind them) */
 @container lkbstage (min-width:370px){
-  .sto .lkb-stage.flat:has(>:is(.lkb-facebar,.lkb-facechip)){padding-top:56px}
+  .sto .lkb-stage.flat:is([data-has~="h14"],._){padding-top:56px}
   .sto .lkb-stage .lkb-facebar{top:12px;left:59px;right:147px;align-items:center}
   .sto .lkb-stage>.lkb-facechip{top:12px;left:59px;max-width:min(calc(100% - 206px),180px)}
 }

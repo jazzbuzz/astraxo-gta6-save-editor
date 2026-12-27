@@ -295,6 +295,42 @@ for what, ch, code, part in (
     e = refused(lambda: pw.apply(b, ch))
     check(e is not None and str(e) == code and e.part == part, 'E: %s: refused (%s)' % (what, code), e and (str(e), e.part))
 
+# ---------------------------------------------------------------- G: the body armour of the shops out (2026-12-27, ARMOUR OFF)
+from sgx import items as SGI  # noqa: E402
+import npcwear as NW  # noqa: E402
+VEST_KITS = {'%08x' % (v & 0xffffffff) for v in SGI.VEST_GARMENTS}
+n_out = n_other = 0
+for p in sample[:12]:
+    b = load(p)
+    for i, w in enumerate(('lucia', 'jason')):
+        e = refused(lambda: pw.apply(b, {'armourOff': [w]}))
+        if e is not None:
+            check(str(e) == 'armour_layout' and e.part == 'armourOff', 'G: vests laid out in another way: refused, nothing written', (p, str(e)))
+            continue
+        out, done = pw.apply(b, {'armourOff': [w]})
+        check(changed(b, out) <= {SGI.SEC_INV if hasattr(SGI, 'SEC_INV') else 0xd3f59a5e, pw.LOOKS}, 'G: only the inventory and the armour points change', p)
+        check(pw.apply(out, {'armourOff': [w]}) == (out, []), 'G: twice is once', p)
+        (_, s1, _, _, _, ia, ii), (_, s2, _, _, _, ja, ji) = NW._sections(b), NW._sections(out)
+        try:
+            x, y, o1, o2 = NW._state(s1[ia], s1[ii], i), NW._state(s2[ja], s2[ji], i), NW._state(s1[ia], s1[ii], 1 - i), NW._state(s2[ja], s2[ji], 1 - i)
+        except NW.NpcWearError:
+            continue
+        rows = lambda s: sorted((r['guid'], r['item'], r['slot'], r['where'], r['worn']) for r in s['closet']['rows'])        # noqa: E731
+        gone = [r for r in rows(x) if r not in rows(y)]
+        check(not [r for r in rows(y) if r not in rows(x)] and all('%08x' % r[1] in VEST_KITS for r in gone) and not [r for r in rows(y) if '%08x' % r[1] in VEST_KITS],
+              'G: every vest of the shops is out, nothing else', (p, gone[:3]))
+        base = x['ptr'] == (NW.WORN, NW.WORN)          # (his rule: only the outfit he has on now loses the vest; one he does not wear stays as it is)
+        check([k for k in x['worn'][1] if not base or k[0] not in VEST_KITS] == list(y['worn'][1]) and x['cache'][1] == y['cache'][1], 'G: what is worn stays on, a vest no shop sells too', p)
+        on_now = {k for key in y['ptr'] if key for k, _ in (NW._record_kits(s2[ja], NW.WHO[i], key) or ())}
+        check(not on_now & VEST_KITS and x['ptr'] == y['ptr'], 'G: the outfit he has on now has none of the shops\' vests', (p, sorted(on_now & VEST_KITS)))
+        n_other += not base
+        check(rows(o1) == rows(o2) and o1['worn'][1] == o2['worn'][1], 'G: the other character as before', p)
+        n_out += bool(gone)
+check(n_out >= 2 and n_other >= 1, 'G: (some of these saves have vests, and a saved outfit on)', (n_out, n_other))
+for bad_ in ('lucia', ['lucia', 'lucia'], ['niko'], [1]):
+    e = refused(lambda: pw.apply(load(sample[0]), {'armourOff': bad_}))
+    check(e is not None and str(e) == 'bad_request' and e.part == 'armourOff', 'G: an odd request is refused', (bad_, e and str(e)))
+
 # ---------------------------------------------------------------- F: the page, in node, with what read() gives
 import shutil, subprocess  # noqa: E402
 node = shutil.which('node')

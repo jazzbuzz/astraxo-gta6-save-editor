@@ -1121,6 +1121,8 @@ window.SaveDemo = (() => {
       characters:[ch('lucia','Lucia',{style:'04978c49',colour:'02851771',brows:'2e50b2e8',lashes:'5305781b'}), ch('jason','Jason',{style:'1a89f2ea',colour:'09002d44',beard:'43987b75',beardColour:'0f893530'})]};
   }
   // 2026-12-16 Mask wheel (Trial): /api/maskwheel's shape (engine/maskwheel.read): Lucia one mask on, Jason a full list
+  // 2026-12-27 Keep it on (ui/keep-on.js): the demo's save has no modded pieces, so it shows no line
+  const keepOn = () => ({feature:'keepon', trial:true, characters:[0, 1].map(inv=>({inv, who:['lucia', 'jason'][inv], problem:null, pieces:0, on:false, filled:0, found:1, open:0, late:0}))});
   function maskWheel() {
     const row = (n, item, name, on = false, kept = false) => ({row:n, item, name, ours:null, on, kept});
     const ours = who => [['b6f2da7a','wolf','Novelty mask (Mascot costume)'],['c69879c5','orange','Novelty mask'],['f253ef95','cat','Cat mascot head'],['6fa0a94b','surgical','Surgical Mask']]
@@ -1249,7 +1251,7 @@ window.SaveDemo = (() => {
   function npcDressCheck(body) {
     return body && body.preset === 3 ? {ok:false, code:'npc_only', piece:'115b0a2f', text:'Lucia: a piece of this outfit is one only other characters wear (piece 115B0A2F)'} : {ok:true};
   }
-  return Object.freeze({radio,scenarios,stages,errors,create,history,health,swapSources,addSwapSource,swapCars,carLooks,catalog,wardrobe,lookup,testPolicy,phone,fsList,studio,carEditor,doctor,community,lab,outfitEditor,pocket,tattoos,barber,maskWheel,inspect,inspectScene,completion,completionAgain,completionPreview,completionExport,trophies,testing,dress,npcDressCheck});
+  return Object.freeze({keepOn,radio,scenarios,stages,errors,create,history,health,swapSources,addSwapSource,swapCars,carLooks,catalog,wardrobe,lookup,testPolicy,phone,fsList,studio,carEditor,doctor,community,lab,outfitEditor,pocket,tattoos,barber,maskWheel,inspect,inspectScene,completion,completionAgain,completionPreview,completionExport,trophies,testing,dress,npcDressCheck});
 })();
 // 2026-12-11 Share codes (Trial): the shapes of POST /api/share_read, /api/share_picks, /api/share_outfit_code,
 // /api/share_look_code, /api/share_kits_code, /api/share_apply and /api/share_car_code (engine/sharecodes.py,
@@ -1602,6 +1604,127 @@ window.SaveDemoXbox = (() => {
     return s;
   }
   return Object.freeze({cloud, act, undo, saves:()=>SAVES.map(x=>({...x}))});
+})();
+// PC copy (Trial, ui/pccopy.js): the demo's PC copy of the game (VODKA), for ?mock=1&xbox=1 and the page test's PC copy harness.
+// Shapes as the engine sends them (state.pcCopy: engine/pccopy.py status, its rows engine/pcsave.py list_folder). act() answers
+// POST /api/pccopy {action}: scan, choose, forget and leave at once with the PC copy as it stands, folder with nothing to show;
+// open, write and putback as a task that has ended ('open' opens the demo's own saves as the PC copy's). pick() is the answer of
+// the folder window (/api/pick_folder).
+window.SaveDemoPc = (() => {
+  const ROOT = 'C:\\Users\\Demo\\AppData\\Roaming\\app.skuza.vodka\\data', PICKED = 'D:\\Games\\VODKA\\data', BACKUPS = 'C:\\Users\\Demo\\GTA6SaveEditor\\pc-copy\\backups';
+  const PROV = '0009000000000001/00000000-0000-0000-0000-00007952987a', HASH = {SARC0002:'f3a9b2e1a0576930', SARC0004:'f3a9b8e1a0577362', SARC0015:'f3ad35e1a05a7da0'};
+  const row = (slot, title, time, percent, version, more = {}) => ({slot, folder:`${slot}~${HASH[slot]}`, version, display:slot, editable:true, why:null, title, time, percent,
+    newerTorn:false, count:false, size:403744, provider:PROV, ...more});
+  const SAVES = () => [row('SARC0002', 'Back to the Coast', 1797284400, 49.5, 12), row('SARC0004', 'Feng Shui', 1796234700, 11.2, 5, {editable:false, why:'trailing'}),
+    row('SARC0015', '(Autosave) Back to the Coast', 1797285120, 49.5, 580, {newerTorn:true})];
+  // 2026-12-27 PS5 <-> PC: the game folders a PS5 save can go into (the one saved in last first), the PS5 save read, the plan, the files made
+  const VF = 'C:\\Users\\Demo\\AppData\\Local\\VehicleForge\\Runners\\7deb\\session\\data', OUT = 'C:\\Users\\Demo\\Desktop\\GTA VI for PS5 2026-12-27 12-00-00';
+  const TARGETS = () => [{path:ROOT, runners:['vodka'], lastSaved:1797285120, writable:true, why:null}, {path:VF, runners:['vehicleforge'], lastSaved:1797200000, writable:true, why:null}];
+  const PS5 = () => [{slot:'SARC0002', title:'Back to the Coast', time:1797290000, percent:51.2, edited:false}, {slot:'SARC0003', title:'Night Drive', time:1797280000, percent:52.0, edited:true},
+    {slot:'SARC0015', title:'(Autosave) Night Drive', time:1797291000, percent:52.0, edited:false}];
+  const copy = () => ({supported:true, trial:true, keys:false, folders:[{path:ROOT, runners:['vodka'], how:'default', game:true}], chosen:ROOT, game:true, saves:SAVES(),
+    other:2, legacy:['SARC0007'], damaged:[], running:false, writable:true, why:null, open:null, lastWrite:null, backups:BACKUPS,
+    targets:TARGETS(), ps5Editor:true, ps5:null, plan:null, lastFiles:null, swapPlan:null});
+  let id = 5000;
+  const job = (s, kind, status, stage, code = '') => { s.job = {id:++id, kind:'pccopy-' + kind, status, stage, needPower:false, progress:null, error:code ? {code, detail:'[demo]'} : null, hint:null, waitUntil:null, log:[], started:1795400000}; return s; };
+  const slotOf = x => x?.pcSlot || (/sce_sdmemory$/.test(String(x?.file || '')) ? 'SARC0015' : (/SARC\d{4}/.exec(String(x?.file || '')) || [''])[0]);
+  function act(state, body = {}) {
+    const s = JSON.parse(JSON.stringify(state || {})), p = s.pcCopy = {...copy(), ...(s.pcCopy || {})}, a = String(body.action || '');
+    if (a === 'choose') {                     // the folder picked is remembered; a folder that was found is marked so (engine folders())
+      const f = String(body.folder || '');
+      if (!f) return s;
+      p.folders = copy().folders.map(x => x.path === f ? {...x, how:'picked'} : x);
+      if (!p.folders.some(x => x.path === f)) p.folders.unshift({path:f, runners:[], how:'picked', game:true});
+      Object.assign(p, {chosen:f, game:true, saves:SAVES(), legacy:[], damaged:[]});
+    }
+    else if (a === 'forget') { if (p.chosen !== ROOT) Object.assign(p, {saves:SAVES(), legacy:copy().legacy, damaged:[]}); Object.assign(p, {folders:copy().folders, chosen:ROOT, game:true}); }
+    else if (a === 'leave') p.open = null;
+    else if (a === 'open') {
+      const prov = String(body.provider || ''), want = [...new Set((body.slots || []).map(String))].filter(x => p.saves.some(r => r.slot === x && r.editable && (r.provider || '') === prov));
+      if (!want.length) return job(s, 'open', 'error', '', 'pc_bad_slot');
+      const edit = window.SaveDemo.create('edit').state;
+      const slots = want.map((slot, i) => ({...JSON.parse(JSON.stringify(edit.slots[Math.min(i, edit.slots.length - 1)])), file:slot === 'SARC0015' ? 'sdimg_sce_sdmemory' : 'sdimg_SAVEDATA' + slot,
+        subtitle:p.saves.find(r => r.slot === slot).title, pcSlot:slot, modified:false, changes:[]}));
+      Object.assign(s, {hasSession:true, readyToUpload:false, user:null, slots});
+      Object.assign(p, {keys:true, open:{provider:prov, slots:[...want].sort(), changed:[], root:p.chosen}});
+      return job(s, 'open', 'done', 'pc_open_ready');
+    }
+    else if (a === 'write' || a === 'putback') {
+      if (body.confirmed !== true) return job(s, a, 'error', '', 'pc_confirm_needed');
+      if (a === 'write') {                    // every changed save as a new version, a copy of all first (engine/pccopy.py write)
+        const at = 1797300000 + id, mods = (s.slots || []).filter(x => x.modified);
+        if (!p.open || !mods.length) return job(s, a, 'error', '', p.open ? 'pc_no_change' : 'pc_not_open');
+        const results = mods.map(x => { const slot = slotOf(x), r = p.saves.find(y => y.slot === slot), was = r ? r.version : 0;
+          if (r) { r.version = was + 1; r.time = at; }
+          return {slot, version:was + 1, previous:was, folder:`${ROOT}\\7952987A\\saves\\${PROV.replace('/', '\\')}\\${r?.folder || slot}\\v${was + 1}`, backup:`${BACKUPS}\\2026-12-24_13-00-00_${slot}`, title:x.subtitle || r?.title || slot, time:at}; });
+        mods.forEach(x => { x.modified = false; x.changes = []; });
+        Object.assign(p, {lastWrite:{at, results}, open:{...p.open, changed:[]}});
+        return job(s, a, 'done', 'pc_written');
+      }
+      const slot = String(body.slot || ''), last = p.lastWrite || {}, r = p.saves.find(x => x.slot === slot);
+      const mine = (last.results || []).find(x => x.slot === slot);
+      if (mine?.fromPs5 && mine.previous == null) {   // a PS5 save into a slot that had none: empty again (engine pcsave.empty_slot)
+        p.lastWrite = {...last, results:last.results.filter(x => x.slot !== slot)};
+        return job(s, a, 'done', 'pc_emptied');
+      }
+      if (!r || !(last.results || []).some(x => x.slot === slot)) return job(s, a, 'error', '', 'pc_no_backup');
+      r.version += 1;                         // the save from before goes in as a new, higher version; the open save is not the slot's any more
+      p.lastWrite = {...last, results:last.results.filter(x => x.slot !== slot)};
+      if ((p.open?.slots || []).includes(slot)) p.open = null;
+      return job(s, a, 'done', 'pc_put_back');
+    }
+    else if (a === 'ps5source') {             // the PS5 save of the editor, or a PS5 save chosen (pick() answers the folder window)
+      const here = ['editor', 'xbox'].includes(body.from);      // the PS5's or the Xbox's saves open in the editor
+      if (!here && !/^[A-Za-z]:\\/.test(String(body.path || ''))) return job(s, a, 'error', '', 'pc_ps5_none');
+      const mine = here && !p.open && (s.slots || []).length ? s.slots.map(x => ({slot:slotOf(x), title:x.subtitle || slotOf(x), time:1797290000, percent:null, edited:!!x.modified})).filter(x => x.slot) : null;
+      Object.assign(p, {ps5:{token:'demo' + (++id), from:here ? body.from : 'file', label:here ? 'Demo player' : 'PPSA01547_saves_dec.zip', saves:mine?.length ? mine : PS5(), skipped:[]}, plan:null});
+      return job(s, a, 'done', 'pc_reading_ps5');
+    }
+    else if (a === 'ps5forget') Object.assign(p, {ps5:null, plan:null});
+    else if (a === 'ps5plan') {                // each save: what its slot holds now in that folder (engine pccopy.ps5_plan)
+      const want = (body.slots || []).map(String), rows = (p.ps5?.saves || []).filter(r => want.includes(r.slot));
+      if (!p.ps5 || body.token !== p.ps5.token) return s;
+      p.plan = {token:'plan' + (++id), folder:String(body.folder || ''), rows:rows.map(r => { const now = body.folder === ROOT ? p.saves.find(x => x.slot === r.slot) : null;
+        return {slot:r.slot, title:r.title, replaces:now ? {title:now.title, time:now.time, version:now.version} : null}; })};
+    }
+    else if (a === 'ps5put') {                 // into the PC game as new versions, a copy of all first; recorded for Put back (engine pccopy.ps5_put)
+      if (body.confirmed !== true) return job(s, a, 'error', '', 'pc_confirm_needed');
+      if (!p.plan || body.token !== p.plan.token) return job(s, a, 'error', '', 'pc_ps5_no_plan');
+      const at = 1797300000 + id, root = p.plan.folder, results = p.plan.rows.map(r => { const now = root === ROOT ? p.saves.find(x => x.slot === r.slot) : null, was = now ? now.version : null;
+        if (now) { now.version += 1; now.time = at; now.title = r.title; }
+        return {slot:r.slot, version:(was || 0) + 1, previous:was, folder:`${r.slot}~demo`, backup:`${BACKUPS}\\2026-12-27_12-00-00_${r.slot}`, title:r.title, time:at, root, fromPs5:true, edited:false, job:body.token}; });
+      Object.assign(p, {lastWrite:{at, results}, plan:null});
+      return job(s, a, 'done', 'pc_written');
+    }
+    else if (a === 'ps5files') {               // a new folder with the Decrypted form, and the import form with the user's own PS5 save
+      if (!/^[A-Za-z]:\\/.test(String(body.dest || ''))) return job(s, a, 'error', '', 'pc_files_failed');
+      const imp = body.template && body.template !== 'none';
+      p.lastFiles = {folder:OUT, decrypted:OUT + '\\Decrypted', import:imp ? OUT + '\\PPSA01547' : null, title:imp ? 'PPSA01547' : null, at:1797300000,
+        slots:(body.source === 'open' ? p.open?.slots || [] : body.slots || []).map(slot => ({slot, title:(p.saves.find(r => r.slot === slot) || {}).title || slot, import:imp}))};
+      return job(s, a, 'done', 'pc_files_ready');
+    }
+    else if (a === 'ps5swapplan') {           // Send to PS5 from an open PC save: what it does first (engine pccopy.ps5_swap_plan)
+      if (!p.open) return job(s, a, 'error', '', 'pc_not_open');
+      p.swapPlan = {token:'swap' + (++id), slot:String(body.slot || ''), title:(p.saves.find(r => r.slot === body.slot) || {}).title || '', mods:[], unknown:false, ps5:p.ps5Editor !== false};
+    }
+    else if (a === 'ps5swap') {               // its PS5 form into Save Swap, the PC saves given back (engine pccopy.ps5_swap)
+      if (body.confirmed !== true) return job(s, a, 'error', '', 'pc_confirm_needed');
+      if (!p.swapPlan || body.token !== p.swapPlan.token) return job(s, a, 'error', '', 'pc_ps5_no_plan');
+      p.lastFiles = {folder:OUT, decrypted:OUT + '\\Decrypted', import:null, title:null, at:1797300000, slots:[{slot:p.swapPlan.slot, title:p.swapPlan.title, import:false}], swapId:'demo-pc-swap', swapSlot:p.swapPlan.slot};
+      Object.assign(p, {open:null, swapPlan:null});
+      return job(s, a, 'done', 'pc_swap_ready');
+    }
+    return s;                                 // scan: the folder as it stands; folder: Explorer opens, nothing to show in the demo
+  }
+  // Undo my changes (POST /api/restore: engine xbox_undo, for the PC saves too): the edits waiting in the editor go, nothing was saved
+  function undo(state) {
+    const s = JSON.parse(JSON.stringify(state || {}));
+    (s.slots || []).forEach(x=>{ x.modified = false; x.changes = []; delete x.editedAt; delete x.swappedFrom; });
+    s.readyToUpload = false;
+    s.job = {id:++id, kind:'xbox-undo', status:'done', stage:'xbox_undone', needPower:false, progress:null, error:null, hint:null, waitUntil:null, log:[], started:1795400000};
+    return s;
+  }
+  return Object.freeze({copy, act, undo, pick:()=>PICKED});
 })();
 
 // 2026-12-22 Character Studio (ui/look-builder.js): the demo's eyes of others (engine/look_parts.py kind 'eyes', C1) and the shops'

@@ -27,7 +27,11 @@ const WRAP = [
   ['explore_trials.py', /ExploreError\('([a-z0-9_]+)'/g, ['save_explore_']], ['bank.py', /BankError\('([a-z0-9_]+)'/g, ['save_']],
   ['cosmetics.py', /CosmeticsError\('([a-z0-9_]+)'/g, ['cosmetics_']], ['trophies.py', /TrophyError\('([a-z0-9_]+)'/g, ['trophy_']], ['claude_lab.py', /LabError\('([a-z0-9_]+)'/g, ['lab_']],
   ['xboxsave.py', /XboxSaveError\('([a-z0-9_]+)'/g, ['']], ['axo_limits.py', /LimitError\('([a-z0-9_]+)'/g, ['']], ['npc_card.py', /CardError\('([a-z0-9_]+)'/g, ['']],
-  ['community.py', /CommError\('([a-z0-9_]+)'/g, ['']]];
+  ['community.py', /CommError\('([a-z0-9_]+)'/g, ['']],
+  // 2026-12-24 PC copy (Trial): the refusals of the PC copies' saves (pcsave.PcError) and of its route (pccopy.py)
+  ['pcsave.py', /PcError\('([a-z0-9_]+)'/g, ['']], ['pccopy.py', /PcError\('([a-z0-9_]+)'/g, ['']], ['pccopy.py', /Fail\('([a-z0-9_]+)'/g, ['']],
+  // 2026-12-27 PS5 <-> PC (Trial): the refusals of the PS5 saves read and the files made for a PS5 (pcps5.Ps5Error)
+  ['pcps5.py', /Ps5Error\('([a-z0-9_]+)'/g, ['']]];
 // the modules whose SaveError('x') reaches the page as 'save_x' (app.py _list_pass and the catalog routes)
 const PLAIN = ['money.py', 'neon_vehicles.py', 'neon_outfits.py', 'neon_learn.py', 'play_as.py', 'explore_trials.py'];
 // no user can reach these: [code (or /re/), reason, a check of the reason on the source (true = holds)]

@@ -27,7 +27,7 @@ window.MaskWheel = ctx => {
     try { got = {data:await ctx.request('maskwheel', {slot:f}), error:''}; }
     catch (e) { got = {data:null, error:e?.detail || e?.code || String(e)}; }
     if (S !== ask) return;                 // an answer for a save that is not open any more is dropped
-    S = {...S, ...got, loading:false}; ctx.render();
+    S = {...S, ...got, loading:false}; (ctx.soon || ctx.render)();
   }
   const char = who => S.data?.characters?.[who] || null;
   const offerOf = (who, id) => (char(who)?.offer || []).find(o=>o.id === id);

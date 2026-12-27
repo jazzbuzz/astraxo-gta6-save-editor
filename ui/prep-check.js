@@ -55,7 +55,7 @@
     const {esc, t} = h, tv = (k, v) => h.tv(k, v);
     // eng: the engine's last refusal {x (norm), raw, sig, from:'check'|'job'}; sent: the edit Prepare sent last (its job's error is
     // about it); ok: the edit the engine said yes to; asked: the edit a wait or a question is for
-    const S = {eng:null, sent:'', ok:'', asked:'', run:null, again:false, timer:null, press:false, late:[], lost:[]};   // lost: 2026-12-23 (REVIEW-8) notAgain
+    const S = {eng:null, sent:'', ok:'', asked:'', run:null, again:false, timer:null, press:false, late:[], lost:[], keep:[]};   // keep: 2026-12-27 Keep it on; lost: 2026-12-23 (REVIEW-8) notAgain
     const reviewEl = () => document.getElementById('review');
     const open = () => !!reviewEl()?.open;
     const words = (k, v = {}) => (t(k) ? tv(k, v) : '');
@@ -177,7 +177,8 @@
       // 2026-12-23 round 4: while the editor is busy or can't be reached every button here is grey: one line says why
       const off = h.blocked() && (h.offline() || h.running?.()) && (lis.length || bad.length) ? `<li class="rev-off muted" role="status">${h.icon('info')}<span>${esc(t(h.offline() ? 'pcOffline' : 'pcBusy'))}</span></li>` : '';
       return off + done + fixHead + bad.map(badRow).join('') + top.join('') + used.map(g=>head(g) + rows.filter(li=>grp(li) === g).join('')).join('') + lateSaid(late, true).map(x=>`<li class="rev-late muted" role="note">${x}</li>`).join('')
-        + lostSaid(lost, true).map(x=>`<li class="rev-late rev-lost" role="note">${x}</li>`).join('') + end.join('');
+        + lostSaid(lost, true).map(x=>`<li class="rev-late rev-lost" role="note">${x}</li>`).join('')
+        + (S.keep.length && S.ok && S.ok === h.sig() ? h.keepSaid?.(S.keep) || [] : []).map(x=>`<li class="rev-late rev-keep" role="note">${x}</li>`).join('') + end.join('');   // (rev-keep: 2026-12-27)
     }
     function lateSaid(late, btns = false) {
       return (Array.isArray(late) ? late : []).slice(0, 2).map(x=>{
@@ -245,7 +246,7 @@
     const pageStops = () => blocks().some(b=>b.stop && b.from === 'page');
     function settle(s, r) {
       if (r?.thrown) { const e = r.thrown; if (refusal(e)) S.eng = {x:norm(e), raw:e, sig:s, from:'check'}; return; }   // no such route, no engine, busy: go on without it
-      if (r?.ok === true) { S.ok = s; S.late = Array.isArray(r.late) ? r.late : []; S.lost = Array.isArray(r.notAgain) ? r.notAgain : []; if (S.eng?.sig === s) S.eng = null; return; }
+      if (r?.ok === true) { S.ok = s; S.late = Array.isArray(r.late) ? r.late : []; S.lost = Array.isArray(r.notAgain) ? r.notAgain : []; S.keep = Array.isArray(r.keep) ? r.keep : []; if (S.eng?.sig === s) S.eng = null; return; }
       if (r && r.ok === false && codeOf(r)) { const e = {...r, code:codeOf(r)}; S.eng = {x:norm(e), raw:e, sig:s, from:'check'}; }
     }
     async function ask() {

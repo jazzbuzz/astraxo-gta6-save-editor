@@ -34,7 +34,10 @@
      "raw = page_files.index(UI, raw)      # 2026-12-25: its scripts and styles by the mark of what is in them (engine/page_files.py)",
      "self._send(200, raw=raw, ctype=ctype + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''),",
      "cache=page_files.keep(self.path.partition('?')[2], raw) if f.suffix in ('.js', '.css') else page_files.NOT_KEPT)",
-     "if nw or body.get('npcDress') or body.get('wearNow') or body.get('cosmetics') or body.get('autoFix') or body.get('gameOutfits'):       # 2026-12-16 Trial: clothes of characters as well, 2.1.8 Wear now over a look too",
+     "if nw or body.get('npcDress') or body.get('wearNow') or body.get('cosmetics') or body.get('autoFix') or body.get('gameOutfits') or body.get('keepOn'):       # 2026-12-16 Trial: clothes of characters as well, 2.1.8 Wear now over a look too",
+     "if path == '/api/pccopy':            # PC copy (Trial): {action: scan, choose, forget, open, write, putback, folder, leave}; no PS5 needed",
+     "import pccopy",
+     "return self._send(200, pccopy.dispatch(sys.modules[__name__], body if isinstance(body, dict) else {}))",
      "if path == '/api/outfit_fig_left':   # 2026-12-23 BRIDGE (ROUND5 B3): the greyed ready outfits as the studio's figure can wear them (read only)",
      "return self._send(200, outfit_fig_left(body.get('slot'), body.get('who')))",
      "if path == '/api/npc_card':          # 2026-12-22 AI Detection: the card of a look or a piece (no save read)",
@@ -59,6 +62,8 @@
      "more['cosmetics'] = body['cosmetics']",
      "if body.get('gameOutfits'):          # 2026-12-24 Trial: the game's own outfits, gym, sleepwear ... (engine/game_outfits.py), never dropped",
      "more['gameoutfits'] = body['gameOutfits']",
+     "if body.get('keepOn'):               # 2026-12-27 Trial: Keep it on, {'lucia' | 'jason': true | false} (engine/keep_on.py)",
+     "more['keepon'] = body['keepOn']",
      "return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel'], **more))})",
      "return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, **more))})",
      "return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp))})",
@@ -70,6 +75,8 @@
      "return self._send(200, cosmetics_read(body.get('slot')))",
      "if path == '/api/animals':           # 2026-12-22 Monsters and animals, read only",
      "return self._send(200, animals_read(body.get('slot'), body.get('parts') is True))",
+     "if path == '/api/keep_on':           # 2026-12-27 Trial: how many modded pieces a hat found in the game can push out, read only",
+     "return self._send(200, keep_on_read(body.get('slot')))",
      "if path in ('/api/game_outfits', '/api/game_outfits_check'):   # 2026-12-24 Trial: the game's own outfits (gym, sleepwear ...), nothing written",
      "return self._send(200, gameoutfits_read(body.get('slot'), body.get('edit') if path.endswith('_check') else None))",
      "# (2.2.0: and the character, the part and the place: _fail_more; the car of the check before Prepare)",
@@ -136,7 +143,10 @@
      "self._send(500, {'error': 'internal', 'detail': repr(e)})"
     ],
     [
-     "if nw or body.get('npcDress') or body.get('wearNow') or body.get('cosmetics') or body.get('autoFix') or body.get('gameOutfits'):       # 2026-12-16 Trial: clothes of characters as well, 2.1.8 Wear now over a look too",
+     "if nw or body.get('npcDress') or body.get('wearNow') or body.get('cosmetics') or body.get('autoFix') or body.get('gameOutfits') or body.get('keepOn'):       # 2026-12-16 Trial: clothes of characters as well, 2.1.8 Wear now over a look too",
+     "if path == '/api/pccopy':            # PC copy (Trial): {action: scan, choose, forget, open, write, putback, folder, leave}; no PS5 needed",
+     "import pccopy",
+     "return self._send(200, pccopy.dispatch(sys.modules[__name__], body if isinstance(body, dict) else {}))",
      "if path == '/api/outfit_fig_left':   # 2026-12-23 BRIDGE (ROUND5 B3): the greyed ready outfits as the studio's figure can wear them (read only)",
      "return self._send(200, outfit_fig_left(body.get('slot'), body.get('who')))",
      "if path == '/api/npc_card':          # 2026-12-22 AI Detection: the card of a look or a piece (no save read)",
@@ -161,6 +171,8 @@
      "more['cosmetics'] = body['cosmetics']",
      "if body.get('gameOutfits'):          # 2026-12-24 Trial: the game's own outfits, gym, sleepwear ... (engine/game_outfits.py), never dropped",
      "more['gameoutfits'] = body['gameOutfits']",
+     "if body.get('keepOn'):               # 2026-12-27 Trial: Keep it on, {'lucia' | 'jason': true | false} (engine/keep_on.py)",
+     "more['keepon'] = body['keepOn']",
      "return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel'], **more))})",
      "return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, **more))})",
      "return self._send(200, {'job': patch_job(body, lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp))})",
@@ -172,6 +184,8 @@
      "return self._send(200, cosmetics_read(body.get('slot')))",
      "if path == '/api/animals':           # 2026-12-22 Monsters and animals, read only",
      "return self._send(200, animals_read(body.get('slot'), body.get('parts') is True))",
+     "if path == '/api/keep_on':           # 2026-12-27 Trial: how many modded pieces a hat found in the game can push out, read only",
+     "return self._send(200, keep_on_read(body.get('slot')))",
      "if path in ('/api/game_outfits', '/api/game_outfits_check'):   # 2026-12-24 Trial: the game's own outfits (gym, sleepwear ...), nothing written",
      "return self._send(200, gameoutfits_read(body.get('slot'), body.get('edit') if path.endswith('_check') else None))",
      "# (2.2.0: and the character, the part and the place: _fail_more; the car of the check before Prepare)",
@@ -428,12 +442,13 @@
      "+ ([{'kind': 'trophies', 'from': 0, 'to': tr_n}] if tr_n else []))"
     ],
     [
-     "def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None, npcdress=None, wearnow=None, autofix=None, check=False, cosmetics=None, gameoutfits=None):",
+     "def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None, npcdress=None, wearnow=None, autofix=None, check=False, cosmetics=None, gameoutfits=None, keepon=None):",
      "\"\"\"check (2.2.0, prepare_check): the very same steps on the same save, and nothing kept: what Prepare will say comes back.\"\"\"",
      "skin_only = [c for c in changes or [] if isinstance(c, dict) and c.get('src') == 'characters' and 'skinMatch' in c and c.get('look') is None",
      "and c.get('shape') is None]                 # 2026-12-23 Match body to face alone (no person, no sliders): _skin_match only",
      "changes = [c for c in changes or [] if not any(c is x for x in skin_only)]",
      "raw, two = _autofix_first(raw, autofix)    # 2026-12-22 Fix it for me (Trial): a saved outfit worn now no longer pinned, first",
+     "raw, lifted = _stay_lift(raw)              # 2026-12-27: the pieces _stay_on set into the places 2..11 count as those in 12..21 for every step",
      "raw0 = raw",
      "raw, p_own, p_back, p_who = _person_base(raw, wearnow, slot)       # 2026-12-24 a whole person of the big list: over the own look, which is kept",
      "changes = _person_shape(changes, raw0, raw, p_who)                 # ... and the form of their body, asked for on the save as the page read it",
@@ -489,17 +504,22 @@
      "sk_was = data",
      "data = _skin_match(data, list(changes) + skin_only)   # 2026-12-23 Match body to face (engine/look_skin.py), Trial: before the order of the 23 places",
      "sk_n = int(data != sk_was)",
-     "data, st_n, late = _stay_on(raw, data, changes, npcdress, npcwear, wearnow)   # 2.2.0 STAYS ON: the clothes put on keep the places the game keeps, Trial",
-     "if (st_n or wn_n or nw_n or nd_n or plog) and all(isinstance(x, dict) and x.get('what') == 'characters' for x in plog) and _only_order(raw, data):",
+     "kp = _keep_want(raw0, data, keepon)",
+     "was = _stay_set(raw, lifted)              # (from here on the save as it was, to compare with)",
+     "data, st_n, late = _stay_on(raw, data, changes, npcdress, npcwear, wearnow, lifted, kp, was)   # 2.2.0 STAYS ON: the clothes put on keep the places the game keeps, Trial",
+     "raw = was",
+     "data, kp_n, kept = _keep_on(raw, data, kp)   # 2026-12-27 Keep it on (Trial): hats found in the street can't take the places of the pieces",
+     "kp_asked = isinstance(keepon, dict) and True in keepon.values()",
+     "if not kp_n and (st_n or wn_n or nw_n or nd_n or plog) and all(isinstance(x, dict) and x.get('what') == 'characters' for x in plog) and _only_order(raw, data):",
      "data, plog, st_n, wn_n, nw_n, nd_n, bb_n = raw, [], 0, 0, 0, 0, 0      # 2.2.0: the look, its hair and the clothes that are on,",
      "#                            picked once more: only the order of the pieces and of their drawing records moved",
      "data, go_n = _gameoutfits_apply(data, gameoutfits, pol)   # 2026-12-24 the game's own outfits (gym, sleepwear ...), Trial: after every wardrobe change",
      "#                            (and after the check above, which reads only what is worn)",
      "data = _clean_on(raw, data)               # 2026-12-25 sweat and dirt 0 for whoever wears somebody else, Trial (engine/clean_on.py): the very last step",
-     "if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n and not bb_n and not cs_n and not lp_n and not to_n and not rd_n and not pw_n and not nw_n and not mw_n and not nd_n and not wn_n and not st_n and not sk_n and not go_n:",
+     "if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n and not bb_n and not cs_n and not lp_n and not to_n and not rd_n and not pw_n and not nw_n and not mw_n and not nd_n and not wn_n and not st_n and not sk_n and not go_n and not kp_n:",
      "if data != raw:                      # 2026-12-22 (test_story_swaps: a hat and a hairstyle in one Prepare left 18): a writer of Save Garage's",
      "data = _padded(raw, data)        # never makes the file shorter (his _rebuild pads to the old length): the game's 2..17 zero bytes again",
-     "if oe_n or pk_n or cp_n or tr_n or tt_n or bb_n or cs_n or lp_n or to_n or rd_n or pw_n or nw_n or mw_n or nd_n or wn_n or lg_n or st_n or go_n or _list_tattoos(todo):      # the tattoo set writes looks too since 2026-12-14",
+     "if oe_n or pk_n or cp_n or tr_n or tt_n or bb_n or cs_n or lp_n or to_n or rd_n or pw_n or nw_n or mw_n or nd_n or wn_n or lg_n or st_n or go_n or kp_n or _list_tattoos(todo):      # the tattoo set writes looks too since 2026-12-14",
      "ways = _ways_said(plog)          # 2026-12-22: a look's piece that goes on in another way of wearing than the look has it",
      "if check == 'made':                 # 2026-12-23 ONEFIG (own_now): the save this Prepare would make, in memory only",
      "return data",
@@ -508,6 +528,7 @@
      "_check_size(slot, data)",
      "return dict({'ok': True, 'late': late, 'fit': fits, 'room': nw_room, 'stayed': stayed, 'tuneLeft': tune_left, 'skipped': skipped},",
      "**({'ways': ways} if ways else {}), **({'notAgain': not_again} if not_again else {}),   # notAgain: 2026-12-23 (REVIEW-8)",
+     "**({'keep': kept} if kept else {}),                     # 2026-12-27 Keep it on: how many pieces are safe, and which are not",
      "**({'headInside': aw_inside} if aw_inside else {}))     # 2026-12-24 ANY PIECE: a whole body over the own head",
      "if isinstance(x, dict) and x.get('what') == 'characters' and x.get('homes'):     # 2.2.0 SWAP AGAIN: said, never silent",
      "log('Character Swap (Trial): an old car change had left an empty garage entry in this save. It was taken out first, so the '",
@@ -520,6 +541,10 @@
      "slot['late'] = late",
      "else:",
      "slot.pop('late', None)",
+     "if kept:                        # 2026-12-27 Keep it on",
+     "slot['keep'] = kept",
+     "else:",
+     "slot.pop('keep', None)",
      "if not_again:                   # 2026-12-23 (REVIEW-8): pieces worn before the swap that do not go on again, by name",
      "slot['notAgain'] = not_again",
      "else:",
@@ -542,9 +567,10 @@
      "_parts_mod().keep_back(DATA / 'look_parts', slot.get('account'), slot['file'], _parts_game(raw, who), who, on)",
      "+ ([{'kind': 'wearnow', 'from': 0, 'to': wn_n}] if wn_n else [])",
      "+ ([{'kind': 'cosmetics', 'from': 0, 'to': cs_n}] if cs_n else [])      # 2026-12-23: the shop's pieces were missing here",
-     "+ ([{'kind': 'npcwear', 'from': 0, 'to': nw_n or st_n}] if nw_n or st_n and not (nd_n or wn_n or done or bb_n or lp_n) else [])",
+     "+ ([{'kind': 'npcwear', 'from': 0, 'to': nw_n or st_n}] if nw_n or st_n and not (nd_n or wn_n or done or bb_n or lp_n or kp_n or kp_asked) else [])",
      "+ ([{'kind': 'trophies', 'from': 0, 'to': tr_n}] if tr_n else [])",
-     "+ ([{'kind': 'gameoutfits', 'from': 0, 'to': go_n}] if go_n else []))"
+     "+ ([{'kind': 'gameoutfits', 'from': 0, 'to': go_n}] if go_n else [])",
+     "+ ([{'kind': 'keepon', 'from': 0, 'to': kp_n or st_n}] if kp_n or st_n and kp_asked and not (nw_n or nd_n or wn_n or done or bb_n or lp_n) else []))"
     ]
    ],
    "_pocket_apply": [
@@ -639,7 +665,14 @@
      "s['modified'] = False; s['changes'] = []; s.pop('editedAt', None); s.pop('skipped', None); s.pop('madeRoom', None); s.pop('lookFit', None)"
     ],
     [
-     "s['modified'] = False; s['changes'] = []; s.pop('editedAt', None); s.pop('skipped', None); s.pop('madeRoom', None); s.pop('lookFit', None); s.pop('late', None); s.pop('notAgain', None)"
+     "s['modified'] = False; s['changes'] = []; s.pop('editedAt', None); s.pop('skipped', None); s.pop('madeRoom', None); s.pop('lookFit', None); s.pop('late', None); s.pop('keep', None); s.pop('notAgain', None)"
+    ]
+   ],
+   "catalog_summary": [
+    [],
+    [
+     "if FIRST_WARM is not None and FIRST_WARM is not threading.current_thread():",
+     "FIRST_WARM.join(30)                     # (over after a second at most; ended, this costs nothing)"
     ]
    ],
    "characters_looks": [
@@ -673,7 +706,7 @@
      "slot['modified'] = False; slot['changes'] = []; slot.pop('editedAt', None); slot.pop('skipped', None); slot.pop('madeRoom', None); slot.pop('lookFit', None); slot.pop('stayed', None)"
     ],
     [
-     "slot['modified'] = False; slot['changes'] = []; slot.pop('editedAt', None); slot.pop('skipped', None); slot.pop('madeRoom', None); slot.pop('lookFit', None); slot.pop('late', None); slot.pop('stayed', None); slot.pop('notAgain', None)"
+     "slot['modified'] = False; slot['changes'] = []; slot.pop('editedAt', None); slot.pop('skipped', None); slot.pop('madeRoom', None); slot.pop('lookFit', None); slot.pop('late', None); slot.pop('keep', None); slot.pop('stayed', None); slot.pop('notAgain', None)"
     ]
    ],
    "job_patch": [
@@ -709,12 +742,13 @@
      "_variants_other_saves(slot)"
     ],
     [
-     "def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None, npcdress=None, wearnow=None, autofix=None, check=False, cosmetics=None, gameoutfits=None):",
+     "def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None, npcdress=None, wearnow=None, autofix=None, check=False, cosmetics=None, gameoutfits=None, keepon=None):",
      "The page opens the autosave, which is what Continue loads. check (2.2.0): prepare_check's, nothing is written. autofix",
      "(2026-12-22, Fix it for me, Trial: engine/autofix.py): the repairs the page asks for; a refusal carries its 'fix' (_fix_on).\"\"\"",
      "args = dict(oe=oe, pocket=pocket, completion=completion, trophies=trophies, tattoos=tattoos, barber=barber, parts=parts, takeout=takeout,",
      "radio=radio, player=player, npcwear=npcwear, maskwheel=maskwheel, npcdress=npcdress, wearnow=wearnow, cosmetics=cosmetics,",
-     "gameoutfits=gameoutfits)       # 2026-12-24 the game's own outfits (engine/game_outfits.py, Trial)",
+     "gameoutfits=gameoutfits,       # 2026-12-24 the game's own outfits (engine/game_outfits.py, Trial)",
+     "keepon=keepon)                 # 2026-12-27 Keep it on (engine/keep_on.py, Trial)",
      "try:",
      "return _job_patch(slot_file, changes, autofix=autofix, check=check, **args)",
      "except Fail as e:",
@@ -727,7 +761,14 @@
      "s['modified'] = False; s['changes'] = []; s.pop('editedAt', None); s.pop('skipped', None); s.pop('madeRoom', None); s.pop('lookFit', None); s.pop('stayed', None)"
     ],
     [
-     "s['modified'] = False; s['changes'] = []; s.pop('editedAt', None); s.pop('skipped', None); s.pop('madeRoom', None); s.pop('lookFit', None); s.pop('late', None); s.pop('stayed', None); s.pop('notAgain', None)"
+     "s['modified'] = False; s['changes'] = []; s.pop('editedAt', None); s.pop('skipped', None); s.pop('madeRoom', None); s.pop('lookFit', None); s.pop('late', None); s.pop('keep', None); s.pop('stayed', None); s.pop('notAgain', None)"
+    ]
+   ],
+   "job_swap_folder": [
+    [],
+    [
+     "if pc_save_at(path):",
+     "raise Fail('pc_save_here', path.name)"
     ]
    ],
    "log": [
@@ -740,7 +781,17 @@
    "main": [
     [],
     [
-     "page_files.warm(UI)                         # 2026-12-25: the marks of the page's files, beside the start"
+     "page_files.warm(UI)                         # 2026-12-25: the marks of the page's files, beside the start",
+     "global FIRST_WARM",
+     "FIRST_WARM = threading.Thread(target=first_warm, daemon=True, name='first-warm')",
+     "FIRST_WARM.start()"
+    ]
+   ],
+   "not_a_save": [
+    [],
+    [
+     "if head.startswith(b'ASAV\\x02\\0\\0\\0'):         # 2026-12-27: said \"locked, add the sdimg_ files\" of a PC save",
+     "return 'It is a save of the PC or Xbox game, not of the PS5.'"
     ]
    ],
    "npc_ids_read": [
@@ -793,6 +844,16 @@
      "allparts.skins()",
      "allparts.who_is(0, frozenset())",
      "log_line('helpers.log', 'Custom Build warm-up done in %.1f s' % (time.time() - t))"
+    ]
+   ],
+   "public_state": [
+    [
+     "s.pop('xboxCloudSession', None); s.pop('localEdit', None)"
+    ],
+    [
+     "pcc = pccopy_status()                       # outside LOCK too: it reads the PC copy's save folder (PC copy, Trial)",
+     "s['pcCopy'] = pcc                         # PC copy (Trial): the PC copy's folder, its saves and the last write",
+     "s.pop('xboxCloudSession', None); s.pop('localEdit', None); s.pop('pcCopySession', None)"
     ]
    ],
    "share_apply": [
@@ -942,6 +1003,10 @@
      "return S.read(text)"
     ],
     [
+     "import modkitlook",
+     "got = modkitlook.find(text)",
+     "if got:                                          # 2026-12-27 Trial: a modkit car's look, the closest real car with it",
+     "return modkitlook.card(got[0][2])",
      "return S.read(_xo(text, 'code'))"
     ]
    ],
@@ -986,6 +1051,33 @@
      "words = lambda v, i: {lang: rows[i] for lang, rows in WHATS_NEW_WORDS.get(v, {}).items() if len(rows) == len(WHATS_NEW[v])}",
      "return {'version': VERSION, 'notes': [{'v': v, 'items': [{'tag': a, 'text': b.partition(' Credit: ')[0], 'texts': words(v, i)} for i, (a, b) in enumerate(WHATS_NEW[v])],",
      "**({'big': WHATS_NEW_BIG[v]} if v in WHATS_NEW_BIG else {})} for v in vs]}"
+    ]
+   ],
+   "xbox_open": [
+    [
+     "\"\"\"True while the Xbox saves are open in the editor (their own session, the PS5's waits in LOCAL_PREVIOUS).\"\"\"",
+     "return bool(STATE.get('xboxCloudSession'))"
+    ],
+    [
+     "\"\"\"True while the Xbox saves are open in the editor (their own session, the PS5's waits in LOCAL_PREVIOUS). 2026-12-24:",
+     "the saves of a PC copy too (PC copy, Trial, pccopy.py): Xbox-format saves that go back to this PC, never to a PS5.\"\"\"",
+     "return bool(STATE.get('xboxCloudSession') or STATE.get('pcCopySession'))"
+    ]
+   ],
+   "xbox_sent": [
+    [
+     "return bool(c and c.transfer and c.transfer.get('status') == 'verified')"
+    ],
+    [
+     "return bool(STATE.get('xboxCloudSession') and c and c.transfer and c.transfer.get('status') == 'verified')"
+    ]
+   ],
+   "xbox_status": [
+    [
+     "keysSource=getattr(xboxsave, 'KEYS_SOURCE_URL', '') if xboxsave else '', open=xbox_open())"
+    ],
+    [
+     "keysSource=getattr(xboxsave, 'KEYS_SOURCE_URL', '') if xboxsave else '', open=bool(STATE.get('xboxCloudSession')))"
     ]
    ],
    "xbox_undo": [
@@ -1710,6 +1802,8 @@
      "'shape': {}, 'shapeSame': True, 'wornShape': {}, 'lookShape': None, 'build': None, 'hairRows': []})"
     ],
     [
+     "import stay_on",
+     "file, b = b, stay_on.gathered(b)                         # 2026-12-27 (stay_on.py MORE ROOM): the pieces of a look in the places 2..11 are there too",
      "out, t_inv, alone = [], _text_of(b, INV), None",
      "row = {'inv': inv, 'who': who, 'now': s['now'], 'clothes': s['clothes'], 'problem': None, 'game': g,",
      "'own': mark(_look(s)) if s['now'] == 'own' else None, 'again': _again(b, inv, s), 'fell': s['fell'],",
@@ -1725,7 +1819,7 @@
      "row['skin'] = _skin_row(inv, s)                  # 2026-12-23 MATCH BODY TO FACE (the page's switch, the 3D figure's body colour)",
      "if s['now'] != 'own':                            # 2026-12-23: the pieces of face, hair and body on now: the page sees whether an NPC",
      "row['pieces'] = sorted({k for k, _ in s['kits'][PA.BASE] if CL.group_of(who, k)})          # built from ids is on (it has no name)",
-     "row['risk'] = _risk(b, inv) if s['now'] not in ('own', 'mixed') else []       # 2026-12-23: pieces the next save in the game takes off",
+     "row['risk'] = _risk(file, inv) if s['now'] not in ('own', 'mixed') else []       # 2026-12-23: pieces the next save in the game takes off",
      "if alone is None:",
      "alone = _clothes_alone(b)",
      "row['clothesAlone'] = alone.get(inv)             # 2026-12-22: why a person's clothes can't go on alone in this save, or None",
@@ -1939,6 +2033,16 @@
      "kept = _in_place(st, worn_new, gone, info.get('cache'), {CL._kitid(e): e for e in was or ()})",
      "if was and st['cache']:",
      "now = kept if kept is not None else info['cache'] if info.get('cache') is not None else st['cache'][1]",
+     "# 2026-12-27: a piece that comes back with the copy brings the record the copy has of it (the own beard of a man of the street, whose",
+     "# record only the game's list has: it was worn again and drawn no more, where the order of the list had changed since)",
+     "on, have = {k for k, _ in worn_new}, {CL._kitid(e) for e in now}",
+     "back = [e for e in was if e != CL.EMPTY_ENTRY and CL._kitid(e) in on - have]",
+     "if back:",
+     "now = list(now)",
+     "for e in back:",
+     "i = next((i for i in range(CL.CACHE_A, CL.CACHE_A + CL.CACHE_B) if now[i] == CL.EMPTY_ENTRY), None)",
+     "now[i if i is not None else len(now):i + 1 if i is not None else len(now)] = [e]",
+     "kept = now",
      "if now != was and sorted(e for e in now if e != CL.EMPTY_ENTRY) == sorted(e for e in was if e != CL.EMPTY_ENTRY):",
      "kept = was",
      "if kept is not None:",
@@ -1971,6 +2075,7 @@
      "def _take_off(t, inv_t, who, e, copy):",
      "\"\"\"(new section text, new inventory text, 'exact' | 'copy' | 'start') with one part taken off.\"\"\"",
      "if not any(k in take for sl, _, ks in s['recs'] for k, _ in ks) and not any(k in take for k, _ in s['st']['kits'][1]):",
+     "if copy and all(now[x] == copy['after'][x] for x in ('recs', 'worn', 'cache', 'ptr')):",
      "fill = [(k, CL.BASE) for k in _start_kits(who, e['kind'])]",
      "new = _back(ks, take, fill)",
      "if e['kind'] == 'hair' and not any(CL._bkind(who, k) == 'colour' or _role(who, k) == 'haircolour' for k, _ in new):",
@@ -1983,6 +2088,8 @@
      "if e.get('look'):                                      # (a head of our looks: the face it brought)",
      "take |= {k for k, _ in HC.look_kits(who, e['look']) if k not in CD.OWN[who]}",
      "if not e.get('none') and not any(k in take for sl, _, ks in s['recs'] for k, _ in ks) and not any(k in take for k, _ in s['st']['kits'][1]):",
+     "# (2026-12-27: the drawing records in another order are the same ones: stay_on.py seats them at the end of every Prepare)",
+     "if copy and all(now[x] == copy['after'][x] or x == 'cache' and _records(now[x]) == _records(copy['after'][x]) for x in ('recs', 'worn', 'cache', 'ptr')):",
      "fill = [(k, CL.BASE) for k in _start_kits(who, e['kind'], look)]",
      "if e.get('none'):                          # (EMPTY, no copy: the own piece after the place's group)",
      "f = HC.fill(who, e['place'], 'own_only', True)",
@@ -2404,6 +2511,7 @@
      "the save's other sections (ROOM; None: no record is taken over); busy: the kits going on the other character.\"\"\"",
      "reuse, take, n0 = None, [], len(entries)          # ROOM, read only when no empty place is left; n0: the cache's length",
      "if len(at) > 1 or (at and at[0] not in ZONE and entries[at[0]] != recs[kit]",
+     "and not (at[0] >= CACHE_N and _ours(kit, entries[at[0]]))):",
      "how = 'kept' if entries[at[0]] == recs[kit] else 'refreshed'",
      "else:",
      "raise NpcWearError('no_cache_room', kit)",
@@ -2416,6 +2524,7 @@
      "the save's other sections (ROOM; None: no record is taken over); busy: the kits going on the other character. how: _wants' (ANY",
      "PIECE): such a piece takes out only the kits of its own game place (none with 'stack'); what else it takes off engine/anywear.py",
      "has taken off before (wear_now), by the seats.\"\"\"",
+     "mine = [(n, k, st, sl or _vest_slot(s['closet']['rows'], k)) for n, k, st, sl in mine]",
      "h = (how or {}).get((nth, kit))",
      "if h is not None:",
      "import drawings as DR",
@@ -2433,9 +2542,11 @@
      "# (a whole record: an empty entry with only the piece's number in it draws nothing, 'cache_conflict' as before)",
      "# Only what the game really keeps there (893 downloads of this PC: hats, shades, glasses and goggles in 0..11, headphones at 22, nothing else): any",
      "# other piece in its part was put there by another tool, 'cache_conflict' as before",
+     "# 2026-12-27 (R3X: his helmet and boots, written by another tool, could not go on again): past 22 the record of this very piece is written again",
+     "# with ours whatever its text, as in 12..21 (there stands also what stay_on.gather lifted out of the glasses' places)",
      "theirs = len(at) == 1 and __import__('drawings').place(kit) in (THEIRS if at[0] < ZONE[0] else THEIRS_LAST if at[0] == CACHE_N - 1 else ()) \\",
      "and len(entries[at[0]]) > len(BLANK) + 200",
-     "if len(at) > 1 or (at and at[0] not in ZONE and entries[at[0]] != recs[kit] and not theirs",
+     "if len(at) > 1 or (at and at[0] < CACHE_N and at[0] not in ZONE and entries[at[0]] != recs[kit] and not theirs):",
      "how = 'kept' if theirs or entries[at[0]] == recs[kit] else 'refreshed'",
      "else:                                  # 2.2.0 SPARE (stay_on.py): the record the order puts last gives way",
      "import stay_on",
@@ -2453,6 +2564,7 @@
      "**({'gave': gave[0], 'gaveName': gave[1]} if how == 'gave' else {}), **({'theirs': True} if theirs else {})))     # (theirs: the game's own record, its text stays)",
      "if not slot:                                   # ANY PIECE without a wardrobe slot: the worn record and the drawing list only",
      "next(p for p in pieces if p['kit'] == kit)['row'] = 'none'",
+     "take += [x for x in _vest_rows(cl['rows'], kit)[0] if _loose(x, cl, inv_txt, others)]          # (ONE VEST ROW: beside another vest)",
      "continue"
     ]
    ],
@@ -2547,7 +2659,7 @@
      "raise NpcWearError('slot_twice', kit)",
      "seen.add(key)",
      "how[(w['inv'], kit)] = {'place': p['place'], 'stack': bool(w.get('stack'))}",
-     "out.append((w['inv'], kit, state, p['slot']))",
+     "out.append((w['inv'], kit, state, '' if p['slot'] == VEST_SLOT else p['slot']))        # (ONE VEST ROW)",
      "continue"
     ]
    ],
@@ -2747,6 +2859,17 @@
     ]
    ]
   },
+  "player_world.py": {
+   "_allowed": [
+    [
+     "'missables': {inv, SHOPS} | set(UNLOCK), 'weapons': {inv, fl.STATS, COMPENDIUM} | set(UNLOCK)}[part]"
+    ],
+    [
+     "'missables': {inv, SHOPS} | set(UNLOCK), 'weapons': {inv, fl.STATS, COMPENDIUM} | set(UNLOCK),",
+     "'armourOff': {inv, LOOKS}}[part]"
+    ]
+   ]
+  },
   "share_route.py": {
    "_id_list": [
     [],
@@ -2805,6 +2928,7 @@
    ],
    "detect": [
     [
+     "items, more = [], 0                                  # items: (where in the text, item), in the text's order at the end",
      "ids = npc_ids.parse(text)",
      "if len(ids) == 1:",
      "items.append((0, _one_id(b, ids[0][0], who)))",
@@ -2812,6 +2936,14 @@
      "items.append((0, _id_list(b, text, ids, who, looks, title)))"
     ],
     [
+     "# 2026-12-27 Trial: the look of a modkit car (XOMOD1-, engine/modkitlook.py): the closest real car with that look, a car card. The",
+     "# code goes out of the text the other readers see, so a look code alone is never \"not a code\"",
+     "mods = [(at, _modkit(code)) for at, end, code in modkitlook.find(text)]",
+     "for at, end, code in reversed(modkitlook.find(text)):",
+     "text = text[:at] + ' ' * (end - at) + text[end:]",
+     "if mods and not text.strip():",
+     "return {'kind': 'paste', 'trial': True, 'n': min(len(mods), MAX_ITEMS), 'more': max(0, len(mods) - MAX_ITEMS), 'items': [x for _, x in mods][:MAX_ITEMS]}",
+     "items, more = list(mods), 0                          # items: (where in the text, item), in the text's order at the end",
      "# 2026-12-22 Paste anything (anypiece.lines): what the new forms name (a site link or line, a number, 16 hex digits,",
      "# item/state, a model's name) is written as the ids these readers read, and a model (several colours) asks for its colour",
      "plain, pick = _any(text, who)",
@@ -2827,7 +2959,9 @@
      "items.append((0, _one_id(b, ids[0][0], who, ids[0][1])))",
      "if first and not HEX8.search(first.lower()) and plain is text:",
      "items.append((0, _id_list(b, plain, ids, who, looks, title)))",
-     "items += [(1 + k, x) for k, (plain, x) in enumerate(pick) if not plain or not ids]"
+     "items += [(1 + k, x) for k, (plain, x) in enumerate(pick) if not plain or not ids]",
+     "if mods:                                             # a look code with some words around it: the words are no wrong code",
+     "items = [x for x in items if not (x['kind'] == 'bad' and x['problem'] == 'share_not_code')]"
     ]
    ],
    "npc_decode": [
@@ -2944,14 +3078,16 @@
    "_cosmetics_apply": "0d4090c8a4abd3d03cb799ec625204ad394af7c819d3ddd3070437ccea54c2cd",
    "_cosmetics_off": "ee98fa81acb70a9140e794311ce54c2f77c57feae53be612f28c2d77d1c3664c",
    "_fail_kind": "35ecb2389685c57fd347cfeaab9c1e012492d07a68d90f2fdb90a6037a1362a4",
-   "_fail_more": "fb79cbe9527738d1eabb2850c3b23571ed3d69cf67e8a87dfec4fb57f1dc7fa5",
+   "_fail_more": "8f9cf705a6770e33e5fc6713be7990490594ac0422a681942688ba879cf1774f",
    "_fail_who": "edb4e2995ed15e22ab178385ce4a992a554457ce917f31d5bc4e1b10aa374d74",
    "_fix_on": "60b0160338d59a9e042c23760f8721e4d39e73e582248e875b22d87f29bdd1ea",
    "_gameoutfits_apply": "4a011709e99fb7063bb9b73a5d51db565aab55e0834968197ad6b29105033f16",
    "_hair_before": "976ba43584596236be74c031fa78418cfdc9b0646b67f28c1cf8bf67f1bdac48",
    "_homes_first": "2dffa75993d03765eb20ae83d72c8ec2ba2a219e8cf40ff16ed972e0af48dc03",
    "_ink_parts_kept": "0c12bac1cf10332bbe8877755b26e4cb22638582ebd6be917c8c3d210109b6e9",
-   "_job_patch": "58a153a5aa1793ef3753b0634fc73874d8fde0409b1e19b2a061f4593a8604c2",
+   "_job_patch": "fcfbeb66c62cea3f913fa94d52f3097f3727dd1df56ad9f9315c61c3303f4438",
+   "_keep_on": "6a624bceb3e40d64052c3d63a35cd048a742a6617727f7ee2922ecbe5c0d439b",
+   "_keep_want": "b7b393b3565983b72166da1ff1f4e69845dc2c82059909889be88ad5b1d808ba",
    "_list_pass": "1f24a6465b7e2da8b4b5e1e08998b731e7980203cf141bdbdd1f2a5a79ff1ace",
    "_look_picks": "fd0d1ffdd6ed675f5912733d27606976836960c6bacd9bd5c41333d28537e0af",
    "_lost_said": "b747045c2da306c9ab0f9236c2ae1b9336714b27792135ee6571f7743c7b086b",
@@ -2959,7 +3095,7 @@
    "_named_places": "427ab31732b2db2fbadcf2e308c74f0590d2b8e725bbc0e395eae0a7a1bff952",
    "_next_swap": "79686531ee864229a5a0174338ade6b30059769192657fe369aaff7860ff4026",
    "_oe_after_list": "33473b8dfb31087ffc9d94763f41b6bb1b4204bab0b80dd1deb784cda5e32d04",
-   "_only_order": "ec089231b553857d86a178d0c9f90c4c1cbae9d6a19405ce1d9ee0010b65c417",
+   "_only_order": "3fa83d5ccf7974c8681519dafe530c949d989d23bd47201a223c15a11b8a5479",
    "_ours": "bafee4885367d6ac097aed2f47a15fab069566435f06303228a60ee85f575670",
    "_padded": "3f27f7d2fc6dd74f83c3829aaa34006f02426d73e194c946954ee49e8e754fc7",
    "_parts_again": "e03e13a67f4cd930288dc8f7d52a255a636647d2d4c5913b61915c35a24b0ddd",
@@ -2975,7 +3111,10 @@
    "_share_many": "ef4168261603a5afc61de3f7381ac6d5072abe934d4dbff7fa4264b110ddfaf3",
    "_skin_match": "1d76fa9d73488923da0aafb682d25c8e110fdbe9f535be2cafdec3aa15b2d30b",
    "_stay_lean": "8d064f9533f8f1e33a106b4ef28ffbb4d9e325a0957bec056951648c642a1b14",
-   "_stay_on": "b3613c3b9e3708fb6529a76fc7e2045160e9292d2ef430ca53ecef5b0aed8a50",
+   "_stay_lift": "5b57ffbedd02889498d9d0889653f86f7bfab81973657488713cd80807f50ab7",
+   "_stay_on": "0e8147ed907d7d227397d7135e612eba79dda6f395aab4408040445212f7e861",
+   "_stay_same": "1ba716e763240d9fb6260f85671de48374b82337e1534daabba9ba92e7d0275b",
+   "_stay_set": "90a799bd052a379701bd4445b539e921be6d4f2dc43e18ca31c06b8eba4deb44",
    "_take_route": "d3b525e06ff64652859054cb257c9773c7ab878a08ce2deca29c5d803d753af7",
    "_takes_colour": "33a723254f7bb96567d7487482ad611a125b8d744f31c7285e4bdd81cc723f29",
    "_tattoos_kept": "e06420fd14e5afab5735e73466f27f5d6213019de153a53a5601ae5b79a452fc",
@@ -2996,12 +3135,16 @@
    "animals_read": "e063e4da2d17f5a0213dfc6c9d17d7a36e3cc89b6a69ca7639ed4a660b3aa865",
    "any_piece": "702e5d0c6cc01a002f978cea1d669b4bd3eb1c76673d3eced2fab0fabea90201",
    "cosmetics_read": "77bb5510943e4fbebc3dc02fabf86d9bed921df1d44a76ff023e31e667fef600",
+   "first_warm": "ab8d7be8a2e84be32c56bc26a8d5ee9ab165a219829d3d998da9345a12eb9e3b",
    "gameoutfits_read": "8b5c84d4e054cca11c0f995f6392c3d1743c893fe478dee83bf9be2c6133ffe8",
+   "keep_on_read": "b3f1f5c28844e95cd46d5d4ae53820cb0554dbf29a0c01b7d11a5afd6428d3b4",
    "npc_card_route": "6e44685118d9ed5850f9f93c84b93ad005a336b58196382dcc1e5628d74de024",
    "outfit_fig_left": "1c46e4854ee01c8363507f2c62457698844a7953a6189ed43e9c2c378bc38a56",
    "own_now": "696e9ae2670a40599d4065b59a5b82ea724a2f25b10d7e6c10001f91e7edc3c1",
    "patch_again": "910b7f4659915c47d326ab08bc596a07e159ecae327283ec291642b3ca88fc29",
    "patch_job": "32b106ebece12404c7ffebf18931aa9dc5626a8a0a5620c5de6ecf6558b5f363",
+   "pc_save_at": "09cc06d32a1596b29c5037f8a990cb7fe2cc7673bb33613396d4179fb67efc92",
+   "pccopy_status": "89cf1e0bf8fcba6bda4c9ec41b55e008853ef0566b348d7bfb71a91592e1e570",
    "prepare_check": "cbf38aaab77e249aeda01df2b0950f045df22cace1bc2a0ce3519b6fd48f19f3",
    "share_ours": "d26b83775aa67dc3631cfdb4b6ef7137deb06526fd1377113fbd24dc0154d95a",
    "where_of": "76a8ca5ee3493b3103cc72ca36fee4c988c753a26744805a555029f8246dc76e"
@@ -3013,7 +3156,7 @@
    "recolour": "9de7c1cddf84e7dfdbdde3479fa8ee733bea5a57a102c7099c75b1bca3b35c32"
   },
   "characters.py": {
-   "_again_take": "565884ed1b85090caeacf7539d3791d88a1d444fdc9aac22d937b83b6875cebf",
+   "_again_take": "51d9bd9cf29f45a862a6367854a1ea6378f116315ee6f90862f5c485c1fd7b5e",
    "_apply": "9b4b9bec66dca4634db84eb5291af8d0b81c754374835d4f0245c360072f8af4",
    "_bad": "2f39002859e66fe2343ee99e9db5258739fa28334aa9fe10e6e6874ebd48eae6",
    "_bag": "17d934d25f5b58b924bc2e2087ca92553f3bdf770caa2bda4b047bb8e4088316",
@@ -3029,7 +3172,7 @@
    "_clothes_alone": "c654097ac77fbb820e22dd79d715c139a5ffabf5f68f4af28a27900bcb2664f1",
    "_clothes_of": "d7c3f9f538ed0f613d179594155254c0722791099f5417f58cb07a83ae2c0df3",
    "_count_ok": "a3f834bbd5daa005023a82cd23df8aee5e6e29af25ac0442440d9faa74e9544e",
-   "_differs": "c988dbcf2437bca125b84220bba72255d6610872def86bded3a5c800f8af02de",
+   "_differs": "1ff74c30d37bef4bb26e68c2c0b6caba0fb015352c70adaa4c0ab410491139e2",
    "_dressed_as": "a3de8a9f4c3a1d28a02b5b9e6d56fcf1a71b96c3b01036e811e83dd7a131a6f0",
    "_dropped": "1fb7d43463cf5978e44884299b4481976248f840b39cce1ea7f311eef756220c",
    "_face_shows": "330169e22707aeebbf7cc409d67cd16721d4f941738f0f3710dc2465db82d1bc",
@@ -3106,6 +3249,7 @@
    "_once": "f309bd222d74235a3d98f692c85c4cc90092116808e669957e3ec34701353f49",
    "_over": "90704588cffc741e7030cf3ebf64dcce369c1bf154f772a7d9fc63a269732bc8",
    "_paint_off": "57212cab56356a3805ffcdac835bb3392816f8d984582b5108cf89265718abde",
+   "_records": "794e9cf42d3545b94e6a3db959b7d2ccdf1e4c79c740c46bf5c96144b426559d",
    "_resolve": "1fbe3d2fdab1635368b01fac4e8f749ae2e0754d96d80eb54ebecbe299bceb9d",
    "_street": "1da9186c02264feae313358ff391fb54e3950f91ea249fef64e93d0823ffe4eb",
    "_whole_look": "a232c67cb642340074451506ff8c6b82a9d4f42483f9399c7bd80fcca3091f10",
@@ -3130,15 +3274,26 @@
    "_any_lines": "55492587ae9faf696bf5c483afebf1e851c38be5010b91c27483ad376320595d"
   },
   "npcwear.py": {
+   "_loose": "d64148521c34b92d8a64ba8b8924618b90f825ea7db7daf258c6ec9907aef38e",
+   "_vest_rows": "60032caab0c13b224a25a64b1d181152b7497e33f504b9d227b797fbe6690c0d",
+   "_vest_slot": "e90f3edf6015ec3a8007d9afccb1077cc674d04b0fe041b9c1e250d7c70d42ef",
+   "odd_vests_out": "f96952358117df01997b039d023e3a369f1de818dc7fb7e7157e28447fa3fad3",
    "piece": "db9140b18bfd785f1cbd695d269663452cdd346555921dba6dcf6ce007b87285",
-   "record_of": "7bcdced943d66d15cef469d1536bd5f265d0eca044ef20f0cb33ebc4b0c14eca"
+   "record_of": "7bcdced943d66d15cef469d1536bd5f265d0eca044ef20f0cb33ebc4b0c14eca",
+   "shop_vests": "fd0e2125b60bd56cbd8cb9f05af73f26a9348796427e1fdac87cbed57d73c604",
+   "vest_rows_out": "baf41f015e3b4e4c34f88acb96dbdd73fb194a6d47910e570e899eaa84c15188"
   },
   "player_tattoos.py": {
    "by_group": "45b988b4c15632cf5aaf12aa9e129f165ce2b11fd7cdda71e612b4c165c75d8c"
   },
+  "player_world.py": {
+   "_armour_off": "4d5e9cb96896340108c83bc4874ffdf1d0db8c86563ebc90b3ba30bea512d92f",
+   "_other_vests": "f1fd16e50740d9d8e2b953563dde8cb4eeed16ec27952b7e6b5071079561d0d2"
+  },
   "share_route.py": {
    "_any": "a27b4a6e66af58dcbcc392a6e720c31f48da35f227ffa01764f8d25ee78c65c6",
    "_heard": "a04121bdb246f4a712a0627cb7ef22b566d93e0fee50a372e3042fe457abbca6",
+   "_modkit": "9e01db7cf43e4defc60f838c42d50f43d09dbfede546d3584a9a92b0d43fc9f3",
    "_npc_code": "965abab7b5a825c56dbcc3448bc982c68867d79fb747ff8eaf27b420ae27474f",
    "_wearable": "342237f91bdc190155e4c16ccc27e7664278e82754313627219998afcf6c842c",
    "wholes": "55aa8e48ab0b0eb222204b0a460cddc89f5eb3103f00a9c221fdd4a64c2dcfe5"
@@ -3154,6 +3309,7 @@
     "'barber_look_change': 'their look (Character Swap) changes in this upload: upload that first, then change the hair',",
     "'parts_look_change': 'their look (Character Swap) changes in this upload: upload that first, then add the part',",
     "'parts_barber': 'the Hair editor changes the same thing in this upload: pick one of the two'}",
+    "'missables': 'Missable items', 'weapons': 'Weapons'}",
     "'no_cache_room': 'the save has no free place left for the drawing data. Pick fewer pieces',"
    ],
    [
@@ -3173,7 +3329,7 @@
     "PATCH_PARTS = {'outfitEditor': 'oe', 'pocket': 'pocket', 'completion': 'completion', 'trophies': 'trophies', 'tattoos': 'tattoos',",
     "'barber': 'barber', 'parts': 'parts', 'takeout': 'takeout', 'radio': 'radio', 'player': 'player', 'npcWear': 'npcwear',",
     "'maskWheel': 'maskwheel', 'npcDress': 'npcdress', 'wearNow': 'wearnow', 'cosmetics': 'cosmetics',",
-    "'autoFix': 'autofix', 'gameOutfits': 'gameoutfits'}",
+    "'autoFix': 'autofix', 'gameOutfits': 'gameoutfits', 'keepOn': 'keepon'}",
     "CHECK_LOCK = threading.Lock()",
     "PATCH_NOW = {'job': None, 'body': None}",
     "AUTOFIX_SAY = {'unpin_differs': 'the outfit worn is not the same as the saved outfit any more. In the game, change one piece at a wardrobe, '",
@@ -3187,6 +3343,8 @@
     "'shop_piece': \"that piece is sold in the shop: put it on in the shop's part of the editor\",",
     "'no_data': \"the game's drawing data for that piece is not known, so the game would not show it\",",
     "'other_body': \"that piece is made for the other body\"}",
+    "'armour_layout': 'the body armour of this character is not kept as the game keeps it, so it stays',",
+    "'missables': 'Missable items', 'weapons': 'Weapons', 'armourOff': 'Body armour out'}",
     "# (only with 45 entries: then the look on has just gone in; the game's next save cuts the list to 23, so there is room)",
     "'no_cache_room': 'the save has no free place left for the drawing data. Leave this piece out, save once in the game, then put it on',",
     "'stale': 'the save changed. Read the save again',",
@@ -3215,7 +3373,65 @@
     "LIST_KIND = {'preset': 'outfit', 'named': 'outfit', 'outfitwear': 'outfit', 'garment': 'outfit', 'wardrobe': 'outfit', 'phone': 'car',",
     "'car': 'car', 'carfix': 'car', 'phonefix': 'car', 'garagemove': 'car', 'tunecars': 'car'}",
     "CREDITS_PAGE = 'https://github.com/jazzbuzz/astraxo-gta6-save-editor/blob/main/NOTICE.md'",
+    "FIRST_WARM = None",
+    "'/api/pccopy',                                                                # PC copy (Trial): the game's folder is this PC's",
     "WHATS_NEW_WORDS = {",
+    "'2.7.0': {",
+    "'zh': ['改过的衣服不会再掉：在游戏里捡到的帽子和眼镜再也挤不掉它们（试用）。',",
+    "'存档里已有的衣服用“让它们留下”；“取出防弹衣”让修改过的背心留在身上（试用）。',",
+    "'页面、按钮和“自定义角色”的反应快了两到三倍，较慢的电脑也一样。',",
+    "'PC 版游戏的存档：打开、编辑、再存回去，之前会先备份全部存档（试用）。',",
+    "'“保存到 PC”：一个按钮就能把你的 PS5 或 Xbox 存档放进 PC 版游戏（试用）。',",
+    "'Astra XO Modkit 的车：粘贴外观代码，最接近的真车会得到它的颜色、轮毂和车牌（试用）。'],",
+    "'zh-TW': ['改過的衣服不會再掉：在遊戲裡撿到的帽子和眼鏡再也擠不掉它們（試用）。',",
+    "'存檔裡已有的衣服用「讓它們留下」；「取出防彈衣」讓修改過的背心留在身上（試用）。',",
+    "'頁面、按鈕和「自訂角色」的反應快了兩到三倍，較慢的電腦也一樣。',",
+    "'PC 版遊戲的存檔：開啟、編輯、再存回去，之前會先備份全部存檔（試用）。',",
+    "'「儲存到 PC」：一個按鈕就能把你的 PS5 或 Xbox 存檔放進 PC 版遊戲（試用）。',",
+    "'Astra XO Modkit 的車：貼上外觀代碼，最接近的真車會得到它的顏色、輪圈和車牌（試用）。'],",
+    "'ja': ['改造した服が外れなくなりました。ゲームで拾った帽子やメガネに押し出されません（お試し）。',",
+    "'セーブにもうある服には「残すようにする」。「ボディアーマーを取り出す」で改造ベストも残ります（お試し）。',",
+    "'ページ、ボタン、カスタムビルドの反応が 2～3 倍速くなりました。遅めの PC でも同じです。',",
+    "'PC 版のセーブ：開いて、編集して、元に戻せます。先に全セーブのコピーを作ります（お試し）。',",
+    "'「PC に保存」：ボタン 1 つで PS5 や Xbox のセーブを PC 版に入れられます（お試し）。',",
+    "'Astra XO Modkit の車：見た目コードを貼ると、一番近い実車に色、ホイール、ナンバーが付きます（お試し）。'],",
+    "'ko': ['모드 옷이 이제 벗겨지지 않아요. 게임에서 주운 모자와 안경이 옷을 밀어내지 못해요(시험판).',",
+    "'세이브에 이미 있는 옷은 “계속 남게 하기”, 모드 조끼는 “방탄복 빼기”로 계속 입을 수 있어요(시험판).',",
+    "'페이지, 버튼, 커스텀 빌드의 반응이 두세 배 빨라졌어요. 느린 PC에서도 마찬가지예요.',",
+    "'PC판 게임의 세이브: 열고, 편집하고, 다시 저장하세요. 먼저 모든 세이브의 복사본을 만들어요(시험판).',",
+    "'“PC에 저장”: 버튼 하나로 PS5나 Xbox 세이브를 PC판 게임에 넣어요(시험판).',",
+    "'Astra XO Modkit의 차: 외형 코드를 붙여 넣으면 가장 비슷한 실제 차에 색, 휠, 번호판이 적용돼요(시험판).'],",
+    "'es': ['La ropa modificada ya no se cae: las gorras y gafas que recoges en el juego no la echan (prueba).',",
+    "'“Que se queden” para la ropa que ya está en tu partida, y “Quitar el chaleco antibalas” para conservar el modificado (prueba).',",
+    "'Las páginas, los botones y “Personaje a medida” responden de dos a tres veces más rápido, también en PC lentos.',",
+    "'Partidas del juego de PC: abre una, edítala y guárdala de nuevo. Antes se copian todas las partidas (prueba).',",
+    "'“Guardar en el PC”: un botón pone tu partida de PS5 o Xbox en el juego de PC (prueba).',",
+    "'Un coche del Astra XO Modkit: pega su código y el coche real más parecido recibe su color, llantas y matrícula (prueba).'],",
+    "'pt-BR': ['A roupa modificada não cai mais: chapéus e óculos que você pega no jogo não a empurram para fora (teste).',",
+    "'“Fazer ficar” para a roupa que já está no seu save, e “Tirar o colete do jogo” para manter o colete modificado (teste).',",
+    "'As páginas, os botões e “Personagem sob medida” respondem de duas a três vezes mais rápido, também em PCs lentos.',",
+    "'Saves do jogo de PC: abra um, edite e salve de volta. Antes é feita uma cópia de todos os saves (teste).',",
+    "'“Salvar no PC”: um botão coloca seu save de PS5 ou Xbox no jogo de PC (teste).',",
+    "'Um carro do Astra XO Modkit: cole o código, e o carro real mais parecido recebe a cor, as rodas e a placa (teste).'],",
+    "'de': ['Gemoddete Kleidung bleibt an: Hüte und Brillen, die du im Spiel aufhebst, verdrängen sie nicht mehr (Test).',",
+    "'„Sollen bleiben“ für Kleidung, die schon im Spielstand ist, und „Schutzweste entfernen“ für eine gemoddete Weste (Test).',",
+    "'Seiten, Knöpfe und „Eigener Charakter“ reagieren zwei- bis dreimal so schnell, auch auf langsameren PCs.',",
+    "'Spielstände des PC-Spiels: öffnen, bearbeiten, zurückspeichern. Vorher werden alle Spielstände kopiert (Test).',",
+    "'„Auf PC speichern“: Ein Knopf bringt deinen PS5- oder Xbox-Spielstand in das PC-Spiel (Test).',",
+    "'Ein Auto aus dem Astra XO Modkit: Code einfügen, und das ähnlichste echte Auto bekommt Farbe, Felgen und Kennzeichen (Test).'],",
+    "'fr': ['Les vêtements moddés restent : les chapeaux et lunettes ramassés dans le jeu ne les font plus partir (essai).',",
+    "'« Les faire rester » pour les vêtements déjà dans la sauvegarde, « Retirer le gilet du jeu » pour garder un gilet moddé (essai).',",
+    "'Les pages, les boutons et « Perso sur mesure » répondent deux à trois fois plus vite, même sur un PC lent.',",
+    "'Sauvegardes du jeu PC : ouvrez, modifiez, enregistrez. Toutes les sauvegardes sont d’abord copiées (essai).',",
+    "'« Enregistrer sur le PC » : un bouton met votre sauvegarde PS5 ou Xbox dans le jeu PC (essai).',",
+    "'Une voiture de l’Astra XO Modkit : collez son code, la vraie voiture la plus proche prend couleur, jantes et plaque (essai).'],",
+    "'ru': ['Модифицированная одежда больше не пропадает: шляпы и очки, найденные в игре, её не вытесняют (проба).',",
+    "'«Пусть останутся» для одежды, которая уже в сохранении, и «Убрать бронежилет», чтобы остался свой жилет (проба).',",
+    "'Страницы, кнопки и «Свой персонаж» отвечают в два-три раза быстрее, и на медленных ПК тоже.',",
+    "'Сохранения игры для ПК: откройте, измените и сохраните обратно. Сначала делается копия всех сохранений (проба).',",
+    "'«Сохранить на ПК»: одна кнопка переносит ваше сохранение PS5 или Xbox в игру на ПК (проба).',",
+    "'Машина из Astra XO Modkit: вставьте код, и самая похожая настоящая машина получит цвет, диски и номер (проба).'],",
+    "},",
     "'2.6.2': {",
     "'zh': ['新增 2,000 多张照片：帽子、眼镜和衣服现在显示自己的颜色，以前只有图标或别的颜色。',",
     "'10 套剧情套装现在用一张照片显示整套，例如 Mall Rats、Thrillbillies 和 Too Much Baggage。',",
@@ -3448,6 +3664,18 @@
     "},",
     "}",
     "WHATS_NEW_BIG = {",
+    "'2.7.0': {",
+    "'en': ('Your modded clothes stay on now (Trial)', 'When you send a look, the item wheel gets some extra hats and glasses. Leave them there: they hold the places of your clothes. The game may say that your collection is full.'),",
+    "'zh': ('改过的衣服现在不会再掉（试用）', '发送造型时，物品轮盘上会多出几顶帽子和几副眼镜。请不要动它们：它们替你的衣服占住位置。游戏可能会说你的收藏已满。'),",
+    "'zh-TW': ('改過的衣服現在不會再掉（試用）', '送出造型時，物品輪盤上會多出幾頂帽子和幾副眼鏡。請不要動它們：它們替你的衣服占住位置。遊戲可能會說你的收藏已滿。'),",
+    "'ja': ('改造した服がもう外れません（お試し）', '見た目を送ると、アイテムホイールに帽子とメガネがいくつか増えます。服の場所を守っているので、そのままにしてください。コレクションがいっぱいだとゲームに表示されることがあります。'),",
+    "'ko': ('모드 옷이 이제 벗겨지지 않아요 (시험판)', '외형을 보내면 아이템 휠에 모자와 안경이 몇 개 더 생겨요. 옷의 자리를 지키는 것이니 그대로 두세요. 게임에서 수집품이 가득 찼다고 할 수 있어요.'),",
+    "'es': ('Tu ropa modificada ya no se cae (prueba)', 'Cuando envías un aspecto, la rueda de objetos recibe algunas gorras y gafas de más. Déjalas ahí: guardan los sitios de tu ropa. El juego puede decir que tu colección está llena.'),",
+    "'pt-BR': ('Sua roupa modificada não cai mais (teste)', 'Quando você envia um visual, a roda de itens ganha alguns chapéus e óculos a mais. Deixe-os lá: eles guardam os lugares da sua roupa. O jogo pode dizer que sua coleção está cheia.'),",
+    "'de': ('Deine gemoddete Kleidung bleibt jetzt an (Test)', 'Wenn du einen Look sendest, kommen ein paar Hüte und Brillen ins Gegenstandsrad. Lass sie dort: Sie halten die Plätze deiner Kleidung. Das Spiel sagt vielleicht, dass deine Sammlung voll ist.'),",
+    "'fr': ('Vos vêtements moddés restent maintenant (essai)', 'Quand vous envoyez un look, la roue d’objets reçoit quelques chapeaux et lunettes de plus. Laissez-les : ils gardent les places de vos vêtements. Le jeu peut dire que votre collection est pleine.'),",
+    "'ru': ('Модифицированная одежда не пропадает (проба)', 'Когда вы отправляете образ, в колесе предметов появляется несколько лишних шляп и очков. Не трогайте их: они держат места вашей одежды. Игра может сказать, что коллекция заполнена.'),",
+    "},",
     "'2.4.0': {",
     "'en': ('The first time it loads, then it is fast!', 'The first time you put on a new piece or outfit, its 3D shape loads from the internet, so give it a few seconds. After that it is saved on your PC, and next time it opens much faster.'),",
     "'zh': ('第一次要加载，之后就很快！', '第一次穿上新的单品或套装时，要从网上加载它的 3D 模型，请等几秒。之后它会保存在你的电脑上，下次打开就快得多。'),",
@@ -15880,9 +16108,17 @@
    ]
   ],
   "npcwear.py": [
-   [],
    [
+    "piece twice, or outside 12..21 (0..11, 22, or past 22 in a longer cache) with another text than ours ('cache_conflict'),",
+    "Entries 0..11 and 22 are never written; entries past 22 that are not ours are never written over ('cache_conflict'); one",
+    "that holds a record of ours (in any of its texts, _ours: the game re-sorts the hide lists when it saves) is kept or"
+   ],
+   [
+    "piece twice, or in the game's own part (0..11, 22) with another text than ours ('cache_conflict'; past 22 since 2026-12-27 written again),",
     "'gave' and 'gaveName' (2.2.0 SPARE: the list was full, that record gave its place: stay_on.spare);",
+    "Entries 0..11 and 22 are never written; entries past 22 of another piece are never written over; one of this very piece",
+    "(a record of ours in any of its texts, _ours: the game re-sorts the hide lists when it saves; since 2026-12-27 any text) is kept or",
+    "VEST_SLOT = '9fd13851'",
     "THEIRS, THEIRS_LAST = ('9925c067', 'd49a5421', 'aa762282', '7a4cdfc3'), ('bcc9a791',)",
     "_ANY = {}"
    ]
@@ -15905,6 +16141,24 @@
     "'allow' (the place's \"costume pieces\" switch has to be on for the rest), 2026-12-23."
    ]
   ],
+  "player_world.py": [
+   [
+    "PARTS = ('repair', 'levels', 'lineUp', 'time', 'teleport', 'contacts', 'news', 'intros', 'missables', 'weapons')",
+    "'contacts': _contacts, 'news': _news, 'intros': _intros, 'missables': _missables, 'weapons': _weapons}"
+   ],
+   [
+    "'armourOff': ['lucia'|'jason', ...]                the body armour of the shops out (ARMOUR OFF below)",
+    "ARMOUR OFF (2026-12-27, Trial; R3X on Discord: \"the outfit that has the modded vest takes it off\"). Save Garage's \"Remove body armour\" (player.py",
+    "removeVest, items.py remove_vests, tested by players on a PS5: his issues 95 and 778): every vest of the shops out of the wardrobe and the",
+    "lockers, the armour points 0, as a save from before the first vest. Why it helps a modded vest: the game looks after one body armour by itself",
+    "(it puts that one on and takes another one off: his notes VEST TIP and ARMOUR TIP); without one it has nothing to put there. That it then",
+    "leaves the modded vest alone is what one player's report says the other way round (buying armour took the sheriff's vest off), not a test.",
+    "A vest no shop sells that is worn stays on: only the shops' vests go.",
+    "PARTS = ('repair', 'levels', 'lineUp', 'time', 'teleport', 'contacts', 'news', 'intros', 'missables', 'weapons', 'armourOff')",
+    "LOOKS = 0x9653b39d",
+    "'contacts': _contacts, 'news': _news, 'intros': _intros, 'missables': _missables, 'weapons': _weapons, 'armourOff': _armour_off}"
+   ]
+  ],
   "share_route.py": [
    [
     "AXNPC1, OUR LOOK CODE (made in the Look builder, ui/look-builder.js npcMake / npcRead; ported here so the engine can tell a pasted",
@@ -15918,6 +16172,7 @@
     "link of six.mics.dev: engine/anypiece.py)                                    'c', 'way', 'use'}], 'model', 'pic', 'way', 'use', ...}",
     "XONPC1, OUR LOOK CODE (AXNPC1 until 2.2.1: the same bits, both are read; made in the Look builder, ui/look-builder.js npcMake / npcRead; ported here so the engine can tell a pasted",
     "look and check it): after 'XONPC1-' bits, highest first, 5 a letter in Crockford's base 32 (no I, L, O, U; small letters and",
+    "import modkitlook",
     "AX_HEAD = re.compile(r'(?<![A-Za-z0-9_/-])(?:AX|X[O0])NPC(\\d{1,3})-', re.I)",
     "AX_CODE = re.compile(r'(?:AX|X[O0])NPC(\\d{1,3})-([0-9A-Za-z-]+)', re.I)",
     "ID_ONLY = re.compile(r'(?:0[xX])?[0-9a-fA-F]{8}')"

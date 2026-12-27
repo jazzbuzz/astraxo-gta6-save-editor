@@ -1776,13 +1776,16 @@ def part3_app(path):
         return 'none', made[0][0] if len(made) == 1 else None
 
     def wrote(save, picks):
-        """What Prepare writes for these looks: exactly what characters.apply() makes, and then (2.2.0) of the characters with a new look the
+        """What Prepare writes for these looks: exactly what characters.apply() makes, and then (2.2.0) of the characters picked the
         body-shape kits without a drawing record (stay_on.lean, app._stay_lean) and the drawing records in the order a save in the game
-        keeps (stay_on.order); test_stay_on.py checks both. Back is apply() alone. 2.4.1: and at the very end whoever wears somebody else is
+        keeps (stay_on.order); test_stay_on.py checks both. Back from a kept copy is apply() alone, byte for byte (whole, below: nothing of ours is in
+        use then); without one the look the game starts with goes on with its own records, and since 2026-12-27 those get the safe places too (stay_on.py THE
+        FOUND HATS: until then they stood where the next hats found go). 2.4.1: and at the very end whoever wears somebody else is
         clean (clean_on.py, app._clean_on; test_clean_on.py checks it)."""
-        out = C.apply(save, picks)
-        who = sorted({x['inv'] for x in picks if x.get('look') != 'own'})
-        data = SO.order(SO.lean(out[0], who)[0], who)[0] if who else out[0]
+        base, moved = SO.gather(save)                  # (a look put on before has pieces in the glasses' places too: the writers see them past 22, app._stay_lift)
+        out = C.apply(base, picks)
+        who = sorted({x['inv'] for x in picks})
+        data = SO.scatter(SO.order(SO.lean(out[0], who)[0], who)[0], moved, [n for n in (0, 1) if n not in who])
         return (CO.apply(save, data)[0], *out[1:])
 
     def home(got, start=None, by=None):

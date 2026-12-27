@@ -56,7 +56,9 @@
   const genKey = () => xbOn() && copy().generateXb ? 'generateXb' : selected === LIB ? 'barSaveOver' : 'generate';
   const t = key => copy()[key === 'generate' ? genKey() : key];
   const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const money = value => Number(value).toLocaleString('en-US');
+  // 2026-12-27 SMOOTH: 1234567 -> 1,234,567 is asked for thousands of times a click, mostly for the same numbers: each is written once
+  const moneyWas = new Map(), money = value => { const n = Number(value); if (!Number.isSafeInteger(n) || n === 0) return n.toLocaleString('en-US');
+    let s = moneyWas.get(n); if (s === undefined) { if (moneyWas.size > 20000) moneyWas.clear(); moneyWas.set(n, s = n.toLocaleString('en-US')); } return s; };
   const running = () => state?.job?.status === 'running';
   const blocked = () => exited || quitting || pending || offline || running() || (state?.network?.ok !== true && !xbOn());   // Xbox: no GarlicSaves needed
   const xbOn = () => !!window.XboxFlow?.on(state, PHONE);   // Xbox (Trial, ui/xbox.js): Xbox chosen in the left menu (Windows, not the phone)
@@ -185,9 +187,14 @@
     const raw = String(value).replace(/,/g,'');
     return /^\d+$/.test(raw) && Number(raw) <= 2147483647 ? Number(raw) : null;   // per-item caps are applied in getChanges and by the engine
   }
+  const changeWas = new WeakMap(); let changesHeld = false, changesNow = null;      // (held: while the edit page's text is put together nothing changes, and seven places ask for the list: editView)
   function getChanges() {
+    if (changesNow) return changesNow;
     // 2026-12-11: an amount nobody touched is no change, also when the save holds more than `max` (a bank with stuck money can)
-    return (currentSlot()?.items || []).map(i=>{ const d = draft[itemKey(i)], v = d === money(i.value) ? i.value : parseAmount(d), top = capOf(i); return {...i,newValue:v === null ? null : v === i.value ? v : Math.min(v, top ?? v)}; });
+    // 2026-12-27 SMOOTH: seven places ask for this list at every drawing; a row whose box and cap are as they were is the one made then
+    const L = (currentSlot()?.items || []).map(i=>{ const d = draft[itemKey(i)], top = capOf(i), was = changeWas.get(i); if (was && was.d === d && was.top === top && was.value === i.value) return was.row;
+      const v = d === money(i.value) ? i.value : parseAmount(d), row = {...i,newValue:v === null ? null : v === i.value ? v : Math.min(v, top ?? v)}; changeWas.set(i, {d, top, value:i.value, row}); return row; });
+    if (changesHeld) changesNow = L; return L;
   }
   // 2026-12-12 (the owner's PS5 test: "i dont have both of them in the app"): on a full phone list he took 3 cars out (Remove)
   // and added 2 by code; Prepare sent the 3 out and no car in. The phone list's row max is its room BEFORE the changes (engine
@@ -223,7 +230,7 @@
   // Review, the bar and this can never disagree. The old rules below stay only for a page without that file
   let PC = null, reviewDemoDone = false;
   const REVIEW_DEMO = MOCK && new URLSearchParams(location.search).get('review') === '1';   // the demo of the Review: ?mock=1&review=1 (reviewDemo)
-  function canPatch() { if (PC) return !PC.stops().length; if (upOld() ||window.OutfitStudio?.blocked?.().length || window.OutfitStudio?.busy?.()) return false; const changes = getChanges(), oe = oeCount() + pkCount() + ttCount() + bbCount() + cxCount() + trCount() + rdCount() + tkCount() + pwCount() + nwCount() + mwCount() + ndCount() + lwCount() > 0; return (changes.length > 0 || oe) && changes.every(i=>i.newValue !== null) && (changes.some(i=>i.newValue !== i.value || keepsRow(i)) || !!tuneRow() || oe) && !catBlock(); }
+  function canPatch() { if (PC) return !PC.stops().length; if (upOld() ||window.OutfitStudio?.blocked?.().length || window.OutfitStudio?.busy?.()) return false; const changes = getChanges(), oe = oeCount() + pkCount() + ttCount() + bbCount() + cxCount() + trCount() + rdCount() + tkCount() + pwCount() + nwCount() + mwCount() + koCount() + ndCount() + lwCount() > 0; return (changes.length > 0 || oe) && changes.every(i=>i.newValue !== null) && (changes.some(i=>i.newValue !== i.value || keepsRow(i)) || !!tuneRow() || oe) && !catBlock(); }
   const prepBtn = (label, action, tip = '') => prepOn ? button(t('atPreparing'), action, 'primary busy', true, 'aria-busy="true"') : button(label, action, 'primary', blocked() || !patchReady(), tip ? `title="${esc(tip)}"` : '');   // 2026-12-23 ONE PRESS
   const patchReady = () => canPatch() || !!window.LookBuilder?.waits?.();   // 2026-12-23: a pick of the last moment in the Character Studio: Prepare takes it along
   function button(label, action, style = '', disabled = false, extra = '') {
@@ -326,7 +333,7 @@
     const open = openDd === id && !disabled, sel = options.find(o=>o.value === value) || options[0] || {title:'—'};
     const badge = o => o.badge ? `<span class="tag ${o.badgeClass || ''}">${esc(o.badge)}</span>` : '';
     const body = o => `<span class="dd-value"><span class="dd-title ${o.titleClass || ''}">${esc(o.title)}</span>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span>`;
-    return `<div class="dd ${open ? 'open' : ''} ${id === 'account' || id === 'save' ? 'dd-hot' : ''}"><span class="dd-label">${esc(label)}</span><button type="button" class="dd-toggle" id="dd-${id}" data-action="ddToggle" data-dd="${id}" data-value="${esc(sel.value ?? '')}" aria-haspopup="listbox" aria-expanded="${open}" ${disabled ? 'disabled' : ''}>${body(sel)}${badge(sel)}${icon('chevron','dd-chevron')}</button>${open ? `<ul class="dd-menu ${ddAnim === id ? 'anim' : ''}" role="listbox" aria-label="${esc(label)}">${options.map((o,i)=>`<li role="option" aria-selected="${o.value === value}"${o.star ? ' class="dd-starrow"' : ''}><button type="button" class="dd-option" id="dd-${id}-${i}" data-action="${action}" data-value="${esc(o.value)}" ${o.disabled ? 'disabled' : ''}>${body(o)}${badge(o)}${o.star ? '<span class="dd-star-gap" aria-hidden="true"></span>' : ''}${o.value === value ? icon('check','dd-check') : ''}</button>${o.star ? `<button type="button" class="dd-star${o.star.on ? ' on' : ''}" data-action="ddStar" data-value="${esc(o.value)}" aria-pressed="${!!o.star.on}" aria-label="${esc(o.star.label)}" title="${esc(o.star.label)}">${o.star.on ? '★' : '☆'}</button>` : ''}</li>`).join('')}</ul>` : ''}</div>`;
+    return `<div class="dd ${open ? 'open' : ''} ${id === 'account' || id === 'save' ? 'dd-hot' : ''}"><span class="dd-label">${esc(label)}</span><button type="button" class="dd-toggle" id="dd-${id}" data-action="ddToggle" data-dd="${id}" data-value="${esc(sel.value ?? '')}" aria-haspopup="listbox" aria-expanded="${open}" ${disabled ? 'disabled' : ''}>${id === 'account' || id === 'save' ? '<i class="dd-ring" aria-hidden="true"></i>' : ''}${body(sel)}${badge(sel)}${icon('chevron','dd-chevron')}</button>${open ? `<ul class="dd-menu ${ddAnim === id ? 'anim' : ''}" role="listbox" aria-label="${esc(label)}">${options.map((o,i)=>`<li role="option" aria-selected="${o.value === value}"${o.star ? ' class="dd-starrow"' : ''}><button type="button" class="dd-option" id="dd-${id}-${i}" data-action="${action}" data-value="${esc(o.value)}" ${o.disabled ? 'disabled' : ''}>${body(o)}${badge(o)}${o.star ? '<span class="dd-star-gap" aria-hidden="true"></span>' : ''}${o.value === value ? icon('check','dd-check') : ''}</button>${o.star ? `<button type="button" class="dd-star${o.star.on ? ' on' : ''}" data-action="ddStar" data-value="${esc(o.value)}" aria-pressed="${!!o.star.on}" aria-label="${esc(o.star.label)}" title="${esc(o.star.label)}">${o.star.on ? '★' : '☆'}</button>` : ''}</li>`).join('')}</ul>` : ''}</div>`;
   }
   // 2026-12-04, the owner: a save can get its own name and a star, in this tool only (the game never sees them).
   // Kept in this browser/PC (localStorage), per PSN user and save file.
@@ -440,7 +447,7 @@
     return ['wardrobe','fog','gun','ammotypes','health','armour','focus','relationship','record','clean','collect','carfix','phonefix','garagemove','gangops','tracker','variants','goldcamo','medals','properties','upgrades','profile','rellock','named','uniquecars','stunts','waink','activities','fishing','explore','playas','characters'].includes(item.kind) ? item.name : item.kind === 'car' ? `Car: ${item.name}` : item.kind === 'ammo' ? `Ammo: ${item.name}` : item.kind === 'skill' ? `Skill: ${item.name} (max 100)` : t(item.kind in {bank:1,cash:1,savings:1} ? item.kind : 'other');
   }
   // 0.4.0 kinds (and 'outfit', now Tattoo): their labels are translated; the 0.3.x ones stay as they were
-  const NEW_KIND_LABEL = {phonecars:'kindPhone',gunkits:'kindKits',presets:'kindPresets',outfitwear:'kindWear',garments:'kindGarments',outfit:'kindTattoo',doctor:'docKind',characters:'kindCharacters',maskwheel:'mwKind',
+  const NEW_KIND_LABEL = {keepon:'koKind',phonecars:'kindPhone',gunkits:'kindKits',presets:'kindPresets',outfitwear:'kindWear',garments:'kindGarments',outfit:'kindTattoo',doctor:'docKind',characters:'kindCharacters',maskwheel:'mwKind',
     cosmetics:'kindCosmetics',npcdress:'kindNpcDress',wearnow:'kindWearNow',parts:'kindParts',npcwear:'nwTab',gameoutfits:'kindGameOutfits'};   // 2026-12-23 APPTEXT (2026-12-24 gameoutfits: the game's own outfits, ui/look-builder.locales.js): every kind _patch_one logs has a word in the History (selftest: kindsChecks)
   NEW_KIND_LABEL.npcwear = 'nwKind';   // 2026-12-16 Clothes of characters (ui/npcwear.locales.js)
   NEW_KIND_LABEL.npcdress = 'ndKind';   // 2.1.8 Wear now over a look (Trial)
@@ -1942,6 +1949,7 @@
     else if (state.readyToUpload) c = ['upload', ...T('atDelT','atDel',{button:t('upload')})];
     else c = changeCount() ? ['edit', ...T('xbCoachReviewT','xbCoachReview')] : ['bolt', ...T('xbCoachPickT','xbCoachPick')];
     if (xbOn() && !activeError()) c = window.XboxFlow.coach(xboxHost());   // Xbox (Trial): its own next step
+    if (['pcsave','pcsaved'].includes(view) && !running() && !shownError()) c = null;   // 2026-12-27 Save to PC: its page says itself what is next
     if (!c) return '';
     return `<div class="coach" role="status"><span class="coach-icon">${icon(c[0])}</span><div class="coach-text"><small>${esc(t('atNext'))}</small><strong>${esc(c[1])}</strong>${c[2] ? `<p>${esc(c[2])}</p>` : ''}</div></div>`;
   }
@@ -2362,7 +2370,7 @@
     if (!mods.length || !state.readyToUpload) return '';
     const row = s=>{ const L = saveLabel(s.file), n = (s.changes || []).length, sw = s.swappedFrom;
       const swapTo = sw ? `<p class="swap-upload">${icon('refresh')}<span>${th('atReplaced',{save:`<b>${esc(sw.subtitle || slotLabel(sw.file))}</b>`, who:esc(sw.user || t('atOtherUser'))})}</span></p>` : '';
-      return `<li><span>${icon('save')}<b>${esc(L.name || s.subtitle || slotLabel(s.file))}</b><small>${esc(L.name ? (s.subtitle || slotLabel(s.file)) : slotLabel(s.file))}</small></span><span class="mono">${esc(sw ? t('atSwapped') : prepN[s.file] > 0 ? countText(prepN[s.file]) : n ? tv(n === 1 ? 'atPartOne' : 'atParts', {n:money(n)}) : t('atChanged'))}</span>${swapTo}${wearDone(s)}${skippedLine(s)}${tuneLine(s)}${roomLine(s)}${fitLine(s)}${PC?.lateLine(s.late) || ''}${PC?.lostLine?.(s.notAgain) || ''}${TK?.stayed(s) || ''}</li>`; };
+      return `<li><span>${icon('save')}<b>${esc(L.name || s.subtitle || slotLabel(s.file))}</b><small>${esc(L.name ? (s.subtitle || slotLabel(s.file)) : slotLabel(s.file))}</small></span><span class="mono">${esc(sw ? t('atSwapped') : prepN[s.file] > 0 ? countText(prepN[s.file]) : n ? tv(n === 1 ? 'atPartOne' : 'atParts', {n:money(n)}) : t('atChanged'))}</span>${swapTo}${wearDone(s)}${skippedLine(s)}${tuneLine(s)}${roomLine(s)}${fitLine(s)}${PC?.lateLine(s.late) || ''}${KO?.line(s.keep) || ''}${PC?.lostLine?.(s.notAgain) || ''}${TK?.stayed(s) || ''}</li>`; };
     // 2026-12-23 EDITAGAIN: PS Plus, "load it two times" and why the old save has to go: one press away (Upload complete says the second one again)
     return `<div class="prepared-saves"><div class="ps-head"><strong>${esc(mods.length === 1 ? t('atOneUp') : tv('atManyUp',{n:money(mods.length)}))}</strong>${button(t('atAnother'),'editAgain','small-btn ghost',blocked(),`title="${esc(tv('atAnotherTip',{who:state.user?.name || t('atUser1')}))}"`)}</div><ul>${mods.map(row).join('')}</ul>${moreBox('up-more', [upTwice(), syncTip(), moreLine('trash', t('delWhyMore'))])}</div>`;
   }
@@ -2608,7 +2616,9 @@
   }
   const TIER1 = ['money','weapons','ammo','wardrobe','cars'], TIER2 = [...TIER1,'skills','health','focus'];
   const shortMoney = n => n >= 1e9 ? `$${n / 1e9}B` : `$${n / 1e6}M`;
-  function featureItems(f) { return (currentSlot()?.items || []).filter(i=>f.kinds.includes(i.kind) && (!f.only || i.name === f.only)); }
+  const itemsOf = new WeakMap();      // (2026-12-27 SMOOTH: the rows of a feature, looked up once for each list of rows the engine sends)
+  function featureItems(f) { const L = currentSlot()?.items; if (!L) return []; let M = itemsOf.get(L); if (!M || M.n !== L.length) { itemsOf.set(L, M = new Map()); M.n = L.length; }
+    let got = M.get(f); if (!got) M.set(f, got = L.filter(i=>f.kinds.includes(i.kind) && (!f.only || i.name === f.only))); return got.slice(); }
   function featureOpen(f) {   // can this feature still raise anything in this save?
     if (featureLocked(f)) return false;      // 2026-12-10: a locked Trial row (WAiNK) stays as the save has it
     if (f.id === 'cars') return ((Number(currentSlot()?.garageFree) || 0) > 0 && featureItems(f).some(c=>!c.value)) || !!carFix();
@@ -2865,11 +2875,11 @@
     {id:'radio', icon:'radio', trial:true, get name() { return RD?.name() || ''; }, get hint() { return RD?.hint() || ''; }},
   ];
   let edCat = 'money';
-  const CX = typeof window.CompletionTab === 'function' ? window.CompletionTab({esc, icon, t, tv:(k, v)=>tv(k, v), money, skeleton, render, request, blocked, root, MOCK, lang:()=>lang, file:()=>selected === LIB ? '' : selected}) : null;
+  const CX = typeof window.CompletionTab === 'function' ? window.CompletionTab({esc, icon, t, tv:(k, v)=>tv(k, v), money, skeleton, render, soon:()=>drawSoon(), request, blocked, root, MOCK, lang:()=>lang, file:()=>selected === LIB ? '' : selected}) : null;
   const cxCount = () => CX && selected !== LIB ? CX.count() : 0;
   // 1.2.7 Radio (Trial, ui/radio.js) and "Take out" on the Clothes page (Trial, ui/takeout.js). Each keeps its own picks and
   // words; app.js shows the page, counts the picks and sends body() with the Prepare. Without the file there is no tile, no button
-  const RD = typeof window.RadioTab === 'function' ? window.RadioTab({esc, icon, money, skeleton, render, request, blocked, MOCK, lang:()=>lang, file:()=>selected === LIB ? '' : selected, trial:()=>t('trialTag'), trialTag:()=>t('reviewTrial'), changed:()=>{ syncPicks(); render(); }}) : null;
+  const RD = typeof window.RadioTab === 'function' ? window.RadioTab({esc, icon, money, skeleton, render, soon:()=>drawSoon(), request, blocked, MOCK, lang:()=>lang, file:()=>selected === LIB ? '' : selected, trial:()=>t('trialTag'), trialTag:()=>t('reviewTrial'), changed:()=>{ syncPicks(); render(); }}) : null;
   const rdCount = () => RD && selected !== LIB ? RD.count() : 0;
   const TK = typeof window.TakeOut === 'function' ? window.TakeOut({esc, icon, money, t, tv:(k, v)=>tv(k, v), blocked, who:WHO, lang:()=>lang, trial:()=>t('trialTag'), trialTag:()=>t('reviewTrial'),
     list:n=>selected === LIB ? [] : wardAll(n), now:()=>wardUi.who, find:(n, key)=>clothesFam(n, key), fits:(r, x, q)=>wardFits(r, x, q), view:()=>wardView(wardUi.who, wardUi.data[wardKey(wardUi.who)] || []),
@@ -2878,12 +2888,12 @@
     paint:(el, whole)=>{ syncPicks(); if (whole) paintClothes(); else paintCard(el); }, pop:el=>clothesPop(el)}) : null;
   const tkCount = () => TK && selected !== LIB ? TK.lines() : 0;
   // 1.2.7 Player & World (Trial): ui/player-page.js; its picks go as /api/patch's 'player'. Not in a library copy
-  const PW = typeof window.PlayerPage === 'function' ? window.PlayerPage({esc, icon, t, tv:(k, v)=>tv(k, v), money, skeleton, render, request, blocked, root, MOCK, lang:()=>lang, file:()=>selected === LIB ? '' : selected}) : null;
+  const PW = typeof window.PlayerPage === 'function' ? window.PlayerPage({esc, icon, t, tv:(k, v)=>tv(k, v), money, skeleton, render, soon:()=>drawSoon(), request, blocked, root, MOCK, lang:()=>lang, file:()=>selected === LIB ? '' : selected}) : null;
   const pwCount = () => PW && selected !== LIB ? PW.count() : 0;
   // 2026-12-16 Clothes of characters (Trial, ui/npcwear.js, VIce Studio's way): its code card and its picks ('npcWear'); 2.1.9 NPC
   // clothes: its own Wardrobe tab (the category 'npcclothes', NW.pane()), the Clothes page's group opens it (go). pic: a piece's
   // picture the Clothes page's way (our own, else Save Garage's where the build shows them, else the group's icon)
-  const NW = typeof window.NpcWearTab === 'function' ? window.NpcWearTab({esc, icon, t, tv:(k, v)=>tv(k, v), render, request, blocked, MOCK, errorText:e=>errorText(e),
+  const NW = typeof window.NpcWearTab === 'function' ? window.NpcWearTab({esc, icon, t, tv:(k, v)=>tv(k, v), render, soon:()=>drawSoon(), request, blocked, MOCK, errorText:e=>errorText(e),
     shown:()=>edCat === 'clothing' || edCat === 'npcclothes', file:()=>selected === LIB ? '' : selected, face:n=>face(n), who:()=>wardUi.who,
     fixed:()=>csLive() ? (window.LookBuilder?._state?.n === 1 ? 1 : 0) : null,   // 2026-12-23 BRIDGE (OLD-2): the studio's person
     fig:(n, kits, name)=>{ if (!csLive()) return false; void figPieces(n, kits, name); return true; }, onFig:(n, kit)=>csLive() ? window.LookBuilder.wears(lbHere(), n, kit) : null,   // 2026-12-23 BRIDGE: the studio's figure
@@ -2939,7 +2949,9 @@
       copy:async text=>{ try { await shareCopy(text); return true; } catch { return false; } }},   // (2026-12-24 rule 14: only our codes)
     wear:(n, use, item)=>window.LookBuilder?.take ? window.LookBuilder.take(lbHost(), n, use, item) : {ok:false}, who:()=>window.LookBuilder?._state?.n === 1 ? 1 : 0}) : null;
   // 2026-12-16 Mask wheel (Trial): mascot heads and masks on the item wheel (ui/maskwheel.js), a block under the Outfits page
-  const MW = typeof window.MaskWheel === 'function' ? window.MaskWheel({esc, t, tv:(k, v)=>tv(k, v), render, request, MOCK, file:()=>selected === LIB ? '' : selected}) : null, mwCount = () => MW ? MW.count() : 0;
+  const MW = typeof window.MaskWheel === 'function' ? window.MaskWheel({esc, t, tv:(k, v)=>tv(k, v), render, soon:()=>drawSoon(), request, MOCK, file:()=>selected === LIB ? '' : selected}) : null, mwCount = () => MW ? MW.count() : 0;
+  // 2026-12-27 Keep it on (Trial): no hat or glasses picked up in the game pushes a modded piece out (ui/keep-on.js); body: into every Prepare with a look or clothes
+  const KO = typeof window.KeepOn === 'function' ? window.KeepOn({esc, t, tv:(k, v)=>tv(k, v), icon, button, blocked, who:WHO, render, soon:()=>drawSoon(), request, MOCK, file:()=>selected === LIB ? '' : selected}) : null, koCount = () => KO ? KO.count() : 0;
   // 2026-12-11 Characters (Trial): ui/characters.js and its pictures were in the owner's build only (every build has them
   // since 1.0.5), so index.html does not name the file. It is asked for when the engine sends the looks (state.characters):
   // a build without it shows no tile and asks for nothing. If it does not come, there is no tile either.
@@ -2959,7 +2971,7 @@
     if (typeof window.CharactersTab === 'function') {
       CH = window.CharactersTab({esc, icon, face, who:WHO, blocked, turn:n=>{ if (!csMenu || !CS_CATS.has(edCat)) return false; csWho(n); return true; }, wearsNow:n=>selected !== LIB && window.LookBuilder?.api?.theirs?.(n) !== false ? LW?.get(n)?.on?.length || 0 : 0,   /* (2026-12-24: only when the clothes are that person's) */ lookSay:(n, name, k)=>tv(k > 0 ? 'fxLookWith' : 'fxLookWithout', {who:WHO[n], name, n:k, all:k}), withSay:(n, k)=>tv('fxWithN', {n:k, all:k}),   // 2026-12-22 the Review's line of a person with the clothes that come along
         lang:()=>lang, trial:()=>t('trialTag'), trialTag:()=>t('reviewTrial'), looks:chLooks, folk:()=>state?.characters?.crowd || chFolk, body:chBodyTable, redraw:()=>render(),
-        row:n=>rowOf('characters', n), kept:n=>state?.characters?.kept?.[selected]?.[n] || null, marks:n=>!!state?.characters?.marks?.[selected]?.[n], slotName:slotLabel, seen:f=>PIC_SEEN.has(f),
+        keepNote:n=>selected !== LIB && KO?.note(n) || '', row:n=>rowOf('characters', n), kept:n=>state?.characters?.kept?.[selected]?.[n] || null, marks:n=>!!state?.characters?.marks?.[selected]?.[n], slotName:slotLabel, seen:f=>PIC_SEEN.has(f),
         hold:lookKeep, release:lookBack, held:n=>!!lookKept[n], changed:()=>{ syncPicks(); render(); }, request:(a, b)=>request(a, b),
         dress:(n, id, o)=>window.LookBuilder?.take ? window.LookBuilder.take(lbHost(), n, 'person', {...o, look:id}) : null});   // (2026-12-22 Dress this character)   // (2026-12-22: the search asks npc_card {find} for a typed code)
       return;
@@ -3018,9 +3030,9 @@
   // own writers: Characters' pick (CH), the Hair editor's basket (basket.hair) and one outfit through the Outfits page's rules (as Share codes)
   const lbWord = k => String(window.LookBuilder?.words?.(lang)[k] || '');   // 2026-12-22 HOOK (WORDS): in the page's language
   function lbHost() {
-    return {MOCK, esc, icon, face, who:WHO, lang:()=>lang, t, tv, blocked, render, toast, request, selected:()=>selected, trial:()=>t('trialTag'), owner:()=>pol()?.owner === true,
+    return {MOCK, esc, icon, face, who:WHO, lang:()=>lang, t, tv, blocked, render, soon:(all = false)=>drawSoon(all ? null : lbPaint), toast, request, selected:()=>selected, trial:()=>t('trialTag'), owner:()=>pol()?.owner === true,
       find:sel=>root.querySelector(sel), picBox, sgPic, demo:n=>window.SaveDemoOutfitStudio(n, true),
-      barber:()=>aux.barber?.for === selected ? aux.barber : null, loadBarber:()=>aux.barber?.loading ? aux.barber.wait : loadBarber().then(()=>{ if (edCat === 'lookbuilder' && !lbPaint()) render(); }),
+      barber:()=>aux.barber?.for === selected ? aux.barber : null, loadBarber:()=>aux.barber?.loading ? aux.barber.wait : loadBarber().then(()=>{ if (edCat === 'lookbuilder') drawSoon(lbPaint); }),
       hairOver:(n, id, npc)=>bbOver(aux.barber?.data, n, id, npc),   // 2.2.0 the hair data as a look of the draft has it
       hairPic:(o, kind)=>bbPic(aux.barber?.data || {}, o, kind), hair:n=>basket.hair[n], hairSet:(n, kind, id)=>{ if (id) basket.hair[n].set(kind, id); else basket.hair[n].delete(kind); syncPicks(); },
       ch:()=>CH, chLooks:()=>chLooks(), oedit:basket.oedit, oeState:()=>aux.oedit, oeLoad:loadOedit,
@@ -3046,6 +3058,7 @@
       clash:n=>{ const b = csLive() ? (PC?.stops?.() || []).find(x=>x.from === 'engine' && (x.who == null || x.who === n || x.who === WHO_ID[n])) : null;   // 2026-12-23 BRIDGE: the quiet check's refusal for n
         return b ? {text:b.text || '', fix:b.fx && window.FixIt ? window.FixIt.button(b.fx.code, b.fx.data, fxHost()) : ''} : null; },
       late:n=>csLive() ? PC?.lateNow?.(n) || [] : [],   // ... and what may come off after the next save in the game (#9), with its button
+      keepNote:n=>selected !== LIB && KO?.note(n) || '',   // 2026-12-27 Keep it on: the modded pieces of the save as it is, and the button that makes them stay
       fixes:()=>PC ? PC.stops().filter(b=>b.key !== 'nothing' && !b.wait).length : 0,   // 2026-12-23 BRIDGE (ROUND5 B2): what the Review has to fix
       open:()=>openCategory('lookbuilder'), bar:()=>refreshBar(), openBody:n=>{ window.BodyPage?.side?.(n); openCategory('bodyed'); },   // 2026-12-23 every pick counts at once; the Body Sliders on the same character
       upOld:()=>upOld(), sentAgain, tipPaste:text=>{ void XT?.paste(text); },
@@ -3846,7 +3859,11 @@
   const bothWords = (table, key) => [window.UI_COPY.en[table]?.[key], copy()[table]?.[key]];
   // The lists read for this save, by save, policy and kind (the engine's answer as it is).
   const cat = {data:{},loading:{},error:{}};
-  const catKey = (kind, inv) => [draftVersion, catVersion(), JSON.stringify(pol()), kind, kind === 'vehicles' ? 0 : inv].join('|');
+  // 2026-12-27 SMOOTH: the policy as text, made once for each policy the engine sends (it was made anew for every list asked for, hundreds of times a click)
+  const polTexts = new WeakMap(), polText = () => { const p = pol(); if (!p) return 'null'; let s = polTexts.get(p); if (s === undefined) polTexts.set(p, s = JSON.stringify(p)); return s; };
+  let catFor = [], catKeys = new Map();      // (the key holds the whole save's rows and the policy as text: put together once, not hundreds of times a click)
+  const catKey = (kind, inv) => { const v = catVersion(), p = polText(), k = kind + '|' + (kind === 'vehicles' ? 0 : inv); if (catFor[0] !== draftVersion || catFor[1] !== v || catFor[2] !== p) { catFor = [draftVersion, v, p]; catKeys = new Map(); }
+    let s = catKeys.get(k); if (s === undefined) catKeys.set(k, s = [draftVersion, v, p, k].join('|')); return s; };
   const catGet = (kind, inv = 0) => cat.data[catKey(kind, inv)] || null;
   // 0.8.9: the engine sends every list of car parts once (neon_vehicles.pack_studio); each car gets its full studio back here,
   // so the rest of the page reads studio.mods as before. An answer without the shared lists (the demo) stays as it is.
@@ -3874,14 +3891,14 @@
     const key = catKey(kind, inv);
     if (cat.loading[key]) return cat.loading[key];   // 2026-12-11: being read already: who asks waits for it too (a pasted car said "no phone car list" meanwhile)
     if (!force && (cat.data[key] || cat.error[key])) return;
-    let done; cat.loading[key] = new Promise(r=>{ done = r; }); delete cat.error[key]; render();
+    let done; cat.loading[key] = new Promise(r=>{ done = r; }); delete cat.error[key]; drawSoon();
     try {
       const data = MOCK ? window.SaveDemo.catalog(kind, inv, scenario, state.policy) : await request('catalog',{slot:selected,kind,inv:kind === 'vehicles' ? 0 : inv});
       if (!data || typeof data !== 'object' || data.kind !== kind) throw {code:'catalog_missing'};   // ok false is an answer too: its why is shown
       cat.data[key] = kind === 'vehicles' ? unpackCatalog(data) : data;
     } catch (error) { cat.error[key] = String(error?.code || 'request_failed'); }
     delete cat.loading[key]; done();
-    render();
+    drawSoon();
   }
   function loadOpenTab() {               // the tab that is open, when the Unlocks chapter comes into view
     if (window.LiteMode?.on?.() && !CATS.find(x=>x.id === edCat)?.tabs?.length) return;   // 2026-12-25 Lite mode: a page without such lists (Custom Build, Body sliders ...) does not load the cars behind it
@@ -3940,7 +3957,7 @@
     aux.oedit = null; aux.pocket = null; aux.tattoos = null; tatUi.q = ''; aux.barber = null; bbUi.q = ''; window.LookParts?.reset(); basket.trophies.clear(); aux.trophies = null;
     wardUi.code = {key:'',hex:'',n:0,res:null,loading:false,err:'',slot:''}; wardUi.f = ''; wardUi.pop = null;
     gunUi.kit = null;
-    CX?.clear(); CH?.clear(); RD?.clear(); TK?.clear(); PW?.clear(); MW?.clear(); window.BodyPage?.reset(); window.LookBuilder?.reset();   // 2026-12-10 Completion, 2026-12-11 Characters, 1.2.7 Radio, the clothes taken out, Player & World and 2026-12-16 Mask wheel: their picks go with the others
+    CX?.clear(); CH?.clear(); RD?.clear(); TK?.clear(); PW?.clear(); MW?.clear(); KO?.clear(); window.BodyPage?.reset(); window.LookBuilder?.reset();   // 2026-12-10 Completion, 2026-12-11 Characters, 1.2.7 Radio, the clothes taken out, Player & World and 2026-12-16 Mask wheel: their picks go with the others
     NW?.reset();   // 2026-12-16 Clothes of characters: its picks go too, and what it read of the save is read again
     LW?.reset();   // 2.2.0 Wear it now
     AP?.reset(); XT?.reset();   // 2026-12-21 Paste anything: what it found belongs to the save before
@@ -5538,7 +5555,7 @@
     await null;
     try { aux.pocket = {loading:false, error:'', for:selected, data:MOCK ? window.SaveDemo.pocket() : await request('pocket',{slot:selected})}; }
     catch (error) { aux.pocket = {loading:false, for:selected, data:null, error:error.detail || error.code || String(error)}; }
-    render();
+    drawSoon();
   }
   function pocketBox(n) {
     if (selected === LIB) return '';
@@ -5605,7 +5622,7 @@
       if (!(wardUi.data[key] || []).some(x=>x.group || x.name)) for (const x of wardUi.data[key] || []) x.group = WARD_CAT[x.cat] || 'other';   // 2026-12-11: an engine without names: the same page, the pieces by their category
     } catch (error) { if (!mine()) return done(); wardUi.error = copy().errors[error.code] || error.detail || error.code || t('wardFailed'); }
     delete wardUi.runs[key]; if (wardUi.loading === key) wardUi.loading = '';
-    done(); render();
+    done(); drawSoon();
   }
   // A piece can be picked when the character lacks it; a garment the 0.3.x list lacks only when the garments kind is
   // released (its row exists), and a trial one only while trials are open.
@@ -6111,7 +6128,11 @@
       editAgain:()=>editAgain, changeCount:()=>changeCount(), when:n=>gameTime(n), stage:s=>copy().stages?.[s] || '',
       perform:(a, b)=>perform(a, b), request:(a, b)=>request(a, b), setState:next=>acceptState(next),
       toEdit:again=>{ view = ''; openDd = ''; pickConsole = false; editAgain = !!again && !!state?.readyToUpload; render(); },
-      leaveViews:()=>{ view = ''; openDd = ''; pickConsole = false; editAgain = false; }};
+      leaveViews:()=>{ view = ''; openDd = ''; pickConsole = false; editAgain = false; },
+      // 2026-12-27 Save to PC (Trial, ui/pccopy.js): the save shown on Edit save, PS5 or Xbox chosen, another page, Save Swap with a save picked,
+      // and prepThen: the changes waiting are prepared, then it goes on
+      slot:()=>currentSlot() || null, plat:p=>{ window.XboxFlow?.action('xbPlat', {dataset:{plat:p}}, xboxHost()); },
+      toView:v=>{ view = v; openDd = ''; if (v === 'mysaves') window.MySaves?.open(mysavesHost()); render(); }, swapPick:id=>mysavesHost().swapPick(id), prepThen};
   }
   // 2.1.12 Choose your console (ui/consolepick.js): what the start screen gets of this page. pick: the very click of the left
   // menu's PS5 / Xbox switch (XboxFlow's xbPlat), so both ways choose the same way
@@ -6125,6 +6146,7 @@
       when:n=>gameTime(n), day:n=>Number(n) > 0 ? cmTime(n) : '', near:n=>nearTime(n), err:code=>copy().errors?.[code] || '', kind:k=>kindLabel(k),
       request:(a, b)=>request(a, b), perform:(a, b)=>perform(a, b), scenario:id=>setScenario(id), leaveOk:again=>{ if (leavePass || !leaveCount()) return true; leaveOk(null, ()=>{ leavePass = true; try { again?.(); } finally { leavePass = false; } }); return false; }, find:s=>root.querySelector(s),
       nav:where=>{ openDd = ''; if (where === 'mysaves' || where === 'libedit') view = where; else { view = ''; editFirst = true; editAgain = where === 'edit' && !!state?.readyToUpload; } },   // 2.1.11: libedit, editFirst
+      pcAt:async at=>!!await window.PcCopyFlow?.openAt?.(xboxHost(), at),   // 2026-12-27: "Open a save file" with a save of the PC game: its list (ui/pccopy.js)
       fresh:()=>{ draftVersion = ''; sentDrop = false; },   // 2026-12-23 EDITAGAIN: a kept save was opened: the page takes it as it is, 0 changes (a copy that is the same as the save before kept the old picks: "throw away" threw nothing away)
       download:()=>{ view = ''; editAgain = false; void perform('download'); },
       swapPick:(id, user)=>{ view = ''; editAgain = false; openDd = ''; swapOpen = true; swap.multi = false; swap.tab = ''; swap.older = false; if (user) swap.user = user; swap.pick = id; render();
@@ -6155,7 +6177,7 @@
       studio:n=>window.OutfitStudio?.embed?.(studioHost(), n) || '', canShow:()=>selected !== LIB && typeof window.OutfitStudio?.show === 'function', showIn:(n, look)=>window.OutfitStudio?.show?.(n, look),
       oe:{pieceName:(n, id)=>{ const c = (aux.oedit?.data?.characters || [])[n], x = c && oeInfo(c).get(id); return x ? oeName(x, id) : null; }, labelName:(n, hash)=>{ const c = (aux.oedit?.data?.characters || [])[n]; return c ? oeLabelName(c, hash) : ''; }, load:loadOedit, state:()=>aux.oedit, set:oeSet},
       garage:garageHost, ask:async (route, body)=>MOCK ? ozDemo[route](body) : request(route, body), codeError:code=>t('shcErr_' + code) || tv('shcErrOther',{code}),
-      loadCars:()=>loadCatalog('vehicles'), addCar:shareAddCar, carIn:p=>{ const [id, x] = String(p).split('|x='); return basket.veh.has(id) && studio.get(id)?.x === x; }, carOut:p=>{ const id = String(p).split('|')[0]; dropShared(id); basket.veh.delete(id); },
+      loadCars:(again = false)=>loadCatalog('vehicles', 0, again && !vehCat()), addCar:shareAddCar, carIn:p=>{ const [id, x] = String(p).split('|x='); return basket.veh.has(id) && studio.get(id)?.x === x; }, carOut:p=>{ const id = String(p).split('|')[0]; dropShared(id); basket.veh.delete(id); },
       openOutfit:async (r, at, still)=>{ if (!hasOutfits()) return false; openCategory('outfits'); return window.OutfitsPage.openCode(outfitsHost(), r, at, still); },
       canMake:()=>hasOutfits() && !!window.OutfitStudio?.paste, openPiece:code=>{ if (selected !== LIB) window.OutfitStudio.paste(code); window.OutfitsPage.goMake(); openCategory('outfits'); },
       // 2026-12-12 (audit): how to wear a new outfit in the game; "Wear now" shown off with why, and that another look stays
@@ -6315,7 +6337,7 @@
       find:sel=>root.querySelector(sel), copy:shareCopy, oedit:basket.oedit, oeState:()=>aux.oedit, oeLoad:loadOedit, slotName,
       freePlace:async n=>{ if (!hasOutfits()) return undefined; await loadCatalog('outfits', n); return window.OutfitsPage.freeSpot(outfitsHost(), n); },
       putOutfit:(n, s, next)=>{ if (hasOutfits()) return window.OutfitsPage.put(outfitsHost(), n, s, next); oeSet(n, s, next); return ''; },
-      cars:myCars, loadCars:()=>loadCatalog('vehicles'), addCar:shareAddCar,
+      cars:myCars, loadCars:(again = false)=>loadCatalog('vehicles', 0, again && !vehCat()), addCar:shareAddCar,
       carsState:()=>({data:vehCat(), loading:!!cat.loading[vk], error:cat.error[vk] || (!catOk() || !currentSlot() ? 'catalog_missing' : '')}),
       // the tab of its own: pictures and names as the other pages show them, the clipboard (read on a click only), the ways
       // to the tab, to the car list and to an outfit place in the Outfit editor
@@ -6339,15 +6361,18 @@
   // 2.1.21 (the owner, 2026-12-20: a Marshall code said "This save has no phone car list"; then "Add everything ... Who cares?"): a
   // code's car that players report a crash with (isCrash) goes in like any other, marked Trial and "Can crash the game" as in Review;
   // a car that cannot go in for another reason says that reason, never 'phone' (that is only for a save without a phone car list).
+  // 2026-12-27 (a user's picture, a Brigade: "This save has no phone car list to add to"): a car list that could not be read just now said it too, and it was never read
+  // again. It says what it is now, and a press on Add reads it once more (share.js addCar: loadCars(true))
   // sure: kept for share.js's "Add anyway" (no longer asked)
   function shareAddCar(pick, sure = false) {
-    const m = /^([a-z0-9_]{1,64})\|x=((?:[0-9a-f]{8})+)$/.exec(String(pick || ''));
-    if (!m) return 'bad';
+    const m = /^([a-z0-9_]{1,64})\|x=((?:[0-9a-f]{8})+)$/.exec(String(pick || '')), look = m ? null : window.ShareHub?.studioOf?.(String(pick || ''));   // 2026-12-27 Trial: a modkit car's look (its Car Studio choices)
+    if (!m && !look) return 'bad';
     if (blocked()) return 'blocked';
-    const c = (vehCat()?.items || []).find(x=>x.id === m[1]);
-    if (!phoneOpen() || !vehCat()) return 'phone';
+    const c = (vehCat()?.items || []).find(x=>x.id === (m ? m[1] : look.id));
+    if (!vehCat()) return {text:t(currentSlot() ? 'shcErr_catalog_missing' : 'cmNeedSave')};
+    if (!phoneOpen()) return 'phone';
     if (!c) return 'notListed';
-    if (basket.veh.has(c.id)) return studio.get(c.id)?.x === m[2] ? 'already' : 'picked';
+    if (basket.veh.has(c.id)) return (m ? studio.get(c.id)?.x === m[2] : studioPick(c.id) === pick) ? 'already' : 'picked';
     if (c.owned) return 'owned';
     if (c.locked || (isTrial(c) && !trialsOpen())) return 'locked';
     if (c.garage !== null && c.garage !== undefined && garageTicked(c.garage)) return 'garage';
@@ -6356,7 +6381,7 @@
     if (st.left <= 0) return ['full','over','picks'].includes(st.why) ? 'full' : {text:phoneText(st)};
     if (studio.has(c.id) && !studio.get(c.id).x) return 'build';   // your own Car Studio build of this car stays
     const was = studio.get(c.id);
-    studio.set(c.id, {x:m[2]}); studioTick(c, true);           // the owner, 2026-12-20: "Add everything": a code's car on the crash list goes in too (Trial)
+    studio.set(c.id, m ? {x:m[2]} : structuredClone(look.studio)); studioTick(c, true);           // the owner, 2026-12-20: "Add everything": a code's car on the crash list goes in too (Trial)
     if (basket.veh.has(c.id)) return '';
     if (was) studio.set(c.id, was); else studio.delete(c.id);
     return rpCanIn(c) ? 'phone' : 'locked';
@@ -6373,7 +6398,8 @@
   function setParts(own, id, set, now) {
     if (blocked()) return 'blocked';
     const c = vehById(id), key = own ? 'own:' + own : id, was = studio.get(key), on = !!own || basket.veh.has(id);
-    if (!vehCat() || (!on && !phoneOpen())) return 'phone';
+    if (!vehCat()) return {text:t(currentSlot() ? 'shcErr_catalog_missing' : 'cmNeedSave')};
+    if (!on && !phoneOpen()) return 'phone';
     if (!c?.studio) return 'notListed';
     if (own) { const row = myCars().find(x=>x.k === own); if (!row || !ownCopy(c, own)) return 'notListed'; if (repl.has(row.g) || scIsGone(row.g)) return 'leaves'; }
     if (was?.x) return 'shared';                  // a whole shared build goes to the engine alone
@@ -6468,6 +6494,25 @@
     if (!w || !j || Number(j.id) <= w.before || j.status === 'running') return;
     fileWait = null; if (j.kind !== 'patch' || j.status !== 'done') return;
     editAgain = !!state.readyToUpload; fileY = editAgain ? w.y : 0; void fileNow(w.slot);   // 2.3.1: a file was asked for, so the page stays in the editor (it went to Upload: "delete the save on your PS5"); the bar offers to send the same changes
+  }
+  // ---- 2026-12-27 Save to PC (Trial, ui/pccopy.js; the owner: "when you finish editing, then you can choose if you want to save it to PC"): as Save
+  // as a file, the changes waiting are prepared first, then it goes on with them; without changes waiting it goes on at once
+  let goWait = null;   // {before, run, y}: the Prepare before it is running
+  async function prepThen(run) {
+    if (goWait || fileWait || blocked() || prepOn || !selected || selected === LIB) return;
+    if (!MOCK && changeCount() && patchReady()) {
+      const before = Number(state?.job?.id) || 0; goWait = {before, run, y:window.scrollY || 0}; toast(t('pccPrepFirst'));
+      try { await perform('patch'); } catch { /* perform says it */ }
+      if (!(Number(state?.job?.id) > before)) goWait = null;   // no task started (the Review stopped it): nothing goes on
+      render(); return;
+    }
+    run();
+  }
+  function goFollow() {
+    const w = goWait, j = state?.job;
+    if (!w || !j || Number(j.id) <= w.before || j.status === 'running') return;
+    goWait = null; if (j.kind !== 'patch' || j.status !== 'done') return;
+    editAgain = !!state.readyToUpload; w.run();   // the page stays in the editor; the same changes can still go to the console after it
   }
   // ---- a save dropped anywhere on the page (a folder, a zip or one file): opened like My saves' "Open a save file". The page has no paths
   // of this PC, so the files go to the engine (engine/save_file.py writes them into its own data folder and starts mysaves_file); when that
@@ -6620,7 +6665,7 @@
     try { got = {data:MOCK ? window.SaveDemo.trophies() : await request('trophies',{slot:mine.for}), error:''}; }
     catch (error) { got = {data:null, error:copy().errors[error.code] || error.detail || error.code || String(error)}; }
     if (aux.trophies !== mine) return;   // a newer read (another save, or this one read again) took its place: too late
-    Object.assign(mine, got, {loading:false}); render();
+    Object.assign(mine, got, {loading:false}); drawSoon();
   }
   function trPick(id) {
     const x = trAll().find(y=>y.id === id);
@@ -6705,7 +6750,7 @@
     try { got = {loading:false, error:'', for:ask.for, data:await request('tattoos',{slot:ask.for})}; }
     catch (error) { got = {loading:false, for:ask.for, data:null, error:error.detail || error.code || String(error)}; }
     if (aux.tattoos !== ask) return done();
-    aux.tattoos = got; done(); render();
+    aux.tattoos = got; done(); drawSoon();
   }
   const ttLabel = (name, style, id) => `${name || tv('ttNoName',{id})}${style ? ` (${style})` : ''}`;
   function ttNames(data, n) {   // id -> label, for this character's offer and the tattoos it has that are not its to buy
@@ -6864,7 +6909,7 @@
     try { got = {loading:false, error:'', for:ask.for, data:await request('barber',{slot:ask.for})}; }
     catch (error) { got = {loading:false, for:ask.for, data:null, error:error.detail || error.code || String(error)}; }
     if (aux.barber !== ask) return done();
-    aux.barber = got; done(); render();
+    aux.barber = got; done(); drawSoon();
   }
   const bbChar = (d, n) => Array.isArray(d?.characters) ? d.characters.find(c=>c.key === BB_WHO[n]) : null;
   const bbOffer = (d, n, kind) => (d?.offer?.[BB_WHO[n]]?.[kind] || []);
@@ -6964,7 +7009,7 @@
     const x = plateClash();              // one taken plate stops the whole Prepare in the engine (plate_taken): say it here, with the car
     return x ? tv('stPlateClash',x) : '';
   }
-  function changeCount() { return getChanges().filter(i=>i.newValue !== null && (i.newValue !== i.value || keepsRow(i))).length + tunePicks().length + replOut('phone').length + oeCount() + pkCount() + ttCount() + bbCount() + cxCount() + trCount() + rdCount() + tkCount() + pwCount() + nwCount() + mwCount() + ndCount() + lwCount(); }
+  function changeCount() { return getChanges().filter(i=>i.newValue !== null && (i.newValue !== i.value || keepsRow(i))).length + tunePicks().length + replOut('phone').length + oeCount() + pkCount() + ttCount() + bbCount() + cxCount() + trCount() + rdCount() + tkCount() + pwCount() + nwCount() + mwCount() + koCount() + ndCount() + lwCount(); }
   // 2026-12-16 (part G, live audit B8): another save drops the changes that are not prepared yet (resetBasket): ask first, only when there are any
   // go: what happens after a yes (at once with nothing to lose)
   // 2026-12-23 (the owner on his PS5 round, on the Done page: "Edit again ... It should let me enter again to the same save, even if I have 26
@@ -7128,6 +7173,7 @@
     const ndName = n => basket.dress[n] ? basket.dress[n].name || t('ozOne') : [...basket.dpieces[n].values()].map(i=>{ const x = pieceOf(n, i); return x ? (x.game ? String(x.game) : [x.name, pieceText(x)].filter(Boolean).join(' · ')) : String(i); }).join(', ');
     lines += [0, 1].filter(n=>ndCount() && (basket.dress[n] || basket.dpieces[n].size)).map(n=>rvTag(`dress:${n}`, RV_WHO_GRP[n], `<li class="basket-dress"><span>${esc(tv('wearOverLine',{who:WHO[n], outfit:ndName(n), look:dressOn(n)?.name || basket.dress[n]?.look || ''}))} <small>· <span class="trial">${esc(t('reviewTrial'))}</span></small></span><span class="mono"><b>${basket.dress[n] ? 1 : basket.dpieces[n].size}</b></span></li>`)).join('');
     if (mwCount()) lines += rvTag('mw', 'other', MW.review());   // 2026-12-16 Mask wheel (Trial)
+    if (koCount()) lines += KO.review().map(([n, li])=>rvTag(`ko:${n}`, RV_WHO_GRP[Number(String(n)[0])], li)).join('');   // 2026-12-27 Keep it on (Trial)
     if (!lines && !tl && !rl) return '';
     // the Items the new kinds add per character, when the engine says how many the save holds (Lucia: the phone object)
     const st = vehCat() ? phoneNow() : null, add = itemsAdd(0);
@@ -7135,7 +7181,7 @@
     const trials = [...basket.veh].filter(id=>{ const x = (vehCat()?.items || []).find(v=>v.id === id); return x && carTrial(x); }).length
       + [0, 1].reduce((a,n)=>a + [...basket.guns[n]].filter(([id,p])=>gunTrial(gunOf(n, id) || {}, p)).length + [...basket.presets[n]].filter(k=>presetOf(n, k)?.trial).length + basket.pieces[n].size + basket.drops[n].size + basket.named[n].size + basket.nclear[n].size + wardExtras(n).filter(k=>(wardUi.data[wardKey(n)] || []).find(x=>x.i === k)?.trial).length, 0);
     const test = testOn() && pol()?.testMode?.available === true ? `<li class="basket-test">${icon('flask')}<span>${esc(t('reviewTest'))}</span></li>` : '';   // only with a Test mode switch (none while trials are always open)
-    const newTrials = mwCount() + oeCount() + pkCount() + ttCount() + bbCount() + ttListOn(0).length + ttListOn(1).length + trCount() + cxCount() + chTrials() + rdCount() + tkCount() + pwCount() + nwCount() + ndCount() + lwCount() + window.MoneyPage.trials(moneyHost());   // 2026-12-11: the Outfit editor, pocket items, trophies by name, Completion and Characters picks, and the Money page's Trial rows are Trial picks too
+    const newTrials = mwCount() + koCount() + oeCount() + pkCount() + ttCount() + bbCount() + ttListOn(0).length + ttListOn(1).length + trCount() + cxCount() + chTrials() + rdCount() + tkCount() + pwCount() + nwCount() + ndCount() + lwCount() + window.MoneyPage.trials(moneyHost());   // 2026-12-11: the Outfit editor, pocket items, trophies by name, Completion and Characters picks, and the Money page's Trial rows are Trial picks too
     return test + lines + rl + tl + items + (trials + tunedCars.length + repl.size + newTrials ? `<li class="basket-trial">${icon('alert')}<span>${esc(tv('trialPicked',{n:trials + tunedCars.length + repl.size + newTrials}))}</span></li>` : '');
   }
 
@@ -7302,7 +7348,8 @@
   }
 
 
-  function editView() {
+  function editView() { changesHeld = true; changesNow = null; try { return editPage(); } finally { changesHeld = false; changesNow = null; } }
+  function editPage() {
     const slots = newestFirst(state.slots || []), slot = currentSlot(), newest = latest(slots.filter(s=>!s.locked && !autoHidden(s))) || {};   // review 2026-12-12: of the saves listed (a newer hidden Autosave took Latest off all)
     if (!slot) return heading(t('moneyTitle'),t('noSlots'),2)+`<div class="card-body">${button(t('redownload'),'download','primary',blocked() || needKey())}</div>`;
     const common = slot.items.filter(i=>i.kind !== 'other' && !HIDDEN_KINDS.has(i.kind)), advanced = slot.items.filter(i=>i.kind === 'other'), accs = xbOn() ? [] : state.accounts || [];   // Xbox (Trial): no PSN accounts
@@ -7325,6 +7372,7 @@
     if (P.tabs.length && !P.tabs.includes(unlockTab)) unlockTab = P.tabs[0];
     // every category is in the page (its rows and inputs too); only the open one shows
     const cs = csMenu = csOn(cats);   // (2026-12-23 ONEFIG: known before the pages are drawn; menuHtml sets the same)
+    const shutPane = c => `<section class="ecat-pane ecat-${c.id}" id="ecat-pane-${c.id}" role="tabpanel" hidden data-shut></section>`;   // 2026-12-27 SMOOTH (shutPages)
     const nlBar = at => cs && window.NpcEditor?.bar && cats.some(c=>c.id === 'lookbuilder') ? window.NpcEditor.bar(csHost(), at) : '';   // 2026-12-24: the Custom Build's four tabs stay over its pages of their own
     const paneOf = (c, inside) => { if (cs && inside !== true && CS_CATS.has(c.id)) return c.id === 'lookbuilder' ? csPane() : '';   // 2026-12-22 Character Studio holds these four
       const Q = partsOf(c), on = c.id === edCat, tabNow = Q.tabs.includes(unlockTab) ? unlockTab : Q.tabs[0];
@@ -7347,7 +7395,7 @@
       return `<section class="ecat-pane ecat-${c.id}" id="ecat-pane-${c.id}" role="tabpanel" aria-labelledby="${tabbed ? 'veh-side-' + vehSide() : 'cat-' + c.id}" ${on ? '' : 'hidden'}>${tabbed ? '' : `<div class="ecat-pane-head"><span class="ecat-ic" aria-hidden="true">${icon(c.icon)}</span><div><h2>${esc(c.name)}${c.trial ? ` <em class="trial-chip">${esc(t('trialTag'))}</em>` : ''}</h2><p class="muted small">${c.id === 'completion' ? esc(t('cxIntro')) : c.id === 'player' ? esc(t('pwIntro')) : c.id === 'characters' ? CH.intro() : c.id === 'vehicles' ? esc(t('atCarsIntro')) : Q.feats.length ? esc(t('atAllOrPick')) : esc(c.intro || t('atPickExact'))}</p>${c.id === 'characters' ? `<p class="ch-what" id="ch-what" role="note">${icon('info')}<span>${esc(t('chWhat'))}</span></p>` : ''}</div></div>`}${c.id === 'completion' && on && CX ? CX.pane() : c.id === 'player' && on && PW ? PW.pane() : c.id === 'characters' && on ? (window.ShareHub?.lookBar?.(hubHost()) || '') + CH.pane() : ''}${c.id === 'vehicles' ? '' : (Q.feats.length ? `<div class="ecat-feats">${Q.feats.map(featureCard).join('')}</div>` : '') + xpackBlock(c, Q) + extra}${Q.rows.length ? `<div class="money-head"><span>${esc(t('item'))}</span><span>${esc(t('current'))}</span><span></span><span>${esc(t('target'))}</span><span></span></div>${(c.groups || []).map(g=>rowsOf(g).length ? groupMap[g] : '').join('')}` : ''}${Q.tabs.length ? `${subTabs}${Q.tabs.map(id=>`<div class="unlock-pane ecat-tabpane" role="tabpanel" id="pane-${id}" aria-labelledby="tab-${id}" ${tabNow === id ? '' : 'hidden'}>${U.body(id)}</div>`).join('')}` : ''}${tabbed ? extra : c.id === 'vehicles' && (Q.feats.length || extra) ? `<section class="veh-more"><h3 class="veh-h">${icon('sparkle')}<span>${esc(t('atCarsMore'))}</span><small>${esc(t('atCarsMoreD'))}</small></h3>${Q.feats.length ? `<div class="ecat-feats">${Q.feats.map(featureCard).join('')}</div>` : ''}${extra}</section>` : ''}</section>`; };
     // 2026-12-22 Character Studio: the Look builder's figure always (so it never loads again), the open page of the four beside it
     const csPane = () => { if (edCat === 'bodyed') csUi.body = true;   // (back from the Body Sliders: the character looked at there)
-      if (!CS_CATS.has(edCat)) return '<section class="ecat-pane ecat-studio" id="ecat-pane-studio" hidden></section>';
+      if (!CS_CATS.has(edCat)) return `<section class="ecat-pane ecat-studio" id="ecat-pane-studio" hidden${REAL ? ' data-shut' : ''}></section>`;
       window.Studio.follow(csHost()); csUi.last = edCat; csSync(); figPrefetch();   // (2026-12-23 BRIDGE: the greyed outfits, asked while idle)
       const lb = `<section class="ecat-pane ecat-lookbuilder" id="ecat-pane-lookbuilder" role="tabpanel" aria-labelledby="cat-lookbuilder">${window.LookBuilder.pane(lbHost())}</section>`, hc = edCat !== 'lookbuilder' && cats.find(x=>x.id === edCat);
       return `<section class="ecat-pane ecat-studio" id="ecat-pane-studio" role="region" aria-labelledby="cs-title">${window.Studio.pane(csHost(), {lb, page:hc ? paneOf(hc, true) : '', info:csInfo(cats, partsOf, U.picked)})}</section>`; };
@@ -7356,11 +7404,11 @@
     if (edCat !== csUi.cat) { csUi.from = CS_CATS.has(csUi.cat || ''); csUi.cat = edCat; }
     csPage = cs ? () => { const hc = CS_CATS.has(edCat) && edCat !== 'lookbuilder' && cats.find(x=>x.id === edCat); return hc ? paneOf(hc, true) : ''; } : null;   // 2026-12-23 ONEFIG: for csGoPart
     const pane = (cs && edCat === 'bodyed' && csUi.from ? window.Studio.door(csHost()) : '') + (csUi.old && window.Studio && CS_CATS.has(edCat) && cats.some(c=>c.id === 'lookbuilder') ? window.Studio.oldBar(csHost()) : '')
-      + (!cats.length ? (U.none ? carsCard(slot) : '') : cats.map(c=>{ try { return paneOf(c); } catch (err) { console.error(err); return `<section class="ecat-pane ecat-${c.id}" id="ecat-pane-${c.id}" role="alert" ${c.id === edCat || (cs && CS_CATS.has(c.id) && CS_CATS.has(edCat) && c.id === 'lookbuilder') ? '' : 'hidden'}><p class="note">${esc(errorText('internal'))}</p></section>`; } }).join(''));   // (2026-12-25: a fault in one category never stops the page, so the others can still be opened)
+      + (!cats.length ? (U.none ? carsCard(slot) : '') : cats.map(c=>{ try { return REAL && c.id !== edCat && !(cs && CS_CATS.has(c.id)) ? shutPane(c) : paneOf(c); } catch (err) { console.error(err); return `<section class="ecat-pane ecat-${c.id}" id="ecat-pane-${c.id}" role="alert" ${c.id === edCat || (cs && CS_CATS.has(c.id) && CS_CATS.has(edCat) && c.id === 'lookbuilder') ? '' : 'hidden'}><p class="note">${esc(errorText('internal'))}</p></section>`; } }).join(''));   // (2026-12-25: a fault in one category never stops the page, so the others can still be opened)
     const M = menuHtml({cats, partsOf, picked:U.picked});
     const catsBox = `<section class="cats" id="ed-cats" tabindex="-1"><div class="cats-head"><div><h2>${icon('bolt')}${esc(t('atEditH'))}</h2><div id="cats-line">${catsLine(U.picked)}</div></div>${button(t('maxAll'),'maxEverything','max-all',blocked())}</div>${M.menu}</section>${M.rail}${pane}`;
     const lib = slot.file === LIB;
-    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${!lib && window.MySaves ? window.MySaves.editLine(mysavesHost()) : ''}${!lib && upOld() && !window.MySaves?.isWork(mysavesHost()) ? ssNoSave('edit') : ''}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}${tzLine()}</div>${multiLine(slots)}${picksWarn()}${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${catsBox}${lib ? '' : exportNote()}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}${xbOn() && !lib ? logs() : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${barWrong() ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<div class="bar-why" id="bar-why" role="status">${barWhy()}</div>${lib ? '' : picksWarnLine()}<details class="review" id="review"><summary><span id="review-sum">${esc(reviewSum(changeCount()))}</span></summary><ul class="review-list" id="review-list">${reviewHtml()}</ul></details><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button(t('barUndoAll'),'resetAll','ghost small-btn',blocked() || !(changeCount() || anyWrong()))}${lib && !libNewOnly(slot) ? button(t('barSaveNew'),'patchNew','ghost small-btn',blocked() || !patchReady()) : ''}<span class="prep-wrap">${lib && libNewOnly(slot) ? prepBtn(t('barSaveNew'),'patchNew') : prepBtn(lib ? t('barSaveOver') : t('generate')+' →','patch',lib || xbOn() ? '' : t('generateTip'))}<span id="prep-cover">${PC ? PC.cover() : ''}</span></span>${lib ? '' : fileBtn()}</span></div></div>`;
+    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${!lib && window.MySaves ? window.MySaves.editLine(mysavesHost()) : ''}${!lib && upOld() && !window.MySaves?.isWork(mysavesHost()) ? ssNoSave('edit') : ''}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}${tzLine()}</div>${multiLine(slots)}${picksWarn()}${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${catsBox}${lib ? '' : exportNote()}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}${xbOn() && !lib ? logs() : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${barWrong() ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<div class="bar-why" id="bar-why" role="status">${barWhy()}</div>${lib ? '' : picksWarnLine()}<details class="review" id="review"><summary><span id="review-sum">${esc(reviewSum(changeCount()))}</span></summary><ul class="review-list" id="review-list">${reviewHtml()}</ul></details><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button(t('barUndoAll'),'resetAll','ghost small-btn',blocked() || !(changeCount() || anyWrong()))}${lib && !libNewOnly(slot) ? button(t('barSaveNew'),'patchNew','ghost small-btn',blocked() || !patchReady()) : ''}<span class="prep-wrap">${lib && libNewOnly(slot) ? prepBtn(t('barSaveNew'),'patchNew') : prepBtn(lib ? t('barSaveOver') : t('generate')+' →','patch',lib || xbOn() ? '' : t('generateTip'))}<span id="prep-cover">${PC ? PC.cover() : ''}</span></span>${lib ? '' : fileBtn()}${lib ? '' : window.PcCopyFlow?.barButtons?.(xboxHost()) || ''}</span></div></div>`;
   }
   function savesLine() {
     const l = limits();
@@ -7467,7 +7515,7 @@
     if (ms?.page) return ms.page;
     const head = uploadWho() + savesLine();
     const only = uploadOnlyOn(), goNames = (state.slots || []).filter(s=>s.modified).map(s=>slotLabel(s.file)).join(', ');
-    return heading(t('uploadTitle'),'',3)+`<div class="card-body">${needPs5Line()}${ms?.line || ''}${restoreLine('up')}${ipv6Box(false)}${frArrivedLine()}${ssKept()}${head ? `<div class="manifest">${head}</div>` : ''}${uploadOnlyBox()}<div class="mission-steps"><div class="instruction"><div class="instruction-number">01</div><label class="checklist"><input type="checkbox" id="deleted" ${deleted ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span><strong>${esc(only ? tv('atDelOnly',{list:goNames}) : t('deleted'))}</strong><small>${esc(only ? t('atDelOnlyD') : t('deleteWhy'))}</small></span></label><span class="route">${crumbs(t('deletePath'))}</span></div><div class="instruction"><div class="instruction-number">02</div><strong>${esc(t('transferSecond'))}</strong><span class="route">${crumbs(t('transferPath'))}</span></div></div><div class="actions">${button(t('atBackEdit'),'editAgain','ghost back-btn',blocked())}<span class="muted small">${esc(t('checkFirst'))}</span>${button(t('upload')+' →','upload','primary',uploadBlocked(),subnetMismatch() ? 'aria-describedby="subnet-warning"' : '')}</div>${upOffLine()}</div>`;
+    return heading(t('uploadTitle'),'',3)+`<div class="card-body">${needPs5Line()}${ms?.line || ''}${restoreLine('up')}${ipv6Box(false)}${frArrivedLine()}${ssKept()}${head ? `<div class="manifest">${head}</div>` : ''}${uploadOnlyBox()}<div class="mission-steps"><div class="instruction"><div class="instruction-number">01</div><label class="checklist"><input type="checkbox" id="deleted" ${deleted ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span><strong>${esc(only ? tv('atDelOnly',{list:goNames}) : t('deleted'))}</strong><small>${esc(only ? t('atDelOnlyD') : t('deleteWhy'))}</small></span></label><span class="route">${crumbs(t('deletePath'))}</span></div><div class="instruction"><div class="instruction-number">02</div><strong>${esc(t('transferSecond'))}</strong><span class="route">${crumbs(t('transferPath'))}</span></div></div><div class="actions">${button(t('atBackEdit'),'editAgain','ghost back-btn',blocked())}<span class="muted small">${esc(t('checkFirst'))}</span>${button(t('upload')+' →','upload','primary',uploadBlocked(),subnetMismatch() ? 'aria-describedby="subnet-warning"' : '')}</div>${window.PcCopyFlow?.lastStep?.(xboxHost()) || ''}${upOffLine()}</div>`;
   }
   // "load it two times", on the Upload page (in its More): the steps for a Character Swap look, else one line
   function upTwice() {
@@ -7577,6 +7625,8 @@
   function recovery(error) {
     const code = error.code;
     if (xbOn()) return window.XboxFlow.recovery(error);   // Xbox (Trial): back to its page, or a new download; never a PS5 step
+    const toPc = /^pc_/.test(String(error?.code || '')) ? window.PcCopyFlow?.recovery?.(error) : null;   // 2026-12-27 Save to PC (Trial): refused, its page again
+    if (toPc) return toPc;
     if (['not_paired','console_rejected','pair_failed'].includes(code)) return ['pair','goPair'];
     if (/^save_(layout_changed|verify_failed|stale_item|download_old)$/.test(code) || code === 'no_session') return ['download','redownload'];
     if (code === 'save_unreadable') return ['dismiss','returnEdit'];   // Save Swap's source does not read: choose another save (downloading again cannot help)
@@ -7751,6 +7801,8 @@
   // background loop's phase, there only so a rebuilt page did not restart it) is set once, as the shell now stays.
   // Every listener is on root (delegated), so nothing is lost. A DOM without <template> (the selftest's) gets innerHTML.
   const MORPH = typeof document.createElement === 'function' && (()=>{ try { return !!document.createElement('template').content; } catch { return false; } })();
+  // 2026-12-27 SMOOTH: a whole browser (not the self-test's small page): closed pages wait beside the page (shutPages), unchanged parts are skipped by its own comparison (samePart), ui/smooth.js
+  const REAL = MORPH && typeof document.createDocumentFragment === 'function' && typeof requestAnimationFrame === 'function' && typeof Element === 'function' && typeof Element.prototype?.isEqualNode === 'function';
   // 0.8.6 Hide IP (a Discord user: "also add a hide ip"): with the switch on, every IPv4 address in the page's text
   // (the log, the PS5 list, This PC on your network, toasts and copied reports) shows as 192.168.x.x, so a screenshot or
   // a pasted log shows no address. Text only: attributes and typed fields keep the real address, so nothing stops working.
@@ -7770,9 +7822,20 @@
   const maskHtml = html => hideIp ? String(html).split(/(<[^>]*>)/).map(p => p.startsWith('<') ? p : maskIp(p)).join('') : html;
   function paint(html) {
     html = maskHtml(html);
-    if (!MORPH || !root.firstChild) { root.innerHTML = html; return; }
+    if (!MORPH || !root.firstChild) { root.innerHTML = html; window.PageHas?.now(); return; }
     const tpl = document.createElement('template'); tpl.innerHTML = html;
-    morphKids(root, tpl.content);
+    if (REAL) shutPages(tpl.content); morphKids(root, tpl.content); window.PageHas?.now();
+  }
+  // 2026-12-27 SMOOTH (the owner: "Things open very fast ... regardless of how many things there are in it"): the pages of the editor that are not open are no longer drawn at every
+  // click (weapons, vehicles, trophies ... 2,000 parts nobody sees). A page that is left is taken out of the document as it stands, with its loaded pictures, and put back when it
+  // is opened again; the drawing then only changes what is new in it. editView gives a closed page as an empty box with data-shut
+  const parked = new Map(), LATE = ['load', 'error'];
+  function shutPages(next) {
+    for (const b of next.querySelectorAll('[data-shut]')) { const a = document.getElementById(b.id); if (!a?.firstChild) continue;
+      const box = document.createDocumentFragment(), late = []; for (const e of LATE) box.addEventListener(e, ev=>late.push([e, ev.target]), true); box.append(...a.childNodes); parked.set(a.id, {box, late}); }
+    for (const [id, p] of parked) { const b = next.getElementById(id); if (!b || b.hasAttribute('data-shut')) continue;
+      const a = document.getElementById(id); if (!a || a.firstChild) { if (a) parked.delete(id); continue; }
+      parked.delete(id); a.append(p.box); for (const [e, el] of p.late) if (el.isConnected) el.dispatchEvent(new Event(e)); }      // (a picture that came, or failed, while the page was away: whoever listens on the page is told now)
   }
   // 2026-12-11 One part of the page: the same morph, for one element. outer: the html is the element itself (its classes too)
   function paintPart(id, html, outer = false) {
@@ -7782,10 +7845,20 @@
     const b = outer ? tpl.content.firstElementChild : null;
     if (b) { if (sameNode(el, b)) { morphAttrs(el, b); morphKids(el, b); } else el.replaceWith(b); }
     else if (!outer) morphKids(el, tpl.content);
+    window.PageHas?.now();
     sgWatch();
   }
   function sameNode(a, b) {
     return a.nodeType === b.nodeType && (a.nodeType !== 1 || (a.tagName === b.tagName && (a.id || '') === (b.id || '') && (a.getAttribute('type') || '') === (b.getAttribute('type') || '')));
+  }
+  // 2026-12-27 SMOOTH (the owner: "buttery smooth ... regardless of how many things there are"): a part of the page in which nothing changed is found in one go, by the
+  // browser's own comparison, and left alone. Until now each of the 7,000 parts was compared one by one, with all of its attributes, at every click. What a user typed,
+  // ticked or opened in such a part gets the new page's value as before (morphValue)
+  const FIELDS = 'input,textarea,select,details';
+  function samePart(a, b) {
+    if (!REAL || !a.firstElementChild || !a.isEqualNode(b)) return false;
+    const F = a.querySelectorAll(FIELDS); if (F.length) { const G = b.querySelectorAll(FIELDS); for (let i = 0; i < F.length; i++) morphValue(F[i], G[i]); }
+    return true;
   }
   function morphKids(from, to) {
     let a = from.firstChild, b = to.firstChild;
@@ -7794,7 +7867,7 @@
       if (!a) { from.appendChild(b); b = nb; continue; }
       const na = a.nextSibling;
       if (sameNode(a, b)) {
-        if (a.nodeType === 1) { morphAttrs(a, b); if (a.tagName !== 'TEXTAREA' && a.id !== 'c3-host' && a.id !== 'bd-stage-host') morphKids(a, b); morphValue(a, b); }   // c3-host: the 3D car in it stays (ui/car3d.js), also while it is being turned
+        if (a.nodeType === 1) { if (!samePart(a, b)) { morphAttrs(a, b); if (a.tagName !== 'TEXTAREA' && a.id !== 'c3-host' && a.id !== 'bd-stage-host') morphKids(a, b); } morphValue(a, b); }   // c3-host: the 3D car in it stays (ui/car3d.js), also while it is being turned
         else if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue;
         a = na;
       } else { from.replaceChild(b, a); a = na; }
@@ -7804,8 +7877,9 @@
   }
   function morphAttrs(a, b) {
     const keepT = a.classList && a.classList.contains('app-shell');
-    for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
-    for (const at of [...b.attributes]) {
+    const A = a.attributes, B = b.attributes;
+    for (let i = A.length - 1; i >= 0; i--) if (!b.hasAttribute(A[i].name) && A[i].name !== 'data-has') a.removeAttribute(A[i].name);   // (data-has: the marks of ui/has.js)
+    for (let i = 0; i < B.length; i++) { const at = B[i];
       if (keepT && at.name === 'style' && /^--t:/.test(a.getAttribute('style') || '') && /^--t:[^;]*$/.test(at.value)) continue;
       if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
     }
@@ -7819,7 +7893,11 @@
     else if (tag === 'SELECT') { const o = [...a.options].findIndex(x=>x.hasAttribute('selected')); a.selectedIndex = o >= 0 ? o : 0; }
     else if (tag === 'DETAILS') { if (a.open !== b.hasAttribute('open')) a.open = b.hasAttribute('open'); }
   }
+  // 2026-12-27 SMOOTH: what arrives from the engine is drawn together (ui/smooth.js drawer); a click draws at once as before and takes with it what waits there
+  const SM = REAL ? window.Smooth || null : null, DRAWER = SM?.drawer(()=>render()) || null, BEHIND = window.PageBehind = SM?.behind() || null;
+  function drawSoon(part = null) { if (DRAWER) DRAWER.soon(part); else if (!part?.()) render(); }
   function render() {
+    DRAWER?.rest();
     window.BodyPage?.later?.(null);   // 2026-12-16 Body Editor: its late full draw is this one
     chLoad();     // 2026-12-11 Characters: only when the engine sends the looks
     syncDraft();
@@ -7845,7 +7923,8 @@
     if (errHeld && !EDIT_PAGES.includes(view)) errHeld = null;   // 2.1.11 review: Edit a save left with no save opened: its error card is back
     const step = state ? shownStep() : 0;
     // Presentation only: which screen this is (mirrors the chain below), so the card entrance plays once per screen change.
-    const screenKey = exited || offline ? 'pause' : !state ? 'loading' : view === 'faq' && window.HelpPage ? 'faq' : shownError() && !frJobErr() ? 'error' : ['history','health','about','testmode','phone'].includes(view) || (['libedit','doctor','community','restore','testing','mysaves','editpick'].includes(view) && !running()) || (view === 'friends' && (!running() || frLive())) ? view : view === 'accounts' && !running() ? 'accounts' : running() ? 'run' : pickConsole ? 'connect' : state.job?.stage === 'uploaded' && state.job.status === 'done' ? 'complete' : restoringNow() ? 'restoring' : !state.console && !offEdit() ? 'connect' :!state.paired && !offEdit() ? 'pair' : !state.hasSession ? 'download' : state.readyToUpload && !editAgain ? 'upload' : 'edit';
+    const screenKey = exited || offline ? 'pause' : !state ? 'loading' : view === 'faq' && window.HelpPage ? 'faq' : shownError() && !frJobErr() ? 'error' : ['history','health','about','testmode','phone'].includes(view) || (['libedit','doctor','community','restore','testing','mysaves','editpick','pcsave','pcsaved'].includes(view) && !running()) || (view === 'friends' && (!running() || frLive())) ? view : view === 'accounts' && !running() ? 'accounts' : running() ? 'run' : pickConsole ? 'connect' : state.job?.stage === 'uploaded' && state.job.status === 'done' ? 'complete' : restoringNow() ? 'restoring' : !state.console && !offEdit() ? 'connect' :!state.paired && !offEdit() ? 'pair' : !state.hasSession ? 'download' : state.readyToUpload && !editAgain ? 'upload' : 'edit';
+    screenNow = screenKey;
     // The key card's green "Key ready" stays on the screen where the key arrived and is gone after the next screen change.
     if (!state?.garlic?.hasKey || state.garlic.login?.status !== 'done') keyUi.readyOn = '';
     else if (!keyUi.readyOn) keyUi.readyOn = screenKey;
@@ -7868,7 +7947,8 @@
     else if (view === 'community' && !running()) body = communityView();   // 2026-12-05 Trial: Community saves (a Get shows its job, then Upload)   // a fix shows its progress, then this again (before / after)
     else if (view === 'friends' && (!running() || frLive())) body = friendsView();
     else if (view === 'testing' && !running() && window.TestingPage) body = window.TestingPage.page(testingHost());   // 2026-12-16 Testing (ui/testing.js)   // 2026-12-06 Trial: Share with Friends (a receive shows its own steps here, then Upload)
-    else if (view === 'mysaves' && !running() && window.MySaves) body = window.MySaves.page(mysavesHost());   // 2.1.8 Trial: My saves (ui/mysaves.js)
+    else if (view === 'mysaves' && !running() && window.MySaves) body = window.MySaves.page(mysavesHost());
+    else if (['pcsave','pcsaved'].includes(view) && !running() && window.PcCopyFlow) body = view === 'pcsave' ? window.PcCopyFlow.putPage(xboxHost()) : window.PcCopyFlow.savedPage(xboxHost());   // 2026-12-27 Save to PC (Trial, ui/pccopy.js): its page, and Saved   // 2.1.8 Trial: My saves (ui/mysaves.js)
     else if (view === 'editpick' && !running()) body = editPickView();   // 2.1.11 Edit a save (no save open)
     else if (view === 'libedit' && !running()) body = libEditView();   // a library open or save shows its progress, then this again
     else if (view === 'restore' && !running()) body = restoreView();   // 1.0.3 Restore my saves (Add a folder shows its progress, then this again)
@@ -7903,11 +7983,11 @@
     const keyBox = keyShown ? '' : keyCard(), needsKey = /^<section class="key-card (?!ready)/.test(keyBox) ? ' needs-key' : '';
     // 2.1.2 the big Velocity card: on top of the pages a user starts on (Connect, Pair, Download), above the key card
     const svBox = power || xbOn() ? '' : (['connect','pair','download','edit','upload'].includes(screenKey) ? window.Services?.waiting(svHost()) || '' : '') + (['connect','pair','download'].includes(screenKey) ? window.Services?.hero(svHost()) || '' : '');   // 2.1.23: saves that wait on this PC, and the smart connection's card
-    paint(`<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout${PART === 'main' ? ' no-rail' : ''}" ${power || window.PopCard?.by() || shcDlg || shxDlg || nlwDlg || window.CarEditor?.isOpen() ? 'inert' : ''}>${PART === 'main' ? '' : `<aside class="sidebar${sideOpen ? ' open' : ''}" id="sidebar">${PART === 'side' ? '' : `<div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div><button type="button" class="side-fold" id="side-fold" data-action="sideFold" aria-expanded="${sideOpen}" aria-controls="sidebar">${icon(sideOpen ? 'x' : 'menu')}<span>${esc(t(sideOpen ? 'atClose' : 'atMenu'))}</span></button></div>${discordCard()}`}${consoleSwitch()}${membersCard()}${stepsNav(step)}${accountCard()}${sideNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}<div class="content${noNet}${needsKey}">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${power ? '' : lanNotice(screenKey)}${power ? '' : keyChip()}${power ? '' : window.ShareHub?.bar?.(hubHost()) || ''}${power ? '' : acctBar()}${svBox}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyBox}${view && view !== 'accounts' && running() && !(view === 'friends' && frLive()) && !(view === 'testing' && window.TestingPage?.mine()) ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}${screenKey === 'testing' ? testingMenu() : ''}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p class="foot-us">Astra XO by JazzBuzz · discord.gg/vmpcVMerAN</p><p class="foot-main">${esc(t('footer'))}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView() + discordWelcome() + membersView() + swapInfoView()}${askView()}<div id="prep-wait">${prepOn && PC ? PC.wait(prepOn) : ''}</div>${power ? '' : membersPop()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : engineBusy ? 'engineBusy' : 'offline') : state ? (restoringNow() && !running() ? t('readingLast') : copy().stages[state.job?.stage] || t('steps')[step]) : t('loading'))}</div></div><div id="win-root" ${power || shcDlg || shxDlg ? 'inert' : ''}>${studioView()}${rpView()}${scPickView()}${gpAddView()}</div><div id="pop-root" ${power || shcDlg || shxDlg ? 'inert' : ''}>${window.PopCard ? window.PopCard.html(outfitsHost()) : ''}</div><div id="nlw-root" ${power || shcDlg || shxDlg ? 'inert' : ''}>${nlwDlg}</div><div id="shc-root" ${shxDlg ? 'inert' : ''}>${shcDlg}</div><div id="shx-root">${shxDlg}</div>`);
-    document.documentElement.lang = window.UI_LANGUAGES[lang].locale;
+    paint(`<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout${PART === 'main' ? ' no-rail' : ''}" ${window.CarEditor?.isOpen() ? 'inert' : power || window.PopCard?.by() || shcDlg || shxDlg || nlwDlg ? BEHIND ? 'data-behind' : 'inert' : ''}>${PART === 'main' ? '' : `<aside class="sidebar${sideOpen ? ' open' : ''}" id="sidebar">${PART === 'side' ? '' : `<div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div><button type="button" class="side-fold" id="side-fold" data-action="sideFold" aria-expanded="${sideOpen}" aria-controls="sidebar">${icon(sideOpen ? 'x' : 'menu')}<span>${esc(t(sideOpen ? 'atClose' : 'atMenu'))}</span></button></div>${discordCard()}`}${consoleSwitch()}${membersCard()}${stepsNav(step)}${accountCard()}${sideNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}<div class="content${noNet}${needsKey}">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${power ? '' : lanNotice(screenKey)}${power ? '' : keyChip()}${power ? '' : window.ShareHub?.bar?.(hubHost()) || ''}${power ? '' : acctBar()}${svBox}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyBox}${view && view !== 'accounts' && running() && !(view === 'friends' && frLive()) && !(view === 'testing' && window.TestingPage?.mine()) ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}${screenKey === 'testing' ? testingMenu() : ''}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p class="foot-us">Astra XO by JazzBuzz · discord.gg/vmpcVMerAN</p><p class="foot-main">${esc(t('footer'))}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView() + discordWelcome() + membersView() + swapInfoView()}${askView()}<div id="prep-wait">${prepOn && PC ? PC.wait(prepOn) : ''}</div>${power ? '' : membersPop()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : engineBusy ? 'engineBusy' : 'offline') : state ? (restoringNow() && !running() ? t('readingLast') : copy().stages[state.job?.stage] || t('steps')[step]) : t('loading'))}</div></div><div id="win-root" ${power || shcDlg || shxDlg ? 'inert' : ''}>${studioView()}${rpView()}${scPickView()}${gpAddView()}</div><div id="pop-root" ${power || shcDlg || shxDlg ? 'inert' : ''}>${window.PopCard ? window.PopCard.html(outfitsHost()) : ''}</div><div id="nlw-root" ${power || shcDlg || shxDlg ? 'inert' : ''}>${nlwDlg}</div><div id="shc-root" ${shxDlg ? 'inert' : ''}>${shcDlg}</div><div id="shx-root">${shxDlg}</div>`);
+    { const l = window.UI_LANGUAGES[lang].locale; if (document.documentElement.lang !== l) document.documentElement.lang = l; }   // (set again, it styles the whole page anew)
     document.documentElement.classList?.toggle('menu-open', PHONE && menuOpen && !power);
     const live = running() && pctTarget !== null ? `${Math.round(pctTarget)}% · ` : running() ? '… ' : state?.job?.stage === 'uploaded' && state.job.status === 'done' ? '✓ ' : '';
-    document.title = `${live}AstraXO · GTA VI Save Editor · ${t('subtitle')}`;
+    { const n = `${live}AstraXO · GTA VI Save Editor · ${t('subtitle')}`; if (document.title !== n) document.title = n; }
     for (const id of open) { const el = document.getElementById(id); if (el) el.open = true; }
     { const lb = root.querySelector('.logs pre'), sb = root.querySelector('.sidebar'), rl = reviewTop && root.querySelector('#review-list');
       if (lb) lb.scrollTop = logAtEnd ? lb.scrollHeight : logTop;
@@ -7919,14 +7999,14 @@
     if (ipValue && document.getElementById('ip')) document.getElementById('ip').value = ipValue;
     const nextFocus = focusId && document.getElementById(focusId);
     if (nextFocus && !(power && nextFocus.closest('#page-content'))) {
-      nextFocus.focus({preventScroll:true});
-      if (selection && typeof nextFocus.setSelectionRange === 'function') try { nextFocus.setSelectionRange(...selection); } catch { /* Non-text input. */ }
+      if (document.activeElement !== nextFocus) nextFocus.focus({preventScroll:true});      // (it mostly still has it: asking again makes the browser lay out the page once more)
+      if (selection && typeof nextFocus.setSelectionRange === 'function') try { if (nextFocus.selectionStart !== selection[0] || nextFocus.selectionEnd !== selection[1]) nextFocus.setSelectionRange(...selection); } catch { /* Non-text input. */ }
     } else if (power) document.getElementById('power-dialog').focus({preventScroll:true});
     else if (focusId === 'power-dialog' || focus?.closest('.power-layout')) document.getElementById('screen-title')?.focus({preventScroll:true});
     // 2026-12-12 a car's code window: the keyboard stays in it (also when a button in it is off while a code is made)
     if (shcDlg) { const a = document.activeElement; if (!a || a.disabled || !a.closest?.('#shc-root')) document.getElementById('shc-dlg')?.focus?.({preventScroll:true}); }
     if (ask && !document.activeElement?.closest?.('#ask-box')) document.getElementById('ask-yes')?.focus?.({preventScroll:true});   // the window takes the keyboard
-    sgWatch();
+    sgWatch(); BEHIND?.sync();
     spyChapter();
     tick();
     animatePct();
@@ -7942,6 +8022,7 @@
     if (view === 'mysaves') window.MySaves?.after(mysavesHost());   // 2.1.8 Trial: My saves
     window.PopCard?.after(); if (edCat === 'outfits') window.OutfitsPage?.after(outfitsHost()); if (edCat === 'vehicles') window.GaragePage?.measure(); if (edCat === 'money') window.MoneyPage.after(moneyHost()); if (view === 'testing') window.TestingPage?.after(testingHost());   // 2026-12-16 Testing
     window.ConsolePick?.follow(cpHost());   // 2.1.12 Choose your console: the first state says if it opens (Xbox can work here); the left menu's switch closes it
+    AHEAD?.soon();
     PC?.tick();   // 2026-12-22 the smart Review: the engine's check, a moment after the last change, while the Review is open
     if (REVIEW_DEMO && !reviewDemoDone && screenKey === 'edit' && currentSlot()) { reviewDemoDone = true; reviewDemo(); }
   }
@@ -8029,7 +8110,7 @@
     if (running() && state.job.needPower) {
       if (powerJob !== state.job.id) { powerJob = state.job.id; powerStart = Date.now(); }
     } else { powerJob = null; powerStart = 0; }
-    fileFollow(); const dropGo = dropFollow();   // 2026-12-24 Custom Build: Save as a file after its Prepare; a dropped save opened
+    fileFollow(); goFollow(); const dropGo = dropFollow();   // 2026-12-24 Custom Build: Save as a file after its Prepare (2026-12-27: Save to PC too); a dropped save opened
     const msGo = window.MySaves?.follow(mysavesHost()) || '';   // 2.1.8 Trial: a task My saves started has ended: its next page
     if (msGo) mysavesHost().nav(msGo);
     window.XboxFlow?.follow(xboxHost());   // Xbox (Trial): a task it started has ended: the next one of its chain
@@ -8098,7 +8179,7 @@
     scenario = id; consoles = fixture.consoles; searched = true; pending = false; localError = null; dismissedError = ''; deleted = false; draftVersion = ''; powerJob = null;
     keyUi = {value:'',error:'',keyError:'',readyOn:'',demoAt:0};
     restoreEnd(); restoreSwap = restoreFail = null;   // 1.0.3: every scene starts without Restore my saves under way, but the two below
-    if (fixture.view || ['history','health','accounts','about','testmode','doctor','community','friends','restore','testing','faq','mysaves','editpick'].includes(view)) view = fixture.view || '';
+    if (fixture.view || ['history','health','accounts','about','testmode','doctor','community','friends','restore','testing','faq','mysaves','editpick','pcsave','pcsaved'].includes(view)) view = fixture.view || '';
     editFirst = false; errHeld = null;   // 2.1.11: every scene starts on the PS5's own steps (and no error card waiting)
     window.TestingPage?.scene(fixture.testing || null);   // 2026-12-16 Testing scenes
     window.MySaves?.scene(fixture.mysaves || null);   // 2.1.8 Trial: every scene starts with no My saves copy open
@@ -8125,8 +8206,23 @@
       render(); }
   }
   // All real transport is centralized. Mock returns before reaching fetch.
+  // 2026-12-27 SMOOTH: the lists behind the pages are read ahead while the user does nothing (ui/smooth.js reader). Not in Lite mode, not on a phone, not while a task runs
+  let screenNow = '';
+  const AHEAD = !MOCK && !PHONE && PART !== 'side' ? SM?.reader({
+    on:() => !exited && !offline && !running() && screenNow === 'edit' && !!selected && selected !== LIB && !!currentSlot() && !window.LiteMode?.on?.(),
+    stamp:() => [draftVersion, catVersion(), polText(), !!currentSlot()?.modified, !!state?.readyToUpload, state?.job?.id ?? ''].join('|'),
+    plan:() => { const slot = selected, n = window.LookBuilder?._state?.n === 1 ? 1 : 0, adult = window.NpcData?.adult?.() === true;
+      return [['all_parts',{adult}], ['look_parts',{slot}], ['keep_on',{slot}], ['outfit_studio',{slot,who:n}], ['cosmetics',{slot}], ['animals',{slot}], ['barber',{slot}], ['tattoos',{slot}], ['all_people',{adult}],
+        ['all_outfits',{who:n,group:null,q:'',start:0,count:60,adult}], ['all_pics',{adult}], ['catalog',{slot,kind:'vehicles',inv:0}],                                     // Custom Build
+        ['catalog',{slot,kind:'outfits',inv:presetUi.who}], ['maskwheel',{slot}], ['wardrobe_list',{slot,inv:wardUi.who}], ['npcwear',{slot}],                         // Outfits, Clothes shop, NPC clothes
+        ['catalog',{slot,kind:'weapons',inv:armory.who}], ['pocket',{slot}], ['completion',{slot}], ['trophies',{slot}], ['player',{slot}], ['radio',{slot}],
+        ['outfit_studio',{slot,who:1 - n}], ['all_outfits',{who:1 - n,group:null,q:'',start:0,count:60,adult}], ['wardrobe_list',{slot,inv:1 - wardUi.who}], ['catalog',{slot,kind:'outfits',inv:1 - presetUi.who}]]; },   // (the other character)
+    // Custom Build, the biggest page, is drawn beside the page: its lists are sorted and the pictures it opens with are here, so its first opening is one drawing with everything in it
+    after:async (calm, pictures) => { let html = ''; const LB = window.LookBuilder; if (!LB?.pane || !document.querySelector('[data-action="edMain"][data-main="looks"]')) return;
+      for (let i = 0; i < 3; i++) { await calm(); if (CS_CATS.has(edCat) || !currentSlot() || selected === LIB) return; html = LB.pane(lbHost()); } await pictures(html, calm); }}) || null : null;
   async function request(action, body = {}) {
     if (MOCK) throw new Error('Demo must never enter real transport');
+    { const early = AHEAD?.take(action, body); if (early) { const got = await early; if (got) return got; } }
     // 2026-12-16 (part G): the first Outfit studio answer of a cold engine takes 20-25 s on a busy PC (code audit B4), its checks
     // and a pasted code up to 40 s. A request that times out or finds no engine is request_failed, never the DOMException's
     // number (the studio showed "23")
@@ -8195,7 +8291,7 @@
   const autoBody = () => fixAuto.unpin.size || fixAuto.two.size ? {...(fixAuto.unpin.size ? {unpin:[...fixAuto.unpin]} : {}), ...(fixAuto.two.size ? {two:Object.fromEntries(fixAuto.two)} : {})} : null;
   // the Review's count at the last Prepare of each save: the Upload page says the same number (the engine counts parts of the save)
   const prepN = {};
-  const patchBody = () => lbExtra({slot:selected,...(selected === LIB ? {libName:(root.querySelector('#lib-name')?.value || '').trim(),libMode:libSaveMode === 'new' ? 'new' : 'overwrite'} : {}),changes:getChanges().filter(i=>i.newValue !== i.value || keepsRow(i) || (i.kind === 'phonecars' && !!tuneRow())).map(i=>{ const {src,inv,idx,value,newValue} = i; return {src,inv,idx,value,newValue,...changePick(src, inv, value, newValue),...garageSwap(i),...(i.kind === 'bank' && keepsRow(i) ? {repair:true} : {})}; }).filter(c=>!c.byEditor),...(selected !== LIB && oeBody() ? {outfitEditor:oeBody()} : {}),...(selected !== LIB && pkBody() ? {pocket:pkBody()} : {}),...(selected !== LIB && ttBody() ? {tattoos:ttBody()} : {}),...(selected !== LIB && bbBody() ? {barber:bbBody()} : {}),...(selected !== LIB && mwCount() ? {maskWheel:MW.body()} : {}),...(selected !== LIB && window.LookParts?.body() ? {parts:window.LookParts.body()} : {}),...(cxCount() ? {completion:CX.body()} : {}),...(selected !== LIB && trBody() ? {trophies:trBody()} : {}),...(pwCount() ? {player:PW.body()} : {}),...(tkCount() ? {takeout:TK.body()} : {}),...(rdCount() ? {radio:RD.body()} : {}),...(selected !== LIB && nwCount() ? {npcWear:NW.body()} : {}),...(selected !== LIB && ndCount() ? {npcDress:ndBody()} : {}),...(lwCount() && LW.count() ? {wearNow:LW.body()} : {}),...(lwCount() && window.LookBuilder?.cosmetics?.() ? {cosmetics:window.LookBuilder.cosmetics()} : {}),...(selected !== LIB && autoBody() ? {autoFix:autoBody()} : {})});
+  const patchBody = () => (KO && selected !== LIB ? KO.body : b=>b)(lbExtra({slot:selected,...(selected === LIB ? {libName:(root.querySelector('#lib-name')?.value || '').trim(),libMode:libSaveMode === 'new' ? 'new' : 'overwrite'} : {}),changes:getChanges().filter(i=>i.newValue !== i.value || keepsRow(i) || (i.kind === 'phonecars' && !!tuneRow())).map(i=>{ const {src,inv,idx,value,newValue} = i; return {src,inv,idx,value,newValue,...changePick(src, inv, value, newValue),...garageSwap(i),...(i.kind === 'bank' && keepsRow(i) ? {repair:true} : {})}; }).filter(c=>!c.byEditor),...(selected !== LIB && oeBody() ? {outfitEditor:oeBody()} : {}),...(selected !== LIB && pkBody() ? {pocket:pkBody()} : {}),...(selected !== LIB && ttBody() ? {tattoos:ttBody()} : {}),...(selected !== LIB && bbBody() ? {barber:bbBody()} : {}),...(selected !== LIB && mwCount() ? {maskWheel:MW.body()} : {}),...(selected !== LIB && window.LookParts?.body() ? {parts:window.LookParts.body()} : {}),...(cxCount() ? {completion:CX.body()} : {}),...(selected !== LIB && trBody() ? {trophies:trBody()} : {}),...(pwCount() ? {player:PW.body()} : {}),...(tkCount() ? {takeout:TK.body()} : {}),...(rdCount() ? {radio:RD.body()} : {}),...(selected !== LIB && nwCount() ? {npcWear:NW.body()} : {}),...(selected !== LIB && ndCount() ? {npcDress:ndBody()} : {}),...(lwCount() && LW.count() ? {wearNow:LW.body()} : {}),...(lwCount() && window.LookBuilder?.cosmetics?.() ? {cosmetics:window.LookBuilder.cosmetics()} : {}),...(selected !== LIB && autoBody() ? {autoFix:autoBody()} : {})}));
   const lbExtra = b => selected !== LIB && window.LookBuilder?.aniMerge ? window.LookBuilder.aniMerge(b) : b;   // 2026-12-22 HOOK: the Look builder's monsters and animals (rows' own 'how': maskWheel, changes)
   // the check before Prepare: the engine makes the same edit in its memory and writes nothing; {ok} or {ok: false, code, who, why, piece}
   const prepCheck = () => MOCK ? Promise.resolve({ok:true}) : request('prepare_check', patchBody());
@@ -8240,6 +8336,7 @@
     else if (k === 'lwk') LW?.drop(n, b);
     else if (k === 'lbc') window.LookBuilder?.cosDrop?.(n);
     else if (k === 'lba') window.LookBuilder?.aniDrop?.(n);   // 2026-12-22 HOOK: the Look builder's cosmetics
+    else if (k === 'ko') KO?.drop(n, b === 'v');
     else ({cx:CX, tk:TK, rd:RD, pw:PW, nw:NW, mw:MW})[k]?.clear();
   }
   // an outfit of the Outfit editor with these pieces (a piece taken off, a double out); with none left the change goes
@@ -8312,9 +8409,10 @@
     offline:()=>offline || exited || (state?.network?.ok !== true && !xbOn()), upOld, sentAgain, studio:()=>window.OutfitStudio || null,
     twins:()=>selected && selected !== LIB ? window.OutfitStudio?.twins?.({oedit:basket.oedit, pieceName:(n, id)=>oePiece(n, id)?.name || ''}) || [] : [],
     wrong:()=>getChanges().filter(i=>i.newValue === null).map(i=>{ const top = capOf(i); return {key:itemKey(i), name:itemName(i), who:RV_WHO.has(i.kind) ? i.inv : null, max:Number.isFinite(top) ? money(top) : null, where:rvCat(i)?.name || ''}; }),
-    nothing:()=>{ const c = getChanges(), oe = oeCount() + pkCount() + ttCount() + bbCount() + cxCount() + trCount() + rdCount() + tkCount() + pwCount() + nwCount() + mwCount() + ndCount() + lwCount() > 0;
+    nothing:()=>{ const c = getChanges(), oe = oeCount() + pkCount() + ttCount() + bbCount() + cxCount() + trCount() + rdCount() + tkCount() + pwCount() + nwCount() + mwCount() + koCount() + ndCount() + lwCount() > 0;
       return !((c.length > 0 || oe) && (c.some(i=>i.newValue !== i.value || keepsRow(i)) || !!tuneRow() || oe)); },
     phone:()=>phoneOpen() && vehCat() && basket.veh.size && phoneNow().left < 0 ? phoneText(phoneNow()) : '', plate:()=>phoneOpen() && vehCat() ? plateClash() : null,
+    keepSaid:keep=>KO?.said(keep, true) || [],
     job:()=>state?.job || null, body:patchBody, sig:()=>JSON.stringify(patchBody()), ask:b=>request('prepare_check', b), errorText,
     item:prepItem, refOf:prepRef, pic:(kind, n, id)=>kind === 'oe' ? pieceArt(n, {pic:oePiece(n, id)?.pic || '', item:id}) : '', drop:prepDrop,
     pieceName:kit=>LW?.info(0, kit)?.name || LW?.info(1, kit)?.name || NW?.name(kit) || '',
@@ -8646,7 +8744,7 @@
     if (/^nl[a-z][A-Z0-9]/.test(action) && window.NpcEditor?.action?.(action, el, lbHost(), csHost())) return;   // 2026-12-23 Custom Build: the NPC Editor (ui/npc-editor.js)
     if (/^lkb[A-Z0-9]/.test(action) && window.LookBuilder && window.LookBuilder.action(action, el, lbHost())) return;   // 2.0.1 Look builder
     if (/^bd[A-Z]/.test(action) && window.BodyPage && CH?.body && window.BodyPage.action(action, el, bodyHost())) return;   // 2026-12-16 Body Editor
-    if (CX?.click(action, el) || CH?.click(action, el) || RD?.click(action, el) || TK?.click(action, el) || PW?.click(action, el) || MW?.click(action, el)) return;   // 2026-12-10 Completion tab, 2026-12-11 Characters, 1.2.7 Radio, Take out, Player & World
+    if (CX?.click(action, el) || CH?.click(action, el) || RD?.click(action, el) || TK?.click(action, el) || PW?.click(action, el) || MW?.click(action, el) || KO?.click(action, el)) return;   // 2026-12-10 Completion tab, 2026-12-11 Characters, 1.2.7 Radio, Take out, Player & World
     if (NW?.click(action, el)) return;   // 2026-12-16 Clothes of characters (Trial): nwPick, nwOutfit
     if (AD?.click(action, el)) return;   // 2026-12-22 AI Detection (Trial): its ad* buttons
     if ((el?.closest?.('[data-ap-tip]') ? XT : AP)?.click(action, el)) return;   // 2026-12-21 Paste anything: its ap* buttons (2.2.0: the tip's own)
@@ -9186,7 +9284,7 @@
     if (/^gx-/.test(el.id || '') && window.GaragePage?.input(el, garageHost())) return;   // 2026-12-11 the Garage page: its search
     if (/^(oz|cc)-/.test(el.id || '')) { const h = outfitsHost(); if (window.OutfitsPage?.input(el, h) || window.CommunityCars?.input(el, h)) return; }   // 2026-12-11 Outfits and Community cars: search, a pasted code
     if (/^ost-/.test(el.id || '') && window.OutfitStudio?.input(el, studioHost())) return;   // 2026-12-10 Outfit studio: search, a pasted code
-    if (/^shx-(?:text|name)$/.test(el.id || '') && window.ShareHub?.input(el, hubHost())) return;   // 2.1.8 HOOK: the Paste a code box (2.2.0: the name of a shared outfit)
+    if (/^shx-(?:text|name|base-\d+)$/.test(el.id || '') && window.ShareHub?.input(el, hubHost())) return;   // 2.1.8 HOOK: the Paste a code box (2.2.0: the name of a shared outfit; 2026-12-27: a modkit look's car)
     if ((el.id === 'shc-text' || /^spo-/.test(el.id || '')) && window.ShareCodes?.input(el, shareHost())) return;   // 2026-12-11 Share codes: the pasted text (2026-12-16 Copy for Discord: its name, its zoom)
     if (el.id === 'shp-take' && window.ShareParts?.input(el, partsHost())) return;   // 2026-12-13 a code for the car in the Car Studio
     if (el.id === 'swap-q') { swap.q = el.value.slice(0, 40).toLowerCase(); for (const r of root.querySelectorAll('.swap-drop .sd-row')) r.hidden = !!swap.q && !(r.dataset.q || '').includes(swap.q); swap.qFolds = {}; srcFind(root.querySelector('#swap-drop'), swap.q); return; }
@@ -9327,6 +9425,19 @@
   // (Tab, arrows), not after a click. The one rule is in styles.css, section 2
   window.addEventListener('keydown',event=>{ if (event.key === 'Tab' || (/^(Arrow|Home$|End$)/.test(event.key || '') && !/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName || ''))) document.documentElement.classList?.add('keys'); },true);
   window.addEventListener('pointerdown',()=>document.documentElement.classList?.remove('keys'),true);
+  SM?.typing();      // 2026-12-27 SMOOTH: a letter typed into a search field stands there at once, the list follows
+  // 2026-12-27 SMOOTH (the owner: "buttery smooth"): a tab answers when the mouse button goes down, not when it comes up again, about a tenth of a second later: its page is
+  // there before the finger is up. Only what changes the view, never what changes a save; a finger on glass (it may be a swipe) and the keyboard as before
+  const EARLY = new Set(['edMain','edCat','openView','nlfTab','nlfWard','ozTab','ozGroup','ozPart','ozWho','nlrFilt','nlrSlotWho','lkbWho','lkbSlot','lkbFilt','bdWho','bdTab','bdGroup','bdView','tsMode',
+    'csWho','nlpGroup','nlpRail','nlfOpen','nlwOpen','nlwWho','nlwClose','wardWho','wardGroup','armoryWho','vehSide','groupFold','cxTab']); let early = false;
+  if (typeof window.PointerEvent === 'function') {
+    root.addEventListener('pointerdown',event=>{ early = false;
+      if (!event.isTrusted || event.pointerType !== 'mouse' || event.button !== 0 || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey || prepOn || Date.now() - prepTap < 700) return;
+      const el = event.target.closest?.('[data-action]'); if (!el || el.disabled || !EARLY.has(el.dataset.action)) return;
+      early = true; el.focus?.({preventScroll:true}); el.click(); });
+    window.addEventListener('mousedown',event=>{ if (early && event.isTrusted) event.preventDefault(); },true);      // (the keyboard stays where the answer put it: in the window's search field, say)
+    window.addEventListener('click',event=>{ if (!early || !event.isTrusted || !event.detail) return; early = false; event.stopImmediatePropagation(); event.preventDefault(); },true);   // the click that ends this press: it was answered
+  }
   window.addEventListener('resize',()=>vfPlace(),{passive:true});
   // 2026-12-16 Easy sharing (Trial): Ctrl+V anywhere on the edit page reads a code (ui/share.js pasted), a picture or a file dropped on Share codes too
   for (const type of ['paste', 'dragover', 'drop']) window.addEventListener(type, event=>{ if (!exited && (lastScreen === 'edit' || lastScreen === 'libedit') && ((edCat === 'lookbuilder' && XT?.pasted(event, window.LookBuilder?.at?.boxNow() || '')) || window.ShareHub?.pasted?.(event, hubHost()) || window.ShareCodes?.pasted?.(event, shareHost()))) event.stopPropagation?.(); });   // 2.1.8 HOOK: Ctrl+V opens Paste a code first

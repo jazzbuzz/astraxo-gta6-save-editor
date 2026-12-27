@@ -74,27 +74,30 @@
 @container lkbstage (max-width:460px){.nlf-ft{padding:0 6px;font-size:11.5px}}
 @container lkbstage (max-width:420px){.nlf-figtop{left:52px;gap:0}.nlf-ft{padding:0 5px;font-size:11px}}
 /* the name of who is on goes under Game look | Alive | Relaxed, never behind them */
-.sto .lkb-stage:has(>.nlf-figtop) :is(.lkb-facebar,>.lkb-facechip){top:52px}
+.sto .lkb-stage:is([data-has~="h3"],._) :is(.lkb-facebar,>.lkb-facechip){top:52px}
 /* (2026-12-24, seen live: with two rows of boxes beside the figure "Match body to face" stood behind the left ones): between them, in the middle */
-.sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar{left:calc(var(--side) + 6px);right:calc(var(--side) + 6px);justify-content:center}
+.sto .lkb-stage:is([data-has~="h3"],._) .lkb-facebar{left:calc(var(--side) + 6px);right:calc(var(--side) + 6px);justify-content:center}
 /* 2026-12-24 (a person on in the save, a long name): the name and "Back to Lucia" stay in one row, so the figure keeps its height */
-.sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar{flex-wrap:nowrap}
-.sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-facechip strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-own{flex:none}
+.sto .lkb-stage:is([data-has~="h3"],._) .lkb-facebar{flex-wrap:nowrap}
+.sto .lkb-stage:is([data-has~="h3"],._) .lkb-facebar .lkb-facechip strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sto .lkb-stage:is([data-has~="h3"],._) .lkb-facebar .lkb-own{flex:none}
 /* 2026-12-25 (seen in the app's window as it opens: the name ran under "Back to Lucia", and the x stood behind it): the words of the chip give way, never
    the x; a narrow figure has the two one under the other, both low enough to stay over the head */
-.sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-facechip>span:not(.lkb-face){flex:0 1 auto;min-width:0}
-.sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-facechip small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-offx{flex:none}
+.sto .lkb-stage:is([data-has~="h3"],._) .lkb-facebar .lkb-facechip>span:not(.lkb-face){flex:0 1 auto;min-width:0}
+.sto .lkb-stage:is([data-has~="h3"],._) .lkb-facebar .lkb-facechip small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sto .lkb-stage:is([data-has~="h3"],._) .lkb-facebar .lkb-offx{flex:none}
 @container lkbstage (max-width:620px){
-  .sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar{flex-wrap:wrap;gap:3px;align-content:flex-start}
-  .sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-facechip{max-width:100%;min-height:36px;padding-block:2px}
-  .sto .lkb-stage:has(>.nlf-figtop) .lkb-facebar .lkb-own{min-height:28px;padding-block:0;font-size:11.5px}}
-.sto.nle:has(.nll-skin .lkb-skin) .lkb-facebar .lkb-skin:not(.lkb-own){display:none}      /* (the same button stands under Skin at the side: the figure stays free) */
-.sto .lkb-stage:has(>.nlf-figtop)>.lkb-facechip{left:calc(var(--side) + 6px);max-width:min(calc(100% - 2*var(--side) - 12px),180px)}
+  .sto .lkb-stage:is([data-has~="h3"],._) .lkb-facebar{flex-wrap:wrap;gap:3px;align-content:flex-start}
+  .sto .lkb-stage:is([data-has~="h3"],._) .lkb-facebar .lkb-facechip{max-width:100%;min-height:36px;padding-block:2px}
+  .sto .lkb-stage:is([data-has~="h3"],._) .lkb-facebar .lkb-own{min-height:28px;padding-block:0;font-size:11.5px}}
+.sto.nle:is([data-has~="h4"],._._) .lkb-facebar .lkb-skin:not(.lkb-own){display:none}      /* (the same button stands under Skin at the side: the figure stays free) */
+.sto .lkb-stage:is([data-has~="h3"],._)>.lkb-facechip{left:calc(var(--side) + 6px);max-width:min(calc(100% - 2*var(--side) - 12px),180px)}
 @media (prefers-reduced-motion:reduce){.nlf-tab,.nlf-b,.nlf-knob,.nlf-knob::after,.nlf-ft{transition:none}}
 @media (forced-colors:active){.nlf-tab.on,.nlf-wt.on,.nlf-ft.on,.nlf-b.on,.nlf-18.on{outline:2px solid Highlight}}
 
+/* 2026-12-27 SMOOTH: the studio's two measures (studio.js measures()) belong to the parts that use them and are not handed down */
+@property --nl-over{syntax:"<length>";inherits:false;initial-value:292px}
+@property --nl-low{syntax:"<length>";inherits:false;initial-value:78px}
 /* ---- the studio's four columns (600 px and more inside; the numbers of a narrower one below) */
 @container sto (min-width:600px){
   .sto.nle .sto-title span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}   /* (the tabs say where you are; the name stays for the reader) */
@@ -119,7 +122,10 @@
   .sto.nle[data-mode="page"] .sto-figcol .lkb-shelf,.sto.nle[data-tab="ward"] .sto-figcol .lkb-rail{display:none}
   .sto.nle .sto-page{grid-area:page;padding:0}
   .sto.nle .sto-page>.sto-host{min-height:100%;box-sizing:border-box;border-radius:0;box-shadow:none;background:none}
-  .sto.nle .sto-figcol .lkb-stagebox{grid-area:fig;position:relative;top:auto;z-index:1;height:auto;min-height:0;margin:0}
+  /* 2026-12-27 SMOOTH: absolute, in its own place of the grid (.sto-work): as an item of the grid the browser measured it twice at every change of the page, first with no height, and every
+     rule that asks for this box's height was worked out both times, 9 ms each. Its size is the same: nothing in it gives the grid a height (container size) */
+  .sto.nle .sto-work{position:relative}
+  .sto.nle .sto-figcol .lkb-stagebox{grid-area:fig;position:absolute;inset:0;z-index:1;height:auto;min-height:0;margin:0}
   /* Your look: a column of its own (no strip under the figure any more) */
   .sto.nle .sto-figcol .lkb-build{grid-area:look;position:static;display:block;align-self:stretch;padding:10px;z-index:auto}
   .sto.nle .sto-figcol .lkb-build>*{grid-column:auto;margin:0 0 8px}
@@ -234,8 +240,8 @@
   .sto.nle .nlf-row2 :is(#nlf-photo,#nlf-report,#nlf-help){display:none}
 }
 /* row 2 stands for the old tool row at every width (no button twice); its Start from now and Build from IDs are in More */
-.sto.nle:has(>.nlf-row2:not([hidden])) .sto-figcol .lkb-bar{display:none}
-.sto.nle:not(:has(>.nlf-row2:not([hidden]))) .nlf-wideonly{display:none}
+.sto.nle:is([data-has~="h5"],._._) .sto-figcol .lkb-bar{display:none}
+.sto.nle:not(:is([data-has~="h5"],._._)) .nlf-wideonly{display:none}
 /* a narrower studio (a window of 1366 and less): row 1 stays one line: the tabs a little smaller, Female | Male their faces (the words for the reader and
    on pointing), the search shorter, Find from a photo is the tab Image Maker */
 @container sto (max-width:1059px){
@@ -245,7 +251,7 @@
   .sto.nle .nlf-tabs~.sto-segs .sto-seg>span:last-child{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   .sto.nle .sto-find{flex:1 1 100px;min-width:90px}
   .sto.nle .sto-top>.trial,.sto.nle .sto-top .sto-trial{padding:2px 5px;font-size:9px;letter-spacing:.06em}
-  .sto.nle:has(.nlf-tabs) #cs-photo{display:none}
+  .sto.nle:is([data-has~="h6"],._) #cs-photo{display:none}
   .sto.nle .sto-top{gap:6px}.sto.nle .sto-top .sto-apply{padding:0 9px;font-size:11.5px;letter-spacing:.01em}
   .sto.nle .nlf-row2{gap:3px}.sto.nle .nlf-row2 .nlf-b{padding:0 7px;font-size:11.5px}.sto.nle .nlf-row2 .nlf-sep{margin:0 1px}.sto.nle .nlf-row2 .nlf-18{padding-right:8px}.sto.nle .nlf-lookno input{min-width:6ch;padding:0 6px}
   .sto.nle .nlf-row2{padding-right:30px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent)}   /* (more to the right: its end fades; wheel or finger moves it) */
@@ -300,8 +306,8 @@
 @container lkbstage (max-width:440px){.sto.nle .lkb-stagebox .lkb-views .lkb-cam{padding:0 3px;font-size:10.5px}}
 /* a small figure (a narrow window, a phone): Game look | Alive | Relaxed small and just over the view row, clear of the boxes; 2026-12-24 sticky with the
    view row (look-builder.css .lkb-figfoot): its 28 px are in the foot's margin, so the two never lie over each other, also with the stage nearly out of sight */
-@container lkbstage (max-width:400px){.nlf-figtop{position:sticky;top:auto;bottom:calc(var(--nl-low,78px) + 46px);left:auto;transform:none;align-self:center;flex:none;margin-bottom:-28px;padding:2px;gap:0}.lkb-stage:has(>.nlf-figtop)>.lkb-figfoot{margin-top:74px}.sto .lkb-stage:has(>.nlf-figtop) .lkb-lines{bottom:calc(var(--vh,36px) + 50px)}.nlf-ft{min-height:24px;padding:0 6px;font:700 10.5px/24px var(--font-ui)}}
-.sto.nle .lkb-stage:has(#nlf-sliders) .lkb-bodybtn{display:none}                   /* (Body Sliders stands in the view row, at every width) */
+@container lkbstage (max-width:400px){.nlf-figtop{position:sticky;top:auto;bottom:calc(var(--nl-low,78px) + 46px);left:auto;transform:none;align-self:center;flex:none;margin-bottom:-28px;padding:2px;gap:0}.lkb-stage:is([data-has~="h3"],._)>.lkb-figfoot{margin-top:74px}.sto .lkb-stage:is([data-has~="h3"],._) .lkb-lines{bottom:calc(var(--vh,36px) + 50px)}.nlf-ft{min-height:24px;padding:0 6px;font:700 10.5px/24px var(--font-ui)}}
+.sto.nle .lkb-stage:is([data-has~="h7"],#_) .lkb-bodybtn{display:none}                   /* (Body Sliders stands in the view row, at every width) */
 /* what a person or an outfit put on, and what is not checked yet, is read whole */
 .sto.nle .lkb-say .lkb-msg{-webkit-line-clamp:6}
 /* the tabs over Image Maker and Discover, which are pages of their own */

@@ -42,7 +42,7 @@ window.RadioTab = ctx => {
       me.R = R;
     } catch (e) { me.R = null; me.error = String(e?.detail || e?.code || e?.message || e || ''); }
     me.loading = false;
-    if (S === me) ctx.render();
+    if (S === me) (ctx.soon || ctx.render)();
   }
 
   // ---- the picks
