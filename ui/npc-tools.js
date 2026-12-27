@@ -12,7 +12,7 @@
 (() => {
   const NW = () => window.NpcWindows || null, LB = () => window.LookBuilder || null, API = () => window.LookBuilder?.api || null;
   const HEX8 = /^[0-9a-f]{8}$/, BASE = '44e21c90', WHO = ['lucia', 'jason'], MOST = 60;
-  const CHECKS = 'axo.npcTools.checks.v1', MINE = 'axo.lookBuilder.mine.v1', MINE_MOST = 40;   // (MINE: the Look builder's own key of its kept looks)
+  const CHECKS = 'axo.npcTools.checks.v1', MINE = 'axo.lookBuilder.mine.v1';   // (MINE: the Look builder's own key of its kept looks; how many it holds: its MINE_MOST)
   const ZONES = ['head', 'torso', 'back', 'larm', 'rarm', 'lleg', 'rleg', 'legs', 'none'];
   const VIEW = {head:'face', torso:'top', back:'back', larm:'top', rarm:'top', lleg:'legs', rleg:'legs', legs:'legs'};
   const S = {
@@ -53,15 +53,19 @@
     try { await (h.copy ? h.copy(code) : navigator.clipboard.writeText(code)); h.toast?.(T(h, 'nltCopied', {name:name || code})); return true; } catch { h.toast?.(T(h, 'nltCopyNo'), 'error'); return false; }
   }
   const store = {get:(k, d)=>{ const A = API(); if (A?.store) return A.store.get(k, d); try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
-    set:(k, v)=>{ const A = API(); if (A?.store) return A.store.set(k, v); try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full */ } }};
+    set:(k, v)=>{ const A = API(); if (A?.store) return A.store.set(k, v); try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; /* full */ } }};
   const dateOf = (h, at) => { try { return new Date(at).toLocaleString(window.UI_LANGUAGES?.[h.lang?.()]?.locale || undefined, {dateStyle:'medium', timeStyle:'short'}); } catch { return ''; } };
   // a small file: read as text in the browser, nothing sent anywhere
   function fileField(h, id, accept, label) {
     return `<label class="nlw-btn nlt-file" for="${id}">${h.icon('upload')}<span>${h.esc(label)}</span><input type="file" id="${id}" accept="${accept}" class="nlt-filein"></label>`;
   }
-  function onFile(root, id, fn) {
-    const el = root.querySelector('#' + id); if (!el || el.dataset.nlt) return;
-    el.dataset.nlt = '1';
+  // 2026-12-27: one listener a file button, whatever number of times the window is drawn. The mark was an attribute (data-nlt), and each drawing took it off
+  // again: a file of 5 looks went into My looks 12 times, and the user's own looks went out
+  const FILE_FN = new WeakMap();
+  function onFile(root, id, run) {
+    const el = root.querySelector('#' + id); if (!el) return;
+    const wired = FILE_FN.has(el); FILE_FN.set(el, run); if (wired) return;
+    const fn = (...a) => FILE_FN.get(el)(...a);
     el.addEventListener('change', async () => { const f = el.files?.[0]; if (!f) return; if (f.size > 4e6) { fn(null, f.name, 'big'); return; } let text = ''; try { text = await f.text(); } catch { fn(null, f.name, 'read'); return; } el.value = ''; fn(text, f.name, ''); });
   }
   function download(name, text) {
@@ -496,7 +500,7 @@
   });
 
   // ================================================================== MY LOOKS ==================================================================
-  const mineAll = A => (A?.mine?.() || []);
+  const mineAll = A => (A?.mine?.() || []), mineMost = A => A?.MINE_MOST || 100, mineFull = A => '!' + (A?.w?.('mineFull', {n:mineMost(A)}) || '');
   const faceOf = L => typeof L.face === 'string' && L.face !== 'npc' ? L.face : '';
   const mineCode = (x, kind = 'all') => { const v = x.share, L = x.look || {}, name = cut(x.name, 30);
     if (kind === 'look') return xo(x.who, [], {name, look:v?.look || faceOf(L), parts:v?.parts || [], npc:v?.npc || null}) || xo(x.who, [], {name, look:v?.look || faceOf(L)});
@@ -516,11 +520,12 @@
       code:typeof x.code === 'string' && /^XO\d-[LJ]-[0-9A-Z-]{3,2100}$/.test(x.code) ? x.code : '', look:JSON.parse(JSON.stringify(x.look)), share:x.share && typeof x.share === 'object' ? JSON.parse(JSON.stringify(x.share)) : null}));
   }
   function looksIn(A, list) {
-    const M = mineAll(A), base = Date.now(); let k = 0;
-    for (const x of list) { const look = {face:'', dressed:false, npc:null, hair:{}, parts:{}, sets:{tattoos:[], skin:[], nails:[]}, ink:{add:[], off:[]}, wear:[], off:[], bare:false, eyes:'', cos:{on:[], off:[]}, ani:[], skin:null, take:null, ...x.look};
+    // 2026-12-27: only as many as there is room for: a file of 40 looks used to push all the looks of the user out
+    const M = mineAll(A), base = Date.now(), old = [...M], left = Math.max(0, list.length - Math.max(0, mineMost(A) - M.length)); let k = 0;
+    for (const x of list.slice(0, list.length - left)) { const look = {face:'', dressed:false, npc:null, hair:{}, parts:{}, sets:{tattoos:[], skin:[], nails:[]}, ink:{add:[], off:[]}, wear:[], off:[], bare:false, eyes:'', cos:{on:[], off:[]}, ani:[], skin:null, take:null, ...x.look};
       M.unshift({who:x.who, at:base + k++, name:x.name, look, ...(x.share ? {share:x.share} : {})}); }
-    const keep = M.slice(0, MINE_MOST); M.length = 0; M.push(...keep); store.set(MINE, keep);
-    return Math.min(k, MINE_MOST);
+    if (k && store.set(MINE, M) === false) { M.length = 0; M.push(...old); return {k:0, left:list.length, store:true}; }
+    return {k, left};
   }
   function myBody(A, h, n) {
     const e = h.esc, U = ui(), st = S.my, off = h.blocked(), has = !!(A.rows?.(h, n) || []).length || !!A.S.look[n].off?.length;
@@ -528,7 +533,7 @@
     const save = `<div class="nlt-row"><input type="text" id="nl-w-tmname" class="nlt-in" maxlength="40" autocomplete="off" value="${e(st.name)}" placeholder="${E(h, 'nltMyName')}" aria-label="${E(h, 'nltMyName')}">`
       + `<label class="nlt-tick" for="nl-w-tmboth"><input type="checkbox" id="nl-w-tmboth" data-action="nlwTMyBoth"${st.both ? ' checked' : ''}><span>${E(h, 'nltMyBoth')}</span></label>${btn(h, 'nlt-my-save', 'nlwTMySave', T(h, 'nltSave'), {go:true, off:!has && !st.both})}</div>`;
     const io = `<div class="nlt-row"><label class="nlt-lab" for="nl-w-tmkind">${E(h, 'nltMyKind')}</label><select id="nl-w-tmkind" class="nlt-in nlt-sel">${[['all', 'nltMyAll'], ['outfit', 'nltMyOutfit'], ['look', 'nltMyLook']].map(([k, w])=>`<option value="${k}"${st.kind === k ? ' selected' : ''}>${E(h, w)}</option>`).join('')}</select></div>`
-      + `<div class="nlt-acts">${btn(h, 'nlt-my-export', 'nlwTMyExport', T(h, 'nltMyExport'), {icon:'download', off:!M.length})}${fileField(h, 'nl-w-tmfile', '.json,.txt', T(h, 'nltMyImport'))}</div>`;
+      + `<div class="nlt-acts">${btn(h, 'nlt-my-export', 'nlwTMyExport', T(h, 'nltMyExport'), {icon:'download', off:!M.length})}${fileField(h, 'nl-w-tmfile', '.json,.txt', T(h, 'nltMyImport'))}<small class="nlt-room" id="nlt-room">${M.length} / ${mineMost(A)}</small></div>`;
     const card = x => { const fav = F.has('mine:' + x.at), ren = st.ren === x.at, code = mineCode(x);
       return `<article class="nlt-look" id="nlt-my-${x.at}" data-who="${x.who}"><span class="nlt-lpic">${A.minePicArt?.(x.at) || h.face?.(x.who) || ''}</span><div class="nlt-lbody">`
         + (ren ? `<input type="text" id="nl-w-tmren" class="nlt-in" maxlength="40" autocomplete="off" value="${e(st.renText)}" aria-label="${e(lw('mineNameLabel') || T(h, 'nltMyName'))}">` : `<b class="nlt-name">${e(x.name)}</b>`)
@@ -548,7 +553,7 @@
       A.S.n = w; try { lbAction(h, 'lkbSave'); } finally { A.S.n = n; }   // (the Look builder keeps the character shown; Save is its own, for this one)
       const x = mineAll(A)[0]; if (x && x.at !== before) { k++; if (name) { x.name = want.length > 1 ? `${name} · ${T(h, w ? 'nlMale' : 'nlFemale')}` : name; store.set(MINE, mineAll(A)); } }
     }
-    S.my.msg = k ? T(h, 'nltMySaved', {n:k}) : '!' + T(h, 'nltMyEmpty'); if (k) S.my.name = '';
+    S.my.msg = k < want.length && mineAll(A).length >= mineMost(A) ? mineFull(A) : k ? T(h, 'nltMySaved', {n:k}) : '!' + T(h, 'nltMyEmpty'); if (k) S.my.name = '';
     redraw(h);
   }
   const mylooks = {
@@ -556,7 +561,7 @@
     opened:()=>{ S.my.msg = ''; S.my.ren = null; S.my.gone = null; },
     body:(A, h, n)=>myBody(A, h, n),
     after(root, h) { onFile(root, 'nl-w-tmfile', (text, name, why)=>{ const A = API(); if (text == null) { S.my.msg = '!' + T(h, why === 'big' ? 'nltFileBig' : 'nltFileBad'); redraw(h); return; }
-      const L = looksFile(text); if (L) { const k = looksIn(A, L); S.my.msg = T(h, 'nltMyIn', {n:k}); redraw(h); return; }
+      const L = looksFile(text); if (L) { const r = looksIn(A, L); S.my.msg = r.store ? '!' + A.w('mineStore') : r.left ? '!' + T(h, 'nltMyPart', {n:r.k, m:r.left, max:mineMost(A)}) : T(h, 'nltMyIn', {n:r.k}); redraw(h); return; }
       NW().open(h, 'code', {text, file:name}); }); },   // (another tool's file: Import code reads it)
     action(name, el, h) {
       const A = API(), d = el?.dataset || {}, n = n0(); if (!A) return false;
@@ -570,7 +575,7 @@
         case 'nlwTMyRenOk': { const y = mineAll(A).find(z=>String(z.at) === String(S.my.ren)), v = cut(String(h.find?.('#nl-w-tmren')?.value ?? S.my.renText).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim(), 40); if (y && v) { y.name = v; store.set(MINE, mineAll(A)); } S.my.ren = null; redraw(h); return true; }
         case 'nlwTMyCode': if (x) void copyCode(h, mineCode(x), x.name); return true;
         case 'nlwTMyDel': if (x) { S.my.gone = {x, i:mineAll(A).indexOf(x), name:x.name}; lbAction(h, 'lkbDel', {at:x.at}); S.my.msg = ''; redraw(h); } return true;
-        case 'nlwTMyUndel': { const g = S.my.gone; if (g) { const M = mineAll(A); M.splice(Math.min(g.i, M.length), 0, g.x); store.set(MINE, M); S.my.gone = null; } redraw(h); return true; }
+        case 'nlwTMyUndel': { const g = S.my.gone; if (g && mineAll(A).length >= mineMost(A)) S.my.msg = mineFull(A); else if (g) { const M = mineAll(A); M.splice(Math.min(g.i, M.length), 0, g.x); store.set(MINE, M); S.my.gone = null; } redraw(h); return true; }
         case 'nlwTMyFav': if (x) lbAction(h, 'lkbFav', {key:'mine:' + x.at}); redraw(h); return true;
       }
       return false;

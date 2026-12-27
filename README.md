@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-2.6.1-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.6.2-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -23,8 +23,8 @@
 
 <a href="https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20DOWNLOAD%20THE%20APP-Windows%20.exe-ff4f9a?style=for-the-badge" alt="Download the app for Windows" height="50"></a>
 
-**The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor-2.6.1.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
-Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 500 MB) and opens it.
+**The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor-2.6.2.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
+Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 510 MB) and opens it.
 
 [New in 2.4.0](#-new-in-240-the-big-custom-build-update) · [Everything in the tool](#-everything-in-the-tool) · [Body Sliders](#-body-sliders-trial) · [Car Editor](#-car-editor-trial) · [Testing & Radio](#-testing-radio-and-more) · [Easy sharing](#-easy-sharing-trial) · [Community saves](#-community-saves) · [How to use](#how-to-use) · [FAQ](#faq) · [Contribute](#-community-contributions)
 
@@ -39,6 +39,9 @@ Or use the green **Code** button: in that download, double-click **start.bat**. 
 > **The first time you put on a new piece or outfit, its 3D shape loads from the internet, so give the figure a few seconds. After that it is saved
 > on your PC, and next time everything opens much faster.**
 
+- 📸 **2.6.2: over 2,000 new photos**: hats, glasses and clothes show their own colour, and ten story outfits show one photo of the whole outfit.
+  The photos are by [GTA 6 Fits](https://gtafits.com), used with permission. The story outfits have their own button on the Outfits page, sorted by chapter.
+  My looks has room for 100 looks, and Import looks puts each look in once.
 - 🧥 **2.6.1: 499 more styles to wear** (Trial): over 1,200 more pieces, lab coats, overalls, work shirts, dresses, skirts, jackets and more, each with a picture and on the 3D figure.
   The Wardrobe opens even when one piece of a save can't be read.
 - ✝️ **2.6.0: the Chrome section, real prints and real colours**: 19 jeans with the crosses, the Chrome tops and more in the same style. The 3D figure shows the prints front and back,
@@ -557,6 +560,8 @@ Build by Xeno (https://build.xenoking.com), with his permission (2026-12-23), re
 cards, its list and pictures of the game's tattoos, and the 3D shapes Save Garage has no file of are his too (the shapes load from his page the first
 time you use them). The photos of the shop clothes
 are from [GTATor](https://gtator.com) by [Wild Pluto](https://wildpluto.com), with permission; each one is shown with a small "GTATor" under it.
+The photos of hats, glasses and clothes in their exact colour, and of ten whole story outfits (since 2.6.2), are from [GTA 6 Fits](https://gtafits.com)
+by [squishguin](https://x.com/squishguin) and [Akrew](https://akrew.com), with their permission.
 The pictures of the clothes models are from [GTA VI Explorer](https://six.mics.dev) by Mic Scripts, with their permission.
 
 **Look builder** *(Trial)*: the page's design and flow and its numbered ready-made looks are from XENO Custom Build by Xeno, used with
@@ -649,6 +654,7 @@ Since 2.1.26 they are not in this source: the program has them, and `python tool
 | Car Studio: cars, rims, tuning parts | `engine/rims/cars/`, `engine/rims/thumbs/`, `engine/rims/mods/` | via six.mics.dev (GTA VI Explorer by Mic Scripts) |
 | Clothes pictures | `engine/rims/clothes/` | via six.mics.dev (GTA VI Explorer by Mic Scripts) |
 | Photos of the shop clothes | `engine/rims/gtator/` | GTATor ([gtator.com](https://gtator.com/wardrobe)) by Wild Pluto (`engine/rims/gtator/CREDITS.txt`) |
+| Photos of hats, glasses, clothes and whole outfits in their exact colour | `engine/rims/gtafits/` | GTA 6 Fits ([gtafits.com](https://gtafits.com)) by squishguin and Akrew (`engine/rims/gtafits/CREDITS.txt`) |
 | Pictures of Custom Build's cards; tattoos of the game | `engine/rims/parts/`, `engine/rims/ink/`, `engine/rims/inkcards/` | XENO Custom Build by Xeno ([build.xenoking.com](https://build.xenoking.com)) |
 | Pictures of the game's people, some cards | `engine/rims/people/`, `engine/rims/drawn/` | drawn by Astra XO's own 3D figure; shapes from Save Garage and XENO Custom Build |
 | Pictures of the clothes models | `engine/rims/models/` | via six.mics.dev (GTA VI Explorer by Mic Scripts) |

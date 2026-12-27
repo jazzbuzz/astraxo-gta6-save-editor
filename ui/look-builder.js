@@ -43,7 +43,7 @@
 //   .reset()  another save: drafts and reads go             .words(lang)  its words, English without lang (ui/selftest.cjs, Help)
 (() => {
   const WHO_KEY = ['lucia', 'jason'], HEX8 = /^[0-9a-f]{8}$/, GENERIC = 'cbe62f7c', BASE = '44e21c90', MAX_LOOK = 60, SHOW = 45, HIST = 80, DUE_MS = 450;
-  const FAV_MOST = 4000, FAV = 'axo.lookBuilder.favs.v1', MINE = 'axo.lookBuilder.mine.v1', MINE_MOST = 40, MINE_PICS = 'axo.lookBuilder.minePics.v1', WORKED = 'axo.lookBuilder.worked.v1', KEPT = 'axo.lookBuilder.kept.v1', CARRY = 'axo.lookBuilder.carry.v1', FOLDS = 'axo.lookBuilder.folds.v1';
+  const FAV_MOST = 4000, FAV = 'axo.lookBuilder.favs.v1', MINE = 'axo.lookBuilder.mine.v1', MINE_MOST = 100, MINE_PICS = 'axo.lookBuilder.minePics.v1', WORKED = 'axo.lookBuilder.worked.v1', KEPT = 'axo.lookBuilder.kept.v1', CARRY = 'axo.lookBuilder.carry.v1', FOLDS = 'axo.lookBuilder.folds.v1';
   const PIC = /^(?:playas-mandy|characters\/[a-z0-9_]{2,24})\.webp$/, CREDIT = 'cloth';
   // (2026-12-22: "Skinny Thong Flip Flops" and "Thong Sandals" are shoes, not 18+: they get their picture and code)
   // 2026-12-24 (the owner: bras, bikinis, swimsuits and underwear are clothes like the others; lingerie shows like other clothes while the
@@ -79,7 +79,7 @@
     noFig:'No 3D model of {name} yet, so you see {who} here. In the game it is {name}.', noFigHair:'The figure can’t show these yet ({n})', personBack:'{who} comes back.', personOut:'{name} is off again.',
     facesNote:'The face changes and your body gets its colour. Hair, body shape and clothes stay.', facesBodySkin:'The figure shows the body of {name} too. In the game the face changes and your body gets its colour.', facesBody:'The figure shows the body of {name} too. In the game only the face changes.',
     noTone:'Colour not on the figure: {list}', sameColours:'Its colours look the same on the figure. In the game they differ.',
-    moreJason:'More on Jason: the alien, demons, ghosts, Mr. Mangrove and the merman', toJason:'Switch to Jason', mineRename:'Rename', mineRenameOk:'Save', mineNameLabel:'Name of this look', mineDefault:'Character Studio', cyLine:'You shared a look from another save. Put it on here?', cyPut:'Put it on', kpBack:'Your picks from before are still here ({n}).', kpPut:'Put them back', kpHide:'Hide this', kpUp:'These saves are on your PS5 now. Download them again before you change something.', worked:'Worked in my game', workedTip:'Your own mark, kept on this PC only. Set it when the look worked on your PS5.', saved:'Saved in My looks (on this PC only).', mineNone:'No saved looks yet. Press Keep in My looks.',
+    moreJason:'More on Jason: the alien, demons, ghosts, Mr. Mangrove and the merman', toJason:'Switch to Jason', mineRename:'Rename', mineRenameOk:'Save', mineNameLabel:'Name of this look', mineDefault:'Character Studio', cyLine:'You shared a look from another save. Put it on here?', cyPut:'Put it on', kpBack:'Your picks from before are still here ({n}).', kpPut:'Put them back', kpHide:'Hide this', kpUp:'These saves are on your PS5 now. Download them again before you change something.', worked:'Worked in my game', workedTip:'Your own mark, kept on this PC only. Set it when the look worked on your PS5.', saved:'Saved in My looks (on this PC only).', mineFull:'My looks is full ({n}). Delete one first, then keep this one. Nothing was lost.', mineStore:'This look could not be kept: there is no room left for the tool on this PC. Delete some looks first.', mineNone:'No saved looks yet. Press Keep in My looks.',
     use:'Use', del:'Delete', close:'Close', ideasHead:'Wild ideas', ideasNote:'A monster or an alien with clothes of a theme. Press one, then change what you like.',
     lookNoBad:'No ready-made look {n} for {who}. Try another number.', lookNoOk:'Look {n}: {name}.',
     putWarn:'Good to know',
@@ -163,7 +163,7 @@
 
   // ---- storage (this PC only) ------------------------------------------------------------------------------------------------
   const MISS_OFF = 'gse_lkb_miss_off';                          // the lines over the figure that were closed (stage())
-  const store = {get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or off */ } }};
+  const store = {get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; /* full or off */ } }};
   const favs = () => S.favs || (S.favs = new Set((store.get(FAV, []) || []).filter(x=>typeof x === 'string').slice(-FAV_MOST)));
   const keepFavs = () => store.set(FAV, [...favs()].slice(-FAV_MOST));
   // 2.1.11 which sections of the rail are open, for this session (sessionStorage: gone when the editor closes)
@@ -989,9 +989,12 @@
   // 2026-12-22 (Andrea's "Rings, style 6" showed denim shorts): our own pictures of the rings' models (pic/g/rings*) show the hips and a hand,
   // the ring a dot on a finger. A ring gets the picture of the ring alone (ui/npcwear-art.js) or none: then its 3D model alone, or the icon
   const RING = '259c49af', ringArt = id => { const a = window.NpcWearArt?.pics?.[id]; return typeof a === 'string' && /^npcwear\/(?:lucia|jason)-[0-9a-f]{8}\.webp$/.test(a) ? a : ''; };
+  // 2026-12-27 GTA 6 Fits' photo of exactly this piece in its own colour, worn the plain way ('' when there is none): nothing has to be drawn then
+  const fitsArt = (h, id, state = '') => !state || state === BASE ? window.NpcData?.fitsArt?.(h, String(id || '')) || '' : '';
   function wearPic(h, n, t, v) {
     const sg = v.sg ? `${WHO_KEY[n]}/${v.id}` : '', ring = t.slot === RING, pic = ring ? '' : v.pic || '';
     if (ring && ringArt(v.id)) return h.picBox('g', {pic:'', uiPic:ringArt(v.id), credit:CREDIT, icon:'gem', sg:''}, '', '', true);
+    const own = ring ? '' : fitsArt(h, v.id); if (own) return own;
     if (pic || (sg && h.sgPic?.(sg) === true)) return h.picBox('g', {pic, credit:CREDIT, icon:'shirt', sg}, '', '', true);
     return '';
   }
@@ -1009,7 +1012,7 @@
   // clothing too, over the picture of its style (that shows one colour for all of them, this one the piece's own)
   function art(h, n, c, ico) {
     const pic = cardPic(h, n, c);
-    return pic && !(c.t && c.v) ? pic : exact(h, n, c.t3, pic, ico, c.v?.tone);
+    return pic && !(c.t && c.v) || c.v && fitsArt(h, c.v.id) ? pic : exact(h, n, c.t3, pic, ico, c.v?.tone);
   }
   // (a model without colours of its own is drawn in one: a piece of many colours, or with a print, keeps the picture of its style)
   const PLAIN = new Set(('white black grey gray red blue green yellow orange pink purple brown beige tan cream mint teal burgundy gold golden silver navy olive plum lilac fuchsia magenta coral ivory indigo salmon '
@@ -2256,6 +2259,7 @@
   // of an 18+ name
   function smallPic(h, n, a, ico) {
     if (ADULT.test(a.name)) return `<span class="lkb-ph" aria-hidden="true">${h.icon(ico)}</span>`;
+    const own = a.slot === RING ? '' : fitsArt(h, a.id, a.state); if (own) return own;
     const pic = a.x ? wearPic(h, n, a.x.t, a.x.v) : a.slot === RING ? (ringArt(a.id) ? h.picBox('g', {pic:'', uiPic:ringArt(a.id), credit:CREDIT, icon:'gem', sg:''}, '', '', true) : '') : a.pic && /^[a-z0-9_]{1,48}$/.test(a.pic) ? h.picBox('g', {pic:a.pic, credit:CREDIT, icon:'shirt', sg:''}, '', '', true) : '';
     return exact(h, n, a.item3d, pic, ico, a.tone);
   }
@@ -2265,7 +2269,7 @@
   function wornArt(h, n, id, state, cls = '') {
     const g = listAt(h, id, state, true), c = g?.card; if (!c || ADULT.test(c.label || '')) return '';
     const pic = window.NpcData.art(h, id, c.model, cls, state), code = c.own || c.pic, v = g.v, p = v.key === code ? v : c.codes.find(x=>x.key === code);
-    return p && (p === v || p.a === v.a && p.cs === v.cs && p.col === v.col) || NO_THUMB.has(c.cat) ? pic : exact(h, n, id, pic, 'hanger');
+    return p && (p === v || p.a === v.a && p.cs === v.cs && p.col === v.col) || NO_THUMB.has(c.cat) || window.NpcData.photo(id, c.model, state)?.exact ? pic : exact(h, n, id, pic, 'hanger');   // (exact: 2026-12-27, a photo of this very colour)
   }
   // where a piece worn comes from, in words
   function tagOf(h, x) {
@@ -2446,7 +2450,7 @@
       const fit = T ? ' ' + fitWords(h, T) : r.dress && m > 0 ? ' ' + nw(h, k >= m ? 'dressFitAll' : k > 0 ? 'dressFitSome' : 'dressFitNone', {n:k, m, left:m - k}) : '';
       const dress = r.dress ? dressBox(h, n, r) : '';
       const same = r.same3d ? `<span class="lkb-tag lkb-same3d">${e(w('sameColours'))}</span>` : '';
-      return `<li class="lkb-row"><span class="lkb-rart">${r.id ? exact(h, n, r.t3, r.pic, 'hanger', r.tone) : r.pic || exact(h, n, r.t3, '', 'hanger')}</span><div class="lkb-rtext"><div class="lkb-rslot">${e(r.slot)}</div><div class="lkb-rname">${e(r.name)}</div>${stepper}${sw}${same}<span class="lkb-tag">${e(r.tag)}</span>${dress}</div>`
+      return `<li class="lkb-row"><span class="lkb-rart">${r.id ? fitsArt(h, r.id, r.state) || exact(h, n, r.t3, r.pic, 'hanger', r.tone) : r.pic || exact(h, n, r.t3, '', 'hanger')}</span><div class="lkb-rtext"><div class="lkb-rslot">${e(r.slot)}</div><div class="lkb-rname">${e(r.name)}</div>${stepper}${sw}${same}<span class="lkb-tag">${e(r.tag)}</span>${dress}</div>`
         + `<div class="lkb-acts">${ck ? `<button type="button" class="lkb-act lkb-copy" data-action="lkbCopyOne" data-id="${e(ck)}" title="${e(h.t('wnCopy'))}" aria-label="${e(h.t('wnCopy') + ': ' + r.name)}">${h.icon('copy')}<span>${e(h.t('wnCopy'))}</span></button>` : ''}<button type="button" class="lkb-act lkb-lock${locked ? ' on' : ''}" data-action="lkbLock" data-key="${e(r.lock)}" aria-pressed="${locked}" title="${e(w(locked ? 'unlock' : 'lock'))}" aria-label="${e(nw(h, locked ? 'aLocked' : 'aLock') + ': ' + r.name)}">${h.icon('lock')}<span>${e(nw(h, locked ? 'aLocked' : 'aLock'))}</span></button>`
         + `<button type="button" class="lkb-act lkb-x" data-action="${r.act}" ${r.data} title="${e(w('take'))}" aria-label="${e(nw(h, 'aRemove') + ': ' + r.name)}"${off ? ' disabled' : ''}>${h.icon('x')}<span>${e(nw(h, 'aRemove'))}</span></button>`
         + (r.fav ? `<button type="button" class="lkb-act lkb-heart small${fav ? ' on' : ''}" data-action="lkbFav" data-key="${e(fk)}" aria-pressed="${fav}" title="${e(w(fav ? 'favDel' : 'favAdd'))}" aria-label="${e(nw(h, 'aFav') + ': ' + r.name)}">${star(fav)}<span>${e(nw(h, 'aFav'))}</span></button>` : '') + `</div></li>`;
@@ -2967,7 +2971,7 @@
     } else if (S.pop === 'mine') {
       const M = mine().filter(x=>x.who === n);
       // 2026-12-23 (SHARE) each kept look: Use, its code (Copy code), Rename (inline: Enter keeps the name, Escape leaves it), Delete
-      body = head(w('mine')) + (M.length ? `<div class="lkb-cards">${M.map(x=>`<div class="lkb-card" id="lkb-mine-${x.at}">${minePicArt(x.at)}${S.ren === x.at ? `<label class="lkb-poplabel" for="lkb-ren">${e(w('mineNameLabel'))}</label><input type="text" id="lkb-ren" class="text-input lkb-ren" maxlength="40" autocomplete="off" spellcheck="false" data-at="${x.at}" value="${e(S.renText)}">` : `<strong>${e(x.name)}</strong>`}<small>${e(summary(x.look))}</small><div class="lkb-cardrow">`
+      body = head(w('mine')) + `<p class="lkb-popnote" id="lkb-mine-room">${mine().length} / ${MINE_MOST}</p>` + (M.length ? `<div class="lkb-cards">${M.map(x=>`<div class="lkb-card" id="lkb-mine-${x.at}">${minePicArt(x.at)}${S.ren === x.at ? `<label class="lkb-poplabel" for="lkb-ren">${e(w('mineNameLabel'))}</label><input type="text" id="lkb-ren" class="text-input lkb-ren" maxlength="40" autocomplete="off" spellcheck="false" data-at="${x.at}" value="${e(S.renText)}">` : `<strong>${e(x.name)}</strong>`}<small>${e(summary(x.look))}</small><div class="lkb-cardrow">`
         + (S.ren === x.at ? `<button type="button" class="lkb-btn small" id="lkb-ren-ok" data-action="lkbRenOk" data-at="${x.at}">${e(w('mineRenameOk'))}</button>`
           : `<button type="button" class="lkb-btn small" data-action="lkbUse" data-at="${x.at}"${h.blocked() ? ' disabled' : ''}>${e(w('use'))}</button>${mineCode(x) ? `<button type="button" class="lkb-btn small" id="lkb-mine-code-${x.at}" data-action="lkbMineCode" data-at="${x.at}" aria-label="${e(h.t('wnCopy') + ': ' + x.name)}">${e(h.t('wnCopy'))}</button>` : ''}<button type="button" class="lkb-btn small" id="lkb-mine-ren-${x.at}" data-action="lkbRen" data-at="${x.at}" aria-label="${e(w('mineRename') + ': ' + x.name)}">${e(w('mineRename'))}</button>`)
         + `<button type="button" class="lkb-btn small" data-action="lkbDel" data-at="${x.at}" aria-label="${e(w('del') + ': ' + x.name)}">${e(w('del'))}</button></div>`
@@ -3959,12 +3963,15 @@
       case 'lkbMineCode': { const x = mine().find(y=>String(y.at) === String(d.at)), code = x ? mineCode(x) : ''; if (!code) return true;
         void (async ()=>{ try { await h.copy(code); h.toast?.(h.tv('wnCopied', {name:x.name})); } catch { h.toast?.(h.t('wnCopyNo'), 'error'); } })(); return true; }
       case 'lkbSave': { if (!rows(h, n).length && !S.look[n].off?.length) return true;
+        // 2026-12-27 (room for 100; the owner: "You do some testing before we add"): a full list took the oldest look out without a word
+        if (mine().length >= MINE_MOST) { S.msg = {n, kind:'bad', text:w('mineFull', {n:MINE_MOST})}; redraw(); return true; }
         const M = mine(), at = Date.now(), k = M.filter(x=>x.who === n).length + 1, look = JSON.parse(JSON.stringify(S.look[n]));
         // 2.2.0 what is kept is what the figure wears (the clothes of the save under the picks too), unless the look brings its own (Kodak brings only a chain)
         const lw = lookWears(h, n); if (nowList(h, n) && (!lw || lw.over)) { look.wear = worn(h, n).all.filter(x=>canV(C(h, n)?.map.get(x.id)?.v)).map(x=>[x.id, x.state]); look.off = []; look.bare = look.wear.length > 0; }
         // 2026-12-23 its name says Character Studio; what its code holds is kept with it (shareSpec: the whole look as the figure wears it)
         const sp = shareSpec(h, n), share = sp ? {kits:sp.pieces.map(p=>[p.id, p.state]), look:sp.look?.id || '', parts:sp.parts.map(({how, kind, id, kits, whole})=>({how, kind, id, ...(how === 'body' ? {kits, whole} : {})})), npc:sp.npc} : null;
-        M.unshift({who:n, at, name:`${w(WHO_KEY[n])} · ${w('mineDefault')} ${k}`, look, ...(share ? {share} : {})}); S.mine = M.slice(0, MINE_MOST); store.set(MINE, S.mine);
+        M.unshift({who:n, at, name:`${w(WHO_KEY[n])} · ${w('mineDefault')} ${k}`, look, ...(share ? {share} : {})});
+        if (!store.set(MINE, M)) { M.shift(); S.msg = {n, kind:'bad', text:w('mineStore')}; redraw(); return true; }   // (no room left in the page's own store: never "saved" for a look that is not)
         void minePic(h, n, at);
         S.msg = {n, kind:'ok', text:w('saved')}; redraw(); return true; }
     }
@@ -4164,7 +4171,7 @@
       if (x.how === 'ink') { const y = tatList(h, n).find(z=>z.o.id === x.id); return y ? tatPic(h, y.o) : ''; }
       const l = x.kind === 'body' && x.look ? lookOf(h, n, x.look) : null; return l ? facePic(h, n, l) : '';
     },
-    pic:(h, n, id, ico)=>{ const a = about(h, n, id); return a.x || a.pic ? smallPic(h, n, a, ico) : ''; }, facePic:(h, n, id)=>{ const l = lookOf(h, n, id); return l ? facePic(h, n, l) : ''; },
+    pic:(h, n, id, ico)=>{ const a = about(h, n, id); return a.x || a.pic || fitsArt(h, id) ? smallPic(h, n, a, ico) : ''; }, facePic:(h, n, id)=>{ const l = lookOf(h, n, id); return l ? facePic(h, n, l) : ''; },
     boxOf:(h, n, id, item)=>{ const a = about(h, n, id), slot = a.slot || item?.slot; return a.x ? boxOf(h, n, a) : LWR()?.GEAR.find(g=>g.slots.includes(slot))?.id || BOX_OF[item?.cat] || 'gear'; },
     worked:(h, code, set)=>worked(code, set), keep:h=>keepPicks(h),
     hidden:(h, name)=>ADULT.test(name),
@@ -4181,7 +4188,7 @@
   const pieceName = (n, id) => { try { const k = String(id || '').toLowerCase(), h = S.h; return h && /^[0-9a-f]{8}$/.test(k) && C(h, n === 1 ? 1 : 0)?.map.get(k) ? full(about(h, n === 1 ? 1 : 0, k)) : ''; } catch { return ''; } };
   // 2026-12-23 Custom Build: what ui/npc-places.js, npc-look.js, npc-windows.js and npc-editor.js use of this file (one draft, one way to put things on: they keep
   // no picks and write nothing themselves). run(h, fn): fn with this drawing's answers kept, as in a draw
-  const API = Object.freeze({S, WHO_KEY, ADULT, HAIR_PARTS, SET_KINDS, SECTIONS, SHOW, w, w2, nw, lx, fill, ico, slotIcon, star, starBtn, keepFavs, blank, store, favs, mine, minePicArt, wearData, C, lookOf, looks, isMonster, lookBody, partOf, wholeOf, noFit, npcHas, noModel, LWR,
+  const API = Object.freeze({S, WHO_KEY, ADULT, HAIR_PARTS, SET_KINDS, SECTIONS, SHOW, w, w2, nw, lx, fill, ico, slotIcon, star, starBtn, keepFavs, blank, store, favs, mine, MINE_MOST, minePicArt, wearData, C, lookOf, looks, isMonster, lookBody, partOf, wholeOf, noFit, npcHas, noModel, LWR,
     about, full, lookCard, canNow, wayOf, nowList, standIns, base, picks, worn, takeOff, putBack, plainV, canV, offerV, tileOk, costumeV, costumeT, subName, catName, slots0:(h, n)=>slots0(h, n), slots:(h, n)=>slots(h, n), cards:(h, n, s)=>cards(h, n, s), faceCan, onlyFace, justFace, ticks, twins, shelfList, norm, hit,
     theirs:n=>{ const l = S.look[n]; return !l?.face || !!l.dressed || hisOn(n); },   // (2026-12-24 the clothes on the figure are those of the person on it)
     colourWords, hasCode:(h, n, id)=>{ const k = String(id || '').toLowerCase(); return allCards(h, n).some(c=>inCodes(c).includes(k)); },   // (2026-12-24)

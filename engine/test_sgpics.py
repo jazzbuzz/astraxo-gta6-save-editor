@@ -261,7 +261,12 @@ check(len(gtator) == len(gp['pics']) > 4000, 'the photos named by an item code a
 ip = json.loads((HERE / 'rims' / 'inkcards.json').read_text('utf-8'))
 inkcards = {'engine/rims/inkcards/%s.webp' % i for i, sha in ip['pics'].items() if hashlib.sha256((HERE / 'rims' / 'inkcards' / (i + '.webp')).read_bytes()).hexdigest() == sha}
 check(len(inkcards) == len(ip['pics']) > 1000, 'the pictures named by a tattoo\'s code are the ones of inkcards.json')
-files = [f for f in files if f.replace('\\', '/') not in ours | hair | gtator | inkcards]
+# 2026-12-27: GTA 6 Fits' photos (with its permission: NOTICE.md) are named by the item code too: only those gtafits.json lists, byte for byte (test_allparts has the rest)
+fp = json.loads((HERE / 'rims' / 'gtafits.json').read_text('utf-8'))
+gtafits = {'engine/rims/gtafits/%s.webp' % i for i, sha in fp['pics'].items()
+           if hashlib.sha256((HERE / 'rims' / 'gtafits' / (i + '.webp')).read_bytes()).hexdigest() == sha} if fp['source']['page'].startswith('https://gtafits.com/') else set()
+check(len(gtafits) == len(fp['pics']) > 1000, 'the photos of GTA 6 Fits are the ones of gtafits.json')
+files = [f for f in files if f.replace('\\', '/') not in ours | hair | gtator | inkcards | gtafits]
 check(not [f for f in files if re.search(r'(^|[\\/])[0-9a-f]{8}\.webp$', f) or 'thumbs/lucia' in f or 'thumbs/jason' in f or 'sgpics/' in f], 'no picture file of his is in the source')
 web.shutdown(); srv.shutdown(); tmp.cleanup()
 print('%s: test_sgpics, %d checks, %d failed' % ('FAIL' if BAD else 'PASS', OK + BAD, BAD))

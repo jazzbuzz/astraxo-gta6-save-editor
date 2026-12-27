@@ -38,6 +38,7 @@ Prints a table and "N passed, M failed"; exit code 1 on a failure.
 Run: python -I -B -X utf8 engine/test_body_editor.py [--n 400] [--seed 127] [--workers 20] [--sg <Save Garage repo>]
 (PART C also checks, since the review of 1.2.7: Back without a copy keeps one build kit, the row's build is the save's body value, the
 look-again check sees a moved or missing kit, and a hairstyle that stays out on Back is said; PART D the hairstyle row after a hair pick.)"""
+import atexit
 import concurrent.futures as CF
 import collections
 import glob
@@ -261,6 +262,7 @@ def w_init():
     app._check_size = app._check_size                       # the real one (no slot room: only the note)
     _W['app'] = app
     _W['tmp'] = Path(tempfile.mkdtemp(prefix='body-editor-'))
+    atexit.register(shutil.rmtree, _W['tmp'], True)
     _W['made'] = []
     app._import_slot = lambda s, data, changes, *a, **k: _W['made'].append((data, changes))
     _W['scan'] = {}

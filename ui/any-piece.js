@@ -423,7 +423,7 @@ window.AnyPiece = ctx => {
   const dots = c => cols(c).map(v=>`<i class="ap-dot" style="background:${v}"></i>`).join('');
   function card(it, i) {
     const list = onList(it), n = list ? list.n : target(it), use = wearable(it), off = !!ctx.blocked?.() || S.busy, said = S.said.get(i), [kind, text] = line(it);
-    const pic = locked(it) ? '' : (it.id && (it.body !== 'other' || forAny(it)) ? ctx.pic?.(forAny(it) ? n : it.who, it.id, ICON[it.cat] || 'hanger') : '') || (ctx.picBox ? ctx.picBox('g', {pic:it.pic, credit:it.credit || ctx.credit, icon:ICON[it.cat] || 'hanger', square:true}) : '');
+    const pic = locked(it) ? '' : (it.id && (it.body !== 'other' || forAny(it)) ? ctx.pic?.(forAny(it) ? n : it.who, it.id, ICON[it.cat] || 'hanger') : '') || (ctx.picBox ? ctx.picBox('g', {code:it.id, pic:it.pic, credit:it.credit || ctx.credit, icon:ICON[it.cat] || 'hanger', square:true}) : '');
     const place = it.key && ctx.placeName?.(it.key) || (t('wardGroup') || {})[it.cat] || (t('wardGroup') || {}).other || '';
     // 2026-12-23 (#36, first-time users: "For Lucia" beside "can't show this one"): a piece that can't go on says only why
     const who = kind === 'bad' || (list || forAny(it)) && it.who === null ? '' : it.body === 'other' ? w('apOtherBody') : tv('apFor', {who:whoName(it.who)});
@@ -450,7 +450,7 @@ window.AnyPiece = ctx => {
     const v = setOf(o, k), said = S.said.get('s' + k), look = lookFor(o), off = !!ctx.blocked?.() || S.busy, who = whoName(v.n), rows = [...o.items, ...v.parts], onIds = new Set(v.list.map(x=>x.id));
     const tile = it => { if (it.kind) { const name = partName(it); return `<li class="ap-tile ok" title="${esc(name)}"><span class="ap-tpic" aria-hidden="true">${partPic(it)}</span><small>${esc(name)}</small></li>`; }
       const own = v.own.has(it.id), u = own ? {id:it.id, name:it.name} : wearable(it), on = own || (u && (target(it) === v.n || it.here === v.n) && onIds.has(u.id)), kind = !on ? 'no' : own || (u.id === it.id && CAN.has(it.way)) ? 'ok' : 'near', id = on ? u.id : it.id, name = (on ? u.name : '') || it.name || hex(it.id);
-      return `<li class="ap-tile ${kind}" title="${esc(name)}"><span class="ap-tpic" aria-hidden="true">${ctx.pic?.(v.n, id, ICON[it.cat] || 'hanger') || (ctx.picBox ? ctx.picBox('g', {pic:kind === 'near' ? '' : it.pic, credit:it.credit || ctx.credit, icon:ICON[it.cat] || 'hanger', square:true}) : '')}</span><small>${esc(name)}</small></li>`; };
+      return `<li class="ap-tile ${kind}" title="${esc(name)}"><span class="ap-tpic" aria-hidden="true">${ctx.pic?.(v.n, id, ICON[it.cat] || 'hanger') || (ctx.picBox ? ctx.picBox('g', {code:kind === 'near' ? '' : id, pic:kind === 'near' ? '' : it.pic, credit:it.credit || ctx.credit, icon:ICON[it.cat] || 'hanger', square:true}) : '')}</span><small>${esc(name)}</small></li>`; };
     const only = rows.length === 1 && !look ? rows[0] : null;                           // (one thing for this character is no outfit: its own name)
     // 2026-12-23 (the lead's live try: a friend's code with Mandy in it said "Outfit for Lucia", and nothing said that Lucia becomes Mandy):
     // the person's own name and face are the head of the card, and a line says so where there is no tick box for it

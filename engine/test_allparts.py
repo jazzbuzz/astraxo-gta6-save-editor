@@ -161,7 +161,7 @@ def whole(kind, stem, want):
     return data[:4] == b'RIFF' and data[8:12] == b'WEBP' and hashlib.sha256(data).hexdigest() == want
 
 
-for kind, how_many, who_ in (('gt', 4804, 'GTATor'), ('x', 2033, 'six.mics.dev'), ('p', 5991, 'XENO Custom Build')):
+for kind, how_many, who_ in (('gt', 4804, 'GTATor'), ('gf', 2069, 'GTA 6 Fits'), ('x', 2033, 'six.mics.dev'), ('p', 5991, 'XENO Custom Build')):
     doc = json.loads((HERE / 'rims' / (A.FOLDERS[kind] + '.json')).read_text('utf-8'))
     files = {f[:-5] for f in os.listdir(HERE / 'rims' / A.FOLDERS[kind]) if f.endswith('.webp')}
     with ThreadPoolExecutor(8) as pool_:
@@ -182,9 +182,12 @@ check(len(CR) == len(chrome) == 50 and [r[:4] for r in CR] == [r[:4] for r in ch
 check(all(r[1] + r[2] in A._pics(r[4]) for r in chrome) and all(D.NAMES[at_[(r[1], r[2])][4]] for r in chrome) and len({(r[0], r[3]) for r in chrome}) == 50, 'each with its picture and its name', [r[:4] for r in chrome if r[1] + r[2] not in A._pics(r[4]) or not D.NAMES[at_[(r[1], r[2])][4]]])
 check(all(r[1] in PRINTS['items'] for r in chrome if r[0] < 2), 'every one of the pants and tops has its print on the figure', [r[1] for r in chrome if r[0] < 2 and r[1] not in PRINTS['items']])
 note = (HERE.parent / 'NOTICE.md').read_text('utf-8') + (HERE.parent / 'README.md').read_text('utf-8')
+check('GTA 6 Fits' in (HERE / 'rims' / 'gtafits' / 'CREDITS.txt').read_text('utf-8') and note.count('https://gtafits.com') == 3 and 'engine/rims/gtafits/' in note, 'GTA 6 Fits is credited in NOTICE.md, the README (both languages) and beside its photos')
+both = set(A._pics('gf')) & set(A._pics('gt'))
+check(not both, 'its photos are only of codes GTATor has none of', sorted(both)[:5])
 check('GTATor' in (HERE / 'rims' / 'gtator' / 'CREDITS.txt').read_text('utf-8') and note.count('https://gtator.com') >= 3 and 'allpeople.json' in note and 'engine/rims/models/' in note, 'the credits stand where they were promised')
 builds = [(HERE.parent / 'update_app.ps1').read_text('utf-8-sig'), (HERE.parent / 'tools' / 'build_unix.sh').read_text('utf-8').replace('/', '\\')]
-check(all(x in b for b in builds for x in ('engine\\rims\\gtator.json', 'engine\\rims\\gtator\\*.webp', 'engine\\rims\\models.json', 'engine\\rims\\models\\*.webp', 'engine\\rims\\parts.json',
+check(all(x in b for b in builds for x in ('engine\\rims\\gtafits.json', 'engine\\rims\\gtafits\\*.webp', 'engine\\rims\\gtafits\\CREDITS.txt', 'engine\\rims\\gtator.json', 'engine\\rims\\gtator\\*.webp', 'engine\\rims\\models.json', 'engine\\rims\\models\\*.webp', 'engine\\rims\\parts.json',
                                            'engine\\rims\\parts\\*.webp', 'engine\\rims\\parts\\CREDITS.txt', 'engine\\rims\\drawn.json', 'engine\\rims\\drawn\\*.webp', 'engine\\rims\\drawn\\CREDITS.txt',
                                            'engine\\others\\*.json', 'engine\\others\\*.bin')), 'both build lists carry the pictures and the lists')
 # (2026-12-25: the pictures of the prints were made and no build list had them: every folder of pictures this module serves stands in both, with its list and its credits)
@@ -260,12 +263,12 @@ for path, body in (('/api/all_outfits', {}), ('/api/all_outfits', {'who': 2}), (
                    ('/api/all_pick', {'kind': 'npc', 'id': -5}), ('/api/all_pick', {'kind': 'npc', 'id': None}), ('/api/all_pick', {'kind': 'face', 'id': 10 ** 9}), ('/api/all_pick', {})):
     s, _, r = ask(path, body)
     check(s >= 400 and isinstance(r, dict) and r.get('error') == 'bad_request' and 'Traceback' not in str(r), 'refused: %s %s' % (path, json.dumps(body)[:60]), (s, str(r)[:200]))
-gt, x, own = sorted(A._pics('gt')), sorted(A._pics('x')), sorted(A._pics('p'))
-for path in ['/pic/gt/%s.webp' % s for s in rnd.sample(gt, 25)] + ['/pic/x/%s.webp' % s for s in rnd.sample(x, 25)] + ['/pic/p/%s.webp' % s for s in rnd.sample(own, 40)]:
+gt, x, own, gf = sorted(A._pics('gt')), sorted(A._pics('x')), sorted(A._pics('p')), sorted(A._pics('gf'))
+for path in ['/pic/gt/%s.webp' % s for s in rnd.sample(gt, 25)] + ['/pic/gf/%s.webp' % s for s in rnd.sample(gf, 25)] + ['/pic/x/%s.webp' % s for s in rnd.sample(x, 25)] + ['/pic/p/%s.webp' % s for s in rnd.sample(own, 40)]:
     s, kind, data = ask(path, raw=True)
     k, stem = path.split('/')[2], path.split('/')[3][:-5]
     check(s == 200 and kind == 'image/webp' and hashlib.sha256(data).hexdigest() == A._pics(k)[stem], 'the picture ' + path, s)
-for path in ('/pic/gt/00000000.webp', '/pic/gt/../models/x.webp', '/pic/gt/..%2f..%2fapp.py', '/pic/p/%s.webp' % ('0' * 16), '/pic/p/CREDITS.txt', '/pic/p/%s.webp' % own[0][:8], '/pic/x/%s' % x[0], '/pic/x/.webp', '/pic/gt/%s.png' % gt[0], '/pic/gt/CREDITS.txt', '/pic/x/%s.webp/..' % x[0], '/pic/gt/%s.webp' % gt[-1].upper().replace('0', 'O')):
+for path in ('/pic/gf/00000000.webp', '/pic/gf/CREDITS.txt', '/pic/gf/%s.png' % gf[0], '/pic/gf/../gtator/%s.webp' % gt[0], '/pic/gt/00000000.webp', '/pic/gt/../models/x.webp', '/pic/gt/..%2f..%2fapp.py', '/pic/p/%s.webp' % ('0' * 16), '/pic/p/CREDITS.txt', '/pic/p/%s.webp' % own[0][:8], '/pic/x/%s' % x[0], '/pic/x/.webp', '/pic/gt/%s.png' % gt[0], '/pic/gt/CREDITS.txt', '/pic/x/%s.webp/..' % x[0], '/pic/gt/%s.webp' % gt[-1].upper().replace('0', 'O')):
     s, kind, data = ask(path, raw=True)
     check(s == 404 and b'RIFF' not in data[:4], 'no picture by a trick: ' + path, s)
 srv.shutdown()

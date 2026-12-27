@@ -98,7 +98,7 @@ NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one revie
     'wear_places_data.py': '2cc8b8d8a70d6a628242c2bfb536999c63bbd40bcd4dc1834d5cc0c07c1f1f84',
     'xo_codes.py': 'd214d8bb7814d54ddfb65565fc6cf562f6493b51f39f28a6b482e9cad2d0f548',
     'game_face.py': '38535e48e3d39f13a2b159873d9523cf3643f8593cd7c4159b60b140c201ce0f',
-    'allparts.py': '3d03aa847759ddcd0038be4d95e3914e161fca5cfe5776127fc9b802cbc00a51',   # 2.3.0 (the lists of the Custom Build page, read only; test_allparts.py)
+    'allparts.py': '18963d26644c1e4a8c5037c2d3ed077226a551ee98cd9939329bebfc1c025ab0',   # 2.3.0 (the lists of the Custom Build page, read only; test_allparts.py)
     'allparts_data.py': 'be1a771430e3b6cfe2e58c68d95ef296065e941785ac139cd0626b1b849283a1',   # 2.3.0 (test_allparts.py)
     'allpeople_data.py': 'daaa15f0f42475dc3fac8a3779f7b378d1a2294fca8b061a50fcc5032c191984',   # 2.3.0 (test_allparts.py)
     'fast_spans.py': 'cd1d984505974a44cdbd6313af9b0ceebd8b7a68e81854628972c156505e9bae',   # 2.3.0 (where a value of the save ends, remembered; test_fast_spans.py: the same bytes as before)

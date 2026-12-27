@@ -4011,6 +4011,9 @@
   // data's label as it is, in every language ("via GTA Wiki", "via XenoKing", "(c) GTABase.com"). The picture is the
   // item's own file stem (item.pic, as the engine sends it); no credit, no picture: the item gets its drawn class icon and
   // "No picture yet". The label is a button outside the tile's label (a button may not sit inside a label).
+  // 2026-12-27 GTA 6 Fits' photos (credited on GitHub, NOTICE.md): a piece, or a whole outfit, in its very colour, by its item code. The list is asked for once
+  const fitsHost = {MOCK, request:(name, body)=>request(name, body), render:()=>render()};
+  const fitsPic = code => window.NpcData?.fitsPhoto?.(fitsHost, String(code || '').toLowerCase()) || '';
   function picBox(kind, item, forId = '', badges = '', big = false, stage = null) {
     const v = kind === 't' ? 't1' : kind === 'h' ? 'h1' : kind === 'k' || kind === 'd' ? 'c1' : catVersion(), stem = String(item?.pic || '');   // 2026-12-13 tattoos (pic/t): their own version   // Community photos do not come from the catalog
     // a Car Studio car picture carries its own fingerprint (item.pv), so a changed picture is never shown from the cache
@@ -4021,7 +4024,8 @@
     // 2.1.8: a picture the page ships itself (ui/vehicles: the owner's own, the Buzzard (Armed version) card's), never a catalog one;
     // 2.1.11: ui/npcwear, an NPC clothes piece's (Save Garage's pictures, ui/npcwear-art.js)
     const gtp = (kind === 'g' || kind === 'share') && /^[0-9a-f]{8}$/.test(String(item?.gt || '')) ? window.NpcData?.photo?.(item.gt, item.model || '') : null;   // 2026-12-24 Custom Build: the exact photo of the piece (ui/npc-data.js), credited under it
-    const href = gtp?.href && /^pic\/(?:p\/[0-9a-f]{16}|gt\/[0-9a-f]{8}|x\/[a-z0-9_]{1,96})\.webp$/.test(gtp.href) ? gtp.href : /^(?:vehicles\/[a-z0-9-]{1,48}|npcwear\/(?:lucia|jason)-[0-9a-f]{8})\.webp$/.test(item?.uiPic || '') && !picGone(item.uiPic) ? item.uiPic : sg ? `pic/sg/${item.sg}.webp` : stem && item.credit && v && /^[a-z0-9_]{1,48}$/.test(stem) && !(kind === 'g' && picGone('g/' + stem)) ? `pic/${kind === 'v' && item.pk === 's' ? 's' : kind}/${stem}.webp?v=${v}${pv}` : '';   // 0.8.4: a standout's own photo (pic/s)
+    const fits = kind === 'g' && !stage ? fitsPic(item?.code || String(item?.sg || '').slice(-8)) : '';
+    const href = gtp?.href && /^pic\/(?:p\/[0-9a-f]{16}|g[tf]\/[0-9a-f]{8}|x\/[a-z0-9_]{1,96})\.webp$/.test(gtp.href) ? gtp.href : /^(?:vehicles\/[a-z0-9-]{1,48}|npcwear\/(?:lucia|jason)-[0-9a-f]{8})\.webp$/.test(item?.uiPic || '') && !picGone(item.uiPic) ? item.uiPic : fits ? fits : sg ? `pic/sg/${item.sg}.webp` : stem && item.credit && v && /^[a-z0-9_]{1,48}$/.test(stem) && !(kind === 'g' && picGone('g/' + stem)) ? `pic/${kind === 'v' && item.pk === 's' ? 's' : kind}/${stem}.webp?v=${v}${pv}` : '';   // 0.8.4: a standout's own photo (pic/s)
     const glyph = kind === 'v' || kind === 'c' || kind === 'm' || (kind === 'share' && item?.cls) ? ICONS[CLASS_ICON[item?.cls] || 'car'] : kind === 'g' ? ICONS[item?.icon] || ICONS.shirt : kind === 'share' ? ICONS.shirt : kind === 'k' || kind === 'd' ? ICONS.save : kind === 't' || kind === 'h' ? ICONS.user : ICONS.weapon;
     // 2026-12-06: a big outfit picture (the Outfits page's character stage) shows the whole figure, 360x689 as photographed
     const tall = kind === 'o' && big && !stage;
@@ -4056,7 +4060,7 @@
     // only on a measured wheel: a guessed spot put rims beside the car (2026-12-03 audit, the Dominator), so a car without
     // a measured rim box shows the picked rim by name only (the tag), as bikes do, until its map shot is taken
     const rimArt = rimStem && rb.length ? rb.map(fitRim).join('') : '';
-    const img = href ? `<image${sq ? ' id="st-img"' : ''} ${sg && !sgNow(item.sg) ? `data-sg="${esc(item.sg)}"` : `href="${esc(href)}"`} width="${W}" height="${H}" preserveAspectRatio="${sq ? 'xMidYMid meet' : fit}"${tint && !mask && !bodyStem ? ' filter="url(#st-tint)"' : ''}/>` : '';
+    const img = href ? `<image${sq ? ' id="st-img"' : ''} ${sg && !fits && !sgNow(item.sg) ? `data-sg="${esc(item.sg)}"` : `href="${esc(href)}"`} width="${W}" height="${H}" preserveAspectRatio="${sq ? 'xMidYMid meet' : fit}"${tint && !mask && !bodyStem ? ' filter="url(#st-tint)"' : ''}/>` : '';
     const soft = href && pho && big ? `<image class="pic-soft" href="${esc(href)}" width="160" height="120" preserveAspectRatio="xMidYMid slice"/>` : '';
     const tinted = href && tint && bodyStem ? `<image class="st-body" href="pic/c/${bodyStem}_body.webp?v=${v}${bodyV}" width="400" height="400" filter="url(#st-tint)"/>`
       : href && tint && mask ? `<use href="#st-img" filter="url(#st-tint)" mask="url(#st-mask)"/>` : '';
@@ -6143,7 +6147,7 @@
   function outfitsHost() {
     // who: the names the outfit pages say, the look's while one is on (2.1.8, the owner: "don't say only Lucia"); real: the
     // character's own (the story's outfits are hers)
-    return {lang, t, tv, esc, icon, money, who:[0, 1].map(sayWho), real:WHO, face, picBox, skeleton, moreBtn, blocked, render, toast, copy:shareCopy, waits:outfitWaits, clsWord, okStem, sgFits, normText, matches, trialTag, basket, presetName, photos:!!catVersion(), moves:MORPH,
+    return {lang, t, tv, esc, icon, money, who:[0, 1].map(sayWho), real:WHO, face, picBox, skeleton, moreBtn, blocked, render, toast, copy:shareCopy, waits:outfitWaits, clsWord, okStem, sgFits, fits:code=>!!fitsPic(code), normText, matches, trialTag, basket, presetName, photos:!!catVersion(), moves:MORPH,
       chars:outfitWho, who0:()=>presetUi.who, setWho:n=>{ presetUi.who = n; }, data:n=>catGet('outfits', n), listRow:n=>!!rowOf('named', n), lookOff:n=>lookFor(n) && !dressOn(n) ? lookOffText(n) : '', save:()=>draftVersion, selected:()=>selected,
       gate:(n, body)=>listGate('outfits', n, body, t('outfitShow')), load:()=>loadCatalog('outfits', presetUi.who), paint:paintPart, find:sel=>root.querySelector(sel),
       cap:namedCap, plan:namedPlan, placeNo, drops:dropsOf, mainRow:n=>rowOf('outfitwear', n)?.value === 1, pick:ozPick, clear:ozClear, swap:ozSwap, fill:ozFill, snap:ozSnap, back:ozBack, wear:ozWear, drop:ozDrop, main:ozMain,

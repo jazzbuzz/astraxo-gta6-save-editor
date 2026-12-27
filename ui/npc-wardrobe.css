@@ -4,6 +4,7 @@
 .nlr{--nl-c:255,79,154;display:flex;flex-direction:column;gap:12px;min-width:0;color:var(--ink)}
 .nlr [data-who="jason"]{--nl-c:64,156,255}
 .nlr-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.nlr-room{margin-left:auto;color:var(--muted);font:700 13px/1 var(--font-num,inherit);font-variant-numeric:tabular-nums}
 .nlr-find{flex:0 1 300px}
 #nlr-body{display:flex;flex-direction:column;gap:12px;min-width:0}
 .nlr .nlw-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}

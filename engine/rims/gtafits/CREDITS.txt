@@ -1,0 +1,8 @@
+Photos in this folder: from GTA 6 Fits (https://gtafits.com), by squishguin (https://x.com/squishguin) and Akrew (https://akrew.com).
+The clothes they show are Grand Theft Auto VI content, (c) Rockstar Games / Take-Two Interactive.
+Used in the AstraXO GTA VI Save Editor with GTA 6 Fits' permission (given to its owner on 2026-12-27), on the condition that they are credited on
+its GitHub page: NOTICE.md and README.md name them. They are NOT covered by this project's GPL licence and may not be reused elsewhere without
+GTA 6 Fits' permission. AI Detection does not use them.
+
+Fetched 2026-12-27: only the pieces, colours and whole outfits this editor can show and had no exact photo of, found by the piece's own item code in
+the photo's address (tools/gtafits_pictures.py), 2,069 in all, unchanged. engine/rims/gtafits.json lists each one with its sha256.

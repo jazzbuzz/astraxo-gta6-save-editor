@@ -24,7 +24,7 @@
      "if path.startswith('/api/stage3d/more/') and moreshapes is not None:    # 2026-12-24 Trial: the figure's other shapes (engine/moreshapes.py)",
      "code, raw, ctype = moreshapes.answer(path, self.client_address[0], self.headers, DATA)",
      "return self._send(code, raw=raw, ctype=ctype)",
-     "if path.startswith(('/pic/p/', '/pic/o/', '/pic/gt/', '/pic/x/', '/pic/n/', '/pic/i/', '/pic/j/', '/pic/pr/')):    # 2026-12-23 Custom Build: a piece's exact picture (engine/allparts.py names and checks it)",
+     "if path.startswith(('/pic/p/', '/pic/o/', '/pic/gt/', '/pic/gf/', '/pic/x/', '/pic/n/', '/pic/i/', '/pic/j/', '/pic/pr/')):    # 2026-12-23 Custom Build: a piece's exact picture (engine/allparts.py names and checks it)",
      "import allparts",
      "data = allparts.picture(path)",
      "if data or not path.startswith('/pic/o/'):       # (/pic/o/ is also the owner's own outfit pictures, below: OUTFIT_ROUTE)",
@@ -113,7 +113,7 @@
      "if path.startswith('/api/stage3d/more/') and moreshapes is not None:    # 2026-12-24 Trial: the figure's other shapes (engine/moreshapes.py)",
      "code, raw, ctype = moreshapes.answer(path, self.client_address[0], self.headers, DATA)",
      "return self._send(code, raw=raw, ctype=ctype)",
-     "if path.startswith(('/pic/p/', '/pic/o/', '/pic/gt/', '/pic/x/', '/pic/n/', '/pic/i/', '/pic/j/', '/pic/pr/')):    # 2026-12-23 Custom Build: a piece's exact picture (engine/allparts.py names and checks it)",
+     "if path.startswith(('/pic/p/', '/pic/o/', '/pic/gt/', '/pic/gf/', '/pic/x/', '/pic/n/', '/pic/i/', '/pic/j/', '/pic/pr/')):    # 2026-12-23 Custom Build: a piece's exact picture (engine/allparts.py names and checks it)",
      "import allparts",
      "data = allparts.picture(path)",
      "if data or not path.startswith('/pic/o/'):       # (/pic/o/ is also the owner's own outfit pictures, below: OUTFIT_ROUTE)",
@@ -2286,6 +2286,19 @@
    ]
   },
   "neon_outfits.py": {
+   "_look_fields": [
+    [],
+    [
+     "if o.get('fits'):",
+     "out['fits'] = o['fits']"
+    ]
+   ],
+   "_named_list": [
+    [],
+    [
+     "fits: the code of a photo of the whole outfit (/pic/gf/, 2026-12-27);"
+    ]
+   ],
    "piece_name": [
     [
      "\"\"\"The name of an outfit's piece for the page: the game's, else the one garments.json has, else Save Garage's name of it",
@@ -2296,6 +2309,17 @@
      "\"\"\"The name of an outfit's piece for the page: the game's, else the one garments.json has, else our own (OWN_NAMES), else Save",
      "Garage's name of it (garment_families.json, story_looks.json), or None. Display only.\"\"\"",
      "return M.garment_names().get(h) or (g and g.get('name')) or OWN_NAMES.get(h) or families()['names'].get(h) or (catalog().get('lookNames') or {}).get(h)"
+    ]
+   ],
+   "story_looks": [
+    [
+     "seen = set()",
+     "untested=x.get('untested') is True, **(part(x) if x['set'] == 'story' else {})))"
+    ],
+    [
+     "seen, photos = set(), fits_codes()",
+     "code = str(x.get('id') or '')[-8:]           # (an id ends with the game's own code of the outfit: a photo of the whole of it)",
+     "untested=x.get('untested') is True, fits=code if code in photos else None, **(part(x) if x['set'] == 'story' else {})))"
     ]
    ]
   },
@@ -3095,6 +3119,9 @@
    "under": "ca606732a82fbda551b82051b27b7fcb1c7fd89efe3abe39a8f439026d2edc8a",
    "went": "eb4016ede2ecb0971773bcd746943a33d0822f705105041be5000cc8cfa393f8"
   },
+  "neon_outfits.py": {
+   "fits_codes": "12fad865e529eba564f5c15e1b959cc669e6c18a30648d82d1c9e59c78d08636"
+  },
   "new_looks.py": {
    "same_head_to": "d83f0fbdadafffdbf68fe3f6b6b07936ee3a3f4f38e7b24f6c0bfe6b79defb0b"
   },
@@ -3189,6 +3216,62 @@
     "'car': 'car', 'carfix': 'car', 'phonefix': 'car', 'garagemove': 'car', 'tunecars': 'car'}",
     "CREDITS_PAGE = 'https://github.com/jazzbuzz/astraxo-gta6-save-editor/blob/main/NOTICE.md'",
     "WHATS_NEW_WORDS = {",
+    "'2.6.2': {",
+    "'zh': ['新增 2,000 多张照片：帽子、眼镜和衣服现在显示自己的颜色，以前只有图标或别的颜色。',",
+    "'10 套剧情套装现在用一张照片显示整套，例如 Mall Rats、Thrillbillies 和 Too Much Baggage。',",
+    "'粘贴代码：更多物品会马上显示自己的照片，你能看到要穿上的是什么。',",
+    "'剧情套装现在很好找：在“套装”页面有自己的按钮，按章节排列。',",
+    "'“我的造型”现在能放 100 个造型，会显示已用多少，造型也不会再自己消失。',",
+    "'导入造型时，每个造型只会加入一次，你自己的造型都会保留。'],",
+    "'zh-TW': ['新增 2,000 多張照片：帽子、眼鏡和衣服現在顯示自己的顏色，以前只有圖示或別的顏色。',",
+    "'10 套劇情套裝現在用一張照片顯示整套，例如 Mall Rats、Thrillbillies 和 Too Much Baggage。',",
+    "'貼上代碼：更多物品會馬上顯示自己的照片，你能看到要穿上的是什麼。',",
+    "'劇情套裝現在很好找：在「套裝」頁面有自己的按鈕，按章節排列。',",
+    "'「我的造型」現在能放 100 個造型，會顯示已用多少，造型也不會再自己消失。',",
+    "'導入造型時，每個造型只會加入一次，你自己的造型都會保留。'],",
+    "'ja': ['写真を 2,000 枚以上追加：帽子、メガネ、服がそれぞれの色で出ます。今まではアイコンか別の色でした。',",
+    "'ストーリーのコーデ 10 着は、全体が 1 枚の写真で出ます（Mall Rats、Thrillbillies、Too Much Baggage など）。',",
+    "'コードの貼り付け：ずっと多くのアイテムがすぐに自分の写真で出るので、何を着るのか分かります。',",
+    "'ストーリーのコーデが見つけやすくなりました：「コーデ」ページに専用のボタンがあり、章ごとに並びます。',",
+    "'マイルックに 100 個まで入ります。どれだけ入っているかが表示され、ルックが勝手に消えることはもうありません。',",
+    "'ルックの読み込みで、それぞれのルックが 1 回だけ入るようになり、自分のルックはそのまま残ります。'],",
+    "'ko': ['사진 2,000장 이상 추가: 모자, 안경, 옷이 자기 색으로 보여요. 전에는 아이콘이나 다른 색으로 나왔어요.',",
+    "'스토리 코디 10벌은 전체가 사진 한 장으로 보여요. 예: Mall Rats, Thrillbillies, Too Much Baggage.',",
+    "'코드 붙여넣기: 훨씬 많은 아이템이 바로 자기 사진으로 나와서 무엇을 입는지 알 수 있어요.',",
+    "'스토리 코디를 이제 쉽게 찾을 수 있어요: “코디” 페이지에 따로 버튼이 있고 챕터별로 나뉘어요.',",
+    "'내 룩에 이제 100개까지 들어가요. 얼마나 찼는지 보이고, 룩이 저절로 사라지지 않아요.',",
+    "'룩 가져오기: 룩이 한 번씩만 들어가고, 내 룩은 그대로 남아요.'],",
+    "'es': ['Más de 2000 fotos nuevas: gorras, gafas y ropa se ven en su propio color, donde antes salía un icono u otro color.',",
+    "'Diez atuendos de la historia se ven enteros en una foto, como Mall Rats, Thrillbillies y Too Much Baggage.',",
+    "'Pega un código: muchas más prendas muestran su propia foto al momento, y así ves lo que te pones.',",
+    "'Los atuendos de la historia se encuentran fácil: tienen su propio botón en la página Atuendos, por capítulos.',",
+    "'Mis looks tiene sitio para 100 looks. Muestra cuántos hay, y ningún look desaparece solo.',",
+    "'Importar looks mete cada look una sola vez, y tus propios looks se quedan.'],",
+    "'pt-BR': ['Mais de 2.000 fotos novas: bonés, óculos e roupas aparecem na própria cor, onde antes havia um ícone ou outra cor.',",
+    "'Dez conjuntos da história aparecem inteiros em uma foto, como Mall Rats, Thrillbillies e Too Much Baggage.',",
+    "'Cole um código: muito mais peças mostram a própria foto na hora, e assim você vê o que vai vestir.',",
+    "'Os conjuntos da história são fáceis de achar: têm um botão próprio na página Conjuntos, por capítulos.',",
+    "'Meus visuais tem espaço para 100 visuais. Mostra quantos há, e nenhum visual some sozinho.',",
+    "'Importar visuais coloca cada visual uma só vez, e os seus próprios visuais ficam.'],",
+    "'de': ['Über 2.000 neue Fotos: Mützen, Brillen und Kleidung zeigen ihre eigene Farbe, wo vorher ein Symbol oder eine andere Farbe stand.',",
+    "'Zehn Story-Outfits sind auf einem Foto ganz zu sehen, zum Beispiel Mall Rats, Thrillbillies und Too Much Baggage.',",
+    "'Code einfügen: Viel mehr Teile zeigen sofort ihr eigenes Foto. So siehst du, was du anziehst.',",
+    "'Story-Outfits sind jetzt leicht zu finden: ein eigener Knopf auf der Seite „Outfits“, nach Kapiteln sortiert.',",
+    "'Meine Looks hat jetzt Platz für 100 Looks. Es zeigt, wie voll es ist, und kein Look verschwindet mehr von selbst.',",
+    "'Looks importieren: Jeder Look kommt nur einmal hinein, und deine eigenen Looks bleiben.'],",
+    "'fr': ['Plus de 2 000 nouvelles photos : casquettes, lunettes et vêtements ont leur propre couleur, au lieu d’une icône ou d’une autre couleur.',",
+    "'Dix tenues de l’histoire se voient en entier sur une photo, comme Mall Rats, Thrillbillies et Too Much Baggage.',",
+    "'Collez un code : bien plus de pièces montrent aussitôt leur propre photo, et vous voyez ce que vous mettez.',",
+    "'Les tenues de l’histoire se trouvent facilement : leur propre bouton dans la page Tenues, par chapitre.',",
+    "'Mes looks a maintenant de la place pour 100 looks. On voit combien il y en a, et aucun look ne disparaît tout seul.',",
+    "'Importer des looks : chaque look n’entre qu’une fois, et les vôtres restent.'],",
+    "'ru': ['Больше 2000 новых фото: кепки, очки и одежда показаны в своём цвете, где раньше был значок или другой цвет.',",
+    "'Десять сюжетных нарядов видны целиком на одном фото, например Mall Rats, Thrillbillies и Too Much Baggage.',",
+    "'Вставьте код: гораздо больше вещей сразу показывают своё фото, и видно, что вы надеваете.',",
+    "'Сюжетные наряды теперь легко найти: у них своя кнопка на странице «Наряды», по главам.',",
+    "'В «Мои образы» теперь помещается 100 образов. Видно, сколько занято, и ни один образ не пропадает сам.',",
+    "'Импорт образов: каждый образ добавляется один раз, а ваши образы остаются.'],",
+    "},",
     "'2.6.1': {",
     "'zh': ['新增 1,200 多件物品，其中 499 种款式以前没人能穿：白大褂、背带裤、工作衬衫、连衣裙、夹克等（试用）。',",
     "'现在我们知道的每个物品代码都能用：穿上该物品本身，或者最接近的一件。纯数字写法的代码也可以。',",

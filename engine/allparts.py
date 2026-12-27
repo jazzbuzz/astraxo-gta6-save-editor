@@ -10,7 +10,8 @@ The lists: engine/others/allparts.json and allpeople.json (tools/gen_allparts.py
 same as him"): only what can go into a save is in them, every version of a part in its one card. The pictures: engine/rims/parts (the picture of every
 card: his, tools/parts_pictures.py), engine/rims/drawn (our own figure's picture of a card whose photo shows another version or another colour than the
 one a press puts on: the owner, 2026-12-24: "exactly the same as in the photo"; tools/drawn_pictures.py), engine/rims/gtator (exact colours, shown with
-"GTATor" under each photo) and engine/rims/models (the exact model; all the credits are in NOTICE.md).
+"GTATor" under each photo) and engine/rims/models (the exact model; all the credits are in NOTICE.md). 2026-12-27: engine/rims/gtafits, GTA 6 Fits'
+photos of the colours nobody else here has, and of whole outfits, by the item's own code (tools/gtafits_pictures.py).
 
 THE 18+ SWITCH: every answer leaves the 18+ rows out unless it is asked with adult=True, and says how many there are ('adult': n), so with the
 switch off the page never holds them. The switch itself lives on the page, in memory only: off at every start.
@@ -21,7 +22,7 @@ POST /api/all_outfits {who, group?, q?, start?, count?, adult?} -> outfits(): on
 POST /api/all_show    {kind: npc | face | idea, ids, adult?}     -> show(): the main pieces of up to 120 people, for the pictures of their cards
 POST /api/all_pick    {kind, id, adult?}                       -> pick(): one NPC, face, outfit, idea or numbered look with all its pieces
 POST /api/all_pics    {adult?}                                 -> pics(): which items and models have a picture (for the whole page)
-GET  /pic/p/<item + state>.webp, /pic/o/<item + state>.webp, /pic/gt/<item>.webp, /pic/x/<model>.webp -> picture(): the bytes, only what the lists name, checked by their sha256"""
+GET  /pic/p/<item + state>.webp, /pic/o/<item + state>.webp, /pic/gt/<item>.webp, /pic/gf/<item>.webp, /pic/x/<model>.webp -> picture(): the bytes, only what the lists name, checked by their sha256"""
 import hashlib
 import json
 import os
@@ -38,8 +39,8 @@ WHO = ('lucia', 'jason')
 BASE = '44e21c90'
 HEX8 = re.compile(r'[0-9a-f]{8}')
 MODEL = re.compile(r'[a-z0-9_]{1,96}')
-PIC = re.compile(r'/pic/(gt|x|p|o|n|i|j|pr)/([a-z0-9_]{1,96})\.webp')
-FOLDERS = {'gt': 'gtator', 'x': 'models', 'p': 'parts', 'o': 'drawn', 'n': 'people', 'i': 'ink', 'j': 'inkcards', 'pr': 'prints'}
+PIC = re.compile(r'/pic/(gt|gf|x|p|o|n|i|j|pr)/([a-z0-9_]{1,96})\.webp')
+FOLDERS = {'gt': 'gtator', 'gf': 'gtafits', 'x': 'models', 'p': 'parts', 'o': 'drawn', 'n': 'people', 'i': 'ink', 'j': 'inkcards', 'pr': 'prints'}
 SIX = 6                                                      # numbers a version takes in a card's row (tools/gen_allparts.py)
 KINDS = ('npc', 'face', 'outfit', 'idea', 'look')
 PAGE = 60                                                    # outfits in one answer
@@ -111,11 +112,19 @@ def _zoom():
 
 
 def pics(adult=False):
-    """{'gt': [items with a photo], 'x': [models with a picture], 'z': {model: [x, y, side]} the part of it to show}: asked for once; every small picture of the page looks here. The models of the
+    """{'gt': [items with a photo], 'gf': [items with a photo of GTA 6 Fits], 'x': [models with a picture], 'z': {model: [x, y, side]} the part of it to show}: asked for once; every small picture of the page looks here. The models of the
     18+ cards are named only when the switch is on (adult), as everywhere"""
     grown = _once('grown', lambda: {c[3] for c in D.CARDS if c[5] & 1} - {c[3] for c in D.CARDS if not c[5] & 1})
-    return {'gt': sorted(_pics('gt')), 'x': sorted(m for m in _pics('x') if adult or m not in grown),
+    return {'gt': sorted(_pics('gt')), 'gf': sorted(i for i in _pics('gf') if adult or i not in _grown_items()), 'x': sorted(m for m in _pics('x') if adult or m not in grown),
             'n': sorted(_pics('n')), 'nz': _people_zoom(), 'z': {m: v for m, v in _zoom().items() if adult or m not in grown}}
+
+
+def _grown_items():
+    """The items only 18+ cards have"""
+    def make():
+        items = lambda c: {'%08x' % c[8][k] for k in range(0, len(c[8]), SIX)}
+        return set().union(*(items(c) for c in D.CARDS if c[5] & 1)) - set().union(*(items(c) for c in D.CARDS if not c[5] & 1))
+    return _once('grown items', make)
 
 
 def picture(path):

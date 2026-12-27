@@ -149,11 +149,13 @@
   const cloth = (h, n, x) => h.picBox('g', {pic:x[2] || '', credit:'cloth', sg:`${WHO_KEY[n]}/${x[0]}`, icon:iconOf(x), square:true});
   // an outfit without a photo: its clothes as a collage, the main ones first. A piece no one has a picture of is left out
   function mosaic(h, n, look, most) {
-    const art = look.filter(x=>h.sgFits(`${WHO_KEY[n]}/${x[0]}`) || h.okStem(x[2])).sort((a, b)=>dull(a[1]) - dull(b[1]) || trinket(a[1]) - trinket(b[1]) || shoes(a[1]) - shoes(b[1])).slice(0, most);
+    const art = look.filter(x=>h.sgFits(`${WHO_KEY[n]}/${x[0]}`) || h.fits?.(x[0]) || h.okStem(x[2])).sort((a, b)=>dull(a[1]) - dull(b[1]) || trinket(a[1]) - trinket(b[1]) || shoes(a[1]) - shoes(b[1])).slice(0, most);
     return `<span class="oz-mos n${art.length}" aria-hidden="true">${art.length ? art.map(x=>`<span>${cloth(h, n, x)}</span>`).join('') : h.icon('hanger')}</span>`;
   }
   const hidden = v => v.blur && !S.adult;   // a photo stays blurred until "Show 18+ photos"
-  const thumb = (h, n, v) => v.pic && h.photos ? `<span class="oz-photo${hidden(v) ? ' pic-adult' : ''}">${h.picBox('o', {pic:v.pic, credit:'own'})}${hidden(v) ? '<span class="adult-tag">18+</span>' : ''}</span>` : mosaic(h, n, v.look, 4);
+  // 2026-12-27 GTA 6 Fits' photo of the whole outfit, by the outfit's own code; '' when there is none
+  const whole = (h, v) => h.fits?.(v.x?.fits) ? `<span class="oz-mos n1" aria-hidden="true"><span>${h.picBox('g', {code:v.x.fits, credit:'cloth', icon:'hanger', square:true})}</span></span>` : '';
+  const thumb = (h, n, v) => v.pic && h.photos ? `<span class="oz-photo${hidden(v) ? ' pic-adult' : ''}">${h.picBox('o', {pic:v.pic, credit:'own'})}${hidden(v) ? '<span class="adult-tag">18+</span>' : ''}</span>` : whole(h, v) || mosaic(h, n, v.look, 4);
   const first = s => s ? s[0].toUpperCase() + s.slice(1) : '';
   const mission = v => { const m = String(v.x?.mission || ''); return m && !v.name.startsWith(m) ? m : ''; };
   const pieces = (h, k) => k === 1 ? h.t('ozPiece1') : h.tv('ozPieces', {n:k});
@@ -341,7 +343,7 @@
     const n = who(h), v = S.id ? find(h, n, S.id) : null;
     if (!v) return null;
     const s = status(h, n, v), name = h.who[n], off = h.blocked() ? 'disabled' : '', at = S.order.indexOf(v.id), code = v.id === 'code';
-    const pic = v.pic && h.photos ? `<div class="oz-full${hidden(v) ? ' pic-adult' : ''}">${h.picBox('o', {pic:v.pic, credit:'own'}, '', '', true)}</div>${hidden(v) ? `<button type="button" class="oz-show18" data-action="ozAdult">${h.icon('lock')}<span>${h.esc(h.t('ozShow18'))}</span></button>` : ''}` : `<div class="oz-full mos">${mosaic(h, n, v.look, 6)}</div>`;
+    const pic = v.pic && h.photos ? `<div class="oz-full${hidden(v) ? ' pic-adult' : ''}">${h.picBox('o', {pic:v.pic, credit:'own'}, '', '', true)}</div>${hidden(v) ? `<button type="button" class="oz-show18" data-action="ozAdult">${h.icon('lock')}<span>${h.esc(h.t('ozShow18'))}</span></button>` : ''}` : `<div class="oz-full mos">${whole(h, v) || mosaic(h, n, v.look, 6)}</div>`;
     const x = v.x, eyebrow = code ? h.t('ozFromCode') : v.group === 'mine' ? (v.place.hidden ? h.t('ozHidden') : h.tv('ozPlace', {n:h.placeNo(h.data(n)?.named, v.place)})) : v.group === 'ready' ? `${h.t('ozReady')} · ${h.t('ozReadyBy')}` : [title(h, v.group), x?.chapter ? partName(h, partOf(x)) : ''].filter(Boolean).join(' · ');
     const tags = (v.g || v.group === 'mine' ? '' : h.trialTag(v.p?.ownTrial ? 'untried' : 'outfit', s.locked)) + (x?.ps5 ? `<span class="tag of-sg" title="${h.esc(h.t('ozTestedSub'))}">${h.esc(h.t('ozTestedBy'))}</span>` : '') + (v.p?.bodySet ? `<span class="tag">${h.esc(h.t('ozBody'))}</span>` : '');
     const state = [s.fl?.off.length ? ['warn', 'info', h.tv('brgStayOffNames', {list:s.fl.names.slice(0, 8).join(', ') + (s.fl.names.length > 8 ? ` +${s.fl.names.length - 8}` : '')})] : null, s.block ? ['warn', s.block.code === 'not_shown' ? 'eyeoff' : 'lock', blockLine(h, n, v, s.block)] : null, s.wears ? ['ok', 'user', h.tv('ozWears', {who:name})] : null, s.place?.hidden && !s.out && !s.ed ? ['warn', 'eyeoff', h.tv('ozHiddenSub', {max:h.data(n)?.named?.limit || 10})] : s.inList ? ['ok', 'check', h.tv('ozIn', {who:name})] : s.ed ? ['warn', 'edit', h.t(s.ed.kits.length ? 'ozChanged' : 'ozOut')] : s.out ? ['warn', 'trash', h.t('ozOut')] : s.picked ? ['new', 'check', h.tv('ozWill', {who:name, button:h.t('generate')})] : null, s.puts ? ['new', 'check', h.tv('ozWillWear', {who:name, button:h.t('generate')})] : null]

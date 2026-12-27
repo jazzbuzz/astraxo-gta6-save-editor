@@ -137,3 +137,4 @@
 .nlw:is([data-win="checks"],[data-win="compare"],[data-win="help"],[data-win="report"],[data-win="code"],[data-win="xml"]) .nlw-box{width:min(780px,100%)}
 @media (max-width:760px){.nlt-cmp{grid-template-columns:1fr}.nlt-ex{grid-template-columns:repeat(2,1fr)}.nlt-grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.nlt-npcs{grid-template-columns:1fr}.nlt-row .nlt-count{margin-left:0}.nlt-foot{justify-content:stretch}.nlt-foot .nlw-btn{flex:1 1 auto;justify-content:center}}
 @media (forced-colors:active){.nlt-card,.nlt-col,.nlt-li,.nlt-npc,.nlt-chk,.nlt-look{border:1px solid CanvasText}.nlt-card.on,.nlt-col.on,.nlt-li.on{outline:2px solid Highlight}}
+.nlt-room{align-self:center;margin-left:auto;color:var(--muted);font:700 13px/1 var(--font-num,inherit);font-variant-numeric:tabular-nums}

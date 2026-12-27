@@ -40,7 +40,8 @@
 //     find(h, codes) -> Promise({npc:Set, face:Set, idea:Set}): the numbers of those who have all these pieces
 //     show(h, kind, ids) -> Promise(Map(id -> [[id, state, model, place]])): the main pieces of people, for the pictures of their cards
 //     pics(h) -> {gt:Set, x:Set} | null; photo(id, model, state) -> {href, by} | null: the picture of its card (engine/rims/parts), else the exact photo
-//        of the item (by 'GTATor'), else the exact model's picture; card(card) -> the address of a card's own picture
+//        of the item (by 'GTATor', or one of GTA 6 Fits), else the exact model's picture; a card's other colour: GTA 6 Fits' photo of that very one ({exact:true});
+//        fitsPhoto(h, code) -> the address of GTA 6 Fits' photo of this code, or ''; card(card) -> the address of a card's own picture
 //     art(h, id, model, cls, state) -> html of that picture with its small credit under it, or '' (the page then draws its 3D thumb or its icon)
 //     failed(what) -> bool, again(h, what), reset(), _state}
 // In the demo (h.MOCK) nothing is ever asked: window.NpcDemo gives the same answers ({all_parts, all_people, all_outfits, all_pick, all_show,
@@ -191,7 +192,7 @@
   const grown = (id, state) => !!S.got.get('parts|false')?.grown?.has(String(id || '').toLowerCase() + String(state || BASE).toLowerCase());
   const has = h => !!h && (!h.MOCK || typeof window.NpcDemo?.all_parts === 'function');   // (the demo without its lists: never; the page stays as it was)
   const people = h => keep(h, 'people|' + S.adult, 'all_people', {adult:S.adult}, readPeople);
-  const pics = h => keep(h, 'pics|' + S.adult, 'all_pics', {adult:S.adult}, r=>({gt:new Set(r.gt || []), n:new Set(r.n || []), near:new Set(r.nz?.near || []), whole:new Set(r.nz?.whole || []), x:new Set(r.x || []), z:new Map(Object.entries(r.z || {}))}));
+  const pics = h => keep(h, 'pics|' + S.adult, 'all_pics', {adult:S.adult}, r=>({gt:new Set(r.gt || []), gf:new Set(r.gf || []), n:new Set(r.n || []), near:new Set(r.nz?.near || []), whole:new Set(r.nz?.whole || []), x:new Set(r.x || []), z:new Map(Object.entries(r.z || {}))}));
   // the text of a card on the shelf (his page): a face shows the game's own name of its head when it has one, every other card its label
   const text = c => (c.key === 'x:faces-heads' && c.name) || c.label;
   const fits = (c, n, other) => !!other || c.body === 'b' || c.body === (n ? 'j' : 'l') || c.body === (n ? 'J' : 'L');
@@ -212,11 +213,19 @@
   function setAdult(h, v) { const on = v === true; if (on === S.adult) return; S.adult = on; if (!on) for (const k of [...S.got.keys()]) if (/\|true$|"adult":true/.test(k)) S.got.delete(k); h?.render?.(); }   // (off: those rows are gone from the page, too)
   // the picture of a piece: that of its card, else its own photo (its very colour), else the picture of its exact model (another colour, maybe)
   const cardPic = c => c.ink ? c.ink.pic ? `pic/j/${c.ink.id}.webp` : '' : c.own ? `pic/o/${c.own}.webp` : `pic/p/${c.pic}.webp`;
+  // 2026-12-27 GTA 6 Fits' photo of exactly this code ('' when there is none, or while the list is on its way)
+  const fitsPhoto = (h, code) => HEX8.test(code) && pics(h)?.gf?.has(code) ? `pic/gf/${code}.webp` : '';
+  // (the same as html, for the pages that draw a piece themselves)
+  const fitsArt = (h, code, cls = '') => { const href = fitsPhoto(h, code); return href ? `<span class="nl-pic${cls ? ' ' + h.esc(cls) : ''}"><svg viewBox="0 0 256 256" aria-hidden="true"><image href="${href}" width="256" height="256" preserveAspectRatio="xMidYMid meet"/></svg></span>` : ''; };
   function photo(id, model, state) {
     const k = String(id || '').toLowerCase().slice(0, 8), m = String(model || ''), got = S.got.get('parts|' + S.adult)?.at(id, state);
+    const P = S.got.get('pics|' + S.adult);
+    // (its photos show a piece worn the plain way, so only that state)
+    if (got && !got.card.ink && got.v.state === BASE && got.v.key !== (got.card.own || got.card.pic) && P?.gf?.has(k)) return {href:`pic/gf/${k}.webp`, by:'', exact:true};
     if (got) { const href = cardPic(got.card); return href ? {href, by:'', box:got.card.ink ? '0 0 256 256' : ''} : null; }
-    const P = S.got.get('pics|' + S.adult); if (!P) return null;
+    if (!P) return null;
     if (HEX8.test(k) && P.gt.has(k)) return {href:`pic/gt/${k}.webp`, by:'GTATor'};
+    if (HEX8.test(k) && P.gf?.has(k)) return {href:`pic/gf/${k}.webp`, by:'', exact:true};
     if (/^[a-z0-9_]{1,96}$/.test(m) && P.x.has(m)) { const z = P.z.get(m); return {href:`pic/x/${m}.webp`, by:'', box:z ? `${+z[0]} ${+z[1]} ${+z[2]} ${+z[2]}` : ''}; }   // (box: the part that shows the piece: a ring's hand)
     return null;
   }
@@ -233,5 +242,5 @@
   const failed = what => [...S.bad.keys()].some(k=>k.split('|')[0] === what);
   const again = (h, what) => { for (const k of [...S.bad.keys()]) if (!what || k.split('|')[0] === what) S.bad.delete(k); h?.render?.(); };
   const reset = () => { S.n++; S.adult = false; S.got.clear(); S.wait.clear(); S.bad.clear(); S.open = S.open.map(o=>({sig:'', keys:new Set(), v:o.v + 1})); };
-  window.NpcData = Object.freeze({find, HOW, adult, setAdult, grown, parts, has, fits, text, walk, dots, setOpen, openV, open, any, first, shut, shape, plain, people, outfits, pick, show, pics, photo, card:cardPic, art, person, failed, again, reset, _state:S});
+  window.NpcData = Object.freeze({find, HOW, adult, setAdult, grown, parts, has, fits, text, walk, dots, setOpen, openV, open, any, first, shut, shape, plain, people, outfits, pick, show, pics, photo, fitsPhoto, fitsArt, card:cardPic, art, person, failed, again, reset, _state:S});
 })();

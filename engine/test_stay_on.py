@@ -31,11 +31,13 @@ saves of testdata/learn, read only, in memory; the app's own functions run on a 
            app and the log stay as they were; what Prepare refuses it refuses with the same code, and both name the character, the
            part, the place and the piece
 Run: python -B engine/test_stay_on.py [part ...]        (about a minute, 8 processes)"""
+import atexit
 import collections
 import hashlib
 import json
 import os
 import random
+import shutil
 import sys
 import tempfile
 import time
@@ -205,6 +207,7 @@ class App:
     def __init__(self):
         import app
         self.app, self.tmp = app, Path(tempfile.mkdtemp(prefix='stay_on_'))
+        atexit.register(shutil.rmtree, self.tmp, True)            # (2026-12-26: 19,936 of them, 32 GB, had stayed in Temp; 25 tests use this App)
         app.DATA = self.tmp / 'data'
         app.DATA.mkdir()
         (self.tmp / 'slot').mkdir()

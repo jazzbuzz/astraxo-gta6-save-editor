@@ -303,6 +303,15 @@ NO_GROUP = {'set': None, 'group': None, 'chapter': None, 'mission': None, 'no': 
 PLAIN_GROUP = 'Story looks'     # the story looks no mission is known for: the last group of a character
 
 
+def fits_codes():
+    """2026-12-27: the codes GTA 6 Fits has a photo of (engine/rims/gtafits.json, tools/gtafits_pictures.py); none without the file."""
+    try:
+        with open(os.path.join(os.path.dirname(_neon_dir()), 'rims', 'gtafits.json'), encoding='utf-8') as f:
+            return frozenset(k for k in json.load(f)['pics'] if _HEX8.fullmatch(k))
+    except (OSError, ValueError, KeyError, TypeError):
+        return frozenset()
+
+
 def story_looks():
     """2026-12-11 (Trial; the owner: all of Save Garage's outfits on the Outfits page): engine/neon/story_looks.json
     (tools/sg_looks_extract.py, Save Garage 1.57.0 facts by NotHGM): {'looks': entries of the named list, each with set
@@ -333,7 +342,7 @@ def story_looks():
                 or not (m is None or isinstance(m, str) and 0 < len(m) <= 60) or not (no is None or type(no) is int and 0 < no < 1000):
             raise ValueError(g)
         return {'group': g, 'chapter': c, 'mission': m, 'no': no}
-    seen = set()
+    seen, photos = set(), fits_codes()
     for x in rows if isinstance(rows, list) else []:
         try:
             kits, (lo, hi) = [(int(g, 16), int(st, 16)) for g, st in x['kits']], LOOK_SETS[x['set']]
@@ -343,9 +352,10 @@ def story_looks():
                     or type(x['flag']) is not int or not 0 <= x['flag'] < 100 or not isinstance(x['name'], str) or not 0 < len(x['name']) <= 60:
                 continue
             main = [i for i in x.get('main') or [] if type(i) is int and 0 <= i < len(kits)]
+            code = str(x.get('id') or '')[-8:]           # (an id ends with the game's own code of the outfit: a photo of the whole of it)
             out['looks'].append(dict(NO_GROUP, n=x['n'], nth=x['nth'], name=x['name'], variant=None, label=int(x['label'], 16), flag=x['flag'],
                                      src=x['set'], ps5=x.get('ps5') is True, kits=kits, pic=None, preset=None, set=x['set'], main=main,
-                                     untested=x.get('untested') is True, **(part(x) if x['set'] == 'story' else {})))
+                                     untested=x.get('untested') is True, fits=code if code in photos else None, **(part(x) if x['set'] == 'story' else {})))
             seen.add(x['n'])
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
@@ -2174,6 +2184,7 @@ def _named_list(e, nth, owned=None):
     2026-12-11: and only where there is something to say (the list is asked for at every open of the tab): set 'story' |
     'modded' | 'costume' (the looks of story_looks.json); group, chapter (1..5 | 'side'), mission, no, ord (its place in
     the story: _with_looks); untested (a mix nothing shows working); mask (the game takes a mask off in a saved outfit);
+    fits: the code of a photo of the whole outfit (/pic/gf/, 2026-12-27);
     and, for the garments `owned` (None: not known, then none of these): add (how many clothes come with it), need
     [[piece's name, why]] and out [names] (look_clothes)."""
     st = named_state(e, nth)
@@ -2195,6 +2206,8 @@ def _look_fields(nth, o, owned):
     out = {k: o[k] for k in ('set', 'group', 'chapter', 'mission', 'no', 'ord') if o[k] is not None}
     if o['untested']:
         out['untested'] = True
+    if o.get('fits'):
+        out['fits'] = o['fits']
     if any(k in catalog()['masks'] for k, _ in o['kits']):
         out['mask'] = True
     if owned is not None:

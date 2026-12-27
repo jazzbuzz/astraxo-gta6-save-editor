@@ -146,14 +146,20 @@
 @container stopage (max-width:820px){
   .sto-page .bx{grid-template-columns:minmax(0,1fr);gap:10px}
   .sto-page .bx-side{position:static;flex-direction:row;flex-wrap:wrap;max-height:none;overflow:visible;padding:6px}
-  .sto-page .oz .bx-side{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;padding-right:30px;
-    -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent)}
-  .sto-page .oz .bx-cat{flex:none}
+  /* 2.6.2 (the owner: "You have to put a tab like story outfits"): their button was there, but past the edge of a row that moved sideways:
+     all the groups are in view now, as small pills */
+  .sto-page .oz .bx-side{gap:5px}
+  .sto-page .oz .bx-cat{flex:none;min-height:34px;margin:0;padding:3px 10px;gap:7px;font-size:13.5px}
+  .sto-page .oz .bx-cat .ico{width:17px;height:17px}
+  .sto-page .oz .bx-cat.oz-ready em{display:none}   /* (the title over the cards says it) */
   .sto-page .bx-h{display:none}
   .sto-page .bx-cat{grid-template-columns:auto auto auto;min-height:36px;white-space:nowrap}
 }
 /* 2026-12-23 (the lead's walk on a phone): the search box was 75 px beside "Tested on a PS5", and the group names were cut */
 @container stopage (max-width:340px){
+  /* (a phone: seven rows of groups filled the shelf and no outfit was in view: there they stay one row to swipe) */
+  .sto-page .oz .bx-side{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;padding-right:30px;
+    -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent)}
   .sto-page .oz .bx-top{flex-wrap:wrap}.sto-page .oz .bx-top .bx-search{flex:1 1 100%}
   .sto-page .oz-head h3{font-size:15px;line-height:1.15;white-space:normal}.sto-page .oz-head h3 em{display:none}
 }

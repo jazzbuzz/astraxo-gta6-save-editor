@@ -25,6 +25,9 @@ def lists():
     yield 'the big list of parts', ['%08x' % c[8][k] for c in allparts.D.CARDS for k in range(0, len(c[8]), allparts.SIX)]   # (2026-12-24: the list's new form)
     yield 'the pieces of every NPC and outfit', [x[:8] for x in people]
     yield 'the photos of the shops\' clothes', list(at('rims/gtator.json')['pics']) if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rims', 'gtator.json')) else []
+    # 2026-12-27: GTA 6 Fits' photos; ten of them show a whole outfit of the Outfits page (its own code, no piece)
+    looks = {x['id'][-8:] for x in at('neon/story_looks.json')['looks']}
+    yield 'the photos of GTA 6 Fits', [x for x in at('rims/gtafits.json')['pics'] if x not in looks] if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rims', 'gtafits.json')) else []
     yield 'the clothes with a model picture', list(at('rims/clothes_items.json'))
     hair = at('rims/hair.json')
     yield 'hairstyles and beards', [x for x in hair['pics'] if x not in hair['extra']]      # ('extra': pictures without a code of the game)

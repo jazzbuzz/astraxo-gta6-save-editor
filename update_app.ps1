@@ -57,6 +57,8 @@ $neonData = @('engine\neon\NOTICE.md;engine\neon', 'engine\neon\vehicles.json;en
     'engine\rims\outfits.json;engine\rims', 'engine\rims\outfits\*.webp;engine\rims\outfits',
     # 2026-12-24 Custom Build (Trial): GTATor's photos of the shop clothes and Mic Scripts' renders of the clothes models (engine/allparts.py)
     'engine\rims\gtator.json;engine\rims', 'engine\rims\gtator\CREDITS.txt;engine\rims\gtator', 'engine\rims\gtator\*.webp;engine\rims\gtator',
+    # 2026-12-27: GTA 6 Fits' photos of the colours nobody else here has, and of whole outfits (engine/allparts.py)
+    'engine\rims\gtafits.json;engine\rims', 'engine\rims\gtafits\CREDITS.txt;engine\rims\gtafits', 'engine\rims\gtafits\*.webp;engine\rims\gtafits',
     'engine\rims\models.json;engine\rims', 'engine\rims\models\*.webp;engine\rims\models',
     # 2026-12-24: the picture of every card (XENO Custom Build's own) and our figure's, where that photo shows another version (engine/allparts.py)
     'engine\rims\parts.json;engine\rims', 'engine\rims\parts\CREDITS.txt;engine\rims\parts', 'engine\rims\parts\*.webp;engine\rims\parts',

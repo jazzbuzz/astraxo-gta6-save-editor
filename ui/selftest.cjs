@@ -36,6 +36,7 @@ const editAgainChecks = () => require('./selftest.again.cjs')({createHarness, ch
 const onePrepChecks = () => require('./selftest.oneprep.cjs')({createHarness, check});   // 2026-12-23 one press on Prepare (ui/selftest.oneprep.cjs)
 const liteChecks = () => require('./selftest.lite.cjs')({createHarness, check});   // 2026-12-25 Lite mode for slower PCs (ui/selftest.lite.cjs)
 const sideMenuChecks = () => require('./selftest.side.cjs')({check});   // 2026-12-23 the left menu inside Astra XO's sidebar (ui/selftest.side.cjs)
+const fitsPhotoChecks = () => require('./selftest.fits.cjs')({check});   // 2026-12-27 GTA 6 Fits' photos: which picture a piece gets (ui/selftest.fits.cjs)
 const codesChecks = () => require('./selftest.codes.cjs')({check});   // 2026-12-23 (REVIEW-4) every code of the engine has words and a next step (ui/selftest.codes.cjs)
 // 2026-12-22 AI Detection (ui/ai-detect.js): its own checks in ui/selftest.ai-detect.cjs, counted here
 const aiDetectChecks = () => require('./selftest.ai-detect.cjs')(check);
@@ -4499,6 +4500,7 @@ async function main() {
   await searchWordsChecks();   // 2026-12-22 the one search (ui/search-words.js): 203 real phrases, before and after
   sideMenuChecks();
   await editAgainChecks();   // 2026-12-23 Edit again (ui/selftest.again.cjs)
+  await fitsPhotoChecks();
   await codesChecks();   // 2026-12-23 every 'no' of the engine has its own words in 10 languages and a next step
   console.log(`PASS: ${scenarios.length} scenarios × 10 languages; ${assertions} assertions.`);
   console.log('PASS: HTML structure, JavaScript parsing, mock isolation, controls, validation, countdown, and normal GET-only startup.');
@@ -8999,7 +9001,7 @@ async function catalogChecks() {
     check(ids.join() === G.map(x=>'g' + x.n).join() && G.every(x=>oz.text(oz.card('g' + x.n)).includes(x.name) && oz.text(oz.card('g' + x.n)).includes('Number ' + x.n)) && !oz.ids(':not(.oz-g-game)').length,'"In the game already": his 6 outfits of the game, in the game’s order, each with its number');
     oz.open('g31'); check(oz.pop().includes('open the wardrobe and pick outfit number 31.') && oz.pop().includes('Part of Ultimate Edition.') && !oz.btn('ozPick') && !oz.btn('ozWear') && !oz.btn('ozShare'),'An outfit of the game: where to find it and its note, nothing to add'); oz.shut(); }
   check(oz.text(oz.card('n1050')).includes('Dirt Bike') && !oz.text(oz.card('n1050')).includes('garments'),'Our copy of a photographed look shows the photo’s name (Dirt Bike), never "8 garments"');
-  { const box = q('#oz-q'); box.value = 'bath'; h.dispatch('input',box); check(oz.ids().join() === 'g48' && oz.text(q('#oz-side [data-g="all"]')) === 'All outfits 1' && oz.text(q('#oz-side [data-g="story"]')) === 'Story missions 0','Search: "bath" finds the Bathrobe only, and every group says how many it found'); }
+  { const box = q('#oz-q'); box.value = 'bath'; h.dispatch('input',box); check(oz.ids().join() === 'g48' && oz.text(q('#oz-side [data-g="all"]')) === 'All outfits 1' && oz.text(q('#oz-side [data-g="story"]')) === 'Story outfits 0','Search: "bath" finds the Bathrobe only, and every group says how many it found'); }
   { const box = q('#oz-q'); box.value = ''; h.dispatch('input',box); check(oz.ids().length === 19,'Clearing the search shows all 19 again'); }
   h.click('[data-action="ozWho"][data-who="0"]');
   check(oz.ids().length === 15 && !q('.oz-photo') && !q('#oz-side [data-g="game"]'),'Lucia: her own 15 outfits; no photos yet, and no group for outfits of the game');
@@ -11708,6 +11710,18 @@ async function lookBuilderChecks() {
     g.click('#lkb-worked-' + at); await settle();
     check(JSON.parse(storage.get('axo.lookBuilder.mine.v1') || '[]')[0].worked === true && el(g, 'lkb-worked-' + at)?.attrs['aria-pressed'] === 'true' && deep(el(g, 'lkb-worked-' + at)).includes(W.worked), 'My looks: the user marks a look "Worked in my game" himself (on this PC only)');
     g.click('#lkb-worked-' + at); await settle(); check(!JSON.parse(storage.get('axo.lookBuilder.mine.v1') || '[]')[0].worked, 'My looks: ... and takes the mark away again');
+    // 2026-12-27 room for 100 (the owner: "You do some testing before we add"): the look after the last place took the oldest one out without a word
+    { const key = 'axo.lookBuilder.mine.v1', A = g.sandbox.LookBuilder.api, L = A.mine(), one = L[0], had = L.length, ids = () => L.map(x=>x.at).join();
+      check(deep(pop()).includes(`${had} / 100`), 'My looks: the panel says how full the list is');
+      g.click('#lkb-close'); await settle(); while (L.length < A.MINE_MOST) L.push({...one, at:one.at - L.length}); const full = ids();
+      g.click('#lkb-save'); await settle();
+      check(A.MINE_MOST === 100 && ids() === full && A.S.msg?.kind === 'bad' && A.S.msg.text === W.mineFull.replace('{n}', '100'), 'My looks: a full list keeps every look and says that it is full', [L.length, A.S.msg]);
+      L.length = 99; g.click('#lkb-save'); await settle();
+      check(L.length === 100 && L[1].at === one.at && JSON.parse(storage.get(key)).length === 100 && A.S.msg?.kind === 'ok', 'My looks: with one place free the new look goes in, on top', [L.length, A.S.msg]);
+      const set = g.sandbox.localStorage.setItem; L.length = 50; g.sandbox.localStorage.setItem = (k, v) => { if (k === key) throw new Error('QuotaExceededError'); return set.call(g.sandbox.localStorage, k, v); };
+      const before = ids(); g.click('#lkb-save'); await settle(); g.sandbox.localStorage.setItem = set;
+      check(ids() === before && A.S.msg?.kind === 'bad' && A.S.msg.text === W.mineStore, 'My looks: no room left on the PC: never "saved" for a look that is not', A.S.msg);
+      L.length = 0; L.push(one); A.store.set(key, L); g.click('#lkb-mine'); await settle(); }
     g.click('#lkb-close'); await settle(); }
   // 2026-12-23 KEEP-1 (SHARE): picks taken away (here: another save opened and this one again, as a new download does) are kept on this PC; a line at the top
   // offers them back, Put them back puts them on again, x hides it

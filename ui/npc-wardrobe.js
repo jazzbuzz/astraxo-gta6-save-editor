@@ -79,7 +79,7 @@
     const sel = L.find(x=>String(x.at) === S.at) || null;
     const chips = [['all', h.t('nlrAll'), all.length], ['fav', h.t('nlrFavs'), all.filter(x=>F.has(String(x.at))).length], ['f', h.t('nlFemale'), all.filter(x=>x.who === 0).length], ['m', h.t('nlMale'), all.filter(x=>x.who === 1).length]]
       .map(([id, name, k])=>`<button type="button" class="nlw-chip${S.filt === id ? ' on' : ''}" id="nlr-f-${id}" data-action="nlrFilt" data-id="${id}" aria-pressed="${S.filt === id}"${id === 'f' || id === 'm' ? ` data-who="${id === 'f' ? 'lucia' : 'jason'}"` : ''}><span>${e(name)}</span><small>${num(h, k)}</small></button>`).join('');
-    const bar = `<div class="nlr-bar"><label class="nlw-find nlr-find">${h.icon('search')}<input type="search" id="nl-r-q" value="${e(S.q)}" placeholder="${e(h.t('nlrFind'))}" aria-label="${e(h.t('nlrFind'))}" autocomplete="off" spellcheck="false" maxlength="60"></label><div class="nlw-chips" role="group" aria-label="${e(h.t('nlrLooks'))}">${chips}</div></div>`;
+    const bar = `<div class="nlr-bar"><label class="nlw-find nlr-find">${h.icon('search')}<input type="search" id="nl-r-q" value="${e(S.q)}" placeholder="${e(h.t('nlrFind'))}" aria-label="${e(h.t('nlrFind'))}" autocomplete="off" spellcheck="false" maxlength="60"></label><div class="nlw-chips" role="group" aria-label="${e(h.t('nlrLooks'))}">${chips}</div>${all.length ? `<small class="nlr-room" id="nlr-room">${num(h, all.length)} / ${num(h, A.MINE_MOST || 100)}</small>` : ''}</div>`;
     let body;
     if (!all.length) body = `<div class="nlr-empty"><p>${e(h.t('nlrNone'))}</p><button type="button" class="nlw-btn primary" id="nlr-editor" data-action="nlrEditor">${e(h.t('nlrOpenEditor'))}</button></div>`;
     else if (!L.length) body = `<div class="nlr-empty"><p>${e(h.t('nlrNoHit'))}</p><button type="button" class="nlw-btn" id="nlr-showall" data-action="nlrShowAll">${e(h.t('nlrShowAll'))}</button></div>`;
@@ -354,11 +354,13 @@
   }
   function scrollTo() { const c = typeof document !== 'undefined' ? document.getElementById('nlr-look-' + S.at) : null; c?.scrollIntoView?.({block:'nearest', inline:'center', behavior:'smooth'}); }
   // the line of looks: the wheel moves it sideways, it can be dragged (a drag is no press), the arrow keys go to the next look
+  // 2026-12-27: listened to once (the mark was an attribute, and each drawing took it off again: after ten drawings an arrow key went ten looks further)
+  const WIRED = new WeakSet();
   function after(root, h) {
     if (typeof document === 'undefined') return;
     const strip = document.getElementById('nlr-strip');
-    if (strip && !strip.dataset.nlrOn) {
-      strip.dataset.nlrOn = '1';
+    if (strip && !WIRED.has(strip)) {
+      WIRED.add(strip);
       strip.addEventListener('wheel', ev=>{ if (Math.abs(ev.deltaY) <= Math.abs(ev.deltaX) || strip.scrollWidth <= strip.clientWidth) return; strip.scrollLeft += ev.deltaY; ev.preventDefault(); }, {passive:false});
       strip.addEventListener('pointerdown', ev=>{ if (ev.button !== 0 || ev.pointerType === 'touch') return; S.drag = {x:ev.clientX, left:strip.scrollLeft, moved:false}; });
       strip.addEventListener('pointermove', ev=>{ const g = S.drag; if (!g) return; const dx = ev.clientX - g.x; if (Math.abs(dx) > 6) { g.moved = true; strip.classList.add('drag'); } if (g.moved) strip.scrollLeft = g.left - dx; });
@@ -372,12 +374,14 @@
         ev.preventDefault(); ev.stopPropagation(); if (j === i) return;
         S.at = String(L[j].at); S.ren = ''; S.del = ''; S.msg = null; paint(h || S.h); document.getElementById('nlr-strip')?.focus?.({preventScroll:true}); scrollTo();
       });
+    }
+    if (strip) {
       const on = document.getElementById('nlr-look-' + S.at);
       if (on && strip.scrollWidth > strip.clientWidth && (on.offsetLeft < strip.scrollLeft || on.offsetLeft + on.offsetWidth > strip.scrollLeft + strip.clientWidth)) strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
     }
     const ren = document.getElementById('nl-r-ren');
-    if (ren && !ren.dataset.nlrOn) {
-      ren.dataset.nlrOn = '1';
+    if (ren && !WIRED.has(ren)) {
+      WIRED.add(ren);
       ren.addEventListener('keydown', ev=>{ if (ev.key === 'Enter') { ev.preventDefault(); action('nlrRenOk', {dataset:{at:S.ren}}, h || S.h); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); action('nlrRenNo', {dataset:{}}, h || S.h); } });
     }
   }

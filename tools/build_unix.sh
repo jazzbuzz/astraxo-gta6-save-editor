@@ -69,6 +69,9 @@ engine/rims/outfits/*.webp:engine/rims/outfits
 engine/rims/gtator.json:engine/rims
 engine/rims/gtator/CREDITS.txt:engine/rims/gtator
 engine/rims/gtator/*.webp:engine/rims/gtator
+engine/rims/gtafits.json:engine/rims
+engine/rims/gtafits/CREDITS.txt:engine/rims/gtafits
+engine/rims/gtafits/*.webp:engine/rims/gtafits
 engine/rims/models.json:engine/rims
 engine/rims/models/*.webp:engine/rims/models
 engine/rims/parts.json:engine/rims
