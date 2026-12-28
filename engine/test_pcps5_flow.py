@@ -7,6 +7,7 @@
   G10-G13 PC -> PS5: the PC saves open in the editor (an edit too) and the ticked ones, as files for a PS5, with and without
           the user's own PS5 save; the editor and this module open them again; Use in Save Swap takes them (the way to Send to PS5)
   G14-G16 a PS5 save tool's zip, unsafe and wrong paths, the phone; the real folders of this PC untouched
+  I1-I8   Save to PC into any folder (2026-12-28): the save as the PC game keeps it in a new folder, laid over the game's folder by hand, opened again, refusals
 The game folder is a copy of the owner's VODKA saves (Desktop\\Astra XO\\PC-SAVES), the PS5 save a copy of one of this
 PC's downloads, both in a temporary folder; the real ones are never found, read or written (pcplaces.found is replaced).
 No server, no PS5, no network.   Run:  python -I -X utf8 engine/test_pcps5_flow.py"""
@@ -511,6 +512,110 @@ def main():
                   'H2 Send to PS5: the PS5 form in our own place, the PC saves given back (the PS5 download is the editor\'s again), '
                   'in the Save Swap list with the edit, its id given for the page', (err(job), lf.get('swapId'), src and src['path']))
             check(pccopy.mod_cars(e2) == [] and pccopy.mod_cars(b'JSAV not a save') is None, 'H2 mod_cars: none in this save; a save it can\'t read: not told (None)')
+
+            # I1 Save to PC into a folder of the user's own (a player: "save it to any folder we choose, and then we can transfer it across ourselves"), also while the game is open
+            mine = tmp / 'Meine Backups \u00fc'
+            mine.mkdir()
+            pc('ps5source', **{'from': 'editor'})
+            token, before = app.public_state()['pcCopy']['ps5']['token'], tree(root)
+            code, out = post('/api/pccopy', {'action': 'place', 'path': str(mine)})
+            code2, out2 = post('/api/pccopy', {'action': 'place', 'path': str(root)})
+            check(code == 200 and out == {'folder': '', 'slot': '', 'game': False} and out2['game'] is True and out2['folder'] == str(root), 'I1 place tells a folder of the game from any other', (out, out2))
+            game_open['v'] = True
+            code, out, job = pc('pcfiles', source='ps5', token=token, slots=['SARC0001', 'SARC0015'], dest=str(mine))
+            game_open['v'] = False
+            lp = app.public_state()['pcCopy']['lastPcFiles'] or {}
+            top = Path(lp.get('folder') or tmp / 'none')
+            inside = top / S.TITLE_ID / 'saves' / S.USER / S.SCID
+            have = sorted(str(p.relative_to(top)).replace(os.sep, '/') for p in top.rglob('*') if p.is_file()) if top.is_dir() else []
+            n1 = S.current(S.container_dir(inside, 'SARC0001'))['number'] if top.is_dir() else 0
+            base = '%s/saves/%s/%s/' % (S.TITLE_ID, S.USER, S.SCID)
+            check(job['status'] == 'done' and top.parent == mine and Path(lp['containers']) == inside and [s['slot'] for s in lp['slots']] == ['SARC0001', 'SARC0015']
+                  and have == sorted([base + S.container_folder(s) + '/v%d/%s' % (n1, x) for s in ('SARC0001', 'SARC0015') for x in ('0', '1', 'manifest')] + ['HOW TO USE.txt'])
+                  and [p.name for p in mine.iterdir()] == [top.name], 'I1 the save in a new folder there, as the PC game keeps it, and how to use it; nothing else, also while the game is open', (err(job), have))
+            for s, n in (('SARC0001', 'SARC0001'), ('SARC0015', 'memory.dat')):
+                a, h, v = S.read_current(S.container_dir(inside, s))
+                check(X.decode(a, keys)[0] == ps5[n][1] and h.version == X.XBOX and h.slot == s and h.title == hh[n].title, 'I1 %s in it is the very PS5 save' % s, h.title)
+            note = (top / 'HOW TO USE.txt').read_text(encoding='utf-8')
+            check('Manual save 2, Autosave' in note and '%APPDATA%\\app.skuza.vodka\\data' in note and S.TITLE_ID in note, 'I1 the text beside it names the folder to copy and the saves', note[-300:])
+            check(tree(root) == before, 'I1 the folder of the game is not touched')
+
+            # I2 the folder 7952987A laid over the game's by hand (as Windows does it): the save is the newest of its slot, the older ones stay
+            laid = tmp / 'laid' / 'data'
+            shutil.copytree(root, laid)
+            old = {s: S.versions(S.container_dir(S.provider_at(laid, REL), s))[0] for s in ('SARC0001', 'SARC0015')}
+            shutil.copytree(top / S.TITLE_ID, laid / S.TITLE_ID, dirs_exist_ok=True)
+            for s, n in (('SARC0001', 'SARC0001'), ('SARC0015', 'memory.dat')):
+                a, h, v = S.read_slot(laid, REL, s)
+                check(X.decode(a, keys)[0] == ps5[n][1] and v['number'] > max(old[s], default=0) and set(old[s]) < set(S.versions(S.container_dir(S.provider_at(laid, REL), s))[0]),
+                      'I2 laid over the game\'s folder: %s is the save the game loads (v%d after v%d), the older ones are still there' % (s, v['number'], max(old[s], default=0)), v['number'])
+            check({r['slot'] for r in S.list_saves(laid)['saves'] if r['editable']} >= {'SARC0000', 'SARC0001', 'SARC0015'}, 'I2 the whole folder still reads')
+
+            # I3 the folder opens again in the editor as a PC game's folder (a backup), and its save goes on from there with an edit
+            code, out, _ = pc('choose', folder=str(top))
+            st = app.public_state()['pcCopy']
+            check(code == 200 and st['chosen'] == str(top) and st['game'] is True and {r['slot'] for r in st['saves']} == {'SARC0001', 'SARC0015'}, 'I3 chosen as the folder of the PC game: its two saves are listed', st.get('chosen'))
+            code, out, job = pc('open', provider=REL, slots=['SARC0001'], fetchKeys=False)
+            row = next(r for r in app.STATE['slots'] if r['inner'] == 'SARC0001')
+            e3, _ = money.stamp_saved(ps5['SARC0001'][1], hh['SARC0001'].time + 7000)
+            (Path(app.STATE['session']) / 'edited').mkdir(exist_ok=True)
+            (Path(app.STATE['session']) / 'edited' / 'SARC0001').write_bytes(e3)
+            row['modified'] = True
+            code, out, job = pc('pcfiles', source='open', dest=str(mine))
+            lp3 = app.public_state()['pcCopy']['lastPcFiles'] or {}
+            a, h, v = S.read_current(S.container_dir(Path(lp3['containers']), 'SARC0001')) if job['status'] == 'done' else (b'', hh['SARC0001'], {})
+            check(job['status'] == 'done' and lp3['folder'] != lp['folder'] and X.decode(a, keys)[0] == e3 and h.time > hh['SARC0001'].time and lp3['slots'] == [{'slot': 'SARC0001', 'title': h.title, 'edited': True}]
+                  and row['modified'] is True, 'I3 an open PC save with an edit into a folder: the edit is in it, dated now; the save stays open as it was', (err(job), lp3))
+            app.STATE['slots'] = [dict(r, modified=False) for r in app.STATE['slots']]
+            pc('leave')
+            code, out, job = pc('pcfiles', source='open', dest=str(mine))
+            check(err(job) == 'pc_not_open', 'I3 no PC save open: pc_not_open', err(job))
+            pc('forget')
+
+            # I4 a PS5 save edited in the editor: the edit goes in
+            pc('ps5source', **{'from': 'editor'})
+            src4 = pccopy.MEM['ps5']['got']['saves']
+            one = next(s for s in src4 if s['slot'] == 'SARC0001')
+            one['jsav'], one['edited'] = e3, True
+            token = app.public_state()['pcCopy']['ps5']['token']
+            code, out, job = pc('pcfiles', source='ps5', token=token, slots=['SARC0001'], dest=str(mine))
+            lp4 = app.public_state()['pcCopy']['lastPcFiles'] or {}
+            a, h, v = S.read_current(S.container_dir(Path(lp4['containers']), 'SARC0001'))
+            check(job['status'] == 'done' and X.decode(a, keys)[0] == e3 and len({lp['folder'], lp3['folder'], lp4['folder']}) == 3, 'I4 an edited PS5 save: the edit is in it, in a folder of its own again', err(job))
+
+            # I5 refusals: nothing is written, nothing of ours stays
+            names = sorted(p.name for p in mine.iterdir())
+            (mine / 'a file').write_text('x')
+            deep = tmp / ('d' * 100) / ('e' * 60)
+            deep.mkdir(parents=True)
+            for body, want in (({'dest': 'relative'}, 'pc_folder_failed'), ({'dest': str(tmp / 'not there')}, 'pc_folder_failed'), ({'dest': str(mine / 'a file')}, 'pc_folder_failed'), ({'dest': ''}, 'pc_folder_failed'),
+                               ({'dest': str(deep)}, 'pc_path_long'), ({'token': 'old'}, 'pc_ps5_none'), ({'slots': ['SARC0009']}, 'pc_bad_slot'), ({'slots': []}, 'pc_bad_slot')):
+                code, out, job = pc('pcfiles', **dict({'source': 'ps5', 'token': token, 'slots': ['SARC0001'], 'dest': str(mine)}, **body))
+                check(err(job) == want, 'I5 %s: %s' % (next(iter(body)), want), (code, err(job)))
+            check(sorted(p.name for p in mine.iterdir()) == sorted(names + ['a file']) and not list(deep.iterdir()), 'I5 nothing written, nothing left behind', sorted(p.name for p in mine.iterdir()))
+
+            # I6 the disk full, a folder Windows keeps shut, a file that does not read back: said, nothing stays
+            real_write = S.write_flushed
+            for e, want in ((OSError(28, 'full'), 'pc_disk_full'), (PermissionError(13, 'no'), 'pc_folder_failed')):
+                def bad(p, data, e=e):
+                    if Path(p).name == '1':
+                        raise e
+                    real_write(p, data)
+                with patch.object(S, 'write_flushed', bad):
+                    code, out, job = pc('pcfiles', source='ps5', token=token, slots=['SARC0001'], dest=str(mine))
+                check(err(job) == want, 'I6 %s while writing: %s' % (type(e).__name__, want), err(job))
+            with patch.object(S, 'write_flushed', lambda p, data: real_write(p, data[:-1] if Path(p).name == '0' else data)):
+                code, out, job = pc('pcfiles', source='ps5', token=token, slots=['SARC0001'], dest=str(mine))
+            check(err(job) == 'pc_verify_failed', 'I6 a file cut short on its way to the disk: pc_verify_failed', err(job))
+            check(sorted(p.name for p in mine.iterdir()) == sorted(names + ['a file']), 'I6 nothing left behind', sorted(p.name for p in mine.iterdir()))
+
+            # I7 the folder window's own button: the last folder made opens; gone: said
+            opened = []
+            with patch.object(os, 'startfile', opened.append, create=True):
+                code, out = post('/api/pccopy', {'action': 'folder', 'which': 'pcfiles'})
+                shutil.rmtree(lp4['folder'])
+                code2, out2 = post('/api/pccopy', {'action': 'folder', 'which': 'pcfiles'})
+            check(code == 200 and opened == [lp4['folder']] and code2 == 409 and out2['error'] == 'pc_files_gone', 'I7 Open folder: the one made last; gone: pc_files_gone', (opened, out2))
 
             # G15 the phone never reaches it
             check('/api/pccopy' in app.PHONE_ONLY_PC and '/api/pick_folder' in app.PHONE_ONLY_PC,

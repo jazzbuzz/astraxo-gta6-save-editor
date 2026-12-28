@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-2.8.0-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.9.0-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -23,8 +23,8 @@
 
 <a href="https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20DOWNLOAD%20THE%20APP-Windows%20.exe-ff4f9a?style=for-the-badge" alt="Download the app for Windows" height="50"></a>
 
-**The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor-2.8.0.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
-Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 550 MB) and opens it.
+**The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor-2.9.0.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
+Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 560 MB) and opens it.
 
 [New in 2.4.0](#-new-in-240-the-big-custom-build-update) · [Everything in the tool](#-everything-in-the-tool) · [Body Sliders](#-body-sliders-trial) · [Car Editor](#-car-editor-trial) · [Testing & Radio](#-testing-radio-and-more) · [Easy sharing](#-easy-sharing-trial) · [Community saves](#-community-saves) · [How to use](#how-to-use) · [FAQ](#faq) · [Contribute](#-community-contributions)
 
@@ -39,6 +39,8 @@ Or use the green **Code** button: in that download, double-click **start.bat**. 
 > **The first time you put on a new piece or outfit, its 3D shape loads from the internet, so give the figure a few seconds. After that it is saved
 > on your PC, and next time everything opens much faster.**
 
+- ⛓️ **2.9.0: Astra chains** *(Trial)* for Jason and Lucia, in *Custom Build → Custom*: 1,207 ready necklaces in colours no shop has, from [XENO Custom Build](https://build.xenoking.com) by XENO, with his written
+  permission, and more than a thousand mixes of the same chains with animals, gold, neon and flames. And **Save to PC takes any folder** *(Trial)*: as a backup, or to put the save into the PC game yourself.
 - 🎨 **2.8.0: customs, crosses and premium sets** *(Trial)* for Jason and Lucia, in *Custom Build → Custom*: a piece of clothing, one of 1,476 pictures or 1,272 cloths, and a print: more than 5 million mixes,
   each with its own code, on the 3D figure. Printed and coloured crosses, and 50 premium sets that go on with one press. **3D hair and clothes are back for everybody**, from our own server, in about a second.
   New too: the box **Modded pieces** in *Your look* shows how many still fit. From [XENO Custom Build](https://build.xenoking.com) by XENO, with his written permission. Nobody has worn the new customs in the game yet: keep your original save.
@@ -566,7 +568,8 @@ pictures: GTABase.com and PowerPyx. AI Detection uses YuNet and SFace from the [
 Build by Xeno (https://build.xenoking.com), with his permission (2026-12-23), redone in our own code and theme. Since 2.4.0 the small pictures of its
 cards, its list and pictures of the game's tattoos, and the 3D shapes Save Garage has no file of are his too (since 2.8.0 the shapes load from our own
 server the first time you use them). Since 2.8.0 the **customs** (which piece takes which picture, cloth and print, with their names and codes), the **crosses**, the **50 premium
-sets**, their pictures and the **3D hair and clothes** are from XENO Custom Build by XENO (XenoKing) as well, used with his written permission of 2026-12-27. The photos of the shop clothes
+sets**, their pictures and the **3D hair and clothes** are from XENO Custom Build by XENO (XenoKing) as well, used with his written permission of 2026-12-27. So are the
+1,207 ready **Astra chains** of 2.9.0 (his “XENO Chains”), with their names, colours, codes and photos. The photos of the shop clothes
 are from [GTATor](https://gtator.com) by [Wild Pluto](https://wildpluto.com), with permission; each one is shown with a small "GTATor" under it.
 The rule behind "modded clothes stay on" (which places the hats and glasses found in the street take) was shown by [Superpouik](https://github.com/NotHGM/save-garage/issues/636)'s step-by-step
 PS5 test; the tested way of taking the body armour out is Save Garage's, by NotHGM.

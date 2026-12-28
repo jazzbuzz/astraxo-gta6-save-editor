@@ -99,7 +99,7 @@ def template(keys):
 def pc_saves(tmp):
     """Every different PC story save of this PC: each complete version of each slot, read from copies made first in the
     temporary folder (only the save folders of the VODKA and VehicleForge folders are copied)."""
-    out, seen = [], set()
+    out, seen, tmp = [], set(), Path(tempfile.mkdtemp(prefix='pc-', dir=tmp))      # (2026-12-28: a folder of its own each time: Q2 and Q3 both ask, and the second one stumbled over the first one's copy)
     for k, place in enumerate(PC_PLACES):
         if not place.is_dir():
             continue

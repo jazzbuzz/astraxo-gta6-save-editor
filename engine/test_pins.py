@@ -87,7 +87,7 @@ NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one revie
     'npc_code.py': '652e570c3cbd78d6ee37bb5ab612840d3ad1144bdbe20145768f03e9da13818b',
     'npc_codes_data.py': '673ac70031e703a60d8785c9b7f5377cee35ce7e822f3c0e115a1b36266fe7f2',
     'npc_find.py': 'f69c8fa508f359d25892d2bdc655e8dfcb6ef28d0caa39ce664fb5ef9b7b5b18',
-    'others_data.py': '34239ddf8324fd150c4135079f42c95c5a6f10c99daee2cdc284835843aaaac4',
+    'others_data.py': '0d644b164136c53032dfad2cfc0325ff41b1200ab7deba9b7dbbdc5aed2df4fb',
     'part_code.py': 'aa2206378d975557bdcff1dcf996e5a3c1b0e1f0f9f3225823c4536dee02d2f0',
     'same_names.py': '317f08004240bb4d52d08b3b28663df79998092938897bf547d84637aefa7f5a',
     'search_words.py': '3228a0ecc7c834670304fc753ac35c3de8d415d6050b6152e3a56918517156ad',
@@ -99,13 +99,14 @@ NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one revie
     'wear_places_data.py': '2cc8b8d8a70d6a628242c2bfb536999c63bbd40bcd4dc1834d5cc0c07c1f1f84',
     'xo_codes.py': 'd214d8bb7814d54ddfb65565fc6cf562f6493b51f39f28a6b482e9cad2d0f548',
     'game_face.py': '38535e48e3d39f13a2b159873d9523cf3643f8593cd7c4159b60b140c201ce0f',
-    'allparts.py': '74fd7b4744b14b9da1ebbebc15b23affc3415b4a59e4b77894fc741cf8abba79',   # 2.3.0 (the lists of the Custom Build page, read only; test_allparts.py); 2.8.0: the customs
+    'allparts.py': 'b1981f34548fa1291b7a515684c4bb31f28b5800b47a7e9364d17cb008ed8a41',   # 2.3.0 (the lists of the Custom Build page, read only; test_allparts.py); 2.8.0: the customs; 2.9.0: the chains
     'allparts_data.py': 'be1a771430e3b6cfe2e58c68d95ef296065e941785ac139cd0626b1b849283a1',   # 2.3.0 (test_allparts.py)
     'allpeople_data.py': 'daaa15f0f42475dc3fac8a3779f7b378d1a2294fca8b061a50fcc5032c191984',   # 2.3.0 (test_allparts.py)
     'fast_spans.py': '8039a63551995227ca1cb895698435dffcb789410edcc1bcd92a442cb02a610e',   # 2.3.0 (where a value of the save ends, remembered; test_fast_spans.py: the same bytes as before); 2026-12-27 equal texts share their notes
     'save_file.py': '45e00be4f87230efde7190d86fdb2ed4a5999d8dfa51e87bfbb0c42e01b1c270',   # 2.3.0 (Save as a file, and a save dropped on the page; test_save_file.py)
     'anywear.py': '8c384ee2a80475abb957d1b52b30d11e213d493e4e161267192c4e517b1a0459',   # 2.4.0 (any piece of the big list by the writer that knows it; test_any_wear.py)
-    'customs.py': '337ecdab4ad8e3e96d8af2c7a6cc7480e353ce5f88a7b942977ab6543012ec10',   # 2.8.0 (the customs of XENO: which piece takes what, its code and its record; test_customs.py)
+    'customs.py': '8693ffcf0eaea675215881021fe19b7b4df2eb15de660a5998a44e651744576e',   # 2.8.0 (the customs of XENO: which piece takes what, its code and its record; test_customs.py); 2.9.0: it asks the ready chains, too (engine/chains.py)
+    'chains.py': '149ddc32b5f431f09cd564f3b4286a2e3da972487a2c95a08b25490a8496ba67',   # 2.9.0 (the Astra chains: ready necklaces, their records; test_chains.py)
     'drawings.py': 'c0784b24d29922b8e0f5b93b24a59d691611ab4a0b169388d48b7b811a5df1e3',   # 2.4.0 (the game's own drawing records; test_drawings.py); 2.8.0: a custom's record
     'game_outfits.py': 'c5379efb47e15255e3494c3bc3122023ff8d4cddd5b11e9266ded408997e1803',   # 2.4.0 (the game's outfit places: gym, sleep, home, beach; test_game_outfits.py)
     'headcodes.py': 'fed7f4f09c85ef384d8e590c93a26d1554dea31f0857036085cb4a1899ba80f6',   # 2.4.0 (the places of head, body and tattoos by code; test_head_codes.py)
@@ -116,10 +117,10 @@ NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one revie
     'wornfix_data.py': 'cc855f621d96f9d4bb4f99be4d391e074892222b31ed92e5fc632f35cde4f571',   # 2.4.0 (the better code of a piece; test_any_wear.py)
     'page_files.py': '60cdd6cbbe0f95c3f39aef3c68447b89d76ed6e26c95a5ad9f5c806e3f698048',   # 2026-12-25 (the page's scripts and styles kept by the browser; test_page_files.py; it touches no save)
     'xo_more.py': 'db46063640a3bb709c8c1fd1547a1f637d8b2fc4cc8b6f6765d77c0382bf6ce9',   # 2.3.0 (our codes for cars, car parts and big outfits; test_xo_more.py)
-    'pccopy.py': 'ae1900b1c09ca72c1962f3624d714aad865785b0fa88453b749b23d0409f6964',   # 2.3.x PC copy (Trial, 2026-12-24): the route and the editor glue (test_pccopy_flow.py); one review round on the save-writing code (its 8 findings in); 2026-12-27 PS5 <-> PC (test_pcps5_flow.py)
+    'pccopy.py': '2cd7b8fe568298add0c351d6bb3066422d8cfe1e1def590b969be896b17125e3',   # 2.3.x PC copy (Trial, 2026-12-24): the route and the editor glue (test_pccopy_flow.py); one review round on the save-writing code (its 8 findings in); 2026-12-27 PS5 <-> PC (test_pcps5_flow.py); 2026-12-28 Save to PC into any folder (test_pcps5_flow.py part I)
     'pcplaces.py': '83ca59aa1ede905b47bf8b178e14dc67df4e309f044333692357b2af4fbc7dbb',   # 2.3.x PC copy (Trial, 2026-12-24): VODKA's folder and the running check (test_pcplaces.py); one review round on the save-writing code (its 8 findings in); 2026-12-27 the other PC copies' folders and VehicleForge
     'modkitlook.py': 'e6be96a201e12c40dacc9cbb59ea24a36d3b728744e1346ce266e778d82b1405',   # 2026-12-27 the look of a modkit car (Trial): reads its code and names the closest real cars, writes no save (test_modkitlook.py)
-    'pcsave.py': 'a08725a9c0c5ac643d3ce82cea1684bc56e14739d0d6ac42429d181b004f221c',   # 2.3.x PC copy (Trial, 2026-12-24): the PC copies' save folders and the write (test_pcsave.py, test_pccopy_real.py); one review round on the save-writing code (its 8 findings in)
+    'pcsave.py': '89699ee2b288b212667edf458c40e11a9bac5433ec04c3313a54ad59231e7492',   # 2.3.x PC copy (Trial, 2026-12-24): the PC copies' save folders and the write (test_pcsave.py, test_pccopy_real.py); one review round on the save-writing code (its 8 findings in); 2026-12-28 write_folder: the save as the PC game keeps it, in any folder (test_pcps5_flow.py part I)
     'pcps5.py': '897799935beaaa5d0d43586ec4e653088612c64a60d4d2b40c8cea23f75cd4d8',   # 2026-12-27 PS5 <-> PC (Trial): a decrypted PS5 save read, a PS5 save into the PC game and PC saves as files for a PS5 (test_pcps5_flow.py, test_pcps5_real.py)
     'whereof.py': 'c748381746473fcdb81962370a413b56a781388a8cc9f07ed6e084dd9c236773',   # 2026-12-25: an unexpected error says where, one broken piece never closes the wardrobe (test_left_out)
 }

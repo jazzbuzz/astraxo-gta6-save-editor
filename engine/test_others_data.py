@@ -50,8 +50,11 @@ import inks
 with open(os.path.join(HERE, 'others', 'inks.json'), encoding='utf-8') as f:
     about = str(json.load(f)['about'])
 check('XENO Custom Build' in about and 'about' not in inks.rows() and len(inks.rows()['rows']) == 4493, 'A3 inks.json keeps its credit lines; the page gets the list alone', about[:300])
-check(set(O.OWN) == {'moreshapes.json', 'drawings.bin', 'rig.bin', 'inks.json', 'inkplaces.json', 'inkmap.bin', 'prints.json', 'chrome.json', 'partcolours.json', 'customs.json', 'customs.bin'} and all(os.path.isfile(os.path.join(HERE, m + '.py')) for m in O.OWN.values()), 'A3 a list with a reader of its own names that reader', O.OWN)
-import customs
+check(set(O.OWN) == {'moreshapes.json', 'drawings.bin', 'rig.bin', 'inks.json', 'inkplaces.json', 'inkmap.bin', 'prints.json', 'chrome.json', 'partcolours.json', 'customs.json', 'customs.bin', 'chains.json', 'chains.bin'} and all(os.path.isfile(os.path.join(HERE, m + '.py')) for m in O.OWN.values()), 'A3 a list with a reader of its own names that reader', O.OWN)
+import chains  # noqa: E402
+import customs  # noqa: E402
+about = str(chains.doc()['about'])
+check('XENO Custom Build' in about and 'written permission' in about and 'about' not in chains.lists() and len(chains.lists()['rows']) == 1207, 'A3 chains.json keeps its credit lines; the page gets the list alone', about[:300])
 about = str(customs.doc()['about'])
 check('XENO Custom Build' in about and 'written permission' in about and 'about' not in customs.lists() and len(customs.lists()['cuts']) == 2003, 'A3 customs.json keeps its credit lines; the page gets the lists alone', about[:300])
 r = subprocess.run([sys.executable, '-I', '-X', 'utf8', '-c', '''import sys; sys.path.insert(0, %r)

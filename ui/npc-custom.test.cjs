@@ -10,6 +10,7 @@ const sb = {console, Math, JSON, Date, Promise, setTimeout, clearTimeout, atob:s
 const run = f => new vm.Script(fs.readFileSync(path.join(here, f), 'utf8'), {filename:f}).runInContext(sb);
 for (const f of ['npc-custom.locales.js', 'npc-custom.js', 'npc-data.js']) run(f);
 const C = sb.NpcCustom, doc = JSON.parse(fs.readFileSync(path.join(eng, 'others', 'customs.json'), 'utf8')), codes = Object.keys(JSON.parse(fs.readFileSync(path.join(eng, 'test_customs.json'), 'utf8')).records);
+const CH = JSON.parse(fs.readFileSync(path.join(eng, 'others', 'chains.json'), 'utf8')); doc.chains = {...CH, about:undefined, rows:CH.rows.map(r=>r.slice(0, 9))};      // (as engine/chains.py lists() gives them)
 check(C.read('5b2c0479') === null && C.make({cut:0, picture:0}) === '' && C.prints('5b2c0479').length === 0 && C.weave('c1') === null && C.look('5b2c0479') === null, 'without the lists there are no customs');
 check(C._t.use({format:'none'}) === false && C._t.use(doc) === true, 'the lists are taken');
 // ---- the numbers
@@ -39,6 +40,29 @@ const parts = {places:[['x:t-shirts', 'tops', 'T-shirts', [['b7174333', '025dd59
     sb.LookBuilder = {api:{offCard:async (hh, n, card)=>{ on.delete(card.i); log.push('-' + card.custom.id); return {ok:true}; }}}; sb.NpcPlaces = {lit:()=>new Map([...on].map(i=>[i, 0])), press:async (hh, n, card)=>{ on.add(card.i); log.push('+' + card.custom.id); return {ok:true}; }};
     await C._t.wearSet(h, 1, [a, b]); await C._t.wearSet(h, 1, [b, c]); const [A1, B1, C1] = [a, b, c].map(C.make);
     check(log.join() === [`+${A1}`, `+${B1}`, `-${A1}`, `+${B1}`, `+${C1}`].join() && on.size === 2, 'a new set takes off what only the last one had', log); }
+  // ---- the Astra chains (engine/chains.py)
+  { const H = C._state.H, crew = CH.rows[0], k = CH.rows.find(r=>r[0] === '2b4381cb'), l = C.look('2b4381cb');
+    check(H.rows.length === 1207 && CH.rows.every(r=>C.read(r[0]) === null), 'no code is a chain and a custom at once');
+    check(l.name === 'Cotton Candy Plate' && l.model === CH.models[k[1]] && l.cat === '284f1925' && l.state === '44e21c90' && l.a === CH.maps[k[6]] && l.cs === CH.threes[k[7]] && l.pic === '2b4381cb44e21c90' && !l.prints.length, 'what the figure and the card of a chain need', l);
+    check(C.look(crew[0]).name === 'Astra crew: rainbow rope and medallion' && C.prints(crew[0]).length === 0, 'a chain of the crew');
+    // a small game: Jason, with every necklace of the mixer and one of Lucia's
+    const NECK = doc.kinds.findIndex(x=>x[0] === '284f1925'), models = [...new Set(doc.models.filter((m, i)=>doc.of[i] === NECK))], his = m => /_mr1_/.test(m), rows = models.map((m, i)=>[i, 0, 0, 'necklace ' + i, m, his(m) ? 'j' : 'l', 0, '', 0, [0x22000000 + i, 0, 0, 0, 1, 0]]);
+    const big = {places:[['x:necklaces', 'hands', 'Necklaces', [['284f1925', 'a94cdcc3', 'piece']]]], states:['44e21c90'], maps:[''], tones:[''], names:['', 'plain'], drawn:[], closed:[[], []], cards:rows};
+    const on = new Set(), log = [], hh = {MOCK:false, lang:()=>'en', esc:x=>String(x).replace(/[&<>"]/g, ''), icon:()=>'', t:x=>x, request:async()=>JSON.parse(JSON.stringify(big)), render() {}};
+    sb.NpcData.reset?.(); sb.LookBuilder = {api:{S:{n:1, slot:'x:astra-chains'}, WHO_KEY:['l', 'j'], starBtn:(x, key)=>`<button data-action="lkbFav" data-key="${key}"></button>`, w:(w, o)=>w + (o?.n ?? ''), redraw() {}}}; sb.NpcPlaces = {reset() {}, lit:()=>new Map([...on].map(i=>[i, 0])), press:async (x, n, card, k)=>{ if (k === undefined) on.delete(card.i); else { on.clear(); on.add(card.i); } log.push((k === undefined ? '-' : '+') + card.custom.id); return {ok:true}; }};
+    C.reset(); sb.NpcData.parts(hh); await new Promise(r=>setTimeout(r, 20)); const P2 = sb.NpcData.parts(hh); check(P2?.cards?.length >= rows.length, 'the small game is read', P2?.cards?.length);
+    const L1 = C._t.chainsOf(hh, 1), L0 = C._t.chainsOf(hh, 0), ready = L1.filter(x=>!x.mix), mixes = L1.filter(x=>x.mix);
+    check(ready.length === 604 && L0.filter(x=>!x.mix).length === 603 && new Set(L1.map(x=>x.id)).size === L1.length, 'the ready chains of Jason and of Lucia, each once', [ready.length, L0.length]);
+    check(mixes.length > 400 && [8, 9, 10, 11, 12, 13, 14, 15].every(g=>mixes.filter(x=>x.grp === g).length >= 15) && mixes.every(x=>C.make(x.mix) === x.id && his(doc.models[x.mix.cut]) && /^[0-9a-f]{8}$/.test(x.like) && x.name && !/undefined/.test(x.name + x.words)), 'our own mixes: each theme has some, each is a custom his body takes', mixes.length);
+    check(L1.every(x=>!/xeno|boost/i.test(x.name + x.words)), 'no maker is named');
+    const html = C.shelf(sb.LookBuilder.api, hh, 1, {g:3}); check((html.match(/data-action="nlcChain"/g) || []).length === 96 && html.includes('data-action="nlcMore"') && (html.match(/data-action="nlcChCol"/g) || []).length === 12 && !/undefined|NaN|null/.test(html), 'the page of the chains', html.match(/undefined|NaN|null/));
+    { const keys = [...html.matchAll(/data-key="j:(x:([^:"]+):([0-9a-f]{8})44e21c90)"/g)]; check(keys.length === 96 && keys.every(m=>P2.at(m[3], '44e21c90').card.model === m[2]) && mixes.every(x=>P2.at(x.id).card.model === x.model), 'each chain has its star, with the key of its card', keys.length); }
+    const C3 = C.list(hh, 1); check(C3.length === 4 && C3[3].key === 'x:astra-chains' && C3[3].label === 'Astra chains' && C.count(hh, 1, C3[3]) === L1.length && C.pic(C3[3]).includes('.webp') && C.hint(hh, 1, {key:'x:necklaces'}).includes('nlcToChains') && C.hint(hh, 1, {key:'x:hats'}) === '', 'its place on the left, and the way from the necklaces');
+    C.action('nlcChGrp', {dataset:{g:'4'}}, hh); C.action('nlcChCol', {dataset:{i:'3'}}, hh); const F = C._t.chainHits(hh, 1); check(F.length > 0 && F.length < 40 && F.every(x=>x.grp === 4 && x.cols.includes(3)), 'a group and a colour', F.length); C.action('nlcChCol', {dataset:{i:'3'}}, hh); C.action('nlcChGrp', {dataset:{g:'-1'}}, hh);
+    C.input({id:'nl-c-q', value:'golden tiger'}, hh); const Q = C._t.chainHits(hh, 1); check(Q.length >= 1 && Q.every(x=>/golden/i.test(x.name + x.words) && /tiger/i.test(x.name + x.words)), 'the search', Q.length); C.input({id:'nl-c-q', value:''}, hh);
+    C.action('nlcChain', {dataset:{id:ready[7].id}}, hh); await new Promise(r=>setTimeout(r, 5)); C.action('nlcChain', {dataset:{id:mixes[3].id}}, hh); await new Promise(r=>setTimeout(r, 5)); check(C.shelf(sb.LookBuilder.api, hh, 1, {g:3}).includes('id="nlc-hoff"'), 'a chain that is on has its button Take off');
+    C.action('nlcChain', {dataset:{id:mixes[3].id}}, hh); await new Promise(r=>setTimeout(r, 5)); check(log.join() === [`+${ready[7].id}`, `+${mixes[3].id}`, `-${mixes[3].id}`].join() && !on.size, 'one press puts on, another takes off', log);
+    C.action('nlcChDice', {dataset:{}}, hh); await new Promise(r=>setTimeout(r, 5)); check(on.size === 1, 'surprise me'); C.reset(); }
   // ---- words: every language has every word
   const w = sb.NpcCustomWords, en = Object.keys(w.en); check(Object.keys(w).length === 10 && Object.values(w).every(l=>en.every(k=>typeof l[k] === 'string' && l[k])), 'ten languages, every word');
   // ---- the matrix that lays a cloth's picture: a point of the canvas shows the right point of the picture

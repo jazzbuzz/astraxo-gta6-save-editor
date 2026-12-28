@@ -183,6 +183,8 @@
       F.delete(f); F.add(who + favKey(card)); k++; }
     if (k) A.keepFavs();
   }
+  // 2026-12-28 a star on an Astra chain (ui/npc-custom.js): its card stands in no place of the list, so it is found by its code
+  const favCustoms = (A, n, M) => { const who = A.WHO_KEY[n] + ':x:'; return [...A.favs()].filter(k=>k.startsWith(who) && /:[0-9a-f]{16}$/.test(k)).map(k=>k.slice(-16)).filter(k=>window.NpcCustom?.look?.(k.slice(0, 8))).map(k=>M.P.at(k.slice(0, 8), k.slice(8))?.card).filter(c=>c?.custom); };
   function xCard(n, c, on, exact) {
     const w = exact !== undefined ? exact : on.has(c.i) ? on.get(c.i) : firstOf(c, n), v = c.codes[w] || c.codes[0];
     return {key:'x:' + c.i + (exact !== undefined ? '-' + exact : ''), name:text(c), x:c, k:w, exact, on:on.has(c.i) && (exact === undefined || on.get(c.i) === exact), act:'nlpPress', fav:favKey(c), code:v.id, other:!fitsMe(c, n)};
@@ -317,7 +319,7 @@
   function favCount(A, h, n, all, cardsOf) {
     const who = A.WHO_KEY[n] + ':', favs = A.favs(), M = plan(h, n); let k = 0;
     if (M) moveFavs(A, h, n, M);
-    if (M) for (const L of M.by) for (const c of L) if (favs.has(who + favKey(c))) k++;
+    if (M) { for (const L of M.by) for (const c of L) if (favs.has(who + favKey(c))) k++; k += favCustoms(A, n, M).length; }
     for (const s of all) if (s.kind !== 'x') k += cardsOf(s).filter(c=>c.fav && favs.has(who + c.fav)).length;
     return k + favWins(A, n).reduce((a, x)=>a + x.k, 0);
   }
@@ -337,7 +339,7 @@
       shut = !!got.shut && !list.length;
       title = A.w('results');
     } else if (fav) {
-      if (M) for (const L of M.by) for (const c of L) if (favs.has(who + favKey(c))) list.push({...xCard(n, c, on), slot:placeOf(all, c)});
+      if (M) { for (const L of M.by) for (const c of L) if (favs.has(who + favKey(c))) list.push({...xCard(n, c, on), slot:placeOf(all, c)}); for (const c of favCustoms(A, n, M)) list.push({...xCard(n, c, on), slot:placeOf(all, c)}); }
       for (const o of all) if (o.kind !== 'x') for (const c of A.cards(h, n, o)) if (c.fav && favs.has(who + c.fav)) list.push({...c, slot:o});
       title = A.w('favs');
     } else if (s) { list = A.cards(h, n, s).map(c=>({...c, slot:c.slot || s})); title = s.label; }
@@ -357,7 +359,7 @@
       + (S.said && S.said.n === n ? `<p class="lkb-note nlp-note nlp-said" id="nlp-said" role="status">${e(S.said.text)}</p>` : '')
       + (wins.length ? `<div class="lkb-chips nlp-favwins" id="nlp-favwins" role="group" aria-label="${e(A.w('favs'))}">${wins.map((x, i)=>`<button type="button" class="lkb-chip nlp-chip" id="nlp-fw-${i}" data-action="nlwOpen" data-win="${e(x.win)}" data-arg="${e(x.arg)}">${A.star(true)}<span>${e(x.name(h))}</span><b>${x.k}</b></button>`).join('')}</div>` : '')
       + (ch && n && s.g < 2 ? `<div class="lkb-chips nlp-chips nlp-chrome"><button type="button" class="lkb-chip nlp-chip on" id="nlp-set" data-action="nlpSet"${h.blocked?.() ? ' disabled' : ''}>${e(t(h, 'chromeSet'))}</button></div>` : '')
-      + (F.extra?.(s, q) || '') + grid;
+      + (!q && !fav && window.NpcCustom?.hint?.(h, n, s) || '') + (F.extra?.(s, q) || '') + grid;      // (hint: from the necklaces to the Astra chains)
   }
   const placeOf = (all, c) => all.find(s=>s.xp === c.place) || {key:c.key, sec:c.sec, label:c.T?.places?.[c.place]?.label || '', kind:'x', xp:c.place};
   // the search field (one: it searches every place; "/" goes to it), the chips: All | Favourites | Not on any NPC (one of the three), Other body types, Stack on top, Tattoos

@@ -91,10 +91,10 @@ def main():
             pccopy._forget_cache()
             if pccopy.supported(app):
                 code, out = post('/api/pccopy', {'action': 'place', 'path': str(version / '0')})
-                check(code == 200 and out == {'folder': str(data), 'slot': 'SARC0015'}, 'P6 the page asks for the place', (code, out))
+                check(code == 200 and out == {'folder': str(data), 'slot': 'SARC0015', 'game': True}, 'P6 the page asks for the place (2.9.0: and hears that it is the game\'s own folder)', (code, out))
                 check(not (tmp / 'editor' / 'pc-copy' / 'folder.json').exists(), 'P6 asking chooses nothing')
                 code, out = post('/api/pccopy', {'action': 'place', 'path': str(other)})
-                check(code == 200 and out == {'folder': '', 'slot': ''}, 'P6 a PS5 folder is not one', (code, out))
+                check(code == 200 and out == {'folder': '', 'slot': '', 'game': False}, 'P6 a PS5 folder is not one', (code, out))
                 code, out = post('/api/pccopy', {'action': 'choose', 'folder': str(data)})
                 rows = {r['slot'] for r in out.get('saves') or []} | {str(x.get('slot') if isinstance(x, dict) else x) for x in out.get('damaged') or []}
                 check(code == 200 and out['chosen'] == str(data) and 'SARC0015' in rows, 'P6 the list takes that folder and has the save', (code, out.get('chosen'), sorted(rows)))

@@ -124,7 +124,7 @@
       if (!byModel) { byModel = new Map(); for (const c of cards) if (!byModel.has(c.model)) byModel.set(c.model, c); }
       const b = byModel.get(m.model); if (!b) return undefined;
       const cat = Math.max(0, places[b.place].cats.findIndex(x=>x.cat === m.cat)), v = [parseInt(id, 16), push(T.states, m.state), push(T.maps, m.a), push(T.tones, m.cs || m.col), T.names.push(m.name) - 1, 0];
-      const c = new Card(T, [cards.length, b.place, cat, m.name, b.model, b.body, b.flags & 1 | 4, b.pic, 0, v]); c.custom = m; c.pic = b.pic; c.own = b.own; cards.push(c); byCode.set(m.id, c); return c;
+      const c = new Card(T, [cards.length, b.place, cat, m.name, b.model, b.body, b.flags & 1 | 4, b.pic, 0, v]); c.custom = m; c.pic = m.pic || b.pic; c.own = m.pic ? '' : b.own; cards.push(c); byCode.set(m.id, c); return c;
     }
     byCode.get = k => had(k) || (HEX8.test(k) ? custom(k) : undefined); byCode.has = k => known(k) || (HEX8.test(k) && !!custom(k));
     return {places, cards, byCode, at, plain, inks, adult:r.adult || 0, grown:new Set(r.grown || []), ...readSkins(r.skins), hues:r.hues && typeof r.hues === 'object' ? r.hues : {},

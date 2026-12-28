@@ -234,6 +234,49 @@ module.exports = async ({createHarness, check}) => {
     check(!off.length, 'Save to PC in every language, for a PS5 and an Xbox save: the button at the end of editing and on the last step, its page (the save, the folder saved in last and another one, what it replaces, close the game, the copy first), '
       + 'one press and no more question, a refusal back to that page with its words, Saved with where to load it and Put back, back to the editor with the save still open: ' + off.join(' '), off); }
 
+  // ---- 4b2. Save to PC into any folder (2026-12-28; a player whose own backup folder was refused: "save it to any folder we choose, and then we can transfer it across
+  // ourselves"), in every language: Choose folder takes any folder; the save goes into a new folder there; where it is, the three steps to the game, that it is a backup;
+  // no PC game on this PC at all; a refusal; the game's own folder chosen is still used as such; an open PC save, too
+  { const off = [], MINE = 'D:\\My backups', GAME = 'D:\\Games\\VODKA\\data';
+    for (const l of LANGS) for (const none of l === 'en' || l === 'ru' ? [false, true] : [false]) {
+      const h = ph('&xbox=1', new Map([['axo.platform', 'ps5']])), Q = s => h.root.querySelector(s), A = s => h.root.querySelectorAll(s), T = UIC[l], real = h.sandbox.SaveDemoPc, acts = [], stop = {on:''}, pick = {is:MINE};
+      const main = () => say(Q('.main-card')), need = (name, parts) => { const miss = Object.entries(parts).filter(([, ok]) => !ok).map(([k]) => k); if (miss.length) off.push(`${l}:${none ? 'no game' : 'game'}:${name}(${miss.join(',')})`); };
+      h.sandbox.SaveDemoPc = {...real, pick:() => pick.is, copy:() => none ? {...real.copy(), folders:[], targets:[], chosen:null, game:false, saves:[], legacy:[]} : real.copy(),
+        act:(s, b) => { acts.push([b.action, b.source, (b.slots || []).join('+'), b.dest || b.folder].filter(Boolean).join('|')); if (b.action === 'pcfiles' && stop.on) { const code = stop.on; stop.on = '';
+          return {...JSON.parse(JSON.stringify(s)), job:{id:99100, kind:'pccopy-pcfiles', status:'error', stage:'pc_writing', error:{code, detail:'[demo]'}, log:[]}}; } return real.act(none ? {...s, pcCopy:{...(s.pcCopy || {}), folders:[], targets:[], chosen:null, game:false, saves:[]}} : s, b); }};
+      h.language(l); h.scenario('edit'); await settle(2);
+      h.click('[data-action="xbPcBarToPc"]'); await settle(10);
+      const slot = h.sandbox.PcCopyFlow.state().slot, name = slot === 'SARC0015' ? T.xbAuto : fill(T.xbManual, {n:Number(slot.slice(4)) + 1});
+      need('page', {title:say(Q('#screen-title')) === T.pccBarToPc, hint:say(Q('.pcc-anyhint')) === T.pccAnyHint, place:none ? say(Q('.pcc-none')) === T.pccPsvNoPlace && cls(Q('[data-action="xbPcPutPick"]')).includes('primary') && !Q('[data-action="xbPcPut"]') : A('#pcc-into .pcc-folder').length === 2 && !!Q('[data-action="xbPcPut"]')});
+      h.click('[data-action="xbPcPutPick"]'); await settle(6);
+      need('any folder', {row:say(Q('#pcc-any')).includes(MINE) && say(Q('#pcc-any')).includes(T.pccAnyRow) && main().includes(T.pccAnyNote) && !main().includes(T.pccPutD) && say(Q('#pcc-any')).includes(T.pccInUse), go:!!Q('[data-action="xbPcPutAny"]') && !Q('[data-action="xbPcPutAny"]').disabled && !Q('[data-action="xbPcPut"]'),
+        noClose:!Q('.pcc-close') && !Q('.pcc-does') && !Q('.pcc-backup'), others:none || (A('#pcc-into [data-action="xbPcTarget"]').length === 2), noErr:!Q('.pcc-lasterr') && !acts.some(x => x.startsWith('choose')), words:!bad(main())});
+      stop.on = 'pc_folder_failed'; h.click('[data-action="xbPcPutAny"]'); await settle(4);
+      const errPage = main().includes(T.errors.pc_folder_failed) && Q('[data-action="recover"]')?.attrs['data-recovery'] === 'xbPcToPut'; h.click('[data-action="recover"]'); await settle(6);
+      need('refused', {errPage, back:say(Q('#screen-title')) === T.pccBarToPc, says:say(Q('.pcc-lasterr')).includes(T.errors.pc_folder_failed), kept:say(Q('#pcc-any')).includes(MINE)});
+      h.click('[data-action="xbPcPutAny"]'); await settle(10);
+      const at = say(Q('#pcc-any-at')), steps = A('#pcc-how li').map(say);
+      need('done', {sent:acts.at(-1) === `pcfiles|ps5|${slot}|${MINE}`, title:say(Q('#screen-title')) === T.pccAnyDoneT, desc:main().includes(T.pccAnyDoneD), at:at.startsWith(MINE + '\\GTA VI PC save '), steps:steps.length === 3 && steps[0].includes(T.pccAnyClose) && steps[1].includes('7952987A') && steps[2].includes(name),
+        vodka:say(Q('.pcc-vodka')).includes('%APPDATA%\\app.skuza.vodka\\data'), backup:say(Q('.pcc-anybackup')).includes(T.msName) && say(Q('.pcc-anybackup')).includes(T.pccMine), open:Q('[data-action="xbPcFolder"]')?.attrs['data-which'] === 'pcfiles', words:!bad(main())});
+      h.click('[data-action="xbPcFolder"]'); await settle(2); const opened = acts.at(-1) === 'folder';
+      h.click('[data-action="xbPcBackEdit"]'); await settle(4);
+      need('back', {opened, edit:!!Q('[data-action="patch"]') && !!Q('[data-action="xbPcBarToPc"]'), noPage:!Q('.pcc-page')});
+      // the next time that folder is still the place; the game's own folder is one press away, or chosen in the window
+      h.click('[data-action="xbPcBarToPc"]'); await settle(10); const still = say(Q('#pcc-any')).includes(MINE);
+      if (!none) { h.click('#pcc-into [data-action="xbPcTarget"]'); await settle(4); need('the game again', {still, row:!Q('#pcc-any') && !!Q('[data-action="xbPcPut"]') && !Q('[data-action="xbPcPut"]').disabled && !!Q('.pcc-close')}); }
+      pick.is = GAME; h.click('[data-action="xbPcPutPick"]'); await settle(8);
+      need('the folder of a game', {chosen:acts.includes('choose|' + GAME), noAny:!Q('#pcc-any')});
+      pick.is = ''; h.click('[data-action="xbPcPutPick"]'); await settle(4); need('window shut', {same:!Q('#pcc-any') && say(Q('#screen-title')) === T.pccBarToPc});
+      // a PC save that is open, with its change: from its Save page
+      if (l === 'en' && !none) { h.click('[data-action="xbPcBackEdit"]'); await settle(3); h.click('#nav-mysaves'); await settle(2); h.click('#ms-openpc'); await settle(4);
+        if (!A('.pcc-saves input').some(x => x.checked)) { const b = Q('#xb-pc-slot-0') || Q('.pcc-saves input'); b.checked = true; h.dispatch('change', b); await settle(2); }
+        h.click('[data-action="xbPcOpen"]'); await settle(8); pick.is = MINE;
+        h.scenario('upload'); await settle(2);          // the demo's prepared change, the PC save still open
+        const b = Q('[data-action="xbPcAnyOpen"]'); need('an open PC save', {button:!!b && say(b) === T.pccAnyBtn, page:say(Q('#screen-title')) === T.pccSaveTitle});
+        if (b) { h.click('[data-action="xbPcAnyOpen"]'); await settle(10); need('an open PC save, done', {sent:acts.at(-1) === `pcfiles|open|${MINE}`, title:say(Q('#screen-title')) === T.pccAnyDoneT, back:!!Q('[data-action="xbPcEdit"]')}); } }
+    }
+    check(!off.length, 'Save to PC into any folder, in every language: any folder is taken (none refused), a new folder in it, where it is, the three steps to the game and that it is a backup; with no PC game here; a refusal back to its page; the folder of a game still used as such; an open PC save too: ' + off.join(' '), off); }
+
   // ---- 4c. a PC save back to the PC, or to a PS5, in every language: its bar (Save to PC once something is changed, Send to PS5 with one ask, its
   // PS5 form in Save Swap, PS5 lit again); with no PS5 download here: as files (whose account files, the folder window, where they are)
   { const off = [];

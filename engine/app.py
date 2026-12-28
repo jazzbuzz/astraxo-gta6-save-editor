@@ -116,7 +116,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.8.0'
+VERSION = '2.9.0'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -13230,6 +13230,10 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.9.0': [   # 2026-12-28 (the owner: "push with it the necklaces, all like same as him", "name them Astra chains"; a player: "Make it so we can save it to any folder we choose")
+        ('New', 'Astra chains in Custom Build: over 1,200 ready chains in colours no shop has, and mixes with animals, gold, neon and flames (Trial).'),
+        ('New', '“Save to PC” works with any folder you choose: as a backup, or to put the save into the game yourself (Trial).'),
+    ],
     '2.8.0': [   # 2026-12-28 (the owner: "take them all at once and just put them inside, and that's all")
         ('New', 'Custom Build has “Custom” (Trial): pick a piece, one of 1,476 pictures or 1,272 cloths, and a print.'),
         ('New', 'Crosses in every colour, and 50 premium sets: one press puts the whole set on (Trial).'),
@@ -13806,6 +13810,17 @@ WHATS_NEW = {
 # 2026-12-23 (first-time users: the What's new window stayed English in every language): the notes of a version in the page's
 # other nine languages, line for line as in WHATS_NEW (no credits). A version without them shows its English notes.
 WHATS_NEW_WORDS = {
+    '2.9.0': {
+        'zh': ['Custom Build 新增“Astra 项链”：1,200 多条现成项链，颜色是商店里没有的，还有动物、黄金、霓虹和火焰的搭配（试用）。', '“保存到电脑”可以选任何文件夹：当作备份，或自己放进游戏（试用）。'],
+        'zh-TW': ['Custom Build 新增「Astra 項鍊」：1,200 多條現成項鍊，顏色是商店裡沒有的，還有動物、黃金、霓虹和火焰的搭配（試用）。', '「儲存到電腦」可以選任何資料夾：當作備份，或自己放進遊戲（試用）。'],
+        'ja': ['Custom Build に「Astraチェーン」：お店にない色の完成チェーンが1,200本以上、動物・ゴールド・ネオン・炎のミックスも（お試し）。', '「PC に保存」は好きなフォルダーを選べます。バックアップにも、自分でゲームに入れるのにも（お試し）。'],
+        'ko': ['Custom Build에 “Astra 체인”: 상점에 없는 색의 완성 체인 1,200개 이상, 동물·금·네온·불꽃 믹스도 있습니다(시험판).', '“PC에 저장”은 원하는 폴더 어디나 됩니다: 백업으로, 또는 직접 게임에 넣기(시험판).'],
+        'es': ['Cadenas Astra en Custom Build: más de 1.200 cadenas listas en colores que ninguna tienda tiene, y mezclas con animales, oro, neón y llamas (prueba).', '“Guardar en PC” funciona con cualquier carpeta: como copia, o para poner tú la partida en el juego (prueba).'],
+        'pt-BR': ['Correntes Astra no Custom Build: mais de 1.200 correntes prontas em cores que nenhuma loja tem, e misturas com animais, ouro, neon e chamas (teste).', '“Salvar no PC” funciona com qualquer pasta: como cópia, ou para você mesmo colocar o save no jogo (teste).'],
+        'de': ['Astra-Ketten in Custom Build: über 1.200 fertige Ketten in Farben, die kein Laden hat, und Mischungen mit Tieren, Gold, Neon und Flammen (Test).', '„Auf dem PC speichern“ geht mit jedem Ordner: als Sicherung, oder um den Spielstand selbst ins Spiel zu legen (Test).'],
+        'fr': ['Chaînes Astra dans Custom Build : plus de 1 200 chaînes prêtes dans des couleurs qu’aucune boutique n’a, et des mélanges animaux, or, néon et flammes (essai).', '« Enregistrer sur PC » marche avec n’importe quel dossier : en copie de secours, ou pour mettre toi-même la sauvegarde dans le jeu (essai).'],
+        'ru': ['Цепи Astra в Custom Build: более 1200 готовых цепей в цветах, которых нет в магазинах, и смеси с животными, золотом, неоном и пламенем (пробно).', '«Сохранить на ПК» работает с любой папкой: как копия или чтобы самому положить сохранение в игру (пробно).'],
+    },
     '2.8.0': {
         'zh': ['Custom Build 新增“定制”（试用）：选一件衣物，配 1,476 张图片或 1,272 种布料之一，再加印花。', '各种颜色的十字，还有 50 套精选造型：点一下穿上整套（试用）。', '你的造型里有“修改过的物品”：还能放几件、什么占了位置，并可脱下（试用）。', '3D 发型和衣服对所有人又能显示了，而且快得多：现在来自我们自己的服务器。'],
         'zh-TW': ['Custom Build 新增「客製」（試用）：選一件衣物，配 1,476 張圖片或 1,272 種布料之一，再加印花。', '各種顏色的十字，還有 50 套精選造型：點一下穿上整套（試用）。', '你的造型裡有「修改過的物品」：還能放幾件、什麼占了位置，並可脫下（試用）。', '3D 髮型和衣服對所有人又能顯示了，而且快得多：現在來自我們自己的伺服器。'],

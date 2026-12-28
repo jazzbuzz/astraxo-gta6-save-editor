@@ -7,6 +7,7 @@ it, because the pictures are not in the source (since 2.2.0 the lists of others 
 
 | GTA app release | Free editor inside | Source (tag or commit) | Checked |
 |---|---|---|---|
+| v2.9.0 | 2.9.0 | tag `source-2.9.0` | built from it; the pictures, lists and models that are not in the source are listed in `tools/pictures.json` |
 | v2.8.0 | 2.8.0 | tag `source-2.8.0` | built from it; the pictures, lists and models that are not in the source are listed in `tools/pictures.json` |
 | v2.7.0 | 2.7.0 | tag `source-2.7.0` | built from it; the pictures, lists and models that are not in the source are listed in `tools/pictures.json` |
 | v2.6.2 | 2.6.2 | tag `source-2.6.2` | built from it; the pictures, lists and models that are not in the source are listed in `tools/pictures.json` |

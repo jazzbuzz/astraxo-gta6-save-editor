@@ -10,12 +10,14 @@
 //   read(id8) -> {cut, picture | cloth, print} | null; make({cut, picture | cloth, print}) -> 'id8' | ''; key(what) -> id8 + state
 //   look(id8) -> what the big list needs for a card of it (ui/npc-data.js): {model, cat, state, name, a, cs, col, cloth} | null
 //   prints(id8) -> the pieces whose prints it carries (ui/stage3d-prints.js); weave(word) -> how its cloth looks, part by part (ui/stage3d-cloth.js)
-//   places(h, n), cards(...), shelf(...) -> the group Custom on the left (ui/npc-places.js); action, input: nlc..., nl-c-...
+//   places(h, n), cards(...), shelf(...) -> the group Custom on the left (ui/npc-places.js); hint(h, n, s): from the necklaces to the Astra chains; action, input: nlc..., nl-c-...
+//   the Astra chains (2026-12-28, engine/chains.py): 1,207 ready necklaces, and mixes of the same necklaces with the pictures of the customs
 // A custom is worn like any other card (NpcPlaces.press): nothing here writes a save.
 (() => {
-  const BASE = '44e21c90', HEX8 = /^[0-9a-f]{8}$/, LOW = 511, SEATS = 1024, CLOTH = 1536, RUN = 1023, ROW = 12, STEP = 96, KEYS = ['x:custom-mix', 'x:custom-crosses', 'x:custom-sets'];
+  const BASE = '44e21c90', HEX8 = /^[0-9a-f]{8}$/, LOW = 511, SEATS = 1024, CLOTH = 1536, RUN = 1023, ROW = 12, STEP = 96, KEYS = ['x:custom-mix', 'x:custom-crosses', 'x:custom-sets', 'x:astra-chains'];
   const fresh = () => ({step:'piece', tab:'pic', kind:-1, grp:-1, paint:0, q:'', more:0, cut:-1, look:null, print:null});
-  const S = {T:null, asked:null, bad:0, ui:[fresh(), fresh()], cr:{tab:'print', more:0}, fam:-1, said:null, busy:false, cuts:[null, null], made:new Map(), put:[[], []]};
+  const bare = () => ({grp:-1, col:-1, q:'', more:0});
+  const S = {T:null, asked:null, bad:0, ui:[fresh(), fresh()], cr:{tab:'print', more:0}, fam:-1, said:null, busy:false, cuts:[null, null], made:new Map(), put:[[], []], H:null, ch:[bare(), bare()]};
   const data = () => window.NpcData || null, api = () => window.LookBuilder?.api || null, places = () => window.NpcPlaces || null;
   const lang = h => { const l = h?.lang?.(); return typeof l === 'string' && l ? l : 'en'; };
   const t = (h, k, o) => { const W = window.NpcCustomWords, s = W?.[lang(h)]?.[k] ?? W?.en?.[k] ?? k; return String(s).replace(/\{(\w+)\}/g, (m, x)=>o && x in o ? String(o[x]) : m); };
@@ -34,6 +36,7 @@
     const rooms = d.of.map((k, i)=>[k, i]).filter(([k])=>!count[k] && !d.kinds[k][2]).map(x=>x[1]);
     S.T = {d, count, place, start, fits, weave, rows, taken, mine, rooms, room:new Map(rooms.map((c, i)=>[c, i])), seat:new Map(d.prints.map((p, i)=>[p[2] * SEATS + p[3], i])), no:new Set(d.no), off:new Set(d.off),
       cross:new Map(d.cross.rows.map(r=>[r[0], r])), spots:new Set(d.cross.cuts), bare:new Set(d.cross.bare), firsts:d.sets.first};
+    const c = d.chains; S.H = c?.format === 'astra-chains/1' ? {...c, at:new Map(c.rows.map((r, i)=>[r[0], i]))} : null;      // (the ready chains, engine/chains.py)
     S.made.clear(); S.cuts = [null, null];
     return true;
   }
@@ -92,8 +95,9 @@
   const title = x => `${lookName(x)} ${kindWord(x.cut)}` + (x.print !== null && x.print !== undefined ? `, ${S.T.d.prints[x.print][0]}` : '');
   function look(id8) {
     const id = String(id8 || '').toLowerCase(); if (S.made.has(id)) return S.made.get(id);
-    const x = read(id), d = S.T?.d; let r = null;
-    if (x) {
+    const x = read(id), d = S.T?.d, c = S.H?.at.get(id); let r = null;
+    if (c !== undefined) { const H = S.H, y = H.rows[c]; r = {id, model:H.models[y[1]], cat:NECK, state:BASE, name:chainName(y), a:H.maps[y[6]], cs:H.threes[y[7]], col:'', cloth:'', what:{chain:c}, prints:[], pic:id + BASE}; }
+    else if (x) {
       r = {id, model:d.models[x.cut], cat:d.kinds[d.of[x.cut]][0], state:stateOf(x), name:title(x), a:'', cs:'', col:'', cloth:'', what:x, prints:x.print !== null ? d.prints[x.print][5].split('+') : []};
       if (Number.isInteger(x.cloth)) {
         const f = d.cloths[x.cloth]; if (S.T.cross.has(x.cloth)) r.a = f[4]; else { r.cloth = 'c' + x.cloth; r.col = d.look.looks[d.look.of[x.cloth][0]]?.[0] || ''; }
@@ -102,6 +106,8 @@
     if (S.T) { if (S.made.size > 3000) S.made.clear(); S.made.set(id, r); }
     return r;
   }
+  // a ready chain: [code, necklace, group, name, look, more words, picture, its three colours, colours to choose by]
+  const NECK = '284f1925', chainName = y => { const H = S.H, look = H.looks[y[4]]; return look ? `${look} ${H.names[y[3]]}` : `${H.groups[y[2]]}: ${H.names[y[3]]}`; };
   const NONE = []; const prints = id8 => (S.T ? look(id8)?.prints || NONE : NONE);
   // 'c12' -> the eight parts of the cloth: [[its colour, ...layers], ...]; a layer [picture, a, b, c, d, e, f, ink | [ink, ink, ink], strength] or [colour, strength]
   const weave = word => { const m = /^c(\d+)$/.exec(String(word || '')), L = m && S.T?.d.look; return L?.of[m[1]]?.length ? {pics:L.pics, parts:L.of[m[1]].map(i=>L.looks[i])} : null; };
@@ -155,7 +161,7 @@
   const lookSw = (x, cls) => (Number.isInteger(x?.cloth) ? swatch('c', x.cloth, cls) : Number.isInteger(x?.picture) ? swatch('p', x.picture, cls) : '<i class="nlc-sw nlc-none" aria-hidden="true"></i>');
   const pieceArt = (h, c) => { const href = data()?.card?.(c) || ''; return href ? `<img src="${h.esc(href)}" alt="" loading="lazy" decoding="async">` : ''; };
   const chip = (h, act, on, label, more, title = '') => `<button type="button" class="lkb-chip nlp-chip nlc-chip${on ? ' on' : ''}" data-action="${act}"${more} aria-pressed="${!!on}"${title ? ` title="${h.esc(title)}"` : ''}>${label}</button>`;
-  const tile = (h, id, act, more, on, art, name, tip = '') => `<div class="lkb-tile nlp-tile nlc-tile${on ? ' chosen' : ''}"><button type="button" class="lkb-pick" id="${id}" data-action="${act}"${more} aria-pressed="${!!on}"${h.blocked?.() ? ' disabled' : ''} title="${h.esc(tip || name)}"><span class="lkb-art nlp-art nlc-art">${art}</span><small>${h.esc(name)}</small></button></div>`;
+  const tile = (h, id, act, more, on, art, name, tip = '', star = '') => `<div class="lkb-tile nlp-tile nlc-tile${on ? ' chosen' : ''}"><button type="button" class="lkb-pick" id="${id}" data-action="${act}"${more} aria-pressed="${!!on}"${h.blocked?.() ? ' disabled' : ''} title="${h.esc(tip || name)}"><span class="lkb-art nlp-art nlc-art">${art}</span><small>${h.esc(name)}</small></button>${star}</div>`;
   const low = s => String(s || '').toLowerCase();
   const found = (q, s) => !q || low(q).split(/\s+/).every(w=>low(s).includes(w));
   function moreBtn(h, left) { return left > 0 ? `<button type="button" class="lkb-btn lkb-more" id="nlc-more" data-action="nlcMore">${h.esc(api().w('more', {n:left}))}</button>` : ''; }
@@ -249,14 +255,58 @@
     return [['top', one(['T-shirt', 'hoodie', 'sweatshirt', 'shirt', 'tank top', 'jacket'])], ['legs', one(['pants', 'shorts', 'leggings', 'skirt'])]].filter(x=>x[1] >= 0).map(([p, c])=>[p, {cut:c, cloth, print:null}]);
   }
 
+  // ---- 2026-12-28 the Astra chains: the ready ones, then our own mixes: the same necklaces with the pictures and patterns of the customs, by theme -----------------------------
+  // [word, the groups of pictures, patterns by name, the groups of patterns]
+  const THEMES = [['thAnimals', [0, 1], [], [16]], ['thScales', [2], [], [17]], ['thGold', [3, 4], [], []], ['thNeon', [10], ['glow', 'shimmer', 'waves', 'smoke'], []], ['thPaint', [], [], [18]], ['thStreet', [5, 6, 7, 9, 13], [], []],
+    ['thFlowers', [8, 11], [], []], ['thDark', [12], ['demon mask', 'masked man', 'skull', 'monster', 'ribs', 'claw marks', 'hound', 'doberman'], []]];
+  const HUES = {golden:'gold', white:'silver', grey:'silver', iced:'silver', diamonds:'silver', navy:'blue', teal:'cyan', turquoise:'cyan', brown:'orange', beige:'gold', lime:'green', lilac:'purple', violet:'purple', rose:'pink', scarlet:'red', dark:'black'};
+  const huesOf = text => { const C = S.H.colours, out = new Set(); for (const w of low(text).split(/[^a-z]+/)) { const i = C.indexOf(HUES[w] || w); if (i >= 0) out.add(i); } return [...out]; };
+  const LIGHT = [2, 6, 3, 8, 11];                         // (the photo a mix is drawn on: a light one, silver, yellow, gold, cyan or pink)
+  // every chain of a character: [{id, name, words, grp, cols, card, mix: null | {cut, picture, print}}]
+  function chainsOf(h, n) {
+    const C = cutsOf(h, n), H = S.H, d = S.T?.d; if (!C || !H) return []; if (C.chains) return C.chains;
+    const M = C.M, D = data(), out = [], G = H.groups.length, fits = new Map(), okay = m => { if (!fits.has(m)) { const c = M.get(m); fits.set(m, !!c && !(c.flags & 1 && !C.adult) && D.fits(c, n, false)); } return fits.get(m); };
+    const shapes = new Map(), wide = new Set();
+    for (const y of H.rows) { const m = H.models[y[1]]; if (!okay(m)) continue; if (y[2]) { const r = LIGHT.indexOf(y[8][0]), had = shapes.get(m); if (!had || r >= 0 && (had[2] < 0 || r < had[2])) shapes.set(m, [H.names[y[3]], y[0], r]); } if (y[2] === 1) wide.add(m); out.push({id:y[0], name:chainName(y), words:y[5], grp:y[2], cols:y[8], mix:null, model:m}); }
+    // the necklaces of the rainbow chains show a picture well. Each picture of a theme once, each time on the next necklace; a pattern in four of the paints
+    const cuts = C.list.filter(x=>wide.has(d.models[x.i]) && shapes.has(d.models[x.i])).map(x=>x.i); let k = 0;
+    if (cuts.length) THEMES.forEach(([, groups, names, kinds], t0)=>{ const seen = new Set();
+      d.pictures.forEach((p, i)=>{ const q = p.length === 2 ? d.patterns[p[0]] : null; if (q ? !(names.includes(q[2]) || kinds.includes(q[1])) || (p[0] + p[1]) % 4 : !groups.includes(p[1])) return;
+        for (let tries = 0; tries < cuts.length; tries++) { const x = {cut:cuts[(k + tries) % cuts.length], picture:i, print:null}, id = make(x); if (!id || seen.has(id)) continue; seen.add(id); k += tries + 1;
+          const [shape, like] = shapes.get(d.models[x.cut]), look = lookName(x), words = q ? `${q[3]} ${d.paints[p[1]][2]}` : p[3] || ''; out.push({id, name:`${look} ${shape}`, words, grp:G + t0, cols:huesOf(`${look} ${words}`), mix:x, like, model:d.models[x.cut]}); break; } }); });
+    return (C.chains = out);
+  }
+  const groupsOf = h => [...S.H.groups.map((g, i)=>i ? t(h, 'cg' + i) : g), ...THEMES.map(x=>t(h, x[0]))];
+  const DOTS = {rainbow:'conic-gradient(#ff3b3b,#ffe14a,#3bff6a,#3bd9ff,#7a4bff,#ff4bd0,#ff3b3b)', black:'#17171c', silver:'#cfd5dd', gold:'#e0b030', red:'#e2202c', orange:'#ff8a1e', yellow:'#ffee2e', green:'#22c84a', cyan:'#2be4f0', blue:'#2a5cff', purple:'#8a3cf0', pink:'#ff4fb0'};
+  // a mix has no photo: the photo of the same necklace, filled with the picture
+  const chainArt = x => x.mix ? `<span class="nlc-mixed"><i style="-webkit-mask:url(pic/p/${x.like}${BASE}.webp) center/contain no-repeat;mask:url(pic/p/${x.like}${BASE}.webp) center/contain no-repeat"><i class="nlc-sw" style="${sheet('p', x.mix.picture)}"></i></i><img src="pic/p/${x.like}${BASE}.webp" alt="" loading="lazy" decoding="async"></span>` : `<img src="pic/p/${x.id}${BASE}.webp" alt="" loading="lazy" decoding="async">`;
+  // its star: the same key as its card has (ui/npc-places.js favOf), so it stands under Favourites with everything else
+  const chainStar = (A, h, n, x) => A.starBtn?.(h, `${A.WHO_KEY?.[n]}:x:${x.model}:${x.id}${BASE}`, x.name) || '';
+  const chainHits = (h, n) => { const u = S.ch[n]; return chainsOf(h, n).filter(x=>(u.grp < 0 || x.grp === u.grp) && (u.col < 0 || x.cols.includes(u.col)) && found(u.q, `${x.name} ${x.words}`)); };
+  function chains(A, h, n) {
+    const e = h.esc, u = S.ch[n], all = chainsOf(h, n), list = chainHits(h, n), shown = list.slice(0, STEP + u.more), on = codesOn(A, h, n), G = groupsOf(h), many = G.map(()=>0); for (const x of all) many[x.grp]++;
+    const worn = all.find(x=>on.has(x.id));
+    return `<p class="lkb-note nlp-note">${e(t(h, 'chainsNote'))}</p><div class="nlc-line"><button type="button" class="lkb-btn small" id="nlc-hdice" data-action="nlcChDice">${e(t(h, 'dice'))}</button>${worn ? `<button type="button" class="lkb-btn small" id="nlc-hoff" data-action="nlcChain" data-id="${worn.id}">${e(t(h, 'takeOff'))}</button><b class="nlc-worn">${e(worn.name)}</b>` : ''}</div>`
+      + field(h, u, t(h, 'qChain')) + `<div class="nlc-paints" role="group" aria-label="${e(t(h, 'colour'))}"><span>${e(t(h, 'colour'))}</span>${S.H.colours.map((c, i)=>`<button type="button" class="nlc-paint${i === u.col ? ' on' : ''}" id="nlc-hc-${i}" data-action="nlcChCol" data-i="${i}" title="${e(t(h, 'c_' + c))}" aria-label="${e(t(h, 'c_' + c))}" aria-pressed="${i === u.col}" style="background:${DOTS[c]}"></button>`).join('')}</div>`
+      + `<div class="lkb-chips nlp-chips nlc-chips" role="group">${chip(h, 'nlcChGrp', u.grp < 0, `${e(A.w('all'))} <b>${all.length}</b>`, ' data-g="-1"')}${G.map((g, i)=>many[i] ? chip(h, 'nlcChGrp', u.grp === i, `${e(g)} <b>${many[i]}</b>`, ` data-g="${i}"`) : '').join('')}</div>`
+      + `<div class="lkb-grid nlp-grid nlc-grid" id="lkb-grid">${shown.map(x=>tile(h, 'nlc-h-' + x.id, 'nlcChain', ` data-id="${x.id}"`, on.has(x.id), chainArt(x), x.name, '', chainStar(A, h, n, x))).join('')}</div>` + (list.length ? '' : `<p class="lkb-note nlp-note">${e(t(h, 'none'))}</p>`) + moreBtn(h, list.length - shown.length);
+  }
+  // one press puts a chain on, another one takes it off
+  function wearChain(h, n, id) {
+    const g = data()?.parts?.(h)?.at(id); if (!g || S.busy || h.blocked?.()) return; const off = places().lit(api(), h, n).has(g.card.i); S.busy = true; say(n, '');
+    void places().press(h, n, g.card, off ? undefined : g.k, {seen:true}).then(r=>{ if (r?.ok === false && r.why) say(n, r.why); }, ()=>{}).finally(()=>{ S.busy = false; api()?.redraw?.(); });
+  }
+  // the way to them from the game's own necklaces
+  const hint = (h, n, s) => s?.key === 'x:necklaces' && S.H && chainsOf(h, n).length ? `<button type="button" class="lkb-btn nlc-hint" id="nlc-hint" data-action="nlcToChains">${pic({g:3})}<span>${h.esc(t(h, 'chains'))} <b>${chainsOf(h, n).length.toLocaleString()}</b></span></button>` : '';
+
   // ---- for the shelf (ui/npc-places.js) ------------------------------------------------------------------------------------------------------------------------------
-  function list(h, n) { if (!ready(h) || !cutsOf(h, n)?.list.length) return []; return KEYS.map((key, g)=>({key, sec:'custom', kind:'custom', g, view:'full', label:t(h, ['mix', 'crosses', 'sets'][g])})); }
-  const count = (h, n, s) => !S.T ? 0 : s.g === 0 ? cutsOf(h, n)?.list.length || 0 : s.g === 1 ? S.T.cross.size + crossRows(h, n).length : S.T.d.sets.rows.length;
+  function list(h, n) { if (!ready(h) || !cutsOf(h, n)?.list.length) return []; return KEYS.map((key, g)=>({key, sec:'custom', kind:'custom', g, view:'full', label:t(h, ['mix', 'crosses', 'sets', 'chains'][g])})).filter(x=>x.g < 3 || S.H && chainsOf(h, n).length); }
+  const count = (h, n, s) => !S.T ? 0 : s.g === 0 ? cutsOf(h, n)?.list.length || 0 : s.g === 1 ? S.T.cross.size + crossRows(h, n).length : s.g === 2 ? S.T.d.sets.rows.length : chainsOf(h, n).length;
   const pics = ['p', 'c', 'p'], picN = [171, 1232, 515];
-  const pic = s => swatch(pics[s.g], picN[s.g]);
+  const pic = s => (s.g === 3 ? `<img class="nlc-ph" src="pic/p/${S.H?.rows[0]?.[0] || ''}${BASE}.webp" alt="">` : swatch(pics[s.g], picN[s.g]));
   function shelf(A, h, n, s) {
     if (!S.T) return `<p class="lkb-note nlp-note" role="status">${h.esc(t(h, 'wait'))}</p>`;
-    const body = s.g === 0 ? mixer(A, h, n) : s.g === 1 ? crosses(A, h, n) : sets(A, h, n);
+    const body = s.g === 0 ? mixer(A, h, n) : s.g === 1 ? crosses(A, h, n) : s.g === 2 ? sets(A, h, n) : chains(A, h, n);
     return `<div class="nlc" id="nlc"><p class="nlc-by">${h.esc(t(h, 'trial'))}</p>` + (S.said && S.said.n === n ? `<p class="lkb-note nlp-note nlp-said" role="status">${h.esc(S.said.text)}</p>` : '') + body + '</div>';
   }
 
@@ -277,7 +327,7 @@
       case 'nlcGroup': u.grp = Number(el.dataset.g); u.more = 0; back(); return true;
       case 'nlcPaint': { u.paint = d.paints[i] ? i : 0; const p = Number.isInteger(u.look?.picture) ? d.pictures[u.look.picture] : null;      // (a pattern that is on changes its colours at once)
         if (p?.length === 2) { const to = d.pictures.findIndex(y=>y.length === 2 && y[0] === p[0] && y[1] === u.paint); if (to >= 0) { u.look = {picture:to}; put(h, n); } } back(); return true; }
-      case 'nlcMore': u.more += STEP; S.cr.more += STEP; back(); return true;
+      case 'nlcMore': u.more += STEP; S.cr.more += STEP; S.ch[n].more += STEP; back(); return true;
       case 'nlcPiece': { if (!d.cuts[i]) return true; const first = u.cut < 0; u.cut = i; if (!u.look) u.look = {picture:any([218, 223, 261, 228])}; if (u.look.cloth !== undefined && !shows(i, u.look.cloth)) u.look = {picture:218}; if (u.print !== null && !sits(i, u.print)) u.print = null;
         put(h, n); if (first) { u.step = 'look'; u.q = ''; u.more = 0; } A.redraw(); return true; }
       case 'nlcPic': if (d.pictures[i]) { u.look = {picture:i}; put(h, n); A.redraw(); } return true;
@@ -296,15 +346,20 @@
       case 'nlcCrTab': S.cr = {tab:el.dataset.t === 'cloth' ? 'cloth' : 'print', more:0}; back(); return true;
       case 'nlcCrPrint': { const x = crossRows(h, n)[i]; if (x) go(h, n, x.list.map(y=>y[1]), true); back(); return true; }
       case 'nlcCrCloth': { const L = crossSet(h, n, i); if (L.length) go(h, n, L.map(y=>y[1]), true); else say(n, t(h, 'noMix')); back(); return true; }
+      case 'nlcChain': wearChain(h, n, String(el.dataset.id || '')); back(); return true;
+      case 'nlcChGrp': S.ch[n] = {...S.ch[n], grp:Number(el.dataset.g), more:0}; back(); return true;
+      case 'nlcChCol': S.ch[n] = {...S.ch[n], col:S.ch[n].col === i ? -1 : i, more:0}; back(); return true;
+      case 'nlcChDice': { const L = chainHits(h, n), on = codesOn(A, h, n), x = any(L.filter(y=>!on.has(y.id))); if (x) wearChain(h, n, x.id); back(); return true; }
+      case 'nlcToChains': A.S.slot = KEYS[3]; S.ch[n] = bare(); A.redraw(); return true;
       default: return /^nlc[A-Z]/.test(name);
     }
   }
   let typed = 0;
   function input(el, h) {
-    if (el?.id !== 'nl-c-q') return false; const A = api(); if (!A) return true; const u = S.ui[A.S.n === 1 ? 1 : 0]; u.q = String(el.value || '').slice(0, 60); u.more = 0;
+    if (el?.id !== 'nl-c-q') return false; const A = api(); if (!A) return true; const u = (A.S.slot === KEYS[3] ? S.ch : S.ui)[A.S.n === 1 ? 1 : 0]; u.q = String(el.value || '').slice(0, 60); u.more = 0;
     clearTimeout(typed); typed = setTimeout(()=>{ const f = typeof document !== 'undefined' && document.activeElement?.id === 'nl-c-q', at = f ? document.activeElement.selectionStart : 0; A.redraw(); if (f) { const b = document.getElementById('nl-c-q'); b?.focus?.({preventScroll:true}); try { b?.setSelectionRange?.(at, at); } catch { /* a field that has no such thing */ } } }, 160);
     return true;
   }
-  const reset = () => { S.ui = [fresh(), fresh()]; S.cr = {tab:'print', more:0}; S.fam = -1; S.said = null; S.cuts = [null, null]; S.put = [[], []]; };
-  window.NpcCustom = Object.freeze({ready, load, read, make, key, look, title, prints, weave, list, count, pic, shelf, action, input, reset, KEYS, _state:S, _t:{use, sits, shows, setOf, crossSet, crossRows, cutsOf, pick, wear, wearSet}});
+  const reset = () => { S.ui = [fresh(), fresh()]; S.cr = {tab:'print', more:0}; S.fam = -1; S.said = null; S.cuts = [null, null]; S.put = [[], []]; S.ch = [bare(), bare()]; };
+  window.NpcCustom = Object.freeze({ready, load, read, make, key, look, title, prints, weave, list, count, pic, shelf, hint, action, input, reset, KEYS, _state:S, _t:{use, sits, shows, setOf, crossSet, crossRows, cutsOf, pick, wear, wearSet, chainsOf, chainHits, wearChain}});
 })();

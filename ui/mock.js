@@ -1624,7 +1624,7 @@ window.SaveDemoPc = (() => {
     {slot:'SARC0015', title:'(Autosave) Night Drive', time:1797291000, percent:52.0, edited:false}];
   const copy = () => ({supported:true, trial:true, keys:false, folders:[{path:ROOT, runners:['vodka'], how:'default', game:true}], chosen:ROOT, game:true, saves:SAVES(),
     other:2, legacy:['SARC0007'], damaged:[], running:false, writable:true, why:null, open:null, lastWrite:null, backups:BACKUPS,
-    targets:TARGETS(), ps5Editor:true, ps5:null, plan:null, lastFiles:null, swapPlan:null});
+    targets:TARGETS(), ps5Editor:true, ps5:null, plan:null, lastFiles:null, lastPcFiles:null, swapPlan:null});
   let id = 5000;
   const job = (s, kind, status, stage, code = '') => { s.job = {id:++id, kind:'pccopy-' + kind, status, stage, needPower:false, progress:null, error:code ? {code, detail:'[demo]'} : null, hint:null, waitUntil:null, log:[], started:1795400000}; return s; };
   const slotOf = x => x?.pcSlot || (/sce_sdmemory$/.test(String(x?.file || '')) ? 'SARC0015' : (/SARC\d{4}/.exec(String(x?.file || '')) || [''])[0]);
@@ -1703,6 +1703,14 @@ window.SaveDemoPc = (() => {
         slots:(body.source === 'open' ? p.open?.slots || [] : body.slots || []).map(slot => ({slot, title:(p.saves.find(r => r.slot === slot) || {}).title || slot, import:imp}))};
       return job(s, a, 'done', 'pc_files_ready');
     }
+    else if (a === 'pcfiles') {                // 2026-12-28 the save as the PC game keeps it, in a new folder of any folder (engine pccopy.pc_files)
+      if (!/^[A-Za-z]:\\/.test(String(body.dest || ''))) return job(s, a, 'error', '', 'pc_folder_failed');
+      const from = body.source === 'open' ? (p.open?.slots || []).map(slot => ({slot, title:(p.saves.find(r => r.slot === slot) || {}).title || slot, edited:(p.open?.changed || []).includes(slot)})) : (p.ps5?.saves || []).filter(r => (body.slots || []).includes(r.slot));
+      if (!from.length) return job(s, a, 'error', '', body.source === 'open' ? 'pc_not_open' : 'pc_bad_slot');
+      const top = `${String(body.dest).replace(/\\$/, '')}\\GTA VI PC save 2026-12-28 12-30-00`;
+      p.lastPcFiles = {folder:top, containers:`${top}\\7952987A\\saves\\${PROV.replace('/', '\\')}`, at:1797300000, slots:from.map(r => ({slot:r.slot, title:r.title, edited:!!r.edited}))};
+      return job(s, a, 'done', 'pc_written');
+    }
     else if (a === 'ps5swapplan') {           // Send to PS5 from an open PC save: what it does first (engine pccopy.ps5_swap_plan)
       if (!p.open) return job(s, a, 'error', '', 'pc_not_open');
       p.swapPlan = {token:'swap' + (++id), slot:String(body.slot || ''), title:(p.saves.find(r => r.slot === body.slot) || {}).title || '', mods:[], unknown:false, ps5:p.ps5Editor !== false};
@@ -1724,7 +1732,9 @@ window.SaveDemoPc = (() => {
     s.job = {id:++id, kind:'xbox-undo', status:'done', stage:'xbox_undone', needPower:false, progress:null, error:null, hint:null, waitUntil:null, log:[], started:1795400000};
     return s;
   }
-  return Object.freeze({copy, act, undo, pick:()=>PICKED});
+  // what a chosen folder is (engine pccopy 'place'): the game's own data folder, or any other one
+  const place = path => { const f = String(path || ''), game = [ROOT, PICKED, VF].includes(f); return {folder:game ? f : '', slot:'', game}; };
+  return Object.freeze({copy, act, undo, place, pick:()=>PICKED});
 })();
 
 // 2026-12-22 Character Studio (ui/look-builder.js): the demo's eyes of others (engine/look_parts.py kind 'eyes', C1) and the shops'

@@ -202,7 +202,7 @@ def save_files(folder):
         out = sorted(Path(folder).glob('SARC*')) + sorted(Path(folder).glob('save*'))
     else:
         out = sorted(glob.glob(os.path.expanduser('~/GTA6SaveEditor/consoles/*/sessions/*/dec/*/SARC*')), key=os.path.getmtime, reverse=True)
-    return [Path(f) for f in out if os.path.getsize(f) > 100000][:6]
+    return [Path(f) for f in out if os.path.getsize(f) > 100000][:24]      # (2026-12-28: six were not enough: a save whose phone list is full, or that has the car, does not count)
 
 
 def saves(folder):

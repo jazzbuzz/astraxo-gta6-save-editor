@@ -23,7 +23,7 @@
   // (Save to PC) slot: the save on its way into the PC game ('' none), target: the PC game folder chosen (''), plan: what it replaces there (the
   // engine's ps5plan), turn: the last question for it; (a PC save for a PS5, as files)
   // tpl: the user's own PS5 save for its account files ('editor', 'none' or a path; '' the default), filesDone: its folder is made
-  const S = {where:null, view:'', done:'', wrote:null, back:new Set(), backing:'', pick:null, pickFor:'', want:null, picking:false, err:null, seen:null, leaving:false, demo:null,
+  const S = {where:null, view:'', done:'', wrote:null, back:new Set(), backing:'', pick:null, pickFor:'', want:null, picking:false, err:null, seen:null, leaving:false, demo:null, any:'', anyDone:false,
     began:false, slot:'', target:'', plan:null, turn:0, tpl:'', filesDone:false, putToken:'', chain:null};
   const get = k => { try { return window.localStorage?.getItem(k) ?? null; } catch { return null; } };
   const put = (k, v) => { try { window.localStorage?.setItem(k, v); } catch { /* a private window keeps nothing */ } };
@@ -93,11 +93,11 @@
     const p = P(h.state());
     if (S.view === 'files') return filesPage(h);
     if (S.view === 'folder' || !p.chosen || gone(p)) return folderPage(h);
-    if (S.done && S.view !== 'saves') return donePage(h);
+    if (S.done && S.view !== 'saves') return savedPage(h);
     if (S.view === 'saves' || !p.open) return savesPage(h);
     return '';                         // the PC saves are open: the editor's own Edit page, then send()
   }
-  const send = h => S.done ? donePage(h) : savePage(h);
+  const send = h => S.done ? savedPage(h) : savePage(h);
   // the game open or closed (engine: running true, false, or null when it can't tell)
   const gameLine = (h, p) => p.running === true ? line(h, 'alert', h.t('pccRunning'), 'xb-warn pcc-game') : p.running === false ? line(h, 'check', h.t('pccClosed'), 'muted small pcc-game')
     : line(h, 'info', h.t('pccRunningUnknown'), 'muted small pcc-game');
@@ -168,7 +168,7 @@
     const shut = off || !mods.length || p.writable === false || p.running === true;
     return head + `<div class="card-body xb-page pcc-page">${p.chosen || p.open?.root ? at(h, p, off, false, p.open?.root || p.chosen) : ''}${lastErr(h)}${list}${stop}${close}${copy}`
       + `<div class="actions">${h.button('← ' + h.t('xbBackToEdit'), 'editAgain', 'ghost back-btn', off)}${h.button(h.t('xbUndo'), 'xbPcUndo', 'ghost', off)}${h.button(h.t('pccSave') + ' →', 'xbPcSave', 'primary', shut)}</div>`
-      + `<div class="actions xb-more">${p.running === true ? h.button(h.t('pccScan'), 'xbPcScan', 'ghost small-btn', off) : ''}${p.open ? h.button(h.t('pccFilesBtn'), 'xbPcFiles', 'ghost small-btn', off) : ''}</div>`
+      + `<div class="actions xb-more">${p.running === true ? h.button(h.t('pccScan'), 'xbPcScan', 'ghost small-btn', off) : ''}${p.open ? h.button(h.t('pccAnyBtn'), 'xbPcAnyOpen', 'ghost small-btn', off) + h.button(h.t('pccFilesBtn'), 'xbPcFiles', 'ghost small-btn', off) : ''}</div>`
       + `${h.logs()}</div>`;
   }
   // after a Save: each save's new version (and the one before), Put back for each, the copy kept first, the Load menu
@@ -198,12 +198,15 @@
   const putRow = p => (p.ps5?.saves || []).find(r => r.slot === S.slot) || null;
   const planOf = p => { const t = targetOf(p), n = S.plan; return n?.token && t && n.folder === t.path && (n.rows || []).some(r => r.slot === S.slot) ? n : null; };
   function putPage(h) {
-    const st = h.state(), p = P(st), off = h.blocked() || S.picking, r = putRow(p), tgt = targetOf(p), plan = planOf(p), ts = p.targets || [];
-    const head = h.heading(h.t('pccBarToPc'), h.t('pccPutD'), 3), back = h.button('← ' + h.t('xbBackToEdit'), 'xbPcBackEdit', 'ghost back-btn', off);
+    const st = h.state(), p = P(st), off = h.blocked() || S.picking, r = putRow(p), any = S.any, tgt = any ? null : targetOf(p), plan = any ? null : planOf(p), ts = p.targets || [];
+    const head = h.heading(h.t('pccBarToPc'), h.t(any ? 'pccAnyNote' : 'pccPutD'), 3), back = h.button('← ' + h.t('xbBackToEdit'), 'xbPcBackEdit', 'ghost back-btn', off);
     if (!r) return head + `<div class="card-body xb-page pcc-page pcc-put">${lastErr(h)}${line(h, 'alert', errWords(h, 'pc_ps5_none'), 'xb-warn')}<div class="actions">${back}</div>${h.logs()}</div>`;
     const name = slotName(h, r.slot), meta = [name, pct(r.percent), r.edited ? h.t('pccEdited') : ''].filter(Boolean).join(' · ');
     const save = `<ul class="xb-saves" id="pcc-put"><li class="xb-save on"><span class="xb-save-ic" aria-hidden="true">${h.icon('save')}</span><span class="xb-save-t"><b>${h.esc(r.title || name)} ${chip(h)}</b><small>${h.esc(meta)}</small></span></li></ul>`;
-    const into = ts.length ? `<p class="pcc-sub" id="pcc-into-t">${h.esc(h.t('pccPsvInto'))}</p><ul class="xb-saves pcc-folders" id="pcc-into" aria-labelledby="pcc-into-t">${ts.map(f => { const used = tgt && f.path === tgt.path;
+    // 2026-12-28 (Trial; a player: "save it to any folder we choose, and then we can transfer it across ourselves"): a folder that is not the game's own
+    const own = any ? `<li class="xb-save pcc-folder on" id="pcc-any"><span class="xb-save-ic" aria-hidden="true">${h.icon('folder')}</span><span class="xb-save-t"><b>${h.esc(h.t('pccAnyRow'))} <em class="pcc-tag">${h.esc(h.t('pccInUse'))}</em></b>`
+      + `<code class="pcc-path">${h.esc(any)}</code></span></li>` : '';
+    const into = ts.length || own ? `<p class="pcc-sub" id="pcc-into-t">${h.esc(h.t(any ? 'pccWhere' : 'pccPsvInto'))}</p><ul class="xb-saves pcc-folders" id="pcc-into" aria-labelledby="pcc-into-t">${own}${ts.map(f => { const used = tgt && f.path === tgt.path;
       const m = [f.lastSaved > 0 ? h.tv('pccLastSaved', {when:h.when(f.lastSaved)}) : '', f.writable ? '' : errWords(h, f.why)].filter(Boolean).join(' · ');
       return `<li class="xb-save pcc-folder${used ? ' on' : ''}"><span class="xb-save-ic" aria-hidden="true">${h.icon('folder')}</span><span class="xb-save-t"><b>${h.esc(label(f) || h.t('pccPc'))}${used ? ` <em class="pcc-tag">${h.esc(h.t('pccInUse'))}</em>` : ''}</b>`
         + `<code class="pcc-path">${h.esc(f.path)}</code>${m ? `<small>${h.esc(m)}</small>` : ''}</span>${used || !f.writable ? '' : h.button(h.t('pccUse'), 'xbPcTarget', 'ghost small-btn', off, `data-folder="${h.esc(f.path)}"`)}</li>`; }).join('')}</ul>`
@@ -212,17 +215,26 @@
     const close = tgt ? `<div class="banner warn xb-close pcc-close" role="alert">${h.icon('alert')}<span>${h.esc(h.t(p.running === true ? 'pccRunning' : p.running === false ? 'pccPsvClose' : 'pccRunningUnknown'))}</span></div>` : '';
     const copy = tgt ? line(h, 'shield', h.tv('pccBackupFirst', {folder:p.backups || '…'}), 'muted small pcc-backup') : '';
     return head + `<div class="card-body xb-page pcc-page pcc-put">${lastErr(h)}${save}${into}${does}${close}${copy}`
-      + `<div class="actions">${back}${tgt ? h.button(h.t('pccBarToPc') + ' →', 'xbPcPut', 'primary', off || !plan || p.running === true) : h.button(h.t('pccPick'), 'xbPcPutPick', 'primary', off)}</div>`
-      + `<div class="actions xb-more">${tgt ? h.button(h.t('pccPick'), 'xbPcPutPick', 'ghost small-btn', off) : ''}${h.button(h.t('pccScan'), 'xbPcPutScan', 'ghost small-btn', off)}</div>`
+      + `<div class="actions">${back}${any ? h.button(h.t('pccBarToPc') + ' →', 'xbPcPutAny', 'primary', off) : tgt ? h.button(h.t('pccBarToPc') + ' →', 'xbPcPut', 'primary', off || !plan || p.running === true) : h.button(h.t('pccPick'), 'xbPcPutPick', 'primary', off)}</div>`
+      + `<div class="actions xb-more">${tgt || any ? h.button(h.t('pccPick'), 'xbPcPutPick', 'ghost small-btn', off) : ''}${h.button(h.t('pccScan'), 'xbPcPutScan', 'ghost small-btn', off)}</div>${line(h, 'info', h.t('pccAnyHint'), 'muted small pcc-anyhint')}`
       + `${!p.keys ? line(h, 'key', h.t('xbKeyNote'), 'muted small xb-keynote') : ''}${h.logs()}</div>`;
   }
-  const savedPage = h => donePage(h);
+  const savedPage = h => S.anyDone ? anyDonePage(h) : donePage(h);
+  // 2026-12-28 the save is in the user's own folder: where, how it gets into the game, and that it is a backup
+  function anyDonePage(h) {
+    const st = h.state(), p = P(st), off = h.blocked(), last = p.lastPcFiles || {}, mine = live(st, h.phone), names = (last.slots || []).map(s => slotName(h, s.slot)).join(', ');
+    const step = (n, words) => `<li><b aria-hidden="true">${n}</b><span>${h.esc(words)}</span></li>`;
+    return h.heading(h.t('pccAnyDoneT'), h.t('pccAnyDoneD'), 3) + `<div class="card-body xb-page pcc-page pcc-anydone">${lastErr(h)}<div class="xb-done" role="status">${h.icon('check')}<strong>${h.esc([names, h.t('pccAnyDoneT')].filter(Boolean).join(': '))}</strong>${chip(h)}</div>`
+      + `<code class="pcc-path" id="pcc-any-at">${h.esc(last.folder || '')}</code><ol class="pcc-how" id="pcc-how">${step(1, h.t('pccAnyClose'))}${step(2, h.t('pccAnyCopy'))}${step(3, h.tv('pccAnyLoad', {name:names || '…'}))}</ol>`
+      + `<p class="xb-line muted small pcc-vodka">${h.icon('info')}<span>${h.esc(h.t('pccAnyVodka'))} <code class="pcc-path">%APPDATA%\\app.skuza.vodka\\data</code></span></p>${line(h, 'shield', h.tv('pccAnyBackup', {mine:h.t('msName'), open:h.t('pccMine')}), 'muted small pcc-anybackup')}`
+      + `<div class="actions">${h.button(h.t('pccFilesOpen'), 'xbPcFolder', 'primary', off, 'data-which="pcfiles"')}${h.button(h.t('xbBackEdit') + ' →', mine ? 'xbPcEdit' : 'xbPcBackEdit', 'ghost', off)}</div>${h.logs()}</div>`;
+  }
   // what the save would replace in the folder chosen: asked beside the page's own tasks (h.request, not h.perform: this runs while the page
   // still takes in the answer before it, and it would send nothing then). A refusal shows on this page
   async function planNow(h) {
     const p = P(h.state()), tgt = targetOf(p), turn = ++S.turn;
     S.plan = null;
-    if (!putRow(p) || !tgt) { h.render(); return; }
+    if (!putRow(p) || !tgt || S.any) { h.render(); return; }
     const body = {action:'ps5plan', token:p.ps5.token, folder:tgt.path, slots:[S.slot]};
     if (h.mock) { const next = window.SaveDemoPc?.act(h.state(), body); S.plan = P(next).plan || null; if (next) h.setState(next); h.render(); return; }
     try { const r = await h.request('pccopy', body); if (turn !== S.turn) return; S.plan = r?.plan || null; }
@@ -233,7 +245,7 @@
   function toPc(h) {
     const slot = slotFromFile(shownSlot(h));
     if (!slot || !canPut(h)) return;
-    S.err = null; S.slot = slot; S.chain = {kind:'toPc', slot};
+    S.err = null; S.slot = slot; S.anyDone = false; S.chain = {kind:'toPc', slot};
     go(h, {action:'ps5source', from:xbLive(h) ? 'xbox' : 'editor'});
   }
   // Save for a PS5: which saves, the user's own PS5 save for its account files, then the folder; after it, where the files are
@@ -267,6 +279,25 @@
     finally { S.picking = false; }
     h.render();
     return r?.path ? String(r.path) : '';
+  }
+  // Choose folder on Save to PC: the game's own folder is used as such, any other one simply gets the save (nothing is refused any more)
+  async function putPick(h) {
+    const path = await pickPath(h);
+    if (!path) return;
+    let r = null;
+    try { r = h.mock ? window.SaveDemoPc?.place?.(path) : await h.request('pccopy', {action:'place', path}); } catch { r = null; }
+    S.err = null; S.pick = null;
+    if (!r?.game) { S.any = path; S.plan = null; h.render(); return; }
+    S.any = ''; S.target = path;
+    if (h.mock) { go(h, {action:'choose', folder:path}); void planNow(h); return; }
+    await h.perform('pccopy', {action:'choose', folder:path});
+    S.target = P(h.state()).chosen || path; void planNow(h);
+  }
+  // an open PC save (with its edits) into any folder: from its Save page
+  async function anyOpen(h) {
+    const dest = await pickPath(h);
+    if (!dest) return;
+    S.err = null; S.anyDone = false; go(h, {action:'pcfiles', source:'open', dest, fetchKeys:true});
   }
   async function filesGo(h) {
     const st = h.state(), p = P(st), dest = await pickPath(h);
@@ -350,14 +381,14 @@
   // wrong one, the Save page (or Saved, after a Put back) where Save can be pressed again once the game is closed or the disk has
   // room; null: back to the editor (ui/xbox.js)
   const SAVES_AGAIN = ['pc_changed', 'pc_no_save', 'pc_bad_slot', 'pc_damaged', 'pc_legacy', 'pc_unreadable', 'pc_not_open'], FOLDER_AGAIN = ['pc_no_folder', 'pc_copy_only'];
-  const PS5_AGAIN = ['pc_ps5_none', 'pc_ps5_zip', 'pc_ps5_no_editor', 'pc_ps5_no_place', 'pc_ps5_no_plan'], FILES_AGAIN = ['pc_files_failed', 'pc_files_gone'];
+  const PS5_AGAIN = ['pc_ps5_none', 'pc_ps5_zip', 'pc_ps5_no_editor', 'pc_ps5_no_place', 'pc_ps5_no_plan'], FILES_AGAIN = ['pc_files_failed', 'pc_files_gone'], ANY_AGAIN = ['pc_folder_failed', 'pc_path_long'];
   const SAVE_AGAIN = ['pc_newer_there', 'pc_running', 'pc_running_unknown', 'pc_write_denied', 'pc_write_readonly', 'pc_write_locked', 'pc_disk_full', 'pc_write_failed', 'pc_verify_failed', 'pc_backup_failed',
     'pc_confirm_needed', 'pc_no_backup', 'pc_not_removed'];
   const recovery = error => { const c = error?.code;
     if (c === 'pc_save_here') return ['xbPcMine', 'pccMine'];
-    if (S.slot && where() !== 'pc' && (PS5_AGAIN.includes(c) || SAVES_AGAIN.includes(c) || SAVE_AGAIN.includes(c) || FOLDER_AGAIN.includes(c))) return ['xbPcToPut', 'xbBack'];   // Save to PC from a PS5 or Xbox save: its page again
+    if (S.slot && where() !== 'pc' && (PS5_AGAIN.includes(c) || SAVES_AGAIN.includes(c) || SAVE_AGAIN.includes(c) || FOLDER_AGAIN.includes(c) || ANY_AGAIN.includes(c))) return ['xbPcToPut', 'xbBack'];   // Save to PC from a PS5 or Xbox save: its page again
     if (S.view === 'files' || FILES_AGAIN.includes(c)) return ['xbPcFilesBack', 'xbBack'];
-    return SAVES_AGAIN.includes(c) ? ['xbPcSaves', 'pccToSaves'] : FOLDER_AGAIN.includes(c) ? ['xbPcFolders', 'pccToFolder'] : SAVE_AGAIN.includes(c) ? ['xbPcToSave', 'xbBack'] : null; };
+    return SAVES_AGAIN.includes(c) ? ['xbPcSaves', 'pccToSaves'] : FOLDER_AGAIN.includes(c) ? ['xbPcFolders', 'pccToFolder'] : SAVE_AGAIN.includes(c) || ANY_AGAIN.includes(c) ? ['xbPcToSave', 'xbBack'] : null; };
 
   // ---- clicks and ticks ----
   function setWhere(h, w) {
@@ -406,7 +437,7 @@
     else if (a === 'xbPcOpen') openTicked(h);
     else if (a === 'xbPcEdit') { S.view = ''; S.done = ''; h.toEdit(true); }
     else if (a === 'xbPcToSave') { S.view = ''; S.filesDone = false; h.toEdit(false); }   // the Save page again (Saved after a Put back)
-    else if (a === 'xbPcFolder') go(h, {action:'folder', which:['backups', 'files'].includes(d.which) ? d.which : 'saves'});
+    else if (a === 'xbPcFolder') go(h, {action:'folder', which:['backups', 'files', 'pcfiles'].includes(d.which) ? d.which : 'saves'});
     else if (a === 'xbPcUndo') { if (h.mock) { const next = window.SaveDemoPc?.undo(st); if (next) h.setState(next); } else void h.perform('restore'); }   // the engine: xbox_undo
     else if (a === 'xbPcSave') ask(h, h.t('pccSaveAsk'), h.t('pccSaveOk'), () => { S.err = null; go(h, {action:'write', confirmed:true}); });
     else if (a === 'xbPcMine') mine(h);
@@ -416,10 +447,11 @@
     else if (a === 'xbPcBarToPsv') prepared(h, () => { void swapAsk(h); });
     else if (a === 'xbPcBackEdit') { S.slot = ''; S.err = null; h.toEdit(true); }
     else if (a === 'xbPcToPut') { h.toView?.('pcsave'); void planNow(h); }                    // from the error page: its words stay on the page
-    else if (a === 'xbPcTarget') { if (d.folder) { S.target = String(d.folder); void planNow(h); } }
+    else if (a === 'xbPcTarget') { if (d.folder) { S.any = ''; S.target = String(d.folder); void planNow(h); } }
     else if (a === 'xbPcPutScan') { if (h.mock) void planNow(h); else void Promise.resolve(h.perform('pccopy', {action:'scan'})).then(() => planNow(h)); }
-    else if (a === 'xbPcPutPick') void pickPath(h).then(path => { if (!path) return; S.target = path; S.pick = null;
-      if (h.mock) { go(h, {action:'choose', folder:path}); void planNow(h); } else void Promise.resolve(h.perform('pccopy', {action:'choose', folder:path})).then(() => { S.target = P(h.state()).chosen || path; return planNow(h); }); });
+    else if (a === 'xbPcPutPick') void putPick(h);
+    else if (a === 'xbPcPutAny') { const src = P(st).ps5; if (S.any && src?.token && S.slot) { S.err = null; S.chain = {kind:'toPc', slot:S.slot}; go(h, {action:'pcfiles', source:'ps5', token:src.token, slots:[S.slot], dest:S.any, fetchKeys:true}); } }
+    else if (a === 'xbPcAnyOpen') prepared(h, () => { void anyOpen(h); });
     else if (a === 'xbPcPut') { const plan = planOf(P(st)); if (plan) { S.err = null; S.putToken = plan.token; S.chain = {kind:'toPc', slot:S.slot}; go(h, {action:'ps5put', token:plan.token, confirmed:true, fetchKeys:true}); } }
     else if (a === 'xbPcFiles') { S.view = 'files'; S.filesDone = false; S.err = null; h.leaveViews(); h.render(); }
     else if (a === 'xbPcFilesBack') { S.view = 'files'; S.filesDone = false; h.leaveViews(); h.render(); }
@@ -465,13 +497,14 @@
     if (!j || j.status === 'running' || j.id === S.seen) return;
     S.seen = j.id;
     if (!(isPc(j) || j.kind === 'patch' || j.kind === 'xbox-undo')) return;
-    if (j.status !== 'done') { S.chain = null; if (/^pccopy-(write|putback|ps5put|ps5files|ps5source|ps5swap)$/.test(j.kind)) S.err = {code:String(j.error?.code || ''), info:j.error?.info && typeof j.error.info === 'object' ? j.error.info : null,
+    if (j.status !== 'done') { S.chain = null; if (/^pccopy-(write|putback|ps5put|ps5files|ps5source|ps5swap|pcfiles)$/.test(j.kind)) S.err = {code:String(j.error?.code || ''), info:j.error?.info && typeof j.error.info === 'object' ? j.error.info : null,
       inAlready:j.kind === 'pccopy-ps5put' ? ((P(st).lastWrite || {}).results || []).filter(r => r.fromPs5 && S.putToken && r.job === S.putToken).map(r => r.slot) : []}; S.backing = ''; return; }   // the error page says why; nothing more starts
     S.err = null;
     if (j.kind === 'pccopy-open') { S.view = ''; S.done = ''; S.wrote = null; S.back = new Set(); h.toEdit(false); h.toast(h.t('pccToastOpen')); }
-    else if (j.kind === 'pccopy-write') { S.view = ''; S.done = 'write'; S.wrote = P(st).lastWrite || null; S.back = new Set(); h.toast(h.t('pccDoneTitle')); }
+    else if (j.kind === 'pccopy-write') { S.view = ''; S.anyDone = false; S.done = 'write'; S.wrote = P(st).lastWrite || null; S.back = new Set(); h.toast(h.t('pccDoneTitle')); }
     else if (j.kind === 'pccopy-ps5source') { S.chain = null; if (S.slot) { h.toView?.('pcsave'); void planNow(h); } }   // Save to PC: its page
-    else if (j.kind === 'pccopy-ps5put') { S.chain = null; S.wrote = P(st).lastWrite || null; S.back = new Set(); h.toView?.('pcsaved'); h.toast(h.t('pccDoneTitle')); }
+    else if (j.kind === 'pccopy-pcfiles') { S.chain = null; S.anyDone = true; if (where() === 'pc') { S.view = ''; S.done = 'any'; h.toEdit(false); } else h.toView?.('pcsaved'); h.toast(h.t('pccAnyDoneT')); }
+    else if (j.kind === 'pccopy-ps5put') { S.chain = null; S.anyDone = false; S.wrote = P(st).lastWrite || null; S.back = new Set(); h.toView?.('pcsaved'); h.toast(h.t('pccDoneTitle')); }
     else if (j.kind === 'pccopy-ps5swap') { const id = P(st).lastFiles?.swapId; S.chain = null; S.view = ''; h.plat?.('ps5'); if (id) h.swapPick?.(id); h.toast(h.t('pccSwapDone')); }
     else if (j.kind === 'pccopy-ps5files') { S.view = 'files'; S.filesDone = true; h.toast(h.t('pccFilesDoneT')); }
     else if (j.kind === 'pccopy-putback') { if (S.backing) S.back.add(S.backing); S.backing = ''; if (where() === 'pc') S.done ||= 'write'; h.toast(h.t('pccToastBack')); }
@@ -482,6 +515,6 @@
     if (!demoOn() || !fixture?.state) return;
     fixture.state.pcCopy = JSON.parse(JSON.stringify(S.demo || window.SaveDemoPc?.copy() || {supported:true}));
   }
-  const state = () => ({where:where(), view:S.view, done:S.done, back:[...S.back], picking:S.picking, slot:S.slot});
+  const state = () => ({where:where(), view:S.view, done:S.done, back:[...S.back], picking:S.picking, slot:S.slot, any:S.any});
   window.PcCopyFlow = Object.freeze({can, on, openAt, where, card, page, send, editLine, step, canGo, goStep, coach, recovery, action, input, follow, scene, away, toCloud, state, barButtons, lastStep, putPage, savedPage, icon:IC.pc});
 })();

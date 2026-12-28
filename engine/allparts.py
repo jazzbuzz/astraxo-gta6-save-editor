@@ -187,8 +187,8 @@ def card_of(model):
 
 def _custom(item):
     """2026-12-28 a piece made of others (engine/customs.py) as piece() tells it, or None"""
-    x = customs.read(item)
-    i = card_of(customs.model(x['cut'])) if x else None
+    m = customs.shape(item)
+    i = card_of(m) if m else None
     if i is None:
         return None
     c = D.CARDS[i]

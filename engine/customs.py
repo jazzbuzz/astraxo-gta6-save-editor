@@ -19,7 +19,8 @@ for never need a seat, so their numbers with a seat stand for "cloth n on piece 
     read(code)                      -> {'cut', 'picture' or 'cloth', 'print' (its number or None)} or None
     make(cut, picture=, cloth=, print_=)  -> the code ('8 hex digits') or None: that does not go together, or the game uses the number itself
     has(code), record(code) (bytes or None), place(code), state(code)     what engine/drawings.py asks for a code it has no record of
-    title(code), model(cut), lists() (for the page), reset()
+    title(code), shape(code), model(cut), lists() (for the page), reset()
+has, record, place, state, title and shape know the ready chains (engine/chains.py) too.
 Without its files the editor works as before: there are no customs then."""
 import base64
 import functools
@@ -31,6 +32,7 @@ import struct
 import threading
 import zlib
 
+import chains
 import others_data
 
 MAGIC = b'AXOCUST1'
@@ -264,25 +266,25 @@ def build(kit, what):
 
 
 def has(kit):
-    return read(kit) is not None
+    return read(kit) is not None or chains.has(kit)              # (2026-12-28: the ready chains, engine/chains.py, are asked for here too)
 
 
 @functools.lru_cache(maxsize=512)
 def record(kit):
     k = str(kit or '').lower().removeprefix('0x')
     x = read(k)
-    return build(k, x) if x else None
+    return build(k, x) if x else chains.record(k)
 
 
 def place(kit):
     x = read(kit)
-    return doc()['kinds'][doc()['of'][x['cut']]][0] if x else ''
+    return doc()['kinds'][doc()['of'][x['cut']]][0] if x else chains.PLACE if chains.has(kit) else ''
 
 
 def state(kit):
     """the state a custom is worn in: that of its plain piece"""
     x = read(kit)
-    return doc()['cuts'][x['cut']][8:] if x else ''
+    return doc()['cuts'][x['cut']][8:] if x else chains.STATE if chains.has(kit) else ''
 
 
 # ---- its words
@@ -290,10 +292,16 @@ def model(cut):
     return doc()['models'][cut]
 
 
+def shape(kit):
+    """the shape of a custom or a chain, or ''"""
+    x = read(kit)
+    return model(x['cut']) if x else chains.model(kit)
+
+
 def models():
     """the shapes a custom can have (engine/moreshapes.py: their files keep the marks of their parts and the second map)"""
     d = doc()
-    return frozenset(m for i, m in enumerate(d['models']) if i not in _S['no']) if d else frozenset()
+    return (frozenset(m for i, m in enumerate(d['models']) if i not in _S['no']) if d else frozenset()) | chains.models()
 
 
 def look_name(what):
@@ -309,20 +317,22 @@ def title(kit):
     """'Army green T-shirt, Adorn cross' of a custom, or ''"""
     x = read(kit)
     if not x:
-        return ''
+        return chains.title(kit)
     d = doc()
     name = '%s %s' % (look_name(x), d['kinds'][d['of'][x['cut']]][1])
     return name + (', ' + d['prints'][x['print']][0] if x['print'] is not None else '')
 
 
 def lists():
-    """what the page gets: the lists as they are in the file, without the credit lines (they stand in the file and in NOTICE.md); {'format': 'none'}: no customs here"""
-    return {k: v for k, v in (doc() or {'format': 'none'}).items() if k != 'about'}
+    """what the page gets: the lists as they are in the file, without the credit lines (they stand in the file and in NOTICE.md); {'format': 'none'}: no customs here;
+    'chains': the ready chains (engine/chains.py)"""
+    return {**{k: v for k, v in (doc() or {'format': 'none'}).items() if k != 'about'}, 'chains': chains.lists()}
 
 
 def reset():
     """tests only: forget what was read"""
     with _LOCK:
         _S.clear()
+        chains.reset()
         read.cache_clear()
         record.cache_clear()

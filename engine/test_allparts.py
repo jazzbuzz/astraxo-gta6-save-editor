@@ -161,7 +161,7 @@ def whole(kind, stem, want):
     return data[:4] == b'RIFF' and data[8:12] == b'WEBP' and hashlib.sha256(data).hexdigest() == want
 
 
-for kind, how_many, who_ in (('gt', 4804, 'GTATor'), ('gf', 2069, 'GTA 6 Fits'), ('x', 2033, 'six.mics.dev'), ('p', 5991, 'XENO Custom Build')):
+for kind, how_many, who_ in (('gt', 4804, 'GTATor'), ('gf', 2069, 'GTA 6 Fits'), ('x', 2033, 'six.mics.dev'), ('p', 5991 + 1207, 'XENO Custom Build')):
     doc = json.loads((HERE / 'rims' / (A.FOLDERS[kind] + '.json')).read_text('utf-8'))
     files = {f[:-5] for f in os.listdir(HERE / 'rims' / A.FOLDERS[kind]) if f.endswith('.webp')}
     with ThreadPoolExecutor(8) as pool_:
@@ -169,7 +169,10 @@ for kind, how_many, who_ in (('gt', 4804, 'GTATor'), ('gf', 2069, 'GTA 6 Fits'),
     check(len(doc['pics']) == how_many and all(good) and files == set(doc['pics']) and who_ in doc['source']['site'], '%s: exactly the %d pictures of its list, each with its sha256' % (A.FOLDERS[kind], how_many),
           (len(doc['pics']), good.count(False), len(files ^ set(doc['pics']))))
 pic_of = lambda c: c[6] or '%08x%s' % (c[8][c[7] * 6], D.STATES[c[8][c[7] * 6 + 1]])
-photos, mine = set(A._pics('p')), set(A._pics('o'))
+import chains  # noqa: E402
+chained = {r[0] + chains.STATE for r in chains.doc()['rows']}      # 2.9.0: the photos of the Astra chains (engine/chains.py) lie with those of the cards
+check(len(chained) == 1207 and chained <= set(A._pics('p')), 'every Astra chain has its photo', len(chained - set(A._pics('p'))))
+photos, mine = set(A._pics('p')) - chained, set(A._pics('o'))
 none = [i for i, c in enumerate(D.CARDS) if pic_of(c) not in photos and A.start_code(c) not in mine]
 drew = [i for i, c in enumerate(D.CARDS) if pic_of(c) not in photos]
 chrome = A.chrome()

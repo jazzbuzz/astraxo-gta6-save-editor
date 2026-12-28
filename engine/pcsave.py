@@ -967,6 +967,51 @@ def write_slot(root, rel, slot, asav, backup_root, running, expect=None, now=Non
             'running': state, 'sha256': hashlib.sha256(got).hexdigest(), 'blobsFile': bool(count), 'verified': True}
 
 
+def write_folder(dest, name, items, number, note=''):
+    """2026-12-28 (Trial; a player: "Make it so we can save it to any folder we choose, and then we can transfer it across ourselves ... so i can do back-ups"): story saves as the PC game
+    keeps them, in a new folder in dest, any folder of this PC. In it lie the game's own folders (7952987A/saves/<user>/<config>/<container>~<hash>/v<number>/), so the folder 7952987A
+    laid over the one of the game puts the save in its place, and data_root() and copy_root() take the folder again. items: [(slot, asav)]. number: the version, higher than any
+    a game got to by counting: laid over older versions it is the newest. No "blobs" file: no copy needs it to read (SPEC 1.4). note: the text file beside it (name, words).
+    Never over anything there; written under a name of our own, read back file by file, then renamed; on any failure nothing stays. -> {'folder', 'containers'}"""
+    dest = Path(dest)
+    if not dest.is_absolute() or not plain_dir(dest):
+        raise PcError('pc_folder_failed', 'no such folder', {'path': str(dest)})
+    final = next((d for d in (dest / (name if k == 1 else '%s (%d)' % (name, k)) for k in range(1, 100)) if not os.path.lexists(d)), None)
+    if final is None or not items:
+        raise PcError('pc_folder_failed', 'no free name in the folder' if items else 'no save', {'path': str(dest)})
+    inside = Path(TITLE_ID) / 'saves' / USER / SCID
+    if max(len(str(final / inside / container_folder(slot) / ('v%d.new' % number) / MANIFEST)) for slot, _ in items) > 250:
+        raise PcError('pc_path_long', '%d characters' % len(str(final)), {'path': str(dest)})
+    tmp = dest / ('.astraxo-pc-%s' % os.urandom(4).hex())
+    names = [X.BLOB_DATA, X.BLOB_HEADER]
+    try:
+        tmp.mkdir()
+        (tmp / inside).mkdir(parents=True)
+        for slot, asav in items:
+            files = slot_files(asav)
+            if X.parse_header(asav).slot != slot:
+                raise PcError('pc_unreadable', 'the save is for another slot', {'why': 'slot_mismatch'})
+            cdir = tmp / inside / container_folder(slot)
+            vdir = cdir / ('v%d' % number)
+            cdir.mkdir()
+            vdir.mkdir()
+            written = [('0', files['0']), ('1', files['1']), (MANIFEST, manifest(slot, slot, names))]
+            for n, b in written:
+                write_flushed(vdir / n, b)
+            if _written_ok(cdir, number, vdir, asav, written) is None:
+                raise PcError('pc_verify_failed', '%s does not read back as written' % slot, {'path': str(dest)})
+        if note:
+            write_flushed(tmp / note[0], note[1].encode('utf-8'))
+        os.rename(tmp, final)
+    except BaseException as e:                       # any failure: our own hidden folder goes again, nothing stays
+        shutil.rmtree(tmp, ignore_errors=True)
+        if isinstance(e, OSError):
+            w = write_error(e, dest)                 # (its other words are about the game's folder)
+            raise (w if w.code == 'pc_disk_full' else PcError('pc_folder_failed', w.detail, w.info)) from e
+        raise
+    return {'folder': str(final), 'containers': str(final / inside)}
+
+
 def empty_slot(root, rel, slot, number, sha, backup_root, running, now=None):
     """Put back for a slot that had no save before a PS5 save went in (2026-12-27): the slot is empty again. Only when it
     still holds exactly the one version written then (number, sha256 of its "0") and nothing else, the game closed (checked

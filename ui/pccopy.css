@@ -44,3 +44,8 @@
 /* ---- Save to PC on the last step, beside Send to PS5 and Send to Xbox; and its page ---- */
 .pcc-or{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line-2,rgba(255,255,255,.14));color:var(--ink-2,#E7DCF6)}
 .pcc-does{margin:12px 0 0}
+/* 2026-12-28 Save to PC into any folder: the three steps to the game */
+.pcc-how{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.pcc-how li{display:flex;align-items:flex-start;gap:10px;font-weight:600;line-height:1.45}
+.pcc-how li>b{flex:0 0 24px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;font:800 12.5px/1 var(--font-ui);color:var(--dark,#1B0714);background:var(--cyan,#2BE4F0)}
+.pcc-vodka .pcc-path{display:inline}

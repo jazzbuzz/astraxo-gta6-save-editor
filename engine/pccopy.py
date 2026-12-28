@@ -25,7 +25,10 @@ slot of that game folder holds now (state.pcCopy.plan); ps5put {token, confirmed
 and decoded, recorded as a Save is (Put back works on them); ps5files {source: 'open' | 'saves', provider, slots, dest,
 template: 'editor' | 'none' | path} makes the PS5 files in a new folder in dest (state.pcCopy.lastFiles); ps5forget.
 
-place {path} (2026-12-27) only looks: what a path chosen under "Open a save file" is among a PC game's saves (place_of)."""
+place {path} (2026-12-27) only looks: what a path chosen under "Open a save file" is among a PC game's saves (place_of); 'game': the game's own data folder.
+
+pcfiles {source: 'open' | 'ps5', token, slots, dest} (2026-12-28, Trial): the saves as the PC game keeps them, in a new folder in dest, any folder the user
+chose, for a backup or to put into the game by hand (pcsave.write_folder; state.pcCopy.lastPcFiles). The game may be open: nothing of it is touched."""
 import hashlib
 import json
 import math
@@ -259,6 +262,7 @@ def status(app):
     out['plan'] = None if plan is None else {'token': plan['token'], 'folder': str(plan['root']), 'rows': [
         {'slot': r['slot'], 'title': r['title'], 'replaces': r['replaces']} for r in plan['rows']]}
     out['lastFiles'] = _read_json(_dir(app) / 'last-files.json')
+    out['lastPcFiles'] = _read_json(_dir(app) / 'last-pcfiles.json')
     sp = MEM.get('swapplan')
     out['swapPlan'] = None if sp is None else {k: sp[k] for k in ('token', 'slot', 'title', 'mods', 'unknown', 'ps5')}
     return out
@@ -675,6 +679,76 @@ def ps5_put(app, token, fetch_keys=False, now=None):
     app.stage('pc_written', progress={'slots': [r['slot'] for r in results]})
 
 
+HOW_TO = """This is your GTA VI save for the PC game, made with Astra XO (GTA VI Save Editor).
+
+To play it:
+1. Close the game.
+2. Copy the folder 7952987A from here into the data folder of your PC game.
+   If Windows asks, let it put both folders together. (Make a copy of the game's folder first.)
+   With Vodka the data folder is: %%APPDATA%%\\app.skuza.vodka\\data
+3. Start the game and load: %s
+
+It is a backup too: in Astra XO, My saves, Open a PC save opens this folder again.
+"""
+
+
+def slot_words(slot):
+    """A slot as the game's Load menu calls it, for the text beside the save."""
+    return 'Autosave' if slot == S.AUTOSAVE else 'Manual save %d' % (int(slot[4:]) + 1)
+
+
+def pc_files(app, body, now=None):
+    """2026-12-28 Save to PC into any folder: the PS5 or Xbox saves read for the PC game (source 'ps5', {token, slots}), or the PC saves open in the editor with their
+    edits (source 'open'), packed as Put into the PC game and Save pack them, in a new folder in the folder the user chose; each read back and decoded: the very game data."""
+    X = app.xboxsave
+    dest = str(body.get('dest') or '').strip().strip('"')
+    if not dest or not os.path.isabs(dest) or not S.plain_dir(dest):
+        raise app.Fail('pc_folder_failed', 'no such folder')
+    keys, made = _keys(app, body.get('fetchKeys') is True), []                      # made: (slot, as the PC game keeps it, the game data, edited)
+    app.stage('pc_packing')
+    if body.get('source') == 'open':
+        s = MEM['session']
+        if not is_open(app):
+            raise app.Fail('pc_not_open')
+        edits = {slot_of(row['inner']): data for row, data in _changed(app)}
+        for slot, base in sorted(s['bases'].items()):
+            jsav = edits.get(slot)
+            if jsav is None:
+                made.append((slot, base['asav'], X.decode(base['asav'], keys)[0], False))
+                continue
+            X.check_jsav(jsav)
+            made.append((slot, S.newest(X.encode(jsav, base['asav'], keys, version=X.XBOX), jsav, keys, now), jsav, True))
+    else:
+        src = MEM['ps5']
+        if src is None or body.get('token') != src['token']:
+            raise app.Fail('pc_ps5_none')
+        want = [str(x) for x in body.get('slots') or []]
+        for one in src['got']['saves']:
+            if one['slot'] in want:
+                made.append((one['slot'], *Q.to_pc(one, keys, now)))
+    if not made:
+        raise app.Fail('pc_bad_slot')
+    for _, _, jsav, _ in made:
+        app.validate_recovery(jsav)
+    when = now or time.time()
+    app.stage('pc_writing')
+    out = S.write_folder(dest, 'GTA VI PC save %s' % time.strftime('%Y-%m-%d %H-%M-%S', time.localtime(when)), [(slot, asav) for slot, asav, _, _ in made], int(when),
+                         ('HOW TO USE.txt', (HOW_TO % ', '.join(slot_words(slot) for slot, _, _, _ in made)).replace('\n', '\r\n')))
+    app.stage('pc_checking')
+    for slot, asav, jsav, _ in made:
+        back = S.read_current(S.container_dir(Path(out['containers']), slot))[0]
+        if back != asav or X.decode(back, keys)[0] != jsav:
+            shutil.rmtree(out['folder'], ignore_errors=True)                       # (made here, a moment ago)
+            raise S.PcError('pc_verify_failed', '%s does not decode to the save' % slot, {'path': dest})
+    out.update(at=int(when), slots=[{'slot': slot, 'title': X.parse_header(asav).title, 'edited': edited} for slot, asav, _, edited in made])
+    try:
+        _write_json(_dir(app) / 'last-pcfiles.json', out)
+    except OSError as e:
+        app.log('pc copy: the folder is made; where it is could not be noted: %r' % (e,))
+    app.log('pc copy: %d save(s) for the PC game in a folder of the user: %s' % (len(made), short(out['folder'])))
+    app.stage('pc_written', progress={'slots': [m[0] for m in made]})
+
+
 def _template(app, which):
     """The user's own PS5 save, for its account files: the PS5 download open in the editor, a folder or zip, or None."""
     if which in (None, '', 'none'):
@@ -833,7 +907,8 @@ def dispatch(app, body):
         return status(app)
     if action == 'place':                             # reads names and at most 8 bytes; chooses nothing yet
         path = app._clean_path(str(body.get('path') or ''))
-        return (place_of(path) if path else None) or {'folder': '', 'slot': ''}
+        got = (place_of(path) if path else None) or {'folder': '', 'slot': ''}
+        return dict(got, game=bool(got['folder']) and S.data_root(got['folder']) is not None)
     if action == 'choose':
         folder = str(body.get('folder') or '').strip()
         game = S.data_root(folder) if folder else None
@@ -878,8 +953,8 @@ def dispatch(app, body):
         return status(app)
     if action == 'folder':
         which = body.get('which')
-        if which == 'files':
-            last = _read_json(_dir(app) / 'last-files.json') or {}
+        if which in ('files', 'pcfiles'):
+            last = _read_json(_dir(app) / ('last-%s.json' % which)) or {}
             p = Path(str(last.get('folder') or ''))
             if not last.get('folder') or not S.plain_dir(p):
                 raise app.Fail('pc_files_gone')
@@ -903,6 +978,7 @@ def dispatch(app, body):
             'ps5source': lambda: ps5_source(app, body),
             'ps5put': lambda: ps5_put(app, str(body.get('token') or ''), body.get('fetchKeys') is True),
             'ps5files': lambda: ps5_files(app, body),
+            'pcfiles': lambda: pc_files(app, body),
             'ps5swap': lambda: ps5_swap(app, str(body.get('token') or ''), body.get('fetchKeys') is True)}
     if action not in jobs:
         raise app.Fail('bad_request')
@@ -917,7 +993,7 @@ def dispatch(app, body):
         except app.xboxsave.XboxSaveError as e:       # PcError too: its code, with the reason and the folder
             raise _fail(app, e) from None
         except OSError as e:                          # a file this PC refused outside the write itself
-            raise app.Fail({'open': 'pc_unreadable', 'ps5source': 'pc_ps5_none', 'ps5files': 'pc_files_failed', 'ps5swap': 'pc_files_failed'}.get(action, 'pc_write_failed'),
+            raise app.Fail({'open': 'pc_unreadable', 'ps5source': 'pc_ps5_none', 'ps5files': 'pc_files_failed', 'ps5swap': 'pc_files_failed', 'pcfiles': 'pc_folder_failed'}.get(action, 'pc_write_failed'),
                            '%s: %s' % (type(e).__name__, short(e))) from None
         finally:
             _forget_cache()
