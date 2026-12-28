@@ -14,6 +14,7 @@
     p_chrome_style: ['Same style', '同款风格', '同款風格', '同じスタイル', '같은 스타일', 'Mismo estilo', 'Mesmo estilo', 'Gleicher Stil', 'Même style', 'Тот же стиль'],
     chromeSet: ['Wear the full set', '穿上整套', '穿上整套', 'セットを着る', '한 벌로 입기', 'Ponerse el conjunto', 'Vestir o conjunto', 'Ganzes Set anziehen', 'Mettre l’ensemble', 'Надеть весь комплект'],
     chromeHer: ['The crosses are cut for a man: on Lucia they look big.', '十字款是男版剪裁：Lucia 穿起来会显大。', '十字款是男版剪裁：Lucia 穿起來會顯大。', '十字のパンツは男性用です。Lucia には大きめに見えます。', '십자 바지는 남성용이라 Lucia에게는 커 보여요.', 'Los de cruces son de corte de hombre: a Lucia le quedan grandes.', 'Os de cruzes têm corte masculino: na Lucia ficam grandes.', 'Die Hosen mit Kreuzen sind für Männer geschnitten: An Lucia wirken sie groß.', 'Les croix ont une coupe homme : sur Lucia, elles paraissent grandes.', 'Штаны с крестами мужского кроя: на Lucia они выглядят большими.'],
+    g_custom: ['Custom', '定制', '客製', 'カスタム', '커스텀', 'Custom', 'Custom', 'Custom', 'Custom', 'Кастом'],
     g_head: ['Head', '头部', '頭部', '頭', '머리', 'Cabeza', 'Cabeça', 'Kopf', 'Tête', 'Голова'],
     g_masks: ['Masks & headgear', '面具和头饰', '面具和頭飾', 'マスクと帽子', '마스크와 모자', 'Máscaras y cascos', 'Máscaras e chapéus', 'Masken & Kopfbedeckung', 'Masques et couvre-chefs', 'Маски и головные уборы'],
     g_monsters: ['Bodies & monsters', '身体和怪物', '身體和怪物', '体とモンスター', '몸과 몬스터', 'Cuerpos y monstruos', 'Corpos e monstros', 'Körper & Monster', 'Corps et monstres', 'Тела и монстры'],

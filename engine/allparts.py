@@ -22,6 +22,7 @@ POST /api/all_outfits {who, group?, q?, start?, count?, adult?} -> outfits(): on
 POST /api/all_show    {kind: npc | face | idea, ids, adult?}     -> show(): the main pieces of up to 120 people, for the pictures of their cards
 POST /api/all_pick    {kind, id, adult?}                       -> pick(): one NPC, face, outfit, idea or numbered look with all its pieces
 POST /api/all_pics    {adult?}                                 -> pics(): which items and models have a picture (for the whole page)
+POST /api/all_customs {}                                       -> customs.lists(): the pieces, pictures, cloths and prints of the mixer (engine/customs.py; /pic/cl, /pic/cu: its pictures)
 GET  /pic/p/<item + state>.webp, /pic/o/<item + state>.webp, /pic/gt/<item>.webp, /pic/gf/<item>.webp, /pic/x/<model>.webp -> picture(): the bytes, only what the lists name, checked by their sha256"""
 import hashlib
 import json
@@ -32,6 +33,7 @@ import threading
 
 import allparts_data as D
 import allpeople_data as P
+import customs
 import drawings
 import inks
 
@@ -39,8 +41,8 @@ WHO = ('lucia', 'jason')
 BASE = '44e21c90'
 HEX8 = re.compile(r'[0-9a-f]{8}')
 MODEL = re.compile(r'[a-z0-9_]{1,96}')
-PIC = re.compile(r'/pic/(gt|gf|x|p|o|n|i|j|pr)/([a-z0-9_]{1,96})\.webp')
-FOLDERS = {'gt': 'gtator', 'gf': 'gtafits', 'x': 'models', 'p': 'parts', 'o': 'drawn', 'n': 'people', 'i': 'ink', 'j': 'inkcards', 'pr': 'prints'}
+PIC = re.compile(r'/pic/(gt|gf|x|p|o|n|i|j|pr|cl|cu)/([a-z0-9_]{1,96})\.webp')
+FOLDERS = {'gt': 'gtator', 'gf': 'gtafits', 'x': 'models', 'p': 'parts', 'o': 'drawn', 'n': 'people', 'i': 'ink', 'j': 'inkcards', 'pr': 'prints', 'cl': 'cloths', 'cu': 'customs'}
 SIX = 6                                                      # numbers a version takes in a card's row (tools/gen_allparts.py)
 KINDS = ('npc', 'face', 'outfit', 'idea', 'look')
 PAGE = 60                                                    # outfits in one answer
@@ -170,12 +172,31 @@ def piece(item, state=None):
     'where' ('Bras'), 'sec', 'cat' (the game's slot of it), 'slot', 'part' (engine/drawings.py PLACES), 'who' (0, 1 or None: both), 'body', 'model', 'adult'}"""
     got = at(item, state)
     if got is None:
-        return None
+        return _custom(item)
     c, k = D.CARDS[got[0]], got[1] * SIX
     key, sec, label, cats = D.PLACES[c[0]]
     slot, part = drawings.PLACES.get(cats[c[1]], ('', ''))
     return {'id': item, 'state': D.STATES[c[8][k + 1]], 'name': D.NAMES[c[8][k + 4]] or c[2], 'label': c[2], 'place': key, 'where': label, 'sec': sec, 'cat': cats[c[1]], 'slot': slot,
             'part': part, 'who': {'l': 0, 'L': 0, 'j': 1, 'J': 1}.get(c[4]), 'body': c[4], 'model': c[3], 'adult': bool(c[5] & 1)}
+
+
+def card_of(model):
+    """the first card of the list with this shape (a custom borrows its place, label and picture), or None"""
+    return _once('models', lambda: {c[3]: i for i, c in reversed(list(enumerate(D.CARDS)))}).get(model)
+
+
+def _custom(item):
+    """2026-12-28 a piece made of others (engine/customs.py) as piece() tells it, or None"""
+    x = customs.read(item)
+    i = card_of(customs.model(x['cut'])) if x else None
+    if i is None:
+        return None
+    c = D.CARDS[i]
+    key, sec, label, cats = D.PLACES[c[0]]
+    cat = customs.place(item)
+    slot, part = drawings.PLACES.get(cat, ('', ''))
+    return {'id': item, 'state': customs.state(item), 'name': customs.title(item), 'label': c[2], 'place': key, 'where': label, 'sec': sec, 'cat': cat, 'slot': slot, 'part': part,
+            'who': {'l': 0, 'L': 0, 'j': 1, 'J': 1}.get(c[4]), 'body': c[4], 'model': c[3], 'adult': bool(c[5] & 1), 'custom': True}
 
 
 def near(item, state=None):
@@ -748,4 +769,6 @@ def route(path, body):
         return pick(body.get('kind'), body.get('id'), adult)
     if path == '/api/all_pics':
         return pics(adult)
+    if path == '/api/all_customs':
+        return customs.lists()
     raise AllError('bad_request')

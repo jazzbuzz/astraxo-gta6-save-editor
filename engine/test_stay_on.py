@@ -768,6 +768,35 @@ def found_(job):
     return tell.n, tell.bad, {'found_used': len(used), 'found_left': len(used & finds(z, nth, 3, 3)[0])}
 
 
+# ---- room (2026-12-28, stay_on.room: the box "Modded pieces" of Custom Build)
+def room(job):
+    """Pieces put on one after the other, until more are on than there are places: each time the count says exactly what a save in the game takes off."""
+    n, nth, look = job
+    tell, tag, slots = Tell(), 'room save%02d %s %s' % (n, WHO[nth], look or 'own'), by_slot(nth)
+    b = C.apply(save(n), [{'inv': nth, 'look': look, 'clothes': False}])[0] if look else save(n)
+    over = put = 0
+    for k in [sorted(ks)[-1] for s, ks in sorted(slots.items(), key=lambda x: SO.KINDS.index(x[0]) if x[0] in SO.KINDS else 99)]:
+        try:
+            b = SO.order(NW.apply(b, [{'inv': nth, 'kit': k, 'state': BASE}])[0], (nth,))[0]
+        except NW.NpcWearError as e:
+            tell(e.code == 'too_many', tag + ': only a full outfit stops a piece', e.code)
+            continue
+        put += 1
+        r, left = SO.room(b, (nth,))[0], on(game_saves(b, nth), nth)
+        kits, goes = [x['kit'] for x in r['list']], {x['kit'] for x in r['list'] if not x['stays']}
+        tell(len(set(kits)) == len(kits) == r['used'] and r['free'] == max(0, r['max'] - r['used']) and 10 <= r['max'] <= 20, tag + ': the numbers fit together', r)
+        tell(len(goes) == r['late'] == max(0, r['used'] - r['max']), tag + ': too many is what is more than the places, no piece waits while one is free', (r['used'], r['max'], r['late'], goes))
+        tell(goes == set(kits[len(kits) - len(goes):]), tag + ': the last ones of the list go', (goes, kits[-4:]))
+        mine = on(b, nth)
+        tell(mine <= {x['kit'] for x in r['list'] if x['what'] == 'worn'}, tag + ': every piece put on stands in the list as worn', mine - set(kits))
+        tell(left == mine - goes, tag + ': exactly the marked ones come off at a save in the game', (sorted(mine - left), sorted(goes)))
+        over += r['late'] > 0
+    tell(put >= 8, tag + ': the case is there: many pieces', put)
+    two = SO.room(b)
+    tell([x['inv'] for x in two] == [0, 1] and two[nth] == SO.room(b, (nth,))[0] and SO.room(b'no save') == [], tag + ': both characters in one call; a file that is no save: nothing')
+    return tell.n, tell.bad, {'over': int(over > 0)}
+
+
 # ---- check
 NAMES = ('error', 'who', 'kind', 'slot', 'piece', 'why')
 
@@ -787,7 +816,7 @@ def check(job):
     A.put(b0)
     was = A.files(), json.dumps(A.slot, sort_keys=True), json.dumps(A.app.JOB, sort_keys=True, default=str)
     got = A.check(b0, body)
-    tell(isinstance(got, dict) and got.get('ok') is True and set(got) == {'ok', 'late', 'fit', 'room', 'stayed', 'tuneLeft', 'skipped'},
+    tell(isinstance(got, dict) and got.get('ok') is True and set(got) == {'ok', 'late', 'fit', 'room', 'stayed', 'tuneLeft', 'skipped', 'places'},
          tag + ': the check says yes', getattr(got, 'args', got))
     tell((A.files(), json.dumps(A.slot, sort_keys=True), json.dumps(A.app.JOB, sort_keys=True, default=str)) == was and not A.made,
          tag + ': it wrote nothing: no file, no slot field, no log line, no save')
@@ -796,6 +825,7 @@ def check(job):
     tell(isinstance(real, bytes) and isinstance(got, dict) and (A.slot.get('late') or []) == got.get('late') and (A.slot.get('lookFit') or []) == got.get('fit'),
          tag + ': Prepare does it and names the same', (getattr(real, 'args', ''), got, A.slot.get('late')))
     tell(isinstance(real, bytes) and [h['kind'] for h in hist or []] == ['characters', 'npcwear'], tag + ': its History', hist)
+    tell(isinstance(real, bytes) and isinstance(got, dict) and got.get('places') == SO.room(real), tag + ': the room left, as in the save Prepare makes (2026-12-28)', got)
     # refusals: the same code and the same names from the check and from Prepare
     two = rnd.sample(slots[BOTTOMS], 2)
     strange = rnd.choice(by_slot(1 - nth)[BOTTOMS])
@@ -853,6 +883,7 @@ PARTS = {'keeps': (keeps, keeps_jobs),
          'moreroom': (moreroom, _moreroom_jobs),
          'found': (found_, lambda: [(1 + i % 8, i % 2, lk, bool(i % 3)) for i, lk in enumerate(('vicki', 'dook', 'mandy', 'raul', 'valentina', 'bush', 'nicole', 'felipe'))]),
          'makeup': (makeup, lambda: [(n, lk) for n in (1, 3, 5) for lk in ('vicki', 'zaria_luckett')]),
+         'room': (room, lambda: [(5, 1, ''), (5, 1, 'dook'), (3, 0, 'mandy'), (8, 0, ''), (2, 1, 'raul'), (6, 0, 'vicki')]),
          'check': (check, lambda: [(1, 0, 1), (2, 1, 2), (5, 1, 3), (8, 0, 4)]),
          'demon': (demon, lambda: list(range(1, 9))),
          'costume': (costume, lambda: [(n, nth) for n in range(1, 9) for nth in (0, 1)]),
@@ -886,6 +917,10 @@ def main():
         if not (notes['now'] == notes['pieces'] and notes['before'] < notes['pieces']):
             bad.append('keeps: all pieces stay on now and not before -- %s' % dict(notes))
         print('  on after a save in the game: %d of %d before, %d now' % (notes['before'], notes['pieces'], notes['now']))
+    if 'room' in want:
+        n += 1
+        if notes['over'] < 2:
+            bad.append('room: more pieces than places on some of them -- %s' % notes['over'])
     if 'moreroom' in want:
         for r in sorted(rows):
             print('   ' + r)

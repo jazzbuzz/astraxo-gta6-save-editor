@@ -1111,7 +1111,7 @@ async function stage3dStudioChecks() {
   // 2026-12-11 review: the real ui/stage3d.js with a stand-in viewer, three.js and server (the file is unchanged; only its
   // two module imports are pointed at the test's stand-ins). net counts the /api/stage3d requests open at once.
   const real3d = () => {
-    const store = new Map([[KEY, '1']]), made = [], gates = new Map(), net = {open:0, most:0, calls:[], never:new Set(), hold:new Map()};
+    const store = new Map([[KEY, '1']]), made = [], gates = new Map(), net = {open:0, most:0, calls:[], never:new Set(), hold:new Map(), fail:new Map()};
     const any = () => new Proxy(function () {}, {get:(t, k)=>k === 'then' || typeof k === 'symbol' ? undefined : k in t ? t[k] : (t[k] = any()), apply:()=>any(), construct:()=>any()});
     const el = () => { const kids = new Map(), e = {style:{}, dataset:{}, children:[], events:[], textContent:'', className:'', classList:{add(){}, remove(){}, toggle(){}, contains:()=>false},
       setAttribute(){}, getAttribute:()=>null, addEventListener(){}, removeEventListener(){}, append(...a) { e.children.push(...a); }, remove() { e.removed = true; },
@@ -1133,14 +1133,15 @@ async function stage3dStudioChecks() {
     const index = who=>({format:'astra-stage3d/1', who, base:{web:{file:'body_' + who + '.glb'}}, hair:null, layers:{},
       items:Object.fromEntries(Array.from({length:16}, (_, i)=>[hex(i + 1), {src:{web:{file:who + '_' + hex(i + 1) + '.glb'}}, slot:'top', layer:'', hides:[], hair:false, similar:i === 2}]))});
     const fetch = (url, o = {})=>{
-      const path = String(url).replace(/^.*\/api\/stage3d\//, ''), file = path.startsWith('file/') ? path.slice(5) : '';
+      const path = String(url).replace(/^.*\/api\/stage3d\//, ''), file = path.startsWith('file/') ? path.slice(5) : path.startsWith('more/') ? path : '';
       net.calls.push(path); net.open++; net.most = Math.max(net.most, net.open);
       let done = false; const end = ()=>{ if (!done) { done = true; net.open--; } };
       return new Promise((resolve, reject)=>{
         const abort = ()=>{ end(); reject(Object.assign(new Error('aborted'), {name:'AbortError'})); };
         if (o.signal?.aborted) return abort();
         o.signal?.addEventListener('abort', abort, {once:true});
-        const answer = ()=>{ if (done) return; resolve({ok:true, status:200,
+        const no = net.fail.get(file)?.shift();                              // the engine's short answer: its site is busy ...
+        const answer = ()=>{ if (done) return; if (no) return resolve({ok:false, status:502, json:async ()=>{ end(); return {error:no}; }}); resolve({ok:true, status:200,
           json:async ()=>{ end(); return index(path.slice(6)); },
           arrayBuffer:async ()=>{ end(); return Object.assign(new ArrayBuffer(8), {file}); }}); };
         if (net.never.has(file)) return;                                   // never answers: only an abort ends it
@@ -1258,6 +1259,44 @@ async function stage3dStudioChecks() {
     const asked = R.net.calls.filter(c=>slow.some(p=>c === 'file/lucia_' + p.item + '.glb')).length;
     check(r2.ok && JSON.stringify(r2.shown) === JSON.stringify([R.hex(11), R.hex(12)]) && r1.reason === 'stale' && asked === 3 && R.net.open === 0,
       '3D stage: a newer look is not held up by the old one\'s downloads; the old one\'s waiting requests leave the queue unasked (asked ' + asked + ' of 10, newer ' + (r2.hung ? 'still waiting' : 'ok') + ')');
+    st.dispose(); }
+  // 2026-12-27 (the owner: "Can't load in 3D right now ... I'm getting on many"; Try again brought them a moment later): a piece whose site is busy or slow is asked for again
+  // by the stage itself and comes without a press, only that piece; not when its site says no; a newer look or a closed stage ends it
+  { const R = real3d(), st = R.mount(), [a, b, c, d, e, f] = [1, 2, 3, 4, 5, 6].map(R.hex), file = id=>'lucia_' + id + '.glb', asks = id=>R.net.calls.filter(x=>x === 'file/' + file(id)).length;
+    const last = ()=>st.el.events.filter(x=>x.type === 'stage3d-ready').at(-1)?.detail, wait = ms=>new Promise(r=>setTimeout(r, ms)), busy = n=>Array(n).fill('stage3d_busy');
+    check(R.T._net.later.length === 4 && R.T._net.later.every((x, i, l)=>x >= 4000 && (!i || x > l[i - 1])),'3D stage: its own later tries keep growing pauses, nobody\'s site is hammered');
+    R.T._net.later = [15, 15, 15];
+    R.net.fail.set(file(b), ['stage3d_busy', 'stage3d_slow']);
+    const r = await race(st.setLook('lucia', [{item:a}, {item:b}]), 3000), v = R.made[0];
+    check(r.ok && r.trying === true && r.shown.join() === a && r.missing.length === 1 && r.missing[0].reason === 'offline' && r.missing[0].again === true,'3D stage: a piece whose site is busy: the rest is on, and one more try is on its way (' + JSON.stringify(r.missing) + ')');
+    check(await R.until(()=>v.slots.has(b) && last().trying === false) && asks(b) === 3 && asks(a) === 1 && !last().missing.length && [...v.slots.keys()].sort().join() === [a, b].join(),
+      '3D stage: ... and it comes by itself, without a press; nothing else is loaded again (asked ' + asks(b) + ', the other ' + asks(a) + ')');
+    R.net.fail.set(file(c), ['stage3d_denied']);
+    const r2 = await race(st.setLook('lucia', [{item:c}]), 3000); await wait(80);
+    check(r2.trying === false && r2.missing[0]?.reason === 'offline' && r2.missing[0].again === false && asks(c) === 1,'3D stage: a site that says no is not asked again by itself (asked ' + asks(c) + ')');
+    R.net.fail.set(file(d), busy(9));
+    const r3 = await race(st.setLook('lucia', [{item:d}]), 3000);
+    const over = await R.until(()=>last().trying === false && asks(d) === 4); await wait(60);
+    check(r3.trying && over && asks(d) === 4 && last().missing[0]?.reason === 'offline','3D stage: a site that stays busy: three more tries, then it says so and waits for the press (asked ' + asks(d) + ')');
+    R.net.fail.delete(file(d)); await st.setLook('lucia', [{item:d}]);
+    check(v.slots.has(d) && asks(d) === 5,'3D stage: the press on Try again brings it when the site is well again');
+    R.net.fail.set(file(e), busy(9)); await race(st.setLook('lucia', [{item:e}]), 3000); await race(st.setLook('lucia', [{item:a}]), 3000); await wait(80);
+    check(asks(e) === 1 && last().trying === false && [...v.slots.keys()].join() === a,'3D stage: another look came: the piece before is not asked for any more (asked ' + asks(e) + ')');
+    R.net.fail.set(file(f), busy(9)); await race(st.setLook('lucia', [{item:f}]), 3000); st.dispose(); await wait(80);
+    check(asks(f) === 1 && R.net.open === 0,'3D stage: closed: nothing is asked for any more (asked ' + asks(f) + ')'); }
+  // the head start of a card the mouse rested on stops when another piece is pressed (a slow line has room for one); pressed itself, it is waited for, asked once
+  { const R = real3d(), st = R.mount(), x = '0a000001', y = '0a000002', shape = id=>'more/shape/' + id, asks = id=>R.net.calls.filter(c=>c === shape(id)).length;
+    R.sb.Stage3DMore = {ready:async ()=>{}, again:async ()=>true, dress:async ()=>{}, skin() {}, item:(who, id)=>/^0a/.test(id) ? {src:{web:{file:'more:' + id}}, slot:'hair', layer:'', hides:[], more:{n:id}} : null};
+    await st.setLook('lucia', []);
+    R.net.hold.set(shape(x), []);
+    check(R.T.ahead('lucia', {item:x}) === true && await R.until(()=>asks(x) === 1) && R.net.open === 1 && R.T.ahead('lucia', {item:y}) === false,'3D stage: a head start for the card the mouse rests on, one at a time');
+    await race(st.setLook('lucia', [{item:x}, {item:R.hex(1)}].slice(1)), 3000);
+    check(R.net.open === 0 && R.made[0].slots.has(R.hex(1)),'3D stage: another piece is pressed: the head start stops and makes room (open ' + R.net.open + ')');
+    R.net.hold.set(shape(y), []);
+    check(R.T.ahead('lucia', {item:y}) === true && await R.until(()=>asks(y) === 1),'3D stage: ... and the next card may have one');
+    const p = st.setLook('lucia', [{item:y}]); await R.until(()=>false, 20); R.net.hold.get(shape(y)).forEach(go=>go());
+    const r = await race(p, 3000);
+    check(r.ok && r.shown.join() === y && asks(y) === 1 && R.net.open === 0,'3D stage: the card itself is pressed: its head start is used, nothing is asked for twice (asked ' + asks(y) + ')');
     st.dispose(); }
   // isSimilar(who, item): the card's 'similar model' mark from the loaded index, at once, never a request
   { const R = real3d(), st = R.mount(), n0 = R.net.calls.length;
@@ -11897,6 +11936,13 @@ async function lookBuilderChecks() {
     g4.click('#lkb-hc-colour [data-id="02851771"]'); await settle();
     subs.ready?.({ok:true, missing:[], untoned:['254bc70b']}); await settle();
     check(deep(E4('lkb-miss')).includes(W.noTone.replace('{list}', 'High Bun & MyMy Clip')), 'Look builder 2.1.3: hair the figure can’t colour is named under it, never shown as coloured', deep(E4('lkb-miss')));
+    // 2026-12-27 a piece whose site is slow: "Still loading" as long as the figure asks by itself, "Can't load" with Try again only after that, nothing when it is here
+    const hairAway = [{item:'254bc70b', reason:'offline', again:true}], away = () => [deep(E4('lkb-away')), !!E4('lkb-again3d'), /\bis-late\b/.test(E4('lkb-away')?.attrs.class || '')];
+    subs.ready?.({ok:true, missing:hairAway, trying:true}); await settle();
+    const late = away(); subs.ready?.({ok:true, missing:hairAway, trying:false}); await settle();
+    const gone = away(); subs.ready?.({ok:true, missing:[], trying:false}); await settle();
+    check(late[0].includes(W.late3d.replace('{list}', 'High Bun & MyMy Clip')) && !late[1] && late[2],'Look builder: a piece whose site is slow: it says so while the figure asks again by itself, nothing to press', late);
+    check(gone[0].includes(W.away3d.replace('{list}', 'High Bun & MyMy Clip')) && gone[1] && !gone[2] && !E4('lkb-away'),'Look builder: when that is over: it can\'t be had now, with Try again; when it is here, no note', gone);
     const top = g4.root.querySelectorAll('#lkb-rail .lkb-slot').map(b=>b.attrs['data-slot']).find(k=>/^w:tops:/.test(k || ''));
     g4.click(`#lkb-s-${top.replace(/[^a-z0-9_-]/gi, '-')}`); await settle();
     const pick = g4.root.querySelectorAll('#lkb-grid .lkb-pick').find(b=>g4.root.querySelectorAll('#lkb-grid .lkb-tile').some(t=>t.children.includes(b) && t.querySelector('.lkb-versions')));

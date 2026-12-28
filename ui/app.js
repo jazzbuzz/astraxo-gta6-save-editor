@@ -3058,6 +3058,7 @@
       clash:n=>{ const b = csLive() ? (PC?.stops?.() || []).find(x=>x.from === 'engine' && (x.who == null || x.who === n || x.who === WHO_ID[n])) : null;   // 2026-12-23 BRIDGE: the quiet check's refusal for n
         return b ? {text:b.text || '', fix:b.fx && window.FixIt ? window.FixIt.button(b.fx.code, b.fx.data, fxHost()) : ''} : null; },
       late:n=>csLive() ? PC?.lateNow?.(n) || [] : [],   // ... and what may come off after the next save in the game (#9), with its button
+      places:n=>{ if (!csLive()) return null; const q = PC?.placesNow?.(n) || null; return window.LookBuilder?.waits?.() ? {row:q?.row || null, now:false} : q; }, placeSaid:x=>PC?.nameOf?.(x) || '',   // 2026-12-28 the box "Modded pieces" (ui/npc-look.js): the engine's count of this edit; a piece of it in the user's words
       keepNote:n=>selected !== LIB && KO?.note(n) || '',   // 2026-12-27 Keep it on: the modded pieces of the save as it is, and the button that makes them stay
       fixes:()=>PC ? PC.stops().filter(b=>b.key !== 'nothing' && !b.wait).length : 0,   // 2026-12-23 BRIDGE (ROUND5 B2): what the Review has to fix
       open:()=>openCategory('lookbuilder'), bar:()=>refreshBar(), openBody:n=>{ window.BodyPage?.side?.(n); openCategory('bodyed'); },   // 2026-12-23 every pick counts at once; the Body Sliders on the same character

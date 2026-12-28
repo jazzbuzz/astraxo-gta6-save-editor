@@ -55,7 +55,7 @@
     const {esc, t} = h, tv = (k, v) => h.tv(k, v);
     // eng: the engine's last refusal {x (norm), raw, sig, from:'check'|'job'}; sent: the edit Prepare sent last (its job's error is
     // about it); ok: the edit the engine said yes to; asked: the edit a wait or a question is for
-    const S = {eng:null, sent:'', ok:'', asked:'', run:null, again:false, timer:null, press:false, late:[], lost:[], keep:[]};   // keep: 2026-12-27 Keep it on; lost: 2026-12-23 (REVIEW-8) notAgain
+    const S = {eng:null, sent:'', ok:'', asked:'', run:null, again:false, timer:null, press:false, late:[], lost:[], keep:[], places:[], at:''};   // keep: 2026-12-27 Keep it on; lost: 2026-12-23 (REVIEW-8) notAgain
     const reviewEl = () => document.getElementById('review');
     const open = () => !!reviewEl()?.open;
     const words = (k, v = {}) => (t(k) ? tv(k, v) : '');
@@ -180,10 +180,11 @@
         + lostSaid(lost, true).map(x=>`<li class="rev-late rev-lost" role="note">${x}</li>`).join('')
         + (S.keep.length && S.ok && S.ok === h.sig() ? h.keepSaid?.(S.keep) || [] : []).map(x=>`<li class="rev-late rev-keep" role="note">${x}</li>`).join('') + end.join('');   // (rev-keep: 2026-12-27)
     }
+    const nameOf = k => k?.place && h.placeName?.(k.place) || (k?.name ? h.pieceName?.(k.kit) || String(k.name) : t(LATE[k?.role] || 'pcLateClothes'));
     function lateSaid(late, btns = false) {
       return (Array.isArray(late) ? late : []).slice(0, 2).map(x=>{
         const n = x?.who === 'jason' || x?.who === 1 ? 1 : 0, one = h.person?.(n) || '',      // (2026-12-24: one of the game's people is on whole: their name, and what to do then. seen false: nobody sees it go)
-          all = (Array.isArray(x?.kits) ? x.kits : []).filter(k=>k?.seen !== false).map(k=>k?.place && h.placeName?.(k.place) || (k?.name ? h.pieceName?.(k.kit) || String(k.name) : t(LATE[k?.role] || 'pcLateClothes')));
+          all = (Array.isArray(x?.kits) ? x.kits : []).filter(k=>k?.seen !== false).map(nameOf);
         // 2026-12-23 (first-time users #9): a button that takes one of these off, when it is one of the picks (its drawing place is free then)
         const off = btns && !one && window.FixIt && fxHost() ? (x.kits || []).map(k=>/^[0-9a-f]{8}$/.test(k?.kit || '') ? window.FixIt.button('late:off', {who:n, piece:k.kit}, fxHost()) : '').find(Boolean) || '' : '';
         return !all.length ? '' : one ? `${h.icon('info')}<span>${esc(tv('pcLateOne', {name:one, pieces:[...new Set(all)].join(', ')}))}</span>` : `${h.icon('info')}<span>${esc(tv('pcLate', {who:h.who[n], pieces:[...new Set(all)].join(', ')}))} ${esc(t('pcLateWhy'))}</span>${off}`;
@@ -204,6 +205,9 @@
     const lostLine = lost => lostSaid(lost).map(x=>`<p class="small cars-skipped" role="note">${x}</p>`).join('');
     // 2026-12-23 HOOKS (BRIDGE, first-time users #9): the same lines for one character, with their button, as soon as the quiet check knows them
     const lateNow = n => lateSaid((S.late.length && S.ok && S.ok === h.sig() ? S.late : []).filter(x=>(x?.who === 'jason' || x?.who === 1 ? 1 : 0) === n), true);
+    // 2026-12-28 the box "Modded pieces" of Custom Build (ui/npc-look.js): the engine's count for character n in this very edit (its check's 'places'): {row, now: true, false while the
+    // engine still looks, null when the edit was refused (the foot says why)}; null without an edit: then the numbers of the save count
+    const placesNow = n => { if (!mayAsk() || h.nothing?.()) return null; const s = h.sig(); return {row:S.at === h.slot() ? S.places.find(x=>x?.inv === n) || null : null, now:S.ok === s ? true : S.eng?.sig === s ? null : false}; };
     function sum(n) {
       const bad = shown(stops());
       if (!bad.length) return '';
@@ -246,7 +250,7 @@
     const pageStops = () => blocks().some(b=>b.stop && b.from === 'page');
     function settle(s, r) {
       if (r?.thrown) { const e = r.thrown; if (refusal(e)) S.eng = {x:norm(e), raw:e, sig:s, from:'check'}; return; }   // no such route, no engine, busy: go on without it
-      if (r?.ok === true) { S.ok = s; S.late = Array.isArray(r.late) ? r.late : []; S.lost = Array.isArray(r.notAgain) ? r.notAgain : []; S.keep = Array.isArray(r.keep) ? r.keep : []; if (S.eng?.sig === s) S.eng = null; return; }
+      if (r?.ok === true) { S.ok = s; S.places = Array.isArray(r.places) ? r.places : []; S.at = h.slot(); S.late = Array.isArray(r.late) ? r.late : []; S.lost = Array.isArray(r.notAgain) ? r.notAgain : []; S.keep = Array.isArray(r.keep) ? r.keep : []; if (S.eng?.sig === s) S.eng = null; return; }
       if (r && r.ok === false && codeOf(r)) { const e = {...r, code:codeOf(r)}; S.eng = {x:norm(e), raw:e, sig:s, from:'check'}; }
     }
     async function ask() {
@@ -330,7 +334,7 @@
     // the demo (?mock=1&review=1): the Review open with a refusal as the engine gives it (the demo never asks the engine)
     function demo(e) { S.eng = e ? {x:norm(e), raw:e, sig:'*demo*', from:'check'} : null; }
     document.addEventListener?.('toggle', ev=>{ if (ev.target?.id === 'review' && ev.target.open) tick(); }, true);
-    const api = {asks:mayAsk, wait, seen, rest, now:()=>h.sig(), fxOf, fixable, blocks, stops, list, tag, sum, bar, cover, tick, press, click, errorBox, lateLine, lostLine, lateNow, reveal, demo, refusal, norm, whyOf, _state:S, _host:h};   // _host: the page's self-test
+    const api = {asks:mayAsk, wait, seen, rest, now:()=>h.sig(), fxOf, fixable, blocks, stops, list, tag, sum, bar, cover, tick, press, click, errorBox, lateLine, lostLine, lateNow, placesNow, nameOf, reveal, demo, refusal, norm, whyOf, _state:S, _host:h};   // _host: the page's self-test
     window.PrepCheck.it = api;   // the page's self-test reads it
     return api;
   };

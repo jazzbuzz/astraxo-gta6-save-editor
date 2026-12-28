@@ -52,7 +52,7 @@ MISSABLES (what the game writes, measured on the 385 distinct saves of this PC, 
     433); the Port Gellhorn sale did not come back that way, so it is not offered. Only that one row is removed; every
     other row and byte of the section stays.
 
-ARMOUR OFF (2026-12-27, Trial; R3X on Discord: "the outfit that has the modded vest takes it off"). Save Garage's "Remove body armour" (player.py
+ARMOUR OFF (2026-12-27, Trial; a player on Discord: "the outfit that has the modded vest takes it off"). Save Garage's "Remove body armour" (player.py
 removeVest, items.py remove_vests, tested by players on a PS5: his issues 95 and 778): every vest of the shops out of the wardrobe and the
 lockers, the armour points 0, as a save from before the first vest. Why it helps a modded vest: the game looks after one body armour by itself
 (it puts that one on and takes another one off: his notes VEST TIP and ARMOUR TIP); without one it has nothing to put there. That it then

@@ -5,7 +5,7 @@
 // 2026-12-23 Custom Build, the NPC Editor (Trial): its frame round the studio (tabs, the second row of buttons, the four columns) and the ONE switch
 // board of its buttons: ui/app.js hands every data-action nl?X... and every field nl-... to it, and the file that owns it answers:
 //   nlw... NpcWindows (ui/npc-windows.js, and the windows' own files), nlp... NpcPlaces (npc-places.js), nll... NpcLook (npc-look.js),
-//   nlr... NpcWardrobe (npc-wardrobe.js), nlf... this file. Fields: nl-w-..., nl-p-..., nl-l-..., nl-r-..., nl-f-...
+//   nlr... NpcWardrobe (npc-wardrobe.js), nlc... NpcCustom (npc-custom.js), nlf... this file. Fields: nl-w-..., nl-p-..., nl-l-..., nl-r-..., nl-c-..., nl-f-...
 // 2026-12-24 FRAME (the owner: "photocopy of him, with every tab ... whatever you press, it have to function"): this file draws
 //   tabs(h, at)       row 1's four tabs: NPC Editor | Image Maker (AI Detection) | Wardrobe (the studio's pages) | Discover (Share codes)
 //   row2(h, n)        row 2: the 18+ switch, NPCs (n), Outfits (n), Tattoos, Import code, Import XML, Surprise me, Non-stop, Wild ideas,
@@ -17,7 +17,7 @@
 //   fig               {gameLook(on), alive(on), relaxed(on), eyeGlow(on), state()}: what the figure does, for the other files too
 // h of row2/tabs/ward: app.js csHost(); of action/input: lbHost() (cs: csHost()). Nothing here writes to a save: every button goes to a way that exists.
 (() => {
-  const to = {w:()=>window.NpcWindows, p:()=>window.NpcPlaces, l:()=>window.NpcLook, r:()=>window.NpcWardrobe};
+  const to = {w:()=>window.NpcWindows, p:()=>window.NpcPlaces, l:()=>window.NpcLook, r:()=>window.NpcWardrobe, c:()=>window.NpcCustom};
   const LB = () => window.LookBuilder || null, L = () => window.LookBuilder?._state || null, D = () => window.NpcData || null;
   const S = {outN:new Map(), outAsk:new Set(), fig:{game:null, alive:null, relaxed:true, eyes:false}, was:null};
   const win = name => !!window.NpcWindows?._pages?.has?.(name);

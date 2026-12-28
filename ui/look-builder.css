@@ -151,7 +151,7 @@
 .lkb-3d>*{width:100%;height:100%}
 /* 2026-12-24 a piece's shape on its way for longer than a moment (ui/stage3d.js is-slow): said in words, under the bar on top */
 .lkb-3d>.lkb-loading{position:absolute;left:50%;top:52px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:7px;width:max-content;height:auto;max-width:calc(100% - 20px);padding:5px 12px 5px 8px;border-radius:999px;background:rgba(12,8,30,.86);border:1px solid rgba(255,255,255,.16);color:#fff;font-size:12.5px;font-weight:600;line-height:1.2;pointer-events:none;visibility:hidden;opacity:0;transition:opacity .2s ease}
-.lkb-loading i{flex:none;width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.18);border-top-color:#ff8a55;border-right-color:#ff2e88;animation:s3dspin .9s linear infinite}
+.lkb-loading i,.lkb-away.is-late i{flex:none;width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.18);border-top-color:#ff8a55;border-right-color:#ff2e88;animation:s3dspin .9s linear infinite}
 .lkb-3d>.s3d.is-shown.is-slow~.lkb-loading{visibility:visible;opacity:1}
 .lkb-3d :is(.s3d-wait,.s3d-note){display:none}
 .lkb-miss.lkb-away{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding-right:10px}

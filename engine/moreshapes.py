@@ -16,8 +16,10 @@ GET /api/stage3d/more/shape/<name>     one shape: a self-contained glTF 2.0 bina
 GET /api/stage3d/more/tex/<map>/<kind> one colour picture (WebP): kind p the plain picture, b the basis picture (three colours
                                        as red, green and blue at half strength: the page colours it for every colour of the piece)
 
-Where the files come from: SOURCES, in order (the PC's own cache first, then a folder given for tests, then the hosts). Each
-host has its fixed address and its own path patterns; a source can be changed or added here without anything else changing.
+Where the files come from: SOURCES, in order (the PC's own cache first, then our own folder, then our own place online: 2026-12-28, tools/figure_place.py). The folder is OWN beside the
+cache under the program's data folder (ex/<name>.glb.gz, tex/, own/, relief/): what lies there is never asked from a host and never swept;
+AXO_MORE_DIR names another one (tests). Each host has its fixed address and its own path patterns; a source can be changed or added here
+without anything else changing (kind 'ours': the files of such a folder; kind 'https': a page that makes them when they are asked for).
 Every file is kept on this PC once it came (FOLDER under the program's data folder, gzip, at most CACHE_MAX, the files used
 longest ago go first), written under a temporary name and renamed, and checked again when it is read: a broken or half file is
 fetched again. A file already here is answered in milliseconds, also without internet.
@@ -26,11 +28,20 @@ The guard is engine/stage3d.py's (local_caller): only this computer's page, with
 followed, every answer is size-limited and checked (a glTF binary as stage3d's check_glb, a WebP), at most THREADS downloads at
 a time, one download per file even when it is asked for twice at once. Nothing about the user or the save goes with a request:
 a generic client name, no cookies, no referrer.
+
+A slow or busy host (2026-12-27): a hair is made when it is asked for and may take over a minute (FIRST_GEN); a moment's trouble is asked again
+by itself (WAITS); the piece asked for last goes first, and what the page no longer waits for stops (Flight). What a host said when a file could
+not be had stands in logs/figure.log (LOG), in the answer only the short code: offline (no way there), busy, slow, cut (the line broke), denied,
+missing, redirect, type, encoding, too_large, bad.
 """
 import gzip
+import http.client
 import json
 import os
 import re
+import select
+import socket
+import ssl
 import struct
 import threading
 import time
@@ -39,6 +50,7 @@ import urllib.request
 import zlib
 from pathlib import Path
 
+import customs
 import others_data
 
 try:
@@ -53,33 +65,43 @@ except Exception:                               # pragma: no cover
 LIST = None                                    # the list's file; None: engine/others/moreshapes.json, in a built program too (others_data.folder)
 NONE = {'format': 'astra-more/1', 'dirs': [], 'hides': [], 'shapes': {}, 'tex': {}, 'anchors': {}, 'basic': [], 'rests': {}, 'bare': {}}
 FOLDER = 'figure-cache'
+OWN = 'figure-own'                             # our own files beside the cache: used before any host is asked, never swept
 CACHE_MAX = 1536 << 20                          # 1.5 GB on this PC at most
 SHAPE_MAX = 24 << 20                            # one shape as sent and unpacked (generated hair: up to about 8 MB)
 TEX_MAX = 4 << 20                               # one picture (512 x 512 WebP: about 20 to 300 kB)
 TIMEOUT = 30                                    # one socket read
-DEADLINE = 150                                  # one whole download (his host: up to 30 s for one file today)
-THREADS = 3
+FIRST, FIRST_GEN = 45, 110                      # until the first byte: his host makes a hair when it is asked for (measured 2026-12-24: a shape 0.3 to 30 s, a hair 83 s)
+DEADLINE, DEADLINE_GEN = 150, 280               # one whole download; a hair goes on when the page's own 150 s are over, and is here when it asks again
+PATIENCE = 140                                  # s: all tries of one ask together, less than the page waits (ui/stage3d.js NET.ms)
+WAITS = (1.0, 4.0)                              # s: his server was busy, or the line broke: asked again by itself after these
+HARD = 150.0                                    # s: a file that failed so lately gets one try an ask, not three: many users asking a busy server again and again keep it busy
+HOLD = 60                                       # s at most: how long nothing is asked from a server that said "later" (Retry-After)
+SLOW = 20.0                                     # s: a download that took longer gets a line in the log, too
+THREADS = 6                                     # downloads somebody waits for (2026-12-28: 3 until then, for one slow host; our own place answers in 0.3 s)
+MOST = 8                                        # downloads in all, with those nobody waits for any more
 AGENT = 'Mozilla/5.0 (compatible; page-check)'  # generic: nothing about the user, this program or the save
 NAME = re.compile(r'[a-z0-9_]{1,120}')
 MAP = re.compile(r'[0-9a-f]{16}')
 BASIS = '800000,008000,000080'                  # three colours at half strength: the picture's own share of each colour, read on the page
 HAIR_V = re.compile(r'beard|m[ou]+stache|goatee|chops|stubble', re.I)
 # the places the files come from, in order. dir: a folder (env: its variable; ex: shapes as <name>.glb.gz). https: one host,
-# fixed; shape / gen / tex: its paths ({m} the model path, {g} the generated hair, {v} its version, {a} the map, {c} the colours)
+# fixed; shape / gen / tex: its paths ({m} the model path, {g} the generated hair, {v} its version, {a} the map, {c} the colours).
+# ours (2026-12-28): one host with the very files of such a folder, under the same names, made small already (tools/pack_shapes.py): plain files, no program behind them.
+# Until 2.7.0 they came from XENO's own page one by one; since 2026-12-25 it wants a login. With his written permission (NOTICE.md) they lie at the owner's own place now
 SOURCES = [
-    {'kind': 'dir', 'env': 'AXO_MORE_DIR', 'shape': 'ex/{n}.glb.gz', 'tex': 'tex/{a}_{k}.webp', 'own': 'own/{p}.webp', 'relief': 'relief/{p}.webp'},
-    {'kind': 'https', 'host': 'https://build.xenoking.com', 'shape': '/ex/{m}/model.glb', 'gen': '/gen/{g}.glb?v={v}',
-     'tex': '/tex/{a}?s=512{c}', 'own': '/ex/{top}/textures/ttpf/{p}.png', 'relief': '/ex/{top}/textures/ttpf/{p}.png'},
+    {'kind': 'dir', 'env': 'AXO_MORE_DIR', 'data': OWN, 'shape': 'ex/{n}.glb.gz', 'tex': 'tex/{a}_{k}.webp', 'own': 'own/{p}.webp', 'relief': 'relief/{p}.webp'},
+    {'kind': 'ours', 'host': 'https://astraxo-figure.ah-mhanna1987.workers.dev', 'shape': '/ex/{n}.glb.gz', 'tex': '/tex/{a}_{k}.webp', 'own': '/own/{p}.webp', 'relief': '/relief/{p}.webp'},
 ]
+GZ = ('application/gzip', 'application/x-gzip', 'application/octet-stream')
 ROUTE = re.compile(r'/api/stage3d/more/(?:(index|rig|again|ink|inkmap|prints|parts)|shape/([a-z0-9_]{1,120})|tex/([0-9a-f]{16})/([pb])|(own|relief)/([a-z0-9_]{1,120})/([0-9a-f]{16}))')
 OWN_URI = re.compile(r'(?:\.\./)*textures/ttpf/([0-9a-f]{16})\.png')
 OWN_MAX = 8 << 20                                # one picture of a file's own (PNG, up to 2048 x 2048)
 
 
 class Refused(Exception):
-    def __init__(self, code, status=502):
+    def __init__(self, code, status=502, said='', wait=0):
         super().__init__(code)
-        self.code, self.status = code, status
+        self.code, self.status, self.said, self.wait = code, status, said, wait      # said: for the log; wait: the seconds its server asks for
 
 
 # ---- the list
@@ -233,7 +255,7 @@ def _marks():
     global _MARKS
     if _MARKS is None:
         try:
-            _MARKS = frozenset(json.loads(Path(others_data.FOLDER or others_data.folder(), 'partcolours.json').read_bytes()).get('marks') or ())
+            _MARKS = frozenset(json.loads(Path(others_data.FOLDER or others_data.folder(), 'partcolours.json').read_bytes()).get('marks') or ()) | customs.models()      # (2026-12-28: a cloth is drawn part by part)
         except (OSError, ValueError, AttributeError):
             _MARKS = frozenset()
     return _MARKS
@@ -686,27 +708,124 @@ def _open(url, headers, timeout):
 
 
 OPEN = _open                                            # the tests put a stand-in here
-_SLOTS = threading.BoundedSemaphore(THREADS)
+LOG = None                                              # app.py: one line for logs/figure.log (a file's name and what its host said, nothing of the user or the save)
 
 
-def _get(src, url, limit, types):
+def _say(text):
+    try:
+        if LOG:
+            LOG(text)
+    except Exception:
+        pass
+
+
+def _status(n, wait=''):
+    return Refused('missing' if n in (404, 410) else 'redirect' if 300 <= n < 400 else 'busy' if n in (408, 425, 429) or n >= 500 else 'denied' if n >= 400 else 'offline',
+                   said='HTTP %d' % n, wait=int(wait) if str(wait).strip().isdigit() else 0)
+
+
+def _why(e):
+    """What went wrong with a request, as a Refused with our own code."""
+    if isinstance(e, urllib.error.HTTPError):
+        try:
+            wait = e.headers.get('Retry-After') or ''
+        except AttributeError:
+            wait = ''
+        try:
+            e.close()
+        except Exception:
+            pass
+        return _status(e.code, wait)
+    x = e.reason if isinstance(getattr(e, 'reason', None), BaseException) else e
+    code = 'slow' if isinstance(x, TimeoutError) else 'offline' if isinstance(x, ssl.SSLCertVerificationError) \
+        else 'cut' if isinstance(x, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, http.client.HTTPException, ssl.SSLError, EOFError, zlib.error)) else 'offline'
+    return Refused(code, said=(type(x).__name__ + ' ' + str(x))[:120])
+
+
+# ---- whose turn it is. 2026-12-27 (the owner: "Can't load in 3D right now ... I'm getting on many"): a press on the next piece gave the one before up on the
+# page only. Here its download went on and kept its place, so the piece looked at now stood behind hair nobody looked at any more, until the page's patience
+# was over. Now the piece asked for last goes first; what nobody waits for leaves the line; a running download nobody waits for no longer counts among the
+# THREADS, and stops for the next one when less than half of it is here
+def _here():
+    return False
+
+
+def hung_up(sock):
+    """True when the page has closed this connection: it went on to another piece, nobody waits for the answer."""
+    try:
+        return bool(select.select([sock], [], [], 0)[0]) and sock.recv(1, socket.MSG_PEEK) == b''
+    except (OSError, ValueError):
+        return True
+
+
+class Flight:
+    """One file on its way: who waits for it (each asker's own "gone?"), when it was asked for last, whether it is to stop, whether most of it is here."""
+    def __init__(self, *asks):
+        self.done, self.data, self.err = threading.Event(), None, None
+        self.asks, self.t, self.began, self.stop, self.most, self.once = list(asks), time.monotonic(), 0.0, False, False, False      # once: one try only (HARD)
+
+    def wanted(self):
+        return any(not gone() for gone in list(self.asks))
+
+
+_LINE, _RUN, _WAIT = threading.Condition(), [], []      # the flights that load, and those that wait for a place
+
+
+class _Place:
+    """with _Place(f): one of the places, as soon as it is f's turn. Refused('gone') when nobody waits for f any more."""
+    def __init__(self, f):
+        self.f = f
+
+    def __enter__(self):
+        f = self.f
+        with _LINE:
+            _WAIT.append(f)
+            try:
+                while True:
+                    if not f.wanted():
+                        raise Refused('gone')
+                    if max((x for x in _WAIT if x.wanted()), key=lambda x: x.t, default=None) is f:
+                        spare = [x for x in _RUN if not x.wanted()]
+                        if len(_RUN) - len(spare) < THREADS:
+                            for x in spare:
+                                x.stop = not x.most
+                            if len(_RUN) < MOST:
+                                break
+                    _LINE.wait(0.2)
+            finally:
+                _WAIT.remove(f)
+            f.began, f.stop, f.most = time.monotonic(), False, False
+            _RUN.append(f)
+            _LINE.notify_all()
+
+    def __exit__(self, *_):
+        with _LINE:
+            _RUN.remove(self.f)
+            _LINE.notify_all()
+        return False
+
+
+def _get(src, url, limit, types, f=None, first=TIMEOUT, whole=DEADLINE):
     if _net_off():
         raise Refused('offline')
     if not url.startswith(src['host'] + '/') or '..' in url or '#' in url or '@' in url:
         raise Refused('address', 400)
-    with _SLOTS:
+    f = f or Flight(_here)
+    with _Place(f):
         try:
-            r = OPEN(url, {'User-Agent': AGENT, 'Accept': '*/*', 'Accept-Encoding': 'gzip'}, TIMEOUT)
+            r = OPEN(url, {'User-Agent': AGENT, 'Accept': '*/*', 'Accept-Encoding': 'gzip'}, first)
         except Refused:
             raise
-        except urllib.error.HTTPError as e:
-            raise Refused('missing' if e.code in (404, 410) else 'redirect' if 300 <= e.code < 400 else 'offline')
-        except Exception:
-            raise Refused('offline')
+        except Exception as e:
+            raise _why(e)
         try:
+            try:
+                r.fp.raw._sock.settimeout(TIMEOUT)              # (its first byte is here: from now on the usual wait of one read)
+            except AttributeError:
+                pass
             status = getattr(r, 'status', None) or r.getcode()
             if status != 200:
-                raise Refused('redirect' if 300 <= status < 400 else 'offline')
+                raise _status(status)
             if (r.geturl() if hasattr(r, 'geturl') else url) != url:
                 raise Refused('redirect')
             h = r.headers
@@ -719,14 +838,19 @@ def _get(src, url, limit, types):
             if enc not in ('identity', 'gzip'):
                 raise Refused('encoding')
             z = zlib.decompressobj(16 + zlib.MAX_WBITS) if enc == 'gzip' else None
-            got, size, parts, end = 0, 0, [], time.monotonic() + DEADLINE
+            got, size, parts, end = 0, 0, [], time.monotonic() + whole
             while True:
                 if time.monotonic() > end:
-                    raise Refused('offline')
+                    raise Refused('slow', said='%d KB in %d s' % (got >> 10, whole))
+                if f.stop:
+                    if not f.wanted():
+                        raise Refused('gone')
+                    f.stop = False                              # (somebody asked for it again)
                 chunk = r.read1(1 << 16) if hasattr(r, 'read1') else r.read(1 << 16)
                 if not chunk:
                     break
                 got += len(chunk)
+                f.most = n is not None and got * 2 >= int(n)
                 if got > limit:
                     raise Refused('too_large')
                 if z:
@@ -743,11 +867,13 @@ def _get(src, url, limit, types):
                 if size > limit:
                     raise Refused('too_large')
                 parts.append(rest)
+            if n is not None and got < int(n):
+                raise Refused('cut', said='%d of %s bytes' % (got, n))
             return b''.join(parts)
         except Refused:
             raise
-        except Exception:
-            raise Refused('offline')
+        except Exception as e:
+            raise _why(e)
         finally:
             try:
                 r.close()
@@ -755,13 +881,58 @@ def _get(src, url, limit, types):
                 pass
 
 
+_LATER = {}                                             # host -> until when it asked for quiet
+
+
+def _fetch(src, url, limit, types, f, first=FIRST, whole=DEADLINE):
+    """_get, and again by itself when it was only a moment's trouble (busy, cut, slow), within PATIENCE. A server that said "later" gets its quiet first."""
+    what, end = url[len(src['host']):], time.monotonic() + PATIENCE
+    for n, wait in enumerate((() if f.once else tuple(WAITS)) + (None,), 1):
+        f.began = time.monotonic()
+        if _LATER.get(src['host'], 0) > f.began:
+            raise Refused('busy', said='its server asked for quiet')
+        try:
+            data = _get(src, url, limit, types, f, max(1.0, min(first, end - time.monotonic())), whole)
+            if time.monotonic() - f.began > SLOW:
+                _say('%s: here after %d s, %d KB' % (what, time.monotonic() - f.began, len(data) >> 10))
+            return data
+        except Refused as e:
+            if e.code != 'gone':
+                _say('%s: try %d: %s%s after %.1f s' % (what, n, e.code, ' (%s)' % e.said if e.said else '', time.monotonic() - f.began))
+            if e.wait > 20:                                     # (longer than an ask may wait: nothing is asked from it until then, by nobody)
+                _LATER[src['host']] = time.monotonic() + min(e.wait, HOLD)
+            till = 0 if wait is None or e.wait > 20 or e.code not in ('busy', 'cut', 'slow') else time.monotonic() + max(wait, e.wait)
+            if not till or till + 5 > end:
+                raise
+        while time.monotonic() < till:
+            if not f.wanted():
+                raise Refused('gone')
+            time.sleep(max(0.0, min(0.2, till - time.monotonic())))
+
+
 def _net_off():
     """AXO_MORE_NET=0 (tests): only the PC's own cache and the folder, never a host."""
     return os.environ.get('AXO_MORE_NET', '') == '0'
 
 
+def _unpacked(data):
+    """A .gz of our own place unpacked (at most SHAPE_MAX); what a proxy on the way unpacked already, as it is."""
+    if data[:2] != b'\x1f\x8b':
+        return data
+    try:
+        z = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        out = z.decompress(data, SHAPE_MAX + 1)
+    except zlib.error:
+        raise Refused('bad')
+    if len(out) > SHAPE_MAX:
+        raise Refused('too_large')
+    if not z.eof:
+        raise Refused('cut')
+    return out
+
+
 def _from_dir(src, rel, check, packed):
-    base = os.environ.get(src.get('env') or '') or src.get('path') or ''
+    base = os.environ.get(src.get('env') or '') or src.get('path') or (_ROOT['dir'].parent / src['data'] if src.get('data') and _ROOT['dir'] else '')
     if not base:
         return None
     p = Path(base) / rel
@@ -774,48 +945,69 @@ def _from_dir(src, rel, check, packed):
         return None
 
 
-# one download per file: a second ask for the same file waits for the first one
+# one download per file: a second ask for the same file waits for the first one. gone: this asker's own "gone?" (hung_up), None: it waits to the end
 _FLIGHT, _FLOCK = {}, threading.Lock()
 _BAD = {}                                               # key -> (time, code): a file that could not be had, not asked again for a while
+_FAILED = {}                                            # key -> when it failed last (HARD), also after "Try again"
 BAD_WAIT = 20.0
 
 
-def _once(key, make):
-    with _FLOCK:
-        bad = _BAD.get(key)
-        if bad and time.monotonic() - bad[0] < BAD_WAIT:
-            raise Refused(bad[1])
-        ev = _FLIGHT.get(key)
-        mine = ev is None
+def _once(key, make, gone=None):
+    gone = gone or _here
+    while True:
+        with _FLOCK:
+            bad = _BAD.get(key)
+            if bad and time.monotonic() - bad[0] < BAD_WAIT:
+                raise Refused(bad[1])
+            f = _FLIGHT.get(key)
+            mine = f is None
+            if mine:
+                f = _FLIGHT[key] = Flight()
+                f.once = time.monotonic() - _FAILED.get(key, -HARD) < HARD
+            f.asks.append(gone)
+            f.t = time.monotonic()
         if mine:
-            ev = _FLIGHT[key] = {'e': threading.Event(), 'data': None, 'err': None}
-    if not mine:
-        ev['e'].wait(DEADLINE + TIMEOUT + 5)
-        if ev['data'] is not None:
-            return ev['data']
-        raise Refused(ev['err'] or 'offline')
+            break
+        end = time.monotonic() + PATIENCE + DEADLINE_GEN + TIMEOUT
+        try:
+            while not f.done.wait(0.5):
+                if gone():
+                    raise Refused('gone')
+                if time.monotonic() > end:
+                    raise Refused('slow')
+        finally:
+            with _FLOCK:
+                f.asks.remove(gone)
+        if f.data is not None:
+            return f.data
+        if f.err != 'gone':
+            raise Refused(f.err or 'offline')
+        # (the one who asked first went on to another piece just before this ask, and the download stopped: this one asks for itself)
     try:
-        ev['data'] = make()
+        f.data = make(f)
         with _FLOCK:
             _BAD.pop(key, None)
-        return ev['data']
+            _FAILED.pop(key, None)
+        return f.data
     except Refused as e:
-        ev['err'] = e.code
-        with _FLOCK:
-            _BAD[key] = (time.monotonic(), e.code)
+        f.err = e.code
+        if e.code != 'gone':
+            with _FLOCK:
+                _BAD[key], _FAILED[key] = (time.monotonic(), e.code), time.monotonic()
         raise
-    except Exception:
-        ev['err'] = 'offline'
+    except Exception as e:
+        f.err = 'offline'
+        _say('%s: %s' % (key, repr(e)[:200]))
         with _FLOCK:
             _BAD[key] = (time.monotonic(), 'offline')
         raise Refused('offline')
     finally:
-        ev['e'].set()
         with _FLOCK:
             _FLIGHT.pop(key, None)
+        f.done.set()
 
 
-def shape(name):
+def shape(name, gone=None):
     got = model_of(name)
     if not got:
         raise Refused('unknown', 404)
@@ -824,7 +1016,7 @@ def shape(name):
     if hit is not None and (not two or MARK in hit[:1 << 20]) and (not part or PARTS in hit[:1 << 20]):
         return hit
 
-    def make():
+    def make(f):
         last = 'offline'
         for src in SOURCES:
             if src['kind'] == 'dir':
@@ -833,10 +1025,19 @@ def shape(name):
                     _keep('shape', name, data)
                     return data
                 continue
+            if src['kind'] == 'ours':
+                try:
+                    data = check_glb(slim(_unpacked(_fetch(src, src['host'] + src['shape'].format(n=name), SHAPE_MAX, GZ, f, TIMEOUT)), two, part))
+                except Refused as e:
+                    last = e.code
+                    continue
+                _keep('shape', name, data)
+                return data
             path = src['gen'].format(g='/'.join(map(_quote, g.split('/'))) if g else '', v=7 if HAIR_V.search(g) else 6) if g \
                 else src['shape'].format(m='/'.join(map(_quote, m.split('/'))))
             try:
-                data = check_glb(slim(_get(src, src['host'] + path, SHAPE_MAX, ('model/gltf-binary', 'application/octet-stream')), two, part))
+                data = check_glb(slim(_fetch(src, src['host'] + path, SHAPE_MAX, ('model/gltf-binary', 'application/octet-stream'), f,
+                                             FIRST_GEN if g else FIRST, DEADLINE_GEN if g else DEADLINE), two, part))
             except Refused as e:
                 last = e.code
                 continue
@@ -845,7 +1046,7 @@ def shape(name):
         if hit is not None:                                     # (kept from before the prints and the parts, and no way to the page now: it shows without them)
             return hit
         raise Refused(last)
-    return _once('shape/' + name, make)
+    return _once('shape/' + name, make, gone)
 
 
 _RIG = None
@@ -915,7 +1116,7 @@ def _quote(s):
     return urllib.request.quote(s, safe='')
 
 
-def tex(a, kind):
+def tex(a, kind, gone=None):
     want = (the_list().get('tex') or {}).get(a) if MAP.fullmatch(a or '') else None
     if not want or not (want & (1 if kind == 'p' else 2)):
         raise Refused('unknown', 404)
@@ -924,7 +1125,7 @@ def tex(a, kind):
     if hit is not None:
         return hit
 
-    def make():
+    def make(f):
         last = 'offline'
         for src in SOURCES:
             if src['kind'] == 'dir':
@@ -934,14 +1135,14 @@ def tex(a, kind):
                     return data
                 continue
             try:
-                data = check_webp(_get(src, src['host'] + src['tex'].format(a=a, c='' if kind == 'p' else '&c=' + BASIS), TEX_MAX, ('image/webp',)))
+                data = check_webp(_fetch(src, src['host'] + src['tex'].format(a=a, k=kind, c='' if kind == 'p' else '&c=' + BASIS), TEX_MAX, ('image/webp',), f))
             except Refused as e:
                 last = e.code
                 continue
             _keep('tex', key, data)
             return data
         raise Refused(last)
-    return _once('tex/' + key, make)
+    return _once('tex/' + key, make, gone)
 
 
 def check_png(data):
@@ -953,22 +1154,25 @@ def check_png(data):
     return data
 
 
-def own(name, pic, word='own'):
+def own(name, pic, word='own', gone=None):
     """The colour picture (or, word 'relief', the picture of its folds and seams) a shape's own file names beside it: only a name that very
     file carries, in the extras slim kept. A relief picture of the folder is the small form: the two directions side by side, in grey, as
     WebP; one of a host is the plain picture, answered as PNG, whatever it really is (answer): the page tells the two apart by that."""
     got = model_of(name)
     if not got or got[1]:
         raise Refused('unknown', 404)
-    j, _ = _glb_parts(shape(name))
+    j, _ = _glb_parts(shape(name, gone))
     if pic not in {((m.get('extras') or {}).get(word)) for m in j.get('materials') or []}:
         raise Refused('unknown', 404)
-    key = name + '_' + pic
+    key, small = name + '_' + pic, 'small_' + pic                # small: as the folder has it, one file however many shapes name it (our own place)
+    hit = _kept(word, small, check_webp)
+    if hit is not None:
+        return hit, True
     hit = _kept(word, key, check_png)
     if hit is not None:
         return hit, False
 
-    def make():
+    def make(f):
         last = 'offline'
         for src in SOURCES:
             if word not in src:
@@ -978,19 +1182,27 @@ def own(name, pic, word='own'):
                 if data is not None:
                     return data, True
                 continue
+            if src['kind'] == 'ours':
+                try:
+                    data = check_webp(_fetch(src, src['host'] + src[word].format(p=pic), OWN_MAX, ('image/webp',), f, TIMEOUT))
+                except Refused as e:
+                    last = e.code
+                    continue
+                _keep(word, small, data)
+                return data, True
             try:
-                data = check_png(_get(src, src['host'] + src[word].format(top=_quote(got[0].split('/')[0]), p=pic), OWN_MAX, ('image/png', 'image/webp')))
+                data = check_png(_fetch(src, src['host'] + src[word].format(top=_quote(got[0].split('/')[0]), p=pic), OWN_MAX, ('image/png', 'image/webp'), f))
             except Refused as e:
                 last = e.code
                 continue
             _keep(word, key, data)
             return data, False
         raise Refused(last)
-    return _once(word + '/' + key, make)
+    return _once(word + '/' + key, make, gone)
 
 
-def answer(path, client_ip, headers, data_dir=None):
-    """(status, body bytes, content type) for a GET under /api/stage3d/more/."""
+def answer(path, client_ip, headers, data_dir=None, gone=None):
+    """(status, body bytes, content type) for a GET under /api/stage3d/more/. gone(): the page no longer waits for this answer (hung_up)."""
     def js(code, obj):
         return code, json.dumps(obj, separators=(',', ':')).encode('utf-8'), 'application/json; charset=utf-8'
     if _s3d is None or not _s3d.local_caller(client_ip, headers):
@@ -1012,11 +1224,11 @@ def answer(path, client_ip, headers, data_dir=None):
             the_list()
             return 200, _LIST['raw'], 'application/json; charset=utf-8'
         if m.group(2):
-            return 200, shape(m.group(2)), 'model/gltf-binary'
+            return 200, shape(m.group(2), gone), 'model/gltf-binary'
         if m.group(5):
-            data, small = own(m.group(6), m.group(7), m.group(5))
+            data, small = own(m.group(6), m.group(7), m.group(5), gone)
             return 200, data, 'image/webp' if (small if m.group(5) == 'relief' else data[:4] == b'RIFF') else 'image/png'
-        return 200, tex(m.group(3), m.group(4)), 'image/webp'
+        return 200, tex(m.group(3), m.group(4), gone), 'image/webp'
     except Refused as e:
         return js(e.status, {'error': 'stage3d_' + e.code})
     except Exception:

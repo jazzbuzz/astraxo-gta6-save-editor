@@ -715,7 +715,8 @@ else:
         import stay_on
         from sgx164 import charlooks as CL
         look_out, want_out = want_out, stay_on.order(want_out, [0])[0]
-        recs = lambda x: sorted(CL.worn_state(money._load(x)[1][[e[0] for e in money._load(x)[0]].index(P.SEC)], 'lucia')['cache'][1])  # noqa: E731
+        # (without the empty places: since 2026-12-27 the pieces use those of the glasses too, so fewer stay empty)
+        recs = lambda x: sorted(e for e in CL.worn_state(money._load(x)[1][[e[0] for e in money._load(x)[0]].index(P.SEC)], 'lucia')['cache'][1] if e != CL.EMPTY_ENTRY)  # noqa: E731
         check(P.read(want_out)[0]['on'] and P.read(want_out)[0]['have'] == P.read(look_out)[0]['have'] and recs(want_out) == recs(look_out)
               and ped(want_out, 1) == ped(look_out, 1) and stay_on.order(want_out, [0]) == (want_out, []),
               '2.2.0: the look in the order that stays: still on, the same drawing records, Jason as he was, and the same again changes nothing')

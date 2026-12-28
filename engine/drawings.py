@@ -30,6 +30,7 @@ import struct
 import threading
 import zlib
 
+import customs
 import others_data
 
 MAGIC = b'AXODRAW1'
@@ -136,7 +137,8 @@ def _hex(kit):
 
 
 def has(kit):
-    return _hex(kit) in _open()['at']
+    k = _hex(kit)
+    return k in _open()['at'] or bool(k) and customs.has(k)      # (2026-12-28: a piece made of others, engine/customs.py: its record is put together when it is asked for)
 
 
 def kits():
@@ -147,12 +149,16 @@ def kits():
 
 
 def record(kit):
-    at = _open()['at'].get(_hex(kit))
-    return _group(at[0])[at[1]] if at else None
+    k = _hex(kit)
+    at = _open()['at'].get(k)
+    return _group(at[0])[at[1]] if at else customs.record(k) if k else None
 
 
 def place(kit):
-    p = _open()['place'].get(_hex(kit), '')
+    k = _hex(kit)
+    p = _open()['place'].get(k)
+    if p is None:
+        return customs.place(k) if k else ''
     return '' if p == '00000000' else p
 
 

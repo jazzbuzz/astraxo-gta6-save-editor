@@ -46,7 +46,7 @@
       (document.head || document.documentElement).append(s); return p;
     } catch { return null; /* a page without it: plain cloth */ }
   }
-  const printsIn = script('Stage3DPrints', 'stage3d-prints.js'), partsIn = script('Stage3DParts', 'stage3d-parts.js');
+  const printsIn = script('Stage3DPrints', 'stage3d-prints.js'), partsIn = script('Stage3DParts', 'stage3d-parts.js'), clothIn = script('Stage3DCloth', 'stage3d-cloth.js');      // (2026-12-28 the cloths of the customs)
   const listOf = async (name, inn) => { try { await inn; return await window[name]?.ready?.(); } catch { return false; } };
   const prints = () => Promise.all([listOf('Stage3DPrints', printsIn), listOf('Stage3DParts', partsIn)]);
   const coloursOf = (id, n) => { try { return window.Stage3DParts?.of?.(id, n) || ''; } catch { return ''; } };
@@ -123,7 +123,8 @@
       whole: String(info.cat || '').toLowerCase() === '8821ab7c' || (String(info.cat || '').toLowerCase() === 'ac82ad6b' && ANIMAL.test(n)), cat: String(info.cat || '').toLowerCase()};
     if (more.cat === '378ad10c' && !ANIMAL.test(n)) more.slot = 'head';
     if (printOf(id)) more.print = id;
-    if (!a) { const p = coloursOf(id, n); if (p) more.parts = p; }      // (2026-12-25 its sole, belt, collar ... each in its colour; a piece with a picture of its own has them in it)
+    if (typeof info.cloth === 'string' && /^c\d{1,4}$/.test(info.cloth)) more.cloth = info.cloth;      // (2026-12-28 a custom of a cloth: each part has its own look, ui/stage3d-cloth.js)
+    else if (!a) { const p = coloursOf(id, n); if (p) more.parts = p; }      // (2026-12-25 its sole, belt, collar ... each in its colour; a piece with a picture of its own has them in it)
     // an eye card (the place Eyes): its own balls, each moved into the figure's socket (its picture on our own eyes came out black: another
     // layout); the figure's own eyes are hidden meanwhile
     if (more.cat === 'ea24b45e' && !ANIMAL.test(n)) { more.animalEyes = true; more.place = 'head'; }   // a face of the list (its own picture on a head shape): it takes the figure's head's place
@@ -143,7 +144,7 @@
   }
   // a shape's file: Save Garage's when it has this very mesh (shapes[n][7]), else the list's own ('more:')
   function srcOf(n, more, who) {
-    const x = doc.shapes[n], sg = x && x[7] && !more.parts && window.Stage3D && window.Stage3D._sgMesh ? window.Stage3D._sgMesh(x[7], who) : null, tag = '#' + key(more);
+    const x = doc.shapes[n], sg = x && x[7] && !more.parts && !more.cloth && window.Stage3D && window.Stage3D._sgMesh ? window.Stage3D._sgMesh(x[7], who) : null, tag = '#' + key(more);
     if (sg && sg.src && sg.src.web && sg.src.web.file) { more.sg = true; return {web: {file: sg.src.web.file + tag, bytes: 0}, hd: sg.src.hd && sg.src.hd.file ? {file: sg.src.hd.file + tag, bytes: 0} : null}; }
     return {web: {file: 'more:' + n + tag, bytes: 0}, hd: null};
   }
@@ -504,7 +505,7 @@
     }
     return [...cut];
   }
-  function key(more) { return more ? [more.n, more.a, more.cs || '', more.col || '', ...(more.print ? [printOf(more.print)] : []), ...(more.parts ? ['parts', more.parts] : [])].join('.') : ''; }
+  function key(more) { return more ? [more.n, more.a, more.cs || '', more.col || '', ...(more.print ? [printOf(more.print)] : []), ...(more.parts ? ['parts', more.parts] : []), ...(more.cloth ? ['cloth', more.cloth] : [])].join('.') : ''; }
 
   // ---- the colour pictures: a plain one as it is; the basis one (red, green and blue at half strength: each colour's share) coloured here
   const pics = new Map(), PICS_MAX = 24;           // url key -> Promise<ImageBitmap | canvas>
@@ -721,7 +722,7 @@
     try { img = await picture(more); } catch { img = null; }
     if (img && (more.slot === 'face' || more.slot === 'head') && !more.headSwap) more.tone = skinOf(img);
     // (2026-12-25 one hat of 153 pieces without a picture of their own: the black fur hat's file has the blue one's picture; its colour is known, black)
-    if (!img && !more.gen && !(more.col && /^hatbucket_fr1_007_/.test(more.n))) {      // the file's own colour picture goes before a plain colour: the card's picture shows it
+    if (!img && !more.gen && !more.cloth && !(more.col && /^hatbucket_fr1_007_/.test(more.n))) {      // the file's own colour picture goes before a plain colour: the card's picture shows it
       let pic = '';
       obj.traverse(o => { if (!pic && o.isMesh) for (const m of [].concat(o.material || [])) if (m && m.userData && /^[0-9a-f]{16}$/.test(String(m.userData.own || ''))) pic = m.userData.own; });
       if (pic) { try { img = await ownPicture(more.n, pic); } catch { img = null; } }
@@ -792,10 +793,11 @@
       // these files carry no regions (Save Garage's COLOR_1; their _COLOR0 is another colour, checked on the jeans both have): the viewer's
       // layer rule leaves the piece whole, and its own hides still take away the body's skin under it
       const g = o.geometry;
-      if (g && g.getAttribute('_color0') && !more.parts) g.deleteAttribute('_color0');
+      if (g && g.getAttribute('_color0') && !more.parts && !more.cloth) g.deleteAttribute('_color0');
       if (g && more.ef && g.getAttribute('position')) { g.translate(0, 0, more.ef / 1000); }   // a face's eyes: moved forward as its list says (mm)
     }
     if (more.parts) { try { window.Stage3DParts.paint(THREE, obj, more.parts); } catch (e) { try { console.warn('3D parts:', e); } catch { /* no console */ } } for (const o of meshes) o.geometry?.deleteAttribute?.('_color0'); }      // (the marks of the parts have done their work)
+    if (more.cloth) { try { await clothIn; await window.Stage3DCloth.lay(THREE, obj, more.cloth); } catch (e) { try { console.warn('3D cloth:', e); } catch { /* no console */ } } for (const o of meshes) o.geometry?.deleteAttribute?.('_color0'); }
     if (more.print) { try { await window.Stage3DPrints.lay(THREE, obj, more.print); } catch (e) { try { console.warn('3D print:', e); } catch { /* no console */ } } }      // (its print on the cloth: a print that can't be drawn never keeps a piece away)
     return !(signal && signal.aborted);
   }

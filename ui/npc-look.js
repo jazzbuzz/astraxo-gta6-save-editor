@@ -7,13 +7,13 @@
 //   NpcLook.build(A, h, n) -> html of the column, or undefined: while the big lists (window.NpcData) are not here, today's column is drawn as it was
 //   NpcLook.after(root, h), .key(event, h) (Ctrl+Z / Ctrl+Y), .action(name, el, h) (nll...), .input(el, h) (nl-l-...)
 // Its parts: the title with Undo, Redo, Clear; how many pieces are on; Keep it on (h.keepNote, while nothing is picked); In-game checks; Stop using NPC; hair colour (Mine, four quick ones, More
-// colours); eye colour (Mine, the colours, a dashed ring when they were made for another face, Glow on the figure only, demon eyes); Skin; the tattoo
+// colours); Modded pieces (the room left for them, 2026-12-28); eye colour (Mine, the colours, a dashed ring when they were made for another face, Glow on the figure only, demon eyes); Skin; the tattoo
 // preview while the tattoos are open; a card for every piece (its exact picture with its credit, place, name, code / state, where it is from, all
 // its versions, Compare IDs, the style arrows, the colour dots, lock, remove, favourite, Try NPC, Copy code: only our own XO codes, notes); the pieces
 // "Not checked yet" (look.raw: looked at, never written); what is worn besides; how it stands, the Review and Keep in My looks (the api's foot).
 (() => {
   const HEX8 = /^[0-9a-f]{8}$/, BASE = '44e21c90', QUICK = 4, MOST = 24;
-  const S = {allHair:false, demon:false, last:'hair', msg:null, made:null};
+  const S = {allHair:false, demon:false, last:'hair', msg:null, made:null, room:false};
   const D = () => window.NpcData || null, P = () => window.NpcPlaces || null, W = () => window.NpcWindows || null, F = () => window.NpcEditor?.fig || null;
   const win = name => !!W()?._pages?.has?.(name);
   const api = () => window.LookBuilder?.api || null;
@@ -31,6 +31,29 @@
     if (win('checks')) out.push(btn(h, 'lkb-btn small nll-tool', 'nllChecks', `${h.icon('check')}<span>${e(t(h, 'nllChecks'))}</span>`, ' id="nll-checks"', t(h, 'nllChecksTip')));
     if (look.face) out.push(btn(h, 'lkb-btn small nll-tool', 'nllStop', `${h.icon('x')}<span>${e(t(h, 'nllStop'))}</span>`, ` id="nll-stop"${off ? ' disabled' : ''}`, t(h, 'nllStopTip')));
     return out.length ? `<div class="nll-tools" id="nll-tools">${out.join('')}</div>` : '';
+  }
+  // 2026-12-28 MODDED PIECES (Trial; the owner: "special pieces ... it should fit, room for ... take out ... maybe this will help our tool"): how many pieces the game does not sell this
+  // character can keep, what takes the room, and Take off. The engine counts by its own rule (stay_on.py room): of this very draft a moment after the last change (h.places: the quiet
+  // check's answer), of the save as it is while nothing is picked (outfit_studio's wear.room). Nothing is counted here; what was just taken off leaves the list at once
+  function roomBox(A, h, n, off) {
+    const q = h.places?.(n) || null, R = q?.row || A.S.wear[n]?.d?.wear?.room; if (!R || !(R.max > 0) || !Array.isArray(R.list)) return '';
+    const e = h.esc, may = new Map(A.worn(h, n).all.map(x=>[x.id, !x.keep])), wait = q?.now === false;
+    // (while the engine still counts: clothes that are not on any more leave the list at once; a part of the face or skin has its role and stays)
+    const list = R.list.filter(x=>!wait || may.has(x.kit) || x.what !== 'worn' || !!x.role), used = wait ? list.length : R.used; if (!used) return '';
+    const over = Math.max(0, used - R.max), free = Math.max(0, R.max - used), loose = over || wait ? 0 : list.filter(x=>!x.stays).length;   // loose: a save as it is, made so by another tool or an older version: a bad place, though there is room
+    const said = x => h.placeSaid?.(x) || t(h, 'pcLateClothes'), nameOf = x => { const a = A.about(h, n, x.kit), own = a.name !== x.kit.toUpperCase() ? A.full(a) : ''; return own && !A.ADULT.test(own) ? own : said(x); };
+    // the pieces that can come off, one by one; the rest (its face, hair, skin ..., what only a saved outfit has) in one line each, in plain words
+    const line = (name, small, goes, more = '') => `<li class="nll-rrow${goes ? ' goes' : ''}"><span class="nll-rtext"><b>${e(name)}</b>${small ? `<small>${e(small)}</small>` : ''}${goes ? `<small class="nll-rgoes">${e(t(h, 'nllRoomGoes'))}</small>` : ''}</span>${more}</li>`;
+    const stays = x => !!x.stays || wait, mine = list.filter(x=>HEX8.test(x.kit || '') && may.get(x.kit)), rest = list.filter(x=>!mine.includes(x));
+    const rows = () => mine.map(x=>line(nameOf(x), '', !stays(x), btn(h, 'lkb-btn small', 'lkbTakeOff', e(t(h, 'wnTake')), ` data-id="${e(x.kit)}" aria-label="${e(`${t(h, 'wnTake')}: ${nameOf(x)}`)}"${off ? ' disabled' : ''}`))).join('')
+      + [['nllRoomLook', x=>x.what !== 'saved'], ['nllRoomSaved', x=>x.what === 'saved']].flatMap(([word, is])=>[true, false].map(ok=>[word, ok, rest.filter(x=>is(x) && stays(x) === ok)])).filter(x=>x[2].length)
+        .map(([word, ok, xs])=>line(`${t(h, word)} (${xs.length})`, [...new Set(xs.map(said))].join(', '), !ok)).join('');
+    const say = over ? t(h, 'nllRoomOver', {n:over}) : loose ? t(h, 'nllRoomLoose', {n:loose}) : free ? t(h, 'nllRoomLeft', {n:free}) : t(h, 'nllRoomFull');
+    return `<section class="nll-room${over || loose ? ' many' : ''}${wait ? ' wait' : ''}" id="nll-room" aria-label="${e(t(h, 'nllRoom'))}"><div class="nll-rhead"><b>${e(t(h, 'nllRoom'))}</b><span class="nll-rnum" id="nll-rnum">${e(t(h, 'nllRoomOf', {n:used, max:R.max}))}</span>`
+      + (loose ? '' : `<span class="nll-rbadge" id="nll-rbadge" role="status">${h.icon(wait ? 'refresh' : over ? 'alert' : 'check')}<span>${e(t(h, wait ? 'nllRoomWait' : over ? 'nllRoomMany' : 'nllRoomFits'))}</span></span>`) + '</div>'
+      + `<div class="nll-rbar" aria-hidden="true"><i style="--w:${Math.min(100, Math.round(used / R.max * 100))}%"></i></div>`
+      + `<div class="nll-rline"><small>${e(say)}</small>${btn(h, 'nll-more', 'nllRoom', e(t(h, S.room ? 'nllRoomHide' : 'nllRoomShow')), ` id="nll-roombtn" aria-expanded="${S.room}" aria-controls="nll-roomlist"`)}</div>`
+      + (S.room ? `<ul class="nll-rlist" id="nll-roomlist">${rows()}</ul><small class="nll-quiet">${e(t(h, 'nllRoomNote'))}</small>` : '') + '</section>';
   }
   // 2026-12-24 the hair colour a person of the big list has in the game, as a dot of its own beside Mine
   const theirColour = (h, look) => { const k = (look.person?.cols || []).find(x=>x[2] === '83bc550a'), t = k && window.NpcData?.parts?.(h)?.hues?.[k[0]]; return !t ? '#5a4330' : t[1] ? `linear-gradient(135deg,${t[0]} 50%,${t[1]} 50%)` : t[0]; };
@@ -201,7 +224,7 @@
     const said = S.msg && S.msg.n === n && S.msg.at === A.S.hist[n].length ? `<p class="lkb-msg ok nll-say" id="nll-say" role="status">${e(S.msg.text)}</p>` : '';
     return `<div class="lkb-buildhead nll-head"><h3>${e(A.w('yours'))}</h3><div class="lkb-headacts"><button type="button" class="lkb-btn small" id="lkb-undo" data-action="lkbUndo" title="${e(t(h, 'nllKeyUndo'))}"${off || !A.S.hist[n].length ? ' disabled' : ''}>${e(A.w('undo'))}</button>`
       + `<button type="button" class="lkb-btn small" id="lkb-redo" data-action="lkbRedo" title="${e(t(h, 'nllKeyRedo'))}"${off || !A.S.redo[n].length ? ' disabled' : ''}>${e(A.w('redo'))}</button><button type="button" class="lkb-btn small" id="lkb-clear" data-action="nllClear"${off || !any ? ' disabled' : ''}>${e(A.w('clear'))}</button></div></div>`
-      + `<p class="lkb-count nll-count" id="nll-count">${e(count)}</p>${any ? '' : h.keepNote?.(n) || ''}${said}${tools(A, h, n, off)}<div class="nll-looks" id="nll-looks">${hairRows(A, h, n, off)}${eyeRow(A, h, n, off)}${skinLine(A, h, n)}</div>${ink}${tatCard(A, h)}`
+      + `<p class="lkb-count nll-count" id="nll-count">${e(count)}</p>${any ? '' : h.keepNote?.(n) || ''}${said}${tools(A, h, n, off)}${roomBox(A, h, n, off)}<div class="nll-looks" id="nll-looks">${hairRows(A, h, n, off)}${eyeRow(A, h, n, off)}${skinLine(A, h, n)}</div>${ink}${tatCard(A, h)}`
       + `<ul class="lkb-picks nll-picks" id="lkb-picks">${[...R, ...X].map((r, i)=>card(A, h, n, r, i, off)).join('')}</ul>${A.wearing(h, n)}${one}`
       + `<div class="lkb-foot" id="lkb-foot">${A.foot(h, n, any, off)}</div>`;
   }
@@ -222,6 +245,7 @@
       case 'nllChecks': W()?.open?.(h, 'checks'); return true;
       case 'nllColours': W()?.open?.(h, 'colours', d.kind || 'colour'); return true;
       case 'nllAllHair': S.allHair = !S.allHair; redraw(h); return true;
+      case 'nllRoom': S.room = !S.room; redraw(h); return true;   // 2026-12-28 the list of the box "Modded pieces"
       case 'nllDemon': S.demon = !S.demon; redraw(h); return true;
       case 'nllGlow': { const g = F(); if (typeof g?.eyeGlow === 'function') g.eyeGlow(!g.state?.()?.eyeGlow); redraw(h); return true; }
       case 'nllTats': W()?.open?.(h, 'tattoos'); return true;
@@ -275,5 +299,5 @@
   function after(root, h) {
     const A = api(); if (A && A.S.slot && !String(A.S.slot).startsWith('tt:')) S.last = A.S.slot;
   }
-  window.NpcLook = Object.freeze({build, action, input, key, after, verMenu, _state:S});
+  window.NpcLook = Object.freeze({build, action, input, key, after, verMenu, roomBox, _state:S});
 })();

@@ -322,6 +322,29 @@ module.exports = async function studioFaceChecks({createHarness, check, Element,
     check(/, ver = x\.why \? '' : window\.NpcLook\?\.verMenu\?\.\(h, n, x\.id, x\.state, i\)/.test(read('look-builder.js')), 'Versions: the rows of “… wears now” have the list too (a piece taken off: none)');
     sb.NpcData = pd; sb.NpcPlaces = pp; }
 
+  // ---- 10. 2026-12-28 the box "Modded pieces" (ui/npc-look.js; the owner: "it should fit, room for ... take out"): the engine's numbers, what takes the room, Take off
+  { const X = await make(), sb = X.sb, vm = require('vm'), K = k => 'aa00000' + k;
+    for (const f of ['npc-look.locales.js', 'npc-look.js']) if (!sb.NpcLook) new vm.Script(read(f), {filename:f}).runInContext(sb);
+    const NL = sb.NpcLook, U = sb.UI_COPY.en, on = [{id:K(1)}, {id:K(2)}, {id:K(3), keep:true}], names = {[K(1)]:'Red hat', [K(2)]:'Lace bra'}; let Q = null, worn = on;
+    const h = {...X.S.h, places:()=>Q, placeSaid:x=>({hair:'Hair', teeth:'Teeth'}[x.role] || 'clothes')}, A = {S:{wear:[{d:{wear:{room:null}}}, null]}, ADULT:/bra\b/i, worn:()=>({all:worn}), about:(hh, n, id)=>({name:names[id] || id.toUpperCase()}), full:a=>a.name};
+    const row = (k, what, stays = true, role = '') => ({kit:K(k), what, stays, role}), box = (n = 0) => NL.roomBox(A, h, n, false), count = (s, x) => s.split(x).length - 1, R = (max, list) => ({inv:0, max, used:list.length, free:Math.max(0, max - list.length), late:list.filter(x=>!x.stays).length, list});
+    const base = [row(1, 'worn'), row(2, 'worn'), row(3, 'worn', true, 'hair'), row(4, 'look', true, 'teeth'), row(5, 'look', true, 'teeth')];
+    const none = [box(), box(1)]; A.S.wear[0].d.wear.room = R(18, []); none.push(box());
+    check(none.join('|') === '||', 'Modded pieces: no box before the numbers are here, and none without such a piece', none);
+    A.S.wear[0].d.wear.room = R(18, base); NL._state.room = false; const shut = box();
+    check(shut.includes('>5 of 18<') && shut.includes(U.nllRoomFits) && shut.includes('Room for 13 more.') && shut.includes('--w:28%') && /id="nll-roombtn" aria-expanded="false"/.test(shut) && !shut.includes('nll-rrow'), 'Modded pieces: the room of the save as it is, the list shut', shut);
+    NL.action('nllRoom', {dataset:{}}, h); const open = box();
+    check(count(open, 'data-action="lkbTakeOff"') === 2 && open.indexOf(`data-id="${K(1)}"`) < open.indexOf(`data-id="${K(2)}"`) && open.includes('<b>Red hat</b>') && !open.includes('Lace bra') && open.includes('<b>Part of the look (3)</b><small>Hair, Teeth</small>') && !open.includes('nll-rrow goes') && open.includes(U.nllRoomNote),
+      'Modded pieces: the list: Take off for each piece that can come off, the face and hair in one line, no adult name', open);
+    Q = {row:R(3, [row(1, 'worn'), row(3, 'worn', true, 'hair'), row(4, 'look', true, 'teeth'), row(2, 'worn', false), row(6, 'saved', false)]), now:true}; const many = box();
+    check(many.includes('nll-room many') && many.includes('>5 of 3<') && many.includes(U.nllRoomMany) && many.includes('2 too many.') && count(many, 'nll-rrow goes') === 2 && count(many, U.nllRoomGoes) === 2 && many.includes('<b>In a saved outfit (1)</b>') && many.includes('--w:100%'), 'Modded pieces: too many: how many, and which ones come off', many);
+    Q = {row:R(5, base), now:true}; const full = box(); check(full.includes(U.nllRoomFull) && full.includes(U.nllRoomFits), 'Modded pieces: full, and still all of them stay', full);
+    Q = {row:R(9, [row(1, 'worn'), row(2, 'worn', false), row(4, 'look', false, 'teeth')]), now:true}; const loose = box();
+    check(loose.includes('2 sit in a bad place') && loose.includes('nll-room many') && !loose.includes(U.nllRoomFits) && !loose.includes(U.nllRoomMany) && count(loose, U.nllRoomGoes) === 2, 'Modded pieces: room is left, but some sit where the game drops them: never "Fits"', loose);
+    Q = {row:R(5, base), now:true}; worn = on.slice(1); Q = {row:Q.row, now:false}; const wait = box();
+    check(wait.includes('nll-room wait') && wait.includes(U.nllRoomWait) && wait.includes('>4 of 5<') && !wait.includes(K(1)) && !wait.includes('Red hat') && wait.includes('<b>Part of the look (3)</b><small>Hair, Teeth</small>') && count(wait, 'data-action="lkbTakeOff"') === 1, 'Modded pieces: a piece just taken off leaves the list at once, while the engine still counts', wait);
+    NL.action('nllRoom', {dataset:{}}, h); check(!box().includes('nll-rrow'), 'Modded pieces: Hide the list'); }
+
   // ---- 8. words in ten languages, and the styles
   { const X = await make(), U = X.sb.UI_COPY, LB = X.LB, EN = LB.words('en'), marks = s => [...String(s).matchAll(/\{(\w+)\}/g)].map(m=>m[1]).sort().join();
     const mine = ['tatAllOff', 'tatAllDone', 's_faces', 'camLock', 'camLocked', 'camLockTip', 'noFig', 'noFigHair', 'personBack', 'personOut', 'facesNote', 'facesBody'], page = ['wnMenu', 'wnMenuBtn', 'wnG_face', 'lbxS_masks', 'lbxS_hats', 'csC_hats', 'csH_face', 'csH_hats'];

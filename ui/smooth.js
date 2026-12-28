@@ -26,7 +26,7 @@
   }
 
   // the lists of the pages (they only read the save), and the asks that change something: after one of those nothing read before is given out
-  const READS = new Set(['all_parts','look_parts','outfit_studio','cosmetics','animals','barber','tattoos','all_people','all_outfits','all_pics','catalog','maskwheel','wardrobe_list','npcwear','pocket','completion','trophies','player','radio']);
+  const READS = new Set(['all_parts','all_customs','look_parts','outfit_studio','cosmetics','animals','barber','tattoos','all_people','all_outfits','all_pics','catalog','maskwheel','wardrobe_list','npcwear','pocket','completion','trophies','player','radio']);
   const CHANGES = /patch|restore|upload|download|swap|undo|open|save|folder|library|delete|remove|import|console|pair|user|test|mode/, ASKED = /^(state|ping|log|poll)/, TWICE = new Set(['outfit_studio']);      // (Custom Build and the Outfits page both read that one)
   function reader({on, stamp, plan, after}) {
     const kept = new Map(), asked = new Set(), used = new Set(), key = (action, body) => action + ' ' + JSON.stringify(body); let t = 0, busy = false, done = '', all = false, touched = 0;

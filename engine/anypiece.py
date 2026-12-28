@@ -935,7 +935,7 @@ def _tokens(R, t):
                 state = None                             # '· 0x<next id>' in a list joined with dots: the next piece, not a state
             if state:
                 skip = sa.end()
-            if s.isdigit() and not _known(h) and int(h, 16) not in D['hash'] and not _is_part(h) and not _on_list(h):
+            if s.isdigit() and not _known(h) and int(h, 16) not in D['hash'] and not _is_part(h) and (not _on_list(h) or _custom(h) and _is_number(s)):      # (2026-12-28: a custom is the last thing 8 digits can be)
                 _number(R, at, s, m.end())               # 8 digits that are no id we know: maybe a number
             else:
                 _one_hex(R, at, s, h, state, end)
@@ -955,6 +955,19 @@ def _tokens(R, t):
                     R.add(at, 'model', s, model=next((x['name'] for x in ms if x['plain']), ms[0]['name']))
 
 
+def _custom(h):
+    """2026-12-28 a piece made of others (engine/customs.py): it has no name of its own anywhere else"""
+    import allparts
+    return bool((allparts.piece(h) or {}).get('custom'))
+
+
+def _is_number(s):
+    """8 digits that are, as a plain number, an id or a file hash our lists know"""
+    v = int(s)
+    h = '%08x' % v
+    return v in _data()['hash'] or _known(h) or _list_known(h) and not _custom(h)
+
+
 def _number(R, at, s, end=None):
     """A plain number (also a signed 32-bit one): an item id or a file hash that our lists know, else nothing."""
     D = _data()
@@ -962,7 +975,7 @@ def _number(R, at, s, end=None):
     if not -0x80000000 <= v <= 0xffffffff or v == 0:
         return
     h = '%08x' % (v & 0xffffffff)
-    if _known(h) or _list_known(h):                       # (2026-12-26: the big list's too: 5,636 pieces only it has gave no answer as a number)
+    if _known(h) or _list_known(h) and not _custom(h):    # (2026-12-26: the big list's too: 5,636 pieces only it has gave no answer as a number; 2026-12-28: a custom is only told by its hex digits)
         R.add(at, 'number', s, h=h, end=end)
     elif v & 0xffffffff in D['hash']:
         R.add(at, 'number', s, model=D['hash'][v & 0xffffffff][1])

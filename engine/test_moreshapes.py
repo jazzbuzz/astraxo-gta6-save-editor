@@ -8,6 +8,7 @@ import io
 import json
 import os
 import shutil
+import socket
 import struct
 import sys
 import tempfile
@@ -127,6 +128,13 @@ def fake(url, headers, timeout):
     return Answer(url, glb(uri=True), 'model/gltf-binary', gz=True)
 
 
+# a host of the kind 'https' (a page that makes the files when they are asked for) is tested with a made-up address: since 2026-12-28 the program has only its own place
+# ('ours', PART ours at the end), but a source of either kind can be written into SOURCES
+OURS, HOST = M.SOURCES[1], {'kind': 'https', 'host': 'https://build.example.test', 'shape': '/ex/{m}/model.glb', 'gen': '/gen/{g}.glb?v={v}', 'tex': '/tex/{a}?s=512{c}',
+                            'own': '/ex/{top}/textures/ttpf/{p}.png', 'relief': '/ex/{top}/textures/ttpf/{p}.png'}
+M.SOURCES[1] = HOST
+LINE_N = M.THREADS, M.MOST                         # (the line of the downloads is tested with small numbers: its rule is the same for any)
+M.THREADS, M.MOST = 3, 4
 M.OPEN = fake
 M.BAD_WAIT = 0.0
 os.environ.pop('AXO_MORE_DIR', None)
@@ -225,12 +233,12 @@ try:
     SEEN.clear()
     code, body, ctype = M.answer('/api/stage3d/more/shape/' + NAMES[0], '127.0.0.1', OK_H, tmp)
     check(code == 200 and ctype == 'model/gltf-binary' and body[:4] == b'glTF', 'a shape answered', (code, body[:60]))
-    check(len(SEEN) == 1 and SEEN[0][0].startswith('https://build.xenoking.com/ex/') and SEEN[0][0].endswith('/model.glb'), 'one request to the fixed host', SEEN)
+    check(len(SEEN) == 1 and SEEN[0][0].startswith('https://build.example.test/ex/') and SEEN[0][0].endswith('/model.glb'), 'one request to the fixed host', SEEN)
     h = SEEN[0][1]
     check(h.get('Accept-Encoding') == 'gzip' and set(h) <= {'User-Agent', 'Accept', 'Accept-Encoding'} and 'Cookie' not in h, 'gzip asked, no cookie, no referrer', h)
     j = json.loads(body[20:20 + struct.unpack_from('<I', body, 12)[0]])
     attrs = j['meshes'][0]['primitives'][0]['attributes']
-    check(set(attrs) == {'POSITION', 'NORMAL', 'TEXCOORD_0'}, 'only the attributes drawn stay', attrs)
+    check(set(attrs) == {'POSITION', 'NORMAL', 'TEXCOORD_0'} | ({'_COLOR0'} if NAMES[0] in M._marks() else set()), 'only the attributes drawn stay (2026-12-28: a shape the customs use keeps the marks of its parts, too)', attrs)
     check('images' not in j and 'normalTexture' not in j['materials'][0], 'pictures outside the file left out', j.get('images'))
     check(len(body) < len(glb(uri=True)), 'slim: smaller', (len(body), len(glb(uri=True))))
     kept = tmp / M.FOLDER / 'shape' / (NAMES[0] + '.gz')
@@ -307,6 +315,281 @@ try:
     code, b, _ = M.answer('/api/stage3d/more/tex/%s/b' % TEXB, '127.0.0.1', OK_H, tmp)
     check(code == 200 and SEEN[0][0].endswith('&c=' + M.BASIS), 'a basis picture', SEEN[:1])
 
+    # ---- 2026-12-27 a slow or busy host (the owner: "Can't load in 3D right now ... I'm getting on many"): asked again by itself, its real reason in the log
+    fresh = iter([n for n, x in sorted(DOC['shapes'].items()) if not x[2]][500:])      # (names the checks after this one don't use)
+    plan, asked, lines = [], [], []
+
+    def host(url, headers, timeout):
+        with LOCK:
+            asked.append((url, timeout))
+            x = plan.pop(0) if plan else None
+        if isinstance(x, BaseException):
+            raise x
+        return x(url) if x else fake(url, headers, timeout)
+
+    def ask(name, **k):
+        asked.clear()
+        code, b, _ = M.answer('/api/stage3d/more/shape/' + name, '127.0.0.1', OK_H, tmp, **k)
+        return code, (json.loads(b).get('error') if code != 200 else ''), len(asked)
+
+    def http(n, **h):
+        return urllib.error.HTTPError('https://x', n, 'x', h, None)
+
+    def halved(url):                                         # the line breaks in the middle
+        a = Answer(url, glb(), 'model/gltf-binary')
+        a._b = io.BytesIO(a._b.getvalue()[:900])
+        return a
+    NET.update(mode='ok', delay=0.0)
+    M.OPEN, M.LOG, waits, M.WAITS = host, lines.append, M.WAITS, (0.01, 0.02)
+    check(waits == (1.0, 4.0) and M.PATIENCE < 150 and M.FIRST_GEN < M.PATIENCE, 'all tries of one ask end before the page stops waiting (150 s)', (waits, M.PATIENCE))
+    for what, first in (('HTTP 503, then 429', [http(503), http(429)]), ('no answer in time', [TimeoutError()]), ('no answer in time, as urllib says it', [urllib.error.URLError(TimeoutError())]),
+                        ('the line broke', [ConnectionResetError()]), ('half a file', [halved])):
+        plan[:] = first
+        got = ask(next(fresh))
+        check(got == (200, '', len(first) + 1), 'a moment of trouble (%s): asked again by itself, the piece is here' % what, got)
+    for what, first, want in (('busy for good', [http(502)] * 3, (502, 'stage3d_busy', 3)), ('too slow for good', [TimeoutError()] * 3, (502, 'stage3d_slow', 3)), ('its site says no', [http(403)], (502, 'stage3d_denied', 1)),
+                              ('no such file', [http(404)], (502, 'stage3d_missing', 1)), ('no internet', [OSError('no network')], (502, 'stage3d_offline', 1))):
+        plan[:] = first
+        got = ask(next(fresh))
+        check(got == want, 'trouble that stays (%s): %s after %d ask(s)' % (what, want[1], want[2]), got)
+    plan[:], t0 = [http(429, **{'Retry-After': '1'})], time.monotonic()
+    check(ask(next(fresh))[0] == 200 and time.monotonic() - t0 >= 0.95, 'its site says when to come again: waited for', time.monotonic() - t0)
+    # many users and a busy server: a file that just failed gets one try an ask, not three; "come again in ten minutes" is quiet for everything of that server, a minute at most
+    n = next(fresh)
+    plan[:] = [http(503)] * 3
+    first = ask(n)
+    M.answer('/api/stage3d/more/again', '127.0.0.1', OK_H, tmp)
+    plan[:] = [http(503)] * 3
+    second = ask(n)
+    M._FAILED['shape/' + n] -= M.HARD
+    plan[:] = [http(503)] * 3
+    check((first, second, ask(n)) == ((502, 'stage3d_busy', 3), (502, 'stage3d_busy', 1), (502, 'stage3d_busy', 3)), 'a server that stays busy is asked less and less', (first, second))
+    plan[:] = []
+    check(ask(n) == (200, '', 1) and 'shape/' + n not in M._FAILED, 'well again: the piece is here, and nothing is held against it')
+    plan[:] = [http(429, **{'Retry-After': '600'})]
+    got = [ask(next(fresh)), ask(next(fresh))]
+    quiet = M._LATER[M.SOURCES[1]['host']] - time.monotonic()
+    check(got == [(502, 'stage3d_busy', 1), (502, 'stage3d_busy', 0)] and 50 < quiet <= M.HOLD == 60, 'its server wants quiet: nothing is asked for that long, a minute at most', (got, quiet))
+    M._LATER.clear()
+    check(ask(next(fresh))[0] == 200, 'and after that it is asked again')
+    kept, M.PATIENCE, plan[:] = M.PATIENCE, 4, [http(503)]
+    check(ask(next(fresh)) == (502, 'stage3d_busy', 1), 'no second try when the page would not wait for it any more')
+    M.PATIENCE = kept
+    ask(next(fresh))
+    plain = asked[0][1]
+    ask(next(n for n, x in sorted(DOC['shapes'].items()) if x[2] and n != GEN))
+    check(plain <= M.FIRST + 1 < 100 < asked[0][1] and '/gen/' in asked[0][0], 'a hair is made when it is asked for: its first byte may take over a minute (measured: 83 s)', (plain, asked[0][1]))
+    check(any('try 1: busy (HTTP 503)' in x for x in lines) and any('denied (HTTP 403)' in x for x in lines) and any('slow (TimeoutError' in x for x in lines)
+          and all(x.startswith(('/ex/', '/gen/', '/tex/')) and 'Users' not in x for x in lines), 'the log says why, with the name of the file only', lines[:4])
+
+    # ---- whose turn it is: the piece asked for last goes first; what the page no longer waits for stops
+    gates, left, res = {}, set(), {}
+
+    def gated(url, headers, timeout):                        # each file waits for its own gate before its first byte
+        with LOCK:
+            asked.append((url, timeout))
+        gates[next(n for n in gates if '/' + n + '_' in url)].wait(10)
+        return Answer(url, glb(uri=True), 'model/gltf-binary')
+
+    def begin(name):
+        gates.setdefault(name, threading.Event())
+        th = threading.Thread(target=lambda: res.__setitem__(name, M.answer('/api/stage3d/more/shape/' + name, '127.0.0.1', OK_H, tmp, gone=lambda: name in left)))
+        th.start()
+        return th
+
+    def until(f, s=5.0):
+        end = time.monotonic() + s
+        while not f() and time.monotonic() < end:
+            time.sleep(0.01)
+        return bool(f())
+
+    def loading():
+        return [n for u, _ in asked for n in gates if '/' + n + '_' in u]
+    def why(n):
+        return json.loads(res[n][1]).get('error') if res[n][0] != 200 else ''
+    M.OPEN = gated
+    asked.clear()
+    A, B, C, D, E, F, G = [next(fresh) for _ in range(7)]
+    th = [begin(A), begin(B), begin(C)]
+    until(lambda: len(asked) == 3)
+    th.append(begin(D))
+    until(lambda: len(M._WAIT) == 1)
+    time.sleep(0.05)
+    th.append(begin(E))
+    until(lambda: len(M._WAIT) == 2)
+    gates[A].set()
+    check(until(lambda: len(asked) == 4) and loading()[3] == E, 'the piece pressed last is loaded first, before one pressed earlier', loading())
+    # the page went on: B, C and E are on their way for nobody, D waits for nobody
+    left.update((B, C, E, D))
+    th.append(begin(F))
+    check(until(lambda: F in loading(), 2) and M.MOST == 4 and len(M._RUN) == 4, 'pieces nobody waits for any more hold nobody up: the new one starts at once', (loading(), len(M._RUN)))
+    check(until(lambda: D in res, 2) and why(D) == 'stage3d_gone' and D not in loading(), 'one that was still in the line for nobody is never asked for', loading())
+    th.append(begin(G))
+    time.sleep(0.3)
+    check(G not in loading(), 'never more than %d at a time, whatever happens' % M.MOST, loading())
+    gates[B].set()
+    check(until(lambda: G in loading(), 2) and until(lambda: B in res) and why(B) == 'stage3d_gone', 'the first of them that answers makes room and stops', loading())
+    for g in gates.values():
+        g.set()
+    for x in th:
+        x.join(10)
+    check([res[n][0] for n in (A, F, G)] == [200] * 3 and not [k for k in M._BAD if k.split('/')[1] in (B, C, D, E)] and not M._RUN and not M._WAIT and not M._FLIGHT,
+          'the wanted ones are here; a stopped one is not kept as a failure; no place stays taken', ({n[:20]: r[0] for n, r in res.items()}, len(M._RUN), len(M._WAIT)))
+    left.clear()
+    check(M.answer('/api/stage3d/more/shape/' + B, '127.0.0.1', OK_H, tmp)[0] == 200, 'pressed again, the stopped one is loaded')
+
+    # one that is more than half here is finished all the same (it is kept for the next time); one just begun stops. Two askers: it goes on for the one who stayed
+    def parts(url, headers, timeout):
+        a, n = Answer(url, glb(uri=True), 'model/gltf-binary'), next(n for n in gates if '/' + n + '_' in url)
+        size = len(a._b.getvalue())
+        with LOCK:
+            asked.append((url, timeout))
+
+        def read1(_, at=[0]):
+            piece = a._b.read(max(1, size * at_first.get(n, 100) // 100) if not at[0] else size)
+            at[0] += 1
+            if at[0] == 1:
+                sent.add(n)
+            elif at[0] == 2:
+                gates[n].wait(10)
+            return piece
+        a.read1 = read1
+        return a
+    for share, want in ((80, ''), (10, 'stage3d_gone')):
+        X, Y, Z, V = [next(fresh) for _ in range(4)]
+        at_first, sent = {X: share, Y: share, Z: share, V: 100}, set()
+        M.OPEN = parts
+        th = [begin(n) for n in (X, Y, Z)]
+        until(lambda: sent >= {X, Y, Z})
+        time.sleep(0.05)
+        left.update((X, Y, Z))
+        th.append(begin(V))
+        until(lambda: V in sent)
+        for n in (V, X, Y, Z):
+            gates[n].set()
+        for x in th:
+            x.join(10)
+        check(res[V][0] == 200 and [why(n) for n in (X, Y, Z)] == [want] * 3, 'left with %d in 100 of it here: %s' % (share, 'finished and kept' if not want else 'stopped'), [res[n][0] for n in (V, X, Y, Z)])
+        left.clear()
+    X = next(fresh)
+    M.OPEN, both = gated, []
+    th = [begin(X)]
+    until(lambda: X in loading())
+    th.append(threading.Thread(target=lambda: both.append(M.answer('/api/stage3d/more/shape/' + X, '127.0.0.1', OK_H, tmp)[0])))
+    th[1].start()
+    until(lambda: len(M._FLIGHT['shape/' + X].asks) == 2)
+    left.add(X)
+    gates[X].set()
+    for x in th:
+        x.join(10)
+    check(both == [200], 'the first asker went on, the second still waits: the file comes', both)
+    left.clear()
+
+    # ---- our own folder beside the cache: used before any host is asked
+    N = next(fresh)
+    (tmp / M.OWN / 'ex').mkdir(parents=True)
+    (tmp / M.OWN / 'ex' / (N + '.glb.gz')).write_bytes(gzip.compress(glb()))
+    M.OPEN = host
+    check(ask(N) == (200, '', 0), 'a piece in our own folder: no host is asked', asked)
+
+    # ---- the page closed its connection
+    a, b = socket.socketpair()
+    said = [M.hung_up(a)]
+    b.sendall(b'x')
+    said.append(M.hung_up(a))
+    a.recv(1)
+    b.close()
+    said.append(until(lambda: M.hung_up(a), 2))
+    a.close()
+    check(said + [M.hung_up(a)] == [False, False, True, True], 'an open connection, one with something to read, one the page closed, our own closed one', said)
+
+    # ---- the real thing: a server on this PC that behaves badly, and a page that goes away in the middle
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    seen, body = [], glb(uri=True)
+
+    class Bad(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_GET(self):
+            seen.append(self.path)
+            n = sum(p == self.path for p in seen)
+            if self.path == '/busy' and n == 1:
+                self.send_response(503)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
+            if self.path == '/late' and n == 1:
+                time.sleep(1.2)
+            self.send_response(200)
+            self.send_header('Content-Type', 'model/gltf-binary')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body[:700] if self.path == '/cut' and n == 1 else body)
+    srv = ThreadingHTTPServer(('127.0.0.1', 0), Bad)
+    srv.handle_error = lambda *_: None
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    src, M.OPEN = {'host': 'http://127.0.0.1:%d' % srv.server_address[1]}, M._open
+    for path, words in (('/busy', 'busy (HTTP 503)'), ('/late', 'slow (TimeoutError'), ('/cut', 'cut (700 of ')):
+        lines.clear()
+        got = M._fetch(src, src['host'] + path, 1 << 20, ('model/gltf-binary',), M.Flight(M._here), first=0.6)
+        check(got == body and seen.count(path) == 2 and words in lines[0], 'a real server, %s: here at the second ask' % path[1:], (len(got), seen, lines))
+    free = socket.socket()
+    free.bind(('127.0.0.1', 0))
+    gone_port = free.getsockname()[1]
+    free.close()
+    try:
+        M._fetch({'host': 'http://127.0.0.1:%d' % gone_port}, 'http://127.0.0.1:%d/x' % gone_port, 1000, ('x',), M.Flight(M._here), first=3)
+        check(False, 'nobody there')
+    except M.Refused as e:
+        check(e.code in ('offline', 'slow'), 'a real port nobody listens at: no way there', (e.code, e.said))
+    srv.shutdown()
+    srv.server_close()
+
+    class Ours(BaseHTTPRequestHandler):                       # as app.py asks: gone= the page's own connection
+        def log_message(self, *_):
+            pass
+
+        def do_GET(self):
+            code, raw, _ = M.answer(self.path, self.client_address[0], {'Host': '127.0.0.1:1', 'X-Stage3D': '1'}, tmp, gone=lambda: M.hung_up(self.connection))
+            ends.append((self.path.split('/')[-1], code, raw[:60] if code != 200 else b''))
+            self.send_response(code)
+            self.send_header('Content-Length', str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+    ends, M.OPEN = [], gated
+    srv = ThreadingHTTPServer(('127.0.0.1', 0), Ours)
+    srv.handle_error = lambda *_: None
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def page(name):
+        gates.setdefault(name, threading.Event())
+        c = socket.create_connection(srv.server_address)
+        c.sendall(b'GET /api/stage3d/more/shape/%s HTTP/1.1\r\nHost: 127.0.0.1:1\r\n\r\n' % name.encode())
+        return c
+    asked.clear()
+    P1, P2, P3, P4, P5 = [next(fresh) for _ in range(5)]
+    old = [page(n) for n in (P1, P2, P3)]
+    until(lambda: len(asked) == 3)
+    wait4 = page(P4)
+    until(lambda: len(M._WAIT) == 1)
+    for c in old + [wait4]:
+        c.close()                                             # three more presses on other pieces: the page gives these up
+    last = page(P5)
+    check(until(lambda: P5 in loading(), 3), 'through real connections: the piece pressed last starts at once when the page has left the ones before', loading())
+    gates[P5].set()
+    last.settimeout(5)
+    head = last.recv(200)
+    check(b' 200 ' in head.split(b'\r\n')[0], 'and the page gets it', head[:60])
+    last.close()
+    for g in gates.values():
+        g.set()
+    until(lambda: not M._RUN and not M._WAIT)
+    check(P4 not in loading() and until(lambda: len(ends) == 5) and dict((n, c) for n, c, _ in ends)[P4] == 502, 'the one still in the line was never asked for', ends)
+    srv.shutdown()
+    srv.server_close()
+    M.OPEN, M.LOG, M.WAITS = fake, None, waits
+
     # ---- the test folder source (AXO_MORE_DIR) before the network
     src = tmp / 'src'
     (src / 'ex').mkdir(parents=True)
@@ -327,7 +610,7 @@ try:
     SEEN.clear()
     code, b, ctype = M.answer('/api/stage3d/more/own/%s/%s' % (on, OWN), '127.0.0.1', OK_H, tmp)
     top = M.model_of(on)[0].split('/')[0]
-    check(code == 200 and ctype == 'image/png' and b == PNG and SEEN and SEEN[-1][0] == 'https://build.xenoking.com/ex/%s/textures/ttpf/%s.png' % (top, OWN), 'its own picture from the fixed path', SEEN[-1:])
+    check(code == 200 and ctype == 'image/png' and b == PNG and SEEN and SEEN[-1][0] == 'https://build.example.test/ex/%s/textures/ttpf/%s.png' % (top, OWN), 'its own picture from the fixed path', SEEN[-1:])
     SEEN.clear()
     code, b, _ = M.answer('/api/stage3d/more/own/%s/%s' % (on, '0' * 16), '127.0.0.1', OK_H, tmp)
     check(code == 404 and not SEEN, 'a picture the file does not name: refused, nothing asked', (code, SEEN))
@@ -427,6 +710,7 @@ try:
     check(len(importlib.reload(M).slim(hg)) == len(hg), 'AXO_HAIR_THIN=0: the hair as it came')
     os.environ.pop('AXO_HAIR_THIN', None)
     importlib.reload(M)
+    M.SOURCES[1], M.THREADS, M.MOST = HOST, 3, 4
     M.OPEN, M.BAD_WAIT = fake, 0.0
     M.set_folder(tmp)
 
@@ -466,6 +750,52 @@ try:
     check(kept() == plain, 'no way to the page now: the piece shows as before, in one colour')
     NET['mode'], M._SECOND, M._MARKS = 'ok', None, None
     check(len(M._marks()) > 500 and len(M._second()) > 400 and M._marks() <= set(DOC['shapes']) and M._second() <= set(DOC['shapes']), 'the shapes of both lists are shapes of ours', (len(M._marks() - set(DOC['shapes'])), len(M._second() - set(DOC['shapes']))))
+
+    # ---- PART ours (2026-12-28, the owner: "my own server"): the program's own place online, plain files under the folder's names
+    check(LINE_N == (6, 8) and [s['kind'] for s in (M.SOURCES[0], OURS)] == ['dir', 'ours'] and OURS['host'].startswith('https://') and 'xenoking' not in str(OURS), 'ours: the folder first, then our own place, no other host', OURS)
+    M.SOURCES[1], M._SECOND, M._MARKS = OURS, None, None
+    shutil.rmtree(tmp / M.FOLDER, ignore_errors=True)
+    todo = [n for n, x in sorted(DOC['shapes'].items()) if not x[2]]
+    both = next(n for n in todo if n in M._second() and n in M._marks())
+    small = M.slim(glb(uri=True, own=OWN, relief=FOLDS), True, True)      # (as tools/pack_shapes.py and the upload make them)
+    ANS = {'body': gzip.compress(small), 'type': 'application/gzip', 'status': 200}
+
+    def place(url, headers, timeout):
+        SEEN.append((url, dict(headers)))
+        if NET['mode'] == 'offline':
+            raise OSError('no network')
+        if ANS['status'] != 200:
+            raise urllib.error.HTTPError(url, ANS['status'], 'no', {}, None)
+        return Answer(url, WEBP, 'image/webp') if url.endswith('.webp') else Answer(url, ANS['body'], ANS['type'])
+    M.OPEN, NET['mode'] = place, 'ok'
+    SEEN.clear()
+    code, b, ctype = ask('shape/' + both)
+    check(code == 200 and ctype == 'model/gltf-binary' and b == small and [u for u, _ in SEEN] == [OURS['host'] + '/ex/%s.glb.gz' % both], 'ours: a shape comes as it was made, one request to its file', (code, SEEN))
+    check(set(SEEN[0][1]) <= {'User-Agent', 'Accept', 'Accept-Encoding'} and SEEN[0][1]['User-Agent'] == M.AGENT, 'ours: nothing about the user goes with it', SEEN[0][1])
+    check(ask('shape/' + both)[1] == small and len(SEEN) == 1, 'ours: with its marks inside it is kept, not asked for again', len(SEEN))
+    check(ask('shape/' + GEN)[0] == 200 and SEEN[-1][0] == OURS['host'] + '/ex/%s.glb.gz' % GEN, 'ours: a hair is a file like the others', SEEN[-1])
+    check(ask('tex/%s/p' % TEXA)[1] == WEBP and SEEN[-1][0] == OURS['host'] + '/tex/%s_p.webp' % TEXA and ask('tex/%s/b' % TEXB)[1] == WEBP and SEEN[-1][0] == OURS['host'] + '/tex/%s_b.webp' % TEXB, 'ours: the colour pictures, plain and basis', SEEN[-2:])
+    twin = next(n for n in todo if n != both and n in M._second() and n in M._marks())
+    ask('shape/' + twin)
+    n_ask = len(SEEN)
+    got = [ask('%s/%s/%s' % (w, n, p)) for n in (both, twin) for w, p in (('own', OWN), ('relief', FOLDS))]
+    check([x[0] for x in got] == [200] * 4 and all(x[1] == WEBP and x[2] == 'image/webp' for x in got) and [u for u, _ in SEEN[n_ask:]] == [OURS['host'] + '/own/%s.webp' % OWN, OURS['host'] + '/relief/%s.webp' % FOLDS],
+          'ours: the pictures of a file in the small form, each asked for once however many shapes name it', ([x[::2] for x in got], SEEN[n_ask:]))
+    NET['mode'] = 'offline'
+    check(ask('own/%s/%s' % (twin, OWN))[1] == WEBP and ask('relief/%s/%s' % (both, FOLDS))[2] == 'image/webp' and ask('shape/' + both)[1] == small, 'ours: all of it also offline, once it came')
+    NET['mode'] = 'ok'
+    big = gzip.compress(b'glTF' + bytes(M.SHAPE_MAX + 10))
+    free = iter(n for n in todo if n not in (both, twin))
+    for body, ctype, status, want in ((gzip.compress(small)[:-30], 'application/gzip', 200, 'stage3d_cut'), (big, 'application/gzip', 200, 'stage3d_too_large'), (b'\x1f\x8bno', 'application/gzip', 200, 'stage3d_bad'), (gzip.compress(b'<html>'), 'application/gzip', 200, 'stage3d_bad'),
+                                      (gzip.compress(small), 'text/html', 200, 'stage3d_type'), (b'', '', 404, 'stage3d_missing')):
+        ANS.update(body=body, type=ctype, status=status)
+        n, M.WAITS = next(free), (0.01, 0.01)
+        code, b, _ = ask('shape/' + n)
+        check(code >= 400 and json.loads(b)['error'] == want and not (tmp / M.FOLDER / 'shape' / (n + '.gz')).exists(), 'ours: %s, nothing kept' % want, (code, b[:80]))
+    ANS.update(body=small, type='application/octet-stream', status=200)
+    check(ask('shape/' + next(free))[1] == small, 'ours: one that something on the way unpacked already is taken too')
+    M.OPEN, M.SOURCES[1] = fake, HOST
+    ask('shape/' + NAMES[0])
 
     # ---- the limit: the oldest used go first
     old = tmp / M.FOLDER / 'shape' / (NAMES[0] + '.gz')

@@ -62,6 +62,13 @@ module.exports = async function prepCheckChecks({createHarness, check}) {
     // a check still runs: "Checking your clothes…", the press over Prepare says so too
     { const P = make({studio:()=>({blocked:()=>[], busy:()=>true})});
       check(P.stops().length === 1 && P.bar().includes(T.pcChecking) && /class="prep-cover wait"/.test(P.cover()) && P.cover().includes(`aria-label="${esc(T.pcChecking)}"`) && deep(parse(P.list(''))).includes(T.pcChecking), 'Smart Review: while a check runs, the bar, the Review and the press over Prepare say "Checking your clothes…"'); }
+    // 2026-12-28 the box "Modded pieces" (ui/npc-look.js): the count of this very edit, while the engine still looks, a refused edit, another save, no edit at all
+    { let k = 'a', slot = 's1', none = false, ans = {ok:true, places:[{inv:0, max:20, used:3}, {inv:1, max:18, used:5}]};
+      const body = () => ({slot, k}), P = make({body, sig:()=>JSON.stringify(body()), slot:()=>slot, nothing:()=>none, ask:async()=>ans, placeName:k=>k === 'x:hats' ? 'Hats' : ''}), at = n => { const x = P.placesNow(n); return x && [x.row?.used ?? null, x.now]; }, say = [];
+      say.push(at(1)); await P.press(); say.push(at(0), at(1)); k = 'b'; say.push(at(1)); ans = {ok:false, code:'npcwear_refused', who:'lucia', detail:''}; await P.press(); say.push(at(1));
+      ans = {ok:true}; k = 'c'; await P.press(); say.push(at(1)); ans = {ok:true, places:[{inv:1, max:18, used:9}]}; k = 'd'; await P.press(); say.push(at(1)); slot = 's2'; say.push(at(1)); none = true; say.push(at(1));
+      check(JSON.stringify(say) === JSON.stringify([[null, false], [3, true], [5, true], [5, false], [5, null], [null, true], [9, true], [null, false], null]), 'Smart Review: the room for modded pieces is the one of this edit; it says when the engine still looks, a refused edit keeps the last one, another save or no edit has none: ' + JSON.stringify(say));
+      check(P.nameOf({role:'teeth'}) === T.pcLateTeeth && P.nameOf({place:'x:hats', name:'cap 3'}) === 'Hats' && P.nameOf({}) === T.pcLateClothes, 'Smart Review: a piece in plain words'); }
     // doubles: the same piece twice, two pieces for one place; Keep one / Keep this one
     { const P = make({twins:()=>[{who:0, slot:'bbbbbbbb', place:'Place 1', twice:true, a:{id:'22222222', name:'Gas mask'}}, {who:0, slot:'bbbbbbbb', place:'Place 1', a:{id:'33333333', name:'Black cap'}, b:{id:'44444444', name:'Gas mask'}}]});
       const root = parse(P.list('')), say = deep(root);

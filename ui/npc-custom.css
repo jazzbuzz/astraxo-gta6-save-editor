@@ -1,0 +1,45 @@
+/* Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+   GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines. */
+/* 2026-12-28 Custom Build: the customs (ui/npc-custom.js): three steps, the small pictures (sheets of 12 x 12), the sets as little figures */
+.nlc{display:flex;flex-direction:column;gap:8px;min-width:0;container:nlc/inline-size}
+@container nlc (max-width:330px){.nlc .nlc-steps{grid-template-columns:minmax(0,1fr)}.nlc .nlc-tab{padding:4px 3px;font-size:11.5px}.nlc .nlc-tab b{display:block}}
+.nlc-by{margin:0;font:600 11.5px/1.35 var(--font-ui,inherit);color:var(--amber,#FFB547)}
+.nlc-sw{display:block;width:100%;aspect-ratio:1;background-size:1200% 1200%;background-repeat:no-repeat;border-radius:9px;background-color:#1b1430}
+.nlc-none{background:linear-gradient(135deg,transparent 47%,rgba(255,255,255,.35) 48%,rgba(255,255,255,.35) 52%,transparent 53%),#241a3d}
+.nlp-pic .nlc-sw{width:100%;height:100%;border-radius:inherit}
+.nlc-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.nlc-step{all:unset;box-sizing:border-box;display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:7px;min-height:48px;padding:5px;border-radius:12px;cursor:pointer;background:var(--field,#0D0820);box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.14))}
+.nlc-step:hover{box-shadow:inset 0 0 0 1px rgba(var(--lkb-c,255,79,154),.8)}
+.nlc-step.on{box-shadow:inset 0 0 0 2px rgb(var(--lkb-c,255,79,154)),0 0 20px -8px rgba(var(--lkb-c,255,79,154),.9)}
+.nlc-step:focus-visible,.nlc-tab:focus-visible,.nlc-paint:focus-visible{outline:2px solid rgb(var(--lkb-c,255,79,154));outline-offset:2px}
+.nlc-step:disabled{opacity:.45;cursor:default}
+.nlc-th{width:36px;height:36px;border-radius:9px;overflow:hidden;background:#1b1430}
+.nlc-th img{width:100%;height:100%;object-fit:contain}
+.nlc-st{min-width:0}
+.nlc-st small{display:block;font:650 10.5px/1.25 var(--font-ui,inherit);color:var(--muted,#BBAEDB)}
+.nlc-st small b{color:var(--cyan-hi,#8AF4FB)}
+.nlc-st em{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font:750 11.5px/1.2 var(--font-ui,inherit);font-style:normal;color:var(--ink,#FFF5FA);overflow-wrap:anywhere}
+.nlc-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.nlc-code{font:700 12px/1 var(--font-mono,monospace);color:var(--cyan-hi,#8AF4FB);padding:6px 8px;border-radius:8px;background:rgba(43,228,240,.10);user-select:all}
+.nlc-tabs{display:flex;gap:4px;padding:3px;border-radius:12px;background:var(--field,#0D0820);box-shadow:inset 0 0 0 1px var(--line-2,rgba(255,255,255,.14))}
+.nlc-tab{all:unset;box-sizing:border-box;flex:1;min-height:32px;padding:4px 6px;border-radius:9px;text-align:center;cursor:pointer;font:700 12px/1.2 var(--font-ui,inherit);color:var(--muted,#BBAEDB)}
+.nlc-tab b{color:var(--cyan-hi,#8AF4FB)}
+.nlc-tab.on{color:var(--dark,#1B0714);background:rgb(var(--lkb-c,255,79,154))}
+.nlc-tab.on b{color:inherit}
+.nlc-paints{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font:600 12px/1.2 var(--font-ui,inherit);color:var(--muted,#BBAEDB)}
+.nlc-paints b{color:var(--ink,#FFF5FA)}
+.nlc-paint{all:unset;box-sizing:border-box;width:22px;height:22px;border-radius:50%;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
+.nlc-paint.on{box-shadow:0 0 0 2px var(--panel,#160E2B),0 0 0 4px rgb(var(--lkb-c,255,79,154))}
+.nlc-chip b{font-weight:600;opacity:.75}
+.nlc-chips{max-height:104px;overflow:auto}
+.nlc-art{display:block;padding:0}
+.nlc-art img{display:block;width:100%;aspect-ratio:1;object-fit:contain}
+.nlc-art>.nlc-sw{border-radius:0}
+.nlc-two{position:relative;display:block}
+.nlc-two .nlc-sw+.nlc-sw{position:absolute;right:5%;bottom:5%;width:46%;border-radius:8px;box-shadow:0 0 0 2px rgba(0,0,0,.45)}
+.nlc-doll{position:relative;display:block;width:100%;aspect-ratio:1;background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.14),rgba(20,12,42,.9) 75%)}
+.nlc-doll .nlc-sw{position:absolute;border-radius:0}
+.nlc-doll .d-hat{left:39%;top:3%;width:22%;clip-path:polygon(8% 78%,14% 34%,34% 8%,66% 8%,86% 34%,92% 78%)}
+.nlc-doll .d-top{left:25%;top:18%;width:50%;clip-path:polygon(32% 0,68% 0,100% 20%,88% 44%,77% 36%,77% 92%,23% 92%,23% 36%,12% 44%,0 20%)}
+.nlc-doll .d-legs{left:29%;top:55%;width:42%;clip-path:polygon(16% 0,84% 0,94% 92%,58% 92%,50% 30%,42% 92%,6% 92%)}
+.nlc-doll .d-feet{left:26%;top:86%;width:48%;clip-path:polygon(0 24%,38% 0,38% 24%,0 26%,100% 26%,62% 24%,62% 0,100% 24%);transform:none}

@@ -140,12 +140,13 @@ def refused(fn):
     return None
 
 
-def at_cap(b, kit, keep=(), inv=1, never=()):
+def at_cap(b, kit, keep=(), inv=1, never=(), items=N.ITEMS_MAX):
     """2.2.0 SPARE (stay_on.py; until then 'no_cache_room' at the cap): the piece takes the place of the record stay_on ranks last: 'gave',
     the piece that gave way named, at 12..21 or past 22 (never 0..11, 22 or a place in keep), the list as long as before, every other entry
-    byte for byte; or no_cache_room, nothing written, when only the face, clothes worn or pieces of this step are left."""
+    byte for byte; or no_cache_room, nothing written, when only the face, clothes worn or pieces of this step are left. items: the item cap (None: PART H's saves
+    may hold more; 2026-12-28 a new download did, and the piece was refused for that)."""
     try:
-        out, log = N.apply(b, [{'inv': inv, 'kit': kit}])
+        out, log = N.apply(b, [{'inv': inv, 'kit': kit}], items_max=items)
     except N.NpcWearError as e:                       # (refused only when stay_on.spare finds nothing that may give way)
         import stay_on as SO
         if e.code != 'no_cache_room':
@@ -1888,7 +1889,7 @@ def cache_room_both():
         only_mine(tag + ', at the cap', near, o2, nth)
         got, pl = refused(lambda: put(o2, [{'inv': nth, 'kit': B}])), r2['places']
         fills = [p for p in pl if p['kit'] == '12345678']
-        check(got != 'no_cache_room' and at_cap(o2, B, inv=nth, never={A}) and r2['free'] == 0 and [p['at'] for p in pl] == list(range(12, 22)) + list(range(23, N.CACHE_MAX))
+        check(got != 'no_cache_room' and at_cap(o2, B, inv=nth, never={A}, items=None) and r2['free'] == 0 and [p['at'] for p in pl] == list(range(12, 22)) + list(range(23, N.CACHE_MAX))
               and [(p['kit'], p['kind'], p['free']) for p in pl if p['at'] == N.CACHE_MAX - 1] == [(A, 'worn', True)]
               and len(fills) == sum(1 for e in cache_of(near, nth) if e == filler) and all(p['kind'] == 'game' and not p['free'] for p in fills)
               and not any(p['at'] < 12 or p['at'] == 22 for p in pl),

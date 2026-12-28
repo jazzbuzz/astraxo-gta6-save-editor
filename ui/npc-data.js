@@ -53,7 +53,7 @@
   // one question, asked once: the answer is kept (made: what the page keeps of it); a failure is asked again half a minute later at the next drawing
   async function ask(h, name, body) {
     if (h.MOCK) { const f = window.NpcDemo?.[name]; if (typeof f !== 'function') throw {code:'demo'}; return JSON.parse(JSON.stringify(await f(body))); }
-    return h.request(name, body);
+    const more = name === 'all_parts' ? window.NpcCustom?.load?.(h) : null, r = await h.request(name, body); if (more) await more; return r;      // (2026-12-28: a custom in the save has its card from the start)
   }
   function keep(h, key, name, body, made) {
     if (S.got.has(key)) return S.got.get(key);
@@ -114,7 +114,20 @@
       const mine = l.get(st); if (!mine) return true;
       const base = l.get(BASE); return base ? [...mine].every(x=>base.has(x)) : new Set([...l.values()].flatMap(s=>[...s])).size === 1;
     }
-    return {places, cards, byCode, at, plain, inks:readInks(r.inks, byCode), adult:r.adult || 0, grown:new Set(r.grown || []), ...readSkins(r.skins), hues:r.hues && typeof r.hues === 'object' ? r.hues : {},
+    const inks = readInks(r.inks, byCode);
+    // 2026-12-28 a custom (ui/npc-custom.js: a plain piece with another picture, cloth or print): its card is made when its code is asked for, with the place and the picture
+    // of the plain piece's card. It stands on no shelf (flag 4): the group Custom offers them
+    let byModel = null; const had = byCode.get.bind(byCode), known = byCode.has.bind(byCode);
+    const push = (L, v) => { const i = L.lastIndexOf(v); return i >= 0 ? i : L.push(v) - 1; };
+    function custom(id) {
+      const m = window.NpcCustom?.look?.(id); if (!m) return undefined;
+      if (!byModel) { byModel = new Map(); for (const c of cards) if (!byModel.has(c.model)) byModel.set(c.model, c); }
+      const b = byModel.get(m.model); if (!b) return undefined;
+      const cat = Math.max(0, places[b.place].cats.findIndex(x=>x.cat === m.cat)), v = [parseInt(id, 16), push(T.states, m.state), push(T.maps, m.a), push(T.tones, m.cs || m.col), T.names.push(m.name) - 1, 0];
+      const c = new Card(T, [cards.length, b.place, cat, m.name, b.model, b.body, b.flags & 1 | 4, b.pic, 0, v]); c.custom = m; c.pic = b.pic; c.own = b.own; cards.push(c); byCode.set(m.id, c); return c;
+    }
+    byCode.get = k => had(k) || (HEX8.test(k) ? custom(k) : undefined); byCode.has = k => known(k) || (HEX8.test(k) && !!custom(k));
+    return {places, cards, byCode, at, plain, inks, adult:r.adult || 0, grown:new Set(r.grown || []), ...readSkins(r.skins), hues:r.hues && typeof r.hues === 'object' ? r.hues : {},
       // 2026-12-25 the Chrome section (engine/allparts.py chrome): one card a colour: {g: its group, card, k: which version of it, name, pic: its photo or our own figure's picture}
       chrome:(Array.isArray(r.chrome) ? r.chrome : []).map(([g, id, state, name, from])=>{ const x = at(id, state); return x && x.v.id === id && x.v.state === state ? {g, card:x.card, k:x.k, name, pic:`/pic/${from === 'o' ? 'o' : 'p'}/${id}${state}.webp`} : null; }).filter(Boolean)};
   }
@@ -181,7 +194,7 @@
   function shape(id, state) {
     const got = S.got.get('parts|' + S.adult)?.at(id, state); if (!got) return null;
     const {card:c, v} = got;
-    return {model:c.model, a:v.a, cs:v.cs, col:v.col, slot:c.slot, cat:c.cat, part:c.part, place:c.key, label:c.T.places[c.place]?.label || '', deco:v.deco, start:c.start, u:v.u, look:c.look, hm:c.hm, eyes:c.eyes ? {model:c.eyes[0], a:c.eyes[1], ef:c.eyes[2]} : null};
+    return {model:c.model, a:v.a, cs:v.cs, col:v.col, slot:c.slot, cat:c.cat, part:c.part, place:c.key, label:c.T.places[c.place]?.label || '', deco:v.deco, start:c.start, u:v.u, look:c.look, cloth:c.custom?.cloth || '', hm:c.hm, eyes:c.eyes ? {model:c.eyes[0], a:c.eyes[1], ef:c.eyes[2]} : null};
   }
   const plain = (id, state) => S.got.get('parts|' + S.adult)?.plain(id, state) ?? true;
   const readPeople = r => ({groups:r.groups || [], looks:r.looks || 0, adult:r.adult || 0,

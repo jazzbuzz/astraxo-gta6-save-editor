@@ -92,6 +92,12 @@ engine/rims/inkcards/*.webp:engine/rims/inkcards
 engine/rims/prints.json:engine/rims
 engine/rims/prints/CREDITS.txt:engine/rims/prints
 engine/rims/prints/*.webp:engine/rims/prints
+engine/rims/cloths.json:engine/rims
+engine/rims/cloths/CREDITS.txt:engine/rims/cloths
+engine/rims/cloths/*.webp:engine/rims/cloths
+engine/rims/customs.json:engine/rims
+engine/rims/customs/CREDITS.txt:engine/rims/customs
+engine/rims/customs/*.webp:engine/rims/customs
 engine/rims/tattoos.json:engine/rims
 engine/rims/tattoos/CREDITS.txt:engine/rims/tattoos
 engine/rims/tattoos/*.webp:engine/rims/tattoos

@@ -78,7 +78,11 @@ try:
             whole[i, n] = d = plain(read(i, n))
             check('missed' not in d and d['tiles'] and not log.exists(), 'A save %d, %s: nothing is left out' % (i, B.WHO[n]), d.get('missed'))
     # B: (where to break it, the name in 'missed', what is missing then)
-    for i, n in ((0, 0), (1, 1), (2, 0)):
+    # (2026-12-28: only where there is something to break: a new download had no saved outfit, so nothing could be named)
+    full = [k for k, d in whole.items() if len(d['tiles']) > 7 and any(o['kits'] for o in d['outfits']) and any(v['tone'] for x in d['models'] for v in x['v'])]
+    jobs = [k for k in full if k[1] == 0][:2] + [k for k in full if k[1] == 1][:1]
+    check(len(jobs) == 3, 'B two saves of Lucia and one of Jason with outfits', len(full))
+    for i, n in jobs:
         d0 = whole[i, n]
         T = d0['tiles'][7]
         h = T['v'][0]['id']

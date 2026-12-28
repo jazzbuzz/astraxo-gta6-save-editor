@@ -68,7 +68,7 @@ ROUND_0_6_4 = {   # 0.6.4's round (BASE 0.6.3), kept for the record: those lines
 NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one review round on the save-writing ones (2026-12-23)
     'animals.py': 'da5cf4c2cf4a4e578ecb3366be9b4c62b38700d7c2edd53aabbed35491bd67b4',
     'animals_data.py': 'e21a3b03cdb90cd0ec2de700cbdba195b4b34c5ad1cf68b38324f87554575746',
-    'anypiece.py': 'eba4af0bc701b8121893c74dc4f9f21d161ad11a3af1a6d41581afca38c8b2a5',
+    'anypiece.py': '706e9d9b6e7adcf360e4b12b0ec88553d90067feb7f8d09841f3d7d52d8d68f7',
     'autofix.py': 'c8025f4576e7ae255987bba33a78fbdcada26d7963714f95332cb98b396800e6',
     'clean_on.py': '2d3dbbaae492d632f7d586c6e1e0978e91f3c4a85a899b571c9217b88cc1327c',   # 2.4.1 (sweat and dirt 0 with somebody else on; test_clean_on.py, 20 saves)
     'cosmetics.py': '96cb2c07b7e4cd7e5db16089109cda331299efe80cc0ffa593d31fdbe7ed6230',   # 2.2.2 (Niko Bellic put on a second time; test_cosmetics.py, test_stay_on.py)
@@ -87,30 +87,31 @@ NEW_MODULES = {   # 2.2.0 (Character Studio): each with its own tests; one revie
     'npc_code.py': '652e570c3cbd78d6ee37bb5ab612840d3ad1144bdbe20145768f03e9da13818b',
     'npc_codes_data.py': '673ac70031e703a60d8785c9b7f5377cee35ce7e822f3c0e115a1b36266fe7f2',
     'npc_find.py': 'f69c8fa508f359d25892d2bdc655e8dfcb6ef28d0caa39ce664fb5ef9b7b5b18',
-    'others_data.py': '9ef77d010826c1ae93eafe2d6361a317b1d677a720fac229ab85c40b69da1332',
+    'others_data.py': '34239ddf8324fd150c4135079f42c95c5a6f10c99daee2cdc284835843aaaac4',
     'part_code.py': 'aa2206378d975557bdcff1dcf996e5a3c1b0e1f0f9f3225823c4536dee02d2f0',
     'same_names.py': '317f08004240bb4d52d08b3b28663df79998092938897bf547d84637aefa7f5a',
     'search_words.py': '3228a0ecc7c834670304fc753ac35c3de8d415d6050b6152e3a56918517156ad',
     'sitepieces_data.py': '33868ad833bbc235af829a3827d377684c5c14bd72b313fa632f0c6fc76171a5',
     'keep_on.py': 'a7c182c458db50dc0ab6e12f2682cdfe71ce176e7592278a519ca6de5d4e02da',   # 2026-12-27 Keep it on (Trial): the empty rows of the item wheel beside our pieces (test_keep_on.py); one second look at the save-writing code, its findings in
-    'stay_on.py': '3b554ebc84e73180aa32597c3b55ffcf06707cd5f05798cf15efe984100aee9b',   # 2.2.2 (Niko Bellic put on a second time; test_cosmetics.py, test_stay_on.py); 2026-12-27 the found hats: 20 places, the piece missed most goes last (test_stay_on.py found, moreroom)
+    'stay_on.py': 'f3358d460eba4bb1290245e3fcf2f53451847ed9d5a219b176460c80cd8fe449',   # 2.2.2 (Niko Bellic put on a second time; test_cosmetics.py, test_stay_on.py); 2026-12-27 the found hats: 20 places, the piece missed most goes last (test_stay_on.py found, moreroom); 2026-12-28 room(): the box "Modded pieces" (test_stay_on.py room)
     'tattoo_places.py': '0a33ca2b74e696b4c56370e4a892775aba71790b2f706b38dc63f0a0ffe5f71d',
     'wear_now.py': '25f1a4da29d0425d635909d97b6145119845fa721caa9dc886d0437e2149a27c',
     'wear_places_data.py': '2cc8b8d8a70d6a628242c2bfb536999c63bbd40bcd4dc1834d5cc0c07c1f1f84',
     'xo_codes.py': 'd214d8bb7814d54ddfb65565fc6cf562f6493b51f39f28a6b482e9cad2d0f548',
     'game_face.py': '38535e48e3d39f13a2b159873d9523cf3643f8593cd7c4159b60b140c201ce0f',
-    'allparts.py': '18963d26644c1e4a8c5037c2d3ed077226a551ee98cd9939329bebfc1c025ab0',   # 2.3.0 (the lists of the Custom Build page, read only; test_allparts.py)
+    'allparts.py': '74fd7b4744b14b9da1ebbebc15b23affc3415b4a59e4b77894fc741cf8abba79',   # 2.3.0 (the lists of the Custom Build page, read only; test_allparts.py); 2.8.0: the customs
     'allparts_data.py': 'be1a771430e3b6cfe2e58c68d95ef296065e941785ac139cd0626b1b849283a1',   # 2.3.0 (test_allparts.py)
     'allpeople_data.py': 'daaa15f0f42475dc3fac8a3779f7b378d1a2294fca8b061a50fcc5032c191984',   # 2.3.0 (test_allparts.py)
     'fast_spans.py': '8039a63551995227ca1cb895698435dffcb789410edcc1bcd92a442cb02a610e',   # 2.3.0 (where a value of the save ends, remembered; test_fast_spans.py: the same bytes as before); 2026-12-27 equal texts share their notes
     'save_file.py': '45e00be4f87230efde7190d86fdb2ed4a5999d8dfa51e87bfbb0c42e01b1c270',   # 2.3.0 (Save as a file, and a save dropped on the page; test_save_file.py)
     'anywear.py': '8c384ee2a80475abb957d1b52b30d11e213d493e4e161267192c4e517b1a0459',   # 2.4.0 (any piece of the big list by the writer that knows it; test_any_wear.py)
-    'drawings.py': 'b8921cdcaf8a4f536bf4c88cb2c1018e02250deca7ff63b43bc148a6b8a4f77c',   # 2.4.0 (the game's own drawing records; test_drawings.py)
+    'customs.py': '337ecdab4ad8e3e96d8af2c7a6cc7480e353ce5f88a7b942977ab6543012ec10',   # 2.8.0 (the customs of XENO: which piece takes what, its code and its record; test_customs.py)
+    'drawings.py': 'c0784b24d29922b8e0f5b93b24a59d691611ab4a0b169388d48b7b811a5df1e3',   # 2.4.0 (the game's own drawing records; test_drawings.py); 2.8.0: a custom's record
     'game_outfits.py': 'c5379efb47e15255e3494c3bc3122023ff8d4cddd5b11e9266ded408997e1803',   # 2.4.0 (the game's outfit places: gym, sleep, home, beach; test_game_outfits.py)
     'headcodes.py': 'fed7f4f09c85ef384d8e590c93a26d1554dea31f0857036085cb4a1899ba80f6',   # 2.4.0 (the places of head, body and tattoos by code; test_head_codes.py)
     'headcodes_data.py': 'eb1bb0ebf3cc5821a00d28ba96cc79ec2a6c37daa6590e5f025965c36c1cf82c',   # 2.4.0 (its list; test_head_codes.py)
     'inks.py': 'e1d7130ce16676fbf0eb9099356d1841070eee77a59b843dace1f4601ca2e34a',   # 2.4.0 (every tattoo of the game; test_inks.py)
-    'moreshapes.py': '6cee97c8d42da9928974841788a0d1fcd0892c3b1a067170782cdbf920f83a80',   # 2.4.0 (the figure's other shapes; test_moreshapes.py)
+    'moreshapes.py': '8856f71a0194bd309567472d802b3217018ed5a174c589a63396026fa9d69df6',   # 2.4.0 (the figure's other shapes; test_moreshapes.py); 2.7.1: a slow or busy site is asked again, whose turn it is, why not; 2.8.0: the customs keep the marks of their parts; 2.8.0: our own place online (test_moreshapes.py PART ours)
     'story_near.py': 'f0a488bb41399c8905c76aad6801b0e3c9213ef25963c12215b3830f6a9e091a',   # 2.4.0 (test_allparts.py)
     'wornfix_data.py': 'cc855f621d96f9d4bb4f99be4d391e074892222b31ed92e5fc632f35cde4f571',   # 2.4.0 (the better code of a piece; test_any_wear.py)
     'page_files.py': '60cdd6cbbe0f95c3f39aef3c68447b89d76ed6e26c95a5ad9f5c806e3f698048',   # 2026-12-25 (the page's scripts and styles kept by the browser; test_page_files.py; it touches no save)

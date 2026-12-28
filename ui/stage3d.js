@@ -91,8 +91,8 @@
 //   file): hair under hats, clothes over clothes, shoes never taken away, the feet in shoes with a heel, the grey stand-in. Without it the stage
 //   draws as before. mount/create opts.notes false: the stage writes no note of its own about pieces without a model.
 //   Events on el (CustomEvent, detail): 'stage3d-loading' {who, done, total}; 'stage3d-ready' {who, shown, missing,
-//   similar, failed, drawn, bare, seconds, bytes, npc, underSkin}; 'stage3d-miss' {item, code, slot, reason: 'none' | 'bad' | 'offline'} per piece without a
-//   model; 'stage3d-failed' {reason: 'off' | 'webgl' | 'module' | 'offline' | 'blocked' | 'bad'}. After 'failed' the
+//   similar, failed, drawn, bare, seconds, bytes, npc, underSkin, trying}; 'stage3d-miss' {item, code, slot, reason: 'none' | 'bad' | 'offline', again} per piece without a
+//   model (again: its site was busy or slow, asking later may bring it; trying: the stage does so by itself, and another 'stage3d-ready' comes); 'stage3d-failed' {reason: 'off' | 'webgl' | 'module' | 'offline' | 'blocked' | 'bad'}. After 'failed' the
 //   stage hides itself (el gets class s3d-is-failed): the page shows its flat stage. Never an empty or broken view.
 (function () {
   if (window.Stage3D) return;
@@ -356,7 +356,11 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   // 10 minutes without a state poll, the editor closed itself). Each request has a time limit (NET.ms: the engine's
   // own limit for one download and one read, 120 + 30 s) and keeps its place until its answer is read. A request whose
   // caller gave up (its signal) leaves the queue without being sent. No AbortSignal.any or .timeout needed.
-  const NET = {max: 3, ms: 150000};             // the page test sets a short ms
+  // 2026-12-27 (the owner: "Can't load in 3D right now ... I'm getting on many"; a press on Try again a moment later brought them): a piece whose
+  // site is busy or slow at this moment is asked for again by the stage itself, later ms after each try, as long as that look is on
+  const NET = {max: 3, ms: 150000, later: [4000, 12000, 30000, 60000]};             // the page test sets short times
+  const NO_USE = /stage3d_(denied|redirect|type|encoding|too_large|address)/;      // its site says no, or sends what can't be used: asking again changes nothing
+  const TURN = Symbol('asked again');           // setLook's own later tries of the same look: how many there were
   const netWait = [];
   let netOpen = 0;
   const aborted = () => Object.assign(new Error('aborted'), {name: 'AbortError'});
@@ -495,13 +499,13 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     }
     return shapes.get(key);
   }
-  let aheadOn = false;                          // (2026-12-24 Stage3D.ahead: one at a time)
+  let aheadOn = null;                           // (2026-12-24 Stage3D.ahead: one at a time) {file, ctl}
   const ahead = new Map();   // 2026-12-23 the files prepare() is fetching: a figure asking for one meanwhile waits for it (it was fetched twice)
-  async function bytesOf(file, stats, signal, first) {
+  async function bytesOf(file, stats, signal, first, head) {      // head: the signal of a head start (ahead), which a press on another piece stops
     const hit = bytesKept.get(file);
     if (hit) { bytesKept.delete(file); bytesKept.set(file, hit); return hit; }
-    if (signal && ahead.has(file)) { try { const b = await ahead.get(file); if (b) { if (signal.aborted) throw aborted(); return b; } } catch (e) { if (e && e.name === 'AbortError') throw e; } }
-    if (!signal) { const p = api(pathOf(file), null, 'arrayBuffer', first); ahead.set(file, p); p.then(() => ahead.delete(file), () => ahead.delete(file)); }
+    if (signal && ahead.has(file)) { try { const b = await ahead.get(file); if (b) { if (signal.aborted) throw aborted(); return b; } } catch { if (signal.aborted) throw aborted(); } }
+    if (!signal) { const p = api(pathOf(file), head || null, 'arrayBuffer', first); ahead.set(file, p); p.then(() => ahead.delete(file), () => ahead.delete(file)); }
     const buf = await (!signal && ahead.get(file) || api(pathOf(file), signal, 'arrayBuffer', first));
     stats.bytes += buf.byteLength;
     if (buf.byteLength <= BYTES_KEEP / 4) {
@@ -3012,6 +3016,14 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     // lets the page answer clicks and draw before the work goes on
     rest() { const F = FIT(); return F && F.pause ? F.pause() : new Promise(r => setTimeout(r)); }
 
+    // the same look once more for the pieces that could not be had (setLook asks only for what is not on the figure yet); not when another look came
+    async tryAgain(seq, who, pieces, opts, turn) {
+      const on = () => seq === this.seq && !this.disposed && !this.failed, M = window.Stage3DMore;
+      if (!on()) return;
+      try { if (M && M.again) await M.again(); } catch { /* asked all the same */ }      // (the engine keeps a failure for a moment)
+      if (on()) await this.setLook(who, pieces, Object.assign({}, opts, {[TURN]: turn}));
+    }
+
     async setLook(who, pieces, opts) {
       const seq = ++this.seq, t0 = performance.now(), stats = {bytes: 0};
       const out = {ok: false, who, shown: [], missing: [], similar: [], failed: [], drawn: 0, bare: null, seconds: 0, bytes: 0, npc: false, hair: [], underSkin: [],
@@ -3100,6 +3112,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         if (newBody) this.bodyFor = seq;
         const todo = [...want].filter(([k, x]) => newBody || !v.slots.has(k) || this.files.get(k) !== fileOf(x));
         const total = todo.length + (newBody ? 1 : 0);
+        if (todo.length && aheadOn && !todo.some(([, x]) => fileOf(x) === aheadOn.file)) aheadOn.ctl.abort();   // 2026-12-27 the head start of another piece makes room
         let done = 0;
         this.emit('stage3d-loading', {who, done, total});
         this.busy(done, total);
@@ -3130,7 +3143,8 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
           } catch (e) {
             if (e && e.name === 'AbortError') throw e;
             tick();
-            if (x.p) out.missing.push({item: x.p.item, code: x.p.code, slot: x.p.slot, reason: e && e.code === 'offline' ? 'offline' : 'bad'});
+            const far = !!e && e.code === 'offline';
+            if (x.p) out.missing.push({item: x.p.item, code: x.p.code, slot: x.p.slot, reason: far ? 'offline' : 'bad', again: far && !NO_USE.test(e.error || '')});
             return null;
           }
         }));
@@ -3289,8 +3303,11 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         const missing = out.missing.length;
         // 2026-12-24 a piece whose model can't be had now (no internet, its site down): one short line, also where the page writes its own notes;
         // the piece stays worn (and goes into the save) all the same
-        const away = out.missing.some(m => m.reason === 'offline');
-        this.$('.s3d-note').textContent = away && this.W.cantShow ? this.W.cantShow : missing && this.notes ? fill(this.W.missing, {n: missing}) : '';
+        const away = out.missing.some(m => m.reason === 'offline'), turn = (opts && opts[TURN]) || 0;
+        out.trying = turn < NET.later.length && out.missing.some(m => m.again);      // 2026-12-27 one more try comes by itself
+        clearTimeout(this.tryT);
+        if (out.trying) this.tryT = setTimeout(() => { this.tryAgain(seq, who, pieces, opts, turn + 1).catch(() => {}); }, NET.later[turn]);
+        this.$('.s3d-note').textContent = away && this.W.cantShow ? (out.trying ? this.W.loading : this.W.cantShow) : missing && this.notes ? fill(this.W.missing, {n: missing}) : '';
         if (this.panelOpen && newBody) this.panelDraw();
         Object.assign(out, {ok: true, seconds: Math.round(performance.now() - t0) / 1000, bytes: stats.bytes});
         this.emit('stage3d-ready', out);
@@ -3408,7 +3425,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       this.seq++;
       try { this.ctl.abort(); if (this.lookCtl) this.lookCtl.abort(); } catch { /* done */ }
       cancelAnimationFrame(this.raf);
-      clearTimeout(this.reframe); clearTimeout(this.slowT); clearTimeout(this.holdT);
+      clearTimeout(this.reframe); clearTimeout(this.slowT); clearTimeout(this.holdT); clearTimeout(this.tryT);
       if (this.panelOpen) this.panel(false);
       if (this.isBig) { try { this.big(false); } catch { /* the rest goes all the same */ } }   // the page left: no window-sized view stays behind
       this.ro?.disconnect();
@@ -3542,9 +3559,8 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       stateIs(id, stateOf(piece));
       const g = itemOf(j, who, id), file = g && g.more && g.src && g.src.web && g.src.web.file;
       if (!file || bytesKept.has(file) || ahead.has(file)) return false;
-      aheadOn = true;
-      const M = window.Stage3DMore;
-      Promise.all([bytesOf(file, {bytes: 0}, null).catch(() => null), M && M.warm ? M.warm(g.more).catch(() => null) : null]).finally(() => { aheadOn = false; });
+      const M = window.Stage3DMore, mine = aheadOn = {file, ctl: new AbortController()};
+      Promise.all([bytesOf(file, {bytes: 0}, null, false, mine.ctl.signal).catch(() => null), M && M.warm ? M.warm(g.more).catch(() => null) : null]).finally(() => { if (aheadOn === mine) aheadOn = null; });
       return true;
     },
     // 2026-12-16 (Outfit Studio 2): true when the loaded index has a model for this piece, false when it has none, null

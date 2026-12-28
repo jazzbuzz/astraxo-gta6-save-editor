@@ -262,7 +262,7 @@ POINTER = b'{"$data":"0x%s"}'                             # a pointer's value, a
 BASE = '44e21c90'
 # ONE VEST ROW (2026-12-27; Save Garage 1.64.0 by NotHGM found it, money.py has his words): the game keeps one vest at the wardrobe's place for torso
 # armour; with more rows there it falls back to the black one when the save loads. The 482 real saves of this PC never have a vest there that no
-# shop sells. So a vest put on here is worn with its drawing data and gets no wardrobe row (R3X's save has it so, and his vest did show). Up to
+# shop sells. So a vest put on here is worn with its drawing data and gets no wardrobe row (a player's save has it so, and that vest did show). Up to
 # 2.6.2 it got one: that row goes out again only when the vest is worn and another vest hangs there too (with its data it stays on without the
 # row); alone it stays, and so does one that is not worn: the player can put it on in the game.
 VEST_SLOT = '9fd13851'
@@ -915,6 +915,13 @@ def _nums(b):
     return got
 
 
+def _mixed(k):
+    """2026-12-28 a piece made of others (engine/customs.py). Its code stands in no list of the game: the game never writes its record by itself, and no shop, story or look
+    has it. So its record is ours, and ROOM may take its place once nothing in the save uses it (before that nine changes of a set left 19 records, 6 of them worn)"""
+    import customs
+    return bool(k) and k not in PIECES and customs.has(k)
+
+
 def _room(t, entries, inv_txt, nth, closet, others, mine=(), busy=(), worn_as=None):
     """ROOM: [(place, [that piece's wardrobe rows, which go out with it])], in order (12..21, then 2.1.17 CACHE ROOM past 22:
     _spots): the records of our pieces that nothing in the save uses any more once `mine` [(nth, kit, state, slot)] are on.
@@ -947,8 +954,8 @@ def _room(t, entries, inv_txt, nth, closet, others, mine=(), busy=(), worn_as=No
         if e == BLANK:
             continue
         k = _kitid(e)
-        if (k not in PIECES or k in wanted or k in _look_kits() or PIECES[k].get('src') == 'game' or k in _story_kits()
-                or not _ours(k, e)):
+        if k in wanted or not _mixed(k) and (k not in PIECES or k in _look_kits() or PIECES[k].get('src') == 'game' or k in _story_kits()
+                                              or not _ours(k, e)):
             continue                                   # only ours: a 'game' piece's record is the game's own bytes, the
                                                        # game writes it for a piece bought in a shop too; a story outfit's
                                                        # piece a mission may put on: never taken
@@ -1011,7 +1018,7 @@ def _plan_one(t, inv_txt, nth, mine, recs, others=None, busy=(), how=None):
         # (a whole record: an empty entry with only the piece's number in it draws nothing, 'cache_conflict' as before)
         # Only what the game really keeps there (893 downloads of this PC: hats, shades, glasses and goggles in 0..11, headphones at 22, nothing else): any
         # other piece in its part was put there by another tool, 'cache_conflict' as before
-        # 2026-12-27 (R3X: his helmet and boots, written by another tool, could not go on again): past 22 the record of this very piece is written again
+        # 2026-12-27 (a player: a helmet and boots, written by another tool, could not go on again): past 22 the record of this very piece is written again
         # with ours whatever its text, as in 12..21 (there stands also what stay_on.gather lifted out of the glasses' places)
         theirs = len(at) == 1 and __import__('drawings').place(kit) in (THEIRS if at[0] < ZONE[0] else THEIRS_LAST if at[0] == CACHE_N - 1 else ()) \
             and len(entries[at[0]]) > len(BLANK) + 200
@@ -1048,7 +1055,7 @@ def _plan_one(t, inv_txt, nth, mine, recs, others=None, busy=(), how=None):
             entries[at[0]] = recs[kit]
         pieces.append(dict({'kit': kit, 'state': state, 'name': piece(kit)['name'], 'slot': slot, 'record': how, 'at': at[0],
                             'replaced': None if replaced is None or replaced[0] == kit else '%s@%s' % replaced},
-                           **({'over': over, 'overName': PIECES[over]['name']} if over else {}),
+                           **({'over': over, 'overName': (PIECES.get(over) or piece(over) or {}).get('name') or ''} if over else {}),
                            **({'gave': gave[0], 'gaveName': gave[1]} if how == 'gave' else {}), **({'theirs': True} if theirs else {})))     # (theirs: the game's own record, its text stays)
     if len(kits) > KITS_MAX:
         raise NpcWearError('too_many', WHO[nth])
@@ -1551,6 +1558,9 @@ def _places(t, inv_txt, nth, s, others):
         x = {'at': i, 'kit': k, 'name': p['name'] if p else None, 'saved': sorted(set(saved.get(k, []))), 'free': False}
         if i in reuse:
             x['kind'] = 'unused'
+        elif p is None and _mixed(k):
+            x['name'] = (piece(k) or {}).get('name')
+            x['kind'] = 'worn_saved' if k in worn and k in saved else 'worn' if k in worn else 'saved' if k in saved else 'other'
         elif p is None:
             x['kind'] = 'look' if k in _look_kits() else 'game'
         elif k in _story_kits():

@@ -22,9 +22,9 @@
      "",
      "def _send_webp(self, data):",
      "if path.startswith('/api/stage3d/more/') and moreshapes is not None:    # 2026-12-24 Trial: the figure's other shapes (engine/moreshapes.py)",
-     "code, raw, ctype = moreshapes.answer(path, self.client_address[0], self.headers, DATA)",
+     "code, raw, ctype = moreshapes.answer(path, self.client_address[0], self.headers, DATA, gone=lambda: moreshapes.hung_up(self.connection))",
      "return self._send(code, raw=raw, ctype=ctype)",
-     "if path.startswith(('/pic/p/', '/pic/o/', '/pic/gt/', '/pic/gf/', '/pic/x/', '/pic/n/', '/pic/i/', '/pic/j/', '/pic/pr/')):    # 2026-12-23 Custom Build: a piece's exact picture (engine/allparts.py names and checks it)",
+     "if path.startswith(('/pic/p/', '/pic/o/', '/pic/gt/', '/pic/gf/', '/pic/x/', '/pic/n/', '/pic/i/', '/pic/j/', '/pic/pr/', '/pic/cl/', '/pic/cu/')):    # 2026-12-23 Custom Build: a piece's exact picture (engine/allparts.py names and checks it)",
      "import allparts",
      "data = allparts.picture(path)",
      "if data or not path.startswith('/pic/o/'):       # (/pic/o/ is also the owner's own outfit pictures, below: OUTFIT_ROUTE)",
@@ -118,9 +118,9 @@
     ],
     [
      "if path.startswith('/api/stage3d/more/') and moreshapes is not None:    # 2026-12-24 Trial: the figure's other shapes (engine/moreshapes.py)",
-     "code, raw, ctype = moreshapes.answer(path, self.client_address[0], self.headers, DATA)",
+     "code, raw, ctype = moreshapes.answer(path, self.client_address[0], self.headers, DATA, gone=lambda: moreshapes.hung_up(self.connection))",
      "return self._send(code, raw=raw, ctype=ctype)",
-     "if path.startswith(('/pic/p/', '/pic/o/', '/pic/gt/', '/pic/gf/', '/pic/x/', '/pic/n/', '/pic/i/', '/pic/j/', '/pic/pr/')):    # 2026-12-23 Custom Build: a piece's exact picture (engine/allparts.py names and checks it)",
+     "if path.startswith(('/pic/p/', '/pic/o/', '/pic/gt/', '/pic/gf/', '/pic/x/', '/pic/n/', '/pic/i/', '/pic/j/', '/pic/pr/', '/pic/cl/', '/pic/cu/')):    # 2026-12-23 Custom Build: a piece's exact picture (engine/allparts.py names and checks it)",
      "import allparts",
      "data = allparts.picture(path)",
      "if data or not path.startswith('/pic/o/'):       # (/pic/o/ is also the owner's own outfit pictures, below: OUTFIT_ROUTE)",
@@ -526,7 +526,9 @@
      "if check:                           # 2.2.0: every step passed; what the Upload step will name, said before Prepare",
      "if any(isinstance(c, dict) and SRC_KIND.get(c.get('src')) or _explore_change(c) or _playas_change(c) for c in changes):",
      "_check_size(slot, data)",
-     "return dict({'ok': True, 'late': late, 'fit': fits, 'room': nw_room, 'stayed': stayed, 'tuneLeft': tune_left, 'skipped': skipped},",
+     "import stay_on",
+     "return dict({'ok': True, 'late': late, 'fit': fits, 'room': nw_room, 'stayed': stayed, 'tuneLeft': tune_left, 'skipped': skipped,",
+     "'places': stay_on.room(data)},                         # 2026-12-28 the box \"Modded pieces\" of Custom Build: the room left",
      "**({'ways': ways} if ways else {}), **({'notAgain': not_again} if not_again else {}),   # notAgain: 2026-12-23 (REVIEW-8)",
      "**({'keep': kept} if kept else {}),                     # 2026-12-27 Keep it on: how many pieces are safe, and which are not",
      "**({'headInside': aw_inside} if aw_inside else {}))     # 2026-12-24 ANY PIECE: a whole body over the own head",
@@ -822,9 +824,11 @@
      "w = whereof.each(missed, 'worn', lambda: wear_now.read(b)[who],",
      "{'inv': who, 'who': wear_now.WHO[who], 'problem': 'layout', 'from': None, 'look': False, 'on': [], 'rest': 0, 'all': []})",
      "n = whereof.each(missed, 'npc clothes', lambda: wear_now.npc_cards(who), [])",
+     "import stay_on                   # 2026-12-28 the box \"Modded pieces\" of Custom Build: the room left in the save as it is (Prepare's check says it for an edit)",
+     "room = whereof.each(missed, 'places', lambda: stay_on.room(b, (who,)), [])",
      "# (2026-12-24 NO DEAD ENDS, 'opens': the closed versions of the big list that this save takes all the same: it has the piece)",
      "out = dict(d, wear=dict(w, names=whereof.each(missed, 'names', lambda: wear_now.names(w, d, n), {}), seats=whereof.each(missed, 'seats', anywear.seats),",
-     "opens=whereof.each(missed, 'opens', lambda: anywear.opens(b, who), []), **_next_swap(slot, b, who)), npcw=n)",
+     "opens=whereof.each(missed, 'opens', lambda: anywear.opens(b, who), []), room=room[0] if room else None, **_next_swap(slot, b, who)), npcw=n)",
      "for what, say in missed:",
      "log_line('errors.log', 'wardrobe of %s, left out: %s, %s' % (('Lucia', 'Jason')[who], what, say))",
      "return dict(out, missed=missed) if missed else out"
@@ -2505,6 +2509,14 @@
      "for rec in {written().get(kit), records().get(kit), CL.ALL_CACHE.get(kit), record_of(kit)} - {None}:"
     ]
    ],
+   "_places": [
+    [],
+    [
+     "elif p is None and _mixed(k):",
+     "x['name'] = (piece(k) or {}).get('name')",
+     "x['kind'] = 'worn_saved' if k in worn and k in saved else 'worn' if k in worn else 'saved' if k in saved else 'other'"
+    ]
+   ],
    "_plan_one": [
     [
      "def _plan_one(t, inv_txt, nth, mine, recs, others=None, busy=()):",
@@ -2542,7 +2554,7 @@
      "# (a whole record: an empty entry with only the piece's number in it draws nothing, 'cache_conflict' as before)",
      "# Only what the game really keeps there (893 downloads of this PC: hats, shades, glasses and goggles in 0..11, headphones at 22, nothing else): any",
      "# other piece in its part was put there by another tool, 'cache_conflict' as before",
-     "# 2026-12-27 (R3X: his helmet and boots, written by another tool, could not go on again): past 22 the record of this very piece is written again",
+     "# 2026-12-27 (a player: a helmet and boots, written by another tool, could not go on again): past 22 the record of this very piece is written again",
      "# with ours whatever its text, as in 12..21 (there stands also what stay_on.gather lifted out of the glasses' places)",
      "theirs = len(at) == 1 and __import__('drawings').place(kit) in (THEIRS if at[0] < ZONE[0] else THEIRS_LAST if at[0] == CACHE_N - 1 else ()) \\",
      "and len(entries[at[0]]) > len(BLANK) + 200",
@@ -2560,7 +2572,7 @@
      "if not theirs:",
      "entries[at[0]] = recs[kit]",
      "pieces.append(dict({'kit': kit, 'state': state, 'name': piece(kit)['name'], 'slot': slot, 'record': how, 'at': at[0],",
-     "**({'over': over, 'overName': PIECES[over]['name']} if over else {}),",
+     "**({'over': over, 'overName': (PIECES.get(over) or piece(over) or {}).get('name') or ''} if over else {}),",
      "**({'gave': gave[0], 'gaveName': gave[1]} if how == 'gave' else {}), **({'theirs': True} if theirs else {})))     # (theirs: the game's own record, its text stays)",
      "if not slot:                                   # ANY PIECE without a wardrobe slot: the worn record and the drawing list only",
      "next(p for p in pieces if p['kit'] == kit)['row'] = 'none'",
@@ -2588,10 +2600,15 @@
     ]
    ],
    "_room": [
-    [],
+    [
+     "if (k not in PIECES or k in wanted or k in _look_kits() or PIECES[k].get('src') == 'game' or k in _story_kits()",
+     "or not _ours(k, e)):"
+    ],
     [
      "if not slot:                                   # (ANY PIECE without a wardrobe slot: no row)",
-     "continue"
+     "continue",
+     "if k in wanted or not _mixed(k) and (k not in PIECES or k in _look_kits() or PIECES[k].get('src') == 'game' or k in _story_kits()",
+     "or not _ours(k, e)):"
     ]
    ],
    "_split_legs": [
@@ -3275,6 +3292,7 @@
   },
   "npcwear.py": {
    "_loose": "d64148521c34b92d8a64ba8b8924618b90f825ea7db7daf258c6ec9907aef38e",
+   "_mixed": "4cfe8bfbf808ef423e24cefce8099ddd2beafe23bb5069deb849b57586aca011",
    "_vest_rows": "60032caab0c13b224a25a64b1d181152b7497e33f504b9d227b797fbe6690c0d",
    "_vest_slot": "e90f3edf6015ec3a8007d9afccb1077cc674d04b0fe041b9c1e250d7c70d42ef",
    "odd_vests_out": "f96952358117df01997b039d023e3a369f1de818dc7fb7e7157e28447fa3fad3",
@@ -3321,6 +3339,8 @@
     "except ImportError:",
     "moreshapes = None",
     "QUIET = threading.local()",
+    "if moreshapes is not None:",
+    "moreshapes.LOG = lambda text: log_line('figure.log', text)",
     "FAIL_KIND = {'npcdress_refused': 'dress', 'npcwear_refused': 'npcwear', 'outfit_refused': 'outfit', 'parts_refused': 'parts',",
     "'barber_refused': 'hair', 'tattoo_refused': 'tattoos', 'pocket_refused': 'pocket', 'takeout_refused': 'takeout',",
     "'completion_refused': 'completion', 'radio_refused': 'radio', 'player_refused': 'player', 'maskwheel_refused': 'maskwheel',",
@@ -3376,6 +3396,28 @@
     "FIRST_WARM = None",
     "'/api/pccopy',                                                                # PC copy (Trial): the game's folder is this PC's",
     "WHATS_NEW_WORDS = {",
+    "'2.8.0': {",
+    "'zh': ['Custom Build 新增“定制”（试用）：选一件衣物，配 1,476 张图片或 1,272 种布料之一，再加印花。', '各种颜色的十字，还有 50 套精选造型：点一下穿上整套（试用）。', '你的造型里有“修改过的物品”：还能放几件、什么占了位置，并可脱下（试用）。', '3D 发型和衣服对所有人又能显示了，而且快得多：现在来自我们自己的服务器。'],",
+    "'zh-TW': ['Custom Build 新增「客製」（試用）：選一件衣物，配 1,476 張圖片或 1,272 種布料之一，再加印花。', '各種顏色的十字，還有 50 套精選造型：點一下穿上整套（試用）。', '你的造型裡有「修改過的物品」：還能放幾件、什麼占了位置，並可脫下（試用）。', '3D 髮型和衣服對所有人又能顯示了，而且快得多：現在來自我們自己的伺服器。'],",
+    "'ja': ['Custom Build に「カスタム」が登場（お試し）：アイテムを選び、1,476 の画像か 1,272 の生地、そしてプリントを。', '全色の十字と 50 のプレミアムセット：1回押すとセット全部を着ます（お試し）。', 'あなたの見た目に「改造アイテム」：あと何点入るか、何が場所を取っているか、外すボタンも（お試し）。', '3D の髪と服がまた全員に表示され、ずっと速くなりました。今は私たちのサーバーから届きます。'],",
+    "'ko': ['Custom Build에 “커스텀”(시험판): 아이템을 고르고 그림 1,476개나 원단 1,272개 중 하나, 그리고 프린트를 더하세요.', '모든 색의 십자가와 프리미엄 세트 50개: 한 번 누르면 세트 전체를 입습니다(시험판).', '내 룩의 “모드 아이템”: 몇 개 더 들어가는지, 무엇이 자리를 차지하는지, 그리고 벗기(시험판).', '3D 머리와 옷이 다시 모두에게 보이고 훨씬 빨라졌습니다. 이제 저희 서버에서 옵니다.'],",
+    "'es': ['Custom Build tiene “Custom” (prueba): elige una prenda, una de 1.476 imágenes o 1.272 telas y un estampado.', 'Cruces de todos los colores y 50 conjuntos premium: un toque pone el conjunto entero (prueba).', '“Piezas modificadas” en tu look: cuántas caben aún, qué ocupa el sitio y quitarlas (prueba).', 'El pelo y la ropa en 3D vuelven a verse para todos, y mucho más rápido: ahora vienen de nuestro servidor.'],",
+    "'pt-BR': ['O Custom Build tem “Custom” (teste): escolha uma peça, uma de 1.476 imagens ou 1.272 tecidos e uma estampa.', 'Cruzes de todas as cores e 50 conjuntos premium: um toque veste o conjunto inteiro (teste).', '“Peças modificadas” no seu visual: quantas ainda cabem, o que ocupa espaço e tirar (teste).', 'Cabelos e roupas em 3D aparecem de novo para todos, e bem mais rápido: agora vêm do nosso servidor.'],",
+    "'de': ['Custom Build hat jetzt „Custom“ (Test): wähle ein Teil, eines von 1.476 Bildern oder 1.272 Stoffen und einen Aufdruck.', 'Kreuze in jeder Farbe und 50 Premium-Sets: ein Klick zieht das ganze Set an (Test).', '„Gemoddete Teile“ in deinem Look: wie viele noch passen, was Platz braucht, und Ausziehen (Test).', '3D-Haare und -Kleidung sind wieder für alle zu sehen, und viel schneller: Sie kommen jetzt von unserem Server.'],",
+    "'fr': ['Custom Build a « Custom » (essai) : choisis une pièce, une des 1 476 images ou un des 1 272 tissus, et un imprimé.', 'Des croix de toutes les couleurs et 50 ensembles premium : un clic met tout l’ensemble (essai).', '« Pièces moddées » dans ton look : combien tiennent encore, ce qui prend la place, et retirer (essai).', 'Les cheveux et vêtements en 3D s’affichent à nouveau pour tous, bien plus vite : ils viennent de notre serveur.'],",
+    "'ru': ['В Custom Build есть «Кастом» (пробно): выбери вещь, одну из 1476 картинок или 1272 тканей и принт.', 'Кресты всех цветов и 50 премиум-комплектов: одно нажатие надевает весь комплект (пробно).', '«Модифицированные вещи» в твоём образе: сколько ещё поместится, что занимает место, и снять (пробно).', '3D-причёски и одежда снова видны всем и грузятся намного быстрее: теперь они с нашего сервера.'],",
+    "},",
+    "'2.7.1': {",
+    "'zh': ['3D 发型和衣服的网站变慢或繁忙时，会自己继续加载，不再马上显示“现在无法加载 3D 模型”。', '最后点的那件先加载，已经换掉的不再拖慢它。'],",
+    "'zh-TW': ['3D 髮型和衣服的網站變慢或繁忙時，會自己繼續載入，不再馬上顯示「現在無法載入 3D 模型」。', '最後點的那件先載入，已經換掉的不再拖慢它。'],",
+    "'ja': ['提供元のサイトが遅いときや混んでいるとき、3D の髪や服は自動で読み込みを続けます。すぐに「読み込めません」とは出ません。', '最後に押したものから先に読み込みます。もう選んでいないものに待たされません。'],",
+    "'ko': ['3D 머리와 옷은 제공 사이트가 느리거나 바쁠 때도 스스로 계속 불러옵니다. 바로 \"불러올 수 없습니다\"가 뜨지 않아요.', '마지막에 누른 것을 먼저 불러옵니다. 이미 바꾼 것 때문에 기다리지 않아요.'],",
+    "'es': ['El pelo y la ropa en 3D siguen cargando solos cuando su sitio va lento, en vez de decir enseguida “Ahora no se puede cargar en 3D”.', 'Lo último que pulsas carga primero. Lo que ya cambiaste no lo frena más.'],",
+    "'pt-BR': ['Cabelos e roupas em 3D continuam carregando sozinhos quando o site deles está lento, em vez de dizer logo “Não dá para carregar em 3D agora”.', 'O que você aperta por último carrega primeiro. O que você já trocou não atrasa mais.'],",
+    "'de': ['Haare und Kleidung in 3D laden von selbst weiter, wenn ihre Seite langsam ist, statt sofort „Gerade nicht in 3D ladbar“ zu zeigen.', 'Was du zuletzt drückst, lädt zuerst. Schon Weggeklicktes hält es nicht mehr auf.'],",
+    "'fr': ['Cheveux et vêtements 3D continuent de se charger seuls quand leur site est lent, au lieu d’afficher tout de suite « Impossible à charger ».', 'La pièce choisie en dernier se charge en premier. Celles déjà quittées ne la retardent plus.'],",
+    "'ru': ['3D-волосы и одежда загружаются дальше сами, когда их сайт медленный или занят, а не сразу «Сейчас не загружается в 3D».', 'То, что вы нажали последним, загружается первым. Уже снятое его больше не задерживает.'],",
+    "},",
     "'2.7.0': {",
     "'zh': ['改过的衣服不会再掉：在游戏里捡到的帽子和眼镜再也挤不掉它们（试用）。',",
     "'存档里已有的衣服用“让它们留下”；“取出防弹衣”让修改过的背心留在身上（试用）。',",
@@ -16148,7 +16190,7 @@
    ],
    [
     "'armourOff': ['lucia'|'jason', ...]                the body armour of the shops out (ARMOUR OFF below)",
-    "ARMOUR OFF (2026-12-27, Trial; R3X on Discord: \"the outfit that has the modded vest takes it off\"). Save Garage's \"Remove body armour\" (player.py",
+    "ARMOUR OFF (2026-12-27, Trial; a player on Discord: \"the outfit that has the modded vest takes it off\"). Save Garage's \"Remove body armour\" (player.py",
     "removeVest, items.py remove_vests, tested by players on a PS5: his issues 95 and 778): every vest of the shops out of the wardrobe and the",
     "lockers, the armour points 0, as a save from before the first vest. Why it helps a modded vest: the game looks after one body armour by itself",
     "(it puts that one on and takes another one off: his notes VEST TIP and ARMOUR TIP); without one it has nothing to put there. That it then",

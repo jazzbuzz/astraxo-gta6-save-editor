@@ -18,7 +18,13 @@
     }).catch(() => { setTimeout(() => { if (!doc) asked = null; }, 15000); return false; });
     return asked;
   }
-  const of = id8 => { const id = String(id8 || '').toLowerCase(); return doc && ID8.test(id) && Object.prototype.hasOwnProperty.call(doc.items, id) ? doc.items[id] : null; };
+  const own = id => (Object.prototype.hasOwnProperty.call(doc.items, id) ? doc.items[id] : null), mixed = new Map();
+  // 2026-12-28 a custom (ui/npc-custom.js) carries the prints of one or two other pieces
+  function custom(id) {
+    let kits = null; try { kits = window.NpcCustom?.prints?.(id); } catch { /* (no customs) */ } if (!kits?.length) return null;
+    const k = kits.join('+'); if (!mixed.has(k)) mixed.set(k, kits.flatMap(x => own(x) || [])); const L = mixed.get(k); return L.length ? L : null;
+  }
+  const of = id8 => { const id = String(id8 || '').toLowerCase(); return doc && ID8.test(id) ? own(id) || custom(id) : null; };
   const words = new WeakMap();
   function key(id8) { const L = of(id8); if (!L) return ''; let w = words.get(L); if (!w) words.set(L, w = L.map(x => x.join(',')).join('/')); return w; }
 

@@ -872,6 +872,32 @@ def spare(t, s, nth, entries, busy=()):
     return best and best[1]
 
 
+def room(b, who=(0, 1)):
+    """2026-12-28 the box "Modded pieces" of Custom Build (the owner: "Special pieces ... it should fit, room for ... take out ... maybe this will help as well, our tool"): how many
+    pieces the game does not sell each character can keep, by the very rule of _seats, and which ones they are.
+    [{'inv', 'max' (the places 12..21, and those of 2..11 where no glasses the player found stand), 'used', 'free', 'late' (how many have no place: they go at the next save in the
+    game), 'list': [{'kit', 'what' ('worn' | 'look': only in a look record | 'saved': only in a saved outfit), 'stays', 'role', 'name', 'place'}]}], in the order of the places: with too
+    many the last ones of the list go. A piece of the shops needs no place and is not counted. [] when the save can't be read."""
+    try:
+        (ents, secs, *_), states = _states(b, who)
+        wheel = found(ents, secs) if MORE_ROOM else {}
+    except (NW.NpcWearError, M.SaveError, fl.FeatureError):
+        return []
+    out = []
+    for nth, s in states:
+        rows = wheel.get(nth) or {}
+        old = _lifted(s['cache'][1], rows)[0]
+        group, worn = _groups(nth, dict(s, cache=(s['cache'][0], old)))
+        most = len(HATS) + sum(1 for p in GLASSES if rows and old[p] == BLANK)
+        use = sorted((k for k in group if group[k][0] < 7), key=lambda k: (group[k], k))
+        lost = {x['kit'] for r in late(b, (nth,)) for x in r['late']}
+        out.append({'inv': nth, 'max': most, 'used': len(use), 'free': max(0, most - len(use)), 'late': len(lost),
+                    'list': [dict({'kit': k, 'what': 'worn' if k in worn else 'saved' if group[k] == (6, 1) else 'look', 'stays': k not in lost, 'role': _role(nth, k) or '',
+                                   'name': (NW.PIECES.get(k) or {}).get('name') or COSTUME.get(k, (0, ''))[1]}, **{x: v for x, v in _said(k, group[k], WHO[nth]).items() if x != 'seen'})
+                             for k in use]})
+    return out
+
+
 def say(nth, kit):
     """A piece's name in plain words, as late() gives it (for the log of SPARE)."""
     return (NW.PIECES.get(kit) or {}).get('name') or COSTUME.get(kit, (0, ''))[1] or SAY.get(_role(nth, kit) or '', 'a detail of the look')

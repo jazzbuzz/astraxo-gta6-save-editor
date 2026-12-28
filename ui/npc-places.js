@@ -18,8 +18,8 @@
 // The wearing itself is the Look builder's core (A.onNow, A.putCard, A.offCard): nothing here writes a save.
 (() => {
   const BASE = '44e21c90', STEP = 90, FACES = 'x:faces-heads';
-  const SECS = ['chrome', 'head', 'masks', 'monsters', 'tops', 'bottoms', 'gear', 'hands', 'skin', 'damage', 'animals', 'bodyhair'];
-  const EN_GROUP = {chrome:'Chrome', head:'Head', masks:'Masks & headgear', monsters:'Bodies & monsters', tops:'Tops', bottoms:'Bottoms & feet', gear:'Armour & gear', hands:'Hands & jewellery',
+  const SECS = ['chrome', 'custom', 'head', 'masks', 'monsters', 'tops', 'bottoms', 'gear', 'hands', 'skin', 'damage', 'animals', 'bodyhair'];
+  const EN_GROUP = {chrome:'Chrome', custom:'Custom', head:'Head', masks:'Masks & headgear', monsters:'Bodies & monsters', tops:'Tops', bottoms:'Bottoms & feet', gear:'Armour & gear', hands:'Hands & jewellery',
     skin:'Skin & tattoos', damage:'Battle damage', animals:'Animal parts', bodyhair:'Body hair'};
   const KEEP = 'axo.npcPlaces.folds.v2';                  // (the owner: every group is closed at the start, one opens at a time)
   const VIEW = {head:'face', masks:'face', monsters:'full', tops:'top', bottoms:'legs', gear:'full', hands:'top', skin:'top', damage:'full', animals:'full', bodyhair:'full'};
@@ -147,6 +147,7 @@
      .map(s=>({...s, sec:s.kind === 'tat' || s.key === 'tattoos' ? 'skin' : (OWN[s.key] || [s.sec])[0]}));
     if (mk || lp) mine.push({...(mk || lp), key:'cos:makeup', sec:'head', label:mk?.label || lp.label, ...(mk && lp ? {join:lp} : {})});   // (one grid: ours and the others')
     if (M) CHROME.forEach((key, g)=>{ if (chromeOf(h, n, g).length) out.push({key, sec:'chrome', label:placeName(h, key), kind:'chrome', g, view:CHROME_VIEW[g]}); });
+    if (M) out.push(...(window.NpcCustom?.list?.(h, n) || []));                                  // 2026-12-28 the customs (ui/npc-custom.js)
     if (M) {
       const P = M.P, placed = new Set();
       P.places.forEach((p, i)=>{
@@ -187,7 +188,7 @@
     return {key:'x:' + c.i + (exact !== undefined ? '-' + exact : ''), name:text(c), x:c, k:w, exact, on:on.has(c.i) && (exact === undefined || on.get(c.i) === exact), act:'nlpPress', fav:favKey(c), code:v.id, other:!fitsMe(c, n)};
   }
   function cards(A, h, n, s, own) {
-    if (!s) return [];
+    if (!s || s.kind === 'custom') return [];
     if (s.kind === 'chrome') return plan(h, n) ? chromeCards(A, h, n, s.g) : [];
     if (s.kind === 'x') { const M = plan(h, n); if (!M) return []; const on = lit(A, h, n); return (M.by[s.xp] || []).map(c=>xCard(n, c, on)); }
     if (s.join) return [...own(s), ...own(s.join).map(c=>({...c, slot:s}))];
@@ -215,7 +216,7 @@
     return null;
   }
   // how many cards a place has (the rail's number)
-  const count = (A, h, n, s, own) => s.kind === 'x' ? plan(h, n)?.by[s.xp]?.length || 0 : cards(A, h, n, s, own).length;
+  const count = (A, h, n, s, own) => s.kind === 'custom' ? window.NpcCustom?.count?.(h, n, s) || 0 : s.kind === 'x' ? plan(h, n)?.by[s.xp]?.length || 0 : cards(A, h, n, s, own).length;
 
   // ---- the one search: every word in the section, category, name, model, the game's names, the codes, the words of the colours ---------
   const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -297,15 +298,16 @@
     for (const s of all) { if (s.hide) continue; if (!secs.has(s.sec)) secs.set(s.sec, []); secs.get(s.sec).push(s); }
     for (const [sec, list] of secs) {
       const rows = list.map(s=>{ const xs = s.kind === 'x' ? M?.by[s.xp] || [] : null;
+        if (s.kind === 'custom') return {s, k:hits ? 0 : window.NpcCustom.count(h, n, s), d:false, first:null, own:'', sw:window.NpcCustom.pic(s)};
         return {s, k:hits ? hits.get(s.key) || 0 : xs ? xs.length : cardsOf(s).length, d:xs ? litPlace.has(s.xp) : cardsOf(s).some(c=>c.on), first:xs?.[0] || null, own:s.kind === 'chrome' ? cardsOf(s)[0]?.pic || '' : ''}; }).filter(r=>r.k || r.s.key === S0.slot || hits);
       if (!rows.length) continue;
-      const shut = F['g:' + sec] !== true && !(hits && rows.some(r=>r.k)), dot = rows.some(r=>r.d), here = cur?.sec === sec, gpic = rows.find(r=>r.first)?.first, gown = rows.find(r=>r.own)?.own;
+      const shut = F['g:' + sec] !== true && !(hits && rows.some(r=>r.k)), dot = rows.some(r=>r.d), here = cur?.sec === sec, gpic = rows.find(r=>r.first)?.first, gown = rows.find(r=>r.own)?.own, gsw = rows.find(r=>r.sw)?.sw;
       out += `<div class="nlp-group${shut ? ' shut' : ''}${here ? ' here' : ''}" id="nlp-g-${e(sec)}"><h3 class="nlp-gh"><button type="button" class="nlp-ghb" id="nlp-gh-${e(sec)}" data-action="nlpGroup" data-g="${e(sec)}" aria-expanded="${!shut}">`
-        + `<i class="nlp-pic${gpic || gown ? ' ph' : ''}">${gpic ? picOf(h, gpic) : gown ? picAt(h, gown) : A.ico(h, A.slotIcon(rows[0].s))}${shut && dot ? '<i class="nlp-dot" aria-hidden="true"></i>' : ''}</i><span>${e(groupName(h, sec))}${shut && here ? `<em>${e(cur.label)}</em>` : ''}</span>${h.icon('chevron', 'nlp-chev')}</button></h3>`;
-      if (!shut) out += `<div class="nlp-rows" role="group" aria-labelledby="nlp-gh-${e(sec)}">` + rows.map(({s, k, d, first, own})=>{
-        const sel = s.key === S0.slot && !q && S0.filt !== 'fav', pic = first ? picOf(h, first) : own ? picAt(h, own) : A.ico(h, A.slotIcon(s));
+        + `<i class="nlp-pic${gpic || gown || gsw ? ' ph' : ''}">${gpic ? picOf(h, gpic) : gown ? picAt(h, gown) : gsw || A.ico(h, A.slotIcon(rows[0].s))}${shut && dot ? '<i class="nlp-dot" aria-hidden="true"></i>' : ''}</i><span>${e(groupName(h, sec))}${shut && here ? `<em>${e(cur.label)}</em>` : ''}</span>${h.icon('chevron', 'nlp-chev')}</button></h3>`;
+      if (!shut) out += `<div class="nlp-rows" role="group" aria-labelledby="nlp-gh-${e(sec)}">` + rows.map(({s, k, d, first, own, sw})=>{
+        const sel = s.key === S0.slot && !q && S0.filt !== 'fav', pic = first ? picOf(h, first) : own ? picAt(h, own) : sw || A.ico(h, A.slotIcon(s));
         return `<button type="button" class="lkb-slot nlp-row${sel ? ' on' : ''}${s.locked ? ' locked' : ''}${hits && !k ? ' nohit' : ''}" id="lkb-s-${e(s.key.replace(/[^a-z0-9_-]/gi, '-'))}" data-action="lkbSlot" data-slot="${e(s.key)}" aria-current="${sel}"${d ? ` title="${e(t(h, 'dotTip'))}"` : ''}>`
-          + `<span class="nlp-pic${first || own ? ' ph' : ''}">${pic}${d ? '<i class="nlp-dot" aria-hidden="true"></i>' : ''}</span><span class="lkb-sl">${e(s.label)}</span><span class="lkb-n">${k}</span></button>`;
+          + `<span class="nlp-pic${first || own || sw ? ' ph' : ''}">${pic}${d ? '<i class="nlp-dot" aria-hidden="true"></i>' : ''}</span><span class="lkb-sl">${e(s.label)}</span><span class="lkb-n">${k}</span></button>`;
       }).join('') + `</div>`;
       out += `</div>`;
     }
@@ -325,6 +327,7 @@
   function shelf(A, h, n, s, F) {
     if (!live(h)) return null;
     const e = h.esc, S0 = A.S, q = String(S0.q || '').trim(), M = plan(h, n), all = A.slots(h, n), on = lit(A, h, n), fav = S0.filt === 'fav' && !q, favs = A.favs(), who = A.WHO_KEY[n] + ':';
+    if (s?.kind === 'custom' && !q && !fav) return bar(A, h, n, s, q) + `<h3 class="lkb-shelf-h" id="nlp-title">${e(s.label)} <small>(${window.NpcCustom.count(h, n, s).toLocaleString()})</small></h3>` + window.NpcCustom.shelf(A, h, n, s);
     let list = [], title = ''; const wins = fav ? favWins(A, n) : [];
     let shut = false;
     if (q) {
